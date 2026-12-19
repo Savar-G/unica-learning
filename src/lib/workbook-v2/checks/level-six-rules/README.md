@@ -11,6 +11,6 @@ node .next/l6-rule-audit.mjs "$BANK" "$US_PDF_FACTS" US docs/workbook-v2-levels/
 
 PDF extraction uses PyMuPDF and reads text and vectors without rasterizing pages. Use `CA` and `US` with the corresponding regional PDF facts. Find the approved ladder's Markdown rows by the reported page number.
 
-R3 uses 60 for common and answer denominators and at most three decimal places. Explicit conversion steps for hundredths and thousandths take their limits from the ladder row. Opener size compares the maximum written operand, common denominator and precision against the authored Solution's initial expression. Progression compares maximum recorded difficulty early and later. Machine comparisons of story variety, references, context ranges and Solution fit are review signals. The receipt records the numeric thresholds and any misses against the full-page review.
+R3 limits common and answer denominators to 60 and decimal precision to three places. Written decimals are excluded from the common-denominator calculation in 6-14, 6-15, 6-16, 6-19 and 6-20. The /100 conversion exceptions are p265–266 and p385–388. Opener size compares the maximum written operand, common denominator and precision against the authored Solution. The receipt includes each topic's maxima, progression and applicable ladder exceptions.
 
 R4 permits nested LCM inputs on the two explicit teaching faces of 6-4 sheet 1. The ladder rows are p61 and p62. R1 applies on both faces. From p63 onward, removing any listed input must change the LCM.

@@ -117,6 +117,23 @@ export function checkStory(item: BookItem, topic: string, report: Report) {
   for (const [reference, noun] of references) {
     if (!new RegExp(`\\b${noun}(?:s|es)?\\b`, "i").test(setup)) report("R5", "unintroduced-reference", reference, item.number);
   }
+  const subjectless = /(?:^|[.!] )For (?:another|a second|the next) job, use\b/i.test(text);
+  if (subjectless) report("R5", "unintroduced-reference", "Second job switches to an unassigned imperative", item.number);
+  if (/^After combining amounts\b/i.test(text)) {
+    report("R5", "unintroduced-reference", "Opening refers to a combination it has not described", item.number);
+  }
+  if (/\bnext job\b/i.test(ask) && !/\bnext job\b/i.test(setup)) {
+    report("R5", "unintroduced-reference", "Question switches to a next job the setup does not name", item.number);
+  }
+  if (/\b(?:is used|do they use)\b/i.test(ask) && /\b(?:sets? aside|keeps?)\b/i.test(setup) && !/\buse[sd]?\b/i.test(setup)) {
+    report("R5", "unintroduced-reference", "Question asks about use after the story only sets a quantity aside", item.number);
+  }
+  if (/\bset aside\b/i.test(ask) && /\bkeeps?\b/i.test(setup) && !/\bset aside\b/i.test(setup)) {
+    report("R5", "unintroduced-reference", "Question changes ‘keep’ to ‘set aside’", item.number);
+  }
+  if (/\b(?:is left|remains)\b/i.test(ask) && isRecord(item.question) && isRecord(item.question.solver) && item.question.solver.op === "×") {
+    report("R5", "unintroduced-reference", "Question asks for the remainder but the stored operation gives a share", item.number);
+  }
   if (/\b(?:deliveries of \w+ contain|parts of an order of|order of water|a supply has|boxes' worth|after combining amounts)\b/i.test(text)) {
     report("R5", "unclear-story-phrase", text, item.number);
   }

@@ -1,6 +1,6 @@
 import { checkStory, checkTrivial, newSkill, topicFits } from "./content";
 import { checkSize } from "./size";
-import { arithmeticRun, magnitude, numbers, readableFace } from "./numbers";
+import { arithmeticRun, magnitude, numbers, readableFace, valueKey } from "./numbers";
 import { checkInstructions, checkLayout, checkPrintedStories, checkSpelling } from "./print";
 import { checkVariety, storyCast, storyTemplate } from "./variety";
 import type { Region, Report, RuleFace, RuleHit } from "./types";
@@ -58,6 +58,18 @@ export function auditLevelSix(faces: readonly RuleFace[], region: Region) {
     sizeBounds.push({ topic, commonDenominator: max(sizes.map(size => size.commonDenominator)),
       answerDenominator: max(sizes.map(size => size.answerDenominator)), decimalPlaces: max(sizes.map(size => size.decimalPlaces)),
       opener, solution: sizes[0]?.solution, openingDifficulty, laterDifficulty, exceptions: sizes.flatMap(size => size.exceptions) });
+    const sequences = new Map<string, RuleFace>();
+    for (const face of pages) {
+      if (face.items.length < 3 || face.items.some(item => item.face.kind === "story")) continue;
+      const operands = face.items.map(item => numbers(readableFace(item.face)));
+      if (operands.some(row => row.length < 2)) continue;
+      const signature = JSON.stringify(operands.map(row => row.map(valueKey)));
+      const previous = sequences.get(signature);
+      if (previous) {
+        at(previous)("R1", "cross-page-operand-pair", `Same ordered operand sets as p${face.model.page}`);
+        at(face)("R1", "cross-page-operand-pair", `Same ordered operand sets as p${previous.model.page}`);
+      } else sequences.set(signature, face);
+    }
     const seenSkills = new Set<string>();
     const templates = new Set<string>();
     const actors = new Set<string>();

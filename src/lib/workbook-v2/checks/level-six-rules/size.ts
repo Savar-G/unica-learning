@@ -13,9 +13,14 @@ export function expressionSize(text: string) {
   const normalized = normalizeMath(text);
   const operands = numbers(normalized);
   const denominators = operands.flatMap(value => {
-    const found = writtenFraction(value)?.fraction?.bottom;
+    const found = writtenFraction(value.replace(/^[-+]/, ""))?.fraction?.bottom;
     return found ? [found] : [];
   });
+  if (denominators.length) for (const operand of operands) {
+    if (!operand.includes(".")) continue;
+    const rational = valueOf(operand);
+    if (rational) denominators.push(Number(rational.bottom));
+  }
   const conversionPlaces = operands.map(value => value.match(/\.(\d+)/)?.[1].length ?? 0);
   return {
     commonDenominator: denominators.reduce(lcm, 1),
@@ -59,11 +64,11 @@ export function checkSize(face: RuleFace, openerSolution: string | undefined, re
       };
       if (solution && bigger(size, solution)) report("R3", "opener-exceeds-solution", `Practice ${JSON.stringify(size)}; Solution ${JSON.stringify(solution)}`, item.number);
     }
-    if (item.face.kind !== "story") bounds.difficulty.push(item.difficulty);
+    bounds.difficulty.push(item.difficulty);
     if (size.commonDenominator > cap) report("R3", "common-denominator-cap", `LCD ${size.commonDenominator} exceeds ${cap}`, item.number);
     for (const part of item.answer.parts) {
       const value = normalizeMath(part.value);
-      const fraction = writtenFraction(value)?.fraction;
+      const fraction = writtenFraction(value.replace(/^[-+]/, ""))?.fraction;
       if (fraction) {
         bounds.answerDenominator = Math.max(bounds.answerDenominator, fraction.bottom);
         if (fraction.bottom > cap) report("R3", "answer-denominator-cap", `Answer ${value}; cap ${cap}`, item.number);
