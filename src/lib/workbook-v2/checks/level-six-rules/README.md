@@ -23,4 +23,4 @@ R4 permits nested LCM inputs on the two explicit teaching faces of 6-4 sheet 1. 
 
 The audit lists the ladder rows that explicitly teach shared denominators. A final optional JSON argument documents residual close pairs and denominator majorities after re-selection. Each entry gives the region, page, code and reason. The report retains those findings for review, and every other finding must pass.
 
-R5 also reads each printed story phrasing from the bank. A quantity followed by a bare unit symbol such as `m` or `L`, or a number joined to one, is reported: units come from the region's unit tokens.
+R5 also reads each printed story phrasing from the bank. A quantity followed by a bare unit symbol such as `m` or `L`, or a number joined to one, is reported: units come from the region's unit tokens. When a story asks "How many", the noun it counts must be the answer label's noun, singular or plural (`story-label-noun`): a story that counts servings cannot have an answer labelled portions.

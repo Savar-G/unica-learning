@@ -568,3 +568,16 @@ it("finds a story quantity printed with a bare unit symbol instead of the region
     "1/4m. prints a unit symbol without the region's unit token"]);
   expect(bare(bank(words("Kai has [a] [units.metre-symbol] of twine and uses [b] [units.metre-symbol]. How much is left?")))).toEqual([]);
 });
+
+it("finds a story that counts one noun while its answer label names another", () => {
+  const labelled = (text: string, unit: string): BookItem => {
+    const story = storyItem(1, "a ÷ b", ["2", "3/10"], text);
+    return { ...story, answer: { parts: [{ name: "answer", kind: "quantity", value: "6 2/3", unit, fractionQuantity: true }] } } as BookItem;
+  };
+  const codes = (story: BookItem) => auditLevelSix([{ model: { ...model, topicCode: "6-3" }, items: [story], printed: { page: 2, lines: [], equals: [], outlines: [] } }], "CA")
+    .hits.filter(hit => hit.code === "story-label-noun").map(hit => hit.detail);
+  expect(codes(labelled("Vik has 2 L of punch. How many 3/10 L servings can he pour, including part of a serving?", "portions"))).toEqual([
+    "The question counts servings and the answer is labelled portions"]);
+  expect(codes(labelled("Vik has 2 L of punch. How many 3/10 L portions can he pour, including part of a portion?", "portions"))).toEqual([]);
+  expect(codes(labelled("Nia packs 2 boxes. How many more boxes does she need?", "box"))).toEqual([]);
+});

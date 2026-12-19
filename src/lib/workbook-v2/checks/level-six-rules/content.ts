@@ -28,6 +28,19 @@ export function bareUnitSymbols(tokens: readonly { kind: string; text: string }[
   });
 }
 
+const COUNT_MODIFIERS = new Set(["more", "full", "whole", "equal", "extra", "complete", "small", "large"]);
+const nounStem = (word: string) => {
+  const bare = word.toLowerCase().replace(/[^a-z]/g, "");
+  return /(?:x|s|ch|sh)es$/.test(bare) ? bare.slice(0, -2) : /[^s]s$/.test(bare) ? bare.slice(0, -1) : bare;
+};
+
+export function countedNoun(ask: string): string | undefined {
+  const after = /\bHow many\s+(.*)$/i.exec(ask)?.[1];
+  return after?.split(/\s+/).find(word => !/^[\d.\/]+$/.test(word) && !BARE_UNIT.test(word) && !COUNT_MODIFIERS.has(word.toLowerCase()))?.replace(/[^A-Za-z]+$/, "");
+}
+
+export const sameNoun = (a: string, b: string) => nounStem(a) === nounStem(b);
+
 export function checkLadder(face: RuleFace, item: BookItem, report: Report) {
   const ladder = face.ladder ?? "";
   const [warmup, current] = ladder.split(/\bContinue\b|\bThen practise\b/i);
@@ -254,6 +267,11 @@ export function checkStory(item: BookItem, topic: string, report: Report) {
   if (item.face.kind !== "story") return;
   const { text, setup, ask } = storyParts(item);
   const answer = magnitude(item.answer.parts[0]?.value ?? "");
+  const label = item.answer.parts[0]?.unit;
+  const counted = countedNoun(ask);
+  if (label && counted && !sameNoun(counted, label)) {
+    report("R5", "story-label-noun", `The question counts ${counted} and the answer is labelled ${label}`, item.number);
+  }
   if (/\bHow many (?:[a-z]+ )?(?:portions|boxes|packs)\b/i.test(ask) && !Number.isInteger(answer) &&
       !/\b(?:including|part|fraction|mixed number|in all)\b/i.test(ask)) {
     report("R5", "ambiguous-fraction-of-container", "The question counts containers but the answer includes a partial container", item.number);
