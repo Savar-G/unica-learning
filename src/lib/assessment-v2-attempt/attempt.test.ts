@@ -2,7 +2,7 @@ import { testPin } from "./stored-placement.fixtures";
 import fc from "fast-check";
 import { isDeepStrictEqual } from "node:util";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { readLadderAtVersions, type LadderInput } from "@/lib/workbook-v2-bank/ladder-reader";
+import { readLadder, readLadderAtVersions, type LadderInput } from "@/lib/workbook-v2-bank/ladder-reader";
 import { memoryBankStore, type MemoryBankStore } from "@/lib/workbook-v2-bank/memory-store";
 import { testOnlyDraft } from "@/lib/workbook-v2-bank/freeze.fixtures";
 import { freezeTestLevel } from "@/lib/workbook-v2-bank/freeze-level";
@@ -112,7 +112,6 @@ const CASES: StoreCase[] = [
 
 let bank: MemoryBankStore;
 let drafts: { two: Record<string, unknown>; three: Record<string, unknown> };
-let refreezes = 0;
 
 beforeAll(async () => {
   const built = await frozenBank();
@@ -229,6 +228,7 @@ it("converges after a lost write or reply at either side of the last answer and 
 }, 60_000);
 
 it("keeps the pinned ladder and rules when a level is frozen again mid-attempt, in every store", async () => {
+  vi.stubEnv("ASSESSMENT_V2_LEVEL_2_E2", undefined);
   const open = await Promise.all(CASES.map(async (storeCase) => {
     const h = harness(storeCase);
     const started = await startAnonymousAttempt({ grade: 4, ...h.deps() });
@@ -243,8 +243,11 @@ it("keeps the pinned ladder and rules when a level is frozen again mid-attempt, 
     if (baseline.status !== "completed") throw new Error("baseline not completed");
     return { h, started, before, first, baseline: baseline.result };
   }));
-  await importAndFreeze(bank, ++refreezes % 2 === 1 ? reorderedLastTopic(drafts.two) : drafts.two);
-  const twoId = levelIdOf(drafts.two);
+  await importAndFreeze(bank, reorderedLastTopic(drafts.two));
+  await importAndFreeze(bank, reorderedLastTopic(drafts.three));
+  const latest = await readLadder(bank, { lower: 2, upper: 3 });
+  if (!latest.ok) throw new Error(latest.problems.join(" "));
+  const [latestTwo, latestThree] = latest.versions;
   for (const { h, started, before, first, baseline } of open) {
     const after = await readAttempt({ attemptId: started.attemptId, token: "token-1", ...h.deps() });
     expect(after.ok && after.view).toEqual(first.view);
@@ -253,8 +256,14 @@ it("keeps the pinned ladder and rules when a level is frozen again mid-attempt, 
     expect(stored!.attempt.rules).toEqual(before!.attempt.rules);
     const fresh = await startAnonymousAttempt({ grade: 4, ...h.deps() });
     if (!fresh.ok) throw new Error(fresh.message);
-    const freshVersions = (await h.store.readAttempt(fresh.attemptId))!.attempt.ladderVersions;
-    expect(freshVersions.find((v) => v.levelId === twoId)!.version).toBeGreaterThan(before!.attempt.ladderVersions.find((v) => v.levelId === twoId)!.version);
+    const { attempt: freshAttempt } = (await h.store.readAttempt(fresh.attemptId))!;
+    const [beforeTwo, beforeThree] = before!.attempt.ladderVersions;
+    const [freshTwo, freshThree] = freshAttempt.ladderVersions;
+    expect(latestTwo.version).toBeGreaterThan(beforeTwo.version);
+    expect(freshTwo).toEqual(beforeTwo);
+    expect(freshAttempt.rules.level2AddingGap).toBeUndefined();
+    expect(freshThree.version).toBeGreaterThan(beforeThree.version);
+    expect(freshThree).toEqual(latestThree);
     const views = await h.finishTest(started.attemptId, "token-1", () => true);
     const last = views.at(-1)!;
     expect(last.status === "completed" && last.result).toEqual(baseline);

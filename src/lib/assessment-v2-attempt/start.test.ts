@@ -390,8 +390,16 @@ it("pins the approved Level 2 bank for fresh starts and preserves a saved v1 att
   const guest = await startAnonymousAttempt({ ...deps, grade: 3 });
   if (!guest.ok) throw new Error(guest.message);
   expect(store.attempts.get(guest.attemptId)).toMatchObject({
-    ladderVersions: candidate.versions, rules: { level2AddingGap: "e2" }, rulesVersion: expect.stringMatching(/\/e2\/levels-2-3$/),
+    ladderVersions: candidate.versions, rules: { level2AddingGap: "e2", lowerLine: { crossing: "topic-check-e2" } }, rulesVersion: expect.stringMatching(/\/e2\/levels-2-3$/),
   });
+
+  vi.stubEnv("ASSESSMENT_V2_LEVEL_2_E2", "off");
+  const guestNext = await submitAttemptAnswer({
+    ...deps, attemptId: guest.attemptId, token: guest.token, questionId: guest.question.question.id,
+    boxes: candidate.answers[guest.question.question.id].boxes, timeMs: 9000,
+  });
+  expect(guestNext).toMatchObject({ ok: true, view: { status: "in_progress", answeredCount: 1 } });
+  vi.stubEnv("ASSESSMENT_V2_LEVEL_2_E2", undefined);
 
   let question = nextBeforeCutover;
   for (;;) {
@@ -410,7 +418,7 @@ it("pins the approved Level 2 bank for fresh starts and preserves a saved v1 att
   expect(retake.resumed).toBe(false);
   expect(retake.attemptId).not.toBe(old.attemptId);
   expect(store.attempts.get(retake.attemptId)).toMatchObject({
-    ladderVersions: candidate.versions, rules: { level2AddingGap: "e2" },
+    ladderVersions: candidate.versions, rules: { level2AddingGap: "e2", lowerLine: { crossing: "topic-check-e2" } },
   });
   expect(store.attempts.get(old.attemptId)).toMatchObject({
     result: { start: { topicId: "3-1" } }, ladderVersions: pinned.versions,

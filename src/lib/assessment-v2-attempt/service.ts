@@ -73,7 +73,7 @@ export async function prepareAttempt(grade: number, deps: Omit<StartDeps, "store
     ...DEFAULT_PLACEMENT_RULES,
     version: DEFAULT_PLACEMENT_RULES.version + lineVersion + (e2 ? "/e2" : "") + levelVersionSuffix(liveLevels),
     liveLevels,
-    ...(lowerLine && { lowerLine }),
+    ...(lowerLine && { lowerLine: e2 ? { ...lowerLine, crossing: "topic-check-e2" as const } : lowerLine }),
     ...(e2 && { level2AddingGap: e2 }),
   };
   const seed = deps.newSeed();

@@ -205,6 +205,11 @@ describe("rules", () => {
     expect(() => begin(3, 7, inventedLadder(), rules)).toThrow("Rule level2AddingGap needs a known version.");
   });
 
+  it("refuses the E2 crossing without the saved adding rule", () => {
+    const rules: PlacementRules = { ...DEFAULT_PLACEMENT_RULES, lowerLine: { level: 3, crossing: "topic-check-e2" } };
+    expect(() => begin(3, 7, inventedLadder(), rules)).toThrow("Rule topic-check-e2 needs the Level 2 adding gap check.");
+  });
+
   it.each([
     ["fastClimbStep", 0],
     ["fastClimbStep", -1],
@@ -1644,7 +1649,8 @@ describe("Level 2 adding check at the early Level 3 boundary", () => {
     ...DEFAULT_PLACEMENT_RULES, liveLevels: { lower: 2, upper: 4 },
     lowerLine: { level: 3, crossing: "topic-check" }, runRootCause: false,
   };
-  const rules: PlacementRules = { ...legacy, level2AddingGap: "e2" };
+  const draftRules: PlacementRules = { ...legacy, level2AddingGap: "e2" };
+  const rules: PlacementRules = { ...draftRules, lowerLine: { level: 3, crossing: "topic-check-e2" } };
   const take = (child: Child, pinned = rules, roundTrip = false) =>
     takeTest(begin(3, 7, ladder, pinned), child, { roundTrip });
   const knows = (level3Topics: number): Child => ({ topicId }) => {
@@ -1669,7 +1675,7 @@ describe("Level 2 adding check at the early Level 3 boundary", () => {
     ["failed previous key", withTopics({ "2-20": false }, knows(0)), rules],
     ["a cut before the boundary", knows(0), { ...rules, safetyNetQuestions: 4 }],
   ] as const)("keeps the full sequence and result for %s", (_label, child, pinned) => {
-    const baseline = take(child, { ...pinned, level2AddingGap: undefined });
+    const baseline = take(child, { ...pinned, lowerLine: legacy.lowerLine, level2AddingGap: undefined });
     const checked = take(child, pinned);
     expect(checked.asked).toEqual(baseline.asked);
     expect(checked.outcome).toEqual(baseline.outcome);
@@ -1707,6 +1713,10 @@ describe("Level 2 adding check at the early Level 3 boundary", () => {
     expect(checked.outcome.answers.some(({ levelId }) => levelId === "L3")).toBe(true);
     expect(topicOf(checked.outcome, "2-10")).toMatchObject({ state: "not-passed" });
     expect(take(child, rules, true)).toEqual(checked);
+    expect(take(child, draftRules, true)).toEqual({
+      ...checked,
+      state: { ...checked.state, rules: draftRules },
+    });
   });
 
   it("retains earlier placement gaps below the confirmed adding start", () => {

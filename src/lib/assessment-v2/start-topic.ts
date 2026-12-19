@@ -1,4 +1,4 @@
-import { lineRung } from "./rules";
+import { isTopicCheckCrossing, lineRung } from "./rules";
 import type { Asking, Search } from "./steps";
 import type { TopicLine } from "./topic-line";
 
@@ -32,7 +32,7 @@ export function* place(search: Search, line: TopicLine, startRung: number): Aski
   if (search.cut !== null && start >= line.end) start = line.below(line.end)!;
   if (search.cut === null) start = yield* confirm(search, line, start, holes);
   if (search.cut === null) start = yield* basics(search, line, start);
-  if (search.cut !== null && search.rules.lowerLine?.crossing === "topic-check") {
+  if (search.cut !== null && isTopicCheckCrossing(search.rules.lowerLine?.crossing)) {
     const aboveRung = lineRung(search.rules);
     const above = line.first(aboveRung);
     if (start < above) {
@@ -108,7 +108,7 @@ function* boundary(
 function* addingGap(search: Search, line: TopicLine, rung: number): Asking<number | undefined> {
   const { level2AddingGap, liveLevels, lowerLine } = search.rules;
   if (level2AddingGap !== "e2" || liveLevels?.lower !== 2 || lowerLine?.level !== 3
-    || lowerLine.crossing !== "topic-check" || rung !== lineRung(search.rules) || line.id(line.first(rung)) !== "3-1"
+    || !isTopicCheckCrossing(lowerLine.crossing) || rung !== lineRung(search.rules) || line.id(line.first(rung)) !== "3-1"
     || search.asked.length >= search.rules.safetyNetQuestions) return;
 
   const floor = line.index.get("2-8");

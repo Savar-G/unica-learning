@@ -36,7 +36,7 @@ export interface PlacementLevelRange {
   upper: number;
 }
 
-export const LINE_CROSSINGS = ["streak", "topic-check", "basics"] as const;
+export const LINE_CROSSINGS = ["streak", "topic-check", "basics", "topic-check-e2"] as const;
 export type LineCrossing = (typeof LINE_CROSSINGS)[number];
 
 export interface LowerLine {
