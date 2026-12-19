@@ -2,6 +2,7 @@ import { tokenText, type BookItem, type Ink, type PageModel } from "../contract"
 import { notationText } from "../notation";
 import { isSame, valueOf } from "../shapes/fraction-read";
 import { slashStoryFractions } from "../themes/solver";
+import { regionalSpellingHits } from "../themes/regional-spelling";
 import { questionRows, regionsByItem } from "./printed-answers";
 import { pageIdOf } from "./findings";
 
@@ -113,4 +114,15 @@ export function fixedProjectionWholeGroups(pages: readonly PageModel[], items: r
   return fixedProjectionPrompts(pages, items).flatMap(({ item, page, prompt }) => wholeNumberGroups(prompt).map(group => ({
     sheet: item.sheetId, side: item.side, page, row: item.rowId, question: item.number, prompt, ...group,
   })));
+}
+
+export function fixedProjectionRegionalSpelling(pages: readonly PageModel[], spellings: ReadonlyMap<string, string>) {
+  if (spellings.size === 0) return [];
+  return pages.flatMap(page => page.regions.flatMap(region => {
+    if (region.role !== "question" && region.role !== "example") return [];
+    const slot = region.role === "example" ? "Solution" : region.id.slice(region.id.lastIndexOf("/") + 1).replace("-", " ");
+    return region.ink.flatMap(readable).flatMap(text => regionalSpellingHits(text, spellings).map(hit => ({
+      sheet: page.sheetId, side: page.side, page: page.page, slot, text, ...hit,
+    })));
+  }));
 }

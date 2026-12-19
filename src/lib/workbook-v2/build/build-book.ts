@@ -188,9 +188,10 @@ export function planBook(input: BuildInput, shapes: ShapeLibrary = SHAPES, templ
   }
   const previousPrints = new Map<string, BookItem>();
   const setOwners = new Map<string, (BookItem | undefined)[]>(Array.from(bookKeys ?? [], key => [key, [undefined]]));
+  const storyChoice = book.stories && { ...book.stories, localizeSolutions: bank.snapshot.level.checkPrintedSetQuestions === true };
   let grantIndex = 0;
   for (const s of asked) {
-    const sheet = stories && book.stories ? bindSheet(s.sheet, stories, book.stories, seen) : s.sheet;
+    const sheet = stories && storyChoice ? bindSheet(s.sheet, stories, storyChoice, seen) : s.sheet;
     for (const side of ["front", "back"] as const) {
       if (sheet[side].proofOnly && !s.pins?.[side]) return stop([`Sheet "${sheet.id}", ${side}: the proof-only side needs its exact pins.`]);
     }
@@ -251,7 +252,7 @@ export function planBook(input: BuildInput, shapes: ShapeLibrary = SHAPES, templ
   const levelFive = book.pageLayout === LEVEL_5_PAGE_LAYOUT;
   const levelSix = book.pageLayout === LEVEL_6_PAGE_LAYOUT;
   const wholeLevel = () => [...bank.snapshot.sheets.values()].map(sheet => sheetLayout(sheet, sourceContent, library))
-    .map(sheet => stories && book.stories ? bindSheet(sheet, stories, book.stories) : sheet);
+    .map(sheet => stories && storyChoice ? bindSheet(sheet, stories, storyChoice) : sheet);
   const openers = levelFive ? levelFivePages(sheets, library, sourceContent ? undefined : wholeLevel) : null;
   if (openers?.problems.length) return stop(openers.problems);
   const presented = openers ? openers.sheets
