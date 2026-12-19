@@ -2,7 +2,7 @@ import { faceTokenText, tokenText, type Answer, type Face } from "../contract";
 import { isSame, valueOf } from "../shapes/fraction-read";
 import { lcm } from "../shapes/fraction";
 
-export const PRACTICE_RULES = ["bounded-denominators", "nonzero-result", "positive-coefficient-result", "negative-addends", "different-fraction-parts", "distinct-answer", "level-seven-answer", "nontrivial-division"] as const;
+export const PRACTICE_RULES = ["bounded-denominators", "nonzero-result", "positive-coefficient-result", "negative-addends", "different-fraction-parts", "distinct-answer", "level-seven-answer", "nontrivial-division", "nontrivial-arithmetic", "fractional-result"] as const;
 export type PracticeRule = (typeof PRACTICE_RULES)[number];
 
 export const LEVEL_SEVEN_DENOMINATOR_CAP = 60;
@@ -31,6 +31,35 @@ function commonDenominator(text: string): number {
     ? common : lcm(common, bottom), 1);
 }
 
+function hasCancellingTerms(expression: string): boolean {
+  const terms = expression.split(/ ([+-]) /);
+  if (terms.length < 5) return false;
+  const previous = new Set<string>();
+  for (let i = 0; i < terms.length; i += 2) {
+    const value = valueOf(terms[i]);
+    if (!value || value.top === BigInt(0)) continue;
+    const numerator = terms[i - 1] === "-" ? -value.top : value.top;
+    if (previous.has(`${-numerator}/${value.bottom}`)) return true;
+    previous.add(`${numerator}/${value.bottom}`);
+  }
+  return false;
+}
+
+function hasArithmeticShortcut(prompt: string): boolean {
+  let shortcut = false;
+  const abs = (value: bigint) => value < BigInt(0) ? -value : value;
+  const expression = prompt.replace(/\s+=$/, "");
+  valueOf(expression, true, (left, sign, right, result) => {
+    const unit = (value: typeof left) => abs(value.top) === value.bottom;
+    if (sign === "×" && (unit(left) || unit(right))) shortcut = true;
+    if (sign === "÷" && (unit(right) || abs(left.top) * right.bottom === abs(right.top) * left.bottom)) shortcut = true;
+    if ((sign === "+" || sign === "-") && result.top === BigInt(0)) shortcut = true;
+  });
+  if (shortcut) return true;
+  const groups = [...expression.matchAll(/\(([^()]*)\)/g)].map(([, group]) => group);
+  return groups.some(hasCancellingTerms) || !/[()]/.test(expression) && hasCancellingTerms(expression);
+}
+
 export function practiceProblems(face: Face, answer: Answer, rules: readonly PracticeRule[]): string[] {
   const printed = practicePrompt(face).replaceAll("−", "-");
   const source = [printed, ...answer.parts.filter(part => part.kind === "linear-model").map(part => part.value)].join(" ");
@@ -56,6 +85,13 @@ export function practiceProblems(face: Face, answer: Answer, rules: readonly Pra
       }
       case "negative-addends":
         return /^\(-\d+\)\s*\+\s*\(-\d+\)/.test(printed) ? [] : ["same-sign addition must use two negative addends"];
+      case "fractional-result":
+        return responses.some(value => valueOf(value)?.bottom === BigInt(1)) ? ["the result must have a fractional part"] : [];
+      case "nontrivial-arithmetic": {
+        const prompts = face.kind === "fields" ? face.rows.map(row => row.label) : [printed];
+        return prompts.some(prompt => hasArithmeticShortcut(prompt.replaceAll("−", "-")))
+          ? ["avoid unit factors, self-division and cancelling sums or differences"] : [];
+      }
       case "nontrivial-division":
         return /÷\s*\(?[+-]?1\b(?![/.]|\s+\d+\s*\/)/.test(printed) ? ["divide by a non-unit value"] : [];
       case "nonzero-result":
