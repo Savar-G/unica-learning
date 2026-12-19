@@ -5,7 +5,7 @@ import { PARENT_NOT_YOURS, PARENT_NOTE, PARENT_YOURS } from "@/lib/parent";
 import { SITE_URL } from "@/lib/metadata";
 import { resourcePath, RESOURCES } from "@/lib/resources";
 import { blogPath, BLOG_POSTS } from "@/lib/blog";
-import { BRAND, PLANS, TRIAL_DAYS } from "@/lib/site";
+import { ASSESSMENT_ELIGIBILITY, BRAND, PLANS, TRIAL_DAYS } from "@/lib/site";
 import { SUPPORT_EMAIL } from "@/lib/contact";
 
 const url = (path: string) => `${SITE_URL}${path}`;
@@ -15,6 +15,7 @@ const familyTerms = `- ${familyPricing.rates}
   - 1 child costs CAD ${familyMonthly(1)}
   - 2 children cost CAD ${familyMonthly(2)}
   - 3 children cost CAD ${familyMonthly(3)}
+- ${familyPricing.budgetQuestion} ${familyPricing.budgetAnswer}
 - ${familyPricing.freeMonth}
 - ${familyPricing.example}
 - ${familyPricing.lateStart}
@@ -47,7 +48,7 @@ export function llmsTxt(): string {
 
 > A personalized math learning program for children in Grades 3 to 12 in Canada. Each child gets paper workbooks made for them and adapted after every book. Math starts at CAD ${familyMonthly(1)} a month for one child after the family’s free first month, delivery included.
 
-${BRAND} is made in Vancouver, BC. A free online math assessment, taken on a laptop or tablet, finds each child's math level and gaps. The assessment is open across Canada and the United States. ${assessmentSteps.start} ${assessmentSteps.report} BC-curriculum families can choose a plan after the report. ${workbookWaitlist} A child on the program works on paper workbooks on their own for 15-30 minutes a day, 5 days a week. The parent scans finished pages with a phone on the Unica website and sees progress on the parent dashboard there; there is nothing to install. Children in Grade 3 and up can call Maya, the Teaching Assistant, for help. Each book is matched to the child's level and gaps; province-specific curriculum alignment is expanding.
+${BRAND} is made in Vancouver, BC. ${ASSESSMENT_ELIGIBILITY} The assessment finds each child's math level and gaps. ${assessmentSteps.start} ${assessmentSteps.report} BC-curriculum families can choose a plan after the report. ${workbookWaitlist} A child on the program works on paper workbooks on their own for 15-30 minutes a day, 5 days a week. The parent scans finished pages with a phone on the Unica website and sees progress on the parent dashboard there; there is nothing to install. Children in Grade 3 and up can call Maya, the Teaching Assistant, for help. Each book is matched to the child's level and gaps; province-specific curriculum alignment is expanding.
 
 ## How it works
 1. Assess: your child takes the free math assessment online, on a laptop or tablet. The report shows their math level and gaps. BC-curriculum families can choose a plan after the report. ${workbookWaitlist}
@@ -67,7 +68,7 @@ ${PARENT_YOURS.map((t) => `- ${t}`).join("\n")}
 ${PARENT_NOTE}
 
 ## Who it is for
-Parents in Canada with a child in Grades 3 to 12 who want math practice on paper, at the child's own level and pace, with little screen time for the child.
+${ASSESSMENT_ELIGIBILITY} The paid program is for families following the BC curriculum. We deliver workbooks across Canada.
 
 ## Pricing
 - Free online math assessment before you choose a plan. Delivery across Canada included. Cancel anytime.

@@ -6,7 +6,7 @@ import { Eyebrow } from "@/ds";
 import { familyMonthly, familyPricing } from "@/lib/family-pricing";
 import { pageMetadata } from "@/lib/metadata";
 import { pageJsonLd } from "@/lib/structured-data";
-import { ADDITIONAL_CHILD_PRICE, BRAND, PLANS, TRIAL_DAYS, cad } from "@/lib/site";
+import { ADDITIONAL_CHILD_PRICE, ASSESSMENT_ELIGIBILITY, BRAND, PLANS, TRIAL_DAYS, cad } from "@/lib/site";
 import styles from "./pricing.module.css";
 
 const title = "Math program pricing and free first month";
@@ -34,6 +34,10 @@ export default function PricingPage() {
           </figure>
         </header>
         <div className="res-body">
+          <Section title={familyPricing.budgetQuestion} id="two-children">
+            <p>{familyPricing.budgetAnswer} Each child gets two personalized math workbooks a month to practise at home. You scan their pages with your phone and see each child’s progress separately.</p>
+            <p>Both children share one free month. If your children need someone to explain a step in person, <Link href="/compare">compare home practice with tutoring</Link>.</p>
+          </Section>
           <Section title="How the free month works">
             <p>{familyPricing.freeMonth}</p>
             <Callout label="Example for two children" tone="sun">
@@ -70,7 +74,7 @@ export default function PricingPage() {
             <p><Link href="/compare">Compare {BRAND} with tutors and learning centres</Link>, or <Link href="/sample-report">read a sample assessment report</Link>.</p>
           </Section>
           <div className="res-cta">
-            <p>Start with the free assessment. No card is needed.</p>
+            <p>{ASSESSMENT_ELIGIBILITY} No card is needed.</p>
             <div><StartLink src="pricing-page">Take free assessment <span aria-hidden="true">→</span></StartLink><StartNote /></div>
           </div>
         </div>

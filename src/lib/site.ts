@@ -6,9 +6,13 @@ export const SOCIAL_LINKS = [
   { id: "linkedin", label: "LinkedIn", href: "https://www.linkedin.com/company/unica-learning/" },
 ] as const;
 
+const gradeRange = "Grades 3 to 12";
+
 export const PLANS = {
-  one: { id: "one", name: "Math", price: 79.99, note: "Grades 3 to 12" },
+  one: { id: "one", name: "Math", price: 79.99, note: gradeRange },
 } as const;
+
+export const ASSESSMENT_ELIGIBILITY = `The online math assessment and report are free for ${gradeRange} in Canada and the United States.`;
 
 export const ADDITIONAL_CHILD_PRICE = 59.99;
 
@@ -22,7 +26,7 @@ export const cad = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(2
 export const priceWithOffer = (price: number) => `CAD ${cad(price)}/month, first month free`;
 
 export const HERO = {
-  kicker: "For Grades 3 to 12.",
+  kicker: `For ${gradeRange}.`,
   title: "A personalized math program made for",
   child: "your child",
   join: "to",
