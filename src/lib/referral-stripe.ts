@@ -24,7 +24,7 @@ export async function referralPages<T extends { id: string }>(load: (after?: str
 export async function invoiceCollection(s: Stripe, raw: Stripe.Invoice, customer: string, checkMode: (live: boolean) => void) {
   if (raw.status !== "paid" || raw.amount_paid <= 0) return { actualPayment: false, risk: "clear" as const, netCents: 0 };
   const payments = await referralPages(after => s.invoicePayments.list({ invoice: raw.id, limit: 100, ...(after ? { starting_after: after } : {}) }, CARD_READ));
-  let actualCents = 0, refunded = 0, hasHold = false, lost = false;
+  let actualCents = 0, refunded = 0, attributedRefundCents = 0, hasHold = false, lost = false;
   for (const payment of payments.filter(p => p.status === "paid" && (p.amount_paid ?? 0) > 0)) {
     let charge: Stripe.Charge | null = null;
     if (payment.payment.type === "payment_intent") {
@@ -41,7 +41,9 @@ export async function invoiceCollection(s: Stripe, raw: Stripe.Invoice, customer
     if (!charge) continue;
     checkMode(charge.livemode);
     if (idOf(charge.customer) !== customer || !charge.paid || charge.status !== "succeeded" || !charge.captured || charge.amount_captured <= 0) continue;
-    actualCents += Math.min(payment.amount_paid ?? 0, charge.amount_captured);
+    const applied = Math.min(payment.amount_paid ?? 0, charge.amount_captured);
+    actualCents += applied;
+    attributedRefundCents += Math.round((applied / charge.amount_captured) * charge.amount_refunded);
     refunded += Math.min(payment.amount_paid ?? 0, charge.amount_refunded);
     const disputes = await referralPages(after => s.disputes.list({ charge: charge.id, limit: 100, ...(after ? { starting_after: after } : {}) }, CARD_READ));
     for (const dispute of disputes) {
@@ -51,7 +53,7 @@ export async function invoiceCollection(s: Stripe, raw: Stripe.Invoice, customer
     }
   }
   const risk: ReferralInvoice["risk"] = lost || (actualCents > 0 && refunded >= actualCents) ? "revoke" : hasHold ? "hold" : "clear";
-  const netCents = risk === "clear" ? Math.max(0, Math.min(raw.amount_paid, actualCents) - refunded) : 0;
+  const netCents = lost || hasHold ? 0 : Math.max(0, Math.min(raw.amount_paid, actualCents) - attributedRefundCents);
   return { actualPayment: actualCents > 0, risk, netCents };
 }
 

@@ -4,6 +4,8 @@ import { assistantSource } from "./visit-source";
 
 const KEY = "unica:assessment-source";
 const HEADER = "x-assessment-source";
+const PAGE_KEY = "unica:assessment-page";
+const PAGE_HEADER = "x-assessment-page";
 const CHANNELS = ["chatgpt", "perplexity", "claude", "gemini", "copilot", "google", "bing", "meta", "flyer", "other", "unknown"] as const;
 export const landingPaths = {
   home: "/", assessment: "/math-assessment", sample: "/sample-report", pricing: "/pricing", start: "/start",
@@ -54,8 +56,7 @@ function landingGroup(path: string): AssessmentSource["landing"] {
   for (const [key, value] of Object.entries(landingPaths)) {
     if (value === path) return key as keyof typeof landingPaths;
   }
-  const page = publicPages.find(p => p === path);
-  if (page) return page;
+  if (path === "/start/test") return "start";
   if (/^\/(resources|blog)(\/|$)/.test(path)) return "guide";
   return "other";
 }
@@ -84,6 +85,7 @@ export function captureAssessmentSource(path: string) {
     try {
       if (getConsent() !== "granted") {
         sessionStorage.removeItem(KEY);
+        sessionStorage.removeItem(PAGE_KEY);
         return;
       }
       if (!countablePath(path) || parse(sessionStorage.getItem(KEY))) return;
@@ -92,7 +94,9 @@ export function captureAssessmentSource(path: string) {
       const ref = referrerHost(document.referrer, location.hostname);
       const source = tag || ref;
       const channel = source ? channelFor(source) : "unknown";
+      sessionStorage.removeItem(PAGE_KEY);
       sessionStorage.setItem(KEY, [channel, tag ? "tag" : ref ? "referrer" : "none", landingGroup(path)].join(":"));
+      if (publicPages.some(page => page === path)) sessionStorage.setItem(PAGE_KEY, path);
     } catch { }
   };
   sync();
@@ -105,7 +109,9 @@ export function assessmentSourceHeader(): Record<string, string> {
     const value = sessionStorage.getItem(KEY);
     if (value && parse(value)) {
       syncActivityCookie("granted");
-      return { [HEADER]: value };
+      const stored = sessionStorage.getItem(PAGE_KEY);
+      const page = publicPages.find(path => path === stored);
+      return page ? { [HEADER]: value, [PAGE_HEADER]: page } : { [HEADER]: value };
     }
   } catch { }
   return {};
@@ -120,7 +126,11 @@ function hasActivityGrant(cookie: string | null) {
 }
 
 export function readAssessmentSource(headers: Headers): AssessmentSource | null {
-  return acquisitionAllowed(headers) ? parse(headers.get(HEADER)) : null;
+  if (!acquisitionAllowed(headers)) return null;
+  const source = parse(headers.get(HEADER));
+  const path = headers.get(PAGE_HEADER);
+  const page = publicPages.find(candidate => candidate === path);
+  return source && page && landingGroup(page) === source.landing ? { ...source, landing: page } : source;
 }
 
 export function refreshAssessmentConsent() {

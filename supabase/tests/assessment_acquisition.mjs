@@ -30,6 +30,7 @@ export default async function checkAcquisition({ db, migration }) {
     await db.query(migration("20261219023415_assessment_outcome_consent.sql").replace(/^begin;|commit;\s*$/g, ""));
     await db.query(migration("20261219064335_assessment_revenue.sql").replace(/^begin;|commit;\s*$/g, ""));
     await db.query(migration("20261219174210_assessment_subscription_window.sql").replace(/^begin;|commit;\s*$/g, ""));
+    await db.query(migration("20261219175223_assessment_receipt_claims.sql").replace(/^begin;|commit;\s*$/g, ""));
     const observe = (id, parent, event) => value("select observe_assessment_outcome($1,$2,$3) v", [id, parent, event]);
     for (const role of ["anon", "authenticated", "service_role"]) {
       assert.equal(await value("select has_table_privilege($1,'assessment_metrics.sources','select, insert, update') v", [role]), false);
@@ -104,7 +105,26 @@ export default async function checkAcquisition({ db, migration }) {
         assert.equal(await observe(null, parent, "subscriptions"), true, "a first consented visit after 60 days still links the plan");
         assert.equal(await observe(null, parent, "subscriptions"), false);
         assert.equal(await one("select * from assessment_acquisition_summary()"), undefined, "the funnel still only includes recent starts");
-        const due = await one("select * from assessment_revenue_due($1)", [parent]);
+        const nextRefresh = () => one("select * from assessment_revenue_due($1)", [parent]);
+        const duringDeletion = async check => {
+          await db.query("savepoint deleting");
+          await db.query("update parents set deletion_requested_at=now() where id=$1", [parent]);
+          await check("parent");
+          await db.query("rollback to deleting");
+          await db.query("insert into child_deletions(child_id) values($1)", [result.childId]);
+          await check("child");
+          await db.query("rollback to deleting");
+          await db.query("release deleting");
+        };
+        await duringDeletion(async who => assert.equal(await nextRefresh(), undefined, who + " deletion blocks Stripe reads"));
+        await db.query("savepoint failed_lookup");
+        assert.equal((await nextRefresh()).attempt, id);
+        assert.equal(await nextRefresh(), undefined);
+        await db.query("update assessment_metrics.sources set refresh_claimed_at=now()-interval '7 hours' where attempt_id=$1", [id]);
+        assert.equal((await nextRefresh()).attempt, id, "a failed lookup can retry after six hours");
+        await db.query("rollback to failed_lookup");
+        const due = await nextRefresh();
+        assert.equal(await nextRefresh(), undefined, "a second visit cannot duplicate a pending Stripe read");
         assert.equal(due.attempt, id);
         assert.equal(due.subscription, "sub_current");
         assert.equal(due.customer, "cus_" + card);
@@ -113,6 +133,7 @@ export default async function checkAcquisition({ db, migration }) {
         const save = (owner, sub, amount) => value(`select save_assessment_receipts($1,$2,$3,now(),jsonb_build_array(
           jsonb_build_object('invoice','in_1','paid_at',greatest(now()-interval '1 minute',date_trunc('month',now(),'America/Vancouver')),'net_cents',$4::int),
           jsonb_build_object('invoice','in_2','paid_at',greatest(now()-interval '1 minute',date_trunc('month',now(),'America/Vancouver')),'net_cents',2000))) v`, [owner, id, sub, amount]);
+        await duringDeletion(async who => assert.equal(await save(parent, "sub_current", 7999), false, who + " deletion blocks deferred writes"));
         assert.equal(await save(randomUUID(), "sub_current", 7999), false);
         assert.equal(await save(parent, "sub_previous", 7999), false);
         assert.equal(await save(parent, "sub_current", 7999), true);
@@ -124,6 +145,8 @@ export default async function checkAcquisition({ db, migration }) {
         assert.equal(previous.net_cents, "7999");
         assert.equal(previous.first_payments, "1");
         await db.query("update assessment_metrics.sources set checked_at=now()-interval '1 day' where attempt_id=$1", [id]);
+        assert.equal(await save(parent, "sub_current", 0), false, "a new refresh requires a fresh claim");
+        assert.equal((await nextRefresh()).attempt, id);
         assert.equal(await save(parent, "sub_current", 0), true);
         assert.equal((await income()).net_cents, "2000");
         await db.query("update assessment_metrics.receipts set net_cents=0 where invoice='in_2'");

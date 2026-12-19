@@ -99,6 +99,22 @@ it.each([
   history.replaceState({}, "", path + "?utm_source=chatgpt.com&email=private");
   setConsent("granted");
   captureAssessmentSource(path)();
-  expect(assessmentSourceHeader()["x-assessment-source"]).toBe("chatgpt:tag:" + expected);
+  const legacy = "chatgpt:tag:" + (path === "/compare" ? "other" : "guide");
+  expect(assessmentSourceHeader()["x-assessment-source"]).toBe(legacy);
+  expect(sessionStorage.getItem("unica:assessment-source")).toBe(legacy);
   expect(readAssessmentSource(new Headers({cookie: document.cookie, ...assessmentSourceHeader()}))?.landing).toBe(expected);
+});
+
+it("preserves the original page across navigation and discards detail on consent withdrawal", () => {
+  history.replaceState({}, "", "/resources/kumon-alternatives?utm_source=chatgpt.com");
+  setConsent("granted");
+  captureAssessmentSource("/resources/kumon-alternatives")();
+  const stop = captureAssessmentSource("/pricing");
+  const headers = new Headers({ cookie: document.cookie, ...assessmentSourceHeader() });
+  expect(readAssessmentSource(headers)?.landing).toBe("/resources/kumon-alternatives");
+  headers.set("x-assessment-page", "/private/secret");
+  expect(readAssessmentSource(headers)?.landing).toBe("guide");
+  setConsent("denied");
+  expect(sessionStorage.length).toBe(0);
+  stop();
 });
