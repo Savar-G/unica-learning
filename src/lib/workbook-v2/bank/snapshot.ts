@@ -32,7 +32,7 @@ export type PairSign = (typeof PAIR_SIGNS)[number];
 export const PAIR_SIGNS = ["+", "×"] as const;
 export interface SnapshotNote { text: string; afterRow?: number; pair?: readonly [PairStack, PairStack] }
 export interface ExampleSource { sheetId: string; side: Side; supplementalFaceId?: string }
-export interface SnapshotSide { exampleSource?: ExampleSource; authoredExample?: AuthoredExample; instruction: string; template: PageTemplate; rows: SnapshotRow[]; rowOrder?: "authored"; rowFit?: "balanced"; proofOnly?: true; note?: SnapshotNote; method?: string }
+export interface SnapshotSide { fixedExample?: true; exampleSource?: ExampleSource; authoredExample?: AuthoredExample; instruction: string; template: PageTemplate; rows: SnapshotRow[]; rowOrder?: "authored"; rowFit?: "balanced"; proofOnly?: true; note?: SnapshotNote; method?: string }
 export interface SnapshotTopic { id: string; code: string; title: string; buildsOn?: readonly string[]; test?: readonly TestRow[]; tested?: boolean }
 export interface SnapshotGroup { keyTopic: number }
 export interface SupplementalFace { id: string; side: SnapshotSide }
@@ -196,7 +196,7 @@ export function readExampleSource(r: FieldReader, place: string, raw: unknown): 
 }
 
 export const SIDE_FIELDS = ["instruction", "template", "rows"] as const;
-export const SIDE_OPTIONAL = ["rowOrder", "rowFit", "note", "method", "exampleSource", "authoredExample"] as const;
+export const SIDE_OPTIONAL = ["rowOrder", "rowFit", "note", "method", "exampleSource", "authoredExample", "fixedExample"] as const;
 export const SEALED_SIDE_FIELDS = ["proofOnly", "presentationRecipeId"] as const;
 
 function readSide(r: FieldReader, sheet: string, side: Side, raw: unknown, libraries: Libraries): SnapshotSide | null {
@@ -236,6 +236,10 @@ function readSide(r: FieldReader, sheet: string, side: Side, raw: unknown, libra
   }
   if (maxInstruction === PRINT_RULES.maxInstructionCharacters && instruction !== null && roleTextWidth(instruction, PRINTED_ROLES.instruction) > CONTENT_WIDTH) r.problem(place, "the instruction does not fit on one line of the content");
   if (!template) r.problem(place, `there is no template ${JSON.stringify(fields.template)}`);
+  const fixedExample = fields.fixedExample === true;
+  if (Object.hasOwn(fields, "fixedExample") && (!fixedExample || !panel || !rows.length || rows.some(row => !row.shape.list))) {
+    r.problem(place, "a fixed example needs a Solution panel and rows with listed questions");
+  }
   const authoredExample = Object.hasOwn(fields, "authoredExample") ? readAuthoredExample(r, place, fields.authoredExample) : undefined;
   const panel = template?.sides[side].example;
   if (panel && panel.h < PRINT_RULES.example.h && !Object.hasOwn(fields, "authoredExample")) {
@@ -261,7 +265,7 @@ function readSide(r: FieldReader, sheet: string, side: Side, raw: unknown, libra
   if (note && !note.pair && template && noteLines(note.text, noteRoom(template, side)) > NOTE_LINES) r.problem(`${place}, note`, `the words take more than ${NOTE_LINES} lines of the note panel of the template "${template.id}"`);
   if (note?.pair && template && noteLines(note.text, noteRoom(template, side)) > 1) r.problem(`${place}, note`, `the words of a note with a worked pair must fit on one line of the note panel of the template "${template.id}"`);
   return instruction !== null && template && note !== null && method !== null
-    ? { instruction, template, rows, ...(exampleSource && { exampleSource }), ...(authoredExample && { authoredExample }), ...(rowOrder && { rowOrder }), ...(rowFit && { rowFit }), ...(proofOnly && { proofOnly }), ...(note && { note }), ...(method && { method }) }
+    ? { instruction, template, rows, ...(exampleSource && { exampleSource }), ...(authoredExample && { authoredExample }), ...(fixedExample && { fixedExample: true as const }), ...(rowOrder && { rowOrder }), ...(rowFit && { rowFit }), ...(proofOnly && { proofOnly }), ...(note && { note }), ...(method && { method }) }
     : null;
 }
 
@@ -405,10 +409,12 @@ export type ReadTopic = SnapshotTopic & { sheets: string[] };
 
 export function readTopic(r: FieldReader, raw: unknown, index: number, levelName: string, shapes: ShapeLibrary, allowEmptySheets: boolean): ReadTopic | null {
   const name = nameOf("Topic", raw, index);
-  const fields = r.object(name, raw, ["id", "code", "title", "sheets"], ["buildsOn", "test", "tested"]);
+  const fields = r.object(name, raw, ["id", "code", "title", "sheets"], ["buildsOn", "test", "tested", "titleFit"]);
   if (!fields) return null;
   const id = r.id(name, fields);
-  const titleLimit = levelName === "8" ? PRINT_RULES.maxLevelEightTitleCharacters : PRINT_RULES.maxTitleCharacters;
+  const { titleFit } = fields;
+  if (titleFit !== undefined && titleFit !== "wrap") r.problem(name, 'titleFit must be "wrap" when provided');
+  const titleLimit = titleFit === "wrap" ? PRINT_RULES.maxWrappedTitleCharacters : PRINT_RULES.maxTitleCharacters;
   const title = r.text(name, fields, "title", titleLimit);
   const code = r.text(name, fields, "code", TOPIC_CODE_LENGTH);
   const [label, number, ...more] = (code ?? "").split("-");

@@ -39,7 +39,7 @@ export function workedExample(sheet: SnapshotSheet, side: Side, asked: readonly 
 
 export function fixedWorkedExample(sheet: SnapshotSheet, side: Side): Worked | null {
   const face = sheet[side];
-  return sheet.topic.code.startsWith("8-") && face.template.sides[side].example && !face.authoredExample
+  return face.fixedExample && !face.authoredExample
     ? workedExample(sheet, side) : null;
 }
 

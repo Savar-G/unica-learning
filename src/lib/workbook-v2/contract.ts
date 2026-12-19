@@ -191,7 +191,7 @@ export const PRINT_RULES = {
   maxAnswerColumns: 2,
   maxInstructionCharacters: 80,
   maxTitleCharacters: 44,
-  maxLevelEightTitleCharacters: 58,
+  maxWrappedTitleCharacters: 58,
 } as const;
 
 export const ROUND_CORNERS: Readonly<Partial<Record<RegionRole, number>>> = { note: PRINT_RULES.note.radius, example: PRINT_RULES.example.radius, answer: PRINT_RULES.answer.radius };
