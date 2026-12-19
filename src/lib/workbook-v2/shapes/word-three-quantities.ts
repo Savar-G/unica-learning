@@ -69,8 +69,6 @@ function at({ amounts }: Trial, weights: Triple<number>) {
   return amounts.reduce((total, count, i) => total + count * weights[i], 0);
 }
 
-/** Recover the third weight from the first mix and check all mixtures at the
- * resulting weights. The authored key uses determinants instead. */
 function solveAgain([prompt = "", ...rows]: readonly string[]) {
   const found = printed.exec(prompt);
   if (!found) return null;

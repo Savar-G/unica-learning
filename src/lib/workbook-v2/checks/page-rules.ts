@@ -1,7 +1,7 @@
 import { isWorkedPolynomial, isWorkedLinearEquation, isStoryPairTemplate, WORKING_MIXED, isSystemTemplate, EXAMPLE_WORKING_STORIES, isWorkingMath, FULL_WIDTH_WIDE_ANSWER, isFullWidthMath, FULL_WIDTH_MATH_PROMPT_HEIGHT, MIXED_DIVISION_TEMPLATE, isMixedBookDivision, pairedDivisionTemplate } from "../contract";
 import { compactCaption } from "../layout/example";
 import { exampleBox } from "../layout/variants";
-import { CONTENT_WIDTH, DIVISION_REVIEW, contentLeft, isExampleTemplate, isBookMathLine, isPracticeFacts, labelInset, isPrintable, MIXED_REWRITE_TEMPLATE, PAPER, ROUND_CORNERS, partRegionName, PRINT_RULES, SCAN_QR_QUIET_MODULES, templateFamily, tokenText, wordToken, type BookItem, type FlowToken, type Ink, type PageModel, type Rect, type Region, type RegionRole } from "../contract";
+import { DIVISION_REVIEW, isExampleTemplate, isBookMathLine, isPracticeFacts, labelInset, isPrintable, MIXED_REWRITE_TEMPLATE, PAPER, ROUND_CORNERS, partRegionName, PRINT_RULES, SCAN_QR_QUIET_MODULES, templateFamily, tokenText, wordToken, type BookItem, type FlowToken, type Ink, type PageModel, type Rect, type Region, type RegionRole } from "../contract";
 import { isTypeRole, PRINTED_ROLES, TYPE_ROLES } from "../type-roles";
 import { isRationalStoryTemplate } from "../layout/rational-story-place";
 import { BOOK_FRACTION_STORY_TEMPLATE, BOOK_STORY_TEMPLATE, isFractionStoryTemplate } from "../layout/story-place";

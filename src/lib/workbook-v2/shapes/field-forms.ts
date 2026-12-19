@@ -1,7 +1,6 @@
 import type { FieldsFace } from "../contract";
 import type { Item } from "./shape";
 
-/** One real question for each independent width of a labelled worksheet row. */
 export function fieldForms<Question>(
   items: readonly Item<Question>[], face: (question: Question) => FieldsFace,
 ): Item<Question>[] {

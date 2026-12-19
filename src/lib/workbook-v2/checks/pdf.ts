@@ -92,7 +92,6 @@ function matches(a: Shown, b: Shown): boolean {
 
 const RAW_MATH = /\^|sqrt\s*\(/i;
 
-/** Check the decoded text layer, including root calls split across adjacent font runs. */
 function rawMathProblem({ ink }: PdfPage): string | null {
   let previous: Extract<PdfInk, { kind: "text" }> | undefined;
   let end = "";

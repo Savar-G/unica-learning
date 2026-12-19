@@ -47,7 +47,6 @@ function face(journey: Journey): FieldsFace {
 
 const printedJourney = /^On the ([a-z ]+), a traveller goes at ([1-9]\d?) km\/h for the first part and ([1-9]\d?) km\/h for the second\. They travel (\d+(?:\.5)?) km in (\d+(?:\.5)?) hours\. How long do they spend at each speed\?$/;
 
-/** Recover the totals from the story and check each possible half-hour split by substitution. */
 function solveAgain([prompt = "", ...labels]: readonly string[]) {
   const match = printedJourney.exec(prompt);
   if (!match) return null;
@@ -94,7 +93,6 @@ export const wordTwoSpeeds: Shape<Limits, Journey> = {
     difficulty: ({ firstSpeed, secondSpeed, hours }) => firstSpeed + secondSpeed + hours,
     width: question => face(question).prompt.length,
   }),
-  // The longest story and the widest split can be two different trips, so both are a form: a template must hold each.
   forms({ journeys }) {
     const widest = (size: (journey: Journey) => number) => journeys.reduce((most, j) => (size(j) > size(most) ? j : most));
     const story = widest(journey => face(journey).prompt.length);

@@ -45,7 +45,6 @@ function face({ object, sum, difference }: Puzzle): FieldsFace {
 
 const printed = /^There is a two-digit number on the ([a-z ]+)\. Its digits add up to ([1-9]\d?)\. The reversed number is ([1-9]\d?) (greater|less) than the original\. What are the original tens and ones digits\?$/;
 
-/** Check both numbers using place value on the printed digits. */
 function solveAgain([prompt = "", ...boxes]: readonly string[]) {
   const match = printed.exec(prompt);
   if (!match || boxes.length !== labels.length || labels.some((label, i) => boxes[i] !== label + "□")) return null;

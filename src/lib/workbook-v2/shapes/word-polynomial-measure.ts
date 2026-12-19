@@ -78,7 +78,6 @@ const printed: ReadonlyArray<[Form, RegExp]> = [
   ["difference", new RegExp(String.raw`^Two square ${noun} samples have sides ${dimension} cm and ${dimension} cm\. Use a formula to expand the difference in their areas in square centimetres\.□$`)],
 ];
 
-/** At x = 10,000 the coefficients fit in individual base-10,000 digits without carrying. */
 function solveAgain(rows: readonly string[]) {
   if (rows.length !== 1) return null;
   for (const [form, pattern] of printed) {

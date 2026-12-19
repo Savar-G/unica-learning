@@ -36,7 +36,6 @@ function face(figure: Figure): StoryFace {
 const rectangle = /^A rectangular ([a-z ]+) is ([2-9])x cm long and ([2-9])x cm wide\. Write its area in square centimetres as one monomial\.□$/;
 const cube = /^A cube-shaped ([a-z ]+) has edges ([2-9])x cm long\. Write its volume in cubic centimetres as one monomial\.□$/;
 
-/** Evaluating the area or volume at x = 1 gives the coefficient independently of collecting factors. */
 function solveAgain([printed = "", ...rest]: readonly string[]) {
   if (rest.length) return null;
   const area = rectangle.exec(printed);

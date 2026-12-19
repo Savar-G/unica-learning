@@ -14,12 +14,10 @@ const controls = [
   { route: "model circuit", firstSpeed: 9, secondSpeed: 16, hours: 3, distance: 34 },
   { route: "model loop", firstSpeed: 10, secondSpeed: 18, hours: 3.5, distance: 51 },
 ];
-/** Half-hours as a mixed number: 1 -> "1/2", 3 -> "1 1/2", 4 -> "2". */
 const halves = (count: number) => {
   const whole = Math.floor(count / 2);
   return count % 2 === 0 ? `${whole}` : whole === 0 ? "1/2" : `${whole} 1/2`;
 };
-/** Each trip's own split, solved in half-hours: x = (b·h − d) / (b − a), y = h − x. */
 const split = ({ firstSpeed, secondSpeed, hours, distance }: (typeof controls)[number]) => {
   const xHalves = (2 * (secondSpeed * hours - distance)) / (secondSpeed - firstSpeed);
   const yHalves = 2 * hours - xHalves;

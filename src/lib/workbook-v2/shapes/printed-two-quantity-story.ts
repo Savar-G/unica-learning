@@ -77,7 +77,6 @@ function counted(prompt: string, a: string, b: string): Facts | null {
   return null;
 }
 
-/** Read the captions and balance the visible totals without using the authoring equations. */
 export function readPrintedTwoQuantities(prompt: string, rows: readonly string[]): Readback | null {
   if (prompt.length > 240 || rows.length !== 2) return null;
   const [left, right] = rows.map(row => row.length <= 25 ? captions.exec(row) : null);
