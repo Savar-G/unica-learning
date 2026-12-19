@@ -47,7 +47,7 @@ it.each([
 });
 
 it("rejects invalid geometry, missing domain bounds and duplicate measurements in alternate wording", () => {
-  const cutout = { form: "factor-area", expression: "x^2-36", object: "cork panel", presentation: "square-cutout" };
+  const cutout = { form: "factor-area", expression: "x^2-36", object: "cork panel", presentation: "square-cutout" } as const;
   const { presentation, ...direct } = cutout;
   expect(wordFactoredMeasure.readLimits({ figures: [direct, cutout] }).ok).toBe(false);
   expect(wordFactoredMeasure.readLimits({ figures: [{ ...cutout, expression: "x^2-100" }] }).ok).toBe(false);
