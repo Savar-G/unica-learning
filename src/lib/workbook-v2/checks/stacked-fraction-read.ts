@@ -2,6 +2,7 @@ import type { Ink, Rect } from "../contract";
 import { NUMERATOR_RIGHT_REACH } from "../layout/guided-fraction";
 import { FRACTION_BOX, FRACTION_GLYPH_ROLE, FRACTION_RULE_HEIGHT, NUMERATOR_BOX, fractionBaseline, isFractionNumber } from "../layout/stacked-fraction-geometry";
 import { BOOK_REWRITE_ASIDE_LABEL } from "../layout/stacked-fraction-line";
+import { isMathVariableX } from "../layout/math-variable-ink";
 import { bottom, near, right } from "./rects";
 
 type Text = Extract<Ink, { kind: "text" }>;
@@ -22,15 +23,18 @@ export function guidedDenominatorsAlign(ink: readonly Ink[], blanks: readonly Re
   });
 }
 
-function lineText(row: Term[]): string | null {
+function lineText(row: Term[], working: boolean): string | null {
   const leftToRight = row.sort((a, b) => a.rect.x - b.rect.x);
   if (leftToRight.some((term, i) => i > 0 && right(leftToRight[i - 1].rect) > term.rect.x && !near(right(leftToRight[i - 1].rect), term.rect.x))) return null;
+  if (working) return leftToRight.map(term => term.text).join(" ")
+    .replace(/\( /g, "(").replace(/ \)/g, ")").replace(/ ([,.])/g, "$1").replace(/ = □$/, "=□");
   return leftToRight.map((term, i) =>
     /^\d+\/\d+$/.test(term.text) && isFractionNumber(leftToRight[i - 1]?.text ?? "") ? " " + term.text : term.text,
   ).join("");
 }
 
-export function readStackedFractionLine(ink: readonly Ink[], blanks: readonly Rect[]): string[] | null {
+export function readStackedFractionLine(ink: readonly Ink[], blanks: readonly Rect[], working = false): string[] | null {
+  if (working) return readFractionTerms(ink, blanks, true);
   const aside = ink.findIndex(mark => printedText(mark) && mark.text === BOOK_REWRITE_ASIDE_LABEL);
   if (aside >= 0) {
     const boundary = ink[aside].rect.x;
@@ -43,7 +47,7 @@ export function readStackedFractionLine(ink: readonly Ink[], blanks: readonly Re
   return readFractionTerms(ink, blanks);
 }
 
-function readFractionTerms(ink: readonly Ink[], blanks: readonly Rect[]): string[] | null {
+function readFractionTerms(ink: readonly Ink[], blanks: readonly Rect[], working = false): string[] | null {
   const terms: Term[] = [];
   const guided = new Set<Rect>();
   for (let i = 0; i < ink.length; i++) {
@@ -59,19 +63,23 @@ function readFractionTerms(ink: readonly Ink[], blanks: readonly Rect[]): string
       i += 2;
       continue;
     }
-    if (!printedText(first)) return null;
+    if (working && isMathVariableX(first) && first.role === FRACTION_GLYPH_ROLE) {
+      terms.push({ rect: first.rect, axis: fractionBaseline(first.rect) - 5, text: "x" });
+      continue;
+    }
+    if (!printedText(first) || (working && /[\/⁄]/.test(first.text))) return null;
     const boxes = numeral(first) ? blanks.filter(r => sizeIs(r, NUMERATOR_BOX) && near(center(first.rect), center(r)) &&
       near(first.rect.w, r.w) && near(fractionBaseline(first.rect), bottom(r) + 15)) : [];
     if (boxes.length > 1 || (boxes.length === 1 && guided.has(boxes[0]))) return null;
     const blank = boxes[0];
     if (blank) guided.add(blank);
-    else if (!isFractionNumber(first.text) && !["+", "-", "−", "×", "÷", "="].includes(first.text)) return null;
+    else if (!working && !isFractionNumber(first.text) && !["+", "-", "−", "×", "÷", "="].includes(first.text)) return null;
     terms.push({ rect: blank ?? first.rect, axis: blank ? bottom(blank) : fractionBaseline(first.rect) - 5,
-      text: blank ? "□/" + first.text : first.text });
+      text: blank ? "□/" + first.text : working ? first.text.trimEnd() : first.text });
   }
   for (const rect of blanks) {
     if (guided.has(rect)) continue;
-    if (!sizeIs(rect, FRACTION_BOX)) return null;
+    if (working ? !near(rect.h, FRACTION_BOX.h) : !sizeIs(rect, FRACTION_BOX)) return null;
     terms.push({ rect, axis: rect.y + rect.h / 2, text: "□" });
   }
   const rows: Term[][] = [];
@@ -82,7 +90,7 @@ function readFractionTerms(ink: readonly Ink[], blanks: readonly Rect[]): string
   }
   const result: string[] = [];
   for (const row of rows) {
-    const line = lineText(row);
+    const line = lineText(row, working);
     if (line === null) return null;
     result.push(line);
   }

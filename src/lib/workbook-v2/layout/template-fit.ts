@@ -1,4 +1,4 @@
-import { WORKING_MIXED, isStoryPairTemplate, isSystemTemplate, WORKED_SYSTEMS, isFactoringGuide, FULL_WIDTH_WIDE_ANSWER, answerLine, BRACKET_SIGN, pairedDivisionTemplate, practiceTemplate, faceTokenText, tokenText, type Answer, type Face, type FaceToken } from "../contract";
+import { isMixedWorking, isStoryPairTemplate, isSystemTemplate, WORKED_SYSTEMS, isFactoringGuide, FULL_WIDTH_WIDE_ANSWER, answerLine, BRACKET_SIGN, pairedDivisionTemplate, practiceTemplate, faceTokenText, tokenText, type Answer, type Face, type FaceToken } from "../contract";
 import { divisionContinuationTokensFit } from "./division-continuations";
 import { bookGuidedPlace } from "./book-guided-fraction";
 import { guidedFractionPlace, isBookFractionTemplate } from "./guided-fraction";
@@ -125,7 +125,7 @@ export function matchesWorkingPlace(place: ItemPlace, face: Face): boolean {
 }
 
 export function fitProblem(template: PageTemplate, face: Face, answer: Answer, places = [...template.sides.front.places, ...template.sides.back.places]): string | null {
-  const candidates = template.id === WORKING_MIXED ? places.filter(place => matchesWorkingPlace(place, face)) : places;
+  const candidates = isMixedWorking(template.id) ? places.filter(place => matchesWorkingPlace(place, face)) : places;
   for (const place of candidates) {
     const problem = placeProblem(template, place, face, answer);
     if (problem) return problem;

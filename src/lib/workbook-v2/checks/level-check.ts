@@ -9,6 +9,8 @@ import { bookGuidedColumn } from "../layout/book-guided-fraction";
 import { guidedFinalColumn } from "../layout/guided-fraction";
 import { exampleInk, workedExample, type Worked } from "../layout/example";
 import { withReferenceFactGutter } from "../layout/reference-fact-gutter";
+import { moveTitleBody, titleBodyOffset } from "../layout/title-clearance";
+import { mathVariableQuestion } from "../layout/math-variable-ink";
 import { canonicalJson } from "../hash";
 import { carryPlaceOf } from "../layout/carry-place";
 import { qrSquares } from "../layout/qr";
@@ -114,6 +116,9 @@ function fittedSides(role: RegionRole, ink?: Ink): readonly Side4[] {
   return WHOLE;
 }
 const inkKind = (ink: Ink): string => canonicalJson({ ...ink, rect: null });
+const sameInk = (actual: readonly Ink[], expected: readonly Ink[], translated: boolean | undefined) =>
+  translated ? actual.length === expected.length && expected.every((ink, i) => inkKind(actual[i]) === inkKind(ink) && sameRect(actual[i].rect, ink.rect))
+    : canonicalJson(actual) === canonicalJson(expected);
 const inkName = (ink: Ink): string => (ink.kind === "text" ? `"${ink.text}" in the role "${ink.role}"` : ink.kind === "math" || ink.kind === "flow" ? `${ink.kind === "math" ? "notation" : "flow text"} in the role "${ink.role}"` : `a ${ink.kind}`);
 
 function qrProblems(page: PageModel, template: PageTemplate): { slot: string; message: string }[] {
@@ -154,15 +159,15 @@ function panelProblems(page: PageModel, template: PageTemplate, method: string |
   const [panel] = panels;
   if (!panel || !example) return [];
   if (!sameRect(panel.rect, example)) return problem(`is at ${show(panel.rect)}, and the template "${template.id}" puts it at ${show(example)}`);
-  const wanted = method === null ? exampleInk(example, null) : exampleInk(example, null, method);
+  const all = exampleInk(example, worked ?? null, method ?? undefined, authoredExample);
+  const wanted = all.slice(0, 2);
   const inPlace = panel.ink.length >= wanted.length && wanted.every((want, i) => panel.ink[i].kind === want.kind && sameRect(panel.ink[i].rect, want.rect));
   if (!inPlace) return problem(`does not print its border and its label where the template "${template.id}" puts them`);
   const caption = panel.ink[1], want = wanted[1];
   const said = (ink: typeof caption) => (ink?.kind === "text" ? ink.text : "");
   if (said(caption) !== said(want)) return problem(`has the caption "${said(caption)}", and its side has "${said(want)}"`);
   if (worked === undefined && !authoredExample) return [];
-  const all = exampleInk(example, worked ?? null, method ?? undefined, authoredExample);
-  return canonicalJson(panel.ink) === canonicalJson(all) ? [] : problem("does not print the working of the worked question of its side");
+  return sameInk(panel.ink, all, page.preserveTitleGap) ? [] : problem("does not print the working of the worked question of its side");
 }
 
 function noteProblems(page: PageModel, at: Rect | null, note: SnapshotNote | null): { slot: string; message: string }[] {
@@ -187,7 +192,7 @@ function carryProblems(page: PageModel, places: readonly ItemPlace[], worked?: W
   if (worked !== undefined) {
     const want = carryInk(worked, places);
     const have = regions.flatMap((r) => r.ink);
-    if (regions.length > 1 || canonicalJson(have) !== canonicalJson(want)) {
+    if (regions.length > 1 || !sameInk(have, want, page.preserveTitleGap)) {
       return [{ slot: "carry", message: want.length === 0 ? "the page prints carry places, and the worked question of its side makes no carry" : "the carry places are not the places and the label that the worked question of its side asks for" }];
     }
   }
@@ -198,6 +203,9 @@ function carryProblems(page: PageModel, places: readonly ItemPlace[], worked?: W
 }
 
 export function placeProblems(page: PageModel, template: PageTemplate, onPage: readonly BookItem[], note: SnapshotNote | null = null, method: string | null = null, worked?: Worked | null, authoredExample?: AuthoredExample): { slot: string; message: string }[] {
+  if (template.preserveTitleGap) {
+    page = moveTitleBody(page, -titleBodyOffset(page.regions.find(region => region.role === "heading")));
+  }
   const fitted = template.leftAnchored ? withReferenceFactGutter(template, page.side, onPage) : template;
   const laid = sidePlaces(fitted, page.side, onPage.length, note, onPage.map((item) => item.face));
   if (typeof laid.note === "string") return [{ slot: "note", message: `the note has no room: ${laid.note}` }];
@@ -217,6 +225,7 @@ export function placeProblems(page: PageModel, template: PageTemplate, onPage: r
     try {
       const rail = "guidedFraction" in place ? finalColumn : rails.get(place.slot.x);
       wanted = itemRegions(place, item, at, !template.open, rail, bookColumn).filter((r) => PLACED.has(r.role));
+      if (template.mathItalicX) wanted = wanted.map(mathVariableQuestion);
     } catch (error) {
       return problem(`cannot be laid out in its place on the template "${template.id}": ${error instanceof Error ? error.message : String(error)}`);
     }

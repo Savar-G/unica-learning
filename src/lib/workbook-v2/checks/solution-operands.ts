@@ -1,4 +1,4 @@
-import type { AuthoredExample } from "../bank/authored-example";
+import { authoredFractionRewrites, type AuthoredExample } from "../bank/authored-example";
 import { answerLine, faceTokenText, tokenText, type BookItem, type Face, type Side } from "../contract";
 import type { PlannedSheet } from "../layout/build-pages";
 import { printedAnswerKey } from "../layout/example";
@@ -41,6 +41,8 @@ function givesAnswer(example: AuthoredExample, question: Asked): boolean {
 }
 
 function authoredOperands(example: AuthoredExample): string[] {
+  const rewrites = authoredFractionRewrites(example.equation);
+  if (rewrites) return rewrites.sources.map(source => JSON.stringify(["rewrite", source, String(rewrites.target)]));
   if (example.storyPrompt) {
     return [...operands(example.storyPrompt.map(tokenText).join(" ")), ...equationOperands(example.equation)];
   }

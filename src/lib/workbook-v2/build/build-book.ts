@@ -19,6 +19,7 @@ import { ENGINE_VERSION, type BookItem, type PageModel, type Position, type Side
 import { buildPages, type PlannedSheet } from "../layout/build-pages";
 import { fitDrawnWorkbookPages } from "../layout/row-fit";
 import { levelFivePages } from "../layout/level-five-pages";
+import { levelSixPages } from "../layout/level-six-pages";
 import { referenceAlignedSheets } from "../layout/reference-label-gap";
 import { sourceLibrary } from "../layout/source-layout";
 import { TEMPLATES } from "../layout/templates";
@@ -26,7 +27,7 @@ import { RenderError, type Renderer, type Rendering } from "../renderer";
 import { SHAPES, type ShapeLibrary } from "../shapes";
 import { bindSheet } from "../themes/sheets";
 import { bookExposure, historyItems, historyKey, seenPhrasingIds, type BookHistory } from "./book-history";
-import { bookInputHash, LEVEL_5_PAGE_LAYOUT, readBookRequest, REFERENCE_PAGE_ALIGNMENT } from "./book-input";
+import { bookInputHash, LEVEL_5_PAGE_LAYOUT, LEVEL_6_PAGE_LAYOUT, readBookRequest, REFERENCE_PAGE_ALIGNMENT } from "./book-input";
 import { rowMembership } from "../checks/membership";
 import { authoredExampleKeys } from "./content-examples";
 import { heldQuestions, type HeldQuestions } from "./held-questions";
@@ -72,6 +73,7 @@ async function draw(renderer: Renderer, pages: readonly PageModel[]): Promise<{ 
 export interface BookPlan {
   ok: true;
   levelFiveLayout?: true;
+  compactAnswerClearance?: true;
   bookId: string;
   snapshot: { id: string; hash: string };
   inputHash: string;
@@ -186,9 +188,10 @@ export function planBook(input: BuildInput, shapes: ShapeLibrary = SHAPES, templ
   }
   const previousPrints = new Map<string, BookItem>();
   const setOwners = new Map<string, (BookItem | undefined)[]>(Array.from(bookKeys ?? [], key => [key, [undefined]]));
+  const storyChoice = book.stories && { ...book.stories, localizeSolutions: bank.snapshot.level.checkPrintedSetQuestions === true };
   let grantIndex = 0;
   for (const s of asked) {
-    const sheet = stories && book.stories ? bindSheet(s.sheet, stories, book.stories, seen) : s.sheet;
+    const sheet = stories && storyChoice ? bindSheet(s.sheet, stories, storyChoice, seen) : s.sheet;
     for (const side of ["front", "back"] as const) {
       if (sheet[side].proofOnly && !s.pins?.[side]) return stop([`Sheet "${sheet.id}", ${side}: the proof-only side needs its exact pins.`]);
     }
@@ -247,11 +250,13 @@ export function planBook(input: BuildInput, shapes: ShapeLibrary = SHAPES, templ
   }
   if (repeatGrants && grantIndex !== repeatGrants.length) return stop([unmatchedGrants]);
   const levelFive = book.pageLayout === LEVEL_5_PAGE_LAYOUT;
+  const levelSix = book.pageLayout === LEVEL_6_PAGE_LAYOUT;
   const wholeLevel = () => [...bank.snapshot.sheets.values()].map(sheet => sheetLayout(sheet, sourceContent, library))
-    .map(sheet => stories && book.stories ? bindSheet(sheet, stories, book.stories) : sheet);
+    .map(sheet => stories && storyChoice ? bindSheet(sheet, stories, storyChoice) : sheet);
   const openers = levelFive ? levelFivePages(sheets, library, sourceContent ? undefined : wholeLevel) : null;
   if (openers?.problems.length) return stop(openers.problems);
   const presented = openers ? openers.sheets
+    : levelSix ? levelSixPages(sheets)
     : book.pageLayout === REFERENCE_PAGE_ALIGNMENT ? referenceAlignedSheets(sheets) : sheets;
   const layout = planPages(presented, shapes);
   if (!layout.ok) return layout;
@@ -265,7 +270,7 @@ export function planBook(input: BuildInput, shapes: ShapeLibrary = SHAPES, templ
   if (presentationProblems.length) return stop(presentationProblems);
   const inputHash = bookInputHash(snapshot.hash, request.value);
   return {
-    ok: true, ...(levelFive && { levelFiveLayout: true as const }), bookId: book.bookId, snapshot, inputHash, items, pages: layout.pages, notices: sheets.flatMap((s) => repeatNotices(s.sheet, s.items)),
+    ok: true, ...(levelFive && { levelFiveLayout: true as const }), ...(levelSix && { compactAnswerClearance: true as const }), bookId: book.bookId, snapshot, inputHash, items, pages: layout.pages, notices: sheets.flatMap((s) => repeatNotices(s.sheet, s.items)),
     source: { snapshot: bank.snapshot, sheets: presented.map(({ sheet, attempt, startsDay }, i) => ({
       sheet, attempt, startsDay: startsDay === true, ...(book.sheets[i].practice ? { practice: true } : {}),
     })), history,
@@ -284,7 +289,7 @@ export function wholeBookFindings(plan: BookPlan, pagesPerDay: number, volume?: 
 }
 
 export function bookCheckInput(plan: BookPlan, drawn: Rendering, options: BookCheckOptions, shapes: ShapeLibrary = SHAPES): BookCheckInput {
-  return { ...plan.source, items: plan.items, pages: plan.pages, drawn, shapes, ...options };
+  return { ...plan.source, items: plan.items, pages: plan.pages, drawn, shapes, compactAnswerClearance: plan.compactAnswerClearance, ...options };
 }
 
 export async function buildBook(

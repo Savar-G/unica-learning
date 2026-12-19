@@ -6,6 +6,7 @@ import { tailOf } from "./blank";
 import { finder, placeNamer, withoutPage, BOOK_PLACE, NONE, pagePlace, type BookFinding } from "./findings";
 import { flowProblems, mathProblem, textProblem } from "./fit";
 import { pageImageProblems } from "./images";
+import { answerGapProblems } from "./compact-answer-gaps";
 import { checkPage, regionName } from "./page-rules";
 import { checkPdf } from "./pdf";
 import { checkPlaces } from "./place-value";
@@ -13,6 +14,9 @@ import { checkPositions } from "./positions";
 import { renderingProblems } from "./rendering";
 import { referenceFactGutterProblem } from "./reference-fact-gutter";
 import { placeTexts } from "./texts";
+import { titleInstructionGaps } from "./title-instruction-gap";
+import { levelSixPrintProblems } from "./level-six-layout";
+import { EPSILON } from "./rects";
 
 const PAGES_A_FOLD = 4;
 
@@ -21,6 +25,7 @@ export interface LayoutCheckInput {
   items: readonly BookItem[];
   drawn: Rendering;
   wholeBook: boolean;
+  compactAnswerClearance?: true;
 }
 
 export function pageCountFindings(pages: readonly PageModel[], wholeBook: boolean): BookFinding[] {
@@ -37,7 +42,7 @@ function checkPageCount(pages: readonly PageModel[], wholeBook: boolean, tell: R
   if (wholeBook && total % PAGES_A_FOLD !== 0) tell("page-count", BOOK_PLACE, `${counted}, which is not a multiple of ${PAGES_A_FOLD}`);
 }
 
-export function checkLayout({ pages, items, drawn, wholeBook }: LayoutCheckInput): BookFinding[] {
+export function checkLayout({ pages, items, drawn, wholeBook, compactAnswerClearance }: LayoutCheckInput): BookFinding[] {
   const found: BookFinding[] = [];
   const tell = finder("layout", found);
   checkPageCount(pages, wholeBook, tell);
@@ -50,6 +55,16 @@ export function checkLayout({ pages, items, drawn, wholeBook }: LayoutCheckInput
   const placed = placeTexts(pages, drawn.texts);
   for (const problem of [...placed.problems, ...checkPositions(pages, drawn.positions)]) tell("fit", named(problem), problem);
   for (const { page, problem } of drawnRowProblems(pages, placed)) tell("fit", pagePlace(page), problem);
+  for (const { page, measured, minimum } of titleInstructionGaps(pages, placed)) {
+    if (measured === undefined || minimum === undefined) tell("title-gap", pagePlace(page, "instruction"), "could not measure the title-to-instruction gap");
+    else if (measured < minimum - EPSILON) tell("title-gap", pagePlace(page, "instruction"),
+      `the title leaves ${measured.toFixed(2)} points before the instruction and a single-line title leaves ${minimum.toFixed(2)} points`);
+  }
+  if (compactAnswerClearance) {
+    for (const { page, region, gap } of answerGapProblems(placed)) {
+      tell("fit", pagePlace(page, tailOf(region.id)), `the equals sign leaves ${gap.toFixed(2)} points before the answer box and needs the compact gap`);
+    }
+  }
   for (const one of placed.texts) {
     const problem = textProblem(one);
     if (problem) tell("fit", pagePlace(one.page, tailOf(one.region.id)), `the text "${one.ink.text}" of ${regionName(one.region)} ${problem}`);
@@ -60,6 +75,7 @@ export function checkLayout({ pages, items, drawn, wholeBook }: LayoutCheckInput
     if (problem) tell("fit", pagePlace(one.page, tailOf(one.region.id)), `the notation "${one.drawn.text}" of ${regionName(one.region)} ${problem}`);
   }
   for (const page of pages) {
+    for (const problem of levelSixPrintProblems(page, items, placed)) tell("page-rule", pagePlace(page), problem);
     for (const problem of checkPage(page, items)) tell("page-rule", named(problem, page), withoutPage(problem));
     const gutter = page.sourceLayout ? referenceFactGutterProblem(page) : undefined;
     if (gutter) tell("page-rule", pagePlace(page), gutter);

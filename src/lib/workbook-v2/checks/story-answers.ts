@@ -1,10 +1,10 @@
 import { answerLine, tokenText, type BookItem, type Ink, type Region } from "../contract";
 import { exactDecimal, simplestOf, valueOf, type Exact } from "../shapes/fraction-read";
 import { isRecord } from "../shapes/shape";
+import { slashStoryFractions, storyFractionGlyph } from "../themes/solver";
 import { rationalExpression, readRationalStory, type RationalStory } from "../themes/rational-story";
 
 interface EvalValue { n: bigint; d: bigint; text: string }
-const GLYPHS: Readonly<Record<string, string>> = { "1/2": "½", "1/4": "¼", "3/4": "¾" };
 
 function evaluate(node: unknown, values: ReadonlyMap<string, number>, lines: string[], fractions: string[]): EvalValue | null {
   if (!isRecord(node)) return null;
@@ -15,7 +15,7 @@ function evaluate(node: unknown, values: ReadonlyMap<string, number>, lines: str
   if (typeof node.number === "number" && Number.isSafeInteger(node.number)) return { n: BigInt(node.number), d: BigInt(1), text: String(node.number) };
   if (Array.isArray(node.fraction) && node.fraction.length === 2 && node.fraction.every((n) => typeof n === "number" && Number.isSafeInteger(n))) {
     const key = `${node.fraction[0]}/${node.fraction[1]}`;
-    const glyph = Object.hasOwn(GLYPHS, key) ? GLYPHS[key] : null;
+    const glyph = storyFractionGlyph(key);
     if (!glyph) return null;
     fractions.push(glyph);
     return { n: BigInt(node.fraction[0]), d: BigInt(node.fraction[1]), text: glyph };
@@ -45,6 +45,7 @@ function slotsOf(question: unknown): { name: string; value: number }[] | null {
 
 const flowOf = (ink: readonly Ink[]) => ink.find((i): i is Extract<Ink, { kind: "flow" }> => i.kind === "flow");
 const textsOf = (ink: readonly Ink[]) => ink.filter((i): i is Extract<Ink, { kind: "text" }> => i.kind === "text");
+const operandText = (text: string) => text.replace(/(?<=\d) +(?=\d+\/\d+$)/g, " ");
 
 function printedAddend(text: string): EvalValue | null {
   const match = /^(?:([1-9]\d*) )?([1-9]\d*)\/([1-9]\d?)$/.exec(text);
@@ -93,7 +94,7 @@ function sumFromPrint(addends: readonly EvalValue[], lines: string[]): string {
 function fractionStoryProblem(item: BookItem, flow: NonNullable<ReturnType<typeof flowOf>>, expected: unknown[]): string | null {
   const numbers = flow.tokens.filter(t => /[0-9½¼¾]/.test(tokenText(t)));
   if (numbers.some(t => t.kind !== "math")) return "each fractional addend must print in a math token";
-  const addends = numbers.map(t => printedAddend(tokenText(t)));
+  const addends = numbers.map(t => printedAddend(operandText(tokenText(t))));
   if ((expected.length !== 2 && expected.length !== 3) || addends.length !== expected.length
     || !addends.every(part => part !== null) || addends.some((part, i) => part.text !== expected[i])) {
     return "the fractional addends printed on the page do not match the formula in order";
@@ -113,7 +114,7 @@ function rationalStoryProblem(item: BookItem, flow: NonNullable<ReturnType<typeo
     || printed.length !== operands.length || printed.some(t => t.kind !== "math")) return "the rational story operands cannot be read";
   const read = Array<string>(operands.length);
   for (const [i, index] of order.entries()) {
-    const text = tokenText(printed[i]);
+    const text = operandText(tokenText(printed[i]));
     if (!Number.isInteger(index) || index < 0 || index >= operands.length || text !== operands[index]) return "the rational operands printed on the page disagree with the question";
     read[index] = text;
   }
@@ -152,7 +153,8 @@ export function storyAnswerProblem(item: BookItem, regions: readonly Region[]): 
   }
   if (part?.fractionQuantity !== undefined) return "a whole-number story must not set fractionQuantity";
   if (part?.decimalQuantity !== undefined) return "a whole-number story must not set decimalQuantity";
-  const printed = flow.tokens.map(tokenText).join(" ").match(/\d+/g) ?? [];
+  const slash = flow.tokens.flatMap(t => t.kind === "math" ? storyFractionGlyph(tokenText(t)) ?? [] : []);
+  const printed = flow.tokens.filter(t => t.kind !== "math" || !storyFractionGlyph(tokenText(t))).map(tokenText).join(" ").match(/\d+/g) ?? [];
   const held = slots.map((s) => String(s.value));
   if (printed.join(", ") !== held.join(", ")) return `the text prints the numbers ${printed.join(", ") || "none"} and the question has ${held.join(", ") || "none"}`;
   if (flow.tokens.some((t) => t.kind === "word" && /[½¼¾]/.test(tokenText(t)))) return "the text prints a fraction as a word instead of math";
@@ -160,10 +162,12 @@ export function storyAnswerProblem(item: BookItem, regions: readonly Region[]): 
   const formulaFractions: string[] = [];
   const value = evaluate(solver, new Map(slots.map((s) => [s.name, s.value])), lines, formulaFractions);
   if (!value || value.d !== BigInt(1) || String(value.n) !== part.value) return `the answer is "${answerLine(item.answer)}" by one computation and "${value && value.d === BigInt(1) ? String(value.n) : "none"}" by another`;
-  const printedFractions = flow.tokens.flatMap((t) => tokenText(t).match(/[½¼¾]/g) ?? []).sort();
+  const glyphs = flow.tokens.flatMap(t => tokenText(t).match(/[½¼¾]/g) ?? []);
+  if (slash.length && glyphs.length) return "the text mixes slash fractions and fraction glyphs";
+  const printedFractions = [...glyphs, ...slash].sort();
   const wantedFractions = [...formulaFractions].sort();
   if (printedFractions.join(", ") !== wantedFractions.join(", ")) return `the text prints the fractions ${printedFractions.join(", ") || "none"} and the formula has ${wantedFractions.join(", ") || "none"}`;
-  return workedProblem(item, lines);
+  return workedProblem(item, slash.length ? lines.map(slashStoryFractions) : lines);
 }
 
 function workedProblem(item: BookItem, lines: readonly string[]): string | null {

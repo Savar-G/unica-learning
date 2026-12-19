@@ -1,6 +1,6 @@
 import fc from "fast-check";
 import { describe, expect, it, vi } from "vitest";
-import { isBookMathLine, WORKING_MIXED, type Answer, type Face, type Step } from "../contract";
+import { isBookMathLine, isMixedWorking, type Answer, type Face, type Step } from "../contract";
 import { canonicalJson, pick, seedFrom } from "../hash";
 import * as layout from "../layout/build-pages";
 import { columns2x4, TEMPLATES, type PageTemplate } from "../layout/templates";
@@ -52,7 +52,7 @@ const said = (...texts: string[]): Step[] => texts.map((text, i) => step(text, i
 
 const REAL = new Map([factMulRegistration, skipCountRegistration, missingFactorRegistration, divFactRegistration].map((reg) => [reg.id, reg]));
 const REGISTRATIONS = new Map([addRegistration, lessRegistration, ...REAL.values()].map((reg) => [reg.id, reg]));
-const STOCK_FIXTURE_TEMPLATES = new Map([...TEMPLATES].filter(([id]) => !isBookMathLine(id) && id !== WORKING_MIXED));
+const STOCK_FIXTURE_TEMPLATES = new Map([...TEMPLATES].filter(([id]) => !isBookMathLine(id) && !isMixedWorking(id)));
 
 function check({ shape, registration, options, seeds = 32 }: Broken): ShapeReport {
   const full = { ...(REGISTRATIONS.get(shape.id) ?? plusOne(1, 2).registration), ...registration };

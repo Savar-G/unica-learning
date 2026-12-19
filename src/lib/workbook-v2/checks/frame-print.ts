@@ -2,8 +2,10 @@ import { MIXED_DIVISION_TEMPLATE } from "../contract";
 import { CAPTURE_KINDS, CONTENT_WIDTH, DIVISION_REVIEW, contentLeft, PRINT_RULES, TIME_FIELD, type Face, type Ink, type PageModel, type Rect, type Region } from "../contract";
 import { PRINTED_ROLES as ROLE, TYPE_ROLES, type TypeRoleName } from "../type-roles";
 import { dayTitleSplits, WRAPPED_DAY_TITLE } from "../layout/page-frame";
+import { titleBodyOffset } from "../layout/title-clearance";
 import { mixedDivisionInstruction } from "../layout/division-review";
 import { fixedMathWidth, worksheetMathText } from "../layout/worksheet-math-ink";
+import { isMathVariableX, mathVariableInk } from "../layout/math-variable-ink";
 import { divisionReviewHeading, divisionReviewInstruction, isDivisionReviewTemplate } from "../layout/division-continuations";
 import { faceTokens, type Area } from "./face-print";
 import { roleTextWidth } from "../layout/text-width";
@@ -12,7 +14,7 @@ import { bottom, near } from "./rects";
 const { frame: { gap: GAP, heading: HEADING, instruction: INSTRUCTION, footer: FOOTER }, label: LABEL, cell: CELL, line: LINE, textHeight: TEXT_HEIGHT, figure: FIGURE, story: STORY } = PRINT_RULES;
 
 type Style = Pick<Extract<Ink, { kind: "text" }>, "role" | "align">;
-interface Print { rect: Rect; style: Style | null; outline?: number; text?: string }
+interface Print { rect: Rect; style: Style | null; outline?: number; text?: string; variableX?: true }
 interface Wanted { name: string; rect: Rect; prints: Print[] }
 
 const same = (a: Rect, b: Rect): boolean => near(a.x, b.x) && near(a.y, b.y) && near(a.w, b.w) && near(a.h, b.h);
@@ -20,9 +22,10 @@ const sameList = (a: readonly string[], b: readonly string[]): boolean => a.leng
 const round = (n: number) => Math.round(n * 100) / 100;
 const at = ({ x, y, w, h }: Rect) => `(${round(x)}, ${round(y)}, ${round(w)} by ${round(h)})`;
 
-function isPrint({ rect, style, outline, text }: Print, ink: Ink): boolean {
+function isPrint({ rect, style, outline, text, variableX }: Print, ink: Ink): boolean {
   const isLine = outline === undefined ? ink.kind === "fill" : ink.kind === "outline" && near(ink.width, outline);
-  const isKind = style === null ? isLine : ink.kind === "text" && ink.role === style.role && ink.align === style.align && (text === undefined || ink.text === text);
+  const isKind = style === null ? isLine : variableX ? isMathVariableX(ink) && ink.role === style.role && ink.align === style.align
+    : ink.kind === "text" && ink.role === style.role && ink.align === style.align && (text === undefined || ink.text === text);
   return isKind && same(ink.rect, rect);
 }
 
@@ -82,12 +85,19 @@ export function framePrintProblems(page: PageModel): string[] {
   const timeLog = page.captures.some((c) => c.kind === "time-log");
   const divisionReview = isDivisionReviewTemplate(page.template);
   const { extra } = divisionReviewHeading(page.template, timeLog, page.topicTitle, page.instruction);
-  const instruction = { x: left, y: INSTRUCTION.top + extra, w: CONTENT_WIDTH, h: INSTRUCTION.h * (divisionReview && extra === 0 ? 2 : 1) };
+  const titleOffset = page.preserveTitleGap ? titleBodyOffset(heading) : 0;
+  const instruction = { x: left, y: INSTRUCTION.top + extra + titleOffset, w: CONTENT_WIDTH, h: INSTRUCTION.h * (divisionReview && extra === 0 ? 2 : 1) };
   const mixed = page.template === MIXED_DIVISION_TEMPLATE;
   const lines = mixed ? mixedDivisionInstruction(page.instruction, instruction) : divisionReviewInstruction(instruction, page.instruction);
   const directionBox = mixed ? { ...instruction, h: Math.max(...lines.map(({ rect }) => rect.y + rect.h)) - instruction.y } : instruction;
   const instr = textIn("the instruction", directionBox, ROLE.instruction, "left");
   if (mixed || divisionReview) instr.prints = lines.map(({ rect, text }) => ({ rect, text, style: { role: ROLE.instruction, align: "left" } }));
+  if (page.mathItalicX) {
+    instr.prints = mathVariableInk({ kind: "text", rect: directionBox, text: page.instruction, role: ROLE.instruction, align: "left" })
+      .flatMap((ink): Print[] => ink.kind === "text"
+        ? [{ rect: ink.rect, style: ink, text: ink.text }]
+        : isMathVariableX(ink) ? [{ rect: ink.rect, style: ink, variableX: true }] : []);
+  }
   const wanted: [Region | undefined, Wanted | null][] = [
     [heading, heading ? headingWanted(page, heading, left, timeLog) : null],
     [find("instruction"), instr],

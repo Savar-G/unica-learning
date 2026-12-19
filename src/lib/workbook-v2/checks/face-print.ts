@@ -28,7 +28,7 @@ export function faceText(face: Face): string {
 export function faceTextProblem(face: Face, printed: string, compact: boolean, workingMath: boolean): string | null {
   const wanted = faceText(face);
   const comparable = (value: string) => {
-    const fractionText = workingMath ? value.replaceAll("⁄", "/") : value;
+    const fractionText = workingMath ? value.replaceAll("⁄", "/").replaceAll("−", "-") : value;
     return compact ? fractionText.replaceAll(" ", "") : fractionText;
   };
   return comparable(printed) === comparable(wanted) ? null : `prints "${printed}" and must print "${wanted}"`;

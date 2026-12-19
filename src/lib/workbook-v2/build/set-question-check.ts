@@ -1,6 +1,7 @@
 import { hasSetQuestions, setItems } from "../bank/set-questions";
 import type { Snapshot, SnapshotSheet } from "../bank/snapshot";
 import { contentProblems, contentRulesFor, visibleQuestionKeys, visibleSolutionKeys } from "../checks/content-rules";
+import { fixedProjectionAnswerLeaks, fixedProjectionNearDuplicates, fixedProjectionRegionalSpelling, fixedProjectionWholeGroups } from "../checks/fixed-projection-answer-leaks";
 import { allowsSetQuestionRepeat } from "../checks/set-question-repeats";
 import { solutionOverlapProblems } from "../checks/solution-operands";
 import type { BookItem, Side } from "../contract";
@@ -8,6 +9,9 @@ import { canonicalJson } from "../hash";
 import { orderMixedFractionPractice } from "../layout/level-five-pages";
 import { DEFAULT_INTEREST } from "../themes/types";
 import { bindSheet } from "../themes/sheets";
+import { regionalSpellings } from "../themes/regional-spelling";
+import { SHAPES } from "../shapes";
+import { planPages } from "./build-book";
 import { printOrder } from "./items";
 import { easyToHard } from "./question-order";
 
@@ -39,12 +43,27 @@ function orderProblems(sheet: SnapshotSheet, items: readonly BookItem[], rules: 
   });
 }
 
+function printedSetProblems(sheet: SnapshotSheet, items: BookItem[], levelName: string, region: string | null, spellings: ReadonlyMap<string, string>): string[] {
+  const plan = planPages([{ sheet, items, attempt: 1, levelName, startsDay: true, qr: QR }], SHAPES);
+  const place = (side: Side) => `Sheet "${sheet.id}", ${side}${region ? ` (${region})` : ""}`;
+  if (!plan.ok) return plan.problems.map(problem => `Sheet "${sheet.id}": ${problem}`);
+  return [
+    ...fixedProjectionAnswerLeaks(plan.pages, items).map(hit => `${place(hit.side)}, question ${hit.question} prints its expected answer "${hit.expected}".`),
+    ...fixedProjectionNearDuplicates(plan.pages, items).map(hit => `${place(hit.side)}, questions ${hit.first} and ${hit.second} differ only in the last digit of one number.`),
+    ...fixedProjectionWholeGroups(plan.pages, items).map(hit => `${place(hit.side)}, question ${hit.question} has a bracketed group "(${hit.group})" with whole value ${hit.value}.`),
+    ...fixedProjectionRegionalSpelling(plan.pages, spellings).map(hit => `${place(hit.side)}, ${hit.slot} prints "${hit.word}" and should print "${hit.expected}".`),
+  ];
+}
+
 export function setQuestionProblems({ level, sheets, stories }: Snapshot): string[] {
   const all = [...sheets.values()];
-  if (!all.some(hasSetQuestions)) return [];
+  if (!level.checkPrintedSetQuestions && !all.some(hasSetQuestions)) return [];
   const rules = contentRulesFor(level) !== undefined;
-  const problems = new Set(all.filter(sheet => !hasSetQuestions(sheet)).map(({ id }) => `Sheet "${id}" has no set questions, and other sheets of its level do.`));
+  const problems = new Set(all.filter(sheet => !hasSetQuestions(sheet)).map(({ id }) => level.checkPrintedSetQuestions
+    ? `Sheet "${id}" needs set questions for the printed question check.`
+    : `Sheet "${id}" has no set questions, and other sheets of its level do.`));
   for (const region of stories ? stories.packs.keys() : [null]) {
+    const spellings = stories && region !== null && level.checkPrintedSetQuestions ? regionalSpellings(stories, region) : new Map<string, string>();
     const owners = new Map<string, { place: string; item?: BookItem }[]>();
     const claim = (keys: readonly string[], place: string, item?: BookItem) => {
       for (const key of new Set(keys)) {
@@ -62,10 +81,11 @@ export function setQuestionProblems({ level, sheets, stories }: Snapshot): strin
       else if (template.sides[side].example) problems.add(`${place}: a page with set questions needs its Solution stored with it.`);
     }
     for (const raw of all.filter(hasSetQuestions)) {
-      const sheet = stories && region !== null ? bindSheet(raw, stories, { region, interest: DEFAULT_INTEREST }) : raw;
+      const sheet = stories && region !== null ? bindSheet(raw, stories, { region, interest: DEFAULT_INTEREST, localizeSolutions: level.checkPrintedSetQuestions }) : raw;
       const items = setItems(sheet, 1) ?? [];
       for (const item of items) claim(visibleQuestionKeys(item.face, item.shape, item.question), `Sheet "${sheet.id}", ${item.side}, question ${item.number}`, item);
       for (const problem of [...orderProblems(sheet, items, rules), ...solutionOverlapProblems([{ sheet, items, attempt: 1, levelName: level.name, qr: QR }]),
+        ...(level.checkPrintedSetQuestions ? printedSetProblems(sheet, items, level.name, region, spellings) : []),
         ...(rules ? contentProblems(sheet, items, new Set()) : [])]) problems.add(problem);
     }
   }

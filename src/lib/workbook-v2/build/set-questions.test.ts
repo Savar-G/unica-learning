@@ -163,6 +163,25 @@ describe("the set questions of a page", () => {
 });
 
 describe("the check of the set questions of a level before it is frozen", () => {
+  it("refuses printed answers and pairs that vary only by a terminal digit on Level 6 set pages", () => {
+    const side = (id: string, expressions: string[]) => ({
+      template: "working-math-6", instruction: "Work out each expression.", rowOrder: "authored",
+      rows: [{ id, shape: "frac.expression", items: expressions.length, limits: { expressions } }],
+      setQuestions: expressions.map(expression => ({ rowId: id, question: { expression } })),
+    });
+    const snapshot = {
+      format: 1, id: "set-print-test", level: { id: "level-6", name: "6" },
+      topics: [{ id: "set-print", code: "6-2", title: "Fraction practice", sheets: ["set-print-one"] }],
+      sheets: [{ id: "set-print-one", firstPage: 21, front: side("practice", ["2/5 - 1/5", "2/5 - 1/7"]),
+        back: side("review", ["3/4 + 1/6"]) }],
+    };
+    expect(freezeContent(snapshot).problems).toEqual([]);
+    expect(freezeContent({ ...snapshot, level: { ...snapshot.level, checkPrintedSetQuestions: true } }).problems).toEqual(expect.arrayContaining([
+      'Sheet "set-print-one", front, question 1 prints its expected answer "1/5".',
+      'Sheet "set-print-one", front, questions 1 and 2 differ only in the last digit of one number.',
+    ]));
+  });
+
   it("accepts authored shared-factor sums before nested sums in each 5-6 section", () => {
     const row = (id: string, items: number, relation: "shared" | "multiple") => ({
       id, items, shape: "frac.add",

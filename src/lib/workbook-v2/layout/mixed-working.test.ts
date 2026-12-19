@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { checkBank } from "../build/check-bank";
+import { LEVEL_6_PAGE_LAYOUT } from "../build/book-input";
 import { buildBook, PART_OF_BOOK, planBook } from "../build/build-book";
-import { EXAMPLE_WORKING_MATH, WORKING_MIXED } from "../contract";
+import { EXAMPLE_WORKING_MATH, EXAMPLE_WORKING_MIXED, WORKING_MIXED } from "../contract";
 import { TRIPLE_REWRITE_TEMPLATE } from "../layout/fraction-rewrite-place";
 import { openRenderer } from "../render/typst";
 import { skipTypstTests, testAssets } from "../testing/typst";
@@ -69,6 +70,39 @@ describe("mixed working worksheets", () => {
       expect(page.regions.filter(region => region.role === "answer")).toHaveLength(10);
       expect(page.regions.filter(region => region.role === "reach")).toHaveLength(10);
     }
+  });
+
+  it("uses one row per question for the Level 6 mixed layout", () => {
+    const result = planBook({
+      snapshot: introduced(snapshot.sheets[0]),
+      book: { ...introducedBook("mixed-level-six"), pageLayout: LEVEL_6_PAGE_LAYOUT },
+    });
+    if (!result.ok) throw new Error(result.problems.join("\n"));
+    for (const page of result.pages.filter(page => page.sheetId === "mixed-sheet")) {
+      const slots = page.regions.filter(region => region.role === "slot");
+      expect(slots).toHaveLength(6);
+      expect(new Set(slots.map(slot => slot.rect.y)).size).toBe(6);
+    }
+  });
+
+  it("fits a Solution above mixed practice with all answer regions", () => {
+    const [sheet] = snapshot.sheets;
+    const front = {
+      ...side("front", ["math", "rewrite"]),
+      template: EXAMPLE_WORKING_MIXED,
+      authoredExample: { equation: "1/4 = 5/20", explanation: "Multiply both terms by five." },
+    };
+    const result = planBook({
+      snapshot: introduced({ ...sheet, front }),
+      book: { ...introducedBook("mixed-level-six-worked"), pageLayout: LEVEL_6_PAGE_LAYOUT },
+    });
+    if (!result.ok) throw new Error(result.problems.join("\n"));
+    const page = result.pages.find(page => page.sheetId === "mixed-sheet" && page.side === "front")!;
+    const panel = page.regions.find(region => region.role === "example")!;
+    const slots = page.regions.filter(region => region.role === "slot");
+    expect(slots).toHaveLength(4);
+    expect(slots.every(slot => slot.rect.y > panel.rect.y + panel.rect.h)).toBe(true);
+    expect(page.regions.filter(region => region.role === "answer")).toHaveLength(8);
   });
 
   it.skipIf(skipTypstTests(process.env.WORKBOOK_V2_REQUIRE_TYPST === "1" || Boolean(process.env.CI)))("checks mixed worksheets in print", async () => {
