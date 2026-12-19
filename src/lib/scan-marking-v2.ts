@@ -3,10 +3,10 @@ import { readCountedPages } from "@/lib/supabase-counted-pages";
 import type { Database, Tables } from "@/lib/database";
 import { MAX_READ_TEXT, type ReadingIssue, type RegionReading, type PageForObservation } from "@/lib/scan-observation";
 import type { RegionQuestion, V2MarkingRegion } from "@/lib/scan-marking-regions";
-import { answerProblem } from "@/lib/workbook-v2/checks/answer-form";
-import { acceptedAnswerForms, ANSWER_RULES, canonicalPartOrder, itemResult, registeredAnswerKind, storedAnswerValue, matchAnswer, type PartResult } from "@/lib/workbook-v2/answer-kinds";
+import { storedAnswerProblem } from "@/lib/workbook-v2/checks/answer-form";
+import { acceptedAnswerForms, ANSWER_RULES, canonicalPartOrder, itemResult, storedAnswerValue, matchAnswer, type PartResult } from "@/lib/workbook-v2/answer-kinds";
 import { inside, isBefore, overlaps } from "@/lib/workbook-v2/checks/rects";
-import type { AnswerPart } from "@/lib/workbook-v2/contract";
+import { STORED_ANSWER_KINDS, type AnswerPart } from "@/lib/workbook-v2/contract";
 import type { Box, PrintedRegion } from "@/lib/workbook-print-contract";
 import { V2_ITEM_PREFIX } from "@/lib/workbook-v2-results/marks";
 import { DRAWING_REGION, isLineGraph, lineGraphOf } from "@/lib/workbook-v2/line-graph";
@@ -35,12 +35,13 @@ export async function v2MarkingQuestions(db: SupabaseClient<Database>, key: Iden
   if (answers.size !== rows.length || new Set(rows.map(row => row.item_id)).size !== rows.length) return null;
   const bound = questions.map(q => {
     const row = answers.get(q.number);
+    const storedKind = STORED_ANSWER_KINDS.find(kind => kind === row?.answer_kind);
     if (!row || row.parent_id !== key.parent || row.child_id !== key.child || row.workbook_id !== key.workbook ||
         row.page_id !== key.page || row.printed_revision !== key.revision || row.page_number !== key.number ||
         typeof row.item_id !== "string" || !row.item_id || q.printedItemId !== V2_ITEM_PREFIX + row.item_id ||
         typeof row.sheet_id !== "string" || !row.sheet_id || typeof row.snapshot_id !== "string" || !row.snapshot_id ||
         !Number.isInteger(row.attempt) || row.attempt < 1 || row.attempt > 1000 ||
-        !registeredAnswerKind(row.answer_kind) || answerProblem({ parts: row.parts }, row.answer_kind)) return null;
+        !storedKind || storedAnswerProblem({ parts: row.parts }, storedKind, row.shape)) return null;
     if (row.answer_value !== storedAnswerValue(row.parts) || row.unit !== (row.parts[0].unit ?? null) ||
         !Array.isArray(row.accepted_forms) || (row.accepted_forms.length > 0 &&
           JSON.stringify(row.accepted_forms) !== JSON.stringify(acceptedAnswerForms(row.parts)))) return null;

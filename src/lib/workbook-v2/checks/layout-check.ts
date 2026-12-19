@@ -12,6 +12,8 @@ import { checkPlaces } from "./place-value";
 import { checkPositions } from "./positions";
 import { renderingProblems } from "./rendering";
 import { placeTexts } from "./texts";
+import { answerGapProblems } from "./compact-answer-gaps";
+import { LEVEL_SIX_EQUALS_CLEARANCE } from "../layout/worksheet-math-ink";
 
 const PAGES_A_FOLD = 4;
 
@@ -48,6 +50,10 @@ export function checkLayout({ pages, items, drawn, wholeBook }: LayoutCheckInput
 
   const placed = placeTexts(pages, drawn.texts);
   for (const problem of [...placed.problems, ...checkPositions(pages, drawn.positions)]) tell("fit", named(problem), problem);
+  for (const { page, region, gap } of answerGapProblems(placed)) {
+    tell("fit", pagePlace(page, tailOf(region.id)),
+      `the equals sign has ${gap.toFixed(2)} points to its answer outline and needs ${LEVEL_SIX_EQUALS_CLEARANCE}`);
+  }
   for (const { page, problem } of drawnRowProblems(pages, placed)) tell("fit", pagePlace(page), problem);
   for (const one of placed.texts) {
     const problem = textProblem(one);

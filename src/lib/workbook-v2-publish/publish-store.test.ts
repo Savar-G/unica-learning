@@ -3,7 +3,7 @@ import { createSession } from "@/lib/maya";
 import { teachingPackage } from "@/lib/maya-teaching";
 import { workbookAnswerPages } from "@/lib/parent-workbook-answers";
 import { pageContentFingerprint, printedRevision } from "@/lib/workbook-print-contract";
-import { ANSWER_KINDS } from "@/lib/workbook-v2/contract";
+import { STORED_ANSWER_KINDS } from "@/lib/workbook-v2/contract";
 import { sha256 } from "@/lib/workbook-v2/hash";
 import { fakeRenderer } from "@/lib/workbook-v2/testing/fake-renderer";
 import { CALIBRATION_VERSION } from "@/lib/scan-calibration";
@@ -620,7 +620,7 @@ describe("a full-size book in today's tables (F1, C1)", () => {
 
   it("marks every answer kind and layout from a published full-size book", async () => {
     const { payload } = fake.memory.store.tables.books[0];
-    expect(new Set(payload.itemAnswers.map(item => item.answerKind))).toEqual(new Set(ANSWER_KINDS.filter(kind => kind !== "solution-kind" && kind !== "square-and-roots")));
+    expect(new Set(payload.itemAnswers.map(item => item.answerKind))).toEqual(new Set(STORED_ANSWER_KINDS.filter(kind => kind !== "solution-kind" && kind !== "square-and-roots")));
     const effective: Parameters<typeof childMarksFrom>[0][number][] = [];
     const savedPages: number[] = [];
     type Item = (typeof payload.itemAnswers)[number];

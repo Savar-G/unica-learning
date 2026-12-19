@@ -17,6 +17,16 @@ function rotate<T>(values: readonly T[], at: number): T[] {
   return [...values.slice(at), ...values.slice(0, at)];
 }
 
+function practiceOptions(row: Row): Question[] {
+  if (!row.variedPractice) return rotate(row.list, pick(row.seedOf(0, 1), row.list.length));
+  const rest = [...row.list];
+  for (let i = rest.length - 1; i > 0; i--) {
+    const j = pick(row.seedOf(i, 2), i + 1);
+    [rest[i], rest[j]] = [rest[j], rest[i]];
+  }
+  return rest;
+}
+
 function demand(row: Row, facts: Fact[]): Demand<Fact> {
   return { side: Number(!row.front), count: row.items, options: facts.map((fact) => ({ ...fact, value: fact })) };
 }
@@ -35,7 +45,7 @@ function optionsOf(rows: readonly Row[], seen: SeenBefore) {
   for (const row of rows) {
     if (!row.runs) {
       const first = questionKey(row.shape, row.shape.generate(row.limits, row.seedOf(0, 0)).question);
-      const options = rotate(row.list, pick(row.seedOf(0, 1), row.list.length));
+      const options = practiceOptions(row);
       options.sort((a, b) => Number(b.key === first) - Number(a.key === first));
       const facts = options.map(fact);
       if (!row.fixed) {

@@ -52,7 +52,7 @@ export async function fitDrawnDayHeadings(renderer: Renderer, pages: readonly Pa
 
     const rect = lines ? { ...heading.rect, y: top, h: 2 * line } : { ...frame(page.side).heading, w: heading.rect.w };
     const ink = lines ? lines.map((text, i) => ({ ...title, text, rect: { ...title.rect, y: top + i * line, h: line } }))
-      : [{ ...title, rect: headingTexts(rect, page.topicCode, true).title }];
+      : [{ ...title, rect: headingTexts(rect, page.topicCode, true, page.topicTitle).title }];
     changed = true;
     return { ...page, regions: page.regions.map(region => region === heading ? { ...heading, rect, ink: [code, ...ink] } : region) };
   });

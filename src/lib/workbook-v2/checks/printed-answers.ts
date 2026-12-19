@@ -1,11 +1,12 @@
-import { isWorkingMath, WORKING_MIXED } from "../contract";
+import { regionWithSourceMinus } from "../layout/true-minus";
+import { isCheckedLinear, isWorkingMath, WORKING_MIXED } from "../contract";
 import { answerLine, isWorkedLinearEquation, isWorkedPolynomial, tokenText, type Answer, type BookItem, type Face, type Ink, type PageModel, type Rect, type Region } from "../contract";
 import { GUIDED_FRACTION_TEMPLATE } from "../layout/guided-fraction";
 import { FRACTION_GLYPH_ROLE } from "../layout/stacked-fraction-geometry";
 import { guidedDenominatorsAlign, readStackedFractionLine } from "./stacked-fraction-read";
 import { canonicalJson } from "../hash";
 import { notationText } from "../notation";
-import type { Shape, ShapeLibrary } from "../shapes";
+import { shapeAtVersion, type Shape, type ShapeLibrary } from "../shapes";
 import { STORY_SHAPE_ID, storyShape } from "../shapes/story";
 import { answerProblem } from "./answer-form";
 import { pageIdOf } from "./findings";
@@ -56,8 +57,9 @@ export function questionRows(regions: readonly Region[], face: Face, template?: 
   const blanks = regions.filter((r) => r.role === "answer" && r.rect.y < bottom(rect) - EPSILON && bottom(r.rect) > rect.y + EPSILON).map((r) => r.rect);
   if (face.kind === "fields" && ink[0]?.kind === "flow") {
     const [flow, ...captions] = ink;
-    const leftToRight = [...blanks].sort((a, b) => a.x - b.x);
-    const labels = [...captions].sort((a, b) => a.rect.x - b.rect.x);
+    const readOrder = (a: Rect, b: Rect) => a.x - b.x || a.y - b.y;
+    const leftToRight = [...blanks].sort(readOrder);
+    const labels = [...captions].sort((a, b) => readOrder(a.rect, b.rect));
     if (flow?.kind !== "flow" || labels.length !== face.rows.length || leftToRight.length !== face.rows.length) return [];
     return [flow.tokens.map(tokenText).join(" "), ...labels.flatMap((label, i) =>
       label.kind === "text" && Math.abs(leftToRight[i].x - label.rect.x) <= EPSILON &&
@@ -73,12 +75,20 @@ export function questionRows(regions: readonly Region[], face: Face, template?: 
       : rows;
   }
   if (template === GUIDED_FRACTION_TEMPLATE && !guidedDenominatorsAlign(ink, blanks)) return [];
-  const rows = printedRows(ink, blanks, rowSeparator(face));
+  const check = template && isCheckedLinear(template);
+  const checkLabels = check ? ink.filter(mark => mark.kind === "text" && mark.text === "Check:") : [];
+  if (check && checkLabels.length !== 1) return [];
+  const rows = printedRows(ink.filter(mark => !checkLabels.includes(mark)), blanks, rowSeparator(face));
   if (template && isWorkedLinearEquation(template) && rows.length === 2 && rows[1] === `x=${BLANK}`) {
     return [`${rows[0]}, ${rows[1]}`];
   }
-  if (template && (isWorkingMath(template) || template === WORKING_MIXED) && rows.length === 2 && rows[1] === "=□") {
-    return [printedRows(ink, blanks, " ")[0] + rows[1]];
+  if (template && (isWorkingMath(template) || template === WORKING_MIXED)) {
+    if (rows.length === 2 && rows[1] === "=□") return [printedRows(ink, blanks, " ")[0] + rows[1]];
+    if (rows.length === 2 && rows[1] === "x=□") return [`${printedRows(ink, blanks, " ")[0]}, ${rows[1]}`];
+    if (face.kind === "equation" && rows.length === 1 && face.tokens.some(token =>
+      "text" in token && /^[-−]?\d+(?: [−+×÷-] \d+)+$/.test(token.text))) {
+      return [rows[0].replace(/(?<=\d)[−+×÷-](?=\d)/g, " $& ")];
+    }
   }
   if ((!template || isWorkedPolynomial(template)) && face.kind === "equation" && rows.length === 2 && rows[1] === `=${BLANK}`) return [rows.join("")];
   return rows;
@@ -86,7 +96,8 @@ export function questionRows(regions: readonly Region[], face: Face, template?: 
 
 const shown = (answer: Answer): string => (answer.parts.length === 1 ? answerLine(answer) : answer.parts.map((p) => `${p.name} ${p.value}`).join(", "));
 
-const shapeOf = (shapes: ShapeLibrary, id: string): Shape | undefined => (id === STORY_SHAPE_ID ? (storyShape as Shape) : shapes.get(id));
+const shapeOf = (shapes: ShapeLibrary, id: string, version: number): Shape | undefined =>
+  id === STORY_SHAPE_ID ? (storyShape as Shape) : shapeAtVersion(shapes, id, version) ?? shapes.get(id);
 
 function problemOf(item: BookItem, rows: readonly string[], shape: Shape | undefined, regions: readonly Region[]): string | null {
   const { answer } = item;
@@ -107,11 +118,12 @@ function problemOf(item: BookItem, rows: readonly string[], shape: Shape | undef
 
 export function regionsByItem(pages: readonly PageModel[]): Map<string, Region[]> {
   const found = new Map<string, Region[]>();
-  for (const region of pages.flatMap((p) => p.regions)) {
-    if (region.item === null) continue;
-    const own = found.get(region.item);
+  for (const page of pages) for (const printed of page.regions) {
+    if (printed.item === null) continue;
+    const region = page.mathSymbols === "true-minus" ? regionWithSourceMinus(printed) : printed;
+    const own = found.get(printed.item);
     if (own) own.push(region);
-    else found.set(region.item, [region]);
+    else found.set(printed.item, [region]);
   }
   return found;
 }
@@ -119,7 +131,7 @@ export function regionsByItem(pages: readonly PageModel[]): Map<string, Region[]
 const placeOf = (item: BookItem): string => `Sheet "${item.sheetId}", ${item.side} side, question ${item.number}`;
 
 export function answerFormProblem(item: BookItem, shapes: ShapeLibrary): string | null {
-  const shape = shapeOf(shapes, item.shape);
+  const shape = shapeOf(shapes, item.shape, item.shapeVersion);
   const problem = shape && answerProblem(item.answer, shape.answerKind);
   return problem ? `the answer ${problem}` : null;
 }
@@ -133,7 +145,7 @@ export function checkAnswerForms(items: readonly BookItem[], shapes: ShapeLibrar
 
 export function printedAnswerProblem(item: BookItem, own: readonly Region[], shapes: ShapeLibrary, template?: string): { rows: string[]; problem: string } | null {
   const rows = questionRows(own, item.face, template);
-  const problem = problemOf(item, rows, shapeOf(shapes, item.shape), own);
+  const problem = problemOf(item, rows, shapeOf(shapes, item.shape, item.shapeVersion), own);
   return problem ? { rows, problem } : null;
 }
 

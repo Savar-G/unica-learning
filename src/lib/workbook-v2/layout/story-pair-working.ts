@@ -1,10 +1,10 @@
-import { CONTENT_WIDTH, contentLeft, PRINT_RULES, WORKED_STORY_PAIRS, FACTORING_GUIDE_EXAMPLE, isFactoringGuide, wordToken, type FieldsFace, type Rect, type Side } from "../contract";
+import { CONTENT_WIDTH, contentLeft, PRINT_RULES, EXAMPLE_LINKED_CALCULATIONS, isLinkedCalculationsTemplate, EXAMPLE_MODEL_STORIES, isModelStoryTemplate, WORKED_STORY_PAIRS, FACTORING_GUIDE_EXAMPLE, isFactoringGuide, wordToken, type Answer, type FieldsFace, type Rect, type Side } from "../contract";
 import { rect } from "../page-geometry";
 import { PRINTED_ROLES, TYPE_ROLES } from "../type-roles";
 import { areaAt } from "./answer-area";
 import { ROWS_BOTTOM } from "./beside-frame";
 import { frame, onBaseline } from "./page-frame";
-import type { FieldsPlace, PageTemplate } from "./template-types";
+import type { AnswerArea, FieldsPlace, PageTemplate } from "./template-types";
 import { roleTextWidth } from "./text-width";
 import { exampleBox } from "./variants";
 
@@ -14,7 +14,7 @@ const FLOW_HEIGHT = 69;
 const ANSWER_CHARACTERS = 4;
 const CAPTION_HEIGHT = PRINT_RULES.textHeight;
 const guideAnswerCharacters = 16;
-const answerCharacters = (template: string) => isFactoringGuide(template) ? guideAnswerCharacters : ANSWER_CHARACTERS;
+const answerCharacters = (template: string) => isFactoringGuide(template) ? guideAnswerCharacters : isModelStoryTemplate(template) ? 26 : ANSWER_CHARACTERS;
 const FOOT = PRINT_RULES.answer.minHeight + PRINT_RULES.reach.top + PRINT_RULES.reach.bottom;
 const INSET = PRINT_RULES.label.w + 4;
 
@@ -22,7 +22,9 @@ export const storyPairTokens = (prompt: string) => prompt.split(" ").map(wordTok
 
 export function storyPairPlace(slot: Rect, template = WORKED_STORY_PAIRS): FieldsPlace {
   const guide = isFactoringGuide(template);
-  const flowHeight = guide ? 38 : FLOW_HEIGHT;
+  const model = isModelStoryTemplate(template);
+  const stacked = model || isLinkedCalculationsTemplate(template);
+  const flowHeight = guide ? 38 : template === EXAMPLE_MODEL_STORIES ? 58 : FLOW_HEIGHT;
   const captionHeight = guide ? TYPE_ROLES[PRINTED_ROLES.fieldsLabel].lineHeight : CAPTION_HEIGHT;
   const boxWidth = answerCharacters(template) * PRINT_RULES.answer.perCharacter + PRINT_RULES.answer.extra;
   const { x, y, w, h } = slot;
@@ -32,6 +34,20 @@ export function storyPairPlace(slot: Rect, template = WORKED_STORY_PAIRS): Field
   const answerTop = y + h - FOOT + PRINT_RULES.reach.top - 4;
   const captionTop = answerTop - PRINT_RULES.reach.top - captionHeight - 4;
   const fields = [0, 1].map(column => {
+    if (stacked) {
+      const pitch = PRINT_RULES.answer.minHeight + captionHeight + 24;
+      const y = answerTop - (1 - column) * pitch;
+      const backQr = frame("back").qr;
+      const modelInset = backQr.x + backQr.w - contentLeft("back") + 1;
+      const x = (model ? Math.max(left, slot.x + modelInset) : left) + PRINT_RULES.reach.left;
+      const labelWidth = slot.x + slot.w - x;
+      return {
+        label: rect(x, y - captionHeight - PRINT_RULES.reach.top - 3, labelWidth, captionHeight),
+        area: areaAt(rect(x, y, model && column === 0
+          ? labelWidth - PRINT_RULES.reach.right
+          : ANSWER_CHARACTERS * PRINT_RULES.answer.perCharacter + PRINT_RULES.answer.extra, PRINT_RULES.answer.minHeight)),
+      };
+    }
     const guideGap = PRINT_RULES.reach.left + PRINT_RULES.reach.right + 8;
     const offset = column * (guide ? boxWidth + guideGap : width / 2);
     const col = left + offset;
@@ -42,14 +58,20 @@ export function storyPairPlace(slot: Rect, template = WORKED_STORY_PAIRS): Field
     };
   });
   const workTop = y + flowHeight + 4;
-  const work = rect(left, workTop, width, captionTop - 4 - workTop);
+  const work = rect(left, workTop, width, fields[0].label.y - 4 - workTop);
   const label = onBaseline(x, y + 1.005 * TYPE_ROLES[PRINTED_ROLES.story].size,
     PRINT_RULES.label.w, PRINT_RULES.story.label, TYPE_ROLES[PRINTED_ROLES.number].size);
   return { slot, label, question: rect(left, y, width, h), prompt, fields, rule: null, storyPair: { work } };
 }
 
+function pairExample(id: string, side: Side): Rect | undefined {
+  if (id === EXAMPLE_MODEL_STORIES) return exampleBox(side, "story");
+  if (id === EXAMPLE_LINKED_CALCULATIONS) return exampleBox(side, "fraction");
+  return id === FACTORING_GUIDE_EXAMPLE ? exampleBox(side) : undefined;
+}
+
 export function storyPairPlaces(side: Side, count: number, id = WORKED_STORY_PAIRS): FieldsPlace[] {
-  const example = id === FACTORING_GUIDE_EXAMPLE ? exampleBox(side) : undefined;
+  const example = pairExample(id, side);
   const top = example ? example.y + example.h + PRINT_RULES.frame.gap : TOP;
   const pitch = (ROWS_BOTTOM - top) / count;
   return Array.from({ length: count }, (_, i) => storyPairPlace(rect(contentLeft(side), top + i * pitch, CONTENT_WIDTH, pitch), id));
@@ -57,8 +79,8 @@ export function storyPairPlaces(side: Side, count: number, id = WORKED_STORY_PAI
 
 export function storyPairTemplate(id = WORKED_STORY_PAIRS): PageTemplate<FieldsPlace> {
   const side = (s: Side) => {
-    const example = id === FACTORING_GUIDE_EXAMPLE ? exampleBox(s) : undefined;
-    const count = example ? 3 : isFactoringGuide(id) ? 4 : ROWS;
+    const example = pairExample(id, s);
+    const count = isFactoringGuide(id) ? example ? 3 : 4 : ROWS;
     return { frame: frame(s), places: storyPairPlaces(s, count, id), ...(example && { example }) };
   };
   return {
@@ -68,8 +90,16 @@ export function storyPairTemplate(id = WORKED_STORY_PAIRS): PageTemplate<FieldsP
   };
 }
 
+export function modelSolutionArea(area: AnswerArea, blank: string, answer: Answer): AnswerArea {
+  if (blank !== "x" || answer.parts[0]?.kind !== "linear-model") return area;
+  const solution = answer.parts.find(part => part.name === blank);
+  if (!solution) return area;
+  const width = PRINT_RULES.answer.extra + PRINT_RULES.answer.perCharacter * solution.value.length;
+  return width <= area.answer.w ? area : areaAt({ ...area.answer, w: width });
+}
+
 export function storyPairRowsFit(place: FieldsPlace, face: FieldsFace, template = WORKED_STORY_PAIRS): boolean {
   const required = isFactoringGuide(template) ? 1 : place.fields.length;
   return face.rows.length >= required && face.rows.length <= place.fields.length && !face.prompt.includes("\n") && face.rows.every(({ label, blank }, i) =>
-    blank === `blank-${i + 1}` && roleTextWidth(label, PRINTED_ROLES.fieldsLabel) <= place.fields[i].label.w);
+    blank === (isModelStoryTemplate(template) && i === 1 ? "x" : `blank-${i + 1}`) && roleTextWidth(label, PRINTED_ROLES.fieldsLabel) <= place.fields[i].label.w);
 }

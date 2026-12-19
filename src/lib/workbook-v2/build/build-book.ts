@@ -1,3 +1,5 @@
+import { withTrueMinus } from "../layout/true-minus";
+import { practiceCopiesSolution, practiceVariety, varietyPrompt } from "../checks/practice-variety";
 import type { DayPlan } from "../assemble/physical-schedule";
 import { plainCopy } from "../bank/plain";
 import { validateSnapshot, type Snapshot, type SnapshotOptions, type TemplateLibrary } from "../bank/snapshot";
@@ -5,9 +7,11 @@ import { checkBook, formatFinding, type BookCheckInput, type BookCheckOptions, t
 import { tailOf } from "../checks/blank";
 import { finder, itemPlaces, pagePlace, placeNamer, withoutPage } from "../checks/findings";
 import { pageCountFindings } from "../checks/layout-check";
+import { physicalPageNumber } from "../assemble/physical-schedule";
 import { checkLevel } from "../checks/level-check";
 import { levelFivePageProblems } from "../checks/level-five-pages";
 import { checkPage } from "../checks/page-rules";
+import { practiceProblems, practicePrompt } from "../checks/practice-quality";
 import { answerFormProblem, checkAnswerForms, checkPrintedAnswers, printedAnswerChecker } from "../checks/printed-answers";
 import { ENGINE_VERSION, type BookItem, type PageModel, type Position, type Side } from "../contract";
 import { buildPages, type PlannedSheet } from "../layout/build-pages";
@@ -17,9 +21,11 @@ import { referenceAlignedSheets } from "../layout/reference-label-gap";
 import { TEMPLATES } from "../layout/templates";
 import { RenderError, type Renderer, type Rendering } from "../renderer";
 import { SHAPES, type ShapeLibrary } from "../shapes";
+import { DEFAULT_INTEREST } from "../themes/types";
 import { bindSheet } from "../themes/sheets";
 import { bookExposure, historyItems, seenPhrasingIds, type BookHistory } from "./book-history";
-import { bookInputHash, LEVEL_5_PAGE_LAYOUT, readBookRequest, REFERENCE_PAGE_ALIGNMENT } from "./book-input";
+import { canonicalJson } from "../hash";
+import { bookInputHash, LEVEL_5_PAGE_LAYOUT, LEVEL_7_PAGE_LAYOUT, readBookRequest, REFERENCE_PAGE_ALIGNMENT } from "./book-input";
 import { rowMembership } from "../checks/membership";
 import { pinnedItems } from "./pinned-questions";
 import { repeatNotices, sheetItems } from "./items";
@@ -122,9 +128,32 @@ export function planPages(sheets: readonly PlannedSheet[], shapes: ShapeLibrary,
     return [];
   });
   const problems = [...checkPrintedAnswers(pages, items, shapes), ...pages.flatMap((page) => checkPage(page, items)), ...logProblems];
-  if (problems.length === 0) return { ok: true, pages };
+  if (problems.length === 0) {
+    const symbolSides = new Set(sheets.flatMap(({ sheet }) => (["front", "back"] as const)
+      .filter(side => sheet[side].mathSymbols === "true-minus").map(side => `${sheet.id}/${side}`)));
+    return { ok: true, pages: pages.map(page => symbolSides.has(`${page.sheetId}/${page.side}`) ? withTrueMinus(page) : page) };
+  }
   const wantsLog = (page: PageModel) => page.side === "front" && startsDay.get(`${page.sheetId}/${page.attempt}`) === true;
   return { ok: false, problems, findings: pageFindings(pages, items, shapes, wantsLog) };
+}
+
+function fixedPracticeDuplicates(sheets: readonly PlannedSheet[]): string[] {
+  if (!sheets[0]?.sheet.front.fixedPractice) return [];
+  const earlier = new Map<string, string>();
+  const findings: string[] = [];
+  for (const { sheet, items } of sheets) {
+    const own = new Set<string>();
+    for (const item of items) {
+      const prompt = practicePrompt(item.face) || canonicalJson(item.face);
+      const priorSheet = earlier.get(prompt);
+      if (own.has(prompt) || (priorSheet && priorSheet !== sheet.id)) {
+        findings.push(`Sheet "${sheet.id}", ${item.side}, question ${item.number}: repeats a fixed practice question.`);
+      }
+      own.add(prompt);
+      earlier.set(prompt, sheet.id);
+    }
+  }
+  return findings;
 }
 
 export function planBook(input: BuildInput, shapes: ShapeLibrary = SHAPES, templates: TemplateLibrary = TEMPLATES, { sealedProofSides = false }: Pick<SnapshotOptions, "sealedProofSides"> = {}): BookPlan | Stopped {
@@ -147,15 +176,22 @@ export function planBook(input: BuildInput, shapes: ShapeLibrary = SHAPES, templ
   const has = rowMembership();
   const sheets: PlannedSheet[] = [];
   for (const s of book.sheets) {
-    const sheet = stories && book.stories ? bindSheet(s.sheet, stories, book.stories, seen) : s.sheet;
+    const fixed = Boolean(s.sheet.front.fixedPractice);
+    const choice = book.stories && fixed ? { ...book.stories, interest: DEFAULT_INTEREST } : book.stories;
+    const sheet = stories && choice ? bindSheet(s.sheet, stories, choice, fixed ? [] : seen) : s.sheet;
     for (const side of ["front", "back"] as const) {
-      if (sheet[side].proofOnly && !s.pins?.[side]) return stop([`Sheet "${sheet.id}", ${side}: the proof-only side needs its exact pins.`]);
+      if (sheet[side].proofOnly && !fixed && !s.pins?.[side]) return stop([`Sheet "${sheet.id}", ${side}: the proof-only side needs its exact pins.`]);
     }
     const own = exposure?.forSheet(s.sheet.id, s.attempt) ?? null;
-    const planned = s.pins ? [] : sheetItems(sheet, book.childId, s.attempt, own, own?.bookWide ? seen : undefined);
+    const planned = fixed || s.pins ? [] : sheetItems(sheet, book.childId, s.attempt, own, own?.bookWide ? seen : undefined);
     const items: BookItem[] = [];
     for (const side of ["front", "back"] as const) {
-      const pins = s.pins?.[side];
+      const fixedPins = sheet[side].fixedPractice?.[choice?.region ?? "default"];
+      const requested = s.pins?.[side];
+      if (fixedPins && requested && canonicalJson(fixedPins) !== canonicalJson(requested)) {
+        return stop([`Sheet "${sheet.id}", ${side}: requested questions differ from fixed practice.`]);
+      }
+      const pins = fixedPins ?? requested;
       if (!pins) items.push(...planned.filter((item) => item.side === side));
       else {
         const exact = pinnedItems(sheet, s.attempt, side, pins, has);
@@ -163,12 +199,32 @@ export function planBook(input: BuildInput, shapes: ShapeLibrary = SHAPES, templ
         items.push(...exact.items);
       }
     }
+    for (const side of ["front", "back"] as const) {
+      if (sheet[side].variedPractice !== "all-pairs") continue;
+      const current = items.filter(item => item.side === side);
+      const copied = current.find(item => practiceCopiesSolution(item.face, sheet[side].authoredExample));
+      if (copied) return stop([`Sheet "${sheet.id}", ${side}, question ${copied.number}: repeats its worked Solution.`]);
+      const findings = practiceVariety(current.map(item => varietyPrompt(item.face)));
+      if (findings.length) return stop(findings.map(({ rule, questions }) =>
+        `Sheet "${sheet.id}", ${side}, questions ${questions.join(", ")}: ${rule}.`));
+    }
+    for (const item of items) {
+      const rules = sheet[item.side].rows.find(row => row.id === item.rowId)?.practiceRules;
+      if (!rules?.length) continue;
+      const problems = practiceProblems(item.face, item.answer, rules);
+      if (problems.length) return stop(problems.map(problem => `Sheet "${sheet.id}", ${item.side}, question ${item.number}: ${problem}.`));
+    }
     if (own?.bookWide) exposure?.afterSheet(historyItems(items, shapes));
     sheets.push({ ...s, sheet, items, levelName: bank.snapshot.level.name });
   }
+  const fixedFindings = fixedPracticeDuplicates(sheets);
+  if (fixedFindings.length) return stop(fixedFindings);
   const levelFive = book.pageLayout === LEVEL_5_PAGE_LAYOUT;
-  const presented = levelFive ? levelFivePages(sheets, templates)
-    : book.pageLayout === REFERENCE_PAGE_ALIGNMENT ? referenceAlignedSheets(sheets) : sheets;
+  const levelSeven = book.pageLayout === LEVEL_7_PAGE_LAYOUT;
+  const aligned = levelSeven || book.pageLayout === REFERENCE_PAGE_ALIGNMENT ? referenceAlignedSheets(sheets, levelSeven) : sheets;
+  const presented = levelFive ? levelFivePages(sheets, templates) : levelSeven
+    ? aligned.map((entry, i) => ({ ...entry, printedFrontPage: physicalPageNumber(2 * i) }))
+    : aligned;
   const layout = planPages(presented, shapes);
   if (!layout.ok) return layout;
   const items = presented.flatMap((s) => s.items);

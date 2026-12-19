@@ -74,3 +74,47 @@ export const collectTermsFacts: ShapeRegistration = {
     { name: "ambiguous adjacent digits", rows: line("1 2x + x") },
   ],
 };
+
+const toPairs = (source: string[]) => Array.from({ length: Math.floor(source.length / 2) }, (_, i) => source.slice(i * 2, i * 2 + 2));
+const pairedLimits = { practiceSets: [[square, simple], [ratio, distributes]] };
+const cancellation = ["2x - 2x", "3x - 3x", "4x - 4x", "7x - 7x"];
+
+export const collectTermsV2Facts: ShapeRegistration = {
+  ...collectTermsFacts,
+  version: 2,
+  limits: {
+    practiceSets: {
+      values: fc.shuffledSubarray(sample, { minLength: 4, maxLength: 28 }).filter(values => values.length % 2 === 0)
+        .map(toPairs, value => (value as string[][]).flat()),
+      allows: (expression, sets) => Array.isArray(sets) && sets.flat().includes(expression),
+      widen: (one, other) => {
+        const unique = [...new Set([...(one as string[][]).flat(), ...(other as string[][]).flat()])];
+        if (unique.length % 2) unique.push(sample.find(expression => !unique.includes(expression))!);
+        return toPairs(unique);
+      },
+      bad: [undefined, null, [], [[simple, ratio]], [[simple, ratio], [simple, square]], [[simple, ratio], [square]], [["x/0", simple], [ratio, square]]],
+    },
+  },
+  read(rows) {
+    const read = collectTermsFacts.read(rows);
+    return read && { ...read, features: { practiceSets: read.features.expressions } };
+  },
+  ordered: {
+    asked: () => true,
+    lengths: (_, limits) => [(limits.practiceSets as string[][])[0].length],
+    next(rows, limits) {
+      const expression = expressionIn(rows);
+      const following = (limits.practiceSets as string[][]).find(set => set.includes(expression ?? ""));
+      const next = following?.[following.indexOf(expression!) + 1];
+      return next ? line(next) : null;
+    },
+  },
+  cases: [{ name: "authored order differs from expression order", limits: pairedLimits }],
+  smallSpaces: [{ name: "cancelling like terms", limits: { practiceSets: toPairs(cancellation) }, questions: cancellation.map(line) }],
+  witnesses: [{ limit: "practiceSets", limits: pairedLimits, inside: line(simple), outside: line(cancellation[0]) }],
+  refusedLimits: [{
+    name: "invalid divisor",
+    raw: { practiceSets: [["x/0", simple], [ratio, square]] },
+    problem: "practiceSets: expressions contains an invalid question",
+  }],
+};

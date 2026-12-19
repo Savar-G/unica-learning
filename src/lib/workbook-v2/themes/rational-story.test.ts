@@ -77,6 +77,95 @@ describe("fixed rational stories", () => {
     }
   });
 
+  it("reads a signed change and distinguishes a reversed sign from an equivalent fraction", () => {
+    const draft = structuredClone(snapshot);
+    draft.questions[0].solver.rational = { formula: "a + b", operands: ["-1/2", "-3/4"], answer: "signed-fraction" };
+    draft.questions[0].phrasings = [
+      phrasing("start", "The level changes by [a] litres and then by [b] litres. What is the net change?"),
+      phrasing("share", "Combine the changes of [a] litres and [b] litres. What is the total change?"),
+    ];
+    const plan = planBook({ snapshot: draft, book: practice });
+    if (!plan.ok) throw new Error(plan.problems.join("\n"));
+    const items = plan.items.filter(item => item.answer.parts[0].value === "-1 1/4");
+    expect(items).toHaveLength(2);
+    for (const item of items) {
+      const [part] = item.answer.parts;
+      expect(part.value).toBe("-1 1/4");
+      expect(matchAnswer("-5/4 litres", part)?.result).toBe("right");
+      expect(matchAnswer("5/4 litres", part)?.result).toBe("wrong");
+    }
+  });
+
+  it("reads a decrease from the printed verb and an unsigned magnitude", () => {
+    const draft = structuredClone(snapshot);
+    draft.questions[0].solver.rational = { formula: "a + b", operands: ["-2", "-3"], answer: "signed-fraction" };
+    draft.questions[0].phrasings = [
+      phrasing("start", "A reservoir is at [a] m and falls [magnitude-b] m. What is the new height?"),
+      phrasing("share", "The height is [a] m. It falls [magnitude-b] m. What is the new height?"),
+    ];
+    const plan = planBook({ snapshot: draft, book: practice });
+    if (!plan.ok) throw new Error(plan.problems.join("\n"));
+    const item = plan.items.find(item => item.answer.parts[0].value === "-5")!;
+    const regions = plan.pages.find(page => page.side === item.side)!.regions.filter(region => region.item === item.id);
+    expect(storyAnswerProblem(item, regions)).toBeNull();
+    const changed = structuredClone(regions);
+    const flow = changed.flatMap(region => region.ink).find(ink => ink.kind === "flow")!;
+    const index = flow.tokens.findIndex(token => token.pieces.join("") === "falls");
+    expect(flow.tokens[index + 1].pieces).toEqual(["3"]);
+    flow.tokens[index] = { kind: "word", pieces: ["rises"] };
+    expect(storyAnswerProblem(item, changed)).toMatch(/printed on the page disagree/);
+    draft.questions[0].phrasings[0] = phrasing("start", "A reservoir is at [a] m and rises [magnitude-b] m. What is the new height?");
+    const invalid = validateSnapshot(draft);
+    expect(invalid.ok ? [] : invalid.problems).toEqual(expect.arrayContaining([expect.stringContaining("preceding decrease verb")]));
+  });
+
+  it("admits wide signed operands and marks a positive result with an explicit plus", () => {
+    const draft = structuredClone(snapshot);
+    draft.questions[0].solver.rational = {
+      formula: "a + b - c", operands: ["-5/4", "123", "120.375"], answer: "signed-fraction",
+    };
+    draft.questions[0].phrasings = [
+      phrasing("start", "Combine changes of [a] litres and [b] litres. Remove [c] litres. Find the net change."),
+      phrasing("share", "Find the total of [a] litres and [b] litres, less [c] litres."),
+    ];
+    const plan = planBook({ snapshot: draft, book: practice });
+    if (!plan.ok) throw new Error(plan.problems.join("\n"));
+    const part = plan.items.find(item => item.answer.parts[0].value === "1 3/8")?.answer.parts[0];
+    if (!part) throw new Error("Missing the signed story answer");
+    expect(matchAnswer("+1 3/8 litres", part)?.result).toBe("right");
+    expect(matchAnswer("-1 3/8 litres", part)?.result).toBe("wrong");
+  });
+
+  it("prints an explicit plus on a signed rise, solves with the plain value and marks the sign", () => {
+    const draft = structuredClone(snapshot);
+    draft.questions[0].solver.rational = { formula: "a ÷ b × c", operands: ["+20", "5", "2"], answer: "signed-fraction" };
+    draft.questions[0].phrasings = [
+      phrasing("start", "A balloon's height changes by [a] m over [b] minutes at a steady rate. Find the signed change in [c] minutes."),
+      phrasing("share", "Over [b] minutes the height changes by [a] m at a steady rate. Find the signed change in [c] minutes."),
+    ];
+    const plan = planBook({ snapshot: draft, book: practice });
+    if (!plan.ok) throw new Error(plan.problems.join("\n"));
+    const items = plan.items.filter(item => item.answer.parts[0].value === "8");
+    expect(items).toHaveLength(2);
+    for (const item of items) {
+      const regions = plan.pages.find(page => page.side === item.side)!.regions.filter(region => region.item === item.id);
+      expect(storyAnswerProblem(item, regions)).toBeNull();
+      const flow = structuredClone(regions).flatMap(region => region.ink).find(ink => ink.kind === "flow")!;
+      expect(flow.tokens.some(token => token.pieces.join("") === "+20")).toBe(true);
+      const [part] = item.answer.parts;
+      for (const right of ["8", "+8", "8 litres", "+8 litres"]) expect(matchAnswer(right, part)?.result).toBe("right");
+      for (const wrong of ["-8", "−8", "9", "4"]) expect(matchAnswer(wrong, part)?.result).toBe("wrong");
+      const unsigned = structuredClone(regions);
+      const ink = unsigned.flatMap(region => region.ink).find(ink => ink.kind === "flow")!;
+      const index = ink.tokens.findIndex(token => token.pieces.join("") === "+20");
+      ink.tokens[index] = { kind: "math", pieces: ["20"] };
+      expect(storyAnswerProblem(item, unsigned)).toMatch(/printed on the page disagree/);
+    }
+    const unsignedAnswer = structuredClone(draft);
+    unsignedAnswer.questions[0].solver.rational.answer = "fraction";
+    expect(validateSnapshot(unsignedAnswer).ok).toBe(false);
+  });
+
   it("rejects a missing operand or a nonterminating decimal key during admission", () => {
     const draft = structuredClone(snapshot);
     draft.questions[0].phrasings[0].tokens.splice(2, 1);

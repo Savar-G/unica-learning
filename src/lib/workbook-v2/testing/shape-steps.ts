@@ -170,6 +170,10 @@ function workingProblem({ steps, answer, rows, kind, working }: WorkedQuestion, 
     return steps.length === 2 && steps.every(s => s.marks.length === 0) && steps[0].text === `${root} × ${root} = ${radicand}` ? null : "the root must square to the given value";
   }
   if (working === "division") return divisionProblem(steps, answer, rows, read);
+  if (working === "labelled-fields") {
+    return steps.length > 1 && steps.every(step => step.marks.length === 0) && steps.at(-1)?.text === answerLine(answer)
+      ? null : "show working and end with every labelled answer";
+  }
   if (working === "story-system") {
     return steps.length === 4 && steps[0].text.startsWith("x + y = ") && steps[1].text.includes("x + ") &&
       steps[2].text === `x = ${answer.parts[0].value}, y = ${answer.parts[1].value}` &&
@@ -215,7 +219,7 @@ export function stepProblems(question: WorkedQuestion): StepProblem[] {
     const problem = /[a-z]/.test(text) ? identityStepProblem(text) : fractionStepProblem(text, true);
     if (problem) tell("steps-true", `the step "${text}" must be a true equality`);
   }
-  const read = exact || directedAlgebra || question.working === "story-system" || question.working === "system-elimination" || surdWorking || question.working === "collect-terms" || question.working === "rationalize" || question.working === "place-name" || question.working === "common-base" || question.working === "log-domain" || question.working === "log-power" ? [] : before.map(({ text }) => parseStep(text));
+  const read = exact || directedAlgebra || question.working === "labelled-fields" || question.working === "story-system" || question.working === "system-elimination" || surdWorking || question.working === "collect-terms" || question.working === "rationalize" || question.working === "place-name" || question.working === "common-base" || question.working === "log-domain" || question.working === "log-power" ? [] : before.map(({ text }) => parseStep(text));
   if (exact) {
     for (const { text } of before) {
       const equation = substitutesSolution ? text.replace(/(\d+)?x/g, (_, coefficient?: string) =>

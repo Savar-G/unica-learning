@@ -1,7 +1,7 @@
 import { answerLine, tokenText, type BookItem, type Ink, type Region } from "../contract";
 import { exactDecimal, simplestOf, valueOf, type Exact } from "../shapes/fraction-read";
 import { isRecord } from "../shapes/shape";
-import { rationalExpression, readRationalStory, type RationalStory } from "../themes/rational-story";
+import { rationalDecrease, rationalExpression, readRationalStory, type RationalStory } from "../themes/rational-story";
 
 interface EvalValue { n: bigint; d: bigint; text: string }
 const GLYPHS: Readonly<Record<string, string>> = { "1/2": "½", "1/4": "¼", "3/4": "¾" };
@@ -108,26 +108,31 @@ function fractionStoryProblem(item: BookItem, flow: NonNullable<ReturnType<typeo
 function rationalStoryProblem(item: BookItem, flow: NonNullable<ReturnType<typeof flowOf>>, solver: RationalStory): string | null {
   const { formula, operands, answer } = solver.rational;
   const order: unknown = isRecord(item.question) ? item.question.operandOrder : undefined;
-  const printed = flow.tokens.filter(t => /[0-9½¼¾]/.test(tokenText(t)));
+  const printed = flow.tokens.flatMap((token, index) => /[0-9½¼¾]/.test(tokenText(token))
+    ? [{ token, decreases: index > 0 && rationalDecrease(tokenText(flow.tokens[index - 1])) }] : []);
   if (!Array.isArray(order) || order.length !== operands.length || new Set(order).size !== operands.length
-    || printed.length !== operands.length || printed.some(t => t.kind !== "math")) return "the rational story operands cannot be read";
+    || printed.length !== operands.length || printed.some(({ token }) => token.kind !== "math")) return "the rational story operands cannot be read";
   const read = Array<string>(operands.length);
   for (const [i, index] of order.entries()) {
-    const text = tokenText(printed[i]);
-    if (!Number.isInteger(index) || index < 0 || index >= operands.length || text !== operands[index]) return "the rational operands printed on the page disagree with the question";
-    read[index] = text;
+    const { token, decreases } = printed[i];
+    const text = tokenText(token);
+    const signed = decreases && operands[index]?.startsWith("-") && !text.startsWith("-") ? "-" + text : text;
+    if (!Number.isInteger(index) || index < 0 || index >= operands.length || signed !== operands[index]) return "the rational operands printed on the page disagree with the question";
+    read[index] = signed;
   }
   const expression = rationalExpression(formula, read);
   if (!expression) return "the rational story formula is malformed";
   const show = ({ top, bottom }: Exact) => top < BigInt(0) ? "-" + simplestOf({ top: -top, bottom }) : simplestOf({ top, bottom });
   const lines: string[] = [];
   const exact = valueOf(expression, false, (left, sign, right, value) => {
-    lines.push(show(left) + " " + sign + " " + show(right) + " = " + show(value));
+    const wrap = (part: Exact) => part.top < BigInt(0) ? `(${show(part)})` : show(part);
+    lines.push((answer === "signed-fraction" ? wrap(left) : show(left)) + " " + sign + " " +
+      (answer === "signed-fraction" ? wrap(right) : show(right)) + " = " + show(value));
   });
-  const simplest = exact && simplestOf(exact);
+  const simplest = exact && (answer === "signed-fraction" ? show(exact) : simplestOf(exact));
   const value = exact && (answer === "decimal" ? exactDecimal(exact) : simplest);
   const [part] = item.answer.parts;
-  if (value === null || value !== part?.value || (part.fractionQuantity === true) !== (answer === "fraction") ||
+  if (value === null || value !== part?.value || (part.fractionQuantity === true) !== (answer === "fraction" || answer === "signed-fraction") ||
       (part.decimalQuantity === true) !== (answer === "decimal")) return "the exact answer read from the rational story disagrees with the quantity key";
   if (simplest !== value) lines.push(simplest + " = " + value);
   return workedProblem(item, lines);

@@ -1,10 +1,10 @@
 import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { shapeLibrary, SHAPES, type ShapeLibrary } from "@/lib/workbook-v2/shapes";
+import { registeredShapes, shapeLibrary, SHAPES, type ShapeLibrary } from "@/lib/workbook-v2/shapes";
 import { isRecord } from "@/lib/workbook-v2/shapes/shape";
 import { addShapeFingerprints, fingerprintFileName, fingerprintFileText, FINGERPRINTS_DIR, type ShapeFingerprints } from "@/lib/workbook-v2/testing/shape-fingerprints";
-import { SHAPE_REGISTRATIONS } from "@/lib/workbook-v2/testing/shape-registrations";
+import { ALL_SHAPE_REGISTRATIONS } from "@/lib/workbook-v2/testing/shape-registrations";
 
 const USAGE = "Usage: npm run workbook:v2:fingerprints [-- --dir FOLDER] [--shape ID]";
 
@@ -12,7 +12,9 @@ function readArgs(args: string[]): { dir: string; shapes: ShapeLibrary } {
   try {
     const { values } = parseArgs({ args, options: { dir: { type: "string", multiple: true }, shape: { type: "string", multiple: true } } });
     const [dirs, ids] = [values.dir ?? [FINGERPRINTS_DIR], values.shape ?? [...SHAPES.keys()]];
-    const shapes = shapeLibrary(ids.map((id) => SHAPES.get(id)).filter((shape) => shape !== undefined));
+    const selected = ids.map((id) => SHAPES.get(id)).filter((shape) => shape !== undefined);
+    const versions = registeredShapes(SHAPES).filter(shape => ids.includes(shape.id) && SHAPES.get(shape.id) !== shape);
+    const shapes = shapeLibrary(selected, versions);
     if (dirs.length !== 1 || dirs[0] === "" || shapes.size !== ids.length) throw new Error(USAGE);
     return { dir: resolve(dirs[0]), shapes };
   } catch {
@@ -43,7 +45,7 @@ async function readExisting(dir: string): Promise<ShapeFingerprints> {
 
 const { dir, shapes } = readArgs(process.argv.slice(2));
 const existing = await readExisting(dir);
-const result = addShapeFingerprints(shapes, SHAPE_REGISTRATIONS.filter((r) => shapes.has(r.id)), existing);
+const result = addShapeFingerprints(shapes, ALL_SHAPE_REGISTRATIONS.filter((r) => shapes.has(r.id)), existing);
 if (!result.ok) throw new Error(result.problems.join("\n"));
 if (result.added.length === 0) {
   console.log(`Fingerprints are up to date: ${dir}`);

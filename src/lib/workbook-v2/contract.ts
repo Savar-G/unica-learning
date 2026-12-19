@@ -9,7 +9,9 @@ export const ENGINE_VERSION = "2.0.0-s32";
 
 export type Side = "front" | "back";
 
-export const ANSWER_KINDS = ["whole-number", "digit", "quantity", "fraction", "improper-fraction", "decimal", "place-name", "signed-number", "simplified-expression", "solution-pair", "solution-kind", "quadratic-solutions", "complex-number", "linear-inequality", "radical", "simplest-radical", "square-and-roots"] as const;
+export const STORED_ANSWER_KINDS = ["whole-number", "digit", "quantity", "fraction", "improper-fraction", "decimal", "place-name", "signed-number", "simplified-expression", "solution-pair", "solution-kind", "quadratic-solutions", "complex-number", "linear-inequality", "radical", "simplest-radical", "square-and-roots"] as const;
+export type StoredAnswerKind = (typeof STORED_ANSWER_KINDS)[number];
+export const ANSWER_KINDS = [...STORED_ANSWER_KINDS, "linear-model"] as const;
 export type AnswerKind = (typeof ANSWER_KINDS)[number];
 
 export interface AnswerPart {
@@ -107,7 +109,9 @@ export interface PageModel {
   template: string;
   rowFit?: "balanced";
   leftAnchored?: true;
+  fullEqualsClearance?: true;
   measuredExampleRowTop?: number;
+  mathSymbols?: "true-minus";
   size: { w: number; h: number };
   qr: string;
   regions: Region[];
@@ -191,6 +195,7 @@ export const PRINT_RULES = {
   maxAnswerColumns: 2,
   maxInstructionCharacters: 80,
   maxTitleCharacters: 44,
+  maxWrappedTitleCharacters: 57,
 } as const;
 
 export const ROUND_CORNERS: Readonly<Partial<Record<RegionRole, number>>> = { note: PRINT_RULES.note.radius, example: PRINT_RULES.example.radius, answer: PRINT_RULES.answer.radius };
@@ -226,7 +231,18 @@ export const pairedDivisionTemplate = (id: string): boolean => id === DIVISION_R
 export const PRACTICE_FACTS = { templates: ["facts-2x8", "example-facts-2x6"], label: 6 } as const;
 export const WORKED_POLYNOMIALS = "worked-polynomials-1x4";
 export const WORKED_LINEAR_EQUATIONS = "worked-linear-equations-1x4";
+export const LEFT_WORKED_LINEAR = "book-worked-linear-1x4";
+export const CHECKED_LINEAR = "book-checked-linear-1x4";
+export const CHECKED_LINEAR_EXAMPLE = "example-book-checked-linear-1x4";
+export const isCheckedLinear = (id: string): boolean => id === CHECKED_LINEAR || id === CHECKED_LINEAR_EXAMPLE;
 export const WORKED_STORY_PAIRS = "worked-story-pairs-1x2";
+export const WORKED_MODEL_STORIES = "worked-model-stories-1x2";
+export const EXAMPLE_MODEL_STORIES = "example-worked-model-stories-1x2";
+export const isModelStoryTemplate = (id: string): boolean => id === WORKED_MODEL_STORIES || id === EXAMPLE_MODEL_STORIES;
+export const WORKED_LINKED_CALCULATIONS = "worked-linked-calculations-1x2";
+export const EXAMPLE_LINKED_CALCULATIONS = "example-worked-linked-calculations-1x2";
+export const isLinkedCalculationsTemplate = (id: string): boolean =>
+  id === WORKED_LINKED_CALCULATIONS || id === EXAMPLE_LINKED_CALCULATIONS;
 export const SYSTEM_VARIABLE_PAIRS: readonly string[] = ["xy", "ab", "mn", "pq"];
 export const WORKED_SYSTEMS = "worked-systems-1x2";
 export const SYSTEM_REVIEW = "worked-systems-1x3";
@@ -235,18 +251,21 @@ export const isSystemTemplate = (id: string): boolean => id === WORKED_SYSTEMS |
 export const FACTORING_GUIDE_TEMPLATE = "worked-factoring-guides-1x4";
 export const FACTORING_GUIDE_EXAMPLE = "example-worked-factoring-guides-1x3";
 export const isFactoringGuide = (id: string): boolean => id === FACTORING_GUIDE_TEMPLATE || id === FACTORING_GUIDE_EXAMPLE;
-export const isStoryPairTemplate = (id: string): boolean => id === WORKED_STORY_PAIRS || isFactoringGuide(id);
+export const isStoryPairTemplate = (id: string): boolean => id === WORKED_STORY_PAIRS || isModelStoryTemplate(id) || isLinkedCalculationsTemplate(id) || isFactoringGuide(id);
 export const ALGEBRA_BRACKETS_TEMPLATE = "algebra-brackets-1x4";
 export const POLYNOMIAL_EXAMPLE = "example-worked-polynomials-1x3";
 export const LINEAR_EQUATION_EXAMPLE = "example-worked-linear-equations-1x3";
 export const isWorkedPolynomial = (id: string): boolean => id === WORKED_POLYNOMIALS || id === POLYNOMIAL_EXAMPLE || id === ALGEBRA_BRACKETS_TEMPLATE;
-export const isWorkedLinearEquation = (id: string): boolean => id === WORKED_LINEAR_EQUATIONS || id === LINEAR_EQUATION_EXAMPLE;
+export const isWorkedLinearEquation = (id: string): boolean => id === WORKED_LINEAR_EQUATIONS || id === LEFT_WORKED_LINEAR || id === LINEAR_EQUATION_EXAMPLE || isCheckedLinear(id);
 export const FULL_WIDTH_MATH = "full-width-math-6";
 export const WORKING_MATH = "working-math-6";
 export const WORKING_MIXED = "working-mixed-6";
 export const EXAMPLE_WORKING_MATH = "example-book-working-math-6";
 export const EXAMPLE_WORKING_STORIES = "example-book-stories-1x3";
-export const isWorkingMath = (id: string): boolean => id === WORKING_MATH || id === EXAMPLE_WORKING_MATH;
+export const LEFT_WORKING_MATH = "book-working-math-6";
+export const EXAMPLE_LEFT_WORKING_MATH = "example-book-left-working-math-6";
+export const isLeftWorkingMath = (id: string): boolean => id === LEFT_WORKING_MATH || id === EXAMPLE_LEFT_WORKING_MATH;
+export const isWorkingMath = (id: string): boolean => id === WORKING_MATH || id === EXAMPLE_WORKING_MATH || isLeftWorkingMath(id);
 export const FULL_WIDTH_WIDE_ANSWER = "full-width-math-6-wide-answer";
 export const isFullWidthMath = (id: string): boolean => id === FULL_WIDTH_MATH || id === FULL_WIDTH_WIDE_ANSWER;
 export const FULL_WIDTH_MATH_PROMPT_HEIGHT = Math.ceil(PRINT_RULES.answer.minHeight + PRINT_RULES.reach.top + PRINT_RULES.reach.bottom);

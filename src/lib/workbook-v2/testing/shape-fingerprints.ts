@@ -2,9 +2,9 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Answer } from "../contract";
 import { canonicalJson, seedFrom, sha256 } from "../hash";
-import type { Item, Shape, ShapeLibrary } from "../shapes";
+import { registeredShapes, type Item, type Shape, type ShapeLibrary } from "../shapes";
 import { isRecord } from "../shapes/shape";
-import { registryProblems, type LargeSpace, type Rows, type ShapeRegistration } from "./shape-registration";
+import { registeredShape, registryProblems, type LargeSpace, type Rows, type ShapeRegistration } from "./shape-registration";
 
 export type ShapeFingerprints = Record<string, Record<string, string>>;
 
@@ -54,14 +54,14 @@ export function shapeFingerprint(shape: Shape, registration: ShapeRegistration):
 const VERSION_KEY = /^[1-9]\d*$/;
 const HASH = /^[0-9a-f]{64}$/;
 
-function entriesOf(id: string, version: number, store: unknown): Record<string, string> | string {
+function entriesOf(id: string, version: number, store: unknown, highestVersion = version): Record<string, string> | string {
   if (!isRecord(store)) return "the fingerprint file must hold an object";
   const raw = Object.hasOwn(store, id) ? store[id] : {};
   if (!isRecord(raw)) return "the fingerprints of a shape must be an object";
   const entries: Record<string, string> = {};
   for (const [key, value] of Object.entries(raw)) {
     if (!VERSION_KEY.test(key) || typeof value !== "string" || !HASH.test(value)) return `the stored entry "${key}" is not a version with a SHA-256`;
-    if (Number(key) > version) return `the stored version ${key} is higher than the version ${version} of the shape`;
+    if (Number(key) > highestVersion) return `the stored version ${key} is higher than the version ${version} of the shape`;
     entries[key] = value;
   }
   for (let older = 1; older < version; older++) if (!Object.hasOwn(entries, String(older))) return `the fingerprint of version ${older} is gone`;
@@ -70,9 +70,9 @@ function entriesOf(id: string, version: number, store: unknown): Record<string, 
 
 const isVersion = (version: unknown): boolean => Number.isSafeInteger(version) && (version as number) >= 1;
 
-export function fingerprintProblem(shape: Shape, registration: ShapeRegistration, store: unknown): string | null {
+export function fingerprintProblem(shape: Shape, registration: ShapeRegistration, store: unknown, highestVersion = shape.version): string | null {
   if (!isVersion(shape.version)) return `the version must be a whole number of 1 or more, not ${shape.version}`;
-  const entries = entriesOf(shape.id, shape.version, store);
+  const entries = entriesOf(shape.id, shape.version, store, highestVersion);
   if (typeof entries === "string") return entries;
   const stored = entries[shape.version];
   if (stored === undefined) return `version ${shape.version} has no fingerprint (run npm run workbook:v2:fingerprints)`;
@@ -88,18 +88,20 @@ export function addShapeFingerprints(shapes: ShapeLibrary, registrations: readon
   if (problems.length > 0 || !isRecord(store)) return { ok: false, problems };
   const next = { ...store } as ShapeFingerprints;
   const added: string[] = [];
+  const versions = new Map<string, number>();
+  for (const shape of registeredShapes(shapes)) versions.set(shape.id, Math.max(versions.get(shape.id) ?? 0, shape.version));
   for (const registration of registrations) {
-    const shape = shapes.get(registration.id);
+    const shape = registeredShape(shapes, registration);
     if (!shape) continue;
     const problem = (text: string) => problems.push(`[${shape.id}] fingerprint: ${text}`);
     if (!isVersion(shape.version)) problem(`the version must be a whole number of 1 or more, not ${shape.version}`);
-    const entries = entriesOf(shape.id, shape.version, store);
+    const entries = entriesOf(shape.id, shape.version, next, versions.get(shape.id));
     if (typeof entries === "string") problem(entries);
     else if (entries[shape.version] === undefined) {
       next[shape.id] = { ...entries, [shape.version]: shapeFingerprint(shape, registration) };
       added.push(`${shape.id}@${shape.version}`);
     } else {
-      const changed = fingerprintProblem(shape, registration, store);
+      const changed = fingerprintProblem(shape, registration, next, versions.get(shape.id));
       if (changed) problem(`${changed}. Give the shape a new version; a stored fingerprint never changes`);
     }
   }

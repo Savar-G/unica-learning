@@ -10,8 +10,8 @@ export function referenceMathTextLeft(mark: Extract<Ink, { kind: "text" }>): num
   return mark.rect.x + (mark.align === "center" ? room / 2 : mark.align === "right" ? room : 0);
 }
 
-export function referenceAlignedSheets(sheets: readonly PlannedSheet[]): PlannedSheet[] {
-  const align = (side: SnapshotSide): SnapshotSide => ({ ...side, template: { ...side.template, leftAnchored: true } });
+export function referenceAlignedSheets(sheets: readonly PlannedSheet[], fullEqualsClearance = false): PlannedSheet[] {
+  const align = (side: SnapshotSide): SnapshotSide => ({ ...side, template: { ...side.template, leftAnchored: true, ...(fullEqualsClearance && { fullEqualsClearance: true as const }) } });
   return sheets.map(entry => ({
     ...entry, sheet: { ...entry.sheet, front: align(entry.sheet.front), back: align(entry.sheet.back) },
   }));
