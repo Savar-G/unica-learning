@@ -56,13 +56,13 @@ function digitsInk(cells: readonly Rect[], digits: string, trailing = 0, role: T
   }, digit, role, "center"));
 }
 
-export const PARTIAL_PRODUCT_DIGIT_H = 13;
+export const PARTIAL_PRODUCT_DIGIT_H = 14;
 
 export function partialProductInk(place: ColumnPlace, face: ColumnFace): Ink[] {
   const guide = place.partialProducts;
   if (!guide) return [];
   const [ones] = guide.lines;
-  const cells = place.bottomCells.map(cell => onBaseline(cell.x, ones.y - 2, cell.w, PARTIAL_PRODUCT_DIGIT_H, TYPE_ROLES[ROLE.exampleMaths].size));
+  const cells = place.bottomCells.map(cell => onBaseline(cell.x, ones.y - 1.5, cell.w, PARTIAL_PRODUCT_DIGIT_H, TYPE_ROLES[ROLE.exampleMaths].size));
   const shown = guide.shown ? digitsInk(cells, String(Number(face.top) * Number(face.bottom.at(-1))), 0, ROLE.exampleMaths) : [];
   return [...shown, ...guide.lines.map(fill)];
 }

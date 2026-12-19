@@ -16,7 +16,7 @@ export const STACK = {
   columns: 2, pitchX: 228, slotW: 214, label: 4, block: 36,
   w: 74, signRoom: 21.6, signInset: 6, rightRoom: 5.8, ones: 14.6,
   box: PRINT_RULES.answer.minHeight, rule: 6, bottomLine: 11.75, topLine: 38, labelLine: 44.3, digitH: 24,
-  slotTop: 60, slotH: 130, workGap: 2, besideDrop: 0.5,
+  slotTop: 60, slotH: 130, workGap: 2, besideDrop: 5,
 };
 export const STACK_ROWS = { top: 173, pitch: 140, rows: 4 };
 export const STACK_TOP_LINE = STACK.topLine;

@@ -197,9 +197,9 @@ function rowPlan(
   return "problem" in target ? target : { rows, tops: target.tops, exampleRowTop };
 }
 
-function reserveWorkingLines(page: PageModel): PageModel {
+export function reserveWorkingLines(page: PageModel): PageModel {
   if (balancesMixedWorking(page)) {
-    const columns = new Set(page.regions.filter(r => r.role === "slot" && r.rect.w < CONTENT_WIDTH).map(r => r.item));
+    const columns = new Set(page.regions.filter(r => (r.role === "slot" && r.rect.w < CONTENT_WIDTH) || r.role === "guide").map(r => r.item));
     return { ...page, regions: page.regions.map(region => {
       if (region.role !== "work") return region;
       const minimum = columns.has(region.item) ? PRINT_RULES.stackWork.h : 1.5 * PRINT_RULES.workLine;

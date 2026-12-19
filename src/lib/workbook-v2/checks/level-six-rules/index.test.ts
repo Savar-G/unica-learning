@@ -484,6 +484,20 @@ it("needs separate partial-product lines under two-digit column multiplication",
   const rows = (regions: Region[]) => questionRows(regions, column.face);
   expect(rows(started)).toEqual(rows(regionsOf(plain)));
   expect(rows(beside)).toEqual(rows(regionsOf(plain)));
+  const guide = started.find(region => region.role === "guide")!;
+  const rule = started.find(region => region.role === "question")!.ink.find(ink => ink.kind === "fill")!.rect;
+  const firstLine = guide.ink.find(ink => ink.kind === "fill")!.rect;
+  for (const digit of guide.ink.filter(ink => ink.kind === "text")) {
+    expect(digit.rect.h).toBeGreaterThanOrEqual(13.5);
+    expect(digit.rect.y).toBeGreaterThanOrEqual(rule.y + rule.h);
+    expect(digit.rect.y + digit.rect.h).toBeLessThanOrEqual(firstLine.y);
+  }
+  const { reserveWorkingLines } = await import("../../layout/row-fit");
+  const { WORKING_MIXED } = await import("../../contract");
+  const besidePlace = columnWithPartialProducts(plain, false, true);
+  const slot: Region = { id: "slot-1", role: "slot", rect: besidePlace.slot, item: column.id, part: null, ink: [] };
+  const reserved = reserveWorkingLines({ ...model, template: WORKING_MIXED, regions: [slot, ...beside] });
+  expect(reserved.regions.find(region => region.role === "work")!.rect.h).toBeGreaterThanOrEqual(120);
 });
 
 it("compares story structure by quantity roles and the question asked, not arithmetic alone", () => {
