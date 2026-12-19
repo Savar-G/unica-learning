@@ -1,3 +1,4 @@
+import { answer, DEFAULT_PLACEMENT_RULES, next, result, start, type PlacementRules } from "@/lib/assessment-v2";
 import { describe, expect, it } from "vitest";
 import { markAnswerV2 } from "@/lib/assessment-v2-attempt/marking";
 import { publicQuestion } from "@/lib/assessment-v2-attempt/replay";
@@ -9,6 +10,8 @@ import { freezeLevel, freezeTestLevel, snapshotName } from "./freeze-level";
 import { approveAll, fullLevelDraft, QUICK_FREEZE, testOnlyDraft, withOwnPrompts } from "./freeze.fixtures";
 import { importDraft } from "./import-draft";
 import { readLadder, readLadderAtVersions } from "./ladder-reader";
+import { level2E2Bank } from "./level-2-e2.fixtures";
+import { readBookSnapshot } from "./snapshot-read";
 import { memoryBankStore } from "./memory-store";
 import { frozenTestItems, frozenTestSnapshot, hashOf, manifestHash, snapshotItems } from "./snapshot-items";
 import { fakeBankSupabase, named } from "./store.fixtures";
@@ -340,4 +343,42 @@ describe("the store's rules of a test-only snapshot write", () => {
     expect(await store.writeSnapshot(write)).toMatchObject({ ok: true, version: 1 });
     expect(await setStatus(store, levelId, "live")).toEqual({ ok: false, problem: `bank level ${levelId}: it cannot go live until it has a full workbook freeze` });
   });
+});
+
+it("freezes the expanded Level 2 for placement and can still pin v1 explicitly", async () => {
+  const { bankStore, ladder, freezeV2 } = await level2E2Bank();
+  const before = await ladder();
+  const frozen = await freezeV2();
+  const latest = await ladder();
+  expect(frozen).toMatchObject({ version: 2, name: "level-2-v2", snapshot: { sheets: [] } });
+  const meta = await bankStore.readSnapshotMeta(frozen.snapshotId);
+  expect(meta).toMatchObject({ scope: "test", item_count: 21, manifest_hash: frozen.manifestHash, content_hash: frozen.hash });
+  expect(await readBookSnapshot(bankStore, frozen.snapshotId, ["invented-sheet"])).toMatchObject({ ok: false });
+  const topics = latest.ladder[0].groups.flatMap(({ topics }) => topics);
+  expect(topics).toHaveLength(20);
+  expect(topics.every(({ tested }) => tested)).toBe(true);
+  expect(topics.filter(({ key }) => key).map(({ id }) => id)).toEqual(["2-7", "2-14", "2-20"]);
+  const all = topics.flatMap(({ questions }) => questions);
+  expect(all).toHaveLength(240);
+  expect(new Set(all.map(({ prompt }) => prompt)).size).toBe(240);
+  expect(topics.slice(7, 10).map(({ questions }) => questions.length)).toEqual([12, 12, 16]);
+  const failedCheck = [true, true, false, true, false, true, false];
+  const rules: PlacementRules = {
+    ...DEFAULT_PLACEMENT_RULES, liveLevels: { lower: 2, upper: 3 },
+    lowerLine: { level: 3, crossing: "topic-check" }, level2AddingGap: "e2",
+  };
+  let state = start({ grade: 3, seed: 7, ladder: latest.ladder, rules });
+  const twoCarry = [];
+  for (let q = next(state); q !== "finished"; q = next(state)) {
+    const onTwoCarry = q.topicId === "2-10";
+    const right = onTwoCarry ? failedCheck[twoCarry.length % failedCheck.length] : q.levelId === "level-2";
+    if (onTwoCarry) twoCarry.push(q.question.id);
+    state = answer(state, q, right);
+  }
+  expect(twoCarry).toHaveLength(14);
+  expect(new Set(twoCarry).size).toBe(14);
+  expect(result(state).start).toEqual({ levelId: "level-2", topicId: "2-10" });
+  expect(latest.versions.slice(1)).toEqual(before.versions.slice(1));
+  expect(latest.versions[0]).toMatchObject({ version: 2, snapshotId: frozen.snapshotId });
+  expect(await ladder(before.versions)).toEqual(before);
 });

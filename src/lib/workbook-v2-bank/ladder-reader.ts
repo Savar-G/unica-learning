@@ -77,7 +77,9 @@ function linkProblems(rungs: readonly ReadLevel[]): string[] {
   return problems;
 }
 
-async function latestSnapshots(store: BankStore, range?: PlacementLevelRange): Promise<{ sources: PinnedLevel[]; unfrozen: LevelListing[] }> {
+type ChooseVersion = (level: LevelListing, latest: SnapshotMeta) => number;
+
+async function latestSnapshots(store: BankStore, range?: PlacementLevelRange, chooseVersion?: ChooseVersion): Promise<{ sources: PinnedLevel[]; unfrozen: LevelListing[] }> {
   const sources: PinnedLevel[] = [];
   const unfrozen: LevelListing[] = [];
   const levels = (await store.readLevels()).filter(level => {
@@ -93,7 +95,11 @@ async function latestSnapshots(store: BankStore, range?: PlacementLevelRange): P
     if (!prior || row.version > prior.version) latest.set(row.level_id, row);
   }
   for (const level of levels) {
-    const meta = latest.get(level.id);
+    const newest = latest.get(level.id);
+    const version = newest && chooseVersion?.(level, newest);
+    const meta = version === undefined || version === newest?.version
+      ? newest
+      : metadata.find((row) => row.level_id === level.id && row.version === version);
     if (meta) sources.push({ levelId: level.id, levelName: level.display_name, position: level.position,
       snapshotId: meta.id, snapshotName: meta.name, version: meta.version, contentHash: meta.content_hash });
     else unfrozen.push(level);
@@ -101,8 +107,8 @@ async function latestSnapshots(store: BankStore, range?: PlacementLevelRange): P
   return { sources, unfrozen };
 }
 
-export async function readLadder(store: BankStore, range?: PlacementLevelRange): Promise<LadderRead> {
-  const { sources, unfrozen } = await latestSnapshots(store, range);
+export async function readLadder(store: BankStore, range?: PlacementLevelRange, chooseVersion?: ChooseVersion): Promise<LadderRead> {
+  const { sources, unfrozen } = await latestSnapshots(store, range, chooseVersion);
   if (range) {
     const expected = Array.from({ length: range.upper - range.lower + 1 }, (_, i) => String(range.lower + i));
     const available = new Set(sources.map((source) => source.levelName));

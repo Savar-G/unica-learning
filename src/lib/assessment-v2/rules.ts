@@ -1,4 +1,4 @@
-import { LINE_CROSSINGS, type PlacementRules } from "./types";
+import { LINE_CROSSINGS, type LineCrossing, type PlacementRules } from "./types";
 
 export const DEFAULT_PLACEMENT_RULES: PlacementRules = {
   version: "2026-12-03.1",
@@ -38,6 +38,10 @@ const whole = (v: unknown, min: number): v is number => typeof v === "number" &&
 export const lineRung = ({ lowerLine, liveLevels }: PlacementRules): number =>
   lowerLine ? Math.max(1, lowerLine.level - (liveLevels?.lower ?? 1) + 1) : 1;
 
+export function isTopicCheckCrossing(crossing: LineCrossing | undefined): boolean {
+  return crossing === "topic-check" || crossing === "topic-check-e2";
+}
+
 function validateCheck(steps: unknown) {
   if (!Array.isArray(steps) || !steps.length) throw new Error("Rule topicCheck needs at least one step.");
   let asked = 0;
@@ -74,6 +78,12 @@ export function validateRules(rules: unknown): asserts rules is PlacementRules {
   const line = rules.lowerLine;
   if (line !== undefined && (!record(line) || !whole(line.level, 1) || !LINE_CROSSINGS.some((one) => one === line.crossing))) {
     throw new Error("Rule lowerLine needs a level and a known crossing.");
+  }
+  if (rules.level2AddingGap !== undefined && rules.level2AddingGap !== "e2") {
+    throw new Error("Rule level2AddingGap needs a known version.");
+  }
+  if (record(line) && line.crossing === "topic-check-e2" && rules.level2AddingGap !== "e2") {
+    throw new Error("Rule topic-check-e2 needs the Level 2 adding gap check.");
   }
   validateCheck(rules.topicCheck);
 }

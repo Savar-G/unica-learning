@@ -1,9 +1,11 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import level2 from "../../docs/workbook-v2-levels/level-2/placement-draft.json";
 import level9 from "../../docs/workbook-v2-levels/level-9/placement-draft.json";
 import { FieldReader } from "@/lib/workbook-v2/bank/fields";
 import { checkedRow, readTestRows } from "@/lib/workbook-v2/bank/test-rows";
+import { markAnswerV2 } from "@/lib/assessment-v2-attempt/marking";
 import { SHAPES } from "@/lib/workbook-v2/shapes";
 import { hasPlacementMath, PlacementMath } from "./placement-math";
 import { notationFixtures } from "./placement-notation.fixtures";
@@ -104,6 +106,29 @@ describe("placement question notation", () => {
     }
     expect(roots).toBeGreaterThan(0);
     expect(powers).toBeGreaterThan(0);
+  });
+
+  it("serves an approved Level 2 sum on two lines with one numeric response", () => {
+    const row = level2.topics.find(({ code }) => code === "2-10")?.test.find(({ id }) => id === "e2-add-268-157");
+    const reader = new FieldReader();
+    const input = readTestRows(reader, "Adding", [row], SHAPES)?.[0];
+    if (!input) throw new Error(reader.problems.join(" "));
+    const checked = checkedRow(input, SHAPES);
+    if (!checked.ok) throw new Error(checked.problem);
+    const [question] = checked.questions;
+    expect(question).toMatchObject({ prompt: "268\n+157", form: "number", boxes: ["425"] });
+    const key = { ...question, levelId: "level-2", topicId: "2-10" };
+    expect(markAnswerV2(["425"], key)).toMatchObject({ right: true });
+    expect(markAnswerV2(["415"], key)).toMatchObject({ right: false });
+    const html = renderToStaticMarkup(createElement(QuestionScreen, {
+      view: {
+        status: "in_progress", attemptId: "synthetic", grade: 3, answeredCount: 0, twoBoxAnswered: 0, resumeUntil: "",
+        question: { levelId: key.levelId, topicId: key.topicId, question, form: question.form, boxesCount: question.boxes.length, lowestTerms: false },
+      },
+      phone: false, saving: false, frozen: null, error: null, onSubmit: () => {},
+    }));
+    expect(html).toMatch(/268\s*\+\s*157/);
+    expect(html.match(/class="pv2-one"/g)).toHaveLength(1);
   });
 
   it("shows the bank instruction and a stacked polynomial fraction with compact terms", () => {
