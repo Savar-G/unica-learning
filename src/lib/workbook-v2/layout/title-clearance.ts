@@ -22,7 +22,9 @@ export function moveTitleBody(page: PageModel, offset: number): PageModel {
   const byItem = new Map(slots.map(slot => [slot.item, slot.rect]));
   const storyGrid = fullHeight && page.regions.some(region => region.ink.some(ink => ink.kind === "flow"));
   const trim = fullHeight && !storyGrid ? offset / rowTops.length : 0;
-  const step = storyGrid ? offset / Math.max(1, rowTops.length - 1) : trim;
+  const overflow = Math.max(...slots.map(({ rect }) => rect.y + rect.h)) + offset - ROWS_BOTTOM;
+  const step = storyGrid ? offset / Math.max(1, rowTops.length - 1)
+    : !fullHeight && overflow > 0 && rowTops.length > 1 ? overflow / (rowTops.length - 1) : trim;
   return { ...page, regions: page.regions.map(region => {
     if (FIXED_REGIONS.has(region.role)) return region;
     const slot = byItem.get(region.item);

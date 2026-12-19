@@ -44,7 +44,7 @@ export function columnPlace(side: Side, digits: number, column: number, boxTop: 
   };
 }
 
-export const PARTIAL_PRODUCT_PITCH = 16;
+export const PARTIAL_PRODUCT_PITCH = STACK.topLine - STACK.bottomLine;
 export const PARTIAL_PRODUCT_EXAMPLE_PITCH = 142;
 
 export function columnWithPartialProducts(place: ColumnPlace, shown: boolean, beside: boolean): ColumnPlace {

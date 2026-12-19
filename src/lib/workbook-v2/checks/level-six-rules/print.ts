@@ -51,8 +51,6 @@ export function printedAnswerGaps(model: PageModel, printed: PrintedFace) {
   });
 }
 
-const PARTIAL_PRODUCT_ROW = 16;
-
 function checkPartialProductRows(model: PageModel, items: RuleFace["items"], report: Report) {
   if (model.topicCode !== "6-1") return;
   const started = model.regions.some(region => region.role === "example");
@@ -70,11 +68,18 @@ function checkPartialProductRows(model: PageModel, items: RuleFace["items"], rep
       Math.abs(mark.rect.x - question.rect.x) <= 0.01 && Math.abs(mark.rect.w - question.rect.w) <= 0.01;
     if (!question || !answer || guides.length !== 1 || rules.length !== 1 || lines.length !== 2 || !operands || !ones || !tens ||
         ![operands, ones, tens].every(aligned) ||
-        ones.rect.y - operands.rect.y < PARTIAL_PRODUCT_ROW - 0.01 || tens.rect.y - ones.rect.y < PARTIAL_PRODUCT_ROW - 0.01 ||
         (answer.rect.y < tens.rect.y + tens.rect.h - 0.01 && answer.rect.x < question.rect.x + question.rect.w)) {
       report("R6", "column-partial-product-rows", "Both partial-product lines must align below the operands and clear the boxed answer", item.number);
       continue;
     }
+    const digitHeight = Math.max(...question.ink.filter(mark => mark.kind === "text").map(mark => mark.rect.h));
+    const bands = [[operands, ones], [ones, tens]].map(([above, below]) => below.rect.y - above.rect.y - above.rect.h);
+    if (bands.some(band => band < digitHeight - 0.01)) {
+      report("R6", "column-writing-row-height", `Writing rows ${bands.map(band => band.toFixed(2)).join(", ")} pt are shorter than the ${digitHeight.toFixed(2)} pt printed digits`, item.number);
+    }
+    const touching = guides[0].ink.some(mark => mark.kind === "text" &&
+      (mark.rect.y <= operands.rect.y + operands.rect.h || mark.rect.y + mark.rect.h >= ones.rect.y));
+    if (touching) report("R6", "column-partial-product-cue-touches", "The shown partial product must sit clear of both of its lines", item.number);
     const cue = guides[0].ink.flatMap(mark => mark.kind === "text" && mark.rect.y >= operands.rect.y &&
       mark.rect.y + mark.rect.h <= ones.rect.y + 0.01 ? [mark.text] : []).join("");
     const stray = guides[0].ink.some(mark => mark.kind !== "fill" && !(mark.kind === "text" && mark.rect.y + mark.rect.h <= ones.rect.y + 0.01));

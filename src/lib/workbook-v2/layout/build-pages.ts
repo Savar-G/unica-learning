@@ -62,7 +62,8 @@ export function partialProductInk(place: ColumnPlace, face: ColumnFace): Ink[] {
   const guide = place.partialProducts;
   if (!guide) return [];
   const [ones] = guide.lines;
-  const cells = place.bottomCells.map(cell => onBaseline(cell.x, ones.y - 1.5, cell.w, PARTIAL_PRODUCT_DIGIT_H, TYPE_ROLES[ROLE.exampleMaths].size));
+  const middle = (place.rule.y + place.rule.h + ones.y) / 2;
+  const cells = place.bottomCells.map(cell => ({ ...cell, y: middle - PARTIAL_PRODUCT_DIGIT_H / 2, h: PARTIAL_PRODUCT_DIGIT_H }));
   const shown = guide.shown ? digitsInk(cells, String(Number(face.top) * Number(face.bottom.at(-1))), 0, ROLE.exampleMaths) : [];
   return [...shown, ...guide.lines.map(fill)];
 }

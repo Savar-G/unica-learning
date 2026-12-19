@@ -148,11 +148,13 @@ export function placesForPage(template: PageTemplate, side: Side, count: number,
 function partialProductPlaces(places: readonly ItemPlace[], template: PageTemplate, side: Side): ItemPlace[] {
   const rows = [...new Set(places.map(place => place.slot.y))].sort((a, b) => a - b);
   const closer = template.sides[side].example ? EXAMPLE_STACK_ROWS.pitch - PARTIAL_PRODUCT_EXAMPLE_PITCH : 0;
-  return places.map(place => {
-    if (!("topCells" in place)) return place;
-    const moved = closer === 0 ? place : movedDown(place, -rows.indexOf(place.slot.y) * closer) as ColumnPlace;
-    return columnWithPartialProducts(moved, template.partialProducts === "started", template.singleColumnMixed === true);
-  });
+  const guided = places.map(place => "topCells" in place
+    ? columnWithPartialProducts(place, template.partialProducts === "started", template.singleColumnMixed === true) : place);
+  const stacks = guided.filter((place): place is ColumnPlace => "topCells" in place);
+  if (template.singleColumnMixed || rows.length < 2 || stacks.length === 0) return guided;
+  const given = rows[1] - rows[0];
+  const pitch = Math.max(given - closer, ...stacks.map(place => place.slot.h));
+  return guided.map(place => "topCells" in place ? movedDown(place, rows.indexOf(place.slot.y) * (pitch - given)) as ColumnPlace : place);
 }
 
 export function sidePlaces(template: PageTemplate, side: Side, count: number, note?: NotePlace, faces: readonly Face[] = []): SidePlaces {

@@ -500,6 +500,33 @@ it("needs separate partial-product lines under two-digit column multiplication",
   expect(reserved.regions.find(region => region.role === "work")!.rect.h).toBeGreaterThanOrEqual(120);
 });
 
+it("gives each partial-product writing row at least the height of the printed digits", async () => {
+  const { columnPlace, columnWithPartialProducts } = await import("../../layout/column-places");
+  const { itemRegions } = await import("../../layout/build-pages");
+  const column: BookItem = {
+    ...item(1, ""), shape: "mul.column-two-digit", face: { kind: "column", top: "21", sign: "×", bottom: "14" },
+    answer: { parts: [{ name: "answer", kind: "whole-number", value: "294" }] },
+  };
+  const example: Region = { id: "example", role: "example", rect: { x: 60, y: 90, w: 480, h: 100 }, item: null, part: null, ink: [] };
+  const started = itemRegions(columnWithPartialProducts(columnPlace("front", 5, 0, 324), true, false), column, name => name);
+  const face = (regions: Region[]): RuleFace => ({
+    model: { ...model, page: 1, topicCode: "6-1", regions: [example, ...regions] },
+    items: [column], printed: { page: 1, lines: [], equals: [], outlines: [] },
+  });
+  const codes = (regions: Region[]) => auditLevelSix([face(regions)], "CA").hits.filter(hit => hit.rule === "R6").map(hit => hit.code);
+  const question = started.find(region => region.role === "question")!;
+  const rule = question.ink.find(ink => ink.kind === "fill")!.rect;
+  const digits = Math.max(...question.ink.filter(ink => ink.kind === "text").map(ink => ink.rect.h));
+  const lines = started.find(region => region.role === "guide")!.ink.filter(ink => ink.kind === "fill").map(ink => ink.rect);
+  expect(lines[0].y - rule.y - rule.h).toBeGreaterThanOrEqual(digits);
+  expect(lines[1].y - lines[0].y - lines[0].h).toBeGreaterThanOrEqual(digits);
+  expect(codes(started)).toEqual([]);
+  const squeezed = started.map(region => region.role !== "guide" ? region : {
+    ...region, ink: region.ink.map(ink => ink.kind !== "fill" ? ink : { ...ink, rect: { ...ink.rect, y: ink.rect.y - (ink.rect.y > lines[0].y ? 2 : 1) * 10 } }),
+  });
+  expect(codes(squeezed)).toEqual(expect.arrayContaining(["column-writing-row-height", "column-partial-product-cue-touches"]));
+});
+
 it("compares story structure by quantity roles and the question asked, not arithmetic alone", () => {
   const story = (formula: string, operands: string[], text: string): BookItem => ({
     ...item(1, ""),

@@ -126,7 +126,7 @@ export function levelSixPages(sheets: readonly PlannedSheet[]): PlannedSheet[] {
       const decimal = authoredExample?.equation.split(" = ")[0];
       const placeName = namePlace && decimal ? decimalPlaceName.solveAgain([`${decimal}=□`])?.answer.parts[0].value : undefined;
       const example = authoredExample && {
-        ...authoredExample, bottomClearance: true as const, trueMinus: true as const,
+        ...authoredExample, bottomClearance: true as const, trueMinus: true as const, tightBrackets: true as const,
         ...(template.mathItalicX && { mathItalicX: true as const }),
         ...(decimal && placeName && { placeName: { decimal, name: placeName } }),
       };
