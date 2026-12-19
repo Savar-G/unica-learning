@@ -68,7 +68,7 @@ export function checkLayout({ pages, items, drawn, wholeBook }: LayoutCheckInput
       tell("fit", number ? named(`"slot-${number}"`, page) : pagePlace(page), withoutPage(problem));
     }
   }
-  for (const problem of checkPdf(printed, placed, drawn.pdf)) {
+  for (const problem of checkPdf(printed, placed, drawn.pdf, { typesetMath: true })) {
     const page = pages.find((p) => problem.startsWith(`Page ${p.page}: `));
     tell("pdf", page ? pagePlace(page) : BOOK_PLACE, withoutPage(problem));
   }

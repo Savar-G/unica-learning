@@ -20,7 +20,10 @@ function pageWith(text: string): PageModel {
 
 it.each(["x^2", "sqrt(9)"])("refuses %s even when the PDF and page model agree", (text) => {
   const pages = [pageWith("2 + 2"), { ...pageWith(text), page: 382 }];
-  expect(checkPdf(pages, placeTexts(pages, reportedTexts(pages)), pagesPdf(pages)))
+  const placed = placeTexts(pages, reportedTexts(pages));
+  const pdf = pagesPdf(pages);
+  expect(checkPdf(pages, placed, pdf)).toEqual([]);
+  expect(checkPdf(pages, placed, pdf, { typesetMath: true }))
     .toEqual([expect.stringMatching(/^Page 382: the PDF text layer prints raw math/)]);
 });
 

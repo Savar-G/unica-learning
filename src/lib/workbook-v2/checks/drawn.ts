@@ -24,6 +24,6 @@ export function checkDrawing(pages: readonly PageModel[], items: readonly BookIt
     ...pages.filter((page) => page.rowFit).flatMap((page) => checkPage(page, items, false)),
     ...checkPlaces(printed, items, placed),
     ...checkImages(printed, drawn.images),
-    ...checkPdf(printed, placed, drawn.pdf),
+    ...checkPdf(printed, placed, drawn.pdf, { typesetMath: true }),
   ];
 }

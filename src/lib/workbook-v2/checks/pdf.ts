@@ -143,16 +143,18 @@ function wantedInk(pages: readonly PageModel[], { texts, flows, maths }: PlacedT
   return pages.map((page) => page.regions.flatMap((r) => r.ink).flatMap((ink): Wanted[] => (ink.kind === "fill" ? [{ kind: "fill", rect: ink.rect, grey: pdfGrey(ink.color), radius: ink.radius ?? 0 }] : ink.kind === "outline" ? [{ kind: "outline", rect: ink.rect, grey: pdfGrey(ink.color), width: ink.width, radius: ink.radius ?? 0, dash: ink.dash ?? [] }] : reported.get(ink) ?? [])));
 }
 
-export function checkPdf(pages: readonly PageModel[], placed: PlacedTexts, pdf: Uint8Array): string[] {
+interface PdfCheckOptions { typesetMath?: boolean }
+
+export function checkPdf(pages: readonly PageModel[], placed: PlacedTexts, pdf: Uint8Array, options?: PdfCheckOptions): string[] {
   const read = readPdf(pdf);
-  return typeof read === "string" ? [`The PDF ${read}.`] : checkPdfPages(pages, placed, read);
+  return typeof read === "string" ? [`The PDF ${read}.`] : checkPdfPages(pages, placed, read, options);
 }
 
-export function checkPdfPages(pages: readonly PageModel[], placed: PlacedTexts, read: readonly PdfPage[]): string[] {
+export function checkPdfPages(pages: readonly PageModel[], placed: PlacedTexts, read: readonly PdfPage[], { typesetMath }: PdfCheckOptions = {}): string[] {
   if (read.length !== pages.length) return [`The PDF has ${read.length} pages and the book has ${pages.length}.`];
   const wanted = wantedInk(pages, placed);
   return pages.flatMap((page, i) => {
-    const problem = rawMathProblem(read[i]) ?? pageProblem(page, wanted[i], read[i]);
+    const problem = (typesetMath ? rawMathProblem(read[i]) : null) ?? pageProblem(page, wanted[i], read[i]);
     return problem ? [`Page ${page.page}: ${problem}.`] : [];
   });
 }
