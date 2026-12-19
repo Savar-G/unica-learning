@@ -6,8 +6,10 @@ const unit = /(?<!\p{L})(?:kilograms?|grams?|kg|kilomet(?:er|re)s?|km|met(?:er|r
 
 export function storyParts(item: BookItem) {
   const text = normalizeMath(readableFace(item.face));
-  const asksAt = Math.max(text.lastIndexOf("?") < 0 ? text.lastIndexOf(". ") + 1 : 0,
-    text.search(/(?:^|[.!] )(?=(?:How |What |Find |Calculate |Write |Give |Which |Add |Subtract |Divide |Multiply |Convert |Use ))/i));
+  const asksAt = text.endsWith("?")
+    ? Math.max(text.lastIndexOf(". "), text.lastIndexOf("! ")) + 1
+    : Math.max(text.lastIndexOf(". ") + 1,
+      text.search(/(?:^|[.!] )(?=(?:How |What |Find |Calculate |Write |Give |Which |Add |Subtract |Divide |Multiply |Convert |Use ))/i));
   const setup = asksAt >= 0 && asksAt < text.length - 1 ? text.slice(0, asksAt).trim() : "";
   const ask = asksAt >= 0 ? text.slice(asksAt).replace(/^[.!] /, "").trim() : "";
   return { text, setup, ask };

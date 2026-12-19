@@ -44,10 +44,15 @@ type Size = ReturnType<typeof expressionSize>;
 const bigger = (a: Size, b: Size) => a.commonDenominator > b.commonDenominator ||
   a.maxOperand > b.maxOperand + 1e-8 || a.decimalPlaces > b.decimalPlaces;
 
+function solutionInput(solution: string): string {
+  const substitution = /^x\s*=\s*([^.=]+)\.\s*([^=]+)=/.exec(solution);
+  return substitution ? substitution[2].replace(/\bx\b/g, substitution[1].trim()) : solution.split("=")[0];
+}
+
 export function checkSize(face: RuleFace, openerSolution: string | undefined, report: Report) {
   const { model, items } = face;
   const placeValueExempt = PLACE_VALUE_TOPICS.has(model.topicCode);
-  const solution = openerSolution && expressionSize(openerSolution.split("=")[0], placeValueExempt);
+  const solution = openerSolution && expressionSize(solutionInput(openerSolution), placeValueExempt);
   const firstSheet = /-s01$/.test(model.sheetId);
   const bounds = { commonDenominator: 1, answerDenominator: 1, decimalPlaces: 0, maxOperand: 0, opener: null as Size | null,
     solution: solution || null, exceptions: [] as { page: number; ladder: string; denominator: number }[], difficulty: [] as number[] };

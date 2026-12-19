@@ -98,6 +98,28 @@ it("catches repeated ordered operands across faces and an unintroduced story act
   expect(hits).toContainEqual(expect.objectContaining({ page: 4, code: "unintroduced-reference" }));
 });
 
+it("treats preceding directions as story setup and checks bulk amounts in context", () => {
+  const story = (number: number, text: string): BookItem => ({
+    ...item(number, ""),
+    face: { kind: "story", tokens: [mathToken(text)], blank: "answer" },
+  });
+  const page: RuleFace = {
+    model: { ...model, topicCode: "6-13" },
+    items: [
+      story(1, "A bow needs 1 m of ribbon. Use 1/2 of a scrap first. Cut the rest from a roll. How much stays on the roll?"),
+      story(2, "A bulk tank holds 120 litres of water. The bakers use 1/4 of the water. How much is left?"),
+      story(3, "A cup holds 121 litres of water. Mina pours out 1/3 of the water. How much is left?"),
+      story(4, "A bulk tank holds 310 litres of water. Elif uses 1/2 of the water. How much is left?"),
+    ],
+    printed: { page: 2, lines: [], equals: [], outlines: [] },
+  };
+  const stories = auditLevelSix([page], "CA").hits.filter(hit => hit.rule === "R5");
+  expect(stories.map(hit => [hit.question, hit.code])).toEqual([
+    [3, "proposed-realism-range"],
+    [4, "proposed-realism-range"],
+  ]);
+});
+
 it("finds near steps across changing skeletons, close slots, and denominator majorities", () => {
   const page: RuleFace = {
     model, printed: { page: 2, lines: [], equals: [], outlines: [] },
@@ -134,6 +156,20 @@ it("flags a sheet jump below the absolute LCD cap", () => {
   const fourth: RuleFace = { ...first, model: { ...first.model, page: 121, topicCode: "6-7" }, items: [item(1, "1/2 + 2/5 - 2/7 =")] };
   const jumps = auditLevelSix([first, second, third, fourth], "CA").hits.filter(hit => hit.code === "sheet-size-jump");
   expect(jumps).toEqual([expect.objectContaining({ page: 103, detail: expect.stringContaining("LCD 9 → 60") })]);
+});
+
+it("sizes a given-x Solution using its substitution and its expression", () => {
+  const face: RuleFace = {
+    model: { ...model, page: 341, sheetId: "l6-t18-s01", topicCode: "6-18" },
+    solution: "x = 19/4. x + 5/6 = 57/12 + 10/12 = 67/12",
+    items: [
+      { ...item(1, "x = 11/6. Work out x + 2/3 =", "2 1/2"), shape: "eq.fraction-inverse" },
+      { ...item(2, "x = 23/4. Work out x + 1/2 =", "6 1/4"), shape: "eq.fraction-inverse" },
+    ],
+    printed: { page: 341, lines: [], equals: [], outlines: [] },
+  };
+  const { hits } = auditLevelSix([face], "CA");
+  expect(hits.filter(hit => hit.code === "opener-exceeds-solution").map(hit => hit.question)).toEqual([2]);
 });
 
 it("exempts decimal place value while enforcing written fraction and answer denominators", () => {

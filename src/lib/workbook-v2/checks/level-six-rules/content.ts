@@ -86,6 +86,7 @@ export function checkTrivial(item: BookItem, report: Report) {
 }
 
 export const PROPOSED_MEASURE_RANGES = [
+  { unit: /^(?:L|lit(?:re|er)s?)$/i, context: /\b(?:bulk delivery|bulk tank)\b/i, minimum: 5, maximum: 200, label: "bulk liquid (L)" },
   { unit: /^(?:L|lit(?:re|er)s?)$/i, context: /\bpaint\b/i, minimum: 0.25, maximum: 20, label: "paint (L)" },
   { unit: /^(?:L|lit(?:re|er)s?)$/i, context: /\bwater\b/i, minimum: 0.75, maximum: 50, label: "water (L)" },
   { unit: /^(?:L|lit(?:re|er)s?)$/i, context: /./, minimum: 0.125, maximum: 50, label: "other liquid (L)" },
