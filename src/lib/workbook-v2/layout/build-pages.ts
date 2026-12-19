@@ -399,8 +399,9 @@ function buildPage({ sheet, levelName, attempt, qr, items, startsDay = false, pr
   const directions = mixedBack ? mixedDivisionInstruction(instruction, instructionRect)
     : divisionReview ? divisionReviewInstruction(instructionRect, instruction) : [{ rect: instructionRect, text: instruction }];
   const directionBox = mixedBack ? { ...instructionRect, h: Math.max(...directions.map(({ rect }) => rect.y + rect.h)) - instructionRect.y } : instructionRect;
-  const worked = example && !authoredExample ? fixedWorkedExample(sheet, side) ?? workedExample(sheet, side, onSide) : null;
-  if (sheet[side].exampleRow && !worked) return fail("example", "the fixed Solution does not fit the panel");
+  const fixed = example && !authoredExample ? fixedWorkedExample(sheet, side) : null;
+  if (sheet[side].exampleRow && !fixed) return fail("example", "the fixed Solution does not fit the panel");
+  const worked = example && !authoredExample ? fixed ?? workedExample(sheet, side, onSide) : null;
   const carries = example ? carryInk(worked, places.slice(0, onSide.length)) : [];
   return ownCopy<PageModel>({
     id, sheetId: sheet.id, attempt, side, page, levelName, instruction, template: template.id, qr: qr[side],

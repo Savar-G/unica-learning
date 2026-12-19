@@ -1,7 +1,7 @@
 import { expressionTokens } from "../shapes/rational-expression";
 import type { AuthoredExample } from "../bank/authored-example";
 import { worksheetMathText, worksheetMathWidth, WORKSHEET_MATH_GAP } from "./worksheet-math-ink";
-import type { SnapshotSheet } from "../bank/snapshot";
+import type { SnapshotRow, SnapshotSheet } from "../bank/snapshot";
 import { answerLine, tokenText, PRINT_RULES, supplementalPreviewId, type Answer, type Face, type FieldsFace, type Ink, type Rect, type Side, type Step, type StoryFace } from "../contract";
 import { canonicalJson, seedFrom } from "../hash";
 import { PRINTED_ROLES as ROLE, TYPE_ROLES, type TypeRoleName } from "../type-roles";
@@ -9,12 +9,14 @@ import { onBaseline, questionText } from "./templates";
 import { roleTextWidth } from "./text-width";
 import { DENSE_FRACTION_PANEL_HEIGHT } from "./variants";
 
-export interface Worked { face: Face; answer: Answer; steps: Step[] }
+interface ExampleQuestion { face: Face; answer: Answer; steps: Step[]; question?: unknown }
+
+export interface Worked extends ExampleQuestion { second?: ExampleQuestion }
 
 const EXAMPLE_TRIES = 20;
 
-export function workedExample(sheet: SnapshotSheet, side: Side, asked: readonly { face: Face; answer: Answer }[] = [], { allowSharedAnswer = false } = {}): Worked | null {
-  const { exampleSource = { sheetId: sheet.id, side }, exampleRow, rows } = sheet[side];
+export function workedExample(sheet: SnapshotSheet, side: Side, asked: readonly { face: Face; answer: Answer }[] = [], { allowSharedAnswer = false, exampleRow = sheet[side].exampleRow }: { allowSharedAnswer?: boolean; exampleRow?: SnapshotRow } = {}): Worked | null {
+  const { exampleSource = { sheetId: sheet.id, side }, rows } = sheet[side];
   const row = exampleRow ?? rows[0];
   const { sheetId, supplementalFaceId } = exampleSource;
   const seedId = supplementalFaceId === undefined ? sheetId : supplementalPreviewId(sheetId, supplementalFaceId);
@@ -27,7 +29,7 @@ export function workedExample(sheet: SnapshotSheet, side: Side, asked: readonly 
       const face = row.shape.face(question);
       if (face.kind === "story" && !exampleRow) return null;
       if (faces.has(canonicalJson(face)) || (!allowSharedAnswer && answers.has(answerLine(answer)))) continue;
-      const worked = { face, answer, steps: row.shape.steps(question) };
+      const worked = { face, answer, steps: row.shape.steps(question), question };
       const box = sheet[side].template.sides[side].example;
       if (box && !questionFits(box, worked)) continue;
       return worked;
@@ -40,8 +42,12 @@ export function workedExample(sheet: SnapshotSheet, side: Side, asked: readonly 
 
 export function fixedWorkedExample(sheet: SnapshotSheet, side: Side): Worked | null {
   const face = sheet[side];
-  return (face.fixedExample || face.exampleRow) && !face.authoredExample
-    ? workedExample(sheet, side) : null;
+  if ((!face.fixedExample && !face.exampleRow) || face.authoredExample) return null;
+  const first = workedExample(sheet, side);
+  if (!first || !face.secondExampleRow) return first;
+  const second = workedExample(sheet, side, [first], { exampleRow: face.secondExampleRow });
+  const box = face.template.sides[side].example;
+  return box && second && pairedExampleInk(box, first, second) ? { ...first, second } : null;
 }
 
 const E = PRINT_RULES.example;
@@ -164,7 +170,8 @@ function columnInk(box: Rect, face: Extract<Face, { kind: "column" }>, answer: A
   return ink;
 }
 
-const questionLine = (face: Face, answer: Answer) => questionText(face, answer).replace(/\[([^\]]*)\]/g, "$1").replaceAll("−", "-");
+const questionLine = (face: Face, answer: Answer) => questionText(face, answer).replace(/\[([^\]]*)\]/g, "$1")
+  .replaceAll("−", "-").replaceAll("⁄", "/");
 
 const FIELD_EXAMPLE = { first: 37, pitch: 13, bottom: 9 };
 
@@ -200,6 +207,14 @@ function fieldExampleInk(box: Rect, face: FieldsFace, answer: Answer, steps: rea
     onBaseline(left, box.y + FIELD_EXAMPLE.first + i * FIELD_EXAMPLE.pitch, width, FIELD_EXAMPLE.pitch, size(ROLE.exampleStep)),
     line, ROLE.exampleStep, "left",
   ));
+}
+
+function pairedExampleInk(box: Rect, first: ExampleQuestion, second: ExampleQuestion): Ink[] | null {
+  if (first.face.kind !== "fields" || second.face.kind !== "fields") return null;
+  const width = box.w / 2;
+  const left = fieldExampleInk({ ...box, w: width }, first.face, first.answer, first.steps);
+  const right = fieldExampleInk({ ...box, x: box.x + width, w: width }, second.face, second.answer, second.steps);
+  return left && right ? [...left, ...right] : null;
 }
 
 function storyExampleInk(box: Rect, face: StoryFace, answer: Answer, steps: readonly Step[]): Ink[] | null {
@@ -308,6 +323,7 @@ export function exampleInk(box: Rect, worked: Worked | null, caption: string = E
   ];
   if (authored) return [...ink, ...authoredInk(box, authored)];
   if (!worked) return ink;
+  if (worked.second) return [...ink, ...(pairedExampleInk(box, worked, worked.second) ?? [])];
   const { face, answer, steps } = worked;
   const working = face.kind === "column" ? columnInk(box, face, answer, steps)
     : face.kind === "fields" ? fieldExampleInk(box, face, answer, steps)

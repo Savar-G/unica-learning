@@ -117,6 +117,17 @@ class RulingTests(unittest.TestCase):
                 "items": [item("x^2+x", shape="poly.factor-gcf")]}
         self.assertEqual([issue[0] for issue in gate.ruled_directions(face)], ["ruled page tasks"])
 
+    def test_two_factoring_tasks_need_their_own_fixed_models(self):
+        middle = item("Find the middle coefficient.", shape="poly.factoring-coefficients")
+        factors = item("Complete the factors.", shape="poly.factoring-coefficients")
+        middle["question"]["method"] = "middle"
+        factors["question"]["method"] = "prime"
+        face = {"solution": ["Solution"], "fixedSolution": True, "solutionProblems": [middle, factors]}
+        self.assertTrue(gate.factoring_solution_matches(face))
+        self.assertNotEqual(gate.skill(middle), gate.skill(factors))
+        face["solutionProblems"] = [middle, middle]
+        self.assertFalse(gate.factoring_solution_matches(face))
+
     def test_missing_evidence_is_not_zero_findings(self):
         atlas = {"head": "sample-head", "bankSha256": "sample-bank", "pages": []}
         found = gate.report_for(atlas, {"topics": {}}, {"lines": []}, {})

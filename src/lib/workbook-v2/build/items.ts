@@ -164,14 +164,15 @@ function swapRepeats(rows: Record<Side, SideRow[]>, last: LastAttempt, recency?:
 function askedRows(sheet: SnapshotSheet, seed: string, attempt: number): Record<Side, SideRow[]> {
   const rowsOf = (side: Side): SideRow[] => {
     const example = fixedWorkedExample(sheet, side);
-    const shownFace = example ? canonicalJson(example.face) : null;
-    const shownAnswer = example ? answerLine(example.answer) : null;
+    const solutions = example ? [example, ...(example.second ? [example.second] : [])] : [];
+    const shownFaces = new Set(solutions.map(solution => canonicalJson(solution.face)));
+    const shownAnswers = new Set(solutions.map(solution => answerLine(solution.answer)));
     return sheet[side].rows.map(row => rowForAttempt(row, attempt)).map(row => ({
       row, items: [], asked: {
         id: row.id, shape: row.shape, limits: row.limits, items: row.items,
         seedOf: (place, attempt) => itemSeed(seed, side, row.id, place, attempt),
-        ...(example && { excludes: (q: unknown) => canonicalJson(row.shape.face(q)) === shownFace ||
-          answerLine(row.shape.answer(q)) === shownAnswer }),
+        ...(example && { excludes: (q: unknown) => shownFaces.has(canonicalJson(row.shape.face(q))) ||
+          shownAnswers.has(answerLine(row.shape.answer(q))) }),
       },
     }));
   };

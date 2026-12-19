@@ -143,7 +143,7 @@ def skill(item):
         prompt = item["prompt"].split(", x", 1)[0].split("=", 1)[0]
         form = "divide" if re.search(r"[/⁄]\d+", prompt) else "multiply" if re.match(r"\s*\d+", prompt) else "isolate"
         return item["shape"], form
-    return (item["shape"], str(question.get("guide") or question.get("kind") or question.get("form") or ""))
+    return (item["shape"], str(question.get("method") or question.get("guide") or question.get("kind") or question.get("form") or ""))
 
 
 def algebra_coefficients(line):
@@ -312,6 +312,18 @@ def ruled_directions(page):
     return issues
 
 
+def solution_problems(page):
+    if "solutionProblems" in page:
+        return page["solutionProblems"]
+    return [page["solutionProblem"]] if page.get("solutionProblem") else []
+
+
+def factoring_solution_matches(page):
+    methods = [skill(problem) for problem in solution_problems(page)]
+    expected = [("poly.factoring-coefficients", "middle"), ("poly.factoring-coefficients", "prime")]
+    return page.get("fixedSolution") is True and "Solution" in page.get("solution", []) and methods == expected
+
+
 def report_for(atlas, approvals, ladder, evidence):
     pages = atlas["pages"]
     expected = {(region, page) for region in ("CA", "US") for page in range(1, 401)}
@@ -362,8 +374,9 @@ def report_for(atlas, approvals, ladder, evidence):
     by_face = {(p["region"], p["page"]): p for p in pages}
     fixed_openers = collections.defaultdict(list)
     for p in pages:
-        if p.get("solutionProblem") and ladder_pages.get(p["page"], {}).get("sheet", 0) in (1, 2):
-            fixed_openers[(p["region"], p["topic"], skill(p["solutionProblem"]))].append(p)
+        if ladder_pages.get(p["page"], {}).get("sheet", 0) in (1, 2):
+            for index, problem in enumerate(solution_problems(p)):
+                fixed_openers[(p["region"], p["topic"], skill(problem))].append((p["page"], index))
     for page in sorted(pages, key=lambda p: (p["region"], p["page"])):
         region, number, topic = (page[k] for k in ("region", "page", "topic"))
         items = page["items"]
@@ -380,6 +393,9 @@ def report_for(atlas, approvals, ladder, evidence):
         proof = face_evidence.get(f"{region}:{number}", {})
         solution = page["solution"]
         first = front_by_sheet.get((region, page["sheet"]))
+        if number == 341 and not factoring_solution_matches(page):
+            finding("R2", page, "worked models for both factoring tasks", solution, "A fixed example for each task",
+                    "Show a middle-coefficient expansion and a trinomial with the factor blanks completed.")
         if metadata and metadata["role"] == "example" and "Solution" not in solution:
             finding("R2", page, "approved worked opener", solution, "Solution", "A worked face must show its fixed Solution.")
         numerals = [quantities(item["prompt"]) for item in items]
@@ -402,12 +418,12 @@ def report_for(atlas, approvals, ladder, evidence):
         if metadata and metadata["sheet"] <= 2:
             practice_by_model = collections.defaultdict(list)
             for item in items:
-                matches = [p for p in fixed_openers[(region, topic, skill(item))] if p["page"] <= number]
-                model = max(matches, key=lambda p: p["page"]) if matches else opener
-                practice_by_model[model.get("page")].append(item)
-            for model_page, practice in practice_by_model.items():
-                model = by_face.get((region, model_page), {})
-                example = model.get("solutionProblem")
+                matches = [key for key in fixed_openers[(region, topic, skill(item))] if key[0] <= number]
+                model_key = max(matches) if matches else (opener.get("page"), 0)
+                practice_by_model[model_key].append(item)
+            for (model_page, model_index), practice in practice_by_model.items():
+                models = solution_problems(by_face.get((region, model_page), {}))
+                example = models[model_index] if model_index < len(models) else None
                 observed, example_size, over = opener_comparison(practice, example)
                 opener_sizes.append({
                     "region": region, "topic": topic, "page": number, "sheetOfTopic": metadata["sheet"],

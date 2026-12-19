@@ -36,7 +36,7 @@ export type PairSign = (typeof PAIR_SIGNS)[number];
 export const PAIR_SIGNS = ["+", "×"] as const;
 export interface SnapshotNote { text: string; afterRow?: number; pair?: readonly [PairStack, PairStack] }
 export interface ExampleSource { sheetId: string; side: Side; supplementalFaceId?: string }
-export interface SnapshotSide { exampleRow?: SnapshotRow; compactReview?: true; fullAdvanceClearance?: true; printSymbols?: true; fixedExample?: true; exampleSource?: ExampleSource; authoredExample?: AuthoredExample; instruction: string; template: PageTemplate; rows: SnapshotRow[]; rowOrder?: "authored"; rowFit?: "balanced"; proofOnly?: true; note?: SnapshotNote; method?: string }
+export interface SnapshotSide { exampleRow?: SnapshotRow; secondExampleRow?: SnapshotRow; compactReview?: true; fullAdvanceClearance?: true; printSymbols?: true; fixedExample?: true; exampleSource?: ExampleSource; authoredExample?: AuthoredExample; instruction: string; template: PageTemplate; rows: SnapshotRow[]; rowOrder?: "authored"; rowFit?: "balanced"; proofOnly?: true; note?: SnapshotNote; method?: string }
 export interface SnapshotTopic { id: string; code: string; title: string; buildsOn?: readonly string[]; test?: readonly TestRow[]; tested?: boolean }
 export interface SnapshotGroup { keyTopic: number }
 export interface SupplementalFace { id: string; side: SnapshotSide }
@@ -213,7 +213,7 @@ export function readExampleSource(r: FieldReader, place: string, raw: unknown): 
 }
 
 export const SIDE_FIELDS = ["instruction", "template", "rows"] as const;
-export const SIDE_OPTIONAL = ["rowOrder", "rowFit", "note", "method", "exampleSource", "authoredExample", "fixedExample", "printSymbols", "exampleRow", "fullAdvanceClearance", "compactReview"] as const;
+export const SIDE_OPTIONAL = ["rowOrder", "rowFit", "note", "method", "exampleSource", "authoredExample", "fixedExample", "printSymbols", "exampleRow", "secondExampleRow", "fullAdvanceClearance", "compactReview"] as const;
 export const SEALED_SIDE_FIELDS = ["proofOnly", "presentationRecipeId"] as const;
 
 function readSide(r: FieldReader, sheet: string, side: Side, raw: unknown, libraries: Libraries): SnapshotSide | null {
@@ -272,6 +272,13 @@ function readSide(r: FieldReader, sheet: string, side: Side, raw: unknown, libra
       exampleRow.shape.count(exampleRow.limits) !== 1 || exampleRow.shape.id === STORY_SHAPE_ID)) {
     r.problem(place, "a separate Solution needs a panel and exactly one listed question");
   }
+  const secondExampleRow = Object.hasOwn(fields, "secondExampleRow")
+    ? readRow(r, `${place}, second Solution`, fields.secondExampleRow, 0, libraries) : null;
+  if (secondExampleRow && (!exampleRow || !panel || authoredExample || secondExampleRow.items !== 1 ||
+      !secondExampleRow.shape.list || secondExampleRow.shape.count(secondExampleRow.limits) !== 1 ||
+      secondExampleRow.shape.id === STORY_SHAPE_ID || secondExampleRow.id === exampleRow.id)) {
+    r.problem(place, "a second Solution needs the first Solution and one separately listed question");
+  }
   const compactReview = fields.compactReview === true;
   if (Object.hasOwn(fields, "compactReview") && (!compactReview || template?.id !== "algebra-brackets-1x4" ||
       side !== "back" || !rowOrder || !rowFit || rows[0]?.items !== 1)) {
@@ -303,7 +310,7 @@ function readSide(r: FieldReader, sheet: string, side: Side, raw: unknown, libra
   if (note && !note.pair && template && noteLines(note.text, noteRoom(template, side)) > NOTE_LINES) r.problem(`${place}, note`, `the words take more than ${NOTE_LINES} lines of the note panel of the template "${template.id}"`);
   if (note?.pair && template && noteLines(note.text, noteRoom(template, side)) > 1) r.problem(`${place}, note`, `the words of a note with a worked pair must fit on one line of the note panel of the template "${template.id}"`);
   return instruction !== null && template && note !== null && method !== null
-    ? { instruction, template, rows, ...(exampleSource && { exampleSource }), ...(authoredExample && { authoredExample }), ...(exampleRow && { exampleRow }), ...(fixedExample && { fixedExample: true as const }), ...(printSymbols && { printSymbols: true as const }), ...(fullAdvanceClearance && { fullAdvanceClearance: true as const }), ...(compactReview && { compactReview: true as const }), ...(rowOrder && { rowOrder }), ...(rowFit && { rowFit }), ...(proofOnly && { proofOnly }), ...(note && { note }), ...(method && { method }) }
+    ? { instruction, template, rows, ...(exampleSource && { exampleSource }), ...(authoredExample && { authoredExample }), ...(exampleRow && { exampleRow }), ...(secondExampleRow && { secondExampleRow }), ...(fixedExample && { fixedExample: true as const }), ...(printSymbols && { printSymbols: true as const }), ...(fullAdvanceClearance && { fullAdvanceClearance: true as const }), ...(compactReview && { compactReview: true as const }), ...(rowOrder && { rowOrder }), ...(rowFit && { rowFit }), ...(proofOnly && { proofOnly }), ...(note && { note }), ...(method && { method }) }
     : null;
 }
 
