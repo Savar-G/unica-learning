@@ -1,3 +1,4 @@
+import { regionWithTrueMinus } from "../layout/true-minus";
 import type { AuthoredExample } from "../bank/authored-example";
 import { explicitDayPlanProblem, volumeSchedule } from "../assemble/physical-schedule";
 import { dayLengths, endsLevel, isWholeDay } from "../assemble/plan-book";
@@ -146,7 +147,7 @@ function partProblem(got: Region, want: Region, dy: number, fitted: boolean, tem
   return null;
 }
 
-function panelProblems(page: PageModel, template: PageTemplate, method: string | null, worked?: Worked | null, authoredExample?: AuthoredExample): { slot: string; message: string }[] {
+function panelProblems(page: PageModel, template: PageTemplate, method: string | null, worked?: Worked | null, authoredExample?: AuthoredExample, trueMinus = false): { slot: string; message: string }[] {
   const example = template.sides[page.side].example;
   const panels = page.regions.filter((r) => r.role === "example");
   const problem = (message: string) => [{ slot: "example", message: `the example panel ${message}` }];
@@ -162,7 +163,8 @@ function panelProblems(page: PageModel, template: PageTemplate, method: string |
   if (said(caption) !== said(want)) return problem(`has the caption "${said(caption)}", and its side has "${said(want)}"`);
   if (worked === undefined && !authoredExample) return [];
   const all = exampleInk(example, worked ?? null, method ?? undefined, authoredExample);
-  return canonicalJson(panel.ink) === canonicalJson(all) ? [] : problem("does not print the working of the worked question of its side");
+  const expected = trueMinus ? regionWithTrueMinus({ ...panel, ink: all }).ink : all;
+  return canonicalJson(panel.ink) === canonicalJson(expected) ? [] : problem("does not print the working of the worked question of its side");
 }
 
 function noteProblems(page: PageModel, at: Rect | null, note: SnapshotNote | null): { slot: string; message: string }[] {
@@ -197,7 +199,7 @@ function carryProblems(page: PageModel, places: readonly ItemPlace[], worked?: W
   return stray ? [{ slot: "carry", message: `the carry place at ${show(stray.rect)} is over the tens of no stack of the page` }] : [];
 }
 
-export function placeProblems(page: PageModel, template: PageTemplate, onPage: readonly BookItem[], note: SnapshotNote | null = null, method: string | null = null, worked?: Worked | null, authoredExample?: AuthoredExample): { slot: string; message: string }[] {
+export function placeProblems(page: PageModel, template: PageTemplate, onPage: readonly BookItem[], note: SnapshotNote | null = null, method: string | null = null, worked?: Worked | null, authoredExample?: AuthoredExample, trueMinus = false): { slot: string; message: string }[] {
   const laid = sidePlaces(template, page.side, onPage.length, note, onPage.map((item) => item.face));
   if (typeof laid.note === "string") return [{ slot: "note", message: `the note has no room: ${laid.note}` }];
   const { places } = laid;
@@ -206,7 +208,7 @@ export function placeProblems(page: PageModel, template: PageTemplate, onPage: r
   const rails = bookEquationRails(used, onPage);
   const finalColumn = guidedFinalColumn(used, onPage);
   const bookColumn = bookGuidedColumn(used, onPage);
-  return [...panelProblems(page, template, method, worked, authoredExample), ...noteProblems(page, laid.note, note), ...carryProblems(page, used, worked), ...onPage.flatMap((item, i) => {
+  return [...panelProblems(page, template, method, worked, authoredExample, trueMinus), ...noteProblems(page, laid.note, note), ...carryProblems(page, used, worked), ...onPage.flatMap((item, i) => {
     const problem = (message: string) => [{ slot: `slot-${item.number}`, message: `question ${item.number} ${message}` }];
     const place = places[i];
     if (!place) return problem(`has no place on the template "${template.id}"`);
@@ -216,6 +218,7 @@ export function placeProblems(page: PageModel, template: PageTemplate, onPage: r
     try {
       const rail = "guidedFraction" in place ? (place.bookFraction ? bookColumn?.left : finalColumn) : rails.get(place.slot.x);
       wanted = itemRegions(place, item, at, !template.open, rail).filter((r) => PLACED.has(r.role));
+      if (trueMinus) wanted = wanted.map(regionWithTrueMinus);
     } catch (error) {
       return problem(`cannot be laid out in its place on the template "${template.id}": ${error instanceof Error ? error.message : String(error)}`);
     }
@@ -247,14 +250,15 @@ function pageOrder(sheets: readonly CheckedSheet[], pages: readonly PageModel[],
       tell("page-order", pagePlace(page), `page ${i + 1} of the book prints the ${page.side} of attempt ${page.attempt} of "${page.sheetId}", and the plan has the ${plan.side} of attempt ${plan.attempt} of "${plan.sheet.id}" there`);
       return;
     }
-    const { template, rowFit } = plan.sheet[plan.side];
+    const { template, rowFit, mathSymbols } = plan.sheet[plan.side];
+    if (page.mathSymbols !== mathSymbols) tell("page-template", pagePlace(page), "the page math symbols do not match its sheet");
     if (page.rowFit !== rowFit) tell("page-template", pagePlace(page), "the page row placement does not match its sheet");
     if (page.template !== template.id) tell("page-template", pagePlace(page), `page ${i + 1} of the book prints the template "${page.template}", and the plan has the template "${template.id}" for the ${plan.side} of "${plan.sheet.id}"`);
     else {
       const onPage = items.filter((item) => item.sheetId === page.sheetId && item.side === page.side && item.id.startsWith(`${page.id}/`));
       const { note, method, authoredExample } = plan.sheet[plan.side];
       const worked = template.sides[plan.side].example && !authoredExample ? workedExample(plan.sheet, plan.side, onPage) : null;
-      for (const { slot, message } of placeProblems(page, template, onPage, note ?? null, method ?? null, worked, authoredExample)) tell("page-template", pagePlace(page, slot), message);
+      for (const { slot, message } of placeProblems(page, template, onPage, note ?? null, method ?? null, worked, authoredExample, mathSymbols === "true-minus")) tell("page-template", pagePlace(page, slot), message);
     }
     const log = timeLogOf(page);
     const starts = plan.side === "front" && plan.startsDay;

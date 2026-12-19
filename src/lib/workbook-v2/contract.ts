@@ -110,6 +110,7 @@ export interface PageModel {
   rowFit?: "balanced";
   leftAnchored?: true;
   measuredExampleRowTop?: number;
+  mathSymbols?: "true-minus";
   size: { w: number; h: number };
   qr: string;
   regions: Region[];

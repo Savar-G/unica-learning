@@ -1,3 +1,5 @@
+import { canonicalJson } from "../hash";
+import { withSourceMinus, regionWithTrueMinus } from "../layout/true-minus";
 import { EXAMPLE_MODEL_STORIES, WORKING_MIXED, isStoryPairTemplate, isSystemTemplate, isWorkedLinearEquation, isWorkedPolynomial, EXAMPLE_WORKING_STORIES, isWorkingMath, FULL_WIDTH_WIDE_ANSWER, isFullWidthMath, FULL_WIDTH_MATH_PROMPT_HEIGHT, MIXED_DIVISION_TEMPLATE, isMixedBookDivision, pairedDivisionTemplate } from "../contract";
 import { compactCaption } from "../layout/example";
 import { exampleBox } from "../layout/variants";
@@ -481,6 +483,14 @@ export function checkPage(page: PageModel, items: readonly BookItem[], requireFu
     const text = `Page ${page.page}: ${problem}.`;
     if (!problems.includes(text)) problems.push(text);
   };
+  if (page.mathSymbols === "true-minus") {
+    for (const region of page.regions) {
+      if (canonicalJson(region.ink) !== canonicalJson(regionWithTrueMinus(region).ink)) {
+        tell(`${regionName(region)} must use the mathematical minus sign`);
+      }
+    }
+    page = withSourceMinus(page);
+  }
   const live = liveArea(page);
   checkFrameParts(page, live, tell);
   const onPage = items.filter((i) => i.sheetId === page.sheetId && i.side === page.side && i.id.startsWith(`${page.id}/`));
