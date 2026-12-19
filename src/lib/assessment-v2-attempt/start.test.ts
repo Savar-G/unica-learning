@@ -329,7 +329,7 @@ describe("settleAttemptStart", () => {
 it("pins the approved Level 2 bank for fresh starts and preserves a saved v1 attempt across cutover", async () => {
   vi.stubEnv("ASSESSMENT_V2_LIVE_LEVELS", "2-3");
   vi.stubEnv("ASSESSMENT_V2_LIVE_GRADES", "3-3");
-  vi.stubEnv("ASSESSMENT_V2_LEVEL_2_E2_SNAPSHOT", "");
+  vi.stubEnv("ASSESSMENT_V2_LEVEL_2_E2", undefined);
   vi.stubEnv("SIGNUP_PAUSE_FROM", "");
   const { bankStore, ladder, freezeV2 } = await level2E2Bank();
   const store = memoryParentStartV2Store();
@@ -347,22 +347,42 @@ it("pins the approved Level 2 bank for fresh starts and preserves a saved v1 att
   const nextBeforeCutover = answered.view.question;
   const frozen = await freezeV2();
   const candidate = await ladder();
-  const approved = `${frozen.snapshotId}:${frozen.hash}`;
-  const dormant = await prepareAttempt(3, deps);
-  if (!dormant.ok) throw new Error(dormant.message);
-  expect(dormant.attempt.rules.level2AddingGap).toBeUndefined();
+  expect(frozen.hash).toBe("8c84f3a2f12e494526595b96203da95dcb9188bf279ca01de307ebea9bb85375");
   const events = vi.fn();
   setProductObserver(events);
   try {
-    vi.stubEnv("ASSESSMENT_V2_LEVEL_2_E2_SNAPSHOT", `${frozen.snapshotId}:incorrect-hash`);
-    const mismatch = await prepareAttempt(3, deps);
-    if (!mismatch.ok) throw new Error(mismatch.message);
-    expect(mismatch.attempt.rules.level2AddingGap).toBeUndefined();
+    const mismatches = [
+      { content_hash: "wrong-hash" },
+      { scope: "full" },
+      { scope: undefined },
+      { name: "other-level-2-v2" },
+      { version: 3 },
+    ] as const;
+    for (const mismatch of mismatches) {
+      const mismatchedBank = {
+        ...bankStore,
+        async readSnapshots(levelId: string) {
+          return (await bankStore.readSnapshots(levelId)).map((snapshot) =>
+            snapshot.id === frozen.snapshotId ? { ...snapshot, ...mismatch } : snapshot);
+        },
+      };
+      const fallback = await prepareAttempt(3, { ...deps, bankStore: mismatchedBank });
+      if (!fallback.ok) throw new Error(fallback.message);
+      expect(fallback.attempt.rules.level2AddingGap).toBeUndefined();
+      expect(fallback.attempt.ladderVersions).toEqual(pinned.versions);
+    }
+    expect(events).toHaveBeenCalledTimes(mismatches.length);
     expect(events).toHaveBeenCalledWith({ code: "assessment.level_2_e2_pin_mismatch", attributes: {} });
   } finally {
     setProductObserver(null);
   }
-  vi.stubEnv("ASSESSMENT_V2_LEVEL_2_E2_SNAPSHOT", approved);
+
+  vi.stubEnv("ASSESSMENT_V2_LEVEL_2_E2", "off");
+  const disabled = await prepareAttempt(3, deps);
+  if (!disabled.ok) throw new Error(disabled.message);
+  expect(disabled.attempt.rules.level2AddingGap).toBeUndefined();
+  expect(disabled.attempt.ladderVersions).toEqual(pinned.versions);
+  vi.stubEnv("ASSESSMENT_V2_LEVEL_2_E2", undefined);
   expect(await startParentAttemptV2({ ...deps, parentId: PARENT, childId })).toMatchObject({
     attemptId: old.attemptId, resumed: true, question: nextBeforeCutover,
   });

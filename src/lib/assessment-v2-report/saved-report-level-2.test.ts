@@ -134,7 +134,7 @@ it("shows the saved adding start and workbook waitlist after two failed checks",
   const { bankStore, freezeV2 } = await level2E2Bank();
   liveRange("2-3", "3-3");
   vi.stubEnv("REPORT_V2_WORKBOOK_WAITLIST", "");
-  vi.stubEnv("ASSESSMENT_V2_LEVEL_2_E2_SNAPSHOT", "");
+  vi.stubEnv("ASSESSMENT_V2_LEVEL_2_E2", undefined);
   const old = await finishedTest(bankStore, { lower: 2, upper: 3 }, 3, 1, "2-10");
   const parentSees = async ({ store, attemptId }: typeof old) => {
     const loaded = await buildV2ReportFromStore({
@@ -150,8 +150,7 @@ it("shows the saved adding start and workbook waitlist after two failed checks",
     return loaded.report;
   };
   const before = await parentSees(old);
-  const frozen = await freezeV2();
-  vi.stubEnv("ASSESSMENT_V2_LEVEL_2_E2_SNAPSHOT", `${frozen.snapshotId}:${frozen.hash}`);
+  await freezeV2();
   const saved = await finishedTest(bankStore, { lower: 2, upper: 3 }, 3, 1, "2-10");
   const report = await parentSees(saved);
   expect(await parentSees(old)).toEqual(before);

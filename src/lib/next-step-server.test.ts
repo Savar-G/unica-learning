@@ -512,9 +512,9 @@ describe("the card step of a v2 report", () => {
 
   it("persists one workbook waitlist join for a saved E2 result and blocks card checkout", async () => {
     const { bankStore, ladder, freezeV2 } = await level2E2Bank();
-    const frozen = await freezeV2();
+    await freezeV2();
     vi.stubEnv("ASSESSMENT_V2_LIVE_LEVELS", "2-3");
-    vi.stubEnv("ASSESSMENT_V2_LEVEL_2_E2_SNAPSHOT", `${frozen.snapshotId}:${frozen.hash}`);
+    vi.stubEnv("ASSESSMENT_V2_LEVEL_2_E2", undefined);
     vi.stubEnv("REPORT_V2_WORKBOOK_WAITLIST", "");
     const store = memoryAssessmentV2Store({ uuid: () => ATTEMPT });
     const complete = vi.spyOn(store, "completeAttempt").mockResolvedValueOnce(false);
@@ -533,7 +533,7 @@ describe("the card step of a v2 report", () => {
       const answered = await submitAttemptAnswer(fields);
       if (!answered.ok) throw new Error(answered.message);
       if (attemptsOnAdding === 2 && key.topicId === "2-10") {
-        vi.stubEnv("ASSESSMENT_V2_LEVEL_2_E2_SNAPSHOT", "");
+        vi.stubEnv("ASSESSMENT_V2_LEVEL_2_E2", "off");
         expect(await readAttempt(caller)).toEqual(answered);
       }
       if (answered.view.status === "completed") {

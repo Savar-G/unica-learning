@@ -1,7 +1,7 @@
 import { answer, DEFAULT_PLACEMENT_RULES, factsResult, next, publicFactsResult, result, start, type FactsResultV2, type PlacementState } from "@/lib/assessment-v2";
 import { monitorProduct } from "@/lib/product-monitoring";
 import { readLadder, readLadderAtVersions, type LadderInput } from "@/lib/workbook-v2-bank/ladder-reader";
-import type { BankStore } from "@/lib/workbook-v2-bank/types";
+import type { BankStore, LevelListing, SnapshotMeta } from "@/lib/workbook-v2-bank/types";
 import { factsGuardOf, isFactsDamaged } from "./facts-record";
 import { computeAttemptV2Flags } from "./flags";
 import { levelVersionSuffix, placementLiveLevels } from "./live-levels";
@@ -18,6 +18,8 @@ import {
   type AttemptV2Result, type AttemptV2Row, type AttemptV2View, type FactsColumn, type FactsStepRecord, type NewAttemptV2, type PublicAttemptV2Result,
   type PublicQuestionV2, type StoredAttemptV2,
 } from "./types";
+
+const APPROVED_LEVEL_2_E2_CONTENT_HASH = "8c84f3a2f12e494526595b96203da95dcb9188bf279ca01de307ebea9bb85375";
 
 const HOUR_MS = 3_600_000;
 // External (PostgreSQL): 32-bit signed integer caps positive values at 2^31 - 1 (2,147,483,647).
@@ -52,11 +54,21 @@ export { isV2Grade } from "./types";
 export async function prepareAttempt(grade: number, deps: Omit<StartDeps, "store">): Promise<AttemptV2Outcome<{ attempt: NewAttemptV2; token: string; question: PublicQuestionV2 }>> {
   const liveLevels = placementLiveLevels();
   if (!liveLevels) return refuse("bank_unavailable", "The assessment's live level range is invalid.");
-  const read = await readLadder(deps.bankStore, liveLevels);
-  if (!read.ok) return refuse("bank_unavailable", read.problems.join(" "));
   const lowerLine = liveLevels.lower === 2 ? { level: 3, crossing: "topic-check" } as const : undefined;
+  const allowE2 = !!lowerLine && liveLevels.upper >= 3 && process.env.ASSESSMENT_V2_LEVEL_2_E2 !== "off";
+  const chooseVersion = lowerLine ? allowE2 ? level2AddingVersion : level2V1 : undefined;
+  let read = await readLadder(deps.bankStore, liveLevels, chooseVersion);
+  if (!read.ok) return refuse("bank_unavailable", read.problems.join(" "));
+  let e2: "e2" | undefined;
+  if (allowE2 && read.versions[0]?.version === 2) {
+    if (hasAddingPools(read)) e2 = "e2";
+    else {
+      monitorProduct("assessment.level_2_e2_pin_mismatch");
+      read = await readLadder(deps.bankStore, liveLevels, level2V1);
+      if (!read.ok) return refuse("bank_unavailable", read.problems.join(" "));
+    }
+  }
   const lineVersion = lowerLine ? `/line-${lowerLine.level}-${lowerLine.crossing}` : "";
-  const e2 = lowerLine && level2AddingRule(read);
   const rules = {
     ...DEFAULT_PLACEMENT_RULES,
     version: DEFAULT_PLACEMENT_RULES.version + lineVersion + (e2 ? "/e2" : "") + levelVersionSuffix(liveLevels),
@@ -76,10 +88,19 @@ export async function prepareAttempt(grade: number, deps: Omit<StartDeps, "store
   return { ok: true, attempt, token, question: publicQuestion(step, read) };
 }
 
-function level2AddingRule(read: LadderInput): "e2" | undefined {
-  const approved = process.env.ASSESSMENT_V2_LEVEL_2_E2_SNAPSHOT;
-  const pin = read.versions.find(({ levelName }) => levelName === "2");
-  if (!approved || !pin || pin.version === 1) return;
+function level2V1(level: LevelListing, latest: SnapshotMeta): number {
+  return level.display_name === "2" ? 1 : latest.version;
+}
+
+function level2AddingVersion(level: LevelListing, latest: SnapshotMeta): number {
+  if (level.display_name !== "2" || latest.version === 1) return latest.version;
+  if (level.id === "level-2" && latest.version === 2 && latest.name === "level-2-v2"
+    && latest.scope === "test" && latest.content_hash === APPROVED_LEVEL_2_E2_CONTENT_HASH) return 2;
+  monitorProduct("assessment.level_2_e2_pin_mismatch");
+  return 1;
+}
+
+function hasAddingPools(read: LadderInput): boolean {
   const [two, three] = read.ladder;
   const topics = two?.groups.flatMap(({ topics }) => topics) ?? [];
   const usable = (id: string, expected: number) => {
@@ -87,10 +108,8 @@ function level2AddingRule(read: LadderInput): "e2" | undefined {
     return topic?.questions.length === expected && new Set(topic.questions.map(({ id }) => id)).size === expected
       && new Set(topic.questions.map(({ prompt }) => prompt)).size === expected;
   };
-  if (pin.version === 2 && pin.snapshotName === "level-2-v2" && approved === `${pin.snapshotId}:${pin.contentHash}`
-    && three?.groups[0]?.topics[0]?.id === "3-1"
-    && usable("2-8", 12) && usable("2-9", 12) && usable("2-10", 16)) return "e2";
-  monitorProduct("assessment.level_2_e2_pin_mismatch");
+  return three?.groups[0]?.topics[0]?.id === "3-1"
+    && usable("2-8", 12) && usable("2-9", 12) && usable("2-10", 16);
 }
 
 export async function startAnonymousAttempt(input: { grade: unknown } & StartDeps): Promise<AttemptV2Outcome<StartedV2>> {
