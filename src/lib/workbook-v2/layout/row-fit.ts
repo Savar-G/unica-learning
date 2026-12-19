@@ -104,7 +104,8 @@ function measureRows(page: PageModel, printed: ReadonlyMap<Region, Span[]>): Mea
     items.push(group);
     byRow.set(slot.rect.y, items);
   }
-  const isBracket = (region: Region) => region.role === "question" && region.ink.some((ink) => ink.kind === "text" && ink.text === BRACKET_SIGN);
+  const isBracket = (region: Region) => !isWorkedPolynomial(page.template) &&
+    region.role === "question" && region.ink.some((ink) => ink.kind === "text" && ink.text === BRACKET_SIGN);
   const mixed = [...byItem.values()].some((parts) => parts.some(isBracket)) && [...byItem.values()].some((parts) => !parts.some(isBracket));
   return [...byRow.entries()].sort(([a], [b]) => a - b).map(([, groups]) => {
     const parts = groups.flat().filter((part) => part.role !== "slot");
@@ -178,7 +179,7 @@ function rowPlan(
     page.template === "fraction-rewrite-singles-2x6";
   const finalOutline = referenceBrackets ? 605.4 : isMixedBookDivision(page.template) ? 553.127 : compactRewrites ? STACKED_REWRITE_LAST_BOX_BOTTOM
     : compactRows ? 699.14 : undefined;
-  let last = workingMath ? ROWS_BOTTOM : ROW_FIT.bottom;
+  let last = workingMath || isWorkedPolynomial(page.template) ? ROWS_BOTTOM : ROW_FIT.bottom;
   if (finalOutline !== undefined) {
     const current = Math.max(...answers.map(region => bottom(region.rect)));
     if (!Number.isFinite(current)) return { problem: "the final row needs a writing box" };
