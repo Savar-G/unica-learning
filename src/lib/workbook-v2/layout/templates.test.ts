@@ -7,7 +7,7 @@ import { checkLayout } from "../checks/layout-check";
 import { placeProblems } from "../checks/level-check";
 import { checkPage } from "../checks/page-rules";
 import { bottom } from "../checks/rects";
-import { CONTENT_WIDTH, contentLeft, DIVISION_REVIEW, MIXED_DIVISION_TEMPLATE, isMixedBookDivision, PRINT_RULES, isExampleTemplate, isOpenTemplate, PAPER, type Answer, type BookItem, type Face, type PageModel, type Rect, type Side } from "../contract";
+import { CONTENT_WIDTH, EXAMPLE_MODEL_STORIES, contentLeft, DIVISION_REVIEW, MIXED_DIVISION_TEMPLATE, isMixedBookDivision, PRINT_RULES, isExampleTemplate, isOpenTemplate, PAPER, type Answer, type BookItem, type Face, type PageModel, type Rect, type Side } from "../contract";
 import { lineGraphOf } from "../line-graph";
 import type { Renderer } from "../renderer";
 import { SHAPES } from "../shapes";
@@ -23,6 +23,7 @@ import { bookGuidedColumn, bookGuidedPlace } from "./book-guided-fraction";
 import { isDivisionReviewTemplate } from "./division-continuations";
 import { isBookFractionTemplate } from "./guided-fraction";
 import { fitDrawnWorkbookPages } from "./row-fit";
+import { EXAMPLE_RATIONAL_STORY } from "./rational-story-place";
 import { STACKED_REWRITE_TEMPLATE } from "./fraction-rewrite-place";
 import { LAYOUTS, LEVEL_3_LAYOUTS, needsOf, placeProblem, placesForPage, sidePlaces, supportsGraphTemplate, TEMPLATES, type ItemPlace, type PageTemplate } from "./templates";
 import { WORKSHEET_EQUALS_BOX_GAP } from "./worksheet-math-ink";
@@ -114,7 +115,13 @@ function fullSheet(template: PageTemplate, index: number, all: readonly Candidat
       ? "Divide. Do the four facts above, and then write the quotient and remainder in each box."
       : "Answer each question.",
     template: templateFor(side), rows: [],
-    ...(template.id.startsWith("example-book-") && {
+    ...([EXAMPLE_RATIONAL_STORY, EXAMPLE_MODEL_STORIES].includes(template.id) ? {
+      authoredExample: {
+        story: "A librarian has 18 books and shares them equally among 3 carts. How many books go on each cart?",
+        equation: "18 ÷ 3 = 6",
+        explanation: "Divide the number of books by the number of carts.",
+      },
+    } : template.id.startsWith("example-book-") && {
       authoredExample: template.id.includes("facts")
         ? { equation: "7 × 3 = 21", explanation: "Multiply the two numbers." }
         : isBookFractionTemplate(template.id)
