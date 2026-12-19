@@ -357,7 +357,7 @@ GEOMETRY_STORY_PAGES = {
 
 FIRST_TEACHING_MODELS = frozenset((
     5, 7, 13, 15, 17, 27, 29, 31, 47, 55, 67, 79, 85, 87, 99, 105, 107, 109, 119, 125, 127, 129, 139,
-    141, 145, 153, 155, 157, 161, 165, 167, 171, 175, 177, 179, 189, 193, 205, 209, 211, 213,
+    141, 145, 149, 151, 153, 155, 157, 161, 165, 167, 171, 175, 177, 179, 189, 193, 205, 209, 211, 213,
     285, 287, 289, 291, 293, 295,
     223, 225, 227, 231, 233, 235, 245, 247, 251, 253,
     315, 325, 327, 329, 331, 333, 345, 347, 353, 355, 359, 363, 365, 369, 371, 373,
@@ -880,6 +880,8 @@ TRIPLE_CONTINUATIONS = {
     143: (None, (141, "matched")),
     144: ((141, "framed"), (141, "matched")),
     146: ((141, "matched"), (145, "one-multiplier")),
+    152: ((149, "choose-letter"), (151, "fractions")),
+    154: ((151, "fractions"), (153, "brackets")),
     156: ((153, "brackets"), (155, "larger-and-scale")),
     158: ((155, "larger-and-scale"), (157, "isolated-bracket")),
     162: ((161, "one-two-letter-matching"), (161, "one-two-letter-matching")),
@@ -996,6 +998,11 @@ def triple_ladder_issue(page):
     if method == "four-methods" and ("subtract" not in page["instruction"].lower() or
                                      not re.search(r"add|total", page["instruction"], re.I)):
         return "Name both the sum and subtraction methods for the four equations."
+    if number in (149, 151):
+        letters = [triple_features(model)[1] for model in solution_problems(page)]
+        if not any(letter and f"Choose {letter} because its coefficients have equal magnitude." in page["solution"]
+                   for letter in letters):
+            return "Explain why the chosen coefficient lets you eliminate without multiplying."
     if any(not any(fragment in line for line in page["solution"]) for fragment in TRIPLE_TEACHING_STEPS.get(number, ())):
         return "Show the named triple or four-variable operation in the fixed Solution."
     return None

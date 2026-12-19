@@ -101,6 +101,19 @@ describe("subtraction and substitution guides", () => {
     ]);
   });
 
+  it("chooses the uniquely matched letter and writes a fractional solution", () => {
+    const equations = ["2x+2y+4z=12", "4x-2y+2z=3", "3x+2y-2z=4"];
+    const question = { equations };
+    const steps = workedLinearSystemSteps(question).map(step => step.text);
+    expect(steps.slice(0, 3)).toEqual([
+      "Choose y because its coefficients have equal magnitude.",
+      "Add (2) and (1): 6x+6z=15",
+      "Subtract (1) from (3): x-6z=-8",
+    ]);
+    expect(steps.at(-1)).toBe("1, 2, 1 1/2");
+    expect(linearSystem.solveAgain([...equations, "x=□y=□z=□"])?.answer).toEqual(linearSystem.answer(question));
+  });
+
   it("keeps the two-letter equation while cancelling the missing letter in the others", () => {
     const equations = ["2x+y=12", "3x+y+4z=49", "x+3y+4z=43"];
     const steps = workedLinearSystemSteps({ equations }).map(step => step.text);

@@ -157,8 +157,11 @@ class RulingTests(unittest.TestCase):
     def test_triples_require_alternating_easy_letters_when_asked_to_choose(self):
         choose_z = item("3x+5y+2z=12;-4x+3y-2z=15;2x-3y+2z=-9", shape="system.linear")
         choose_x = item("2x+5y+3z=8;-2x+2y+4z=6;2x-3y+5z=32", shape="system.linear")
-        face = {"page": 149, "items": [choose_z, choose_x], "solution": [], "instruction": "Choose and solve."}
+        face = {"page": 149, "items": [choose_z, choose_x], "solutionProblem": choose_z,
+                "solution": ["Choose z because its coefficients have equal magnitude."], "instruction": "Choose and solve."}
         self.assertIsNone(gate.triple_ladder_issue(face))
+        face["solution"] = ["Choose x because its coefficients have equal magnitude."]
+        self.assertIn("chosen coefficient", gate.triple_ladder_issue(face))
         face["items"] = [choose_z, choose_z]
         self.assertIn("coefficient matching", gate.triple_ladder_issue(face))
 

@@ -490,7 +490,10 @@ function workedTripleSteps(equations: string[], answer: Answer): string[] | null
   const remaining = answer.parts.filter(part => part.name !== variable);
   const found = answer.parts[column];
   const values = remaining.map(part => `${part.name} = ${part.value}`).join(", ");
-  const preparation = [...(collected.length ? [collected.join(". ")] : []), ...multiplied];
+  const matchedAcrossAllThree = options.filter(option => option.cost === 3 && edits(option) === 0);
+  const choice = matchedAcrossAllThree.length === 1 && matchedAcrossAllThree[0] === nominated
+    ? [`Choose ${variable} because its coefficients have equal magnitude.`] : [];
+  const preparation = [...(collected.length ? [collected.join(". ")] : []), ...choice, ...multiplied];
   return [...preparation, ...reduced, `Solve: ${values}. Substitute: ${found.name} = ${found.value}.`];
 }
 
