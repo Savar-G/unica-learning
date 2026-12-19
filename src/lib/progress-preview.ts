@@ -1,38 +1,15 @@
-// The progress preview on the parent's report, the report email and Parent home (round r-progress-preview-5, option P2,
-// Savar 2026-11-11): "We can help Leah reach a grade 3 level by September 2027", the skills today beside the skills
-// at that level, and how the books get there. Every date is computed here from the real plan pace; nothing is typed in.
-// Pure: no network, database or AI; the clock only when a caller passes `now`. It reads the whole BC curriculum, so it is
-// server only (the import above fails a browser build): pages compute it and pass the result to the report as a prop.
-//
-// The rules:
-// - The goal: a child below the school grade aims for the school grade; a child at the school grade aims two grades up;
-//   a child ahead aims two grades above the working level. Never above grade 9.
-// - Book 1 starts at the start level the real planner chose (BookOne.level). The goal is reached when the child starts
-//   the first level of the goal grade, so the books are every planned workbook (CurriculumLevel.workbooks) of the
-//   levels from the start level up to that one.
-// - The count is the program's own budget, not a promise of the exact number: a level ends when every step is passed, or
-//   after its workbooks plus 2 (workbook-plan.ts testWorkbook, CONTEXT 4.9), so the real path can be shorter or a little
-//   longer. The page says so ("the real date can be earlier or later"). Levels from the planner's start level are counted,
-//   so a child the planner starts below the working grade (rules P2 and P3) is counted from there, as the books will go.
-// - Pace: every child works 5 days a week (Savar, 2026-11-11). A book is 10 days, so a new book every 2 weeks.
-// - Book 1 starts START_LEAD_DAYS after the test (the book is made and mailed). Open decision for Savar: the real
-//   delivery date, once one exists, can replace it.
-// - When a level has no planned book count the pace cannot be computed: the preview shows the path without dates.
 import "server-only";
 import type { Level } from "@/lib/assessment";
 import { formatInZone, zoneForProvince } from "@/lib/family-time";
 import type { ReportView } from "@/lib/report-view";
 import { curriculumFor, type Curriculum } from "@/lib/workbook-curriculum";
 
-/** A book is 10 practice days, 5 a week (workbook-plan.ts). */
 export const DAYS_A_WEEK = 5;
 export const BOOK_DAYS = 10;
 const BOOK_MS = (BOOK_DAYS / DAYS_A_WEEK) * 7 * 24 * 60 * 60_000;
-/** Days from the test to Book 1's first day: the book is planned, printed and mailed. */
 export const START_LEAD_DAYS = 35;
 const TOP_GRADE = 9;
 
-/** The four areas of the skill table. They line up from grade to grade, so a row compares like with like. */
 export const SKILL_AREAS = [
   { key: "num", name: "Numbers" },
   { key: "add", name: "Adding and subtracting" },
@@ -41,10 +18,6 @@ export const SKILL_AREAS = [
 ] as const;
 type AreaKey = (typeof SKILL_AREAS)[number]["key"];
 
-/**
- * What a child can do at each grade, in plain words, from the BC curriculum's content for the grade and its unit titles
- * (workbook-unit-titles.ts). Null: the area starts in a later grade. Approved by Savar in round r-progress-preview-5.
- */
 export const GRADE_SKILLS: Partial<Record<Level, Record<AreaKey, string | null>>> = {
   0: { num: "Counts to 10", add: "Adds and takes away to 10, with objects", mul: null, part: null },
   1: { num: "Numbers to 20", add: "Adds and subtracts 1-digit numbers", mul: null, part: null },
@@ -60,25 +33,16 @@ export const GRADE_SKILLS: Partial<Record<Level, Record<AreaKey, string | null>>
 
 export interface ProgressPreview {
   name: string;
-  /** The working level today and the goal grade. */
   today: Level;
   goal: Level;
-  /** "Grade 1 level". */
   todayLabel: string;
   goalLabel: string;
-  /** The goal's month in the family's time zone ("September 2027"); null when the pace cannot be computed. */
   goalMonth: string | null;
-  /** The prediction, in three parts so the page can set the goal and the month in bold. */
   sentence: { lead: string; goal: string; by: string | null };
-  /** One row per area the goal grade has. `today` is null when the area starts after today's grade. */
   rows: { area: string; today: string | null; goal: string }[];
-  /** The grade of each book, in order: the strip of small books. */
   books: Level[];
-  /** One stage per grade before the goal, with its months; null months when the pace cannot be computed. */
   stages: { grade: Level; label: string; books: number; months: string | null }[];
-  /** The three steps of how. */
   steps: { title: string; text: string }[];
-  /** How the date was counted. */
   basis: string;
 }
 
@@ -86,13 +50,11 @@ const gradeWord = (g: Level) => (g === 0 ? "Kindergarten" : `Grade ${g}`);
 const gradeLower = (g: Level) => (g === 0 ? "kindergarten" : `grade ${g}`);
 const span = (r: { min: number; max: number }) => (r.min === r.max ? String(r.min) : `${r.min} to ${r.max}`);
 
-/** The goal grade: the school grade below it, two grades up at it, two above the working level ahead of it. */
 export function goalGrade(working: Level, grade: Level): Level {
   const goal = working < grade ? grade : working === grade ? grade + 2 : working + 2;
   return Math.min(TOP_GRADE, goal) as Level;
 }
 
-/** The skill rows for today and the goal: every area the goal grade has. */
 export function skillRows(today: Level, goal: Level): ProgressPreview["rows"] {
   return SKILL_AREAS.flatMap((a) => {
     const goalSkill = GRADE_SKILLS[goal]?.[a.key];
@@ -104,17 +66,8 @@ export function createProgressPreview(enabled: boolean): typeof buildProgressPre
   return enabled ? buildProgressPreview : () => null;
 }
 
-// Keep the goal panel off until its goal and timeline are redefined.
 export const progressPreview = createProgressPreview(false);
 
-/**
- * The preview for one report, or null: no workbook 1 (a family on the waitlist, a failed plan), a start level the
- * curriculum does not hold, or a goal the start level already reaches.
- */
-/**
- * `now` (a time in ms): Parent home passes it, so a goal date already past shows nothing instead of a stale promise. The
- * report page and the email pass none: they are about the day of the test.
- */
 function buildProgressPreview(v: ReportView, curriculum: Curriculum | null = curriculumFor("bc"), now?: number): ProgressPreview | null {
   const book = v.bookOne;
   if (!book || !curriculum || v.model.callToAction !== "card") return null;

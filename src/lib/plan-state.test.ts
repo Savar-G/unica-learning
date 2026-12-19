@@ -14,7 +14,6 @@ const sub = (over: Partial<PlanSubscription> = {}): PlanSubscription => ({
 const event = (over: Partial<PlanEvent> = {}): PlanEvent => ({
   id: "evt_1", type: "customer.subscription.updated", created: 1_799_000_000, customer: "cus_1", ...over,
 });
-/** A family with one saved card, and Stripe's subscriptions for it. */
 const family = (subscriptions: PlanSubscription[] = [sub()]) =>
   memoryPlanStates({ cards: [card], subscriptions: { cus_1: subscriptions } });
 
@@ -392,7 +391,6 @@ describe("the daily re-read of one row", () => {
     await rereadPlan(row(), states);
     expect(states.rows[0].eventAt).toBe(when(1_799_000_000));
     states.subscriptions.cus_1 = [ended];
-    // The change's event is later than the row's last real event. A re-read that stored its own clock could read as newer, and lose it.
     expect(await applyPlanEvent(event({ id: "evt_ended", created: 1_799_000_001 }), states)).toBe("stored");
     expect(states.rows[0].plan.kind).toBe("ended");
   });

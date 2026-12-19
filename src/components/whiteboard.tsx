@@ -1,10 +1,5 @@
 "use client";
 
-// The whiteboard for shown work (#67, D-088): always open beside the question, full height, with its tools in a side
-// rail. Draw with a mouse, a finger or a stylus; grades 3-7 can also type. Its own component, so the test-screen design
-// (#79) can move it as one piece. The rules (palm rejection, image size, the draft) are in src/lib/whiteboard.ts.
-// Strokes are stored as fractions of the board's width, so the drawing keeps its shape when the board changes size.
-// #186: the board also keeps a log of every stroke (with the time of each point), undo and clear, for the admin's replay.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { WORK_IMAGE_MAX_BYTES, WORK_TEXT_MAX } from "@/lib/test-api";
 import {
@@ -27,7 +22,6 @@ import "./whiteboard.css";
 const PENCIL_W = 3.2;
 const ERASER_W = 26;
 
-/** The board's size in CSS pixels, for the saved image. */
 export interface BoardSize {
   width: number;
   height: number;
@@ -36,17 +30,12 @@ export interface BoardSize {
 export interface WhiteboardProps {
   board: BoardState;
   onChange: (board: BoardState) => void;
-  /** Grades 3-7: Draw and Type. Grades 1-2: drawing only (#67). */
   typing: boolean;
-  /** Called with the board's size whenever it changes. */
   onSize?: (size: BoardSize) => void;
-  /** #252: the mode the board opens in (Draw when left out). */
   startMode?: "draw" | "type";
-  /** Collapsible board: folds the board away. Its "Hide board" control is always in the top bar. */
   onHide?: () => void;
 }
 
-/** True when any pixel of the layer has ink. */
 function hasInk(ctx: CanvasRenderingContext2D, width: number, height: number): boolean {
   const alpha = ctx.getImageData(0, 0, width, height).data;
   for (let i = 3; i < alpha.length; i += 4) if (alpha[i] > 0) return true;
@@ -62,21 +51,14 @@ const toBase64 = (blob: Blob) =>
     reader.readAsDataURL(blob);
   });
 
-/**
- * The drawing as a PNG in base64, dark ink on white, or null when nothing is drawn, also when the eraser took away
- * every line. It shows the work with a small margin (exportFrame), also work below what the board shows now. Made
- * smaller until it fits the server's limit. Throws when the browser cannot make the picture.
- */
 export async function boardImage(strokes: readonly Stroke[], size: BoardSize): Promise<string | null> {
   if (!hasDrawing(strokes)) return null;
   const boardWidth = size.width > 0 ? size.width : 800;
   const frame = exportFrame(strokes, boardWidth);
   let blob: Blob | null = null;
-  // Image pixels per board width: 1200 first, smaller only when the PNG is over the limit.
   for (const [attempt, perWidth] of [1200, 900, 600].entries()) {
     const width = Math.max(1, Math.round(frame.w * perWidth));
     const height = Math.max(1, Math.round(frame.h * perWidth));
-    // The ink on its own layer first, so the eraser clears ink only and never makes holes in the white.
     const ink = document.createElement("canvas");
     ink.width = width;
     ink.height = height;
@@ -88,7 +70,6 @@ export async function boardImage(strokes: readonly Stroke[], size: BoardSize): P
     if (!inkCtx || !outCtx) throw new Error("No 2D canvas");
     inkCtx.translate(-frame.x * perWidth, -frame.y * perWidth);
     for (const s of strokes) paint(inkCtx, s, perWidth, perWidth / boardWidth);
-    // Every line erased: an empty board, not a blank white picture.
     if (attempt === 0 && !hasInk(inkCtx, width, height)) return null;
     outCtx.fillStyle = "#fff";
     outCtx.fillRect(0, 0, width, height);
@@ -100,9 +81,7 @@ export async function boardImage(strokes: readonly Stroke[], size: BoardSize): P
   return toBase64(blob);
 }
 
-// The draft (#72): the board of the question on screen stays in this browser until its answer is stored, so a stop and
-// a resume of the same question on the same device bring the work back. Storage can be full or off (private mode):
-// then the board simply starts empty.
+// External (Browsers): localStorage/sessionStorage throws QuotaExceededError or SecurityError in private browsing or full storage.
 
 export function loadDraft(key: string): BoardState | null {
   try {
@@ -117,17 +96,14 @@ export function saveDraft(key: string, board: BoardState): void {
     if (board.strokes.length === 0 && board.text === "" && board.log.length === 0) window.localStorage.removeItem(key);
     else window.localStorage.setItem(key, encodeDraft(board, performance.timeOrigin));
   } catch {
-    // Full or blocked storage: the work is still on the screen.
   }
 }
 
-/** Removes every saved board whose key passes `drop`. */
 export function clearDrafts(drop: (key: string) => boolean): void {
   try {
     const keys = Array.from({ length: window.localStorage.length }, (_, i) => window.localStorage.key(i)).filter((k): k is string => k !== null);
     for (const k of keys) if (k.startsWith(DRAFT_ROOT) && drop(k)) window.localStorage.removeItem(k);
   } catch {
-    // Nothing to clear.
   }
 }
 
@@ -137,13 +113,11 @@ export function Whiteboard({ board, onChange, typing, onSize, startMode = "draw"
   const size = useRef<BoardSize>({ width: 0, height: 0 });
   const strokes = useRef(board.strokes);
   const log = useRef(board.log);
-  /** The stroke in progress, with the time of each point (event.timeStamp, the clock of performance.now()). */
   const current = useRef<{ id: number; stroke: Stroke; times: number[] } | null>(null);
   const guard = useRef(newPalmGuard());
   const [tool, setTool] = useState<"pencil" | "eraser">("pencil");
   const [mode, setMode] = useState<"draw" | "type">(startMode);
   const [chose, setChose] = useState(false);
-  // The text box, so Type on a board already in Type focuses it (autoFocus works only when it mounts).
   const textBox = useRef<HTMLTextAreaElement>(null);
   const sizeListener = useRef(onSize);
   useEffect(() => {
@@ -162,9 +136,6 @@ export function Whiteboard({ board, onChange, typing, onSize, startMode = "draw"
     if (current.current) paint(ctx, current.current.stroke, width);
   }, []);
 
-  // The canvas follows the board's size (a resize, a rotated tablet), drawn sharp for the screen's pixel density.
-  // #252: sized and drawn once before the first paint too, so work the board opens with (an answered question the
-  // child went back to) is there in the first frame, never an empty board first.
   useLayoutEffect(() => {
     const el = surface.current;
     const c = canvas.current;
@@ -205,12 +176,11 @@ export function Whiteboard({ board, onChange, typing, onSize, startMode = "draw"
     guard.current = next;
     if (decision === "ignore") return;
     e.preventDefault();
-    // A palm landed just before the pen: its stroke goes.
     if (decision === "replace") current.current = null;
     try {
       e.currentTarget.setPointerCapture(e.pointerId);
     } catch {
-      // The pointer is already gone; the stroke still ends on pointerup.
+      // External (Pointer Events): setPointerCapture throws NotFoundError if the pointer already ended before the handler runs.
     }
     const w = tool === "eraser" ? ERASER_W : e.pointerType === "pen" ? 2 + (e.pressure || 0.5) * 3 : PENCIL_W;
     current.current = { id: e.pointerId, stroke: { erase: tool === "eraser", w, pts: [at(e)] }, times: [e.timeStamp] };
@@ -242,7 +212,6 @@ export function Whiteboard({ board, onChange, typing, onSize, startMode = "draw"
     onChange({ ...board, strokes: strokes.current, log: log.current });
   };
 
-  /** Undo and Clear: the board changes, and the log keeps what the child did, with when (#186). */
   const edit = (kind: Exclude<BoardEvent["kind"], "stroke">) => {
     log.current = [...log.current, { kind, at: performance.now() }];
     strokes.current = kind === "undo" ? strokes.current.slice(0, -1) : [];
@@ -283,7 +252,6 @@ export function Whiteboard({ board, onChange, typing, onSize, startMode = "draw"
               onChange={(e) => onChange({ ...board, text: e.target.value })}
               placeholder="Type how you worked it out"
               aria-label="Type your work"
-              // #252: focus only when the child presses Type, not when the board opens in Type (no keyboard pops up).
               autoFocus={chose}
             />
           )}

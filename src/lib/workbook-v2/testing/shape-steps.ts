@@ -1,5 +1,4 @@
 import { rationalizeSteps } from "./rationalize-steps";
-// The step checks of the harness: the worked steps of one question against the grammar, the paper and the reader.
 import { answerProblem } from "../checks/answer-form";
 import { BLANK } from "../checks/printed-answers";
 import { answerLine, isPrintable, type Answer, type AnswerKind, type Face, type Step } from "../contract";
@@ -28,7 +27,6 @@ import type { Printed, Rows, ShapeRegistration } from "./shape-registration";
 import { linesProblem, marksProblem, placesProblem } from "./step-marks";
 import { parseStep, type ParsedStep } from "./steps-evaluator";
 
-/** One question as its steps see it: what it prints, what the reader says, and how its answer is worked. */
 export interface WorkedQuestion {
   steps: readonly Step[];
   answer: Answer;
@@ -41,7 +39,6 @@ export interface WorkedQuestion {
 
 export interface StepProblem { check: "steps-end" | "steps-true" | "steps-marks" | "steps-reader"; detail: string }
 
-/** Whether the readback has printable text after normalizing the blank and math symbols. */
 export const canPrint = (rows: Rows): boolean => rows.every((row) => isPrintable(row.replaceAll(BLANK, "").replaceAll("⁄", "/").replaceAll("−", "-").replaceAll("√", "sqrt").replaceAll("→", "->").replaceAll("∫", "Integral")));
 
 const polynomialSteps: Partial<Record<ShapeRegistration["working"], typeof polynomialStepProblem>> = {
@@ -62,7 +59,6 @@ const polynomialSteps: Partial<Record<ShapeRegistration["working"], typeof polyn
   "common-monomial-factor": monomialFactorStepProblem,
 };
 
-/** The registration says how the answer is worked. The shape cannot: a stack is always worked in columns, on its paper. */
 function workingProblem({ steps, answer, rows, kind, working }: WorkedQuestion, read: readonly ParsedStep[]): string | null {
   const decimalStack = kind === "column" && working === "fractions" && answer.parts[0]?.kind === "decimal";
   if (kind === "column" && working !== "columns" && working !== "algebra-columns" && !decimalStack) return "a column stack must be worked in columns";
@@ -198,7 +194,6 @@ function workingProblem({ steps, answer, rows, kind, working }: WorkedQuestion, 
   return marksProblem(steps, answer.parts[0].value, kind === "column" ? rows : null, read);
 }
 
-/** All that is wrong with the steps of one question. */
 export function stepProblems(question: WorkedQuestion): StepProblem[] {
   const { steps, answer, printed, rows, answerKind } = question;
   const found: StepProblem[] = [];
@@ -211,14 +206,10 @@ export function stepProblems(question: WorkedQuestion): StepProblem[] {
   const end = steps.at(-1)?.text;
   const line = Array.isArray(answer.parts) ? answerLine(answer) : null;
   if (end !== line) tell("steps-end", `the steps end in ${JSON.stringify(end)} and not in "${line}"`);
-  // The last step is the answer itself (checked above); check every working step with the closed grammar.
-  // Each step is read one time, here: a step with no text was told above, and then nothing else uses what was read.
   const before = steps.slice(0, -1).filter(({ text }) => typeof text === "string");
-  // Steps in fractions have their own closed grammar: one true chain of exact values each.
   const checkPolynomialStep = polynomialSteps[question.working];
   const substitutesSolution = question.working === "fraction-equations";
   const exact = substitutesSolution || question.working === "quadratic-factor" || question.working === "radical-arithmetic" || question.working === "intersection" || question.working === "pythagoras" || question.working === "paired-roots" || question.working === "point-slope" || question.working === "line-equation" || question.working === "fractions" || question.working === "signed-expressions" || checkPolynomialStep !== undefined || question.working === "root" || question.working === "radical" || question.working === "inequality" || question.working === "complex" || question.working === "polynomial";
-  // Common-base working is checked against the independent power table in its registration.
   const directedAlgebra = question.working === "factoring-scaffold" || question.working === "algebra-columns";
   if (directedAlgebra) for (const { text } of before) {
     const problem = /[a-z]/.test(text) ? identityStepProblem(text) : fractionStepProblem(text, true);
@@ -240,8 +231,6 @@ export function stepProblems(question: WorkedQuestion): StepProblem[] {
     if (unread.length > 0) tell("steps-true", `cannot read "${unread[0]}" in the step "${text}"`);
     if (wrong.length > 0) tell("steps-true", `the step "${text}" holds "${wrong[0]}"`);
   }
-  // Wrong answers, rows that cannot be printed, ends and unreadable steps have their own checks; the marks are compared
-  // with a good step list.
   const isGood = found.length === 0 && canPrint(rows) && !answerProblem(answer, answerKind) && canonicalJson(answer) === canonicalJson(printed.answer);
   const marks = isGood ? workingProblem(question, read) : null;
   if (marks) tell("steps-marks", marks);

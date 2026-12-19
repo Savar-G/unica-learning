@@ -1,21 +1,7 @@
-// The saved-card module's store and provider (src/lib/saved-card.ts) in memory, for tests. The store keeps the
-// database's guards: one row per child (the unique child_id), reads and plan writes filtered by the parent, a plan
-// change only on an unsaved row, and a saved mark only on an unsaved row with the same ref and customer. The provider
-// keeps Stripe's rules as the live provider reads them: the first card saved for the row's ref on its customer, and an
-// error when the customer has a finished setup for another ref. Every operation yields first, so two calls started
-// together interleave as two requests would; the check and the write after it happen together, as in one statement.
-// UNI-360: the record asks `offered` (the report's purchase decision, as the test sets it) inside that same step, as
-// record_report_card_v1 does under its locks, and a refused card adds one alert per Checkout Session. A saved row keeps
-// the session that saved it (`savedSession`), and another session's card on it is checked on its own. A row saved before
-// the session was kept (`savedSession` unset) never changes: a session not offered gets its alert and reads as saved,
-// unverified. A refused session stays refused. `attached`: each customer's cards in Stripe; release removes a refused
-// card unless it is in `inUse` (the site's plan cards) or `planCards` (the customer's default and subscriptions).
 import type { CardEvidence, CardKey, CardRecord, SavedCards } from "@/lib/saved-card";
 
-/** A row of public.card_setups. */
 export interface MemoryCardRow extends CardRecord, CardKey {
   reportId: string | null;
-  /** card_setups.card_saved_session: the Checkout Session whose card the record saved. */
   savedSession?: string | null;
 }
 
@@ -25,27 +11,18 @@ const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
 const recordOf = ({ id, plan, price, stripe_customer_id, card_saved_at }: MemoryCardRow): CardRecord =>
   ({ id, plan, price, stripe_customer_id, card_saved_at });
 
-/**
- * The store over `rows` and the provider over `saved` (Stripe's saved cards). The returned arrays are the store's rows
- * and Stripe's cards, so a test can change and check them. A new row gets the id "card-<n>". `customerPlans`: each
- * customer's plan in Stripe, as keepPlan left it.
- */
 export function memorySavedCards({ rows: initial = [], saved: cards = [], offered = () => true, inUse = [], planCards = [] }: {
   rows?: MemoryCardRow[]; saved?: CardEvidence[]; offered?: (evidence: CardEvidence) => boolean; inUse?: string[]; planCards?: string[];
 } = {}) {
   const rows = initial.map((r) => ({ ...r }));
   const saved = [...cards];
-  /** card_setup_alerts: one per Checkout Session. */
   const alerts: { session: string; ref: string }[] = [];
   const customerPlans = new Map<string, string>();
   const calls: Record<Operation, number> = { load: 0, choose: 0, record: 0, find: 0, keepPlan: 0, methodsInUse: 0, release: 0 };
-  /** Each customer's cards in Stripe: every saved session's card starts attached. */
   const attached = new Map<string, Set<string>>();
   for (const c of cards) if (c.paymentMethod) (attached.get(c.customer) ?? attached.set(c.customer, new Set()).get(c.customer)!).add(c.paymentMethod);
   let next = rows.length;
-  /** Set an operation's error to make every call of it throw, as a database or Stripe error would. */
   const fail: Partial<Record<Operation, Error>> = {};
-  /** Operations held at their answer, already worked out, until the test lets them go. */
   const held = new Map<Operation, { reached: () => void; release: Promise<void> }>();
   const begin = async (operation: Operation) => {
     calls[operation]++;
@@ -142,10 +119,6 @@ export function memorySavedCards({ rows: initial = [], saved: cards = [], offere
     customerPlans,
     calls,
     fail,
-    /**
-     * Holds the next call of an operation once it has its answer. `reached` resolves when the call gets there; the
-     * call returns that answer after `release()`. A held read returns what was true when it read.
-     */
     hold(operation: Operation) {
       let reached!: () => void;
       let release!: () => void;

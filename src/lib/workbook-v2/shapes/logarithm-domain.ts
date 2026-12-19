@@ -36,7 +36,6 @@ export const logarithmDomain: Shape<Limits, Question> = {
     const match = printed && /^Domain of log base ([2-8]) of \(x - ([1-9])\)$/.exec(printed);
     if (!match) return null;
     const base = Number(match[1]), shift = Number(match[2]);
-    // The argument reaches zero at the shift and increases with x.
     return { question: { base, shift }, answer: key(shift) };
   },
   steps({ shift }) {

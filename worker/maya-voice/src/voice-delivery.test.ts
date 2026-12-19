@@ -13,7 +13,6 @@ import { configureDelivery, DELIVERY_DEFAULTS, deliverySettings, LeadTrim } from
 initializeLogger({ pretty: false, level: "silent" });
 
 const RATE = 24_000;
-/** A frame of `ms` at one sample value. */
 const frame = (ms: number, value = 0, times?: voice.TimedString[]) => {
   const n = RATE * ms / 1000;
   const f = new AudioFrame(new Int16Array(n).fill(value), RATE, 1, n);
@@ -43,14 +42,12 @@ describe("the leading-silence trim (LeadTrim)", () => {
     expect(trim.leadMs).toBe(200);
     expect(trim.trimmedMs).toBe(180);
     expect(ms(out)).toBe(400 - 180);
-    // The 20 ms floor of silence stays, then the sound starts.
     const first = out[0].data;
     expect(first.slice(0, RATE * 0.02).every(v => v === 0)).toBe(true);
     expect(first[RATE * 0.02]).toBe(SOUND);
   });
 
   it("reads the level: samples under -50 dBFS are near-silent, samples over it are sound", () => {
-    // -50 dBFS is about 104 of 32768.
     const quiet = new LeadTrim(DELIVERY_DEFAULTS);
     run(quiet, [frame(100, 90), frame(100, SOUND)]);
     expect(quiet.leadMs).toBe(100);
@@ -58,7 +55,6 @@ describe("the leading-silence trim (LeadTrim)", () => {
     run(loud, [frame(100, 120), frame(100, SOUND)]);
     expect(loud.leadMs).toBe(0);
     expect(loud.trimmedMs).toBe(0);
-    // A negative sample counts by its size.
     const negative = new LeadTrim(DELIVERY_DEFAULTS);
     run(negative, [frame(50), frame(100, -SOUND)]);
     expect(negative.leadMs).toBe(50);
@@ -162,7 +158,6 @@ describe("the leading-silence trim (LeadTrim)", () => {
 
 describe("a board cue after a trim, with the fake voice", () => {
   const columns: Batch = { transactionId: "columns", commands: [{ op: "columns", id: "sum", operation: "add", operands: [{ id: "top", value: "27" }, { id: "bottom", value: "39" }], place: { region: "main" } }] };
-  /** The agent's default voice node, as LiveKit's: the provider's frames, with their word times on them. */
   const fakeVoice = (fake: FakeTTS) => async (input: ReadableStream<string>) => {
     const stream = fake.stream();
     stream.updateInputStream(input);
@@ -191,14 +186,11 @@ describe("a board cue after a trim, with the fake voice", () => {
     const text = new ReadableStream<string>({ start(c) { c.enqueue("Write 27 now."); c.close(); } });
     const played: AudioFrame[] = [];
     for await (const f of boardAudio(text, input => countedSynthesis(input, fakeVoice(fake), () => {}), board, scope)) played.push(f);
-    // "27" ends at 200 ms of lead + 8 characters of 10 ms. The trim keeps 20 ms of the lead, so it ends at 100 ms.
     expect(lines).toEqual([expect.objectContaining({ line: "voice lead", sentence: 0, leadMs: 200, trimmedMs: 180, allSilent: false, madeAhead: false })]);
-    // (Word times are seconds as floats: 0.28 - 0.18 is a hair over 0.1.)
     await board.played(scope, 99);
     expect(boardPaths(receiver.scene())).toEqual([]);
     await board.played(scope, 101);
     expect(boardPaths(receiver.scene()).length).toBeGreaterThan(0);
-    // The sentence's audio is 180 ms shorter: 200 ms of lead and 13 characters of 10 ms, less the trim.
     expect(Math.round(ms(played))).toBe(200 + 140 - 180);
   });
 });

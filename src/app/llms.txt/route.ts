@@ -1,6 +1,5 @@
 import { llmsTxt } from "@/lib/ai-summary";
 
-// Summary for AI assistants (llmstxt.org). Built at build time from the page's own copy.
 export const dynamic = "force-static";
 
 export function GET() {

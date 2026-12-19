@@ -1,6 +1,3 @@
-// The request of a child's next book: the first sheets of the queue, an even number of them, each day starting on its
-// first sheet, with a QR text for each page and the child's history. Pure: the caller gives the ids and the QR texts, and
-// the result is plain JSON for `planBook` and `buildBook`.
 import { COVER_PAGES, MAX_SHEETS, MAX_TOTAL_PAGES, dayOf, volumeSchedule, type DayPlan, type Volume } from "./physical-schedule";
 import { plainCopy } from "../bank/plain";
 import type { Snapshot } from "../bank/snapshot";
@@ -16,17 +13,12 @@ import type { ChildPosition, QueueEntry, QueueReason } from "./position";
 
 export { COVER_PAGES, MAX_TOTAL_PAGES, MAX_SHEETS } from "./physical-schedule";
 
-/** `practice` marks the practice-only sheet of a book that ends its level (UNI-328): always its last sheet. */
 export interface BookSheetJson { sheetId: string; attempt: number; qr: { front: string; back: string }; startsDay?: true; practice?: true }
-/** A book request as plain JSON, as `readBookRequest` reads it. */
 export interface BookRequestJson { bookId: string; childId: string; sheets: BookSheetJson[]; dayPlan?: DayPlan; region?: string; scenario?: string; history?: BookHistory }
 
 export interface BookSize {
-  /** Pages a day: a whole-number average. */
   pagesPerDay: number;
-  /** Days in the book. Optional when `sheetsCount` is given; when both are given, they must agree. */
   days?: number;
-  /** The sheets of the book, when the caller gives them; else pagesPerDay × days / 2. */
   sheetsCount?: number;
 }
 
@@ -35,7 +27,6 @@ export interface NextBookInput extends BookSize {
   childId: string;
   snapshot: Snapshot;
   position: ChildPosition;
-  /** The QR text of each page, two for each sheet, front then back: exactly 2 × the sheets of the book. */
   qrTokens: readonly string[];
   region?: string;
   scenario?: string;
@@ -45,7 +36,6 @@ export interface NextBookInput extends BookSize {
 export type NextBook = { ok: true; request: BookRequestJson; sheets: QueueEntry[] } | { ok: false; problems: string[] };
 
 const isCount = (n: unknown, min: number): n is number => typeof n === "number" && Number.isSafeInteger(n) && n >= min;
-/** The reasons of the queue of a position: a practice-only sheet is never in it (`ChildPosition.practice`). */
 const QUEUE_REASONS: readonly QueueReason[] = ["repeat", "unscanned", "new"];
 const show = (value: unknown): string => {
   if (typeof value === "bigint") return `${value}n`;
@@ -87,7 +77,6 @@ export function positionProblems(position: unknown): string[] {
   return problems;
 }
 
-/** Validates book size inputs and returns `{ wanted, days }` or the list of problems. */
 function readBookSize({ pagesPerDay, days, sheetsCount }: BookSize): { wanted: number; days: number } | string[] {
   const problems: string[] = [];
   if (!isCount(pagesPerDay, 2)) problems.push(`Pages a day must be a whole number, 2 or more, not ${show(pagesPerDay)}.`);
@@ -109,13 +98,6 @@ function readBookSize({ pagesPerDay, days, sheetsCount }: BookSize): { wanted: n
   return { wanted, days: scheduledDays };
 }
 
-/**
- * The sheets of the next book: the first of the queue, up to the size. A book has an even number of sheets, so that its
- * pages and the 4 pages of its cover are a multiple of 4 with no blank page: an odd count takes one more sheet of the
- * queue. When the book takes the whole queue, it ends the level (the queue holds every sheet left to the end of the
- * level), and an odd count adds one practice-only sheet as its last sheet (UNI-328, `withPractice`). It refuses when
- * neither can make an even book.
- */
 export function nextBookSheets(position: ChildPosition, size: BookSize): QueueEntry[] | string[] {
   const posProblems = positionProblems(position);
   if (posProblems.length > 0) return posProblems;
@@ -130,11 +112,6 @@ export function nextBookSheets(position: ChildPosition, size: BookSize): QueueEn
   return [`The queue has ${position.queue.length} ${position.queue.length === 1 ? "sheet" : "sheets"}, and a book needs an even number of sheets, 2 or more.`];
 }
 
-/**
- * The sheets of an odd book that ends the level with its practice-only sheet (UNI-328): the first sheet of
- * `position.practice` (the mastered sheet nearest the end of the level, at its next attempt) that the book does not hold,
- * as the last sheet. Null when there is none, or when the book would have more than MAX_SHEETS sheets.
- */
 export function withPractice(position: Pick<ChildPosition, "practice">, chosen: readonly QueueEntry[]): QueueEntry[] | null {
   if (chosen.length % 2 === 0 || chosen.length + 1 > MAX_SHEETS) return null;
   const held = new Set(chosen.map((entry) => entry.sheetId));
@@ -142,32 +119,17 @@ export function withPractice(position: Pick<ChildPosition, "practice">, chosen: 
   return extra ? [...chosen, extra] : null;
 }
 
-/**
- * Whether a book of these sheets ends its level: its last sheet is the last sheet of the level, or it is the practice-only
- * sheet that only a book that ends its level has (UNI-328). Then the book may end on a short last day.
- */
 export const endsLevel = (last: { sheetId: string; practice: boolean } | undefined, snapshot: Pick<Snapshot, "sheets">): boolean =>
   last !== undefined && (last.practice || endsSnapshot(last.sheetId, snapshot));
 
-/**
- * The first day, from 0, whose number of sheets is wrong at `pagesPerDay` pages a day, or -1 when every day is right: cumulative targets round down to whole sheets, and the last day may have one more only so that the book has an even number of
- * sheets (product spec 7.2). A book that ends its level (`endsSnapshot`) may end on a short last day instead: a child who
- * starts late in a level has fewer sheets left than a full book. `lengths` are the sheets of each day in order. The level
- * check of each book (checks/level-check.ts) and the publish input hold a built book to this rule too.
- */
 export function wrongDay(lengths: readonly number[], pagesPerDay: number, ends = false): number {
   const count = lengths.reduce((sum, n) => sum + n, 0);
   return lengths.findIndex((n, d) => !isWholeDay(n, d === lengths.length - 1, count, pagesPerDay, d, ends));
 }
 
-/** The sheets of day `dayIndex` (from 0) at `pagesPerDay` pages a day: cumulative targets round down to whole sheets. */
 export const sheetsOfDay = (dayIndex: number, pagesPerDay: number): number =>
   Math.floor((dayIndex + 1) * pagesPerDay / 2) - Math.floor(dayIndex * pagesPerDay / 2);
 
-/**
- * Whether one day of a book of `count` sheets has the right number of sheets (`wrongDay`). `ends` says that the book ends
- * its level: then its last day may be short, and the book is still an even number of sheets.
- */
 export const isWholeDay = (sheets: number, isLast: boolean, count: number, pagesPerDay: number, dayIndex: number, ends = false): boolean => {
   const expected = sheetsOfDay(dayIndex, pagesPerDay);
   if (sheets === expected) return true;
@@ -175,34 +137,20 @@ export const isWholeDay = (sheets: number, isLast: boolean, count: number, pages
   return sheets === expected + 1 || (ends && sheets >= 1 && sheets < expected);
 };
 
-/**
- * Whether a book whose last sheet is `lastSheetId` ends its level: no sheet of the snapshot comes after it. The place of a
- * sheet in the snapshot decides it; no level is named.
- */
 export const endsSnapshot = (lastSheetId: string | undefined, snapshot: Pick<Snapshot, "sheets">): boolean =>
   lastSheetId !== undefined && [...snapshot.sheets.keys()].pop() === lastSheetId;
 
-/** The sheets of each day, from the sheets that start one (the first sheet always does). */
 export const dayLengths = (starts: readonly boolean[]): number[] =>
   starts.reduce<number[]>((days, isStart, i) => (isStart || i === 0 ? [...days, 1] : [...days.slice(0, -1), days[days.length - 1] + 1]), []);
 
-/**
- * The day of a sheet, from 1: cumulative targets round down to whole sheets. A sheet past the last day (one that makes the count
- * even) belongs to the last day.
- */
 export { dayOf } from "./physical-schedule";
 
-/** Whether a sheet starts a day: the first sheet of its day. */
 const startsDay = (index: number, pagesPerDay: number, days: number): boolean => index === 0 || dayOf(index, pagesPerDay, days) !== dayOf(index - 1, pagesPerDay, days);
 
 export interface BookDays { sheets: QueueEntry[]; days: number[]; starts: boolean[] }
 interface VolumeDays extends BookDays { volume: Volume; start: number }
 type PlanFailure = { ok: false; problems: string[] };
 
-/**
- * The queue prefix and day boundaries before the caller makes QR texts. With the `snapshot`, a book that takes the last sheet
- * of the level may end on a short last day (`endsSnapshot`).
- */
 export function planBookDays(position: ChildPosition, input: BookSize, snapshot?: Pick<Snapshot, "sheets">): ({ ok: true } & BookDays) | PlanFailure {
   const size = readBookSize(input);
   if (Array.isArray(size)) return { ok: false, problems: size };
@@ -211,11 +159,6 @@ export function planBookDays(position: ChildPosition, input: BookSize, snapshot?
   return bookDays(position, sheets as QueueEntry[], input.pagesPerDay, size.days, snapshot);
 }
 
-/**
- * The one short book of a schedule too long for one book (more than MAX_SHEETS sheets), when the sheets left in the queue
- * end the level and fit one book: every sheet of the queue, on the days of the schedule, its last day short. Null when
- * the queue does not end the level in one book of an even number of sheets: then the schedule needs two books.
- */
 export function planEndingBook(position: ChildPosition, pagesPerDay: number, days: number, snapshot: Pick<Snapshot, "sheets">): ({ ok: true } & BookDays) | PlanFailure | null {
   const problems = positionProblems(position);
   if (problems.length > 0) return { ok: false, problems };
@@ -228,10 +171,7 @@ export function planEndingBook(position: ChildPosition, pagesPerDay: number, day
   return bookDays(position, chosen, pagesPerDay, days, snapshot);
 }
 
-/** The days of the chosen sheets at `pagesPerDay` pages a day over `days` days, or the first day that is wrong. */
 function bookDays(position: ChildPosition, chosen: QueueEntry[], pagesPerDay: number, days: number, snapshot?: Pick<Snapshot, "sheets">): ({ ok: true } & BookDays) | PlanFailure {
-  // A short queue can leave fewer sheets than the days ask for: the book must still be whole days of this size, unless it
-  // takes the last sheet of the level, and then its last day may be short.
   const starts = chosen.map((_, i) => startsDay(i, pagesPerDay, days));
   const lengths = dayLengths(starts);
   const last = chosen.at(-1);
@@ -243,7 +183,6 @@ function bookDays(position: ChildPosition, chosen: QueueEntry[], pagesPerDay: nu
   return { ok: true, sheets: chosen, days: chosen.map((_, i) => dayOf(i, pagesPerDay, days)), starts };
 }
 
-/** Split one oversized schedule before assigning either book's IDs or QR texts. */
 export function planBookVolumes(position: ChildPosition, pagesPerDay: number, days: number): { ok: true; books: readonly [VolumeDays, VolumeDays] } | PlanFailure {
   const problems = positionProblems(position);
   if (problems.length > 0) return { ok: false, problems };
@@ -264,7 +203,6 @@ export function planBookVolumes(position: ChildPosition, pagesPerDay: number, da
   return { ok: true, books: [book(first, 1), book(second, 2)] };
 }
 
-/** The request of the next book, which `planBook` accepts, or every problem. */
 export function planNextBook(input: NextBookInput): NextBook {
   const scheduled = planBookDays(input.position, input, input.snapshot);
   if (!scheduled.ok) return scheduled;
@@ -289,7 +227,6 @@ export function physicalRequest(input: NextBookInput, chosen: QueueEntry[], star
     ...(input.scenario === undefined ? {} : { scenario: input.scenario }),
     ...(input.history === undefined ? {} : { history: input.history }),
   };
-  // The engine reads only a plain copy and checks frame layout rules (QR fit, spine/margin zones, marks, footer, time log), so anything `planBook` would refuse on the frame is refused here.
   const plain = plainCopy("The book", raw);
   if (!plain.ok) return plain;
   const read = readBookRequest(plain.value, input.snapshot);
@@ -306,11 +243,6 @@ export function physicalRequest(input: NextBookInput, chosen: QueueEntry[], star
 
 export type PrintedHistoryItem = Pick<BookItem, "id" | "sheetId" | "side" | "rowId" | "shape" | "question">;
 
-/**
- * The history of a child from its earlier books, oldest first: each book's question identities in printed order, the last
- * attempt of each sheet with its questions on each side in printed order, and the phrasings of word problems it read.
- * It needs only the id of each book and its items, whose ids name their sheet and attempt (`<sheet>/<attempt>/...`).
- */
 export function historyFromBooks(books: readonly { record: Pick<BuiltBook["record"], "bookId">; items: readonly PrintedHistoryItem[] }[], shapes: ShapeLibrary = SHAPES): BookHistory {
   const last = new Map<string, LastAttempt>();
   const phrasings = new Map<string, SeenPhrasing>();

@@ -2,8 +2,6 @@ import { describe, expect, it, vi } from "vitest";
 import { DecisionError, decisionClient, requestCostBound, type DecisionQuestion, type DecisionRequest } from "@/lib/decision-client";
 import { openRouterDecisionClient } from "@/lib/decision-openrouter";
 
-// The OpenRouter decision adapter with fetch faked: no network. Checks what goes to OpenRouter and what comes back.
-
 interface Sent {
   url: string;
   method: string;
@@ -13,7 +11,6 @@ interface Sent {
 
 type Reply = { status?: number; body: unknown; raw?: string } | "hang" | "network";
 
-/** A fetch that records each request and answers with the given replies, one per call (the last one repeats). */
 function fakeFetch(...replies: Reply[]) {
   const sent: Sent[] = [];
   const fetch = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
@@ -33,7 +30,6 @@ function fakeFetch(...replies: Reply[]) {
   return { fetch: fetch as unknown as typeof globalThis.fetch, sent };
 }
 
-/** A Decisions answer as OpenRouter returns it. */
 const decided = (answers: Record<string, unknown>, cost: number | null = 0.0000124) => ({
   body: { model: "typesafe/jev-1.14-20261014", answers, usage: { input_tokens: 295, output_tokens: 0, ...(cost === null ? {} : { cost }) }, id: "gen-dec-1", provider: "TypeSafe" },
 });
@@ -174,7 +170,6 @@ describe("the OpenRouter decision client (#851), fetch faked", () => {
   });
 
   it("beforeSend (#855): runs right before each attempt sends; false or a throw sends nothing and fails as cancelled", async () => {
-    // Disproved if a request reaches fetch after the caller's last check said no.
     const no = fakeFetch(decided(ALL));
     expect(await kindOf(client(no.fetch).decide(request({ beforeSend: async () => false })))).toBe("cancelled");
     expect(await kindOf(client(no.fetch).decide(request({ beforeSend: async () => { throw new Error("read failed"); } })))).toBe("cancelled");
@@ -182,7 +177,6 @@ describe("the OpenRouter decision client (#851), fetch faked", () => {
     const yes = fakeFetch(decided(ALL));
     await client(yes.fetch).decide(request({ beforeSend: async () => true }));
     expect(yes.sent).toHaveLength(1);
-    // Asked again before the retry: a "no" there stops the second attempt, with the first attempt's cost kept.
     let asks = 0;
     const retry = fakeFetch({ status: 503, body: { usage: { cost: 0.04 } } }, decided(ALL));
     const error = await client(retry.fetch).decide(request({ beforeSend: async () => ++asks === 1 })).catch((e: unknown) => e) as DecisionError;
@@ -193,7 +187,6 @@ describe("the OpenRouter decision client (#851), fetch faked", () => {
     expect(decisionClient({})).toBeNull();
     expect(decisionClient({ OPENROUTER_API_KEY: "sk-or-other", SCAN_MARKING_OPENROUTER_API_KEY: "sk-or-scan" })).toBeNull();
     expect(decisionClient({ SCAN_MARKING_OPENROUTER_API_KEY: "sk-or-d" }, undefined, { usage: { feature: "photo_check" } })?.model).toBe("typesafe/jev-1.14");
-    // One retry: two attempts, each at most the whole context of 262,144 tokens at the prompt price.
     expect(decisionClient({ SCAN_MARKING_OPENROUTER_API_KEY: "sk-or-d" }, undefined, { usage: { feature: "photo_check" } })!.maxAttempts).toBe(2);
     expect(requestCostBound(decisionClient({ SCAN_MARKING_OPENROUTER_API_KEY: "sk-or-d" }, undefined, { usage: { feature: "photo_check" } })!)).toBeCloseTo(2 * 262_144 * 0.042 / 1e6, 12);
     expect(requestCostBound(decisionClient({ SCAN_MARKING_OPENROUTER_API_KEY: "sk-or-d", DECISION_MODEL: "google/gemini-decision-1" }, undefined, { usage: { feature: "photo_check" } })!)).toBeCloseTo(2 * 262_144 * 0.1 / 1e6, 12);
@@ -207,7 +200,6 @@ describe("the OpenRouter decision client (#851), fetch faked", () => {
   });
 
   it("malformed: a choice or score answer without a probability from 0 to 1 for every option or level, or a yes/no answer without one; nothing is filled in (review finding 2)", async () => {
-    // The reviewers' input: a two-level score answer with a score and no probability map (was read as [0, 0]).
     const twoLevels = request({ questions: { level: { type: "score", instructions: "How hard?", levels: ["easy", "hard"] } } });
     expect(await kindOf(client(fakeFetch(decided({ level: { type: "score", score: 1 } })).fetch).decide(twoLevels))).toBe("malformed");
     const cases = [
@@ -224,36 +216,28 @@ describe("the OpenRouter decision client (#851), fetch faked", () => {
   });
 
   it("reports the cost of every attempt: a charged failed attempt and the retry, summed (review finding 4)", async () => {
-    // The reviewers' input: a failed attempt costing USD 0.04, then a success costing USD 0.03.
     const retried = fakeFetch({ status: 503, body: { error: { code: 503, message: "Provider returned error" }, usage: { cost: 0.04 } } }, decided(ALL, 0.03));
     const out = await client(retried.fetch).decide(request());
     expect(retried.sent).toHaveLength(2);
     expect(out.usd).toBeCloseTo(0.07, 12);
 
-    // Both attempts fail: the error carries both costs.
     const failed = fakeFetch({ status: 503, body: { usage: { cost: 0.04 } } }, { status: 503, body: { usage: { cost: 0.02 } } });
     const error = await client(failed.fetch).decide(request()).catch((e: unknown) => e);
     expect((error as DecisionError).kind).toBe("unavailable");
     expect((error as DecisionError).usd).toBeCloseTo(0.06, 12);
 
-    // A charged failed attempt, then a refused answer: the error carries both costs.
     const refused = fakeFetch({ status: 502, body: { usage: { cost: 0.04 } } }, decided({ ...ALL, team: { type: "refusal" } }, 0.01));
     const refusal = await client(refused.fetch).decide(request()).catch((e: unknown) => e);
     expect((refusal as DecisionError).kind).toBe("refused");
     expect((refusal as DecisionError).usd).toBeCloseTo(0.05, 12);
 
-    // Re-check B: an HTTP 503 with no usage.cost, then a success at USD 0.03. The first charge is unknown, not 0: the result
-    // keeps the known USD 0.03 and is marked incomplete.
     const unknownFirst = fakeFetch({ status: 503, body: {} }, decided(ALL, 0.03));
     const partial = await client(unknownFirst.fetch).decide(request());
     expect(partial).toMatchObject({ usd: 0.03, unpricedAttempts: 1, costKnown: false });
-    // A known charge, then a last attempt with no cost: also incomplete.
     const unknownLast = fakeFetch({ status: 503, body: { usage: { cost: 0.04 } } }, decided(ALL, null));
     expect(await client(unknownLast.fetch).decide(request())).toMatchObject({ usd: 0.04, unpricedAttempts: 1, costKnown: false });
-    // Two time-outs: both attempts were sent and neither gave a cost.
     const hung = await client(fakeFetch("hang").fetch, { timeout: 20 }).decide(request()).catch((e: unknown) => e);
     expect(hung).toMatchObject({ kind: "timeout", usd: null, unpricedAttempts: 2, costKnown: false });
-    // Every attempt priced: complete.
     expect(await client(fakeFetch(decided(ALL)).fetch).decide(request())).toMatchObject({ unpricedAttempts: 0, costKnown: true });
   });
 });

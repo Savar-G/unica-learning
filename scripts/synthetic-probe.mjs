@@ -16,7 +16,6 @@ try {
   const port = server.address().port;
   const reply = await fetch("http://127.0.0.1:" + port);
   assert.equal(await reply.text(), "fixture");
-  // TEST-NET-1 cannot be a real provider. Require a kernel routing failure, not an HTTP error.
   await assert.rejects(fetch("http://192.0.2.1", { signal: AbortSignal.timeout(2000) }),
     error => error.cause?.code === "ENETUNREACH");
 } finally {

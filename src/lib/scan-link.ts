@@ -4,14 +4,6 @@ import { emailConfigProblem, sendEmailOnce, type MailTransport, type SendLedger 
 import { PARENT_NOTICE_SENDER, parentNoticeEmail } from "@/lib/parent-notice-email";
 import { scanPageUrl } from "@/lib/scan-tab";
 
-// "Email me the link" on the Scan pages tab (#564, D-246): a parent on a desktop gets the page's address by email, to
-// open on the phone. The link is the address and nothing else, as in the QR code: no token, so it signs no one in; a
-// signed-out phone signs in first. It follows the sign-in link's guards (src/lib/account-server.ts): stop before any
-// write when email cannot go, the child must be the parent's own, and a few emails an hour per parent at most. The
-// limit is counted under a lock in the store, so requests sent together cannot all pass it.
-//
-// One seam: the store (Supabase in src/lib/scan-link-store.ts, in memory in src/lib/scan-link-memory.ts).
-
 export const SCAN_LINKS_PER_HOUR = 3;
 export const SCAN_LINK_WINDOW_MS = 60 * 60_000;
 
@@ -22,19 +14,15 @@ export interface ScanLinkRecipient {
 }
 
 export interface ScanLinkStore {
-  /** The parent's name and email, and the child's first name; null when the child is not this parent's. */
   recipient(parent: string, child: string): Promise<ScanLinkRecipient | null>;
-  /** Counts one email for the parent and returns its row id; null when the parent reached the hourly limit. */
   claim(parent: string, child: string): Promise<string | null>;
   sent(id: string, emailId: string): Promise<void>;
   refused(id: string, error: string): Promise<void>;
   unknown(id: string, error: string): Promise<void>;
 }
 
-/** "unsure": the email may have gone (no answer from the provider). */
 export type ScanLinkResult = "sent" | "not_found" | "too_many" | "unsure" | "failed";
 
-/** The approved one-button email (2026-12-11): the sign-in and ignore notes sit above "Open Scan pages". */
 export function scanLinkEmail({ parentName, childName, url }: { parentName: string | null; childName: string; url: string }) {
   return parentNoticeEmail({
     subject: `Take pictures of ${childName}'s workbook pages`,
@@ -54,7 +42,6 @@ export async function sendScanLink(
   { parent, child, origin }: { parent: string; child: string; origin: string },
   { transport, configProblem = emailConfigProblem }: { transport?: MailTransport; configProblem?: () => string | null } = {},
 ): Promise<ScanLinkResult> {
-  // Stop before a row is written: without the configuration the email cannot go.
   if (configProblem()) {
     console.error("[scan-link] RESEND_API_KEY or EMAIL_FROM is not set");
     return "failed";

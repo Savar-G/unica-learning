@@ -3,10 +3,6 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
-/**
- * D-200: "Run on the server with the API" on a run that waits for the Mac. One confirm (it costs API money), then the
- * server makes the run and the page shows its progress.
- */
 export function RunOnServer({ runId }: { runId: string }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);

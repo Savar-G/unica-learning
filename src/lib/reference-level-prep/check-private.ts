@@ -26,9 +26,7 @@ export interface CheckPrivateDeps {
 }
 
 interface Texts {
-  // Topic titles and page refs: private unless the reports are tracked.
   always: string[];
-  // The ladder text: private unless the ladder file is tracked.
   ladder: string[];
   raw: RawTexts;
 }
@@ -76,7 +74,6 @@ async function readTexts(opts: CheckPrivateOptions, map: TopicMapLike, problems:
   return texts;
 }
 
-// A JSON report escapes quotes, backslashes and control characters: each marker is also looked for in that form.
 function withJsonForms(markers: readonly LeakMarker[]): LeakMarker[] {
   const escaped = markers.flatMap((m) => {
     const json = JSON.stringify(m.text).slice(1, -1);
@@ -94,8 +91,6 @@ const mathHit = (key: string, lineIndex: number, isPath: boolean, confidence: Le
   isPath,
 });
 
-// Printed math in the rest of the checkout: confirmed when the same file also names a page or method that prints it,
-// heuristic otherwise (generator code and its tests use small facts of their own).
 function restMath(lines: readonly ScannedLine[], math: MathIndex, refs: readonly string[]): LeakHit[] {
   const cited = new Map<string, Set<string>>();
   for (const l of lines) {
@@ -116,7 +111,6 @@ function restMath(lines: readonly ScannedLine[], math: MathIndex, refs: readonly
   );
 }
 
-// Never print raw private marker text, raw source lines, or a file name that itself holds private text.
 const leakLine = (h: LeakHit, where: string): string => `confirmed leak (${h.category}, sha256:${h.fingerprint}, len=${h.markerLength}) ${where}`;
 
 function reportLeaks(lines: readonly ScannedLine[], markers: readonly LeakMarker[], math: MathIndex, outRel: string): { hits: LeakHit[]; problems: string[] } {
@@ -164,9 +158,7 @@ export async function checkPrivate(opts: CheckPrivateOptions, deps: CheckPrivate
 
   const { raw } = texts;
   const privateDirs = [opts.records, opts.methods, tracked ? undefined : out, ladderTracked ? undefined : ladders].filter((d): d is string => d !== undefined);
-  // The checkout outside a tracked --out holds none of the private text, and none of the titles, refs and ladder text.
   const markers = withJsonForms(markersOf(privateDirs, source, texts.always, [...texts.ladder, ...raw.texts], raw.phrases));
-  // A tracked --out holds the titles, refs and ladder text by design, but never raw text of the page and method records.
   const rawMarkers = withJsonForms(
     markersOf(privateDirs, source, [], [...raw.texts, ...(ladderTracked ? [] : texts.ladder)], raw.phrases)
       .filter((m) => m.category === "private_dir" || m.category === "private_text" || m.category === "private_phrase"),

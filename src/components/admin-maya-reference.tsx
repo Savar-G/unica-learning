@@ -3,7 +3,6 @@ import { useEffect, useRef, useState } from "react";
 import type { Room } from "livekit-client";
 import { REFERENCE_LIMIT_MS, REFERENCE_RPC, REFERENCE_TOPIC } from "@/lib/maya-workbook-speech";
 
-/** The microphone is used only for one reference. The server resolves the final transcript again. */
 export function MayaReferenceMicrophone({ childId, workbookId, available, disabled, onReference }: {
   childId: string; workbookId: string; available: boolean; disabled: boolean; onReference(text: string): void;
 }) {

@@ -68,7 +68,6 @@ describe("markAnswerV2: fraction", () => {
     expect(markAnswerV2(given, key("fraction", ["3", "4"])).ok).toBe(false);
   });
 
-  // Independent trial division, including zero. Do not share the production Euclidean algorithm.
   function simplest(n: number, d: number) {
     if (d <= 0) return false;
     for (let factor = 2; factor <= d; factor++) if (n % factor === 0 && d % factor === 0) return false;

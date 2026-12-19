@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Inside the network-isolated sandbox, provide the empty PostgreSQL service that CI supplies.
 set -euo pipefail
 : "${PG_BIN:?Run with npm run sandbox -- bash scripts/test-family-zones.sh}"
 dir=$(mktemp -d)

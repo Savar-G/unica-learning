@@ -1,6 +1,3 @@
-// The ladder reader (UNI-314): the placement engine's ladder, read from the latest frozen snapshot of each frozen level
-// in ladder order, with the snapshot versions it used pinned. Synthetic full levels are frozen with the fake renderer
-// into the memory store, then read back through the Supabase adapter over a fake PostgREST that serves the same tables.
 import { beforeAll, describe, expect, it } from "vitest";
 import { answer, DEFAULT_PLACEMENT_RULES, next, result, start, type Ladder, type PlacementState, type ServedQuestion } from "@/lib/assessment-v2";
 import { fakeRenderer } from "@/lib/workbook-v2/testing/fake-renderer";
@@ -20,7 +17,6 @@ const recs = (value: unknown) => value as Rec[];
 const levelOf = (draft: Rec) => String((draft.level as Rec).id);
 const RUN = Date.now().toString(36);
 
-/** A full level named `name`, with the builds-on links `links` (topic number to codes) in place of the fixture's. */
 function levelDraft(tag: string, name: string, links: Record<number, string[]>, change: (draft: Rec) => void = () => {}): Rec {
   const draft = named(fullLevelDraft(`${RUN}${tag}`), name);
   recs(draft.topics).forEach((topic, i) => {
@@ -43,7 +39,6 @@ async function freeze(store: BankStore, draft: Rec) {
   return frozen;
 }
 
-/** Renames a level and moves it on the ladder, as an admin edit of bank_levels would. */
 async function moveLevel(store: BankStore, levelId: string, display_name: string, position: number): Promise<void> {
   const rows = await store.readLevel(levelId);
   if (!rows.level) throw new Error(`no level ${levelId}`);
@@ -51,12 +46,6 @@ async function moveLevel(store: BankStore, levelId: string, display_name: string
   if (!written.ok) throw new Error(written.problem);
 }
 
-/**
- * Writes the level's first snapshot with the tested flags its own topics give, and no check against the other levels
- * (each other level is retired in the table for the write and put back after it, as rows written before
- * 20261204170500_bank_write_level_frozen_links_guard could be): a snapshot that a freeze before those checks could have
- * written.
- */
 async function writeUnchecked(store: MemoryBankStore, draft: Rec): Promise<void> {
   const levelId = levelOf(draft);
   const aside = [...store.tables.levels.values()].filter(({ row }) => row.id !== levelId && row.status !== "retired").map((level) => [level, level.row.status] as const);
@@ -88,10 +77,6 @@ const topicsOf = (ladder: Ladder, levelId: string) => (ladder.find((level) => le
 const topicOf = (ladder: Ladder, code: string) => ladder.flatMap((level) => level.groups.flatMap((group) => group.topics)).find((topic) => topic.id === code);
 const codes = (name: string, from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => `${name}-${from + i}`);
 
-/**
- * A scripted child who knows every level in `knows` and nothing else: the boxes it writes are the answer key's for a
- * level it knows and a wrong number for any other, and each answer is marked against the answer key.
- */
 function takeTest(input: LadderInput, grade: number, seed: number, knows: ReadonlySet<string>) {
   const boxesFor = (question: ServedQuestion): string[] => {
     const key: QuestionAnswer = input.answers[question.question.id];
@@ -110,9 +95,6 @@ function takeTest(input: LadderInput, grade: number, seed: number, knows: Readon
 }
 
 describe("readLadder on frozen synthetic levels", () => {
-  // Level 2 (position 2), Level 3 (position 3, whose topic 20 shares a test row with topic 1), and a level frozen as "4"
-  // (each level with test questions of its own)
-  // and then renamed "Calc 1" and moved to position 13. Level 5 is imported and approved but never frozen.
   const levels = {
     two: levelDraft("two", "2", { 8: ["2-7", "1-20"] }),
     three: withOwnPrompts(levelDraft("three", "3", { 8: ["3-7", "2-20"] }, (draft) => {
@@ -140,7 +122,6 @@ describe("readLadder on frozen synthetic levels", () => {
     first = readOk(await readLadder(store));
     firstCopy = structuredClone(first);
     again = readOk(await readLadder(store));
-    // Level 2 is frozen again with the rows of its last topic in the other order, after the ladder above was read.
     const reordered = structuredClone(levels.two);
     const last = recs(reordered.topics)[19];
     last.test = [...recs(last.test)].reverse();
@@ -165,7 +146,6 @@ describe("readLadder on frozen synthetic levels", () => {
     const three = first.ladder[1];
     expect(three.groups.map((group) => group.topics.map((topic) => topic.id))).toEqual([codes("3", 1, 7), codes("3", 8, 13), codes("3", 14, 20)]);
     expect(three.groups.map((group) => group.topics.filter((topic) => topic.key).map((topic) => topic.id))).toEqual([["3-7"], ["3-13"], ["3-20"]]);
-    // Every question of topic 3-1 is shared with topic 3-20, so the freeze left 3-1 untested.
     expect(topicsOf(first.ladder, ids.three).filter((topic) => !topic.tested).map((topic) => topic.id)).toEqual(["3-1"]);
     expect(topicOf(first.ladder, "3-1")?.questions).toEqual([]);
     expect(topicsOf(first.ladder, ids.calc).map((topic) => topic.id)).toEqual(codes("4", 1, 20));
@@ -183,7 +163,6 @@ describe("readLadder on frozen synthetic levels", () => {
     const questions = first.ladder.flatMap((level) => level.groups.flatMap((group) => group.topics.flatMap((topic) => topic.questions.map((q) => ({ topic, q })))));
     expect(questions.every(({ q }) => Object.keys(q).sort().join() === "id,prompt")).toBe(true);
     expect(Object.keys(first.answers).sort()).toEqual(questions.map(({ q }) => q.id).sort());
-    // Topic 3 of Level 2 has the row fact.add of the table 2: "2+5=□" asks for 7, in one box.
     const twoPlusFive = topicOf(first.ladder, "2-3")?.questions.find((q) => q.prompt === "2+5=□");
     expect(twoPlusFive && first.answers[twoPlusFive.id]).toEqual({ levelId: ids.two, topicId: "2-3", form: "number", boxes: ["7"], lowestTerms: false });
     for (const { topic, q } of questions) expect(first.answers[q.id]).toMatchObject({ topicId: topic.id });
@@ -259,7 +238,6 @@ describe("readLadder refusals", () => {
     const snapshot = freezeSnapshot(rows, name);
     const items = frozenItems(rows, name);
     if (!snapshot || !items) throw new Error("no level");
-    // A write of the working copy as it is: the write takes it, since it holds no tested flags to check.
     const written = await store.writeSnapshot({
       levelId: levelOf(draft), expected: String(rows.version), version: 1, name, frozenBy: "Test admin", minEngineVersion: "test",
       contentHash: hashOf(snapshot), manifestHash: manifestHash(items), items,

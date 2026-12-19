@@ -1,7 +1,3 @@
-// The bank import: a draft file becomes draft rows of the working copy. Every check runs before the first write. An
-// item that changed gets the next revision and goes back to draft (its approval was for the old revision); an item that
-// did not change keeps its revision and status; an item that the draft no longer has is retired, never deleted. Draft
-// files hold private content, so a file inside a git repository is refused before it is read.
 import { lstatSync, readFileSync, readlinkSync } from "node:fs";
 import { dirname, isAbsolute, join, parse, resolve } from "node:path";
 import { findGitAncestor } from "@/lib/reference-record/output-guard";
@@ -16,10 +12,8 @@ export type ImportResult =
 
 type Item = { status: BankItemStatus; revision?: number };
 
-/** What an item holds, apart from its revision and status, in a form that does not depend on the order of keys. */
 const fieldsOf = (row: object): string => canonicalJson(Object.fromEntries(Object.entries(row).filter(([key]) => key !== "status" && key !== "revision")));
 
-/** The planned rows of one kind: the ones to write, and the counts. */
 function planItems<Row extends Item>(
   current: readonly Row[],
   wanted: readonly Partial<Row>[],
@@ -41,7 +35,6 @@ function planItems<Row extends Item>(
       counts.added++;
       continue;
     }
-    // Fields that the draft does not hold (a child-facing title, say) keep the value they have.
     const merged = { ...old, ...fresh };
     if (old.status !== "retired" && fieldsOf(old) === fieldsOf(merged)) {
       counts.unchanged++;
@@ -58,14 +51,12 @@ function planItems<Row extends Item>(
   return writes;
 }
 
-/** The write that turns the current rows of a level into the rows of a draft. Pure: the same rows give the same write. */
 export function planImport(current: LevelRows, rows: DraftRows): { write: LevelWrite; counts: ImportCounts } {
   const counts: ImportCounts = { added: 0, changed: 0, unchanged: 0, retired: 0 };
   const old = current.level;
   const level = {
     ...rows.level,
     status: old?.status ?? "draft",
-    // Settings that the admin tool keeps (a mastery line, pages a day) stay; only the draft's own id and format change.
     config: { ...old?.config, ...rows.level.config },
   };
   const byId = (row: { id?: string }) => String(row.id);
@@ -83,7 +74,6 @@ export function planImport(current: LevelRows, rows: DraftRows): { write: LevelW
   };
 }
 
-/** Checks the draft, then writes it in one step. A draft with any problem writes nothing. */
 export async function importDraft(draft: unknown, store: BankStore): Promise<ImportResult> {
   const checked = checkDraft(draft);
   if (!checked.ok) return checked;
@@ -96,20 +86,18 @@ export async function importDraft(draft: unknown, store: BankStore): Promise<Imp
 
 const MAX_LINKS = 40;
 
-/** Walks ancestors of a path as written (without resolving symlinks), finding any `.git` folder or worktree `.git` file. */
 function gitAncestorUnresolved(candidate: string): string | null {
   for (let cursor = candidate; ; cursor = dirname(cursor)) {
     try {
       lstatSync(join(cursor, ".git"));
       return cursor;
     } catch {
-      // no .git entry in this ancestor
     }
     if (dirname(cursor) === cursor) return null;
   }
 }
 
-/** Resolves symbolic links step by step in POSIX order (before collapsing `..`), recording every traversed component of `path`. */
+// External (POSIX): path resolution expands symlinks component-by-component before collapsing '..', so lexical path.resolve misses symlink traversal.
 function resolveSymlinksPosix(path: string, visited: string[] = [], links = 0): string {
   const splitParts = (p: string): string[] => p.split(/[\\/]+/).filter((seg) => seg !== "" && seg !== ".");
   let current = isAbsolute(path) ? parse(path).root : resolveSymlinksPosix(process.cwd(), [], links);
@@ -153,10 +141,7 @@ function resolveSymlinksPosix(path: string, visited: string[] = [], links = 0): 
   return current;
 }
 
-/**
- * Refuses a file inside a git repository or worktree: by every ancestor of the path as written, every intermediate
- * symlink location visited during POSIX expansion (e.g. private -> repo -> private), AND the final resolved target.
- */
+// External (POSIX): resolve real symlinks before collapsing '..' to prevent symlink traversal into a git repository.
 export function assertOutsideGitRepo(filePath: string): string {
   const absolute = resolve(filePath);
   const visited: string[] = [];
@@ -174,13 +159,11 @@ export function assertOutsideGitRepo(filePath: string): string {
   return resolved;
 }
 
-/** Reads a draft file that is outside every git repository, using the validated resolved path. */
 export function readDraftFile(filePath: string): unknown {
   const safePath = assertOutsideGitRepo(filePath);
   return JSON.parse(readFileSync(safePath, "utf8"));
 }
 
-/** The import command: the file check, then the import. */
 export async function runBankImport(filePath: string, store: BankStore): Promise<ImportResult> {
   let draft: unknown;
   try {

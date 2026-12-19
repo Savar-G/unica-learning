@@ -11,7 +11,6 @@ export type HistoryState = "loading" | "ready" | "failed" | "unavailable";
 type Scope = { parent: string; child: string; books?: readonly string[] };
 type HistoryPosition = { index: number; after: string | null };
 
-/** Both entry points use one loader. A changed identity remounts before any saved results can render. */
 export function ScanHistory(props: Scope) {
   const pathname = usePathname();
   return <HistorySession key={JSON.stringify([props.parent, props.child, props.books, pathname])} {...props} />;
@@ -33,7 +32,6 @@ function HistoryRequest({ parent, child, books, status, position, onStatus, onPo
     const close = () => { live = false; controller.abort(); setListing(null); setState("unavailable"); };
     const auth = browserClient().auth.onAuthStateChange((_event, session) => { if (session?.user.id !== parent) close(); });
     const query = new URLSearchParams({ child, status }); if (after) query.set("after", after);
-    // Workbooks supplies its shipped books newest first. Finish one bounded book cursor before moving to the next.
     if (books) query.set("workbook", books[index]);
     const load = async () => {
       if (!live || running) return;
@@ -62,7 +60,6 @@ function HistoryRequest({ parent, child, books, status, position, onStatus, onPo
     onNext={() => { if (next) onPosition(next); }} onFirst={() => onPosition({ index: 0, after: null })} />;
 }
 
-/** Static Admin samples render this same presentation without mounting the loader or its effects. */
 export function ScanHistoryView({ listing = null, state, status = "all", workbookScoped = false, hasMore = Boolean(listing?.after), hasPrevious = false, onStatus, onNext, onFirst }: {
   listing?: HistoryListing | null; state: HistoryState; status?: string; workbookScoped?: boolean; hasMore?: boolean; hasPrevious?: boolean;
   onStatus?: (status: string) => void; onNext?: () => void; onFirst?: () => void;

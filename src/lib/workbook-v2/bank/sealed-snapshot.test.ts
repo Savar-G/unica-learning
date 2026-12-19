@@ -8,9 +8,6 @@ import { NATIVE_ONLY_TEMPLATE, TWO_LINE_INSTRUCTION } from "../testing/native-sa
 import { readSealedSnapshot } from "./sealed-snapshot";
 import { validateSnapshot } from "./snapshot";
 
-// The sealed read of a stored book's snapshot (workbook-v2-publish/stored-book.test.ts tests it with a native book), and
-// the rules that a new book keeps: the bank, planning and composing still refuse what only a sealed book may have.
-
 describe("a sealed snapshot", () => {
   it("is the snapshot as written: the hash and the sheets and topics of a bank snapshot read with every rule", () => {
     const sealed = readSealedSnapshot(snapshotFacts);

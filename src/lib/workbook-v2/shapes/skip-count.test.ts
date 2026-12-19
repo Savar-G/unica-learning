@@ -1,4 +1,3 @@
-// What the harness does not say of count.skip: each question has an equal chance, and each choice of blanks shows its step.
 import { describe, expect, it } from "vitest";
 import { canonicalJson, pick, seedFrom } from "../hash";
 import { skipCountRegistration } from "../testing/registrations/count-skip";

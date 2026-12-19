@@ -110,8 +110,6 @@ describe("exact earlier-sheet repeat grants", () => {
   });
 
   it("refuses ungranted B when only a required A has a grant", async () => {
-    // The first sheet prints A=2×2 and B=3×2. The second front must print A.
-    // Its back could print B or unseen C=3×3, so B still needs its own grant.
     const { source, keys, approval, grant } = fixture("required-listed");
     const [requiredA, avoidableB] = grant.occurrences;
     const publish = (occurrences: typeof grant.occurrences) => {

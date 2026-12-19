@@ -23,7 +23,6 @@ const subscription = (id: string, status: string, created: number) => ({
   items: { data: [{ current_period_end: 1_800_000_000, price: { unit_amount: 7999 } }] },
 }) as unknown as Stripe.Subscription;
 
-// The current plan page reads through this function.
 describe("the plan page's read of a family's plans", () => {
   beforeEach(() => {
     list.mockReset();

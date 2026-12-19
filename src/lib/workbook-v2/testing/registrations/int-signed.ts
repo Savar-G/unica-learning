@@ -8,13 +8,11 @@ const each = (texts: string): Rows[] => texts.split(", ").map(line);
 const signedAnswer = (value: string): Answer => ({ parts: [{ name: "answer", kind: "signed-number", value }] });
 const OPERATION: Readonly<Record<string, string>> = { "+": "add", "-": "subtract", "×": "multiply", "÷": "divide" };
 
-/** The size limit holds for a question when every one of its sized numbers is inside the range. */
 const sizeLimit = (): LimitRule => ({
   ...rangeLimit(1, 20),
   allows: (feature, limit) => Array.isArray(feature) && feature.every((n) => typeof n === "number" && n >= (limit as Range).min && n <= (limit as Range).max),
 });
 
-/** A printed number: in brackets with a minus sign when it is below 0. */
 const NUMBER = String.raw`(\(-[1-9][0-9]*\)|[1-9][0-9]*)`;
 const QUESTION = new RegExp(`^${NUMBER} ([-+×÷]) ${NUMBER}$`);
 const valueOf = (text: string) => (text.startsWith("(") ? -Number(text.slice(2, -1)) : Number(text));
@@ -39,7 +37,6 @@ function read(rows: Rows): Printed | null {
   };
 }
 
-/** The steps of a child: taking away is adding the opposite; a sum of opposite signs is a difference of sizes; a product or quotient of opposite signs is the opposite of the product of sizes. */
 function worked(a: number, sign: string, b: number, answer: string): string[] {
   const printed = `${bare(a)} ${sign} ${bare(b)}`;
   if (sign === "-") {

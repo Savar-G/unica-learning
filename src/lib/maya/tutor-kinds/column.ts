@@ -1,10 +1,3 @@
-// The column kind of the tutor core (D-345): whole-number addition and subtraction of every size, by place, with
-// trades. The first kind of the registry, moved here from tutor.ts when the interface was frozen (tutor-kind.ts); F1
-// extended it from 2 digits to every size Maya teaches (six places, to the hundred thousands): carries into a new place, trades
-// across zeros (10000 - 2001), and word problems whose text prints both numbers.
-//
-// Decimals (decimal-add, decimal-subtract) do not fit yet: the core's claim reader (tutor-math.ts) reads "2.5" as 2
-// and 5, so it refuses every true decimal equation, and the board's columns do not draw a decimal point.
 import type { OperationPackage, WorkedStep } from "@/lib/question-package";
 import { standardNumber } from "../say-check";
 import { exactValue, guardedProblems, type KindRead } from "../tutor-math";
@@ -15,38 +8,23 @@ type ColumnStep = Extract<WorkedStep, { kind: "add-column" | "subtract-column" }
 
 const isColumn = (s: WorkedStep): s is ColumnStep => s.kind === "add-column" || s.kind === "subtract-column";
 
-/** The places the board's columns draw, ones first, as the package names them. */
 const PLACE_ORDER = ["ones", "tens", "hundreds", "thousands", "ten thousands", "hundred thousands"] as const;
 type ColumnPlace = (typeof PLACE_ORDER)[number];
 const placeIndex = (place: string) => PLACE_ORDER.indexOf(place as ColumnPlace);
 const placeLeft = (place: string): ColumnPlace | null => PLACE_ORDER[placeIndex(place) + 1] ?? null;
 const placeRight = (place: string): ColumnPlace | null => (placeIndex(place) > 0 ? PLACE_ORDER[placeIndex(place) - 1] : null);
-/** One unit of a place: "ten", "hundred", "ten thousand". */
 const unitOf = (place: string) => (place === "ones" ? "one" : place.replace(/s$/, ""));
-/** A count of a place: "1 ten", "5 tens". */
 const countOf = (n: number, place: string) => `${n} ${n === 1 ? unitOf(place) : place}`;
-/** The place's value: 1, 10, 100, 1000, 10000. */
 const worth = (place: string) => 10 ** placeIndex(place);
-/** The board's column name of a place ("ten thousands" is "ten_thousands"). */
 const boardColumn = (place: string) => place.replace(/ /g, "_");
 
-/** Maya's teaching limit for whole numbers (maya-teaching/limits.ts): six places, as the board and the spoken place names. */
 const MAX_OPERAND = 999_999;
 
-/** The numbers printed in a question's text, commas taken out ("10,000" is 10000). */
 const printedNumbers = (text: string) => [...text.replace(/(\d),(?=\d{3}\b)/g, "$1").matchAll(/\d+(?:\.\d+)?/g)].map((m) => Number(m[0]));
 
-/** Words of a story that add: something gained, joined or counted together. */
 const ADD_WORDS = /\b(?:gets?|got|buys?|bought|collects?|collected|finds?|found|earns?|earned|receives?|received|joins?|joined|adds?|added|gains?|gained|wins?|won|comes?|came|arrives?|arrived|grows?|grew|more|plus|in all|altogether|total|together|both|combined|sum)\b/i;
-/** Words of a story that take away or compare: something given, used or lost, what is left, or how many more. */
 const SUBTRACT_WORDS = /\b(?:gives?|gave|given|away|sells?|sold|spends?|spent|uses?|used|eats?|ate|eaten|loses?|lost|removes?|removed|breaks?|broke|broken|takes?|took|taken|left|leftover|remains?|remaining|fewer|less|minus|difference|how (?:many|much) (?:more|fewer|less|longer|shorter|taller|older|younger|heavier|lighter|further|farther)|more than|fewer than|less than)\b/i;
 
-/**
- * Pre-launch review B, F12: a question's words must give its stored operation, or the kind does not fit (a story of 52
- * counters and 28 more, stored as 52 − 28, would teach 24). A printed sign between the two numbers must be the
- * operation's; a story must say the operation (add: something gained or counted together; subtract: something taken
- * away, what is left, or "how many more"), must not say the other one, and must print no third number.
- */
 function wordsAgree(text: string, kind: "add" | "subtract", a: number, b: number): boolean {
   const t = text.replace(/(\d),(?=\d{3}\b)/g, "$1").trim();
   const signs = [...t.matchAll(/\d\s*([+\-−–×x÷*/=])\s*[\d?]/g)].map((m) => m[1]).filter((x) => x !== "=");
@@ -54,43 +32,27 @@ function wordsAgree(text: string, kind: "add" | "subtract", a: number, b: number
   const words = t.replace(/\d+/g, " ");
   if (!/[a-z]{3,}/i.test(words)) return false;
   if (!printedNumbers(t).every((n) => n === a || n === b)) return false;
-  // Final check 2, N05: a story asks one question and ends with it ("... How many are left? Then add 28." is refused),
-  // and a subtraction story prints the number it takes from first.
   if (!t.endsWith("?") || t.indexOf("?") !== t.length - 1) return false;
   if (kind === "subtract" && !(firstAt(t, a) >= 0 && firstAt(t, a) < firstAt(t, b))) return false;
-  // "How many more points does Mia score?" compares: a subtraction. Its "more" is not a gain.
   const gains = ADD_WORDS.test(words.replace(/\bhow (?:many|much) more\b|\bmore than\b/gi, " "));
   const takes = SUBTRACT_WORDS.test(words);
   if (!(kind === "add" ? gains && !takes : takes && !gains)) return false;
   return asksResult(t, kind, a, b);
 }
 
-/** The closed question forms of an addition story: a total, or what someone has now. */
 const ADD_ASKS = [
   new RegExp(String.raw`^how many ${THING} (?:is that |are there |does ${WHO} have |do ${WHO} have )?(?:in all|altogether|in total|together)$`),
   new RegExp(String.raw`^how many ${THING} (?:does|do) ${WHO} have now$`),
-  // "they" are both of the story's people: a total.
   new RegExp(String.raw`^how many ${THING} did (?:they|both of them) ${WORD}(?: in all| altogether| together)?$`),
 ];
-/** The closed question forms of a subtraction story: what is left, or what someone has now. */
 const LEFT_ASKS = [
   new RegExp(String.raw`^how many ${THING} (?:are|is) left$`),
   new RegExp(String.raw`^how many ${THING} (?:does|do) ${WHO} have (?:left|now)$`),
 ];
-/** A subtraction story that compares: "How many more points does Ava score?". */
 const COMPARE_ASK = new RegExp(String.raw`^how many (?:more|fewer) ${THING} (?:does|do|did) ${WHO} ${WORD}$`);
-/** Words of a clause that say something was taken or given. */
 const TAKEN = /\b(?:gives?|gave|given|away|sells?|sold|spends?|spent|uses?|used|eats?|ate|eaten|loses?|lost|removes?|removed|breaks?|broke|broken|takes?|took|taken)\b/;
-/** Words of a clause that say a later or earlier moment, or the result itself. */
 const MOMENT = /\b(?:left|leftover|remains?|remaining|now|at first|before|in all|altogether|total|together)\b/;
 
-/**
- * Pre-launch check 2: the story's final question asks for the stored operation's result, in a closed form, about the
- * thing its first number counts. A subtraction's first number is what someone has (no take word and no "now" or "left"
- * in its clause) and its second number is what is taken; a comparison asks how many more the first number's person has;
- * an addition's first number is a start and its second is what is gained. "How many counters did she have at first?"
- * and "How many boxes are left?" (a group, not the things it holds) keep the controller.
- */
 function asksResult(t: string, kind: "add" | "subtract", a: number, b: number): boolean {
   const q = finalQuestion(t);
   if (q === null) return false;
@@ -106,32 +68,21 @@ function asksResult(t: string, kind: "add" | "subtract", a: number, b: number): 
   if (left) return !MOMENT.test(first) && !TAKEN.test(first) && TAKEN.test(second);
   const more = thingOf(COMPARE_ASK.exec(q));
   if (!more) return false;
-  // The person asked about is the person of the first number; neither clause takes anything.
   const who = more[2].split(" ").at(-1)!;
   return new RegExp(String.raw`\b${who}\b`).test(first) && !new RegExp(String.raw`\b${who}\b`).test(second) && !TAKEN.test(first) && !TAKEN.test(second) && !MOMENT.test(first);
 }
 
-/** Where the number `n` is first printed in `t` (commas taken out), as a whole number; -1 when it is not. */
 function firstAt(t: string, n: number): number {
   const m = new RegExp(`(?<![\\d.])${n}(?![\\d.])`).exec(t);
   return m ? m.index : -1;
 }
 
-/**
- * Final check 2, N05: a printed equation is the whole question, and it is the stored one in its order: "52 − 28 = ?"
- * for a stored 52 − 28 ("What is 52 − 28?" too). "28 − 52 = ?" and "52 − 28 = ? Then add 28." keep the controller.
- */
 function printedEquation(t: string, kind: "add" | "subtract", a: number, b: number): boolean {
   const sign = kind === "add" ? "\\+" : "[-−–]";
   const eq = new RegExp(`^(?:${a}\\s*${sign}\\s*${b}\\s*=\\s*\\?|what is ${a}\\s*${sign}\\s*${b}\\s*\\?)\\s*\\.?$`, "i");
   return eq.test(t);
 }
 
-/**
- * A whole-number addition or subtraction whose work is only its columns, to the hundred thousands, with both numbers printed
- * in its text and words that agree with its operation: the kind reads all of it. A question that hides its numbers (a
- * geometry count worked as 4 + 0) keeps the controller.
- */
 function fits(pkg: OperationPackage): boolean {
   const op = pkg.operation;
   if (op.kind !== "add" && op.kind !== "subtract") return false;
@@ -146,40 +97,25 @@ function fits(pkg: OperationPackage): boolean {
   return printed.includes(a) && printed.includes(b) && wordsAgree(pkg.text, op.kind, a, b);
 }
 
-/** One column step as the tutor sees it: the numbers worked, its result, and the trade it needs. */
 export interface TutorStep {
   id: string;
   place: string;
-  /** The numbers worked in this column after any trade (12 and 8 for the ones of 52 - 28; a carry 1, 2 and 3 for the tens of 27 + 39). */
   operands: number[];
   op: "+" | "-";
-  /** The column's result before writing (12 - 8 = 4; 7 + 9 = 16). */
   total: number;
-  /** The digit written in the answer (0 when `blank`). */
   write: number;
-  /** Subtraction: this column took 1 from the left. Addition: this column carries 1 to the left. */
   trade: boolean;
-  /** Subtraction: the top digit as printed, before the trades. */
   printedTop?: number;
-  /** Subtraction: this column gave 1 to the column on its right. */
   lent?: boolean;
-  /** Subtraction: the leftmost column is 0 after its trade, and a 0 on the left of an answer is not written. */
   blank?: boolean;
-  /** Addition: the column holds only the carried 1 and no printed digit (the new place of 78 + 56). */
   carryOnly?: boolean;
 }
 
-/**
- * Subtraction: the value a place shows between its two trades, when it both gives 1 and takes 10. A place with a digit
- * gives first (223 - 129: the tens are 2 - 1 = 1, then 11); a 0 place takes first (1002 - 4: the tens are 0 + 10 = 10,
- * then 9). Null for a place with one trade or none.
- */
 function between(st: TutorStep): { value: number; expression: string } | null {
   if (st.op !== "-" || !st.trade || !st.lent || st.printedTop === undefined) return null;
   return st.printedTop > 0 ? { value: st.printedTop - 1, expression: `${st.printedTop} − 1` } : { value: st.printedTop + 10, expression: `${st.printedTop} + 10` };
 }
 
-/** Subtraction: how a place's top after its trades is made ("2 + 10", or "2 + 10 − 1" when it also gave 1). */
 const afterTrade = (st: TutorStep) => (st.lent ? `${st.printedTop} + 10 − 1` : `${st.printedTop} + 10`);
 
 export function tutorSteps(pkg: OperationPackage): TutorStep[] {
@@ -200,27 +136,23 @@ export function tutorSteps(pkg: OperationPackage): TutorStep[] {
 const opWord = (op: "+" | "-") => (op === "+" ? "+" : "−");
 export const stepEquation = (st: TutorStep) => (st.operands.length < 2 ? `${st.total}` : `${st.operands.join(` ${opWord(st.op)} `)} = ${st.total}`);
 
-/** The places a subtraction trades through to give `st` its 10, nearest first: past every 0 to the first place with a digit. */
 function tradeChain(steps: readonly TutorStep[], st: TutorStep): TutorStep[] {
   const chain: TutorStep[] = [];
   let at = steps.indexOf(st) + 1;
   while (at < steps.length) {
     chain.push(steps[at]);
-    // A place that also took 1 from its left had 0 to give: the trade goes on past it.
     if (!(steps[at].trade && steps[at].printedTop === 0)) break;
     at++;
   }
   return chain;
 }
 
-/** Each step as plain facts for the brief, in the order a child works them. */
 function steps(pkg: OperationPackage): TutorStepFact[] {
   const all = tutorSteps(pkg);
   return all.map((st) => {
     const parts: string[] = [];
     const right = placeRight(st.place);
     if (st.op === "-") {
-      // A lent and traded place (a 0 on the way of a trade): it got 10 and gave 1.
       const passedThrough = st.lent && st.trade && st.printedTop === 0;
       if (st.trade && !passedThrough) {
         const chain = tradeChain(all, st);
@@ -230,14 +162,11 @@ function steps(pkg: OperationPackage): TutorStepFact[] {
             ? `${st.printedTop} ones is too small to take ${st.operands[1]}: trade 1 ${unitOf(from.place)} for 10 ones, so ${st.printedTop} ones become ${st.operands[0]}`
             : `${countOf(st.printedTop!, st.place)} is too small to take ${st.operands[1]}: trade 1 ${unitOf(from.place)} for 10 ${st.place}, so the ${st.place} now have ${st.operands[0]}`);
         } else {
-          // Across zeros: each 0 place has nothing to give, so the trade starts at the first place with a digit and
-          // every place on the way gets 10 and gives 1 of them on.
           const zeros = chain.slice(0, -1).map((x) => `the ${x.place}`);
           const trades = [...chain].reverse().map((x) => {
             const to = placeRight(x.place)!;
             return `1 ${unitOf(x.place)} for 10 ${to}`;
           });
-          // Each trade by name while the step stays short; a longer run names the first trade and the rule for the rest.
           parts.push(chain.length <= 4
             ? `${countOf(st.printedTop!, st.place)} is too small to take ${st.operands[1]}, and ${zeros.length === 1 ? zeros[0] : `${zeros.slice(0, -1).join(", ")} and ${zeros.at(-1)}`} ${zeros.length === 1 ? "has" : "have"} 0 to give: trade ${trades.slice(0, -1).join(", then ")} and then ${trades.at(-1)}`
             : `${countOf(st.printedTop!, st.place)} is too small to take ${st.operands[1]}, and ${zeros[0]} to ${zeros.at(-1)} have 0 to give: trade ${trades[0]}, then 1 of each 0 place for 10 of the place on its right`);
@@ -265,11 +194,9 @@ function steps(pkg: OperationPackage): TutorStepFact[] {
   });
 }
 
-/** The digits of a number by place, ones first, to `places` places. */
 const digitsOf = (x: number, places: number) => Array.from({ length: places }, (_, i) => Math.floor(x / 10 ** i) % 10);
 const fromDigits = (d: readonly number[]) => d.reduce((t, x, i) => t + x * 10 ** i, 0);
 
-/** What a number the child said means for this question: right, a known mistake, or not one of its values. */
 function numberMeaning(pkg: OperationPackage, n: number): string {
   const answer = pkg.answer.value.type === "number" ? pkg.answer.value.value : null;
   const [a, b] = pkg.operation.operands as [number, number];
@@ -278,7 +205,6 @@ function numberMeaning(pkg: OperationPackage, n: number): string {
   const meanings: string[] = [];
   const work = new Set(workValues(pkg));
   const mistake = (text: string) => {
-    // A value of the work is never a mistake, even when a wrong way of working also gives it.
     if (!work.has(n)) meanings.push(`a likely mistake: ${text}`);
   };
   for (const [i, st] of steps.entries()) {
@@ -297,8 +223,6 @@ function numberMeaning(pkg: OperationPackage, n: number): string {
   const sub = pkg.operation.kind === "subtract";
   const trades = steps.filter((st) => st.trade);
   if (sub && meanings.length === 0 && trades.length > 0) {
-    // Smaller-from-larger in every column (52 - 28 read as 36), and a trade with no 1 taken from the next place (52 - 28
-    // read as 34).
     if (n === fromDigits(da.map((x, i) => Math.abs(x - db[i])))) mistake("the smaller digit taken from the bigger one in each column, with no trade");
     if (n === fromDigits(da.map((x, i) => (x - db[i] + 10) % 10))) {
       mistake(places === 2 && trades.length === 1 && trades[0].place === "ones"
@@ -308,7 +232,6 @@ function numberMeaning(pkg: OperationPackage, n: number): string {
   }
   const carries = steps.filter((st) => st.op === "+" && st.trade);
   if (!sub && meanings.length === 0 && carries.length > 0) {
-    // Every column's own sum with no carry: each column writes its last digit, and the leftmost writes its whole sum.
     const sums = da.map((x, i) => x + db[i]);
     const forgot = sums.reduce((t, s, i) => t + (i === places - 1 ? s : s % 10) * 10 ** i, 0);
     if (n === forgot) mistake(places === 2 ? "forgot the carried 1 in the tens" : "forgot a carried 1");
@@ -321,7 +244,6 @@ function numberMeaning(pkg: OperationPackage, n: number): string {
   return "not a value of this question";
 }
 
-/** Values of the work that are never a wrong answer: each column's result, digit, top after its trades and between them. */
 function workValues(pkg: OperationPackage): number[] {
   return tutorSteps(pkg).flatMap((st) => {
     const mid = between(st);
@@ -329,7 +251,6 @@ function workValues(pkg: OperationPackage): number[] {
   });
 }
 
-/** The numbers and operations a streamed sentence may hold. */
 function streamScope(pkg: OperationPackage): { numbers: number[]; expressions: string[] } {
   const steps = tutorSteps(pkg);
   const [a, b] = pkg.operation.operands as [number, number];
@@ -355,7 +276,6 @@ function streamScope(pkg: OperationPackage): { numbers: number[]; expressions: s
   return { numbers, expressions };
 }
 
-/** The next open step's question, or the whole question when every step is done. */
 function stepQuestion(pkg: OperationPackage, done: readonly string[]): string {
   const next = tutorSteps(pkg).find((st) => !done.includes(st.id) && !st.blank);
   if (!next) {
@@ -372,13 +292,6 @@ const DRAWINGS = [
   { id: "note", does: "writes one true equation of numbers below the question (\"place\": \"12 − 8 = 4\")" },
 ];
 
-/**
- * The commands for the model's drawing requests, in order, and the keys of what they drew. `drawn`: what the call drew
- * already (never twice: the board would refuse it, and a refused board must never cost the child Maya's words).
- * "trade": the next trade (a borrow in the top row, through every 0 place on its way, or a carry above the answer).
- * "digit": an answer digit (`place`: ones to hundred thousands), with every trade it needs first. "note": a true equation
- * written beside the question.
- */
 function draw(pkg: OperationPackage, requests: readonly { offer: string; place?: string }[], drawn: readonly string[], noteId: (i: number) => string): { commands: TutorCommand[]; keys: string[] } {
   const steps = tutorSteps(pkg);
   const commands: TutorCommand[] = [];
@@ -395,7 +308,6 @@ function draw(pkg: OperationPackage, requests: readonly { offer: string; place?:
     const left = placeLeft(st.place);
     if (!left) return;
     if (st.op === "-") {
-      // The borrows from the far end of the trade first: a place with 0 has nothing to give until it gets its 10.
       for (const x of [...tradeChain(steps, st)].reverse()) {
         const to = placeRight(x.place)!;
         if (has(`trade:${to}`)) continue;
@@ -417,7 +329,6 @@ function draw(pkg: OperationPackage, requests: readonly { offer: string; place?:
       const place = (d.place ?? "").trim().toLowerCase().replace(/_/g, " ");
       const st = steps.find((x) => x.place === place && !x.blank) ?? steps.find((x) => !x.blank && !has(`digit:${x.place}`));
       if (!st) continue;
-      // Every trade and digit to the right of this column first, so the board holds the method's own order.
       for (const x of steps) {
         if (x === st) break;
         trade(x);
@@ -426,15 +337,12 @@ function draw(pkg: OperationPackage, requests: readonly { offer: string; place?:
       trade(st);
       putDigit(st);
     } else if (d.offer === "note" && d.place) {
-      // Only a whole equation of numbers, rebuilt from its values: no other text reaches the board.
       const text = noteFromEquation(d.place);
       if (text) commands.push({ op: "write", id: noteId(notes++), text, place: { below: "question" } });
     }
   }
   return { commands, keys };
 }
-
-// ---------- The kind's own claims: place quantities in the thousands and ten thousands ----------
 
 const SMALL = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen"];
 const TENS = ["twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"];
@@ -448,7 +356,6 @@ function wordNumber(word: string): number | null {
   const w = word.toLowerCase();
   if (/^\d+$/.test(w)) return Number(w);
   if (w === "a" || w === "an") return 1;
-  // Final check 10 (2026-11-15): number words go through the one standard reader.
   return standardNumber(w);
 }
 
@@ -459,31 +366,14 @@ const unitWorth = (unit: string) => {
 
 type ClaimItem = { kind: "term"; value: number; place: number | null; unit: boolean } | { kind: "op"; sign: 1 | -1 } | { kind: "rel"; negated: boolean; now: boolean } | { kind: "and" } | { kind: "other"; word?: string };
 
-/**
- * The false claims of a sentence that names a thousands, ten thousands or hundred thousands place, read again here:
- * "1 thousand is 100 hundreds", "the 0 thousands are now 10 thousands". Each side is a place quantity ("9 thousands and
- * 10 hundreds") or a number, joined by plus or minus. "is now" / "become" between two counts of one place says a trade:
- * in a subtraction a place gets 10, gives 1, or both (0 thousands become 9 thousands); in an addition it gives 10, gets
- * the carried 1, or both.
- */
 function claimProblems(pkg: OperationPackage, sentence: string): string[] {
-  // Final check 12: every refusal passes the one full-read guard (tutor-math.ts guardedProblems).
   return guardedProblems([...tradeProblems(sentence), ...relationProblems(pkg, sentence)]);
 }
 
-/** A sentence that trades or swaps: each "Q for Q" in it is a trade, and its two quantities must be worth the same. */
 const TRADE_WORD = /\b(?:trade|trades|traded|trading|regroup|regroups|regrouped|exchange|exchanged|swap|swapped|change|changed|break|breaks|broke|carry|carried)\b/i;
 const TRADE_VERB = String.raw`(?:trade|trades|traded|trading|regroup|regroups|regrouped|exchange|exchanged|swap|swapped|change|changed|break|breaks|broke|carry|carried)`;
-/**
- * A trade's two quantities: what is given right after the trade word or a list word ("trade 1 thousand for 10 hundreds,
- * then 1 hundred for 10 tens"), with an optional "from the 5 tens" between it and "for".
- */
 const TRADE_PAIR = new RegExp(String.raw`(?:\b(?:${TRADE_VERB}|then|and)|,)\s+(?:the\s+)?(${NUM})\s+(${UNIT})(?:\s+from\s+[^,.;:]*?)?\s+(?:for|into|as)\s+(${NUM})\s+(${UNIT})`, "gi");
 
-/**
- * The false trades of a sentence ("Trade 1 thousand for 100 hundreds", "trade 1 ten for 100 ones"): in a sentence with
- * a trade word, each pair of place quantities joined by "for", "into" or "as" must be worth the same. Every place.
- */
 function tradeProblems(sentence: string): KindRead[] {
   if (!TRADE_WORD.test(sentence)) return [];
   const text = sentence.replace(/(\d),(?=\d{3}\b)/g, "$1");
@@ -498,25 +388,20 @@ function tradeProblems(sentence: string): KindRead[] {
   return problems;
 }
 
-/** The relations of a sentence that names a thousands or larger place (the kind's own second read). */
 function relationProblems(pkg: OperationPackage, sentence: string): KindRead[] {
   if (!BIG.test(sentence)) return [];
   const text = sentence.replace(/[−–]/g, "-").replace(/(\d),(?=\d{3}\b)/g, "$1");
   const items: ClaimItem[] = [];
-  /** Where each item is in `text`, for the full-read guard. */
   const spans: [number, number][] = [];
   for (const m of text.matchAll(CLAIM_TOKEN)) {
     const count = items.length;
     if (m[1] && /^(?:ten|hundred)$/i.test(m[1]) && /\bthe\s+$/i.test(text.slice(0, m.index))) {
-      // "the ten thousands", "the hundred thousands": the name of a place, not a count of it.
       items.push({ kind: "other" });
     } else if (m[1]) {
       const n = wordNumber(m[1]);
       const place = unitWorth(m[2]);
-      // "and" between two place quantities joins them into one ("9 thousands and 10 hundreds").
       const prev = items.at(-1);
       const before = items.at(-2);
-      // Final check 12: every product and sum through the one shared evaluator; a value it cannot hold is unread.
       const worth = n === null ? null : exactValue([n, place], ["*"]);
       if (worth !== null && prev?.kind === "and" && before?.kind === "term" && before.unit) {
         items.pop();
@@ -536,7 +421,6 @@ function relationProblems(pkg: OperationPackage, sentence: string): KindRead[] {
       items.push({ kind: "rel", negated: /not|n't/.test(r), now: /\bnow\b|becom|became|turn/.test(r) });
     } else if (m[6]) items.push({ kind: "and" });
     else if (!(m[7]?.toLowerCase() === "the")) items.push({ kind: "other", word: m[7]?.toLowerCase() });
-    // Keep the spans in step with the items: a pushed item gets its span; a joined quantity grows the span it joined.
     const span: [number, number] = [m.index!, m.index! + m[0].length];
     if (items.length > count) spans.push(span);
     else if (items.length < count) { spans.length = items.length; if (items.length > 0) spans[items.length - 1] = [spans[items.length - 1][0], span[1]]; }
@@ -558,7 +442,6 @@ function relationProblems(pkg: OperationPackage, sentence: string): KindRead[] {
       place = null;
       next += 2;
     }
-    // Final check 12: the one shared evaluator; a side it cannot hold exactly is not read.
     const value = exactValue(values, ops);
     return value === null ? null : { value, place, unit, next };
   };
@@ -578,12 +461,8 @@ function relationProblems(pkg: OperationPackage, sentence: string): KindRead[] {
     const rel = items[left.next] as Extract<ClaimItem, { kind: "rel" }>;
     const right = side(left.next + 1);
     if (!right) { i = left.next + 1; continue; }
-    // Final check 12: a part of a longer number, an enclosing negation or scope and an unread continuation ("is seven
-    // thousand nine hundred ninety-nine", "It is not true that ...", "divided by 2") are left to the one full-read
-    // guard (claimProblems): such a claim is unread, never refused here.
     const at = spans[i][0];
     const end = spans[right.next - 1][1];
-    // Only a claim that holds a place quantity: two plain numbers are the core's to read.
     if (left.unit || right.unit) {
       const equal = left.value === right.value || (rel.now && trade(left, right));
       if (!rel.negated && !equal) problems.push({ problem: `it says ${left.value} and ${right.value} are the same`, text, at, end });
@@ -594,7 +473,6 @@ function relationProblems(pkg: OperationPackage, sentence: string): KindRead[] {
   return problems;
 }
 
-/** Short facts about how the column method is worked, for the brief. */
 function notes(pkg: OperationPackage): string[] {
   const steps = tutorSteps(pkg);
   const out: string[] = [];
@@ -605,13 +483,6 @@ function notes(pkg: OperationPackage): string[] {
   return out;
 }
 
-/**
- * B2: what each drawing needs on the board first. Subtraction: a borrow into a place needs the borrow into the place
- * it comes from when that place had 0 (a trade across zeros), and the digit on its right unless it is part of that
- * column's trade across zeros; a digit needs the borrow into its place, the borrow its
- * place gave, and the digit on its right. Addition: a carry needs its column's digit; a digit needs the carry into its
- * place and the digit on its right.
- */
 function boardNeeds(pkg: OperationPackage): Record<string, string[]> {
   const steps = tutorSteps(pkg);
   const needs: Record<string, string[]> = {};
@@ -621,8 +492,6 @@ function boardNeeds(pkg: OperationPackage): Record<string, string[]> {
     const right = at(placeRight(st.place));
     if (st.op === "-") {
       const from = at(placeLeft(st.place));
-      // A 0 place traded through on the way to the column on its right (a trade across zeros) is part of that column's
-      // trade; any other borrow is its own column's work, after the digit on its right.
       const chained = st.printedTop === 0 && !!right?.trade;
       if (st.trade) needs[`trade:${st.place}`] = [...(from && from.trade && from.printedTop === 0 ? [`trade:${from.place}`] : []), ...(chained ? [] : digit(right))];
       if (!st.blank) needs[`digit:${st.place}`] = [...(st.trade ? [`trade:${st.place}`] : []), ...(st.lent && right ? [`trade:${right.place}`] : []), ...digit(right)];
@@ -630,7 +499,6 @@ function boardNeeds(pkg: OperationPackage): Record<string, string[]> {
       if (st.trade) needs[`trade:${st.place}`] = [`digit:${st.place}`];
       if (!st.blank) needs[`digit:${st.place}`] = [...(right?.trade ? [`trade:${right.place}`] : []), ...digit(right)];
     }
-    // A step's equation note needs exactly what that step's digit needs (its trades and the earlier places).
     const text = st.operands.length > 1 ? noteFromEquation(stepEquation(st)) : null;
     if (text) needs[`note:${text}`] = [...(needs[`digit:${st.place}`] ?? [...(st.op === "-" && st.trade ? [`trade:${st.place}`] : []), ...digit(right)])];
   }
@@ -646,7 +514,6 @@ export const columnKind: TutorKind = {
   streamScope,
   stepQuestion,
   boardNeeds,
-  // A question with no trade (90 - 40) offers no trade drawing.
   drawings: (pkg) => DRAWINGS.filter((d) => d.id !== "trade" || tutorSteps(pkg).some((st) => st.trade)),
   drawingExamples: (pkg) => {
     const steps = tutorSteps(pkg);
@@ -658,8 +525,6 @@ export const columnKind: TutorKind = {
     ];
   },
   draw,
-  // The core reads the equations, the place quantities and the trades (tutor-math.ts); this kind reads the thousands
-  // and larger places again with its own trade rule (a place may get 10, give 1, or both).
   claimProblems,
   op: (pkg) => (pkg.operation.kind === "add" ? "add" : "subtract"),
   notes,

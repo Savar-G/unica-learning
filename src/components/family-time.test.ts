@@ -35,7 +35,6 @@ describe("family time hydration", () => {
     const before = host.textContent;
     expect(before).toContain(expected);
     process.env.TZ = "Asia/Tokyo";
-    // Different browser time-zone data must not trigger a second format during hydration.
     const format = vi.spyOn(Intl, "DateTimeFormat").mockImplementation(() => { throw new Error("Browser time-zone data must not be used"); });
     const errors = vi.fn();
     let root: ReturnType<typeof hydrateRoot> | undefined;

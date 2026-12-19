@@ -49,6 +49,7 @@ async function setup(mode?: "pending" | "confirmed") {
     if (table === "maya_notice_acceptances") return Response.json([{ notice_version: MAYA_NOTICE_VERSION }]);
     if (table === "maya_chat_messages") return new Response(null, { status: 200, headers: { "content-range": "*/0" } });
     if (table === "workbook_pages") return Response.json({ id: "page-four" });
+    if (table === "workbooks") return Response.json({ parent_id: f.ids.parent, child_id: f.ids.child, generator: "v1", printed_revision: null });
     if (table === "recover_maya_chat_message") { const r = recover; recover = { status: "none" }; return Response.json(r); }
     if (table === "take_maya_chat_message") {
       const args = JSON.parse(String(init?.body));

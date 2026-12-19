@@ -1,5 +1,3 @@
-// Draws in a Vercel function with the official pinned Typst program for linux x64. A function that builds books needs the
-// staged program in its bundle; no function does yet (UNI-260). Nothing here knows Next.js or the app.
 import { chmod, lstat, mkdir, mkdtemp, rename, rm, writeFile } from "node:fs/promises";
 import { dirname, join, relative, sep } from "node:path";
 import { sha256 } from "../hash";
@@ -13,12 +11,10 @@ export const VERCEL_TYPST_TARGET = "x86_64-unknown-linux-musl";
 
 const MODE = 0o755;
 
-/** Posix path relative to the repository root where the build stages the pinned linux x64 Typst binary. */
 export function bundledTypstRelPath(version: string = PINS.version, target: string = VERCEL_TYPST_TARGET): string {
   return `.workbook-v2/typst/${version}/${target}/typst`;
 }
 
-/** The files that the bundle of a function that builds books must hold (`outputFileTracingIncludes`). */
 export function workbookV2TraceFiles(pins: Pins = PINS): readonly string[] {
   return [
     `./${bundledTypstRelPath(pins.version, VERCEL_TYPST_TARGET)}`,
@@ -31,7 +27,7 @@ export function workbookV2TraceFiles(pins: Pins = PINS): readonly string[] {
   ];
 }
 
-/** The assets inside a function: its bundle can only be read, and only the temp folder can be written. */
+// External (Vercel Serverless): function bundle directories are read-only and only the temp folder is writable.
 export function vercelAssets(root: string, pins: Pins = PINS): RenderAssets {
   return {
     program: join(root, ".workbook-v2", "typst", pins.version, VERCEL_TYPST_TARGET, "typst"),
@@ -54,7 +50,6 @@ export interface StageTypstResult {
   reused: boolean;
 }
 
-/** Makes each folder between the root and the place, and refuses one that is a link or no folder: it can lead outside. */
 async function makeFolders(root: string, place: string): Promise<void> {
   let folder = root;
   for (const part of relative(root, place).split(sep)) {
@@ -64,7 +59,6 @@ async function makeFolders(root: string, place: string): Promise<void> {
   }
 }
 
-/** Downloads (if needed) via `installTypst` and stages the verified linux x64 Typst binary inside the project root. */
 export async function stageBundledTypst({ root, home, pins = PINS, download }: StageTypstInput): Promise<StageTypstResult> {
   const pin = pins.targets[VERCEL_TYPST_TARGET];
   if (!pin) throw new RenderError(`The workbook engine has no pinned Typst for ${VERCEL_TYPST_TARGET}.`);

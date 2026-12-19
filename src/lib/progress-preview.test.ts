@@ -10,13 +10,11 @@ import { curriculumFor } from "@/lib/workbook-curriculum";
 
 const BC = curriculumFor("bc")!;
 const progressPreview = createProgressPreview(true);
-// The first level of a grade: where Book 1 starts for a child working at that grade.
 const firstLevel = (g: number) => BC.levels.find((l) => l.schoolGrade === g)!.number;
 const book = (level: number): BookOne => ({
   level, pagesADay: { min: 8, max: 8 }, days: 10, minutes: 25, main: [], review: [], warmUp: [],
   challenge: { harder: true, twoWays: true, showWhatYouKnow: true }, next: { grade: 1, titles: [] }, then: null, covers: {}, later: [], mix: [],
 });
-// Leah, Grade 3, tested on 2026-11-11 in Vancouver.
 const view = (working: Level, grade: Level, start = firstLevel(working), extra: Partial<ReportView> = {}): ReportView => {
   const base = sampleReportView();
   return {
@@ -44,7 +42,6 @@ it("returns null with the goal panel off, even for a report that would have a pr
 describe("progressPreview with the panel enabled", () => {
   it("counts every planned book from the start level to the goal grade, a book every 2 weeks from 5 weeks after the test", () => {
     const p = progressPreview(view(1, 3))!;
-    // Grades 1 and 2 hold 10 books each; Book 1 starts on 16 December 2026; 20 books later is 22 September 2027.
     expect(p.books).toHaveLength(20);
     expect(p.goal).toBe(3);
     expect(p.goalMonth).toBe("September 2027");
@@ -86,7 +83,6 @@ describe("progressPreview with the panel enabled", () => {
   });
 
   it("puts the start year on a grade's first month when the grade crosses a new year", () => {
-    // Tested 2026-08-20: Book 1 on 2026-09-24; grade 1 runs 10 books, to mid-February 2027.
     const p = progressPreview(view(1, 3, firstLevel(1), { completedAt: "2026-08-20T20:00:00Z" }))!;
     expect(p.stages[0].months).toBe("Sep 2026 to Feb 2027");
     expect(p.stages[1].months).toMatch(/^Feb to \w{3} 2027$/);
@@ -121,7 +117,6 @@ describe("the book budget the count rests on", () => {
     expect(BC.levels.reduce((n, l) => n + l.workbooks, 0)).toBe(120);
   });
   it("counts a book for every planned workbook of a child the planner starts below the working grade", () => {
-    // Working at grade 3 but started at the first grade 1 level (rules P2 and P3): grades 1 to 4 are counted, 10 + 10 + 12 + 12.
     expect(progressPreview(view(3, 3, firstLevel(1)))!.books).toHaveLength(44);
   });
 });

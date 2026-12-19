@@ -8,7 +8,6 @@ import { roleAdvanceWidth } from "./text-width";
 
 interface DayHeading { heading: Region; title: TextInk }
 
-/** The title on a day start close enough to the available width that the actual drawing decides its layout. */
 export function measuredDayHeading(page: PageModel): DayHeading | null {
   if (!page.captures.some(capture => capture.kind === "time-log")) return null;
   const heading = page.regions.find(region => region.role === "heading");
@@ -18,7 +17,6 @@ export function measuredDayHeading(page: PageModel): DayHeading | null {
   return { heading, title: { ...title, text: page.topicTitle } };
 }
 
-/** Rank the fitting breaks by their actual widths in the bundled print font. */
 export async function fitDrawnDayHeadings(renderer: Renderer, pages: readonly PageModel[]): Promise<readonly PageModel[]> {
   const candidates = pages.map(measuredDayHeading);
   const source = candidates.find(candidate => candidate !== null);
@@ -47,7 +45,6 @@ export async function fitDrawnDayHeadings(renderer: Renderer, pages: readonly Pa
     const room = title.rect.w + EPSILON;
     const overflows = width(title.text) > room;
     const lines = overflows ? bestDayTitleSplit(title.text, room, width) : null;
-    // Preserve the drawing check's ordinary width diagnostic when no split fits.
     if (overflows && !lines) return page;
     const [code, ...shown] = heading.ink;
     const texts = lines ?? [title.text];

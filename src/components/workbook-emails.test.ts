@@ -82,7 +82,6 @@ it.each(["ready", "dispatch"] as const)("permits a busy %s retry only after refr
   await act(async () => root.render(createElement(WorkbookEmails, { ...props, records })));
   await click(action); await click(confirm);
   expect(button(action).disabled).toBe(true);
-  // The failed row from before the busy response is insufficient evidence for a retry.
   await act(async () => root.render(createElement(WorkbookEmails, { ...props, records })));
   expect(button(action).disabled).toBe(true);
   for (const status of ["sending", "unknown", "sent"] as const) {
@@ -95,7 +94,6 @@ it.each(["ready", "dispatch"] as const)("permits a busy %s retry only after refr
   await click(action); await click(confirm);
   expect(f.fetch).toHaveBeenCalledTimes(2);
   expect(button(action).disabled).toBe(true);
-  // A confirmed send stays held even if an older failed snapshot arrives afterward.
   await act(async () => root.render(createElement(WorkbookEmails, { ...props, records: [{ ...row }] })));
   expect(button(action).disabled).toBe(true);
 });

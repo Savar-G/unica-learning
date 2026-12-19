@@ -262,7 +262,7 @@ describe("validateReferenceRecord", () => {
     (page.sections[0].items[0].responses[0] as unknown as Record<string, unknown>).position =
       "margin";
     (page as unknown as Record<string, unknown>).score_bands = [[0, 0], [1, 2]];
-    page.sections[0].items[1].form = null; // invalid because expr is not null
+    page.sections[0].items[1].form = null;
     (page.sections[0].scaffolds as unknown[]) = [{ kind: "custom_hint", applies_to: [1] }];
 
     const res = validateReferenceRecord(page);
@@ -307,7 +307,7 @@ describe("validateReferenceRecord", () => {
     const contents = makeValidContents();
     contents.source_ref = "demo:Z:1a";
     contents.topics[0].sheets = [10, 5];
-    contents.topics[1].n = 1; // not strictly ascending
+    contents.topics[1].n = 1;
     const res = validateReferenceRecord(contents);
     expect(res.ok).toBe(false);
     if (!res.ok) {
@@ -391,7 +391,6 @@ describe("validateReferenceRecord", () => {
     }
     expect(validateReferenceRecord(valid)).toEqual({ ok: true, record: valid });
 
-    // Whole steps list may be unclear or empty
     const unclearSteps = makeValidPage();
     if (Array.isArray(unclearSteps.examples)) {
       unclearSteps.examples[0].steps = "unclear";
@@ -399,16 +398,15 @@ describe("validateReferenceRecord", () => {
     }
     expect(validateReferenceRecord(unclearSteps).ok).toBe(true);
 
-    // Invalid step numbering, missing shows_other on other, forbidden shows_other on non-other, bad mark.step, missing mark.description on other
     const bad = makeValidPage();
     if (Array.isArray(bad.examples)) {
       (bad.examples[0] as unknown as Record<string, unknown>).steps = [
-        { n: 2, shows: "other", printed: "10" }, // n must start at 1, missing shows_other
-        { n: 3, shows: "carry", shows_other: "extra", printed: "1" }, // shows_other not allowed unless other
+        { n: 2, shows: "other", printed: "10" },
+        { n: 3, shows: "carry", shows_other: "extra", printed: "1" },
       ];
       (bad.examples[0] as unknown as Record<string, unknown>).marks = [
-        { kind: "arrow", step: 99 }, // step 99 does not exist
-        { kind: "other", step: 2 }, // missing description
+        { kind: "arrow", step: 99 },
+        { kind: "other", step: 2 },
       ];
     }
     const badRes = validateReferenceRecord(bad);
@@ -521,7 +519,6 @@ describe("validateReferenceRecord", () => {
         (n) => {
           const itemOk = errorPaths(withItemN(n)).length === 0;
           const topicOk = errorPaths(withTopicN(n)).length === 0;
-          // Item 1 and topic 1 hold number 1 already.
           const expected = Number.isSafeInteger(n) && n >= 2;
           expect([itemOk, topicOk]).toEqual([expected, expected]);
           if (expected) expect(String(n)).toMatch(/^[1-9]\d*$/);

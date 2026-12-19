@@ -7,7 +7,6 @@ describe("hosted account email templates", () => {
     for (const kind of ["confirmation", "magic_link"] as const) {
       const email = authEmail(kind);
       expect(email.html).toContain("{{ .Token }}");
-      // The placement test asks for these codes too, so neither email names one page.
       expect(email.html).toContain("Enter your code on the page where you asked for it.");
       expect(email.html).not.toMatch(/sign-?(up|in) page/i);
       expect(email.html).not.toMatch(/ConfirmationURL|TokenHash|RedirectTo/);

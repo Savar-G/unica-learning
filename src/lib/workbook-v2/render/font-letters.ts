@@ -1,8 +1,3 @@
-// The letters a font file can print: the code points its Unicode character maps (the cmap table, formats 4 and 12) send to
-// a glyph other than the empty glyph 0. The cover checks each of its texts against the font of its role with these, so a
-// letter that the pinned font lacks is refused in plain words instead of printing as nothing. Pure.
-
-/** The code points with a glyph in a TrueType or OpenType font, read from its Unicode cmap subtables. */
 export function fontLetters(bytes: Uint8Array): Set<number> {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const tag = (at: number) => String.fromCharCode(...bytes.subarray(at, at + 4));
@@ -13,7 +8,7 @@ export function fontLetters(bytes: Uint8Array): Set<number> {
   for (let i = 0; i < view.getUint16(cmap + 2); i++) {
     const platform = view.getUint16(cmap + 4 + 8 * i);
     const encoding = view.getUint16(cmap + 4 + 8 * i + 2);
-    // Unicode subtables only: platform 0, or Windows (3) with Unicode BMP (1) or full Unicode (10).
+    // External (OpenType spec): Unicode cmap subtables use platform ID 0 (Unicode) or 3 (Windows) with encoding ID 1 (BMP) or 10 (Full Unicode).
     if (!(platform === 0 || (platform === 3 && (encoding === 1 || encoding === 10)))) continue;
     const sub = cmap + view.getUint32(cmap + 4 + 8 * i + 4);
     const format = view.getUint16(sub);

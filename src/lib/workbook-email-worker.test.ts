@@ -168,7 +168,6 @@ describe("welcome queue progress during family deletion", () => {
   });
 });
 
-/** Two queued welcomes: one for a family marked in public.test_accounts (#804), one for a real family. */
 function testFamilyQueue() {
   const entries = [
     { card: "test-card", parent: "test-parent", sent: false },
@@ -190,7 +189,6 @@ function testFamilyQueue() {
       const left = /^not\.in\.\((.*)\)$/.exec(u.searchParams.get("parent_id") ?? "");
       if (u.pathname.endsWith("/card_setups") && method === "PATCH") return json(null);
       if (u.pathname.endsWith("/card_setups") && u.searchParams.has("workbook_welcome_enabled")) {
-        // Cards whose Checkout tab closed: one on the test family, one on the real family.
         const unsaved = [{ id: "test-unsaved", parent: "test-parent" }, { id: "real-unsaved", parent: "real-parent" }];
         return json(unsaved.filter((c) => !left || !left[1].split(",").includes(c.parent)).map((c) => ({ id: c.id, stripe_customer_id: `cus_${c.id}` })));
       }

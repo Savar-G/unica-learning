@@ -1,15 +1,3 @@
-// Missing numbers in Maya's calls (Wave A): a printed "a × ? = c", "? × a = c" or "a − ? = c" turned into the
-// operation that finds the ? (the framing step), then that operation's own worked steps. Code computes every step from
-// the printed equation alone, and Maya's package check (mayaPackageCheck) computes them again here, so a stored or
-// edited package cannot change them:
-// - a known factor with 1 or 2 digits divides: 30 × ? = 16200 is 16200 ÷ 30; a factor that ends in zeros first drops
-//   them from both numbers (16200 ÷ 30 is 1620 ÷ 3), then long division;
-// - a known factor with 3 digits (244 × ? = 1464) is found by trying numbers (trial-factor.ts), never by long division
-//   by 244; only a one-digit missing factor;
-// - a missing number taken away subtracts: 13000 − ? = 3000 is 13000 − 3000.
-// The framing and zeros steps are Maya's to say (the easier example works them; on the child's question she says them
-// with the first step's invite and with "Now you try yours"); the child's work steps start after them (teachSteps).
-// Pure TypeScript: no clock, network or randomness.
 import {
   checkQuestionPackage, workedSteps,
   type MissingNumberStep, type Operation, type OperationLimits, type PackageCheck, type QuestionPackage, type WorkedStep,
@@ -20,14 +8,10 @@ import { trialStep, type TrialStep } from "./trial-factor";
 
 export type FrameStep = Extract<MissingNumberStep, { kind: "missing-frame" }>;
 export type ZerosStep = Extract<MissingNumberStep, { kind: "drop-zeros" }>;
-/** The printed equation: its sign, the known number, where the ? is, and the number after "=". */
 export type Printed = Pick<FrameStep, "sign" | "known" | "unknownFirst" | "total">;
-/** How the missing number is found: divide, drop zeros then divide, try numbers, or subtract. */
 export type MissingMethod = "divide" | "zeros" | "try" | "subtract";
 
-/** The largest printed number a missing-number question may have (six columns, as Maya's board names them). */
 export const MISSING_MAX = 999_999;
-/** The largest divisor long division takes here; a bigger known factor (after its zeros) is found by trying. */
 const LONG_DIVISOR_MAX = 99;
 
 export interface MissingWork {
@@ -40,11 +24,6 @@ export interface MissingWork {
 const isWhole = (n: unknown): n is number => Number.isSafeInteger(n) && (n as number) >= 0 && (n as number) <= MISSING_MAX;
 const trailingZeros = (n: number) => { let k = 0; while (n > 0 && n % 10 === 0) { n /= 10; k++; } return k; };
 
-/**
- * The method, the answer, the operation and the worked steps (framing step first, result last) for a printed missing
- * number, or null when Maya has no method for it: a fraction or remainder answer, a number above MISSING_MAX, "? − a",
- * a 3-digit known factor with a missing factor above 9, or a 3-digit known factor that ends in zeros.
- */
 export function missingWork(p: Printed): MissingWork | null {
   if (!isWhole(p.known) || !isWhole(p.total) || typeof p.unknownFirst !== "boolean") return null;
   if (p.sign === "×") {
@@ -70,7 +49,6 @@ export function missingWork(p: Printed): MissingWork | null {
   return null;
 }
 
-/** The printed equation's closed forms: digits only (no sign, comma or leading zero), one space around each sign. */
 const NUMBER = "(0|[1-9]\\d{0,5})";
 const FORMS: readonly [RegExp, (m: RegExpExecArray) => Printed][] = [
   [new RegExp(`^${NUMBER} × \\? = ${NUMBER}$`), (m) => ({ sign: "×", known: Number(m[1]), unknownFirst: false, total: Number(m[2]) })],
@@ -78,7 +56,6 @@ const FORMS: readonly [RegExp, (m: RegExpExecArray) => Printed][] = [
   [new RegExp(`^${NUMBER} − \\? = ${NUMBER}$`), (m) => ({ sign: "−", known: Number(m[1]), unknownFirst: false, total: Number(m[2]) })],
 ];
 
-/** The printed missing number of a question text, by an exact form only; null for any other text. */
 export function readPrinted(text: string): Printed | null {
   for (const [form, build] of FORMS) {
     const m = form.exec(text);
@@ -87,13 +64,11 @@ export function readPrinted(text: string): Printed | null {
   return null;
 }
 
-/** The framing step a package's (or easier example's) steps start with, or null. */
 export function frameOf(steps: unknown): FrameStep | null {
   const first = Array.isArray(steps) ? steps[0] : null;
   return typeof first === "object" && first !== null && (first as { kind?: unknown }).kind === "missing-frame" ? first as FrameStep : null;
 }
 
-/** Plain data equal at every depth, whatever the key order. */
 function same(a: unknown, b: unknown): boolean {
   if (a === b) return true;
   if (typeof a !== "object" || typeof b !== "object" || a === null || b === null || Array.isArray(a) !== Array.isArray(b)) return false;
@@ -102,7 +77,6 @@ function same(a: unknown, b: unknown): boolean {
   return ka.length === kb.length && ka.every((k) => same((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k]));
 }
 
-/** Why a part's text, operation and steps are not the missing number code computes from its frame, or its method. */
 function partProblem(text: unknown, operation: unknown, steps: unknown, what: string): { problem: string } | { method: MissingMethod } {
   const frame = frameOf(steps);
   if (!frame) return { problem: `${what} has no framing step` };
@@ -113,16 +87,9 @@ function partProblem(text: unknown, operation: unknown, steps: unknown, what: st
   return { method: work.method };
 }
 
-/** The package's steps start with a framing step: Maya's check computes them (checkMissingNumber). */
 export const isMissingNumber = (raw: unknown): boolean =>
   typeof raw === "object" && raw !== null && frameOf((raw as { steps?: unknown }).steps) !== null;
 
-/**
- * Maya's check of a missing-number package, or null for any other package (the default check applies). The question's
- * and the easier example's framing steps, operation and steps must be what code computes from their printed equations,
- * with the same method; then the package, with its operation's plain worked steps in their place, must pass the
- * default check under `limits` (its answer, wrong answers, smaller easier example and item).
- */
 export function checkMissingNumber(raw: unknown, limits?: OperationLimits): PackageCheck | null {
   if (!isMissingNumber(raw)) return null;
   const p = raw as Record<string, unknown>;
@@ -142,15 +109,8 @@ export function checkMissingNumber(raw: unknown, limits?: OperationLimits): Pack
   return check.status === "not-checked" ? { ...check, package: raw as QuestionPackage } : check;
 }
 
-/**
- * The expressions a child may say about a missing-number step without leaving the question (scope.ts): each try of
- * a try step (236 × 7) and its estimate with the rounded factor (200 × 7, 1416 ÷ 200), the framing's own operation
- * (1620 ÷ 30) and its checks (30 × 54; 9000 − 6000 and 6000 + 3000), and a zeros step's division (162 ÷ 3). Every number
- * is the checked step's.
- */
 export function missingScope(st: WorkedStep): ["add" | "multiply" | "divide" | "subtract", number[]][] {
   switch (st.kind) {
-    // Each try, and the H2 estimate with the rounded factor ("200 times 7 is 1400.", "1416 divided by 200 is 7.").
     case "try-factor":
       return [
         ...st.tries.map((t): ["multiply", number[]] => ["multiply", [st.factor, t.value]]),
@@ -172,18 +132,15 @@ export function missingScope(st: WorkedStep): ["add" | "multiply" | "divide" | "
   }
 }
 
-/** What a framed package's lines say: its printed equation, the operation that finds the ?, and the zeros or the try. */
 export interface FramedLines {
   printed: string;
   inverse: string;
-  /** Why that operation finds the ?: "30 times the missing number makes 1620", from the printed equation. */
   reason: string;
   method: MissingMethod;
   zeros: ZerosStep | null;
   trial: TrialStep | null;
 }
 
-/** The lines' view of a checked framed package's steps, or null for any other. */
 export function framedLines(steps: readonly WorkedStep[]): FramedLines | null {
   const frame = frameOf(steps);
   const work = frame ? missingWork(frame) : null;
@@ -193,16 +150,12 @@ export function framedLines(steps: readonly WorkedStep[]): FramedLines | null {
   return { printed: printedEquation(frame), inverse: inverseText(frame), reason: reasonText(frame), method: work.method, zeros, trial };
 }
 
-/** The printed equation in words, the reason for the framing: "30 times the missing number makes 1620". */
 function reasonText(f: FrameStep): string {
   if (f.sign === "−") return `${f.known} take away the missing number is ${f.total}`;
   return f.unknownFirst ? `The missing number times ${f.known} makes ${f.total}` : `${f.known} times the missing number makes ${f.total}`;
 }
 
-/** The wordings of the framing lines (lines.ts merges them into its TEMPLATES). Pending Savar's approval (D-202). */
 export const MISSING_TEMPLATES = {
-  // Each framing line says why first ({reason}: "30 times the missing number makes 1620"), so a child who asks why
-  // Maya divides hears it in code's words. {Reason} is the same words with a capital.
   "invite.frame": [
     "{Reason}. So the missing number is {inverse}. Let's start with {where}. What can you do there?",
     "{Reason}. To find the missing number, work out {inverse}. Let's look at {where} first.",
@@ -227,7 +180,6 @@ export const MISSING_TEMPLATES = {
     "{Reason}. We find it with {inverse}. Choose a number. Then multiply it by {factor}.",
     "The missing number is {inverse}. Try a number for it.",
   ],
-  // A child's question about the first step (J06): code's answer, from the printed equation. Pending D-202.
   "frame.why": [
     "{Reason}. That is why we work out {inverse}.",
     "{Reason}. So {inverse} gives the missing number.",
@@ -242,7 +194,6 @@ export const MISSING_TEMPLATES = {
     "We try numbers because multiplying is easier than dividing by {factor}. Each try shows if we need bigger or smaller.",
     "{Reason}. A try times {factor} shows if the number is too big or too small.",
   ],
-  // The child said the operation that finds the ? first (J06): acknowledged once, with no framing of Maya's own.
   "invite.frame.heard": [
     "Yes! The missing number is {inverse}. Let's start with {where}. What can you do there?",
     "That's right: {inverse}. Let's look at {where} first.",
@@ -267,7 +218,6 @@ export const MISSING_TEMPLATES = {
     "Yes! We work out {inverse}. Choose a number. Then multiply it by {factor}.",
     "Yes! The missing number is {inverse}. Try a number for it.",
   ],
-  // Maya said the framing already: only the zeros, never the framing again.
   "invite.zeros": [
     "Take {zeros} off both numbers. That gives {reduced}. Let's start with {where}.",
     "Take {zeros} off both numbers. Now it's {reduced}. Start with {where}.",
@@ -286,13 +236,6 @@ export const MISSING_TEMPLATES = {
 
 export type MissingKey = keyof typeof MISSING_TEMPLATES;
 
-/**
- * Where the framing stands in the call (J06: never repeat what was said):
- * - "due": nobody said it yet. The first step's invite frames, and every later hint of that step starts with it.
- * - "heard": the child said the operation that finds the ? ("I do 1620 divided by 30."; saysInverse) before Maya did.
- *   Maya acknowledges it and goes on, with no reason or framing of her own.
- * - "done": Maya said it (one of her turns holds its operation). The invite goes on from there.
- */
 export type FrameState = "due" | "heard" | "done";
 
 export function frameState(steps: readonly WorkedStep[], maya: readonly string[], child: readonly string[]): FrameState {
@@ -302,14 +245,8 @@ export function frameState(steps: readonly WorkedStep[], maya: readonly string[]
   return child.some((t) => saysInverse(frame, t)) ? "heard" : "due";
 }
 
-/** Words a child may say before the operation, when the whole turn is that operation ("I do 1620 divided by 30."). */
 const INVERSE_LEADS = /^(?:(?:so|then|okay|ok|um)\s+)?(?:(?:i|we|you)\s+(?:do|would do|can do|need to do|have to do|work out)\s+|it's\s+|do\s+)?/;
 
-/**
- * The child's whole turn says the framing's operation, exactly its numbers in its order (1620 ÷ 30, 9000 − 3000), in
- * digits or words, alone or after an allowed lead ("I do", "We do", "It's"), with or without its result. An allow-list
- * over the whole turn (wholeTurn): a question, another sentence or other words say nothing.
- */
 export function saysInverse(frame: FrameStep, text: string): boolean {
   const body = wholeTurn(text);
   if (body === null) return false;
@@ -320,28 +257,17 @@ export function saysInverse(frame: FrameStep, text: string): boolean {
     && e.operands[0].type === "number" && e.operands[0].value === frame.from && e.operands[1].type === "number" && e.operands[1].value === frame.by;
 }
 
-/**
- * The lead said before each hint of the first step after its invite (H1 to H3): the framing while it is due ("The
- * missing number is 1620 ÷ 30. That is 162 ÷ 3."), its acknowledgement once the child said it ("Yes! The missing
- * number is 1620 ÷ 30."), and nothing once Maya said it.
- */
 export function frameLead(f: FramedLines, state: FrameState): string | null {
   if (state === "done") return null;
   const zeros = f.zeros ? ` That is ${reducedText(f.zeros)}.` : "";
   return state === "heard" ? `Yes! The missing number is ${f.inverse}.${zeros}` : `The missing number is ${f.inverse}.${zeros}`;
 }
 
-/** Why the first step does what it does (step.why), for "Why do I divide?" or "Why do I try numbers?". */
 export function frameWhy(f: FramedLines): { key: MissingKey; vars: Record<string, string | number> } {
   const Reason = f.reason[0].toUpperCase() + f.reason.slice(1);
   return f.trial ? { key: "trial.why", vars: { factor: f.trial.factor, Reason } } : { key: "frame.why", vars: { Reason, reason: f.reason, inverse: f.inverse } };
 }
 
-/**
- * The invite of the first work step of a framed question, H0, by where the framing stands: the framing with its reason
- * (due), the child's operation acknowledged (heard), or only what comes next (done: the zeros, or null for the step's
- * own invite).
- */
 export function frameInvite(f: FramedLines, where: string, state: FrameState = "due"): { key: MissingKey; vars: Record<string, string | number> } | null {
   const why = { Reason: f.reason[0].toUpperCase() + f.reason.slice(1), inverse: f.inverse };
   const zeros = f.zeros ? { zeros: zerosText(f.zeros.zeros), reduced: reducedText(f.zeros) } : null;

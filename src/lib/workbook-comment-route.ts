@@ -7,11 +7,9 @@ export interface CommentPage {
   questions: readonly { number: number; package: QuestionPackage | null }[];
 }
 
-/** The SQL admission function uses this same bounded expression. Unknown page kinds stay out of the writer. */
 export const LAYOUT_COMMENT_PATTERN = "(^|[^a-z])(cover|capitals?|uppercase|lowercase|capitalization|personalization|personalisation|layout|templates?|spacing|white space|whitespace|space|room|crammed|gaps?|margins?|fonts?|type size|headings?|headers?|footers?|instructions?|scan instructions|scan text|website|web address|show your work|show work|work shown|box(es)?|page ids?|qr codes?|what['’]?s going on|twice)([^a-z]|$)";
 const layoutWords = new RegExp(LAYOUT_COMMENT_PATTERN);
 
-/** Routing is a capability check, not a promise that a free-text request has been resolved. */
 export function workbookCommentRoute(page: CommentPage | null | undefined, note: string, requested?: CommentRoute): CommentRoute {
   if (page?.content?.kind !== "day" || requested === "layout") return "layout";
   return layoutWords.test(note.toLowerCase().replace(/\s+/g, " ")) ? "layout" : "question";
@@ -23,7 +21,6 @@ const task = (p: QuestionPackage | null) => p ? {
   wrongAnswers: p.wrongAnswers, easierExample: p.easierExample,
 } : null;
 
-/** Ignore attempt bookkeeping and authorship labels when deciding whether an edit changed its target. */
 export function workbookCommentChanged(before: CommentPage, after: CommentPage, question: number | null): boolean {
   const target = (page: CommentPage) => page.questions.filter(q => question === null || q.number === question)
     .map(q => ({ number: q.number, task: task(q.package) })).sort((a, b) => a.number - b.number);

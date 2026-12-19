@@ -1,7 +1,4 @@
 /* eslint-disable @typescript-eslint/no-require-imports -- standalone, like report_checkout_acceptance.cjs */
-// Run with node on a disposable PostgreSQL cluster (LC_ALL=C). No connection URL is used.
-// This fixture loads the real attempt table, the Workbook 1 plan migration and the preview migration. All writes occur
-// in this process's cluster and are discarded after the checks.
 const assert = require("node:assert/strict");
 const { randomUUID } = require("node:crypto");
 const { mkdtempSync, readFileSync, rmSync } = require("node:fs");
@@ -73,20 +70,17 @@ async function run() {
     "select id, input_key, failed_at, superseded_at from report_workbook_previews where attempt_id=$1 order by queued_at", [attempt]).then((r) => r.rows);
   const admissions = (f) => read("select count(*)::int as value from report_workbook_preview_admissions where parent_id=$1", [f.parent]);
 
-  // Indexes for the attempt and child cascades.
   const indexes = (await db.query("select indexdef from pg_indexes where tablename='report_workbook_previews'")).rows.map((r) => r.indexdef);
   assert(indexes.some((d) => /\(attempt_id\)$/.test(d) && !/UNIQUE|WHERE/.test(d)), "plain attempt index");
   assert(indexes.some((d) => /\(child_id\)$/.test(d)), "plain child index");
   console.log("PASS plain attempt and child indexes exist");
 
-  // The parent lock is taken first: a family that is being deleted is refused before the attempt row is touched.
   const deleting = await family();
   const deletingAttempt = await attemptFor(deleting);
   await db.query("update parents set deletion_requested_at = now() where id = $1", [deleting.parent]);
   await assert.rejects(queue(deleting, deletingAttempt), /family is being deleted/);
   console.log("PASS a family being deleted cannot queue a preview");
 
-  // A retry after a failed set waits out the delay, then takes a new row without using a new quota slot.
   const f = await family();
   const a = await attemptFor(f);
   const other = await connect();
@@ -108,18 +102,15 @@ async function run() {
   assert(after.find((r) => r.id === first).superseded_at, "the failed row is superseded");
   assert.equal(after.find((r) => r.id === retry).superseded_at, null);
   assert.equal(await admissions(f), 1, "a retry for an attempt that had a preview adds no admission");
-  // The claim works on the new row and refuses the failed one.
   assert.equal(await read("select claim_report_workbook_preview($1) as value", [first]), null);
   assert(await read("select claim_report_workbook_preview($1) as value", [retry]));
   console.log("PASS a failed set is retried on a new row and the old one is superseded");
 
-  // New input for the same attempt (a new snapshot or engine) uses no slot.
   const changed = await queue(f, a, "input-2");
   assert(changed && changed !== retry);
   assert.equal(await admissions(f), 1);
   console.log("PASS a new input for an attempt does not use another slot");
 
-  // The limit counts first previews per attempt: a fourth attempt is refused, earlier attempts still work.
   const attempts = [a];
   for (let i = 0; i < 2; i++) { const next = await attemptFor(f); attempts.push(next); assert(await queue(f, next)); }
   assert.equal(await admissions(f), 3);
@@ -129,7 +120,6 @@ async function run() {
   assert.equal(await admissions(f), 3);
   console.log("PASS the limit counts attempts, not inputs or retries");
 
-  // A deleted attempt keeps its admission, so deleting and retaking cannot reset the limit.
   await db.query("delete from assessment_v2_attempts where id = $1", [a]);
   assert.equal(await admissions(f), 3);
   assert.equal(await queue(f, fourth), null);

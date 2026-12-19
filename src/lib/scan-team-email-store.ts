@@ -3,7 +3,6 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database";
 import type { ScanTeamEmailStore } from "@/lib/scan-team-email";
 
-// The database side of the team's daily email (#718). Each request takes the runner's bounded signal.
 interface Result { error: { code?: string; message: string } | null }
 
 export function scanTeamEmailStore(db: SupabaseClient<Database>): ScanTeamEmailStore {

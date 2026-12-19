@@ -1,12 +1,10 @@
 import type { ExistingReferenceRow, ReferenceRow, ReferenceStore } from "./import";
 import { sha256Hex } from "./read-file";
 
-// The path that a new photo of a page gets.
 export function contentPath(sourceRef: string, ext: string, bytes: Uint8Array): string {
   return `${sourceRef.replaceAll(":", "/")}.${sha256Hex(bytes).slice(0, 16)}.${ext}`;
 }
 
-// A stored row also has the columns the import never sends: id, created_at and updated_at.
 export type StoredRow = Omit<ReferenceRow, "transcript_status"> & {
   transcript_status: string;
   id?: string;
@@ -14,12 +12,10 @@ export type StoredRow = Omit<ReferenceRow, "transcript_status"> & {
   updated_at?: string;
 };
 
-// The import target in memory. Like the bucket, uploadObject never overwrites an object.
 export class MemoryReferenceStore implements ReferenceStore {
   rows = new Map<string, StoredRow>();
   objects = new Map<string, { bytes: Uint8Array; contentType: string }>();
   calls: string[] = [];
-  // Injected clock: each write takes the next tick as its time.
   private tick = 0;
   private now(): string {
     this.tick += 1;

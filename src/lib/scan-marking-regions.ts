@@ -1,5 +1,3 @@
-// Supported scanned regions come only from the frozen package and printed boxes.
-// This module does not change the print or infer an answer from page text.
 import { checkQuestionPackage, packageItem, type QuestionPackage } from "@/lib/question-package";
 import type { Box, PrintedRegion } from "@/lib/workbook-print-contract";
 import { ANSWER_RULES } from "@/lib/workbook-v2/answer-kinds";
@@ -24,7 +22,6 @@ export type MarkingRegion = { id: string; box: Box } & (
 const usableBox = (box: Box | null): box is Box => box !== null &&
   [box.x, box.y, box.width, box.height].every(Number.isFinite) && box.x >= 0 && box.y >= 0 && box.width > 0 && box.height > 0;
 
-/** Code's answer as text a method can be checked against. null: no number to check a method with. */
 function methodAnswer(answer: { type: string; value?: unknown; whole?: unknown; numerator?: unknown; denominator?: unknown } | null | undefined): string | null {
   if (answer?.type === "number") return String(answer.value);
   if (answer?.type === "fraction") return `${answer.numerator}/${answer.denominator}`;
@@ -48,7 +45,6 @@ export function v2MarkingRegions(q: RegionQuestion): (V2MarkingRegion | DrawingM
   return drawing ? [...regions, { ...drawing, id: DRAWING_REGION, kind: DRAWING_REGION }] : regions;
 }
 
-/** Empty means unsupported or unmeasured. Never dispatch only part of an item. */
 export function markingRegions(q: RegionQuestion): MarkingRegion[] {
   if (!q.package || !q.regions || (!q.package.item && !q.package.answer)) return [];
   const item = packageItem(q.package);
@@ -56,8 +52,6 @@ export function markingRegions(q: RegionQuestion): MarkingRegion[] {
   const legacy = item.format === "write-number" && item.regions.length === 1;
   const checked = checkQuestionPackage(q.package).ok;
   if (!legacy && (!["tick-and-number", "circle", "show-work", "spot-the-error", "write-words", "two-ways"].includes(item.format) || !checked)) return [];
-  // Equation regions can accept many linked combinations. Independent key
-  // comparison cannot judge them; they stay pending for their own checker.
   if (item.checks.some(c => c.kind === "equations")) return [];
   const twoWays = item.format === "two-ways";
   const scored = item.regions.filter(r => r.kind === "box" || r.kind === "choice" || (twoWays && r.kind === "work"));

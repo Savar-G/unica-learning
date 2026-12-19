@@ -6,12 +6,6 @@ import { requestFamilyDelete, DELETE_WORD } from "@/lib/family-delete";
 import { memoryDeleteStore, memoryFamily, memoryPlans, type MemoryFamily } from "@/lib/family-delete-memory";
 import { stripeCards } from "@/lib/stripe-subscriptions";
 
-// Review round 5 of PR #593, finding 1. The start route lets go of the family's card hold after startPlan answers "unconfirmed", and
-// Stripe's create can still land. These tests run the real start route, the real startPlan and the real Stripe SDK over a request
-// that is lost and lands when the test says so, then the real deletion core. The return path is what a timeout takes: nothing throws.
-// The stores are the memory stores, with the rules of the database functions; supabase/tests/plan_start_holds_deletion.sql proves
-// those rules on the database.
-
 const h = vi.hoisted(() => ({ lower: vi.fn(), rows: null as unknown, client: null as unknown, service: null as unknown, session: null as unknown }));
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/lower-placement", () => ({ lowerPlacement: h.lower }));
@@ -31,7 +25,6 @@ const child: MemoryBillingChild = { parentId: PARENT, childId: "c1", firstName: 
 const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200 });
 const NOW = 5_000_000_000;
 
-/** One customer behind the real SDK. A create has no answer, and stays out there until `land()`. */
 function stripeFake(family: MemoryFamily, { noCreate = false, refused = false, permissionRefused = false } = {}) {
   const plans: Record<string, unknown>[] = [];
   const out: (() => void)[] = [];
@@ -77,7 +70,6 @@ function world({ noCreate = false, refused = false, permissionRefused = false } 
     },
   };
   h.client = stripe.client;
-  // The billing eligibility and family card hold reads and writes.
   h.service = {
     from(table: string) {
       let deleting = false;
@@ -141,7 +133,6 @@ it("a start that answered unconfirmed lets go of the card hold, and the record t
   expect(await w.remove()).toEqual({ ok: false, error: "plan_start", plansStopped: 0 });
   expect(w.family.fenced).toBe(false);
 
-  // The reviewer's sequence: Stripe finishes after the parent asked, and the plan must not outlive the family.
   w.stripe.land();
   vi.setSystemTime(NOW + PLAN_ANSWER_MS + 1000);
   await checkCustomerCard("cus_1", w.seams, Date.now());
@@ -155,7 +146,7 @@ it("a start that answered unconfirmed lets go of the card hold, and the record t
 it.each(["stops", "cannot stop"] as const)("for a released leftover hold, deletion %s the matching plan before it can queue", async (outcome) => {
   const w = world();
   expect(await (await w.press()).json()).toEqual({ ok: false, error: "unconfirmed" });
-  w.family.holds = 1; // The same persisted state as a request that died before its hold cleanup.
+  w.family.holds = 1;
   w.stripe.land();
   h.lower.mockResolvedValue({ levelId: "L2", levelName: "2", live: false });
   expect(await (await w.press()).json()).toEqual({ ok: false, error: "placed_lower" });

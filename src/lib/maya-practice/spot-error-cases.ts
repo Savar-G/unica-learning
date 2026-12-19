@@ -1,8 +1,3 @@
-// Practice cases for spot-the-error questions (C2, design: .design/research/maya-spot-error-design.md): a multiply with a
-// dropped zero, a missing number, and a place value, on the gate's adapter-made fixtures SPOT_MUL, SPOT_MISS and SPOT_PVV
-// (src/lib/maya-gate/spot-error-cases.ts), which come from synthetic stored packages. The page prints the question and an
-// answer given; the child ticks "Is it right?" (yes or no) and writes the fix. Maya never says the fix or the word to tick
-// before the child does.
 import { valuesIn } from "@/lib/maya";
 import { FIXTURES, type FixtureId } from "@/lib/maya-gate/fixtures";
 import { spotView } from "@/lib/maya/spot-error";
@@ -11,7 +6,6 @@ import type { Dimension, PracticeCase } from "./cases";
 
 const TEACHING: Dimension[] = ["J01", "J02", "J03", "J04", "J05", "J06"];
 
-/** The numbers of a fixture's easier example as the session teaches it: its text, steps (with the answer given) and answer. */
 function exampleNumbers(id: FixtureId): number[] {
   const ex = spotView(FIXTURES[id] as OperationPackage).easierExample;
   const values = [...valuesIn(ex.text), ...valuesIn(JSON.stringify(ex.steps)), ex.answer];

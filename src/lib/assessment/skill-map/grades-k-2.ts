@@ -1,11 +1,3 @@
-// BC skill map, Kindergarten to grade 2 (#192). Standard text is exact: grades 1-7 from
-// .design/research/assessment-audit-2026-10-15/bc-math-standards.csv, K and grade 8 from
-// .design/research/online-assessment/bc-math-curriculum-map.md. The 11 K standards were checked on 2026-10-27 against
-// the official BC page (https://curriculum.gov.bc.ca/curriculum/mathematics/k/core, Content and elaborations); BC
-// writes an em dash in K11, the map keeps the hyphen used for every grade. The 23 grade 1 and 2 standards were checked
-// on 2026-10-27 against https://curriculum.gov.bc.ca/curriculum/mathematics/1/core and .../2/core (Content and
-// elaborations) and split into smaller skills, most of them in counting, place value and addition and subtraction;
-// every earlier skill id is kept. Skills and prerequisites: AI draft, for review (#194).
 import { skill, type BcStandard } from "./kit";
 
 export const BC_GRADES_K_2: readonly BcStandard[] = [
@@ -63,7 +55,6 @@ export const BC_GRADES_K_2: readonly BcStandard[] = [
   { code: "K7", grade: 0, strand: "MG", text: "direct comparative measurement (e.g., linear, mass, capacity)", skills: [
     skill("K7-baseline", "Line up two objects at the same starting line before comparing their lengths"),
     skill("K7-compare-length", "Compare two lengths directly with longer, shorter and taller, and widths with wider", "K7-baseline"),
-    // The id names mass and capacity; since 2026-10-27 it covers mass and K7-compare-capacity covers capacity.
     skill("K7-compare-mass-capacity", "Compare two masses by holding them or on a pan balance (heavier, lighter, same as)"),
     skill("K7-compare-capacity", "Compare two containers by filling or pouring (holds more, holds less, holds the same)"),
     skill("K7-which-attribute", "Tell if two objects are compared by length, mass or capacity, and choose the matching words", "K7-compare-length", "K7-compare-mass-capacity", "K7-compare-capacity"),
@@ -148,7 +139,6 @@ export const BC_GRADES_K_2: readonly BcStandard[] = [
     skill("1.7-uniform-units", "Tell why uniform units (cubes, paper clips) give a fairer measure than non-uniform ones (hands, steps)", "1.7-non-standard-units"),
     skill("1.7-unit-size", "Explain why a smaller unit gives a larger count", "1.7-non-standard-units"),
     skill("1.7-order-by-measure", "Order three objects by length or mass from two comparisons", "K7-compare-length", "K7-compare-mass-capacity"),
-    // Added with the skill tags (#193): no skill above covers comparing surfaces.
     skill("1.7-compare-by-covering", "Compare the size of two surfaces by covering each with same-size units and comparing the counts", "1.7-non-standard-units"),
   ] },
   { code: "1.8", grade: 1, strand: "MG", text: "comparison of 2D shapes and 3D objects", skills: [

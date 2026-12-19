@@ -1,5 +1,3 @@
-// The audit log of the admin Workbooks area (#312, #314): who did what and when to a run, a draft or a workbook, in
-// plain words. A server component.
 import type { AuditEntry } from "@/lib/admin-store";
 import { when } from "@/lib/admin-view";
 import { Table } from "@/components/admin";
@@ -19,7 +17,6 @@ const ACTION: Record<string, string> = {
   [SCAN_COVERAGE_ACTION]: "Planned from a book with less than half of its pages scanned",
 };
 
-/** An audit entry's details in plain words; the raw keys and values stay in the tooltip. */
 function auditDetail(detail: Record<string, unknown>): string {
   const lines: string[] = [];
   if (typeof detail.deliveredAt === "string" && typeof detail.timeZone === "string") {
@@ -45,7 +42,6 @@ function auditDetail(detail: Record<string, unknown>): string {
     else if (k === "firstShipped" && v === true) lines.push("First shipped workbook");
     else if (k === "newMarkDays" && Array.isArray(v)) lines.push(`New marks on ${v.length === 1 ? "day" : "days"} ${v.join(", ")}`);
     else if (k === "newMarkPages" && typeof v === "number") lines.push(`${v} ${v === 1 ? "page" : "pages"} with new marks`);
-    // UNI-407: a void's reason and the status it left; a start sheet's topic and sheet.
     else if (k === "reason" && typeof v === "string" && typeof detail.deliveredAt !== "string") lines.push(`Reason: ${v}`);
     else if (k === "from" && typeof v === "string") lines.push(`Was ${v}`);
     else if (k === "topicId" && typeof v === "string") lines.push(`Topic ${v}`);

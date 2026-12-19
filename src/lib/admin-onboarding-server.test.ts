@@ -16,7 +16,6 @@ function fixture(fail = "", families = 1) {
       { parent_id: r.parent, card_setup_id: id(9998), state: "open", purpose: "initial", finished_at: "2026-11-10T20:00:00Z" },
     ]),
     admin_parents: records.map((r) => ({ id: r.parent, name: "Priya", email: "p@example.invalid", postal: null, time_zone: null })),
-    // The oldest sibling, not the enrolment's child, defines province when postal and zone are missing.
     admin_children: records.flatMap((r) => [
       { id: id(Number(r.parent.slice(-12)) + 6001), parent_id: r.parent, first_name: "Oldest", province: "ON", created_at: "2026-01-01T00:00:00Z" },
       { id: r.child, parent_id: r.parent, first_name: "Leah", province: "BC", created_at: "2026-02-01T00:00:00Z" },

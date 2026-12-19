@@ -1,4 +1,3 @@
-// A product of two ordered operands, keeping whole parts and printed fraction parts separate.
 import { pick } from "../hash";
 import type { Notation } from "../notation";
 import { expressionFace, fractionAnswer, fractionText, gcd, mixedText, simplestText, stackedFraction, stackedMixedNumber } from "./fraction";

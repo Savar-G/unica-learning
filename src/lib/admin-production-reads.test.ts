@@ -1,9 +1,3 @@
-// The Production reader (readProductionBase, listProduction) through a fake PostgREST server: complete rows per child,
-// test families on their own read, the delivery corrections, and a constant number of requests for any number of runs.
-// The fake server holds tables and answers the admin functions by their SQL contract
-// (supabase/migrations/20261110213908_admin_production_reads.sql, with the floor of the UNI-407 follow-up
-// 20261213235959_voided_workbook_follow_up.sql): runs and books from each child's floor up, the floor counting only the
-// books that are not voided.
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createClient } from "@supabase/supabase-js";
@@ -23,7 +17,6 @@ const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")
 type Row = Record<string, unknown>;
 const ACTIVE = ["queued", "running"];
 
-/** The floor rule of admin_production_runs and admin_production_books: a voided book does not raise it. */
 function floors(tables: Record<string, Row[]>) {
   const top = new Map<string, number>(), live = new Map<string, number>();
   for (const w of tables.workbooks ?? []) if (w.status !== "voided") top.set(String(w.child_id), Math.max(top.get(String(w.child_id)) ?? 0, Number(w.number)));
@@ -127,10 +120,8 @@ describe("complete rows per child (review #835 finding 1, #837 finding 2)", () =
   });
 
   it("fails closed past PRODUCTION_MAX rows: the children from the cut on are left out whole, and the page says so", async () => {
-    // 1,001 children with two failed runs each (no stored book): 2,002 runs, more than one read holds.
     const runs = Array.from({ length: 1001 }, (_, i) => [run(2 * i + 1, { child_id: id(500_000 + i), parent_id: id(600_000 + i), status: "failed" }),
       run(2 * i + 2, { child_id: id(500_000 + i), parent_id: id(600_000 + i), status: "failed" })]).flat();
-    // A saved card of the last child: its runs are past the cut, so it must not get "Prepare workbook" from partial rows.
     const last = runs.at(-1)!;
     const { admin } = server({ workbook_runs: runs, card_setups: [{ id: id(800_000), child_id: last.child_id, parent_id: last.parent_id, card_saved_at: days(3) }] });
     const base = await readProductionBase(admin, []);
@@ -138,7 +129,6 @@ describe("complete rows per child (review #835 finding 1, #837 finding 2)", () =
     expect(base.incomplete).toBe(true);
     const books = buildBooks(asInput(base), now);
     expect(books.length).toBeLessThan(1001);
-    // Every child shown has both of its runs; the last child (and its card) is left out.
     expect(books.every((b) => b.tries.length === 2)).toBe(true);
     expect(books.some((b) => b.childId === last.child_id)).toBe(false);
     const html = renderToStaticMarkup(createElement(ProductionBoard, { books, now, runner: "mac", incomplete: true }));
@@ -169,9 +159,6 @@ describe("earlier v2 volumes (UNI-408 review round 3)", () => {
   });
 });
 
-// UNI-407 follow-up (Greptile P1 on #1750): v1 Books 1 and 2 voided. The floor counts only open books, so the v2 Book 1
-// that replaces them is read and offered for review, and the voided books are read with the runs they made, so no earlier
-// run of theirs comes back as a draft to review.
 describe("voided v1 books (UNI-407 follow-up)", () => {
   const voided = (n: number, o: Row) => book(n, { status: "voided", voided_at: days(1), approved_at: days(5), printed_at: null, shipped_at: null, ...o });
 
@@ -268,7 +255,6 @@ describe("Done with test families showing (review #835 finding 3)", () => {
 });
 
 describe("requests (review #837 finding 3)", () => {
-  // `drafts` children with a finished draft waiting, `running` children with a book being made, 5 delivered books.
   function production(drafts: number, running: number) {
     const runs = [
       ...Array.from({ length: drafts }, (_, i) => run(i + 1, { draft_id: id(300_000 + i) })),
@@ -303,7 +289,6 @@ describe("requests (review #837 finding 3)", () => {
     const making = books.filter((b) => b.stage === "making");
     expect(review).toHaveLength(20);
     expect(making).toHaveLength(10);
-    // The latest revision's counts and its pages that did not render (one page, named twice).
     expect(review.every((b) => b.run?.counts?.failed === 0 && b.run?.notRendered === 1)).toBe(true);
     expect(making.every((b) => b.run?.activity?.writingStartedAt === days(0.02))).toBe(true);
     expect(books.filter((b) => b.stage === "delivered")).toHaveLength(5);
@@ -314,7 +299,6 @@ describe("requests (review #837 finding 3)", () => {
     const base = await readProductionBase(admin, []);
     expect(requests.sort()).toEqual(["child_plan_states", "rpc:admin_card_setups", "rpc:admin_production_books", "rpc:admin_production_runs"]);
     const page = await listProduction(server(production(20, 10)).admin, { ids: [], show: false }, now);
-    // The same Needs you count as the page.
     expect(needsYouCount(buildBooks(asInput(base), now))).toBe(needsYouCount(buildBooks({ ...page, tests: off }, now)));
     expect(needsYouCount(buildBooks(asInput(base), now))).toBe(20);
   });

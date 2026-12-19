@@ -7,10 +7,6 @@ import { adminClient } from "@/lib/supabase-auth";
 import { levelLabel } from "@/lib/workbook-v2-bank/level-names";
 import { workbookStartStore } from "@/lib/workbook-v2-publish/make-book-server";
 
-// UNI-407: the database side of the three audited admin actions (src/lib/admin-workbook-controls.ts), with the service
-// role after the admin check. Each call is one function of migration 20261213222847_admin_workbook_controls, which
-// writes its change and its audit entry together; a failed call throws, so the action answers unavailable.
-
 export function workbookControlsStore(db: SupabaseClient<Database>): WorkbookControlsStore {
   const call = async (request: PromiseLike<{ data: unknown; error: { message: string } | null }>) => {
     const { data, error } = await request;
@@ -34,11 +30,6 @@ export function workbookControlsStore(db: SupabaseClient<Database>): WorkbookCon
 
 const MOST_BODY_CHARS = 4096;
 
-/**
- * One admin control route: admins only (404 for everyone else), the site's own origin (403), a JSON body of at most
- * 4 KB, then the action with the service role. Answers { ok: true, already, line } (200) or { ok: false, line } with
- * the action's status.
- */
 export async function controlRoute(
   request: Request,
   run: (store: WorkbookControlsStore, body: unknown, actor: ControlActor) => Promise<ControlResult>,
@@ -56,16 +47,10 @@ export async function controlRoute(
 }
 
 export interface StartSheetForm {
-  /** The child's start in the bank, if it has one: the form then shows it instead. */
   start: { levelId: string; sheetId: string | null } | null;
-  /** The live bank levels, by position: the levels a start sheet can be set in. */
   levels: { id: string; name: string }[];
 }
 
-/**
- * UNI-407: what "Set start sheet" shows on a test family's child page, read with the service role (the bank tables are
- * service-role only) after the admin check. Null when it cannot be read: the page then shows a note, not the form.
- */
 export async function loadStartSheetForm(childId: string): Promise<StartSheetForm | null> {
   const db = adminClient();
   if (!db) return null;

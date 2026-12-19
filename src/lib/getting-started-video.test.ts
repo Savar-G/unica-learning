@@ -71,10 +71,8 @@ describe("the approved getting-started video", () => {
         messages.push({
           ...email,
           text: email.text.replace(`${GETTING_STARTED_VIDEO_LABEL}: ${GETTING_STARTED_VIDEO_URL}\n\n`, ""),
-          // The video button and the Outlook for Windows parts are the only changes.
           html: email.html.replace(`<p style="margin:0 0 16px">${emailButtonLinkHtml(GETTING_STARTED_VIDEO_LABEL, GETTING_STARTED_VIDEO_URL)}</p>`, "")
             .replace(MSO_HEAD, "").replace(' xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office"', "")
-            // The Outlook for Windows wordmark square and footer font.
             .replace(/<!--\[if mso\]><span aria-hidden="true" style="font-size:9px;color:#ff6a3d">&#9632;<\/span><!\[endif\]--><!--\[if !mso\]><!-->(<span[^>]*><\/span>)<!--<!\[endif\]-->/, "$1")
             .replace("padding:24px 0 0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:13px", "padding:24px 0 0;font-size:13px"),
         });

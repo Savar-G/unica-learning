@@ -1,6 +1,3 @@
-// Sample question packages for Maya's text sessions (#322): the command line (`npm run maya:text -- --question <id>`),
-// the tests and, later, the parent "Try Maya" sample. Each is built from the worked-steps code and checked by the
-// session like any other package. 27 + 39 is the teaching research's binding example.
 import { workedSteps, type QuestionPackage } from "@/lib/question-package";
 
 const num = (value: number) => ({ type: "number" as const, value });
@@ -31,7 +28,6 @@ function sample(id: string, kind: "add" | "subtract", a: number, b: number, easi
 
 const frac = (numerator: number, denominator: number) => ({ type: "fraction" as const, numerator, denominator });
 
-/** 3/4 + 1/8, the research's fraction question (C38, D-204): fractions with unlike denominators. */
 function fractionSample(): QuestionPackage {
   const operation = { kind: "fraction-add" as const, operands: [frac(3, 4), frac(1, 8)] as [ReturnType<typeof frac>, ReturnType<typeof frac>] };
   const easier = { kind: "fraction-add" as const, operands: [frac(1, 5), frac(2, 5)] as [ReturnType<typeof frac>, ReturnType<typeof frac>] };
@@ -60,7 +56,6 @@ export const SAMPLE_PACKAGES: Record<string, QuestionPackage> = {
     { value: num(43), cause: "O1", description: "Takes the smaller ones digit from the larger", step: "ones" },
     { value: num(47), cause: "regroup-forget", description: "Does not take the ten from the tens", step: "tens" },
   ]),
-  // Savar's test of conversational Maya (D-341): "Is 2 minus 8, 6?" takes the smaller ones digit from the larger.
   "subtract-52-28": sample("subtract-52-28", "subtract", 52, 28, [42, 7], [
     { value: num(36), cause: "O1", description: "Takes the smaller ones digit from the larger", step: "ones" },
     { value: num(34), cause: "regroup-forget", description: "Does not take the ten from the tens", step: "tens" },

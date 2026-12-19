@@ -1,4 +1,3 @@
-// Exact source-proof questions can be moved to a different print face without reseeding their rows.
 import type { FieldReader } from "../bank/fields";
 import { isId } from "../bank/fields";
 import type { SnapshotSheet } from "../bank/snapshot";

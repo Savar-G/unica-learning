@@ -1,4 +1,3 @@
-// Workbook personalization, P3. Pure data from the current child profile. No answer text, free text, names or IDs.
 import { BC_SKILL_MAP, FACTS_BY_GRADE, type Certainty, type FactFamilyId, type FactsResult, type Grade, type LearnerProfile } from "@/lib/assessment";
 import type { ChildLearnerProfile } from "@/lib/child-profile";
 import type { Interest, LearningStyle } from "@/lib/learning-style";
@@ -27,7 +26,6 @@ export interface FamilyResult {
   accuracy: "secure" | "needs-practice" | null;
   speed: "quick" | "needs-practice" | null;
 }
-// Structural extension so P3 compiles before P1 merges.
 type FamilyFacts = FactsResult & { byFamily?: Partial<Record<FactFamilyId, FamilyResult>> };
 export interface BookFactFamily {
   family: FactFamilyId;
@@ -44,7 +42,6 @@ export interface BookSoftSource {
 }
 export interface BookSignals {
   grade: Grade;
-  /** False preserves the old grade-and-standards path, including profiles with events but no assessment. */
   hasAssessment: boolean;
   working: LearnerProfile["level"] | null;
   strands: Pick<LearnerProfile["strands"][number], "strand" | "level" | "status" | "certainty" | "levelCertainty" | "correct" | "total">[];
@@ -60,9 +57,7 @@ export interface BookSignals {
   behaviour: { medianMs: number | null; veryFast: number; leftOut: number; unreliable: boolean; rushRuns: number; lateDrop: boolean | null; readAloud: number | null; whiteboard: LearnerProfile["behaviour"]["whiteboard"] | null; helpLikely: boolean; helpAnswer: LearnerProfile["behaviour"]["help"]["answer"]; helpFlags: number } | null;
   preferences: { styles: LearningStyle[]; interests: Interest[] };
   parent: ChildLearnerProfile["parent"];
-  /** Code values for downstream plan rules. No page mix or layout changes occur in this module. */
   adjustments: { trustedAboveGrade: boolean; stretchShift: 0 | 1 | 2; hardChallenge: boolean; picturesThrough: 3 | 5; shortStories: boolean; storyShare: 0.2 | null; requiredMinutes: number | null; extraChallenge: boolean };
-  /** Only standard codes survive soft input. Consumers may use these to order equal candidates only. */
   soft: { weakOrder: string[]; reviewOrder: string[]; challengeOrder: string[]; suggested: string[]; dropped: { standard: string; reason: string }[];
     sources?: { test: BookSoftSource; learning: BookSoftSource } };
   report: { howWeHelp: "behind" | "on-grade" | "ahead" | null; minutes: number | null; device: TestDevice | null };
@@ -73,7 +68,6 @@ export interface BookSignalsInput {
   profile: ChildLearnerProfile | null;
   report?: { howWeHelp?: "behind" | "on-grade" | "ahead" | null; minutes?: number | null } | null;
   device?: TestDevice | null;
-  /** At plan time, restrict soft choices to the selected level and already allowed standards. */
   allowedStandards?: readonly string[];
 }
 const MAP = new Map(BC_SKILL_MAP.standards.map(s => [s.code, s]));
@@ -82,7 +76,6 @@ const codes = (values: readonly string[]) => unique(values.filter(c => MAP.has(c
 const familyIds = [...new Set(Object.values(FACTS_BY_GRADE).flat())];
 const absentParent = { feeling: null, goal: null, weeklyTime: null };
 
-/** Extracts signals without retaining the profile or reading answers, report prose, or parent notes. */
 export function bookSignals(input: BookSignalsInput): BookSignals {
   const p = input.profile;
   const stored = p?.assessment?.profile;

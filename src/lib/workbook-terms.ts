@@ -1,18 +1,10 @@
-// Words a question may use only after the book has taught them (#1214): the term, the step that teaches it, and the plain
-// definition printed in a "Words to know" strip when a question reaches the word first. Kept apart from the imported
-// curriculum data. Today: the words of U10 and U19, the levels with a family. Everyday words are left out.
-// Pure TypeScript: no network, database or clock.
 import type { Intro } from "./workbook-page";
 
 export interface Term {
   id: string;
-  /** What in a question's text uses the word. */
   pattern: RegExp;
-  /** The curriculum step whose page teaches it ("skill#step"). */
   taughtBy: string;
-  /** The word as the strip prints it. */
   term: string;
-  /** What it means, in plain words, with a tiny example. */
   meaning: string;
 }
 
@@ -49,8 +41,6 @@ export const TERMS: readonly Term[] = [
     meaning: "A double plus or minus 1. 6 + 7 is the double 6 + 6, plus 1." },
 ];
 
-/** The terms a text uses. */
 export const termsIn = (text: string): Term[] => TERMS.filter((t) => t.pattern.test(text));
 
-/** The "Words to know" strip of some terms. */
 export const termsIntro = (terms: readonly Term[]): Intro => ({ kind: "terms", ids: terms.map((t) => t.id), terms: terms.map((t) => ({ term: t.term, meaning: t.meaning })) });

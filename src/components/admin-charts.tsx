@@ -1,4 +1,3 @@
-// The admin dashboard's small SVG charts (D-099), server-rendered: no chart library and no JavaScript. Hover shows <title> tips.
 import { dayLabel } from "@/lib/admin-dashboard";
 
 export function Spark({ values, tone = "ink" }: { values: number[]; tone?: "ink" | "leaf" | "sky" }) {
@@ -16,7 +15,6 @@ export function Spark({ values, tone = "ink" }: { values: number[]; tone?: "ink"
 export type SeriesKey = "accounts" | "started" | "finished" | "cards" | "emails";
 export const SERIES_TEXT: Record<SeriesKey, string> = { accounts: "New accounts", started: "Tests started", finished: "Tests finished", cards: "Cards saved", emails: "Emails sent" };
 
-/** Grouped daily bars. One group per day; each key a bar. */
 export function DailyBars({ series, keys, height = 180, width = 720 }: { series: ({ day: string } & Record<SeriesKey, number>)[]; keys: SeriesKey[]; height?: number; width?: number }) {
   const w = width, h = height, padL = 26, padB = 22, padT = 8;
   const top = Math.max(2, ...series.flatMap((d) => keys.map((k) => d[k])));
@@ -48,7 +46,6 @@ export function DailyBars({ series, keys, height = 180, width = 720 }: { series:
   );
 }
 
-/** Horizontal funnel: each stage's bar is its share of the first stage, with the step's conversion. */
 export function Funnel({ steps }: { steps: { label: string; value: number; href?: string }[] }) {
   const first = Math.max(1, steps[0]?.value ?? 1);
   return (
@@ -69,7 +66,6 @@ export function Funnel({ steps }: { steps: { label: string; value: number; href?
   );
 }
 
-/** A grid of rows by days; each cell's shade is its count. */
 export function Heat({ rows, days }: { rows: { label: string; counts: number[] }[]; days: string[] }) {
   const top = Math.max(1, ...rows.flatMap((r) => r.counts));
   return (
@@ -88,7 +84,6 @@ export function Heat({ rows, days }: { rows: { label: string; counts: number[] }
   );
 }
 
-/** Six dots: how far a family got. */
 export function Steps({ reached, total = 6, waitlist = false }: { reached: number; total?: number; waitlist?: boolean }) {
   return (
     <span className="dash-steps" aria-label={`Step ${reached} of ${total}${waitlist ? ", waitlist" : ""}`}>

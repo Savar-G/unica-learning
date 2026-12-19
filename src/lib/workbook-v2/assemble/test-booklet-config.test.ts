@@ -23,7 +23,6 @@ describe("the level test numbers of a level config (UNI-254, D-392)", () => {
     expect(readTestBooklet(config)).toEqual({ ok: true, booklet: { pages: 12, itemsPerTopic: 4, passPercent: 85 } });
     const read = readLevelConfig(config);
     expect(read.ok && read.config).toMatchObject({ testBookletPages: 12, testItemsPerTopic: 4, testPassPercent: 85 });
-    // A config with none of them reads as before.
     expect(readLevelConfig(pace)).toEqual({ ok: true, config: { ...pace, days: 10, maxItemsPerBook: 2000 } });
   });
 

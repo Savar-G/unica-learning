@@ -91,13 +91,7 @@ describe("the banks' read-aloud text (#79)", () => {
     }
   });
 
-  // The core shuffles the choices, so a template must not list them: the screen reads them in the order of its rows.
-  // These five name choices on purpose: the pattern itself, or the letters and shapes the question asks about (#74).
   const NAMES_ON_PURPOSE = new Set(["k-number-pattern", "k-shape-attribute", "1-number-pattern", "1-letters-to-shapes", "2-pattern-core"]);
-  // The question's facts may name a choice ("Leah has 4 crayons. Mia has 8 crayons."). Inspect every sentence,
-  // including lists before the final question. A standalone choice is also a list entry.
-  // Two exceptions: a number of the question itself ("6 plus 3 is the same as what number plus 3?" offers 6, and the
-  // printed prompt shows it too), and "4 square corners" in 2-square-or-rectangle, which is the question, not a list.
   const ASKS_WITH_A_CHOICE_WORD = new Set(["2-square-or-rectangle"]);
   const listsChoices = (q: { prompt: string; readAloud: string; choices?: string[]; say?: Record<string, string> }) => {
     if (/Choose one[.!?]/i.test(q.readAloud)) return true;

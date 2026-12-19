@@ -62,7 +62,6 @@ function read(rows: Rows) {
 function allWithin(min: number, max: number, inside: readonly [number, number]): LimitRule {
   const rule = rangeLimit(min, max);
   const [first, last] = inside;
-  // Sample varied intervals that contain a full practice group, along with unrestricted limits.
   const withPractice = fc.tuple(fc.integer({ min, max: first }), fc.integer({ min: last, max }))
     .map(([low, high]) => range(low, high));
   return {

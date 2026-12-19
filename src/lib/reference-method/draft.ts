@@ -11,7 +11,6 @@ import { SENTENCE_KINDS, type MethodSentence } from "./types";
 const DRAFT_TIMEOUT_MS = 300_000;
 
 export type DraftResult =
-  // model null: no page gives facts, so no model ran.
   | { ok: true; summary: MethodSentence[]; model: string | null }
   | { ok: false; problems: string[] };
 
@@ -44,7 +43,6 @@ const INSTRUCTIONS = [
 
 function buildPrompt({ key, evidence, views }: SummaryContext): string {
   const facts = { topic_number: key.topic, ...evidence };
-  // A digest says nothing to the model.
   const text = JSON.stringify(facts, (field, value: unknown) => (field === "sha256" ? undefined : value));
   return [INSTRUCTIONS, "", "FACTS", text, "", "RECORDS", JSON.stringify([...views.values()])].join("\n");
 }
@@ -64,8 +62,6 @@ export function formatErrors(errors: ValidationError[]): string[] {
   return errors.map((e) => `${e.path}: ${e.message}`);
 }
 
-// Asks the model for the summary. It gets the records and the facts as text, no tools, and an empty
-// folder. One retry with the validation errors.
 export async function draftSummary(opts: {
   ctx: SummaryContext;
   model?: string;

@@ -7,10 +7,6 @@ import { learningEventStore } from "@/lib/learning-events-store";
 
 vi.mock("server-only", () => ({}));
 
-// The learning events (#302, spec #295) through the module's interface, over both stores: an append is kept as written
-// and read back by child and time range; a retry of the same event stores one event. The Supabase adapter talks to a
-// fake PostgREST that keeps the rows and applies each request's filters, its order and its range.
-
 const PARENT = "00000000-0000-4000-8000-0000000000a1";
 const CHILD = "00000000-0000-4000-8000-0000000000c1";
 const WORKBOOK = "00000000-0000-4000-8000-0000000000b1";
@@ -20,7 +16,6 @@ const FENCED_PARENT = "00000000-0000-4000-8000-0000000000a2";
 const FENCED_CHILD = "00000000-0000-4000-8000-0000000000c3";
 const DAY = { from: "2026-10-29T00:00:00.000Z", to: "2026-10-30T00:00:00.000Z" };
 
-/** A call on page 3, question 2 of a workbook: right after one hint. */
 const callEvent = (over: Partial<NewLearningEvent> = {}): NewLearningEvent => ({
   key: "call:1:p3q2",
   parentId: PARENT,
@@ -38,7 +33,6 @@ const callEvent = (over: Partial<NewLearningEvent> = {}): NewLearningEvent => ({
   ...over,
 });
 
-/** The families both stores know: a child under its parent, and a family whose deletion is requested. */
 const FAMILIES = {
   children: [{ id: CHILD, parentId: PARENT }, { id: OTHER_CHILD, parentId: PARENT }, { id: FENCED_CHILD, parentId: FENCED_PARENT }],
   tests: [{ id: TEST, childId: CHILD }],
@@ -46,13 +40,6 @@ const FAMILIES = {
 };
 const UUID_COLUMNS = ["parent_id", "child_id", "workbook_id", "assessment_id"];
 
-/**
- * A fake PostgREST with one table, public.learning_events, that keeps the database's rules: a stored idempotency key
- * refuses an insert (409, code 23505, the unique constraint), a child that is not under the parent refuses it (409,
- * 23503, the foreign key), and so does a family being deleted (400, 55000, the family write fence). Reads apply eq, gte
- * and lt filters, the order and the offset and limit. Ids and times come back as Postgres writes them (lower case,
- * "+00:00"), not as they were sent; uuid filters ignore case, as a uuid column does. Other tables are read only.
- */
 function fakeDb(tables: Record<string, Record<string, unknown>[]> = {}, { beforeRead }: { beforeRead?: (read: number) => Promise<void> } = {}) {
   const rows: Record<string, unknown>[] = [];
   let reads = 0;

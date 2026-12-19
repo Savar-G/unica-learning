@@ -1,6 +1,3 @@
-// The level test from the child's start sheet (UNI-328), from what the BookStore holds: the issued sheets of the child's
-// v2 books with their saved queue reasons, the accepted page scans and the stored sheet results. Each case runs on the
-// memory store and on the Supabase store over a fake PostgREST. Invented level, invented family.
 import { describe, expect, it } from "vitest";
 import { validateSnapshot } from "@/lib/workbook-v2/bank/snapshot";
 import { testBookletDue } from "@/lib/workbook-v2/assemble/test-booklet";
@@ -27,7 +24,6 @@ const adapters: [string, () => { store: BookStore; seeder: BookSeeder }][] = [
 
 interface Child { store: BookStore; seeder: BookSeeder; family: SeedFamily; books: string[] }
 
-/** A child whose books issue these sheets, book 1 first. */
 async function child(make: () => { store: BookStore; seeder: BookSeeder }, books: SeedSheet[][]): Promise<Child> {
   const { store, seeder } = make();
   const ids = books.map(() => crypto.randomUUID());
@@ -49,7 +45,6 @@ const placed = async (c: Child, start: string) => {
   return where;
 };
 
-/** Starts at topic 20 and fails sheet 3; book 2 holds its repeat (pages 1 and 2) and the practice-only sheet 10 (pages 3 and 4). */
 async function failedOne(make: () => { store: BookStore; seeder: BookSeeder }): Promise<Child> {
   const c = await child(make, [fresh(T20), [
     { sheetId: T20[2], attempt: 2, items: ITEMS, reason: "repeat" },

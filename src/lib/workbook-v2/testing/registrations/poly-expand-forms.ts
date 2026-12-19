@@ -2,11 +2,9 @@ import type { Answer } from "../../contract";
 import { expressionIn, line, said } from "../fraction-facts";
 import { choiceLimit, rangeLimit, type Rows, type ShapeRegistration } from "../shape-registration";
 
-// The nine printed patterns of the expansion topic, each with the collected product as a formula in n, worked by hand.
 const names = ["monomial-power", "square-or-conjugates", "two-binomials", "group-square", "cube", "cube-product", "pair-conjugates", "common-expression", "paired-cubes"] as const;
 type Name = (typeof names)[number];
 
-/** The pieces of a collected polynomial, as [coefficient, letters]. */
 const poly = (...terms: [number, string][]): string =>
   terms.map(([c, letters], i) => (c < 0 ? "-" : i === 0 ? "" : "+") + (Math.abs(c) === 1 && letters ? "" : String(Math.abs(c))) + letters).join("");
 

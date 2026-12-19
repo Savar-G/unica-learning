@@ -4,7 +4,6 @@ import { RecordFacts } from "@/components/admin-records";
 import { when } from "@/lib/admin-view";
 import type { SkillPlanView, SnapshotPlanView } from "@/lib/next-book-plan-view";
 
-// #473 (S10b): the frozen next-book snapshot's plan, one section per skill. Read only.
 const list = (items: string[], empty = "None") => items.length ? <ul>{items.map((x, i) => <li key={i}>{x}</li>)}</ul> : <span className="rec-quiet">{empty}</span>;
 const days = (d: number[]) => d.length ? `Days ${d[0]} to ${d[d.length - 1]}` : "none";
 

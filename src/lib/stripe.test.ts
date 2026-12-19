@@ -81,8 +81,6 @@ describe("card setup metadata", () => {
   });
 });
 
-// R8: the child's customer names the record of the setup that saved the card. Stripe merges metadata on update and
-// removes a key sent as "", as this fake does. The reviewer's case is the first row: open A, open B, finish A.
 describe("the customer's record after a card is saved", () => {
   const RECORD = ["assessment_id", "report_id", "v2_attempt_id"];
   function fakeStripe() {
@@ -133,7 +131,6 @@ describe("the customer's record after a card is saved", () => {
     await keepSavedPlan(client, customer, sessions[0]);
     expect(recordOf(customers.get(customer)!)).toEqual(expected(a));
     expect(customers.get(customer)).toMatchObject({ price: String(a.price), plan: a.plan });
-    // The session itself names only its own record, never an empty key.
     expect(Object.values(sessions[0])).not.toContain("");
     expect(recordOf(sessions[0])).toEqual(expected(a));
   });

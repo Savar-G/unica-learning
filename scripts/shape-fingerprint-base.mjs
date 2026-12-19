@@ -1,17 +1,4 @@
 #!/usr/bin/env node
-/**
- * Compares the committed fingerprints of the workbook shapes with those of the base of this branch. A stored fingerprint
- * says what a version of a shape gave; children have books of that version, so an entry never changes and never goes.
- *
- * Each shape lives in its own JSON file under testing/fingerprints/ so parallel shape branches merge without conflict.
- * Older base commits that still hold a single testing/shape-fingerprints.json file are read too.
- *
- * In CI the base is the first parent of the commit, which is the base of the pull request in its merge commit. A push can
- * hold several commits, so there the base is the tip of main before the push (EVENT_BEFORE), which is fetched when the
- * checkout does not have it. The `scope` job runs this, because it is the job that always runs. A base that cannot be
- * found fails there. On a laptop the base is the merge base with origin/main, and a checkout without it only warns.
- * It uses no package, so that it runs before `npm ci`.
- */
 import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -24,7 +11,6 @@ export const FINGERPRINTS = FINGERPRINTS_DIR;
 const isRecord = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
 const isHash = (v) => typeof v === "string" && /^[0-9a-f]{64}$/.test(v);
 
-/** Every entry of the base that is not the same now, in plain words. */
 export function changedFingerprints(base, now) {
   if (!isRecord(base)) return ["The fingerprint file of the base is not an object."];
   if (!isRecord(now)) return ["The fingerprint file is not an object."];
@@ -55,7 +41,6 @@ function parse(text) {
   }
 }
 
-/** One object for each shape, from files that hold one shape each. A base may name its files in another way. */
 function mergeFiles(entries, { named }) {
   const merged = {};
   for (const [name, text] of entries) {
@@ -94,7 +79,6 @@ function readGitFingerprints(root, base) {
 
 const commitOf = (root, name) => git(root, ["rev-parse", "--verify", "--quiet", `${name}^{commit}`]);
 
-/** The tip of the branch before a push. A new branch has none (zeros), and then the first parent is the base. */
 function tipBefore(root, before) {
   const known = commitOf(root, before);
   if (known) return known;
@@ -102,7 +86,6 @@ function tipBefore(root, before) {
   return commitOf(root, before);
 }
 
-/** The result for one checkout: `ok`, and what to print. `before` is the tip of the branch before a push. */
 export function checkBase(root, { ci, before = "" }) {
   const isPush = ci && /^[0-9a-f]{40}$/.test(before) && !/^0+$/.test(before);
   const place = isPush ? `the tip before the push (${before.slice(0, 9)})` : ci ? "the first parent of HEAD" : "the merge base with origin/main";

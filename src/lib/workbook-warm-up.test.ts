@@ -49,9 +49,7 @@ describe("warm-up step progression (src/lib/workbook-warm-up.ts)", () => {
     const d1 = scoreOf(1);
     const d6 = scoreOf(6);
     const d10 = scoreOf(10);
-    // Day 1 uses only fluency skills (no taught book steps yet).
     expect(d1.targets.every((t) => t.source === "fluency")).toBe(true);
-    // Progression rises measurably by Day 6 (Page 43) and again by Day 10.
     expect(d6.avgOrder).toBeGreaterThan(d1.avgOrder);
     expect(d10.avgOrder).toBeGreaterThan(d1.avgOrder);
     expect(d10.avgOrder).toBeGreaterThanOrEqual(d6.avgOrder);
@@ -68,10 +66,8 @@ describe("warm-up step progression (src/lib/workbook-warm-up.ts)", () => {
         const todayMain = plan.newSteps.filter((s) => s.day === day);
         for (const t of targets) {
           if (fluencySet.has(t.skill)) continue;
-          // Must have been taught on a strictly earlier day.
           const taught = plan.newSteps.find((s) => s.skill === t.skill && s.step === t.step && s.day < day);
           expect(taught, `${level} day ${day}: ${t.skill}#${t.step} must be taught before day ${day}`).toBeTruthy();
-          // Must stay strictly below today's step if today continues the same skill, and never exceed medium difficulty.
           for (const m of todayMain) {
             if (m.skill === t.skill) expect(t.step).toBeLessThan(m.step);
           }
@@ -131,7 +127,6 @@ describe("warm-up step progression (src/lib/workbook-warm-up.ts)", () => {
         expect(built.package!.item!.format).toBe("write-number");
       }
     }
-    // Same step rises in sampled magnitude from Day 1 to Day 10.
     const avgSize = (day: number) => {
       const sizes = Array.from({ length: 12 }, (_, k) => {
         const f = stepTemplateItem({ curriculum: BC, skill: "5.8-extend-facts", step: 1, place: "warm-up", level: 16, day, seed: 17 + k * 31, attempt: 0, ordinal: k, room: warmUpMaxChars(16) })!;
@@ -146,9 +141,7 @@ describe("warm-up step progression (src/lib/workbook-warm-up.ts)", () => {
     const u19 = firstPlan("U19");
     const fl = u19.days[0].pages[0].parts.find((p) => p.kind === "warm-up")!.skills;
     const d1First = warmUpStepForSlot(BC, u19, 1, 12, 0, 0, fl);
-    // 6.2-fact-strategies#3 has the easiest short warm-up template ({a} ÷ {d} = ?), before #1 and #2 (medium).
     expect(d1First).toMatchObject({ skill: "6.2-fact-strategies", step: 3, source: "fluency" });
-    // Even on late retries on Day 1, never pulls a Day 2+ taught step.
     for (const attempt of [0, 32, 96, 200]) {
       const picked = warmUpStepForSlot(BC, u19, 1, 12, 0, attempt, fl)!;
       expect(fl).toContain(picked.skill);
@@ -171,7 +164,6 @@ describe("warm-up step progression (src/lib/workbook-warm-up.ts)", () => {
     const risingProg = warmUpProgression(rising);
     expect(risingProg[1].averageMagnitude).toBe(5000);
     expect(warmUpProgressionProblem(rising)).toBeNull();
-    // Symmetric prompt-number magnitude: identical facts with vs without template metadata do not falsely pass.
     const sameFactNonTemplate = {
       number: 3, day: 1, type: "warm-up" as const,
       questions: [{ place: "warm-up" as const, package: { text: "3 × 4 = ?", difficulty: 1 }, itemPlan: null }],
@@ -190,8 +182,6 @@ describe("warm-up step progression (src/lib/workbook-warm-up.ts)", () => {
     expect(needsColumnWork("15,000 − ? = 10,000")).toBe(false);
     expect(needsColumnWork("432 + 125 = ?")).toBe(false);
 
-    // Multi-day/held step: if Day 4 is still teaching 5.9-multiply-tens#1 (started on Day 2), Day 4's warm-up
-    // must not pull 5.9-multiply-tens#1 as an earlier-taught item.
     const u16 = firstPlan("U16");
     const fl = u16.days[0].pages[0].parts.find((p) => p.kind === "warm-up")!.skills;
     const heldDay4 = {
@@ -211,7 +201,6 @@ describe("warm-up step progression (src/lib/workbook-warm-up.ts)", () => {
     };
     expect(warmUpDayTargets(BC, heldDay4, 4, 12, fl).some((t) => t.skill === "5.9-multiply-tens" && t.step === 1)).toBe(false);
 
-    // Cache immutability & negative ordinal safety.
     const cached = warmUpPrintableSteps(BC, "5.8-extend-facts", 16);
     cached.pop();
     expect(warmUpPrintableSteps(BC, "5.8-extend-facts", 16).length).toBeGreaterThan(cached.length);
@@ -243,7 +232,6 @@ describe("warm-up step progression (src/lib/workbook-warm-up.ts)", () => {
     },
   ])("generates a 10-day $label book with measurably rising warm-ups and preserved format rules", async ({ expectedCount, makePlan }) => {
     const plan = makePlan();
-    // Keep each day's warm-up plus enough new-idea pages to satisfy the cover's 3-skill rule.
     const warmUpOnly = {
       ...plan,
       extraPractice: [],
@@ -288,7 +276,6 @@ describe("warm-up step progression (src/lib/workbook-warm-up.ts)", () => {
         expect(commaNumbers(q.package!.text).length, q.package!.text).toBeLessThanOrEqual(maxChars);
         const t = q.itemPlan?.template;
         if (t && !fluency.has(t.skill)) {
-          // Never introduces a new skill/step before it is taught in the book, and never prints multi-digit column work.
           expect(plan.newSteps.some((s) => s.skill === t.skill && s.step === t.step && s.day < p.day!)).toBe(true);
           expect(needsColumnWork(q.package!.text), q.package!.text).toBe(false);
         }

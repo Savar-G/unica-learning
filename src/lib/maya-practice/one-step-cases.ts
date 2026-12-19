@@ -1,13 +1,9 @@
-// Practice cases for one-step workbook questions Maya teaches through her session adapter (Wave A): a 5-digit
-// subtraction story and a 3-digit × 1-digit "Each … has" story, on the gate's adapter-made fixtures W5 and W3
-// (src/lib/maya-gate/one-step-cases.ts), which come from synthetic stored packages.
 import { valuesIn } from "@/lib/maya";
 import { FIXTURES, type FixtureId } from "@/lib/maya-gate/fixtures";
 import type { Dimension, PracticeCase } from "./cases";
 
 const TEACHING: Dimension[] = ["J01", "J02", "J03", "J04", "J05", "J06"];
 
-/** The numbers of a fixture's easier example: its text, steps and answer. */
 function exampleNumbers(id: FixtureId): number[] {
   const ex = FIXTURES[id].easierExample;
   if (!ex) return [];
@@ -15,9 +11,7 @@ function exampleNumbers(id: FixtureId): number[] {
   return [...new Set(values.flatMap((v) => (v.type === "number" ? [v.value] : [])))];
 }
 
-/** 10000 − 3615 by columns: each regrouped zero (10, 9, 90, 99, 999, 1000, 100), each column's difference, and 6385. */
 const W5_WORK = [10, 9, 90, 99, 999, 1000, 100, 5, 8, 3, 6, 6385] as const;
-/** 284 × 7 by columns: each product, each carry and each total (28, 56, 58, 14, 19), the parts 280, 1400, 2000, and 1988. */
 const W3_WORK = [28, 56, 58, 14, 19, 280, 1400, 2000, 4, 8, 2, 1988] as const;
 
 export const ONE_STEP_PRACTICE: PracticeCase[] = [

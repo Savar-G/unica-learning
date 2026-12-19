@@ -10,7 +10,6 @@ const f = vi.hoisted(() => ({
 const ai = vi.hoisted(() => vi.fn(() => { throw new Error("S2b must not dispatch AI"); }));
 vi.mock("@/lib/ai-client", () => ({ aiClient: ai }));
 vi.mock("@/lib/scan-pages-access", () => ({ markedFamily: async () => f.marked }));
-// The real admission rule, with the plan gate answered by the test (the dashboard's gate is not on main yet).
 vi.mock("@/lib/scan-marking-access", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/scan-marking-access")>();
   const gate = async (input: { parentId: string; childId: string }) => { f.asked.push(input); return f.plan as never; };
@@ -53,7 +52,6 @@ beforeEach(() => {
 
 describe("the preview route", () => {
   it("is for test families and admins only, whatever the Scan pages switch says", async () => {
-    // Disproved if an ordinary family reaches the job or a file when SCAN_PAGES_ENABLED is on.
     vi.stubEnv("SCAN_PAGES_ENABLED", "on");
     f.marked = false;
     expect((await GET(new Request(url), { params })).status).toBe(404);
@@ -103,7 +101,6 @@ describe("a crop's image route", () => {
   });
 
   it("reads no Storage for a part the calibration does not hold, a malformed name, or a running calibration", async () => {
-    // Disproved if a browser can choose a path. Each name here must stop before Storage.
     for (const name of ["crop-9", "photo", "photo.jpg", "../photo.jpg", `${LEASE}-crop-3`, "crop-3.jpg"]) expect((await part(name)).status, name).toBe(404);
     f.calibration = { state: "running", lease_token: LEASE, result: null };
     expect((await part("crop-3")).status).toBe(404);
@@ -113,7 +110,6 @@ describe("a crop's image route", () => {
   });
 
   it("serves no part of a ready result made before the sheet check (#456)", async () => {
-    // Disproved if crops a photo had before the sheet check, which may hold another sheet's answers, can still be read.
     f.calibration = { state: "ready", lease_token: LEASE, result: { parts: ["straight", "crop-3"] } };
     expect((await part("crop-3")).status).toBe(404);
     f.calibration = { state: "ready", lease_token: LEASE, result: { parts: ["straight", "crop-3"], sheetCheck: 0 } };

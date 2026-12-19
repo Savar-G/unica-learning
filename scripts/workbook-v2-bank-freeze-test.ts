@@ -1,7 +1,3 @@
-// The test-only freeze of one bank level (UNI-330, src/lib/workbook-v2-bank/freeze-level.ts, freezeTestLevel): freezes
-// the level header, its 3 groups and its topics with their builds-on links and test rows, with no sheet, so the placement
-// test can use the level before its workbook sheets are written, drawn and approved. The level cannot go live on this
-// snapshot; the full freeze of all 200 approved sheets stays the gate for books.
 import { parseArgs } from "node:util";
 import { createClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database";

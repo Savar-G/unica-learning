@@ -1,7 +1,5 @@
 import { type QuestionType, type ItemDayRange, type ItemPlan } from "./workbook-item-data";
 export { type QuestionType, type ItemDayRange, type ItemPlan } from "./workbook-item-data";
-// The item contract (#480). Code owns the type, the numbers, the operation and the
-// help. The writer can change only the words of a story or an explanation.
 import { framesFor, fillFrame, frameDoes, PEOPLE, THINGS, storyProblem } from "./workbook-wording";
 import approvedSkills from "./workbook-approved-skills.json";
 import type { AiItem, AiOperation, AiValue, BuiltQuestion, GeneratedFormat, SlotPlace } from "./workbook-generator-items";
@@ -21,7 +19,6 @@ export function itemTextLines(text: string, perLine: number): number {
   return lines;
 }
 
-/** No default format for a skill absent from this reviewed list. */
 export function approvedQuestionTypes(skill: string): QuestionType[] {
   return (Object.entries(approvedSkills) as [QuestionType, string[]][]).filter(([, ids]) => ids.includes(skill)).map(([type]) => type);
 }
@@ -29,8 +26,6 @@ export function approvedQuestionTypes(skill: string): QuestionType[] {
 export const itemNumber = (value: number): AiValue => ({ type: "number", value, numerator: null, denominator: null, whole: null, unit: null, hours: null, minutes: null, period: null, parts: [], text: null });
 const operation = (kind: AiOperation["kind"], a: number, b: number): AiOperation => ({ kind, operands: [itemNumber(a), itemNumber(b)], expression: null, unit: null, denominator: null, values: [] });
 
-// These are review candidates, not a claim of Savar's approval. A change to this
-// bank changes the outline fingerprint and invalidates an older run's resume.
 export const ITEM_EXAMPLES = {
   early: {
     sequence: ["Fill in the missing numbers. [3, 4, box, 6]", "Count back. [8, box, 6, 5]"],
@@ -74,7 +69,6 @@ export function itemExamples(type: QuestionType, level: number, source: ItemPlan
   return { band: level <= 9 ? "K-2" : level <= 18 ? "3-5" : "6-9", type: key, items: [...items, ...examples, ...challenge] };
 }
 
-/** One slot's deterministic item, including the story's fixed math. */
 export function planItem(o: { skill: string; slot: string; level: number; day: number; ordinal: number; range: ItemDayRange; story?: boolean; explain?: boolean; challenge?: boolean; format?: GeneratedFormat; attempt?: number; compact?: boolean; textBudget?: ItemPlan["textBudget"] }): ItemPlan | null {
   const type = approvedQuestionTypes(o.skill)[0];
   if (!type) return null;
@@ -96,7 +90,7 @@ export function planItem(o: { skill: string; slot: string; level: number; day: n
     case "likelihood": {
       item.text = LIKELIHOOD_EVENTS[seed % LIKELIHOOD_EVENTS.length];
       if (o.textBudget && (item.text.length > o.textBudget.characters || itemTextLines(item.text,o.textBudget.perLine)>o.textBudget.lines)) return null;
-      item.format = "written-reason"; // Built as a circle region below, using the existing renderer.
+      item.format = "written-reason";
       break;
     }
     case "count": {
@@ -108,8 +102,6 @@ export function planItem(o: { skill: string; slot: string; level: number; day: n
       break;
     }
     case "sequence": {
-      // A third form beside counting on and back (Cedric's section 9): count on 1 from a number, in three wordings.
-      // Only on a later attempt, so a page takes it when the planner needs a third form, not by default.
       if ((o.attempt ?? 0) % 3 === 2 && !/skip-count/.test(o.skill) && max >= 4) {
         const n = Math.max(1, Math.min(max - 1, top - 1));
         item.operation = operation("add", n, 1);
@@ -190,8 +182,6 @@ export function planItem(o: { skill: string; slot: string; level: number; day: n
       numbers = [x, y];
       if (source === "story") item.text = kind === "missing-addend" ? `Mia needs ${y} shells. She has ${x}. How many more shells does Mia need?` : kind === "subtract" ? `Mia has ${x} shells. She gives ${y} away. How many shells does Mia have now?` : kind === "multiply" ? `Mia fills ${x} bags. Each bag holds ${y} shells. How many shells does Mia pack?` : kind === "divide" ? `Mia shares ${x} shells equally among ${y} bags. How many shells does Mia put in each bag?` : `Mia has ${x} shells. She gets ${y} more. How many shells does Mia have now?`;
       item.format = source === "story" ? o.format === "tick-and-number" ? "tick-and-number" : "show-work" : o.format ?? "write-number";
-      // A code-built example with a different answer. Whole-number operations use
-      // buildQuestion's checked easier-example builder where available.
       if (kind === "multiply" || kind === "divide") item.easier = { text: `2 ${sign} 2 = ?`, operation: operation(kind, 2, 2) };
       if (o.skill === "1.3-doubles" || o.skill === "2.3-near-doubles") item.easier = { text: `${x - 1} + ${y - 1} = ?`, operation: operation("add", x - 1, y - 1) };
       const right = kind === "add" ? x + y : kind === "missing-addend" ? y - x : kind === "subtract" ? x - y : kind === "multiply" ? x * y : x / y;
@@ -220,8 +210,6 @@ export function planItem(o: { skill: string; slot: string; level: number; day: n
     if (sound.length) { item.text = sound[Math.floor(seed / 3) % sound.length]; item.name = name; item.thing = thing; }
   }
   if (o.challenge) {
-    // A count-on challenge has two changes, then three changes on later days.
-    // Other skills require their own reviewed multi-step builder.
     if (!/^1\.1-(?:count|read-write|number-line)/.test(o.skill)) return null;
     const position = (Number(o.slot.split(".")[1]) || 1) - 1;
     const changes = o.day >= 8 ? [1, 2, 3 + position] : [1, 2 + position];
@@ -290,7 +278,6 @@ export function planItem(o: { skill: string; slot: string; level: number; day: n
 
 const stable = (value: unknown): string => JSON.stringify(value, (_key, v) => v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => a.localeCompare(b))) : v);
 
-/** Validate before building, before any legacy code can replace the writer's words. */
 export function itemContractProblem(raw: unknown, plan: ItemPlan): string | null {
   if (!raw || typeof raw !== "object") return "the writer did not fill the approved item";
   const r = raw as AiItem;
@@ -319,18 +306,12 @@ export function itemContractProblem(raw: unknown, plan: ItemPlan): string | null
 
 export function buildPlannedItem(plan: ItemPlan, raw: unknown, place: SlotPlace): BuiltQuestion {
   if (plan.template) return buildTemplatePlan(plan, plan.template, raw, place);
-  // (Code's text is what prints, B1 final: the contract is checked on it, the writer's words never.)
   const problem = itemContractProblem(plan.source === "explain" || !raw || typeof raw !== "object" ? raw : { ...(raw as object), text: plan.item.text }, plan) ?? skillItemProblem(plan);
   if (problem) return { package: null, check: { status: "failed", reason: problem }, stepIds: [] };
   const item = raw as AiItem;
-  // A story prints code's words: the writer's only when they are code's with the person and the thing changed (Codex at
-  // e6d79b6a, B1). Code's planned text otherwise.
-  // (The writer edits no story text, Savar 2026-11-04 B1: code's planned text prints, whatever came back.)
   const text = plan.source === "explain" ? item.text : plan.item.text;
   const built = buildQuestion({ ...plan.item, text }, { ...place, preserveText: true });
   if (!built.package) return built;
-  // Reuse existing circle, picture and region support. These tasks are checked
-  // by the parent: there is no false claim that code can check a coloured scan.
   if (plan.source === "code" && (plan.type === "likelihood" || plan.type === "count")) {
     const p = built.package;
     p.item = plan.type === "likelihood" ? { format: "circle", scorable: false, parentChecked: true,
@@ -343,23 +324,17 @@ export function buildPlannedItem(plan: ItemPlan, raw: unknown, place: SlotPlace)
     const [red,blue]=plan.item.numbers.map(n=>n.value);
     built.package.text=`Red: ${red}. Blue: ${blue}. Which has more?`;
   }
-  // (Code wrote it, B1 final: only an explanation is the writer's.)
   built.package.textSource = plan.source === "explain" ? "ai" : "code";
   const checked = checkQuestionPackage(built.package);
   if (checked.status === "failed") return { ...built, check: { status: "failed", reason: checked.reason } };
   return built;
 }
 
-/**
- * A step template item (#489): code's text, or the writer's rewording of a story with exactly the same numbers. The
- * package's answer comes from the template, recomputed by the checker from the sampled numbers.
- */
 function buildTemplatePlan(plan: ItemPlan, ref: StepTemplateRef, raw: unknown, place: SlotPlace): BuiltQuestion {
   const failed = (reason: string): BuiltQuestion => ({ package: null, stepIds: [], check: { status: "failed", reason } });
   if (!raw || typeof raw !== "object") return failed("the writer did not fill the approved item");
   const r = raw as AiItem;
   if (r.skill !== plan.item.skill || r.format !== plan.item.format) return failed("the writer changed the approved skill or question format");
-  // (The writer edits no story text, Savar 2026-11-04 B1: a story prints code's own words, always.)
   return buildStepItem(ref, plan.item.text, place, "code");
 }
 
@@ -367,10 +342,8 @@ export function approvedSkillIds(): string[] {
   return [...new Set(Object.values(approvedSkills).flat())];
 }
 
-/** An explanation of the page's first story: "... the first story on this page ..." or "How did you work out question 1?". */
 export const STORY_EXPLAIN = /first story on this page|\b(?:work(?:ed)? out|answer to) question \d+\b/i;
 
-/** Semantic guards supplement the arithmetic checker. A correct sum can teach the wrong skill. */
 export function skillItemProblem(plan: ItemPlan): string | null {
   const p = plan.item, id = p.skill;
   if (plan.type === "template") return plan.template || plan.source === "explain" ? null : "a template item needs its step template";

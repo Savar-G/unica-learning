@@ -1,4 +1,3 @@
-// No dotenv loading. Root supplies private input paths and, only for apply, a service credential.
 import { readFile, stat } from "node:fs/promises";
 import { parseArgs } from "node:util";
 import { HISTORY_DATABASE } from "../src/lib/ai-cost-history";
@@ -18,7 +17,6 @@ const input = { csv: await bounded(values.csv, 50_000_000), manifest: JSON.parse
 let transport: HistoryImportTransport | undefined;
 if (values.apply) {
   transport = { async call(name, args) {
-    // Called only after full offline package validation. Never use a caller-selected project URL.
     const key = process.env.SUPABASE_SECRET_KEY;
     if (!key || (process.env.SUPABASE_URL && process.env.SUPABASE_URL !== HISTORY_DATABASE)) throw new Error("Historical import unavailable");
     const response = await fetch(`${HISTORY_DATABASE}/rest/v1/rpc/${name}`, { method: "POST", cache: "no-store", signal: AbortSignal.timeout(15_000),

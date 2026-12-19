@@ -3,17 +3,11 @@ import { ADMIN_PATH } from "@/lib/admin-view";
 import type { CardRow, CardRows, PlanStart, SendOutcome } from "@/lib/card-reconcile";
 import { sendEmailOnce, type MailTransport, type SendLedger } from "@/lib/email-delivery";
 
-// The team's one alert about a stuck plan start (#554). A plan start's request got no answer, and 24 hours later Stripe lists no plan
-// from it. The record stays open, as the request may still land, so a person has to look. The alert goes through the email delivery
-// module, with the record as its send ledger: a refused alert releases its claim for the next sweep, and an unknown one keeps it.
-// The email holds only what the team needs to act, with no family name: the card setup and the admin link.
-
 interface AlertKey {
   cardId: string;
   generation: number;
 }
 
-/** The record as the alert's send ledger. */
 function alertLedger(rows: CardRows): SendLedger<AlertKey, AlertKey> {
   const note = async (key: AlertKey, outcome: Parameters<CardRows["notePlanAlert"]>[2]) => {
     try {
@@ -53,7 +47,6 @@ export function planStartAlertEmail(cardId: string, origin: string, deletionQueu
 
 const noAddress: MailTransport = { send: async () => ({ status: "refused", error: "SIGNUP_NOTIFY_EMAIL is not set" }) };
 
-/** Sends the alert once. `to`: SIGNUP_NOTIFY_EMAIL, the address of the other internal alerts; with none, it is refused and tried again. */
 export function sendPlanStartAlert(rows: CardRows, row: CardRow, start: PlanStart, { to, origin, transport }: { to: string | null; origin: string; transport?: MailTransport }): Promise<SendOutcome> {
   return sendEmailOnce(alertLedger(rows), { cardId: row.cardId, generation: start.generation }, { sender: { to: "savar" }, to: to ?? "", ...planStartAlertEmail(row.cardId, origin, row.deletionQueued), log: { kind: "plan_start_alert" } }, { transport: to ? transport : noAddress });
 }

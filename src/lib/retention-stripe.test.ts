@@ -2,8 +2,6 @@ import Stripe from "stripe";
 import { describe, expect, it, vi } from "vitest";
 import { checkFamilyPayments, type FamilyPaymentStore, type PaymentProgress } from "@/lib/assessment";
 
-// The retention worker's Stripe reads (#191). The real Stripe SDK runs against a fake network, so the test checks the
-// requests that leave and the facts that come back: every subscription with its status and Stripe's end date.
 vi.mock("server-only", () => ({}));
 const { readBookingCustomers, readCustomerPayments, verifyRetentionKey } = await import("@/lib/retention-stripe");
 

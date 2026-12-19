@@ -1,11 +1,9 @@
-// A typesetter that draws exactly the model, or with a change, for tests that need no Typst.
 import type { PageModel } from "../contract";
 import type { Renderer, Rendering } from "../renderer";
 import { pagesPdf } from "./fake-pdf";
 import { reportedPositions, reportedTexts } from "./fake-typesetter";
 import { pagePng } from "./raster";
 
-/** The image of a page, made one time for all the tests that print the same page. */
 const images = new Map<string, Uint8Array>();
 function imageOf(page: PageModel): Uint8Array {
   const key = JSON.stringify(page);
@@ -20,7 +18,6 @@ const drawings = {
   report: (pages: readonly PageModel[]) => ({ positions: reportedPositions(pages), texts: reportedTexts(pages) }),
 };
 
-/** A change of each kind of drawing. It may change what it gets, and it may throw. */
 export interface Changes {
   render?(out: Rendering, pages: readonly PageModel[]): unknown;
   images?(out: Uint8Array[], pages: readonly PageModel[]): unknown;

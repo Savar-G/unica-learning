@@ -1,36 +1,26 @@
-// Unica Learning design system: cards, lists and page-level blocks.
 import type * as React from "react";
 import type { ReactNode } from "react";
 import { Button, Logo, type Tone, type Vars } from "./basics";
 import { ProgressReport, WorkbookPage } from "./product";
 
-/* ------------------------------------------------------------------ steps */
-
 export interface StepGridProps {
-  /** StepCard children. Lays them out 1 / 2 / 3 columns by width. */
   children?: ReactNode;
 }
 
-/** Ordered grid for the six "How it works" steps. */
 export function StepGrid({ children }: StepGridProps) {
   return <ol className="steps">{children}</ol>;
 }
 
 export interface StepCardProps {
-  /** Two-digit step number, e.g. "01". */
   number: string;
   title: string;
-  /** One or two sentences describing the step. */
   children?: ReactNode;
-  /** Visual at the bottom of the card: a Photo, Mailer, PhoneScan or WorkbookPage. */
   visual?: ReactNode;
-  /** `paper` = warm grey backdrop for a drawn WorkbookPage; `photo` = edge-to-edge. */
   visualTone?: "photo" | "paper";
   className?: string;
   style?: React.CSSProperties;
 }
 
-/** Soft grey card with a coloured corner square, step number, title, text and a visual. Use inside StepGrid. */
 export function StepCard({ number, title, children, visual, visualTone = "photo", className = "", style }: StepCardProps) {
   return (
     <li className={`step ${className}`.trim()} style={style}>
@@ -45,19 +35,15 @@ export function StepCard({ number, title, children, visual, visualTone = "photo"
   );
 }
 
-/* --------------------------------------------------------------- features */
-
 export interface FeatureGridProps {
   children?: ReactNode;
 }
 
-/** Four-up grid for FeatureCards ("Why choose Unica Learning?"). */
 export function FeatureGrid({ children }: FeatureGridProps) {
   return <div className="why">{children}</div>;
 }
 
 export interface FeatureCardProps {
-  /** 1-4: sets the label ("01") and which gradient colours rise from the bottom. */
   index: 1 | 2 | 3 | 4;
   title: string;
   children?: ReactNode;
@@ -65,7 +51,6 @@ export interface FeatureCardProps {
   style?: React.CSSProperties;
 }
 
-/** Tall grey card with a grainy colour field at the bottom. Use inside FeatureGrid. */
 export function FeatureCard({ index, title, children, className = "", style }: FeatureCardProps) {
   return (
     <div className={`c${index} ${className}`.trim()} style={style}>
@@ -75,8 +60,6 @@ export function FeatureCard({ index, title, children, className = "", style }: F
     </div>
   );
 }
-
-/* --------------------------------------------------------------- included */
 
 const ICONS = {
   test: <svg viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="2" /><path d="M8 8h8M8 12h5M8 16l2 2 4-4" /></svg>,
@@ -96,7 +79,6 @@ const ICONS = {
 export type IconName = keyof typeof ICONS;
 
 export interface IncludedCardProps {
-  /** A key of ICONS: test, book, box, cam, chart, layers, shield, lock, calendar, undo, pencil or voice. */
   icon: IconName;
   title: string;
   children?: ReactNode;
@@ -104,7 +86,6 @@ export interface IncludedCardProps {
   style?: React.CSSProperties;
 }
 
-/** Small grey card with a line icon on a white tile, a title and one line of text. */
 export function IncludedCard({ icon, title, children, className = "", style }: IncludedCardProps) {
   return (
     <div className={`card ${className}`.trim()} style={style}>
@@ -115,45 +96,32 @@ export function IncludedCard({ icon, title, children, className = "", style }: I
   );
 }
 
-/* ---------------------------------------------------------------- pricing */
-
 export interface PlanGridProps {
   children?: ReactNode;
 }
 
-/** Two-column grid for PlanCards. */
 export function PlanGrid({ children }: PlanGridProps) {
   return <div className="plans">{children}</div>;
 }
 
 export interface PlanCardProps {
   name: string;
-  /** One line under the name, e.g. "K to Grade 9, ages 5 to 14". */
   note?: string;
   price: number;
   currency?: string;
   period?: string;
   features: string[];
   ctaLabel: string;
-  /** Featured plan: white card with a grainy colour wash rising from the bottom and a solid button. */
   featured?: boolean;
   onSelect?: () => void;
-  /** Replace the default button entirely (e.g. a button wired to a checkout dialog). */
   cta?: ReactNode;
-  /**
-   * A first-month offer, marked like a teacher's correction: the price crossed out in red pen with the offer price
-   * written beside it, and a line for the price after. E.g. { price: "Free", note: "your first month!", then: "Then CAD 79.99 a month." }
-   */
   offer?: { price: string; note: string; then: string };
-  /** A visually secondary line directly below the regular or post-offer price. */
   priceNote?: ReactNode;
-  /** A link under the checklist, e.g. to a page that explains each item. */
   more?: ReactNode;
   className?: string;
   style?: React.CSSProperties;
 }
 
-/** White pricing card: name, note, big light price, checklist, full-width button. */
 export function PlanCard({ name, note, price, currency = "CAD", period = "/ month", features, ctaLabel, featured = false, onSelect, cta, offer, priceNote, more, className = "", style }: PlanCardProps) {
   return (
     <div className={`plan${featured ? " hl" : ""} ${className}`.trim()} style={style}>
@@ -203,13 +171,10 @@ export function PlanCard({ name, note, price, currency = "CAD", period = "/ mont
   );
 }
 
-/* ---------------------------------------------------------------- founders */
-
 export interface FounderGridProps {
   children?: ReactNode;
 }
 
-/** Side-by-side row of FounderCards. */
 export function FounderGrid({ children }: FounderGridProps) {
   return <div className="duo">{children}</div>;
 }
@@ -217,15 +182,11 @@ export function FounderGrid({ children }: FounderGridProps) {
 export interface FounderCardProps {
   name: string;
   role?: string;
-  /** Large initial shown on the gradient square (stands in for a photo). */
   initial?: string;
-  /** `warm` = yellow/peach field; `cool` = blue/mint field. */
   field?: "warm" | "cool";
-  /** Optional portrait URL; replaces the initial. */
   photo?: string;
 }
 
-/** Founder tile: gradient square with an initial (or a photo) and a name/role caption. */
 export function FounderCard({ name, role = "Co-founder", initial, field = "warm", photo }: FounderCardProps) {
   return (
     <div className={`who${field === "cool" ? " cool" : ""}`}>
@@ -245,8 +206,6 @@ export function FounderCard({ name, role = "Co-founder", initial, field = "warm"
   );
 }
 
-/* --------------------------------------------------------------------- FAQ */
-
 export interface FaqItem {
   question: string;
   answer: ReactNode;
@@ -254,11 +213,9 @@ export interface FaqItem {
 
 export interface FaqProps {
   items: FaqItem[];
-  /** Index of the item open on first render. */
   defaultOpen?: number;
 }
 
-/** Accordion of questions with square +/× toggles (native details/summary). */
 export function Faq({ items, defaultOpen }: FaqProps) {
   return (
     <div className="faq">
@@ -275,8 +232,6 @@ export function Faq({ items, defaultOpen }: FaqProps) {
   );
 }
 
-/* ----------------------------------------------------------------- beliefs */
-
 export interface BeliefItem {
   text: ReactNode;
   color?: Tone;
@@ -288,7 +243,6 @@ export interface BeliefListProps {
 
 const TONE_VAR: Record<Tone, string> = { sun: "var(--sun)", sky: "var(--sky)", tang: "var(--tang)", leaf: "var(--leaf)" };
 
-/** Three short belief statements on translucent white tiles, each with a colour square. */
 export function BeliefList({ items }: BeliefListProps) {
   return (
     <ul className="beliefs">
@@ -302,24 +256,15 @@ export function BeliefList({ items }: BeliefListProps) {
   );
 }
 
-/* ---------------------------------------------------------- gradient panel */
-
 export interface GradientPanelProps {
   children?: ReactNode;
-  /** Centre the content (closing call to action). */
   center?: boolean;
   className?: string;
 }
 
-/**
- * Inset rounded panel on a grainy warm gradient (sun, peach, sky). The page itself stays white;
- * colour lives inside panels like this one.
- */
 export function GradientPanel({ children, center = true, className = "" }: GradientPanelProps) {
   return <div className={`close-in panel${center ? " center" : ""} ${className}`.trim()}>{children}</div>;
 }
-
-/* --------------------------------------------------------------------- nav */
 
 export interface NavLink {
   label: string;
@@ -328,16 +273,13 @@ export interface NavLink {
 
 export interface NavProps {
   brand?: string;
-  /** Where the wordmark links. "#top" on the home page; "/" on other pages. */
   home?: string;
   links?: NavLink[];
   ctaLabel?: string;
   onCta?: () => void;
-  /** Replace the default call-to-action button. */
   cta?: ReactNode;
 }
 
-/** Sticky top bar: wordmark, section links (desktop) and a small primary button. */
 export function Nav({
   brand = "Unica Learning",
   home = "#top",
@@ -371,38 +313,25 @@ export function Nav({
   );
 }
 
-/* -------------------------------------------------------------------- hero */
-
 export interface HeroProps {
   eyebrow?: ReactNode;
-  /** Grey first part of the headline. */
   title?: ReactNode;
-  /** Ink part of the headline, drawn with the yellow highlighter. */
   highlight?: ReactNode;
-  /** Words after the highlight, styled like `title`. */
   after?: ReactNode;
-  /** Problem line directly above the headline (a paragraph, not a heading). Empty by default. */
   kicker?: ReactNode;
   lead?: ReactNode;
-  /** Buttons row (usually a primary and a ghost Button). */
   actions?: ReactNode;
-  /** Short facts in mono under the buttons. */
   meta?: string[];
-  /** Hero photo URL (or pass `media` to supply your own node). */
   imageSrc?: string;
   imageAlt?: string;
   media?: ReactNode;
-  /** Card floating on the lower left of the photo; defaults to a ProgressReport. Pass null to hide. */
   report?: ReactNode | null;
-  /** Card floating on the lower right; defaults to a marked WorkbookPage. Pass null to hide. */
   page?: ReactNode | null;
-  /** Play the entrance animation and let the site's scroll observer draw the highlight. */
   animate?: boolean;
   id?: string;
   className?: string;
 }
 
-/** Page hero: left-aligned light headline with a highlighted word, CTAs, mono meta, and a photo in a moving colour field. */
 export function Hero({
   eyebrow = "The future of learning is on paper.",
   title = "Personalized. Delivered.",

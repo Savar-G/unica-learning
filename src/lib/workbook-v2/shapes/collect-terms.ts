@@ -17,7 +17,6 @@ function work(expression: string) {
 }
 const answer = ({ expression }: Question): Answer => key(work(expression));
 
-// Count the work of distributing signs and factors, reconciling denominators, and collecting distinct terms.
 function difficulty({ expression }: Question): number {
   const compact = expression.replaceAll(" ", "");
   const divisions = [...compact.matchAll(/\/(\d+)/g)].map(match => match[1]);

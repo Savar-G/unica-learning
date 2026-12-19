@@ -1,7 +1,3 @@
-// Long division on the board: the divisor, the bracket and the dividend, with the quotient row above and two rows per
-// step below (the product, then the difference with the next digit brought down beside it). Every row is reserved when
-// the problem is created, so the work never moves. The code works out each step from the numbers; the model only says
-// which step to show, in the method's order, and a value it gives that is wrong is refused.
 import type { Point } from "@/lib/board/glyphs";
 import { curvedArrow } from "@/lib/board/geometry";
 import {
@@ -20,9 +16,7 @@ import {
 } from "@/lib/board/representation";
 import { PLACE_NAMES, type DivisionCommand, type Ink, type MarkStyle, type Rect, type Target } from "@/lib/board/types";
 
-/** One step of the method: divide the partial dividend, multiply, subtract, then bring the next digit down. */
 interface DivStep {
-  /** The index (from the left) of the dividend digit the step's quotient digit sits over. */
   at: number;
   partial: number;
   quotientDigit: number;
@@ -35,30 +29,21 @@ export interface DivisionState {
   divisor: string;
   seq: number;
   steps: DivStep[];
-  /** What is written in each work row, by place index (the place each digit is named by). */
   written: Record<string, Record<number, WrittenDigit>>;
 }
 
 type RowKind = "quotient" | "bring" | "product" | "difference" | "remainder";
 
-/**
- * A row the model writes in. Rows are named for their step: "quotient", "product1", "difference1", "bring2" (the digit
- * step 2 brings down), "product2"... and "remainder" when there is one.
- */
 interface WorkRow {
   id: string;
   kind: RowKind;
-  /** The step it belongs to, from 1; 0 for the quotient. */
   step: number;
   value: string;
-  /** What the row is, for labels and reasons: "step 2 product". */
   name: string;
   ink: Ink;
-  /** Its digits, left to right: the place index each is named by, and the cell it is written in. */
   cells: { place: number; rect: Rect }[];
 }
 
-/** The steps of the standard method. It starts with the fewest leading digits that hold the divisor. */
 function plan(dividend: string, divisor: string): DivStep[] {
   const d = Number(divisor);
   const first = [...dividend].findIndex((_, i) => Number(dividend.slice(0, i + 1)) >= d);
@@ -72,23 +57,17 @@ function plan(dividend: string, divisor: string): DivStep[] {
   return steps;
 }
 
-/** The grid column of a dividend digit: the divisor, then the bracket, then the dividend. */
 const colX = (state: DivisionState, at: number) => state.divisor.length + 1 + at;
-/** The place index of a dividend digit: 0 for the ones. */
 const placeOf = (state: DivisionState, at: number) => state.dividend.length - 1 - at;
 const height = (state: DivisionState) => 2 + 2 * state.steps.length;
 const remainder = (state: DivisionState) => state.steps.at(-1)!.difference;
 const quotient = (state: DivisionState) => state.steps.map((s) => s.quotientDigit).join("");
-/** A step as a true equality: "15 ÷ 6 = 2 R 3", never "15 ÷ 6 = 2". */
 const equality = (partial: number | string, divisor: string, q: number | string, r: number) => `${partial} ÷ ${divisor} = ${q}${r > 0 ? ` R ${r}` : ""}`;
-/** Where the R of the remainder goes, a little right of the quotient, and where the remainder's digits start. */
 const letterRX = (state: DivisionState) => colX(state, state.dividend.length) + 0.6;
 const remainderDigitsX = (state: DivisionState) => letterRX(state) + 1.2;
-/** The object's width in cells: the divisor, the bracket and the dividend, then the remainder when there is one. */
 const width = (state: DivisionState) =>
   Math.ceil(remainder(state) > 0 ? remainderDigitsX(state) + String(remainder(state)).length : colX(state, state.dividend.length));
 
-/** The cells of a number written in a row with its last digit under dividend digit `at`. */
 function cellsEndingAt(state: DivisionState, at: number, length: number, y: number): WorkRow["cells"] {
   return Array.from({ length }, (_, i) => {
     const under = at - length + 1 + i;
@@ -133,7 +112,6 @@ function rows(state: DivisionState): WorkRow[] {
 
 const rowValue = (state: DivisionState, row: WorkRow) => (row.cells.every((c) => state.written[row.id][c.place]) ? row.value : null);
 
-/** Why a digit of a row cannot be written yet: each step divides, multiplies, subtracts, then brings the next digit down. */
 function notYet(state: DivisionState, all: WorkRow[], row: WorkRow, place: number): RefusalBody | null {
   const finished = (id: string) => rowValue(state, all.find((w) => w.id === id)!) !== null;
   const step = state.steps[row.step - 1];
@@ -155,7 +133,6 @@ function notYet(state: DivisionState, all: WorkRow[], row: WorkRow, place: numbe
   }
 }
 
-/** Why a value is wrong, starting with the true equality behind it. `place` is null for a whole row. */
 function wrongValue(state: DivisionState, row: WorkRow, value: string, place: number | null): RefusalBody {
   const step = state.steps[row.step - 1];
   const right = place === null ? row.value : row.value[row.cells.findIndex((c) => c.place === place)];
@@ -186,7 +163,6 @@ function create(cmd: DivisionCommand, ctx: Ctx): { state: DivisionState; size: {
   const { dividend, divisor } = cmd;
   if (Number(divisor) === 0) return refuse("not_allowed", "Nothing can be divided by 0: the divisor must be 1 or more.");
   const state: DivisionState = { dividend, divisor, seq: ctx.seq, steps: plan(dividend, divisor), written: {} };
-  // Every character the finished problem shows, the worked-out digits too: a step the pen cannot draw is refused now.
   const work = rows(state).map((row) => row.value).join("");
   const missing = missingGlyphs(ctx.glyphs, dividend + divisor + work + "−" + (remainder(state) > 0 ? "R" : ""));
   if (missing.length > 0) return refuse("unsupported", `The board pen cannot write ${missing.join(" ")} yet.`);
@@ -214,7 +190,6 @@ function targets(state: DivisionState, objectId: string): LocalTarget[] {
       out.push({ target: { objectId, part: "cell", rowId, column }, label: `${objectId} ${rowId} ${column}`, writable: false, value: d, rect: { x: x + i, y: 1, w: 1, h: 1 } });
     });
   }
-  // Writable means the next step can write there now.
   const all = rows(state);
   for (const row of all) {
     const written = state.written[row.id];
@@ -236,8 +211,6 @@ function targets(state: DivisionState, objectId: string): LocalTarget[] {
         rect: c.rect,
       });
   }
-  // An anchor for each step: its partial dividend (the dividend's first digits, or the last difference with the digit
-  // brought down), then its product with the minus sign, and its difference.
   steps.forEach((s, k) => {
     const partialAt = k === 0 ? 0 : steps[k - 1].at - String(steps[k - 1].difference).length + 1;
     const x = colX(state, Math.min(partialAt, s.at - String(s.product).length));
@@ -287,10 +260,6 @@ function put(state: DivisionState, target: Target, value: string | undefined, in
   return { ...state, written: { ...state.written, [row.id]: written } };
 }
 
-/**
- * What later steps will write: every digit, minus sign, rule, bring-down arrow and the remainder not drawn yet. The steps
- * are known from the numbers, so these are the finished problem's strokes that are not on the board.
- */
 function reserved(state: DivisionState, objectId: string, ctx: Ctx): Reserved {
   const now = new Set(draw(state, objectId, ctx).map((s) => s.key));
   const finished = Object.fromEntries(
@@ -302,7 +271,6 @@ function reserved(state: DivisionState, objectId: string, ctx: Ctx): Reserved {
   return { strokes: draw({ ...state, written: finished }, objectId, ctx).filter((s) => !now.has(s.key)), boxes: [] };
 }
 
-/** A check means "this is right": only on finished work (a written digit, a finished row or step, the finished problem). */
 function refuseMark(state: DivisionState, target: Target, style: MarkStyle): RefusalBody | null {
   if (style !== "check") return null;
   const all = rows(state);
@@ -333,7 +301,6 @@ function draw(state: DivisionState, objectId: string, ctx: Ctx): LocalStroke[] {
     const column = PLACE_NAMES[divisor.length - 1 - i];
     out.push(...glyphStrokes(ctx.glyphs, d, { x: i, y: 1, w: 1, h: 1 }, { ...math, target: { objectId, part: "cell", rowId: "divisor", column } }, `divisor/${i}`));
   });
-  // The bracket: one pen stroke up the curve and along the top of the dividend.
   const bx = divisor.length;
   out.push({
     ...math,
@@ -355,13 +322,10 @@ function draw(state: DivisionState, objectId: string, ctx: Ctx): LocalStroke[] {
     const pen = { ...math, ink: digits[0].ink, seq: Math.min(...digits.map((d) => d.seq)), target: { objectId, part: "row" as const, rowId: row.id } };
     const first = row.cells[0].rect;
     const last = row.cells.at(-1)!.rect;
-    // A product brings its minus sign, and a finished product the rule under it.
     if (row.kind === "product") out.push(...glyphStrokes(ctx.glyphs, "−", { ...first, x: first.x - 1 }, { ...pen, target: null }, `${row.id}/minus`));
-    // A bring-down brings its arrow from the dividend digit, down the empty column beside the work.
     if (row.kind === "bring") {
       const x = first.x + 0.5;
       const from: Point = [x, 2.02];
-      // The tip stops just above the digit's cell, so its ink stays clear of the digit's.
       const to: Point = [x, first.y - 0.05];
       curvedArrow(from, [x, (from[1] + to[1]) / 2], to).forEach((pts, i) => out.push({ ...pen, key: `${row.id}/arrow/${i}`, kind: "arrow", layer: "annotation", width: SMALL_WIDTH, pts }));
     }

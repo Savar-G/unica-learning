@@ -359,7 +359,6 @@ describe("parseLegacyMarkdown", () => {
     expect(validateReferenceRecord(record).ok).toBe(true);
     expect(record.sections[0].items[0].expr?.kind).toBe("chain");
     expect(record.sections[0].items[0].responses.map((r) => r.answer)).toEqual(["30", "35"]);
-    // A chain with no fixed step is not computed, and it keeps one response for each blank.
     expect(
       record.sections[0].items[2].responses.map((r) => [r.answer, r.answer_source]),
     ).toEqual([
@@ -440,7 +439,6 @@ describe("parseLegacyMarkdown", () => {
   });
 
   it("reports answer differences and keeps separate response slots on a partly computable linked pair", () => {
-    // Direct block-pair test: first expression computes to 19 (file says 55); second is an uncomputable 2-blank chain
     const answerDiffs: Array<{
       sourceRef: string;
       itemRef: string;
@@ -487,7 +485,6 @@ describe("parseLegacyMarkdown", () => {
       ["28", "unchecked"],
     ]);
 
-    // Single-row linked pair through parseLegacyMarkdown
     const rowLinkedMd = `# Workshop Level M reference
 
 #### M32a \u2014 Mixed pair (SCAN_114)

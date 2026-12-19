@@ -1,4 +1,3 @@
-// Synthetic public-interface fixtures. No stored family data is used.
 import { BC_SKILL_MAP, type Grade } from "./assessment";
 import { curriculumFor, curriculumVersion, type CurriculumSkill } from "./workbook-curriculum";
 import { planLevel, type PlanInput, type UnresolvedMiss } from "./workbook-plan";

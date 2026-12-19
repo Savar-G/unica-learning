@@ -8,13 +8,7 @@ import { createTextSession } from "@/lib/maya-text";
 import { TUTOR_PROMPT, TUTOR_PROMPT_VERSION, type TutorBrief } from "@/lib/maya/tutor-prompt";
 import type { OperationPackage } from "@/lib/question-package";
 
-// 2026-11-15 (tutor prompt version 9). After #1099, 4 of the 5 fallbacks left in desk chat were one cause: the child said
-// a tentative answer ("is it 24?"), the model said "You got it", and the math review refused it, because code's verdict on
-// the committed answer was "unknown". The brief gave the model code's verdict on each number ("facts"), not on the
-// committed answer. Now the brief holds the same committed-answer verdict the math review judges by (childAnswerOf).
-
 const SUB = SAMPLE_PACKAGES["subtract-52-28"] as OperationPackage;
-/** A sentence code does not read whole, so the math review reads it: each turn has a math review request to compare with. */
 const SAY = "Let's look at the ones together. Which number is on top in the ones?";
 
 async function turn(child: string): Promise<{ brief: TutorBrief; review: MathReviewInput | undefined }> {

@@ -1,6 +1,3 @@
-// The admin area's shared parts: the page head, plain dense tables in the warm look, chips and the filters (a plain GET
-// form). Safe in the browser too (the parent app preview renders an admin list); the frame with the sidebar, which reads
-// the request, is admin-frame.tsx.
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { AdminEyebrow } from "@/components/admin-shell";
@@ -25,8 +22,6 @@ import { CURRICULA } from "@/lib/signup";
 import type { AssessmentStatus } from "@/lib/test-api";
 import "./admin.css";
 
-/** The page column's content: the test families note, the page head and the page. AdminFrame puts it beside the sidebar;
- * the parent app preview uses it alone. */
 export function AdminPage({ title, lead, actions, wide = false, note, children }: {
   title: ReactNode; lead?: ReactNode; actions?: ReactNode; wide?: boolean; note?: ReactNode; children: ReactNode;
 }) {
@@ -49,10 +44,8 @@ export function AdminPage({ title, lead, actions, wide = false, note, children }
   );
 }
 
-/** The dashed "test" tag beside a test or team family in a list (shown only while the switch is on). */
 export const TestTag = ({ test }: { test: boolean | null | undefined }) => (test ? <> <span className="adm-chip is-test" title="A test or team family: left out of every number">test</span></> : null);
 
-/** UNI-408: a family that gets v2 workbooks (on the v2 list, or a test family). Says nothing about whether it is counted. */
 export const V2Tag = ({ v2 }: { v2: boolean | null | undefined }) => (v2 ? <> <span className="adm-chip is-info" title="This family gets v2 workbooks">v2</span></> : null);
 
 export type Tone = "ok" | "warn" | "bad" | "info" | "muted";
@@ -62,7 +55,6 @@ export const Chip = ({ tone, children }: { tone: Tone; children: ReactNode }) =>
 const STATUS_TONE: Record<AssessmentStatus, Tone> = { in_progress: "info", completed: "ok", expired: "muted" };
 export const StatusChip = ({ status }: { status: AssessmentStatus }) => <Chip tone={STATUS_TONE[status]}>{STATUS_TEXT[status]}</Chip>;
 
-/** A table that scrolls sideways on its own when the screen is too narrow. `label` names it for screen readers. */
 export function Table({ label, head, children, empty }: { label: string; head: ReactNode[]; children: ReactNode[]; empty: string }) {
   if (children.length === 0) return <p className="adm-empty">{empty}</p>;
   return (
@@ -75,7 +67,6 @@ export function Table({ label, head, children, empty }: { label: string; head: R
   );
 }
 
-/** Says when a list stopped at its limit, so a short list is never read as the whole story. */
 export function More({ more, max, offset = 0, action, filters }: { more: boolean; max: number; offset?: number; action?: string; filters?: AdminFilters }) {
   const page = Math.floor(offset / max) + 1;
   const href = (n: number) => {
@@ -92,7 +83,6 @@ export function More({ more, max, offset = 0, action, filters }: { more: boolean
 
 type Field = "status" | "grade" | "province" | "help" | "lowAi";
 
-/** The filters as a GET form: the choices go into the address, so a filtered list can be bookmarked or shared. */
 export function FilterForm({ action, filters, fields }: { action: string; filters: AdminFilters; fields: readonly Field[] }) {
   const has = (f: Field) => fields.includes(f);
   return (
@@ -129,10 +119,8 @@ export function FilterForm({ action, filters, fields }: { action: string; filter
   );
 }
 
-/** "Grade 3, BC" for a child or a test. */
 export const gradeAndPlace = (grade: number, province: keyof typeof CURRICULA) => `${gradeLabel(grade)}, ${province === "other" ? "other" : province}`;
 
-/** A test's flags, help answer and AI reviews as chips, for the tests tables. */
 export function TestFlags({ t }: { t: Pick<TestRow, "flags" | "status" | "help" | "reviews"> }) {
   const likely = t.flags !== null && helpLikely(t.flags);
   const chips = [
@@ -145,10 +133,6 @@ export function TestFlags({ t }: { t: Pick<TestRow, "flags" | "status" | "help" 
   </>;
 }
 
-/**
- * The tests table of the main list and of a family. `family`: leave out the parent column. `isTest`: tag a test family.
- * The result (status, answers, level and route) is one cell; flags, the help answer and AI reviews another.
- */
 export function TestsTable({ tests, family = false, isTest }: { tests: TestRow[]; family?: boolean; isTest?: (parentId: string) => boolean }) {
   const head = ["Started (Pacific)", "Child", ...(family ? [] : ["Parent"]), "Result", "Flags and AI", "Report"];
   return (

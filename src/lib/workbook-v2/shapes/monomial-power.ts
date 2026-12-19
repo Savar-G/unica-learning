@@ -23,7 +23,6 @@ function readProduct(product: string): Product | null {
     const ratio = /^(-?[1-9])\/([2-9])([a-z].*)$/.exec(body);
     const monomial = readMonomial(ratio ? ratio[3] : body);
     if (!monomial || Math.abs(monomial.coefficient) > 9 || monomial.powers.some(([, p]) => p > 4)) return null;
-    // A fractional coefficient must be in lowest terms, as in monomial-division.
     if (ratio && fraction(Number(ratio[1]), Number(ratio[2])).bottom !== Number(ratio[2])) return null;
     factors.push({
       top: ratio ? Number(ratio[1]) : monomial.coefficient,
@@ -54,9 +53,6 @@ function answer({ product }: Question): Answer {
   return answerKey(coefficient, [...powers].sort());
 }
 
-/** Evaluate the printed power as repeated multiplication. With every letter
- * equal to one, the result is the coefficient. Doubling one letter at a time
- * gives the power of two contributed by that letter. */
 function answerFromPrint(product: string): Answer | null {
   const numeric = product.replace(/\(([^()]+)\)(?:\^([2-5]))?/g, (_, body: string, exponent: string | undefined) => {
     const factors = body.replace(/([a-z])\^([2-4])/g, (_, letter: string, power: string) => letter.repeat(Number(power)))

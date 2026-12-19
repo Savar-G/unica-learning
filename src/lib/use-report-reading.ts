@@ -4,21 +4,14 @@ import { track } from "@/lib/track";
 import { CONSENT_CHANGE_EVENT, getConsent } from "@/lib/consent";
 import { createReadingState, sectionQualifies } from "@/lib/report-reading";
 
-/**
- * Feeds the reading events of one report page view from the browser. `marker` is any element inside `.report-v2-card`.
- * Sections carry `data-report-section`; openers carry `data-report-open` (a <details> counts when its summary is
- * clicked, so opening every section for print does not); a retake link carries `data-report-retake`.
- */
+// External (HTML <details>): programmatic open for beforeprint fires toggle events, so track <summary> clicks instead.
 export function useReportReading(marker: RefObject<HTMLElement | null>, status: string, reportKey: string | null) {
   useEffect(() => {
     const card = marker.current?.closest<HTMLElement>(".report-v2-card");
     if (!card) return;
     const state = createReadingState({ track, now: () => performance.now(), status, reportKey, allowed: () => getConsent() === "granted" });
 
-    // The observer reports a section as it crosses a ratio, which a section taller than ten screens never does past
-    // the first sliver. Every scroll measurement therefore also checks the sections not yet seen.
     const pending = new Set(card.querySelectorAll<HTMLElement>("[data-report-section]"));
-    // A hidden tab keeps its layout, so nothing counts as seen or scrolled until the tab shows again.
     const hidden = () => document.visibilityState === "hidden";
     function sectionsInView() {
       if (hidden()) return;

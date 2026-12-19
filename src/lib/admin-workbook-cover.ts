@@ -3,10 +3,6 @@ import type { AdminSession } from "@/lib/admin-store";
 import { isUuid } from "@/lib/assessment-store";
 import { WORKBOOK_FILES_BUCKET } from "@/lib/workbook-content";
 
-// The reads of a v2 book's cover for the admin area (UNI-252), with the admin's own session: the book row with the
-// child's first name (through admin_children), and the stored files of the book under the bucket's admin read policy.
-
-/** What a v2 book's cover is made from: the book row, with the child's first name. */
 export interface WorkbookCoverRow {
   id: string;
   generator: string;
@@ -23,7 +19,6 @@ export interface WorkbookCoverRow {
   pagesPerDay: number | null;
 }
 
-/** The book row of a cover and the child's first name, or null for an unknown book. Throws on a failed read. */
 export async function workbookCoverRow(a: AdminSession, id: string): Promise<WorkbookCoverRow | null> {
   if (!isUuid(id)) return null;
   const { data: book, error } = await a.db.from("workbooks")
@@ -40,7 +35,6 @@ export async function workbookCoverRow(a: AdminSession, id: string): Promise<Wor
   };
 }
 
-/** The bytes of a stored workbook file (a PDF or a saved input), or null when it cannot be read. */
 export async function workbookFile(a: AdminSession, path: string): Promise<Uint8Array | null> {
   const { data, error } = await a.db.storage.from(WORKBOOK_FILES_BUCKET).download(path);
   if (error || !data) {

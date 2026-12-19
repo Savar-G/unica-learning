@@ -1,13 +1,3 @@
-// UNI-404: 20261213193612_bank_freeze_story_dependencies on in-process PGlite (PostgreSQL 17). No hosted URL, password or
-// key. It applies the bank migrations in order up to 20261207200000_bank_test_only_freeze, then the migration under test
-// twice, and checks that it is additive: bank_freeze_level is exactly what it was, and bank_freeze_level_v2 has its
-// security, search_path and grants. Then it runs, on the migrated database, the rolled-back probes of the code deployed
-// before UNI-404 (bank_freeze_hosted.sql, bank_freeze_integrity_hosted.sql and bank_test_only_freeze_hosted.sql, which
-// freeze through bank_freeze_level with every live item) and the probe of UNI-404
-// (scripts/bank-freeze-story-dependencies/hosted.sql: both functions, both writes), and checks that no synthetic row is
-// left. It is not a registered database test (scripts/database-tests.json): it needs the whole bank migration chain.
-// PGLITE_MODULE=<path to @electric-sql/pglite/dist/index.js> node scripts/bank-freeze-story-dependencies/pglite.mjs
-// UNI404_MIGRATION=<path> runs another version of the migration under test (to show what an earlier one broke).
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -21,7 +11,7 @@ const one = async (text, args = []) => (await db.query(text, args)).rows[0];
 
 assert.equal((await one("show server_version_num")).server_version_num.slice(0, 2), "17", "Supabase uses PostgreSQL 17");
 for (const role of ["anon", "authenticated", "service_role"]) await db.exec(`create role ${role}`);
-// As on Supabase, the service role bypasses row level security (the integrity probe reads snapshot items as it).
+// External (Supabase / PostgreSQL): Supabase service_role bypasses RLS (BYPASSRLS), which must be replicated explicitly in local PGlite harnesses.
 await db.exec("alter role service_role bypassrls");
 
 const CHAIN = [
@@ -45,8 +35,7 @@ const CHAIN = [
   "20261205230126_bank_sheet_review.sql",
   "20261207200000_bank_test_only_freeze.sql",
 ];
-// 20261203190000_calc_level_names goes on to the v2 books (workbooks, publish_v2_workbook), which the bank does not use.
-// 20261205230126_bank_sheet_review ends with the bucket of its renders in Supabase Storage, which PGlite does not have.
+// External (PGlite): PGlite lacks Supabase Storage schemas and buckets, so migration replay stops before storage-bucket migrations.
 const bankPart = (name) => (name.startsWith("20261203190000_") ? sql(name).split("alter table public.workbooks")[0]
   : name.startsWith("20261205230126_") ? sql(name).split("insert into storage.buckets")[0] : sql(name));
 for (const name of CHAIN) {
@@ -61,7 +50,6 @@ const defOf = async (signature) => (await one(`select pg_get_functiondef('${sign
 const aclOf = async (signature) => (await one(`select proacl::text acl from pg_proc where oid = '${signature}'::regprocedure`)).acl;
 const v1Before = { def: await defOf("public.bank_freeze_level(jsonb)"), acl: await aclOf("public.bank_freeze_level(jsonb)") };
 
-// The migration under test, twice: it replays cleanly.
 const migration = process.env.UNI404_MIGRATION ? readFileSync(process.env.UNI404_MIGRATION, "utf8") : sql("20261213193612_bank_freeze_story_dependencies.sql");
 await db.exec(migration);
 await db.exec(migration);
@@ -79,7 +67,6 @@ check("v2_grants_as_v1", v2?.acl === v1Before.acl, `${v2?.acl} vs ${v1Before.acl
 
 const UNI404_PROBE = "scripts/bank-freeze-story-dependencies/hosted.sql";
 
-/** Runs a rolled-back probe and gives its steps: it always ends by raising `<marker> {"steps": ...}`. */
 async function probe(file, marker) {
   let message = "";
   try {
@@ -93,7 +80,6 @@ async function probe(file, marker) {
   return Object.fromEntries(Object.entries(steps).map(([step, outcome]) => [`${file} ${step}`, outcome]));
 }
 
-// The code deployed before UNI-404, on the migrated database, and then UNI-404 itself.
 Object.assign(results, await probe("bank_freeze_hosted.sql", "UNI242_PROBE"));
 Object.assign(results, await probe("bank_freeze_integrity_hosted.sql", "UNI242_INTEGRITY_PROBE"));
 Object.assign(results, await probe("bank_test_only_freeze_hosted.sql", "UNI330_PROBE"));

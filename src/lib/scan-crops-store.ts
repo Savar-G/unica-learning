@@ -9,9 +9,7 @@ import { selectLookAlikePaths } from "@/lib/scan-look-alikes";
 import { sheetWriting } from "@/lib/scan-sheet-writing";
 import { storedScanPrintContract } from "@/lib/workbook-print-contract";
 
-/** How many of the other pages one read asks for. Only their paths: the job reads the images themselves a few at a time. */
 const OTHER_PAGES_READ = 500;
-/** The crop job's store, on the secret key: every read names the family, and Storage's fence holds the write rules. */
 export function scanCropStore(db: SupabaseClient<Database>): ScanCropStore {
   const bucket = () => db.storage.from(SCAN_BUCKET);
   const removeDerived = async (parent: string, photo: string, wanted: (name: string) => boolean) => {
@@ -27,7 +25,6 @@ export function scanCropStore(db: SupabaseClient<Database>): ScanCropStore {
     async begin({ parent, photo, token }) {
       const { data, error } = await db.rpc("begin_scan_calibration", { p_parent: parent, p_id: photo, p_token: token, p_lease_seconds: SCAN_LEASE_MS / 1000 });
       if (error) {
-        // A family being deleted refuses every write: for this job, the photo has ended.
         if (error.message.includes("family_unavailable")) return { status: "terminal" };
         throw new Error("scan crops: begin");
       }
@@ -62,15 +59,12 @@ export function scanCropStore(db: SupabaseClient<Database>): ScanCropStore {
       ]);
       if (book.error || page.error || questions.error) throw new Error("scan crops: page");
       const pg = page.data;
-      // The child's other printed pages of the same kind and size: the pages the photo could show instead.
       const candidates: { id: string; workbook_id: string; image_path: string | null }[] = [];
       if (pg && book.data) {
         const books = await db.from("workbooks").select("id").eq("parent_id", parent).eq("child_id", book.data.child_id).not("printed_revision", "is", null);
         if (books.error) throw new Error("scan crops: books");
         const ids = (books.data ?? []).map((b) => b.id);
         if (ids.length) {
-          // By id, until a read comes back empty: the database cuts a long answer at its own limit and does not say so, and a
-          // page left out is a near twin that nobody checks.
           for (let after: string | null = null; ;) {
             const rows = db.from("workbook_pages").select("id,workbook_id,image_path,image_width,image_height").eq("parent_id", parent).in("workbook_id", ids)
               .eq("page_type", pg.page_type).neq("id", p.page_id).not("image_path", "is", null);
@@ -93,7 +87,6 @@ export function scanCropStore(db: SupabaseClient<Database>): ScanCropStore {
         return [{ number: read.number, package: read.content.status === "found" ? read.content.package : null, regions: read.regions, box: read.box }];
       });
       let others = candidates.flatMap((k) => k.image_path ? [k.image_path] : []);
-      // A cache miss or a read error keeps the original check, including during a staggered rollout.
       if (pg && contract && contract !== "unsupported" && list.data && list.data.printed_revision === book.data?.printed_revision) {
         others = selectLookAlikePaths(candidates, pg, contract, sheetWriting(cropQuestions, contract), list.data);
       }
@@ -126,7 +119,6 @@ export function scanCropStore(db: SupabaseClient<Database>): ScanCropStore {
     async put({ parent, photo, token, part, bytes }) {
       const { error } = await bucket().upload(scanPartPath(parent, photo, token, part), bytes, { contentType: "image/jpeg", upsert: false, cacheControl: "0" });
       if (!error) return true;
-      // The fence's refusal stops the job. Anything else is uncertain, and the lease lets a later call try again.
       if (isFenceRefusal(error.message)) return false;
       throw new Error("scan crops: upload");
     },

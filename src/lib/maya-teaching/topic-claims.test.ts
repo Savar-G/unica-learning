@@ -1,5 +1,3 @@
-// The checked readings of the "other-topic" questions with no teaching path yet (Maya coverage, Wave C): each needs the
-// printed text, code's work and the stored template to agree. Synthetic packages with the book's template shapes.
 import { describe, expect, it } from "vitest";
 import type { QuestionPackage } from "@/lib/question-package";
 import type { TemplateSource } from "@/lib/question-package-template";
@@ -25,7 +23,6 @@ describe("true/false claims", () => {
   });
 
   it("a scale: the mark plus the intervals, checked against the claim", () => {
-    // k = 10 (u1 odd), v = 60 (u2 = 4), 2 intervals above 60 is 80: true.
     const p = choicePrinted("4.16-many-to-one#3.4:true-false", "A scale's marks are 50, 60, 70. True or false: 2 intervals above 60 is 80.", source("'true' if flip == 0 else 'false'", null, { u1: 1, u2: 4, m: 2, flip: 0 }, SCALE), "true");
     expect(readTopicQuestion(p)).toEqual({ topic: "scale", work: { kind: "evaluate", operands: ["60 + 2 × 10"] }, claimed: 80, answer: "true" });
     expect(readTopicQuestion(withText(p, "A scale's marks are 50, 60, 70. True or false: 2 intervals above 60 is 90."))).toBeNull();
@@ -50,7 +47,6 @@ describe("true/false claims", () => {
   });
 
   it("areas: two products compared", () => {
-    // a0 = 4 gives a = 6, b0 = 1 gives b = 3; c0 = 2 gives c = 4, d0 = 2 gives d = 4.
     const p = choicePrinted("3.9-area-square-units#4.3:true-false", "True or false: 6 by 3 squares is bigger than 4 by 4 squares.", source("'true' if a * b > c * d else 'false'", "a * b != c * d", { a0: 4, b0: 1, c0: 2, d0: 2 }, AREA, 8), "true");
     expect(readTopicQuestion(p)).toEqual({ topic: "area", work: [{ kind: "multiply", operands: [6, 3] }, { kind: "multiply", operands: [4, 4] }], relation: ">", answer: "true" });
   });

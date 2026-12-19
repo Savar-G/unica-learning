@@ -22,7 +22,6 @@ function shownQuestions(row: string) {
         const { text, inline } = questionPrompt(prompt, form);
         const shown = renderToStaticMarkup(createElement(PlacementMath, { text }))
           .replace(/<[^>]+>/g, "").replaceAll("&gt;", ">").replaceAll("&lt;", "<")
-          // The question keeps line breaks and collapses the spaces around them (white-space: pre-line).
           .replace(/ *\n */g, "\n");
         return { shown, inline, boxes };
       });
@@ -34,7 +33,6 @@ describe("Level 9 and 10 placement prompts on screen", () => {
     const questions = shownQuestions("");
     expect(questions).toHaveLength(537);
     for (const { shown, inline } of questions) {
-      // Only a blank on the same line can finish an open equation.
       if (!inline) expect(shown).not.toMatch(/[=:]\s*$/);
       expect(shown).not.toMatch(/(?<![\d.])1[a-z]/);
       expect(shown.replace(/\b[xy]-(?:intercept|axis|coordinate)\b/g, "")).not.toContain("-");
@@ -42,9 +40,6 @@ describe("Level 9 and 10 placement prompts on screen", () => {
     }
   });
 
-  // Small words, then large maths: 68 prompts stored in that order, 52 stored with the maths first, and 44 typed-expression
-  // prompts stored with no words, whose instruction the screen adds. A new prompt that joins or leaves this layout changes
-  // a count, so look at it on screen first.
   it("shows the instruction first, reads each prompt out in full, and leaves no typed expression without an instruction", () => {
     const words = (html: string) => html.replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim();
     const split = topics.flatMap(topic => readTestRows(new FieldReader(), topic.code, topic.test, SHAPES) ?? []).flatMap(one => {

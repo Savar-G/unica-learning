@@ -54,7 +54,6 @@ function identity(value: unknown, workbookId: string): ScanInactivityIdentity {
       oldestChild } };
 }
 
-/** Service-only RPCs. Unknown or incomplete replies never become an empty recovery set. */
 export async function listWorkbookScanRecoveryBooks(db: SupabaseClient<Database>, kind: ScanRecoveryKind,
   limit: number, after: string | null = null): Promise<ScanRecoveryBook[]> {
   if (!kinds.includes(kind) || !Number.isSafeInteger(limit) || limit < 1 || limit > 100
@@ -86,7 +85,6 @@ export function workbookScanInactivityStore(db: SupabaseClient<Database>): ScanI
       return { status: "read", observedAt: v.observed_at, identity: saved };
     },
     async propose(saved, dueAt, clockVersion) {
-      // Revalidate public inputs before any mutation, including explicit null and the complete clock context.
       identity({ workbook_id: saved.workbookId, parent_id: saved.parentId, child_id: saved.childId,
         number: saved.number, printed_revision: saved.printedRevision, delivery_audit_id: saved.deliveryAuditId,
         delivered_at: saved.deliveredAt, delivery_time_zone: saved.deliveryTimeZone, delivery_zone_override: saved.deliveryZoneOverride,
@@ -133,7 +131,6 @@ function validHandle(h: ScanReminderHandle): boolean {
     && h.childIds.length <= h.episodeIds.length && /^[0-9a-f]{64}$/.test(h.unsubscribeHash);
 }
 
-/** One store per bounded scheduler run. SQL owns all state changes and admits the complete sibling set. */
 export function workbookScanReminderSendStore(db: SupabaseClient<Database>, options: {
   beforeAdmit?(handle: ScanReminderHandle): Promise<boolean>;
 } = {}): ScanReminderSendStore {
@@ -184,7 +181,6 @@ export function workbookScanReminderSendStore(db: SupabaseClient<Database>, opti
     },
     async admit(h) {
       if (!await current(h, "reserved")) return { status: "stale" };
-      // This is the last application gate, after all asynchronous identity reads. SQL owns committed admission.
       if (options.beforeAdmit && !await options.beforeAdmit(h)) return { status: "unavailable" };
       const { data, error } = await db.rpc("admit_workbook_scan_reminder", { p_message: h.messageId, p_attempt: h.attemptToken });
       if (error) throw new Error("scan_reminder_admit");

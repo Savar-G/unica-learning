@@ -5,7 +5,6 @@ import { bookDays, extraPracticePages, minutesLine, pageList, withHomeCount, typ
 
 const TOPICS = ["Hundreds, tens and ones", "Comparing numbers", "Adding with regrouping", "Subtracting across a zero", "Review", "Rounding", "Word problems", "Patterns", "Even and odd", "Review"];
 type Scan = ScheduleRow["scan"];
-/** A 10-day book of 8 required pages a day, from page 3. `scans`: day number to its scan state; others have none yet. */
 function book(scans: Record<number, Scan> = {}, scansUnknown = false): ReadySchedule {
   return { kind: "ready", child: { id: "c", parentId: "p", firstName: "Leah" }, book: { id: "book-1", number: 1 }, dailyTime: "about 19 minutes", minutes: { min: 19, max: 19 }, scansUnknown,
     rows: TOPICS.map((topic, i): ScheduleRow => {
@@ -18,7 +17,6 @@ const done = (): Scan => ({ kind: "known", accepted: 8, required: 8, missing: []
 const statuses = (view: ReturnType<typeof bookDays>) => view.rows.map(r => r.status);
 
 it("puts a book midway into Scanned, To scan, Next and nothing, and rings today", () => {
-  // Delivered Monday Nov 2; it is Wednesday, so the child is on Day 3. Day 3 has three pages scanned.
   const view = bookDays(book({ 1: done(), 2: done(), 3: { kind: "known", accepted: 3, required: 8, missing: [22, 23, 24, 25, 26] } }), { start: "2026-11-02", today: "2026-11-04", ended: false });
   expect(statuses(view)).toEqual(["scanned", "scanned", "to_scan", "next", null, null, null, null, null, null]);
   expect(view.rows.filter(r => r.today).map(r => r.day)).toEqual([3]);
@@ -37,7 +35,6 @@ it("a day the calendar has reached with no scan is To scan, with all its require
 });
 
 it("shows one orange row only: the earliest started day with pages left, with later reached days still To scan", () => {
-  // Friday of week 1 is Day 5. Day 1 is scanned; Day 2 has five of its eight pages; Days 3 to 5 have nothing.
   const view = bookDays(book({ 1: done(), 2: { kind: "known", accepted: 5, required: 8, missing: [16, 17, 18] } }), { start: "2026-11-02", today: "2026-11-06", ended: false });
   expect(statuses(view).slice(0, 6)).toEqual(["scanned", "to_scan", "to_scan", "to_scan", "to_scan", "next"]);
   expect(view.gap).toEqual({ day: 2, pages: [16, 17, 18] });
@@ -104,7 +101,6 @@ it("when the scan records could not be read, no day says Scanned, To scan or Nex
   expect(statuses(view)).toEqual(Array(10).fill(null));
   expect(view.gap).toBeNull();
   expect([view.scanned, view.percent, view.allScanned]).toEqual([0, 0, false]);
-  // The calendar still says which day the child is on.
   expect(view.rows.filter(r => r.today).map(r => r.day)).toEqual([3]);
   expect(bookDays(book({}, false), { start: "2026-11-02", today: "2026-11-04", ended: false }).scansUnknown).toBe(false);
 });
@@ -122,12 +118,12 @@ const historyPage = (pageNumber: number, day: string, extra: Partial<HistoryPage
 it("finds the extra practice pages of each day: not required by any day, and labelled with the day or inside its printed range", () => {
   const rows = bookDays(book(), null).rows as DayRow[];
   const extra = extraPracticePages(rows, [
-    historyPage(11, "Day 2"),                   // a required page of Day 2
-    historyPage(99, "Day 3"),                   // labelled Day 3, outside its range
-    historyPage(90, "Day 3"),                   // labelled Day 3: listed before 99, in printed order
-    historyPage(300, "Cover"),                  // no day and no range: ignored
-    historyPage(41, "Day 11"),                  // a day the book does not have: ignored
-    historyPage(42, "Day 4", { workbookId: "other" }), // another book: ignored
+    historyPage(11, "Day 2"),
+    historyPage(99, "Day 3"),
+    historyPage(90, "Day 3"),
+    historyPage(300, "Cover"),
+    historyPage(41, "Day 11"),
+    historyPage(42, "Day 4", { workbookId: "other" }),
   ], "book-1");
   expect([...extra.keys()]).toEqual([3]);
   expect(extra.get(3)?.map(p => p.pageNumber)).toEqual([90, 99]);

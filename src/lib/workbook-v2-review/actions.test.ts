@@ -14,8 +14,6 @@ import { loadSheetReview } from "./load";
 import { allPagesShown } from "./render-cache";
 import { addToday, editQuestions, reviewWorld, SYNTH_LEVEL, SYNTH_SHEETS, syntheticTopic, type ReviewWorld } from "./review.fixtures";
 
-// The writes of the review page: the body is checked first, then every write names the revision the page showed.
-
 let world: ReviewWorld;
 beforeEach(async () => { world = await reviewWorld(); });
 const apply = (body: unknown, sheetId: string = SYNTH_SHEETS.columns, actor = "Savar", bank: BankStore = world.bank) => {
@@ -23,13 +21,10 @@ const apply = (body: unknown, sheetId: string = SYNTH_SHEETS.columns, actor = "S
   if (!parsed.ok) throw new Error(parsed.error);
   return applyReviewAction({ ...world, bank }, sheetId, parsed.action, actor);
 };
-/** The inputs hash of the pages that the page shows now. */
 const shown = async (sheetId: string = SYNTH_SHEETS.columns, bank: BankStore = world.bank) => sheetInputsOf(await bank.readLevel(SYNTH_LEVEL))(sheetId)!;
 const HASH = "a".repeat(64);
 const KEY = "6f1c2d3e-4a5b-4c6d-8e7f-0a1b2c3d4e5f";
-/** A decision as the page sends it, with a new request key. */
 const decide = (fields: Record<string, unknown>) => ({ action: "decide", request: randomUUID(), engine: ENGINE_VERSION, ...fields });
-/** Opens the sheet as the page does: every page is drawn and stored, so it may be approved. */
 const draw = async (sheetId: string = SYNTH_SHEETS.columns, bank: BankStore = world.bank) => {
   const loaded = await loadSheetReview({ ...world, bank }, sheetId);
   if (loaded.status !== "ok" || loaded.drawn.pages.length !== 6) throw new Error(`the pages of ${sheetId} were not drawn`);
@@ -56,7 +51,6 @@ describe("parseReviewAction", () => {
     [{ action: "decide", revision: 1, inputs: HASH, decision: "rejected" }, "The decision names the key of its request: reload the sheet."],
     [{ action: "decide", revision: 1, inputs: HASH, decision: "rejected", request: "KEY" }, "The decision names the key of its request: reload the sheet."],
     [{ action: "decide", revision: 1, inputs: HASH, decision: "rejected", request: KEY }, "The decision names the engine that drew the pages: reload the sheet."],
-    // 2,001 emoji are 4,002 UTF-16 units: the count of reviewItem, so the note is refused here, not after the parse.
     [{ action: "decide", revision: 1, inputs: HASH, decision: "rejected", note: "\u{1F600}".repeat(2001), request: KEY, engine: ENGINE_VERSION }, "A note has 4,000 characters at most."],
   ])("refuses %j", (body, error) => {
     expect(parseReviewAction(body)).toEqual({ ok: false, error });
@@ -106,12 +100,10 @@ describe("applyReviewAction", () => {
     expect(await apply(decide({ revision: 1, inputs, decision: "approved" }))).toEqual({ status: "refused", problem: NOT_ALL_PAGES });
     expect(await apply(decide({ revision: 1, inputs, decision: "rejected" }))).toMatchObject({ status: "done" });
     await draw();
-    // A storage error (as on the page that showed no image) refuses it too: the server never trusts the form.
     const broken = { ...world.cache, list: async () => { throw new Error("render cache list: storage is down"); } };
     const parsed = parseReviewAction(decide({ revision: 1, inputs, decision: "approved" }));
     if (!parsed.ok) throw new Error(parsed.error);
     expect(await applyReviewAction({ ...world, cache: broken }, SYNTH_SHEETS.columns, parsed.action, "Savar")).toEqual({ status: "refused", problem: NOT_ALL_PAGES });
-    // One page missing from the cache.
     world.cache.files.delete([...world.cache.files.keys()].find((path) => path.endsWith("seed-3-back.png"))!);
     expect(await apply(decide({ revision: 1, inputs, decision: "approved" }))).toEqual({ status: "refused", problem: NOT_ALL_PAGES });
     await draw();
@@ -132,7 +124,6 @@ describe("applyReviewAction", () => {
   });
 
   it("checks the pages on the same read of the level that the approval is saved with, so a later read cannot skip the check", async () => {
-    // The level is named "98" on the first read and "99" on every later read; the approval is for the pages of "99".
     let reads = 0;
     const named = (rows: Awaited<ReturnType<BankStore["readLevel"]>>, name: string) => ({ ...rows, level: rows.level && { ...rows.level, display_name: name } });
     const shifting: BankStore = { ...world.bank, readLevel: async (id) => named(await world.bank.readLevel(id), ++reads === 1 ? "98" : "99") };
@@ -150,7 +141,6 @@ describe("applyReviewAction", () => {
   });
 });
 
-// The page keeps the request key of a decision until it is saved, also across a reload (sessionStorage).
 describe("requestKeyFor", () => {
   const ask = { revision: 1, inputs: HASH, engine: ENGINE_VERSION, decision: "approved" as const, note: null };
   let made = 0;
@@ -177,8 +167,6 @@ describe("requestKeyFor", () => {
   });
 });
 
-// A sheet of word problems draws the level's questions, which have revisions of their own: an edit of a question keeps
-// the sheet at revision 1 and changes its pages. The decision names the inputs hash of the pages shown.
 describe.each([
   ["memory", async (): Promise<BankStore> => world.bank],
   ["Supabase (fake PostgREST)", async (): Promise<BankStore> => {
@@ -215,7 +203,6 @@ describe.each([
     expect(await storyProblems(bank)).toEqual([
       `Sheet "${stories}" (revision 1) was approved by Savar on pages that have changed since (a word problem, scenario or region pack it draws from, or its level or topic): open the sheet again and decide.`,
     ]);
-    // An approval of the pages as they are now counts again.
     await draw(stories, bank);
     expect(await apply(decide({ revision: 1, inputs: await shown(stories, bank), decision: "approved" }), stories, "Cedric", bank)).toMatchObject({ status: "done" });
     expect(await storyProblems(bank)).toEqual([]);
@@ -242,14 +229,12 @@ describe.each([
     expect(await reviewItem(bank, { ...review, comment: "Another note." })).toEqual(refused);
     expect(await reviewItem(bank, { ...review, reviewer: "Cedric" })).toEqual(refused);
     expect(await reviewItem(bank, { ...review, decision: "rejected" })).toEqual(refused);
-    // The pages change, and the same key comes with the hash of the new pages: it is not the stored decision.
     await editQuestions(bank, addToday);
     expect(await reviewItem(bank, { ...review, inputs_hash: await shown(stories, bank) })).toEqual(refused);
     expect(await bank.readReviews(SYNTH_LEVEL)).toHaveLength(1);
   });
 });
 
-// The Supabase bank over the fake PostgREST, with writes that run between the steps of a decision or of a read.
 describe("a decision on the Supabase bank, with writes in between", () => {
   const stories = SYNTH_SHEETS.stories;
   const supabaseWorld = async () => {
@@ -267,8 +252,6 @@ describe("a decision on the Supabase bank, with writes in between", () => {
   it("refuses an approval whose hash was checked before a word problem changed, also when the freeze check runs before its write", async () => {
     const { fake, bank } = await supabaseWorld();
     let freezeSaw: string[] = [];
-    // The approval has passed its hash check and is about to write: an edit (the sheet stays at revision 1) and the
-    // freeze check run first.
     fake.onRequest = async (call) => {
       if (!call.startsWith("POST /rest/v1/bank_sheet_decisions")) return;
       fake.onRequest = undefined;
@@ -284,7 +267,6 @@ describe("a decision on the Supabase bank, with writes in between", () => {
     const { fake, bank } = await supabaseWorld();
     const written = await approval(bank);
     const level_version = (await fake.memory.readLevel(SYNTH_LEVEL)).version;
-    // The decision is written while the reviews are read: after any other read of the level's reviews has run.
     fake.onRequest = async (call) => {
       if (!call.startsWith("GET /rest/v1/bank_reviews")) return;
       fake.onRequest = undefined;
@@ -298,7 +280,6 @@ describe("a decision on the Supabase bank, with writes in between", () => {
   it("stores one decision when the answer of the first write is lost and the reviewer tries again", async () => {
     const { fake, bank } = await supabaseWorld();
     const review = await approval(bank);
-    // The insert commits, then the connection drops before the answer arrives.
     fake.onRequest = async (call, init) => {
       if (!call.startsWith("POST /rest/v1/bank_sheet_decisions")) return;
       fake.onRequest = undefined;

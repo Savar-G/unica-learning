@@ -24,7 +24,6 @@ const catalog = fixtures.map(({ equation, value, work, given }) => {
 });
 const all = catalog.map(item => item.equation).sort();
 
-// The harness changes operators in printed fixtures. These changed rows still have valid, distinct answers.
 const changed = new Map([
   ["1/3 × x = 3/4, x", "2 1/4"], ["1/3 ÷ x = 3/4, x", "4/9"],
   ["3/4 × x = 1/4, x", "1/3"], ["3/4 ÷ x = 1/4, x", "3"],

@@ -1,4 +1,3 @@
-// The join RPC stores lowercased, trimmed email addresses. Pick the latest eligible grade for each address.
 export async function pendingTestOpenRecipients(db) {
   const { rows } = await db.query(`
     select distinct on (email) email, grade
@@ -16,7 +15,6 @@ export async function pendingTestOpenRecipients(db) {
 export function testOpenLedger(db) {
   return {
     async claim({ email, grade }) {
-      // Recheck still on the list at claim time. The unique key serializes claims across overlapping runs.
       const { rows } = await db.query(`
         insert into public.assessment_waitlist_open_email_claims (recipient_hash)
           select encode(sha256(convert_to(email, 'UTF8')), 'hex')
@@ -32,7 +30,6 @@ export function testOpenLedger(db) {
       await db.query(`delete from public.assessment_waitlist_open_email_claims where recipient_hash = $1`, [hash]);
     },
     async unknown() {
-      // Keep the claim. A timeout or process exit may still have delivered the email.
     },
   };
 }

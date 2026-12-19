@@ -8,7 +8,6 @@ vi.mock("@/lib/supabase-auth", () => ({ adminClient: () => fake.service }));
 import { contactNoteText, followUpNote, isFollowedUp, placedLowerRows, reopenNote, type PlacedLowerInput } from "@/lib/admin-placed-lower";
 import { loadPlacedLower } from "@/lib/admin-placed-lower-server";
 
-// Made-up families only.
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const RESULT = id(101);
 const NOW = Date.parse("2026-12-18T20:00:00Z");
@@ -70,7 +69,6 @@ describe("whether staff followed up", () => {
     for (const other of [note("2026-12-11T00:00:00Z", "Asked for the address."), note("2026-12-11T00:00:00Z", followUpNote(RESULT, "About Sam."), "sam"), note("2026-12-11T00:00:00Z", followUpNote(RESULT, "Both."), null)]) {
       const row = status([other]);
       expect(row.followUp).toBeNull();
-      // The family was still contacted, so staff see that before they contact them again.
       expect(row.otherContact).toEqual({ at: "2026-12-11T00:00:00Z", by: "Staff" });
     }
     expect(status([note("2026-12-09T00:00:00Z", followUpNote(RESULT, "An earlier result."))])).toMatchObject({ followUp: null, otherContact: null });
@@ -84,7 +82,6 @@ describe("whether staff followed up", () => {
     expect(row).toMatchObject({ followUp: null, reopened: { at: "2026-12-12T00:00:00Z", by: "Staff", text: "Meant Sam." }, otherContact: { at: "2026-12-11T00:00:00Z" } });
     expect(isFollowedUp(row)).toBe(false);
     expect(status([note("2026-12-13T00:00:00Z", followUpNote(RESULT, "Called Pat.")), back, mistake])).toMatchObject({ followUp: { text: "Called Pat." }, reopened: null, otherContact: null });
-    // Reopening a sibling's row changes nothing here.
     expect(status([note("2026-12-12T00:00:00Z", reopenNote(RESULT, mistake.id, id(901), "Sam's."), "sam"), mistake])).toMatchObject({ followUp: { text: "Wrong family." }, reopened: null });
   });
 
@@ -128,7 +125,6 @@ describe("the reads", () => {
     ({ id: id(n), child_id: id(child), parent_id: id(parent), completed_at: at, status: "completed", placed: start ? "placed" : "clear", start: start ? { levelId: `level-${start[0]}`, topicId: start } : null, ...over });
   let tables: Record<string, Row[]>, down: string[], calls: { name: string; body: Row; url: URL }[], errors: ReturnType<typeof vi.spyOn>;
 
-  /** PostgREST over made-up rows: the filters, orders and pages the reads use, and the notes function's own limit of 51. */
   const client = () => createClient<Database>("https://synthetic.invalid", "synthetic", { auth: { persistSession: false, autoRefreshToken: false }, global: { fetch: async (request, init) => {
     const url = new URL(String(request)), name = url.pathname.split("/").at(-1)!, body = JSON.parse(String(init?.body ?? "{}")) as Row;
     calls.push({ name, body, url });
