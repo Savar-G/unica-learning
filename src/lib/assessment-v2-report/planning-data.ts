@@ -78,13 +78,11 @@ export async function readReportEnrolment(
   const { parentId, childId } = owner;
   const savedCards = () => db.from("card_setups").select("id").eq("child_id", childId)
     .eq("parent_id", parentId).not("card_saved_at", "is", null).limit(1);
-  // Before R7 adds checkout_version, every saved setup uses the legacy path.
   const pendingLegacy = async () => {
     const versioned = await savedCards().or("checkout_version.is.null,checkout_version.neq.v2");
     return versioned.error?.code === "42703" ? savedCards() : versioned;
   };
   const [books, card, hasPlan] = await Promise.all([
-    // UNI-407: a voided v1 book is history, not enrolment.
     db.from("workbooks").select("generator").eq("child_id", childId).eq("parent_id", parentId).neq("status", "voided").order("generator", { ascending: false }).limit(1),
     pendingLegacy(),
     readPlanAccess(owner),
@@ -102,7 +100,6 @@ export function reportPlanningData(
   readPlanAccess: (owner: { parentId: string; childId: string }) => Promise<boolean>,
 ): ReportPlanningStore {
   const table = () => db.from("assessment_v2_attempts");
-  /** The attempt's stored workbook_1_plan, as saved (any shape), or a thrown error when the attempt cannot be read. */
   async function saved({ attemptId, parentId, childId }: ReportPlanningInput) {
     const { data, error } = await table().select("workbook_1_plan")
       .eq("id", attemptId).eq("parent_id", parentId).eq("child_id", childId).eq("status", "completed").maybeSingle();
@@ -117,7 +114,6 @@ export function reportPlanningData(
 
       if (result.status === "clear") return { enrolment: "none", committed: null };
 
-      // level_id is the remaining part of this table's primary key for a single child.
       const { data: starts, error: startError } = await db.from("child_bank_state").select("level_id, start_sheet_id")
         .eq("child_id", childId).eq("parent_id", parentId).not("start_sheet_id", "is", null)
         .neq("level_test_state", "passed").order("created_at").order("level_id").limit(1);
@@ -163,11 +159,9 @@ export function reportPlanningData(
         if (write.data) return { status: "ready", plan };
         return readWinner();
       } finally {
-        // Release after a failed build so the next report can try again. An expired owner cannot release a newer claim.
         if (held) await finish();
       }
     },
-    // The same read as planOnce's first step, and no claim: a level that is not live has nothing to build.
     async savedPlan(input, current = () => true) {
       const previous = await saved(input);
       const plan = readPlan(previous);

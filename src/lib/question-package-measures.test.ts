@@ -12,14 +12,9 @@ import {
   type Unit,
 } from "@/lib/question-package";
 
-// The answer checker for measurement, money and time (#307), through the one package check. Each kind has one problem
-// worked by hand (the expected steps are written out here, not computed), then the check is driven with a right
-// package, a wrong answer, a wrong step, a unit error and a wrong easier example.
-
 const num = (value: number): AnswerValue => ({ type: "number", value });
 const qty = (value: number, unit: Unit) => ({ type: "quantity" as const, value, unit });
 
-/** A package for an operation, with a hand-written answer; the steps come from workedSteps, pinned by hand below. */
 function packageOf(operation: Operation, answer: AnswerValue, easier: Operation, easierAnswer: AnswerValue, standard: string): OperationPackage {
   return {
     id: "wbq-1",
@@ -573,7 +568,6 @@ describe("an exact result with no finite decimal (#354 review)", () => {
 });
 
 describe("the same amount in another unit, compared exactly (#354 review)", () => {
-  // 0.1 mm + 0.1 mm = 0.2 mm = 0.0002 m = 0.0000002 km (String writes the last as 2e-7). Each is the right amount.
   const add: Operation = { kind: "quantity-add", operands: [qty(0.1, "mm"), qty(0.1, "mm")] };
   const sound = () => packageOf(add, qty(0.2, "mm"), { kind: "quantity-add", operands: [qty(0, "mm"), qty(0, "mm")] }, qty(0, "mm"), "3.9");
 

@@ -1,25 +1,8 @@
-// Place value in Maya's calls (B1a, design: .design/research/maya-place-value-design.md): what a stored place-value
-// workbook question asks, worked out from the stored package only when four things agree, and the small evaluator for
-// the template's Python-style expressions that one of them needs. A question that fails any check stays held, with the
-// reason. Nothing here changes the stored package or the printed book.
-//
-// The four agreements (design section 2.2), each computed without reading the others:
-// 1. the template key, from an exact allow-list, gives the ask (a digit or a value);
-// 2. the printed text matches one closed form, which gives the number, the ask and the place (never a slot name);
-// 3. the template's own expressions, run by `evaluate` on the stored slot values, give the printed number (`derived`
-//    first: in the zero-placeholder variants it is not the slot) and an answer whose expression has the ask's shape
-//    for the printed place;
-// 4. code's result from the printed number and the place equals that answer and the stored answer key.
-// Pure TypeScript: no clock, network or randomness, no `eval` and no `Function`.
 import type { Place, QuestionPackage } from "@/lib/question-package";
 import { digitAt, placeIndex, WHOLE_PLACES, MAX_PLACE_NUMBER } from "@/lib/question-package-place-value";
 
-// ---------- The evaluator ----------
-
-/** A value of the template grammar: an exact rational (integers have denominator 1), a string or a boolean. */
 export type ExprValue = { num: bigint; den: bigint } | string | boolean;
 
-/** The evaluator's fixed limits. */
 export const EVAL_LIMITS = { tokens: 200, magnitude: BigInt(10) ** BigInt(15), exponent: 12, string: 40 } as const;
 
 class Refused extends Error {}
@@ -85,7 +68,6 @@ const int = (n: bigint) => rat(n, ONE);
 const asInt = (v: ExprValue, what: string): bigint => (isNum(v) && v.den === ONE ? v.num : refuse(`${what} needs a whole number`));
 const asNum = (v: ExprValue, what: string) => (isNum(v) ? v : refuse(`${what} needs a number`));
 const asBool = (v: ExprValue, what: string): boolean => (typeof v === "boolean" ? v : refuse(`${what} needs true or false`));
-/** Python's floor division and modulo on whole numbers. */
 const floorDiv = (a: bigint, b: bigint) => {
   if (b === ZERO) refuse("the expression divides by zero");
   const q = a / b;
@@ -99,9 +81,7 @@ const compare = (a: ExprValue, b: ExprValue): number => {
   return d < ZERO ? -1 : d > ZERO ? 1 : 0;
 };
 const same = (a: ExprValue, b: ExprValue) => (isNum(a) && isNum(b) ? compare(a, b) === 0 : a === b);
-/** A rational as Python's str() writes it: a whole number's digits; any other value is refused. */
 const strOf = (v: ExprValue) => (isNum(v) && v.den === ONE ? v.num.toString() : typeof v === "string" ? v : refuse("str() takes a whole number"));
-/** Python's round(x, k) for a rational, half to even, k from 0 to 3. */
 function roundOf(v: ExprValue, places: ExprValue): ExprValue {
   const x = asNum(v, "round()");
   const k = asInt(places, "round()'s places");
@@ -114,7 +94,6 @@ function roundOf(v: ExprValue, places: ExprValue): ExprValue {
   return rat(q, scale);
 }
 
-/** A recursive-descent parser that evaluates as it reads. The grammar is the 117 place-value expressions' (design 2.3). */
 class Parser {
   private i = 0;
   constructor(private readonly ts: Token[], private readonly names: ReadonlyMap<string, ExprValue>) {}
@@ -134,7 +113,6 @@ class Parser {
     if (this.i !== this.ts.length) refuse("the expression has more after its end");
     return v;
   }
-  // a if cond else b: both branches are read (and checked) before one is chosen.
   private ternary(): ExprValue {
     const a = this.or();
     if (!this.isOp("if")) return a;
@@ -271,11 +249,6 @@ class Parser {
   }
 }
 
-/**
- * Evaluates one template expression with the given names, or says why not. Only the grammar of the place-value
- * templates is read: whole numbers, string literals, names, + - * / // % **, comparisons, and, or, not, in, if-else,
- * str() and round(). Anything else (a dot, a bracket, an underscore name, a huge exponent) is refused, never run.
- */
 export function evaluate(expression: string, names: ReadonlyMap<string, ExprValue>): { value: ExprValue } | { refused: string } {
   if (typeof expression !== "string" || expression.length > 400) return { refused: "the expression is not text of up to 400 characters" };
   try {
@@ -286,9 +259,6 @@ export function evaluate(expression: string, names: ReadonlyMap<string, ExprValu
   }
 }
 
-// ---------- The derived teaching object ----------
-
-/** What a place-value question asks, as all four agreements found it. */
 export interface PlaceValueObject {
   number: number;
   ask: "digit" | "value";
@@ -296,12 +266,10 @@ export interface PlaceValueObject {
   answer: number;
 }
 
-/** The template keys taught here, and the ask each gives (agreement 1). Compare, sum and build are held (B1b). */
 const TEMPLATE_KEY = /^5\.1-place-value-million#[123]\.([123]):(bare|story)$/;
 
 const PLACE_WORDS = [...WHOLE_PLACES].sort((a, b) => b.length - a.length).join("|");
 const NUMBER = "([1-9]\\d{0,6})";
-/** The printed forms (agreement 2), each whole: the text matches one exactly, or the question is held. */
 const FORMS: { ask: "digit" | "value"; style: "bare" | "story"; re: RegExp; number: number; place: number }[] = [
   { ask: "digit", style: "bare", re: new RegExp(`^In ${NUMBER}, which digit is in the (${PLACE_WORDS}) place\\?$`), number: 1, place: 2 },
   { ask: "value", style: "bare", re: new RegExp(`^What is the value of the digit in the (${PLACE_WORDS}) place of ${NUMBER}\\?$`), number: 2, place: 1 },
@@ -312,28 +280,21 @@ const FORMS: { ask: "digit" | "value"; style: "bare" | "story"; re: RegExp; numb
   },
 ];
 
-/** The answer expression's shape for each ask (agreement 3): a digit, or a digit times its place, of `n`. */
 const DIGIT_SHAPE = /^n(?: \/\/ (1(?:0{0,6})))? % 10$/;
 const VALUE_SHAPE = /^n \/\/ (1(?:0{1,6})) % 10 \* (1(?:0{1,6}))$/;
 
 type Held = { held: string };
 const held = (why: string): Held => ({ held: why });
 
-/**
- * What a stored place-value question asks, when the template key, the printed text, the template's expressions and
- * code's own result all agree; otherwise why the question stays held. Reads the printed package only.
- */
 export function placeValueOf(raw: QuestionPackage): PlaceValueObject | Held {
   if (raw.operation !== null || raw.answer !== null || raw.easierExample !== null || raw.steps.length > 0 || raw.wrongAnswers.length > 0) {
     return held("the stored question already has teaching data");
   }
-  // 1. The template key.
   const key = TEMPLATE_KEY.exec(raw.templateId ?? "");
   if (!key) return held("the template is not a place-value digit or value template");
   const keyAsk = key[1] === "1" ? "digit" : "value";
   const keyStyle = key[2] as "bare" | "story";
 
-  // 2. The printed text, by one closed form.
   const forms = FORMS.flatMap((f) => {
     const m = f.re.exec(raw.text);
     return m ? [{ ask: f.ask, style: f.style, number: Number(m[f.number]), place: m[f.place] as Place }] : [];
@@ -345,7 +306,6 @@ export function placeValueOf(raw: QuestionPackage): PlaceValueObject | Held {
   if (printed.number > MAX_PLACE_NUMBER || k < 0 || k >= String(printed.number).length) return held("the printed place is not a place of the printed number");
   if (printed.ask === "value" && k === 0) return held("a value question about the ones place is the digit itself");
 
-  // 3. The template's expressions on the stored slot values.
   const item = raw.item;
   if (!item || item.checks.length !== 1 || item.regions.length !== 1) return held("the item has not one check and one answer region");
   const check = item.checks[0];
@@ -380,7 +340,6 @@ export function placeValueOf(raw: QuestionPackage): PlaceValueObject | Held {
   const ev = evaluated.value;
   if (!isNum(ev) || ev.den !== ONE) return held("the answer expression does not give a whole number");
 
-  // 4. Code's result, the template's answer and the stored answer key agree.
   const digit = digitAt(printed.number, k);
   const result = printed.ask === "digit" ? digit : digit * 10 ** k;
   const key4 = region.answer;

@@ -6,11 +6,6 @@ import {
 } from "@/lib/budget";
 import type { Database } from "@/lib/database.types";
 
-// What the admin budget page (/admin/budget) reads and writes (D-333). Every call uses the admin's own session, never
-// the secret key: the tables have admin-only policies, and a change is logged by the database (budget_entry_changes).
-// The whole ledger is read at once (a small team's books, never near the limit); the page sums it in code.
-
-/** The most entries one read returns. A longer ledger says so on the page. */
 export const ENTRIES_MAX = 5000;
 
 type EntryRow = Database["public"]["Tables"]["budget_entries"]["Row"];
@@ -18,9 +13,7 @@ type EntryRow = Database["public"]["Tables"]["budget_entries"]["Row"];
 export interface BudgetData {
   entries: BudgetEntry[];
   categories: BudgetCategory[];
-  /** The USD to CAD rate a new USD entry starts from. */
   rate: number;
-  /** True when the read stopped at ENTRIES_MAX. */
   cut: boolean;
 }
 
@@ -37,7 +30,6 @@ function entryOf(r: EntryRow): BudgetEntry {
   };
 }
 
-/** The ledger, the categories and the default rate. Three reads at the same time. */
 export async function readBudget(a: AdminSession): Promise<BudgetData> {
   const [entries, categories, settings] = await Promise.all([
     a.db.from("budget_entries").select("*").is("deleted_at", null).order("entry_date", { ascending: false }).order("created_at", { ascending: false }).limit(ENTRIES_MAX),
@@ -69,7 +61,6 @@ const fail = (error: { code?: string; message: string }, what: string): { ok: fa
 const writeRow = (v: EntryInput) => ({
   entry_date: v.date, kind: v.kind, category_id: v.categoryId, description: v.description, party: v.party, amount: v.amount,
   currency: v.currency, usd_to_cad: v.currency === "USD" ? v.rate : null, paid_by: v.paidBy, savar_share_pct: v.savarSharePct,
-  // An edit that did not touch the tick leaves it as it is, so it never undoes a tick made in the meantime.
   ...(v.settled === undefined ? {} : { split_settled: v.settled }), notes: v.notes,
 });
 
@@ -79,21 +70,18 @@ export async function createEntry(a: AdminSession, v: EntryInput): Promise<Write
   return { ok: true, value: { id: data.id } };
 }
 
-/** Changes every field of one entry (not a deleted one). */
 export async function updateEntry(a: AdminSession, id: string, v: EntryInput): Promise<WriteResult> {
   const { data, error } = await a.db.from("budget_entries").update(writeRow(v)).eq("id", id).is("deleted_at", null).select("id");
   if (error) return fail(error, "update entry");
   return data.length === 1 ? { ok: true, value: null } : { ok: false, status: 404, error: "That entry is not there any more." };
 }
 
-/** Ticks or unticks "split settled" on one expense. */
 export async function setSettled(a: AdminSession, id: string, settled: boolean): Promise<WriteResult> {
   const { data, error } = await a.db.from("budget_entries").update({ split_settled: settled }).eq("id", id).eq("kind", "expense").is("deleted_at", null).select("id");
   if (error) return fail(error, "set settled");
   return data.length === 1 ? { ok: true, value: null } : { ok: false, status: 404, error: "That expense is not there any more." };
 }
 
-/** Hides one entry. It stays in the change log, and the database never deletes it. */
 export async function deleteEntry(a: AdminSession, id: string): Promise<WriteResult> {
   const { data, error } = await a.db.from("budget_entries").update({ deleted_at: new Date().toISOString() }).eq("id", id).is("deleted_at", null).select("id");
   if (error) return fail(error, "delete entry");

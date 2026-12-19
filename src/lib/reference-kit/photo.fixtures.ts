@@ -9,14 +9,12 @@ import {
   upsertManifestPhoto,
 } from "./prepare";
 
-// Invented bytes that stand for a prepared photo, with their real SHA-256.
 export function fakePhoto(label: string): { bytes: Buffer; sha256: string; file: string } {
   const bytes = Buffer.from(`invented photo ${label}`, "utf8");
   const sha256 = sha256Hex(bytes);
   return { bytes, sha256, file: preparedFileNameForHash(sha256) };
 }
 
-// Writes a prepared photo of a work folder and its manifest entry.
 export function addPreparedPhoto(
   workDir: string,
   label: string,

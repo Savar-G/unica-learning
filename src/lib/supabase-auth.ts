@@ -7,7 +7,6 @@ import { SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL } from "@/lib/supabase-public";
 
 export { adminClient } from "@/lib/supabase-admin";
 
-/** The visitor's own session, from their cookies. Reads through it obey row-level security. */
 export async function sessionClient(signal?: AbortSignal): Promise<SupabaseClient<Database>> {
   const store = await cookies();
   return createServerClient<Database>(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
@@ -17,7 +16,7 @@ export async function sessionClient(signal?: AbortSignal): Promise<SupabaseClien
     cookies: {
       getAll: () => store.getAll(),
       setAll: (list) => {
-        // Server Components cannot set cookies. src/proxy.ts refreshes the session before they render.
+        // External (Next.js App Router): Server Components throw on cookies().set() during render; src/proxy.ts handles session refresh.
         try {
           for (const { name, value, options } of list) store.set(name, value, options);
         } catch {}
@@ -26,7 +25,6 @@ export async function sessionClient(signal?: AbortSignal): Promise<SupabaseClien
   });
 }
 
-/** The signed-in parent's id (their auth user id), or null. */
 export async function parentId(client: SupabaseClient<Database>): Promise<string | null> {
   const { data } = await client.auth.getClaims();
   return typeof data?.claims.sub === "string" ? data.claims.sub : null;

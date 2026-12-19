@@ -4,7 +4,6 @@ const { randomUUID } = require("node:crypto");
 const { readFileSync } = require("node:fs");
 const path = require("node:path");
 
-/** Runs in the R7 probe's disposable cluster, after the original acceptance cases. */
 async function checkReportCheckoutAttribution({ db, migration, read, family, completeAttempt, register }) {
   await db.query("create table public.admin_users (user_id uuid primary key)");
   await db.query(migration("20261206051518_report_conversion_events.sql"));
@@ -70,8 +69,6 @@ async function checkReportCheckoutAttribution({ db, migration, read, family, com
   const placedStarts = async () => Number((await conversion()).find(({ status }) => status === "placed").plans_started);
   assert.deepEqual(await conversion(), [{ status: "placed", reports_viewed: "1", plans_started: "1", conversion_rate: "1.00000000000000000000" }]);
 
-  // Spring DST moves Vancouver's calendar-day boundary one hour earlier.
-  // The conversion window includes 336 elapsed hours, but not one microsecond more.
   await db.query("update report_checkout_acceptance set accepted_at='2026-03-15 20:00:00+00' where session_id='attr-exact'");
   await db.query("update report_events set created_at='2026-03-15 20:00:00+00' where report_key=$1 and event='report_plan_started'", [key]);
   await db.query("update report_events set created_at='2026-03-01 20:00:00+00' where report_key=$1 and event='report_viewed'", [key]);
@@ -185,8 +182,6 @@ async function checkReportCheckoutAttribution({ db, migration, read, family, com
   assert.equal(await accepted(broken, "attr-ledger-error"), 1);
   assert.equal(await eventCount(brokenKey, "report_plan_started"), 0);
 
-  // Conversion reporting joins on the acceptance time even when a legacy
-  // session credited another report. Every start must keep exactly one match.
   const unmatchedStarts = await read(`select count(*)::int as value from (
     select e.id
     from public.report_events e

@@ -1,8 +1,5 @@
 "use client";
 
-// The parent dashboard on the What's included page (D-177, r162 option D-A): the web dashboard (Figma 99:53) with the
-// phone browser beside it (Figma 95:55, 98:90, 98:187, 95:308). The chips move both screens; the web menu scrolls the web
-// dashboard and also moves the phone. Sample data.
 /* eslint-disable @next/next/no-img-element -- fixed-size product mockup; next/image wrappers would break the absolute layout */
 import { useEffect, useRef, useState } from "react";
 import { ASSETS } from "./whats-included-parts";
@@ -10,10 +7,8 @@ import { Fit } from "./fit";
 
 const WEB_W = 860;
 const S = WEB_W / 1440;
-// Web menu items and where each one starts in the 1440 px wide dashboard design.
 const NAV = ["Overview", "Skill map", "Progress over time", "What we've learned", "Work history", "Companion calls", "Next workbook", "Account"];
 const TARGET = [0, 1327, 949, 1910, 2496, 1910, 2496, 2928];
-// The order the parts appear when scrolling, for the menu highlight.
 const SCROLL_ORDER = [0, 2, 1, 3, 4, 7];
 const CHIPS = [
   { label: "Progress", phone: "app-progress.png", nav: 0 },
@@ -31,7 +26,6 @@ export function DashboardDemo() {
   const main = useRef<HTMLDivElement>(null);
   const lock = useRef(0);
 
-  // `at` is the click's event time; the scroll spy waits until the smooth scroll ends.
   const go = (k: number, at: number) => {
     setHi(k);
     if (k in NAV_TO_CHIP) setChip(NAV_TO_CHIP[k]);

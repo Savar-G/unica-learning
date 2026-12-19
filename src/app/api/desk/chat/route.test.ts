@@ -36,7 +36,6 @@ it.each(["signed_out", "forbidden", "unavailable"])("preserves the %s desk refus
   expect(run).not.toHaveBeenCalled();
 });
 
-// #1107: a child turn streams only when the desk asks and the admitted turn has a checked sentence; else JSON as before.
 const MSG = "33333333-3333-4333-8333-333333333333";
 const child = { type: "child", id, messageId: MSG, revision: 2, text: "Is it 36?" };
 const streaming = (body: unknown) => new Request("http://localhost/api/desk/chat", {
@@ -44,7 +43,6 @@ const streaming = (body: unknown) => new Request("http://localhost/api/desk/chat
 });
 const done = { usage: { used: 1, left: 59 }, chat: null, admission: "accepted" };
 it("streams an admitted turn's checked sentences, then its one final reply", async () => {
-  // Falsifier: the JSON-only route answers one JSON body after the whole turn.
   const batch = { transactionId: "call-b2", commands: [{ op: "highlight", id: "h1" }] };
   run.mockImplementation(async (_ctx, _action, options) => { options.say.part("12 minus 8 is 4.", 0, [batch]); options.say.part("What is 4 minus 2?", 1); return done; });
   const res = await POST(streaming(child));

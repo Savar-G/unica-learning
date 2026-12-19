@@ -1,5 +1,3 @@
-// Part C of the pre-launch review of the tutor core (2026-11-15): the session's credit of a final answer, and the
-// voice stream's "yes" to a word answer.
 import { describe, expect, it } from "vitest";
 import { createTextSession } from "@/lib/maya-text";
 import { conversationalFake, reply } from "@/lib/maya-model-fake";
@@ -15,7 +13,6 @@ import { codeSentences, noteFacts } from "@/lib/maya-call-note";
 const SUBTRACT = SAMPLE_PACKAGES["subtract-52-28"];
 type Answer = (brief: TurnBrief, call: number) => unknown;
 
-/** A tutor text session. With `stream`, `before()` holds the parts said before the model's reply ended. */
 function session(pkg: QuestionPackage, answer: Answer, stream = false) {
   let now = Date.UTC(2026, 10, 15);
   const parts: string[] = [];

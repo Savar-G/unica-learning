@@ -20,7 +20,6 @@ const solveRequest: SolveRequest = { questions: [{ id: "question", text: "2 + 3 
 const solveAnswer = { answers: [{ question: "question", box: "answer", answer: "5" }], problem: null };
 const page = { name: "workbook_page", system: "s", content: [{ type: "text" as const, text: "t" }], schema: { type: "object" } };
 
-/** A fake `claude -p`: answers each call from `answer` with the model it was asked for. */
 function cli(answer: (model: string) => unknown | "limit") {
   const models: string[] = [];
   const spawn: Spawner = async (_c, args) => {
@@ -33,7 +32,6 @@ function cli(answer: (model: string) => unknown | "limit") {
   return { spawn, models };
 }
 
-/** A fake OpenRouter: answers each request with `out` and its cost. */
 function openRouter(out: (model: string) => unknown, cost = 0.03) {
   const models: string[] = [];
   const fetch: typeof globalThis.fetch = async (_url, init) => {
@@ -304,7 +302,6 @@ describe("explicit Codex workbook subscriptions", () => {
     };
     const start = await startWorkbookRun(runs, childId, { id: crypto.randomUUID(), email: "synthetic@example.com" });
     if (start.status !== "started") throw new Error(start.status);
-    // A short budget stores the frame and yields before any writer, solver or print request.
     const outcome = await runWorkbookJob(start.runId, deps);
     expect(outcome, (await runs.run(start.runId))!.error ?? "").toBe("handed-on");
     expect((await runs.frame(start.runId))!.versions).toMatchObject({ model, solveModel: model });

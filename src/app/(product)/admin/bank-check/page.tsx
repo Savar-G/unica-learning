@@ -13,10 +13,8 @@ import { pageMetadata } from "@/lib/metadata";
 
 export const metadata = pageMetadata({ path: "/admin/bank-check", title: "Admin: bank check", description: "Admin area.", index: false });
 
-/** The most approval problems listed; the count says how many more there are. */
 const MOST_LISTED = 20;
 
-/** UNI-407: what Go live says about the level: why it can or cannot be made live here. */
 function goLiveLine(goLive: GoLiveView): string {
   switch (goLive.state) {
     case "ready": return `Version ${goLive.snapshotVersion}, the newest frozen version, is a full workbook freeze. Make the level live to make families' new v2 workbooks from it.`;
@@ -27,13 +25,6 @@ function goLiveLine(goLive: GoLiveView): string {
   }
 }
 
-// Workbooks > Bank check (UNI-270): one level of the v2 bank's working copy. The check runs the freeze's checks on the
-// whole level, a topic or a sheet and lists each problem in plain words with the capacity of each sheet; the freeze
-// button shows only when every item is approved; and two frozen versions are compared, so a reviewer reads only the items
-// that changed. Go live makes a draft level live from its newest frozen version when that is a full workbook freeze
-// (UNI-407). The bank tables are service-role only, so they are read with the secret key after the admin check.
-// Each form is keyed by the level, so a move to another level (the sidebar link, say) starts every form fresh, while a
-// refresh of the same level keeps what the founder picked.
 export default async function BankCheckPage({ searchParams }: PageProps<"/admin/bank-check">) {
   const admin = await requireAdmin();
   const view = await loadBankCheckView(await searchParams);

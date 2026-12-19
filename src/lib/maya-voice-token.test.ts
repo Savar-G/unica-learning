@@ -5,19 +5,13 @@ import { mintVoiceToken } from "@/lib/maya-voice-token";
 
 vi.mock("server-only", () => ({}));
 
-// The voice call token (#326): one participant, one room, one family, a short life. Decoded with LiveKit's own verifier,
-// it admits its holder to its call's room only (LiveKit admits a join when the grant's room is the room joined), gives
-// no admin, list, create or record power, and cannot be minted for another family's call.
-
 const project = { url: "wss://unica-test.livekit.cloud", apiKey: "APItest", apiSecret: "a-test-secret-that-is-long-enough-for-hs256-0123456789" };
 const verifier = new TokenVerifier(project.apiKey, project.apiSecret);
 
 const A: VoiceCallFacts = { id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", parentId: "11111111-1111-4111-8111-111111111111", childId: "22222222-2222-4222-8222-222222222222", mode: "voice", status: "live" };
 const B: VoiceCallFacts = { id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", parentId: "44444444-4444-4444-8444-444444444444", childId: "55555555-5555-4555-8555-555555555555", mode: "voice", status: "live" };
-/** A second call of family A: the same child, another room. */
 const A2: VoiceCallFacts = { ...A, id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc" };
 
-/** LiveKit's join rule for a room token: roomJoin, and the grant names exactly that room. */
 const admits = (video: { roomJoin?: boolean; room?: string } | undefined, room: string) => video?.roomJoin === true && video.room === room;
 
 async function mint(call: VoiceCallFacts, family = call) {
@@ -71,7 +65,6 @@ describe("a voice call token", () => {
   it("does not get its holder heard in another family's call: the worker refuses it there", async () => {
     const { claims } = await mint(A);
     const attributes = claims.attributes ?? {};
-    // Even in B's room (which the token does not admit), B's worker would not listen to A's child.
     expect(checkJoiner({ room: voiceRoom(B.id), call: B, identity: claims.sub ?? "", attributes })).toMatchObject({ ok: false });
     expect(checkJoiner({ room: voiceRoom(A2.id), call: A2, identity: claims.sub ?? "", attributes })).toEqual({ ok: false, reason: "wrong_family" });
     expect(checkJoiner({ room: voiceRoom(A.id), call: A, identity: claims.sub ?? "", attributes })).toEqual({ ok: true });
@@ -83,7 +76,6 @@ describe("a voice call token", () => {
   });
 });
 
-// #529: no token for a family that has not agreed to the Maya notice. An admin test call has no parent to agree.
 describe("a voice call token and the Maya notice", () => {
   const facts = { call: { ...A, kind: "family" }, parentId: A.parentId, childId: A.childId, project, name: "Leah" };
   const asks = (accepted: boolean) => vi.fn(async () => accepted);

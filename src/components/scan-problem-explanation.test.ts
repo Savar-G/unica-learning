@@ -71,7 +71,6 @@ it("a replacement child starts with its own lower mark version", async () => {
   expect(host.textContent).not.toContain("old child reading");
 });
 
-// #710: the route answers plan_closed when the child's plan closed while this tab stayed open.
 it("says the plan is closed and points to the plan page, with no retry", async () => {
   const fetch = vi.fn(async () => Response.json({ status: "plan_closed" }, { status: 403 })); vi.stubGlobal("fetch", fetch);
   await render(); await press();

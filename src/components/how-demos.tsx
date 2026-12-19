@@ -1,10 +1,5 @@
 "use client";
 
-// The animated pictures of three How it works cards (D-216, prototype round r32), built with the Stageshow kit
-// (src/vendor/stageshow). Each plays a short story while its card is on screen and shows its last frame as a still
-// under reduced motion: the report finds the child's level, the Teaching Assistant works a question on the shared
-// board, and Scan pages on our website marks a scanned page. The screens copy the real product screens in public/whats-included
-// (report-level.webp, ta-call.webp, app-marked.png); the numbers are sample data.
 import type { Act } from "@/vendor/stageshow/act";
 import { Phone } from "@/vendor/stageshow/phone";
 import { Roll } from "@/vendor/stageshow/motion/Roll";
@@ -26,24 +21,22 @@ const LOOK = {
 const W = 380;
 const H = 232;
 
-/* ------------------------------------------------------------------ 01: the report */
-
 type R = { step: number };
 const GRADES = ["K", "1", "2", "3", "4", "5", "6", "7", "8"];
 
 const reportScript = async (a: Act<R>) => {
   await a.wait(700);
   a.mark("school");
-  a.put({ step: 1 }); // the school grade ring at 3
+  a.put({ step: 1 });
   await a.wait(1100);
   a.mark("level");
-  a.put({ step: 2 }); // the working level lands on 2, the band between them fills
+  a.put({ step: 2 });
   await a.wait(1500);
   a.mark("area");
-  a.put({ step: 3 }); // the first area's marker settles in its zone, then its result
+  a.put({ step: 3 });
   await a.wait(3200);
   a.mark("exit");
-  a.put({ step: 0 }); // what the story added leaves in one reverse stagger
+  a.put({ step: 0 });
   await a.wait(900);
 };
 
@@ -82,23 +75,21 @@ export function ReportDemo() {
   );
 }
 
-/* ------------------------------------------------------------------ 04: the Teaching Assistant's board */
-
 type T = { step: number };
 
 const taScript = async (a: Act<T>) => {
   await a.wait(800);
   a.mark("borrow");
-  a.put({ step: 1 }); // step 1, and the borrow marks over 300
+  a.put({ step: 1 });
   await a.wait(1800);
   a.mark("ones");
-  a.put({ step: 2 }); // step 2, and the ones and tens are written
+  a.put({ step: 2 });
   await a.wait(1900);
   a.mark("turn");
-  a.put({ step: 3 }); // Leah's turn: the pen passes to her
+  a.put({ step: 3 });
   await a.wait(1500);
   a.mark("done");
-  a.put({ step: 4 }); // she writes the 1, and it is right
+  a.put({ step: 4 });
   await a.wait(2800);
   a.mark("exit");
   a.put({ step: 0 });
@@ -148,8 +139,6 @@ export function TeachingDemo() {
   );
 }
 
-/* ------------------------------------------------------------------ 05: scanning a page in Scan pages on the website */
-
 type P = { scene: "camera" | "marked"; found: boolean; flash: boolean; marks: boolean };
 const CAMERA: P = { scene: "camera", found: false, flash: false, marks: false };
 
@@ -180,25 +169,25 @@ function SumsPage({ marks }: { marks: boolean }) {
 const scanScript = async (a: Act<P>) => {
   await a.wait(900);
   a.mark("found");
-  a.put({ found: true }); // the corners lock onto the page
+  a.put({ found: true });
   await a.wait(1000);
-  a.put({ flash: true }); // the photo is taken; the flash covers the swap to the result
+  a.put({ flash: true });
   await a.wait(120);
   a.put({ scene: "marked" });
   await a.wait(220);
   a.mark("marked");
   a.put({ flash: false });
   await a.wait(700);
-  a.put({ marks: true }); // the marks come in, question by question
+  a.put({ marks: true });
   await a.wait(3000);
-  await a.snap({ found: false }); // the hidden camera resets under the result screen
+  await a.snap({ found: false });
   await a.wait(200);
   a.mark("next");
-  await a.click("next"); // Next: on to page 2, back in the camera
+  await a.click("next");
   a.put({ scene: "camera" });
   await a.wait(400);
-  await a.snap({ marks: false }); // the result screen is hidden now
-  await a.move({ x: 330, y: 200 }); // the finger lifts away; the loop starts where it began
+  await a.snap({ marks: false });
+  await a.move({ x: 330, y: 200 });
   await a.wait(300);
 };
 

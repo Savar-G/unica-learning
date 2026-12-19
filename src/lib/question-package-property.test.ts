@@ -11,12 +11,6 @@ import {
   type WorkedStep,
 } from "@/lib/question-package";
 
-// Property checks (#306): many generated problems of each kind. For each one, an independent BigInt computation here
-// gives the exact value, and the worked steps are read back as a child would: the written digits must make the
-// answer, every carry and remainder must add up, and every fraction step must keep the value. A package built from the
-// steps is checked, and the same package with a wrong answer or a changed step fails.
-
-/** A seeded generator, so a failure always comes back the same. */
 function generator(seed: number) {
   let s = seed >>> 0;
   const next = () => {
@@ -30,8 +24,6 @@ function generator(seed: number) {
   return { int, pick: <T,>(xs: readonly T[]) => xs[int(0, xs.length - 1)] };
 }
 type Gen = ReturnType<typeof generator>;
-
-// ---------- An exact rational, independent of the module ----------
 
 type Q = [bigint, bigint];
 const big = BigInt;
@@ -63,7 +55,6 @@ const mul = (a: Q, b: Q) => q(a[0] * b[0], a[1] * b[1]);
 const div = (a: Q, b: Q) => q(a[0] * b[1], a[1] * b[0]);
 const same = (a: Q, b: Q) => a[0] * b[1] === b[0] * a[1];
 
-/** The exact value of an operation, worked here without the module. */
 function oracle(op: Operation): Q {
   switch (op.kind) {
     case "add":
@@ -93,20 +84,15 @@ function oracle(op: Operation): Q {
   }
 }
 
-// ---------- Reading the steps back ----------
-
-/** The power of ten of each column. */
 const POWER: Record<string, number> = {
   thousandths: -3, hundredths: -2, tenths: -1, ones: 0, tens: 1, hundreds: 2, thousands: 3, "ten thousands": 4, "hundred thousands": 5, millions: 6,
 };
-/** The number written by digits in columns: digit times its column's power of ten. */
 const assemble = (cells: { place: string; write: number | null }[]): Q =>
   cells.reduce<Q>((sum, c) => add(sum, mul(q(big(c.write ?? 0), big(1)), POWER[c.place] >= 0 ? q(big(10) ** big(POWER[c.place]), big(1)) : q(big(1), big(10) ** big(-POWER[c.place])))), q(big(0), big(1)));
 const whole = (n: number): Q => q(big(n), big(1));
 const of = <K extends WorkedStep["kind"]>(steps: WorkedStep[], kind: K) => steps.filter((s): s is Extract<WorkedStep, { kind: K }> => s.kind === kind);
 const partsQ = (f: { numerator: number; denominator: number }) => q(big(f.numerator), big(f.denominator));
 
-/** Reads the steps back and checks that they give `expected`; throws with the reason when they do not. */
 function readBack(op: Operation, steps: WorkedStep[], expected: Q): void {
   const fail = (why: string) => {
     throw new Error(`${JSON.stringify(op)}: ${why}`);
@@ -217,9 +203,6 @@ function readBack(op: Operation, steps: WorkedStep[], expected: Q): void {
   }
 }
 
-// ---------- Generated problems ----------
-
-/** A decimal with `places` decimal places from scaled digits. */
 const decimal = (scaled: number, places: number) => Number((scaled / 10 ** places).toFixed(places));
 const decimalWith = (g: Gen, minWhole: number, maxWhole: number) => {
   const places = g.int(1, 3);
@@ -233,20 +216,17 @@ const anyOperand = (g: Gen): FractionOperand => {
   const denominator = g.int(2, 100);
   return { type: "mixed", whole: g.int(1, 99), numerator: g.int(1, denominator - 1), denominator };
 };
-/** A first operand with a denominator from 10, so it is written with more digits than the easier example. */
 const bigOperand = (g: Gen): FractionOperand =>
   g.int(0, 1) ? { type: "fraction", numerator: g.int(10, 999), denominator: g.int(10, 100) } : { type: "mixed", whole: g.int(1, 99), numerator: 1, denominator: g.int(10, 100) };
 const larger = (a: FractionOperand, b: FractionOperand) => (same(valueQ(a), valueQ(b)) || sub(valueQ(a), valueQ(b))[0] > big(0));
 
 interface KindCase {
-  /** A generated problem, bigger than `easier`. */
   make(g: Gen): Operation;
   easier: Operation;
 }
 
 const f = (numerator: number, denominator: number) => ({ type: "fraction" as const, numerator, denominator });
 
-/** The kinds of #306; the measure, money, time and algebra kinds have their own property test. */
 type NumberKind = Extract<Operation["kind"], "add" | "subtract" | "multiply" | "divide" | `decimal-${string}` | `fraction-${string}`>;
 
 const CASES: Record<NumberKind, KindCase> = {
@@ -272,7 +252,6 @@ const CASES: Record<NumberKind, KindCase> = {
   "decimal-multiply": {
     make: (g) => {
       const places = g.int(1, 3);
-      // The first number ends in a digit other than 0, so it keeps 4 digits.
       return { kind: "decimal-multiply", operands: [decimal(g.int(100, 999) * 10 + g.int(1, 9), places), decimal(g.int(1, 999), g.int(0, 2))] };
     },
     easier: { kind: "decimal-multiply", operands: [0.2, 3] },

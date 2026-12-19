@@ -1,16 +1,4 @@
 #!/usr/bin/env node
-// Publishes a validated claude/blog-* branch to protected main without executing any code from the blog branch.
-// Runs in the publish job of .github/workflows/blog-publish.yml (extracted from origin/main via `git show`).
-//
-// For each attempt (retrying only when origin/main advances while CI runs):
-//   1. Fetches latest origin/main and exits cleanly if HEAD_SHA is already merged.
-//   2. Re-runs origin/main's scripts/blog-publish-guard.mjs against origin/main and HEAD_SHA.
-//   3. Creates a --no-ff merge commit onto origin/main (fails immediately on merge conflicts).
-//   4. Pushes the merge commit to a temporary site/blog-publish-* branch (ignored by Vercel).
-//   5. Dispatches ci.yml (read-only full suite) on that branch and waits for the required `test` check to pass.
-//   6. Pushes that exact tested merge commit to main, then deletes the temporary and blog branches with exact-SHA leases.
-//
-// Uses only Node built-ins so a single `git show` copy in $RUNNER_TEMP runs cleanly.
 import { execFileSync } from "node:child_process";
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -103,10 +91,6 @@ export function validateConfig({ branch, headSha, runId, runAttempt, runnerTemp 
   }
 }
 
-/**
- * Deletes a remote branch only if it still points to expectedSha.
- * Returns "deleted", "already_deleted", or "moved" (when expectedSha no longer matches).
- */
 export function deleteRemoteBranchAtSha({ branch, expectedSha, exec = defaultExec, log = console.log }) {
   const check = exec("git", ["ls-remote", "--exit-code", "origin", `refs/heads/${branch}`]);
   if (check.status === 2) return "already_deleted";
@@ -122,7 +106,6 @@ export function deleteRemoteBranchAtSha({ branch, expectedSha, exec = defaultExe
   const del = exec("git", ["push", `--force-with-lease=refs/heads/${branch}:${expectedSha}`, "origin", `:refs/heads/${branch}`]);
   if (del.status === 0) return "deleted";
 
-  // Recheck in case the branch disappeared or moved between ls-remote and push.
   const recheck = exec("git", ["ls-remote", "--exit-code", "origin", `refs/heads/${branch}`]);
   if (recheck.status === 2) return "already_deleted";
   const afterSha = parseLsRemoteSha(recheck.stdout);
@@ -194,7 +177,6 @@ export async function publishBlogBranch({
       throw new Error(`Unexpected origin/main SHA: ${JSON.stringify(baseMain)}`);
     }
 
-    // Idempotent recovery: if this exact commit is already on main, finish cleanly without re-merging.
     const alreadyMerged = exec("git", ["merge-base", "--is-ancestor", headSha, baseMain]);
     if (alreadyMerged.status === 0) {
       log(`${branch} (${headSha}) is already merged into origin/main (${baseMain}); cleaning up branch.`);
@@ -202,7 +184,6 @@ export async function publishBlogBranch({
       return { status: "already_merged", attempt, baseMain };
     }
 
-    // Re-run origin/main's copy of the guard on every attempt so a branch cannot loosen its own checks.
     const guardSource = mustExec(
       exec,
       "git",

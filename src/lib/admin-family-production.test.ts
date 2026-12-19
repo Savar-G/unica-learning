@@ -1,5 +1,3 @@
-// familyProduction (the family and child pages' Production stages) through a fake PostgREST server: it reads only the
-// one family's rows, and gives the same current book as the Production page's reader.
 import { createClient } from "@supabase/supabase-js";
 import { describe, expect, it, vi } from "vitest";
 import { buildBooks } from "@/lib/admin-production";

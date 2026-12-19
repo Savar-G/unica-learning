@@ -2,9 +2,6 @@ import { describe, expect, it, vi } from "vitest";
 import type { ReactElement } from "react";
 import type { CardUnavailable, RecordedCard } from "@/lib/saved-card";
 
-// /thank-you after Stripe's card page from a report (UNI-360): "saved" only when the site recorded the card. A record
-// that did not finish shows the pending state, and a card the report no longer offers shows the refused state.
-
 vi.mock("server-only", () => ({}));
 vi.mock("next/navigation", () => ({ redirect: (path: string) => { throw new Error(`Redirect to ${path}`); } }));
 const recorded = vi.hoisted(() => ({ value: { state: "saved", plan: "one" } as RecordedCard | CardUnavailable }));
@@ -44,7 +41,6 @@ describe("the thank-you page for a report's card", () => {
   });
 
   it("does not say the card was removed when it stayed on the customer or its removal did not finish", async () => {
-    // Kept: a plan uses the card (the customer's default, a subscription or a plan start).
     expect(await cardShown({ state: "refused", savedBefore: false, removed: false })).toMatchObject({ card: "pending", confirmationRef: null });
     expect(await cardShown({ state: "refused", savedBefore: true, removed: false })).toMatchObject({ card: "pending", confirmationRef: null });
   });

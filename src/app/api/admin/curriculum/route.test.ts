@@ -15,7 +15,6 @@ import { POST } from "./route";
 const post = (body: unknown, origin = "https://test.invalid") =>
   new Request("https://test.invalid/api/admin/curriculum", { method: "POST", headers: { origin, "content-type": "application/json" }, body: typeof body === "string" ? body : JSON.stringify(body) });
 
-// The route's clock is fixed per test (only Date is faked): each write's time is set, never read from the wall clock.
 const T0 = "2026-11-30T10:00:00.000Z";
 const at = (iso: string) => vi.setSystemTime(new Date(iso));
 afterEach(() => vi.useRealTimers());
@@ -88,31 +87,25 @@ describe("POST /api/admin/curriculum", () => {
     const seen = await POST(post({ action: "toggle-topic", level: "3", topic: 4, approved: true, expectedUpdatedAt: null }));
     const stamp: string = (await seen.json()).updatedAt;
     expect(stamp).toBe(T0);
-    // Another tab withdraws topic 4 a minute later.
     at("2026-11-30T10:01:00.000Z");
     expect((await POST(post({ action: "toggle-topic", level: "3", topic: 4, approved: false, expectedUpdatedAt: stamp }))).status).toBe(200);
     const before = JSON.stringify(fake.state.signoffs);
     const stale = await POST(post({ action: "approve-all-topics", level: "3", expectedUpdatedAt: stamp }));
     expect(stale.status).toBe(409);
     expect(await stale.json()).toMatchObject({ ok: false, reason: "Approvals changed in another tab. Refresh the page and try again." });
-    // A single toggle from the old page is refused the same way.
     expect((await POST(post({ action: "toggle-topic", level: "3", topic: 4, approved: true, expectedUpdatedAt: stamp }))).status).toBe(409);
     expect(JSON.stringify(fake.state.signoffs)).toBe(before);
-    // With the time it now sees, the page approves all.
     const latest = (fake.state.signoffs as { updated_at: string }[])[0].updated_at;
     expect((await POST(post({ action: "approve-all-topics", level: "3", expectedUpdatedAt: latest }))).status).toBe(200);
     expect(fake.state.signoffs).toHaveLength(20);
   });
 
   it("answers 409 to a stale Approve all after a delayed write whose clock read earlier", async () => {
-    // Tab A approves topic 2 at 10:05: the latest time it sees.
     at("2026-11-30T10:05:00.000Z");
     const a: string = (await (await POST(post({ action: "toggle-topic", level: "3", topic: 2, approved: true, expectedUpdatedAt: null }))).json()).updatedAt;
-    // A slow request from tab B, whose clock read 10:02, lands after it and withdraws topic 9.
     at("2026-11-30T10:02:00.000Z");
     const late = await (await POST(post({ action: "toggle-topic", level: "3", topic: 9, approved: false, expectedUpdatedAt: null }))).json();
     expect(Date.parse(late.updatedAt)).toBeGreaterThan(Date.parse(a));
-    // Tab A's Approve all, sent with 10:05, is refused: topic 9's withdrawal stands.
     at("2026-11-30T10:06:00.000Z");
     expect((await POST(post({ action: "approve-all-topics", level: "3", expectedUpdatedAt: a }))).status).toBe(409);
     expect((fake.state.signoffs as { topic_number: number; approved: boolean }[]).find((s) => s.topic_number === 9)?.approved).toBe(false);

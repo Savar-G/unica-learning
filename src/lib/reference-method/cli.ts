@@ -39,7 +39,6 @@ export interface MethodCommandDeps {
   out: (line: string) => void;
   err: (line: string) => void;
   now: () => Date;
-  // Null: the database settings are missing.
   makeStore: () => TopicMethodStore | null;
   runCli?: RunCli;
 }
@@ -47,7 +46,6 @@ export interface MethodCommandDeps {
 const text = { type: "string" } as const;
 const flag = { type: "boolean" } as const;
 const ON_ONE_TOPIC = ["records", "methods", "source", "level", "topic"];
-// The options of each command. The first list is required.
 const COMMANDS: Record<string, { required: string[]; more: string[] }> = {
   draft: { required: ON_ONE_TOPIC, more: ["model", "include-machine-read", "keep-summary", "replace"] },
   show: { required: ON_ONE_TOPIC, more: [] },
@@ -57,7 +55,6 @@ const COMMANDS: Record<string, { required: string[]; more: string[] }> = {
 };
 const OPTIONS = {
   records: text, methods: text, source: text, level: text, topic: text, model: text, digest: text,
-  // A list, so that a second name is refused and not dropped.
   by: { type: "string", multiple: true },
   "include-machine-read": flag, "keep-summary": flag, replace: flag, "dry-run": flag,
 } as const;
@@ -81,7 +78,6 @@ async function runCommand(args: string[], deps: MethodCommandDeps): Promise<Comm
     if (!store) return stopped("missing SUPABASE_URL or SUPABASE_SECRET_KEY. Set both before the import");
     return importTopicMethods({ recordsDir, methodsDir, repoRoot, dryRun: values["dry-run"], replace, store, announce: deps.out });
   }
-  // Any topic number gives the same source and level.
   const made = makeMethodKey(values.source, values.level, command === "gaps" ? 1 : values.topic);
   if (!made.ok) return stopped(made.error);
   const { key } = made;
@@ -98,7 +94,6 @@ async function runCommand(args: string[], deps: MethodCommandDeps): Promise<Comm
   }
 }
 
-// Runs one subcommand and returns the exit code.
 export async function runMethodCommand(args: string[], deps: MethodCommandDeps): Promise<number> {
   if (args.includes("--help")) {
     deps.out(USAGE);

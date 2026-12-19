@@ -29,11 +29,6 @@ import { SAMPLE_PACKAGES } from "@/lib/maya-samples";
 import type { AiClient } from "@/lib/ai-client";
 import type { QuestionPackage } from "@/lib/question-package";
 
-// The parent's call notes (#331) through the note module's public interface, on the in-memory note store and the fake
-// AI. The calls come from Maya's call module (src/lib/maya-call.ts) on its in-memory seams: an admin test call runs to
-// its end, and its `note` seam hands the ended call to the note module. Family calls do not exist yet (the voice call
-// adds them), so a family call here is that ended call given the family kind and a real family.
-
 const TEST_PARENT = "11111111-1111-4111-8111-111111111111";
 const TEST_CHILD = "22222222-2222-4222-8222-222222222222";
 const TEST = "33333333-3333-4333-8333-333333333333";
@@ -50,15 +45,11 @@ const PKG: QuestionPackage = {
   skill: { standard: "2.4", skills: templateSkills("2-add-2-digit").map((k) => k.id) },
 };
 
-/** The easier example first, then the child's own question with hints, solved (scripts/maya-text/no-start.txt). */
 const NO_START = ["I don't know how to start.", "Okay.", "Is it 56?", "Can you help me?", "16", "66", "Because the ones made a ten, so I carried it.", "I wrote it."];
-/** The child answers each step at once (scripts/maya-text/solves-alone.txt shape). */
-// Rule A (2026-11-12): "I think" is a hedge, so the solved-alone script says the answer plainly.
 const ALONE = ["It's 66.", "Because 7 and 9 make 16, so I carried the one.", "I wrote it."];
 
 type Ended = { call: CallRecord; package: QuestionPackage; event: NewLearningEvent | null };
 
-/** Runs one admin test call to its end; returns what the call module handed to its `note` seam, and the seam's answer. */
 async function endedTestCall(turns: string[], notes?: CallNotes, childName = "Leah"): Promise<{ ended: Ended; seamResult: unknown }> {
   let now = T0;
   let n = 0;
@@ -100,7 +91,6 @@ async function endedTestCall(turns: string[], notes?: CallNotes, childName = "Le
   return { ended, seamResult };
 }
 
-/** The ended call as a family call of a real family (the kind the voice call adds). */
 function asFamily(e: Ended, id = e.call.id, parentId = PARENT, childId = CHILD): EndedCall & { status: "ended" } {
   return { ...e.call, id, kind: "family", parentId, childId, status: "ended" };
 }
@@ -139,8 +129,6 @@ describe("chat parent notes", () => {
 
 describe("a held call's note (#527)", () => {
   it("says Maya asked the child to pick another question only when the delivered transcript holds those words", async () => {
-    // A call that ended while the close after a content problem was still pending: the outcome is content_issue, but
-    // the child never heard the held lines.
     const { ended } = await endedTestCall(["I don't know how to start."]);
     const trace = { ...ended.call.trace!, outcome: { ...ended.call.trace!.outcome!, reason: "content_issue" as const } };
     const call = { ...asFamily(ended), trace };
@@ -199,18 +187,14 @@ describe("a family call's note", () => {
     expect(note.writer).toBe("ai");
     expect(note.model).toBe(NOTE_FAKE_MODEL);
     expect(note.warm).toBe(WARM_BANK[0].text);
-    // The note stores no name; the screen puts it in.
     expect(JSON.stringify([note.sentences, note.warm, note.facts])).not.toContain("Leah");
     const shown = noteSentences(note, "Leah");
     expect(shown[0]).toBe("Leah called Maya about a question from the math test.");
     expect(shown.every((line) => !line.includes("{child}"))).toBe(true);
-    // Short sentences in everyday words.
     for (const line of shown) expect(line.split(/\s+/).length).toBeLessThanOrEqual(16);
-    // The transcript is what the child and Maya said, in order, with no review or session data.
     expect(noteTranscriptLines(note, "Leah").filter((l) => l.speaker === "child").map((l) => l.text)).toEqual(NO_START);
     expect(note.transcript.some((l) => l.speaker === "maya")).toBe(true);
     expect(JSON.stringify(note.transcript)).not.toMatch(/review|proposal|attempt/);
-    // A second write (a retried "end") returns the stored note and asks the AI nothing more.
     const again = await s.notes.write({ call, package: ended.package, event: ended.event });
     expect(again.ok && !again.created).toBe(true);
     expect(ai.requests).toHaveLength(1);
@@ -225,7 +209,6 @@ describe("a family call's note", () => {
     expect(note.warm).toBeNull();
     expect(note.writer).toBe("code");
     expect(note.model).toBe(NOTE_FAKE_MODEL);
-    // An assessment question: the note has no digit at all.
     expect(noteSentences(note, "Leah").join(" ")).not.toMatch(/\d/);
   });
 
@@ -342,12 +325,8 @@ describe("the AI switch", () => {
   });
 });
 
-// ---------- Review R403-1: the AI writes no words ----------
-
-/** A fake AI that gives one fixed answer, whatever it is asked. */
 const answering = (answer: unknown) => fakeAiClient({ model: "fixed", answer: () => answer as Record<string, unknown> });
 
-/** Sentences an allow-list of words let through (review R403-1): claims about working alone, finishing, help, work and grades. */
 const BYPASSES = [
   "{child} worked it out on their own.",
   "{child} worked through the whole question.",
@@ -405,10 +384,7 @@ describe("the warm sentence: the AI picks one of code's sentences, or none (R403
   });
 });
 
-// ---------- Review R403-1, round 2: every offered sentence is proven by code ----------
-
 describe("the warm sentence is only ever a fact code checked (R403-1, round 2)", () => {
-  /** A fake AI that picks the given id, and records what it was offered. */
   const picking = (id: string) => {
     const offered: string[][] = [];
     const ai = fakeAiClient({ model: "fixed", answer: (r) => { offered.push(offeredIds(r)); return { pick: id }; } });
@@ -457,8 +433,6 @@ describe("the warm sentence is only ever a fact code checked (R403-1, round 2)",
   });
 });
 
-// ---------- Review R403-2: the child's name ----------
-
 describe("hiding the child's name (R403-2)", () => {
   it.each([
     ["Zoë", "Hi Zoë! zoe's turn. ZOË, Zoe’s idea, Zoëëë.", "Hi {child}! {child}'s turn. {child}, {child}’s idea, {child}."],
@@ -472,7 +446,6 @@ describe("hiding the child's name (R403-2)", () => {
     expect(hideName(text, name, "{child}")).toBe(hidden);
   });
 
-  // Round 2: scripts written without spaces between words, and a name glued to other letters.
   it.each([
     ["小明", "我叫小明", "我叫{child}"],
     ["小明", "小明的作业。小明说：我是小明！", "{child}的作业。{child}说：我是{child}！"],
@@ -488,8 +461,6 @@ describe("hiding the child's name (R403-2)", () => {
     expect(hideName(text, name, "{child}")).toBe(hidden);
   });
 
-  // Round 4: a name spelled out letter by letter is the name (R403-7); a plural "s" or one extra letter makes an
-  // ordinary word, which stays (R403-8).
   it.each([
     ["Leah", "My name is L e a h.", "My name is {child}."],
     ["Leah", "L-E-A-H! and l.e.a.h and L_e_a_h", "{child}! and {child} and {child}"],
@@ -528,7 +499,6 @@ describe("hiding the child's name (R403-2)", () => {
     expect(noteTranscriptLines(note, "小明").filter((l) => l.speaker === "child")[0].text).toBe("我叫小明");
   });
 
-  // Round 3: invisible characters and other Unicode forms of the name, and the name as one whole span.
   const flat = (s: string) => foldWord(s.replace(/[\p{Cf}\u{FE00}-\u{FE0F}]/gu, "").normalize("NFKC"));
   it.each([
     ["Leah", "Le​ah is here.", "{child} is here."],
@@ -557,7 +527,6 @@ describe("hiding the child's name (R403-2)", () => {
     expect(note.transcript.filter((l) => l.speaker === "child")[0].text).toBe(hidden);
     const sent = flat(JSON.stringify(ai.requests));
     const stored = flat(JSON.stringify(s.store.rows()));
-    // A Latin name is a whole word ("ann" in "planning" is not the name); other scripts are hidden anywhere.
     const n = flat(name);
     const leak = new RegExp(/^\p{Script=Latin}+$/u.test(n) ? `(?<!\\p{L})${n}(?!\\p{L})` : n, "u");
     if (hidden.includes("{child}")) {
@@ -589,7 +558,6 @@ describe("hiding the child's name (R403-2)", () => {
     expect(shown[2]).toBe("Zoë's turn now?");
   });
 
-  // A parent renamed the child (#555) after the call: the note waited (note_pending) and is written under the new name.
   it.each([
     ["Hi Maya, I'm Leáh.", "Hi Maya, I'm {child}."],
     ["LEAH's turn now?", "{child}'s turn now?"],
@@ -640,9 +608,6 @@ describe("hiding the child's name (R403-2)", () => {
   });
 });
 
-// ---------- Review R403-3 and R403-4: a note that fails or stalls stays pending ----------
-
-/** Maya's call module on memory seams with a note seam the test controls; calls of one child. */
 function callModule(note: CallSeams["note"], noteMs?: number, store: CallSeams["store"] = memoryCallStore({ testFamilies: [TEST_PARENT] })) {
   let now = T0;
   let n = 0;
@@ -667,7 +632,6 @@ function callModule(note: CallSeams["note"], noteMs?: number, store: CallSeams["
   };
   return {
     calls,
-    /** Runs one call to its end; the call's answer to its end. */
     async run(turns: string[]) {
       let r = ok(await calls.start({ kind: "admin_test", parentId: TEST_PARENT, childId: TEST_CHILD, childName: "Leah", package: PKG, startedBy: "admin-1" }));
       for (const text of turns) {
@@ -681,7 +645,6 @@ function callModule(note: CallSeams["note"], noteMs?: number, store: CallSeams["
       }
       return r;
     },
-    /** A retried "end" of an ended call. */
     async retry(id: string) {
       const v = (await calls.view(id))!;
       return ok(await calls.input(id, v.revision, { type: "end" }, "Leah"));
@@ -706,12 +669,10 @@ describe("a note that fails is written by a later try, from the call's own input
     const second = await m.retry(first.view.id);
     expect(second.view.notePending).toBe(false);
     expect(seen).toHaveLength(2);
-    // The same durable inputs both times: the package and the call's learning event.
     expect(seen[1].package).toEqual(seen[0].package);
     expect(seen[1].event).toEqual(seen[0].event);
     expect(seen[1].event?.key).toBe(`call:${first.view.id}`);
     expect(seen[1].call.trace?.outcome).toEqual(first.view.outcome);
-    // Done is done: a third end asks nothing.
     await m.retry(first.view.id);
     expect(seen).toHaveLength(2);
   });
@@ -798,7 +759,6 @@ describe("a stalled note never holds up the call (R403-4)", () => {
     const view = (await m.calls.view(first.view.id))!;
     expect(view.revision).toBe(first.view.revision);
     expect(view.notePending).toBe(false);
-    // A request made with the revision the end returned is not refused as a conflict.
     const again = await m.calls.input(first.view.id, first.view.revision, { type: "end" }, "Leah");
     expect(again.ok).toBe(true);
   }, 3000);

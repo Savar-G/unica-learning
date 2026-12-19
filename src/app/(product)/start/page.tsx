@@ -1,3 +1,4 @@
+import { workbookWaitlist } from "@/lib/assessment-start-copy";
 import Link from "next/link";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
@@ -15,16 +16,10 @@ import { REFERRAL_PATH, referralCode } from "@/lib/referral-contract";
 export const metadata = pageMetadata({
   path: "/start",
   title: "Start the free assessment",
-  description: "Create your account and add your child to start the free math assessment.",
+  description: "Start the free online math assessment for families in Canada and the United States.",
   index: false,
 });
 
-// The signup for the free online math assessment (D-082): no plan question. Every "Take free assessment" link on
-// the public site opens it (#82). The parent proves the email with a one-time code before any account data is written.
-// D-134: the three steps and a piece of the sample report come first, so the parent knows what happens before the
-// form. On a phone the form is short (no password): the test happens later on a laptop or tablet.
-// UNI-333 (D-351): once ASSESSMENT_V2_ENABLED is exactly `on`, a signed-out visitor opens the v2 test instead, with no
-// account first, unless the v2 gate is closed (a signup pause): then this signup stays.
 export default async function Start({ searchParams }: PageProps<"/start">) {
   const query = await searchParams;
   if (await parentId(await sessionClient())) {
@@ -47,7 +42,7 @@ export default async function Start({ searchParams }: PageProps<"/start">) {
   ];
   return (
     <SupportPage label="Free math assessment" title="Start the free assessment." wide>
-      <p className="lead">The free math assessment is open to families across Canada. After the report, BC-curriculum families can choose a plan. Other curricula can join the workbook waitlist.</p>
+      <p className="lead">The free math assessment is open to families across Canada and the United States. After the report, BC-curriculum families can choose a plan. {workbookWaitlist}</p>
       <ol className="start-steps" aria-label="How it works">
         {steps.map((s, i) => (
           <li key={s.title}>

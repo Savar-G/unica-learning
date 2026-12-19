@@ -28,14 +28,12 @@ const LIMIT = DEFAULT_FACTS_RULES.seconds * SECOND;
 const GRADES = [3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
 const SEEDS = Array.from({ length: 30 }, (_, i) => i * 7919 + 3);
 
-/** The fact the step is on, as the screen shows it. */
 function shown(session: FactsSession, atMs: number) {
   const view = factsView(session, atMs);
   if (view.status !== "running") throw new Error(`the step ended at ${atMs} ms`);
   return view.facts[0];
 }
 
-/** Answers the fact the step is on at `atMs`: right, wrong ("999") or skipped (""). */
 function answerAt(session: FactsSession, atMs: number, how: "right" | "wrong" | "skip" = "right", browserMs?: number): FactsSession {
   const fact = drawFacts(session.grade, session.seed, session.answers.length + 1, session.rules).at(-1)!;
   expect(shown(session, atMs).id).toBe(fact.id);
@@ -168,7 +166,6 @@ describe("R5: a fact with no answer when the time ends is not counted", () => {
   });
 });
 
-/** `n` answers on one operation, the first `right` correct, each taking `ms` in the browser. */
 function answers(op: FactOperation, n: number, right: number, ms: number, wrongFacts: Array<[number, number]> = [[7, 8]]): FactAnswerV2[] {
   return Array.from({ length: n }, (_, i): FactAnswerV2 => {
     const [a, b] = i < right ? [2, 3] : wrongFacts[(i - right) % wrongFacts.length];
@@ -243,7 +240,6 @@ describe("R8: the clock stops when the step ends", () => {
 });
 
 describe("F2: only the server's time scores the step", () => {
-  /** One answer every `gapMs` on the server, right, each with a browser time from `browser`. */
   function timed(gapMs: number, browser: (i: number) => number | null, n = 24): FactsSession {
     let session = startFacts({ grade: 4, seed: 11 });
     for (let i = 0; i < n; i++) {
@@ -299,7 +295,6 @@ describe("F4: a stored stop never reopens", () => {
 });
 
 describe("F5: a fact id names the attempt's fact, not only its position", () => {
-  /** A second seed whose first facts all differ from seed 7's, and one whose first fact is the same. */
   const first = drawFacts(4, 7, 4);
   const otherSeed = SEEDS.find((seed) => drawFacts(4, seed, 4).every((f, i) => f.a !== first[i].a || f.b !== first[i].b))!;
   const sameFirst = Array.from({ length: 5000 }, (_, i) => i + 100).find((seed) => drawFacts(4, seed, 1)[0].id === first[0].id)!;
@@ -453,7 +448,6 @@ describe("F9: a stored session is decoded by replay through the writer", () => {
     for (const stored of [full, early, late]) expect(parseFactsSession(JSON.parse(JSON.stringify(stored)), OWNER)).toEqual(stored);
   });
 
-  // The class: the decoder takes exactly the sessions the writer (startFacts, submitFact, endFacts) can make.
   type WriterOp = { kind: "answer"; how: "right" | "wrong" | "skip"; atMs: number; browserMs: number | null } | { kind: "end"; atMs: number };
   const late = DEFAULT_FACTS_RULES.lateMs;
   const anyTime = fc.oneof(fc.integer({ min: -2 * SECOND, max: LIMIT + 5 * SECOND }), fc.constantFrom(0, 1, LIMIT - 1, LIMIT, LIMIT + 1, LIMIT + late, LIMIT + late + 1));
@@ -461,7 +455,6 @@ describe("F9: a stored session is decoded by replay through the writer", () => {
     { weight: 6, arbitrary: fc.record({ kind: fc.constant("answer" as const), how: fc.constantFrom("right" as const, "wrong" as const, "skip" as const), atMs: anyTime, browserMs: fc.option(fc.oneof(fc.nat({ max: 200_000 }), fc.double({ min: 0, max: 1e12, noNaN: true })), { nil: null }) }) },
     { weight: 1, arbitrary: fc.record({ kind: fc.constant("end" as const), atMs: anyTime }) },
   );
-  /** The session the writer leaves after `ops` (a refused answer stores nothing), on rules holding at most `maxAnswers`. */
   const writtenSession = fc.tuple(fc.constantFrom(3, 4, 12), fc.integer(), fc.integer({ min: 1, max: 6 }), fc.array(writerOp, { maxLength: 10 })).map(([grade, seed, maxAnswers, ops]) => {
     let written = startFacts({ grade, seed, rules: { ...DEFAULT_FACTS_RULES, maxAnswers } });
     for (const op of ops) {
@@ -515,7 +508,6 @@ describe("F9: a stored session is decoded by replay through the writer", () => {
   const lastIndex = (s: FactsSession) => s.answers.length - 1;
   const withAnswer = (s: FactsSession, i: number, over: Record<string, unknown>) => ({ ...s, answers: s.answers.map((a, j) => (j === i ? { ...a, ...over } : a)) });
   const firstTimed = (s: FactsSession) => s.answers.findIndex((a) => a.atMs >= 1);
-  /** Each rule of the writer, broken on a session that can break it: [rule, can break it, broken copy]. */
   const BROKEN: [string, (s: FactsSession) => boolean, (s: FactsSession) => unknown][] = [
     ["an answer time is whole", (s) => s.answers.length > 0, (s) => withAnswer(s, 0, { atMs: s.answers[0].atMs + 0.5 })],
     ["an answer time is 0 or more", (s) => s.answers.length > 0, (s) => withAnswer(s, 0, { atMs: -1 })],

@@ -8,22 +8,14 @@ import { listChildren, readOverview, type ChildView, type OverviewView } from "@
 import { parentViewReader } from "@/lib/parent-view-server";
 import { adminClient, parentId, sessionClient } from "@/lib/supabase-auth";
 
-// Who gets the dashboard shell (#551), and the facts the frame needs. The account pages' layout and the home page both
-// ask, once per request. Null gives today's Parent home: no one signed in, a family the switch does not open to, or a
-// failed read, because a family's account must keep working when the dashboard's reads do not.
-
 export interface ParentDashboard {
   children: ChildView[];
-  /** The id in the last-child cookie; not checked yet. Use `pickChild`. */
   remembered: string | null;
-  /** Null when it cannot be read: the desk route then decides, as it does for Parent home. */
   pinSet: boolean | null;
   timeZoneSaved: boolean;
-  /** A deletion request is in the queue (#556). A family only frozen by the retention job's check can still reopen, so it does not count. */
   deletionRequested?: boolean;
 }
 
-/** Only for a fenced family, so the normal page load gains no read. A failed read counts as no request: the account keeps working. */
 async function deletionRequested(parent: string): Promise<boolean> {
   const { data, error } = await adminClient()?.from("family_deletions").select("reason").eq("parent_id", parent).eq("reason", "request").maybeSingle() ?? { data: null, error: null };
   if (error) console.error("[parent-dashboard] deletion read failed", error.code);
@@ -52,10 +44,6 @@ export const parentDashboard = cache(async (): Promise<ParentDashboard | null> =
   }
 });
 
-/**
- * The Overview (#560) of the child the home page shows: the child the address names, else the last child viewed. Null
- * for a stage with no Overview, and when its reads fail: the home page then shows its other parts, as before.
- */
 export async function dashboardOverview(dashboard: ParentDashboard, addressChild: string | null): Promise<OverviewView | null> {
   const child = pickChild(dashboard.children, addressChild, dashboard.remembered);
   if (!child?.tabs.includes("overview")) return null;

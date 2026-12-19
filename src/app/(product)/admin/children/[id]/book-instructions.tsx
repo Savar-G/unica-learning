@@ -8,13 +8,11 @@ import { readWorkbookInstructions } from "@/lib/workbook-instructions-store";
 import { PLACEMENT_CEILING, placeChild } from "@/lib/workbook-placement";
 import { WorkbookInstructionsForm } from "@/components/workbook-instructions-form";
 
-/** The child's book instructions, read with the admin's session, and the automatic level placement chooses now. */
 export async function loadBookInstructions(admin: AdminSession, child: { id: string; grade: number; province: string }, workbooks: readonly { number: number; levels: number[] }[]) {
   const curriculum = child.province === "BC" ? curriculumFor("bc") : null;
   const stored = await readWorkbookInstructions(admin.db, child.id);
   let autoLevel: string | null = null;
   if (curriculum && isGrade(child.grade)) {
-    // Only a hint for the form: a profile that cannot be read leaves "Automatic" without a level.
     const { data } = await admin.db.from("child_profiles").select("profile").eq("child_id", child.id).maybeSingle();
     try {
       autoLevel = placeChild({ curriculum, grade: child.grade as Grade, profile: data ? storedChildProfile(data.profile) : null, workbooks }).level.id;

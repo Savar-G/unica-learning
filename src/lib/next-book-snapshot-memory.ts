@@ -1,9 +1,3 @@
-// In-memory NextBookSnapshotStore for tests (#476). Each call yields once, then decides atomically, so concurrent callers
-// interleave between calls the way separate transactions do, never inside one. Refusals match the SQL functions in
-// supabase/migrations/20261109050245_next_book_snapshots.sql (save_next_book_plan as replaced by
-// 20261109190616_next_book_plan_shape.sql); start_workbook_run is modelled as one active run per
-// child (busy), without its stalled-run takeover. Like Postgres, the clock may be finer than a millisecond: records show
-// times truncated to milliseconds, as the Supabase adapter reads them, and a freeze is compared at milliseconds.
 import type { AdmitAnswer, FrozenPayload, HoldAnswer, NextBookSnapshotRecord, NextBookSnapshotStore, SavedPlan, SnapshotActor,
   SnapshotEvidence, StoreAnswer } from "./next-book-snapshot";
 import { consumedShape, heldShape, plainJson, PREPARATION_LIMIT_MS } from "./next-book-snapshot";
@@ -21,17 +15,13 @@ export interface MemoryRun {
 }
 export interface MemoryNextBookState {
   books: MemoryBook[];
-  /** Workbook ids with a confirmed-delivery receipt. */
   deliveries: Set<string>;
   claims: MemoryClaim[];
   holds: MemoryHold[];
   receipts: MemoryReceipt[];
-  /** Marking job state by photo revision. */
   jobs: Map<string, "finished" | "waiting">;
-  /** Current marked results, by source workbook. */
   marks: (SnapshotEvidence & { workbookId: string })[];
   admins: Set<string>;
-  /** public.test_accounts: the parents marked as a test family. */
   testAccounts: Set<string>;
   deletingParents: Set<string>;
   deletedChildren: Set<string>;
@@ -42,7 +32,6 @@ export interface MemoryNextBookState {
 }
 
 const HASH = /^[0-9a-f]{64}$/;
-/** The fields a saved plan's entries may have (save_next_book_plan, migration 20261109190616_next_book_plan_shape). */
 const CONSUMED_KEYS = ["key", "version", "firstVersion", "correctionIds"], HELD_KEYS = ["key", "reason", "skill", "step", "version"];
 const clone = <T>(v: T): T => structuredClone(v);
 const refused = (reason: string) => ({ status: "refused" as const, reason });
@@ -52,11 +41,9 @@ export function memoryNextBookSnapshots(clock: () => number = Date.now) {
   const state: MemoryNextBookState = { books: [], deliveries: new Set(), claims: [], holds: [], receipts: [], jobs: new Map(), marks: [],
     admins: new Set(), testAccounts: new Set(), deletingParents: new Set(), deletedChildren: new Set(), drafts: new Map(), runs: [], snapshots: [], audit: [] };
   let ids = 0;
-  // UUIDs, as the database's ids are (the capture's source request requires one): 5 marks a snapshot, 7 a run.
   const id = (prefix: "snapshot" | "run") => `00000000-0000-4000-8${prefix === "snapshot" ? 5 : 7}00-${String(++ids).padStart(12, "0")}`;
   const yieldTurn = () => new Promise<void>(resolve => setTimeout(resolve, 0));
   const ok = (s: NextBookSnapshotRecord): StoreAnswer => ({ status: "ok", snapshot: clone(s) });
-  /** The exact prepare_from, finer than the record's millisecond value, as the database keeps it. */
   const exactFrom = new Map<string, number>();
   const ms = (t: number) => Math.floor(t);
   const live = (workbookId: string, revision: number) => state.snapshots.find(s => s.workbookId === workbookId && s.revision === revision && !s.held);
@@ -217,7 +204,6 @@ export function memoryNextBookSnapshots(clock: () => number = Date.now) {
       if (!s) return refused("snapshot-not-found");
       if (!writable(s.parentId)) return refused("family-unavailable");
       if (s.runId) return { status: "started", runId: s.runId, existing: true };
-      // Decided in this one turn, as under the test row lock (FOR SHARE) that a removal of the mark waits for.
       if (limits.testOnly && !state.testAccounts.has(s.parentId)) return refused("test-families-only");
       if (s.held) return refused("held");
       if (s.revision !== 1) return refused("refresh-does-not-start-run");
@@ -281,19 +267,16 @@ export function memoryNextBookSnapshots(clock: () => number = Date.now) {
 
   return {
     state, store,
-    /** The run made its draft (what the worker does): the draft exists and the run is done. */
     finishRun(runId: string, draftId: string) {
       const run = state.runs.find(r => r.id === runId)!;
       run.draftId = draftId; run.status = "done";
       state.drafts.set(draftId, { parentId: run.parentId, childId: run.childId });
     },
-    /** "Approve for print": the draft becomes an approved workbook row. */
     approve(draftId: string) {
       const d = state.drafts.get(draftId)!;
       const run = state.runs.find(r => r.draftId === draftId)!;
       state.books.push({ id: draftId, parentId: d.parentId, childId: d.childId, number: run.number, status: "approved", printedRevision: null });
     },
-    /** The latest moment a captured job can still hold the freeze, from a window start. */
     deadline: (from: number) => from + PREPARATION_LIMIT_MS,
   };
 }

@@ -1,24 +1,3 @@
-// The listening-test kit for Maya's voice (#533, D-238): Savar and two other listeners choose the voice by ear, without
-// knowing the vendor. It renders 12 of Maya's real code-written sentences with each candidate voice, shuffles the files,
-// hides the vendor behind a letter per sentence, writes an answer sheet, records each listener's choices and scores them
-// against the hidden key. The command line is scripts/voice-listening-test.mjs (listening-cli.ts); the test design is
-// section 12, part A, of .design/research/maya-voice-council-2026-11/council-voice-claude.md.
-//
-// What it measures per voice, besides the listeners' choices:
-// - Word timings: whether the voice returned timed words through the Node worker's own TTS stream (LiveKit Agents
-//   1.9.5), and how many of the sentence's words the worker's board alignment could match (the same prefix rule as
-//   speech-audio.ts). The board draws in time with matched words; anything else falls back to the sentence's end.
-// - How it reads math: each math sentence is rendered a second time as Maya's worker sends it today (digits and signs,
-//   "3/4 = 6/8"). Listeners mark misreads; the report lists the timed words the voice returned. Those words can be the
-//   provider's copy of the input text, not what it said, so only the listeners judge the reading.
-//
-// Blind (R598-1): listeners get only the listener folder (writeListenerFolder). Every clip in it has one sample rate
-// (LISTENER_RATE) and one timestamp, and the files are written in a shuffled order, so neither a vendor's sample rate
-// nor the order of rendering (voice by voice) shows. The key, the measures and the operator report stay in the
-// operator folder.
-//
-// Only Maya's fixed sentences go to a voice provider: no child data, no name. The fake voice needs no key and writes
-// silent files with fake word timings. A real candidate without its key or its two voice ids is refused.
 import { allLineTexts, PHRASES, speechKey, writtenFractions } from "@/lib/maya";
 import { SAMPLE_PACKAGES } from "@/lib/maya-samples";
 import { ACK_PHRASES } from "@/lib/maya-voice-ack";
@@ -30,31 +9,21 @@ import { tts } from "@livekit/agents";
 import { AudioFrame, AudioResampler, AudioResamplerQuality } from "@livekit/rtc-node";
 import { FakeTTS } from "./fake-providers";
 
-// ---------- the sentences ----------
-
 export interface Sentence {
   id: string;
-  /** Where the line comes from in Maya's code: a template key with its sample question, or a bank id. */
   source: string;
-  /** The line as Maya's code writes it (and as the worker sends it to the voice today). */
   written: string;
-  /** The same line with every number, fraction and sign in words: what the blind test plays. */
   spoken: string;
-  /** A math line: also rendered as written, to hear how the voice reads digits, signs and fractions. */
   math: boolean;
-  /** The line has one word timing check that counts for the pass bar (the longest step line). */
   timingCheck?: boolean;
 }
 
-/** Where a sentence's written form must be found: a sample package's lines (with heard values), or a fixed bank. */
 type Origin = { pkg: keyof typeof SAMPLE_PACKAGES; heard?: AnswerValue[]; key: string } | { bank: "phrases" | "ack"; key: string };
 
-/** A package Maya can teach: with its answer, operation and easier example. */
 const isOperation = (pkg: QuestionPackage): pkg is OperationPackage => pkg.answer !== null && pkg.operation !== null && pkg.easierExample !== null;
 const num = (value: number): AnswerValue => ({ type: "number", value });
 const frac = (numerator: number, denominator: number): AnswerValue => ({ type: "fraction", numerator, denominator });
 
-/** The 12 lines, in the order of the answer sheet. Each one is checked against Maya's code by `sentenceProblems`. */
 const LINES: { id: string; written: string; origin: Origin; math: boolean; timingCheck?: boolean }[] = [
   { id: "s01", written: "Hello! I'm Maya. I'm an AI, here to help you.", origin: { pkg: "add-27-39", key: "open.hello" }, math: false },
   { id: "s02", written: "Hmm, let me think.", origin: { bank: "ack", key: "ack.think.hmm" }, math: false },
@@ -66,7 +35,7 @@ const LINES: { id: string; written: string; origin: Origin; math: boolean; timin
   { id: "s08", written: "Yes! 27 + 39 = 66.", origin: { pkg: "add-27-39", key: "answer.right" }, math: true },
   { id: "s09", written: "Make both denominators 8. Multiply the top and the bottom of 3/4 by 2.", origin: { pkg: "add-fractions-3-4-1-8", key: "operation.common" }, math: true },
   { id: "s10", written: "Multiply the numerator and the denominator of 3/4 by 2. 3/4 = 6/8.", origin: { pkg: "add-fractions-3-4-1-8", key: "step.show" }, math: true },
-  { id: "s11", written: "14/16 is the right amount. The question asks for simplest form. Can you simplify it?", origin: { pkg: "add-fractions-3-4-1-8", heard: [frac(14, 16)], key: "check.equal" }, math: true },
+  { id: "s11", written: "14/16 is the right amount. Let's write it in simplest form. Can you simplify it?", origin: { pkg: "add-fractions-3-4-1-8", heard: [frac(14, 16)], key: "check.equal" }, math: true },
   { id: "s12", written: "Thanks for working with me today.", origin: { bank: "phrases", key: "closing" }, math: false },
 ];
 
@@ -75,7 +44,6 @@ const ONES = ["zero", "one", "two", "three", "four", "five", "six", "seven", "ei
 const TENS = ["", "", "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"];
 const ORDINAL_ONES: Record<number, string> = { 1: "first", 2: "second", 3: "third", 4: "fourth", 5: "fifth", 6: "sixth", 7: "seventh", 8: "eighth", 9: "ninth", 10: "tenth", 11: "eleventh", 12: "twelfth" };
 
-/** A whole number below 1000 in words, with a hyphen in the tens ("twenty-seven", "one hundred five"). */
 function numberWords(n: number): string {
   if (!Number.isInteger(n) || n < 0 || n > 999) throw new Error(`no words for ${n}`);
   if (n < 20) return ONES[n];
@@ -84,7 +52,6 @@ function numberWords(n: number): string {
   return `${ONES[Math.floor(n / 100)]} hundred${rest ? ` ${numberWords(rest)}` : ""}`;
 }
 
-/** A denominator as a fraction word: 2 half, 4 quarter, 8 eighth, 16 sixteenth; plural when the numerator is not 1. */
 function denominatorWord(d: number, plural: boolean): string {
   if (d === 2) return plural ? "halves" : "half";
   if (d === 4) return plural ? "quarters" : "quarter";
@@ -96,12 +63,6 @@ function denominatorWord(d: number, plural: boolean): string {
   return plural ? `${word}s` : word;
 }
 
-/**
- * A math line with its numbers, fractions and signs in words, as the council's test design asks (numbers as words, digits
- * stay on the board): "3/4 = 6/8" is "three quarters equals six eighths". The first letter of a sentence is upper case.
- * Only the forms Maya's lines in LINES use are known; any other is an error, so the kit never guesses.
- */
-/** A fraction in words: 3/4 is "three quarters", 1/2 "one half". */
 const fractionWords = (n: number, d: number) => `${numberWords(n)} ${denominatorWord(d, n !== 1)}`;
 
 export function spokenMath(text: string): string {
@@ -122,12 +83,6 @@ export const SENTENCES: readonly Sentence[] = LINES.map(l => ({
   ...(l.timingCheck ? { timingCheck: true } : {}),
 }));
 
-/**
- * Why the spoken form does not say the written line, or null: each fraction's words must be what Maya's own fraction
- * reader reads back as that fraction (writtenFractions, on the words alone, since it declines "three quarters by two" as
- * an operation in a child's answer), and with the fractions in those words, both forms must have the same speechKey
- * (numbers in words, signs as words, case and punctuation aside).
- */
 function spokenProblem(written: string, spoken: string): string | null {
   for (const [, n, d] of written.matchAll(/(\d+)\/(\d+)/g)) {
     const words = fractionWords(Number(n), Number(d));
@@ -137,11 +92,6 @@ function spokenProblem(written: string, spoken: string): string | null {
   return speechKey(withWords) === speechKey(spoken) ? null : `"${spoken}" says other words than "${written}"`;
 }
 
-/**
- * Why the kit's sentences are not Maya's real lines, or [] when they are: each written form is one of Maya's own
- * code-written texts (allLineTexts of its sample question, ACK_PHRASES or PHRASES), and each spoken form says exactly the
- * same words by Maya's own normalisation (speechKey, and writtenFractions for fraction words).
- */
 export function sentenceProblems(): string[] {
   const problems: string[] = [];
   for (const l of LINES) {
@@ -162,13 +112,7 @@ export function sentenceProblems(): string[] {
   return problems;
 }
 
-// ---------- the candidates ----------
-
-// Inworld TTS-2 has an opt-in "reasoning" step (Inworld's `synthesisContext.reasoning: "REASONING_ON"`, announced
-// 2026-10-28), which adds a step before the first audio. It is not a candidate here: LiveKit Agents for Node 1.9.5 has no
-// option for it in its Inference `InworldOptions` (speaking_rate, temperature, delivery_mode, timestamp_type,
-// apply_text_normalization) or in the Inworld plugin, and the name the gateway would pass on is not known. Add it as a
-// candidate when an SDK version types it, with the first-audio column of the operator report to show its cost.
+// External (LiveKit Agents 1.9.5): neither InworldOptions nor the Inworld plugin exposes Inworld TTS-2's synthesisContext.reasoning option.
 
 export const CANDIDATES = [
   { id: "inworld", name: "Inworld TTS-2", model: "inworld/inworld-tts-2", route: "LiveKit Inference", voicesEnv: "LISTEN_INWORLD_VOICES", keys: ["LIVEKIT_API_KEY", "LIVEKIT_API_SECRET"] },
@@ -177,7 +121,6 @@ export const CANDIDATES = [
 ] as const;
 export type CandidateId = (typeof CANDIDATES)[number]["id"];
 
-/** One voice under test: a candidate and one of its two voice ids. `key` is what the hidden key and the report name. */
 export interface VoiceUnderTest {
   candidate: CandidateId;
   voice: string;
@@ -188,11 +131,6 @@ export type KitConfig = { ok: true; fake: boolean; voices: VoiceUnderTest[]; env
 
 const VOICE_ID = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$/;
 
-/**
- * The voices to render. Fake: each candidate with two fake voices, no key. Real: each chosen candidate needs its keys and
- * exactly two voice ids (a comma list in its LISTEN_*_VOICES variable); a missing one refuses the whole run, so a test
- * never runs with a candidate quietly missing.
- */
 export function kitConfig(env: Readonly<Record<string, string | undefined>>, options: { fake: boolean; candidates?: readonly string[] }): KitConfig {
   const chosen = options.candidates?.length ? options.candidates : CANDIDATES.map(c => c.id);
   const problems: string[] = [];
@@ -220,23 +158,19 @@ export function kitConfig(env: Readonly<Record<string, string | undefined>>, opt
   return { ok: true, fake: options.fake, voices, env: used };
 }
 
-/** The TTS of one voice, through the same LiveKit Agents classes the worker uses. Real plugins load only when chosen. */
 export async function makeVoice(v: VoiceUnderTest, config: Extract<KitConfig, { ok: true }>): Promise<tts.TTS> {
   if (config.fake) return new FakeTTS(60, true);
   const env = config.env;
   if (v.candidate === "elevenlabs") {
     const elevenlabs = await import("@livekit/agents-plugin-elevenlabs");
-    // eleven_v4_turbo goes through ElevenLabs' text-to-dialogue stream in plugin 1.9.5; sync alignment asks for timings.
+    // External (LiveKit ElevenLabs Plugin 1.9.5): eleven_v4_turbo uses ElevenLabs text-to-dialogue stream and requires syncAlignment for word timings.
     return new elevenlabs.TTS({ apiKey: env.ELEVEN_API_KEY, voiceId: v.voice, model: "eleven_v4_turbo", syncAlignment: true, language: "en" });
   }
   const { inference } = await import("@livekit/agents");
   const c = CANDIDATES.find(x => x.id === v.candidate)!;
-  // The same options the worker uses (INFERENCE_TTS_MODELS in src/lib/maya-voice.ts).
   const modelOptions = v.candidate === "cartesia" ? { add_timestamps: true } : { timestamp_type: "WORD" as const };
   return new inference.TTS({ model: c.model, voice: v.voice, language: "en", apiKey: env.LIVEKIT_API_KEY, apiSecret: env.LIVEKIT_API_SECRET, modelOptions });
 }
-
-// ---------- rendering ----------
 
 export interface Timed {
   text: string;
@@ -245,17 +179,13 @@ export interface Timed {
 }
 
 export interface Rendered {
-  /** 16-bit mono PCM. */
   samples: Int16Array;
   sampleRate: number;
-  /** Words with times the voice returned, in order. */
   timed: Timed[];
-  /** From the text being sent to the first audio frame. */
   firstAudioMs: number | null;
   error: string | null;
 }
 
-/** One text through a voice's stream, as the worker's pipeline gets it: frames and the timed words on them. */
 export async function render(voice: tts.TTS, text: string, options: { timeoutMs?: number; now?: () => number } = {}): Promise<Rendered> {
   const now = options.now ?? (() => performance.now());
   const stream = voice.stream();
@@ -292,7 +222,6 @@ export async function render(voice: tts.TTS, text: string, options: { timeoutMs?
   return { samples, sampleRate, timed, firstAudioMs, error };
 }
 
-/** A WAV file of 16-bit mono PCM. */
 export function wav(samples: Int16Array, sampleRate: number): Buffer {
   const data = Buffer.from(samples.buffer, samples.byteOffset, samples.byteLength);
   const head = Buffer.alloc(44);
@@ -303,12 +232,6 @@ export function wav(samples: Int16Array, sampleRate: number): Buffer {
   return Buffer.concat([head, data]);
 }
 
-/**
- * How many of a sentence's words the worker's board alignment matches from the timed words, with the rule of
- * speech-audio.ts: the expected words are the sentence's own words, and a word counts once the timed words so far, by
- * Maya's speechKey, start with the sentence's words up to it. All of them: the board follows every word. Fewer: the
- * rest of the sentence's batches wait for its audio end.
- */
 export function wordCoverage(sentence: string, timed: readonly Timed[]): { matched: number; expected: number } {
   const expected = speechWords(sentence);
   const prefixes = expected.map((_, i) => speechKey(expected.slice(0, i + 1).join(" ")));
@@ -327,10 +250,8 @@ export function wordCoverage(sentence: string, timed: readonly Timed[]): { match
 export interface RenderedLine {
   samples: Int16Array;
   sampleRate: number;
-  /** Words with times from the start of the line. */
   timed: Timed[];
   timedWords: number;
-  /** Timed words that came back with a start time (not only an end time). */
   startedWords: number;
   matched: number;
   expected: number;
@@ -338,13 +259,8 @@ export interface RenderedLine {
   error: string | null;
 }
 
-/** Timed words that carry a start time, which the board's word cues and the replay need besides the end time. */
 export const withStartTime = (timed: readonly Timed[]) => timed.filter(t => t.startTime !== undefined && Number.isFinite(t.startTime)).length;
 
-/**
- * A line as the worker speaks it: one synthesis per sentence (speechSentences), the audio joined, each sentence's word
- * times moved by the audio before it, and the board coverage counted per sentence.
- */
 export async function renderLine(voice: tts.TTS, text: string, options: { timeoutMs?: number; now?: () => number } = {}): Promise<RenderedLine> {
   const parts: Int16Array[] = [];
   const timed: Timed[] = [];
@@ -373,9 +289,6 @@ export async function renderLine(voice: tts.TTS, text: string, options: { timeou
   return { samples, sampleRate, timed, timedWords: timed.length, startedWords: withStartTime(timed), matched, expected, firstAudioMs, error };
 }
 
-// ---------- the blind plan ----------
-
-/** A seeded random number generator (mulberry32), so a plan can be rebuilt from its seed. */
 export function seeded(seed: number): () => number {
   let a = seed >>> 0;
   return () => {
@@ -398,7 +311,6 @@ function shuffle<T>(items: readonly T[], random: () => number): T[] {
 
 export type Part = "voice" | "math";
 
-/** One file a listener hears: the part, the sentence, its letter and its hidden voice. */
 export interface PlanItem {
   part: Part;
   sentence: string;
@@ -409,11 +321,6 @@ export interface PlanItem {
 
 const LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
 
-/**
- * The blind plan: for each sentence a new random order of the voices, named by letter, so no letter or file name says
- * the vendor and no voice keeps a letter from one sentence to the next. Part "voice" plays the spoken form of all 12;
- * part "math" plays each math line as written (digits and signs).
- */
 export function blindPlan(voices: readonly VoiceUnderTest[], seed: number): PlanItem[] {
   if (voices.length > LETTERS.length) throw new Error("too many voices for one letter each");
   const random = seeded(seed);
@@ -427,7 +334,6 @@ export function blindPlan(voices: readonly VoiceUnderTest[], seed: number): Plan
   return items;
 }
 
-/** The answer sheet: what each file should say, and where to write the choice. It names no vendor. */
 export function answerSheet(plan: readonly PlanItem[]): string {
   const letters = (part: Part, id: string) => plan.filter(p => p.part === part && p.sentence === id).map(p => p.letter).join(", ");
   const lines = [
@@ -452,18 +358,13 @@ export function answerSheet(plan: readonly PlanItem[]): string {
 
 export const ANSWER_HEADER = "listener,part,sentence,favourite,misread";
 
-/** The CSV a listener fills: one row per sentence of each part. */
 export function answersTemplate(): string {
   const rows = [ANSWER_HEADER, ...SENTENCES.map(s => `,voice,${s.id},,`), ...SENTENCES.filter(s => s.math).map(s => `,math,${s.id},,`)];
   return `${rows.join("\n")}\n`;
 }
 
-// ---------- the listener folder ----------
-
-/** The one sample rate of every file listeners get (the fake voice's and the worker's playback rate). */
 export const LISTENER_RATE = 24_000;
 
-/** A clip at the listener rate, resampled with LiveKit's own (Sox) resampler at its best quality. */
 export function toListenerRate(samples: Int16Array, sampleRate: number): Int16Array {
   if (sampleRate === LISTENER_RATE) return samples.slice();
   if (!samples.length) return new Int16Array(0);
@@ -479,19 +380,12 @@ export function toListenerRate(samples: Int16Array, sampleRate: number): Int16Ar
   }
 }
 
-/** One rendered file of the plan. */
 export interface Clip {
   file: string;
   samples: Int16Array;
   sampleRate: number;
 }
 
-/**
- * The folder listeners get: audio/ (every plan file at LISTENER_RATE), answer-sheet.md, answers-template.csv,
- * letters.json (each sentence's letters, never their voices) and an empty answers/ for `record`. Files are written and
- * then touched in a shuffled order, and every file and folder gets the same access and change time, `time`. Times the
- * system sets itself (the inode change time, the inode number) can only show that shuffled order. Returns the write order.
- */
 export function writeListenerFolder(dir: string, plan: readonly PlanItem[], clips: readonly Clip[], options: { random: () => number; time: Date }): string[] {
   const byFile = new Map(clips.map(c => [c.file, c]));
   const files = plan.map(p => p.file);
@@ -507,27 +401,22 @@ export function writeListenerFolder(dir: string, plan: readonly PlanItem[], clip
   writeFileSync(join(dir, "answers-template.csv"), answersTemplate());
   const letters = [...new Map(plan.map(p => [`${p.part} ${p.sentence}`, { part: p.part, sentence: p.sentence, letters: plan.filter(q => q.part === p.part && q.sentence === p.sentence).map(q => q.letter).sort() }])).values()];
   writeFileSync(join(dir, "letters.json"), `${JSON.stringify(letters, null, 2)}\n`);
-  // On macOS a time before a file's creation also moves its creation time, so this sets that too.
+  // External (macOS): setting a file's mtime earlier than its creation time via utimes also shifts birthtime on macOS.
   for (const f of shuffle(order, options.random)) utimesSync(join(dir, "audio", f), options.time, options.time);
   for (const f of ["answer-sheet.md", "answers-template.csv", "letters.json", "audio", "answers", "."]) utimesSync(join(dir, f), options.time, options.time);
   return order;
 }
 
-// ---------- answers and the score ----------
-
 export interface Answer {
   listener: string;
   part: Part;
   sentence: string;
-  /** A letter, in part "voice" only. */
   favourite: string | null;
-  /** Letters that said a word wrong. */
   misread: string[];
 }
 
 const letterList = (s: string) => s.toUpperCase().split(/[^A-Z]+/).filter(Boolean);
 
-/** A listener's answers from their CSV; a row that names an unknown sentence, part or letter is an error. */
 export function readAnswers(csv: string, plan: readonly PlanItem[], fallbackListener: string): { answers: Answer[]; problems: string[] } {
   const answers: Answer[] = [];
   const problems: string[] = [];
@@ -547,42 +436,32 @@ export function readAnswers(csv: string, plan: readonly PlanItem[], fallbackList
   return { answers, problems };
 }
 
-/** What the kit measured for one voice and one file. */
 export interface Measure {
   voice: string;
   part: Part;
   sentence: string;
   timedWords: number;
-  /** Timed words with a start time (RenderedLine.startedWords). Absent in a measures file from before it was recorded. */
   startedWords?: number;
   matched: number;
   expected: number;
   firstAudioMs: number | null;
   audioMs: number;
   error: string | null;
-  /** The timed words the voice returned, for the operator report. */
   timedText: string;
 }
 
 export interface VoiceScore {
   voice: string;
-  /** Sentences of part "voice" where this voice was the listener's favourite, per listener. */
   favourites: Record<string, number>;
-  /** Listeners whose overall favourite (most sentence favourites, ties shared) this voice is. */
   firstChoiceOf: string[];
-  /** Misreads marked on a math line, in either part. */
   mathMisreads: number;
-  /** The timing check sentence: every word matched by the board's alignment. */
   wordTimingsOnCheck: boolean;
-  /** Files with any timed word, of all this voice's files. */
   timedFiles: string;
   pass: boolean;
 }
 
-/** The test design's three listeners: Savar, one parent and one child. */
 export const MIN_LISTENERS = 3;
 
-/** Why the answers are not one complete set per listener, or [] (R598-2). */
 export function answerSetProblems(plan: readonly PlanItem[], answers: readonly Answer[]): string[] {
   if (!answers.length) return ["no answers"];
   const needed = [...new Set(plan.map(p => `${p.part} ${p.sentence}`))];
@@ -599,15 +478,6 @@ export function answerSetProblems(plan: readonly PlanItem[], answers: readonly A
   return problems;
 }
 
-/**
- * The score, against the pass bar of the test design: a voice passes when it is the first choice of at least two thirds
- * of the listeners (2 of 3), no listener marked a misread on any of its math lines, and its word timings covered every
- * word of the timing check sentence. Several voices can pass; the report lists them all. With fewer than MIN_LISTENERS
- * listeners no voice passes.
- *
- * It scores only complete answers (R598-2): every listener answers each sentence of both parts exactly once, with a
- * favourite for each sentence of part 1. A missing math row would otherwise count as no misread.
- */
 export function score(plan: readonly PlanItem[], answers: readonly Answer[], measures: readonly Measure[]): { ok: true; voices: VoiceScore[]; listeners: string[] } | { ok: false; problems: string[] } {
   const problems = answerSetProblems(plan, answers);
   if (problems.length) return { ok: false, problems };
@@ -648,9 +518,6 @@ export function score(plan: readonly PlanItem[], answers: readonly Answer[], mea
   return { ok: true, voices, listeners };
 }
 
-// ---------- the operator report ----------
-
-/** What the operator report needs of the key: who made it, when, and each voice with its vendor and route. */
 export interface ReportKey {
   seed: number;
   fake: boolean;
@@ -663,12 +530,6 @@ const median = (xs: number[]) => {
   return s.length ? s[Math.floor((s.length - 1) / 2)] : null;
 };
 
-/**
- * The operator's report, which names the vendors. For every voice: whether word timings and word START times came back
- * (files with timed words, files with start times), how many words the board's alignment matched, the time from the
- * text being sent to the first audio frame (median and slowest, in ms) and the errors; then the timed words of each math
- * line. A missing number is "-", never 0: a measures file from before start times were recorded shows "-" for them.
- */
 export function operatorReport(key: ReportKey, measures: readonly Measure[]): string {
   const out = ["# Listening test: operator report", "", "This report names the vendors. Keep it from the listeners until they are done.", ""];
   if (key.fake) out.push("**Fake voice.** The files are silence and the word timings are made up by the fake. This run proves the kit works, nothing about any real voice.", "");

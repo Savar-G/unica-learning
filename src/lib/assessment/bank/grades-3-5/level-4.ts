@@ -1,32 +1,25 @@
-// Level 4 (BC grade 4) for the grades 3-5 bank: stage 1 for grade 4, the "up" form for grade 3 and the "down" form
-// for grade 5. Standards: curriculum map, section 1 (4.1-4.18); example items: section 3, grade 4.
-// Province tags: see ./index.ts.
 import { cap, count, draw, NAMES, wrong, type TaggedTemplate } from "../kit";
 import { dec, drawChoices, fmt, frac, money, moneyAnswer, plain, sayFrac, sayMoney, time, typedWrong } from "./say";
 
 const digitsOf = (n: number, places: number) => Array.from({ length: places }, (_, i) => Math.floor(n / 10 ** (places - 1 - i)) % 10);
 const fromDigits = (ds: number[]) => ds.reduce((s, d) => s * 10 + d, 0);
-/** The O1 bug: in each column, the smaller digit from the larger. */
 const smallerFromLarger = (a: number, b: number, places: number) => {
   const [x, y] = [digitsOf(a, places), digitsOf(b, places)];
   return fromDigits(x.map((d, i) => Math.abs(d - y[i])));
 };
-/** Adds column by column and drops every carry (O3). */
 const noCarry = (a: number, b: number, places: number) => {
   const [x, y] = [digitsOf(a, places), digitsOf(b, places)];
   return fromDigits(x.map((d, i) => (d + y[i]) % 10));
 };
 
 export const LEVEL_4: readonly TaggedTemplate[] = [
-  // ---------- Number ----------
   {
-    // Place value to 10 000 (map, grade 4: the 7 in 3,742; misconception N2).
     id: "g35-4-digit-value",
     strand: "N", grades: { BC: 4, AB: 4, SK: 4, MB: 4, ON: 4 }, format: "number", whiteboard: false, standard: "4.1",
     fill(rng) {
       const ds = rng.shuffle([1, 2, 3, 4, 5, 6, 7, 8, 9]).slice(0, 4);
       const n = fromDigits(ds);
-      const at = rng.int(0, 1); // the thousands or the hundreds digit
+      const at = rng.int(0, 1);
       const place = at === 0 ? 1000 : 100;
       const answer = ds[at] * place;
       return {
@@ -39,7 +32,6 @@ export const LEVEL_4: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Compare and order to 10 000 (map, grade 4: 5,306 / 5,360 / 5,063).
     id: "g35-4-order-numbers",
     strand: "N", grades: { BC: 4, AB: 4, SK: 4, MB: 4, ON: 4 }, format: "choice", whiteboard: false, standard: "4.1",
     fill(rng) {
@@ -54,7 +46,6 @@ export const LEVEL_4: readonly TaggedTemplate[] = [
         },
         (nums) => {
           const list = (order: number[]) => order.map(fmt).join("; ");
-          // Least to greatest, or greatest to least (#187: the ask varies); each error keeps the asked direction.
           const by = (key: (n: number) => number) => [...nums].sort((a, b) => (up ? 1 : -1) * (key(a) - key(b) || a - b));
           return {
             answer: list(by((n) => n)),
@@ -76,7 +67,6 @@ export const LEVEL_4: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Expanded form with a zero that holds a place (4.1).
     id: "g35-4-expanded-form",
     strand: "N", grades: { BC: 4, AB: 4, SK: 4, MB: 4, ON: 4 }, format: "number", whiteboard: true, standard: "4.1",
     fill(rng) {
@@ -95,12 +85,10 @@ export const LEVEL_4: readonly TaggedTemplate[] = [
     },
   },
   {
-    // 100 or 1000 more or less, across a thousand (4.1: "flexible counting").
     id: "g35-4-hundred-more",
     strand: "N", grades: { BC: 4, AB: 4, SK: 4, MB: 4, ON: 4 }, format: "number", whiteboard: false, standard: "4.1",
     fill(rng) {
       const more = rng.int(0, 1) === 1, step = rng.pick([100, 1000]);
-      // 100 more than 4,9__ crosses into the next thousand; 100 less than 5,0__ crosses back.
       const n = step === 100
         ? (more ? rng.int(1, 8) * 1000 + 900 + rng.int(0, 99) : rng.int(2, 9) * 1000 + rng.int(0, 99))
         : (more ? rng.int(1000, 8999) : rng.int(2000, 9999));
@@ -115,7 +103,6 @@ export const LEVEL_4: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Subtracting to 10 000 with regrouping (map, grade 4: 4,206 - 1,879; misconception O1).
     id: "g35-4-subtract",
     strand: "O", grades: { BC: 4, AB: 4, SK: 4, MB: 4, ON: 4 }, format: "number", whiteboard: true, standard: "4.4",
     fill(rng) {
@@ -135,7 +122,6 @@ export const LEVEL_4: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Adding to 10 000 with two carries (4.4).
     id: "g35-4-add",
     strand: "O", grades: { BC: 4, AB: 4, SK: 4, MB: 4, ON: 4 }, format: "number", whiteboard: true, standard: "4.4",
     fill(rng) {
@@ -155,7 +141,6 @@ export const LEVEL_4: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Two-digit by one-digit (map, grade 4: 34 x 6; misconceptions O5 and O3).
     id: "g35-4-multiply",
     strand: "O", grades: { BC: 4, AB: 4, SK: 4, MB: 4, ON: 4 }, format: "number", whiteboard: true, standard: "4.5",
     fill(rng) {
@@ -172,14 +157,11 @@ export const LEVEL_4: readonly TaggedTemplate[] = [
     },
   },
   {
-    // AB4 MAT4-OI1-GQ4-LO1-KO1-SP and ON4 B2.6 cover three-digit division by one-digit numbers.
-    // BC keeps grade 4; SK and MB keep grade 5. This generator uses exact quotients only.
     id: "g35-4-divide",
     strand: "O", grades: { BC: 4, AB: 4, SK: 5, MB: 5, ON: 4 }, format: "number", whiteboard: true, standard: "4.5",
     fill(rng) {
       const [d, q] = draw(rng, (r) => [r.int(3, 9), r.int(12, 99)], ([d, q]) => d * q >= 100 && d * q <= 999 && q % 10 !== 0);
       const n = d * q;
-      // Dividing each digit on its own and dropping the remainders.
       const digitwise = Number(String(n).split("").map((c) => Math.floor(Number(c) / d)).join(""));
       return {
         values: { n, d },
@@ -191,7 +173,6 @@ export const LEVEL_4: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Sharing a two-digit number (4.5), with a ten to regroup.
     id: "g35-4-share",
     strand: "O", grades: { BC: 4, AB: 4, SK: 4, MB: 4, ON: 4 }, format: "number", whiteboard: true, standard: "4.5",
     fill(rng) {
@@ -209,8 +190,6 @@ export const LEVEL_4: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Making change to 100 dollars (4.18: "count up, count back ... make change").
-    // ON4 F1.2 makes change from whole-dollar amounts; dollars and cents are ON5 F1.2.
     id: "g35-4-make-change",
     strand: "O", grades: { BC: 4, AB: 4, SK: 4, MB: 4, ON: 5 }, format: "number", whiteboard: true, standard: "4.18",
     fill(rng) {
@@ -228,13 +207,11 @@ export const LEVEL_4: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Adding decimals to hundredths (map, grade 4: 3.45 + 2.8; misconception O8). ON adds hundredths in grade 5, and
-    // Alberta also introduces these operations in grade 4.
     id: "g35-4-add-decimals",
     strand: "O", grades: { BC: 4, AB: 4, SK: 4, MB: 4, ON: 5 }, format: "number", whiteboard: true, standard: "4.6",
     fill(rng) {
-      const a = draw(rng, (r) => r.int(110, 899), (a) => a % 10 !== 0); // hundredths
-      const b = draw(rng, (r) => r.int(11, 89), (b) => b % 10 !== 0); // tenths
+      const a = draw(rng, (r) => r.int(110, 899), (a) => a % 10 !== 0);
+      const b = draw(rng, (r) => r.int(11, 89), (b) => b % 10 !== 0);
       const answer = a + b * 10;
       return {
         values: { a, b },
@@ -246,11 +223,10 @@ export const LEVEL_4: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Subtracting decimals to hundredths, with a missing zero (4.6).
     id: "g35-4-subtract-decimals",
     strand: "O", grades: { BC: 4, AB: 4, SK: 4, MB: 4, ON: 5 }, format: "number", whiteboard: true, standard: "4.6",
     fill(rng) {
-      const a = draw(rng, (r) => r.int(31, 98), (a) => a % 10 <= 7); // tenths, like 5.2
+      const a = draw(rng, (r) => r.int(31, 98), (a) => a % 10 <= 7);
       const b = draw(rng, (r) => r.int(101, a * 10 - 20), (b) => b % 10 !== 0 && Math.floor(b / 10) % 10 > a % 10);
       const answer = a * 10 - b;
       return {
@@ -263,7 +239,6 @@ export const LEVEL_4: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Multiplying in a story (4.5).
     id: "g35-4-story-multiply",
     strand: "O", grades: { BC: 4, AB: 4, SK: 4, MB: 4, ON: 4 }, format: "number", whiteboard: true, standard: "4.5",
     fill(rng) {
@@ -281,8 +256,6 @@ export const LEVEL_4: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Multiples (4.1). AB MAT4-OI1-GQ3-LO1-KO1-SP: the first five multiples of a number within 100 (answers reach 99).
-    // WNCP teaches multiples in grade 6, and ON is unsure, so the others get 6.
     id: "g35-4-multiple",
     strand: "N", grades: { BC: 4, AB: 4, SK: 6, MB: 6, ON: 6 }, format: "choice", whiteboard: false, standard: "4.1",
     fill(rng) {
@@ -314,7 +287,6 @@ export const LEVEL_4: readonly TaggedTemplate[] = [
     },
   },
   {
-    // A number between two others (4.1: "compare and order").
     id: "g35-4-between",
     strand: "N", grades: { BC: 4, AB: 4, SK: 4, MB: 4, ON: 4 }, format: "choice", whiteboard: false, standard: "4.1",
     fill(rng) {
@@ -345,16 +317,13 @@ export const LEVEL_4: readonly TaggedTemplate[] = [
     },
   },
 
-  // ---------- Fractions and decimals ----------
   ...["region", "left", "order", "value", "fraction"].map((task): TaggedTemplate => ({
-    // Ordering decimals is first named in SK N5.6 and MB 5.N.10; grade 4 describes and represents them.
     id: `g35-4-tenths-${task}`, strand: "F", grades: { BC: 4, AB: 4, SK: task === "order" ? 5 : 4, MB: task === "order" ? 5 : 4, ON: 4 },
     format: "choice", whiteboard: true, standard: "4.2",
     fill(rng) {
       const n = draw(rng, (r) => r.int(1, 9), (n) => n !== 5);
       const whole = rng.int(2, 8);
       if (task === "order") {
-        // Least or greatest (#187: the ask varies). The opposite end is coded as mixing up more and less.
         const least = rng.int(0, 1) === 1;
         const ns = rng.shuffle([1, 2, 3, 4, 5, 6, 7, 8, 9]).slice(0, 4).sort((a, b) => (least ? a - b : b - a));
         const ask = `Which decimal is ${least ? "least" : "greatest"}?`;
@@ -368,7 +337,6 @@ export const LEVEL_4: readonly TaggedTemplate[] = [
         : task === "value" ? `What is the value of the ${n} in ${whole}.${n}?`
         : `Which fraction is equal to ${whole}.${n} − ${whole}?`;
       const spoken = task === "region" ? prompt : task === "left" ? `${sayFrac(n, 10)} of a strip is shaded. Which decimal names the part not shaded?`
-        // Say the decimal digit by digit ("4 point 3"): "4 and 3 tenths" would speak the answer.
         : task === "value" ? `What is the value of the ${n} in ${whole} point ${n}?`
         : `Which fraction is equal to ${whole} point ${n}, minus ${whole}?`;
       const candidates = task === "fraction" ? [wrong(frac(n, 100), "decimal-point"), wrong(frac(10, n), "fraction-flip"), wrong(frac(n * 10, 10), "decimal-point")]
@@ -378,8 +346,6 @@ export const LEVEL_4: readonly TaggedTemplate[] = [
     },
   })),
   {
-    // Fractions with the same denominator (4.3: "compare and order fractions with common denominators").
-    // MB 3.N.13 compares fractions with like denominators. ON4 B1.4 stops at tenths; twelfths are ON5 B1.4.
     id: "g35-4-compare-like",
     strand: "F", grades: { BC: 4, AB: 4, SK: 4, MB: 3, ON: 5 }, format: "choice", whiteboard: false, standard: "4.3",
     fill(rng) {
@@ -398,8 +364,6 @@ export const LEVEL_4: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Unit fractions of the same whole (map, misconception F1: 1/4 or 1/8).
-    // ON4 B1.4 stops at tenths; the choices include twelfths (ON5 B1.4).
     id: "g35-4-compare-unit",
     strand: "F", grades: { BC: 4, AB: 4, SK: 4, MB: 4, ON: 5 }, format: "choice", whiteboard: true, standard: "4.3",
     fill(rng) {
@@ -417,8 +381,6 @@ export const LEVEL_4: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Benchmarks 0, one half and 1 (map, grade 4: is 7/8 closest to 0, 1/2 or 1?). The choices are the question.
-    // AB grade 3 compares fractions to the benchmarks 0, 1/2 and 1 (denominators to 12).
     id: "g35-4-benchmark",
     strand: "F", grades: { BC: 4, AB: 3, SK: 4, MB: 4, ON: 5 }, format: "choice", whiteboard: true, standard: "4.3",
     fill(rng) {
@@ -444,7 +406,6 @@ export const LEVEL_4: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Tenths as decimals (4.2: "the relationship between fractions and decimals").
     id: "g35-4-tenths-decimal",
     strand: "F", grades: { BC: 4, AB: 4, SK: 4, MB: 4, ON: 4 }, format: "choice", whiteboard: false, standard: "4.2",
     fill(rng) {
@@ -459,7 +420,6 @@ export const LEVEL_4: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Hundredths as decimals (4.2). ON reads hundredths in grade 5.
     id: "g35-4-hundredths-decimal",
     strand: "F", grades: { BC: 4, AB: 4, SK: 4, MB: 4, ON: 5 }, format: "choice", whiteboard: false, standard: "4.2",
     fill(rng) {
@@ -474,7 +434,6 @@ export const LEVEL_4: readonly TaggedTemplate[] = [
     },
   },
   {
-    // A decimal as a fraction (map, grade 4: which fraction equals 0.4; misconception F7).
     id: "g35-4-decimal-to-fraction",
     strand: "F", grades: { BC: 4, AB: 4, SK: 4, MB: 4, ON: 4 }, format: "choice", whiteboard: false, standard: "4.2",
     fill(rng) {
@@ -489,8 +448,6 @@ export const LEVEL_4: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Comparing tenths and hundredths (4.2; misconception F6). WNCP and ON compare decimals in grade 5 (unsure).
-    // AB MAT4-OI1-GQ1-LO1-KO1-SP compares and orders decimal numbers.
     id: "g35-4-compare-decimals",
     strand: "F", grades: { BC: 4, AB: 4, SK: 5, MB: 5, ON: 5 }, format: "choice", whiteboard: false, standard: "4.2",
     fill(rng) {
@@ -498,14 +455,12 @@ export const LEVEL_4: readonly TaggedTemplate[] = [
       const { v, answer, wrong: w } = drawChoices(
         rng,
         (r) => {
-          const t = r.int(3, 8); // the answer's tenths (greatest), or the trap
+          const t = r.int(3, 8);
           const hs = [r.int(11, t * 10 - 1), r.int(11, t * 10 - 1), r.int(11, t * 10 - 1)].map((h) => (h % 10 === 0 ? h + 1 : h));
           return { t, hs, small: r.int(1, 2) };
         },
         ({ t, hs, small }) => greatest
-          // Greatest: one tenths number beats three longer hundredths numbers.
           ? { answer: dec(t, 1), candidates: hs.map((h) => wrong(dec(h, 2), "F6")) }
-          // Least: a short hundredths number like 0.05 is below tenths numbers.
           : { answer: dec(small, 2), candidates: [wrong(dec(t, 1), "F6"), ...hs.map((h) => wrong(dec(h, 2), "decimal-order"))] },
       );
       return {
@@ -518,8 +473,6 @@ export const LEVEL_4: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Money in decimal notation (4.2, 4.18: "decimal notation in real-life problems").
-    // ON4 F1.2 uses whole dollars; the F1.2 note puts standard currency notation in grade 5.
     id: "g35-4-money-notation",
     strand: "F", grades: { BC: 4, AB: 4, SK: 4, MB: 4, ON: 5 }, format: "choice", whiteboard: false, standard: "4.18",
     fill(rng) {
@@ -532,7 +485,6 @@ export const LEVEL_4: readonly TaggedTemplate[] = [
         readAloud: `How do you write ${count(d, "dollar")} and ${count(c, "cent")} with a dollar sign?`,
         answer,
         wrong: [wrong(`$${d}.${c}0`, "zero-placeholder"), wrong(`$${d}${c}`, "money-join"), wrong(`$${d}.${c}`, "zero-placeholder")],
-        // Symbol by symbol only: saying the amount in words would repeat the question and give the answer away.
         say: Object.fromEntries(choices.map((choice) => {
           const [dollars, cents] = choice.slice(1).split(".");
           return [choice, `dollar sign ${dollars}${cents ? ` point ${cents.split("").join(" ")}` : ""}`];
@@ -541,7 +493,6 @@ export const LEVEL_4: readonly TaggedTemplate[] = [
     },
   },
   {
-    // The value of a decimal digit (4.2; misconception N2). ON reads hundredths in grade 5.
     id: "g35-4-decimal-digit",
     strand: "F", grades: { BC: 4, AB: 4, SK: 4, MB: 4, ON: 5 }, format: "choice", whiteboard: false, standard: "4.2",
     fill(rng) {
@@ -562,7 +513,6 @@ export const LEVEL_4: readonly TaggedTemplate[] = [
     },
   },
   {
-    // A decimal on a number line in tenths (4.2: "linear models").
     id: "g35-4-decimal-number-line",
     strand: "F", grades: { BC: 4, AB: 4, SK: 4, MB: 4, ON: 4 }, format: "choice", whiteboard: true, standard: "4.2",
     fill(rng) {
@@ -577,7 +527,6 @@ export const LEVEL_4: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Hundredths on a grid (4.2: "region models"). ON reads hundredths in grade 5.
     id: "g35-4-hundredths-grid",
     strand: "F", grades: { BC: 4, AB: 4, SK: 4, MB: 4, ON: 5 }, format: "choice", whiteboard: false, standard: "4.2",
     fill(rng) {
@@ -592,14 +541,9 @@ export const LEVEL_4: readonly TaggedTemplate[] = [
     },
   },
   {
-    // More than one half (4.3: "estimate with benchmarks"). ON is unsure, so 5.
-    // ON5 B1.4 compares halves to twelfths; a wrong choice reaches 13ths (ON6 B1.3).
     id: "g35-4-more-than-half",
     strand: "F", grades: { BC: 4, AB: 4, SK: 4, MB: 4, ON: 6 }, format: "choice", whiteboard: true, standard: "4.3",
     fill(rng) {
-      // Greater than one half: the answer has small numbers; the wrong choices have bigger numbers but are less than
-      // one half. Less than one half (#187: the ask varies): the reverse, so judging by the size of the numbers fails
-      // both ways.
       const greater = rng.int(0, 1) === 1;
       const highs: readonly (readonly [number, number])[] = [[2, 3], [3, 4], [3, 5], [4, 5], [4, 6], [5, 8], [4, 7]];
       const lows: readonly (readonly [number, number])[] = [[4, 9], [5, 12], [3, 8], [4, 10], [5, 11], [6, 13], [2, 7], [3, 10]];
@@ -615,7 +559,6 @@ export const LEVEL_4: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Tenths as hundredths (4.2). ON reads hundredths in grade 5.
     id: "g35-4-tenths-as-hundredths",
     strand: "F", grades: { BC: 4, AB: 4, SK: 4, MB: 4, ON: 5 }, format: "number", whiteboard: false, standard: "4.2",
     fill(rng) {
@@ -630,9 +573,7 @@ export const LEVEL_4: readonly TaggedTemplate[] = [
     },
   },
 
-  // ---------- Patterns and algebra ----------
   {
-    // Extend a pattern in a table (map, grade 4: inputs 1-4 give 5, 8, 11, 14).
     id: "g35-4-table-pattern",
     strand: "A", grades: { BC: 4, AB: 4, SK: 4, MB: 4, ON: 4 }, format: "number", whiteboard: true, standard: "4.9",
     fill(rng) {
@@ -649,7 +590,6 @@ export const LEVEL_4: readonly TaggedTemplate[] = [
     },
   },
   {
-    // A missing factor (map, grade 4: ? x 6 = 42). AB MAT3-OI1-GQ3-LO1-KO2-SP: a missing quantity in a product to 100.
     id: "g35-4-missing-factor",
     strand: "A", grades: { BC: 4, AB: 3, SK: 4, MB: 4, ON: 4 }, format: "number", whiteboard: true, standard: "4.11",
     fill(rng) {
@@ -665,7 +605,6 @@ export const LEVEL_4: readonly TaggedTemplate[] = [
     },
   },
   {
-    // A missing divisor (4.11: all operations). AB MAT3-OI1-GQ3-LO1-KO2-SP: a missing quantity in a quotient, dividends to 100.
     id: "g35-4-missing-divisor",
     strand: "A", grades: { BC: 4, AB: 3, SK: 4, MB: 4, ON: 4 }, format: "number", whiteboard: true, standard: "4.11",
     fill(rng) {
@@ -681,7 +620,6 @@ export const LEVEL_4: readonly TaggedTemplate[] = [
     },
   },
   {
-    // A missing number in a bigger subtraction (map, grade 4: 15 - ? = 11).
     id: "g35-4-subtract-unknown",
     strand: "A", grades: { BC: 4, AB: 4, SK: 4, MB: 4, ON: 4 }, format: "number", whiteboard: true, standard: "4.11",
     fill(rng) {
@@ -696,8 +634,6 @@ export const LEVEL_4: readonly TaggedTemplate[] = [
     },
   },
   {
-    // A decreasing pattern in a table (4.9).
-    // MB 3.PR.2 extends decreasing number patterns from 1000 or less.
     id: "g35-4-decreasing-table",
     strand: "A", grades: { BC: 4, AB: 4, SK: 4, MB: 3, ON: 4 }, format: "number", whiteboard: true, standard: "4.9",
     fill(rng) {
@@ -714,7 +650,6 @@ export const LEVEL_4: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Choose the equation for a story (4.10: "represent and explain one-step equations with an unknown").
     id: "g35-4-equation-for-story",
     strand: "A", grades: { BC: 4, AB: 4, SK: 4, MB: 4, ON: 4 }, format: "choice", whiteboard: false, standard: "4.10",
     fill(rng) {
@@ -732,8 +667,6 @@ export const LEVEL_4: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Equal products on both sides (4.10: "algebraic relationships among quantities"; misconception A1). Preserving
-    // equality is WNCP grade 5 or 6 and AB is unsure, so those get 5.
     id: "g35-4-balance-multiply",
     strand: "A", grades: { BC: 4, AB: 5, SK: 5, MB: 5, ON: 4 }, format: "number", whiteboard: true, standard: "4.10",
     fill(rng) {
@@ -753,8 +686,6 @@ export const LEVEL_4: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Find the rule of a table (4.9: "describe with words and numbers").
-    // AB grade 4 names the initial term and constant change; a rule linking input to output is AB MAT5-OI6-GQ1-LO1-KO1-SP.
     id: "g35-4-table-rule",
     strand: "A", grades: { BC: 4, AB: 5, SK: 4, MB: 4, ON: 4 }, format: "choice", whiteboard: false, standard: "4.9",
     fill(rng) {
@@ -773,7 +704,6 @@ export const LEVEL_4: readonly TaggedTemplate[] = [
     },
   },
   {
-    // A far figure in a growing pattern (4.9). Predicting a far term is WNCP grade 5 (unsure), so the others get 5.
     id: "g35-4-figure-pattern",
     strand: "A", grades: { BC: 4, AB: 5, SK: 5, MB: 5, ON: 4 }, format: "number", whiteboard: true, standard: "4.9",
     fill(rng) {
@@ -791,8 +721,6 @@ export const LEVEL_4: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Three equal unknowns (4.11).
-    // AB grade 4 equations have one operation; repeated addition of a variable is AB MAT5-OI2-GQ1-LO1-KO2-SP.
     id: "g35-4-three-same",
     strand: "A", grades: { BC: 4, AB: 5, SK: 4, MB: 4, ON: 5 }, format: "number", whiteboard: true, standard: "4.11",
     fill(rng) {
@@ -807,8 +735,6 @@ export const LEVEL_4: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Which equation is true (4.10; misconception A1). Equality on both sides: as g35-4-balance-multiply.
-    // AB MAT3-OI2-GQ1-LO1-KO1-SP: equality between two expressions of the same number.
     id: "g35-4-true-equation",
     strand: "A", grades: { BC: 4, AB: 3, SK: 5, MB: 5, ON: 4 }, format: "choice", whiteboard: false, standard: "4.10",
     fill(rng) {
@@ -819,7 +745,6 @@ export const LEVEL_4: readonly TaggedTemplate[] = [
       const extra = rng.int(2, 5);
       return {
         values: { p, extra },
-        // The prompt names the product the choices start from (#187: no fixed prompt).
         prompt: `Which equation about ${a} × ${b} is true?`,
         readAloud: `Which equation about ${a} times ${b} is true?`,
         answer: `${a} × ${b} = ${c} × ${d}`,
@@ -832,8 +757,6 @@ export const LEVEL_4: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Undo a rule (4.10: "algebraic relationships"). ON4 B2.1 (multiplication and division are inverse operations) and
-    // B2.6 (two- and three-digit numbers divided by one-digit numbers) cover the undo, outputs up to 108.
     id: "g35-4-machine-input",
     strand: "A", grades: { BC: 4, AB: 4, SK: 4, MB: 4, ON: 4 }, format: "number", whiteboard: true, standard: "4.10",
     fill(rng) {
@@ -849,9 +772,7 @@ export const LEVEL_4: readonly TaggedTemplate[] = [
     },
   },
 
-  // ---------- Shapes, measurement and data ----------
   {
-    // Perimeter of a rectangle (map, grade 4: 8 cm by 5 cm; misconception M2).
     id: "g35-4-perimeter",
     strand: "MG", grades: { BC: 4, AB: 3, SK: 3, MB: 3, ON: 3 }, format: "number", whiteboard: true, standard: "4.14",
     fill(rng) {
@@ -868,7 +789,6 @@ export const LEVEL_4: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Perimeter of an irregular shape (4.14: "regular and irregular shapes").
     id: "g35-4-perimeter-sides",
     strand: "MG", grades: { BC: 4, AB: 3, SK: 3, MB: 3, ON: 3 }, format: "number", whiteboard: true, standard: "4.14",
     fill(rng) {
@@ -886,7 +806,6 @@ export const LEVEL_4: readonly TaggedTemplate[] = [
     },
   },
   {
-    // A side of a square from its perimeter (4.14).
     id: "g35-4-square-side",
     strand: "MG", grades: { BC: 4, AB: 4, SK: 4, MB: 4, ON: 4 }, format: "number", whiteboard: true, standard: "4.14",
     fill(rng) {
@@ -902,8 +821,6 @@ export const LEVEL_4: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Read an analog clock to 5 minutes (4.12; misconception M7). The clock is described in words.
-    // AB and ON tell time in grade 3 (map, section 5).
     id: "g35-4-read-clock",
     strand: "MG", grades: { BC: 4, AB: 3, SK: 4, MB: 4, ON: 3 }, format: "choice", whiteboard: false, standard: "4.12",
     fill(rng) {
@@ -919,7 +836,6 @@ export const LEVEL_4: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Quarter past, half past, quarter to (4.12: "circle and fractions in telling time").
     id: "g35-4-quarter-to",
     strand: "MG", grades: { BC: 4, AB: 3, SK: 4, MB: 4, ON: 3 }, format: "choice", whiteboard: false, standard: "4.12",
     fill(rng) {
@@ -940,8 +856,6 @@ export const LEVEL_4: readonly TaggedTemplate[] = [
     },
   },
   {
-    // 24-hour time (4.12: "12- and 24-hour clocks"). ON is unsure, so 5.
-    // AB grade 3: a.m., p.m. and the 24-hour cycle; ON4 E2.3 relates 24-hour and 12-hour clocks.
     id: "g35-4-24-hour",
     strand: "MG", grades: { BC: 4, AB: 3, SK: 4, MB: 4, ON: 4 }, format: "choice", whiteboard: false, standard: "4.12",
     fill(rng) {
@@ -956,8 +870,6 @@ export const LEVEL_4: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Regular polygons (4.13). WNCP compares regular and irregular polygons in grade 6, and AB and ON are unsure.
-    // AB grade 3 classifies polygons as regular or irregular; SK SS3.5 names regular and irregular shapes.
     id: "g35-4-regular-polygon",
     strand: "MG", grades: { BC: 4, AB: 3, SK: 3, MB: 6, ON: 6 }, format: "choice", whiteboard: false, standard: "4.13",
     fill(rng) {
@@ -972,8 +884,6 @@ export const LEVEL_4: readonly TaggedTemplate[] = [
         ["A rhombus with no square corners", "one-attribute"],
         ["A triangle with sides of 3 cm, 4 cm and 5 cm", "regular-all"],
       ] as const;
-      // A regular or an irregular polygon (#187: the ask varies). Asked for an irregular one, a child who picks a
-      // regular polygon has the two words the wrong way round; the circle is not a polygon at all.
       if (rng.int(0, 1) === 1) {
         const answer = rng.pick(regular);
         const others = rng.shuffle([...irregular, ["A circle", "shape-name"] as const]).slice(0, 3);
@@ -997,7 +907,6 @@ export const LEVEL_4: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Sides of polygons (4.13: "describe and sort ... polygons").
     id: "g35-4-sides-in-all",
     strand: "MG", grades: { BC: 4, AB: 4, SK: 4, MB: 4, ON: 4 }, format: "number", whiteboard: true, standard: "4.13",
     fill(rng) {
@@ -1005,7 +914,6 @@ export const LEVEL_4: readonly TaggedTemplate[] = [
       const [[n1, s1], [n2, s2]] = rng.shuffle(SHAPES).slice(0, 2);
       const a = rng.int(2, 4), b = rng.int(1, 3);
       const answer = a * s1 + b * s2;
-      // A child who mixes up hexagons and octagons.
       const swap = (s: number) => (s === 6 ? 8 : s === 8 ? 6 : s);
       return {
         values: { a, b, s1, s2 },
@@ -1017,7 +925,6 @@ export const LEVEL_4: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Lines of symmetry (map, grade 4: a rectangle that is not a square has 2).
     id: "g35-4-symmetry",
     strand: "MG", grades: { BC: 4, AB: 5, SK: 4, MB: 4, ON: 4 }, format: "number", whiteboard: true, standard: "4.15",
     fill(rng) {
@@ -1039,7 +946,6 @@ export const LEVEL_4: readonly TaggedTemplate[] = [
     },
   },
   {
-    // A pictograph key (map, grade 4: each symbol = 5 students; misconception D1).
     id: "g35-4-pictograph",
     strand: "DP", grades: { BC: 4, AB: 4, SK: 4, MB: 4, ON: 3 }, format: "number", whiteboard: false, standard: "4.16",
     fill(rng) {
@@ -1055,8 +961,6 @@ export const LEVEL_4: readonly TaggedTemplate[] = [
     },
   },
   {
-    // A half picture in a pictograph (4.16).
-    // ON3 D1.3: many-to-one pictographs.
     id: "g35-4-pictograph-half",
     strand: "DP", grades: { BC: 4, AB: 4, SK: 4, MB: 4, ON: 3 }, format: "number", whiteboard: true, standard: "4.16",
     fill(rng) {
@@ -1073,8 +977,6 @@ export const LEVEL_4: readonly TaggedTemplate[] = [
     },
   },
   {
-    // A bar graph with a scale (4.16: many-to-one).
-    // ON3 D1.3 and D1.5: bar graphs with scales.
     id: "g35-4-bar-scale",
     strand: "DP", grades: { BC: 4, AB: 4, SK: 4, MB: 4, ON: 3 }, format: "number", whiteboard: true, standard: "4.16",
     fill(rng) {
@@ -1084,7 +986,6 @@ export const LEVEL_4: readonly TaggedTemplate[] = [
         values: { k, a, b },
         figure: { kind: "bars", bars: [{ label: x, value: a * k }, { label: y, value: b * k }] },
         prompt: `The graph shows children who chose fruit. How many more chose ${x} than ${y}?`,
-        // The voice does not read the bars: reading the scale is the skill (#79).
         readAloud: `The graph shows children who chose fruit. Look at the graph. How many more chose ${x} than ${y}?`,
         answer: String(k * (a - b)),
         wrong: typedWrong(k * (a - b), [[a - b, "D1"], [k * a, "graph-value"]]),
@@ -1092,10 +993,6 @@ export const LEVEL_4: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Predict how many of many spins land on a colour (6.18: theoretical probability; an expected count needs the
-    // probability as a fraction, which BC 4.17 single-outcome predictions do not, so #75 moved it to 6.18 and BC 6).
-    // The id keeps "4" because stored tests use it. WNCP's probability experiments are grade 6, and AB and ON are
-    // unsure, so the others get 6. ON5 D2.1 expresses probability as a fraction and uses it to predict.
     id: "g35-4-spin-predict",
     strand: "DP", grades: { BC: 6, AB: 6, SK: 6, MB: 6, ON: 5 }, format: "choice", whiteboard: false, standard: "6.18",
     fill(rng) {
@@ -1115,12 +1012,7 @@ export const LEVEL_4: readonly TaggedTemplate[] = [
       };
     },
   },
-  // Probability experiments (4.17: predict single outcomes with spinners, dice and bag draws, and record the results;
-  // #187). Words only, never a fraction or an expected count (that is 5.18 and 6.18). Other provinces: SK SP5.3 and
-  // MB 5.SP.3-4 describe, predict and test likelihood in grade 5; AB names likelihood first in grade 6
-  // (MAT6-OI8-GQ1-LO1-KO2-SP); ON4 D2.1 uses likelihood words to make predictions.
   {
-    // Predict the result of many trials from the parts of a spinner or the cubes in a bag.
     id: "g35-4-experiment-predict",
     strand: "DP", grades: { BC: 4, AB: 6, SK: 5, MB: 5, ON: 4 }, format: "choice", whiteboard: false, standard: "4.17",
     fill(rng) {
@@ -1145,17 +1037,14 @@ export const LEVEL_4: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Read the results of an experiment: which spinner most likely gave them.
     id: "g35-4-experiment-results",
     strand: "DP", grades: { BC: 4, AB: 6, SK: 5, MB: 5, ON: 4 }, format: "choice", whiteboard: false, standard: "4.17",
     fill(rng) {
       const [x, y] = rng.shuffle(["red", "blue", "green", "yellow"]);
-      // 3 of 4 parts or 5 of 6 parts: the results land near that share, and the other colour still comes up.
       const parts = rng.pick([4, 6]), trials = 20;
       const hits = parts === 4 ? rng.int(13, 17) : rng.int(15, 18);
       const name = rng.pick(NAMES);
       const spinner = (a: number, b: number) => `${count(a, `${x} part`)} and ${count(b, `${y} part`)}`;
-      // Every choice has the same number of equal parts, and the text says so: the reasoning needs equal parts.
       const text = `${name} has a spinner with ${parts} equal parts. ${name} spun it ${trials} times. It landed on ${x} ${hits} times and on ${y} ${trials - hits} times. Which spinner did ${name} most likely use?`;
       return {
         values: { parts, hits },
@@ -1165,18 +1054,15 @@ export const LEVEL_4: readonly TaggedTemplate[] = [
         wrong: [
           wrong(spinner(1, parts - 1), "chance-reversed"),
           wrong(spinner(parts / 2, parts / 2), "D3"),
-          // The other colour came up, so a spinner with none of it could not have given these results.
           wrong(`${count(parts, `${x} part`)} and no ${y} parts`, "impossible-possible"),
         ],
       };
     },
   },
   {
-    // Roll a number cube: which of two events is more (or less) likely. The two events never have the same chance.
     id: "g35-4-dice-likelihood",
     strand: "DP", grades: { BC: 4, AB: 6, SK: 5, MB: 5, ON: 4 }, format: "choice", whiteboard: false, standard: "4.17",
     fill(rng) {
-      // [event, how many of the 6 faces give it]
       const events = [
         ["an even number", 3], ["an odd number", 3], ["a number less than 5", 4], ["a number greater than 2", 4],
         ["a 6", 1], ["a 1", 1], ["a number less than 3", 2], ["a 3 or a 4", 2], ["a number greater than 1", 5],
@@ -1184,7 +1070,6 @@ export const LEVEL_4: readonly TaggedTemplate[] = [
       const [a, b] = draw(rng, (r) => r.shuffle(events).slice(0, 2), ([a, b]) => a[1] !== b[1]);
       const more = rng.int(0, 1) === 1;
       const [likely, unlikely] = a[1] > b[1] ? [a, b] : [b, a];
-      // The events are the choices, which the screen speaks (#79), so the text does not name them.
       const text = `You roll a number cube with the numbers 1 to 6 on its faces. Which is ${more ? "more" : "less"} likely?`;
       return {
         values: { a: a[1], b: b[1], more: more ? 1 : 0 },

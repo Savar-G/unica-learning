@@ -14,12 +14,10 @@ function checkOverwrite(state: unknown, text: string | null, issue: ReadingIssue
   if (issue !== "overwritten" && first?.issue !== "overwritten") return { kind: "none" };
   const candidate = state === "written" && (issue === null || issue === "overwritten") && text?.trim() ? text : null;
   const prior = first?.issue === "overwritten" || first?.certainty === "certain" ? first.text : null;
-  // A separate replacement can be read at once. Overlapping writing still needs agreement between independent reads.
   return candidate && (candidate.trim() === prior?.trim() || (clearReplacement && first === undefined))
     ? { kind: "confirmed" } : { kind: "pending", text: candidate };
 }
 
-/** An overwrite cannot score from a partial second read or one that changes another box. */
 export function overwriteNeedsReview(regions: readonly RegionReading[], prior?: readonly RegionReading[]): boolean {
   return regions.some(region => {
     const before = prior?.find(r => r.regionId === region.regionId)?.text;
@@ -27,11 +25,6 @@ export function overwriteNeedsReview(regions: readonly RegionReading[], prior?: 
   });
 }
 
-/**
- * The second look's marks replace the first read's only where the first was unsure and the second is a mark (scored).
- * For an overwrite the scored observation must carry the confirmation from readMarkingOutput.
- * If the second reader detects an unconfirmed overwrite, keep the first reading and route it to the team.
- */
 export function mergeSecondLook(first: readonly Observation[], second: readonly Observation[], asked: readonly string[]): { observations: Observation[]; decided: string[] } {
   const decided: string[] = [];
   const observations = first.map<Observation>(o => {

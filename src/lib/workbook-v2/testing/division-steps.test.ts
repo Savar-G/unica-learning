@@ -1,4 +1,3 @@
-// The checker of a division on its paper, with steps written by hand. The shapes are not used here.
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Answer, Step, StepMark } from "../contract";
 import { divisionProblem } from "./division-steps";
@@ -7,14 +6,12 @@ import { stepProblems, type WorkedQuestion } from "./shape-steps";
 import { linesProblem, marksProblem } from "./step-marks";
 import { readStep } from "./steps-evaluator";
 
-/** Steps as lines: "text | marks". The last line is the answer. */
 const paper = (lines: readonly string[]): Step[] => lines.map((line) => step(...(line.split(" | ") as [string, string?])));
 const answerOf = (line: string): Answer => {
   const [quotient, remainder] = line.split(" R");
   const part = (name: string, value: string) => ({ name, kind: "whole-number" as const, value });
   return { parts: remainder === undefined ? [part("answer", quotient)] : [part("quotient", quotient), part("remainder", remainder)] };
 };
-/** "37÷4" in a line, "4)37" in a bracket; a remainder in the last line asks for two areas. */
 const rowsOf = (question: string, last: string): string[] => {
   const blanks = last.includes("R") ? "□R□" : "□";
   return question.includes(")") ? [blanks, question] : [`${question}=${blanks}`];
@@ -22,28 +19,28 @@ const rowsOf = (question: string, last: string): string[] => {
 const problem = (question: string, lines: readonly string[], answer = lines[lines.length - 1]): string | null => divisionProblem(paper(lines), answerOf(answer), rowsOf(question, answer));
 const but = (lines: readonly string[], index: number, ...others: string[]): string[] => [...lines.slice(0, index), ...others, ...lines.slice(index + 1)];
 
-const ONE = ["4 × 9 = 36, 4 × 10 = 40 is too much, write 9 | q9@0 p3@1#1 p6@0#1", "37 - 36 = 1 | r1@0#2", "9 R1"];
-const TWO = ["4 is less than 6, use 43", "6 × 7 = 42, 6 × 8 = 48 is too much, write 7 | q7@1 p4@2#1 p2@1#1", "43 - 42 = 1, bring down 8, now 18 | r1@1#2 d8@0#2", "6 × 3 = 18, 6 × 4 = 24 is too much, write 3 | q3@0 p1@1#3 p8@0#3", "18 - 18 = 0 | r0@0#4", "73"];
-const ZERO = ["6 × 1 = 6, 6 × 2 = 12 is too much, write 1 | q1@2 p6@2#1", "6 - 6 = 0, bring down 1, now 1 | r0@2#2 d1@1#2", "1 is less than 6, write 0, bring down 4, now 14 | q0@1 d4@0#2", "6 × 2 = 12, 6 × 3 = 18 is too much, write 2 | q2@0 p1@1#3 p2@0#3", "14 - 12 = 2 | r2@0#4", "102 R2"];
-const ZERO_AT_END = ["6 × 1 = 6, 6 × 2 = 12 is too much, write 1 | q1@2 p6@2#1", "6 - 6 = 0, bring down 0, now 0 | r0@2#2 d0@1#2", "0 is less than 6, write 0, bring down 5, now 5 | q0@1 d5@0#2", "5 is less than 6, write 0 | q0@0", "100 R5"];
+const ONE = ["9 × 4 = 36, 10 × 4 = 40 is too much, write 9 | q9@0 p3@1#1 p6@0#1", "37 - 36 = 1 | r1@0#2", "9 R1"];
+const TWO = ["4 is less than 6, use 43", "7 × 6 = 42, 8 × 6 = 48 is too much, write 7 | q7@1 p4@2#1 p2@1#1", "43 - 42 = 1, bring down 8, now 18 | r1@1#2 d8@0#2", "3 × 6 = 18, 4 × 6 = 24 is too much, write 3 | q3@0 p1@1#3 p8@0#3", "18 - 18 = 0 | r0@0#4", "73"];
+const ZERO = ["1 × 6 = 6, 2 × 6 = 12 is too much, write 1 | q1@2 p6@2#1", "6 - 6 = 0, bring down 1, now 1 | r0@2#2 d1@1#2", "1 is less than 6, write 0, bring down 4, now 14 | q0@1 d4@0#2", "2 × 6 = 12, 3 × 6 = 18 is too much, write 2 | q2@0 p1@1#3 p2@0#3", "14 - 12 = 2 | r2@0#4", "102 R2"];
+const ZERO_AT_END = ["1 × 6 = 6, 2 × 6 = 12 is too much, write 1 | q1@2 p6@2#1", "6 - 6 = 0, bring down 0, now 0 | r0@2#2 d0@1#2", "0 is less than 6, write 0, bring down 5, now 5 | q0@1 d5@0#2", "5 is less than 6, write 0 | q0@0", "100 R5"];
 const LESS = ["3 is less than 4, write 0 | q0@0", "0 R3"];
 
 describe("the paper of a division", () => {
   it.each<[string, string, string[]]>([
     ["one digit with something left", "37÷4", ONE], ["the same in a bracket", "4)37", ONE], ["two digits used together", "6)438", TWO], ["a zero inside", "6)614", ZERO],
     ["zeros at the end", "6)605", ZERO_AT_END], ["a dividend that is less than the divisor", "3÷4", LESS],
-    ["nothing left, with two areas", "36÷4", ["4 × 9 = 36, 4 × 10 = 40 is too much, write 9 | q9@0 p3@1#1 p6@0#1", "36 - 36 = 0 | r0@0#2", "9 R0"]],
-    ["three digits of the quotient", "2)999", ["2 × 4 = 8, 2 × 5 = 10 is too much, write 4 | q4@2 p8@2#1", "9 - 8 = 1, bring down 9, now 19 | r1@2#2 d9@1#2", "2 × 9 = 18, 2 × 10 = 20 is too much, write 9 | q9@1 p1@2#3 p8@1#3", "19 - 18 = 1, bring down 9, now 19 | r1@1#4 d9@0#4", "2 × 9 = 18, 2 × 10 = 20 is too much, write 9 | q9@0 p1@1#5 p8@0#5", "19 - 18 = 1 | r1@0#6", "499 R1"]],
+    ["nothing left, with two areas", "36÷4", ["9 × 4 = 36, 10 × 4 = 40 is too much, write 9 | q9@0 p3@1#1 p6@0#1", "36 - 36 = 0 | r0@0#2", "9 R0"]],
+    ["three digits of the quotient", "2)999", ["4 × 2 = 8, 5 × 2 = 10 is too much, write 4 | q4@2 p8@2#1", "9 - 8 = 1, bring down 9, now 19 | r1@2#2 d9@1#2", "9 × 2 = 18, 10 × 2 = 20 is too much, write 9 | q9@1 p1@2#3 p8@1#3", "19 - 18 = 1, bring down 9, now 19 | r1@1#4 d9@0#4", "9 × 2 = 18, 10 × 2 = 20 is too much, write 9 | q9@0 p1@1#5 p8@0#5", "19 - 18 = 1 | r1@0#6", "499 R1"]],
   ])("takes %s", (_name, question, lines) => expect(problem(question, lines)).toBeNull());
 
   it.each<[string, string, string[], RegExp]>([
-    ["a multiple that is not the largest", "37÷4", ["4 × 8 = 32, 4 × 9 = 36 is too much, write 8 | q8@0 p3@1#1 p2@0#1", "37 - 32 = 5 | r5@0#2", "8 R5"], /4 × 9 = 36 is too much, and 36 is not more than 37$/],
-    ["a multiple that is too much", "37÷4", ["4 × 10 = 40, 4 × 11 = 44 is too much, write 10 | q1@0 p4@1#1 p0@0#1", "9 R1"], /says 4 × 10 = 40, and 40 is more than 37$/],
-    ["no word about the next multiple", "37÷4", but(ONE, 0, "4 × 9 = 36 | q9@0 p3@1#1 p6@0#1"), /must estimate how many times 4 fits into 37$/],
-    ["another divisor", "37÷4", but(ONE, 0, "9 × 4 = 36, 9 × 5 = 45 is too much, write 4 | q4@0 p3@1#1 p6@0#1"), /must multiply 4, and it multiplies 9$/],
-    ["the numbers of a multiple turned round", "36÷4", ["9 × 4 = 36, 9 × 5 = 45 is too much, write 4 | q4@0 p3@1#1 p6@0#1", "36 - 36 = 0 | r0@0#2", "4 R0"], /must multiply 4/],
+    ["a multiple that is not the largest", "37÷4", ["8 × 4 = 32, 9 × 4 = 36 is too much, write 8 | q8@0 p3@1#1 p2@0#1", "37 - 32 = 5 | r5@0#2", "8 R5"], /9 × 4 = 36 is too much, and 36 is not more than 37$/],
+    ["a multiple that is too much", "37÷4", ["10 × 4 = 40, 11 × 4 = 44 is too much, write 10 | q1@0 p4@1#1 p0@0#1", "9 R1"], /says 10 × 4 = 40, and 40 is more than 37$/],
+    ["no word about the next multiple", "37÷4", but(ONE, 0, "9 × 4 = 36 | q9@0 p3@1#1 p6@0#1"), /must estimate how many times 4 fits into 37$/],
+    ["another divisor", "37÷4", but(ONE, 0, "4 × 9 = 36, 5 × 9 = 45 is too much, write 4 | q4@0 p3@1#1 p6@0#1"), /must multiply 4, and it multiplies 9$/],
+    ["the numbers of a multiple turned round", "36÷4", ["4 × 9 = 36, 5 × 9 = 45 is too much, write 4 | q4@0 p3@1#1 p6@0#1", "36 - 36 = 0 | r0@0#2", "4 R0"], /must multiply 4/],
     ["the steps of another dividend", "38÷4", ONE, /must subtract 38 - 36$/],
-    ["the steps of another question with the same answer", "6)438", TWO.map((l) => l.replaceAll("6 ×", "5 ×")), /holds "5 × 7 = 42"$/],
+    ["the steps of another question with the same answer", "6)438", TWO.map((l) => l.replaceAll("× 6", "× 5")), /holds "7 × 5 = 42"$/],
     ["a wrong rest", "37÷4", but(ONE, 1, "37 - 36 = 2 | r2@0#2"), /holds "37 - 36 = 2"/],
     ["a rest mark that is not the rest", "37÷4", but(ONE, 1, "37 - 36 = 1 | r2@0#2"), /marks/],
     ["a rest with no mark", "37÷4", but(ONE, 1, "37 - 36 = 1"), /marks/],
@@ -81,9 +78,9 @@ describe("the paper of a division", () => {
     ["a zero that is written as 1", "6)614", but(ZERO, 2, ZERO[2].replace("write 0", "write 1").replace("q0", "q1")), /"write 1" must be 0/],
     ["a zero where the divisor fits", "6)614", but(ZERO, 3, "14 is less than 6, write 0 | q0@0", "14 - 0 = 14 | r1@1#4"), /"14 is less than 6" is not true$/],
     ["a true smaller-than about other numbers", "6)614", but(ZERO, 2, ZERO[2].replace("1 is less than 6", "1 is less than 7")), /must say "1 is less than 6/],
-    ["a comparison where the divisor fits", "36÷4", ["3 is less than 4, write 0, bring down 6, now 36 | q0@1 d6@0#1", "4 × 9 = 36, 4 × 10 = 40 is too much, write 9 | q9@0 p3@1#1 p6@0#1", "36 - 36 = 0 | r0@0#2", "9 R0"], /must estimate how many times 4 fits into 36/],
+    ["a comparison where the divisor fits", "36÷4", ["3 is less than 4, write 0, bring down 6, now 36 | q0@1 d6@0#1", "9 × 4 = 36, 10 × 4 = 40 is too much, write 9 | q9@0 p3@1#1 p6@0#1", "36 - 36 = 0 | r0@0#2", "9 R0"], /must estimate how many times 4 fits into 36/],
     ["two digits that are said and are the whole dividend", "37÷4", ["3 is less than 4, use 37", ...ONE], /must estimate how many times 4 fits into 37$/],
-    ["another remainder than the last rest", "37÷4", ["4 × 9 = 36, 4 × 10 = 40 is too much, write 9 | q9@0 p3@1#1 p6@0#1", "37 - 36 = 1 | r1@0#2", "9 R2"], /1 is left over and the remainder is "2"$/],
+    ["another remainder than the last rest", "37÷4", ["9 × 4 = 36, 10 × 4 = 40 is too much, write 9 | q9@0 p3@1#1 p6@0#1", "37 - 36 = 1 | r1@0#2", "9 R2"], /1 is left over and the remainder is "2"$/],
     ["a rest with one area", "37÷4", but(ONE, 2, "9"), /1 is left over and the answer has no part for it$/],
     ["another quotient than its digits", "6)438", but(TWO, 5, "37"), /writes "73" and the answer is "37"$/],
     ["a rest that is written in the words too", "37÷4", but(ONE, 1, "37 - 36 = 1, write 1 | r1@0#2"), /must say only what is left$/],
@@ -132,14 +129,15 @@ describe("the paper of a division", () => {
 describe("the clauses of a division", () => {
   it.each([
     "4 is less than 6, use 43", "4 is less than 6, write 0", "0 is less than 6, write 0, bring down 5, now 5", "1 is less than 6, write 0, bring down 4, now 14",
-    "4 × 9 = 36, 4 × 10 = 40 is too much, write 9", "43 - 42 = 1, bring down 8, now 18", "37 - 36 = 1",
+    "9 × 4 = 36, 10 × 4 = 40 is too much, write 9", "43 - 42 = 1, bring down 8, now 18", "37 - 36 = 1",
   ])("reads %s", (text) => expect(readStep(text)).toEqual({ wrong: [], unread: [] }));
 
   it.each([
     "6 is less than 6, write 0", "7 is less than 6, use 70", "4 is less than 6", "4 is less than 6, write 4", "4 is less than 6, use 43, write 0", "4 is less than 6, use 53", "4 is less than 6, write 0, bring down 3", "4 is less than 6, write 0, bring down 3, now 34", "4 is less than 6, write 0, now 43",
-    "4 × 9 = 36, 4 × 10 = 41 is too much, write 9", "4 × 9 = 36, 4 × 11 = 44 is too much, write 9", "4 × 9 = 36, 5 × 10 = 50 is too much, write 9", "4 × 9 = 36, 4 × 10 = 40 is too much, write 8", "4 × 9 = 36, 4 × 10 = 40 is too much", "4 × 9 = 36, 4 × 10 = 40 is too much, write 9, carry 1",
-    "4 × 9 = 36, 4 × 10 = 40 is too much, write nothing", "36 + 4 = 40, 36 + 5 = 41 is too much, write 4", "4 × 9 = 36, write 9", "4 × 10 = 40 is too much, write 9", "4 × 10 = 40 is too much", "43 - 42 = 1, bring down 8", "43 - 42 = 1, now 18", "43 - 42 = 1, bring down 8, now 81",
-    "43 - 42 = 1, write 1, bring down 8, now 18", "43 + 2 = 45, bring down 8, now 458", "4, bring down 8, now 48", "43 - 42 = 1, bring down 18, now 28", "bring down 8, now 18, 43 - 42 = 1", "43 - 42 = 1, bring down 8, bring down 8, now 18", "use 43", "now 18", "4 is less than 6, 4 × 1 = 4",
+    "4 × 9 = 36, 4 × 10 = 40 is too much, write 9", "9 × 4 = 36, 4 × 10 = 40 is too much, write 9",
+    "9 × 4 = 36, 10 × 4 = 41 is too much, write 9", "9 × 4 = 36, 11 × 4 = 44 is too much, write 9", "9 × 4 = 36, 10 × 5 = 50 is too much, write 9", "9 × 4 = 36, 10 × 4 = 40 is too much, write 8", "9 × 4 = 36, 10 × 4 = 40 is too much", "9 × 4 = 36, 10 × 4 = 40 is too much, write 9, carry 1",
+    "9 × 4 = 36, 10 × 4 = 40 is too much, write nothing", "36 + 4 = 40, 36 + 5 = 41 is too much, write 4", "9 × 4 = 36, write 9", "10 × 4 = 40 is too much, write 9", "10 × 4 = 40 is too much", "43 - 42 = 1, bring down 8", "43 - 42 = 1, now 18", "43 - 42 = 1, bring down 8, now 81",
+    "43 - 42 = 1, write 1, bring down 8, now 18", "43 + 2 = 45, bring down 8, now 458", "4, bring down 8, now 48", "43 - 42 = 1, bring down 18, now 28", "bring down 8, now 18, 43 - 42 = 1", "43 - 42 = 1, bring down 8, bring down 8, now 18", "use 43", "now 18", "4 is less than 6, 1 × 4 = 4",
     "04 is less than 6, use 43", "4 is less than 6, use 043", "4 is less than 6, use 438", "borrow 1 ten, 4 tens become 3 tens, bring down 8, now 38", "4 is smaller than 6, use 43",
   ])("refuses %s", (text) => {
     const { wrong, unread } = readStep(text);
@@ -164,9 +162,9 @@ describe("the clauses and marks of a division in other working", () => {
     expect(marksProblem(steps, lines[lines.length - 1], null)).not.toBeNull();
   });
   it("lines refuse both", () => {
-    expect(linesProblem(paper(["4 × 9 = 36, 4 × 10 = 40 is too much, write 9", "36 ÷ 4 = 9", "9"]), whole("9"))).not.toBeNull();
+    expect(linesProblem(paper(["9 × 4 = 36, 10 × 4 = 40 is too much, write 9", "36 ÷ 4 = 9", "9"]), whole("9"))).not.toBeNull();
     expect(linesProblem(paper(["36 ÷ 4 = 9 | q9@0", "9"]), whole("9"))).not.toBeNull();
-    expect(linesProblem(paper(["4 × 9 = 36", "36 ÷ 4 = 9", "9"]), whole("9"))).toBeNull();
+    expect(linesProblem(paper(["9 × 4 = 36", "36 ÷ 4 = 9", "9"]), whole("9"))).toBeNull();
   });
 });
 
@@ -194,7 +192,7 @@ describe("the working of a question with a bracket", () => {
     ["columns that carry", worked(whole("42"), ["4 × 3 = 12, write 2, carry 1 | w2@0 c1@1", "3 × 1 = 3, plus 1 is 4 | w4@1", "42"], { kind: "equation", rows: ["x"], working: "columns" })],
     ["columns on their paper", worked(whole("81"), ["3 × 7 = 21, write 1, carry 2 | w1@0 c2@1", "3 × 2 = 6, plus 2 is 8 | w8@1", "81"], { kind: "column", rows: ["27", "×3"], working: "columns" })],
     ["columns that borrow", worked(whole("25"), ["borrow 1 ten, 4 tens become 3 tens | x4@1 b3@1 b12@0", "12 - 7 = 5, write 5 | w5@0", "3 - 1 = 2 | w2@1", "25"], { kind: "column", rows: ["42", "-17"], working: "columns" })],
-    ["lines", worked(whole("7"), ["5 × 7 = 35", "35 ÷ 5 = 7", "7"], { kind: "equation", rows: ["35÷5=□"], working: "lines" })],
+    ["lines", worked(whole("7"), ["7 × 5 = 35", "35 ÷ 5 = 7", "7"], { kind: "equation", rows: ["35÷5=□"], working: "lines" })],
   ])("has each of its steps read one time: %s", (_name, one) => {
     const split = vi.spyOn(String.prototype, "split");
     expect(stepProblems(one)).toEqual([]);

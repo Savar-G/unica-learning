@@ -1,8 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { flyerDestination, flyerOf, flyerRows, flyerUrl, flyerVerdict, isLikelyBot, per100, fisherPValue, TARGET_SIGNUPS, type FlyerRow } from "@/lib/flyers";
 
-// The door-to-door flyer test: where a scan goes, which signups belong to which flyer, and what the comparison says.
-
 describe("where a scan goes", () => {
   it("is the home page, tagged with the flyer", () => {
     const url = new URL(flyerDestination("b"), "https://unicalearning.com");

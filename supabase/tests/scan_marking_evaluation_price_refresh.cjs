@@ -1,4 +1,3 @@
-// Run the original evaluation probe with --bootstrap first, on this disposable local database.
 const { Client } = require('pg');
 const { readFileSync } = require('node:fs');
 const { createHash } = require('node:crypto');

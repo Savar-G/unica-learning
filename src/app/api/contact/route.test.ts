@@ -1,8 +1,6 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import { CONTACT_MAX, CONTACT_WINDOW_SECONDS } from "@/lib/contact-limit";
 
-// A fake store for the site-wide count: it keeps a number of accepted messages and applies the same rule as the SQL
-// function claim_contact_message (true and counted below the limit, false and counted not at it).
 const f = vi.hoisted(() => ({ rpc: vi.fn(), send: vi.fn(), admin: vi.fn() }));
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/supabase-auth", () => ({ adminClient: f.admin }));

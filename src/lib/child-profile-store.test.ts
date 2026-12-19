@@ -6,13 +6,6 @@ import { childProfileFacts, rebuildChildProfile, type ChildProfileStore } from "
 import { memoryChildProfiles } from "@/lib/child-profile-memory";
 import { childProfileStore } from "@/lib/child-profile-store";
 
-// The child profile's two stores (#303) keep the same rules, through the store's interface: the inputs name the
-// stored assessment profile of the child's test that finished last; one profile per child; a save stores the next
-// revision only over the revision it expects (compare and set); the family write fence and the foreign key refuse a
-// save. The Supabase adapter talks to a fake PostgREST that keeps the rows, applies each request's eq filters, and
-// answers as Postgres does, in the live order: the family write fence trigger first (55000 family_unavailable; 55000
-// family_scope for a test of another family or a test that no longer exists), then the foreign keys (23503), then the
-// primary key (23505). It also keeps PostgREST's row limit (MAX_ROWS), so a reader that asks for one page gets a cut list.
 vi.mock("server-only", () => ({}));
 
 const PARENT = "00000000-0000-4000-8000-0000000000a1";
@@ -41,9 +34,6 @@ const BASE: LearnerProfile = learnerProfile({
 const PROFILE = childProfileFacts({ grade: 3, learning: null, assessment: { assessmentId: NEW, completedAt: null, buildId: null, profile: BASE }, events: [] })!;
 const LEARNING = { styles: ["pictures" as const], interests: [], feeling: "avoids" as const, goal: null, weeklyTime: null };
 
-// Four finished tests of the child: the oldest, with a profile and no report yet; an older one with a profile, a newer
-// one with a profile, and the newest, which has no profile (not scored against BC). The latest assessment profile is the
-// newer one's.
 const TESTS = [
   { id: PENDING, completedAt: "2026-08-01T18:00:00.000Z", profile: { ...BASE, buildId: "build-pending" }, unreliable: false, reported: false },
   { id: OLD, completedAt: "2026-09-01T18:00:00.000Z", profile: { ...BASE, buildId: "build-old" }, unreliable: true },
@@ -51,14 +41,12 @@ const TESTS = [
   { id: UNSCORED, completedAt: "2026-10-25T18:00:00.000Z", profile: null, unreliable: false },
 ];
 
-// The child's workbooks: an older shipped one, the latest shipped one (a standard twice), and a newer draft.
 const WORKBOOKS = [
   { id: "00000000-0000-4000-8000-0000000000b1", number: 1, status: "shipped" as const, standards: ["3.1"] },
   { id: "00000000-0000-4000-8000-0000000000b2", number: 2, status: "shipped" as const, standards: ["3.2", "3.3", "3.2"] },
   { id: "00000000-0000-4000-8000-0000000000b3", number: 3, status: "draft" as const, standards: ["3.6"] },
 ];
 
-/** PostgREST's row limit: it answers at most this many rows, with no error. */
 const MAX_ROWS = 1000;
 
 function fakePostgrest(history: Record<string, unknown>[] = []): ChildProfileStore {
@@ -73,17 +61,14 @@ function fakePostgrest(history: Record<string, unknown>[] = []): ChildProfileSto
       { id: OTHER_TEST, child_id: OTHER_CHILD, parent_id: OTHER_PARENT, status: "completed", completed_at: "2026-10-01T18:00:00.000Z" },
     ],
     learner_profiles: TESTS.filter((t) => t.profile).map((t) => ({ assessment_id: t.id, child_id: CHILD, profile: t.profile })),
-    // The older test's report has the reliability note; the newer test's does not; the oldest has none yet.
     reports: TESTS.filter((t) => t.reported !== false).map((t) => ({ assessment_id: t.id, child_id: CHILD, model: t.unreliable ? { reliability: { veryFast: 28, answers: 42 } } : {} })),
     child_profiles: [],
     workbooks: WORKBOOKS.map((w) => ({ id: w.id, parent_id: PARENT, child_id: CHILD, number: w.number, status: w.status })),
     workbook_questions: WORKBOOKS.flatMap((w) => w.standards.map((standard, i) => ({ id: i + 1, parent_id: PARENT, workbook_id: w.id, package: { skill: { standard } } }))),
   };
-  // The caller's own list: a test reads what a save sent.
   tables.skill_state_history = history;
   const fenced = [FENCED_PARENT];
   const db = createClient("https://fixture.invalid", "synthetic-key", { auth: { persistSession: false }, global: { fetch: async (input, init) => {
-    // A request whose signal is aborted fails as fetch fails.
     if (init?.signal?.aborted) throw new DOMException("The operation was aborted.", "AbortError");
     const url = new URL(String(input));
     const table = url.pathname.replace("/rest/v1/", "");
@@ -93,8 +78,6 @@ function fakePostgrest(history: Record<string, unknown>[] = []): ChildProfileSto
       if (args.p_action === "effective") return Response.json([]);
       throw new Error("unexpected marking command");
     }
-    // public.save_child_profile_and_skill_changes_from_tests: the profile as a save stores it, then its rows, or neither;
-    // nothing when a test the rows came from no longer exists.
     if (table === "rpc/save_child_profile_and_skill_changes_from_tests" || table === "rpc/save_marked_child_profile") {
       const { p_child, p_parent, p_assessment, p_expected, p_schema_version, p_profile, p_changes, p_tests } = JSON.parse(String(init?.body));
       if (fenced.includes(p_parent)) return Response.json({ code: "55000", message: "family_unavailable" }, { status: 400 });
@@ -134,8 +117,6 @@ function fakePostgrest(history: Record<string, unknown>[] = []): ChildProfileSto
     if (!init?.method || init.method === "GET") return answer(hit);
     if (table !== "child_profiles") throw new Error(`unexpected write ${table}`);
     const body = JSON.parse(String(init.body));
-    // The family write fence trigger runs before the keys: a test that no longer exists has no parent, so it is out
-    // of the family's scope too.
     if (fenced.includes(body.parent_id)) return Response.json({ code: "55000", message: "family_unavailable" }, { status: 400 });
     if (body.assessment_id && tables.assessments.find((t) => t.id === body.assessment_id)?.parent_id !== body.parent_id) return Response.json({ code: "55000", message: "family_scope" }, { status: 400 });
     if (init.method === "POST") {
@@ -181,7 +162,6 @@ describe.each([["Supabase", fakePostgrest], ["in-memory", memory]] as const)("th
     const saved = await store.save(row, null);
     expect(saved).toEqual({ revision: 1, buildToken: expect.stringMatching(/^[0-9a-f-]{36}$/) });
     const first = (await store.current(CHILD))!;
-    // The save gives the token it stored: the findings' save of #304 expects it.
     expect(first.buildToken).toBe(typeof saved === "object" && "buildToken" in saved && saved.buildToken);
     expect(await store.save(row, null)).toBe("changed");
     const again = await store.save(row, first);
@@ -189,7 +169,6 @@ describe.each([["Supabase", fakePostgrest], ["in-memory", memory]] as const)("th
     const second = (await store.current(CHILD))!;
     expect(second.buildToken).toBe(typeof again === "object" && "buildToken" in again && again.buildToken);
     expect(second.buildToken).not.toBe(first.buildToken);
-    // The same revision with an older build token is another build: nothing is stored over it.
     expect(await store.save(row, { revision: 2, buildToken: first.buildToken })).toBe("changed");
     expect(await store.current(CHILD)).toEqual({ revision: 2, buildToken: second.buildToken, builtAt: expect.any(String), schemaVersion: 2, profile: PROFILE });
   });
@@ -198,7 +177,6 @@ describe.each([["Supabase", fakePostgrest], ["in-memory", memory]] as const)("th
     const store = open();
     expect(await store.save({ childId: FENCED_CHILD, parentId: FENCED_PARENT, assessmentId: null, profile: PROFILE }, null)).toEqual({ refused: expect.any(String) });
     expect(await store.save({ childId: CHILD, parentId: "00000000-0000-4000-8000-0000000000a9", assessmentId: null, profile: PROFILE }, null)).toEqual({ refused: expect.any(String) });
-    // A test of another family is out of the family's scope (55000 family_scope): refused, not built again.
     expect(await store.save({ childId: CHILD, parentId: PARENT, assessmentId: OTHER_TEST, profile: PROFILE }, null)).toEqual({ refused: expect.stringContaining("family_scope") });
     expect(await store.current(FENCED_CHILD)).toBeNull();
     expect(await store.current(CHILD)).toBeNull();
@@ -234,7 +212,6 @@ describe.each([["Supabase", fakePostgrest], ["in-memory", memory]] as const)("th
     expect(stored.profile).toEqual(PROFILE);
     expect(await history()).toEqual([asRow(mastered), asRow(quiet)]);
 
-    // A second first save, and a save over a build that is not the stored one, write no row.
     expect(await store.save({ ...row, skillChanges: rows(failed) }, null)).toBe("changed");
     expect(await store.save({ ...row, skillChanges: rows(failed) }, { revision: 1, buildToken: "00000000-0000-4000-8000-000000000001" })).toBe("changed");
     expect(await history()).toEqual([asRow(mastered), asRow(quiet)]);
@@ -243,7 +220,6 @@ describe.each([["Supabase", fakePostgrest], ["in-memory", memory]] as const)("th
     expect(await history()).toEqual([asRow(mastered), asRow(quiet), asRow(failed)]);
     expect((await store.current(CHILD))?.buildToken).not.toBe(stored.buildToken);
 
-    // The same refusals as a plain save, with no row.
     expect(await store.save({ ...row, childId: FENCED_CHILD, parentId: FENCED_PARENT, assessmentId: null, skillChanges: { rows: [mastered], tests: [] } }, null)).toEqual({ refused: expect.stringContaining("family_unavailable") });
     expect(await store.save({ ...row, parentId: "00000000-0000-4000-8000-0000000000a9", assessmentId: null, skillChanges: { rows: [mastered], tests: [] } }, null)).toEqual({ refused: expect.any(String) });
     expect(await store.save({ ...row, assessmentId: GONE, skillChanges: { rows: [mastered], tests: [] } }, (await store.current(CHILD))!)).toBe("changed");
@@ -263,13 +239,11 @@ describe.each([["Supabase", fakePostgrest], ["in-memory", memory]] as const)("th
     expect(await store.save({ ...row, skillChanges: { rows: [mastered], tests: [GONE] } }, stored)).toBe("changed");
     expect((await store.current(CHILD))?.buildToken).toBe(stored.buildToken);
     expect((await store.skillInputs(CHILD)).history).toEqual([]);
-    // Another child's test is not one of this child's.
     expect(await store.save({ ...row, skillChanges: { rows: [mastered], tests: [OTHER_TEST] } }, stored)).toBe("changed");
     expect(await store.save({ ...row, skillChanges: { rows: [mastered], tests: [OLD, NEW] } }, stored)).toEqual({ revision: 2, buildToken: expect.any(String) });
     expect((await store.skillInputs(CHILD)).history).toEqual([{ standard: "3.3", state: "mastered" }]);
   });
 
-  // R345-1: the live fence trigger answers 55000 family_scope for a test that no longer exists, before the foreign key.
   it("asks for a new build when the profile's test is gone (deleted after the inputs were read)", async () => {
     const store = open();
     expect(await store.save({ childId: CHILD, parentId: PARENT, assessmentId: GONE, profile: PROFILE }, null)).toBe("changed");
@@ -281,7 +255,6 @@ describe.each([["Supabase", fakePostgrest], ["in-memory", memory]] as const)("th
 });
 
 describe("the Supabase child profile store's history", () => {
-  /** Synthetic rows of one standard, in id order, starting and ending on a known state. */
   const rows = (count: number) => Array.from({ length: count }, (_, i) => ({ id: i + 1, child_id: CHILD, standard: "3.3", state: i % 2 ? "needs_review" : "mastered", evidence_at: null }));
 
   it.each([999, 1000, 1001, 2000, 2501])("reads all %i rows, in order, past PostgREST's limit", async (count) => {
@@ -308,7 +281,6 @@ describe("the Supabase child profile store's history", () => {
   });
 });
 
-// R355-2: the findings' deadline aborts the save's request.
 describe("the Supabase child profile store's save", () => {
   it("sends the abort signal with the request: an aborted save stores nothing", async () => {
     const store = fakePostgrest();

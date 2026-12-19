@@ -3,10 +3,8 @@ import type { Database } from "@/lib/database";
 import { buildLookAlikeRows, storeLookAlikeRows } from "@/lib/scan-look-alikes-store";
 import { WORKBOOK_FILES_BUCKET } from "@/lib/workbook-content";
 
-// Bounded well inside the 10-minute database lease (claim_scan_look_alike_book).
 export const INDEX_BUDGET_MS = 3 * 60_000;
 
-/** One idle turn. The database lease expires after failure, timeout or an interrupted worker. */
 export async function indexNextLookAlikeBook(
   client: (signal: AbortSignal) => SupabaseClient<Database>,
   budgetMs = INDEX_BUDGET_MS,
@@ -17,7 +15,6 @@ export async function indexNextLookAlikeBook(
   const timeout = new Error("look-alike indexing ran out of time");
   const checkBudget = () => {
     signal.throwIfAborted();
-    // Check the clock during CPU work too, when the timer callback cannot run yet.
     if (performance.now() >= deadline) throw timeout;
   };
   const db = client(signal);

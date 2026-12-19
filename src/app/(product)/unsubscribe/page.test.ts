@@ -4,7 +4,6 @@ import { beforeEach, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 
-// The unsubscribe page for the monthly summary email's own link (#563).
 const lookup = vi.hoisted(() => ({ value: { state: "subscribed", scope: "monthly" } as { state: string; scope: string | null } }));
 vi.mock("next/server", () => ({ connection: async () => {} }));
 vi.mock("@/lib/reminder-store", () => ({ unsubscribeState: async () => lookup.value }));

@@ -5,11 +5,6 @@ import { meteredAi, SpendRefused } from "@/lib/maya-spend-ai";
 import { BLOCK_ATTEMPTS, BLOCK_RENEW_MS, BLOCK_RETIRE_MS, SPECULATIVE_PER_TURN } from "@/lib/maya-spend-block";
 import { memorySpendStore } from "@/lib/maya-spend-memory";
 
-// The voice budget block (latency plan V1, 2026-11-13) through the ledger's public interface on the in-memory store,
-// whose `log` holds one entry per database request: one atomic reservation of a block of model attempts for a voice
-// call, an in-memory gate on each turn, refills off the turn's path, a block retired before 8 minutes and settled once
-// with its real total, and the seam the text session gets (agreed with the Maya lead).
-
 const P = "11111111-1111-4111-8111-111111111111";
 const C = "22222222-2222-4222-8222-222222222222";
 const WEEK = "2026-11-02";
@@ -27,7 +22,6 @@ function setup() {
   const newId = () => `00000000-0000-4000-8000-${String(++n).padStart(12, "0")}`;
   const spend = callSpend(ledger, { clock: () => now, newId });
   const m = usdToMicros(RESERVE_USD.model, config);
-  /** Leaves `left` micros of the child's week, counting every row as the database does. */
   const leave = (left: number) => {
     const used = store.rows().filter((r) => r.charge === "child" && r.week === WEEK).reduce((s, r) => s + (r.cost ?? r.reserved), 0);
     if (WEEK_MICROS - used - left > 0) store.spent({ charge: "child", parentId: P, childId: C, week: WEEK, month: MONTH }, WEEK_MICROS - used - left);
@@ -54,7 +48,6 @@ const streamed = (cost: number) => new Response(new ReadableStream({
 }), { status: 200, headers: { "content-type": "text/event-stream" } });
 const request = { name: "t", system: "s", content: [{ type: "text" as const, text: "x" }], schema: {} };
 const signal = () => new AbortController().signal;
-/** Maya's model client of a call, as the server builds it. */
 const client = (t: ReturnType<typeof setup>, call: SpendCall, fetch: typeof globalThis.fetch, safetyRead = false) =>
   meteredAi((hooks) => openRouterClient({ apiKey: "k", model: "m", ...hooks, maxRetries: 0 }), { ledger: t.ledger, charge: child, callId: call.id, newId: t.newId, safetyRead }, "model", fetch);
 
@@ -111,7 +104,6 @@ describe("the gate on a turn", () => {
     expect(c).not.toBeNull();
     expect(b.attempts()).toBe(BLOCK_ATTEMPTS - 2);
     expect(t.store.log().length).toBe(before);
-    // A turn whose model was not asked gives its attempt back, in memory.
     b.release(a!);
     expect(b.attempts()).toBe(BLOCK_ATTEMPTS - 1);
     expect(t.store.log().length).toBe(before);
@@ -131,10 +123,8 @@ describe("the gate on a turn", () => {
     const b = t.spend.budget(voice);
     await b.open();
     for (let i = 0; i < BLOCK_ATTEMPTS; i++) expect(b.admit(1)).not.toBeNull();
-    // Below 2 free the refill starts in the background: the admits did not wait for it.
     expect(b.admit(1)).toBeNull();
     await t.flush();
-    // One refill, though three admits saw fewer than 2 attempts free.
     expect(t.store.log()).toEqual(["reserve", "reserve"]);
     expect(t.blocks()).toHaveLength(2);
     expect(b.admit(1)).not.toBeNull();
@@ -145,7 +135,6 @@ describe("the gate on a turn", () => {
     const b = t.spend.budget(voice);
     await b.open();
     t.leave(0);
-    // Each attempt costs its reservation: 4 attempts use the block.
     const fetch = vi.fn(async () => answer(RESERVE_USD.model));
     for (let i = 0; i < BLOCK_ATTEMPTS; i++) await client(t, voice, fetch as typeof globalThis.fetch).json(request, signal());
     expect(fetch).toHaveBeenCalledTimes(BLOCK_ATTEMPTS);
@@ -272,7 +261,6 @@ describe("retiring a block", () => {
     const b = t.spend.budget(voice);
     await b.open();
     expect(await t.week()).toBe(BLOCK_ATTEMPTS * t.m);
-    // The process stops here: nothing settles the block.
     t.advance(RESERVATION_TTL_MS + 1);
     expect(await t.week()).toBe(0);
   });
@@ -317,7 +305,6 @@ describe("the call's end", () => {
     await b.stop();
     expect(t.blocks()).toMatchObject([{ settled: true, cost: usdToMicros(0.03, t.config) }]);
     expect(await t.week()).toBe(usdToMicros(0.03, t.config));
-    // After the end the block pays for nothing.
     expect(b.admit(1)).toBeNull();
   });
 });
@@ -347,7 +334,6 @@ describe("the seam the text session gets (agreed with the Maya lead)", () => {
     b.seam.settle(h, 0.02);
     b.release(admitted);
     expect(b.totals()).toMatchObject({ model: usdToMicros(0.02, t.config) });
-    // The real cost leaves 3 whole attempts of the block.
     expect(b.attempts()).toBe(BLOCK_ATTEMPTS - 1);
     const g = b.seam.take("model")!;
     b.seam.giveBack(g);
@@ -365,7 +351,6 @@ describe("the seam the text session gets (agreed with the Maya lead)", () => {
     expect(b.attempts()).toBe(2);
     expect(b.seam.take("speculative")).toBeNull();
     expect(b.seam.take("model")).not.toBeNull();
-    // 1 attempt is free: fewer than 2, so no speculation; the last live attempt is the child's.
     expect(b.attempts()).toBe(1);
     expect(b.seam.take("speculative")).toBeNull();
     expect(b.seam.take("model")).not.toBeNull();

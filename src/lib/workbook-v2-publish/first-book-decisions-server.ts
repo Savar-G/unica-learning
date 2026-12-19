@@ -23,11 +23,8 @@ interface IssueDecision extends ApprovedBookKeys {
   status: "authorized" | "withdrawn";
 }
 
-/** Private read contract. The scope checks require explicit grants independent of admin membership. */
 export interface FirstBookDecisionStore {
-  /** Current heads (including withdrawals) joined to authenticated reviews and their separately authorized freeze. */
   owners(release: CheckedRelease): Promise<readonly FrozenOwnerDecision[] | null>;
-  /** Current head for the entire request, including withdrawals, with the authenticated actor captured at decision time. */
   issue(keys: ApprovedBookKeys): Promise<IssueDecision | null>;
   canApproveSupplement(accountId: string, levelId: string, sheetId: string): Promise<boolean>;
   canAuthorizeIssue(accountId: string, keys: ApprovedBookKeys, approvalDigest: string): Promise<boolean>;
@@ -42,9 +39,6 @@ async function readOwners(bank: BankStore, store: FirstBookDecisionStore, { meta
   const rows = await bank.readLevel(meta.level_id);
   if (rows.level?.id !== meta.level_id || rows.level.status === "retired") return [];
   const latest = latestReviewOf(await bank.readReviews(meta.level_id));
-  // The decision's hash is a hash of the current pages (acceptedInputsOf: a hash recorded before UNI-404 counts while the
-  // rows still give it), and the frozen sheet has the inputs of those pages: the inputs hash covers only what a sheet
-  // draws on, so it is the same in a snapshot that leaves out the items that no sheet draws on (UNI-404).
   const acceptedOf = acceptedInputsOf(rows);
   const inputsOf = sheetInputsOf(rows);
   const frozenInputsOf = snapshotSheetInputs(snapshot);
@@ -71,7 +65,6 @@ async function readOwners(bank: BankStore, store: FirstBookDecisionStore, { meta
   return approvals;
 }
 
-/** A trusted caller also supplies its authorized plan reader. With no authority store, issue and owner reads deny. */
 export function firstBookDecisionSource(
   bank: BankStore,
   approval: ApprovedBookSource["approval"],

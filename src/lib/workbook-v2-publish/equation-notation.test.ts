@@ -73,7 +73,6 @@ it("fits notation in the prompt band above a coordinate grid", () => {
 });
 
 describe.skipIf(skipTypstTests(process.env.WORKBOOK_V2_REQUIRE_TYPST === "1"))("typed notation on an equation face", () => {
-  // The grouped fraction is too long for the compact place of a staggered fraction row: it takes the full row from the left.
   it.each([["expressions-1x10", "center", "center"], ["fractions-1x8", "left", "right"]] as const)("prints and scans equations in %s", async (template, align, shortAlign) => {
     const snapshot = {
       ...CONFORMANCE_SNAPSHOT,
@@ -96,7 +95,6 @@ describe.skipIf(skipTypstTests(process.env.WORKBOOK_V2_REQUIRE_TYPST === "1"))("
     const shapes = new Map(SHAPES).set(fractionExpression.id, {
       ...fractionExpression,
       solveAgain(rows: Parameters<typeof fractionExpression.solveAgain>[0]) {
-        // The integral shape is a fixture. Its fixed answer is 2.
         return rows.length === 1 && rows[0] === "∫[0,2] x dx=□"
           ? fractionExpression.solveAgain([`${INTEGRAL_FIXTURE}=□`])
           : fractionExpression.solveAgain(rows);

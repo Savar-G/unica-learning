@@ -6,9 +6,6 @@ import type { Database } from "@/lib/database";
 import { nextBookKeys } from "./make-book";
 import { fitNotices, nextBookSource, NOTICE_BYTES_MAX, NOTICES_MAX, scanCoverageNotices, v2ClaimReader, workbookStartStore } from "./make-book-server";
 
-// The Supabase side of the next v2 book (UNI-260): the day-7 claim reader and the team notice, over a small fake of the
-// PostgREST calls they make (select with an exact count, eq, in, gt, order, limit, range, rpc). Like PostgREST, one answer holds
-// at most 1,000 rows.
 type Row = Record<string, unknown>;
 function fakeDb(tables: Record<string, Row[]>, o: { rpc?: (name: string, args: Row) => { data: unknown; error: unknown } } = {}) {
   const from = (table: string) => {
@@ -37,6 +34,29 @@ function fakeDb(tables: Record<string, Row[]>, o: { rpc?: (name: string, args: R
 const claim = (n: number, child: string, number: number, at: string, parent = "p1") =>
   ({ id: `claim-${n}`, workbook_id: `book-${n}`, parent_id: parent, child_id: child, number, claimed_at: at });
 
+describe("the saved next-book pace", () => {
+  const row = { id: "c", parent_id: "p", next_pace_book: 2, next_pace_choice: "more" };
+
+  it("uses only the named child, parent and book", async () => {
+    const source = nextBookSource(fakeDb({ children: [
+      { ...row, id: "sibling", next_pace_choice: "fewer" },
+      { ...row, parent_id: "other", next_pace_choice: "fewer" }, row,
+    ] }));
+    expect(await source.savedPace("c", "p", 2)).toBe("more");
+    expect(await source.savedPace("c", "p", 3)).toBe("keep");
+    await expect(source.savedPace("c", "missing", 2)).rejects.toThrow("saved pace read");
+  });
+
+  it.each([
+    ["workbooks", { number: 2, status: "voided" }],
+    ["workbook_v2_allocations", { workbook_number: 2 }],
+    ["workbook_runs", { number: 2, status: "queued" }],
+  ] as const)("does not carry a choice past a number taken in %s", async (table, entry) => {
+    const source = nextBookSource(fakeDb({ children: [row], [table]: [{ child_id: "c", parent_id: "p", ...entry }] }));
+    expect(await source.savedPace("c", "p", 2)).toBe("keep");
+  });
+});
+
 describe("the day-7 claim reader", () => {
   it("reads nothing more when there is no test family", async () => {
     expect(await v2ClaimReader(fakeDb({ test_accounts: [] })).due()).toEqual([]);
@@ -59,7 +79,6 @@ describe("the day-7 claim reader", () => {
       workbooks: [{ id: "w-out" }, { id: "w-half-1" }],
     });
     const due = await v2ClaimReader(db).due();
-    // c1: its newest claim (book 2); c2: its next book is out; c3: its second volume is not out yet; c4: not a test family.
     expect(due.map((d) => [d.childId, d.workbookId])).toEqual([["c3", "book-4"], ["c1", "book-2"]]);
   });
 
@@ -74,12 +93,9 @@ describe("the day-7 claim reader", () => {
       ],
       workbook_v2_allocations: [], workbooks: [],
     });
-    // c1: a test family; c5: a family on the v2 list; c6: in neither.
     expect((await v2ClaimReader(db).due()).map((d) => [d.childId, d.parentId])).toEqual([["c1", "p1"], ["c5", "listed"]]);
   });
 
-  // UNI-408 review: the v2 group is read whole, in pages, and the claims in batches of families, so a long v2 list never
-  // stops the day-7 books for everyone.
   it("reads every family of the v2 group past the 1,000-row cap, and the claims of each batch of families", async () => {
     const ids = (prefix: string, n: number) => Array.from({ length: n }, (_, i) => ({ parent_id: `${prefix}-${String(i).padStart(5, "0")}` }));
     const db = fakeDb({
@@ -97,7 +113,6 @@ describe("the day-7 claim reader", () => {
   });
 
   it("reads every claim past the 1,000-row cap, so old claims never stop the day-7 books", async () => {
-    // 2,500 old claims of c1, and the newest claims of c1 and c2 sorting last by id.
     const old = Array.from({ length: 2500 }, (_, i) => ({ ...claim(i, "c1", 1, "2026-11-01T00:00:00Z"), id: `a-${String(i).padStart(5, "0")}` }));
     const db = fakeDb({
       test_accounts: [{ parent_id: "p1" }],
@@ -108,7 +123,6 @@ describe("the day-7 claim reader", () => {
   });
 });
 
-// UNI-408: the start Prepare reads for a v2 family's child with no level in the bank.
 describe("the placement read", () => {
   const attempt = (id: string, outcome: string | null, o: Row = {}) => ({
     id, child_id: "c1", parent_id: "p1", status: "completed", completed_at: `2026-12-0${id.length}T10:00:00Z`,
@@ -123,7 +137,6 @@ describe("the placement read", () => {
       .toEqual({ status: "none", problem: "The child has no finished placement test." });
   });
 
-  // UNI-408 review round 2: a Clear recorded before the child's v1 history was read never blocks a child on v1 books.
   it("keeps a child with a v1 book on v1 after a finished test, and keeps a child with a v2 book or a v2 start on v2", async () => {
     const clear = attempt("a", "clear", { result: { status: "clear", start: null } });
     const v1Book = { id: "w1", child_id: "c1", parent_id: "p1", generator: "v1" };
@@ -147,8 +160,6 @@ describe("the placement read", () => {
     expect(await nextBookSource(db).placement("c1", "p1")).toEqual({ status: "none", problem: "The child's placement test found no start topic." });
   });
 
-  // UNI-407: a v1-child decided while the child's only v1 book was open is decided again once the book is voided, by
-  // assessment_v2_commit_start; an open v1 book left keeps the child on v1 and asks nothing.
   it("decides a stored v1-child again once the child's only v1 book is voided", async () => {
     const voided = { id: "w1", child_id: "c1", parent_id: "p1", generator: "v1", status: "voided" };
     const open = { id: "w2", child_id: "c1", parent_id: "p1", generator: "v1", status: "approved" };
@@ -170,7 +181,6 @@ describe("the placement read", () => {
   });
 });
 
-// UNI-406: the adapter answers only revision against revision; makeBook then reads the child's v2 books when this is false.
 describe("the results revision read", () => {
   const row = (revision: number, sheetResults: number, child = "c1") => ({ child_id: child, parent_id: "p1", revision, sheet_results_revision: sheetResults });
   it.each([
@@ -230,7 +240,6 @@ describe("the workbook start store", () => {
     expect(await store.decision("a-later")).toEqual({ committed: false, outcome: "has-start" });
   });
 
-  // UNI-408: a child placed while the family was outside the v2 group is decided again once the family is in it.
   it("gives no stored decision for a 'not-test-family' of a family now in the v2 group, and keeps it otherwise", async () => {
     const early = [{ id: "a-early", committed_start: false, start_outcome: "not-test-family", parent_id: "p-early" }];
     const asked: Row[] = [];
@@ -238,13 +247,10 @@ describe("the workbook start store", () => {
     expect(await workbookStartStore(v2(true)).decision("a-early")).toBeNull();
     expect(await workbookStartStore(v2(false)).decision("a-early")).toEqual({ committed: false, outcome: "not-test-family" });
     expect(asked).toEqual([{ name: "is_v2_family", p: "p-early" }, { name: "is_v2_family", p: "p-early" }]);
-    // Any other decision is final and asks nothing.
     expect(await workbookStartStore(v2(true)).decision("a-missing")).toBeNull();
     expect(asked).toHaveLength(2);
   });
 
-  // UNI-407: a v1-child of a v2 family's child whose only v1 book was voided is decided again; any open book, no void,
-  // or a family outside the v2 group keeps it.
   it("gives no stored decision for a v1-child whose only v1 book is voided, in a v2 family", async () => {
     const old = [{ id: "a-old", committed_start: false, start_outcome: "v1-child", parent_id: "p1", child_id: "c1" }];
     const book = (id: string, status: string, generator = "v1") => ({ id, child_id: "c1", parent_id: "p1", generator, status });

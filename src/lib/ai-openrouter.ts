@@ -1,8 +1,4 @@
-// The OpenRouter adapter of the AI client (#183): the chat completions API with structured output (a strict JSON
-// schema) and image input. Server only, and only with an OpenRouter API key. No SDK: one fetch per try, so tests fake
-// fetch. API: https://openrouter.ai/docs/api/reference/overview (read 2026-10-16).
-// provider.require_parameters: only providers that support every parameter sent (the JSON schema above all) get the
-// request. Which providers may train on inputs is an account setting on OpenRouter (#182), not a request field.
+// External (OpenRouter): provider training opt-out is an account-level setting rather than a per-request parameter.
 import type { AiClient, AiJsonRequest, AiPart } from "@/lib/ai-client";
 import { recordAiUsage, type AiUsageTag, type AiFeature } from "@/lib/ai-usage";
 import { keyAlias, keyIdentity, type AiKeyAlias } from "@/lib/ai-usage-context";
@@ -11,11 +7,9 @@ import { openRouterJsonOutput } from "@/lib/ai-openrouter-schema";
 import { observeAiCall } from "@/lib/ai-observe";
 
 export const OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions";
-/** One request stops after this long. A time-out, a lost connection, a 408, a 429 or a 5xx gets one more try. */
 export const AI_REQUEST_TIMEOUT_MS = 60_000;
 const MAX_TOKENS = 16_000;
 
-/** A prompt-cache breakpoint (Anthropic models through OpenRouter; 5 minutes, renewed by each read). */
 const EPHEMERAL = { type: "ephemeral" } as const;
 
 function part(p: AiPart) {
@@ -41,25 +35,22 @@ function body(model: string, request: AiJsonRequest, provider?: OpenRouterProvid
     max_tokens: request.maxTokens ?? MAX_TOKENS,
     messages: [
       { role: "system", content: request.cacheSystem ? [{ type: "text", text: output.system, cache_control: EPHEMERAL }] : output.system },
-      // OpenRouter parses the text first, then the images (its image guide).
+      // External (OpenRouter): multimodal API requires text parts to precede image parts in message content.
       { role: "user", content: request.content.map(part) },
     ],
     ...(output.response_format ? { response_format: output.response_format } : {}),
     provider: provider ?? { require_parameters: true },
-    // Usage accounting: the answer reports its tokens and cost (the AI usage ledger, src/lib/ai-usage.ts).
     usage: { include: true },
     ...(request.effort && request.effort !== "none" ? { reasoning: { effort: request.effort, exclude: true } } : {}),
   };
 }
 
-/** An error worth one more try: a time-out, a lost connection, a 408, a 429 or a 5xx. */
 class Retryable extends Error {}
 
 interface ErrorBody {
   code?: number | string;
   message?: string;
 }
-/** What one answer says it used: OpenRouter's generation id, the tokens and the cost in US dollars (null when absent). */
 export interface OpenRouterUsage {
   id: string | null;
   inputTokens: number | null;
@@ -89,20 +80,12 @@ function usageOf(data: Completion): OpenRouterUsage | null {
 const short = (s: unknown) => String(s ?? "").slice(0, 160);
 const retryableStatus = (status: number) => status === 408 || status === 429 || status >= 500;
 
-/** Exactly one outer Markdown code fence, ```json or ```, around the whole output: its inside, or null. */
 const ONE_FENCE = /^```(?:json)?[ \t]*\r?\n([\s\S]*?)\r?\n[ \t]*```$/i;
 
-/**
- * The output as JSON. A request that sent `response_format` (`strict`) reads it as it is, as before. A request that went
- * out without it (the schema is in its instructions) also reads JSON inside exactly one outer ```json or ``` fence, and
- * notes it (ai-fenced.ts). Prose before or after, a second block, a fence inside, or an unclosed fence is still not JSON.
- * The caller checks the output against the same schema either way.
- */
 function readOutput(content: string, strict: boolean): unknown {
   try {
     return JSON.parse(content);
   } catch {
-    // Not plain JSON: only the one fence below may hold it.
   }
   const inside = strict ? null : ONE_FENCE.exec(content.trim())?.[1];
   if (inside !== undefined && inside !== null && !inside.includes("```")) {
@@ -111,7 +94,6 @@ function readOutput(content: string, strict: boolean): unknown {
       noteFenced(value);
       return value;
     } catch {
-      // Not JSON inside the fence either.
     }
   }
   throw new Error("the output is not valid JSON");
@@ -121,11 +103,6 @@ const reportCost = (cost: unknown, onCost?: (usd: number) => void) => {
   if (onCost && typeof cost === "number" && Number.isFinite(cost) && cost >= 0) onCost(cost);
 };
 
-/**
- * A streamed answer (server-sent events, D-341): each `data:` line is one chunk of the completion, and the output text
- * is the chunks' `delta.content` in order. `onText` gets the text so far after each chunk. The end is the same checks
- * as an answer sent whole: an error, a refusal, a finish reason other than "stop", or no output throws.
- */
 async function readStream(res: Response, strict: boolean, onText: (soFar: string) => void, onUsage?: (u: OpenRouterUsage) => void, onCost?: (usd: number) => void): Promise<unknown> {
   const reader = res.body?.getReader();
   if (!reader) throw new Error("no output");
@@ -136,7 +113,7 @@ async function readStream(res: Response, strict: boolean, onText: (soFar: string
   let native: string | null = null;
   let used: OpenRouterUsage | null = null;
   const report = () => {
-    if (used && onUsage) { try { onUsage(used); } catch { /* recording never fails a call */ } }
+    if (used && onUsage) { try { onUsage(used); } catch { } }
     used = null;
   };
   const take = (line: string) => {
@@ -149,7 +126,6 @@ async function readStream(res: Response, strict: boolean, onText: (soFar: string
     } catch {
       return;
     }
-    // The usage comes in the stream's last chunk (the AI usage ledger): the call is billed whatever its end is.
     used = usageOf(chunk) ?? used;
     if (chunk.error) throw new Error(`OpenRouter error ${short(chunk.error.code)}: ${short(chunk.error.message)}`);
     reportCost((chunk as { usage?: { cost?: unknown } }).usage?.cost, onCost);
@@ -185,9 +161,7 @@ async function readStream(res: Response, strict: boolean, onText: (soFar: string
 }
 
 
-/** An observer of one HTTP error answer: its status, the body text the try read, and its headers. */
 export type OnErrorAnswer = (status: number, body: string, headers: Headers) => void;
-/** One try: the parsed JSON output, or an error. Error messages hold codes and OpenRouter's words, never the output. */
 async function once(fetch: typeof globalThis.fetch, init: RequestInit, signal: AbortSignal, timeout: number, strict: boolean, onDispatch?: () => void, onUsage?: (u: OpenRouterUsage) => void, onText?: (soFar: string) => void, onCost?: (usd: number) => void, onErrorAnswer?: OnErrorAnswer): Promise<unknown> {
   let res: Response;
   try {
@@ -216,19 +190,16 @@ async function once(fetch: typeof globalThis.fetch, init: RequestInit, signal: A
   }
   reportCost((data as { usage?: { cost?: unknown } } | null)?.usage?.cost, onCost);
   if (!res.ok) {
-    // The observer reads the body this try already read, and never throws into the call.
-    try { onErrorAnswer?.(res.status, text, res.headers); } catch { /* observing never fails a call */ }
+    try { onErrorAnswer?.(res.status, text, res.headers); } catch { }
     const error = `OpenRouter answered ${res.status}: ${short(data?.error?.message ?? text)}`;
     throw retryableStatus(res.status) ? new Retryable(error) : new Error(error);
   }
   if (!data) throw new Error("OpenRouter answered 200 with a body that is not JSON");
-  // The call was made and billed even when its output is refused or cut off below, so the usage goes first.
-  // The observer never throws into the call.
   const used = usageOf(data);
   if (used && onUsage) {
-    try { onUsage(used); } catch { /* recording never fails a call */ }
+    try { onUsage(used); } catch { }
   }
-  // After the provider accepts the request, OpenRouter reports a failure inside a 200 answer.
+  // External (OpenRouter): reports mid-flight upstream errors inside an HTTP 200 JSON body rather than a non-2xx status.
   if (data.error) throw new Error(`OpenRouter error ${short(data.error.code)}: ${short(data.error.message)}`);
   const choice = data.choices?.[0];
   if (!choice) throw new Error("OpenRouter answered with no choices");
@@ -258,20 +229,14 @@ export function openRouterClient({
 }: {
   apiKey: string;
   model: string;
-  /** For tests: the fetch to use. */
   fetch?: typeof globalThis.fetch;
   maxRetries?: number;
   timeout?: number;
   onRequest?: () => Promise<void>;
-  /** Synchronous observation immediately before fetch, after the durable permission and abort check. */
   onDispatch?: () => void;
-  /** Called once for each answer that reports usage, a refused or cut-off one included (the AI usage ledger). */
   onUsage?: (usage: OpenRouterUsage) => void;
-  /** Called with each HTTP error answer (status, the body as read, headers), before the try fails or is retried. */
   onErrorAnswer?: OnErrorAnswer;
-  /** Optional feature-owned route. The default route is unchanged. */
   provider?: OpenRouterProvider;
-  /** What the call is for, on its Sentry span and metrics (src/lib/ai-observe.ts): an AI usage feature name. */
   feature?: string;
   usage?: AiUsageTag;
   keyLabel?: AiKeyAlias;
@@ -285,9 +250,7 @@ export function openRouterClient({
         headers: { authorization: `Bearer ${apiKey}`, "content-type": "application/json", "x-openrouter-title": "Unica Learning" },
         body: JSON.stringify(sent),
       };
-      // A request with `response_format` keeps its strict reading: a fenced output stays not JSON.
       const strict = "response_format" in sent;
-      // One Sentry span for the request and its retries, with tokens and cost; never the prompt or the answer.
       return observeAiCall({ model, feature, provider: "openrouter" }, async (observe) => {
         const used = (u: OpenRouterUsage) => {
           recordAiUsage(usage ?? { feature: feature as AiFeature }, {
@@ -311,10 +274,6 @@ export function openRouterClient({
   };
 }
 
-/**
- * A fetch that asks OpenRouter for each answer's cost (usage accounting) and passes it to `onCost` in US dollars, for a
- * caller that keeps the cost of its calls (the workbook solve check, #312). An answer with no cost passes nothing.
- */
 export function costingFetch(onCost: (usd: number) => void, base: typeof globalThis.fetch = globalThis.fetch): typeof globalThis.fetch {
   return async (input, init) => {
     let body = init?.body;
@@ -322,7 +281,6 @@ export function costingFetch(onCost: (usd: number) => void, base: typeof globalT
       try {
         body = JSON.stringify({ ...JSON.parse(body), usage: { include: true } });
       } catch {
-        // Not JSON: sent as it is.
       }
     }
     const res = await base(input, { ...init, body });
@@ -330,7 +288,6 @@ export function costingFetch(onCost: (usd: number) => void, base: typeof globalT
       const cost = (JSON.parse(await res.clone().text()) as { usage?: { cost?: unknown } }).usage?.cost;
       if (typeof cost === "number" && Number.isFinite(cost) && cost >= 0) onCost(cost);
     } catch {
-      // No JSON answer: no cost.
     }
     return res;
   };

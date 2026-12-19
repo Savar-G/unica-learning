@@ -3,9 +3,6 @@ import { isUuid } from "@/lib/assessment-store";
 import { decideFirstPages } from "@/lib/first-pages-store";
 import { adminClient } from "@/lib/supabase-auth";
 
-// The admin's choice after Workbook 1's plan stopped matching the first pages a parent saw (docs/first-pages.md):
-// "keep-plan" (the run plans from the first pages' plan) or "drop" (the run makes the book without them; the report
-// hides them). Admins only: everyone else gets 404.
 export async function POST(request: Request, ctx: RouteContext<"/api/admin/first-pages/[id]/decide">) {
   const admin = await adminSession();
   if (!admin) return new Response("Not found", { status: 404 });

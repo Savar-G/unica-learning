@@ -1,12 +1,3 @@
-// Expressions and one-variable equations in the question package (#307): a strict reader of the written expression,
-// its work in the order of operations, and the operation kinds that evaluate an expression with given values and
-// solve an equation. The kinds join the others in question-package-math.ts.
-//
-// An expression is written as the child reads it: whole numbers and decimals, one-letter unknowns, + − × ÷ and
-// brackets, a number written against an unknown or a bracket for a product ("3n", "2(n + 1)"), and a minus sign at the
-// start of the expression or of a bracket for a negative number ("−3 + 5 × (−2)"). Anything else is "unsupported",
-// never a guess. Every value is an exact rational on BigInt, so no step goes through floating-point arithmetic.
-// Pure TypeScript: no Next.js, React, network, database or clock.
 import type { AnswerValue, WorkedStep } from "@/lib/question-package";
 import type { KindRules, Of } from "@/lib/question-package-math";
 import {
@@ -24,19 +15,12 @@ import {
 } from "@/lib/question-package-columns";
 
 type OperateStep = Extract<WorkedStep, { kind: "operate" }>;
-/** An operation sign in an expression. */
 type Sign = OperateStep["op"];
-/** Why an operation is worked now: brackets first, then × and ÷, then + and −, each from left to right. */
 type OperateRule = OperateStep["rule"];
 
 const MAX_OPERATIONS = 8;
-/** Bounds the reader's depth too, so brackets nested thousands deep are refused, never a stack overflow. */
 const MAX_LENGTH = 120;
 const MAX_LITERAL = 99999;
-/**
- * The largest number the computing functions read: they work an expression the check passed, under today's limits or
- * under wider ones a caller passed explicitly (evaluateWithin). The check is the only place a literal is refused.
- */
 const MAX_WORKED_LITERAL = 999_999_999;
 const MAX_PLACES = 3;
 const MAX_VALUE = 1000000000;
@@ -46,22 +30,17 @@ const BIG_LITERAL = beyond(`code checks expressions only with numbers up to ${MA
 const ENDLESS = beyond("code checks expressions only where each division gives a whole number or a decimal");
 const BIG_VALUE = beyond(`code checks expressions only with values up to ${MAX_VALUE}, with at most ${MAX_VALUE_PLACES} decimal places`);
 
-// ---------- Exact numbers ----------
-
 const big = BigInt;
 const ZERO = big(0);
 const TEN = big(10);
 const bigAbs = (a: bigint) => (a < ZERO ? -a : a);
 
-/** A number from a JSON value, read from its written digits; null for more than `places` decimal places. */
 function fromNumber(value: number, places: number): Rational | null {
   const w = written(Math.abs(value), places);
   return w && rational(big(value < 0 ? -w.scaled : w.scaled), TEN ** big(w.places));
 }
 
-/** A rational as written: "8.75", "−13". */
 const numberText = (r: Rational) => `${r[0] < ZERO ? "−" : ""}${decimalDigits(r)}`;
-/** A rational as a JSON number. It must end within the value limits (checked as it is worked). */
 const toNumber = (r: Rational) => Number(`${r[0] < ZERO ? "-" : ""}${decimalDigits(r)}`);
 
 function compute(sign: Sign, [a, b]: Rational, [c, d]: Rational): Rational {
@@ -78,7 +57,6 @@ function compute(sign: Sign, [a, b]: Rational, [c, d]: Rational): Rational {
   }
 }
 
-/** A worked value: its decimal ends, within the limits. */
 function checked(r: Rational): Rational {
   const places = decimalPlaces(r);
   if (places === null) throw new Refusal(ENDLESS);
@@ -86,16 +64,12 @@ function checked(r: Rational): Rational {
   return r;
 }
 
-// ---------- Reading an expression ----------
-
-/** Why an expression or an equation cannot be worked; thrown inside this module only, and caught as a problem. */
 class Refusal {
   constructor(readonly problem: OperationProblem) {}
 }
 
 type Token = { pos: number; space: boolean } & ({ k: "num"; value: Rational } | { k: "var"; name: string } | { k: "sign"; sign: Sign } | { k: "(" } | { k: ")" });
 
-/** An expression as a tree: the position of each sign in the text keeps the left-to-right order. */
 type Node =
   | { t: "num"; value: Rational }
   | { t: "var"; name: string }
@@ -135,7 +109,6 @@ function tokenize(text: string, maxLiteral: number): Token[] {
   return tokens;
 }
 
-/** Reads an expression; throws a Refusal for one written wrong or one code cannot read. */
 function parse(text: string, maxLiteral = MAX_LITERAL): Node {
   if (text.length > MAX_LENGTH) throw new Refusal(beyond(`code checks expressions only up to ${MAX_LENGTH} characters`));
   const tokens = tokenize(text, maxLiteral);
@@ -166,7 +139,6 @@ function parse(text: string, maxLiteral = MAX_LITERAL): Node {
         node = { t: "bin", sign: product.sign, left: node, right: factor(false), implicit: false, pos: product.pos };
         divided = product.sign === "÷";
       } else if (t && (t.k === "var" || t.k === "(") && !t.space) {
-        // "6 ÷ 2(1 + 2)" is read two ways; code does not choose one.
         if (divided) throw new Refusal(beyond("code does not read a division before a product written without ×"));
         node = { t: "bin", sign: "×", left: node, right: factor(false), implicit: true, pos: t.pos };
       } else if (t?.k === "var" && t.name === "x") {
@@ -206,7 +178,6 @@ function parse(text: string, maxLiteral = MAX_LITERAL): Node {
 const operations = (node: Node): number =>
   node.t === "bin" ? 1 + operations(node.left) + operations(node.right) : node.t === "group" ? operations(node.inner) : 0;
 
-/** The unknowns of an expression, in the order they are written. */
 function unknowns(node: Node): string[] {
   const names: string[] = [];
   const walk = (n: Node) => {
@@ -220,7 +191,6 @@ function unknowns(node: Node): string[] {
 
 const hasUnknown = (node: Node) => unknowns(node).length > 0;
 
-/** The expression with the unknowns given values. */
 function substitute(node: Node, values: Map<string, Rational>): Node {
   switch (node.t) {
     case "var":
@@ -234,7 +204,6 @@ function substitute(node: Node, values: Map<string, Rational>): Node {
   }
 }
 
-/** Brackets around one number are dropped; a negative number is written in brackets where it needs them (print). */
 function normalize(node: Node): Node {
   switch (node.t) {
     case "group": {
@@ -248,10 +217,6 @@ function normalize(node: Node): Node {
   }
 }
 
-/**
- * An expression as written: a negative number after a sign in brackets ("5 × (−2)"), and a product written without ×
- * only while it has an unknown ("3n"; "3 × 4" once n is 4).
- */
 function print(node: Node, first = true): string {
   switch (node.t) {
     case "num":
@@ -268,9 +233,6 @@ function print(node: Node, first = true): string {
   }
 }
 
-// ---------- Working an expression ----------
-
-/** The operations ready to work (two numbers), with their depth inside brackets. */
 function ready(node: Node, depth = 0): { node: Extract<Node, { t: "bin" }>; depth: number }[] {
   if (node.t === "group") return ready(node.inner, depth + 1);
   if (node.t !== "bin") return [];
@@ -287,14 +249,12 @@ function replace(node: Node, target: Node, by: Node): Node {
   return node;
 }
 
-/** Works an expression with no unknowns, one operation at a time; throws a Refusal for one that cannot be worked. */
 function work(start: Node, prefix = "e"): { steps: OperateStep[]; value: Rational } {
   let tree = normalize(start);
   const steps: OperateStep[] = [];
   while (tree.t !== "num") {
     const candidates = ready(tree);
     if (candidates.length === 0) throw new Refusal(fail("the expression has an unknown with no value"));
-    // The deepest brackets first, then × and ÷ before + and −, then the leftmost.
     const [next] = candidates.sort((a, b) => b.depth - a.depth || Number(multiplies(b.node.sign)) - Number(multiplies(a.node.sign)) || a.node.pos - b.node.pos);
     const { sign, left, right } = next.node as { sign: Sign; left: { value: Rational }; right: { value: Rational } };
     const value = checked(compute(sign, left.value, right.value));
@@ -305,7 +265,6 @@ function work(start: Node, prefix = "e"): { steps: OperateStep[]; value: Rationa
   return { steps, value: tree.value };
 }
 
-/** Runs a reading or a working, giving its problem instead of throwing. */
 function attempt<T>(run: () => T): { ok: true; value: T } | { ok: false; problem: OperationProblem } {
   try {
     return { ok: true, value: run() };
@@ -315,18 +274,14 @@ function attempt<T>(run: () => T): { ok: true; value: T } | { ok: false; problem
   }
 }
 
-// ---------- Evaluate ----------
-
 type EvaluateOperation = Of<"evaluate">;
 
-/** The given values, in the order their unknowns are written. */
 function givenValues(op: EvaluateOperation, tree: Node): { name: string; value: number }[] {
   return unknowns(tree).map((name) => ({ name, value: (op.values ?? {})[name] }));
 }
 
 const valueMap = (values: { name: string; value: number }[]) => new Map(values.map((v) => [v.name, fromNumber(v.value, MAX_PLACES)!]));
 
-/** The work of an evaluation: the values put in, then each operation. The operation must be valid. */
 function evaluation(op: EvaluateOperation, maxLiteral = MAX_WORKED_LITERAL): { steps: WorkedStep[]; value: Rational; statement: string } {
   const tree = parse(op.operands[0], maxLiteral);
   const values = givenValues(op, tree);
@@ -357,11 +312,6 @@ function evaluateProblem(op: Fields): OperationProblem | null {
   return result.ok ? null : result.problem;
 }
 
-/**
- * An evaluation under wider whole-number limits that a caller passes explicitly (Maya's session adapter, #724): no
- * unknowns, every number and every worked value a whole number from 0 to `wholeResult`. Null when it holds; else why
- * not. Only question-package-math.ts calls it, for an evaluation today's check refuses as beyond code.
- */
 export function evaluateWithin(op: Fields, wholeResult: number): OperationProblem | null {
   if (!isOne(op.operands) || typeof op.operands[0] !== "string" || op.operands[0].trim() === "") return fail("the operation needs an expression");
   const expression: string = op.operands[0];
@@ -381,12 +331,9 @@ export function evaluateWithin(op: Fields, wholeResult: number): OperationProble
   return null;
 }
 
-// ---------- Solve ----------
-
 type SolveOperation = Of<"solve">;
 type InverseStep = Extract<WorkedStep, { kind: "inverse" }>;
 
-/** What undoes each operation around the unknown. */
 const UNDO: Record<Sign, { op: InverseStep["op"]; sign: Sign }> = {
   "+": { op: "subtract", sign: "−" },
   "−": { op: "add", sign: "+" },
@@ -394,14 +341,11 @@ const UNDO: Record<Sign, { op: InverseStep["op"]; sign: Sign }> = {
   "÷": { op: "multiply", sign: "×" },
 };
 
-/** Brackets around the whole side are not needed once the operation outside them is undone. */
 const unwrap = (node: Node): Node => (node.t === "group" ? unwrap(node.inner) : node);
 
-/** How often the unknowns are written. */
 const occurrences = (node: Node): number =>
   node.t === "var" ? 1 : node.t === "bin" ? occurrences(node.left) + occurrences(node.right) : node.t === "group" ? occurrences(node.inner) : 0;
 
-/** An equation solved: the steps that undo each operation, the check, the solution and the unknown's name. */
 function solution(op: SolveOperation): { steps: WorkedStep[]; value: Rational; name: string } {
   const text = op.operands[0];
   const parts = text.split("=");
@@ -439,7 +383,6 @@ function solution(op: SolveOperation): { steps: WorkedStep[]; value: Rational; n
   if (steps.length === 0) throw new Refusal(fail("the equation is already solved"));
   const name = names[0];
   const filled = normalize(substitute(unknownSide, new Map([[name, value]])));
-  // The check is worked, not only written, so its equality is true.
   const total = work(filled).value;
   if (total[0] * numberSide.value[1] !== numberSide.value[0] * total[1]) throw new Refusal(fail("the solution does not give the number side"));
   steps.push({ id: "check", kind: "check", name, value: toNumber(value), expression: print(unwrap(filled)), total: toNumber(numberSide.value) });
@@ -454,7 +397,6 @@ function solveProblem(op: Fields): OperationProblem | null {
 
 const NUMBER_RULES = { answer: "result", accepted: "same-number", sameNumberWrong: "never" } as const;
 
-/** The algebra kinds. */
 type AlgebraKind = "evaluate" | "solve";
 
 export const ALGEBRA_KINDS: { [K in AlgebraKind]: KindRules<Of<K>> } = {
@@ -494,7 +436,6 @@ const RULE_WORDS: Record<OperateRule, string> = {
   "add-subtract": "Add and subtract from left to right",
 };
 
-/** A JSON number as written in a step: "−2" first, "(−2)" after a sign. */
 function valueText(n: number, first: boolean): string {
   const value = fromNumber(n, MAX_VALUE_PLACES);
   return value ? print({ t: "num", value }, first) : String(n).replace(/^-/, "−");
@@ -502,7 +443,6 @@ function valueText(n: number, first: boolean): string {
 
 type AlgebraStep = Extract<WorkedStep, { kind: "substitute" | "operate" | "inverse" | "check" }>;
 
-/** A step of an algebra kind in words, for a board or a voice. */
 export function algebraStepText(step: AlgebraStep): string {
   if (step.kind === "inverse") {
     const [doing, sign] = INVERSE_WORDS[step.op];

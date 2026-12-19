@@ -7,33 +7,18 @@ import { neverStartedChildren, planCandidates, type PlanEvidence, type WaitingAn
 import { readScanTeamQueue } from "@/lib/scan-team-marks";
 import { workbookRunner } from "@/lib/workbook-ai";
 
-// What Home (D-315) reads besides the dashboard: Production's books and the marking queue, with the same readers as
-// those pages and the same "Show test families" switch, and the plan records of the children whose Book 1 is
-// delivered. The page starts this beside loadDashboard, so every read runs at once. A read that fails leaves its panel
-// saying so; the rest of Home still shows. Nothing here in demo data.
-//
-// Requests: Production's reader (a constant number, whatever the number of runs; admin-store.ts), then, only when a
-// child's Book 1 is delivered with no current plan, 4 plan record reads for each 100 such children. No per-run reads.
-
 export interface HomeExtras {
-  /** Production's books (test families only while the switch is on), or null when the read failed. */
   books: Book[] | null;
-  /** Production's read stopped before every child: Home says so, as Production does, and offers no Prepare from it. */
   incomplete: boolean;
-  /** The children whose plan never started, by Plans and delivery's rule; null when that read failed (no plan link then). */
   neverStarted: ReadonlySet<string> | null;
-  /** The real answers waiting for the team, oldest first (the oldest 100), with the real total; null when the read failed. */
   queue: { items: WaitingAnswer[]; total: number } | null;
-  /** Whether a parent id is a test or team family. */
   isTest: (parentId: string) => boolean;
   runner: "mac" | "server";
   now: Date;
 }
 
 const QUEUE_READ = 100;
-/** Children per plan record read, so a request URL stays short. */
 const PLAN_CHUNK = 100;
-/** Rows one plan record read may hold; a read that reaches it fails closed (no plan link). */
 const PLAN_ROWS = 1000;
 
 export async function loadHomeExtras(query: Record<string, string | string[] | undefined>, demo: boolean): Promise<HomeExtras | null> {
@@ -43,7 +28,6 @@ export async function loadHomeExtras(query: Record<string, string | string[] | u
   return readHomeExtras(admin, view, new Date());
 }
 
-/** Home's extra reads for an admin and the switch's view. */
 export async function readHomeExtras(admin: AdminSession, view: Pick<TestFamilies, "ids" | "show" | "isTest">, now: Date): Promise<HomeExtras> {
   const [production, queue] = await Promise.all([
     readHomeProduction(admin, view, now)
@@ -67,7 +51,6 @@ async function readHomeProduction(admin: AdminSession, view: Pick<TestFamilies, 
   return { books, incomplete: data.incomplete, neverStarted };
 }
 
-/** The candidates' plan records (card setups, plan starts, old confirmations, stored plans), PLAN_CHUNK children at a time. */
 async function readNeverStarted(admin: AdminSession, candidates: { childId: string; parentId: string }[]): Promise<Set<string>> {
   if (!candidates.length) return new Set();
   const ev: PlanEvidence = { cards: [], starts: [], sentEmails: [], states: [] };

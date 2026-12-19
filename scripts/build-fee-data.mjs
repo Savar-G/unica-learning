@@ -1,4 +1,3 @@
-// Rebuild the public factual-data downloads. Run --check to detect publication drift.
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 

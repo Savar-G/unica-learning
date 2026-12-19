@@ -1,10 +1,7 @@
-// Column multiplication: 2, 3 or 4 digits by 1 digit. A carry goes into the next written column, so a first number of 4
-// digits has 3 carries at most; what the last column makes is written whole and carries nothing. `zeroInProduct` is a
-// zero between the first digit and the ones of the product (26 × 4 = 104), not the zero of 15 × 2 = 30.
 import { pick } from "../hash";
 import type { Answer, Step, StepMark } from "../contract";
 import { chooseQuestion, countQuestions, mulColumnHas, mulColumnSpace, scoreRange, widestQuestion, type Kind, type MulColumnLimits, type MulColumnQuestion } from "./mul-column-count";
-import { emptyProblem, readLimitFields, type Item, type Shape } from "./shape";
+import { emptyProblem, isRecord, readLimitFields, type Item, type Shape } from "./shape";
 
 import { productAnswer, solveProductRows } from "./whole-arithmetic";
 
@@ -22,7 +19,6 @@ const product = ({ a, b }: MulColumnQuestion) => a * b;
 const answer = (q: MulColumnQuestion): Answer => productAnswer(q.a, q.b);
 const item = (question: MulColumnQuestion): Item<MulColumnQuestion> => ({ question, answer: answer(question) });
 
-/** One column: what it multiplies, the carry that it adds, what it writes and what it carries. */
 interface Column { digit: number; carry: number; value: number; isLast: boolean }
 
 function columns({ a, b }: MulColumnQuestion): Column[] {
@@ -49,10 +45,6 @@ function columnStep({ digit, carry, value, isLast }: Column, place: number, b: n
 
 const steps = (q: MulColumnQuestion): Step[] => [...columns(q).map((column, place) => columnStep(column, place, q.b)), { text: String(product(q)), marks: [] }];
 
-/**
- * From the first difference on: more digits, then a larger product (one that has a digit more than the first number),
- * then more carries, then a zero in the product, then a larger multiplier. Other numbers of one kind are equally hard.
- */
 const score = ({ digits, passes, carries, zero, b }: Kind): number =>
   digits * 2000 + (passes ? 1000 : 0) + carries * 200 + (zero ? 100 : 0) + b * 10;
 
@@ -63,9 +55,11 @@ function difficulty(q: MulColumnQuestion): number {
 }
 
 function readLimits(raw: unknown): { ok: true; limits: MulColumnLimits } | { ok: false; problem: string } {
-  const read = readLimitFields(raw, RANGES, WORDS);
+  const words = isRecord(raw) && Object.hasOwn(raw, "form") ? { ...WORDS, form: ["line"] } : WORDS;
+  const read = readLimitFields(raw, RANGES, words);
   if (typeof read === "string") return { ok: false, problem: read };
   const limits = read as unknown as MulColumnLimits;
+  if (limits.form && limits.digits.max !== 2) return { ok: false, problem: "line multiplication needs two digits" };
   if (countQuestions(limits) > 0) return { ok: true, limits };
   return { ok: false, problem: emptyProblem(read, RANGES, WORDS, (wider) => countQuestions(wider as unknown as MulColumnLimits)) };
 }
@@ -77,7 +71,12 @@ export const mulColumn: Shape<MulColumnLimits, MulColumnQuestion> = {
   readLimits,
   generate: (limits, seed) => item(chooseQuestion(limits, (count) => pick(seed, count))),
   answer,
-  solveAgain: rows => rows[1]?.length === 2 ? solveProductRows(rows) : null,
+  solveAgain(rows) {
+    if (rows.length !== 1) return rows[1]?.length === 2 ? solveProductRows(rows) : null;
+    const match = /^([1-9]\d)(×[2-9])=□$/.exec(rows[0]);
+    const solved = match && solveProductRows([match[1], match[2]]);
+    return solved && { question: { ...solved.question, form: "line" }, answer: solved.answer };
+  },
   steps,
   difficulty,
   difficultyRange: (limits) => scoreRange(limits, score),
@@ -85,8 +84,14 @@ export const mulColumn: Shape<MulColumnLimits, MulColumnQuestion> = {
   count: countQuestions,
   space(limits) {
     const space = mulColumnSpace(limits);
-    return { count: space.count, at: (index) => item(space.at(index)) };
+    return {
+      count: space.count, at: (index) => item(space.at(index)),
+      containsIdentity: identity => mulColumnHas({ ...limits, form: undefined }, identity),
+    };
   },
   contains: (question, limits) => mulColumnHas(limits, question),
-  face: ({ a, b }) => ({ kind: "column", top: String(a), sign: "×", bottom: String(b) }),
+  identity: ({ a, b }) => ({ a, b }),
+  face: ({ a, b, form }) => form === "line"
+    ? { kind: "equation", tokens: [{ text: String(a) }, { text: "×" }, { text: String(b) }, { text: "=" }, { blank: "answer" }] }
+    : { kind: "column", top: String(a), sign: "×", bottom: String(b) },
 };

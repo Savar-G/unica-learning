@@ -6,7 +6,6 @@ import { scanMarkingStore } from "./scan-marking-store";
 
 vi.mock("server-only", () => ({}));
 
-// #868: the store's settle and defer read the answers of `scan_marking_command`. The fake answers what the test sets.
 const answers: unknown[] = [], calls: { action: string; data: Record<string, unknown> }[] = [];
 const db = createClient<Database>("https://marking-store.example.test", "synthetic-service-key", {
   auth: { persistSession: false, autoRefreshToken: false },
@@ -27,10 +26,8 @@ it("settle is true only when the database answered that it recorded the dispatch
   answers.push("clean");
   expect(await store.settle("d1", null, rateLimit)).toBe(true);
   expect(calls[0].data).toMatchObject({ cost: null, failure: "rate-limit", status: 429, body: rateLimit.evidence.body });
-  // The database kept the full hold (it did not accept the body): the dispatch counts.
   answers.push(true);
   expect(await store.settle("d2", null, rateLimit)).toBe(false);
-  // A cost is never sent as clean, and an unknown failure sends nothing but the cost.
   answers.push(true, true);
   expect(await store.settle("d3", 2_000, rateLimit)).toBe(false);
   expect(await store.settle("d4", null, null)).toBe(false);
@@ -47,7 +44,6 @@ it("defer passes on the database's answer and throws (and logs) on any other ans
     await expect(store.defer(ref, "token")).rejects.toThrow("marking_defer");
   }
   expect(log).toHaveBeenCalledTimes(4);
-  // Counts only: no family, photo or token in the log.
   expect(JSON.stringify(log.mock.calls)).not.toContain(ref.photo);
 });
 
@@ -162,7 +158,6 @@ it("binds v2 answers by geometry: each area inside its own question, parts in th
     { number: 2, parts: single, slot: slot(100), printed: [{ id: "answer", box: box(10, 110) }] },
   ];
   expect(await bind(good)).toMatchObject([{ v2: { parts: division } }, { v2: { parts: single } }]);
-  // A remainder on the next line of its question still comes after its quotient; a small snap inside the question binds.
   expect(await one(division, [{ id: "quotient", box: box(10, 25) }, { id: "remainder", box: { x: 10, y: 57, width: 30, height: 20 } }])).not.toBeNull();
   expect(await bind([{ ...good[0], placed: [{ id: "quotient", box: box(14, 33) }, { id: "remainder", box: box(57, 28) }] }, good[1]])).not.toBeNull();
   const places: Part[] = ["thousands", "hundreds", "tens", "ones"].map((name, n) => ({ name, kind: "digit", value: String(n) }));
@@ -226,7 +221,6 @@ it("binds a line drawing only to its own printed grid and the key computed from 
   }
   expect(await bind([answer, drawing])).toMatchObject([{ v2: { parts: [{ name: "answer" }], drawing: { box: grid, graph, visible: true } } }]);
   expect(await bind([answer, drawing], { inPhoto: false })).toMatchObject([{ v2: { drawing: { visible: false } } }]);
-  // A book printed before line drawings binds exactly as before.
   const [legacy] = (await bind([answer]))!;
   expect(legacy.v2).not.toHaveProperty("drawing");
   expect(legacy).not.toHaveProperty("drawingInPhoto");

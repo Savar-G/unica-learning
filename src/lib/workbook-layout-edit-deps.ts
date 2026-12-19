@@ -9,7 +9,6 @@ import { fixedTemplateFonts } from "@/lib/workbook-template-fonts";
 import { chromiumPrintEngine } from "@/lib/print-engine-chromium";
 import type { RunPlace } from "@/lib/workbook-job-deps";
 
-/** This module never constructs an AI client. API fallback cannot participate in a layout-only batch. */
 export async function runWorkbookLayoutEditWith(db: SupabaseClient<Database>, id: string, place: RunPlace) {
   if (!place.subscription) return "not-claimed";
   const files = workbookEditRendering(db, workbookTemplate(await fixedTemplateFonts()), chromiumPrintEngine());

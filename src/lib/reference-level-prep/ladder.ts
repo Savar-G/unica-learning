@@ -16,7 +16,6 @@ import {
 } from "./types";
 
 const MAX_TEXT = 600;
-// The last sheets of a topic are its word sheets: sheet 10, or sheets 9 and 10.
 const LAST_SHEET = SHEETS_PER_TOPIC;
 const FIRST_POSSIBLE_WORD_SHEET = SHEETS_PER_TOPIC - 1;
 
@@ -24,7 +23,6 @@ export function unicaPageOf(topic: number, sheet: number, side: Side): number {
   return (topic - 1) * PAGES_PER_TOPIC + (sheet - 1) * 2 + (side === "a" ? 1 : 2);
 }
 
-// The reference page at the same place of the topic: sheet 1 of the topic is its first reference sheet.
 export function referenceRefOf(map: TopicMap, entry: TopicMapEntry, sheet: number, side: Side): string {
   return `${map.source}:${map.level}:${entry.referenceSheets[0] + sheet - 1}${side}`;
 }
@@ -39,7 +37,6 @@ const isText = (value: unknown): value is string =>
   typeof value === "string" && value.trim() !== "" && value.length <= MAX_TEXT && !/[\p{C}\p{Zl}\p{Zp}]/u.test(value);
 const oneOf = <T extends string>(list: readonly T[], value: unknown): value is T => (list as readonly unknown[]).includes(value);
 
-// Matches an un-negated pattern: skips a match when immediately preceded by a negation word in the same clause.
 function matchesUnnegated(text: string, pattern: RegExp): boolean {
   const flags = pattern.flags.includes("g") ? pattern.flags : `${pattern.flags}g`;
   const re = new RegExp(pattern.source, flags);
@@ -60,7 +57,6 @@ const BOTTOM_REVIEW_RE = /\breview\b[^.]*(?<!\b(?:never|not)\s)\b(?:at\s+the\s+b
 const ADD_SCAFFOLD_RE = /\b(?:add|keep|give|show|include)\s+(?:the\s+)?(?:opening\s+)?(?:guides?|scaffolds?|answer\s+boxes|equation\s+frames?)\b/i;
 const EASIER_SIDE_RE = /\b(?:easier\s+than\s+(?:its\s+)?front|easier\s+than\s+(?:sheet\s+)?\d+a|make\s+(?:the\s+)?(?:side|page)\s+easier|only\s+easier|drop(?:s|ping)?\s+to\s+easier|easier\s+problem(?:s)?\b(?![^.]*\b(?:first|at\s+the\s+top|then|before|after)\b))/i;
 
-// Checks that the human-readable instructions agree with the structured page rules.
 function proseProblems(line: LadderLine, photographed: boolean, fail: (message: string) => void): void {
   if (matchesUnnegated(line.step, CROSS_TOPIC_RE)) {
     fail("step text calls for another topic, which contradicts sameTopicOnly: true");
@@ -81,7 +77,6 @@ function proseProblems(line: LadderLine, photographed: boolean, fail: (message: 
   }
 }
 
-// The form of one line. Rules that need the topic map come after.
 function shapeProblems(value: unknown, at: string): string[] {
   if (!isPlainObject(value)) return [`${at}: must be a ladder line`];
   const errors: Array<{ path: string; message: string }> = [];
@@ -143,7 +138,6 @@ function lineProblems(line: LadderLine, at: string, map: TopicMap, entry: TopicM
 
 export type LadderCheck = { ok: true; ladder: Ladder } | { ok: false; problems: string[] };
 
-// Every rule of the ladders of one level: twenty topics, ten sheets each, a front and a back of each sheet.
 export function checkLadder(value: unknown, map: TopicMap): LadderCheck {
   if (!isPlainObject(value) || value.kind !== "level_ladder") return { ok: false, problems: ['the ladder file must be an object with kind "level_ladder"'] };
   const problems: string[] = [];

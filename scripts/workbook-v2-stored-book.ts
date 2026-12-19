@@ -1,5 +1,3 @@
-// A published v2 book from Supabase: its saved input from Storage and what made it, for a replay or a bug fixture.
-// Needs SUPABASE_URL (or NEXT_PUBLIC_SUPABASE_URL) and SUPABASE_SECRET_KEY.
 import { createClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database";
 import type { ReplayExpected } from "@/lib/workbook-v2-publish/replay";

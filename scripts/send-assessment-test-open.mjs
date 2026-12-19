@@ -1,4 +1,3 @@
-// Manual launch command. Run with --send --live-grade-8-passed --chief-go only after the production walkthrough and GO.
 import { mkdtemp, rm } from "node:fs/promises";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -16,7 +15,7 @@ async function main() {
   }
   if (!process.env.ASSESSMENT_TEST_OPEN_DATABASE_URL) throw new Error("Set ASSESSMENT_TEST_OPEN_DATABASE_URL.");
 
-  // This is an operator process, so the server-only marker is an empty import here.
+  // External (Next.js server-only): throws outside React Server Components; alias to its empty module in Node CLI bundles.
   const dir = await mkdtemp(resolve("node_modules/.assessment-test-open-"));
   try {
     const output = resolve(dir, "sender.mjs");
@@ -35,7 +34,6 @@ async function main() {
     const problem = api.emailConfigProblem();
     if (problem) throw new Error(problem);
     const origin = `https://${api.WEBSITE}`;
-    // Cross-check the deployed range with read-only requests. The operator still attests to the full live Grade 8 check.
     for (const grade of [7, 8, 9]) {
       const response = await fetch(`${origin}/start/test?waitlist-grade=${grade}`, {
         redirect: "error", cache: "no-store", signal: AbortSignal.timeout(10_000),
@@ -63,7 +61,6 @@ async function main() {
           ...email, to: row.email, sender: { to: "parent", from: "results-founders" },
         }, { transport });
         counts[result.status]++;
-        // A provider problem may affect the rest of the batch. Leave remaining rows available for a later operator run.
         if (result.status === "refused" || result.status === "unknown") break;
       }
       console.log(JSON.stringify(counts));
@@ -77,7 +74,6 @@ async function main() {
 }
 
 main().catch((error) => {
-  // Never echo SQL/transport details, which could include waitlist addresses or credentials.
   console.error(error instanceof Error && /^(Requires |Set ASSESSMENT_|RESEND_API_KEY is not set$|EMAIL_FROM is not set$|Production start page did not confirm )/.test(error.message)
     ? error.message : "Assessment opening email command stopped. Check configuration, network access, and the claims ledger before retrying.");
   process.exitCode = 1;

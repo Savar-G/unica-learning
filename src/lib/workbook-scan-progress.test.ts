@@ -26,7 +26,6 @@ function book(number = 1): ScanProgressBook {
     manifest: { version: 1, curriculum: { key: "bc", version: "frozen" }, snapshotDay: 7, testWorkbook: false, levelTest: null,
       days: Array.from({ length: 10 }, (_, i) => ({ day: i + 1, pages: i === 6 ? [7, 70] : [i + 1] })) } };
 }
-/** A book shorter than 7 days, one page a day: its snapshot day is its last day. */
 function shortBook(days: number): ScanProgressBook {
   const b = book();
   b.pages = b.pages.filter((p) => p.number <= days || p.questions.length === 0);
@@ -81,7 +80,6 @@ describe("frozen printed-day progress", () => {
     const changes: Partial<AcceptedScanReceipt>[] = [{ parentId: "other" }, { childId: "sibling" }, { workbookId: "other" },
       { printedRevision: "b".repeat(28) }, { pageId: "absent" }, { photoRevision: "" }, { acceptedAt: "invalid" }, { acceptedAt: "2099-01-01" }];
     const receipts = changes.map((c, i) => ({ ...r, ...c, id: `bad-${i}` }));
-    // A foreign runtime state must not count, even if a transport wrongly types it as accepted.
     receipts.push({ ...r, id: "s1", status: "saved" as AcceptedScanReceipt["status"] });
     expect(project(b, receipts)).toMatchObject({ acceptedPageCount: 0, lastQualifyingScanAt: null, day7Ready: false });
   });

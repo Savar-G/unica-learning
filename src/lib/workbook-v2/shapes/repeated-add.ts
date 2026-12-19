@@ -1,4 +1,3 @@
-// Repeated addition on one line: 4 + 4 + 4 =. Its steps are the running sums and the times sentence of the same sum.
 import type { Step } from "../contract";
 import { readLimitFields, readLimitsThat, wholeNumber, type Item, type Range, type Shape } from "./shape";
 import { smallSpace } from "./small-space";
@@ -27,7 +26,6 @@ export const repeatedAdd: Shape<RepeatedAddLimits, RepeatedAddQuestion> = {
   version: 1,
   answerKind: "whole-number",
   readLimits: (raw) => readLimitsThat<RepeatedAddLimits>(readLimitFields(raw, BOUNDS, {}), (l) => list(l).length),
-  // More numbers are harder, then a larger number. A longer line is wider than any number in a shorter one.
   ...smallSpace({ list, item, difficulty: ({ number, count }) => count * 11 + number, form: (q) => String(q.count), width: (q) => q.count * 10 + String(q.number * q.count).length }),
   answer,
   solveAgain(rows) {

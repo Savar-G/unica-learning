@@ -1,9 +1,3 @@
-/**
- * Static SQL migration guardrails (supabase/migrations/LOCK_ORDER.md).
- * Runs in scripts/repo-guard.mjs to catch Postgres lock-order inversions,
- * unbounded ALTER TABLE locks, missing SECURITY DEFINER search_path, and live-RPC
- * backward-compatibility oversights BEFORE the first review round.
- */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { baseRevision, migrationContext, verifyRpc } from "./rpc-compat.mjs";
@@ -13,7 +7,6 @@ import { statements, unboundedAlters } from "./sql-statements.mjs";
 
 const LOCK_DOC = "supabase/migrations/LOCK_ORDER.md";
 
-/** Strip `--` and block SQL comments while preserving line count and structure. */
 export function stripSqlComments(sql) {
   return sql
     .replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, " "))
@@ -41,17 +34,11 @@ const LOCK_DETECTORS = [
   { rank: 6, label: "children", re: new RegExp(`\\bfrom\\s+(?:public\\.)?children\\b[\\s\\S]*?${FOR_LOCK}`, "i") },
 ];
 
-/**
- * Checks ascending lock acquisition order inside one PL/pgSQL function body.
- * Tracks IF / ELSIF / ELSE / END IF branches and early RETURNs to avoid disjoint-branch false positives.
- */
 export function findLockOrderViolation(cleanBody) {
   const stmts = cleanBody.split(";").map((s) => s.trim()).filter(Boolean);
-  // Each frame: { baseRank, baseLabel, curRank, curLabel, exitRank, exitLabel, branchEnded }
   const stack = [{ baseRank: 0, baseLabel: "", curRank: 0, curLabel: "", exitRank: 0, exitLabel: "", branchEnded: false }];
 
   for (const stmt of stmts) {
-    // Handle control-flow keywords at statement start (or after BEGIN/THEN).
     const trimmed = stmt.replace(/^(?:begin|loop)\b\s*/i, "");
 
     if (/^end\s+if\b/i.test(trimmed)) {
@@ -75,14 +62,12 @@ export function findLockOrderViolation(cleanBody) {
           frame.exitRank = frame.curRank;
           frame.exitLabel = frame.curLabel;
         }
-        // `else` of `if found` / `if v_has_parent` runs only when no parent row existed.
         const resetToZero = /^else\b/i.test(trimmed) && frame.hasParentCheck;
         frame.curRank = resetToZero ? 0 : frame.baseRank;
         frame.curLabel = resetToZero ? "" : frame.baseLabel;
         frame.branchEnded = false;
       }
     } else {
-      // A single semicolon-delimited chunk may open nested `IF ... THEN` headers (e.g. `if not v_has_parent then if ... then`).
       const ifHeaders = [...trimmed.matchAll(/\bif\b([\s\S]*?)\bthen\b/gi)];
       for (const h of ifHeaders) {
         const parent = stack[stack.length - 1];
@@ -102,7 +87,6 @@ export function findLockOrderViolation(cleanBody) {
     }
 
     const top = stack[stack.length - 1];
-    // Evaluate lock hits in this statement (in order of appearance).
     const hits = [];
     for (const det of LOCK_DETECTORS) {
       const m = det.re.exec(stmt);
@@ -126,7 +110,6 @@ export function findLockOrderViolation(cleanBody) {
   return null;
 }
 
-/** Checks one SQL migration file and returns violations. */
 export function checkMigrationSql(relFile, rawSql, calledRpcs = new Set(), { historic = false, compatible } = {}) {
   const violations = [];
   let batch;
@@ -202,16 +185,11 @@ export function checkMigrationSql(relFile, rawSql, calledRpcs = new Set(), { his
   return violations;
 }
 
-/** Returns the 14-digit timestamp prefix of a migration filename, or null for legacy names. */
 function migrationTimestamp(filename) {
   const m = /^(\d{14})_/.exec(filename);
   return m ? m[1] : null;
 }
 
-/**
- * Checks every SQL migration whose 14-digit UTC timestamp is newer than `baseline.migrationSqlEnforceAfter`.
- * Historical migrations before the cutoff are never rewritten; every new migration is strictly enforced.
- */
 export function checkMigrations(rootDir, baseline, srcFiles) {
   const migDir = join(rootDir, "supabase/migrations");
   if (!existsSync(migDir)) return { violations: [], tightenable: [] };
@@ -237,7 +215,6 @@ export function checkMigrations(rootDir, baseline, srcFiles) {
     const rel = "supabase/migrations/" + file;
     const raw = readFileSync(join(migDir, file), "utf8");
     if (historic) {
-      // Existing batches were applied in an implicit transaction and used file-wide notes.
       violations.push(...checkMigrationSql(rel, raw, new Set(), { historic }));
       continue;
     }

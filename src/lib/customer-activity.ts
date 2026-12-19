@@ -5,7 +5,7 @@ import type { WorkbookScanProgress } from "@/lib/workbook-scan-progress";
 export const ACTIVITY_EVENTS = ["page_visit", "scanner_opened", "maya_chat_attempt", "maya_voice_attempt"] as const;
 export const CUSTOMER_ACTIVITY_KINDS = [...ACTIVITY_EVENTS, "contact_note", "plan_confirmation"] as const;
 export const ACTIVITY_PAGES = ["home", "workbooks", "progress", "billing", "assessment", "report", "scanner", "desk", "feedback", "goals"] as const;
-export const ACTIVITY_CONSENT_COOKIE = "unica_activity_consent";
+export { ACTIVITY_CONSENT_COOKIE } from "@/lib/consent";
 export type ActivityEvent = typeof ACTIVITY_EVENTS[number];
 export type ActivityPage = typeof ACTIVITY_PAGES[number];
 export interface ActivityInput { event: ActivityEvent; page: ActivityPage; request: string; child: string | null; book: string | null }
@@ -65,7 +65,6 @@ export function progressSummary(progress: Extract<WorkbookScanProgress, { status
     markedPages: days.some(d => d.marked === null) ? null : days.reduce((n, d) => n + (d.marked ?? 0), 0),
     requiredPages: days.reduce((n, d) => n + d.required, 0) };
 }
-/** Qualifying product work only. Visits, notes, retries and emails are not inputs. */
 export function inactivity(delivered: string | null, work: string | null, zone: FamilyZone, now: number, finished = false) {
   if (!delivered || !Number.isFinite(Date.parse(delivered)) || Date.parse(delivered) > now) return { state: "unknown" as const, due: null };
   if (finished) return { state: "finished" as const, due: null };

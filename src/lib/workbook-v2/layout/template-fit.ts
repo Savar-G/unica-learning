@@ -1,5 +1,4 @@
-// Whether a question fits a place of a template: its texts and blanks against the cells and areas of the place.
-import { WORKING_MIXED, isStoryPairTemplate, isSystemTemplate, WORKED_SYSTEMS, isFactoringGuide, FULL_WIDTH_WIDE_ANSWER, answerLine, BRACKET_SIGN, pairedDivisionTemplate, faceTokenText, tokenText, type Answer, type Face, type FaceToken } from "../contract";
+import { templateFamily, WORKING_MIXED, isStoryPairTemplate, isSystemTemplate, WORKED_SYSTEMS, isFactoringGuide, FULL_WIDTH_WIDE_ANSWER, answerLine, BRACKET_SIGN, pairedDivisionTemplate, faceTokenText, tokenText, type Answer, type Face, type FaceToken } from "../contract";
 import { divisionContinuationTokensFit } from "./division-continuations";
 import { bookGuidedPlace } from "./book-guided-fraction";
 import { guidedFractionPlace, isBookFractionTemplate } from "./guided-fraction";
@@ -17,7 +16,6 @@ import { worksheetMathWidth } from "./worksheet-math-ink";
 import { runCells } from "./text-run";
 import { bookEquationOf, bookEquationRails, bookLinePlace } from "./book-equation";
 
-/** The cells of the form of a place that has a text cell for each text of the question, and an area for each blank. */
 export function cellsFor({ forms, from }: TokenPlace, tokens: readonly FaceToken[]): TokenCell[] | null {
   for (const form of forms) {
     const cells = from === "first" ? form.slice(0, tokens.length) : form.slice(Math.max(0, form.length - tokens.length));
@@ -28,7 +26,6 @@ export function cellsFor({ forms, from }: TokenPlace, tokens: readonly FaceToken
 
 const isAt = (cell: TokenCell, token: FaceToken): boolean => ("blank" in token ? cell.area : cell.text) !== null;
 
-/** The tokens of a face: of its line, of what stands above its bracket, or its prompt and each label with its blank. A stack has none. */
 export function tokensOf(face: Face): readonly FaceToken[] {
   if (face.kind === "story") return [{ text: face.tokens.map(tokenText).join(" ") }, ...(face.unit === undefined ? [] : [{ text: face.unit }]), { blank: face.blank }];
   if (face.kind === "figure") return [...face.figure.parts.map((text) => ({ text })), { text: face.figure.totalLabel }, { text: face.prompt }, { blank: face.blank }];
@@ -36,7 +33,6 @@ export function tokensOf(face: Face): readonly FaceToken[] {
   return face.kind === "column" ? [] : face.kind === "bracket" ? face.above : face.tokens;
 }
 
-/** Whether a place has a text cell for each text of the question, and an area for each blank. */
 function hasCells(place: ItemPlace, face: Face): boolean {
   const tokens = tokensOf(face);
   if (face.kind === "column") return "topCells" in place;
@@ -47,7 +43,6 @@ function hasCells(place: ItemPlace, face: Face): boolean {
   return "forms" in place && cellsFor(place, tokens) !== null;
 }
 
-/** A question with its answer, as a problem shows it. */
 export function questionText(face: Face, answer: Answer): string {
   if (face.kind === "column") return `${face.top} ${face.sign} ${face.bottom} = ${answerLine(answer)}`;
   const value = (blank: string) => answer.parts.find((p) => p.name === blank)?.value ?? "?";
@@ -55,16 +50,19 @@ export function questionText(face: Face, answer: Answer): string {
   return face.kind === "bracket" ? `${face.outside}${BRACKET_SIGN}${face.inside} = ${tokens}` : tokens;
 }
 
-/** Why a question of this size does not fit a template, or null. */
 function needsProblem(id: string, holds: Needs, needs: Needs): string | null {
   const name = Object.keys(needs).find((n) => !(needs[n] <= holds[n]));
   return name === undefined ? null : `needs ${needs[name]} ${name} and the template "${id}" has ${holds[name]}`;
 }
 
-/** Why a question does not fit one place of a template, or null. */
 export function placeProblem(template: PageTemplate, base: ItemPlace, face: Face, answer: Answer, number?: number): string | null {
   const place = placeForFace(base, face);
   if (!template.faces.includes(face.kind)) return `is ${face.kind === "equation" ? "an" : "a"} ${face.kind} question and the template "${template.id}" has no place for one`;
+  if (templateFamily(template.id) === "mixed-products") {
+    const sign = face.kind === "equation" ? face.tokens[1] : undefined;
+    const product = face.kind === "column" ? face.sign === "×" : sign && "text" in sign && sign.text === "×";
+    if (!product) return "needs a multiplication question";
+  }
   const digits = template.id === STACKED_REWRITE_TEMPLATE && "rewrite" in place ? place.maxNumeratorDigits : undefined;
   const holds = digits === undefined ? template.holds : { ...template.holds, "characters in an answer": digits };
   const problem = needsProblem(template.id, holds, needsOf(face, answer, holds));
@@ -123,13 +121,11 @@ export function placeProblem(template: PageTemplate, base: ItemPlace, face: Face
   return hasCells(place, face) && divisionContinuationTokensFit(template.id, face) ? null : `has its blanks where the template "${template.id}" has no answer area`;
 }
 
-/** Each face in a mixed working side uses only places built for that geometry. */
 export function matchesWorkingPlace(place: ItemPlace, face: Face): boolean {
   if (face.kind === "column") return "topCells" in place;
   return rewriteTerms(face)?.length === 3 ? "rewrite" in place : "forms" in place;
 }
 
-/** Why a question does not fit some place of a template, on any side, or null. */
 export function fitProblem(template: PageTemplate, face: Face, answer: Answer, places = [...template.sides.front.places, ...template.sides.back.places]): string | null {
   const candidates = template.id === WORKING_MIXED ? places.filter(place => matchesWorkingPlace(place, face)) : places;
   for (const place of candidates) {

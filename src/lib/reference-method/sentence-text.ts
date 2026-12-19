@@ -5,9 +5,6 @@ import { pageRefOf } from "./identity";
 import { holdsSentinel } from "./trusted";
 import type { MethodKey } from "./types";
 
-// The syntax of a summary sentence: a page is [51a], math is between backticks, and the rest is plain
-// words with no number. Nothing is guessed: a text in another form is refused.
-
 const TOKEN_RE = /\[([^[\]`]*)\]|`([^[\]`]*)`/g;
 const PAGE_RE = /^([1-9]\d*)([a-z])$/;
 const BEFORE_TOKEN_RE = /(?:^|[\s("\u201C])$/;
@@ -21,7 +18,6 @@ const PLACE_BEFORE_MATH_RE = new RegExp(`${PLACE_WORD}$`, "i");
 const PLACE_NUMBER_RE = new RegExp(String.raw`${PLACE_WORD}(?:one|zero)\b`, "i");
 
 export interface SentenceText {
-  // In the order of the text. A page is its source_ref.
   pages: string[];
   math: string[];
   errors: string[];
@@ -65,7 +61,6 @@ function checkWords(words: string, fail: (message: string) => void): void {
   if (PLACE_NUMBER_RE.test(words)) fail("no page, sheet or question may be followed by a number");
 }
 
-// The sentence for a person: pages with their level, and math without its marks.
 export function plainSentence(text: string, key: MethodKey): string {
   return text.replace(TOKEN_RE, (_token, page: string | undefined, math: string | undefined) =>
     page === undefined ? (math ?? "") : `${key.level}:${page}`,
@@ -73,8 +68,6 @@ export function plainSentence(text: string, key: MethodKey): string {
 }
 
 const OP_SIGNS: Record<ArithOp, string> = { add: "+", sub: "-", mul: "\u00D7", div: "\u00F7" };
-// The fields of a record that hold text that the page prints. Not notes or descriptions by a reader,
-// not question numbers, not the title, and not an answer that code or a reader gave.
 const PRINTED_FIELDS = new Set(["instruction", "printed", "cue", "label", "text", "caption", "template", "shown_answer"]);
 
 function expressionTexts(expr: Expr): string[] {
@@ -90,7 +83,6 @@ function expressionTexts(expr: Expr): string[] {
     case "chain":
       return [list(expr.terms, ", ")];
     case "word":
-      // Its expression is what a reader made of the story. The page prints only the story.
       return [expr.text];
     case "notation":
       return [expr.latex];
@@ -99,7 +91,6 @@ function expressionTexts(expr: Expr): string[] {
   }
 }
 
-// What a page prints, from the trusted view of its record (trusted.ts).
 export function printedTexts(view: unknown): string[] {
   if (Array.isArray(view)) return view.flatMap(printedTexts);
   if (!isPlainObject(view)) return [];
@@ -111,8 +102,6 @@ export function printedTexts(view: unknown): string[] {
   });
 }
 
-// True when the fragment is a whole printed text, or whole sides of its equals signs, after the kit's
-// notation normaliser. A part of an expression is never enough: 12 is not in 23 - 12, and 3/4 is not 4/3.
 export function isPrinted(math: string, texts: readonly string[]): boolean {
   const sides = `=${normalizeNotationText(math).replace(/=$/, "")}=`;
   return sides !== "==" && texts.some((text) => `=${normalizeNotationText(text)}=`.includes(sides));

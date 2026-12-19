@@ -8,7 +8,6 @@ import { build } from "esbuild";
 import { fileURLToPath } from "node:url";
 
 it("bundles the standalone worker without cookie-based auth or next/headers", async () => {
-  // Match scripts/workbook-worker.mjs. Build only: never start the worker or read a live row.
   const result = await build({
     absWorkingDir: fileURLToPath(new URL("../../", import.meta.url)),
     entryPoints: ["scripts/workbook-worker.ts"], outfile: "worker.mjs",

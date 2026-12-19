@@ -5,11 +5,10 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { sha256 } from "../hash";
 import { quickAssets, skipTypstTests, testFiles } from "../testing/typst";
 import { TYPE_ROLES } from "../type-roles";
-import { COVER_PAGE_COUNT, COVER_ROLES, LIGHT_DIGITS, PLAN_BOX, coverFitProblems, coverTexts, digitInk, linesOf, missingLetterProblems, openCoverRenderer, planLayout, type CoverModel } from "./cover";
+import { BREAK_AFTER, COVER_PAGE_COUNT, COVER_ROLES, LIGHT_DIGITS, PLAN_BOX, coverFitProblems, coverTexts, digitInk, linesOf, missingLetterProblems, openCoverRenderer, planLayout, type CoverModel } from "./cover";
 import { fontLetters } from "./font-letters";
 import { COVER_FONTS, PINS } from "./pins";
 
-/** The advance and ink edges of a letter of a TrueType font, read from its cmap (format 4), hmtx, loca and glyf tables. */
 function glyphOf(file: string, letter: string): [advance: number, left: number, right: number] {
   const bytes = readFileSync(file);
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
@@ -77,7 +76,6 @@ describe("the yellow line under the digits", () => {
 
   it("is as wide as the ink of the digits, from the ink of the first", () => {
     const { size, tracking } = TYPE_ROLES[COVER_ROLES.headline];
-    // FigJam "C5-final": the line under the "3" at 120 px is 60.6 px wide.
     expect(digitInk("3").width / 0.75).toBeCloseTo(60.6, 1);
     expect(digitInk("3").left).toBeCloseTo((53 / 1000) * size, 6);
     expect(digitInk("12").width).toBeCloseTo(((373 + 555 - 43) / 1000) * size + tracking, 6);
@@ -102,7 +100,6 @@ describe("the layout of the plan", () => {
     expect(linesOf("3-1 · Number facts, 3-2 · Dividing in brackets, 3-3 · Multiplying 2 digits by 1 digit", COVER_ROLES.cell, 0.75 * PLAN_BOX.topicWidth)).toBe(2);
     expect(linesOf("41–48, 13–14", COVER_ROLES.pages, 0.75 * PLAN_BOX.pagesWidth)).toBe(2);
     expect(linesOf("115–116", COVER_ROLES.pages, 0.75 * PLAN_BOX.pagesWidth)).toBe(1);
-    // A run of 4-digit pages is wider than the column and breaks after its dash, as Typst breaks it.
     expect(linesOf("1001–1012", COVER_ROLES.pages, 0.75 * PLAN_BOX.pagesWidth)).toBe(2);
   });
 
@@ -139,6 +136,11 @@ describe("the cover drawing file", () => {
     expect(styles.filter((s) => !/^(font|weight): (style|font)\.(family|weight)$|^(size|tracking): points\(style\.(size|tracking)\)$|^(size|tracking): role\.(size|tracking)\)?$/.test(s))).toEqual([]);
     expect(styles).toContain("size: points(style.size)");
     expect(source).toMatch(/#let role\(key\) = style-of\(model\.roles\.at\(key\)\)/);
+  });
+
+  it("keeps cover.typ line-break regex in sync with BREAK_AFTER", () => {
+    const source = readFileSync(join(testFiles().fontsDir, "..", "cover.typ"), "utf8");
+    expect(source).toContain(`regex(${JSON.stringify(BREAK_AFTER.source)})`);
   });
 });
 
@@ -179,7 +181,6 @@ describe.skipIf(skipTypstTests())("a cover drawn by Typst", () => {
   it("draws one image a page", async () => {
     const images = await (await renderer()).images(model());
     expect(images).toHaveLength(COVER_PAGE_COUNT);
-    // US Letter at 150 pixels an inch.
     for (const png of images) expect([Buffer.from(png).readUInt32BE(16), Buffer.from(png).readUInt32BE(20)]).toEqual([1275, 1650]);
   }, 60_000);
 });

@@ -1,23 +1,14 @@
-// The reminder emails (#73, D-085, D-102): "start your test", the last start reminder, "continue your test" and
-// "come back". Pure: the reminder job (src/lib/reminders.ts) sends them through the parent email delivery module (#152).
-// Every parent email uses the shared founders' format: a greeting, one or two short paragraphs, one button, and nothing
-// after the button but the sign-off from Cedric and Savar and the compact grey footer (same layout as the results email).
-// CASL: every reminder names the sender, gives the mailing address and the website, and has an unsubscribe link.
 import { familyWhen, familyZone } from "@/lib/family-time";
 import { emailButtonHtml, emailDocument, emailFooterText, emailSignatureText, type EmailFooter } from "@/lib/email-brand";
 import type { ReminderKind } from "@/lib/reminders";
 
 interface Common {
-  /** The parent's name. Blank or null greets with "Hi,". */
   parentName: string | null;
   childName: string;
-  /** Opens the child's start screen, through sign-in when the parent is signed out. */
   url: string;
   unsubscribeUrl: string;
-  /** An older signup's postal code (D-224): familyZone uses it after the saved time zone, before the region and province. Otherwise null. */
   postal: string | null;
   timeZone?: string | null;
-  /** The oldest child's country and subdivision (UNI-346), before the v1 province. */
   country?: string | null;
   subdivision?: string | null;
   province?: string | null;
@@ -30,7 +21,6 @@ export type ReminderEmailInput =
 const ENTITY: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ENTITY[c]);
 
-/** "Hi Priya," from the parent's first name, or "Hi," when the name is blank or unknown. */
 export function reminderGreeting(parentName: string | null | undefined): string {
   const first = parentName?.trim().split(/\s+/)[0];
   return first ? `Hi ${first},` : "Hi,";
@@ -38,7 +28,6 @@ export function reminderGreeting(parentName: string | null | undefined): string 
 
 const SIGN_IN = "You may be asked to sign in first.";
 
-/** What each reminder says: the subject, a line for the inbox preview, the paragraphs above the button and the button. */
 function content(e: ReminderEmailInput): { subject: string; preview: string; paragraphs: string[]; button: string } {
   const name = e.childName;
   switch (e.kind) {
@@ -52,7 +41,6 @@ function content(e: ReminderEmailInput): { subject: string; preview: string; par
         button: `Start ${name}'s test`,
       };
     case "start_followup":
-      // Asks what is in the way, so a parent can reply (D-225). The sign-off names Cedric and Savar.
       return {
         subject: `A quick question about ${name}'s math test`,
         preview: "Is anything getting in the way?",
@@ -89,7 +77,6 @@ function content(e: ReminderEmailInput): { subject: string; preview: string; par
   }
 }
 
-/** One reminder email in the founders' format, with its CASL footer and unsubscribe link. Cedric and Savar sign all four. */
 export function reminderEmail(e: ReminderEmailInput): { subject: string; preview: string; text: string; html: string } {
   const { subject, preview, paragraphs, button } = content(e);
   const greeting = reminderGreeting(e.parentName);

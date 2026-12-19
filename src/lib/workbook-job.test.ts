@@ -19,24 +19,17 @@ import { firstCustomerProfile } from "@/lib/workbook-sample-profiles";
 import { pageGateKey, type PageGateChecker } from "@/lib/workbook-page-gates";
 import { WorkbookAiUnavailable } from "@/lib/workbook-ai-unavailable";
 
-// "Prepare next workbook" (#312) through its public interface: the in-memory runs, drafts and files, the fake AI client
-// with fixed JSON, the fake print engine and the real page templates (#310). The clock is fake: each AI call takes
-// AI_SECONDS of it, so a call's time budget runs out after a known number of pages.
-
 const CHILD = "00000000-0000-4000-8000-0000000000c1";
 const PARENT = "00000000-0000-4000-8000-0000000000f1";
 const ADMIN = { id: "00000000-0000-4000-8000-0000000000ad", email: "admin@example.com" };
 
 
-/** Sound items for every slot asked, in the format its place takes (the dev fake's items). */
 const answer = (r: AiJsonRequest) => fakeWorkbookItems(r);
 
 const child = (over: Partial<ChildInputs> = {}): ChildInputs => ({ parentId: PARENT, name: "Leah", grade: 3, province: "BC", profile: null, workbooks: [], ...over });
 
-/** Each AI call takes this long on the fake clock. */
 const AI_SECONDS = 10;
 const fits: FitCheck = { fits: async () => ({ ok: true }) };
-/** The number of a page request: its day and the slots it asks (a page's first call asks every slot). */
 const pageCalls = (requests: AiJsonRequest[]) => requests.filter((r) => r.name === "workbook_page").length;
 
 function setup(o: {
@@ -53,7 +46,6 @@ function setup(o: {
   const tick = (seconds: number) => { clock = new Date(clock.getTime() + seconds * 1000); };
   const ai = o.ai === undefined ? fakeAiClient({ answer: (r) => { tick(AI_SECONDS); return answer(r); } }) : o.ai;
   const deps: WorkbookJobDeps = {
-    // These recovery cases pin the old policy. The approved-policy case below exercises new frames.
     itemPolicy: o.itemPolicy ?? "legacy",
     runs, drafts, files: o.files ?? files, ai, template: workbookTemplate(), fit: () => fits, engine: fakePrintEngine(),
     solver: o.solver === undefined ? keySolver() : o.solver, ...(o.solveCost ? { solveCost: o.solveCost } : {}), ...(o.pageGates ? { pageGates: o.pageGates } : {}),
@@ -68,7 +60,6 @@ function setup(o: {
   return { runs, drafts, files, deps, ai, tick, now: () => clock };
 }
 
-/** A whole draft for the run's draft key, made by the generator with a store that keeps it local. */
 async function buildDraft(s: ReturnType<typeof setup>, key: string): Promise<GeneratedWorkbook> {
   const plan = planNextWorkbook({ curriculum: curriculumFor("bc")!, grade: 3, profile: null, workbooks: [], number: 1 });
   if (!plan.ok) throw new Error(plan.reason);
@@ -88,7 +79,6 @@ async function started(s: ReturnType<typeof setup>) {
 }
 
 describe("a run", () => {
-  // UNI-383: queued before the newer test placed the child in Level 2.
   it("makes no pages for a child placed in Level 2 since, and none when that cannot be read", async () => {
     const reason = "This child was placed in Level 2. Level 2 workbooks aren't ready yet.";
     const lower = setup();
@@ -169,7 +159,6 @@ describe("a run", () => {
     const [revision] = s.runs.revisions;
     const rendered = revision.rendering!.pages.filter((p) => !p.proof).map((p) => p.number);
     expect(rendered.length).toBeGreaterThan(1);
-    // Only the pages that rendered: a proof page failed already.
     expect(asked).toEqual(rendered);
     const stored = (await s.runs.gates(id)).filter((r) => r.callKey.startsWith("page:"));
     expect(stored.map((r) => r.callKey)).toEqual(rendered.map((n) => `page:${n}`));
@@ -192,7 +181,6 @@ describe("a run", () => {
     expect(await runWorkbookJob(id, s.deps)).toBe("done");
     const pages = s.runs.revisions[0].rendering!.pages.filter((p) => !p.proof);
     expect(pages.length).toBeGreaterThan(10);
-    // Every answer errored: the pass stops after 10 requests, and the rest are skipped.
     expect(asked).toHaveLength(10);
     expect(pages.every((p) => p.layoutGate?.outcome === "unknown")).toBe(true);
     expect(pages.filter((p) => !asked.includes(p.number)).every((p) => p.layoutGate!.reason.includes("not checked"))).toBe(true);
@@ -208,23 +196,19 @@ describe("a run", () => {
     expect(run.donePages).toBe(run.totalPages);
     expect(run.totalPages).toBeGreaterThan(0);
     const draft = (await s.drafts.draft(run.draftId!))!;
-    // The dev fake picks its numbers from what it is asked, so a few of its sums repeat by chance: only those fail.
     const failed = draft.pages.flatMap((p) => p.questions.filter((q) => q.check.status === "failed").map((q) => `${q.place}: ${(q.check as { reason: string }).reason}`));
     expect(failed.filter((r) => !/repeats a question|same sum|same as question|only by one number/.test(r))).toEqual([]);
     expect(failed.length).toBeLessThan(draft.counts.questions * 0.03);
     expect(draft.counts.questions).toBeGreaterThan(0);
-    // The page content the real templates read: the cover prints the child's name.
     expect(draft.pages[0].content).toMatchObject({ kind: "cover", child: "Leah", workbook: 1 });
 
     const [revision] = s.runs.revisions;
     expect(revision).toMatchObject({ draftId: draft.id, revision: 1, kind: "generated" });
-    // Every page has an image: rendered, or a proof image with its failure marked when it did not render.
     const images = revision.rendering!.pages;
     expect(images.map((p) => p.number)).toEqual(draft.pages.map((p) => p.number));
     const failing = new Set(revision.problems.map((p) => p.page));
     for (const p of images) expect(!!p.proof).toBe(failing.has(p.number));
     for (const p of images.filter((x) => x.proof)) expect(p.questions).toEqual([]);
-    // Every image and the PDF are in the family's folder for the draft.
     expect([...s.files.files.keys()].every((p) => p.startsWith(`${PARENT}/${draft.id}/`))).toBe(true);
     for (const p of images) expect(s.files.files.has(p.image.path)).toBe(true);
     if (revision.rendering!.pdfPath) expect(s.files.files.has(revision.rendering!.pdfPath)).toBe(true);
@@ -234,7 +218,6 @@ describe("a run", () => {
   });
 
   it("marks a failed question on a page that fits: the page's image is a proof with the failure (R379-4-1)", async () => {
-    // Slot 1.1 of every page fails the check twice; the fit check passes every page.
     const ai = fakeAiClient({
       answer: (r) => {
         const asked = JSON.parse((r.content[0] as { text: string }).text) as { slots: { slot: string; skills: string[] }[] };
@@ -316,7 +299,6 @@ describe("a run", () => {
   });
 
   it("stores every solve check with its cost and verdict; a question the reader answers another way fails with both answers (#380)", async () => {
-    // The reader answers one more than the key for every printed question with "now" in it (the stories).
     const misreads: Solver = {
       model: "reader",
       solve: async (request) => ({
@@ -334,12 +316,10 @@ describe("a run", () => {
     expect(disagreed.length).toBeGreaterThan(0);
     expect(disagreed[0].log.verdict).toMatchObject({ status: "disagreed", reason: expect.stringContaining("the key says") });
     expect(JSON.parse(disagreed[0].log.answers)).toMatchObject({ answers: expect.any(Array) });
-    // A story the reader still answers another way after its redo fails, with what the reader answered and the key.
     const draft = (await s.drafts.draft((await s.runs.run(id))!.draftId!))!;
     const failed = draft.pages.flatMap((p) => p.questions).filter((q) => q.check.status === "failed" && /the solve check/.test(q.check.reason));
     expect(failed.length).toBeGreaterThan(0);
     expect((failed[0].check as { reason: string }).reason).toMatch(/a reader of the printed text answers "\d+", the key says "\d+"/);
-    // Each failed question's checks are stored under its package id.
     expect(solves.some((x) => x.questionId === failed[0].package!.id && x.verdict === "disagreed")).toBe(true);
   });
 
@@ -391,7 +371,6 @@ describe("a run", () => {
 describe("the time limit", () => {
   it("hands the run on near its budget, and the next call writes only the pages that are missing", async () => {
     const handed: string[] = [];
-    // A budget that lets the first call start a few rounds of pages: each page's call takes AI_SECONDS.
     const s = setup({ budgetMs: 150_000 + 3 * AI_SECONDS * 1000, handOff: async (id) => { handed.push(id); } });
     const id = await started(s);
     expect(await runWorkbookJob(id, s.deps)).toBe("handed-on");
@@ -403,12 +382,10 @@ describe("the time limit", () => {
     expect(kept).toBeLessThan(after1.totalPages!);
     expect(pageCalls((s.ai as ReturnType<typeof fakeAiClient>).requests)).toBe(kept);
 
-    // The next call: the resume route takes the run up again with the whole budget.
     const next = { ...s.deps, budgetMs: 1e9 };
     expect(await runWorkbookJob(id, next, { resume: true })).toBe("done");
     const run = (await s.runs.run(id))!;
     expect(run).toMatchObject({ status: "done", resumes: 1, donePages: run.totalPages });
-    // Every day page was written once: none of the kept pages again.
     expect(pageCalls((s.ai as ReturnType<typeof fakeAiClient>).requests)).toBe(run.totalPages);
     expect(s.drafts.drafts.size).toBe(1);
     expect(s.runs.audit.map((a) => a.action)).toEqual(["run-started", "run-resumed", "draft-stored"]);
@@ -419,7 +396,6 @@ describe("the time limit", () => {
     const id = await started(s);
     expect(await runWorkbookJob(id, s.deps)).toBe("handed-on");
     const kept = s.runs.pageStore.get(id)!.size;
-    // Within 2 minutes the hand-over may still arrive: the run is busy.
     expect(await startWorkbookRun(s.runs, CHILD, ADMIN)).toEqual({ status: "busy", runId: id });
     s.tick(121);
     expect(await startWorkbookRun(s.runs, CHILD, ADMIN)).toEqual({ status: "stalled", runId: id });
@@ -476,7 +452,6 @@ describe("stale runs", () => {
     const box: { s?: ReturnType<typeof setup> } = {};
     let late: Promise<string> | null = null;
     let id = "";
-    // The first call goes quiet past the stale time while it writes; a new call takes the run up and finishes it.
     const slow = fakeAiClient({
       answer: async (r) => {
         if (late === null && slow.requests.length === 6) {
@@ -495,26 +470,21 @@ describe("stale runs", () => {
     expect(await late).toBe("done");
     const run = (await s.runs.run(id))!;
     expect(run).toMatchObject({ status: "done", resumes: 1, draftId: run.draftKey });
-    // One draft and one revision: the late call stored no draft, no revision and no files of its own.
     expect(s.drafts.drafts.size).toBe(1);
     expect(s.runs.revisions).toHaveLength(1);
     const images = new Set(s.runs.revisions[0].rendering!.pages.map((p) => p.image.path));
     const pdf = s.runs.revisions[0].rendering!.pdfPath;
     expect([...s.files.files.keys()].every((p) => images.has(p) || p === pdf)).toBe(true);
-    // The stored pages are the newer call's and the ones the first call finished before it was taken up.
     expect(kept()).toBe(run.totalPages);
-    // The late call wrote no page after the takeover: its page calls stopped.
     expect(slow.requests.length).toBeLessThanOrEqual(6 + 4);
   });
 
   it("stores a draft only while the caller holds the run, checked and inserted in one step (R379-1)", async () => {
     const s = setup();
     const id = await started(s);
-    // Call A holds the run, then goes quiet past the stale time; call B takes it up before A's draft insert lands.
     const first = (await s.runs.claim(id, "lease-a"))!;
     s.tick(STALE_SECONDS + 1);
     expect(await s.runs.resume(id, "lease-b", STALE_SECONDS)).not.toBeNull();
-    // A late insert under the old lease stores nothing; the holder's insert stores the draft once.
     const book = await buildDraft(s, first.draftKey);
     expect(await s.runs.saveDraft(id, "lease-a", book)).toBe("lost");
     expect(s.drafts.drafts.size).toBe(0);
@@ -531,7 +501,6 @@ describe("stale runs", () => {
     const slow = fakeAiClient({
       answer: async (r) => {
         inFlight++;
-        // The first calls of the later pages are slow, so they are in flight when the third page's save fails.
         const page = (JSON.parse((r.content[0] as { text: string }).text) as { page?: number; day?: number });
         await new Promise((done) => setTimeout(done, r.name === "workbook_page" && slow.requests.length > 3 ? 25 : 1 + (page.page ?? 0) % 3));
         inFlight--;
@@ -557,30 +526,22 @@ describe("stale runs", () => {
     const id = await started(s);
     expect(await runWorkbookJob(id, s.deps)).toBe("done");
     expect(inFlightAtFailure).toBeGreaterThan(0);
-    // Nothing of the first attempt is still running when it tries again.
     expect(atRetry).toMatchObject({ inFlight: 0, stored: 2 });
     const run = (await s.runs.run(id))!;
     expect(run).toMatchObject({ status: "done", attempts: 2 });
-    // Every page's first call was asked once in all (R379-7-1): the first attempt's calls of the pages after the one
-    // that failed were stored as they came back, and the second attempt replays them instead of asking again.
     expect(atRetry!.calls).toBeGreaterThan(atRetry!.stored + 1);
     expect(pageCalls(slow.requests)).toBe(run.totalPages!);
-    // The draft's day pages are the stored pages.
     const draft = (await s.drafts.draft(run.draftId!))!;
     for (const p of s.runs.pageStore.get(id)!.values()) expect(draft.pages[p.number - 1]).toEqual(p);
   });
 
   it("never asks the AI again for a question when its page save fails after its redo, and the job retries (R379-2-1)", async () => {
-    // Slot 1.1 of every page fails the check, so each page uses its second attempt on it (the redo).
-    // An operation with no operands: code cannot build it, so the check fails.
     const bad = (sl: { slot: string; skills: string[] }) => ({ slot: sl.slot, skill: sl.skills[0], difficulty: 2, text: "? + ? = ?", format: "write-number", operation: { kind: "add", operands: [], expression: null, unit: null, denominator: null, values: [] }, wrongAnswers: [], easier: null, shownWrong: null });
     const ai = fakeAiClient({
-      // Every slot and worked example asked (the dev fake's items), slot 1.1 bad.
       answer: (r) => ({ items: answer(r).items.map((it) => (it.slot === "1.1" ? bad({ slot: it.slot, skills: [it.skill] }) : it)) }),
     });
     const s = setup({ ai });
     s.deps.concurrency = 1;
-    // The first page's save fails after both of its 1.1 attempts were used.
     let saves = 0;
     const save = s.runs.savePage;
     s.deps.runs = { ...s.runs, savePage: async (runId, lease, page) => {
@@ -592,25 +553,18 @@ describe("stale runs", () => {
     const run = (await s.runs.run(id))!;
     expect(run).toMatchObject({ status: "done", attempts: 2 });
 
-    // AI calls that asked for slot 1.1, page by page (one page at a time, so each page's calls follow each other).
     const asks = ai.requests.map((r) => (JSON.parse((r.content[0] as { text: string }).text) as { slots: { slot: string }[] }).slots.some((x) => x.slot === "1.1"));
     const draft = (await s.drafts.draft(run.draftId!))!;
     const withSlot = draft.pages.filter((p) => p.questions.some((q) => q.slot === "1.1"));
-    // Two calls a page for slot 1.1 (the first and the redo), and none more for the page whose save failed.
     expect(asks.filter(Boolean).length).toBe(2 * withSlot.length);
     const first = withSlot[0];
     const q = first.questions.find((x) => x.slot === "1.1")!;
     expect(q).toMatchObject({ attempts: 2, check: { status: "failed" } });
-    // The stored page and the draft show the true count.
     expect(s.runs.pageStore.get(id)!.get(first.number)!.questions.find((x) => x.slot === "1.1")!.attempts).toBe(2);
     expect(draft.pages[first.number - 1]).toEqual(s.runs.pageStore.get(id)!.get(first.number));
   });
 
   describe("a job call that stops after a later page's first answer, before that page is stored (R379-7-1)", () => {
-    /**
-     * The dev fake's items, except that a page's first call asked a second time answers slot 1.1 with an operation code
-     * cannot build: what a lost first answer would cost (a failed check, and with it the redo).
-     */
     const once = () => {
       const firsts = new Set<string>();
       return fakeAiClient({
@@ -623,7 +577,6 @@ describe("stale runs", () => {
         },
       });
     };
-    /** The day pages of a done run's draft, without their QR tokens (random in live use, made again by a new call). */
     const dayPages = async (s: ReturnType<typeof setup>, id: string) => {
       const run = (await s.runs.run(id))!;
       expect(run.status).toBe("done");
@@ -637,11 +590,6 @@ describe("stale runs", () => {
       expect(await runWorkbookJob(id, s.deps)).toBe("done");
       return { pages: await dayPages(s, id), attempts: s.runs.attemptStore.get(id)!, requests: ai.requests.length };
     }
-    /**
-     * A run whose job calls stop at the given page saves (counted over every call), as a function that ends does: the
-     * later pages' first calls in flight come back and are stored, then the call loses the run with nothing more
-     * written, and the next job call takes it up.
-     */
     async function stopping(at: number[]) {
       const ai = once();
       const s = setup({ ai });
@@ -665,7 +613,6 @@ describe("stale runs", () => {
       const one = await uninterrupted();
       const { s, id, ai, outcomes } = await stopping([1]);
       expect(outcomes).toEqual(["stale", "done"]);
-      // Pages of the first day had stored their first call but not their page when the call stopped.
       const calls = [...s.runs.callStore.get(id)!.values()];
       const stored = new Set(s.runs.pageStore.get(id)!.keys());
       expect(calls.filter((c) => c.seq === 0).length).toBe(stored.size);
@@ -691,7 +638,6 @@ describe("stale runs", () => {
       expect(await s.runs.saveCall(id, "lease-b", 3, 0, call)).toBe(false);
       expect(s.runs.callStore.get(id)?.size ?? 0).toBe(0);
       expect(await s.runs.saveCall(id, "lease-a", 3, 0, call)).toBe(true);
-      // The first call stored at a page and place stays.
       expect(await s.runs.saveCall(id, "lease-a", 3, 0, { ...call, tries: { "1.1": 2 } })).toBe(true);
       expect(await s.runs.calls(id, [3])).toEqual([{ page: 3, seq: 0, call }]);
       expect(await s.runs.calls(id, [4])).toEqual([]);
@@ -700,12 +646,10 @@ describe("stale runs", () => {
 
   it("reads every attempt count past the database's row limit, page by page (R379-3-1)", async () => {
     const s = setup();
-    // A store whose reads answer at most 1000 rows, as the database does.
     const limited = memoryRunStore({ children: { [CHILD]: PARENT }, now: s.now, newId: s.deps.newId, drafts: s.drafts, rowLimit: 1000 });
     const start = await startWorkbookRun(limited, CHILD, ADMIN);
     const id = (start as { runId: string }).runId;
     await limited.claim(id, "lease");
-    // 1,050 slots on 35 pages; the last slot (in order) has used both attempts.
     for (let page = 3; page < 38; page++) {
       const slots = Array.from({ length: 30 }, (_, k) => `1.${k + 1}`);
       expect(await limited.useAttempts(id, "lease", page, slots)).toEqual({ refused: [] });
@@ -717,7 +661,6 @@ describe("stale runs", () => {
   });
 
   it("gives a question its third AI attempt, the shorter rewrite, within the run's cap (SLOT_ATTEMPTS)", async () => {
-    // Slot 1.1 fails the check on every call, and page 3 never fits: the first call, the redo and the shorter rewrite.
     const bad = (sl: { slot: string; skill: string }) => ({ slot: sl.slot, skill: sl.skill, difficulty: 2, text: "? + ? = ?", format: "write-number", operation: { kind: "add", operands: [], expression: null, unit: null, denominator: null, values: [] }, wrongAnswers: [], easier: null, shownWrong: null });
     const ai = fakeAiClient({ answer: (r) => ({ items: answer(r).items.map((it) => (it.slot === "1.1" ? bad(it) : it)) }) });
     const s = setup({ ai });
@@ -738,7 +681,6 @@ describe("stale runs", () => {
     const s = setup();
     s.deps.concurrency = 1;
     const id = await started(s);
-    // Another reader missed these counts: the store still refuses the slot on page 3 that used both attempts.
     const runs = s.runs;
     const asked: string[] = [];
     s.deps.ai = fakeAiClient({ answer: (r) => {
@@ -758,7 +700,6 @@ describe("stale runs", () => {
     const draft = (await s.drafts.draft((await s.runs.run(id))!.draftId!))!;
     const q = draft.pages[2].questions.find((x) => x.slot === "1.1")!;
     expect(q).toMatchObject({ attempts: SLOT_ATTEMPTS, package: null, check: { status: "failed" } });
-    // Page 3 is the first page written: its first call asked for every slot but 1.1.
     expect(asked.slice(0, draft.pages[2].questions.length - 1)).not.toContain("1.1");
   });
 
@@ -770,7 +711,6 @@ describe("stale runs", () => {
     expect(runState({ status: "queued", heartbeatAt: null, createdAt: ago(5) }, now)).toBe("waiting");
     expect(runState({ status: "stale", heartbeatAt: ago(5), createdAt: ago(5) }, now)).toBe("stopped");
     expect(runState({ status: "failed", heartbeatAt: ago(900), createdAt: ago(900) }, now)).toBe("failed");
-    // D-200: a run queued for the Mac waits for the worker however long it takes; a server run does not.
     expect(runState({ status: "queued", heartbeatAt: null, createdAt: ago(STALE_SECONDS * 10), runner: "mac" }, now)).toBe("waiting");
     expect(runState({ status: "queued", heartbeatAt: null, createdAt: ago(STALE_SECONDS * 10), runner: "server" }, now)).toBe("stopped");
     expect(runState({ status: "running", heartbeatAt: ago(STALE_SECONDS + 1), createdAt: ago(900), runner: "mac" }, now)).toBe("stopped");
@@ -778,14 +718,12 @@ describe("stale runs", () => {
 });
 
 describe("a run's plan, made once and stored (R379-8-2), and its solve checks kept by call (R379-8-1)", () => {
-  /** The draft of a done run, without its QR tokens (random in live use, made again by a new call). */
   const draftOf = async (s: ReturnType<typeof setup>, id: string) => {
     const run = (await s.runs.run(id))!;
     expect(run.status).toBe("done");
     const draft = (await s.drafts.draft(run.draftId!))!;
     return { ...draft, pages: draft.pages.map((p) => ({ ...p, qrToken: "" })) };
   };
-  /** A run whose job call stops at the given page save, as a function that ends does: it loses the run, nothing more written. */
   async function stoppedAt(s: ReturnType<typeof setup>, at = 1) {
     const id = await started(s);
     let saves = 0;
@@ -800,14 +738,12 @@ describe("a run's plan, made once and stored (R379-8-2), and its solve checks ke
     expect(await runWorkbookJob(id, s.deps)).toBe("stale");
     return id;
   }
-  /** A child whose profile says 2.4 and 3.3 are not secure: a plan made from it starts a level lower (U9, not U10). */
   const weaker = { revision: 7, profile: { notYetSecure: ["2.4", "3.3"], standards: [] } as unknown as ChildLearnerProfile };
 
   it("a profile changed between a stop and a resume: the draft equals the draft of a run that never stopped", async () => {
     const BC = curriculumFor("bc")!;
     const was = planNextWorkbook({ curriculum: BC, grade: 3, profile: null, workbooks: [], number: 1 });
     const now = planNextWorkbook({ curriculum: BC, grade: 3, profile: weaker.profile, workbooks: [], number: 1 });
-    // A plan made again from the new profile would be another book.
     expect(was.ok && now.ok && [was.plan.level, now.plan.level]).toEqual([10, 9]);
 
     const one = setup();
@@ -825,7 +761,6 @@ describe("a run's plan, made once and stored (R379-8-2), and its solve checks ke
     const resumed = await draftOf(s, id);
     expect(resumed).toEqual(await draftOf(one, oneId));
     expect(resumed).toMatchObject({ levels: [10], profileBuild: null });
-    // The plan was stored once, by the first call, and holds no name.
     const frame = s.runs.frameStore.get(id)!;
     expect(frame).toMatchObject({ curriculum: "bc", grade: 3, profileRevision: null, workbooks: [], plan: { level: 10 } });
     expect(JSON.stringify(frame)).not.toContain("Leah");
@@ -851,7 +786,6 @@ describe("a run's plan, made once and stored (R379-8-2), and its solve checks ke
   });
 
   it("renders a stored draft only on the code the run started on", async () => {
-    // The call stops when only the render is left: the draft is stored, and the next call renders it.
     const s = setup({ budgetMs: 1e9 });
     s.deps.build = "abc123";
     const id = await started(s);
@@ -910,7 +844,6 @@ describe("a run's plan, made once and stored (R379-8-2), and its solve checks ke
   });
 
   it("fails closed when a stored page or call does not fit the stored plan's pages and slots", async () => {
-    // A stored page with a slot its planned page does not have.
     const s = setup();
     const id = await stoppedAt(s, 3);
     const [page] = s.runs.pageStore.get(id)!.values();
@@ -918,7 +851,6 @@ describe("a run's plan, made once and stored (R379-8-2), and its solve checks ke
     expect(await runWorkbookJob(id, s.deps, { resume: true })).toBe("failed");
     expect((await s.runs.run(id))!.error).toBe(`The run cannot go on: kept page ${page.number} has slot 9.9, which the plan's page does not have. Start a new run.`);
 
-    // A stored call that asked other slots than its planned page's first call.
     const t = setup();
     const tid = await stoppedAt(t);
     const call = [...t.runs.callStore.get(tid)!.values()].find((c) => c.seq === 0)!;
@@ -928,7 +860,6 @@ describe("a run's plan, made once and stored (R379-8-2), and its solve checks ke
   });
 
   it("stores a call before its solve checks; a stop during them resumes running only the checks with no stored result (R379-8-1)", async () => {
-    // A reader that answers one more than the key for every printed question with "now" in it, and counts its checks.
     const reader = () => {
       let checks = 0;
       const solver: Solver = {
@@ -946,7 +877,6 @@ describe("a run's plan, made once and stored (R379-8-2), and its solve checks ke
     const oneId = await started(one);
     expect(await runWorkbookJob(oneId, one.deps)).toBe("done");
     const keys = one.runs.solveStore.get(oneId)!.map((x) => x.callKey!);
-    // Every check is kept once, under its call key, and each ran once.
     expect(keys.every((k) => /^\d+:\d:(\d+\.\d+|e\d+)$/.test(k))).toBe(true);
     expect(new Set(keys).size).toBe(keys.length);
     expect(a.checks()).toBe(keys.length);
@@ -967,7 +897,6 @@ describe("a run's plan, made once and stored (R379-8-2), and its solve checks ke
       return saveSolves(runId, lease, batch);
     } };
     expect(await runWorkbookJob(id, s.deps)).toBe("stale");
-    // The call whose check stopped the function was stored before its checks started.
     const [page, seq] = stoppedAtKey!.split(":").map(Number);
     expect(s.runs.callStore.get(id)!.has(`${page}:${seq}`)).toBe(true);
     const kept = s.runs.solveStore.get(id)!.length;
@@ -975,7 +904,6 @@ describe("a run's plan, made once and stored (R379-8-2), and its solve checks ke
     const before = b.checks();
     s.deps.runs = s.runs;
     expect(await runWorkbookJob(id, s.deps, { resume: true })).toBe("done");
-    // The resume ran only the checks with no stored result, and made the draft a run that never stopped makes.
     expect(b.checks() - before).toBe(keys.length - kept);
     expect(s.runs.solveStore.get(id)!.map((x) => x.callKey).sort()).toEqual([...keys].sort());
     expect(await draftOf(s, id)).toEqual(await draftOf(one, oneId));
@@ -986,7 +914,6 @@ describe("a run's plan, made once and stored (R379-8-2), and its solve checks ke
 describe("a next-book run (#476): made from the snapshot's saved plan", () => {
   const SNAPSHOT = "00000000-0000-4000-8000-00000000aaaa";
   const BC = curriculumFor("bc")!;
-  /** Book 2's saved plan input, as the next-book planner would store it, and the plan it makes. */
   function savedPlan() {
     let input: PlanInput | undefined;
     const made = planNextWorkbook({ curriculum: BC, grade: 3, profile: null, workbooks: [{ number: 1, levels: [9] }], number: 2 }, (c) => { input = c; });
@@ -995,7 +922,6 @@ describe("a next-book run (#476): made from the snapshot's saved plan", () => {
     return { ok: true as const, snapshotId: SNAPSHOT, planHash: "f".repeat(64), planInput, plan: made.plan };
   }
   function nextBookSetup(answer: NextBookRunBook | Error) {
-    // The child as read now would plan Book 2 at U10 (grade 3, no profile, Book 1 at U10): the saved plan says U9.
     const s = setup({ inputs: child({ workbooks: [{ number: 1, levels: [10] }] }) });
     const asked: string[] = [];
     let prepared = 0;
@@ -1130,7 +1056,6 @@ describe("R404 lease and runner regressions", () => {
   it("R404-2 refuses a Mac claim or resume after the run is routed to the server", async () => {
     const s = setup();
     const id = await started(s);
-    // The worker cached this candidate before the route selected server.
     expect(await runWorkbookJob(id, { ...s.deps, runner: "mac" })).toBe("not-claimed");
     expect(await s.runs.claim(id, "server", "server")).not.toBeNull();
     await s.runs.yield(id, "server");
@@ -1139,23 +1064,19 @@ describe("R404 lease and runner regressions", () => {
   });
 });
 
-// #480: fresh runs use binding contracts; existing frames keep their saved policy.
 it("pins the approved item policy in a fresh frame and writes only stories or explanations", async () => {
   const ai = fakeAiClient({ answer });
   const s = setup({ itemPolicy: "approved-v1", ai, inputs: child({ grade: 1 }) });
   const id = await started(s);
   expect(await runWorkbookJob(id, s.deps)).toBe("done");
   expect((await s.runs.frame(id))?.itemPolicy).toBe("approved-v1");
-  // (The writer edits no story text, B1 final: explanations only.)
   for (const r of ai.requests) {
     const asked = JSON.parse((r.content[0] as {text:string}).text);
     for (const slot of asked.slots) expect(slot.contract.source).toBe("explain");
   }
-}, 180_000); // A whole book with real fit planning: 33 to 65 s on a busy Mac, over the 30 s default.
+}, 180_000);
 
 it("finishes a personalized run whose stored plan comes back in jsonb key order (2026-11-05)", async () => {
-  // The first customer's run failed its own plan check on the first call: the outline was fingerprinted from the plan
-  // as made, then again from the plan read back from jsonb, with its keys in another order.
   const profile = { revision: 1, profile: firstCustomerProfile() };
   const s = setup({ itemPolicy: "approved-v1", inputs: child({ grade: 4, profile }) });
   const id = await started(s);
@@ -1176,7 +1097,6 @@ it("plans from the child's book instructions once, and a resume keeps the set th
   expect(frame.plan.instructions?.outcomes.map(o => [o.section, o.value, o.applied])).toEqual([["start-level", "U17", true], ["add-review", "4.5", true]]);
   expect(frame.planning?.placement.instructions).toEqual(inputs.instructions);
   expect(frame.planning?.input.instructions).toMatchObject({ addReview: ["4.5"], weakBelowChecks: true });
-  // An admin changes the instructions while the run waits: the run keeps its own plan.
   inputs.instructions = { version: 1, startLevel: "U19", teachMore: [], teachLess: [], addReview: [], difficulty: "harder" };
   expect(await runWorkbookJob(id, { ...s.deps, budgetMs: 1e9 }, { resume: true })).toBe("done");
   expect(await s.runs.frame(id)).toEqual(frame);
@@ -1194,16 +1114,13 @@ it("plans as before when the child has no book instructions", async () => {
   expect(frame.planning?.input).not.toHaveProperty("instructions");
 });
 
-// The Stop button: an admin ends a run. The clock is fake, and each case holds the job at a known point.
 describe("an admin stops a run", () => {
   const FAST = 2;
-  /** Resolves when the condition holds: the job runs on its own timers. */
   const until = async (test: () => boolean) => {
     const end = Date.now() + 150_000;
     while (Date.now() < end && !test()) await new Promise((r) => setTimeout(r, 5));
     expect(test()).toBe(true);
   };
-  /** An AI client that waits for its signal, as `claude -p` does until it is ended. */
   const hanging = () => {
     const seen = { started: 0, aborted: 0 };
     const ai: WorkbookJobDeps["ai"] = { model: "hang", json: (_request, signal) => new Promise((_, reject) => {
@@ -1371,7 +1288,6 @@ describe("an admin stops a run", () => {
     await new Promise((r) => setTimeout(r, 10));
     expect(checks).toBe(at);
     expect(await s.runs.frame(id)).toBeNull();
-    // The plan's first steps are slow on a busy machine, before the first fit check.
   }, 180_000);
 
   it("the worker goes on to the next queued run after a stop", async () => {
@@ -1397,7 +1313,6 @@ describe("an admin stops a run", () => {
     await until(() => seen.started > 0);
     await s.runs.stop(first, ADMIN);
     expect(await turn).toEqual({ ran: first, outcome: "stale" });
-    // A second family's run is next, on a new child's start: the stopped run is no candidate.
     const next = await startWorkbookRun(s.runs, CHILD, ADMIN);
     const nextId = (next as { runId: string }).runId;
     s.runs.runs.get(nextId)!.runner = "mac";

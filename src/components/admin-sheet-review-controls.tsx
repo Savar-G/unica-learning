@@ -1,7 +1,4 @@
 "use client";
-// The writes of the sheet review page (UNI-268): a comment, the resolve of a comment, and a decision on the revision the
-// page shows (with the hash of the pages shown). Each posts to the sheet's review route, which records the signed-in admin as the author; after a save
-// the page reads again, so a comment or decision shows in the list and the history at once.
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { DECISION_TEXT, memoryKeyStore, requestKeyFor, requestKeyName, type KeyStore } from "@/lib/workbook-v2-review/decision-text";
@@ -9,13 +6,11 @@ import type { ReviewDecision } from "@/lib/workbook-v2-bank/types";
 
 export const reviewApi = (sheetId: string): string => `/api/admin/bank/sheets/${encodeURIComponent(sheetId)}/review`;
 
-/** Where each comment can point: the whole sheet, or one seed's front or back. */
 export const COMMENT_PLACES = [
   { value: "", label: "The whole sheet" },
   ...[1, 2, 3].flatMap((seed) => (["front", "back"] as const).map((side) => ({ value: `${seed}-${side}`, label: `Seed ${seed}, ${side}` }))),
 ] as const;
 
-/** The seed and side of a place value: "" is neither. */
 export function placeOf(value: string): { seed: 1 | 2 | 3 | null; side: "front" | "back" | null } {
   const match = /^([123])-(front|back)$/.exec(value);
   return match ? { seed: Number(match[1]) as 1 | 2 | 3, side: match[2] as "front" | "back" } : { seed: null, side: null };
@@ -59,7 +54,6 @@ export function CommentForm({ sheetId, revision, faceIds = [] }: { sheetId: stri
     <form className="sr-form" onSubmit={async (e) => {
       e.preventDefault();
       const sent = body;
-      // Text typed while the save runs stays: only the text that was saved is cleared.
       if (await post({ action: "comment", revision, body: prefix + sent, ...placeOf(place) })) setBody((now) => (now === sent ? "" : now));
     }}>
       <label className="sr-label" htmlFor="sr-comment">Comment on revision {revision}</label>
@@ -89,7 +83,6 @@ export function ResolveButton({ sheetId, commentId }: { sheetId: string; comment
 
 const DECISIONS: readonly ReviewDecision[] = ["approved", "changes_requested", "rejected"];
 
-/** sessionStorage when the browser allows it, else a store in memory that lives as long as the form. */
 function sessionKeys(fallback: KeyStore): KeyStore {
   try {
     window.sessionStorage.setItem("sheet-review-probe", "1");
@@ -100,13 +93,6 @@ function sessionKeys(fallback: KeyStore): KeyStore {
   }
 }
 
-/**
- * `inputs` is the hash of the pages shown and `engine` the engine version that drew them: the server refuses the decision when the pages have changed since. Approve
- * is offered only when every page was drawn and shown (`canApprove`); the server checks it again. The same decision
- * sent again before it is saved keeps its request key (requestKeyFor), so a retry after a lost answer stores one
- * decision. The key outlives a reload only when the browser allows sessionStorage; without it, a reload makes a new key,
- * and a retry after the reload can add the same decision to the history a second time.
- */
 export function DecisionForm({ sheetId, revision, inputs, engine, canApprove }: { sheetId: string; revision: number; inputs: string; engine: string; canApprove: boolean }) {
   const { post, waiting, error } = useReviewPost(sheetId);
   const [note, setNote] = useState("");
@@ -123,7 +109,7 @@ export function DecisionForm({ sheetId, revision, inputs, engine, canApprove }: 
               const ask = { revision, inputs, engine, decision, note: sent.trim() === "" ? null : sent.trim() };
               const keys = sessionKeys(memory);
               if (!(await post({ action: "decide", ...ask, request: requestKeyFor(keys, sheetId, ask, () => crypto.randomUUID()) }))) return;
-              try { keys.removeItem(requestKeyName(sheetId)); } catch { /* nothing kept */ }
+              try { keys.removeItem(requestKeyName(sheetId)); } catch { }
               setNote((now) => (now === sent ? "" : now));
             }}>
             {DECISION_TEXT[decision].button} revision {revision}

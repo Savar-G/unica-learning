@@ -1,17 +1,3 @@
-// Review-flag triage report (#75, #76). Usage: node scripts/template-check/triage.mjs [--check]
-//
-// Reads the checker's results.json and summary-all.json, and triage-rows.json: one row per triaged flag, each written
-// against the payload hash the checker saw. A flag of a review template is covered only by a row with the same template
-// id AND the same hash, so a row never describes an older payload. Writes triage.md: every flag of the current check
-// with its disposition, source and quote; the defects that triage found and fixed (rows on an older hash); the first
-// complete run's fails (first-run-fails.json) and their status now; and the sibling overlap (sibling-overlap.txt).
-//
-// --check writes nothing. It exits 1 when a review flag has no current-hash row, or when a current-hash row is still a
-// defect, so a new checker run cannot leave flags untriaged. After a new run, triage the new flags into
-// triage-rows.json (with the new hash), then run this script again.
-//
-// A flag is a province tag check the model marked not ok, or ok with low or medium confidence; a wording problem; or,
-// for a review verdict with neither, the model's problem text (triaged as one row per named province).
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -27,7 +13,6 @@ const results = read("results.json").templates;
 const rows = read("triage-rows.json");
 const firstRun = read("first-run-fails.json");
 
-// Current tags, through the public assessment core (as the checker loads it).
 const coreDir = mkdtempSync(join(tmpdir(), "triage-core-"));
 let core;
 try {
@@ -70,7 +55,6 @@ for (const s of summary.rows.filter((r) => r.status === "review")) {
       gaps.push(`${s.id} ${fl.item}`);
       continue;
     }
-    // Wording rows pair with wording flags in order; a template's last wording row covers any extra flags.
     const used = fl.item === "wording" ? [match[Math.min(match.length - 1, wording.indexOf(fl))]] : match;
     for (const m of used) {
       dispositions[m.disposition] = (dispositions[m.disposition] ?? 0) + 1;

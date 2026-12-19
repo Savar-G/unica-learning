@@ -17,11 +17,11 @@ Checked date for every row: 2026-11-14.
 | Claim you may use | Source | Checked |
 |---|---|---|
 | Unica Learning is a personalized math learning program for children in Grades 3 to 12 in Canada. | UNI-223, `src/lib/site.ts` (HERO) | 2026-11-30 |
-| In headlines, kickers, ads and social posts, call it "a personalized math learning program". In a blog body, "workbook" may name the paper book that arrives in the mail. | `src/lib/site.ts:11` (marketing copy), D-114 | 2026-11-14 |
-| Unica mails paper workbooks made for your child. You scan the finished pages with your phone, Unica marks them, and an AI Teaching Assistant helps when your child is stuck. unverified: flag state (`SCAN_PAGES_ENABLED`, `SCAN_MARKING_ENABLED`, `MAYA_CHAT_ENABLED`); use the same conditions as the marking and Maya rows below. The home page already publishes this claim. | `src/lib/site.ts:42` (HERO.lead) | 2026-11-14 |
-| The program is for math. Reading is planned for later. | `src/lib/faq.ts:17`, `src/lib/site.ts:11` | 2026-11-14 |
-| Unica is made in Vancouver, BC. | `src/lib/ai-summary.ts:43` | 2026-11-14 |
-| Unica works alongside school. It does not replace school. | `src/lib/faq.ts:17` (compare page note, D-114) | 2026-11-14 |
+| In headlines, kickers, ads and social posts, call it "a personalized math learning program". In a blog body, "workbook" may name the paper book that arrives in the mail. | `src/lib/site.ts:9` (marketing copy), D-114 | 2026-11-14 |
+| Unica mails paper workbooks made for your child. You scan the finished pages with your phone, Unica marks them, and an AI Teaching Assistant helps when your child is stuck. unverified: flag state (`SCAN_PAGES_ENABLED`, `SCAN_MARKING_ENABLED`, `MAYA_CHAT_ENABLED`); use the same conditions as the marking and Maya rows below. The home page already publishes this claim. | `src/lib/site.ts:30` (HERO.lead) | 2026-11-14 |
+| The program is for math. Reading is planned for later. | `src/lib/faq.ts:16`, `src/lib/site.ts:9` | 2026-11-14 |
+| Unica is made in Vancouver, BC. | `src/lib/ai-summary.ts:40` | 2026-11-14 |
+| Unica works alongside school. It does not replace school. | `src/lib/faq.ts:16` (compare page note, D-114) | 2026-11-14 |
 
 ## Ages, grades and curricula
 
@@ -30,7 +30,7 @@ Checked date for every row: 2026-11-14.
 | The program and signup are for Grades 3 to 12. | UNI-223, `src/lib/assessment/grades.ts` (PUBLIC_GRADES) | 2026-11-30 |
 | The workbooks follow the British Columbia (BC) curriculum today. | `src/lib/faq.ts:20`, `src/app/(site)/terms/page.tsx:22` | 2026-11-14 |
 | The paid program is open to families on the BC curriculum. Families on other curricula can join the workbook waitlist after the report, with no card. | `src/lib/faq.ts:18`, `src/app/(site)/pricing/page.tsx:21` | 2026-11-14 |
-| The free assessment is open to families across Canada. | `src/lib/faq.ts:18`, `src/app/(site)/math-assessment/page.tsx` | 2026-11-14 |
+| The free assessment is open to families across Canada and the United States. Workbook delivery remains in Canada. | Owner confirmation, `src/lib/assessment-v2-attempt/regions.ts` | 2026-12-18 |
 | Each book is matched to the child's level and gaps, not only their grade. A child can start behind, at or ahead of their grade. | `src/lib/faq.ts:19`, `src/lib/faq.ts:20` | 2026-11-14 |
 | The curriculum page includes a guide to math skills in the existing 30-level sequence, from Kindergarten to Grade 9. | `src/lib/curriculum.ts:1` | 2026-11-14 |
 | Province-specific alignment is expanding, so the books may not yet cover every topic in a local curriculum. | `src/app/(site)/pricing/page.tsx:52`, `src/lib/faq.ts:20` | 2026-11-14 |
@@ -40,13 +40,16 @@ Checked date for every row: 2026-11-14.
 
 | Claim you may use | Source | Checked |
 |---|---|---|
+| When the public placement test is on, start with the child's first name and grade without an account. Grades outside the open range go to the assessment waitlist. The account-first flow asks the parent to confirm their email before the test. | `src/lib/assessment-v2-attempt/cutover.ts`, `src/lib/assessment-v2-attempt/live-levels.ts`, `src/app/(product)/start/page.tsx` | 2026-12-18 |
+| After an account-free start, sign in or confirm the emailed code. Supply a phone number, the child's location and a math goal to save the report. | `src/components/placement-v2-parent.tsx`, `src/lib/assessment-v2-attempt/claim-route.ts` | 2026-12-18 |
+| A report may offer the workbook waitlist. It depends on availability and is separate from the assessment grade waitlist. | `src/lib/assessment-v2-report/purchase.ts` | 2026-12-18 |
 | The assessment is free and online. No card is needed for the assessment or the report. | `src/app/(site)/math-assessment/page.tsx:21` | 2026-11-14 |
 | The child takes it on a laptop or tablet, alone. | `src/app/(site)/math-assessment/page.tsx:21`, `src/lib/faq.ts:18` | 2026-11-14 |
 | The questions start at the child's school grade and adapt to their answers. It also checks number facts. | `src/app/(site)/math-assessment/page.tsx:24` | 2026-11-14 |
 | It covers numbers and operations, fractions, patterns, and shapes and measurement. | `src/app/(site)/math-assessment/page.tsx:24` | 2026-11-14 |
 | The report shows the child's math level and gaps. It arrives by email and stays in the parent's account. | `src/lib/faq.ts:18`, `src/app/(site)/math-assessment/page.tsx:21` | 2026-11-14 |
 | A sample report is public at `/sample-report`. | `src/app/(site)/sample-report/page.tsx:1` | 2026-11-14 |
-| A parent can book a free 15-minute results call with a founder. unverified: flag state (`NEXT_PUBLIC_BOOKING_URL` can switch it off). | `src/lib/contact.ts:14` | 2026-11-14 |
+| A parent can book a free 15-minute results call with a founder. unverified: flag state (`NEXT_PUBLIC_BOOKING_URL` can switch it off). | `src/lib/contact.ts:7` | 2026-11-14 |
 | A progress preview on the report says "We can help [Name] reach a grade [n] level by [Month Year]". Code works out the grade and the date from the child's test and the real plan pace. Agents may quote this sentence form for a named child only from the code's number. Agents do not write their own outcome promise. | `src/lib/progress-preview.ts:1` (D-323) | 2026-11-14 |
 
 The child takes the assessment alone, in one sitting (Savar, 2026-11-14). If the child is interrupted, the saved answers wait for them; say "pick up where they left off" only for an interruption, never as a way to split the test.
@@ -55,14 +58,14 @@ The child takes the assessment alone, in one sitting (Savar, 2026-11-14). If the
 
 | Claim you may use | Source | Checked |
 |---|---|---|
-| Each child gets paper workbooks made for them. Each new book is built from how the child did in the last one. | `src/lib/faq.ts:7`, `src/lib/ai-summary.ts:41` | 2026-11-14 |
+| Each child gets paper workbooks made for them. Each new book is built from how the child did in the last one. | `src/lib/faq.ts:6`, `src/lib/ai-summary.ts:38` | 2026-11-14 |
 | The first book starts at the level and gaps the assessment finds. | `src/lib/faq.ts:19`, `src/app/(site)/pricing/page.tsx:32` | 2026-11-14 |
 | Level 2 builds the adding and subtracting that Level 3 depends on. | `src/lib/workbook-v2-from-v1-assessment.ts` (Level 2/3 cutoff) | 2026-11-29 |
 | Two paper workbooks arrive each month. | `src/app/(site)/pricing/page.tsx:33` | 2026-11-14 |
 | The books are mailed home. Delivery is included, across Canada. | `src/lib/faq.ts:16`, `src/lib/faq.ts:27` | 2026-11-14 |
 | The next book arrives before the current one runs out. | `src/lib/faq.ts:16` | 2026-11-14 |
-| A child works on paper, on their own, for about 15 to 30 minutes a day, 5 days a week. | `src/lib/ai-summary.ts:48` | 2026-11-14 |
-| Daily practice is screen-free. The assessment is online. The parent scans pages on the Unica website with a phone. Nothing needs to be installed. | `src/lib/faq.ts:15`, `src/lib/ai-summary.ts:43` | 2026-11-14 |
+| A child works on paper, on their own, for about 15 to 30 minutes a day, 5 days a week. | `src/lib/ai-summary.ts:45` | 2026-11-14 |
+| Daily practice is screen-free. The assessment is online. The parent scans pages on the Unica website with a phone. Nothing needs to be installed. | `src/lib/faq.ts:14`, `src/lib/ai-summary.ts:40` | 2026-11-14 |
 | If a family misses a few days, the next book picks up where the child is. If no new pages arrive, the next book reviews what the child last worked on. | `src/lib/faq.ts:22`, `src/lib/faq.ts:23` | 2026-11-14 |
 | If a child is struggling, the next book focuses on the gap with extra practice. | `src/lib/faq.ts:14` | 2026-11-14 |
 | Children earn points for every finished workbook page and every full week of practice. They trade the points for prizes the parent approves. | `src/app/(site)/rewards/page.tsx:10` | 2026-11-14 |
@@ -73,10 +76,10 @@ Do not promise a delivery date or a delivery time. No source gives one.
 
 | Claim you may use | Source | Checked |
 |---|---|---|
-| The parent takes a photo of each finished page with a phone, on the Unica website. Unica marks the work, shows the gaps, and gives the solutions. unverified: flag state (`SCAN_PAGES_ENABLED`, `SCAN_MARKING_ENABLED`). The home page already publishes this claim. | `src/lib/site.ts:48` (HERO.lead), `src/lib/faq.ts:6` | 2026-11-14 |
-| Answers and solutions appear only after the pages are marked. | `src/lib/faq.ts:7` | 2026-11-14 |
-| Steps are written on paper, so Unica sees how the child got there, not only the answer. | `src/lib/faq.ts:7` | 2026-11-14 |
-| Marking uses AI to read the handwritten answers, and code checks the numeric answers. The AI marks the pages. A parent does not mark any question. | `src/app/(site)/privacy/page.tsx:38`, `src/lib/ai-summary.ts:49` | 2026-11-14 |
+| The parent takes a photo of each finished page with a phone, on the Unica website. Unica marks the work, shows the gaps, and gives the solutions. unverified: flag state (`SCAN_PAGES_ENABLED`, `SCAN_MARKING_ENABLED`). The home page already publishes this claim. | `src/lib/site.ts:30` (HERO.lead), `src/lib/faq.ts:5` | 2026-11-14 |
+| Answers and solutions appear only after the pages are marked. | `src/lib/faq.ts:6` | 2026-11-14 |
+| Steps are written on paper, so Unica sees how the child got there, not only the answer. | `src/lib/faq.ts:6` | 2026-11-14 |
+| Marking uses AI to read the handwritten answers, and code checks the numeric answers. The AI marks the pages. A parent does not mark any question. | `src/app/(site)/privacy/page.tsx:38`, `src/lib/ai-summary.ts:46` | 2026-11-14 |
 | A parent dashboard on the Unica website shows page scans, answer checks, solutions and progress reports. unverified: flag state (`PARENT_DASHBOARD_ENABLED`; the Progress tab is off). | `src/app/(site)/pricing/page.tsx:35` | 2026-11-14 |
 
 Do not say that a human teacher marks every page. Do not say a parent marks or reviews answers.
@@ -100,17 +103,17 @@ Voice calls with Maya are not released to families. See "Never say" below. Do no
 
 | Claim you may use | Source | Checked |
 |---|---|---|
-| Math is CAD 79.99 a month for the first child. | `src/lib/site.ts:14` (PLANS), `src/lib/subscription-plan.ts` | 2026-11-14 |
-| Each additional child is CAD 59.99 a month. | `src/lib/site.ts:19`, D-306, D-324 | 2026-11-14 |
+| Math is CAD 79.99 a month for the first child. | `src/lib/site.ts:9` (PLANS), `src/lib/subscription-plan.ts` | 2026-11-14 |
+| Each additional child is CAD 59.99 a month. | `src/lib/site.ts:13`, D-306, D-324 | 2026-11-14 |
 | Delivery is included in every plan. Prices are in Canadian dollars. | `src/app/(site)/pricing/page.tsx:20`, `src/app/(site)/terms/page.tsx:20` | 2026-11-14 |
-| The first month is free for 30 days. The 30 days start when the first workbook arrives at the family's home. This is the family's one free window: a sibling who starts inside it shares its end date (fewer than 30 days), and a sibling who starts after it pays at once. | `src/lib/site.ts:28` (TRIAL_DAYS), `src/app/(site)/pricing/page.tsx:45`, D-144 | 2026-11-14 |
+| The first month is free for 30 days. The 30 days start when the first workbook arrives at the family's home. This is the family's one free window: a sibling who starts inside it shares its end date (fewer than 30 days), and a sibling who starts after it pays at once. | `src/lib/site.ts:18` (TRIAL_DAYS), `src/app/(site)/pricing/page.tsx:45`, D-144 | 2026-11-14 |
 | On day 30 of the family's free window, Unica charges the monthly price for each child on a plan (a sibling who joined after the window is charged at once). Charges then repeat each month until the parent cancels. | `src/app/(site)/pricing/page.tsx:46`, `src/app/(site)/terms/page.tsx:37` | 2026-11-14 |
-| Unica emails the parent 7 days before the first charge, with a link to manage or cancel the plan, when the plan starts with at least 7 days of free time left. | `src/app/(site)/terms/page.tsx:37`, `src/lib/plan-reminder.ts:6`, D-222 | 2026-11-14 |
-| Nothing is charged when the parent adds a card. A card is added after the report, only if the family wants to continue. | `src/app/(site)/pricing/page.tsx:45`, `src/lib/faq.ts:25` | 2026-11-14 |
+| Unica emails the parent 7 days before the first charge, with a link to manage or cancel the plan, when the plan starts with at least 7 days of free time left. | `src/app/(site)/terms/page.tsx:37`, `src/lib/plan-reminder.ts:2`, D-222 | 2026-11-14 |
+| Nothing is charged when the parent adds a card. A card is added after the report, only if the family wants to continue. | `src/app/(site)/pricing/page.tsx:45`, `src/lib/faq.ts:24` | 2026-11-14 |
 | A sibling who starts inside the family's free window gets only the time that is left in it. A sibling who starts after the window pays at once. | `src/lib/subscription-plan.ts:1` (Family admission, D-306), D-324 | 2026-11-14 |
-| Unica Learning costs less than a typical learning centre. BC learning centre pages list about CAD 170 to 220 per subject a month. | `src/lib/faq.ts:9` (D-114) | 2026-11-14 |
+| Unica Learning costs less than a typical learning centre. BC learning centre pages list about CAD 170 to 220 per subject a month. | `src/lib/faq.ts:8` (D-114) | 2026-11-14 |
 
-Do not write "money-back guarantee". The free month replaced it (`src/lib/site.ts:26`).
+Do not write "money-back guarantee". The free month replaced it (`src/lib/site.ts:18`).
 
 ## Cancel, pause and delete
 
@@ -118,7 +121,7 @@ Do not write "money-back guarantee". The free month replaced it (`src/lib/site.t
 |---|---|---|
 | A parent can cancel at any time. The parent signs in and uses the Cancel plan button on the plan page, uses the link in the reminder email, or emails contact@unicalearning.com. | `src/app/(site)/terms/page.tsx:45`, D-222 | 2026-11-14 |
 | If a parent cancels during the free first month, the parent pays nothing. A cancellation takes effect at the end of the month the family is in. | `src/app/(site)/terms/page.tsx:45`, D-222 | 2026-11-14 |
-| After the first workbook arrives, a parent can pause one child from the account for up to 8 weeks a year. The next book starts where the child left off. | `src/lib/plan-pause.ts:16`, `src/lib/faq.ts:21`, D-247 | 2026-11-14 |
+| After the first workbook arrives, a parent can pause one child from the account for up to 8 weeks a year. The next book starts where the child left off. | `src/lib/plan-pause.ts:14`, `src/lib/faq.ts:20`, D-247 | 2026-11-14 |
 | A parent can delete one child or the whole family from the account. Deleting stops the plans at once. There is no refund for time already paid. | `src/app/(site)/terms/page.tsx:32`, D-247 | 2026-11-14 |
 | A parent can ask Unica to delete the family's data at any time. | `src/lib/faq.ts:24`, `src/app/(site)/terms/page.tsx:34` | 2026-11-14 |
 
@@ -150,10 +153,10 @@ Name no provider outside `/privacy`. Write "our payment provider" and "an AI ser
 
 | Claim you may use | Source | Checked |
 |---|---|---|
-| The brand is Unica Learning. | `src/lib/site.ts:2` (BRAND), `src/lib/contact.ts:1` | 2026-11-14 |
-| The mailing address is 16557 87A Ave, Surrey, BC V4N 5B2. | `src/lib/contact.ts:3` (MAILING_ADDRESS) | 2026-11-14 |
-| The support email is contact@unicalearning.com. The website is unicalearning.com. | `src/lib/contact.ts:7`, `src/lib/contact.ts:6` | 2026-11-14 |
-| The founders are Savar and Cedric. Their names go on `/our-story` and on founder-signed emails only, not on the home page. | `src/lib/contact.ts:5` (FOUNDERS_SENDER_NAME, D-060) | 2026-11-14 |
+| The brand is Unica Learning. | `src/lib/site.ts:1` (BRAND), `src/lib/contact.ts:1` | 2026-11-14 |
+| The mailing address is 16557 87A Ave, Surrey, BC V4N 5B2. | `src/lib/contact.ts:2` (MAILING_ADDRESS) | 2026-11-14 |
+| The support email is contact@unicalearning.com. The website is unicalearning.com. | `src/lib/contact.ts:5`, `src/lib/contact.ts:4` | 2026-11-14 |
+| The founders are Savar and Cedric. Their names go on `/our-story` and on founder-signed emails only, not on the home page. | `src/lib/contact.ts:3` (FOUNDERS_SENDER_NAME, D-060) | 2026-11-14 |
 | The company was incorporated as Unica Learning Inc. in November 2026 (federal corporation, effective 2026-11-06). The site and legal pages still say "Unica Learning" with no "Inc.". Use "Unica Learning" in all copy until `/terms` and `/privacy` name the legal entity. | vault note on the incorporation, `src/lib/contact.ts:1` | 2026-11-14 |
 
 ## Never say

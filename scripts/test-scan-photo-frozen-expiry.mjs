@@ -1,5 +1,3 @@
-// Integration regression for R477-1. Requires a disposable local Supabase instance, never a hosted database.
-// SCAN_TEST_CONFIG=/path/to/supabase-status.json node scripts/test-scan-photo-frozen-expiry.mjs --bootstrap
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { createRequire } from 'node:module';
@@ -60,7 +58,6 @@ for (const p of photos.slice(0,2)) {
 }
 assert.equal(ok(await browser.from('scan_photo_notices').select('parent_id')).length,1,'First save remembers notice');
 assert((await browser.rpc('acknowledge_scan_photo_notice',{p_parent:user.id})).error,'No browser RPC bypass');
-// Bundle the real handlers and cleanup. Replace only request-cookie extraction with a real local Auth client.
 mkdirSync('/tmp/scan477-fix-runtime',{recursive:true});
 globalThis.__scan477Admin=admin; globalThis.__scan477Browser=browser;
 await build({ stdin: { contents: `export { PUT } from ${JSON.stringify(process.cwd()+'/src/app/api/account/scans/[id]/route.ts')}; export { cleanupScanPhotos } from ${JSON.stringify(process.cwd()+'/src/lib/scan-photo-server.ts')};`, resolveDir:process.cwd(),loader:'ts' },bundle:true,platform:'node',format:'cjs',external:['sharp'],outfile:process.cwd()+'/.next/scan477-fix-runtime.cjs',plugins:[{

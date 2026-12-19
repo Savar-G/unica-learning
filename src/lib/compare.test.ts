@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import { COMPARE_FAQ, COST, ONE_BY_ONE, OPTIONS, ROWS } from "@/lib/compare";
 import { BRAND, PLANS, cad } from "@/lib/site";
 
-// The comparison names categories, never a competitor (D-064), and makes no claim about anyone's results.
 const allText = () =>
   JSON.stringify([OPTIONS, ROWS, COST, ONE_BY_ONE, COMPARE_FAQ]);
 

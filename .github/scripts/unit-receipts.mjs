@@ -23,7 +23,6 @@ export function digest(files) {
   return createHash("sha256").update(JSON.stringify([...files].sort())).digest("hex");
 }
 
-// Line-safe GitHub outputs. Timings never decide membership, only which runner owns each file.
 export const pack = value => gzipSync(JSON.stringify(value)).toString("base64");
 export const unpack = value => JSON.parse(gunzipSync(Buffer.from(value, "base64"), { maxOutputLength: 1024 * 1024 }));
 const emit = (name, value) => appendFileSync(process.env.GITHUB_OUTPUT, name + "=" + value + "\n");

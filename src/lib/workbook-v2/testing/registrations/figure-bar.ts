@@ -1,12 +1,9 @@
-// The facts of figure.bar. The shape adds the parts of the bars; this file multiplies the count of bars by the number in
-// one of them, and lists every bar model that can print.
 import { rangeLimit, step, wholeAnswer, type Limits, type Printed, type Rows, type ShapeRegistration } from "../shape-registration";
 
 const r = (min: number, max: number) => ({ min, max });
 const WIDE: Limits = { groups: r(2, 6), size: r(2, 99), product: r(4, 594) };
 const TOTAL_ROW = "? | Total = | □";
 
-/** The bars in one row, each part apart, and the total in the next. */
 const rowsOf = (groups: number, size: number): Rows => [Array.from({ length: groups }, () => String(size)).join(" | "), TOTAL_ROW];
 
 function read(rows: Rows): Printed | null {
@@ -18,7 +15,6 @@ function read(rows: Rows): Printed | null {
   return {
     answer: wholeAnswer(String(total)),
     features: { groups, size, product: total },
-    // More bars are wider, and of the same bars the larger number: a single width that orders them so.
     widths: { bars: groups, widest: groups * 1000 + size },
     steps: [step(`${Array.from({ length: groups }, () => size).join(" + ")} = ${total}`), step(`${groups} × ${size} = ${total}`), step(String(total))],
   };
@@ -53,7 +49,6 @@ export const figureBarRegistration: ShapeRegistration = {
     { limit: "product", limits: { ...WIDE, product: r(30, 100) }, inside: rowsOf(4, 25), outside: rowsOf(4, 26) },
     { limit: "product", limits: { ...WIDE, product: r(30, 100) }, inside: rowsOf(3, 10), outside: rowsOf(2, 14) },
   ],
-  // More bars come first, then the larger number in each bar, which at one count of bars is also the larger total.
   harder: [
     { name: "more groups, though the bars are smaller", easier: rowsOf(3, 99), harder: rowsOf(4, 2) },
     { name: "a larger size and a larger total", easier: rowsOf(4, 12), harder: rowsOf(4, 13) },

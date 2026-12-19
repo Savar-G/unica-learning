@@ -2,8 +2,6 @@ import { loadModule, parseSync, scanSync } from "libpg-query";
 
 await loadModule();
 
-// Scan from the previous statement boundary through the start of this function.
-// Only real leading line comments count, regardless of where stmt_location puts them.
 function leadingNotes(span) {
   const lines = [];
   for (const token of scanSync(span).tokens) {
@@ -14,7 +12,7 @@ function leadingNotes(span) {
   return lines.join("\n");
 }
 
-// libpg_query reports UTF-8 byte offsets, including when the migration has non-ASCII comments.
+// External (libpg_query): reports UTF-8 byte offsets rather than JS UTF-16 indices, so slice SQL via UTF-8 Buffer for non-ASCII comments.
 export function statements(sql) {
   const bytes = Buffer.from(sql);
   let end = 0;
@@ -30,7 +28,7 @@ function bounded(setting) {
   if (!setting.is_local || setting.kind !== "VAR_SET_VALUE" || setting.args?.length !== 1) return false;
   const literal = setting.args[0].A_Const;
   const value = literal?.ival?.ival ?? literal?.sval?.sval;
-  // Require whole milliseconds or larger. Sub-ms values can round to zero in Postgres.
+  // External (PostgreSQL): rounds sub-millisecond timeout settings down to 0, which disables lock_timeout and statement_timeout.
   return /^\s*0*[1-9]\d*\s*(?:ms|s|min|h|d)?\s*$/.test(String(value));
 }
 
@@ -67,14 +65,12 @@ export function unboundedAlters(batch) {
       else if (active && bounded(set)) settings.add(set.name);
       else settings.delete(set.name);
     } else if ((stmt.DoStmt || stmt.CreateFunctionStmt) && /\balter\s+table\b/i.test(source)) {
-      // Embedded SQL is opaque to the top-level parser, including changes to settings inside a DO block.
       missing.push(["bounds on top-level DDL (move ALTER TABLE out of the routine)"]);
       settings.clear();
     } else if (altersTable(stmt)) {
       const absent = ["lock_timeout", "statement_timeout"].filter(name => !settings.has(name));
       if (absent.length) missing.push(absent);
     } else if (stmt.DoStmt || stmt.CallStmt || JSON.stringify(stmt).includes('"sval":"set_config"')) {
-      // A routine can change the session. Demand fresh bounds after opaque calls.
       settings.clear();
     }
   }

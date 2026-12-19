@@ -10,7 +10,6 @@ vi.mock("@/lib/scan-marking-server", () => ({ publishMarkChange: async (_db: unk
 
 const ITEM = "33333333-3333-4333-8333-333333333333", P = "11111111-1111-4111-8111-111111111111", C = "22222222-2222-4222-8222-222222222222";
 const state = { rpc: [] as { name: string; body: Record<string, unknown> }[], answer: null as unknown, status: 200 };
-// `answer`: the body every call gets, or a function of the call's body.
 const client = (label: string) => createClient<Database>("https://team.example.test", label, { auth: { persistSession: false, autoRefreshToken: false },
   global: { fetch: async (input, init) => {
     const url = new URL(String(input)), name = url.pathname.split("/rpc/")[1];
@@ -71,7 +70,6 @@ it("reads the team list with nullable reading, reason and photo, and its totals"
   expect(state.rpc.map((c) => c.body)).toEqual([{ p_limit: 2, p_with_tests: false }, { p_limit: 2, p_with_tests: true }]);
   expect(q.total).toBe(140);
   expect(q.realTotal).toBe(139);
-  // The real answers come first, then the test ones fill the list.
   expect(q.items[0]).toMatchObject({ photo: "p", issue: "answer-form", read: "42", testFamily: false });
   expect(q.items[1]).toEqual({ item: ITEM, parent: P, child: C, childName: "Iris", book: 1, page: 9, question: 2, photo: null, issue: null, read: null, since: "2026-11-07T12:00:00Z", testFamily: true });
   state.answer = [];
@@ -83,7 +81,6 @@ it("keeps a real answer on the list while the switch is on, even behind many old
   const row = { item_id: ITEM, parent_id: P, child_id: C, child_name: "Iris", workbook_id: "w", book: 1, page_number: 9, question_number: 2,
     photo_id: null, issue: null, read_text: "8", waiting_since: "2026-11-01T12:00:00Z", test_family: true, total: 3, real_total: 1 };
   const realId = "55555555-5555-4555-8555-555555555555";
-  // With tests, the oldest two (test) answers fill the limit of 2; the real one is third.
   state.answer = (body: { p_with_tests: boolean }) => body.p_with_tests
     ? [row, { ...row, item_id: "66666666-6666-4666-8666-666666666666" }]
     : [{ ...row, item_id: realId, test_family: false, waiting_since: "2026-11-07T12:00:00Z", total: 1, real_total: 1 }];
@@ -96,11 +93,9 @@ it("leaves test and team families out in the database, before the limit, while t
     photo_id: null, issue: null, read_text: "8", waiting_since: "2026-11-07T12:00:00Z", test_family: false, total: 1, real_total: 1 };
   state.answer = [row];
   const q = await readScanTeamQueue(adminDb, 100);
-  // The switch off is the default: the function filters before its limit, so the one real answer is on the list.
   expect(state.rpc[0]).toEqual({ name: "admin_scan_team_queue_v2", body: { p_limit: 100, p_with_tests: false } });
   expect(q).toMatchObject({ total: 1, realTotal: 1 });
   expect(q.items.map((i) => i.item)).toEqual([ITEM]);
-  // A test row, or a total that does not match the real count, cannot come back with the switch off.
   state.answer = [{ ...row, total: 2 }];
   await expect(readScanTeamQueue(adminDb, 100)).rejects.toThrow("team_queue_shape");
   state.answer = [{ ...row, test_family: true, real_total: 0 }];

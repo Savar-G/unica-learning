@@ -4,9 +4,6 @@ import {
   type DashboardRows, type RawSend, type RawWorkbookEmail,
 } from "@/lib/admin-dashboard";
 
-// The admin Emails page shows every email the site sends: the send log (public.email_sends), the workbook emails
-// (public.workbook_emails), and the team emails about no family, beside the email log and the report emails.
-
 const NOW = new Date("2026-11-15T20:00:00Z");
 const ago = (hours: number) => new Date(NOW.getTime() - hours * 3_600_000).toISOString();
 const P = "11111111-1111-4111-8111-111111111111";
@@ -28,7 +25,6 @@ const workbook = (id: string, kind: RawWorkbookEmail["kind"], hours: number, ove
 });
 
 describe("workbook emails", () => {
-  // The three rows in production on 2026-11-15: two welcomes and one dispatch notice, sent on 2026-11-13.
   const r = rows({
     workbookEmails: [
       workbook("w1", "welcome", 60, { subject: "Your first workbook with Unica Learning" }),
@@ -96,9 +92,7 @@ describe("the send log", () => {
     expect(byKind.scan_link).toMatchObject({ status: "failed", state: "refused", error: "EMAIL_FROM is not set" });
     expect(emailFailed(byKind.sign_in_link)).toBe(true);
     expect(d.needs.find((n) => n.title === "Email failed")?.families.map((f) => f.id)).toEqual([P]);
-    // The last email to the parent skips the safety alert to the team.
     expect(d.families[0].lastEmail?.kind).toBe("scan_link");
-    // Emails to parents: the welcome and the sign-in link went; the refused one and the team emails do not count.
     expect(d.kpis.find((k) => k.key === "emails")?.value).toBe(2);
     expect(d.emailSummary.find((k) => k.kind === "team_digest")).toMatchObject({ sent: 1 });
   });

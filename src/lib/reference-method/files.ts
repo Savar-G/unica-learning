@@ -37,7 +37,6 @@ export interface Folders {
   methodsDir?: string;
 }
 
-// The first folder or file on the path that is a symlink, or null.
 export function symlinkIn(path: string): string | null {
   for (let at = resolve(path); ; at = dirname(at)) {
     if (lstatSync(at, { throwIfNoEntry: false })?.isSymbolicLink()) return at;
@@ -45,8 +44,6 @@ export function symlinkIn(path: string): string | null {
   }
 }
 
-// Private folders only, and one folder for the input and another for the output. Every command checks
-// this before it reads or writes anything.
 export function checkFolders({ repoRoot, recordsDir, methodsDir }: Folders): string[] {
   const problems: string[] = [];
   for (const [option, dir] of [["--records", recordsDir], ["--methods", methodsDir]]) {
@@ -80,7 +77,6 @@ export interface LevelRecords {
   statusByRef: ReadonlyMap<string, TranscriptStatus>;
 }
 
-// The final folder of the kit, where the file name of a record is made from its source_ref.
 export async function loadLevelRecords(
   recordsDir: string,
 ): Promise<{ ok: true; level: LevelRecords } | { ok: false; problems: string[] }> {
@@ -92,7 +88,6 @@ export async function loadLevelRecords(
   return problems.length > 0 ? { ok: false, problems } : { ok: true, level: { records, statusByRef } };
 }
 
-// No bytes: no file, or with problems a file that cannot be read. No record: the bytes are not a valid one.
 export interface MethodFile {
   bytes: Uint8Array | null;
   record: TopicMethodRecord | null;
@@ -112,7 +107,6 @@ export async function readMethodFile(path: string, name: string): Promise<Method
     : { bytes, record: null, problems: formatErrors(parsed.errors).map((e) => `${name}: ${e}`) };
 }
 
-// Writes the record only when the file is still what the command read at its start. Call it under the lock.
 export async function writeMethodFile(
   path: string,
   name: string,
@@ -134,8 +128,6 @@ export async function writeMethodFile(
   }
 }
 
-// Runs a command that writes the record of one topic, while no other command does. The lock is a file
-// beside the record. A process that is killed leaves it, so a person removes it by hand.
 export async function withTopicLock(
   opts: { key: MethodKey; methodsDir: string; repoRoot: string; now: () => Date },
   command: string,
@@ -149,7 +141,6 @@ export async function withTopicLock(
     try {
       writeFileSync(fd, content);
     } catch (err) {
-      // This command made the lock and cannot hold it.
       rmSync(path, { force: true });
       throw err;
     } finally {
@@ -162,7 +153,6 @@ export async function withTopicLock(
     );
   }
   const release = (): void => {
-    // Not the lock of a command that started after a person removed this one.
     if (heldBy(path) === content) rmSync(path, { force: true });
   };
   process.once("exit", release);
@@ -176,7 +166,7 @@ export async function withTopicLock(
 
 function heldBy(path: string): string {
   try {
-    // A pipe in this place must not make the command wait.
+    // External (POSIX): reading a named pipe (FIFO) blocks indefinitely, so verify lstatSync(path).isFile() before readFileSync.
     if (!lstatSync(path).isFile()) return "a lock that is not a file";
     return readFileSync(path, "utf8") || `a lock of ${statSync(path).mtime.toISOString()}`;
   } catch {

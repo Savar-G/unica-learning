@@ -1,4 +1,3 @@
-/** Source amounts stay decimal strings. No floating-point money or date-zone inference. */
 export const HISTORY_WORKSPACE = "2468d17e-b7eb-467f-b1ef-feec9e328d58";
 export const HISTORY_DATABASE = "https://cdjobwsyzndtltzfpyqa.supabase.co";
 export const HISTORY_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -66,7 +65,6 @@ export interface HistoryView {
   };
 }
 
-/** No partial or malformed read can become a zero-cost export. */
 export function parseHistoryView(raw: unknown): HistoryView {
   const fail = (): never => { throw new Error("Historical exports unavailable"); };
   const obj = (v: unknown): Record<string, unknown> => v && typeof v === "object" && !Array.isArray(v) ? v as Record<string, unknown> : fail();

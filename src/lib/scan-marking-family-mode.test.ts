@@ -9,7 +9,6 @@ vi.mock("@/lib/supabase-auth", () => ({ adminClient: () => null }));
 const profile = vi.hoisted(() => ({ calls: 0 }));
 vi.mock("@/lib/child-profile", () => ({ rebuildChildProfile: async () => { profile.calls++; return { built: false, reason: "nothing_to_build" }; } }));
 
-// A real family with two children: only `running` has a plan that is running.
 const parent = "11111111-1111-4111-8111-111111111111", otherParent = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const running = "22222222-2222-4222-8222-222222222222", stopped = "33333333-3333-4333-8333-333333333333";
 const photos: Record<string, string> = {
@@ -22,7 +21,6 @@ const missingPhoto = "66666666-6666-4666-8666-666666666666";
 const families = { SCAN_MARKING_ENABLED: "families" };
 
 const state = { test: false, admin: false, photoFails: false, queries: [] as string[], commands: [] as string[], recoverCalls: 0,
-  // Each recovery call returns the next batch; an empty batch ends the pass. `recoverAlways` repeats one batch forever.
   recovered: [] as { parent: string; photo: string }[][], recoverAlways: null as { parent: string; photo: string }[] | null };
 const db = createClient<Database>("https://marking-families.example.test", "synthetic-service-key", {
   auth: { persistSession: false, autoRefreshToken: false },
@@ -108,14 +106,12 @@ it("a family with two children opens marking only for the child with a running p
   expect(await markingAccess(db, parent, families, { photo: runningPhoto }, gate)).toBe(true);
   expect(await markingAccess(db, parent, families, { photo: stoppedPhoto }, gate)).toBe(false);
   expect(await processScanMarking(db, parent, stoppedPhoto, families, gate)).toBe("off");
-  // Only publication of marks already committed; no new marking for the stopped child.
   expect(state.commands).toEqual(["outbox"]);
 });
 
 it("another family's child or photo stays closed", async () => {
   expect(await markingAccess(db, otherParent, families, { child: running }, gate)).toBe(false);
   expect(await markingAccess(db, otherParent, families, { photo: runningPhoto }, gate)).toBe(false);
-  // The child is checked against the signed-in parent here, before the plan gate is asked.
   expect(asked).toEqual([]);
   expect(await markingDecision(db, otherParent, families, { child: running }, gate)).toEqual({ open: false, reason: "child_unknown" });
   expect(await scanChecksDecision(db, otherParent, families, { child: running }, gate)).toEqual({ open: false, reason: "child_unknown" });
@@ -185,7 +181,6 @@ it.each([undefined, "", "off", "on", "Families", "families "])("mode %s stays of
 it("families mode recovers sent photos only for a child whose plan is running", async () => {
   state.recovered = [[{ parent, photo: stoppedPhoto }]];
   expect(await recoverScanMarking(db, families, gate)).toEqual({ status: "processed", results: ["off"] });
-  // Only publication of committed marks: no claim, no paid call.
   expect(state.commands).toEqual(["outbox"]);
   expect(asked).toEqual([{ parentId: parent, childId: stopped }]);
 });
@@ -193,7 +188,6 @@ it("families mode recovers sent photos only for a child whose plan is running", 
 it("a closed plan still publishes marks already committed for the photo, with no new marking", async () => {
   expect(await processScanMarking(db, parent, stoppedPhoto, families, gate)).toBe("off");
   expect(state.commands).toEqual(["outbox"]);
-  // (Nothing waited in the outbox, so nothing was published and no profile is rebuilt, #706.)
   expect(profile.calls).toBe(0);
 });
 
@@ -212,14 +206,12 @@ it("recovery moves past refused photos in the same run, so they do not hold up o
   state.recovered = [[{ parent, photo: stoppedPhoto }], [{ parent: otherParent, photo: runningPhoto }], [{ parent, photo: missingPhoto }]];
   const result = await recoverScanMarking(db, families, gate);
   expect(result).toEqual({ status: "processed", results: ["off", "off", "off"] });
-  // Three photos, the end of the list, then the restart's empty answer.
   expect(state.recoverCalls).toBe(5);
 });
 
 it("recovery goes on after a photo it works on (#726)", async () => {
   state.test = true;
   state.recovered = [[{ parent, photo: missingPhoto }], [{ parent, photo: runningPhoto }]];
-  // (With a marking client: without one the run stops at the first admitted photo, #706.)
   const result = await recoverScanMarking(db, { ...families, SCAN_MARKING_OPENROUTER_API_KEY: "synthetic-key" }, gate);
   expect(result.results).toHaveLength(2);
   expect(result.results).not.toContain("error");
@@ -228,12 +220,10 @@ it("recovery goes on after a photo it works on (#726)", async () => {
 it("in one run a closed plan gets no AI call and its committed marks publish, and an open plan's photo is still taken (#726)", async () => {
   state.recovered = [[{ parent, photo: stoppedPhoto }], [{ parent, photo: runningPhoto }]];
   const result = await recoverScanMarking(db, families, gate);
-  // The fake answers any image read or paid dispatch with an error, which would show here as "error".
   expect(result.results![0]).toBe("off");
   expect(result.results).toHaveLength(2);
   expect(result.results).not.toContain("error");
   expect(asked).toEqual([{ parentId: parent, childId: stopped }, { parentId: parent, childId: running }]);
-  // The closed plan's photo: only the publication of committed marks ("outbox"), and a rebuild only when something was published.
   expect(state.commands[0]).toBe("outbox");
   expect(state.queries.some((q) => q.includes("/storage/"))).toBe(false);
 });
@@ -243,8 +233,6 @@ it("recovery publishes each closed-plan photo's marks but rebuilds the child's p
   const result = await recoverScanMarking(db, families, gate);
   expect(result.results).toEqual(["off", "off"]);
   expect(state.commands).toEqual(["outbox", "outbox"]);
-  // (Both outboxes were empty: no rebuild, #706. One rebuild per child after the run's photos is pinned in
-  // scan-marking-recovery.test.ts, "rebuilds each child's profile once".)
   expect(profile.calls).toBe(0);
 });
 
@@ -268,7 +256,6 @@ it("readiness reports the families mode and keeps the evidence hold", () => {
   expect(release.familyReady).toBe(false);
 });
 
-// Send, the photo checks and the stack's `checks` field: the same rule, without the marking parent list.
 const closedReasons = ["no_plan", "ended", "payment_failed", "paused", "unknown", "read_failed"] as const;
 
 it("families mode opens checks and Send for a child whose plan is running, by child and by photo", async () => {

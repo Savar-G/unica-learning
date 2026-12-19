@@ -1,4 +1,3 @@
-// No SDK or platform imports. Standalone workers have no observer until their host registers one.
 import { SCAN_REJECT_REASONS } from "@/lib/scan-states";
 
 export const PRODUCT_EVENTS = {
@@ -27,7 +26,6 @@ export const PRODUCT_EVENTS = {
   "feedback.received": { failure: false, alert: true },
   "feedback.failed": { failure: true, alert: true },
   "dashboard.request_failed": { failure: true, alert: true },
-  // Send the job counts directly. A Sentry issue would also notify Slack through the project rule.
   "workbook.job_failed": { failure: false, alert: true },
   "workbook.job_stalled": { failure: false, alert: true },
   "workbook.job_waiting": { failure: false, alert: true },
@@ -36,9 +34,7 @@ export const PRODUCT_EVENTS = {
   "workbook.start_check_missed": { failure: true, alert: false },
   "workbook.start_check_failed": { failure: true, alert: false },
   "workbook.alert_check_failed": { failure: true, alert: false },
-  // The next v2 book of a test family (UNI-260) stopped: the step only, never the child or the family.
   "workbook.v2_book_failed": { failure: true, alert: true },
-  // Where Workbook 1 starts could not be written for a finished test (UNI-364): the step only, never the child or the family.
   "workbook.v2_start_failed": { failure: true, alert: true },
   "billing.lower_placement_hold": { failure: true, alert: true },
   "report_plan_busy": { failure: false, alert: false },
@@ -63,7 +59,6 @@ const ENUMS: Record<string, readonly string[]> = {
   product: ["workbook", "parent_dashboard", "marking", "maya", "other"],
 };
 
-/** Unknown codes, keys, strings, objects and invalid numbers never reach an observer. */
 export function productEvent(code: ProductCode, input: Record<string, unknown> = {}): ProductEvent | null {
   if (!Object.hasOwn(PRODUCT_EVENTS, code)) return null;
   const attributes: ProductEvent["attributes"] = {};
@@ -100,21 +95,18 @@ export function productEvent(code: ProductCode, input: Record<string, unknown> =
 }
 export function setProductObserver(observer: ProductObserver | null): void { holder.__unicaProductObserver = observer ?? undefined; }
 
-/** Monitoring cannot change the product result, even if registration or the observer fails. */
 export function monitorProduct(code: ProductCode, input: Record<string, unknown> = {}): void {
   const observer = holder.__unicaProductObserver;
   if (!observer) {
-    // Standalone workers retain a content-free failure diagnostic without loading a platform SDK.
-    try { if (Object.hasOwn(PRODUCT_EVENTS, code) && PRODUCT_EVENTS[code].failure) console.error(code); } catch { /* Diagnostics cannot fail work. */ }
+    try { if (Object.hasOwn(PRODUCT_EVENTS, code) && PRODUCT_EVENTS[code].failure) console.error(code); } catch { }
     return;
   }
   try {
     const event = productEvent(code, input);
     if (event) void Promise.resolve(observer(event)).catch(() => {});
-  } catch { /* No recursive alert through a failed observer. */ }
+  } catch { }
 }
 
-/** Both a synchronous scheduling error and a later rejected task need a handled failure event. */
 export function productAfter(schedule: (work: () => Promise<void>) => void, work: () => Promise<unknown>, code: ProductCode, attributes: Record<string, unknown> = {}): boolean {
   try {
     schedule(async () => {

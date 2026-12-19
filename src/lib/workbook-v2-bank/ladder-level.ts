@@ -1,9 +1,3 @@
-// One rung of the placement engine's ladder (UNI-314), from the content of one frozen snapshot: its 3 groups, each
-// ending at its key topic, its topics in teaching order with their tested flags and builds-on codes, and the questions
-// of each tested topic, materialized from the topic's test rows exactly as the freeze counts them (test-topics.ts): the
-// checked questions of each row in order, known by what the child sees, without a question that another topic of the
-// level, or another level of the ladder, also gives (own-questions.ts). The engine sees only `{ id, prompt }`; the answer of each question goes to a separate answer key.
-// A topic's engine id is its code ("3-7"), the form its builds-on links already use, so links need no lookup table.
 import type { LadderLevel, LadderTopic } from "@/lib/assessment-v2";
 import { FieldReader } from "@/lib/workbook-v2/bank/fields";
 import { checkedRow, readTestRows, type CheckedTestQuestion, type TestForm } from "@/lib/workbook-v2/bank/test-rows";
@@ -15,14 +9,11 @@ type Rec = Record<string, unknown>;
 const isRec = (value: unknown): value is Rec => typeof value === "object" && value !== null && !Array.isArray(value);
 const recs = (value: unknown): Rec[] => (Array.isArray(value) ? value.filter(isRec) : []);
 
-/** The answer the attempt service marks a question against: the boxes the child must fill, in the question's form. */
 export interface QuestionAnswer { levelId: string; topicId: string; form: TestForm; boxes: string[]; lowestTerms: boolean; allowFactoredPolynomial?: true; presentation?: "story" }
 
-/** A rung whose builds-on links are still the snapshot's codes: the reader keeps only links to topics on the ladder. */
 export interface ReadLevel { level: LadderLevel; answers: Record<string, QuestionAnswer> }
 export type LevelRead = { ok: true; read: ReadLevel } | { ok: false; problems: string[] };
 
-/** The checked questions of each topic of the snapshot (none for a topic with no test rows), or the problems of its rows. */
 function checkedQuestions(topics: readonly Rec[], shapes: ShapeLibrary, place: string): { questions: CheckedTestQuestion[][]; problems: string[] } {
   const problems: string[] = [];
   const questions = topics.map((topic) => {
@@ -41,14 +32,9 @@ function checkedQuestions(topics: readonly Rec[], shapes: ShapeLibrary, place: s
   return { questions, problems };
 }
 
-/** Every question key that the topics of a snapshot give, for the check of shared questions across the ladder. */
 export const snapshotKeys = (snapshot: Rec, shapes: ShapeLibrary = SHAPES): Set<string> =>
   keysOf(checkedQuestions(recs(snapshot.topics), shapes, "").questions);
 
-/**
- * The tested topics of a snapshot (by code) with fewer questions of their own than the placement test needs, once the
- * questions in `shared` (given by another level of the ladder) are left out, each with its sentence.
- */
 export function shortTopics(snapshot: Rec, levelName: string, shared: ReadonlySet<string>, shapes: ShapeLibrary = SHAPES): Map<string, string> {
   const place = placeOf(snapshot, levelName);
   const topics = recs(snapshot.topics);
@@ -69,19 +55,12 @@ function shortOf(place: string, topics: readonly Rec[], keys: readonly number[],
   return short;
 }
 
-/** The key topics (by number, from 1) of the snapshot's groups, or null when the level has no 3 well-formed groups. */
 function keyTopicsOf(level: Rec, topicCount: number): number[] | null {
   const keys = Array.isArray(level.groups) ? level.groups.map((group) => (isRec(group) && Number.isSafeInteger(group.keyTopic) ? Number(group.keyTopic) : Number.NaN)) : [];
   const ordered = keys.every((key, i) => key > (keys[i - 1] ?? 0));
   return keys.length > 0 && ordered && keys[keys.length - 1] === topicCount ? keys : null;
 }
 
-/**
- * The rung of the level `levelId`, named `levelName`, from its frozen snapshot, or every reason the placement test cannot
- * use it: no groups, a topic without a tested flag, an untested key topic, a test row that is not checked, or a tested
- * topic with fewer questions of its own than the test may ask (15 for a key topic, 8 for another), leaving out every
- * question in `shared`, which another level of the ladder gives.
- */
 export function ladderLevelOf(snapshot: Rec, levelId: string, levelName: string, shapes: ShapeLibrary = SHAPES, shared: ReadonlySet<string> = new Set()): LevelRead {
   const place = placeOf(snapshot, levelName);
   const topics = recs(snapshot.topics);

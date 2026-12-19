@@ -1,9 +1,6 @@
-// Skill tags, grades 3-5 bank, levels 3 and 4 (#193): the BC skill map skills each template tests, main skill first.
-// AI draft from each template's generator and prompts, for review (#194). A tag with a skill from another standard has a note.
 import type { SkillTag } from "../kit";
 
 export const TAGS_GRADES_3_5_LEVELS_3_4: Readonly<Record<string, SkillTag>> = {
-  // Level 3
   "g35-3-skip-count": ["3.1-count-1000"],
   "g35-3-order-numbers": ["3.1-compare-order-1000"],
   "g35-3-array": ["3.5-equal-groups"],
@@ -34,7 +31,6 @@ export const TAGS_GRADES_3_5_LEVELS_3_4: Readonly<Record<string, SkillTag>> = {
   "g35-3-tally": ["3.12-tally"],
   "g35-3-most-least-likely": ["3.13-simulated-likelihood"],
   "g35-3-likelihood-words": ["3.13-simulated-likelihood"],
-  // Level 4
   "g35-4-digit-value": ["4.1-place-value-10000"],
   "g35-4-order-numbers": ["4.1-compare-order-10000"],
   "g35-4-expanded-form": ["4.1-expanded-form"],

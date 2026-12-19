@@ -8,7 +8,6 @@ interface ViewProps {
   product: FeedbackProduct | ""; text: string; result: FeedbackResult | null; busy: boolean;
   onProduct?: (value: FeedbackProduct | "") => void; onText?: (value: string) => void; onSubmit?: (event: FormEvent) => void;
 }
-/** The actual form and states, also used by the authenticated Admin sandbox. */
 export function FeedbackFormView({ product, text, result, busy, onProduct, onText, onSubmit }: ViewProps) {
   const message = useRef<HTMLParagraphElement>(null);
   const inputError = result && !result.ok && ["empty", "too_long", "invalid"].includes(result.error);
@@ -75,6 +74,5 @@ export function FeedbackForm({ initialProduct = "", childId = null, source = "/a
     } catch { setResult({ ok: false, error: "unavailable" }); }
     finally { pending.current = false; setBusy(false); }
   }
-  // No maxLength: a paste must produce a visible refusal, never silent truncation.
   return <FeedbackFormView product={product} text={text} result={result} busy={busy} onProduct={p => { setProduct(p); setResult(null); }} onText={t => { setText(t); setResult(null); }} onSubmit={submit} />;
 }

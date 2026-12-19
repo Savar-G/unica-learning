@@ -1,14 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { breakDue, createSession, lockStage1, nextQuestion, submitAnswer, testStep, type Session, type TestStep } from "@/lib/assessment";
 
-// The halfway break and the progress display (#69): the browser learns both from the step it receives.
 function steps(first: Session): TestStep[] {
-  // A test with no third stage: the third stage has its own tests (third-stage.test.ts).
   let session: Session = { ...first, stage3: undefined };
   const seen: TestStep[] = [];
   for (let step = testStep(session); ; step = testStep(session)) {
     seen.push(step);
-    // #253: the stage 1 grid comes before the break; the child presses "Done checking" at once.
     if (step.status === "check") {
       session = lockStage1(session);
       continue;

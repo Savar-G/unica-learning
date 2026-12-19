@@ -4,9 +4,6 @@ import type { LiveSnapshot } from "@/lib/workbook-v2-publish/workbook-start";
 
 vi.mock("server-only", () => ({}));
 
-// UNI-407: "Set start sheet" for a test family's child, through the real control module and its Supabase store, over a
-// stand-in for the level's live snapshot and the one database function it calls (admin_set_child_start_sheet). Admins
-// only (404), the site's own origin (403), a level and topic (400), refusals (a real family among them) as 409.
 const h = vi.hoisted(() => ({
   admin: true as boolean,
   answers: [] as { data: unknown; error: { message: string } | null }[],

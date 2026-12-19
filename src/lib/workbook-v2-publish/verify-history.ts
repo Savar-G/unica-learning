@@ -49,7 +49,6 @@ function packageId(packageData: unknown): string {
   return typeof id === "string" && id ? id : failed("a printed question has no package id");
 }
 
-/** The plan of an issued book whose print contract has no item fingerprint, from its saved input. Exported for its tests. */
 export async function legacyPlan(book: PriorBook, childId: string, files: V2Storage) {
   const { inputPath, parentId, workbookId, inputHash } = book;
   if (!inputHash || inputPath !== `${parentId}/${workbookId}/${inputHash}.json`) return failed("the legacy book has no saved input");
@@ -57,13 +56,11 @@ export async function legacyPlan(book: PriorBook, childId: string, files: V2Stor
   if (!bytes) return failed("the legacy book has no saved input");
   const saved = readSavedInput(JSON.parse(new TextDecoder().decode(bytes)));
   if (typeof saved === "string" || saved.book.bookId !== workbookId || saved.book.childId !== childId) return failed("the saved input belongs to another book");
-  // An issued book is replanned as it was made, so a book of the native publisher is read with its sealed proof sides.
   const plan = planStoredBook(saved);
   if (!plan.ok || plan.inputHash !== inputHash) return failed("the saved input does not match the issued book");
   return plan;
 }
 
-/** Read one issued revision. The contract supplies membership for new books. Older contracts need their saved input. */
 export async function verifiedAnswers(
   db: SupabaseClient<Database>, files: V2Storage, childId: string, book: PriorBook,
   read: RunPage,

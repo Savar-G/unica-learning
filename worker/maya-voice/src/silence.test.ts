@@ -24,10 +24,6 @@ import { FakeTTS } from "./fake-providers";
 import { makeProviders } from "./providers";
 import { TURN_PARTS, TurnClock, voiceTurnReport, type VoiceTurnSample } from "./turn-timing";
 
-// Maya's silence (#532), through LiveKit's own pipeline with the fake speech-to-text and voice: no room, no account, no
-// network. The system clock is frozen and only the test moves it, so every time below is exact. The fakes prove the
-// order of events and the sums. They prove nothing about how long a real model, speech-to-text or voice takes.
-
 initializeLogger({ pretty: false, level: "silent" });
 
 const PARENT = "11111111-1111-4111-8111-111111111111";
@@ -50,23 +46,16 @@ class SilentMicrophone extends voice.AudioInput {
   push() { this.controller.enqueue(new AudioFrame(new Int16Array(320), 16_000, 1, 320)); }
 }
 
-/** The child's speaker. It holds a playback while `held`, as a real phrase takes time to play. */
 class Speaker extends voice.AudioOutput {
   held = false;
-  /** Moves the clock before each first frame: the voice's own delay. */
   delay = () => {};
-  /** The test's own stopwatch: when each playback began, on the system clock. */
   starts: number[] = [];
-  /** How many playbacks were cut short. */
   cut = 0;
-  /** The seconds of audio each finished playback carried. */
   plays: number[] = [];
-  /** When set, the next frames wait here, after this many more frames: audio that takes time to play. */
   private paced: { left: number; until: Promise<void>; open: () => void } | null = null;
   private captured = 0;
   private waiting = false;
   constructor() { super(24_000); }
-  /** The next frames stop after `frames` more, until `play` is called. */
   pace(frames: number) {
     let open = () => {};
     const until = new Promise<void>((resolve) => { open = resolve; });
@@ -109,7 +98,6 @@ class Speaker extends voice.AudioOutput {
   override clearBuffer() { this.finish(true); }
 }
 
-/** A speech-to-text the test drives one event at a time: a child who starts talking and has not finished. */
 class ProbeSTT extends stt.STT {
   label = "probe.STT";
   events = new EventEmitter();
@@ -119,11 +107,6 @@ class ProbeSTT extends stt.STT {
   send(type: stt.SpeechEventType, text = "") {
     this.events.emit("event", { type, ...(text ? { alternatives: [{ language: normalizeLanguage("en"), text, startTime: 0, endTime: 0, confidence: 0.95 }] } : {}) });
   }
-  /**
-   * A final transcript whose last word ends `wordEnd` seconds into the audio, as a real speech-to-text reports it. Its own
-   * end time is `turnEnd`: through LiveKit Inference that is the turn's `start + duration`, which runs on while the
-   * speech-to-text holds the turn.
-   */
   sendTimed(text: string, wordEnd: number, turnEnd = wordEnd) {
     const words = text.split(/\s+/).map((w, i, all) => voice.createTimedString({ text: w, startTime: wordEnd * i / all.length, endTime: i === all.length - 1 ? wordEnd : wordEnd * (i + 1) / all.length }));
     this.events.emit("event", { type: stt.SpeechEventType.FINAL_TRANSCRIPT, alternatives: [{ language: normalizeLanguage("en"), text, startTime: 0, endTime: turnEnd, confidence: 0.95, words }] });
@@ -145,7 +128,6 @@ class ProbeStream extends stt.SpeechStream {
   }
 }
 
-/** Timers on the frozen system clock. `advance` moves it and runs what is due; `move` only moves it. */
 function handClock() {
   let next = 0;
   const due = new Map<number, { at: number; run: () => void }>();
@@ -176,7 +158,6 @@ const waitFor = async (check: () => boolean, what: string) => {
 };
 const pause = () => new Promise((r) => setTimeout(r, 120));
 
-/** A model whose next answers wait until the test lets them go, and which counts what it was asked. */
 function heldModel(inner: MayaModel = ruleMayaModel()) {
   let gate: Promise<void> = Promise.resolve();
   let open = () => {};
@@ -270,7 +251,6 @@ describe("the acknowledgement in one call (#532)", () => {
     const states: string[] = [];
     c.session.on(voice.AgentSessionEventTypes.AgentStateChanged, (ev) => states.push(ev.newState));
 
-    // A fast turn: the answer is ready before the limit, so nothing comes before it.
     let before = c.said().length;
     c.say("I got 56.");
     await waitFor(() => c.samples.length === 1, "the fast turn's sample");
@@ -280,7 +260,6 @@ describe("the acknowledgement in one call (#532)", () => {
     expect(c.samples[0]).toMatchObject({ outcome: "answered", ack: null, ackHeard: false, ackSkipped: null });
     expect(c.samples[0].firstSoundMs).toBe(c.samples[0].answerMs);
 
-    // A slow turn: the phrase comes at the limit and not before, and the answer that gets ready during it waits for it.
     before = c.said().length;
     let asked = m.asked;
     m.hold();
@@ -296,28 +275,22 @@ describe("the acknowledgement in one call (#532)", () => {
     const firstAck = c.said().at(-1)!;
     expect(ACKS.has(firstAck)).toBe(true);
     expect(c.said().slice(before)).toEqual([firstAck]);
-    // Its plan is empty: nothing goes to the board for it.
     expect(stages.mock.calls.at(-1)![1]).toEqual([]);
     expect(sends.mock.calls.length).toBe(sendsBefore);
     expect(c.receiver.staged()).toEqual([]);
 
     m.release();
     await pause();
-    // The answer is ready and the phrase is still playing: no batch yet, and no answer in the voice yet.
     expect(c.said().slice(before)).toEqual([firstAck]);
     expect(sends.mock.calls.length).toBe(sendsBefore);
     c.clock.move(400);
     c.speaker.release();
     await waitFor(() => c.samples.length === 2, "the slow turn's sample");
     await waitFor(listening, "the slow answer's playout");
-    // The answer is speech of its own after the phrase (its voice stream ended with the phrase, 2026-11-13), so Maya is
-    // listening for a moment between them. Its turn still holds the silence timer, and the answer is the next thing said.
     expect(states.slice(-2)).toEqual(["speaking", "listening"]);
     const answerWords = c.said().slice(before + 1).join(" ");
     expect(answerWords.length).toBeGreaterThan(0);
     expect(acksIn(c.said().slice(before + 1))).toEqual([]);
-    // The answer's own batches are staged after the phrase, and shown by the answer's words: the phrase's words do not
-    // move a cue, because the phrase is its own segment.
     const batches = sends.mock.calls.slice(sendsBefore).map(([batch]) => batch.transactionId);
     expect(batches.length).toBeGreaterThan(0);
     await c.board.settled();
@@ -329,10 +302,8 @@ describe("the acknowledgement in one call (#532)", () => {
     expect(slow.answerMs).toBeGreaterThan(slow.firstSoundMs!);
     expect(slow.parts!.ackHoldMs).toBe(400);
     expect(sum(slow)).toBe(slow.answerMs);
-    // The phrase is not in the call's record: the child's teaching transcript holds only what the session accepted.
     expect((await c.calls.view(c.id))!.transcript.map((l) => l.text).join(" ")).not.toContain(firstAck);
 
-    // The child talks over a playing phrase: it stops, the turn behind it is dropped, and no board comes from it.
     before = c.said().length;
     asked = m.asked;
     m.hold();
@@ -357,7 +328,6 @@ describe("the acknowledgement in one call (#532)", () => {
     await waitFor(listening, "the new answer's playout");
     expect(c.samples[3]).toMatchObject({ outcome: "answered", ack: null });
 
-    // The child talks before the limit: the phrase never starts, for that turn or after it.
     before = c.said().length;
     asked = m.asked;
     const samplesBefore = c.samples.length;
@@ -377,7 +347,6 @@ describe("the acknowledgement in one call (#532)", () => {
     await waitFor(() => c.samples.length > samplesBefore + 1, "the sixth turn's sample");
     await waitFor(listening, "the last answer's playout");
 
-    // Across the whole call: no phrase twice, and the report counts what happened.
     const acks = acksIn(c.said());
     expect(acks).toHaveLength(2);
     expect(new Set(acks).size).toBe(2);
@@ -395,7 +364,6 @@ describe("the acknowledgement in one call (#532)", () => {
     const c = await voiceCall({ model: m.model, speech });
     const speaking = () => c.session.userState === "speaking";
 
-    // Talking with no words heard yet, as the limit passes: nothing starts, and nothing more starts for this turn.
     let before = c.said().length;
     let asked = m.asked;
     m.hold();
@@ -412,7 +380,6 @@ describe("the acknowledgement in one call (#532)", () => {
     await waitFor(() => m.asked > asked, "the second model call");
     expect(c.samples[0]).toMatchObject({ outcome: "interrupted", ack: null, firstSoundMs: null });
 
-    // The phrase is playing and the child makes a noise that never becomes words. The answer still comes after it.
     await c.clock.advance(ACK_LIMIT_MS);
     c.speaker.held = true;
     await waitFor(() => acksIn(c.said()).length === 1, "the phrase");
@@ -437,7 +404,6 @@ describe("the acknowledgement in one call (#532)", () => {
     let asked = m.asked;
     m.hold();
 
-    // The call's state says it is closing (a safety flag came with an earlier turn).
     const realSession = c.call.session;
     const closing = vi.spyOn(c.call, "session", "get").mockImplementation(() => ({ ...structuredClone(realSession), safety: { ...realSession.safety, flagged: true } }));
     c.say("I got 56.");
@@ -452,13 +418,11 @@ describe("the acknowledgement in one call (#532)", () => {
     expect(c.samples[0]).toMatchObject({ ack: null, ackSkipped: "closing" });
     await waitFor(() => m.asked > asked, "the second model call");
 
-    // The child's connection drops with the limit still running.
     await c.run.childLeft("dropped");
     await c.clock.advance(ACK_LIMIT_MS);
     await pause();
     expect(acksIn(c.said())).toEqual([]);
 
-    // Back, and a hang-up with the limit still running.
     await c.run.childJoined();
     asked = m.asked;
     c.say("One more thing.");
@@ -486,7 +450,6 @@ describe("the acknowledgement in one call (#532)", () => {
     await waitFor(() => c.samples.length === 1, "the sample");
     expect(c.samples[0]).toMatchObject({ outcome: "answered", ack: null, ackSkipped: "bank_used" });
     await c.call.settled();
-    // The list is saved, so a new worker on this call cannot start the bank again.
     const again = await c.calls.openVoice(c.id, { speechToText: "fake", voice: "fake" }, null);
     if (!again.ok) throw new Error(again.error);
     expect(new Set(again.call.acknowledged)).toEqual(new Set(ACK_PHRASES.map((p) => p.id)));
@@ -511,10 +474,6 @@ describe("the acknowledgement in one call (#532)", () => {
 
 describe("the parts of one turn (#532)", () => {
   it("add up to the total, each part exact, against the test's own stopwatch", async () => {
-    // Each fake moves the clock by its own known amount, so a part given to the wrong place fails its exact value. A voice
-    // call has no time for a second model request (`modelRepair: false`): the first refused proposal goes straight to
-    // code's line, with one model attempt and no repair and no review. A second attempt or a review would move the clock
-    // (700 and 300 ms) and show in the parts, so the zero parts below are measured, not assumed.
     const inner = ruleMayaModel();
     let clockMove = (ms: number) => void ms;
     let asked = 0;
@@ -536,8 +495,6 @@ describe("the parts of one turn (#532)", () => {
     } });
     clockMove = c.clock.move;
 
-    // The turn's own save moves the clock inside the controller's turn. The board's saves run beside the voice, so they
-    // move nothing here (the next test holds the board's send).
     const update = c.store.update.bind(c.store);
     c.store.update = async (id, revision, change) => { if (asked > 0 && !change.boardHistory) c.clock.move(50); return update(id, revision, change); };
     c.speaker.delay = () => { if (asked > 0) c.clock.move(120); };
@@ -556,25 +513,19 @@ describe("the parts of one turn (#532)", () => {
     const stopwatch = c.speaker.starts.at(-1)! - stoppedAt;
     expect(s.answerMs).toBe(stopwatch);
     expect(s.firstSoundMs).toBe(stopwatch);
-    // The first refusal fell back to code's line: one model attempt, no repair attempt, no review, and none of the repair's words.
     expect(asked).toBe(1);
     expect(reviews).toBe(0);
     expect(c.said().join(" ")).not.toContain("dogs");
-    // Nothing waits between the ready answer and its words reaching the voice: no later save, and no board answer.
     expect(s.parts).toEqual({ heardMs: 300, modelMs: 2000, repairMs: 0, reviewMs: 0, codeMs: 50, ackHoldMs: 0, boardMs: 0, voiceMs: 120 });
     expect(sum(s)).toBe(s.answerMs);
     expect(s.answerMs).toBe(2470);
-    // The fake speech-to-text gives no word times; its end of speech came with its final transcript.
     expect(s).toMatchObject({ sttWaitMs: null, speechEnd: null, waitMs: null });
   });
 
   it("keep a repair and a review that a supplied trace reports exact, and still add up to the total", () => {
-    // Voice calls run no repair, but the sample's parts still take a repair and a review from the controller's trace
-    // (`ready`), so a trace that holds them (a text call, an old call) is timed by the same public clock.
     let now = 10_000;
     const clock = new TurnClock(() => now, 10_000, 10_300);
     now = 10_300;
-    // The controller's turn: 2000 model, 700 repair, 300 review, and 50 of code.
     now = 10_300 + 2000 + 700 + 300 + 50;
     clock.ready({ modelMs: 2000, repairMs: 700, reviewMs: 300 });
     clock.held();
@@ -590,23 +541,18 @@ describe("the parts of one turn (#532)", () => {
   it("measure the speech-to-text's own wait from the child's last word, before the turn's clock starts", async () => {
     const speech = new ProbeSTT();
     const c = await voiceCall({ model: ruleMayaModel(), ackLimitMs: 0, speech });
-    // The microphone's first frame (20 ms) went to the speech-to-text when the call started: the word times count from it.
     const inputStartedAt = Date.UTC(2026, 10, 1, 16, 0, 0) - 20;
     c.clock.move(5000);
     const lastWordEnd = Date.now() - 1100;
     speech.send(stt.SpeechEventType.START_OF_SPEECH);
-    // The speech-to-text held the turn 1100 ms: the transcript's own end time is the final's, the last word's is not
-    // (real calls of 2026-11-13 logged the transcript's end, and under-reported the wait by the hold).
     speech.sendTimed("I got 56.", (lastWordEnd - inputStartedAt) / 1000, (Date.now() - inputStartedAt) / 1000);
     speech.send(stt.SpeechEventType.END_OF_SPEECH);
     await waitFor(() => c.samples.length === 1, "the sample");
     const [s] = c.samples;
     expect(s).toMatchObject({ outcome: "answered", speechEnd: "stt_words", sttWaitMs: 1100 });
-    // The whole wait is the speech-to-text's wait plus everything `answerMs` counts.
     expect(s.waitMs).toBe(1100 + s.answerMs!);
     await waitFor(() => c.session.agentState === "listening", "the answer's playout");
 
-    // No word times: the end of speech LiveKit reported before the final transcript is the mark.
     c.clock.move(3000);
     speech.send(stt.SpeechEventType.START_OF_SPEECH);
     c.clock.move(400);
@@ -621,8 +567,6 @@ describe("the parts of one turn (#532)", () => {
 });
 
 describe("the voice does not wait for the board's saves", () => {
-  // With word times a release already waits behind the plan; with none (sentence ends), only the plan's own wait holds
-  // the audio, so both are run.
   it.each([true, false])("gives the words to the voice while the plan goes out, and the first sound waits for the plan (word times %s)", async (timestamps) => {
     const c = await voiceCall({ model: ruleMayaModel(), ackLimitMs: 0, timestamps });
     const send = c.sender.send.bind(c.sender);
@@ -637,7 +581,6 @@ describe("the voice does not wait for the board's saves", () => {
     const starts = c.speaker.starts.length;
     c.say("I don't know.");
     await waitFor(() => holding, "the plan's first send");
-    // The voice has the first sentence already, and no sound has played.
     await waitFor(() => c.said().length > before, "the words at the voice");
     await pause();
     expect(c.speaker.starts.length).toBe(starts);
@@ -651,7 +594,6 @@ describe("the voice does not wait for the board's saves", () => {
     expect(s.stageMs).toBe(80);
     expect(s.parts!.voiceMs).toBe(80);
     expect(sum(s)).toBe(s.answerMs);
-    // The batches were all on the receiver before the sound, and each shows at its word.
     await waitFor(() => c.session.agentState === "listening", "the answer's playout");
     await c.board.settled();
     expect(c.receiver.staged()).toEqual([]);
@@ -672,23 +614,19 @@ describe("the voice does not wait for the board's saves", () => {
     const starts = c.speaker.starts.length;
     c.say("I don't know.");
     await waitFor(() => holding, "the plan's first send");
-    // The child talks before the plan is out: the reply is cut, and its plan is retired.
     c.say("Is it 66?");
     await waitFor(() => c.samples.length === 1, "the first turn's sample");
     expect(c.samples[0].outcome).toBe("interrupted");
     releaseSend();
     await waitFor(() => c.samples.length === 2 && c.session.agentState === "listening", "the second answer");
     await c.board.settled();
-    // Only the second answer made a sound, and the first plan's held batch never showed.
     expect(c.speaker.starts.length).toBe(starts + 1);
     const shown = c.receiver.snapshot().events.flatMap((e) => (e.kind === "batch" ? [e.batchId] : []));
     expect(shown).not.toContain(heldBatches[0]);
   });
 });
 
-// The reproductions from the review of PR #577, on the delays that review found.
 describe("R577: what a delay can change while the phrase waits", () => {
-  /** A model that answers a first child turn with danger, then holds the closing turn. */
   function dangerModel(severity: "concern" | "immediate" = "immediate") {
     const inner = ruleMayaModel();
     let armed = false;
@@ -743,16 +681,12 @@ describe("R577: what a delay can change while the phrase waits", () => {
     await waitFor(() => c.samples.filter((s) => s.outcome === "answered").length === 2, "the new answer's sound");
     await waitFor(() => c.session.agentState === "listening", "the new answer's playout");
     await c.board.settled();
-    // Nothing staged after the new plan: the dropped turn did not take it over.
     expect(stages.mock.calls.length).toBe(stagesAtNewPlan);
     expect(intended.length).toBeGreaterThan(0);
     const shown = c.receiver.snapshot().events.flatMap((e) => (e.kind === "batch" ? [e.batchId] : []));
     expect(shown).toEqual(expect.arrayContaining(intended));
   });
 
-  // D-341 review, item B: the phrase waits for neither its board stage nor its save, so the two delays R577-2 covered
-  // (danger known while one of them waited) cannot happen. What holds now: the phrase is queued at the limit with the
-  // stage's answer or the save still out, and the guidance that comes after it stops it and goes first (R577-4).
   it("R577-2 the phrase does not wait for its board stage, and the guidance that comes after it stops it", async () => {
     const d = dangerModel();
     const c = await voiceCall({ model: d.model });
@@ -774,7 +708,6 @@ describe("R577: what a delay can change while the phrase waits", () => {
     c.say("Someone is hurting me.");
     await waitFor(() => d.calls() === 1, "the child turn's model call");
     await c.clock.advance(ACK_LIMIT_MS);
-    // Queued while the stage's answer is still out.
     await waitFor(() => acksIn(c.said()).length === 1, "the phrase");
     expect(staging).toBe(true);
     d.releaseDanger();
@@ -833,11 +766,8 @@ describe("R577: what a delay can change while the phrase waits", () => {
     expect(replacement.call.acknowledged).toContain(id);
   });
 
-  // D-341 review, item B: the save no longer comes before the phrase, so a replaced worker can say one phrase (the
-  // accepted loss). Its save is refused, and from then on it says no phrase.
   it("R577-3 a worker that was replaced says at most one phrase: its save is refused, and it says no more", async () => {
     const m = heldModel();
-    // No board: its own save would stop this worker first, and this test is about the phrase's save.
     const c = await voiceCall({ model: m.model, board: false });
     const asked = m.asked;
     m.hold();
@@ -850,7 +780,6 @@ describe("R577: what a delay can change while the phrase waits", () => {
     expect(acksIn(c.said()).length).toBeLessThanOrEqual(1);
     expect(replacement.call.acknowledged).toEqual([]);
     m.release();
-    // The worker that lost the call stops: its turn ends the call's handle, and it says no further phrase.
     await waitFor(() => c.run.done !== null, "the replaced worker to stop");
     await c.run.done;
     await c.clock.advance(ACK_LIMIT_MS * 2);
@@ -858,12 +787,6 @@ describe("R577: what a delay can change while the phrase waits", () => {
     expect(acksIn(c.said()).length).toBeLessThanOrEqual(1);
   });
 
-  /**
-   * Watches a call from before the child speaks. `readyToQueued` lets the model answer and gives the time from the
-   * controller's finished turn to the words being queued (given to `session.say`, or reaching the voice), on the clock
-   * the phrase's hold runs on. The clock keeps moving, so a wait on any timer shows as its full length. The speaker
-   * stays held, as a phrase still playing.
-   */
   function watchQueue(c: Awaited<ReturnType<typeof voiceCall>>) {
     let readyAt: number | null = null;
     let queuedAt: number | null = null;
@@ -882,7 +805,6 @@ describe("R577: what a delay can change while the phrase waits", () => {
       return queuedAt === null ? Infinity : queuedAt - readyAt!;
     };
   }
-  /** One step of the clock can pass between the turn and its queue, as the test's own loop runs. */
   const AT_ONCE_MS = 50;
 
   async function phrasePlaying(c: Awaited<ReturnType<typeof voiceCall>>, say: () => void, modelAsked: () => boolean) {
@@ -905,7 +827,6 @@ describe("R577: what a delay can change while the phrase waits", () => {
 
     const waited = await readyToQueued(d.releaseDanger);
     expect(waited).toBeLessThanOrEqual(AT_ONCE_MS);
-    // Heard with the speaker still held: the guidance did not wait for the phrase to end.
     await waitFor(() => c.said().join(" ").includes(SAFETY_GUIDANCE[severity].split(". ")[0]), "the guidance in the voice");
     expect(c.speaker.cut).toBeGreaterThan(cutBefore);
     expect(c.said().join(" ").indexOf(acksIn(c.said())[0])).toBeLessThan(c.said().join(" ").indexOf(SAFETY_GUIDANCE[severity].split(". ")[0]));
@@ -918,7 +839,6 @@ describe("R577: what a delay can change while the phrase waits", () => {
 
   it("R577-4 the deadline close stops a playing phrase and is queued at once", async () => {
     const m = heldModel();
-    // Closing starts 2 s into this call, so the phrase at 1.5 s starts before it and the turn finishes after it.
     const c = await voiceCall({ model: m.model, limitMs: 62_000 });
     const asked = m.asked;
     m.hold();
@@ -929,8 +849,6 @@ describe("R577: what a delay can change while the phrase waits", () => {
 
     const waited = await readyToQueued(() => m.release());
     expect(waited).toBeLessThanOrEqual(AT_ONCE_MS);
-    // Since #749 (011e14df) one miss with no work closes honestly at the deadline in this same turn (close.stuck), so
-    // the session is closed, not left in TIME_CLOSE for a later turn. Before the deadline one miss gets a guide.
     expect(c.call.session.state).toBe("CLOSE");
     await waitFor(() => c.speaker.cut > cutBefore, "the phrase to stop");
     await waitFor(() => c.said().includes("It's okay to stop here."), "the honest close in the voice");
@@ -996,14 +914,12 @@ describe("R577: what a delay can change while the phrase waits", () => {
     const readyToQueued = watchQueue(c);
     speech.says("Someone is hurting me.");
     await waitFor(() => d.calls() === 1, "the child turn's model call");
-    // Words that stop the reply, and no end of the child's turn yet, so no new turn has replaced this one.
     speech.send(stt.SpeechEventType.START_OF_SPEECH);
     speech.send(stt.SpeechEventType.FINAL_TRANSCRIPT, "Please help.");
     await waitFor(() => c.session.userState === "speaking", "the child talking");
     await pause();
     const waited = await readyToQueued(d.releaseDanger);
     expect(waited).toBeLessThanOrEqual(AT_ONCE_MS);
-    // LiveKit holds new speech while the child is talking.
     expect(c.said().join(" ")).not.toContain("Your safety comes first");
     speech.send(stt.SpeechEventType.END_OF_SPEECH);
     await waitFor(() => c.said().join(" ").includes("Your safety comes first"), "the guidance in the voice");
@@ -1030,17 +946,12 @@ describe("R577: what a delay can change while the phrase waits", () => {
   });
 });
 
-// #589: danger known to guidance queued, with the close call hanging on the model's 30 s limit. Fakes only: this proves
-// the order of events and when the words are given to the voice, on the clock the test moves. It proves nothing about a
-// real model, speech-to-text, voice or speaker.
 describe("#589: the safety guidance does not wait for the close", () => {
   const WORDS = { concern: "Thank you for telling me.", immediate: "Your safety comes first." } as const;
   const LAST = { concern: "Please tell a grown-up you trust who can help keep you safe.", immediate: "If you are in danger, call 911." } as const;
-  /** What the immediate guidance's sentences carry at 1 ms a character, in 20 ms frames. */
   const WHOLE_GUIDANCE_S = 0.12;
   const MODEL_LIMIT_MS = 30_000;
 
-  /** The first child call reads danger when released. Every later call hangs until it is released or the limit fails it. */
   function closeHangs(severity: "concern" | "immediate" = "immediate") {
     const inner = ruleMayaModel();
     let armed = false;
@@ -1062,7 +973,6 @@ describe("#589: the safety guidance does not wait for the close", () => {
           state.knownAt = Date.now();
           return { version: PROPOSAL_VERSION, act: "safety", reading: { safety: severity }, parts: [] };
         }
-        // As `withTimeLimit` in the real model: it answers, or it fails at the limit.
         await new Promise<void>((resolve, reject) => {
           const done = () => { open.delete(done); resolve(); };
           open.add(done);
@@ -1078,7 +988,6 @@ describe("#589: the safety guidance does not wait for the close", () => {
     return state;
   }
 
-  /** The time from danger known to the guidance given to `session.say`, moving the clock as the close call hangs. */
   function watchGuidance(c: Awaited<ReturnType<typeof voiceCall>>, m: ReturnType<typeof closeHangs>, words: string) {
     let queuedAt: number | null = null;
     const say = c.session.say.bind(c.session);
@@ -1089,7 +998,6 @@ describe("#589: the safety guidance does not wait for the close", () => {
     return async () => {
       m.releaseDanger();
       await waitFor(() => m.knownAt !== null, "the danger to be known");
-      // Real time for the work between the two marks. The clock does not move, so it costs 0 ms on this clock.
       await pause();
       for (let step = 0; queuedAt === null && step * 50 < MODEL_LIMIT_MS + 2000; step++) await c.clock.advance(50);
       return queuedAt === null ? Infinity : queuedAt - m.knownAt!;
@@ -1097,7 +1005,6 @@ describe("#589: the safety guidance does not wait for the close", () => {
   }
   const count = (said: readonly string[], text: string) => said.filter((t) => t === text).length;
 
-  /** When the voice session closed (the call hung up), on the test's clock; null while it is open. */
   function watchClose(session: voice.AgentSession) {
     let at: number | null = null;
     const close = session.close.bind(session);
@@ -1105,11 +1012,6 @@ describe("#589: the safety guidance does not wait for the close", () => {
     return () => at;
   }
 
-  /**
-   * The close after the guidance adds no words (e00cf1f8: no model words, no bank phrase). So the guidance is the last
-   * thing the child hears, and the call hangs up when the close is known: the session closes with no wait on the
-   * test's clock, and the stored call ends. The child is never left in an open, silent call.
-   */
   async function endsAfterGuidance(c: { said: () => readonly string[]; id: string; store: Awaited<ReturnType<typeof voiceCall>>["store"] }, o: { closedAt: () => number | null; knownAt: number; before: number; last?: string }) {
     expect(c.said().slice(o.before)).toEqual([]);
     expect(c.said().at(-1)).toBe(o.last ?? LAST.immediate);
@@ -1129,13 +1031,11 @@ describe("#589: the safety guidance does not wait for the close", () => {
     await waitFor(() => m.hanging === 1, "the close call");
     await waitFor(() => c.said().includes(LAST[severity]), "the whole guidance in the voice");
     expect(m.hanging).toBe(1);
-    // The transcript the child's screen reads holds it too, before the close.
     await waitFor(() => c.call.revision > 0, "the save");
     await c.call.settled();
     const line = () => c.calls.view(c.id).then((v) => v!.transcript.map((t) => t.text).join(" "));
     expect(await line()).toContain(WORDS[severity]);
 
-    // The close comes after it, with no words, and the call ends as a safety call.
     const before = c.said().length;
     const closedAt = watchClose(c.session);
     m.releaseClose();
@@ -1188,7 +1088,6 @@ describe("#589: the safety guidance does not wait for the close", () => {
     armed = true;
     c.say("Someone is hurting me.");
     await waitFor(() => c.said().includes(LAST.immediate), "the guidance, with no answer from the second call");
-    // The one call after the refusal is the close, and it is still out.
     await pause();
     expect(asks).toHaveLength(2);
     releaseClose();
@@ -1219,8 +1118,6 @@ describe("#589: the safety guidance does not wait for the close", () => {
     m.releaseClose();
   });
 
-  // Item 2: decided, not assumed. An interruptible speech waits for `userSilenceEvent` in LiveKit's `ttsTask`, so words the
-  // child is talking through are held. `allowInterruptions: false` would skip that wait and talk over the child.
   it("a child who is talking is heard first: queued at once, and played when they stop", async () => {
     const m = closeHangs();
     const speech = new ProbeSTT();
@@ -1243,7 +1140,6 @@ describe("#589: the safety guidance does not wait for the close", () => {
     m.releaseClose();
   });
 
-  // Item 3. The start of the child's speech retires the board plan, and a retired plan's frames never reach the output.
   it("a noise during the guidance cuts it, so it plays once more, whole, and the call ends after that", async () => {
     const m = closeHangs();
     const speech = new ProbeSTT();
@@ -1254,7 +1150,6 @@ describe("#589: the safety guidance does not wait for the close", () => {
     c.speaker.pace(1);
     m.releaseDanger();
     await waitFor(() => c.speaker.waitingToPlay && c.said().includes(WORDS.immediate), "the guidance's first frame");
-    // A noise that never becomes words.
     speech.send(stt.SpeechEventType.START_OF_SPEECH);
     await waitFor(() => c.session.userState === "speaking", "the noise");
     c.speaker.play();
@@ -1262,7 +1157,6 @@ describe("#589: the safety guidance does not wait for the close", () => {
     speech.send(stt.SpeechEventType.END_OF_SPEECH);
     await waitFor(() => c.session.userState === "listening", "the noise's end");
     await waitFor(() => c.speaker.plays.at(-1)! >= WHOLE_GUIDANCE_S, "the whole guidance on the speaker");
-    // What the noise cut: one playback that did not carry it whole, which nothing but the repeat makes up for.
     expect(c.speaker.plays.at(-2)).toBeLessThan(WHOLE_GUIDANCE_S);
     expect(count(c.said(), WORDS.immediate)).toBe(2);
     await waitFor(() => c.said().at(-1) === LAST.immediate, "the whole repeat in the voice");
@@ -1381,7 +1275,6 @@ describe("#589: the safety guidance does not wait for the close", () => {
     m.releaseDanger();
     await waitFor(() => c.speaker.waitingToPlay && c.said().includes(WORDS.immediate), "the guidance's first frame");
     await waitFor(() => m.hanging === 1, "the close call");
-    // Real words over the guidance, which end the child's turn, and start a new close call beside the first.
     speech.says("He is in the kitchen.");
     await waitFor(() => m.asked === 3, "the new turn's close call");
     c.speaker.play();
@@ -1396,7 +1289,6 @@ describe("#589: the safety guidance does not wait for the close", () => {
     const knownAt = Date.now();
     await waitFor(() => c.run.done !== null, "the call's end");
     await c.run.done;
-    // Both close calls answer with no words: nothing is queued after the repeat.
     expect(says.mock.calls.map(([text]) => text)).toEqual([SAFETY_GUIDANCE.immediate, SAFETY_GUIDANCE.immediate]);
     await endsAfterGuidance(c, { closedAt, knownAt, before });
     expect(count(c.said(), WORDS.immediate)).toBe(2);
@@ -1421,7 +1313,6 @@ describe("#589: the safety guidance does not wait for the close", () => {
     c.say("Someone is hurting me.");
     await waitFor(() => c.run.done !== null, "the call's end");
     await c.run.done;
-    // The close that read the worse danger adds no words of its own: the new guidance is the last thing said.
     expect(says.mock.calls.map(([text]) => text)).toEqual([SAFETY_GUIDANCE.concern, SAFETY_GUIDANCE.immediate]);
     expect(c.said().at(-1)).toBe(LAST.immediate);
     expect(closedAt()).not.toBeNull();
@@ -1439,7 +1330,6 @@ describe("#589: the safety guidance does not wait for the close", () => {
     await waitFor(() => c.said().includes(LAST.immediate), "the guidance");
     await waitFor(() => m.hanging === 1, "the close call");
     await c.call.settled();
-    // The first worker's process is gone, with its close call. Its saved record has the guidance as said.
     const opened = await c.calls.openVoice(c.id, { speechToText: "fake", voice: "fake" }, null);
     if (!opened.ok) throw new Error(opened.error);
     const providers = voiceProviders({});
@@ -1464,7 +1354,6 @@ describe("#589: the safety guidance does not wait for the close", () => {
     expect((await c.calls.view(c.id))!.outcome).toMatchObject({ reason: "safety" });
   });
 
-  // P1 of the review of PR #616: a check-in or close from the silence clock went past the guidance's wait.
   it("a takeover whose close call reads worse danger: the close does not take the new guidance's audio", async () => {
     const inner = ruleMayaModel();
     let armed = false;
@@ -1476,7 +1365,6 @@ describe("#589: the safety guidance does not wait for the close", () => {
       if (!armed || !input.transcript.some((l) => l.speaker === "child")) return inner.propose(input, signal);
       asks++;
       if (asks === 1) return { version: PROPOSAL_VERSION, act: "safety", reading: { safety: "concern" }, parts: [] };
-      // The first worker's close call. Its process is gone, so this never comes back.
       if (asks === 2) return never;
       if (asks === 3) return { version: PROPOSAL_VERSION, act: "close", reading: { safety: "immediate" }, parts: [{ warm: "closing" }] };
       await final;
@@ -1512,18 +1400,15 @@ describe("#589: the safety guidance does not wait for the close", () => {
     const spoken = () => (made.tts as FakeTTS).spoken;
     await waitFor(() => asks === 4 && speaker.waitingToPlay && spoken().includes(WORDS.immediate), "the immediate guidance's first frame, with the last close call out");
 
-    // The close comes back with the guidance still playing.
     const closedAt = watchClose(session);
     releaseFinal();
     await pause();
     expect(says.mock.calls.map(([text]) => text)).toEqual([SAFETY_GUIDANCE.immediate]);
-    // The guidance still plays, so nothing has closed the session under it.
     expect(closedAt()).toBeNull();
     speaker.play();
     await waitFor(() => run.done !== null, "the new worker's end of the call");
     await run.done;
     expect(speaker.plays.filter((seconds) => seconds >= WHOLE_GUIDANCE_S).length).toBeGreaterThan(0);
-    // The close adds no words, so it cannot take the guidance's audio: the guidance is the last speech, and the call hangs up.
     expect(says.mock.calls.map(([text]) => text)).toEqual([SAFETY_GUIDANCE.immediate]);
     expect(spoken().at(-1)).toBe(LAST.immediate);
     expect(closedAt()).not.toBeNull();
@@ -1532,7 +1417,6 @@ describe("#589: the safety guidance does not wait for the close", () => {
     expect((await c.calls.view(c.id))!.outcome).toMatchObject({ reason: "safety", safetySeverity: "immediate" });
   });
 
-  // P2 of the review of PR #616: with the close dropped and no guidance owed, nothing ended the stored call.
   it("the child hears the guidance, leaves during the close call and comes back after it: the call ends with no more words", async () => {
     const m = closeHangs();
     const c = await voiceCall({ model: m.model });
@@ -1558,7 +1442,6 @@ describe("#589: the safety guidance does not wait for the close", () => {
     const knownAt = Date.now();
     await waitFor(() => c.run.done !== null, "the call's end, long before the deadline");
     await c.run.done;
-    // The owed close has no words: the child is back to a call that hangs up at once, not an open, silent one.
     expect(says).toHaveBeenCalledTimes(1);
     await endsAfterGuidance(c, { closedAt, knownAt, before });
     expect(count(c.said(), WORDS.immediate)).toBe(1);
@@ -1571,7 +1454,6 @@ describe("#589: the safety guidance does not wait for the close", () => {
   it("an ordinary close that ends while the child is away plays when they are back, and the call ends", async () => {
     const m = heldModel();
     const c = await voiceCall({ model: m.model, ackLimitMs: 0 });
-    // The rule player's whole ending, as a saved call replays it: the answer, the writing, then the close.
     for (const [n, text] of ["66", "I wrote it."].entries()) {
       c.say(text);
       await waitFor(() => c.samples.length === n + 1 && c.session.agentState === "listening", `the answer to "${text}"`);
@@ -1615,7 +1497,6 @@ describe("#589: the safety guidance does not wait for the close", () => {
     await waitFor(() => c.call.ended, "the controller's close");
     await pause();
     await c.call.settled();
-    // The ended call answers this with no words; the saved close must survive it.
     c.say("are you there");
     await pause();
     await c.call.settled();
@@ -1631,9 +1512,6 @@ describe("#589: the safety guidance does not wait for the close", () => {
     const c = await voiceCall({ model: m.model, ackLimitMs: 0 });
     c.say("I don't know.");
     await waitFor(() => c.samples.length === 1 && c.session.agentState === "listening", "the answer");
-    // The check-in after the quiet, then the tick that closes for no response, held at the model. The tick saves
-    // "checked" before the voice has the check-in's words, so wait until the child has heard it: the clock jump below
-    // must not reach the close while the check-in is still on its way (#622).
     const saidBefore = c.said().length;
     const playedBefore = c.speaker.plays.length;
     await c.clock.advance(15_000);
@@ -1697,7 +1575,6 @@ describe("#589: the safety guidance does not wait for the close", () => {
     m.releaseDanger();
     await waitFor(() => c.said().includes(LAST.immediate) && c.session.agentState === "listening", "the guidance");
     await waitFor(() => m.hanging === 1, "the close call");
-    // The child talks, with the close call out. The new turn replaces the call, and the close answers it.
     speech.says("Okay.");
     await waitFor(() => m.hanging === 2 || m.asked === 3, "the new close call");
     m.releaseClose();
@@ -1721,8 +1598,6 @@ describe("#589: the safety guidance does not wait for the close", () => {
     const closedAt = watchClose(c.session);
     m.releaseClose();
     await pause();
-    // The close is back, and nothing is queued: a queued plan would retire this one. The guidance still plays, so the
-    // session stays open under it.
     expect(says.mock.calls).toHaveLength(1);
     expect(closedAt()).toBeNull();
     await waitFor(() => c.said().at(-1) === LAST.immediate, "the whole guidance in the voice");
@@ -1753,7 +1628,6 @@ describe("#589: the safety guidance does not wait for the close", () => {
     m.releaseClose();
     await pause();
     await pause();
-    // Still playing: nothing has closed the session under it.
     expect(c.run.done).toBeNull();
     c.speaker.release();
     await waitFor(() => c.run.done !== null, "the call's end");
@@ -1770,7 +1644,6 @@ describe("#589: the safety guidance does not wait for the close", () => {
     await waitFor(() => m.asked === 1, "the child turn's model call");
     const replacement = await c.calls.openVoice(c.id, { speechToText: "fake", voice: "fake" }, null);
     if (!replacement.ok) throw new Error(replacement.error);
-    // The old worker learns it is replaced at its next save, which is the phrase's.
     await c.clock.advance(ACK_LIMIT_MS);
     await waitFor(() => c.call.replaced, "the old worker to learn");
     m.releaseDanger();
@@ -1789,7 +1662,6 @@ describe("#589: the safety guidance does not wait for the close", () => {
     await waitFor(() => m.asked === 1, "the child turn's model call");
     m.releaseDanger();
     await waitFor(() => c.said().includes(LAST.immediate) && c.session.agentState === "listening", "the guidance");
-    // The closing minute's tick falls inside the hanging close call.
     await c.clock.advance(9 * 60_000);
     await pause();
     expect(ticks).not.toHaveBeenCalled();
@@ -1799,7 +1671,6 @@ describe("#589: the safety guidance does not wait for the close", () => {
   });
 });
 
-// The re-review of PR #577, on #589.
 describe("#589: the phrase that never ends, and a reply that crosses into the close", () => {
   it("the 3 s limit stops the phrase's speech and queues the answer on its own", async () => {
     const m = heldModel();
@@ -1822,7 +1693,6 @@ describe("#589: the phrase that never ends, and a reply that crosses into the cl
     await pause();
     expect(c.speaker.cut).toBe(0);
 
-    // The phrase's end never comes. The speaker is still held, so nothing below comes from a finished playback.
     await c.clock.advance(1);
     await waitFor(() => c.speaker.cut > 0, "the phrase's speech to stop");
     await waitFor(() => says.mock.calls.length === 1, "the answer as its own speech");
@@ -1856,8 +1726,6 @@ describe("#589: the phrase that never ends, and a reply that crosses into the cl
     c.speaker.release();
   });
 
-  // Changed on 2026-11-13: the voice provider ends a stream about 1 s after its last audio, so an answer written into
-  // the phrase's stream later was lost with no sound (Savar's call 01f456de). A phrase that played means a new speech.
   it("a phrase that ends in time sends the answer as speech of its own, after the phrase, without cutting it", async () => {
     const m = heldModel();
     const c = await voiceCall({ model: m.model });
@@ -1872,7 +1740,6 @@ describe("#589: the phrase that never ends, and a reply that crosses into the cl
     const before = c.said().length;
     m.release();
     await pause();
-    // The answer waits for the phrase to end: nothing is queued while it plays.
     expect(says).not.toHaveBeenCalled();
     c.speaker.release();
     await waitFor(() => says.mock.calls.length === 1, "the answer as its own speech");
@@ -1895,7 +1762,6 @@ describe("#589: the phrase that never ends, and a reply that crosses into the cl
       await gate;
       return { version: PROPOSAL_VERSION, act: "close", parts: [{ warm: "closing" }] };
     } };
-    // Closing starts 2 s into this call. The child has solved it before that, on a clock that has not moved.
     const c = await voiceCall({ model, limitMs: 62_000 });
     c.say("I got 66.");
     await waitFor(() => c.samples.length === 1 && c.session.agentState === "listening", "the accepted answer");
@@ -1912,7 +1778,6 @@ describe("#589: the phrase that never ends, and a reply that crosses into the cl
     await waitFor(() => acksIn(c.said()).length === 1, "the phrase");
     await waitFor(() => c.speaker.starts.length > 1, "the phrase's sound");
     const cut = c.speaker.cut;
-    // Past the closing time, with the phrase still playing, its 3 s limit far off, and the answer not back yet.
     c.clock.move(1000);
     const crossedAt = Date.now();
     release();

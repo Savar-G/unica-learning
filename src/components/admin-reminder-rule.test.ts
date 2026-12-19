@@ -6,7 +6,6 @@ vi.mock("@/lib/admin-store", () => ({ LIST_MAX: 100, requireAdmin: async () => (
 vi.mock("@/lib/admin-placed-lower-server", () => ({ loadPlacedLower: async () => ({ rows: [], unavailable: false }) }));
 vi.mock("@/lib/admin-book1-baselines-server", () => ({ loadAdminBook1Baselines: async () => ({ rows: [], more: false, unavailable: false }) }));
 vi.mock("@/lib/admin-scan-progress-server", () => ({ loadAdminScanHolds: async () => ({ rows: [], more: false, unavailable: false }) }));
-// The frame reads the request (the test families switch, the sidebar counts); this test checks the page inside it.
 vi.mock("@/components/admin-frame", () => ({ AdminFrame: ({ children }: { children: unknown }) => children }));
 vi.mock("@/lib/admin-test-families-server", () => ({ loadTestFamilies: async () => ({ show: false, isTest: () => false, keep: () => true, hidden: [], ids: [] }) }));
 import Page from "@/app/(product)/admin/next-steps/page";

@@ -1,25 +1,17 @@
-// Synthetic printed missing-number packages, in the shape the workbook generator stores them (no operation, one box,
-// one template check whose answer is the missing slot b): for the deriver's tests, the behaviour gate and the practice
-// cases. Made-up numbers only; no customer data. Pure TypeScript.
 import type { QuestionPackage } from "@/lib/question-package";
 
 export interface PrintedMissing {
-  /** The known number a and the missing number b: "a × ? = a·b" or "a − ? = a − b". */
   known: number;
   missing: number;
   sign: "×" | "−";
   unknownFirst?: boolean;
   format?: "write-number" | "two-ways";
   id?: string;
-  /** Overrides the printed text (to test a form that is not read). */
   text?: string;
-  /** Overrides the template's expression for the printed number. */
   relation?: string;
-  /** Overrides the answer key in the box. */
   key?: number;
 }
 
-/** A printed missing-number package as the generator stores it. */
 export function printedMissing(p: PrintedMissing): QuestionPackage {
   const total = p.sign === "×" ? p.known * p.missing : p.known - p.missing;
   const text = p.text ?? (p.unknownFirst ? `? ${p.sign} ${p.known} = ${total}` : `${p.known} ${p.sign} ? = ${total}`);

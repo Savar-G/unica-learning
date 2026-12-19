@@ -19,7 +19,6 @@ export function childDeleteStore(db: SupabaseClient<Database>, child: string): F
       return data as "ready" | "busy" | "missing";
     },
     async hold(parent, token) {
-      // Recheck the child's pending starts under the shared parent lock before taking the hold.
       const checked = await this.check(parent);
       if (checked !== "ready") return checked;
       return family.hold(parent, token);
@@ -32,7 +31,6 @@ export function childDeleteStore(db: SupabaseClient<Database>, child: string): F
   };
 }
 
-/** Only this child's Customer. A shared or unresolved Customer cannot safely be stopped for one child. */
 export function childDeletePlans(db: SupabaseClient<Database>, s: Stripe, child: string): FamilyPlans {
   return {
     async customers(parent) {
@@ -43,7 +41,6 @@ export function childDeletePlans(db: SupabaseClient<Database>, s: Stripe, child:
         const { data: others, error: shared } = await db.from("card_setups").select("child_id").eq("stripe_customer_id", customer).neq("child_id", child).limit(1);
         if (shared || !others || others.length) throw Error("Child customer shared");
       }
-      // Old bookings do not name a child. Refuse rather than stop a sibling's historical plan.
       const { data: bookings, error: bookingError } = await db.from("booking_family_links").select("signup_id").eq("parent_id", parent).limit(1);
       if (bookingError || !bookings || bookings.length) throw Error("Historical booking needs support");
       return customers;
@@ -108,7 +105,6 @@ export async function runChildDeletion(db: SupabaseClient<Database>, parent: str
   }
 }
 
-/** Retry the oldest attempted requests first. A timeout keeps the durable fence and lease for the next run. */
 export async function retryChildDeletions(db: SupabaseClient<Database>, deadline: number) {
   const counts = { deleted: 0, pending: 0, failed: 0 };
   const { data, error } = await db.from("child_deletions").select("parent_id,child_id").order("lease_until", { ascending: true, nullsFirst: true }).limit(100);

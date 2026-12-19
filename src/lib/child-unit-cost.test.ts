@@ -5,7 +5,6 @@ import {
 } from "@/lib/child-unit-cost";
 import { memoryUnitCostReader } from "@/lib/child-unit-cost-memory";
 
-// 2026-11-14, midday in Vancouver.
 const NOW = Date.parse("2026-11-14T20:00:00Z");
 const RATE = 1.4;
 
@@ -51,7 +50,6 @@ describe("cost per child", () => {
   });
 
   it("turns US dollars into cents once, on the total, not call by call", async () => {
-    // Three calls of USD 0.003: each is 0.42 cents (0 rounded alone); together 1.26 cents, rounded once to 1.
     const ai = [1, 2, 3].map((d) => ({ parentId: "p1", childId: "a", at: `2026-11-0${d}T18:00:00Z`, provider: "openrouter" as const, costUsd: 0.003 }));
     const v = await read(memoryUnitCostReader({ families: [family("p1", [child("a")])], ai }));
     expect(v.rows[0].aiCents).toBe(1);
@@ -89,7 +87,6 @@ describe("cost per child", () => {
   });
 
   it("reads each family's month in its own zone", async () => {
-    // 2026-11-01 05:00 UTC is still October in Vancouver, and already November in Halifax.
     const at = "2026-11-01T05:00:00Z";
     const reader = memoryUnitCostReader({
       families: [family("west", [child("w")]), family("east", [child("e")], { timeZone: "America/Halifax" })],
@@ -129,7 +126,6 @@ describe("cost per child", () => {
   });
 
   it("keeps a sibling's agreed price when its plan is cancelled (the stored price is cleared)", async () => {
-    // planColumns: a paying sibling stores 5999; after cancel the row is ending with no price. The plan start keeps 5999.
     const paying = child("a", { kind: "paying", monthlyCents: 5999, agreedCents: 5999 });
     const ending = child("a", { kind: "ending", endsAt: "2026-11-20T18:00:00Z", agreedCents: 5999 });
     const before = await read(memoryUnitCostReader({ families: [family("p1", [paying])] }));
@@ -166,7 +162,6 @@ describe("cost per child", () => {
         families: [family("p1", [child("a")])],
         ai: [{ parentId: "p1", childId: "a", at: "2026-11-05T18:00:00Z", provider: "openrouter", costUsd: milliUsd / 1000 }],
       }));
-      // Exact cents: milliUsd x 14 / 100, each a half-cent tie, rounded half up.
       const expected = Math.floor((milliUsd * 14 + 50) / 100);
       if (v.rows[0].totalCents !== expected || v.rows[0].aiCents !== expected) wrong.push({ usd: milliUsd / 1000, actual: v.rows[0].totalCents, expected });
     }
@@ -197,7 +192,6 @@ describe("months and parsing", () => {
     expect(f).toHaveLength(1);
     expect(f[0]).toMatchObject({ isTest: true, children: [{ firstName: "Ann", plan: { kind: "paying", monthlyCents: 7999, agreedCents: null } }] });
     expect(parseFamilies([{ parent_id: "p", children: [{ id: "c", plan_kind: "ending", agreed_cents: "5999" }] }])[0].children[0].plan.agreedCents).toBe(5999);
-    // UNI-361: the region keys, read for the family's zone; absent keys read as null.
     expect(parseFamilies([{ parent_id: "p", children: [{ id: "c", province: "other", country: "CA", subdivision: "QC" }] }])[0].children[0]).toMatchObject({ province: "other", country: "CA", subdivision: "QC" });
     expect(parseFamilies([{ parent_id: "p", children: [{ id: "c", province: "BC" }] }])[0].children[0]).toMatchObject({ province: "BC", country: null, subdivision: null });
     const s = parseSums({ sums: [{ parent_id: "p", child_id: null, ai_usd: "0.5089", voice_micros: 10 }], budget: [{ name: "Printing", cents: 6045, entries: 4 }] });

@@ -1,31 +1,23 @@
-// What the division shapes share: the method (estimate the digit, take the product away, bring the next digit down), its
-// words, and the two forms in which a row prints. The form and the number of answer areas come from the limits of the row
-// and never from the numbers, so a page does not say which questions leave nothing.
 import type { Answer, Face, FaceToken, Step, StepMark } from "../contract";
 import { emptyLimitsProblem, isRecord, readRange, type Range, type ReadLimit, type Swapped } from "./shape";
 
 import { divisionAnswer } from "./whole-arithmetic";
 
-/** 37 ÷ 4 = in a line, or 4)37 in a bracket. */
 export type DivisionForm = "line" | "bracket";
 export const FORMS: readonly DivisionForm[] = ["line", "bracket"];
 
-/** One part asks for the quotient; two ask for the remainder too, also when it is 0. */
 export interface DivisionQuestion { dividend: number; divisor: number; form: DivisionForm; parts: 1 | 2 }
 
-/** Every word of the worked steps. Another wording changes these and the grammar in testing/steps-evaluator.ts, and nothing else. */
 const SAY = {
   less: (part: number, divisor: number) => `${part} is less than ${divisor}`,
   together: (part: number) => `use ${part}`,
-  tooMuch: (divisor: number, times: number) => `${divisor} × ${times} = ${divisor * times} is too much`,
+  tooMuch: (divisor: number, times: number) => `${times} × ${divisor} = ${divisor * times} is too much`,
   write: (digit: number) => `write ${digit}`,
   bringDown: (digit: number, now: number) => `bring down ${digit}, now ${now}`,
 };
 
-/** One digit of the quotient: the part of the dividend that is divided, how many times the divisor fits, and what is left. */
 interface Place { part: number; times: number; rest: number; next: number | null }
 
-/** The places of the quotient, from the first prefix large enough to divide. */
 export function placesOf(dividend: number, divisor: number): Place[] {
   const digits = [...String(dividend)].map(Number);
   let first = 0;
@@ -50,7 +42,6 @@ export const identity = ({ dividend, divisor }: DivisionQuestion): unknown => ({
 
 const mark = (kind: "quotient" | "product" | "rest" | "bring-down", row: number, place: number, digit: number | string): StepMark => ({ mark: kind, row, place, digit: String(digit) });
 
-/** The steps of the method. A 0 of the quotient has no product, so what is left stays and the next digit comes down next to it. */
 export function divisionSteps(question: DivisionQuestion, end: string): Step[] {
   const { dividend, divisor } = question;
   const places = placesOf(dividend, divisor);
@@ -72,7 +63,7 @@ export function divisionSteps(question: DivisionQuestion, end: string): Step[] {
     if (times === 0) return void steps.push({ text: `${SAY.less(part, divisor)}, ${SAY.write(0)}${down}`, marks: [quotient, ...downMark()] });
     const product = [...String(times * divisor)];
     row += 1;
-    steps.push({ text: `${divisor} × ${times} = ${times * divisor}, ${SAY.tooMuch(divisor, times + 1)}, ${SAY.write(times)}`, marks: [quotient, ...product.map((d, at) => mark("product", row, place + product.length - 1 - at, d))] });
+    steps.push({ text: `${times} × ${divisor} = ${times * divisor}, ${SAY.tooMuch(divisor, times + 1)}, ${SAY.write(times)}`, marks: [quotient, ...product.map((d, at) => mark("product", row, place + product.length - 1 - at, d))] });
     row += 1;
     const left = [...String(rest)];
     steps.push({ text: `${part} - ${times * divisor} = ${rest}${down}`, marks: [...left.map((digit, at) => mark("rest", row, place + left.length - 1 - at, digit)), ...downMark()] });
@@ -80,7 +71,6 @@ export function divisionSteps(question: DivisionQuestion, end: string): Step[] {
   return [...steps, { text: end, marks: [] }];
 }
 
-/** Two lines of work for each digit of the quotient: the product and what is left. */
 export const workLinesOf = ({ dividend, divisor }: DivisionQuestion): number => 2 * placesOf(dividend, divisor).length;
 
 export function faceOf({ dividend, divisor, form, parts }: DivisionQuestion, workLines: number): Face {
@@ -89,7 +79,6 @@ export function faceOf({ dividend, divisor, form, parts }: DivisionQuestion, wor
   return { kind: "equation", tokens: [{ text: String(dividend) }, { text: "÷" }, { text: String(divisor) }, { text: "=" }, ...blanks] };
 }
 
-/** 35 ÷ 5 for 35 ÷ 7. Null when both are the same, and when the other one would divide by less than 2. */
 export function swappedOf(question: DivisionQuestion, isInside: (turned: DivisionQuestion) => boolean): Swapped<DivisionQuestion> | null {
   const { dividend, divisor } = question;
   const other = dividend / divisor;
@@ -98,7 +87,6 @@ export function swappedOf(question: DivisionQuestion, isInside: (turned: Divisio
   return { question: turned, inLimits: isInside(turned) };
 }
 
-/** Nothing left ("none", with no area for it), any remainder, 1 or more, or a range of remainders. */
 export type RemainderLimit = "none" | "any" | "some" | Range;
 const REMAINDERS: Range = { min: 0, max: 8 };
 const WORDS: Readonly<Record<string, Range>> = { none: { min: 0, max: 0 }, any: REMAINDERS, some: { min: 1, max: 8 } };
@@ -106,7 +94,6 @@ const WORDS: Readonly<Record<string, Range>> = { none: { min: 0, max: 0 }, any: 
 export const remainderRange = (limit: RemainderLimit): Range => (typeof limit === "string" ? WORDS[limit] : limit);
 export const partsOf = (limit: RemainderLimit): 1 | 2 => (limit === "none" ? 1 : 2);
 
-/** One meaning has one form: a range that a word says is refused. */
 export const readRemainder: ReadLimit = (raw, name) => {
   const value = Object.hasOwn(raw, name) ? raw[name] : undefined;
   if (typeof value === "string" && Object.hasOwn(WORDS, value)) return { value };
@@ -117,7 +104,6 @@ export const readRemainder: ReadLimit = (raw, name) => {
   return word === undefined ? { value: range } : { problem: `${name} from ${range.min} to ${range.max} must be "${word}"` };
 };
 
-/** Limits that some question meets, or the limits that stop all of them. */
 export function readDivisionLimits<L>(fields: Record<string, unknown> | string, widest: Partial<L>, count: (limits: L) => number): { ok: true; limits: L } | { ok: false; problem: string } {
   if (typeof fields === "string") return { ok: false, problem: fields };
   const counted = (limits: Record<string, unknown>) => count(limits as L);

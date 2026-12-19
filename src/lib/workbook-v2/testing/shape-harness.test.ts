@@ -10,7 +10,7 @@ import * as example from "./example-shapes";
 import { addItem, addQuestions, addRegistration, addShape, lessRegistration, lessShape, BY_HAND, type AddLimits, type AddQuestion, type LessLimits, type LessQuestion } from "./example-shapes";
 import { sampleBook } from "./shape-book";
 import { FitChecks, formed } from "./shape-fit";
-import { shapeFingerprint } from "./shape-fingerprints";
+import { readShapeFingerprints, shapeFingerprint } from "./shape-fingerprints";
 import { CHECKS, checkShape, checkShapes, hasExplicitUnitCoefficient, runChecks, SEEDS, type Check, type HarnessOptions, type ShapeReport } from "./shape-harness";
 import { neverLimit, onlyLimit, rangeLimit, registryProblems, step, wholeAnswer, type LargeSpace, type Limits, type Rows, type ShapeRegistration } from "./shape-registration";
 import { readStep } from "./steps-evaluator";
@@ -32,8 +32,6 @@ import { factMulRegistration } from "./registrations/fact-mul";
 import { missingFactorRegistration } from "./registrations/missing-factor";
 import { mulColumnRegistration } from "./registrations/mul-column";
 
-// Broken shapes. Every table row has one fault, and the harness must refuse it for that fault and no other.
-
 type Add = Shape<AddLimits, AddQuestion>;
 type Less = Shape<LessLimits, LessQuestion>;
 type Fact = Shape<FactLimits, FactQuestion>;
@@ -50,55 +48,44 @@ const lessSpace = lessRegistration.space as LargeSpace;
 const same = (a: unknown, b: unknown) => canonicalJson(a) === canonicalJson(b);
 const whole = wholeAnswer;
 
-/** Steps of a question of test.add: the lines, the first of which writes the last line. */
 const said = (...texts: string[]): Step[] => texts.map((text, i) => step(text, i === 0 && texts.length > 1 && /^\d+$/.test(texts[texts.length - 1]) ? [...texts[texts.length - 1]].reverse().map((d, at) => `w${d}@${at}`).join(" ") : ""));
 
 const REAL = new Map([factMulRegistration, skipCountRegistration, missingFactorRegistration, divFactRegistration].map((reg) => [reg.id, reg]));
 const REGISTRATIONS = new Map([addRegistration, lessRegistration, ...REAL.values()].map((reg) => [reg.id, reg]));
-// These seeded fault fixtures keep the stock worksheets, including their blank positions.
 const STOCK_FIXTURE_TEMPLATES = new Map([...TEMPLATES].filter(([id]) => !isBookMathLine(id) && id !== WORKING_MIXED));
 
-/** A few seeds are enough for a fault that every run meets. */
 function check({ shape, registration, options, seeds = 32 }: Broken): ShapeReport {
   const full = { ...(REGISTRATIONS.get(shape.id) ?? plusOne(1, 2).registration), ...registration };
   const templates = REAL.has(shape.id) ? STOCK_FIXTURE_TEMPLATES : new Map([[short.id, short]]);
   const all = { templates, fingerprints: {}, ...(seeds === SEEDS ? {} : { madeLimits: 40 }), ...options };
   const report = seeds === SEEDS ? checkShape(shape, full, all) : runChecks(shape, full, seeds, all);
   if (options?.fingerprints !== undefined) return report;
-  // A fingerprint that a test makes would be equal by construction; the tests of the fingerprints give one.
   return { ...report, failures: report.failures.filter((f) => !f.message.includes(`version ${shape.version} has no fingerprint`)) };
 }
 const checksOf = (report: ShapeReport) => report.failures.map((f) => f.check);
 
-/** A question of test.add that no check asks for by name or by seed: only the list of the space reaches it. */
 const QUIET: AddQuestion = { a: 16, b: 6 };
 const isQuiet = (question: AddQuestion) => same(question, QUIET);
 const onQuiet = <T>(normal: (question: AddQuestion) => T, quiet: T) => (question: AddQuestion): T => (isQuiet(question) ? quiet : normal(question));
-/** A change of what the shape prints and reads for one question, the same in each part of the shape. */
 const coordinated = (value: string, steps: Step[]): Partial<Add> => ({
   answer: onQuiet(addShape.answer, whole(value)),
   solveAgain: (rows) => { const item = addShape.solveAgain(rows); return item && isQuiet(item.question) ? { ...item, answer: whole(value) } : item; },
   steps: onQuiet(addShape.steps, steps),
 });
-/** Other facts of the registration for one question. */
 const readQuiet = (change: object): Partial<ShapeRegistration> => ({
   read: (rows) => { const printed = addRegistration.read(rows); return printed && rows.join() === "16,+6" ? { ...printed, ...change } : printed; },
 });
-/** Steps of one question that the shape gives and the reader says too. */
 const bothSay = (...steps: Step[]): Broken => ({ shape: add({ steps: onQuiet(addShape.steps, steps) }), registration: readQuiet({ steps }) });
 const limitsOf = (name: string, rule: Partial<ReturnType<typeof rangeLimit>>): Partial<ShapeRegistration> => ({ limits: { ...addRegistration.limits, [name]: { ...addRegistration.limits[name], ...rule } } });
 const wide = (limits: unknown) => same(limits, example.ADD_WIDE);
 const middle = (limits: unknown) => same(limits, example.LESS_SMALL);
 
 const first = columns2x4;
-/** One template with few places is enough for a fault that every question or every limit has. */
 const short: PageTemplate = { ...first, sides: { front: { ...first.sides.front, places: first.sides.front.places.slice(0, 4) }, back: { ...first.sides.back, places: first.sides.back.places.slice(0, 4) } } };
 const narrow: PageTemplate = { ...first, id: "narrow", holds: { "digit places": 2 } };
 const withNarrow = { templates: new Map([first, narrow].map((t) => [t.id, t])) };
 const DIVISION = new Map(["facts-2x10", "brackets-2x6"].flatMap((id) => [...TEMPLATES.entries()].filter(([name]) => name === id)));
-/** Rows with the larger number first, for a shape and a reader that take both orders. */
 const largeFirst = (rows: Rows): Rows => (rows.length === 2 && /^\d$/.test(rows[0]) && /^\+[1-9]\d$/.test(rows[1]) ? [rows[1].slice(1), `+${rows[0]}`] : rows);
-/** The first face of a question is right. After its score is known, the numbers of 2 digits and 1 digit change places. */
 function facesThatTurn(): Partial<Add> {
   const known = new Set<string>();
   return {
@@ -108,7 +95,6 @@ function facesThatTurn(): Partial<Add> {
   };
 }
 
-/** A shape whose scores are wrong for limits that were never read: only a widened pair has such limits. */
 function wrongForUnreadLimits(): Broken {
   const read = new Set([...addRegistration.cases, ...addRegistration.smallSpaces].map((c) => canonicalJson(c.limits)));
   return { shape: add({
@@ -117,7 +103,6 @@ function wrongForUnreadLimits(): Broken {
   }) };
 }
 
-/** A shape that widens the limits that the book read, in place, so that no check of the limits can see it. */
 function widensInTheBook(part: "generate" | "count"): Broken {
   const read = new WeakSet<AddLimits>();
   const widened = (limits: AddLimits): AddLimits => { if (read.has(limits)) limits.a = { min: 1, max: 30 }; return limits; };
@@ -127,14 +112,12 @@ function widensInTheBook(part: "generate" | "count"): Broken {
   }) };
 }
 
-/** A shape that widens the limits of a small space: an object that the harness asks for nothing else. */
 function widensASmallSpace(): Broken {
   const [one, six] = addRegistration.smallSpaces;
   const own = { ...six.limits } as unknown as AddLimits;
   return { shape: add({ generate: (l, seed) => { if (l === own && seed.startsWith("seed-")) l.a = { min: 1, max: 30 }; return addShape.generate(l, seed); } }), registration: { smallSpaces: [one, { ...six, limits: own as unknown as Limits }] } };
 }
 
-/** A shape that reads limits a second time as limits that no question meets, and goes on with the first ones. */
 function readsOtherLimits(): Broken {
   let calls = 0;
   const none: AddLimits = { ...example.ADD_WIDE, sum: { min: 2, max: 3 }, carry: { min: 1, max: 1 } };
@@ -146,7 +129,6 @@ function readsOtherLimits(): Broken {
   }) };
 }
 
-/** A shape that never gives one question of its large space, and a list by hand that leaves the same one out. */
 function shortList(): Broken {
   const [small] = lessRegistration.smallSpaces;
   return {
@@ -155,7 +137,6 @@ function shortList(): Broken {
   };
 }
 
-/** A registration with one set of limits that any question meets. */
 function oneSpace(): Broken {
   const { shape, registration } = plusOne(1, 2);
   const [{ limits }] = registration.cases;
@@ -167,7 +148,6 @@ function oneSpace(): Broken {
   } };
 }
 
-/** A shape that says the steps of one question in another true way, only the second time after its fingerprint. */
 function changingSteps(): Broken {
   let calls = 0;
   const shape = add({ steps: (question) => (same(question, { a: 22, b: 2 }) && ++calls === 2 ? [step("22 + 2 = 24", "w4@0 w2@1"), step("24")] : addShape.steps(question)) });
@@ -325,7 +305,7 @@ const REFUSED: readonly Refused[] = [
   ] as [string, NonNullable<Fact["swapped"]>, RegExp][]).map(([fault, swapped, message]): Refused => ["swapped", fault, () => ({ shape: fact({ swapped }) }), message]),
   ["list", "two questions of one list that are said to be the same", () => ({ shape: fact({ identity: ({ a, b }) => (a === 0 ? a : { a, b }) }) }), /the list of .* has two questions with one identity/],
   ["swapped", "a swapped form with the same answer, where it must have another", () => ({ shape: fact(), registration: { swapChangesAnswer: true } }), /has the answer .* and the question/],
-  ["swapped", "a swapped form with another answer, where it must have the same", () => ({ shape: divFact as Shape, registration: { swapChangesAnswer: undefined }, options: { templates: DIVISION } }), /has the answer .* and the question/],
+  ["swapped", "a swapped form with another answer, where it must have the same", () => ({ shape: divFact as Shape, registration: { swapChangesAnswer: undefined }, options: { templates: DIVISION, fingerprints: readShapeFingerprints() } }), /has the answer .* and the question/],
   ["swapped", "swapped forms that the registration does not know", () => ({ shape: fact(), registration: { swapped: undefined } }), /the shape has swapped forms and the registration says the other/],
   ["steps-marks", "a stack that is said to be worked in lines", () => ({ shape: add(), registration: { working: "lines" } }), /a column stack must be worked in columns/],
   ["steps-marks", "a stack that is said to be worked as a division", () => ({ shape: add(), registration: { working: "division" } }), /a column stack must be worked in columns/],
@@ -399,7 +379,6 @@ describe("the harness refuses", () => {
   it.each(REFUSED)("%s: %s", (name, _fault, broken, message) => {
     const report = check(broken());
     expect(report.failures.map((f) => f.message).join("\n")).toMatch(message);
-    // The book of the harness prints that question outside the limits (sheet-4, page 2), so the check of its row finds it too.
     expect(checksOf(report)).toEqual(_fault.endsWith("a question outside the limits in the place of another") ? ["inside", name] : [name]);
     expect(report.failures[0].message).toMatch(/^\[(?:test\.(?:add|less|plus)|fact\.mul|div\.fact|count\.skip|missing\.factor)\] [a-z-]+: .*\(fast-check seed 236\)$/);
   });
@@ -515,7 +494,7 @@ describe("wrong shapes that touch more than one check", () => {
   it("does not cache made limits across harness runs: a second shape with the same rule object and a slow generator fails its own limit", () => {
     let slow = false;
     const wrapped = addRegistration.limits.a.values.map((range) => {
-      if (slow) { const end = performance.now() + 20; while (performance.now() < end) { /* spin */ } }
+      if (slow) { const end = performance.now() + 20; while (performance.now() < end) { } }
       return range;
     }, (r) => r);
     const rules = { ...addRegistration.limits, a: { ...addRegistration.limits.a, values: wrapped } };
@@ -529,7 +508,6 @@ describe("wrong shapes that touch more than one check", () => {
 });
 
 type PlusOneLimits = { a: { min: number; max: number } };
-/** The shape of the questions "a + 1" for the numbers of a range, with all that it registers. From 99 on it needs 3 digit places. */
 function plusOne(min: number, max: number): { shape: Shape; registration: ShapeRegistration } {
   const item = ({ a }: { a: number }): Item<{ a: number }> => ({ question: { a }, answer: whole(String(a + 1)) });
   const isOne = (rows: Rows) => rows.length === 2 && /^[1-9]\d*$/.test(rows[0]) && rows[1] === "+1" && Number(rows[0]) >= min && Number(rows[0]) <= max;
@@ -558,7 +536,6 @@ function plusOne(min: number, max: number): { shape: Shape; registration: ShapeR
   };
   return { shape: shape as Shape, registration };
 }
-/** All questions are equally wide for the reader, so that only the digit places tell them apart. */
 function digitsVary(): ReturnType<typeof plusOne> {
   const { shape, registration } = plusOne(1, 120);
   return { shape, registration: { ...registration, read: (rows) => { const p = registration.read(rows); return p && { ...p, widths: { same: 1 } }; } } };
@@ -570,7 +547,6 @@ describe("the number of seeds", () => {
     const seeds: string[] = [];
     const watched = add({ generate: (l, seed) => { seeds.push(seed); return addShape.generate(l, seed); } });
     const { evidence } = runChecks(watched, addRegistration, 48, { fingerprints: {} });
-    // The harness asks for each question two times. With no stored fingerprint, nothing else asks.
     expect(evidence.seeds).toBe(seeds.filter((seed) => /^[0-9a-f]{64}$/.test(seed)).length / 2);
     expect(evidence.seeds).toBeLessThan(seeds.length / 2);
   });
@@ -741,7 +717,6 @@ describe("reading a worked step", () => {
     }));
   });
 
-  // No clause is left alone: every piece of a step that passes must be a known valid clause or plain answer.
   it("leaves no clause unread", () => {
     const piece = fc.constantFrom("1", "2", "12", "0", "10", "100", " ", " + ", " = ", "=", "-", "−", ",", ", ", ".", ". ", "½", "x", "write", "carry", "plus", "nothing", "borrow ", "borrow 1 ", "ten", "tens", "hundred", "hundreds", "thousand", "thousands", " become ", " becomes ", " is ", "one", "ones");
     fc.assert(fc.property(fc.array(piece, { maxLength: 9 }), (pieces) => {
@@ -785,7 +760,6 @@ describe("a step that borrows", () => {
     const sentence: fc.Arbitrary<Sentence> = fc.tuple(word, fc.nat(12), word, fc.constantFrom("become", "becomes"), fc.nat(12), word);
     const right = fc.tuple(fc.constantFrom(...units), fc.integer({ min: 1, max: 10 })).map(([unit, n]): Sentence =>
       [[unit, ""], n, [unit, n === 1 ? "" : "s"], n === 1 ? "becomes" : "become", n - 1, [unit, n === 2 ? "" : "s"]]);
-    // A right sentence, and one with a single part of another sentence.
     const nearly = fc.tuple(right, sentence, fc.nat(5)).map(([good, other, at]) => good.map((part, i) => (i === at ? other[i] : part)) as Sentence);
     let read = 0;
     fc.assert(fc.property(fc.oneof(right, nearly, sentence), ([[gives, plural], from, [has, hasMore], verb, to, [left, leftMore]]) => {
@@ -801,7 +775,6 @@ describe("a step that borrows", () => {
 });
 
 describe("the paper of a subtraction in columns", () => {
-  /** Steps as lines: "text | marks". The last line is the answer. */
   const paper = (...lines: string[]): Step[] => lines.map((line) => step(...(line.split(" | ") as [string, string?])));
   const problem = (rows: string, steps: Step[]) => marksProblem(steps, steps[steps.length - 1].text, rows === "" ? null : rows.split(" "));
   const TEN = "borrow 1 ten, 4 tens become 3 tens | x4@1 b3@1 b12@0";
@@ -811,7 +784,6 @@ describe("the paper of a subtraction in columns", () => {
     "12 - 7 = 5, write 5 | w5@0", "9 - 4 = 5, write 5 | w5@1", "2 - 1 = 1 | w1@2", "155",
   ];
   const SHORT = ["borrow 1 ten, 2 tens become 1 ten | x2@1 b1@1 b15@0", "15 - 8 = 7, write 7 | w7@0", "1 - 1 = 0, write nothing", "3 - 3 = 0, write nothing", "7"];
-  /** Good steps with one line changed, or left out. */
   const but = (good: string[], at: number, ...lines: string[]): string[] => [...good.slice(0, at), ...lines, ...good.slice(at + 1)];
 
   it.each<[string, string, string[]]>([
@@ -975,20 +947,13 @@ describe("partial products in columns", () => {
 });
 
 describe("closed grammar of worked steps and marks", () => {
-  // Base good steps for 247 × 3 = 741:
-  //   0: "3 × 7 = 21, write 1, carry 2"           w1@0 c2@1
-  //   1: "3 × 4 = 12, plus 2 is 14, write 4, carry 1"  w4@1 c1@2
-  //   2: "3 × 2 = 6, plus 1 is 7"                 w7@2
-  //   3: "741"                                    (no marks)
   const good = mulColumn.steps({ a: 247, b: 3 });
   const replaceText = (index: number, text: string): Step[] => good.map((s, i) => (i === index ? { ...s, text } : s));
   const replaceMarks = (index: number, marks: string): Step[] => good.map((s, i) => (i === index ? step(s.text, marks) : s));
 
   it.each<[string, Step[], string]>([
-    // Review reproductions
     ["repeated carry in 15 × 2", [step("2 × 5 = 10, write 0, carry 1, carry 2", "w0@0 c1@1"), step("2 × 1 = 2, plus 1 is 3", "w3@1"), step("30")], "30"],
     ["wrong plus sum in 15 × 2", [step("2 × 5 = 10, write 0, carry 1", "w0@0 c1@1"), step("2 × 1 = 2, plus 1 is 99", "w3@1"), step("30")], "30"],
-    // Wrong clause values (with marks right)
     ["wrong equation product", replaceText(0, "3 × 7 = 22, write 1, carry 2"), "741"],
     ["wrong plus carry value", replaceText(1, "3 × 4 = 12, plus 3 is 15, write 4, carry 1"), "741"],
     ["wrong plus result", replaceText(1, "3 × 4 = 12, plus 2 is 15, write 4, carry 1"), "741"],
@@ -997,24 +962,20 @@ describe("closed grammar of worked steps and marks", () => {
     ["wrong write on last column", replaceText(2, "3 × 2 = 6, plus 1 is 7, write 8"), "741"],
     ["wrong carry digit", replaceText(0, "3 × 7 = 21, write 1, carry 3"), "741"],
     ["carry of 0 in text", [step("3 × 2 = 6, write 6, carry 0", "w6@0"), step("3 × 3 = 9", "w9@1"), step("96")], "96"],
-    // Missing clauses (with marks right)
     ["missing equation", replaceText(0, "write 1, carry 2"), "741"],
     ["missing plus when carry came in", replaceText(1, "3 × 4 = 12, write 4, carry 1"), "741"],
     ["missing write in non-last column", replaceText(0, "3 × 7 = 21, carry 2"), "741"],
     ["missing write in non-last column without carry", [step("3 × 2 = 6", "w6@0"), step("3 × 3 = 9", "w9@1"), step("96")], "96"],
     ["missing carry when total >= 10", replaceText(0, "3 × 7 = 21, write 1"), "741"],
     ["plain number in working step", replaceText(0, "21"), "741"],
-    // Repeated clauses (with marks right)
     ["repeated equation", replaceText(0, "3 × 7 = 21, 3 × 7 = 21, write 1, carry 2"), "741"],
     ["repeated plus", replaceText(1, "3 × 4 = 12, plus 2 is 14, plus 2 is 14, write 4, carry 1"), "741"],
     ["repeated write", replaceText(0, "3 × 7 = 21, write 1, write 1, carry 2"), "741"],
     ["repeated carry", replaceText(0, "3 × 7 = 21, write 1, carry 2, carry 2"), "741"],
-    // Out of order clauses (with marks right)
     ["carry before write", replaceText(0, "3 × 7 = 21, carry 2, write 1"), "741"],
     ["write before plus", replaceText(1, "3 × 4 = 12, write 4, plus 2 is 14, carry 1"), "741"],
     ["plus before equation", replaceText(1, "plus 2 is 14, 3 × 4 = 12, write 4, carry 1"), "741"],
     ["write before equation", replaceText(0, "write 1, 3 × 7 = 21, carry 2"), "741"],
-    // Extra words / unknown clauses / two numbers (with marks right)
     ["extra trailing words", replaceText(0, "3 × 7 = 21, write 1, carry 2, and remember it"), "741"],
     ["extra words inside write", replaceText(0, "3 × 7 = 21, write 1 down, carry 2"), "741"],
     ["extra words inside carry", replaceText(0, "3 × 7 = 21, write 1, carry 2 over"), "741"],
@@ -1025,11 +986,9 @@ describe("closed grammar of worked steps and marks", () => {
     ["semicolon separator", replaceText(0, "3 × 7 = 21; write 1, carry 2"), "741"],
     ["trailing comma", replaceText(2, "3 × 2 = 6, plus 1 is 7,"), "741"],
     ["leading zero in write", [step("2 × 0 = 0, write 00", "w0@0"), step("2 × 1 = 2", "w2@1"), step("20")], "20"],
-    // Unexpected clauses (with marks right)
     ["carry on last column", [step("7 × 0 = 0, write 0", "w0@0"), step("7 × 4 = 28, write 8, carry 2", "w8@1 w2@2"), step("280")], "280"],
     ["write ones only on last column with 2-digit total", [step("7 × 0 = 0, write 0", "w0@0"), step("7 × 4 = 28, write 8", "w8@1 w2@2"), step("280")], "280"],
     ["write two digits on non-last column", [step("3 × 7 = 21, write 21", "w1@0 c2@1"), ...good.slice(1)], "741"],
-    // Reverse: right text, wrong marks
     ["marks write wrong digit", replaceMarks(0, "w9@0 c2@1"), "741"],
     ["marks omit write", replaceMarks(0, "c2@1"), "741"],
     ["marks omit carry", replaceMarks(0, "w1@0"), "741"],
@@ -1065,7 +1024,6 @@ describe("closed grammar of worked steps and marks", () => {
       const next = String(original + delta);
       const editedText = `${target.text.slice(0, chosen.index)}${next}${target.text.slice((chosen.index ?? 0) + chosen[0].length)}`;
       const editedSteps = steps.map((s, i) => (i === stepIndex % steps.length ? { ...s, text: editedText } : s));
-      // Every single number edit fails the full reader comparison, and the shape-free check of the grammar and the paper alone.
       const readerSteps = mulColumnRegistration.read([String(a), `×${b}`])?.steps;
       expect(canonicalJson(editedSteps)).not.toBe(canonicalJson(readerSteps));
       const endWrong = editedSteps.at(-1)?.text !== answer;
@@ -1073,7 +1031,6 @@ describe("closed grammar of worked steps and marks", () => {
       const marksWrong = marksProblem(editedSteps, answer, [String(a), `×${b}`]) !== null;
       expect(endWrong || evalWrong || marksWrong, `${a}×${b} step "${editedText}"`).toBe(true);
     };
-    // All 720 two-digit questions, deterministic random edit of a number per question.
     let state = 239;
     const nextInt = (max: number) => { state = (Math.imul(state, 1664525) + 1013904223) >>> 0; return state % max; };
     for (let a = 10; a <= 99; a++) {
@@ -1081,7 +1038,6 @@ describe("closed grammar of worked steps and marks", () => {
         checkEdit(a, b, nextInt(10), nextInt(10), 1 + nextInt(8));
       }
     }
-    // Random 3- and 4-digit questions via fast-check.
     fc.assert(fc.property(
       fc.integer({ min: 100, max: 9999 }),
       fc.integer({ min: 2, max: 9 }),

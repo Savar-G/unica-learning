@@ -1,17 +1,18 @@
+import { assessmentConsentHeaders } from "@/lib/assessment-acquisition";
 import type { Province } from "@/lib/assessment";
 import { WAITLIST_ROUTE, type CardRequest, type ReportSrc, type WaitlistRequest, type WaitlistResult } from "@/lib/next-step";
 import { track } from "@/lib/track";
 
 export const postNextStep = async <T,>(url: string, body: CardRequest | WaitlistRequest): Promise<{ status: number; result: T | null }> => {
   try {
-    const res = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const consent = url === WAITLIST_ROUTE ? assessmentConsentHeaders() : {};
+    const res = await fetch(url, { method: "POST", headers: { ...consent, "Content-Type": "application/json" }, body: JSON.stringify(body) });
     return { status: res.status, result: (await res.json()) as T };
   } catch {
     return { status: 0, result: null };
   }
 };
 
-/** Only a 200 that says the child joined (or was already on) the waitlist confirms it; anything else can be retried. */
 export function waitlistAnswer(status: number, result: WaitlistResult | null): "joined" | "already" | null {
   if (status !== 200 || result?.ok !== true) return null;
   return result.state === "joined" || result.state === "already" ? result.state : null;

@@ -1,6 +1,3 @@
-// A copy of data as JSON holds it. The build reads only the copy and the hash is made from it, so nothing that the hash
-// does not cover (an inherited value, a hidden or computed field) can decide a book.
-
 const MAX_DEPTH = 32;
 
 export type Plain = { ok: true; value: unknown } | { ok: false; problems: string[] };
@@ -15,7 +12,6 @@ class Copier {
 
   copy(value: unknown, place: string, inside: readonly object[]): unknown {
     if (value === null || typeof value === "string" || typeof value === "boolean") return value;
-    // JSON has one zero.
     if (typeof value === "number" && Number.isFinite(value)) return value === 0 ? 0 : value;
     if (typeof value !== "object") return this.stop(place, "this must be a plain value");
     if (inside.includes(value)) return this.stop(place, "this holds itself");
@@ -41,12 +37,10 @@ class Copier {
   private field(holder: object, key: string, place: string, inside: readonly object[]): unknown {
     const field = Object.getOwnPropertyDescriptor(holder, key);
     if (!field?.enumerable) return this.stop(place, "this must be a plain value");
-    // A computed field has no value of its own, and no value is not plain.
     return this.copy(field.value, place, inside);
   }
 }
 
-/** The copy, or every place that holds something that JSON cannot. */
 export function plainCopy(what: string, value: unknown): Plain {
   const copier = new Copier();
   const copy = copier.copy(value, what, []);

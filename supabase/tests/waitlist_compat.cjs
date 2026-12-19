@@ -1,4 +1,3 @@
-// Reuse the disposable checkout cluster and roles. No hosted connection string is accepted.
 const assert = require("node:assert/strict");
 const { readFileSync } = require("node:fs");
 const { join } = require("node:path");
@@ -7,7 +6,6 @@ module.exports = async function waitlistCompat({ db, other, migration }) {
   await db.query("create function public.is_admin() returns boolean language sql as $$ select false $$");
   await db.query(migration("20261209010649_assessment_waitlist.sql"));
   const call = "select public.join_assessment_waitlist(p_email => $1, p_grade => 8) as accepted";
-  // Keep a second session's old prepared call alive across the replacement.
   const request = email => other.query({ name: "original-caller", text: call, values: [email] }).then(r => r.rows[0].accepted);
   const first = "retry@example.invalid";
   assert.equal(await request(first), true);

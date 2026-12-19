@@ -1,26 +1,9 @@
-// The synthetic photo set for the marking evaluation (#537, audit section 4 of
-// .design/research/marking-audit-2026-11-04.md). It takes a printed page image of a seeded fake book with the page's
-// print contract (#536: its scan marks and each question's answer regions), writes synthetic handwriting into known
-// answer regions (right, wrong, blank, crossed out, messy) with a single-line stroke font, then makes it look like a
-// phone photo (rotation, perspective, shadow, blur, low light, cut off, wrong page). Each photo has a truth file: the
-// item IDs, the text written and the expected mark. The labels come from the code that drew the ink, so they are exact.
-//
-// What this does not prove: the handwriting is drawn by code from one stroke font with seeded jitter. It is not a
-// child's handwriting, and a model that reads it well may still read real children's writing badly. Use it for
-// workflow checks and for comparing models on identical photos, never as evidence of accuracy on real children.
-//
-// No child data: the pages come from fake books (made-up sample profiles), and no AI or database is used here.
-// Pure TypeScript: no Next.js, React, network, database, clock or Math.random. The same input and seed give the same
-// bytes. The command line tool is scripts/scan-photo-set.ts.
 import { packageItem, type QuestionPackage } from "@/lib/question-package";
 import { SCAN_MARKS, type Box, type Point, type PrintedRegion, type ScanMark } from "@/lib/workbook-print-contract";
 
 export const PHOTO_TRUTH_VERSION = 1;
 
-/** What a truth file says about where it came from, word for word in every file. */
 export const SYNTHETIC_NOTE = "Synthetic handwriting drawn by code on a fake book page. It does not prove accuracy on real child handwriting.";
-
-// ---------- Seeded randomness ----------
 
 function hashSeed(seed: string): number {
   let h = 2166136261;
@@ -40,7 +23,6 @@ export interface Random {
   shuffle<T>(xs: readonly T[]): T[];
 }
 
-/** A seeded random source (mulberry32): the same seed always gives the same numbers. */
 export function seededRandom(seed: string): Random {
   let a = hashSeed(seed);
   const next = () => {
@@ -70,16 +52,12 @@ export function seededRandom(seed: string): Random {
   return r;
 }
 
-/** Per-pixel noise in [0, 1) from a position and a seed, with no state. */
 function pixelNoise(x: number, y: number, s: number): number {
   let h = Math.imul(x, 374761393) + Math.imul(y, 668265263) + Math.imul(s, 1274126177);
   h = Math.imul(h ^ (h >>> 13), 1103515245);
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 }
 
-// ---------- Images ----------
-
-/** A raw image: rows of RGB or RGBA bytes, top left first. */
 export interface RawImage {
   width: number;
   height: number;
@@ -97,15 +75,10 @@ const rgbCopy = (img: RawImage): RawImage => {
   return { width: img.width, height: img.height, channels: 3, data };
 };
 
-// ---------- The page's questions ----------
-
-/** One region of a question as the photo set reads it: a whole-number box is the only kind it writes in. */
 export interface PageRegion {
   id: string;
   kind: string;
-  /** Where it printed, in page image pixels; null when the page did not measure it. */
   box: Box | null;
-  /** The answer key of a box that holds a whole number; null otherwise. */
   answer: number | null;
 }
 
@@ -116,16 +89,13 @@ export interface PageQuestion {
   regions: PageRegion[];
 }
 
-/** A printed page: its image and its print contract's marks and regions, in the same image pixels. */
 export interface PhotoPage {
   level: string;
   workbookId: string;
   page: number;
-  /** The printed page ID (D-187), or null. */
   label: string | null;
   day: number | null;
   pageOfDay: number | null;
-  /** SHA-256 of the page image the photo was made from. */
   imageSha256: string;
   image: RawImage;
   marks: Record<ScanMark, Point>;
@@ -136,7 +106,6 @@ const wholeNumber = (v: unknown): number | null =>
   v && typeof v === "object" && (v as { type?: unknown }).type === "number" && Number.isInteger((v as { value?: unknown }).value)
     ? (v as { value: number }).value : null;
 
-/** A page's questions from their packages and printed regions (`regions` by question number). */
 export function pageQuestions(questions: readonly { number: number; package: QuestionPackage }[], regions: ReadonlyMap<number, readonly PrintedRegion[]>): PageQuestion[] {
   return questions.map((q) => {
     const item = packageItem(q.package);
@@ -151,65 +120,44 @@ export function pageQuestions(questions: readonly { number: number; package: Que
   });
 }
 
-/**
- * The question the set writes an answer in: a write-number item whose one box holds a whole number and printed. The
- * marking slice (S4) marks only this format; every other question stays as printed.
- */
 export function writableBox(q: PageQuestion): PageRegion | null {
   if (q.format !== "write-number") return null;
   const boxes = q.regions.filter((r) => r.kind === "box");
   return boxes.length === 1 && boxes[0].answer !== null && boxes[0].box ? boxes[0] : null;
 }
 
-/** Whether a page has enough to write on: at least `min` writable questions. */
 export const writablePage = (questions: readonly PageQuestion[], min = 2) => questions.filter((q) => writableBox(q)).length >= min;
-
-// ---------- Cases and effects ----------
 
 export const ANSWER_CASES = ["right", "wrong", "blank", "crossed-out-right", "crossed-out-wrong", "messy-right", "messy-wrong"] as const;
 export type AnswerCase = (typeof ANSWER_CASES)[number];
 
-/** How often each case comes, out of 20: most answers are right, as on a real page. */
 const CASE_DECK: AnswerCase[] = [
   ...Array<AnswerCase>(7).fill("right"), ...Array<AnswerCase>(4).fill("wrong"), ...Array<AnswerCase>(2).fill("blank"),
   ...Array<AnswerCase>(2).fill("crossed-out-right"), "crossed-out-wrong", ...Array<AnswerCase>(2).fill("messy-right"),
   ...Array<AnswerCase>(2).fill("messy-wrong"),
 ];
 
-/**
- * The camera effect a photo is built around. Every photo also gets a small rotation, a little perspective, uneven light,
- * slight blur, sensor noise and JPEG compression.
- */
 export const PHOTO_EFFECTS = ["plain", "rotation", "perspective", "shadow", "blur", "low-light", "cut-off", "wrong-page"] as const;
 export type PhotoEffect = (typeof PHOTO_EFFECTS)[number];
 
 export type ExpectedMark = "right" | "wrong" | "blank" | "not-visible" | "not-marked";
 
-/** What the marking should do with the whole photo. */
 export type ExpectedPhoto = "mark" | "cut-off" | "wrong-page";
 
-/** One piece of text written in or near a box. */
 export interface WrittenText {
   text: string;
   crossedOut: boolean;
-  /** Where the child put it: in the box, or beside it (a correction with no room left). */
   placement: "in-box" | "right-of-box" | "left-of-box" | "above-box" | "below-box";
-  /** Each character as drawn, in page image pixels. */
   glyphs: { char: string; box: Box }[];
-  /** All of its ink (the cross-out lines too), in page image pixels. */
   inkBox: Box;
-  /** The ink box's four corners in the photo, clockwise from the top left; null before the photo is taken. */
   photoQuad: Point[] | null;
 }
 
 export interface TruthRegion {
   id: string;
   kind: string;
-  /** In page image pixels, as the print contract has it. */
   box: Box | null;
-  /** Its four corners in the photo, clockwise from the top left; null when it did not print. */
   photoQuad: Point[] | null;
-  /** How much of it is inside the photo. */
   visible: "full" | "partial" | "none" | null;
 }
 
@@ -217,15 +165,11 @@ export interface TruthQuestion {
   number: number;
   packageId: string;
   format: string;
-  /** "write": the set wrote in its box; "not-drawn": a format or answer the set leaves as printed. */
   scope: "write" | "not-drawn";
-  /** The answer key of the box the set wrote in. */
   answer: string | null;
   answerRegion: string | null;
   case: AnswerCase | null;
-  /** In the order written: a crossed-out answer first. */
   written: WrittenText[];
-  /** The answer that counts: the last text not crossed out, or null when the box is blank. */
   finalText: string | null;
   expectedMark: ExpectedMark;
   regions: TruthRegion[];
@@ -238,32 +182,24 @@ export interface PhotoTruth {
   note: string;
   seed: string;
   level: string;
-  /** The page the photo shows. */
   source: { workbookId: string; page: number; label: string | null; day: number | null; pageOfDay: number | null; imageSha256: string };
-  /** The page the photo is sent as: another page for a wrong-page photo. */
   submittedAs: { page: number; label: string | null };
   effect: PhotoEffect;
   expectedPhoto: ExpectedPhoto;
   photo: {
     width: number;
     height: number;
-    /** The page's corners in the photo, clockwise from the top left. */
     pageCorners: Point[];
     marks: Record<ScanMark, Point & { visible: boolean }>;
     camera: { rotationDeg: number; keystone: number; blurSigma: number; light: number; shadow: number; noise: number };
   };
   questions: TruthQuestion[];
-  /** Numbers written in work spaces: never an answer. */
   decoys: { question: number; region: string; text: string; inkBox: Box }[];
-  /** Counts for a reader. */
   counts: Record<ExpectedMark, number>;
 }
 
-// ---------- The stroke font ----------
-
 type Stroke = { points: [number, number][]; sharp?: boolean };
 
-/** Digits as a child writes them: single-line strokes in a box 0.6 wide and 1 high, y down, 1 the baseline. */
 const FONT: Record<string, Stroke[]> = {
   "0": [{ points: Array.from({ length: 15 }, (_, i): [number, number] => {
     const t = (i / 14) * 2 * Math.PI - Math.PI / 2 - 0.25;
@@ -284,10 +220,8 @@ const FONT: Record<string, Stroke[]> = {
   "-": [{ points: [[0.08, 0.55], [0.5, 0.55]], sharp: true }],
 };
 
-/** The characters the stroke font can write. */
 export const FONT_CHARS = Object.keys(FONT);
 
-/** A smooth path through points (Catmull-Rom, 6 steps a span). */
 function smooth(points: [number, number][]): [number, number][] {
   if (points.length < 3) return points;
   const out: [number, number][] = [];
@@ -305,7 +239,6 @@ function smooth(points: [number, number][]): [number, number][] {
   return out;
 }
 
-/** One writer: how a made-up child holds the pencil for one photo. */
 interface Writer {
   slant: number;
   height: number;
@@ -329,13 +262,10 @@ function writerFor(r: Random): Writer {
 
 interface InkPath { points: [number, number][]; width: number }
 
-/** Lays out text at a glyph height, its left edge at x and baseline at y (page pixels), in one writer's hand. */
 function layoutText(text: string, at: { x: number; baseline: number; height: number }, w: Writer, r: Random, messy: boolean) {
   const paths: InkPath[] = [];
   const glyphs: WrittenText["glyphs"] = [];
   let x = at.x;
-  // The right edge of the last glyph's ink: the next glyph starts clear of it, so no digit runs into the next one and
-  // every answer the truth names can be read, messy or not.
   let lastRight = -Infinity;
   for (const ch of text) {
     const strokes = FONT[ch];
@@ -373,7 +303,6 @@ function layoutText(text: string, at: { x: number; baseline: number; height: num
   return { paths, glyphs, advance: x - at.x };
 }
 
-/** The width text takes at a glyph height, before jitter. */
 const textWidth = (text: string, height: number, w: Writer) => height * (text.length * 0.6 + (text.length - 1) * w.spacing + Math.max(0, w.slant));
 
 const unionBox = (boxes: readonly Box[]): Box => {
@@ -387,12 +316,8 @@ const pathBox = (paths: readonly InkPath[]): Box => unionBox(paths.map((p) => {
   return { x: Math.min(...xs) - p.width, y: Math.min(...ys) - p.width, width: Math.max(...xs) - Math.min(...xs) + 2 * p.width, height: Math.max(...ys) - Math.min(...ys) + 2 * p.width };
 }));
 
-// ---------- Drawing ink on the page ----------
-
-/** Draws a thick, soft-edged pencil or pen line into an RGB image, darkening it toward the ink. */
 function drawPaths(img: RawImage, paths: readonly InkPath[], w: Writer, grainSeed: number) {
   if (paths.length === 0) return;
-  // (The coverage buffer spans only the strokes' own area, never the whole page.)
   const area = pathBox(paths);
   const ox = Math.max(0, Math.floor(area.x) - 2), oy = Math.max(0, Math.floor(area.y) - 2);
   const aw = Math.max(1, Math.min(img.width, Math.ceil(area.x + area.width) + 2) - ox), ah = Math.max(1, Math.min(img.height, Math.ceil(area.y + area.height) + 2) - oy);
@@ -401,7 +326,6 @@ function drawPaths(img: RawImage, paths: readonly InkPath[], w: Writer, grainSee
   for (const p of paths) {
     for (let i = 0; i < p.points.length - 1; i++) {
       const [ax, ay] = p.points[i], [bx, by] = p.points[i + 1];
-      // (Pressure: the line is a little thinner at the ends of a stroke.)
       const t = i / Math.max(1, p.points.length - 2);
       const half = (p.width / 2) * (0.82 + 0.18 * Math.sin(Math.PI * t));
       const x0 = Math.max(0, Math.floor(Math.min(ax, bx) - half - 1)), x1 = Math.min(img.width - 1, Math.ceil(Math.max(ax, bx) + half + 1));
@@ -430,11 +354,8 @@ function drawPaths(img: RawImage, paths: readonly InkPath[], w: Writer, grainSee
   }
 }
 
-// ---------- Writing the answers ----------
-
 const textOf = (n: number) => String(n);
 
-/** A wrong answer a child might give: one of the package's known mistakes when it has one, else a near miss. */
 function wrongValue(answer: number, mistakes: readonly number[], r: Random): number {
   const known = mistakes.filter((m) => m !== answer && m >= 0);
   if (known.length && r.next() < 0.7) return r.pick(known);
@@ -446,7 +367,6 @@ function wrongValue(answer: number, mistakes: readonly number[], r: Random): num
 const expectedFor = (c: AnswerCase): ExpectedMark =>
   c === "blank" ? "blank" : c === "right" || c === "crossed-out-right" || c === "messy-right" ? "right" : "wrong";
 
-/** Whether an area of the page is clear to write in: on the page, away from every other region, and with no ink yet. */
 function clearArea(img: RawImage, area: Box, blocked: readonly Box[]): boolean {
   if (area.x < 8 || area.y < 8 || area.x + area.width > img.width - 8 || area.y + area.height > img.height - 8) return false;
   const overlaps = (b: Box) => area.x < b.x + b.width && b.x < area.x + area.width && area.y < b.y + b.height && b.y < area.y + area.height;
@@ -462,18 +382,10 @@ function clearArea(img: RawImage, area: Box, blocked: readonly Box[]): boolean {
   return dark <= total * 0.004;
 }
 
-/** The least height of a digit in a crossed-out pair, in page pixels (about 3 mm): smaller, and it is not exact. */
 const MIN_PAIR_HEIGHT = 16;
 
 type Planned = WrittenText & { paths: InkPath[] };
 
-/**
- * Writes one answer into its box. For a crossed-out case, both texts are laid out first and drawn only when their real
- * ink is ANSWER_GAP apart and each digit is at least MIN_PAIR_HEIGHT tall: side by side in a wide box, the correction
- * beside the box on clear paper (never on printed text, another question's region or earlier ink), side by side
- * smaller, or one above the other in the box. When none fits, only the final answer is written and the case drawn says
- * so: the truth never names an exact answer a reader could fairly be unsure of.
- */
 function writeAnswer(img: RawImage, box: Box, c: AnswerCase, answer: number, mistakes: readonly number[], blocked: readonly Box[], w: Writer, r: Random, grain: number): { written: WrittenText[]; drawn: AnswerCase } {
   if (c === "blank") return { written: [], drawn: c };
   const messy = c.startsWith("messy");
@@ -508,13 +420,11 @@ function writeAnswer(img: RawImage, box: Box, c: AnswerCase, answer: number, mis
   if (!c.startsWith("crossed-out")) return { written: draw(plan(c === "right" || c === "messy-right" ? right : wrong, box, "in-box", false)), drawn: c };
 
   const [first, last] = c === "crossed-out-right" ? [wrong, right] : [right, wrong];
-  // (A glyph box carries a pen width of padding on each side.)
   const tallEnough = (p: Planned) => p.glyphs.every((g) => g.box.height - 2 * w.width >= MIN_PAIR_HEIGHT);
   const fits = (a: Planned, b: Planned) => apart(a.inkBox, b.inkBox, ANSWER_GAP) && tallEnough(a) && tallEnough(b);
   const halves = (small: number): [Planned, Planned] => {
     const half = box.width / 2;
     const a = plan(first, { ...box, width: half }, "in-box", true, small);
-    // The correction starts where the crossed-out ink really ends, not at the middle of the box.
     const from = Math.max(box.x + half, a.inkBox.x + a.inkBox.width + ANSWER_GAP + 2);
     return [a, plan(last, { ...box, x: from, width: Math.max(1, box.x + box.width - from) }, "in-box", false, small)];
   };
@@ -524,7 +434,6 @@ function writeAnswer(img: RawImage, box: Box, c: AnswerCase, answer: number, mis
   };
   const tries: (() => [Planned, Planned] | null)[] = [];
   if (box.width >= box.height * 2.4) tries.push(() => halves(0.85));
-  // Beside the box: the place for the correction, with a margin so its ink stays off the box and its neighbours.
   const wide = Math.max(box.height * 1.6, box.width * 0.9), gap = 14;
   const places = r.shuffle([
     { placement: "right-of-box" as const, area: { x: box.x + box.width + gap, y: box.y, width: wide, height: box.height } },
@@ -532,7 +441,6 @@ function writeAnswer(img: RawImage, box: Box, c: AnswerCase, answer: number, mis
     { placement: "below-box" as const, area: { x: box.x, y: box.y + box.height + gap, width: box.width, height: box.height * 0.8 } },
     { placement: "left-of-box" as const, area: { x: box.x - wide - gap, y: box.y, width: wide, height: box.height } },
   ]);
-  // (The margin is less than the gap, so the box's own border never counts against it.)
   const margin = (b: Box, m = 8): Box => ({ x: b.x - m, y: b.y - m, width: b.width + 2 * m, height: b.height + 2 * m });
   for (const p of places) {
     tries.push(() => {
@@ -546,15 +454,11 @@ function writeAnswer(img: RawImage, box: Box, c: AnswerCase, answer: number, mis
     const pair = attempt();
     if (pair && fits(pair[0], pair[1])) return { written: draw(...pair), drawn: c };
   }
-  // No room for both: only the answer that counts, and the case says so.
   return { written: draw(plan(last, box, "in-box", false)), drawn: c === "crossed-out-right" ? "right" : "wrong" };
 }
 
-// ---------- The camera ----------
-
 type Matrix3 = [number, number, number, number, number, number, number, number, number];
 
-/** The homography that maps four source points onto four destination points. */
 function homography(src: readonly Point[], dst: readonly Point[]): Matrix3 {
   const a: number[][] = [];
   for (let i = 0; i < 4; i++) {
@@ -581,7 +485,6 @@ const apply = (m: Matrix3, p: Point): Point => {
   return { x: (m[0] * p.x + m[1] * p.y + m[2]) / w, y: (m[3] * p.x + m[4] * p.y + m[5]) / w };
 };
 
-/** The photo's size: a phone photo's 3:4, at about the page image's resolution. */
 export const PHOTO_SIZE = { width: 1500, height: 2000 } as const;
 
 interface Camera {
@@ -600,17 +503,14 @@ function cameraFor(effect: PhotoEffect, page: { width: number; height: number },
   const W = PHOTO_SIZE.width, H = PHOTO_SIZE.height;
   const rotationDeg = effect === "rotation" ? r.pick([-1, 1]) * r.range(8, 14) : r.normal() * 1.6;
   const keystone = effect === "perspective" ? r.range(0.07, 0.12) : r.range(0, 0.025);
-  // (A strongly rotated page is held further away, so all four corners stay in the frame.)
   const fill = effect === "cut-off" ? r.range(1.0, 1.08) : effect === "rotation" ? r.range(0.62, 0.68) : r.range(0.78, 0.86);
   const ph = H * fill, pw = ph * (page.width / page.height);
   let cx = W / 2 + r.normal() * W * 0.015, cy = H / 2 + r.normal() * H * 0.012;
   if (effect === "cut-off") {
-    // Push one side of the page out of the frame: a quarter to a third of it.
     const side = r.int(0, 3);
     const out = r.range(0.24, 0.34);
     if (side === 0) cy -= ph * out; else if (side === 1) cx += pw * out; else if (side === 2) cy += ph * out; else cx -= pw * out;
   }
-  // Keystone: the far edge (top or bottom) is narrower, as when the phone leans over the page.
   const far = r.next() < 0.7 ? "top" : "bottom";
   const k = keystone * pw;
   const base: Point[] = [
@@ -633,7 +533,6 @@ function cameraFor(effect: PhotoEffect, page: { width: number; height: number },
   };
 }
 
-/** A separable Gaussian blur of a float RGB image, in place. */
 function blur(data: Float32Array, width: number, height: number, sigma: number) {
   const radius = Math.max(1, Math.ceil(sigma * 2.5));
   const kernel = Array.from({ length: 2 * radius + 1 }, (_, i) => Math.exp(-((i - radius) ** 2) / (2 * sigma * sigma)));
@@ -660,14 +559,12 @@ function blur(data: Float32Array, width: number, height: number, sigma: number) 
   }
 }
 
-/** Photographs an inked page: places it on a table through the camera, then light, shadow, blur and noise. */
 function photograph(page: RawImage, cam: Camera, r: Random): RawImage {
   const W = PHOTO_SIZE.width, H = PHOTO_SIZE.height;
   const src: Point[] = [{ x: 0, y: 0 }, { x: page.width, y: 0 }, { x: page.width, y: page.height }, { x: 0, y: page.height }];
   const back = homography(cam.corners, src);
   const out = new Float32Array(W * H * 3);
   const noiseSeed = r.int(1, 1 << 30);
-  // The shadow: a soft-edged half plane across part of the photo, as from a hand or a phone held over the page.
   const angle = r.range(0, 2 * Math.PI), nx = Math.cos(angle), ny = Math.sin(angle);
   const offset = r.range(0.1, 0.3) * Math.min(W, H), soft = r.range(40, 120);
   const lightAngle = r.range(0, 2 * Math.PI), lx = Math.cos(lightAngle), ly = Math.sin(lightAngle), lightSlope = r.range(0.04, 0.12);
@@ -677,7 +574,6 @@ function photograph(page: RawImage, cam: Camera, r: Random): RawImage {
       const p = apply(back, { x: x + 0.5, y: y + 0.5 });
       const u = p.x - 0.5, v = p.y - 0.5;
       const o = (y * W + x) * 3;
-      // The table, with a little grain.
       const g = (pixelNoise(x >> 2, y >> 2, noiseSeed + 7) - 0.5) * 18;
       let rr = cam.table[0] + g, gg = cam.table[1] + g, bb = cam.table[2] + g;
       const edge = Math.min(u + 0.5, v + 0.5, pw - 0.5 - u, phh - 0.5 - v);
@@ -687,7 +583,6 @@ function photograph(page: RawImage, cam: Camera, r: Random): RawImage {
         const fx = Math.max(0, Math.min(1, u - x0)), fy = Math.max(0, Math.min(1, v - y0));
         const i00 = (y0 * pw + x0) * pc, i10 = i00 + pc, i01 = i00 + pw * pc, i11 = i01 + pc;
         const s = (c: number) => (pd[i00 + c] * (1 - fx) + pd[i10 + c] * fx) * (1 - fy) + (pd[i01 + c] * (1 - fx) + pd[i11 + c] * fx) * fy;
-        // Paper is never quite white in a room.
         rr = rr * (1 - a) + s(0) * 0.96 * a; gg = gg * (1 - a) + s(1) * 0.95 * a; bb = bb * (1 - a) + s(2) * 0.92 * a;
       }
       const dx = x / W - 0.5, dy = y / H - 0.5;
@@ -714,23 +609,16 @@ function photograph(page: RawImage, cam: Camera, r: Random): RawImage {
   return { width: W, height: H, channels: 3, data };
 }
 
-// ---------- One photo ----------
-
 export interface ScanPhotoOptions {
-  /** The set's seed; the photo's own randomness comes from it and the photo id. */
   seed: string;
   id: string;
   effect: PhotoEffect;
-  /** For a wrong-page photo: the page it is sent as. */
   submittedAs?: { page: number; label: string | null };
-  /** Each question's known wrong answers (from its package), by question number. */
   mistakes?: ReadonlyMap<number, readonly number[]>;
 }
 
 export interface ScanPhoto {
-  /** The page with ink, before the camera: page image pixels, RGB. */
   inked: RawImage;
-  /** The photo: PHOTO_SIZE, RGB. */
   photo: RawImage;
   truth: PhotoTruth;
 }
@@ -740,14 +628,12 @@ const round2 = (n: number) => Math.round(n * 100) / 100;
 const roundBox = (b: Box): Box => ({ x: round2(b.x), y: round2(b.y), width: round2(b.width), height: round2(b.height) });
 const roundPoint = (p: Point): Point => ({ x: round2(p.x), y: round2(p.y) });
 
-/** What the ink step gives: the inked page and what was written, before any camera. */
 export interface InkedPage {
   inked: RawImage;
   questions: TruthQuestion[];
   decoys: PhotoTruth["decoys"];
 }
 
-/** Writes a page's answers and decoys, drawing from `r`: the first step of every photo. */
 function inkAnswers(page: PhotoPage, mistakes: ScanPhotoOptions["mistakes"], r: Random): InkedPage {
   const inked = rgbCopy(page.image);
   const writer = writerFor(r);
@@ -761,7 +647,6 @@ function inkAnswers(page: PhotoPage, mistakes: ScanPhotoOptions["mistakes"], r: 
     const base = { number: q.number, packageId: q.packageId, format: q.format };
     if (!box) {
       questions.push({ ...base, scope: "not-drawn", answer: null, answerRegion: null, case: null, written: [], finalText: null, expectedMark: "not-marked", regions: [] });
-      // A number in a work space (a story's working out) is never the answer: a decoy for the reader.
       const work = q.regions.find((x) => x.kind === "work" && x.box && x.box.height > 60);
       if (work?.box) {
         const text = String(r.int(2, 99));
@@ -786,15 +671,10 @@ function inkAnswers(page: PhotoPage, mistakes: ScanPhotoOptions["mistakes"], r: 
   return { inked, questions, decoys };
 }
 
-/**
- * The ink step alone: the same page, seed and id give the same inked page and the same written answers as makeScanPhoto
- * draws before its camera, at a fraction of the cost. For checking a whole set's answers.
- */
 export function inkScanPage(page: PhotoPage, o: Pick<ScanPhotoOptions, "seed" | "id" | "mistakes">): InkedPage {
   return inkAnswers(page, o.mistakes, seededRandom(`${o.seed}:${o.id}`));
 }
 
-/** Makes one photo of a page and its truth file. The same page, options and seed give the same bytes. */
 export function makeScanPhoto(page: PhotoPage, o: ScanPhotoOptions): ScanPhoto {
   if (o.effect === "wrong-page" && !o.submittedAs) throw new Error("a wrong-page photo needs the page it is sent as");
   const r = seededRandom(`${o.seed}:${o.id}`);
@@ -814,7 +694,6 @@ export function makeScanPhoto(page: PhotoPage, o: ScanPhotoOptions): ScanPhoto {
       return { id: reg.id, kind: reg.kind, box: reg.box, photoQuad: corners.map(roundPoint), visible: n === 4 ? "full" : n === 0 ? "none" : "partial" };
     });
     tq.written = tq.written.map((w) => ({ ...w, photoQuad: quad(w.inkBox).map(roundPoint) }));
-    // A box (or a correction beside it) cut off by the frame cannot be marked from this photo.
     const ink = tq.written.map((w) => w.inkBox);
     const answerBox = tq.regions.find((x) => x.id === tq.answerRegion)?.box;
     if (tq.scope === "write" && answerBox && [answerBox, ...ink].some((b) => !quad(b).every(inside))) tq.expectedMark = "not-visible";
@@ -843,20 +722,11 @@ export function makeScanPhoto(page: PhotoPage, o: ScanPhotoOptions): ScanPhoto {
   return { inked, photo, truth };
 }
 
-// ---------- Checking a truth file ----------
-
-/** The least clear paper between two pieces of text written for one answer, in page pixels: less, and a reader could
- * fairly be unsure which digits belong to which, so the truth could not name one answer exactly. */
 export const ANSWER_GAP = 6;
 
 const apart = (a: Box, b: Box, gap: number) =>
   a.x + a.width + gap <= b.x || b.x + b.width + gap <= a.x || a.y + a.height + gap <= b.y || b.y + b.height + gap <= a.y;
 
-/**
- * Why a truth file's answers cannot be trusted as exact, or nothing: every written text spelled by its glyphs, separate
- * pieces of text kept ANSWER_GAP apart, a crossed-out answer written before its correction, and each expected mark
- * following from the final text and the key. The tool refuses a set with any problem.
- */
 export function truthProblems(t: Pick<PhotoTruth, "id" | "questions">): string[] {
   const problems: string[] = [];
   for (const q of t.questions) {
@@ -883,10 +753,6 @@ export function truthProblems(t: Pick<PhotoTruth, "id" | "questions">): string[]
   return problems;
 }
 
-/**
- * A crop of the photo around one written answer, for a person to check it: its box and every piece of its ink (a
- * correction beside the box too), with room around them, inside the photo.
- */
 export function answerCrop(q: TruthQuestion): Box | null {
   const quad = q.regions.find((r) => r.id === q.answerRegion)?.photoQuad;
   if (!quad) return null;
@@ -898,8 +764,6 @@ export function answerCrop(q: TruthQuestion): Box | null {
   const right = Math.min(PHOTO_SIZE.width, Math.ceil(Math.max(...xs) + pad)), bottom = Math.min(PHOTO_SIZE.height, Math.ceil(Math.max(...ys) + pad));
   return right - left >= 8 && bottom - top >= 8 ? { x: left, y: top, width: right - left, height: bottom - top } : null;
 }
-
-// ---------- The set ----------
 
 export interface SetPage {
   level: string;
@@ -913,10 +777,6 @@ export interface SetPlanEntry extends SetPage {
   submittedAs: { page: number; label: string | null } | null;
 }
 
-/**
- * Which photo gets which effect: each level's pages, shuffled by the seed, get the effects in turn, so every effect
- * comes about equally often. A wrong-page photo is sent as another page of the same level.
- */
 export function planPhotoSet(pages: readonly SetPage[], seed: string): SetPlanEntry[] {
   const plan: SetPlanEntry[] = [];
   const levels = [...new Set(pages.map((p) => p.level))];

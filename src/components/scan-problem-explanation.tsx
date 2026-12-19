@@ -20,7 +20,6 @@ export function ScanProblemExplanationView({ state, result, number, onExplain }:
         : state === "retry" || state === "cap" ? "We could not prepare the explanation. Please try again later."
           : state === "stale" ? "This mark changed. Refresh the page results."
             : state === "unavailable" ? "An explanation is not available for this question."
-              // (#710: the child's plan closed while this tab stayed open.)
               : state === "closed" ? <>Explanations are not available while the plan is closed. See your <Link href="/account/plan">plan page</Link>.</>
                 : state === "ready" ? "The explanation is ready." : ""}
     </p>
@@ -33,7 +32,6 @@ export function ScanProblemExplanationView({ state, result, number, onExplain }:
     </div>
   </div>;
 }
-/** Mounted with a key that includes account, photo, mark version and reading. Late replies cannot enter a new question. */
 export function ScanProblemExplanation({ parent, photo, itemId, version, number }: { parent?: string; photo: string; itemId: string; version: number; number: number }) {
   const [state, setState] = useState<ExplanationState>("idle"), [result, setResult] = useState<Extract<ExplanationResult, { status: "ready" }>>();
   const begin = useScanContext(parent, `${photo}:${itemId}:${version}`), running = useRef<AbortController | null>(null);
@@ -64,6 +62,5 @@ export function ScanProblemExplanation({ parent, photo, itemId, version, number 
     } catch { if (current() && !controller.signal.aborted) setState("retry"); }
     finally { if (running.current === controller) running.current = null; }
   }
-  // Busy is retryable by an explicit second press; it never polls or starts another request itself.
   return <ScanProblemExplanationView state={state} result={result} number={number} onExplain={() => void explain()} />;
 }

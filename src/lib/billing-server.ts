@@ -10,19 +10,13 @@ import { CARD_UPDATE_SOURCE, stripe } from "@/lib/stripe";
 import { stripeCards } from "@/lib/stripe-subscriptions";
 import { adminClient } from "@/lib/supabase-auth";
 
-// The billing module's seams (src/lib/billing.ts) for the live site: card_setups and children in Supabase, read with the
-// secret key and always filtered on the signed-in parent, because parents may not read stripe_customer_id; and Stripe.
-
-/** Marks a Checkout Session as a card update, so no other setup session can make a card the default. */
 export { CARD_UPDATE_SOURCE };
 
-/** More invoices than these pages hold is not a list this page can show whole: the read throws. */
 const INVOICE_PAGES = 12;
 const READ = { timeout: 4000, maxNetworkRetries: 1 };
 
 const idOf = (value: string | { id: string } | null | undefined) => (typeof value === "string" ? value : value?.id ?? null);
 
-/** The receipt link, only when it is Stripe's own https page: the page puts it in an href. */
 function receiptUrl(invoice: Stripe.Invoice): string | null {
   const link = invoice.hosted_invoice_url ?? invoice.invoice_pdf;
   if (!link) return null;
@@ -39,7 +33,6 @@ const providerInvoice = (invoice: Stripe.Invoice): ProviderInvoice => ({
   amountPaid: invoice.amount_paid, amountDue: invoice.amount_due, total: invoice.total, currency: invoice.currency, receiptUrl: receiptUrl(invoice),
 });
 
-/** Stripe as the billing provider. Without a key it cannot tell, so every call throws. */
 export function stripeBillingProvider(
   client: Stripe | null,
   updateIssuedAt?: (parentId: string, cardId: string) => Promise<string>,
@@ -66,12 +59,10 @@ export function stripeBillingProvider(
     async createCardUpdate({ ref, customer, parentId, childId, returnUrl, cancelUrl }) {
       const issuedAt = await updateIssuedAt?.(parentId, ref);
       const metadata = { ref, source: CARD_UPDATE_SOURCE, parent_id: parentId, child_id: childId, ...(issuedAt && { card_update_issued_at: issuedAt }) };
-      // client_reference_id and metadata.ref are the row's, as on the first card: saved-card's check still reads this
-      // customer's sessions, and keeps the first card saved for the row.
       const session = await s().checkout.sessions.create({
         mode: "setup",
         currency: "cad",
-        // Cards only: the plan start charges only a card. Stripe refuses payment_method_types here (checked in test mode, 2026-11-05).
+        // External (Stripe Checkout API): setup-mode Checkout refuses payment_method_types here and requires allowed_payment_method_types: ['card'].
         allowed_payment_method_types: ["card"],
         customer,
         client_reference_id: ref,
@@ -95,7 +86,6 @@ export function stripeBillingProvider(
       const ref = session.metadata?.ref;
       if (session.mode !== "setup" || session.metadata?.source !== CARD_UPDATE_SOURCE || !customer || !ref) return null;
       const intent = session.setup_intent;
-      // A SetupIntent on another customer saved no card for this one.
       const saved = session.status === "complete" && intent && typeof intent !== "string" && intent.status === "succeeded" && idOf(intent.customer) === customer;
       const issuedAt = session.metadata?.card_update_issued_at;
       if (issuedAt && !Number.isFinite(Date.parse(issuedAt))) throw new Error("Invalid card update order");
@@ -107,7 +97,6 @@ export function stripeBillingProvider(
   };
 }
 
-/** card_setups and children as the billing store. */
 export function supabaseBillingStore(db: SupabaseClient<Database>): BillingStore {
   return {
     ...supabaseCardRows(db),
@@ -133,7 +122,6 @@ export function supabaseBillingStore(db: SupabaseClient<Database>): BillingStore
   };
 }
 
-/** The card update's seams on the live site, or null without the secret key or the Stripe key. */
 export function liveCardUpdates(): CardUpdates | null {
   const db = adminClient();
   const client = stripe();
@@ -146,7 +134,6 @@ export function liveCardUpdates(): CardUpdates | null {
   return { store: supabaseBillingStore(db), provider };
 }
 
-/** The module's seams on the live site, or null without the secret key or the Stripe key. */
 export function liveFamilyBilling(): FamilyBillingSeams | null {
   const db = adminClient();
   const client = stripe();

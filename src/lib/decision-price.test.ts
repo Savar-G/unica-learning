@@ -3,8 +3,6 @@ import { DecisionError } from "@/lib/decision-client";
 import { fakeDecisionClient, noul } from "@/lib/decision-client-fake";
 import { ENDPOINTS_URL, PRICE_CHECK_TTL_MS, PRICE_RETRY_MS, priceGuard, priceVerdict, withPriceGuard } from "@/lib/decision-price";
 
-// The live price check (#855 comment): a decision request goes only while the pinned endpoint bills at or below the
-// pinned prices. The shapes below are OpenRouter's endpoint list as read on 2026-11-11.
 const list = (tag: string, pricing: Record<string, string>) => ({ data: { id: "m", endpoints: [{ tag, pricing }] } });
 const JEV = list("typesafe", { prompt: "0.000000042", completion: "0", discount: "0" });
 const GEMINI = list("google-ai-studio", { prompt: "0.0000001", completion: "0", web_search: "0.014", discount: "0" });
@@ -27,7 +25,6 @@ describe("the decision price check", () => {
   });
 
   it("refuses a higher prompt or completion price, a price the bound does not count, a missing endpoint, and an unreadable answer", () => {
-    // Disproved if any of these lets a request go.
     expect(priceVerdict("typesafe/jev-1.14", list("typesafe", { prompt: "0.000000043", completion: "0" }))).toMatchObject({ ok: false, reason: "above" });
     expect(priceVerdict("typesafe/jev-1.14", list("typesafe", { prompt: "0.000000042", completion: "0.000001" }))).toMatchObject({ ok: false, reason: "above" });
     expect(priceVerdict("typesafe/jev-1.14", list("typesafe", { prompt: "0.000000042", completion: "0", image: "0.0001" }))).toMatchObject({ ok: false, reason: "unbounded" });
@@ -44,7 +41,6 @@ describe("the decision price check", () => {
     const error = await guard("typesafe/jev-1.14").catch((e: unknown) => e);
     expect(error).toBeInstanceOf(DecisionError);
     expect((error as DecisionError).kind).toBe("price");
-    // Within the minute the failed answer holds: no second read.
     await expect(guard("typesafe/jev-1.14")).rejects.toThrow(/pinned price/);
     expect(calls).toHaveLength(1);
     now += PRICE_RETRY_MS;

@@ -44,7 +44,6 @@ function answerText(boxes: readonly string[], form: QuestionAnswer["form"]): str
   }
 }
 
-/** Resolve only the questions the attempt actually served, from the bank versions it pinned. */
 export function reportQuestions(read: LadderInput, answers: readonly AttemptV2AnswerRow[]): Map<string, ReportQuestion[]> {
   const prompts = new Map(read.ladder.flatMap((level) => level.groups.flatMap((group) =>
     group.topics.flatMap((topic) => topic.questions.map(({ id, prompt }) => [id, prompt] as const)))));
@@ -106,7 +105,6 @@ export function reportFindings(
       })),
     };
     full.push(row);
-    // The facts line decides the column: secure is a strength; gaps and slow are work; too few answers stay in the full list only.
     if (item.line === "secure") strong.push(row);
     else if (item.line === "gaps" || item.line === "slow") work.push(row);
   }

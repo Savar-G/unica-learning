@@ -6,7 +6,6 @@ export async function POST(request: Request) {
   if (parsed instanceof Response) return parsed;
   try {
     const result = await restartFamilyPlan(parsed.parent, parsed.card, parsed.body.action === "confirm" ? String(parsed.body.token) : undefined);
-    // The refusal itself matters to staff, including when there was no leftover hold to reconcile.
     if (!result.ok && result.error === "placed_lower") {
       monitorProduct("billing.lower_placement_hold", { reason: "restart_refused", cardId: parsed.card });
     }

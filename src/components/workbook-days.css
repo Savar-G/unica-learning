@@ -1,13 +1,9 @@
-/* The 10 days of a workbook (#1031): Week 1 and Week 2, one card each, one row per day (the approved prototype,
-   2026-11-15). The circles are Home's: a green disc with a tick when the day is scanned, the day number otherwise, a dark
-   ring for today. A row opens in place to show its pages. */
 #page-history { scroll-margin-top: 72px; }
 .wd { display: grid; gap: 14px; min-width: 0; }
 .support-page .pa .wd-wk { margin: 0 0 -6px 4px; }
 .support-page .pa .wd-check { font-weight: var(--parent-status-weight); margin: 0 0 -4px 4px; font-size: 13px; line-height: 1.4; color: var(--pa-tx2); }
 .pa .wd-card { padding: 4px 14px; }
 
-/* The support pages give every details a margin and every summary an underline: neither belongs to a row. */
 .support-page .pa .wd-row { margin: 0; }
 .support-page .pa .wd-row > summary { text-decoration: none; }
 .wd-row + .wd-row { border-top: 1px solid var(--pa-line); }
@@ -28,7 +24,6 @@
 .wd-row[open] > summary .wd-chev { transform: rotate(90deg); }
 .wd-row > summary:focus-visible { outline: 2px solid var(--pa-s); outline-offset: 2px; border-radius: 8px; }
 
-/* A day's pages */
 .support-page .pa .wd-pages { display: grid; gap: 2px; padding: 0 0 12px 44px; }
 .support-page .pa .wd-pages li { display: flex; align-items: center; justify-content: space-between; gap: 2px 12px; min-height: 36px; font-size: 13.5px; color: var(--pa-tx2); margin: 0; }
 .wd-pages li > span:first-child { flex: 1 1 0; min-width: 0; }

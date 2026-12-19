@@ -12,7 +12,6 @@ import { PlacedLowerFollowUp } from "@/components/admin-placed-lower-follow-up";
 import { PlacedLowerList } from "@/components/admin-placed-lower-list";
 import type { PlacedLowerLoad, PlacedLowerRow } from "@/lib/admin-placed-lower";
 
-// Made-up families only.
 const RESULT = "00000000-0000-4000-8000-000000000101";
 const DONE = "00000000-0000-4000-8000-000000000201";
 const row = (over: Partial<PlacedLowerRow> = {}): PlacedLowerRow => ({ resultId: RESULT, childId: "leah", parentId: "fam", child: "Leah", parent: { name: "Pat", email: "pat@example.invalid", phone: "555-0100" },
@@ -29,11 +28,9 @@ it("shows the child, the parent's contact, the result and its date, what they ha
   const html = list({ rows: [row(), done], unavailable: false });
   for (const text of ["/admin/children/leah", "/admin/parents/fam", "mailto:pat@example.invalid", "tel:555-0100", "Level 2 result, starts at 2-7", "2026-12-10", "Has: Ended plan, Saved card",
     "Not followed up", "Save follow-up", "Followed up (1)", "by Staff: Called Pat."]) expect(html).toContain(text);
-  // A family already followed up is not asked about again: its one form only undoes a mistake.
   expect(html.split("Save follow-up").length - 1).toBe(1);
   expect(html.split("Saved by mistake?").length - 1).toBe(1);
   expect(html.indexOf("Saved by mistake?")).toBeGreaterThan(html.indexOf("Followed up (1)"));
-  // Both folds keep the browser's arrow, and the box inside has the same style as the other note box.
   expect(html.match(/<details class="adm-pl-emails adm-pl-fold"><summary>/g)).toHaveLength(2);
   expect(html).toMatch(/Saved by mistake\?<\/summary><div class="adm-pl-act"><form/);
 });
@@ -111,7 +108,6 @@ it("saves the follow-up as a private contact note, once, and keeps the text when
   expect(router.refresh).toHaveBeenCalledOnce();
   expect(sent.map(({ url }) => url)).toEqual(["/api/admin/customer-activity", "/api/admin/customer-activity"]);
   expect(sent[1].body).toEqual({ parent: "fam", child: "leah", note: "Called Pat.", request: sent[0].body.request, followUp: { resultId: RESULT } });
-  // The same form, as "Saved by mistake?", saves the note that puts the row back.
   await act(async () => root.render(createElement(PlacedLowerFollowUp, { key: "back", parentId: "fam", childId: "leah", child: "Leah", resultId: RESULT, reopenId: DONE })));
   const reason = host.querySelector("textarea")!;
   await act(async () => {

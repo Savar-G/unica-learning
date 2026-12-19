@@ -1,5 +1,3 @@
-// What the three division shapes register in the same way. It counts groups and takes each step from the numbers that the
-// first digits of the dividend make; the shapes work with one digit after the other.
 import fc from "fast-check";
 import type { Answer, Step } from "../contract";
 import { rangeLimit, step, type LimitRule, type Rows } from "./shape-registration";
@@ -9,20 +7,17 @@ export const span = (min: number, max: number) => Array.from({ length: max - min
 
 export interface PrintedDivision { dividend: number; divisor: number; form: "line" | "bracket"; parts: 1 | 2 }
 
-/** "37÷4" and "4)37" ask for the quotient only; "37÷4 R" and "4)37 R" for both parts. */
 export function q(text: string): Rows {
   const [numbers, rest] = text.split(" ");
   const blanks = rest ? "□R□" : "□";
   return numbers.includes(")") ? [blanks, numbers] : [`${numbers}=${blanks}`];
 }
-/** One question for each text between commas. */
 export const each = (texts: string): Rows[] => texts.split(",").map((text) => q(text.trim()));
 
 export const rowsOf = ({ dividend, divisor, form, parts }: PrintedDivision): Rows => q(`${form === "line" ? `${dividend}÷${divisor}` : `${divisor})${dividend}`}${parts === 2 ? " R" : ""}`);
 
 const isNumber = (text: string | undefined): text is string => text !== undefined && /^\d+$/.test(text) && String(Number(text)) === text;
 
-/** The numbers of printed rows, or null when they print no division. */
 export function numbersOf(rows: Rows): PrintedDivision | null {
   const isLine = rows.length === 1;
   const blanks = isLine ? rows[0].split("=")[1] : rows[0];
@@ -33,7 +28,6 @@ export function numbersOf(rows: Rows): PrintedDivision | null {
   return isNumber(dividend) && isNumber(divisor) ? { dividend: Number(dividend), divisor: Number(divisor), form: isLine ? "line" : "bracket", parts } : null;
 }
 
-/** How many whole groups there are, and what is left: one group after the other is taken away. */
 export function groupsOf(things: number, size: number): [groups: number, left: number] {
   let [groups, left] = [0, things];
   for (; left >= size; left -= size) groups++;
@@ -45,10 +39,8 @@ export function answerOf({ parts }: PrintedDivision, quotient: number, left: num
   return { parts: parts === 1 ? [part("answer", quotient)] : [part("quotient", quotient), part("remainder", left)] };
 }
 
-/** The line that ends the steps. */
 const endOf = ({ parts }: PrintedDivision, quotient: number, left: number): Step => step(parts === 1 ? String(quotient) : `${quotient} R${left}`);
 
-/** What the first digits of a dividend give: one line for each digit of the quotient. */
 export function prefixesOf(dividend: number, divisor: number): { part: number; digit: number; left: number; next: string | undefined }[] {
   const text = String(dividend);
   const lengths = span(1, text.length);
@@ -60,7 +52,6 @@ export function prefixesOf(dividend: number, divisor: number): { part: number; d
   });
 }
 
-/** Every step of a division that is worked below its bracket. */
 export function divisionLines(numbers: PrintedDivision, quotient: number, left: number): Step[] {
   const { dividend, divisor } = numbers;
   const prefixes = prefixesOf(dividend, divisor);
@@ -74,7 +65,7 @@ export function divisionLines(numbers: PrintedDivision, quotient: number, left: 
     const downMark = (at: number) => (next === undefined ? "" : ` d${next}@${place - 1}#${at}`);
     if (digit === 0) return void lines.push(step(`${part} is less than ${divisor}, write 0${down}`, `q0@${place}${downMark(row)}`));
     const product = String(part - rest);
-    lines.push(step(`${divisor} × ${digit} = ${product}, ${divisor} × ${digit + 1} = ${part - rest + divisor} is too much, write ${digit}`, `q${digit}@${place} ${[...product].map((d, at) => `p${d}@${place + product.length - 1 - at}#${row + 1}`).join(" ")}`));
+    lines.push(step(`${digit} × ${divisor} = ${product}, ${digit + 1} × ${divisor} = ${part - rest + divisor} is too much, write ${digit}`, `q${digit}@${place} ${[...product].map((d, at) => `p${d}@${place + product.length - 1 - at}#${row + 1}`).join(" ")}`));
     const left = [...String(rest)];
     const restMarks = left.map((d, at) => `r${d}@${place + left.length - 1 - at}#${row + 2}`).join(" ");
     lines.push(step(`${part} - ${product} = ${rest}${down}`, restMarks + downMark(row + 2)));
@@ -83,13 +74,11 @@ export function divisionLines(numbers: PrintedDivision, quotient: number, left: 
   return [...lines, endOf(numbers, quotient, left)];
 }
 
-/** Steps written by hand, as "text | marks", with the line that ends them. */
 export const withEnd = (numbers: PrintedDivision, ...lines: string[]): Step[] => {
   const [quotient, left] = groupsOf(numbers.dividend, numbers.divisor);
   return [...lines.map((line) => step(...(line.split(" | ") as [string, string?]))), endOf(numbers, quotient, left)];
 };
 
-/** The order of the tables from the easiest: 2, 10 and 5, then by size. */
 const TABLES = [2, 10, 5, 3, 4, 6, 7, 8, 9];
 export const tableOrder = (divisor: number): number => TABLES.indexOf(divisor);
 
@@ -98,7 +87,6 @@ type Remainder = string | { min: number; max: number };
 const toRange = (limit: Remainder) => (typeof limit === "string" ? WORDS[limit] : limit);
 const toLimit = ({ min, max }: { min: number; max: number }): Remainder => Object.keys(WORDS).find((w) => WORDS[w].min === min && WORDS[w].max === max) ?? { min, max };
 
-/** "none" prints no area for it; a word or a range prints one for each question. The feature is the remainder and the number of areas. No limit permits one area and two: a wider one than "none" and another has two. */
 export function remainderLimit(): LimitRule {
   const ranges = rangeLimit(0, 8);
   return {
@@ -112,7 +100,6 @@ export function remainderLimit(): LimitRule {
   };
 }
 
-/** The form of a row. No limit permits both, so a wider one keeps the first. */
 export const formLimit = (): LimitRule => ({
   values: fc.constantFrom("line", "bracket"), allows: (feature, limit) => feature === limit, widen: (one) => one,
   bad: [undefined, null, true, "", "either", "Line", "line ", ["line"]],

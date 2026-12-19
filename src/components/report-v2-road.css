@@ -196,7 +196,6 @@
 }
 .report-v2-card .report-v2-catch-up-book li + li { margin-block-start: 2px; }
 
-/* The catch-up road ends at the school grade. The continuation begins after that flag. */
 .report-v2-road.report-v2-catch-up-road {
   grid-template-columns: minmax(0, 1fr) minmax(6rem, 15%);
   margin-block: 18px 8px;

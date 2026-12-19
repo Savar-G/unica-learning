@@ -29,7 +29,6 @@ export function parseSavedBook(bytes: Uint8Array): SavedInput | string | null {
 const canonicalApproval = (a: AllocationApprovalBinding | undefined, b: AllocationApprovalBinding) =>
   canonicalJson(a) === canonicalJson(b);
 
-/** One reader per request. Store only verified input and compare the current reservation on every read. */
 export function savedApprovedInputReader(files: Pick<V2Storage, "get">) {
   const verified = new Map<string, { path: string; saved: SavedInput; approval: AllocationApprovalBinding | undefined }>();
   return async (path: string, digest: string, approval: AllocationApprovalBinding): Promise<SavedInput> => {

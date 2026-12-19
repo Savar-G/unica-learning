@@ -34,23 +34,15 @@ function canonicalNumber(text: string): string {
   return out === "-0" ? "0" : out;
 }
 
-// The one number (or quotient with remainder) that a text holds, also after "=". Null when it holds
-// anything else.
 export function plainNumber(text: string): string | null {
   const norm = normalizeAnswerCompare(withoutFirstEquals(plainMinus(text)));
   return PLAIN_NUMBER_RE.test(norm) ? norm.split(" R").map(canonicalNumber).join(" R") : null;
 }
 
-// The one rule for equal answers. Equal forms of a number: thousands commas (1,000), any minus sign,
-// leading zeros (05), zeros at the end of decimals (5.0), spaces and case at a remainder (3 r 2), and
-// a first "=".
-// Any other text must be equal after normalizeAnswerCompare.
 export function sameValue(a: string, b: string): boolean {
   return (plainNumber(a) ?? normalizeAnswerCompare(a)) === (plainNumber(b) ?? normalizeAnswerCompare(b));
 }
 
-// What a worked step prints, when it is one of these forms: a number, "= number", "number = number"
-// (every side is the answer), or a remainder with its letter ("R 2", "r2", "R = 2").
 export function stepNumbers(text: string): { numbers: string[]; isRemainder: boolean } {
   const remainder = /^\s*[rR]\s*=?\s*(\d+)\s*$/.exec(text);
   if (remainder) return { numbers: [remainder[1]], isRemainder: true };
@@ -80,7 +72,6 @@ function wholeNumberList(text: string): string[] | null {
   return out.length > 0 ? out : null;
 }
 
-// Every way to read a text as a list of whole numbers (also after "="): a comma can group digits or separate values.
 export function wholeNumberLists(text: string): string[][] {
   const plain = withoutFirstEquals(plainMinus(text));
   const spaced = plain.trim().replace(/\s+/g, " ").replace(/(\d)\s*[rR]\s*(\d+)/g, "$1 R$2");

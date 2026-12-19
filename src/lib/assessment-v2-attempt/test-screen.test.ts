@@ -48,7 +48,6 @@ const KEYS: Record<(typeof FORMS)[number], QuestionAnswer> = {
   mixed_number: { levelId: "l", topicId: "3-1", form: "mixed_number", boxes: ["2", "1", "4"], lowestTerms: true },
 };
 
-/** The boxes after typing each box's keys in turn, moving to the next box between them, as the pad and keyboard do. */
 function typeBoxes(form: AnswerForm, perBox: readonly (readonly PadKey[])[]): Boxes {
   let boxes = emptyBoxes(form);
   perBox.forEach((keys, i) => {
@@ -90,11 +89,9 @@ describe("standalone maths", () => {
 
 describe("the instruction for a typed-expression question", () => {
   it.each([
-    // Collecting terms, taking brackets off, single terms and one fraction over another.
     ["5n + 2 + 4n=□", "Simplify.", "5n + 2 + 4n"],
     ["(4k - 3) + (3k + 8)=□", "Simplify.", "(4k - 3) + (3k + 8)"],
     ["6n - (-3n + 4)=□", "Simplify.", "6n - (-3n + 4)"],
-    // A minus sign alone only changes the signs, as it does when a bracket is subtracted.
     ["-(6x + 2)=□", "Simplify.", "-(6x + 2)"],
     ["-(2x + 7)=□", "Simplify.", "-(2x + 7)"],
     ["(8k + 6)/2=□", "Simplify.", "(8k + 6)/2"],
@@ -104,7 +101,6 @@ describe("the instruction for a typed-expression question", () => {
     ["(− 3 n^2) (− 4 n)=□", "Simplify.", "(− 3 n^2) (− 4 n)"],
     ["(− 3 n^2 k)^3=□", "Simplify.", "(− 3 n^2 k)^3"],
     ["− 3 (2 n^2)^2=□", "Simplify.", "− 3 (2 n^2)^2"],
-    // A bracket that holds a sum or a difference is multiplied or raised to a power.
     ["4(3k - 2)=□", "Expand and simplify.", "4(3k - 2)"],
     ["n + 5(n + 1)=□", "Expand and simplify.", "n + 5(n + 1)"],
     ["(n + 4) (n − 1)=□", "Expand and simplify.", "(n + 4) (n − 1)"],
@@ -125,8 +121,6 @@ describe("the instruction for a typed-expression question", () => {
 });
 
 describe("the answer pad (D13)", () => {
-  // Keystrokes -> what the box shows -> whether Submit is on -> what the marking stores. The reviewer's rows are ".", "-.",
-  // "1.2" in an integer box and the keyboard's infix "1-2".
   it.each<[(typeof FORMS)[number], string[], string[], boolean, string[] | null]>([
     ["number", [""], [""], false, null],
     ["number", ["."], ["."], false, null],
@@ -232,7 +226,6 @@ describe("what the question screen says", () => {
     const rows = forms.map((_, i) => ({ questionId: `q${i}`, levelId: "l", topicId: "3-1" }));
     const counts = rows.map((_, n) => twoBoxAnsweredOf(read, rows.slice(0, n)));
     expect(counts).toEqual([0, 1, 2, 2, 2, 3, 3, 4, 4, 5]);
-    // Exact division also consumes one of the three visible box hints.
     expect(forms.flatMap((form, n) => (n === 0 || isTwoBox(form) ? [boxHintVisible(counts[n])] : []))).toEqual([true, true, true, false, false]);
     expect(twoBoxAnsweredOf(read, [{ ...rows[0], questionId: "unknown" }])).toBe(0);
   });
@@ -258,7 +251,6 @@ describe("what the question screen says", () => {
 });
 
 describe("the parent's steps after the test (UNI-345)", () => {
-  // P5: the region is question 1, so every goal question's count includes it.
   it.each([
     [1, "the region", "For parents · Question 1 of 2"],
     [2, "the main goal", "For parents · Question 2 of 2"],

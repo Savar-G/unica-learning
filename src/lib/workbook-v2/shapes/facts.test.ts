@@ -1,5 +1,3 @@
-// What the harness (testing/shape-harness.ts) does not say of the small shapes: which question a seed picks, and which part
-// of a table a row in order takes.
 import { describe, expect, it } from "vitest";
 import { chooseQuestions } from "../build/row-questions";
 import { canonicalJson, pick, seedFrom } from "../hash";

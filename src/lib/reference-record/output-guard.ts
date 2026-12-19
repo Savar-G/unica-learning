@@ -51,9 +51,6 @@ function resolveRealPath(targetPath: string, depth = 0): string {
   }
 }
 
-// True when the nearest existing ancestor of the candidate, or any folder above it, is the same
-// folder on disk as the container. This catches a path that differs only in letter case on a
-// case-insensitive volume, where a string comparison sees two different paths.
 function hasContainerAsAncestorOnDisk(candidatePath: string, containerDir: string): boolean {
   let container;
   try {
@@ -67,7 +64,6 @@ function hasContainerAsAncestorOnDisk(candidatePath: string, containerDir: strin
       const stat = statSync(cursor);
       if (stat.dev === container.dev && stat.ino === container.ino) return true;
     } catch {
-      // The path does not exist yet; check the folder above it.
     }
     const parent = dirname(cursor);
     if (parent === cursor) return false;
@@ -87,10 +83,8 @@ export function isPathInsideDir(candidatePath: string, containerDir: string): bo
   return firstComponent !== "..";
 }
 
-// A bare repository has no ".git" entry: the folder itself holds HEAD, objects and refs.
 function looksLikeBareGitRepo(dir: string): boolean {
   try {
-    // statSync follows a link: git accepts linked objects and refs folders.
     return (
       statSync(join(dir, "HEAD")).isFile() &&
       statSync(join(dir, "objects")).isDirectory() &&
@@ -101,7 +95,6 @@ function looksLikeBareGitRepo(dir: string): boolean {
   }
 }
 
-/** The nearest folder above the path (after links are followed) that is a git repository or worktree, or null. */
 export function findGitAncestor(candidatePath: string): string | null {
   let cursor = resolveRealPath(candidatePath);
   while (true) {
@@ -112,12 +105,10 @@ export function findGitAncestor(candidatePath: string): string | null {
           lstatSync(join(cursor, ".git"));
           return cursor;
         } catch {
-          // no .git entry in this ancestor
         }
         if (looksLikeBareGitRepo(cursor)) return cursor;
       }
     } catch {
-      // ancestor does not exist yet; keep walking up
     }
     const parent = dirname(cursor);
     if (parent === cursor) return null;
@@ -198,12 +189,10 @@ export function writeSafeOutputFile(
     try {
       closeSync(fd);
     } catch {
-      // ignore secondary close error
     }
     try {
       unlinkSync(tempPath);
     } catch {
-      // ignore cleanup error
     }
     throw err;
   }
@@ -216,7 +205,6 @@ export function writeSafeOutputFile(
     try {
       unlinkSync(tempPath);
     } catch {
-      // ignore cleanup error
     }
     throw err;
   }

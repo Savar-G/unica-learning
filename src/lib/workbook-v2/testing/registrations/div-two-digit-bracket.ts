@@ -68,8 +68,6 @@ const estimates = {
   },
 };
 
-// Count each remainder separately: every possible dividend with that remainder is
-// one multiple of the divisor plus the remainder. Unrestricted quotients count in bulk.
 function measure(limits: Limits) {
   const { dividend, divisor, quotient, divisorOnes } = limits as typeof wide;
   const parts = limits.remainder === "none" ? 1 : 2;
@@ -170,7 +168,7 @@ export const divTwoDigitRegistration: ShapeRegistration = {
     steps: withEnd(printedExample,
       "1 is less than 76, use 15",
       "15 is less than 76, use 151",
-      "76 × 1 = 76, 76 × 2 = 152 is too much, write 1 | q1@0 p7@1#1 p6@0#1",
+      "1 × 76 = 76, 2 × 76 = 152 is too much, write 1 | q1@0 p7@1#1 p6@0#1",
       "151 - 76 = 75 | r7@1#2 r5@0#2",
     ),
   }],

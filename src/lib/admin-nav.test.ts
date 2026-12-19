@@ -1,8 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ADMIN_NAV, ADMIN_NAV_ITEMS, adminFolderOf, adminSectionForPath, isFolder } from "@/lib/admin-nav";
 
-// The admin sidebar (D-313): its folders in the decided order, and which item every admin address highlights.
-
 describe("the admin sidebar", () => {
   it("has the decided folders and items, in order", () => {
     expect(ADMIN_NAV.map((e) => (isFolder(e) ? [e.folder, e.items.map((i) => i.label)] : e.label))).toEqual([
@@ -12,7 +10,7 @@ describe("the admin sidebar", () => {
       ["Assessment", ["Overview", "Placement check", "Old tests (v1)"]],
       ["Workbooks", ["Production", "Curriculum", "Bank check", "Plans and delivery", "Marking"]],
       ["Maya", ["Calls"]],
-      ["Marketing", ["Traffic", "Flyers", "Emails"]],
+      ["Marketing", ["Traffic", "Acquisition", "Flyers", "Emails"]],
       ["Quality", ["Templates", "Skill map", "AI reviews", "AI usage"]],
       ["Team tools", ["Parent app preview", "Budget", "Export"]],
     ]);
@@ -21,7 +19,7 @@ describe("the admin sidebar", () => {
   it("keeps every old address", () => {
     expect(ADMIN_NAV_ITEMS.map((i) => i.href)).toEqual([
       "/admin", "/admin/health", "/admin/parents", "/admin/customer-activity", "/admin/feedback", "/admin/assessment", "/admin/placement-check", "/admin/tests", "/admin/workbooks", "/admin/curriculum", "/admin/bank-check", "/admin/next-steps", "/admin/scans",
-      "/admin/maya", "/admin/traffic", "/admin/flyers", "/admin/emails", "/admin/templates", "/admin/skill-map", "/admin/reviews", "/admin/ai", "/admin/dashboard", "/admin/budget", "/admin/export",
+      "/admin/maya", "/admin/traffic", "/admin/acquisition", "/admin/flyers", "/admin/emails", "/admin/templates", "/admin/skill-map", "/admin/reviews", "/admin/ai", "/admin/dashboard", "/admin/budget", "/admin/export",
     ]);
   });
 
@@ -64,6 +62,7 @@ describe("the admin sidebar", () => {
   });
 
   it("names the folder of an item", () => {
+    expect(adminFolderOf("acquisition")).toBe("Marketing");
     expect(adminFolderOf("home")).toBeNull();
     expect(adminFolderOf("marking")).toBe("Workbooks");
     expect(adminFolderOf("curriculum")).toBe("Workbooks");

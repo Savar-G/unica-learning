@@ -3,7 +3,6 @@ import type { AnswerKind } from "../contract";
 import { evaluate, expressionIn, line, lowest, said, simplest, type Pair } from "./fraction-facts";
 import type { Printed, Rows, ShapeRegistration } from "./shape-registration";
 
-/** Write a terminating result by long division. A repeated remainder means the decimal recurs. */
 function decimalText(pair: Pair): string | null {
   const [top, bottom] = lowest(pair);
   let remainder = top % bottom;

@@ -1,6 +1,5 @@
 import { PACIFIC_ZONE, addDays, localDateTime, localDay } from "@/lib/family-time";
 
-/** An independent provider subtotal. No application or legacy ledger money is included. */
 export interface ReceiptGroup {
   label?: string | null;
   workspace_id?: string;
@@ -33,7 +32,6 @@ export interface ProviderReceiptView {
   omitted_groups: number;
 }
 
-/** Fail closed on a missing or malformed database read; an outage must never become zero spend. */
 export function parseProviderReceiptView(raw: unknown): ProviderReceiptView {
   const obj = (v: unknown): Record<string, unknown> => {
     if (!v || typeof v !== "object" || Array.isArray(v)) throw new Error("Provider receipts unavailable");
@@ -84,7 +82,6 @@ export const PROVIDER_RECEIPT_RANGES = [
 ] as const;
 export type ProviderReceiptRange = (typeof PROVIDER_RECEIPT_RANGES)[number]["key"];
 
-/** Independent period selector. Pass providerRange from the page's query, without changing the app period. */
 export function providerReceiptPeriod(value: string | string[] | undefined, now: number): {
   range: ProviderReceiptRange; from: Date; to: Date; label: string;
 } {

@@ -1,9 +1,4 @@
 "use client";
-// Parent reviews (D-338, look D-339): a spotlight carousel on the white page, between the statement and How it works.
-// It moves on every 3 s; it pauses only under the mouse or for a keyboard user inside it, and not with reduced motion.
-// Exact words from parents who saw Unica and agreed to be quoted; "…" marks a cut, [brackets] mark the one
-// substitution (a competitor's name, D-074); nothing else is reworded.
-// Role labels only, no names, ratings, counts or photos. No review markup (D-319).
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type FocusEvent, type KeyboardEvent } from "react";
 import "@/components/parent-reviews.css";
 
@@ -37,7 +32,6 @@ export function ParentReviews() {
   const n = PARENT_REVIEWS.length;
   const [cur, setCur] = useState(0);
   const [hover, setHover] = useState(false);
-  // Paused only while a mouse is over the cards or a keyboard user is inside the carousel.
   const [focus, setFocus] = useState(false);
   const reduce = useReducedMotion();
   const touch = useRef<number | null>(null);
@@ -46,7 +40,6 @@ export function ParentReviews() {
   const choose = (i: number) => setCur(i);
   const move = (d: number) => step(d);
 
-  // A choice by the visitor restarts the wait, because the timer depends on cur.
   useEffect(() => {
     if (reduce || hover || focus) return;
     const t = setTimeout(() => step(1), ADVANCE_MS);

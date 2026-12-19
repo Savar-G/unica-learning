@@ -1,6 +1,3 @@
-// The Families page's parts (D-313, D-315): the toolbar (search and the Board / List switch), the board of families
-// by stage with its slim lanes, and the list. Server components only: no polling, no client state. The model is
-// admin-families-board.ts.
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { StageChip, TestMark } from "@/components/admin-dashboard-parts";
@@ -12,7 +9,6 @@ import "./admin-families.css";
 
 type Query = Record<string, string | string[] | undefined>;
 
-/** The search and the Board / List switch above the board. */
 export function FamiliesToolbar({ path, query, view }: { path: string; query: Query; view: "board" | "list" }) {
   const keep = (k: string) => (typeof query[k] === "string" && query[k] ? (query[k] as string) : null);
   return (
@@ -68,7 +64,6 @@ function ShowAll({ g, path, query }: { g: BoardGroupView; path: string; query: Q
   return <Link className="fam-all" href={familiesHref(path, query, { view: "list", stage: g.key, page: null })} prefetch={false}>Show all {g.count}{g.tests > 0 ? ` and ${g.tests} test` : ""}</Link>;
 }
 
-/** The board: a column per stage group, then the waitlist and cancelled lanes. */
 export function FamiliesBoard({ board, path, query }: { board: Board; path: string; query: Query }) {
   return <>
     <div className="fam-board" role="region" aria-label="Families by stage" tabIndex={0}>
@@ -106,7 +101,6 @@ export function FamiliesBoard({ board, path, query }: { board: Board; path: stri
   </>;
 }
 
-/** The stage filter of the list: every column and lane, with its count of real families. */
 export function StageFilter({ board, path, query, current }: { board: Board; path: string; query: Query; current: string | null }) {
   const all = [...board.columns, ...board.lanes];
   const total = all.reduce((n, g) => n + g.count, 0);
@@ -120,7 +114,6 @@ export function StageFilter({ board, path, query, current }: { board: Board; pat
   );
 }
 
-/** The list: the families table, one page of `rows`. */
 export function FamiliesList({ rows, now, pager, empty }: { rows: Family[]; now: string; pager: ReactNode; empty: string }) {
   if (rows.length === 0) return <p className="adm-empty">{empty}</p>;
   return <>

@@ -29,12 +29,12 @@ describe("review-only results from printed marks", () => {
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(result.reviews).toEqual(expect.arrayContaining([
-      expect.objectContaining({ interval: 1, due: 6 }), // passed: one-week interval
-      expect.objectContaining({ interval: 0, due: 4 }), // missed: reset to two practice days
-      expect.objectContaining({ interval: 0, due: 3 }), // unmarked: keep the stored review
-      expect.objectContaining({ interval: 0, due: 4 }), // no printed question: keep the stored review
-      expect.objectContaining({ interval: 0, due: 5 }), // assisted: keep the stored review
-      expect.objectContaining({ interval: 0, due: 6 }), // blank: keep the stored review
+      expect.objectContaining({ interval: 1, due: 6 }),
+      expect.objectContaining({ interval: 0, due: 4 }),
+      expect.objectContaining({ interval: 0, due: 3 }),
+      expect.objectContaining({ interval: 0, due: 4 }),
+      expect.objectContaining({ interval: 0, due: 5 }),
+      expect.objectContaining({ interval: 0, due: 6 }),
     ]));
     expect(result.missedReviews).toEqual([expect.objectContaining({ due: 2 })]);
     expect(result.misses).toEqual([expect.objectContaining({ question: wrong.question, event: wrong.mark!.event, result: "wrong" })]);

@@ -1,27 +1,12 @@
-// Unica's own Challenge templates: hard numeric work with more than one step, or named qualitative reasoning, for
-// the U10, U16 and selected U19 day steps with too few hard templates. A Challenge prints 3 cards a day on the day's step
-// (D-228), each harder than that day's practice (Codex at 24751f16, B3), so these steps needed 3 hard ones. They are
-// appended to Cedric's templates of the step when the curriculum loads; his data stays as he wrote it. Each is logged in
-// data/curriculum/author-changes.md ("Unica Challenge templates"). The step's name is checked, so a renumbered step
-// (Cedric's v2, PR #508) fails the curriculum test instead of taking a template that is not its own.
 import type { CurriculumData, CurriculumStep, StepTemplate } from "./types";
 
 export interface HouseTemplates {
   skill: string;
   step: number;
-  /** Stories for a stories page (any place), not the Challenge's: absent means Challenge-only. */
   stories?: boolean;
-  /** The step's name when these were written: the curriculum test fails when it changes. */
   name: string;
-  /**
-   * These Challenge-only templates still count when the generator chooses a step for a stories page or a Solve it two
-   * ways page, as they did before #744. Only the Grade 5 set that U16 books were reviewed with has it; new Challenge
-   * templates leave it out, so adding one never moves another page to its step.
-   */
   routes?: boolean;
-  /** Extra normal practice forms, separate from this step's Challenge-only templates. */
   practice?: readonly StepTemplate[];
-  /** Qualitative reasoning may use checked choices; other Challenge additions require a numeric result. */
   answerKind?: "number" | "choice";
   templates: readonly StepTemplate[];
 }
@@ -29,16 +14,9 @@ export interface HouseTemplates {
 const hard = (format: StepTemplate["format"], text: string, answer: string, slots: Record<string, string>, derived: Record<string, string>, check: string): StepTemplate =>
   ({ format, difficulty: "hard", text, answer, slots, derived, check });
 
-/** Unica's Challenge templates are the Challenge's (and Show what you know's): no practice or story page takes one. */
 const CHALLENGE_ONLY = new WeakSet<StepTemplate>();
 export const isChallengeOnly = (t: StepTemplate): boolean => CHALLENGE_ONLY.has(t);
-/** Unica's Challenge-only templates that do not choose a page's step (all but the `routes` set). */
 const NOT_ROUTED = new WeakSet<StepTemplate>();
-/**
- * A step's templates for choosing a page's step (stories, Solve it two ways): every template except Unica's
- * Challenge-only ones, so adding a Challenge template never moves another page to that step (#744). The Grade 5 set
- * marked `routes` stays, as before #744.
- */
 export const routingTemplates = (step: { templates?: readonly StepTemplate[] } | null | undefined): readonly StepTemplate[] =>
   (step?.templates ?? []).filter((t) => !NOT_ROUTED.has(t));
 
@@ -49,7 +27,6 @@ export const HOUSE_TEMPLATES: readonly HouseTemplates[] = [
   {
     skill: "6.13-classify-angles", step: 1, name: "Acute, right and obtuse",
     answerKind: "choice",
-    // Extra teaching needs distinct definition checks after its examples and first practice use the original tasks.
     practice: [
       { format: "true-false", difficulty: "medium", text: "True or false: the {obj} makes {claim} angle.",
         answer: "'true' if f == 0 else 'false'", slots: { k: "template_k_2", f: "flip" },
@@ -102,7 +79,6 @@ export const HOUSE_TEMPLATES: readonly HouseTemplates[] = [
       hard("missing", "The first multiple of both 6 and 8 after {n} is __.", "n - n % 24 + 24", { n: "template_n" }, {}, "n - n % 24 + 24 <= 99999"),
       hard("story", "Score divisible by 4 and 8: {lo} < ? < {top}. Find it.", "n - n % 8 + 8", { n: "template_n" },
         { lo: "n - n % 8 + 1", top: "n - n % 8 + 9" }, "top <= 99999"),
-      // This step is the hardest on two consecutive days: its second set keeps the card-frame rule.
       hard("bare", "How many positive multiples of both 4 and 6 are below {n}?", "(n - 1) // 12", { n: "template_n" }, {}, "n > 12"),
       hard("missing", "Largest number below {n} divisible by both 6 and 8: __.", "((n - 1) // 24) * 24", { n: "template_n" }, {}, "n > 24"),
       hard("story", "{name}'s score is below {n}, divisible by 4 and 6, not 8. Greatest?", "r if r % 8 != 0 else r - 12", { n: "template_n" },
@@ -211,8 +187,6 @@ export const HOUSE_TEMPLATES: readonly HouseTemplates[] = [
   },
   {
     skill: "3.1-estimate-quantity", step: 3, name: "Choose a sensible estimate",
-    // The child picks the sensible guess among Cedric's choices (it, 10 times and 100 times as many), then uses it.
-    // The choices rotate, so the sensible one is not always first.
     templates: [
       hard("bare", "Children in one class: {p}, {q} or {r}? Double the sensible guess.", "2 * b", { x: "choices", pos: "template_pos" }, { b: "20 + x % 8", t10: "b * 10", h100: "b * 100", p: "b if pos == 0 else (h100 if pos == 1 else t10)", q: "t10 if pos == 0 else (b if pos == 1 else h100)", r: "h100 if pos == 0 else (t10 if pos == 1 else b)" }, "h100 <= 3000"),
       hard("missing", "Books on one shelf: {p}, {q} or {r}? Use the sensible guess. 3 shelves hold about __ books.", "3 * b", { x: "choices", pos: "template_pos" }, { b: "24 + 2 * (x % 4)", t10: "b * 10", h100: "b * 100", p: "b if pos == 0 else (h100 if pos == 1 else t10)", q: "t10 if pos == 0 else (b if pos == 1 else h100)", r: "h100 if pos == 0 else (t10 if pos == 1 else b)" }, "h100 <= 3000"),
@@ -246,8 +220,6 @@ export const HOUSE_TEMPLATES: readonly HouseTemplates[] = [
       hard("story", "A stack has {a} stamps. {name} takes out {d} each turn. How many stamps are in the stack after 4 turns?", "a - 4 * d", { a0: "start", d: "step" }, { a: "4 * d + 20 + a0 % (81 - 4 * d)" }, "a - 4 * d >= 2 and a <= 100"),
     ],
   },
-  // Compare stories for a U16 stories page (Savar, 2026-11-04: join, take-away and compare on one page; the steps U16
-  // reaches with Grade 5 numbers tell joins and take-aways only).
   {
     skill: "4.4-subtract-within-10000", step: 5, name: "Take away from 10 000, then check", stories: true,
     templates: [medium("{name} scores {a} points. A friend scores {c} points. How many more points does {name} score?", "a - c", { b0: "template_b0", c0: "template_c0" }, { a: "max(b0, c0)", c: "min(b0, c0)" }, "max(b0, c0) - min(b0, c0) >= 100 and min(b0, c0) >= 1000")],
@@ -310,7 +282,6 @@ export const HOUSE_TEMPLATES: readonly HouseTemplates[] = [
     templates: [
       hard("bare", "What is {a} × {b} - {c}?", "a * b - c", { a0: "operand1", b0: "operand2" }, { a: "a0", b: "b0", c: "(a0 % 9 + 1) * 10" }, "'0' not in str(a0) and a * b - c >= 5000"),
       hard("missing", "{a} × __ = {p} + {q}", "b", { a0: "operand1", b0: "operand2" }, { a: "a0", b: "b0", q: "(a0 % 5 + 1) * 10", p: "a * b - q" }, "'0' not in str(a0) and a * b - q >= 5000"),
-      // (Its story is Cedric's v2 hard template, "A school orders {a} boxes of {b} pencils and {c} boxes of {d} pencils".)
     ],
   },
   {
@@ -331,17 +302,10 @@ export const HOUSE_TEMPLATES: readonly HouseTemplates[] = [
   },
 ];
 
-/**
- * Code's two-step Challenge cards (Savar, 2026-11-03: "for U4, if a day is still short, code-built two-step cards from
- * the day's own step, only as the last fill"): two operations on the step's own numbers, to the top of its range. The
- * generator takes them only for a Challenge, after the step's own templates (step-items: isTwoStep).
- */
 const TWO_STEP = new WeakSet<StepTemplate>();
 export const isTwoStep = (t: StepTemplate): boolean => TWO_STEP.has(t);
-/** The levels whose number steps get two-step Challenge cards. */
 export const TWO_STEP_LEVELS: ReadonlySet<string> = new Set(["U4"]);
 function twoStepTemplates(step: CurriculumStep): StepTemplate[] {
-  // A likelihood step has no numbers to add: its last cards reason from a bag's cubes to never, sometimes or always.
   if (/likelihood/.test(step.skill)) {
     const slots = { a: "two_step", b: "two_step" };
     const made = [
@@ -354,7 +318,6 @@ function twoStepTemplates(step: CurriculumStep): StepTemplate[] {
   }
   const ranges = Object.values(step.numbers ?? {}).flatMap((d) => (Array.isArray(d) ? [] : [d as { min: number; max: number }]));
   const top = Math.max(0, ...ranges.map((r) => r.max));
-  // (A number step to 20 at most whose ranges are whole numbers: no likelihood or picture step.)
   if (top < 6 || top > 20 || ranges.some((r) => !Number.isInteger(r.min) || !Number.isInteger(r.max))) return [];
   const slots = { a: "two_step", b: "two_step", c: "two_step" };
   const made = [
@@ -368,7 +331,6 @@ function twoStepTemplates(step: CurriculumStep): StepTemplate[] {
   return made;
 }
 
-/** The curriculum data with Unica's templates appended to their steps. Throws when a step is missing or renamed. */
 export function withHouseTemplates(data: CurriculumData, house: readonly HouseTemplates[] = HOUSE_TEMPLATES): CurriculumData {
   const byKey = new Map(house.map((h) => [`${h.skill}#${h.step}`, h]));
   const found = new Set<string>();
@@ -395,12 +357,6 @@ export function withHouseTemplates(data: CurriculumData, house: readonly HouseTe
   return { ...data, steps };
 }
 
-/**
- * Shorter words for U4/U10's long templates and U16's hundreds-place question. Each keeps its slots, answer, difficulty
- * and task. Only the named level changes; other levels keep Cedric's words. U4's part-part-whole form prints the
- * given parts and whole without a picture note. The source text is checked: a changed template is not rewritten.
- * Logged in data/curriculum/author-changes.md ("Unica's shorter U4 wording").
- */
 export interface LevelRewrite { level: number; skill: string; step: number; template: number; from: string; to: string }
 
 export const LEVEL_REWRITES: readonly LevelRewrite[] = [
@@ -447,7 +403,6 @@ export const LEVEL_REWRITES: readonly LevelRewrite[] = [
   { level: 4, skill: "K1-number-sequence", step: 3, template: 5, from: "{name} counts up and says {n}, then {m}. Which number did {name} skip?", to: "{name} counts up: {n}, then {m}. What was skipped?" },
 ];
 
-/** A template as a book of this level prints it: Unica's shorter words where there are some, else Cedric's. */
 export function templateAtLevel(level: number, step: CurriculumStep, index: number, t: StepTemplate): StepTemplate {
   const r = LEVEL_REWRITES.find((x) => x.level === level && x.skill === step.skill && x.step === step.number && x.template === index + 1 && x.from === t.text);
   return r ? { ...t, text: r.to } : t;

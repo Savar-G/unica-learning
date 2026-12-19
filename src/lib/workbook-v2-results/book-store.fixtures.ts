@@ -1,6 +1,3 @@
-// Shared pieces of the BookStore tests: an invented family and its v2 books (no reference, vault or family content), a
-// seeder for each adapter, and a fake Supabase (PostgREST) over the memory store, so the Supabase adapter is tested
-// through the wire it really uses, with PostgREST's cap of 1,000 rows a read.
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database";
 import { WORKBOOK_FILES_BUCKET } from "@/lib/workbook-content";
@@ -8,25 +5,19 @@ import type { QueueReason } from "@/lib/workbook-v2/assemble/position";
 import { memoryBookStore, type MemoryBookStore } from "./memory-store";
 import type { BookItemRow, BookRow, IssuedSheetRow, StoredSheetResult } from "./types";
 
-/** One issued sheet attempt of an invented book, with `items` questions: the first half on its front, the rest on its back. */
 export interface SeedSheet { sheetId: string; attempt: number; items: number; reason?: QueueReason | null; shapes?: readonly string[] }
-/** `levelName` names a level with no number (Calc 1, Calc 2), whose `levels` are empty; workbooks.level_name keeps the name. */
 export interface SeedBook { workbookId: string; number: number; printedRevision: string; levels: number[]; levelName?: string; sheets: SeedSheet[] }
 export interface SeedFamily { parentId: string; childId: string; books: SeedBook[] }
 
-/** The engine's id of the `i`th question (from 1) of a sheet attempt. */
 export const itemIdOf = (sheetId: string, attempt: number, i: number, items: number) =>
   `${sheetId}/${attempt}/${i <= Math.ceil(items / 2) ? "front" : "back"}/${i <= Math.ceil(items / 2) ? i : i - Math.ceil(items / 2)}`;
 
-/** The page numbers of the `k`th sheet (from 0) of a book. */
 export const pagesOf = (k: number): [number, number] => [2 * k + 1, 2 * k + 2];
 
-/** A seeded question as the BookStore reads it: without its page and number. */
 export const bookItemOf = ({ workbookId, printedRevision, pageId, itemId, sheetId, attempt, shape }: BookItemRow): BookItemRow => ({ workbookId, printedRevision, pageId, itemId, sheetId, attempt, shape });
 
 export interface SeedRows { book: BookRow; sheets: IssuedSheetRow[]; items: (BookItemRow & { pageNumber: number; questionNumber: number })[] }
 
-/** The rows a book is published as: its issued sheets and every printed question, with its page and number. */
 export function seedRows(family: SeedFamily, book: SeedBook): SeedRows {
   const sheets: IssuedSheetRow[] = [];
   const items: SeedRows["items"] = [];
@@ -46,7 +37,6 @@ export function seedRows(family: SeedFamily, book: SeedBook): SeedRows {
   return { book: { workbookId: book.workbookId, parentId: family.parentId, number: book.number, printedRevision: book.printedRevision, levels: book.levels, ...(book.levelName === undefined ? {} : { levelName: book.levelName }) }, sheets, items };
 }
 
-/** Puts a family into a store, and adds accepted page scans. */
 export interface BookSeeder {
   seed(family: SeedFamily): Promise<void>;
   scan(family: SeedFamily, workbookId: string, pageNumber: number): Promise<void>;
@@ -76,7 +66,6 @@ export function memorySeeder(store: MemoryBookStore): BookSeeder {
 
 type Row = Record<string, unknown>;
 
-/** PostgREST's answer to a read: eq, gt and in filters, order by one column, offset and limit, at most 1,000 rows. */
 function select(rows: Row[], params: URLSearchParams, counted = false): Row[] {
   const keep = (r: Row) => [...params].every(([k, v]) => {
     if (["select", "order", "limit", "offset", "on_conflict"].includes(k)) return true;
@@ -107,11 +96,9 @@ export interface FakeBookSupabase {
   bookMetadata?: Record<string, Row>;
   files?: Map<string, string>;
   markingCommand?: (args: { p_action: string; p_parent: string; p_data: { child: string; after?: string | null } }) => unknown;
-  /** Optional hook before a request, for concurrent writes or a custom response. */
   onRequest?: (method: string, path: string, params: URLSearchParams) => Response | void | Promise<Response | void>;
 }
 
-/** A fake PostgREST whose tables are the memory store's, and whose RPCs keep its rules. */
 export function fakeBookSupabase(): FakeBookSupabase {
   const memory = memoryBookStore();
   const t = memory.tables;

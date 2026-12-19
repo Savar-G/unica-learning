@@ -18,7 +18,6 @@ const POLYNOMIAL_ANSWER_TOP = POLYNOMIAL_NOTATION_HEIGHT + PRINT_RULES.reach.top
 const POLYNOMIAL_PROMPT_HEIGHT = Math.ceil(POLYNOMIAL_ANSWER_TOP + PRINT_RULES.answer.minHeight + PRINT_RULES.reach.bottom);
 const LONG_ANSWER_CHARACTERS = 24;
 const ANSWER_LABEL_SUFFIX = ", x";
-// Admission uses a loose character budget. The place checks the complete prompt in points.
 const PROMPT_CHARACTERS = Math.ceil(CONTENT_WIDTH / worksheetMathWidth("0")) + ANSWER_LABEL_SUFFIX.length;
 
 export function linearWorkingPlaces(side: Side, count: number, id = WORKED_LINEAR_EQUATIONS): TokenPlace[] {
@@ -43,7 +42,6 @@ export function linearWorkingTemplate(id = WORKED_LINEAR_EQUATIONS): PageTemplat
   };
 }
 
-/** Put the complete prompt above its answer so it can use the full row. */
 export function placeLinearWork(place: TokenPlace, { face, answer: key, number }: Pick<BookItem, "face" | "answer" | "number">) {
   if (face.kind !== "equation" || face.tokens.length !== 3 || key.parts.length !== 1) return null;
   const expression = place.linearWork === "expression";

@@ -4,11 +4,6 @@ import { useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { FOLLOW_UP_MAX } from "@/lib/admin-placed-lower";
 
-/**
- * Saves what staff told the family as a private contact note on the child, which marks the row followed up (UNI-383). With
- * `reopen`, saves why a follow-up was a mistake, which puts the row back. Either way it sends nothing to the family. A retry
- * keeps its request id, so a save whose answer was lost is stored once.
- */
 export function PlacedLowerFollowUp({ parentId, childId, child, resultId, reopenId }: {
   parentId: string; childId: string; child: string; resultId: string; reopenId?: string;
 }) {

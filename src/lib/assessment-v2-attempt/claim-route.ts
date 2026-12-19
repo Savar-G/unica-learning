@@ -1,4 +1,3 @@
-// The session owns the claim. The attempt token only identifies the test to save.
 import { claimAttemptV2, type ClaimStartDeps } from "./claim";
 import type { ClaimV2Store } from "./claim-store";
 import { attemptTokenOf, hasNul, isAttemptId, parseJsonBody, readBody, v2Closed, v2Error, v2Json } from "./http";
@@ -13,12 +12,8 @@ export interface ClaimDeps {
   store: ClaimV2Store;
   now: () => number;
   start?: ClaimStartDeps;
-  /** Saves the parent's phone number (parents.phone) once the claim has succeeded; false when it could not be saved. */
   savePhone?: (parentId: string, phone: string) => Promise<boolean>;
-  /**
-   * After every successful claim (a retry too): the results email (Report v2) and the Workbook 1 preview. `saved`: the
-   * session's address when this claim saved the report now, for verified public results delivery.
-   */
+  onSave?: (request: Request, id: string, parent: string) => void;
   onClaim?: (owner: Parameters<OnCompleted>[0], reportOnly: boolean, saved?: { email: string }) => void;
 }
 
@@ -42,8 +37,6 @@ export async function claimAttemptRoute(request: Request, id: string, gate: V2Ga
   if (createNewChild !== undefined && (typeof createNewChild !== "boolean" || fields.existingChildId !== undefined)) {
     return v2Json({ error: "bad_request", message: "Choose one of your children or add a new child." }, 400);
   }
-  // The card requires the number. A number that is sent is checked here, whatever the browser did; an older tab that
-  // sends none still saves its report.
   const phoneNumber = phone === undefined ? null : normalizePhone(phone);
   if (phone !== undefined && (!phoneNumber || !d.savePhone)) {
     return v2Json({ error: "invalid_phone", message: PHONE_INVALID }, 400);
@@ -60,8 +53,8 @@ export async function claimAttemptRoute(request: Request, id: string, gate: V2Ga
     }, done.status);
   }
   const { attemptId, childId, alreadyClaimed, reportOnly, reportPath } = done;
+  if (who.parentId && !alreadyClaimed) d.onSave?.(request, attemptId, who.parentId);
   if (who.parentId) d.onClaim?.({ attemptId, childId, parentId: who.parentId }, reportOnly, !alreadyClaimed && who.email ? { email: who.email } : undefined);
-  // The number is its own write after the claim. A failure answers like any save failure, and the parent's retry repeats it.
   if (who.parentId && phoneNumber && !await d.savePhone?.(who.parentId, phoneNumber)) {
     return v2Json({ error: "store_failed", message: "We could not save the report. Try again." }, 503);
   }

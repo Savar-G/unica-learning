@@ -3,24 +3,13 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database";
 import type { LearningEvent, LearningEventStore, NewLearningEvent } from "@/lib/learning-events";
 
-// The learning events' store (src/lib/learning-events.ts, #302) in Supabase, with the secret key: the service role may
-// only insert into and read public.learning_events (migration add_learning_events); admins read it; parents read
-// nothing. The idempotency key is unique in the table, so a retried insert fails with 23505 and the store reads the
-// event that is already stored. The family write fence refuses an event for a family being deleted; the foreign keys
-// refuse a child of another parent and a test of another child. Tests use src/lib/learning-events-memory.ts.
-
-/** The columns the store reads (a column that the live table adds later is not read). */
 type Row = Pick<Database["public"]["Tables"]["learning_events"]["Row"],
   | "id" | "idempotency_key" | "parent_id" | "child_id" | "source" | "question_source" | "workbook_id" | "workbook_page" | "workbook_question" | "assessment_id"
   | "assessment_question_id" | "skill_standard" | "skills" | "result" | "stuck_step" | "mistake" | "hints" | "time_ms" | "occurred_at" | "evidence_kind" | "evidence_id">;
 
 const COLUMNS = "id, idempotency_key, parent_id, child_id, source, question_source, workbook_id, workbook_page, workbook_question, assessment_id, assessment_question_id, skill_standard, skills, result, stuck_step, mistake, hints, time_ms, occurred_at, evidence_kind, evidence_id";
 
-/**
- * PostgREST answers at most 1000 rows a request (the project's max rows), so a range read pages, until a page is empty
- * (a lower max rows only gives shorter pages). An event stored during the read can shift a page by one row, so the read
- * keeps each id once.
- */
+// External (PostgREST): silently caps every response at max-rows (default 1,000) without error, requiring pagination.
 const PAGE_SIZE = 1000;
 
 function toRow(e: NewLearningEvent): Database["public"]["Tables"]["learning_events"]["Insert"] {
@@ -66,7 +55,7 @@ function fromRow(r: Row): LearningEvent {
     mistake: r.mistake,
     hints: r.hints,
     timeMs: r.time_ms,
-    // Postgres writes "+00:00"; the module's times are ISO strings in UTC.
+    // External (PostgreSQL / PostgREST): formats UTC timestamptz with +00:00 instead of Z, requiring ISO UTC normalization.
     occurredAt: new Date(r.occurred_at).toISOString(),
     evidence: r.evidence_kind && r.evidence_id ? { kind: r.evidence_kind, id: r.evidence_id } : null,
   };
@@ -77,10 +66,8 @@ export function learningEventStore(admin: SupabaseClient<Database>, { pageSize =
     async insert(event) {
       const { data, error } = await admin.from("learning_events").insert(toRow(event)).select(COLUMNS).single();
       if (!error) return { created: true, event: fromRow(data) };
-      // 23503: the child is not under that parent, or the test is another child's (foreign keys); 55000: the family
-      // write fence (family_unavailable, family_scope).
       if (error.code === "23503" || error.code === "55000") return { refused: error.message };
-      // 23505: the key is stored (a retry, or a write that won a race): give the stored event.
+      // External (PostgreSQL): SQLSTATE 23505 (unique_violation) signals a duplicate idempotency key.
       if (error.code !== "23505") throw new Error(`learning event append: ${error.message}`);
       const stored = await admin.from("learning_events").select(COLUMNS).eq("idempotency_key", event.key).single();
       if (stored.error) throw new Error(`learning event load: ${stored.error.message}`);
@@ -94,7 +81,6 @@ export function learningEventStore(admin: SupabaseClient<Database>, { pageSize =
           .order("occurred_at", { ascending: true }).order("id", { ascending: true })
           .range(offset, offset + pageSize - 1);
         if (error) throw new Error(`learning events load: ${error.message}`);
-        // Offset pages can shift when events are added during the read, so the result is sorted again here.
         if (data.length === 0) return [...events.values()].sort((x, y) => x.occurredAt.localeCompare(y.occurredAt) || x.id.localeCompare(y.id));
         for (const row of data) events.set(row.id, fromRow(row));
         offset += data.length;

@@ -1,6 +1,3 @@
-// Plans and delivery > "Placed below Level 3" (UNI-383): families with a plan, a saved card, a book or a draft whose child's
-// newest finished test is below the levels sold. The team follows up with these families. Pure: the
-// reads are in admin-placed-lower-server.ts. The rows hold a parent's contact details: never log one or put one in an alert.
 import type { KnownPlan } from "@/lib/parent-plan";
 import { isUuid, type OpenWorkbookStatus, type WorkbookStatus } from "@/lib/workbook-content";
 import { stampMicros } from "@/lib/admin-curriculum";
@@ -12,13 +9,11 @@ const resultHeader = (resultId: string) => `[result ${resultId}] `;
 const reopenHeader = (resultId: string, noteId: string, requestId: string) =>
   `[result ${resultId} reopens ${noteId} request ${requestId}] `;
 
-/** The stored contact note, including its binding, must fit the existing 2,000-character limit. */
 export const FOLLOW_UP_MAX = 2000 - REOPEN.length - reopenHeader(UUID_EXAMPLE, UUID_EXAMPLE, UUID_EXAMPLE).length;
 export const followUpNote = (resultId: string, text: string) => FOLLOW_UP + resultHeader(resultId) + text.trim();
 export const reopenNote = (resultId: string, noteId: string, requestId: string, text: string) =>
   REOPEN + reopenHeader(resultId, noteId, requestId) + text.trim();
 
-/** Only the server-created header identifies a placement action. Older and free-text notes remain contact history. */
 export function readLevelFollowUp(note: string) {
   const followUp = /^Level follow-up: \[result ([^ \]]+)\] ([\s\S]+)$/.exec(note);
   if (followUp && isUuid(followUp[1])) {
@@ -29,7 +24,6 @@ export function readLevelFollowUp(note: string) {
     ? { resultId: reopened[1], text: reopened[4], reopens: reopened[2], requestId: reopened[3] } : null;
 }
 
-/** The activity page displays the note without storage metadata. */
 export function contactNoteText(note: string): string {
   const action = readLevelFollowUp(note);
   return action ? (action.reopens ? REOPEN : FOLLOW_UP) + action.text : note;
@@ -40,7 +34,6 @@ export interface LowerTest {
   childId: string;
   parentId: string;
   completedAt: string;
-  /** Such as "Level 2" and "2-7", or null when the newest result could not be read. */
   placed: { level: string; topic: string } | null;
 }
 export interface ContactNote { id: string; at: string; childId: string | null; by: string | null; note: string }
@@ -53,11 +46,8 @@ export interface PlacedLowerInput {
   cards: readonly { child_id: string }[];
   books: readonly { id: string; child_id: string; number: number; status: WorkbookStatus; voided_at?: string | null }[];
   runs: readonly { child_id: string; number: number; status: string; draft_id: string | null; created_at?: string }[];
-  /** The newer maker's reservations, published or not. A published one has its stored book, under the same id. */
   reservations: readonly { child_id: string; workbook_id: string; workbook_number: number }[];
-  /** Joins for the listed children, or null when the read failed. */
   waitlistJoins: readonly { child_id: string; parent_id: string; created_at: string }[] | null;
-  /** Each family's contact notes since its oldest listed result, or null when they could not be read. */
   notes: ReadonlyMap<string, readonly ContactNote[] | null>;
 }
 
@@ -72,11 +62,8 @@ export interface PlacedLowerRow {
   placed: LowerTest["placed"];
   has: string[];
   waitlist: { kind: "joined"; at: string } | { kind: "not-joined" | "unread" };
-  /** The newest follow-up since this result; null when there is none or staff reopened it; "unread" when the notes could not be read. */
   followUp: FollowUp | null | "unread";
-  /** The note that reopened the row, while no newer follow-up stands. */
   reopened: FollowUp | null;
-  /** The family's newest other contact note since this result, such as a follow-up about a sibling or the one that was reopened. */
   otherContact: { at: string; by: string | null } | null;
 }
 
@@ -86,23 +73,19 @@ const PLAN_TEXT: Record<KnownPlan["kind"], string | null> = {
 };
 const BOOK_TEXT: Record<OpenWorkbookStatus, string> = { draft: "draft", approved: "approved", printed: "printed", shipped: "shipped" };
 
-/** What the child has, in the order staff ask about it. Empty: the child only took the test, so the report's waitlist serves them. */
 function holdings(childId: string, input: PlacedLowerInput): string[] {
   const mine = <T extends { child_id: string }>(rows: readonly T[]) => rows.filter((row) => row.child_id === childId);
   const books = mine(input.books).sort((a, b) => a.number - b.number);
   const stored = new Set(books.map((book) => book.id));
   const top = books.findLast((book) => book.status !== "voided")?.number ?? 0;
   const voided = books.filter((book) => book.status === "voided");
-  // The older maker's drafts are runs until they are approved. A newer stored book replaces an older run.
   const drafts = new Map<number, string>();
   for (const run of mine(input.runs)) {
-    // A void also retires earlier drafts up to that book number. A later replacement still counts.
     if (run.status === "done" && voided.some((book) => book.number >= run.number &&
       (!book.voided_at || !run.created_at || stampMicros(run.created_at) < stampMicros(book.voided_at)))) continue;
     if (run.status === "queued" || run.status === "running") drafts.set(run.number, `Book ${run.number} being made`);
     else if (run.status === "done" && run.number > top && !(run.draft_id && stored.has(run.draft_id)) && !drafts.has(run.number)) drafts.set(run.number, `Book ${run.number} draft`);
   }
-  // The newer maker reserves a book before it is stored; once stored, it is a draft until staff approve it.
   const reserved = mine(input.reservations).filter((one) => !stored.has(one.workbook_id)).sort((a, b) => a.workbook_number - b.workbook_number);
   return [
     ...mine(input.plans).flatMap((plan) => PLAN_TEXT[plan.kind] ?? []),
@@ -116,7 +99,6 @@ function holdings(childId: string, input: PlacedLowerInput): string[] {
 const newestFirst = (a: ContactNote, b: ContactNote) => stampMicros(b.at) - stampMicros(a.at) || b.id.localeCompare(a.id);
 const newest = <T extends ContactNote>(rows: readonly T[]): T | null => [...rows].sort(newestFirst)[0] ?? null;
 
-/** The newest follow-up for this result wins. A later note can reverse only the specific action it names. */
 export function levelFollowUpState(
   test: Pick<LowerTest, "resultId" | "childId" | "completedAt">, notes: readonly ContactNote[] | null | undefined,
 ) {
@@ -138,7 +120,6 @@ export function levelFollowUpState(
   };
 }
 
-/** The list: families not followed up first, the oldest result first, with a family's children together. */
 export function placedLowerRows(input: PlacedLowerInput): PlacedLowerRow[] {
   const joins = new Map(input.waitlistJoins?.map((join) => [join.child_id, join]));
   const rows = input.tests.flatMap((test): PlacedLowerRow[] => {
@@ -162,6 +143,5 @@ export function placedLowerRows(input: PlacedLowerInput): PlacedLowerRow[] {
     || a.parentId.localeCompare(b.parentId) || Date.parse(a.completedAt) - Date.parse(b.completedAt) || a.childId.localeCompare(b.childId));
 }
 
-/** Unread notes are not a follow-up: the row stays in front until someone can check. */
 export const isFollowedUp = (row: PlacedLowerRow): boolean => row.followUp !== null && row.followUp !== "unread";
 export interface PlacedLowerLoad { rows: PlacedLowerRow[]; unavailable: boolean }

@@ -134,7 +134,6 @@ describe("parsePrintedLine", () => {
       }),
       { numRuns: 1000 },
     );
-    // Also in a vertical form, a date is no subtraction.
     for (const date of ["2026-11-24", "11-24-26"]) expect(parsePrintedLine(date, "vertical")).toBeNull();
     const scaffold = { kind: "table_read_aloud" as const, applies_to: [1] };
     fc.assert(
@@ -210,7 +209,6 @@ describe("findPrintedConflicts", () => {
     ];
     for (const [printed, expr] of passes) expect(conflictsOf(printed, expr), `${printed} | ${JSON.stringify(expr)}`).toBe(0);
     expect(conflictsOf("9) 76", arith("div", 76, 9), { form: "bracket" })).toBe(0);
-    // A row of a table that is read aloud is no question.
     const checkbox = { position: "checkbox" as const, cue: null, answer: null, answer_source: "unchecked" as const };
     expect(conflictsOf("2 × 3 = 6", null, { form: null, responses: [checkbox] })).toBe(0);
     expect(conflictsOf("Read the table aloud.", null, { form: null, responses: [checkbox] })).toBe(0);

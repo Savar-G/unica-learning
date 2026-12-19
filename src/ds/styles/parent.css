@@ -1,7 +1,3 @@
-/* "For parents" (src/components/parent.tsx, D-098).
-   Left: the jobs we take off the parent's list, each struck through with an orange line, and how we handle it.
-   Right: a soft grey card with what stays with the parent, with a coloured corner square like the step cards.
-   Under 900px the card goes below the list; under 700px each list row stacks. */
 .duty { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: clamp(20px, 4vw, 64px); align-items: start; }
 .duty-off { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--line); }
 .duty-off > li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 0.9fr); gap: 20px; align-items: baseline; padding: 18px 2px; border-bottom: 1px solid var(--line); }

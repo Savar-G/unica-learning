@@ -19,7 +19,6 @@
   .mobile-assessment .btn { width: 100%; justify-content: center; }
   body:has(dialog[open]) .mobile-assessment, body:has([data-cookie-banner]) .mobile-assessment { display: none; }
 }
-/* Parent account pages (online assessment, #62). */
 .acct-form { display: grid; gap: 18px; max-width: 520px; margin-top: 28px; }
 .acct-form fieldset { border: 0; margin: 0; padding: 0; display: grid; gap: 16px; }
 .acct-form fieldset + fieldset { margin-top: 12px; }
@@ -31,7 +30,6 @@
 .acct-form .pw { position: relative; display: grid; }
 .acct-form .pw input { padding-right: 72px; }
 .acct-form .pw button { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); background: none; border: 0; padding: 8px; font: 500 14px/1 var(--sans); color: var(--ink); text-decoration: underline; cursor: pointer; }
-/* Contact page (D-130). */
 .contact-form .btn { justify-self: start; }
 .contact-sent { display: flex; gap: 14px; align-items: flex-start; max-width: 520px; margin-top: 28px; padding: 18px 20px; border-radius: 8px; background: color-mix(in srgb, var(--leaf, #2fb37a) 12%, #fff); }
 .contact-sent:focus { outline: none; }
@@ -39,14 +37,12 @@
 .support-page .contact-sent p { margin: 4px 0 0; color: var(--ink-2); }
 .support-page .contact-sent .t { margin: 0; font-weight: 500; color: var(--ink); }
 .acct-alert { margin: 0; padding: 12px 14px; border-radius: 6px; background: var(--card, #f6f4ef); }
-/* The closed plan note: first under the page's heading, on a page with no dashboard frame. */
 .support-page .plan-closed-note { margin-top: 20px; }
 .support-page .plan-closed-note p { margin: 0; }
 .support-page .plan-closed-note p + p { margin-top: 10px; }
 .support-page .plan-closed-note + .acct-alert:not(.acct-saved) { margin-top: 12px; }
 .acct-card { padding: 22px; border: 1px solid var(--line); border-radius: 10px; }
 .support-page .acct-card h2 { margin: 0 0 8px; font-size: 21px; }
-/* Parent home: the prediction from the newest report (src/lib/progress-preview.ts). */
 .acct-goal { display: grid; gap: 6px; margin-top: 12px; background: #fff8dc; border-color: #f0e2a8; }
 .support-page .acct-goal .acct-goal-say { margin: 0; font-size: 21px; font-weight: 300; line-height: 1.25; letter-spacing: -0.02em; }
 .support-page .acct-goal .acct-goal-say b { font-weight: 500; }
@@ -61,7 +57,6 @@
 .acct-start .small, .acct-done { max-width: 26em; text-align: right; }
 .acct-link { background: none; border: 0; padding: 0; color: inherit; font: inherit; text-decoration: underline; cursor: pointer; }
 .acct-out { margin-top: 32px; }
-/* Google sign-in, the sign-in link and password reset (#63). */
 .acct-google { display: grid; gap: 18px; }
 .acct-google .btn { gap: 12px; }
 .acct-or { display: flex; align-items: center; gap: 14px; margin: 0; font: 400 12px/1 var(--mono); letter-spacing: 0.04em; text-transform: uppercase; color: var(--ink-2); }
@@ -70,9 +65,7 @@
 .acct-saved { margin-top: 24px; }
 .acct-begin .acct-start { justify-items: start; }
 .acct-begin .acct-start .small { text-align: left; }
-/* #72: on a phone the row wraps, so the wait note sits under the name, left-aligned like the link button. */
 @media (max-width: 699px) { .acct-kid .acct-done { text-align: left; } }
-/* /start (D-134): the three steps, then the form beside a piece of the sample report. */
 .support-page .start-steps { list-style: none; padding: 0; margin: 28px 0 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; counter-reset: none; }
 .support-page .start-steps li { margin: 0; display: flex; gap: 12px; align-items: flex-start; padding: 16px 18px; border-radius: 10px; background: var(--card, #f6f4ef); font-size: 15px; line-height: 1.45; color: var(--ink-2); }
 .start-steps b { display: block; margin-bottom: 2px; font-weight: 600; color: var(--ink); }
@@ -96,7 +89,6 @@
   .support-page .start-steps li { background: none; padding: 12px 16px; }
   .support-page .start-steps li + li { border-top: 1px solid var(--line-soft); }
 }
-/* Under an assessment button: the device the test needs (D-134). */
 .start-note { margin: 10px 0 0; font-size: 14px; line-height: 1.4; color: var(--ink-2); }
 .mobile-assessment .start-note { margin: 0 0 8px; font-size: 13px; text-align: center; }
 .ctas .start-note { flex-basis: 100%; margin: 2px 0 0; }
@@ -104,7 +96,6 @@
 .res-cta .start-note { margin: 8px 0 0 !important; font-size: 14px; line-height: 1.4; }
 .cmpp-end .start-note { margin: 10px 0 0; }
 
-/* Parent home (#301): a child's current workbook and "Open the desk", across the full width of the child's card. */
 .acct-desk { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 20px; padding-top: 16px; border-top: 1px solid var(--line); }
 .acct-desk > span:first-child { display: grid; gap: 4px; font-size: 17px; max-width: 34em; }
 .acct-desk form { margin: 0; }
@@ -121,5 +112,4 @@
 .acct-plan .btn { min-height: 48px; }
 .acct-desk .btn { min-height: 48px; gap: 8px; }
 
-/* The desk guard (#301): a parent page restored from history shows nothing while it checks for an open desk. */
 html[data-desk-hidden] body { visibility: hidden; }

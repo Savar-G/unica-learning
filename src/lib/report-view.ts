@@ -1,6 +1,3 @@
-// The parent's report in plain words (#65). The report page and the report email both use this, so they say the same
-// thing (spec #54: "the report page in the account and the email show the same report model").
-// Pure: no network, database or clock. Every number here comes from the report model or the stored report.
 import { NEXT_STEP_ANCHOR } from "@/lib/report-anchors";
 import {
   FACT_SPEED_FROM_GRADE,
@@ -36,41 +33,23 @@ import { UNIT_TITLES } from "@/lib/workbook-unit-titles";
 
 export { howWeHelp, levelName } from "@/lib/report-level-copy";
 
-/** One stored report, ready to show. */
 export interface ReportView {
   id: string;
   childName: string;
-  /** Current family admission terms. Null means the read failed. */
   planOffer?: FamilyPlanOffer | null;
   province: Province;
-  /** The family's postal zone. Older saved/demo inputs may have only a province. */
   timeZone?: FamilyZone;
-  /** When the test finished (ISO). */
   completedAt: string;
-  /** Questions the child answered. */
   questions: number;
-  /** Minutes on the questions, from the answer times. */
   minutes: number;
   model: ReportModel;
-  /** Short-lived signed URLs of the work drawings, by stored path (#67). Only the report page has them; the email does not. */
   workImages?: Record<string, string>;
-  /**
-   * #198: the parent's part of the test's learner profile (reportFindings), read when the report is shown, so it has
-   * the AI parts once they exist. Absent or null without a stored profile: a test not scored against BC, or a report
-   * shown before its profile was stored. Never the profile itself: its admin-only parts stay on the server.
-   */
   findings?: ReportFindings | null;
-  /**
-   * D-305: workbook 1 as the generator would plan it from this test (report-book-one.ts). Absent or null for a family
-   * on the waitlist, a test without a learner profile, or a plan that failed: the report then shows "How we help".
-   */
   bookOne?: BookOne | null;
 }
 
-/** "Right answer" or "Not right", under each piece of the child's work (#67, D-087). */
 export const workResult = (correct: boolean) => (correct ? "Right answer" : "Not right");
 
-/** The report page in the parent's account. */
 export const reportPath = (id: string) => `/account/report/${id}`;
 
 export const retakeSentence = (name: string) => `${name} answered many questions very quickly, so please have ${name} take the test again.`;
@@ -81,32 +60,21 @@ export const levelSentence = (v: ReportView) => {
   return level.adaptiveVersion === 2 ? verdictSentence(v) : `${v.childName} is working at a ${levelName(level.working)} level.`;
 };
 
-/** V2 includes the comparison in the overall sentence. */
 export const legacyVerdict = (v: ReportView) => v.model.level.adaptiveVersion === 2 ? "" : verdictSentence(v);
 
 const COUNT = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"];
 
-/**
- * True for a Grade 9 child whose test checked skills up to grade 8 only: a test from before D-158 (D-156). Since D-158
- * a Grade 9 test asks grade 9 questions and is compared with grade 9, like every other grade.
- */
 export const aboveTestedGrades = (v: Pick<ReportView, "model">) => v.model.level.grade > comparedGrade(v.model.level);
 
-/** The ruler keeps its historical minimum of K–8 and includes any upper-grade working level. */
 export const rulerLevels = (v: Pick<ReportView, "model">): Level[] => {
   const { level } = v.model;
   const upperResult = level.working !== null && level.working > LEGACY_TOP_LEVEL ? level.working : 0;
   return Array.from({ length: Math.max(comparedGrade(level), UP_ROUTE_TOP, upperResult) + 1 }, (_, i) => i as Level);
 };
 
-/**
- * D-156: for a Grade 9 child tested before D-158, what the test checked and how grade 9 work starts, in plain words.
- * The report says it under the level.
- */
 export const gradeNineNote = (name: string) =>
   `This test checks math skills up to grade 8, so it does not show grade 9 work. In the program, ${name} starts grade 9 topics by passing level tests on the grade 8 skills each one builds on.`;
 
-/** One plain sentence against the school grade: below, matches, or above (D-084: say it plainly, never to sell). */
 export function verdictSentence(v: ReportView): string {
   const { working, grade, adaptiveVersion, mastered } = v.model.level;
   if (working === null) return retakeSentence(v.childName);
@@ -123,7 +91,6 @@ export function verdictSentence(v: ReportView): string {
     const gap = gradesBehind === 1 ? "one grade" : `${COUNT[gradesBehind] ?? gradesBehind} grades`;
     return `${mastery}, which is ${gap} below where we would expect them to be in ${month}.`;
   }
-  // D-156: a Grade 9 child tested before D-158 is compared with grade 8, the highest level that test checked.
   if (aboveTestedGrades(v)) {
     const top = comparedGrade(v.model.level);
     if (working >= top) return `Grade 8 is the highest level this test checks, so that is as high as it can show.`;
@@ -136,14 +103,6 @@ export function verdictSentence(v: ReportView): string {
   return `That is ${grades} ${working < grade ? "below" : "above"} ${v.childName}'s school grade (${levelName(grade)}).`;
 }
 
-/**
- * #68: the paragraph the AI wrote from the report model, with the child's name in place of REPORT_TEXT_NAME. Null when
- * the report has none (the AI is off or failed, or its text broke a rule): the plain sentences then stand alone.
- */
-/**
- * #68: the AI paragraph with the child's name. D-305: a summary written before the help warning was removed may still
- * say the level "may be too high"; that sentence is dropped, as the report no longer makes that claim.
- */
 export const summaryText = (v: ReportView): string | null => {
   if (!v.model.summary) return null;
   const sentences = v.model.summary.replaceAll(REPORT_TEXT_NAME, v.childName).split(/(?<=[.!?])\s+/);
@@ -153,7 +112,6 @@ export const summaryText = (v: ReportView): string | null => {
 const BAND_WORDS = { lower: "lower quarter", middle: "middle half", upper: "upper quarter" } as const;
 const ordinal = (n: number) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? "th" : n % 10 === 1 ? "st" : n % 10 === 2 ? "nd" : n % 10 === 3 ? "rd" : "th"}`;
 
-/** Same comparison words in account, read-only admin and email. Legacy stage-only models show no invented rank. */
 export function comparisonView(v: ReportView): { title: string; text: string; note: string } | null {
   const c = v.model.comparison;
   if (v.model.helpWarning || c.stage === "scale") return null;
@@ -173,7 +131,6 @@ export function comparisonView(v: ReportView): { title: string; text: string; no
   return null;
 }
 
-/** Says when the level is a floor or an estimate, so the parent never reads more into it than the test measured. */
 export function levelNotes(v: ReportView): string[] {
   const { working, atCeiling, confidence } = v.model.level;
   const name = v.childName;
@@ -183,7 +140,6 @@ export function levelNotes(v: ReportView): string[] {
     if (atCeiling) notes.push(`The test went up to ${levelName(working)}, and ${name} may be ready for harder work.`);
     return notes;
   }
-  // At the ceiling, the working level is the highest level the test reached.
   if (atCeiling) {
     notes.push(`The test went up to ${levelName(working)}, and ${name} got ${WORKING_LEVEL_PERCENT}% or more of those questions right. ${name} may work above this level.`);
   }
@@ -192,10 +148,6 @@ export function levelNotes(v: ReportView): string[] {
   return notes;
 }
 
-/**
- * What each area covers, under its name in the "By area" table (D-087). It says what the area is, never how the child
- * did: the status and the count say that.
- */
 export const AREA_NOTE: Record<ReportedStrand, string> = {
   number: "Counting, place value, and adding, subtracting, multiplying and dividing.",
   fractions: "Fractions and decimals, and in the later grades ratio and percent.",
@@ -209,10 +161,6 @@ export const STATUS_LABEL: Record<StrandStatus, string> = {
   "needs-attention": "Needs attention",
 };
 
-/**
- * The legend under the areas: the thresholds, and what the question count can and cannot say (D-084). With the
- * certainty labels (#189), it says what Clear and Early sign mean; a report stored before them keeps the early-signal line.
- */
 export function thresholdsLine(v: ReportView): string {
   const thresholds = `Secure: ${STRAND_SECURE_PERCENT}% or more right. Developing: ${STRAND_DEVELOPING_PERCENT}-${STRAND_SECURE_PERCENT - 1}%. Needs attention: under ${STRAND_DEVELOPING_PERCENT}%.`;
   const labelled = v.model.strands.some((s) => s.certainty);
@@ -221,28 +169,18 @@ export function thresholdsLine(v: ReportView): string {
     : `${thresholds} ${v.questions} questions is an early signal, not a final verdict.`;
 }
 
-/** The family can start the books (BC, D-082): the report may name workbook 1. */
 const books = (v: ReportView) => v.model.callToAction === "card";
 
-/**
- * How sure one result is (#189, D-108): "Clear" or "Early sign". D-305: what workbook 1 does about early signs is said
- * once per section (thresholdsLine, earlySignNote), not on every row. Null for a result stored before the labels.
- */
 export function certaintyText(_v: ReportView, certainty: Certainty | undefined): string | null {
   if (!certainty) return null;
   return certainty === "clear" ? "Clear" : "Early sign";
 }
 
-/** D-305: the one line under a topic list when any of its results is an early sign; null when all are clear. */
 export function earlySignNote(v: ReportView, topics: readonly { certainty: Certainty }[]): string | null {
   if (!topics.some((t) => t.certainty !== "clear")) return null;
   return `Topics not marked Clear are early signs: one more answer could change them.${books(v) ? " Workbook 1 checks them." : ""}`;
 }
 
-/**
- * The free results call (report card and report email): heading and text. Only families who get workbooks hear about
- * workbook 1; the waitlist's call is about the report.
- */
 export function resultsCall(v: ReportView): { title: string; text: string; button: string } {
   const name = v.childName;
   const who = "A free 15-minute video call with Savar or Cedric, Unica's founders.";
@@ -263,7 +201,6 @@ export function workingLevelNote(v: ReportView): string {
     : what;
 }
 
-/** #189: wrong answers from a run of very fast answers that left the score; null when there were none. */
 export function leftOutLine(v: ReportView): string | null {
   const n = v.model.leftOut ?? 0;
   if (n === 0) return null;
@@ -272,21 +209,10 @@ export function leftOutLine(v: ReportView): string | null {
     : `${n} wrong answers from a run of very fast answers were left out of the score. They look like guesses, not what ${v.childName} knows.`;
 }
 
-/**
- * When the child's next test opens, as the account's start rules say (#189, D-108): "open" now, or it "opens" at `at`
- * (epoch ms). The report page reads it; the email and the admin's copy do not know it, so they pass nothing.
- */
 export type RetakeState = { kind: "open" } | { kind: "opens"; at: number };
 
-/** The first whole day a test that opens at `at` is open, in the family's time zone, so the date is true all day. */
 const firstWholeDay = (v: ReportView, at: number) => familyDate(v, at + DAY_MS - 1);
 
-/**
- * #189: more than 30% of the answers were very fast, so the result may not be reliable. The offer follows `retake`: a
- * new test now (the bypass of the 30-day wait, at most once per 30 days, D-108), the day it opens, or, when unknown,
- * no time at all. Null at a steady pace, and for reports stored before #189.
- */
-/** When the note and the help warning say the next test opens: now, from a day in the family's time zone, or unknown. */
 export type RetakeWhen = { kind: "now" } | { kind: "from"; date: string } | { kind: "unknown" };
 
 export function retakeWhen(v: ReportView, retake?: RetakeState): RetakeWhen {
@@ -298,10 +224,8 @@ export interface ReliabilityNote {
   title: string;
   text: string;
   offer: string;
-  /** The count the text gives. */
   veryFast: number;
   answers: number;
-  /** When the offer says the next test opens. */
   when: RetakeWhen;
 }
 
@@ -325,18 +249,12 @@ export function reliabilityNote(v: ReportView, retake?: RetakeState): Reliabilit
   };
 }
 
-/**
- * D-258 (#579): the one sentence in place of the area bars of a test whose report has the reliability note, on the
- * Overview and in the monthly summary. The report, which this points to, offers the new test.
- */
 export const unreliableAreasText = (name: string) => `The last test may not show ${name}'s level reliably, so the report offers ${name} a new test with new questions.`;
 
-/** Share right, in whole percent, for the meter. */
 export const sharePercent = (s: { correct: number; total: number }) => (s.total > 0 ? Math.round((s.correct / s.total) * 100) : 0);
 
 const FACTS_LABEL = { secure: "Secure", quick: "Quick", "needs-practice": "Needs practice" } as const;
 
-/** One facts measure: in words (value), as a label, and as a large number with a line under it (D-087, the report page). */
 export interface FactsMeasure {
   value: string;
   label: string;
@@ -344,24 +262,15 @@ export interface FactsMeasure {
   detail: string;
 }
 
-/**
- * The number facts row (#70): accuracy beside speed, never speed alone. Slow speed needs practice; it is never "behind".
- * Grades 1-4 see accuracy only (FACT_SPEED_FROM_GRADE, D-120).
- */
 export interface FactsView {
   scope: string;
   round: string;
   accuracy: FactsMeasure | null;
-  /** Set only with accuracy, and only from FACT_SPEED_FROM_GRADE. */
   speed: FactsMeasure | null;
   note: string | null;
   thresholds: string;
 }
 
-/**
- * The facts row, or null when the child had no facts section (and for reports stored before #70, which have no facts).
- * `speed`: whether it shows the speed; by default from FACT_SPEED_FROM_GRADE (the parent's report). Savar's alert shows it at every grade.
- */
 export function factsView(v: ReportView, { speed: withSpeed = v.model.level.grade >= FACT_SPEED_FROM_GRADE } = {}): FactsView | null {
   const f = v.model.facts ?? null;
   if (!f) return null;
@@ -389,43 +298,31 @@ export function factsView(v: ReportView, { speed: withSpeed = v.model.level.grad
   };
 }
 
-/** A day in the family's time zone, for example "October 10, 2026". */
 const familyDate = (v: ReportView, at: number) => formatInZone(at, v.timeZone ?? zoneForProvince(v.province), { dateStyle: "long" });
 
-/** The day the test finished, in the family's time zone, for example "October 10, 2026". */
 export const reportDate = (v: ReportView) => familyDate(v, Date.parse(v.completedAt));
 
 const DAY_MS = 24 * 60 * 60_000;
 
-// D-305: the "This level may be too high" warning (#71) is gone from the report and the email (Savar, 2026-11-08). The
-// model keeps helpWarning for admins: the report alert, and the comparison rule above.
-
-/** The short curriculum name: "BC", "Ontario". */
 const curriculumName = (p: Province) => (p === "BC" ? "BC" : CURRICULA[p]);
 
-/** "36 questions in 34 minutes". */
 export const questionsAndMinutes = (v: ReportView) => `${v.questions} questions in ${v.minutes} minute${v.minutes === 1 ? "" : "s"}`;
 
-/** The closing line. Another province is scored against BC with no note (D-083). */
 export function metaLine(v: ReportView): string {
   const parts = ["Math placement", reportDate(v), questionsAndMinutes(v)];
   if (v.province !== "other") parts.push(`measured against ${curriculumName(v.province)} grade expectations`);
   return parts.join(" · ");
 }
 
-/** The step a report email link opens: the plan choice (BC) or the waitlist (every other province). */
 export type NextStepKey = "plan" | "waitlist";
 
-/** One plan a BC family can choose (#66). Prices come from the site's plans. */
 export interface PlanOption {
   plan: PlanId;
-  /** The subject on the Stripe customer, as the reserve form sends it. */
   subject: "Math";
   price: number;
   label: string;
 }
 
-/** The plans offered from a math report: math only, for now (Savar, 2026-10-11). */
 export const REPORT_PLANS: readonly PlanOption[] = [
   { plan: "one", subject: "Math", price: PLANS.one.price, label: `Math, CAD ${cad(PLANS.one.price)} a month` },
 ];
@@ -434,15 +331,11 @@ export interface NextStep {
   kind: ReportModel["callToAction"];
   title: string;
   text: string;
-  /** The plans to choose on the report page: math for BC, none for the waitlist. */
   plans: readonly PlanOption[];
-  /** The report email's button. Emails carry links only, so it opens the report at this step. */
   email: { label: string; step: NextStepKey };
-  /** Approved family terms repeated after the card is saved. */
   familyTerms?: string;
 }
 
-/** The plan choice and card step, in the approved family words; the v2 report (UNI-324) uses it too. No offer, no plan button. */
 export function cardStep(name: string, offer: FamilyPlanOffer | null): NextStep {
   const familyTerms = [offer ? w.monthly(offer.monthly) : "", familyWindowWords(offer), w.siblingPrice].filter(Boolean).join(" ");
   return {
@@ -455,7 +348,6 @@ export function cardStep(name: string, offer: FamilyPlanOffer | null): NextStep 
   };
 }
 
-/** Card for BC families (charged on day 30, after the free first month, which starts when the first workbook arrives at your home, D-139); the waitlist for every other province (D-082). */
 export function nextStep(v: ReportView): NextStep {
   const name = v.childName;
   if (v.model.callToAction === "card") return cardStep(name, v.planOffer ?? null);
@@ -472,13 +364,8 @@ export function waitlistStep(name: string, province: Province): NextStep {
   };
 }
 
-/** The id of the next step on the report page, so a link can open the page there. */
 export { NEXT_STEP_ANCHOR };
 
-/**
- * The report page as a parent comes back to it: from the email (src), at a step. A signed-out parent signs in first
- * and returns here, so the link still lands on the step.
- */
 export function reportReturnPath(id: string, { src, step }: { src: ReportSrc; step: NextStepKey | null }): string {
   const query = new URLSearchParams();
   if (src === "email") query.set("src", "email");
@@ -490,32 +377,19 @@ export function reportReturnPath(id: string, { src, step }: { src: ReportSrc; st
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const lowerFirst = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
 
-/**
- * #198: a BC standard as a short, plain topic: the curriculum's own words, without the parts in brackets and without
- * the "using ..." or "including ..." part that says how it is taught. "increasing and decreasing patterns, using tables
- * and charts" is "increasing and decreasing patterns".
- */
 export const topicName = (text: string) =>
   text.replace(/\s*\([^)]*\)/g, "").replace(/,\s+(using|introducing|including|based on|concretely|both|single)\b.*$/, "").trim();
 
-/**
- * D-305: a BC topic in plain words: the unit's short workbook title ("Adding and subtracting"), else the curriculum's
- * own words shortened. The BC wording stays beside it, small (TopicResult.bc).
- */
 const plainTopic = (t: { code: string; text: string }) => UNIT_TITLES[t.code] ?? capital(topicName(t.text));
 
-/** One BC topic of the report, with its result: "Grade 4", "6 of 6 right", and "Clear" when it is clear. */
 export interface TopicResult {
   code: string;
-  /** The plain topic name (plainTopic). */
   title: string;
-  /** The BC wording, shortened (topicName). */
   bc: string;
   grade: string;
   level: Level;
   count: string;
   certainty: Certainty;
-  /** "Clear", or empty for an early sign: D-305 says that once per section (earlySignNote). */
   sure: string;
 }
 
@@ -530,40 +404,25 @@ const topicResult = (t: { code: string; text: string; grade: Level; correct: num
   sure: t.certainty === "clear" ? "Clear" : "",
 });
 
-/**
- * #198: the report shows this many strengths and gaps in full. The page folds the rest under "Show n more", and the
- * email says the full report has them all: a long list would hide the first ones, which rest on the most answers.
- */
 export const STRENGTHS_SHOWN = 6;
 export const STRUGGLES_SHOWN = 3;
 
-/** "and 4 more", after the shown ones. */
 export const moreCount = (n: number) => `${n} more`;
 
-/** #198 (spec story 5): the BC topics the child is secure in, clear ones first; null when there are none. */
 export function strengthsView(v: ReportView): TopicResult[] | null {
   const strengths = v.findings?.strengths ?? [];
   return strengths.length ? strengths.map(topicResult) : null;
 }
 
-/** One struggle: its topic and result, one of the child's wrong answers, the likely cause, and where workbook 1 is. */
 export interface StruggleView extends TopicResult {
   status: StrandStatus;
   question: string;
-  /** The child's answer, as given. */
   answer: string;
   rightAnswer: string;
-  /** In plain words; null when neither the AI nor a known mistake gives one. */
   cause: string | null;
-  /** D-305: "In workbook 1", "Review in workbook 1" or "In a later book"; null when the report cannot say. */
   cover: string | null;
 }
 
-/**
- * D-305: where the books take up a topic the child has not mastered, from workbook 1's real plan (report-book-one.ts):
- * taught or reviewed in workbook 1, or a later book (the rest of its level, or a level above it). Null without a plan,
- * and for a topic below workbook 1's level that it does not review.
- */
 function coverOf(v: ReportView, code: string, grade: Level): string | null {
   const book = v.bookOne;
   if (!book) return null;
@@ -573,10 +432,6 @@ function coverOf(v: ReportView, code: string, grade: Level): string | null {
   return null;
 }
 
-/**
- * #198 (spec story 6): each BC topic at or below the school grade that is not secure, with one real wrong answer and the
- * likely cause: the AI's text when it wrote one (#197), else the known mistake the answer matches. Null when none.
- */
 function struggles(v: ReportView): StruggleView[] {
   return (v.findings?.struggles ?? []).map((s) => ({
     ...topicResult(s),
@@ -591,10 +446,6 @@ function struggles(v: ReportView): StruggleView[] {
   }));
 }
 
-/**
- * D-305: "To work on" in two parts. Gaps to fix: topics at or below the working level that the child has not mastered.
- * Next to learn: topics above the working level, up to the school grade. Null when a part is empty.
- */
 export function gapsView(v: ReportView): StruggleView[] | null {
   const working = v.model.level.working;
   if (working === null) return null;
@@ -609,7 +460,6 @@ export function nextView(v: ReportView): StruggleView[] | null {
   return list.length ? list : null;
 }
 
-/** The one-line explanations of the topic rows, shared by the page and the email. */
 export const strengthsNote = (v: ReportView) => `Topics where ${v.childName} got ${STRAND_SECURE_PERCENT}% or more right.`;
 export const gapsNote = (v: ReportView) =>
   `Topics at or below ${levelName(v.model.level.working)} that ${v.childName} has not mastered, with one of ${v.childName}'s answers for each.`;
@@ -620,23 +470,17 @@ export const nextNote = (v: ReportView) => {
   return `Topics from ${span} that ${v.childName} has not mastered yet. Later books teach them.`;
 };
 
-/** One topic in "Where {child} is": its plain name, and a small line (its grade when it differs, where the books take it up). */
 export interface WhereTopic {
   title: string;
   meta: string | null;
 }
 
-/** D-305, option B "answer first": every topic the test asked about, in three groups, before the details. */
 export interface WhereView {
   secure: WhereTopic[];
   gaps: WhereTopic[];
   next: WhereTopic[];
 }
 
-/**
- * Null without findings (no learner profile), or when the test found no topic at all. A topic names its grade when it is
- * not the working level (secure, gaps), or when the next topics span more than one grade.
- */
 export function whereView(v: ReportView): WhereView | null {
   const { working, grade } = v.model.level;
   if (!v.findings || working === null) return null;
@@ -648,7 +492,6 @@ export function whereView(v: ReportView): WhereView | null {
   return secure.length + gaps.length + next.length ? { secure, gaps, next } : null;
 }
 
-/** The three groups' headings and one-line notes, shared by the page and the email. */
 export function whereNotes(v: ReportView) {
   const name = v.childName;
   return {
@@ -658,7 +501,6 @@ export function whereNotes(v: ReportView) {
   };
 }
 
-/** D-305: "What's in workbook 1" in plain words, from the real plan. */
 export interface BookOneView {
   note: string;
   main: { title: string; grade: string; skills: string[]; why: string | null };
@@ -675,10 +517,8 @@ const gradeList = (grades: readonly Level[]) => {
 };
 const join = (items: readonly string[]) => (items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`);
 const REVIEW_SKILLS_SHOWN = 3;
-/** The review part lists this many units; more say "and n more earlier topics". */
 const REVIEW_UNITS_SHOWN = 5;
 
-/** Null without a plan: a family on the waitlist, or a plan that failed. The report then shows "How we help". */
 export function bookOneView(v: ReportView): BookOneView | null {
   const book = v.bookOne;
   if (!book || !books(v)) return null;
@@ -689,7 +529,6 @@ export function bookOneView(v: ReportView): BookOneView | null {
     const s = tally.get(u.code);
     return s ? [`${s.correct} of ${s.total}${book.main.length > 1 ? ` in ${u.title}` : ""}`] : [];
   });
-  // BC repeats some units from grade to grade ("Facts to 20"): a repeated title names its grade.
   const titles = book.review.map((u) => u.title);
   const reviewTitle = (u: BookOne["review"][number]) => (titles.indexOf(u.title) !== titles.lastIndexOf(u.title) ? `${u.title} (${levelName(u.grade)})` : u.title);
   const reviewItem = (u: BookOne["review"][number]) =>

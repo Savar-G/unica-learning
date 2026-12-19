@@ -1,5 +1,3 @@
-// Run from this checkout with Node and local PostgreSQL binaries (PG_BIN defaults to /opt/homebrew/bin).
-// The probe always creates a disposable cluster with a private Unix socket. It accepts no database URL.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
@@ -148,7 +146,6 @@ async function rollbackProbe(db) {
 }
 
 async function raceClaimRetry(db, write, change) {
-  // The existing claim retry takes the parent lock before asking for the attempt.
   const claimant = await connect();
   const planner = await connect();
   await planner.query("set role service_role");

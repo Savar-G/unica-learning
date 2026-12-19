@@ -1,5 +1,3 @@
-// A loopback stand-in for Supabase Auth, the PostgREST gateway and Resend, for the parent-journey fixture only.
-// It serves synthetic addresses at example.invalid and refuses everything else. Mail is written to RUN/mail.jsonl.
 import { createHmac, randomBytes, randomInt, randomUUID } from "node:crypto";
 import { appendFileSync } from "node:fs";
 import { createServer, request } from "node:http";
@@ -186,7 +184,6 @@ const server = createServer(async (req, res) => {
     else res.destroy();
   }
 });
-// Keep sockets open longer than the clients' idle pools, so a reused connection is never closed under a request.
 server.keepAliveTimeout = 65_000;
 server.headersTimeout = 66_000;
 server.requestTimeout = 0;
