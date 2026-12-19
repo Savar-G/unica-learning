@@ -5,6 +5,7 @@ import snapshot from "../fixtures/snapshot.json";
 import { questionRows } from "../checks/printed-answers";
 import { itemRegions } from "../layout/build-pages";
 import { fitProblem, TEMPLATES } from "../layout/templates";
+import { missingAddend, missingFactor } from "./missing";
 import { mulColumn } from "./mul-column";
 import { questionKey, wholeNumber, type Item, type Shape } from "./shape";
 
@@ -14,6 +15,7 @@ const column = {
   carryIntoTens: range(0), carryIntoHundreds: range(0), carryIntoThousands: range(0),
   zeroInProduct: "never", wholeTens: "never",
 };
+const factor = { tables: [5], missing: range(7), result: range(35), blank: "first" };
 
 function limitsOf<L>(shape: Shape<L>, raw: unknown) {
   const read = shape.readLimits(raw);
@@ -67,6 +69,21 @@ it("keeps the same indexed order, identity, rank and carry marks across all 720 
     expect(mulColumn.steps(inline.question)).toEqual(mulColumn.steps(original.question));
   }
   checkPrint(mulColumn, mulColumn.worstCase(line), "example-facts-2x7", "99×9=□");
+});
+
+it("links the missing factor to the exact inverse with one answer area", () => {
+  const limits = limitsOf(missingFactor, { ...factor, form: "linked" });
+  const item = missingFactor.generate(limits, "row");
+  expect(item.answer).toEqual(wholeNumber(7));
+  checkPrint(missingFactor, item, "blanks-1x10", "□×5=35→35÷5");
+  const small = limitsOf(missingFactor, { ...factor, tables: [2], missing: range(4), result: range(8), form: "linked" });
+  checkPrint(missingFactor, missingFactor.worstCase(small), "example-blanks-1x7", "□×2=8→8÷2");
+  expect(missingFactor.readLimits({ ...factor, blank: "second", form: "linked" }).ok).toBe(false);
+  checkPrint(missingFactor, missingFactor.generate(limitsOf(missingFactor, factor), "row"), "blanks-1x10", "□×5=35");
+  for (const text of ["□×5=35→30÷5", "□×5=35→35÷7", "□×5=35→35÷5=□", "□×5=36→36÷5"]) {
+    expect(missingFactor.solveAgain([text])).toBeNull();
+  }
+  expect(missingAddend.readLimits({ ...factor, result: range(12), form: "linked" }).ok).toBe(false);
 });
 
 it("keeps two answer columns when review stacks and inline products share a page", () => {
