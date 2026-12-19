@@ -31,6 +31,8 @@ Keep fraction common denominators and written fraction answer denominators at 60
 
 The first two sheets of a topic stay within the size of its fixed Solution, then the topic progresses along the ladder. Record each larger-value row and its observed bounds. Page 170 presents a single comparison with separate answer fields for both systems.
 
+Pages 281 and 282 each have three scored square-of-a-sum questions. Page 281 shows the fixed small-coefficient Solution. Page 282 starts with the short recall and has no worked panel. Treat a change of letters or the order of the terms as the same square across the two faces. The Level 8 page pace and marking threshold still apply.
+
 ```sh
 level=docs/workbook-v2-levels/level-8
 python3 scripts/workbook-level-8-gate.py --atlas "$model" --approvals "$level/approvals.json" --ladder "$level/ladders.json" --evidence "$face_evidence" --output "$report"

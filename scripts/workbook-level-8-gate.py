@@ -181,6 +181,37 @@ def square_task_signature(item):
     return None
 
 
+def two_letter_sum_square_key(item):
+    if item["shape"] != "poly.expand-identity":
+        return None
+    expression = (item.get("question") or {}).get("expression", item["prompt"].split("=", 1)[0])
+    square = re.fullmatch(r"\((\d*)([a-z])(?:\^(\d+))?\+(\d*)([a-z])(?:\^(\d+))?\)\^2",
+                          re.sub(r"\s+", "", expression))
+    if not square or square[2] == square[5]:
+        return None
+    return tuple(sorted(((int(square[1] or "1"), int(square[3] or "1")),
+                         (int(square[4] or "1"), int(square[6] or "1")))))
+
+
+def square_of_sum_sheet_issues(front, back):
+    items = front["items"] + back["items"]
+    if [len(front["items"]), len(back["items"])] != [3, 3]:
+        yield "R2", "approved square practice count", [len(front["items"]), len(back["items"])], [3, 3], "Use exactly three scored questions on each side."
+    if not back["items"] or "review" not in (back["items"][0].get("rowId") or "") or back["solution"]:
+        yield "R2", "square recall first", back["solution"], [], "Start the back with the short recall and omit an example panel."
+    models = solution_problems(front)
+    if (len(models) != 1 or not front.get("fixedSolution") or
+            not any("Square both terms" in line for line in front["solution"]) or
+            not any("Add twice their product" in line for line in front["solution"])):
+        yield "R2", "fixed square-of-a-sum formula", front["solution"], None, "Show both squares and twice their product in the fixed front Solution."
+    keys = [two_letter_sum_square_key(item) for item in models + items]
+    if None in keys:
+        yield "R2", "square of a positive two-letter sum", [item["prompt"] for item in models + items], None, "Every prompt must use the same prescribed formula."
+    present = [key for key in keys if key is not None]
+    if len(present) != len(set(present)):
+        yield "R1", "square sums equivalent across both faces", [item["prompt"] for item in models + items], None, "Renaming letters or swapping the two terms leaves the same square."
+
+
 def factoring_polynomial_key(item):
     question = item.get("question") or {}
     shape = item["shape"]
@@ -1134,7 +1165,8 @@ def algebra_coefficients(line):
 
 def stem(item):
     text = re.sub(r"\s+", "", NUMBER.sub("#", item["prompt"].lower().replace("−", "-")))
-    if not item["shape"].startswith(("alg.", "eq.", "poly.", "system.")) or re.search(r"[a-z]{4,}", text):
+    if (item["shape"] == "eq.literal" or not item["shape"].startswith(("alg.", "eq.", "poly.", "system."))
+            or re.search(r"[a-z]{4,}", text)):
         return text
     letters = {}
     return re.sub(r"[a-z]", lambda match: letters.setdefault(match[0], chr(97 + len(letters))), text)
@@ -1594,6 +1626,13 @@ def report_for(atlas, approvals, ladder, evidence):
     topic_opener = {(p["region"], p["topic"]): p for p in pages
                     if ladder_pages.get(p["page"], {}).get("sheet") == 1 and p["side"] == "front"}
     by_face = {(p["region"], p["page"]): p for p in pages}
+    square_sheet_checks = {}
+    for region in ("CA", "US"):
+        front, back = by_face.get((region, 281)), by_face.get((region, 282))
+        if front and back:
+            square_sheet_checks[region] = list(square_of_sum_sheet_issues(front, back))
+            for rule, check, current, proposed, reason in square_sheet_checks[region]:
+                finding(rule, front, check, current, proposed, reason)
     fixed_openers = collections.defaultdict(list)
     for p in pages:
         if ladder_pages.get(p["page"], {}).get("sheet", 0) in (1, 2):
@@ -1799,7 +1838,9 @@ def report_for(atlas, approvals, ladder, evidence):
             lhs, rhs = [v for _, v in left], [v for _, v in right]
             same_stem = a["shape"] == b["shape"] and stem(a) == stem(b)
             changed = sum(x != y for x, y in zip(lhs, rhs))
-            near = len(lhs) == len(rhs) >= 2 and (changed == 1 or (same_stem and changed == 0))
+            symbolic = a["shape"] != "eq.literal" and a["shape"].startswith(("alg.", "eq.", "poly.", "system."))
+            near = len(lhs) == len(rhs) and (len(lhs) >= 2 and changed == 1 or same_stem and changed == 0 and
+                                           (symbolic or len(lhs) >= 2))
             same_equation = literal_equation_key(a)
             factor_key = factoring_polynomial_key(a)
             square_a, square_b = square_task_signature(a), square_task_signature(b)
@@ -1886,6 +1927,9 @@ def report_for(atlas, approvals, ladder, evidence):
                 if result is False:
                     finding(rule, page, requirement, proof.get("example", proof.get("details")), None, "The recorded evidence check failed.")
                 elif result is not True:
+                    if (rule == "R2" and number in (281, 282) and region in square_sheet_checks and
+                            not any(issue[0] == "R2" for issue in square_sheet_checks[region])):
+                        continue
                     if rule == "R2" and requirement == "everyNewSkillHasFixedSolution" and number in FIRST_TEACHING_MODELS and not teaching_issue:
                         continue
                     if rule == "R3" and requirement == "ladderClimbAndExplicitExceptions" and (opener_checked or larger_checked):

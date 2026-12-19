@@ -18,6 +18,25 @@ def limits(question, step=""):
 
 
 class RulingTests(unittest.TestCase):
+    def test_square_sum_sheet_catches_renaming_and_reordering_across_faces(self):
+        def square(expression, row="a-practice"):
+            question = item(expression, shape="poly.expand-identity")
+            question["question"] = {"expression": expression}
+            question["rowId"] = row
+            return question
+        front = {"page": 281, "fixedSolution": True, "solution": ["Square both terms", "Add twice their product"],
+                 "solutionProblems": [square("(3x^2+2y)^2")],
+                 "items": [square("(x+y)^2"), square("(2x+y)^2"), square("(2x+2y)^2")]}
+        back = {"page": 282, "solution": [], "items": [
+            square("(r^2+s)^2", "b-review"), square("(2m^2+n)^2"), square("(2a^2+3b)^2")]}
+        self.assertEqual(list(gate.square_of_sum_sheet_issues(front, back)), [])
+        back["items"][2] = square("(2m+3n^2)^2")
+        self.assertEqual([issue[0] for issue in gate.square_of_sum_sheet_issues(front, back)], ["R1"])
+        back["items"].pop()
+        self.assertIn("approved square practice count", [issue[1] for issue in gate.square_of_sum_sheet_issues(front, back)])
+        back["items"].reverse()
+        self.assertIn("square recall first", [issue[1] for issue in gate.square_of_sum_sheet_issues(front, back)])
+
     def test_monomial_ladder_requires_the_example_to_show_added_exponents(self):
         same = item("2x^2 × 3x^3", shape="alg.multiply-monomials")
         same["question"] = {"product": "2x^2×3x^3"}

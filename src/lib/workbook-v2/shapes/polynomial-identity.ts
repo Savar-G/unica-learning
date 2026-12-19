@@ -161,6 +161,14 @@ function readAnswer(text: string): Answer | null {
   return key(collected(terms));
 }
 
+function identitySteps({ expression }: Question) {
+  const terms = identityTerms(readIdentity(expression)!);
+  const expanded = written(terms.filter(({ coefficient }) => coefficient !== 0));
+  const final = collected(terms);
+  return [`${expression} = ${expanded}`, ...(expanded === final ? [] : [`${expanded} = ${final}`]), final]
+    .map(text => ({ text, marks: [] }));
+}
+
 export const polynomialIdentity: Shape<Limits, Question> = {
   id: "poly.expand-identity",
   version: 1,
@@ -194,12 +202,18 @@ export const polynomialIdentity: Shape<Limits, Question> = {
   }),
   answer,
   face: ({ expression }) => expressionFace(identityNotation(readIdentity(expression)!)),
-  steps({ expression }) {
-    const terms = identityTerms(readIdentity(expression)!);
-    const expanded = written(terms.filter(({ coefficient }) => coefficient !== 0));
-    const final = collected(terms);
-    return [`${expression} = ${expanded}`, ...(expanded === final ? [] : [`${expanded} = ${final}`]), final]
-      .map(text => ({ text, marks: [] }));
+  steps: identitySteps,
+  workedSteps(question) {
+    const identity = readIdentity(question.expression)!;
+    if (identity.kind !== "square" || identity.multiplier !== 1 || identity.addend) return identitySteps(question);
+    const first = written([toMonomial(identity.first)]);
+    const second = written([toMonomial(identity.second)]);
+    const terms = identityTerms(identity);
+    return [
+      `Square both terms: (${first})^2 = ${written([terms[0]])} and (${second})^2 = ${written([terms[2]])}.`,
+      `Add twice their product: 2 × (${first}) × (${second}) = ${written([terms[1]])}.`,
+      collected(terms),
+    ].map(text => ({ text, marks: [] }));
   },
   solveAgain(rows) {
     const printed = expressionOf(rows);
