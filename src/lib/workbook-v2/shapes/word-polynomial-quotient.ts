@@ -92,7 +92,7 @@ export const wordPolynomialQuotient: Shape<Limits, Story> = {
       const story = readStory(entry);
       const signature = story && identity(story).join("/");
       if (!story || !signature || seen.has(signature)) {
-        return { ok: false, problem: "stories must have distinct positive polynomials divided by a monomial; box counts and shares must be whole" };
+        return { ok: false, problem: "stories must have distinct positive polynomials divided by a monomial; equal shares must be whole" };
       }
       seen.add(signature);
       stories.push(story);
