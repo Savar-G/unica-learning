@@ -1,4 +1,4 @@
-import { WORKING_MIXED, isStoryPairTemplate, isSystemTemplate, WORKED_SYSTEMS, isFactoringGuide, FULL_WIDTH_WIDE_ANSWER, answerLine, BRACKET_SIGN, pairedDivisionTemplate, faceTokenText, tokenText, type Answer, type Face, type FaceToken } from "../contract";
+import { templateFamily, WORKING_MIXED, isStoryPairTemplate, isSystemTemplate, WORKED_SYSTEMS, isFactoringGuide, FULL_WIDTH_WIDE_ANSWER, answerLine, BRACKET_SIGN, pairedDivisionTemplate, faceTokenText, tokenText, type Answer, type Face, type FaceToken } from "../contract";
 import { divisionContinuationTokensFit } from "./division-continuations";
 import { bookGuidedPlace } from "./book-guided-fraction";
 import { guidedFractionPlace, isBookFractionTemplate } from "./guided-fraction";
@@ -58,6 +58,11 @@ function needsProblem(id: string, holds: Needs, needs: Needs): string | null {
 export function placeProblem(template: PageTemplate, base: ItemPlace, face: Face, answer: Answer, number?: number): string | null {
   const place = placeForFace(base, face);
   if (!template.faces.includes(face.kind)) return `is ${face.kind === "equation" ? "an" : "a"} ${face.kind} question and the template "${template.id}" has no place for one`;
+  if (templateFamily(template.id) === "mixed-products") {
+    const sign = face.kind === "equation" ? face.tokens[1] : undefined;
+    const product = face.kind === "column" ? face.sign === "×" : sign && "text" in sign && sign.text === "×";
+    if (!product) return "needs a multiplication question";
+  }
   const digits = template.id === STACKED_REWRITE_TEMPLATE && "rewrite" in place ? place.maxNumeratorDigits : undefined;
   const holds = digits === undefined ? template.holds : { ...template.holds, "characters in an answer": digits };
   const problem = needsProblem(template.id, holds, needsOf(face, answer, holds));
