@@ -91,6 +91,7 @@
 .adm-main .hm-next-text .hm-sub { flex-basis: 100%; margin: 0 0 2px; }
 .hm-next-text b { font-weight: 500; }
 .hm-next-act { margin-left: auto; }
+.hm-next .adm-pd-warn { flex-basis: 100%; }
 .adm-main .hm-next-act .adm-row { margin: 0; }
 
 .hm-sign-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--s5); align-items: start; }

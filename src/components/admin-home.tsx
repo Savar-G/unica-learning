@@ -4,6 +4,7 @@ import { Delta, RangeTabs, familyHref, type Ctx } from "@/components/admin-dashb
 import { Spark } from "@/components/admin-charts";
 import { TestTag } from "@/components/admin";
 import { BookAction, StageTrack } from "@/components/admin-production";
+import { StartCheckNote, StartChecksTimeoutNote } from "@/components/admin-start-check";
 import { PrepareWorkbook } from "@/components/prepare-workbook";
 import { dayLabel, since, type Dashboard, type Family } from "@/lib/admin-dashboard";
 import {
@@ -36,6 +37,7 @@ export function HomeView({ d, ctx, extras }: { d: Dashboard; ctx: Ctx; extras: H
         </div>
         <RangeTabs ctx={ctx} range={d.range} />
       </header>
+      <StartChecksTimeoutNote timedOut={extras?.startChecksTimedOut ?? false} />
       <div className="hm-bento">
         <Customers d={d} ctx={ctx} extras={extras} />
         <Production extras={extras} demo={ctx.demo} />
@@ -138,6 +140,7 @@ function Customers({ d, ctx, extras }: { d: Dashboard; ctx: Ctx; extras: HomeExt
             <span className="hm-who">
               <span><Link className="hm-name" href={familyHref(ctx, f.id)}>{f.name}</Link><TestTag test={f.test} /></span>
               <span className="hm-row-line">{f.children.map((k) => k.name).join(", ") || "No child yet"} · {customerLine(f, books)}{act?.kind === "check-plan" ? ` ${CHECK_PLAN}` : ""}</span>
+              {act?.kind === "prepare" && <StartCheckNote check={act.book.startCheck} className="adm-pd-warn" />}
             </span>
             <span className="hm-row-end">
               <time dateTime={f.reached.card_saved}>{whenShort(f.reached.card_saved, d.now)}</time>
@@ -167,6 +170,7 @@ function Production({ extras, demo }: { extras: HomeExtras | null; demo: boolean
       <span className="hm-next-act">{p.next.stage === "none" && !p.offerPrepare
         ? <Link className="btn ghost adm-btn" href={ADMIN_WORKBOOKS_PATH} prefetch={false}>Open Production</Link>
         : <BookAction book={p.next} runner={extras.runner} />}</span>
+      {p.next.stage === "none" && p.offerPrepare && <StartCheckNote check={p.next.startCheck} className="adm-pd-warn" />}
     </div>}
     {p.note && <p className="adm-note" role="status">{p.note}</p>}
   </section>;

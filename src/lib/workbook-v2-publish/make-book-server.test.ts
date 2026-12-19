@@ -7,10 +7,22 @@ import { nextBookKeys } from "./make-book";
 import { fitNotices, nextBookSource, NOTICE_BYTES_MAX, NOTICES_MAX, scanCoverageNotices, v2ClaimReader, workbookStartStore } from "./make-book-server";
 
 type Row = Record<string, unknown>;
-function fakeDb(tables: Record<string, Row[]>, o: { rpc?: (name: string, args: Row) => { data: unknown; error: unknown } } = {}) {
+function fakeDb(tables: Record<string, Row[]>, o: { rpc?: (name: string, args: Row) => { data: unknown; error: unknown }; onAttemptRead?: (order: string[], ids: unknown[]) => void } = {}) {
   const from = (table: string) => {
     let rows = [...(tables[table] ?? [])];
-    let limit = Infinity;
+    let limit = Infinity, start = 0, end = Infinity;
+    const orderBy: { column: string; direction: number }[] = [];
+    const read = () => {
+      const selected = rows.sort((a, b) => {
+        for (const { column, direction } of orderBy) {
+          const comparison = String(a[column]).localeCompare(String(b[column])) * direction;
+          if (comparison) return comparison;
+        }
+        return 0;
+      }).slice(start, Math.min(start + limit, end, start + 1000));
+      if (table === "assessment_v2_attempts") o.onAttemptRead?.(orderBy.map(({ column, direction }) => `${column}.${direction === 1 ? "asc" : "desc"}`), selected.map(({ id }) => id));
+      return selected;
+    };
     const query = {
       select: () => query,
       not: (col: string, op: string, v: unknown) => { rows = rows.filter((r) => op !== "is" || r[col] !== v); return query; },
@@ -19,12 +31,12 @@ function fakeDb(tables: Record<string, Row[]>, o: { rpc?: (name: string, args: R
       in: (col: string, vs: unknown[]) => { rows = rows.filter((r) => vs.includes(r[col])); return query; },
       gt: (col: string, v: unknown) => { rows = rows.filter((r) => String(r[col]) > String(v)); return query; },
       order: (col: string, opts?: { ascending?: boolean }) => {
-        rows.sort((a, b) => String(a[col]).localeCompare(String(b[col])) * (opts?.ascending === false ? -1 : 1)); return query;
+        orderBy.push({ column: col, direction: opts?.ascending === false ? -1 : 1 }); return query;
       },
       limit: (n: number) => { limit = n; return query; },
-      range: (start: number, end: number) => { rows = rows.slice(start, end + 1); return query; },
-      maybeSingle: async () => ({ data: rows[0] ?? null, error: null }),
-      then: (resolve: (v: unknown) => unknown) => resolve({ data: rows.slice(0, Math.min(limit, 1000)), error: null }),
+      range: (from: number, to: number) => { start = from; end = to + 1; return query; },
+      maybeSingle: async () => ({ data: read()[0] ?? null, error: null }),
+      then: (resolve: (v: unknown) => unknown) => resolve({ data: read(), error: null }),
     };
     return query;
   };
@@ -127,6 +139,36 @@ describe("the placement read", () => {
   const attempt = (id: string, outcome: string | null, o: Row = {}) => ({
     id, child_id: "c1", parent_id: "p1", status: "completed", completed_at: `2026-12-0${id.length}T10:00:00Z`,
     result: { status: "placed", start: { levelId: "level-3", topicId: "3-7" } }, start_outcome: outcome, ...o,
+  });
+
+  it("breaks timestamp ties by attempt ID at the 50-attempt boundary", async () => {
+    const early = "2026-12-01T10:00:00Z", tied = "2026-12-02T10:00:00Z";
+    const clear = { status: "clear", start: null };
+    const older = Array.from({ length: 49 }, (_, i) =>
+      attempt(`old-${String(i).padStart(2, "0")}`, "clear", { completed_at: early, result: clear }));
+    const cutoff = attempt("a-tied", "clear", { completed_at: tied, result: clear });
+    const written = attempt("b-tied", "written", { completed_at: tied });
+    const onAttemptRead = vi.fn();
+    const placement = (attempts: Row[]) => nextBookSource(fakeDb({ assessment_v2_attempts: attempts }, { onAttemptRead })).placement("c1", "p1");
+    const unsorted = [...older].reverse();
+    expect(await placement([written, ...unsorted, cutoff])).toEqual({ status: "none", problem: "The child's placement test found no start topic." });
+    expect(await placement([cutoff, ...unsorted, { ...written, id: "0-tied" }])).toEqual({ status: "started" });
+    const olderIds = older.map(({ id }) => id);
+    expect(onAttemptRead.mock.calls).toEqual([
+      [["completed_at.asc", "id.asc"], [...olderIds, "a-tied"]],
+      [["completed_at.asc", "id.asc"], [...olderIds, "0-tied"]],
+    ]);
+  });
+
+  it("keeps skipping malformed results in Prepare and stops at 50 raw attempts", async () => {
+    const malformed = attempt("bad", "not-test-family", { result: {} });
+    const clear = Array.from({ length: 49 }, (_, i) =>
+      attempt(`clear-${i}`, "clear", { completed_at: "2026-12-02T10:00:00Z", result: { status: "clear", start: null } }));
+    const written = attempt("saved", "written");
+    const placement = (attempts: Row[]) => nextBookSource(fakeDb({ assessment_v2_attempts: attempts })).placement("c1", "p1");
+    expect(await placement([malformed])).toEqual({ status: "none", problem: "The child has no finished placement test." });
+    expect(await placement([...clear, malformed, written])).toEqual({ status: "none", problem: "The child's placement test found no start topic." });
+    expect(await placement([...clear, written])).toEqual({ status: "started" });
   });
 
   it("keeps a child on v1 by its stored decision, or with no placement test by a v1 book or a saved card", async () => {

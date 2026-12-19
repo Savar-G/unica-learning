@@ -14,13 +14,13 @@ import { LEVEL_TEST_STATES, PAGES_REQUESTS, type LevelTestState, type PagesReque
 import { makeBook, nextBookKeys, v2NextBookEnabled, type LevelSnapshot, type MakeBookResult, type NextBookSource, type NextBookStep, type TeamNotices } from "./make-book";
 import type { V2ClaimItem, V2ClaimReader } from "./next-book-claims";
 import { isV2Family, v2GroupParentIds } from "@/lib/workbook-v2-family";
+import { childBooks, isRow, oneOf, orderPrepareAttempts, prepareAttempt, PREPARE_ATTEMPT_LIMIT } from "./prepare-reads";
 import { serverDeps } from "./server";
-import { placementStart, startDecision, START_OUTCOMES, type ChildAttempt, type LiveSnapshot, type StartDecision, type StartOutcome, type WorkbookStartStore } from "./workbook-start";
+import { placementStart, startDecision, START_OUTCOMES, type LiveSnapshot, type StartDecision, type WorkbookStartStore } from "./workbook-start";
 
 // External (PostgREST): silently caps every response at max-rows (default 1,000) without error, requiring pagination.
 const CLAIMS_PAGE = 1000;
 const CLAIM_PAGES_MAX = 100;
-const ATTEMPTS_MAX = 50;
 const IN_CHUNK = 200;
 
 const chunks = <T>(list: readonly T[]): T[][] => Array.from({ length: Math.ceil(list.length / IN_CHUNK) }, (_, i) => list.slice(i * IN_CHUNK, (i + 1) * IN_CHUNK));
@@ -46,11 +46,6 @@ export function fitNotices(notices: readonly string[]): string[] {
   return kept.map(shorten);
 }
 const STATUSES: readonly WorkbookStatus[] = ["draft", "approved", "printed", "shipped"];
-
-function oneOf<T extends string>(list: readonly T[], value: unknown, what: string): T {
-  if (typeof value !== "string" || !(list as readonly string[]).includes(value)) throw new Error(`next v2 book: unexpected ${what}`);
-  return value as T;
-}
 
 async function liveLevelSnapshot(db: SupabaseClient<Database>, levelId: string): Promise<LiveSnapshot> {
   const bank = supabaseBankStore(db);
@@ -128,36 +123,14 @@ export function nextBookSource(db: SupabaseClient<Database>): NextBookSource {
     },
     placedLower: (childId) => lowerPlacement(db, childId),
     async placement(childId, parentId) {
-      const { data, error } = await db.from("assessment_v2_attempts").select("id, result, start_outcome")
-        .eq("child_id", childId).eq("parent_id", parentId).eq("status", "completed").order("completed_at").limit(ATTEMPTS_MAX);
+      const query = db.from("assessment_v2_attempts").select("id, result, start_outcome")
+        .eq("child_id", childId).eq("parent_id", parentId).eq("status", "completed");
+      const { data, error } = await orderPrepareAttempts(query).limit(PREPARE_ATTEMPT_LIMIT);
       if (error || !data) throw new Error("next v2 book: placement read");
-      const attempts = data.flatMap((a): ChildAttempt[] => {
-        const result = placementOf(a.result);
-        const outcome = a.start_outcome === null ? null : oneOf<StartOutcome>(START_OUTCOMES, a.start_outcome, "start outcome");
-        return result ? [{ id: a.id, result, outcome }] : [];
-      });
-      return placementStart(workbookStartStore(db), attempts, async () => {
-        const [v1Books, v2Books, voided, cards] = await Promise.all([
-          db.from("workbooks").select("id").eq("child_id", childId).eq("parent_id", parentId).neq("generator", "v2").neq("status", "voided").limit(1),
-          db.from("workbooks").select("id").eq("child_id", childId).eq("parent_id", parentId).eq("generator", "v2").limit(1),
-          db.from("workbooks").select("id").eq("child_id", childId).eq("parent_id", parentId).eq("status", "voided").limit(1),
-          db.from("card_setups").select("child_id").eq("child_id", childId).not("card_saved_at", "is", null).limit(1),
-        ]);
-        if (v1Books.error || v2Books.error || voided.error || cards.error || !v1Books.data || !v2Books.data || !voided.data || !cards.data) {
-          throw new Error("next v2 book: v1 facts read");
-        }
-        return { v1: v1Books.data.length > 0 || cards.data.length > 0, v2: v2Books.data.length > 0, voided: voided.data.length > 0 };
-      });
+      const attempts = data.flatMap(prepareAttempt);
+      return placementStart(workbookStartStore(db), attempts, () => childBooks(db, childId, parentId));
     },
   };
-}
-
-function placementOf(result: unknown): ChildAttempt["result"] | null {
-  if (!isRow(result) || (result.status !== "placed" && result.status !== "early-sign" && result.status !== "clear")) return null;
-  const start = result.start;
-  if (start === null) return { status: result.status, start: null };
-  if (!isRow(start) || typeof start.levelId !== "string" || typeof start.topicId !== "string") return null;
-  return { status: result.status, start: { levelId: start.levelId, topicId: start.topicId } };
 }
 
 export function scanCoverageNotices(db: SupabaseClient<Database>): TeamNotices {
@@ -218,7 +191,6 @@ export function v2ClaimReader(db: SupabaseClient<Database>): V2ClaimReader {
 }
 
 const START_ANSWERS = { not_ready: "not-ready", no_sheet: "no-sheet", snapshot_changed: "snapshot-changed" } as const;
-const isRow = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 
 function startDecisionOf(committed: unknown, outcome: unknown): StartDecision | null {
   if (committed === null && outcome === null) return null;
