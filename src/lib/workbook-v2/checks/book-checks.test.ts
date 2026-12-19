@@ -8,6 +8,7 @@ import inventedBookFixture from "../fixtures/book-invented-topic.json";
 import { openRenderer } from "../render/typst";
 import type { Renderer, Rendering } from "../renderer";
 import { SHAPES } from "../shapes";
+import { canonicalJson as canonicalJsonOf } from "../hash";
 import { questionKey, type Shape } from "../shapes/shape";
 import type { SnapshotRow, SnapshotSheet, TemplateLibrary } from "../bank/snapshot";
 import type { BookHistory } from "../build/book-history";
@@ -144,6 +145,10 @@ describe("the source check", () => {
     const flow = question.ink.find(ink => ink.kind === "flow")!;
     flow.tokens[1].keepWithPrevious = true;
     expect(BOOK_CHECK_STEPS.source({ ...input, pages: wrapped })).toEqual([]);
+    const { asFilled } = await import("./source-check");
+    const math = (piece: string): FlowToken => ({ kind: "math", pieces: [piece] });
+    expect(asFilled([math("1  3/4"), { ...wordToken("m"), keepWithPrevious: true }])).toEqual([math("1 3/4"), wordToken("m")]);
+    expect(canonicalJsonOf(asFilled([math("1  3/5")]))).not.toBe(canonicalJsonOf([math("1 3/4")]));
     const asks = (tokens: FlowToken[]): FlowToken[] => {
       const at = tokens.findLastIndex((t) => tokenText(t) === "How");
       return [...tokens.slice(0, at), ...["How", "much", "was", "cut", "off?"].map(wordToken)];

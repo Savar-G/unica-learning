@@ -1,5 +1,5 @@
 import type { Snapshot, SnapshotRow } from "../bank/snapshot";
-import { tokenText, type BookItem, type Region, type Side } from "../contract";
+import { tokenText, type BookItem, type FlowToken, type Region, type Side } from "../contract";
 import { canonicalJson, sha256 } from "../hash";
 import { STORY_SHAPE_ID, storyRendering, type StoryLimits } from "../shapes/story";
 import { bindStory } from "../themes/bind";
@@ -40,18 +40,21 @@ function frozenLimits(snapshot: Snapshot, frozen: SnapshotRow, own: SnapshotRow)
   }
 }
 
+export function asFilled(printed: readonly FlowToken[]): FlowToken[] {
+  return printed.map(token => {
+    const copy = { ...token, pieces: token.pieces.map(piece => piece.replace(/(?<=\d) {2}(?=\d+[/⁄]\d+)/g, " ")) };
+    delete copy.keepWithPrevious;
+    return copy;
+  });
+}
+
 function printedStoryProblem(item: BookItem, limits: unknown, own: readonly Region[]): string | null {
   const rendering = storyRendering(item.question, limits as StoryLimits);
   if (!rendering) return "its question cannot be filled again from the frozen phrasing";
   const ink = own.find((r) => r.role === "question")?.ink ?? [];
   const flow = ink.find((i) => i.kind === "flow");
   const printed = flow?.kind === "flow" ? flow.tokens : [];
-  const content = printed.map(token => {
-    const copy = { ...token };
-    delete copy.keepWithPrevious;
-    return copy;
-  });
-  if (canonicalJson(content) !== canonicalJson(rendering.tokens)) {
+  if (canonicalJson(asFilled(printed)) !== canonicalJson(rendering.tokens)) {
     return `the page prints "${printed.map(tokenText).join(" ")}", and the frozen phrasing "${rendering.phrasing}" filled for this question prints "${rendering.tokens.map(tokenText).join(" ")}"`;
   }
   const units = ink.flatMap((i) => (i.kind === "text" ? [i.text] : []));
