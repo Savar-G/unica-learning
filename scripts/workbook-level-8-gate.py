@@ -1072,6 +1072,137 @@ def monomial_ladder_issue(page):
     return None
 
 
+POLYNOMIAL_EXPANSION_STEPS = {
+    261: "four distinct products", 263: "signed binomials", 265: "collect one-letter binomials",
+    267: "small binomial and trinomial", 269: "descending binomial and trinomial",
+    271: "binomial coefficient", 273: "two trinomials", 275: "reorder trinomials", 277: "mix products",
+    283: "sum with one constant", 285: "square difference", 287: "mixed two-letter squares",
+    289: "scaled square", 291: "nested square", 293: "conjugates",
+    295: "same-term product", 297: "mix identities",
+}
+
+
+def polynomial_product_degrees(terms):
+    return [len(re.findall(r"[a-z]", re.sub(r"([a-z])\^(\d+)", lambda match: match[1] * int(match[2]), term)))
+            for term in terms]
+
+
+def signed_polynomial_terms(text):
+    return re.findall(r"[+-]?[^+-]+", text.replace(" ", "").replace("−", "-"))
+
+
+def polynomial_expansion_forms(item):
+    data = item.get("question") or {}
+    if item["shape"] == "poly.expand-product":
+        product = data.get("product", "")
+        groups = [signed_polynomial_terms(group) for group in re.findall(r"\(([^()]+)\)", product)]
+        if len(groups) != 2 or any(len(group) not in (2, 3) for group in groups):
+            return set()
+        terms = tuple(sorted(map(len, groups)))
+        forms = {terms}
+        if terms == (2, 2):
+            if len(set(re.findall("[a-z]", product))) == 1:
+                forms.add("collect one-letter binomials")
+            elif item["answer"] and len(signed_polynomial_terms(item["answer"][0]["value"])) == 4:
+                forms.add("signed binomials" if "-" in product else "four distinct products")
+        if terms == (2, 3):
+            if all(abs(coefficient) <= 4 for coefficient in algebra_coefficients(product)):
+                forms.add("small binomial and trinomial")
+            if item["answer"]:
+                degrees = polynomial_product_degrees(signed_polynomial_terms(item["answer"][0]["value"]))
+                if degrees == sorted(degrees, reverse=True):
+                    forms.add("descending binomial and trinomial")
+            if any(len(group) == 2 and re.match(r"-?[2-9]x", group[0]) for group in groups):
+                forms.add("binomial coefficient")
+        if terms == (3, 3):
+            degrees = [polynomial_product_degrees(group) for group in groups]
+            if any(order != sorted(order, reverse=True) for order in degrees):
+                forms.add("reorder trinomials")
+            else:
+                forms.add("two trinomials")
+        return forms
+    if item["shape"] != "poly.expand-identity":
+        return set()
+    expression = data.get("expression", "")
+    if re.match(r"-?\d+\(\(", expression):
+        return {"nested square"}
+    if square := re.fullmatch(r"(-?\d*)\(([^()]+)\)\^2", expression):
+        scalar, inner = square.groups()
+        terms = signed_polynomial_terms(inner)
+        letters = set(re.findall("[a-z]", inner))
+        if scalar:
+            return {"scaled square"}
+        if len(terms) != 2:
+            return set()
+        forms = {"square difference" if terms[1].startswith("-") else "square sum"}
+        if len(letters) == 2 and all(re.search(r"\d[a-z]", term) for term in terms):
+            forms.add("mixed two-letter squares")
+        if len(letters) == 1 and terms[1].startswith("+") and terms[1][1:].isdigit():
+            forms.add("sum with one constant")
+        return forms
+    product = re.fullmatch(r"\(([^()]+)\)\(([^()]+)\)", expression)
+    if not product:
+        return set()
+    first, second = [signed_polynomial_terms(group) for group in product.groups()]
+    if len(first) != 2 or len(second) != 2 or first[0] != second[0]:
+        return set()
+    if first[1][0] != second[1][0] and first[1][1:] == second[1][1:]:
+        return {"conjugates"}
+    if first[1][1:].isdigit() and second[1][1:].isdigit():
+        return {"same-term product"}
+    return set()
+
+
+EXPANSION_CLIMB_REFERENCE = {267: 261, 268: 261, 273: 267, 274: 267}
+
+
+def expansion_multiplications(items):
+    return [
+        next((form[0] * form[1] for form in polynomial_expansion_forms(item) if isinstance(form, tuple)), 0)
+        for item in items
+    ]
+
+
+def expansion_climb(page, earlier):
+    if not earlier or not earlier["items"]:
+        return None
+    practice = page["items"] if page["page"] % 2 else page["items"][1:]
+    if not practice:
+        return None
+    return min(expansion_multiplications(practice)), max(expansion_multiplications(earlier["items"]))
+
+
+def polynomial_expansion_ladder_issue(page):
+    number = page["page"]
+    front = number if number % 2 else number - 1
+    method = POLYNOMIAL_EXPANSION_STEPS[front]
+    practice = page["items"]
+    review = set()
+    if number % 2 == 0:
+        if len(practice) < 2 or "review" not in (practice[0].get("rowId") or ""):
+            return "Keep the earlier form before the current expansion work."
+        review, practice = polynomial_expansion_forms(practice[0]), practice[1:]
+        previous = POLYNOMIAL_EXPANSION_STEPS.get(front - 2, "square sum" if front == 283 else method)
+        if previous not in review:
+            return "The first question must review the earlier form before the new work."
+    forms = [polynomial_expansion_forms(item) for item in practice]
+    tags = set().union(*forms)
+    if method == "mix products":
+        valid = {(2, 2), (2, 3), (3, 3)} <= tags
+    elif method == "mix identities":
+        valid = ({"square sum", "conjugates"} <= tags and bool(tags.intersection({"square difference", "scaled square"}))
+                 and ((number == 297 and "nested square" in tags) or (number == 298 and "same-term product" in review)))
+    elif method == "mixed two-letter squares":
+        valid = {"square sum", "square difference"} <= tags and all(method in row for row in forms)
+    else:
+        valid = bool(forms) and all(method in row for row in forms)
+    if not valid:
+        return "Use the exact sizes, signs, term order, or square formula on the assigned practice."
+    if number == 261 and sum("by every term" in line for line in page["solution"]) != 2:
+        return "Show how each of the two terms makes two products in the fixed Solution."
+    return None
+
+
 STORY_TEACHING_CALCULATIONS = {
     59: ("Add:",), 79: ("Multiply", "Subtract:"), 99: ("Rearrange:", "Add:"),
     119: ("Substitute:",), 139: ("Substitute:",), 159: ("Eliminate",), 179: ("Eliminate",),
@@ -1673,6 +1804,8 @@ def report_for(atlas, approvals, ladder, evidence):
         triple_issue = triple_ladder_issue(page) if is_triple else None
         is_monomial = (number if number % 2 else number - 1) in MONOMIAL_STEPS
         monomial_issue = monomial_ladder_issue(page) if is_monomial else None
+        is_expansion = (number if number % 2 else number - 1) in POLYNOMIAL_EXPANSION_STEPS
+        expansion_issue = polynomial_expansion_ladder_issue(page) if is_expansion else None
         if geometry_issue:
             finding("R2", page, "geometry story ladder method", [item["prompt"] for item in items],
                     metadata.get("step") if metadata else None, geometry_issue)
@@ -1696,6 +1829,9 @@ def report_for(atlas, approvals, ladder, evidence):
         if monomial_issue:
             finding("R2", page, "monomial and polynomial ladder method", [item["prompt"] for item in items],
                     metadata.get("step") if metadata else None, monomial_issue)
+        if expansion_issue:
+            finding("R2", page, "binomial and trinomial ladder method", [item["prompt"] for item in items],
+                    metadata.get("step") if metadata else None, expansion_issue)
         relational_issue = relational_ladder_issue(page) if number in RELATIONAL_STORY_PAGES else None
         if relational_issue:
             finding("R2", page, "system story ladder method", [item["prompt"] for item in items], metadata.get("step") if metadata else None,
@@ -1756,6 +1892,21 @@ def report_for(atlas, approvals, ladder, evidence):
         for item in items:
             if match := larger.search(step_for_item(step, item.get("rowId"))):
                 by_axis["integerCoefficient" if match[1].lower() == "coefficients" else "largestInput"].append(item)
+        expansion_climb_checked = False
+        if number in EXPANSION_CLIMB_REFERENCE:
+            earlier_page = EXPANSION_CLIMB_REFERENCE[number]
+            comparison = expansion_climb(page, by_face.get((region, earlier_page)))
+            if comparison is None:
+                needs("R3", page, "term-product progression", "Measure the number of products against the earlier expansion method.")
+            else:
+                current, earlier = comparison
+                progression_rows.append({"region": region, "topic": topic, "page": number, "step": step,
+                                         "axis": "termProducts", "comparisonPage": earlier_page,
+                                         "earlierMaximum": earlier, "currentMinimum": current})
+                expansion_climb_checked = current > earlier > 0
+                if not expansion_climb_checked:
+                    finding("R3", page, "term-product progression", current, f"> {earlier}",
+                            "Every new expression needs more term products than the earlier case.")
         larger_checked = bool(by_axis)
         for axis, practice in by_axis.items():
             tags = {story_template(item) if story(item) else skill(item) for item in practice}
@@ -1932,7 +2083,7 @@ def report_for(atlas, approvals, ladder, evidence):
                         continue
                     if rule == "R2" and requirement == "everyNewSkillHasFixedSolution" and number in FIRST_TEACHING_MODELS and not teaching_issue:
                         continue
-                    if rule == "R3" and requirement == "ladderClimbAndExplicitExceptions" and (opener_checked or larger_checked):
+                    if rule == "R3" and requirement == "ladderClimbAndExplicitExceptions" and (opener_checked or larger_checked or expansion_climb_checked):
                         continue
                     if rule == "R2" and requirement == "skillMatchesLadder" and number in GEOMETRY_STORY_PAGES and items and not geometry_issue:
                         continue
@@ -1947,6 +2098,8 @@ def report_for(atlas, approvals, ladder, evidence):
                     if rule == "R2" and requirement == "skillMatchesLadder" and is_triple and not triple_issue:
                         continue
                     if rule == "R2" and requirement == "skillMatchesLadder" and is_monomial and not monomial_issue:
+                        continue
+                    if rule == "R2" and requirement == "skillMatchesLadder" and is_expansion and not expansion_issue:
                         continue
                     if rule == "R2" and requirement == "skillMatchesLadder" and number in RELATIONAL_STORY_PAGES and not relational_issue:
                         continue

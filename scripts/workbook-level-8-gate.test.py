@@ -18,6 +18,26 @@ def limits(question, step=""):
 
 
 class RulingTests(unittest.TestCase):
+    def test_product_mix_revisits_four_six_and_nine_term_products(self):
+        def product(text):
+            question = item(text, shape="poly.expand-product")
+            question["question"] = {"product": text}
+            return question
+        two = product("(x+1)(x-2)")
+        mixed = product("(x+2)(x^2-x+1)")
+        three = product("(x^2+2x+2)(2x^2-x+1)")
+        face = {"page": 277, "items": [two, mixed, three], "solution": []}
+        self.assertIsNone(gate.polynomial_expansion_ladder_issue(face))
+        face["items"] = [two, mixed, mixed]
+        self.assertIn("exact sizes", gate.polynomial_expansion_ladder_issue(face))
+        self.assertIn("reorder trinomials", gate.polynomial_expansion_forms(product("(1+2x+x^2)(2x^2-x+1)")))
+        first = {"page": 261, "items": [two]}
+        next_back = {"page": 268, "items": [two, mixed, mixed]}
+        self.assertEqual(gate.expansion_climb(next_back, first), (6, 4))
+        next_back["items"].append(two)
+        self.assertEqual(gate.expansion_climb(next_back, first), (4, 4))
+
+
     def test_square_sum_sheet_catches_renaming_and_reordering_across_faces(self):
         def square(expression, row="a-practice"):
             question = item(expression, shape="poly.expand-identity")

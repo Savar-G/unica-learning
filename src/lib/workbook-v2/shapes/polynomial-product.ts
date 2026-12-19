@@ -155,6 +155,17 @@ export const polynomialProduct: Shape<Limits, Question> = {
   identity,
   answer: answerOf,
   face: ({ product }) => expressionFace({ kind: "row", items: readProduct(product)!.map(factorNotation) }),
+  workedSteps(question) {
+    const [first, second] = readProduct(question.product)!;
+    const arranged = [first, second].map(factor => `(${collected(factor)})`).join("");
+    const lines = first.map(term => {
+      const products = expand([[term], second]).map((product, i) => termText(product, i === 0)).join("");
+      return `Multiply ${termText(term, true)} by every term: ${products}`;
+    });
+    const answer = answerOf(question).parts[0].value;
+    const steps = [...(question.product === arranged ? [] : [`Order the terms: ${arranged}`]), ...lines, answer];
+    return steps.map(text => ({ text, marks: [] }));
+  },
   steps(question) {
     const value = answerOf(question).parts[0].value;
     const distributed = expand(readProduct(question.product)!).map((term, i) => termText(term, i === 0)).join("");
