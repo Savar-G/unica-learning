@@ -154,15 +154,23 @@ TWO_QUANTITY_FORMS = {
     r"^Mix A .+ Mix B weighs": "compare mix weights",
     r"^Mix A .+ (?:Mixes )?A and B together": "combined mix weights",
     r"^\d+ .+ weigh": "two mixes",
-    r"^There are .+ more": "total and difference",
+    r"^There are .+\. There are \d+ more\b": "total and difference",
+    r"^There are .+ After pairing one of each": "pair opposite kinds to expose a difference",
+    r"^There are .+ After donating": "equal counts after a donation",
     r"^A .+ and its": "container and remaining contents",
     r"^A club has": "percentage donation",
     r"^A stall sold": "year-to-year percentage change",
+    r"^The .+ items in all\. Remove .+ counts match": "separate removals to make equal",
+    r"^The .+ items in all\. Add .+ twice as many": "addition before a double comparison",
     r"^The .+ and .+ held": "move to make equal",
     r"^Two orders": "same amounts at two prices",
     r"^There are .+ as many": "total and ratio",
+    r"^There are .+ Divide the .+ into .+ equal groups": "match one equal group",
+    r"^There are .+ For every": "compare counts in fixed groups",
     r"^There were .+ as many": "ratio before delivery",
     r"^There are .+ times the number": "total and scaled difference",
+    r"^There are .+ Put .+ This leaves": "assign groups with extras",
+    r"^There are .+ To put .+ you need .+ more": "assign groups with a shortfall",
 }
 
 
@@ -198,6 +206,47 @@ def story_cast(item):
         return tuple(named)
     opening = item["prompt"].split(",", 1)[0].split(".", 1)[0]
     return (NUMBER.sub("#", opening.lower()),)
+
+
+RELATIONAL_STORY_PAGES = {
+    59: ({"total and difference", "pair opposite kinds to expose a difference"}, None),
+    60: ({"equal counts after a donation", "two mixes"}, "equal counts after a donation"),
+    99: ({"move to make equal", "separate removals to make equal"}, None),
+    100: ({"addition before a double comparison", "same amounts at two prices"}, "addition before a double comparison"),
+    119: ({"total and ratio", "match one equal group"}, None),
+    120: ({"compare counts in fixed groups", "ratio before delivery"}, "compare counts in fixed groups"),
+    139: ({"total and scaled difference", "assign groups with extras"}, None),
+    140: ({"assign groups with a shortfall", "two mixes"}, "assign groups with a shortfall"),
+}
+
+
+def relational_ladder_issue(page):
+    items = page["items"]
+    number = page["page"]
+    forms, review = RELATIONAL_STORY_PAGES[number]
+    actual = [story_template(item)[1] for item in items if item["shape"] == "word.two-equations"]
+    if len(items) != 2 or len(actual) != 2 or set(actual) != forms:
+        return "Use both specified story forms for this face."
+    if review and actual[0] != review:
+        return "Put the earlier case before the practice story."
+    after_review = items[-1]["prompt"]
+    if number == 60:
+        amounts = [value for _, value in quantities(after_review)]
+        if len(amounts) != 6 or sum(a == b for a, b in zip(amounts[:2], amounts[3:5])) != 1:
+            return "Keep exactly one matched quantity for subtraction."
+    if number == 100 and len(re.findall(r"\$\d+\.\d{2}\b", after_review)) != 6:
+        return "Give both order totals and the four decimal prices."
+    if number == 120 and not re.search(r"^There were \d+[/⁄]\d+ .+ Then \d+ .+ and \d+ .+ arrived, making \d+ in all\.", after_review):
+        return "State the original fraction and both changes leading to the new total."
+    if number == 139 and "use substitution to solve" not in page["instruction"].lower():
+        return "Require substitution on the front."
+    if number == 140:
+        amounts = [value for _, value in quantities(after_review)]
+        if len(amounts) != 6 or amounts[0] * amounts[4] == amounts[1] * amounts[3]:
+            return "Give two independent mixtures so either solving method determines both weights."
+        if not re.search(r"substitution or (?:remove a letter|eliminat)", page["instruction"], re.I):
+            return "Name both solving methods on the back."
+    return None
 
 
 def story(item):
@@ -602,6 +651,10 @@ def report_for(atlas, approvals, ladder, evidence):
             finding("R2", page, "approved title", page["title"], approved, "Use the Unica-approved Level 8 title.")
         proof = face_evidence.get(f"{region}:{number}", {})
         solution = page["solution"]
+        relational_issue = relational_ladder_issue(page) if number in RELATIONAL_STORY_PAGES else None
+        if relational_issue:
+            finding("R2", page, "system story ladder method", [item["prompt"] for item in items], metadata.get("step") if metadata else None,
+                    relational_issue)
         first = front_by_sheet.get((region, page["sheet"]))
         if number == 341 and not factoring_solution_matches(page):
             finding("R2", page, "worked models for both factoring tasks", solution, "A fixed example for each task",
@@ -800,6 +853,8 @@ def report_for(atlas, approvals, ladder, evidence):
                 if result is False:
                     finding(rule, page, requirement, proof.get("example", proof.get("details")), None, "The recorded evidence check failed.")
                 elif result is not True:
+                    if rule == "R2" and requirement == "skillMatchesLadder" and number in RELATIONAL_STORY_PAGES and not relational_issue:
+                        continue
                     if rule == "R2" and requirement == "skillMatchesLadder" and number in MIXTURE_PAGES and (
                         items and all(not mixture_problem(number, item) for item in items)
                     ):

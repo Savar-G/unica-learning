@@ -12,6 +12,7 @@ interface Story {
   rows: [Equation, Equation];
   grams?: true;
   percent?: true;
+  removed?: Pair;
   writtenRows?: [string, string];
 }
 interface Question { prompt: string }
@@ -21,17 +22,25 @@ const label = String.raw`([a-z]+(?: [a-z]+){0,2})`;
 const number = String.raw`([1-9]\d{0,2})`;
 const mixtures = new RegExp(String.raw`^${number} ${label} and ${number} of the ${label} weigh ${number} g\. ${number} of the \2 and ${number} \4 weigh ${number} g\. (?:Find each item\x27s weight\.|Write an equation for each mix\. Find the weight of each kind in grams\.)$`);
 const differences = new RegExp(String.raw`^There are ${number} ${label} and ${label} altogether\. There are ${number} more \2 than \3\. How many are there of each kind\?$`);
+const paired = new RegExp(String.raw`^There are ${number} ${label} and ${label} in all\. After pairing one of each, ${number} \2 remain\. Find the counts\.$`);
+const donation = new RegExp(String.raw`^There are ${number} ${label} and ${label} in all\. After donating ${number} \2, the counts match\. Find the original counts\.$`);
 const containers = new RegExp(String.raw`^A ${label} and its ${label} weigh ${number} grams\. After one (half|third|quarter) of the \2 is used, the \1 and the rest weigh ${number} grams\. Find the weights of the \1 and all the \2 before any was used\.$`);
 const percentages = new RegExp(String.raw`^A club has ${number} ${label} and ${label}\. It donates ${number}% of the \2 and ${number}% of the \3, for ${number} items\. How many of each kind did it have before the donation\?$`);
 const changes = new RegExp(String.raw`^A stall sold ${number} ${label} and ${label} last year\. Sales of \2 rose ${number}% and sales of \3 fell ${number}%\. It sold ${number} this year\. (?:Find last year\x27s counts\.|How many of each did the stall sell last year\?)$`);
 const denominatorOf = { half: 2, third: 3, quarter: 4 } as const;
 
 const movement = new RegExp(String.raw`^The ${label} and ${label} held ${number} items altogether\. Move ${number} from the \1 to the \2 and their counts match\. Find the original counts\.$`);
+const removals = new RegExp(String.raw`^The ${label} and ${label} held ${number} items in all\. Remove ${number} from the \1 and ${number} from the \2\. The counts match\. Find the original counts\.$`);
+const doubling = new RegExp(String.raw`^The ${label} and ${label} held ${number} items in all\. Add ${number} to the \1 and it holds twice as many as the \2\. Find the original counts\.$`);
 const money = String.raw`\$([1-9]\d{0,2}\.\d\d)`;
 const pricing = new RegExp(String.raw`^Two orders had the same counts of ${label} and ${label}\. One cost ${money} at ${money} and ${money} each\. The other cost ${money} at ${money} and ${money} each\. Find the counts\.$`);
 const simpleRatio = new RegExp(String.raw`^There are ${number} ${label} and ${label} in all\. There are ([1-9])/([2-9]) as many \2 as \3\. Find the counts\.$`);
+const equalGroups = new RegExp(String.raw`^There are ${number} ${label} and ${label} in all\. Divide the \3 into ([2-9]) equal groups\. The number of \2 matches one group\. Find the counts\.$`);
+const ratioPairs = new RegExp(String.raw`^There are ${number} ${label} and ${label} in all\. For every ([2-8]) \2 there are ([3-9]) \3\. Find the counts\.$`);
 const deliveredRatio = new RegExp(String.raw`^There were ([1-9])/([2-9]) as many ${label} as ${label}\. Then ${number} \3 and ${number} \4 arrived, making ${number} in all\. Find the original counts\.$`);
 const affine = new RegExp(String.raw`^There are ${number} ${label} and ${label} altogether\. The number of \2 is ([2-9]) times the number of \3, plus ${number}\. Find the counts\.$`);
+const extras = new RegExp(String.raw`^There are ${number} ${label} and ${label} in all\. Put ([2-9]) \2 with each of the \3\. This leaves ${number} \2\. Find the counts\.$`);
+const shortfall = new RegExp(String.raw`^There are ${number} ${label} and ${label} in all\. To put ([2-9]) \2 in each of the \3, you need ${number} more \2\. Find the counts by substitution\.$`);
 const cents = (price: string) => Number(price.replace(".", ""));
 
 function relationalStory(prompt: string): Story | null {
@@ -41,13 +50,28 @@ function relationalStory(prompt: string): Story | null {
     return { names: [first, second], rows: [[1, 1, Number(total)], [1, -1, 2 * Number(movedItems)]],
       writtenRows: [`x + y = ${total}`, `x - ${movedItems} = y + ${movedItems}`] };
   }
+  const removed = removals.exec(prompt);
+  if (removed) {
+    const [, first, second, total, left, right] = removed;
+    if (left === right) return null;
+    return { names: [first, second], rows: [[1, 1, Number(total)], [1, -1, Number(left) - Number(right)]],
+      writtenRows: [`x + y = ${total}`, `x - ${left} = y - ${right}`], removed: [Number(left), Number(right)] };
+  }
+  const doubled = doubling.exec(prompt);
+  if (doubled) {
+    const [, first, second, total, added] = doubled;
+    return { names: [first, second], rows: [[1, 1, Number(total)], [1, -2, -Number(added)]],
+      writtenRows: [`x + y = ${total}`, `x + ${added} = 2y`] };
+  }
   const prices = pricing.exec(prompt);
   if (prices) {
     const [, first, second, total, a, b, other, c, d] = prices;
     return { names: [first, second], rows: [[cents(a), cents(b), cents(total)], [cents(c), cents(d), cents(other)]],
       writtenRows: [`${a}x + ${b}y = ${total}`, `${c}x + ${d}y = ${other}`] };
   }
-  const simple = simpleRatio.exec(prompt);
+  const grouped = equalGroups.exec(prompt);
+  const simple = simpleRatio.exec(prompt) ?? ratioPairs.exec(prompt) ??
+    (grouped && [grouped[0], grouped[1], grouped[2], grouped[3], "1", grouped[4]]);
   if (simple) {
     const [, total, first, second, a, b] = simple;
     if (Number(a) >= Number(b)) return null;
@@ -61,11 +85,12 @@ function relationalStory(prompt: string): Story | null {
     return { names: [first, second], rows: [[1, 1, Number(total) - Number(extraX) - Number(extraY)], [Number(b), -Number(a), 0]],
       writtenRows: [`x + y + ${extraX} + ${extraY} = ${total}`, `x = ${a}/${b} × y`] };
   }
-  const substituted = affine.exec(prompt);
+  const fewer = shortfall.exec(prompt);
+  const substituted = fewer ?? extras.exec(prompt) ?? affine.exec(prompt);
   if (!substituted) return null;
   const [, total, first, second, multiplier, extra] = substituted;
-  return { names: [first, second], rows: [[1, 1, Number(total)], [1, -Number(multiplier), Number(extra)]],
-    writtenRows: [`x + y = ${total}`, `x = ${multiplier}y + ${extra}`] };
+  return { names: [first, second], rows: [[1, 1, Number(total)], [1, -Number(multiplier), Number(extra) * (fewer ? -1 : 1)]],
+    writtenRows: [`x + y = ${total}`, `x = ${multiplier}y ${fewer ? "-" : "+"} ${extra}`] };
 }
 
 
@@ -79,7 +104,7 @@ function parse(prompt: string): Story | null {
   }
   const recovered = readPairedMixtures(prompt);
   if (recovered) return { ...recovered, grams: true };
-  const difference = differences.exec(prompt);
+  const difference = differences.exec(prompt) ?? paired.exec(prompt) ?? donation.exec(prompt);
   if (difference) {
     const [, total, first, second, extra] = difference;
     return { names: [first, second], rows: [[1, 1, Number(total)], [1, -1, Number(extra)]] };
@@ -104,6 +129,7 @@ function valid(story: Story, values: Pair) {
   return story.names[0] !== story.names[1] &&
     story.names.every(name => name.length + (story.grams ? 4 : 0) <= 24) &&
     values.every(value => Number.isInteger(value) && value > 0 && value <= 999) &&
+    (!story.removed || values.every((value, i) => value > story.removed![i])) &&
     (!story.percent || values.every((value, i) => (value * story.rows[1][i]) % 100 === 0));
 }
 

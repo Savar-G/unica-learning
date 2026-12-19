@@ -128,6 +128,27 @@ class RulingTests(unittest.TestCase):
         self.assertIsNone(gate.recovered_weight("Mix C weighs 3 g more than mix A.", "C", 20, [2, 3, 4], [3, 3, 4]))
         self.assertEqual(gate.recovered_weight("Mix C weighs 3 g more than mix A.", "C", 20, [2, 3, 4], [3, 2, 4]), 23)
 
+    def test_relational_story_ladder_requires_review_first_and_matched_subtraction(self):
+        review = item("There are 19 novels and journals in all. After donating 5 novels, the counts match. Find the original counts.",
+                      shape="word.two-equations")
+        practice = item("4 wooden cubes and 3 of the rubber cubes weigh 40 g. 5 of the wooden cubes and 3 rubber cubes weigh 47 g. Find each item's weight.",
+                        shape="word.two-equations")
+        page = {"page": 60, "items": [review, practice]}
+        self.assertIsNone(gate.relational_ladder_issue(page))
+        page["items"].reverse()
+        self.assertIn("earlier case", gate.relational_ladder_issue(page))
+        page["items"].reverse()
+        practice["prompt"] = practice["prompt"].replace("3 rubber", "2 rubber")
+        self.assertIn("matched quantity", gate.relational_ladder_issue(page))
+
+    def test_separate_removals_and_transfers_are_different_templates(self):
+        removal = item("The wood tray and steel tray held 26 items in all. Remove 6 from the wood tray and 4 from the steel tray. The counts match. Find the original counts.",
+                       shape="word.two-equations")
+        transfer = item("The red bin and blue bin held 14 items altogether. Move 2 from the red bin to the blue bin and their counts match. Find the original counts.",
+                        shape="word.two-equations")
+        self.assertIsNone(gate.relational_ladder_issue({"page": 99, "items": [transfer, removal]}))
+        self.assertIsNotNone(gate.relational_ladder_issue({"page": 99, "items": [transfer, transfer]}))
+
     def test_mixed_story_direction_requires_each_question_to_name_its_task(self):
         direction = "Read each problem. Show your work."
         about_counts = item("How many of each are there?", shape="word.count-and-total")

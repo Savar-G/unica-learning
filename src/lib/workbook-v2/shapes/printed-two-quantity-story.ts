@@ -44,12 +44,37 @@ const counting: readonly CountStory[] = [
     facts: ([n, more]) => ({ balances: [total(n), (x, y) => x - y - more] }),
   },
   {
+    printed: (a, b) => String.raw`There are ${count} ${a} and ${b} in all\. After pairing one of each, ${count} ${a} remain\. Find the counts\.`,
+    facts: ([n, remain]) => ({ balances: [total(n), (x, y) => (x - remain) - y] }),
+  },
+  {
+    printed: (a, b) => String.raw`There are ${count} ${a} and ${b} in all\. After donating ${count} ${a}, the counts match\. Find the original counts\.`,
+    facts: ([n, donated]) => ({ balances: [total(n), (x, y) => (x - donated) - y] }),
+  },
+  {
     printed: (a, b) => String.raw`The ${a} and ${b} held ${count} items altogether\. Move ${count} from the ${a} to the ${b} and their counts match\. Find the original counts\.`,
     facts: ([n, moved]) => ({ balances: [total(n), (x, y) => (x - moved) - (y + moved)] }),
   },
   {
+    printed: (a, b) => String.raw`The ${a} and ${b} held ${count} items in all\. Remove ${count} from the ${a} and ${count} from the ${b}\. The counts match\. Find the original counts\.`,
+    facts: ([n, left, right]) => left !== right
+      ? { balances: [total(n), (x, y) => (x - left) - (y - right)], valid: (x, y) => x > left && y > right } : null,
+  },
+  {
+    printed: (a, b) => String.raw`The ${a} and ${b} held ${count} items in all\. Add ${count} to the ${a} and it holds twice as many as the ${b}\. Find the original counts\.`,
+    facts: ([n, added]) => ({ balances: [total(n), (x, y) => x + added - 2 * y] }),
+  },
+  {
     printed: (a, b) => String.raw`There are ${count} ${a} and ${b} in all\. There are ([1-9])/([2-9]) as many ${a} as ${b}\. Find the counts\.`,
     facts: ([n, part, whole]) => part < whole ? { balances: [total(n), (x, y) => whole * x - part * y] } : null,
+  },
+  {
+    printed: (a, b) => String.raw`There are ${count} ${a} and ${b} in all\. Divide the ${b} into ([2-9]) equal groups\. The number of ${a} matches one group\. Find the counts\.`,
+    facts: ([n, groups]) => ({ balances: [total(n), (x, y) => x - y / groups] }),
+  },
+  {
+    printed: (a, b) => String.raw`There are ${count} ${a} and ${b} in all\. For every ([2-8]) ${a} there are ([3-9]) ${b}\. Find the counts\.`,
+    facts: ([n, first, second]) => first < second ? { balances: [total(n), (x, y) => second * x - first * y] } : null,
   },
   {
     printed: (a, b) => String.raw`There were ([1-9])/([2-9]) as many ${a} as ${b}\. Then ${count} ${a} and ${count} ${b} arrived, making ${count} in all\. Find the original counts\.`,
@@ -59,6 +84,14 @@ const counting: readonly CountStory[] = [
   {
     printed: (a, b) => String.raw`There are ${count} ${a} and ${b} altogether\. The number of ${a} is ([2-9]) times the number of ${b}, plus ${count}\. Find the counts\.`,
     facts: ([n, multiple, extra]) => ({ balances: [total(n), (x, y) => x - (multiple * y + extra)] }),
+  },
+  {
+    printed: (a, b) => String.raw`There are ${count} ${a} and ${b} in all\. Put ([2-9]) ${a} with each of the ${b}\. This leaves ${count} ${a}\. Find the counts\.`,
+    facts: ([n, multiple, extra]) => ({ balances: [total(n), (x, y) => x - multiple * y - extra] }),
+  },
+  {
+    printed: (a, b) => String.raw`There are ${count} ${a} and ${b} in all\. To put ([2-9]) ${a} in each of the ${b}, you need ${count} more ${a}\. Find the counts by substitution\.`,
+    facts: ([n, multiple, needed]) => ({ balances: [total(n), (x, y) => x + needed - multiple * y] }),
   },
   {
     printed: (a, b) => String.raw`Two orders had the same counts of ${a} and ${b}\. One cost ${price} at ${price} and ${price} each\. The other cost ${price} at ${price} and ${price} each\. Find the counts\.`,
