@@ -10,7 +10,7 @@ import * as example from "./example-shapes";
 import { addItem, addQuestions, addRegistration, addShape, lessRegistration, lessShape, BY_HAND, type AddLimits, type AddQuestion, type LessLimits, type LessQuestion } from "./example-shapes";
 import { sampleBook } from "./shape-book";
 import { FitChecks, formed } from "./shape-fit";
-import { shapeFingerprint } from "./shape-fingerprints";
+import { readShapeFingerprints, shapeFingerprint } from "./shape-fingerprints";
 import { CHECKS, checkShape, checkShapes, hasExplicitUnitCoefficient, runChecks, SEEDS, type Check, type HarnessOptions, type ShapeReport } from "./shape-harness";
 import { neverLimit, onlyLimit, rangeLimit, registryProblems, step, wholeAnswer, type LargeSpace, type Limits, type Rows, type ShapeRegistration } from "./shape-registration";
 import { readStep } from "./steps-evaluator";
@@ -305,7 +305,7 @@ const REFUSED: readonly Refused[] = [
   ] as [string, NonNullable<Fact["swapped"]>, RegExp][]).map(([fault, swapped, message]): Refused => ["swapped", fault, () => ({ shape: fact({ swapped }) }), message]),
   ["list", "two questions of one list that are said to be the same", () => ({ shape: fact({ identity: ({ a, b }) => (a === 0 ? a : { a, b }) }) }), /the list of .* has two questions with one identity/],
   ["swapped", "a swapped form with the same answer, where it must have another", () => ({ shape: fact(), registration: { swapChangesAnswer: true } }), /has the answer .* and the question/],
-  ["swapped", "a swapped form with another answer, where it must have the same", () => ({ shape: divFact as Shape, registration: { swapChangesAnswer: undefined }, options: { templates: DIVISION } }), /has the answer .* and the question/],
+  ["swapped", "a swapped form with another answer, where it must have the same", () => ({ shape: divFact as Shape, registration: { swapChangesAnswer: undefined }, options: { templates: DIVISION, fingerprints: readShapeFingerprints() } }), /has the answer .* and the question/],
   ["swapped", "swapped forms that the registration does not know", () => ({ shape: fact(), registration: { swapped: undefined } }), /the shape has swapped forms and the registration says the other/],
   ["steps-marks", "a stack that is said to be worked in lines", () => ({ shape: add(), registration: { working: "lines" } }), /a column stack must be worked in columns/],
   ["steps-marks", "a stack that is said to be worked as a division", () => ({ shape: add(), registration: { working: "division" } }), /a column stack must be worked in columns/],
