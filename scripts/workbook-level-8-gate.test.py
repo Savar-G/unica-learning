@@ -154,6 +154,23 @@ class RulingTests(unittest.TestCase):
         face["items"] = [choose_z, choose_z]
         self.assertIn("coefficient matching", gate.triple_ladder_issue(face))
 
+    def test_larger_triples_require_exactly_two_equation_multiplications(self):
+        two = item("8x-5y+6z=29;3x-2y+3z=13;2x-3y+2z=7", shape="system.linear")
+        one = item("8x-5y+6z=29;3x-2y+3z=13;2x-3y+6z=19", shape="system.linear")
+        three = item("8x-5y+7z=32;3x-2y+3z=13;2x-3y+2z=7", shape="system.linear")
+        solution = ["Solution", "Multiply (2) by 2", "Multiply (3) by 3", "Subtract (1) from (2)", "Subtract (1) from (3)"]
+        face = {"page": 155, "items": [two], "solution": solution, "fixedSolution": True,
+                "solutionProblem": two}
+        self.assertIsNone(gate.triple_ladder_issue(face))
+        self.assertIsNone(gate.first_teaching_model_issue(face))
+        for substitute in (one, three):
+            face["items"] = [substitute]
+            self.assertIn("coefficient matching", gate.triple_ladder_issue(face))
+            self.assertIn("first new procedure", gate.first_teaching_model_issue(face))
+        face["items"] = [two]
+        solution.remove("Multiply (3) by 3")
+        self.assertIn("fixed Solution", gate.triple_ladder_issue(face))
+
     def test_single_fraction_change_has_six_labelled_fields_and_no_second_solution(self):
         comparison = item("2x+2y=-2;x-y+z=-5;2y+z=6", shape="system.linear")
         comparison["question"]["guide"] = "adjust-triple-both"

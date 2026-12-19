@@ -357,7 +357,7 @@ GEOMETRY_STORY_PAGES = {
 
 FIRST_TEACHING_MODELS = frozenset((
     5, 7, 13, 15, 17, 27, 29, 31, 47, 55, 67, 79, 85, 87, 99, 105, 107, 109, 119, 125, 127, 129, 139,
-    145, 153, 157, 165, 167, 177, 179, 189, 193, 205, 209, 211, 213, 285, 287, 289, 291, 293, 295,
+    145, 153, 155, 157, 165, 167, 177, 179, 189, 193, 205, 209, 211, 213, 285, 287, 289, 291, 293, 295,
     223, 225, 227, 231, 233, 235, 245, 247, 251, 253,
     315, 325, 327, 329, 331, 333, 345, 347, 353, 355, 359, 363, 365, 369, 371, 373,
     385, 387, 389, 391, 393, 395,
@@ -865,6 +865,7 @@ TRIPLE_TEACHING_STEPS = {
     141: ("Eliminate z (2", "Eliminate z (3", "Substitute:"),
     145: ("Multiply (1)", "Subtract (1) from (2)", "Subtract (1) from (3)"),
     153: ("Collect (1)", "Collect (2)", "Collect (3)"),
+    155: ("Multiply (2) by", "Multiply (3) by", "Subtract (1) from (2)", "Subtract (1) from (3)"),
     157: ("Substitute in (2)", "Substitute in (3)", "giving"),
     161: ("Keep (1)", "Subtract (2) from (3)", "Substitute: z"),
     165: ("Keep (2)", "Substitute in (3)"),
@@ -940,9 +941,9 @@ def triple_features(item):
             forms.add("negative-short")
         if "fractions" in forms:
             forms.add("fraction-short")
-    if not matches and all(len(row) == 3 for row in matrix) and max(abs(value) for row in matrix for value in row.values()) >= 8:
-        if any(gcd(abs(matrix[a][name]), abs(matrix[b][name])) < min(abs(matrix[a][name]), abs(matrix[b][name]))
-               for a, b in combinations(range(3), 2) for name in "xyz"):
+    if all(len(row) == 3 for row in matrix) and max(abs(value) for row in matrix for value in row.values()) >= 8:
+        scale_counts = [sum(factor > 1 for factor in factors) for factors in factors_by_name.values()]
+        if min(scale_counts) == 2:
             forms.add("larger-and-scale")
     return forms, method
 
@@ -1540,7 +1541,7 @@ def first_teaching_model_issue(page):
     models = solution_problems(page)
     if not practice or not models or not page.get("fixedSolution") or "Solution" not in page["solution"]:
         return "The first teaching front needs a fixed worked Solution."
-    if page.get("page") in (167, 177):
+    if page.get("page") in (155, 167, 177):
         method = TRIPLE_STEPS[page["page"]]
         matching_skill = all(method in triple_features(item)[0] for item in (models[0], practice[0]))
     elif page.get("page") in (125, 127, 129):
