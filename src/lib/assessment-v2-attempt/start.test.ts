@@ -340,6 +340,11 @@ it("pins the approved Level 2 bank for fresh starts and preserves a saved v1 att
   if (!old.ok || old.status !== "in_progress") throw new Error("Expected a saved Level 2 v1 pin");
   const pinned = await ladder();
   expect(store.attempts.get(old.attemptId)?.ladderVersions).toEqual(pinned.versions);
+  const answered = await submitAttemptAnswer({
+    ...deps, attemptId: old.attemptId, parentId: PARENT, questionId: old.question.question.id, boxes: ["99999"], timeMs: 9000,
+  });
+  if (!answered.ok || answered.view.status !== "in_progress") throw new Error("Expected the next saved v1 question");
+  const nextBeforeCutover = answered.view.question;
   const frozen = await freezeV2();
   const candidate = await ladder();
   const approved = `${frozen.snapshotId}:${frozen.hash}`;
@@ -359,7 +364,7 @@ it("pins the approved Level 2 bank for fresh starts and preserves a saved v1 att
   }
   vi.stubEnv("ASSESSMENT_V2_LEVEL_2_E2_SNAPSHOT", approved);
   expect(await startParentAttemptV2({ ...deps, parentId: PARENT, childId })).toMatchObject({
-    attemptId: old.attemptId, resumed: true, question: old.question,
+    attemptId: old.attemptId, resumed: true, question: nextBeforeCutover,
   });
 
   const guest = await startAnonymousAttempt({ ...deps, grade: 3 });
@@ -368,7 +373,7 @@ it("pins the approved Level 2 bank for fresh starts and preserves a saved v1 att
     ladderVersions: candidate.versions, rules: { level2AddingGap: "e2" }, rulesVersion: expect.stringMatching(/\/e2\/levels-2-3$/),
   });
 
-  let question = old.question;
+  let question = nextBeforeCutover;
   for (;;) {
     const key = pinned.answers[question.question.id];
     const submitted = await submitAttemptAnswer({

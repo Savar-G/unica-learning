@@ -1698,6 +1698,9 @@ describe("Level 2 adding check at the early Level 3 boundary", () => {
     const child = withTopics({ "2-8": false, "2-9": false, "2-10": false }, knows(0));
     const full = take(child);
     const first = full.asked.findIndex(({ topicId }) => topicId === "2-10");
+    expect(take(child, { ...rules, safetyNetQuestions: first })).toEqual(
+      take(child, { ...legacy, safetyNetQuestions: first }),
+    );
     for (const [cap, expected, checks] of [[first + 1, "3-1", 2], [first + 4, "2-10", 4], [first + 6, "2-10", 4]] as const) {
       const checked = take(child, { ...rules, safetyNetQuestions: cap });
       expect(timesAsked(checked.asked, "2-10")).toBe(checks);
