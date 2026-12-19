@@ -571,6 +571,85 @@ class RulingTests(unittest.TestCase):
         self.assertEqual(found["observedFaces"], 0)
         self.assertGreaterEqual(len(found["omissions"]["bundle"]), 800)
 
+    def test_each_procedure_needs_a_fixed_solution_where_it_first_appears(self):
+        def system(prompt, values, row="a-practice-01-1"):
+            question = item(prompt, shape="system.linear")
+            question["answer"] = [{"name": name, "kind": "fraction", "value": value} for name, value in zip("xyz", values)]
+            question["rowId"] = row
+            return question
+        def face(number, items, solution=None):
+            page = {"region": "CA", "page": number, "side": "front" if number % 2 else "back",
+                    "instruction": "Solve each system.", "items": items, "solution": [], "solutionProblems": []}
+            if solution:
+                page.update(solution=["Solution", solution["prompt"]], solutionProblems=[solution], fixedSolution=True)
+            return page
+        taught = system("x+2y+3z=14;2x+3y+3z=17;4x+y+3z=15", ["1", "2", "3"])
+        matched = system("x+2y+3z=20;2x+3y+3z=27;4x+y+3z=19", ["2", "3", "4"])
+        scaled = system("x+3y+2z=11;3x-3y+6z=21;4x+2y+6z=28", ["2", "1", "3"])
+        faces = {("CA", 141): face(141, [matched], taught), ("CA", 143): face(143, [matched]),
+                 ("CA", 145): face(145, [scaled])}
+        self.assertEqual(gate.solution_coverage_issue(faces[("CA", 143)], faces), (None, {"remove one letter from two pairs": 141}))
+        issue, _ = gate.solution_coverage_issue(faces[("CA", 145)], faces)
+        self.assertIn("'multiply before removing a letter' without a fixed Solution", issue)
+        faces[("CA", 145)] = face(145, [scaled], scaled)
+        self.assertIsNone(gate.solution_coverage_issue(faces[("CA", 145)], faces)[0])
+        expansion = item("(x+1)(x+2)", "x^2+3x+2", "poly.expand-product", "simplified-expression")
+        expansion["question"] = {"product": "(x+1)(x+2)"}
+        faces[("CA", 147)] = face(147, [scaled], expansion)
+        self.assertIn("different procedure", gate.solution_coverage_issue(faces[("CA", 147)], faces)[0])
+        story = item("Two baskets hold 44 ribbons in all. Moving 7 ribbons makes the counts match.", shape="story")
+        story["question"] = {"slots": [{"name": "total"}, {"name": "moved"}]}
+        self.assertIn("'story: transfer'", gate.solution_coverage_issue(face(197, [story]), faces)[0])
+
+    def test_later_sheets_must_climb_from_the_previous_step(self):
+        def system(prompt, values, row):
+            question = item(prompt, shape="system.linear")
+            question["answer"] = [{"name": name, "kind": "fraction", "value": value} for name, value in zip("xyz", values)]
+            question["rowId"] = row
+            question["question"] = {"equations": prompt.split(";")}
+            return question
+        def face(number, items, solution=None):
+            return {"region": "CA", "page": number, "side": "front" if number % 2 else "back", "instruction": "Solve.",
+                    "items": items, "solution": ["Solution"] if solution else [], "solutionProblems": [solution] if solution else [],
+                    "fixedSolution": bool(solution)}
+        ladder = {number: {"sheet": (number - 141) // 2 + 1, "step": ""} for number in range(141, 161)}
+        positive = system("x+3y+2z=24;3x-4y+6z=46;4x+2y+6z=66", ["8", "2", "5"], "a-practice-03-1")
+        negative = system("2x+3y+4z=17;-x+3y+2z=12;4x+3y+z=3", ["-1", "1", "4"], "a-practice-04-1")
+        early_negative = system("x+3y+2z=4;3x-4y+6z=51;4x+2y+6z=30", ["-3", "-3", "8"], "a-practice-03-1")
+        review = system("4x+y+2z=44;3x+3y+2z=41;x+2y+2z=25", ["7", "2", "7"], "b-review-02-1")
+        faces = {("CA", 145): face(145, [positive]), ("CA", 146): face(146, [review, positive]),
+                 ("CA", 147): face(147, [negative]), ("CA", 148): face(148, [review, negative])}
+        issue, proof = gate.progression_issue(faces[("CA", 147)], faces, ladder)
+        self.assertIsNone(issue)
+        self.assertEqual(proof, {"kind": "new form", "form": "negative"})
+        faces[("CA", 145)] = face(145, [early_negative])
+        self.assertEqual(gate.progression_issue(faces[("CA", 147)], faces, ladder)[1]["kind"], "form on every row")
+        faces[("CA", 146)] = face(146, [review, early_negative])
+        self.assertIn("already practises negative", gate.progression_issue(faces[("CA", 147)], faces, ladder)[0])
+        faces[("CA", 148)] = face(148, [review, negative], negative)
+        self.assertIn("without a worked panel", gate.progression_issue(faces[("CA", 148)], faces, ladder)[0])
+        mix = {("CA", 173): face(173, [positive, positive])}
+        mix_ladder = {173: {"sheet": 7, "step": ""}, 161: {"sheet": 1}}
+        self.assertIn("at least two earlier steps", gate.progression_issue(mix[("CA", 173)], {**faces, **mix, ("CA", 171): face(171, [positive])}, mix_ladder)[0])
+
+    def test_repeated_steps_need_larger_values(self):
+        def transfer(total, row):
+            story = item(f"There are {total} pens. There are 4 more red pens than blue pens. How many red pens are there?",
+                         shape="word.two-equations")
+            story["rowId"] = row
+            return story
+        def face(number, items):
+            return {"region": "CA", "page": number, "side": "front" if number % 2 else "back", "instruction": "Solve.",
+                    "items": items, "solution": [], "solutionProblems": []}
+        ladder = {number: {"sheet": (number - 201) // 2 + 1, "step": ""} for number in range(201, 221)}
+        faces = {("CA", 205): face(205, [transfer(40, "a")]), ("CA", 206): face(206, [transfer(30, "r"), transfer(44, "b")]),
+                 ("CA", 207): face(207, [transfer(90, "a")])}
+        issue, proof = gate.progression_issue(faces[("CA", 207)], faces, ladder)
+        self.assertIsNone(issue)
+        self.assertEqual(proof["kind"], "larger values")
+        faces[("CA", 207)] = face(207, [transfer(42, "a")])
+        self.assertIn("larger values", gate.progression_issue(faces[("CA", 207)], faces, ladder)[0])
+
     def test_face_rules_flag_negative_controls(self):
         a = item("1/2 + 9")
         b = item("0.50 + 4")

@@ -29,7 +29,9 @@ Check all 400 faces per locale against the approved ladder and their rendered ev
 
 Keep fraction common denominators and written fraction answer denominators at 60 or less. Simplify answers. Use terminating decimals in stories and at most three decimal places unless the ladder step is about thousandths. Algebra uses integer coefficient magnitudes and fractional coefficient denominators of at most 12. Numeric algebra solutions are integers or fractions with denominators of at most 12. Systems have integer solutions unless the matching practice or review step explicitly calls for fractional answers.
 
-The first two sheets of a topic stay within the size of its fixed Solution, then the topic progresses along the ladder. Record each larger-value row and its observed bounds. Page 170 presents a single comparison with separate answer fields for both systems.
+The first two sheets of a topic stay within the size of its fixed Solution, then the topic progresses along the ladder. Record each larger-value row and its observed bounds.
+
+Every question names the written procedures it needs from its own content, not its page number. Each procedure must appear in a fixed Solution on its sheet's front or an earlier front of the level. A fixed Solution must show a procedure that its practice uses. From sheet 3, each side must climb from the previous step of its topic. The step adds a new form, makes a form appear on every row, removes a guide, adds a procedure, or combines at least two earlier steps. A repeated or small-number step must use larger values. Backs practise without a worked panel. Each earlier review row at the top of a back is listed as an explicit exception. Page 170 presents a single comparison with separate answer fields for both systems.
 
 Pages 281 and 282 each have three scored square-of-a-sum questions. Page 281 shows the fixed small-coefficient Solution. Page 282 starts with the short recall and has no worked panel. Treat a change of letters or the order of the terms as the same square across the two faces. The Level 8 page pace and marking threshold still apply.
 

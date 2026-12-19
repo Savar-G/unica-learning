@@ -2096,6 +2096,414 @@ def observe_book_question(page, current_sheet, last_seen, item, label):
         yield "repeat", label, previous[1:]
 
 
+LADDER_FAMILIES = (
+    ("early", EARLY_REVIEW_STEPS), ("elimination", ELIMINATION_STEPS), ("pair", PAIR_TRANSFORMATIONS),
+    ("triple", TRIPLE_STEPS), ("story-equation", EQUATION_AND_STORY_STEPS), ("monomial", MONOMIAL_STEPS),
+    ("expansion", POLYNOMIAL_EXPANSION_STEPS), ("factoring", FACTORING_STEPS),
+    ("non-monic", NONMONIC_FACTORING_STEPS), ("bracket", BRACKET_FACTORING_STEPS),
+)
+STORY_SHEETS = frozenset((*RELATIONAL_STORY_PAGES, *GEOMETRY_STORY_PAGES, *MIXTURE_PAGES))
+SQUARE_OF_A_SUM_PAGES = (281, 282)
+MIXED_STEPS = frozenset((
+    ("early", "mixed terms"), ("early", "mixed fraction equations"), ("elimination", "choose-y"),
+    ("elimination", "negative-mix"), ("elimination", "other-letters"), ("elimination", "choose-letter"),
+    ("elimination", "mix-scaling"), ("pair", "rearrange-decimal-fraction-mix"), ("pair", "fraction-form-mix"),
+    ("pair", "choose-method"), ("pair", "choose-method-mix"), ("triple", "mix"), ("monomial", "mix products and powers"),
+    ("monomial", "mix expanding and dividing"), ("expansion", "mix products"), ("expansion", "mix identities"),
+    ("factoring", "topic factor mix"), ("factoring", "difference and trinomial mix"), ("non-monic", "non-monic mix"),
+    ("bracket", "repeated bracket mix"), ("bracket", "bracket substitution mix"),
+))
+SMALL_VALUE_STEP = re.compile(r"\bsmall (?:numbers|multipliers|coefficients)\b", re.I)
+LARGER_VALUE_STEP = re.compile(r"\b(?:larger|bigger) (?:numbers|coefficients|values)\b", re.I)
+STORY_GROUPS = {
+    "word.two-equations": "two equations from a story", "word.count-and-total": "two equations from a story",
+    "word.three-quantities": "three equations from a story", "word.monomial-measure": "a measure from an expression",
+    "word.polynomial-measure": "a measure from an expression", "word.polynomial-quotient": "a measure from an expression",
+    "word.factored-measure": "a measure from an expression",
+}
+COLLECT_PROCEDURES = {
+    "fraction terms": "collect fraction coefficients", "inline brackets": "remove brackets after a sign",
+    "distribute and collect": "multiply out a bracket", "clear fractions and collect": "clear denominators",
+}
+PAIR_PROCEDURES = {
+    "rearrange": "collect into standard form", "rearrange-y": "collect into standard form",
+    "expand": "expand brackets in a system", "one-tenths": "clear decimals in a system",
+    "hundredths": "clear decimals in a system", "two-decimals-fraction-answer": "clear decimals in a system",
+    "one-fraction": "clear fractions in a system", "two-fractions": "clear fractions in a system",
+    "clear": "clear fractions in a system", "clear-negative": "clear fractions in a system",
+    "bracket-both": "clear fractions in a system", "bracket-and-coefficient": "clear fractions in a system",
+    "fraction-multiple": "clear a fractional multiple", "decimal-and-expand": "clear decimals in a system",
+}
+FACTOR_PROCEDURES = {
+    "common factor": "take out a common factor", "number and letter factor": "take out a common factor",
+    "three-term common factor": "take out a common factor", "common bracket": "take out a common bracket",
+    "complete square": "complete a square", "perfect square": "factor a perfect square",
+    "negative two-letter square": "factor a perfect square", "common factor then square": "factor a perfect square",
+    "difference of squares": "factor a difference of squares", "square coefficient": "factor a difference of squares",
+    "two-letter difference": "factor a difference of squares", "common factor then difference": "factor a difference of squares",
+    "monic product and sum": "factor by product and sum", "negative middle": "factor by product and sum",
+    "negative last": "factor by product and sum", "power difference": "factor a difference of fourth powers",
+    "missing middle": "find a missing middle coefficient", "started prime brackets": "complete prime factor brackets",
+    "unguided prime": "factor a prime leading coefficient", "several leading factor pairs": "try leading factor pairs",
+    "two-letter trinomial": "factor a two-letter trinomial", "common factor before trinomial": "take out a common factor",
+    "one squared bracket": "take out a common bracket", "bracket and letter": "take out a common bracket",
+    "bracket and common number": "take out a common bracket", "common bracket power": "take out a common bracket",
+    "simplify after bracket": "simplify after a common bracket", "opposite brackets": "reverse an opposite bracket",
+    "bracket and variable powers": "take out a bracket and variable powers", "factor after bracket": "factor again after a bracket",
+    "perfect bracket square": "factor a square of a bracket", "non-square bracket trinomial": "factor a bracket trinomial",
+    "simplify both factors": "simplify factors of a bracket trinomial", "difference with a bracket": "factor a bracket difference of squares",
+    "factor another square": "factor a difference of squares twice", "fourth powers": "factor a difference of fourth powers",
+}
+GENERIC_MONOMIAL_FORMS = {"monomial multiplication": "multiply different letters", "monomial power": "raise a monomial",
+                          "monomial division": "divide only powers", "expand": "distribute one monomial"}
+EXPANSION_IDENTITIES = ("square sum", "square difference", "scaled square", "nested square", "conjugates", "same-term product")
+
+
+def ladder_step(number):
+    """Return the method family and the required method of a face's practice rows."""
+    if number in STORY_SHEETS:
+        return "story", None
+    if number in SQUARE_OF_A_SUM_PAGES:
+        return "expansion", "square sum"
+    for name, steps in LADDER_FAMILIES:
+        if number in steps and isinstance(steps[number], tuple):
+            return name, steps[number][0]
+    front = number if number % 2 else number - 1
+    for name, steps in LADDER_FAMILIES:
+        if front in steps:
+            value = steps[front]
+            return name, value[0] if isinstance(value, tuple) else value
+    return None, None
+
+
+def method_tags(family, item):
+    """The fine ladder forms a question exhibits, measured from its content."""
+    if family == "early":
+        return {early_review_method(item)} - {None}
+    if family == "story-equation":
+        return {equation_and_story_method(item)} - {None}
+    if family == "elimination":
+        return {kind for kind in ELIMINATION_STEPS.values() if elimination_step_matches(kind, [item])}
+    if family == "pair":
+        return pair_forms(item)
+    if family == "triple":
+        return triple_features(item)[0]
+    if family == "monomial":
+        return monomial_forms(item)
+    if family == "expansion":
+        tags = {tag for tag in polynomial_expansion_forms(item) if isinstance(tag, str)}
+        return tags | ({"square sum"} if square_of_sum_form(item) else set())
+    if family == "factoring":
+        return factor_method_forms(item)
+    if family == "non-monic":
+        return nonmonic_forms(item)
+    if family == "bracket":
+        return bracket_factoring_forms(item)
+    if family == "story":
+        return {story_template(item)}
+    return set()
+
+
+def square_of_sum_form(item):
+    expression = (item.get("question") or {}).get("expression", "")
+    square = re.fullmatch(r"\(([^()]+)\)\^2", expression.replace(" ", ""))
+    return bool(item["shape"] == "poly.expand-identity" and square and len(signed_polynomial_terms(square[1])) == 2
+                and not signed_polynomial_terms(square[1])[1].startswith("-"))
+
+
+def system_rows(item):
+    rows = []
+    for equation in item["prompt"].replace("−", "-").replace(" ", "").split(";"):
+        if not re.fullmatch(r"-?(?:[1-9]\d?)?[a-z](?:[+-](?:[1-9]\d?)?[a-z])*=-?\d+", equation):
+            return None
+        terms = re.findall(r"([+-]?)(\d*)([a-z])", equation.split("=")[0])
+        if len({name for _, _, name in terms}) != len(terms):
+            return None
+        rows.append({name: (-1 if sign == "-" else 1) * int(value or "1") for sign, value, name in terms})
+    return rows
+
+
+def elimination_multipliers(rows):
+    """The fewest equations that must be multiplied before some letter can be removed."""
+    best = None
+    for name in sorted(set().union(*rows)):
+        values = [abs(row[name]) for row in rows if name in row]
+        if len(values) < 2:
+            continue
+        multiple = lcm(*values)
+        best = min(best if best is not None else 99, sum(multiple // value > 1 for value in values))
+    return best
+
+
+def procedures(item, instruction="", story_sheet=False):
+    """The written procedures a question requires, named independently of its page."""
+    shape = item["shape"]
+    prompt = item["prompt"].replace("−", "-")
+    question = item.get("question") if isinstance(item.get("question"), dict) else {}
+    if shape == "alg.collect-terms":
+        return {COLLECT_PROCEDURES.get(early_review_method(item), "collect like terms")}
+    if shape == "alg.column-binomial":
+        return {"collect in columns"}
+    if shape == "word.perimeter":
+        return {"perimeter from letter lengths"}
+    if shape == "alg.substitute-exact":
+        return {"substitute a value in brackets"} | ({"square a substituted value"} if re.search(r"\^2|²", prompt) else set())
+    if shape in ("eq.linear-exact", "eq.fraction"):
+        equation = question.get("equation", prompt)
+        left, _, right = equation.partition("=")
+        found = {"solve a linear equation"}
+        if re.search(r"[/⁄]", equation):
+            found.add("clear fractions in an equation")
+        if "x" in left and "x" in right:
+            found.add("collect x on one side")
+        if re.search(r"\d\s*\(", equation):
+            found.add("expand brackets first")
+        return found
+    if shape == "eq.literal":
+        method = equation_and_story_method(item)
+        found = {"rearrange a literal equation"}
+        if method == "literal divide":
+            found.add("clear fractions in an equation")
+        if method == "literal two steps":
+            found.add("undo two operations")
+        return found
+    if shape == "word.one-equation":
+        return {"number puzzle equation"} | ({"clear fractions in an equation"} if question.get("operation") == "divide" else set())
+    if shape == "word.sentence-equation":
+        method = equation_and_story_method(item)
+        if method == "literal sentence":
+            return {"rearrange a literal equation"}
+        return {"sentence to equation"} | ({"collect x on one side"} if method == "number on both sides" else set())
+    if shape in ("story", "word.expression", "word.reversed-digits", "word.two-speeds"):
+        method = equation_and_story_method(item)
+        return {"story: " + method} if method else set()
+    if shape in STORY_GROUPS:
+        method = equation_and_story_method(item) if shape in ("word.two-equations", "word.count-and-total") else None
+        return {"story: " + (method if method and not story_sheet else STORY_GROUPS[shape])}
+    if shape == "system.linear":
+        lines = prompt.replace(" ", "").split(";")
+        letters = set(re.findall(r"[a-z]", prompt))
+        guide = question.get("guide")
+        found = set()
+        if guide == "compare-triples":
+            found.add("compare scaled systems")
+        if guide == "adjust-triple-both":
+            found.add("compare an original and a changed system")
+        if len(lines) == 4:
+            found.add("add all four equations")
+            return found | ({"subtract equations in pairs"} if re.search(r"subtract", instruction, re.I) else set())
+        if len(lines) == 3:
+            found.add("remove one letter from two pairs")
+            if any(re.match(r"^[xyz]=.*[xyz]", line) for line in lines):
+                found.add("substitute an isolated letter")
+            if any(re.search(r"\d\(", line) for line in lines):
+                found.add("collect each equation first")
+            if any(len(set(re.findall(r"[xyz]", line))) == 2 for line in lines):
+                found.add("keep the shorter equation")
+            rows = system_rows(item)
+            if rows and elimination_multipliers(rows):
+                found.add("multiply before removing a letter")
+            return found
+        if re.search(r"both methods|elimination and substitution", instruction, re.I):
+            found.add("compare both solving methods")
+        substitution = re.search(r"substitut|put .+ into|use the equation that already gives", instruction, re.I)
+        isolated = any(re.match(r"^[xy]=.*[xy]", line) for line in lines) and not any(
+            re.fullmatch(r"[xy]=\(\d+/\d+\)[xy]", line) for line in lines)
+        if isolated:
+            found.add("substitute an isolated letter" if substitution else "collect into standard form")
+        elif substitution and not re.search(r"remove a letter|eliminat", instruction, re.I):
+            found.add("isolate a letter, then substitute")
+        found.update(PAIR_PROCEDURES[tag] for tag in pair_forms(item) if tag in PAIR_PROCEDURES)
+        if "fraction-multiple-and-bracket" in pair_forms(item):
+            found.update(("clear a fractional multiple", "clear fractions in a system"))
+        if "decimal-and-bracket" in pair_forms(item):
+            found.update(("clear decimals in a system", "clear fractions in a system"))
+        if "decimal-and-expand" in pair_forms(item):
+            found.add("expand brackets in a system")
+        rows = system_rows(item)
+        if rows and len(rows) == 2 and letters <= set("abcdefghijklmnopqrstuvw") | {"x", "y"}:
+            multipliers = elimination_multipliers(rows)
+            found.add(("remove a matched letter", "multiply one equation", "multiply both equations")[min(multipliers, 2)]
+                      if multipliers is not None else "remove a matched letter")
+        return found
+    if shape in ("alg.multiply-monomials", "alg.power-monomials", "alg.divide-monomials",
+                 "poly.distribute-monomial", "poly.divide-monomial"):
+        forms = monomial_forms(item)
+        specific = {form for form in forms if form not in GENERIC_MONOMIAL_FORMS}
+        return specific or {GENERIC_MONOMIAL_FORMS[form] for form in forms if form in GENERIC_MONOMIAL_FORMS}
+    if shape == "poly.expand-product":
+        return {"multiply every term by every term"} if polynomial_expansion_forms(item) else set()
+    if shape == "poly.expand-identity":
+        forms = polynomial_expansion_forms(item) | ({"square sum"} if square_of_sum_form(item) else set())
+        return {form for form in forms if form in EXPANSION_IDENTITIES}
+    if shape.startswith("poly.factor"):
+        specific = factor_method_forms(item)
+        if specific & {"perfect square", "difference of squares"}:
+            specific -= {"monic product and sum", "negative middle", "negative last"}
+        tags = specific | bracket_factoring_forms(item) | (set() if specific else nonmonic_forms(item))
+        return {FACTOR_PROCEDURES[tag] for tag in tags if tag in FACTOR_PROCEDURES}
+    return set()
+
+
+def face_procedures(page, item):
+    return procedures(item, page.get("instruction", ""), page["page"] in STORY_SHEETS)
+
+
+def fixed_solution(page):
+    return bool(page and (page.get("fixedSolution") or page.get("authoredSolution"))
+                and "Solution" in page.get("solution", []) and solution_problems(page))
+
+
+def step_rows(page):
+    """Split a back into its opening review row and the rows practising its own step."""
+    items = page["items"]
+    if page["side"] == "back" and len(items) > 1:
+        return items[:1], items[1:]
+    return [], items
+
+
+def taught_procedures(region, number, by_face):
+    """Procedures shown by fixed Solutions on fronts up to this face, with the first page of each."""
+    taught = {}
+    front = number if number % 2 else number - 1
+    for page_number in range(1, front + 1, 2):
+        model = by_face.get((region, page_number))
+        if not fixed_solution(model):
+            continue
+        for problem in solution_problems(model):
+            for name in face_procedures(model, problem):
+                taught.setdefault(name, page_number)
+    return taught
+
+
+def solution_coverage_issue(page, by_face):
+    """Every procedure on a face must be shown by a fixed Solution at or before its sheet."""
+    number = page["page"]
+    taught = taught_procedures(page["region"], number, by_face)
+    sources = {}
+    for item in page["items"]:
+        required = face_procedures(page, item)
+        if not required:
+            return f"Question {item['number']} ({item['shape']}) has no named procedure.", {}
+        for name in sorted(required):
+            if name not in taught:
+                return f"Question {item['number']} first needs '{name}' without a fixed Solution.", {}
+            sources[name] = taught[name]
+    front = by_face.get((page["region"], number if number % 2 else number - 1))
+    if page["side"] == "front" and fixed_solution(page):
+        shown = set().union(*(face_procedures(page, problem) for problem in solution_problems(page)))
+        practice = set().union(*(face_procedures(page, item) for item in page["items"]))
+        if practice and not shown & practice:
+            return "The fixed Solution shows a different procedure from the practice on this side.", {}
+    if front is None:
+        return "The sheet front is missing.", {}
+    return None, sources
+
+
+def step_practice(region, number, by_face):
+    """The practice rows of a ladder step with the face each row is printed on."""
+    front = number if number % 2 else number - 1
+    rows = []
+    for face in (front, front + 1):
+        page = by_face.get((region, face))
+        if page and ladder_step(face) == ladder_step(number):
+            rows.extend((page, item) for item in step_rows(page)[1])
+    return rows
+
+
+def numeric_peak(rows):
+    return max((max(numeric_metrics(item)["largestInput"], numeric_metrics(item)["integerCoefficient"])
+                for _, item in rows), default=Fraction(0))
+
+
+def refined_form(family, method, page, item):
+    """Forms whose ladder novelty is narrower than their shared classifier tag."""
+    prompt = item["prompt"].replace("−", "-").replace(" ", "")
+    if (family, method) == ("pair", "bracket-both"):
+        return "bracket-both" in pair_forms(item) and bool(re.search(r"\((?=[^()]*x)(?=[^()]*y)[^()]*\)/\d", prompt))
+    if (family, method) == ("pair", "bracket-and-coefficient"):
+        return any(re.search(r"\([^()]*[xy][^()]*\)/\d", line) and re.search(r"\(\d+/\d+\)[xy]", line)
+                   for line in prompt.split(";"))
+    if family == "elimination" and method in ("check", "subtract", "add"):
+        operation = "add" if method == "add" else "subtract"
+        return any(option[:2] == (1, 1) and option[2] == operation for option in elimination_options(item).values())
+    if (family, method) == ("pair", "compare-with-isolated"):
+        return "compare both solving methods" in face_procedures(page, item)
+    return method in method_tags(family, item)
+
+
+def chosen_letters(items):
+    return {triple_features(item)[1] for item in items} - {None}
+
+
+def progression_issue(page, by_face, ladder_pages):
+    """Prove that a face after the opening sheets climbs from the previous step of its topic."""
+    number, region = page["page"], page["region"]
+    family, method = ladder_step(number)
+    if family is None:
+        return "No ladder method covers this side.", None
+    front = number if number % 2 else number - 1
+    if page["side"] == "back" and fixed_solution(page):
+        return "The back practises without a worked panel.", None
+    current = [(page, item) for item in step_rows(page)[1]]
+    earlier_front = front - 2
+    earlier_page = by_face.get((region, number - 1)) if page["side"] == "back" else None
+    if earlier_page and family in ("early", "story-equation") and ladder_step(number - 1) != (family, method):
+        earlier = [(earlier_page, item) for item in step_rows(earlier_page)[1]]
+        earlier_step = ladder_pages.get(number - 1, {}).get("step", "")
+    else:
+        earlier = step_practice(region, earlier_front, by_face)
+        earlier_step = ladder_pages.get(earlier_front, {}).get("step", "")
+    step = current if family in ("early", "story-equation", "story") else step_practice(region, number, by_face)
+    if not current or not earlier:
+        return "The side or its previous step has no practice rows.", None
+    if (family, method) in MIXED_STEPS:
+        topic_start = front - (ladder_pages.get(front, {}).get("sheet", 1) - 1) * 2
+        shown = {earlier_method for earlier_front_page in range(topic_start, front, 2)
+                 if (earlier_method := ladder_step(earlier_front_page)[1])
+                 and any(refined_form(family, earlier_method, face, item) for face, item in step)}
+        if len(shown) < 2:
+            return "A mixed step must combine at least two earlier steps of its topic.", None
+        return None, {"kind": "mixed earlier steps", "steps": sorted(shown)}
+    if family == "story":
+        templates = {story_template(item) for _, item in current}
+        before = {story_template(item) for _, item in earlier}
+        if not templates - before:
+            return "The story side repeats only earlier story forms.", None
+        return None, {"kind": "new story form", "forms": sorted("/".join(t) for t in templates - before)}
+    now = [refined_form(family, method, face, item) for face, item in current]
+    before = [refined_form(family, method, face, item) for face, item in earlier]
+    if (family, method) == ("triple", "choose-letter"):
+        letters, earlier_letters = chosen_letters(item for _, item in current), chosen_letters(item for _, item in earlier)
+        if len(letters) > 1 and len(earlier_letters) <= 1:
+            return None, {"kind": "choice of letter varies", "letters": sorted(letters)}
+        return "The chosen letter must vary where the step teaches the choice.", None
+    if all(now) and not any(before):
+        return None, {"kind": "new form", "form": method}
+    if all(now) and not all(before):
+        return None, {"kind": "form on every row", "form": method, "earlierRows": f"{sum(before)}/{len(before)}"}
+    current_procedures = [face_procedures(face, item) for face, item in current]
+    new_procedures = set.intersection(*current_procedures) - set().union(*(face_procedures(face, item) for face, item in earlier))
+    if all(now) and new_procedures:
+        return None, {"kind": "new procedure", "form": method, "procedures": sorted(new_procedures)}
+    current_tags = [method_tags(family, item) for _, item in current]
+    novel = set.intersection(*current_tags) - set().union(*(method_tags(family, item) for _, item in earlier))
+    if not all(now) and novel:
+        return None, {"kind": "ruled task", "forms": sorted(map(str, novel))}
+    repeat_of = next((page_number for page_number in range(earlier_front, 0, -2)
+                      if ladder_step(page_number) == (family, method)), None)
+    small_before = SMALL_VALUE_STEP.search(earlier_step)
+    if repeat_of is not None or small_before or LARGER_VALUE_STEP.search((ladder_pages.get(number) or {}).get("step", "")):
+        reference = step_practice(region, repeat_of, by_face) if repeat_of else earlier
+        if all(now) and numeric_peak(step) > numeric_peak(reference):
+            return None, {"kind": "larger values", "comparisonPage": repeat_of or earlier_front,
+                          "earlier": str(numeric_peak(reference)), "current": str(numeric_peak(step))}
+        return "A repeated or larger-value step must use larger values than its earlier practice.", None
+    if not all(now):
+        return f"Every practice row must show {method}.", None
+    return f"The previous step already practises {method} on every row.", None
+
+
 def report_for(atlas, approvals, ladder, evidence):
     pages = atlas["pages"]
     expected = {(region, page) for region in ("CA", "US") for page in range(1, 401)}
@@ -2107,6 +2515,8 @@ def report_for(atlas, approvals, ladder, evidence):
     exceptions = []
     opener_sizes = []
     progression_rows = []
+    coverage_rows = []
+    climb_rows = []
     discrete_rows = []
     by_topic = collections.defaultdict(list)
     by_sheet = collections.defaultdict(list)
@@ -2245,6 +2655,24 @@ def report_for(atlas, approvals, ladder, evidence):
         if relational_issue:
             finding("R2", page, "system story ladder method", [item["prompt"] for item in items], metadata.get("step") if metadata else None,
                     relational_issue)
+        coverage_issue, coverage_sources = solution_coverage_issue(page, by_face)
+        if coverage_issue:
+            finding("R2", page, "fixed Solution for each procedure", [item["prompt"] for item in items],
+                    "A fixed Solution where the procedure first appears", coverage_issue)
+        else:
+            coverage_rows.append({"region": region, "page": number, "topic": topic, "sources": coverage_sources,
+                                  "earlierTopicSources": sorted(name for name, source in coverage_sources.items()
+                                                                if ladder_pages.get(source, {}).get("code") != topic)})
+        climb_issue = None
+        if metadata and metadata["sheet"] >= 3:
+            climb_issue, climb_proof = progression_issue(page, by_face, ladder_pages)
+            if climb_issue:
+                finding("R3", page, "ladder progression", [item["prompt"] for item in items], metadata.get("step"), climb_issue)
+            else:
+                climb_rows.append({"region": region, "page": number, "topic": topic, "step": metadata.get("step"), **climb_proof})
+            if page["side"] == "back" and len(items) > 1:
+                exceptions.append({"region": region, "page": number, "topic": topic, "question": items[0]["number"],
+                                   "row": items[0].get("rowId"), "allowance": "earlier review row at the top of a back"})
         first = front_by_sheet.get((region, page["sheet"]))
         if number == 341 and not factoring_solution_matches(page):
             finding("R2", page, "worked models for both factoring tasks", solution, "A fixed example for each task",
@@ -2493,6 +2921,10 @@ def report_for(atlas, approvals, ladder, evidence):
                     if (rule == "R2" and number in (281, 282) and region in square_sheet_checks and
                             not any(issue[0] == "R2" for issue in square_sheet_checks[region])):
                         continue
+                    if rule == "R2" and requirement == "everyNewSkillHasFixedSolution" and not coverage_issue and not teaching_issue:
+                        continue
+                    if rule == "R3" and requirement == "ladderClimbAndExplicitExceptions" and metadata and metadata["sheet"] >= 3 and not climb_issue:
+                        continue
                     if rule == "R2" and requirement == "everyNewSkillHasFixedSolution" and number in FIRST_TEACHING_MODELS and not teaching_issue:
                         continue
                     if rule == "R2" and requirement == "everyNewSkillHasFixedSolution" and triple_continuation and not continuation_issue and not triple_issue:
@@ -2575,6 +3007,7 @@ def report_for(atlas, approvals, ladder, evidence):
             for (region, topic), found in sorted(bounds.items())
         ],
         "r3OpenerSizes": opener_sizes, "r3ProgressionRows": progression_rows, "r3Exceptions": exceptions,
+        "r2SolutionCoverage": coverage_rows, "r3LadderClimb": climb_rows,
         "storyDiscreteSteps": discrete_rows,
         "rules": {rule: counts(rule) for rule in RULES}, "findings": dict(problems), "omissions": dict(omissions),
         "passed": not any(problems.values()) and not any(omissions.values()),
