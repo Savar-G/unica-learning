@@ -10,6 +10,7 @@ import { guidedFinalColumn } from "../layout/guided-fraction";
 import { exampleInk, workedExample, type Worked } from "../layout/example";
 import { withReferenceFactGutter } from "../layout/reference-fact-gutter";
 import { moveTitleBody, titleBodyOffset } from "../layout/title-clearance";
+import { mathVariableQuestion } from "../layout/math-variable-ink";
 import { canonicalJson } from "../hash";
 import { carryPlaceOf } from "../layout/carry-place";
 import { qrSquares } from "../layout/qr";
@@ -224,6 +225,7 @@ export function placeProblems(page: PageModel, template: PageTemplate, onPage: r
     try {
       const rail = "guidedFraction" in place ? finalColumn : rails.get(place.slot.x);
       wanted = itemRegions(place, item, at, !template.open, rail, bookColumn).filter((r) => PLACED.has(r.role));
+      if (template.mathItalicX) wanted = wanted.map(mathVariableQuestion);
     } catch (error) {
       return problem(`cannot be laid out in its place on the template "${template.id}": ${error instanceof Error ? error.message : String(error)}`);
     }

@@ -4,17 +4,19 @@ import { PRINTED_ROLES } from "../type-roles";
 import { STACKED_WORKING_EQUALS_GAP } from "../layout/stacked-working";
 import { EPSILON, near, right } from "./rects";
 import { REFERENCE_LABEL_GAP } from "../layout/reference-label-gap";
+import { isMathVariableX } from "../layout/math-variable-ink";
 
 export function matchesEquationLabelGap(label: Rect, x: number): boolean {
   return Math.abs(x - right(label) - REFERENCE_LABEL_GAP.equation) <= REFERENCE_LABEL_GAP.tolerance;
 }
 
-export function checkCompactEquationPrint(template: string, number: number, label: Region | undefined, question: Region, answer: Rect | undefined, tell: (problem: string) => void, leftAnchored = false, sourceLayout = false, stackedWorking = false): void {
+export function checkCompactEquationPrint(template: string, number: number, label: Region | undefined, question: Region, answer: Rect | undefined, tell: (problem: string) => void, leftAnchored = false, sourceLayout = false, stackedWorking = false, mathItalicX = false): void {
   const mark = label?.ink[0];
   const last = question.ink.at(-1);
   if (mark?.kind !== "text" || mark.role !== PRINTED_ROLES.tokens ||
       right(mark.rect) + WORKSHEET_MATH_GAP - EPSILON > question.rect.x ||
-      question.ink.some(mark => !(stackedWorking && mark.kind === "fill") && (mark.kind !== "text" || mark.role !== PRINTED_ROLES.tokens))) {
+      question.ink.some(mark => !(stackedWorking && mark.kind === "fill") &&
+        (!(mark.kind === "text" || mathItalicX && isMathVariableX(mark)) || mark.role !== PRINTED_ROLES.tokens))) {
     tell(`question ${number} must use the worksheet maths type and leave at least four points after its label`);
   }
   const working = isWorkingMath(template) || isMixedWorking(template);

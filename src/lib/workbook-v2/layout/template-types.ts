@@ -54,6 +54,7 @@ export interface PageTemplate<P extends ItemPlace = ItemPlace> {
   fractionLayout?: true;
   equalWorkingGaps?: true;
   singleColumnMixed?: true;
+  mathItalicX?: true;
   preserveTitleGap?: true;
   stackedWorking?: Readonly<Pick<Rect, "w" | "h">>;
   leftAnchored?: true;

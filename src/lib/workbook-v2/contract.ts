@@ -111,6 +111,7 @@ export interface PageModel {
   measuredExampleRowTop?: number;
   stackedWorking?: true;
   equalWorkingGaps?: true;
+  mathItalicX?: true;
   preserveTitleGap?: true;
   size: { w: number; h: number };
   qr: string;

@@ -40,10 +40,14 @@ describe("Level 6 print layout", () => {
     const candidate = planBook({ snapshot: input, book: { ...book, pageLayout: LEVEL_6_PAGE_LAYOUT } });
     if (!candidate.ok) throw new Error(candidate.problems.join("\n"));
     const page = candidate.pages[0];
+    expect(page.regions.find(region => region.role === "instruction")?.ink).toContainEqual(expect.objectContaining({
+      kind: "math", notation: { kind: "var", name: "x" },
+    }));
     for (const item of candidate.items.filter(item => item.side === "front")) {
       const own = page.regions.filter(region => region.item === item.id);
       expect(questionRows(own, item.face, page.template)).toEqual([expect.stringMatching(/^x = \d+\/\d+\. Work out x \+ \d+\/\d+=□$/)]);
       expect(own.find(region => region.role === "question")?.ink).toContainEqual(expect.objectContaining({ text: ". Work out" }));
+      expect(own.find(region => region.role === "question")?.ink.filter(mark => mark.kind === "math")).toHaveLength(2);
     }
   });
 

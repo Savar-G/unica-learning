@@ -7,7 +7,14 @@ with pymupdf.open(sys.argv[1]) as document:
     faces=[]
     for number, page in enumerate(document, 1):
         lines = [
-            {"text": "".join(span["text"] for span in line["spans"]), "bounds": line["bbox"]}
+            {
+                "text": "".join(span["text"] for span in line["spans"]),
+                "bounds": line["bbox"],
+                "spans": [
+                    {"text": span["text"], "font": span["font"], "bounds": span["bbox"]}
+                    for span in line["spans"]
+                ],
+            }
             for block in page.get_text("dict", flags=pymupdf.TEXTFLAGS_TEXT)["blocks"]
             for line in block.get("lines", [])
         ]

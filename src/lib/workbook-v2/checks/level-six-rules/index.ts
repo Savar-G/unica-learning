@@ -1,5 +1,5 @@
 import { checkStory, checkTrivial, newSkill, topicFits } from "./content";
-import { checkSheetSizeJumps, checkSize } from "./size";
+import { checkSheetSizeJumps, checkSize, isWholeMinusMixedProduct, isWholeMinusMixedTeachingRow } from "./size";
 import { arithmeticRun, magnitude, numbers, readableFace, valueKey } from "./numbers";
 import { checkInstructions, checkLayout, checkPrintedStories, checkSpelling } from "./print";
 import { checkVariety, storyCast, storyTemplate } from "./variety";
@@ -59,8 +59,14 @@ export function auditLevelSix(faces: readonly RuleFace[], region: Region) {
   const sizeBounds = [];
   for (const [topic, pages] of topics) {
     const first = pages[0];
-    const sizes = pages.map(face => checkSize(face, first.solution, at(face)));
-    checkSheetSizeJumps(pages, sizes, at);
+    const subtractionOpener = pages.find(face => face.model.page === 125 && isWholeMinusMixedTeachingRow(face));
+    const subtractionSolution = subtractionOpener?.solution;
+    if (subtractionOpener && (!subtractionSolution || !isWholeMinusMixedProduct(subtractionSolution))) {
+      at(subtractionOpener)("R2", "whole-minus-mixed-solution", "Show a whole minus a mixed number inside the group before multiplying.");
+    }
+    const sizes = pages.map(face => checkSize(face, first.solution, at(face),
+      isWholeMinusMixedTeachingRow(face) ? subtractionSolution : undefined));
+    const progressionExceptions = checkSheetSizeJumps(pages, sizes, at);
     const firstSheetSizes = sizes.filter(size => size.opener !== null).map(size => size.opener!);
     const max = (values: number[]) => Math.max(0, ...values);
     const opener = firstSheetSizes.length ? {
@@ -76,7 +82,8 @@ export function auditLevelSix(faces: readonly RuleFace[], region: Region) {
     }
     sizeBounds.push({ topic, commonDenominator: max(sizes.map(size => size.commonDenominator)),
       answerDenominator: max(sizes.map(size => size.answerDenominator)), decimalPlaces: max(sizes.map(size => size.decimalPlaces)),
-      opener, solution: sizes[0]?.solution, openingDifficulty, laterDifficulty, exceptions: sizes.flatMap(size => size.exceptions) });
+      opener, solution: sizes[0]?.solution, openingDifficulty, laterDifficulty,
+      exceptions: [...sizes.flatMap(size => size.exceptions), ...progressionExceptions] });
     const sequences = new Map<string, RuleFace>();
     for (const face of pages) {
       if (face.items.length < 3 || face.items.some(item => item.face.kind === "story")) continue;

@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
-import { mathToken, type BookItem, type PageModel } from "../../contract";
+import { mathToken, type BookItem, type PageModel, type Region } from "../../contract";
+import { PRINTED_ROLES } from "../../type-roles";
 import { auditLevelSix, assertLevelSixRules, type RuleFace } from "./index";
 import { printedAnswerGaps } from "./print";
 
@@ -17,6 +18,45 @@ const model: PageModel = {
   regions: [{ role: "answer", id: "answer-1", item: "item-1", part: "answer", rect: { x: 200, y: 100, w: 50, h: 30 },
     ink: [{ kind: "outline", rect: { x: 200, y: 100, w: 50, h: 30 }, color: "#111", width: 1 }] }],
 };
+
+it("flags the original six repeated fractional factors in inverse equations", () => {
+  const expressions = ["1/2 × x = 1", "1/2 × x = 2/3", "1/2 × x = 11/4", "1/2 × x = 13/8", "1/2 × x = 17/8", "1/2 × x = 13/10"];
+  const page: RuleFace = {
+    model: { ...model, page: 347, topicCode: "6-18" },
+    items: expressions.map((text, i) => ({ ...item(i + 1, text), shape: "eq.fraction-inverse" })),
+    printed: { page: 347, lines: [], equals: [], outlines: [] },
+  };
+  expect(auditLevelSix([page], "CA").hits).toContainEqual(expect.objectContaining({
+    rule: "R1", code: "reused-first-operand", page: 347, question: 3,
+  }));
+});
+
+it("flags upright variables in directions and questions in both the model and the PDF", () => {
+  const instructionBox = { x: 110, y: 70, w: 200, h: 16 };
+  const questionBox = { x: 110, y: 150, w: 200, h: 16 };
+  const upright = (role: Region["role"], rect: Region["rect"], itemId: string | null): Region => ({
+    id: role, role, rect, part: null, item: itemId,
+    ink: [{ kind: "text", text: "x", rect, role: PRINTED_ROLES.tokens, align: "left" }],
+  });
+  const question = item(1, "1/2 × x");
+  const page: RuleFace = {
+    model: { ...model, topicCode: "6-18", instruction: "Find x.", regions: [
+      upright("instruction", instructionBox, null), upright("question", questionBox, question.id),
+    ] },
+    items: [question],
+    printed: { page: 2, equals: [], outlines: [], lines: [{
+      text: "Find x.", bounds: [110, 70, 175, 86],
+      spans: [{ text: "Find x.", font: "Geist-Regular", bounds: [110, 70, 175, 86] }],
+    }] },
+  };
+  const checks = () => auditLevelSix([page], "CA").hits.filter(hit => hit.rule === "R7").map(hit => [hit.code, hit.question]);
+  expect(checks()).toEqual([["upright-variable-x", undefined], ["pdf-upright-variable-x", undefined], ["upright-variable-x", 1]]);
+  page.model.regions = page.model.regions.map(region => ({ ...region, ink: [{
+    kind: "math", notation: { kind: "var", name: "x" }, rect: region.rect, role: PRINTED_ROLES.tokens, align: "left",
+  }] }));
+  page.printed.lines[0].spans = [{ text: "𝑥", font: "STIXTwoMath-Regular", bounds: [110, 70, 175, 86] }];
+  expect(checks()).toEqual([]);
+});
 
 it("fails independently on defects across all eight rules", () => {
   const story: BookItem = { ...item(4, ""), face: { kind: "story", tokens: [
@@ -173,6 +213,32 @@ it("flags a sheet jump below the absolute LCD cap", () => {
   const fourth: RuleFace = { ...first, model: { ...first.model, page: 121, topicCode: "6-7" }, items: [item(1, "1/2 + 2/5 - 2/7 =")] };
   const jumps = auditLevelSix([first, second, third, fourth], "CA").hits.filter(hit => hit.code === "sheet-size-jump");
   expect(jumps).toEqual([expect.objectContaining({ page: 103, detail: expect.stringContaining("LCD 9 → 60") })]);
+});
+
+it("records only the ladder's required jump to 2 for whole-minus-mixed practice", () => {
+  const face = (page: number, sheetId: string, expression: string, ladder?: string): RuleFace => ({
+    model: { ...model, page, sheetId, topicCode: "6-7" }, items: [item(1, expression, "1/63")],
+    ladder, printed: { page, lines: [], equals: [], outlines: [] },
+  });
+  const before = face(123, "test-s02", "(5/6 − 1/6) × 2/3 =");
+  const front = { ...face(125, "test-s03", "(2 − 1 1/4) × 2/3 =", "Practise multiplying after subtracting a mixed number from a whole."),
+    solution: "(2 − 1 1/10) × 2/3 = 9/10 × 2/3 = 3/5" };
+  const back = face(126, "test-s03", "(2 − 1 1/5) × 2/3 =", "Continue multiplying after subtracting a mixed number from a whole.");
+  const audit = (first = front, second = back) => auditLevelSix([before, first, second], "CA");
+  expect(audit().sizeBounds[0].exceptions).toEqual([front, back].map(({ model, ladder }) => ({
+    page: model.page, ladder, metric: "maxOperand", from: 5 / 6, to: 2,
+  })));
+  expect(audit().hits.filter(hit => hit.page === 125 && hit.rule === "R3").map(hit => hit.code)).toEqual(["answer-denominator-cap"]);
+  const larger = { ...front, items: [item(1, "(3 − 1 4/5) × 3/13 =", "18/65")] };
+  expect(audit(larger).hits).toEqual(expect.arrayContaining([
+    expect.objectContaining({ page: 125, code: "sheet-size-jump", detail: expect.stringContaining("largest operand 0.83333 → 3") }),
+    expect.objectContaining({ page: 125, code: "common-denominator-cap" }),
+    expect.objectContaining({ page: 125, code: "teaching-practice-exceeds-solution" }),
+  ]));
+  expect(audit(front, { ...back, ladder: undefined }).sizeBounds[0].exceptions).toEqual([]);
+  expect(audit({ ...front, solution: "(2/3 + 1/6) × 3/4 = 5/8" }).hits).toContainEqual(
+    expect.objectContaining({ page: 125, code: "whole-minus-mixed-solution" }),
+  );
 });
 
 it("sizes a given-x Solution using its substitution and its expression", () => {

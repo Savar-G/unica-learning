@@ -4,7 +4,8 @@ export type Rule = `R${1 | 2 | 3 | 4 | 5 | 6 | 7 | 8}`;
 export type Region = "CA" | "US";
 export type Bounds = [left: number, top: number, right: number, bottom: number];
 
-export interface PrintedLine { text: string; bounds: Bounds }
+export interface PrintedTextSpan { text: string; font: string; bounds: Bounds }
+export interface PrintedLine { text: string; bounds: Bounds; spans?: PrintedTextSpan[] }
 export interface PrintedEquals { x: number; baseline: number; advanceRight: number }
 export interface PrintedOutline { bounds: Bounds; stroke: number }
 export interface PrintedFace {

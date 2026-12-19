@@ -89,6 +89,7 @@ export function levelSixPages(sheets: readonly PlannedSheet[]): PlannedSheet[] {
       const template = {
         ...base,
         preserveTitleGap: true as const,
+        ...(onSide.some(item => item.shape === "eq.fraction-inverse") && { mathItalicX: true as const }),
         ...(stacked && { stackedWorking: workingAnswerBox(onSide.filter(item => item.face.kind === "equation" && item.answer.parts.length === 1)) }),
         ...(balance && { equalWorkingGaps: true as const }),
         ...(isMixedWorking(id) && kinds.size > 1 && kinds.has("column") && { singleColumnMixed: true as const }),

@@ -186,7 +186,7 @@ function checkPart(page: PageModel, role: RegionRole, wanted: string | null, tel
   const found = page.regions.filter((r) => r.role === role);
   if (found.length !== 1) tell(`there must be one ${role}, not ${found.length}`);
   if (found.length === 0) return null;
-  const printed = texts(found[0].ink).join(" ");
+  const printed = texts(found[0].ink).join(role === "instruction" && page.mathItalicX ? "" : " ");
   if (wanted !== null && printed !== wanted) tell(`the ${role} must be "${wanted}" and it is "${printed}"`);
   return found[0];
 }
@@ -345,7 +345,8 @@ function checkItem(page: PageModel, item: BookItem, tell: Tell, finalColumn?: nu
     return;
   }
   if (compactEquation) {
-    checkCompactEquationPrint(page.template, item.number, label, question, areas.get(item.answer.parts[0]?.name)?.answer, tell, page.leftAnchored, page.sourceLayout, page.stackedWorking);
+    checkCompactEquationPrint(page.template, item.number, label, question, areas.get(item.answer.parts[0]?.name)?.answer,
+      tell, page.leftAnchored, page.sourceLayout, page.stackedWorking, page.mathItalicX);
     return;
   }
   if (isStoryPairTemplate(page.template) && item.face.kind === "fields" && slot && label) {

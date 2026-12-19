@@ -2,6 +2,7 @@ import type { Ink, Rect } from "../contract";
 import { NUMERATOR_RIGHT_REACH } from "../layout/guided-fraction";
 import { FRACTION_BOX, FRACTION_GLYPH_ROLE, FRACTION_RULE_HEIGHT, NUMERATOR_BOX, fractionBaseline, isFractionNumber } from "../layout/stacked-fraction-geometry";
 import { BOOK_REWRITE_ASIDE_LABEL } from "../layout/stacked-fraction-line";
+import { isMathVariableX } from "../layout/math-variable-ink";
 import { bottom, near, right } from "./rects";
 
 type Text = Extract<Ink, { kind: "text" }>;
@@ -62,6 +63,10 @@ function readFractionTerms(ink: readonly Ink[], blanks: readonly Rect[], working
       i += 2;
       continue;
     }
+    if (working && isMathVariableX(first) && first.role === FRACTION_GLYPH_ROLE) {
+      terms.push({ rect: first.rect, axis: fractionBaseline(first.rect) - 5, text: "x" });
+      continue;
+    }
     if (!printedText(first) || (working && /[\/⁄]/.test(first.text))) return null;
     const boxes = numeral(first) ? blanks.filter(r => sizeIs(r, NUMERATOR_BOX) && near(center(first.rect), center(r)) &&
       near(first.rect.w, r.w) && near(fractionBaseline(first.rect), bottom(r) + 15)) : [];
@@ -70,7 +75,7 @@ function readFractionTerms(ink: readonly Ink[], blanks: readonly Rect[], working
     if (blank) guided.add(blank);
     else if (!working && !isFractionNumber(first.text) && !["+", "-", "−", "×", "÷", "="].includes(first.text)) return null;
     terms.push({ rect: blank ?? first.rect, axis: blank ? bottom(blank) : fractionBaseline(first.rect) - 5,
-      text: blank ? "□/" + first.text : first.text });
+      text: blank ? "□/" + first.text : working ? first.text.trimEnd() : first.text });
   }
   for (const rect of blanks) {
     if (guided.has(rect)) continue;

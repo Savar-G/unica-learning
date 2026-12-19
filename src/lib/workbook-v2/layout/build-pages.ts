@@ -27,6 +27,7 @@ import { bookGuidedColumn, bookGuidedPlace, type GuidedFinalRail } from "./book-
 import { guidedFinalColumn, guidedFractionPlace, type GuidedFractionPlace } from "./guided-fraction";
 import { withReferenceFactGutter } from "./reference-fact-gutter";
 import { barModelInk } from "./bar-model-ink";
+import { mathVariableInk, mathVariableQuestion } from "./math-variable-ink";
 
 export interface PlannedSheet {
   sheet: SnapshotSheet;
@@ -391,6 +392,7 @@ function buildPage({ sheet, levelName, attempt, qr, items, startsDay = false, pr
   const directions = mixedBack ? mixedDivisionInstruction(instruction, instructionRect)
     : divisionReview ? divisionReviewInstruction(instructionRect, instruction) : [{ rect: instructionRect, text: instruction }];
   const directionBox = mixedBack ? { ...instructionRect, h: Math.max(...directions.map(({ rect }) => rect.y + rect.h)) - instructionRect.y } : instructionRect;
+  const variableInk = (ink: Ink[]): Ink[] => template.mathItalicX ? ink.flatMap(mathVariableInk) : ink;
   const worked = example && !authoredExample ? workedExample(sheet, side, onSide) : null;
   const carries = example ? carryInk(worked, places.slice(0, onSide.length)) : [];
   const model = ownCopy<PageModel>({
@@ -398,16 +400,18 @@ function buildPage({ sheet, levelName, attempt, qr, items, startsDay = false, pr
     topicCode: sheet.topic.code, topicTitle: sheet.topic.title, ...(rowFit && { rowFit }),
     ...(template.stackedWorking && { stackedWorking: true as const }),
     ...(template.equalWorkingGaps && { equalWorkingGaps: true as const }),
+    ...(template.mathItalicX && { mathItalicX: true as const }),
     ...(template.preserveTitleGap && { preserveTitleGap: true as const }),
     ...((printedFrontPage !== undefined || template.leftAnchored) && { leftAnchored: true as const }), ...(template.sourceLayout && { sourceLayout: true as const }), size: { ...PAPER },
     regions: [
       region("heading", "heading", headingRect, [text(head.code, sheet.topic.code, ROLE.unitCode, "left"), ...titleInk]),
-      region("instruction", "instruction", directionBox, directions.map(line => text(line.rect, line.text, ROLE.instruction, "left"))),
+      region("instruction", "instruction", directionBox, variableInk(directions.map(line => text(line.rect, line.text, ROLE.instruction, "left")))),
       ...(example ? [region("example", "example", example, exampleInk(example, worked, method, authoredExample))] : []),
       ...(carries.length > 0 ? [region("carry", "carry", around(carries), carries)] : []),
       ...onSide.flatMap((item, i) => {
         const place = places[i];
-        return itemRegions(place, item, at, !template.open, "guidedFraction" in place ? finalColumn : rails.get(place.slot.x), bookColumn);
+        const regions = itemRegions(place, item, at, !template.open, "guidedFraction" in place ? finalColumn : rails.get(place.slot.x), bookColumn);
+        return template.mathItalicX ? regions.map(mathVariableQuestion) : regions;
       }),
       ...(laid.note && note ? [region("note", "note", laid.note, noteInk(laid.note, note.text, note.pair))] : []),
       region("footer", "footer", footer, [text(footer, pageText(page, attempt), ROLE.footer, side === "front" ? "left" : "right")]),

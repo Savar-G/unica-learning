@@ -1,5 +1,6 @@
 import type { PageModel } from "../../contract";
 import { LEVEL_SIX_EQUALS_CLEARANCE } from "../../layout/worksheet-math-ink";
+import { VARIABLE_X } from "../../layout/math-variable-ink";
 import { normalizeMath, readableFace } from "./numbers";
 import type { Bounds, PrintedFace, Region, Report, RuleFace } from "./types";
 
@@ -43,7 +44,7 @@ export function checkLayout(face: RuleFace, report: Report) {
   if (shapes.has("column") && shapes.has("equation") && rowTops.size < slots.length) {
     report("R6", "mixed-column-and-rows", "The side switches between single-column and paired slots");
   }
-  const instruction = printed.lines.filter(line => line.text.trim() === model.instruction.trim());
+  const instruction = printed.lines.filter(line => line.text.normalize("NFKC").replace(/\s+/g, " ").trim() === model.instruction.trim());
   const first = printed.lines.find(line => /^\(1\)(?:\s|$)/.test(line.text.trim()));
   if (first && instruction.length) {
     const gap = first.bounds[1] - Math.max(...instruction.map(line => line.bounds[3]));
@@ -124,10 +125,21 @@ export function checkInstructions(face: RuleFace, report: Report) {
   if (conversion && !/\bconvert\b|\b(?:as|write) (?:a |an )?(?:decimal|fraction)/i.test(instruction)) {
     report("R7", "conversion-direction", instruction);
   }
-  const modelMath = items.map(item => normalizeMath(readableFace(item.face)));
-  if (modelMath.some(prompt => /×\s*x\b|\bx\s*×/.test(prompt)) || printed.lines.some(line => /×\s*x\b|\bx\s*×/.test(line.text))) {
-    report("R7", "multiplication-letter-x", "Multiplication sign is adjacent to the variable x");
+  for (const region of model.regions) {
+    if (region.role !== "instruction" && region.role !== "question") continue;
+    const number = items.find(item => item.id === region.item)?.number;
+    const upright = region.ink.some(ink => ink.kind === "text" ? VARIABLE_X.test(ink.text)
+      : ink.kind === "flow" && ink.tokens.some(token => !token.notation && VARIABLE_X.test(token.pieces.join(""))));
+    if (upright) report("R7", "upright-variable-x", `The ${region.role} prints x as text`, number);
+    const { x, y, w, h } = region.rect;
+    const bounds: Bounds = [x, y, x + w, y + h];
+    if (printed.lines.some(line => line.spans?.some(span =>
+      VARIABLE_X.test(span.text) && !/STIX\s*Two\s*Math/i.test(span.font) &&
+      contains(bounds, span.bounds[0], center(span.bounds))))) {
+      report("R7", "pdf-upright-variable-x", `The PDF prints x in the ${region.role} outside the algebra math font`, number);
+    }
   }
+  const modelMath = items.map(item => normalizeMath(readableFace(item.face)));
   if (printed.lines.some(line => /(?:\d|\))\s*-\s*(?:\d|\(|x\b)|^\s*-\s*\d/.test(line.text)) &&
     modelMath.some(prompt => /[-−]/.test(prompt))) report("R7", "printed-hyphen-subtraction", "PDF extracts a hyphen in numeric subtraction");
 }

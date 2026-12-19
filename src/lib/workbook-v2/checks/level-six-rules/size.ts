@@ -8,6 +8,11 @@ const DENOMINATOR_CAP = 60;
 const DECIMAL_PLACES = 3;
 const PLACE_VALUE_TOPICS = new Set(["6-14", "6-15", "6-16", "6-19", "6-20"]);
 const HUNDREDTHS_ROWS = new Set([265, 266, 385, 386, 387, 388]);
+export const isWholeMinusMixedTeachingRow = (face: RuleFace) => face.model.topicCode === "6-7" &&
+  (face.model.page === 125 || face.model.page === 126) &&
+  /\bsubtracting a mixed number from a whole\b/i.test(face.ladder ?? "");
+export const isWholeMinusMixedProduct = (text: string) =>
+  /^\(\s*\d+\s*-\s*\d+\s+\d+\/\d+\s*\)\s*×/.test(normalizeMath(text));
 const gcd = (a: number, b: number): number => b ? gcd(b, a % b) : a;
 const lcm = (a: number, b: number): number => a / gcd(a, b) * b;
 
@@ -49,10 +54,13 @@ function solutionInput(solution: string): string {
   return substitution ? substitution[2].replace(/\bx\b/g, substitution[1].trim()) : solution.split("=")[0];
 }
 
-export function checkSize(face: RuleFace, openerSolution: string | undefined, report: Report) {
+export function checkSize(
+  face: RuleFace, openerSolution: string | undefined, report: Report, teachingSolution?: string,
+) {
   const { model, items } = face;
   const placeValueExempt = PLACE_VALUE_TOPICS.has(model.topicCode);
   const solution = openerSolution && expressionSize(solutionInput(openerSolution), placeValueExempt);
+  const teachingSize = teachingSolution && expressionSize(solutionInput(teachingSolution));
   const firstSheet = /-s01$/.test(model.sheetId);
   const bounds = { commonDenominator: 1, answerDenominator: 1, decimalPlaces: 0, maxOperand: 0, opener: null as Size | null,
     solution: solution || null, exceptions: [] as { page: number; ladder: string; denominator: number }[], difficulty: [] as number[] };
@@ -75,6 +83,9 @@ export function checkSize(face: RuleFace, openerSolution: string | undefined, re
         decimalPlaces: Math.max(previous.decimalPlaces, size.decimalPlaces),
       };
       if (solution && bigger(size, solution)) report("R3", "opener-exceeds-solution", `Practice ${JSON.stringify(size)}; Solution ${JSON.stringify(solution)}`, item.number);
+    }
+    if (teachingSize && isWholeMinusMixedProduct(prompt) && bigger(size, teachingSize)) {
+      report("R3", "teaching-practice-exceeds-solution", `Practice ${JSON.stringify(size)}; Solution ${JSON.stringify(teachingSize)}`, item.number);
     }
     bounds.difficulty.push(item.difficulty);
     if (violatesDenominator(size.commonDenominator)) report("R3", "common-denominator-cap", `LCD ${size.commonDenominator}; allowed ${denominatorLimit}`, item.number);
@@ -115,6 +126,7 @@ export function checkSize(face: RuleFace, openerSolution: string | undefined, re
 }
 
 type SheetSize = Size & { answerDenominator: number };
+type ProgressionException = { page: number; ladder: string; metric: "maxOperand"; from: number; to: 2 };
 const jumpMetrics = [
   ["commonDenominator", "LCD", 20],
   ["answerDenominator", "answer denominator", 20],
@@ -126,24 +138,35 @@ export function checkSheetSizeJumps(
   faces: readonly RuleFace[],
   sizes: readonly SheetSize[],
   reportFor: (face: RuleFace) => Report,
-): void {
-  const sheets = new Map<string, { first: RuleFace; size: SheetSize }>();
+): ProgressionException[] {
+  const sheets = new Map<string, { faces: RuleFace[]; size: SheetSize }>();
   for (const [i, face] of faces.entries()) {
     const previous = sheets.get(face.model.sheetId);
     if (!previous) {
-      sheets.set(face.model.sheetId, { first: face, size: { ...sizes[i] } });
+      sheets.set(face.model.sheetId, { faces: [face], size: { ...sizes[i] } });
       continue;
     }
+    previous.faces.push(face);
     for (const [key] of jumpMetrics) previous.size[key] = Math.max(previous.size[key], sizes[i][key]);
   }
+  const exceptions: ProgressionException[] = [];
   const ordered = [...sheets.values()];
   for (let i = 1; i < ordered.length; i++) {
     const before = ordered[i - 1], after = ordered[i];
+    const first = after.faces[0];
+    const teachingRows = after.faces.filter(isWholeMinusMixedTeachingRow);
     const jumps = jumpMetrics.flatMap(([key, label, minimum]) => {
       const from = before.size[key], to = after.size[key];
-      return to >= 2 * from && to - from >= minimum ? [`${label} ${Number(from.toPrecision(5))} → ${Number(to.toPrecision(5))}`] : [];
+      if (to < 2 * from || to - from < minimum) return [];
+      if (key === "maxOperand" && before.faces[0].model.page === 123 && first.model.page === 125 &&
+          from < 1 && to === 2 && teachingRows.length === after.faces.length) {
+        for (const face of teachingRows) exceptions.push({ page: face.model.page, ladder: face.ladder!, metric: key, from, to });
+        return [];
+      }
+      return [`${label} ${Number(from.toPrecision(5))} → ${Number(to.toPrecision(5))}`];
     });
-    if (jumps.length) reportFor(after.first)("R3", "sheet-size-jump",
-      `From p${before.first.model.page}: ${jumps.join("; ")}`);
+    if (jumps.length) reportFor(first)("R3", "sheet-size-jump",
+      `From p${before.faces[0].model.page}: ${jumps.join("; ")}`);
   }
+  return exceptions;
 }
