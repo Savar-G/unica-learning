@@ -28,7 +28,7 @@ export function headingTexts(heading: Rect, code: string, timeLog: boolean, topi
   const tight = timeLog && topicTitle.length > PRINT_RULES.maxTitleCharacters &&
     bestDayTitleSplit(topicTitle, normalEnd - normalLeft) === null;
   const tightGap = 2;
-  const titleLeft = tight ? heading.x + Math.max(title.from, codeWidth + 1 + tightGap) : normalLeft;
+  const titleLeft = tight ? heading.x + codeWidth + 1 + tightGap : normalLeft;
   const end = timeLog ? (tight ? TIME_FIELD.rect.x - tightGap : normalEnd) : heading.x + heading.w;
   return {
     code: onBaseline(heading.x, baseline, codeWidth + 1, HEADING.text, codeSize),

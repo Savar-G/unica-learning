@@ -1,6 +1,7 @@
 import { notationToken, tokenText, wordToken, type FlowToken, type Ink, type PageModel, type Rect } from "../contract";
 import { readNotation, SIGNS, type Notation, type Sign } from "../notation";
-import { TYPE_ROLES, type TypeRoleName } from "../type-roles";
+import { WORKSHEET_MATH_GAP, worksheetEquationPieces, worksheetMathWidth } from "./worksheet-math-ink";
+import { PRINTED_ROLES, TYPE_ROLES, type TypeRoleName } from "../type-roles";
 
 const NEEDS_NOTATION = /\^|(?:sqrt|√)\s*\(/i;
 const SUPERSCRIPT_DIGITS = "⁰¹²³⁴⁵⁶⁷⁸⁹";
@@ -145,7 +146,19 @@ export function printedMathPages(pages: readonly PageModel[]): PageModel[] {
         }
         return mark;
       });
-      return ink.some((mark, i) => mark !== region.ink[i]) ? { ...region, ink } : region;
+      const spaced = page.leftAnchored && region.role === "question" ? ink.flatMap(mark => {
+        if (mark.kind !== "text" || mark.role !== PRINTED_ROLES.tokens || mark.align !== "left") return [mark];
+        const pieces = worksheetEquationPieces(mark.text);
+        if (pieces.length === 1) return [mark];
+        let x = mark.rect.x;
+        return pieces.map(text => {
+          const w = worksheetMathWidth(text);
+          const placed = { ...mark, text, rect: { ...mark.rect, x, w } };
+          x += w + WORKSHEET_MATH_GAP;
+          return placed;
+        });
+      }) : ink;
+      return spaced.length !== region.ink.length || spaced.some((mark, i) => mark !== region.ink[i]) ? { ...region, ink: spaced } : region;
     });
     return regions.some((region, i) => region !== page.regions[i]) ? { ...page, regions } : page;
   });

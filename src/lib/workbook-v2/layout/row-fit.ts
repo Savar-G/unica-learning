@@ -1,4 +1,4 @@
-import { isBookMathLine, isMixedBookDivision, isWorkingMath, MIXED_REWRITE_TEMPLATE } from "../contract";
+import { isBookMathLine, isMixedBookDivision, isWorkingMath, isWorkedPolynomial, MIXED_REWRITE_TEMPLATE } from "../contract";
 import { isBookFractionTemplate, LEVEL_FIVE_DENSE_GUIDED_EXAMPLE, LEVEL_FIVE_FRACTIONS, LEVEL_FIVE_GUIDED_EXAMPLE } from "./guided-fraction";
 import { isRationalStoryTemplate } from "./rational-story-place";
 import { BOOK_FRACTION_STORY_TEMPLATE, BOOK_STORY_TEMPLATE } from "./story-place";
@@ -189,11 +189,12 @@ function rowPlan(
 }
 
 function reserveWorkingLines(page: PageModel): PageModel {
-  if (!isWorkingMath(page.template)) return page;
+  const lines = isWorkedPolynomial(page.template) ? 3 : isWorkingMath(page.template) ? 2 : 0;
+  if (lines === 0) return page;
   const work = new Map<string | null, Rect>();
   const reaches = new Map<string | null, Rect>();
   for (const { role, item, rect } of page.regions) {
-    if (role === "work") work.set(item, { ...rect, h: Math.min(rect.h, 2 * PRINT_RULES.workLine) });
+    if (role === "work") work.set(item, { ...rect, h: Math.min(rect.h, lines * PRINT_RULES.workLine) });
     if (role === "reach") reaches.set(item, rect);
   }
   const regions = page.regions.map((region) => {

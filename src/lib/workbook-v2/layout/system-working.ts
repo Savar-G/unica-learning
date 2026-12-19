@@ -25,7 +25,7 @@ export function systemPlace(slot: Rect, fields = EQUATIONS, guides = 0, compact 
   const columns = compact ? 3 : 2;
   const cellWidth = (x + w - first) / columns;
   const width = PRINT_RULES.answer.extra + (compact ? REVIEW_CHARACTERS : ANSWER_CHARACTERS) * PRINT_RULES.answer.perCharacter;
-  const lineCount = Math.max(EQUATIONS, fields + guides);
+  const lineCount = Math.max(compact ? EQUATIONS + 1 : EQUATIONS, fields + guides);
   const lines = Array.from({ length: lineCount }, (_, i) => rect(first, y + PROMPT_TOP + i * PITCH, x + w - first, PITCH));
   const answers = Array.from({ length: fields }, (_, i) => {
     const ax = first + (i % columns + 1) * cellWidth - PRINT_RULES.reach.right - width;

@@ -28,6 +28,10 @@ export function worksheetMathWidth(text: string): number {
   return glyphs * 0.6 * size + Math.max(0, glyphs - 1) * tracking;
 }
 
+export function worksheetEquationPieces(text: string): string[] {
+  return / =|= /.test(text) ? text.split(/ *(=) */).filter(Boolean) : [text];
+}
+
 export const fixedMathWidth = (text: string): number => [...text].length * 0.6 * size;
 
 export const worksheetMathBaseline = ({ y, h }: Rect): number => y + h / 2 + capHalfHeight;
