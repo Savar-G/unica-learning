@@ -1,0 +1,14 @@
+.adm-acquisition { margin-bottom: var(--s6); }
+.adm-acquisition > p { margin-block: var(--s3); font-size: 14px; line-height: 1.5; color: var(--ink-2); }
+.adm-acquisition .adm-table th { white-space: normal; }
+.adm-acquisition tbody th[scope="row"] { position: static; font: inherit; text-transform: none; background: none; color: var(--ink); border-bottom: none; border-top: 1px solid var(--line-soft); vertical-align: top; }
+.adm-acquisition .adm-table :is(td, th):nth-child(n+3) { text-align: right; font-variant-numeric: tabular-nums; }
+.adm-acquisition td:nth-child(n+3) span { display: none; }
+@media (max-width: 1000px) {
+  .adm-acquisition thead { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
+  .adm-acquisition tbody tr { display: grid; grid-template-columns: 1fr 1fr; }
+  .adm-acquisition .adm-table :is(td, th) { padding: var(--s2) var(--s3); }
+  .adm-acquisition .adm-table :is(td, th):nth-child(-n+2) { background: var(--soft); font-weight: 600; }
+  .adm-acquisition td:nth-child(n+3) { grid-column: 1 / -1; display: flex; justify-content: space-between; }
+  .adm-acquisition td:nth-child(n+3) span { display: inline; color: var(--ink-2); }
+}

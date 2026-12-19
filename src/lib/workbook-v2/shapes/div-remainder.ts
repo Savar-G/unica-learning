@@ -35,7 +35,7 @@ function difficulty(q: DivisionQuestion): number {
 
 export const divRemainder: Shape<DivRemainderLimits, DivisionQuestion> = {
   id: "div.remainder",
-  version: 1,
+  version: 2,
   answerKind: "whole-number",
   readLimits: (raw) => readDivisionLimits<DivRemainderLimits>(
     readLimitFields(raw, { dividend: DIVIDENDS, quotient: QUOTIENTS }, { form: FORMS }, { divisors: DIVISORS }, { remainder: readRemainder }),

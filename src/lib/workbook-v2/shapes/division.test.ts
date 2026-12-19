@@ -257,12 +257,35 @@ describe("the question of a seed", () => {
   it("is in a list only where the space is small", () => expect([divFact, divRemainder, divLong].map((s) => s.list !== undefined)).toEqual([true, true, false]));
 });
 
+describe("printed division products", () => {
+  it("puts the quotient before the divisor in facts and both estimates", () => {
+    expect(divFact.steps(ask(35, 5, 1))[0].text).toBe("7 × 5 = 35");
+    expect(divRemainder.steps(ask(37, 4))[0].text).toBe("9 × 4 = 36, 10 × 4 = 40 is too much, write 9");
+    expect(divLong.steps(ask(438, 6, 1, "bracket")).filter((s) => s.text.includes("×")).map((s) => s.text)).toEqual([
+      "7 × 6 = 42, 8 × 6 = 48 is too much, write 7",
+      "3 × 6 = 18, 4 × 6 = 24 is too much, write 3",
+    ]);
+  });
+});
+
 describe("the difficulty of a long division", () => {
   const range = (change: Partial<DivLongLimits>) => divLong.difficultyRange({ ...LONG, ...change });
-  it("rises with each digit of the quotient, then with a zero in it", () => {
-    const kinds = [1, 2, 3].flatMap((n) => [range({ quotientDigits: r(n, n), zeroInside: "never", zeroAtEnd: "never" }), ...(n > 1 ? [range({ quotientDigits: r(n, n), zeroAtEnd: "only" })] : [])]);
+  it("orders every valid group by quotient length, then start width, then quotient zeros", () => {
+    const groups = [[1, "two"], [2, "one"], [2, "two"], [3, "one"]] as const;
+    const kinds = groups.flatMap(([n, start]) => {
+      const limits = { quotientDigits: r(n, n), start };
+      const noZeros = range({ ...limits, zeroInside: "never", zeroAtEnd: "never" });
+      return n === 1 ? [noZeros] : [noZeros, range({ ...limits, zeroAtEnd: "only" })];
+    });
     kinds.slice(1).forEach((kind, i) => expect(kind.easiest).toBeGreaterThan(kinds[i].hardest));
-    expect(kinds).toHaveLength(5);
+  });
+
+  it("ranks a two-digit start higher for equal-length quotients across tables and remainders", () => {
+    const pairs = EVERY.filter(([n, d]) => Math.floor(n / d) >= 10 && Math.floor(n / d) < 100);
+    const starts = (two: boolean) => fc.constantFrom(...pairs.filter(([n, d]) => (Number(String(n)[0]) < d) === two));
+    fc.assert(fc.property(starts(false), starts(true), ([a, b], [c, d]) => {
+      expect(divLong.difficulty(ask(c, d))).toBeGreaterThan(divLong.difficulty(ask(a, b)));
+    }), { seed: 358, examples: [[[40, 2], [639, 9]]] });
   });
 });
 

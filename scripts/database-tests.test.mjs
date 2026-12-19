@@ -46,5 +46,5 @@ test("the first-book family probe runs against the publisher fixture and propaga
     if (sql.includes("exact admitted Book 1 reservation refused")) throw Error("probe failed");
     return { command: "SELECT" };
   } };
-  await assert.rejects(runDatabaseTests({ firstBook }), /probe failed/);
+  await assert.rejects(runDatabaseTests({ firstBook, only: "workbook_v2_first_book_exact_family.sql" }), /probe failed/);
 });

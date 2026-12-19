@@ -1,3 +1,4 @@
+import { observeAssessmentOutcome } from "@/lib/assessment-acquisition-server";
 import type { NextStepError, WaitlistRequest, WaitlistResult } from "@/lib/next-step";
 import { readV2ReportEnrolment } from "@/lib/assessment-v2-report/planning-store";
 import { joinWaitlist } from "@/lib/next-step-server";
@@ -22,5 +23,6 @@ export async function POST(request: Request) {
 
   const result = await joinWaitlist(id, body.report, new URL(request.url).origin, readV2ReportEnrolment);
   if (!result.ok) return fail(result.error, "status" in result ? result.status : 400);
+  if (result.state === "joined") observeAssessmentOutcome(request, { event: "join", attempt: body.report, parent: id });
   return Response.json(result satisfies WaitlistResult);
 }
