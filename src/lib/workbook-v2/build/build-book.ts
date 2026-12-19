@@ -8,6 +8,7 @@ import { pageCountFindings } from "../checks/layout-check";
 import { checkLevel } from "../checks/level-check";
 import { levelFivePageProblems } from "../checks/level-five-pages";
 import { checkPage } from "../checks/page-rules";
+import { regionalizeItem, regionalizePage, regionalWording } from "../themes/regional-wording";
 import { answerFormProblem, checkAnswerForms, checkPrintedAnswers, printedAnswerChecker } from "../checks/printed-answers";
 import { ENGINE_VERSION, type BookItem, type PageModel, type Position, type Side } from "../contract";
 import { buildPages, type PlannedSheet } from "../layout/build-pages";
@@ -108,13 +109,13 @@ function answerFormFindings(sheets: readonly PlannedSheet[], shapes: ShapeLibrar
   return found;
 }
 
-export function planPages(sheets: readonly PlannedSheet[], shapes: ShapeLibrary, sides: readonly Side[] = ["front", "back"]): PagePlan {
+export function planPages(sheets: readonly PlannedSheet[], shapes: ShapeLibrary, sides: readonly Side[] = ["front", "back"], wording: ReadonlyMap<string, string> = new Map()): PagePlan {
   const items = sheets.flatMap((s) => s.items);
   const formless = checkAnswerForms(items, shapes);
   if (formless.length > 0) return { ok: false, problems: formless, findings: answerFormFindings(sheets, shapes) };
   const layout = buildPages(sheets);
   if (!layout.ok) return { ok: false, problems: layout.problems, findings: layout.failures.map(({ problem, ...place }) => ({ check: "layout" as const, rule: "fit", ...place, message: withoutPage(problem) })) };
-  const pages = layout.pages.filter((page) => sides.includes(page.side));
+  const pages = layout.pages.filter((page) => sides.includes(page.side)).map((page) => regionalizePage(page, wording));
   const startsDay = new Map(sheets.map((s) => [`${s.sheet.id}/${s.attempt}`, s.startsDay === true]));
   const logProblems = pages.flatMap((page) => {
     const wanted = page.side === "front" && startsDay.get(`${page.sheetId}/${page.attempt}`) === true;
@@ -143,6 +144,7 @@ export function planBook(input: BuildInput, shapes: ShapeLibrary = SHAPES, templ
   const snapshot = whole ? { id: whole.id, hash: whole.hash } : { id: bank.snapshot.id, hash: bank.hash };
 
   const { stories } = bank.snapshot;
+  const wording = stories && book.stories ? regionalWording(stories, book.stories.region) : new Map<string, string>();
   const { history } = book;
   const seen = seenPhrasingIds(history);
   const exposure = history && bookExposure(history);
@@ -166,12 +168,12 @@ export function planBook(input: BuildInput, shapes: ShapeLibrary = SHAPES, templ
       }
     }
     if (own?.bookWide) exposure?.afterSheet(historyItems(items, shapes));
-    sheets.push({ ...s, sheet, items, levelName: bank.snapshot.level.name });
+    sheets.push({ ...s, sheet, items: items.map(item => regionalizeItem(item, wording)), levelName: bank.snapshot.level.name });
   }
   const levelFive = book.pageLayout === LEVEL_5_PAGE_LAYOUT;
   const presented = levelFive ? levelFivePages(sheets, templates)
     : book.pageLayout === REFERENCE_PAGE_ALIGNMENT ? referenceAlignedSheets(sheets) : sheets;
-  const layout = planPages(presented, shapes);
+  const layout = planPages(presented, shapes, undefined, wording);
   if (!layout.ok) return layout;
   const items = presented.flatMap((s) => s.items);
   const presentationProblems = levelFive ? levelFivePageProblems(layout.pages) : [];

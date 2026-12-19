@@ -712,6 +712,67 @@ class RulingTests(unittest.TestCase):
         ):
             self.assertIn(check, [entry["check"] for entry in found["findings"][rule]])
 
+    def test_regional_spelling_flags_each_locale_and_ignores_spelling_only_solution_differences(self):
+        def face(region, solution, printed, unit="litres"):
+            question = item("A tank holds 6 litres more than a jug. How many litres?", "8", "story", "quantity", "story")
+            question["answer"][0]["unit"] = unit
+            return {"region": region, "page": 1, "topic": "8-1", "sheet": "sheet", "side": "front", "title": "Approved wording",
+                    "solution": solution, "note": [], "instruction": "Write each value in its labelled box.", "items": [question],
+                    "printedText": [{"role": role, "id": role, "text": text} for role, text in printed]}
+        line = {"unicaPage": 1, "code": "8-1", "side": "a", "sheet": 1, "role": "example", "step": "Solve."}
+        def r8(*pages):
+            found = gate.report_for({"head": "h", "bankSha256": "b", "pages": list(pages)},
+                                    {"topics": {"8-1": {"title": "Approved wording"}}}, {"lines": [line]}, {})
+            model_omissions = [o for o in found["omissions"].get("R8", []) if o["check"] != "printedSpelling"]
+            return found["findings"].get("R8", []), model_omissions, found["findings"].get("R2", [])
+        clean_ca = face("CA", ["Solution", "Fill 3 litres in centimetres."], [("question", "6 litres"), ("example", "Fill 3 litres in centimetres.")])
+        us_litres = face("US", ["Solution", "Fill 3 liters in centimeters."], [("question", "6 litres"), ("example", "Fill 3 liters in centimeters.")], "liters")
+        ca_liters = face("CA", ["Solution", "Fill 3 litres in centimetres."], [("question", "6 liters"), ("heading", "Labeled boxes")])
+        found, missing, _ = r8(clean_ca)
+        self.assertEqual((found, missing), ([], []))
+        found, _, _ = r8(us_litres)
+        self.assertEqual(sorted((f["region"], f["current"], f["proposed"]) for f in found),
+                         [("US", "labelled", "labeled"), ("US", "litres", "liters")])
+        found, _, _ = r8(ca_liters)
+        self.assertEqual(sorted((f["current"], f["proposed"]) for f in found), [("Labeled", "labelled"), ("liters", "litres")])
+        us_unit = face("US", [], [("question", "6 liters")], "litres")
+        us_unit["instruction"] = "Write each value in its labeled box."
+        found, _, _ = r8(us_unit)
+        self.assertEqual([(f["check"], f["current"]) for f in found], [("regional spelling in answer unit 1", "litres")])
+        unseen = face("US", [], [])
+        del unseen["printedText"]
+        unseen["instruction"] = "Write each value in its labeled box."
+        unseen["items"][0]["answer"][0]["unit"] = "liters"
+        self.assertEqual([m["check"] for m in r8(unseen)[1]], ["printedText"])
+        us_clean = face("US", ["Solution", "Fill 3 liters in centimeters."], [("example", "Fill 3 liters in centimeters.")], "liters")
+        us_clean["instruction"] = "Write each value in its labeled box."
+        us_clean["page"] = clean_ca["page"]
+        locale_r2 = [f for f in r8(clean_ca, us_clean)[2] if f["check"] == "Solution varies by locale"]
+        self.assertEqual(locale_r2, [])
+        us_clean["solution"] = ["Solution", "Fill 4 liters in centimeters."]
+        self.assertEqual(len([f for f in r8(clean_ca, us_clean)[2] if f["check"] == "Solution varies by locale"]), 1)
+        self.assertEqual(gate.to_source_spelling("Centimeters, LITERS and a labeled center"), "Centimetres, LITRES and a labelled centre")
+
+    def test_print_evidence_covers_story_solution_rows_wraps_and_spelling(self):
+        solution = item("Share 12 beads between 2 trays. How many beads go in one tray?", "6", "story", "quantity", "story")
+        page = {"region": "US", "page": 195, "topic": "8-1", "sheet": "s", "side": "front", "title": "Approved wording",
+                "template": gate.STORY_SOLUTION_ROWS, "solution": ["Solution"], "note": [], "instruction": "Read each problem.",
+                "items": [item("x + 1 = 4")], "solutionBox": {"x": 0, "y": 0, "w": 1, "h": 1}, "solutionProblems": [solution],
+                "printedText": [{"role": "question", "id": "q", "text": "x + 1 = 4"}]}
+        line = {"unicaPage": 195, "code": "8-1", "side": "a", "sheet": 3, "role": "practice", "step": "Solve."}
+        def physical(evidence):
+            found = gate.report_for({"head": "h", "bankSha256": "b", "pages": [page]}, {"topics": {"8-1": {"title": "Approved wording"}}},
+                                    {"lines": [line]}, {"head": "h", "bankSha256": "b", "faces": {"US:195": evidence}})
+            return {(rule, o["check"]) for rule in ("R6", "R8") for o in found["omissions"].get(rule, [])}, found["findings"]
+        missing, _ = physical({})
+        self.assertTrue({("R6", "storyRowGeometry"), ("R6", "solutionLines"), ("R8", "printedSpelling")} <= missing)
+        proven = {k: True for k in ("measuredRows", "measuredEquals", "solutionPadding", "solutionLines", "storyRowGeometry", "printedSpelling")}
+        missing, _ = physical(proven)
+        self.assertFalse({("R6", "storyRowGeometry"), ("R6", "solutionLines"), ("R8", "printedSpelling")} & missing)
+        _, findings = physical({**proven, "storyRowGeometry": False, "printedSpelling": False})
+        self.assertIn("storyRowGeometry", [f["check"] for f in findings["R6"]])
+        self.assertIn("printedSpelling", [f["check"] for f in findings["R8"]])
+
 
 if __name__ == "__main__":
     unittest.main()

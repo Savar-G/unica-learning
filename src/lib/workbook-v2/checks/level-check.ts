@@ -3,6 +3,7 @@ import { explicitDayPlanProblem, volumeSchedule } from "../assemble/physical-sch
 import { dayLengths, endsLevel, isWholeDay } from "../assemble/plan-book";
 import { PRINT_RULES, tokenText, type BookItem, type Ink, type PageModel, type Rect, type Region, type RegionRole, type Side } from "../contract";
 import type { SnapshotNote } from "../bank/snapshot";
+import { sourceSpellingInk } from "../themes/regional-wording";
 import { carryInk, itemRegions, noteInk } from "../layout/build-pages";
 import { bookEquationRails } from "../layout/book-equation";
 import { bookGuidedColumn } from "../layout/book-guided-fraction";
@@ -162,7 +163,7 @@ function panelProblems(page: PageModel, template: PageTemplate, method: string |
   if (said(caption) !== said(want)) return problem(`has the caption "${said(caption)}", and its side has "${said(want)}"`);
   if (worked === undefined && !authoredExample) return [];
   const all = exampleInk(example, worked ?? null, method ?? undefined, authoredExample);
-  return canonicalJson(panel.ink) === canonicalJson(all) ? [] : problem("does not print the working of the worked question of its side");
+  return canonicalJson(sourceSpellingInk(panel.ink)) === canonicalJson(sourceSpellingInk(all)) ? [] : problem("does not print the working of the worked question of its side");
 }
 
 function noteProblems(page: PageModel, at: Rect | null, note: SnapshotNote | null): { slot: string; message: string }[] {

@@ -100,7 +100,70 @@ MIXED_STORY_PAGE_TASKS = {
     216: {"word.two-equations", "word.reversed-digits"},
     218: {"word.reversed-digits", "word.two-speeds"},
 }
-RULES = tuple(f"R{i}" for i in range(1, 8))
+RULES = tuple(f"R{i}" for i in range(1, 9))
+STORY_SOLUTION_ROWS = "example-book-stories-1x3"
+# R8: Canadian and US spelling pairs, kept independent of the publisher's own list.
+_R8_BASES = (("centre", "center"), ("colour", "color"), ("favourite", "favorite"), ("neighbour", "neighbor"),
+             ("flavour", "flavor"), ("honour", "honor"), ("harbour", "harbor"), ("behaviour", "behavior"),
+             ("odour", "odor"), ("rumour", "rumor"), ("grey", "gray"), ("savour", "savor"), ("armour", "armor"),
+             ("labour", "labor"), ("vapour", "vapor"), ("theatre", "theater"), ("fibre", "fiber"))
+_R8_WHOLE = (("labelled", "labeled"), ("labelling", "labeling"), ("travelled", "traveled"), ("travelling", "traveling"),
+             ("traveller", "traveler"), ("travellers", "travelers"), ("cancelled", "canceled"), ("cancelling", "canceling"),
+             ("modelled", "modeled"), ("modelling", "modeling"), ("levelled", "leveled"), ("fuelled", "fueled"),
+             ("totalled", "totaled"), ("jewellery", "jewelry"), ("savoury", "savory"), ("catalogue", "catalog"),
+             ("doughnut", "donut"), ("doughnuts", "donuts"), ("pyjamas", "pajamas"), ("mould", "mold"))
+_R8_RE = (("centre", "center"), ("theatre", "theater"), ("fibre", "fiber"))
+R8_PAIRS = tuple(sorted({
+    *_R8_WHOLE, ("centred", "centered"), ("centring", "centering"),
+    *((ca + end, us + end) for ca, us in _R8_BASES if ca not in dict(_R8_RE) for end in ("", "s", "ed", "ing", "ful", "less")),
+    *((ca + end, us + end) for ca, us in _R8_RE for end in ("", "s")),
+    *((pre + base + end, pre + base[:-2] + "er" + end) for base in ("metre", "litre")
+      for pre in ("", "centi", "milli", "kilo", "deci") for end in ("", "s")),
+}))
+R8_EXPECTED = {"US": {ca: us for ca, us in R8_PAIRS}, "CA": {us: ca for ca, us in R8_PAIRS}}
+R8_WORD = re.compile(r"[^\W\d_]+")
+
+
+def regional_hits(region, text):
+    expected = R8_EXPECTED.get(region, {})
+    return [(word, expected[word.lower()]) for word in R8_WORD.findall(text) if word.lower() in expected]
+
+
+def to_source_spelling(text):
+    def swap(match):
+        word = match[0]
+        spelled = R8_EXPECTED["CA"].get(word.lower())
+        if spelled is None:
+            return word
+        return spelled.upper() if len(word) > 1 and word.isupper() else spelled[0].upper() + spelled[1:] if word[0].isupper() else spelled
+    return R8_WORD.sub(swap, text)
+
+
+def source_spelling_page(page):
+    """R1-R7 read one spelling; R8 audits the printed spelling separately."""
+    if page["region"] == "CA":
+        return page
+    local = lambda value: to_source_spelling(value) if isinstance(value, str) else value
+    def deep(value):
+        if isinstance(value, str):
+            return local(value)
+        if isinstance(value, list):
+            return [deep(v) for v in value]
+        if isinstance(value, dict):
+            return {k: (v if k in ("region", "rowId", "shape", "fixedBookKey", "template", "sheet", "topic", "id", "role") else deep(v)) for k, v in value.items()}
+        return value
+    return {**deep(page), "region": page["region"]}
+
+
+def regional_texts(page):
+    texts = [("title", page.get("title", "")), ("instruction", page.get("instruction", ""))]
+    texts += [(f"printed {entry['role']}", entry["text"]) for entry in page.get("printedText", [])]
+    for item in page["items"]:
+        for part in item.get("answer", []):
+            if part.get("unit"):
+                texts.append((f"answer unit {item['number']}", part["unit"]))
+    return texts
+
 SIZE_FIELDS = ("largestInput", "commonDenominator", "integerCoefficient", "fractionalCoefficientDenominator")
 
 
@@ -2619,7 +2682,8 @@ def progression_issue(page, by_face, ladder_pages):
 
 
 def report_for(atlas, approvals, ladder, evidence):
-    pages = atlas["pages"]
+    printed_pages = atlas["pages"]
+    pages = [source_spelling_page(p) for p in printed_pages]
     expected = {(region, page) for region in ("CA", "US") for page in range(1, 401)}
     present = {(p["region"], p["page"]) for p in pages}
     problems = collections.defaultdict(list)
@@ -3028,8 +3092,12 @@ def report_for(atlas, approvals, ladder, evidence):
             "R2": ("skillMatchesLadder", "everyNewSkillHasFixedSolution"),
             "R3": ("ladderClimbAndExplicitExceptions",),
             "R5": ("naturalWording", "questionAndAnswerFit", "wrapAndUnits"),
-            "R6": ("measuredRows", "measuredEquals", "solutionPadding"),
+            "R6": ("measuredRows", "measuredEquals", "solutionPadding",
+                   *(("solutionLines",) if any(e.get("faceKind") == "story" for e in page.get("solutionProblems") or [])
+                     and page.get("solutionBox") else ()),
+                   *(("storyRowGeometry",) if page.get("template") == STORY_SOLUTION_ROWS else ())),
             "R7": ("minusGlyph", "multiplyGlyph"),
+            "R8": ("printedSpelling",),
         }.items():
             if rule == "R5" and not any(story(item) for item in items):
                 continue
@@ -3105,6 +3173,17 @@ def report_for(atlas, approvals, ladder, evidence):
             if progression(value for _, value in values):
                 finding("R1", values[0][0], "topic story amount progression", [str(value) for _, value in values], None,
                         f"Amount {position + 1} of {template[0]} steps by a constant across this topic.")
+
+    for page in sorted(printed_pages, key=lambda p: (p["region"], p["page"])):
+        if page["region"] not in R8_EXPECTED:
+            needs("R8", page, "regional spelling", "The face names no Canadian or US spelling convention.")
+            continue
+        if "printedText" not in page:
+            needs("R8", page, "printedText", "Capture every printed string on the face to check its spelling.")
+        for where, text in regional_texts(page):
+            for word, expected in regional_hits(page["region"], text):
+                finding("R8", page, f"regional spelling in {where}", word, expected,
+                        f"The {page['region']} book must print {expected!r}: {text}")
 
     for same_sheet in by_sheet.values():
         front = [p for p in same_sheet if p["side"] == "front"]

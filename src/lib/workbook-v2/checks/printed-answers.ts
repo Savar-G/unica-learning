@@ -1,4 +1,5 @@
 import { isWorkingMath, WORKING_MIXED } from "../contract";
+import { sourceSpelling } from "../themes/regional-wording";
 import { answerLine, isWorkedLinearEquation, isWorkedPolynomial, tokenText, type Answer, type BookItem, type Face, type Ink, type PageModel, type Rect, type Region } from "../contract";
 import { GUIDED_FRACTION_TEMPLATE } from "../layout/guided-fraction";
 import { FRACTION_GLYPH_ROLE } from "../layout/stacked-fraction-geometry";
@@ -96,7 +97,7 @@ function problemOf(item: BookItem, rows: readonly string[], shape: Shape | undef
   const first = shape ? answerProblem(answer, shape.answerKind) : null;
   if (first) return `the answer ${first}`;
   if (shape?.id === STORY_SHAPE_ID && item.face.kind === "story") return storyAnswerProblem(item, regions);
-  const printed = shape?.solveAgain(rows);
+  const printed = shape && (shape.solveAgain(rows) ?? shape.solveAgain(rows.map(sourceSpelling)));
   if (!shape || !printed) return `the printed question cannot be read as ${item.shape}`;
   const second = answerProblem(printed.answer, shape.answerKind);
   if (second) return `the answer by another computation ${second}`;
