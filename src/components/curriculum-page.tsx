@@ -35,7 +35,7 @@ export function CurriculumPage() {
           <div className="curp-head rise-on-load">
             <Eyebrow>Our curriculum</Eyebrow>
             <h1>What your child learns, <span className="curp-hl">grade by grade.</span></h1>
-            <p className="lead">The program is for children in Grades 3 to 12 and follows the BC math curriculum. The guide below shows skills from Kindergarten to Grade 9. Your child starts at the level the free assessment finds, not a level set by age, and moves up when they&apos;re ready.</p>
+            <p className="lead">Children in Grades 3 to 12 can take the <Link href="/math-assessment">free math assessment</Link>. The program follows the BC curriculum. This guide shows skills from Kindergarten to Grade 9, including earlier skills that older children may need to revisit.</p>
           </div>
 
           <section className="curp-bands" aria-label="What each grade band covers">

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { BRAND } from "@/lib/site";
+import { ASSESSMENT_ELIGIBILITY, BRAND } from "@/lib/site";
 import { Eyebrow, Faq, Nav as NavBar } from "@/ds";
 import { Motion } from "@/components/motion";
 import { StartLink, StartNote } from "@/components/start-link";
@@ -75,7 +75,7 @@ export function ArticleLayout({ meta, section, related, children }: { meta: Arti
 
         <Rise className="res-part res-close">
           <h2>See where your child is.</h2>
-          <p>Take the free online math assessment on a laptop or tablet. Read the report before you choose a plan. Then each workbook is made for your child and mailed home.</p>
+          <p>{ASSESSMENT_ELIGIBILITY} Use a laptop or tablet. You can keep the report without choosing a plan.</p>
           <StartLink src={`${src}-close`}>{START_LABEL} <span className="arr">→</span></StartLink>
           <p><Link href="/math-assessment">How the free math assessment works</Link> · <Link href="/sample-report">See a sample report</Link> · <Link href="/pricing">Program pricing and free-month terms</Link></p>
         </Rise>

@@ -13,6 +13,8 @@ export function familyMonthly(children: number): string {
 
 const joinDay = 14;
 export const familyPricing = {
+  budgetQuestion: "Can two children get math help for under CAD 150 a month in BC?",
+  budgetAnswer: `Yes. Unica Learning costs CAD ${familyMonthly(2)} a month for two children on the BC curriculum, including delivery across Canada.`,
   rates: `Your first child is CAD ${familyMonthly(1)} a month, and each additional child is CAD ${cad(ADDITIONAL_CHILD_PRICE)} a month.`,
   freeMonth: `Your family’s free month starts when the first workbook arrives at your home and lasts ${TRIAL_DAYS} days. A sibling shares the remaining days and does not start a new free month.`,
   example: `If your second child joins ${joinDay} days after the first delivery, both children have ${TRIAL_DAYS - joinDay} free days left. The regular total due on day ${TRIAL_DAYS} is CAD ${familyMonthly(2)} for both children before discounts.`,

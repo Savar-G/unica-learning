@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { familyMonthly } from "@/lib/family-pricing";
+import { familyMonthly, familyPricing } from "@/lib/family-pricing";
 import type { ResourceMeta } from "@/lib/resources";
 import { AssessmentCta, Callout, Cite, DataTable, KeyFacts, Section } from "@/components/article";
 
@@ -10,7 +10,7 @@ export const meta: ResourceMeta = {
     "Kumon alternatives in BC: private tutors, other learning centres, online apps, free library programs and workbooks at home, with October 2026 prices.",
   category: "Comparing options",
   lead: "If Kumon is not the right fit, BC families can choose from tutors, other learning centres, apps, free library programs and workbooks at home.",
-  updated: "2026-12-18",
+  updated: "2026-12-19",
   faqs: [
     {
       q: "What is a good alternative to Kumon for reading?",
@@ -84,12 +84,11 @@ export default function Body() {
           ]}
           note="Unica Learning is our program. We checked the other providers’ published details in October 2026."
         />
-        <p>
-          <strong>What Unica Learning costs.</strong> Your family shares one free 30-day period starting when the first
-          workbook arrives. After that, you pay CAD {familyMonthly(1)} a month for one child or CAD {familyMonthly(2)} a
-          month for two children, delivery included. The plan renews monthly until you cancel.{" "}
-          <Link href="/pricing">See pricing and sibling terms</Link>.
-        </p>
+      </Section>
+
+      <Section title={familyPricing.budgetQuestion} id="two-children">
+        <p>{familyPricing.budgetAnswer} For example, a child in Grade 3 and a sibling in Grade 6 each get their own math practice at home. For one child, the regular price is CAD {familyMonthly(1)} a month.</p>
+        <p>{familyPricing.freeMonth} The plan renews monthly until you cancel. <Link href="/pricing#two-children">See how sibling pricing works</Link>.</p>
       </Section>
 
       <Section title="How does the next workbook change?" id="workbooks">

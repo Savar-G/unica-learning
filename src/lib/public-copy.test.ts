@@ -5,6 +5,8 @@ import { SITE_DESCRIPTION } from "@/lib/metadata";
 import { homeJsonLd } from "@/lib/structured-data";
 import { PARENT_LEAD, PARENT_NOT_YOURS, PARENT_NOTE, PARENT_TITLE, PARENT_YOURS } from "@/lib/parent";
 import { renderToStaticMarkup } from "react-dom/server";
+import { Hero } from "@/components/sections";
+import TutorGuide from "@/content/blog/does-my-child-need-a-tutor";
 import Assessment from "@/app/(site)/math-assessment/page";
 import KumonGuide from "@/content/resources/kumon-alternatives";
 import Pricing from "@/app/(site)/pricing/page";
@@ -33,6 +35,14 @@ describe("family pricing", () => {
     expect(page).toContain("After their first successful payment");
     expect(page).toContain("Separate referrals give separate discounted months");
     expect(main).toContain('href="/terms#referrals"');
+  });
+
+  it("answers the two-child budget question with the regular total across buying guides", () => {
+    const guide = renderToStaticMarkup(KumonGuide());
+    for (const text of [page, guide.replace(/<[^>]+>/g, " "), ...summaries]) {
+      expect(text).toMatch(/two children.*under CAD 150 a month in BC\?\s+[^?]*CAD 139\.98 a month.*delivery/i);
+    }
+    expect(main).toContain('id="two-children"');
   });
 
   it("keeps the original charge date for siblings and qualifies the reminder", () => {
@@ -174,6 +184,20 @@ describe("page metadata", () => {
   });
 });
 
+it("puts grade and country eligibility by the first assessment action", () => {
+  const guide = renderToStaticMarkup(Assessment()).split("<main")[1].split('href="/start"')[0];
+  const hero = renderToStaticMarkup(Hero()).split('class="ctas"')[1].split("</div>")[0];
+  for (const entry of [hero, guide]) {
+    expect(entry).toMatch(/Grades 3 to 12.*Canada and the United States/);
+  }
+});
+
+it("connects the tutoring decision to a second independent try and a teacher follow-up", () => {
+  expect(renderToStaticMarkup(TutorGuide())).toContain('href="/math-assessment#example"');
+  const example = renderToStaticMarkup(Assessment()).split('id="example"')[1].split("</section>")[0];
+  expect(example).toMatch(/before.*tutoring.*8 \+ 6.*10 \+ 4.*teacher/i);
+});
+
 it("separates assessment availability from plan eligibility", () => {
   const page = renderToStaticMarkup(Assessment()).split('<main')[1];
   const text = page.replace(/<[^>]+>/g, " ").replace(/&#x27;|&apos;/g, "'").replace(/\s+/g, " ");
@@ -220,5 +244,5 @@ it("helps parents compare four needs and inspect a sample before the provider li
     "with no commute", "CAD 79.99", "CAD 139.98", "fictional Grade 3 student", "Canada and the United States"]) {
     expect(intro).toContain(text);
   }
-  for (const url of ["/pricing", "/sample-report", "/math-assessment"]) expect(intro).toContain(`href="${url}"`);
+  for (const url of ["/pricing#two-children", "/sample-report", "/math-assessment"]) expect(intro).toContain(`href="${url}"`);
 });
