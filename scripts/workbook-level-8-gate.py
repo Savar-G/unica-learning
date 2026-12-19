@@ -102,7 +102,6 @@ MIXED_STORY_PAGE_TASKS = {
 }
 RULES = tuple(f"R{i}" for i in range(1, 9))
 STORY_SOLUTION_ROWS = "example-book-stories-1x3"
-# R8: Canadian and US spelling pairs, kept independent of the publisher's own list. Only real word forms.
 _R8_FAMILIES = {
     ("centre", "center"): ("s",), ("centred", "centered"): (), ("centring", "centering"): (),
     ("colour", "color"): ("s", "ed", "ing", "ful", "less"), ("favourite", "favorite"): ("s",),
