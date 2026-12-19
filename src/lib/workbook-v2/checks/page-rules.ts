@@ -25,7 +25,7 @@ import { graphInk } from "../layout/graph-ink";
 import { checkAnswerRails, checkParts, checkWork } from "./answer-regions";
 import { needsLongPrompt } from "../layout/fraction-places";
 import { isAcross, ROWS_BOTTOM } from "../layout/beside-frame";
-import { worksheetMathInkRect } from "../layout/worksheet-math-ink";
+import { worksheetMathBaseline, worksheetMathInkRect } from "../layout/worksheet-math-ink";
 import { dayTitleSplits } from "../layout/page-frame";
 import { notationNumbers, notationText, readNotation } from "../notation";
 import { rewriteStyle, rewriteTerms, stackedRewriteNumeratorDigits } from "../layout/fraction-rewrite-place";
@@ -362,6 +362,17 @@ function checkItem(page: PageModel, item: BookItem, tell: Tell, finalColumn?: nu
   if (work) checkWork(work, item, question, areas, page.regions.find((r) => r.role === "qr")?.rect, tell, pairedDivision, item.face.kind === "story" && compactStory);
 }
 
+function checkWorkingAnswerLines(page: PageModel, tell: Tell): void {
+  if (!page.fullEqualsClearance || !isWorkingMath(page.template)) return;
+  const questions = page.regions.filter(region => region.role === "question");
+  const lines = questions.flatMap(region => {
+    const first = region.ink[0], last = region.ink.at(-1);
+    return first?.kind === "text" && last?.kind === "text" && last.text.endsWith("=")
+      ? [near(worksheetMathBaseline(first.rect), worksheetMathBaseline(last.rect))] : [];
+  });
+  if (new Set(lines).size > 1) tell("working questions must use a consistent answer line on the face");
+}
+
 const QUESTION_ROLES: readonly RegionRole[] = ["slot", "label", "question", "answer", "reach", "work", "graph"];
 
 function checkIds(page: PageModel, items: ReadonlyMap<string | null, BookItem>, tell: Tell): void {
@@ -495,6 +506,7 @@ export function checkPage(page: PageModel, items: readonly BookItem[], requireFu
   }
   const live = liveArea(page);
   checkFrameParts(page, live, tell);
+  checkWorkingAnswerLines(page, tell);
   const onPage = items.filter((i) => i.sheetId === page.sheetId && i.side === page.side && i.id.startsWith(`${page.id}/`));
   if (page.template === DIVISION_REVIEW.template && onPage.length % 2 !== 0) tell("long-division review questions must come in pairs");
   if ([undefined, "triple"].includes(rewriteStyle(page.template))) checkAnswerRails(page, onPage, tell);

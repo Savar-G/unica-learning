@@ -5,7 +5,7 @@ import { said } from "../fraction-facts";
 import type { ShapeRegistration } from "../shape-registration";
 
 const all: [string, string][] = [2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => [`+(-${n})`, `-(-${n})`]);
-const rows = ([a, b]: [string, string]) => ["Compare the two calculations.", a + "□", b + "□"];
+const rows = ([a, b]: [string, string]) => ["Evaluate both expressions.", a + "□", b + "□"];
 const few = all.slice(0, 2);
 const table = new Map(all.map((pair, i) => [JSON.stringify(rows(pair)), { pair, n: i + 2 }]));
 
@@ -32,7 +32,7 @@ export const linkedCalculationFacts: ShapeRegistration = {
   read(pieces) {
     const found = table.get(JSON.stringify(pieces));
     if (found) return facts(found.pair, found.n);
-    if (pieces.length !== 3 || pieces[0] !== "Compare the two calculations." || pieces[1] === pieces[2]) return null;
+    if (pieces.length !== 3 || pieces[0] !== "Evaluate both expressions." || pieces[1] === pieces[2]) return null;
     const [first, second] = pieces.slice(1).map(piece => /^(0?[+-]|--)?\(-([2-9]|10)\)□$/.exec(piece));
     if (!first || !second) return null;
     const pair: [string, string] = [pieces[1].slice(0, -1), pieces[2].slice(0, -1)];

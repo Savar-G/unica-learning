@@ -9,7 +9,8 @@ import { smallSpace } from "./small-space";
 
 type Pair = [string, string];
 interface Limits { pairs: Pair[] }
-const prompt = "Compare the two calculations.";
+const promptOf = (pair: Pair): string => pair.every(value => value.includes(" = "))
+  ? "Solve both equations for x." : "Evaluate both expressions.";
 const strip = (value: string) => value.replace(/[−–]/g, "-");
 const numeric = (value: string) => value.replace(/^\+/, "");
 
@@ -74,11 +75,12 @@ export const linkedCalculations: Shape<Limits, Pair> = {
   }),
   answer,
   face(pair): FieldsFace {
-    return { kind: "fields", prompt, rows: pair.map((label, i) => ({ label, blank: `blank-${i + 1}` })) };
+    return { kind: "fields", prompt: promptOf(pair), rows: pair.map((label, i) => ({ label, blank: `blank-${i + 1}` })) };
   },
   solveAgain(rows) {
-    if (rows.length !== 3 || rows[0] !== prompt || !rows[1].endsWith("□") || !rows[2].endsWith("□")) return null;
+    if (rows.length !== 3 || !rows[1].endsWith("□") || !rows[2].endsWith("□")) return null;
     const question: Pair = [strip(rows[1].slice(0, -1)), strip(rows[2].slice(0, -1))];
+    if (rows[0] !== promptOf(question) && rows[0] !== "Compare the two calculations.") return null;
     if (question[0] === question[1] || question.some(text => text !== text.trim() || text.length > 24)) return null;
     const answer = answers(question, true);
     return answer ? { question, answer } : null;

@@ -46,7 +46,7 @@ export function practiceProblems(face: Face, answer: Answer, rules: readonly Pra
           responses.some(value => denominators(value).some(d => d > LEVEL_SEVEN_DENOMINATOR_CAP))
           ? [`common and answer denominators must be at most ${LEVEL_SEVEN_DENOMINATOR_CAP}`] : [];
       case "level-seven-answer": {
-        const decimals = [printed, ...answer.parts.map(part => part.value)].flatMap(value => [...value.matchAll(/\d+\.(\d+)/g)]);
+        const decimals = [printed, ...answer.parts.map(part => part.value)].flatMap(value => [...value.matchAll(/(?<![\d.$])\d+\.(\d+)/g)]);
         return [
           ...(results.some(([top, bottom]) => valueOf(`${top}/${bottom}`)?.bottom !== BigInt(bottom))
             ? ["write fraction answers in simplest form"] : []),
