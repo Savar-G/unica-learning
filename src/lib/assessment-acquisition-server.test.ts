@@ -25,6 +25,8 @@ it.each([
   observeAssessmentOutcome(request("granted", "granted"), outcome);
   expect(after).toHaveBeenCalledOnce();
   await after.mock.calls[0][0]();
+  if (outcome.event === "subscriptions") expect(rpc).toHaveBeenCalledWith("assessment_revenue_due", { p_parent: "p" });
+  else expect(rpc).toHaveBeenCalledOnce();
   expect(rpc).toHaveBeenCalledWith("observe_assessment_outcome", {
     p_event: outcome.event, p_parent: "parent" in outcome ? outcome.parent : null,
     p_attempt: "attempt" in outcome ? outcome.attempt : null,

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { familyMonthly } from "@/lib/family-pricing";
 import type { ResourceMeta } from "@/lib/resources";
 import { AssessmentCta, Callout, Cite, DataTable, KeyFacts, Section } from "@/components/article";
 
@@ -9,7 +10,7 @@ export const meta: ResourceMeta = {
     "Kumon alternatives in BC: private tutors, other learning centres, online apps, free library programs and workbooks at home, with October 2026 prices.",
   category: "Comparing options",
   lead: "If Kumon is not the right fit, BC families can choose from tutors, other learning centres, apps, free library programs and workbooks at home.",
-  updated: "2026-11-11",
+  updated: "2026-12-18",
   faqs: [
     {
       q: "What is a good alternative to Kumon for reading?",
@@ -25,7 +26,7 @@ export const meta: ResourceMeta = {
     },
     {
       q: "What is the best Kumon alternative?",
-      a: "There is no single best option. It depends on what your child needs (daily practice or explanation), the subject, your budget, how much screen time you want, and how far you can drive. Use the questions at the top of this guide to narrow it down, and ask any provider for its price and method before you sign up.",
+      a: "There is no single best option. It depends on what your child needs (daily practice or explanation), the subject, your budget, how much screen time you want, and how far you can drive. Use the first table in this guide to narrow it down, and ask any provider for its price and method before you sign up.",
     },
     {
       q: "Is Mathnasium cheaper than Kumon?",
@@ -71,23 +72,37 @@ export default function Body() {
         ]}
       />
 
-      <p>
-        Parents look for Kumon alternatives for many reasons: the budget, the travel, the subjects, the family schedule, or a
-        wish to try a different format. This guide lists the main Kumon alternatives in BC by type, with what
-        each one is, how it works, what it costs as listed in October 2026, and who it may suit. We make Unica workbooks, which
-        are one of the options here, so we keep every other option to facts from its own pages.
-      </p>
+      <Section title="Which Kumon alternative fits your child?" id="how-to-choose">
+        <DataTable
+          caption="Four ways to practise math in BC"
+          columns={["What your child needs", "What to try"]}
+          rows={[
+            ["Someone to explain a step", <>A private tutor can watch your child solve a problem and explain it on the spot, online or in person.<Cite n={5} /></>],
+            ["Free practice at home", <>Prodigy offers free math games. Paid extras are optional.<Cite n={18} /></>],
+            ["A few weeks on one topic", "Buy a single workbook for your child’s grade. Pick the pages you want and check the answers together."],
+            ["Paper practice at your child’s level, with no commute", "Unica Learning mails two math workbooks a month for Grades 3 to 12 on the BC curriculum. You scan finished pages with your phone. Plan for 15 to 30 minutes a day, five days a week."],
+          ]}
+          note="Unica Learning is our program. We checked the other providers’ published details in October 2026."
+        />
+        <p>
+          <strong>What Unica Learning costs.</strong> Your family shares one free 30-day period starting when the first
+          workbook arrives. After that, you pay CAD {familyMonthly(1)} a month for one child or CAD {familyMonthly(2)} a
+          month for two children, delivery included. The plan renews monthly until you cancel.{" "}
+          <Link href="/pricing">See pricing and sibling terms</Link>.
+        </p>
+      </Section>
 
-      <Section title="How to choose a Kumon alternative" id="how-to-choose">
-        <p>Before you compare names, answer these questions. They narrow the list fast.</p>
-        <ul>
-          <li><strong>Practice or explanation?</strong> Some children need daily practice to build speed. Others need a person to explain a topic they do not understand.</li>
-          <li><strong>Math, reading or both?</strong> Some programs teach math only. If reading is the concern, check the subject list first.</li>
-          <li><strong>Budget.</strong> Costs below run from free to a few hundred dollars a month per subject.</li>
-          <li><strong>Screen time.</strong> Apps work on a tablet or computer. Centres, tutors and workbooks can be on paper.</li>
-          <li><strong>Travel.</strong> A centre means a drive one or more times a week. Tutors, apps and workbooks can happen at home.</li>
-          <li><strong>Your time.</strong> Home practice often needs a parent to keep the routine and check the work.</li>
-        </ul>
+      <Section title="How does the next workbook change?" id="workbooks">
+        <p>
+          Leah, the fictional Grade 3 student in our <Link href="/sample-report">sample report</Link>, got 22 of 24
+          number facts right. Asked which sum equals <strong>9 + 5</strong>, she chose <strong>10 + 5</strong>.
+          Moving one from the five to the nine gives <strong>10 + 4</strong>. The total stays at 14.
+        </p>
+        <p>
+          The <Link href="/math-assessment">free math assessment</Link> sets the starting point for families in Canada and the United States. If Leah keeps making
+          that mistake on her scanned pages, her next book can give her more practice making ten while keeping the total
+          the same.
+        </p>
       </Section>
 
       <Section title="Private tutors" id="private-tutors">
@@ -169,20 +184,6 @@ export default function Body() {
         </p>
       </Section>
 
-      <Section title="Workbooks at home, including Unica" id="workbooks">
-        <p>
-          Workbooks keep practice on paper and at home, with no drive. A store-bought grade workbook is the cheapest version, but
-          it does not know your child&apos;s level. A personalized workbook service is the other version.
-        </p>
-        <p>
-          Unica is one example. A free online math assessment finds your child&apos;s math level. We mail personalized math
-          workbooks for Grades 3 to 12 home; the program follows the BC curriculum at your child&apos;s level. The plan is 15-30
-          minutes a day, 5 days a week. On our website, you scan a page with your phone to check answers and see the steps.{" "}
-          <strong>Cost:</strong> CAD 79.99 a month for math, delivery included, with the first month
-          free and cancel anytime. See <Link href="/pricing">program pricing, sibling prices and free-month terms</Link>.
-        </p>
-      </Section>
-
       <Section title="Alternatives to Kumon for reading" id="reading">
         <p>
           Kumon teaches math and reading.<Cite n={4} /> If you want an alternative to Kumon for reading, skip math-only programs such as
@@ -212,7 +213,7 @@ export default function Body() {
             ["Khan Academy Kids", "App, ages 2-8", "Reading, math", "Free", <Cite key="src" n={17} />],
             ["Prodigy", "Game, online", "Math, English", "Free; memberships $9.95-$19.95 / month", <Cite key="src" n={18} />],
             ["Library programs", "Library, summer and some year-round", "Reading", "Free", <><Cite n={19} /><Cite n={20} /></>],
-            ["Unica workbooks", "Paper workbooks mailed home", "Math", "CAD 79.99 / month", "unicalearning.com"],
+            ["Unica workbooks", "Paper workbooks mailed home", "Math", `CAD ${familyMonthly(1)} / month`, <Link key="pricing" href="/pricing">Family prices</Link>],
           ]}
           note="Prices as listed on each provider's own pages in October 2026. They vary by location and change; confirm with the provider."
         />

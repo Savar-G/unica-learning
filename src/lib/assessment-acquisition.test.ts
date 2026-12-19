@@ -88,3 +88,33 @@ it("withholds consent on later answers when a stale cookie survives rejection", 
   expect(new Headers(send.mock.calls[0][1]?.headers).get("x-assessment-consent")).toBe("granted");
   expect(new Headers(send.mock.calls[1][1]?.headers).has("x-assessment-consent")).toBe(false);
 });
+
+it.each([
+  ["/resources/kumon-alternatives", "/resources/kumon-alternatives"],
+  ["/resources/kumon-cost-bc", "/resources/kumon-cost-bc"],
+  ["/blog/does-my-child-need-a-tutor", "/blog/does-my-child-need-a-tutor"],
+  ["/resources/private-family-slug", "guide"],
+  ["/compare", "/compare"],
+])("retains only approved public landing paths from %s", (path, expected) => {
+  history.replaceState({}, "", path + "?utm_source=chatgpt.com&email=private");
+  setConsent("granted");
+  captureAssessmentSource(path)();
+  const legacy = "chatgpt:tag:" + (path === "/compare" ? "other" : "guide");
+  expect(assessmentSourceHeader()["x-assessment-source"]).toBe(legacy);
+  expect(sessionStorage.getItem("unica:assessment-source")).toBe(legacy);
+  expect(readAssessmentSource(new Headers({cookie: document.cookie, ...assessmentSourceHeader()}))?.landing).toBe(expected);
+});
+
+it("preserves the original page across navigation and discards detail on consent withdrawal", () => {
+  history.replaceState({}, "", "/resources/kumon-alternatives?utm_source=chatgpt.com");
+  setConsent("granted");
+  captureAssessmentSource("/resources/kumon-alternatives")();
+  const stop = captureAssessmentSource("/pricing");
+  const headers = new Headers({ cookie: document.cookie, ...assessmentSourceHeader() });
+  expect(readAssessmentSource(headers)?.landing).toBe("/resources/kumon-alternatives");
+  headers.set("x-assessment-page", "/private/secret");
+  expect(readAssessmentSource(headers)?.landing).toBe("guide");
+  setConsent("denied");
+  expect(sessionStorage.length).toBe(0);
+  stop();
+});

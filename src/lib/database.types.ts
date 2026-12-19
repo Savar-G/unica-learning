@@ -12508,6 +12508,26 @@ export type Database = {
           subscriptions: number
         }[]
       }
+      assessment_revenue_due: {
+        Args: { p_parent: string }
+        Returns: {
+          attempt: string
+          customer: string
+          observed_at: string
+          subscription: string
+        }[]
+      }
+      assessment_revenue_summary: {
+        Args: { p_last_month: boolean }
+        Returns: {
+          channel: string
+          evidence: string
+          first_payments: number
+          landing: string
+          net_cents: number
+          paying_families: number
+        }[]
+      }
       assessment_v2_benchmark_timing: {
         Args: { p_benchmark_ids?: string[] }
         Returns: {
@@ -14729,6 +14749,16 @@ export type Database = {
       route_workbook_run: {
         Args: { p_run: string; p_runner: string; p_stale_seconds: number }
         Returns: string
+      }
+      save_assessment_receipts: {
+        Args: {
+          p_attempt: string
+          p_observed_at: string
+          p_parent: string
+          p_receipts: Json
+          p_subscription: string
+        }
+        Returns: boolean
       }
       save_child_plan_state:
         | {
