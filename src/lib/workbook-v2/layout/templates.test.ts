@@ -14,6 +14,7 @@ import type { Renderer } from "../renderer";
 import { SHAPES } from "../shapes";
 import { fractionAdd } from "../shapes/fraction-add";
 import { fractionAddGuided } from "../shapes/fraction-add-guided";
+import { linearSystem } from "../shapes/linear-system";
 import { mulLine } from "../shapes/mul-line";
 import { formsOf, type Shape } from "../shapes/shape";
 import { inventedBook } from "../testing/sample";
@@ -98,6 +99,10 @@ function candidates(): Candidate[] {
     })) };
     found.push({ shape: "frac.rewrite", shapeVersion: 1, question: {}, face, answer, size: sizeOf(face, answer) });
   });
+  const comparison = { equations: ["2x+2y=-2", "x-y+z=-5", "2y+z=6"], guide: "adjust-triple-both" as const };
+  const comparisonFace = linearSystem.face(comparison), comparisonAnswer = linearSystem.answer(comparison);
+  found.push({ shape: linearSystem.id, shapeVersion: linearSystem.version, question: comparison,
+    face: comparisonFace, answer: comparisonAnswer, size: sizeOf(comparisonFace, comparisonAnswer) });
   return found.sort((a, b) => b.size - a.size);
 }
 
