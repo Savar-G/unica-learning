@@ -18,6 +18,24 @@ def limits(question, step=""):
 
 
 class RulingTests(unittest.TestCase):
+    def test_triples_require_alternating_easy_letters_when_asked_to_choose(self):
+        choose_z = item("3x+5y+2z=12;-4x+3y-2z=15;2x-3y+2z=-9", shape="system.linear")
+        choose_x = item("2x+5y+3z=8;-2x+2y+4z=6;2x-3y+5z=32", shape="system.linear")
+        face = {"page": 149, "items": [choose_z, choose_x], "solution": [], "instruction": "Choose and solve."}
+        self.assertIsNone(gate.triple_ladder_issue(face))
+        face["items"] = [choose_z, choose_z]
+        self.assertIn("coefficient matching", gate.triple_ladder_issue(face))
+
+    def test_single_fraction_change_has_six_labelled_fields_and_no_second_solution(self):
+        comparison = item("2x+2y=-2;x-y+z=-5;2y+z=6", shape="system.linear")
+        comparison["question"]["guide"] = "adjust-triple-both"
+        names = [phase + "-" + name for phase in ("before", "after") for name in "xyz"]
+        comparison["answer"] = [{"name": name, "value": "1/2"} for name in names]
+        face = {"page": 170, "items": [comparison], "solution": []}
+        self.assertIsNone(gate.triple_ladder_issue(face))
+        comparison["answer"].pop()
+        self.assertIn("six marked fields", gate.triple_ladder_issue(face))
+
     def test_repeat_gate_covers_both_worked_and_practice_questions_in_each_locale(self):
         question = item("x+2=4")
         question["fixedBookKey"] = "eq.linear-exact same-question"

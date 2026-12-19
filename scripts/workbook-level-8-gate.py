@@ -322,7 +322,7 @@ GEOMETRY_STORY_PAGES = {
 
 FIRST_TEACHING_MODELS = frozenset((
     5, 7, 13, 15, 17, 27, 29, 31, 47, 55, 67, 79, 85, 87, 99, 105, 107, 109, 119, 125, 127, 129, 139,
-    145, 153, 157, 165, 179, 189, 193, 205, 209, 211, 213, 285, 287, 289, 291, 293, 295,
+    145, 153, 157, 165, 167, 177, 179, 189, 193, 205, 209, 211, 213, 285, 287, 289, 291, 293, 295,
     315, 325, 327, 329, 331, 333, 345, 347, 353, 355, 359, 363, 365, 369, 371, 373,
     385, 387, 389, 391, 393, 395,
 ))
@@ -785,6 +785,140 @@ def pair_transformation_issue(page):
     return None
 
 
+TRIPLE_STEPS = {
+    141: "framed", 143: "matched", 145: "one-multiplier", 147: "negative",
+    149: "choose-letter", 151: "fractions", 153: "brackets", 155: "larger-and-scale",
+    157: "isolated-bracket", 161: "one-two-letter-matching", 163: "negative-short",
+    165: "isolated", 167: "substitute-twice", 169: "fraction-short",
+    171: "compare-multiples", 173: "mix", 175: "total-frame", 177: "four-methods",
+}
+TRIPLE_TEACHING_STEPS = {
+    141: ("Eliminate z (2", "Eliminate z (3", "Substitute:"),
+    145: ("Multiply (1)", "Subtract (1) from (2)", "Subtract (1) from (3)"),
+    153: ("Collect (1)", "Collect (2)", "Collect (3)"),
+    157: ("Substitute in (2)", "Substitute in (3)", "giving"),
+    161: ("Keep (1)", "Subtract (2) from (3)", "Substitute: z"),
+    165: ("Keep (2)", "Substitute in (3)"),
+    167: ("Substitute in (2)", "Substitute in (3)"),
+    171: ("Multiply (1)", "Multiply (2)", "Multiply (3)", "Both groups give"),
+    175: ("Add all four", "The total is"),
+    177: ("Add all four", "Subtract each", "Substitute", "Both methods"),
+}
+
+
+def triple_features(item):
+    if item["shape"] != "system.linear":
+        return set(), None
+    lines = item["prompt"].replace("−", "-").split(";")
+    guide = item.get("question", {}).get("guide")
+    if len(lines) == 4 and all(len(set(re.findall("[xyzw]", line))) == 3 for line in lines):
+        omitted = [{name for name in "xyzw" if name not in line} for line in lines]
+        if {next(iter(names)) for names in omitted} != {"x", "y", "z", "w"}:
+            return set(), None
+        if any(not re.fullmatch(r"[xyzw](?:[+][xyzw]){2}=-?\d+", line) for line in lines):
+            return set(), None
+        return {"four-methods", "total-frame"} if guide == "four-total" else {"four-methods"}, None
+    if len(lines) != 3 or len(set(re.findall("[xyz]", item["prompt"]))) != 3:
+        return set(), None
+    keys = [exact(part["value"]) for part in item["answer"]]
+    forms = {"negative"} if any(key < 0 for key in keys) else set()
+    if any(key.denominator > 1 for key in keys):
+        forms.add("fractions")
+    isolated = next((line for line in lines if re.match(r"^[xyz]=.+[xyz]", line)), None)
+    if isolated:
+        letter = isolated[0]
+        if "(" in isolated:
+            forms.add("isolated-bracket")
+        elif all(letter in line for line in lines if line != isolated):
+            forms.update(("isolated", "substitute-twice"))
+        else:
+            forms.add("isolated")
+    if any(re.search(r"\d\([^)]*[xyz]", line) for line in lines):
+        forms.add("brackets")
+    if guide == "compare-triples":
+        forms.add("compare-multiples")
+    if guide == "eliminate-z":
+        forms.add("framed")
+    matrix = []
+    for line in lines:
+        if not re.fullmatch(r"-?(?:[1-9]\d?)?[xyz](?:[+-](?:[1-9]\d?)?[xyz])+=-?\d+", line):
+            return forms, None
+        terms = re.findall(r"([+-]?)(\d*)([xyz])", line.split("=")[0])
+        if len({name for _, _, name in terms}) != len(terms):
+            return forms, None
+        matrix.append({name: (-1 if sign == "-" else 1) * int(value or "1") for sign, value, name in terms})
+    factors_by_name = {}
+    for name in "xyz":
+        values = [abs(row[name]) for row in matrix if name in row]
+        if len(values) >= 2:
+            factors_by_name[name] = [lcm(*values) // value for value in values]
+    matches = {name for name, factors in factors_by_name.items() if factors == [1, 1, 1]}
+    if matches:
+        forms.add("matched")
+    method = None
+    if len(matches) == 1:
+        forms.add("choose-letter")
+        method = next(iter(matches))
+    if not matches and any(sum(factor > 1 for factor in factors) == 1 and len(factors) == 3 for factors in factors_by_name.values()):
+        forms.add("one-multiplier")
+    short = [row for row in matrix if len(row) == 2]
+    if len(short) == 1 and all(len(row) in (2, 3) for row in matrix):
+        forms.add("short")
+        omitted = next(name for name in "xyz" if name not in short[0])
+        if factors_by_name[omitted] == [1, 1]:
+            forms.add("one-two-letter-matching")
+        if "negative" in forms:
+            forms.add("negative-short")
+        if "fractions" in forms:
+            forms.add("fraction-short")
+    if not matches and all(len(row) == 3 for row in matrix) and max(abs(value) for row in matrix for value in row.values()) >= 8:
+        if any(gcd(abs(matrix[a][name]), abs(matrix[b][name])) < min(abs(matrix[a][name]), abs(matrix[b][name]))
+               for a, b in combinations(range(3), 2) for name in "xyz"):
+            forms.add("larger-and-scale")
+    return forms, method
+
+
+def triple_ladder_issue(page):
+    number = page["page"]
+    practice = page["items"]
+    if number == 170:
+        item = practice[0] if len(practice) == 1 else None
+        fields = ["before-x", "before-y", "before-z", "after-x", "after-y", "after-z"]
+        if (not item or item.get("question", {}).get("guide") != "adjust-triple-both" or
+                [part["name"] for part in item["answer"]] != fields or page["solution"]):
+            return "Use one original and changed system, six marked fields, and no second worked Solution."
+        return None
+    front = number if number % 2 else number - 1
+    method = TRIPLE_STEPS[front]
+    if number % 2 == 0:
+        if len(practice) < 2 or "review" not in (practice[0].get("rowId") or ""):
+            return "Put the earlier system first."
+        previous = TRIPLE_STEPS.get(front - 2, method)
+        previous = {"mix": "short", "fraction-short": "fractions"}.get(previous, previous)
+        if previous not in triple_features(practice[0])[0]:
+            return "The first question must match the earlier system procedure."
+        practice = practice[1:]
+    features = [triple_features(item) for item in practice]
+    forms = [tags for tags, _ in features]
+    if number == 176:
+        valid = bool(forms) and all("four-methods" in tags and "total-frame" not in tags for tags in forms)
+    elif method == "choose-letter":
+        valid = len(set(letter for _, letter in features if letter)) > 1
+    elif method == "mix":
+        tags = set().union(*(forms + ([triple_features(page["items"][0])[0]] if number % 2 == 0 else [])))
+        valid = "isolated" in tags and tags.intersection({"short", "compare-multiples"})
+    else:
+        valid = bool(forms) and all(method in tags for tags in forms)
+    if not valid:
+        return "Require the stated number of equations, signs, coefficient matching, or solving method."
+    if method == "four-methods" and ("subtract" not in page["instruction"].lower() or
+                                     not re.search(r"add|total", page["instruction"], re.I)):
+        return "Name both the sum and subtraction methods for the four equations."
+    if any(not any(fragment in line for line in page["solution"]) for fragment in TRIPLE_TEACHING_STEPS.get(number, ())):
+        return "Show the named triple or four-variable operation in the fixed Solution."
+    return None
+
+
 STORY_TEACHING_CALCULATIONS = {
     59: ("Add:",), 79: ("Multiply", "Subtract:"), 99: ("Rearrange:", "Add:"),
     119: ("Substitute:",), 139: ("Substitute:",), 159: ("Eliminate",), 179: ("Eliminate",),
@@ -796,7 +930,10 @@ def first_teaching_model_issue(page):
     models = solution_problems(page)
     if not practice or not models or not page.get("fixedSolution") or "Solution" not in page["solution"]:
         return "The first teaching front needs a fixed worked Solution."
-    if page.get("page") in (125, 127, 129):
+    if page.get("page") in (167, 177):
+        method = TRIPLE_STEPS[page["page"]]
+        matching_skill = all(method in triple_features(item)[0] for item in (models[0], practice[0]))
+    elif page.get("page") in (125, 127, 129):
         named_method = PAIR_TRANSFORMATIONS[page["page"]]
         matching_skill = all(named_method in pair_forms(item) for item in (models[0], practice[0]))
     else:
@@ -1367,6 +1504,8 @@ def report_for(atlas, approvals, ladder, evidence):
         elimination_issue = elimination_ladder_issue(page) if is_elimination else None
         is_pair_transformation = (number if number % 2 else number - 1) in PAIR_TRANSFORMATIONS
         pair_issue = pair_transformation_issue(page) if is_pair_transformation else None
+        is_triple = (number if number % 2 else number - 1) in TRIPLE_STEPS
+        triple_issue = triple_ladder_issue(page) if is_triple else None
         if geometry_issue:
             finding("R2", page, "geometry story ladder method", [item["prompt"] for item in items],
                     metadata.get("step") if metadata else None, geometry_issue)
@@ -1384,6 +1523,9 @@ def report_for(atlas, approvals, ladder, evidence):
         if pair_issue:
             finding("R2", page, "system transformation ladder method", [item["prompt"] for item in items],
                     metadata.get("step") if metadata else None, pair_issue)
+        if triple_issue:
+            finding("R2", page, "three- and four-variable ladder method", [item["prompt"] for item in items],
+                    metadata.get("step") if metadata else None, triple_issue)
         relational_issue = relational_ladder_issue(page) if number in RELATIONAL_STORY_PAGES else None
         if relational_issue:
             finding("R2", page, "system story ladder method", [item["prompt"] for item in items], metadata.get("step") if metadata else None,
@@ -1626,6 +1768,8 @@ def report_for(atlas, approvals, ladder, evidence):
                     if rule == "R2" and requirement == "skillMatchesLadder" and is_elimination and not elimination_issue:
                         continue
                     if rule == "R2" and requirement == "skillMatchesLadder" and is_pair_transformation and not pair_issue:
+                        continue
+                    if rule == "R2" and requirement == "skillMatchesLadder" and is_triple and not triple_issue:
                         continue
                     if rule == "R2" and requirement == "skillMatchesLadder" and number in RELATIONAL_STORY_PAGES and not relational_issue:
                         continue

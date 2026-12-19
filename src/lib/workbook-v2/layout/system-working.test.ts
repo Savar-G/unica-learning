@@ -91,6 +91,37 @@ describe("subtraction and substitution guides", () => {
     expect(linearSystem.solveAgain([...printed.slice(0, -1), "y=□x=□"])).toBeNull();
   });
 
+  it("matches the same letter in both pairs after scaling one triple equation", () => {
+    const equations = ["x+3y+2z=0", "3x-4y+6z=13", "4x+2y+6z=0"];
+    const steps = workedLinearSystemSteps({ equations }).map(step => step.text);
+    expect(steps.slice(0, 3)).toEqual([
+      "Multiply (1) by 3: 3x+9y+6z=0",
+      "Subtract (1) from (2): -13y=13",
+      "Subtract (1) from (3): x-7y=0",
+    ]);
+  });
+
+  it("keeps the two-letter equation while cancelling the missing letter in the others", () => {
+    const equations = ["2x+y=12", "3x+y+4z=49", "x+3y+4z=43"];
+    const steps = workedLinearSystemSteps({ equations }).map(step => step.text);
+    expect(steps.slice(0, 3)).toEqual([
+      "Keep (1): 2x+y=12",
+      "Subtract (2) from (3): -2x+2y=-6",
+      "Solve: x = 5, y = 2. Substitute: z = 8.",
+    ]);
+  });
+
+  it("compares adding all four equations with subtracting and substituting", () => {
+    const equations = ["y+z+w=14", "x+z+w=16", "x+y+w=12", "x+y+z=15"];
+    const steps = workedLinearSystemSteps({ equations, guide: "four-compare" }).map(step => step.text);
+    expect(steps).toContain("Add all four: 3(x+y+z+w) = 57, so the total is 19.");
+    expect(steps).toContain("Substitute in (1): 3x - 1 = 14, so x = 5.");
+    const labs = ["x=□y=□", "z=□w=□"];
+    const printed = [...equations, "Add the equations and compare with subtraction.", ...labs];
+    expect(linearSystem.solveAgain(printed)?.answer).toEqual(linearSystem.answer({ equations }));
+    expect(linearSystem.solveAgain([...printed.slice(0, -2), ...labs.toReversed()])).toBeNull();
+  });
+
   it("keeps the recall first and puts unscored boxes above the labelled answers", () => {
     const result = planBook({ snapshot: guidedSnapshot, book: {
       bookId: "guided-system-book", childId: "test-child",
