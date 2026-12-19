@@ -49,3 +49,18 @@ The homepage render-blocking audit estimated a 600 ms saving on the first run, b
 1. Started the two above-the-fold marketing entrances in CSS with the original 18 px movement, easing, 700 ms fade and 800 ms translation. Kept after 14 screenshots and both walkthroughs passed. Curriculum scored 90/100 and What's Included 79/92. Chrome's median observed LCP for the Curriculum lead fell from 1,149 to 957 ms and for the desktop What's Included heading from 1,214 to 1,068 ms. The simulated Curriculum mobile LCP stayed at 3.62 s.
 
 PageSpeed revealed that the deployed /start redirects to /start/test. The default local server shows the earlier signup form. A second loopback server with `ASSESSMENT_V2_ENABLED=on` and `PLACEMENT_URL=http://127.0.0.1:3198` covers the deployed flow. Its extra baseline was recorded and rechecked before touching assessment code, after the unrelated marketing entrance change. It checks name and grade selection, the rules screen and retaining input on Back without creating an attempt.
+
+2. Moved the tutor redirect path into the small desk guard module. Importing it from the desk implementation pulled workbook and tutoring logic into signup. Script transfers dropped from 755,713 to 579,764 bytes in the first mobile run. Median mobile blocking time fell from 247 to 161 ms and performance rose from 95 to 98. All 18 checks passed.
+
+## Deployed site
+
+These are individual Google PageSpeed Insights runs against the existing deployment on December 19, 2026. The public API returned HTTP 429, so the links open Google's web reports. They used Lighthouse 13.8.0. Google had insufficient CrUX data for field metrics. No changes were deployed.
+
+| Public page | Mobile | Desktop |
+| --- | ---: | ---: |
+| Home | [100](https://pagespeed.web.dev/analysis/https-unicalearning-com/rurw975po33edwjn2kg63o?form_factor=mobile) | [99](https://pagespeed.web.dev/analysis/https-unicalearning-com/rurw975po33edwjn2kg63o?form_factor=desktop) |
+| What's Included | [90](https://pagespeed.web.dev/analysis/https-unicalearning-com-whats-included/cr2aoq4cw2irizhs22wcpc?form_factor=mobile) | [93](https://pagespeed.web.dev/analysis/https-unicalearning-com-whats-included/cr2aoq4cw2irizhs22wcpc?form_factor=desktop) |
+| Curriculum | [96](https://pagespeed.web.dev/analysis/https-unicalearning-com-curriculum/b3jql78d7urbq07ykkrluh?form_factor=mobile) | [99](https://pagespeed.web.dev/analysis/https-unicalearning-com-curriculum/b3jql78d7urbq07ykkrluh?form_factor=desktop) |
+| Start, redirected to placement | [96](https://pagespeed.web.dev/analysis/https-unicalearning-com-start/9r9hz7kgqpik4xszcu9rs3?form_factor=mobile) | [99](https://pagespeed.web.dev/analysis/https-unicalearning-com-start/9r9hz7kgqpik4xszcu9rs3?form_factor=desktop) |
+
+The public homepage's desktop run recorded 120 ms blocking time compared with zero in the three local desktop runs. What's Included varied by more than three seconds of mobile LCP in the local baseline alone. Network conditions, Vercel services and Lighthouse versions differ. The public reports measure the pre-change pages.
