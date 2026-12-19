@@ -1,4 +1,4 @@
-import { isWorkingMath, MIXED_DIVISION_TEMPLATE, WORKING_MIXED, type Rect, type Region } from "../contract";
+import { isLeftWorkingMath, isWorkingMath, MIXED_DIVISION_TEMPLATE, WORKING_MIXED, type Rect, type Region } from "../contract";
 import { WORKSHEET_MATH_GAP, WORKSHEET_MATH_ROW_BASELINE, worksheetAnswerGap, worksheetMathBaseline } from "../layout/worksheet-math-ink";
 import { PRINTED_ROLES } from "../type-roles";
 import { EPSILON, near, right } from "./rects";
@@ -19,11 +19,12 @@ export function checkCompactEquationPrint(template: string, number: number, labe
   if (leftAnchored && mark && !matchesEquationLabelGap(mark.rect, question.ink[0]?.rect.x ?? Infinity)) {
     tell(`question ${number} must start ${REFERENCE_LABEL_GAP.equation} points after its label`);
   }
+  const boxInColumn = leftAnchored && !isLeftWorkingMath(template);
   const axis = answer && answer.y + answer.h / 2 + WORKSHEET_MATH_ROW_BASELINE;
   const folded = (isWorkingMath(template) || template === WORKING_MIXED) && question.ink.some(ink => axis !== undefined && !near(worksheetMathBaseline(ink.rect), axis));
   const legacyMixed = answer && template === MIXED_DIVISION_TEMPLATE && near(right(question.rect) + WORKSHEET_MATH_GAP, answer.x);
-  if (!answer || (!legacyMixed && (last?.kind !== "text" || (!folded && !leftAnchored && !near(right(question.rect), right(last.rect))) ||
-      (leftAnchored ? right(last.rect) + worksheetAnswerGap(last.text) > answer.x + EPSILON
+  if (!answer || (!legacyMixed && (last?.kind !== "text" || (!folded && !boxInColumn && !near(right(question.rect), right(last.rect))) ||
+      (boxInColumn ? right(last.rect) + worksheetAnswerGap(last.text) > answer.x + EPSILON
         : !near(right(last.rect) + worksheetAnswerGap(last.text), answer.x))))) {
     tell(`question ${number} must clear its answer column`);
   }
