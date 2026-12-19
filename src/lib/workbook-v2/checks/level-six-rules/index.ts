@@ -1,3 +1,4 @@
+import { authoredFractionRewrites } from "../../bank/authored-example";
 import { checkLadder, checkStory, checkTrivial, newSkill, topicFits } from "./content";
 import { storyStructure } from "./exercise-math";
 import { checkSheetSizeJumps, checkSize, checkSolutionRange, checkStandaloneLcm, isWholeMinusMixedProduct, isWholeMinusMixedTeachingRow } from "./size";
@@ -164,8 +165,7 @@ export function auditLevelSix(faces: readonly RuleFace[], region: Region) {
       }
       checkSolutionRange(face, ownSheet, at(face));
       if (/\brename fractions\b/i.test(face.ladder ?? "") && face.solution && items.some(item => item.shape === "frac.rewrite-three") &&
-          numbers(face.solution.split("=")[0]).filter(value => value.includes("/")).length < 3 &&
-          (face.solution.match(/\d+\/\d+\s*=/g) ?? []).length < 3) {
+          authoredFractionRewrites(face.solution)?.sources.length !== 3) {
         at(face)("R2", "solution-omits-rewrite-inputs", "Show how all three fractions are rewritten to the shared denominator.");
       }
       for (const item of items) {

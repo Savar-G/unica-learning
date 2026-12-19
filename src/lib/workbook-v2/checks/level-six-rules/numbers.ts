@@ -14,7 +14,8 @@ export function readableFace(face: Face): string {
 }
 
 export const normalizeMath = (value: string) => slashStoryFractions(value).replaceAll("⁄", "/")
-  .replace(/[−–]/g, "-").replace(/[\u00a0\u202f\u2007]+/g, " ").replace(/(?<=\d),(?=\d{3}(?!\d))/g, "").replace(/\s*\/\s*/g, "/").trim();
+  .replace(/[−–]/g, "-").replace(/[\u00a0\u202f\u2007]+/g, " ").replace(/(?<=\d) {2,}(?=\d+\/\d+)/g, " ")
+  .replace(/(?<=\d),(?=\d{3}(?!\d))/g, "").replace(/\s*\/\s*/g, "/").trim();
 
 const numberPattern = /(?<![\d/])(?:\d+ +\d+\/\d+|\d+\/\d+|\d*\.\d+|\d+)(?![\d/])/g;
 export const numbers = (value: string) => normalizeMath(value).match(numberPattern) ?? [];

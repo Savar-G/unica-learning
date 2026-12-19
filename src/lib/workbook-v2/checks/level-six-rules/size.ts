@@ -1,3 +1,4 @@
+import { authoredFractionRewrites } from "../../bank/authored-example";
 import { writtenFraction } from "../../contract";
 import { isRecord } from "../../shapes/shape";
 import { valueOf } from "../../shapes/fraction-read";
@@ -76,6 +77,8 @@ const bigger = (a: Size, b: Size) => a.commonDenominator > b.commonDenominator |
   a.maxOperand > b.maxOperand + 1e-8 || a.decimalPlaces > b.decimalPlaces;
 
 function solutionInput(solution: string): string {
+  const rewrites = authoredFractionRewrites(solution);
+  if (rewrites) return rewrites.sources.join(" + ");
   const substitution = givenVariable(solution);
   return substitution ? substitution.expression.split("=")[0].replace(/\bx\b/g, substitution.value) : solution.split("=")[0];
 }

@@ -18,7 +18,22 @@ export interface AuthoredExample {
 export interface WorkedStory extends AuthoredExample { story: string; result: string }
 export const isWorkedStory = (example: AuthoredExample): example is WorkedStory => "story" in example && "result" in example;
 
+export function authoredFractionRewrites(equation: string) {
+  const terms = equation.split(" · ");
+  if (terms.length < 2 || terms.length > 3) return null;
+  const rewrites = terms.map(term => /^([1-9]\d{0,3})\/([1-9]\d{0,3}) = ([1-9]\d{0,3})\/([1-9]\d{0,3})$/.exec(term));
+  if (!rewrites.every(match => match !== null)) return null;
+  const target = Number(rewrites[0][4]);
+  const sources = rewrites.map(([, top, bottom]) => `${top}/${bottom}`);
+  if (new Set(sources).size !== sources.length || rewrites.some(([, top, bottom, renamed, denominator]) =>
+    Number(denominator) !== target || Number(top) >= Number(bottom) || Number(renamed) >= target ||
+    Number(top) * target !== Number(renamed) * Number(bottom))) return null;
+  const common = rewrites.map(match => Number(match[2])).reduce(lcm, 1);
+  return common === target ? { sources, target } : null;
+}
+
 function trueEquation(equation: string): boolean {
+  if (equation.includes(" · ")) return authoredFractionRewrites(equation) !== null;
   const common = /^LCM\(([1-9]\d{0,2}(?:, ?[1-9]\d{0,2}){1,2})\) = ([1-9]\d{0,5})$/.exec(equation);
   if (common) return common[1].split(",").map(Number).reduce(lcm) === Number(common[2]);
 

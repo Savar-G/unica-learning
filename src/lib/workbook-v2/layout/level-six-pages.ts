@@ -50,9 +50,13 @@ function groupInstruction(items: readonly BookItem[], split: boolean): string | 
   const conversion = items.some(({ shape }) => shape === "frac.to-mixed" || shape === "frac.to-improper")
     || (items.some(({ shape }) => shape === "decimal.to-fraction") && items.some(({ shape }) => shape !== "decimal.to-fraction"));
   if (!conversion && !split) return;
+  const mixedInputs = items.filter(item => item.shape === "frac.to-mixed")
+    .map(item => item.question as { top: number; bottom: number });
+  const simplifyMixed = mixedInputs.some(({ top, bottom }) => greatestCommonDivisor(top, bottom) > 1 && top % bottom !== 0);
+  const mixedForm = mixedInputs.some(({ top, bottom }) => top % bottom === 0) ? "mixed or whole form" : "mixed form";
   const groups: { first: number; last: number; direction: string }[] = [];
   for (const { number, shape } of items) {
-    const direction = GROUP_DIRECTIONS[shape];
+    const direction = shape === "frac.to-mixed" && simplifyMixed ? `Simplify, then use ${mixedForm}` : GROUP_DIRECTIONS[shape];
     if (!direction) return;
     const previous = groups.at(-1);
     if (previous?.direction === direction) previous.last = number;
@@ -69,13 +73,6 @@ function groupInstruction(items: readonly BookItem[], split: boolean): string | 
 }
 
 function workingInstruction(original: string, items: readonly BookItem[]): string {
-  if (items.length > 0 && items.every(item => item.shape === "frac.to-mixed")) {
-    const simplify = items.some(item => {
-      const { top, bottom } = item.question as { top: number; bottom: number };
-      return bottom > 0 && greatestCommonDivisor(top, bottom) > 1 && top % bottom !== 0;
-    });
-    if (simplify) return "Simplify. Write a mixed or whole number.";
-  }
   if (items.length > 0 && items.every(item => item.shape === "eq.fraction-inverse")) {
     const given = items.filter(item => item.face.kind === "equation" &&
       item.face.tokens.some(token => "text" in token && token.text.includes("Work out")));

@@ -1,3 +1,4 @@
+import { authoredFractionRewrites } from "../bank/authored-example";
 import type { SnapshotSheet, SnapshotSide } from "../bank/snapshot";
 import { faceTokenText, MIXED_REWRITE_TEMPLATE, tokenText, type BookItem, type Face, type Side } from "../contract";
 import { canonicalJson } from "../hash";
@@ -165,8 +166,12 @@ export function visibleSolutionKeys(written: string, shape: string): string[] {
   if (substitution && shape === "eq.fraction-inverse") {
     return visibleQuestionKeys(expressionFace(`x = ${substitution[1]}. Work out ${substitution[2]}`), shape, {});
   }
-  const rewrite = /^(\d+\/\d+) = \d+\/(\d+)$/.exec(written);
-  if (rewrite && shape.startsWith("frac.rewrite")) return [`${rewrite[1]}=□/${rewrite[2]}`];
+  if (shape.startsWith("frac.rewrite")) {
+    const rewrites = authoredFractionRewrites(written);
+    if (rewrites) return rewrites.sources.map(source => `${source}=□/${rewrites.target}`);
+    const rewrite = /^(\d+\/\d+) = \d+\/(\d+)$/.exec(written);
+    if (rewrite) return [`${rewrite[1]}=□/${rewrite[2]}`];
+  }
   return visibleQuestionKeys(expressionFace(written.split("=")[0].trim()), shape, {});
 }
 
