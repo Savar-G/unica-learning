@@ -11,7 +11,7 @@ import { physicalPageNumber } from "../assemble/physical-schedule";
 import { checkLevel } from "../checks/level-check";
 import { levelFivePageProblems } from "../checks/level-five-pages";
 import { checkPage } from "../checks/page-rules";
-import { practiceProblems } from "../checks/practice-quality";
+import { practiceProblems, practicePrompt } from "../checks/practice-quality";
 import { answerFormProblem, checkAnswerForms, checkPrintedAnswers, printedAnswerChecker } from "../checks/printed-answers";
 import { ENGINE_VERSION, type BookItem, type PageModel, type Position, type Side } from "../contract";
 import { buildPages, type PlannedSheet } from "../layout/build-pages";
@@ -21,8 +21,10 @@ import { referenceAlignedSheets } from "../layout/reference-label-gap";
 import { TEMPLATES } from "../layout/templates";
 import { RenderError, type Renderer, type Rendering } from "../renderer";
 import { SHAPES, type ShapeLibrary } from "../shapes";
+import { DEFAULT_INTEREST } from "../themes/types";
 import { bindSheet } from "../themes/sheets";
 import { bookExposure, historyItems, seenPhrasingIds, type BookHistory } from "./book-history";
+import { canonicalJson } from "../hash";
 import { bookInputHash, LEVEL_5_PAGE_LAYOUT, LEVEL_7_PAGE_LAYOUT, readBookRequest, REFERENCE_PAGE_ALIGNMENT } from "./book-input";
 import { rowMembership } from "../checks/membership";
 import { pinnedItems } from "./pinned-questions";
@@ -135,6 +137,25 @@ export function planPages(sheets: readonly PlannedSheet[], shapes: ShapeLibrary,
   return { ok: false, problems, findings: pageFindings(pages, items, shapes, wantsLog) };
 }
 
+function fixedPracticeDuplicates(sheets: readonly PlannedSheet[]): string[] {
+  if (!sheets[0]?.sheet.front.fixedPractice) return [];
+  const earlier = new Map<string, string>();
+  const findings: string[] = [];
+  for (const { sheet, items } of sheets) {
+    const own = new Set<string>();
+    for (const item of items) {
+      const prompt = practicePrompt(item.face) || canonicalJson(item.face);
+      const priorSheet = earlier.get(prompt);
+      if (own.has(prompt) || (priorSheet && priorSheet !== sheet.id)) {
+        findings.push(`Sheet "${sheet.id}", ${item.side}, question ${item.number}: repeats a fixed practice question.`);
+      }
+      own.add(prompt);
+      earlier.set(prompt, sheet.id);
+    }
+  }
+  return findings;
+}
+
 export function planBook(input: BuildInput, shapes: ShapeLibrary = SHAPES, templates: TemplateLibrary = TEMPLATES, { sealedProofSides = false }: Pick<SnapshotOptions, "sealedProofSides"> = {}): BookPlan | Stopped {
   const stop = (problems: string[]) => ({ ok: false as const, problems });
   const bank = validateSnapshot(input.snapshot, shapes, templates, { sealedProofSides });
@@ -155,15 +176,22 @@ export function planBook(input: BuildInput, shapes: ShapeLibrary = SHAPES, templ
   const has = rowMembership();
   const sheets: PlannedSheet[] = [];
   for (const s of book.sheets) {
-    const sheet = stories && book.stories ? bindSheet(s.sheet, stories, book.stories, seen) : s.sheet;
+    const fixed = Boolean(s.sheet.front.fixedPractice);
+    const choice = book.stories && fixed ? { ...book.stories, interest: DEFAULT_INTEREST } : book.stories;
+    const sheet = stories && choice ? bindSheet(s.sheet, stories, choice, fixed ? [] : seen) : s.sheet;
     for (const side of ["front", "back"] as const) {
-      if (sheet[side].proofOnly && !s.pins?.[side]) return stop([`Sheet "${sheet.id}", ${side}: the proof-only side needs its exact pins.`]);
+      if (sheet[side].proofOnly && !fixed && !s.pins?.[side]) return stop([`Sheet "${sheet.id}", ${side}: the proof-only side needs its exact pins.`]);
     }
     const own = exposure?.forSheet(s.sheet.id, s.attempt) ?? null;
-    const planned = s.pins ? [] : sheetItems(sheet, book.childId, s.attempt, own, own?.bookWide ? seen : undefined);
+    const planned = fixed || s.pins ? [] : sheetItems(sheet, book.childId, s.attempt, own, own?.bookWide ? seen : undefined);
     const items: BookItem[] = [];
     for (const side of ["front", "back"] as const) {
-      const pins = s.pins?.[side];
+      const fixedPins = sheet[side].fixedPractice?.[choice?.region ?? "default"];
+      const requested = s.pins?.[side];
+      if (fixedPins && requested && canonicalJson(fixedPins) !== canonicalJson(requested)) {
+        return stop([`Sheet "${sheet.id}", ${side}: requested questions differ from fixed practice.`]);
+      }
+      const pins = fixedPins ?? requested;
       if (!pins) items.push(...planned.filter((item) => item.side === side));
       else {
         const exact = pinnedItems(sheet, s.attempt, side, pins, has);
@@ -189,6 +217,8 @@ export function planBook(input: BuildInput, shapes: ShapeLibrary = SHAPES, templ
     if (own?.bookWide) exposure?.afterSheet(historyItems(items, shapes));
     sheets.push({ ...s, sheet, items, levelName: bank.snapshot.level.name });
   }
+  const fixedFindings = fixedPracticeDuplicates(sheets);
+  if (fixedFindings.length) return stop(fixedFindings);
   const levelFive = book.pageLayout === LEVEL_5_PAGE_LAYOUT;
   const levelSeven = book.pageLayout === LEVEL_7_PAGE_LAYOUT;
   const aligned = levelSeven || book.pageLayout === REFERENCE_PAGE_ALIGNMENT ? referenceAlignedSheets(sheets, levelSeven) : sheets;

@@ -6,7 +6,7 @@ import { FRACTION_GLYPH_ROLE } from "../layout/stacked-fraction-geometry";
 import { guidedDenominatorsAlign, readStackedFractionLine } from "./stacked-fraction-read";
 import { canonicalJson } from "../hash";
 import { notationText } from "../notation";
-import type { Shape, ShapeLibrary } from "../shapes";
+import { shapeAtVersion, type Shape, type ShapeLibrary } from "../shapes";
 import { STORY_SHAPE_ID, storyShape } from "../shapes/story";
 import { answerProblem } from "./answer-form";
 import { pageIdOf } from "./findings";
@@ -92,7 +92,8 @@ export function questionRows(regions: readonly Region[], face: Face, template?: 
 
 const shown = (answer: Answer): string => (answer.parts.length === 1 ? answerLine(answer) : answer.parts.map((p) => `${p.name} ${p.value}`).join(", "));
 
-const shapeOf = (shapes: ShapeLibrary, id: string): Shape | undefined => (id === STORY_SHAPE_ID ? (storyShape as Shape) : shapes.get(id));
+const shapeOf = (shapes: ShapeLibrary, id: string, version: number): Shape | undefined =>
+  id === STORY_SHAPE_ID ? (storyShape as Shape) : shapeAtVersion(shapes, id, version) ?? shapes.get(id);
 
 function problemOf(item: BookItem, rows: readonly string[], shape: Shape | undefined, regions: readonly Region[]): string | null {
   const { answer } = item;
@@ -126,7 +127,7 @@ export function regionsByItem(pages: readonly PageModel[]): Map<string, Region[]
 const placeOf = (item: BookItem): string => `Sheet "${item.sheetId}", ${item.side} side, question ${item.number}`;
 
 export function answerFormProblem(item: BookItem, shapes: ShapeLibrary): string | null {
-  const shape = shapeOf(shapes, item.shape);
+  const shape = shapeOf(shapes, item.shape, item.shapeVersion);
   const problem = shape && answerProblem(item.answer, shape.answerKind);
   return problem ? `the answer ${problem}` : null;
 }
@@ -140,7 +141,7 @@ export function checkAnswerForms(items: readonly BookItem[], shapes: ShapeLibrar
 
 export function printedAnswerProblem(item: BookItem, own: readonly Region[], shapes: ShapeLibrary, template?: string): { rows: string[]; problem: string } | null {
   const rows = questionRows(own, item.face, template);
-  const problem = problemOf(item, rows, shapeOf(shapes, item.shape), own);
+  const problem = problemOf(item, rows, shapeOf(shapes, item.shape, item.shapeVersion), own);
   return problem ? { rows, problem } : null;
 }
 

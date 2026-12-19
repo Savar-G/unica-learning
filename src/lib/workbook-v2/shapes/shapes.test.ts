@@ -16,7 +16,7 @@ import { oversizedEquationAnswer } from "../layout/template-needs";
 import { openRenderer } from "../render/typst";
 import { FINGERPRINTS_DIR } from "../testing/shape-fingerprints";
 import { registryProblems } from "../testing/shape-registration";
-import { SHAPE_REGISTRATIONS } from "../testing/shape-registrations";
+import { ALL_SHAPE_REGISTRATIONS, SHAPE_REGISTRATIONS } from "../testing/shape-registrations";
 import { commonBracketStepProblem } from "../testing/polynomial-steps";
 import { skipTypstTests, testAssets } from "../testing/typst";
 import { SHAPES } from "./index";
@@ -38,7 +38,7 @@ describe("registered shapes", () => {
     expect(fitProblem(wide, expansion.face(question), answer)).toContain("characters in an answer");
   });
 
-  it("are registered, each one time", () => expect(registryProblems(SHAPES, SHAPE_REGISTRATIONS)).toEqual([]));
+  it("are registered, each one time", () => expect(registryProblems(SHAPES, ALL_SHAPE_REGISTRATIONS)).toEqual([]));
 
   it("have one registration file and one fingerprint file each, with the name of the shape", () => {
     const regFiles = readdirSync("src/lib/workbook-v2/testing/registrations").sort();

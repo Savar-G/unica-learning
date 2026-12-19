@@ -1,7 +1,7 @@
 import fc from "fast-check";
 import type { TemplateLibrary } from "../bank/snapshot";
 import type { Answer, Step, StepMark } from "../contract";
-import type { ShapeLibrary } from "../shapes";
+import { registeredShapes, shapeAtVersion, shapeVersionKey, type ShapeLibrary } from "../shapes";
 import type { Range } from "../shapes/shape";
 
 export type Rows = readonly string[];
@@ -104,6 +104,7 @@ export function step(text: string, marks = ""): Step {
 
 export interface ShapeRegistration {
   id: string;
+  version?: number;
   working: "columns" | "division" | "lines" | "places" | "fractions" | "signed-expressions" | "place-name" | "polynomial" | "collect-terms" | "polynomial-products" | "polynomial-identities" | "common-bracket" | "polynomial-substitution-factors" | "integer-quadratic-factors" | "root" | "radical" | "inequality" | "complex" | "line-equation" | "point-slope" | "rationalize" | "paired-roots" | "quadratic-surd-formula" | "pythagoras" | "intersection" | "radical-arithmetic" | "quadratic-factor" | "common-base" | "polynomial-quotients" | "log-domain" | "log-power" | "polynomial-derivative" | "monomial-products" | "monomial-powers" | "monomial-distribution" | "monomial-division" | "literal-equations" | "fraction-equations" | "common-monomial-factor" | "quadratic-surd-square" | "labelled-fields" | "story-system" | "system-elimination" | "algebra-columns" | "factoring-scaffold" | "extended-common-bracket";
   limits: Readonly<Record<string, LimitRule>>;
   templates?: TemplateLibrary;
@@ -158,11 +159,15 @@ function listProblems(registration: ShapeRegistration): string[] {
   return found;
 }
 
+export const registeredShape = (shapes: ShapeLibrary, { id, version }: ShapeRegistration) =>
+  version === undefined ? shapes.get(id) : shapeAtVersion(shapes, id, version);
+
 export function registryProblems(shapes: ShapeLibrary, registrations: readonly ShapeRegistration[]): string[] {
-  const ids = registrations.map((r) => r.id);
+  const ids = registrations.map((r) => r.version === undefined ? r.id : shapeVersionKey(r.id, r.version));
+  const available = registeredShapes(shapes).map(shape => shapes.get(shape.id) === shape ? shape.id : shapeVersionKey(shape.id, shape.version));
   return [
-    ...[...shapes.keys()].filter((id) => !ids.includes(id)).map((id) => `[${id}] registration: the shape is in SHAPES and has no registration`),
-    ...ids.filter((id) => !shapes.has(id)).map((id) => `[${id}] registration: there is no such shape in SHAPES`),
+    ...available.filter((id) => !ids.includes(id)).map((id) => `[${id}] registration: the shape is in SHAPES and has no registration`),
+    ...ids.filter((id) => !available.includes(id)).map((id) => `[${id}] registration: there is no such shape in SHAPES`),
     ...ids.filter((id, i) => ids.indexOf(id) !== i).map((id) => `[${id}] registration: the shape is registered more than once`),
     ...registrations.flatMap((r) => listProblems(r).map((problem) => `[${r.id}] registration: ${problem}`)),
   ];

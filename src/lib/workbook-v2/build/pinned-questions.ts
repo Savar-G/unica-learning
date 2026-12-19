@@ -58,7 +58,15 @@ export function pinnedItems(
     }];
   });
   for (const row of rows.values()) {
-    if ((counts.get(row.id) ?? 0) !== row.items) problems.push(`${location}: pins must fill all ${row.items} places of row "${row.id}".`);
+    if ((counts.get(row.id) ?? 0) !== row.items) {
+      problems.push(`${location}: pins must fill all ${row.items} places of row "${row.id}".`);
+    } else if (sheet[side].fixedPractice) {
+      const runs = row.shape.orderedRuns?.(row.limits, row.items);
+      const picked = items.filter(item => item.rowId === row.id).map(item => item.question);
+      if (runs && !runs.some(run => canonicalJson(run) === canonicalJson(picked))) {
+        problems.push(`${location}: fixed practice must use an ordered run of row "${row.id}".`);
+      }
+    }
   }
   return problems.length ? { problems } : { items };
 }

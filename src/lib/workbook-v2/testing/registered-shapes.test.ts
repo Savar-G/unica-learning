@@ -28,6 +28,7 @@ describe("registered shapes", () => {
   const assigned = SHAPE_REGISTRATIONS.filter((_, i) => i % count === index - 1);
   const reports: ShapeReport[] = [];
   const fingerprints = readShapeFingerprints();
+  const originalVersions = { ...fingerprints, "alg.collect-terms": { "1": fingerprints["alg.collect-terms"]["1"] } };
   const wide = TEMPLATES.get("expressions-wide-1x10")!;
   const recallTemplate = TEMPLATES.get("facts-2x10-wide-answer")!;
   const tripleTemplate = TEMPLATES.get(TRIPLE_REWRITE_TEMPLATE)!;
@@ -51,7 +52,7 @@ describe("registered shapes", () => {
   it.each(assigned)("$id passes every check on at least 1,000 seeds", (registration) => {
     const { id } = registration;
     const report = checkShape(SHAPES.get(id)!, registration, {
-      fingerprints,
+      fingerprints: originalVersions,
       ...(id === recallId ? { templates: new Map([[recallTemplate.id, recallTemplate]]) } : {}),
       ...(id === "frac.rewrite-three" ? { templates: new Map([[tripleTemplate.id, tripleTemplate]]) } : {}),
       diagnosticReadback: id === expansionId ? diagnosticReadback : id === rewriteId ? rewriteReadback : undefined,

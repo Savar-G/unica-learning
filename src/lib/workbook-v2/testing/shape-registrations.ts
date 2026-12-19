@@ -24,7 +24,7 @@ import { fracAddMixedAdditionPairsRegistration } from "./registrations/frac-add-
 import { fracSubWithAndWithoutBorrowingRegistration } from "./registrations/frac-sub-with-and-without-borrowing";
 import { lcmThreeFacts } from "./registrations/lcm-three";
 import { columnBinomialFacts } from "./registrations/alg-column-binomial";
-import { collectTermsFacts } from "./registrations/alg-collect-terms";
+import { collectTermsFacts, collectTermsV2Facts } from "./registrations/alg-collect-terms";
 import { exactLinearEquationFacts } from "./registrations/eq-linear-exact";
 import { exactSubstitutionFacts } from "./registrations/alg-substitute-exact";
 import { signedFractionNumeratorFacts } from "./registrations/frac-signed-numerator";
@@ -339,3 +339,5 @@ export const SHAPE_REGISTRATIONS: readonly ShapeRegistration[] = [
   fracRewriteThreeRegistration,
   decimalStackRegistration,
 ];
+
+export const ALL_SHAPE_REGISTRATIONS = [...SHAPE_REGISTRATIONS, collectTermsV2Facts];

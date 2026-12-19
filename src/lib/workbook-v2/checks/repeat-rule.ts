@@ -256,6 +256,8 @@ export function repeatFindings({ sheets, items, history, earlierSheetRepeats = [
       if (runs && !runs.some((run) => run.forms === forms)) tell("ordered-run", placeOf(own[0].item), `the row "${own[0].row.id}" is in the order of its table, and it prints no run of the table`);
     }
 
+    if (checked.sheet.front.fixedPractice) continue;
+
     const selection = own?.selection;
     const listedChild = selection === 2 ? history?.childId : undefined;
     const listedPosition = found.length;
