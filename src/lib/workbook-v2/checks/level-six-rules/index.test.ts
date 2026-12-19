@@ -190,6 +190,7 @@ it("finds near steps across changing skeletons, close slots, and denominator maj
     expect.objectContaining({ code: "denominator-majority", detail: expect.stringContaining("/7 recurs in 4/6") }),
   ]));
   expect(findings.some(hit => hit.code === "denominator-majority" && hit.detail.startsWith("/5"))).toBe(false);
+  expect(findings.filter(hit => hit.code === "close-operand-pair").map(hit => hit.question)).toEqual([5]);
 });
 
 it("checks each practice item and only exempts declared ladder review rows", () => {

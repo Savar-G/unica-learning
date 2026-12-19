@@ -1,4 +1,5 @@
 import type { BookItem } from "../../contract";
+import { closePairSlots } from "./close-pair-calibration";
 import { arithmeticRun, magnitude, normalizeMath, numbers, readableFace, valueKey } from "./numbers";
 import type { Report } from "./types";
 
@@ -40,9 +41,6 @@ function initialGroup(text: string): string | undefined {
   return undefined;
 }
 
-const operatorPattern = (prompt: string) => prompt.match(/[+×÷=-]/g)?.join("") ?? "";
-const genuinelyClose = (difference: number) => difference > 1e-8 && difference <= 2;
-
 function worksheetStep(values: number[]): boolean {
   if (values.some(value => !Number.isFinite(value))) return false;
   const [first, second, third] = values;
@@ -54,7 +52,6 @@ function worksheetStep(values: number[]): boolean {
 function checkBroaderVariety(prompts: string[], items: readonly BookItem[], report: Report) {
   const operands = prompts.map(numbers);
   const values = operands.map(row => row.map(magnitude));
-  const patterns = prompts.map(operatorPattern);
   const denominators = new Map<string, number[]>();
   const wholeParts = new Map<string, { questions: number[]; places: Set<number> }>();
   for (const [index, row] of operands.entries()) {
@@ -79,13 +76,12 @@ function checkBroaderVariety(prompts: string[], items: readonly BookItem[], repo
       seen.places.add(decimal[2].length);
       wholeParts.set(whole, seen);
     }
-    if (!patterns[index] || items[index].face.kind === "story") continue;
+    if (!/[+×÷=-]/.test(prompts[index]) || items[index].face.kind === "story") continue;
     for (let other = 0; other < index; other++) {
-      if (items[other].face.kind === "story" || patterns[other] !== patterns[index] || row.length !== operands[other].length) continue;
-      const close = values[index].flatMap((value, slot) =>
-        genuinelyClose(Math.abs(value - values[other][slot])) ? [slot + 1] : []);
+      if (items[other].face.kind === "story") continue;
+      const close = closePairSlots(prompts[other], prompts[index]);
       if (close.length >= 2) report("R1", "close-operand-pair",
-        `Q${items[other].number} and Q${n} share operators; slots ${close.join(", ")} differ by at most 2`, n);
+        `Q${items[other].number} and Q${n} have slight changes in slots ${close.join(", ")}`, n);
     }
   }
   for (const [denominator, used] of denominators) {
