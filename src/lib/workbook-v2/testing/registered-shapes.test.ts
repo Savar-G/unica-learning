@@ -18,6 +18,8 @@ const finiteLimitCounts = new Map([
   ["geometry.intersection-area", 50],
   ["poly.factor-completely", 15],
   ["eq.fraction", 28],
+  ["word.perimeter", 15],
+  ["word.polynomial-quotient", 7],
 ]);
 const expansionId = "poly.expand-forms";
 const rewriteId = "frac.rewrite";

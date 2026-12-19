@@ -1,4 +1,5 @@
 import { mkdtempSync, rmSync } from "node:fs";
+import { printedMathPages } from "./printed-maths";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -283,7 +284,7 @@ describe("every template", () => {
       expect(items.filter(item => item.id.startsWith(`${mixedReview?.id}/`)).slice(0, 2).map(item => item.shape))
         .toEqual(["div.check", "div.check"]);
       const fitted = await fitDrawnWorkbookPages(ready, pages);
-      const drawn = await ready.render(fitted);
+      const drawn = await ready.render(printedMathPages(fitted));
       expect(checkLayout({ pages: fitted, items, drawn, wholeBook: false })).toEqual([]);
     }, 120_000);
 
@@ -301,14 +302,14 @@ describe("every template", () => {
       const answers = fitted.regions.filter(region => region.role === "answer");
       expect(answers[0].rect.y).toBeCloseTo(firstTop, 1);
       expect(bottom(answers[answers.length - 1].rect)).toBeCloseTo(lastBottom, 2);
-      expect(checkLayout({ pages: [fitted], items: onPage, drawn: await ready.render([fitted]), wholeBook: false })).toEqual([]);
+      expect(checkLayout({ pages: [fitted], items: onPage, drawn: await ready.render(printedMathPages([fitted])), wholeBook: false })).toEqual([]);
 
       const movedItem = onPage[1].id;
       const move = (rect: Rect): Rect => ({ ...rect, y: rect.y + 2 });
       const shifted = { ...fitted, regions: fitted.regions.map(region => region.item !== movedItem ? region : {
         ...region, rect: move(region.rect), ink: region.ink.map(mark => ({ ...mark, rect: move(mark.rect) })),
       }) };
-      expect(checkLayout({ pages: [shifted], items: onPage, drawn: await ready.render([shifted]), wholeBook: false }))
+      expect(checkLayout({ pages: [shifted], items: onPage, drawn: await ready.render(printedMathPages([shifted])), wholeBook: false }))
         .toContainEqual(expect.objectContaining({ rule: "fit", message: "row 2 misses its measured vertical placement" }));
     }, 30_000);
   });
