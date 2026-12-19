@@ -1152,7 +1152,7 @@ describe("gap topics for any child", () => {
 });
 
 const SIM_KEYS = [6, 13, 19];
-function simLadder({ untested = [] as string[], questions = (key: boolean) => (key ? 15 : 8) } = {}): Ladder {
+function simLadder({ untested = [] as string[], questions = (key: boolean): number => (key ? 15 : 8) } = {}): Ladder {
   return Array.from({ length: LEVELS }, (_, i) => {
     const id = `L${i + 1}`;
     const group = (from: number, to: number) => ({
@@ -1697,7 +1697,6 @@ describe("Level 2 adding check at the early Level 3 boundary", () => {
     ["2-9", true, false],
     ["2-10", true, true],
   ] as const)("places at %s after two complete failures and replays each answer", (expected, noCarry, oneCarry) => {
-    // Each check continues to seven, then fails with four right.
     const failLong = (n: number) => [0, 1, 3, 5].includes(n % 7);
     const child = withTopics({ "2-8": noCarry, "2-9": oneCarry, "2-10": failLong }, knows(0));
     const checked = take(child);

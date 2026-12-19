@@ -26,7 +26,7 @@ export function* place(search: Search, line: TopicLine, startRung: number): Aski
     const checked = yield* boundary(search, line, rung, start, holes);
     start = checked.start;
     if (checked.addingGap) {
-      return { start, holes: holes.filter((t) => t < start), workingRung: line.rungOf(start) };
+      return { start, holes: holes.filter((t) => t < checked.start), workingRung: line.rungOf(start) };
     }
   }
   if (search.cut !== null && start >= line.end) start = line.below(line.end)!;

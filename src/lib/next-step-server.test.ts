@@ -533,7 +533,6 @@ describe("the card step of a v2 report", () => {
       const answered = await submitAttemptAnswer(fields);
       if (!answered.ok) throw new Error(answered.message);
       if (attemptsOnAdding === 2 && key.topicId === "2-10") {
-        // Disabling the new-start setting cannot affect a saved attempt between its checks.
         vi.stubEnv("ASSESSMENT_V2_LEVEL_2_E2_SNAPSHOT", "");
         expect(await readAttempt(caller)).toEqual(answered);
       }

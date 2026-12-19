@@ -14,17 +14,19 @@ async function freezeFixture(store: MemoryBankStore, draft: unknown, expectedVer
   const { write } = planImport(await store.readLevel(id), checked.rows);
   const written = await store.writeLevel(write);
   if (!written.ok) throw new Error(written.problem);
-  const frozen = await freezeTestLevel(store, id, {
-    frozenBy: "Synthetic test", expectedVersion, expectedCopy: copyToken(await store.readLevel(id)),
-  });
+  const expectedCopy = copyToken(await store.readLevel(id));
+  if (expectedCopy === null) throw new Error("Expected a staged level");
+  const frozen = await freezeTestLevel(store, id, { frozenBy: "Synthetic test", expectedVersion, expectedCopy });
   if (!frozen.ok) throw new Error(frozen.problems.join(" "));
   return frozen;
 }
 
 export async function level2E2Bank() {
   const bankStore = { ...memoryBankStore(), snapshotCacheScope: {} };
-  const v1 = structuredClone(level2);
-  for (const topic of v1.topics) topic.test = topic.test.filter(({ id }) => !id.startsWith("e2-add-"));
+  const v1 = {
+    ...level2,
+    topics: level2.topics.map((topic) => ({ ...topic, test: topic.test.filter(({ id }) => !id.startsWith("e2-add-")) })),
+  };
   await freezeFixture(bankStore, v1, 1);
 
   const higher = withOwnPrompts(testOnlyDraft("e2-adjacent"), "Synthetic adjacent level");
