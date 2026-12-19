@@ -28,6 +28,27 @@ TASKS = {
     "poly.factor-gcf": "factor", "poly.factor-common-bracket": "factor", "poly.factor-quadratic": "factor",
     "poly.factor-bracket-extended": "factor", "poly.factor-power-difference": "factor", "poly.factor-substitution": "factor",
 }
+RULING_DIRECTIONS = {
+    **dict.fromkeys((192, 194, 204, 216, 218), "Read each problem. Show your work."),
+    **dict.fromkeys((230, 238), "Simplify each product or power."),
+    **dict.fromkeys((250, 256, 258), "Expand or divide as shown. Simplify each answer."),
+}
+MIXED_STORY_TASKS = {
+    "story": (r"(?:how many|find the number).*?(?:[.?]|$)", r"write (?:an|one) equation and solve"),
+    "word.one-equation": (r"what is x\?",),
+    "word.expression": (r"write the .+ as an expression in x\.",),
+    "word.count-and-total": (r"how many of each are there\?",),
+    "word.two-equations": (r"write an equation for each mix.*find the weight of each kind in grams\.",),
+    "word.reversed-digits": (r"what are the original tens and ones digits\?",),
+    "word.two-speeds": (r"how long do they spend at each speed\?",),
+}
+MIXED_STORY_PAGE_TASKS = {
+    192: {"word.one-equation", "story"},
+    194: {"story", "word.expression"},
+    204: {"word.count-and-total", "word.two-equations"},
+    216: {"word.two-equations", "word.reversed-digits"},
+    218: {"word.reversed-digits", "word.two-speeds"},
+}
 RULES = tuple(f"R{i}" for i in range(1, 8))
 SIZE_FIELDS = ("largestInput", "commonDenominator", "integerCoefficient", "fractionalCoefficientDenominator")
 
@@ -83,6 +104,8 @@ def story_template(item):
     if item["shape"] == "word.monomial-measure":
         form = "prism" if "height" in question else "cube" if "edge" in question else "square" if "side" in question else "rectangle"
         return item["shape"], form
+    if item["shape"] == "word.perimeter":
+        return item["shape"], question.get("form") or "rectangle"
     if item["shape"] == "word.two-equations":
         return item["shape"], next((form for pattern, form in TWO_QUANTITY_FORMS.items() if re.search(pattern, item["prompt"])), "")
     if item["shape"] == "word.count-and-total":
@@ -114,6 +137,8 @@ def skill(item):
     question = value if isinstance(value, dict) else {}
     if item["shape"] == "word.polynomial-quotient":
         return item["shape"], "divide a polynomial by a monomial"
+    if item["shape"] == "word.perimeter":
+        return item["shape"], "sum the side lengths"
     if item["shape"] == "eq.literal":
         prompt = item["prompt"].split(", x", 1)[0].split("=", 1)[0]
         form = "divide" if re.search(r"[/⁄]\d+", prompt) else "multiply" if re.match(r"\s*\d+", prompt) else "isolate"
@@ -255,6 +280,36 @@ def r3_issues(item, step, metrics):
         text = item["prompt"] + " " + " ".join(p["value"] for p in item["answer"])
         if re.search(r"\d+\.\d+(?:\.{3}|…)|\d+\.\(\d+\)", text):
             yield "repeatingDecimalStory", text, "an exact whole, mixed, or terminating decimal amount"
+
+
+def ruled_directions(page):
+    number = page["page"]
+    expected = RULING_DIRECTIONS.get(number)
+    if expected is None:
+        return None
+    issues = []
+    if page["instruction"] != expected:
+        issues.append(("ruled page direction", page["instruction"], expected))
+    shapes = {item["shape"] for item in page["items"]}
+    if number in MIXED_STORY_PAGE_TASKS:
+        allowed = MIXED_STORY_PAGE_TASKS[number]
+        if shapes != allowed:
+            issues.append(("ruled page tasks", sorted(shapes), sorted(allowed)))
+        for item in page["items"]:
+            shape = item["shape"]
+            if shape not in allowed:
+                continue
+            patterns = MIXED_STORY_TASKS[shape]
+            if number == 216 and shape == "word.two-equations":
+                patterns = (r"how many of each did the .+ sell last year\?",)
+            if not all(re.search(pattern, item["prompt"], re.I) for pattern in patterns):
+                issues.append(("question-local direction", item["prompt"], "Name the result and any required equation."))
+    else:
+        allowed = ({"alg.multiply-monomials", "alg.power-monomials"} if number in (230, 238)
+                   else {"poly.distribute-monomial", "poly.divide-monomial", "alg.divide-monomials"})
+        if not shapes or not shapes <= allowed:
+            issues.append(("ruled page tasks", sorted(shapes), sorted(allowed)))
+    return issues
 
 
 def report_for(atlas, approvals, ladder, evidence):
@@ -491,6 +546,10 @@ def report_for(atlas, approvals, ladder, evidence):
             if HYPHEN_MINUS.search(line):
                 finding("R7", page, "hyphen as minus outside a question", line, line.replace("-", "−"),
                         "The instructions and worked examples must use the same minus glyph as practice.")
+        directions = ruled_directions(page)
+        if directions is not None:
+            for check, current, proposed in directions:
+                finding("R7", page, check, current, proposed, "The direction must name the actual assigned work.")
         for rule, required in {
             "R2": ("skillMatchesLadder", "everyNewSkillHasFixedSolution"),
             "R3": ("solutionRelativeSize", "ladderClimbAndExplicitExceptions"),
@@ -502,6 +561,8 @@ def report_for(atlas, approvals, ladder, evidence):
             if rule == "R5" and not any(story(item) for item in items):
                 continue
             for requirement in required:
+                if requirement == "actualTask" and directions is not None:
+                    continue
                 result = proof.get(requirement)
                 if result is False:
                     finding(rule, page, requirement, proof.get("example", proof.get("details")), None, "The recorded evidence check failed.")

@@ -100,6 +100,23 @@ class RulingTests(unittest.TestCase):
                           "fractionalCoefficientDenominator": (6, 5)})
         self.assertIsNone(gate.opener_comparison([item("8x + x/5")], None)[1])
 
+    def test_mixed_story_direction_requires_each_question_to_name_its_task(self):
+        direction = "Read each problem. Show your work."
+        about_counts = item("How many of each are there?", shape="word.count-and-total")
+        about_weights = item("Write an equation for each mix. Find the weight of each kind in grams.",
+                             shape="word.two-equations")
+        face = {"page": 204, "instruction": direction, "items": [about_counts, about_weights]}
+        self.assertEqual(gate.ruled_directions(face), [])
+        about_weights["prompt"] = "Find the weight of each kind in grams."
+        self.assertEqual([issue[0] for issue in gate.ruled_directions(face)], ["question-local direction"])
+        face["instruction"] = "Write two equations for each story."
+        self.assertIn("ruled page direction", [issue[0] for issue in gate.ruled_directions(face)])
+
+    def test_mixed_polynomial_direction_rejects_an_unlisted_task(self):
+        face = {"page": 250, "instruction": "Expand or divide as shown. Simplify each answer.",
+                "items": [item("x^2+x", shape="poly.factor-gcf")]}
+        self.assertEqual([issue[0] for issue in gate.ruled_directions(face)], ["ruled page tasks"])
+
     def test_missing_evidence_is_not_zero_findings(self):
         atlas = {"head": "sample-head", "bankSha256": "sample-bank", "pages": []}
         found = gate.report_for(atlas, {"topics": {}}, {"lines": []}, {})
