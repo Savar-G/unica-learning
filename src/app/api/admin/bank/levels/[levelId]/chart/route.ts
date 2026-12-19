@@ -2,10 +2,6 @@ import { chartFileName, chartSvg, readChart } from "@/lib/admin-bank-chart";
 import { adminBankDeps } from "@/lib/admin-bank-server";
 import { adminSession } from "@/lib/admin-store";
 
-// UNI-272: the ladder chart of one level as an SVG image, from the working copy or, with ?snapshot=<id>, from one of the
-// level's snapshots. ?download=1 saves it as a file. 404 for everyone who is not an admin, for a level that is not in
-// the bank, and for a snapshot of another level; 503 without the database. The bank tables are service-role only, so
-// they are read with the secret key after the admin check.
 
 const notFound = () => new Response("Not found", { status: 404 });
 

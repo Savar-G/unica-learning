@@ -6,8 +6,6 @@ import { memoryBankStore, type MemoryBankStore } from "@/lib/workbook-v2-bank/me
 import { reviewWorld, SYNTH_LEVEL } from "@/lib/workbook-v2-review/review.fixtures";
 import { chartFileName, chartPath, chartSources, chartSvg, readChart, topicPages, workingChart } from "./admin-bank-chart";
 
-// UNI-272: the level ladder chart, checked on a synthetic level of 20 invented topics of 10 sheets ("3", level
-// synth-test-chart of the freeze fixtures) and on the sheet review's synthetic level "99" (one topic of 3 sheets).
 
 const LEVEL = "synth-test-chart";
 let store: MemoryBankStore;
@@ -17,7 +15,6 @@ beforeEach(async () => {
   if (!imported.ok) throw new Error(imported.problems.join("; "));
 });
 
-/** Renames a topic of the working copy, as an import of an edited draft would. */
 async function renameTopic(id: string, title: string): Promise<void> {
   const rows = await store.readLevel(LEVEL);
   const topic = rows.topics.find((t) => t.id === id)!;
@@ -63,7 +60,6 @@ describe("the chart of a snapshot", () => {
     await renameTopic("topic-4", "Invented topic 4, renamed");
     const chart = await readChart(store, LEVEL, frozen.snapshotId);
     if (chart === "not-found") throw new Error("not found");
-    // freezeTestLevel writes a test-only snapshot: its topics hold no sheets, so the chart says so and counts none.
     expect(chart.source).toBe("Version 1 (test only)");
     expect(chartSvg(chart)).not.toContain("of 10 sheets");
     expect(chart.topics.map((t) => t.code)).toEqual(Array.from({ length: 20 }, (_, i) => `3-${i + 1}`));

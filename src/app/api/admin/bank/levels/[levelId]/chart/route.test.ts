@@ -7,7 +7,6 @@ vi.mock("@/lib/admin-bank-server", () => ({ adminBankDeps: () => fake.deps }));
 import { reviewWorld, SYNTH_LEVEL } from "@/lib/workbook-v2-review/review.fixtures";
 import { GET } from "./route";
 
-// UNI-272: the ladder chart image of a level. Admins only; the synthetic level "99" of the sheet review.
 
 const get = (levelId: string, query = "") =>
   GET(new Request(`https://test.invalid/api/admin/bank/levels/${levelId}/chart${query}`), { params: Promise.resolve({ levelId }) });

@@ -74,10 +74,6 @@ export default async function BankPage({ searchParams }: PageProps<"/admin/bank"
   );
 }
 
-/**
- * The level ladder chart (UNI-272): the level's topics with their codes, titles and pages, from the working copy or a
- * chosen snapshot (?chart=<snapshot id>), drawn as one image by the chart route, which an admin can save to share.
- */
 function LadderChart({ levelId, levelName, sources, asked }: { levelId: string; levelName: string; sources: { id: string | null; label: string }[]; asked: string | null }) {
   const shown = sources.find((s) => s.id === asked) ?? sources[0];
   const href = (id: string | null) => `${bankLevelPath(levelId)}${id ? `&chart=${encodeURIComponent(id)}` : ""}#ab-chart`;

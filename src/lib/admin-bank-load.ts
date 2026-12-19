@@ -22,7 +22,6 @@ export interface BankLevelsView {
   levels: LevelSummary[];
   picked: LevelSummary | null;
   topics: TopicListEntry[];
-  /** The sources the picked level's ladder chart can be built from (UNI-272): the working copy, then each snapshot. */
   chartSources: { id: string | null; label: string }[];
 }
 
