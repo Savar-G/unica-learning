@@ -132,6 +132,9 @@ def progression(values):
 
 
 TWO_QUANTITY_FORMS = {
+    r"^Mix A .+ Two copies of mix B": "two copies of a mix",
+    r"^Mix A .+ Mix B weighs": "compare mix weights",
+    r"^Mix A .+ Mixes A and B together": "combined mix weights",
     r"^\d+ .+ weigh": "two mixes",
     r"^There are .+ more": "total and difference",
     r"^A .+ and its": "container and remaining contents",
@@ -230,6 +233,10 @@ def numeric_metrics(item, *, include_answer_coefficients=True):
     else:
         algebra = [prompt, *item["printed"]]
     coefficients = [value for line in algebra for value in algebra_coefficients(line)]
+    if item["shape"] in ("word.two-equations", "word.three-quantities"):
+        for row, _ in mixture_rows(item) or []:
+            coefficients.extend(Fraction(value) for value in row)
+
     if include_answer_coefficients:
         coefficients.extend(value for part in keys if part["kind"] == "simplified-expression"
                             for value in algebra_coefficients(part["value"]))
@@ -414,6 +421,89 @@ def factoring_solution_matches(page):
     return page.get("fixedSolution") is True and "Solution" in page.get("solution", []) and methods == expected
 
 
+MIXTURE_PAGES = (79, 80, 159, 160, 179, 180)
+
+
+def mixture_rows(item):
+    prompt = item["prompt"]
+    question = item.get("question") or {}
+    if item["shape"] == "word.two-equations":
+        direct = re.fullmatch(r"(\d+) [a-z ]+ and (\d+) of the [a-z ]+ weigh (\d+) g\. "
+                              r"(\d+) of the [a-z ]+ and (\d+) [a-z ]+ weigh (\d+) g\. .+", prompt)
+        if direct:
+            a, b, wa, c, d, wb = map(int, direct.groups())
+            return [([a, b], wa), ([c, d], wb)]
+        given = re.fullmatch(r"Mix A has (\d+) [a-z ]+ and (\d+) [a-z ]+\. It weighs (\d+) g\. "
+                             r"Mix B has (\d+) of the [a-z ]+ and (\d+) of the [a-z ]+\. "
+                             r"(.+) Find the weight of each kind in grams\.", prompt)
+        if not given:
+            return None
+        a, b, wa, c, d = map(int, given.groups()[:5])
+        weight = recovered_weight(given[6], "B", wa, [a, b], [c, d])
+        return [([a, b], wa), ([c, d], weight)] if weight else None
+    if item["shape"] != "word.three-quantities":
+        return None
+    counts = r"\((\d),(\d),(\d)\)"
+    direct = re.fullmatch(r"Read each mix in this order: [a-z ,]+\. Mixes " + counts + ", " + counts + " and " + counts +
+                          r" weigh (\d+), (\d+) and (\d+) g, respectively\. Find each item's weight\.", prompt)
+    if direct:
+        nums = list(map(int, direct.groups()))
+        return [(nums[3 * i:3 * i + 3], nums[9 + i]) for i in range(3)]
+    alternate = re.fullmatch(r"Mix counts follow the order [a-z ,]+\. Mix A " + counts + r" weighs (\d+) g\. Mix B " +
+                             counts + r" weighs (\d+) g\. Mix C uses " + counts + r"\. (.+) Find each item's weight\.", prompt)
+    if not alternate:
+        return None
+    nums = list(map(int, alternate.groups()[:11]))
+    totals = [nums[3], nums[7], recovered_weight(alternate[12], "C", nums[3], nums[:3], nums[8:11])]
+    measured = [(nums[0:3], totals[0]), (nums[4:7], totals[1]), (nums[8:11], totals[2])]
+    return measured if totals[2] and measured == [(trial["amounts"], trial["weight"]) for trial in question.get("trials", [])] else None
+
+
+def recovered_weight(tail, mix, first, before, after):
+    if combined := re.fullmatch(rf"Mixes A and {mix} together weigh (\d+) g\.", tail):
+        return int(combined[1]) - first if int(combined[1]) > first else None
+    if copied := re.fullmatch(rf"Two copies of mix {mix} weigh (\d+) g altogether\.", tail):
+        total = int(copied[1])
+        return total // 2 if total > 0 and total % 2 == 0 and max(after) * 2 <= 12 else None
+    if changed := re.fullmatch(rf"Mix {mix} weighs (\d+) g (more|less) than mix A\.", tail):
+        weight = first + (1 if changed[2] == "more" else -1) * int(changed[1])
+        if sum(a != b for a, b in zip(before, after)) >= 2 and weight > 0:
+            return weight
+    return None
+
+
+def mixture_problem(number, item):
+    rows = mixture_rows(item)
+    if not rows:
+        return "Recover each mixture total from the given amounts and comparisons."
+    matrix, totals = zip(*rows)
+    review = "-review-" in item.get("rowId", "")
+    weights = [exact(part["value"]) for part in item["answer"] if part.get("unit") == "g"]
+    if len(weights) != len(rows) or any(value.denominator != 1 or not 1 <= value <= 30 for value in weights):
+        return "Give one realistic positive whole weight in grams for every kind of item."
+    if [sum(coefficient * value for coefficient, value in zip(row, weights)) for row in matrix] != list(totals):
+        return "The marked weights must reproduce every stated and recovered total."
+    if any(not 0 <= coefficient <= 12 for row in matrix for coefficient in row):
+        return "Keep each written algebra coefficient within 12."
+    if number in (79, 80):
+        (a, b), (c, d) = matrix
+        if not min(a, b, c, d) or a == c or b == d or a * d == b * c:
+            return "Use independent equations that need scaling before elimination."
+        one = max(a, c) % min(a, c) == 0 or max(b, d) % min(b, d) == 0
+        if one != (number == 79 or review):
+            return "Match the ladder's one-equation or two-equation scaling."
+        return None
+    (a, b, c), (d, e, f), (g, h, i) = matrix
+    if a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g) == 0:
+        return "Use three independent mixture equations."
+    expected_two = number == 180 and not review
+    if any(0 in row for row in matrix[:2]) or (0 in matrix[2]) != expected_two:
+        return "Use exactly the number of unknowns prescribed for this ladder row."
+    if number == 160 and not review and any(len(set(row)) != 3 for row in matrix):
+        return "Use distinct coefficients for all three amounts in the practice equations."
+    return None
+
+
 def report_for(atlas, approvals, ladder, evidence):
     pages = atlas["pages"]
     expected = {(region, page) for region in ("CA", "US") for page in range(1, 401)}
@@ -576,6 +666,8 @@ def report_for(atlas, approvals, ladder, evidence):
                 finding("R4", page, check, current, None, reason)
             if story(item):
                 populations["stories"] += 1
+                if number in MIXTURE_PAGES and (problem := mixture_problem(number, item)):
+                    finding("R5", page, "mixture equations and answer", item["prompt"], None, problem)
                 for check, reason in story_answer_issues(item):
                     finding("R5", page, check, item["prompt"], item["answer"], reason)
                 for count in bad_story_counts(item):

@@ -1,3 +1,5 @@
+import { readPairedMixtures } from "./mixture-story";
+
 type Counts = [number, number];
 type Balance = (first: number, second: number) => number;
 type Readback = { names: [string, string]; grams?: true; values: Counts };
@@ -19,6 +21,11 @@ function weighed(prompt: string, a: string, b: string): Facts | null {
   if (mixes) {
     const [p, q, first, r, s, second] = mixes.slice(1).map(fact);
     return Math.max(p, q, r, s) <= 9 ? { balances: [(x, y) => p * x + q * y - first, (x, y) => r * x + s * y - second] } : null;
+  }
+  const recovered = readPairedMixtures(prompt);
+  if (recovered && recovered.names[0] === a && recovered.names[1] === b) {
+    const [[m, n, first], [p, q, second]] = recovered.rows;
+    return { balances: [(x, y) => m * x + n * y - first, (x, y) => p * x + q * y - second] };
   }
   const remainder = new RegExp(String.raw`^A ${a} and its ${b} weigh ${count} grams\. After one (half|third|quarter) of the ${b} is used, the ${a} and the rest weigh ${count} grams\. Find the weights of the ${a} and all the ${b} before any was used\.$`).exec(prompt);
   if (!remainder) return null;

@@ -1,4 +1,5 @@
 import { answerLine, type Answer, type FieldsFace } from "../contract";
+import { readPairedMixtures } from "./mixture-story";
 import { fieldForms } from "./field-forms";
 import { readPrintedTwoQuantities } from "./printed-two-quantity-story";
 import { isRecord, type Shape } from "./shape";
@@ -76,6 +77,8 @@ function parse(prompt: string): Story | null {
     if (Math.max(Number(a), Number(b), Number(c), Number(d)) > 9) return null;
     return { names: [first, second], rows: [[Number(a), Number(b), Number(total)], [Number(c), Number(d), Number(other)]], grams: true };
   }
+  const recovered = readPairedMixtures(prompt);
+  if (recovered) return { ...recovered, grams: true };
   const difference = differences.exec(prompt);
   if (difference) {
     const [, total, first, second, extra] = difference;

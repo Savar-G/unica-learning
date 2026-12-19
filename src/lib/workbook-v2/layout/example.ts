@@ -214,12 +214,16 @@ function wrapExampleText(value: string, width: number): string[] {
 function fieldExampleInk(box: Rect, face: FieldsFace, answer: Answer, steps: readonly Step[]): Ink[] | null {
   const left = box.x + E.step.left;
   const width = box.w - 2 * E.step.left;
-  const first = face.rows.length === 4 && face.systemGuide ? 29 : FIELD_EXAMPLE.first;
+  const first = FIELD_EXAMPLE.first;
   const capacity = Math.floor((box.h - first - FIELD_EXAMPLE.bottom) / FIELD_EXAMPLE.pitch) + 1;
   const prompt = wrapExampleText(face.prompt.replaceAll(";", ", "), width);
   const result = wrapExampleText(answer.parts.map(({ value }, i) =>
     `${face.rows[i].label.replace(/=$/, "")} = ${value}`).join(", "), width);
   const working = steps.slice(0, -1).flatMap(step => linesOfStep(step).flatMap(line => wrapExampleText(line, width)));
+  if (face.rows.length === 4 && face.systemGuide && working.length >= 2) {
+    const paired = working.slice(-2).join("    ");
+    if (roleTextWidth(paired, ROLE.exampleStep) <= width) working.splice(-2, 2, paired);
+  }
   const room = capacity - prompt.length - result.length;
   if (room < 1 || working.length === 0) return null;
   const lines = [...prompt, ...firstAndLast(working, room), ...result];

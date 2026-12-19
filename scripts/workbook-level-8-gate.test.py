@@ -109,6 +109,22 @@ class RulingTests(unittest.TestCase):
         story["prompt"] = "A square tile is on the table."
         self.assertEqual([exercise for exercise, _ in gate.unmatched_directions(page)], [algebra, story])
 
+    def test_weight_stories_check_elimination_ladder_and_the_recovered_total(self):
+        prompt = ("Mix A has 3 ceramic tiles and 4 metal clips. It weighs 40 g. "
+                  "Mix B has 5 of the ceramic tiles and 6 of the metal clips. "
+                  "Two copies of mix B weigh 124 g altogether. Find the weight of each kind in grams.")
+        story = item(prompt, shape="word.two-equations", face_kind="fields")
+        story["answer"] = [{"kind": "quantity", "value": value, "unit": "g"} for value in ("4", "7")]
+        story["rowId"] = "b-practice-10"
+        self.assertIsNone(gate.mixture_problem(80, story))
+        self.assertIn("scaling", gate.mixture_problem(79, story))
+        story["prompt"] = prompt.replace("124 g", "123 g")
+        self.assertIn("Recover", gate.mixture_problem(80, story))
+
+    def test_bundle_comparison_must_change_more_than_one_count(self):
+        self.assertIsNone(gate.recovered_weight("Mix C weighs 3 g more than mix A.", "C", 20, [2, 3, 4], [3, 3, 4]))
+        self.assertEqual(gate.recovered_weight("Mix C weighs 3 g more than mix A.", "C", 20, [2, 3, 4], [3, 2, 4]), 23)
+
     def test_mixed_story_direction_requires_each_question_to_name_its_task(self):
         direction = "Read each problem. Show your work."
         about_counts = item("How many of each are there?", shape="word.count-and-total")

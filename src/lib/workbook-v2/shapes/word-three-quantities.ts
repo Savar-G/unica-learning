@@ -1,11 +1,12 @@
 import { answerLine, type Answer, type FieldsFace } from "../contract";
+import { describeMixtureTotal, MIXTURE_TOTAL_FORMS, recoverMixtureTotal, type MixtureTotalForm } from "./mixture-story";
 import { fieldForms } from "./field-forms";
 import { isRecord, type Shape } from "./shape";
 import { smallSpace } from "./small-space";
 
 type Triple<T> = [T, T, T];
 interface Trial { amounts: Triple<number>; weight: number }
-interface Story { items: Triple<string>; trials: Triple<Trial> }
+interface Story { items: Triple<string>; trials: Triple<Trial>; form?: MixtureTotalForm }
 interface Limits { stories: Story[] }
 
 const noun = /^[a-z]+(?: [a-z]+)?$/;
@@ -38,14 +39,20 @@ function readTrial(raw: unknown): Trial | null {
 }
 
 function readStory(raw: unknown): Story | null {
-  if (!isRecord(raw) || Object.keys(raw).length !== 2) return null;
+  if (!isRecord(raw) || Object.keys(raw).some(key => key !== "items" && key !== "trials" && key !== "form")) return null;
   const { items, trials } = raw;
+  const form = MIXTURE_TOTAL_FORMS.find(option => option === raw.form);
+  if (Object.hasOwn(raw, "form") && !form) return null;
   if (!Array.isArray(items) || items.length !== 3 || new Set(items).size !== 3 ||
       !items.every(item => typeof item === "string" && item.length <= 16 && noun.test(item)) ||
       !Array.isArray(trials) || trials.length !== 3) return null;
   const parsed = trials.map(readTrial);
   if (!parsed.every(trial => trial !== null) || parsed[0].amounts.includes(0) || parsed[1].amounts.includes(0)) return null;
-  return { items: triple(items), trials: triple(parsed) };
+  const [first,, last] = parsed;
+  if (form && !describeMixtureTotal(form, "C", first.weight, last.weight)) return null;
+  if (form === "comparison" && first.amounts.filter((amount, i) => amount !== last.amounts[i]).length < 2) return null;
+  if (form === "copies" && last.amounts.some(amount => amount > 6)) return null;
+  return { items: triple(items), trials: triple(parsed), ...(form && { form }) };
 }
 
 const key = (weights: Triple<number>): Answer => ({ parts: weights.map((weight, i) => ({
@@ -58,24 +65,44 @@ function face(story: Story): FieldsFace {
   const [first, second, third] = story.items;
   const [u,v,w] = story.trials.map(({ amounts }) => `(${amounts.join(",")})`);
   const [a,b,c] = story.trials.map(trial => trial.weight);
-  const prompt = `Read each mix in this order: ${first}, ${second}, ${third}. Mixes ${u}, ${v} and ${w} weigh ${a}, ${b} and ${c} g, respectively. Find each item's weight.`;
+  const tail = story.form && describeMixtureTotal(story.form, "C", a, c);
+  const prompt = tail
+    ? `Mix counts follow the order ${first}, ${second} and ${third}. Mix A ${u} weighs ${a} g. Mix B ${v} weighs ${b} g. Mix C uses ${w}. ${tail} Find each item's weight.`
+    : `Read each mix in this order: ${first}, ${second}, ${third}. Mixes ${u}, ${v} and ${w} weigh ${a}, ${b} and ${c} g, respectively. Find each item's weight.`;
   return { kind: "fields", prompt, rows: labels(story).map((label, i) => ({ label, blank: part(i) })) };
 }
 
 const counts = String.raw`\(([0-9]),([0-9]),([0-9])\)`;
 const printed = new RegExp(String.raw`^Read each mix in this order: ([a-z ]+), ([a-z ]+), ([a-z ]+)\. Mixes ${counts}, ${counts} and ${counts} weigh ([1-9]\d{0,2}), ([1-9]\d{0,2}) and ([1-9]\d{0,2}) g, respectively\. Find each item\x27s weight\.$`);
 
+const alternate = new RegExp(String.raw`^Mix counts follow the order ([a-z ]+), ([a-z ]+) and ([a-z ]+)\. Mix A ${counts} weighs ([1-9]\d{0,2}) g\. Mix B ${counts} weighs ([1-9]\d{0,2}) g\. Mix C uses ${counts}\. (.+) Find each item\x27s weight\.$`);
+
+function readMixtures(prompt: string): Story | null {
+  const original = printed.exec(prompt);
+  if (original) {
+    const [, first, second, third, ...digits] = original;
+    const numbers = digits.map(Number);
+    const trials = [0, 1, 2].map(i => ({ amounts: numbers.slice(3 * i, 3 * i + 3), weight: numbers[9 + i] }));
+    return readStory({ items: [first, second, third], trials });
+  }
+  const replacement = alternate.exec(prompt);
+  if (!replacement) return null;
+  const [, first, second, third, a, b, c, firstMass, d, e, f, secondMass, g, h, i, tail] = replacement;
+  const recovered = recoverMixtureTotal(tail, "C", Number(firstMass));
+  if (!recovered) return null;
+  return readStory({ items: [first, second, third], form: recovered.form, trials: [
+    { amounts: [a, b, c].map(Number), weight: Number(firstMass) },
+    { amounts: [d, e, f].map(Number), weight: Number(secondMass) },
+    { amounts: [g, h, i].map(Number), weight: recovered.weight },
+  ] });
+}
+
 function at({ amounts }: Trial, weights: Triple<number>) {
   return amounts.reduce((total, count, i) => total + count * weights[i], 0);
 }
 
 function solveAgain([prompt = "", ...rows]: readonly string[]) {
-  const found = printed.exec(prompt);
-  if (!found) return null;
-  const [, first, second, third, ...digits] = found;
-  const numbers = digits.map(Number);
-  const trials = [0,1,2].map(i => ({ amounts: numbers.slice(3*i,3*i+3), weight: numbers[9+i] }));
-  const question = readStory({ items: [first,second,third], trials });
+  const question = readMixtures(prompt);
   if (!question || rows.length !== 3 || labels(question).some((label, i) => rows[i] !== label + "□") ||
       !determinant(triple(question.trials.map(trial => trial.amounts)))) return null;
   const initial = question.trials[0];
@@ -117,7 +144,7 @@ export const wordThreeQuantities: Shape<Limits, Story> = {
     list: ({ stories }) => stories,
     item: question => ({ question: { items: [...question.items], trials: triple(question.trials.map(trial => ({
       amounts: [...trial.amounts], weight: trial.weight,
-    }))) }, answer: answer(question) }),
+    }))), ...(question.form && { form: question.form }) }, answer: answer(question) }),
     width: question => face(question).prompt.length,
     difficulty: question => Math.max(...question.trials.map(trial => trial.weight)),
   }),
