@@ -1709,6 +1709,12 @@ describe("Level 2 adding check at the early Level 3 boundary", () => {
     expect(take(child, rules, true)).toEqual(checked);
   });
 
+  it("retains earlier placement gaps below the confirmed adding start", () => {
+    const checked = take(withTopics({ "2-7": false, "2-10": false }, knows(0)));
+    expect(checked.outcome.start?.topicId).toBe("2-10");
+    expect(holesOf(checked.outcome)).toContain("2-7");
+  });
+
   it("keeps Level 3 if the second check cannot start and uses 2-10 if either localization check is capped", () => {
     const child = withTopics({ "2-8": false, "2-9": false, "2-10": false }, knows(0));
     const full = take(child);
