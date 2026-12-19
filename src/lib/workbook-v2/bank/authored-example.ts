@@ -6,6 +6,7 @@ import type { FieldReader } from "./fields";
 export interface AuthoredExample {
   equation: string;
   explanation: string;
+  story?: string;
   at?: Record<string, number>;
 }
 
@@ -41,11 +42,12 @@ function trueEquation(equation: string, at: Readonly<Record<string, number>>): b
 
 export function readAuthoredExample(r: FieldReader, location: string, raw: unknown): AuthoredExample | null {
   const place = `${location}, authored example`;
-  const fields = r.object(place, raw, ["equation", "explanation"], ["at"]);
+  const fields = r.object(place, raw, ["equation", "explanation"], ["at", "story"]);
   if (!fields) return null;
   const equation = r.text(place, fields, "equation", 70);
   const explanation = r.text(place, fields, "explanation", 125);
-  if (!equation || !explanation) return null;
+  const story = Object.hasOwn(fields, "story") ? r.text(place, fields, "story", 190) : undefined;
+  if (!equation || !explanation || story === null) return null;
   const at: Record<string, number> = {};
   if (Object.hasOwn(fields, "at")) {
     const values = r.object(place, fields.at, [], ["a", "b", "x"]);
@@ -66,5 +68,5 @@ export function readAuthoredExample(r: FieldReader, location: string, raw: unkno
     r.problem(place, "the written equalities must evaluate to the same value");
     return null;
   }
-  return { equation, explanation, ...(Object.hasOwn(fields, "at") && { at }) };
+  return { equation, explanation, ...(story && { story }), ...(Object.hasOwn(fields, "at") && { at }) };
 }

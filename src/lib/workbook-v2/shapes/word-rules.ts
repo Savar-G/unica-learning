@@ -5,6 +5,7 @@ import { collectExpression } from "./collect-expression";
 import { collectedFromPrint } from "./collect-expression-read";
 import { exactLinearEquation } from "./exact-linear-equation";
 import { isRecord, type Shape } from "./shape";
+import { hasRuleStoryCopy, readRuleStoryPrompt, ruleStoryPrompt } from "./rule-story-copy";
 import { smallSpace } from "./small-space";
 
 type Relation = "sum" | "difference" | "equal" | "exceeds";
@@ -37,7 +38,7 @@ function answers(story: RuleStory, model: boolean, readback = false): Answer | n
 function readStory(raw: unknown, model: boolean): RuleStory | null {
   if (!isRecord(raw)) return null;
   const { setup, first, second, relation, gap } = raw;
-  if (typeof setup !== "string" || setup.length > 95 || !/^[A-Z][a-zA-Z .,'-]+\.$/.test(setup) ||
+  if (typeof setup !== "string" || setup.length > 95 || (!hasRuleStoryCopy(setup) && !/^[A-Z][a-zA-Z .,'-]+\.$/.test(setup)) ||
       typeof first !== "string" || first.length > 30 || !affineExpression(first) ||
       typeof second !== "string" || second.length > 30 || !affineExpression(second) ||
       !first.includes("x") && !second.includes("x")) return null;
@@ -71,6 +72,8 @@ function readAmount(words: string): string {
 }
 
 function prompt({ setup, first, second, relation, gap }: RuleStory): string {
+  const written = ruleStoryPrompt({ setup, first, second, relation, gap });
+  if (written) return written;
   const instruction = relation === "equal" ? "Equal amounts. Write and solve."
     : relation === "exceeds" ? `First exceeds second by ${gap}. Write and solve.`
     : relation === "sum" ? "Simplify the total."
@@ -91,7 +94,10 @@ function readPrinted(rows: readonly string[], model: boolean): RuleStory | null 
   const text = rows[0];
   if (model ? rows.length !== 3 || rows[1] !== label + "□" || rows[2] !== solutionLabel + "□"
     : rows.length !== 1 || !text?.endsWith("□")) return null;
-  const match = printed.exec((model ? text : text.slice(0, -1)).replace(/[−–]/g, "-"));
+  const line = (model ? text : text.slice(0, -1)).replace(/[−–]/g, "-");
+  const written = readRuleStoryPrompt(line);
+  if (written) return readStory(written, model);
+  const match = printed.exec(line);
   if (!match) return null;
   const [, setup, firstText, secondText, instruction] = match;
   const first = model ? readAmount(firstText) : firstText;
@@ -123,7 +129,7 @@ function storyShape(model: boolean): Shape<Limits, RuleStory> {
       const stories: RuleStory[] = [];
       for (const row of raw.stories) {
         const story = readStory(row, model);
-        if (!story || !answers(story, model) || seen.has(canonicalJson(story)) || prompt(story).length > 240) {
+        if (!story || (hasRuleStoryCopy(story.setup) && !ruleStoryPrompt(story)) || !answers(story, model) || seen.has(canonicalJson(story)) || prompt(story).length > 240) {
           return { ok: false, problem: "use distinct, short rule stories with an exact answer" };
         }
         seen.add(canonicalJson(story));

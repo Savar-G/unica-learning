@@ -252,8 +252,25 @@ export function authoredEquationFits(equation: string, box: Rect): boolean {
   return authoredEquationInk(equation, 0, 0).every(({ rect }) => rect.x + rect.w <= room);
 }
 
+export function authoredStoryFits(story: string, box: Rect): boolean {
+  const width = box.w - 2 * compactCaption.x;
+  const lines = wrapExampleText(story, width);
+  return lines.length <= 2 && lines.every(line => roleTextWidth(line, ROLE.exampleStep) <= width);
+}
+
 function authoredInk(box: Rect, example: AuthoredExample): Ink[] {
   const left = box.x + compactCaption.x;
+  if (example.story) {
+    const width = box.w - 2 * compactCaption.x;
+    const role = ROLE.exampleStep;
+    const line = (words: string, baseline: number) =>
+      text(onBaseline(left, box.y + baseline, width, 11, size(role)), words, role, "left");
+    return [
+      ...wrapExampleText(example.story, width).map((words, i) => line(words, 29 + i * 13)),
+      ...authoredEquationInk(example.equation, left, box.y + 70),
+      line(example.explanation, 101),
+    ];
+  }
   if (box.h === DENSE_FRACTION_PANEL_HEIGHT) {
     const role = ROLE.exampleStep;
     const width = roleTextWidth(example.explanation, role) + 8;

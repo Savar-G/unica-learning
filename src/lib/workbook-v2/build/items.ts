@@ -1,5 +1,6 @@
 import type { BookItem, Side } from "../contract";
 import { canonicalJson, pick, seedFrom } from "../hash";
+import { practicePrompt, similarPracticePrompts } from "../checks/practice-quality";
 import type { SnapshotRow, SnapshotSheet, SnapshotSide } from "../bank/snapshot";
 import type { Item, Shape } from "../shapes";
 import { skipCount } from "../shapes/skip-count";
@@ -162,7 +163,7 @@ function swapRepeats(rows: Record<Side, SideRow[]>, last: LastAttempt, recency?:
 
 function askedRows(sheet: SnapshotSheet, seed: string): Record<Side, SideRow[]> {
   const rowsOf = (side: Side): SideRow[] => sheet[side].rows.map((row) => ({
-    row, items: [], asked: { id: row.id, shape: row.shape, limits: row.limits, items: row.items, seedOf: (place, attempt) => itemSeed(seed, side, row.id, place, attempt) },
+    row, items: [], asked: { id: row.id, shape: row.shape, limits: row.limits, items: row.items, variedPractice: sheet[side].variedPractice, seedOf: (place, attempt) => itemSeed(seed, side, row.id, place, attempt) },
   }));
   return { front: rowsOf("front"), back: rowsOf("back") };
 }
@@ -255,10 +256,34 @@ function newOrder(runs: readonly { items: RowItem[]; ordered: boolean }[], lastF
 }
 
 export function sheetItems(sheet: SnapshotSheet, childId: string, attempt: number, history: SheetHistory | null = null, phrasings?: string[]): BookItem[] {
-  const rows = sheetRows(sheet, seedFrom(childId, sheet.id, attempt), attempt, history, phrasings);
   const lastForms = (side: Side) => history?.last?.items.filter((item) => item.side === side).map((item) => item.form) ?? null;
-  return SIDES.flatMap((side) =>
-    sideItems(sheet.id, side, rows[side], lastForms(side), sheet[side].rowOrder).map((item, i) => ({ ...item, id: `${sheet.id}/${attempt}/${side}/${i + 1}`, number: i + 1 })));
+  const seed = seedFrom(childId, sheet.id, attempt);
+  const draw = (seed: string, seen?: string[]) => {
+    const rows = sheetRows(sheet, seed, attempt, history, seen);
+    return SIDES.flatMap((side) => sideItems(sheet.id, side, rows[side], lastForms(side), sheet[side].rowOrder)
+      .map((item, i) => ({ ...item, id: `${sheet.id}/${attempt}/${side}/${i + 1}`, number: i + 1 })));
+  };
+  if (!sheet.front.variedPractice && !sheet.back.variedPractice) return draw(seed, phrasings);
+
+  const repetitions = (items: readonly BookItem[]) => items.filter((item, i) => {
+    const previous = items[i - 1];
+    return sheet[item.side].variedPractice && previous?.side === item.side &&
+      similarPracticePrompts(practicePrompt(previous.face), practicePrompt(item.face));
+  }).length;
+  const seen = phrasings && [...phrasings];
+  let best = { items: draw(seed, seen), seen };
+  let score = repetitions(best.items);
+  for (let i = 1; score > 0 && i <= 24; i++) {
+    const seen = phrasings && [...phrasings];
+    const items = draw(seedFrom(seed, "varied-practice", i), seen);
+    const repeated = repetitions(items);
+    if (repeated < score) {
+      best = { items, seen };
+      score = repeated;
+    }
+  }
+  if (phrasings && best.seen) phrasings.push(...best.seen.slice(phrasings.length));
+  return best.items;
 }
 
 export function repeatNotices(sheet: SnapshotSheet, items: readonly BookItem[]): string[] {

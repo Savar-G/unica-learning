@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { planBook } from "../build/build-book";
 import { expressionFace } from "../shapes/fraction";
-import { practiceProblems, type PracticeRule } from "./practice-quality";
+import { practiceProblems, similarPracticePrompts, type PracticeRule } from "./practice-quality";
 
 describe("authored practice rules", () => {
   it.each<{ rule: PracticeRule; good: [string, string]; bad: [string, string] }>([
@@ -10,6 +10,8 @@ describe("authored practice rules", () => {
     { rule: "negative-addends", good: ["(-5) + (-7)", "-12"], bad: ["5 + 7", "12"] },
     { rule: "nonzero-result", good: ["(-5) + 7", "2"], bad: ["(-5) + 5", "0"] },
     { rule: "different-fraction-parts", good: ["3/4 - 2 1/4", "-1 1/2"], bad: ["3/4 - 2 3/4", "-2"] },
+    { rule: "distinct-answer", good: ["(-5) + 9", "4"], bad: ["(-4) - (-2)", "-2"] },
+    { rule: "distinct-answer", good: ["1/2 × 2/3", "1/3"], bad: ["0.5 × 1", "1/2"] },
   ])("accepts a compliant exercise and refuses a seeded violation of $rule", ({ rule, good, bad }) => {
     const problems = ([expression, value]: [string, string]) =>
       practiceProblems(expressionFace(expression), { parts: [{ name: "answer", kind: "fraction", value }] }, [rule]);
@@ -38,4 +40,11 @@ describe("authored practice rules", () => {
     if (!filtered.ok) throw new Error(filtered.problems.join("\n"));
     expect(filtered.items[0].answer.parts[0].value).toBe("13/40");
   });
+});
+
+it("detects adjacent identical and single-final-digit variants", () => {
+  expect(similarPracticePrompts("(-8) + 11", "(-8) + 12")).toBe(true);
+  expect(similarPracticePrompts("(-8) + 11", "(-8) + 11")).toBe(true);
+  expect(similarPracticePrompts("(-8) + 11", "(-7) + 12")).toBe(false);
+  expect(similarPracticePrompts("0.24", "0.54")).toBe(false);
 });

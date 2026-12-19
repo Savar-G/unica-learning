@@ -10,6 +10,7 @@ export interface AskedRow {
   limits: unknown;
   items: number;
   seedOf(place: number, attempt: number): string;
+  variedPractice?: true;
   fixed?: ReadonlyMap<number, unknown>;
 }
 

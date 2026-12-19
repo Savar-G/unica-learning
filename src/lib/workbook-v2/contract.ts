@@ -232,6 +232,8 @@ export const WORKED_LINEAR_EQUATIONS = "worked-linear-equations-1x4";
 export const LEFT_WORKED_LINEAR = "book-worked-linear-1x4";
 export const WORKED_STORY_PAIRS = "worked-story-pairs-1x2";
 export const WORKED_MODEL_STORIES = "worked-model-stories-1x2";
+export const EXAMPLE_MODEL_STORIES = "example-worked-model-stories-1x2";
+export const isModelStoryTemplate = (id: string): boolean => id === WORKED_MODEL_STORIES || id === EXAMPLE_MODEL_STORIES;
 export const WORKED_LINKED_CALCULATIONS = "worked-linked-calculations-1x2";
 export const SYSTEM_VARIABLE_PAIRS: readonly string[] = ["xy", "ab", "mn", "pq"];
 export const WORKED_SYSTEMS = "worked-systems-1x2";
@@ -241,7 +243,7 @@ export const isSystemTemplate = (id: string): boolean => id === WORKED_SYSTEMS |
 export const FACTORING_GUIDE_TEMPLATE = "worked-factoring-guides-1x4";
 export const FACTORING_GUIDE_EXAMPLE = "example-worked-factoring-guides-1x3";
 export const isFactoringGuide = (id: string): boolean => id === FACTORING_GUIDE_TEMPLATE || id === FACTORING_GUIDE_EXAMPLE;
-export const isStoryPairTemplate = (id: string): boolean => id === WORKED_STORY_PAIRS || id === WORKED_MODEL_STORIES || id === WORKED_LINKED_CALCULATIONS || isFactoringGuide(id);
+export const isStoryPairTemplate = (id: string): boolean => id === WORKED_STORY_PAIRS || isModelStoryTemplate(id) || id === WORKED_LINKED_CALCULATIONS || isFactoringGuide(id);
 export const ALGEBRA_BRACKETS_TEMPLATE = "algebra-brackets-1x4";
 export const POLYNOMIAL_EXAMPLE = "example-worked-polynomials-1x3";
 export const LINEAR_EQUATION_EXAMPLE = "example-worked-linear-equations-1x3";
