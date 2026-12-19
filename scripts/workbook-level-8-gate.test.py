@@ -18,6 +18,25 @@ def limits(question, step=""):
 
 
 class RulingTests(unittest.TestCase):
+    def test_monomial_ladder_requires_the_example_to_show_added_exponents(self):
+        same = item("2x^2 × 3x^3", shape="alg.multiply-monomials")
+        same["question"] = {"product": "2x^2×3x^3"}
+        different = item("2x^2 × 3y^3", shape="alg.multiply-monomials")
+        different["question"] = {"product": "2x^2×3y^3"}
+        face = {"page": 223, "items": [same], "solution": ["Multiply coefficients", "Add matching exponents"]}
+        self.assertIsNone(gate.monomial_ladder_issue(face))
+        face["solution"].pop()
+        self.assertIn("exponent calculation", gate.monomial_ladder_issue(face))
+        face["items"] = [different]
+        self.assertIn("letters, powers and operations", gate.monomial_ladder_issue(face))
+
+    def test_symbolic_pair_stem_distinguishes_structure_but_ignores_letter_names(self):
+        first = item("2 (−2 p^2)^2 = □", shape="alg.power-monomials")
+        renamed = item("2 (−2 q^2)^2 = □", shape="alg.power-monomials")
+        different = item("2 (−2 q^2 r)^2 = □", shape="alg.power-monomials")
+        self.assertEqual(gate.stem(first), gate.stem(renamed))
+        self.assertNotEqual(gate.stem(first), gate.stem(different))
+
     def test_triples_require_alternating_easy_letters_when_asked_to_choose(self):
         choose_z = item("3x+5y+2z=12;-4x+3y-2z=15;2x-3y+2z=-9", shape="system.linear")
         choose_x = item("2x+5y+3z=8;-2x+2y+4z=6;2x-3y+5z=32", shape="system.linear")

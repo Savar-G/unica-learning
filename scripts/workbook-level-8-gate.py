@@ -323,6 +323,7 @@ GEOMETRY_STORY_PAGES = {
 FIRST_TEACHING_MODELS = frozenset((
     5, 7, 13, 15, 17, 27, 29, 31, 47, 55, 67, 79, 85, 87, 99, 105, 107, 109, 119, 125, 127, 129, 139,
     145, 153, 157, 165, 167, 177, 179, 189, 193, 205, 209, 211, 213, 285, 287, 289, 291, 293, 295,
+    223, 225, 227, 231, 233, 235, 245, 247, 251, 253,
     315, 325, 327, 329, 331, 333, 345, 347, 353, 355, 359, 363, 365, 369, 371, 373,
     385, 387, 389, 391, 393, 395,
 ))
@@ -919,6 +920,127 @@ def triple_ladder_issue(page):
     return None
 
 
+MONOMIAL_STEPS = {
+    221: "multiply different letters", 223: "multiply matching powers", 225: "signed matching powers",
+    227: "multiply several letters", 229: "raise a monomial", 231: "scale a power", 233: "fractional powers",
+    235: "products with powers", 237: "mix products and powers", 241: "divide only powers",
+    243: "divide coefficients and letters", 245: "fraction quotient", 247: "divide fractional coefficients",
+    249: "distribute one monomial", 251: "distribute and collect", 253: "collect in two letters",
+    255: "divide polynomial terms", 257: "mix expanding and dividing",
+}
+MONOMIAL_TEACHING_STEPS = {
+    221: ("Multiply coefficients", "Keep the different letters"),
+    223: ("Multiply coefficients", "Add matching exponents"),
+    225: ("Multiply coefficients", "Add matching exponents"),
+    227: ("Multiply coefficients", "Add matching exponents"),
+    229: ("Coefficients:", "Multiply the exponents"),
+    231: ("Coefficients:", "Multiply the exponents"),
+    233: ("Coefficients:", "Multiply the exponents"),
+    235: ("Coefficients:", "add matching exponents"),
+    241: ("Subtract the exponents",),
+    243: ("Divide coefficients", "Subtract the exponents"),
+    245: ("Divide coefficients", "Subtract the exponents"),
+    247: ("Divide coefficients", "Subtract the exponents"),
+    249: ("Multiply each term",),
+    251: ("Multiply each term", "Collect and simplify"),
+    253: ("Multiply each term", "Collect and simplify"),
+    255: ("÷",),
+}
+
+
+def monomial_forms(item):
+    shape = item["shape"]
+    data = item.get("question") or {}
+    forms = set()
+    if shape == "alg.multiply-monomials":
+        product = data.get("product", "")
+        terms = re.findall(r"\(([^()]+)\)", product) or product.split("×")
+        letters = [set(re.findall("[a-z]", term)) for term in terms]
+        if len(letters) >= 2 and all(len(row) == 1 for row in letters):
+            if len(set().union(*letters)) == 1:
+                forms.add("multiply matching powers")
+                if any(term.startswith("-") for term in terms):
+                    forms.add("signed matching powers")
+            elif len(set().union(*letters)) == len(letters):
+                forms.add("multiply different letters")
+        if len(letters) >= 2 and all(len(row) >= 2 for row in letters):
+            forms.add("multiply several letters")
+        forms.add("monomial multiplication")
+    elif shape == "alg.power-monomials":
+        product = data.get("product", "")
+        groups = re.findall(r"\(([^()]+)\)(?:\^([2-5]))?", product)
+        if len(groups) == 1 and groups[0][1]:
+            if re.match(r"-?\d+\(", product):
+                forms.add("scale a power")
+            elif "/" in groups[0][0]:
+                forms.add("fractional powers")
+            else:
+                forms.add("raise a monomial")
+        if len(groups) > 1 and any(not power for _, power in groups) and any(power for _, power in groups):
+            forms.add("products with powers")
+        forms.add("monomial power")
+    elif shape == "alg.divide-monomials":
+        quotient = data.get("quotient", "")
+        terms = quotient[1:-1].split(")/(")
+        if len(terms) == 2:
+            if all(re.fullmatch(r"[a-z](?:\^\d+)?", term) for term in terms) and terms[0][0] == terms[1][0]:
+                forms.add("divide only powers")
+            if all(re.match(r"-?\d+[a-z]", term) for term in terms):
+                forms.add("divide coefficients and letters")
+                if item["answer"] and "/" in item["answer"][0]["value"]:
+                    forms.add("fraction quotient")
+            if all(re.match(r"\(-?\d+/\d+\)[a-z]", term) for term in terms):
+                forms.add("divide fractional coefficients")
+        forms.add("monomial division")
+    elif shape == "poly.distribute-monomial":
+        expression = data.get("expression", "")
+        if expression.count("(") == 1:
+            forms.add("distribute one monomial")
+        elif expression.count("(") == 2:
+            forms.add("distribute and collect")
+            if len(set(re.findall("[a-z]", expression))) == 2:
+                forms.add("collect in two letters")
+        forms.add("expand")
+    elif shape == "poly.divide-monomial":
+        forms.add("divide polynomial terms")
+    return forms
+
+
+def monomial_ladder_issue(page):
+    number = page["page"]
+    front = number if number % 2 else number - 1
+    practice = page["items"]
+    method = MONOMIAL_STEPS[front]
+    if number % 2 == 0:
+        if len(practice) < 2 or "review" not in (practice[0].get("rowId") or ""):
+            return "Start with the earlier operation before the new practice."
+        previous = MONOMIAL_STEPS.get(front - 2, method)
+        if previous not in monomial_forms(practice[0]):
+            return "Keep the simpler review before practising the stated operation."
+        practice = practice[1:]
+    forms = [monomial_forms(item) for item in practice]
+    tags = set().union(*forms)
+    if method == "mix products and powers":
+        valid = {"monomial multiplication", "monomial power"} <= tags
+    elif method == "mix expanding and dividing":
+        if number % 2 == 0:
+            tags.update(monomial_forms(page["items"][0]))
+        valid = {"monomial division", "expand", "divide polynomial terms"} <= tags
+    else:
+        valid = bool(forms) and all(method in row for row in forms)
+    if not valid:
+        return "Use the signs, letters, powers and operations specified for each practice row."
+    if method == "divide only powers" and not any(
+            part["value"].startswith("1/") for item in practice for part in item["answer"]):
+        return "Include a fractional answer when the denominator has the higher exponent."
+    if method == "fractional powers" and not any(
+            re.search(r"-\d+/", item.get("question", {}).get("product", "")) for item in practice):
+        return "Include a negative fractional coefficient."
+    if any(not any(fragment in line for line in page["solution"]) for fragment in MONOMIAL_TEACHING_STEPS.get(number, ())):
+        return "Show the coefficient or exponent calculation in the fixed Solution."
+    return None
+
+
 STORY_TEACHING_CALCULATIONS = {
     59: ("Add:",), 79: ("Multiply", "Subtract:"), 99: ("Rearrange:", "Add:"),
     119: ("Substitute:",), 139: ("Substitute:",), 159: ("Eliminate",), 179: ("Eliminate",),
@@ -1011,7 +1133,11 @@ def algebra_coefficients(line):
 
 
 def stem(item):
-    return re.sub(r"\s+", "", NUMBER.sub("#", item["prompt"].lower().replace("−", "-")))
+    text = re.sub(r"\s+", "", NUMBER.sub("#", item["prompt"].lower().replace("−", "-")))
+    if not item["shape"].startswith(("alg.", "eq.", "poly.", "system.")) or re.search(r"[a-z]{4,}", text):
+        return text
+    letters = {}
+    return re.sub(r"[a-z]", lambda match: letters.setdefault(match[0], chr(97 + len(letters))), text)
 
 
 def numeric_metrics(item, *, include_answer_coefficients=True):
@@ -1506,6 +1632,8 @@ def report_for(atlas, approvals, ladder, evidence):
         pair_issue = pair_transformation_issue(page) if is_pair_transformation else None
         is_triple = (number if number % 2 else number - 1) in TRIPLE_STEPS
         triple_issue = triple_ladder_issue(page) if is_triple else None
+        is_monomial = (number if number % 2 else number - 1) in MONOMIAL_STEPS
+        monomial_issue = monomial_ladder_issue(page) if is_monomial else None
         if geometry_issue:
             finding("R2", page, "geometry story ladder method", [item["prompt"] for item in items],
                     metadata.get("step") if metadata else None, geometry_issue)
@@ -1526,6 +1654,9 @@ def report_for(atlas, approvals, ladder, evidence):
         if triple_issue:
             finding("R2", page, "three- and four-variable ladder method", [item["prompt"] for item in items],
                     metadata.get("step") if metadata else None, triple_issue)
+        if monomial_issue:
+            finding("R2", page, "monomial and polynomial ladder method", [item["prompt"] for item in items],
+                    metadata.get("step") if metadata else None, monomial_issue)
         relational_issue = relational_ladder_issue(page) if number in RELATIONAL_STORY_PAGES else None
         if relational_issue:
             finding("R2", page, "system story ladder method", [item["prompt"] for item in items], metadata.get("step") if metadata else None,
@@ -1770,6 +1901,8 @@ def report_for(atlas, approvals, ladder, evidence):
                     if rule == "R2" and requirement == "skillMatchesLadder" and is_pair_transformation and not pair_issue:
                         continue
                     if rule == "R2" and requirement == "skillMatchesLadder" and is_triple and not triple_issue:
+                        continue
+                    if rule == "R2" and requirement == "skillMatchesLadder" and is_monomial and not monomial_issue:
                         continue
                     if rule == "R2" and requirement == "skillMatchesLadder" and number in RELATIONAL_STORY_PAGES and not relational_issue:
                         continue
