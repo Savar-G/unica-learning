@@ -10,6 +10,7 @@ import { placeTexts, type PlacedTexts } from "../checks/texts";
 import { RenderError, type Renderer } from "../renderer";
 import { ROWS_BOTTOM } from "./beside-frame";
 import { isStackedRewriteFront, STACKED_REWRITE_LAST_BOX_BOTTOM } from "./fraction-rewrite-place";
+import { PRINTED_ROLES } from "../type-roles";
 
 export const ROW_FIT = {
   headerGap: 8.5,
@@ -194,8 +195,13 @@ function reserveWorkingLines(page: PageModel): PageModel {
   if (lines === 0) return page;
   const work = new Map<string | null, Rect>();
   const reaches = new Map<string | null, Rect>();
+  const stacked = new Set(page.regions.filter(region => region.role === "question" &&
+    region.ink.some(ink => ink.kind === "text" && ink.role === PRINTED_ROLES.stack)).map(region => region.item));
   for (const { role, item, rect } of page.regions) {
-    if (role === "work") work.set(item, { ...rect, h: Math.min(rect.h, lines * PRINT_RULES.workLine) });
+    if (role === "work") {
+      const height = stacked.has(item) ? PRINT_RULES.stackWork.h : lines * PRINT_RULES.workLine;
+      work.set(item, { ...rect, h: Math.min(rect.h, height) });
+    }
     if (role === "reach") reaches.set(item, rect);
   }
   const regions = page.regions.map((region) => {
