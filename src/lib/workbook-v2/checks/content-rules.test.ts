@@ -40,6 +40,20 @@ describe("workbook content rules", () => {
     expect(toMixed.answer(given).parts[0].value).toBe("3 1/2");
   });
 
+  it("allows exact Level 6 review quotients and rejects identities", () => {
+    const limits = { bottom: { min: 3, max: 11 }, whole: { min: 1, max: 7 }, wholeAnswer: "only" };
+    const review = { ...side(), rows: [{ id: "b-review-1", items: 2, shape: toMixed, limits }] };
+    const source: SnapshotSheet = { ...sheet("6-1", 9), id: "l6-t01-s05", back: review };
+    const problem = (input: SnapshotSheet, top: number, bottom: number) => {
+      const given = { top, bottom };
+      return exerciseProblem(input, input.back, toMixed.id, toMixed.face(given), given);
+    };
+    expect(problem(source, 18, 6)).toBeNull();
+    expect(problem(source, 6, 6)).toContain("identity quotient");
+    expect(problem(source, 18, 8)).toContain("not in simplest form");
+    expect(problem({ ...source, id: "l6-t01-s06" }, 18, 6)).toContain("not in simplest form");
+  });
+
   it.each([
     ["5-4", 61, "frac.add", "1/3 + 1/6", "1/3 + 1/7", "related"],
     ["5-7", 121, "frac.add", "1/3 + 1/4", "1/3 + 1/6", "coprime"],

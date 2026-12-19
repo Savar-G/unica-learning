@@ -29,7 +29,39 @@ export function answersShownInQuestion(question: string, expected: string): stri
   return new RegExp(`(?<![\\p{L}\\p{N}])${escaped}(?![\\p{L}\\p{N}])`, "iu").test(prompt) ? [wanted] : [];
 }
 
-export function fixedProjectionAnswerLeaks(pages: readonly PageModel[], items: readonly BookItem[]) {
+const CONVERSION_SHAPES = new Set([
+  "decimal.from-fraction", "decimal.to-fraction", "frac.to-mixed", "frac.to-improper", "frac.reduce", "frac.reduce-once",
+]);
+
+const writtenForm = (number: string) => number.includes("/") ? number.includes(" ") ? "mixed" : "fraction"
+  : number.includes(".") ? "decimal" : "whole";
+
+export function answerLeaksForShape(question: string, expected: string, shape: string): string[] {
+  const shown = answersShownInQuestion(question, expected);
+  if (shape === "frac.reduce" || shape === "frac.reduce-once") {
+    return shown.filter(value => value.replace(/ *\/ */g, "/") === normalized(expected));
+  }
+  if (CONVERSION_SHAPES.has(shape)) {
+    return shown.filter(value => writtenForm(value.replace(/ *\/ */g, "/")) === writtenForm(normalized(expected)));
+  }
+  if (shape === "lcm.three" || shape === "lcm.pair") {
+    const inputs = /LCM\(\s*(\d+)\s*,\s*(\d+)(?:\s*,\s*(\d+))?\s*\)/i.exec(question)?.slice(1).filter(Boolean).map(Number);
+    const target = Number(expected);
+    if (inputs?.includes(target) && inputs.every(input => input > 0 && target % input === 0)) return [];
+  }
+  return shown;
+}
+
+export function isNearDuplicatePrompt(first: string, second: string): boolean {
+  const a = normalized(first), b = normalized(second);
+  if (a.length !== b.length) return false;
+  const at = a.split("").findIndex((value, index) => value !== b[index]);
+  if (at < 0 || !/\d/.test(a[at]) || !/\d/.test(b[at])) return false;
+  const rest = a.slice(at + 1);
+  return rest === b.slice(at + 1) && !/^(?:\d|\.\d| *\/ *\d)/.test(rest);
+}
+
+export function fixedProjectionPrompts(pages: readonly PageModel[], items: readonly BookItem[]) {
   const byPage = new Map(pages.map(page => [page.id, page]));
   const byItem = regionsByItem(pages);
   return items.flatMap(item => {
@@ -39,10 +71,25 @@ export function fixedProjectionAnswerLeaks(pages: readonly PageModel[], items: r
     const reassembled = questionRows(regions, item.face, page.template);
     const prompt = reassembled.length ? reassembled.join(" ")
       : regions.filter(region => region.role === "question").flatMap(region => region.ink.map(readable)).join(" ");
-    return item.answer.parts.flatMap(part => {
-      const shown = answersShownInQuestion(prompt, part.value);
-      return shown.length ? [{ sheet: item.sheetId, side: item.side, page: page.page, question: item.number,
-        shape: item.shape, prompt, part: part.name, expected: part.value, shown }] : [];
-    });
+    return [{ item, page: page.page, prompt }];
+  });
+}
+
+export function fixedProjectionAnswerLeaks(pages: readonly PageModel[], items: readonly BookItem[]) {
+  return fixedProjectionPrompts(pages, items).flatMap(({ item, page, prompt }) => item.answer.parts.flatMap(part => {
+    const shown = answerLeaksForShape(prompt, part.value, item.shape);
+    return shown.length ? [{ sheet: item.sheetId, side: item.side, page, question: item.number,
+      shape: item.shape, prompt, part: part.name, expected: part.value, shown }] : [];
+  }));
+}
+
+export function fixedProjectionNearDuplicates(pages: readonly PageModel[], items: readonly BookItem[]) {
+  const printed = fixedProjectionPrompts(pages, items);
+  return printed.flatMap(({ item, page, prompt }, index) => {
+    const previous = printed[index - 1];
+    if (!previous || previous.item.sheetId !== item.sheetId || previous.item.side !== item.side
+      || previous.item.number + 1 !== item.number || !isNearDuplicatePrompt(previous.prompt, prompt)) return [];
+    return [{ sheet: item.sheetId, side: item.side, page, first: previous.item.number, second: item.number,
+      firstPrompt: previous.prompt, secondPrompt: prompt }];
   });
 }
