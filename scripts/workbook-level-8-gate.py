@@ -320,7 +320,6 @@ GEOMETRY_STORY_PAGES = {
     400: (("word.factored-measure", "substitution-area"), ("word.factored-measure", "fourth-area")),
 }
 
-# Fronts where the ladder introduces a different written procedure.
 FIRST_TEACHING_MODELS = frozenset((
     5, 7, 13, 15, 17, 27, 29, 31, 47, 55, 67, 79, 85, 87, 99, 105, 107, 109, 119, 125, 127, 129, 139,
     145, 153, 157, 165, 179, 189, 193, 205, 209, 211, 213, 285, 287, 289, 291, 293, 295,
