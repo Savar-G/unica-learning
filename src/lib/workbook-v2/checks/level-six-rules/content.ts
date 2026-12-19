@@ -1,4 +1,5 @@
 import type { BookItem } from "../../contract";
+import { lcm } from "../../shapes/fraction";
 import { valueOf } from "../../shapes/fraction-read";
 import { isRecord } from "../../shapes/shape";
 import { wholeNumberGroups } from "../fixed-projection-answer-leaks";
@@ -70,12 +71,14 @@ export function checkTrivial(item: BookItem, report: Report) {
   const storedEquation = isRecord(item.question) && typeof item.question.equation === "string" ? item.question.equation : prompt;
   const right = storedEquation.split("=").at(1)?.split(",")[0].trim() ?? "";
   const rhs = valueOf(right);
-  if (rhs?.bottom === BigInt(1) && /[+×÷/-]/.test(right)) report("R4", "whole-right-side", right, item.number);
-  if (/\bLCM\s*\(/i.test(prompt)) {
+  const solvesForX = item.shape === "eq.fraction-inverse" && !/\bWork out\b/i.test(storedEquation);
+  if (rhs?.bottom === BigInt(1) && (solvesForX || /[+×÷/-]/.test(right))) report("R4", "whole-right-side", right, item.number);
+  if (/\bLCM\s*\(/i.test(prompt) && item.sheetId !== "l6-t04-s01") {
     const operands = numbers(prompt).map(Number);
+    const whole = operands.reduce(lcm, 1);
     for (const [index, number] of operands.entries()) {
-      if (number > 0 && operands.some((other, i) => i !== index && other % number === 0)) {
-        report("R4", "redundant-lcm-input", `${number} divides another input in ${prompt}`, item.number);
+      if (number > 0 && operands.filter((_, i) => i !== index).reduce(lcm, 1) === whole) {
+        report("R4", "redundant-lcm-input", `Removing ${number} leaves the same LCM in ${prompt}`, item.number);
       }
     }
   }

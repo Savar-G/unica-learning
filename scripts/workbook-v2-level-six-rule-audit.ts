@@ -20,7 +20,7 @@ assert.equal(ladder.size, 400);
 assert.equal(printed.length, 400);
 const known = [...snapshot.sheets.values()].sort((a,b) => a.firstPage - b.firstPage);
 const prepared = known.map(raw => {
-  const sheet = bindSheet(raw, snapshot.stories!, { region, interest: "default" });
+  const sheet = bindSheet(raw, snapshot.stories!, { region, interest: "default", localizeSolutions: true });
   const qr = { front: `https://unicalearning.com/synthetic-${sheet.id}-front`, back: `https://unicalearning.com/synthetic-${sheet.id}-back` };
   return { sheet, items: setItems(sheet, 1)!, attempt: 1, levelName: "6", startsDay: true, qr };
 });
