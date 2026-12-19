@@ -5,6 +5,7 @@ import { rebuildSheetResults } from "@/lib/workbook-v2-results/rebuild";
 import { memoryBookStore } from "@/lib/workbook-v2-results/memory-store";
 import type { ChildMark } from "@/lib/workbook-v2-results/types";
 import { makeBook, type ChildBook, type ChildLevel, type MakeBookDeps } from "./make-book";
+import type { JobDeps } from "./job";
 import { memoryFiles, memoryPublishStore, type MemoryStoreOptions } from "./memory-store";
 import { PARENT, STORE_OPTIONS, deps } from "./publish.fixtures";
 import type { Allocation, PublishPayload } from "./types";
@@ -30,6 +31,7 @@ export function topicStarts(snapshot: unknown): { id: string; code: string }[] {
 type Choice = ChildLevel["pagesRequest"];
 interface CohortOptions {
   region: "CA" | "US";
+  renderer?: JobDeps["renderer"];
   first?: Choice;
   next?: Choice;
   unscanned?: true;
@@ -74,7 +76,9 @@ export async function twoBooks(snapshot: { level: { id: string; name: string } }
 
   for (const number of [1, 2]) {
     const job: MakeBookDeps = {
-      enabled: true, job: deps(store, files, { seed: String.fromCharCode(96 + number) }),
+      enabled: true, job: deps(store, files, {
+        seed: String.fromCharCode(96 + number), renderer: options?.renderer,
+      }),
       report: () => {}, notices: { scanCoverage: async () => "noted" },
       source: {
         placedLower: async () => null,
