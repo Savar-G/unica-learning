@@ -18,6 +18,8 @@ COEFFICIENT = re.compile(
     r"[^\S\n]*[a-z]{1,3}(?![a-z])(?:\^\d+|[⁰¹²³⁴⁵⁶⁷⁸⁹]+)?(?:[^\S\n]*[/⁄]\s*(\d+))?", re.I
 )
 FRACTION_ANSWERS = re.compile(r"fraction(?:al)? (?:answers|solutions|values)|answers? (?:as|in|are) fractions?", re.I)
+SYSTEM_ANSWER_SHAPES = ("system.linear", "system.compare", "word.two-speeds")
+ALGEBRA_ANSWER_SHAPES = (*SYSTEM_ANSWER_SHAPES, "eq.linear-exact", "eq.literal", "eq.fraction")
 MEASURE = r"(?:cm|mm|m|g|kg|L|litres?|liters?|hours?|minutes?)"
 FRACTION_OPERAND = r"(?:[−-]?\d+\s+)?\d+[/⁄]\d+"
 FRACTION_GROUP = re.compile(rf"\(({FRACTION_OPERAND})\s*([+−-])\s*({FRACTION_OPERAND})\)")
@@ -72,7 +74,7 @@ LOCAL_TASKS = {
     "word.reversed-digits": r"\bwhat are the original tens and ones digits\?",
     "word.sentence-equation": r"\b(?:(?:what is|find) (?:the number|x)|solve .+ for x)\b",
     "word.three-quantities": r"\bfind each item.s weight\.",
-    "word.two-equations": r"\b(?:how many|what was|what is|find (?:each item.s weight|the weight of each|the weights of|(?:the (?:original )?|last year.s )counts))\b",
+    "word.two-equations": r"\b(?:how many|what was|what is|find (?:each item.s weight|the weight of each|the (?:original )?weights of|(?:the (?:original )?|last year.s )counts))\b",
     "word.two-speeds": r"\bhow long do they spend at each speed\?",
 }
 MIXED_ALGEBRA_TASKS = {
@@ -157,8 +159,11 @@ TWO_QUANTITY_FORMS = {
     r"^There are .+\. There are \d+ more\b": "total and difference",
     r"^There are .+ After pairing one of each": "pair opposite kinds to expose a difference",
     r"^There are .+ After donating": "equal counts after a donation",
+    r"^A .+ and its .+ With one .+ left": "container with a stated remaining fraction",
     r"^A .+ and its": "container and remaining contents",
     r"^A club has": "percentage donation",
+    r"^A shop has .+ displays .+ in storage": "percentage kept and remaining stock",
+    r"^A stall sold .+ (more|fewer) items this year": "percent change with a difference in total",
     r"^A stall sold": "year-to-year percentage change",
     r"^The .+ items in all\. Remove .+ counts match": "separate removals to make equal",
     r"^The .+ items in all\. Add .+ twice as many": "addition before a double comparison",
@@ -186,6 +191,10 @@ def story_template(item):
         return item["shape"], next((form for pattern, form in TWO_QUANTITY_FORMS.items() if re.search(pattern, item["prompt"])), "")
     if item["shape"] == "word.count-and-total":
         return item["shape"], question.get("form") or ("weight totals" if "firstWeight" in question else "price totals")
+    if item["shape"] == "word.reversed-digits":
+        return item["shape"], "sum of both numbers" if question.get("combinedTotal") else "sum of digits"
+    if item["shape"] == "word.two-speeds":
+        return item["shape"], "total distance from a route marker" if question.get("markerDistance") else "given total distance"
     if item["shape"] == "word.one-equation":
         operation, change = question.get("operation"), question.get("change", 0)
         return item["shape"], (f"{operation} then adjust" if operation and change else
@@ -275,6 +284,8 @@ def algebra_coefficients(line):
         divisor = int(match[3]) if match[3] else 1
         if divisor:
             yield exact(match[1] or match[2]) / divisor
+    for match in re.finditer(r"(?<![\d./^])([−+-]?\d+(?:[/⁄.]\d+)?)\s*\([^()]*[a-z]", line):
+        yield exact(match[1])
     for match in re.finditer(
         r"(?:\([^()]*[a-z][^()]*\)|(?<![\d.a-z])[a-z]{1,3}(?:\^\d+|[⁰¹²³⁴⁵⁶⁷⁸⁹]+)?)\s*[/⁄]\s*(\d+)", line, re.I
     ):
@@ -308,6 +319,8 @@ def numeric_metrics(item, *, include_answer_coefficients=True):
     if item["shape"] in ("word.two-equations", "word.three-quantities"):
         for row, _ in mixture_rows(item) or []:
             coefficients.extend(Fraction(value) for value in row)
+    if item["shape"] == "word.two-speeds":
+        coefficients.extend(Fraction(speed) for speed in re.findall(r"\b(\d+) km/h\b", prompt))
 
     if include_answer_coefficients:
         coefficients.extend(value for part in keys if part["kind"] == "simplified-expression"
@@ -319,9 +332,8 @@ def numeric_metrics(item, *, include_answer_coefficients=True):
     common = lcm(*written_denominators)
     if item["shape"].startswith("lcm."):
         common = lcm(*(int(value) for _, value in digits if value.denominator == 1 and value > 0))
-    algebra_answers = item["shape"] in ("eq.linear-exact", "eq.literal", "eq.fraction", "system.linear", "system.compare")
     solution_denominators = [exact(part["value"]).denominator for part in keys
-                             if algebra_answers and part["kind"] in ("fraction", "improper-fraction", "decimal")]
+                             if item["shape"] in ALGEBRA_ANSWER_SHAPES and part["kind"] in ("fraction", "improper-fraction", "decimal")]
     return {
         "commonDenominator": common,
         "algebraSolutionDenominator": max(solution_denominators, default=1),
@@ -425,11 +437,11 @@ def r3_issues(item, step, metrics):
             yield field, metrics[field], maximum
     if metrics["decimalPlaces"] > 3 and not re.search(r"thousandths", step, re.I):
         yield "decimalPlaces", metrics["decimalPlaces"], 3
-    if item["shape"] in ("eq.linear-exact", "eq.literal", "eq.fraction", "system.linear", "system.compare"):
+    if item["shape"] in ALGEBRA_ANSWER_SHAPES:
         highest = metrics["algebraSolutionDenominator"]
         if highest > 12:
             yield "algebraSolutionDenominator", highest, 12
-        if item["shape"].startswith("system.") and highest > 1 and not FRACTION_ANSWERS.search(step):
+        if item["shape"] in SYSTEM_ANSWER_SHAPES and highest > 1 and not FRACTION_ANSWERS.search(step):
             yield "systemSolutionDenominator", highest, 1
     for part in item["answer"]:
         if part["kind"] not in ("fraction", "improper-fraction"):
@@ -510,9 +522,11 @@ def mixture_rows(item):
         if direct:
             a, b, wa, c, d, wb = map(int, direct.groups())
             return [([a, b], wa), ([c, d], wb)]
-        given = re.fullmatch(r"Mix A has (\d+) [a-z ]+ and (\d+) [a-z ]+\. It weighs (\d+) g\. "
-                             r"Mix B has (\d+) of the [a-z ]+ and (\d+) of the [a-z ]+\. "
-                             r"(.+) Find the weight of each kind in grams\.", prompt)
+        start = r"Mix A has (\d+) [a-z ]+ and (\d+) [a-z ]+\. It weighs (\d+) g\. Mix B has "
+        task = r"\. (.+?) (?:Write an equation for each mix\. )?Find the weight of each kind in grams\."
+        given = re.fullmatch(start + r"(\d+) of the [a-z ]+ and (\d+) of the [a-z ]+" + task, prompt)
+        if not given:
+            given = re.fullmatch(start + r"(\d+) and (\d+) respectively" + task, prompt)
         if not given:
             return None
         a, b, wa, c, d = map(int, given.groups()[:5])
@@ -671,7 +685,7 @@ def report_for(atlas, approvals, ladder, evidence):
             for check, observed, limit in r3_issues(item, step, measured):
                 finding("R3", page, check, str(observed), limit, f"Question {item['number']} exceeds the Level 8 ruling.")
             item_step = step_for_item(step, item.get("rowId"))
-            if item["shape"].startswith("system.") and FRACTION_ANSWERS.search(item_step):
+            if item["shape"] in SYSTEM_ANSWER_SHAPES and FRACTION_ANSWERS.search(item_step):
                 denominators = [exact(part["value"]).denominator for part in item["answer"] if part["kind"] == "fraction"]
                 if any(value > 1 for value in denominators):
                     exceptions.append({"region": region, "page": number, "topic": topic, "question": item["number"],

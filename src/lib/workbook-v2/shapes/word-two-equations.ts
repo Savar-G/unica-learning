@@ -25,8 +25,11 @@ const differences = new RegExp(String.raw`^There are ${number} ${label} and ${la
 const paired = new RegExp(String.raw`^There are ${number} ${label} and ${label} in all\. After pairing one of each, ${number} \2 remain\. Find the counts\.$`);
 const donation = new RegExp(String.raw`^There are ${number} ${label} and ${label} in all\. After donating ${number} \2, the counts match\. Find the original counts\.$`);
 const containers = new RegExp(String.raw`^A ${label} and its ${label} weigh ${number} grams\. After one (half|third|quarter) of the \2 is used, the \1 and the rest weigh ${number} grams\. Find the weights of the \1 and all the \2 before any was used\.$`);
+const containersLeft = new RegExp(String.raw`^A ${label} and its ${label} weigh ${number} grams\. With one (half|third|quarter) of the \2 left, they weigh ${number} grams\. Find the original weights of the \1 and the \2\.$`);
 const percentages = new RegExp(String.raw`^A club has ${number} ${label} and ${label}\. It donates ${number}% of the \2 and ${number}% of the \3, for ${number} items\. How many of each kind did it have before the donation\?$`);
+const storedPercentages = new RegExp(String.raw`^A shop has ${number} ${label} and ${label}\. It displays ${number}% of the \2 and ${number}% of the \3\. The other ${number} items are in storage\. Find the original counts\.$`);
 const changes = new RegExp(String.raw`^A stall sold ${number} ${label} and ${label} last year\. Sales of \2 rose ${number}% and sales of \3 fell ${number}%\. It sold ${number} this year\. (?:Find last year\x27s counts\.|How many of each did the stall sell last year\?)$`);
+const relativeChanges = new RegExp(String.raw`^A stall sold ${number} ${label} and ${label} last year\. Sales of \2 rose ${number}% and sales of \3 fell ${number}%\. It sold ${number} (more|fewer) items this year\. Find last year\x27s counts\.$`);
 const denominatorOf = { half: 2, third: 3, quarter: 4 } as const;
 
 const movement = new RegExp(String.raw`^The ${label} and ${label} held ${number} items altogether\. Move ${number} from the \1 to the \2 and their counts match\. Find the original counts\.$`);
@@ -109,20 +112,24 @@ function parse(prompt: string): Story | null {
     const [, total, first, second, extra] = difference;
     return { names: [first, second], rows: [[1, 1, Number(total)], [1, -1, Number(extra)]] };
   }
-  const container = containers.exec(prompt);
+  const leftInContainer = containersLeft.exec(prompt);
+  const container = leftInContainer ?? containers.exec(prompt);
   if (container) {
     const [, first, second, total, used, left] = container;
     const denominator = denominatorOf[used as keyof typeof denominatorOf];
-    return { names: [first, second], rows: [[1, 1, Number(total)], [denominator, denominator - 1, denominator * Number(left)]], grams: true };
+    return { names: [first, second], rows: [[1, 1, Number(total)], [denominator, leftInContainer ? 1 : denominator - 1, denominator * Number(left)]], grams: true };
   }
   const donated = percentages.exec(prompt);
+  const stored = storedPercentages.exec(prompt);
   const sold = changes.exec(prompt);
-  const percent = donated ?? sold;
+  const relative = relativeChanges.exec(prompt);
+  const percent = donated ?? stored ?? sold ?? relative;
   if (!percent) return relationalStory(prompt);
-  const [, total, first, second, a, b, other] = percent;
+  const [, total, first, second, a, b, other, direction] = percent;
   if (Number(a) >= 100 || Number(b) >= 100) return null;
-  const [c, d] = donated ? [Number(a), Number(b)] : [100 + Number(a), 100 - Number(b)];
-  return { names: [first, second], rows: [[1, 1, Number(total)], [c, d, 100 * Number(other)]], percent: true };
+  const [c, d] = donated ? [Number(a), Number(b)] : stored ? [100 - Number(a), 100 - Number(b)] : [100 + Number(a), 100 - Number(b)];
+  const secondTotal = relative ? Number(total) + (direction === "more" ? 1 : -1) * Number(other) : Number(other);
+  return { names: [first, second], rows: [[1, 1, Number(total)], [c, d, 100 * secondTotal]], percent: true };
 }
 
 function valid(story: Story, values: Pair) {

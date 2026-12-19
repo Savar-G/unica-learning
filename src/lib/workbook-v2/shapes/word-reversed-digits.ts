@@ -6,6 +6,7 @@ interface Puzzle {
   object: string;
   sum: number;
   difference: number;
+  combinedTotal?: true;
 }
 interface Limits { puzzles: Puzzle[] }
 
@@ -22,11 +23,12 @@ function digits({ sum, difference }: Puzzle): [number, number] | null {
 }
 
 function readPuzzle(raw: unknown): Puzzle | null {
-  if (!isRecord(raw) || Object.keys(raw).length !== 3) return null;
-  const { object, sum, difference } = raw;
+  if (!isRecord(raw) || Object.keys(raw).length !== (raw.combinedTotal === true ? 4 : 3)) return null;
+  const { object, sum, difference, combinedTotal } = raw;
   if (typeof object !== "string" || object.length > 26 || !objectName.test(object) ||
-      !fits(sum, 3, 17) || !fits(difference, -72, 72) || !difference) return null;
-  return { object, sum, difference };
+      !fits(sum, 3, 17) || !fits(difference, -72, 72) || !difference ||
+      (combinedTotal !== undefined && combinedTotal !== true)) return null;
+  return { object, sum, difference, ...(combinedTotal && { combinedTotal }) };
 }
 
 const key = (values: readonly number[]): Answer => ({
@@ -34,9 +36,10 @@ const key = (values: readonly number[]): Answer => ({
 });
 const answer = (question: Puzzle) => key(digits(question)!);
 
-function face({ object, sum, difference }: Puzzle): FieldsFace {
+function face({ object, sum, difference, combinedTotal }: Puzzle): FieldsFace {
   const prompt = [
-    `There is a two-digit number on the ${object}. Its digits add up to ${sum}.`,
+    combinedTotal ? `A two-digit number on the ${object} and its reversal add to ${11 * sum}.`
+      : `There is a two-digit number on the ${object}. Its digits add up to ${sum}.`,
     `The reversed number is ${Math.abs(difference)} ${difference > 0 ? "greater" : "less"} than the original.`,
     "What are the original tens and ones digits?",
   ].join(" ");
@@ -44,12 +47,15 @@ function face({ object, sum, difference }: Puzzle): FieldsFace {
 }
 
 const printed = /^There is a two-digit number on the ([a-z ]+)\. Its digits add up to ([1-9]\d?)\. The reversed number is ([1-9]\d?) (greater|less) than the original\. What are the original tens and ones digits\?$/;
+const printedCombined = /^A two-digit number on the ([a-z ]+) and its reversal add to ([1-9]\d{1,2})\. The reversed number is ([1-9]\d?) (greater|less) than the original\. What are the original tens and ones digits\?$/;
 
 function solveAgain([prompt = "", ...boxes]: readonly string[]) {
-  const match = printed.exec(prompt);
+  const combined = printedCombined.exec(prompt);
+  const match = combined ?? printed.exec(prompt);
   if (!match || boxes.length !== labels.length || labels.some((label, i) => boxes[i] !== label + "□")) return null;
   const [, object, total, change, comparison] = match;
-  const question = readPuzzle({ object, sum: Number(total), difference: Number(change) * (comparison === "greater" ? 1 : -1) });
+  const question = readPuzzle({ object, sum: Number(total) / (combined ? 11 : 1),
+    difference: Number(change) * (comparison === "greater" ? 1 : -1), ...(combined && { combinedTotal: true }) });
   if (!question) return null;
   for (let original = 11; original <= 99; original++) {
     const tens = Math.floor(original / 10), ones = original % 10;
@@ -96,7 +102,8 @@ export const wordReversedDigits: Shape<Limits, Puzzle> = {
   steps(question) {
     const result = answer(question);
     const [x, y] = result.parts;
-    return [`x + y = ${question.sum}`, `-9x + 9y = ${question.difference}`,
+    return [...(question.combinedTotal ? [`11x + 11y = ${11 * question.sum}`] : []),
+      `x + y = ${question.sum}`, `-9x + 9y = ${question.difference}`,
       `x = ${x.value}, y = ${y.value}`, answerLine(result)].map(text => ({ text, marks: [] }));
   },
 };

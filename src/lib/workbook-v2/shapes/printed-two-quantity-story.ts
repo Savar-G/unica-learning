@@ -10,7 +10,8 @@ const price = String.raw`\$([1-9]\d{0,2}\.\d\d)`;
 const captions = /^([A-Z][a-z]*(?: [a-z]+){0,2})( \(g\))?□$/;
 const fact = (value: string) => value.includes(".")
   ? Number(value.slice(0, -3)) * 100 + Number(value.slice(-2))
-  : value === "half" ? 2 : value === "third" ? 3 : value === "quarter" ? 4 : Number(value);
+  : value === "half" ? 2 : value === "third" ? 3 : value === "quarter" ? 4
+    : value === "more" ? 1 : value === "fewer" ? -1 : Number(value);
 
 const whole = (n: number) => Number.isInteger(n) && n >= 1 && n <= 999;
 const eachWhole = (p: number, q: number) => (x: number, y: number) => (p * x) % 100 === 0 && (q * y) % 100 === 0;
@@ -21,6 +22,11 @@ function weighed(prompt: string, a: string, b: string): Facts | null {
   if (mixes) {
     const [p, q, first, r, s, second] = mixes.slice(1).map(fact);
     return Math.max(p, q, r, s) <= 9 ? { balances: [(x, y) => p * x + q * y - first, (x, y) => r * x + s * y - second] } : null;
+  }
+  const left = new RegExp(String.raw`^A ${a} and its ${b} weigh ${count} grams\. With one (half|third|quarter) of the ${b} left, they weigh ${count} grams\. Find the original weights of the ${a} and the ${b}\.$`).exec(prompt);
+  if (left) {
+    const [start, denominator, end] = left.slice(1).map(fact);
+    return { balances: [total(start), (x, y) => x + y / denominator - end] };
   }
   const recovered = readPairedMixtures(prompt);
   if (recovered && recovered.names[0] === a && recovered.names[1] === b) {
@@ -103,9 +109,19 @@ const counting: readonly CountStory[] = [
       ? { balances: [total(n), (x, y) => p * x + q * y - 100 * donated], valid: eachWhole(p, q) } : null,
   },
   {
+    printed: (a, b) => String.raw`A shop has ${count} ${a} and ${b}\. It displays ${count}% of the ${a} and ${count}% of the ${b}\. The other ${count} items are in storage\. Find the original counts\.`,
+    facts: ([n, p, q, stored]) => p < 100 && q < 100
+      ? { balances: [total(n), (x, y) => 100 * (x + y - stored) - p * x - q * y], valid: eachWhole(p, q) } : null,
+  },
+  {
     printed: (a, b) => String.raw`A stall sold ${count} ${a} and ${b} last year\. Sales of ${a} rose ${count}% and sales of ${b} fell ${count}%\. It sold ${count} this year\. (?:Find last year\x27s counts\.|How many of each did the stall sell last year\?)`,
     facts: ([n, gain, loss, sold]) => gain < 100 && loss < 100
       ? { balances: [total(n), (x, y) => 100 * (x + y - sold) + gain * x - loss * y], valid: eachWhole(gain, loss) } : null,
+  },
+  {
+    printed: (a, b) => String.raw`A stall sold ${count} ${a} and ${b} last year\. Sales of ${a} rose ${count}% and sales of ${b} fell ${count}%\. It sold ${count} (more|fewer) items this year\. Find last year\x27s counts\.`,
+    facts: ([n, gain, loss, changed, direction]) => gain < 100 && loss < 100
+      ? { balances: [total(n), (x, y) => gain * x - loss * y - 100 * changed * direction], valid: eachWhole(gain, loss) } : null,
   },
 ];
 

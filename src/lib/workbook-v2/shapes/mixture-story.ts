@@ -33,10 +33,13 @@ export function recoverMixtureTotal(text: string, mix: Mix, first: number): { fo
 
 type MixtureRow = [first: number, second: number, weight: number];
 const name = String.raw`([a-z]+(?: [a-z]+){0,2})`;
-const printedPair = new RegExp(String.raw`^Mix A has ([2-9]) ${name} and ([2-9]) ${name}\. It weighs ${mass} g\. Mix B has ([1-9]) of the \2 and ([1-9]) of the \4\. (.+) Find the weight of each kind in grams\.$`);
+const opening = String.raw`^Mix A has ([2-9]) ${name} and ([1-9]) (?:of the )?${name}\. It weighs ${mass} g\. Mix B has `;
+const task = String.raw`\. (.+?) (?:Write an equation for each mix\. )?Find the weight of each kind in grams\.$`;
+const printedPair = new RegExp(opening + String.raw`([1-9]) of the \2 and ([1-9]) of the \4` + task);
+const printedPairOrdered = new RegExp(opening + String.raw`([1-9]) and ([1-9]) respectively` + task);
 
 export function readPairedMixtures(prompt: string): { names: [string, string]; rows: [MixtureRow, MixtureRow] } | null {
-  const printed = printedPair.exec(prompt);
+  const printed = printedPair.exec(prompt) ?? printedPairOrdered.exec(prompt);
   if (!printed) return null;
   const [, a, first, b, second, massA, c, d, tail] = printed;
   const initial = Number(massA);

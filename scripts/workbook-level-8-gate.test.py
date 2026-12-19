@@ -33,6 +33,16 @@ class RulingTests(unittest.TestCase):
         self.assertIn("fractionalCoefficientDenominator", limits(item("x/13 + y")))
         self.assertIn("fractionalCoefficientDenominator", limits(item("(x+2y)/13 + z")))
         self.assertIn("algebraSolutionDenominator", limits(item("12x+y", "1/13", "eq.linear-exact")))
+        self.assertIn("integerCoefficient", limits(item("x^2(x+2) − 16(x+2)", shape="poly.factor-bracket-extended")))
+        self.assertNotIn("integerCoefficient", limits(item("x^2(x+2) − 9(x+2)", shape="poly.factor-bracket-extended")))
+
+    def test_story_system_uses_the_printed_speeds_and_integer_durations(self):
+        journey = item("They travel at 5 km/h and 13 km/h.", "3/2", "word.two-speeds", face_kind="fields")
+        self.assertIn("integerCoefficient", limits(journey))
+        self.assertIn("systemSolutionDenominator", limits(journey))
+        journey["prompt"] = "They travel at 5 km/h and 11 km/h."
+        journey["answer"][0]["value"] = "2"
+        self.assertEqual(limits(journey), set())
 
     def test_system_constants_do_not_become_coefficients_across_lines(self):
         question = item("x+2y=22;2x+y=23", shape="system.linear")
