@@ -1311,6 +1311,91 @@ def factoring_ladder_issue(page):
     return None
 
 
+NONMONIC_FACTORING_STEPS = {
+    341: "different missing entries", 343: "started prime brackets", 345: "unguided prime",
+    347: "several leading factor pairs", 349: "mixed signs", 351: "negative constant",
+    353: "two-letter trinomial", 355: "common factor before trinomial", 357: "non-monic mix",
+}
+
+
+def nonmonic_forms(item):
+    question = item.get("question") or {}
+    method = question.get("method")
+    raw = question.get("polynomial", question.get("expression", ""))
+    if item["shape"] == "poly.factoring-coefficients":
+        if method == "middle":
+            return {"missing middle"}
+        if method == "prime" and "=(" in raw:
+            leading = re.match(r"(\d+)x\^2", raw)
+            if leading and int(leading[1]) in (2, 3, 5, 7, 11):
+                return {"started prime brackets"}
+        if method != "quadratic":
+            return set()
+    elif item["shape"] != "poly.factor-quadratic":
+        return set()
+    terms = signed_polynomial_terms(raw)
+    if len(terms) != 3:
+        return set()
+    key = item["answer"][0]["value"] if item["answer"] else ""
+    letters = set(re.findall("[a-z]", raw))
+    lead = max((int(match[1] or "1") for term in terms
+                if (match := re.fullmatch(r"[+-]?(\d*)[a-z]\^[23]", term))), default=0)
+    forms = set()
+    is_common = bool(re.match(r"-?\d*[0-9a-z]+\(", key))
+    if is_common:
+        forms.add("common factor before trinomial")
+    if len(letters) == 2:
+        forms.add("two-letter trinomial")
+    elif lead in (2, 3, 5, 7, 11) and not is_common:
+        forms.add("unguided prime")
+    elif lead in (4, 6, 8, 9, 10, 12) and not is_common:
+        forms.add("several leading factor pairs")
+        if len(re.findall(r"\([2-9][a-z]", key)) == 2:
+            forms.add("split leading factors")
+    if any(term.startswith("-") for term in terms) and any(not term.startswith("-") for term in terms):
+        forms.add("mixed signs")
+    if re.fullmatch(r"-\d+", terms[-1]):
+        forms.add("negative constant")
+    return forms
+
+
+def nonmonic_ladder_issue(page):
+    number = page["page"]
+    front = number if number % 2 else number - 1
+    method = NONMONIC_FACTORING_STEPS[front]
+    practice = page["items"]
+    review = set()
+    if number % 2 == 0:
+        if len(practice) < 2:
+            return "Include the earlier review before the current factoring practice."
+        previous = NONMONIC_FACTORING_STEPS.get(front - 2, "missing middle")
+        if previous == "different missing entries":
+            previous = "started prime brackets"
+        review, practice = nonmonic_forms(practice[0]), practice[1:]
+        if previous not in review:
+            return "Use the earlier factoring procedure on question 1."
+    forms = [nonmonic_forms(item) for item in practice]
+    tags = set().union(*forms)
+    if method == "different missing entries":
+        valid = "started prime brackets" in tags and (
+            ("missing middle" in tags and factoring_solution_matches(page)) if number == 341 else "missing middle" in review
+        )
+    elif method == "several leading factor pairs":
+        valid = "split leading factors" in tags and all(method in row for row in forms)
+    elif method == "mixed signs":
+        valid = all(method in row for row in forms) and "negative constant" in tags and any(
+            "negative constant" not in row for row in forms
+        )
+    elif method == "non-monic mix":
+        tags.update(review)
+        valid = {"unguided prime", "several leading factor pairs", "two-letter trinomial", "common factor before trinomial"} <= tags
+    else:
+        valid = bool(forms) and all(method in row for row in forms)
+    if not valid:
+        return "Retain the stated missing entries, leading factor choices, signs or full factoring step."
+    return None
+
+
 STORY_TEACHING_CALCULATIONS = {
     59: ("Add:",), 79: ("Multiply", "Subtract:"), 99: ("Rearrange:", "Add:"),
     119: ("Substitute:",), 139: ("Substitute:",), 159: ("Eliminate",), 179: ("Eliminate",),
@@ -1803,12 +1888,24 @@ def repeated_book_questions(page, last_seen):
         yield from observe_book_question(page, current_sheet, last_seen, item, f"Question {item['number']}")
 
 
+def complete_factoring_book_key(item):
+    shape = item["shape"]
+    question = item.get("question") or {}
+    if shape in ("poly.factor-quadratic", "poly.factor-monic"):
+        terms = signed_polynomial_terms(question.get("polynomial", ""))
+    elif shape == "poly.factoring-coefficients" and question.get("method") == "quadratic":
+        terms = signed_polynomial_terms(question.get("expression", ""))
+    else:
+        return None
+    return ("fully factor", tuple(sorted(term.lstrip("+") for term in terms))) if terms else None
+
+
 def observe_book_question(page, current_sheet, last_seen, item, label):
     identity = item.get("fixedBookKey")
     if not isinstance(identity, str) or not identity:
         yield "missing", label, None
         return
-    key = (page["region"], identity)
+    key = (page["region"], complete_factoring_book_key(item) or identity)
     previous = last_seen.get(key)
     last_seen[key] = current_sheet, page["page"], label
     if previous and current_sheet - previous[0] < 36:
@@ -1916,6 +2013,8 @@ def report_for(atlas, approvals, ladder, evidence):
         expansion_issue = polynomial_expansion_ladder_issue(page) if is_expansion else None
         is_factoring = (number if number % 2 else number - 1) in FACTORING_STEPS
         factoring_issue = factoring_ladder_issue(page) if is_factoring else None
+        is_nonmonic = (number if number % 2 else number - 1) in NONMONIC_FACTORING_STEPS
+        nonmonic_issue = nonmonic_ladder_issue(page) if is_nonmonic else None
         if geometry_issue:
             finding("R2", page, "geometry story ladder method", [item["prompt"] for item in items],
                     metadata.get("step") if metadata else None, geometry_issue)
@@ -1945,6 +2044,9 @@ def report_for(atlas, approvals, ladder, evidence):
         if factoring_issue:
             finding("R2", page, "factoring ladder method", [item["prompt"] for item in items],
                     metadata.get("step") if metadata else None, factoring_issue)
+        if nonmonic_issue:
+            finding("R2", page, "non-monic factoring ladder method", [item["prompt"] for item in items],
+                    metadata.get("step") if metadata else None, nonmonic_issue)
         relational_issue = relational_ladder_issue(page) if number in RELATIONAL_STORY_PAGES else None
         if relational_issue:
             finding("R2", page, "system story ladder method", [item["prompt"] for item in items], metadata.get("step") if metadata else None,
@@ -2215,6 +2317,8 @@ def report_for(atlas, approvals, ladder, evidence):
                     if rule == "R2" and requirement == "skillMatchesLadder" and is_expansion and not expansion_issue:
                         continue
                     if rule == "R2" and requirement == "skillMatchesLadder" and is_factoring and not factoring_issue:
+                        continue
+                    if rule == "R2" and requirement == "skillMatchesLadder" and is_nonmonic and not nonmonic_issue:
                         continue
                     if rule == "R2" and requirement == "skillMatchesLadder" and number in RELATIONAL_STORY_PAGES and not relational_issue:
                         continue

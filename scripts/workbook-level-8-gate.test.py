@@ -18,6 +18,30 @@ def limits(question, step=""):
 
 
 class RulingTests(unittest.TestCase):
+    def test_full_factoring_duplicate_keys_cross_the_practice_shape_and_print_order(self):
+        earlier = item("2x^2+5x+3", "(2x+3)(x+1)", "poly.factor-quadratic", "simplified-expression")
+        earlier["question"] = {"polynomial": "2x^2+5x+3"}
+        earlier["fixedBookKey"] = "poly.factor-quadratic x"
+        later = item("3+2x^2+5x", "(2x+3)(x+1)", "poly.factoring-coefficients", "simplified-expression")
+        later["question"] = {"method": "quadratic", "expression": "3+2x^2+5x"}
+        later["fixedBookKey"] = "poly.factoring-coefficients y"
+        book = {}
+        self.assertEqual(list(gate.repeated_book_questions({"page": 345, "region": "CA", "items": [earlier]}, book)), [])
+        checked = list(gate.repeated_book_questions({"page": 346, "region": "CA", "items": [later]}, book))
+        self.assertEqual(checked, [("repeat", "Question 1", (345, "Question 1"))])
+
+    def test_composite_leading_choices_need_a_product_with_two_nonunit_leading_terms(self):
+        def question(polynomial, answer):
+            value = item(polynomial, answer, "poly.factor-quadratic", "simplified-expression")
+            value["question"] = {"polynomial": polynomial}
+            return value
+        composite = question("8x^2+9x+1", "(8x+1)(x+1)")
+        split = question("6x^2+7x+2", "(3x+2)(2x+1)")
+        face = {"page": 347, "items": [composite]}
+        self.assertIn("leading factor choices", gate.nonmonic_ladder_issue(face))
+        face["items"].append(split)
+        self.assertIsNone(gate.nonmonic_ladder_issue(face))
+
     def test_factoring_ladder_preserves_the_prescribed_negative_term_positions(self):
         def trinomial(text):
             question = item(text, "(x-5)(x-3)", "poly.factor-quadratic", "simplified-expression")
