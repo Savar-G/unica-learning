@@ -87,7 +87,7 @@ const copy: Record<string, Copy> = {
     first: "x/@a", second: "@b", relation: "equal",
   },
   "paint-shares": {
-    prompt: "A painter divides x L of paint equally among @a cans. Each can gets @b L. Write an equation and find x.",
+    prompt: "A painter shares x L of paint among @a cans, with @b L per can. Write an equation and find x.",
     first: "x/@a", second: "@b", relation: "equal",
   },
   "trail-segments": {

@@ -8,6 +8,7 @@ export interface AuthoredExample {
   explanation: string;
   story?: string;
   at?: Record<string, number>;
+  compactPadding?: "roomy";
 }
 
 function trueChain(chain: string, at: Readonly<Record<string, number>>): boolean {
@@ -42,12 +43,17 @@ function trueEquation(equation: string, at: Readonly<Record<string, number>>): b
 
 export function readAuthoredExample(r: FieldReader, location: string, raw: unknown): AuthoredExample | null {
   const place = `${location}, authored example`;
-  const fields = r.object(place, raw, ["equation", "explanation"], ["at", "story"]);
+  const fields = r.object(place, raw, ["equation", "explanation"], ["at", "story", "compactPadding"]);
   if (!fields) return null;
   const equation = r.text(place, fields, "equation", 70);
   const explanation = r.text(place, fields, "explanation", 125);
   const story = Object.hasOwn(fields, "story") ? r.text(place, fields, "story", 190) : undefined;
   if (!equation || !explanation || story === null) return null;
+  const compactPadding = fields.compactPadding === "roomy" ? "roomy" : undefined;
+  if (Object.hasOwn(fields, "compactPadding") && (!compactPadding || story)) {
+    r.problem(place, 'compactPadding must be "roomy" on a written calculation');
+    return null;
+  }
   const at: Record<string, number> = {};
   if (Object.hasOwn(fields, "at")) {
     const values = r.object(place, fields.at, [], ["a", "b", "x"]);
@@ -68,5 +74,5 @@ export function readAuthoredExample(r: FieldReader, location: string, raw: unkno
     r.problem(place, "the written equalities must evaluate to the same value");
     return null;
   }
-  return { equation, explanation, ...(story && { story }), ...(Object.hasOwn(fields, "at") && { at }) };
+  return { equation, explanation, ...(compactPadding && { compactPadding }), ...(story && { story }), ...(Object.hasOwn(fields, "at") && { at }) };
 }

@@ -285,8 +285,10 @@ function authoredInk(box: Rect, example: AuthoredExample): Ink[] {
   const baseline = box.y + (standard ? 48 : tall ? 35 : 33);
   const ink = authoredEquationInk(example.equation, left, baseline);
   const role = ROLE.exampleStep;
-  const explanationBaseline = box.y + (standard ? 76 : tall ? 62 : 51);
-  const h = standard ? LINE_H : box.y + box.h - explanationBaseline + 2 * 0.355 * size(role);
+  const roomy = tall && !standard && example.compactPadding === "roomy";
+  const normalBaseline = box.y + (standard ? 76 : tall ? 62 : 51);
+  const explanationBaseline = roomy ? normalBaseline - 3 : normalBaseline;
+  const h = standard ? LINE_H : box.y + box.h - normalBaseline + 2 * 0.355 * size(role) - (roomy ? 2 : 0);
   return [...ink, text(onBaseline(left, explanationBaseline, box.w - 2 * compactCaption.x, h, size(role)), example.explanation, role, "left")];
 }
 

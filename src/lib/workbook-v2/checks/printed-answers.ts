@@ -1,3 +1,4 @@
+import { regionWithSourceMinus } from "../layout/true-minus";
 import { isWorkingMath, WORKING_MIXED } from "../contract";
 import { answerLine, isWorkedLinearEquation, isWorkedPolynomial, tokenText, type Answer, type BookItem, type Face, type Ink, type PageModel, type Rect, type Region } from "../contract";
 import { GUIDED_FRACTION_TEMPLATE } from "../layout/guided-fraction";
@@ -143,8 +144,13 @@ export function printedAnswerProblem(item: BookItem, own: readonly Region[], sha
 }
 
 export function printedAnswerChecker(pages: readonly PageModel[], shapes: ShapeLibrary, regions = regionsByItem(pages)) {
-  const templates = new Map(pages.map(page => [page.id, page.template]));
-  return (item: BookItem) => printedAnswerProblem(item, regions.get(item.id) ?? [], shapes, templates.get(pageIdOf(item)));
+  const byId = new Map(pages.map(page => [page.id, page]));
+  return (item: BookItem) => {
+    const page = byId.get(pageIdOf(item));
+    const own = regions.get(item.id) ?? [];
+    const source = page?.mathSymbols === "true-minus" ? own.map(regionWithSourceMinus) : own;
+    return printedAnswerProblem(item, source, shapes, page?.template);
+  };
 }
 
 export function checkPrintedAnswers(pages: readonly PageModel[], items: readonly BookItem[], shapes: ShapeLibrary): string[] {

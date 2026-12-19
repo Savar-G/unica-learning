@@ -31,22 +31,24 @@ export function withTrueMinus(page: PageModel): PageModel {
   return { ...page, mathSymbols: "true-minus", regions: page.regions.map(regionWithTrueMinus) };
 }
 
-export function withSourceMinus(page: PageModel): PageModel {
-  const ascii = (text: string) => text.replaceAll("−", "-");
+const ascii = (text: string) => text.replaceAll("−", "-");
+
+export function regionWithSourceMinus(region: Region): Region {
   return {
-    ...page,
-    regions: page.regions.map(region => ({
-      ...region,
-      ink: region.ink.map(mark => {
-        if (mark.kind === "text") return { ...mark, text: ascii(mark.text) };
-        if (mark.kind !== "flow") return mark;
-        return { ...mark, tokens: mark.tokens.map(token => {
-          const text = tokenText(token);
-          const normalized = ascii(text);
-          if (token.notation || normalized === text) return token;
-          return { ...token, pieces: token.kind === "word" ? wordToken(normalized).pieces : [normalized] };
-        }) };
-      }),
-    })),
+    ...region,
+    ink: region.ink.map(mark => {
+      if (mark.kind === "text") return { ...mark, text: ascii(mark.text) };
+      if (mark.kind !== "flow") return mark;
+      return { ...mark, tokens: mark.tokens.map(token => {
+        const text = tokenText(token);
+        const normalized = ascii(text);
+        if (token.notation || normalized === text) return token;
+        return { ...token, pieces: token.kind === "word" ? wordToken(normalized).pieces : [normalized] };
+      }) };
+    }),
   };
+}
+
+export function withSourceMinus(page: PageModel): PageModel {
+  return { ...page, regions: page.regions.map(regionWithSourceMinus) };
 }

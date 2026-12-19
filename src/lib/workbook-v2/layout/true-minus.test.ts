@@ -1,3 +1,5 @@
+import { checkPrintedAnswers } from "../checks/printed-answers";
+import { SHAPES } from "../shapes";
 import { expect, test } from "vitest";
 import { planBook } from "../build/build-book";
 import { placeProblems } from "../checks/level-check";
@@ -31,4 +33,24 @@ test("the Level 7 check requires the printed minus and checks the same arithmeti
   expect(checkPage(hyphen, items)).toEqual(expect.arrayContaining([expect.stringContaining("must use the mathematical minus sign")]));
   expect(placeProblems(hyphen, template, items, null, null, null, front.authoredExample, true))
     .toEqual(expect.arrayContaining([expect.objectContaining({ slot: "example" })]));
+});
+
+test("signed integer print readback accepts the required true minus in the rendered page", () => {
+  const face = (id: string) => ({
+    template: "book-working-math-6", mathSymbols: "true-minus", instruction: "Multiply.",
+    rows: [{ id, shape: "int.signed", items: 1, limits: {
+      operation: "multiply", size: { min: 2, max: 3 }, negativeFirst: "only", negativeSecond: "only", negativeResult: "never",
+    } }],
+  });
+  const plan = planBook({
+    snapshot: {
+      format: 1, id: "signed-print", level: { id: "level-7", name: "7" },
+      topics: [{ id: "products", code: "7-7", title: "Signed products and powers", sheets: ["lesson"] }],
+      sheets: [{ id: "lesson", firstPage: 3, front: face("practice"), back: face("review") }],
+    },
+    book: { bookId: "signed-book", childId: "sample-child", sheets: [{ sheetId: "lesson", attempt: 1, qr: { front: "front", back: "back" } }] },
+  });
+  if (!plan.ok) throw new Error(plan.problems.join("\n"));
+  expect(JSON.stringify(plan.pages)).toContain("−");
+  expect(checkPrintedAnswers(plan.pages, plan.items, SHAPES)).toEqual([]);
 });
