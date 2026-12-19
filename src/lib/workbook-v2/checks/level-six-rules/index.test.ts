@@ -58,6 +58,25 @@ it("flags upright variables in directions and questions in both the model and th
   expect(checks()).toEqual([]);
 });
 
+it("checks printed minus signs inside math without treating the topic code as subtraction", () => {
+  const practice = item(1, "2 − 1/3 =");
+  const page: RuleFace = {
+    model: { ...model, topicCode: "6-7", regions: [{
+      role: "question", id: "question", rect: { x: 110, y: 150, w: 160, h: 24 },
+      item: practice.id, part: null, ink: [],
+    }] },
+    items: [practice],
+    printed: { page: 2, equals: [], outlines: [], lines: [
+      { text: "6-7 Parentheses before multiplication or division", bounds: [55, 30, 230, 50] },
+      { text: "(1) 2 − 1/3 =", bounds: [88, 155, 190, 169] },
+    ] },
+  };
+  const minusHits = () => auditLevelSix([page], "CA").hits.filter(hit => hit.code === "printed-hyphen-subtraction");
+  expect(minusHits()).toEqual([]);
+  page.printed.lines[1].text = "(1) 2 - 1/3 =";
+  expect(minusHits()).toEqual([expect.objectContaining({ question: 1, detail: expect.stringContaining("2 - 1/3") })]);
+});
+
 it("fails independently on defects across all eight rules", () => {
   const story: BookItem = { ...item(4, ""), face: { kind: "story", tokens: [
     mathToken("There are 3/8 L of paint. Add 7/3 L. Write an expression for the amount in the next bottle."),

@@ -1,7 +1,6 @@
 import type { PageModel } from "../../contract";
 import { LEVEL_SIX_EQUALS_CLEARANCE } from "../../layout/worksheet-math-ink";
 import { VARIABLE_X } from "../../layout/math-variable-ink";
-import { normalizeMath, readableFace } from "./numbers";
 import type { Bounds, PrintedFace, Region, Report, RuleFace } from "./types";
 
 const ROW_GAP_SPREAD = 2;
@@ -139,9 +138,19 @@ export function checkInstructions(face: RuleFace, report: Report) {
       report("R7", "pdf-upright-variable-x", `The PDF prints x in the ${region.role} outside the algebra math font`, number);
     }
   }
-  const modelMath = items.map(item => normalizeMath(readableFace(item.face)));
-  if (printed.lines.some(line => /(?:\d|\))\s*-\s*(?:\d|\(|x\b)|^\s*-\s*\d/.test(line.text)) &&
-    modelMath.some(prompt => /[-−]/.test(prompt))) report("R7", "printed-hyphen-subtraction", "PDF extracts a hyphen in numeric subtraction");
+  const mathItems = new Set(items.filter(item => item.face.kind !== "story").map(item => item.id));
+  const mathAreas = model.regions.filter(region => region.role === "instruction" || region.role === "example" ||
+    region.role === "question" && region.item !== null && mathItems.has(region.item));
+  for (const line of printed.lines) {
+    if (!/(?:\d|\))\s*-\s*(?:\d|\(|x\b)|^\s*-\s*\d/.test(line.text)) continue;
+    const [left, , right] = line.bounds;
+    const y = center(line.bounds);
+    const area = mathAreas.find(({ rect }) =>
+      y >= rect.y - 0.5 && y <= rect.y + rect.h + 0.5 && left < rect.x + rect.w && right > rect.x);
+    if (!area) continue;
+    report("R7", "printed-hyphen-subtraction", `PDF extracts a hyphen in ${line.text.trim()}`,
+      items.find(item => item.id === area.item)?.number);
+  }
 }
 
 export function checkPrintedStories(face: RuleFace, report: Report) {
