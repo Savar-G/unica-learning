@@ -212,6 +212,37 @@ it("finds near steps across changing skeletons, close slots, and denominator maj
   expect(findings.filter(hit => hit.code === "close-operand-pair").map(hit => hit.question)).toEqual([5]);
 });
 
+it("counts written fraction denominators rather than decimal precision", () => {
+  const page: RuleFace = {
+    model, printed: { page: 2, lines: [], equals: [], outlines: [] },
+    items: [item(1, "0.2 + 3/10 ="), item(2, "0.7 + 1/8 ="), item(3, "0.6 + 5/12 =")],
+  };
+  const majorities = () => auditLevelSix([page], "CA").hits.filter(hit => hit.code === "denominator-majority");
+  expect(majorities()).toEqual([]);
+  page.items = [item(1, "0.2 + 3/10 ="), item(2, "0.7 + 1/10 ="), item(3, "0.6 + 5/12 =")];
+  expect(majorities()).toEqual([expect.objectContaining({ detail: expect.stringContaining("/10 recurs in 2/3") })]);
+});
+
+it("records the two ladder rows that teach converting written tenths", () => {
+  const ladder = "Continue converting fractions with denominators that already match a decimal place.";
+  const face = (page: number): RuleFace => ({
+    model: { ...model, page, topicCode: "6-20" }, ladder,
+    printed: { page, lines: [], equals: [], outlines: [] },
+    items: [item(1, "1/10 ="), item(2, "3/10 ="), item(3, "7/10 =")],
+  });
+  for (const page of [381, 382]) {
+    const result = auditLevelSix([face(page)], "US");
+    expect(result.denominatorExemptions).toEqual([{ page, ladder }]);
+    expect(result.hits.filter(hit => hit.code === "denominator-majority")).toEqual([]);
+  }
+  const other = face(381);
+  other.items = [item(1, "1/5 ="), item(2, "2/5 ="), item(3, "3/5 =")];
+  expect(auditLevelSix([other], "US").hits).toContainEqual(expect.objectContaining({ code: "denominator-majority" }));
+  const later = auditLevelSix([face(383)], "US");
+  expect(later.denominatorExemptions).toEqual([]);
+  expect(later.hits).toContainEqual(expect.objectContaining({ code: "denominator-majority" }));
+});
+
 it("checks each practice item and only exempts declared ladder review rows", () => {
   const items = [
     { ...item(1, "(1/2 + 1/3) × (1/5 + 2/7) ="), rowId: "b-practice-1" },

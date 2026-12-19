@@ -35,9 +35,12 @@ export function auditLevelSix(faces: readonly RuleFace[], region: Region) {
     topics.set(model.topicCode, topic);
     const rung = face.ladder?.split(/\bContinue\b|\bThen practise\b/i).at(-1);
     const sharedDenominator = rung !== undefined && /\b(?:shared|same|matching|equal|like) denominators?\b/i.test(rung);
-    if (sharedDenominator && face.ladder) denominatorExemptions.push({ page: model.page, ladder: face.ladder });
+    const tenthsConversion = model.topicCode === "6-20" && (model.page === 381 || model.page === 382) &&
+      /\bdenominators that already match a decimal place\b/i.test(rung ?? "");
+    if ((sharedDenominator || tenthsConversion) && face.ladder) denominatorExemptions.push({ page: model.page, ladder: face.ladder });
     checkVariety(items, (rule, code, detail, question) => {
-      if (code !== "denominator-majority" || !sharedDenominator) report(rule, code, detail, question);
+      const ladderDenominator = sharedDenominator || tenthsConversion && detail.startsWith("/10 ");
+      if (code !== "denominator-majority" || !ladderDenominator) report(rule, code, detail, question);
     });
     checkLayout(face, report);
     checkPrintedStories(face, report);

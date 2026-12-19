@@ -58,9 +58,7 @@ function checkBroaderVariety(prompts: string[], items: readonly BookItem[], repo
     const n = items[index].number;
     const writtenDenominators = new Set(row.flatMap(written => {
       const fraction = /\/(\d+)$/.exec(written);
-      const decimal = /\.(\d+)$/.exec(written);
-      if (fraction) return [fraction[1]];
-      return decimal ? [String(10 ** decimal[1].length)] : [];
+      return fraction ? [fraction[1]] : [];
     }));
     for (const denominator of writtenDenominators) {
       const seen = denominators.get(denominator) ?? [];
