@@ -13,6 +13,7 @@ import { checkPlaces } from "./place-value";
 import { checkPositions } from "./positions";
 import { renderingProblems } from "./rendering";
 import { placeTexts } from "./texts";
+import { answerGapProblems } from "./compact-answer-gaps";
 
 const PAGES_A_FOLD = 4;
 
@@ -51,6 +52,9 @@ export function checkLayout({ pages, items, drawn, wholeBook }: LayoutCheckInput
   const placed = placeTexts(printed, drawn.texts);
   for (const problem of [...placed.problems, ...checkPositions(pages, drawn.positions)]) tell("fit", named(problem), problem);
   for (const { page, problem } of drawnRowProblems(printed, placed)) tell("fit", pagePlace(page), problem);
+  for (const { page, region, gap } of answerGapProblems(placed)) {
+    tell("fit", pagePlace(page, tailOf(region.id)), `the equals sign leaves ${gap.toFixed(2)} points before the answer outline and needs 4.8`);
+  }
   for (const one of placed.texts) {
     const problem = textProblem(one);
     if (problem) tell("fit", pagePlace(one.page, tailOf(one.region.id)), `the text "${one.ink.text}" of ${regionName(one.region)} ${problem}`);

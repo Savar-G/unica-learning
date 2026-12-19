@@ -8,7 +8,7 @@ export function matchesEquationLabelGap(label: Rect, x: number): boolean {
   return Math.abs(x - right(label) - REFERENCE_LABEL_GAP.equation) <= REFERENCE_LABEL_GAP.tolerance;
 }
 
-export function checkCompactEquationPrint(template: string, number: number, label: Region | undefined, question: Region, answer: Rect | undefined, tell: (problem: string) => void, leftAnchored = false): void {
+export function checkCompactEquationPrint(template: string, number: number, label: Region | undefined, question: Region, answer: Rect | undefined, tell: (problem: string) => void, leftAnchored = false, fullAdvanceClearance = false): void {
   const mark = label?.ink[0];
   const last = question.ink.at(-1);
   if (mark?.kind !== "text" || mark.role !== PRINTED_ROLES.tokens ||
@@ -23,8 +23,8 @@ export function checkCompactEquationPrint(template: string, number: number, labe
   const folded = (isWorkingMath(template) || template === WORKING_MIXED) && question.ink.some(ink => axis !== undefined && !near(worksheetMathBaseline(ink.rect), axis));
   const legacyMixed = answer && template === MIXED_DIVISION_TEMPLATE && near(right(question.rect) + WORKSHEET_MATH_GAP, answer.x);
   if (!answer || (!legacyMixed && (last?.kind !== "text" || (!folded && !leftAnchored && !near(right(question.rect), right(last.rect))) ||
-      (leftAnchored ? right(last.rect) + worksheetAnswerGap(last.text) > answer.x + EPSILON
-        : !near(right(last.rect) + worksheetAnswerGap(last.text), answer.x))))) {
+      (leftAnchored ? right(last.rect) + worksheetAnswerGap(last.text, fullAdvanceClearance) > answer.x + EPSILON
+        : !near(right(last.rect) + worksheetAnswerGap(last.text, fullAdvanceClearance), answer.x))))) {
     tell(`question ${number} must clear its answer column`);
   }
   if (axis !== undefined && folded) {

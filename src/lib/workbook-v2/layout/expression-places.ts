@@ -13,14 +13,14 @@ const LABEL = PRINT_RULES.label.w + 2;
 const TEXT_HEIGHT = PRINT_RULES.textHeight;
 
 export const EXPRESSION = { sign: 12, characters: 9, line: 40 };
-export function expressionPlace(slot: Rect, answerCharacters: number, align?: TokenCell["align"], opticalGap = false): TokenPlace {
+export function expressionPlace(slot: Rect, answerCharacters: number, align?: TokenCell["align"], opticalGap = false, fullAdvanceClearance = false): TokenPlace {
   const { answer, reach } = PRINT_RULES;
   const { x, y, w, h } = slot;
   const areaWidth = answerCharacters * answer.perCharacter + answer.extra;
   const left = x + LABEL + (opticalGap ? 2 : 0);
   const textTop = y + (h - TEXT_HEIGHT) / 2;
   const answerBox = rect(x + w - reach.right - areaWidth, y + (h - answer.minHeight) / 2, areaWidth, answer.minHeight);
-  const afterEquals = opticalGap ? worksheetAnswerGap("=") : reach.left;
+  const afterEquals = opticalGap ? worksheetAnswerGap("=", fullAdvanceClearance) : reach.left;
   const equalsWidth = opticalGap ? worksheetMathWidth("=") : EXPRESSION.sign;
   const equalsLeft = answerBox.x - afterEquals - equalsWidth;
   const leftClear = opticalGap ? WORKSHEET_MATH_GAP : reach.left;
@@ -50,14 +50,14 @@ const FULL_WIDTH_MATH_CHARACTERS = "thousandths".length;
 const WIDE_ANSWER_CHARACTERS = 16;
 
 export function fullWidthMathPlaces(
-  side: Side, count: number, expressionHeight = FULL_WIDTH_MATH_PROMPT_HEIGHT, wideAnswer = false, top = LINE.top,
+  side: Side, count: number, expressionHeight = FULL_WIDTH_MATH_PROMPT_HEIGHT, wideAnswer = false, top = LINE.top, fullAdvanceClearance = false,
 ): TokenPlace[] {
   const pitch = (ROWS_BOTTOM - top) / count;
   const answerCharacters = wideAnswer ? WIDE_ANSWER_CHARACTERS : FULL_WIDTH_MATH_CHARACTERS;
   const x = contentLeft(side);
   return Array.from({ length: count }, (_, i) => {
     const y = top + i * pitch;
-    const place = expressionPlace(rect(x, y, CONTENT_WIDTH, expressionHeight), answerCharacters, "right", wideAnswer);
+    const place = expressionPlace(rect(x, y, CONTENT_WIDTH, expressionHeight), answerCharacters, "right", wideAnswer, fullAdvanceClearance);
     return { ...place, slot: rect(x, y, CONTENT_WIDTH, pitch),
       work: rect(x + LABEL, y + expressionHeight, CONTENT_WIDTH - LABEL, pitch - expressionHeight) };
   });

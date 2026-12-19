@@ -16,3 +16,17 @@ it.each([
   expect(wordCountAndTotal.solveAgain([prompt, ...labels])).toEqual(expected);
   expect(wordCountAndTotal.solveAgain([prompt.replace(opening, `At the ${setting}`), ...labels])).toEqual(expected);
 });
+
+it.each(["rates-first", "compare-heavy"] as const)("admits and reads the %s weight story", (form) => {
+  const story = { setting: "coat rack tray", first: "small hooks", second: "large hooks",
+    count: 13, total: 64, firstWeight: 3, secondWeight: 8, form };
+  const admitted = wordCountAndTotal.readLimits({ stories: [story] });
+  expect(admitted).toEqual({ ok: true, limits: { stories: [story] } });
+  const face = wordCountAndTotal.face(story);
+  if (face.kind !== "fields") throw new Error("Expected two labelled answer fields");
+  expect(face.prompt).toContain(form === "rates-first" ? "Together the 13 items weigh 64 g." : "weighs 5 g less.");
+  const lines = [face.prompt, ...face.rows.map(row => row.label + "□")];
+  expect(wordCountAndTotal.solveAgain(lines)).toEqual({ question: story, answer: wordCountAndTotal.answer(story) });
+  expect(wordCountAndTotal.solveAgain([lines[0], lines[2], lines[1]])).toBeNull();
+  expect(wordCountAndTotal.readLimits({ stories: [{ ...story, form: "invented" }] }).ok).toBe(false);
+});

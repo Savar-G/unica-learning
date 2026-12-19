@@ -48,7 +48,7 @@ export function bookEquationRails(places: readonly ItemPlace[], items: readonly 
       }
       limits.set(place.slot.x, Math.min(edge, limits.get(place.slot.x) ?? edge));
     }
-    const gap = place.leftAnchored ? worksheetAnswerGap(words[words.length - 1]) : WORKSHEET_MATH_GAP;
+    const gap = place.leftAnchored ? worksheetAnswerGap(words[words.length - 1], place.fullAdvanceClearance) : WORKSHEET_MATH_GAP;
     const edge = lineStart(place, item) + promptWidth(place, words) + gap;
     rails.set(place.slot.x, Math.max(edge, rails.get(place.slot.x) ?? edge));
   }
@@ -81,7 +81,7 @@ function foldedWorkingLine(place: TokenPlace, item: EquationItem, words: readonl
   const label = worksheetMathText("(" + item.number + ")", slot.x, promptBaseline);
   const answer = { ...baseAnswer, y: slot.y + 27 };
   const reach = { x: answer.x - WORKSHEET_MATH_GAP, y: answer.y - 3.5, w: answer.w + 2 * WORKSHEET_MATH_GAP, h: answer.h + 7 };
-  const equalsX = answer.x - worksheetAnswerGap("=") - worksheetMathWidth("=");
+  const equalsX = answer.x - worksheetAnswerGap("=", place.fullAdvanceClearance) - worksheetMathWidth("=");
   ink.push(worksheetMathText("=", equalsX, answer.y + answer.h / 2 + WORKSHEET_MATH_ROW_BASELINE));
   const question = { x: left, y: slot.y, w: slot.x + slot.w - left, h: slot.h };
   const work = { x: left, y: slot.y + 24, w: equalsX - WORKSHEET_MATH_GAP - left, h: slot.h - 24 };
@@ -101,8 +101,8 @@ export function bookEquationOf(place: TokenPlace, item: EquationItem, x: number)
   const number = `(${item.number})`;
   const label = worksheetMathText(number, place.slot.x, axis + 4, textWidth(place, number));
   const width = promptWidth(place, words);
-  const start = place.fixedMathCells || place.leftAnchored ? lineStart(place, item) : x - worksheetAnswerGap(words[words.length - 1]) - width;
-  const clearance = place.leftAnchored ? worksheetAnswerGap(words.at(-1)!) : 0;
+  const start = place.fixedMathCells || place.leftAnchored ? lineStart(place, item) : x - worksheetAnswerGap(words[words.length - 1], place.fullAdvanceClearance) - width;
+  const clearance = place.leftAnchored ? worksheetAnswerGap(words.at(-1)!, place.fullAdvanceClearance) : 0;
   if (start < lineStart(place, item) - 0.01 || start + width + clearance > x + 0.01) {
     return working ? foldedWorkingLine(place, item, words, answer, part.name) : null;
   }
@@ -115,7 +115,7 @@ export function bookEquationOf(place: TokenPlace, item: EquationItem, x: number)
   const y = Math.min(...ink.map(mark => mark.rect.y));
   const end = Math.max(...ink.map(mark => mark.rect.y + mark.rect.h));
   const questionWidth = place.fixedMathCells ? x - WORKSHEET_MATH_GAP - start
-    : place.leftAnchored ? x - worksheetAnswerGap(words[words.length - 1]) - start : width;
+    : place.leftAnchored ? x - worksheetAnswerGap(words[words.length - 1], place.fullAdvanceClearance) - start : width;
   const question: Rect = { x: start, y, w: questionWidth, h: end - y };
   return { label, ink, question, area: { answer, reach }, name: part.name, work: place.work };
 }

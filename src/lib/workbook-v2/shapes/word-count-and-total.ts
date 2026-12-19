@@ -10,10 +10,10 @@ interface CountStory {
   total: number;
 }
 
-type Story = CountStory & (
-  { firstPrice: number; secondPrice: number } |
-  { firstWeight: number; secondWeight: number }
-);
+type WeightForm = "rates-first" | "compare-heavy";
+
+type Rates = { firstPrice: number; secondPrice: number } | { firstWeight: number; secondWeight: number; form?: WeightForm };
+type Story = CountStory & Rates;
 interface Limits { stories: Story[] }
 
 const names = ["blank-1", "blank-2"];
@@ -36,15 +36,17 @@ function counts(story: Story): [number, number] | null {
 }
 
 function readStory(raw: unknown): Story | null {
-  if (!isRecord(raw) || Object.keys(raw).length !== 7) return null;
-  const { setting, first, second, count, total, firstPrice, secondPrice, firstWeight, secondWeight } = raw;
+  if (!isRecord(raw) || Object.keys(raw).length !== (Object.hasOwn(raw, "form") ? 8 : 7)) return null;
+  const { setting, first, second, count, total, firstPrice, secondPrice, firstWeight, secondWeight, form } = raw;
   if (typeof setting !== "string" || !location.test(setting) || setting.length > 32 ||
       typeof first !== "string" || !itemName.test(first) || first.length > 24 ||
       typeof second !== "string" || !itemName.test(second) || second.length > 24 || first === second ||
       !countValue(count) || !totalValue(total)) return null;
   const each = (n: unknown): n is number => totalValue(n) && n <= 99;
-  const measures = each(firstPrice) && each(secondPrice) ? { firstPrice, secondPrice } :
-    each(firstWeight) && each(secondWeight) ? { firstWeight, secondWeight } : null;
+  if (Object.hasOwn(raw, "form") && form !== "rates-first" && form !== "compare-heavy") return null;
+  if (form === "compare-heavy" && (!each(firstWeight) || !each(secondWeight) || firstWeight >= secondWeight)) return null;
+  const measures: Rates | null = !form && each(firstPrice) && each(secondPrice) ? { firstPrice, secondPrice } :
+    each(firstWeight) && each(secondWeight) ? { firstWeight, secondWeight, ...(form === "rates-first" || form === "compare-heavy" ? { form } : {}) } : null;
   if (!measures) return null;
   const story = { setting, first, second, count, total, ...measures };
   return counts(story) ? story : null;
@@ -65,22 +67,54 @@ const weightOpenings = new Map([
 const weightSettings = new Map([...weightOpenings].map(([setting, opening]) => [opening, setting]));
 
 function face(story: Story): FieldsFace {
-  const { setting, first, second, count, total } = story;
-  const shownFirst = capitalized(first);
+  const { setting, first, second, count } = story;
   const prompt = "firstWeight" in story
-    ? `${weightOpenings.get(setting) ?? `At the ${setting}`}, ${count} items weigh ${total} g altogether. ${shownFirst} weigh ${story.firstWeight} g each and ${second} weigh ${story.secondWeight} g each. How many of each are there?`
-    : `At the ${setting}, ${count} items were sold for $${total} altogether. ${shownFirst} cost $${story.firstPrice} each and ${second} cost $${story.secondPrice} each. How many of each were sold?`;
+    ? weightPrompt(story)
+    : `At the ${setting}, ${count} items were sold for $${story.total} altogether. ${capitalized(first)} cost $${story.firstPrice} each and ${second} cost $${story.secondPrice} each. How many of each were sold?`;
   return { kind: "fields", prompt, rows: [first, second].map((label, i) => ({ label: capitalized(label), blank: names[i] })) };
+}
+
+function weightPrompt(story: Extract<Story, { firstWeight: number }>): string {
+  const { setting, first, second, count, total, firstWeight, secondWeight, form } = story;
+  const opening = weightOpenings.get(setting) ?? `At the ${setting}`;
+  const rates = `${capitalized(first)} weigh ${firstWeight} g each and ${second} weigh ${secondWeight} g each.`;
+  const question = "How many of each are there?";
+  if (form === "rates-first") {
+    return `${opening}, ${first} weigh ${firstWeight} g each and ${second} weigh ${secondWeight} g each. Together the ${count} items weigh ${total} g. ${question}`;
+  }
+  if (form === "compare-heavy") {
+    return `${opening}, ${count} items weigh ${total} g. ${capitalized(second)} weigh ${secondWeight} g each. Each of the ${first} weighs ${secondWeight - firstWeight} g less. ${question}`;
+  }
+  return `${opening}, ${count} items weigh ${total} g altogether. ${rates} ${question}`;
 }
 
 const prices = /^At the ([a-z ]+), ([1-9]\d?) items were sold for \$([1-9]\d{0,3}) altogether\. ([A-Z][a-z ]+) cost \$([1-9]\d?) each and ([a-z ]+) cost \$([1-9]\d?) each\. How many of each were sold\?$/;
 const weights = /^((?:At|In) the [a-z ]+), ([1-9]\d?) items weigh ([1-9]\d{0,3}) g altogether\. ([A-Z][a-z ]+) weigh ([1-9]\d?) g each and ([a-z ]+) weigh ([1-9]\d?) g each\. How many of each are there\?$/;
 
+const ratesFirst = /^((?:At|In) the [a-z ]+), ([a-z ]+) weigh ([1-9]\d?) g each and ([a-z ]+) weigh ([1-9]\d?) g each\. Together the ([1-9]\d?) items weigh ([1-9]\d{0,3}) g\. How many of each are there\?$/;
+const compareHeavy = /^((?:At|In) the [a-z ]+), ([1-9]\d?) items weigh ([1-9]\d{0,3}) g\. ([A-Z][a-z ]+) weigh ([1-9]\d?) g each\. Each of the ([a-z ]+) weighs ([1-9]\d?) g less\. How many of each are there\?$/;
+
+function printedWeight(prompt: string) {
+  const first = ratesFirst.exec(prompt);
+  if (first) {
+    const [, opening, light, a, heavy, b, count, total] = first;
+    return { fields: [opening, count, total, capitalized(light), a, heavy, b], form: "rates-first" as const };
+  }
+  const comparison = compareHeavy.exec(prompt);
+  if (comparison) {
+    const [, opening, count, total, heavy, b, light, difference] = comparison;
+    const a = Number(b) - Number(difference);
+    return a > 0 ? { fields: [opening, count, total, capitalized(light), String(a), heavy.toLowerCase(), b], form: "compare-heavy" as const } : null;
+  }
+  const ordinary = weights.exec(prompt);
+  return ordinary ? { fields: ordinary.slice(1), form: undefined } : null;
+}
+
 function solveAgain([prompt = "", ...answers]: readonly string[]) {
-  const weight = weights.exec(prompt);
-  const match = weight ?? prices.exec(prompt);
+  const weight = printedWeight(prompt);
+  const match = weight?.fields ?? prices.exec(prompt)?.slice(1);
   if (!match) return null;
-  const [, opening, countText, totalText, printedFirst, a, second, b] = match;
+  const [opening, countText, totalText, printedFirst, a, second, b] = match;
   const setting = weight
     ? weightSettings.get(opening) ?? (opening.startsWith("At the ") ? opening.slice(7) : "")
     : opening;
@@ -91,7 +125,7 @@ function solveAgain([prompt = "", ...answers]: readonly string[]) {
   const count = Number(countText), total = Number(totalText);
   const firstRate = Number(a), secondRate = Number(b);
   if (firstRate === secondRate || count < 2 || total > 9801) return null;
-  const measures = weight ? { firstWeight: firstRate, secondWeight: secondRate } : { firstPrice: firstRate, secondPrice: secondRate };
+  const measures = weight ? { firstWeight: firstRate, secondWeight: secondRate, ...(weight.form && { form: weight.form }) } : { firstPrice: firstRate, secondPrice: secondRate };
   const question = { setting, count, total, first, second, ...measures };
   for (let x = 1; x < count; x++) {
     const y = count - x;

@@ -14,7 +14,8 @@ export interface Worked { face: Face; answer: Answer; steps: Step[] }
 const EXAMPLE_TRIES = 20;
 
 export function workedExample(sheet: SnapshotSheet, side: Side, asked: readonly { face: Face; answer: Answer }[] = [], { allowSharedAnswer = false } = {}): Worked | null {
-  const { exampleSource = { sheetId: sheet.id, side }, rows: [row] } = sheet[side];
+  const { exampleSource = { sheetId: sheet.id, side }, exampleRow, rows } = sheet[side];
+  const row = exampleRow ?? rows[0];
   const { sheetId, supplementalFaceId } = exampleSource;
   const seedId = supplementalFaceId === undefined ? sheetId : supplementalPreviewId(sheetId, supplementalFaceId);
   const seed = [seedId, exampleSource.side, "example"] as const;
@@ -39,7 +40,7 @@ export function workedExample(sheet: SnapshotSheet, side: Side, asked: readonly 
 
 export function fixedWorkedExample(sheet: SnapshotSheet, side: Side): Worked | null {
   const face = sheet[side];
-  return face.fixedExample && !face.authoredExample
+  return (face.fixedExample || face.exampleRow) && !face.authoredExample
     ? workedExample(sheet, side) : null;
 }
 

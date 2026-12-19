@@ -4,7 +4,9 @@ import { writtenMonomial } from "./monomial";
 import { isRecord, type Shape } from "./shape";
 import { smallSpace } from "./small-space";
 
-type Figure = { object: string } & ({ length: number; width: number } | { side: number } | { edge: number });
+type Figure = { object: string } & (
+  { length: number; width: number; height?: number } | { side: number } | { edge: number }
+);
 interface Limits { figures: Figure[] }
 
 const objectName = /^[a-z]+(?: [a-z]+){0,2}$/;
@@ -16,14 +18,15 @@ const key = (coefficient: number, exponent: number): Answer => ({
 });
 
 const answer = (figure: Figure) => "edge" in figure
-  ? key(figure.edge ** 3, 3) : "side" in figure ? key(figure.side ** 2, 2) : key(figure.length * figure.width, 2);
+  ? key(figure.edge ** 3, 3) : "side" in figure ? key(figure.side ** 2, 2) : key(figure.length * figure.width * (figure.height ?? 1), figure.height ? 3 : 2);
 
 function readFigure(raw: unknown): Figure | null {
   if (!isRecord(raw) || !nameFits(raw.object)) return null;
-  const { object, edge, side, length, width } = raw;
+  const { object, edge, side, length, width, height } = raw;
   if (Object.keys(raw).length === 2 && coefficient(edge)) return { object, edge };
   if (Object.keys(raw).length === 2 && coefficient(side)) return { object, side };
   if (Object.keys(raw).length === 3 && coefficient(length) && coefficient(width)) return { object, length, width };
+  if (Object.keys(raw).length === 4 && coefficient(length) && coefficient(width) && coefficient(height)) return { object, length, width, height };
   return null;
 }
 
@@ -32,11 +35,14 @@ function face(figure: Figure): StoryFace {
     ? `A cube-shaped ${figure.object} has edges ${figure.edge}x cm long. Write its volume in cubic centimetres as one monomial.`
     : "side" in figure
       ? `A square ${figure.object} has sides ${figure.side}x cm long. Write its area in square centimetres as one monomial.`
-    : `A rectangular ${figure.object} is ${figure.length}x cm long and ${figure.width}x cm wide. Write its area in square centimetres as one monomial.`;
+    : figure.height
+      ? `A rectangular ${figure.object} is ${figure.length}x cm long, ${figure.width}x cm wide and ${figure.height}x cm high. Write its volume in cubic centimetres as one monomial.`
+      : `A rectangular ${figure.object} is ${figure.length}x cm long and ${figure.width}x cm wide. Write its area in square centimetres as one monomial.`;
   return { kind: "story", tokens: prompt.split(" ").map(word => /^[2-9]x$/.test(word) ? mathToken(word) : wordToken(word)), blank: "answer" };
 }
 
 const rectangle = /^A rectangular ([a-z ]+) is ([2-9])x cm long and ([2-9])x cm wide\. Write its area in square centimetres as one monomial\.□$/;
+const prism = /^A rectangular ([a-z ]+) is ([2-9])x cm long, ([2-9])x cm wide and ([2-9])x cm high\. Write its volume in cubic centimetres as one monomial\.□$/;
 const square = /^A square ([a-z ]+) has sides ([2-9])x cm long\. Write its area in square centimetres as one monomial\.□$/;
 const cube = /^A cube-shaped ([a-z ]+) has edges ([2-9])x cm long\. Write its volume in cubic centimetres as one monomial\.□$/;
 
@@ -48,6 +54,13 @@ function solveAgain([printed = "", ...rest]: readonly string[]) {
     const length = Number(a), width = Number(b);
     const squareCentimetres = Array.from({ length }, () => width).reduce((sum, row) => sum + row, 0);
     return { question: { object, length, width }, answer: key(squareCentimetres, 2) };
+  }
+  const prismVolume = prism.exec(printed);
+  if (prismVolume && nameFits(prismVolume[1])) {
+    const [, object, a, b, c] = prismVolume;
+    const length = Number(a), width = Number(b), height = Number(c);
+    const cubicCentimetres = Array.from({ length: height }, () => length * width).reduce((sum, layer) => sum + layer, 0);
+    return { question: { object, length, width, height }, answer: key(cubicCentimetres, 3) };
   }
   const squareArea = square.exec(printed);
   if (squareArea && nameFits(squareArea[1])) {
@@ -71,7 +84,7 @@ export const wordMonomialMeasure: Shape<Limits, Figure> = {
     const extra = Object.keys(raw).find(name => name !== "figures");
     if (extra !== undefined) return { ok: false, problem: `unknown limit "${extra}"` };
     if (!Array.isArray(raw.figures) || raw.figures.length < 1 || raw.figures.length > 100) {
-      return { ok: false, problem: "figures must list 1 to 100 named rectangles, squares or cubes" };
+      return { ok: false, problem: "figures must list 1 to 100 named rectangles, squares, cubes or rectangular prisms" };
     }
     const figures: Figure[] = [];
     const used = new Set<string>();
@@ -88,7 +101,7 @@ export const wordMonomialMeasure: Shape<Limits, Figure> = {
   ...smallSpace<Limits, Figure>({
     list: ({ figures }) => figures,
     item: question => ({ question: { ...question }, answer: answer(question) }),
-    difficulty: figure => "edge" in figure ? 1 : 0,
+    difficulty: figure => "edge" in figure || "height" in figure ? 1 : 0,
     width: figure => answer(figure).parts[0].value.length,
   }),
   answer,
@@ -99,7 +112,7 @@ export const wordMonomialMeasure: Shape<Limits, Figure> = {
     const expression = "edge" in figure
       ? `${figure.edge}x × ${figure.edge}x × ${figure.edge}x`
       : "side" in figure ? `${figure.side}x × ${figure.side}x`
-      : `${figure.length}x × ${figure.width}x`;
+      : `${figure.length}x × ${figure.width}x${figure.height ? ` × ${figure.height}x` : ""}`;
     return [{ text: `${expression} = ${wanted}`, marks: [] }, { text: wanted, marks: [] }];
   },
 };

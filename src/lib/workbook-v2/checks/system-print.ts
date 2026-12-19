@@ -7,9 +7,9 @@ import { sameRect } from "./rects";
 
 export function checkSystemPrint(
   template: string, number: number, face: FieldsFace, slot: Region, label: Region, question: Region,
-  freeWork: Region | undefined, areas: ReadonlyMap<string, Area>, tell: (problem: string) => void,
+  freeWork: Region | undefined, areas: ReadonlyMap<string, Area>, tell: (problem: string) => void, fullAdvanceClearance = false,
 ): void {
-  const drawing = systemDrawing(slot.rect, face, template !== WORKED_SYSTEMS);
+  const drawing = systemDrawing(slot.rect, face, template !== WORKED_SYSTEMS, fullAdvanceClearance);
   if (!drawing) {
     tell(`question ${number} needs space for its system and working`);
     return;

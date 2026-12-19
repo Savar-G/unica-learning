@@ -126,10 +126,10 @@ function bracketRegions(make: MakeRegion, place: BracketPlace, { face }: LaidOut
   ];
 }
 
-function fieldsRegions(make: MakeRegion, place: FieldsPlace, { face }: LaidOut): Region[] {
+function fieldsRegions(make: MakeRegion, place: FieldsPlace, { face }: LaidOut, fullAdvanceClearance: boolean): Region[] {
   if (face.kind !== "fields" || face.rows.length > place.fields.length) throw new Error("the rows of a question must fit its place");
   if (place.system) {
-    const drawing = systemDrawing(place.slot, face, place.system.compact);
+    const drawing = systemDrawing(place.slot, face, place.system.compact, fullAdvanceClearance);
     if (!drawing) throw new Error("a system needs its equations, working and labelled answers");
     const { place: fitted, ink, work } = drawing;
     return [
@@ -197,17 +197,17 @@ function storyRegions(make: MakeRegion, place: StoryPlace, { face }: LaidOut): R
   ];
 }
 
-function faceRegions(make: MakeRegion, place: Exclude<ItemPlace, RewritePlace | GuidedFractionPlace>, item: LaidOut): Region[] {
+function faceRegions(make: MakeRegion, place: Exclude<ItemPlace, RewritePlace | GuidedFractionPlace>, item: LaidOut, fullAdvanceClearance: boolean): Region[] {
   if ("flow" in place) return storyRegions(make, place, item);
   if ("frame" in place) return figureRegions(make, place, item);
-  if ("fields" in place) return fieldsRegions(make, place, item);
+  if ("fields" in place) return fieldsRegions(make, place, item, fullAdvanceClearance);
   if ("forms" in place) return tokenRegions(make, place, item);
   return "above" in place ? bracketRegions(make, place, item) : columnRegions(make, place, item);
 }
 
 export const labelText = (number: number): string => `(${number})`;
 
-export function itemRegions(basePlace: ItemPlace, item: LaidOut, at: (name: string) => string, boxed = true, answerRail?: number): Region[] {
+export function itemRegions(basePlace: ItemPlace, item: LaidOut, at: (name: string) => string, boxed = true, answerRail?: number, fullAdvanceClearance = false): Region[] {
   const { number } = item;
   const place = placeForFace(basePlace, item.face);
   const make: MakeRegion = Object.assign((role: RegionRole, rect: Rect, ink: Ink[] = [], part: string | null = null): Region => ({ id: at(partRegionName(role, number, part)), role, rect, item: item.id, part, ink }), { boxed });
@@ -262,7 +262,7 @@ export function itemRegions(basePlace: ItemPlace, item: LaidOut, at: (name: stri
   return [
     make("slot", place.slot),
     make("label", labelInk.rect, [labelInk]),
-    ...faceRegions(make, place, item),
+    ...faceRegions(make, place, item, fullAdvanceClearance),
     ...(graphPlace && graph ? [make("graph", graphPlace, graphInk(graphPlace, graph))] : []),
   ];
 }
@@ -338,7 +338,7 @@ function around(ink: readonly Ink[]): Rect {
 }
 
 function buildPage({ sheet, levelName, attempt, qr, items, startsDay = false, printedFrontPage }: PlannedSheet, side: Side): PageModel | PageFailure {
-  const { template, instruction, note, method, rowFit, authoredExample, printSymbols } = sheet[side];
+  const { template, instruction, note, method, rowFit, authoredExample, printSymbols, fullAdvanceClearance } = sheet[side];
   const divisionReview = isDivisionReviewTemplate(template.id);
   const mixedBack = template.id === MIXED_DIVISION_TEMPLATE;
   const { frame, places: fullPlaces, example } = template.sides[side];
@@ -354,9 +354,10 @@ function buildPage({ sheet, levelName, attempt, qr, items, startsDay = false, pr
   if (onSide.length > 0 && isMixedBookDivision(template.id) && (rowFit !== "balanced" || onSide.length !== fullPlaces.length || (mixedBack && side !== "back"))) {
     return fail("page", "mixed division needs all assigned places and a balanced side");
   }
-  const laid = sidePlaces(template, side, onSide.length, note, onSide.map((item) => item.face));
+  const laid = sidePlaces(template, side, onSide.length, note, onSide.map((item) => item.face), fullAdvanceClearance);
   if (typeof laid.note === "string") return fail("note", laid.note);
-  const { places } = laid;
+  const places = fullAdvanceClearance ? laid.places.map((place): ItemPlace =>
+    "forms" in place ? { ...place, fullAdvanceClearance: true } : place) : laid.places;
   for (const [i, { number, face, answer, shape, question }] of onSide.entries()) {
     const problem = placeProblem(template, places[i], face, answer, number);
     if (problem) return fail(`slot-${number}`, `question ${number} ${problem}`);
@@ -400,10 +401,11 @@ function buildPage({ sheet, levelName, attempt, qr, items, startsDay = false, pr
     : divisionReview ? divisionReviewInstruction(instructionRect, instruction) : [{ rect: instructionRect, text: instruction }];
   const directionBox = mixedBack ? { ...instructionRect, h: Math.max(...directions.map(({ rect }) => rect.y + rect.h)) - instructionRect.y } : instructionRect;
   const worked = example && !authoredExample ? fixedWorkedExample(sheet, side) ?? workedExample(sheet, side, onSide) : null;
+  if (sheet[side].exampleRow && !worked) return fail("example", "the fixed Solution does not fit the panel");
   const carries = example ? carryInk(worked, places.slice(0, onSide.length)) : [];
   return ownCopy<PageModel>({
     id, sheetId: sheet.id, attempt, side, page, levelName, instruction, template: template.id, qr: qr[side],
-    topicCode: sheet.topic.code, topicTitle: sheet.topic.title, ...(rowFit && { rowFit }), ...(printSymbols && { printSymbols }),
+    topicCode: sheet.topic.code, topicTitle: sheet.topic.title, ...(rowFit && { rowFit }), ...(printSymbols && { printSymbols }), ...(fullAdvanceClearance && { fullAdvanceClearance }),
     ...((printedFrontPage !== undefined || template.leftAnchored) && { leftAnchored: true as const }), size: { ...PAPER },
     regions: [
       region("heading", "heading", headingRect, [text(head.code, sheet.topic.code, ROLE.unitCode, "left"), ...titleInk]),
@@ -412,7 +414,7 @@ function buildPage({ sheet, levelName, attempt, qr, items, startsDay = false, pr
       ...(carries.length > 0 ? [region("carry", "carry", around(carries), carries)] : []),
       ...onSide.flatMap((item, i) => {
         const place = places[i];
-        return itemRegions(place, item, at, !template.open, "guidedFraction" in place ? (place.bookFraction ? bookColumn?.left : finalColumn) : rails.get(place.slot.x));
+        return itemRegions(place, item, at, !template.open, "guidedFraction" in place ? (place.bookFraction ? bookColumn?.left : finalColumn) : rails.get(place.slot.x), fullAdvanceClearance);
       }),
       ...(laid.note && note ? [region("note", "note", laid.note, noteInk(laid.note, note.text, note.pair))] : []),
       region("footer", "footer", footer, [text(footer, pageText(page, attempt), ROLE.footer, side === "front" ? "left" : "right")]),
