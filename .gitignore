@@ -12,6 +12,8 @@ worker/*/node_modules
 !.yarn/versions
 
 # testing
+/.lh/
+/scripts/perf/node_modules/
 /.vitest-local/
 /coverage
 
