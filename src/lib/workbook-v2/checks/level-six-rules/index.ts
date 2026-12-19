@@ -1,0 +1,110 @@
+import { checkStory, checkTrivial, newSkill, topicFits } from "./content";
+import { checkSize } from "./size";
+import { arithmeticRun, magnitude, numbers, readableFace } from "./numbers";
+import { checkInstructions, checkLayout, checkPrintedStories, checkSpelling } from "./print";
+import { checkVariety, storyCast, storyTemplate } from "./variety";
+import type { Region, Report, RuleFace, RuleHit } from "./types";
+
+export type { PrintedFace, RuleFace, RuleHit } from "./types";
+
+export function auditLevelSix(faces: readonly RuleFace[], region: Region) {
+  const hits: RuleHit[] = [];
+  const topics = new Map<string, RuleFace[]>();
+  const at = ({ model }: RuleFace): Report => (rule, code, detail, question) => {
+    hits.push({ rule, code, detail, page: model.page, topic: model.topicCode, region, ...(question === undefined ? {} : { question }) });
+  };
+  for (const face of faces) {
+    const { model, items } = face;
+    const report = at(face);
+    const topic = topics.get(model.topicCode) ?? [];
+    topic.push(face);
+    topics.set(model.topicCode, topic);
+    checkVariety(items, report);
+    checkLayout(face, report);
+    checkPrintedStories(face, report);
+    checkInstructions(face, report);
+    checkSpelling(face, region, report);
+    const practice = items.filter(item => item.face.kind !== "story");
+    const fit = practice.filter(item => topicFits(model.topicCode, item));
+    if (practice.length && fit.length === 0) {
+      report("R2", "missing-topic-skill", `No practice uses the title skill “${model.topicTitle}”${face.ladder ? `; ladder: ${face.ladder}` : ""}`);
+    }
+    if (model.topicCode === "6-19") for (const item of practice.filter(item => !topicFits(model.topicCode, item))) {
+      report("R2", "outside-topic-operation", readableFace(item.face), item.number);
+    }
+    for (const item of items) {
+      checkTrivial(item, report);
+      checkStory(item, model.topicCode, report);
+    }
+  }
+  const cast = [];
+  const sizeBounds = [];
+  for (const [topic, pages] of topics) {
+    const first = pages[0];
+    const sizes = pages.map(face => checkSize(face, first.solution, at(face)));
+    const firstSheetSizes = sizes.filter(size => size.opener !== null).map(size => size.opener!);
+    const max = (values: number[]) => Math.max(0, ...values);
+    const opener = firstSheetSizes.length ? {
+      commonDenominator: max(firstSheetSizes.map(size => size.commonDenominator)),
+      maxOperand: max(firstSheetSizes.map(size => size.maxOperand)),
+      decimalPlaces: max(firstSheetSizes.map(size => size.decimalPlaces)),
+    } : null;
+    const opening = sizes.filter(size => size.opener !== null).flatMap(size => size.difficulty);
+    const later = sizes.filter(size => size.opener === null).flatMap(size => size.difficulty);
+    const openingDifficulty = max(opening), laterDifficulty = max(later);
+    if (opening.length && later.length && laterDifficulty <= openingDifficulty) {
+      at(first)("R3", "difficulty-does-not-climb", `Opening demand ${openingDifficulty}; highest later demand ${laterDifficulty}`);
+    }
+    sizeBounds.push({ topic, commonDenominator: max(sizes.map(size => size.commonDenominator)),
+      answerDenominator: max(sizes.map(size => size.answerDenominator)), decimalPlaces: max(sizes.map(size => size.decimalPlaces)),
+      opener, solution: sizes[0]?.solution, openingDifficulty, laterDifficulty, exceptions: sizes.flatMap(size => size.exceptions) });
+    const seenSkills = new Set<string>();
+    const templates = new Set<string>();
+    const actors = new Set<string>();
+    const stories = pages.flatMap(face => face.items.flatMap(item => {
+      if (item.face.kind !== "story") return [];
+      const text = readableFace(item.face);
+      templates.add(storyTemplate(text));
+      actors.add(storyCast(text));
+      return [{ face, item, amounts: numbers(text).map(magnitude) }];
+    }));
+    if (stories.length) {
+      if (templates.size < 4) at(stories[0].face)("R1", "topic-story-template-count", `${templates.size} story stems in ${stories.length} problems; needs 4`);
+      cast.push({ topic, stories: stories.length, templates: templates.size, cast: [...actors].sort() });
+    }
+    for (let i = 2; i < stories.length; i++) {
+      const triple = stories.slice(i - 2, i + 1);
+      const count = Math.min(...triple.map(story => story.amounts.length));
+      for (let position = 0; position < count; position++) {
+        const values = triple.map(story => story.amounts[position]);
+        if (!arithmeticRun(values)) continue;
+        at(stories[i].face)("R1", "topic-story-amount-step", `Amount ${position + 1} steps ${values.join(", ")}`, stories[i].item.number);
+        break;
+      }
+    }
+    const firstSheet = pages[0]?.model.sheetId;
+    for (const face of pages) {
+      const { model, items } = face;
+      const hasSolution = pages.some(other => other.model.sheetId === model.sheetId &&
+        other.model.regions.some(region => region.role === "example"));
+      for (const item of items) {
+        const skill = newSkill(item, topic);
+        if (skill === "story" || seenSkills.has(skill)) continue;
+        seenSkills.add(skill);
+        if (!hasSolution) at(face)("R2", "first-skill-without-solution", `First ${skill} practice lacks a Solution on the sheet`, item.number);
+      }
+      if (model.sheetId === firstSheet && model.side === "front" && !hasSolution) {
+        at(face)("R2", "opener-without-solution", "Topic opener lacks a Solution on its first sheet");
+      }
+      if ((topic === "6-13" || topic === "6-15") && model.regions.some(region => region.role === "example") &&
+        !items.some(item => topicFits(topic, item))) at(face)("R2", "solution-and-practice-off-skill", "Worked sheet and practice lack the title skill");
+    }
+  }
+  return { hits, cast, sizeBounds };
+}
+
+export function assertLevelSixRules(faces: readonly RuleFace[], region: Region): void {
+  const { hits } = auditLevelSix(faces, region);
+  if (hits.length) throw new Error(hits.map(hit =>
+    `${hit.region} p${hit.page} ${hit.rule}/${hit.code}${hit.question ? ` Q${hit.question}` : ""} — ${hit.detail}`).join("\n"));
+}
