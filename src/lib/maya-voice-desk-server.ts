@@ -1,5 +1,7 @@
 import "server-only";
 import { resolveV2Question, supabaseV2ItemReader, type V2ItemReader } from "@/lib/maya-workbook-v2";
+import { v2TeachingPackage, type MethodSources } from "@/lib/maya-v2-teaching";
+import { serverMethodSources } from "@/lib/maya-v2-teaching-server";
 import { mayaTeaches } from "@/lib/maya-workbook-question";
 import { monitorProduct } from "@/lib/product-monitoring";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -62,6 +64,7 @@ export interface VoiceDeps {
   store: Pick<CallStore, "get">;
   books: Pick<WorkbookStore, "workbook" | "question">;
   v2: V2ItemReader;
+  methods: MethodSources;
   notice: Pick<MayaNotice, "accepted">;
   project: ReturnType<typeof livekitProject>;
   usedSeconds(): Promise<number>;
@@ -71,7 +74,7 @@ export interface VoiceDeps {
 export function serverVoiceDeps(ctx: ChatContext): VoiceDeps {
   const { db, parent, child, zone } = ctx;
   const calls = mayaCalls({ ...callSeams(db), canCallVoice: async (p, c) => p === parent && c === child });
-  return { calls, store: mayaCallStore(db), books: workbookStore(db), v2: supabaseV2ItemReader(db), notice: mayaNotice(noticeStore(db)), project: livekitProject(process.env), usedSeconds: () => readVoiceUsedSeconds(db, parent, child, zone), now: Date.now };
+  return { calls, store: mayaCallStore(db), books: workbookStore(db), v2: supabaseV2ItemReader(db), methods: serverMethodSources(db), notice: mayaNotice(noticeStore(db)), project: livekitProject(process.env), usedSeconds: () => readVoiceUsedSeconds(db, parent, child, zone), now: Date.now };
 }
 
 export async function runVoice(ctx: ChatContext, action: VoiceAction, deps: VoiceDeps = serverVoiceDeps(ctx)): Promise<DeskVoiceReply> {
@@ -149,11 +152,12 @@ export async function runVoice(ctx: ChatContext, action: VoiceAction, deps: Voic
   const v2 = await resolveV2Question(deps.v2, { parent, child, workbook: ref.workbookId, page: ref.page, question: ref.question }, question.package);
   if (v2.kind === "refused") return reply(null, { error: "invalid_question" });
   if (v2.kind === "v2" && !mayaTeaches(question.package)) return reply(null, { error: "invalid_question" });
+  const pkg = await v2TeachingPackage(question.package, v2.kind === "v2" ? v2.item : undefined, deps.methods);
   const limitMs = voiceCallLimitMs(voiceWeekLeft(await deps.usedSeconds()));
   if (limitMs === null) return reply(null, { error: "voice_week_used" });
   let started: Awaited<ReturnType<MayaCalls["startVoice"]>>;
   try {
-    started = await deps.calls.startVoice({ id: action.id, kind: "family", parentId: parent, childId: child, childName: name, grade: ctx.grade, startedBy: parent, package: question.package, limitMs });
+    started = await deps.calls.startVoice({ id: action.id, kind: "family", parentId: parent, childId: child, childName: name, grade: ctx.grade, startedBy: parent, package: pkg, limitMs });
   } catch (e) {
     const raced = await deps.store.get(action.id);
     if (owned(raced)) return answer(raced);
