@@ -91,6 +91,9 @@ class RulingTests(unittest.TestCase):
                          ["group evaluates to a whole"])
         self.assertEqual([x[0] for x in gate.trivial_inputs(item("LCM(2, 4, 7)", shape="lcm.multiple"))],
                          ["redundant LCM operand"])
+        self.assertEqual([x[0] for x in gate.trivial_inputs(item("x = 3/5 + 2/5, x = □"))],
+                         ["right side evaluates to a whole"])
+        self.assertEqual([x[0] for x in gate.trivial_inputs(item("4.250 + 3.4"))], ["trailing decimal zero"])
 
     def test_opener_is_bounded_by_solution_inputs(self):
         solution = item("8x + x/5")

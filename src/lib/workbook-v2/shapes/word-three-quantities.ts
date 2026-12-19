@@ -67,7 +67,7 @@ function face(story: Story): FieldsFace {
   const [a,b,c] = story.trials.map(trial => trial.weight);
   const tail = story.form && describeMixtureTotal(story.form, "C", a, c);
   const prompt = tail
-    ? `Mix counts follow the order ${first}, ${second} and ${third}. Mix A ${u} weighs ${a} g. Mix B ${v} weighs ${b} g. Mix C uses ${w}. ${tail} Find each item's weight.`
+    ? `Count ${first}, ${second} and ${third} in that order. Mix A ${u} weighs ${a} g. B ${v} weighs ${b} g. C uses ${w}. ${tail} Find each item's weight.`
     : `Read each mix in this order: ${first}, ${second}, ${third}. Mixes ${u}, ${v} and ${w} weigh ${a}, ${b} and ${c} g, respectively. Find each item's weight.`;
   return { kind: "fields", prompt, rows: labels(story).map((label, i) => ({ label, blank: part(i) })) };
 }
@@ -75,7 +75,7 @@ function face(story: Story): FieldsFace {
 const counts = String.raw`\(([0-9]),([0-9]),([0-9])\)`;
 const printed = new RegExp(String.raw`^Read each mix in this order: ([a-z ]+), ([a-z ]+), ([a-z ]+)\. Mixes ${counts}, ${counts} and ${counts} weigh ([1-9]\d{0,2}), ([1-9]\d{0,2}) and ([1-9]\d{0,2}) g, respectively\. Find each item\x27s weight\.$`);
 
-const alternate = new RegExp(String.raw`^Mix counts follow the order ([a-z ]+), ([a-z ]+) and ([a-z ]+)\. Mix A ${counts} weighs ([1-9]\d{0,2}) g\. Mix B ${counts} weighs ([1-9]\d{0,2}) g\. Mix C uses ${counts}\. (.+) Find each item\x27s weight\.$`);
+const alternate = new RegExp(String.raw`^Count ([a-z ]+), ([a-z ]+) and ([a-z ]+) in that order\. Mix A ${counts} weighs ([1-9]\d{0,2}) g\. B ${counts} weighs ([1-9]\d{0,2}) g\. C uses ${counts}\. (.+) Find each item\x27s weight\.$`);
 
 function readMixtures(prompt: string): Story | null {
   const original = printed.exec(prompt);

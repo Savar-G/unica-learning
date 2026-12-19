@@ -30,7 +30,7 @@ it.each(MIXTURE_TOTAL_FORMS)("recovers independent three-weight totals from the 
   if (drawn.kind !== "fields") throw new Error("The story must have three labelled fields");
   const rows = [drawn.prompt, ...drawn.rows.map(row => row.label + "□")];
   expect(wordThreeQuantities.solveAgain(rows)?.answer.parts.map(part => part.value)).toEqual(["3", "4", "6"]);
-  expect(wordThreeQuantities.solveAgain([drawn.prompt.replace("Mix C uses (2,3,0)", "Mix C uses (1,2,3)"), ...rows.slice(1)])).toBeNull();
+  expect(wordThreeQuantities.solveAgain([drawn.prompt.replace("C uses (2,3,0)", "C uses (1,2,3)"), ...rows.slice(1)])).toBeNull();
 });
 
 it("does not recover a nonpositive mass, an odd doubled mass or the wrong mixture", () => {

@@ -8,22 +8,23 @@ const massFits = (value: number) => Number.isInteger(value) && value > 0 && valu
 export function describeMixtureTotal(form: MixtureTotalForm, mix: Mix, first: number, other: number): string | null {
   if (form === "combined") {
     const total = first + other;
-    return massFits(total) ? `Mixes A and ${mix} together weigh ${total} g.` : null;
+    return massFits(total) ? `${mix === "B" ? "Mixes " : ""}A and ${mix} together weigh ${total} g.` : null;
   }
   if (form === "copies") {
     const total = 2 * other;
-    return massFits(total) ? `Two copies of mix ${mix} weigh ${total} g altogether.` : null;
+    return massFits(total) ? `Two copies of ${mix === "B" ? "mix B" : "C"} weigh ${total} g${mix === "B" ? " altogether" : ""}.` : null;
   }
   const change = other - first;
+  const direction = change > 0 ? "more" : "less";
   return massFits(Math.abs(change))
-    ? `Mix ${mix} weighs ${Math.abs(change)} g ${change > 0 ? "more" : "less"} than mix A.`
+    ? `${mix === "B" ? "Mix B" : "C"} weighs ${Math.abs(change)} g ${direction} than ${mix === "B" ? "mix A" : "A"}.`
     : null;
 }
 
 export function recoverMixtureTotal(text: string, mix: Mix, first: number): { form: MixtureTotalForm; weight: number } | null {
-  const combined = new RegExp(String.raw`^Mixes A and ${mix} together weigh ${mass} g\.$`).exec(text);
-  const copies = new RegExp(String.raw`^Two copies of mix ${mix} weigh ${mass} g altogether\.$`).exec(text);
-  const compared = new RegExp(String.raw`^Mix ${mix} weighs ${mass} g (more|less) than mix A\.$`).exec(text);
+  const combined = new RegExp(String.raw`^(?:Mixes )?A and ${mix} together weigh ${mass} g\.$`).exec(text);
+  const copies = new RegExp(String.raw`^Two copies of (?:mix )?${mix} weigh ${mass} g(?: altogether)?\.$`).exec(text);
+  const compared = new RegExp(String.raw`^(?:Mix )?${mix} weighs ${mass} g (more|less) than (?:mix )?A\.$`).exec(text);
   const weight = combined ? Number(combined[1]) - first
     : copies ? Number(copies[1]) / 2
     : compared ? first + Number(compared[1]) * (compared[2] === "more" ? 1 : -1) : 0;

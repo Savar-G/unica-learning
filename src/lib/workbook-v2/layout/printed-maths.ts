@@ -137,6 +137,22 @@ function printTokenMinus(token: FlowToken): FlowToken {
   return text === printed ? token : { ...token, pieces: wordToken(printed).pieces };
 }
 
+const AMOUNT = /^[−+-]?\d+(?:\.\d+|[/⁄]\d+)?(?:x|y)?$/;
+const MEASURE = /^(?:g|kg|cm|mm|m|km|km\/h|litres?|liters?|grams?|kilograms?|centimetres?|centimeters?|dollars?|hours?|minutes?)[,.?]?$/;
+
+function keepAmountWithUnit(tokens: readonly FlowToken[]): FlowToken[] {
+  const kept: FlowToken[] = [];
+  for (let i = 0; i < tokens.length; i++) {
+    const token = tokens[i];
+    const unit = tokens[i + 1];
+    if (!token.notation && unit && !unit.notation && AMOUNT.test(tokenText(token)) && MEASURE.test(tokenText(unit))) {
+      kept.push(wordToken(`${tokenText(token)} ${tokenText(unit)}`));
+      i++;
+    } else kept.push(token);
+  }
+  return kept;
+}
+
 export function printedMathPages(pages: readonly PageModel[]): PageModel[] {
   return pages.map(page => {
     const regions = page.regions.map(region => {
@@ -146,7 +162,8 @@ export function printedMathPages(pages: readonly PageModel[]): PageModel[] {
       const ink = region.ink.map(source => {
         const mark = !page.printSymbols ? source
           : source.kind === "text" ? { ...source, text: printMinus(source.text) }
-          : source.kind === "flow" ? { ...source, tokens: source.tokens.map(printTokenMinus) }
+          : source.kind === "flow" ? { ...source, tokens: region.role === "question" && source.role === PRINTED_ROLES.story
+            ? keepAmountWithUnit(source.tokens.map(printTokenMinus)) : source.tokens.map(printTokenMinus) }
           : source;
         if (page.printSymbols && mark.kind === "text" && region.role === "question" && /×\s*x\b|\bx\s*×/.test(mark.text)) {
           const notation = printedExpression(mark.text);

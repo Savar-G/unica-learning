@@ -28,6 +28,20 @@ it.each(["x^2", "sqrt(9)"])("refuses %s even when the PDF and page model agree",
     .toEqual([expect.stringMatching(/^Page 382: the PDF text layer prints raw math/)]);
 });
 
+it("keeps a printed story amount and unit in one token", () => {
+  const page = pageWith("7");
+  const base = page.regions[0];
+  const words = "They travel 10 km/h and then use 25 g of clay.";
+  const question = { ...base, role: "question" as const, ink: [{
+    kind: "flow" as const, role: PRINTED_ROLES.story, rect: base.rect, tokens: words.split(" ").map(wordToken),
+  }] };
+  const [printed] = printedMathPages([{ ...page, printSymbols: true, regions: [question] }]);
+  const flow = printed.regions[0].ink[0];
+  if (flow.kind !== "flow") throw new Error("Expected story text");
+  expect(flow.tokens.map(tokenText)).toEqual(["They", "travel", "10 km/h", "and", "then", "use", "25 g", "of", "clay."]);
+  expect(printedMathPages([{ ...page, regions: [question] }])[0].regions[0].ink).toEqual(question.ink);
+});
+
 it("keeps the variable outside its fractional coefficient", () => {
   const [page] = printedMathPages([pageWith("(1/2x)^2")]);
   expect(page.regions[0].ink[0]).toMatchObject({

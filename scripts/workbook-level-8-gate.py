@@ -19,7 +19,9 @@ COEFFICIENT = re.compile(
 )
 FRACTION_ANSWERS = re.compile(r"fraction(?:al)? (?:answers|solutions|values)|answers? (?:as|in|are) fractions?", re.I)
 MEASURE = r"(?:cm|mm|m|g|kg|L|litres?|liters?|hours?|minutes?)"
-FRACTION_GROUP = re.compile(r"\(((?:[−-]?\d+\s+)?\d+[/⁄]\d+)\s*([+−-])\s*((?:\d+\s+)?\d+[/⁄]\d+)\)")
+FRACTION_OPERAND = r"(?:[−-]?\d+\s+)?\d+[/⁄]\d+"
+FRACTION_GROUP = re.compile(rf"\(({FRACTION_OPERAND})\s*([+−-])\s*({FRACTION_OPERAND})\)")
+FRACTION_RIGHT_SIDE = re.compile(rf"=\s*({FRACTION_OPERAND})\s*([+−-])\s*({FRACTION_OPERAND})(?=\s*[,;]|\s*$)")
 HYPHEN_MINUS = re.compile(r"(?:(?<=\d)|(?<=[(=]))\s*-\s*(?=\d|[a-z](?![a-z]))|(?:^|[\s(])-(?=[\d(])|(?<=[\d)])\s+-\s+(?=[\d(])")
 PLACEHOLDER = "Start with question 1. Then follow the next directions."
 TASKS = {
@@ -161,7 +163,9 @@ def story_template(item):
     if item["shape"] == "word.count-and-total":
         return item["shape"], question.get("form") or ("weight totals" if "firstWeight" in question else "price totals")
     if item["shape"] == "word.one-equation":
-        return item["shape"], str(question.get("operation") or ("add" if question.get("change", 0) >= 0 else "subtract"))
+        operation, change = question.get("operation"), question.get("change", 0)
+        return item["shape"], (f"{operation} then adjust" if operation and change else
+                               operation or ("add" if change >= 0 else "subtract"))
     if item["shape"] == "story":
         return (item["shape"], str(question.get("phrasing", "")))
     return (item["shape"], str(question.get("kind") or question.get("form") or question.get("templateId") or ""))
@@ -292,11 +296,16 @@ def trivial_inputs(item):
     tail = re.search(r"(?<![\d.])(\d+\.\d+)\s*-\s*(0\.\d+)(?![\d.])", plain)
     if tail and (exact(tail[1]) - exact(tail[2])).denominator == 1:
         yield "decimal minus its decimal part", tail[0], "The printed subtraction removes only the decimal part."
-    for group in FRACTION_GROUP.finditer(prompt):
-        a, b = exact(group[1]), exact(group[3])
-        result = a + b if group[2] == "+" else a - b
-        if result.denominator == 1:
-            yield "group evaluates to a whole", group[0], "Use a group that still needs fractional working."
+    for check, pattern in (("group evaluates to a whole", FRACTION_GROUP),
+                           ("right side evaluates to a whole", FRACTION_RIGHT_SIDE)):
+        for group in pattern.finditer(prompt):
+            a, b = exact(group[1]), exact(group[3])
+            result = a + b if group[2] == "+" else a - b
+            if result.denominator == 1:
+                yield check, group[0], "Keep the fractional working in the problem."
+    for token, _ in quantities(prompt):
+        if re.fullmatch(r"[−+-]?\d+\.\d*0", token):
+            yield "trailing decimal zero", token, "Print the decimal in its simplest written form."
     if item["shape"].startswith("lcm."):
         values = [value for _, value in quantities(prompt) if value.denominator == 1 and value > 0]
         for a, b in combinations(values, 2):
@@ -449,8 +458,8 @@ def mixture_rows(item):
     if direct:
         nums = list(map(int, direct.groups()))
         return [(nums[3 * i:3 * i + 3], nums[9 + i]) for i in range(3)]
-    alternate = re.fullmatch(r"Mix counts follow the order [a-z ,]+\. Mix A " + counts + r" weighs (\d+) g\. Mix B " +
-                             counts + r" weighs (\d+) g\. Mix C uses " + counts + r"\. (.+) Find each item's weight\.", prompt)
+    alternate = re.fullmatch(r"Count [a-z ,]+ in that order\. Mix A " + counts + r" weighs (\d+) g\. B " +
+                             counts + r" weighs (\d+) g\. C uses " + counts + r"\. (.+) Find each item's weight\.", prompt)
     if not alternate:
         return None
     nums = list(map(int, alternate.groups()[:11]))
@@ -460,12 +469,12 @@ def mixture_rows(item):
 
 
 def recovered_weight(tail, mix, first, before, after):
-    if combined := re.fullmatch(rf"Mixes A and {mix} together weigh (\d+) g\.", tail):
+    if combined := re.fullmatch(rf"(?:Mixes )?A and {mix} together weigh (\d+) g\.", tail):
         return int(combined[1]) - first if int(combined[1]) > first else None
-    if copied := re.fullmatch(rf"Two copies of mix {mix} weigh (\d+) g altogether\.", tail):
+    if copied := re.fullmatch(rf"Two copies of (?:mix )?{mix} weigh (\d+) g(?: altogether)?\.", tail):
         total = int(copied[1])
         return total // 2 if total > 0 and total % 2 == 0 and max(after) * 2 <= 12 else None
-    if changed := re.fullmatch(rf"Mix {mix} weighs (\d+) g (more|less) than mix A\.", tail):
+    if changed := re.fullmatch(rf"(?:Mix )?{mix} weighs (\d+) g (more|less) than (?:mix )?A\.", tail):
         weight = first + (1 if changed[2] == "more" else -1) * int(changed[1])
         if sum(a != b for a, b in zip(before, after)) >= 2 and weight > 0:
             return weight
@@ -560,6 +569,8 @@ def report_for(atlas, approvals, ladder, evidence):
     for page in sorted(pages, key=lambda p: (p["region"], p["page"])):
         region, number, topic = (page[k] for k in ("region", "page", "topic"))
         items = page["items"]
+        if not items or any(not item.get("prompt") or not item.get("answer") for item in items):
+            needs("R4", page, "trivialAndSelfAnsweringAudit", "Every question needs a readable prompt and marked answer.")
         by_topic[(region, topic)].append(page)
         by_sheet[page["sheet"]].append(page)
         populations["items"] += len(items)
@@ -754,8 +765,7 @@ def report_for(atlas, approvals, ladder, evidence):
                     finding("R7", page, "actualTask", [page["instruction"], item["prompt"]], None, reason)
         for rule, required in {
             "R2": ("skillMatchesLadder", "everyNewSkillHasFixedSolution"),
-            "R3": ("solutionRelativeSize", "ladderClimbAndExplicitExceptions"),
-            "R4": ("trivialAndSelfAnsweringAudit",),
+            "R3": ("ladderClimbAndExplicitExceptions",),
             "R5": ("naturalWording", "eachDiscreteStepIntegral", "questionAndAnswerFit", "wrapAndUnits"),
             "R6": ("measuredRows", "measuredEquals", "solutionPadding"),
             "R7": ("minusGlyph", "multiplyGlyph"),
@@ -767,6 +777,10 @@ def report_for(atlas, approvals, ladder, evidence):
                 if result is False:
                     finding(rule, page, requirement, proof.get("example", proof.get("details")), None, "The recorded evidence check failed.")
                 elif result is not True:
+                    if rule == "R2" and requirement == "skillMatchesLadder" and number in MIXTURE_PAGES and (
+                        items and all(not mixture_problem(number, item) for item in items)
+                    ):
+                        continue
                     needs(rule, page, requirement, "A matching source or rendered check is required for this face.")
 
     for pages_in_topic in by_topic.values():

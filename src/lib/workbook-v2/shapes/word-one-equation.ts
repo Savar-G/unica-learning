@@ -19,8 +19,8 @@ function inverse({ change, total, operation, by = 1 }: Puzzle): number {
 function readPuzzle(raw: unknown): Puzzle | null {
   if (!isRecord(raw)) return null;
   const { change, total, operation, by } = raw;
-  if (!bound(change, -30, 30) || change === 0 || !bound(total, 1, 99)) return null;
-  if (operation === undefined && Object.keys(raw).length === 2) return { change, total };
+  if (!bound(change, -30, 30) || !bound(total, 1, 99)) return null;
+  if (operation === undefined && Object.keys(raw).length === 2) return change === 0 ? null : { change, total };
   if ((operation !== "multiply" && operation !== "divide") || !bound(by, 2, 9) || Object.keys(raw).length !== 4) return null;
   return { change, total, operation, by };
 }
@@ -30,19 +30,20 @@ const answer = (puzzle: Puzzle) => key(inverse(puzzle));
 
 function face({ change, total, operation, by }: Puzzle): StoryFace {
   const start = operation ? `I ${operation} x by ${by}.` : "I start with a number x.";
-  const prompt = `${start} Then I ${change > 0 ? "add" : "subtract"} ${Math.abs(change)}. The result is ${total}. What is x?`;
+  const adjustment = change ? ` Then I ${change > 0 ? "add" : "subtract"} ${Math.abs(change)}.` : "";
+  const prompt = `${start}${adjustment} The result is ${total}. What is x?`;
   return { kind: "story", tokens: prompt.split(" ").map(word => /^(?:x|\d+)$/.test(word) ? mathToken(word) : wordToken(word)), blank: KEY };
 }
 
 function solveAgain([prompt, ...rest]: readonly string[]) {
   if (rest.length) return null;
-  const match = /^I (?:start with a number x|(multiply|divide) x by ([2-9]))\. Then I (add|subtract) ([1-9]\d?)\. The result is ([1-9]\d?)\. What is x\?□$/.exec(prompt ?? "");
+  const match = /^I (?:start with a number x|(multiply|divide) x by ([2-9]))\.(?: Then I (add|subtract) ([1-9]\d?)\.)? The result is ([1-9]\d?)\. What is x\?□$/.exec(prompt ?? "");
   if (!match) return null;
   const [, operation, byText, direction, amount, totalText] = match;
-  const change = Number(amount) * (direction === "add" ? 1 : -1);
+  const change = amount === undefined ? 0 : Number(amount) * (direction === "add" ? 1 : -1);
   const total = Number(totalText);
   const by = Number(byText ?? 1);
-  if (Math.abs(change) > 30) return null;
+  if (Math.abs(change) > 30 || (!operation && change === 0)) return null;
   const question: Puzzle = operation === "multiply" || operation === "divide"
     ? { change, total, operation, by } : { change, total };
   for (let x = 1; x <= 99; x++) {
@@ -91,7 +92,8 @@ export const wordOneEquation: Shape<Limits, Puzzle> = {
     const adjusted = total - change;
     const left = operation === "divide" ? `x ÷ ${by}` : operation === "multiply" ? `${by}x` : "x";
     const result = answerLine(answer(puzzle));
-    const work = [`${left} ${symbol} ${amount} = ${total}`, `${total} ${change > 0 ? "-" : "+"} ${amount} = ${adjusted}`];
+    const work = change ? [`${left} ${symbol} ${amount} = ${total}`, `${total} ${change > 0 ? "-" : "+"} ${amount} = ${adjusted}`]
+      : [`${left} = ${total}`];
     if (operation) work.push(`${adjusted} ${operation === "divide" ? "×" : "÷"} ${by} = ${result}`);
     return [...work, result].map(text => ({ text, marks: [] }));
   },
