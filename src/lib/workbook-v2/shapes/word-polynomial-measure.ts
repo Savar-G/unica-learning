@@ -4,7 +4,8 @@ import { smallSpace } from "./small-space";
 
 const FORMS = ["rectangle", "box", "square", "difference"] as const;
 type Form = (typeof FORMS)[number];
-interface Figure { object: string; form: Form; sides: string[] }
+type Presentation = "longer-side" | "joined-strips" | "shorter-side" | "split-side";
+interface Figure { object: string; form: Form; sides: string[]; presentation?: Presentation }
 interface Limits { figures: Figure[] }
 
 const objectName = /^[a-z]+(?: [a-z]+){0,2}$/;
@@ -16,16 +17,30 @@ function coefficients(side: string): [constant: number, linear: number] {
   return [Number(constant), Number(linear || 1)];
 }
 
+function binomialSide(constant: number, linear: number) {
+  return `${linear === 1 ? "" : linear}x+${constant}`;
+}
+
 function readFigure(raw: unknown): Figure | null {
-  if (!isRecord(raw) || Object.keys(raw).length !== 3 || typeof raw.object !== "string" ||
+  if (!isRecord(raw) || Object.keys(raw).length !== (raw.presentation === undefined ? 3 : 4) || typeof raw.object !== "string" ||
       raw.object.length > 24 || !objectName.test(raw.object)) return null;
   const form = FORMS.find(candidate => candidate === raw.form);
   if (!form || !Array.isArray(raw.sides) || raw.sides.length !== factorCount[form] ||
       !raw.sides.every((side): side is string => typeof side === "string" && binomial.test(side))) return null;
-  const { object, sides } = raw;
+  const { object, sides, presentation } = raw;
   if (form === "difference") {
     const [a, b] = sides.map(coefficients);
     if (a[0] < b[0] || a[1] < b[1] || sides[0] === sides[1]) return null;
+  }
+  if (presentation !== undefined) {
+    const [a, b] = sides.map(coefficients);
+    if (presentation === "longer-side" && form === "rectangle" && a[1] === b[1] && a[0] > b[0] ||
+        presentation === "joined-strips" && form === "rectangle" && b[0] % 2 === 0 && b[1] % 2 === 0 ||
+        presentation === "shorter-side" && form === "square" && a[0] < 9 ||
+        presentation === "split-side" && form === "square" && a[1] === 1) {
+      return { object, form, sides: [...sides], presentation };
+    }
+    return null;
   }
   return { object, form, sides: [...sides] };
 }
@@ -56,7 +71,19 @@ function answer({ form, sides }: Figure): Answer {
   return key(form === "square" ? square(sides[0]) : product(sides));
 }
 
-function promptOf({ form, object, sides: [a, b, c] }: Figure): string {
+function promptOf({ form, object, sides: [a, b, c], presentation }: Figure): string {
+  switch (presentation) {
+    case "longer-side": return `A rectangular ${object} is ${b} cm wide and ${coefficients(a)[0] - coefficients(b)[0]} cm longer than it is wide. Expand its area in square centimetres.`;
+    case "joined-strips": {
+      const [constant, linear] = coefficients(b);
+      return `Two strips ${a} cm long and ${binomialSide(constant / 2, linear / 2)} cm wide join side by side to form a rectangular ${object}. Expand its area in square centimetres.`;
+    }
+    case "shorter-side": {
+      const [constant, linear] = coefficients(a);
+      return `A square ${object} with side ${binomialSide(constant + 1, linear)} cm is trimmed to a square 1 cm shorter on each side. Use the square formula to expand the new area in square centimetres.`;
+    }
+    case "split-side": return `The side of a square ${object} is marked into lengths x cm and ${coefficients(a)[0]} cm. Use the square formula to expand its area in square centimetres.`;
+  }
   switch (form) {
     case "rectangle": return `A rectangular ${object} is ${a} cm long and ${b} cm wide. Expand its area in square centimetres.`;
     case "box": return `A ${object} box has edges ${a} cm, ${b} cm and ${c} cm. Expand its volume in cubic centimetres in descending powers.`;
@@ -66,7 +93,7 @@ function promptOf({ form, object, sides: [a, b, c] }: Figure): string {
 }
 
 function face(figure: Figure): StoryFace {
-  return { kind: "story", tokens: promptOf(figure).split(" ").map(word => binomial.test(word) ? mathToken(word) : wordToken(word)), blank: "answer" };
+  return { kind: "story", tokens: promptOf(figure).split(" ").map(word => word === "x" || binomial.test(word) ? mathToken(word) : wordToken(word)), blank: "answer" };
 }
 
 const dimension = String.raw`([2-9]?x\+[1-9])`;
@@ -78,14 +105,45 @@ const printed: ReadonlyArray<[Form, RegExp]> = [
   ["difference", new RegExp(String.raw`^Two square ${noun} samples have sides ${dimension} cm and ${dimension} cm\. Use a formula to expand the difference in their areas in square centimetres\.□$`)],
 ];
 
+function readPrintedFigure(row: string): Figure | null {
+  const longer = new RegExp(String.raw`^A rectangular ${noun} is ${dimension} cm wide and ([1-8]) cm longer than it is wide\. Expand its area in square centimetres\.□$`).exec(row);
+  if (longer) {
+    const [, object, width, extra] = longer;
+    const [constant, linear] = coefficients(width);
+    return readFigure({ object, form: "rectangle", sides: [binomialSide(constant + Number(extra), linear), width], presentation: "longer-side" });
+  }
+  const joined = new RegExp(String.raw`^Two strips ${dimension} cm long and ${dimension} cm wide join side by side to form a rectangular ${noun}\. Expand its area in square centimetres\.□$`).exec(row);
+  if (joined) {
+    const [, length, strip, object] = joined;
+    const [constant, linear] = coefficients(strip);
+    return readFigure({ object, form: "rectangle", sides: [length, binomialSide(2 * constant, 2 * linear)], presentation: "joined-strips" });
+  }
+  const shorter = new RegExp(String.raw`^A square ${noun} with side ${dimension} cm is trimmed to a square 1 cm shorter on each side\. Use the square formula to expand the new area in square centimetres\.□$`).exec(row);
+  if (shorter) {
+    const [, object, before] = shorter;
+    const [constant, linear] = coefficients(before);
+    return readFigure({ object, form: "square", sides: [binomialSide(constant - 1, linear)], presentation: "shorter-side" });
+  }
+  const divided = new RegExp(String.raw`^The side of a square ${noun} is marked into lengths x cm and ([1-9]) cm\. Use the square formula to expand its area in square centimetres\.□$`).exec(row);
+  if (divided) {
+    const [, object, constant] = divided;
+    return readFigure({ object, form: "square", sides: [`x+${constant}`], presentation: "split-side" });
+  }
+  for (const [form, pattern] of printed) {
+    const match = pattern.exec(row);
+    if (match) {
+      const [, object, ...sides] = match;
+      return readFigure({ object, form, sides });
+    }
+  }
+  return null;
+}
+
 function solveAgain(rows: readonly string[]) {
   if (rows.length !== 1) return null;
-  for (const [form, pattern] of printed) {
-    const match = pattern.exec(rows[0]);
-    if (!match) continue;
-    const [, object, ...sides] = match;
-    const question = readFigure({ object, form, sides });
-    if (!question) return null;
+  const question = readPrintedFigure(rows[0]);
+  if (question) {
+    const { form, sides } = question;
     const base = BigInt(10000);
     const edges = sides.map(side => {
       const [constant, linear] = coefficients(side);

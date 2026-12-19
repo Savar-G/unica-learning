@@ -255,7 +255,8 @@ export const ALGEBRA_BRACKETS_TEMPLATE = "algebra-brackets-1x4";
 export const ALGEBRA_BRACKETS_EXAMPLE = "example-algebra-brackets-1x3";
 export const POLYNOMIAL_EXAMPLE = "example-worked-polynomials-1x3";
 export const LINEAR_EQUATION_EXAMPLE = "example-worked-linear-equations-1x3";
-export const isWorkedPolynomial = (id: string): boolean => id === WORKED_POLYNOMIALS || id === POLYNOMIAL_EXAMPLE || id === ALGEBRA_BRACKETS_TEMPLATE;
+export const isWorkedPolynomial = (id: string): boolean =>
+  id === WORKED_POLYNOMIALS || id === POLYNOMIAL_EXAMPLE || id === ALGEBRA_BRACKETS_TEMPLATE || id === ALGEBRA_BRACKETS_EXAMPLE;
 export const isWorkedLinearEquation = (id: string): boolean => id === WORKED_LINEAR_EQUATIONS || id === LINEAR_EQUATION_EXAMPLE;
 export const FULL_WIDTH_MATH = "full-width-math-6";
 export const WORKING_MATH = "working-math-6";

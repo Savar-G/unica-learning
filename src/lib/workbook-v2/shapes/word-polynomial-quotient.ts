@@ -4,7 +4,7 @@ import { polynomialQuotient } from "./polynomial-quotient";
 import { isRecord, type Shape } from "./shape";
 import { smallSpace } from "./small-space";
 
-const forms = ["rectangle", "rectangle-length", "sharing", "packing"] as const;
+const forms = ["rectangle", "rectangle-length", "sharing", "packing", "strip-width"] as const;
 type Form = (typeof forms)[number];
 
 interface Story {
@@ -12,14 +12,16 @@ interface Story {
   object: string;
   total: string;
   divisor: string;
+  strips?: number;
 }
 interface Limits { stories: Story[] }
 
 const objectName = /^[a-z]+(?: [a-z]+){0,2}$/;
 const dimension = /^(?:[2-9])?x$/;
 const totalExpression = /^(?:(?:[1-9][0-9]?)?x\^3\+)?(?:[1-9][0-9]?)?x\^2\+(?:[1-9][0-9]?)?x$/;
-const quotientOf = ({ total, divisor }: Story) => ({ quotient: `(${total})/(${divisor})` });
-const identity = ({ total, divisor }: Story) => [total, divisor];
+const fullDivisor = ({ strips, divisor }: Story) => strips ? `${strips * Number(divisor.slice(0, -1) || 1)}x` : divisor;
+const quotientOf = (story: Story) => ({ quotient: `(${story.total})/(${fullDivisor(story)})` });
+const identity = (story: Story) => [story.total, fullDivisor(story)];
 function totalToken(total: string) {
   const terms = total.split("+").flatMap((term, i): Notation[] => [
     ...(i > 0 ? [{ kind: "sign" as const, sign: "+" as const }] : []),
@@ -29,25 +31,28 @@ function totalToken(total: string) {
 }
 
 function readStory(raw: unknown): Story | null {
-  if (!isRecord(raw) || Object.keys(raw).length !== 4) return null;
-  const { object, total, divisor } = raw;
+  if (!isRecord(raw)) return null;
+  const { object, total, divisor, strips } = raw;
   const form = forms.find(value => value === raw.form);
   if (!form || typeof object !== "string" ||
       object.length > 24 || !objectName.test(object) || typeof total !== "string" || !totalExpression.test(total) ||
-      typeof divisor !== "string" || !dimension.test(divisor)) return null;
-  const story = { form, object, total, divisor } satisfies Story;
+      typeof divisor !== "string" || !dimension.test(divisor) || Object.keys(raw).length !== (form === "strip-width" ? 5 : 4) ||
+      (form === "strip-width" ? typeof strips !== "number" || !Number.isInteger(strips) || strips < 2 || strips > 9 : strips !== undefined)) return null;
+  const story = { form, object, total, divisor, ...(typeof strips === "number" && { strips }) } satisfies Story;
   const { quotient } = quotientOf(story);
   if (!polynomialQuotient.readLimits({ quotients: [quotient] }).ok) return null;
-  if ((form === "sharing" || form === "packing") && polynomialQuotient.answer({ quotient }).parts[0].value.includes("/")) return null;
+  if ((form === "sharing" || form === "packing" || form === "strip-width") &&
+      polynomialQuotient.answer({ quotient }).parts[0].value.includes("/")) return null;
   return story;
 }
 
-function face({ form, object, total, divisor }: Story): StoryFace {
+function face({ form, object, total, divisor, strips }: Story): StoryFace {
   const prompts: Record<Form, () => string> = {
     rectangle: () => `A rectangular ${object} has area ${total} square centimetres and length ${divisor} cm. Write its width in centimetres as a simplified expression.`,
     "rectangle-length": () => `A rectangular ${object} is ${divisor} cm wide. Its area is ${total} square centimetres. Write its length in centimetres as a simplified expression.`,
     sharing: () => `Share ${total} ${object} equally among ${divisor} boxes. Write the number in each box as a simplified expression.`,
     packing: () => `Pack ${total} ${object} into boxes with ${divisor} in each box. Write the number of boxes as a simplified expression.`,
+    "strip-width": () => `A rectangular ${object} is ${divisor} cm long and has area ${total} square centimetres. It is made of ${strips} identical strips side by side. Each runs the full length. Write the width of one strip in centimetres as a simplified expression.`,
   };
   const prompt = prompts[form]();
   return { kind: "story", tokens: prompt.split(" ").map(word => word === total ? totalToken(total) : word === divisor ? mathToken(word) : wordToken(word)), blank: "answer" };
@@ -57,6 +62,7 @@ const rectangle = /^A rectangular ([a-z ]+) has area ([0-9x^+ ]+) square centime
 const rectangleLength = /^A rectangular ([a-z ]+) is ([2-9]?x) cm wide\. Its area is ([0-9x^+ ]+) square centimetres\. Write its length in centimetres as a simplified expression\.□$/;
 const packing = /^Pack ([0-9x^+ ]+) ([a-z ]+) into boxes with ([2-9]?x) in each box\. Write the number of boxes as a simplified expression\.□$/;
 const sharing = /^Share ([0-9x^+ ]+) ([a-z ]+) equally among ([2-9]?x) boxes\. Write the number in each box as a simplified expression\.□$/;
+const stripWidth = /^A rectangular ([a-z ]+) is ([2-9]?x) cm long and has area ([0-9x^+ ]+) square centimetres\. It is made of ([2-9]) identical strips side by side\. Each runs the full length\. Write the width of one strip in centimetres as a simplified expression\.□$/;
 const fromPrint = (total: string) => /\d +\d/.test(total) ? "" : total.replaceAll(" ", "");
 
 function solveAgain([row = "", ...rest]: readonly string[]) {
@@ -65,10 +71,12 @@ function solveAgain([row = "", ...rest]: readonly string[]) {
   const byWidth = rectangleLength.exec(row);
   const byBoxCount = sharing.exec(row);
   const byItemsPerBox = packing.exec(row);
+  const byStrip = stripWidth.exec(row);
   const question = byLength ? readStory({ form: "rectangle", object: byLength[1], total: fromPrint(byLength[2]), divisor: byLength[3] })
     : byWidth ? readStory({ form: "rectangle-length", object: byWidth[1], total: fromPrint(byWidth[3]), divisor: byWidth[2] })
     : byBoxCount ? readStory({ form: "sharing", object: byBoxCount[2], total: fromPrint(byBoxCount[1]), divisor: byBoxCount[3] })
     : byItemsPerBox ? readStory({ form: "packing", object: byItemsPerBox[2], total: fromPrint(byItemsPerBox[1]), divisor: byItemsPerBox[3] })
+    : byStrip ? readStory({ form: "strip-width", object: byStrip[1], total: fromPrint(byStrip[3]), divisor: byStrip[2], strips: Number(byStrip[4]) })
     : null;
   if (!question) return null;
   const read = polynomialQuotient.solveAgain([`${quotientOf(question).quotient}=□`]);

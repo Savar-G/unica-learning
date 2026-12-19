@@ -63,7 +63,7 @@ LOCAL_TASKS = {
     "story": r"\b(?:how many|how much|find the (?:amount|number|price)|what is .+ price|write an equation and solve)\b",
     "word.count-and-total": r"\bhow many of each are there\?",
     "word.expression": r"\bwrite the .+ as an expression in x\.",
-    "word.factored-measure": r"\bfactor (?:its|the) (?:area|volume)|\bfind its (?:side length|width|length|height)\b",
+    "word.factored-measure": r"\bfactor (?:its|the) (?:(?:total|remaining|difference in) )?(?:area|volume)|\bfind its (?:side length|width|length|height)\b",
     "word.monomial-measure": r"\bwrite its (?:area|volume) .+ as one monomial\.",
     "word.one-equation": r"\bwhat is x\?",
     "word.perimeter": r"\bsimplify its perimeter|\bwrite a simplified expression for its perimeter",
@@ -152,7 +152,7 @@ def progression(values):
 TWO_QUANTITY_FORMS = {
     r"^Mix A .+ Two copies of mix B": "two copies of a mix",
     r"^Mix A .+ Mix B weighs": "compare mix weights",
-    r"^Mix A .+ Mixes A and B together": "combined mix weights",
+    r"^Mix A .+ (?:Mixes )?A and B together": "combined mix weights",
     r"^\d+ .+ weigh": "two mixes",
     r"^There are .+ more": "total and difference",
     r"^A .+ and its": "container and remaining contents",
@@ -184,6 +184,8 @@ def story_template(item):
                                operation or ("add" if change >= 0 else "subtract"))
     if item["shape"] == "story":
         return (item["shape"], str(question.get("phrasing", "")))
+    if item["shape"] in {"word.polynomial-measure", "word.factored-measure"} and question.get("presentation"):
+        return item["shape"], question["presentation"]
     return (item["shape"], str(question.get("kind") or question.get("form") or question.get("templateId") or ""))
 
 
