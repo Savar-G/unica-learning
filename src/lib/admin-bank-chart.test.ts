@@ -4,7 +4,7 @@ import { freezeTestLevel } from "@/lib/workbook-v2-bank/freeze-level";
 import { importDraft } from "@/lib/workbook-v2-bank/import-draft";
 import { memoryBankStore, type MemoryBankStore } from "@/lib/workbook-v2-bank/memory-store";
 import { reviewWorld, SYNTH_LEVEL } from "@/lib/workbook-v2-review/review.fixtures";
-import { chartFileName, chartPath, chartSources, chartSvg, readChart, topicPages, workingChart } from "./admin-bank-chart";
+import { CHART_WIDTH, chartFileName, chartPath, chartSources, chartSvg, readChart, topicPages, workingChart } from "./admin-bank-chart";
 
 
 const LEVEL = "synth-test-chart";
@@ -96,7 +96,12 @@ describe("chartSvg", () => {
     await renameTopic("topic-2", "A".repeat(150));
     const chart = await readChart(store, LEVEL, null);
     if (chart === "not-found") throw new Error("not found");
-    expect(chartSvg(chart)).toContain(`${"A".repeat(57)}…`);
+    const svg = chartSvg(chart);
+    expect(svg).toContain(`${"A".repeat(57)}…`);
+    const clip = svg.match(/<clipPath id="title-col"><rect x="(\d+)" y="0" width="(\d+)"/);
+    if (!clip) throw new Error("no title clip");
+    expect(Number(clip[1]) + Number(clip[2])).toBeLessThan(CHART_WIDTH - 32 - 60);
+    expect(svg.match(/clip-path="url\(#title-col\)"/g)?.length).toBe(chart.topics.length);
   });
 
   it("names the file and the address of a chart", async () => {

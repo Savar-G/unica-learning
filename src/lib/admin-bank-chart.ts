@@ -63,6 +63,8 @@ const COL_CODE = PAD;
 const COL_TITLE = PAD + 86;
 const COL_PAGES = WIDTH - PAD;
 const MOST_TITLE = 58;
+const PAGES_ROOM = 76;
+const TITLE_WIDTH = COL_PAGES - PAGES_ROOM - COL_TITLE;
 
 const escape = (text: string): string => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const cut = (text: string): string => ([...text].length > MOST_TITLE ? `${[...text].slice(0, MOST_TITLE - 1).join("").trimEnd()}…` : text);
@@ -80,7 +82,7 @@ export function chartSvg(chart: LadderChart): string {
     return [
       i % 2 === 0 ? `<rect x="${PAD - 8}" y="${y}" width="${WIDTH - 2 * PAD + 16}" height="${ROW}" fill="#f6f4ef"/>` : "",
       `<text x="${COL_CODE}" y="${y + 20}" class="code">${escape(t.code)}</text>`,
-      `<text x="${COL_TITLE}" y="${y + 20}">${escape(cut(t.title))}<tspan class="note">${escape(short)}</tspan></text>`,
+      `<text x="${COL_TITLE}" y="${y + 20}" clip-path="url(#title-col)">${escape(cut(t.title))}<tspan class="note">${escape(short)}</tspan></text>`,
       `<text x="${COL_PAGES}" y="${y + 20}" class="pages">${t.first}–${t.last}</text>`,
     ].join("");
   });
@@ -88,6 +90,7 @@ export function chartSvg(chart: LadderChart): string {
   return [
     `<svg xmlns="http://www.w3.org/2000/svg" width="${WIDTH}" height="${height}" viewBox="0 0 ${WIDTH} ${height}" role="img" aria-label="${escape(`${chart.levelName} ladder chart, ${chart.source}`)}">`,
     `<style>text{font:15px system-ui,-apple-system,Segoe UI,sans-serif;fill:#1d1d1b}.title{font-size:22px;font-weight:700}.sub{font-size:13px;fill:#5d5a53}.head{font-size:12px;font-weight:700;fill:#5d5a53;text-transform:uppercase;letter-spacing:.04em}.code{font-weight:700;font-variant-numeric:tabular-nums}.pages{text-anchor:end;font-variant-numeric:tabular-nums}.note{font-size:13px;fill:#a8380f}</style>`,
+    `<defs><clipPath id="title-col"><rect x="${COL_TITLE}" y="0" width="${TITLE_WIDTH}" height="${height}"/></clipPath></defs>`,
     `<rect width="${WIDTH}" height="${height}" fill="#fff"/>`,
     `<text x="${PAD}" y="${PAD + 10}" class="title">${escape(chart.levelName)} ladder chart</text>`,
     `<text x="${PAD}" y="${PAD + 30}" class="sub">${escape(chart.source)}. ${chart.topics.length} topics${chart.testOnly ? "" : `, ${SHEETS_PER_TOPIC} sheets (${PAGES_PER_TOPIC} pages) each`}.</text>`,
