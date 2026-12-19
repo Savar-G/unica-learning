@@ -1,9 +1,11 @@
 import { readFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { describe, expect, it } from "vitest";
 import { levelOrder } from "@/lib/workbook-v2/assemble/position";
 import { validateSnapshot } from "@/lib/workbook-v2/bank/snapshot";
 import { contentOf } from "@/lib/workbook-v2/build/freeze-bank";
 import { sha256 } from "@/lib/workbook-v2/hash";
+import { openRenderer, projectAssets } from "@/lib/workbook-v2/render/typst";
 import { itemAnswer } from "./contract-writer";
 import { checksOf, planStoredBook, readSavedInput } from "./replay";
 import { twoBooks, type Pattern } from "./two-book-cohort.fixtures";
@@ -24,15 +26,16 @@ interface Case {
   unscanned?: true;
   solution?: boolean;
   mixed?: true;
+  nativeRender?: true;
 }
 const cases: readonly Case[] = [
   { name: "early with exact redo", start: 1, pattern: "repeats", paces: [9, 9], sheets: [46, 46], nextNew: 47 },
-  { name: "mid-level at the default pace", start: 101, pattern: "right", paces: [9, 9], sheets: [46, 46], nextNew: 147 },
+  { name: "mid-level at the default pace", start: 101, pattern: "right", paces: [9, 9], sheets: [46, 46], nextNew: 147, nativeRender: true },
   { name: "first topic and first teaching back", start: 35, pattern: "right", paces: [9, 9], sheets: [46, 46], nextNew: 81, solution: true },
   { name: "mixed review opens Workbook 2", start: 69, pattern: "right", paces: [9, 9], sheets: [46, 46], nextNew: 115, mixed: true },
   { name: "parent chooses fewer pages", start: 1, pattern: "right", first: "fewer", paces: [7, 7], sheets: [36, 36], nextNew: 37 },
   { name: "parent chooses more twice", start: 1, pattern: "right", first: "more", next: "more", paces: [11, 13, 13], sheets: [56, 32, 34], nextNew: 57 },
-  { name: "fulfilled 6-17 holds at the level end", start: 161, pattern: "right", paces: [9], sheets: [40], refuse: 2 },
+  { name: "fulfilled 6-17 holds at the level end", start: 161, pattern: "right", paces: [9], sheets: [40], refuse: 2, nativeRender: true },
   { name: "6-19 repeats only", start: 181, pattern: "repeats", paces: [9, 9], sheets: [20, 4] },
   { name: "6-19 unscanned repeats only", start: 181, pattern: "right", unscanned: true, paces: [9, 9], sheets: [20, 20] },
   { name: "late direct start", start: 199, pattern: "right", paces: [9], sheets: [2], refuse: 2 },
@@ -63,11 +66,15 @@ export function describeLevelSixPart(part: number) {
       "%s %s", async (region, name, test) => {
         const { start, pattern, paces, sheets, nextNew, refuse, unscanned } = test;
         const sheet = order[start - 1];
+        const renderer = test.nativeRender
+          ? await openRenderer(projectAssets(process.cwd(), homedir(), process.platform, process.arch))
+          : undefined;
         const issued: PublishPayload[] = [];
         const volumes: unknown[] = [];
         const stopped: unknown[] = [];
         const row = await twoBooks(snapshot, start, { id: sheet.id, code: sheet.topic.code }, pattern, {
           region, first: test.first, next: test.next, unscanned,
+          ...(renderer && { renderer: async () => renderer }),
           refusal: (number, writes) => stopped.push({ number, ...writes }),
           inspect: async (payload, allocation, bytes) => {
             const i = issued.length, previous = issued[0], pace = paces[i];
