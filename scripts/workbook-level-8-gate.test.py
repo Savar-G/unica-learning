@@ -29,7 +29,14 @@ class RulingTests(unittest.TestCase):
         self.assertEqual(limits(item("12x+(1/12)y", "1/12", "eq.linear-exact")), set())
         self.assertIn("integerCoefficient", limits(item("−13x + y")))
         self.assertIn("fractionalCoefficientDenominator", limits(item("(1/13)x + y")))
+        self.assertIn("fractionalCoefficientDenominator", limits(item("x/13 + y")))
+        self.assertIn("fractionalCoefficientDenominator", limits(item("(x+2y)/13 + z")))
         self.assertIn("algebraSolutionDenominator", limits(item("12x+y", "1/13", "eq.linear-exact")))
+
+    def test_system_constants_do_not_become_coefficients_across_lines(self):
+        question = item("x+2y=22;2x+y=23", shape="system.linear")
+        question["printed"] = ["x+2y=22", "x=□"]
+        self.assertEqual(gate.numeric_metrics(question)["integerCoefficient"], 2)
 
     def test_system_fraction_allowed_only_by_matching_step(self):
         system = item("2x+3y=15;3x+4y=22", "1/12", "system.linear")
@@ -37,6 +44,15 @@ class RulingTests(unittest.TestCase):
         self.assertNotIn("systemSolutionDenominator", limits(system, "Solve systems with fractional answers."))
         system["answer"][0]["value"] = "1/13"
         self.assertIn("algebraSolutionDenominator", limits(system, "Solve systems with fractional answers."))
+
+    def test_fractional_system_allowance_stays_in_its_ladder_row(self):
+        system = item("2x+3y=15;3x+4y=22", "1/12", "system.linear")
+        step = "Start with fraction answers from this topic at the top of the page. Then practise whole coefficients."
+        system["rowId"] = "b-review-08-1"
+        self.assertNotIn("systemSolutionDenominator", limits(system, step))
+        system["rowId"] = "b-practice-09-1"
+        self.assertIn("systemSolutionDenominator", limits(system, step))
+        self.assertNotIn("systemSolutionDenominator", limits(system, "Add or subtract where some answers are fractions."))
 
     def test_decimals_and_stories(self):
         self.assertEqual(limits(item("1.234 + 2.3")), set())
@@ -49,7 +65,8 @@ class RulingTests(unittest.TestCase):
         solution = item("8x + x/5")
         self.assertEqual(gate.opener_comparison([item("8x + x/5")], solution)[2], {})
         self.assertEqual(gate.opener_comparison([item("9x + x/6")], solution)[2],
-                         {"largestInput": (9, 8), "commonDenominator": (6, 5), "integerCoefficient": (9, 8)})
+                         {"largestInput": (9, 8), "commonDenominator": (6, 5), "integerCoefficient": (9, 8),
+                          "fractionalCoefficientDenominator": (6, 5)})
         self.assertIsNone(gate.opener_comparison([item("8x + x/5")], None)[1])
 
     def test_missing_evidence_is_not_zero_findings(self):

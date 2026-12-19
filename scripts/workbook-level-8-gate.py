@@ -13,8 +13,11 @@ import sys
 NUMBER = re.compile(r"(?<![.\d])[−+-]?(?:\d+ +\d+/\d+|\d+[/⁄]\d+|\d+(?:\.\d+)?)(?![.\d])")
 RAISED = str.maketrans("⁰¹²³⁴⁵⁶⁷⁸⁹", "0123456789")
 DISCRETE = re.compile(r"\b(apples?|books?|boxes?|cards?|children|counts?|cups?|digits?|hooks?|items?|pegs?|people|rivets?|screws?|students?|tickets?)\b", re.I)
-COEFFICIENT = re.compile(r"(?<![\d./])(?:\(([−+-]?\d+/\d+)\)|([−+-]?\d+(?:[/⁄.]\d+)?))\s*(?=[a-z](?:[a-z]{0,2})(?![a-z]))", re.I)
-FRACTION_ANSWERS = re.compile(r"fraction(?:al)? (?:answers|solutions|values)|answers? (?:as|in) fractions?", re.I)
+COEFFICIENT = re.compile(
+    r"(?<![\d./])(?:\(([−+-]?\d+[/⁄]\d+)\)|([−+-]?\d+(?:[/⁄.]\d+)?))"
+    r"[^\S\n]*[a-z]{1,3}(?![a-z])(?:\^\d+|[⁰¹²³⁴⁵⁶⁷⁸⁹]+)?(?:[^\S\n]*[/⁄]\s*(\d+))?", re.I
+)
+FRACTION_ANSWERS = re.compile(r"fraction(?:al)? (?:answers|solutions|values)|answers? (?:as|in|are) fractions?", re.I)
 MEASURE = r"(?:cm|mm|m|g|kg|L|litres?|liters?|hours?|minutes?)"
 PLACEHOLDER = "Start with question 1. Then follow the next directions."
 TASKS = {
@@ -82,6 +85,22 @@ def skill(item):
     return (item["shape"], str(question.get("guide") or question.get("kind") or question.get("form") or ""))
 
 
+def algebra_coefficients(line):
+    for match in COEFFICIENT.finditer(line):
+        divisor = int(match[3]) if match[3] else 1
+        if divisor:
+            yield exact(match[1] or match[2]) / divisor
+    for match in re.finditer(
+        r"(?:\([^()]*[a-z][^()]*\)|(?<![\d.a-z])[a-z]{1,3}(?:\^\d+|[⁰¹²³⁴⁵⁶⁷⁸⁹]+)?)\s*[/⁄]\s*(\d+)", line, re.I
+    ):
+        if int(match[1]):
+            yield Fraction(1, int(match[1]))
+
+
+def stem(item):
+    return re.sub(r"\s+", "", NUMBER.sub("#", item["prompt"].lower().replace("−", "-")))
+
+
 def numeric_metrics(item):
     prompt = item["prompt"]
     keys = item["answer"]
@@ -89,11 +108,9 @@ def numeric_metrics(item):
     written_denominators = []
     for line in (prompt, *item["printed"]):
         written_denominators.extend(int(match[1]) for match in re.finditer(r"(?:[/⁄]|\bdivided by )\s*(\d+)(?![\d.])", line, re.I))
-    coefficients = [
-        exact(match[1] or match[2]) for match in COEFFICIENT.finditer(prompt + " " + " ".join(item["printed"]))
-    ] if not story(item) else []
-    coefficients.extend(exact(match[1] or match[2]) for part in keys
-                        if part["kind"] == "simplified-expression" for match in COEFFICIENT.finditer(part["value"]))
+    coefficients = [value for line in (prompt, *item["printed"]) for value in algebra_coefficients(line)] if not story(item) else []
+    coefficients.extend(value for part in keys if part["kind"] == "simplified-expression"
+                        for value in algebra_coefficients(part["value"]))
     answer_denominators = [
         int(token.replace("⁄", "/").split("/")[-1]) for part in keys if part["kind"] != "place-name"
         for token, _ in quantities(part["value"]) if "/" in token or "⁄" in token
@@ -125,7 +142,19 @@ def opener_comparison(items, solution):
     return observed, size, over
 
 
+def step_for_item(step, row):
+    if step.startswith("Start with "):
+        clauses = re.split(r"\.\s*Then(?::|\s+practise)\s+", step, maxsplit=1)
+        if len(clauses) == 2:
+            if row and "-review-" in row:
+                return clauses[0]
+            if row and "-practice-" in row:
+                return clauses[1]
+    return step
+
+
 def r3_issues(item, step, metrics):
+    step = step_for_item(step, item.get("rowId"))
     for field, maximum in (("commonDenominator", 60), ("answerDenominator", 60),
                            ("integerCoefficient", 12), ("fractionalCoefficientDenominator", 12)):
         if metrics[field] > maximum:
@@ -225,11 +254,13 @@ def report_for(atlas, approvals, ladder, evidence):
                 bounds[(region, topic)][key] = max(bounds[(region, topic)][key], value)
             for check, observed, limit in r3_issues(item, step, measured):
                 finding("R3", page, check, str(observed), limit, f"Question {item['number']} exceeds the Level 8 ruling.")
-            if item["shape"].startswith("system.") and FRACTION_ANSWERS.search(step):
+            item_step = step_for_item(step, item.get("rowId"))
+            if item["shape"].startswith("system.") and FRACTION_ANSWERS.search(item_step):
                 denominators = [exact(part["value"]).denominator for part in item["answer"] if part["kind"] == "fraction"]
                 if any(value > 1 for value in denominators):
                     exceptions.append({"region": region, "page": number, "topic": topic, "question": item["number"],
-                                       "step": step, "allowance": "fractional system answers", "observedDenominators": denominators})
+                                       "row": item.get("rowId"), "step": item_step, "allowance": "fractional system answers",
+                                       "observedDenominators": denominators})
         opener = topic_opener.get((region, topic), {})
         if metadata and metadata["sheet"] <= 2:
             example = opener.get("solutionProblem")
@@ -307,10 +338,11 @@ def report_for(atlas, approvals, ladder, evidence):
                     needs("R7", page, "multiply sign next to x", "Actual glyph distinction requires a rendered-face check.")
         for (a, left), (b, right) in combinations(zip(items, numerals), 2):
             lhs, rhs = [v for _, v in left], [v for _, v in right]
-            exactly_one = len(lhs) == len(rhs) >= 2 and sum(x != y for x, y in zip(lhs, rhs)) == 1
-            if a["prompt"] == b["prompt"] or exactly_one:
+            same_stem = a["shape"] == b["shape"] and stem(a) == stem(b)
+            near = same_stem and len(lhs) == len(rhs) >= 2 and sum(x != y for x, y in zip(lhs, rhs)) <= 1
+            if a["prompt"] == b["prompt"] or near:
                 finding("R1", page, "same or one changed quantity", [a["prompt"], b["prompt"]], None,
-                        f"Questions {a['number']} and {b['number']} repeat a prompt or change only one quantity.")
+                        f"Questions {a['number']} and {b['number']} repeat a prompt or have the same stem with at most one quantity changed.")
         for value, tokens in repeated.items():
             if len(tokens) > 1:
                 finding("R1", page, "equivalent numeric spelling", sorted(tokens), None, f"The same value {value} repeats in different forms.")
