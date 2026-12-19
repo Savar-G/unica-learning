@@ -46,7 +46,7 @@ function ScanPhoto() {
     <Fit w={CROP.w} h={CROP.h} className="wi-ov-fit">
       <div className="wi-ov">
         <div className="wi-ov-in" style={{ transform: `translate(${-CROP.x}px, ${-CROP.y}px)` }}>
-          <img className="wi-ov-bg" src={`${ASSETS}/scan-base.jpg`} alt="A parent holds a phone over an open Unica workbook. Scan pages, on our website, finds page 1, marks it, and shows 28 of 30 right." />
+          <img loading="lazy" className="wi-ov-bg" src={`${ASSETS}/scan-base.jpg`} alt="A parent holds a phone over an open Unica workbook. Scan pages, on our website, finds page 1, marks it, and shows 28 of 30 right." />
           <div className="wi-ov-paper" style={{ WebkitMaskImage: mask, maskImage: mask }}>
             <div className="wi-warp" style={{ width: 541, height: 700, transform: warpTransform(541, 700, PAGE_L) }}><MarkedPage width={541} name className="flat" /></div>
             <div className="wi-warp" style={{ width: 541, height: 700, transform: warpTransform(541, 700, PAGE_R) }}><PageTwo width={541} className="flat" /></div>
@@ -68,7 +68,7 @@ const SOURCES: { title: string; sub: string; thumb: React.ReactNode; showed: str
   },
   {
     title: "From her sessions with Maya", sub: "The AI Teaching Assistant",
-    thumb: <div className="th-maya"><img src={`${ASSETS}/maya.png`} alt="" /><span>Let&apos;s look at 300 − 128 together.</span></div>,
+    thumb: <div className="th-maya"><img loading="lazy" src={`${ASSETS}/maya.png`} alt="" /><span>Let&apos;s look at 300 − 128 together.</span></div>,
     showed: "Most of her questions to Maya were about subtracting. On 300 − 128 she needed Maya's steps, then finished on her own.",
     changes: ["more"], labels: ["subtracting across a zero"],
   },
@@ -125,8 +125,8 @@ const CARDS = [
     tone: "t2", title: "Workbook", text: "Made from the free assessment. Mailed home, two a month.",
     im: (
       <div className="ct-books">
-        <img className="back" src={`${ASSETS}/wb/leah-02-plan.jpg`} alt="" />
-        <img className="front" src={`${ASSETS}/wb/leah-01-cover.jpg`} alt="" />
+        <img loading="lazy" className="back" src={`${ASSETS}/wb/leah-02-plan.jpg`} alt="" />
+        <img loading="lazy" className="front" src={`${ASSETS}/wb/leah-01-cover.jpg`} alt="" />
       </div>
     ),
   },
@@ -135,17 +135,17 @@ const CARDS = [
     im: (
       <div className="ct-board">
         <div className="ct-sum"><span>300</span><span>− 128</span><span className="ans">172</span></div>
-        <div className="maya"><img src={`${ASSETS}/maya.png`} alt="" /><span>Maya</span></div>
+        <div className="maya"><img loading="lazy" src={`${ASSETS}/maya.png`} alt="" /><span>Maya</span></div>
       </div>
     ),
   },
-  { tone: "t4", title: "Scan pages", text: "Scan the pages with your phone, on our website. They come back marked, with the steps.", im: <img className="ct-phone" src={`${ASSETS}/app-marked.png`} alt="" /> },
-  { tone: "t5", title: "Parent dashboard", text: "Level, skills, past work and sessions with Maya.", im: <div className="mini-br wide"><div className="bar" /><img src={`${ASSETS}/dash.jpg`} alt="" /></div> },
+  { tone: "t4", title: "Scan pages", text: "Scan the pages with your phone, on our website. They come back marked, with the steps.", im: <img loading="lazy" className="ct-phone" src={`${ASSETS}/app-marked.png`} alt="" /> },
+  { tone: "t5", title: "Parent dashboard", text: "Level, skills, past work and sessions with Maya.", im: <div className="mini-br wide"><div className="bar" /><img loading="lazy" src={`${ASSETS}/dash.jpg`} alt="" /></div> },
   {
     tone: "t6", title: "Next workbook", text: "Built on everything before it. Arrives before this one ends.",
     im: (
       <div className="ct-next">
-        <img className="prev" src={`${ASSETS}/wb/leah-01-cover.jpg`} alt="" />
+        <img loading="lazy" className="prev" src={`${ASSETS}/wb/leah-01-cover.jpg`} alt="" />
         <div className="cur"><NextCover zoom={0.4} /></div>
       </div>
     ),

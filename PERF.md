@@ -54,6 +54,8 @@ PageSpeed revealed that the deployed /start redirects to /start/test. The defaul
 
 3. Imported the report link target from the existing report-anchors module. The report-view import loaded the assessment bank. Signup now transfers 421,046 script bytes, down another 158,718 bytes. Median blocking time fell from 161 to 49.5 ms. All three mobile scores reached 100 and all 18 checks passed.
 
+4. Enabled native lazy loading for the lower scan, dashboard and summary illustrations. The assessment previews stayed eager. Mobile transfers fell from 2.37 to 2.08 MB, median LCP from 5.64 to 4.14 s and scores rose from 79/92 to 86/97. All 18 checks passed, including switching dashboards.
+
 ## Deployed site
 
 These are individual Google PageSpeed Insights runs against the existing deployment on December 19, 2026. The public API returned HTTP 429, so the links open Google's web reports. They used Lighthouse 13.8.0. Google had insufficient CrUX data for field metrics. No changes were deployed.
@@ -66,5 +68,6 @@ These are individual Google PageSpeed Insights runs against the existing deploym
 | Start, redirected to placement | [96](https://pagespeed.web.dev/analysis/https-unicalearning-com-start/9r9hz7kgqpik4xszcu9rs3?form_factor=mobile) | [99](https://pagespeed.web.dev/analysis/https-unicalearning-com-start/9r9hz7kgqpik4xszcu9rs3?form_factor=desktop) |
 | Pricing | [100](https://pagespeed.web.dev/analysis/https-unicalearning-com-pricing/ydunzfadouzts8xl1ka7lg?form_factor=mobile) | [100](https://pagespeed.web.dev/analysis/https-unicalearning-com-pricing/ydunzfadouzts8xl1ka7lg?form_factor=desktop) |
 | Math assessment | [99](https://pagespeed.web.dev/analysis/https-unicalearning-com-math-assessment/6wi8i0gxh3mkabo6jkcxg1?form_factor=mobile) | [100](https://pagespeed.web.dev/analysis/https-unicalearning-com-math-assessment/6wi8i0gxh3mkabo6jkcxg1?form_factor=desktop) |
+| Sample report | [99](https://pagespeed.web.dev/analysis/https-unicalearning-com-sample-report/z4a69f7fkzyioiz7ewkzuv?form_factor=mobile) | [100](https://pagespeed.web.dev/analysis/https-unicalearning-com-sample-report/z4a69f7fkzyioiz7ewkzuv?form_factor=desktop) |
 
 The public homepage's desktop run recorded 120 ms blocking time compared with zero in the three local desktop runs. What's Included varied by more than three seconds of mobile LCP in the local baseline alone. Network conditions, Vercel services and Lighthouse versions differ. The public reports measure the pre-change pages.
