@@ -4,7 +4,7 @@ import { fixedMathWidth, worksheetMathText } from "./worksheet-math-ink";
 import { MIXED_DIVISION_TEMPLATE, isMixedBookDivision } from "../contract";
 import { placeRewrite, type RewritePlace } from "./fraction-rewrite-place";
 import type { PairStack, SnapshotSheet } from "../bank/snapshot";
-import { BRACKET_SIGN, PAPER, partRegionName, PRINT_RULES, TIME_FIELD, timeLogCapture, wordToken, type BookItem, type Capture, type FaceToken, type Ink, type PageModel, type Rect, type Region, type RegionRole, type Side } from "../contract";
+import { BRACKET_SIGN, PAPER, partRegionName, PRINT_RULES, timeLogCapture, wordToken, type BookItem, type Capture, type FaceToken, type Ink, type PageModel, type Rect, type Region, type RegionRole, type Side } from "../contract";
 import { PRINTED_ROLES as ROLE, STACK_DIGIT_PITCH, TYPE_ROLES, tokenRole, type TypeRoleName } from "../type-roles";
 import { ownCopy } from "./copies";
 import { bookEquationOf, bookEquationRails, bookLinePlace } from "./book-equation";
@@ -382,10 +382,10 @@ function buildPage({ sheet, levelName, attempt, qr, items, startsDay = false, pr
   if (typeof timeLog === "string") return fail("time-log", timeLog);
   const { footer } = frame;
   const title = divisionReviewHeading(template.id, timeLog !== null, sheet.topic.title, instruction);
+  const head = headingTexts(frame.heading, sheet.topic.code, timeLog !== null, sheet.topic.title);
   const heading = timeLog
-    ? { ...frame.heading, w: TIME_FIELD.rect.x - PRINT_RULES.frame.gap - frame.heading.x, h: frame.heading.h + title.extra }
+    ? { ...frame.heading, w: head.title.x + head.title.w - frame.heading.x, h: frame.heading.h + title.extra }
     : frame.heading;
-  const head = headingTexts(heading, sheet.topic.code, timeLog !== null);
   const lines = title.compact ? title.lines
     : timeLog && !divisionReview ? dayTitleLines(sheet.topic.title, head.title.w) : null;
   const { top, line } = WRAPPED_DAY_TITLE;

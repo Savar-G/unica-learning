@@ -115,7 +115,7 @@ export function titleFit(content: Record<string, unknown>): TitleFit {
     if (typeof code !== "string" || typeof title !== "string") continue;
     const heading = frame("front").heading;
     const width = roleAdvanceWidth(title, PRINTED_ROLES.heading);
-    const place = headingTexts(heading, code, true).title.w;
+    const place = headingTexts(heading, code, true, title).title.w;
     const ordinary = headingTexts(heading, code, false).title.w;
     if (width > ordinary * (1 + TITLE_ESTIMATE_BAND)) {
       fit.problems.push(`Topic "${code}": the title "${title}" needs ${points(width)} points on one line and its place on pages without a Time field is ${points(ordinary)} points.`);
