@@ -51,19 +51,19 @@ const copy: Record<string, Copy> = {
     first: "@a(x + @b)", second: "@c(x + @d)", relation: "sum",
   },
   "tank-shares": {
-    prompt: "Each bucket has x L of water. Pool @a buckets and @b extra L for @c tanks. Pool @d buckets and @e extra L for @f other tanks. Share equally in each set. Simplify an expression for the total in one tank from each set.",
+    prompt: "A bucket holds x L. Share @a buckets of water and @b extra L among @c tanks. Share @d buckets and @e extra L among @f tanks. Each set shares equally. Simplify an expression for one tank from each set combined.",
     first: "(@ax + @b)/@c", second: "(@dx + @e)/@f", relation: "sum",
   },
   "fabric-shares": {
-    prompt: "Each roll holds x m of fabric. Join @a rolls and @b extra m for @c equal pieces. Join @d rolls and @e extra m for @f equal pieces. Simplify an expression for the length of one piece from each set together.",
+    prompt: "A roll holds x m of fabric. Join @a rolls and @b extra m for @c equal cuts. Join @d rolls and @e extra m for @f equal cuts. Simplify an expression for the length of one cut from each set.",
     first: "(@ax + @b)/@c", second: "(@dx + @e)/@f", relation: "sum",
   },
   "soil-shares": {
-    prompt: "Each bag has x kg of soil. Share @a bags and @b extra kg equally among @c beds. Share @d bags and @e extra kg equally among @f other beds. Simplify an expression for the soil in one bed from each set together.",
+    prompt: "A bag holds x kg of soil. Share @a bags and @b extra kg among @c beds. Share @d bags and @e extra kg among @f beds. Each set shares equally. Simplify an expression for one bed from each set combined.",
     first: "(@ax + @b)/@c", second: "(@dx + @e)/@f", relation: "sum",
   },
   "juice-shares": {
-    prompt: "Each bottle holds x L of juice. Share @a bottles and @b extra L equally among @c pitchers. Share @d bottles and @e extra L equally among @f others. Simplify an expression for the combined amount in one pitcher from each set.",
+    prompt: "A bottle holds x L of juice. Share @a bottles and @b extra L among @c pitchers. Share @d bottles and @e extra L among @f pitchers. Each set shares equally. Simplify an expression for one pitcher from each set.",
     first: "(@ax + @b)/@c", second: "(@dx + @e)/@f", relation: "sum",
   },
   "dye-pairs": {
@@ -103,7 +103,7 @@ const copy: Record<string, Copy> = {
     first: "(@ax + @b)/@c", second: "(x + @e)/@f", relation: "equal",
   },
   "irrigation-extra": {
-    prompt: "Each can holds x L of water. Share @a cans and @b extra L equally among @c beds. Share one can and @e extra L equally among @f other beds. Each bed in the first set gets @g L more. Write an equation and find x.",
+    prompt: "A can holds x L of water. Share @a cans and @b extra L equally among @c beds, and one can and @e extra L equally among @f beds. The first beds get @g L more each. Write and solve an equation.",
     first: "(@ax + @b)/@c", second: "(x + @e)/@f", gap: "@g", relation: "exceeds",
   },
   "garden-rental": {
@@ -127,7 +127,7 @@ const copy: Record<string, Copy> = {
     first: "@ax + @b", second: "x + @c", relation: "sum",
   },
   "ticket-difference": {
-    prompt: "Each ticket bundle holds x tickets. One clerk sells @a bundles and @b loose tickets, then a bundle and @c tickets. Another sells @d bundles and @e tickets. Write and simplify an expression for how many more tickets the first clerk sold.",
+    prompt: "A bundle holds x tickets. One clerk sells @a bundles and @b tickets, then one bundle and @c tickets. Another sells @d bundles and @e tickets. Simplify an expression for the difference.",
     first: "@ax + @b + (x + @c)", second: "@dx + @e", relation: "difference",
   },
   "paper-packets-extra": {

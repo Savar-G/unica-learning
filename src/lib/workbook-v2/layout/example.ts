@@ -252,18 +252,24 @@ export function authoredEquationFits(equation: string, box: Rect): boolean {
   return authoredEquationInk(equation, 0, 0).every(({ rect }) => rect.x + rect.w <= room);
 }
 
-function solvingLines({ equation, explanation, solving }: AuthoredExample): string[] {
+const SOLVING = { compact: { baseline: 26, pitch: 11.25 }, full: { baseline: 35, pitch: 14 } };
+
+function solvingColumns(example: AuthoredExample, width: number): { x: number; width: number; lines: string[] }[] {
+  const { equation, explanation, solving } = example;
   if (!solving) return [];
-  const ending = solving.check ? writtenSubstitution(equation, solving.steps.at(-1)!.slice(4)) : explanation;
-  return [equation, ...solving.steps, ending];
+  const equations = [equation, ...solving.steps];
+  const notes = solving.check ? writtenSubstitution(equation, solving.steps.at(-1)!.slice(4)) : explanation;
+  const split = Math.max(...equations.map(line => roleTextWidth(line, ROLE.exampleStep))) + 12;
+  if (width - split < 120) return [{ x: 0, width, lines: [...equations, ...wrapExampleText(notes, width)] }];
+  return [{ x: 0, width: split - 5, lines: equations },
+    { x: split, width: width - split, lines: wrapExampleText(notes, width - split) }];
 }
 
 export function authoredSolvingFits(example: AuthoredExample, box: Rect): boolean {
-  const gap = box.h < E.h ? 9 : 14;
-  const first = box.h < E.h ? 26 : 35;
-  const lines = solvingLines(example);
-  return first + (lines.length - 1) * gap + 4 < box.h &&
-    lines.every(line => roleTextWidth(line, ROLE.exampleStep) <= box.w - 2 * E.step.left);
+  const { baseline, pitch } = box.h < E.h ? SOLVING.compact : SOLVING.full;
+  return solvingColumns(example, box.w - 2 * E.step.left).every(({ width, lines }) =>
+    baseline + (lines.length - 1) * pitch + 4 < box.h &&
+    lines.every(line => roleTextWidth(line, ROLE.exampleStep) <= width));
 }
 
 export function authoredStoryFits(story: string, box: Rect): boolean {
@@ -310,13 +316,11 @@ function authoredInk(box: Rect, example: AuthoredExample): Ink[] {
   const left = box.x + compactCaption.x;
   if (example.numberLine) return numberLineInk(box, example);
   if (example.solving) {
-    const gap = box.h < E.h ? 9 : 14;
-    const first = box.h < E.h ? 26 : 35;
+    const { baseline, pitch } = box.h < E.h ? SOLVING.compact : SOLVING.full;
     const role = ROLE.exampleStep;
-    const width = box.w - 2 * E.step.left;
-    return solvingLines(example).map((line, i) => text(
-      onBaseline(box.x + E.step.left, box.y + first + i * gap, width, gap, size(role)), line, role, "left",
-    ));
+    return solvingColumns(example, box.w - 2 * E.step.left).flatMap(({ x, width, lines }) => lines.map((line, i) => text(
+      onBaseline(box.x + E.step.left + x, box.y + baseline + i * pitch, width, pitch, size(role)), line, role, "left",
+    )));
   }
   if (example.story) {
     const width = box.w - 2 * compactCaption.x;
