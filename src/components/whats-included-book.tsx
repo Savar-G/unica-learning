@@ -1,5 +1,6 @@
 "use client";
 
+import { getImageProps } from "next/image";
 import { useState, type AnimationEvent, type CSSProperties } from "react";
 import { ASSETS, Mark } from "./whats-included-parts";
 import { Fit } from "./fit";
@@ -13,7 +14,12 @@ type BookKey = keyof typeof BOOKS;
 const LEAVES = 5;
 const HALF = 220;
 
-const face = (src: string, x: number): CSSProperties => ({ backgroundImage: `url('${ASSETS}/wb/${src}.jpg')`, backgroundPosition: `${x}px 0` });
+function pageImage(page: string) {
+  const { props } = getImageProps({ src: `${ASSETS}/wb/${page}.jpg`, width: 440, height: 570, alt: "" });
+  return `url("${props.src}")`;
+}
+
+const face = (backgroundImage: string, x: number): CSSProperties => ({ backgroundImage, backgroundPosition: `${x}px 0` });
 
 const ARROW_L = <svg viewBox="0 0 24 24" fill="none" stroke="#0c0c0e" strokeWidth="2" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>;
 const ARROW_R = <svg viewBox="0 0 24 24" fill="none" stroke="#0c0c0e" strokeWidth="2" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg>;
@@ -58,7 +64,7 @@ export function WorkbookReader() {
               <div className="wi-rd-bt" />
               <div className="wi-rd-re" />
               {Array.from({ length: LEAVES }, (_, i) => {
-                const fr = book.pages[2 * i], bk = book.pages[2 * i + 1];
+                const fr = pageImage(book.pages[2 * i]), bk = pageImage(book.pages[2 * i + 1]);
                 // External (Browsers): flatten 3D transforms at rest because preserve-3d/translateZ forces texture resampling that blurs page text.
                 const cls = ["wi-lf", i === 0 && "is-cover", i < f && "flipped", (i === f - 1 || i === f) && "shown", anim[i]].filter(Boolean).join(" ");
                 return (
