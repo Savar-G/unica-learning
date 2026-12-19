@@ -19,6 +19,8 @@ COEFFICIENT = re.compile(
 )
 FRACTION_ANSWERS = re.compile(r"fraction(?:al)? (?:answers|solutions|values)|answers? (?:as|in|are) fractions?", re.I)
 MEASURE = r"(?:cm|mm|m|g|kg|L|litres?|liters?|hours?|minutes?)"
+FRACTION_GROUP = re.compile(r"\(((?:[−-]?\d+\s+)?\d+[/⁄]\d+)\s*([+−-])\s*((?:\d+\s+)?\d+[/⁄]\d+)\)")
+HYPHEN_MINUS = re.compile(r"(?:(?<=\d)|(?<=[(=]))\s*-\s*(?=\d|[a-z](?![a-z]))|(?:^|[\s(])-(?=[\d(])|(?<=[\d)])\s+-\s+(?=[\d(])")
 PLACEHOLDER = "Start with question 1. Then follow the next directions."
 TASKS = {
     "system.linear": "solve", "eq.linear-exact": "solve",
@@ -151,6 +153,33 @@ def step_for_item(step, row):
             if row and "-practice-" in row:
                 return clauses[1]
     return step
+
+
+def trivial_inputs(item):
+    prompt = item["prompt"]
+    plain = prompt.replace("−", "-")
+    tail = re.search(r"(?<![\d.])(1\.\d+)\s*-\s*(0\.\d+)(?![\d.])", plain)
+    if tail and exact(tail[1]) - exact(tail[2]) == 1:
+        yield "decimal minus its decimal part", tail[0], "The printed subtraction immediately returns 1."
+    for group in FRACTION_GROUP.finditer(prompt):
+        a, b = exact(group[1]), exact(group[3])
+        result = a + b if group[2] == "+" else a - b
+        if result.denominator == 1:
+            yield "group evaluates to a whole", group[0], "Use a group that still needs fractional working."
+    if item["shape"].startswith("lcm."):
+        values = [value for _, value in quantities(prompt) if value.denominator == 1 and value > 0]
+        for a, b in combinations(values, 2):
+            if max(a, b) % min(a, b) == 0:
+                yield "redundant LCM operand", [str(a), str(b)], "One listed number divides the other and adds no constraint."
+
+
+def bad_story_counts(item):
+    discrete = DISCRETE.pattern
+    amount = r"[−+-]?(?:\d+ +\d+[/⁄]\d+|\d+[/⁄]\d+|\d+(?:\.\d+)?)"
+    for line in (item["prompt"], *item.get("steps", [])):
+        for match in re.finditer(rf"(?<![\d./⁄])({amount})\s+({discrete})", line, re.I):
+            if exact(match[1]).denominator != 1:
+                yield match[0]
 
 
 def r3_issues(item, step, metrics):
@@ -315,8 +344,12 @@ def report_for(atlas, approvals, ladder, evidence):
                     finding("R4", page, "answer given", item["prompt"], None, "The equation already assigns the requested variable its key.")
                 if re.search(r"\.\d*0\b", value):
                     finding("R4", page, "trailing decimal zero", value, None, "The exact decimal key contains a trailing zero.")
+            for check, current, reason in trivial_inputs(item):
+                finding("R4", page, check, current, None, reason)
             if story(item):
                 populations["stories"] += 1
+                for count in bad_story_counts(item):
+                    finding("R5", page, "nonintegral discrete step", count, None, "Every count of discrete objects must be integral.")
                 for shown in re.finditer(rf"\b(\d+)[/⁄](\d+)\s+({MEASURE})\b", item["prompt"], re.I):
                     if int(shown[2]) and int(shown[1]) >= int(shown[2]):
                         finding("R5", page, "improper measured quantity", shown[0], None, "Use a mixed number or an exact whole or decimal amount.")
@@ -332,17 +365,18 @@ def report_for(atlas, approvals, ladder, evidence):
                 if re.search(r"\s+,", item["prompt"]):
                     finding("R5", page, "space before comma", item["prompt"], None, "Attach the comma to its preceding word or amount.")
             for line in item["printed"]:
-                if re.search(r"(?:(?<=\d)|(?<=[(=]))\s*-\s*(?=\d|[a-z](?![a-z]))|(?:^|[\s(])-(?=[\d(])|(?<=[\d)])\s+-\s+(?=[\d(])", line):
+                if HYPHEN_MINUS.search(line):
                     finding("R7", page, "hyphen as minus", line, line.replace("-", "−"), "Print subtraction and negative values with a minus sign.")
                 if re.search(r"[×]\s*x\b|\bx\s*[×]", line):
                     needs("R7", page, "multiply sign next to x", "Actual glyph distinction requires a rendered-face check.")
         for (a, left), (b, right) in combinations(zip(items, numerals), 2):
             lhs, rhs = [v for _, v in left], [v for _, v in right]
             same_stem = a["shape"] == b["shape"] and stem(a) == stem(b)
-            near = same_stem and len(lhs) == len(rhs) >= 2 and sum(x != y for x, y in zip(lhs, rhs)) <= 1
+            changed = sum(x != y for x, y in zip(lhs, rhs))
+            near = len(lhs) == len(rhs) >= 2 and (changed == 1 or (same_stem and changed == 0))
             if a["prompt"] == b["prompt"] or near:
                 finding("R1", page, "same or one changed quantity", [a["prompt"], b["prompt"]], None,
-                        f"Questions {a['number']} and {b['number']} repeat a prompt or have the same stem with at most one quantity changed.")
+                        f"Questions {a['number']} and {b['number']} repeat a prompt, share all numbers but one, or repeat a stem with equivalent numbers.")
         for value, tokens in repeated.items():
             if len(tokens) > 1:
                 finding("R1", page, "equivalent numeric spelling", sorted(tokens), None, f"The same value {value} repeats in different forms.")
@@ -365,17 +399,27 @@ def report_for(atlas, approvals, ladder, evidence):
             if n > 1:
                 finding("R1", page, "duplicate story template", template, None, f"This side repeats the same template {n} times.")
         slot_columns = collections.defaultdict(int)
+        left_edges = set()
         for item in items:
             if item.get("slot"):
                 slot_columns[round(item["slot"]["y"], 2)] += 1
+                left_edges.add(round(item["slot"]["x"], 2))
+        if len(left_edges) > 1:
+            finding("R6", page, "more than one question column", sorted(left_edges), "One left question column",
+                    "Question rows must start on one rail.")
         if len(set(slot_columns.values())) > 1 and any(n == 1 for n in slot_columns.values()):
             finding("R6", page, "mixed layout", dict(slot_columns), None, "The side mixes single rows and a grid.")
         if page["instruction"] == PLACEHOLDER and not page.get("note"):
             finding("R7", page, "missing next directions", PLACEHOLDER, None, "The instruction refers to further directions without a note.")
         expected_tasks = {TASKS[item["shape"]] for item in items if item["shape"] in TASKS}
         stated = next((task for task in ("expand", "factor", "solve") if page["instruction"].lower().startswith(task)), None)
-        if stated and expected_tasks and stated not in expected_tasks:
+        expand_before_eliminate = stated == "expand" and expected_tasks == {"solve"} and re.search(r"\beliminat", page["instruction"], re.I)
+        if stated and expected_tasks and stated not in expected_tasks and not expand_before_eliminate:
             finding("R7", page, "instruction contradicts task", page["instruction"], sorted(expected_tasks), "The direction must describe the actual work.")
+        for line in [page["instruction"], *solution, *page.get("note", [])]:
+            if HYPHEN_MINUS.search(line):
+                finding("R7", page, "hyphen as minus outside a question", line, line.replace("-", "−"),
+                        "The instructions and worked examples must use the same minus glyph as practice.")
         proof = face_evidence.get(f"{region}:{number}", {})
         for rule, required in {
             "R2": ("skillMatchesLadder", "everyNewSkillHasFixedSolution"),

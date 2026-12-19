@@ -135,8 +135,11 @@ export function printedMathPages(pages: readonly PageModel[]): PageModel[] {
     const regions = page.regions.map(region => {
       if (region.role !== "question" && region.role !== "example") return region;
       const ink = region.ink.map(source => {
-        const mark = page.printSymbols && source.kind === "text" && (source.role === PRINTED_ROLES.tokens || region.role === "example")
-          ? { ...source, text: printMinus(source.text) } : source;
+        const mark = !page.printSymbols ? source
+          : source.kind === "text" ? { ...source, text: printMinus(source.text) }
+          : source.kind === "flow" ? { ...source, tokens: source.tokens.map(token => token.notation ? token
+            : { ...token, pieces: token.pieces.map(printMinus) }) }
+          : source;
         if (page.printSymbols && mark.kind === "text" && region.role === "question" && /×\s*x\b|\bx\s*×/.test(mark.text)) {
           const notation = printedExpression(mark.text);
           if (notation) return { kind: "math" as const, role: mark.role, align: mark.align, rect: mark.rect, notation };

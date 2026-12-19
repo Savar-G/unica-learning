@@ -2,12 +2,13 @@ import { expect, it } from "vitest";
 import { checkPdf } from "../checks/pdf";
 import { readPdf } from "../checks/pdf-file";
 import { placeTexts } from "../checks/texts";
-import type { Ink, PageModel } from "../contract";
+import { tokenText, wordToken, type Ink, type PageModel } from "../contract";
 import { openRenderer } from "../render/typst";
 import { pagesPdf } from "../testing/fake-pdf";
 import { reportedTexts } from "../testing/fake-typesetter";
 import { goodPages } from "../testing/sample";
 import { skipTypstTests, testAssets } from "../testing/typst";
+import { PRINTED_ROLES } from "../type-roles";
 import { printedMathPages } from "./printed-maths";
 
 function pageWith(text: string): PageModel {
@@ -39,6 +40,21 @@ it("keeps the variable outside its fractional coefficient", () => {
       ] } },
     },
   });
+});
+
+it("prints true minus signs in symbolic sentences and story flows", () => {
+  const original = pageWith("At x = -5, simplify 3x^2 - 3x.");
+  const sample = original.regions[0];
+  const story = "A cube-shaped box has a change of -5 g.";
+  const question = { ...sample, role: "question" as const, ink: [{
+    kind: "flow" as const, role: PRINTED_ROLES.story, rect: sample.rect, tokens: story.split(" ").map(wordToken),
+  }] };
+  const [page] = printedMathPages([{ ...original, printSymbols: true, regions: [sample, question] }]);
+  const joined = page.regions.map(region => region.ink.map(ink => ink.kind === "flow"
+    ? ink.tokens.map(tokenText).join(" ") : ink.kind === "text" ? ink.text : "").join(""));
+  expect(joined[0]).toContain("−5");
+  expect(joined[0]).toContain(" − 3x");
+  expect(joined[1]).toBe("A cube-shaped box has a change of −5 g.");
 });
 
 it.skipIf(skipTypstTests(process.env.WORKBOOK_V2_REQUIRE_TYPST === "1"))("prints textbook powers and roots from legacy working", async () => {

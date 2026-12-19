@@ -61,6 +61,19 @@ class RulingTests(unittest.TestCase):
         self.assertNotIn("decimalPlaces", limits(item("1.2345 + 2.3"), "Round to thousandths."))
         self.assertIn("repeatingDecimalStory", limits(item("Use 0.333… litres.", shape="word.three-quantities", face_kind="story")))
 
+    def test_story_counts_cover_inputs_and_intermediate_work(self):
+        story = item("There are 2/3 screws in the tray.", shape="word.three-quantities", face_kind="story")
+        story["steps"] = ["Each bin has 1 1/2 pegs.", "Measure 0.25 L of paint.", "There are 3 books."]
+        self.assertEqual(list(gate.bad_story_counts(story)), ["2/3 screws", "1 1/2 pegs"])
+
+    def test_trivial_prompts_include_groups_lcm_and_decimal_parts(self):
+        self.assertEqual([x[0] for x in gate.trivial_inputs(item("1.23 − 0.23"))],
+                         ["decimal minus its decimal part"])
+        self.assertEqual([x[0] for x in gate.trivial_inputs(item("(1/5 + 4/5) × 2"))],
+                         ["group evaluates to a whole"])
+        self.assertEqual([x[0] for x in gate.trivial_inputs(item("LCM(2, 4, 7)", shape="lcm.multiple"))],
+                         ["redundant LCM operand"])
+
     def test_opener_is_bounded_by_solution_inputs(self):
         solution = item("8x + x/5")
         self.assertEqual(gate.opener_comparison([item("8x + x/5")], solution)[2], {})
