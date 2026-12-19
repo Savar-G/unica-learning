@@ -429,7 +429,7 @@ const BASE: readonly PageTemplate[] = [
   brackets("brackets-1x4", 1, 4), brackets("brackets-1x3", 1, 3),
   divisionReview(), fieldsTemplate("places-2x2", 2), fieldsTemplate("places-2x3", 3),
   figuresTemplate("figures-1x4", 4),
-  storiesTemplate("stories-1x3"), storiesTemplate(FRACTION_STORY_TEMPLATE), storiesTemplate(BOOK_STORY_TEMPLATE), storiesTemplate(BOOK_FRACTION_STORY_TEMPLATE), rationalStoriesTemplate(RATIONAL_STORY_TEMPLATE), rationalStoriesTemplate(RATIONAL_STORY_SEVEN_TEMPLATE), rationalStoriesTemplate(EXAMPLE_RATIONAL_STORY),
+  storiesTemplate("stories-1x3"), storiesTemplate(FRACTION_STORY_TEMPLATE), storiesTemplate(BOOK_STORY_TEMPLATE), storiesTemplate(BOOK_FRACTION_STORY_TEMPLATE), rationalStoriesTemplate(RATIONAL_STORY_TEMPLATE), rationalStoriesTemplate(RATIONAL_STORY_SEVEN_TEMPLATE),
   columnsWide2x3, decimalStacks,
 ];
 const baseTemplate = (id: string): PageTemplate => {
@@ -478,7 +478,7 @@ function storyOpener(): PageTemplate<StoryPlace> {
 }
 
 const WITH_EXAMPLES = [
-  ...BASE, withExample({ ...stacks("decimal-stacks-2x3", 5, EXAMPLE_STACK_ROWS), holds: decimalStacks.holds }, "example-decimal-stacks-2x3"), storyPairTemplate(), storyPairTemplate(WORKED_MODEL_STORIES), storyPairTemplate(EXAMPLE_MODEL_STORIES), storyPairTemplate(WORKED_LINKED_CALCULATIONS), storyPairTemplate(FACTORING_GUIDE_TEMPLATE), storyPairTemplate(FACTORING_GUIDE_EXAMPLE),
+  ...BASE, rationalStoriesTemplate(EXAMPLE_RATIONAL_STORY), withExample({ ...stacks("decimal-stacks-2x3", 5, EXAMPLE_STACK_ROWS), holds: decimalStacks.holds }, "example-decimal-stacks-2x3"), storyPairTemplate(), storyPairTemplate(WORKED_MODEL_STORIES), storyPairTemplate(EXAMPLE_MODEL_STORIES), storyPairTemplate(WORKED_LINKED_CALCULATIONS), storyPairTemplate(FACTORING_GUIDE_TEMPLATE), storyPairTemplate(FACTORING_GUIDE_EXAMPLE),
   systemTemplate(), systemTemplate(SYSTEM_REVIEW), systemTemplate(SYSTEM_EXAMPLE),
   algebraBracketTemplate(), linearWorkingTemplate(POLYNOMIAL_EXAMPLE), linearWorkingTemplate(LINEAR_EQUATION_EXAMPLE), fullWidthMath(FULL_WIDTH_MATH), fullWidthMath(FULL_WIDTH_WIDE_ANSWER), mixedWorkingTemplate(columnsWide2x3, rewriteLayouts, workingMathTemplate(false)), workingMathTemplate(false), workingMathTemplate(true), workingMathTemplate(false, true), workingMathTemplate(true, true), linearWorkingTemplate(), linearWorkingTemplate(LEFT_WORKED_LINEAR), linearWorkingTemplate(WORKED_POLYNOMIALS), storyOpener(), storiesTemplate(NARROW_ANSWER_STORY_TEMPLATE), storiesTemplate(BOOK_NARROW_STORY_TEMPLATE), ...BOOK_FRACTION_ROWS, ...mixedBookDivisionLayouts(TWO.pitch, endBlankPlace, movedDown), mixedDivisionReview, ...divisionContinuationTemplates(bothSides), ...rewriteLayouts, ...bookMathLayouts(TWO.pitch, endBlankPlace), wideFacts(endBlankPlace), ...LEVEL_3_EXAMPLES];
 const ALL: readonly PageTemplate[] = [

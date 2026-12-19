@@ -96,6 +96,29 @@ describe("fixed rational stories", () => {
     }
   });
 
+  it("reads a decrease from the printed verb and an unsigned magnitude", () => {
+    const draft = structuredClone(snapshot);
+    draft.questions[0].solver.rational = { formula: "a + b", operands: ["-2", "-3"], answer: "signed-fraction" };
+    draft.questions[0].phrasings = [
+      phrasing("start", "A reservoir is at [a] m and falls [magnitude-b] m. What is the new height?"),
+      phrasing("share", "The height is [a] m. It falls [magnitude-b] m. What is the new height?"),
+    ];
+    const plan = planBook({ snapshot: draft, book: practice });
+    if (!plan.ok) throw new Error(plan.problems.join("\n"));
+    const item = plan.items.find(item => item.answer.parts[0].value === "-5")!;
+    const regions = plan.pages.find(page => page.side === item.side)!.regions.filter(region => region.item === item.id);
+    expect(storyAnswerProblem(item, regions)).toBeNull();
+    const changed = structuredClone(regions);
+    const flow = changed.flatMap(region => region.ink).find(ink => ink.kind === "flow")!;
+    const index = flow.tokens.findIndex(token => token.pieces.join("") === "falls");
+    expect(flow.tokens[index + 1].pieces).toEqual(["3"]);
+    flow.tokens[index] = { kind: "word", pieces: ["rises"] };
+    expect(storyAnswerProblem(item, changed)).toMatch(/printed on the page disagree/);
+    draft.questions[0].phrasings[0] = phrasing("start", "A reservoir is at [a] m and rises [magnitude-b] m. What is the new height?");
+    const invalid = validateSnapshot(draft);
+    expect(invalid.ok ? [] : invalid.problems).toEqual(expect.arrayContaining([expect.stringContaining("preceding decrease verb")]));
+  });
+
   it("admits wide signed operands and marks a positive result with an explicit plus", () => {
     const draft = structuredClone(snapshot);
     draft.questions[0].solver.rational = {

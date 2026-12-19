@@ -116,7 +116,7 @@ function rationalStoryProblem(item: BookItem, flow: NonNullable<ReturnType<typeo
   for (const [i, index] of order.entries()) {
     const { token, decreases } = printed[i];
     const text = tokenText(token);
-    const signed = decreases && !text.startsWith("-") ? "-" + text : text;
+    const signed = decreases && operands[index]?.startsWith("-") && !text.startsWith("-") ? "-" + text : text;
     if (!Number.isInteger(index) || index < 0 || index >= operands.length || signed !== operands[index]) return "the rational operands printed on the page disagree with the question";
     read[index] = signed;
   }
