@@ -58,6 +58,10 @@ PageSpeed revealed that the deployed /start redirects to /start/test. The defaul
 
 5. Used Next.js [getImageProps](https://nextjs.org/docs/app/api-reference/components/image#background-css) for the two halves of each workbook sheet at quality 90. The ten sheets totalled 296,486 bytes as AVIF, down from 788,259 as JPEG. Mobile also fetched two original JPEGs for other illustrations. Median scores rose from 86/97 to 94/98. Mobile runs were 94, 94, 79 with median LCP 3.1 s. Desktop ran 98 three times. All 18 checks passed.
 
+6. Reverted horizontal clipping of the mockups. Frame sampling showed a 412 px viewport briefly becoming 1,120 px wide before the reader scales. Clipping fixed that and reduced initial transfers, but changed the mobile LCP candidate from the workbook to the fading headline. All 18 checks passed, yet performance regressed to 77/98 with 6.65 s simulated mobile LCP. The original transient zoom remains.
+
+7. Kept the default Next.js quality of 75 after all 18 checks passed. The ten workbook sheets now total 259,389 bytes, down another 37,097 bytes. Mobile scored 95, 95, 80 with median LCP 2.9 s. Desktop stayed at 98 on all three runs. Both full audits preserved the other categories.
+
 ## Deployed site
 
 These are individual Google PageSpeed Insights runs against the existing deployment on December 19, 2026. The public API returned HTTP 429, so the links open Google's web reports. They used Lighthouse 13.8.0. Google had insufficient CrUX data for field metrics. No changes were deployed.
