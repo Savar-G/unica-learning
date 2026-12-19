@@ -1,9 +1,7 @@
-// The facts of add.column. The shape works column by column; this file takes each carry from the sum of the last digits.
 import type { Step } from "../../contract";
 import { absentMeet, endsOf, inside, meets, zeroAt, zerosMeet, type SumRules } from "../column-facts";
 import { neverLimit, oftenWide, onlyLimit, rangeLimit, step, wholeAnswer, type LimitRule, type Limits, type Printed, type Rows, type ShapeRegistration } from "../shape-registration";
 
-/** The carry into a place, from the digits below it. */
 const carriesInto = (a: number, b: number, place: number): boolean => (a % 10 ** place) + (b % 10 ** place) >= 10 ** place;
 
 interface Facts { columns: number; into: readonly boolean[]; carries: number; chain: boolean; sum: number; zero: boolean }
@@ -18,7 +16,6 @@ function factsOf(a: number, b: number): Facts {
   };
 }
 
-/** The line of each column: the digits, the carry that it adds, the digit of the sum that it writes, its carry. */
 function readSteps(top: string, low: string, { columns, into, sum }: Facts): Step[] {
   const answer = String(sum);
   const lines = [...top].reverse().map((digit, place): Step => {
@@ -35,7 +32,6 @@ function readSteps(top: string, low: string, { columns, into, sum }: Facts): Ste
   return [...lines, step(answer)];
 }
 
-/** One feature for each limit. */
 export function addColumnFeatures(a: number, b: number): Printed["features"] {
   const { columns, into, carries, chain, sum, zero } = factsOf(a, b);
   return {
@@ -84,10 +80,8 @@ const digits = (a: number, b: number) => ({ aDigits: r(a, a), bDigits: r(b, b) }
 const [ONE, TWO, THREE, FOUR]: Limits[] = [1, 2, 3, 4].map((n) => ({ ...WIDE, ...digits(n, n) }));
 const NO_CARRY = { carries: r(0, 0), carryIntoTens: r(0, 0), carryIntoHundreds: r(0, 0), carryIntoThousands: r(0, 0) };
 const SIX: Limits = { ...TWO, a: r(21, 22), b: r(14, 16) };
-/** The questions with one lower number, by their top numbers. */
 const plus = (b: number, tops: string): Rows[] => tops.split(" ").map((top) => [top, `+${b}`]);
 const q = (text: string): Rows => text.split(" ");
-/** 1 digit by 1 digit, 2 digits by 1 digit, and 2 digits by 2 digits for the tops 45 and 50. */
 const LISTED: Rows[] = Array.from({ length: 99 }, (_, i) => i + 1).flatMap((a) =>
   Array.from({ length: a < 10 ? 9 : 99 }, (_, i) => i + 1).filter((b) => b < 10 || a === 45 || a === 50).map((b): Rows => [String(a), `+${b}`]));
 

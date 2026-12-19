@@ -11,7 +11,6 @@ const PAGE = {
 };
 export const metadata = pageMetadata(PAGE);
 
-// The contact page (D-130, round r25 option 2A). The FAQ header links here.
 export default function Contact() {
   return (
     <SupportPage label="Contact" title="Get in touch.">

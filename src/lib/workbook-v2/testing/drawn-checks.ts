@@ -1,4 +1,3 @@
-// The checks of a drawing with the texts of one report, for tests that look at one check.
 import { checkFit as fit } from "../checks/fit";
 import { checkPdf as pdf } from "../checks/pdf";
 import { checkPlaces as places } from "../checks/place-value";

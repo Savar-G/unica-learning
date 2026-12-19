@@ -1,10 +1,7 @@
 import { LETTERED_CSS } from "@/lib/workbook-lettered-choices";
-// The workbook templates' style sheet (see src/lib/workbook-template.ts). Split out so the template keeps to its line limit.
 
-/** Writing lines: the first at least 36 px under its prompt, the next at least 34 px under it (DESIGN.md section 4). */
 export const LINE_FIRST = 36;
 export const LINE_NEXT = 34;
-/** The smallest work box: the inline Mixed set box. */
 export const WORK_MIN = 64;
 
 export const CSS = `

@@ -19,7 +19,6 @@ const OFF = (
     <p className="lead">We will not send you more reminders or emails about our plans. Your child&apos;s report stays in your account, and when your child finishes a test, you still get the report by email.</p>
   </>
 );
-// The weekly Maya email's own link (#332; the retired daily email's links too) turns off only that email.
 const MAYA_OFF = (
   <>
     <h1>Maya emails are off.</h1>
@@ -32,7 +31,6 @@ const MAYA_FAILED = (
     <p className="lead">Something went wrong on our side. Try the link again later, or reply to any of our emails and we will turn them off.</p>
   </>
 );
-// The monthly summary email's own link (#563) turns off only that email.
 const MONTHLY_OFF = (
   <>
     <h1>Monthly summary emails are off.</h1>
@@ -52,10 +50,6 @@ const FAILED = (
   </>
 );
 
-// The page a reminder's unsubscribe link opens (#73, CASL). The link in a sent email must
-// keep working for 60 days. No sign-in: the token in the link stands for the parent. Opening the page turns reminders
-// off (one click). #80: the report email links here too; its token stops the same emails. The report email for a
-// finished test still goes (without the plan offer), and the report stays in the account.
 export default async function UnsubscribePage({ searchParams }: PageProps<"/unsubscribe">) {
   await connection();
   const { t } = await searchParams;

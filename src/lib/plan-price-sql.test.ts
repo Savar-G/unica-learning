@@ -3,10 +3,6 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { ADDITIONAL_CHILD_PRICE, PLANS } from "@/lib/site";
 
-// The plan prices live twice: in src/lib/site.ts (dollars) and as cents literals in the family plan SQL functions, which
-// cap a charge at the price. A price change in TypeScript alone would be capped by the database with no error.
-// IF THIS TEST FAILS: change the price in BOTH places. Write a new additive migration that replaces the family plan
-// functions with the new cents, and update FILES to the migrations that now hold the live definitions.
 const FILES = [
   "20261109032547_family_plan_pricing.sql",
   "20261109041204_family_plan_history_admission.sql",

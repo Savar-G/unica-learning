@@ -1,8 +1,3 @@
-// One workbook as data in the admin area (#299): D-315: a header with the child, the book number and this book's place
-// on Production's stage track; the print and ship steps (the anchors #print-and-ship and #workbook-delivery, which
-// Production links to); the pages as thumbnails with the measured question boxes drawn over them; each page's
-// question packages (format and answer keys, whether code checked it, worked steps, skill, wrong answers, easier
-// example) in a closed section; the audit log closed. A server component; the action buttons are client parts.
 import Link from "next/link";
 import type { ReactNode } from "react";
 import type { WorkbookDetail } from "@/lib/admin-store";
@@ -33,14 +28,12 @@ export const WorkbookStatusChip = ({ status }: { status: WorkbookStatus }) => <C
 
 export const pageTitle = (p: Pick<WorkbookPage, "number" | "dayLabel" | "type">) => [`Page ${p.number}`, p.dayLabel, p.type].filter(Boolean).join(" · ");
 
-/** The page image with each question's box over it, numbered as on the page. */
 function PageImage({ page, url, workbookId, printed }: { page: WorkbookPage; url: string | undefined; workbookId: string; printed: boolean }) {
   if (!page.image) return <p className="adm-empty">This page has no image.</p>;
   const { width, height } = page.image;
   const pct = (n: number, of: number) => `${(n / of) * 100}%`;
   return (
     <figure className="adm-wb-page" style={{ aspectRatio: `${width} / ${height}` }}>
-      {/* A private, short-lived URL: not for the image optimizer, which would cache it. */}
       {/* eslint-disable-next-line @next/next/no-img-element */}
       {url ? <img src={url} alt={`${pageTitle(page)}, as printed`} /> : <figcaption className="adm-empty">The page image did not load.</figcaption>}
       {page.questions.map((q) => (
@@ -55,7 +48,6 @@ function PageImage({ page, url, workbookId, printed }: { page: WorkbookPage; url
   );
 }
 
-/** What code says about a found question: checked, or not checked by code and why (#362). */
 function CheckCell({ p }: { p: QuestionPackage }): ReactNode {
   const check = checkQuestionPackage(p);
   if (check.ok) return <Chip tone="ok">Checked by code</Chip>;
@@ -65,14 +57,12 @@ function CheckCell({ p }: { p: QuestionPackage }): ReactNode {
   </>;
 }
 
-/** A region's answer key; work boxes, writing lines and pictures are never scored. */
 function regionKey(r: AnswerRegion): string {
   if (r.kind === "box") return r.answer ? valueText(r.answer) : "no key";
   if (r.kind === "choice") return `${r.answer ?? "no key"} (${r.mark} one of ${r.choices.join(", ")})`;
   return "not scored";
 }
 
-/** A region's plain name: its printed label, else what it is; never an internal id. */
 function regionName(r: AnswerRegion): string {
   if (r.label) return r.label;
   if (r.kind === "box") return "Answer box";
@@ -82,8 +72,6 @@ function regionName(r: AnswerRegion): string {
 
 const BC = curriculumFor("bc");
 
-/** A package's skills by their plain names from the BC skill map ("Recall addition facts to 20"), else the standard's
- * text; the codes go in the tooltip only. */
 function SkillCell({ skill }: { skill: QuestionPackage["skill"] }): ReactNode {
   const names = skill.skills.map((id) => BC?.skill(id)?.text).filter((t): t is string => !!t);
   const unit = BC?.unit(skill.standard)?.text;
@@ -93,7 +81,6 @@ function SkillCell({ skill }: { skill: QuestionPackage["skill"] }): ReactNode {
 
 const formatText = (f: string) => f.replace(/-/g, " ").replace(/^./, (c) => c.toUpperCase());
 
-/** The answer key: each region of the item, or for a package with no item, its answer and accepted forms. */
 function AnswerCell({ p }: { p: QuestionPackage }): ReactNode {
   const accepted = p.answer && p.answer.accepted.length > 0 && <span className="adm-sub">also {p.answer.accepted.map(valueText).join(", ")}</span>;
   if (!p.item) return <>{p.answer && valueText(p.answer.value)}{accepted}</>;
@@ -105,7 +92,6 @@ function AnswerCell({ p }: { p: QuestionPackage }): ReactNode {
   </>;
 }
 
-/** A package's cells in the question tables; `check` replaces the code check cell (a draft shows the generator's verdict). */
 export function PackageCells({ p, check }: { p: QuestionPackage; check?: ReactNode }): ReactNode {
   const item = packageItem(p);
   const marking = item.scorable ? "scorable" : item.parentChecked ? "a parent checks it" : "not scored";
@@ -136,7 +122,6 @@ function QuestionRow({ q }: { q: WorkbookQuestion }) {
   );
 }
 
-/** "1 Nov 2026, 10:04 by savar@..." from the status's time and its audit entry; "Not yet" before it. */
 function doneText(at: string | null, action: string, audit: WorkbookDetail["audit"]): string {
   if (!at) return "Not yet";
   const by = [...audit].reverse().find((e) => e.action === action)?.actor_email;
@@ -146,7 +131,6 @@ function doneText(at: string | null, action: string, audit: WorkbookDetail["audi
 const ICON_OK = <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5" /></svg>;
 const STEP_WORD: Record<StepState, string> = { done: "Done", now: "To do now", later: "Later" };
 
-/** This book's place on Production's stage track: the stages before it done, its own marked. */
 export function BookStageTrack({ stage }: { stage: Stage }) {
   const track = stageTrack(stage);
   return <ol className="bk-track" aria-label={`Stage: ${STAGE_TEXT[stage]}`}>
@@ -157,7 +141,6 @@ export function BookStageTrack({ stage }: { stage: Stage }) {
   </ol>;
 }
 
-/** One print and ship step: its number or a check mark, its title and state, and its action. */
 function Step({ state, n, title, children }: { state: StepState; n: number; title: ReactNode; children?: ReactNode }) {
   return <li className={`bk-step is-${state}`} aria-current={state === "now" ? "step" : undefined}>
     <span className="bk-node" aria-hidden="true">{state === "done" ? ICON_OK : n}</span>
@@ -168,16 +151,9 @@ function Step({ state, n, title, children }: { state: StepState; n: number; titl
   </li>;
 }
 
-/**
- * #314: print and ship, as steps. Approve (on the draft's page), then download the PDF for the print partner and "Mark
- * printed" (approved), then "Mark shipped" (printed), then confirm the delivery (shipped). The child's first shipped
- * workbook leads to "Workbook delivered: start plan" (D-140); no plan starts here.
- * UNI-408: a v2 book has no run, so its draft is approved here ("Approve for print"), after checking its PDF. A family
- * switched off the v2 group (`v2Family` false) cannot approve it: the step says why instead of offering the button.
- */
 export function PrintAndShip({ detail, generator = "v1", child = "Child", v2Family = true }: { detail: WorkbookDetail; generator?: Generator; child?: string; v2Family?: boolean }) {
   const { workbook: w, audit } = detail;
-  if (w.status === "voided") return null; // UNI-407: a voided book shows VoidedNotice instead.
+  if (w.status === "voided") return null;
   const steps = printSteps(w.status, !!detail.delivery);
   const state = (k: PrintStep) => steps.find((s) => s.step === k)!.state;
   const v2Draft = generator === "v2" && w.status === "draft" && !detail.runId && !!w.pdfPath;
@@ -219,7 +195,6 @@ export function PrintAndShip({ detail, generator = "v1", child = "Child", v2Fami
   </section>;
 }
 
-/** A page as a thumbnail: its image with the question boxes, its title and its question count. */
 function PageThumb({ page, url, workbookId, printed }: { page: WorkbookPage; url: string | undefined; workbookId: string; printed: boolean }) {
   return <li className="bk-thumb">
     <PageImage page={page} url={url} workbookId={workbookId} printed={printed} />
@@ -231,7 +206,6 @@ function PageThumb({ page, url, workbookId, printed }: { page: WorkbookPage; url
   </li>;
 }
 
-/** UNI-407: a voided book in place of its print and ship steps: when, by whom and why. */
 function VoidedNotice({ entry }: { entry: WorkbookDetail["audit"][number] | null }) {
   const reason = typeof entry?.detail.reason === "string" ? entry.detail.reason : null;
   return <section className="bk-ship" aria-labelledby="bk-voided">

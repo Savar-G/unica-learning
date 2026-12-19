@@ -1,4 +1,3 @@
-// Standalone disposable PostgreSQL. No hosted URL, environment file or private input is read.
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -74,7 +73,6 @@ let started = false, stage = 'setup';
       await assert.rejects(batch(f,[{...f.rows[0],api_key_label:label}]));
     }
     await batch(f,[f.rows[3]]); await batch(f,[f.rows[3]]);
-    // The first new row must roll back when a later row conflicts in the same transaction.
     await assert.rejects(batch(f,[f.rows[0],{...f.rows[3],cost_total_text:'1'}]));
     assert.equal(await rowCount(f),1);
     stage = 'hidden incomplete export';
@@ -114,9 +112,7 @@ let started = false, stage = 'setup';
     assert.equal(view.selected.ownership.reduce((s,r) => s+r.rows,0),4);
     assert.equal(view.selected.known_cost_usd,f.manifest.known_cost_usd);
     stage = 'canonical richer receipt still writable';
-    // Imports and reads must preserve the nonzero existing canonical subtotal before any new webhook receipt.
     assert.deepEqual(await oldTotals(),before);
-    // A later webhook supplies model, event time, key identity and cost components. The CSV did not reserve this identity.
     const receipt = {workspace_id:f.manifest.workspace_id,generation_id:f.rows[0].generation_id,occurred_at:'2026-11-16T12:00:00Z',model:'test/richer-model',api_key_id:'synthetic-key-id',cost_usd:0.12,input_cost_usd:0.05,output_cost_usd:0.07,input_tokens:42,output_tokens:17};
     await service('ingest_openrouter_provider_receipts',[JSON.stringify([receipt])]);
     await service('ingest_openrouter_provider_receipts',[JSON.stringify([receipt])]);

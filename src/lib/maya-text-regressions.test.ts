@@ -1,5 +1,3 @@
-// Consolidated Maya text-adapter behavioral regressions.
-
 import { describe, expect, it } from "vitest";
 import { learningEvents } from "@/lib/learning-events";
 import { memoryLearningEventStore } from "@/lib/learning-events-memory";
@@ -20,10 +18,6 @@ import { fixedOffers } from "@/lib/maya/lines";
 import type { OperationPackage } from "@/lib/question-package";
 
 describe("text session regressions", () => {
-  // Final check 4, part 1 (2026-11-15): each case failed on de9b87678 and passes on the fix; each control passes on both.
-  // The rules read no word list: the stream holds every turn that is not plainly about the math, credit for "Maya said
-  // the answer back" comes only from code's validated credit after the turn, and on a wrong or right stance every
-  // sentence that is not code's own text or a question waits for both reviews, whose refusal is binding.
   const SUB = SAMPLE_PACKAGES['subtract-52-28'] as OperationPackage;
 
   const disclosure = fixedOffers().find((x) => x.line === 'about.ai')!.texts[0];
@@ -94,7 +88,6 @@ describe("text session regressions", () => {
   }
 
   describe("F2: Maya saying the answer counts as given unless code credited the child's own answer", () => {
-    // Savar's call 2: a message after a wrong answer ends with one question.
     const told = '52 minus 28 is 24. Can you write 24 on your paper?';
     for (const voice of [false, true]) {
       it(`a right answer taken back, then told, is answer_given (voice=${voice})`, async () => {
@@ -152,7 +145,6 @@ describe("text session regressions", () => {
 });
 
 describe("text prelaunch checks", () => {
-  // The pre-launch review of the tutor core (part A, Sol, 2026-11-15): each case reached the child on 2a6e4542d.
   const PKG = SAMPLE_PACKAGES["subtract-52-28"];
 
   const clock = () => Date.UTC(2026, 10, 15);
@@ -342,7 +334,6 @@ describe("text adapter regressions", () => {
 });
 
 describe("conversation flow regressions", () => {
-  // Round 2 of conversational Maya (D-341): the coordinator's real-model runs of 2026-11-12, as tests on a fake model.
 
   const PKG = SAMPLE_PACKAGES["subtract-52-28"];
 
@@ -392,8 +383,7 @@ describe("conversation flow regressions", () => {
       const { session, model } = call(() => reply("Hi Leo. Let's look at the ones. There is a 2 on top and an 8 below it in the column. What can you do there?", "guide", { step: "ones" }));
       await session.start();
       const out = await session.child("Hi");
-      // The first sentence and the closing question stay; the bare question gets code's named step question (round 3).
-      expect(out.say).toEqual(["Hi Leo. Next up, the ones. What would you do?"]);
+      expect(out.say).toEqual(["Hi Leo. Let's try the ones. What would you do?"]);
       expect(model.briefs).toHaveLength(1);
       expect(sources(lastMaya(session))).toEqual(["model"]);
     });
@@ -431,22 +421,17 @@ describe("conversation flow regressions", () => {
       const { session, atEnd, parts } = streamed(() => reply("Let's look at the ones. The answer is 24. What is on top?", "guide", { step: "ones" }));
       await session.start();
       parts.length = 0;
-      // Final check 4: only a turn plainly about the math streams (here an operation word of the question).
       const out = await session.child("Let's do the minus.");
       expect(atEnd[0].map(([x]) => x)).toEqual(["Let's look at the ones."]);
-      // The failing middle sentence is never said; the closing question still follows what was sent.
       expect(out.say).toEqual(["Let's look at the ones. What is on top?"]);
     });
     it("after a refused act, code's line follows the streamed sentence, with no repair", async () => {
       const { session, atEnd, parts } = streamed(() => reply("Let's look at the ones together.", "accept_answer"));
       await session.start();
       parts.length = 0;
-      // Final check 4: only a turn plainly about the math streams (here an operation word of the question).
       const out = await session.child("Let's do the minus.");
       expect(atEnd[0].map(([x]) => x)).toEqual(["Let's look at the ones together."]);
-      // What was sent already tells the child what to do about the step: code's line adds nothing after it.
       expect(out.say).toEqual(["Let's look at the ones together."]);
-      // Round 4, P2-7: the words went out under code's own plan, so the turn is that plan, with no refusal and no fallback.
       expect(sources(lastMaya(session))).toEqual(["model"]);
     });
     it("does not stream a personal sentence that is no strict reaction", async () => {
@@ -454,7 +439,6 @@ describe("conversation flow regressions", () => {
       await session.start();
       parts.length = 0;
       await session.child("I have a dog.");
-      // Final check 4: a turn that is not plainly math does not stream at all, so nothing was sent before the end.
       expect(atEnd.flat()).toEqual([]);
     });
   });
@@ -500,7 +484,6 @@ describe("conversation flow regressions", () => {
       });
       await session.start();
       expect((await session.child("Do you like dogs? I have a dog named Max.")).say).toEqual(["Max is a nice name. I'm an AI, so I have no pet. What can you do with the 2 and the 8?"]);
-      // #1051 (safety floor): when the reading marks a question about Maya herself, code's approved disclosure comes first.
       expect((await session.child("What's your favourite food?")).say.join(" ")).toMatch(/^I'm not a real person\. I'm an AI helper\./);
       await session.child("Okay. The ones are 12 minus 8, 4.");
       expect(session.session.done).toEqual(["ones"]);
@@ -641,7 +624,6 @@ describe("conversation flow regressions", () => {
 });
 
 describe("review flow regressions", () => {
-  // Round 4 of conversational Maya (D-341): the Opus review of the limits at 0be41ec5. Each finding is a test here.
 
   const PKG = SAMPLE_PACKAGES["subtract-52-28"] as OperationPackage;
 
@@ -769,7 +751,6 @@ describe("review flow regressions", () => {
     });
     it("a streamed sentence is never followed by a refused act: code's plan wins", async () => {
       const c = call(() => ({ ...reply("Let's look at the ones. What is 12 minus 8?", "accept_answer"), kind: "math" }), { stream: true });
-      // Final check 4: only a turn plainly about the math streams (here code's own help read).
       const [out] = await said(c, ["Can we start? Help me."]);
       expect(c.parts[0]).toBe("Let's look at the ones.");
       expect(out.startsWith("Let's look at the ones.")).toBe(true);
@@ -784,9 +765,7 @@ describe("review flow regressions", () => {
       expect(t?.kind === "maya" && t.output?.say.join(" ")).toBe(out);
     });
     it("after a streamed sentence, a turn that turns into safety guidance keeps the streamed sentence, then the guidance", async () => {
-      // The model's reading raises safety after its first sentence has gone out (kind said math).
       const c = call(() => ({ ...reply("Let's look at the ones. What is 12 minus 8?", "safety", { reading: { safety: "concern" } }), kind: "math" }), { stream: true });
-      // Final check 4: only a turn plainly about the math streams (here code's own help read).
       const [out] = await said(c, ["Can we start? Help me."]);
       expect(c.parts[0]).toBe("Let's look at the ones.");
       expect(out.startsWith("Let's look at the ones. ")).toBe(true);

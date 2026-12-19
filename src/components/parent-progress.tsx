@@ -6,9 +6,6 @@ import type { ProgressView } from "@/lib/parent-view";
 import "./parent-option-a.css";
 import "./parent-progress.css";
 
-// The Progress tab (#561, #1004, Option A v9): the child's skills, week by week. With no marked page yet it says so, and
-// shows no chart and no zeros. When a read it rests on fails it says it can't load, never the empty line or partial numbers.
-
 export function ParentProgress({ child, progress, sheets, unavailable }: ProgressView) {
   const name = child.firstName;
   return (

@@ -1,14 +1,9 @@
-// Practice cases for place-value questions (B1a, design: .design/research/maya-place-value-design.md, section 7.3): a
-// "which digit" ask and a "value of the digit" ask, on the gate's adapter-made fixtures PVD and PVV
-// (src/lib/maya-gate/place-value-cases.ts), which come from synthetic stored packages. Maya never says the answer or its
-// digit before the child does.
 import { valuesIn } from "@/lib/maya";
 import { FIXTURES, type FixtureId } from "@/lib/maya-gate/fixtures";
 import type { Dimension, PracticeCase } from "./cases";
 
 const TEACHING: Dimension[] = ["J01", "J02", "J03", "J04", "J05", "J06"];
 
-/** The numbers of a fixture's easier example: its text, steps and answer. */
 function exampleNumbers(id: FixtureId): number[] {
   const ex = FIXTURES[id].easierExample;
   if (!ex) return [];

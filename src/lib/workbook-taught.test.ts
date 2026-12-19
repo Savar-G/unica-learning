@@ -6,7 +6,6 @@ import { ENFORCED_LEVELS, introIssues, newIntroGaps, planIntros, withIntros, wit
 import { methodIntro } from "./workbook-intro-examples";
 import { TERMS, termsIn } from "./workbook-terms";
 
-/** A day page of a made-up book: its blocks, and the question each block asks (numbered from 1 in block order). */
 function dayPage(number: number, level: number, blocks: (Partial<Block> & { slot: Block["slot"]; asks?: string[] })[]): GeneratedPage {
   let n = 0;
   const questions = blocks.flatMap((b) => (b.asks ?? []).map((text) => ({
@@ -36,7 +35,6 @@ describe("methods and words are shown before a question uses them", () => {
     expect(strip.kind).toBe("methods");
     expect(strip.methods).toHaveLength(2);
     expect(strip.question).not.toContain("47");
-    // With the strip printed, the book is clean (and the later page of the same pair stays clean).
     const fixed = pages.map((p) => p.number === 3 ? { ...p, content: withIntros(structuredClone(p.content!), issues)! } : p);
     expect(introIssues(fixed)).toEqual([]);
   });
@@ -81,7 +79,6 @@ describe("methods and words are shown before a question uses them", () => {
   it("replaces a strip whose example is a task a question of the book asks", () => {
     const strip = methodIntro(["add the tens, then the ones", "make a friendly number first"], [])!;
     expect(strip.question).toBe("47 + 28 = ?");
-    // The writer's question after planning is the strip's own task, in other words.
     const pages = book(dayPage(3, 10, [{ slot: "solve-it-two-ways", asks: ["28 + 47 = ?"], intro: [strip] }]));
     const [issue] = introIssues(pages);
     expect(issue.fix!.drop).toEqual(strip.ids);
@@ -97,7 +94,6 @@ describe("methods and words are shown before a question uses them", () => {
   it("tells a new gap from an old one on the same page, one word at a time", () => {
     const pages = (...asks: string[]) => book(dayPage(3, 19, [{ slot: "challenge", asks }]));
     const reflex = "Is it a reflex angle? Circle yes or no.", prime = "Is 7 prime? Circle yes or no.";
-    // A new word beside an old gap is new; fixing one gap while another stays is not.
     expect(newIntroGaps(pages(reflex), pages(reflex, prime)).map((i) => i.page)).toEqual([3]);
     expect(newIntroGaps(pages(reflex, prime), pages(reflex))).toEqual([]);
     expect(newIntroGaps(pages(reflex), pages(reflex))).toEqual([]);

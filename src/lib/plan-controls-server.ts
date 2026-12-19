@@ -34,7 +34,6 @@ function readQuote(value: unknown): PauseQuote {
   const q = record(value);
   if (q.kind !== "trial" && q.kind !== "paid") throw new Error("Pause kind unreadable");
   const location = q.location == null ? null : record(q.location);
-  // A quote stored before UNI-361 has no country or subdivision; keep it exactly as stored so its token is unchanged.
   return { ...(location ? { location: { timeZone: nullable(location.timeZone), postal: nullable(location.postal), province: nullable(location.province),
     ...(Object.hasOwn(location, "country") ? { country: nullable(location.country) } : {}),
     ...(Object.hasOwn(location, "subdivision") ? { subdivision: nullable(location.subdivision) } : {}) } } : {}), weeks: num(q.weeks), year: num(q.year), used: num(q.used), subscription: str(q.subscription), kind: q.kind,
@@ -60,11 +59,9 @@ export function supabasePauses(db: SupabaseClient<Database>, client: NonNullable
         const ctx = await planControlContext(db, parent, card);
         if (!ctx) return null;
         const family = record(ctx.family), b = ctx.book == null ? null : record(ctx.book);
-        // The same oldest-child region as public._maya_family_window, so the quoted day matches admit_plan_pause (UNI-361).
         const zone = familyZone({ timeZone: nullable(family.timeZone), postal: nullable(family.postal), country: nullable(ctx.country), subdivision: nullable(ctx.subdivision), province: nullable(ctx.province) });
         const pauses = array(ctx.pauses).map(record), year = +localDay(now, zone).slice(0, 4);
         const pending = pauses.find(p => p.state === "open");
-        // country and subdivision tell admit_plan_pause to judge this quote by the region window (UNI-361).
         return { location: { timeZone: nullable(family.timeZone), postal: nullable(family.postal), province: nullable(ctx.province), country: nullable(ctx.country), subdivision: nullable(ctx.subdivision) }, ...(pending ? { pending: { token: str(pending.token), weeks: num(pending.weeks) } } : {}), zone, book: b ? { id: str(b.id), number: num(b.number), shippedAt: str(b.shippedAt), deliveredAt: nullable(b.deliveredAt) } : null,
           firstDelivered: ctx.firstDelivered === true,
           used: pauses.filter(p => p.year === year).reduce((n, p) => n + num(p.weeks), 0),
@@ -99,14 +96,12 @@ export async function finishControl(db: SupabaseClient<Database>, id: string, st
   if (error) throw new Error(`plan control finish: ${error.message}`);
 }
 
-/** Server-only terms. The browser sends only the row and the opaque confirmation token. */
 export async function restartFamilyPlan(parent: string, card: string, token?: string) {
   const db = adminClient();
   if (!db) return { ok: false as const, error: "unavailable" };
   const { data, error } = await db.from("card_setups").select("id,child_id,stripe_customer_id,card_saved_at,price,plan").eq("id", card).eq("parent_id", parent).maybeSingle();
   if (error) throw new Error(`restart owner: ${error.message}`);
   if (!data?.stripe_customer_id || !data.card_saved_at) return { ok: false as const, error: "not_found" };
-  // UNI-383: lower placements may reconcile an existing hold, but never send another start to Stripe.
   const identity = { id: card, parent, child: data.child_id, customer: data.stripe_customer_id };
   if (await lowerPlacement(db, data.child_id)) {
     await releaseLowerPlacementHold(db, stripe, identity);
@@ -135,8 +130,6 @@ export async function restartFamilyPlan(parent: string, card: string, token?: st
   }
   if (token !== expected) return { ok: false as const, error: "stale" };
   if (context.blocked && !recovering) return { ok: false as const, error: "pending" };
-  // The hold covers the reads before admission. From admission on, the open plan record refuses deletion
-  // until matching-key recovery or a team check closes it.
   const hold = await holdPlanStart(db, parent, card);
   if (hold === "fenced") return { ok: false as const, error: "pending" };
   let releaseHold = true;
@@ -162,7 +155,6 @@ export async function restartFamilyPlan(parent: string, card: string, token?: st
       checkLegacyReportSave: billing.status === "legacy" && !billing.explicit,
     }, undefined, rows, liveReferralStarts(client));
     if (!result.ok) return result;
-    // The plan is running. Open access and check placement independently, with no webhook wait.
     const [access] = await Promise.all([
       openRestartedPlan(db, client, { customer: data.stripe_customer_id, cardSetup: card, generation: result.generation, startedAt }),
       auditStartedPlanPlacement(db, data.child_id, card),
@@ -173,11 +165,6 @@ export async function restartFamilyPlan(parent: string, card: string, token?: st
   }
 }
 
-/**
- * As the admin start route does. The plan has started, so a failed write must not read as a failed restart. After a failed write, the webhook
- * or the daily re-read tries again: the re-read takes a child whose newest plan start is `started` while its row is missing,
- * `not_started` or `ended` (#713, PLAN_START_READ_KINDS in src/lib/plan-state.ts), a few per run, for as long as Stripe answers.
- */
 async function openRestartedPlan(db: SupabaseClient<Database>, client: NonNullable<ReturnType<typeof stripe>>, start: Parameters<typeof applyPlanStart>[0]): Promise<"open" | "pending"> {
   try {
     return await applyPlanStart(start, { store: supabasePlanStore(db), provider: stripePlanProvider(client) }) === "no_match" ? "pending" : "open";
@@ -187,21 +174,14 @@ async function openRestartedPlan(db: SupabaseClient<Database>, client: NonNullab
   }
 }
 
-/** Safe parent-visible facts from the private pause ledger. Never return a provider id or child profile. */
 export async function childPauseMailing(db: SupabaseClient<Database>, parent: string, child: string, number: number): Promise<number> {
   const { data, error } = await db.rpc("plan_mailing_weeks", { p_parent: parent, p_child: child, p_number: number });
   if (error) throw new Error(`pause mailing: ${error.message}`);
   return num(data);
 }
 
-/** The stored plan and the pause quote write the same instant in different forms (`+00:00` and `.000Z`). */
 const sameInstant = (a: string | null, b: string) => a !== null && Number.isFinite(Date.parse(a)) && Date.parse(a) === Date.parse(b);
 
-/**
- * Confirmed pause dates remain visible while the provider's renewal boundary has not moved yet. After an applied Cancel, while
- * the stored plan has not caught up, the plan reads as ending: a free month at its trial end, which a free-month pause moved in
- * Stripe, and a paid plan at its period end, which a paid pause did not move, because Cancel releases the pause schedule first.
- */
 export async function adjustedPlan(db: SupabaseClient<Database>, parent: string, card: string, plan: ParentPlan): Promise<ParentPlan> {
   if (plan.kind !== "paying" && plan.kind !== "free_month") return plan;
   const context = await planControlContext(db, parent, card);
@@ -216,9 +196,6 @@ export async function adjustedPlan(db: SupabaseClient<Database>, parent: string,
     const nextCharge = plan.nextCharge;
     const paused = pauses.find(({ quote }) => quote.kind === "paid" && sameInstant(nextCharge, quote.chargeAt));
     if (!paused) return { kind: "ending", endsOn: nextCharge, free: false };
-    // A pause that has not begun was released by the Cancel, so the plan ends where it would have renewed. A pause that has begun
-    // may have resumed with a later period end the stored plan does not know yet: no date is shown rather than a wrong one.
-    // Allow ten minutes for a slow server clock before treating the pause as not yet begun.
     return Date.parse(paused.quote.previousCharge) > Date.now() + 10 * 60_000 ? { kind: "ending", endsOn: paused.quote.previousCharge, free: false } : { kind: "unknown" };
   }
   if (plan.kind === "paying" && !plan.firstCharge) {

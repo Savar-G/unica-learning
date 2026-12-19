@@ -8,7 +8,6 @@ import type { FormStatus, LevelKey, PageFeatureGap, QuestionForm, ShapeMap, Shap
 
 const MAX_EXAMPLES = 3;
 const LAYOUT = { horizontal: "on one line", vertical: "in columns", bracket: "in a bracket" } as const;
-// The faces of the B2 page contract (src/lib/workbook-v2/contract.ts).
 const FACES = "column, equation, sequence, bracket, fields, figure and story";
 
 interface Verdict { status: FormStatus; shape: string | null; reason: string; tries: ShapeTry[] }
@@ -87,7 +86,6 @@ function pageFeatures(pages: readonly PageRecord[]): PageFeatureGap[] {
   return [...found.values()];
 }
 
-// Every source item of the verified page records of a level (including non-arithmetic items), checked against real B2 shapes and faces.
 export function buildShapeMap(key: LevelKey, pages: readonly PageRecord[]): ShapeMap {
   const forms = new Map<string, QuestionForm>();
   let totalItems = 0;
@@ -128,7 +126,6 @@ export function buildShapeMap(key: LevelKey, pages: readonly PageRecord[]): Shap
   };
 }
 
-// The rules of every map: each source item in one form, and each named shape a real one.
 export function checkShapeMap(map: ShapeMap): string[] {
   const problems: string[] = [];
   const sum = map.forms.reduce((n, f) => n + f.items, 0);

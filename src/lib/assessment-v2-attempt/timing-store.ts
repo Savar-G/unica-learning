@@ -1,20 +1,6 @@
-// How long the Assessment v2 placement test takes, per grade (migration 20261208040000_assessment_v2_timing.sql).
-//   * readGradeTimingSummary: completed attempts per (grade, cohort) from assessment_v2_grade_timing_summary. Active time
-//     is question time without tab-away time plus the facts step; wall time is start to finish. Rushed attempts are left
-//     out and counted. Test families and admins are 'test_account'; everyone else, unclaimed attempts included, is
-//     'real_child'.
-//   * readBenchmarkTimingSummary: manual human timing runs per (grade, level, source) from
-//     assessment_v2_benchmark_timing_summary.
-//   * recordTimingBenchmark: stores one manual run in assessment_v2_timing_benchmarks after checkTimingBenchmark.
-// Every table and view is service-role only: pass a client with the secret key (scripts/assessment-timing.ts). Rows are
-// read as unknown and checked here, so a changed view fails loudly instead of printing wrong numbers. Nothing here reads
-// or stores a name, an email or any family detail: a benchmark holds no free text. measuredBy is a team member's short
-// lowercase handle (STAFF_ID_PATTERN) and runTag an optional lowercase slug naming the run (RUN_TAG_PATTERN); the
-// migration's checks hold the same patterns. CLI problems name the flag or argument position, never the value typed.
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { findUnknownKeysDeep, type AllowedKeyShape } from "@/lib/input-validation";
 
-/** The one method of a Supabase client the timing store uses. The tables are not in the generated types until applied. */
 export type TimingDb = Pick<SupabaseClient, "from">;
 
 export const TIMING_BENCHMARKS_TABLE = "assessment_v2_timing_benchmarks";
@@ -28,7 +14,6 @@ export type TimingDevice = (typeof TIMING_DEVICES)[number];
 export const TIMING_COHORTS = ["real_child", "test_account"] as const;
 export type TimingCohort = (typeof TIMING_COHORTS)[number];
 
-/** The SQL checks, plus app-side bounds that catch a unit slip (seconds typed as minutes) before it is stored. */
 export const TIMING_LIMITS = {
   minGrade: 3,
   maxGrade: 12,
@@ -38,13 +23,10 @@ export const TIMING_LIMITS = {
   futureSkewMs: 5 * 60 * 1000,
 } as const;
 export const LEVEL_ID_PATTERN = /^level-([1-9]|1[0-2])$/;
-/** A team member's handle (savar, cedric): never a full name, an email or free text. Same as the migration's check. */
 export const STAFF_ID_PATTERN = /^[a-z][a-z0-9_-]{1,31}$/;
-/** A slug naming the run (phase1-l3-rows, pilot-computer): never free text. Same as the migration's check. */
 export const RUN_TAG_PATTERN = /^[a-z0-9][a-z0-9_-]{0,47}$/;
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** What a caller gives to record one manual timing run. Times are whole milliseconds; measuredAt is an ISO time. */
 export interface TimingBenchmarkInput {
   grade?: number | null;
   levelId?: string | null;
@@ -64,7 +46,6 @@ const BENCHMARK_INPUT_SHAPE: AllowedKeyShape = {
   attemptId: true, measuredBy: true, runTag: true, measuredAt: true,
 };
 
-/** The row recordTimingBenchmark inserts. measured_at is left out when not given, so the database stamps now(). */
 export interface TimingBenchmarkInsert {
   grade: number | null;
   level_id: string | null;
@@ -86,14 +67,12 @@ const isWhole = (v: unknown): v is number => typeof v === "number" && Number.isS
 const absent = (v: unknown) => v === undefined || v === null;
 const oneOf = <T extends string>(list: readonly T[], v: unknown): v is T => typeof v === "string" && (list as readonly string[]).includes(v);
 
-/** Trimmed and lowercased when it is text that matches `pattern`; null otherwise. Never echoes the value back. */
 function slugOf(value: unknown, pattern: RegExp): string | null {
   if (typeof value !== "string") return null;
   const slug = value.trim().toLowerCase();
   return pattern.test(slug) ? slug : null;
 }
 
-/** Checks one manual timing run against the table's rules and the app-side bounds; gives the row to insert. */
 export function checkTimingBenchmark(raw: unknown, nowMs: number = Date.now()): Checked<TimingBenchmarkInsert> {
   if (!isRecord(raw)) return { ok: false, problems: ["A benchmark must be an object."] };
   const problems = findUnknownKeysDeep(raw, BENCHMARK_INPUT_SHAPE).map((key) => `Unknown field: ${key}.`);
@@ -160,7 +139,6 @@ export function checkTimingBenchmark(raw: unknown, nowMs: number = Date.now()): 
   };
 }
 
-/** A grade summary row: completed, non-rushed attempts of one grade and cohort. Times are whole milliseconds. */
 export interface GradeTimingRow {
   grade: number;
   cohort: TimingCohort;
@@ -178,7 +156,6 @@ export interface GradeTimingRow {
   avgQuestionsAsked: number | null;
 }
 
-/** A benchmark summary row: the manual runs of one (grade, level, source). */
 export interface BenchmarkTimingRow {
   grade: number | null;
   levelId: string | null;
@@ -195,7 +172,6 @@ export interface BenchmarkTimingRow {
 const GRADE_COLUMNS = "grade, cohort, attempt_count, rushed_excluded_count, unclaimed_count, avg_active_ms, median_active_ms, p90_active_ms, avg_wall_ms, median_wall_ms, p90_wall_ms, avg_facts_ms, avg_away_ms, avg_questions_asked";
 const BENCHMARK_COLUMNS = "grade, level_id, source, sample_count, avg_duration_ms, median_duration_ms, p90_duration_ms, avg_active_ms, avg_question_count, latest_measured_at";
 
-/** A view answered with a shape this code does not know. */
 export class TimingShapeError extends Error {
   constructor(where: string, detail: string) {
     super(`${where} answered an unexpected row: ${detail}`);
@@ -203,7 +179,7 @@ export class TimingShapeError extends Error {
   }
 }
 
-/** A Postgres number as PostgREST sends it: a JSON number, or a numeric string. */
+// External (PostgREST / PostgreSQL): can serialize numeric and bigint columns as either JSON numbers or numeric strings.
 function num(row: Record<string, unknown>, key: string, where: string, nullable: boolean): number | null {
   const v = row[key];
   if (v === null && nullable) return null;
@@ -237,7 +213,6 @@ const cohortRank = (c: TimingCohort) => TIMING_COHORTS.indexOf(c);
 const levelNumber = (id: string | null) => (id === null ? Number.POSITIVE_INFINITY : Number(id.slice("level-".length)));
 const nullsLast = (n: number | null) => (n === null ? Number.POSITIVE_INFINITY : n);
 
-/** Checks the grade view's rows; sorted by grade, then real children before test accounts. */
 export function parseGradeTimingRows(data: unknown): GradeTimingRow[] {
   const where = GRADE_TIMING_VIEW;
   return rowsOf(data, where).map((row) => {
@@ -261,7 +236,6 @@ export function parseGradeTimingRows(data: unknown): GradeTimingRow[] {
   }).sort((a, b) => a.grade - b.grade || cohortRank(a.cohort) - cohortRank(b.cohort));
 }
 
-/** Checks the benchmark view's rows; sorted by grade, then level, then source (unset grade or level last). */
 export function parseBenchmarkTimingRows(data: unknown): BenchmarkTimingRow[] {
   const where = BENCHMARK_TIMING_VIEW;
   return rowsOf(data, where).map((row) => {
@@ -305,7 +279,6 @@ export async function readBenchmarkTimingSummary(db: TimingDb): Promise<Benchmar
 
 export type RecordedBenchmark = { ok: true; id: string; row: TimingBenchmarkInsert } | { ok: false; problems: string[] };
 
-/** Checks and stores one manual timing run. A refused check or a refused insert answers its problems; nothing is half-stored. */
 export async function recordTimingBenchmark(db: TimingDb, input: unknown, nowMs: number = Date.now()): Promise<RecordedBenchmark> {
   const checked = checkTimingBenchmark(input, nowMs);
   if (!checked.ok) return checked;
@@ -316,7 +289,6 @@ export async function recordTimingBenchmark(db: TimingDb, input: unknown, nowMs:
   return { ok: true, id, row: checked.value };
 }
 
-/** A duration for people: 45s, 18m 30s, 1h 02m; a dash when there is no value. */
 export function formatDurationMs(value: number | null): string {
   if (value === null || !Number.isFinite(value)) return "-";
   const seconds = Math.max(0, Math.round(value / 1000));
@@ -326,7 +298,6 @@ export function formatDurationMs(value: number | null): string {
   return `${Math.floor(minutes / 60)}h ${String(minutes % 60).padStart(2, "0")}m`;
 }
 
-/** Left-aligned plain-text columns, two spaces apart, with a rule under the header. */
 export function formatTable(header: readonly string[], rows: readonly (readonly string[])[]): string[] {
   const widths = header.map((h, i) => Math.max(h.length, ...rows.map((r) => (r[i] ?? "").length)));
   const line = (cells: readonly string[]) => cells.map((c, i) => c.padEnd(widths[i])).join("  ").trimEnd();
@@ -337,7 +308,6 @@ const trio = (avg: number | null, median: number | null, p90: number | null) =>
   `${formatDurationMs(avg)} / ${formatDurationMs(median)} / ${formatDurationMs(p90)}`;
 const decimal = (n: number | null) => (n === null ? "-" : n.toFixed(1));
 
-/** The grade summary as text lines (avg / median / p90 for active and wall time). */
 export function formatGradeTimingReport(rows: readonly GradeTimingRow[]): string[] {
   if (rows.length === 0) return ["No completed Assessment v2 attempts yet."];
   return formatTable(
@@ -350,7 +320,6 @@ export function formatGradeTimingReport(rows: readonly GradeTimingRow[]): string
   );
 }
 
-/** The benchmark summary as text lines. */
 export function formatBenchmarkReport(rows: readonly BenchmarkTimingRow[]): string[] {
   if (rows.length === 0) return ["No manual timing benchmarks yet. Record one with --record (see --help)."];
   return formatTable(
@@ -363,7 +332,6 @@ export function formatBenchmarkReport(rows: readonly BenchmarkTimingRow[]): stri
   );
 }
 
-/** What `npm run assessment:timing` was asked to do. */
 export type TimingCommand =
   | { mode: "summary" }
   | { mode: "help" }
@@ -373,17 +341,12 @@ export type TimingCommand =
 const RECORD_FLAGS = ["grade", "level", "source", "minutes", "active-minutes", "questions", "device", "attempt", "by", "tag", "at"] as const;
 type RecordFlag = (typeof RECORD_FLAGS)[number];
 
-/** Minutes as typed (18 or 18.5) to whole milliseconds; null when it is not a plain positive number. */
 export function minutesToMs(text: string): number | null {
   if (!/^\d+(\.\d+)?$/.test(text)) return null;
   const value = Math.round(Number(text) * 60_000);
   return value > 0 && Number.isSafeInteger(value) ? value : null;
 }
 
-/**
- * Reads the CLI arguments: no flags prints the summaries, --record stores one run, --help prints the usage. A problem
- * names a known flag or an argument's position, never what was typed: a mistyped argument may hold a family detail.
- */
 export function parseTimingArgs(argv: readonly string[]): TimingCommand {
   const problems: string[] = [];
   const values = new Map<RecordFlag, string>();
@@ -445,14 +408,8 @@ export function parseTimingArgs(argv: readonly string[]): TimingCommand {
   return checked.ok ? { mode: "record", input } : { mode: "error", problems: checked.problems };
 }
 
-/** The environment the CLI reads: the shell's own variables, or a parsed .env.local. */
 export type TimingEnv = Readonly<Record<string, string | undefined>>;
 
-/**
- * Where the CLI connects. The Supabase URL comes from the shell when the shell sets either SUPABASE_URL or
- * NEXT_PUBLIC_SUPABASE_URL; .env.local supplies a URL only when the shell sets neither, so a .env.local can never
- * point a write at another project than the one the shell named. The secret key comes from the shell, else .env.local.
- */
 export function resolveTimingTarget(shell: TimingEnv, file: TimingEnv | null): { ok: true; url: string; key: string } | { ok: false; problem: string } {
   const url = shell.SUPABASE_URL || shell.NEXT_PUBLIC_SUPABASE_URL || file?.SUPABASE_URL || file?.NEXT_PUBLIC_SUPABASE_URL;
   const key = shell.SUPABASE_SECRET_KEY || file?.SUPABASE_SECRET_KEY;

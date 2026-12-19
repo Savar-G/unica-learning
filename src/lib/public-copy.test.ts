@@ -8,9 +8,6 @@ import { renderToStaticMarkup } from "react-dom/server";
 import Terms from "@/app/(site)/terms/page";
 import Privacy from "@/app/(site)/privacy/page";
 
-// Public launch (#82): the free assessment is online, math only, and comes before any plan or card. These are the
-// shared texts behind the FAQ section, /llms.txt, /pricing.md and the page metadata.
-
 const answer = (question: RegExp) => {
   const item = FAQ.find((f) => question.test(f.question));
   if (!item) throw new Error(`No FAQ question matches ${question}`);
@@ -109,8 +106,6 @@ describe("the plain-text summaries for AI assistants", () => {
 });
 
 describe("a space follows every full stop and colon in public copy", () => {
-  // A word, then "." or ":", then a letter: "Canada.The", "for you:scan". Web and email addresses, and provider names
-  // spelled with a dot (Cal.com, named in the privacy disclosure), are removed first.
   const glued = /[a-z][.:][A-Za-z]/;
   const words = (text: string) => text.replace(/https?:\/\/\S+/g, " ").replace(/\S+@\S+/g, " ").replace(/\bCal\.com\b/g, " ");
 

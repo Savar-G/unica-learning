@@ -1,7 +1,5 @@
 "use client";
 
-// "Email me a link to finish later" under the answer pad (UNI-321, design UNI-320). The server sends the link once and
-// keeps no address (UNI-317); a refusal shows the server's own sentence. Nothing is sent again by itself.
 import { useCallback, useId, useRef, useState } from "react";
 import { sendResumeLink, type AttemptRef } from "@/lib/assessment-v2-attempt/test-client";
 

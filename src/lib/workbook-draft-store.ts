@@ -3,12 +3,6 @@ import type { Database } from "@/lib/database";
 import { workbookPlanRefusal } from "@/lib/workbook-plan-refusal";
 import { draftProblem, GENERATED_DRAFT_VERSION, READABLE_DRAFT_VERSIONS, type WorkbookDraftStore } from "@/lib/workbook-generator";
 
-// The draft store (#311) in Supabase (migration add_workbook_drafts): one row per generator run, the whole draft as
-// jsonb with its counts beside it. Pass a client with the secret key: the service role may only read and insert; admins
-// read; parents read nothing. A save reads the child's parent, then inserts the row in one statement: the whole draft
-// or nothing. A draft id already used (23505) or a child that is gone (23503) is refused; the family write fence
-// (55000) is refused too. Tests use src/lib/workbook-draft-memory.ts, which keeps the same refusals. No Next.js or React.
-
 export function workbookDraftStore(admin: SupabaseClient<Database>): WorkbookDraftStore {
   return {
     async save(draft) {

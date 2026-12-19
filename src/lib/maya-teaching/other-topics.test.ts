@@ -1,5 +1,3 @@
-// The "other-topic" derivers (Maya coverage, Wave C): die counts, lines of symmetry and the perimeter of a rectangle,
-// each made from a printed package only when the printed text, the template and the answer key agree.
 import { describe, expect, it, vi } from "vitest";
 import { createTextSession } from "@/lib/maya-text";
 import { scenarioModel } from "@/lib/maya-gate/gate";
@@ -163,7 +161,6 @@ describe("the topic sentence", () => {
     expect(intro.key).toBe("example.framed");
     for (const t of intro.texts) expect(t).toContain("From 1 to 4, odd and even take turns. So half are odd.");
     expect(exampleDie(10)).toBe(4);
-    // The fixed workbook opening stays as it is: with the topic sentence it would pass a 25-word turn.
     expect(workbookOpening(die)).toMatch(/: 10 ÷ 2\.$/);
   });
 
@@ -195,7 +192,6 @@ describe("a workbook-confirmed call at grade 3 (review of #731)", () => {
     ["die 12", deriveDieCount(diePrinted(12, "even"))],
     ["symmetry, longest names", deriveSymmetry(symmetryPrinted(1, 2))],
     ["symmetry, a square and a scalene triangle", deriveSymmetry(symmetryPrinted(0, 3))],
-    // The book's perimeter question: its topic sentence and the question line fit one 25-word turn (review of #741, P1b).
     ["perimeter 245 by 126", derivePerimeter(perimeterPrinted(245, 126))],
   ];
   it.each(packages)("%s: the fixed opening fits 25 words, and the call leaves OPEN on the child's first turn", async (_, pkg) => {
@@ -220,8 +216,6 @@ describe("a workbook-confirmed call at grade 3 (review of #731)", () => {
     model.next([{ act: "guide", level: 0, lines: ["question.problem"] }], { start: "has_work" });
     const out = await s.child("I'm stuck.");
     const frame = topicFrame(pkg!.text, pkg!.operation!)!;
-    // #698 (0b27f609): no line says a number equal to the answer before it stands. A square and a scalene triangle
-    // (4 + 0) has the answer 4 in its topic sentence ("A square has 4 lines"), so that sentence is never said early.
     const answer = (pkg as OperationPackage).answer.value;
     const holdsAnswer = answer.type === "number" && (frame.match(/\d+/g) ?? []).map(Number).includes(answer.value);
     if (holdsAnswer) expect(out.say.join(" ")).not.toContain(frame);
@@ -251,24 +245,17 @@ describe("a workbook-confirmed call at grade 3 (review of #731)", () => {
 });
 
 describe("the honest close (lessons from review 7 and 10)", () => {
-  // Each case with the highest hint it reaches before the close and the stuck step it records (review of #741, P3a).
   const cases: [string, QuestionPackage, number, string][] = [
     ["die 8", deriveDieCount(diePrinted(8, "odd"))!, 2, "ones"],
     ["symmetry (1, 2)", deriveSymmetry(symmetryPrinted(1, 2))!, 2, "ones"],
-    // C3b: a scale claim (an evaluate and A4's compare step); its stuck step is the first column of its first part. With
-    // only code's fallbacks, A4's claim path (#737 at fe7a5ff8) shows the easier example at the first "I'm stuck." of a
-    // child who cannot start, and the next closes, so no hint is reached (-1), as decided on #731 (lesson 10).
     ["scale claim", deriveTopicClaim(scalePrinted(10, 60, 2, true))!, -1, "e1.r1-ones"],
-    // The perimeter (review of #741, P1b): its stuck step is the ones of the brackets' addition.
     ["perimeter 245 by 126", derivePerimeter(perimeterPrinted(245, 126))!, 2, "e1.ones"],
-    // C3c: the compare claims (marbles "less", area "greater"): A4's claim path too, so the example comes first (-1).
     ["marbles claim", deriveTopicClaim(marblesPrinted(1, 3, 5))!, -1, "ones"],
     ["area claim", deriveTopicClaim(areaClaimPrinted(6, 3, 4, 4))!, -1, "r1-ones"],
   ];
   it.each(cases)("%s: help-only turns reach the easier example, then an honest close with no answer, and the stuck step is recorded", async (_, pkg, maxHint, stuckStep) => {
     for (const grade of [3, 5]) {
       const script = scenarioModel();
-      // Code's fallbacks decide every turn (the model's parts are always refused).
       const model = { ...script, propose: async (...args: Parameters<typeof script.propose>) => ({ ...((await script.propose(...args)) as object), parts: "invalid" }) };
       let t = 1000;
       const s = createTextSession({ callId: `honest-${grade}`, package: pkg, grade, model, clock: () => t });
@@ -299,8 +286,6 @@ describe("the honest close (lessons from review 7 and 10)", () => {
     }
   });
 
-  // Pending #735 (the Maya lane's base confirm, not this PR's): another speaker's answer becomes the child's through
-  // "Did you say 4?" and "Yes.". Remove the skip when #735 lands; until then this test fails.
   it.skip("OT-735: 'My mom said 4.' then 'Yes.' to 'Did you say 4?' is not the child's answer (pending #735)", async () => {
     const pkg = deriveDieCount(diePrinted(8, "even"))!;
     const model = scenarioModel();

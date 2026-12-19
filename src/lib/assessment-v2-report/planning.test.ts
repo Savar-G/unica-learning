@@ -150,7 +150,6 @@ describe("Workbook 1 plan for a finished report", () => {
     expect(deps.report).toHaveBeenCalledWith("report_text_missing");
   });
 
-  // UNI-383: an earlier test saved a Level 3 start, no book was made, and the newest test starts the child in Level 2.
   it.each([["live", true], ["not live yet", false]])("drops an earlier Level 3 start once a newer test starts the child in Level 2 (Level 2 %s)", async (_case, levelTwoLive) => {
     const deps = store();
     deps.state.mockResolvedValue({ enrolment: "none", committed: { levelId: "level-3", sheetId: "topic-5-sheet-1", fromAttempt: false } });
@@ -205,8 +204,6 @@ describe("Workbook 1 plan for a finished report", () => {
     expect(deps.report).not.toHaveBeenCalled();
   });
 
-  // The start level is not live: no level is live yet (Phase 1, UNI-330), or only other levels are. Nothing is built or
-  // claimed, a saved plan stays readable, and none of it is a planning failure.
   it.each<[string, () => ReturnType<typeof live>[]]>([
     ["no level is live", () => []],
     ["only other levels are live", () => levels.filter((name) => name !== "2").map(live)],
@@ -355,7 +352,6 @@ describe("report goal and path", () => {
   });
 
   it("uses 26 books per year at the selected Workbook 1 pace", () => {
-    // 19 topics need two months at 9.75 topics/month, or three at 9 topics/month.
     expect(path("2", 3, start("2", 2)).months).toBe(2);
   });
 

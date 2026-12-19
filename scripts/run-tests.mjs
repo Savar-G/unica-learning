@@ -1,8 +1,4 @@
 #!/usr/bin/env node
-/**
- * Cross-platform Vitest runner separating pure unit tests (no Chromium spawns)
- * from Chromium-backed print/scan suites. Works on macOS, Linux, and Windows cmd.exe.
- */
 import { localBudgetDir, runCheckProcess, withLocalBudget } from "./local-budget.mjs";
 import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";

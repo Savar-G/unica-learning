@@ -30,7 +30,6 @@ describe("legacy results email", () => {
     expect(message.text).toContain(`See Maya's report: ${URL}\n\nThank you,`);
     expect(message.text).toContain("It shows where Maya should start");
     expect(message.html.match(/<a href="/g)).toHaveLength(1);
-    // The Outlook for Windows button opens the same link.
     expect(new Set(message.html.match(/href="[^"]+"/g)).size).toBe(1);
   });
 
@@ -44,7 +43,6 @@ describe("legacy results email", () => {
     expect(message.html).toContain("Maya&#39;s math placement report is ready.</p>");
     expect(message.html).not.toContain("should start");
     expect(message.html.match(/<a href="/g)).toHaveLength(1);
-    // The Outlook for Windows button opens the same link.
     expect(new Set(message.html.match(/href="[^"]+"/g)).size).toBe(1);
   });
 });
@@ -71,8 +69,6 @@ describe("the alert to Savar for each finished test", () => {
     expect(text).toContain("Flags: none");
     expect(text).toContain(`Report: ${URL}`);
   });
-  // #189, D-108: the alert does not read the start rules, so it promises no new test at once (a second unreliable test
-  // within 30 days waits). State, not copy: the count shows, and nothing says the test is open at once.
   it("gives the reliability note's count, and names no retake time", () => {
     const v = view(knowsUpTo(3));
     const { text } = alert({ view: { ...v, model: { ...v.model, reliability: { veryFast: 12, answers: 36 } } } });

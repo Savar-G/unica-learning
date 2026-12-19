@@ -19,7 +19,6 @@ export function commentResult(c: ReviewComment, send?: ReviewSend): string {
   const reason = plainReason(c.error ?? "");
   return `Not applied: ${reason === NEEDS_A_LOOK ? "Please review this comment and try again" : reason}`;
 }
-/** Open: still the admin's to edit, move or send. Every comment is either open or in the history, never both. */
 const isOpen = (c: ReviewComment) => c.status === "pending" || c.status === "failed" || c.status === "stale";
 export function historyGroups(comments: ReviewComment[], sends: ReviewSend[]) {
   const earlier = comments.filter(c => !isOpen(c));
@@ -30,7 +29,6 @@ export function historyGroups(comments: ReviewComment[], sends: ReviewSend[]) {
 export function pendingComments(comments: ReviewComment[]) {
   return comments.filter(isOpen);
 }
-/** What "Send all comments" sends: a comment whose place changed must be placed again first. */
 export function sendableComments(comments: ReviewComment[]) {
   return comments.filter(c => c.status === "pending" || c.status === "failed");
 }
@@ -82,10 +80,6 @@ export function changedPages(current: ReviewVersion, previous: ReviewVersion | u
   return current.rendering.pages.filter(p => { const old = previous.rendering?.pages.find(x => x.number === p.number); return !!old && old.image.path !== p.image.path; }).map(p => p.number);
 }
 
-/**
- * UNI-407: a printed, shipped or voided book takes no comment, send or layout request (the database refuses them too).
- * The line the reviewer shows, or null while the book is open (a draft, an approved book, or no stored book yet).
- */
 export function reviewLockLine(status: WorkbookStatus | null | undefined): string | null {
   if (status === "voided") return "This workbook was voided. It cannot change. You can read its comments.";
   if (status === "printed" || status === "shipped") return `This workbook is ${status}. It cannot change. You can read its comments.`;

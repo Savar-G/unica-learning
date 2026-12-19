@@ -11,11 +11,6 @@ import { pageMetadata } from "@/lib/metadata";
 
 export const metadata = pageMetadata({ path: ADMIN_ASSESSMENT_PATH, title: "Admin: assessment", description: "Admin area.", index: false });
 
-// Assessment > Overview: the new placement test's starts, finishes, times and placements, and the waitlist joins its
-// reports made. Admins only (requireAdmin), one read per load (two admin-only functions), no polling, no prefetch.
-// Test families follow the "Show test families" switch (D-313). ?demo=1 in local development shows made-up rows
-// (src/lib/admin-demo-mode.ts). Layout: option B "Funnel first" (src/components/admin-assessment.tsx). ?recent= and ?joins=
-// page the two lists.
 export default async function AssessmentPage({ searchParams }: PageProps<"/admin/assessment">) {
   const query = await searchParams;
   const demo = demoRequested(query);

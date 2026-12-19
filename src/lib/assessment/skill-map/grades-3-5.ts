@@ -1,6 +1,3 @@
-// BC skill map, Grades 3 to 5 (#192). Standard text is exact: grades 1-7 from
-// .design/research/assessment-audit-2026-10-15/bc-math-standards.csv, K and grade 8 from
-// .design/research/online-assessment/bc-math-curriculum-map.md. Skills and prerequisites: AI draft, for review (#194).
 import { skill, type BcStandard } from "./kit";
 
 export const BC_GRADES_3_5: readonly BcStandard[] = [

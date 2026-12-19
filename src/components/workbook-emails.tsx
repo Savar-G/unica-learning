@@ -39,7 +39,6 @@ export function WorkbookEmails({ cardId, parentName, parentEmail, childName, rec
   const ready = records.find((r) => r.kind === "ready" && r.workbook_number === number);
   const retryable = (row?: WorkbookEmailRecord) => !row || row.status === "pending" || row.status === "failed";
   const key = (kind: WorkbookNoticeKind) => `${kind}:${kind === "welcome" ? 0 : number}`;
-  // A busy response describes another send. Only a new server snapshot confirming refusal can release that hold.
   const isHeld = (kind: WorkbookNoticeKind, row?: WorkbookEmailRecord) => held.some((h) => h.key === key(kind)
     && !(h.retryAfterRefresh && h.records !== records && row?.status === "failed"));
   const canWelcome = !isHeld("welcome", welcome) && retryable(welcome) && !records.some((r) => r.kind === "dispatch" || r.kind === "ready");

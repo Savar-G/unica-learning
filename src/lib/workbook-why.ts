@@ -1,11 +1,7 @@
-// A1: a plain-language explanation made only from the saved planner data.
 import { BC_SKILL_MAP, MISCONCEPTIONS, type FactFamilyId } from "@/lib/assessment";
 import { UNIT_TITLES } from "@/lib/workbook-titles";
 import { feelingLabel, goalLabel, interestLabel, styleLabel, weeklyTimeLabel } from "@/lib/learning-style";
 
-// The plan stores this text, and stored plans and run fingerprints must not change when a label on a parent screen
-// changes (D-325 renamed the goal and feeling answers on the signup step). The values the learning card used before
-// D-325 keep their old short words here; a value added by D-325 uses its label from the signup step.
 const PLAN_FEELING_WORDS: Partial<Record<Parameters<typeof feelingLabel>[0], string>> = { enjoys: "Enjoys it", okay: "It's okay", avoids: "Avoids it" };
 const PLAN_GOAL_WORDS: Partial<Record<Parameters<typeof goalLabel>[0], string>> = { catch_up: "Catch up", keep_up: "Keep up", get_ahead: "Get ahead" };
 const planFeelingLabel = (id: Parameters<typeof feelingLabel>[0]) => PLAN_FEELING_WORDS[id] ?? feelingLabel(id);
@@ -23,7 +19,6 @@ export interface WorkbookWhy {
   warnings: string[];
 }
 
-/** The caller supplies a pure planner. This module has no store, AI client or run-start dependency. */
 export function previewWorkbook(input: Omit<PlacementInput, "profile"> & { facts: ChildProfileInput; previous?: ChildLearnerProfile | null },
   planner: (input: PlacementInput & { number: number }) => import("./workbook-placement").NextWorkbookResult) {
   const profile = childProfileFacts(input.facts);
@@ -44,7 +39,6 @@ export function previewWorkbook(input: Omit<PlacementInput, "profile"> & { facts
   return { ok: true as const, plan: planned.plan, why };
 }
 
-// Database JSON can return object keys in a different order. Array order remains meaningful.
 function stable(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(stable).join(",")}]`;
   if (value && typeof value === "object") return `{${Object.entries(value).sort(([a], [b]) => a.localeCompare(b)).map(([k, v]) => `${JSON.stringify(k)}:${stable(v)}`).join(",")}}`;
@@ -135,7 +129,6 @@ function values(s: BookSignals): Record<SignalId, string> {
   };
 }
 
-/** Uses saved facts only. It never reads the current child profile to explain an older book. */
 export function workbookWhy(plan: WorkbookPlan, fallback?: BookSignals, placement?: import("./workbook-placement").PlacementTrace): WorkbookWhy | null {
   const s = plan.personal ?? fallback;
   if (!s) return null;

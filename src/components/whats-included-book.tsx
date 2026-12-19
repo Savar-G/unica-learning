@@ -1,8 +1,5 @@
 "use client";
 
-// The workbook on the What's included page (D-174, D-176): a 3D book that opens on the plan and Day 1, page 1.
-// The arrows (or a click on either half) turn a page with a curl; the switch shows a second child's workbook.
-// Pages: the sample workbooks in Figma (Leah 228:128, Mateo 267:131), cover to Day 1, page 8.
 import { useState, type AnimationEvent, type CSSProperties } from "react";
 import { ASSETS, Mark } from "./whats-included-parts";
 import { Fit } from "./fit";
@@ -23,7 +20,6 @@ const ARROW_R = <svg viewBox="0 0 24 24" fill="none" stroke="#0c0c0e" strokeWidt
 
 export function WorkbookReader() {
   const [key, setKey] = useState<BookKey>("leah");
-  // f = the number of turned leaves; 1 = open on the plan and Day 1, page 1.
   const [f, setF] = useState(1);
   const [anim, setAnim] = useState<Record<number, "fwd" | "bwd">>({});
   const book = BOOKS[key];
@@ -63,7 +59,7 @@ export function WorkbookReader() {
               <div className="wi-rd-re" />
               {Array.from({ length: LEAVES }, (_, i) => {
                 const fr = book.pages[2 * i], bk = book.pages[2 * i + 1];
-                // Only the open spread shows at rest, flat, so the browser draws the pages at full sharpness.
+                // External (Browsers): flatten 3D transforms at rest because preserve-3d/translateZ forces texture resampling that blurs page text.
                 const cls = ["wi-lf", i === 0 && "is-cover", i < f && "flipped", (i === f - 1 || i === f) && "shown", anim[i]].filter(Boolean).join(" ");
                 return (
                   <div key={`${key}-${i}`} className={cls} style={{ "--z": `${-i}px` } as CSSProperties} onAnimationEnd={done(i)}>

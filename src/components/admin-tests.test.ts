@@ -10,7 +10,6 @@ import { AdminWorkbook } from "@/components/admin-workbook";
 
 vi.mock("server-only", () => ({}));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => undefined, push: () => undefined }), usePathname: () => "/admin", useSearchParams: () => new URLSearchParams() }));
-// The frame reads the request (the test families switch, the sidebar counts); these tests check the page inside it.
 vi.mock("@/components/admin-frame", () => ({ AdminFrame: ({ children, actions }: { children: unknown; actions?: unknown }) => [actions, children] }));
 
 const visible = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/&#x27;|&apos;/g, "'").replace(/&quot;/g, "\"").replace(/\s+/g, " ");
@@ -34,7 +33,6 @@ describe("tests table", () => {
     expect(text).toContain("Help likely");
     expect(text).toContain("1 low AI of 3");
     expect(text).toContain("Did anyone help? Yes");
-    // a test that has not finished shows no help answer
     expect(text.split("Did anyone help?")).toHaveLength(3);
     expect(html).not.toMatch(/<th[^>]*>(Answered|Level|Help\?)<\/th>/);
   });

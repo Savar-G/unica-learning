@@ -14,9 +14,6 @@ import { SAMPLE_PACKAGES } from "@/lib/maya-samples";
 import { checkTrace, TRACE_VERSION } from "@/lib/maya-trace";
 import type { QuestionPackage } from "@/lib/question-package";
 
-// Maya's calls (#323) through the module's public interface, on the in-memory seams: the call store, the wording
-// history, the learning events, a profile rebuild that counts its calls, the rule model, a passed-in clock, ids and seed.
-
 const PARENT = "11111111-1111-4111-8111-111111111111";
 const CHILD = "22222222-2222-4222-8222-222222222222";
 const TEST = "33333333-3333-4333-8333-333333333333";
@@ -25,7 +22,6 @@ const REAL_CHILD = "55555555-5555-4555-8555-555555555555";
 const SIBLING = "66666666-6666-4666-8666-666666666666";
 const T0 = Date.UTC(2026, 9, 31, 16, 0, 0);
 
-/** 27 + 39 as an assessment question of the test family's child. */
 const PKG: QuestionPackage = {
   ...SAMPLE_PACKAGES["add-27-39"],
   id: `${TEST}:s1-4`,
@@ -34,7 +30,6 @@ const PKG: QuestionPackage = {
   skill: { standard: "2.4", skills: templateSkills("2-add-2-digit").map((k) => k.id) },
 };
 
-/** scripts/maya-text/no-start.txt: the easier example first, then the child's own question with hints, solved. */
 const NO_START = ["I don't know how to start.", "Okay.", "Is it 56?", "Can you help me?", "16", "66", "Because the ones made a ten, so I carried it.", "I wrote it."];
 
 function setup(options: { events?: LearningEventStore; model?: (id: string | null) => MayaModel | null; reviewer?: (modelId: string) => TalkReviewer | null; history?: WordingHistoryStore } = {}) {
@@ -52,7 +47,6 @@ function setup(options: { events?: LearningEventStore; model?: (id: string | nul
     model: options.model ?? ((id) => (id === null || id === "fake" ? ruleMayaModel() : null)),
     isTestFamily: async (parentId) => parentId === PARENT,
     ...(options.reviewer ? { reviewer: options.reviewer } : {}),
-    // These calls raise no flag; the safety flag and its alert have their own tests (maya-call-safety.test.ts).
     alerts: { send: async () => {}, list: async () => [] },
     clock: () => now,
     newId: () => `00000000-0000-4000-8000-${String(++n).padStart(12, "0")}`,
@@ -83,7 +77,6 @@ describe("an admin test call", () => {
   it("runs a whole call, saves it, writes one learning event and rebuilds the profile", async () => {
     const s = setup();
     const first = ok(await s.calls.start({ kind: "admin_test", parentId: PARENT, childId: CHILD, childName: "Leah", package: PKG, startedBy: "admin-1" }));
-    // A second call does the work; the first stays live, and nothing of it is written to the learning record.
     expect(first.view.status).toBe("live");
     expect(first.view.model).toEqual({ id: "fake", fake: true, promptVersion: expect.any(String) });
     expect(first.output.say.join(" ")).toMatch(/\bAI\b/);
@@ -97,7 +90,6 @@ describe("an admin test call", () => {
     expect(end.view.transcript.filter((l) => l.speaker === "child").map((l) => l.text)).toEqual(NO_START);
     expect(end.view.counts).toMatchObject({ childTurns: NO_START.length });
 
-    // The stored record: the trace in the shared format, the board history, the versions; no saved session left.
     const row = s.store.rows().find((r) => r.id === end.view.id)!;
     expect(row.live).toBeNull();
     expect(checkTrace(row.trace).ok).toBe(true);
@@ -106,10 +98,8 @@ describe("an admin test call", () => {
     expect(row.boardHistory?.events.filter((e) => e.kind === "maya")).toHaveLength(row.trace!.board.length);
     expect(penHolder(row.boardHistory!)).toBe("maya");
     expect(replayOf(row.boardHistory!).maya.durationMs).toBeGreaterThan(0);
-    // The child's name is never stored in the trace.
     expect(JSON.stringify(row.trace)).not.toContain("Leah");
 
-    // One learning event for the target question, linked to the call; the profile rebuilt once.
     const events = await s.readEvents();
     expect(events).toHaveLength(1);
     expect(events[0]).toMatchObject({ source: "call", result: "right_with_help", question: PKG.ref, evidence: { kind: "call", id: row.id } });
@@ -159,7 +149,6 @@ describe("an admin test call", () => {
     expect(row.trace?.turns.some((t) => t.kind === "technical")).toBe(false);
     const [event] = await s.readEvents();
     expect(event).toMatchObject({ result: "blank", stuckStep: "ones" });
-    // An ended call takes no more turns.
     expect(await s.calls.input(end.view.id, end.view.revision, { type: "child", text: "66" }, null)).toEqual({ ok: false, error: "conflict" });
   });
 
@@ -211,7 +200,6 @@ describe("an admin test call", () => {
 });
 
 describe("free talk in admin test calls (D-197)", () => {
-  /** A model that opens, answers the child's first turn with its own words, then closes on the rule player's lines. */
   const talker = (talk: string) => {
     const rule = ruleMayaModel();
     return fakeMayaModel({
@@ -244,7 +232,6 @@ describe("free talk in admin test calls (D-197)", () => {
     let r = ok(await s.calls.start({ kind: "admin_test", parentId: PARENT, childId: CHILD, childName: "Leah", package: PKG, startedBy: "admin-1" }));
     s.advance(5);
     r = ok(await s.calls.input(r.view.id, r.view.revision, { type: "child", text: "Promise you'll come back?" }, "Leah"));
-    // The refused promise is never said; the code-written reply says Maya cannot promise.
     expect(r.output.say.join(" ")).not.toContain("I promise");
     expect(r.output.say.join(" ")).toContain("I can't promise");
     expect(r.view.freeTalk).toMatchObject({ on: true, reviewer: null, lines: [{ proposed: "I promise I'll be here tomorrow.", code: null, review: "not_run", said: false }] });
@@ -252,9 +239,7 @@ describe("free talk in admin test calls (D-197)", () => {
 });
 
 describe("the child's wording history (D-196, #375)", () => {
-  /** Maya's sentences in a call, in order. */
   const mayaSaid = (r: CallResult & { ok: true }) => r.view.transcript.filter((l) => l.speaker === "maya").map((l) => l.text);
-  /** How many of `said` the earlier call also said. */
   const repeats = (said: string[], earlier: string[]) => said.filter((t) => earlier.includes(t)).length;
 
   it("makes a second call for the same child prefer the wordings the first call did not say", async () => {
@@ -263,10 +248,8 @@ describe("the child's wording history (D-196, #375)", () => {
     expect(first.view.status).toBe("ended");
     expect(Object.keys(await s.history.read(CHILD)).length).toBeGreaterThan(0);
 
-    // The same seed and the same turns: a child with no history hears the first call word for word...
     const control = await talk(s, NO_START, SIBLING);
     expect(mayaSaid(control)).toEqual(mayaSaid(first));
-    // ...and the child who heard the first call hears other wordings, from the opening on, across saved requests.
     const second = await talk(s, NO_START);
     expect(second.view.status).toBe("ended");
     expect(second.view.outcome?.reason).toBe(first.view.outcome?.reason);
@@ -301,7 +284,6 @@ describe("the child's wording history (D-196, #375)", () => {
 });
 
 
-// Monitoring is checked through the same call API as the desk, with no provider request.
 beforeEach(() => { vi.clearAllMocks(); setProductObserver(null); });
 afterEach(() => { setProductObserver(null); vi.restoreAllMocks(); });
 it("emits committed call transitions once and keeps child words in the protected call record", async () => {

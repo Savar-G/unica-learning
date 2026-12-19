@@ -10,13 +10,9 @@ import { createClient } from "@supabase/supabase-js";
 import { createNextBookStepServer } from "./next-book-step-server";
 import { NEXT_BOOK_STEP_ANSWER_MS } from "./next-book-step";
 
-// #476, #773: the step on the real service client. A candidate GET that never answers ends at the step's deadline,
-// before endAt, and the client does not retry it after the abort (the SDK retries a failed GET after 1, 2 and 4 s).
-
 const T0 = Date.parse("2026-11-08T18:00:00.000Z");
 afterEach(() => { vi.useRealTimers(); vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 
-/** A fetch that never answers; it rejects only when its signal aborts, as fetch does. */
 function stalledFetch() {
   const calls: string[] = [];
   const fetch = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
@@ -48,7 +44,6 @@ it("a stalled candidate read ends at the deadline with no retry, through adminCl
   const { result, returnedAt, endAt } = await runStalled();
   expect(result).toMatchObject({ status: "ran", timedOut: true, prepared: 0, due: 0 });
   expect(returnedAt).toBe(endAt - NEXT_BOOK_STEP_ANSWER_MS);
-  // Only the first candidate read was sent, and nothing was sent again after the abort.
   expect(f.calls).toHaveLength(1);
   expect(f.calls[0]).toContain("/rest/v1/next_book_snapshots");
   await vi.advanceTimersByTimeAsync(30_000);
@@ -67,9 +62,6 @@ it("the same stall on a client that keeps the SDK's retries sends the read again
   expect(f.calls.length).toBeGreaterThan(1);
 });
 
-// UNI-260: with WORKBOOK_V2_NEXT_BOOK on, the step skips a test family's child only when it has a row of child_bank_state
-// (the v2 book is made for it); a test child with no bank row is not in the v2 program and goes on to the v1 prepare call.
-// UNI-408: the v2 side asks public.is_v2_family (a test family or one on the v2 list), not test_accounts.
 it("skips a seeded test child for the v2 book and gives an unseeded test child the v1 step, unless it was placed below Level 3 (UNI-383)", async () => {
   const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
   const parent = id(1), seeded = id(2), unseeded = id(3), lower = id(4);
@@ -108,7 +100,6 @@ it("skips a seeded test child for the v2 book and gives an unseeded test child t
   const result = await step.run({ now: () => Date.now(), endAt: Date.now() + 55_000 });
   expect(result).toMatchObject({ status: "ran", due: 3, skipped: 2, outcomes: { "refused:placed-lower": 1 } });
   if (result.status !== "ran") throw new Error("not run");
-  // Only the unseeded child's claim (id 12) passed the gate and reached the v1 prepare boundary.
   expect(result.prepared + result.errors).toBe(1);
   expect(asked.sort()).toEqual([`eq.${seeded}`, `eq.${unseeded}`, `eq.${lower}`].sort());
   expect(preparedTriggers).toEqual([id(12)]);

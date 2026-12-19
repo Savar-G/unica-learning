@@ -7,7 +7,6 @@ vi.mock("server-only", () => ({}));
 const end = 1_800_000_000;
 const plan = (over: Record<string, unknown>) => ({ id: "sub_1", status: "trialing", cancel_at_period_end: false, trial_end: end, items: { data: [{ current_period_end: end }] }, ...over });
 
-/** Stripe with these subscriptions, or with these list answers in turn: one page each, the last repeats. */
 function provider(subscriptions: unknown[], pages: unknown[] = [{ data: subscriptions, has_more: false }]) {
   const requests: { method: string; path: string; body: string; after: string | null }[] = [];
   const client = new Stripe("sk_test_cancel", { maxNetworkRetries: 0, httpClient: Stripe.createFetchHttpClient(async (input, init) => {

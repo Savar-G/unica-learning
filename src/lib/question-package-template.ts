@@ -1,47 +1,29 @@
-// The template source of a workbook question (#489): the step template a question was filled from, kept beside its
-// answer so the checker recomputes the answer from the sampled numbers, never from the printed words. The numbers are
-// the template's slots as code sampled them, each with the step's range it was drawn from; the answer, the derived
-// values and the check are the template's own expressions, run by the safe expression evaluator
-// (src/lib/workbook-curriculum/expression.ts). Pure TypeScript: no Next.js, React, network, database or clock.
 import { compileExpression, decimalValue, EvaluationBudget, expressionIsTrue, formatValue, type ExpressionValue } from "@/lib/workbook-curriculum/expression";
 import { domainContains, domainProblems } from "@/lib/workbook-curriculum/template";
 import type { NumberDomain } from "@/lib/workbook-curriculum/types";
 
-/** A step's range or list as stored with a question: plain data, a copy of the step's. */
 export type StoredDomain = { min: number; max: number; decimal_places?: number; values?: number[] } | (number | string)[];
 
-/** A copy of a step's range or list, to store. */
 export function storedDomain(d: NumberDomain): StoredDomain {
   if (Array.isArray(d)) return [...d];
   const r = d as { min: number; max: number; decimal_places?: number; values?: readonly number[] };
   return { min: r.min, max: r.max, ...(r.decimal_places !== undefined ? { decimal_places: r.decimal_places } : {}), ...(r.values ? { values: [...r.values] } : {}) };
 }
 
-/** A sampled value: a whole number, an exact decimal (both as written) or a word. */
 export type TemplateScalar = { int: string } | { dec: string } | { text: string };
 
 export interface TemplateSource {
-  /** The answer expression, for example "s - c". */
   answer: string;
-  /** The template's check, or null: the sampled values must pass it. */
   check: string | null;
-  /** The derived values in order: [name, expression]. */
   derived: [string, string][];
-  /** Each sampled slot: its name, its value and the step's range or list it was drawn from. */
   slots: { name: string; value: TemplateScalar; domain: StoredDomain }[];
-  /** The step's `values` list, when the template reads it. */
   values: TemplateScalar[] | null;
-  /**
-   * The words a word answer prints as, when the template's answer names a person ("'name' if a > b else 'friend'"):
-   * [answer, printed], for example ["name", "Zara"], ["friend", "the friend"].
-   */
   labels?: [string, string][] | null;
 }
 
 const SOURCE_TEXT = 2000;
 const MOST_SLOTS = 24;
 
-/** A sampled value as the template filler holds it, tagged for storage; null for a value no slot can take. */
 export function templateScalar(v: ExpressionValue): TemplateScalar | null {
   if (typeof v === "bigint") return { int: v.toString() };
   if (typeof v === "string") return { text: v };
@@ -69,7 +51,6 @@ const scalarOk = (s: unknown): s is TemplateScalar => {
 const text = (v: unknown) => typeof v === "string" && v.length > 0 && v.length <= SOURCE_TEXT;
 const NAME = /^[A-Za-z][A-Za-z0-9_]{0,39}$/;
 
-/** What is wrong with a stored template source's shape, or null. */
 export function templateSourceProblem(s: unknown): string | null {
   if (!s || typeof s !== "object" || Array.isArray(s)) return "the template source is not an object";
   const src = s as Record<string, unknown>;
@@ -90,10 +71,6 @@ export function templateSourceProblem(s: unknown): string | null {
   return null;
 }
 
-/**
- * The answer the template gives for its stored values, as the filler writes it ("11", "3/4", "true"), or why there is
- * none: a value outside its range, a check that does not pass, or an expression that cannot run.
- */
 export function templateAnswer(src: TemplateSource): { answer: string } | { problem: string } {
   try {
     const budget = new EvaluationBudget();
@@ -113,7 +90,6 @@ export function templateAnswer(src: TemplateSource): { answer: string } | { prob
   }
 }
 
-/** The template's slot and derived values by name, as numbers where they are numbers (for a worked method line). */
 export function templateNumbers(src: TemplateSource): Record<string, number> | null {
   try {
     const budget = new EvaluationBudget();
@@ -127,7 +103,6 @@ export function templateNumbers(src: TemplateSource): Record<string, number> | n
   } catch { return null; }
 }
 
-/** A template answer as a typed answer value: a number, a fraction, a mixed number, else words. */
 export function templateAnswerValue(answer: string):
   | { type: "number"; value: number } | { type: "fraction"; numerator: number; denominator: number }
   | { type: "mixed"; whole: number; numerator: number; denominator: number } | { type: "text"; value: string } {

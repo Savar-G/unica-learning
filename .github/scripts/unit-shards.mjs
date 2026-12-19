@@ -3,14 +3,8 @@ import path from "node:path";
 
 export const DEFAULT_WEIGHT_MS = 2000;
 
-/**
- * Files pinned to a specific 1-based shard index.
- * `workbook-book1-recovery.test.ts` loads pinned historical planners from Git objects, so pinning it to shard 1 lets
- * every other shard run with a shallow `fetch-depth: 1` clone instead of downloading the full 400+ MiB pack.
- */
 export const PINNED_SHARD_FILES = Object.freeze({
   "src/lib/workbook-book1-recovery.test.ts": 1,
-  // All cases in this file need the pinned renderer installed on unit shard 2.
   "src/lib/workbook-v2-publish/linear-working.test.ts": 2,
 });
 
@@ -28,11 +22,6 @@ export function weightOf(relPath, timings, defaultWeight = DEFAULT_WEIGHT_MS) {
   return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : defaultWeight;
 }
 
-/**
- * Deterministically partitions `items` into `shardCount` duration-balanced shards (1-based index) using Longest
- * Processing Time (LPT) bin packing. Pinned files are placed first; unknown files receive `defaultWeight` and are
- * still guaranteed to be assigned to exactly one shard.
- */
 export function planShards(items, {
   shardCount,
   timings = {},
@@ -54,7 +43,6 @@ export function planShards(items, {
     return { item, key, ms: weightOf(key, timings, defaultWeight) };
   });
 
-  // Sort deterministically by (weight desc, key asc) so input order never affects shard membership.
   decorated.sort((a, b) => b.ms - a.ms || a.key.localeCompare(b.key));
 
   const remaining = [];
@@ -81,10 +69,6 @@ export function planShards(items, {
   return shards;
 }
 
-/**
- * Sorts files longest-first so multi-minute outliers start at t=0 on Worker 1 while fast files run in parallel on
- * the remaining workers.
- */
 export function sortByDuration(items, {
   timings = {},
   keyOf = (item) => item,

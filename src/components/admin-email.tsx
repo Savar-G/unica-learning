@@ -1,6 +1,3 @@
-// One logged email the way the parent got it (D-103): the email in a framed preview (who it is from and to, the subject,
-// then the body) with its facts on the side (what happened to it, when, the family and the clicks). The body is the
-// kept copy (public.email_copies); emails sent before copies were kept have none.
 import Link from "next/link";
 import { EmailFrame } from "@/components/admin-email-frame";
 import { familyHref, type Ctx } from "@/components/admin-dashboard-parts";
@@ -9,7 +6,6 @@ import { DELIVERY_TEXT, EMAIL_LABEL, at, ago, clickable, clicksText, deliveryPro
 import "./admin-blocks.css";
 import "./admin-pages.css";
 
-/** What a delivery event means for the parent, in plain words (D-104). */
 const DELIVERY_MEANS: Record<Delivery["type"], string> = {
   delivered: "The parent's mail server took it.",
   delivery_delayed: "The parent's mail server did not take it yet. Resend keeps trying.",
@@ -19,13 +15,11 @@ const DELIVERY_MEANS: Record<Delivery["type"], string> = {
   suppressed: "Resend did not send it, because this address bounced or marked an email as spam before.",
 };
 
-/** "Unica Learning <contact@unicalearning.com>" as a name and an address. */
 function splitAddress(from: string): { name: string; address: string | null } {
   const m = from.match(/^\s*"?([^"<]*?)"?\s*<([^>]+)>\s*$/);
   return m ? { name: m[1] || m[2], address: m[2] } : { name: from, address: null };
 }
 
-/** What happened to the email, from the log (the send outcome) and the copy. */
 function resultText(e: EmailEvent, copy: EmailCopyView | null): { text: string; bad: boolean } {
   if (e.status === "failed") return { text: `Not sent: Resend refused it after ${e.attempts} ${e.attempts === 1 ? "try" : "tries"}. ${e.error ?? ""}`.trim(), bad: true };
   if (e.status === "pending") {
@@ -33,13 +27,11 @@ function resultText(e: EmailEvent, copy: EmailCopyView | null): { text: string; 
       ? { text: `${DELIVERY_WORDS.unknown}. ${e.error ?? ""}`.trim(), bad: true }
       : { text: `${DELIVERY_WORDS[e.state === "claimed" ? "claimed" : "unsent"]}.`, bad: false };
   }
-  // After the send: Resend's newest delivery event (D-104).
   const last = copy?.events.at(-1) ?? e.delivery;
   if (last) return { text: `${DELIVERY_TEXT[last.type]}. ${DELIVERY_MEANS[last.type]}`, bad: deliveryProblem(last.type) || last.type === "delivery_delayed" };
   return { text: `${isTeamEmail(e.kind) ? "Sent to you" : "Sent to the parent"}. Resend took it; no delivery report from Resend yet.`, bad: false };
 }
 
-/** The email in a framed preview (the envelope, then the body as the parent saw it) with its facts on the side. */
 export function EmailView({ e, copy, ctx, now }: { e: EmailEvent; copy: EmailCopyView | null; ctx: Ctx; now: string }) {
   const from = copy?.from ? splitAddress(copy.from) : null;
   const result = resultText(e, copy);

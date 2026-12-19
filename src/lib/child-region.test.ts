@@ -20,7 +20,6 @@ describe("a child's region", () => {
     expect(childRegion(stored("CA", "QC", "other"))).toEqual({ country: "CA", subdivision: "QC" });
     expect(childRegion(legacy("ON"))).toEqual({ country: "CA", subdivision: "ON" });
     expect(childRegion(legacy("other"))).toBeNull();
-    // A US child's v1 province never makes it Canadian.
     expect(childRegion({ country: "US", subdivision: null, province: "BC" })).toBeNull();
   });
 });
@@ -45,7 +44,6 @@ describe("Add child's body", () => {
       const child = cleanAddedChild({ ...body, province, region });
       expect(child).toMatchObject({ region, province: legacyProvinceForRegion(region) });
       expect(purchaseCurrency({ country: child!.region!.country, province: child!.province })).toBe(region.country === "CA" ? "CAD" : "USD");
-      // What Add child stores reads back as the same region.
       expect(childRegion({ country: region.country, subdivision: region.subdivision, province: child!.province })).toEqual(region);
     }));
   });

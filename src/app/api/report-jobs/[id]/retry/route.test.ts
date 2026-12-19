@@ -1,8 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-// The retry route of a report job (#771): only the run's secret starts a job, the job runs after the answer with no
-// failure alert of its own, and the caller's email flag only narrows the email: the job still asks the database right
-// before it sends (reportEmailAllowed).
 vi.mock("server-only", () => ({}));
 
 const h = vi.hoisted(() => ({
@@ -39,7 +36,6 @@ const post = (o: { auth?: string | null; id?: string; body?: string } = {}) => {
   );
 };
 
-/** Runs what the route left for after its answer. */
 const runAfter = async () => {
   for (const run of h.after.splice(0)) await run();
 };
@@ -86,7 +82,6 @@ it("answers 202 and runs the job after the answer, with no failure alert and the
   expect(h.jobs).toHaveLength(1);
   const [job] = h.jobs;
   expect(job).toMatchObject({ id: ID, origin: "https://unicalearning.com", options: { email: true, failureAlert: false } });
-  // The flag does not decide: the job asks the database for this test right before the email.
   expect(await job.options.mayEmail!()).toBe(false);
   expect(h.allowed).toEqual([ID]);
 });

@@ -1,21 +1,9 @@
-// Writes worker/maya-voice/package-lock.json from the root package-lock.json (#533 review R598-3): the voice worker's
-// image installs exactly the package tree the root tests, typecheck and build ran with, transitive packages included.
-// `npm install` in worker/maya-voice would resolve its own, newer tree instead; never run it there.
-//
-// It takes the worker's dependencies and devDependencies (worker/maya-voice/package.json), follows each package's
-// dependencies, optional dependencies and required peers through the root lockfile with Node's lookup (the nearest
-// node_modules folder up the path), and copies those entries, with the same paths, versions and integrity. The dev and
-// optional flags are worked out again for the worker's own tree. worker/maya-voice/src/packaging.test.ts checks that the
-// committed file equals this output.
-//
-// Usage: npm run voice:lock
 import { readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const FLAGS = ["dev", "optional", "devOptional", "peer", "extraneous"];
 
-/** The package entry a package at `from` gets for `name`: Node's lookup up the node_modules folders. */
 function lookup(packages, from, name) {
   let base = from;
   for (;;) {
@@ -27,10 +15,8 @@ function lookup(packages, from, name) {
   }
 }
 
-/** The worker's lockfile, from the root lockfile and the worker's package.json. Throws when a needed package is missing. */
 export function workerLock(rootLock, workerPackage) {
   const packages = rootLock.packages;
-  /** Paths reached from `roots`; with `optional`, through optional edges too. */
   const reach = (roots, optional) => {
     const seen = new Set();
     const visit = (path) => {
@@ -80,7 +66,6 @@ export function workerLock(rootLock, workerPackage) {
   for (const path of [...new Set([...prodAny, ...devAny])].sort()) {
     const entry = Object.fromEntries(Object.entries(packages[path]).filter(([k]) => !FLAGS.includes(k)));
     if (prodRequired.has(path)) {
-      // Needed at run time.
     } else if (prodAny.has(path)) entry.optional = true;
     else if (devRequired.has(path)) entry.dev = true;
     else { entry.dev = true; entry.optional = true; }

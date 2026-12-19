@@ -46,5 +46,4 @@ describe("R443-2: limits permit the whole example and question", () => {
   });
 });
 
-// Grades 1–2 run here; grades 3–7 run in parallel in example-flow-{g34,g56,g7}.test.ts.
 describeExampleFlowGrades([1, 2]);

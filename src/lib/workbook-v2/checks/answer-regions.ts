@@ -21,11 +21,6 @@ const MAX_GAP_BESIDE_ANSWER = 24;
 const size = (n: number) => Math.round(n * 100) / 100;
 type Tell = (problem: string) => void;
 
-/**
- * `open` is a page of the answer-box test whose areas print with no box. `rightClear` is the clear space on the right of the
- * box: a word problem has its unit after the box, so its reach ends before the ink of the unit. `topClear` is the clear
- * space above it: the reach of a stack ends below its rule.
- */
 function checkArea(answer: Region, reach: Region, part: AnswerPart, open: boolean, tell: Tell, leftClear: number, rightClear: number, topClear: number, pairedDivision: boolean, bottomClear: number, guidedNumerator: boolean, bookGuided: boolean): void {
   const { rect } = answer;
   const dimensions = bookGuided ? (guidedNumerator ? NUMERATOR_BOX : FRACTION_BOX)
@@ -55,7 +50,6 @@ function checkBelow(answer: Region, question: Region, tell: Tell): void {
   if (gap < -EPSILON || gap > MAX_GAP_ABOVE_ANSWER || beside) tell(`${regionName(answer)} is not directly below its question`);
 }
 
-/** The answer area is in the rectangle of its question, or directly after it in the same line. */
 function checkInLine(answer: Region, question: Region, notation: boolean, tell: Tell): void {
   const gap = answer.rect.x - right(question.rect);
   const sameLine = notation
@@ -64,16 +58,13 @@ function checkInLine(answer: Region, question: Region, notation: boolean, tell: 
   if (!inside(answer.rect, question.rect) && !(sameLine && gap >= -EPSILON && gap <= MAX_GAP_BESIDE_ANSWER)) tell(`${regionName(answer)} is not in the line of its question`);
 }
 
-/** The work area of a stack is beside it and of a fixed size. The one of a bracket is below all digits, with room for each line of work. */
 export function checkWork(work: Region, { face, answer }: BookItem, question: Region, areas: ReadonlyMap<string, Area>, qr: Rect | undefined, tell: Tell, pairedDivision: boolean, compactStory = false): void {
   const { rect } = work;
   if (face.kind === "column" || face.kind === "story") {
-    // The work of a stack in a row that runs beside the QR code below the bottom of the rows is cut at its edge (beside-frame.ts).
     const cutAtQr = face.kind === "column" && qr !== undefined && bottom(rect) > ROWS_BOTTOM + EPSILON && (near(right(rect), qr.x) || near(rect.x, right(qr)));
     const least = face.kind === "column" ? { ...PRINT_RULES.stackWork, ...(cutAtQr ? { w: PRINT_RULES.stackWork.besideQr } : {}) } : { ...PRINT_RULES.storyWork, ...(compactStory && { h: COMPACT_STORY_WORK }) };
     if (rect.w < least.w - EPSILON || rect.h < least.h - EPSILON) tell(`${regionName(work)} is ${size(rect.w)} by ${size(rect.h)} points and needs ${least.w} by ${least.h}`);
   }
-  // The work of a word problem stands below its text, so that nothing is written over the story.
   const flow = question.ink.find((i) => i.kind === "flow");
   if (face.kind === "story" && (!flow || rect.y < bottom(flow.rect) - EPSILON)) tell(`${regionName(work)} is not below the text of its question`);
   if (face.kind !== "bracket") return;
@@ -86,7 +77,6 @@ export function checkWork(work: Region, { face, answer }: BookItem, question: Re
   if (digits && (rect.x > digits.x - PRINT_RULES.bracket.sign + EPSILON || right(rect) < right(digits) - EPSILON)) tell(`${regionName(work)} does not stand below all digits of its question`);
 }
 
-/** Each part of the answer has one answer area with one reach, and the areas come in the order of the parts. */
 export function checkParts(page: PageModel, item: BookItem, question: Region | undefined, tell: Tell): ReadonlyMap<string, Area> {
   const { parts } = item.answer;
   const { template } = page;
@@ -176,7 +166,6 @@ function checkAnswerColumns(answers: readonly Region[], limit: number, tell: Tel
     else columns.push([region]);
   }
   if (columns.length <= limit) return;
-  // The extra column is the one with the fewest areas: the area that left the column of the others.
   const [extra] = columns.reduce((fewest, column) => (column.length < fewest.length ? column : fewest));
   tell(`there are ${columns.length} answer columns and the limit is ${limit}. The extra column starts at ${regionLocation(extra)}`);
 }

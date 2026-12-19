@@ -12,7 +12,6 @@ export interface LayoutResolution {
 }
 export interface LayoutEditPlan { build: string; pages: number[]; contentFingerprints: Record<number, string>; results: LayoutResolution[] }
 
-/** A human must review the template correction and state each comment's actual result before it can be queued. */
 export function layoutEditPlan(value: unknown, comments: readonly ReviewComment[], snapshot: EditSnapshot, build: string | null): LayoutEditPlan | null {
   if (!value || typeof value !== "object" || !build) return null;
   const v = value as { reviewed?: unknown; pages?: unknown; results?: unknown };
@@ -31,7 +30,6 @@ export function layoutEditPlan(value: unknown, comments: readonly ReviewComment[
       || !pages.includes(c.page) || results.some(x => x.id === r.id)) return null;
     results.push({ id: c.id, page: c.page, status: r.status, note: r.note.trim() });
   }
-  // The authenticated server computes these from its saved snapshot. Ignore any client-supplied fingerprints.
   const contentFingerprints = Object.fromEntries(pages.map(number => [number, pageContentFingerprint(snapshot.draft.pages.find(p => p.number === number)!)]));
   return { build, pages: [...pages].sort((a, b) => a - b), contentFingerprints, results };
 }
@@ -59,7 +57,6 @@ function protectedPage(workbookId: string, source: GeneratedPage, after: DraftRe
     && JSON.stringify(source.questions.map(q => q.number)) === JSON.stringify(after.questions.map(q => q.number));
 }
 
-/** A layout correction must not remove the regions used by the existing marking paths. */
 export function layoutCoverageProblem(workbookId: string, source: Pick<GeneratedPage, "number" | "questions">, rendered: DraftRendering["pages"][number]): string | null {
   const expected = expectedItems({ workbookId, printedRevision: "layout-check", pageId: `page-${source.number}`,
     questions: source.questions.map(q => ({ number: q.number, package: q.package, teaching: null })) });
@@ -72,7 +69,6 @@ export function layoutCoverageProblem(workbookId: string, source: Pick<Generated
   return null;
 }
 
-/** No writer, solver, planner or package builder is available to this path. It renders only the saved draft. */
 export async function runWorkbookLayoutEdit(id: string, deps: LayoutEditDeps): Promise<"done" | "failed" | "not-claimed"> {
   if (deps.runner !== "mac") return "not-claimed";
   const lease = deps.newId(), edit = await deps.store.claim(id, lease);
@@ -105,7 +101,6 @@ export async function runWorkbookLayoutEdit(id: string, deps: LayoutEditDeps): P
           if (JSON.stringify(snapshot.draft) !== original) throw new Error("The renderer changed the saved questions.");
           result = { number, image: next.page };
         } catch (e) { result = { number, error: e instanceof Error ? e.message : "This page could not be rendered." }; }
-        // Keep files on an uncertain checkpoint response. Another holder can already reference them.
         try { if (!await deps.store.checkpoint(id, lease, result)) return "not-claimed"; }
         catch { return "failed"; }
       }
@@ -125,12 +120,11 @@ export async function runWorkbookLayoutEdit(id: string, deps: LayoutEditDeps): P
     if (JSON.stringify(snapshot.draft) !== original) throw new Error("The renderer changed the saved questions.");
     const pages = snapshot.rendering.pages.map(p => images.get(p.number)!);
     const pdf = await deps.assemble(snapshot, pages);
-    // An uncertain finish can follow a committed revision. Never delete its images or PDF on that response.
     try {
       return await deps.store.finish(id, lease, { rendering: { pdfPath: pdf.pdfPath, pdfSha256: pdf.pdfSha256 ?? null, pages }, results, problems }) ? "done" : "failed";
     } catch { return "failed"; }
   } catch (e) {
-    try { await deps.store.finish(id, lease, { error: e instanceof Error ? e.message : "The layout change stopped." }); } catch { /* Read the stored batch after an uncertain response. */ }
+    try { await deps.store.finish(id, lease, { error: e instanceof Error ? e.message : "The layout change stopped." }); } catch { }
     return "failed";
   }
 }

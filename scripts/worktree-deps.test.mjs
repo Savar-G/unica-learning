@@ -50,7 +50,6 @@ test("symlinks node_modules from a sibling worktree when package-lock.json SHA-2
     assert.equal(lstatSync(join(fresh, "node_modules")).isSymbolicLink(), true);
     assert.equal(readlinkSync(join(fresh, "node_modules")), join(realpathSync(donor), "node_modules"));
 
-    // Second run is an idempotent no-op.
     const second = ensureWorktreeDeps(fresh, { candidates: [donor, fresh] });
     assert.deepEqual({ action: second.action, reason: second.reason }, { action: "noop", reason: "already-linked" });
   } finally {
@@ -98,7 +97,6 @@ test("install mode serializes with an atomic lock, recovers stale dead-PID locks
   const root = makeTempDir();
   try {
     const lockDir = join(root, "shared.lock");
-    // Simulate a crashed process leaving a stale lock behind.
     mkdirSync(lockDir);
     writeFileSync(join(lockDir, "owner.json"), JSON.stringify({ pid: 999_999_999, createdAt: 0 }));
 
@@ -116,7 +114,6 @@ test("install mode serializes with an atomic lock, recovers stale dead-PID locks
     assert.equal(res.action, "installed");
     assert.equal(installCalls, 1);
 
-    // Direct lock helper cleans up after itself even on error.
     assert.throws(() => withDirLock(lockDir, () => { throw new Error("boom"); }), /boom/);
     assert.equal(withDirLock(lockDir, () => "ok"), "ok");
   } finally {

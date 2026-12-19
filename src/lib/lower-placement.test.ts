@@ -3,7 +3,6 @@ import { lowerBookWords, lowerRunWords, lowerWorkbookWords } from "./lower-book"
 import { lowerPlacement, lowerPlacementProblem, newestLower, lowerStart, otherStartProblem } from "./lower-placement";
 import { FROZEN_LEVELS, lowerTablesClient, testOf, type LowerTables } from "./lower-placement.fixture";
 
-// UNI-383: the one answer to "is this child's latest finished test below the levels sold?", over made-up rows.
 const CHILD = "child-1";
 const world = (attempts: Record<string, unknown>[], over: Partial<LowerTables> = {}) =>
   lowerTablesClient({ ...over, tables: { assessment_v2_attempts: attempts, bank_levels: FROZEN_LEVELS, ...over.tables } });

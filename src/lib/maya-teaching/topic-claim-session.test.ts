@@ -1,5 +1,3 @@
-// The scale, minute-hand and money claims (C3b) in Maya's session: what the model reads, and what code hears for the
-// compare step (review of #741, P1a).
 import { describe, expect, it, vi } from "vitest";
 import { scenarioModel } from "@/lib/maya-gate/gate";
 import { modelInput } from "@/lib/maya-model";
@@ -38,7 +36,6 @@ describe("the compare step of a scale or minute-hand claim (review of #741, P1a)
     expect(compareEquationSaid(pkg, "60 plus 20 is 80", 80)).toBe(true);
     expect(compareEquationSaid(pkg, "20 plus 60 equals 80", 80)).toBe(true);
     expect(compareEquationSaid(pkg, "sixty plus twenty is eighty", 80)).toBe(true);
-    // Not the last part, not its result, and not another equation.
     expect(compareEquationSaid(pkg, "2 times 10 is 20", 80)).toBe(false);
     expect(compareEquationSaid(pkg, "60 plus 20 is 90", 80)).toBe(false);
     expect(compareEquationSaid(pkg, "60 plus 2 times 10 is 80", 80)).toBe(false);
@@ -52,7 +49,6 @@ describe("the compare step of a scale or minute-hand claim (review of #741, P1a)
     expect(compareEquationSaid(tf, `${a} times ${b} is ${a * b}`, a * b)).toBe(true);
     expect(compareEquationSaid(tf, `${b} times ${a} is ${a * b}`, a * b)).toBe(true);
     expect(compareEquationSaid(tf, `${a} times ${b} is ${a * b + 1}`, a * b)).toBe(false);
-    // Money's 40 + 0.75: the equation reader takes whole numbers only, so only the total alone is heard.
     const money = session(deriveTopicClaim(moneyPrinted(2, 3, true))!).session.package as OperationPackage;
     expect(compareEquationSaid(money, "40 plus 0.75 is 40.75", 40.75)).toBe(false);
   });
@@ -91,7 +87,6 @@ describe("a scale claim's easier example (review of #741, P2; lessons 11 and 12)
 });
 
 describe("a minute-hand or money claim's easier example (review of #741, P2-1; lessons 11 and 12)", () => {
-  /** Every number the example uses or works out, and every number the question prints or works out. */
   const numbersOf = (op: { kind: string; operands: unknown[] }): { uses: number[]; got: number } => {
     if (op.kind === "decimal-add") {
       const [d, q] = op.operands as number[];

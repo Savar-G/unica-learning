@@ -1,4 +1,3 @@
-// Only receipts emitted by the recorder are eligible for replay. There is no reconstruction from account totals.
 import { AI_FEATURES, usageRow, type AiUsageRow } from "@/lib/ai-usage";
 import { AI_KEY_ALIASES, AI_USAGE_CONTEXTS } from "@/lib/ai-usage-context";
 

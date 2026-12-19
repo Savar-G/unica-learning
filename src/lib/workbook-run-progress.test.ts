@@ -8,7 +8,6 @@ const ago = (seconds: number) => new Date(NOW.getTime() - seconds * 1000).toISOS
 const run = (o: Partial<Parameters<typeof runProgress>[0]> = {}): Parameters<typeof runProgress>[0] => ({
   step: "write", attempts: 1, maxAttempts: 2, donePages: 20, totalPages: 80, heartbeatAt: ago(5), createdAt: ago(900), startedAt: ago(800), resumes: 0, errors: [], ...o,
 });
-/** `count` pages, the newest `newest` seconds ago, `every` seconds apart. */
 const pages = (count: number, every: number, newest = 5) => Array.from({ length: count }, (_, i) => ago(newest + (count - 1 - i) * every));
 const activity = (pageTimes: string[], lastWorkAt = pageTimes.at(-1) ?? null) => ({ pageTimes, lastWorkAt });
 
@@ -64,9 +63,7 @@ describe("is the run working", () => {
 
 describe("how much is left", () => {
   it("estimates from this run's pace, adds the steps after the pages, and rounds up", () => {
-    // 60 pages left at 10 s a page, plus 120 s after the pages: 720 s.
     expect(runProgress(run(), activity(pages(20, 10)), NOW).timeLeft).toBe("About 12 minutes left.");
-    // 61 pages left is 730 s, which rounds up.
     expect(runProgress(run({ donePages: 19 }), activity(pages(19, 10)), NOW).timeLeft).toBe("About 13 minutes left.");
   });
 
@@ -85,10 +82,8 @@ describe("how much is left", () => {
   });
 
   it("does not let pages kept from before a resume make the pace look fast or slow", () => {
-    // 60 kept pages saved in a burst an hour ago, then 3 new ones: not enough to know the pace.
     const kept = pages(60, 1, 3600);
     expect(runProgress(run({ donePages: 63 }), activity([...kept, ...pages(3, 30)]), NOW).timeLeft).toBe("Working out the time left.");
-    // With 10 new pages, only those count: 17 left at 30 s a page plus 120 s is 630 s.
     expect(runProgress(run({ donePages: 63 }), activity([...kept, ...pages(10, 30)]), NOW).timeLeft).toBe("About 11 minutes left.");
   });
 

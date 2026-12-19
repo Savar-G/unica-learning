@@ -90,8 +90,6 @@ function computeArith(expr: ArithExpr): ComputedSingleAnswer | null {
     if (!isConcreteNumber(opVal)) return null;
     nums.push(opVal);
   }
-  // Only whole numbers are computed. A decimal operand would give an inexact binary result,
-  // so the answer stays a reader value.
   if (nums.some((n) => !Number.isSafeInteger(n))) return null;
   switch (expr.op) {
     case "add":
@@ -242,8 +240,6 @@ export function computeExprAnswer(expr: Expr | null): ComputedAnswer | null {
     case "word": {
       if (expr.expr === null || expr.expr === UNCLEAR || expr.expr === NOT_STATED) return null;
       const inner = computeExprAnswer(expr.expr);
-      // A word problem with a division that is not exact may want "2.5" or "2 R1"; code cannot
-      // know which, so the reader answer stays.
       if (inner?.kind === "single" && (inner.remainder ?? 0) > 0) return null;
       return inner;
     }
@@ -309,7 +305,6 @@ function computeSubtractionBorrows(a: number, b: number): BorrowKind[] {
   return [...borrows];
 }
 
-// Borrows of a subtraction taken one step at a time from the left: 302 - 4 - 1 is 302 - 4, then 298 - 1.
 function computeSubtractionChainBorrows(operands: number[]): BorrowKind[] {
   if (operands.length < 2) return [];
   const borrows = new Set<BorrowKind>();

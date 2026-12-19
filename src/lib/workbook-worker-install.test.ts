@@ -5,8 +5,6 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
-// Execute the installer through its public shell interface. Only the worker process is real.
-// All service, git and npm operations use a temporary PATH and a temporary home directory.
 describe("the workbook worker installer", () => {
   it("R404-7 waits for the old process to exit before changing code or dependencies", async () => {
     const dir = await mkdtemp(join(tmpdir(), "workbook-installer-"));

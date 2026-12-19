@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { FROZEN_LEVELS, lowerTablesClient, testOf, type LowerTables } from "./lower-placement.fixture";
 
-// UNI-383: first pages made before a newer test placed the child in Level 2 are never emailed as "the workbook we'd mail".
 vi.mock("server-only", () => ({}));
 const { firstPagesEmailStore } = await import("./first-pages-email-store");
 

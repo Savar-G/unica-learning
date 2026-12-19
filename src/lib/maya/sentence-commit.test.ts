@@ -7,7 +7,6 @@ const THROWS: Plan[] = [{ throws: true }];
 
 const down = (text: string): Step => ({ child: text, maya: THROWS });
 
-/** The child's turn, read by a model as the ones step right, and the model's next step; its repair call fails. */
 const named = (text: string): Step => ({
   child: text, read: { answers: [[16, "ones", "right"]] },
   maya: [{ act: "guide", step: "tens", level: 0, lines: ["check.right_step", "step.invite"], repair: { throws: true } }],
@@ -31,7 +30,6 @@ async function play(steps: Step[]) {
   return { told, hard };
 }
 
-/** The probe of 2026-11-12: one child turn after the open, then a model's guide that names the ones right. */
 function probe(text: string): string {
   let s = createSession({ callId: "probe", package: FIXTURES.A });
   let at = Date.UTC(2026, 10, 12, 16, 0, 0);
@@ -71,8 +69,6 @@ describe("sentence-level commit: one committing sentence and harmless others", (
   });
 });
 
-// Rule A (2026-11-12): these turns were refused by the allow-list; each states the ones as the child's own with no blocker
-// (3 is the tens' own operand, the tens' 6 is right in order, the value said twice is still the child's own).
 describe("rule A: turns the allow-list refused that the block-list credits", () => {
   it.each(["7 + 9 is 16. I add 3 first.", "7 + 9 is 16. The tens are 6.", "That's 16. I got 16."])("credits the ones for %j", async (text) => {
     expect(probe(text)).toBe("credited");
@@ -129,7 +125,6 @@ describe("sentence commit regressions", () => {
 
   const down = (text: string): Step => ({ child: text, maya: THROWS });
 
-  /** The child's turn, read by a model as this step right (its value), and the model's next step; its repair call fails. */
   const named = (text: string, value = 16, step = "ones"): Step => ({
     child: text, read: { answers: [[value, step, "right"]] },
     maya: [{ act: "guide", step: step === "ones" ? "tens" : "result", level: 0, lines: ["check.right_step", "step.invite"], repair: { throws: true } }],
@@ -185,7 +180,6 @@ describe("sentence commit regressions", () => {
     it.each(["Show me. That's 16.", "You show me. 16.", "Now you add. 16.", "Show me the ones. That's 16.", "You add 7 and 9. That's 16.",
       "Then you add 9. 16.", "Okay, you start. 16.", "I add 7 and 9. That's 16. Show me.", "7 and 9. You add. That's 16.", "Can you check? 7 + 9 is 16.",
       "7 + 9 is 16. Can you check?", "Now show me. That's 16.",
-      // Re-check of 6965a1dd: a lead word does not turn a request into narration.
       "Then show me. 16.", "Then show me. That's 16.", "So show me. That's 16.", "So, show me. 16.", "And show me. 16.", "First show me. 16.",
       "7 and 9, then show me. 16.", "I add 7 and 9. Then show me. 16.", "So add. 16."])("does not credit %j", async (text) => {
       for (const first of [named(text), down(text)]) {
@@ -195,8 +189,6 @@ describe("sentence commit regressions", () => {
       }
     });
 
-    // Re-review (2026-11-12): only a bare present imperative at the start of a clause, or "you" before a verb, is a request.
-    // A past or -ing form, or a verb after "then", is the child's own description.
     it.each(["Added 7 and 9. That's 16.", "I add 7, then add 9. That's 16.", "First I add 7, then add 9, that's 16.", "I added 7, then added 9, so 16.",
       "Adding 7 and 9, I got 16.", "Started with 7. That's 16.", "You taught me this. 16.",
       "And then add 9. That's 16.", "I add 7, then add the ones. That's 16.", "I add 9, then start with 7. That's 16."])("credits the ones for %j", async (text) => {
@@ -215,7 +207,6 @@ describe("sentence commit regressions", () => {
 
   describe("P3: no step confirm for a step Maya showed", () => {
     const SHOW: Step = { child: "Show me the ones.", read: { help: "show" }, maya: [{ act: "guide", step: "ones", level: 3, lines: ["step.show"] }] };
-    // The ones shown at H3, then the easier example (way out) and the new try, on code's fallback: the ladder is below H3.
     const AFTER_EXAMPLE: Step[] = [SHOW, down("Um."), down("Okay.")];
     const read: Read = { answers: [[16, "ones", "right"]] };
     it.each(["Is it 16?", "7 + 9 is 16. Is that right?"])("asks no confirm for %j after the show and the example", async (text) => {

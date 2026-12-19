@@ -23,11 +23,6 @@ import { memoryReportReaders } from "@/lib/report-loading-memory";
 
 vi.mock("server-only", () => ({}));
 
-// A changed answer (spec #249, stories 24 and 30) must reach every reader of the stored test as the child's final
-// answer, with no new logic in the readers: the admin export (D-118), the copy without names (D-119) and the learner
-// profile (D-115). One test is taken through the test attempt module against the in-memory store with the clock passed
-// in; two answers are changed on the way; each reader then reads the stored result through its public interface.
-// Asha, grade 4 in BC, seed 7: stage 1 has 18 questions, stage 2 has 24.
 const SECOND = 1000;
 const MINUTE = 60 * SECOND;
 const HOUR = 60 * MINUTE;
@@ -39,7 +34,6 @@ const TEST_ID = "00000000-0000-4000-8000-0000000000e1";
 const ASHA = { grade: 4, province: "BC" } as const;
 const iso = (ms: number) => new Date(ms).toISOString();
 
-/** The answers a scripted child gives to the first `count` questions of a stored test, 20 seconds each, marked as the module stores them. */
 function answersOf(test: StoredTest, count: number, script: (q: Question, index: number) => string): StoredAttemptAnswer[] {
   let session = restoreSession(test, []);
   for (let q = nextQuestion(session); q && session.answers.length < count; q = nextQuestion(session)) {
@@ -48,31 +42,21 @@ function answersOf(test: StoredTest, count: number, script: (q: Question, index:
   return session.answers.map((a) => ({ ...a }));
 }
 
-/** A wrong answer the screen offers that matches no known mistake: another choice, or a number. */
 const uncoded = (q: Question) => (q.format === "choice" ? q.choices!.find((c) => c !== q.answer && !q.wrong.some((w) => w.value === c))! : "9999");
 const hasUncoded = (q: Question) => uncoded(q) !== undefined && !q.wrong.some((w) => w.value === uncoded(q));
 
-/** What the child did in one visit: answer changes, read-aloud uses, time away. */
 const events = (changes: [string, number][], read: number[] = [], away = { count: 0, ms: 0 }): AnswerEvents =>
   ({ changes: changes.map(([value, atMs]) => ({ value, atMs })), readAloud: { count: read.length, atMs: read }, away });
 
-/** A revisit of the question at `position` that sends `response` after `timeMs`, with an unchanged board. */
 const revisit = (row: MemoryTest, position: number, response: string, more: Partial<ChangeInput> = {}): ChangeInput => {
   const session = restoreSession(row.test, row.answers, row.route ?? null);
   const q = [...session.stage1, ...(session.route ? session.stage2[session.route] : [])][position];
   return { questionId: q.id, response, timeMs: 4 * SECOND, work: { png: null, text: "" }, workChanged: false, ...more };
 };
 
-/**
- * The test, finished. The child changed two answers of stage 1 before the grid's "Done checking" locked it:
- * - question A was right (first visit) and became a coded wrong answer (a known mistake);
- * - question B was a wrong answer matching no known mistake and became the right answer.
- * Both carry typed working, which only the stored row may keep. Then the child answered stage 2, all right.
- */
 async function changedTest() {
   const test = beforeThirdStage(storedTest(createSession(ASHA, 7)));
   const stage1 = test.stage1;
-  // A: the first stage 1 question at or below the school grade with a known mistake; B: the first after it with a choice or number.
   const a = stage1.findIndex((q) => q.level <= ASHA.grade && q.wrong.length > 0);
   const b = stage1.findIndex((q, i) => i > a && q.level <= ASHA.grade && hasUncoded(q));
   const qa = stage1[a], qb = stage1[b];
@@ -82,7 +66,6 @@ async function changedTest() {
     ...startAttempt("a1", T0), lastAnswerAt: T0 + HOUR, resumeUntil: T0 + HOUR + DAY,
     parentId: P1, childId: C1, seed: 7, test, answers: first,
   };
-  // The first visit's timeline of A and B, as the answer request stored it.
   const visit = (position: number, changes: [string, number][], read: number[], away: { count: number; ms: number }) => {
     row.answers[position] = { ...row.answers[position], workText: "I counted on my fingers", timeline: { shownAt: T0 + 30 * MINUTE + position * SECOND, answeredAt: T0 + HOUR - 18 * SECOND + position * SECOND, events: events(changes, read, away) } } as StoredAttemptAnswer;
   };
@@ -91,15 +74,12 @@ async function changedTest() {
   const memory = memoryAttemptStore({ children: [{ id: C1, parentId: P1, ...ASHA }], tests: [row] });
   const tests = memory.tests;
 
-  // The second visit of A: 4 s on the question, one change to the known mistake, one more read-aloud use, one more time away.
   const changeA = revisit(row, a, coded.value, { timeMs: 4 * SECOND, events: events([[coded.value, 2_000]], [500], { count: 1, ms: 300 }), work: { png: null, text: "" } });
   expect(await changeAnswer(memory.store, P1, "a1", changeA, T0 + 2 * HOUR)).toMatchObject({ ok: true });
-  // The second visit of B: 6 s, one change to the right answer.
   const changeB = revisit(row, b, qb.answer, { timeMs: 6 * SECOND, events: events([[qb.answer, 3_000]]) });
   expect(await changeAnswer(memory.store, P1, "a1", changeB, T0 + 2 * HOUR + MINUTE)).toMatchObject({ ok: true });
 
   expect(await doneChecking(memory.store, P1, "a1", "stage1", T0 + 2 * HOUR + 2 * MINUTE)).toMatchObject({ ok: true });
-  // Stage 2: every answer right, 20 s each.
   let now = T0 + 3 * HOUR;
   for (let i = 18; i < 42; i++) {
     const session = restoreSession(tests[0].test, tests[0].answers, tests[0].route ?? null);
@@ -110,12 +90,10 @@ async function changedTest() {
   return { row: tests[0], a, b, qa, qb, coded };
 }
 
-/** What every reader must find for the two changed answers. */
 function finalOf(t: Awaited<ReturnType<typeof changedTest>>) {
   return {
     a: { position: t.a, response: t.coded.value, correct: false, misconception: t.coded.misconception, timeMs: 24_000 },
     b: { position: t.b, response: t.qb.answer, correct: true, misconception: null, timeMs: 26_000 },
-    // The visits merged in order, the second visit timed from the first visit's total time.
     changesA: [{ value: "1", atMs: 3_000 }, { value: t.qa.answer, atMs: 15_000 }, { value: t.coded.value, atMs: 22_000 }],
     changesB: [{ value: uncoded(t.qb), atMs: 5_000 }, { value: t.qb.answer, atMs: 23_000 }],
   };
@@ -139,7 +117,6 @@ describe("a changed answer, as the module stores it (the fixture the readers bel
 });
 
 describe("the admin export (D-118) of a changed answer", () => {
-  /** The rows of public.answers as the Supabase adapter writes them (timeline columns: src/lib/test-attempt-server.ts). */
   const dataOf = (t: Awaited<ReturnType<typeof changedTest>>): Partial<ExportData> => ({
     assessments: [{
       id: TEST_ID, created_at: iso(T0), parent_id: P1, child_id: C1, grade: 4, province: "BC", status: t.row.status, seed: 7,
@@ -173,7 +150,6 @@ describe("the admin export (D-118) of a changed answer", () => {
     expect(rows).toHaveLength(42);
     expect(rows[t.a]).toMatchObject({ position: want.a.position, response: want.a.response, correct: false, misconception: want.a.misconception, time_ms: 24_000 });
     expect(rows[t.b]).toMatchObject({ position: want.b.position, response: want.b.response, correct: true, misconception: null, time_ms: 26_000 });
-    // The total time of the test is the sum of the rows: every visit, counted once.
     expect(rows.reduce((n: number, r: { time_ms: number }) => n + r.time_ms, 0)).toBe(42 * 20_000 + 4_000 + 6_000);
   });
 
@@ -184,7 +160,6 @@ describe("the admin export (D-118) of a changed answer", () => {
     expect(rows[t.a].answer_changes).toEqual(want.changesA);
     expect(rows[t.b].answer_changes).toEqual(want.changesB);
     expect(rows[t.a]).toMatchObject({ read_aloud_count: 2, read_aloud_at_ms: [1_000, 20_500], away_count: 2, away_ms: 2_300 });
-    // The changes are in the order the child made them.
     const times = (rows[t.a].answer_changes as { atMs: number }[]).map((c) => c.atMs);
     expect(times).toEqual([...times].sort((x, y) => x - y));
   });
@@ -196,7 +171,6 @@ describe("the admin export (D-118) of a changed answer", () => {
     const lines = text.replace(/^﻿/, "").split("\r\n").filter(Boolean);
     const head = lines[0].split(",");
     const cell = (line: string, name: string) => {
-      // The changed rows hold quoted JSON cells with commas: read the row as a spreadsheet does.
       const out: string[] = []; let cur = ""; let quoted = false;
       for (let i = 0; i < line.length; i++) {
         const c = line[i];
@@ -219,7 +193,6 @@ describe("the admin export (D-118) of a changed answer", () => {
 });
 
 describe("the copy without names (D-119) of a changed answer", () => {
-  /** What family_copy_sources returns for the test (supabase/migrations/20261016_test_copies_without_names.sql), plus identifying values the copy must drop. */
   const sourceOf = (t: Awaited<ReturnType<typeof changedTest>>) => {
     const row = t.row;
     const session = restoreSession(row.test, row.answers, row.route ?? null);
@@ -267,13 +240,11 @@ describe("the copy without names (D-119) of a changed answer", () => {
     for (const value of [P1, C1, TEST_ID, "Maya", "maya.parent@example.invalid", "I counted on my fingers"]) expect(text).not.toContain(value);
     for (const key of ["parentId", "childId", "firstName", "email", "seed", "workPath", "workText", "strokesPath", "childName", "parentEmail"]) expect(keysOf(copy)).not.toContain(key);
     expect(text).not.toMatch(/\d{4}-\d{2}-\d{2}T/);
-    // The changed answer's work flags say there was work, never what it was.
     expect(copy.questions[t.a].work).toEqual({ required: false, drawing: false, typed: true, strokes: false });
   });
 });
 
 describe("the learner profile (D-115) of a changed answer", () => {
-  /** The report job's read of the stored test: the profile is built from what loadReportInputs reads back. */
   async function inputsOf(t: Awaited<ReturnType<typeof changedTest>>) {
     const row = t.row;
     const readers = memoryReportReaders({
@@ -298,7 +269,6 @@ describe("the learner profile (D-115) of a changed answer", () => {
     expect(answers).toHaveLength(42);
     expect(answers[t.a]).toMatchObject({ question: { id: t.qa.id }, response: want.a.response, correct: false, misconception: want.a.misconception, timeMs: 24_000, readAloud: 2, away: { count: 2, ms: 2_300 } });
     expect(answers[t.b]).toMatchObject({ question: { id: t.qb.id }, response: want.b.response, correct: true, misconception: null, timeMs: 26_000 });
-    // The report's minutes are the sum of the final times.
     expect(inputs.minutes).toBe(Math.round((42 * 20_000 + 10_000) / 60_000));
   });
 
@@ -312,7 +282,6 @@ describe("the learner profile (D-115) of a changed answer", () => {
     expect(profile.struggles.flatMap((s) => s.misconceptions)).toEqual([want.a.misconception]);
     expect(wrong.map((w) => w.response)).not.toContain(t.qa.answer);
     expect(wrong.map((w) => w.questionId)).not.toContain(t.qb.id);
-    // The read-aloud and away totals are those of the merged visits.
     expect(profile.behaviour.readAloud).toMatchObject({ uses: 2 });
     expect(profile.behaviour.away).toMatchObject({ times: 2, ms: 2_300 });
   });

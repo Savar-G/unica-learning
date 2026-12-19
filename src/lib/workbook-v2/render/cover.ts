@@ -1,8 +1,3 @@
-// Draws the 4 cover pages of a v2 book (UNI-252) with the pinned Typst: the front cover, the inside front with the plan of
-// the days, and the inside back and back, which are white. It is apart from the book's renderer: a cover has its own
-// drawing file (cover.typ, beside page.typ) and fonts (COVER_FONTS), so nothing here changes a book's pages or the identity
-// that a book's record and replay hold. Like typst.ts it reads files, writes a new private folder and starts a program, and
-// none of that reaches the result.
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile, chmod } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -14,22 +9,14 @@ import { fontLetters } from "./font-letters";
 import { COVER_FONTS, PINS, type Pins } from "./pins";
 import { checkProgram, COMPILE, EXECUTABLE_MODE, FONT_ARGS, readFonts, runTypst, TIME_LIMIT_MS, type RenderAssets } from "./typst";
 
-/** A cover is one sheet folded around the book: front, inside front, inside back, back. */
 export const COVER_PAGE_COUNT = 4;
 
-/**
- * One day of the plan table, as it prints: "Day 1", "3-4 · Multiplying by 5", "1–8". `short` is the topic cell of a plan
- * that needs the room: the codes of the day's topics and the first title ("3-1 · Number facts, 3-2, 3-3").
- */
 export interface CoverPlanRow { day: string; topic: string; short: string; pages: string }
 
-/** Every word of a cover. The drawing file writes no word of its own. */
 export interface CoverModel {
-  /** The child's first name as the cover prints it. The label and the paragraph hold it; it is not drawn on its own. */
   child: string;
   front: {
     brand: string;
-    /** The big line, as "Level " and "3": the yellow line is under the digits of `mark`. */
     headline: { lead: string; mark: string };
     book: string;
     topic: string;
@@ -39,7 +26,6 @@ export interface CoverModel {
   };
   plan: {
     title: string;
-    /** The title of a page that the table goes on to, when the days do not fit the inside front. */
     continued: string;
     head: { day: string; topic: string; pages: string };
     rows: CoverPlanRow[];
@@ -49,23 +35,17 @@ export interface CoverModel {
   };
 }
 
-/** The role of each text of a cover (DESIGN.md section 2). The drawing file takes them from here, by these names. */
 export const COVER_ROLES = {
   brand: "cover-brand", headline: "cover-level", book: "cover-book-number", topic: "cover-topic", label: "small-label", body: "body-large",
   planTitle: "plan-title", head: "small-label", day: "number-label", cell: "table-cell", pages: "table-number",
   stepTitle: "small-label", step: "plan-body", noteLead: "lead-in-label", note: "small-body",
 } as const satisfies Record<string, TypeRoleName>;
 
-/**
- * The advance and the left and right edges of the ink of each digit of Geist Light (render/fonts/Geist-Light.ttf), in
- * font units of 1000 an em: the yellow line under the digits of the front cover is as wide as their ink.
- */
 export const LIGHT_DIGITS: Readonly<Record<string, readonly [advance: number, left: number, right: number]>> = {
   "0": [658, 53, 605], "1": [373, 43, 260], "2": [618, 63, 555], "3": [612, 53, 558], "4": [610, 33, 557],
   "5": [622, 63, 558], "6": [591, 53, 548], "7": [512, 20, 512], "8": [603, 43, 559], "9": [591, 43, 538],
 };
 
-/** Where the ink of some digits starts after their first advance, and how wide it is, in points at the headline role. */
 export function digitInk(digits: string): { left: number; width: number } {
   const role = TYPE_ROLES[COVER_ROLES.headline];
   if (!/^\d+$/.test(digits)) throw new RenderError(`The yellow line of the cover goes under digits, and "${digits}" is not digits.`);
@@ -82,7 +62,6 @@ export function digitInk(digits: string): { left: number; width: number } {
   return { left, width: right - left };
 }
 
-/** What the drawing file says of one text or box: the room it takes and the room it has, in points (or lines). */
 export interface CoverFit { name: string; used: number; room: number }
 
 const FIT_WORDS: Readonly<Record<string, string>> = {
@@ -93,34 +72,23 @@ const FIT_WORDS: Readonly<Record<string, string>> = {
   "plan-more": "a later page of the plan (its bottom)",
 };
 
-/** The texts and boxes that take more room than they have, in plain words. Empty when the cover fits. */
 export function coverFitProblems(fits: readonly CoverFit[]): string[] {
   const round = (n: number) => Math.round(n * 10) / 10;
   return fits.filter((f) => !(Number.isFinite(f.used) && Number.isFinite(f.room) && f.used <= f.room + 0.01))
     .map((f) => `The cover does not fit: ${FIT_WORDS[f.name] ?? f.name} needs ${round(f.used)} and has room for ${round(f.room)}.`);
 }
 
-/**
- * The places of the plan pages (FigJam "Plan-final") that a layout is chosen by, in px of the 816 by 1056 frame. The
- * drawing file takes them from here, so the choice and the drawing use the same numbers.
- */
 export const PLAN_BOX = {
-  /** The top of the plan title, and of How each day works on a page of its own. */
   top: 56,
-  /** The top of the table and the height of its head. */
   table: 135.3,
   head: 34.7,
-  /** The lowest that a plan page may reach. */
   bottom: 1008,
   topicWidth: 455,
   pagesWidth: 85,
   stepWidth: 205.3,
-  /** The note is as wide as the table, less its padding on each side. */
   noteWidth: 646.7 - 2 * 16,
-  /** The room above and below the lines of a row: as approved, and the least that still reads as a row. */
   approvedPad: 9.335,
   tightPad: 4,
-  /** From the bottom of the table to How each day works, to its step titles and to its step texts; above the note; inside the note. */
   howGap: 56,
   stepTitles: 36,
   stepBodies: 64,
@@ -128,21 +96,15 @@ export const PLAN_BOX = {
   notePad: 10.7,
 } as const;
 
-/**
- * How the plan of a book is laid out. `tables` is the count of day rows on each page from the inside front (page 2): one
- * entry while the table fits there, more when it goes on to the inside back and the back. `steps` is the page of How each
- * day works and the note.
- */
 export interface PlanLayout { pad: number; short: boolean; tables: number[]; steps: 2 | 3 | 4 }
 
 const toPx = (pt: number) => pt / 0.75;
 
-/** The lines of a text set `width` points wide, breaking at spaces: never fewer than Typst draws, as each word is measured a little wide. */
 export function linesOf(text: string, role: TypeRoleName, width: number): number {
   let lines = 1;
   let line = "";
   for (const word of text.split(" ")) {
-    // A word breaks after a hyphen or a dash too, as Typst breaks it ("1001–" and "1012"): its parts join with no space.
+    // External (Typst): breaks lines after hyphens and dashes with no space inserted when rejoining.
     (word.match(BREAK_AFTER) ?? [word]).forEach((part, i) => {
       const next = line ? `${line}${i === 0 ? " " : ""}${part}` : part;
       if (line && roleTextWidth(next, role) > width) {
@@ -154,24 +116,14 @@ export function linesOf(text: string, role: TypeRoleName, width: number): number
   return lines;
 }
 
-/** The parts of a word that a line cannot break: up to and with each hyphen or dash, then the rest. As unbroken in cover.typ. */
 export const BREAK_AFTER = /[^-–—]*[-–—]|[^-–—]+$/gu;
 
-/** The height in px of How each day works and its note, from the top of its heading. */
 function stepsHeight(plan: CoverModel["plan"]): number {
   const steps = Math.max(...plan.steps.map((step) => linesOf(step.body, COVER_ROLES.step, 0.75 * PLAN_BOX.stepWidth)));
-  // The lead of the note is bold: measuring all of it in the bold role is a little wide, never narrow.
   const note = linesOf(`${plan.note.lead} ${plan.note.body}`, COVER_ROLES.noteLead, 0.75 * PLAN_BOX.noteWidth);
   return PLAN_BOX.stepBodies + steps * toPx(TYPE_ROLES[COVER_ROLES.step].lineHeight) + PLAN_BOX.noteGap + note * toPx(TYPE_ROLES[COVER_ROLES.note].lineHeight) + PLAN_BOX.notePad;
 }
 
-/**
- * The layout of the plan: the first of these that fits, so that every book has every day and its pages. 1. As approved.
- * 2. Rows with less room above and below. 3. A day of several topics shows their codes and its first title. 4. How each day
- * works and the note move to the inside back (page 3). 5. The table goes on to the inside back, and to the back for the
- * longest books, with How each day works after its last row, or on the next page. Rows are measured a little wide, so the
- * drawing is never taller than this; the drawing file still measures each page and refuses one that does not fit.
- */
 export function planLayout(plan: CoverModel["plan"]): PlanLayout {
   const line = toPx(TYPE_ROLES[COVER_ROLES.cell].lineHeight);
   const rowsTop = PLAN_BOX.table + PLAN_BOX.head;
@@ -203,7 +155,6 @@ export function planLayout(plan: CoverModel["plan"]): PlanLayout {
   return { pad: PLAN_BOX.tightPad, short: true, tables, steps: (used + steps <= room ? after : Math.min(after + 1, 4)) as PlanLayout["steps"] };
 }
 
-/** Each text of a cover with the role it prints in. */
 export function coverTexts(model: CoverModel): { key: keyof typeof COVER_ROLES; text: string }[] {
   const { front, plan } = model;
   const each = (key: keyof typeof COVER_ROLES, ...texts: string[]) => texts.map((text) => ({ key, text }));
@@ -217,13 +168,9 @@ export function coverTexts(model: CoverModel): { key: keyof typeof COVER_ROLES; 
   ];
 }
 
-/** A letter for a message: itself in quotes, and its code point, so that an invisible one can be found too. */
 const shown = (letter: string) => `"${letter}" (U+${letter.codePointAt(0)!.toString(16).toUpperCase().padStart(4, "0")})`;
 
-/**
- * The letters of a cover that the font of their role does not have, in plain words: Typst would draw them as nothing.
- * Empty when every letter prints. The name comes first, as it is the text a family typed.
- */
+// External (Typst): with fallback disabled, missing font glyphs render silently as blank space rather than failing.
 export function missingLetterProblems(model: CoverModel, lettersOf: (fontFile: string) => ReadonlySet<number> | undefined): string[] {
   const name = new Set<string>();
   const other = new Set<string>();
@@ -241,19 +188,15 @@ export function missingLetterProblems(model: CoverModel, lettersOf: (fontFile: s
   ];
 }
 
-/** The PDF of a cover, with the room that each text took. When a letter cannot print, nothing is drawn: `pdf` is empty and `problems` says why. */
 export interface CoverRendering { pdf: Uint8Array; fits: CoverFit[]; problems: string[] }
 
 export interface CoverRenderer {
-  /** The 4 pages as one PDF, with the room that each text took, and a problem for each text that does not fit. */
   render(model: CoverModel): Promise<CoverRendering>;
-  /** One PNG a page, for a look at the cover. */
   images(model: CoverModel): Promise<Uint8Array[]>;
 }
 
 const REPORT = "(fits: query(<fit>).map(it => it.value), pages: query(<cover-page>).len())";
 
-/** The fits of a report, or an error when Typst said something else. */
 function readFits(json: string): CoverFit[] {
   const report: unknown = JSON.parse(json);
   const fits = typeof report === "object" && report !== null ? (report as { fits?: unknown; pages?: unknown }) : {};
@@ -265,14 +208,9 @@ function readFits(json: string): CoverFit[] {
   });
 }
 
-/** The words of the model with what the drawing file needs besides: its pinned version, the roles, the ink of the digits and the plan's layout. */
 const pagesFile = (model: CoverModel, pins: Pins) =>
   JSON.stringify({ typst: pins.version, roles: COVER_ROLES, mark: digitInk(model.front.headline.mark), planBox: PLAN_BOX, layout: planLayout(model.plan), ...model });
 
-/**
- * Checks the program and the cover fonts against their pins, reads the drawing file (cover.typ beside the book's
- * page.typ in `assets`), and gives the renderer of covers.
- */
 export async function openCoverRenderer(assets: RenderAssets, pins: Pins = PINS, fonts: Readonly<Record<string, string>> = COVER_FONTS): Promise<CoverRenderer> {
   const target = pins.targets[assets.target]?.programSha256;
   const copyIfNotExecutable = assets.copyIfNotExecutable === true;

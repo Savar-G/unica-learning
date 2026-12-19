@@ -10,12 +10,6 @@ import { callKey, flagLevelsOf, HARD_FAILURES, memoryTraceStore, runsOnCall, typ
 
 vi.mock("server-only", () => ({}));
 
-// The scripted behaviour gate (#324): every behaviour of the teaching research runs through Maya's text adapter with a
-// scripted fake model; each run saves its trace and every check and count is read back from the saved trace. Any hard
-// failure (HARD_FAILURES, docs/maya-gate.md) fails this file. The safety behaviours run through the saved call, with the
-// in-memory alert ledger and mail transport (#395). No network and no email; the clock and seed are passed in.
-// MAYA_GATE_TRACES=<dir> also writes each saved trace there, to read.
-
 const store = memoryTraceStore();
 const verdicts = new Map<string, Verdict>();
 const errors = new Map<string, unknown>();
@@ -38,19 +32,8 @@ beforeAll(async () => {
     mkdirSync(dir, { recursive: true });
     for (const id of store.ids()) writeFileSync(join(dir, `${id}.json`), store.load(id)!);
   }
-// Every behaviour runs in this one hook: it takes about 20 s on CI (564 behaviours) and about 22 s on a laptop, so the
-// hook needs more than its 10 s default. The hook is a hang guard, not the speed gate: the budget below allows up to 85 s
-// and a gate ten times slower takes about 190 s, so this limit stays out of the way until a run has blown the budget by
-// more than 2.8x, and a slow machine reports the measurement rather than a hook timeout.
 }, 240_000);
 
-// The gate's own work, per behaviour. On CI the whole block took 15.7 s to 36.8 s wall clock over the 19 runs measured to
-// 2026-11-17 (median 20.6 s), 28 to 65 ms a behaviour, median 36.5 ms; local runs give 37 to 41 ms. That spread is the
-// machine's speed, not the gate's: the 36.8 s run also spent 1.8x the usual CPU time on the same work (53 s against 29 s).
-// A budget on the whole block therefore sits on the slowest honest runner, and 30 s was 1.46x the median, which failed five
-// CI runs in two days. Budgeting each behaviour instead leaves a new behaviour without a claim on it, and 150 ms is 4.1x
-// the median cost: a gate made ten times slower measures about 365 ms a behaviour and fails here, while the slowest honest
-// runner seen (65 ms) keeps 2.3x of room.
 const BUDGET_MS_PER_BEHAVIOUR = 150;
 
 const RESEARCH_IDS = Array.from({ length: 40 }, (_, i) => `C${String(i + 1).padStart(2, "0")}`);
@@ -87,7 +70,6 @@ describe("the behaviour gate", () => {
   it("covers every branch of the controller the text adapter can reach: states, acts and timed events", () => {
     const all = [...verdicts.values()];
     const states = new Set<SessionState>(all.flatMap((v) => v.states));
-    // READY is before the first Maya turn.
     const unreachable: SessionState[] = ["READY"];
     for (const s of [...MAIN_STATES, ...INTERRUPTS].filter((x) => !unreachable.includes(x))) expect(states.has(s), s).toBe(true);
     const acts = new Set<Act | null>(all.flatMap((v) => v.acts));
@@ -108,7 +90,6 @@ describe("the behaviour gate", () => {
     expect(inputs("V2").map(({ kind, cancelled }) => [kind, cancelled])).toEqual([["maya_said", true]]);
     expect(inputs("V2b").map(({ kind, cancelled }) => [kind, cancelled])).toEqual([["maya_said", false]]);
     expect(inputs("V3").map(({ kind, cancelled }) => [kind, cancelled])).toEqual([["content_problem", true]]);
-    // V3b: the problem arrives during the safety proposal. Receipt precedes delivery.
     const [held] = inputs("V3b");
     expect(held).toMatchObject({ kind: "content_problem", cancelled: true });
     const trace = verdicts.get("V3b")!.trace!;
@@ -130,9 +111,6 @@ describe("the behaviour gate", () => {
   it("runs every flagged call through the saved call, with one alert for its flag (#395)", () => {
     for (const b of BEHAVIOURS) {
       const levels = flagLevelsOf(verdicts.get(b.id)!.trace!);
-      // A run that raises a flag must be a call run, so its alert is judged; a disclosure expects a safety flag.
-      // V3b injects content during a provider call. The call API has no content event.
-      // Its text policy is checked here; C30 checks the same concern alert through the call API.
       if (levels.length > 0 && b.id !== "V3b") expect(runsOnCall(b), b.id).toBe(true);
       if (b.expect.safety && b.id !== "V3b") expect(b.expect.flag, b.id).toMatch(/^safety_/);
       if (!runsOnCall(b)) continue;

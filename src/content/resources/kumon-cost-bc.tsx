@@ -1,5 +1,3 @@
-// Resource article: /resources/kumon-cost-bc
-// Writers: replace `meta` and `Body` only. Blocks: see src/components/article.tsx.
 import Link from "next/link";
 import Image from "next/image";
 import feeData from "@/content/data/bc-centre-fees-2026-11-01.json";

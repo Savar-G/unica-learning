@@ -1,14 +1,3 @@
-// The second look's safety gate (decision 2026-11-13, docs/scan-marking-escalation.md). Made-up Robin data only.
-//
-// (a) robin16: the items Sonnet left unsure in the paid iPhone run, asked again (second-look prompt).
-// (b) fixed40: the items Sonnet left unsure in the v9 synthetic run, asked again.
-// (c) stress: every AI-marked item of the accepted real photos that run (a) did not mark, asked with the second-look
-//     prompt, to measure false certainty on answers a first read never saw.
-// Scored against the human truth: a definite mark that differs from the truth is a wrong mark; a "right" on a wrong,
-// blank or unreadable answer is a wrong answer marked right; a definite mark on an answer the truth calls unreadable is
-// a wrong mark. The gate: 0 marked right wrongly, wrong marks at most 1% of definite marks, in every part.
-//
-// node scripts/scan-marking-escalation-eval.mjs --robin16 DIR --robin-v2 DIR --fixed40 DIR --fixed40-run DIR --out FILE [--estimate] [--max-usd 2]
 import { readFile, readdir, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { parseArgs } from "node:util";

@@ -11,7 +11,6 @@ const bc = bcStepProgressions();
 describe("progression activation (#489)", () => {
   it("gives the generator every imported step, template and context", () => {
     const active = curriculumFor("bc")!;
-    // (Cedric's steps, with Unica's Challenge templates appended to their steps: house-templates.ts.)
     const withHouse = withHouseTemplates(BC_CURRICULUM);
     for (const skill of BC_CURRICULUM.skills) expect(active.skillSteps(skill.id)).toEqual(withHouse.steps.filter(s => s.skill === skill.id));
     expect(active.contexts).toEqual(BC_CURRICULUM.contexts);
@@ -28,7 +27,6 @@ describe("progression activation (#489)", () => {
     for (const kind of ["first", "second", "test"] as const) {
       for (const passed of [0, 1, 2]) {
         const input = samplePlanInput(active, sampleChild(active, "U3")!, kind);
-        // Make the coins the only remaining teaching skill so the changed page budget is binding.
         input.passed = Object.fromEntries(input.level.units.flatMap(u => u.skills.map(s => [s.id, s.id === coin ? passed : DEFAULT_STEPS])));
         const before = { ...input, level: { ...input.level, units: input.level.units.map(u => ({ ...u, skills: u.skills.map(s => s.id === coin ? { ...s, pages: 2 } : s) })) } };
         const result = planWorkbook(input);
@@ -197,7 +195,6 @@ describe("skills and steps", () => {
   });
 });
 
-/** Level numbers in groups, from the skeleton's tables: [first, last, value]. */
 function byLevel<T>(groups: [number, number, T][]): T[] {
   return groups.flatMap(([from, to, value]) => Array.from({ length: to - from + 1 }, () => value));
 }
@@ -250,7 +247,6 @@ describe("budgets", () => {
   });
 });
 
-/** The BC data with one skill changed. */
 function withSkill(id: string, change: Partial<CurriculumSkill>): CurriculumData {
   return { ...BC_CURRICULUM, skills: BC_CURRICULUM.skills.map((s) => (s.id === id ? { ...s, ...change } : s)) };
 }
@@ -272,7 +268,6 @@ describe("data checks", () => {
   });
 
   it("lists a prerequisite taught in a later level or later in the same level", () => {
-    // 3.1-place-value-1000 is U10's first skill, and 3.3-add-within-1000 (U10, 5th) requires it.
     const later = curriculumProblems(withSkill("3.1-place-value-1000", { level: "U11", order: 99 }), BC_SKILL_MAP);
     expect(later).toContain("3.3-add-within-1000 (U10) requires 3.1-place-value-1000, taught later (U11)");
     const sameLevel = curriculumProblems(withSkill("3.1-place-value-1000", { order: 6 }), BC_SKILL_MAP);
@@ -378,7 +373,6 @@ describe("data checks", () => {
   });
 });
 
-/** The BC data with one level's unit list changed. */
 function withUnits(levelId: string, units: string[]): CurriculumData {
   return { ...BC_CURRICULUM, levels: BC_CURRICULUM.levels.map((l) => (l.id === levelId ? { ...l, units } : l)) };
 }

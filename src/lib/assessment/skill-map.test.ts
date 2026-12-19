@@ -2,7 +2,6 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { ASSESSMENT_SKILL_MAP, BANKS, BC_LEVEL_STANDARDS, BC_SKILL_MAP, skillMapProblems, type BcStandard, type SkillMap } from "@/lib/assessment";
 
-/** A small map for the checker: standards as [code, grade, skills as [id, ...requires]]. */
 const tiny = (...standards: [string, number, [string, ...string[]][]][]): SkillMap => ({
   status: "draft",
   drafted: "test",
@@ -64,7 +63,6 @@ describe("skillMapProblems", () => {
 const mapCodes = () => new Set(ASSESSMENT_SKILL_MAP.standards.map((s) => s.code));
 const research = (path: string) => readFileSync(new URL(`../../../.design/research/${path}`, import.meta.url), "utf8");
 
-/** Rows of a CSV file with quoted fields ("" is a quote inside a field). */
 function csvRows(text: string): Record<string, string>[] {
   const rows: string[][] = [];
   let row: string[] = [], field = "", quoted = false;
@@ -111,8 +109,6 @@ describe("the BC skill map", () => {
     expect(actual).toEqual(expected);
   });
 
-  // BC Mathematics 9, Content (https://curriculum.gov.bc.ca/curriculum/mathematics/9/core, read 2026-10-27). The em
-  // dash of the financial literacy heading is " - ", as in the other grades.
   it("holds the grade 9 standards with the exact text of BC Mathematics 9", () => {
     const expected = [
       "operations with rational numbers (addition, subtraction, multiplication, division, and order of operations)",
@@ -144,7 +140,6 @@ describe("the BC skill map", () => {
     expect(BC_LEVEL_STANDARDS).toEqual(BC_SKILL_MAP.standards.filter((s) => s.grade <= 8));
   });
 
-  // D-153: BC Mathematics 8 shows two-step equations like 3x - 4 = -12; BC Mathematics 9 (9.5) "includes distribution".
   it("leaves equations with brackets to grade 9: no grade 8.8 skill has brackets, and 9.5-distribute builds on 8.8", () => {
     const skills = BC_SKILL_MAP.standards.flatMap((s) => s.skills);
     expect(skills.filter((k) => k.id.startsWith("8.8-") && /\d\(/.test(k.text))).toEqual([]);

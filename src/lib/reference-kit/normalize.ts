@@ -14,7 +14,6 @@ const SUPERSCRIPT_DIGITS: Record<string, string> = {
 const SUPERSCRIPT_RE = /[\u2070\u00B9\u00B2\u00B3\u2074-\u2079]/g;
 
 export function normalizeProseText(text: string): string {
-  // NFC, not NFKC: a compatibility form would turn a raised 3 into a plain 3 ("2 cubed" into "23").
   return text
     .replace(SUPERSCRIPT_RE, (ch) => SUPERSCRIPT_DIGITS[ch] ?? ch)
     .normalize("NFC")
@@ -44,13 +43,11 @@ const COMMANDS: Readonly<Record<string, string>> = {
   left: "", right: "", displaystyle: "", quad: " ", qquad: " ",
 };
 
-/** Display and storage spellings. Leave the rest of the printed text and its spacing alone. */
 export function canonicalNotationText(text: string): string {
   let previousPowerEnd = -1;
   return text
     .replace(/[^\S\r\n\u2028\u2029]*\^(?:\{\s*([+\-−]?\d+)\s*\}|([+\-−]?\d+))(?![\d.⁰¹²³⁴⁵⁶⁷⁸⁹])/gu,
       (match: string, grouped: string | undefined, bare: string | undefined, offset: number, input: string) => {
-        // Keep a caret separator after a preceding caret or Unicode power.
         const followsPower = offset === previousPowerEnd || /[⁺⁻⁰¹²³⁴⁵⁶⁷⁸⁹]/u.test(input[offset - 1]);
         previousPowerEnd = offset + match.length;
         if (followsPower || startsTerm(input, offset)) return match;
@@ -71,8 +68,6 @@ function wholeGroup(text: string): boolean {
   return false;
 }
 
-// Recognise a quotient only when both operands are unambiguous. In particular,
-// a/b+c and a/(b+c) must remain different.
 function quotient(text: string): string {
   let inner = text;
   while (wholeGroup(inner)) inner = inner.slice(1, -1);
@@ -107,7 +102,6 @@ export function normalizeNotationText(text: string): string {
     .replace(/\\([A-Za-z]+)/g, (match, command: string) => Object.hasOwn(COMMANDS, command) ? COMMANDS[command] : match)
     .replace(/\\[,;:! ]/g, " ")
     .replace(/\\([{}])/g, "$1")
-    // An attached superscript is a power on its base. A root index starts a new term.
     .replace(/[⁰¹²³⁴⁵⁶⁷⁸⁹]+√/g, (match: string, offset: number, input: string) =>
       startsTerm(input, offset) ? `√[${superscriptNumber(match.slice(0, -1))}]` : match)
     .replace(/∛/g, "√[3]").replace(/∜/g, "√[4]")

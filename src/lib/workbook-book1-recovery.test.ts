@@ -9,8 +9,6 @@ import { planNextWorkbook } from "./workbook-placement";
 import type { PlanInput, WorkbookPlan } from "./workbook-plan";
 import { bookPersona, type BookPersona } from "./workbook-sample-profiles";
 
-// #472 recovery contract, on synthetic records only, against the real pinned planners loaded from Git objects:
-// de9404ee (the build that planned the first customer's Book 1) and 397e63b5 (main before this change).
 const ORIGINAL = "de9404ee545517387a241d79f19f1d70ab1e3201";
 const BASE = "397e63b55a1a49a238b0200c3c04ca363495bad3";
 const RUN = "00000000-0000-4000-8000-0000000000a1";
@@ -21,7 +19,6 @@ beforeAll(async () => {
 
 const report = { howWeHelp: "behind" as const, minutes: 31 };
 const device = { deviceClass: "tablet", input: "touch", screenWidth: 1024, screenHeight: 768, browser: "safari" };
-/** A synthetic frame as the pinned job stored it: its plan, then the capacity step's own days and extra practice. */
 function frameOf(engine: PinnedPlanningEngine, profile: unknown, grade = 4, o: { capacity?: boolean } = {}): RunFrame {
   const planned = engine.plan({ curriculumKey: "bc", grade, profile, ...(profile ? { report, device } : {}), workbooks: [], number: 1 });
   if (!planned.result.ok) throw Error("synthetic-plan");
@@ -42,7 +39,6 @@ describe("recoverBook1PlanningInput with the pinned original planner", () => {
     const plan = "src/lib/workbook-plan.ts", placement = "src/lib/workbook-placement.ts";
     expect(original.files[plan]).toBe(blob(`${ORIGINAL}:${plan}`));
     expect(original.files[placement]).toBe(original.placementBlob);
-    // This branch changed both files, so the working tree's blobs differ from the pin's.
     expect(original.files[placement]).not.toBe(execFileSync("git", ["hash-object", placement], { encoding: "utf8" }).trim());
     expect(Object.keys(original.files).length).toBeGreaterThan(20);
     expect(Object.keys(original.files).every(f => f.startsWith("src/") || f.startsWith("data/"))).toBe(true);
@@ -114,7 +110,6 @@ describe("public planning contracts against the base pin", () => {
     expect(JSON.parse(JSON.stringify(without))).toEqual(JSON.parse(JSON.stringify(withCapture)));
     const expectedPlan = structuredClone(pinned.result.plan) as WorkbookPlan;
     if (c.reviewedOmissions) {
-      // #755 corrects omission metadata only. Pin the exact legacy entries removed, and prove they receive review.
       const omissions = expectedPlan.personal!.notReviewed!;
       const removed = omissions.filter(entry => c.reviewedOmissions!.includes(entry.unit));
       expect(removed.map(entry => entry.unit)).toEqual(c.reviewedOmissions);

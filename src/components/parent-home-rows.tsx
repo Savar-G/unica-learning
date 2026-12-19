@@ -4,7 +4,6 @@ import type { ChatUsage } from "@/lib/maya-chat";
 import type { WorkbookSummary } from "@/lib/workbook-content";
 import type { HomeProgress } from "@/lib/progress-preview-server";
 
-/** The parent notice before a child's first chat (#529): one card for the family, above the children. */
 export function MayaNoticeCard() {
   return (
     <div className="acct-card acct-notice">
@@ -15,7 +14,6 @@ export function MayaNoticeCard() {
   );
 }
 
-/** What the desk shows the child, and what it needs from the parent. */
 export function DeskText({ name, workbook, pinSet }: { name: string; workbook: WorkbookSummary; pinSet: boolean | null }) {
   return (
     <span>
@@ -27,7 +25,6 @@ export function DeskText({ name, workbook, pinSet }: { name: string; workbook: W
   );
 }
 
-/** The child's workbook and "Open the desk" (a form POST, so it works without JavaScript). No PIN yet: set one first. */
 export function DeskRow({ childId, name, workbook, pinSet }: { childId: string; name: string; workbook: WorkbookSummary; pinSet: boolean | null }) {
   return (
     <div className="acct-desk">
@@ -44,7 +41,6 @@ export function DeskRow({ childId, name, workbook, pinSet }: { childId: string; 
   );
 }
 
-/** Existing gated chat usage. D-293 keeps voice allowances out of parent screens. */
 export function MayaChatRow({ name, chat }: { name: string; chat: ChatUsage }) {
   return (
     <div className="acct-desk">
@@ -56,7 +52,6 @@ export function MayaChatRow({ name, chat }: { name: string; chat: ChatUsage }) {
   );
 }
 
-/** "We can help [Name] reach ..." from the child's newest report (round r-progress-preview-5), with a link to the report's plan. */
 export function ProgressCard({ progress }: { progress: HomeProgress }) {
   const { href } = progress;
   if (!progress.preview) return (

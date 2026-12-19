@@ -3,9 +3,6 @@ import { familyZone, localDateTime } from "@/lib/family-time";
 import type { CallView } from "@/lib/maya-call";
 import { deskVoiceCall, VOICE_MIN_START_SECONDS, VOICE_WEEK_SECONDS, voiceCallLimitMs, voiceSwitchOpen, voiceUsage, voiceUsedSeconds, voiceWeekLeft } from "@/lib/maya-voice-desk";
 
-// A child's weekly voice time from the family desk: 30 minutes a week, a new call needs a minute, and the call's own limit
-// is the time left when that is under the normal 10 minutes.
-
 describe("the voice week", () => {
   it("is 30 minutes, and the time left never goes below 0", () => {
     expect(VOICE_WEEK_SECONDS).toBe(1800);
@@ -37,7 +34,6 @@ describe("the voice week", () => {
   it("counts an ended call by its connected seconds and a live call as fully used", () => {
     expect(voiceUsedSeconds([])).toBe(0);
     expect(voiceUsedSeconds([{ status: "ended", connectedSeconds: 240 }, { status: "ended", connectedSeconds: null }, { status: "ended", connectedSeconds: 30.9 }])).toBe(270);
-    // A live call with no known limit counts as the normal 10 minutes; with its own shorter limit, that one.
     expect(voiceUsedSeconds([{ status: "live", connectedSeconds: null }])).toBe(600);
     expect(voiceUsedSeconds([{ status: "live", connectedSeconds: 12, endAtMs: 150_000 }])).toBe(150);
     expect(voiceUsedSeconds([{ status: "live", connectedSeconds: null, endAtMs: 900_000 }])).toBe(600);
@@ -46,8 +42,6 @@ describe("the voice week", () => {
 
   it("shows the usage with the week's reset in the family's zone", () => {
     const zone = familyZone({ timeZone: "America/Vancouver", postal: null, province: "BC" });
-    // Wednesday 2026-11-11 in Vancouver: the week resets on Monday 2026-11-16 at 00:00 family time (the zone's own offset,
-    // with the app's dated overrides, so the expected instant comes from the same family-time rule).
     const u = voiceUsage(1500, Date.UTC(2026, 10, 11, 20), zone);
     expect(u).toMatchObject({ usedSeconds: 1500, leftSeconds: 300, limitSeconds: 300, resetsAt: new Date(localDateTime("2026-11-16", zone)).toISOString(), zone });
     expect(voiceUsage(0, Date.UTC(2026, 10, 11, 20), zone)).toMatchObject({ leftSeconds: 1800, limitSeconds: 600 });
@@ -56,9 +50,7 @@ describe("the voice week", () => {
 
   it("resets at the next Monday in the family's zone, not in UTC", () => {
     const zone = familyZone({ timeZone: "America/Toronto", postal: null, province: "ON" });
-    // Sunday 2026-11-15 23:30 Toronto is Monday 04:30 UTC: still the old week there, so it resets in half an hour (05:00 UTC).
     expect(voiceUsage(0, Date.UTC(2026, 10, 16, 4, 30), zone).resetsAt).toBe("2026-11-16T05:00:00.000Z");
-    // Half an hour later it is the new week: the reset is the Monday after.
     expect(voiceUsage(0, Date.UTC(2026, 10, 16, 5, 30), zone).resetsAt).toBe("2026-11-23T05:00:00.000Z");
   });
 });

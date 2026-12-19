@@ -3,9 +3,6 @@ import { isUuid } from "@/lib/assessment-store";
 import { boardPlayback } from "@/lib/maya-call";
 import { serverMayaCalls, testQuestion } from "@/lib/maya-call-server";
 
-// Starts an admin test call with Maya (#323) on a supported question of a test family's child. Body: { assessmentId,
-// questionId }. Answers { ok, view, output, board } or { ok: false, error }. Admins only; a family that is not marked as
-// a test family is refused (not_test_family), here and in the database.
 export const maxDuration = 300;
 
 export async function POST(request: Request) {

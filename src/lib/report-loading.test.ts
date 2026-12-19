@@ -9,22 +9,12 @@ import { loadReportInputs, loadReportView, type ComparisonRead } from "@/lib/rep
 import { memoryReportReaders, type MemoryAnswer, type MemoryAssessment, type MemoryReportTables } from "@/lib/report-loading-memory";
 import { aiReport, type ReviewStore } from "@/lib/work-review";
 
-// The report-loading module (spec #145), through its public interface: the report view for one report id and one
-// reader (#161), and the report inputs for one finished test (#162). The readers are the in-memory adapter, which keeps
-// the database's access rules: a parent reads only their own rows (and never the stored test or the answers), an admin
-// and the secret key read every row, a parent signs only the drawings in their own folder, and the secret key signs
-// nothing. It counts the reads of each table.
 vi.mock("server-only", () => ({}));
 
-// Asha, grade 4 in BC, child of parent-1, works at grade 4: she gets every grade 4 question right and every grade 5
-// question wrong, 20 seconds each. Her test went up to grade 5: 42 questions, 18 of them above her school grade.
 const { asked, placement } = takeTest({ grade: 4, province: "BC" }, 1, knowsUpTo(4));
-// The stored test: the same seed draws the same questions.
 const test = storedTest(createSession({ grade: 4, province: "BC" }, 1));
 const drawing = (parent: string, n: number) => `${parent}/test-1/${asked[n].id}-x.png`;
 
-// The stored report. Four answers with work, in test order: three drawn and one typed. The report shows the first
-// three (REPORT_WORK_MAX), so the fourth drawing is in the bucket but not on the report.
 const work = (n: number, image: string | null, text: string | null = null): ShownWork =>
   ({ questionId: asked[n].id, prompt: asked[n].prompt, correct: true, required: true, image, text });
 const shownWork = [work(0, drawing("parent-1", 0)), work(1, null, "47+38"), work(2, drawing("parent-1", 2)), work(3, drawing("parent-1", 3))];
@@ -35,9 +25,6 @@ const ASSESSMENT: MemoryAssessment = {
   completedAt: "2026-10-10T19:30:00Z", placement, help: "no", test,
 };
 
-// Asha's stored answers, as she gave them, with work on four: s1-3 (show your work, drawn), s1-4 (show your work,
-// typed), s1-6 (optional work, drawn) and up-8 (grade 5, show your work, drawn, a wrong answer that matches a known
-// mistake). Stored in any order: the reader gives them in test order.
 const WORK: Record<number, Partial<MemoryAnswer>> = {
   3: { workPath: drawing("parent-1", 3) },
   4: { workRequired: true, workText: "20.00 - 13.10" },
@@ -49,7 +36,6 @@ const answers = (timeMs: (n: number) => number = () => 20_000): MemoryAnswer[] =
   misconception: null, timeMs: timeMs(n), workRequired: q.showWork === true, workPath: null, workText: null, ...WORK[n],
 })).reverse();
 
-/** One stored report for Asha, with her test, its answers, her child row and the drawings bucket. `drop` leaves a row out. */
 function tables({ drop }: { drop?: "child" | "assessment" } = {}): MemoryReportTables {
   return {
     reports: [{ id: "report-1", assessmentId: "test-1", parentId: "parent-1", childId: "child-1", model, questions: 36, minutes: 34 }],
@@ -60,7 +46,6 @@ function tables({ drop }: { drop?: "child" | "assessment" } = {}): MemoryReportT
   };
 }
 
-/** A comparison read that must not be called. */
 const noComparison: ComparisonRead = async () => {
   throw new Error("the comparison was read");
 };
@@ -74,7 +59,6 @@ describe("the report view (#161)", () => {
     const expected = {
       childId: "child-1",
       assessmentId: "test-1",
-      // No learner profile is stored (#198).
       view: { id: "report-1", childName: "Asha", province: "BC", timeZone: "America/Vancouver", completedAt: "2026-10-10T19:30:00Z", questions: 36, minutes: 34, model, findings: null, bookOne: null },
     };
     for (const loaded of [asParent, asAdmin]) {
@@ -82,7 +66,6 @@ describe("the report view (#161)", () => {
       expect({ ...loaded, view }).toEqual(expected);
       expect(Object.keys(workImages ?? {}).sort()).toEqual([drawing("parent-1", 0), drawing("parent-1", 2)].sort());
     }
-    // Each reader signs the drawings for itself.
     expect(asParent!.view.workImages![drawing("parent-1", 0)]).not.toBe(asAdmin!.view.workImages![drawing("parent-1", 0)]);
   });
 
@@ -104,7 +87,6 @@ describe("the report view (#161)", () => {
     const page = renderToStaticMarkup(createElement(ReportCard, { view, readOnly: true }));
     expect(page).toContain(headline);
     expect(page).toContain(note);
-    // Decision 2026-12-17: no reason line for a Level 2 start, on any report.
     expect(page).not.toContain("that Level 3 depends on");
     expect(page).toMatch(/How sure:(?:<[^>]*>|\s)*Early sign/);
     expect(reportAlert({ view, parent, url, flags: [], parentEmail: { sent: true } }).text).toContain(note);
@@ -114,7 +96,6 @@ describe("the report view (#161)", () => {
     const readers = memoryReportReaders(tables());
     expect(await loadReportView(readers.parent("parent-2"), "report-1")).toBeNull();
     expect(readers.signed).toEqual([]);
-    // The report is still there for its own parent and for the admin.
     expect(await loadReportView(readers.parent("parent-1"), "report-1")).not.toBeNull();
     expect(await loadReportView(readers.admin(), "report-1")).not.toBeNull();
   });
@@ -142,7 +123,6 @@ describe("the report view (#161)", () => {
 });
 
 describe("a stored report reads with the rules of today (#242)", () => {
-  /** The report page of one stored report model, read through the loader. */
   async function shown(stored: typeof model) {
     const t = tables();
     const readers = memoryReportReaders({ ...t, reports: t.reports?.map((r) => ({ ...r, model: stored })) });
@@ -166,13 +146,11 @@ describe("a stored report reads with the rules of today (#242)", () => {
       const words = summary.replace("{name} ", "");
       for (const place of places) expect(place, summary).not.toContain(words);
     }
-    // A summary that breaks no rule still shows.
     const { places } = await shown({ ...model, summary: "{name} is secure in every area." });
     for (const place of places) expect(place).toContain("Asha is secure in every area.");
   });
 
   it("never says How sure: Clear for a stored estimate that was labelled clear", async () => {
-    // Grade 4, knows up to grade 2: no level reaches 70%, so the working level is an estimate.
     const estimate = reportModel(takeTest({ grade: 4, province: "BC" }, 1, knowsUpTo(2)).placement, { workReviews: [] });
     expect(estimate.level.confidence).toBe("low");
     const { view, places } = await shown({ ...estimate, level: { ...estimate.level, certainty: "clear" } });
@@ -194,11 +172,7 @@ describe("a stored report reads with the rules of today (#242)", () => {
 });
 
 describe("the parent's part of the learner profile on the report view (#198)", () => {
-  // Asha's stored learner profile, built from her answers with every answer on one grade 4 standard wrong, so that
-  // standard is a struggle with more than one wrong answer. The stored JSON also has the admin-only parts: her test
-  // behaviour, every wrong answer, how to help, the model ids and the build id.
   const standardOf = (q: (typeof asked)[number]) => BANKS["3-5"].find((t) => t.id === q.templateId)?.standard;
-  // The grade 4 standard asked most often.
   const atGrade = asked.filter((q) => q.level === 4).map(standardOf);
   const missed = atGrade.sort((a, b) => atGrade.filter((x) => x === b).length - atGrade.filter((x) => x === a).length)[0]!;
   const wrong = (q: (typeof asked)[number]) => q.level > 4 || standardOf(q) === missed;
@@ -253,7 +227,6 @@ describe("the parent's part of the learner profile on the report view (#198)", (
   });
 
   it("leaves out a stored wrong answer to the removed extra round (#190, D-145): the parent's example and the admin's list", async () => {
-    // One stored profile was built with the round's answers: here a round answer comes first in the struggle's list.
     const roundWrong = { questionId: "x-0", templateId: struggle.wrong[0].templateId, prompt: "ROUND PROMPT", response: "round-answer", rightAnswer: "9", misconception: "ROUND-ONLY" };
     const withRound = { ...facts, struggles: facts.struggles.map((s) => (s.code === missed ? { ...s, wrong: [roundWrong, ...s.wrong], misconceptions: ["ROUND-ONLY", ...s.misconceptions] } : s)) };
     for (const reader of [memoryReportReaders(stored(withRound)).parent("parent-1"), memoryReportReaders(stored(withRound)).admin()]) {
@@ -261,7 +234,6 @@ describe("the parent's part of the learner profile on the report view (#198)", (
       expect(view.findings!.struggles.find((s) => s.code === missed)!.answer.response).not.toBe("round-answer");
       expect(JSON.stringify(view)).not.toMatch(/ROUND PROMPT|round-answer/);
     }
-    // The admin's profile page reads the stored profile through storedProfile.
     const admin = storedProfile(withRound)!.struggles.find((s) => s.code === missed)!;
     expect(admin.wrong).toEqual(struggle.wrong);
     expect(admin.misconceptions).toEqual(struggle.misconceptions);
@@ -276,7 +248,6 @@ describe("the parent's part of the learner profile on the report view (#198)", (
   });
 
   it("ignores the words-or-numbers finding of a profile stored before D-121: the page, the email and the view do not show it", async () => {
-    // Profiles stored before #238 carry the finding, here with a gap on a real skill.
     const skill = BC_SKILL_MAP.standards.find((s) => s.code === "4.5")!.skills[0];
     const wordsOrNumbers = { finding: "gap", skills: [{ id: skill.id, finding: "words-harder", words: { correct: 1, total: 3 }, numbers: { correct: 3, total: 3 } }] };
     const loaded = await loadReportView(memoryReportReaders(stored({ ...facts, ai: AI, wordsOrNumbers })).parent("parent-1"), "report-1");
@@ -320,7 +291,6 @@ describe("the report inputs (#162)", () => {
       { questionId: "s1-3", prompt: asked[3].prompt, correct: true, required: true, image: drawing("parent-1", 3), text: null },
       { questionId: "s1-4", prompt: asked[4].prompt, correct: true, required: true, image: null, text: "20.00 - 13.10" },
       { questionId: "s1-6", prompt: asked[6].prompt, correct: true, required: false, image: drawing("parent-1", 6), text: null },
-      // A stage 2 question: its prompt comes from the stored test's "up" path.
       { questionId: "up-8", prompt: asked[26].prompt, correct: false, required: asked[26].showWork === true, image: drawing("parent-1", 26), text: null },
     ]);
     expect(readers.reads).toEqual({ reports: 0, assessments: 1, answers: 1 });
@@ -370,14 +340,12 @@ describe("the report inputs (#162)", () => {
     const readers = memoryReportReaders(tables());
     const inputs = (await loadReportInputs(readers.key(), "test-1", noComparison))!;
 
-    // The AI step off: it never asks for the pieces.
     const build = vi.fn(async () => inputs.reviewPieces());
     const unused: ReviewStore = { stored: vi.fn(), save: vi.fn(), image: vi.fn() };
     const off = await aiReport({ reviewer: null, pieces: build, store: unused, build: () => model });
     expect(off.ai).toEqual({ on: false });
     expect(build).not.toHaveBeenCalled();
 
-    // Asked: each piece of shown work, with the child's answer, the right answer and the level from the stored test.
     expect(inputs.reviewPieces()).toEqual([
       { questionId: "s1-3", prompt: asked[3].prompt, answer: asked[3].answer, rightAnswer: asked[3].answer, correct: true, level: 4, required: true, misconception: null, image: drawing("parent-1", 3), text: null },
       { questionId: "s1-4", prompt: asked[4].prompt, answer: "6.90", rightAnswer: "6.90", correct: true, level: 4, required: true, misconception: null, image: null, text: "20.00 - 13.10" },
@@ -387,17 +355,14 @@ describe("the report inputs (#162)", () => {
         rightAnswer: asked[26].answer, correct: false, level: 5, required: asked[26].showWork === true, misconception: "Uses the wrong operation", image: drawing("parent-1", 26), text: null,
       },
     ]);
-    // No second read of the test or the answers.
     expect(readers.reads).toEqual({ reports: 0, assessments: 1, answers: 1 });
   });
 
   it("counts every marked question, also those above the school grade, and the minutes from the answer times, at least 1", async () => {
     const inputs = await loadReportInputs(memoryReportReaders(tables()).key(), "test-1", noComparison);
-    // 42 questions: 24 at grade 4 and 18 at grade 5. At 20 seconds each, the total is 14 minutes.
     expect(placement.strands.reduce((n, s) => n + s.total, 0)).toBe(24);
     expect(inputs).toMatchObject({ questions: 42, minutes: 14 });
 
-    // Each answer's time counts, to the nearest minute; under half a minute is still 1 minute.
     const cases: [string, (n: number) => number, number][] = [
       ["1 minute on each grade 4 question, 30 s on each grade 5 one", (n) => (asked[n].level === 4 ? 60_000 : 30_000), 33],
       ["2.5 s each (1.75 minutes)", () => 2_500, 2],
@@ -411,7 +376,6 @@ describe("the report inputs (#162)", () => {
   });
 
   it("counts every answered question, also the rushed wrong answers left out of the score (#189)", async () => {
-    // Asha's first three answers are very fast and wrong: a run of three, so the score leaves them out of its levels.
     const fast = (n: number) => (n < 3 ? 1_000 : 20_000);
     const rushed = takeTest({ grade: 4, province: "BC" }, 1, (q, n) => n >= 3 && q.level <= 4, undefined, (_, n) => fast(n)).placement;
     expect(rushed.levels.reduce((n, l) => n + l.total, 0)).toBe(39);
@@ -426,7 +390,6 @@ describe("the report inputs (#162)", () => {
     const cases: [string, Partial<MemoryAssessment>][] = [
       ["in progress", { status: "in_progress", completedAt: null, placement: null }],
       ["expired", { status: "expired", completedAt: null, placement: null }],
-      // Each rule alone: the other columns are those of a finished test.
       ["not completed", { status: "in_progress" }],
       ["completed with no placement", { placement: null }],
       ["completed with no finish time", { completedAt: null }],

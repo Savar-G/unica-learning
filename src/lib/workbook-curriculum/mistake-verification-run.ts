@@ -1,4 +1,3 @@
-// Offline authoring only. This module is loaded by data/curriculum/verify-mistake-lines.mjs.
 import { mkdirSync, readFileSync, writeFileSync, renameSync, appendFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { parseArgs } from "node:util";
@@ -102,7 +101,6 @@ export async function runMistakeVerification(args: string[]): Promise<void> {
   if (failed) throw firstFailure ?? failed.reason;
   if (controller.signal.aborted) throw new Error("Verification stopped; saved the checkpoint, changed no source data");
   if (limit < batches.length) { console.log(`Probe complete. ${calls} model calls. Source data unchanged.`); return; }
-  // All calls have settled. Only independently accepted text can enter the active source.
   const before = new Map(source.steps.map(step => [`${step.skill}#${step.number}`, structuredClone(step.mistakes)]));
   for (const item of cases) {
     const accepted = state.rows[item.id].attempts.find(a => a.verified === true);

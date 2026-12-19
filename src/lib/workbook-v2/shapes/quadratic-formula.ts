@@ -24,7 +24,6 @@ const signed = (n: number) => (n < 0 ? String(n) : "+" + n);
 function equation({ form, size: n }: Question): Equation {
   switch (form) {
     case "fractional-linear":
-      // (4x-n)(4x+n+2)=0 has roots -(n+2)/4 and n/4.
       return { a: 16, b: 8, c: -n * (n + 2), prompt: `x^2+x/2=${n * (n + 2)}/16, x` };
     case "scaled":
       return { a: 2, b: -2 * n, c: -4 * n * n, prompt: `2x^2${signed(-2 * n)}x${signed(-4 * n * n)}=0, x` };
@@ -121,7 +120,6 @@ export const quadraticFormula: Shape<Limits, Question> = {
       question.size > full.size.max
     )
       return null;
-    // Substitute quarter-integers into the coefficients recovered from the printed equation.
     const roots = Array.from({ length: 113 }, (_, i) => i - 56).filter(
       (k) => a * k * k + 4 * b * k + 16 * c === 0,
     );

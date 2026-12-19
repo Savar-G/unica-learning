@@ -119,10 +119,7 @@ export function resolveSafeChildPath(dir: string, filename: string): string | nu
   return candidate;
 }
 
-/**
- * Applies EXIF rotation, converts to JPEG (quality 90, 4:4:4 chroma subsampling),
- * strips all metadata (EXIF, GPS, ICC, XMP, embedded thumbnail), with no crop and no resize.
- */
+// External (EXIF / sharp): call .rotate() before stripping EXIF metadata so portrait photos retain orientation.
 export async function preparePhoto(bytes: Buffer | Uint8Array): Promise<PreparedPhoto> {
   const { data, info } = await sharp(bytes)
     .rotate()
@@ -176,7 +173,6 @@ export function parsePhotosManifest(raw: unknown): PhotosManifest {
   return { version: 1, photos };
 }
 
-// The photo list of a work folder. Null only when no file is there.
 export function readPhotosManifest(photosDir: string): PhotosManifest | null {
   return readJsonNote(join(photosDir, PHOTOS_MANIFEST_FILE), parsePhotosManifest);
 }

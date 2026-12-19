@@ -3,7 +3,6 @@ import { pageJsonLd } from "@/lib/structured-data";
 import { pageMetadata } from "@/lib/metadata";
 import { WhatsIncluded } from "@/components/whats-included";
 
-// Indexable like /rewards: listed in sitemap.ts.
 const PAGE = {
   path: "/whats-included",
   title: "What's included",

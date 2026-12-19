@@ -12,7 +12,6 @@ const LEVEL = read.snapshot;
 const sheetId = (topic: number, sheet: number) => `topic-${topic}-sheet-${sheet}`;
 const lastTopicSheets = Array.from({ length: LATE_START_SHEETS_PER_TOPIC }, (_, s) => sheetId(LATE_START_TOPICS, s + 1));
 
-/** A child who starts at the last topic: every sheet of it in book 1, at pages 1 to 20. */
 const issuedBook1: IssuedSheet[] = lastTopicSheets.map((id, i) => ({ bookId: "book-1", bookNumber: 1, sheetId: id, attempt: 1, pages: [2 * i + 1, 2 * i + 2] }));
 const result = (bookId: string, id: string, attempt: number, kind: SheetResultRecord["result"]): SheetResultRecord =>
   ({ bookId, sheetId: id, attempt, result: kind, itemsScored: 40, mistakes: kind === "mastered" ? 0 : 10 });
@@ -47,7 +46,6 @@ describe("the trigger of the level test (UNI-254)", () => {
 });
 
 describe("the struggle review of the book after the last sheet", () => {
-  // Sheet 4 failed once and passed in book 2; sheet 2 failed twice and passed in book 3.
   const issued: IssuedSheet[] = [
     ...issuedBook1,
     { bookId: "book-2", bookNumber: 2, sheetId: lastTopicSheets[1], attempt: 2, pages: [1, 2], reason: "repeat" },
@@ -72,7 +70,6 @@ describe("the struggle review of the book after the last sheet", () => {
   });
 });
 
-/** The invented level with only its first `count` topics. */
 function firstTopics(count: number): unknown {
   const raw = structuredClone(RAW) as { topics: { sheets: string[] }[]; sheets: { id: string }[] };
   const topics = raw.topics.slice(0, count);
@@ -88,7 +85,6 @@ describe("the snapshot of the level test booklet", () => {
     const bank = validateSnapshot(made.snapshot);
     if (!bank.ok) throw new Error(bank.problems.join("\n"));
     const sheets = [...bank.snapshot.sheets.values()];
-    // 20 pages are 10 sheets: each side is the item group of one topic, two topics a sheet, in the order of the level.
     expect(sheets.map((s) => s.firstPage)).toEqual([1, 3, 5, 7, 9, 11, 13, 15, 17, 19]);
     expect(made.groups).toHaveLength(LATE_START_TOPICS);
     expect(made.groups.map((g) => g.topic.code)).toEqual(Array.from({ length: LATE_START_TOPICS }, (_, t) => `${LEVEL.level.name}-${t + 1}`));
@@ -96,10 +92,8 @@ describe("the snapshot of the level test booklet", () => {
       { sheetId: sheets[0].id, sides: ["front"], pages: [1], items: 5 }, { sheetId: sheets[0].id, sides: ["back"], pages: [2], items: 5 },
     ]);
     expect(sheets.flatMap((s) => [itemsOf(s.front), itemsOf(s.back)])).toEqual(Array(20).fill(5));
-    // Its own ids, never a sheet of the level, so its questions get new numbers and its pages new page ids.
     expect(sheets.every((s) => !LEVEL.sheets.has(s.id))).toBe(true);
     expect(bank.snapshot.id).not.toBe(LEVEL.id);
-    // The hardest side of a late-start topic with room for 5 questions is the front of its sheet 9: the 5 hardest of its 10.
     const source = LEVEL.sheets.get(sheetId(1, 9))!.front;
     expect(sheets[0].front.template.id).toBe(source.template.id);
     expect(sheets[0].front.instruction).toBe(source.instruction);
@@ -109,7 +103,6 @@ describe("the snapshot of the level test booklet", () => {
   it("gives a topic a whole sheet when the pages are more than the topics, the later topics first", () => {
     const made = testBookletSnapshot(firstTopics(12), { pages: 16, itemsPerTopic: 5 });
     if (!made.ok) throw new Error(made.problems.join("\n"));
-    // 16 sides for 12 topics: topics 1 to 8 two a sheet, topics 9 to 12 a sheet each, 3 questions then 2.
     expect(made.groups.map((g) => g.sides.length)).toEqual([1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2]);
     expect(new Set(made.groups.map((g) => g.sheetId)).size).toBe(8);
     const bank = validateSnapshot(made.snapshot);
@@ -131,7 +124,6 @@ describe("the snapshot of the level test booklet", () => {
 
   it("refuses a topic with no side to test from: every side teaches with a worked example", () => {
     const raw = firstTopics(4) as { sheets: { id: string; front: unknown; back: unknown }[] };
-    // Every side of topic 1 teaches: the facts template with its worked example panel, and 7 questions under it.
     const teaching = { instruction: "Multiply.", template: "example-facts-2x7", rows: [{ id: "facts", shape: "fact.mul", items: 7, limits: { tables: [7], second: { min: 0, max: 10 }, result: { min: 0, max: 100 }, order: "mixed" } }] };
     for (const sheet of raw.sheets) if (sheet.id.startsWith("topic-1-")) Object.assign(sheet, { front: structuredClone(teaching), back: { ...structuredClone(teaching), rows: [{ ...teaching.rows[0], id: "more-facts" }] } });
     const bank = validateSnapshot(raw);
@@ -149,8 +141,6 @@ describe("the snapshot of the level test booklet", () => {
       rowFit: "balanced",
       rows: [{ id: "brackets", shape: "div.mental-bracket", items: 6, limits: { dividend: { min: 120, max: 999 }, divisor: { min: 2, max: 9 }, remainder: "any" } }],
     };
-    // Topic 1: every non-example side uses division-review-2x3 -> must keep its full 6 paired items to stay valid.
-    // Topic 2: only the hardest sheet uses division-review-2x3 -> falls back to an earlier flexible side with 5 items.
     for (const sheet of raw.sheets) {
       if (sheet.id.startsWith("topic-1-")) {
         sheet.front = structuredClone(divisionReview);

@@ -1,5 +1,3 @@
-// Part C of the pre-launch review of the tutor core (2026-11-15): what a family call saves as the learning event and
-// the parent note. Each case runs a whole family call (desk chat, or the family voice call) through the call module.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { learningEvents, type LearningEvent } from "@/lib/learning-events";
 import { memoryLearningEventStore } from "@/lib/learning-events-memory";
@@ -25,7 +23,6 @@ const SUBTRACT = SAMPLE_PACKAGES["subtract-52-28"];
 beforeEach(() => { vi.clearAllMocks(); });
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 
-/** One family call: the model answers each turn with the next reply of `script` (the last one again after the end). */
 async function family(pkg: QuestionPackage, script: unknown[], childTurns: string[], voice = false, stream = false) {
   let now = Date.UTC(2026, 10, 15);
   let id = 0;
@@ -87,7 +84,6 @@ async function family(pkg: QuestionPackage, script: unknown[], childTurns: strin
       if (!r.ok) throw Error(r.error);
       current = r;
     }
-    // The child leaves a chat that is still open, as the voice call ends above.
     if ((await store.get(start.view.id))?.status !== "ended") {
       const r = await calls.input(current.view.id, current.view.revision, { type: "end" }, "Ava");
       if (!r.ok) throw Error(r.error);
@@ -162,7 +158,6 @@ describe("tutor core credit on family calls (part C)", () => {
     expect(r.notes[0]?.sentences.join(" ")).not.toContain("small hint");
   });
 
-  // Final check 3, F2: only a right final answer the child committed to keeps Maya's full answer from counting as given.
   for (const voice of [false, true]) {
     for (const child of ["My answer is not 24. I need help.", "I have 24 crayons. Help me with this question.", "The last question had 24. I need help with this one."]) {
       it(`a number said in passing is no answer of the child's (voice ${voice}): ${child}`, async () => {

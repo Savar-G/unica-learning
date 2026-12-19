@@ -2,7 +2,6 @@ import type { ScanRefusal } from "@/lib/scan-crops";
 import { PHOTO_PROBLEM_TEXT } from "@/lib/scan-photo-check-text";
 import type { RetakeCause } from "@/lib/scan-retake-cause";
 
-/** An existing scan stack instruction shared by the underexposed-photo diagnosis. */
 export const WHOLE_PAGE_GOOD_LIGHT = "Take another photo of the whole page, flat and in good light.";
 const LINE_UP = "We could not line up this page closely enough to check it.";
 
@@ -22,7 +21,6 @@ export const REFUSED: Record<ScanRefusal, string> = {
   failed: "We cannot line up this photo with the printed page.",
 };
 
-/** Reuse the existing refusal and photo-check instructions. Only the angle and clipped lines are their own copy. */
 export function retakeGuidance(cause: RetakeCause | undefined): string | undefined {
   switch (cause) {
     case "shadow": return PHOTO_PROBLEM_TEXT.shadow;

@@ -76,7 +76,6 @@ export function extractJsonFromModelOutput(
 
   const balanced = extractTopLevelBalancedObjects(trimmed);
 
-  // Among balanced top-level JSON objects, take the LAST one whose kind is "page" or "contents".
   let fallbackObject: Record<string, unknown> | null = null;
   for (let i = balanced.length - 1; i >= 0; i -= 1) {
     const parsed = tryParsePlainObject(balanced[i]);
@@ -96,8 +95,6 @@ export function extractJsonFromModelOutput(
   return { ok: false, error: "Could not extract a valid JSON object from model output" };
 }
 
-// The number at the end of a title: the last token (also as "#2" or "No.2"), or in round brackets (with
-// or without a space before the brackets).
 const TITLE_NUMBER_RE = /(?:(?:^|\s)(?:(?:#|no\.)\s*)?(\d+)|\((\d+)\))$/i;
 
 export function splitTopicNumber(title: string): { name: string; number: string | null } {
@@ -106,28 +103,22 @@ export function splitTopicNumber(title: string): { name: string; number: string 
   return { name: title.trim().slice(0, match.index).trim(), number: match[1] ?? match[2] };
 }
 
-// The full printed title of a record that holds the number apart.
 export function joinTopicNumber(title: string, number: number): string {
   return splitTopicNumber(title).number === String(number) ? title : `${title.trim()} ${number}`;
 }
 
-// True when two titles have one name and one number: "Sample No.1" and "Sample 1" are one title.
 export function sameTopicTitle(a: string, b: string): boolean {
   const left = splitTopicNumber(normalizeProseText(a));
   const right = splitTopicNumber(normalizeProseText(b));
   return left.number === right.number && normalizeProseText(left.name) === normalizeProseText(right.name);
 }
 
-// topic.title is the full printed title with any number at its end. A reader that still splits
-// off a positive integer number gets it put back at the end of the title, and topic.number is
-// dropped. A null or sentinel number is left as it is, and so is the number of an unclear title.
 function foldTopicNumber(obj: Record<string, unknown>): void {
   const topic = obj.topic;
   if (typeof topic !== "object" || topic === null || Array.isArray(topic)) return;
   const { number, ...rest } = topic as Record<string, unknown>;
   if (typeof number !== "number" || !Number.isInteger(number) || number < 1) return;
   const title = rest.title;
-  // A title that could not be read keeps the number apart: the number is the readable part.
   if (title === UNCLEAR || title === NOT_STATED) return;
   if (title === null || title === undefined || (typeof title === "string" && !title.trim())) {
     rest.title = String(number);
@@ -155,9 +146,7 @@ export function assembleCandidateRecord(
   const hasSheet = "sheet" in obj && obj.sheet !== undefined;
 
   if (hasLevel || hasSheet) {
-    // The level is stored in upper case: "m" and "M" are one level, and file names must not differ
-    // only in letter case.
-    // The characters are checked before the change of case ("ß" would become "SS").
+    // External (Unicode / case-insensitive filesystems): toUpperCase() maps 'ß' to 'SS' and macOS/Windows collide on case-only names, so validate ASCII before uppercasing.
     const rawLevel = typeof obj.level === "string" ? obj.level.trim() : "";
     const level = KIT_REF_SEGMENT_RE.test(rawLevel) ? rawLevel.toUpperCase() : rawLevel;
     const sheet = typeof obj.sheet === "string" ? obj.sheet.trim() : "";
@@ -195,7 +184,6 @@ export function assembleCandidateRecord(
         message: "source, level, and sheet in source_ref must each match ^[A-Za-z0-9]+$",
       });
     } else {
-      // Same rule as above: the level of a page id is stored in upper case.
       obj.source_ref = `${parts[0]}:${parts[1].toUpperCase()}:${parts[2]}`;
     }
   }

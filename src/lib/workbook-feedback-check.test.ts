@@ -32,7 +32,6 @@ it("estimates required questions, teaching panels and page turns from whole Extr
     ...page.content, blocks,
   } };
   expect(generatedDayTime([printed])).toEqual({ minutes: 3.1, requiredMinutes: 2.3, hasExtra: true });
-  // An unassigned question, or one also in a required block, cannot become optional.
   printed.content.blocks[2].items = [];
   expect(generatedDayTime([printed]).requiredMinutes).toBe(2.6);
   printed.content.blocks[2].items = [2];
@@ -95,7 +94,6 @@ describe("Savar's workbook feedback as permanent checks", () => {
     const m={visible:true,clientHeight:700,y:200,height:700} as MeasuredElement;
     measured.set("slot-content",m);
     for(const question of page.questions) measured.set(`question-${question.number}`,{...m,height:500});
-    // (A day page never leaves its bottom empty, Savar 2026-11-04.)
     expect(fullnessProblem(page,measured)).toMatch(/occupy|empty at the bottom/);
     for(const question of page.questions) measured.set(`question-${question.number}`,{...m,height:660});
     expect(fullnessProblem(page,measured)).toBeNull();

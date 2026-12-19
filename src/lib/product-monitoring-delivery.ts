@@ -1,4 +1,3 @@
-// Shared delivery for the Next server and the standalone voice worker. It imports no platform SDK.
 import { PRODUCT_EVENTS, productEvent, type ProductObserver, type ProductEvent } from "@/lib/product-monitoring";
 
 export const PRODUCT_ALERT_TIMEOUT_MS = 2_000;
@@ -20,7 +19,6 @@ const lowerPlacementAdvice: Readonly<Record<string, string>> = {
   restart_refused: "The restart was refused because the child placed below Level 3. This attempt sent no plan start to Stripe. If an earlier start is still open, check it in Stripe.",
 };
 
-/** Slack gets fixed codes, counts, and authenticated admin links. It gets no request or exception object. */
 export function productAlertText(event: ProductEvent): string {
   const safe = productEvent(event.code, event.attributes);
   if (!safe) return "";
@@ -43,14 +41,13 @@ export function productAlertsWebhook(value: string | undefined): URL | null {
     const webhook = new URL(value);
     if (webhook.protocol === "https:" && webhook.hostname === "hooks.slack.com" && !webhook.port && !webhook.username
       && !webhook.password && !webhook.search && !webhook.hash && /^\/services\/[A-Za-z0-9/_-]+$/.test(webhook.pathname)) return webhook;
-  } catch { /* Invalid webhook. */ }
+  } catch { }
   return null;
 }
 
-/** Registers delivery in Next after. Nothing waits for Slack on the customer request path. */
 export function productDelivery(deps: ProductDeliveryDeps): ProductObserver {
   const env = deps.env, schedule = deps.schedule;
-  const report = (code: string, attributes: ProductEvent["attributes"]) => { try { deps.issue(code, attributes); } catch { /* Never recurse. */ } };
+  const report = (code: string, attributes: ProductEvent["attributes"]) => { try { deps.issue(code, attributes); } catch { } };
   return (input) => {
     const event = productEvent(input.code, input.attributes);
     if (!event) return;
@@ -73,7 +70,7 @@ export function productDelivery(deps: ProductDeliveryDeps): ProductObserver {
             body: JSON.stringify({ text: productAlertText(event), unfurl_links: false, unfurl_media: false }), signal: controller.signal, redirect: "error" }));
           const response = await Promise.race([delivery, limit]);
           if (!response.ok) throw Error("refused");
-          // Do not consume or log a response body. It can contain provider diagnostics.
+          // External (Node.js Undici / Fetch): cancel response.body to release the underlying HTTP socket without buffering Slack diagnostic text.
           void response.body?.cancel().catch(() => {});
         } catch { report("monitoring.delivery_failed", { count: 1 }); }
         finally { clearTimeout(timer); }

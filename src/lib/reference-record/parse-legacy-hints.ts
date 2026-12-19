@@ -110,7 +110,6 @@ export function parseHintsAndNoteExamples(
     };
   }
 
-  // Number-strip hint rows describing boxed values, item ranges, and highlighted values
   if (/number-strip/i.test(hintsLine)) {
     const numsMatch = /numbers?\s+([\d,\s]+)/i.exec(hintsLine);
     const values = numsMatch
@@ -141,7 +140,6 @@ export function parseHintsAndNoteExamples(
     }
   }
 
-  // Arrow scaffold connecting two parts of a row
   const arrowMatch =
     /Arrow\s+from\s+([^;]+?)\s+to\s+([^;]+?)(?:\s+in\s+rows?\s+((?:\d+(?:\s*[-–~]\s*\d+)?(?:\s*(?:,|and)\s*)?)+))?(?:;|$)/i.exec(
       hintsLine,
@@ -156,7 +154,6 @@ export function parseHintsAndNoteExamples(
     });
   }
 
-  // Printed caption scaffold attached to a target expression
   const captionMatch =
     /(?:Printed\s+)?caption\s+(?:under|below|for)\s+([^:]+):\s*['"]([^'"]+)['"]/i.exec(hintsLine);
   if (captionMatch) {
@@ -169,7 +166,6 @@ export function parseHintsAndNoteExamples(
     });
   }
 
-  // Note box example at bottom or top with labeled comparison parts, text, and optional cross-reference
   const noteMatch = /Note\s+box\s+at\s+(bottom|top):\s*(.+)$/i.exec(hintsLine);
   if (noteMatch) {
     const pos = noteMatch[1].toLowerCase() === "bottom" ? "foot" : "top";

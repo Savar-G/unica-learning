@@ -263,7 +263,6 @@ describe("typed scan progress store through the real Supabase client", () => {
       local_time: "2026-10-05T12:00", reason: "synthetic correction", previous_delivered_at: delivered,
       recorded_at: "2026-10-06T12:00:00.000Z", actor_id: id(9) }];
     s.tables.workbook_scan_clock_requests = [request(22, corrected, id(9000))];
-    // Deliberately differs from today's computed deadline. The persisted value must remain visible.
     s.tables.workbook_scan_delivery_calendars = [calendar(22, "2026-10-26T12:01:00.000Z"), ...(laterCalendar ? [calendar()] : [])];
     const result = await readWorkbookScanProgress(s.store, scope, now);
     if (result.status !== "available") throw new Error("expected progress");

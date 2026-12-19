@@ -1,4 +1,3 @@
-// Read-only rollout check. Report aggregates and fixed failure codes only.
 import { pathToFileURL } from "node:url";
 import { createClient } from "@supabase/supabase-js";
 import Stripe from "stripe";
@@ -26,7 +25,6 @@ export function preflightConfig(env) {
   return { url: SUPABASE_URL, serviceKey, stripeKey, accountId };
 }
 
-// Include unsaved customers: a completed session can reach Stripe before the card row is saved.
 const trackedCards = (db, columns, options) => db.from("card_setups").select(columns, options)
   .or("card_saved_at.not.is.null,stripe_customer_id.not.is.null");
 
@@ -56,7 +54,6 @@ async function cardRows(db, expected) {
   return rows;
 }
 
-/** Stripe's terminal page is part of the proof. A repeated row or empty continuation leaves it incomplete. */
 async function* checkoutSessions(stripe, filter) {
   const seen = new Set();
   let after;
@@ -91,8 +88,6 @@ function hasV2References(m) {
 const matchesFamily = (m, card) => m.ref === card.id && m.parent_id === card.parent_id && m.child_id === card.child_id;
 const matchesCard = (m, card) => m.source === "report" && matchesFamily(m, card);
 
-// A signed-in card update reuses the saved customer and writes its own source. It is billing history, not report acceptance:
-// it never counts as report evidence, and a link still open does not block the cutover.
 const cardUpdateShape = (m, session) => m.source === "card_update" && !isV2(m) && uuid(m.ref) && uuid(m.parent_id)
   && uuid(m.child_id) && session.client_reference_id === m.ref;
 const cardUpdateMatches = (m, session, card) => cardUpdateShape(m, session) && matchesFamily(m, card);
@@ -116,7 +111,6 @@ async function cardHistory(stripe, card) {
     }
     if (!["open", "complete", "expired"].includes(session.status)) return "unverified";
     if (m.source === "card_update") {
-      // Foreign, malformed or v2-marked card-update evidence still holds rollout.
       if (!cardUpdateMatches(m, session, card)) return "unverified";
       continue;
     }
@@ -130,7 +124,6 @@ async function cardHistory(stripe, card) {
       hasCompletedSetup = true;
       v2 ||= isV2(m);
     }
-    // A session can appear during the per-customer scan. Keep rollout held if a v2 link is still usable.
     if (session.status === "open" && isV2(m)) return "unverified";
   }
   if (!hasHistory || (saved && !hasCompletedSetup)) return "unverified";
@@ -147,14 +140,12 @@ export async function preflightReportCheckout(db, stripe, expectedAccountId) {
     const account = await stripe.accounts.retrieve();
     if (!/^acct_[A-Za-z0-9]+$/.test(expectedAccountId ?? "") || account.object !== "account" || account.id !== expectedAccountId) throw new Error();
 
-    // Scan open links before card history. A link that completes before this scan can still be found on its tracked customer.
     phase = "open-session-scan-unverified";
     const openFamilySessions = [];
     for await (const session of checkoutSessions(stripe, { status: "open" })) {
       if (session.status !== "open") throw new Error();
       const m = session.metadata ?? {};
       if (m.source === "card_update") {
-        // Only a well-formed signed-in update is harmless. Anything else, with or without references, holds.
         if (session.mode !== "setup" || !cardUpdateShape(m, session)) result.openUnverified++;
         else openFamilySessions.push({ m, session });
         continue;
@@ -171,7 +162,6 @@ export async function preflightReportCheckout(db, stripe, expectedAccountId) {
     result.expectedCards = await exactCount(db);
     const cards = await cardRows(db, result.expectedCards);
     result.candidates = cards.length;
-    // Exempt a well-formed open v1 report or update only when its card, family and Stripe customer match.
     for (const { m, session } of openFamilySessions) {
       const customer = typeof session.customer === "string" ? session.customer : session.customer?.id;
       if (!cards.some((card) => customer === card.stripe_customer_id && matchesFamily(m, card))) result.openUnverified++;

@@ -1,6 +1,3 @@
-// What a child has met in earlier books, as plain JSON that a book request may carry: the identity of each printed
-// question, book by book, the last attempt of each sheet, and the phrasings of word problems. The build prefers questions
-// that the child has not seen, then those seen longest ago. A book with no history is built as before.
 import type { FieldReader } from "../bank/fields";
 import { isId } from "../bank/fields";
 import type { BookItem, Side } from "../contract";
@@ -9,20 +6,14 @@ import { SHAPES, type ShapeLibrary } from "../shapes";
 import { questionKey } from "../shapes/shape";
 import { STORY_SHAPE_ID, storyShape, type StoryQuestion } from "../shapes/story";
 
-/** One printed question: its shape and canonical-JSON `questionKey` (e.g. 35 ÷ 7 in a line and in a bracket share a key, while 35 ÷ 5 has a different key). */
 export interface HistoryItem { shape: string; key: string }
-/** One earlier book of the child, with its questions in printed order. */
 export interface HistoryBook { bookId: string; items: HistoryItem[] }
-/** A question of the last attempt of a sheet. `form` is the canonical JSON of the printed question itself, distinguishing both presentation and swapped operands. */
 export interface LastAttemptItem extends HistoryItem { side: Side; rowId: string; form: string }
-/** The last attempt of a sheet: its questions, each side in printed order. */
 export interface LastAttempt { sheetId: string; attempt: number; items: LastAttemptItem[] }
-/** A phrasing of a defined question that the child has read. */
 export interface SeenPhrasing { question: string; phrasing: string }
 
 export interface RankedHistoryItem extends HistoryItem { rank: number }
 
-/** Saved ranks are numbers. Sheet ranks can advance past the largest saved rank. */
 export type ExposureRank = number | bigint;
 export const compareRank = (a: ExposureRank, b: ExposureRank): number => Number(a > b) - Number(a < b);
 export const ageOf = (rank: ExposureRank | undefined): bigint => BigInt(rank ?? -1) + BigInt(1);
@@ -30,21 +21,16 @@ const nextRank = (rank: ExposureRank): ExposureRank =>
   typeof rank === "bigint" || rank === Number.MAX_SAFE_INTEGER ? BigInt(rank) + BigInt(1) : rank + 1;
 
 export interface BookHistory {
-  /** Explicit rule version. Saved inputs without it keep their original selection. */
   selection?: 2;
   exposures?: RankedHistoryItem[];
   issuedVersion?: string;
-  /** Highest issued book number, even when none of that book's items is eligible. Zero means no issued books. */
   latestIssuedBook?: number;
-  /** Present on a child's saved answer history. Earlier inputs have no child id. */
   childId?: string;
-  /** The earlier books, oldest first. */
   books: HistoryBook[];
   lastAttempts: LastAttempt[];
   seenPhrasings: SeenPhrasing[];
 }
 
-/** Bounds that keep a history to the size of a child's books in one level. */
 const MOST = { books: 200, items: 10_000, text: 4096 } as const;
 const SHAPE_ID = /^[a-z][a-z0-9.-]{0,63}$/;
 const isName = (value: unknown): value is string => typeof value === "string" && /^[A-Za-z0-9-]{1,64}$/.test(value);
@@ -58,7 +44,6 @@ function isCanonicalJson(value: unknown): value is string {
   }
 }
 
-/** A dense list of up to `most` entries, which may be empty. */
 function listOf(r: FieldReader, place: string, fields: Record<string, unknown>, name: string, most: number): unknown[] {
   const value = fields[name];
   if (!Array.isArray(value)) r.problem(place, `${name} must be a list`);
@@ -120,7 +105,6 @@ function readPhrasing(r: FieldReader, raw: unknown, index: number): SeenPhrasing
   return isId(question) && isId(phrasing) ? { question, phrasing } : null;
 }
 
-/** The history of a book request, or null with a problem for each place that is wrong. */
 export function readHistory(r: FieldReader, raw: unknown): BookHistory | null {
   const before = r.problems.length;
   const fields = r.object("The history", raw, ["books", "lastAttempts", "seenPhrasings"], ["childId", "selection", "exposures", "issuedVersion", "latestIssuedBook"]);
@@ -166,12 +150,9 @@ export function readHistory(r: FieldReader, raw: unknown): BookHistory | null {
   };
 }
 
-/** What one sheet needs of a history: how recent each question is, and its last attempt. */
 export interface SheetHistory {
-  /** For each `<shape> <key>`, the place of the last earlier book that printed it: more is more recent. */
   recency: ReadonlyMap<string, ExposureRank>;
   last: LastAttempt | null;
-  /** For a child-scoped input, recency also covers the sheets printed earlier in this book. */
   bookWide?: boolean;
   selection?: 2;
 }
@@ -224,5 +205,4 @@ export function bookExposure(history: BookHistory) {
 
 export const sheetHistory = (history: BookHistory, sheetId: string): SheetHistory => bookExposure(history).forSheet(sheetId, Infinity);
 
-/** The seen phrasings in the form of `StoryLimits.seen`: `<question>/<phrasing>`. */
 export const seenPhrasingIds = (history: BookHistory | null): string[] => (history ? history.seenPhrasings.map((p) => `${p.question}/${p.phrasing}`) : []);

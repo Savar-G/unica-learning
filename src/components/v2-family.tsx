@@ -3,10 +3,6 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 
-/**
- * UNI-408: the "v2 workbooks" switch on the family page. A family on the v2 list gets v2 workbooks and stays a real family
- * everywhere else: shown with Show test families off, and counted. A test family gets v2 workbooks without the list.
- */
 export function V2Family({ parentId, listed, test }: { parentId: string; listed: boolean; test: boolean }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
@@ -18,7 +14,6 @@ export function V2Family({ parentId, listed, test }: { parentId: string; listed:
     try {
       const res = await fetch(`/api/admin/parents/${parentId}/v2`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ on: !listed }) });
       if (res.status === 409) {
-        // A refusal says why (a v2 workbook still to go out); anything else is a failed save.
         const body: unknown = await res.json().catch(() => null);
         const reason = body && typeof body === "object" && "error" in body && typeof body.error === "string" ? body.error : "";
         setError(reason || "The change did not save. Try again.");

@@ -1,6 +1,5 @@
 import type { Period } from "@/lib/admin-ai-usage";
 
-// This scope is fixed in code. Neither request parameters nor configuration can select another workspace.
 export const UNICA_WORKSPACE_ID = "2468d17e-b7eb-467f-b1ef-feec9e328d58";
 export const UNICA_WORKSPACE_NAME = "Unica Learning";
 export const OPENROUTER_ACTIVITY_URL = "https://openrouter.ai/workspaces/unica-learning/activity";
@@ -24,7 +23,6 @@ export function workspaceActivityUrl(period: WorkspacePeriod): string {
 
 const object = (v: unknown): Record<string, unknown> | null => v !== null && typeof v === "object" && !Array.isArray(v) ? v as Record<string, unknown> : null;
 
-/** Reject incomplete or ambiguous provider snapshots instead of turning them into zero costs. */
 function groups(raw: unknown, dimension: "workspace" | "model" | "api_key_id"): WorkspaceGroup[] | null {
   const root = object(raw);
   const data = object(root?.data);
@@ -40,7 +38,6 @@ function groups(raw: unknown, dimension: "workspace" | "model" | "api_key_id"): 
     const label = row?.[dimension];
     const cost = row?.total_usage;
     const requests = row?.request_count;
-    // The API returns enriched key names. Do not expose a key value or an unresolved hash.
     if (typeof label !== "string" || !label.trim() || label.length > 512 || /\bsk-(?:or-|ant-)?[A-Za-z0-9_-]+/i.test(label) || /^[a-f0-9]{64}$/i.test(label) || seen.has(label) ||
         typeof cost !== "number" || !Number.isFinite(cost) || cost < 0 ||
         typeof requests !== "number" || !Number.isSafeInteger(requests) || requests < 0) return null;
@@ -50,7 +47,6 @@ function groups(raw: unknown, dimension: "workspace" | "model" | "api_key_id"): 
   return result;
 }
 
-/** Each detail group must account for the complete aggregate, including zero-charge requests. */
 export function parseWorkspaceUsage(aggregate: unknown, models: unknown, keys: unknown): WorkspaceUsage | null {
   const total = groups(aggregate, "workspace");
   const byModel = groups(models, "model");
@@ -60,7 +56,6 @@ export function parseWorkspaceUsage(aggregate: unknown, models: unknown, keys: u
   for (const lines of [byModel, byKey]) {
     const cost = lines.reduce((sum, r) => sum + r.costUsd, 0);
     const requests = lines.reduce((sum, r) => sum + r.requests, 0);
-    // API charges are rounded to six decimals per row. Allow half a unit per rounded row and total.
     const tolerance = (lines.length + 1) * 0.0000005 + Number.EPSILON * Math.max(1, t.costUsd) * (lines.length + 1);
     if (!Number.isFinite(cost) || !Number.isSafeInteger(requests) || requests !== t.requests || Math.abs(cost - t.costUsd) > tolerance) return null;
   }

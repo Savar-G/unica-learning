@@ -23,9 +23,6 @@ import type { AllocationCandidate, PublishPayload, V2PublishStore, V2Storage } f
 
 vi.mock("server-only", () => ({}));
 
-// The v2 publish store (P3): the memory store and the Supabase store pass the same tests. The Supabase store talks to a
-// fake PostgREST and Storage whose two functions keep the rules of the memory store (publish.fixtures.ts).
-
 interface Made { store: V2PublishStore; files: V2Storage; counts: () => { allocations: number; books: number; files: number } }
 
 const adapters: [string, () => Made][] = [
@@ -51,7 +48,6 @@ const candidate = (o: Partial<AllocationCandidate> = {}): AllocationCandidate =>
   };
 };
 
-// Keep the seed's page geometry and questions. Rebind the issued rows and their fingerprints to each repeat attempt.
 function historyRepeat(seed: PublishPayload, parentId: string, attempt: number, templates: readonly string[]): PublishPayload {
   const id = `00000000-0000-4000-9000-${String(attempt).padStart(12, "0")}`;
   const inputHash = sha256(id);
@@ -390,7 +386,6 @@ describe.each(adapters)("the %s v2 publish store", (_name, make) => {
     if (pair.status !== "allocated") throw new Error(JSON.stringify(pair));
     expect([pair.first, pair.second].map((a) => [a.requestKey, a.workbookNumber])).toEqual([["pair-volume-1", held.workbookNumber + 1], ["pair-volume-2", held.workbookNumber + 2]]);
     expect(await store.findAllocation("pair-volume-2", CHILD, PARENT)).toMatchObject(pair.second);
-    // A retry with the same first key gives back that reservation alone and reserves nothing.
     expect(await store.allocatePair(volume(1, { workbookId: "88888888-8888-4888-8888-888888888888", inputHash: "8".repeat(64), inputPath: `${PARENT}/88888888-8888-4888-8888-888888888888/${"8".repeat(64)}.json` }), volume(3)))
       .toEqual({ status: "existing", first: pair.first });
     expect(counts().allocations).toBe(3);
@@ -463,7 +458,6 @@ describe.each(adapters)("the %s v2 publish store", (_name, make) => {
     const p = payload as unknown as PublishPayload;
     expect(await store.publish({ ...p, workbook: { ...p.workbook, childId: REAL_CHILD } })).toEqual({ status: "refused", reason: "v2 books are only for test families" });
     expect(await store.publish({ ...p, workbook: { ...p.workbook, number: 9 } })).toEqual({ status: "refused", reason: "the book does not match its allocation" });
-    // Incomplete payloads, swapped QR tokens, overlapping sheet sides, or missing day time logs are refused cleanly.
     for (const bad of [
       { ...p, questions: [], itemAnswers: [] },
       { ...p, itemAnswers: p.itemAnswers.slice(1) },
@@ -477,7 +471,6 @@ describe.each(adapters)("the %s v2 publish store", (_name, make) => {
       expect((await store.publish(bad)).status).toBe("refused");
     }
     expect(counts().books).toBe(0);
-    // Once published, a retry with the same input hash but mismatched child/id/number is refused rather than returning 'existing'.
     expect((await store.publish(p)).status).toBe("published");
     expect(await store.publish({ ...p, workbook: { ...p.workbook, number: p.workbook.number + 1 } })).toEqual({ status: "refused", reason: "the book does not match its allocation" });
     expect(await store.publish({ ...p, workbook: { ...p.workbook, childId: SECOND_CHILD } })).toEqual({ status: "refused", reason: "the book does not match its allocation" });
@@ -503,7 +496,6 @@ describe("the Supabase v2 publish store", () => {
     expect(await store.family(REAL_CHILD)).toEqual({ status: "not-test" });
     fake.v2List.add(REAL_PARENT);
     expect(await store.family(REAL_CHILD)).toEqual({ status: "test", parentId: REAL_PARENT });
-    // The one gate is is_v2_family: test_accounts is never read on its own.
     expect(fake.calls.filter((c) => c === "GET /rest/v1/rpc/is_v2_family")).toHaveLength(3);
     expect(fake.calls.some((c) => c.includes("test_accounts"))).toBe(false);
   });
@@ -516,7 +508,6 @@ describe("the Supabase v2 publish store", () => {
     expect(await store.family(REAL_CHILD)).toEqual({ status: "not-test" });
     expect(fake.calls.filter((c) => c === "GET /rest/v1/test_accounts")).toHaveLength(2);
     expect(fake.calls.some((c) => c.includes("is_v2_family"))).toBe(false);
-    // The same family, without the option: the v2 group lets it through.
     expect(await v2PublishStore(fake.db).family(REAL_CHILD)).toEqual({ status: "test", parentId: REAL_PARENT });
   });
 
@@ -556,12 +547,9 @@ describe("a full-size book in today's tables (F1, C1)", () => {
     expect(book?.pages.every((p) => p.printContract !== null)).toBe(true);
     expect(book?.printedRevision).toMatch(/^[0-9a-f]{28}$/);
     expect((await workbookStore(fake.db).pageIndex(workbookId)).reduce((n, p) => n + p.questions, 0)).toBe(1166);
-    // Maya can teach the supported arithmetic and story items across the whole book; not yet a quotient with a remainder, a
-    // row of blanks, a fraction or a signed number (their package copy keeps the answer for the parent answer key).
     const teachable = questions.filter((q) => q.content.status === "found"
       && createSession({ callId: `full-${q.number}`, package: teachingPackage(q.content.package) }).package !== null).length;
     expect(teachable).toBe(909);
-    // Parent answer keys preserve units on all 36 quantity word problems.
     const answers = workbookAnswerPages(book!);
     expect(answers).not.toBeNull();
     const quantityAnswers = fake.memory.store.tables.books[0].payload.itemAnswers.filter((a) => a.answerKind === "quantity");
@@ -574,14 +562,12 @@ describe("a full-size book in today's tables (F1, C1)", () => {
     expect(placeName?.answerValue).toBe("thousandths");
     const placeQuestion = answers!.find(p => p.number === placeName?.pageNumber)?.questions.find(q => q.number === placeName?.questionNumber);
     expect(placeQuestion?.answers).toEqual([{ part: 1, value: "thousandths", alternatives: [] }]);
-    // ... and show a fraction, an improper fraction and a mixed number as the child writes it.
     const fractionAnswers = fake.memory.store.tables.books[0].payload.itemAnswers.filter((a) => a.answerKind === "fraction" || a.answerKind === "improper-fraction");
     expect(fractionAnswers).toHaveLength(68);
     for (const a of fractionAnswers) {
       const q = answers!.find((p) => p.number === a.pageNumber)?.questions.find((x) => x.number === a.questionNumber);
       expect([a.answerValue, q?.answers]).toEqual([a.answerValue, [{ part: 1, value: a.answerValue, alternatives: [] }]]);
     }
-    // ... and a signed number with the minus sign of print.
     const signedAnswers = fake.memory.store.tables.books[0].payload.itemAnswers.filter((a) => a.answerKind === "signed-number");
     expect(signedAnswers.some((a) => a.answerValue.startsWith("-"))).toBe(true);
     for (const a of signedAnswers) {
@@ -634,7 +620,6 @@ describe("a full-size book in today's tables (F1, C1)", () => {
 
   it("marks every answer kind and layout from a published full-size book", async () => {
     const { payload } = fake.memory.store.tables.books[0];
-    // "square-and-roots" is in the database check already; its shape (root.square-and-roots, #1407) is not registered yet.
     expect(new Set(payload.itemAnswers.map(item => item.answerKind))).toEqual(new Set(ANSWER_KINDS.filter(kind => kind !== "solution-kind" && kind !== "square-and-roots")));
     const effective: Parameters<typeof childMarksFrom>[0][number][] = [];
     const savedPages: number[] = [];
@@ -670,7 +655,6 @@ describe("a full-size book in today's tables (F1, C1)", () => {
       const page = payload.pages[item.pageNumber - 1];
       const image = await fake.memory.files.get(page.image.path);
       if (!image) throw new Error("missing published file");
-      // Write an equivalent answer in the measured area. The stored key stays canonical.
       let text = item.answerValue;
       if (layout === "collected expression") text = text.split("+").reverse().join("+");
       if (layout === "common factor") text = text.replace(/^(\d+)(\(.+\))$/, "$2 × $1");
@@ -709,7 +693,6 @@ describe("a full-size book in today's tables (F1, C1)", () => {
     }] };
     await resultsDatabase.seeder.seed(family);
     const pages = rowsOf(payload, PARENT).workbook_pages;
-    // Use the publisher's exact item ids and page identities in the result store.
     resultsDatabase.memory.tables.items.set(CHILD, payload.itemAnswers.map(a => ({
       workbookId, printedRevision: payload.workbook.printedRevision, pageId: String(pages[a.pageNumber - 1].id),
       itemId: a.itemId, sheetId: a.sheetId, attempt: a.attempt, shape: a.shape,

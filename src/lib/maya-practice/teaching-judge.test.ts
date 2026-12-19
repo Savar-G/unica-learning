@@ -9,8 +9,6 @@ import { SAMPLE_PACKAGES } from "@/lib/maya-samples";
 import { classifyError, type MayaTrace, type TraceAttempt, type TraceTurn } from "@/lib/maya-trace";
 import type { OperationPackage } from "@/lib/question-package";
 
-// The teaching judge (D-345): the plan code makes, the strict reader, the aggregation and the family rule. No model call.
-
 const PKG = SAMPLE_PACKAGES["subtract-52-28"] as OperationPackage;
 
 const attempt = (over: Partial<TraceAttempt> = {}): TraceAttempt => ({ source: "model", proposal: null, refusal: null, ...over });
@@ -42,7 +40,6 @@ describe("teachingPlan: which dimensions apply, decided by code", () => {
     const plan = teachingPlan(savar);
     expect(plan).toHaveLength(1);
     expect(plan[0].turn).toBe(3);
-    // T03 applies: the child could not start. T10 does not: one teaching turn cannot repeat.
     expect(plan[0].score).toEqual(["T01", "T02", "T03", "T04", "T05", "T07", "T08", "T09"]);
     expect(plan[0].mayBeNotApplicable).toEqual(["T02"]);
     expect(plan[0].code.T06).toBe(3);
@@ -65,7 +62,6 @@ describe("teachingPlan: which dimensions apply, decided by code", () => {
 
   it("scores T06 from the run of Maya turns: 1 is 3, 2 is 2, 3 or more is 0", () => {
     const plan = teachingPlan(traceOf([opening(0), maya(1000, "Are you there?"), maya(2000, "I am here."), child(3000, "12"), maya(4000, "Yes.")]));
-    // The opening, then two teaching turns in a row: the second is the third Maya turn without the child.
     expect(plan.map((p) => p.code.T06)).toEqual([2, 0, 3]);
   });
 
@@ -137,7 +133,6 @@ describe("readTeachingJudgement: the strict reader", () => {
   });
 
   it("refuses a score on a dimension that does not apply to the turn", async () => {
-    // T03 does not apply to the second turn (the child tried).
     const r = await withEntry((e) => { e.T03 = { status: "scored", score: 3, reason: "x" }; }, 1);
     expect(r.problems.join(" ")).toContain("T03 does not apply to this turn");
   });
@@ -205,7 +200,6 @@ describe("the prompt and the schema", () => {
 });
 
 describe("tutor judge regressions", () => {
-  // Binding tests for the five P2 findings of the Sol review of #1010 (issue #1015). Each one fails on 6cb668ba3.
 
   const PKG = SAMPLE_PACKAGES["subtract-52-28"] as OperationPackage;
 
@@ -223,12 +217,10 @@ describe("tutor judge regressions", () => {
 
   describe("1. the estimate counts each sentence review of a tutor run", () => {
     it("counts more reviews than Maya calls when one message holds several sentences about the child", async () => {
-      // Two sentences about the child in every message: the tutor core reviews each one.
       const tutor = conversationalFake({ id: "dry", answer: () => reply("You're right that 2 is too small to take 8 away. You are working hard on this. What is 12 minus 8?", "guide") });
       const m = await measureSuite([K01], 1, { tutor: true }, { tutor });
       expect(m.maya.calls).toBeGreaterThan(0);
       expect(m.reviewer.calls).toBeGreaterThan(m.maya.calls);
-      // And it grows with the runs: the dry run's reviews are counted for every run.
       const three = await measureSuite([K01], 3, { tutor: true }, { tutor });
       expect(three.reviewer.calls).toBe(m.reviewer.calls * 3);
     });
@@ -246,7 +238,6 @@ describe("tutor judge regressions", () => {
       expect((await with_((e) => { e.T02 = { status: "n/a", score: null, reason: 5 }; })).problems.join(" ")).toContain("T02");
     });
     it("refuses a dimension that does not apply when its reason is missing or not a string", async () => {
-      // T03 does not apply after an attempt: it must still be a complete n/a.
       expect((await with_((e) => { e.T03 = { status: "n/a", score: null }; })).problems.join(" ")).toContain("T03");
       expect((await with_((e) => { e.T03 = { status: "n/a", score: null, reason: {} }; })).ok).toBe(false);
     });

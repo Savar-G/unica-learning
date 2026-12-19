@@ -1,6 +1,3 @@
-// A public sample of the parent's report (D-096): the real ReportCard, read-only, for an invented Grade 3 child
-// working at a Grade 2 level. Its next step is a "Take free assessment" button.
-// Every number is computed by the real session and report model (src/lib/sample-children.ts).
 import { ReportCard } from "@/components/report";
 import { StartLink, StartNote } from "@/components/start-link";
 import { START_LABEL } from "@/components/sections";
@@ -20,7 +17,6 @@ const PAGE = {
 };
 export const metadata = pageMetadata(PAGE);
 
-// The sample's goal date counts from the day the page is built, so it never promises a month that has passed: rebuilt daily.
 export const revalidate = 86400;
 
 function sampleProgressForToday(view: ReturnType<typeof sampleReportWithBook>) {

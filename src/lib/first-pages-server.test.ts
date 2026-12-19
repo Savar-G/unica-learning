@@ -1,7 +1,6 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import { lowerTablesClient, testOf, FROZEN_LEVELS, type LowerTables } from "./lower-placement.fixture";
 
-// UNI-383: the first pages of Workbook 1 are Level 3 pages, so a child placed in Level 2 gets none, from the report job or from staff.
 vi.mock("server-only", () => ({}));
 const h = vi.hoisted(() => ({ db: null as unknown, queue: vi.fn() }));
 vi.mock("@/lib/supabase-auth", () => ({ adminClient: () => h.db }));

@@ -8,8 +8,6 @@ import {
 import { CURRICULUM_LEVELS, curriculumLevel } from "@/lib/admin-curriculum-levels";
 import { memoryCurriculumStore } from "@/lib/admin-curriculum-store";
 
-// Workbooks > Curriculum (UNI-284): Level 3's files, the view's counts and filters, the founder rules and the store.
-
 const L3 = curriculumLevel("3")!;
 const EMPTY: CurriculumRows = { methods: [], signoffs: [], sheets: [] };
 const AT = "2026-11-29T20:00:00.000Z";
@@ -187,7 +185,6 @@ describe("the API's actions", () => {
   });
 
   it.each([
-    // Extra or contradictory keys, a note of the wrong type or length, a note where none is taken.
     { action: "approve-all-topics", level: "3", expectedUpdatedAt: null, approved: false },
     { action: "approve-all-topics", level: "3", expectedUpdatedAt: null, topicNumber: 4 },
     { action: "approve-all-topics", level: "3", expectedUpdatedAt: null, sheetCode: "101a" },
@@ -197,7 +194,6 @@ describe("the API's actions", () => {
     { action: "toggle-topic", level: "3", topic: 1, approved: true, expectedUpdatedAt: null, note: { text: "x" } },
     { action: "toggle-topic", level: "3", topic: 1, approved: true, expectedUpdatedAt: null, note: "x".repeat(NOTE_MAX + 1) },
     { action: "toggle-topic", level: "3", topic: 1, approved: true, expectedUpdatedAt: null, sheetCode: "101a" },
-    // Every sign-off sends the time it saw.
     { action: "toggle-topic", level: "3", topic: 1, approved: true },
     { action: "toggle-level", level: "3", approved: true },
     { action: "toggle-missing-sheet", level: "3", sheetCode: "101a", sent: true, note: "sent" },
@@ -234,11 +230,9 @@ describe("the API's actions", () => {
     expect(stampMicros("2026-11-29T20:00:00+16:00")).toBeNaN();
     expect(stampMicros("2026-11-29T20:00:00.1234567Z")).toBeNaN();
     expect(stampMicros("2026-02-31T20:00:00Z")).toBeNaN();
-    // Preserves the original PostgreSQL timestamp string verbatim without Date normalization.
     const pg = "2026-11-29 20:00:00.123456+00";
     const ok = parse({ action: "toggle-level", level: "3", approved: true, expectedUpdatedAt: pg });
     expect(ok).toEqual({ ok: true, action: { action: "toggle-level", level: "3", approved: true, expectedUpdatedAt: pg } });
-    // Two times in one millisecond: Date would call them the same.
     expect(sameStamp("2026-11-29T20:00:00.123456+00:00", "2026-11-29T20:00:00.123457+00:00")).toBe(false);
     expect(sameStamp("2026-11-29T20:00:00.123456+00:00", "2026-11-29 20:00:00.123456+00")).toBe(true);
     expect(sameStamp(null, null)).toBe(true);
@@ -290,7 +284,6 @@ describe("the memory store", () => {
     expect(first).toEqual({ status: "saved", updatedAt: AT });
     expect(await store.saveSignoffs("3", save([2], false, null, "Withdrawn"), actor, "2026-11-30T00:00:00.000Z")).toEqual({ status: "stale" });
     expect(await store.saveSignoffs("3", save([2], false, AT, "Withdrawn"), actor, "2026-11-30T00:00:00.000Z")).toEqual({ status: "saved", updatedAt: "2026-11-30T00:00:00.000Z" });
-    // Approve all keeps each row's note.
     expect(await store.saveSignoffs("3", save([1, 2], true, "2026-11-30T00:00:00.000Z"), actor, "2026-11-30T01:00:00.000Z")).toMatchObject({ status: "saved" });
     await store.saveSheet("3", "101a", "sent", actor, AT);
     await store.saveSheet("3", "101a", "needed", actor, AT);
@@ -306,20 +299,16 @@ describe("the memory store", () => {
 
   it("a delayed write with an older clock still gets the latest time, so a stale Approve all is refused", async () => {
     const { store, state } = memoryCurriculumStore();
-    // Tab A withdraws topic 3 at 10:00 and approves topic 4 at 10:20; the page shows 10:20 as the latest.
     await store.saveSignoffs("3", save([3], false, null), actor, "2026-11-30T10:00:00.000Z");
     const seen = await store.saveSignoffs("3", save([4], true, null), actor, "2026-11-30T10:20:00.000Z");
     expect(seen).toEqual({ status: "saved", updatedAt: "2026-11-30T10:20:00.000Z" });
-    // A slow request from tab B (its clock read 10:15) lands after: it withdraws topic 5.
     const late = await store.saveSignoffs("3", save([5], false, null), actor, "2026-11-30T10:15:00.000Z");
     expect(late.status).toBe("saved");
     const lateAt = late.status === "saved" ? late.updatedAt : "";
     expect(stampMicros(lateAt)).toBeGreaterThan(stampMicros("2026-11-30T10:20:00.000Z"));
-    // Tab A, which last saw 10:20, presses Approve all: refused, and topic 5 stays withdrawn.
     expect(await store.saveSignoffs("3", save(L3.topics.map((t) => t.number), true, "2026-11-30T10:20:00.000Z"), actor, "2026-11-30T10:30:00.000Z"))
       .toEqual({ status: "stale" });
     expect(state.signoffs.find((s) => s.topic_number === 5)?.approved).toBe(false);
-    // With the time it sees after a refresh, it saves.
     expect(await store.saveSignoffs("3", save(L3.topics.map((t) => t.number), true, lateAt), actor, "2026-11-30T10:31:00.000Z")).toMatchObject({ status: "saved" });
   });
 });
@@ -353,7 +342,6 @@ describe("the page's address", () => {
     for (const t of cards.topics) expect(Object.keys(t).sort()).toEqual(["code", "gapText", "gaps", "methodStatus", "number", "opener", "priorReview", "signed", "stamps", "title", "unicaPages"]);
     expect(cards.topics[5]).toMatchObject({ number: 6, code: "3-6", methodStatus: "approved", gaps: view.topics[5].gaps });
     expect(cards.counts).toEqual(view.counts);
-    // The cards are a small part of the whole view.
     expect(json.length).toBeLessThan(JSON.stringify(view).length / 4);
   });
 });

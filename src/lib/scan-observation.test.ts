@@ -15,8 +15,6 @@ import {
 } from "@/lib/scan-observation";
 import type { TeachingContext } from "@/lib/workbook-print-contract";
 
-// The observation and completion contract through its public functions. Each test names what would disprove it.
-
 const STEP = { unit: "U1", skill: "add-within-20", step: 2 };
 
 const item = (o: Partial<Item> = {}): Item => ({
@@ -49,7 +47,6 @@ const parentChecked = (e: ExpectedItem, result: MarkResult): Observation => ({ .
 
 describe("page completion", () => {
   it("an all-unscored page completes with no score, once each item has its explicit observation", () => {
-    // Disproved if it needs a score, or if having no observation at all counts as finished.
     const items = page([{ package: pkg("a", UNSCORED), teaching: teaching({ eligibility: { format: "hands-on", scorable: false, parentChecked: false, mastery: false, reason: "not-scorable" } }) }, { package: pkg("b", UNSCORED), teaching: null }]);
     expect(pageCompletion(items, []).status).toBe("incomplete");
     const done = pageCompletion(items, items.map((e) => firstObservation(e, null)));
@@ -58,7 +55,6 @@ describe("page completion", () => {
   });
 
   it("a required pending parent check does not complete; the parent's answer does", () => {
-    // Disproved if a waiting parent check counts as finished.
     const items = page([{ package: pkg("a"), teaching: teaching() }, { package: pkg("b", PARENT_CHECKED), teaching: null }]);
     const waiting = pageCompletion(items, [scored(items[0], "right"), firstObservation(items[1], null)]);
     expect(waiting.status).toBe("incomplete");
@@ -67,7 +63,6 @@ describe("page completion", () => {
   });
 
   it("a mixed page completes only when its scored, parent-checked and unscored items are all terminal", () => {
-    // Disproved if any one of the kinds can be skipped.
     const items = page([
       { package: pkg("a"), teaching: teaching() }, { package: pkg("b"), teaching: teaching({ practiceType: "try-first" }) },
       { package: pkg("c", PARENT_CHECKED), teaching: null }, { package: pkg("d", UNSCORED), teaching: null },
@@ -83,7 +78,6 @@ describe("page completion", () => {
   });
 
   it("reading uncertainty is pending, not blank", () => {
-    // Disproved if an uncertain read can finish an item as blank.
     const [e] = page([{ package: pkg("a"), teaching: teaching() }]);
     const uncertain: Observation = { ...firstObservation(e, "photo-1"), certainty: "uncertain", readAnswerText: "1?" };
     expect(observationProblem(uncertain)).toBeNull();
@@ -95,7 +89,6 @@ describe("page completion", () => {
   });
 
   it("an observation of another revision does not finish this revision's item", () => {
-    // Disproved if an old photo's result completes a new revision's page.
     const old = page([{ package: pkg("a"), teaching: teaching() }], "o".repeat(28));
     const now = page([{ package: pkg("a"), teaching: teaching() }], "n".repeat(28));
     expect(pageCompletion(old, [scored(old[0], "right")]).status).toBe("complete");
@@ -120,7 +113,6 @@ describe("page completion", () => {
 
 describe("eligibility and the marking event", () => {
   it("a scorable Try first item is explicitly excluded from mastery, through to the event", () => {
-    // Disproved if `scorable` alone counts it, or if the teaching context's own flag can turn it back on.
     const context = teaching({ practiceType: "try-first", eligibility: { mastery: true, reason: null } });
     expect(masteryDecision(pkg("a"), context)).toEqual({ eligible: false, reason: "try-first" });
     const [e] = page([{ package: pkg("a"), teaching: context }]);
@@ -129,7 +121,6 @@ describe("eligibility and the marking event", () => {
   });
 
   it("a page without trustworthy teaching context cannot publish scored events", () => {
-    // Disproved if a legacy or unreadable context publishes. The positive control publishes.
     const [legacy] = page([{ package: pkg("a"), teaching: null }]);
     expect(markingEvent(legacy, scored(legacy, "right"))).toEqual({ publish: false, reason: "no-teaching-context" });
     const [wrongFormat] = page([{ package: pkg("a"), teaching: teaching({ eligibility: { format: "circle" } }) }]);
@@ -141,7 +132,6 @@ describe("eligibility and the marking event", () => {
   });
 
   it("a review item with no item step stays excluded", () => {
-    // Disproved if a planned or review-list step stands in for the step it really tests (#597 fixes the data later).
     const context = teaching({ itemStep: null, eligibility: { mastery: false, reason: "no-item-step" } });
     expect(masteryDecision(pkg("a"), context)).toEqual({ eligible: false, reason: "no-item-step" });
     const [e] = page([{ package: pkg("a"), teaching: context }]);
@@ -149,7 +139,6 @@ describe("eligibility and the marking event", () => {
   });
 
   it("a parent-checked item stores the judgment, and counts only when its printed context permits it", () => {
-    // Disproved if a parent's judgment changes mastery by default.
     const off = teaching({ eligibility: { format: "draw", scorable: false, parentChecked: true, mastery: false, reason: "parent-checked" } });
     const [e] = page([{ package: pkg("a", PARENT_CHECKED), teaching: off }]);
     expect(e.mastery).toEqual({ eligible: false, reason: "parent-checked" });
@@ -199,7 +188,6 @@ describe("automatic scoring needs a confirmed reading", () => {
     ["a wrong that read nothing", { ...unread, result: "wrong", certainty: "certain", readAnswerText: "", regions: [reading({ text: "", value: null })] }],
     ["a right with top-level certainty not read", { ...unread, result: "right", certainty: "not-read", readAnswerText: "12", regions: [reading()] }],
   ])("refuses %s: invalid, not complete, no event", (_name, o) => {
-    // Disproved if an unconfirmed reading can finish an item or publish a mark. A blank is a reading too.
     expect(observationProblem(o)).not.toBeNull();
     expect(pageCompletion([e], [o]).status).toBe("incomplete");
     expect(markingEvent(e, o)).toEqual({ publish: false, reason: "invalid" });
@@ -211,7 +199,6 @@ describe("automatic scoring needs a confirmed reading", () => {
   });
 
   it("the positive controls: a confirmed blank and a confirmed answer finish the item and may publish", () => {
-    // Disproved (and the refusals above worthless) if nothing can pass.
     const blank: Observation = { ...unread, certainty: "certain", readAnswerText: "", regions: [reading({ text: "", value: null })] };
     const right: Observation = { ...unread, result: "right", certainty: "certain", readAnswerText: "12", regions: [reading()] };
     for (const o of [blank, right]) {
@@ -222,7 +209,6 @@ describe("automatic scoring needs a confirmed reading", () => {
   });
 
   it("every scored region of the item needs a reading: one box of two does not finish it", () => {
-    // Disproved if a reading of part of an item scores the whole item.
     const two = { format: "boxes" as const, regions: [{ id: "a", kind: "box" as const, label: null, answer: { type: "number" as const, value: 1 } }, { id: "b", kind: "box" as const, label: null, answer: { type: "number" as const, value: 2 } }] };
     const [item] = page([{ package: pkg("two", two), teaching: teaching({ eligibility: { format: "boxes" } }) }]);
     const base: Observation = { ...firstObservation(item, "photo-1"), state: "scored", result: "right", certainty: "certain", readAnswerText: "1 2" };
@@ -241,7 +227,6 @@ describe("the observation's shape", () => {
   const [e] = page([{ package: pkg("a"), teaching: teaching() }]);
 
   it("holds the public fields, and refuses what the contract forbids", () => {
-    // Disproved if any of these shapes is accepted.
     const good = scored(e, "wrong");
     expect(good).toMatchObject({ version: OBSERVATION_VERSION, identity: { workbookId: "w", pageId: "p", itemId: "a" }, evidence: { photoRevision: "photo-1" }, method: "code", actor: "system" });
     expect(observationProblem(good)).toBeNull();
@@ -256,7 +241,6 @@ describe("the observation's shape", () => {
   });
 
   it("keeps a null reading as null, and empty text only for an empty answer", () => {
-    // A blank result has empty text; an unreadable answer has null text and stays pending.
     const blank = scored(e, "blank");
     expect([blank.readAnswerText, observationProblem(blank)]).toEqual(["", null]);
     const unreadable: Observation = { ...firstObservation(e, "photo-1"), readAnswerText: null, regions: [{ regionId: "a", text: null, value: null, certainty: "uncertain" }], certainty: "uncertain" };

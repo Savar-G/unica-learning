@@ -5,9 +5,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CheckChoice } from "@/lib/admin-bank-check";
 import { AdminBankCheck } from "./admin-bank-check";
 
-// Workbooks > Bank check (UNI-270): the check report belongs to the working copy it read, and the page never shows it
-// beside the token of another copy.
-
 const CHOICES: CheckChoice[] = [{ value: "level", label: "The whole level", steps: [{ kind: "level" }] }];
 const SHEET: CheckChoice = { value: "sheet:s1", label: "Sheet s1 (topic 3-1)", steps: [{ kind: "sheets", topic: "t1", sheets: ["s1"] }] };
 

@@ -1,5 +1,3 @@
-// PG_BIN=/path/to/postgresql/bin node supabase/tests/report_call_bookings.mjs
-// A temporary Unix-socket-only cluster. Load the real table DDL needed by the ledger, through R2, then apply the core and booking migrations.
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
@@ -132,7 +130,6 @@ async function run() {
   assert.equal(await receipts(second.key), 0);
   await db.query("delete from admin_users where user_id=$1", [second.parent]);
 
-  // A forced ledger failure must roll back the newly reserved digest, which remains retryable.
   await db.query("alter table report_events add constraint fixture_refuse_booking check (event <> 'report_call_booked') not valid");
   await assert.rejects(book(second.key, secondHash), { code: "23514" });
   assert.equal(await receipts(second.key), 0);

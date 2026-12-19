@@ -4,8 +4,6 @@ import {
   type BudgetCategory, type BudgetEntry,
 } from "@/lib/budget";
 
-// The budget tracker's rules (D-333): money in cents, the split, the balance, the summaries and the checks.
-
 const CAT: BudgetCategory[] = [
   { id: "c-meta", kind: "expense", name: "Meta ads", sortOrder: 1 },
   { id: "c-sup", kind: "expense", name: "Supplies", sortOrder: 2 },
@@ -49,7 +47,6 @@ describe("money", () => {
   it("converts USD to CAD cents as the database does", () => {
     expect(cadCentsOf(1181, "USD", 1.424)).toBe(1682);
     expect(cadCentsOf(1181, "CAD", null)).toBe(1181);
-    // USD 250.00 at 1.2003 is exactly CA$300.075, which Postgres rounds up to 300.08.
     expect(cadCentsOf(25000, "USD", 1.2003)).toBe(30008);
   });
 });
@@ -71,7 +68,7 @@ describe("the split", () => {
 describe("the balance", () => {
   it("counts only unsettled expenses, by who paid", () => {
     const b = balanceOf([
-      entry({ amountCadCents: 11765, paidBy: "cedric", settled: true }), // the flyers: settled
+      entry({ amountCadCents: 11765, paidBy: "cedric", settled: true }),
       entry({ amountCadCents: 2000, paidBy: "savar" }),
       entry({ amountCadCents: 1000, paidBy: "savar", savarSharePct: 100 }),
       entry({ amountCadCents: 600, paidBy: "cedric" }),
@@ -84,7 +81,6 @@ describe("the balance", () => {
   });
 
   it("rounds the total once, not each row", () => {
-    // Three rows of 1.93: each row's half is 0.965; the total half is 2.895, which is 2.90 and not 2.88.
     expect(balanceOf([1, 2, 3].map(() => entry({ amountCadCents: 193 }))).cedricOwes).toBe(290);
   });
 
@@ -95,18 +91,14 @@ describe("the balance", () => {
   });
 
   it("nets the exact parts, not the two rounded sides", () => {
-    // Savar paid 1 cent at 50% (Cedric owes 0.5 cent); Cedric paid 1 cent at a 40% Savar share (Savar owes 0.4 cent).
     const b = balanceOf([entry({ amountCadCents: 1, paidBy: "savar" }), entry({ amountCadCents: 1, paidBy: "cedric", savarSharePct: 40 })]);
     expect(b.net).toBeNull();
   });
 
   it("matches the old Sheet: Cedric owed Savar about $203.28 on 2026-11-09", () => {
-    // The 15 unsettled expenses Savar paid, in cents of CAD (the USD domain row is 11.81 USD at 1.4240 = 16.82).
     const rows = [1682, 1050, 800, 1890, 1050, 1050, 1050, 2806, 193, 426, 1380, 20000, 3830, 1735, 1715];
     const b = balanceOf(rows.map((c) => entry({ amountCadCents: c })));
     expect(rows.reduce((s, c) => s + c, 0)).toBe(40657);
-    // The Sheet shows 203.28 because it halves the unrounded USD amount (16.81744). Here the row is 16.82, so half of
-    // the total 406.57 is 203.285, which rounds to 203.29 (the odd cents of single rows do not pile up).
     expect(b.cedricOwes).toBe(20329);
   });
 });

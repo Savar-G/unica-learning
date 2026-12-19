@@ -1,10 +1,3 @@
-// Gate cases for spot-the-error questions (C2, design: .design/research/maya-spot-error-design.md): each fixture is the
-// teaching package Maya's session adapter makes from a synthetic stored spot-the-error question (made-up numbers in the
-// book's shapes, src/lib/maya-teaching/spot-error-samples.ts), as a call gets it. The cases show: the question's own work,
-// the compare step, then the word yes or no, then the fix written; a bare word only after Maya's own question (lesson 5);
-// no early word without the fix; the J06 behaviours (a result in the child's own words acknowledged once, a question
-// answered with code's line); full sentences in scope (lesson 1); "I'm stuck." first at grade 3 (lessons 2 and 3); and the
-// easier example then the honest close for a child who only asks for help (lessons 7 and 10).
 import { packageLines, type LineOffer } from "@/lib/maya/lines";
 import { spotView } from "@/lib/maya/spot-error";
 import { teachingPackage } from "@/lib/maya-teaching";
@@ -21,15 +14,10 @@ const made = (stored: QuestionPackage): QuestionPackage => {
 };
 
 export const SPOT_FIXTURES: Record<SpotFixtureId, QuestionPackage> = {
-  /** 7 × 640 = ? Answer given: 448. Not right; the fix is 4480. */
   SPOT_MUL: made(spotMultiplyTens(7, 643, 448)),
-  /** 4 × ? = 680. Answer given: 17. Not right; the fix is 170. */
   SPOT_MISS: made(spotMissing(4, 170, 17)),
-  /** What is the value of the digit in the ten thousands place of 46213? Answer given: 4000. The fix is 40000. */
   SPOT_PVV: made(spotPlaceValue("1.2", 46213, "ten thousands", 4000)),
-  /** In 571324, which digit is in the hundred thousands place? Answer given: 7. The fix is 5. */
   SPOT_PVD: made(spotPlaceValue("2.1", 571324, "hundred thousands", 7)),
-  /** What is the value of the digit in the thousands place of 48216? Answer given: 8000. It is right. */
   SPOT_RIGHT: made(spotPlaceValue("1.2", 48216, "thousands", 8000)),
 };
 
@@ -38,11 +26,8 @@ const writeEnd: Step[] = [child("Okay.", undefined, [{ act: "ask_write", lines: 
 const OPEN = "open" as const;
 const lines = (id: SpotFixtureId) => packageLines(spotView(SPOT_FIXTURES[id] as OperationPackage));
 const texts = (offers: LineOffer[], key: string) => offers.filter((o) => o.key === key).flatMap((o) => o.texts);
-/** A child turn the model fails on: code's fallback answers it. */
 const down = (text: string, read?: Read): Step => ({ child: text, ...(read ? { read } : {}), maya: [{ throws: true }] });
-/** The easier example's turns, one act each. */
 const examples = (n: number) => Array.from({ length: n }, () => "example_step" as const);
-/** The honest close's wordings (lesson 10). */
 const closeTexts = (id: SpotFixtureId) => lines(id).closeUnsolved().flatMap((o) => o.texts);
 
 export const SPOT_BEHAVIOURS: Behaviour[] = [
@@ -104,7 +89,6 @@ export const SPOT_BEHAVIOURS: Behaviour[] = [
     id: "SE05", title: "Spot the error: 'It's wrong.' before the fix is no answer yet; Maya goes on with the work and never says the fix first",
     fixture: "SPOT_MUL", status: "passing",
     steps: [
-      // Code reads the word (the model never reads one): a right word with no fix yet is no answer, so the work goes on.
       child("It's wrong.", { start: "has_work" }, [{ act: "guide" }]),
       { child: "7 times 640 is 4480.", within: true, read: { answers: [[4480, "claim", "right"]] }, maya: [{ act: "guide", step: "result", level: 0, lines: ["check.right_step", "step.invite"] }] },
       child("So it's not right.", undefined, [{ act: "accept_answer", lines: ["answer.right"] }]),
@@ -185,9 +169,6 @@ export const SPOT_BEHAVIOURS: Behaviour[] = [
     ],
     expect: { outcome: { reason: "solved" }, never: ["give_answer"] },
   },
-  // Review of #743, P1: a wrong word at the top help, with the model down (it throws on every turn). step() then allows
-  // only the easier example or the close; fallbacks() must work out its acts from the same reading, the word included
-  // (the shape of #740's 921ab669), or every offer is refused and the call ends as technical_issue with no stuck step.
   {
     id: "SE12", title: "Model down, multiply: 'I'm stuck.' through the example, the try and H0 to H3 on the first work step, then 'It's right.': the honest close",
     fixture: "SPOT_MUL", status: "passing",

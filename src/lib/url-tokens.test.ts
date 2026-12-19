@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import { redactPathTokens, redactUrlTokens } from "@/lib/url-tokens";
 import { scrubAnalyticsEvent, scrubSpeedEvent } from "@/components/site-analytics";
 
-// QR tokens never leave the site in analytics addresses (#301, reviews R349-3 and R349-4).
 describe("QR token redaction", () => {
   it("replaces the token in a full address and keeps the rest", () => {
     expect(redactUrlTokens("https://unicalearning.com/tutor/p/abc123SECRET?x=1#y")).toBe("https://unicalearning.com/tutor/p/token?x=1#y");
@@ -15,7 +14,6 @@ describe("QR token redaction", () => {
     expect(redactUrlTokens("https://unicalearning.com/sign-in?next=%2Ftutor%2Fp%2Fabc123SECRET")).not.toContain("abc123SECRET");
     expect(redactUrlTokens("https://unicalearning.com/sign-in?next=/tutor/p/abc123SECRET")).toContain("next=%2Ftutor%2Fp%2Ftoken");
   });
-  // A test's resume link holds its token in the query (UNI-321 S2); a sign-in link and an unsubscribe link hold theirs in `t`.
   it.each([
     ["https://unicalearning.com/start/resume?attempt=11111111-2222-4333-8444-555555555555&token=AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-abcde", "https://unicalearning.com/start/resume?attempt=11111111-2222-4333-8444-555555555555&token=redacted"],
     ["https://unicalearning.com/start/resume?TOKEN=SECRET&token=SECRET2", "https://unicalearning.com/start/resume?TOKEN=redacted&token=redacted"],

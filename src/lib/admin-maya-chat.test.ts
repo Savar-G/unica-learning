@@ -5,9 +5,6 @@ vi.mock("server-only", () => ({}));
 import { setChatFamily, type ChatFamilyChange, type ChatFamilyResult } from "@/lib/admin-maya-chat";
 import { setTestAccount } from "@/lib/admin-store";
 
-// Exercise the exported admin functions through the real Supabase client. Direct table access fails, so these
-// controls cannot pass while a writer still uses the old tuple-before-parent path. Postgres concurrency is checked
-// separately by supabase/tests/maya_admin_lock_order.py.
 function session(response: unknown = "ok", status = 200) {
   const requests: { path: string; body: unknown }[] = [];
   const db = createClient<Database>("https://test.invalid", "test", { global: { fetch: async (input, init) => {

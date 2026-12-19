@@ -54,7 +54,6 @@ describe("Level 9 graph-reading items (bank v2)", () => {
           if (item.form === "solution_pair") {
             const [x, y] = numbers;
             const on = [...spec.lines.map(l => lineY(l, x)), ...(spec.parabola ? [parabolaY(spec.parabola, x)] : [])];
-            // The key point lies on every line and curve drawn: two lines meet there, a line meets the curve, or it is the vertex.
             expect(on.length).toBeGreaterThan(0);
             for (const y2 of on) expect(y2).toBe(y);
             if (spec.parabola && !spec.lines.length) expect([spec.parabola.h, spec.parabola.k]).toEqual([x, y]);

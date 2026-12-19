@@ -11,8 +11,6 @@ export const metadata = pageMetadata({
   index: false,
 });
 
-// The password reset link signs the parent in and opens this page (#63). A signed-in parent also opens it from
-// "Add or change your password" on /account (D-134), for example after a short phone signup with no password.
 export default async function ChoosePassword() {
   if (!(await parentId(await sessionClient()))) redirect("/sign-in/reset?expired=1");
   return (

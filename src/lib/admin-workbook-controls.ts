@@ -1,27 +1,14 @@
-// UNI-407: three audited admin actions that move a family onto v2 books without hand-written SQL. Each one is one
-// database function (migration 20261213222847_admin_workbook_controls) that makes its change and writes its audit entry
-// in the same transaction, and answers 'already' to a retry without writing again:
-//   * void an unshipped v1 workbook (admin_void_workbook): the book stays as history, and it no longer holds back the
-//     v2 start, the next book number or a v2 publish;
-//   * make a bank level live after a full freeze (admin_make_bank_level_live, through bank_write_level);
-//   * set a test child's start sheet with no assessment attempt (admin_set_child_start_sheet): test families only. The
-//     sheet is the first sheet of the chosen topic in the level's live snapshot, as a placement test would start it.
-// Pure: the database is behind WorkbookControlsStore (admin-workbook-controls-server.ts). Each answer is one plain line.
 import { findUnknownKeysDeep, isPlainObject } from "@/lib/input-validation";
 import { isUuid } from "@/lib/workbook-content";
 import { validateSnapshot } from "@/lib/workbook-v2/bank/snapshot";
 import { START_TRIES, startSheetOf, type LiveSnapshot } from "@/lib/workbook-v2-publish/workbook-start";
 
-/** The admin who acts, as the audit entry records them. */
 export interface ControlActor { id: string; email: string }
 
-/** One start sheet write: the first sheet of `topicId` in the live snapshot of `levelId`, whose content hash is `snapshotHash`. */
 export interface StartSheetWrite { childId: string; levelId: string; topicId: string; sheetId: string; snapshotHash: string }
 
-/** What the Bank check page read: the level's change time and its newest frozen version (a full freeze). */
 export interface LiveRead { expected: string; snapshotId: string; snapshotVersion: number }
 
-/** The database functions, each answering its raw JSON (checked here), and the level's live snapshot. */
 export interface WorkbookControlsStore {
   voidWorkbook(workbookId: string, reason: string, actor: ControlActor): Promise<unknown>;
   makeLevelLive(levelId: string, read: LiveRead, actor: ControlActor): Promise<unknown>;
@@ -29,7 +16,6 @@ export interface WorkbookControlsStore {
   liveSnapshot(levelId: string): Promise<LiveSnapshot>;
 }
 
-/** What a route answers: ok with one line (already: a retry found it done), or why not with its HTTP status. */
 export type ControlResult = { ok: true; already: boolean; line: string } | { ok: false; status: 400 | 404 | 409 | 503; line: string };
 
 export const VOID_REASON_MAX = 500;
@@ -47,7 +33,6 @@ function bodyOf(body: unknown, keys: readonly string[]): Parsed<{ body: Record<s
   return { ok: true, body };
 }
 
-/** { reason }: why the book is voided, 1 to 500 characters once trimmed. */
 export function parseVoidBody(body: unknown): Parsed<{ reason: string }> {
   const read = bodyOf(body, ["reason"]);
   if (!read.ok) return read;
@@ -56,11 +41,6 @@ export function parseVoidBody(body: unknown): Parsed<{ reason: string }> {
   return { ok: true, reason };
 }
 
-/**
- * { expected, snapshotId, snapshotVersion }: the level's last change time as the page read it, and the newest frozen
- * version it showed. A freeze does not change the level's row, so both are sent: a page read before another change or
- * another freeze is refused.
- */
 export function parseLiveBody(body: unknown): Parsed<LiveRead> {
   const read = bodyOf(body, ["expected", "snapshotId", "snapshotVersion"]);
   if (!read.ok) return read;
@@ -74,7 +54,6 @@ export function parseLiveBody(body: unknown): Parsed<LiveRead> {
   return { ok: true, expected, snapshotId: snapshotId.toLowerCase(), snapshotVersion };
 }
 
-/** { levelId, topicId }: a bank level and a topic code of it ("3-7"). */
 export function parseStartBody(body: unknown): Parsed<{ levelId: string; topicId: string }> {
   const read = bodyOf(body, ["levelId", "topicId"]);
   if (!read.ok) return read;
@@ -97,7 +76,6 @@ const countOf = (v: unknown): number => {
   if (typeof v !== "number" || !Number.isInteger(v) || v < 1) throw new Error("unexpected answer");
   return v;
 };
-/** "the family is being deleted." from a database reason, never ending in two stops. */
 const sentence = (reason: string) => (/[.!?]$/.test(reason) ? reason : `${reason}.`);
 
 async function guarded(run: () => Promise<ControlResult>, what: string): Promise<ControlResult> {
@@ -109,7 +87,6 @@ async function guarded(run: () => Promise<ControlResult>, what: string): Promise
   }
 }
 
-/** Voids an unshipped v1 workbook, with its audit entry. A retry of a void that happened answers already. */
 export async function voidWorkbook(store: WorkbookControlsStore, workbookId: string, body: unknown, actor: ControlActor): Promise<ControlResult> {
   if (!isUuid(workbookId)) return { ok: false, status: 404, line: "This workbook is unavailable." };
   const parsed = parseVoidBody(body);
@@ -126,10 +103,6 @@ export async function voidWorkbook(store: WorkbookControlsStore, workbookId: str
   }, "void");
 }
 
-/**
- * Makes a draft bank level live from the frozen version the page showed (a full freeze), with its audit entry. A level
- * live already answers already.
- */
 export async function makeLevelLive(store: WorkbookControlsStore, levelId: string, body: unknown, actor: ControlActor): Promise<ControlResult> {
   if (!LEVEL_ID.test(levelId)) return { ok: false, status: 404, line: "There is no such level." };
   const parsed = parseLiveBody(body);
@@ -150,11 +123,6 @@ export async function makeLevelLive(store: WorkbookControlsStore, levelId: strin
 const START_REFUSALS = new Set(["not-test-family", "deleting", "has-start", "has-v2-book", "v1-child", "v1-card", "snapshot-changed", "no-sheet"]);
 const notSet = (why: string): ControlResult => ({ ok: false, status: 409, line: `The start sheet was not set: ${why}` });
 
-/**
- * Sets a test child's start sheet: the first sheet of the topic in the level's live snapshot, read here and checked
- * again under the bank lock by the database. A freeze between the read and the write makes it read again, this many
- * tries (START_TRIES), as a placement test's start does.
- */
 export async function setStartSheet(store: WorkbookControlsStore, childId: string, body: unknown, actor: ControlActor): Promise<ControlResult> {
   if (!isUuid(childId)) return { ok: false, status: 404, line: "This child is unavailable." };
   const parsed = parseStartBody(body);

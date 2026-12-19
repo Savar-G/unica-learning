@@ -1,5 +1,4 @@
 import { assertTemplateInput, assertContextInput, INPUT_LIMITS, limitError } from "./limits";
-/** Standalone template API. The book writer does not call this module. */
 import { compileExpression, EvaluationBudget, EVALUATION_LIMITS, decimalValue, DecimalValue, numericCompare, expressionIsTrue, formatFixed, formatValue, validName, type Bindings, type ExpressionValue } from "./expression";
 import type { CurriculumStep, NumberDomain, NumberRange, StepTemplate, TemplateContexts } from "./types";
 export type RandomSource = () => number;
@@ -7,7 +6,6 @@ export class TemplateError extends Error {
   constructor(message: string) { super(message); this.name = "TemplateError"; }
 }
 const fail = (message: string): never => { throw new TemplateError(message); };
-/** Mulberry32, with an explicit 32-bit seed. Output is always in [0, 1). */
 export function seededRandom(seed: number): RandomSource {
   if (!Number.isSafeInteger(seed)) fail("Seed must be a safe integer");
   let state = seed >>> 0;
@@ -74,7 +72,6 @@ export function slotDomain(step: CurriculumStep, reference: string | NumberDomai
   return fail(`Unknown slot domain: ${reference}`);
 }
 export interface Placeholder { name: string; places?: number }
-/** Only simple own names and the Python .Nf format. No attributes, calls or field indexing. */
 export function placeholders(text: string): Placeholder[] {
   const fields: Placeholder[] = [];
   for (let i = 0; i < text.length;) {
@@ -116,19 +113,15 @@ function render(text: string, values: Bindings, budget: EvaluationBudget): strin
 export interface FilledTemplate {
   text: string;
   answer: string;
-  /** Includes sampled slots and ordered derived values. Exact integers and fractions retain their types. */
   values: Bindings;
   attempts: number;
 }
 export interface PreparedTemplate { fill(random: RandomSource, maxAttempts?: number): FilledTemplate }
-/** Validate and compile once. Use the prepared object for a batch of fills. */
-/** Production admission uses the same named-domain and compiler checks as the importer. */
 export function prepareTemplate(step: CurriculumStep, template: StepTemplate, contexts: TemplateContexts): PreparedTemplate {
   assertTemplateInput(template);
   for (const [name, ref] of Object.entries(template.slots)) if (typeof ref !== "string") limitError(`Slot ${name} must name a numbers key or values list`);
   return compileValidatedTemplate(step, template, contexts);
 }
-/** Diagnostic only: retain the legacy corpus audit's inline-range fills and error classification. */
 export function prepareTemplateForAudit(step: CurriculumStep, template: StepTemplate, contexts: TemplateContexts): PreparedTemplate {
   return compileValidatedTemplate(step, template, contexts);
 }

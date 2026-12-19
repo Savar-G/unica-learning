@@ -2,9 +2,6 @@ import { signupPauseAt, signupPauseCutoff } from "@/lib/signup-pause-server";
 import { savedSignupPromoCode, type SignupPromoCode } from "@/lib/signup-promo";
 import { formatCalendarDate, formatInZone, localDay, PACIFIC_ZONE } from "@/lib/family-time";
 import { familyPlanWords } from "@/lib/family-plan-words";
-// The admin dashboard and activity log (D-099) in plain data: every family with its stage, the KPIs of a date range,
-// the daily series, the email log and the activity events. Pure: no network, database or clock (the caller passes
-// `now`), so the pages only fetch (dashboardRows in admin-store) and show. Days are Pacific days.
 import type { Province } from "@/lib/assessment";
 import type { AssessmentStatus } from "@/lib/test-api";
 import { canGetEmail, nextStartReminder, type StartKind } from "@/lib/reminder-schedule";
@@ -17,8 +14,6 @@ import { DELIVERY_STATUS, logDeliveryState, reportAlertState, reportEmailState, 
 import { PLAN_REMINDER_ADMIN } from "@/lib/plan-reminder";
 import { signupSourceLabel } from "@/lib/visit-source";
 
-// Rows, as admin-store reads them
-
 export interface RawParent { id: string; created_at: string; name: string; email: string; postal: string | null; source: Record<string, string> | null }
 export interface RawChild { id: string; created_at: string; parent_id: string; first_name: string; grade: number; province: Province }
 export interface RawTest { id: string; created_at: string; status: AssessmentStatus; parent_id: string; child_id: string; grade: number; province: Province; started_at: string; completed_at: string | null; last_answer_at: string | null; answered: number }
@@ -26,20 +21,16 @@ export interface RawReport { id: string; created_at: string; assessment_id: stri
 export interface RawCard {
   id: string; created_at: string; updated_at: string; parent_id: string; child_id: string; plan: "one" | "both"; price: number;
   stripe_customer_id: string | null; card_saved_at: string | null;
-  /** Stripe has a finished card setup that the site did not record (the parent left before the thank-you page). */
   saved_in_stripe_only?: boolean;
 }
 export interface RawWaitlist { id: string; created_at: string; parent_id: string; child_id: string; province: Province }
 export interface RawEmail { id: string; created_at: string; parent_id: string; child_id: string | null; assessment_id: string | null; kind: LogKind; status: LogStatus | null; attempts: number; sent_at: string | null; error: string | null; clicks: number; first_clicked_at: string | null }
-/** A Stripe subscription of a saved card's customer. Times are ISO. `amount`: the price per unit, in cents. */
 export interface RawSubscription {
   id: string;
   customer: string;
   status: string;
   created: string;
-  /** When it ended or was cancelled; null while it runs. */
   endedAt: string | null;
-  /** When its free trial ends (D-139): the first charge. Null when it had no trial. */
   trialEnd: string | null;
   amount: number | null;
   quantity: number;
@@ -48,15 +39,9 @@ export interface RawSubscription {
   currency: string | null;
 }
 
-/**
- * One row of the send log (public.email_sends): one send attempt of an email with no other durable row. `parent_id` is
- * null for a team email about no family. `subject` is null for the emails with a secret and the contact form.
- */
 export interface RawSend { id: string; created_at: string; kind: SendKind; parent_id: string | null; child_id: string | null; outcome: SendOutcome; email_id: string | null; error: string | null; subject: string | null }
-/** One row of public.workbook_emails: the workbook welcome, ready and dispatch notices, and the old plan start emails. */
 export interface RawWorkbookEmail { id: string; created_at: string; parent_id: string; child_id: string; kind: WorkbookEmailKind; status: WorkbookEmailStatus; attempts: number; sent_at: string | null; email_id: string | null; error: string | null; subject: string | null }
 
-/** The confirmation email kept on one plan-start generation. Null send status means no send attempt. */
 export interface RawPlanStartEmail {
   card_setup_id: string; generation: number; parent_id: string; started_at: string;
   email_send_status: "sending" | "sent" | "failed" | "unknown" | null;
@@ -64,10 +49,6 @@ export interface RawPlanStartEmail {
   email_provider_id: string | null; email_error: string | null; email_subject: string | null;
 }
 
-/**
- * One delivery event from Resend's webhook (D-104), joined to its email: through the kept copy (a reminder or a report
- * email), or by `email_ref`, the email's id in the email list (a send log row or a workbook email).
- */
 export interface RawDelivery { email_log_id: string | null; report_id: string | null; report_email: "parent" | "alert" | null; email_ref?: string | null; type: DeliveryType; occurred_at: string; detail: string | null }
 
 export interface DashboardRows {
@@ -78,33 +59,19 @@ export interface DashboardRows {
   cards: RawCard[];
   waitlist: RawWaitlist[];
   emails: RawEmail[];
-  /** The send log (public.email_sends): the families' emails, and the team emails about no family. */
   sends?: RawSend[];
-  /** The workbook emails (public.workbook_emails). */
   workbookEmails?: RawWorkbookEmail[];
-  /** Plan confirmation emails kept on public.plan_starts. */
   planStartEmails?: RawPlanStartEmail[];
-  /** Resend's delivery events of the emails with a kept copy (D-104), each with the email it belongs to. */
   deliveries: RawDelivery[];
   subscriptions: RawSubscription[];
-  /** Parents left out of the numbers: admin accounts and families marked as a test (D-099). */
   testIds: string[];
-  /** Why payment status is unknown (no Stripe key, or Stripe failed); null when Stripe answered. */
   stripeNote: string | null;
-  /** The mode of the Stripe key that answered; null when Stripe was not asked or failed. */
   stripeMode: "live" | "test" | null;
 }
 
 
-// Stages
-
-/** The funnel, in order. A family's stage is the furthest one it reached. */
 export const STAGES = ["account", "started", "finished", "card_started", "card_saved", "trial", "paying"] as const;
 export type FunnelStage = (typeof STAGES)[number];
-/**
- * Waitlist sits beside "finished": a non-BC family finished the test and joined the waitlist instead of a plan.
- * Cancelled sits beside "paying": the family had a subscription, and none is paying or in its free trial now.
- */
 export type Stage = FunnelStage | "waitlist" | "cancelled";
 export const ALL_STAGES: readonly Stage[] = [...STAGES, "cancelled", "waitlist"];
 
@@ -116,7 +83,6 @@ export const STAGE_SHORT: Record<Stage, string> = {
   account: "Signed up", started: "Started test", finished: "Finished test", card_started: "Payment page",
   card_saved: "Card saved", trial: "Free trial", paying: "Paying", cancelled: "Cancelled", waitlist: "Waitlist",
 };
-/** What happens next for a family in this stage, or what Savar can do. */
 export const STAGE_ACTION: Record<Stage, string> = {
   account: "Start reminders go out automatically: on day 1, and a last one on day 3.",
   started: "The continue reminder goes out automatically.",
@@ -129,32 +95,17 @@ export const STAGE_ACTION: Record<Stage, string> = {
   waitlist: "Not BC. Waiting for their curriculum.",
 };
 const RANK: Record<Stage, number> = { account: 0, started: 1, finished: 2, waitlist: 2, card_started: 3, card_saved: 4, trial: 5, paying: 6, cancelled: 6 };
-/**
- * Stripe statuses that count as paying. past_due is still a subscriber whose last charge failed (shown in Needs you).
- * D-139: trialing is not paying: the free trial is its own stage, since paying after it is the test of the price.
- */
 const PAYING = new Set(["active", "past_due"]);
-/** Stripe statuses of a subscription that never started (the first payment did not go through): not counted at all. */
 const NEVER_STARTED = new Set(["incomplete", "incomplete_expired"]);
-/** A subscription's amount per month, in dollars: the price times the quantity, spread over its billing period. */
 export function monthlyAmount(s: RawSubscription): number {
   if (s.amount === null || !s.interval) return 0;
   const months = { day: 12 / 365, week: 12 / 52, month: 1, year: 12 }[s.interval] * Math.max(1, s.intervalCount);
   return (s.amount * Math.max(1, s.quantity)) / 100 / months;
 }
 
-// Emails
-
-/** The workbook emails' kinds in the admin's lists. A plan start row of public.workbook_emails is the kind "plan_start". */
 export type WorkbookListKind = "workbook_welcome" | "workbook_ready" | "workbook_dispatch";
-/** Every email kind the admin shows: email log kinds, the two report-row emails, send log kinds and workbook emails. */
 export type EmailKind = LogKind | "report" | "alert" | SendKind | WorkbookListKind;
 export interface EmailKindInfo { kind: EmailKind; label: string; subject: string; to: string; trigger: string }
-/**
- * What the admin says about each kind, keyed by kind so a new kind in the email log fails the build until it has words
- * here. The order of the keys is the order of the admin's lists. The subjects follow reminder-email.ts, report-email.ts
- * and workbook-scan-reminder-email.ts.
- */
 const EMAIL_KIND_INFO: { readonly [K in EmailKind]: Omit<EmailKindInfo, "kind"> } = {
   start: { label: "Start reminder", subject: "{child}'s free math test is ready", to: "Parent", trigger: "Account made, no test started" },
   start_followup: { label: "Last start reminder", subject: "A quick question about {child}'s math test", to: "Parent", trigger: "Day 3, still no test started" },
@@ -198,42 +149,29 @@ const EMAIL_KIND_INFO: { readonly [K in EmailKind]: Omit<EmailKindInfo, "kind"> 
   scan_team_daily: { label: "Daily scan email", subject: "... waiting for our team to mark", to: "You", trigger: "8 a.m. Pacific, when answers wait for a team mark" },
   team_digest: { label: "Daily digest", subject: "Unica daily digest ...", to: "You", trigger: "7 a.m. Pacific, every day" },
 };
-/** Every email the site logs, in the admin's order. */
 export const EMAIL_KINDS: readonly EmailKindInfo[] = (Object.keys(EMAIL_KIND_INFO) as EmailKind[]).map((kind) => ({ kind, ...EMAIL_KIND_INFO[kind] }));
-/** An unsubscribe row: no email went. */
 export const isUnsubscribe = (kind: EmailKind) => kind === "unsubscribe" || kind === "maya_unsubscribe" || kind === "monthly_summary_unsubscribe";
 export const EMAIL_LABEL = Object.fromEntries(EMAIL_KINDS.map((k) => [k.kind, k.label])) as Record<EmailKind, string>;
-/** An email to the team (SIGNUP_NOTIFY_EMAIL), not to a parent. */
 export const isTeamEmail = (kind: EmailKind) => EMAIL_KIND_INFO[kind].to === "You";
-/** An email whose copy the site never keeps: it holds a sign-in link or a code, or it is a message from the public. */
 export const keepsNoCopy = (kind: EmailKind) => isSendKind(kind) && keepsNoSendCopy(kind);
 
-/** What Resend said happened to an email after it took it (D-104). */
 export const DELIVERY_TEXT: Record<DeliveryType, string> = {
   delivered: "Delivered", delivery_delayed: "Delivery delayed", bounced: "Bounced", complained: "Marked as spam", failed: "Not delivered", suppressed: "Not sent: address on the suppression list",
 };
-/** The delivery events that mean the parent did not get the email, or did not want it. */
 export const deliveryProblem = (type: DeliveryType | undefined) => type === "bounced" || type === "complained" || type === "failed" || type === "suppressed";
 export interface Delivery { type: DeliveryType; at: string; detail: string | null }
-/** An email that did not reach the parent: Resend refused it, or it bounced, failed or was marked as spam. */
 export const emailFailed = (e: EmailEvent) => e.status === "failed" || deliveryProblem(e.delivery?.type);
-/** Resend's newest delivery event of a sent email as one line, or null before one arrives (D-104). */
 export function deliveryLine(e: EmailEvent): { text: string; bad: boolean } | null {
   if (e.status !== "sent" || !e.delivery) return null;
   const { type, detail } = e.delivery;
   return { text: `${DELIVERY_TEXT[type]}${detail ? `: ${detail}` : ""}`, bad: deliveryProblem(type) };
 }
-/** "Clicked 2 times" for an email the parent clicked (D-105), else null. */
 export const clicksText = (e: EmailEvent) => (e.clicks ? `Clicked ${e.clicks.count === 1 ? "once" : `${e.clicks.count} times`}` : null);
-/** The kinds whose clicks are counted (D-105): the four reminders and the report email. No other email counts a click. */
 const CLICK_KINDS: ReadonlySet<EmailKind> = new Set<EmailKind>([...REMINDER_KINDS, "report"]);
 export const countsClicks = (kind: EmailKind) => CLICK_KINDS.has(kind);
-/** The emails whose clicks are counted. */
 export const clickable = (e: EmailEvent) => countsClicks(e.kind);
-/** The dot of an email in the lists: failed when it did not reach the parent. */
 export const emailDot = (e: EmailEvent) => (emailFailed(e) ? "failed" : e.status);
 
-/** The kept copy of a logged email (public.email_copies, D-103): what the site handed to Resend on the last attempt. */
 export interface EmailCopyView {
   outcome: "sent" | "refused" | "unknown";
   from: string | null;
@@ -242,24 +180,14 @@ export interface EmailCopyView {
   subject: string;
   text: string;
   html: string | null;
-  /** When the last attempt's copy was kept. */
   keptAt: string;
-  /** Resend's delivery events of the email, oldest first (D-104). */
   events: Delivery[];
 }
-/** The email list id of a report's emails: "<report id>:report" or "<report id>:alert". A reminder's id is its log id. */
 export const reportEmailId = (reportId: string, which: "report" | "alert") => `${reportId}:${which}`;
-/** The email list id of a send log row: "<row id>:send". */
 export const sendEmailId = (id: string) => `${id}:send`;
-/** The email list id of a workbook email: "<row id>:workbook". */
 export const workbookEmailId = (id: string) => `${id}:workbook`;
-/** A plan confirmation belongs to one card setup and one generation. */
 export const planStartEmailId = (cardId: string, generation: number) => `${cardId}:${generation}:plan`;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-/**
- * An id in the email list: a reminder's log id, "<report id>:report" or "<report id>:alert", "<row id>:send" (the send
- * log), "<row id>:workbook" (a workbook email), or "<card id>:<generation>:plan". Null for anything else.
- */
 export function parseEmailId(emailId: string): { id: string; which: "plan"; generation: number } | { id: string; which?: "report" | "alert" | "send" | "workbook"; generation?: never } | null {
   const parts = emailId.split(":");
   if (parts.length === 3 && UUID.test(parts[0]) && parts[2] === "plan" && /^[1-9][0-9]*$/.test(parts[1])) {
@@ -275,26 +203,18 @@ export function parseEmailId(emailId: string): { id: string; which: "plan"; gene
 export interface EmailEvent {
   id: string;
   kind: EmailKind;
-  /** When it was sent; for a failed or waiting email, when it was logged. */
   at: string;
-  /** Where its send ledger stands (src/lib/delivery-state.ts). */
   state: DeliveryState;
-  /** The state as the admin counts it: DELIVERY_STATUS[state]. */
   status: "sent" | "failed" | "pending";
-  /** Null for a team email about no family (the daily digest, the contact form). */
   familyId: string | null;
   familyName: string | null;
   childName: string | null;
   subject: string;
   attempts: number;
   error: string | null;
-  /** Resend's newest delivery event of the email (D-104); null before any arrives, or for an email without a copy. */
   delivery: Delivery | null;
-  /** The parent's visits from the email's button (D-105): how many, and the first; null when never clicked. */
   clicks: { count: number; first: string } | null;
 }
-
-// Families
 
 export interface FamilyTest { id: string; childId: string; childName: string; status: AssessmentStatus; startedAt: string; completedAt: string | null; lastAnswerAt: string | null; answered: number; reportId: string | null }
 
@@ -302,45 +222,25 @@ export interface Family {
   id: string;
   name: string;
   email: string;
-  /** Null when the parent signed up on a phone (D-134). */
   postal: string | null;
   createdAt: string;
-  /** utm_source, else the referrer's host; null when the signup did not say. */
   source: string | null;
   promoCode?: SignupPromoCode;
   children: { id: string; name: string; grade: number; province: Province }[];
   stage: Stage;
-  /** When the family reached its stage. */
   stageAt: string;
-  /** Every stage it reached, with when (the first time). */
   reached: Partial<Record<Stage, string>>;
-  /** Newest first. */
   tests: FamilyTest[];
-  /** Every test it started expired. */
   expired: boolean;
-  /** The newest card setup, for display. */
   card: { plan: string; price: number; savedAt: string | null; updatedAt: string; customerId: string | null } | null;
-  /**
-   * Every card setup (one per child), oldest first. `foundInStripe`: the save is Stripe's alone (the site did not record
-   * it; see confirmCardsInStripe in admin-store).
-   */
   cards: { childId: string; savedAt: string | null; createdAt: string; customerId: string | null; foundInStripe: boolean }[];
-  /** The paying subscription, else the newest ended one; null when the family never subscribed. */
   subscription: { status: string; since: string; endedAt: string | null; monthly: number } | null;
-  /** Every subscription that started, on any of the family's customers, oldest first. */
   subscriptions: RawSubscription[];
-  /** Newest first, including the report alerts to Savar. */
   emails: EmailEvent[];
-  /** The newest email to the parent (not an alert, not an unsubscribe). */
   lastEmail: EmailEvent | null;
   unsubscribed: boolean;
-  /**
-   * The start reminder each child with no test gets next, by the job's own rules (D-102); empty when the parent
-   * unsubscribed or the address cannot get email. `at` can be past: the job sends it on its next run (every 15 minutes).
-   */
   nextReminders: { childName: string; kind: StartKind; at: string }[];
   lastActivityAt: string;
-  /** An admin's own family or one marked as a test: left out of the numbers unless asked for. */
   test: boolean;
 }
 
@@ -352,7 +252,6 @@ function subjectFor(kind: EmailKind, child: string | null, grade: number | null)
   return EMAIL_KIND_INFO[kind].subject.replace("{child}", child ?? "Your child").replace("{grade}", grade === null ? "?" : String(grade));
 }
 
-/** The newest delivery event of each email, by its id in the email list. */
 function deliveriesByEmail(rows: readonly RawDelivery[]): Map<string, Delivery> {
   const out = new Map<string, Delivery>();
   for (const d of rows) {
@@ -365,7 +264,6 @@ function deliveriesByEmail(rows: readonly RawDelivery[]): Map<string, Delivery> 
 
 const SEND_STATE: Record<SendOutcome, DeliveryState> = { sent: "sent", refused: "refused", unknown: "unknown" };
 
-/** A send log row as an email in the lists. `family`: null for a team email about no family. */
 export function sendEvent(r: RawSend, family: { id: string; name: string } | null, childName: string | null, delivery: Delivery | null): EmailEvent {
   const state = SEND_STATE[r.outcome];
   return {
@@ -383,7 +281,6 @@ const WORKBOOK_STATE: Record<Exclude<WorkbookEmailStatus, "skipped">, DeliverySt
   pending: "unsent", sending: "claimed", sent: "sent", failed: "refused", unknown: "unknown",
 };
 
-/** A workbook email as an email in the lists; null for a skipped one (a later email took its place; none went). */
 export function workbookEvent(r: RawWorkbookEmail, family: { id: string; name: string }, childName: string | null, delivery: Delivery | null): EmailEvent | null {
   if (r.status === "skipped") return null;
   const kind = WORKBOOK_LIST_KIND[r.kind];
@@ -396,7 +293,6 @@ export function workbookEvent(r: RawWorkbookEmail, family: { id: string; name: s
   };
 }
 
-/** The team emails about no family, newest first. */
 export function teamEmails(rows: DashboardRows): EmailEvent[] {
   const deliveryOf = deliveriesByEmail(rows.deliveries);
   return (rows.sends ?? []).filter((s) => s.parent_id === null).map((s) => sendEvent(s, null, null, deliveryOf.get(sendEmailId(s.id)) ?? null)).sort(newestFirst);
@@ -429,7 +325,6 @@ export function buildFamilies(rows: DashboardRows, now = new Date()): Family[] {
     const emails: EmailEvent[] = mine(rows.emails).map((e) => {
       const child = e.child_id ? (childName.get(e.child_id) ?? null) : null;
       const grade = e.assessment_id ? (testById.get(e.assessment_id)?.grade ?? null) : null;
-      // An unsubscribe row is no email: it counts as done.
       const state: DeliveryState = isUnsubscribe(e.kind) ? "sent" : logDeliveryState(e.status, e.error);
       return {
         id: e.id, kind: e.kind, at: e.sent_at ?? e.created_at, familyId: p.id, familyName: p.name, childName: child, attempts: e.attempts, error: e.error,
@@ -476,17 +371,12 @@ export function buildFamilies(rows: DashboardRows, now = new Date()): Family[] {
       waitlist: earliest(waits.map((w) => w.created_at)),
       card_started: earliest(cards.map((c) => c.created_at)),
       card_saved: earliest(cards.map((c) => c.card_saved_at)),
-      // the start of the free trial running now, else of the first subscription
       trial: trialing.at(-1)?.created ?? subs[0]?.created ?? null,
-      // the first charge: the end of the trial (or the start, without one) of a subscription that is paying, or one
-      // that ended after its trial (or had none). A family in a free trial with nothing paying now is in the trial,
-      // even when an older paid subscription ended.
       paying: paying.length === 0 && trialing.length > 0 ? null
         : earliest(subs.filter((s) => PAYING.has(s.status) || (s.endedAt && (!s.trialEnd || s.endedAt > s.trialEnd))).map((s) => s.trialEnd ?? s.created)),
       cancelled: subs.length > 0 && paying.length === 0 && trialing.length === 0 ? latest(subs.map((s) => s.endedAt ?? s.created)) : null,
     };
     for (const [s, when] of Object.entries(at)) if (when) reached[s as Stage] = when;
-    // the furthest stage; waitlist beats finished and cancelled beats paying (same ranks), since each came after
     const stage = (Object.keys(reached) as Stage[]).reduce<Stage>((best, s) => (RANK[s] > RANK[best] || (RANK[s] === RANK[best] && (s === "waitlist" || s === "cancelled")) ? s : best), "account");
     const card = cards[0] ?? null;
     const unsubscribed = emails.some((e) => e.kind === "unsubscribe");
@@ -520,12 +410,9 @@ export function buildFamilies(rows: DashboardRows, now = new Date()): Family[] {
   });
 }
 
-// Activity
-
 export type ActivityKind = "account" | "test_start" | "test_finish" | "card_start" | "card_saved" | "paying" | "cancelled" | "waitlist" | "email";
 export interface Activity { at: string; kind: ActivityKind; familyId: string; familyName: string; text: string; email?: EmailEvent }
 
-/** Everything that happened, newest first: signups, tests, payment steps and every email. */
 export function activities(families: Family[]): Activity[] {
   const out: Activity[] = [];
   for (const f of families) {
@@ -550,15 +437,12 @@ export function activities(families: Family[]): Activity[] {
   return out.sort(newestFirst);
 }
 
-// Days and ranges
-
 export const RANGES = { today: { label: "Today", days: 1 }, "7d": { label: "7 days", days: 7 }, "30d": { label: "30 days", days: 30 }, all: { label: "All time", days: 0 } } as const;
 export type RangeKey = keyof typeof RANGES;
 export const pickRange = (raw: unknown): RangeKey => (typeof raw === "string" && Object.hasOwn(RANGES, raw) ? (raw as RangeKey) : "7d");
 
-/** The Pacific day of a time, as YYYY-MM-DD. */
 export const dayKey = (iso: string | Date) => localDay(iso, PACIFIC_ZONE);
-/** The day `n` days after `day` (n may be negative). Date arithmetic on the calendar day, so DST never skips one. */
+// External (Calendars / DST): use UTC calendar-day arithmetic (setUTCDate) so 23h/25h DST transitions never skip or repeat days.
 export function shiftDay(day: string, n: number): string {
   const d = new Date(`${day}T00:00:00Z`);
   d.setUTCDate(d.getUTCDate() + n);
@@ -566,7 +450,6 @@ export function shiftDay(day: string, n: number): string {
 }
 const daysBack = (last: string, n: number) => Array.from({ length: n }, (_, i) => shiftDay(last, i - n + 1));
 
-/** The Pacific days of a range, oldest first, ending today. "all" starts at the first signup (at least 14 days). */
 export function rangeDays(range: RangeKey, now: Date, first: string | null): string[] {
   const today = dayKey(now);
   let n: number = RANGES[range].days;
@@ -577,12 +460,6 @@ export function rangeDays(range: RangeKey, now: Date, first: string | null): str
   return daysBack(today, n);
 }
 
-// The dashboard
-
-/**
- * One number of a range. `prev`: the same span just before (cut at the same time of day, so "today" is compared with
- * yesterday up to this time); null for all time and for point-in-time numbers. `spark`: one value per day.
- */
 export interface Kpi { key: string; label: string; value: number; prev: number | null; format?: "%" | "cad"; spark: number[]; hint: string }
 export interface DayCounts { day: string; accounts: number; started: number; finished: number; cards: number; emails: number }
 
@@ -590,27 +467,19 @@ export interface Dashboard {
   now: string;
   range: RangeKey;
   days: string[];
-  /** The listed families (with the test families while "Show test families" is on), most recent activity first. */
   families: Family[];
   activity: Activity[];
   emails: EmailEvent[];
-  /**
-   * The same three lists for the real families only. Every count a page shows (tabs, pills, totals, charts) is taken
-   * from these, never from the listed ones above: test families are listed, never counted (D-313).
-   */
   real: { families: Family[]; activity: Activity[]; emails: EmailEvent[] };
   kpis: Kpi[];
   series: DayCounts[];
-  /** Families that reached each funnel stage: ever, and among those who signed up in the range. */
   funnel: { stage: FunnelStage; ever: number; inRange: number }[];
   stageCounts: Record<Stage, number>;
   emailSummary: (EmailKindInfo & { sent: number; failed: number; pending: number; sentInRange: number; last: string | null; clicked: number })[];
   needs: { title: string; detail: string; tone: "warn" | "bad" | "info"; families: Family[] }[];
   stripeNote: string | null;
   stripeMode: "live" | "test" | null;
-  /** Saved cards that only Stripe knew about (see confirmCardsInStripe in admin-store). */
   cardsFoundInStripe: number;
-  /** Team and test families: how many there are, whether they are listed (never counted), and their parent ids. */
   tests: { count: number; shown: boolean; ids: string[] };
 }
 
@@ -626,17 +495,11 @@ const pickSubscriptions: Pick = (f) => f.subscriptions.map((s) => s.created);
 const STUCK_DAYS = 2;
 const DAY_MS = 86_400_000;
 
-/**
- * `withTests`: list the team and test families too ("Show test families", D-313). They never count: every number, chart,
- * funnel and to-do list is worked out from the real families only.
- */
 export function buildDashboard(rows: DashboardRows, range: RangeKey, now: Date, { withTests = false } = {}): Dashboard {
   const everyone = buildFamilies(rows, now);
   const families = everyone.filter((f) => withTests || !f.test).sort((a, b) => b.lastActivityAt.localeCompare(a.lastActivityAt));
-  // The team emails about no family are listed and counted with the real families' emails.
   const team = teamEmails(rows);
   const emails = [...families.flatMap((f) => f.emails), ...team].sort(newestFirst);
-  // the real families: the only ones any number counts
   const counted = families.filter((f) => !f.test);
   const countedEmails = [...counted.flatMap((f) => f.emails), ...team].sort(newestFirst);
   const first = earliest(counted.map((f) => f.createdAt));
@@ -645,7 +508,6 @@ export function buildDashboard(rows: DashboardRows, range: RangeKey, now: Date, 
   const sparkDays = range === "today" ? rangeDays("7d", now, first) : days;
   const cur = new Set(days);
   const prev = new Set(days.map((d) => shiftDay(d, -days.length)));
-  // the previous span ends at the same time of day as now, n days back
   const prevEnd = now.getTime() - days.length * DAY_MS;
   const inCur = (iso: string | null | undefined) => !!iso && cur.has(dayKey(iso)) && new Date(iso).getTime() <= now.getTime();
   const inPrev = (iso: string | null | undefined) => !!iso && prev.has(dayKey(iso)) && new Date(iso).getTime() <= prevEnd;
@@ -659,7 +521,6 @@ export function buildDashboard(rows: DashboardRows, range: RangeKey, now: Date, 
     spark: sparkDays.map((d) => count(pick, onDay(d))),
   });
 
-  // finish rate: of the tests started in the span, the share finished by now (bounded at 100%)
   const tests = counted.flatMap((f) => f.tests);
   const rate = (inSpan: (iso: string) => boolean) => {
     const begun = tests.filter((t) => inSpan(t.startedAt));
@@ -719,14 +580,9 @@ export function buildDashboard(rows: DashboardRows, range: RangeKey, now: Date, 
   };
 }
 
-// Words for the pages
-
-/** "Oct 12, 6:10 p.m." in Pacific time. */
 export const at = (iso: string | null | undefined) => (iso ? formatInZone(iso, PACIFIC_ZONE, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "-");
-/** "Last start reminder for Kingston, Oct 18, 1:09 p.m.": a family's next start reminder, or "due now" once its time passed. */
 export const nextReminderText = (r: Family["nextReminders"][number], now: string) =>
   `${EMAIL_LABEL[r.kind]} for ${r.childName}, ${Date.parse(r.at) <= Date.parse(now) ? "due now (the job runs every 15 minutes)" : at(r.at)}`;
-/** "5 min ago", "3 h ago", "2 days ago". */
 export function ago(iso: string | null | undefined, now: string): string {
   if (!iso) return "-";
   const m = Math.round((new Date(now).getTime() - new Date(iso).getTime()) / 60_000);
@@ -737,20 +593,12 @@ export function ago(iso: string | null | undefined, now: string): string {
   const d = Math.round(h / 24);
   return `${d} day${d === 1 ? "" : "s"} ago`;
 }
-/** How long, without "ago": "3 h", "2 days". */
-/**
- * The tests whose live progress the page shows (admin-progress.ts): every test still marked in progress of the families
- * shown, the most recently active first, up to `max`. Taken from the shown families, so the hidden test families never
- * crowd out a real one.
- */
 export function progressTestIds(families: readonly Family[], max: number): string[] {
   return families.flatMap((f) => f.tests).filter((t) => t.status === "in_progress")
     .sort((a, b) => (b.lastAnswerAt ?? b.startedAt).localeCompare(a.lastAnswerAt ?? a.startedAt)).slice(0, max).map((t) => t.id);
 }
 export const since = (iso: string | null | undefined, now: string) => ago(iso, now).replace(/ ago$/, "");
-/** "Oct 12" for a YYYY-MM-DD day. */
 export const dayLabel = (day: string) => formatCalendarDate(day, { month: "short", day: "numeric" });
-/** The family's payment in words, for the family panel and page. */
 export function paymentText(f: Family): string {
   const s = f.subscription;
   if (s?.endedAt && f.stage === "cancelled") return `Stripe subscription ended ${at(s.endedAt)} (started ${at(s.since)}).`;

@@ -1,8 +1,4 @@
 "use client";
-// A stack of sample sheets: one shows at a time, with a row of dots and a small arrow on each side. Tapping the sheet opens
-// it full size (round r18, a native <dialog>: Esc closes it, focus returns to the thumbnail). The full-size view has the
-// same dots, and the Left and Right arrow keys step through the sheets there. The sheets are server-rendered and passed
-// in; the arrow and the arrow keys wrap around from the last sheet to the first. The page scales with its box (container units).
 import { useRef, useState, type ReactNode } from "react";
 import { track } from "@/lib/track";
 

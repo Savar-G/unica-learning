@@ -1,5 +1,3 @@
-// Reads one defined question: its slots, its formula, its unit and its approved phrasings. The formula is worked for every
-// choice of numbers that the slots allow, so that no book can meet a step that a child cannot write.
 import { isPrintable } from "../contract";
 import { notationNumbers, notationText, readNotation } from "../notation";
 import { FieldReader, isId } from "../bank/fields";
@@ -12,9 +10,7 @@ import { isFixedStory, isStoryAddend, readStoryExpr, solveStory, type FixedStory
 import { rationalSlot } from "./rational-story";
 import type { DefinedQuestion, Phrasing, PhrasingToken, SlotRange } from "./types";
 
-/** A defined question has at least this many approved phrasings, so that a child meets it in other words. */
 const MIN_PHRASINGS = 2;
-/** The most choices of numbers that the check of a formula works through. A word problem has small numbers. */
 const MAX_CHOICES = 10_000;
 const MAX_NUMBER = 9999;
 const SLOT_NAME = /^[a-z][a-z0-9-]{0,31}$/;
@@ -38,7 +34,6 @@ function readSlot(r: FieldReader, at: string, raw: unknown): SlotRange | null {
 function readToken(r: FieldReader, at: string, raw: unknown): PhrasingToken | null {
   const kind = isRecord(raw) && Object.keys(raw).length === 1 ? (Object.hasOwn(raw, "word") ? "word" : Object.hasOwn(raw, "math") ? "math" : null) : null;
   const text = kind && isRecord(raw) ? raw[kind] : undefined;
-  // Math may be typed notation: an object of nodes, never markup.
   if (kind === "math" && isRecord(text)) {
     const read = readNotation(text);
     if (!read.ok) r.problem(at, read.problem);
@@ -53,16 +48,11 @@ function readToken(r: FieldReader, at: string, raw: unknown): PhrasingToken | nu
   return null;
 }
 
-/**
- * The placeholders of a token in order, and its text outside them. Typed notation holds them only in its numbers: the
- * brackets and signs of its plain text (the bounds of an integral, ∫[[a],[b]]) are not written by the bank.
- */
 const partsOf = ({ text, notation }: PhrasingToken) => {
   const source = notation ? notationNumbers(notation).join(" ") : text;
   return { names: [...source.matchAll(PLACEHOLDER)].map((m) => m[1]), outside: source.replace(PLACEHOLDER, "") };
 };
 
-/** What is wrong with the placeholders of a phrasing: each slot one time, only known names, matching fractions, and no digit of its own. */
 function phrasingProblems(tokens: readonly PhrasingToken[], slots: Readonly<Record<string, SlotRange>>, formulaFractions: readonly string[] | null, fixed: FixedStory | null): string[] {
   const fixedFractions = fixed && "fractionSum" in fixed ? fixed.fractionSum : null;
   const operands = fixed && "rational" in fixed ? fixed.rational.operands : [];
@@ -83,7 +73,6 @@ function phrasingProblems(tokens: readonly PhrasingToken[], slots: Readonly<Reco
       else if (!isScenarioWord(name) && !isRegionWord(name)) problems.push(`the placeholder [${name}] is not known`);
     }
   }
-  // A number and the word after it, whether across two tokens or inside one math token: "1 boxes" and "4 box" cannot print.
   const joined = tokens.map((t) => t.text).join(" ");
   for (const [, first, next] of joined.matchAll(/\[([^[\]]+)\]\s+(?=\[([^[\]]+)\])/g)) {
     const operand = operands[rationalSlot(first)];
@@ -134,7 +123,6 @@ function readPhrasing(r: FieldReader, place: string, raw: unknown, index: number
   return problems.length === 0 && tokens.length > 0 ? { id, tokens } : null;
 }
 
-/** Works the formula for every choice of numbers and checks that the printed plural unit fits the answer. */
 function solverProblem(question: Omit<DefinedQuestion, "phrasings">): string | null {
   const count = choiceCount(question.slots);
   if (count > MAX_CHOICES) return `the slots allow ${count} choices of numbers and the most is ${MAX_CHOICES}`;
@@ -143,7 +131,6 @@ function solverProblem(question: Omit<DefinedQuestion, "phrasings">): string | n
     const solved = solveStory(question.solver, values);
     const shown = Object.entries(values).map(([name, value]) => `${name} ${value}`).join(", ");
     if (!solved.ok) problem = shown ? `with ${shown}: ${solved.problem}` : solved.problem;
-    // The unit beside the answer area is plural, so the answer must never be 1.
     else if (solved.value === "1") problem = `${shown ? `with ${shown} ` : ""}the answer is 1, and the unit beside the answer area is plural`;
     return problem === null;
   });

@@ -2,9 +2,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { parentPins } from "@/lib/parent-pin";
 import { memoryPinStore } from "@/lib/parent-pin-memory";
 
-// Leaving the desk with the PIN (#301), through the route's POST export: one of the ways out of the desk. A right PIN
-// clears the desk cookie on this device; a wrong one, a locked PIN or a signed-out device keeps it.
-
 const PARENT = "11111111-1111-4111-8111-111111111111";
 const state = vi.hoisted(() => ({ parent: "11111111-1111-4111-8111-111111111111" as string | null }));
 const pins = { current: parentPins(memoryPinStore()) };

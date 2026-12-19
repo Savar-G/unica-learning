@@ -1,7 +1,3 @@
-// Test data (#245 review round 3): every wording from the review probes that origin/main's "not tested" check
-// rejected (task-state 242/review-r2, 245/review-r1 and 245/review-r2, probe*.txt and zz-probe*.test.ts). Each must stay
-// rejected in a parent's AI text, new and stored (D-124). Some are harmless likely causes about the child's own work
-// ("{name} did not check the answer."); Savar chose to drop them too, so the report shows its own sentence.
 export const MAIN_REJECTED_UNTESTED: readonly string[] = [
   "Division facts were not assessed by the test.",
   "Division facts were not checked.",

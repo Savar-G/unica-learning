@@ -1,5 +1,3 @@
-// Consolidated Maya call-layer behavioral regressions.
-
 import { describe, expect, it } from "vitest";
 import type { AiClient } from "@/lib/ai-client";
 import { learningEvents } from "@/lib/learning-events";
@@ -56,7 +54,6 @@ describe("call lifecycle checks", () => {
    return {record,events:heldEvents,notes:notes.rows(),rebuilt};
   }
 
-  // Final check 1 of the pre-launch review (Sol, 2026-11-15): each P1 case failed on 4b2959e1a; each control passes on both.
   const PKG = SAMPLE_PACKAGES['subtract-52-28'] as OperationPackage;
 
   describe('final check 1 (2026-11-15)', () => {
@@ -123,7 +120,6 @@ describe("call prelaunch checks", () => {
    return {record,events:heldEvents,notes:notes.rows(),rebuilt};
   }
 
-  // Pre-launch check 2, part 1 (Sol, 2026-11-15): each case failed on d6e32a97e; the controls pass on both.
   const pkg = SAMPLE_PACKAGES['subtract-52-28'] as OperationPackage;
 
   describe('pre-launch check 2, part 1 (2026-11-15)', () => {
@@ -177,7 +173,6 @@ describe("call tutor regressions (set 1)", () => {
 
   const settle = async () => { for (let i = 0; i < 80; i++) await Promise.resolve(); };
 
-  /** A family call (chat or voice) through the public call module, with in-memory stores and the note writer. */
   async function family(pkg: OperationPackage, script: unknown[], childTurns: string[], voice = false) {
     let now = Date.UTC(2026, 10, 15), id = 0;
     const clock = () => now;
@@ -204,7 +199,6 @@ describe("call tutor regressions (set 1)", () => {
     return { record: await store.get(start.view.id), notes: notes.rows() };
   }
 
-  /** One tutor turn in the text adapter, streamed or whole; `early` holds what reached the child before the model ended. */
   async function turn(pkg: OperationPackage, out: unknown, child: string, opts: { stream?: boolean; math?: ReturnType<typeof fakeMathReviewer>; talk?: ReturnType<typeof fakeTalkReviewer> } = {}) {
     const parts: string[] = [];
     let early: string[] = [];
@@ -218,7 +212,6 @@ describe("call tutor regressions (set 1)", () => {
     return { say: said.say, parts, early, math, talk, model };
   }
 
-  /** The model's output with `say` written before `gate` (none) and `reading`: a model that ignores the order. */
   function sayFirst(say: string, reading: Record<string, unknown> = {}) {
     const r = reply(say, 'guide', { reading });
     return { kind: r.kind, say: r.say, act: r.act, step: r.step, level: r.level, reading: r.reading, draw: r.draw };
@@ -227,8 +220,6 @@ describe("call tutor regressions (set 1)", () => {
   const DISCLOSURE = fixedOffers().find((x) => x.line === 'about.ai')!.texts[0];
 
   describe('F1: the reading comes before speech', () => {
-    // 2026-11-15 (after final check 5): the small "gate" comes before "say" in place of the whole reading
-    // (src/lib/maya-gate-field.test.ts holds the gate's own binding tests).
     it('the tutor output schema and prompt put the gate before "say"', () => {
       const keys = Object.keys(TUTOR_OUTPUT_SCHEMA.properties);
       expect(keys.indexOf('gate')).toBeLessThan(keys.indexOf('say'));
@@ -291,7 +282,6 @@ describe("call tutor regressions (set 1)", () => {
     });
   });
 
-  /** The test's stand-in for the review model: it follows the new math review prompt on the leads below. */
   const JUDGES_RIGHT = ['You solved it!', 'Your answer checks out.', 'You have the correct answer.', 'Perfect!', 'You nailed it!'];
 
   function promptFollowingMath(): AiClient & { inputs: MathReviewInput[] } {
@@ -302,7 +292,6 @@ describe("call tutor regressions (set 1)", () => {
       json: async (request: { system: string; content: { text?: string }[] }) => {
         const input = JSON.parse(request.content[0].text!) as MathReviewInput & { childAnswer?: { verdict: string } | null };
         inputs.push(input);
-        // The prompt makes a judgment of the child's answer that code's verdict contradicts false.
         if (request.system.includes('"childAnswer"') && input.childAnswer?.verdict === 'wrong' && JUDGES_RIGHT.includes(input.sentence)) return { verdict: 'false', reason: "it calls the child's wrong answer right" };
         return { verdict: 'true', reason: 'all true' };
       },
@@ -474,14 +463,12 @@ describe("call math regressions", () => {
 
   const settle = async () => { for (let i = 0; i < 100; i++) await Promise.resolve(); };
 
-  /** The review input's verdict for one child turn. */
   function verdictOf(child: string) {
     const s = createSession({ callId: 'final6', package: SUB, conversational: true, tutor: true });
     s.turn = { at: 0, text: child } as never;
     return mathReviewInput(s, 'You solved it!').childAnswer;
   }
 
-  /** A local review client that follows code's verdict, as the prompt tells it: it calls a judgment of the answer false unless the verdict is "right". */
   function verdictFollowing(): AiClient & { inputs: MathReviewInput[] } {
     const inputs: MathReviewInput[] = [];
     return {
@@ -542,7 +529,6 @@ describe("call math regressions", () => {
     });
   });
 
-  /** A family call (chat or voice) through the public call module, with in-memory stores and the note writer. */
   async function family(pkg: OperationPackage, script: unknown[], childTurns: string[], voice: boolean) {
     let now = Date.UTC(2026, 10, 15), id = 0;
     const clock = () => now;
@@ -598,7 +584,6 @@ describe("call tutor regressions (set 2)", () => {
 
   const SUB = SAMPLE_PACKAGES['subtract-52-28'] as OperationPackage;
 
-  /** A stored story question as the tutor reads it (made-up numbers): "How many apples in 3 bags?", 18 apples. */
   function apples(): OperationPackage {
     const slots = [{ name: 'm', value: { int: '6' }, domain: { max: 7, min: 2 } }, { name: 'p', value: { int: '3' }, domain: { max: 6, min: 1 } }];
     const raw = {
@@ -623,7 +608,6 @@ describe("call tutor regressions (set 2)", () => {
     return s.package;
   }
 
-  /** The production review adapter with a local client: a goodbye is true; praise is true only on code's "right" verdict. */
   const review = () => aiMathReviewer({
     model: 'local-contract',
     json: async (r: { content: { text: string }[] }) => {
@@ -633,7 +617,6 @@ describe("call tutor regressions (set 2)", () => {
     },
   } as never);
 
-  /** One family call (chat or voice) with the given model and child turns; the saved record, events and note. */
   async function family(pkg: OperationPackage, model: unknown, childTurns: string[], voice: boolean) {
     let now = Date.UTC(2026, 10, 15);
     let id = 0;
@@ -687,7 +670,6 @@ describe("call tutor regressions (set 2)", () => {
   describe('F1: a word after the answer that is not the question\'s unit blocks final credit', () => {
     for (const voice of [false, true]) {
       for (const child of ['My answer is 18, bags.', 'My answer is 18, in bags.', 'My answer is 18. Bags.', 'My answer is 18 bags.']) {
-        // "18 bags." with no comma was already refused on 484f5b9bc: a guard, not a binding case.
         it(`${child === 'My answer is 18 bags.' ? 'guard' : 'binding'}: "${child}" (${voice ? 'voice' : 'chat'})`, async () => {
           const r = await family(apples(), goodbye(), [child], voice);
           expect(solved(r)).toBe(false);
@@ -707,7 +689,6 @@ describe("call tutor regressions (set 2)", () => {
   describe('F2: a number inside an expression is no final answer', () => {
     for (const voice of [false, true]) {
       for (const child of ['My answer is 24 plus 1.', 'My answer is 24 minus 1.', 'My answer is 24 times 2.', 'My answer is 24 divided by 2.', 'My answer is 24 plus.', 'My answer is 1 plus 24.', 'My answer is 24, plus 1.', 'My answer is 24. Plus 1.']) {
-        // "1 plus 24" and "24. Plus 1." were already refused on 484f5b9bc: guards, not binding cases.
         it(`${child === 'My answer is 1 plus 24.' || child === 'My answer is 24. Plus 1.' ? 'guard' : 'binding'}: "${child}" (${voice ? 'voice' : 'chat'})`, async () => {
           const r = await family(SUB, goodbye(), [child], voice);
           expect(solved(r)).toBe(false);
@@ -745,7 +726,6 @@ describe("call tutor regressions (set 2)", () => {
           },
         };
         const r = await family(SUB, model, ['12 minus 8 is 4.', 'My answer is 24.'], true);
-        // The answer went out to the child before the redirect.
         expect(r.spoken.some((s) => s.child === '12 minus 8 is 4.' && s.sentence === '52 minus 28 is 24.')).toBe(true);
         expect(r.record?.outcome?.assistance).toBe('answer_given');
         expect(r.notes[0]?.facts.help).toBe('answer_given');
@@ -764,7 +744,6 @@ describe("call tutor regressions (set 3)", () => {
 
   const SUB = SAMPLE_PACKAGES['subtract-52-28'] as OperationPackage;
 
-  /** The production review adapter with a local client: a goodbye is true; praise is true only on code's "right" verdict. */
   const review = () => aiMathReviewer({
     model: 'local-contract',
     json: async (r: { content: { text: string }[] }) => {
@@ -774,7 +753,6 @@ describe("call tutor regressions (set 3)", () => {
     },
   } as never);
 
-  /** One family call (chat or voice) with the given model and child turns; the saved record, events and note. */
   async function family(pkg: OperationPackage, model: unknown, childTurns: string[], voice: boolean, math: () => unknown = review) {
     let now = Date.UTC(2026, 10, 15);
     let id = 0;
@@ -842,9 +820,6 @@ describe("call tutor regressions (set 3)", () => {
   });
 
   describe('F2: emitted help is applied before any routing builds an outcome', () => {
-    // The child asks for help (a hint is recorded), then says the ones step; the model streams the whole answer, and its
-    // later reading routes the turn: a stop, a safety concern, identity, scope, or no reading (a normal turn); or the
-    // model fails after the stream.
     for (const late of ['stop', 'safety', 'error', 'identity', 'scope', 'normal'] as const) {
       it(`${['identity', 'scope', 'normal'].includes(late) ? 'control' : late === 'stop' ? 'binding' : 'guard'}: streamed answer, then ${late}`, async () => {
         let n = 0;
@@ -887,7 +862,6 @@ describe("call tutor regressions (set 4)", () => {
 
   type Voice = { child: (text: string, options?: object, say?: { part: (s: string) => void }) => Promise<unknown>; settled: () => Promise<void>; end: (how: object) => Promise<void>; limit: () => Promise<void> };
 
-  /** One family call. `drive` runs the voice call itself (with `advance` for the clock); else `childTurns` are said in order. */
   async function family(model: unknown, childTurns: string[], voice: boolean, drive?: (call: Voice, advance: (ms?: number) => void) => Promise<void>) {
     let now = Date.UTC(2026, 10, 15);
     let id = 0;
@@ -980,10 +954,6 @@ describe("call tutor regressions (set 4)", () => {
 
   const settle = async () => { for (let i = 0; i < 200; i++) await Promise.resolve(); };
 
-  /**
-   * A model whose second answer streams "52 minus 28 is 24." and then waits until released (or until its signal aborts).
-   * `then`: the reading of the released answer.
-   */
   function heldStream(then: Record<string, unknown> = {}, fail = false) {
     let n = 0;
     let said!: () => void;

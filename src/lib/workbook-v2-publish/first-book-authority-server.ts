@@ -19,16 +19,10 @@ type GrantScope =
   | { action: "approve-supplement"; levelId: string; sheetId: string }
   | { action: "freeze"; release: FrozenReleasePin; levelId: string; levelVersion: string };
 
-/** Private current records and grants. Authorized operations capture verified Auth UUIDs.
- * Decision IDs fix their actor, content and grant reference. Replacement uses a new decision ID.
- */
 export interface FirstBookAuthorityRecords {
   plan(id: string): Promise<{ record: Plan; grantId: string; withdrawnAt: string | null } | null>;
-  /** Look up the current head for the entire tuple, including withdrawal, without filtering by digest. */
   issue(keys: ApprovedBookKeys): Promise<(Issue & { grantId: string }) | null>;
-  /** Read the fence's freeze record joined to the exact release at this checked level version.
-   * Storage compares the freeze and live timestamps at database precision (freeze <= live).
-   */
+  // External (PostgreSQL / JS Date): compare freeze <= live in PostgreSQL at microsecond timestamptz precision rather than JS millisecond Date.
   freeze(releaseId: string, checkedLevelVersion: string): Promise<{
     release_id: string;
     gate_id: string;
@@ -37,7 +31,6 @@ export interface FirstBookAuthorityRecords {
     owners: Readonly<Record<string, SupplementalOwnerApproval & { grantId: string }>>;
     withdrawn_at: string | null;
   } | null>;
-  /** The exact grant ID, verified actor and action/scope must match one active grant. The gate ID is the freeze grant. */
   hasGrant(grantId: string, accountId: string, scope: GrantScope): Promise<boolean>;
 }
 
@@ -46,7 +39,6 @@ const ownerFields = {
   sheetId: true, revision: true, decisionId: true, approvedBy: true, inputsHash: true, frozenSheetHash: true,
 } satisfies Record<keyof SupplementalOwnerApproval, true>;
 
-/** Read in one consistent database scope. This decision can precede reservation and conveys no allocation authority. */
 export async function readFirstBookApproval(bank: BankStore, keys: ApprovedBookKeys, records?: FirstBookAuthorityRecords) {
   if (!records || !nonempty(keys.approvalId) || !isUuid(keys.childId)
     || !nonempty(keys.requestKey) || !REQUEST_KEY.test(keys.requestKey)) return null;
@@ -97,14 +89,9 @@ export async function readFirstBookApproval(bank: BankStore, keys: ApprovedBookK
   });
   const result = await readApprovedBook(source, keys);
   if (!result.ok || !checkedLevelVersion || result.binding.digest !== approvalDigest) return null;
-  // The private job can reuse the checked reader. It must read the current records
-  // again to reserve, and the binder still revalidates the saved reservation under lock.
   return { ...result, source, checkedLevelVersion, planGrantId, issueGrantId: issue.grantId };
 }
 
-/** Derive a candidate for the installed commit fence from one locked transaction's reads.
- * A separate authorized operation owns insertion. This reader cannot reserve, repair files or write authority.
- */
 export async function prepareFirstBookIssueBinding(
   deps: {
     bank: BankStore;
@@ -141,7 +128,6 @@ export async function prepareFirstBookIssueBinding(
   if (!planned.ok || planned.candidate.inputHash !== active.inputHash || sha256(planned.input) !== inputDigest
     || canonicalJson(planned.candidate.allocation) !== canonicalJson(allocation)) return null;
 
-  // A future authorized writer must use the same locked read scope through insert, then keep withdrawal terminal.
   return {
     child_id: active.childId, parent_id: active.parentId, request_key: active.requestKey, workbook_id: active.workbookId,
     input_hash: active.inputHash, input_digest: inputDigest, checked_level_version: current.checkedLevelVersion,

@@ -40,7 +40,6 @@ describe("comparison among children who took this test", () => {
       ...Array.from({ length: 100 }, (_, i) => test(`lower-share-${i}`, value(4, 7, 10, 18))),
       ...Array.from({ length: 100 }, (_, i) => test(`equal-share-${i}`, value(4, 16, 20, 0))),
       ...Array.from({ length: 49 }, (_, i) => test(`higher-level-${i}`, value(5, 7, 10, 0)))];
-    // 250 below, 101 tied including this child, 49 above: midpoint 75.125%, rounded to 75.
     expect(comparisonFor({ assessmentId: "subject", tests })).toEqual({ stage: "percentile", n: 400, percentile: 75 });
     expect(comparisonFor({ assessmentId: "equal-share-0", tests })).toEqual({ stage: "percentile", n: 400, percentile: 75 });
   });
@@ -54,9 +53,9 @@ describe("comparison among children who took this test", () => {
   it("uses the unrounded midpoint for quarter boundaries", () => {
     const value = (workingLevel: Placement["workingLevel"]): Placement => ({ ...placement, workingLevel });
     const tests = Array.from({ length: 100 }, (_, i) => test(`t-${i}`, value(i < 24 ? 3 : i < 26 ? 4 : 5)));
-    expect(comparisonFor({ assessmentId: "t-24", tests })).toEqual({ stage: "bands", n: 100, band: "middle" }); // exact 25
+    expect(comparisonFor({ assessmentId: "t-24", tests })).toEqual({ stage: "bands", n: 100, band: "middle" });
     const upper = Array.from({ length: 100 }, (_, i) => test(`u-${i}`, value(i < 74 ? 3 : i < 76 ? 4 : 5)));
-    expect(comparisonFor({ assessmentId: "u-74", tests: upper })).toEqual({ stage: "bands", n: 100, band: "upper" }); // exact 75
+    expect(comparisonFor({ assessmentId: "u-74", tests: upper })).toEqual({ stage: "bands", n: 100, band: "upper" });
   });
 
   it("selects the latest completed test before excluding help, without restoring an older test", () => {

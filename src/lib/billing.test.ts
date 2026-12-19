@@ -215,7 +215,6 @@ describe("the card update", () => {
     expect(await finishCardUpdate("p1", "cs_test_none", b)).toBe("not_found");
     await startCardUpdate("p1", "card-1", urls, b);
     b.complete("cs_test_1", "pm_new");
-    // Stripe gave no answer, so the outcome of the write is unknown. The row keeps the card for the sweep.
     b.fail.setDefault = new Error("Stripe down");
     expect(await finishCardUpdate("p1", "cs_test_1", b)).toBe("unconfirmed");
     expect(defaults(b).sub_live).toBe("pm_old");
@@ -231,7 +230,6 @@ describe("the card update", () => {
     expect(b.updates.get("c1")).toMatchObject({ needsRepair: true });
   });
 
-  /** Two finished updates of one child, A then B, with Stripe's pages opened in that order. */
   const twoUpdates = async (b: ReturnType<typeof memoryBilling>) => {
     await startCardUpdate("p1", "card-1", urls, b);
     await startCardUpdate("p1", "card-1", urls, b);
@@ -283,7 +281,6 @@ describe("the card update", () => {
   it("writes the newer card when a newer return arrives during this write, and each return says only what it knows", async () => {
     const b = withPlan();
     await twoUpdates(b);
-    // B's return records its card and finishes first. A's write then lands, and A finds B newer in the row and writes B again.
     b.duringNextWrite(async () => { expect(await finishCardUpdate("p1", "cs_test_2", b)).toBe("updated"); });
     expect(await finishCardUpdate("p1", "cs_test_1", b)).toBe("stale");
     expect(defaults(b).sub_live).toBe("pm_b");
@@ -340,7 +337,6 @@ describe("a card update before the plan starts", () => {
     const b = family();
     await startCardUpdate("p1", "card-1", urls, b);
     await startCardUpdate("p1", "card-1", urls, b);
-    // Finished in the other order, so B is not the newest card on the customer.
     b.complete("cs_test_2", "pm_b");
     b.complete("cs_test_1", "pm_a");
     expect(await finishCardUpdate("p1", "cs_test_1", b)).toBe("updated");
@@ -389,7 +385,6 @@ describe("a card update before the plan starts", () => {
 
 describe("a refused report card is removed from the customer (UNI-360)", () => {
   const start = (b: ReturnType<typeof memoryBilling>) => startPlan(b.stripe, { cardSetup: "card-1", customer: "cus_1", price: 79.99, deliveryConfirmed: true }, undefined, b.store);
-  /** Card A saved the row; card B came from a second session the report refused, and Stripe lists it first. */
   const family = (over: Partial<Parameters<typeof memoryBilling>[0]> = {}) =>
     memoryBilling({ children: [leah], paymentMethods: { cus_1: [{ id: "pm_b", type: "card" }, { id: "pm_a", type: "card" }] }, ...over });
   const refusedB: CardEvidence = {
