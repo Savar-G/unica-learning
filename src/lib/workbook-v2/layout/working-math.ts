@@ -21,7 +21,7 @@ export function workingMathPlaces(side: Side, count: number, worked: boolean, le
     const place = expressionPlace(rect(x, y, CONTENT_WIDTH, promptHeight), ANSWER_CHARACTERS, "right");
     const workLeft = place.label.x + place.label.w;
     return {
-      ...place, run: "book-work", ...(left && { leftAnchored: true }), slot: rect(x, y, CONTENT_WIDTH, pitch),
+      ...place, run: "book-work", ...(left && { leftAnchored: true, leftWorking: true }), slot: rect(x, y, CONTENT_WIDTH, pitch),
       work: rect(workLeft, y + promptHeight, x + CONTENT_WIDTH - workLeft, pitch - promptHeight),
     };
   });

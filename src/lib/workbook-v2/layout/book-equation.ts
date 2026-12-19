@@ -94,18 +94,20 @@ export function bookEquationOf(place: TokenPlace, item: EquationItem, x: number)
   const area = place.forms[0].at(-1)?.area;
   if (!words?.length || !part || !working && part.kind !== "whole-number" || !area || item.answer.parts.length !== 1) return null;
   const answerWidth = !working ? area.answer.w : place.leftAnchored ? workingWidth(item) : area.answer.x + area.answer.w - x;
-  const answer = { ...area.answer, x, w: answerWidth };
-  const reach = { x: x - WORKSHEET_MATH_GAP, y: answer.y - 3.5, w: answer.w + 2 * WORKSHEET_MATH_GAP, h: answer.h + 7 };
+  const width = promptWidth(place, words);
+  const gap = worksheetAnswerGap(words.at(-1)!);
+  const start = place.fixedMathCells || place.leftAnchored ? lineStart(place, item) : x - gap - width;
+  const inlineEnd = start + width + (place.leftAnchored ? gap : 0);
+  const answerLeft = working && place.leftWorking ? Math.min(x, inlineEnd) : x;
+  const answer = { ...area.answer, x: answerLeft, w: answerWidth };
+  const reach = { x: answerLeft - WORKSHEET_MATH_GAP, y: answer.y - 3.5, w: answer.w + 2 * WORKSHEET_MATH_GAP, h: answer.h + 7 };
   if (reach.x + reach.w > place.slot.x + place.slot.w + 0.01) return null;
+  if (start < lineStart(place, item) - 0.01 || inlineEnd > answerLeft + 0.01) {
+    return working ? foldedWorkingLine(place, item, words, answer, part.name) : null;
+  }
   const axis = answer.y + answer.h / 2;
   const number = `(${item.number})`;
   const label = worksheetMathText(number, place.slot.x, axis + 4, textWidth(place, number));
-  const width = promptWidth(place, words);
-  const start = place.fixedMathCells || place.leftAnchored ? lineStart(place, item) : x - worksheetAnswerGap(words[words.length - 1]) - width;
-  const clearance = place.leftAnchored ? worksheetAnswerGap(words.at(-1)!) : 0;
-  if (start < lineStart(place, item) - 0.01 || start + width + clearance > x + 0.01) {
-    return working ? foldedWorkingLine(place, item, words, answer, part.name) : null;
-  }
   let left = start;
   const ink = words.map(word => {
     const text = worksheetMathText(word, left, axis + WORKSHEET_MATH_ROW_BASELINE, textWidth(place, word));
@@ -115,7 +117,7 @@ export function bookEquationOf(place: TokenPlace, item: EquationItem, x: number)
   const y = Math.min(...ink.map(mark => mark.rect.y));
   const end = Math.max(...ink.map(mark => mark.rect.y + mark.rect.h));
   const questionWidth = place.fixedMathCells ? x - WORKSHEET_MATH_GAP - start
-    : place.leftAnchored ? x - worksheetAnswerGap(words[words.length - 1]) - start : width;
+    : place.leftAnchored ? answerLeft - gap - start : width;
   const question: Rect = { x: start, y, w: questionWidth, h: end - y };
   return { label, ink, question, area: { answer, reach }, name: part.name, work: place.work };
 }
