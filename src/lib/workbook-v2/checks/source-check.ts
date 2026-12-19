@@ -1,4 +1,4 @@
-import { rowForAttempt, type Snapshot, type SnapshotRow } from "../bank/snapshot";
+import type { Snapshot, SnapshotRow } from "../bank/snapshot";
 import { tokenText, type BookItem, type Region, type Side } from "../contract";
 import { canonicalJson, sha256 } from "../hash";
 import { STORY_SHAPE_ID, storyRendering, type StoryLimits } from "../shapes/story";
@@ -13,10 +13,7 @@ const SIDES: readonly Side[] = ["front", "back"];
 
 export const sourceKey = (sheetId: string, side: Side, rowId: string): string => `${sheetId}/${side}/${rowId}`;
 
-const contentOf = ({ shape, limits, firstAttemptLimits }: SnapshotRow): unknown => {
-  if (shape.id === STORY_SHAPE_ID) return { questions: (limits as StoryLimits).ids };
-  return firstAttemptLimits === undefined ? limits : { limits, firstAttemptLimits };
-};
+const contentOf = ({ shape, limits }: Pick<SnapshotRow, "shape" | "limits">): unknown => (shape.id === STORY_SHAPE_ID ? { questions: (limits as StoryLimits).ids } : limits);
 
 interface RowClaim { sheet: string; side: Side; row: string; shape: string; version: number; items: number; content: unknown }
 const rowHash = (claim: RowClaim): string => sha256(canonicalJson(claim));
@@ -82,7 +79,7 @@ export function checkSource(input: BookCheckData): BookFinding[] {
       tell("snapshot-item", placeOf(item), `question ${item.number} has the row hash ${hash.slice(0, 12)} (shape "${item.shape}" version ${item.shapeVersion}), and the snapshot row "${key}" has ${wanted.slice(0, 12)} (shape "${frozen.shape.id}" version ${frozen.shape.version})`);
       continue;
     }
-    const limits = frozenLimits(snapshot, rowForAttempt(frozen, attemptOf(item)), own);
+    const limits = frozenLimits(snapshot, frozen, own);
     const member = has({ shape: frozen.shape, limits }, item.question);
     if (member === true) {
       const story = frozen.shape.id === STORY_SHAPE_ID ? printedStoryProblem(item, limits, regions.get(item.id) ?? []) : null;

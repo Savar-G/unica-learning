@@ -1,4 +1,4 @@
-import { rowForAttempt, type SnapshotRow } from "../bank/snapshot";
+import type { SnapshotRow } from "../bank/snapshot";
 import { listedQuestions, type FixedTableQuestion } from "../build/items";
 import { ZERO, type Cost } from "../build/selection-matching";
 import { ageOf, bookExposure, historyKey, type HistoryItem, type LastAttempt, type SheetHistory } from "../build/book-history";
@@ -71,7 +71,7 @@ function hasOther(pool: Pool, onSheet: ReadonlyMap<string, number>, free: (key: 
 }
 
 function printedOf({ sheet, attempt }: CheckedSheet, items: readonly BookItem[]): Printed[] {
-  const rows = new Map(SIDES.flatMap((side) => sheet[side].rows.map((row) => [`${side}/${row.id}`, rowForAttempt(row, attempt)] as const)));
+  const rows = new Map(SIDES.flatMap((side) => sheet[side].rows.map((row) => [`${side}/${row.id}`, row] as const)));
   return items.flatMap((item) => {
     const row = item.sheetId === sheet.id && attemptOf(item) === attempt ? rows.get(`${item.side}/${item.rowId}`) : undefined;
     if (!row) return [];
