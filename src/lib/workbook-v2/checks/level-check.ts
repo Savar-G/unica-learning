@@ -159,14 +159,14 @@ function panelProblems(page: PageModel, template: PageTemplate, method: string |
   const [panel] = panels;
   if (!panel || !example) return [];
   if (!sameRect(panel.rect, example)) return problem(`is at ${show(panel.rect)}, and the template "${template.id}" puts it at ${show(example)}`);
-  const wanted = method === null ? exampleInk(example, null) : exampleInk(example, null, method);
+  const all = exampleInk(example, worked ?? null, method ?? undefined, authoredExample);
+  const wanted = all.slice(0, 2);
   const inPlace = panel.ink.length >= wanted.length && wanted.every((want, i) => panel.ink[i].kind === want.kind && sameRect(panel.ink[i].rect, want.rect));
   if (!inPlace) return problem(`does not print its border and its label where the template "${template.id}" puts them`);
   const caption = panel.ink[1], want = wanted[1];
   const said = (ink: typeof caption) => (ink?.kind === "text" ? ink.text : "");
   if (said(caption) !== said(want)) return problem(`has the caption "${said(caption)}", and its side has "${said(want)}"`);
   if (worked === undefined && !authoredExample) return [];
-  const all = exampleInk(example, worked ?? null, method ?? undefined, authoredExample);
   return sameInk(panel.ink, all, page.preserveTitleGap) ? [] : problem("does not print the working of the worked question of its side");
 }
 

@@ -16,8 +16,9 @@ const FRACTION = /^(?:(\d+) )?(\d+)\/(\d+)$/;
 function promptAtoms(item: Equation): PromptAtom[] | null {
   if (item.face.kind !== "equation" || item.answer.parts.length !== 1) return null;
   const blank = item.face.tokens.at(-1);
-  const equals = item.face.tokens.at(-2);
-  if (!blank || !("blank" in blank) || blank.blank !== item.answer.parts[0].name || !equals || !("text" in equals) || equals.text !== "=") return null;
+  const connector = item.face.tokens.at(-2);
+  if (!blank || !("blank" in blank) || blank.blank !== item.answer.parts[0].name || !connector || !("text" in connector) ||
+      connector.text !== "=" && !(connector.text === "→" && item.answer.parts[0].kind === "place-name")) return null;
   const promptTokens = item.face.tokens.slice(0, -2);
   if (!promptTokens.every((token): token is Exclude<FaceToken, { blank: string }> => !("blank" in token))) return null;
   const prompt = promptTokens.map(faceTokenText).join("").replaceAll("⁄", "/");
@@ -68,7 +69,9 @@ export function stackedWorkingEquation(place: TokenPlace, item: Equation, x: num
     ink.push(...(atom.kind === "text" ? [worksheetMathText(atom.text, left, axis + 5)] : paintFractionAtom(atom, left, axis)));
     left += atomWidth(atom) + after(atom, terms[i + 1]);
   }
-  ink.push(worksheetMathText("=", start + width + WORKSHEET_MATH_GAP, axis + 5));
+  const connector = item.face.kind === "equation" ? item.face.tokens.at(-2) : undefined;
+  const joinMark = connector && "text" in connector ? connector.text : "=";
+  ink.push(worksheetMathText(joinMark, start + width + WORKSHEET_MATH_GAP, axis + 5));
   const question = rect(start, answer.y, x + box.w - start, answer.h);
   const work = rect(start, workTop, slot.x + slot.w - start, workHeight);
   return { label, ink, question, area: { answer, reach }, name: item.answer.parts[0].name, work };

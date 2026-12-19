@@ -1,7 +1,7 @@
 import { writtenFraction, type BookItem } from "../../contract";
 import { gcd, lcm } from "../../shapes/fraction";
 import { isSame, valueOf } from "../../shapes/fraction-read";
-import { decimalLiteral, expressionTokens, fractionLiteral, wholeLiteral } from "../../shapes/rational-expression";
+import { expressionTokens } from "../../shapes/rational-expression";
 import { isRecord } from "../../shapes/shape";
 import { identityExerciseProblem } from "../content-rules";
 import { wholeNumberGroups } from "../fixed-projection-answer-leaks";
@@ -26,8 +26,11 @@ export function checkLadder(face: RuleFace, item: BookItem, report: Report) {
   const distinct = new Set(denominators).size;
   const calculation = exerciseExpressions(item)[0];
   const miss = (why: string) => report("R2", "ladder-step-mismatch", `${why}. ${rung}`, item.number);
-  const intentionalFraction = /\b(?:simplif\w*|convert\w*)\b/i.test(rung) || face.model.topicCode === "6-20" &&
-    (item.shape === "decimal.from-fraction" || item.shape === "decimal.to-fraction");
+  const exactQuotientReview = face.model.topicCode === "6-1" && [8, 9, 10].includes(face.model.page) &&
+    item.shape === "frac.to-mixed" && fractions[0] && fractions[0].top > fractions[0].bottom &&
+    fractions[0].top % fractions[0].bottom === 0;
+  const intentionalFraction = face.model.topicCode === "6-1" && /\bsimplif\w*\b/i.test(rung) || face.model.topicCode === "6-20" &&
+    (item.shape === "decimal.from-fraction" || item.shape === "decimal.to-fraction") || exactQuotientReview;
   if (!intentionalFraction) {
     const reducible = operands.find((_, index) => {
       const fraction = fractions[index];
@@ -35,7 +38,7 @@ export function checkLadder(face: RuleFace, item: BookItem, report: Report) {
     });
     if (reducible) report("R3", "unsimplified-operand", `${reducible} has a common factor`, item.number);
   }
-  if (/\bcomplete packs\b/i.test(rung) && calculation && /^[^(]*÷/.test(calculation)) {
+  if (/\bcomplete packs\b/i.test(rung) && calculation && !/[+×-]/.test(calculation) && calculation.includes("÷")) {
     miss("Give a count of complete packs and express the leftover as a fraction of a pack");
   }
   if (/\bregrouping a whole\b/i.test(rung) && prompt.includes("+") &&
@@ -135,7 +138,9 @@ function cancellationInSum(source: string) {
   const expression = source.replace(/\(\s*/g, "(").replace(/\s*\)/g, ")");
   const tokens = expressionTokens(expression);
   if (!tokens) return undefined;
-  const prior = new Map<string, string>();
+  const prior = new Map<string, { text: string; sign: string; whole: boolean }>();
+  const fractionalSums = new Set(["0/1"]);
+  let fractionalRun = "0";
   let depth = 0;
   let from = 0;
   let sign = "+";
@@ -144,16 +149,27 @@ function cancellationInSum(source: string) {
     if (token === "(") depth++;
     if (token === ")") depth--;
     if (i < tokens.length && (depth !== 0 || token !== "+" && token !== "-")) continue;
-    if (i - from === 1) {
-      const term = tokens[from];
-      if (fractionLiteral.test(term) || wholeLiteral.test(term) || decimalLiteral.test(term)) {
-        const exact = valueOf(term)!;
-        const whole = exact.top / exact.bottom;
-        const rest = exact.top % exact.bottom;
-        const key = rest === BigInt(0) ? `whole:${whole}` : `fraction:${rest}/${exact.bottom}`;
+    if (i > from) {
+      const term = tokens.slice(from, i).join(" ");
+      const exact = valueOf(term, true);
+      if (!exact) return undefined;
+      const whole = exact.top / exact.bottom;
+      const rest = exact.top % exact.bottom;
+      const keys = [...(whole ? [`whole:${whole}`] : []), ...(rest ? [`fraction:${rest}/${exact.bottom}`] : [])];
+      for (const key of keys) {
         const previous = prior.get(key);
-        if (previous && previous[0] !== sign) return `${previous} and ${sign}${term}`;
-        prior.set(key, sign + term);
+        const whole = exact.bottom === BigInt(1);
+        if (previous && previous.sign !== sign && (key.startsWith("fraction:") || whole || previous.whole)) {
+          return `${previous.text} and ${sign}${term}`;
+        }
+        prior.set(key, { text: sign + term, sign, whole });
+      }
+      if (rest) {
+        const value = valueOf(`${fractionalRun} ${sign} ${rest}/${exact.bottom}`);
+        if (!value) return undefined;
+        fractionalRun = `${value.top}/${value.bottom}`;
+        if (fractionalSums.has(fractionalRun)) return `The fractional terms cancel in ${source}`;
+        fractionalSums.add(fractionalRun);
       }
     }
     from = i + 1;
@@ -177,11 +193,11 @@ export function checkTrivial(item: BookItem, report: Report) {
     report("R4", "decimal-part-of-one", prompt, item.number);
   }
   const equation = storedEquation(item) ?? prompt;
+  const seenGroups = item.face.kind === "story" ? [prompt] : exerciseExpressions(item);
+  for (const expression of seenGroups) for (const group of wholeNumberGroups(expression)) {
+    report("R4", "whole-group", `(${group.group}) = ${group.value}`, item.number);
+  }
   for (const expression of exerciseExpressions(item)) {
-    for (const group of wholeNumberGroups(expression)) {
-      report("R4", item.face.kind === "story" ? "whole-story-group" : "whole-group",
-        `(${group.group}) = ${group.value}`, item.number);
-    }
     const cancellation = [expression, ...bracketGroups(expression)].map(cancellationInSum).find(Boolean);
     if (cancellation) report("R4", "additive-cancellation", cancellation, item.number);
     let selfDivision = /\bx\s*÷\s*x\b/.test(equation);
@@ -240,6 +256,18 @@ export function checkStory(item: BookItem, topic: string, report: Report) {
   }
   if (/\bwater\b/i.test(setup) && /\bmixture\b/i.test(ask) && !/\b(?:juice|paint|syrup|tea|stock|sand|soap|salt|powder)\b/i.test(setup)) {
     report("R5", "water-only-mixture", "The story combines water with water", item.number);
+  }
+  if (/\banother stall\b/i.test(setup) && /\bthe stall\b/i.test(ask)) {
+    report("R5", "ambiguous-story-actor", "Identify which stall the question refers to", item.number);
+  }
+  if (/\bfrom (?:a|the) (?:large |small )?(?:pitcher|jug|tank)\b/i.test(setup) && /\b(?:all|each) (?:pitchers|jugs|tanks) hold\b/i.test(ask)) {
+    report("R5", "unknown-container-capacity", "A poured amount does not give the capacity of its original container", item.number);
+  }
+  if (/\bmeasures? (?:\d+ +)?\d+\/\d+ (?:m|cm|met(?:re|er)s?) on the (?:shorter|longer) piece\b/i.test(setup)) {
+    report("R5", "unclear-measured-length", "State the length of the piece directly", item.number);
+  }
+  if (/\badds [^.!?]+ juice\b/i.test(setup) && /\bhow much juice does \w+ use\b/i.test(ask)) {
+    report("R5", "ambiguous-juice-total", "Say which juices the answer should include", item.number);
   }
   for (const [quantity, whole, top, bottom] of text.matchAll(/(?<!\d)(?:(\d+) )?(\d+)\/(\d+)(?!\d)/g)) {
     if (!whole && Number(top) >= Number(bottom)) report("R5", "improper-story-fraction", quantity, item.number);

@@ -1,5 +1,6 @@
 import { expressionTokens } from "../shapes/rational-expression";
 import { isWorkedStory, type AuthoredExample, type WorkedStory } from "../bank/authored-example";
+import { mathVariableInk } from "./math-variable-ink";
 import { worksheetMathText, worksheetMathWidth, worksheetMinus, WORKSHEET_MATH_GAP } from "./worksheet-math-ink";
 import type { SnapshotSheet } from "../bank/snapshot";
 import { answerLine, PRINT_RULES, supplementalPreviewId, type Answer, type Face, type FieldsFace, type Ink, type Rect, type Side, type Step } from "../contract";
@@ -391,17 +392,28 @@ function authoredInk(box: Rect, example: AuthoredExample): Ink[] {
   return [prompt, calculation, words];
 }
 
+function authoredBodyLift(box: Rect, authored: AuthoredExample): number {
+  if (!authored.bottomClearance || box.h <= 60 || box.h >= E.h || authored.bracketDivision || authored.barModel || isWorkedStory(authored)) return 0;
+  return authored.placeName ? 8.3 : authored.equation.includes("/") ? 3.28 : 5.78;
+}
+
 export function exampleInk(box: Rect, worked: Worked | null, caption: string = E.caption.text, authored?: AuthoredExample): Ink[] {
   const captionPlace = box.h < E.h ? compactCaption : E.caption;
-  const captionWidth = box.h === DENSE_FRACTION_PANEL_HEIGHT || authored?.bracketDivision || authored?.barModel
+  const lift = authored ? authoredBodyLift(box, authored) : 0;
+  const captionWidth = lift || box.h === DENSE_FRACTION_PANEL_HEIGHT || authored?.bracketDivision || authored?.barModel
     ? roleTextWidth(caption, ROLE.exampleCaption) + 1 : box.w - 2 * captionPlace.x;
   const ink: Ink[] = [
     { kind: "outline", rect: box, color: "black", width: E.outline, radius: E.radius },
     text(onBaseline(box.x + captionPlace.x, box.y + captionPlace.baseline, captionWidth, box.h < E.h ? 12 : 16, size(ROLE.exampleCaption)), caption, ROLE.exampleCaption, "left"),
   ];
   if (authored) {
-    const body = authoredInk(box, authored);
-    return [...ink, ...body.map(mark => authored.trueMinus && mark.kind === "text" ? { ...mark, text: worksheetMinus(mark.text) } : mark)];
+    const original = authoredInk(box, authored);
+    const placed = original.map((mark, index) => lift ? { ...mark, rect: {
+      ...mark.rect, y: mark.rect.y - lift, x: mark.rect.x + (index < original.length - 1 ? captionWidth + 8 : 0),
+    } } : mark);
+    const body = placed.map(mark => authored.trueMinus && mark.kind === "text"
+      ? { ...mark, text: worksheetMinus(mark.text) } : mark);
+    return [...ink, ...(authored.mathItalicX ? body.flatMap(mathVariableInk) : body)];
   }
   if (!worked) return ink;
   const { face, answer, steps } = worked;

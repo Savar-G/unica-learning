@@ -72,7 +72,8 @@ function repeatedParts(prompt: string) {
   const operand = "(?:[0-9]+ +[0-9]+/[0-9]+|[0-9]+/[0-9]+|[0-9]+(?:\\.[0-9]+)?)";
   const operation = `[×÷] *${operand}`;
   const terms = [...prompt.matchAll(new RegExp(operation, "g"))].map(match => match[0]);
-  const chains = [...prompt.matchAll(new RegExp(`${operation}(?: *${operation})+`, "g"))].map(match => match[0]);
+  const signedTerm = `[+×÷-] *${operand}`;
+  const chains = [...prompt.matchAll(new RegExp(`${signedTerm}(?: *${signedTerm})+`, "g"))].map(match => match[0]);
   return [
     ...groups.map(group => ({ label: `(${group})`, key: groupKey(group) })),
     ...[...terms, ...chains].map(part => ({ label: part, key: part.replace(/\s/g, "") })),
@@ -166,7 +167,7 @@ function checkBroaderVariety(prompts: string[], items: readonly BookItem[], repo
   }
 }
 
-export function checkVariety(items: readonly BookItem[], report: Report, repeatedSingleShare = false) {
+export function checkVariety(items: readonly BookItem[], report: Report, requiredStoryStructure?: string) {
   const prompts = items.map(item => normalizeMath(readableFace(item.face)));
   checkBroaderVariety(prompts, items, report);
   const firsts = new Map<string, number[]>();
@@ -174,6 +175,8 @@ export function checkVariety(items: readonly BookItem[], report: Report, repeate
   const stems = new Map<string, number>();
   const storyStructures = new Map<string, number>();
   const groups = new Map<string, number>();
+  const additiveTerms = new Map<string, number[]>();
+  const commutativeRuns = new Map<string, number>();
   const pairedOperands = new Map<string, { number: number; startsHere: boolean }[]>();
   countingPattern(items, report);
   for (const [index, prompt] of prompts.entries()) {
@@ -194,7 +197,7 @@ export function checkVariety(items: readonly BookItem[], report: Report, repeate
       if (previous !== undefined) report("R1", "reused-story-template", `Same story stem as Q${previous}`, n);
       stems.set(key, n);
       const math = storyStructure(item);
-      if (math && !(repeatedSingleShare && math === "×(#,#)")) {
+      if (math && math !== requiredStoryStructure) {
         const earlier = storyStructures.get(math);
         if (earlier !== undefined) report("R1", "reused-story-structure", `Same story structure as Q${earlier}: ${math}`, n);
         else storyStructures.set(math, n);
@@ -206,6 +209,23 @@ export function checkVariety(items: readonly BookItem[], report: Report, repeate
         if (previous !== undefined) report("R1", "repeated-group", `${part.label} also occurs in Q${previous}`, n);
         else groups.set(part.key, n);
       }
+      if (!pair) {
+        const added = new Set([...prompt.matchAll(/([+-])\s*((?:\d+ +)?\d+\/\d+|\d+(?:\.\d+)?)/g)]
+          .map(([, sign, operand]) => sign + valueKey(operand)));
+        for (const term of added) {
+          const used = additiveTerms.get(term) ?? [];
+          used.push(n);
+          additiveTerms.set(term, used);
+          if (used.length === 3) report("R1", "reused-additive-term", `Term ${term} in Q${used.join(", Q")}`, n);
+        }
+      }
+      const operations = prompt.match(/[+×÷-]/g);
+      if (operations && operations.every(op => op === operations[0] && (op === "+" || op === "×")) && !/[()]/.test(prompt)) {
+        const key = operations[0] + numericParts(prompt).sort().join(",");
+        const earlier = commutativeRuns.get(key);
+        if (earlier !== undefined) report("R1", "rearranged-operands", `Same parts as Q${earlier}`, n);
+        else commutativeRuns.set(key, n);
+      }
       if (pair) for (const value of new Set(operands.map(valueKey))) {
         const used = pairedOperands.get(value) ?? [];
         used.push({ number: n, startsHere: operands[0] !== undefined && valueKey(operands[0]) === value });
@@ -215,12 +235,14 @@ export function checkVariety(items: readonly BookItem[], report: Report, repeate
         }
       }
       const group = initialGroup(prompt);
-      const first = group ? group.replace(/\s/g, "") : operands[0] && valueKey(operands[0]);
-      if (first) {
+      const firstValue = operands[0];
+      const starting = group ? [groupKey(group), firstValue?.includes(".") && valueKey(firstValue)] : [firstValue && valueKey(firstValue)];
+      for (const first of new Set(starting)) {
+        if (!first) continue;
         const used = firsts.get(first) ?? [];
         used.push(n);
         firsts.set(first, used);
-        if (used.length === 3) report("R1", "reused-first-operand", `First operand/group ${group ?? operands[0]} in Q${used.join(", Q")}`, n);
+        if (used.length === 3) report("R1", "reused-first-operand", `First operand/group ${first} in Q${used.join(", Q")}`, n);
       }
     }
     for (const operand of new Set(operands)) {
@@ -239,6 +261,11 @@ export function checkVariety(items: readonly BookItem[], report: Report, repeate
       const written = rows.map(row => row[position]);
       if (arithmeticRun(written.map(magnitude))) {
         report("R1", "operand-step", `Operand ${position + 1} steps ${written.join(", ")}`, items[index].number);
+        break;
+      }
+      if (written.every(number => /^\d+\.\d$/.test(number)) && new Set(written.map(number => number.split(".")[0])).size === 1 &&
+          arithmeticRun(written.map(magnitude).sort((a, b) => a - b))) {
+        report("R1", "shuffled-decimal-counting-run", `Operand ${position + 1} steps ${written.join(", ")}`, items[index].number);
         break;
       }
     }

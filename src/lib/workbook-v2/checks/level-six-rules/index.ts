@@ -40,11 +40,13 @@ export function auditLevelSix(faces: readonly RuleFace[], region: Region) {
       /\bdenominators that already match a decimal place\b/i.test(rung ?? "");
     const repeatedSingleShare = model.topicCode === "6-17" &&
       /\b(?:identifying the whole and the fraction|find(?:ing)? a single share)\b/i.test(rung ?? "");
+    const scaleThenServe = model.topicCode === "6-3" && /\bscale an amount by a fraction and then divide it into fractional servings\b/i.test(rung ?? "");
+    const requiredStoryStructure = repeatedSingleShare ? "×(#,#)" : scaleThenServe ? "÷(×(#,#),#)" : undefined;
     if ((sharedDenominator || tenthsConversion) && face.ladder) denominatorExemptions.push({ page: model.page, ladder: face.ladder });
     checkVariety(items, (rule, code, detail, question) => {
       const ladderDenominator = sharedDenominator || tenthsConversion && detail.startsWith("/10 ");
       if (code !== "denominator-majority" || !ladderDenominator) report(rule, code, detail, question);
-    }, repeatedSingleShare);
+    }, requiredStoryStructure);
     checkLayout(face, report);
     checkPrintedStories(face, report);
     checkInstructions(face, report);

@@ -149,6 +149,19 @@ it("records standalone LCM answers and bounds them separately from fraction deno
   expect(sizeBounds[0].standaloneLcm?.pages.map(page => page.answers)).toEqual([[12], [60, 84, 210]]);
 });
 
+it("checks story spacing and distinguishes visible brackets from a solver's internal grouping", () => {
+  const story: BookItem = { ...item(1, "", "2/3"),
+    question: { solver: { rational: { formula: "(a - b) × c", operands: ["4", "2", "1/3"], answer: "fraction" } } },
+    face: { kind: "story", tokens: [mathToken("Raya has 4 m of string and cuts off 2 m. She uses 1/3 of the rest.")], blank: "answer" } };
+  const slot: Region = { role: "slot", id: "slot-1", item: story.id, part: null, rect: { x: 45, y: 100, w: 400, h: 35 }, ink: [] };
+  const page: RuleFace = { model: { ...model, regions: [slot] }, items: [story],
+    printed: { page: 2, lines: [{ text: "1 1/6 m", bounds: [55, 115, 105, 128], mixedNumbers: [{ text: "1 1/6", gap: 3.25 }] }],
+      equals: [], outlines: [] } };
+  const { hits } = auditLevelSix([page], "CA");
+  expect(hits).toContainEqual(expect.objectContaining({ code: "printed-story-mixed-number-gap", question: 1 }));
+  expect(hits).not.toContainEqual(expect.objectContaining({ code: "whole-group" }));
+});
+
 it("subtracts the half stroke and ignores equals outside the answer row", () => {
   const printed = { page: 2, lines: [], outlines: [{ bounds: [200, 100, 250, 130] as [number, number, number, number], stroke: 1 }],
     equals: [{ x: 186, baseline: 113, advanceRight: 195.5 }, { x: 186, baseline: 150, advanceRight: 196 }] };

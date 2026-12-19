@@ -1,4 +1,4 @@
-import { isWorkingMath, WORKING_MATH, WORKING_MIXED, isMixedWorking, tokenText, type BookItem, type FlowToken } from "../contract";
+import { greatestCommonDivisor, isWorkingMath, WORKING_MATH, WORKING_MIXED, isMixedWorking, tokenText, type BookItem, type FlowToken } from "../contract";
 import { expressionFace } from "../shapes/fraction";
 import { decimalPlaceName } from "../shapes/expression-shapes";
 import { TEMPLATES } from "./templates";
@@ -14,10 +14,12 @@ const measurementUnit = /^(?:m|cm|km|L|mL|kg|g|lit(?:re|er)s?|(?:centi|kilo)?met
 function keepMeasurementTogether(tokens: FlowToken[]): FlowToken[] {
   return tokens.map((token, index) => {
     const previous = tokens[index - 1];
+    const spaced = token.notation ? token : { ...token, pieces: token.pieces.map(piece =>
+      piece.replace(/(?<=\d) (?=\d+[/⁄]\d+)/g, "  ")) };
     if (previous && !previous.notation && !token.notation && quantity.test(tokenText(previous)) && measurementUnit.test(tokenText(token))) {
-      return { ...token, keepWithPrevious: true };
+      return { ...spaced, keepWithPrevious: true };
     }
-    return token;
+    return spaced;
   });
 }
 
@@ -67,6 +69,13 @@ function groupInstruction(items: readonly BookItem[], split: boolean): string | 
 }
 
 function workingInstruction(original: string, items: readonly BookItem[]): string {
+  if (items.length > 0 && items.every(item => item.shape === "frac.to-mixed")) {
+    const simplify = items.some(item => {
+      const { top, bottom } = item.question as { top: number; bottom: number };
+      return bottom > 0 && greatestCommonDivisor(top, bottom) > 1 && top % bottom !== 0;
+    });
+    if (simplify) return "Simplify. Write a mixed or whole number.";
+  }
   if (items.length > 0 && items.every(item => item.shape === "eq.fraction-inverse")) {
     const given = items.filter(item => item.face.kind === "equation" &&
       item.face.tokens.some(token => "text" in token && token.text.includes("Work out")));
@@ -90,7 +99,8 @@ export function levelSixPages(sheets: readonly PlannedSheet[]): PlannedSheet[] {
         own.every(item => item.shape === "decimal.stack" || item.shape === "decimal.from-fraction");
       const onSide = own.map(item => {
         if (item.shape === "decimal.place-name") {
-          return { ...item, face: expressionFace((item.question as { expression: string }).expression) };
+          const { expression } = item.question as { expression: string };
+          return { ...item, face: { kind: "equation" as const, tokens: [{ text: expression }, { text: "→" }, { blank: "answer" }] } };
         }
         if (inlineDecimals && item.face.kind === "column") {
           return levelSixItem({ ...item, face: expressionFace(`${item.face.top} ${item.face.sign} ${item.face.bottom}`) });
@@ -118,6 +128,7 @@ export function levelSixPages(sheets: readonly PlannedSheet[]): PlannedSheet[] {
       const placeName = namePlace && decimal ? decimalPlaceName.solveAgain([`${decimal}=□`])?.answer.parts[0].value : undefined;
       const example = authoredExample && {
         ...authoredExample, bottomClearance: true as const, trueMinus: true as const,
+        ...(template.mathItalicX && { mathItalicX: true as const }),
         ...(decimal && placeName && { placeName: { decimal, name: placeName } }),
       };
       return { plan: { ...planned, instruction, template, ...(example && { authoredExample: example }),

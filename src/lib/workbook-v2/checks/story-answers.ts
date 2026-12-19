@@ -45,6 +45,7 @@ function slotsOf(question: unknown): { name: string; value: number }[] | null {
 
 const flowOf = (ink: readonly Ink[]) => ink.find((i): i is Extract<Ink, { kind: "flow" }> => i.kind === "flow");
 const textsOf = (ink: readonly Ink[]) => ink.filter((i): i is Extract<Ink, { kind: "text" }> => i.kind === "text");
+const operandText = (text: string) => text.replace(/(?<=\d) +(?=\d+\/\d+$)/g, " ");
 
 function printedAddend(text: string): EvalValue | null {
   const match = /^(?:([1-9]\d*) )?([1-9]\d*)\/([1-9]\d?)$/.exec(text);
@@ -93,7 +94,7 @@ function sumFromPrint(addends: readonly EvalValue[], lines: string[]): string {
 function fractionStoryProblem(item: BookItem, flow: NonNullable<ReturnType<typeof flowOf>>, expected: unknown[]): string | null {
   const numbers = flow.tokens.filter(t => /[0-9½¼¾]/.test(tokenText(t)));
   if (numbers.some(t => t.kind !== "math")) return "each fractional addend must print in a math token";
-  const addends = numbers.map(t => printedAddend(tokenText(t)));
+  const addends = numbers.map(t => printedAddend(operandText(tokenText(t))));
   if ((expected.length !== 2 && expected.length !== 3) || addends.length !== expected.length
     || !addends.every(part => part !== null) || addends.some((part, i) => part.text !== expected[i])) {
     return "the fractional addends printed on the page do not match the formula in order";
@@ -113,7 +114,7 @@ function rationalStoryProblem(item: BookItem, flow: NonNullable<ReturnType<typeo
     || printed.length !== operands.length || printed.some(t => t.kind !== "math")) return "the rational story operands cannot be read";
   const read = Array<string>(operands.length);
   for (const [i, index] of order.entries()) {
-    const text = tokenText(printed[i]);
+    const text = operandText(tokenText(printed[i]));
     if (!Number.isInteger(index) || index < 0 || index >= operands.length || text !== operands[index]) return "the rational operands printed on the page disagree with the question";
     read[index] = text;
   }

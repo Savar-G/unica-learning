@@ -97,7 +97,8 @@ function problemOf(item: BookItem, rows: readonly string[], shape: Shape | undef
   const first = shape ? answerProblem(answer, shape.answerKind) : null;
   if (first) return `the answer ${first}`;
   if (shape?.id === STORY_SHAPE_ID && item.face.kind === "story") return storyAnswerProblem(item, regions);
-  const printed = shape?.solveAgain(rows);
+  const expressionRows = shape?.id === "decimal.place-name" ? rows.map(row => row.replace(/→(?=□$)/, "=")) : rows;
+  const printed = shape?.solveAgain(expressionRows);
   if (!shape || !printed) return `the printed question cannot be read as ${item.shape}`;
   const second = answerProblem(printed.answer, shape.answerKind);
   if (second) return `the answer by another computation ${second}`;

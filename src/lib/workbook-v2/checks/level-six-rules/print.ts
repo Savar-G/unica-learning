@@ -167,10 +167,10 @@ export function checkInstructions(face: RuleFace, report: Report) {
     const { x, y, w, h } = region.rect;
     const bounds: Bounds = [x, y, x + w, y + h];
     if (printed.lines.some(line => line.spans?.some(span =>
-      VARIABLE_X.test(span.text) && !/STIX\s*Two\s*Math/i.test(span.font) &&
+      VARIABLE_X.test(span.text) &&
       contains(bounds, span.bounds[0], center(span.bounds))))) {
       if (!upright || region.role !== "example") report(region.role === "example" ? "R2" : "R7",
-        "pdf-upright-variable-x", `The PDF prints x in the ${region.role} outside the algebra math font`, number);
+        "pdf-upright-variable-x", `The PDF prints upright x in the ${region.role}`, number);
     }
   }
   const mathItems = new Set(items.filter(item => item.face.kind !== "story").map(item => item.id));

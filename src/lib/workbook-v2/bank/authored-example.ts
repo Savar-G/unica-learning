@@ -9,6 +9,7 @@ export interface AuthoredExample {
   placeName?: { decimal: string; name: string };
   bottomClearance?: true;
   trueMinus?: true;
+  mathItalicX?: true;
   storyPrompt?: readonly FlowToken[];
   bracketDivision?: { dividend: string; divisor: string; result: string; lines: readonly string[] };
   barModel?: { parts: readonly string[]; total: string };
