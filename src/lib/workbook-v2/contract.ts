@@ -5,7 +5,7 @@ import type { TypeRoleName } from "./type-roles";
 export type { Notation } from "./notation";
 export { pagePixels, type Rect } from "./page-geometry";
 
-export const ENGINE_VERSION = "2.0.0-s34";
+export const ENGINE_VERSION = "2.0.0-s35";
 
 export type Side = "front" | "back";
 

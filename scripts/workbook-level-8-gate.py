@@ -63,6 +63,9 @@ def progression(values):
 def story_template(item):
     value = item.get("question")
     question = value if isinstance(value, dict) else {}
+    if item["shape"] == "word.monomial-measure":
+        form = "cube" if "edge" in question else "square" if "side" in question else "rectangle"
+        return item["shape"], form
     return (item["shape"], str(question.get("kind") or question.get("form") or question.get("templateId") or ""))
 
 

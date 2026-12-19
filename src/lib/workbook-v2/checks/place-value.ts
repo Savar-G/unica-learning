@@ -30,10 +30,11 @@ function checkLine(line: readonly PlacedText[], ones: number, pitch: number, nam
   line.forEach(({ drawn }, i) => checkPlace(drawn, line.length + trailing - 1 - i, ones, pitch, name, tell));
 }
 
-function checkStack(face: ColumnFace, texts: readonly PlacedText[], tell: Tell): void {
+function checkStack(face: ColumnFace, texts: readonly PlacedText[], tell: Tell, printSymbols?: true): void {
   const { top, sign, bottom } = face;
   const [topTrailing, bottomTrailing] = columnTrailingPlaces(face);
-  const lines = [[...top], [sign, ...bottom]];
+  const glyph = (line: string) => printSymbols ? line.replaceAll("-", "−") : line;
+  const lines = [[...glyph(top)], [glyph(sign), ...glyph(bottom)]];
   const [first, second] = [texts.slice(0, lines[0].length), texts.slice(lines[0].length)];
   if (!isLine(first, lines[0]) || !isLine(second, lines[1]) || !(first[0].drawn.start.y < second[0].drawn.start.y)) return tell(`must have its ${lines.flat().length} digits and signs in 2 lines, with each line level`);
   const ones = right(first[0].region.rect) - STACK.ones;
@@ -74,7 +75,7 @@ export function checkPlaces(pages: readonly PageModel[], items: readonly BookIte
       if (!item) continue;
       const tell: Tell = (problem) => problems.push(`Page ${page.page}: question ${item.number} ${problem}.`);
       const texts = ofItem.get(id) ?? [];
-      if (item.face.kind === "column") checkStack(item.face, texts, tell);
+      if (item.face.kind === "column") checkStack(item.face, texts, tell, page.printSymbols);
       if (item.face.kind === "bracket") checkBracket(item.face, texts, areaOf(page, item), tell, isDivisionReviewTemplate(page.template));
     }
   }

@@ -12,18 +12,20 @@ const controls = [
   { figure: { object: "box", edge: 2 }, value: "8x^3" },
   { figure: { object: "block", edge: 5 }, value: "125x^3" },
   { figure: { object: "model", edge: 9 }, value: "729x^3" },
+  { figure: { object: "cork coaster", side: 3 }, value: "9x^2" },
 ];
 const figures = controls.map(({ figure }) => figure);
 const has = (figure: unknown, limits: unknown): boolean =>
   Array.isArray(limits) && limits.some(value => canonicalJson(value) === canonicalJson(figure));
 
 const examples = controls.map(({ figure, value }) => {
-  const { object, edge, length, width } = figure;
+  const { object, edge, side, length, width } = figure;
   const rows = [edge
     ? `A cube-shaped ${object} has edges ${edge}x cm long. Write its volume in cubic centimetres as one monomial.□`
+    : side ? `A square ${object} has sides ${side}x cm long. Write its area in square centimetres as one monomial.□`
     : `A rectangular ${object} is ${length}x cm long and ${width}x cm wide. Write its area in square centimetres as one monomial.□`];
   const answer: Answer = { parts: [{ name: "answer", kind: "simplified-expression", value }] };
-  const product = edge ? [edge, edge, edge] : [length, width];
+  const product = edge ? [edge, edge, edge] : side ? [side, side] : [length, width];
   return {
     name: object, rows, answer, steps: [said(`${product.map(n => `${n}x`).join(" × ")} = ${value}`), said(value)],
     features: { figures: figure }, widths: { characters: value.length },
@@ -48,5 +50,8 @@ export const wordMonomialMeasureFacts: ShapeRegistration = {
   examples,
   refusedLimits: [{ name: "zero width", raw: { figures: [{ object: "panel", length: 2, width: 0 }] },
     problem: "figures need an object name and whole coefficients from 2 to 9" }],
-  refusedRows: [{ name: "wrong units", rows: [examples[4].rows[0].replace("cubic", "square")] }],
+  refusedRows: [
+    { name: "cube with square units", rows: [examples[4].rows[0].replace("cubic", "square")] },
+    { name: "square with cubic units", rows: [examples[7].rows[0].replace("square centimetres", "cubic centimetres")] },
+  ],
 };
