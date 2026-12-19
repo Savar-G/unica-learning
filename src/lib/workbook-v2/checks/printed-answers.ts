@@ -113,11 +113,12 @@ function problemOf(item: BookItem, rows: readonly string[], shape: Shape | undef
 
 export function regionsByItem(pages: readonly PageModel[]): Map<string, Region[]> {
   const found = new Map<string, Region[]>();
-  for (const region of pages.flatMap((p) => p.regions)) {
-    if (region.item === null) continue;
-    const own = found.get(region.item);
+  for (const page of pages) for (const printed of page.regions) {
+    if (printed.item === null) continue;
+    const region = page.mathSymbols === "true-minus" ? regionWithSourceMinus(printed) : printed;
+    const own = found.get(printed.item);
     if (own) own.push(region);
-    else found.set(region.item, [region]);
+    else found.set(printed.item, [region]);
   }
   return found;
 }
@@ -144,13 +145,8 @@ export function printedAnswerProblem(item: BookItem, own: readonly Region[], sha
 }
 
 export function printedAnswerChecker(pages: readonly PageModel[], shapes: ShapeLibrary, regions = regionsByItem(pages)) {
-  const byId = new Map(pages.map(page => [page.id, page]));
-  return (item: BookItem) => {
-    const page = byId.get(pageIdOf(item));
-    const own = regions.get(item.id) ?? [];
-    const source = page?.mathSymbols === "true-minus" ? own.map(regionWithSourceMinus) : own;
-    return printedAnswerProblem(item, source, shapes, page?.template);
-  };
+  const templates = new Map(pages.map(page => [page.id, page.template]));
+  return (item: BookItem) => printedAnswerProblem(item, regions.get(item.id) ?? [], shapes, templates.get(pageIdOf(item)));
 }
 
 export function checkPrintedAnswers(pages: readonly PageModel[], items: readonly BookItem[], shapes: ShapeLibrary): string[] {
