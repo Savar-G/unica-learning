@@ -1,3 +1,4 @@
+import { assessmentSourceHeader } from "@/lib/assessment-acquisition";
 import type { PlacementStatus } from "@/lib/assessment-v2";
 import type { ChildGoals } from "@/lib/child-goals";
 import type { V2PreviewInput } from "@/lib/assessment-v2-report/view";
@@ -28,7 +29,7 @@ export interface FinishedTest { status: PlacementStatus; answeredCount: number }
 
 export const finishedTestOf = (view: Extract<AttemptV2View, { status: "completed" }>): FinishedTest => ({ status: view.result.status, answeredCount: view.answeredCount });
 
-interface RequestOptions<T> { method: "GET" | "POST"; body?: unknown; token?: string | null; signal?: AbortSignal; cancel?: AbortSignal; successStatus?: 201; isBody: (body: unknown) => body is T }
+interface RequestOptions<T> { sourceHeaders?: Record<string, string>; method: "GET" | "POST"; body?: unknown; token?: string | null; signal?: AbortSignal; cancel?: AbortSignal; successStatus?: 201; isBody: (body: unknown) => body is T }
 
 async function request<T>(url: string, init: RequestOptions<T>): Promise<V2Reply<T>> {
   const limit = init.signal ? null : new AbortController();
@@ -37,7 +38,7 @@ async function request<T>(url: string, init: RequestOptions<T>): Promise<V2Reply
   const cancel = () => limit?.abort();
   if (init.cancel?.aborted) cancel();
   init.cancel?.addEventListener("abort", cancel);
-  const headers: Record<string, string> = { "Content-Type": "application/json" };
+  const headers: Record<string, string> = { "Content-Type": "application/json", ...init.sourceHeaders };
   if (init.token) headers.Authorization = `Bearer ${init.token}`;
   try {
     signal?.throwIfAborted();
@@ -70,7 +71,7 @@ const forAttempt = ({ attemptId }: AttemptRef) => (v: unknown): v is AttemptV2Vi
 const attemptUrl = (attemptId: string) => `/api/assessment-v2/attempts/${encodeURIComponent(attemptId)}`;
 
 export const startAttempt = (grade: number) => request<StartReply>("/api/assessment-v2/attempts", {
-  method: "POST", body: { grade }, successStatus: 201,
+  method: "POST", body: { grade }, sourceHeaders: assessmentSourceHeader(), successStatus: 201,
   isBody: (v): v is StartReply => isAttemptView(v) && v.status === "in_progress" && v.grade === grade
     && v.answeredCount === 0 && v.twoBoxAnswered === 0 && "token" in v && isText(v.token) && /^[A-Za-z0-9_-]{43}$/.test(v.token),
 });

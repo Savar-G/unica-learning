@@ -1,3 +1,4 @@
+import { readAssessmentSource, type AssessmentSource } from "@/lib/assessment-acquisition";
 import { monitorProduct } from "@/lib/product-monitoring";
 import { assessmentStartsPaused } from "@/lib/signup-pause-server";
 import { attemptTokenOf, isAttemptId, parseStartBody, readJsonBody, v2Closed, v2Error, v2Json } from "./http";
@@ -10,7 +11,7 @@ import type { AttemptV2Outcome, AttemptV2View } from "./types";
 import { finishedTestOf, type ResumeOpening } from "./test-client";
 
 export type V2Gate = () => Promise<AssessmentV2Access>;
-export type V2Deps = () => StartDeps | null;
+export type V2Deps = () => (StartDeps & { capture?: (id: string, source: AssessmentSource) => Promise<void> }) | null;
 
 const unavailable = () => v2Json({ error: "store_failed", message: "The test cannot be saved right now." }, 503);
 async function attemptReply(pending: Promise<AttemptV2Outcome<{ view: AttemptV2View }>>) {
@@ -40,6 +41,11 @@ export async function startAttemptRoute(request: Request, gate: V2Gate, deps: V2
   if (!d) return unavailable();
   const started = await startAnonymousAttempt({ grade: start.value.grade, ...d });
   if (!started.ok) return v2Error(started);
+  const source = readAssessmentSource(request.headers);
+  if (source && d.capture) {
+    try { await d.capture(started.attemptId, source); }
+    catch { console.error("[assessment] source unavailable"); }
+  }
   const { attemptId, token, grade, status, resumeUntil, answeredCount, twoBoxAnswered, question } = started;
   return v2Json({ attemptId, token, grade, status, resumeUntil, answeredCount, twoBoxAnswered, question }, 201);
 }

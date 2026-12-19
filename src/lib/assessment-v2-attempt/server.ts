@@ -1,4 +1,5 @@
 import "server-only";
+import type { AssessmentSource } from "@/lib/assessment-acquisition";
 import { after } from "next/server";
 import { randomInt, randomUUID } from "node:crypto";
 import { isAuthSessionMissingError } from "@supabase/supabase-js";
@@ -24,7 +25,7 @@ import { generateAttemptToken } from "./token";
 import type { OnCompleted, ReportDamagedFacts } from "./service";
 import type { AssessmentV2Store } from "./types";
 
-export interface AssessmentV2ServerDeps { store: AssessmentV2Store; bankStore: BankStore; now: () => number; newSeed: () => number; newToken: () => string; reportDamagedFacts: ReportDamagedFacts; start: AttemptStartDeps; onCompleted?: OnCompleted }
+export interface AssessmentV2ServerDeps { capture?: (id: string, source: AssessmentSource) => Promise<void>; store: AssessmentV2Store; bankStore: BankStore; now: () => number; newSeed: () => number; newToken: () => string; reportDamagedFacts: ReportDamagedFacts; start: AttemptStartDeps; onCompleted?: OnCompleted }
 
 const reportDamagedFacts: ReportDamagedFacts = (attemptId) => {
   Sentry.captureMessage("assessment_v2.facts_damaged", { level: "error", fingerprint: ["assessment_v2", "facts_damaged"], tags: { attempt_id: attemptId } });
@@ -51,6 +52,16 @@ export function assessmentV2ServerDeps(): AssessmentV2ServerDeps | null {
   if (!db) return null;
   return {
     store: supabaseAssessmentV2Store(db),
+    async capture(id, source) {
+      after(async () => {
+        try {
+          const { error } = await db.rpc("capture_assessment_source", {
+            p_attempt: id, p_channel: source.channel, p_evidence: source.evidence, p_landing: source.landing,
+          });
+          if (error) throw error;
+        } catch { console.error("[assessment] source unavailable"); }
+      });
+    },
     bankStore: supabaseBankStore(db),
     now: Date.now,
     newSeed: () => randomInt(0, 2_147_483_647),

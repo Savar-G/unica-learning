@@ -30,6 +30,7 @@ import { loadV2ReportView, type LoadedV2Report } from "@/lib/assessment-v2-repor
 import { previewRequestable, queueWorkbookPreview, workbookPreviewFor } from "@/lib/assessment-v2-report/preview-server";
 import { opensCardPage } from "@/lib/assessment-v2-report/purchase";
 import { reportCheckoutStatus } from "@/lib/report-checkout-store";
+import { acquisitionAllowed } from "@/lib/assessment-acquisition";
 import { isReportPrefetch } from "@/lib/report-events";
 import { recordReportEvent, reportEventKey } from "@/lib/report-events-server";
 import type { ReportSrc } from "@/lib/next-step";
@@ -169,6 +170,22 @@ async function v2Report(db: Awaited<ReturnType<typeof sessionClient>>, parent: s
   const card = candidateCard?.next.plan && (checkoutFailed || checkoutStatus?.status !== "eligible")
     ? { ...candidateCard, next: { ...candidateCard.next, plan: null } }
     : candidateCard;
+  let eligibleOffer = !!card?.next.plan && !waitlist;
+  const next = !card && !gated && !ctx.paused && v2.status === "found"
+    ? waitlistReport ? v2WaitlistStep(waitlistReport, ctx.src, ctx.step !== null, joined)
+      : await v2CardStep(db, parent, v2.report, ctx, () => { eligibleOffer = true; })
+    : null;
+  if (admin && !testFamily && !gated && v2.status === "found") {
+    const request = await headers();
+    if (acquisitionAllowed(request) && !isReportPrefetch(request)) {
+      after(async () => {
+        try {
+          const { error } = await admin.rpc("open_assessment_report", { p_parent: parent, p_attempt: id, p_offer: eligibleOffer });
+          if (error) throw error;
+        } catch { console.error("[assessment] report count unavailable"); }
+      });
+    }
+  }
   const requestPreview = admin && testFamily && card && !preview && await previewRequestable(admin, parent, id);
   if (admin && reportKey) {
     after(async () => { await recordReportEvent(admin, parent, reportKey, "report_viewed"); });
@@ -184,9 +201,7 @@ async function v2Report(db: Awaited<ReturnType<typeof sessionClient>>, parent: s
           ? card
             ? <PlacementReportCard view={card} notice={<>{notice}{checkoutFailed && checkoutRetry(id, ctx)}</>} previewPages={preview} reading={{ status: v2.report.view.status }} waitlist={waitlist}
                 reportCallHref={reportKey ? `/r/call?key=${reportKey}` : undefined} />
-            : <>{notice && <div className="report-v2-card">{notice}</div>}<V2ReportCard view={v2.report.view} next={ctx.paused ? null : waitlistReport
-                ? v2WaitlistStep(waitlistReport, ctx.src, ctx.step !== null, joined)
-                : await v2CardStep(db, parent, v2.report, ctx)} /></>
+            : <>{notice && <div className="report-v2-card">{notice}</div>}<V2ReportCard view={v2.report.view} next={next} /></>
           : <p role="status">We could not load this report right now. Please try again in a moment.</p>}
     </SupportPage>
   );
@@ -207,7 +222,7 @@ function v2WaitlistStep(report: LoadedV2Report, src: ReportSrc, asked: boolean, 
     province={province} src={src} asked={asked} start={{ saved: null, joined, cancelled: false }} />;
 }
 
-async function v2CardStep(db: Awaited<ReturnType<typeof sessionClient>>, parent: string, report: LoadedV2Report, ctx: { src: ReportSrc; step: NextStepKey | null; cancelled: boolean }) {
+async function v2CardStep(db: Awaited<ReturnType<typeof sessionClient>>, parent: string, report: LoadedV2Report, ctx: { src: ReportSrc; step: NextStepKey | null; cancelled: boolean }, onOffer: () => void) {
   if (!report.regionKnown) {
     const name = report.view.childName ?? "your child";
     return <ChildRegionForm childId={report.childId} region={null} snapshot={crypto.randomUUID()} hint={regionHint(name)} />;
@@ -232,6 +247,7 @@ async function v2CardStep(db: Awaited<ReturnType<typeof sessionClient>>, parent:
   }
   const [start, offer] = await (prefetched ?? details());
   const name = report.view.childName ?? "your child";
+  if (status.status === "eligible") onOffer();
   const step = cardStep(name, offer);
   return <ReportNextActions reportId={report.attemptId}
     step={{ ...step, plans: step.plans.map((plan) => ({ ...plan, label: `Start ${name}'s plan` })) }} childName={name} province={curriculumOf(report.province)}

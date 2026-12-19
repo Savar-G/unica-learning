@@ -1,0 +1,92 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+
+export default async function checkAcquisition({ db, migration }) {
+  const one = async (sql, args = []) => (await db.query(sql, args)).rows[0];
+  const value = async (sql, args) => (await one(sql, args)).v;
+  await db.query("begin");
+  try {
+    await db.query(`
+      create schema if not exists auth;
+      create table if not exists auth.users(id uuid primary key, email text, email_confirmed_at timestamptz);
+      create table if not exists public.family_finish_claims(user_id uuid, claim uuid, claimed_at timestamptz);
+      create table if not exists public.admin_users(user_id uuid);
+      create table if not exists public.waitlist_joins(v2_attempt_id uuid, parent_id uuid, child_id uuid);
+      alter table public.parents add column if not exists name text, add column if not exists email text,
+        add column if not exists postal text, add column if not exists source jsonb,
+        add column if not exists created_at timestamptz default now();
+      update public.parents set created_at = now() - interval '1 year';
+      alter table public.children alter column id set default gen_random_uuid(),
+        add column if not exists first_name text, add column if not exists grade smallint;
+    `);
+    await db.query(migration("20261012_add_family_admission.sql"));
+    const claims = migration("20261206211500_assessment_v2_report_claim_locks.sql");
+    for (const name of ["assessment_v2_claim_by_link", "assessment_v2_save_report"]) {
+      const start = claims.indexOf("function public." + name + "(");
+      assert(start > 0);
+      await db.query("create or replace " + claims.slice(start, claims.indexOf("\n$$;", start) + 4));
+    }
+    await db.query(migration("20261219011900_assessment_acquisition.sql").replace(/^begin;|commit;\s*$/g, ""));
+    for (const role of ["anon", "authenticated", "service_role"]) {
+      assert.equal(await value("select has_table_privilege($1,'assessment_metrics.sources','select, insert, update') v", [role]), false);
+      for (const fn of ["assessment_acquisition_summary()", "capture_assessment_source(uuid,text,text,text)", "open_assessment_report(uuid,uuid,boolean)"]) {
+        assert.equal(await value("select has_function_privilege($1,$2,'execute') v", [role, fn]), role === "service_role");
+      }
+    }
+    const start = async () => value(`insert into assessment_v2_attempts(access_token_hash,grade,seed,rules_version,rules,ladder_versions,resume_until)
+      values($1,4,7,'probe','{}','[]',now()+interval '1 day') returning id v`, [randomUUID().replaceAll("-", "").repeat(2)]);
+    const capture = (id) => value("select capture_assessment_source($1,'chatgpt','tag','assessment') v", [id]);
+    const open = (id, parent, offer) => value("select open_assessment_report($1,$2,$3) v", [id, parent, offer]);
+    for (const method of ["report", "link", "existing"]) {
+      const id = await start(), parent = randomUUID(), claim = randomUUID(), email = parent + "@example.invalid";
+      assert.equal(await capture(id), true);
+      assert.equal(await value("select capture_assessment_source($1,'unknown','none','start') v", [id]), false);
+      await db.query("update assessment_v2_attempts set status='completed', completed_at=now(), result='{}' where id=$1", [id]);
+      await db.query("insert into auth.users(id,email,email_confirmed_at) values($1,$2,now())", [parent, email]);
+      if (method === "existing") await db.query(`insert into parents(id,source,created_at) values($1,'{"utm_source":"original"}',now()-interval '1 day')`, [parent]);
+      let result;
+      if (method === "link") {
+        const token = randomUUID().replaceAll("-", "").repeat(2);
+        await db.query(`insert into assessment_v2_pending_claims(attempt_id,link_token_hash,link_expires_at,email,first_name,province,country,subdivision,learning_goal,math_feeling,math_help)
+          values($1,$2,now()+interval '1 day',$3,'Test','other','US','WA','catch_up','okay','parent')`, [id, token, email]);
+        result = await value("select assessment_v2_claim_by_link($1,$2,$3,now(),4,null,'Test Parent') v", [token, parent, email]);
+      } else {
+        await db.query("insert into family_finish_claims(user_id,claim,claimed_at) values($1,$2,now())", [parent, claim]);
+        result = await value(`select assessment_v2_save_report($1,$2,now(),4,null,'Test','BC','CA','BC','catch_up',null,null,$3,'Test Parent',true,$4) v`, [id, parent, email, claim]);
+      }
+      assert.equal(result.status, "claimed");
+      if (method === "existing") assert.deepEqual(await value("select source v from parents where id=$1", [parent]), { utm_source: "original" });
+      const offer = method !== "link";
+      assert.equal(await open(id, randomUUID(), true), false);
+      assert.equal(await open(id, parent, offer), true);
+      assert.equal(await open(id, parent, offer), false);
+      if (!offer) await db.query("insert into waitlist_joins(v2_attempt_id,parent_id,child_id) values($1,$2,$3)", [id, parent, result.childId]);
+      assert.deepEqual(await one("select * from assessment_acquisition_summary() where claim_method=$1", [method]), {
+        channel: "chatgpt", evidence: "tag", landing: "assessment", claim_method: method, market: offer ? "CA" : "US",
+        attempts: "1", completions: "1", saves: "1", opens: "1", offers: offer ? "1" : "0", joins: offer ? "0" : "1", subscriptions: "0",
+      });
+      if (method === "report") {
+        const card = randomUUID(), acceptance = randomUUID();
+        const plans = () => value("select subscriptions::int v from assessment_acquisition_summary() where claim_method='report'");
+        await db.query("insert into card_setups(id,parent_id,child_id,stripe_customer_id) values ($1,$2,$3,$4)", [card, parent, result.childId, "cus_" + card]);
+        await db.query(`insert into plan_starts(card_setup_id,generation,purpose,state,payment_method_id,start_key,parent_id,subscription_id)
+          values($1,1,'initial','started','pm_previous','previous',$2,'sub_previous')`, [card, parent]);
+        await db.query("insert into report_checkout_sessions(session_id,card_setup_id,version,report_key) values('acquisition-test',$1,'v2',$2)", [card, id]);
+        await db.query(`insert into report_checkout_acceptance(id,attempt_id,child_id,report_key,card_setup_id,session_id,payment_method_id,plan_inputs_hash,finalized_at)
+          values($1,$2,$3,$2,$4,'acquisition-test','pm_current','probe',now())`, [acceptance, id, result.childId, card]);
+        assert.equal(await plans(), 0, "an earlier subscription on the same card belongs to a different checkout");
+        await db.query(`insert into plan_starts(card_setup_id,generation,purpose,state,payment_method_id,start_key,parent_id,subscription_id)
+          values($1,2,'initial','started','pm_current',$2,$3,'sub_current')`, [card, "report-plan-" + acceptance + "-2", parent]);
+        assert.equal(await plans(), 1);
+      }
+      await db.query("insert into test_accounts(parent_id) values($1)", [parent]);
+      assert.equal(await value("select count(*)::int v from assessment_acquisition_summary()"), 0);
+    }
+    const abandoned = await start();
+    await capture(abandoned);
+    await db.query("delete from assessment_v2_attempts where id=$1", [abandoned]);
+    assert.equal(await value("select count(*)::int v from assessment_metrics.sources where attempt_id=$1", [abandoned]), 0);
+  } finally {
+    await db.query("rollback");
+  }
+}

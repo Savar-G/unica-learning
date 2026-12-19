@@ -758,6 +758,23 @@ describe("a v2 attempt id", () => {
   });
 
   it.each([
+    { choice: "granted", prefetch: false, expected: true, card: false },
+    { choice: "granted", prefetch: false, expected: true, card: true },
+    { choice: "denied", prefetch: false, expected: false, card: true },
+    { choice: "granted", prefetch: true, expected: false, card: true },
+  ])("counts a requested eligible report with consent (%o)", async ({ choice, prefetch, expected, card }) => {
+    vi.stubEnv("REPORT_V2_ENABLED", "on");
+    vi.stubEnv("REPORT_V2_PUBLIC", "on");
+    state.adminAvailable = true;
+    state.testAccount = false;
+    requestHeaders.mockResolvedValue(new Headers({ cookie: "unica_activity_consent=" + choice, purpose: prefetch ? "prefetch" : "navigate" }));
+    await v2Report("placed", { country: "CA", province: "BC" }, "British Columbia", "Sam", false, card);
+    for (const [work] of afterResponse.mock.calls) await work();
+    if (expected) expect(checkoutRpc).toHaveBeenCalledWith("open_assessment_report", { p_attempt: ID, p_parent: "p1", p_offer: true });
+    else expect(checkoutRpc).not.toHaveBeenCalledWith("open_assessment_report", expect.anything());
+  });
+
+  it.each([
     { flag: "on", testFamily: true, prefetch: false, card: true, tracks: true },
     { flag: "on", testFamily: true, prefetch: true, card: true, tracks: false },
     { flag: "on", testFamily: true, prefetch: false, card: false, tracks: false },

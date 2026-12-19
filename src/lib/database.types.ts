@@ -12491,6 +12491,23 @@ export type Database = {
         Args: { p_child: string; p_number: number; p_shipping: boolean }
         Returns: undefined
       }
+      assessment_acquisition_summary: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          attempts: number
+          channel: string
+          claim_method: string
+          completions: number
+          evidence: string
+          joins: number
+          landing: string
+          market: string
+          offers: number
+          opens: number
+          saves: number
+          subscriptions: number
+        }[]
+      }
       assessment_v2_benchmark_timing: {
         Args: { p_benchmark_ids?: string[] }
         Returns: {
@@ -12761,6 +12778,15 @@ export type Database = {
           p_token: string
         }
         Returns: Json
+      }
+      capture_assessment_source: {
+        Args: {
+          p_attempt: string
+          p_channel: string
+          p_evidence: string
+          p_landing: string
+        }
+        Returns: boolean
       }
       card_check_rows: {
         Args: {
@@ -13907,6 +13933,10 @@ export type Database = {
       note_workbook_scan_reminder_unreachable: {
         Args: { p_parent: string }
         Returns: string
+      }
+      open_assessment_report: {
+        Args: { p_attempt: string; p_offer: boolean; p_parent: string }
+        Returns: boolean
       }
       pacific_day: { Args: { ts: string }; Returns: string }
       pacific_day_start: { Args: { d: string }; Returns: string }

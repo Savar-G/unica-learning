@@ -15,7 +15,7 @@ import { REFERRAL_PATH, referralCode } from "@/lib/referral-contract";
 export const metadata = pageMetadata({
   path: "/start",
   title: "Start the free assessment",
-  description: "Create your account and add your child to start the free math assessment.",
+  description: "Start the free online math assessment for families in Canada and the United States.",
   index: false,
 });
 
@@ -41,7 +41,7 @@ export default async function Start({ searchParams }: PageProps<"/start">) {
   ];
   return (
     <SupportPage label="Free math assessment" title="Start the free assessment." wide>
-      <p className="lead">The free math assessment is open to families across Canada. After the report, BC-curriculum families can choose a plan. Other curricula can join the workbook waitlist.</p>
+      <p className="lead">The free math assessment is open to families across Canada and the United States. After the report, BC-curriculum families can choose a plan. Other curricula can join the workbook waitlist.</p>
       <ol className="start-steps" aria-label="How it works">
         {steps.map((s, i) => (
           <li key={s.title}>

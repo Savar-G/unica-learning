@@ -20,7 +20,7 @@ Prices are in Canadian dollars. Delivery across Canada is included. There is one
 - Includes: 2 personalized math workbooks a month, one every two weeks; the Unica website, where parents scan finished pages with a phone and see progress, and where children in Grade 3 and up can call Maya, the Teaching Assistant; delivery
 
 ## Terms
-- The online math assessment is free and comes before any plan or card. Every family in Canada can take the free online math assessment. Start at ${url("/start")}
+- The online math assessment is free and comes before any plan or card. Families across Canada and the United States can take the free online math assessment. Start at ${url("/start")}
 - After the report, BC-curriculum families can choose the plan and add a card. Other curricula can join the workbook waitlist without a card. Nothing is charged when the card is added. The first month is free, starting when the first workbook arrives at your home; the monthly price is charged on day 30, then monthly until you cancel.
 - Cancel before day 30 and you pay nothing. A reminder email comes 7 days before the first charge, with a link to manage or cancel the plan.
 - Cancel anytime. Once the first workbook arrives, you can pause from your account for up to 8 weeks a year, or contact us to arrange a pause.
@@ -37,7 +37,7 @@ export function llmsTxt(): string {
 
 > A personalized math learning program for children in Grades 3 to 12 in Canada. Each child gets paper workbooks made for them and adapted after every book. Math is CAD ${cad(PLANS.one.price)} a month after a free first month, delivery included.
 
-${BRAND} is made in Vancouver, BC. A free online math assessment, taken on a laptop or tablet, finds each child's math level and gaps. The assessment is open across Canada. BC-curriculum families can choose a plan after the report. Other curricula can join the workbook waitlist without a card. A child on the program works on paper workbooks on their own for 15-30 minutes a day, 5 days a week. The parent scans finished pages with a phone on the Unica website and sees progress on the parent dashboard there; there is nothing to install. Children in Grade 3 and up can call Maya, the Teaching Assistant, for help. Each book is matched to the child's level and gaps; province-specific curriculum alignment is expanding.
+${BRAND} is made in Vancouver, BC. A free online math assessment, taken on a laptop or tablet, finds each child's math level and gaps. The assessment is open across Canada and the United States. Start without an account using your child's first name and school grade. After the test, sign in or use the code we email you. Provide your phone number, your child's location and a math goal to save the report. BC-curriculum families can choose a plan after the report. Other curricula can join the workbook waitlist without a card. A child on the program works on paper workbooks on their own for 15-30 minutes a day, 5 days a week. The parent scans finished pages with a phone on the Unica website and sees progress on the parent dashboard there; there is nothing to install. Children in Grade 3 and up can call Maya, the Teaching Assistant, for help. Each book is matched to the child's level and gaps; province-specific curriculum alignment is expanding.
 
 ## How it works
 1. Assess: your child takes the free math assessment online, on a laptop or tablet. The report shows their math level and gaps. BC-curriculum families can choose a plan after the report. Other curricula can join the workbook waitlist.
@@ -68,7 +68,7 @@ Parents in Canada with a child in Grades 3 to 12 who want math practice on paper
 - [Math program pricing](${url("/pricing")}): monthly prices, sibling discount, free first month, payment timing and cancellation
 - [How the free assessment works](${url("/math-assessment")}): what it checks, how to start and what the report includes
 - [Home](${url("/")}): what ${BRAND} is, how it works, pricing and FAQ
-- [Free math assessment](${url("/start")}): create a parent account and start the free online math assessment
+- [Free math assessment](${url("/start")}): start with your child's first name and school grade
 - [Our story](${url("/our-story")}): why we built ${BRAND}
 - [How we compare](${url("/compare")}): ${BRAND} side by side with private tutors, learning centres and online learning platforms
 - [What's included](${url("/whats-included")}): everything a child gets, in the order it happens: the free assessment, the workbook, the AI Teaching Assistant, page scanning, the parent dashboard and the next workbook

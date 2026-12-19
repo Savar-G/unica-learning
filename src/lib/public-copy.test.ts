@@ -5,6 +5,7 @@ import { SITE_DESCRIPTION } from "@/lib/metadata";
 import { homeJsonLd } from "@/lib/structured-data";
 import { PARENT_LEAD, PARENT_NOT_YOURS, PARENT_NOTE, PARENT_TITLE, PARENT_YOURS } from "@/lib/parent";
 import { renderToStaticMarkup } from "react-dom/server";
+import Assessment from "@/app/(site)/math-assessment/page";
 import Terms from "@/app/(site)/terms/page";
 import Privacy from "@/app/(site)/privacy/page";
 
@@ -99,7 +100,7 @@ describe("the plain-text summaries for AI assistants", () => {
     const text = pricingMarkdown();
     expect(text).not.toMatch(/at signup/);
     expect(text).toMatch(/after the report/i);
-    expect(text).toMatch(/Every family in Canada can take the free online math assessment\./);
+    expect(text).toMatch(/Families across Canada and the United States can take the free online math assessment\./);
     expect(text).toMatch(/After the report, BC-curriculum families can choose the plan and add a card\./);
     expect(text).toMatch(/Other curricula can join the workbook waitlist without a card/);
   });
@@ -137,4 +138,22 @@ describe("page metadata", () => {
     expect(service.offers[0].description).toMatch(/BC curriculum/i);
     expect(service.offers[0]).not.toHaveProperty("eligibleRegion");
   });
+});
+
+it("explains the free assessment before signup and separates plan eligibility", () => {
+  const page = renderToStaticMarkup(Assessment()).split('<main')[1];
+  const text = page.replace(/<[^>]+>/g, " ").replace(/&#x27;|&apos;/g, "'").replace(/\s+/g, " ");
+  for (const copy of [text, llmsTxt(), answer(/free assessment work/), SITE_DESCRIPTION, renderToStaticMarkup(Terms())]) {
+    expect(copy).toContain("Canada and the United States");
+    expect(copy).not.toMatch(/create a parent account and start/i);
+  }
+  for (const copy of [text, llmsTxt(), answer(/free assessment work/)]) {
+    expect(copy).toMatch(/without an account/i);
+    expect(copy).toMatch(/first name and school grade/i);
+    expect(copy).toMatch(/after.*(test|finish).*code/i);
+  }
+  expect(page.indexOf('href="/sample-report"')).toBeGreaterThan(0);
+  expect(page.indexOf('href="/sample-report"')).toBeLessThan(page.indexOf('href="/start"'));
+  expect(text).toMatch(/Leah.*22 of 24.*9 \+ 5.*10 \+ 4.*9 \+ 6.*teacher/);
+  expect(text).toMatch(/British Columbia curriculum.*waitlist/);
 });

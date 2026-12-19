@@ -18,7 +18,7 @@ export default function PricingPage() {
           <Eyebrow>Pricing</Eyebrow>
           <h1>A personalized math learning program for CAD {cad(PLANS.one.price)} a month.</h1>
           <p className="res-lead">A personalized math learning program for {PLANS.one.note}. Delivery across Canada is included. Your first month is free.</p>
-          <p>The free assessment is available across Canada. The paid program is currently open to families on the British Columbia curriculum. Other curricula can join the workbook waitlist after the report.</p>
+          <p>The free assessment is available across Canada and the United States. The paid program is currently open to families on the British Columbia curriculum. Other curricula can join the workbook waitlist after the report.</p>
         </header>
         <div className="res-body">
           <DataTable caption="Monthly family prices in Canadian dollars" columns={["Children", "Monthly price after the free first month"]} rows={[
