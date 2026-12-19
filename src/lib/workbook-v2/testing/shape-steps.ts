@@ -170,6 +170,10 @@ function workingProblem({ steps, answer, rows, kind, working }: WorkedQuestion, 
     return steps.length === 2 && steps.every(s => s.marks.length === 0) && steps[0].text === `${root} × ${root} = ${radicand}` ? null : "the root must square to the given value";
   }
   if (working === "division") return divisionProblem(steps, answer, rows, read);
+  if (working === "labelled-fields") {
+    return steps.length > 1 && steps.every(step => step.marks.length === 0) && steps.at(-1)?.text === answerLine(answer)
+      ? null : "show working and end with every labelled answer";
+  }
   if (working === "story-system") {
     return steps.length === 4 && steps[0].text.startsWith("x + y = ") && steps[1].text.includes("x + ") &&
       steps[2].text === `x = ${answer.parts[0].value}, y = ${answer.parts[1].value}` &&

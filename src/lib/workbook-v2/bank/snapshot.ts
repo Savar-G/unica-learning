@@ -420,7 +420,8 @@ export function readTopic(r: FieldReader, raw: unknown, index: number, levelName
   const fields = r.object(name, raw, ["id", "code", "title", "sheets"], ["buildsOn", "test", "tested"]);
   if (!fields) return null;
   const id = r.id(name, fields);
-  const title = r.text(name, fields, "title", PRINT_RULES.maxTitleCharacters);
+  const titleLimit = levelName === "7" ? PRINT_RULES.maxLevelSevenTitleCharacters : PRINT_RULES.maxTitleCharacters;
+  const title = r.text(name, fields, "title", titleLimit);
   const code = r.text(name, fields, "code", TOPIC_CODE_LENGTH);
   const [label, number, ...more] = (code ?? "").split("-");
   const codeIsGood = code !== null && label === levelName && /^[1-9]\d?$/.test(number ?? "") && more.length === 0;

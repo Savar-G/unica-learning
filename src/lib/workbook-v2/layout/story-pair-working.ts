@@ -37,8 +37,9 @@ export function storyPairPlace(slot: Rect, template = WORKED_STORY_PAIRS): Field
     if (stacked) {
       const pitch = PRINT_RULES.answer.minHeight + captionHeight + 24;
       const y = answerTop - (1 - column) * pitch;
-      const qr = frame("back").qr;
-      const x = Math.max(left, model ? qr.x + qr.w + 1 : left) + PRINT_RULES.reach.left;
+      const backQr = frame("back").qr;
+      const modelInset = backQr.x + backQr.w - contentLeft("back") + 1;
+      const x = (model ? Math.max(left, slot.x + modelInset) : left) + PRINT_RULES.reach.left;
       const labelWidth = slot.x + slot.w - x;
       return {
         label: rect(x, y - captionHeight - PRINT_RULES.reach.top - 3, labelWidth, captionHeight),

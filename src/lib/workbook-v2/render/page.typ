@@ -165,7 +165,7 @@
       let next = ink.tokens.at(i + 1, default: none)
       if i > 0 and temperature-unit(ink.tokens.at(i - 1), token) { continue }
       if i > 0 [ ]
-      if temperature-unit(token, next) { box([#box(token.pieces.join())#h(0.25em)#box(next.pieces.join())]) }
+      if temperature-unit(token, next) { box([#box(token.pieces.join()) #box(next.pieces.join())]) }
       else if token.at("notation", default: none) != none { drawn-math(token.notation, false, true) }
       else if token.at("role", default: none) != none {
         let own = style-of(token.role)
