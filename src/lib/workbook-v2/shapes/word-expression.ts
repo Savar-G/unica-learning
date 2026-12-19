@@ -50,7 +50,7 @@ function solveAgain(rows: readonly string[]) {
   if (!changes) return null;
   const arithmetic = `x ${first > 0 ? "+" : "-"} ${a}` + (b === undefined ? "" : ` ${comparisonB === "more" ? "+" : "-"} ${b}`);
   const value = collectedFromPrint(arithmetic);
-  return value === null ? null : { question: { changes, ...(reversed && { presentation: "reverse-first" }) }, answer: key(value) };
+  return value === null ? null : { question: { changes, ...(reversed && { presentation: "reverse-first" as const }) }, answer: key(value) };
 }
 
 export const wordExpression: Shape<Limits, Question> = {
