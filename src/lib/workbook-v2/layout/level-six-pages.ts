@@ -112,9 +112,11 @@ export function levelSixPages(sheets: readonly PlannedSheet[]): PlannedSheet[] {
       const kinds = new Set(onSide.map(item => item.face.kind === "column" ? "column"
         : rewriteTerms(item.face)?.length === 3 ? "rewrite" : "equation"));
       const balance = !planned.note && (id === WORKING_MIXED && kinds.size > 1 || namePlace || inlineDecimals);
+      const columnMultiplication = sheet.topic.code === "6-1" && onSide.some(item => item.shape === "mul.column-two-digit");
       const template = {
         ...base,
         preserveTitleGap: true as const,
+        ...(columnMultiplication && { partialProducts: planned.authoredExample ? "started" as const : "independent" as const }),
         ...(onSide.some(item => item.shape === "eq.fraction-inverse") && { mathItalicX: true as const }),
         ...(stacked && { stackedWorking: workingAnswerBox(onSide.filter(item => item.face.kind === "equation" && item.answer.parts.length === 1)) }),
         ...(balance && { equalWorkingGaps: true as const }),

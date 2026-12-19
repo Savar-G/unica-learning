@@ -1,4 +1,4 @@
-import { ALGEBRA_BRACKETS_TEMPLATE, PRINT_RULES, contentLeft, type Rect, type Side } from "../contract";
+import { ALGEBRA_BRACKETS_TEMPLATE, CONTENT_WIDTH, PRINT_RULES, contentLeft, type Rect, type Side } from "../contract";
 import { rect } from "../page-geometry";
 import { PRINTED_ROLES, STACK_DIGIT_PITCH, TYPE_ROLES } from "../type-roles";
 import { areaAt } from "./answer-area";
@@ -16,7 +16,7 @@ export const STACK = {
   columns: 2, pitchX: 228, slotW: 214, label: 4, block: 36,
   w: 74, signRoom: 21.6, signInset: 6, rightRoom: 5.8, ones: 14.6,
   box: PRINT_RULES.answer.minHeight, rule: 6, bottomLine: 11.75, topLine: 38, labelLine: 44.3, digitH: 24,
-  slotTop: 60, slotH: 130, workGap: 2,
+  slotTop: 60, slotH: 130, workGap: 2, besideDrop: 0.5,
 };
 export const STACK_ROWS = { top: 173, pitch: 140, rows: 4 };
 export const STACK_TOP_LINE = STACK.topLine;
@@ -41,6 +41,32 @@ export function columnPlace(side: Side, digits: number, column: number, boxTop: 
     topCells, bottomCells, sign: { ...bottomCells[0], x: block + STACK.signInset }, rule,
     ...area,
     work: rect(work, slot.y, slot.x + slot.w - work, slot.h),
+  };
+}
+
+export const PARTIAL_PRODUCT_PITCH = 16;
+export const PARTIAL_PRODUCT_EXAMPLE_PITCH = 142;
+
+export function columnWithPartialProducts(place: ColumnPlace, shown: boolean, beside: boolean): ColumnPlace {
+  const below = (r: Rect, dy: number): Rect => ({ ...r, y: r.y + dy });
+  const lines = [below(place.rule, PARTIAL_PRODUCT_PITCH), below(place.rule, 2 * PARTIAL_PRODUCT_PITCH)] as const;
+  const guideTop = place.rule.y + place.rule.h;
+  const guide = rect(place.question.x, guideTop, place.question.w, lines[1].y + lines[1].h - guideTop);
+  const answer = beside
+    ? rect(right(place.reach) + PRINT_RULES.reach.left, guideTop + STACK.besideDrop, place.answer.w, place.answer.h)
+    : below(place.answer, 2 * PARTIAL_PRODUCT_PITCH);
+  const area = beside
+    ? areaAt(answer, PRINT_RULES.reach.right, PRINT_RULES.reach.stackTop)
+    : { answer, reach: below(place.reach, 2 * PARTIAL_PRODUCT_PITCH) };
+  const height = Math.max(place.slot.h, area.reach.y + area.reach.h - place.slot.y);
+  const workLeft = right(area.reach) + STACK.workGap;
+  const width = beside ? CONTENT_WIDTH : place.slot.w;
+  const slotRight = place.slot.x + width;
+  return {
+    ...place, ...area,
+    partialProducts: { guide, lines, shown },
+    slot: { ...place.slot, w: width, h: height },
+    work: rect(workLeft, place.slot.y, slotRight - workLeft, height),
   };
 }
 

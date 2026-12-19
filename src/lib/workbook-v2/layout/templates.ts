@@ -4,7 +4,7 @@ import { isMixedWorking, isStoryPairTemplate, isSystemTemplate, WORKED_SYSTEMS, 
 import { PRINTED_ROLES, TYPE_ROLES } from "../type-roles";
 import { GRAPH_SHAPES, LINE_GRAPH_TEMPLATE } from "../line-graph";
 import { linearWorkingTemplate, linearWorkingPlaces } from "./linear-working";
-import { algebraBracketPlaces, algebraBracketTemplate, columnPlace, EXAMPLE_STACK_ROWS, STACK, STACK_ROWS, stackWidth } from "./column-places";
+import { algebraBracketPlaces, algebraBracketTemplate, columnPlace, columnWithPartialProducts, EXAMPLE_STACK_ROWS, PARTIAL_PRODUCT_EXAMPLE_PITCH, STACK, STACK_ROWS, stackWidth } from "./column-places";
 export { STACK_TOP_LINE } from "./column-places";
 import { bookMathLayouts } from "./book-math-layout";
 import { divisionReview, mixedBookDivisionLayouts } from "./division-review";
@@ -145,6 +145,16 @@ export function placesForPage(template: PageTemplate, side: Side, count: number,
   return sidePlaces(template, side, count, note).places;
 }
 
+function partialProductPlaces(places: readonly ItemPlace[], template: PageTemplate, side: Side): ItemPlace[] {
+  const rows = [...new Set(places.map(place => place.slot.y))].sort((a, b) => a - b);
+  const closer = template.sides[side].example ? EXAMPLE_STACK_ROWS.pitch - PARTIAL_PRODUCT_EXAMPLE_PITCH : 0;
+  return places.map(place => {
+    if (!("topCells" in place)) return place;
+    const moved = closer === 0 ? place : movedDown(place, -rows.indexOf(place.slot.y) * closer) as ColumnPlace;
+    return columnWithPartialProducts(moved, template.partialProducts === "started", template.singleColumnMixed === true);
+  });
+}
+
 export function sidePlaces(template: PageTemplate, side: Side, count: number, note?: NotePlace, faces: readonly Face[] = []): SidePlaces {
   const example = template.sides[side].example;
   const top = example ? example.y + example.h + PRINT_RULES.frame.gap : undefined;
@@ -162,7 +172,8 @@ export function sidePlaces(template: PageTemplate, side: Side, count: number, no
     if ("rewrite" in place && place.maxNumeratorDigits === 3) return { ...place, leftAnchored: true as const };
     return place;
   }) : shaped;
-  const placed = template.sourceLayout ? aligned.map(sourcePlace) : aligned;
+  const sourced = template.sourceLayout ? aligned.map(sourcePlace) : aligned;
+  const placed = template.partialProducts ? partialProductPlaces(sourced, template, side) : sourced;
   const places = storyPlaces(template.preserveTitleGap ? placed.map(place =>
     "rewrite" in place ? { ...place, levelSixClearance: true as const } : place) : placed, faces);
   const used = places.slice(0, count);

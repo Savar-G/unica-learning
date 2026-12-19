@@ -44,10 +44,14 @@ function checkArea(answer: Region, reach: Region, part: AnswerPart, open: boolea
   for (const [tooSmall, where] of space) if (tooSmall) tell(`${regionName(reach)} does not leave enough space ${where} ${regionName(answer)}`);
 }
 
-function checkBelow(answer: Region, question: Region, tell: Tell): void {
+function checkBelow(answer: Region, question: Region, tell: Tell, guide?: Region): void {
   const { rect } = answer;
-  const gap = rect.y - bottom(question.rect);
+  const above = guide ?? question;
+  const gap = rect.y - bottom(above.rect);
   const beside = right(question.rect) <= rect.x + EPSILON || question.rect.x >= right(rect) - EPSILON;
+  const besideGuide = guide !== undefined && rect.x >= right(question.rect) - EPSILON && rect.x - right(question.rect) <= 2 * MAX_GAP_BESIDE_ANSWER + EPSILON &&
+    rect.y >= guide.rect.y - EPSILON && rect.y <= bottom(guide.rect) + EPSILON;
+  if (besideGuide) return;
   if (gap < -EPSILON || gap > MAX_GAP_ABOVE_ANSWER || beside) tell(`${regionName(answer)} is not directly below its question`);
 }
 
@@ -127,7 +131,7 @@ export function checkParts(page: PageModel, item: BookItem, question: Region | u
       bookGuided ? fractionClear.right : compactLine ? 4 : rightClear,
       bookGuided ? fractionClear.top : compactLine ? 3.5 : topClear,
       pairedDivision, bookGuided ? fractionClear.bottom : (compactLine || compactStory ? 3.5 : mixedDivision ? MIXED_DIVISION_REACH.bottom : CLEAR.bottom), guidedNumerator, bookGuided, page.stackedWorking === true && compactLine);
-    if (question && item.face.kind === "column") checkBelow(answer, question, tell);
+    if (question && item.face.kind === "column") checkBelow(answer, question, tell, own.find((r) => r.role === "guide"));
     else if (question) checkInLine(answer, question, !compactLine && item.face.kind === "equation" && item.face.tokens.some((token) => "notation" in token), tell);
     if (item.face.kind === "bracket" && areas.length === 1 && item.face.inside.length * PRINT_RULES.cell.w > answer.rect.w + EPSILON) tell(`${regionName(answer)} is not directly above the number in its bracket`);
     if (item.face.kind === "bracket" && !pairedDivision) {

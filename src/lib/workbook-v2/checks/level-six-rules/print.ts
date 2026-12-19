@@ -1,4 +1,4 @@
-import type { PageModel } from "../../contract";
+import type { PageModel, RegionRole } from "../../contract";
 import { LEVEL_SIX_EQUALS_CLEARANCE } from "../../layout/worksheet-math-ink";
 import { VARIABLE_X } from "../../layout/math-variable-ink";
 import { numbers, readableFace, valueKey } from "./numbers";
@@ -51,27 +51,35 @@ export function printedAnswerGaps(model: PageModel, printed: PrintedFace) {
   });
 }
 
+const PARTIAL_PRODUCT_ROW = 16;
+
 function checkPartialProductRows(model: PageModel, items: RuleFace["items"], report: Report) {
   if (model.topicCode !== "6-1") return;
   const started = model.regions.some(region => region.role === "example");
   for (const item of items) {
     if (item.shape !== "mul.column-two-digit" || item.face.kind !== "column") continue;
-    const question = model.regions.find(region => region.item === item.id && region.role === "question");
-    const answer = model.regions.find(region => region.item === item.id && region.role === "answer");
-    const guides = (question?.ink ?? []).filter(mark => mark.kind === "fill" && mark.rect.w === question?.rect.w)
-      .sort((a, b) => a.rect.y - b.rect.y);
-    const [operands, ones, tens] = guides;
-    if (!question || !operands || !ones || !tens || !answer || ones.rect.y - operands.rect.y < 16 ||
-        tens.rect.y - ones.rect.y < 16 ||
-        (answer.rect.y <= tens.rect.y + tens.rect.h && answer.rect.x <= tens.rect.x + tens.rect.w) ||
-        guides.some(guide => Math.abs(guide.rect.x - question.rect.x) > 0.01)) {
+    const own = (role: RegionRole) => model.regions.filter(region => region.item === item.id && region.role === role);
+    const [question] = own("question");
+    const [answer] = own("answer");
+    const guides = own("guide");
+    const rules = (question?.ink ?? []).filter(mark => mark.kind === "fill");
+    const [operands] = rules;
+    const lines = (guides[0]?.ink ?? []).filter(mark => mark.kind === "fill").sort((a, b) => a.rect.y - b.rect.y);
+    const [ones, tens] = lines;
+    const aligned = (mark: { rect: { x: number; w: number } }) => question !== undefined &&
+      Math.abs(mark.rect.x - question.rect.x) <= 0.01 && Math.abs(mark.rect.w - question.rect.w) <= 0.01;
+    if (!question || !answer || guides.length !== 1 || rules.length !== 1 || lines.length !== 2 || !operands || !ones || !tens ||
+        ![operands, ones, tens].every(aligned) ||
+        ones.rect.y - operands.rect.y < PARTIAL_PRODUCT_ROW - 0.01 || tens.rect.y - ones.rect.y < PARTIAL_PRODUCT_ROW - 0.01 ||
+        (answer.rect.y < tens.rect.y + tens.rect.h - 0.01 && answer.rect.x < question.rect.x + question.rect.w)) {
       report("R6", "column-partial-product-rows", "Both partial-product lines must align below the operands and clear the boxed answer", item.number);
       continue;
     }
-    const cue = question.ink.flatMap(mark => mark.kind === "text" && mark.rect.y >= operands.rect.y &&
-      mark.rect.y + mark.rect.h <= ones.rect.y ? [mark.text] : []).join("");
+    const cue = guides[0].ink.flatMap(mark => mark.kind === "text" && mark.rect.y >= operands.rect.y &&
+      mark.rect.y + mark.rect.h <= ones.rect.y + 0.01 ? [mark.text] : []).join("");
+    const stray = guides[0].ink.some(mark => mark.kind !== "fill" && !(mark.kind === "text" && mark.rect.y + mark.rect.h <= ones.rect.y + 0.01));
     const expected = String(Number(item.face.top) * Number(item.face.bottom.at(-1)));
-    if (started ? cue !== expected : cue !== "") {
+    if (stray || (started ? cue !== expected : cue !== "")) {
       report("R6", "column-partial-product-cue", started ? "The first line must show the ones partial product" :
         "Independent practice leaves both partial products for the child", item.number);
     }

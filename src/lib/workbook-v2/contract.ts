@@ -67,7 +67,7 @@ export interface BookItem {
   difficulty: number;
 }
 
-export const REGION_ROLES = ["heading", "instruction", "footer", "qr", "scan-mark", "slot", "label", "question", "answer", "reach", "work", "capture", "graph", "example", "note", "carry"] as const;
+export const REGION_ROLES = ["heading", "instruction", "footer", "qr", "scan-mark", "slot", "label", "question", "answer", "reach", "work", "capture", "graph", "example", "note", "carry", "guide"] as const;
 export type RegionRole = (typeof REGION_ROLES)[number];
 
 export interface FlowToken { kind: "word" | "math"; pieces: string[]; notation?: Notation; role?: TypeRoleName; keepWithPrevious?: true }

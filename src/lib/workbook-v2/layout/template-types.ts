@@ -15,7 +15,10 @@ export interface AnswerArea { answer: Rect; reach: Rect }
 
 export interface PlaceFrame { slot: Rect; label: Rect; question: Rect }
 
+export interface PartialProductGuide { guide: Rect; lines: readonly [Rect, Rect]; shown: boolean }
+
 export interface ColumnPlace extends PlaceFrame, AnswerArea {
+  partialProducts?: PartialProductGuide;
   topCells: Rect[];
   bottomCells: Rect[];
   sign: Rect;
@@ -54,6 +57,7 @@ export interface PageTemplate<P extends ItemPlace = ItemPlace> {
   fractionLayout?: true;
   equalWorkingGaps?: true;
   singleColumnMixed?: true;
+  partialProducts?: "started" | "independent";
   mathItalicX?: true;
   preserveTitleGap?: true;
   stackedWorking?: Readonly<Pick<Rect, "w" | "h">>;

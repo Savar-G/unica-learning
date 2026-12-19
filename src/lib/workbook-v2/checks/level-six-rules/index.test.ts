@@ -452,3 +452,34 @@ it("compares the rendered equals ink instead of the text advance when both are a
     equals: [{ x: 186, baseline: 112, advanceRight: 196, inkRight: 193 }] };
   expect(printedAnswerGaps(model, evidence)).toEqual([expect.objectContaining({ gap: 6.5, measuredInk: true })]);
 });
+
+it("needs separate partial-product lines under two-digit column multiplication", async () => {
+  const { columnPlace, columnWithPartialProducts } = await import("../../layout/column-places");
+  const { itemRegions } = await import("../../layout/build-pages");
+  const { questionRows } = await import("../printed-answers");
+  const column: BookItem = {
+    ...item(1, ""), shape: "mul.column-two-digit", face: { kind: "column", top: "21", sign: "×", bottom: "14" },
+    answer: { parts: [{ name: "answer", kind: "whole-number", value: "294" }] },
+  };
+  const plain = columnPlace("front", 5, 0, 324);
+  const regionsOf = (place: typeof plain) => itemRegions(place, column, name => name);
+  const example: Region = { id: "example", role: "example", rect: { x: 60, y: 90, w: 480, h: 100 }, item: null, part: null, ink: [] };
+  const face = (regions: Region[], started: boolean): RuleFace => ({
+    model: { ...model, page: 1, topicCode: "6-1", regions: started ? [example, ...regions] : regions },
+    items: [column], printed: { page: 1, lines: [], equals: [], outlines: [] },
+  });
+  const codes = (page: RuleFace) => auditLevelSix([page], "CA").hits.filter(hit => hit.rule === "R6").map(hit => hit.code);
+  const started = regionsOf(columnWithPartialProducts(plain, true, false));
+  const independent = regionsOf(columnWithPartialProducts(plain, false, false));
+  const beside = regionsOf(columnWithPartialProducts(plain, false, true));
+  expect(codes(face(started, true))).toEqual([]);
+  expect(codes(face(independent, false))).toEqual([]);
+  expect(codes(face(beside, false))).toEqual([]);
+  expect(started.find(region => region.role === "guide")!.ink.flatMap(ink => ink.kind === "text" ? [ink.text] : [])).toEqual(["8", "4"]);
+  expect(codes(face(regionsOf(plain), false))).toEqual(["column-partial-product-rows"]);
+  expect(codes(face(started, false))).toEqual(["column-partial-product-cue"]);
+  expect(codes(face(independent, true))).toEqual(["column-partial-product-cue"]);
+  const rows = (regions: Region[]) => questionRows(regions, column.face);
+  expect(rows(started)).toEqual(rows(regionsOf(plain)));
+  expect(rows(beside)).toEqual(rows(regionsOf(plain)));
+});

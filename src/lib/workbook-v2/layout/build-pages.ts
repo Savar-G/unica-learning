@@ -4,7 +4,7 @@ import { fixedMathWidth, worksheetMathText } from "./worksheet-math-ink";
 import { MIXED_DIVISION_TEMPLATE, isMixedBookDivision } from "../contract";
 import { placeRewrite, type RewritePlace } from "./fraction-rewrite-place";
 import type { PairStack, SnapshotSheet } from "../bank/snapshot";
-import { BRACKET_SIGN, PAPER, partRegionName, PRINT_RULES, TIME_FIELD, timeLogCapture, wordToken, type BookItem, type Capture, type FaceToken, type Ink, type PageModel, type Rect, type Region, type RegionRole, type Side } from "../contract";
+import { BRACKET_SIGN, PAPER, partRegionName, PRINT_RULES, TIME_FIELD, timeLogCapture, wordToken, type BookItem, type Capture, type ColumnFace, type FaceToken, type Ink, type PageModel, type Rect, type Region, type RegionRole, type Side } from "../contract";
 import { PRINTED_ROLES as ROLE, STACK_DIGIT_PITCH, TYPE_ROLES, tokenRole, type TypeRoleName } from "../type-roles";
 import { ownCopy } from "./copies";
 import { bookEquationOf, bookEquationRails, bookLinePlace } from "./book-equation";
@@ -48,12 +48,23 @@ const BLACK = "black";
 const text = (rect: Rect, value: string, role: TypeRoleName, align: "left" | "center" | "right"): Ink => ({ kind: "text", rect, role, text: value, align });
 const fill = (rect: Rect): Ink => ({ kind: "fill", rect, color: BLACK });
 
-function digitsInk(cells: readonly Rect[], digits: string, trailing = 0): Ink[] {
+function digitsInk(cells: readonly Rect[], digits: string, trailing = 0, role: TypeRoleName = ROLE.stack): Ink[] {
   const ones = cells[cells.length - 1];
   const center = ones.x + ones.w / 2;
   return [...digits].map((digit, i) => text({
     ...ones, x: center - (digits.length + trailing - i - 0.5) * STACK_DIGIT_PITCH, w: STACK_DIGIT_PITCH,
-  }, digit, ROLE.stack, "center"));
+  }, digit, role, "center"));
+}
+
+export const PARTIAL_PRODUCT_DIGIT_H = 13;
+
+export function partialProductInk(place: ColumnPlace, face: ColumnFace): Ink[] {
+  const guide = place.partialProducts;
+  if (!guide) return [];
+  const [ones] = guide.lines;
+  const cells = place.bottomCells.map(cell => onBaseline(cell.x, ones.y - 2, cell.w, PARTIAL_PRODUCT_DIGIT_H, TYPE_ROLES[ROLE.exampleMaths].size));
+  const shown = guide.shown ? digitsInk(cells, String(Number(face.top) * Number(face.bottom.at(-1))), 0, ROLE.exampleMaths) : [];
+  return [...shown, ...guide.lines.map(fill)];
 }
 
 export type LaidOut = Pick<BookItem, "id" | "number" | "face" | "answer"> & Partial<Pick<BookItem, "shape" | "question">>;
@@ -75,6 +86,7 @@ function columnRegions(make: MakeRegion, place: ColumnPlace, { face, answer }: L
       ...digitsInk(place.bottomCells, face.bottom, bottomTrailing),
       fill(place.rule),
     ]),
+    ...(place.partialProducts ? [make("guide", place.partialProducts.guide, partialProductInk(place, face))] : []),
     ...areaRegions(make, place, answer.parts[0].name),
     make("work", place.work),
   ];
