@@ -35,7 +35,7 @@ function rawText(ink: PrintedMark): string[] {
 }
 
 export function isMathRun(text: string): boolean {
-  return /^[()+−-]$/.test(text) || !/[a-z]{2,}/i.test(text.replace(/sqrt|(?<=[A-Z])[A-Z](?=\s*=)/g, ""))
+  return /^[()+−-]$/.test(text) || /^\([−-]?\d+, *[−-]?\d+\)$/.test(text) || !/[a-z]{2,}/i.test(text.replace(/sqrt|(?<=[A-Z])[A-Z](?=\s*=)/g, ""))
     && /[=√<>≤≥^×÷²³±]|^\s*[+−-]?(?:\d|[a-z]\s*$)|\d\s*[/⁄∕]\s*\d/i.test(text);
 }
 
@@ -46,7 +46,7 @@ function families(ink: PrintedMark): { text: string[]; math: string[] } {
   if (ink.kind === "text") return isMathRun(ink.displayText ?? ink.text) ? { text: [], math: [family] } : { text: [family], math: [] };
   return {
     text: ink.tokens.some(token => token.kind !== "math" && !token.notation) ? [family] : [],
-    math: ink.tokens.flatMap(token => token.notation || token.displayNotation ? ["STIX Two Math"] : token.kind === "math" ? [token.displayRole ? roleStyle(token.displayRole).family : token.role ? roleStyle(token.role).family : family] : []),
+    math: ink.tokens.flatMap(token => token.notation || token.displayNotation ? ["STIX Two Math"] : token.kind === "math" && !/^[−-]?\d+[),]$/.test(tokenText(token)) ? [token.displayRole ? roleStyle(token.displayRole).family : token.role ? roleStyle(token.role).family : family] : []),
   };
 }
 

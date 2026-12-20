@@ -212,16 +212,18 @@
     put(region.rect, corner, {
       if reports { report(region.id) }
       for ink in region.ink {
+        let inset = ink.at("displayInset", default: 0)
+        let printed = ink.rect + (x: ink.rect.x + inset, w: ink.rect.w - inset)
         if ink.kind == "text" and "displayNotation" in ink {
           let display = ink + (notation: ink.displayNotation, role: ink.displayRole, align: ink.at("displayAlign", default: ink.align))
-          put(ink.rect, region.rect, (drawers.math)(display))
+          put(printed, region.rect, (drawers.math)(display))
         } else if "displayLines" in ink {
           for (index, line) in ink.displayLines.enumerate() {
             let height = ink.rect.h / ink.displayLines.len()
-            let line-rect = ink.rect + (y: ink.rect.y + index * height, h: height)
+            let line-rect = printed + (y: ink.rect.y + index * height, h: height)
             put(line-rect, region.rect, (drawers.text)(ink + (rect: line-rect, displayText: line)))
           }
-        } else { put(ink.rect, region.rect, drawers.at(ink.kind)(ink)) }
+        } else { put(printed, region.rect, drawers.at(ink.kind)(ink)) }
       }
     })
   }

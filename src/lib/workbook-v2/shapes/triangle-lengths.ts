@@ -332,12 +332,17 @@ export function triangleLengthDiagram(shape: string | undefined, question: unkno
   if (!isRecord(question) || typeof question.scale !== "number" || typeof question.mode !== "string") return null;
   const { scale: n, mode } = question;
   if (!Number.isInteger(n) || n < scales.min || n > scales.max) return null;
+  const equal = shape === rightTriangle.id && mode === "isosceles";
+  const shortLeg = shape === rightTriangle.id && mode === "leg";
   const labels = (base: string | number, vertical: string | number, hyp: string | number) => [
     diagramLabel([84, 110], "AB", base), diagramLabel([0, 63], "AC", vertical), diagramLabel([128, 38], "BC", hyp),
-    { at: [45, 108] as const, text: "A" }, { at: [169, 108] as const, text: "B" }, { at: [44, 12] as const, text: "C" },
+    { at: [45, 108] as const, text: "A" },
+    { at: [equal ? 124 : shortLeg ? 140 : shape === specialTriangle.id ? 183 : 169, 108] as const, text: "B" },
+    { at: [44, shortLeg ? 52 : 12] as const, text: "C" },
   ];
-  const equal = shape === rightTriangle.id && mode === "isosceles";
-  const a = [85, 105] as const, b = [equal ? 165 : 210, 105] as const, c = [85, 25] as const;
+  const width = equal ? 80 : shortLeg ? 96 : shape === specialTriangle.id ? 80 * Math.sqrt(3) : 125;
+  const height = shortLeg ? 40 : 80;
+  const a = [85, 105] as const, b = [85 + width, 105] as const, c = [85, 105 - height] as const;
   const legs: LengthDiagram["segments"] = equal ? [[[125, 100], [125, 110]], [[80, 65], [90, 65]]] : [];
   const segments: LengthDiagram["segments"] = [[a, b], [a, c], [b, c], [[85, 95], [95, 95]], [[95, 95], [95, 105]], ...legs];
   if (shape === specialTriangle.id) {

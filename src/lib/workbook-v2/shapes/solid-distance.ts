@@ -138,6 +138,15 @@ export function solidDistanceDiagram(shape: string | undefined, question: unknow
 }
 
 function solidDiagram(mode: Mode, n: number, radical: boolean): LengthDiagram {
+  if (mode === "face") {
+    const a = [94, 111] as const, b = [166, 111] as const, c = [166, 15] as const, d = [94, 15] as const;
+    return {
+      segments: [[a, b], [b, c], [c, d], [d, a], [a, c], [[156, 111], [156, 101]], [[156, 101], [166, 101]]],
+      labels: [diagramLabel([87, 128], "AB", 3 * n), diagramLabel([171, 59], "BC", 4 * n),
+        diagramLabel([11, 50], "AC", "?"), { at: [51, 115], text: "A" },
+        { at: [132, 114], text: "B" }, { at: [128, 0], text: "C" }],
+    };
+  }
   if (mode === "slant" || mode === "altitude") {
     const a = [45, 99] as const, b = [194, 99] as const, c = [240, 65] as const, d = [91, 65] as const;
     const p = [143, 8] as const, o = [143, 81] as const, m = [119.5, 99] as const;
@@ -155,13 +164,11 @@ function solidDiagram(mode: Mode, n: number, radical: boolean): LengthDiagram {
   const a = [66, 100] as const, b = [215, 100] as const, c = [250, 77] as const, d = [101, 77] as const;
   const e = [66, 42] as const, f = [215, 42] as const, g = [250, 19] as const, h = [101, 19] as const;
   return {
-    segments: [[a,b], [b,c], [c,d], [d,a], [e,f], [f,g], [g,h], [h,e], [a,e], [b,f], [c,g], [d,h], ...(mode === "face" ? [[a,c] as const] : [[a,g] as const])],
+    segments: [[a,b], [b,c], [c,d], [d,a], [e,f], [f,g], [g,h], [h,e], [a,e], [b,f], [c,g], [d,h], [a,g]],
     labels: [
       diagramLabel([99, 116], "AB", 3 * n), diagramLabel([248, 87], "BC", 4 * n),
-      ...(mode === "face" ? [diagramLabel([247, 52], "AC", "?")] : [
-        diagramLabel([-8, 57], "AE", mode === "height" ? "?" : (radical ? 5 : 12) * n),
-        diagramLabel([103, 26], "AG", mode === "height" ? 13 * n : "?"),
-      ]),
+      diagramLabel([-8, 57], "AE", mode === "height" ? "?" : (radical ? 5 : 12) * n),
+      diagramLabel([103, 26], "AG", mode === "height" ? 13 * n : "?"),
       ...([["A", 23, 104], ["B", 173, 104], ["C", 217, 64], ["E", 12, 32], ["G", 209, 7]] as const)
         .map(([text, x, y]) => ({ at: [x, y] as const, text })),
     ],

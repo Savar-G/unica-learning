@@ -29,8 +29,8 @@ export function textProblem({ ink, drawn, lineRect }: PlacedText): string | null
   return near(start.x, x) && near(start.y, y) ? null : `starts at (${show(start.x)}, ${show(start.y)}) and the model puts it at (${show(x)}, ${show(y)})`;
 }
 
-export function mathProblem({ ink, drawn }: PlacedMath): string | null {
-  const { rect } = ink;
+export function mathProblem({ ink, drawn, lineRect }: PlacedMath): string | null {
+  const rect = lineRect ?? ink.rect;
   const align = ink.displayAlign ?? ink.align;
   const { natural: { w, above, below }, start, end, size } = drawn;
   const high = above + below;

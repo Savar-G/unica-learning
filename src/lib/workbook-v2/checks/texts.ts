@@ -1,4 +1,4 @@
-import type { DrawnText, FlowToken, Ink, PageModel, Region } from "../contract";
+import type { DrawnText, FlowToken, Ink, PageModel, Rect, Region } from "../contract";
 import { notationText } from "../notation";
 import { near } from "./rects";
 
@@ -10,7 +10,9 @@ interface Place { page: PageModel; region: Region }
 export interface PlacedText extends Place { ink: TextInk; drawn: DrawnText; lineRect?: TextInk["rect"] }
 export interface PlacedPiece { token: FlowToken; text: string; drawn: DrawnText }
 export interface PlacedFlow extends Place { ink: FlowInk; pieces: PlacedPiece[] }
-export interface PlacedMath extends Place { ink: MathInk; sourceInk?: TextInk; drawn: DrawnText }
+export interface PlacedMath extends Place { ink: MathInk; sourceInk?: TextInk; drawn: DrawnText; lineRect?: Rect }
+
+const printRect = ({ rect, displayInset = 0 }: TextInk | MathInk): Rect => ({ ...rect, x: rect.x + displayInset, w: rect.w - displayInset });
 
 export interface PlacedTexts { texts: PlacedText[]; flows: PlacedFlow[]; maths: PlacedMath[]; problems: string[] }
 
@@ -30,14 +32,15 @@ export function placeTexts(pages: readonly PageModel[], drawn: readonly DrawnTex
           const text = notationText(mathInk.notation);
           const at = left.findIndex((t) => t.notation !== undefined && t.flow === null && t.text === text);
           if (at < 0) found.problems.push(`the notation "${text}" of "${region.id}" was not drawn.`);
-          else found.maths.push({ page, region, ink: mathInk, ...(ink.kind === "text" && { sourceInk: ink }), drawn: left.splice(at, 1)[0] });
+          else found.maths.push({ page, region, ink: mathInk, ...(ink.kind === "text" && { sourceInk: ink }), lineRect: printRect(ink), drawn: left.splice(at, 1)[0] });
           continue;
         }
         if (ink.kind !== "text") continue;
         const values = ink.displayLines ?? [ink.displayText ?? ink.text];
         for (const [index, value] of values.entries()) {
-          const h = ink.rect.h / values.length;
-          const lineRect = { ...ink.rect, h, y: ink.rect.y + index * h };
+          const rect = printRect(ink);
+          const h = rect.h / values.length;
+          const lineRect = { ...rect, h, y: rect.y + index * h };
           const at = left.findIndex((t) => near(t.x, lineRect.x) && near(t.y, lineRect.y));
           if (at < 0) found.problems.push(`"${value}" of "${region.id}" was not drawn at its place.`);
           else {

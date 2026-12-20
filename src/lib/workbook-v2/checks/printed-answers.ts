@@ -58,9 +58,9 @@ function proofRows(regions: readonly Region[], answer: Answer, diagramRequired =
   if (!diagram && diagramRequired) return [];
   const diagramMarks = new Set(diagram ? question.ink.filter(mark => inside(mark.rect, diagram.rect)) : []);
   if (diagram && canonicalJson([...diagramMarks].map(mark => {
-    if (mark.kind === "math") { const { displayAlign: _align, ...structural } = mark; return structural; }
+    if (mark.kind === "math") { const { displayAlign: _align, displayInset: _inset, ...structural } = mark; return structural; }
     if (mark.kind !== "text") return mark;
-    const { displayText: _displayText, displayRole: _displayRole, displayAlign: _displayAlign, displayNotation: _notation, ...structural } = mark;
+    const { displayText: _displayText, displayRole: _displayRole, displayAlign: _displayAlign, displayNotation: _notation, displayInset: _inset, ...structural } = mark;
     return structural;
   })) !== canonicalJson(diagram.ink)) return [];
   const ink = new Set(question.ink.filter(mark => !diagramMarks.has(mark)));

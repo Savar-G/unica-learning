@@ -64,10 +64,10 @@ export const isoscelesHeight = make(false);
 
 export function isoscelesHeightDiagram(shape: string | undefined, raw: unknown): LengthDiagram | null {
   if (shape !== isoscelesHeight.id || !isRecord(raw) || typeof raw.size !== "number" || !Number.isInteger(raw.size) || !within(raw.size, sizes)) return null;
-  const a = [75, 112] as const, b = [215, 112] as const, c = [145, 30] as const, foot = [145, 112] as const;
-  return { segments: [[a, b], [a, c], [b, c], [c, foot], [[145, 103], [154, 103]], [[154, 103], [154, 112]]],
-    labels: [diagramLabel([107, 114], "AB", 10 * raw.size), diagramLabel([2, 52], "AC", 13 * raw.size),
-      diagramLabel([191, 52], "BC", 13 * raw.size), { at: [115, 91], text: "h" }] };
+  const a = [110, 112] as const, b = [180, 112] as const, c = [145, 28] as const, foot = [145, 112] as const;
+  return { segments: [[a, b], [a, c], [b, c], [c, foot], [[145, 103], [154, 103]], [[154, 103], [154, 112]], [[122, 68], [132, 72]], [[158, 72], [168, 68]]],
+    labels: [diagramLabel([107, 114], "AB", 10 * raw.size), diagramLabel([34, 52], "AC", 13 * raw.size),
+      diagramLabel([160, 52], "BC", 13 * raw.size), { at: [115, 91], text: "h" }] };
 }
 
 export function isoscelesHeightAnswerFromDiagram(ink: readonly Ink[]): Answer | null {
