@@ -23,6 +23,15 @@ describe("levelSevenPrintProblems", () => {
     expect(levelSevenPrintProblems([sheet(["x + 8 + 5x", "x/9 + 2x/9", "7x - x"])])).toEqual([]);
   });
 
+  it("rejects mixed and proper answers with a denominator containing a prime factor above 12", () => {
+    const practice = sheet(["3/13 + 4/13 + 9/13", "1/26 + 2/26", "2/9 + 4/9 + 7/9", "1/24 + 4/24", "1/49 + 2/49"]);
+    practice.front.rows[0].shape = SHAPES.get("frac.expression")!;
+    expect(levelSevenPrintProblems([practice])).toEqual([
+      expect.stringContaining("question 1: answer-denominator-prime-factor (1 3/13)"),
+      expect.stringContaining("question 2: answer-denominator-prime-factor (3/26)"),
+    ]);
+  });
+
   it("fails a loose period in a fixed story prompt", () => {
     const practice = sheet(["2x + 3x"]);
     practice.front.rows[0].shape = {
