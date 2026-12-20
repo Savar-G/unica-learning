@@ -5,7 +5,11 @@ import { SITE_DESCRIPTION } from "@/lib/metadata";
 import { homeJsonLd } from "@/lib/structured-data";
 import { PARENT_LEAD, PARENT_NOT_YOURS, PARENT_NOTE, PARENT_TITLE, PARENT_YOURS } from "@/lib/parent";
 import { renderToStaticMarkup } from "react-dom/server";
+import { Hero } from "@/components/sections";
+import TutorGuide from "@/content/blog/does-my-child-need-a-tutor";
 import Assessment from "@/app/(site)/math-assessment/page";
+import KumonGuide from "@/content/resources/kumon-alternatives";
+import Pricing from "@/app/(site)/pricing/page";
 import Terms from "@/app/(site)/terms/page";
 import Privacy from "@/app/(site)/privacy/page";
 
@@ -15,11 +19,51 @@ const answer = (question: RegExp) => {
   return item.answer;
 };
 
+describe("family pricing", () => {
+  const main = renderToStaticMarkup(Pricing()).split("<main")[1].split("</main>")[0];
+  const page = main.replace(/<[^>]+>/g, " ").replace(/&#x27;|&apos;/g, "'").replace(/\s+/g, " ");
+  const summaries = [llmsTxt().split("## Pricing\n")[1].split("## Pages")[0], pricingMarkdown()];
+
+  it("shows regular monthly totals and keeps the referral terms separate", () => {
+    for (const text of [page, ...summaries]) {
+      expect(text).toMatch(/before discounts/i);
+      expect(text).toMatch(/1 child (?:costs )?CAD 79\.99/);
+      expect(text).toMatch(/2 children (?:cost )?CAD 139\.98/);
+      expect(text).toMatch(/3 children (?:cost )?CAD 199\.97/);
+      expect(text).toContain("CAD 59.99");
+    }
+    expect(page).toContain("After their first successful payment");
+    expect(page).toContain("Separate referrals give separate discounted months");
+    expect(main).toContain('href="/terms#referrals"');
+  });
+
+  it("answers the two-child budget question with the regular total across buying guides", () => {
+    const guide = renderToStaticMarkup(KumonGuide());
+    for (const text of [page, guide.replace(/<[^>]+>/g, " "), ...summaries]) {
+      expect(text).toMatch(/two children.*under CAD 150 a month in BC\?\s+[^?]*CAD 139\.98 a month.*delivery/i);
+    }
+    expect(main).toContain('id="two-children"');
+  });
+
+  it("keeps the original charge date for siblings and qualifies the reminder", () => {
+    const faq = [answer(/separate free month/), answer(/card/)].join(" ");
+    for (const text of [page, faq, ...summaries]) {
+      expect(text).toMatch(/first workbook arrives at your home and lasts 30 days/);
+      expect(text).toMatch(/14 days after.*both children.*16 (?:free )?days left/i);
+      expect(text).toMatch(/regular total due on day 30 is CAD 139\.98 for both children before discounts/i);
+      expect(text).toMatch(/does not start a new free month/i);
+      expect(text).toMatch(/after the free month.*immediately/i);
+      expect(text).toMatch(/at least 7 (?:free )?days left.*7 days before the first charge/i);
+    }
+  });
+});
+
 describe("the FAQ describes the online math assessment", () => {
   it("states the sibling price and what each child receives", () => {
     const a = answer(/sibling discount/);
     expect(a).toMatch(/first child is CAD 79\.99 a month/);
     expect(a).toMatch(/additional child is CAD 59\.99 a month/);
+    expect(a).toMatch(/Before discounts.*CAD 139\.98 a month for two children.*CAD 199\.97 for three/);
     expect(a).toMatch(/own assessment/);
     expect(a).toMatch(/own progress report/);
   });
@@ -140,6 +184,20 @@ describe("page metadata", () => {
   });
 });
 
+it("puts grade and country eligibility by the first assessment action", () => {
+  const guide = renderToStaticMarkup(Assessment()).split("<main")[1].split('href="/start"')[0];
+  const hero = renderToStaticMarkup(Hero()).split('class="ctas"')[1].split("</div>")[0];
+  for (const entry of [hero, guide]) {
+    expect(entry).toMatch(/Grades 3 to 12.*Canada and the United States/);
+  }
+});
+
+it("connects the tutoring decision to a second independent try and a teacher follow-up", () => {
+  expect(renderToStaticMarkup(TutorGuide())).toContain('href="/math-assessment#example"');
+  const example = renderToStaticMarkup(Assessment()).split('id="example"')[1].split("</section>")[0];
+  expect(example).toMatch(/before.*tutoring.*8 \+ 6.*10 \+ 4.*teacher/i);
+});
+
 it("separates assessment availability from plan eligibility", () => {
   const page = renderToStaticMarkup(Assessment()).split('<main')[1];
   const text = page.replace(/<[^>]+>/g, " ").replace(/&#x27;|&apos;/g, "'").replace(/\s+/g, " ");
@@ -176,4 +234,15 @@ it.each([undefined, "off", "test-only", "on"])("explains the public assessment f
     vi.unstubAllEnvs();
     vi.resetModules();
   }
+});
+
+it("helps parents compare four needs and inspect a sample before the provider list", () => {
+  const html = renderToStaticMarkup(KumonGuide());
+  expect(html).toContain('id="private-tutors"');
+  const intro = html.split('id="private-tutors"')[0];
+  for (const text of ["Someone to explain a step", "Free practice at home", "A few weeks on one topic",
+    "with no commute", "CAD 79.99", "CAD 139.98", "fictional Grade 3 student", "Canada and the United States"]) {
+    expect(intro).toContain(text);
+  }
+  for (const url of ["/pricing#two-children", "/sample-report", "/math-assessment"]) expect(intro).toContain(`href="${url}"`);
 });

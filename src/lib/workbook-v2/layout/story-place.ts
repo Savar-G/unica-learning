@@ -16,6 +16,7 @@ export const STORY_EXAMPLE_THREE_ROWS = "example-book-stories-1x3";
 export const POLYNOMIAL_TRIPLE_STORY_EXAMPLE = "example-book-polynomial-stories-1x3";
 export const POLYNOMIAL_TRIPLE_STORY_TEMPLATE = "book-polynomial-stories-1x3";
 export const FRACTION_STORY_TEMPLATE = "fraction-stories-1x3";
+export const WIDE_ANSWER_STORY_TEMPLATE = "stories-1x3-wide-answer";
 export const NARROW_ANSWER_STORY_TEMPLATE = "stories-narrow-answer-1x3";
 export const BOOK_STORY_TEMPLATE = "book-stories-1x3";
 export const BOOK_FRACTION_STORY_TEMPLATE = "book-fraction-stories-1x3";
@@ -50,9 +51,11 @@ export function storiesTemplate(id: string): PageTemplate<StoryPlace> {
   const h = id === POLYNOMIAL_TRIPLE_STORY_EXAMPLE ? PRINT_RULES.answer.minHeight : standardHeight;
   const lift = id === STORY_EXAMPLE_THREE_ROWS ? standardHeight - PRINT_RULES.answer.minHeight : 0;
   const wideUnit = id === NARROW_ANSWER_STORY_TEMPLATE;
-  const w = polynomial ? 24 * PRINT_RULES.answer.perCharacter + PRINT_RULES.answer.extra :
-    polynomialTriple ? 10 * PRINT_RULES.answer.perCharacter + PRINT_RULES.answer.extra :
-      wideUnit ? PRINT_RULES.answer.minWidth : standardWidth;
+  const { extra, perCharacter, minWidth } = PRINT_RULES.answer;
+  const w = polynomial ? 24 * perCharacter + extra :
+    polynomialTriple ? 10 * perCharacter + extra :
+      id === WIDE_ANSWER_STORY_TEMPLATE ? extra + 5 * perCharacter :
+        wideUnit ? minWidth : standardWidth;
   const workGap = wideUnit ? 1 : 4;
   const top = hasExample ? PRINT_RULES.example.top + PRINT_RULES.example.h + PRINT_RULES.frame.gap
     : polynomial ? 94 : STORIES.top;
@@ -81,7 +84,6 @@ export function storiesTemplate(id: string): PageTemplate<StoryPlace> {
       answer, reach,
     };
   };
-  const { extra, perCharacter } = PRINT_RULES.answer;
   const side = (s: Side) => ({ frame: frame(s), places: Array.from({ length: rowCount }, (_, i) => place(s, i)),
     ...(hasExample && { example: exampleBox(s) }) });
   const characters = Math.floor((w - extra + 1e-6) / perCharacter);
