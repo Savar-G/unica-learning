@@ -29,7 +29,9 @@ export function fitStoryRows(pages: readonly PageModel[], flows: readonly Placed
   const extensions = new Map<PageModel, Map<string, number>>();
   for (const { page, region, ink, pieces } of flows) {
     if (!region.item || !usesMeasuredStoryFlow(page)) continue;
-    const used = Math.max(...pieces.map(({ drawn }) => drawn.start.y + drawn.natural.below)) - ink.rect.y;
+    const descent = Math.max(...pieces.map(({ drawn }) => drawn.start.y + drawn.natural.below)) - ink.rect.y;
+    // External (Quartz at 300 dpi): glyphs can paint below their measured descent.
+    const used = descent + (page.measuredStoryLayout ? 0.6 : 0);
     if (used <= ink.rect.h + EPSILON || used > PRINT_RULES.story.flow.h + EPSILON) continue;
     const rows = extensions.get(page) ?? new Map<string, number>();
     rows.set(region.item, used - ink.rect.h);

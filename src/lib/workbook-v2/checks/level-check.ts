@@ -155,7 +155,7 @@ function panelProblems(page: PageModel, template: PageTemplate, method: string |
   const [panel] = panels;
   if (!panel || !example) return [];
   if (!sameRect(panel.rect, example)) return problem(`is at ${show(panel.rect)}, and the template "${template.id}" puts it at ${show(example)}`);
-  const all = exampleInk(example, worked ?? null, method ?? undefined, authoredExample);
+  const all = exampleInk(example, worked ?? null, method ?? undefined, authoredExample, template.fullEqualsClearance);
   const wanted = all.slice(0, 2);
   const inPlace = panel.ink.length >= wanted.length && wanted.every((want, i) => panel.ink[i].kind === want.kind && sameRect(panel.ink[i].rect, want.rect));
   if (!inPlace) return problem(`does not print its border and its label where the template "${template.id}" puts them`);
@@ -199,14 +199,14 @@ function carryProblems(page: PageModel, places: readonly ItemPlace[], worked?: W
   return stray ? [{ slot: "carry", message: `the carry place at ${show(stray.rect)} is over the tens of no stack of the page` }] : [];
 }
 
-export function placeProblems(page: PageModel, template: PageTemplate, onPage: readonly BookItem[], note: SnapshotNote | null = null, method: string | null = null, worked?: Worked | null, authoredExample?: AuthoredExample, trueMinus = false): { slot: string; message: string }[] {
+export function placeProblems(page: PageModel, template: PageTemplate, onPage: readonly BookItem[], note: SnapshotNote | null = null, method: string | null = null, worked?: Worked | null, authoredExample?: AuthoredExample, trueMinus = false, forceFold = false): { slot: string; message: string }[] {
   const laid = sidePlaces(template, page.side, onPage.length, note, onPage.map((item) => item.face));
   if (typeof laid.note === "string") return [{ slot: "note", message: `the note has no room: ${laid.note}` }];
   const { places } = laid;
   const at = (name: string) => `${page.id}/${name}`;
   const used = places.slice(0, onPage.length);
   const rails = bookEquationRails(used, onPage);
-  const folds = bookEquationFolds(used, onPage, rails);
+  const folds = bookEquationFolds(used, onPage, rails, forceFold);
   const finalColumn = guidedFinalColumn(used, onPage);
   const bookColumn = bookGuidedColumn(used, onPage);
   return [...panelProblems(page, template, method, worked, authoredExample, trueMinus), ...noteProblems(page, laid.note, note), ...carryProblems(page, used, worked), ...onPage.flatMap((item, i) => {
@@ -257,9 +257,9 @@ function pageOrder(sheets: readonly CheckedSheet[], pages: readonly PageModel[],
     if (page.template !== template.id) tell("page-template", pagePlace(page), `page ${i + 1} of the book prints the template "${page.template}", and the plan has the template "${template.id}" for the ${plan.side} of "${plan.sheet.id}"`);
     else {
       const onPage = items.filter((item) => item.sheetId === page.sheetId && item.side === page.side && item.id.startsWith(`${page.id}/`));
-      const { note, method, authoredExample } = plan.sheet[plan.side];
+      const { note, method, authoredExample, answerLine } = plan.sheet[plan.side];
       const worked = template.sides[plan.side].example && !authoredExample ? workedExample(plan.sheet, plan.side, onPage) : null;
-      for (const { slot, message } of placeProblems(page, template, onPage, note ?? null, method ?? null, worked, authoredExample, mathSymbols === "true-minus")) tell("page-template", pagePlace(page, slot), message);
+      for (const { slot, message } of placeProblems(page, template, onPage, note ?? null, method ?? null, worked, authoredExample, mathSymbols === "true-minus", answerLine === "folded")) tell("page-template", pagePlace(page, slot), message);
     }
     const log = timeLogOf(page);
     const starts = plan.side === "front" && plan.startsDay;

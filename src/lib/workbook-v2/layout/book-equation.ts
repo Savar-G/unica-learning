@@ -6,7 +6,7 @@ import { REFERENCE_LABEL_GAP } from "./reference-label-gap";
 type EquationItem = Pick<BookItem, "face" | "answer" | "number">;
 export const bookLinePlace = (place: ItemPlace): place is TokenPlace & { run: "book" | "book-work" } => "run" in place && (place.run === "book" || place.run === "book-work");
 
-function wordsOf({ face, answer }: EquationItem, working: boolean): string[] | null {
+function wordsOf({ face, answer }: EquationItem, working: boolean, joinLeadingMinus = false): string[] | null {
   if (face.kind !== "equation") return null;
   const blank = face.tokens.at(-1);
   const prompt = face.tokens.slice(0, -1);
@@ -15,7 +15,11 @@ function wordsOf({ face, answer }: EquationItem, working: boolean): string[] | n
     (token.notation.kind === "frac" || token.notation.kind === "mixed" || token.notation.kind === "num"))) return null;
   const parts = prompt.map(token => working ? faceTokenText(token).replaceAll("⁄", "/") : faceTokenText(token));
   const lex = parts.join("").match(/\d+|[×÷+=−-]/g);
-  return lex?.join("") === parts.join("").replaceAll(" ", "") ? lex : parts;
+  if (lex?.join("") !== parts.join("").replaceAll(" ", "")) return parts;
+  if (joinLeadingMinus && /^[−-]$/.test(lex[0] ?? "") && /^\d+$/.test(lex[1] ?? "")) {
+    return [lex[0] + lex[1], ...lex.slice(2)];
+  }
+  return lex;
 }
 
 const textWidth = (place: TokenPlace, text: string): number =>
@@ -36,7 +40,7 @@ export function bookEquationRails(places: readonly ItemPlace[], items: readonly 
   for (const [i, item] of items.entries()) {
     const place = places[i];
     if (!place || !bookLinePlace(place)) continue;
-    const words = wordsOf(item, place.run === "book-work");
+    const words = wordsOf(item, place.run === "book-work", place.fullEqualsClearance);
     if (!words?.length) continue;
     if (place.run === "book-work") {
       const area = place.forms[0].at(-1)?.area;
@@ -61,13 +65,13 @@ function workingWidth(item: EquationItem): number {
   return Math.max(minWidth, extra + perCharacter * (item.answer.parts[0]?.value.length ?? 0));
 }
 
-export function bookEquationFolds(places: readonly ItemPlace[], items: readonly EquationItem[], rails: ReadonlyMap<number, number>): ReadonlySet<number> {
+export function bookEquationFolds(places: readonly ItemPlace[], items: readonly EquationItem[], rails: ReadonlyMap<number, number>, force = false): ReadonlySet<number> {
   const folded = new Set<number>();
   for (const [i, item] of items.entries()) {
     const place = places[i];
-    if (!place || !bookLinePlace(place) || !place.fullEqualsClearance || place.run !== "book-work") continue;
+    if (!place || !bookLinePlace(place) || (!place.fullEqualsClearance && !force) || place.run !== "book-work") continue;
     const left = rails.get(place.slot.x);
-    if (left !== undefined && bookEquationOf(place, item, left)?.folded) folded.add(place.slot.x);
+    if (left !== undefined && (force || bookEquationOf(place, item, left)?.folded)) folded.add(place.slot.x);
   }
   return folded;
 }
@@ -106,7 +110,7 @@ function foldedWorkingLine(place: TokenPlace, item: EquationItem, words: readonl
 
 export function bookEquationOf(place: TokenPlace, item: EquationItem, x: number, fold = false) {
   const working = place.run === "book-work";
-  const words = wordsOf(item, working), part = item.answer.parts[0];
+  const words = wordsOf(item, working, place.fullEqualsClearance), part = item.answer.parts[0];
   const area = place.forms[0].at(-1)?.area;
   if (!words?.length || !part || !working && part.kind !== "whole-number" || !area || item.answer.parts.length !== 1) return null;
   const answerWidth = !working ? area.answer.w : place.leftAnchored ? workingWidth(item) : area.answer.x + area.answer.w - x;
@@ -114,7 +118,7 @@ export function bookEquationOf(place: TokenPlace, item: EquationItem, x: number,
   const gap = worksheetAnswerGap(words.at(-1)!, place.fullEqualsClearance);
   const start = place.fixedMathCells || place.leftAnchored ? lineStart(place, item) : x - gap - width;
   const inlineEnd = start + width + (place.leftAnchored ? gap : 0);
-  const answerLeft = working && place.leftWorking ? Math.min(x, inlineEnd) : x;
+  const answerLeft = working && place.leftWorking && !place.fullEqualsClearance ? Math.min(x, inlineEnd) : x;
   const answer = { ...area.answer, x: fold ? x : answerLeft, w: answerWidth };
   if (working && fold) return foldedWorkingLine(place, item, words, answer, part.name);
   const reach = { x: answerLeft - WORKSHEET_MATH_GAP, y: answer.y - 3.5, w: answer.w + 2 * WORKSHEET_MATH_GAP, h: answer.h + 7 };

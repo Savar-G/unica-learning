@@ -27,9 +27,9 @@ export function checkCompactEquationPrint(template: string, number: number, labe
   if (leftAnchored && mark && !matchesEquationLabelGap(mark.rect, question.ink[0]?.rect.x ?? Infinity)) {
     tell(`question ${number} must start ${REFERENCE_LABEL_GAP.equation} points after its label`);
   }
-  const boxInColumn = leftAnchored && !isLeftWorkingMath(template);
   const axis = answer && answer.y + answer.h / 2 + WORKSHEET_MATH_ROW_BASELINE;
   const folded = (isWorkingMath(template) || template === WORKING_MIXED) && question.ink.some(ink => axis !== undefined && !near(worksheetMathBaseline(ink.rect), axis));
+  const boxInColumn = leftAnchored && (!isLeftWorkingMath(template) || fullEqualsClearance && !folded);
   const legacyMixed = answer && template === MIXED_DIVISION_TEMPLATE && near(right(question.rect) + WORKSHEET_MATH_GAP, answer.x);
   if (!answer || (!legacyMixed && (last?.kind !== "text" || (!folded && !boxInColumn && !near(right(question.rect), right(last.rect))) ||
       (boxInColumn ? right(last.rect) + worksheetAnswerGap(last.text, fullEqualsClearance) > answer.x + EPSILON
@@ -45,4 +45,8 @@ export function checkCompactEquationPrint(template: string, number: number, labe
   } else if (axis !== undefined && question.ink.some(ink => !near(worksheetMathBaseline(ink.rect), axis))) {
     tell("question " + number + " must keep its compact equation on one baseline");
   }
+}
+
+export function inlineAnswerColumnAligned(leftEdges: readonly number[]): boolean {
+  return leftEdges.length < 2 || Math.max(...leftEdges) - Math.min(...leftEdges) <= EPSILON;
 }

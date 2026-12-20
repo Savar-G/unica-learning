@@ -163,8 +163,8 @@
     )
     let measurement-unit = (value, unit) => (
       keep-units and unit != none and unit.kind == "word"
-        and unit.pieces.join().match(regex("^(?:L|kg|m|cm|°[CF])[.,;!?]?$")) != none
-        and (value.kind == "math" or value.pieces.join().match(regex("[0-9]$")) != none)
+        and unit.pieces.join().match(regex("^(?:L|kg|km|m|cm|°[CF]|(?:hour|minute|second|day|week|point|star|book|can|ticket|lesson|round|cycle|batch|floor|metre|meter|litre|liter)s?)[.,;!?]?$")) != none
+        and (value.kind == "math" or value.pieces.join().match(regex("(?:[0-9]$|^x$)")) != none)
     )
     let draw-token(token) = {
       if token.at("notation", default: none) != none { drawn-math(token.notation, false, true) }

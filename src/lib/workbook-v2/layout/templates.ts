@@ -146,7 +146,7 @@ export function placesForPage(template: PageTemplate, side: Side, count: number,
 
 export function sidePlaces(template: PageTemplate, side: Side, count: number, note?: NotePlace, faces: readonly Face[] = []): SidePlaces {
   const base = template.id === WORKING_MIXED && faces.length
-    ? mixedWorkingPlaces(template.sides[side].places, faces) : basePlaces(template, side, count);
+    ? mixedWorkingPlaces(template.sides[side].places, faces) : basePlaces(template, side, count, faces);
   const shaped = isBookFractionTemplate(template.id) ? base.map((place, i): ItemPlace => {
     const terms = faces[i] && rewriteTerms(faces[i]);
     return terms ? { slot: place.slot, label: place.label, question: place.slot, rewrite: terms.length === 2 ? "pair" : "stack", pairedOnLine: true } : place;
@@ -197,14 +197,16 @@ const overlapsRect = (a: Rect, b: Rect) => a.x < b.x + b.w - 1e-6 && b.x < a.x +
 const bottom = (r: Rect) => r.y + r.h;
 const areasOf = (p: ItemPlace): AnswerArea[] => ("forms" in p ? p.forms.flat().flatMap((c) => (c.area ? [c.area] : [])) : "fields" in p ? p.fields.map((f) => f.area) : "above" in p ? p.above.flatMap((c) => (c.area ? [c.area] : [])) : []);
 
-function basePlaces(template: PageTemplate, side: Side, count: number): readonly ItemPlace[] {
+function basePlaces(template: PageTemplate, side: Side, count: number, faces: readonly Face[]): readonly ItemPlace[] {
   const { places } = template.sides[side];
   if (count > 0 && isBookFractionTemplate(template.id)) {
     const end = template.id === LEVEL_FIVE_DENSE_GUIDED_EXAMPLE ? 726 : undefined;
     return guidedFractionSlots(side, count, places[0].slot.y, true, isCompactBookFraction(template.id), end);
   }
+  if (count > 0 && isStoryPairTemplate(template.id) && (count < places.length || template.fullEqualsClearance && faces.length)) {
+    return storyPairPlaces(side, count, template.id, template.fullEqualsClearance ? faces : []);
+  }
   if (count > 0 && count < places.length) {
-    if (isStoryPairTemplate(template.id)) return storyPairPlaces(side, count, template.id);
     if (isSystemTemplate(template.id)) return systemPlaces(side, count, places[0].slot.y, template.id !== WORKED_SYSTEMS);
     if (isFullWidthMath(template.id)) return fullWidthMathPlaces(side, count, undefined, template.id === FULL_WIDTH_WIDE_ANSWER);
     if (template.id === ALGEBRA_BRACKETS_TEMPLATE) return algebraBracketPlaces(side, count);

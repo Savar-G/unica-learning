@@ -2,7 +2,7 @@ import { readPinnedQuestions, type PinnedQuestion } from "../build/pinned-questi
 import { PRACTICE_RULES, type PracticeRule } from "../checks/practice-quality";
 import { practicePool } from "./practice-pool";
 import { readAuthoredExample, type AuthoredExample } from "./authored-example";
-import { CHECKED_LINEAR_EXAMPLE, CONTENT_WIDTH, DIVISION_REVIEW, MIXED_DIVISION_TEMPLATE, MIXED_REVIEW_TEMPLATES, MIXED_REWRITE_TEMPLATE, PRINT_RULES, isCheckedLinear, isMixedReview, supplementalPreviewId, type Side } from "../contract";
+import { CHECKED_LINEAR_EXAMPLE, CONTENT_WIDTH, DIVISION_REVIEW, MIXED_DIVISION_TEMPLATE, MIXED_REVIEW_TEMPLATES, MIXED_REWRITE_TEMPLATE, PRINT_RULES, isCheckedLinear, isMixedReview, isWorkingMath, supplementalPreviewId, type Side } from "../contract";
 import { canonicalJson, sha256 } from "../hash";
 import { deepFrozen, ownCopy } from "../layout/copies";
 import { assignedFractionSlots, fractionRowPlaces } from "../layout/authored-fraction-slots";
@@ -36,7 +36,7 @@ export type PairSign = (typeof PAIR_SIGNS)[number];
 export const PAIR_SIGNS = ["+", "×"] as const;
 export interface SnapshotNote { text: string; afterRow?: number; pair?: readonly [PairStack, PairStack] }
 export interface ExampleSource { sheetId: string; side: Side; supplementalFaceId?: string }
-export interface SnapshotSide { fixedPractice?: Readonly<Record<string, readonly PinnedQuestion[]>>; exampleSource?: ExampleSource; authoredExample?: AuthoredExample; instruction: string; template: PageTemplate; rows: SnapshotRow[]; rowOrder?: "authored"; variedPractice?: true | "all-pairs"; mathSymbols?: "true-minus"; rowFit?: "balanced"; proofOnly?: true; note?: SnapshotNote; method?: string }
+export interface SnapshotSide { fixedPractice?: Readonly<Record<string, readonly PinnedQuestion[]>>; exampleSource?: ExampleSource; authoredExample?: AuthoredExample; instruction: string; template: PageTemplate; rows: SnapshotRow[]; rowOrder?: "authored"; variedPractice?: true | "all-pairs"; mathSymbols?: "true-minus"; rowFit?: "balanced"; answerLine?: "folded"; proofOnly?: true; note?: SnapshotNote; method?: string }
 export interface SnapshotTopic { id: string; code: string; title: string; buildsOn?: readonly string[]; test?: readonly TestRow[]; tested?: boolean }
 export interface SnapshotGroup { keyTopic: number }
 export interface SupplementalFace { id: string; side: SnapshotSide }
@@ -217,7 +217,7 @@ export function readExampleSource(r: FieldReader, place: string, raw: unknown): 
 }
 
 export const SIDE_FIELDS = ["instruction", "template", "rows"] as const;
-export const SIDE_OPTIONAL = ["rowOrder", "rowFit", "note", "method", "exampleSource", "authoredExample", "variedPractice", "mathSymbols", "fixedPractice"] as const;
+export const SIDE_OPTIONAL = ["rowOrder", "rowFit", "note", "method", "exampleSource", "authoredExample", "variedPractice", "mathSymbols", "fixedPractice", "answerLine"] as const;
 export const SEALED_SIDE_FIELDS = ["proofOnly", "presentationRecipeId"] as const;
 
 function readSide(r: FieldReader, sheet: string, side: Side, raw: unknown, libraries: Libraries): SnapshotSide | null {
@@ -248,6 +248,10 @@ function readSide(r: FieldReader, sheet: string, side: Side, raw: unknown, libra
   const templateId = sealedProofSides && proofOnly && fields.template === "book-lcm-rewrite-1x8"
     ? MIXED_REWRITE_TEMPLATE : fields.template;
   const template = typeof templateId === "string" ? templates.get(templateId) : undefined;
+  const answerLine = fields.answerLine === "folded" ? "folded" : undefined;
+  if (Object.hasOwn(fields, "answerLine") && (!answerLine || !template || !isWorkingMath(template.id))) {
+    r.problem(place, 'answerLine must be "folded" on a working-maths template');
+  }
   if (template?.id === MIXED_DIVISION_TEMPLATE && (side !== "back" || !rowOrder || !rowFit)) {
     r.problem(place, "the mixed division template needs a back with authored, balanced rows");
   }
@@ -280,7 +284,7 @@ function readSide(r: FieldReader, sheet: string, side: Side, raw: unknown, libra
   if (authoredExample && panel) {
     if (authoredExample.solving && !authoredSolvingFits(authoredExample, panel)) {
       r.problem(place, "the solving steps do not fit in the Solution panel");
-    } else if (!authoredExample.solving && !authoredEquationFits(authoredExample.equation, panel)) {
+    } else if (!authoredExample.solving && (authoredExample.separateEquations ? authoredExample.equation.split(", ") : [authoredExample.equation]).some(equation => !authoredEquationFits(equation, panel))) {
       r.problem(place, "the authored equation is too wide for the Solution panel");
     }
   }
@@ -305,7 +309,7 @@ function readSide(r: FieldReader, sheet: string, side: Side, raw: unknown, libra
   if (note && !note.pair && template && noteLines(note.text, noteRoom(template, side)) > NOTE_LINES) r.problem(`${place}, note`, `the words take more than ${NOTE_LINES} lines of the note panel of the template "${template.id}"`);
   if (note?.pair && template && noteLines(note.text, noteRoom(template, side)) > 1) r.problem(`${place}, note`, `the words of a note with a worked pair must fit on one line of the note panel of the template "${template.id}"`);
   return instruction !== null && template && note !== null && method !== null
-    ? { instruction, template, rows, ...(exampleSource && { exampleSource }), ...(authoredExample && { authoredExample }), ...(rowOrder && { rowOrder }), ...(variedPractice && { variedPractice }), ...(fixedPractice && { fixedPractice }), ...(mathSymbols && { mathSymbols }), ...(rowFit && { rowFit }), ...(proofOnly && { proofOnly }), ...(note && { note }), ...(method && { method }) }
+    ? { instruction, template, rows, ...(exampleSource && { exampleSource }), ...(authoredExample && { authoredExample }), ...(rowOrder && { rowOrder }), ...(variedPractice && { variedPractice }), ...(fixedPractice && { fixedPractice }), ...(mathSymbols && { mathSymbols }), ...(rowFit && { rowFit }), ...(answerLine && { answerLine }), ...(proofOnly && { proofOnly }), ...(note && { note }), ...(method && { method }) }
     : null;
 }
 

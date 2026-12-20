@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { LEVEL_7_PAGE_LAYOUT } from "../build/book-input";
 import { planBook } from "../build/build-book";
-import { checkLayout } from "../checks/layout-check";
+import { checkLayout, wrappedUnits } from "../checks/layout-check";
 import { bottom } from "../checks/rects";
 import { placeTexts } from "../checks/texts";
 import { mathToken, wordToken, type PageModel } from "../contract";
@@ -60,12 +60,12 @@ it.skipIf(skipTypstTests())("wraps measurements as a pair while retaining separa
   const { pages } = storyPlan();
   const renderer = await openRenderer(testAssets());
   const [page] = pages;
-  const measurement = (source: PageModel, widths: readonly number[] = []): PageModel => ({
+  const measurement = (source: PageModel, units: string[], widths: readonly number[] = []): PageModel => ({
     ...source,
     regions: source.regions.map(region => {
       if (region.role !== "question") return region;
       const i = Number(region.id.at(-1)) - 1;
-      const unit = ["cm", "kg.", "L"][i];
+      const unit = units[i];
       const tokens = [wordToken("Measure"), mathToken("11"), wordToken(unit)];
       return { ...region, ink: region.ink.map(mark => mark.kind === "flow"
         ? { ...mark, rect: { ...mark.rect, w: widths[i] ?? mark.rect.w }, tokens }
@@ -77,16 +77,24 @@ it.skipIf(skipTypstTests())("wraps measurements as a pair while retaining separa
     expect(placed.problems).toEqual([]);
     return placed.flows.filter(flow => flow.region.role === "question");
   };
-  const wide = await drawFlows(measurement(page));
-  const widths = wide.map(({ pieces }) => (pieces[1].drawn.end.x + pieces[2].drawn.end.x) / 2 - pieces[0].drawn.start.x);
   const { measuredStoryLayout, ...legacy } = page;
   expect(measuredStoryLayout).toBe(true);
-  const split = await drawFlows(measurement(legacy, widths));
-  const joined = await drawFlows(measurement(page, widths));
-  for (const { pieces: [, value, unit] } of split) expect(unit.drawn.start.y).toBeGreaterThan(value.drawn.start.y);
-  for (const { pieces: [word, value, unit] } of joined) {
-    expect(value.text).toBe("11");
-    expect(value.drawn.start.y).toBeGreaterThan(word.drawn.start.y);
-    expect(unit.drawn.start.y).toBeCloseTo(value.drawn.start.y, 3);
+  for (const units of [["cm", "kg.", "L"], ["hours", "points", "books"]]) {
+    const wide = await drawFlows(measurement(page, units));
+    const widths = wide.map(({ pieces }) => (pieces[1].drawn.end.x + pieces[2].drawn.end.x) / 2 - pieces[0].drawn.start.x);
+    const split = await drawFlows(measurement(legacy, units, widths));
+    const joined = await drawFlows(measurement(page, units, widths));
+    for (const flow of split) {
+      const [, value, unit] = flow.pieces;
+      expect(unit.drawn.start.y).toBeGreaterThan(value.drawn.start.y);
+      expect(wrappedUnits({ ...flow, page })).toEqual([`11 ${unit.text} must stay on one line`]);
+    }
+    for (const flow of joined) {
+      const [word, value, unit] = flow.pieces;
+      expect(value.text).toBe("11");
+      expect(value.drawn.start.y).toBeGreaterThan(word.drawn.start.y);
+      expect(unit.drawn.start.y).toBeCloseTo(value.drawn.start.y, 3);
+      expect(wrappedUnits(flow)).toEqual([]);
+    }
   }
 });

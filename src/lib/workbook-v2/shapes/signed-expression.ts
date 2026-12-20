@@ -115,6 +115,21 @@ function work(term: Term, steps?: Step[]): Fraction {
   return result;
 }
 
+export function exceedsCubeBase(expression: string, maximum: number): boolean {
+  const tree = parse(expression);
+  function exceeds(term: Term): boolean {
+    if (term.kind === "opposite") return exceeds(term.child);
+    if (term.kind === "operation") return exceeds(term.left) || exceeds(term.right);
+    if (term.kind !== "power") return false;
+    if (term.exponent === 3) {
+      const base = work(term.base);
+      if (Math.abs(base.top) > maximum * base.bottom) return true;
+    }
+    return exceeds(term.base);
+  }
+  return tree !== null && exceeds(tree);
+}
+
 export function evaluateSignedExpression(expression: string, steps?: Step[], storyOperands = false): Fraction | null {
   const tree = parse(expression, storyOperands);
   if (!tree) return null;

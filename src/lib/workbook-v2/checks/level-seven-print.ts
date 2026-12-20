@@ -2,6 +2,8 @@ import type { PinnedQuestion } from "../build/pinned-questions";
 import { practicePrompt } from "./practice-quality";
 import { printProblems, type PrintRule } from "./number-repeats";
 import type { Answer, Face } from "../contract";
+import { exceedsCubeBase } from "../shapes/signed-expression";
+import { normalizeSubstitutionPrompt, substitutedExpression } from "../shapes/substitution-prompt";
 import type { Shape } from "../shapes";
 
 interface PinnedSide { rows: readonly { id: string; shape: Shape }[]; fixedPractice?: Readonly<Record<string, readonly PinnedQuestion[]>> }
@@ -39,12 +41,22 @@ export function levelSevenPrintProblems(sheets: Iterable<PinnedSheet>): string[]
           const location = `Sheet "${sheet.id}", ${sideName} side, ${region} question ${i + 1}`;
           const story = face.kind === "story";
           const reducing = row.shape.id.startsWith("frac.reduce") || row.shape.id.startsWith("frac.equiv");
-          for (const finding of printProblems(practicePrompt(face), { reducing: reducing || story })) {
+          const prompt = practicePrompt(face);
+          for (const finding of printProblems(prompt, { reducing: reducing || story })) {
             if (LEVEL_SEVEN_PRINT_RULES.includes(finding.rule)) {
               problems.push(`${location}: ${finding.rule} (${finding.detail})`);
             }
           }
+          if (row.shape.id === "alg.substitute-exact") {
+            const expression = substitutedExpression(normalizeSubstitutionPrompt(prompt).replace(/\s*=\s*$/, ""));
+            if (expression && exceedsCubeBase(expression, 10)) problems.push(`${location}: cube-base-limit (${prompt})`);
+          }
+          const linkedEquations = row.shape.id === "calc.linked-pair" && face.kind === "fields" &&
+            face.rows.every(({ label }) => label.includes("="));
           for (const part of answer.parts) {
+            if ((part.name === "x" || linkedEquations) && [...part.value.matchAll(/[/⁄∕]\s*(\d+)/g)].some(([, bottom]) => Number(bottom) > 12)) {
+              problems.push(`${location}: equation-solution-denominator (${part.value})`);
+            }
             if (hasLargeDenominatorPrime(part.value)) {
               problems.push(`${location}: answer-denominator-prime-factor (${part.value})`);
             }

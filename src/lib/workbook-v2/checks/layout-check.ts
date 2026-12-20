@@ -11,7 +11,7 @@ import { checkPdf } from "./pdf";
 import { checkPlaces } from "./place-value";
 import { checkPositions } from "./positions";
 import { renderingProblems } from "./rendering";
-import { placeTexts } from "./texts";
+import { placeTexts, type PlacedFlow } from "./texts";
 import { answerGapProblems } from "./compact-answer-gaps";
 import { LEVEL_SIX_EQUALS_CLEARANCE } from "../layout/worksheet-math-ink";
 
@@ -38,6 +38,19 @@ function checkPageCount(pages: readonly PageModel[], wholeBook: boolean, tell: R
   if (wholeBook && total % PAGES_A_FOLD !== 0) tell("page-count", BOOK_PLACE, `${counted}, which is not a multiple of ${PAGES_A_FOLD}`);
 }
 
+const UNIT = /^(?:L|kg|km|m|cm|°[CF]|(?:hour|minute|second|day|week|point|star|book|can|ticket|lesson|round|cycle|batch|floor|metre|meter|litre|liter)s?)[.,;!?]?$/;
+
+export function wrappedUnits({ page, region, pieces }: PlacedFlow): string[] {
+  if (!page.measuredStoryLayout || region.role !== "question") return [];
+  return pieces.flatMap((piece, i) => {
+    const value = pieces[i - 1];
+    if (!value || piece.token.kind !== "word" || !UNIT.test(piece.text) ||
+        !(value.token.kind === "math" || /(?:\d$|^x$)/.test(value.text)) ||
+        Math.abs(piece.drawn.start.y - value.drawn.start.y) < 4) return [];
+    return [`${value.text} ${piece.text} must stay on one line`];
+  });
+}
+
 export function checkLayout({ pages, items, drawn, wholeBook }: LayoutCheckInput): BookFinding[] {
   const found: BookFinding[] = [];
   const tell = finder("layout", found);
@@ -59,7 +72,11 @@ export function checkLayout({ pages, items, drawn, wholeBook }: LayoutCheckInput
     const problem = textProblem(one);
     if (problem) tell("fit", pagePlace(one.page, tailOf(one.region.id)), `the text "${one.ink.text}" of ${regionName(one.region)} ${problem}`);
   }
-  for (const flow of placed.flows) for (const problem of flowProblems(flow)) tell("fit", pagePlace(flow.page, tailOf(flow.region.id)), problem);
+  for (const flow of placed.flows) {
+    const location = pagePlace(flow.page, tailOf(flow.region.id));
+    for (const problem of flowProblems(flow)) tell("fit", location, problem);
+    for (const problem of wrappedUnits(flow)) tell("wrapped-unit", location, problem);
+  }
   for (const one of placed.maths) {
     const problem = mathProblem(one);
     if (problem) tell("fit", pagePlace(one.page, tailOf(one.region.id)), `the notation "${one.drawn.text}" of ${regionName(one.region)} ${problem}`);

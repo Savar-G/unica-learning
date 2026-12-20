@@ -1,14 +1,15 @@
-import { isFactoringGuide, PRINT_RULES, type Answer, type FieldsFace, type Region } from "../contract";
-import { modelSolutionArea, storyPairPlace, storyPairTokens } from "../layout/story-pair-working";
+import { isFactoringGuide, isLinkedCalculationsTemplate, PRINT_RULES, type Answer, type FieldsFace, type Region } from "../contract";
+import { compactLinkedPractice, modelSolutionArea, storyPairPlace, storyPairTokens } from "../layout/story-pair-working";
 import { PRINTED_ROLES } from "../type-roles";
 import type { Area } from "./face-print";
 import { sameRect } from "./rects";
 
 export function checkStoryPairPrint(
   number: number, answer: Answer, face: FieldsFace, slot: Region, label: Region, question: Region,
-  work: Region | undefined, areas: ReadonlyMap<string, Area>, tell: (problem: string) => void, template?: string,
+  work: Region | undefined, areas: ReadonlyMap<string, Area>, tell: (problem: string) => void, template?: string, fullEqualsClearance = false,
 ): void {
-  const expected = storyPairPlace(slot.rect, template);
+  const compact = fullEqualsClearance && !!template && isLinkedCalculationsTemplate(template) && compactLinkedPractice(face);
+  const expected = storyPairPlace(slot.rect, template, compact);
   const [prompt, ...captions] = question.ink;
   if (prompt?.kind !== "flow" || prompt.role !== PRINTED_ROLES.story || !sameRect(prompt.rect, expected.prompt) ||
       JSON.stringify(prompt.tokens) !== JSON.stringify(storyPairTokens(face.prompt))) {

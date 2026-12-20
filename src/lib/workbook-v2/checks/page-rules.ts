@@ -31,7 +31,7 @@ import { dayTitleSplits } from "../layout/page-frame";
 import { notationNumbers, notationText, readNotation } from "../notation";
 import { rewriteStyle, rewriteTerms, stackedRewriteNumeratorDigits } from "../layout/fraction-rewrite-place";
 import { MIXED_REWRITE_NUMERATOR_DIGITS, MIXED_REWRITE_ROWS } from "../layout/mixed-rewrite-review";
-import { checkCompactEquationPrint, foldedVariableCue } from "./compact-equation-print";
+import { checkCompactEquationPrint, foldedVariableCue, inlineAnswerColumnAligned } from "./compact-equation-print";
 import { rewritePrintProblems } from "./rewrite-print";
 
 const { spineZone, outerMargin, qrMin } = PRINT_RULES;
@@ -343,7 +343,7 @@ function checkItem(page: PageModel, item: BookItem, tell: Tell, finalColumn?: nu
     return;
   }
   if (isStoryPairTemplate(page.template) && item.face.kind === "fields" && slot && label) {
-    checkStoryPairPrint(item.number, item.answer, item.face, slot, label, question, parts.get("work"), areas, tell, page.template);
+    checkStoryPairPrint(item.number, item.answer, item.face, slot, label, question, parts.get("work"), areas, tell, page.template, page.fullEqualsClearance);
     return;
   }
   const geometry = guided && slot && label ? guidedFractionPrint(item, slot, label, question, areas, parts.get("work")?.rect ?? null, tell, finalColumn) : null;
@@ -372,6 +372,10 @@ function checkWorkingAnswerLines(page: PageModel, tell: Tell): void {
       ? [near(worksheetMathBaseline(first.rect), worksheetMathBaseline(last.rect))] : [];
   });
   if (new Set(lines).size > 1) tell("working questions must use a consistent answer line on the face");
+  if (lines.length === questions.length && lines.every(Boolean)) {
+    const edges = page.regions.filter(region => region.role === "answer").map(region => region.rect.x);
+    if (!inlineAnswerColumnAligned(edges)) tell("inline answer boxes must share one column on the face");
+  }
 }
 
 const QUESTION_ROLES: readonly RegionRole[] = ["slot", "label", "question", "answer", "reach", "work", "graph"];

@@ -12,6 +12,7 @@ export interface AuthoredExample {
   at?: Record<string, number>;
   compactPadding?: "roomy";
   numberLine?: true;
+  separateEquations?: true;
   solving?: { steps: string[]; check?: true };
 }
 
@@ -95,7 +96,7 @@ function trueEquation(equation: string, at: Readonly<Record<string, number>>): b
 
 export function readAuthoredExample(r: FieldReader, location: string, raw: unknown): AuthoredExample | null {
   const place = `${location}, authored example`;
-  const fields = r.object(place, raw, ["equation", "explanation"], ["at", "story", "compactPadding", "numberLine", "solving"]);
+  const fields = r.object(place, raw, ["equation", "explanation"], ["at", "story", "compactPadding", "numberLine", "solving", "separateEquations"]);
   if (!fields) return null;
   const equation = r.text(place, fields, "equation", 70);
   const explanation = r.text(place, fields, "explanation", 125);
@@ -136,6 +137,12 @@ export function readAuthoredExample(r: FieldReader, location: string, raw: unkno
     r.problem(place, "a number line needs a rightward addition and a leftward subtraction within 20 places");
     return null;
   }
-  return { equation, explanation, ...(solving && { solving }), ...(compactPadding && { compactPadding }), ...(story && { story }),
+  if (Object.hasOwn(fields, "separateEquations") &&
+      (fields.separateEquations !== true || story || solving || fields.numberLine ||
+        equation.includes("/") || equation.split(", ").length !== 2)) {
+    r.problem(place, "separate equations require two short written calculations");
+    return null;
+  }
+  return { equation, explanation, ...(fields.separateEquations === true && { separateEquations: true }), ...(solving && { solving }), ...(compactPadding && { compactPadding }), ...(story && { story }),
     ...(fields.numberLine === true && { numberLine: true }), ...(Object.hasOwn(fields, "at") && { at }) };
 }

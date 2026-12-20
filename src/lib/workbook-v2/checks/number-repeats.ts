@@ -339,8 +339,9 @@ export interface PrintFinding { rule: PrintRule; detail: string }
 export function printProblems(prompt: string, { likeDenominators = false, reducing = false } = {}): PrintFinding[] {
   const text = MATH(prompt);
   const out: PrintFinding[] = [];
-  if (/(?<![\d./])1(?:\s*)[a-z](?![a-z])/.test(text.replace(/^At [^,]*(?:, [a-z] = [^,]*)*, /, "")) &&
-      !/\d 1[a-z]/.test(text)) out.push({ rule: "printed-unit-coefficient", detail: text });
+  const expression = text.replace(/^At [^,]*(?:, [a-z] = [^,]*)*, /, "");
+  if (/(?<![\d./])1\s*\(/.test(expression) ||
+      (/(?<![\d./])1\s*[a-z](?![a-z])/.test(expression) && !/\d 1[a-z]/.test(expression))) out.push({ rule: "printed-unit-coefficient", detail: text });
   if (/\S\s+[.,;:!?](?=\s|$)/.test(text) || /\s[.,;:](?=\s|$)/.test(text)) out.push({ rule: "loose-punctuation", detail: text });
   if (!reducing) {
     for (const n of numbersOf(text)) {

@@ -22,6 +22,7 @@ import { referenceAlignedSheets } from "../layout/reference-label-gap";
 import { TEMPLATES } from "../layout/templates";
 import { RenderError, type Renderer, type Rendering } from "../renderer";
 import { SHAPES, type ShapeLibrary } from "../shapes";
+import type { SnapshotSide } from "../bank/snapshot";
 import { DEFAULT_INTEREST } from "../themes/types";
 import { bindSheet } from "../themes/sheets";
 import { bookExposure, historyItems, seenPhrasingIds, type BookHistory } from "./book-history";
@@ -157,6 +158,13 @@ function fixedPracticeDuplicates(sheets: readonly PlannedSheet[]): string[] {
   return findings;
 }
 
+function localizedSide(side: SnapshotSide, spellings: ReadonlyMap<string, string>): SnapshotSide {
+  const localize = (text: string) => text.replace(/\b[a-z]+\b/g, word => spellings.get(word) ?? word);
+  const example = side.authoredExample;
+  return { ...side, instruction: localize(side.instruction),
+    ...(example && { authoredExample: { ...example, explanation: localize(example.explanation) } }) };
+}
+
 export function planBook(input: BuildInput, shapes: ShapeLibrary = SHAPES, templates: TemplateLibrary = TEMPLATES, { sealedProofSides = false }: Pick<SnapshotOptions, "sealedProofSides"> = {}): BookPlan | Stopped {
   const stop = (problems: string[]) => ({ ok: false as const, problems });
   const bank = validateSnapshot(input.snapshot, shapes, templates, { sealedProofSides });
@@ -176,6 +184,12 @@ export function planBook(input: BuildInput, shapes: ShapeLibrary = SHAPES, templ
   }
 
   const { stories } = bank.snapshot;
+  const sourceSpelling = stories?.packs.get(stories.defaultRegion)?.spelling ?? {};
+  const targetSpelling = book.stories && stories?.packs.get(book.stories.region)?.spelling;
+  const spellings = new Map(Object.entries(sourceSpelling).flatMap(([key, word]) => {
+    const local = targetSpelling && targetSpelling[key];
+    return local && local !== word ? [[word, local] as const] : [];
+  }));
   const { history } = book;
   const seen = seenPhrasingIds(history);
   const exposure = history && bookExposure(history);
@@ -184,7 +198,10 @@ export function planBook(input: BuildInput, shapes: ShapeLibrary = SHAPES, templ
   for (const s of book.sheets) {
     const fixed = Boolean(s.sheet.front.fixedPractice);
     const choice = book.stories && fixed ? { ...book.stories, interest: DEFAULT_INTEREST } : book.stories;
-    const sheet = stories && choice ? bindSheet(s.sheet, stories, choice, fixed ? [] : seen) : s.sheet;
+    const bound = stories && choice ? bindSheet(s.sheet, stories, choice, fixed ? [] : seen) : s.sheet;
+    const sheet = levelSeven && spellings.size
+      ? { ...bound, front: localizedSide(bound.front, spellings), back: localizedSide(bound.back, spellings) }
+      : bound;
     for (const side of ["front", "back"] as const) {
       if (sheet[side].proofOnly && !fixed && !s.pins?.[side]) return stop([`Sheet "${sheet.id}", ${side}: the proof-only side needs its exact pins.`]);
     }

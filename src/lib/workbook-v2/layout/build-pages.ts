@@ -338,7 +338,7 @@ function around(ink: readonly Ink[]): Rect {
 }
 
 function buildPage({ sheet, levelName, attempt, qr, items, startsDay = false, printedFrontPage }: PlannedSheet, side: Side): PageModel | PageFailure {
-  const { template, instruction, note, method, rowFit, authoredExample } = sheet[side];
+  const { template, instruction, note, method, rowFit, authoredExample, answerLine } = sheet[side];
   const divisionReview = isDivisionReviewTemplate(template.id);
   const mixedBack = template.id === MIXED_DIVISION_TEMPLATE;
   const { frame, places: fullPlaces, example } = template.sides[side];
@@ -363,7 +363,7 @@ function buildPage({ sheet, levelName, attempt, qr, items, startsDay = false, pr
     if ("graph" in places[i] && !lineGraphOf(shape, question)) return fail(`slot-${number}`, `question ${number} has no supported line drawing`);
   }
   const rails = bookEquationRails(places, onSide);
-  const folds = bookEquationFolds(places, onSide, rails);
+  const folds = bookEquationFolds(places, onSide, rails, answerLine === "folded");
   const finalColumn = guidedFinalColumn(places, onSide);
   const bookColumn = bookGuidedColumn(places, onSide);
   for (const [i, item] of onSide.entries()) {
@@ -410,7 +410,7 @@ function buildPage({ sheet, levelName, attempt, qr, items, startsDay = false, pr
     regions: [
       region("heading", "heading", headingRect, [text(head.code, sheet.topic.code, ROLE.unitCode, "left"), ...titleInk]),
       region("instruction", "instruction", directionBox, directions.map(line => text(line.rect, line.text, ROLE.instruction, "left"))),
-      ...(example ? [region("example", "example", example, exampleInk(example, worked, method, authoredExample))] : []),
+      ...(example ? [region("example", "example", example, exampleInk(example, worked, method, authoredExample, template.fullEqualsClearance))] : []),
       ...(carries.length > 0 ? [region("carry", "carry", around(carries), carries)] : []),
       ...onSide.flatMap((item, i) => {
         const place = places[i];

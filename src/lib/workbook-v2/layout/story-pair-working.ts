@@ -1,4 +1,4 @@
-import { CONTENT_WIDTH, contentLeft, PRINT_RULES, EXAMPLE_LINKED_CALCULATIONS, isLinkedCalculationsTemplate, EXAMPLE_MODEL_STORIES, isModelStoryTemplate, WORKED_STORY_PAIRS, FACTORING_GUIDE_EXAMPLE, isFactoringGuide, wordToken, type Answer, type FieldsFace, type Rect, type Side } from "../contract";
+import { CONTENT_WIDTH, contentLeft, PRINT_RULES, EXAMPLE_LINKED_CALCULATIONS, isLinkedCalculationsTemplate, EXAMPLE_MODEL_STORIES, isModelStoryTemplate, WORKED_STORY_PAIRS, FACTORING_GUIDE_EXAMPLE, isFactoringGuide, wordToken, type Answer, type Face, type FieldsFace, type Rect, type Side } from "../contract";
 import { rect } from "../page-geometry";
 import { PRINTED_ROLES, TYPE_ROLES } from "../type-roles";
 import { areaAt } from "./answer-area";
@@ -20,18 +20,21 @@ const INSET = PRINT_RULES.label.w + 4;
 
 export const storyPairTokens = (prompt: string) => prompt.split(" ").map(wordToken);
 
-export function storyPairPlace(slot: Rect, template = WORKED_STORY_PAIRS): FieldsPlace {
+export const compactLinkedPractice = (face: Face | undefined): boolean =>
+  face?.kind === "fields" && face.prompt === "Evaluate both expressions.";
+
+export function storyPairPlace(slot: Rect, template = WORKED_STORY_PAIRS, compact = false): FieldsPlace {
   const guide = isFactoringGuide(template);
   const model = isModelStoryTemplate(template);
   const stacked = model || isLinkedCalculationsTemplate(template);
-  const flowHeight = guide ? 38 : template === EXAMPLE_MODEL_STORIES ? 58 : FLOW_HEIGHT;
+  const flowHeight = compact ? 20 : guide ? 38 : template === EXAMPLE_MODEL_STORIES ? 58 : FLOW_HEIGHT;
   const captionHeight = guide ? TYPE_ROLES[PRINTED_ROLES.fieldsLabel].lineHeight : CAPTION_HEIGHT;
   const boxWidth = answerCharacters(template) * PRINT_RULES.answer.perCharacter + PRINT_RULES.answer.extra;
   const { x, y, w, h } = slot;
   const left = x + INSET;
   const width = w - INSET;
   const prompt = rect(left, y, width, flowHeight);
-  const answerTop = y + h - FOOT + PRINT_RULES.reach.top - 4;
+  const answerTop = y + h - FOOT + PRINT_RULES.reach.top - 4 - (compact ? 54 : 0);
   const captionTop = answerTop - PRINT_RULES.reach.top - captionHeight - 4;
   const fields = [0, 1].map(column => {
     if (stacked) {
@@ -70,11 +73,11 @@ function pairExample(id: string, side: Side): Rect | undefined {
   return id === FACTORING_GUIDE_EXAMPLE ? exampleBox(side) : undefined;
 }
 
-export function storyPairPlaces(side: Side, count: number, id = WORKED_STORY_PAIRS): FieldsPlace[] {
+export function storyPairPlaces(side: Side, count: number, id = WORKED_STORY_PAIRS, faces: readonly Face[] = []): FieldsPlace[] {
   const example = pairExample(id, side);
   const top = example ? example.y + example.h + PRINT_RULES.frame.gap : TOP;
   const pitch = (ROWS_BOTTOM - top) / count;
-  return Array.from({ length: count }, (_, i) => storyPairPlace(rect(contentLeft(side), top + i * pitch, CONTENT_WIDTH, pitch), id));
+  return Array.from({ length: count }, (_, i) => storyPairPlace(rect(contentLeft(side), top + i * pitch, CONTENT_WIDTH, pitch), id, isLinkedCalculationsTemplate(id) && compactLinkedPractice(faces[i])));
 }
 
 export function storyPairTemplate(id = WORKED_STORY_PAIRS): PageTemplate<FieldsPlace> {

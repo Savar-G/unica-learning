@@ -162,7 +162,7 @@ const copy: Record<string, Copy> = {
     first: "@ax + @b", second: "x + @c", relation: "sum",
   },
   "ticket-difference": {
-    prompt: "A bundle holds x tickets. One clerk sells @a bundles and @b tickets, then one bundle and @c tickets. Another sells @d bundles and @e tickets. Simplify an expression for the difference.",
+    prompt: "A bundle holds x tickets. One clerk sells @a bundles and @b tickets, then one bundle and @c tickets. Another sells @d bundles and @e tickets. Write and simplify an expression for how many more tickets the first clerk sells.",
     first: "@ax + @b + (x + @c)", second: "@dx + @e", relation: "difference",
   },
   "paper-packets-extra": {
@@ -194,7 +194,7 @@ const copy: Record<string, Copy> = {
     first: "x/@a", second: "@b", relation: "equal",
   },
   "camp-water-split": {
-    prompt: "A water station pours x L and @b extra L into each of @a jugs. The total is half the combined volume of @c jugs of x L each and @d extra L. Write an equation and find x.",
+    prompt: "A camp has @a jugs. Each holds x L plus @b L. A cooler holds @cx L plus another @d L. The @a jugs together hold half as much as the cooler. Find x.",
     first: "@a(x + @b)", second: "(1/2)(@cx + @d)", relation: "equal",
   },
   "print-shop-equal": {
@@ -210,7 +210,7 @@ const copy: Record<string, Copy> = {
     first: "@ax + @b", second: "@cx + @d", relation: "equal",
   },
   "skate-included-time": {
-    prompt: "A skate rental bills $@a per hour after the first @b hours. A second plan bills $@c per hour plus $@d. For a rental of x hours, with x greater than @b, write an equation for equal costs and find x.",
+    prompt: "Rink A rents skates free for the first @b hours, then charges $@a per hour. Rink B charges $@d plus $@c per hour. For a rental of x hours, with x greater than @b, write an equation for equal costs and solve it.",
     first: "@a(x - @b)", second: "@cx + @d", relation: "equal",
     valid: v => positiveCounts(v["@b"]) && cents(v["@a"]) > cents(v["@c"])
       && cents(v["@c"]) > 0 && cents(v["@d"]) > 0,

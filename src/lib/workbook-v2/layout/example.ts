@@ -217,7 +217,7 @@ function lineInk(box: Rect, { face, answer, steps }: Worked): Ink[] {
 
 export const compactCaption = { x: 10, baseline: 13 } as const;
 
-function authoredEquationInk(equation: string, left: number, baseline: number): Ink[] {
+function authoredEquationInk(equation: string, left: number, baseline: number, consistentFractionRoom?: number): Ink[] {
   const ink: Ink[] = [];
   let x = left;
   if (equation.includes("/")) {
@@ -225,6 +225,14 @@ function authoredEquationInk(equation: string, left: number, baseline: number): 
     const words = terms.every(tokens => tokens !== null)
       ? terms.flatMap((tokens, index) => [...(index ? ["="] : []), ...(tokens ?? [])].flatMap(token => token.split(" ")))
       : equation.split(" ");
+    const stacked = /^\d+\/\d+$/;
+    if (consistentFractionRoom !== undefined && words.some(word => word.includes("/") && !stacked.test(word)) &&
+        words.some(word => stacked.test(word))) {
+      const sameNotation = equation.replaceAll("−", "-");
+      if (worksheetMathWidth(sameNotation) <= consistentFractionRoom) return [worksheetMathText(sameNotation, left, baseline)];
+      const role = ROLE.exampleStep;
+      return [text(onBaseline(left, baseline, consistentFractionRoom, 12, size(role)), sameNotation, role, "left")];
+    }
     for (const word of words) {
       const fraction = /^(\d+)\/(\d+)$/.exec(word);
       if (!fraction) {
@@ -312,7 +320,7 @@ function numberLineInk(box: Rect, example: AuthoredExample): Ink[] {
   ];
 }
 
-function authoredInk(box: Rect, example: AuthoredExample): Ink[] {
+function authoredInk(box: Rect, example: AuthoredExample, consistentFractions: boolean): Ink[] {
   const left = box.x + compactCaption.x;
   if (example.numberLine) return numberLineInk(box, example);
   if (example.solving) {
@@ -329,7 +337,7 @@ function authoredInk(box: Rect, example: AuthoredExample): Ink[] {
       text(onBaseline(left, box.y + baseline, width, 11, size(role)), words, role, "left");
     return [
       ...wrapExampleText(example.story, width).map((words, i) => line(words, 29 + i * 13)),
-      ...authoredEquationInk(example.equation, left, box.y + 70),
+      ...authoredEquationInk(example.equation, left, box.y + 70, consistentFractions ? width : undefined),
       line(example.explanation, 101),
     ];
   }
@@ -345,16 +353,22 @@ function authoredInk(box: Rect, example: AuthoredExample): Ink[] {
   const standard = box.h >= E.h;
   const tall = box.h > 60;
   const baseline = box.y + (standard ? 48 : tall ? 35 : 33);
-  const ink = authoredEquationInk(example.equation, left, baseline);
   const role = ROLE.exampleStep;
-  const roomy = tall && !standard && example.compactPadding === "roomy";
+  const width = box.w - 2 * compactCaption.x;
+  const ink = example.separateEquations
+    ? example.equation.split(", ").map((equation, i) =>
+      text(onBaseline(left, box.y + 28 + 14 * i, width, 12, size(role)), equation, role, "left"))
+    : authoredEquationInk(example.equation, left, baseline, consistentFractions ? width : undefined);
+  const hasFractionRule = ink.some(mark => mark.kind === "fill");
+  const roomy = tall && !standard && example.compactPadding === "roomy" && !example.separateEquations &&
+    !(consistentFractions && hasFractionRule);
   const normalBaseline = box.y + (standard ? 76 : tall ? 62 : 51);
   const explanationBaseline = roomy ? normalBaseline - 2.4 : normalBaseline;
   const h = standard ? LINE_H : box.y + box.h - normalBaseline + 2 * 0.355 * size(role) - (roomy ? 1.25 : 0);
   return [...ink, text(onBaseline(left, explanationBaseline, box.w - 2 * compactCaption.x, h, size(role)), example.explanation, role, "left")];
 }
 
-export function exampleInk(box: Rect, worked: Worked | null, caption: string = E.caption.text, authored?: AuthoredExample): Ink[] {
+export function exampleInk(box: Rect, worked: Worked | null, caption: string = E.caption.text, authored?: AuthoredExample, consistentFractions = false): Ink[] {
   const captionPlace = box.h < E.h ? compactCaption : E.caption;
   const captionWidth = box.h === DENSE_FRACTION_PANEL_HEIGHT || authored?.numberLine
     ? roleTextWidth(caption, ROLE.exampleCaption) + 1 : box.w - 2 * captionPlace.x;
@@ -362,7 +376,7 @@ export function exampleInk(box: Rect, worked: Worked | null, caption: string = E
     { kind: "outline", rect: box, color: "black", width: E.outline, radius: E.radius },
     text(onBaseline(box.x + captionPlace.x, box.y + captionPlace.baseline, captionWidth, box.h < E.h ? 12 : 16, size(ROLE.exampleCaption)), caption, ROLE.exampleCaption, "left"),
   ];
-  if (authored) return [...ink, ...authoredInk(box, authored)];
+  if (authored) return [...ink, ...authoredInk(box, authored, consistentFractions)];
   if (!worked) return ink;
   const { face, answer, steps } = worked;
   const working = face.kind === "column" ? columnInk(box, face, answer, steps)
