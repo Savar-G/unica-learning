@@ -6,6 +6,14 @@ export const normalizeMath = (value: string) => value.replace(/[½¼¾]/g, glyph
   .replace(/[−–]/g, "-").replace(/[\u00a0\u202f\u2007]+/g, " ").replace(/(?<=\d) {2,}(?=\d+\/\d+)/g, " ")
   .replace(/(?<=\d),(?=\d{3}(?!\d))/g, "").replace(/\s*\/\s*/g, "/").trim();
 
+export function normalizeRationalLiterals(text: string): string {
+  return text.replace(/(?<![\d.^])(?:\d+ \d+\/\d+|\d+\/\d+|\d*\.\d+)(?!\d|\.\d)/g, raw => {
+    const value = valueOf(raw.startsWith(".") ? "0" + raw : raw);
+    if (!value) return raw;
+    return value.bottom === BigInt(1) ? String(value.top) : improperOf(value);
+  });
+}
+
 export function numericAnswerKey(answers: readonly {value: string}[]): string | undefined {
   if (answers.length === 0) return;
   const values = answers.map(({ value }) => valueOf(normalizeMath(value)));

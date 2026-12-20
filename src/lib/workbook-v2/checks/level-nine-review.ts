@@ -2,7 +2,7 @@ import { AREA_PROOF_TEMPLATE, PROOF_SHAPE, tokenText, type BookItem, type Ink, t
 import { notationText } from "../notation";
 import { roleStyle, PRINTED_ROLES as ROLE } from "../type-roles";
 import { roleTextWidth } from "../layout/text-width";
-import { normalizeMath } from "./printed-pin-text";
+import { normalizeMath, normalizeRationalLiterals } from "./printed-pin-text";
 
 type Report = (rule: string, message: string, slot?: string) => void;
 type PrintedMark = Extract<Ink, { kind: "text" | "flow" | "math" }>;
@@ -150,7 +150,7 @@ export function reviewSolution(page: PageModel): string[] {
 }
 
 function exerciseIdentity(text: string): string {
-  return normalizeMath(text).toLowerCase()
+  return normalizeRationalLiterals(normalizeMath(text)).toLowerCase()
     .replace(/\b(?:find|solve|evaluate|simplify|work out)\b/g, "")
     .replace(/,\s*[a-z]\s*(?:=\s*□?)?\s*$/, "")
     .replace(/\s*=\s*□\s*$/, "")

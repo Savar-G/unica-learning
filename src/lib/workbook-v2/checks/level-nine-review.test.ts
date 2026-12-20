@@ -81,6 +81,20 @@ describe("Level 9 review print checks", () => {
     expect(reviewSpellingHit("practising", "CA")).toBe(false);
   });
 
+  it("compares exact rational givens before dropping spaces in the prompt", () => {
+    const echoes = (given: string, practice: string) => {
+      const rules: string[] = [];
+      checkReviewSolution([`x + ${given} = 5`, "Subtract the given number from 5."],
+        [`x + ${practice} = 5`], rule => rules.push(rule));
+      return rules.includes("R2-solution-echo");
+    };
+    expect(echoes("1 3/11", "13/11")).toBe(false);
+    expect(echoes("1 3/11", "14/11")).toBe(true);
+    expect(echoes("1 1/2", "1.50")).toBe(true);
+    expect(echoes(".5", "1/2")).toBe(true);
+    expect(echoes("x^2/2", "x^1")).toBe(false);
+  });
+
   it("requires a worked step and fails a repeated example on either face", () => {
     const check = (lines: string[], prompts: string[]) => {
       const rules: string[] = [];
