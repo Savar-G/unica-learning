@@ -943,7 +943,7 @@ describe("the place of the time log", () => {
 
   it("is on the front of every template, on the line of the heading at the right of the content, apart from every other rectangle", () => {
     expect(TEMPLATES.has("stories-1x3-wide-answer")).toBe(true);
-    expect(TEMPLATES.size).toBe(LAYOUTS.size + 98);
+    expect(TEMPLATES.size).toBe(LAYOUTS.size + 99);
     for (const template of TEMPLATES.values()) {
       expect(template.sides.back.frame.timeLog).toBeNull();
       const { frame, places, example } = template.sides.front;
