@@ -14129,6 +14129,16 @@ export type Database = {
         Args: { customer: string; p: string; token: string }
         Returns: Json
       }
+      read_maya_memory: {
+        Args: {
+          p_child: string
+          p_focus?: Json
+          p_notice: string
+          p_parent: string
+          p_version: string
+        }
+        Returns: Json
+      }
       read_report_workbook_preview_page: {
         Args: {
           p_id: string
@@ -14867,6 +14877,18 @@ export type Database = {
           p_parent: string
         }
         Returns: string
+      }
+      save_maya_memory: {
+        Args: {
+          p_action: string
+          p_child: string
+          p_notice: string
+          p_parent: string
+          p_preference: string
+          p_revision: number
+          p_version: string
+        }
+        Returns: number
       }
       save_next_book_plan: {
         Args: {

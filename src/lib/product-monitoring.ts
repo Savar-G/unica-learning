@@ -15,6 +15,7 @@ export const PRODUCT_EVENTS = {
   "scan.marking_deferred": { failure: false, alert: false },
   "scan.marking_failed": { failure: true, alert: true },
   "scan.recovery_failed": { failure: true, alert: true },
+  "maya.memory_read": { failure: false, alert: false },
   "maya.started": { failure: false, alert: true },
   "maya.ended": { failure: false, alert: true },
   "maya.safety_flagged": { failure: false, alert: true },
@@ -62,6 +63,12 @@ const ENUMS: Record<string, readonly string[]> = {
 export function productEvent(code: ProductCode, input: Record<string, unknown> = {}): ProductEvent | null {
   if (!Object.hasOwn(PRODUCT_EVENTS, code)) return null;
   const attributes: ProductEvent["attributes"] = {};
+  if (code === "maya.memory_read") {
+    const { kind, status } = input;
+    if ((kind !== "chat" && kind !== "family") || typeof status !== "string" ||
+      !["ready", "off", "unavailable", "timeout"].includes(status)) return null;
+    return { code, attributes: { kind, status } };
+  }
   if (code === "workbook.start_stalled") {
     const { count, oldestMinutes } = input;
     if (typeof count !== "number" || !Number.isSafeInteger(count) || count < 1 || count > 1_000_000

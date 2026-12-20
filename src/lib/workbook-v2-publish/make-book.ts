@@ -17,6 +17,7 @@ export type LevelSnapshot = { ok: true; snapshot: Record<string, unknown> } | { 
 
 export interface NextBookSource {
   levels(childId: string, parentId: string): Promise<ChildLevel[]>;
+  practiceDue?(childId: string, parentId: string, snapshot: string): Promise<string[]>;
   interests(childId: string, parentId: string): Promise<string[]>;
   savedPace(childId: string, parentId: string, book: number): Promise<PaceChoice>;
   books(childId: string, parentId: string): Promise<ChildBook[]>;
@@ -121,6 +122,11 @@ async function planRequest(deps: MakeBookDeps, childId: string, parentId: string
   if (!await resultsReady(deps, childId, parentId)) return { ok: false, result: refused("results-behind", "The child's sheet results are behind the marks.") };
   const position = await childPosition(booksThrough(deps.source.results, source?.number ?? 0), childId, bank.snapshot, level.startSheetId);
   if (!position.ok) return { ok: false, result: failed("position", position.problems) };
+  if (source && position.queue.length % 2 === 1 && position.practice && position.practice.length > 1 && deps.source.practiceDue) {
+    const due = await deps.source.practiceDue(childId, parentId, bank.snapshot.id).catch(() => []);
+    const priority = new Map(due.map((id, i) => [id, i]));
+    position.practice.sort((a, b) => (priority.get(a.sheetId) ?? due.length) - (priority.get(b.sheetId) ?? due.length));
+  }
   const policy = { ...DEFAULT_NEXT_BOOK_POLICY, ...deps.policy };
   const levelName = bank.snapshot.level.name;
   const levelConfig = policy.levelConfig(levelName);

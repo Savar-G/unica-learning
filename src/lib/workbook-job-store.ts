@@ -1,3 +1,4 @@
+import { memoryAvailable } from "@/lib/maya-memory-settings";
 import { RUN_COLUMNS, runFromRow } from "./workbook-run-record";
 export { RUN_COLUMNS, runFromRow } from "./workbook-run-record";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -186,6 +187,12 @@ export function workbookRunStore(admin: SupabaseClient<Database>): WorkbookRunSt
 export function workbookJobSource(admin: SupabaseClient<Database>, prepareProfile: WorkbookJobSource["prepareProfile"]): WorkbookJobSource {
   return {
     prepareProfile,
+    ...(memoryAvailable(process.env.MAYA_MEMORY) ? {
+      async dueReviews(parent: string, child: string) {
+        const { dueMayaReviews } = await import("./maya-memory-server");
+        return dueMayaReviews(admin, parent, child);
+      },
+    } : {}),
     async placedLower(childId) {
       const lower = await lowerPlacement(admin, childId);
       return lower && lowerPlacementProblem(lower);

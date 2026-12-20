@@ -15,7 +15,7 @@ vi.mock("@/lib/supabase-auth", () => ({
   sessionClient: async () => ({
     from: (table: string) => {
       const answer = () => {
-        if (table !== "maya_notice_acceptances") return { data: table === "children" ? [] : { postal: null, time_zone: "America/Vancouver" }, error: null };
+        if (table !== "maya_notice_acceptances") return { data: table === "children" ? [{ id: CHILD, first_name: "Mia", grade: 3 }, { id: BOOK, first_name: "Leo", grade: 2 }] : { postal: null, time_zone: "America/Vancouver" }, error: null };
         if (state.agreement === "fail") return { data: null, error: { message: "down" } };
         return { data: state.agreement === "yes" ? { parent_id: PARENT, notice_version: MAYA_NOTICE_VERSION, accepted_by: PARENT, accepted_at: "2026-11-05T12:00:00Z" } : null, error: null };
       };
@@ -74,6 +74,18 @@ describe("the Maya notice page", () => {
     expect(html.replace(/&#x27;/g, "'")).toContain("Chat with Maya opens when your family's plan starts.");
     expect(html).not.toMatch(/in\s+stages/);
     expect(html).not.toMatch(/Maya is on|can chat with Maya/);
+  });
+
+  it("shows direct memory controls for eligible children only after one family agreement", async () => {
+    const before = await render();
+    expect(before).toContain("Memory is on by default");
+    expect(before).not.toContain("/account/notes/");
+    state.agreement = "yes";
+    for (const html of [await render(), await render({ saved: "1" })]) {
+      expect(html).toContain(`href="/account/notes/${CHILD}#memory-heading"`);
+      expect(html).toContain("Manage memory for Mia");
+      expect(html).not.toContain("Manage memory for Leo");
+    }
   });
 
   it("says what a withdrawal does to a chat already open", async () => {
