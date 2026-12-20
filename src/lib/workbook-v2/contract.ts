@@ -14,13 +14,13 @@ export type AnswerKind = (typeof ANSWER_KINDS)[number];
 
 export const LEVEL_9_PART_KINDS = [
   "proof-expression", "proof-equation", "proof-reason", "root-value", "finished-root", "quadratic-root-set", "finished-quadratic-root-set",
-  "exact-range", "line-equation", "ordered-coordinates", "whole-number-set",
+  "exact-range", "yes-no", "vertex-equation", "line-equation", "ordered-coordinates", "whole-number-set",
 ] as const;
 export type AnswerPartKind = AnswerKind | (typeof LEVEL_9_PART_KINDS)[number];
 export const AREA_PROOF_TEMPLATE = "mixed-area-proof-1x2";
 export const PROOF_SHAPE = "geometry.area-proof";
 export const ORDERED_ROOTS_SHAPE = "root.order-mixed";
-export type AnswerProfile = AnswerPartKind | "proof-steps" | "ordered-roots";
+export type AnswerProfile = AnswerPartKind | "proof-steps" | "ordered-roots" | "inequality-check";
 
 export interface ChoiceOption { id: string; label: string }
 export interface AnswerPart {

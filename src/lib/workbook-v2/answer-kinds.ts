@@ -1,3 +1,4 @@
+import { canonicalVertexForm } from "./shapes/complete-square-vertex";
 import { readAffineStoryEquation } from "./themes/affine-story";
 import { terminatingDecimal } from "./shapes/rational-expression";
 import { readLevel9Quadratic, readLevel9Root } from "./level-9-roots";
@@ -332,6 +333,8 @@ export const ANSWER_RULES = {
   "finished-root": exactRootRule("simplest rationalized root", readLevel9Root, true),
   "finished-quadratic-root-set": exactRootRule("set of simplest rationalized quadratic roots", readLevel9Quadratic, true),
   "quadratic-root-set": exactRootRule("set of exact quadratic roots", readLevel9Quadratic, false),
+  "yes-no": exactWrittenRule("yes or no", text => /^(yes|no)$/i.test(text.trim()) ? text.trim().toLowerCase() : null),
+  "vertex-equation": exactWrittenRule("vertex form", canonicalVertexForm),
   "exact-range": exactWrittenRule("exact inequality range", level9Range),
   "line-equation": {
     ...exactWrittenRule("line equation", value => readLevel9Line(value)?.value ?? null),
@@ -377,7 +380,7 @@ export function registeredAnswerKind(kind: unknown): kind is AnswerKind {
 }
 
 export function registeredAnswerProfile(kind: unknown): kind is AnswerProfile {
-  return kind === "proof-steps" || kind === "ordered-roots" || (typeof kind === "string" && Object.hasOwn(ANSWER_RULES, kind));
+  return kind === "proof-steps" || kind === "ordered-roots" || kind === "inequality-check" || (typeof kind === "string" && Object.hasOwn(ANSWER_RULES, kind));
 }
 
 const SYSTEM_VARIABLE_NAME = /^[abmnpqwxyz]$/;

@@ -1,6 +1,9 @@
 import { scaledSquareEquation } from "./scaled-square-equation";
 import { lineRuleValues, linePlotPoints } from "./line-rule-values";
 import { integerEndpoint } from "./inequality-integer-endpoint";
+import { completeSquareVertex } from "./complete-square-vertex";
+import { lineOutputRange } from "./line-restricted-range";
+import { testInequalityCondition } from "./inequality-test-condition";
 import { parabolaFromVertex } from "./parabola-from-vertex";
 import { parabolaRestrictedRange } from "./parabola-restricted-range";
 import { lineReadEquation, lineReadFeatures } from "./line-from-graph";
@@ -259,6 +262,9 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   linePlotPoints,
   integerEndpoint,
   scaledSquareEquation,
+  completeSquareVertex,
+  lineOutputRange,
+  testInequalityCondition,
   parabolaFromVertex,
   parabolaRestrictedRange,
   expandRadicalBinomial,

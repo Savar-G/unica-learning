@@ -5,6 +5,7 @@ import { ORDERED_ROOTS_SHAPE, PROOF_SHAPE, type Answer, type AnswerProfile } fro
 export function mixedAnswerProfile(shape: string): AnswerProfile | undefined {
   if (shape === PROOF_SHAPE) return "proof-steps";
   if (shape === ORDERED_ROOTS_SHAPE) return "ordered-roots";
+  if (shape === "inequality.test-condition") return "inequality-check";
   return undefined;
 }
 
@@ -12,6 +13,10 @@ export function answerProblem(answer: Answer, kind: AnswerProfile): string | nul
   const { parts, ...more } = answer;
   if (!Array.isArray(parts) || Object.keys(more).length > 0) return "is not a list of parts";
   if (parts.length === 0) return "has no part";
+  if (kind === "inequality-check") {
+    if (parts.length !== 2 || parts[0]?.name !== "blank-1" || parts[1]?.name !== "blank-2") return "needs one inequality and one yes or no answer";
+    return answerPartProblem(parts[0], "exact-range") ?? answerPartProblem(parts[1], "yes-no");
+  }
   if (kind === "proof-steps" || kind === "ordered-roots") {
     const allowed = kind === "proof-steps" ? ["proof-expression", "proof-equation", "proof-reason"] : ["root-value", "finished-root", "decimal"];
     if (parts.length < 2 || !parts.every((p, i) => p?.name === `blank-${i + 1}` && allowed.includes(p.kind))) return "has no matching ordered parts";

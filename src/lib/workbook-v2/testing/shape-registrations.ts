@@ -3,6 +3,9 @@ import { lineRuleValuesFacts } from "./registrations/line-rule-values";
 import { linePlotPointsFacts } from "./registrations/line-plot-points";
 import { integerEndpointFacts } from "./registrations/inequality-integer-endpoint";
 import { collectRadicalExpansionFacts } from "./registrations/root-expand-collect";
+import { completeSquareVertexFacts } from "./registrations/parabola-complete-square";
+import { lineRestrictedRangeFacts } from "./registrations/line-restricted-range";
+import { inequalityConditionFacts } from "./registrations/inequality-test-condition";
 import { parabolaFromVertexFacts } from "./registrations/parabola-from-vertex";
 import { parabolaRestrictedRangeFacts } from "./registrations/parabola-restricted-range";
 import { lineReadEquationFacts } from "./registrations/line-read-equation";
@@ -370,6 +373,9 @@ export const SHAPE_REGISTRATIONS: readonly ShapeRegistration[] = [
   linePlotPointsFacts,
   integerEndpointFacts,
   scaledSquareFacts,
+  completeSquareVertexFacts,
+  lineRestrictedRangeFacts,
+  inequalityConditionFacts,
   parabolaFromVertexFacts,
   parabolaRestrictedRangeFacts,
   expandRadicalBinomialFacts,
