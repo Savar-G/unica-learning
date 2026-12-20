@@ -97,6 +97,10 @@ describe("every dividend of 2 and 3 digits", () => {
 
   it.each<[string, object, (k: Kind) => boolean]>([
     ["legacy limits", {}, () => true],
+    ["any brought-down digit", { bringDownZero: "allowed" }, () => true],
+    ["brings down a zero", { bringDownZero: "only" }, (k) => k.bringDownZero],
+    ["no zero brought down or in the exact two-digit quotient", { remainder: "none", quotientDigits: r(2, 2), bringDownZero: "never", zeroAtEnd: "never" },
+      (k) => k.remainder === 0 && k.quotientDigits === 2 && !k.bringDownZero && !k.zeroAtEnd],
     ["three quotient places", { quotientDigits: r(3, 3) }, (k) => k.quotientDigits === 3],
     ["no intermediate remainder", { leftOver: r(0, 0) }, (k) => k.leftOver === 0],
     ["no inner zero", { zeroInside: "never" }, (k) => !k.zeroInside],
@@ -131,6 +135,7 @@ describe("every dividend of 2 and 3 digits", () => {
     [{ quotientDigits: r(0, 2) }, /quotientDigits must be from 1 to 3/],
     [{ leftOver: r(0, 3) }, /leftOver must be from 0 to 2/],
     [{ zeroInside: undefined }, /zeroInside must be/],
+    [{ bringDownZero: false }, /bringDownZero must be/],
     [{ zeroAtEnd: true }, /zeroAtEnd must be/],
     [{ quotientDigits: r(3, 3) }, /no question meets these limits/],
     [{ unrecognized: 1 }, /unknown limit/],

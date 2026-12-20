@@ -14,6 +14,7 @@ interface Limits {
   remainder: RemainderLimit;
   quotientDigits?: Range;
   leftOver?: Range;
+  bringDownZero?: ZeroLimit;
   zeroInside?: ZeroLimit;
   zeroAtEnd?: ZeroLimit;
 }
@@ -25,6 +26,7 @@ function readFields(raw: unknown) {
     ...(Object.hasOwn(raw, "quotientDigits") ? { quotientDigits: { min: 1, max: 3 } } : {}),
     ...(Object.hasOwn(raw, "leftOver") ? { leftOver: { min: 0, max: 2 } } : {}),
   }, {
+    ...(Object.hasOwn(raw, "bringDownZero") ? { bringDownZero: zeroLimits } : {}),
     ...(Object.hasOwn(raw, "zeroInside") ? { zeroInside: zeroLimits } : {}),
     ...(Object.hasOwn(raw, "zeroAtEnd") ? { zeroAtEnd: zeroLimits } : {}),
   }, {}, { remainder: readRemainder });
@@ -34,12 +36,13 @@ function allowsZero(limit: ZeroLimit | undefined, hasZero: boolean): boolean {
   return limit === undefined || limit === "allowed" || limit === (hasZero ? "only" : "never");
 }
 
-function matchesPlaces(dividend: number, divisor: number, { quotientDigits, leftOver, zeroInside, zeroAtEnd }: Limits): boolean {
-  if (quotientDigits === undefined && leftOver === undefined && zeroInside === undefined && zeroAtEnd === undefined) return true;
+function matchesPlaces(dividend: number, divisor: number, { quotientDigits, leftOver, bringDownZero, zeroInside, zeroAtEnd }: Limits): boolean {
+  if (quotientDigits === undefined && leftOver === undefined && bringDownZero === undefined && zeroInside === undefined && zeroAtEnd === undefined) return true;
   const places = placesOf(dividend, divisor);
   const last = places.length - 1;
   return (quotientDigits === undefined || within(places.length, quotientDigits)) &&
     (leftOver === undefined || within(places.slice(0, last).filter(({ rest }) => rest > 0).length, leftOver)) &&
+    allowsZero(bringDownZero, places.some(({ next }) => next === 0)) &&
     allowsZero(zeroInside, places.slice(1, last).some(({ times }) => times === 0)) &&
     allowsZero(zeroAtEnd, places[last].times === 0);
 }
