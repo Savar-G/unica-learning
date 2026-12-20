@@ -12,7 +12,7 @@ const fixtures = [
     labels: ["m"], values: ["10"], work: ["3 × 2 + 4 = 10", "4 × 2 = 8"] },
   { problem: { method: "prime", expression: "3x^2+10x+8=(3x+m)(x+n)" }, prompt: "Complete the factors.",
     labels: ["m", "n"], values: ["4", "2"], work: ["3 × 2 + 4 = 10", "4 × 2 = 8"] },
-  { problem: { method: "common-bracket", expression: "(x+1)^2+(x+1)" }, prompt: "Take out the common bracket and factor completely.",
+  { problem: { method: "common-bracket", expression: "(x+1)^2+(x+1)" }, prompt: "Take out the common factor. Factor completely.",
     labels: ["Factors"], values: ["(x+1)(x+2)"], work: ["(x+1)^2+(x+1) = (x+1)(x+2)"] },
   { problem: { method: "square", expression: "x^2-mx+36=(x-n)^2" }, prompt: "Complete the square.",
     labels: ["m", "n"], values: ["12", "6"], work: ["6 × 6 = 36", "6 + 6 = 12"] },

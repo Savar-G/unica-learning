@@ -243,7 +243,7 @@ function storySteps(question: Question, worked: boolean) {
     `(1) ${first}; (2) ${second}`,
     ...storyWork(story, x, y),
     result,
-  ] : [definition, first, second, `x = ${x}, y = ${y}`, answerLine(answer(question))]).map(text => ({ text, marks: [] }));
+  ] : ["Let x be the first quantity and y the second.", first, second, `x = ${x}, y = ${y}`, answerLine(answer(question))]).map(text => ({ text, marks: [] }));
 }
 
 export const wordTwoEquations: Shape<Limits, Question> = {

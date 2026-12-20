@@ -67,7 +67,7 @@ const side = ([a, b]: Linear) => a === 0 ? String(b) : `${a}x ${b < 0 ? "-" : "+
 
 export const wordSentenceEquation: Shape<Limits, Question> = {
   id: "word.sentence-equation",
-  version: 2,
+  version: 1,
   answerKind: "simplified-expression",
   readLimits(raw) {
     if (!isRecord(raw)) return { ok: false, problem: "the limits must be an object" };

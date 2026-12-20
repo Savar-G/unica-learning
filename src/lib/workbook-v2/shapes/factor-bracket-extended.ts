@@ -143,6 +143,11 @@ export const factorBracketExtended: Shape<Limits, Question> = {
   },
   steps({ expression }) {
     const { intermediate, value } = complete(readForm(expression)!)!;
+    return [`${expression} = ${intermediate}`, ...(intermediate === value ? [] : [`${intermediate} = ${value}`]), value]
+      .map(text => ({ text, marks: [] }));
+  },
+  workedSteps({ expression }) {
+    const { intermediate, value } = complete(readForm(expression)!)!;
     return [`Take out the common factors: ${intermediate}`, ...(intermediate === value ? [] : [`${intermediate} = ${value}`]), value].map(text => ({ text, marks: [] }));
   },
 };

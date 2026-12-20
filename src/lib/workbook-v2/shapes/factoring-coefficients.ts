@@ -94,7 +94,7 @@ function valuesOf(problem: Problem): Answer | null {
 
 const caption: Record<Method, string> = {
   square: "Complete the square.", middle: "Find the middle coefficient.", prime: "Complete the factors.",
-  "common-bracket": "Take out the common factor in parentheses and factor completely.", quadratic: "Factor completely.",
+  "common-bracket": "Take out the common factor. Factor completely.", quadratic: "Factor completely.",
 };
 
 function face({ method, expression }: Problem): FieldsFace {
@@ -133,11 +133,13 @@ function readValues(problem: Problem): Answer | null {
 }
 
 function solveAgain([prompt = "", ...rows]: readonly string[]) {
-  const method = TYPES.find(kind => prompt.startsWith(caption[kind] + " "));
+  const legacy = "Take out the common bracket and factor completely.";
+  const printed = prompt.startsWith(legacy + " ") ? caption["common-bracket"] + prompt.slice(legacy.length) : prompt;
+  const method = TYPES.find(kind => printed.startsWith(caption[kind] + " "));
   if (!method) return null;
   const labels = names(method);
   if (rows.length !== labels.length || labels.some((name,i) => rows[i] !== name + "□")) return null;
-  const expression = prompt.slice(caption[method].length + 1).replaceAll("−", "-");
+  const expression = printed.slice(caption[method].length + 1).replaceAll("−", "-");
   const question = { method, expression };
   const answer = readValues(question);
   return answer ? { question, answer } : null;

@@ -61,7 +61,7 @@ PRACTICE_DIRECTIONS = {
 }
 LOCAL_TASKS = {
     "poly.factoring-coefficients": r"^(?:find the middle coefficient|complete the factors|complete the square|"
-                                   r"take out the common (?:bracket|factor in parentheses)|factor completely)\b",
+                                   r"take out the common (?:bracket|factor)|factor completely)\b",
     "story": r"\b(?:how many|how much|find the (?:amount|number|price)|what is .+ price|write an equation and solve)\b",
     "word.count-and-total": r"\bhow many of each are there\?",
     "word.expression": r"\bwrite the .+ as an expression in x\.",

@@ -46,7 +46,7 @@ export function linearWorkingTemplate(id = WORKED_LINEAR_EQUATIONS): PageTemplat
   };
   const width = isWorkedPolynomial(id) ? LONG_ANSWER_CHARACTERS : "thousandths".length;
   return {
-    id, faces: ["equation"], holds: { ...expressionHolds(width), "characters in a number": PROMPT_CHARACTERS },
+    id, faces: ["equation"], ...(id === POLYNOMIAL_EXAMPLE_FOUR && { leftAnchored: true as const }), holds: { ...expressionHolds(width), "characters in a number": PROMPT_CHARACTERS },
     sides: { front: side("front"), back: side("back") },
   };
 }
