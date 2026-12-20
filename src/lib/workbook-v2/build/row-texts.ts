@@ -62,7 +62,7 @@ function groupsOf(cases: Iterable<Asked>, exact: boolean, template: PageTemplate
       continue;
     }
     const texts = printed(places[0].place, asked, places[0].number);
-    const longest = needsOf(asked.face, asked.answer)["characters in a number"] ?? 0;
+    const longest = needsOf(asked.face, asked.answer, template.holds)["characters in a number"] ?? 0;
     const key = JSON.stringify(texts.map(({ ink }) => (ink.kind === "text" ? { ...ink, text: "" } : ink)));
     const group = groups.get(key) ?? { ...asked, texts: texts.map(() => new Set<string>()) };
     groups.set(key, group);

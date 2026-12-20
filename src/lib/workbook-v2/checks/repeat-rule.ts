@@ -44,12 +44,13 @@ function poolOf(row: SnapshotRow, cache: Map<string, Pool | null>, has: RowHas, 
   else if (runsOf(row) === null && shape.space) {
     const space = shape.space(limits);
     if (space.count <= MOST_QUESTIONS) pool = { keys: new Set(Array.from({ length: space.count }, (_, i) => keyOf(shape, space.at(i, SEED).question))) };
-    else if (!shape.identity) {
+    else if (!shape.identity || space.containsIdentity) {
       const prefix = historyKey(shape.id, "");
       const holds = (key: string): boolean | null => {
         if (!key.startsWith(prefix)) return false;
         try {
-          return has(row, JSON.parse(key.slice(prefix.length)));
+          const identity: unknown = JSON.parse(key.slice(prefix.length));
+          return space.containsIdentity ? space.containsIdentity(identity) : has(row, identity);
         } catch {
           return null;
         }

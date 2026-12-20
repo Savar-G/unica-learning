@@ -1756,11 +1756,12 @@ describe("the parent after the test (UNI-345)", () => {
   const profile = { firstName: "Asha", createNewChild: true, region: { country: "CA", subdivision: "BC" }, goals: { goal: "catch_up" } };
   const account = { accountId: ID, accountEmail: "parent@example.com", phone: "+16045550123" };
 
-  it("shows the child only the celebration, and the parent's card only after the handoff", async () => {
+  it("offers only the parent handoff on the celebration card, then shows the parent's card alone", async () => {
     const scroll = vi.spyOn(window, "scrollTo").mockImplementation(() => {});
     await finishChildTest();
     expect(document.activeElement).toBe(host.querySelector(".pv2-end-title"));
     expect(host.querySelector("main")?.textContent).toBe("Great job, Asha. You did it!Hand the screen back to your parent now.I'm the parent →");
+    expect(host.querySelectorAll("main button, main a[href]")).toHaveLength(1);
     expect(host.querySelector(".pv2-parent-card, input, a[href^='/account']")).toBeNull();
     await handOver();
     expect(host.querySelector(".pv2-end-title")).toBeNull();
@@ -2203,6 +2204,7 @@ describe("the parent after the test (UNI-345)", () => {
     localStorage.setItem(localChildNameKey(ID), "Asha");
     await resume({ kind: "end", attemptId: ID, token: null, finished: FINISHED });
     expect(host.querySelector('[data-part="parent-report"]')).toBeNull();
+    expect(host.querySelectorAll("main button, main a[href]")).toHaveLength(1);
     await handOver();
     expect(host.querySelector(".pv2-end-title")).toBeNull();
     expect(host.querySelector('[data-part="parent-details"]')).toBeNull();
@@ -2210,6 +2212,7 @@ describe("the parent after the test (UNI-345)", () => {
     const card = host.querySelector('[data-part="parent-report"]')!;
     expect(card.querySelector("h1")?.textContent).toBe("Asha's placement report is ready.");
     expect(document.activeElement).toBe(card.querySelector("h1"));
+    expect(host.querySelectorAll("main button, main a[href]")).toHaveLength(1);
     expect(card.querySelector("a")?.getAttribute("href")).toBe(`/account/report/${ID}`);
     expect(calls).toHaveLength(0);
   });

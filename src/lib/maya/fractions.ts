@@ -48,7 +48,12 @@ function knownNumbers(pkg: OperationPackage): number[] {
 
 const ASKS_SIMPLEST = /\b(?:simplest|lowest terms|simplify|simplified)\b/i;
 
-export const asksSimplest = (pkg: OperationPackage) => pkg.operation.kind === "fraction-simplify" || ASKS_SIMPLEST.test(pkg.text);
+const wholeAnswer = (v: AnswerValue) => v.type === "number" || (v.type === "fraction" && v.numerator % v.denominator === 0);
+
+const v2LowestTerms = (pkg: OperationPackage) =>
+  pkg.id.startsWith("v2:") && EQUAL_FORM_KINDS.includes(pkg.operation.kind) && !wholeAnswer(pkg.answer.value);
+
+export const asksSimplest = (pkg: OperationPackage) => pkg.operation.kind === "fraction-simplify" || ASKS_SIMPLEST.test(pkg.text) || v2LowestTerms(pkg);
 
 export const simplestWords = (pkg: OperationPackage) => (/\blowest terms\b/i.test(pkg.text) ? "lowest terms" : "simplest form");
 

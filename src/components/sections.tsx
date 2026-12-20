@@ -7,7 +7,7 @@ import "@/components/hero-workbook.css";
 import "@/components/statement.css";
 import { FaqMore } from "@/components/faq-more";
 import { StartLink, StartNote } from "@/components/start-link";
-import { ADDITIONAL_CHILD_PRICE, BRAND, HERO, PLANS, SOCIAL_LINKS, cad } from "@/lib/site";
+import { ADDITIONAL_CHILD_PRICE, ASSESSMENT_ELIGIBILITY, BRAND, HERO, PLANS, SOCIAL_LINKS, cad } from "@/lib/site";
 import { FAQ } from "@/lib/faq";
 import {
   BeliefList,
@@ -45,7 +45,7 @@ export function Nav() {
   return <NavBar brand={BRAND} links={[{ label: "How it works", href: "#how" }, { label: "What's included", href: "/whats-included" }, { label: "Curriculum", href: "/curriculum" }, { label: "Pricing", href: "#price" }, { label: "FAQ", href: "#faq" }]} cta={<StartLink className="btn sm" src="nav">Free assessment</StartLink>} />;
 }
 
-const HERO_FACTS = ["Free assessment", "First month free", "Cancel anytime"];
+const HERO_FACTS = ["No card needed", "First month free", "Cancel anytime"];
 
 export function Hero() {
   return (
@@ -57,6 +57,7 @@ export function Hero() {
         <div className="ctas">
           <GetStarted src="hero" />
           <Link className="btn ghost" href="/whats-included">What&apos;s included</Link>
+          <p className="start-note">{ASSESSMENT_ELIGIBILITY} The paid program follows the BC curriculum.</p>
         </div>
         <ul className="facts">{HERO_FACTS.map((f) => <li key={f}>{f}</li>)}</ul>
       </div>

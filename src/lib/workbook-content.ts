@@ -5,6 +5,7 @@ import {
   type QuestionPackage,
   type WorkbookQuestionRef,
 } from "@/lib/question-package";
+import { upgradedFractionPackage } from "@/lib/workbook-v2-publish/fraction-copy";
 import {
   isPrintedRevision,
   isSha256,
@@ -316,7 +317,8 @@ export function storedContent(stored: StoredQuestion, at: WorkbookQuestionRef): 
   if (ref.source !== "workbook" || ref.workbookId !== at.workbookId || ref.page !== at.page || ref.question !== at.question) {
     return unavailable(`the stored package ${refText(ref, at.workbookId)}`);
   }
-  return { status: "found", package: check.package };
+  const upgraded = check.status === "not-checked" ? upgradedFractionPackage(check.package) : null;
+  return { status: "found", package: upgraded ?? check.package };
 }
 
 export function storedQuestion(stored: StoredQuestion, at: WorkbookQuestionRef, image: { width: number; height: number } | null = null): WorkbookQuestion {

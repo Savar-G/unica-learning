@@ -59,6 +59,7 @@ function source(): NextBookSource {
   return {
     levels: async () => seen("levels", structuredClone(w.levels)),
     interests: async () => seen("interests", [...w.interests]),
+    savedPace: async () => "keep",
     books: async () => seen("books", structuredClone(w.books)),
     snapshot: async (_levelId, contentHash) => {
       if (contentHash !== undefined) {
@@ -376,7 +377,10 @@ describe("the book", () => {
     expect(await makeBook(setup({ policy: SHORT, files: brokenUpload() }), CHILD)).toMatchObject({ status: "failed", step: "publish" });
     expect(w.reports).toEqual(["publish"]);
     const [reserved] = w.store.tables.allocations;
-    const fromTrigger = ok(await makeBook(setup({ policy: SHORT, seed: "b" }), CHILD, { sourceWorkbookId: BOOK_1 }));
+    const retry = setup({ policy: SHORT, seed: "b" });
+    retry.source.savedPace = vi.fn(async () => "more" as const);
+    const fromTrigger = ok(await makeBook(retry, CHILD, { sourceWorkbookId: BOOK_1 }));
+    expect(retry.source.savedPace).not.toHaveBeenCalled();
     expect(fromTrigger).toMatchObject({ status: "published", workbookIds: [reserved.workbookId] });
     const fromButton = ok(await makeBook(setup({ policy: SHORT, seed: "c" }), CHILD));
     expect(fromButton).toMatchObject({ status: "existing", workbookIds: [reserved.workbookId] });
@@ -393,7 +397,24 @@ describe("the book", () => {
     expect(w.store.tables.books).toHaveLength(2);
   }, 60_000);
 
-  it("turns the parent's saved request into fewer, the same or more pages a day than the level's pace", async () => {
+  it.each([["more", 11], ["fewer", 7]] as const)("uses the parent's saved %s request for the next book", async (choice, pages) => {
+    const d = setup({ policy: SHORT });
+    const read = vi.fn(async () => choice);
+    d.source.savedPace = read;
+    ok(await makeBook(d, CHILD));
+    expect(w.store.tables.allocations[0].allocation.pagesPerDay).toBe(pages);
+    expect(read).toHaveBeenCalledWith(CHILD, PARENT, 2);
+  });
+
+  it("keeps a staff request ahead of the parent's opposite choice", async () => {
+    w.levels = [{ ...LEVEL, pagesRequest: "fewer" }];
+    const d = setup({ policy: SHORT });
+    d.source.savedPace = async () => "more";
+    ok(await makeBook(d, CHILD));
+    expect(w.store.tables.allocations[0].allocation.pagesPerDay).toBe(7);
+  });
+
+  it("turns the level request into fewer, the same or more pages a day than the level's pace", async () => {
     const paces: number[] = [];
     for (const pagesRequest of ["fewer", "same", "more"] as const) {
       w.store = memoryPublishStore({ ...STORE_OPTIONS, numbers: { [CHILD]: [1] } });

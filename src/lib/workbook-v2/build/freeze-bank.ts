@@ -22,6 +22,7 @@ export const UNSEEN_ATTEMPTS = 2;
 
 export interface FreezeOptions extends BankOptions {
   requireFullLevel?: boolean;
+  climbRead?: Map<string, boolean>;
 }
 
 export interface RowCapacity {
@@ -397,7 +398,7 @@ export function capacityOf(sheets: ReadonlyMap<string, SnapshotSheet>, stories: 
 export interface ContentCheck { problems: string[]; content: Record<string, unknown> | null; bank: { snapshot: Snapshot; hash: string } | null; warnings: string[] }
 
 export function freezeContent(draft: unknown, options: FreezeOptions = {}): ContentCheck {
-  const { requireFullLevel = false, shapes = SHAPES, templates = TEMPLATES } = options;
+  const { requireFullLevel = false, shapes = SHAPES, templates = TEMPLATES, climbRead } = options;
   const refused = (problems: string[], content: Record<string, unknown> | null = null): ContentCheck => ({ problems, content, bank: null, warnings: [] });
   if (!isRecord(draft)) return refused(["The draft must be an object."]);
   const plain = plainCopy("The draft", draft);
@@ -406,7 +407,7 @@ export function freezeContent(draft: unknown, options: FreezeOptions = {}): Cont
   const content = contentOf(copied);
   const left = [...packConventionProblems(copied.regionPacks), ...misplacedNotes(content)];
   if (left.length > 0) return refused(left);
-  const valid = validateSnapshot(content, shapes, templates);
+  const valid = validateSnapshot(content, shapes, templates, { climbRead });
   if (!valid.ok) return refused(valid.problems, content);
   const bank = { snapshot: valid.snapshot, hash: valid.hash };
   const { sheets, stories } = bank.snapshot;

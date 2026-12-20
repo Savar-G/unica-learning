@@ -11,7 +11,7 @@ export interface DivisionQuestion { dividend: number; divisor: number; form: Div
 const SAY = {
   less: (part: number, divisor: number) => `${part} is less than ${divisor}`,
   together: (part: number) => `use ${part}`,
-  tooMuch: (divisor: number, times: number) => `${divisor} × ${times} = ${divisor * times} is too much`,
+  tooMuch: (divisor: number, times: number) => `${times} × ${divisor} = ${divisor * times} is too much`,
   write: (digit: number) => `write ${digit}`,
   bringDown: (digit: number, now: number) => `bring down ${digit}, now ${now}`,
 };
@@ -63,7 +63,7 @@ export function divisionSteps(question: DivisionQuestion, end: string): Step[] {
     if (times === 0) return void steps.push({ text: `${SAY.less(part, divisor)}, ${SAY.write(0)}${down}`, marks: [quotient, ...downMark()] });
     const product = [...String(times * divisor)];
     row += 1;
-    steps.push({ text: `${divisor} × ${times} = ${times * divisor}, ${SAY.tooMuch(divisor, times + 1)}, ${SAY.write(times)}`, marks: [quotient, ...product.map((d, at) => mark("product", row, place + product.length - 1 - at, d))] });
+    steps.push({ text: `${times} × ${divisor} = ${times * divisor}, ${SAY.tooMuch(divisor, times + 1)}, ${SAY.write(times)}`, marks: [quotient, ...product.map((d, at) => mark("product", row, place + product.length - 1 - at, d))] });
     row += 1;
     const left = [...String(rest)];
     steps.push({ text: `${part} - ${times * divisor} = ${rest}${down}`, marks: [...left.map((digit, at) => mark("rest", row, place + left.length - 1 - at, digit)), ...downMark()] });
