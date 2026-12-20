@@ -4,11 +4,6 @@ import { formatInZone, PACIFIC_ZONE, type FamilyZone } from "@/lib/family-time";
 import { fillWording, fixedWording, type TextMissingSink } from "@/lib/report-wording";
 import { ladderPosition, levelLabel } from "@/lib/workbook-v2-bank/level-names";
 
-export const DEFAULT_QUESTION_LIMIT = 40;
-
-export const earlySignLimitNote = (limit = DEFAULT_QUESTION_LIMIT) =>
-  `The test reached its ${limit}-question limit before it checked every topic.`;
-
 export interface V2ReportInput {
   attemptId: string;
   childName?: string | null;
@@ -25,7 +20,6 @@ export interface V2ReportInput {
   higherLevelsComing?: boolean;
   levels: readonly { levelId: string; levelName: string }[];
   topicTitles: Readonly<Record<string, string>>;
-  questionLimit?: number;
 }
 
 export type V2PreviewInput = Omit<V2ReportInput, "childName">;
@@ -73,7 +67,7 @@ export const LEVEL_STATE_WORDS: Readonly<Record<LevelEvidenceState, { badge: V2B
   mastered: { badge: "Mastered", text: "Passed the checks for this level's key topics." },
   checked: { badge: "Checked", text: "Passed the quick check for this level." },
   "not-passed": { badge: "Not passed", text: "Some topics in this level need practice." },
-  "not-finished": { badge: "Started (early sign)", text: "Reached the question limit before finishing this level." },
+  "not-finished": { badge: "Started (early sign)", text: "Only part of this level was checked." },
   "not-asked": { badge: "Skipped", text: "Covered by stronger work at higher levels." },
   "not-assessed": { badge: "Spot-checked", text: "Checked one earlier skill linked to the starting topic." },
   "not-reached": { badge: "Not tested", text: "Above the levels this test needed to check." },
@@ -185,7 +179,7 @@ function gapOf(input: V2ReportInput, gap: GapTopic, topicTitle: (topic: TopicRef
   const title = topicTitle(gap);
   if (!title) return null;
   const explains = gap.source === "builds-on" ? topicTitle(gap.explains) : null;
-  const reason = gap.source === "hole" ? "A skill earlier in this level to review first."
+  const reason = gap.source === "hole" ? "An earlier skill worth practising."
     : explains ? `An earlier skill that helps with ${explains}.` : null;
   return { title, levelLabel: levelOf(input, gap.levelId), reason };
 }
@@ -226,7 +220,6 @@ export function v2ReportView(
   };
   const topic = start ? topicTitle(start) : null;
   const floor = liveFloorOf(start, input.liveLevels);
-  const limit = input.questionLimit ?? DEFAULT_QUESTION_LIMIT;
   const gaps = result.gapTopics.map((gap) => gapOf(input, gap, topicTitle)).filter((gap) => gap !== null);
   if (missingTitle) onMissingTopic?.();
   const placed = level !== null;
@@ -249,14 +242,13 @@ export function v2ReportView(
     ...(topPass?.gapLine && { emailGapLine: topPass.gapLine }),
     workingLevelLabel: level,
     startTopicLabel: retainedFloor ? null : topic,
-    earlySignNote: placed && result.status === "early-sign" && (!floor || retainedFloor)
-      ? earlySignLimitNote(limit)
-        + (retainedFloor ? "" : ` This starting point is a safe early sign, and it will become clearer as ${who} works through the first pages.`)
+    earlySignNote: placed && result.status === "early-sign" && !floor && !retainedFloor
+      ? `This starting point is a safe early sign, and it will become clearer as ${who} works through the first pages.`
       : null,
     whereText: retainedFloor ? retainedFloor.workbookStart
       : placed
       ? topic && (result.status === "early-sign"
-        ? `${Who} starts at ${level} with ${topic}. It is a safe place to begin before every topic was checked.`
+        ? `${Who} starts at ${level} with ${topic}. It is a safe place to begin.`
         : `${Who} starts at ${level} with ${topic}. It is the first topic the test found that still needs practice.`)
       : topPass?.line ? `${Who} is past the top of this test, so there is no starting topic to show here.` : null,
     gaps,
