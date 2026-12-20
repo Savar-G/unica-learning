@@ -1,4 +1,4 @@
-import { storyPairTokens } from "./story-pair-working";
+import { storyPairCaption, storyPairTokens } from "./story-pair-working";
 import { systemDrawing } from "./system-working";
 import { fixedMathWidth, worksheetMathText } from "./worksheet-math-ink";
 import { MIXED_DIVISION_TEMPLATE, isMixedBookDivision } from "../contract";
@@ -143,7 +143,7 @@ function fieldsRegions(make: MakeRegion, place: FieldsPlace, { face }: LaidOut, 
     return [
       make("question", place.question, [
         { kind: "flow", rect: place.prompt, role: ROLE.story, tokens: storyPairTokens(face.prompt) },
-        ...rows.map(({ row, label }) => text(label, row.label, ROLE.fieldsLabel, "left")),
+        ...rows.map(({ row, label }) => storyPairCaption(label, row.label)),
       ]),
       ...rows.flatMap(({ row, area }) => areaRegions(make, area, row.blank)),
       make("work", place.storyPair.work),

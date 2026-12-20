@@ -117,7 +117,13 @@ function printedMathLine(rect: Rect, text: string, role: TypeRoleName, align: "l
       return { kind: "math", rect: { ...rect, y: rect.y - (h - rect.h) / 2, h }, role, notation: formula, align };
     }
     const tokens = printedMathTokens(text);
-    if (tokens.some(token => token.notation)) return { kind: "flow", rect, role, tokens, middle: true };
+    if (tokens.some(token => token.notation)) {
+      // External (STIX Two Math): delimiters around a raised term extend above and below the standard prose line.
+      const hasTallGroup = tokens.some(token => token.notation && /\([^)]*\^/.test(tokenText(token)));
+      const { size } = TYPE_ROLES[role];
+      const mathLineEdges = hasTallGroup ? { rise: 1.1 * size, fall: 0.35 * size } : undefined;
+      return { kind: "flow", rect, role, tokens, middle: true, ...(mathLineEdges && { mathLineEdges }) };
+    }
   }
   return { kind: "text", rect, role, text, align };
 }

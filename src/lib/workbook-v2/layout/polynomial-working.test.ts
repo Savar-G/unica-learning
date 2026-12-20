@@ -4,7 +4,7 @@ import { checkBank } from "../build/check-bank";
 import { FACTORING_GUIDE_EXAMPLE, FACTORING_GUIDE_TEMPLATE, PRINT_RULES, WORKED_POLYNOMIALS } from "../contract";
 import { openRenderer } from "../render/typst";
 import { skipTypstTests, testAssets } from "../testing/typst";
-import { storyPairTemplate } from "./story-pair-working";
+import { storyPairCaption, storyPairTemplate } from "./story-pair-working";
 import { WORKSHEET_EQUALS_RIGHT_BEARING } from "./worksheet-math-ink";
 
 const products = (id: string, list: string[]) => ({ id, shape: "poly.expand-product", items: list.length, limits: { products: list } });
@@ -40,6 +40,14 @@ describe("long worked polynomial rows", () => {
         expect(work.y + work.h).toBeLessThan(place.fields[0].area.reach.y);
       }
     }
+  });
+
+  it("keeps the leading stroke of a quantity caption inside its allotted space", () => {
+    const box = { x: 303.3, y: 604.8, w: 188.2, h: 28 };
+    const caption = storyPairCaption(box, "Yellow flags");
+    expect(caption).toMatchObject({ align: "right", rect: { x: box.x, y: box.y, h: box.h } });
+    expect(caption.rect.w).toBeLessThan(box.w);
+    expect(storyPairCaption(box, "Red flags")).toMatchObject({ align: "left", rect: box });
   });
 
   it("admits longer keys with four full-width rows and separate working", () => {

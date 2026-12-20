@@ -1,11 +1,11 @@
-import { CONTENT_WIDTH, isFactoringGuide, FACTORING_GUIDE_EXAMPLE, contentLeft, PRINT_RULES, WORKED_STORY_PAIRS, STORY_PAIR_REVIEW, FRACTION_STORY_PAIRS, STORY_PAIR_EXAMPLE, isStoryTripleTemplate, STORY_TRIPLE_EXAMPLE, FRACTION_STORY_PAIR_EXAMPLE, wordToken, type FieldsFace, type Rect, type Side } from "../contract";
+import { CONTENT_WIDTH, isFactoringGuide, FACTORING_GUIDE_EXAMPLE, contentLeft, PRINT_RULES, WORKED_STORY_PAIRS, STORY_PAIR_REVIEW, FRACTION_STORY_PAIRS, STORY_PAIR_EXAMPLE, isStoryTripleTemplate, STORY_TRIPLE_EXAMPLE, FRACTION_STORY_PAIR_EXAMPLE, wordToken, type Ink, type FieldsFace, type Rect, type Side } from "../contract";
 import { rect } from "../page-geometry";
 import { PRINTED_ROLES, TYPE_ROLES } from "../type-roles";
 import { areaAt } from "./answer-area";
 import { ROWS_BOTTOM } from "./beside-frame";
 import { frame, onBaseline } from "./page-frame";
 import type { FieldsPlace, PageTemplate } from "./template-types";
-import { roleTextWidth } from "./text-width";
+import { roleAdvanceWidth, roleTextWidth } from "./text-width";
 import { exampleBox } from "./variants";
 
 const ROWS = 2;
@@ -25,6 +25,14 @@ const FOOT = PRINT_RULES.answer.minHeight + PRINT_RULES.reach.top + PRINT_RULES.
 const INSET = PRINT_RULES.label.w + 4;
 
 export const storyPairTokens = (prompt: string) => prompt.split(" ").map(wordToken);
+
+export function storyPairCaption(label: Rect, text: string): Extract<Ink, { kind: "text" }> {
+  const role = PRINTED_ROLES.fieldsLabel;
+  // External (Geist Medium font metrics): a leading Y paints left of its advance.
+  if (!text.startsWith("Y")) return { kind: "text", rect: label, role, text, align: "left" };
+  const w = roleAdvanceWidth(text, role) + 0.5;
+  return { kind: "text", rect: { ...label, w }, role, text, align: "right" };
+}
 
 export function storyPairPlace(slot: Rect, template = WORKED_STORY_PAIRS): FieldsPlace {
   const guide = isFactoringGuide(template);
@@ -80,5 +88,5 @@ export function storyPairRowsFit(place: FieldsPlace, face: FieldsFace, template 
   const required = isFactoringGuide(template) ? 1 : place.fields.length;
   const variableBoxes = withFractions(template) && face.rows.every((row, i) => row.blank === "xy"[i]);
   return face.rows.length >= required && face.rows.length <= place.fields.length && !face.prompt.includes("\n") && face.rows.every(({ label, blank }, i) =>
-    (variableBoxes || blank === `blank-${i + 1}`) && roleTextWidth(label, PRINTED_ROLES.fieldsLabel) <= place.fields[i].label.w);
+    (variableBoxes || blank === `blank-${i + 1}`) && storyPairCaption(place.fields[i].label, label).rect.w <= place.fields[i].label.w && roleTextWidth(label, PRINTED_ROLES.fieldsLabel) <= place.fields[i].label.w);
 }

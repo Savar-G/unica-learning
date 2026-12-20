@@ -11,6 +11,9 @@ import { checkPdf, checkPdfPages } from "./checks/pdf";
 import { readPdf, UNNAMED, type PdfInk, type PdfPage } from "./checks/pdf-file";
 import { placeTexts, type PlacedTexts } from "./checks/texts";
 import { notationToken, wordToken, type PageModel, type Region } from "./contract";
+import { exampleInk } from "./layout/example";
+import { printedMathPages } from "./layout/printed-maths";
+import { exampleBox } from "./layout/variants";
 import { fillNotation, NAMED_FUNCTIONS, NOTATION_LIMITS, notationText, readNotation, SIGNS, type Notation } from "./notation";
 import type { Renderer } from "./renderer";
 import { EVERY_NOTATION, framePage, notationSheet, notationSlot, STORY_RECT, storySlot } from "./testing/notation-sheet";
@@ -718,6 +721,26 @@ describe.skipIf(skipTypstTests()).concurrent("notation with the real Typst", () 
     expect(refused).toEqual([]);
     expect(checked).toBeGreaterThan(pages.length / 3);
   }, 120_000);
+
+  it("fits a three-step Solution with a raised group in prose and clear space below its last step", async () => {
+    const page = framePage();
+    const box = exampleBox(page.side);
+    const lines = ["Square the term (3 x^2)^2.", "Add the product (3 x^2).", "Check by multiplying."];
+    const ink = exampleInk(box, {
+      face: { kind: "equation", tokens: [{ text: "3+5" }, { text: "=" }, { blank: "answer" }] },
+      answer: { parts: [{ name: "answer", kind: "whole-number", value: "8" }] },
+      steps: [...lines, "8"].map(text => ({ text, marks: [] })),
+    });
+    const example: Region = { id: `${page.id}/example`, role: "example", rect: box, item: null, part: null, ink };
+    const [printed] = printedMathPages([{ ...page, regions: [...page.regions, example] }]);
+    const report = await renderer.report([printed]);
+    const placed = placeTexts([printed], report.texts);
+    expect(placed.problems).toEqual([]);
+    expect(checkFit(placed)).toEqual([]);
+    const drawn = placed.texts.find(({ ink }) => ink.text === lines[2])?.drawn;
+    expect(drawn).toBeDefined();
+    expect(box.y + box.h - drawn!.start.y - drawn!.natural.below).toBeGreaterThanOrEqual(6);
+  });
 
   it("fails a stacked fraction that is taller than a line of a story", async () => {
     const page = withStory([...words("Sam pours"), notationToken({ kind: "mixed", whole: num("1"), num: num("1"), den: num("2") }), ...words("cups.")]);

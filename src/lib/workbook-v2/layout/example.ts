@@ -275,7 +275,8 @@ function lineInk(box: Rect, { face, answer, steps, compactQuestion }: Worked): I
   const left = box.x + E.step.left;
   const shown = firstAndLast(steps.slice(0, -1).map((step, i) => ({ step, number: i + 1 })), MOST_LINES);
   const { words, placed } = lineLayout(left, shown, false);
-  const down = E.line.first - E.lines.first;
+  const last = placed.at(-1)?.lines.at(-1)?.baseline ?? 0;
+  const down = Math.min(E.line.first - E.lines.first, box.h - 10 - last);
   return [
     text(onBaseline(left, box.y + E.line.question, box.w - 2 * E.step.left, DIGIT_H, size(questionRole)), questionLine(face, answer), questionRole, "left"),
     ...placed.flatMap(({ lead, first, lines }) => [

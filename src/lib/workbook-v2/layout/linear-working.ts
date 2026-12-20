@@ -1,4 +1,5 @@
 import { CONTENT_WIDTH, PRINT_RULES, WORKED_LINEAR_EQUATIONS, isWorkedPolynomial, isExampleTemplate, faceTokenText, type Ink, type BookItem, type Side } from "../contract";
+import { notationText } from "../notation";
 import { PRINTED_ROLES } from "../type-roles";
 import { rect } from "../page-geometry";
 import { expressionHolds, fullWidthMathPlaces } from "./expression-places";
@@ -74,6 +75,7 @@ export function placeLinearWork(place: TokenPlace, { face, answer: key, number }
   const axis = answer.y + answer.h / 2 + WORKSHEET_MATH_ROW_BASELINE;
   const equationInk: Ink = "notation" in prompt
     ? { kind: "math", role: PRINTED_ROLES.tokens, notation: prompt.notation, align: place.leftAnchored ? "left" : "right",
+      ...(expression && notationText(prompt.notation).includes("⁄") && { compactDelimiters: true as const }),
       rect: rect(x, slot.y, place.fullAdvanceClearance && place.leftAnchored ? promptRight - x : worksheetMathWidth(equation), POLYNOMIAL_NOTATION_HEIGHT) }
     : worksheetMathText(equation, x, slot.y + EQUATION_BASELINE);
   const ink = expression && place.leftAnchored ? [equationInk] : [equationInk,

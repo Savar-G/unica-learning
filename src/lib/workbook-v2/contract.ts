@@ -81,8 +81,8 @@ export type Ink =
   | { kind: "fill"; rect: Rect; color: string; radius?: number }
   | { kind: "outline"; rect: Rect; color: string; width: number; radius?: number; dash?: readonly [number, number] }
   | { kind: "text"; rect: Rect; role: TypeRoleName; text: string; align: "left" | "center" | "right" }
-  | { kind: "flow"; rect: Rect; role: TypeRoleName; tokens: FlowToken[]; middle?: true }
-  | { kind: "math"; rect: Rect; role: TypeRoleName; notation: Notation; align: "left" | "center" | "right" };
+  | { kind: "flow"; rect: Rect; role: TypeRoleName; tokens: FlowToken[]; middle?: true; mathLineEdges?: { rise: number; fall: number } }
+  | { kind: "math"; rect: Rect; role: TypeRoleName; notation: Notation; compactDelimiters?: true; align: "left" | "center" | "right" };
 
 export interface Region {
   id: string;

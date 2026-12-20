@@ -1,5 +1,5 @@
 import { isFactoringGuide, PRINT_RULES, type FieldsFace, type Region } from "../contract";
-import { storyPairPlace, storyPairTokens } from "../layout/story-pair-working";
+import { storyPairCaption, storyPairPlace, storyPairTokens } from "../layout/story-pair-working";
 import { PRINTED_ROLES } from "../type-roles";
 import type { Area } from "./face-print";
 import { sameRect } from "./rects";
@@ -27,8 +27,9 @@ export function checkStoryPairPrint(
   if (captions.length !== face.rows.length) tell(`question ${number} must have one caption for each quantity`);
   for (const [i, row] of face.rows.entries()) {
     const mark = captions[i], field = expected.fields[i], area = areas.get(row.blank);
-    if (!field || mark?.kind !== "text" || mark.text !== row.label || mark.role !== PRINTED_ROLES.fieldsLabel ||
-        mark.align !== "left" || !sameRect(mark.rect, field.label) || !area ||
+    const caption = field && storyPairCaption(field.label, row.label);
+    if (!caption || mark?.kind !== "text" || mark.text !== row.label || mark.role !== PRINTED_ROLES.fieldsLabel ||
+        mark.align !== caption.align || !sameRect(mark.rect, caption.rect) || !area ||
         !sameRect(area.answer, field.area.answer) || !sameRect(area.reach, field.area.reach)) {
       tell(`question ${number} must keep each quantity and reach under its caption`);
     }
