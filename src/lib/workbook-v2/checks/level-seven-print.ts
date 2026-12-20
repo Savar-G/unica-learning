@@ -5,7 +5,11 @@ import type { Answer, Face } from "../contract";
 import { exceedsCubeBase } from "../shapes/signed-expression";
 import { normalizeSubstitutionPrompt, substitutedExpression } from "../shapes/substitution-prompt";
 import type { Shape } from "../shapes";
+import type { StoryQuestion } from "../shapes/story";
+import { rationalExpression } from "../themes/rational-story";
+import type { Expr } from "../themes/solver";
 import type { AuthoredExample } from "../bank/authored-example";
+import { invertsGiven, printedPinFindings, type PrintedPinRule, type PrintedPinRow } from "./printed-pin-rules";
 
 interface PinnedSide {
   instruction?: string;
@@ -15,7 +19,9 @@ interface PinnedSide {
 }
 interface PinnedSheet { id: string; front: PinnedSide; back: PinnedSide }
 
-export const LEVEL_SEVEN_PRINT_RULES: readonly PrintRule[] = ["printed-unit-coefficient", "loose-punctuation", "already-whole-term"];
+export const LEVEL_SEVEN_PRINT_RULES: readonly (PrintRule | PrintedPinRule)[] = [
+  "printed-unit-coefficient", "loose-punctuation", "already-whole-term", "one-number-change", "answer-equals-given",
+];
 
 const allowedDenominatorPrimes = [2, 3, 5, 7, 11].map(BigInt);
 
@@ -56,6 +62,40 @@ function solutionGivens(example: AuthoredExample): string {
   return [example.story ?? "", ...example.equation.split(", ").map(chain => chain.split(" = ")[0])].join(" ");
 }
 
+function solutionRows(example: AuthoredExample): PrintedPinRow[] {
+  if (example.solving) {
+    return [{
+      id: "Solution", prompt: example.equation,
+      answers: [{ name: "x", value: example.solving.steps.at(-1)!.split(" = ").at(-1)! }],
+    }];
+  }
+  const bindings = Object.entries(example.at ?? {}).map(([name, value]) => `${name} = ${value}`);
+  const chains = /^LCM\(/.test(example.equation) ? [example.equation] : example.equation.split(", ");
+  return chains.flatMap(chain => {
+    const [expression, ...steps] = chain.split(" = ");
+    const value = steps.at(-1);
+    if (value === undefined) return [];
+    const prompt = bindings.length ? `At ${bindings.join(", ")}, ${expression}` : expression;
+    return [{ id: "Solution", prompt, operation: substitutedExpression(prompt) ?? expression, answers: [{ name: "answer", value }] }];
+  });
+}
+
+function storyOperation(question: StoryQuestion): string | undefined {
+  if ("rational" in question.solver) {
+    const { formula, operands } = question.solver.rational;
+    return rationalExpression(formula, operands) ?? undefined;
+  }
+  if ("fractionSum" in question.solver) return question.solver.fractionSum.join(" + ");
+  const slots = new Map(question.slots.map(({ name, value }) => [name, value]));
+  function write(expr: Expr): string {
+    if ("slot" in expr) return String(slots.get(expr.slot));
+    if ("number" in expr) return String(expr.number);
+    if ("fraction" in expr) return expr.fraction.join("/");
+    return `(${write(expr.left)} ${expr.op === "remainder" ? "÷" : expr.op} ${write(expr.right)})`;
+  }
+  return write(question.solver);
+}
+
 export function levelSevenPrintProblems(sheets: Iterable<PinnedSheet>): string[] {
   const problems: string[] = [];
   for (const sheet of sheets) {
@@ -68,7 +108,10 @@ export function levelSevenPrintProblems(sheets: Iterable<PinnedSheet>): string[]
           problems.push(`${location}, Solution: reducible-input (${raw})`);
         }
       }
-      for (const [region, pins] of Object.entries(side.fixedPractice ?? {})) {
+      const editions = Object.entries(side.fixedPractice ?? {});
+      if (editions.length === 0 && side.authoredExample) editions.push(["", []]);
+      for (const [region, pins] of editions) {
+        const printed = side.authoredExample ? solutionRows(side.authoredExample) : [];
         pins.forEach((pin, i) => {
           const row = side.rows.find(r => r.id === pin.rowId);
           if (!row) return;
@@ -82,6 +125,16 @@ export function levelSevenPrintProblems(sheets: Iterable<PinnedSheet>): string[]
           const story = face.kind === "story";
           const reducing = row.shape.id.startsWith("frac.reduce") || row.shape.id.startsWith("frac.equiv");
           const prompt = practicePrompt(face);
+          const parts = face.kind === "fields" ? face.rows.map(({ label }) => label) : undefined;
+          const operation = row.shape.id === "alg.substitute-exact"
+            ? substitutedExpression(normalizeSubstitutionPrompt(prompt).replace(/\s*=\s*$/, "")) ?? undefined
+            : row.shape.id === "story" ? storyOperation(pin.question as StoryQuestion) : undefined;
+          printed.push({
+            id: `question ${i + 1}`, prompt, parts, operation,
+            answers: answer.parts.flatMap((part, index) => part.kind === "linear-model" ? [] : [{
+              name: part.name, value: part.value, prompt: parts?.[index],
+            }]),
+          });
           for (const finding of printProblems(prompt, { reducing: reducing || story })) {
             if (LEVEL_SEVEN_PRINT_RULES.includes(finding.rule)) {
               problems.push(`${itemLocation}: ${finding.rule} (${finding.detail})`);
@@ -110,6 +163,12 @@ export function levelSevenPrintProblems(sheets: Iterable<PinnedSheet>): string[]
             }
           }
         });
+        for (const finding of printedPinFindings(printed, invertsGiven(side.instruction ?? ""))) {
+          if (LEVEL_SEVEN_PRINT_RULES.includes(finding.rule)) {
+            const faceLocation = region ? `${location}, ${region}` : `${location},`;
+            problems.push(`${faceLocation} ${finding.rows.join(" and ")}: ${finding.rule} (${finding.detail})`);
+          }
+        }
       }
     }
   }

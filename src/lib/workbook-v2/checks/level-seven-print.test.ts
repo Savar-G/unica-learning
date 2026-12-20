@@ -101,3 +101,52 @@ it("checks reduced givens in numeric and grouped algebraic fractions unless the 
   expect(levelSevenPrintProblems([{ ...rewritten, back, front: { ...rewritten.front, instruction: "Show your work and simplify." } }]))
     .toEqual([expect.stringContaining("reducible-input ((2x + 4)/6)")]);
 });
+
+it("checks the signed divisor and accepts the replacement on p-153", () => {
+  const practice = sheet(["(-7)^2 ÷ (-7)", "(-12)^2 ÷ (-8)", "11 × 1", "(-4)^2 ÷ 8", "2^2 ÷ 2"]);
+  practice.front.rows[0].shape = SHAPES.get("int.expression")!;
+  expect(levelSevenPrintProblems([practice])).toEqual([
+    expect.stringContaining("question 1: answer-equals-given ((a) final operand (-7)"),
+    expect.stringContaining("question 3: answer-equals-given ((a) final operand 11"),
+    expect.stringContaining("question 5: answer-equals-given ((a) final operand 2"),
+  ]);
+});
+
+it("finds shared groups in p-195, including between a pin and the Solution", () => {
+  const practice = sheet(["(1/2 - 1/3)(-3/4 + 3/8)", "(1/2 - 3/4)(-3/4 + 3/8)", "(1/3 - 5/6)(-3/4 + 1/2)"]);
+  practice.front.rows[0].shape = SHAPES.get("int.expression")!;
+  const front = { ...practice.front, authoredExample: {
+    equation: "(1/2 - 2/3)(-3/4 + 3/8) = 1/16", explanation: "Calculate each group, then multiply.",
+  } };
+  expect(levelSevenPrintProblems([{ ...practice, front }])).toEqual([
+    expect.stringContaining("Solution and question 1: one-number-change (shared whole part"),
+    expect.stringContaining("Solution and question 2: one-number-change (shared whole part"),
+    expect.stringContaining("question 1 and question 2: one-number-change (shared whole part"),
+  ]);
+});
+
+it.each([["4x + 3 = 2x + 7", "5x + 3 = 3x + 9"], ["6x + 3 = 4x + 11", "7x + 3 = 5x + 13"]])(
+  "finds a recurring right-hand coefficient in %s and %s",
+  (first, second) => {
+    const practice = sheet([]);
+    practice.front.rows[0].shape = SHAPES.get("eq.linear-exact")!;
+    const pin = (equation: string) => ({ rowId: "a-practice", question: { equation }, answers: [] });
+    practice.front.fixedPractice.CA = [pin(second)];
+    expect(levelSevenPrintProblems([practice])).toEqual([]);
+    practice.front.fixedPractice.CA.unshift(pin(first));
+    expect(levelSevenPrintProblems([practice])).toEqual([
+      expect.stringContaining("question 1 and question 2: answer-equals-given ((b) answer matches given 3"),
+    ]);
+  },
+);
+
+it("checks the authored Solution even on a side without fixed practice", () => {
+  const practice = sheet([]);
+  const front = {
+    rows: [],
+    authoredExample: { equation: "6 ÷ 1 = 6", explanation: "A quotient of six and one is six." },
+  };
+  expect(levelSevenPrintProblems([{ ...practice, front }])).toEqual([
+    expect.stringContaining("front side, Solution: answer-equals-given ((a) final operand 6"),
+  ]);
+});

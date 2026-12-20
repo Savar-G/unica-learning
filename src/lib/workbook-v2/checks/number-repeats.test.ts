@@ -81,8 +81,9 @@ describe("numberRepeats", () => {
   });
 
   it("flags two rows on one side that share all their numbers but one", () => {
-    expect(rules(rows(372, ["x - (x - 2)/8 = 12", "x - (x - 12)/8 = 11"]))).toContain("one-number-change 372:1 372:2");
+    expect(rules(rows(372, ["x - (x - 2)/8 = 12", "x - (x - 2)/8 = 11"]))).toContain("one-number-change 372:1 372:2");
     expect(rules(rows(372, ["x - (x - 2)/8 = 12", "x - (x - 3)/9 = 11"]))).toEqual([]);
+    expect(rules(rows(372, ["x - (x - 2)/8 = 12", "x - (x - 12)/8 = 11"]))).toEqual([]);
     expect(rules(rows(7, ["2x + 3x", "2x + 5x"]))).toEqual([]);
   });
 

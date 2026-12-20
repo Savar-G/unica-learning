@@ -1,3 +1,4 @@
+import { printedPinFindings } from "./printed-pin-rules";
 
 export interface SheetRow {
   id: string;
@@ -141,16 +142,6 @@ function valuesOutsideVariableDenominators(prompt: string): Exact[] {
   return numbersOf(prompt).filter(n => !/[a-z]\s*\/\s*$/.test(text.slice(0, n.at))).map(n => n.value);
 }
 
-function multisetGap(a: Exact[], b: Exact[]): number {
-  const rest = b.map(key);
-  let missing = 0;
-  for (const value of a.map(key)) {
-    const at = rest.indexOf(value);
-    if (at < 0) missing++; else rest.splice(at, 1);
-  }
-  return Math.max(missing, rest.length);
-}
-
 export function numberRepeats(rows: readonly SheetRow[]): NumberFinding[] {
   const findings: NumberFinding[] = [];
   const add = (rule: NumberRule, ids: string[], detail: string) => {
@@ -243,15 +234,14 @@ export function numberRepeats(rows: readonly SheetRow[]): NumberFinding[] {
     }
   }
   for (const page of new Set(fresh.map(pageOf))) {
+    const pageRows = rows.filter(row => pageOf(row) === page && !row.recall);
+    for (const finding of printedPinFindings(pageRows.map(({ id, prompt }) => ({ id, prompt, answers: [] })))) {
+      add("one-number-change", finding.rows, finding.detail);
+    }
     const byForm = new Map<string, SheetRow[]>();
     for (const row of fresh.filter(r => pageOf(r) === page)) byForm.set(formOf(row.prompt), [...(byForm.get(formOf(row.prompt)) ?? []), row]);
     for (const [, same] of byForm) {
       const values = same.map(r => valuesOutsideVariableDenominators(r.prompt));
-      for (let i = 0; i < same.length; i++) for (let j = i + 1; j < same.length; j++) {
-        if (values[i].length >= 3 && values[i].length === values[j].length && multisetGap(values[i], values[j]) === 1) {
-          add("one-number-change", [same[i].id, same[j].id], `${MATH(same[i].prompt)} / ${MATH(same[j].prompt)}`);
-        }
-      }
       if (same.length < 3) continue;
       const width = Math.min(...values.map(v => v.length));
       for (let at = 0; at < width; at++) {

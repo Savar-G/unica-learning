@@ -1,0 +1,54 @@
+import { describe, expect, it } from "vitest";
+import { invertsGiven, printedPinFindings } from "./printed-pin-rules";
+
+const rules = (prompts: string[]) => printedPinFindings(prompts.map((prompt, i) => ({ id: String(i + 1), prompt, answers: [] })));
+
+describe("one number changes in the printed prompt", () => {
+  it("compares whole equations in a system", () => {
+    expect(rules(["2x + y = 10; x − y = −1", "2x + y = 13; x − y = −1"])).toEqual([
+      expect.objectContaining({ rule: "one-number-change", detail: expect.stringContaining("shared whole part x-y=-1") }),
+    ]);
+  });
+
+  it.each([
+    ["z² − 16", "z² − 25"],
+    ["2x(x + 3)", "3x(x + 4)"],
+    ["45-45-90: leg 1 = 4; leg 2 = □", "45-45-90: leg 1 = 5; leg 2 = □"],
+    ["Find the 12th term when n = 8", "Find the 13th term when n = 5"],
+    ["(-4) × (-10)", "(-4) × (-9)"],
+  ])("passes %s and %s", (a, b) => {
+    expect(rules([a, b])).toEqual([]);
+  });
+
+  it("counts the givens after a label", () => {
+    expect(rules(["Vertex of y = 2x² + 16x + 29", "Vertex of y = 2x² + 16x + 30"])).toEqual([
+      expect.objectContaining({ rule: "one-number-change" }),
+    ]);
+  });
+});
+
+it("skips only case b on a face that inverts the given", () => {
+  const rows = [
+    { id: "1", prompt: "Square 4 and give both roots", answers: [{ name: "positive root", value: "4" }] },
+    { id: "2", prompt: "Square 5 and give both roots", answers: [{ name: "positive root", value: "5" }] },
+  ];
+  expect(printedPinFindings(rows)).toEqual([expect.objectContaining({ detail: expect.stringContaining("(b)") })]);
+  const inverse = invertsGiven("Square each number, then give both roots.");
+  expect(inverse).toBe(true);
+  expect(printedPinFindings([...rows, { id: "3", prompt: "6 ÷ 1", answers: [{ name: "answer", value: "6" }] }], inverse))
+    .toEqual([expect.objectContaining({ detail: expect.stringContaining("(a)") })]);
+});
+
+it("distinguishes two genuine signed operands without counting the exponent", () => {
+  expect(printedPinFindings([{ id: "1", prompt: "(-2)² ÷ 2", answers: [{ name: "answer", value: "2" }] }]))
+    .toEqual([expect.objectContaining({ detail: expect.stringContaining("final operand 2") })]);
+  expect(printedPinFindings([{ id: "1", prompt: "(-2)² + (-2)", answers: [{ name: "answer", value: "2" }] }])).toEqual([]);
+});
+
+it("checks the base of a final power without treating the exponent as an operand", () => {
+  const base = { id: "1", prompt: "(-1)³", answers: [{ name: "answer", value: "-1" }] };
+  expect(printedPinFindings([base])).toEqual([
+    expect.objectContaining({ detail: expect.stringContaining("final operand (-1)") }),
+  ]);
+  expect(printedPinFindings([{ ...base, prompt: "(-1)²", answers: [{ name: "answer", value: "1" }] }])).toEqual([]);
+});
