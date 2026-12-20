@@ -13,7 +13,12 @@ export interface PageFrame {
 
 export interface AnswerArea { answer: Rect; reach: Rect }
 
-export interface PlaceFrame { slot: Rect; label: Rect; question: Rect }
+export interface PlaceFrame {
+  slot: Rect;
+  label: Rect;
+  question: Rect;
+  practice?: { kind: "grid" | "number-line" | "geometry"; rect: Rect };
+}
 
 export interface ColumnPlace extends PlaceFrame, AnswerArea {
   topCells: Rect[];

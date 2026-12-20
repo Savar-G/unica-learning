@@ -1,4 +1,6 @@
-import type { Answer } from "../contract";
+import { diagramLabel, diagramValues, type LengthDiagram } from "../layout/length-diagram";
+import { isRecord } from "../fields";
+import type { Answer, Ink } from "../contract";
 import { expressionFace } from "./fraction";
 import { expressionOf } from "./fraction-read";
 import { readRadicalExpression } from "./read-radical-expression";
@@ -229,3 +231,110 @@ function triangleShape(id: string, version: number, forms: Readonly<Record<strin
 
 export const rightTriangle = triangleShape("geometry.right-triangle", 1, rightTriangleForms);
 export const triangleDistance = triangleShape("geometry.triangle-distance", 2, triangleDistanceForms);
+
+export const specialTriangle = triangleShape("geometry.special-triangle", 1, {
+  "short-leg": {
+    make(n) {
+      return { prompt: "30°–60°–90°: hypotenuse " + 2 * n + "; short leg",
+        work: [2 * n + " ÷ 2 = " + n], value: String(n) };
+    },
+    pattern: /^30°–60°–90°: hypotenuse ([1-9]\d*); short leg$/,
+    scale: ([hyp]) => hyp / 2,
+    solve: ([hyp]) => String(hyp / 2),
+  },
+  "long-leg": {
+    make(n) {
+      return { prompt: "30°–60°–90°: hypotenuse " + 2 * n + "; long leg",
+        work: [square(2 * n) + " - " + square(n) + " = " + 3 * n * n], value: timesRoot(n, 3) };
+    },
+    pattern: /^30°–60°–90°: hypotenuse ([1-9]\d*); long leg$/,
+    scale: ([hyp]) => hyp / 2,
+    solve: ([hyp], n) => exactRoot(hyp ** 2 - n ** 2),
+  },
+});
+
+export function triangleLengthDiagram(shape: string | undefined, question: unknown): LengthDiagram | null {
+  if (shape !== rightTriangle.id && shape !== triangleDistance.id && shape !== specialTriangle.id) return null;
+  if (!isRecord(question) || typeof question.scale !== "number" || typeof question.mode !== "string") return null;
+  const { scale: n, mode } = question;
+  if (!Number.isInteger(n) || n < scales.min || n > scales.max) return null;
+  const labels = (base: string | number, vertical: string | number, hyp: string | number) => [
+    diagramLabel([84, 110], "AB", base), diagramLabel([0, 63], "AC", vertical), diagramLabel([128, 38], "BC", hyp),
+    { at: [45, 108] as const, text: "A" }, { at: [169, 108] as const, text: "B" }, { at: [44, 12] as const, text: "C" },
+  ];
+  const a = [85, 105] as const, b = [210, 105] as const, c = [85, 25] as const;
+  const segments: LengthDiagram["segments"] = [[a, b], [a, c], [b, c], [[85, 95], [95, 95]], [[95, 95], [95, 105]]];
+  if (shape === specialTriangle.id) {
+    if (mode !== "long-leg" && mode !== "short-leg") return null;
+    return {
+      segments,
+      labels: [...labels(mode === "long-leg" ? "?" : " ", mode === "short-leg" ? "?" : n, 2 * n)
+        .filter(label => label.text !== "AB =  "),
+        { at: [111, 88], text: "30°" }, { at: [55, 48], text: "60°" }],
+    };
+  }
+  if (shape === rightTriangle.id) {
+    if (mode === "leg") return { segments, labels: labels("?", 5 * n, 13 * n) };
+    if (mode === "isosceles") return { segments, labels: labels(n, n, "?") };
+    if (mode === "similar") {
+      const d = [245, 105] as const, e = [358, 105] as const, f = [245, 30] as const;
+      return {
+        segments: [...segments, [d, e], [d, f], [e, f], [[245, 95], [255, 95]], [[255, 95], [255, 105]]],
+        labels: [
+          ...labels(3, 4, 5), diagramLabel([262, 111], "DE", 3 * (n + 1)), diagramLabel([304, 38], "EF", "?"),
+          { at: [205, 108], text: "D" }, { at: [317, 108], text: "E" }, { at: [204, 17], text: "F" },
+        ],
+      };
+    }
+    if (mode === "joined-45s") {
+      const leg = [85, 25] as const;
+      const shared = [165, 105] as const;
+      const other = [245, 25] as const;
+      const lower = [85, 105] as const;
+      return {
+        segments: [[lower, shared], [lower, leg], [leg, shared], [leg, other], [shared, other],
+          [[85, 95], [95, 95]], [[95, 95], [95, 105]], [[158, 98], [165, 91]], [[165, 91], [172, 98]]],
+        labels: [
+          diagramLabel([82, 110], "AB", n), diagramLabel([0, 63], "AC", n), diagramLabel([128, 7], "CD", "?"),
+          { at: [44, 108], text: "A" }, { at: [124, 107], text: "B" },
+          { at: [42, 12], text: "C" }, { at: [209, 12], text: "D" },
+        ],
+      };
+    }
+    return null;
+  }
+  if (mode === "radical-legs") return { segments, labels: labels("√" + 5 * n * n, "√" + 7 * n * n, "?") };
+  if (mode === "perpendicular" || mode === "extended") {
+    const extension = mode === "perpendicular" ? [45, 105] as const : [248, 105] as const;
+    return {
+      segments: [...segments, [mode === "perpendicular" ? a : b, extension]],
+      labels: [
+        diagramLabel([84, 110], "AH", (mode === "perpendicular" ? 12 : 3) * n),
+        diagramLabel([0, 63], "PH", (mode === "perpendicular" ? 5 : 4) * n),
+        diagramLabel([128, 38], "PA", "?"),
+        { at: [45, 108], text: "H" }, { at: [169, 108], text: "A" }, { at: [44, 12], text: "P" },
+        { at: [extension[0] - 42, 87], text: "B" },
+      ],
+    };
+  }
+  return null;
+}
+
+export function triangleAnswerFromDiagram(shape: string, ink: readonly Ink[]): Answer | null {
+  const values = diagramValues(ink);
+  const squared = (value: string | undefined) => {
+    const m = /^(√)?([1-9]\d*)$/.exec(value ?? "");
+    return m ? m[1] ? Number(m[2]) : Number(m[2]) ** 2 : NaN;
+  };
+  const ab = squared(values.get("AB")), ac = squared(values.get("AC")), bc = squared(values.get("BC"));
+  const radicand = shape === specialTriangle.id && values.get("AC") === "?" ? bc / 4
+    : shape === specialTriangle.id && values.get("AB") === "?" ? bc - ac
+    : shape === rightTriangle.id && values.get("EF") === "?" ? bc * squared(values.get("DE")) / ab
+    : shape === rightTriangle.id && values.get("CD") === "?" ? 2 * (ab + ac)
+    : shape === rightTriangle.id && values.get("AB") === "?" ? bc - ac
+    : values.get("BC") === "?" ? ab + ac
+    : shape === triangleDistance.id && values.get("PA") === "?" ? squared(values.get("AH")) + squared(values.get("PH"))
+    : NaN;
+  const value = Number.isSafeInteger(radicand) && radicand > 0 ? exactRoot(radicand) : null;
+  return value === null ? null : answerOf(value);
+}

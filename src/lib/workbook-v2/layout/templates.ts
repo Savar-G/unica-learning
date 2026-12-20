@@ -2,6 +2,7 @@ import { systemPlaces, systemTemplate } from "./system-working";
 import { storyPairPlaces, storyPairTemplate } from "./story-pair-working";
 import { WORKING_MIXED, isStoryPairTemplate, isSystemTemplate, WORKED_SYSTEMS, SYSTEM_REVIEW, SYSTEM_EXAMPLE, isWorkedLinearEquation, isWorkedPolynomial, ALGEBRA_BRACKETS_TEMPLATE, FACTORING_GUIDE_EXAMPLE, FACTORING_GUIDE_TEMPLATE, LINEAR_EQUATION_EXAMPLE, POLYNOMIAL_EXAMPLE, PRACTICE_FACTS, CONTENT_WIDTH, contentLeft, EXAMPLE_WORKING_MATH, EXAMPLE_WORKING_STORIES, FULL_WIDTH_MATH, FULL_WIDTH_WIDE_ANSWER, isFullWidthMath, isWorkingMath, PRINT_RULES, WORKED_POLYNOMIALS, type Face, type Rect, type Side } from "../contract";
 import { PRINTED_ROLES, TYPE_ROLES } from "../type-roles";
+import { GEOMETRY_PRACTICE, GRID_EXTRA_FIELDS_PRACTICE, GRID_FIELDS_PRACTICE, GRID_PRACTICE, NUMBER_LINE_PRACTICE } from "./practice-ink";
 import { GRAPH_SHAPES, LINE_GRAPH_TEMPLATE } from "../line-graph";
 import { linearWorkingTemplate, linearWorkingPlaces } from "./linear-working";
 import { algebraBracketPlaces, algebraBracketTemplate, columnPlace, EXAMPLE_STACK_ROWS, STACK, STACK_ROWS, stackWidth } from "./column-places";
@@ -310,6 +311,20 @@ function graphTemplate(): PageTemplate<GraphPlace> {
   }) };
 }
 
+function practiceTemplate(id: string, kind: NonNullable<TokenPlace["practice"]>["kind"], pitch: number, count: number): PageTemplate<TokenPlace> {
+  return {
+    id, faces: ["equation"], holds: { ...expressionHolds(16), "characters in a number": 68 },
+    sides: bothSides(count, (side, i) => {
+      const y = LINE.top + i * pitch;
+      const base = expressionPlace(rect(liveLeft(side), y, LIVE, LINE.pitch), 16);
+      return {
+        ...base, slot: { ...base.slot, h: pitch },
+        practice: { kind, rect: rect(base.question.x, y + LINE.pitch, LIVE - (base.question.x - base.slot.x), pitch - LINE.pitch) },
+      };
+    }),
+  };
+}
+
 const BRACKET = { ...PRINT_RULES.bracket, top: ROWS_TOP, height: ROWS_BOTTOM - ROWS_TOP, between: 16, gap: 2 };
 const CLEAR_HEIGHT = PRINT_RULES.reach.top + AREA.h + PRINT_RULES.reach.bottom;
 const INSIDE = Math.floor(AREA.w / CELL.w);
@@ -364,6 +379,33 @@ function fieldsTemplate(id: string, down: number): PageTemplate<FieldsPlace> {
   };
   const holds = { rows, "characters in the prompt": FIELDS.promptCharacters, "characters in a label": FIELDS.labelCharacters, "characters in an answer": AREA_CHARACTERS };
   return { id, faces: ["fields"], holds, sides: bothSides(2 * down, place) };
+}
+
+function gridFieldsTemplate(id: string, rows: number, slots: number): PageTemplate<FieldsPlace> {
+  const pitch = slots === 1 ? 398 : 300;
+  const answerWidth = 16 * PRINT_RULES.answer.perCharacter + PRINT_RULES.answer.extra;
+  const place = (side: Side, i: number): FieldsPlace => {
+    const x = liveLeft(side), y = LINE.top + i * pitch, left = x + LABEL;
+    const reach = x + LIVE - PRINT_RULES.reach.right - PRINT_RULES.reach.left - answerWidth;
+    const fields = Array.from({ length: rows }, (_, j) => {
+      const top = y + FIELDS.above + TEXT_HEIGHT + j * CLEAR_HEIGHT;
+      return {
+        label: rect(left, top + (CLEAR_HEIGHT - TEXT_HEIGHT) / 2, reach - left, TEXT_HEIGHT),
+        area: areaAt(rect(reach + PRINT_RULES.reach.left, top + PRINT_RULES.reach.top, answerWidth, AREA.h)),
+      };
+    });
+    const promptHeight = FIELDS.above + TEXT_HEIGHT + rows * CLEAR_HEIGHT;
+    return {
+      slot: rect(x, y, LIVE, pitch), label: rect(x, y + FIELDS.above, LABEL - 2, TEXT_HEIGHT),
+      question: rect(left, y, LIVE - LABEL, promptHeight),
+      prompt: rect(left, y + FIELDS.above, LIVE - LABEL, TEXT_HEIGHT), fields,
+      rule: i > 0 ? rect(left, y, LIVE - LABEL, PRINTED_LINE.height) : null,
+      practice: { kind: "grid", rect: rect(left, y + promptHeight, LIVE - LABEL, pitch - promptHeight) },
+    };
+  };
+  return { id, faces: ["fields"], holds: {
+    rows, "characters in the prompt": 68, "characters in a label": 30, "characters in an answer": 16,
+  }, sides: bothSides(slots, place) };
 }
 
 const FIGURES = { top: ROWS_TOP, height: ROWS_BOTTOM - ROWS_TOP, above: 12 };
@@ -482,8 +524,17 @@ const WITH_EXAMPLES = [
   ...BASE, withExample({ ...stacks("decimal-stacks-2x3", 5, EXAMPLE_STACK_ROWS), holds: decimalStacks.holds }, "example-decimal-stacks-2x3"), storyPairTemplate(), storyPairTemplate(FACTORING_GUIDE_TEMPLATE), storyPairTemplate(FACTORING_GUIDE_EXAMPLE),
   systemTemplate(), systemTemplate(SYSTEM_REVIEW), systemTemplate(SYSTEM_EXAMPLE),
   algebraBracketTemplate(), linearWorkingTemplate(POLYNOMIAL_EXAMPLE), linearWorkingTemplate(LINEAR_EQUATION_EXAMPLE), fullWidthMath(FULL_WIDTH_MATH), fullWidthMath(FULL_WIDTH_WIDE_ANSWER), mixedWorkingTemplate(columnsWide2x3, rewriteLayouts, workingMathTemplate(false)), workingMathTemplate(false), workingMathTemplate(true), linearWorkingTemplate(), linearWorkingTemplate(WORKED_POLYNOMIALS), storyOpener(), storiesTemplate(NARROW_ANSWER_STORY_TEMPLATE), ...BOOK_FRACTION_ROWS, ...mixedBookDivisionLayouts(TWO.pitch, endBlankPlace, movedDown), mixedDivisionReview, ...divisionContinuationTemplates(bothSides), ...rewriteLayouts, ...bookMathLayouts(TWO.pitch, endBlankPlace), wideFacts(endBlankPlace), ...LEVEL_3_EXAMPLES];
+const practiceGrids = practiceTemplate(GRID_PRACTICE, "grid", 202, 3);
+const practiceGraphFields = gridFieldsTemplate(GRID_FIELDS_PRACTICE, 2, 2);
+const practiceExtraFields = gridFieldsTemplate(GRID_EXTRA_FIELDS_PRACTICE, 3, 1);
+const practiceGeometry = practiceTemplate(GEOMETRY_PRACTICE, "geometry", 202, 3);
 const ALL: readonly PageTemplate[] = [
-  ...WITH_EXAMPLES, guidedFractions, storiesTemplate(WIDE_ANSWER_STORY_TEMPLATE),
+  ...WITH_EXAMPLES, guidedFractions,
+  practiceGrids, withExample(practiceGrids, "example-" + GRID_PRACTICE),
+  practiceGraphFields, withExample(practiceGraphFields, "example-" + GRID_FIELDS_PRACTICE), practiceExtraFields,
+  practiceTemplate(NUMBER_LINE_PRACTICE, "number-line", 120, 5),
+  practiceGeometry, withExample(practiceGeometry, "example-" + GEOMETRY_PRACTICE),
+  storiesTemplate(WIDE_ANSWER_STORY_TEMPLATE),
   ...LEVEL_3_LAYOUTS.map((id) => openVariant(WITH_EXAMPLES.find((t) => t.id === id) ?? baseTemplate(id))),
 ];
 export const TEMPLATES: ReadonlyMap<string, PageTemplate> = new Map(ALL.map((t) => [t.id, deepFrozen(t)]));

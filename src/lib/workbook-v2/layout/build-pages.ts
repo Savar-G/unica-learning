@@ -16,6 +16,7 @@ import { carryPlaceOf } from "./carry-place";
 import { cellsFor, headingTexts, onBaseline, placeProblem, sidePlaces, tokensOf, type AnswerArea, type BracketPlace, type ColumnPlace, type FieldsPlace, type FigurePlace, type GraphPlace, type ItemPlace, type PageFrame, type StoryPlace, type TokenCell, type TokenPlace } from "./templates";
 import { placeForFace } from "./fraction-places";
 import { lineGraphOf } from "../line-graph";
+import { practiceInk } from "./practice-ink";
 import { graphInk } from "./graph-ink";
 import { roleTextWidth } from "./text-width";
 import { placeLinearWork } from "./linear-working";
@@ -95,6 +96,7 @@ function tokenInk(make: MakeRegion, cells: readonly TokenCell[], tokens: readonl
 function tokenRegions(make: MakeRegion, place: TokenPlace | GraphPlace, { face }: LaidOut): Region[] {
   const tokens = tokensOf(face);
   const row = "graph" in place ? { ...place.slot, h: place.graph.y - place.slot.y }
+    : place.practice ? { ...place.slot, h: place.practice.rect.y - place.slot.y }
     : place.work ? { ...place.slot, h: place.work.y - place.slot.y } : place.slot;
   const mathRoom = face.kind === "equation" && tokens.some((token) => "notation" in token) ? row : undefined;
   const cells = cellsFor(place, tokens) ?? [];
@@ -259,11 +261,14 @@ export function itemRegions(basePlace: ItemPlace, item: LaidOut, at: (name: stri
     : text(place.label, numberText, ROLE.number, "left");
   const graphPlace = "graph" in place ? place.graph : null;
   const graph = graphPlace && lineGraphOf(item.shape ?? "", item.question);
+  const practice = place.practice;
+  const drawing = practice && practiceInk(practice.kind, practice.rect, item);
   return [
     make("slot", place.slot),
     make("label", labelInk.rect, [labelInk]),
     ...faceRegions(make, place, item),
     ...(graphPlace && graph ? [make("graph", graphPlace, graphInk(graphPlace, graph))] : []),
+    ...(practice && drawing ? [make("graph", practice.rect, drawing)] : []),
   ];
 }
 

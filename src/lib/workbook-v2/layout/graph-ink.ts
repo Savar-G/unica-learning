@@ -1,11 +1,24 @@
 import type { Ink, Rect } from "../contract";
-import { gridOf } from "../graph-spec";
+import { gridOf, type GraphAxes } from "../graph-spec";
 import { AXIS_WIDTH, RULE_WIDTH, gridRect, lineGraphAxes, type LineGraph } from "../line-graph";
 import { PRINTED_ROLES as ROLE, type TypeRoleName } from "../type-roles";
 
 export function graphInk(area: Rect, graph: LineGraph): Ink[] {
+  const ink = coordinateGridInk(area, lineGraphAxes(graph));
+  const { x, y, w } = gridRect(area);
+  const label = (rect: Rect, text: string, role: TypeRoleName) =>
+    ink.push({ kind: "text", rect, text, role, align: "left" });
+  label({ x: x + w + 18, y: y + 12, w: 200, h: 16 }, graph.lines.length === 1 ? "Draw the line on the grid." : "Draw both lines on the grid.", ROLE.graphPrompt);
+  if (graph.lines.length === 2) {
+    label({ x: x + w + 18, y: y + 34, w: 200, h: 16 }, "Label both lines inside the grid.", ROLE.graphPrompt);
+    label({ x: x + w + 18, y: y + 56, w: 200, h: 16 }, "Use ① for the first and ② for the second.", ROLE.graphNote);
+  }
+  return ink;
+}
+
+export function coordinateGridInk(area: Rect, axes: GraphAxes): Ink[] {
   const { x, y, w, h } = gridRect(area);
-  const grid = gridOf(lineGraphAxes(graph));
+  const grid = gridOf(axes);
   const cells = grid.x.length - 1;
   const step = w / cells;
   const labelEvery = Math.ceil(22 / step);
@@ -24,10 +37,5 @@ export function graphInk(area: Rect, graph: LineGraph): Ink[] {
   }
   label({ x: x + w + 12, y: y + h + 3, w: 12, h: 11 }, "x", ROLE.graphNumber);
   label({ x: x + w + 4, y: y - 5, w: 12, h: 11 }, "y", ROLE.graphNumber);
-  label({ x: x + w + 18, y: y + 12, w: 200, h: 16 }, graph.lines.length === 1 ? "Draw the line on the grid." : "Draw both lines on the grid.", ROLE.graphPrompt, "left");
-  if (graph.lines.length === 2) {
-    label({ x: x + w + 18, y: y + 34, w: 200, h: 16 }, "Label both lines inside the grid.", ROLE.graphPrompt, "left");
-    label({ x: x + w + 18, y: y + 56, w: 200, h: 16 }, "Use ① for the first and ② for the second.", ROLE.graphNote, "left");
-  }
   return ink;
 }

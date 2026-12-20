@@ -48,7 +48,9 @@ import { signedExpressionFacts } from "./registrations/int-expression";
 import { linearInequalityFacts } from "./registrations/inequality-linear";
 import { combineRadicalsFacts } from "./registrations/root-combine";
 import { inequalityIntersectionFacts } from "./registrations/inequality-intersection";
+import { solidRadicalDistanceFacts } from "./registrations/geometry-solid-radical-distance";
 import { solidDistanceFacts } from "./registrations/geometry-solid-distance";
+import { specialTriangleFacts } from "./registrations/geometry-special-triangle";
 import { rightTriangleFacts } from "./registrations/geometry-right-triangle";
 import { triangleDistanceFacts } from "./registrations/geometry-triangle-distance";
 import { quadraticFormulaFacts } from "./registrations/quadratic-formula";
@@ -246,7 +248,9 @@ export const SHAPE_REGISTRATIONS: readonly ShapeRegistration[] = [
   linearInequalityFacts,
   inequalityIntersectionFacts,
   solidDistanceFacts,
+  solidRadicalDistanceFacts,
   rightTriangleFacts,
+  specialTriangleFacts,
   triangleDistanceFacts,
   quadraticFormulaFacts,
   quadraticFactorFacts,

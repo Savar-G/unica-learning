@@ -1,3 +1,7 @@
+import { EXPRESSION_GRID } from "../layout/expression-places";
+import { practiceInk, practiceKind } from "../layout/practice-ink";
+import { triangleAnswerFromDiagram } from "../shapes/triangle-lengths";
+import { solidAnswerFromDiagram, solidDistance, solidRadicalDistance } from "../shapes/solid-distance";
 import { WORKING_MIXED, isStoryPairTemplate, isSystemTemplate, isWorkedLinearEquation, isWorkedPolynomial, EXAMPLE_WORKING_STORIES, isWorkingMath, FULL_WIDTH_WIDE_ANSWER, isFullWidthMath, FULL_WIDTH_MATH_PROMPT_HEIGHT, MIXED_DIVISION_TEMPLATE, isMixedBookDivision, pairedDivisionTemplate } from "../contract";
 import { compactCaption } from "../layout/example";
 import { exampleBox } from "../layout/variants";
@@ -284,6 +288,23 @@ function checkItem(page: PageModel, item: BookItem, tell: Tell, finalColumn?: nu
   if (page.template === LINE_GRAPH_TEMPLATE) {
     const graph = lineGraphOf(item.shape, item.question);
     if (!graph || graphs.length !== 1 || JSON.stringify(graphs[0].ink) !== JSON.stringify(graphInk(graphs[0].rect, graph))) tell(`question ${item.number} must print its coordinate grid and directions`);
+  } else if (practiceKind(page.template)) {
+    const kind = practiceKind(page.template)!;
+    const graph = graphs[0];
+    const expected = slot && practiceInk(kind, graph?.rect ?? slot.rect, item);
+    if (graphs.length > 1 || Boolean(graph) !== Boolean(expected) ||
+        (graph && JSON.stringify(graph.ink) !== JSON.stringify(expected))) {
+      tell(`question ${item.number} must print the practice drawing for its task`);
+    }
+    if (graph && page.regions.some(r => (r.role === "reach" || r.role === "answer") && overlaps(graph.rect, r.rect))) {
+      tell(`question ${item.number} has practice space overlapping a response`);
+    }
+    if (graph && kind === "geometry") {
+      const read = item.shape === solidDistance.id || item.shape === solidRadicalDistance.id
+        ? solidAnswerFromDiagram(graph.ink, item.shape === solidDistance.id ? "whole-number" : "simplest-radical")
+        : triangleAnswerFromDiagram(item.shape, graph.ink);
+      if (JSON.stringify(read) !== JSON.stringify(item.answer)) tell(`question ${item.number} has diagram labels that do not solve to its key`);
+    }
   } else if (graphs.length) tell(`question ${item.number} has a graph outside a graph template`);
   if (slot) for (const part of page.regions.filter((r) => r.item === item.id)) if (!inside(part.rect, slot.rect)) tell(`${regionName(part)} is not inside ${regionName(slot)}`);
   if (label && texts(label.ink).join("") !== `(${item.number})`) tell(`question ${item.number} has the label "${texts(label.ink).join("")}"`);
@@ -348,7 +369,7 @@ function checkItem(page: PageModel, item: BookItem, tell: Tell, finalColumn?: nu
     checkSystemPrint(page.template, item.number, item.face, slot, label, question, parts.get("work"), areas, tell);
     return;
   }
-  const height = fullWidth ? FULL_WIDTH_MATH_PROMPT_HEIGHT : slot ? (graphs[0]?.rect.y ?? bottom(slot.rect)) - slot.rect.y : 0;
+  const height = fullWidth ? FULL_WIDTH_MATH_PROMPT_HEIGHT : slot ? (graphs[0]?.rect.y ?? (practiceKind(page.template) ? slot.rect.y + EXPRESSION_GRID.pitch : bottom(slot.rect))) - slot.rect.y : 0;
   const align = fullWidth ? "right" : templateFamily(page.template) !== "fractions" ? "center" : needsLongPrompt(item.face) ? "left" : "right";
   if (!geometry && item.face.kind === "equation" && item.face.tokens.some((token) => "notation" in token) && !near(question.rect.h, height)) {
     tell(`question ${item.number} must give its notation the height of its equation row`);
