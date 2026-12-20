@@ -35,7 +35,7 @@ function rawText(ink: PrintedMark): string[] {
 }
 
 export function isMathRun(text: string): boolean {
-  return !/[a-z]{2,}/i.test(text.replace(/sqrt|(?<=[A-Z])[A-Z](?=\s*=)/g, ""))
+  return /^[()+−-]$/.test(text) || !/[a-z]{2,}/i.test(text.replace(/sqrt|(?<=[A-Z])[A-Z](?=\s*=)/g, ""))
     && /[=√<>≤≥^×÷²³±]|^\s*[+−-]?(?:\d|[a-z]\s*$)|\d\s*[/⁄∕]\s*\d/i.test(text);
 }
 

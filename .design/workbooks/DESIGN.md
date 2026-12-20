@@ -50,7 +50,9 @@ next. Tracking is in Figma pixels. Text is set as typed.
 | Number label | Geist Mono | SemiBold 600 | 12 (16) | 18 (150%) | 0 | `#0C0C0E` |
 | Column maths | Geist Mono | Regular 400 | 21 (28) | 31.5 (150%) | 6.67 | `#0C0C0E` |
 | Horizontal fact | Geist Mono | Regular 400 | 16.5 (22) | 24.75 (150%) | -0.22 | `#0C0C0E` |
-| Workbook maths | STIX Two Math | Regular 400 | 13 (17.33) | 18.75 (144%) | 0 | `#0C0C0E` |
+| Workbook maths | STIX Two Math | Regular 400 | 12.5 (16.67) | 18.75 (150%) | 0 | `#0C0C0E` |
+| Workbook stacked maths | STIX Two Math | Regular 400 | 21 (28) | 31.5 (150%) | 0 | `#0C0C0E` |
+| Workbook axis tick | STIX Two Math | Regular 400 | 9.5 (12.67) | 14.25 (150%) | 0 | `#27272A` |
 | Workbook maths small | STIX Two Math | Regular 400 | 9 (12) | 13.5 (150%) | 0 | `#0C0C0E` |
 | Body large | Geist | Regular 400 | 13 (17.33) | 18.75 (144%) | 0 | `#0C0C0E` |
 | Answer unit | Geist | Medium 500 | 13.5 (18) | 20.25 (150%) | 0 | `#0C0C0E` |
@@ -70,6 +72,7 @@ next. Tracking is in Figma pixels. Text is set as typed.
 | Plan body | Geist | Regular 400 | 12 (16) | 18 (150%) | 0 | `#27272A` |
 | Cover brand | Geist | Medium 500 | 18 (24) | 27 (150%) | -0.48 | `#0C0C0E` |
 | Cover level | Geist | Light 300 | 90 (120) | 90 (100%) | -2.4 | `#0C0C0E` |
+| Workbook graph label | Geist | Regular 400 | 9.5 (12.67) | 14.25 (150%) | 0 | `#27272A` |
 | Workbook geometry prompt | Geist | SemiBold 600 | 9 (12) | 9.33 (104%) | 0 | `#0C0C0E` |
 | Cover book number | Geist | Medium 500 | 18 (24) | 18 (100%) | -0.48 | `#0C0C0E` |
 | Cover topic | Geist | Light 300 | 45 (60) | 46.5 (103%) | -2.4 | `#0C0C0E` |

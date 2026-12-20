@@ -32,7 +32,7 @@ function shownText({ start, text }: DrawnText, role: TypeRoleName): Shown {
 const shownWanted = (wanted: Exclude<Wanted, { kind: "math" }>): Shown => (wanted.kind === "text" ? shownText(wanted.drawn, wanted.role) : wanted.kind === "fill" ? { kind: "fill", rect: wanted.rect, radius: wanted.radius } : { kind: "outline", rect: wanted.rect, width: wanted.width, radius: wanted.radius, dash: wanted.dash });
 const pdfGrey = (color: string) => (INK_GREYS[color] ?? Number.NaN) / 255;
 const shownInk = (ink: Exclude<PdfInk, { kind: "line" }>): Shown => {
-  if (ink.kind === "text") return { ...ink, ...(FONTS[ink.font] ?? { family: ink.font, weight: Number.NaN }) };
+  if (ink.kind === "text") return { ...ink, ...(FONTS[ink.font.replace(/-Identity-H$/, "")] ?? { family: ink.font, weight: Number.NaN }) };
   return ink.kind === "outline" && ink.radius > 0 ? { ...ink, radius: ink.radius + ink.width / 2 } : ink;
 };
 const greyOf = (wanted: Wanted): number => {

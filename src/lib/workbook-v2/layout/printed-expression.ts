@@ -2,6 +2,7 @@ import { readNotation, SIGNS, type Notation, type Sign } from "../notation";
 
 const LEXEME = /sqrt|√|\d+(?:\.\d+)?|[a-zA-Zαβθπ]|[()+−×÷·±=≠<>≤≥/⁄^*-]/g;
 const SIGNS_BY_TEXT = new Map<string, Sign>([...SIGNS.map(sign => [sign, sign] as const), ["-", "−"], ["*", "×"]]);
+const fractionPart = (node: Notation): Notation => node.kind === "power" || node.kind === "row" ? { kind: "group", body: node } : node;
 const row = (items: Notation[]): Notation => items.length === 1 ? items[0] : { kind: "row", items };
 export function printedExpression(text: string): Notation | null {
   if (/\d\s+\d/.test(text)) return null;
@@ -56,7 +57,7 @@ export function printedExpression(text: string): Notation | null {
         let term = product();
         if (tokens[at] === "/" || tokens[at] === "⁄") {
           at++;
-          term = { kind: "frac", form: "stacked", num: term, den: power() };
+          term = { kind: "frac", form: "inline", num: fractionPart(term), den: fractionPart(power()) };
         }
         items.push(term);
       }

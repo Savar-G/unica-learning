@@ -23,14 +23,17 @@ export function levelNineMathGlyphs(text: string): string {
 }
 
 const printedBody = new Set(["instruction", "question", "graph", "example", "answer", "note"]);
-const mathRole = (role: keyof typeof TYPE_ROLES) =>
-  TYPE_ROLES[role].size < 12 ? "workbook-maths-small" : "workbook-maths";
+const mathRole = (role: keyof typeof TYPE_ROLES) => {
+  if (role === ROLE.stack) return "workbook-maths-stack";
+  if (role === ROLE.graphNumber) return "workbook-maths-tick";
+  return TYPE_ROLES[role].size < 12 ? "workbook-maths-small" : "workbook-maths";
+};
 
 const needsNotation = /sqrt\s*\(|√\s*\(|\^|\//;
 export function levelNinePrintedToken(token: FlowToken): FlowToken {
   if (token.notation) return token;
   const value = tokenText(token);
-  const notation = token.kind === "math" && needsNotation.test(value) ? printedExpression(value) : null;
+  const notation = token.kind === "math" ? printedExpression(value) : null;
   if (notation) return { ...token, displayNotation: notation, displayPieces: [notationText(notation)] };
   const display = levelNineMathGlyphs(value);
   return {
@@ -53,6 +56,7 @@ export const geometryPromptRole = "workbook-geometry-prompt";
 function plainPrompt(source: string): string {
   return source
     .replace(/^Square root of (\d+)$/, "Find the positive root of $1.")
+    .replace(/^Draw ([xy]=.*)$/, "Draw the line $1.")
     .replace(/^Axis (y=.*)$/, "Find the axis of $1.")
     .replace(/^Vertex of (y=.*)$/, "Find the vertex of $1.")
     .replace(/^Up\?$/, "Opens upward?")
@@ -65,7 +69,12 @@ function plainPrompt(source: string): string {
 }
 
 export function levelNinePrintedInk(mark: Ink): Ink {
-  if (mark.kind === "flow") return { ...mark, tokens: mark.tokens.map(levelNinePrintedToken) };
+  if (mark.kind === "flow") {
+    const tokens = mark.tokens.map(levelNinePrintedToken);
+    const size = TYPE_ROLES[mark.role].size;
+    const mathLineEdges = tokens.some(token => token.displayNotation || token.notation) ? { rise: size * 1.15, fall: size * 0.4 } : undefined;
+    return { ...mark, tokens, ...(mathLineEdges && { mathLineEdges }) };
+  }
   if (mark.kind !== "text") return mark;
   if (longGeometryPrompt(mark.text)) {
     const lines = geometryPromptLines(mark.text);
@@ -75,9 +84,9 @@ export function levelNinePrintedInk(mark: Ink): Ink {
   }
   const source = plainPrompt(mark.text);
   const printed = needsNotation.test(source) ? printedExpression(source) : null;
-  if (printed) return { ...mark, displayNotation: printed, displayRole: mathRole(mark.role) };
+  if (printed) return { ...mark, displayNotation: printed, displayRole: mark.rect.h <= 20 && /\//.test(source) ? "workbook-maths-small" : mathRole(mark.role) };
   const display = levelNineMathGlyphs(source);
-  const role = isMathRun(display) ? mathRole(mark.role) :
+  const role = (mark.role === ROLE.stack && /^[()0-9a-z+−-]$/i.test(mark.text)) || isMathRun(display) ? mathRole(mark.role) : mark.role === ROLE.graphNumber ? "workbook-graph-label" :
     roleStyle(mark.role).family === roleStyle(ROLE.stack).family ? ROLE.expression : mark.role;
   return { ...mark, ...(role !== mark.role && { displayRole: role }), ...(display === mark.text ? {} : { displayText: display }) };
 }

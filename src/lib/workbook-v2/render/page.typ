@@ -57,9 +57,9 @@
       capitals: line.height / 1pt,
       above: size("bounds", "baseline").height / 1pt,
       below: (size("cap-height", "bounds").height - line.height) / 1pt,
-      flow: if text.top-edge == "ascender" {
-        let whole = size("ascender", "descender").height
-        let rise = size("ascender", "baseline").height
+      flow: if text.top-edge == "ascender" or type(text.top-edge) == length {
+        let whole = size(text.top-edge, text.bottom-edge).height
+        let rise = size(text.top-edge, "baseline").height
         (space: measure({ box(); [ ]; box() }).width / 1pt, rise: rise / 1pt, fall: (whole - rise) / 1pt)
       },
     )) <drawn>]
@@ -104,7 +104,9 @@
 // External (Typst): zero-width strut matches text ascender/descender so notation-only lines keep text line height.
 #let strut = context {
   let line(top, bottom) = measure({ set text(top-edge: top, bottom-edge: bottom); [x] }).height
-  box(width: 0pt, height: line("ascender", "descender"), baseline: line("ascender", "descender") - line("ascender", "baseline"))
+  let top = text.top-edge
+  let bottom = text.bottom-edge
+  box(width: 0pt, height: line(top, bottom), baseline: line(top, bottom) - line(top, "baseline"))
 }
 
 #let drawn-math(n, display, in-flow) = {
@@ -128,8 +130,8 @@
       width: size.width / 1pt,
       height: size.height / 1pt,
       flow: if in-flow {
-        let rise = line("ascender", "baseline")
-        (space: measure({ box(); [ ]; box() }).width / 1pt, rise: rise, fall: line("ascender", "descender") - rise)
+        let rise = line(text.top-edge, "baseline")
+        (space: measure({ box(); [ ]; box() }).width / 1pt, rise: rise, fall: line(text.top-edge, text.bottom-edge) - rise)
       },
     )) <drawn>]
   } + eq)) + end-of(<end>))
@@ -157,6 +159,7 @@
       let style = style-of(ink.at("displayRole", default: ink.role))
       let value = ink.at("displayText", default: ink.text)
       set text(font: style.family, size: points(style.size), weight: style.weight, tracking: points(style.tracking), fill: luma(style.grey))
+      set text(features: (kern: 0))
       if reports and style.family == math-font { report-text(text(value)) } else { text(value) }
     })
   },
@@ -164,6 +167,8 @@
     let style = style-of(ink.role)
     set par(leading: points(style.leading), justify: false, linebreaks: "simple")
     set text(font: style.family, size: points(style.size), weight: style.weight, tracking: points(style.tracking), fill: luma(style.grey), top-edge: "ascender", bottom-edge: "descender", hyphenate: false)
+    let edges = ink.at("mathLineEdges", default: none)
+    set text(top-edge: points(edges.rise), bottom-edge: -points(edges.fall)) if edges != none
     let draw-token(token) = {
       let notation = token.at("displayNotation", default: token.at("notation", default: none))
       if notation != none { drawn-math(notation, false, true) }
@@ -209,12 +214,12 @@
       for ink in region.ink {
         if ink.kind == "text" and "displayNotation" in ink {
           let display = ink + (notation: ink.displayNotation, role: ink.displayRole, align: ink.at("displayAlign", default: ink.align))
-          put(ink.rect, region.rect, drawers.math(display))
+          put(ink.rect, region.rect, (drawers.math)(display))
         } else if "displayLines" in ink {
           for (index, line) in ink.displayLines.enumerate() {
             let height = ink.rect.h / ink.displayLines.len()
             let line-rect = ink.rect + (y: ink.rect.y + index * height, h: height)
-            put(line-rect, region.rect, drawers.text(ink + (rect: line-rect, displayText: line)))
+            put(line-rect, region.rect, (drawers.text)(ink + (rect: line-rect, displayText: line)))
           }
         } else { put(ink.rect, region.rect, drawers.at(ink.kind)(ink)) }
       }
