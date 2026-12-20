@@ -48,6 +48,17 @@ describe("metric units in an opted-in level", () => {
     }
   });
 
+  it("checks facing story numbers in the revised edition while replaying the old snapshot", () => {
+    const snapshot = snapshotWith(() => {});
+    const sheet = snapshot.sheets.find(({ id }: { id: string }) => id === "l8-t13-s10");
+    for (const side of [sheet.front, sheet.back]) side.mathStyle = "stix";
+    const revised = plan("CA", snapshot);
+    expect(revised.ok ? [] : revised.problems).toEqual([
+      expect.stringContaining('Sheet "l8-t13-s10": story-one-number-change:'),
+    ]);
+    expect(plan("CA").ok).toBe(true);
+  });
+
   it("prints CA centimetres and US centimeters from units.centimetre, with the same questions and keys, and passes the level check", () => {
     const ca = planned("CA"), us = planned("US");
     expect(new Set(units(printed(ca)))).toEqual(new Set(["centimetres"]));

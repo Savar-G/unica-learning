@@ -215,7 +215,15 @@ export const factoringCoefficients: Shape<Limits, Problem> = {
     const [m, n] = result.parts.map(part => Number(part.value));
     const [a, b, c, d] = factsOf(question)!;
     const work = question.method === "middle" ? [`${a} × ${c} + ${b} = ${m}`, `${b} × ${c} = ${d}`]
-      : [`m × n = ${c}: try ${m} × ${n}.`, `${a}n + m = ${b}: ${a} × ${n} + ${m} = ${b}.`];
+      : [`${a} × ${n} + ${m} = ${b}`, `${m} × ${n} = ${c}`];
     return [...work, answerLine(result)].map(text => ({ text, marks: [] }));
+  },
+  workedSteps(question, _limits, mathStyle) {
+    if (question.method !== "prime" || mathStyle !== "stix") return factoringCoefficients.steps(question);
+    const result = answer(question);
+    const [m, n] = result.parts.map(part => Number(part.value));
+    const [a, b, c] = factsOf(question)!;
+    return [`m × n = ${c}: try ${m} × ${n}.`, `${a}n + m = ${b}: ${a} × ${n} + ${m} = ${b}.`,
+      answerLine(result)].map(text => ({ text, marks: [] }));
   },
 };

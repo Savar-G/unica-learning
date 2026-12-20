@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { matchAnswer } from "../answer-kinds";
-import { planBook } from "../build/build-book";
+import { buildBook, PART_OF_BOOK, planBook } from "../build/build-book";
 import { checkBank } from "../build/check-bank";
 import { checkPage } from "../checks/page-rules";
 import { PRINT_RULES, SYSTEM_EXAMPLE, SYSTEM_REVIEW, WORKED_SYSTEMS } from "../contract";
@@ -305,4 +305,23 @@ describe("systems with labelled answer boxes", () => {
     expect(strict.problems).toEqual([]);
     expect(strict.coverageFindings).toEqual([]);
   });
+});
+
+
+it.skipIf(skipTypstTests())("fits STIX variable labels and inline mixed numbers in a worked system", async () => {
+  const front = {
+    ...snapshot.sheets[0].front, template: SYSTEM_EXAMPLE,
+    printSymbols: true, mathStyle: "stix", fullAdvanceClearance: true,
+    rows: [{ id: "practice", shape: "system.linear", items: 1,
+      limits: { systems: [["2x+2y+6z=39", "4x-2y+2z=15", "2x+4y-2z=9"]] } }],
+    exampleRow: { id: "example", shape: "system.linear", items: 1,
+      limits: { systems: [["2x+2y+4z=12", "4x-2y+2z=3", "3x+2y-2z=4"]] } },
+  };
+  const input = { ...snapshot, sheets: [{ ...snapshot.sheets[0], front }] };
+  const book = await buildBook({ snapshot: input, book: {
+    bookId: "stix-system", childId: "test-child",
+    sheets: [{ sheetId: "systems", attempt: 1, qr: { front: "front", back: "back" } }],
+  } }, await openRenderer(testAssets()), PART_OF_BOOK);
+  if (book.status !== "built") throw Error(book.problems.join("\n"));
+  expect(book.pages[0].model.regions.filter(region => region.role === "answer").map(region => region.part)).toEqual(["x", "y", "z"]);
 });

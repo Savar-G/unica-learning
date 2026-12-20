@@ -27,6 +27,16 @@ it.each([
   }
 });
 
+it("keeps the version 2 factoring steps and uses the approved order in the STIX Solution", () => {
+  const question = { method: "prime", expression: "2x^2+11x+12=(2x+m)(x+n)" } as const;
+  const original = ["2 × 4 + 3 = 11", "3 × 4 = 12", "3, 4"];
+  expect(factoringCoefficients.steps(question).map(step => step.text)).toEqual(original);
+  expect(factoringCoefficients.workedSteps!(question).map(step => step.text)).toEqual(original);
+  expect(factoringCoefficients.workedSteps!(question, undefined, "stix").map(step => step.text)).toEqual([
+    "m × n = 12: try 3 × 4.", "2n + m = 11: 2 × 4 + 3 = 11.", "3, 4",
+  ]);
+});
+
 it("rejects duplicate missing positions with unchanged givens and invalid square equations", () => {
   const problems = ["x^2-mx+16=(x-n)^2", "(t-n)^2=16-mt+t^2"].map(expression => ({ method: "square", expression }));
   expect(factoringCoefficients.readLimits({ problems }).ok).toBe(false);

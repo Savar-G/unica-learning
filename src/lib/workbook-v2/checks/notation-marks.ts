@@ -73,7 +73,7 @@ function marksOf(n: Notation, around: readonly Part[], style: MathStyle, count =
     }
     case "group": return enclosed("(", ")", n.body);
     case "frac": return n.form === "inline" ? all(n.num, "/", n.den) : stacked(n.num, n.den);
-    case "mixed": return [...all(n.whole), ...stacked(n.num, n.den)];
+    case "mixed": return n.form === "inline" ? all(n.whole, n.num, "/", n.den) : [...all(n.whole), ...stacked(n.num, n.den)];
     case "power": {
       const of = parts();
       return [...marksOf(n.base, of({ kind: "power", part: "base" }), style, count), ...marksOf(n.exponent, of({ kind: "power", part: "exponent" }), scriptStyle(style), count)];
@@ -273,6 +273,11 @@ function isExtended(mark: string, inks: readonly PdfInk[]): boolean {
 
 const onLine = (mark: string, inks: readonly PdfInk[]) => mark !== BAR && !PIECES.has(mark) && inks.length === 1;
 
+function onBaseline({ mark, pair }: Mark, inks: readonly PdfInk[]): boolean {
+  return onLine(mark, inks) ||
+    (inks.length === 1 && pair === undefined && (mark === "(" || mark === ")") && !isExtended(mark, inks));
+}
+
 function placeProblem(asked: readonly Mark[], drawn: readonly Drawn[]): string | null {
   const nodes = new Map<number, { kind: Place["kind"]; text: string; marks: Parted }>();
   asked.forEach((mark, i) => {
@@ -281,7 +286,7 @@ function placeProblem(asked: readonly Mark[], drawn: readonly Drawn[]): string |
       const node = nodes.get(part.node) ?? { kind: part.kind, text: part.text, marks: [] };
       const line = k === mark.in.length - 1 && onLine(mark.mark, drawn[i].inks) ? place.ys[0] : undefined;
       const frame = mark.in.slice(k + 1).some(isFrame) || isExtended(mark.mark, drawn[i].inks);
-      node.marks.push({ name: mark.mark === BAR ? "a bar" : `"${mark.mark}"`, part: part.part, line, baseline: onLine(mark.mark, drawn[i].inks) ? place.ys[0] : undefined, frame, ...place });
+      node.marks.push({ name: mark.mark === BAR ? "a bar" : `"${mark.mark}"`, part: part.part, line, baseline: onBaseline(mark, drawn[i].inks) ? place.ys[0] : undefined, frame, ...place });
       nodes.set(part.node, node);
     });
   });

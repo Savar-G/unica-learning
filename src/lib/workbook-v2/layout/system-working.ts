@@ -18,8 +18,10 @@ const ANSWER_TOP = EQUATIONS * PITCH + 16;
 const LABEL_WIDTH = worksheetMathWidth("x=");
 const FIELDS_PITCH = Math.ceil(PRINT_RULES.answer.minHeight + PRINT_RULES.reach.top + PRINT_RULES.reach.bottom) + 4;
 const GUIDE_WIDTH = 30;
+const STIX_REVIEW_LABEL_EXTRA = 6.5;
+const STIX_LABEL_EXTRA = 10;
 
-export function systemPlace(slot: Rect, fields = EQUATIONS, guides = 0, compact = false, comparison = false, fullAdvanceClearance = false): FieldsPlace {
+export function systemPlace(slot: Rect, fields = EQUATIONS, guides = 0, compact = false, comparison = false, fullAdvanceClearance = false, stix = false): FieldsPlace {
   const { x, y, w, h } = slot;
   const first = x + PRINT_RULES.label.w + WORKSHEET_MATH_GAP;
   const columns = compact ? 3 : 2;
@@ -28,7 +30,8 @@ export function systemPlace(slot: Rect, fields = EQUATIONS, guides = 0, compact 
   const width = PRINT_RULES.answer.extra + characters * PRINT_RULES.answer.perCharacter;
   const lineCount = comparison ? 3 + guides : Math.max(compact ? EQUATIONS + 1 : EQUATIONS, fields + guides);
   const guideGap = fullAdvanceClearance && guides > 1 ? 4 : 0;
-  const labelWidth = comparison ? worksheetMathWidth("A x=") : LABEL_WIDTH;
+  const labelExtra = stix ? (compact ? STIX_REVIEW_LABEL_EXTRA : STIX_LABEL_EXTRA) : 0;
+  const labelWidth = (comparison ? worksheetMathWidth("A x=") : LABEL_WIDTH) + labelExtra;
   const lines = Array.from({ length: lineCount }, (_, i) => rect(first, y + PROMPT_TOP + i * PITCH + guideGap * Math.max(0, i - fields), x + w - first, PITCH));
   const answers = Array.from({ length: fields }, (_, i) => {
     const ax = first + (i % columns + 1) * cellWidth - PRINT_RULES.reach.right - width;
@@ -87,11 +90,11 @@ export function systemLines(face: FieldsFace): string[] | null {
   return lines;
 }
 
-export function systemDrawing(slot: Rect, face: FieldsFace, compact: boolean, fullAdvanceClearance = false) {
+export function systemDrawing(slot: Rect, face: FieldsFace, compact: boolean, fullAdvanceClearance = false, stix = false) {
   const lines = systemLines(face);
   if (!lines) return null;
   const guides = face.systemGuide ?? [];
-  const place = systemPlace(slot, face.rows.length, guides.length, compact && !face.systemComparison, face.systemComparison, fullAdvanceClearance);
+  const place = systemPlace(slot, face.rows.length, guides.length, compact && !face.systemComparison, face.systemComparison, fullAdvanceClearance, stix);
   const drawing = place.system;
   if (!drawing || drawing.work.h < PRINT_RULES.workLine) return null;
   const inkOf = (text: string, box: Rect): Ink => ({ kind: "text", text, rect: box, role: PRINTED_ROLES.tokens, align: "left" });
@@ -101,12 +104,15 @@ export function systemDrawing(slot: Rect, face: FieldsFace, compact: boolean, fu
     let left = row.x;
     for (const [j, piece] of guide.entries()) {
       if (piece) {
-        const width = worksheetMathWidth(piece);
+        const cueAllowance = stix && j === 0 && guide.length === 2 && guide[1] === "" && /:\s/.test(piece)
+          ? worksheetMathWidth("=") : 0;
+        const width = stix && guide.length === 1 ? row.w : worksheetMathWidth(piece) + cueAllowance;
         ink.push(inkOf(piece, rect(left, row.y, width, row.h)));
         left += width;
       }
       if (j + 1 < guide.length) {
-        left += fullAdvanceClearance && piece.endsWith("=") ? worksheetAnswerGap("=", true) : WORKSHEET_MATH_GAP;
+        const ending = stix ? piece.trimEnd() : piece;
+        left += fullAdvanceClearance && ending.endsWith("=") ? worksheetAnswerGap("=", true) : WORKSHEET_MATH_GAP;
         ink.push({ kind: "outline", color: "black", width: PRINT_RULES.answer.outline,
           rect: rect(left, row.y + 1, GUIDE_WIDTH, row.h - 2) });
         left += GUIDE_WIDTH + WORKSHEET_MATH_GAP;
@@ -114,6 +120,8 @@ export function systemDrawing(slot: Rect, face: FieldsFace, compact: boolean, fu
     }
     if (left > row.x + row.w) return null;
   }
-  ink.push(...face.rows.map(({ label }, i) => inkOf(label, place.fields[i].label)));
+  ink.push(...face.rows.map(({ label }, i): Ink => ({
+    kind: "text", text: label, rect: place.fields[i].label, role: PRINTED_ROLES.tokens, align: stix ? "right" : "left",
+  })));
   return { place, work: drawing.work, ink };
 }

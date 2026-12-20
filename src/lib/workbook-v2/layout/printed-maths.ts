@@ -39,7 +39,7 @@ function printedExpression(text: string, mixedNumbers = false): Notation | null 
     const mixed = /^(\d+)~(\d+)\/(\d+)$/.exec(next ?? "");
     if (mixed) {
       const [whole, num, den] = mixed.slice(1).map(text => ({ kind: "num" as const, text }));
-      return { kind: "mixed", whole, num, den };
+      return { kind: "mixed", form: "inline", whole, num, den };
     }
     if (/^\d/.test(next ?? "")) return { kind: "num", text: next };
     if (/^[a-zA-Zαβθπ]$/.test(next ?? "")) return { kind: "var", name: next };
@@ -208,6 +208,7 @@ function inlineMathSpan(text: string): Notation | null {
   const body = algebraSource(text);
   const expression = printedExpression(body, true);
   if (expression) return expression;
+  if (body === "(" || body === ")") return { kind: "sign", sign: body };
   const prefix = body.startsWith(")");
   const suffix = body.endsWith("(");
   if (prefix || suffix) {
@@ -257,7 +258,7 @@ function levelEightTokens(text: string): FlowToken[] {
   return keepAmountWithUnit(tokens);
 }
 
-function houseMathInk(mark: Ink): Ink {
+function houseMathInk(mark: Ink, reserveEquals: boolean): Ink {
   if (mark.kind === "flow") {
     const tokens: FlowToken[] = [];
     let raw: string[] = [];
@@ -278,12 +279,18 @@ function houseMathInk(mark: Ink): Ink {
   if (mark.kind !== "text" || /^\d+\.$/.test(mark.text)) return mark;
   const value = algebraSource(printMinus(mark.text));
   const notation = !/[a-z]{3}/i.test(value.replaceAll("sqrt", "")) && inlineMathSpan(value);
-  if (notation) return {
-    kind: "math", rect: mark.rect, align: mark.align, role: mark.role, notation,
-  };
+  const h = mark.role === PRINTED_ROLES.exampleMaths ? Math.max(mark.rect.h, TYPE_ROLES[mark.role].lineHeight) : mark.rect.h;
+  const rect = { ...mark.rect, y: mark.rect.y - (h - mark.rect.h) / 2, h };
+  if (notation) {
+    if (reserveEquals && mark.role === PRINTED_ROLES.tokens && mark.align === "left" && mark.text === "=") {
+      const w = TYPE_ROLES[mark.role].size;
+      return { kind: "math", rect: { ...rect, x: rect.x + rect.w - w, w }, align: "right", role: mark.role, notation };
+    }
+    return { kind: "math", rect, align: mark.align, role: mark.role, notation };
+  }
   const tokens = levelEightTokens(printMinus(mark.text));
   return tokens.some(token => token.notation) && mark.align === "left"
-    ? { kind: "flow", rect: mark.rect, role: mark.role, tokens, middle: true }
+    ? { kind: "flow", rect, role: mark.role, tokens, middle: true }
     : mark;
 }
 
@@ -294,7 +301,7 @@ export function printedMathPages(pages: readonly PageModel[]): PageModel[] {
       const directions = page.printSymbols && (region.role === "note" || region.role === "instruction");
       if (!mathematical && !directions) return region;
       if (page.mathStyle === "stix" && (mathematical || region.role === "note")) {
-        return { ...region, ink: region.ink.map(houseMathInk) };
+        return { ...region, ink: region.ink.map(mark => houseMathInk(mark, region.role === "question" && page.fullAdvanceClearance === true)) };
       }
       const ink = region.ink.map(source => {
         const mark = !page.printSymbols ? source

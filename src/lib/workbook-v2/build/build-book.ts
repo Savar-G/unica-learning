@@ -181,7 +181,7 @@ export function planBook(input: BuildInput, shapes: ShapeLibrary = SHAPES, templ
         items.push(...exact.items);
       }
     }
-    if (bank.snapshot.level.printedPinRules && items.some(item => item.face.kind === "story" || item.shape.startsWith("word."))) {
+    if (bank.snapshot.level.printedPinRules && (sheet.front.mathStyle === "stix" || sheet.back.mathStyle === "stix")) {
       const problems = levelEightFacingStoryProblems(sheet, items);
       if (problems.length) return stop(problems);
     }

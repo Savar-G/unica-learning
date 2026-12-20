@@ -37,7 +37,7 @@ export function workedExample(sheet: SnapshotSheet, side: Side, asked: readonly 
       const box = sheet[side].template.sides[side].example;
       const compactQuestion = exampleRow && box && face.kind === "equation" &&
         roleTextWidth(questionLine(face, answer), ROLE.exampleMaths) > box.w - 2 * E.step.left;
-      const steps = exampleRow ? row.shape.workedSteps?.(question, row.limits) ?? row.shape.steps(question) : row.shape.steps(question);
+      const steps = (exampleRow ? row.shape.workedSteps?.(question, row.limits, sheet[side].mathStyle) : undefined) ?? row.shape.steps(question);
       const worked = { face, answer, steps, question,
         ...(sheet[side].mathStyle === "stix" && face.kind === "fields" && /^[^;]+=[^;]+;/.test(face.prompt) && { numberedEquations: true as const }),
         ...(compactQuestion && { compactQuestion: true as const }) };

@@ -4,7 +4,7 @@ export interface SignNode { kind: "sign"; sign: Sign }
 export interface RowNode { kind: "row"; items: Notation[] }
 export interface GroupNode { kind: "group"; body: Notation }
 export interface FractionNode { kind: "frac"; form: "stacked" | "inline"; num: Notation; den: Notation }
-export interface MixedNode { kind: "mixed"; whole: NumberNode; num: NumberNode; den: NumberNode }
+export interface MixedNode { kind: "mixed"; form?: "inline"; whole: NumberNode; num: NumberNode; den: NumberNode }
 export interface PowerNode { kind: "power"; base: Notation; exponent: Notation }
 export interface RootNode { kind: "root"; radicand: Notation; index: Notation | null }
 export interface AbsoluteNode { kind: "abs"; body: Notation }
@@ -78,7 +78,12 @@ export function readNotation(raw: unknown): Read {
         const form = record.form === "stacked" || record.form === "inline" ? record.form : fail(at, '"form" must be "stacked" or "inline"');
         return form === "inline" ? { kind: "frac", form, num: atomic("num"), den: atomic("den") } : { kind: "frac", form, num: child("num"), den: child("den") };
       }
-      case "mixed": fields("whole", "num", "den"); return { kind: "mixed", whole: number("whole"), num: number("num"), den: number("den") };
+      case "mixed": {
+        fields("whole", "num", "den", "form");
+        if (record.form !== undefined && record.form !== "inline") return fail(at, '"form" must be "inline" when specified');
+        return { kind: "mixed", whole: number("whole"), num: number("num"), den: number("den"),
+          ...(record.form === "inline" && { form: "inline" as const }) };
+      }
       case "power": fields("base", "exponent"); return { kind: "power", base: atomic("base"), exponent: child("exponent") };
       case "root": fields("radicand", "index"); return { kind: "root", radicand: child("radicand"), index: optional("index") };
       case "abs": fields("body"); return { kind: "abs", body: child("body") };

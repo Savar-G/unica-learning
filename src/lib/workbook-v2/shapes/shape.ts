@@ -24,7 +24,7 @@ export interface Shape<L = unknown, Q = unknown> {
   answer(question: Q): Answer;
   solveAgain(rows: readonly string[]): Item<Q> | null;
   steps(question: Q): Step[];
-  workedSteps?(question: Q, limits?: L): Step[];
+  workedSteps?(question: Q, limits?: L, mathStyle?: "stix"): Step[];
   difficulty(question: Q): number;
   difficultyRange(limits: L): { easiest: number; hardest: number };
   worstCase(limits: L): Item<Q>;

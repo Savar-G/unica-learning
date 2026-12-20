@@ -346,7 +346,7 @@ function checkItem(page: PageModel, item: BookItem, tell: Tell, finalColumn?: nu
   if (label && slot && !isSystemTemplate(page.template)) for (const problem of labelProblems(item.face, label, slot, question, areas, item.number, labelInset(page.template), pairedDivision, isDivisionReviewTemplate(page.template), geometry?.label.y, mixed)) tell(`question ${item.number}: ${problem}`);
   const fullWidth = isFullWidthMath(page.template);
   if (isSystemTemplate(page.template) && item.face.kind === "fields" && slot && label) {
-    checkSystemPrint(page.template, item.number, item.face, slot, label, question, parts.get("work"), areas, tell, page.fullAdvanceClearance);
+    checkSystemPrint(page.template, item.number, item.face, slot, label, question, parts.get("work"), areas, tell, page.fullAdvanceClearance, page.mathStyle === "stix");
     return;
   }
   const height = fullWidth ? FULL_WIDTH_MATH_PROMPT_HEIGHT : slot ? (graphs[0]?.rect.y ?? bottom(slot.rect)) - slot.rect.y : 0;

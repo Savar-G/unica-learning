@@ -93,7 +93,11 @@
   else if k == "row" { n.items.map(note).join() }
   else if k == "group" { bracketed(note(n.body), delimiter-scale) }
   else if k == "frac" { math.frac(note(n.num), note(n.den), style: if n.form == "inline" { "horizontal" } else { "vertical" }) }
-  else if k == "mixed" { note(n.whole) + math.frac(note(n.num), note(n.den)) }
+  else if k == "mixed" {
+    if n.at("form", default: none) == "inline" {
+      note(n.whole) + math.thin + math.frac(note(n.num), note(n.den), style: "horizontal")
+    } else { note(n.whole) + math.frac(note(n.num), note(n.den)) }
+  }
   else if k == "power" { math.attach(note(n.base), t: note(n.exponent)) }
   else if k == "root" { if n.index == none { math.sqrt(note(n.radicand)) } else { math.root(note(n.index), note(n.radicand)) } }
   else if k == "abs" { math.abs(note(n.body)) }

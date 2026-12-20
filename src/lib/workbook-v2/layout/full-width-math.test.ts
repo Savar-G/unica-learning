@@ -1,11 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { matchAnswer } from "../answer-kinds";
 import { buildBook, PART_OF_BOOK, planBook } from "../build/build-book";
+import { REFERENCE_PAGE_ALIGNMENT } from "../build/book-input";
 import { checkBank } from "../build/check-bank";
-import { EXAMPLE_WORKING_MATH, EXAMPLE_WORKING_STORIES, FULL_WIDTH_MATH, FULL_WIDTH_WIDE_ANSWER, PRINT_RULES, WORKING_MATH } from "../contract";
+import { EXAMPLE_WORKING_MATH, EXAMPLE_WORKING_STORIES, FULL_WIDTH_MATH, FULL_WIDTH_WIDE_ANSWER, POLYNOMIAL_EXAMPLE, PRINT_RULES, WORKING_MATH } from "../contract";
 import inventedStories from "../fixtures/snapshot-invented-topic.json";
 import { ROWS_BOTTOM } from "./beside-frame";
 import { WORKSHEET_EQUALS_RIGHT_BEARING, WORKSHEET_MATH_GAP, worksheetMathInkRect } from "./worksheet-math-ink";
+import { levelEightClearance } from "../checks/level-eight-style";
+import { printedMathPages } from "./printed-maths";
 import { openRenderer } from "../render/typst";
 import { skipTypstTests, testAssets } from "../testing/typst";
 
@@ -212,4 +215,46 @@ describe("wide factoring answers", () => {
     expect(result.problems).toEqual([]);
     expect(result.coverageFindings).toEqual([]);
   }, 60_000);
+});
+
+
+const stix = { printSymbols: true, mathStyle: "stix", fullAdvanceClearance: true };
+
+it.skipIf(skipTypstTests())("fits one inline answer column after both prose/math prompts and equations", async () => {
+  const front = {
+    ...stix, template: FULL_WIDTH_WIDE_ANSWER, instruction: "Show your work.",
+    rowOrder: "authored",
+    rows: [
+      { id: "substitute", shape: "alg.substitute-exact", items: 1, limits: { prompts: ["At x = -5, 5x^2 - 3x"] } },
+      { id: "solve", shape: "eq.linear-exact", items: 1, limits: { equations: ["3x + 1 = 6x + 13"] } },
+    ],
+  };
+  const input = { ...snapshot, sheets: [{ ...snapshot.sheets[0], front }] };
+  const book = await buildBook({ snapshot: input, book: {
+    bookId: "wide-stix", childId: "test-child", pageLayout: REFERENCE_PAGE_ALIGNMENT,
+    sheets: [{ sheetId: "practice-sheet", attempt: 1, qr: { front: "front", back: "back" } }],
+  } }, await openRenderer(testAssets()), PART_OF_BOOK);
+  if (book.status !== "built") throw Error(book.problems.join("\n"));
+  const answers = book.pages[0].model.regions.filter(region => region.role === "answer");
+  expect(answers).toHaveLength(2);
+  expect(answers[0].rect.x).toBeCloseTo(answers[1].rect.x);
+});
+
+it.skipIf(skipTypstTests())("gives a powered group room in the Solution headline", async () => {
+  const front = {
+    ...stix, template: POLYNOMIAL_EXAMPLE, instruction: "Simplify.",
+    rows: [{ id: "practice", shape: "alg.power-monomials", items: 1, limits: { products: ["2(-2p^2)^2"] } }],
+    exampleRow: { id: "example", shape: "alg.power-monomials", items: 1, limits: { products: ["3(-2s^2)^2"] } },
+  };
+  const input = { ...snapshot, sheets: [{ ...snapshot.sheets[0], front }] };
+  const book = await buildBook({ snapshot: input, book: {
+    bookId: "stix-headline", childId: "test-child", pageLayout: REFERENCE_PAGE_ALIGNMENT,
+    sheets: [{ sheetId: "practice-sheet", attempt: 1, qr: { front: "front", back: "back" } }],
+  } }, await openRenderer(testAssets()), PART_OF_BOOK);
+  if (book.status !== "built") throw Error(book.problems.join("\n"));
+  const [page] = printedMathPages([book.pages[0].model]);
+  expect(levelEightClearance(page)).toEqual([]);
+  expect(page.regions.find(region => region.role === "example")?.ink).toEqual(expect.arrayContaining([
+    expect.objectContaining({ kind: "math", role: "example-maths" }),
+  ]));
 });

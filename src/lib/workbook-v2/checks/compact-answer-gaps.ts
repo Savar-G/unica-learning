@@ -34,13 +34,23 @@ export function answerGapProblems({ texts, maths }: PlacedTexts): { page: PageMo
   });
 }
 
-export function inlineAnswerColumnProblems(pages: readonly PageModel[], { texts, maths }: PlacedTexts): { page: PageModel; problem: string }[] {
+export function inlineQuestionMarks(page: PageModel, { texts, maths, flows }: PlacedTexts) {
+  const question = (mark: { page: PageModel; region: Region }) => mark.page === page && mark.region.role === "question";
+  const lines = [...texts, ...maths].filter(question);
+  const signs = lines.filter(mark => mark.drawn.text === "=");
+  const prompts = [
+    ...lines.filter(mark => mark.drawn.text !== "="),
+    ...flows.filter(question).flatMap(({ region, pieces }) => pieces.map(({ drawn }) => ({ region, drawn }))),
+  ];
+  return { signs, prompts };
+}
+
+export function inlineAnswerColumnProblems(pages: readonly PageModel[], placed: PlacedTexts): { page: PageModel; problem: string }[] {
   return pages.flatMap(page => {
     if (page.template !== FULL_WIDTH_WIDE_ANSWER || !page.fullAdvanceClearance) return [];
     const questions = page.regions.filter(region => region.role === "question");
     const answers = page.regions.filter(region => region.role === "answer");
-    const signs = [...texts, ...maths].filter(mark => mark.page === page && mark.region.role === "question" && mark.drawn.text === "=");
-    const prompts = [...texts, ...maths].filter(mark => mark.page === page && mark.region.role === "question" && !signs.some(sign => sign === mark));
+    const { signs, prompts } = inlineQuestionMarks(page, placed);
     if (!questions.length || questions.length !== signs.length || questions.length !== answers.length ||
         questions.some(region => !prompts.some(mark => mark.region === region))) {
       return [{ page, problem: "the inline questions and answer boxes could not all be measured" }];

@@ -7,6 +7,7 @@ import { fitDrawnDayHeadings } from "./fit-day-heading";
 import { fitStoryRows } from "./fit-story-rows";
 import { BRACKET_SIGN, DIVISION_REVIEW, PRINT_RULES, type DrawnText, type PageModel, type Rect, type Region } from "../contract";
 import { bottom } from "../checks/rects";
+import { inlineQuestionMarks } from "../checks/compact-answer-gaps";
 import { placeTexts, type PlacedTexts } from "../checks/texts";
 import { RenderError, type Renderer } from "../renderer";
 import { ROWS_BOTTOM } from "./beside-frame";
@@ -278,18 +279,22 @@ export function drawnRowProblems(pages: readonly PageModel[], placed: PlacedText
 async function fitInlineAnswerColumns(renderer: Renderer, pages: readonly PageModel[]): Promise<readonly PageModel[]> {
   const inline = pages.filter(page => page.template === FULL_WIDTH_WIDE_ANSWER && page.fullAdvanceClearance);
   if (!inline.length) return pages;
-  const measured = measuringPages(inline);
+  const measured = measuringPages(inline).map(page => page.mathStyle !== "stix" ? page : {
+    ...page, regions: page.regions.map(region => region.role !== "question" ? region : {
+      ...region, ink: region.ink.map(mark => mark.kind === "flow"
+        ? { ...mark, rect: { ...mark.rect, w: page.size.w - mark.rect.x } }
+        : mark),
+    }),
+  });
   const report = await renderer.report(measured);
   const placed = placeTexts(measured, report.texts);
   if (placed.problems.length) throw new RenderError(placed.problems.join("\n"));
   const replacements = new Map(inline.map((page, index) => {
-    const questionInk = [...placed.texts, ...placed.maths].filter(mark =>
-      mark.page === measured[index] && mark.region.role === "question");
-    const signs = questionInk.filter(mark => mark.drawn.text === "=");
-    const prompts = questionInk.filter(mark => mark.region.ink[0] === mark.ink);
-    if (!signs.length || prompts.length !== signs.length) throw new RenderError(`Page ${page.page}: the inline questions could not be measured.`);
+    const { signs, prompts } = inlineQuestionMarks(measured[index], placed);
+    if (!signs.length || signs.some(sign => !prompts.some(prompt => prompt.region === sign.region))) throw new RenderError(`Page ${page.page}: the inline questions could not be measured.`);
     const widest = Math.max(...prompts.map(({ drawn }) => drawn.start.x + drawn.natural.w));
-    const shift = widest + WORKSHEET_MATH_GAP - signs[0].drawn.start.x;
+    const sign = signs[0];
+    const shift = widest + WORKSHEET_MATH_GAP - sign.drawn.start.x;
     const regions = page.regions.map(region => shiftInlineAnswerColumn(region, shift));
     return [page, { ...page, regions }] as const;
   }));

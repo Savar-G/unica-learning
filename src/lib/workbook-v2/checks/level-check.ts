@@ -225,7 +225,7 @@ export function placeProblems(page: PageModel, template: PageTemplate, onPage: r
     let wanted;
     try {
       const rail = "guidedFraction" in place ? (place.bookFraction ? bookColumn?.left : finalColumn) : rails.get(place.slot.x);
-      wanted = itemRegions(place, item, at, !template.open, rail, page.fullAdvanceClearance).filter((r) => PLACED.has(r.role));
+      wanted = itemRegions(place, item, at, !template.open, rail, page.fullAdvanceClearance, page.mathStyle === "stix").filter((r) => PLACED.has(r.role));
     } catch (error) {
       return problem(`cannot be laid out in its place on the template "${template.id}": ${error instanceof Error ? error.message : String(error)}`);
     }

@@ -126,10 +126,10 @@ function bracketRegions(make: MakeRegion, place: BracketPlace, { face }: LaidOut
   ];
 }
 
-function fieldsRegions(make: MakeRegion, place: FieldsPlace, { face }: LaidOut, fullAdvanceClearance: boolean): Region[] {
+function fieldsRegions(make: MakeRegion, place: FieldsPlace, { face }: LaidOut, fullAdvanceClearance: boolean, stix: boolean): Region[] {
   if (face.kind !== "fields" || face.rows.length > place.fields.length) throw new Error("the rows of a question must fit its place");
   if (place.system) {
-    const drawing = systemDrawing(place.slot, face, place.system.compact, fullAdvanceClearance);
+    const drawing = systemDrawing(place.slot, face, place.system.compact, fullAdvanceClearance, stix);
     if (!drawing) throw new Error("a system needs its equations, working and labelled answers");
     const { place: fitted, ink, work } = drawing;
     return [
@@ -197,17 +197,17 @@ function storyRegions(make: MakeRegion, place: StoryPlace, { face }: LaidOut): R
   ];
 }
 
-function faceRegions(make: MakeRegion, place: Exclude<ItemPlace, RewritePlace | GuidedFractionPlace>, item: LaidOut, fullAdvanceClearance: boolean): Region[] {
+function faceRegions(make: MakeRegion, place: Exclude<ItemPlace, RewritePlace | GuidedFractionPlace>, item: LaidOut, fullAdvanceClearance: boolean, stix: boolean): Region[] {
   if ("flow" in place) return storyRegions(make, place, item);
   if ("frame" in place) return figureRegions(make, place, item);
-  if ("fields" in place) return fieldsRegions(make, place, item, fullAdvanceClearance);
+  if ("fields" in place) return fieldsRegions(make, place, item, fullAdvanceClearance, stix);
   if ("forms" in place) return tokenRegions(make, place, item);
   return "above" in place ? bracketRegions(make, place, item) : columnRegions(make, place, item);
 }
 
 export const labelText = (number: number): string => `(${number})`;
 
-export function itemRegions(basePlace: ItemPlace, item: LaidOut, at: (name: string) => string, boxed = true, answerRail?: number, fullAdvanceClearance = false): Region[] {
+export function itemRegions(basePlace: ItemPlace, item: LaidOut, at: (name: string) => string, boxed = true, answerRail?: number, fullAdvanceClearance = false, stix = false): Region[] {
   const { number } = item;
   const place = placeForFace(basePlace, item.face);
   const make: MakeRegion = Object.assign((role: RegionRole, rect: Rect, ink: Ink[] = [], part: string | null = null): Region => ({ id: at(partRegionName(role, number, part)), role, rect, item: item.id, part, ink }), { boxed });
@@ -262,7 +262,7 @@ export function itemRegions(basePlace: ItemPlace, item: LaidOut, at: (name: stri
   return [
     make("slot", place.slot),
     make("label", labelInk.rect, [labelInk]),
-    ...faceRegions(make, place, item, fullAdvanceClearance),
+    ...faceRegions(make, place, item, fullAdvanceClearance, stix),
     ...(graphPlace && graph ? [make("graph", graphPlace, graphInk(graphPlace, graph))] : []),
   ];
 }
@@ -414,7 +414,7 @@ function buildPage({ sheet, levelName, attempt, qr, items, startsDay = false, pr
       ...(carries.length > 0 ? [region("carry", "carry", around(carries), carries)] : []),
       ...onSide.flatMap((item, i) => {
         const place = places[i];
-        return itemRegions(place, item, at, !template.open, "guidedFraction" in place ? (place.bookFraction ? bookColumn?.left : finalColumn) : rails.get(place.slot.x), fullAdvanceClearance);
+        return itemRegions(place, item, at, !template.open, "guidedFraction" in place ? (place.bookFraction ? bookColumn?.left : finalColumn) : rails.get(place.slot.x), fullAdvanceClearance, mathStyle === "stix");
       }),
       ...(laid.note && note ? [region("note", "note", laid.note, noteInk(laid.note, note.text, note.pair))] : []),
       region("footer", "footer", footer, [text(footer, pageText(page, attempt), ROLE.footer, side === "front" ? "left" : "right")]),
