@@ -30,6 +30,7 @@ class RulingTests(unittest.TestCase):
     def test_echo_and_legacy_pairing(self):
         self.assertTrue(gate.echo_solution(["Solution", "4a + 7a − a = 10a", "1.", "4a+7a-a=10a"]))
         self.assertFalse(gate.echo_solution(["Solution", "4a + 7a − a = 10a", "1.", "Add the coefficients: 4+7−1=10."]))
+        self.assertTrue(gate.echo_solution(["Solution", "4a + 7a − a = 10a", "4a+7a-a=10a"]))
         self.assertIsNotNone(gate.OLD_PAIRING_SHELL.search("Pair one of each kind."))
         self.assertIsNone(gate.OLD_PAIRING_SHELL.search("Each basket pairs with one tote."))
 

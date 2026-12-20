@@ -1774,7 +1774,10 @@ def echo_solution(lines):
         return re.sub(r"[\s.,]", "", line.translate(RAISED).replace("−", "-").replace("⁄", "/"))
 
     numbered = [i for i, line in enumerate(lines) if re.fullmatch(r"\d+\.", line)]
-    if not numbered or numbered[0] < 2:
+    if not numbered:
+        content = [math_text(line) for line in lines if line != "Solution"]
+        return len(content) > 1 and len(set(content)) == 1
+    if numbered[0] < 2:
         return False
     headline = math_text(lines[numbered[0] - 1])
     working = [math_text(line) for line in lines[numbered[0]:] if not re.fullmatch(r"\d+\.", line)]
@@ -2819,7 +2822,7 @@ def report_for(atlas, approvals, ladder, evidence):
         solution = page["solution"]
         if echo_solution(solution):
             finding("R2", page, "echo Solution", solution, None, "Show a calculation that leads to the answer.")
-        for item in items:
+        for item in (*items, *solution_problems(page)):
             if OLD_PAIRING_SHELL.search(item["prompt"]):
                 finding("R5", page, "old pairing shell", item["prompt"], None, "Say which kind pairs with which and which kind is left over.")
         geometry_issue = geometry_story_ladder_issue(page) if number in GEOMETRY_STORY_PAGES and items else None
@@ -3146,7 +3149,7 @@ def report_for(atlas, approvals, ladder, evidence):
             "R3": ("ladderClimbAndExplicitExceptions",),
             "R5": ("naturalWording", "questionAndAnswerFit", "wrapAndUnits"),
             "R6": ("measuredRows", "measuredEquals", "solutionPadding",
-                   *(("boxAlignment",) if page.get("template") == "full-width-math-6-wide-answer" else ()) ,
+                   *(("boxAlignment",) if page.get("template") == "full-width-math-6-wide-answer" else ()),
                    *(("solutionLines",) if any(e.get("faceKind") == "story" for e in page.get("solutionProblems") or [])
                      and page.get("solutionBox") else ()),
                    *(("storyRowGeometry",) if page.get("template") == STORY_SOLUTION_ROWS else ())),
