@@ -80,6 +80,15 @@ function printedOf({ sheet, attempt }: CheckedSheet, items: readonly BookItem[])
   });
 }
 
+function matchesFixedRedo(printed: readonly Printed[], last: LastAttempt | null | undefined, attempt: number): boolean {
+  return last !== null && last !== undefined && last.attempt < attempt && last.items.length === printed.length &&
+    printed.every(({ item, identity, form }, index) => {
+      const prior = last.items[index];
+      return item.side === prior.side && item.rowId === prior.rowId &&
+        identity.shape === prior.shape && identity.key === prior.key && form === prior.form;
+    });
+}
+
 const keysOf = (last: LastAttempt): Set<string> => new Set(last.items.map((i) => historyKey(i.shape, i.key)));
 
 function turnedKey({ item, row }: Printed): string | null {
@@ -250,11 +259,13 @@ export function repeatFindings({ sheets, items, history, earlierSheetRepeats = [
     const onSheet = new Map<string, number>();
     for (const { key } of printed) onSheet.set(key, (onSheet.get(key) ?? 0) + 1);
     const rows = byRow(printed);
-    if (checked.sheet.front.fixedQuestions) {
+    const fixed = checked.sheet.front.fixedQuestions !== undefined;
+    const strictFixed = snapshot?.level.strictFixedPractice === true;
+    if (fixed) {
       const onAttempt = new Set<string>();
       for (const { key, item } of printed) {
         const previousFixed = fixedQuestions.get(key);
-        if (onAttempt.has(key) || (book === "whole" && previousFixed && previousFixed.sheetId !== item.sheetId)) {
+        if (onAttempt.has(key) || ((book === "whole" || strictFixed) && previousFixed && previousFixed.sheetId !== item.sheetId)) {
           tell("no-repeat", placeOf(item), `question ${item.number} repeats a fixed question at another place in the book`);
         }
         onAttempt.add(key);
@@ -268,7 +279,7 @@ export function repeatFindings({ sheets, items, history, earlierSheetRepeats = [
       if (runs && !runs.some((run) => run.forms === forms)) tell("ordered-run", placeOf(own[0].item), `the row "${own[0].row.id}" is in the order of its table, and it prints no run of the table`);
     }
 
-    if (checked.sheet.front.fixedQuestions && !snapshot?.level.strictFixedPractice) continue;
+    if (fixed && (!strictFixed || matchesFixedRedo(printed, own?.last, checked.attempt))) continue;
     const selection = own?.selection;
     const listedChild = selection === 2 ? history?.childId : undefined;
     const listedPosition = found.length;

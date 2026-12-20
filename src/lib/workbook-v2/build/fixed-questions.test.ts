@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { repeatFindings } from "../checks/repeat-rule";
+import { canonicalJson } from "../hash";
 import { rowMembership } from "../checks/membership";
 import { factAdd } from "../shapes/facts";
+import { historyItems } from "./book-history";
 import { planBook } from "./build-book";
 
 function fixedBank() {
@@ -57,6 +59,35 @@ describe("set workbook questions", () => {
     const repeated = snapshot.sheets[1].front.fixedQuestions[0];
     Object.assign(repeated, { question: original.question, answers: original.answers });
     expect(findings()).toEqual([expect.objectContaining({ rule: "no-repeat" })]);
+  });
+
+  it("allows a history-backed redo of the same pins and checks repeat identity on a new page", () => {
+    const snapshot = fixedBank();
+    const first = planBook({ snapshot, book: fixedBook(["first", 1]) });
+    if (!first.ok) throw new Error(first.problems.join("\n"));
+    const known = historyItems(first.items);
+    const history = {
+      selection: 2,
+      childId: "first-child",
+      books: [{ bookId: "earlier-book", items: known }],
+      lastAttempts: [{
+        sheetId: "first", attempt: 1,
+        items: first.items.map((item, index) => ({
+          ...known[index], side: item.side, rowId: item.rowId, form: canonicalJson(item.question),
+        })),
+      }],
+      seenPhrasings: [],
+    };
+    const check = (request: [string, number]) => {
+      const plan = planBook({ snapshot, book: { ...fixedBook(request), history } });
+      if (!plan.ok) throw new Error(plan.problems.join("\n"));
+      return repeatFindings({ ...plan.source, items: plan.items, book: "part" },
+        item => ({ sheet: item.sheetId, page: 1, slot: String(item.number) }), rowMembership());
+    };
+    expect(check(["first", 2])).toEqual([]);
+    const original = snapshot.sheets[0].front.fixedQuestions[0];
+    Object.assign(snapshot.sheets[1].front.fixedQuestions[0], { question: original.question, answers: original.answers });
+    expect(check(["second", 1])).toEqual([expect.objectContaining({ rule: "unseen-first" })]);
   });
 
   it("rejects a saved question with a different answer", () => {

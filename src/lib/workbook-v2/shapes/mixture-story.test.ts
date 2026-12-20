@@ -26,9 +26,17 @@ it.each(MIXTURE_TOTAL_FORMS)("recovers independent three-weight totals from the 
     ] as [Trial, Trial, Trial],
     form };
   expect(wordThreeQuantities.readLimits({ stories: [trial] }).ok).toBe(true);
-  const working = wordThreeQuantities.workedSteps!(trial);
-  expect(working.slice(0, 3).every(step => step.text.includes(" = "))).toBe(true);
-  expect(working[3].text.match(/Eliminate x:/g)).toHaveLength(2);
+  const working = wordThreeQuantities.workedSteps!(trial).map(step => step.text);
+  expect(working[0]).toBe("Let x, y and z be the weights in grams of one wooden peg, one brass clip and one steel hook.");
+  expect(working[1]).toBe("(1) x + 2y + 3z = 29; (2) 3x + y + 2z = 25; (3) 2x + 3y = 18");
+  expect(working[2]).toMatch(/^\(2\) - 3×\(1\):/);
+  expect(working[3]).toMatch(/^\(3\) - 2×\(1\):/);
+  expect(working.slice(4, -1)).toEqual(expect.arrayContaining([
+    expect.stringMatching(/so z = 6\.$/),
+    expect.stringMatching(/^Put z = 6.*so y = 4\.$/),
+    expect.stringMatching(/^Put y = 4 and z = 6.*so x = 3\.$/),
+  ]));
+  expect(working.at(-1)).toBe("The weights are 3 g, 4 g and 6 g, respectively.");
 
   const drawn = wordThreeQuantities.face(trial);
   if (drawn.kind !== "fields") throw new Error("The story must have three labelled fields");
