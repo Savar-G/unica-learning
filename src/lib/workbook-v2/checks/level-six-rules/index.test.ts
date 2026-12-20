@@ -931,3 +931,31 @@ it("allows whole-valued shares when the ladder asks for shares of a whole amount
   page.model.topicCode = "6-13";
   expect(hasWholeStep()).toBe(true);
 });
+
+it("requires a matching Solution on the first practice page for each grouped division form", () => {
+  const example: Region = { id: "solution", role: "example", rect: { x: 55, y: 80, w: 480, h: 65 },
+    item: null, part: null, ink: [] };
+  const face = (page: number, expressions: string[], solution?: string): RuleFace => ({
+    model: { ...model, page, sheetId: `sheet-${Math.ceil(page / 2)}`, side: page % 2 ? "front" : "back",
+      topicCode: "6-7", regions: solution ? [example] : [] },
+    ladder: "Practise with brackets.",
+    items: expressions.map((expression, i) => item(i + 1, expression)),
+    solution,
+    printed: { page, lines: [], equals: [], outlines: [] },
+  });
+  const difference = "3/7 ÷ (2 - 1/4) = 3/7 ÷ 1 3/4 = 12/49";
+  const sum = "(1/4 + 1/6) ÷ 5/9 = 5/12 ÷ 5/9 = 3/4";
+  const first = face(129, ["(1/2 - 3/10) × 3/5", "5/6 ÷ (1 - 1/3)"]);
+  const repeat = face(130, ["1/14 ÷ (2 - 6/7)"], difference);
+  const next = face(131, ["(1/2 + 3/8) ÷ 1/2"], difference);
+  const missing = () => auditLevelSix([first, repeat, next], "CA").hits
+    .filter(hit => hit.code === "first-skill-without-solution")
+    .map(hit => [hit.page, hit.question]);
+  expect(missing()).toEqual([[129, 2], [131, 1]]);
+  first.solution = difference;
+  first.model.regions = [example];
+  repeat.solution = undefined;
+  repeat.model.regions = [];
+  next.solution = sum;
+  expect(missing()).toEqual([]);
+});

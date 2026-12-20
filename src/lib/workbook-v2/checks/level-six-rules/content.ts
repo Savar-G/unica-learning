@@ -207,6 +207,13 @@ export function topicFits(topic: string, item: BookItem): boolean {
   }
 }
 
+export function groupedDivisionForm(expression: string): string | undefined {
+  const tree = arithmeticTree(expression.split("=")[0]);
+  if (tree?.op !== "÷") return;
+  if (tree.right.grouped && tree.right.op === "-") return "division by a grouped difference";
+  if (tree.left.grouped && tree.left.op === "+") return "division of a grouped sum";
+}
+
 export function newSkill(item: BookItem, previous?: string): string {
   const prompt = normalizeMath(readableFace(item.face));
   const groups = groupCount(prompt);

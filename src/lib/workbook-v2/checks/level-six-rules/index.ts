@@ -1,6 +1,6 @@
 import { authoredFractionRewrites } from "../../bank/authored-example";
-import { approvedAlignedSubtraction, approvedUngroupedPractice, bareUnitSymbols, checkLadder, checkLadderFace, checkStory, checkSolutionTrivial, checkTrivial, newSkill, topicFits } from "./content";
-import { storyArithmetic, storyStructure } from "./exercise-math";
+import { approvedAlignedSubtraction, approvedUngroupedPractice, bareUnitSymbols, checkLadder, checkLadderFace, checkStory, checkSolutionTrivial, checkTrivial, groupedDivisionForm, newSkill, topicFits } from "./content";
+import { exerciseExpressions, storyArithmetic, storyStructure } from "./exercise-math";
 import { checkSheetSizeJumps, checkSize, checkSolutionRange, checkStandaloneLcm, isWholeMinusMixedProduct, isWholeMinusMixedTeachingRow } from "./size";
 import { arithmeticRun, magnitude, numbers, readableFace, valueKey } from "./numbers";
 import { checkInstructions, checkLayout, checkPrintedStories, checkSpelling, printedAnswerGaps } from "./print";
@@ -136,6 +136,7 @@ export function auditLevelSix(faces: readonly RuleFace[], region: Region, storie
       } else sequences.set(signature, face);
     }
     const seenSkills = new Set<string>();
+    const seenGroupedDivisionForms = new Set<string>();
     const templates = new Set<string>();
     const actors = new Set<string>();
     const names = new Map<string, number>();
@@ -230,7 +231,17 @@ export function auditLevelSix(faces: readonly RuleFace[], region: Region, storie
           authoredFractionRewrites(face.solution)?.sources.length !== 3) {
         at(face)("R2", "solution-omits-rewrite-inputs", "Show how all three fractions are rewritten to the shared denominator.");
       }
+      const workedDivisionForm = face.solution && groupedDivisionForm(face.solution);
+      const hasOwnSolution = model.regions.some(region => region.role === "example");
       for (const item of items) {
+        const form = topic === "6-7" && item.shape === "frac.expression" &&
+          groupedDivisionForm(exerciseExpressions(item)[0] ?? "");
+        if (form && !seenGroupedDivisionForms.has(form)) {
+          seenGroupedDivisionForms.add(form);
+          if (!hasOwnSolution || workedDivisionForm !== form) {
+            at(face)("R2", "first-skill-without-solution", `First ${form} practice needs a matching Solution on this page`, item.number);
+          }
+        }
         const skill = newSkill(item, topic);
         if (skill === "story" || seenSkills.has(skill)) continue;
         seenSkills.add(skill);
