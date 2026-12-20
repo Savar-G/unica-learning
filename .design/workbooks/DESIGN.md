@@ -120,10 +120,9 @@ Where a paragraph is one text box per line (the cover box, the plan "How each da
 the next is the line height of its role.
 
 **Allowed fonts and weights.** Geist Light 300 (cover level and cover topic only), Regular 400, Medium 500, SemiBold 600
-and Bold 700; Geist Mono Regular 400, SemiBold 600 and Bold 700. Use Geist Mono in the roles that specify it.
-Inline numbers in word problems use the same Geist Regular body role as the words. Thin, ExtraLight, ExtraBold,
-Black, Geist Mono Light and Medium, italics and other font families are outside the table. Set short labels in
-upper case where the component calls for it.
+and Bold 700; Geist Mono Regular 400, SemiBold 600 and Bold 700; and STIX Two Math Regular 400 for mathematical notation.
+Use the font in each role. Level 9 uses the workbook maths roles for printed expressions and numeric math tokens.
+Set short labels in upper case where the component calls for it.
 
 **Inks.** Text uses `#0C0C0E` (main), `#27272A` (secondary) or `#52525B` (muted), and no other colour; no text is orange.
 All three print inside the book, as one grey each with black only (the grey of each is in the second table above).
@@ -150,7 +149,7 @@ Notation keeps the STIX Two Math font and takes the size and ink of its role. Th
 these texts (`elements`). Typst applies the tracking of each text
 run. Practice stack digits use the glyph advance plus the role's digit tracking, measured from the ones position.
 The renderer pins Geist Regular, Medium, SemiBold and Bold and Geist Mono Regular, SemiBold and Bold from the Geist
-v1.9.2 release. Geist Light is for the cover (UNI-252).
+v1.9.2 release, along with STIX Two Math 2.13 b171. Geist Light is for the cover (UNI-252).
 
 ## 3. Page types and colours
 

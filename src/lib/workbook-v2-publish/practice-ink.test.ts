@@ -22,13 +22,13 @@ const baseItem = { id: "synthetic", number: 1, side: "front", sheetId: "s", rowI
 const input = (shape: string, question: unknown, face: EquationFace, answer: Answer): BookItem =>
   ({ ...baseItem, steps: [], shape, question, face, answer });
 
-function pageOf(template: string, item: BookItem, side: "front" | "back" = "front"): PageModel {
+function pageOf(template: string, item: BookItem, side: "front" | "back" = "front", fitNumberLine = false): PageModel {
   const original = goodPages().find(page => page.side === side)!;
   const place = TEMPLATES.get(template)!.sides[side].places[0];
   Object.assign(item, { id: original.id + "/1", sheetId: original.sheetId, side });
   return { ...original, template, size: PAPER, regions: [
     ...original.regions.filter(r => r.item === null),
-    ...itemRegions(place, item, part => original.id + "/" + part),
+    ...itemRegions(place, item, part => original.id + "/" + part, true, undefined, fitNumberLine),
   ] };
 }
 
@@ -109,6 +109,16 @@ describe("workbook drawing practice", () => {
       }));
       expect(page.regions.filter(r => r.role === "reach" || r.role === "answer").every(r => !overlaps(r.rect, graph.rect))).toBe(true);
     }
+  });
+
+  it("fits the Level 9 axis to both bounds and keeps the same marked box", () => {
+    const item = input("inequality.synthetic", {}, expressionFace("0 ≤ x < 9") as EquationFace,
+      { parts: [{ name: "answer", kind: "linear-inequality", value: "0<=x<9" }] });
+    const page = pageOf(NUMBER_LINE_PRACTICE, item, "front", true);
+    const graph = page.regions.find(r => r.role === "graph")!;
+    expect(graph.ink.filter(mark => mark.kind === "fill")).toHaveLength(15);
+    expect(graph.ink).toContainEqual(expect.objectContaining({ text: "11" }));
+    expect(printedRegions(page, item, IMAGE).map(region => region.id)).toEqual(["answer"]);
   });
 
   it("supports the Phase 1 exact range key without adopting its reader", () => {

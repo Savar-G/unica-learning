@@ -59,9 +59,11 @@ export const lineTriangleArea: Shape<Limits, Question> = {
     const x = crossing(question);
     const height = slope * x + intercept;
     const solved = answer(question);
+    const run = intercept === 0 ? String(base) : `(${base} - ${intercept})`;
+    const rise = intercept === 0 ? `${slope} × ${x}` : `${slope} × ${x} + ${intercept}`;
     return [
-      `(${base} - ${intercept}) ÷ (${slope} + 1) = ${x}`,
-      `${slope} × ${x} + ${intercept} = ${height}`,
+      `${run} ÷ (${slope} + 1) = ${x}`,
+      `${rise} = ${height}`,
       `${base + intercept / slope} × ${height} ÷ 2 = ${solved.parts[0].value}`,
       answerLine(solved),
     ].map(text => ({ text, marks: [] }));

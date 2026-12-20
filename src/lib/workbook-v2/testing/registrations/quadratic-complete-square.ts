@@ -11,7 +11,7 @@ function fact(style: Style, lower: number, upper: number) {
   const h = -(lower + upper),
     r = upper - lower,
     rhs = -lower * upper;
-  if (r < 1 || r > 12) return [];
+  if (r < 1 || r > 16) return [];
   const allowed =
     style === "square"
       ? h === 0
@@ -42,18 +42,21 @@ function fact(style: Style, lower: number, upper: number) {
     },
   ];
 }
-const numbers = Array.from({ length: 19 }, (_, i) => i - 9);
+const numbers = Array.from({ length: 23 }, (_, i) => i - 11);
 const cases = styles.flatMap((style) => numbers.flatMap((a) => numbers.flatMap((b) => fact(style, a, b))));
 const example = cases.find((c) => c.text === "x^2-5x=6, x")!;
 export const completeSquareFacts: ShapeRegistration = {
   id: "quadratic.complete-square",
   working: "paired-roots",
-  limits: { form: choiceLimit(styles, "any"), radius: rangeLimit(1, 6) },
+  limits: { form: choiceLimit(styles, "any"), radius: rangeLimit(1, 8) },
   space: cases.map((c) => line(c.text)),
   read(rows) {
     return cases.find((c) => c.text === expressionIn(rows)) ?? null;
   },
-  cases: [{ name: "whole roots", limits }],
+  cases: [
+    { name: "whole roots", limits },
+    { name: "larger square roots", limits: { form: "square", radius: { min: 7, max: 8 } } },
+  ],
   smallSpaces: [
     {
       name: "one radius",
@@ -89,7 +92,7 @@ export const completeSquareFacts: ShapeRegistration = {
     {
       name: "radius below one",
       raw: { ...limits, radius: { min: 0, max: 1 } },
-      problem: "radius must be from 1 to 6",
+      problem: "radius must be from 1 to 8",
     },
   ],
 };

@@ -35,7 +35,7 @@ const all = ({ mode, size }: Limits) => modes.filter(form => mode === "any" || f
 
 export const scaledSquareEquation: Shape<Limits, Question> = {
   id: "quadratic.scaled-square",
-  version: 1,
+  version: 2,
   answerKind: "finished-quadratic-root-set",
   readLimits: raw => readLimitsThat(readLimitFields(raw, { size: sizes }, { mode: [...modes, "any"] }), limits => all(limits).length),
   ...smallSpace({

@@ -2,18 +2,21 @@ import type { Answer } from "../../contract";
 import { expressionIn, line, said } from "../fraction-facts";
 import { choiceLimit, rangeLimit, type ShapeRegistration } from "../shape-registration";
 
-const modes = ["outside", "unlike"] as const;
+const modes = ["outside", "unlike", "outside-alternate", "unlike-alternate"] as const;
 type Mode = typeof modes[number];
 const range = (min: number, max = min) => ({ min, max });
 const limits = { mode: "any", scale: range(2, 8) };
 function fact(mode: Mode, scale: number) {
-  const n = scale, left = 2 * n * n, right = 3 * (n + 1) * (n + 1);
-  const singular = mode === "outside";
-  const text = singular ? `2 √(${left})` : `√(${left}) × √(${right})`;
-  const value = singular ? `${n + n}sqrt(2)` : `${n * n + n}sqrt(6)`;
+  const n = scale, alternate = mode === "outside-alternate" || mode === "unlike-alternate";
+  const [a, b] = alternate ? [5, 2] : [2, 3];
+  const coefficient = alternate ? 3 : 2;
+  const left = a * n * n, right = b * (n + 1) * (n + 1);
+  const singular = mode === "outside" || mode === "outside-alternate";
+  const text = singular ? `${coefficient} √(${left})` : `√(${left}) × √(${right})`;
+  const value = singular ? `${coefficient * n}sqrt(${a})` : `${n * n + n}sqrt(${a * b})`;
   const answer: Answer = { parts: [{ name: "answer", kind: "finished-root", value }] };
   return { text, answer, features: { mode, scale }, widths: { characters: value.length },
-    steps: [said(singular ? `2 × ${n}sqrt(2)` : `${n}sqrt(2) × ${n + 1}sqrt(3)`), said(value)] };
+    steps: [said(singular ? `${coefficient} × ${n}sqrt(${a})` : `${n}sqrt(${a}) × ${n + 1}sqrt(${b})`), said(value)] };
 }
 
 const entries = modes.flatMap(mode => Array.from({ length: 7 }, (_, i) => fact(mode, i + 2)));

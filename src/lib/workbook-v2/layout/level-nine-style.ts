@@ -1,6 +1,6 @@
 import { notationText } from "../notation";
 import { printedExpression } from "./printed-expression";
-import { tokenText, type BookItem, type FlowToken, type Ink, type PageModel } from "../contract";
+import { tokenText, type BookItem, type FlowToken, type Ink, type PageModel, type Rect } from "../contract";
 import { isMathRun } from "../checks/level-nine-review";
 import { roleTextWidth } from "./text-width";
 import { PRINTED_ROLES as ROLE, roleStyle, TYPE_ROLES } from "../type-roles";
@@ -53,6 +53,10 @@ export function geometryPromptLines(text: string): readonly string[] {
   return [left, rest.slice(0, next + 1), rest.slice(next + 2)];
 }
 export const geometryPromptRole = "workbook-geometry-prompt";
+export function geometryPromptFits(lines: readonly string[], rect: Rect): boolean {
+  return rect.h >= lines.length * TYPE_ROLES[geometryPromptRole].lineHeight &&
+    lines.every(line => roleTextWidth(line, geometryPromptRole) <= rect.w);
+}
 
 function plainPrompt(source: string): string {
   return source
@@ -79,7 +83,7 @@ export function levelNinePrintedInk(mark: Ink): Ink {
   if (mark.kind !== "text") return mark;
   if (longGeometryPrompt(mark.text)) {
     const lines = geometryPromptLines(mark.text);
-    if (lines.every(line => roleTextWidth(line, geometryPromptRole) <= mark.rect.w)) {
+    if (geometryPromptFits(lines, mark.rect)) {
       return { ...mark, displayLines: lines, displayRole: geometryPromptRole, displayAlign: "left" };
     }
   }

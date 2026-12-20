@@ -32,17 +32,33 @@ const horizontalWork = (r: number) => [`${r} × ${r} = ${r ** 2}`, `${r} - (-${r
 const horizontal = (r: number) => distanceFact(`Crossing distance: x^2, ${r ** 2}`, "horizontal", String(2 * r), horizontalWork(r));
 
 function origin(rise: number, fall: number, low: number, high: number, x: number) {
-  return distanceFact(`y=${term(rise)}+${low}, y=${high}-${term(fall)}; origin distance`, "origin", "5", [
+  const y = rise * x + low, squared = x * x + y * y;
+  return distanceFact(`y=${term(rise)}+${low}, y=${high}-${term(fall)}; origin distance`, "origin", String(Math.sqrt(squared)), [
     `(${high} - ${low}) ÷ (${rise} + ${fall}) = ${x}`,
-    `${rise} × (${x}) + ${low} = 4`,
-    `${product(x)} + 4 × 4 = 25`,
+    `${rise} × (${x}) + ${low} = ${y}`,
+    `${product(x)} + ${product(y)} = ${squared}`,
   ]);
+}
+
+function originCases() {
+  const result: ReturnType<typeof origin>[] = [];
+  for (let x = -12; x <= 12; x++) {
+    if (x === 0) continue;
+    for (let y = 1; y <= 20; y++) {
+      if (!Number.isInteger(Math.hypot(x, y))) continue;
+      for (let rise = 1; rise <= 12; rise++) for (let fall = 1; fall <= 12; fall++) {
+        const low = y - rise * x, high = y + fall * x;
+        if (low >= 1 && low <= 20 && high >= 1 && high <= 20) result.push(origin(rise, fall, low, high, x));
+      }
+    }
+  }
+  return result;
 }
 
 const distances = [
   ...Array.from({ length: 8 }, (_, i) => secant(-1, i + 2)), secant(-2, 3), secant(-2, 4),
   ...lengths.map(horizontal),
-  origin(1, 1, 1, 7, 3), origin(1, 1, 7, 1, -3), origin(1, 2, 1, 10, 3), origin(2, 1, 10, 1, -3),
+  ...originCases(),
 ];
 const horizontalRows = (r: number) => line(horizontal(r).text);
 
@@ -60,7 +76,8 @@ export const intersectionDistanceFacts: ShapeRegistration = {
   refusedRows: [
     { name: "nonintegral crossings", rows: line("Crossing distance: x^2, 2x+3.5") },
     { name: "intercept above bound", rows: line("Crossing distance: x^2, 9x+10") },
-    { name: "opposing intercept above bound", rows: line("y=x+5, y=13-x; origin distance") },
+    { name: "crossing without an exact whole distance", rows: line("y=x+5, y=13-x; origin distance") },
+    { name: "opposing intercept above bound", rows: line("y=x+9, y=21-x; origin distance") },
   ],
   refusedLimits: [{ name: "unknown distance mode", raw: { mode: "other" }, problem: 'mode must be "secant" or "horizontal" or "origin" or "any"' }],
 };

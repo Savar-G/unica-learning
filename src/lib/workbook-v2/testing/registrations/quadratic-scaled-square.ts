@@ -9,7 +9,7 @@ const odds = [3, 5, 7, 11, 13, 17, 19];
 const rows = (mode: typeof modes[number], size: number): Rows => {
   const q = odds[size - 1];
   return line(mode === "multiple" ? `2x^2=${q}, x` : mode === "isolate" ?
-    `2(x-${size})^2+${size}=${q + size}, x` : `x^2+(${q}/2)x=${size}/2, x`);
+    `2(x-${size})^2+${size}=${q + size}, x` : `x^2+(${q}/2)x=${size % 2 === 0 ? size / 2 : `${size}/2`}, x`);
 };
 
 function fact(mode: typeof modes[number], size: number) {

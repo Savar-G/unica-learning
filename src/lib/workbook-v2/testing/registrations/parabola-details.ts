@@ -32,7 +32,7 @@ function entry(mode: Mode, shift: number, offset: number) {
   let shown: Rows, response: [AnswerPartKind, string][], work: string;
   switch (mode) {
     case "table":
-      shown = ["Table " + vertexRule, "y at -2□", "y at 0□", "y at 1□"];
+      shown = [`Table ${vertexRule}; y(-1)=${a - b + c}, y(2)=${4 * a + 2 * b + c}`, "y at -2□", "y at 0□", "y at 1□"];
       response = [-2, 0, 1].map(x => ["signed-number", String(a * x * x + b * x + c)]);
       work = "Substitute each x-value into the rule to find the matching y-value.";
       break;

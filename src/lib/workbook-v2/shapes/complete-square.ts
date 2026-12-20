@@ -48,7 +48,7 @@ function answer({ twiceShift: h, twiceRadius: r }: Question) {
 
 export const completeSquare: Shape<Limits, Question> = {
   id: "quadratic.complete-square",
-  version: 2,
+  version: 3,
   answerKind: "quadratic-solutions",
   readLimits: (raw) =>
     readLimitsThat<Limits>(

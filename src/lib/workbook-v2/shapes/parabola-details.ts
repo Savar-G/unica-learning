@@ -166,7 +166,7 @@ function readPrinted(text: string, rows: readonly string[]) {
 const width = (q: Question) => Math.max(...answer(q).parts.map(part => part.value.length));
 
 export const parabolaDetails: Shape<Limits, Question> = {
-  id: "parabola.details", version: 1, answerKind: "parabola-details",
+  id: "parabola.details", version: 2, answerKind: "parabola-details",
   readLimits: raw => readLimitsThat(readLimitFields(raw, bounds, { mode: [...modes, "any"] }), l => list(l).length),
   ...smallSpace({
     list, item: question => ({ question, answer: answer(question) }),

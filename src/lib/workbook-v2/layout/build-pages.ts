@@ -1,4 +1,4 @@
-import { levelNinePresentation } from "./level-nine-style";
+import { levelNinePresentation, levelNinePrintedInk, longGeometryPrompt } from "./level-nine-style";
 import { fieldMathPrompt } from "./field-math-prompt";
 import { proofDrawing } from "./area-proof";
 import { storyPairTokens } from "./story-pair-working";
@@ -91,7 +91,9 @@ function tokenInk(make: MakeRegion, cells: readonly TokenCell[], tokens: readonl
     } else if (rect) {
       ink.push("notation" in token
         ? { kind: "math", rect: mathRoom ? { ...rect, y: mathRoom.y, h: mathRoom.h } : rect, role: ROLE.tokens, notation: token.notation, align }
-        : text(rect, token.text, tokenRole(token.text), align));
+        : longGeometryPrompt(token.text)
+          ? levelNinePrintedInk(text(rect, token.text, tokenRole(token.text), align))
+          : text(rect, token.text, tokenRole(token.text), align));
     }
   });
   return { ink, areas };
@@ -227,7 +229,7 @@ function faceRegions(make: MakeRegion, place: Exclude<ItemPlace, RewritePlace | 
 
 export const labelText = (number: number): string => `(${number})`;
 
-export function itemRegions(basePlace: ItemPlace, item: LaidOut, at: (name: string) => string, boxed = true, answerRail?: number): Region[] {
+export function itemRegions(basePlace: ItemPlace, item: LaidOut, at: (name: string) => string, boxed = true, answerRail?: number, fitNumberLine = false): Region[] {
   const { number } = item;
   const place = placeForFace(basePlace, item.face);
   const make: MakeRegion = Object.assign((role: RegionRole, rect: Rect, ink: Ink[] = [], part: string | null = null): Region => ({ id: at(partRegionName(role, number, part)), role, rect, item: item.id, part, ink }), { boxed });
@@ -292,7 +294,7 @@ export function itemRegions(basePlace: ItemPlace, item: LaidOut, at: (name: stri
   const graphPlace = "graph" in place ? place.graph : null;
   const graph = graphPlace && lineGraphOf(item.shape ?? "", item.question);
   const practice = place.practice;
-  const drawing = practice && practiceInk(practice.kind, practice.rect, item);
+  const drawing = practice && practiceInk(practice.kind, practice.rect, item, fitNumberLine);
   return [
     make("slot", place.slot),
     make("label", labelInk.rect, [labelInk]),
@@ -453,7 +455,8 @@ function buildPage({ sheet, levelName, attempt, qr, items, startsDay = false, pr
       ...(carries.length > 0 ? [region("carry", "carry", around(carries), carries)] : []),
       ...onSide.flatMap((item, i) => {
         const place = places[i];
-        return itemRegions(place, item, at, !template.open, "guidedFraction" in place ? (place.bookFraction ? bookColumn?.left : finalColumn) : rails.get(place.slot.x));
+        const rail = "guidedFraction" in place ? (place.bookFraction ? bookColumn?.left : finalColumn) : rails.get(place.slot.x);
+        return itemRegions(place, item, at, !template.open, rail, printSymbols);
       }),
       ...(laid.note && note ? [region("note", "note", laid.note, noteInk(laid.note, note.text, note.pair))] : []),
       region("footer", "footer", footer, [text(footer, pageText(page, attempt), ROLE.footer, side === "front" ? "left" : "right")]),

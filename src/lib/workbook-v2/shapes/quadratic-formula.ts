@@ -64,7 +64,7 @@ function list({ form, size }: Limits): Question[] {
 const full: Limits = { form: "any", size: { min: 1, max: 7 } };
 export const quadraticFormula: Shape<Limits, Question> = {
   id: "quadratic.formula",
-  version: 1,
+  version: 2,
   answerKind: "quadratic-solutions",
   readLimits: (raw) =>
     readLimitsThat<Limits>(

@@ -118,14 +118,20 @@ function pageProblem(page: PageModel, wanted: readonly Wanted[], pdf: PdfPage): 
 const inkName = (ink: PdfInk | undefined): string => (ink?.kind === "line" ? "a line" : name(ink && shownInk(ink)));
 
 function wantedInk(pages: readonly PageModel[], { texts, flows, maths }: PlacedTexts): Wanted[][] {
-  const reported = new Map<Ink, Wanted[]>();
-  for (const { ink, drawn } of texts) reported.set(ink, [...(reported.get(ink) ?? []), { kind: "text", drawn, role: ink.displayRole ?? ink.role }]);
-  for (const { ink, pieces } of flows) reported.set(ink, pieces.map(({ token, drawn }): Wanted => {
-    const notation = token.displayNotation ?? token.notation;
-    return notation ? { kind: "math", drawn, notation, role: ink.role, style: TEXT } : { kind: "text", drawn, role: token.displayRole ?? token.role ?? ink.role };
-  }));
-  for (const { ink, drawn, sourceInk } of maths) reported.set(sourceInk ?? ink, [{ kind: "math", drawn, notation: ink.notation, role: ink.role, style: DISPLAY }]);
-  return pages.map((page) => page.regions.flatMap((r) => r.ink).flatMap((ink): Wanted[] => (ink.kind === "fill" ? [{ kind: "fill", rect: ink.rect, grey: pdfGrey(ink.color), radius: ink.radius ?? 0 }] : ink.kind === "outline" ? [{ kind: "outline", rect: ink.rect, grey: pdfGrey(ink.color), width: ink.width, radius: ink.radius ?? 0, dash: ink.dash ?? [] }] : reported.get(ink) ?? [])));
+  const reported = pages.map(() => new Map<Ink, Wanted[]>());
+  for (const { ink, drawn } of texts) {
+    const marks = reported[drawn.sheet - 1];
+    marks.set(ink, [...(marks.get(ink) ?? []), { kind: "text", drawn, role: ink.displayRole ?? ink.role }]);
+  }
+  for (const { ink, pieces } of flows) {
+    if (!pieces.length) continue;
+    reported[pieces[0].drawn.sheet - 1].set(ink, pieces.map(({ token, drawn }): Wanted => {
+      const notation = token.displayNotation ?? token.notation;
+      return notation ? { kind: "math", drawn, notation, role: ink.role, style: TEXT } : { kind: "text", drawn, role: token.displayRole ?? token.role ?? ink.role };
+    }));
+  }
+  for (const { ink, drawn, sourceInk } of maths) reported[drawn.sheet - 1].set(sourceInk ?? ink, [{ kind: "math", drawn, notation: ink.notation, role: ink.role, style: DISPLAY }]);
+  return pages.map((page, index) => page.regions.flatMap((r) => r.ink).flatMap((ink): Wanted[] => (ink.kind === "fill" ? [{ kind: "fill", rect: ink.rect, grey: pdfGrey(ink.color), radius: ink.radius ?? 0 }] : ink.kind === "outline" ? [{ kind: "outline", rect: ink.rect, grey: pdfGrey(ink.color), width: ink.width, radius: ink.radius ?? 0, dash: ink.dash ?? [] }] : reported[index].get(ink) ?? [])));
 }
 
 export function checkPdf(pages: readonly PageModel[], placed: PlacedTexts, pdf: Uint8Array): string[] {

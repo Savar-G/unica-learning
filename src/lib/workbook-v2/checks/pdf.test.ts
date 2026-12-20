@@ -78,6 +78,11 @@ describe("the PDF of a book", () => {
     expect(checkPdf(divisions, reportedTexts(divisions), pagesPdf(divisions))).toEqual([]);
   });
 
+  it("checks reused model ink against the report for each individual page", () => {
+    const reused = [front, front];
+    expect(checkPdf(reused, reportedTexts(reused), pagesPdf(reused))).toEqual([]);
+  });
+
   it("draws flow text piece by piece", () => {
     const ink: Ink = { kind: "flow", rect: { x: 100, y: 100, w: 44, h: 60 }, role: "body-large", tokens: [wordToken("hand-woven"), mathToken("5 + 5")] };
     const flow: PageModel = { ...front, regions: [{ ...front.regions[0], ink: [ink] }] };

@@ -118,7 +118,7 @@ function drawingProblem(page: PageModel, item: BookItem, regions: readonly Regio
   if (!kind) return null;
   const drawings = regions.filter(region => region.role === "graph");
   const source = drawings[0]?.rect ?? { x: 0, y: 0, w: 0, h: 0 };
-  const expected = practiceInk(kind, source, item);
+  const expected = practiceInk(kind, source, item, page.printSymbols);
   if (drawings.length !== (expected ? 1 : 0) || (expected && canonicalJson(drawings[0].ink) !== canonicalJson(expected.map(levelNinePrintedInk)) && canonicalJson(drawings[0].ink) !== canonicalJson(expected))) {
     return "the drawing area differs from the blank grid, ticks, or labelled figure required by the item";
   }

@@ -2,7 +2,7 @@ import type { Answer } from "../../contract";
 import { expressionIn, line, said } from "../fraction-facts";
 import { choiceLimit, rangeLimit, type ShapeRegistration } from "../shape-registration";
 
-const modes = ["fractional-linear", "scaled", "difference", "fractional-leading"] as const;
+const modes = ["fractional-linear", "scaled", "difference", "fractional-leading", "fractional-linear-alternate", "fractional-leading-alternate", "nonzero-middle"] as const;
 type Mode = (typeof modes)[number];
 const limits = { form: "any", size: { min: 1, max: 7 } };
 function quarters(k: number) {
@@ -17,13 +17,41 @@ function fact(form: Mode, n: number) {
     low = -4 * n,
     high = 4 * n,
     text = `x^2-${n * n}=0, x`;
+  const ratio = (numerator: number, denominator: number) => {
+    for (let common = denominator; common >= 1; common--) {
+      if (numerator % common === 0 && denominator % common === 0) {
+        const top = numerator / common, bottom = denominator / common;
+        return bottom === 1 ? String(top) : `${top}/${bottom}`;
+      }
+    }
+    throw new Error("A denominator must be positive");
+  };
   if (form === "fractional-linear") {
     low = -n - 2;
     high = n;
     a = 16;
     b = 8;
     c = low * high;
-    text = `x^2+x/2=${-c}/16, x`;
+    text = `x^2+x/2=${ratio(-c, 16)}, x`;
+  } else if (form === "fractional-linear-alternate") {
+    low = 2 - 2 * n;
+    high = 2 + 2 * n;
+    a = 4;
+    b = -4;
+    c = 1 - n * n;
+    text = `x^2-x=${ratio(-c, 4)}, x`;
+  } else if (form === "fractional-leading-alternate") {
+    low = -4 * (n + 1);
+    high = 4 * (n - 1);
+    b = 2;
+    c = 1 - n * n;
+    text = `x^2/3+2x/3=${ratio(-c, 3)}, x`;
+  } else if (form === "nonzero-middle") {
+    low = -4 * (n + 1);
+    high = 4 * n;
+    b = 1;
+    c = -n * (n + 1);
+    text = `x^2+x${c}=0, x`;
   } else if (form === "scaled") {
     low = -4 * n;
     high = 8 * n;
@@ -69,7 +97,7 @@ export const quadraticFormulaFacts: ShapeRegistration = {
   read(rows) {
     return all.find((e) => e.text === expressionIn(rows)) ?? null;
   },
-  cases: [{ name: "four equation forms", limits }],
+  cases: [{ name: "standard and fractional coefficient forms", limits }],
   smallSpaces: [
     {
       name: "difference of two squares",

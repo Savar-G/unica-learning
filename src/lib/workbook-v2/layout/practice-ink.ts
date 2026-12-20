@@ -25,13 +25,14 @@ type PracticeItem = Pick<BookItem, "face" | "answer"> & Partial<Pick<BookItem, "
 
 const rangeAnswerKinds = new Set<string>(["linear-inequality", "exact-range"]);
 
-function pairedNumberLine(rect: Rect, { face, answer }: PracticeItem): Ink[] | null {
+function pairedNumberLine(rect: Rect, { face, answer }: PracticeItem, fitNumberLine: boolean): Ink[] | null {
   const [part] = answer.parts;
   if (face.kind !== "equation" || answer.parts.length !== 1 || !rangeAnswerKinds.has(part.kind) || !/[=<>≤≥]/.test(part.value)) return null;
   const prompt = face.tokens.map(token => "blank" in token ? "" : faceTokenText(token)).join("");
   if ((prompt.match(/<=|>=|[<>≤≥]/g)?.length ?? 0) !== 2) return null;
-  const endpoints = [...part.value.matchAll(/[−-]?\d+/g)].map(([value]) => Number(value.replace("−", "-")));
-  const { min, max } = face.numberLine ?? (endpoints.length === 2
+  const range = fitNumberLine ? /^([−-]?\d+)\s*[<>≤≥]=?\s*[a-z]\s*[<>≤≥]=?\s*([−-]?\d+)$/i.exec(part.value) : null;
+  const endpoints = range?.slice(1).map(value => Number(value.replace("−", "-")));
+  const { min, max } = face.numberLine ?? (endpoints
     ? { min: Math.min(...endpoints) - 2, max: Math.max(...endpoints) + 2 } : { min: -6, max: 6 });
   const span = max - min;
   if (![min, max].every(n => Number.isSafeInteger(n) && Math.abs(n) <= 99) || span < 2 || span > 16) return null;
@@ -65,10 +66,10 @@ export function practiceKind(template: string) {
   return kind === GEOMETRY_PRACTICE ? "geometry" : null;
 }
 
-export function practiceInk(kind: NonNullable<ReturnType<typeof practiceKind>>, rect: Rect, item: PracticeItem): Ink[] | null {
+export function practiceInk(kind: NonNullable<ReturnType<typeof practiceKind>>, rect: Rect, item: PracticeItem, fitNumberLine = false): Ink[] | null {
   if (kind === "fields-grid" && item.face.kind !== "fields" && item.shape !== "graph.vertex-form") return null;
   if (kind === "side-grid" && item.face.kind !== "fields") return null;
-  if (kind === "number-line") return pairedNumberLine(rect, item);
+  if (kind === "number-line") return pairedNumberLine(rect, item, fitNumberLine);
   if (kind === "worksheet-diagram") {
     const worksheet = geometryWorksheetDiagram(item.shape, item.question);
     if (worksheet) return diagramInk(rect, worksheet);

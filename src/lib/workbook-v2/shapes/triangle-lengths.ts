@@ -145,10 +145,6 @@ function alternateAltitude(past: boolean, vertical: number, horizontal: number, 
 }
 
 const triangleDistanceForms = {
-  "perpendicular-alternate": alternateAltitude(false, 8, 15, 17),
-  "extended-alternate": alternateAltitude(true, 7, 24, 25),
-  "intersection-double-alternate": intersectionVariant(2, 0, 3, -4),
-  "intersection-offset-alternate": intersectionVariant(1, 1, -5, 12),
   perpendicular: {
     make(n) {
       return {
@@ -257,6 +253,10 @@ const triangleDistanceForms = {
     solve: ([intercept, x, y], n) =>
       x === -4 * n && y === -11 * n ? integerLength((x - intercept / 2) ** 2 + (y - intercept / 2) ** 2) : null,
   },
+  "perpendicular-alternate": alternateAltitude(false, 8, 15, 17),
+  "extended-alternate": alternateAltitude(true, 7, 24, 25),
+  "intersection-double-alternate": intersectionVariant(2, 0, 3, -4),
+  "intersection-offset-alternate": intersectionVariant(1, 1, -5, 12),
 } satisfies Record<string, Form>;
 
 function triangleShape(id: string, version: number, forms: Readonly<Record<string, Form>>): Shape<Limits, Question> {
@@ -303,7 +303,7 @@ function triangleShape(id: string, version: number, forms: Readonly<Record<strin
   };
 }
 
-export const rightTriangle = triangleShape("geometry.right-triangle", 1, rightTriangleForms);
+export const rightTriangle = triangleShape("geometry.right-triangle", 2, rightTriangleForms);
 export const triangleDistance = triangleShape("geometry.triangle-distance", 2, triangleDistanceForms);
 
 export const specialTriangle = triangleShape("geometry.special-triangle", 2, {

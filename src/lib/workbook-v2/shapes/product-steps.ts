@@ -32,12 +32,12 @@ const list = ({ mode, scale }: Limits): Question[] => modes.filter(form => mode 
   .flatMap(form => Array.from({ length: scale.max - scale.min + 1 }, (_, i) => ({ mode: form, scale: scale.min + i })));
 
 export const productSteps: Shape<Limits, Question> = {
-  id: "root.product-steps", version: 1, answerKind: "finished-root",
+  id: "root.product-steps", version: 2, answerKind: "finished-root",
   readLimits: raw => readLimitsThat(readLimitFields(raw, { scale: bounds }, { mode: [...modes, "any"] }), rawLimits => list(rawLimits).length),
   ...smallSpace({
     list, item: question => ({ question, answer: answer(question) }), form: q => q.mode,
     width: q => 100 * answer(q).parts[0].value.length + notationText(prompt(q)).length,
-    difficulty: q => (q.mode === "outside" ? 0 : 10) + q.scale,
+    difficulty: q => (outside(q.mode) ? 0 : 10) + q.scale,
   }),
   face: q => expressionFace(prompt(q)),
   answer,

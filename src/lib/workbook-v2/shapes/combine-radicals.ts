@@ -125,7 +125,7 @@ const key = (value: string): Answer => ({ parts: [{ name: "answer", kind: "simpl
 const answer = (q: Question) => key(form(q).value);
 export const combineRadicals: Shape<Limits, Question> = {
   id: "root.combine",
-  version: 1,
+  version: 2,
   answerKind: "simplest-radical",
   readLimits: (raw) =>
     readLimitsThat<Limits>(

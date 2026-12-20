@@ -138,7 +138,7 @@ function readDistance(text: string): { question: Distance; answer: Answer } | nu
 }
 
 export const intersectionDistance: Shape<DistanceLimits, Distance> = {
-  id: "geometry.intersection-distance", version: 1, answerKind: "simplest-radical",
+  id: "geometry.intersection-distance", version: 2, answerKind: "simplest-radical",
   readLimits: raw => readLimitsThat<DistanceLimits>(readLimitFields(raw, {}, { mode: [...modes, "any"] }), l => distanceList(l).length),
   ...smallSpace({
     list: distanceList,

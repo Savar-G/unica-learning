@@ -71,6 +71,14 @@ describe("registered shapes", () => {
     expect(SEEDS).toBe(1000);
   });
 
+  it("line.triangle-area reads the offset line and uses the full triangle base", () => {
+    const shape = SHAPES.get("line.triangle-area")!;
+    const hit = shape.solveAgain(["Area (sq units) y=x+1,y=7-x,y=0=□"]);
+    expect(hit?.question).toEqual({ slope: 1, base: 7, intercept: 1 });
+    expect(hit?.answer.parts).toEqual([{ name: "answer", kind: "quantity", value: "16", unit: "sq units" }]);
+    expect(shape.steps(hit?.question).map(step => step.text)).toContain("8 × 4 ÷ 2 = 16");
+  });
+
   it.each([
     ["parabola.vertex", "Vertex of y=x^2/2+x+3/2=□", "Vertex of y=x^2/2+1x+3/2=□"],
     ["parabola.vertex", "Vertex of y=x^2/2-x+3/2=□", "Vertex of y=x^2/2-1x+3/2=□"],

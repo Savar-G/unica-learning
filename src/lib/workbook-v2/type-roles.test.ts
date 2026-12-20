@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { PINS } from "./render/pins";
+import { COVER_FONTS, PINS } from "./render/pins";
 import TOKENS from "./design/tokens.json";
 import { FONT_FILES, LINE_BOX_EMS, PRINTED_ROLES, readTokens, roleStyle, TYPE_ROLES, type FontFile } from "./type-roles";
 
@@ -26,7 +26,7 @@ describe("the type table", () => {
       const { family, weight } = FONT_FILES[font];
       return { name, family, weight: `${WEIGHT_NAMES[weight]} ${weight}`, size, lineHeight, tracking: Number(((digitTracking ?? tracking) / 0.75).toFixed(2)), ink };
     });
-    expect(rows).toHaveLength(27);
+    expect(rows).toHaveLength(33);
     expect(rows).toEqual(roles);
     expect(Object.fromEntries(inkRows.map(([ink, grey]) => [ink.replaceAll("`", ""), Number(grey)]))).toEqual({ "#0C0C0E": 12, "#27272A": 39, "#52525B": 83 });
   });
@@ -54,10 +54,13 @@ describe("the type table", () => {
   });
 
   it("has a pinned font file for each role that the renderer draws, and pins no other file", () => {
-    const pinned = Object.keys(PINS.fonts).filter((file) => file !== MATH_FONT_FILE);
-    expect(Object.keys(PINS.fonts)).toContain(MATH_FONT_FILE);
-    for (const name of Object.values(PRINTED_ROLES)) expect(pinned, name).toContain(`${TYPE_ROLES[name].font}.ttf`);
-    const files = (Object.keys(FONT_FILES) as FontFile[]).filter((f) => f !== "Geist-Light").map((f) => `${f}.ttf`);
+    const pinned = Object.keys(PINS.fonts);
+    const filename = (font: FontFile) => font === "STIXTwoMath-Regular" ? MATH_FONT_FILE : `${font}.ttf`;
+    for (const [name, role] of Object.entries(TYPE_ROLES)) {
+      const fontFiles = name.startsWith("cover-") ? Object.keys(COVER_FONTS) : pinned;
+      expect(fontFiles, name).toContain(filename(role.font));
+    }
+    const files = (Object.keys(FONT_FILES) as FontFile[]).filter((font) => font !== "Geist-Light").map(filename);
     expect(pinned.sort()).toEqual(files.sort());
   });
 

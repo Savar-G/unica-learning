@@ -26,7 +26,7 @@ function solutions({ sum, product }: Question) {
 const key = (values: number[]): Answer => ({ parts: [{ name: "answer", kind: "quadratic-solutions", value: values.join(", ") }] });
 const answer = (q: Question) => key(solutions(q));
 export const quadratic: Shape<Limits, Question> = {
-  id: "eq.quadratic", version: 2, answerKind: "quadratic-solutions",
+  id: "eq.quadratic", version: 3, answerKind: "quadratic-solutions",
   readLimits: raw => readLimitsThat<Limits>(readLimitFields(raw, { roots: bounds }, {}), l => list(l).length),
   ...smallSpace({ list, item: question => ({ question, answer: answer(question) }),
     difficulty: q => Math.abs(q.sum)+Math.abs(q.product), width: q => prompt(q).length }),

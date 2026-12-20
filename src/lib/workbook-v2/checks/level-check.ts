@@ -217,7 +217,7 @@ export function placeProblems(page: PageModel, template: PageTemplate, onPage: r
     let wanted;
     try {
       const rail = "guidedFraction" in place ? (place.bookFraction ? bookColumn?.left : finalColumn) : rails.get(place.slot.x);
-      const expected = itemRegions(place, item, at, !template.open, rail);
+      const expected = itemRegions(place, item, at, !template.open, rail, page.printSymbols);
       wanted = (page.printSymbols ? levelNinePresentation({ ...page, regions: expected }, [item]).regions : expected)
         .filter((r) => PLACED.has(r.role));
     } catch (error) {

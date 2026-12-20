@@ -1,4 +1,4 @@
-import { geometryPromptLines, geometryPromptRole, longGeometryPrompt } from "./level-nine-style";
+import { geometryPromptFits, geometryPromptLines, longGeometryPrompt } from "./level-nine-style";
 import { fieldMathPrompt } from "./field-math-prompt";
 import { proofDrawing } from "./area-proof";
 import { AREA_PROOF_TEMPLATE, templateFamily, WORKING_MIXED, isStoryPairTemplate, isSystemTemplate, WORKED_SYSTEMS, isFactoringGuide, FULL_WIDTH_WIDE_ANSWER, answerLine, BRACKET_SIGN, pairedDivisionTemplate, faceTokenText, tokenText, type Answer, type Face, type FaceToken } from "../contract";
@@ -82,15 +82,16 @@ export function placeProblem(template: PageTemplate, base: ItemPlace, face: Face
       return `needs a one-digit divisor and named quotient and one-digit remainder answers in the template "${template.id}"`;
     }
   }
-  if ("forms" in place && (place.practice || place.fieldsVariant || template.id === AREA_PROOF_TEMPLATE) && face.kind === "equation") {
+  if ("forms" in place && face.kind === "equation") {
     const cells = cellsFor(place, face.tokens);
+    const checkPlainText = place.practice || place.fieldsVariant || template.id === AREA_PROOF_TEMPLATE;
     if (cells?.some(({ text }, i) => {
       const token = face.tokens[i];
       if (!text || !("text" in token)) return false;
       if (longGeometryPrompt(token.text)) {
-        return geometryPromptLines(token.text).some(line => roleTextWidth(line, geometryPromptRole) > text.w);
+        return !geometryPromptFits(geometryPromptLines(token.text), text);
       }
-      return roleTextWidth(token.text, tokenRole(token.text)) > text.w;
+      return checkPlainText && roleTextWidth(token.text, tokenRole(token.text)) > text.w;
     })) return "does not fit the expression space beside the answer box";
   }
   if (face.kind === "fields" && face.labelledDiagram && (!("practice" in place) || place.practice?.kind !== "worksheet-diagram")) {
