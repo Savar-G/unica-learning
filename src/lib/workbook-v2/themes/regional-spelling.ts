@@ -9,6 +9,15 @@ function withCase(word: string, spelling: string): string {
   return word[0] === word[0].toUpperCase() ? spelling[0].toUpperCase() + spelling.slice(1) : spelling;
 }
 
+const CA_GROUPING = new Map([["parenthesis", "bracket"], ["parentheses", "brackets"]]);
+const US_GROUPING = new Map([["bracket", "parenthesis"], ["brackets", "parentheses"]]);
+const NO_GROUPING = new Map<string, string>();
+
+export function groupingTerms(code: string, region: string | undefined): ReadonlyMap<string, string> {
+  if (!code.startsWith("6-")) return NO_GROUPING;
+  return region === "CA" ? CA_GROUPING : region === "US" ? US_GROUPING : NO_GROUPING;
+}
+
 export function regionalSpellings(bank: StoryBank, region: string): ReadonlyMap<string, string> {
   const target = bank.packs.get(region);
   const spellings = new Map<string, string>();

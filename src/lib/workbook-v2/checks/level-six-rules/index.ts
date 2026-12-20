@@ -83,7 +83,7 @@ export function auditLevelSix(faces: readonly RuleFace[], region: Region, storie
       for (const symbol of phrasing ? bareUnitSymbols(phrasing.tokens) : []) {
         report("R5", "bare-unit-symbol", `${symbol} prints a unit symbol without the region's unit token`, item.number);
       }
-      checkTrivial(item, report, model.instruction);
+      checkTrivial(item, report, model.instruction, model.topicCode);
       checkStory(item, model.topicCode, report);
       checkLadder(face, item, report);
     }

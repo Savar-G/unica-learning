@@ -159,9 +159,21 @@ it("checks story spacing and distinguishes visible brackets from a solver's inte
   const page: RuleFace = { model: { ...model, regions: [slot] }, items: [story],
     printed: { page: 2, lines: [{ text: "1 1/6 m", bounds: [55, 115, 105, 128], mixedNumbers: [{ text: "1 1/6", gap: 3.25 }] }],
       equals: [], outlines: [] } };
-  const { hits } = auditLevelSix([page], "CA");
-  expect(hits).toContainEqual(expect.objectContaining({ code: "printed-story-mixed-number-gap", question: 1 }));
-  expect(hits).not.toContainEqual(expect.objectContaining({ code: "whole-group" }));
+  const codes = () => auditLevelSix([page], "CA").hits.map(hit => hit.code);
+  expect(codes()).not.toContain("printed-story-mixed-number-gap");
+  expect(codes()).not.toContain("whole-group");
+  page.printed.lines[0].mixedNumbers![0].gap = 0;
+  expect(codes()).toContain("printed-story-mixed-number-gap");
+  page.printed.lines = [
+    { text: "Each", bounds: [55, 102, 106, 114] },
+    { text: "metre", bounds: [55, 119, 87, 131] },
+  ];
+  expect(codes()).not.toContain("isolated-unit-line");
+  page.printed.lines[1].text = "meter";
+  expect(auditLevelSix([page], "US").hits.map(hit => hit.code)).not.toContain("isolated-unit-line");
+  page.printed.lines[0].text = "2 1/2";
+  page.printed.lines[1].text = "m";
+  expect(codes()).toContain("isolated-unit-line");
 });
 
 it("subtracts the half stroke and ignores equals outside the answer row", () => {
@@ -827,4 +839,95 @@ it("checks cancellation of whole parts and counting decimal answers after conver
     expect.objectContaining({ code: "additive-cancellation", question: 1 }),
     expect.objectContaining({ code: "decimal-answer-counting-run", question: 4 }),
   ]));
+});
+
+it("checks the written denominator of nested steps independently of the opener answer cap", () => {
+  const questions = [
+    item(1, "2/3 ÷ (5/9 × (1/18 ÷ 17/18))", "102/5"),
+    item(2, "1/2 ÷ (1/12 × (1/12 ÷ 2/3))", "48"),
+    item(3, "2/3 ÷ (1/6 × (1/6 ÷ 3/4))", "18"),
+  ];
+  const page: RuleFace = { model: { ...model, sheetId: "l6-t13-s01" }, items: questions,
+    printed: { page: 2, lines: [], equals: [], outlines: [] } };
+  const hits = auditLevelSix([page], "CA").hits.filter(hit => hit.code === "intermediate-denominator");
+  expect(hits.map(hit => hit.question)).toEqual([1, 2]);
+  expect(hits[0].detail).toContain("17");
+  expect(hits[0].detail).toContain("153");
+  expect(hits[1].detail).toContain("96");
+});
+
+it("catches nested additive cancellation and an ungrouped reciprocal product", () => {
+  const questions = [
+    item(1, "(1/2 + (2/3 - 1/2)) × 1/6"),
+    item(2, "8/15 ÷ (1/5 + (14/15 - 1/5))"),
+    item(3, "(1 17/20 + (1/2 × 19/20)) - 17/20"),
+    item(4, "(1 1/4 + (1/4 × 3/4)) - 1/4"),
+    item(5, "2 2/3 × 3/8 - 1/3"),
+    item(6, "(1 5/8 - (1/8 + 5/8)) ÷ 3/8"),
+  ];
+  const page: RuleFace = { model, items: questions, printed: { page: 2, lines: [], equals: [], outlines: [] } };
+  const hits = auditLevelSix([page], "CA").hits;
+  expect(hits.filter(hit => hit.code === "nested-additive-cancellation").map(hit => hit.question)).toEqual([1, 2, 3, 4]);
+  expect(hits.filter(hit => hit.code === "reciprocal-product").map(hit => hit.question)).toEqual([5]);
+});
+
+it("checks same-side operand stems, answer repeats and evaluated bracket values", () => {
+  const questions = [
+    item(1, "3/5 + 3/5 - 2/5", "4/5"),
+    item(2, "1/5 + 4/5 - 1/5", "4/5"),
+    item(3, "2/3 - 1/3 × 2/3", "4/9"),
+    item(4, "1/3 + 1/2 × 1/3", "1/2"),
+    item(5, "(1/4 + 1/4) × 1/2", "1/4"),
+    item(6, "(1/10 + 2/5) × 1/3", "1/6"),
+    item(7, "(1/8 + 3/8) × 3/4", "3/8"),
+  ];
+  const page: RuleFace = { model, items: questions, printed: { page: 2, lines: [], equals: [], outlines: [] } };
+  const hits = auditLevelSix([page], "CA").hits;
+  expect(hits.filter(hit => hit.code === "repeated-operand-template").map(hit => hit.question)).toEqual([1, 3, 4]);
+  expect(hits.filter(hit => hit.code === "same-side-answer").map(hit => hit.question)).toEqual([2]);
+  expect(hits.filter(hit => hit.code === "repeated-bracket-value").map(hit => hit.question)).toEqual([7]);
+});
+
+it("checks awkward calculated physical measures without treating a portion count as a measure", () => {
+  const story = (n: number, formula: string, operands: string[], value: string, unit: string, prompt: string): BookItem => ({
+    ...item(n, ""), face: { kind: "story", tokens: [mathToken(prompt)], blank: "answer" },
+    question: { solver: { rational: { formula, operands } } },
+    answer: { parts: [{ name: "answer", kind: "fraction", value, unit }] },
+  });
+  const items = [
+    story(1, "a ÷ b", ["3/4", "7"], "3/28", "m", "Dev splits 3/4 m of cord into 7 equal pieces."),
+    story(2, "a ÷ b", ["3/4", "7/8"], "6/7", "portions", "Mara has 3/4 L and pours 7/8 L portions."),
+    story(3, "a - b × c", ["2 1/2", "3/4", "4/5"], "19/10", "L", "Ramon has 2 1/2 L and uses 3/4 of a 4/5 L bottle."),
+    story(4, "a - b × c", ["6 1/2", "7/8", "11/16"], "759/128", "m", "For 6 1/2 m of cord, take away 7/8 of 11/16 m."),
+  ];
+  const page: RuleFace = { model, items, printed: { page: 2, lines: [], equals: [], outlines: [] } };
+  const hits = auditLevelSix([page], "CA").hits;
+  expect(hits.filter(hit => hit.code === "calculated-measurement-denominator").map(hit => hit.question)).toEqual([1, 4]);
+});
+
+it("checks regional grouping terms in model titles, instructions, Solutions and printed text", () => {
+  const page: RuleFace = {
+    model: { ...model, topicTitle: "Parentheses before multiplication", instruction: "Add inside the parentheses." },
+    items: [], solution: "Check the parentheses.",
+    printed: { page: 2, equals: [], outlines: [], lines: [{ text: "Use parentheses.", bounds: [1, 1, 20, 20] }] },
+  };
+  const hits = (region: "CA" | "US") => auditLevelSix([page], region).hits.filter(hit => hit.code === "regional-grouping-term");
+  expect(hits("CA")).toHaveLength(4);
+  expect(hits("US")).toEqual([]);
+  page.model.topicTitle = "Brackets before multiplication";
+  expect(hits("US")).toHaveLength(1);
+});
+
+it("allows whole-valued shares when the ladder asks for shares of a whole amount", () => {
+  const story: BookItem = {
+    ...item(1, "", "36"),
+    question: { solver: { rational: { formula: "a - a × b - a × c", operands: ["80", "1/4", "3/10"] } } },
+    face: { kind: "story", tokens: [mathToken("A tailor has 80 m of cloth and uses 1/4 for lining and 3/10 for pockets. What is left?")], blank: "answer" },
+  };
+  const page: RuleFace = { model: { ...model, topicCode: "6-17" }, items: [story],
+    printed: { page: 2, lines: [], equals: [], outlines: [] } };
+  const hasWholeStep = () => auditLevelSix([page], "CA").hits.some(hit => hit.code === "whole-story-substep");
+  expect(hasWholeStep()).toBe(false);
+  page.model.topicCode = "6-13";
+  expect(hasWholeStep()).toBe(true);
 });

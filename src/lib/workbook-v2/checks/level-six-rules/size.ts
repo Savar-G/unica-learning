@@ -2,7 +2,7 @@ import { authoredFractionRewrites } from "../../bank/authored-example";
 import { writtenFraction } from "../../contract";
 import { isRecord } from "../../shapes/shape";
 import { valueOf } from "../../shapes/fraction-read";
-import { exerciseExpressions, givenVariable, storedEquation } from "./exercise-math";
+import { arithmeticTree, exerciseExpressions, givenVariable, storedEquation, type ArithmeticNode } from "./exercise-math";
 import { magnitude, normalizeMath, numbers, readableFace } from "./numbers";
 import type { Report, RuleFace } from "./types";
 
@@ -216,8 +216,20 @@ export function checkSolutionRange(face: RuleFace, sheet: readonly RuleFace[], r
 function checkIntermediateSize(item: RuleFace["items"][number], report: Report) {
   const denominators = new Set<number>();
   const negatives = new Set<string>();
+  const stepDenominators = new Set<number>();
+  function visit(node: ArithmeticNode, root: boolean) {
+    if (node.op === "number") return;
+    const denominator = Number(node.value.bottom);
+    if (!root && (denominator > DENOMINATOR_CAP || hasLargePrimeFactor(denominator))) stepDenominators.add(denominator);
+    visit(node.left, false);
+    visit(node.right, false);
+  }
   for (const expression of exerciseExpressions(item)) {
     const fractionInput = /\d+\/\d+/.test(expression);
+    if (fractionInput) {
+      const tree = arithmeticTree(expression);
+      if (tree) visit(tree, true);
+    }
     valueOf(expression, true, (left, op, right, result) => {
       if (result.top < BigInt(0)) negatives.add(`${result.top}/${result.bottom}`);
       if (fractionInput && (op === "+" || op === "-")) {
@@ -226,6 +238,8 @@ function checkIntermediateSize(item: RuleFace["items"][number], report: Report) 
       }
     });
   }
+  if (stepDenominators.size) report("R3", "intermediate-denominator",
+    `Intermediate denominators ${[...stepDenominators].join(", ")} must be at most ${DENOMINATOR_CAP} with prime factors at most 12`, item.number);
   if (denominators.size) report("R3", "intermediate-common-denominator-cap",
     `Intermediate LCDs ${[...denominators].join(", ")}; allowed ${DENOMINATOR_CAP}`, item.number);
   if (negatives.size) report("R3", "negative-intermediate", `Intermediate values ${[...negatives].join(", ")}`, item.number);

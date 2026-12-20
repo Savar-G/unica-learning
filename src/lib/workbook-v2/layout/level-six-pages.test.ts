@@ -1,6 +1,16 @@
 import { describe, expect, it } from "vitest";
+import invented from "../fixtures/snapshot-invented-topic.json";
 import { LEVEL_6_PAGE_LAYOUT, REFERENCE_PAGE_ALIGNMENT } from "../build/book-input";
-import { buildBook, PART_OF_BOOK, planBook } from "../build/build-book";
+import { buildBook, PART_OF_BOOK, planBook, planPages } from "../build/build-book";
+import { contentOf } from "../build/freeze-bank";
+import { validateSnapshot } from "../bank/snapshot";
+import { setItems } from "../bank/set-questions";
+import { placeProblems } from "../checks/level-check";
+import { bindSheet } from "../themes/sheets";
+import { SHAPES } from "../shapes";
+import { fitDrawnDayHeadings } from "./fit-day-heading";
+import { fakeRenderer } from "../testing/fake-renderer";
+import { levelSixPages } from "./level-six-pages";
 import { checkPage } from "../checks/page-rules";
 import { answerGapProblems } from "../checks/compact-answer-gaps";
 import { questionRows } from "../checks/printed-answers";
@@ -121,4 +131,44 @@ it("prints numbered LCM, rename and sum directions on a mixed fraction side", ()
   const candidate = planBook({ snapshot: input, book: { ...book, pageLayout: LEVEL_6_PAGE_LAYOUT } });
   if (!candidate.ok) throw new Error(candidate.problems.join("\n"));
   expect(candidate.pages[0].instruction).toBe("1–2 find the LCM. 3 fill in the numerators. 4 add and simplify.");
+});
+
+it.skipIf(skipTypstTests()).each(["CA", "US"])("checks Workbook 2's exact Level 6 column redo (%s)", async region => {
+  const sheetId = "l6-t01-s03";
+  const side = (id: string, values: readonly (readonly [number, number])[]) => ({
+    instruction: "Multiply in columns. Align the partial products.",
+    template: "columns-2x3-wide",
+    rows: [{ id, shape: "mul.column-two-digit", items: values.length, limits: {
+      a: { min: 11, max: 79 }, b: { min: 11, max: 39 }, product: { min: 100, max: 3000 },
+      onesRowCarries: { min: 0, max: 2 }, tensRowCarries: { min: 0, max: 2 },
+      addingRowsCarries: { min: 0, max: 2 }, digit: { min: 1, max: 3 },
+      topEndsInZero: "allowed", bottomEndsInZero: "allowed", middleDigitZero: "never",
+    } }],
+    setQuestions: values.map(([a, b]) => ({ rowId: id, question: { a, b } })),
+  });
+  const validation = validateSnapshot(contentOf({
+    ...invented, ...snapshot, id: "level-six-column-redo", defaultRegion: "CA",
+    topics: [{ id: "multiplication", code: "6-1", title: "Multiplication and fraction review", sheets: [sheetId] }],
+    sheets: [{ id: sheetId, firstPage: 5, front: side("multiplication", [[52, 12], [51, 15], [60, 16], [53, 18], [69, 30], [59, 21]]),
+      back: side("review", [[31, 21], [41, 28], [61, 16], [69, 13], [54, 15], [68, 31]]) }],
+
+  }));
+  if (!validation.ok) throw new Error(validation.problems.join("\n"));
+  const raw = validation.snapshot.sheets.get(sheetId)!;
+  const sheet = bindSheet(raw, validation.snapshot.stories!, { region, interest: "default" });
+  const prior = setItems(sheet, 1)!;
+  const items = setItems(sheet, 2)!;
+  expect(items.map(item => item.question)).toEqual(prior.map(item => item.question));
+  const [redo] = levelSixPages([{ sheet, items, attempt: 2, levelName: "6", startsDay: true,
+    qr: { front: "redo-front", back: "redo-back" } }]);
+  const plan = planPages([redo], SHAPES);
+  if (!plan.ok) throw new Error(plan.problems.join("\n"));
+  const renderer = await openRenderer(testAssets());
+  const [front] = await fitDrawnDayHeadings(fakeRenderer(), plan.pages);
+  expect(front.attempt).toBe(2);
+  expect(front.page).toBe(5);
+  expect(plan.pages[0].regions.find(region => region.role === "heading")?.ink).toHaveLength(3);
+  expect(front.regions.find(region => region.role === "heading")?.ink).toHaveLength(2);
+  expect(placeProblems(front, redo.sheet.front.template, redo.items.filter(item => item.side === "front"))).toEqual([]);
+  expect((await renderer.render([front])).images).toHaveLength(1);
 });

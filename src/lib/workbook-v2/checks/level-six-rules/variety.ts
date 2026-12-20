@@ -298,6 +298,8 @@ export function checkVariety(items: readonly BookItem[], report: Report, require
   const additiveTerms = new Map<string, number[]>();
   const commutativeRuns = new Map<string, number>();
   const pairedOperands = new Map<string, { number: number; startsHere: boolean }[]>();
+  const answers = new Map<string, number>();
+  const bracketValues = new Map<string, number[]>();
   countingPattern(items, report);
   for (const [index, prompt] of prompts.entries()) {
     const item = items[index], n = item.number;
@@ -323,6 +325,28 @@ export function checkVariety(items: readonly BookItem[], report: Report, require
         else storyStructures.set(math, n);
       }
     } else {
+      const arithmetic = /^([^()]+?)\s*([+-])\s*([^()]+?)\s*([×-])\s*([^()]+?)$/
+        .exec(prompt.split("=")[0].replace(/\s*□$/, ""));
+      if (arithmetic) {
+        const [, first, sign, second, operation, third] = arithmetic;
+        if (operation === "×" && valueKey(first) === valueKey(third) ||
+            operation === "-" && sign === "+" && valueKey(first) === valueKey(second)) {
+          report("R1", "repeated-operand-template", prompt, n);
+        }
+      }
+      if (item.answer.parts.length === 1 && operands.length >= 3) {
+        const key = valueKey(item.answer.parts[0].value);
+        const earlier = answers.get(key);
+        if (earlier !== undefined) report("R1", "same-side-answer", `Same answer as Q${earlier}`, n);
+        else answers.set(key, n);
+      }
+      for (const key of new Set(bracketGroups(prompt).map(group => valueOf(group, true)).flatMap(value =>
+        value ? [`${value.top}/${value.bottom}`] : []))) {
+        const used = bracketValues.get(key) ?? [];
+        used.push(n);
+        if (used.length === 3) report("R1", "repeated-bracket-value", `Group ${key} in Q${used.join(", Q")}`, n);
+        bracketValues.set(key, used);
+      }
       const mixedNotation = operands.find(decimal => decimal.includes(".") &&
         operands.some(fraction => fraction.includes("/") && valueKey(fraction) === valueKey(decimal)));
       if (mixedNotation) report("R1", "same-value-mixed-notation", `A fraction and ${mixedNotation} have the same value`, n);

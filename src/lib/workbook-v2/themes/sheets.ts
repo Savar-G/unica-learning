@@ -1,7 +1,7 @@
 import type { SnapshotSheet, SnapshotSide } from "../bank/snapshot";
 import { STORY_SHAPE_ID, type StoryLimits } from "../shapes/story";
 import { bindStory } from "./bind";
-import { regionalizeExample, regionalizeText, regionalSpellings } from "./regional-spelling";
+import { groupingTerms, regionalizeExample, regionalizeText, regionalSpellings } from "./regional-spelling";
 import type { StoryBank, StoryChoice } from "./types";
 
 function bindSide(side: SnapshotSide, bank: StoryBank, choice: StoryChoice, seen: readonly string[],
@@ -23,11 +23,12 @@ function bindSide(side: SnapshotSide, bank: StoryBank, choice: StoryChoice, seen
 }
 
 export function bindSheet(sheet: SnapshotSheet, bank: StoryBank, choice: StoryChoice & { localizeSolutions?: boolean }, seen: readonly string[] = []): SnapshotSheet {
-  const mathTerms = new Map<string, string>(choice.region === "US" && sheet.topic.code.startsWith("6-")
-    ? [["bracket", "parenthesis"], ["brackets", "parentheses"]] : []);
+  const mathTerms = groupingTerms(sheet.topic.code, choice.region);
+  const title = regionalizeText(sheet.topic.title, mathTerms);
   const spellings = new Map(choice.localizeSolutions ? regionalSpellings(bank, choice.region) : []);
   for (const [source, target] of mathTerms) spellings.set(source, target);
   const front = bindSide(sheet.front, bank, choice, seen, spellings, mathTerms);
   const back = bindSide(sheet.back, bank, choice, seen, spellings, mathTerms);
-  return front === sheet.front && back === sheet.back ? sheet : { ...sheet, front, back };
+  if (front === sheet.front && back === sheet.back && title === sheet.topic.title) return sheet;
+  return { ...sheet, topic: title === sheet.topic.title ? sheet.topic : { ...sheet.topic, title }, front, back };
 }

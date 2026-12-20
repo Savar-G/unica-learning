@@ -51,7 +51,7 @@ export function exerciseExpressions(item: BookItem): string[] {
     const answer = item.answer.parts[0]?.value;
     return answer ? equation.replace(/\bx\b/g, normalizeMath(answer)).split("=").map(side => side.trim()) : [];
   }
-  const visible = normalizeMath(readableFace(item.face)).split("=")[0].trim();
+  const visible = normalizeMath(readableFace(item.face)).split("=")[0].replace(/\s*□$/, "").trim();
   return expressionTokens(visible.replace(/\(\s*/g, "(").replace(/\s*\)/g, ")")) ? [visible] : [];
 }
 

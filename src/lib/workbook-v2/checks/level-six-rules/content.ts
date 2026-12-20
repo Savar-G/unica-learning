@@ -266,7 +266,7 @@ function cancellationInSum(source: string) {
   return undefined;
 }
 
-function arithmeticProblems(expression: string, story: boolean): Set<string> {
+function arithmeticProblems(expression: string, story: boolean, wholeShares = false): Set<string> {
   const problems = new Set<string>();
   const tree = arithmeticTree(expression);
   if (!tree) return problems;
@@ -288,14 +288,35 @@ function arithmeticProblems(expression: string, story: boolean): Set<string> {
       productFactors(right).some(factor => isSame(left.value, factor.value)) ||
       left.op === "÷" && isSame(initialDividend(left).value, right.value)
     )) problems.add("division-cancellation");
-    if (node.op === "×" && left.grouped && right.grouped && node.value.top === node.value.bottom &&
-        left.value.bottom !== one && right.value.bottom !== one) problems.add("reciprocal-groups");
+    if (node.op === "×" && node.value.top === node.value.bottom && left.value.bottom !== one && right.value.bottom !== one) {
+      problems.add(left.grouped && right.grouped ? "reciprocal-groups" : "reciprocal-product");
+    }
+    if (!story && (node.op === "+" || node.op === "-")) {
+      const fractions = new Map<string, boolean>();
+      function additiveTerms(term: ArithmeticNode, negative: boolean) {
+        if (term.op === "+" || term.op === "-") {
+          additiveTerms(term.left, negative);
+          if (term.op !== "-" || !term.right.grouped) additiveTerms(term.right, term.op === "-" ? !negative : negative);
+        } else if (term.op === "number") {
+          const { top, bottom } = term.value;
+          if (bottom === one) return;
+          const part = top % bottom;
+          const key = `${part}/${bottom}`;
+          const prior = fractions.get(key);
+          if (prior !== undefined && prior !== negative) problems.add("nested-additive-cancellation");
+          fractions.set(key, negative);
+        }
+      }
+      additiveTerms(node, false);
+    }
     const negatives = subtrahends({ ...node, grouped: false }).filter(term => term.value.bottom !== one);
     if (negatives.length > 1) {
       const total = valueOf(negatives.map(({ value }) => `${value.top}/${value.bottom}`).join(" + "));
       if (total?.bottom === one && total.top > zero) problems.add("subtrahends-make-whole");
     }
-    if (story && !root && node.value.bottom === one && (left.value.bottom !== one || right.value.bottom !== one)) {
+    const wholeShare = wholeShares && node.op === "×" && left.value.bottom === one &&
+      right.value.top > zero && right.value.top < right.value.bottom;
+    if (story && !root && !wholeShare && node.value.bottom === one && (left.value.bottom !== one || right.value.bottom !== one)) {
       problems.add("whole-story-substep");
     }
     visit(left, false);
@@ -314,7 +335,7 @@ export function checkSolutionTrivial(solution: string, report: Report) {
   if (cancellation || problems.size) report("R4", "solution-cancellation", cancellation ?? `${expression}: ${[...problems].join(", ")}`);
 }
 
-export function checkTrivial(item: BookItem, report: Report, instruction = "") {
+export function checkTrivial(item: BookItem, report: Report, instruction = "", topic?: string) {
   const prompt = normalizeMath(readableFace(item.face));
   const identity = identityExerciseProblem(item.face, false);
   if (identity) report("R4", "identity-operation", identity, item.number);
@@ -337,7 +358,7 @@ export function checkTrivial(item: BookItem, report: Report, instruction = "") {
     report("R4", "whole-group", `(${group.group}) = ${group.value}`, item.number);
   }
   for (const expression of exerciseExpressions(item)) {
-    for (const code of arithmeticProblems(expression, item.face.kind === "story")) {
+    for (const code of arithmeticProblems(expression, item.face.kind === "story", topic === "6-17")) {
       report("R4", code, expression, item.number);
     }
     const cancellation = [expression, ...bracketGroups(expression)].map(cancellationInSum).find(Boolean);
@@ -378,6 +399,34 @@ export const PROPOSED_MEASURE_RANGES = [
 ] as const;
 const quantityWithUnit = /((?:\d+ )?\d+\/\d+|\d+(?:\.\d+)?)\s+((?:(?:milli)?lit(?:re|er)|(?:milli|centi|kilo)?met(?:re|er)|(?:kilo)?gram)s?|mL|L|mm|cm|km|m|kg|g)\b/gi;
 const MEASUREMENT_DENOMINATORS = new Set([2, 3, 4, 5, 6, 8, 10, 12, 20, 100]);
+const PHYSICAL_UNIT = /^(?:(?:(?:milli)?lit(?:re|er)|(?:milli|centi|kilo)?met(?:re|er)|(?:kilo)?gram)s?|mL|L|mm|cm|km|m|kg|g)$/i;
+const CALCULATED_MEASURES = new Set([1, 2, 3, 4, 5, 6, 8, 10, 12, 15, 20, 24, 30, 40]);
+function checkCalculatedMeasures(item: BookItem, text: string, report: Report) {
+  const known = new Set([...text.matchAll(quantityWithUnit)].flatMap(([, amount]) => {
+    const value = valueOf(amount);
+    return value ? [`${value.top}/${value.bottom}`] : [];
+  }));
+  const decimalMeasures = [...text.matchAll(quantityWithUnit)].some(([, amount]) => amount.includes("."));
+  const isRealistic = (bottom: bigint) => CALCULATED_MEASURES.has(Number(bottom)) ||
+    decimalMeasures && BigInt(1000) % bottom === BigInt(0);
+  const results = new Set<string>();
+  function visit(node: ArithmeticNode, root: boolean): boolean {
+    const { top, bottom } = node.value;
+    if (node.op === "number") return known.has(`${top}/${bottom}`);
+    const left = visit(node.left, false), right = visit(node.right, false);
+    const measured = root ? PHYSICAL_UNIT.test(item.answer.parts[0]?.unit ?? "") :
+      node.op === "÷" ? left && !right : node.op === "×" ? left !== right : left || right;
+    if (measured && !isRealistic(bottom)) results.add(`${top}/${bottom}`);
+    return measured;
+  }
+  for (const expression of exerciseExpressions(item)) {
+    const tree = arithmeticTree(expression);
+    if (tree) visit(tree, true);
+  }
+  if (results.size > 0) report("R5", "calculated-measurement-denominator",
+    `Use realistic fractional measures for ${[...results].join(", ")}`, item.number);
+}
+
 const INFERRED_NOUNS = new Set(["amount", "answer", "difference", "fraction", "length", "middle", "number", "part",
   "remainder", "rest", "same", "sum", "total", "volume", "whole"]);
 const DEFINITE_HEAD = /\b(?:the|this|that) (?:\d+(?:\.\d+)? (?:km|cm|m|mL|L|kg|g) )?(?:(?:first|second|third|last|next|starting|remaining|original|joined|extra|longer|shorter) )?([a-z]+)(?=\s+(?:is|are|was|were|does|did|has|have|holds?|contains?|of|now|left|remaining)\b|[.?!,]|$)/gi;
@@ -436,6 +485,7 @@ export function checkStory(item: BookItem, topic: string, report: Report) {
       report("R5", "proposed-realism-range", `${phrase}; proposed ${range.label} range ${range.minimum}–${range.maximum}`, item.number);
     }
   }
+  checkCalculatedMeasures(item, text, report);
   if (fractionStoryTopics.has(topic) && !fraction.test(text) || /^(?:Add|Combine) .*?\b(?:then (?:keep|take)|convert the decimal)\b/i.test(text) && !fraction.test(text.split(/then (?:keep|take)|convert the decimal/i)[0])) report("R5", "fraction-story-without-fraction", text, item.number);
   if (/\b(?:(?:write|give|show|what) (?:an? |the )?expression)\b/i.test(ask) &&
     item.answer.parts.every(part => part.kind !== "simplified-expression")) report("R5", "expression-in-number-box", ask, item.number);

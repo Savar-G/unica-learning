@@ -1,6 +1,6 @@
 import type { PageModel, RegionRole } from "../../contract";
 import { LEVEL_SIX_EQUALS_CLEARANCE } from "../../layout/worksheet-math-ink";
-import { regionalSpellingHits } from "../../themes/regional-spelling";
+import { groupingTerms, regionalSpellingHits } from "../../themes/regional-spelling";
 import { VARIABLE_X } from "../../layout/math-variable-ink";
 import { fixedProjectionRegionalSpelling } from "../fixed-projection-answer-leaks";
 import { numbers, readableFace, valueKey } from "./numbers";
@@ -9,7 +9,8 @@ import type { Bounds, PrintedFace, Region, Report, RuleFace } from "./types";
 const ROW_GAP_SPREAD = 2;
 const INSTRUCTION_GAP = 6;
 const PANEL_CLEARANCE = 4;
-const STORY_MIXED_NUMBER_GAP = 4.8;
+// External (approved Level 5 print control): a single mixed-number space measures 3.25 pt.
+const STORY_MIXED_NUMBER_GAP = 3;
 const center = (bounds: Bounds) => (bounds[1] + bounds[3]) / 2;
 const contains = (bounds: Bounds, x: number, y: number) =>
   x >= bounds[0] - 0.5 && x <= bounds[2] + 0.5 && y >= bounds[1] - 0.5 && y <= bounds[3] + 0.5;
@@ -241,23 +242,29 @@ export function checkInstructions(face: RuleFace, report: Report) {
 export function checkPrintedStories(face: RuleFace, report: Report) {
   const storyIds = new Set(face.items.filter(item => item.face.kind === "story").map(item => item.id));
   const boxes = face.model.regions.filter(region => region.role === "slot" && region.item && storyIds.has(region.item));
-  for (const line of face.printed.lines) {
-    const [x] = line.bounds;
-    const slot = boxes.find(({ rect }) => contains([rect.x, rect.y, rect.x + rect.w, rect.y + rect.h], x, center(line.bounds)));
-    if (!slot) continue;
-    for (const { text, gap } of line.mixedNumbers ?? []) {
-      if (gap < STORY_MIXED_NUMBER_GAP - 0.05) report("R5", "printed-story-mixed-number-gap",
-        `“${text}” leaves ${gap.toFixed(2)} pt after the whole number; minimum ${STORY_MIXED_NUMBER_GAP} pt`,
-        face.items.find(item => item.id === slot.item)?.number);
+  for (const slot of boxes) {
+    const { rect } = slot;
+    const lines = face.printed.lines.filter(line => contains(
+      [rect.x, rect.y, rect.x + rect.w, rect.y + rect.h], line.bounds[0], center(line.bounds),
+    )).sort((a, b) => center(a.bounds) - center(b.bounds) || a.bounds[0] - b.bounds[0]);
+    for (const line of lines) {
+      const [x] = line.bounds;
+      for (const { text, gap } of line.mixedNumbers ?? []) {
+        if (gap < STORY_MIXED_NUMBER_GAP - 0.05) report("R5", "printed-story-mixed-number-gap",
+          `“${text}” leaves ${gap.toFixed(2)} pt after the whole number; minimum ${STORY_MIXED_NUMBER_GAP} pt`,
+          face.items.find(item => item.id === slot.item)?.number);
+      }
+      const continuation = /^(?:m|cm|km|L|mL|kg|g|lit(?:re|er)s?|met(?:re|er)s?)(?:[,.?]|\s|$)/i.test(line.text.trim());
+      const startsLine = !face.printed.lines.some(other => other.bounds[2] <= x + 0.2 &&
+        x - other.bounds[2] < 12 && Math.abs(center(other.bounds) - center(line.bounds)) < 3);
+      const answerLabel = face.model.regions.some(region => region.role === "answer" && x >= region.rect.x && Math.abs(center(line.bounds) - center([region.rect.x, region.rect.y, region.rect.x + region.rect.w, region.rect.y + region.rect.h])) < 16);
+      const previous = lines.findLast(other => center(other.bounds) < center(line.bounds) - 3);
+      const endsWithAmount = previous && /(?:^|\s)\d+(?:[.,]\d+|[/⁄]\d+)?\s*$/.test(previous.text);
+      if (continuation && startsLine && !answerLabel && endsWithAmount) {
+        report("R5", "isolated-unit-line", line.text, face.items.find(item => item.id === slot.item)?.number);
+      }
+      if (/\s+,/.test(line.text)) report("R5", "space-before-comma-print", line.text);
     }
-    const continuation = /^(?:m|cm|km|L|mL|kg|g|lit(?:re|er)s?|met(?:re|er)s?)(?:[,.?]|\s|$)/i.test(line.text.trim());
-    const startsLine = !face.printed.lines.some(other => other.bounds[2] <= x + 0.2 &&
-      x - other.bounds[2] < 12 && Math.abs(center(other.bounds) - center(line.bounds)) < 3);
-    const answerLabel = face.model.regions.some(region => region.role === "answer" && x >= region.rect.x && Math.abs(center(line.bounds) - center([region.rect.x, region.rect.y, region.rect.x + region.rect.w, region.rect.y + region.rect.h])) < 16);
-    if (continuation && startsLine && !answerLabel) {
-      report("R5", "isolated-unit-line", line.text);
-    }
-    if (/\s+,/.test(line.text)) report("R5", "space-before-comma-print", line.text);
   }
 }
 
@@ -297,16 +304,12 @@ export function checkSpelling(face: RuleFace, region: Region, report: Report) {
       report("R8", "regional-spelling", `“${word}” in ${line.text.trim()} (use “${expected}”)`);
     }
   }
-  if (region !== "US") return;
-  const wrongTerm = /\bbrackets?\b/i;
-  const areas = face.model.regions.filter(area => area.role === "instruction" || area.role === "example");
-  for (const area of areas) {
-    const { x, y, w, h } = area.rect;
-    const bounds: Bounds = [x, y, x + w, y + h];
-    const fromInk = area.ink.find(ink => ink.kind === "text" && wrongTerm.test(ink.text));
-    const fromPdf = face.printed.lines.find(line => wrongTerm.test(line.text) &&
-      contains(bounds, line.bounds[0], center(line.bounds)));
-    if (fromInk?.kind === "text" || fromPdf) report("R8", "regional-grouping-term",
-      `Use parentheses in the ${area.role}: ${fromPdf?.text.trim() ?? (fromInk?.kind === "text" ? fromInk.text : "")}`);
+  const terms = groupingTerms(face.model.topicCode, region);
+  const text = new Set([face.model.topicTitle, face.model.instruction, face.solution ?? "",
+    ...face.printed.lines.map(line => line.text),
+    ...face.items.map(item => readableFace(item.face)),
+    ...face.model.regions.flatMap(area => area.ink.flatMap(ink => ink.kind === "text" ? [ink.text] : []))]);
+  for (const line of text) for (const { word, expected } of regionalSpellingHits(line, terms)) {
+    report("R8", "regional-grouping-term", `“${word}” in ${line.trim()} (use “${expected}”)`);
   }
 }

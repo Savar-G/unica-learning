@@ -203,15 +203,16 @@ function carryProblems(page: PageModel, places: readonly ItemPlace[], worked?: W
 }
 
 export function placeProblems(page: PageModel, template: PageTemplate, onPage: readonly BookItem[], note: SnapshotNote | null = null, method: string | null = null, worked?: Worked | null, authoredExample?: AuthoredExample): { slot: string; message: string }[] {
-  if (template.preserveTitleGap) {
-    page = moveTitleBody(page, -titleBodyOffset(page.regions.find(region => region.role === "heading")));
-  }
   const fitted = template.leftAnchored ? withReferenceFactGutter(template, page.side, onPage) : template;
   const laid = sidePlaces(fitted, page.side, onPage.length, note, onPage.map((item) => item.face));
   if (typeof laid.note === "string") return [{ slot: "note", message: `the note has no room: ${laid.note}` }];
   const { places } = laid;
   const at = (name: string) => `${page.id}/${name}`;
   const used = places.slice(0, onPage.length);
+  if (template.preserveTitleGap) {
+    const originalSlots = new Map(onPage.flatMap((item, i) => used[i] ? [[item.id, used[i].slot] as const] : []));
+    page = moveTitleBody(page, titleBodyOffset(page.regions.find(region => region.role === "heading")), originalSlots);
+  }
   const rails = bookEquationRails(used, onPage);
   const finalColumn = guidedFinalColumn(used, onPage);
   const bookColumn = bookGuidedColumn(used, onPage);

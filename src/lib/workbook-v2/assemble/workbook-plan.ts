@@ -1,3 +1,4 @@
+import { groupingTerms, regionalizeText } from "../themes/regional-spelling";
 import type { Volume } from "./physical-schedule";
 import type { Snapshot, SnapshotSheet } from "../bank/snapshot";
 import { readLevelConfig, type LevelConfig, type ReadLevelConfig } from "./level-config";
@@ -48,7 +49,7 @@ export function workbookSheets(chosen: readonly QueueEntry[], snapshot: Snapshot
   });
 }
 
-export function coverFactsOf(sheets: readonly (Pick<WorkbookSheet, "sheetId" | "attempt" | "day"> & Partial<Pick<WorkbookSheet, "reason">>)[], snapshot: { sheets: ReadonlyMap<string, Pick<SnapshotSheet, "topic">> }, pace: Pick<ReadLevelConfig, "pagesPerDay" | "minutesPerPage">): CoverFacts {
+export function coverFactsOf(sheets: readonly (Pick<WorkbookSheet, "sheetId" | "attempt" | "day"> & Partial<Pick<WorkbookSheet, "reason">>)[], snapshot: { sheets: ReadonlyMap<string, Pick<SnapshotSheet, "topic">> }, pace: Pick<ReadLevelConfig, "pagesPerDay" | "minutesPerPage">, region?: string): CoverFacts {
   const days: DayCoverFact[] = [];
   sheets.forEach((planned, i) => {
     const sheet = snapshot.sheets.get(planned.sheetId);
@@ -63,7 +64,7 @@ export function coverFactsOf(sheets: readonly (Pick<WorkbookSheet, "sheetId" | "
     fact.endPage = 2 * i + 2;
     if (planned.attempt > 1 && planned.reason !== "practice") fact.repeatCount += 1;
     const { id, code, title } = sheet.topic;
-    if (!fact.topics.some((t) => t.id === id)) fact.topics.push({ id, code, title });
+    if (!fact.topics.some((t) => t.id === id)) fact.topics.push({ id, code, title: regionalizeText(title, groupingTerms(code, region)) });
   });
   const interiorPages = 2 * sheets.length;
   return { coverPages: COVER_PAGES, interiorPages, totalPages: interiorPages + COVER_PAGES, pagesPerDay: pace.pagesPerDay, minutesPerPage: pace.minutesPerPage, days };
@@ -78,11 +79,12 @@ export function planWorkbook(input: WorkbookPlanInput): WorkbookPlan {
   const size = { ...input, pagesPerDay: pace.pagesPerDay, days: pace.days, sheetsCount: undefined };
   const wanted = Math.floor(pace.days * pace.pagesPerDay / 2);
   const books: PhysicalBook[] = [];
+  const region = input.region ?? input.snapshot.stories?.defaultRegion;
   if (wanted <= MAX_SHEETS) {
     const next = planNextBook(size);
     if (!next.ok) return next;
     const sheets = workbookSheets(next.sheets, input.snapshot, pace);
-    books.push({ request: next.request, sheets, coverFacts: coverFactsOf(sheets, input.snapshot, pace) });
+    books.push({ request: next.request, sheets, coverFacts: coverFactsOf(sheets, input.snapshot, pace, region) });
   } else {
     const split = planBookVolumes(input.position, pace.pagesPerDay, pace.days);
     if (!split.ok) return split;
@@ -96,7 +98,7 @@ export function planWorkbook(input: WorkbookPlanInput): WorkbookPlan {
         qrTokens: input.qrTokens.slice(start * 2, (start + chosen.length) * 2) }, chosen, starts);
       if (!next.ok) return next;
       const sheets = workbookSheets(chosen, input.snapshot, pace).map((s, i) => ({ ...s, day: days[i] }));
-      const coverFacts = coverFactsOf(sheets, input.snapshot, pace);
+      const coverFacts = coverFactsOf(sheets, input.snapshot, pace, region);
       books.push({ volume, request: next.request, coverFacts, sheets: sheets.map(s => ({ ...s, day: s.day - days[0] + 1 })) });
     }
   }
