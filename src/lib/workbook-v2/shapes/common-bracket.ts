@@ -235,7 +235,10 @@ export const commonBracket: Shape<Limits, Question> = {
     } else {
       steps.push(`Collect and factor what remains: ${value}.`);
     }
-    return [...sign, ...steps, value].map(text => ({ text, marks: [] }));
+    const sharedPower = common > 1 ? [
+      `The largest shared power is ${written({ ...shared, outer: 1, xPower: 0, remainder: null })} and the common number is ${common}.`,
+    ] : [];
+    return [...sign, ...sharedPower, ...steps, value].map(text => ({ text, marks: [] }));
   },
   steps({ expression }) {
     const value = factored(expression)!.parts[0].value;

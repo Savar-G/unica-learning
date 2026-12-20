@@ -88,8 +88,10 @@ export const wordExpression: Shape<Limits, Question> = {
   workedSteps(question) {
     const [a, b] = question.changes;
     const value = answer(question).parts[0].value;
-    const work = [`The blue box holds x${signed(a)} cards.`];
-    if (b !== undefined) work.push(`Apply the second change: (x${signed(a)})${signed(b)}.`);
+    const adjustment = (amount: number) => amount < 0 ? ` − ${-amount}` : ` + ${amount}`;
+    const blue = `x${adjustment(a)}`;
+    const work = [`The blue box holds ${blue} cards.`];
+    if (b !== undefined) work.push(`Apply the second change: (${blue})${adjustment(b)}.`);
     return [...work, `The ${b === undefined ? "blue" : "green"} box holds ${value} cards.`].map(text => ({ text, marks: [] }));
   },
   steps(question) {

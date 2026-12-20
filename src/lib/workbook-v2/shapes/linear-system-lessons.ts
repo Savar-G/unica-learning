@@ -77,8 +77,9 @@ export function threeEquationElimination(rows: readonly number[][]): string[] {
     `(${number}) - ${row[0]}×(1): ${format(result)}`;
   const final = `Put y = ${y} and z = ${z} into (1): x = ${first[3]} - ${first[1] * Number(y)} - ${first[2] * Number(z)} = ${x}.`;
   if (a[2] === 0) {
+    const onlyZ = [0, 0, b[2], b[3] - b[1] * Number(y)];
     return [`Eliminate x. ${subtractFirst(2, second, a)}, so y = ${y}.`,
-      `${subtractFirst(3, third, b)}, so z = ${z} after substitution.`, final];
+      `${subtractFirst(3, third, b)}. Put y = ${y}: ${format(onlyZ)}, so z = ${z}.`, final];
   }
   const multiple = b[2] / a[2];
   if (!Number.isSafeInteger(multiple) || multiple <= 0) return eliminate(rows, SYSTEM_VARIABLES.slice(0, 3), true)!.steps;
@@ -120,7 +121,7 @@ export function fractionalTripleSteps(rows: number[][], answer: Answer): string[
     `From (3): z = ${l} - y.`,
     `Put into (2): x - 2y + ${l} = ${h}, so x - 2y = ${m}.`,
     `Double it: 2x - 4y = ${2 * m}. Subtract from (1): 5y = ${d - 2 * m}, so y = ${format(exact)}.`,
-    `Substitute y: x = ${format(x)} and z = ${format(z)}.`,
+    `Substitute y: x = 2(${format(exact)}) ${m < 0 ? "-" : "+"} ${Math.abs(m)} = ${format(x)}. Then z = ${l} - ${format(exact)} = ${format(z)}.`,
   ];
 }
 
