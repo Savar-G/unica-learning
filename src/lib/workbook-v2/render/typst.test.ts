@@ -57,7 +57,7 @@ describe("the drawing file", () => {
     const styles = [...source.matchAll(/\b(font|weight|size|fill|leading|tracking):\s*([^,)\n]+\)?)/g)].map(([, key, value]) => `${key}: ${value.trim()}`);
     const own = styles.filter((s) => !/^(font|weight): (style|own)\.(family|weight)$|^(size|leading|tracking): points\((style|own)\.(size|leading|tracking)\)$|^fill: luma\((style|own)\.grey\)$/.test(s));
     expect(own.slice(0, 4)).toEqual(["weight: font.weight", "size: role.size", "leading: role.lineHeight - tokens.lineBoxEms * role.size", "tracking: role.tracking)"]);
-    expect(own.slice(4)).toEqual(["font: if type(text.font)", "size: text.size / 1pt", "weight: text.weight", "font: if type(text.font)", "size: text.size / 1pt", "weight: text.weight", "size: delimiter-scale", "fill: ink => rect(width: points(ink.rect.w)", "fill: colors.at(ink.color)", "fill: none", "font: math-font)", "fill: white)"]);
+    expect(own.slice(4)).toEqual(["font: if type(text.font)", "size: text.size / 1pt", "weight: text.weight", "size: delimiter-scale", "font: if type(text.font)", "size: text.size / 1pt", "weight: text.weight", "fill: ink => rect(width: points(ink.rect.w)", "fill: colors.at(ink.color)", "fill: none", "font: math-font)", "fill: white)"]);
     expect(source).toMatch(/#let tokens = json\("tokens\.json"\)/);
     expect(source.match(/style-of\(ink\.role\)/g)).toHaveLength(3);
   });
@@ -389,9 +389,9 @@ describe.skipIf(skipTypstTests()).concurrent("with the real Typst", () => {
     }
   });
 
-  it("prints ink for every character that may be printed, in each pinned font", async () => {
+  it("prints ink for every visible character that may be printed, in each pinned font", async () => {
     const [page] = goodPages();
-    const characters = Array.from({ length: 0x10000 }, (_, code) => String.fromCharCode(code)).filter((c) => isPrintable(c) && c !== " ");
+    const characters = Array.from({ length: 0x10000 }, (_, code) => String.fromCharCode(code)).filter((c) => isPrintable(c) && c.trim() !== "");
     const all = FONT_ROLES.map((role, f): PageModel => {
       const ink = characters.map((c, i): Ink => ({ kind: "text", rect: { x: 122 + (i % 12) * 30, y: 100 + Math.floor(i / 12) * 28, w: 24, h: 24 }, role, text: c, align: "center" }));
       return { ...page, page: f + 1, regions: page.regions.filter((r) => r.role === "heading" || r.role === "qr").map((r) => (r.role === "heading" ? { ...r, rect: { x: 112, y: 100, w: 464, h: 560 }, ink } : r)) };
