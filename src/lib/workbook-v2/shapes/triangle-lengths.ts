@@ -232,22 +232,22 @@ function triangleShape(id: string, version: number, forms: Readonly<Record<strin
 export const rightTriangle = triangleShape("geometry.right-triangle", 1, rightTriangleForms);
 export const triangleDistance = triangleShape("geometry.triangle-distance", 2, triangleDistanceForms);
 
-export const specialTriangle = triangleShape("geometry.special-triangle", 1, {
+export const specialTriangle = triangleShape("geometry.special-triangle", 2, {
   "short-leg": {
     make(n) {
-      return { prompt: "30°–60°–90°: hypotenuse " + 2 * n + "; short leg",
+      return { prompt: "30°–60°–90°: hyp. " + 2 * n + "; short leg",
         work: [2 * n + " ÷ 2 = " + n], value: String(n) };
     },
-    pattern: /^30°–60°–90°: hypotenuse ([1-9]\d*); short leg$/,
+    pattern: /^30°–60°–90°: (?:hyp\.|hypotenuse) ([1-9]\d*); short leg$/,
     scale: ([hyp]) => hyp / 2,
     solve: ([hyp]) => String(hyp / 2),
   },
   "long-leg": {
     make(n) {
-      return { prompt: "30°–60°–90°: hypotenuse " + 2 * n + "; long leg",
+      return { prompt: "30°–60°–90°: hyp. " + 2 * n + "; long leg",
         work: [square(2 * n) + " - " + square(n) + " = " + 3 * n * n], value: timesRoot(n, 3) };
     },
-    pattern: /^30°–60°–90°: hypotenuse ([1-9]\d*); long leg$/,
+    pattern: /^30°–60°–90°: (?:hyp\.|hypotenuse) ([1-9]\d*); long leg$/,
     scale: ([hyp]) => hyp / 2,
     solve: ([hyp], n) => exactRoot(hyp ** 2 - n ** 2),
   },

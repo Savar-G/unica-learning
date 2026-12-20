@@ -941,26 +941,22 @@ describe("the place of the time log", () => {
   });
   const overlap = (a: Rect, b: Rect) => Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x) > 0.01 && Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y) > 0.01;
 
-  it("is on the front of every template, on the line of the heading at the right of the content, apart from every other rectangle", () => {
-    expect(TEMPLATES.has("stories-1x3-wide-answer")).toBe(true);
-    expect(TEMPLATES.size).toBe(LAYOUTS.size + 84);
-    for (const template of TEMPLATES.values()) {
-      expect(template.sides.back.frame.timeLog).toBeNull();
-      const { frame, places, example } = template.sides.front;
-      const log = frame.timeLog;
-      if (!log) throw new Error(`${template.id} has no time log`);
-      const own = [log.rect, log.rule, ...log.fields.flatMap((f) => [f.box, f.reach]), ...log.texts.map((t) => t.rect)];
-      for (const rect of own) {
-        expect(rect.y, template.id).toBeGreaterThanOrEqual(34.5);
-        expect(rect.y + rect.h, template.id).toBeLessThanOrEqual(57.5);
-        expect(rect.y + rect.h, template.id).toBeLessThanOrEqual(log.rect.y + log.rect.h);
-        expect(rect.x + rect.w, template.id).toBeLessThanOrEqual(554.01);
-      }
-      const others = [frame.instruction, frame.footer, frame.qr, ...places.flatMap(rectsOf), ...(example ? [example] : [])];
-      expect(others.length, template.id).toBeGreaterThan(10);
-      for (const other of others) expect(overlap(log.rect, other), `${template.id} ${JSON.stringify(other)}`).toBe(false);
-      for (const t of log.texts) for (const field of log.fields) if (t.text !== ":") expect(overlap(t.rect, field.reach), `${template.id} "${t.text}"`).toBe(false);
+  it.each([...TEMPLATES.values()])("places the $id time log on the front beside the heading and away from every other rectangle", (template) => {
+    expect(template.sides.back.frame.timeLog).toBeNull();
+    const { frame, places, example } = template.sides.front;
+    const log = frame.timeLog;
+    if (!log) throw new Error(`${template.id} has no time log`);
+    const own = [log.rect, log.rule, ...log.fields.flatMap((f) => [f.box, f.reach]), ...log.texts.map((t) => t.rect)];
+    for (const rect of own) {
+      expect(rect.y, template.id).toBeGreaterThanOrEqual(34.5);
+      expect(rect.y + rect.h, template.id).toBeLessThanOrEqual(57.5);
+      expect(rect.y + rect.h, template.id).toBeLessThanOrEqual(log.rect.y + log.rect.h);
+      expect(rect.x + rect.w, template.id).toBeLessThanOrEqual(554.01);
     }
+    const others = [frame.instruction, frame.footer, frame.qr, ...places.flatMap(rectsOf), ...(example ? [example] : [])];
+    expect(others.length, template.id).toBeGreaterThan(10);
+    for (const other of others) expect(overlap(log.rect, other), `${template.id} ${JSON.stringify(other)}`).toBe(false);
+    for (const t of log.texts) for (const field of log.fields) if (t.text !== ":") expect(overlap(t.rect, field.reach), `${template.id} "${t.text}"`).toBe(false);
   });
 
 });

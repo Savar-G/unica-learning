@@ -2,7 +2,7 @@ import { radical, times, triangleLengthRegistration, type TriangleFact } from ".
 
 function lengths(n: number): Record<string, TriangleFact> {
   const hypotenuse = n + n;
-  const prompt = "30°–60°–90°: hypotenuse " + hypotenuse;
+  const prompt = "30°–60°–90°: hyp. " + hypotenuse;
   return {
     "short-leg": [prompt + "; short leg", hypotenuse + " ÷ 2 = " + n, String(n)],
     "long-leg": [prompt + "; long leg", times(hypotenuse) + " - " + times(n) + " = " + 3 * n ** 2, radical(n, 3)],

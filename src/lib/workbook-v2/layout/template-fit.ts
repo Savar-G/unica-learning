@@ -7,7 +7,7 @@ import type { ItemPlace, PageTemplate, TokenCell, TokenPlace } from "./template-
 import { unitFits } from "./story-unit";
 import { placeRewrite, rewriteTerms, STACKED_REWRITE_TEMPLATE } from "./fraction-rewrite-place";
 import { placeLinearWork } from "./linear-working";
-import { tokenRole } from "../type-roles";
+import { PRINTED_ROLES, tokenRole } from "../type-roles";
 import { roleTextWidth } from "./text-width";
 import { placeForFace } from "./fraction-places";
 import { storyPairRowsFit } from "./story-pair-working";
@@ -75,6 +75,17 @@ export function placeProblem(template: PageTemplate, base: ItemPlace, face: Face
         answer.parts.length !== 2 || q.name !== "quotient" || r.name !== "remainder" || !/^\d$/.test(r.value)) {
       return `needs a one-digit divisor and named quotient and one-digit remainder answers in the template "${template.id}"`;
     }
+  }
+  if ("forms" in place && place.practice && face.kind === "equation") {
+    const cells = cellsFor(place, face.tokens);
+    if (cells?.some(({ text }, i) => {
+      const token = face.tokens[i];
+      return text && "text" in token && roleTextWidth(token.text, tokenRole(token.text)) > text.w;
+    })) return "does not fit the space for the drawing question";
+  }
+  if ("fields" in place && place.practice && face.kind === "fields" &&
+      roleTextWidth(face.prompt, PRINTED_ROLES.fieldsPrompt) > place.prompt.w) {
+    return "does not fit the space for the drawing prompt";
   }
   if (template.id === FULL_WIDTH_WIDE_ANSWER && face.kind === "equation" && "forms" in place) {
     const [prompt, sign, blank] = face.tokens;
