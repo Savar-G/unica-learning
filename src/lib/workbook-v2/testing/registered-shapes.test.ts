@@ -16,6 +16,7 @@ declare module "vitest" {
 const finiteLimitCounts = new Map([
   ["geometry.intersection-distance", 4],
   ["geometry.intersection-area", 50],
+  ["geometry.solid-radical-distance", 52],
   ["poly.factor-completely", 15],
   ["eq.fraction", 28],
 ]);

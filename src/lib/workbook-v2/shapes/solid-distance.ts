@@ -1,4 +1,7 @@
-import type { Answer } from "../contract";
+import { diagramLabel, diagramValues, type LengthDiagram } from "../layout/length-diagram";
+import { isRecord } from "../fields";
+import { readRadicalExpression } from "./read-radical-expression";
+import type { Answer, Ink } from "../contract";
 import { expressionFace } from "./fraction";
 import { expressionOf } from "./fraction-read";
 import { readLimitFields, readLimitsThat, type Range, type Shape } from "./shape";
@@ -123,5 +126,119 @@ export const solidDistance: Shape<Limits, Question> = {
     return Number.isInteger(length)
       ? { question, answer: { parts: [{ name: "answer", kind: "whole-number", value: String(length) }] } }
       : null;
+  },
+};
+
+export function solidDistanceDiagram(shape: string | undefined, question: unknown): LengthDiagram | null {
+  if ((shape !== solidDistance.id && shape !== solidRadicalDistance.id) || !isRecord(question)) return null;
+  const { scale: n, mode } = question;
+  if (typeof n !== "number" || !Number.isInteger(n) || n < 1 || n > 6) return null;
+  const radical = shape === solidRadicalDistance.id;
+  return (radical ? exactModes : modes).some(m => m === mode) ? solidDiagram(mode as Mode, n, radical) : null;
+}
+
+function solidDiagram(mode: Mode, n: number, radical: boolean): LengthDiagram {
+  if (mode === "slant" || mode === "altitude") {
+    const a = [45, 99] as const, b = [194, 99] as const, c = [240, 65] as const, d = [91, 65] as const;
+    const p = [143, 8] as const, o = [143, 81] as const, m = [119.5, 99] as const;
+    return {
+      segments: [[a,b], [b,c], [c,d], [d,a], [p,a], [p,b], [p,c], [p,d], [p,o], [p,m], [o,m]],
+      labels: [
+        diagramLabel([77, 114], "AB", (mode === "altitude" ? 6 : 8) * n),
+        diagramLabel([240, 31], "PO", mode === "altitude" ? "?" : (radical ? 5 : 3) * n),
+        diagramLabel([38, 26], "PM", mode === "slant" ? "?" : 5 * n),
+        ...([["A", 0, 102], ["B", 160, 103], ["P", 120, 0], ["O", 112, 83], ["M", 77, 103]] as const)
+          .map(([text, x, y]) => ({ at: [x, y] as const, text })),
+      ],
+    };
+  }
+  const a = [66, 100] as const, b = [215, 100] as const, c = [250, 77] as const, d = [101, 77] as const;
+  const e = [66, 42] as const, f = [215, 42] as const, g = [250, 19] as const, h = [101, 19] as const;
+  return {
+    segments: [[a,b], [b,c], [c,d], [d,a], [e,f], [f,g], [g,h], [h,e], [a,e], [b,f], [c,g], [d,h], ...(mode === "face" ? [[a,c] as const] : [[a,g] as const])],
+    labels: [
+      diagramLabel([99, 116], "AB", 3 * n), diagramLabel([248, 87], "BC", 4 * n),
+      ...(mode === "face" ? [diagramLabel([247, 52], "AC", "?")] : [
+        diagramLabel([-8, 57], "AE", mode === "height" ? "?" : (radical ? 5 : 12) * n),
+        diagramLabel([103, 26], "AG", mode === "height" ? 13 * n : "?"),
+      ]),
+      ...([["A", 23, 104], ["B", 173, 104], ["C", 217, 64], ["E", 12, 32], ["G", 209, 7]] as const)
+        .map(([text, x, y]) => ({ at: [x, y] as const, text })),
+    ],
+  };
+}
+
+export function solidAnswerFromDiagram(ink: readonly Ink[], kind: "whole-number" | "simplest-radical"): Answer | null {
+  const values = diagramValues(ink);
+  const n = (edge: string) => /^[1-9]\d*$/.test(values.get(edge) ?? "") ? Number(values.get(edge)) : NaN;
+  const ab = n("AB"), bc = n("BC"), ae = n("AE"), ag = n("AG"), po = n("PO"), pm = n("PM");
+  const squared = values.get("AC") === "?" ? ab ** 2 + bc ** 2
+    : values.get("AG") === "?" ? ab ** 2 + bc ** 2 + ae ** 2
+    : values.get("AE") === "?" ? ag ** 2 - ab ** 2 - bc ** 2
+    : values.get("PM") === "?" ? (ab / 2) ** 2 + po ** 2
+    : values.get("PO") === "?" ? pm ** 2 - (ab / 2) ** 2
+    : NaN;
+  if (!Number.isSafeInteger(squared) || squared <= 0) return null;
+  if (kind === "whole-number") return Number.isInteger(Math.sqrt(squared)) ? key(Math.sqrt(squared)) : null;
+  const value = readRadicalExpression("sqrt(" + squared + ")");
+  return value === null ? null : { parts: [{ name: "answer", kind, value }] };
+}
+
+const exactModes = ["space", "slant"] as const;
+type ExactMode = (typeof exactModes)[number];
+type ExactQuestion = { mode: ExactMode; scale: number };
+type ExactLimits = { mode: ExactMode | "any"; scale: Range };
+
+function exactSolidQuestions({ mode, scale }: ExactLimits): ExactQuestion[] {
+  return exactModes.filter(m => mode === "any" || mode === m).flatMap(m =>
+    Array.from({ length: scale.max - scale.min + 1 }, (_, i) => ({ mode: m, scale: scale.min + i })));
+}
+
+function exactSolidData({ mode, scale }: ExactQuestion) {
+  const dimensions = mode === "space" ? [3 * scale, 4 * scale, 5 * scale] : [4 * scale, 5 * scale];
+  const text = mode === "space" ? "Cuboid " + dimensions.join(" by ") + "; diagonal"
+    : "Right sq. pyr., s=" + 8 * scale + " h=" + 5 * scale + ": slant ht";
+  const coefficient = scale === 1 ? "" : scale;
+  return {
+    text, dimensions,
+    answer: { parts: [{ name: "answer", kind: "simplest-radical" as const,
+      value: mode === "space" ? 5 * scale + "sqrt(2)" : coefficient + "sqrt(41)" }] },
+  };
+}
+
+export const solidRadicalDistance: Shape<ExactLimits, ExactQuestion> = {
+  id: "geometry.solid-radical-distance", version: 1, answerKind: "simplest-radical",
+  readLimits: raw => readLimitsThat<ExactLimits>(
+    readLimitFields(raw, { scale: full.scale }, { mode: [...exactModes, "any"] }), l => exactSolidQuestions(l).length),
+  ...smallSpace({
+    list: exactSolidQuestions,
+    item: question => ({ question, answer: exactSolidData(question).answer }),
+    difficulty: q => (q.mode === "space" ? 0 : 10) + q.scale,
+    width: q => exactSolidData(q).text.length,
+  }),
+  face: q => expressionFace(exactSolidData(q).text),
+  answer: q => exactSolidData(q).answer,
+  steps(q) {
+    const { dimensions, answer } = exactSolidData(q);
+    const lines = q.mode === "slant" ? [8 * q.scale + " ÷ 2 = " + dimensions[0]] : [];
+    const squared = dimensions.reduce((sum, n) => sum + n * n, 0);
+    return [...lines, dimensions.map(square).join(" + ") + " = " + squared, answer.parts[0].value].map(text => ({ text, marks: [] }));
+  },
+  solveAgain(rows) {
+    const prompt = expressionOf(rows);
+    if (!prompt) return null;
+    const cuboid = /^Cuboid ([1-9]\d*) by ([1-9]\d*) by ([1-9]\d*); diagonal$/.exec(prompt);
+    const pyramid = /^Right sq\. pyr\., s=([1-9]\d*) h=([1-9]\d*): slant ht$/.exec(prompt);
+    if (!cuboid && !pyramid) return null;
+    const [a, b, c] = (cuboid ?? pyramid)!.slice(1).map(Number);
+    const scale = a / (cuboid ? 3 : 8);
+    if (!Number.isInteger(scale) || scale < 1 || scale > 6 ||
+        (cuboid ? b !== 4 * scale || c !== 5 * scale : b !== 5 * scale)) return null;
+    const squared = cuboid ? a * a + b * b + c * c : (a / 2) ** 2 + b * b;
+    const value = readRadicalExpression("sqrt(" + squared + ")");
+    return value === null ? null : {
+      question: { mode: cuboid ? "space" : "slant", scale },
+      answer: { parts: [{ name: "answer", kind: "simplest-radical", value }] },
+    };
   },
 };

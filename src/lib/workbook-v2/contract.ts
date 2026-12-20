@@ -30,7 +30,11 @@ export type FaceToken = { text: string } | { notation: Notation } | { blank: str
 
 export const faceTokenText = (token: Exclude<FaceToken, { blank: string }>): string =>
   "notation" in token ? notationText(token.notation) : token.text;
-export interface EquationFace { kind: "equation"; tokens: FaceToken[] }
+export interface EquationFace {
+  kind: "equation";
+  tokens: FaceToken[];
+  numberLine?: { min: number; max: number };
+}
 export interface SequenceFace { kind: "sequence"; tokens: FaceToken[] }
 export interface BracketFace { kind: "bracket"; above: FaceToken[]; outside: string; inside: string; workLines: number }
 export const BRACKET_SIGN = ")";

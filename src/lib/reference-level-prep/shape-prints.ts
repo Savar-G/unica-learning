@@ -128,6 +128,8 @@ export const SHAPE_PRINTS: Readonly<Record<string, string>> = {
   "geometry.intersection-distance": "find an exact distance using intersections of printed equations",
   "geometry.intersection-area": "find the area of a triangle with the origin and the crossings of a parabola",
   "geometry.solid-distance": "find a length of a cuboid or right square pyramid",
+  "geometry.solid-radical-distance": "find the exact cuboid diagonal or right square pyramid slant height in simplest radical form",
+  "geometry.special-triangle": "find the short or long leg of a 30°–60°–90° triangle from its hypotenuse",
   "geometry.right-triangle": "find a missing leg or hypotenuse using right or similar triangles",
   "geometry.triangle-distance": "find a distance using perpendicular lengths, coordinates or a line intersection",
   "inequality.linear": "solve a linear inequality",

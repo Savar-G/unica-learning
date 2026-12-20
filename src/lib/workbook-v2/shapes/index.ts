@@ -41,8 +41,8 @@ import { signedExpression } from "./signed-expression";
 import { linearInequality } from "./linear-inequality";
 import { combineRadicals } from "./combine-radicals";
 import { inequalityIntersection } from "./inequality-intersection";
-import { solidDistance } from "./solid-distance";
-import { rightTriangle, triangleDistance } from "./triangle-lengths";
+import { solidDistance, solidRadicalDistance } from "./solid-distance";
+import { rightTriangle, specialTriangle, triangleDistance } from "./triangle-lengths";
 import { quadraticFormula } from "./quadratic-formula";
 import { monicSurdFormula, parabolaZeros } from "./monic-surd-formula";
 import { quadraticFactor } from "./quadratic-factor";
@@ -226,7 +226,9 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   linearInequality,
   inequalityIntersection,
   solidDistance,
+  solidRadicalDistance,
   rightTriangle,
+  specialTriangle,
   triangleDistance,
   quadraticFormula,
   monicSurdFormula,
