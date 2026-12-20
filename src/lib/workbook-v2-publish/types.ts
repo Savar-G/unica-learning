@@ -205,7 +205,11 @@ export interface StoredV2Book {
   rendererVersion: string;
   fontHashes: Record<string, string>;
   pdfSha256: string | null;
-  pages: { number: number; imageSha256: string | null }[];
+  pages: { number: number; imageSha256: string | null; imagePath?: string | null }[];
+  issued?: {
+    parentId: string; childId: string; number: number; snapshotId: string; snapshotHash: string;
+    pdfPath: string | null; printedRevision: string | null; printManifest: ScanManifest | null;
+  };
 }
 
 export interface V2PublishStore {

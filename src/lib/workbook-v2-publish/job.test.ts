@@ -54,6 +54,16 @@ async function seedLegacyEvidence(fake: ReturnType<typeof fakeSupabase>) {
   const payload = structuredClone(legacyIssued.payload) as unknown as PublishPayload;
   const input = new TextEncoder().encode(canonicalJson(legacyIssued.saved));
   expect(sha256(input)).toBe(legacyIssued.inputSha256);
+  const { workbook } = payload;
+  const book = legacyIssued.saved.book;
+  fake.memory.store.tables.allocations.push({
+    workbookId: workbook.id, parentId: PARENT, childId: workbook.childId, workbookNumber: workbook.number,
+    requestKey: "legacy-issued", inputHash: workbook.inputHash, inputPath: workbook.inputPath, allocatedAt: "2026-11-26T00:00:00Z",
+    allocation: {
+      format: 1, snapshotId: workbook.bankSnapshotId, snapshotHash: workbook.bankSnapshotHash, levels: workbook.levels,
+      book, pagesPerDay: workbook.pagesPerDay, days: book.sheets.map(() => 1), qrTokens: payload.pages.map(({ qrToken }) => qrToken),
+    },
+  });
   fake.memory.store.tables.books.push({ parentId: PARENT, payload });
   await fake.memory.files.put({ path: payload.workbook.inputPath, contentType: "application/json", bytes: input });
   return { input, payload };
@@ -265,6 +275,18 @@ describe("the v2 book job", () => {
     expect(d.opened()).toBe(0);
   });
 
+  it("verifies the original format-1 saved input with its original reservation fields", async () => {
+    const fake = fakeSupabase();
+    const { payload } = await seedLegacyEvidence(fake);
+    const { format, snapshot, book } = legacyIssued.saved;
+    const bytes = new TextEncoder().encode(canonicalJson({ format, snapshot, book }));
+    fake.memory.files.files.get(payload.workbook.inputPath)!.bytes = bytes;
+
+    const history = await v2PublishStore(fake.db).history(CHILD, PARENT);
+    expect(history.history.lastAttempts).toHaveLength(book.sheets.length);
+    expect(history.history.latestIssuedBook).toBe(payload.workbook.number);
+  });
+
   it.each(["valid", "wrong child in input", "wrong printed prompt"] as const)("checks frozen legacy evidence with %s", async (variant) => {
     const fake = fakeSupabase();
     const store = v2PublishStore(fake.db);
@@ -284,7 +306,7 @@ describe("the v2 book job", () => {
     const job = publishV2Book(deps(store, files, { seed: "b" }), next);
     if (variant === "valid") {
       await expect(job).resolves.toMatchObject({ status: "published" });
-      const saved = await files.get(fake.memory.store.tables.allocations[0].inputPath);
+      const saved = await files.get(fake.memory.store.tables.allocations[1].inputPath);
       const result = readSavedInput(JSON.parse(new TextDecoder().decode(saved!)));
       expect(result).toMatchObject({ book: { history: { latestIssuedBook: payload.workbook.number, lastAttempts: [
         { sheetId: legacyIssued.saved.book.sheets[0].sheetId, attempt: 1 },
@@ -293,7 +315,7 @@ describe("the v2 book job", () => {
     } else {
       await expect(job).rejects.toThrow(variant === "wrong child in input" ? "saved input belongs to another book" : "answers disagree with the printed page");
       expect(fake.calls.every((call) => call.startsWith("GET "))).toBe(true);
-      expect(fake.memory.store.tables.allocations).toHaveLength(0);
+      expect(fake.memory.store.tables.allocations).toHaveLength(1);
     }
   });
 

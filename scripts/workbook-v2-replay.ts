@@ -8,6 +8,7 @@ import type { Renderer } from "@/lib/workbook-v2/renderer";
 import { openRenderer, projectAssets } from "@/lib/workbook-v2/render/typst";
 import { fontHashes, rendererVersion } from "@/lib/workbook-v2-publish/contract-writer";
 import { planStoredBook, readReplayExpected, readSavedInput, replayBook, type FirstDifference, type ReplayExpected } from "@/lib/workbook-v2-publish/replay";
+import type { StoredReplayBundle } from "@/lib/workbook-v2-publish/stored-replay";
 import { storedReplayBundle } from "./workbook-v2-stored-book";
 
 const USAGE = "Usage: npm run workbook:v2:replay -- --workbook UUID | --bundle FOLDER | --input-file FILE --expected-pdf-sha256 HEX --expected-page-sha256s FILE [--expected-input-hash HEX] [--expected-snapshot-hash HEX]";
@@ -74,19 +75,20 @@ async function main(): Promise<void> {
   const modes = ["workbook", "bundle", "input-file"].filter((m) => values[m] !== undefined);
   if (modes.length !== 1) throw new Error(USAGE);
   const renderer = await openRenderer(projectAssets(process.cwd(), homedir(), process.platform, process.arch));
-  const source = values.workbook !== undefined
+  const source: StoredReplayBundle = values.workbook !== undefined
     ? (isUuid(values.workbook) ? await storedReplayBundle(values.workbook) : (() => { throw new Error(USAGE); })())
     : values.bundle !== undefined
       ? await fromBundle(values.bundle)
       : await fromFiles(values, renderer);
   const started = performance.now();
-  const result = await replayBook(source.saved, source.expected, renderer, () => performance.now());
+  const result = await replayBook(source.saved, source.expected, renderer, () => performance.now(), source.evidence);
   if (!result.ok) {
     console.error([firstDifferenceText(result.firstDifference), "", "Every difference:", ...result.differences.map((d) => `- ${d}`)].join("\n"));
     process.exitCode = 1;
     return;
   }
-  console.log(`The replay is the same: ${result.pages} pages, PDF ${result.pdfSha256}, build ${result.buildMs} ms, total ${Math.round(performance.now() - started)} ms.`);
+  const method = result.stored ? "The sealed print matches" : "The replay is the same";
+  console.log(`${method}: ${result.pages} pages, PDF ${result.pdfSha256}, build ${result.buildMs} ms, total ${Math.round(performance.now() - started)} ms.`);
 }
 
 await main();

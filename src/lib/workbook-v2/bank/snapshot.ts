@@ -70,7 +70,7 @@ function ofShape<T>(at: string, step: () => T): T {
   }
 }
 
-function readRow(r: FieldReader, place: string, raw: unknown, index: number, { shapes, stories }: Libraries): SnapshotRow | null {
+export function readRow(r: FieldReader, place: string, raw: unknown, index: number, { shapes, stories }: Pick<Libraries, "shapes" | "stories">): SnapshotRow | null {
   const at = `${place}, ${nameOf("row", raw, index)}`;
   const fields = r.object(at, raw, ["id", "shape", "items", "limits"]);
   if (!fields) return null;
@@ -325,7 +325,7 @@ function noteLines(words: string, room: number): number {
   return lines;
 }
 
-function readNote(r: FieldReader, place: string, raw: unknown): SnapshotNote | null {
+export function readNote(r: FieldReader, place: string, raw: unknown): SnapshotNote | null {
   const fields = r.object(place, raw, ["text"], ["afterRow", "pair"]);
   if (!fields) return null;
   const text = r.text(place, fields, "text", MAX_NOTE_CHARACTERS);
