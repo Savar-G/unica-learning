@@ -21,10 +21,10 @@ export function proofDiagram(question: Rect, sides: string): { rect: Rect; ink: 
     [20, 76, b], [56, 76, a], [30, 88, `${a} + ${b}`],
   ] as const;
   for (const [x, y, text] of labels) {
-    ink.push({ kind: "text", rect: { x: rect.x + x, y: rect.y + y, w: x === 30 ? 30 : 8, h: 10 },
+    ink.push({ kind: "text", rect: { x: rect.x + x, y: rect.y + y - 1, w: x === 30 ? 30 : 8, h: 12 },
       role: PRINTED_ROLES.graphNumber, text, align: "center" });
   }
-  return { rect, ink };
+  return { rect: { ...rect, y: rect.y - 1, h: rect.h + 1 }, ink };
 }
 
 export function proofDrawing(slot: Rect, face: FieldsFace, answer: Answer) {
