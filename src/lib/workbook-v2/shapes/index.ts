@@ -1,3 +1,6 @@
+import { expandRadicalBinomial } from "./expand-radical-binomial";
+import { distributeSurd } from "./distribute-surd";
+import { productSteps } from "./product-steps";
 import { chainedRange } from "./chained-range";
 import { squareAndRoots } from "./square-and-roots";
 import { fullLineEquation } from "./full-line-equation";
@@ -242,6 +245,9 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   fullLineEquation,
   parabolaCrossings,
   orderRoots,
+  expandRadicalBinomial,
+  distributeSurd,
+  productSteps,
   specialTriangle,
   triangleDistance,
   quadraticFormula,

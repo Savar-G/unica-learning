@@ -47,7 +47,7 @@ function pairedNumberLine(rect: Rect, { face, answer }: PracticeItem): Ink[] | n
 }
 
 export function practiceKind(template: string) {
-  const kind = template.replace(/^example-/, "").replace(/-compact-answer$/, "");
+  const kind = template.replace(/^example-/, "").replace(/-(?:compact|short)-answer$/, "");
   if (kind === GRID_PRACTICE || kind === GRID_FIELDS_PRACTICE || kind === GRID_EXTRA_FIELDS_PRACTICE) return "grid";
   if (kind === NUMBER_LINE_PRACTICE) return "number-line";
   return kind === GEOMETRY_PRACTICE ? "geometry" : null;

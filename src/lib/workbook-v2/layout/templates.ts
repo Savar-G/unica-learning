@@ -529,12 +529,13 @@ const practiceGraphFields = gridFieldsTemplate(GRID_FIELDS_PRACTICE, 2, 2);
 const practiceExtraFields = gridFieldsTemplate(GRID_EXTRA_FIELDS_PRACTICE, 3, 1);
 export const WRITTEN_FIELDS_TEMPLATE = "mixed-written-fields-1x2";
 const writtenFields = gridFieldsTemplate(WRITTEN_FIELDS_TEMPLATE, 4, 2, false);
+const mixedWrittenAnswerCharacters = 9;
 const mixedWrittenFields: PageTemplate<TokenPlace> = {
   id: writtenFields.id, faces: ["equation", "fields"],
-  holds: { ...expressionHolds(16), ...writtenFields.holds, "characters in the prompt": 30 },
+  holds: { ...expressionHolds(mixedWrittenAnswerCharacters), ...writtenFields.holds, "characters in an inline answer": mixedWrittenAnswerCharacters },
   sides: bothSides(2, (side, i) => {
     const fieldsVariant = writtenFields.sides[side].places[i];
-    const place = expressionPlace({ ...fieldsVariant.slot, h: LINE.pitch }, 16);
+    const place = expressionPlace({ ...fieldsVariant.slot, h: LINE.pitch }, mixedWrittenAnswerCharacters);
     return { ...place, slot: fieldsVariant.slot, fieldsVariant };
   }),
 };
@@ -542,6 +543,7 @@ const compactPractice = [
   practiceTemplate(GRID_PRACTICE + "-compact-answer", "grid", 202, 3, 11),
   practiceTemplate(NUMBER_LINE_PRACTICE + "-compact-answer", "number-line", 120, 5, 11),
   practiceTemplate(GEOMETRY_PRACTICE + "-compact-answer", "geometry", 202, 3, 11),
+  practiceTemplate(GEOMETRY_PRACTICE + "-short-answer", "geometry", 202, 3, 9),
 ];
 const practiceGeometry = practiceTemplate(GEOMETRY_PRACTICE, "geometry", 202, 3);
 const areaProofTemplate: PageTemplate<TokenPlace> = {

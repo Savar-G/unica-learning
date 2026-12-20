@@ -1,3 +1,6 @@
+import { expandRadicalBinomialFacts } from "./registrations/root-expand-binomial";
+import { distributeSurdFacts } from "./registrations/root-distribute-surd";
+import { productStepsFacts } from "./registrations/root-product-steps";
 import { chainedRangeFacts } from "./registrations/inequality-chained-range";
 import { squareAndRootsFacts } from "./registrations/root-square-and-roots";
 import { fullLineEquationFacts } from "./registrations/line-full-equation";
@@ -350,4 +353,7 @@ export const SHAPE_REGISTRATIONS: readonly ShapeRegistration[] = [
   fullLineEquationFacts,
   parabolaCrossingsFacts,
   orderRootsFacts,
+  expandRadicalBinomialFacts,
+  distributeSurdFacts,
+  productStepsFacts,
 ];
