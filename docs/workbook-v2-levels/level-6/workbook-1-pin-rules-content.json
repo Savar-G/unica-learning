@@ -1,0 +1,78 @@
+{
+  "source": "Level 6 Workbook 1 printed-pin rules and story edits",
+  "level": {"checkPrintedPinVariety": true},
+  "authoredOrderPages": [61, 62, 65],
+  "rows": {
+    "61": [
+      {"id": "a-practice-1", "shape": "lcm.three", "limits": {"form": "given-multiple", "numbers": {"min": 2, "max": 36}, "multiple": {"min": 4, "max": 36}}, "items": 2},
+      {"id": "a-practice-1-printed-2", "shape": "lcm.three", "limits": {"form": "given-multiple", "numbers": {"min": 2, "max": 36}, "multiple": {"min": 4, "max": 36}}, "items": 3},
+      {"id": "a-practice-1-printed-3", "shape": "lcm.three", "limits": {"form": "given-multiple", "numbers": {"min": 2, "max": 36}, "multiple": {"min": 4, "max": 36}}, "items": 1}
+    ],
+    "62": [
+      {"id": "b-review-1", "shape": "lcm.three", "limits": {"form": "given-multiple", "numbers": {"min": 2, "max": 36}, "multiple": {"min": 4, "max": 36}}, "items": 2},
+      {"id": "b-practice-2", "shape": "lcm.three", "limits": {"form": "given-multiple", "numbers": {"min": 2, "max": 36}, "multiple": {"min": 4, "max": 36}}, "items": 2},
+      {"id": "b-practice-2-printed-2", "shape": "lcm.three", "limits": {"form": "given-multiple", "numbers": {"min": 2, "max": 36}, "multiple": {"min": 4, "max": 36}}, "items": 1},
+      {"id": "b-practice-2-printed-3", "shape": "lcm.three", "limits": {"form": "given-multiple", "numbers": {"min": 2, "max": 36}, "multiple": {"min": 4, "max": 36}}, "items": 1}
+    ]
+  },
+  "setQuestions": {
+    "61": [
+      {"rowId": "a-practice-1", "question": {"a": 2, "b": 3, "c": 18}},
+      {"rowId": "a-practice-1", "question": {"a": 2, "b": 6, "c": 24}},
+      {"rowId": "a-practice-1-printed-2", "question": {"a": 3, "b": 6, "c": 12}},
+      {"rowId": "a-practice-1-printed-2", "question": {"a": 5, "b": 10, "c": 20}},
+      {"rowId": "a-practice-1-printed-2", "question": {"a": 4, "b": 16, "c": 32}},
+      {"rowId": "a-practice-1-printed-3", "question": {"a": 7, "b": 14, "c": 28}}
+    ],
+    "62": [
+      {"rowId": "b-review-1", "question": {"a": 3, "b": 4, "c": 24}},
+      {"rowId": "b-review-1", "question": {"a": 2, "b": 8, "c": 32}},
+      {"rowId": "b-practice-2", "question": {"a": 2, "b": 4, "c": 12}},
+      {"rowId": "b-practice-2", "question": {"a": 9, "b": 18, "c": 36}},
+      {"rowId": "b-practice-2-printed-2", "question": {"a": 5, "b": 7, "c": 35}},
+      {"rowId": "b-practice-2-printed-3", "question": {"a": 5, "b": 15, "c": 30}}
+    ]
+  },
+  "changes": {
+    "61-1": {"rowId": "a-practice-1", "question": {"a": 2, "b": 3, "c": 18}},
+    "61-2": {"rowId": "a-practice-1", "question": {"a": 2, "b": 6, "c": 24}},
+    "61-3": {"rowId": "a-practice-1-printed-2", "question": {"a": 3, "b": 6, "c": 12}},
+    "61-4": {"rowId": "a-practice-1-printed-2", "question": {"a": 5, "b": 10, "c": 20}},
+    "61-Solution": {"equation": "LCM(4, 6, 36) = 36", "explanation": "36 is a multiple of both 4 and 6, so it is the least common multiple."},
+    "62-1": {"rowId": "b-review-1", "question": {"a": 3, "b": 4, "c": 24}},
+    "62-2": {"rowId": "b-review-1", "question": {"a": 2, "b": 8, "c": 32}},
+    "62-6": {"rowId": "b-practice-2-printed-3", "question": {"a": 5, "b": 15, "c": 30}},
+    "139-1": {"id": "level-six-story-139-1", "operands": ["2 1/8", "1 1/4", "1/5"], "unit": "[unit.portion]", "prompt": "Mila sets aside [b] [units.litre-symbol] from [a] [units.litre-symbol] of soup. She serves [c] [units.litre-symbol] tasting portions. How many portions can she serve from the rest, including part of a portion?"},
+    "160-1": {"id": "level-six-story-160-1", "operands": ["2 1/2", "3/4", "4/5"], "unit": "[unit.litre-symbol]", "prompt": "Ramon has [a] [units.litre-symbol] of glaze. For a recipe, he fills a [c] [units.litre-symbol] jug to [b] of its capacity. How much glaze is left?"},
+    "180-1": {"id": "level-six-story-180-1", "operands": ["1 3/8", "1/4", "1/8", "3"], "unit": "[unit.metre-symbol]", "prompt": "Amira cuts [d] strips for bows, each [a] [units.metre-symbol] long. She adds a [b] [units.metre-symbol] tail to each strip and trims [c] [units.metre-symbol] off each one. How long are the finished strips in total?"},
+    "199-3": {"id": "level-six-story-199-3", "operands": ["1 1/2", "3/8", "1/8"], "unit": "[unit.portion]", "prompt": "Tari brings [a] [units.litre-symbol] of punch to a tasting. She makes each portion [c] [units.litre-symbol] smaller than the usual [b] [units.litre-symbol]. How many portions can she pour?"},
+    "200-2": {"id": "level-six-story-200-2", "operands": ["2", "3/4", "3/5", "1/4"], "unit": "[unit.portion]", "prompt": "Ruben reserves [b] [units.litre-symbol] of his [a] [units.litre-symbol] of punch, then brings [c] of the rest to rehearsal. How many [d] [units.litre-symbol] portions can he pour there?"},
+    "201-Solution": {"equation": "(3/4 + 1/2) × (1/5 + 7/20) = 1 1/4 × 11/20 = 11/16", "explanation": "Find each group's sum: 1 1/4 and 11/20. Then multiply the two results."},
+    "202-5": {"pin": {"rowId": "b-practice-2", "question": {"expression": "(1/20 + 1/5) × (1/4 + 7/20)"}}, "replaceEligibleExpression": "(5/12 + 1/4) × (1/3 + 1/12)"},
+    "219-2": {"id": "level-six-r3-219-2", "operands": ["1/6", "1/2", "1/3", "1/6"], "unit": "[unit.serving]", "prompt": "For a sample tray, Inez blends [a] [units.litre-symbol] of grape juice into [b] [units.litre-symbol] of sparkling cider. Ice takes up [d] [units.litre-symbol] in each [c] [units.litre-symbol] glass. How many servings can she pour?"},
+    "220-1": {"id": "level-six-b-plain-220-1", "operands": ["5/8", "1/8", "1 1/4", "1/2"], "unit": "[unit.litre-symbol]", "prompt": "Nia uses [a] [units.litre-symbol] of sealant per [unit.metre] of tall rough fence. Smooth panels use [b] [units.litre-symbol] less per [unit.metre]. She seals two smooth panels, [c] [units.metre-symbol] and [d] [units.metre-symbol] wide. How much sealant does she use?"},
+    "225-Solution": {"equation": "(1/2 × 1/5) + 3/20 = 1/4", "explanation": "Multiply inside the brackets. Add the fractions after the product is ready."},
+    "235-Solution": {"equation": "(1/2 × 1/3) + (3/5 × 5/6) = 2/3", "explanation": "Work out both products. Rename them to a common denominator and add."},
+    "241-Solution": {"equation": "1/12 ÷ (1/4 × (7/12 ÷ 3/4)) = 3/7", "explanation": "Work from the inner brackets out. Divide, multiply, then divide."},
+    "260-2": {"id": "level-six-r3-260-2", "operands": ["2 2/3", "5/12", "5/6", "1/3"], "unit": "[unit.metre-symbol]", "prompt": "Blair's roll has [a] [units.metre-symbol] of twine. A basket needs [b] [units.metre-symbol] for a tag and [c] [units.metre-symbol] for a handle. Blair uses a [d] [units.metre-symbol] scrap for the handle and cuts the rest from the roll. How much stays on the roll?"},
+    "305-Solution": {"equation": "(0.3 + 1/2) × 3/4 = 3/5", "explanation": "Convert and add inside the group. Multiply the grouped sum by 3/4."},
+    "315-Solution": {"equation": "((0.6 × 1/3) + (0.4 × 1/4)) × 2/3 = 1/5", "explanation": "Find the inner products. Add them before the final multiplication."},
+    "320-2": {"id": "level-six-r4-320-2", "operands": ["0.55", "1/4", "1/5"], "unit": "[unit.jar]", "prompt": "Mae mixes [a] [units.litre-symbol] of cream with [b] [units.litre-symbol] from a spare jug. Each jar of cream sauce takes [c] [units.litre-symbol] of cream. How many jars can she fill?"},
+    "333-1": {"id": "level-six-r3-333-1", "operands": ["80", "1/4", "3/10"], "unit": "[unit.metre-symbol]", "prompt": "Fern's costume shop has [a] [units.metre-symbol] of cloth. The batch of coat linings uses [b] of the full supply and the pockets use [c] of the full supply. What length is left?"},
+    "61-5": {"rowId": "a-practice-1-printed-2", "question": {"a": 4, "b": 16, "c": 32}},
+    "61-6": {"rowId": "a-practice-1-printed-3", "question": {"a": 7, "b": 14, "c": 28}},
+    "62-3": {"rowId": "b-practice-2", "question": {"a": 2, "b": 4, "c": 12}},
+    "62-4": {"rowId": "b-practice-2", "question": {"a": 9, "b": 18, "c": 36}},
+    "62-5": {"rowId": "b-practice-2-printed-2", "question": {"a": 5, "b": 7, "c": 35}},
+    "63-5": {"rowId": "a-practice-1", "question": {"a": 8, "b": 12, "c": 20}},
+    "63-6": {"rowId": "a-practice-1", "question": {"a": 6, "b": 8, "c": 10}},
+    "64-4": {"rowId": "b-practice-2", "question": {"a": 6, "b": 8, "c": 20}},
+    "64-5": {"rowId": "b-practice-3", "question": {"a": 4, "b": 6, "c": 14}},
+    "64-6": {"rowId": "b-practice-4", "question": {"a": 8, "b": 10, "c": 12}},
+    "65-5": {"rowId": "a-practice-1", "question": {"a": 5, "b": 8, "c": 12}},
+    "65-6": {"rowId": "a-practice-1", "question": {"a": 3, "b": 8, "c": 20}},
+    "66-4": {"rowId": "b-practice-3", "question": {"a": 5, "b": 6, "c": 8}},
+    "66-5": {"rowId": "b-practice-4", "question": {"a": 3, "b": 4, "c": 14}},
+    "66-6": {"rowId": "b-practice-4", "question": {"a": 3, "b": 8, "c": 10}}
+  }
+}

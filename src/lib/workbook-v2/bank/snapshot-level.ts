@@ -3,7 +3,7 @@ import { SOLUTION_FORM_HOOKS, type SolutionFormHook } from "../checks/solution-f
 import type { FieldReader, Fields } from "./fields";
 
 export interface SnapshotGroup { keyTopic: number }
-export interface SnapshotLevel { id: string; name: string; groups?: readonly SnapshotGroup[]; solutionForms?: readonly SolutionFormHook[]; maxCommonDenominator?: number; contentRules?: WorkbookContentRules; checkPrintedSetQuestions?: true }
+export interface SnapshotLevel { id: string; name: string; groups?: readonly SnapshotGroup[]; solutionForms?: readonly SolutionFormHook[]; maxCommonDenominator?: number; contentRules?: WorkbookContentRules; checkPrintedSetQuestions?: true; checkPrintedPinVariety?: true }
 
 const LEVEL_LABEL = /^(?:[1-9]\d?|[A-Z][a-z]{1,5} [1-9])$/;
 
@@ -18,7 +18,7 @@ function readGroups(r: FieldReader, fields: Fields): SnapshotGroup[] | null {
 }
 
 export function readLevel(r: FieldReader, fields: Fields): SnapshotLevel | null {
-  const level = r.object("The level", fields.level, ["id", "name"], ["groups", "solutionForms", "maxCommonDenominator", "contentRules", "checkPrintedSetQuestions"]);
+  const level = r.object("The level", fields.level, ["id", "name"], ["groups", "solutionForms", "maxCommonDenominator", "contentRules", "checkPrintedSetQuestions", "checkPrintedPinVariety"]);
   if (!level) return null;
   const id = r.id("The level", level);
   const name = r.text("The level", level, "name", 8);
@@ -37,9 +37,13 @@ export function readLevel(r: FieldReader, fields: Fields): SnapshotLevel | null 
   if (marked && !contentRulesFor(level)) r.problem("The level", `contentRules must be "${WORKBOOK_CONTENT_RULES}"`);
   const checkPrintedSetQuestions = level.checkPrintedSetQuestions === true;
   if (Object.hasOwn(level, "checkPrintedSetQuestions") && !checkPrintedSetQuestions) r.problem("The level", "checkPrintedSetQuestions must be true");
+  const checkPrintedPinVariety = level.checkPrintedPinVariety === true;
+  if (Object.hasOwn(level, "checkPrintedPinVariety") && !checkPrintedPinVariety) r.problem("The level", "checkPrintedPinVariety must be true");
+  if (checkPrintedPinVariety && !checkPrintedSetQuestions) r.problem("The level", "checkPrintedPinVariety needs checkPrintedSetQuestions");
   return id !== null && name !== null && groups !== null
     ? { id, name, ...(groups ? { groups } : {}), ...(solutionForms && { solutionForms }),
       ...(maxCommonDenominator !== null && { maxCommonDenominator }),
       ...(checkPrintedSetQuestions && { checkPrintedSetQuestions: true }),
+      ...(checkPrintedPinVariety && { checkPrintedPinVariety: true }),
       ...(marked && { contentRules: WORKBOOK_CONTENT_RULES }) } : null;
 }

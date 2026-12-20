@@ -164,6 +164,17 @@ Warning: ${warning}`);
   });
 });
 
+it("preserves the printed-pin variety rules through bank import", async () => {
+  const store = memoryBankStore();
+  const draft = testOnlyDraft("printed-pin-rules");
+  const settings = { checkPrintedSetQuestions: true, checkPrintedPinVariety: true };
+  Object.assign(draft.level as Rec, settings);
+
+  const imported = await importDraft(draft, store);
+  if (!imported.ok) throw new Error(imported.problems.join("\n"));
+  expect(draftFromRows(await store.readLevel(imported.levelId))?.level).toMatchObject(settings);
+});
+
 describe("region pack conventions", () => {
   it("imports a profile, keeps it on an older draft import, and revises the pack when it changes", async () => {
     const store = memoryBankStore();
