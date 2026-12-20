@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { wordToken, type BookItem, type PageModel, type Side } from "../contract";
 import { expressionFace } from "../shapes/fraction";
-import { levelSixPinFindings } from "./level-six-pin-rules";
+import { LEVEL_SIX_ANSWER_EQUALS_SOLUTION_ALLOW_LIST, levelSixPinFindings } from "./level-six-pin-rules";
 
 interface Row {
   prompt: string;
@@ -87,6 +87,63 @@ describe("printed Level 6 pin regressions", () => {
     expect(check("1 1/3", "1 1/6", "L")).toEqual([]);
     expect(check("1 1/2", "1 2/9", "portions")).toEqual([]);
     for (const value of ["1/3", "1/6", "1/12"]) expect(check("1 1/3", value, "m")).toEqual([]);
+  });
+
+  it("limits the answer-equals-Solution allowance to p61 and p62 on the nested-LCM sheet", () => {
+    expect(LEVEL_SIX_ANSWER_EQUALS_SOLUTION_ALLOW_LIST).toEqual([
+      { sheetId: "l6-t04-s01", page: 61, side: "front" },
+      { sheetId: "l6-t04-s01", page: 62, side: "back" },
+    ]);
+  });
+
+  it("waives only the Solution match on the nested-LCM opener", () => {
+    const front = sideOf("l6-t04-s01", 61, "front", [
+      trio("LCM(9,18,36)", "36"),
+      trio("LCM(9,12,36)", "36"),
+    ]);
+    const back = sideOf("l6-t04-s01", 62, "back", [trio("LCM(3,9,36)", "36")]);
+    const findings = levelSixPinFindings([front.model, back.model], [...front.items, ...back.items], {
+      front: { example: { equation: "LCM(4, 6, 36) = 36", explanation: "List the multiples." }, shape: "lcm.three" },
+    });
+    expect(findings).not.toEqual(expect.arrayContaining([expect.objectContaining({ rule: "answer-equals-solution" })]));
+    expect(findings).toContainEqual(expect.objectContaining({ page: 61, label: "Q2", rule: "one-number-change" }));
+  });
+
+  it.each([
+    ["l6-t04-s02", 63],
+    ["l6-t04-s01", 67],
+    ["other-sheet", 61],
+  ])("rejects matching Solution answers on unlisted faces of %s at p%s", (sheetId, firstPage) => {
+    const front = sideOf(sheetId, firstPage, "front", [trio("LCM(2,18,36)", "36")]);
+    const back = sideOf(sheetId, firstPage + 1, "back", [trio("LCM(9,12,36)", "36")]);
+    const findings = levelSixPinFindings([front.model, back.model], [...front.items, ...back.items], {
+      front: { example: { equation: "LCM(4, 6, 36) = 36", explanation: "List the multiples." }, shape: "lcm.three" },
+    });
+    expect(findings).toEqual([
+      expect.objectContaining({ page: firstPage, side: "front", label: "Q1", rule: "answer-equals-solution" }),
+      expect.objectContaining({ page: firstPage + 1, side: "back", label: "Q1", rule: "answer-equals-solution" }),
+    ]);
+  });
+
+  it("compares whole answer values while preserving the space in mixed numbers", () => {
+    const shape = "frac.expression";
+    const front = sideOf("l6-t06-s01", 101, "front", [
+      { prompt: "10/11 + 7/11 − 3/11=□", value: "1 3/11", shape },
+      { prompt: "2/11 + 8/11 + 3/11=□", value: "1 2/11", shape },
+    ]);
+    const check = (equation: string) => levelSixPinFindings([front.model], front.items, {
+      front: { example: { equation, explanation: "Follow the signs." }, shape },
+    });
+
+    expect(check("9/11 + 10/11 - 6/11 = 13/11").filter(hit => hit.rule === "answer-equals-solution"))
+      .toEqual([expect.objectContaining({ label: "Q2" })]);
+
+    const decimal = sideOf("l6-t14-s02", 263, "front", [
+      { prompt: "0.625 + 0.875=□", value: "1.50", shape: "decimal.expression" },
+    ]);
+    expect(levelSixPinFindings([decimal.model], decimal.items, {
+      front: { example: { equation: "3/4 + 3/4 = 1 1/2", explanation: "Add the fractions." }, shape },
+    })).toEqual([expect.objectContaining({ rule: "answer-equals-solution" })]);
   });
 
   it("keeps two-number items outside the one-number rule", () => {

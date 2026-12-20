@@ -10,6 +10,8 @@ import { groupCount, magnitude, normalizeMath, numbers, readableFace } from "./n
 import { storyParts } from "./variety";
 import type { Report, RuleFace } from "./types";
 
+export const LEVEL_SIX_NESTED_LCM_SHEET = "l6-t04-s01";
+
 const fraction = /\d+\/\d+/;
 const mixed = /\b\d+ \d+\/\d+/;
 const decimal = /\d\.\d/;
@@ -377,7 +379,7 @@ export function checkTrivial(item: BookItem, report: Report, instruction = "", t
     report("R4", "equation-cancels-to-right-side", `x equals the printed right side ${right}`, item.number);
   }
   if (rhs?.bottom === BigInt(1) && (solvesForX || /[+×÷/-]/.test(right))) report("R4", "whole-right-side", right, item.number);
-  if (/\bLCM\s*\(/i.test(prompt) && item.sheetId !== "l6-t04-s01") {
+  if (/\bLCM\s*\(/i.test(prompt) && item.sheetId !== LEVEL_SIX_NESTED_LCM_SHEET) {
     const operands = numbers(prompt).map(Number);
     const whole = operands.reduce(lcm, 1);
     for (const [index, number] of operands.entries()) {

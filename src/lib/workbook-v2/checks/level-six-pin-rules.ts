@@ -1,8 +1,8 @@
 import { isWorkedStory, type AuthoredExample } from "../bank/authored-example";
 import type { Answer, BookItem, PageModel, Side } from "../contract";
-import { valueOf } from "../shapes/fraction-read";
+import { improperOf, valueOf } from "../shapes/fraction-read";
 import { answerLeaksForShape, fixedProjectionPrompts } from "./fixed-projection-answer-leaks";
-import { PHYSICAL_UNIT } from "./level-six-rules/content";
+import { LEVEL_SIX_NESTED_LCM_SHEET, PHYSICAL_UNIT } from "./level-six-rules/content";
 import { bracketGroups } from "./level-six-rules/exercise-math";
 import { normalizeMath } from "./level-six-rules/numbers";
 import { groupKey } from "./level-six-rules/variety";
@@ -11,6 +11,12 @@ import { groupKey } from "./level-six-rules/variety";
 export const LEVEL_SIX_ONE_NUMBER_CHANGE_ALLOW_LIST: readonly string[] = [
   "l6-t04-s02/front", "l6-t04-s02/back", "l6-t04-s03/front", "l6-t04-s03/back",
 ];
+
+// External (Level 6 ladder p61–62, R2/R3): A divisor chain's LCM is its largest operand, and R2/R3 force practice to share the Solution's largest operand of 36.
+export const LEVEL_SIX_ANSWER_EQUALS_SOLUTION_ALLOW_LIST = [
+  { sheetId: LEVEL_SIX_NESTED_LCM_SHEET, page: 61, side: "front" },
+  { sheetId: LEVEL_SIX_NESTED_LCM_SHEET, page: 62, side: "back" },
+] as const;
 
 interface PrintedRow {
   page: number;
@@ -28,7 +34,7 @@ interface Finding {
   page: number;
   side: Side;
   label: string;
-  rule: "one-number-change" | "answer-equals-given" | "story-answer-realism";
+  rule: "one-number-change" | "answer-equals-given" | "answer-equals-solution" | "story-answer-realism";
   detail: string;
 }
 
@@ -102,13 +108,21 @@ function solutionRow(page: PageModel, example: AuthoredExample, shape: string): 
     return { ...location, story: false, prompt: `${dividend} ÷ ${divisor}`, answers: [{ value: result }] };
   }
   if (example.equation.includes(" · ")) {
-    const inputs = example.equation.split(" · ").map(chain => chain.split(" = ")[0]);
-    return { ...location, story: false, shape: "frac.rewrite-three", prompt: inputs.join(" · "), answers: [] };
+    const rewrites = example.equation.split(" · ").map(chain => chain.split(" = "));
+    return { ...location, story: false, shape: "frac.rewrite-three",
+      prompt: rewrites.map(([input]) => input).join(" · "),
+      answers: rewrites.map(([, answer]) => ({ value: answer.split("/")[0] })) };
   }
   const steps = example.equation.split(" = ");
   const answer = steps.pop();
   const prompt = example.equation.startsWith("x = ") ? steps.slice(0, 2).join(" = ") : steps[0];
   return { ...location, story: false, prompt: prompt ?? "", answers: answer === undefined ? [] : [{ value: answer }] };
+}
+
+function numericAnswerKey(answers: PrintedRow["answers"]): string | undefined {
+  if (answers.length === 0) return;
+  const values = answers.map(({ value }) => valueOf(promptMath(value)));
+  if (values.every(value => value !== null)) return values.map(improperOf).join(",");
 }
 
 export function levelSixPinFindings(
@@ -120,10 +134,23 @@ export function levelSixPinFindings(
     page, prompt, sheetId: item.sheetId, position: item.number, side: item.side, label: `Q${item.number}`, shape: item.shape,
     story: item.face.kind === "story", answers: item.answer.parts,
   }));
-  for (const page of pages) {
+  const findings: Finding[] = [];
+  const solutions = pages.flatMap(page => {
     const worked = examples[page.side];
-    if (worked) rows.push(solutionRow(page, worked.example, worked.shape));
+    return worked ? [solutionRow(page, worked.example, worked.shape)] : [];
+  });
+  for (const row of rows) {
+    if (LEVEL_SIX_ANSWER_EQUALS_SOLUTION_ALLOW_LIST.some(({ sheetId, page, side }) =>
+      row.sheetId === sheetId && row.page === page && row.side === side)) continue;
+    const key = numericAnswerKey(row.answers);
+    if (key === undefined) continue;
+    const solution = solutions.find(example => example.sheetId === row.sheetId && numericAnswerKey(example.answers) === key);
+    if (solution) {
+      findings.push({ page: row.page, side: row.side, label: row.label, rule: "answer-equals-solution",
+        detail: `${row.answers.map(answer => answer.value).join(", ")} equals the p${solution.page} Solution answer` });
+    }
   }
+  rows.push(...solutions);
   rows.sort((a, b) => a.page - b.page || a.position - b.position);
   const profiles = rows.map(row => {
     const prompt = promptMath(row.prompt);
@@ -131,7 +158,6 @@ export function levelSixPinFindings(
       form: prompt.replace(NUMBER, "#").replace(/\s+/g, ""),
       groups: bracketGroups(prompt).filter(group => /[\d)]\s*[+×÷-]/.test(group)) };
   });
-  const findings: Finding[] = [];
   for (const [index, current] of profiles.entries()) {
     const { row, prompt, values } = current;
     const location = { page: row.page, side: row.side, label: row.label };
