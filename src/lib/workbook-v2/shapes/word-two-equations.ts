@@ -13,6 +13,7 @@ interface Story {
   names: [string, string];
   rows: [Equation, Equation];
   grams?: true;
+  perItem?: true;
   percent?: true;
   removed?: Pair;
   writtenRows?: [string, string];
@@ -113,10 +114,10 @@ function parse(prompt: string): Story | null {
   if (mixed) {
     const [, a, first, b, second, total, c, d, other] = mixed;
     if (Math.max(Number(a), Number(b), Number(c), Number(d)) > 9) return null;
-    return { names: [first, second], rows: [[Number(a), Number(b), Number(total)], [Number(c), Number(d), Number(other)]], grams: true };
+    return { names: [first, second], rows: [[Number(a), Number(b), Number(total)], [Number(c), Number(d), Number(other)]], grams: true, perItem: true };
   }
   const recovered = readPairedMixtures(prompt);
-  if (recovered) return { ...recovered, grams: true };
+  if (recovered) return { ...recovered, grams: true, perItem: true };
   const difference = differences.exec(prompt) ?? pairedCounts(prompt) ?? paired.exec(prompt) ?? donation.exec(prompt);
   if (difference) {
     const [, total, first, second, extra] = difference;
@@ -229,13 +230,16 @@ function storySteps(question: Question, worked: boolean) {
   const definition = story.grams
     ? `Let x and y be the weights in grams for ${a} and ${b}, respectively.`
     : `Let x count ${a} and y count ${b}.`;
-  const result = story.grams ? `The weights are ${x} g for ${a} and ${y} g for ${b}.` : `There are ${x} ${a} and ${y} ${b}.`;
+  const workedDefinition = story.perItem ? `Let x and y be grams per item for ${a} and ${b}, respectively.`
+    : story.grams ? `Let x be the ${a}'s weight and y the original ${b}'s weight, both in grams.` : definition;
+  const result = story.grams ? `The weights${story.perItem ? " per item" : ""} are ${x} g for ${a} and ${y} g for ${b}.`
+    : `There are ${x} ${a} and ${y} ${b}.`;
   const [first, second] = story.writtenRows ?? [
     equationText(story.rows[0]),
     story.percent ? `${story.rows[1][0]}% of x + ${story.rows[1][1]}% of y = ${story.rows[1][2] / 100}` : equationText(story.rows[1]),
   ];
   return (worked ? [
-    definition,
+    workedDefinition,
     `(1) ${first}; (2) ${second}`,
     ...storyWork(story, x, y),
     result,
