@@ -2,6 +2,7 @@ import { hasSetQuestions, setItems } from "../bank/set-questions";
 import type { Snapshot, SnapshotSheet } from "../bank/snapshot";
 import { contentProblems, contentRulesFor, visibleQuestionKeys, visibleSolutionKeys } from "../checks/content-rules";
 import { fixedProjectionAnswerLeaks, fixedProjectionNearDuplicates, fixedProjectionRegionalSpelling, fixedProjectionWholeGroups } from "../checks/fixed-projection-answer-leaks";
+import { levelSixPinFindings } from "../checks/level-six-pin-rules";
 import { allowsSetQuestionRepeat } from "../checks/set-question-repeats";
 import { solutionOverlapProblems } from "../checks/solution-operands";
 import type { BookItem, Side } from "../contract";
@@ -43,11 +44,17 @@ function orderProblems(sheet: SnapshotSheet, items: readonly BookItem[], rules: 
   });
 }
 
-function printedSetProblems(sheet: SnapshotSheet, items: BookItem[], levelName: string, region: string | null, spellings: ReadonlyMap<string, string>): string[] {
-  const plan = planPages([{ sheet, items, attempt: 1, levelName, startsDay: true, qr: QR }], SHAPES);
+function printedSetProblems(sheet: SnapshotSheet, items: BookItem[], level: Snapshot["level"], region: string | null, spellings: ReadonlyMap<string, string>): string[] {
+  const plan = planPages([{ sheet, items, attempt: 1, levelName: level.name, startsDay: true, qr: QR }], SHAPES);
   const place = (side: Side) => `Sheet "${sheet.id}", ${side}${region ? ` (${region})` : ""}`;
   if (!plan.ok) return plan.problems.map(problem => `Sheet "${sheet.id}": ${problem}`);
+  const examples = Object.fromEntries(SIDES.flatMap(side => {
+    const { authoredExample: example, rows } = sheet[side];
+    return example && rows[0] ? [[side, { example, shape: rows[0].shape.id }]] : [];
+  }));
+  const variety = level.checkPrintedPinVariety ? levelSixPinFindings(plan.pages, items, examples) : [];
   return [
+    ...variety.map(hit => `${place(hit.side)}, ${hit.label}: ${hit.rule} (${hit.detail}).`),
     ...fixedProjectionAnswerLeaks(plan.pages, items).map(hit => `${place(hit.side)}, question ${hit.question} prints its expected answer "${hit.expected}".`),
     ...fixedProjectionNearDuplicates(plan.pages, items).map(hit => `${place(hit.side)}, questions ${hit.first} and ${hit.second} differ only in the last digit of one number.`),
     ...fixedProjectionWholeGroups(plan.pages, items).map(hit => `${place(hit.side)}, question ${hit.question} has a bracketed group "(${hit.group})" with whole value ${hit.value}.`),
@@ -85,7 +92,7 @@ export function setQuestionProblems({ level, sheets, stories }: Snapshot): strin
       const items = setItems(sheet, 1) ?? [];
       for (const item of items) claim(visibleQuestionKeys(item.face, item.shape, item.question), `Sheet "${sheet.id}", ${item.side}, question ${item.number}`, item);
       for (const problem of [...orderProblems(sheet, items, rules), ...solutionOverlapProblems([{ sheet, items, attempt: 1, levelName: level.name, qr: QR }]),
-        ...(level.checkPrintedSetQuestions ? printedSetProblems(sheet, items, level.name, region, spellings) : []),
+        ...(level.checkPrintedSetQuestions ? printedSetProblems(sheet, items, level, region, spellings) : []),
         ...(rules ? contentProblems(sheet, items, new Set()) : [])]) problems.add(problem);
     }
   }

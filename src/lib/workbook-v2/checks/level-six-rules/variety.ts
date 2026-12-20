@@ -162,7 +162,7 @@ export function checkSheetRepeats(front: RuleFace | undefined, face: RuleFace, s
   }
 }
 
-function groupKey(group: string): string {
+export function groupKey(group: string): string {
   const simple = /^([^()+×÷-]+) *([+×]) *([^()+×÷-]+)$/.exec(group);
   if (simple) return simple[2] + [valueKey(simple[1].trim()), valueKey(simple[3].trim())].sort().join("|");
   return group.replace(/\s+/g, "");
