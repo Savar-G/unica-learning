@@ -234,7 +234,9 @@ describe("the texts of a row", () => {
     const template = TEMPLATES.get("example-book-fractions-1x8")!;
     const { texts, problems } = rowTexts({ id: "variants", shape, limits: read.limits, items: 1 }, template, { side: "front", first: 0 });
     expect(problems).toEqual([]);
-    expect(texts.some(({ ink }) => ink.kind === "text" && /^0{3,}$/.test(ink.text))).toBe(true);
+    const digitWitnesses = texts.flatMap(({ ink }) => ink.kind === "text" && /^\d+$/.test(ink.text) ? [ink.text] : []);
+    expect(digitWitnesses).toEqual(expect.arrayContaining(["00", "44", "99"]));
+    expect(digitWitnesses.every(text => text.length <= 2)).toBe(true);
   });
 
   it("have every digit in each place of a stack that a shape with no list can fill, on both sides", () => {
