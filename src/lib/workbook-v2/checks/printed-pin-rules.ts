@@ -1,11 +1,13 @@
 import { valueOf } from "../shapes/fraction-read";
 
-export type PrintedPinRule = "one-number-change" | "answer-equals-given";
+export type PrintedPinRule = "one-number-change" | "answer-equals-given" | "story-answer-realism";
 
 export interface PrintedPinRow {
   id: string;
   prompt: string;
-  answers: readonly { name: string; value: string; prompt?: string }[];
+  answers: readonly { name: string; value: string; prompt?: string; unit?: string }[];
+  story?: string;
+  shape?: string;
   parts?: readonly string[];
   operation?: string;
 }
@@ -51,6 +53,54 @@ function describe(text: string) {
   return { prompt, shell: shell.replace(/\s/g, ""), values };
 }
 
+
+const PHYSICAL_UNIT = /^(?:(?:(?:milli)?lit(?:re|er)|(?:milli|centi|kilo)?met(?:re|er)|(?:kilo)?gram)s?|mL|L|mm|cm|km|m|kg|g)$/i;
+const FLAGGED_MEASUREMENT_DENOMINATORS = new Set([7, 9, 11, 13, 14, 18]);
+
+export function writtenMeasurementUnit(story: string): string | undefined {
+  const units = new Set((story.match(/\p{L}+/gu) ?? []).filter(word => PHYSICAL_UNIT.test(word)));
+  return units.size === 1 ? [...units][0] : undefined;
+}
+
+export function storyAnswerDenominator(answer: string, unit: string | undefined): number | undefined {
+  if (!unit || !PHYSICAL_UNIT.test(unit)) return;
+  const value = valueOf(promptText(answer));
+  const bottom = Number(value?.bottom);
+  return FLAGGED_MEASUREMENT_DENOMINATORS.has(bottom) ? bottom : undefined;
+}
+
+function unmatched(first: readonly string[], second: readonly string[]): number {
+  const rest = [...second];
+  let missing = 0;
+  for (const value of first) {
+    const index = rest.indexOf(value);
+    if (index === -1) missing++;
+    else rest.splice(index, 1);
+  }
+  return missing;
+}
+
+type Profile = ReturnType<typeof describe> & { row: PrintedPinRow };
+
+function matchesWithExtraOperand(smaller: Profile, larger: Profile): boolean {
+  if (smaller.row.shape?.startsWith("lcm.") && larger.row.shape?.startsWith("lcm.")) return true;
+  if (!smaller.row.shape || smaller.row.shape !== larger.row.shape) return false;
+  return [...larger.shell.matchAll(/(?=(#[+×÷-]|[+×÷-]#))/g)].some(match =>
+    larger.shell.slice(0, match.index) + larger.shell.slice(match.index + match[1].length) === smaller.shell);
+}
+
+function oneExtraOperand(first: Profile, second: Profile): boolean {
+  const [smaller, larger] = first.values.length <= second.values.length ? [first, second] : [second, first];
+  return larger.values.length - smaller.values.length === 1 && smaller.values.length >= 2 &&
+    matchesWithExtraOperand(smaller, larger) && unmatched(smaller.values, larger.values) === 0;
+}
+
+export function storiesDifferByOne(first: string, second: string): boolean {
+  const a = describe(first).values;
+  const b = describe(second).values;
+  return a.length >= 3 && a.length === b.length && unmatched(a, b) === 1;
+}
+
 function outerGroup(text: string): string | undefined {
   if (!text.startsWith("(") || !text.endsWith(")")) return;
   let depth = 0;
@@ -90,6 +140,9 @@ function finalOperands(text: string): string[] | undefined {
 function wholeParts(row: PrintedPinRow, prompt: string): string[] {
   const equations = row.parts ?? prompt.split(/\s*;\s*/);
   if (equations.length > 1 && equations.every(part => part.includes("="))) return equations.map(promptText);
+  if (row.shape === "eq.linear-exact" && prompt.includes("=")) {
+    return [...prompt.matchAll(/\(\s*-?x\s*[+-]\s*\d+(?:\.\d+)?\s*\)/g)].map(([group]) => group);
+  }
   const groups = [];
   let depth = 0;
   let start = 0;
@@ -125,15 +178,21 @@ export function printedPinFindings(rows: readonly PrintedPinRow[], inverseByDesi
     for (const b of described.slice(i + 1)) {
       if (a.row.id === b.row.id) continue;
       const shared = a.parts.find(part => b.parts.includes(part));
-      const changedOne = a.shell === b.shell && a.values.length >= 3 && a.values.length === b.values.length &&
+      const changedOne = !a.row.story && !b.row.story && a.shell === b.shell && a.values.length >= 3 && a.values.length === b.values.length &&
         a.values.filter((value, at) => value !== b.values[at]).length === 1;
-      if (shared || changedOne) findings.push({
+      const extraOperand = !a.row.story && !b.row.story && oneExtraOperand(a, b);
+      const storyChange = a.row.story && b.row.story && storiesDifferByOne(a.row.story, b.row.story);
+      if (shared || changedOne || extraOperand || storyChange) findings.push({
         rule: "one-number-change", rows: [a.row.id, b.row.id],
-        detail: `${shared ? `shared whole part ${shared}` : "one given changes"}: ${a.prompt} / ${b.prompt}`,
+        detail: `${shared ? `shared whole part ${shared}` : storyChange ? "one story given changes" : extraOperand ? "one extra operand" : "one given changes"}: ${a.prompt} / ${b.prompt}`,
       });
     }
 
     for (const answer of a.row.answers) {
+      const bottom = a.row.story ? storyAnswerDenominator(answer.value, answer.unit) : undefined;
+      if (bottom) findings.push({
+        rule: "story-answer-realism", rows: [a.row.id], detail: `${answer.value} ${answer.unit} uses /${bottom}`,
+      });
       const key = operandKey(promptText(answer.value));
       if (!key) continue;
       const operand = finalOperands(answer.prompt ?? a.row.operation ?? a.prompt)?.find(value => operandKey(value) === key);

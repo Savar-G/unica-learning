@@ -19,7 +19,7 @@ const sheet = (expressions: string[]): { id: string; front: TestSide; back: Test
 
 describe("levelSevenPrintProblems", () => {
   it("fails a printed 1x an explicit unit multiplier and an already-whole term, and passes the same sums written plainly", () => {
-    const problems = levelSevenPrintProblems([sheet(["1x + 8 + 5x", "2x/2 + 7x/2", "x + 8 + 5x", "x/9 + 2x/9", "7x - 1(3x + 6)"])]);
+    const problems = levelSevenPrintProblems([sheet(["1x + 8 + 5x", "2x/2 + 7x/2", "x + 8 + 6x", "x/9 + 2x/9", "7x - 1(3x + 6)"])]);
     expect(problems).toEqual([
       expect.stringContaining("question 1: printed-unit-coefficient"),
       expect.stringContaining("question 2: already-whole-term"),
@@ -56,7 +56,7 @@ describe("levelSevenPrintProblems", () => {
 it("checks reduced equation answers against the cap of twelve", () => {
   const practice = sheet([]);
   practice.front.rows[0].shape = SHAPES.get("eq.linear-exact")!;
-  practice.front.fixedPractice.CA = ["13x = 1", "12x = 1", "24x = 2"].map(equation =>
+  practice.front.fixedPractice.CA = ["13x = 1", "12x = 1", "24x = 4"].map(equation =>
     ({ rowId: "a-practice", question: { equation }, answers: [] }));
   expect(levelSevenPrintProblems([practice])).toEqual([
     expect.stringContaining("equation-solution-denominator (1/13)"),
@@ -103,7 +103,7 @@ it("checks reduced givens in numeric and grouped algebraic fractions unless the 
 });
 
 it("checks the signed divisor and accepts the replacement on p-153", () => {
-  const practice = sheet(["(-7)^2 ÷ (-7)", "(-12)^2 ÷ (-8)", "11 × 1", "(-4)^2 ÷ 8", "2^2 ÷ 2"]);
+  const practice = sheet(["(-7)^2 ÷ (-7)", "(-12)^2 ÷ (-8)", "11 × 1", "(-6)^2 ÷ 9", "2^2 ÷ 2"]);
   practice.front.rows[0].shape = SHAPES.get("int.expression")!;
   expect(levelSevenPrintProblems([practice])).toEqual([
     expect.stringContaining("question 1: answer-equals-given ((a) final operand (-7)"),
@@ -149,4 +149,77 @@ it("checks the authored Solution even on a side without fixed practice", () => {
   expect(levelSevenPrintProblems([{ ...practice, front }])).toEqual([
     expect.stringContaining("front side, Solution: answer-equals-given ((a) final operand 6"),
   ]);
+});
+
+it("allows a deliberately reducible input only in the stated slots", () => {
+  const practice = sheet(["6/8 + 1/8", "4/8 + 1/8"]);
+  practice.front.rows[0].shape = SHAPES.get("frac.expression")!;
+  const front = { ...practice.front, instruction: "1. Reduce fractions. 2. Calculate." };
+  expect(levelSevenPrintProblems([{ ...practice, front }])).toEqual([
+    expect.stringContaining("question 2: reducible-input (4/8)"),
+  ]);
+  front.fixedPractice.CA[1].question = { expression: "1/2 + 1/8" };
+  expect(levelSevenPrintProblems([{ ...practice, front }])).toEqual([]);
+});
+
+it("compares mathematically equivalent answers, including the Solution", () => {
+  const practice = sheet(["1/4 + 1/4"]);
+  practice.front.rows[0].shape = SHAPES.get("frac.expression")!;
+  const front = { ...practice.front, authoredExample: { equation: "3/4 - 1/4 = 0.5", explanation: "Subtract." } };
+  expect(levelSevenPrintProblems([{ ...practice, front }])).toEqual([
+    expect.stringContaining("Solution and question 1: duplicate-answer"),
+  ]);
+  front.authoredExample.equation = "3/4 - 1/2 = 1/4";
+  expect(levelSevenPrintProblems([{ ...practice, front }])).toEqual([]);
+});
+
+it("rejects four consecutive integer answers across the Solution and practice", () => {
+  const practice = sheet(["10 - 7", "11 - 7", "12 - 7"]);
+  practice.front.rows[0].shape = SHAPES.get("int.expression")!;
+  const front = { ...practice.front, authoredExample: { equation: "9 - 7 = 2", explanation: "Subtract." } };
+  expect(levelSevenPrintProblems([{ ...practice, front }])).toEqual([
+    expect.stringContaining("answer-run (2 through 5)"),
+  ]);
+  front.authoredExample.equation = "9 - 8 = 1";
+  expect(levelSevenPrintProblems([{ ...practice, front }])).toEqual([]);
+});
+
+it("finds the Level 6 facing story repeat by givens alone", () => {
+  const make = (prompt: string, value: string, unit: string) => {
+    const side = sheet(["2x + 3x"]).front;
+    side.rows[0].shape = {
+      ...collect,
+      face: () => ({ kind: "story", tokens: prompt.split(" ").map(wordToken), blank: "answer", unit }),
+      answer: () => ({ parts: [{ name: "answer", kind: "quantity", value, unit }] }),
+    };
+    return side;
+  };
+  const front = (length: number) => make(
+    `Iris sections off 3/8 of a practice strip measuring ${length} m. A coach reserves 1/2 of what remains.`,
+    length === 80 ? "25" : "10", "m",
+  );
+  const back = make("Juno keeps 3/8 of the milk. The supply is 80 L. The office takes 2/5 of what is available.", "20", "L");
+  expect(levelSevenPrintProblems([{ id: "facing-stories", front: front(80), back }])).toEqual([
+    expect.stringContaining("front question 1 and back question 1: one-number-change"),
+  ]);
+  expect(levelSevenPrintProblems([{ id: "facing-stories", front: front(32), back }])).toEqual([]);
+});
+
+it("rejects ninths of a litre while allowing realistic physical answers and abstract portions", () => {
+  const practice = sheet([]);
+  const front = {
+    rows: [],
+    authoredExample: {
+      story: "Umar pours 3 2/3 L into a pail and shares it among three cans.",
+      equation: "3 2/3 ÷ 3 = 1 2/9",
+      explanation: "Divide the total by three.",
+    },
+  };
+  expect(levelSevenPrintProblems([{ ...practice, front }])).toEqual([
+    expect.stringContaining("story-answer-realism (1 2/9 L uses /9)"),
+  ]);
+  front.authoredExample.equation = "3 1/2 ÷ 3 = 1 1/6 L";
+  expect(levelSevenPrintProblems([{ ...practice, front }])).toEqual([]);
+  front.authoredExample.equation = "3 2/3 ÷ 3 = 1 2/9 portions";
+  expect(levelSevenPrintProblems([{ ...practice, front }])).toEqual([]);
 });

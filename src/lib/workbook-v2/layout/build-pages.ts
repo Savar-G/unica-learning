@@ -140,13 +140,14 @@ function fieldsRegions(make: MakeRegion, place: FieldsPlace, { face, answer }: L
   }
   const rows = face.rows.map((row, i) => ({ row, ...place.fields[i] }));
   if (place.storyPair) {
+    const { work, labelRole } = place.storyPair;
     return [
       make("question", place.question, [
         { kind: "flow", rect: place.prompt, role: ROLE.story, tokens: storyPairTokens(face.prompt) },
-        ...rows.map(({ row, label }) => text(label, row.label, ROLE.fieldsLabel, "left")),
+        ...rows.map(({ row, label }) => text(label, row.label, labelRole, "left")),
       ]),
       ...rows.flatMap(({ row, area }) => areaRegions(make, modelSolutionArea(area, row.blank, answer), row.blank)),
-      make("work", place.storyPair.work),
+      make("work", work),
     ];
   }
   return [

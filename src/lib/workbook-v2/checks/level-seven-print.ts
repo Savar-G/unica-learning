@@ -8,8 +8,10 @@ import type { Shape } from "../shapes";
 import type { StoryQuestion } from "../shapes/story";
 import { rationalExpression } from "../themes/rational-story";
 import type { Expr } from "../themes/solver";
+import { improperOf, valueOf } from "../shapes/fraction-read";
+import { collectExpression } from "../shapes/collect-expression";
 import type { AuthoredExample } from "../bank/authored-example";
-import { invertsGiven, printedPinFindings, type PrintedPinRule, type PrintedPinRow } from "./printed-pin-rules";
+import { invertsGiven, printedPinFindings, storiesDifferByOne, writtenMeasurementUnit, type PrintedPinRule, type PrintedPinRow } from "./printed-pin-rules";
 
 interface PinnedSide {
   instruction?: string;
@@ -20,7 +22,7 @@ interface PinnedSide {
 interface PinnedSheet { id: string; front: PinnedSide; back: PinnedSide }
 
 export const LEVEL_SEVEN_PRINT_RULES: readonly (PrintRule | PrintedPinRule)[] = [
-  "printed-unit-coefficient", "loose-punctuation", "already-whole-term", "one-number-change", "answer-equals-given",
+  "printed-unit-coefficient", "loose-punctuation", "already-whole-term", "one-number-change", "answer-equals-given", "story-answer-realism",
 ];
 
 const allowedDenominatorPrimes = [2, 3, 5, 7, 11].map(BigInt);
@@ -35,8 +37,37 @@ function hasLargeDenominatorPrime(value: string): boolean {
   });
 }
 
-export const teachesFractionRewriting = (instruction: string): boolean =>
-  /\b(?:reduce|rename)\b|\bfraction in simplest form\b/i.test(instruction);
+const fractionRewriting = /\b(?:reduce|rename)\b|\bfraction in simplest form\b/i;
+
+function teachesFractionRewriting(instruction: string, slot?: number): boolean {
+  const sections = [...instruction.matchAll(/(?:^|\s)(\d+)(?:[–-](\d+))?\.\s+(.+?)(?=\s+\d+(?:[–-]\d+)?\.\s|$)/g)];
+  const skill = sections.length === 0 ? instruction : sections.find(([, first, last]) =>
+    slot !== undefined && slot >= Number(first) && slot <= Number(last ?? first))?.[3] ?? "";
+  return fractionRewriting.test(skill);
+}
+
+function faceAnswerProblems(rows: readonly PrintedPinRow[]): string[] {
+  const seen = new Map<string, string[]>();
+  const integers = new Set<bigint>();
+  const problems: string[] = [];
+  for (const row of rows) {
+    for (const { value } of row.answers) {
+      const exact = valueOf(value);
+      const key = exact ? improperOf(exact) : collectExpression(value) ?? value;
+      if (exact?.bottom === BigInt(1)) integers.add(exact.top);
+      const previous = seen.get(key) ?? [];
+      if (previous.length > 0) problems.push(`${previous.join(", ")} and ${row.id}: duplicate-answer (${value})`);
+      seen.set(key, [...previous, row.id]);
+    }
+  }
+  for (const start of integers) {
+    if (integers.has(start - BigInt(1))) continue;
+    let end = start;
+    while (integers.has(end + BigInt(1))) end += BigInt(1);
+    if (end - start >= BigInt(3)) problems.push(`answer-run (${start} through ${end})`);
+  }
+  return problems;
+}
 
 function gcd(a: bigint, b: bigint): bigint {
   while (b !== BigInt(0)) [a, b] = [b, a % b];
@@ -56,16 +87,26 @@ function inputProblems(text: string): string[] {
   });
 }
 
-function solutionGivens(example: AuthoredExample): string {
+function solutionGivens(example: AuthoredExample, instruction: string): string {
   if (example.solving) return example.equation;
   if (example.story && example.at) return [example.story, example.equation.split(", x = ")[0]].join(" ");
-  return [example.story ?? "", ...example.equation.split(", ").map(chain => chain.split(" = ")[0])].join(" ");
+  const givens = example.equation.split(", ").flatMap(chain => {
+    const [given, ...steps] = chain.split(" = ");
+    const explicitlyReduces = fractionRewriting.test(instruction) && /^-?\d+\/\d+$/.test(given) &&
+      steps.some(step => /^-?(?:\d+\/\d+|\d+)$/.test(step) && inputProblems(step).length === 0);
+    return explicitlyReduces ? [] : [given];
+  });
+  return [example.story ?? "", ...givens].join(" ");
 }
 
-function solutionRows(example: AuthoredExample): PrintedPinRow[] {
+function solutionRows(example: AuthoredExample, shape?: string): PrintedPinRow[] {
+  const row = { id: "Solution", story: example.story, shape };
+  if (example.story && example.at?.x !== undefined) {
+    return [{ ...row, prompt: example.equation.split(", x = ")[0], answers: [{ name: "x", value: String(example.at.x) }] }];
+  }
   if (example.solving) {
     return [{
-      id: "Solution", prompt: example.equation,
+      ...row, prompt: example.equation,
       answers: [{ name: "x", value: example.solving.steps.at(-1)!.split(" = ").at(-1)! }],
     }];
   }
@@ -76,7 +117,10 @@ function solutionRows(example: AuthoredExample): PrintedPinRow[] {
     const value = steps.at(-1);
     if (value === undefined) return [];
     const prompt = bindings.length ? `At ${bindings.join(", ")}, ${expression}` : expression;
-    return [{ id: "Solution", prompt, operation: substitutedExpression(prompt) ?? expression, answers: [{ name: "answer", value }] }];
+    const quantity = example.story && /^(.*) (\p{L}+)$/u.exec(value);
+    const unit = quantity ? quantity[2] : (example.story ? writtenMeasurementUnit(example.story) : undefined);
+    return [{ ...row, prompt, operation: substitutedExpression(prompt) ?? expression,
+      answers: [{ name: "answer", value: quantity ? quantity[1] : value, unit }] }];
   });
 }
 
@@ -99,19 +143,20 @@ function storyOperation(question: StoryQuestion): string | undefined {
 export function levelSevenPrintProblems(sheets: Iterable<PinnedSheet>): string[] {
   const problems: string[] = [];
   for (const sheet of sheets) {
+    const frontStories = new Map<string, { id: string; text: string }[]>();
     for (const sideName of ["front", "back"] as const) {
       const side = sheet[sideName];
-      const rewritesFractions = teachesFractionRewriting(side.instruction ?? "");
+      const instruction = side.instruction ?? "";
       const location = `Sheet "${sheet.id}", ${sideName} side`;
-      if (!rewritesFractions && side.authoredExample) {
-        for (const raw of inputProblems(solutionGivens(side.authoredExample))) {
+      if (!teachesFractionRewriting(instruction) && side.authoredExample) {
+        for (const raw of inputProblems(solutionGivens(side.authoredExample, instruction))) {
           problems.push(`${location}, Solution: reducible-input (${raw})`);
         }
       }
       const editions = Object.entries(side.fixedPractice ?? {});
       if (editions.length === 0 && side.authoredExample) editions.push(["", []]);
       for (const [region, pins] of editions) {
-        const printed = side.authoredExample ? solutionRows(side.authoredExample) : [];
+        const printed = side.authoredExample ? solutionRows(side.authoredExample, side.rows[0]?.shape.id) : [];
         pins.forEach((pin, i) => {
           const row = side.rows.find(r => r.id === pin.rowId);
           if (!row) return;
@@ -130,9 +175,10 @@ export function levelSevenPrintProblems(sheets: Iterable<PinnedSheet>): string[]
             ? substitutedExpression(normalizeSubstitutionPrompt(prompt).replace(/\s*=\s*$/, "")) ?? undefined
             : row.shape.id === "story" ? storyOperation(pin.question as StoryQuestion) : undefined;
           printed.push({
-            id: `question ${i + 1}`, prompt, parts, operation,
+            id: `question ${i + 1}`, prompt, parts, operation, shape: row.shape.id,
+            story: story ? prompt : face.kind === "fields" && row.shape.id.startsWith("word.") ? face.prompt : undefined,
             answers: answer.parts.flatMap((part, index) => part.kind === "linear-model" ? [] : [{
-              name: part.name, value: part.value, prompt: parts?.[index],
+              name: part.name, value: part.value, unit: part.unit, prompt: parts?.[index],
             }]),
           });
           for (const finding of printProblems(prompt, { reducing: reducing || story })) {
@@ -140,7 +186,7 @@ export function levelSevenPrintProblems(sheets: Iterable<PinnedSheet>): string[]
               problems.push(`${itemLocation}: ${finding.rule} (${finding.detail})`);
             }
           }
-          if (!rewritesFractions) {
+          if (!teachesFractionRewriting(instruction, i + 1)) {
             for (const raw of inputProblems(prompt)) problems.push(`${itemLocation}: reducible-input (${raw})`);
           }
           if (row.shape.id === "alg.substitute-exact") {
@@ -163,9 +209,19 @@ export function levelSevenPrintProblems(sheets: Iterable<PinnedSheet>): string[]
             }
           }
         });
-        for (const finding of printedPinFindings(printed, invertsGiven(side.instruction ?? ""))) {
+        const faceLocation = region ? `${location}, ${region}` : `${location},`;
+        const stories = printed.flatMap(row => row.story ? [{ id: row.id, text: row.story }] : []);
+        if (sideName === "front") frontStories.set(region, stories);
+        for (const a of sideName === "back" ? frontStories.get(region) ?? [] : []) {
+          for (const b of stories) {
+            if (storiesDifferByOne(a.text, b.text)) {
+              problems.push(`${faceLocation} front ${a.id} and back ${b.id}: one-number-change (one story given changes: ${a.text} / ${b.text})`);
+            }
+          }
+        }
+        for (const problem of faceAnswerProblems(printed)) problems.push(`${faceLocation} ${problem}`);
+        for (const finding of printedPinFindings(printed, invertsGiven(instruction))) {
           if (LEVEL_SEVEN_PRINT_RULES.includes(finding.rule)) {
-            const faceLocation = region ? `${location}, ${region}` : `${location},`;
             problems.push(`${faceLocation} ${finding.rows.join(" and ")}: ${finding.rule} (${finding.detail})`);
           }
         }

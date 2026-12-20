@@ -11,6 +11,7 @@ export interface AuthoredExample {
   story?: string;
   at?: Record<string, number>;
   compactPadding?: "roomy";
+  mathStyle?: "standard";
   numberLine?: true;
   separateEquations?: true;
   solving?: { steps: string[]; check?: true };
@@ -96,12 +97,17 @@ function trueEquation(equation: string, at: Readonly<Record<string, number>>): b
 
 export function readAuthoredExample(r: FieldReader, location: string, raw: unknown): AuthoredExample | null {
   const place = `${location}, authored example`;
-  const fields = r.object(place, raw, ["equation", "explanation"], ["at", "story", "compactPadding", "numberLine", "solving", "separateEquations"]);
+  const fields = r.object(place, raw, ["equation", "explanation"], ["at", "story", "compactPadding", "numberLine", "solving", "separateEquations", "mathStyle"]);
   if (!fields) return null;
   const equation = r.text(place, fields, "equation", 70);
   const explanation = r.text(place, fields, "explanation", 125);
   const story = Object.hasOwn(fields, "story") ? r.text(place, fields, "story", 190) : undefined;
   if (!equation || !explanation || story === null) return null;
+  const mathStyle = fields.mathStyle === "standard" ? "standard" : undefined;
+  if (Object.hasOwn(fields, "mathStyle") && !mathStyle) {
+    r.problem(place, 'mathStyle must be "standard"');
+    return null;
+  }
   const compactPadding = fields.compactPadding === "roomy" ? "roomy" : undefined;
   if (Object.hasOwn(fields, "compactPadding") && (!compactPadding || story)) {
     r.problem(place, 'compactPadding must be "roomy" on a written calculation');
@@ -143,6 +149,6 @@ export function readAuthoredExample(r: FieldReader, location: string, raw: unkno
     r.problem(place, "separate equations require two short written calculations");
     return null;
   }
-  return { equation, explanation, ...(fields.separateEquations === true && { separateEquations: true }), ...(solving && { solving }), ...(compactPadding && { compactPadding }), ...(story && { story }),
+  return { equation, explanation, ...(mathStyle && { mathStyle }), ...(fields.separateEquations === true && { separateEquations: true }), ...(solving && { solving }), ...(compactPadding && { compactPadding }), ...(story && { story }),
     ...(fields.numberLine === true && { numberLine: true }), ...(Object.hasOwn(fields, "at") && { at }) };
 }

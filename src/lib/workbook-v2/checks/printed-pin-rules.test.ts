@@ -52,3 +52,27 @@ it("checks the base of a final power without treating the exponent as an operand
   ]);
   expect(printedPinFindings([{ ...base, prompt: "(-1)²", answers: [{ name: "answer", value: "1" }] }])).toEqual([]);
 });
+
+it("compares every pair including a shorter Solution and a later practice row", () => {
+  const rows = [
+    { id: "Solution", prompt: "LCM(4, 6, 10)", shape: "lcm.three", answers: [] },
+    { id: "Q1", prompt: "LCM(7, 12)", shape: "lcm.pair", answers: [] },
+    { id: "Q2", prompt: "LCM(4, 10)", shape: "lcm.pair", answers: [] },
+    { id: "Q3", prompt: "LCM(9, 12)", shape: "lcm.pair", answers: [] },
+    { id: "Q4", prompt: "LCM(6, 9, 12)", shape: "lcm.three", answers: [] },
+  ];
+  expect(printedPinFindings(rows)).toEqual([
+    expect.objectContaining({ rule: "one-number-change", rows: ["Solution", "Q2"] }),
+    expect.objectContaining({ rule: "one-number-change", rows: ["Q3", "Q4"] }),
+  ]);
+  expect(printedPinFindings([rows[1], rows[3]])).toEqual([]);
+});
+
+it("keeps the printed group distinct in the checked decimal equations on p-397", () => {
+  const group = { id: "Q3", prompt: "-0.2(x - 8) = 0.7", shape: "eq.linear-exact", answers: [] };
+  const repeat = { ...group, id: "Q4", prompt: "-0.1(x - 8) = 0.4" };
+  expect(printedPinFindings([group, repeat])).toEqual([
+    expect.objectContaining({ rule: "one-number-change", rows: ["Q3", "Q4"] }),
+  ]);
+  expect(printedPinFindings([group, { ...repeat, prompt: "-0.1(x - 7) = 0.4" }])).toEqual([]);
+});

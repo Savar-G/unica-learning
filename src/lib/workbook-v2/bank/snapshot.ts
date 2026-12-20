@@ -282,9 +282,10 @@ function readSide(r: FieldReader, sheet: string, side: Side, raw: unknown, libra
     r.problem(place, "the two number line moves need a Solution panel at least 67 points high");
   }
   if (authoredExample && panel) {
-    if (authoredExample.solving && !authoredSolvingFits(authoredExample, panel)) {
+    const standardMath = authoredExample.mathStyle === "standard";
+    if (authoredExample.solving && !authoredSolvingFits(authoredExample, panel, standardMath)) {
       r.problem(place, "the solving steps do not fit in the Solution panel");
-    } else if (!authoredExample.solving && (authoredExample.separateEquations ? authoredExample.equation.split(", ") : [authoredExample.equation]).some(equation => !authoredEquationFits(equation, panel))) {
+    } else if (!authoredExample.solving && (authoredExample.separateEquations ? authoredExample.equation.split(", ") : [authoredExample.equation]).some(equation => !authoredEquationFits(equation, panel, standardMath))) {
       r.problem(place, "the authored equation is too wide for the Solution panel");
     }
   }

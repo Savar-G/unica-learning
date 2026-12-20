@@ -9,7 +9,7 @@ export function checkStoryPairPrint(
   work: Region | undefined, areas: ReadonlyMap<string, Area>, tell: (problem: string) => void, template?: string, fullEqualsClearance = false,
 ): void {
   const compact = fullEqualsClearance && !!template && isLinkedCalculationsTemplate(template) && compactLinkedPractice(face);
-  const expected = storyPairPlace(slot.rect, template, compact);
+  const expected = storyPairPlace(slot.rect, template, compact, fullEqualsClearance);
   const [prompt, ...captions] = question.ink;
   if (prompt?.kind !== "flow" || prompt.role !== PRINTED_ROLES.story || !sameRect(prompt.rect, expected.prompt) ||
       JSON.stringify(prompt.tokens) !== JSON.stringify(storyPairTokens(face.prompt))) {
@@ -29,7 +29,7 @@ export function checkStoryPairPrint(
   for (const [i, row] of face.rows.entries()) {
     const mark = captions[i], field = expected.fields[i], area = areas.get(row.blank);
     const fitted = field && modelSolutionArea(field.area, row.blank, answer);
-    if (!fitted || mark?.kind !== "text" || mark.text !== row.label || mark.role !== PRINTED_ROLES.fieldsLabel ||
+    if (!fitted || mark?.kind !== "text" || mark.text !== row.label || mark.role !== expected.storyPair?.labelRole ||
         mark.align !== "left" || !sameRect(mark.rect, field.label) || !area ||
         !sameRect(area.answer, fitted.answer) || !sameRect(area.reach, fitted.reach)) {
       tell(`question ${number} must keep each quantity and reach under its caption`);

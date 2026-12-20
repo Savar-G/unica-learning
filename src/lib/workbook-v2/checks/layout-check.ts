@@ -38,13 +38,16 @@ function checkPageCount(pages: readonly PageModel[], wholeBook: boolean, tell: R
   if (wholeBook && total % PAGES_A_FOLD !== 0) tell("page-count", BOOK_PLACE, `${counted}, which is not a multiple of ${PAGES_A_FOLD}`);
 }
 
-const UNIT = /^(?:L|kg|km|m|cm|°[CF]|(?:hour|minute|second|day|week|point|star|book|can|ticket|lesson|round|cycle|batch|floor|metre|meter|litre|liter)s?)[.,;!?]?$/;
+const UNIT = /^(?:L|kg|km|m|cm|°[CF]|(?:pitcher|vat|trough|hour|minute|second|day|week|point|star|book|can|ticket|lesson|round|cycle|batch|floor|metre|meter|litre|liter)s?)[.,;!?]?$/;
 
 export function wrappedUnits({ page, region, pieces }: PlacedFlow): string[] {
   if (!page.measuredStoryLayout || region.role !== "question") return [];
   return pieces.flatMap((piece, i) => {
     const value = pieces[i - 1];
-    if (!value || piece.token.kind !== "word" || !UNIT.test(piece.text) ||
+    const next = pieces[i + 1];
+    const phrase = next?.token.kind === "word" &&
+      /^(?:equal lengths|per (?:hour|minute|second)s?)[.,;!?]?$/.test(`${piece.text} ${next.text}`);
+    if (!value || piece.token.kind !== "word" || (!UNIT.test(piece.text) && !phrase) ||
         !(value.token.kind === "math" || /(?:\d$|^x$)/.test(value.text)) ||
         Math.abs(piece.drawn.start.y - value.drawn.start.y) < 4) return [];
     return [`${value.text} ${piece.text} must stay on one line`];

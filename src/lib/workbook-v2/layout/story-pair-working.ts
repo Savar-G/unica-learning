@@ -24,7 +24,7 @@ export const storyPairTokens = (prompt: string) => prompt.split(" ").map(wordTok
 export const compactLinkedPractice = (face: Face | undefined): boolean =>
   face?.kind === "fields" && face.prompt === "Evaluate both expressions.";
 
-export function storyPairPlace(slot: Rect, template = WORKED_STORY_PAIRS, compact = false): FieldsPlace {
+export function storyPairPlace(slot: Rect, template = WORKED_STORY_PAIRS, compact = false, standardMath = false): FieldsPlace {
   const guide = isFactoringGuide(template);
   const model = isModelStoryTemplate(template);
   const stacked = model || isLinkedCalculationsTemplate(template);
@@ -66,7 +66,7 @@ export function storyPairPlace(slot: Rect, template = WORKED_STORY_PAIRS, compac
   const work = rect(left, workTop, width, fields[0].label.y - 4 - workTop);
   const label = onBaseline(x, y + 1.005 * TYPE_ROLES[PRINTED_ROLES.story].size,
     PRINT_RULES.label.w, PRINT_RULES.story.label, TYPE_ROLES[PRINTED_ROLES.number].size);
-  return { slot, label, question: rect(left, y, width, h), prompt, fields, rule: null, storyPair: { work } };
+  return { slot, label, question: rect(left, y, width, h), prompt, fields, rule: null, storyPair: { work, labelRole: standardMath && isLinkedCalculationsTemplate(template) ? PRINTED_ROLES.tokens : PRINTED_ROLES.fieldsLabel } };
 }
 
 function pairExample(id: string, side: Side): Rect | undefined {
@@ -79,7 +79,7 @@ export function storyPairPlaces(side: Side, count: number, id = WORKED_STORY_PAI
   const example = pairExample(id, side);
   const top = example ? example.y + example.h + PRINT_RULES.frame.gap : TOP;
   const pitch = (ROWS_BOTTOM - top) / count;
-  return Array.from({ length: count }, (_, i) => storyPairPlace(rect(contentLeft(side), top + i * pitch, CONTENT_WIDTH, pitch), id, isLinkedCalculationsTemplate(id) && compactLinkedPractice(faces[i])));
+  return Array.from({ length: count }, (_, i) => storyPairPlace(rect(contentLeft(side), top + i * pitch, CONTENT_WIDTH, pitch), id, isLinkedCalculationsTemplate(id) && compactLinkedPractice(faces[i]), faces.length > 0));
 }
 
 export function storyPairTemplate(id = WORKED_STORY_PAIRS): PageTemplate<FieldsPlace> {
@@ -106,5 +106,5 @@ export function modelSolutionArea(area: AnswerArea, blank: string, answer: Answe
 export function storyPairRowsFit(place: FieldsPlace, face: FieldsFace, template = WORKED_STORY_PAIRS): boolean {
   const required = isFactoringGuide(template) ? 1 : place.fields.length;
   return face.rows.length >= required && face.rows.length <= place.fields.length && !face.prompt.includes("\n") && face.rows.every(({ label, blank }, i) =>
-    blank === (isModelStoryTemplate(template) && i === 1 ? "x" : `blank-${i + 1}`) && roleTextWidth(label, PRINTED_ROLES.fieldsLabel) <= place.fields[i].label.w);
+    blank === (isModelStoryTemplate(template) && i === 1 ? "x" : `blank-${i + 1}`) && roleTextWidth(label, place.storyPair?.labelRole ?? PRINTED_ROLES.fieldsLabel) <= place.fields[i].label.w);
 }

@@ -139,7 +139,7 @@ const copy: Record<string, Copy> = {
     first: "(@ax + @b)/@c", second: "(x + @e)/@f", relation: "equal",
   },
   "irrigation-extra": {
-    prompt: "A can holds x L of water. Share @a cans and @b extra L equally among @c beds, and one can and @e extra L equally among @f beds. The first beds get @g L more each. Write and solve an equation.",
+    prompt: "A can holds x L of water. Share @a cans and @b extra L equally among @c beds, and one can and @e extra L equally among @f beds. Each bed in the first group gets @g L more than each bed in the second group. Write and solve an equation.",
     first: "(@ax + @b)/@c", second: "(x + @e)/@f", gap: "@g", relation: "exceeds",
   },
   "garden-rental": {

@@ -1,3 +1,4 @@
+import type { TypeRoleName } from "../type-roles";
 import type { Face, Rect, Side, TimeField } from "../contract";
 import type { RewritePlace } from "./fraction-rewrite-place";
 import type { GuidedFractionPlace } from "./guided-fraction";
@@ -34,7 +35,7 @@ export interface GraphPlace extends TokenPlace { graph: Rect }
 
 export interface BracketPlace extends PlaceFrame { above: TokenCell[]; outside: Rect; sign: Rect; inside: Rect[]; line: Rect; work: Rect | null; alignedQuotient?: true; mono?: true }
 
-export interface FieldsPlace extends PlaceFrame { prompt: Rect; fields: { label: Rect; area: AnswerArea }[]; rule: Rect | null; storyPair?: { work: Rect }; system?: { lines: Rect[]; work: Rect; compact: boolean } }
+export interface FieldsPlace extends PlaceFrame { prompt: Rect; fields: { label: Rect; area: AnswerArea }[]; rule: Rect | null; storyPair?: { work: Rect; labelRole: TypeRoleName }; system?: { lines: Rect[]; work: Rect; compact: boolean } }
 
 export interface FigurePlace extends PlaceFrame, AnswerArea { frame: Rect; bracket: Rect; totalLabel: Rect; prompt: Rect }
 
