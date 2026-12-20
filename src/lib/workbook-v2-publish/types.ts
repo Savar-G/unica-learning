@@ -11,7 +11,7 @@ import type { PacePreference } from "@/lib/workbook-v2/assemble/pace-choice";
 import type { ChildPosition, QueueReason } from "@/lib/workbook-v2/assemble/position";
 import type { HistoryScope, IssuedHistory } from "./printed-history";
 import type { BookHistory } from "@/lib/workbook-v2/build/book-history";
-import type { AnswerKind, AnswerPart, Step } from "@/lib/workbook-v2/contract";
+import type { AnswerProfile, AnswerPart, Step } from "@/lib/workbook-v2/contract";
 import type { PlannedBookSheet } from "./full-book";
 
 export interface PublishRequest {
@@ -156,7 +156,7 @@ export interface PayloadItemAnswer {
   shapeVersion: number;
   params: Json;
   prompt: string;
-  answerKind: AnswerKind;
+  answerKind: AnswerProfile;
   answerValue: string;
   acceptedForms: string[];
   unit: string | null;

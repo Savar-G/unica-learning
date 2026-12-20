@@ -1,5 +1,5 @@
 import { MAX_ANSWER_DIGITS } from "./answer-limits";
-import { answerLine, greatestCommonDivisor, type Answer, type AnswerKind, type Face } from "../contract";
+import { answerLine, greatestCommonDivisor, type Answer, type AnswerProfile, type Face } from "../contract";
 import { questionRows } from "../checks/printed-answers";
 import { canonicalJson } from "../hash";
 import { isCollectedPolynomialKey, isCompleteFactorizationKey } from "../placement-polynomial";
@@ -29,14 +29,14 @@ const FORM_WORDS: Readonly<Record<TestForm, string>> = {
   solution_triple: "an ordered solution triple in x, y and z boxes",
 };
 
-export const NUMERIC_ANSWER_KINDS: ReadonlySet<AnswerKind> = new Set(["whole-number", "digit", "quantity", "fraction", "improper-fraction", "decimal", "signed-number"]);
+export const NUMERIC_ANSWER_KINDS: ReadonlySet<AnswerProfile> = new Set(["whole-number", "digit", "quantity", "fraction", "improper-fraction", "decimal", "signed-number"]);
 const COLLECTED_POLYNOMIAL_SHAPES = new Set([
   "alg.collect-terms", "poly.expand-product", "alg.multiply-monomials", "alg.power-monomials", "poly.expand-identity", "poly.expand-forms", "poly.divide-monomial",
 ]);
 const COMPLETE_FACTORIZATION_SHAPES = new Set([
   "poly.factor-substitution", "poly.factor-gcf", "poly.factor-common-bracket", "poly.factor-quadratic", "poly.factor-monic", "placement.factor-quartic",
 ]);
-const ONE_BOX_KINDS: ReadonlySet<AnswerKind> = new Set(["whole-number", "digit", "decimal", "signed-number"]);
+const ONE_BOX_KINDS: ReadonlySet<AnswerProfile> = new Set(["whole-number", "digit", "decimal", "signed-number"]);
 
 export const ROW_QUESTIONS = 30;
 

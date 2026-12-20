@@ -1,4 +1,4 @@
-import { isWorkingMath, WORKING_MIXED } from "../contract";
+import { isWorkingMath, WORKING_MIXED, PROOF_SHAPE } from "../contract";
 import { answerLine, isWorkedLinearEquation, isWorkedPolynomial, tokenText, type Answer, type BookItem, type Face, type Ink, type PageModel, type Rect, type Region } from "../contract";
 import { GUIDED_FRACTION_TEMPLATE } from "../layout/guided-fraction";
 import { FRACTION_GLYPH_ROLE } from "../layout/stacked-fraction-geometry";
@@ -12,12 +12,12 @@ import { pageIdOf } from "./findings";
 import { storyAnswerProblem } from "./story-answers";
 import { rewriteTerms } from "../layout/fraction-rewrite-place";
 import { readStackedRewrites } from "./rewrite-print";
-import { bottom, EPSILON } from "./rects";
+import { bottom, EPSILON, inside, isBefore, overlaps } from "./rects";
 
 export const BLANK = "□";
 interface Piece { rect: Rect; text: string }
 
-function sameRow(a: Piece, b: Piece): boolean {
+function sameRow(a: Pick<Piece, "rect">, b: Pick<Piece, "rect">): boolean {
   const shared = Math.min(bottom(a.rect), bottom(b.rect)) - Math.max(a.rect.y, b.rect.y);
   return shared > Math.min(a.rect.h, b.rect.h) / 2;
 }
@@ -40,6 +40,36 @@ export function printedRows(ink: readonly Ink[], blanks: readonly Rect[] = [], s
     else rows.push([piece]);
   }
   return rows.map((row) => row.sort((a, b) => a.rect.x - b.rect.x).map((t) => t.text).join(separator));
+}
+
+function proofRows(regions: readonly Region[], answer: Answer): string[] {
+  const questions = regions.filter(region => region.role === "question");
+  const areas = regions.filter(region => region.role === "answer");
+  if (questions.length !== 1 || areas.length !== answer.parts.length) return [];
+  const [question] = questions;
+  const ordered = answer.parts.map(part => areas.find(area => area.part === part.name));
+  if (ordered.some((area, i) => !area || !inside(area.rect, question.rect) ||
+    (i > 0 && (!ordered[i - 1] || !isBefore(ordered[i - 1]!.rect, area.rect))))) return [];
+
+  const ink = new Set(question.ink);
+  for (const [i, part] of answer.parts.entries()) {
+    if (part.kind !== "proof-reason") continue;
+    const rect = ordered[i]!.rect;
+    const contained = question.ink.filter(mark => inside(mark.rect, rect));
+    const labels = contained.filter(mark => mark.kind === "text");
+    const boxes = contained.filter(mark => mark.kind === "outline");
+    labels.sort((a, b) => sameRow(a, b) ? a.rect.x - b.rect.x : a.rect.y - b.rect.y);
+    if (labels.length !== part.options?.length || boxes.length !== labels.length || contained.length !== labels.length * 2 ||
+      labels.some((label, index) => label.text !== part.options?.[index].label)) return [];
+    const paired = labels.map(label => boxes.filter(box => sameRow(box, label) && isBefore(box.rect, label.rect)));
+    if (paired.some((matches, index) => !matches.some(box => index === 0 || isBefore(labels[index - 1].rect, box.rect)))) return [];
+    for (const mark of contained) ink.delete(mark);
+    ink.add({ kind: "text", rect, role: labels[0].role, text: JSON.stringify(labels.map(label => label.text)), align: "left" });
+  }
+  const blanks = ordered.flatMap((area, i) => area && answer.parts[i].kind !== "proof-reason" ? [area.rect] : []);
+  if (blanks.some(blank => [...ink].some(mark => overlaps(blank, mark.rect)))) return [];
+  return printedRows([...ink].map(mark => mark.kind === "flow"
+    ? { ...mark, kind: "text", text: mark.tokens.map(tokenText).join(" "), align: "left" } : mark), blanks);
 }
 
 export function questionRows(regions: readonly Region[], face: Face, template?: string): string[] {
@@ -132,7 +162,7 @@ export function checkAnswerForms(items: readonly BookItem[], shapes: ShapeLibrar
 }
 
 export function printedAnswerProblem(item: BookItem, own: readonly Region[], shapes: ShapeLibrary, template?: string): { rows: string[]; problem: string } | null {
-  const rows = questionRows(own, item.face, template);
+  const rows = item.shape === PROOF_SHAPE ? proofRows(own, item.answer) : questionRows(own, item.face, template);
   const problem = problemOf(item, rows, shapeOf(shapes, item.shape), own);
   return problem ? { rows, problem } : null;
 }

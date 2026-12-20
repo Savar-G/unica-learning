@@ -1,3 +1,4 @@
+import { answerProblem, mixedAnswerProfile } from "../workbook-v2/checks/answer-form";
 import { isDiscriminantAnswer, SOLUTION_KINDS } from "../workbook-v2/discriminant";
 import {
   checkQuestionPackage,
@@ -13,7 +14,7 @@ import {
   type QuestionPackage,
   type WorkbookQuestionRef,
 } from "@/lib/question-package";
-import { BRACKET_SIGN, faceTokenText, tokenText, writtenFraction, type AnswerKind, type BookItem, type Face, type FaceToken } from "@/lib/workbook-v2/contract";
+import { BRACKET_SIGN, faceTokenText, tokenText, writtenFraction, type AnswerPartKind, type AnswerProfile, type BookItem, type Face, type FaceToken } from "@/lib/workbook-v2/contract";
 import type { Expr } from "@/lib/workbook-v2/themes/solver";
 import { FRACTION_STANDARD, upgradedFractionPackage } from "./fraction-copy";
 
@@ -39,7 +40,13 @@ function standardOf(shape: string): string {
   return "3.5";
 }
 
-export function answerKindOf(item: BookItem): AnswerKind {
+export function answerKindOf(item: BookItem): AnswerProfile {
+  const profile = mixedAnswerProfile(item.shape);
+  if (profile) {
+    const problem = answerProblem(item.answer, profile);
+    if (problem) throw new Error(`question ${item.id}: the answer ${problem}`);
+    return profile;
+  }
   if (isDiscriminantAnswer(item.answer.parts)) return "solution-kind";
   if (item.shape === "frac.add-guided" || item.shape === "frac.add-both-guided") return "fraction";
   const kinds = [...new Set(item.answer.parts.map((p) => p.kind))];
@@ -47,7 +54,7 @@ export function answerKindOf(item: BookItem): AnswerKind {
   return kinds[0];
 }
 
-function valueOf(value: string, kind: AnswerKind): AnswerValue {
+function valueOf(value: string, kind: AnswerPartKind): AnswerValue {
   if (kind === "place-name") return { type: "text", value };
   const written = value.includes("/") ? writtenFraction(value) : null;
   if (!written?.fraction) {
@@ -189,6 +196,8 @@ export function copiedPackage(item: BookItem, ref: WorkbookQuestionRef, level: n
   if (checked) return checked;
   const regions: AnswerRegion[] = item.answer.parts.map((p) => {
     if (p.kind === "solution-kind") return { id: regionId(p.name), kind: "choice", mark: "tick", label: null, choices: [...SOLUTION_KINDS], answer: p.value };
+    if (p.kind === "proof-reason") return { id: regionId(p.name), kind: "choice", mark: "tick", label: null,
+      choices: p.options?.map(option => option.label) ?? [], answer: p.options?.find(option => option.id === p.value)?.label ?? null };
     const unit = p.kind === "quantity" ? p.unit ?? null : null;
     const answer: AnswerValue = unit ? { type: "text", value: `${p.value} ${unit}` } : valueOf(p.value, p.kind);
     return { id: regionId(p.name), kind: "box", label: unit, answer };
