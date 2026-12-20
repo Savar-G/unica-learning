@@ -234,6 +234,8 @@ describe("every template", () => {
       expect(pages.flatMap((page) => placeProblems(page, TEMPLATES.get(page.template)!, items.filter((i) => i.id.startsWith(`${page.id}/`))))).toEqual([]);
       for (const page of pages) {
         const answers = page.regions.filter((r) => r.role === "answer");
+        expect(page.captures.filter(capture => capture.kind === "time-log").length, page.template)
+          .toBe(page.side === "front" ? 1 : 0);
         expect(answers.every((a) => a.ink.length === (isOpenTemplate(page.template) || a.response === "choice" ? 0 : 1)), page.template).toBe(true);
         if (isDivisionReviewTemplate(page.template)) {
           for (const area of answers.filter((a) => a.part === "remainder")) {

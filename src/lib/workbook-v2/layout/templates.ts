@@ -311,12 +311,12 @@ function graphTemplate(): PageTemplate<GraphPlace> {
   }) };
 }
 
-function practiceTemplate(id: string, kind: NonNullable<TokenPlace["practice"]>["kind"], pitch: number, count: number): PageTemplate<TokenPlace> {
+function practiceTemplate(id: string, kind: NonNullable<TokenPlace["practice"]>["kind"], pitch: number, count: number, answerCharacters = 16): PageTemplate<TokenPlace> {
   return {
-    id, faces: ["equation"], holds: { ...expressionHolds(16), "characters in a number": 68 },
+    id, faces: ["equation"], holds: { ...expressionHolds(answerCharacters), "characters in a number": 68 },
     sides: bothSides(count, (side, i) => {
       const y = LINE.top + i * pitch;
-      const base = expressionPlace(rect(liveLeft(side), y, LIVE, LINE.pitch), 16);
+      const base = expressionPlace(rect(liveLeft(side), y, LIVE, LINE.pitch), answerCharacters);
       return {
         ...base, slot: { ...base.slot, h: pitch },
         practice: { kind, rect: rect(base.question.x, y + LINE.pitch, LIVE - (base.question.x - base.slot.x), pitch - LINE.pitch) },
@@ -381,7 +381,7 @@ function fieldsTemplate(id: string, down: number): PageTemplate<FieldsPlace> {
   return { id, faces: ["fields"], holds, sides: bothSides(2 * down, place) };
 }
 
-function gridFieldsTemplate(id: string, rows: number, slots: number): PageTemplate<FieldsPlace> {
+function gridFieldsTemplate(id: string, rows: number, slots: number, graph = true): PageTemplate<FieldsPlace> {
   const pitch = slots === 1 ? 398 : 300;
   const answerWidth = 16 * PRINT_RULES.answer.perCharacter + PRINT_RULES.answer.extra;
   const place = (side: Side, i: number): FieldsPlace => {
@@ -400,7 +400,7 @@ function gridFieldsTemplate(id: string, rows: number, slots: number): PageTempla
       question: rect(left, y, LIVE - LABEL, promptHeight),
       prompt: rect(left, y + FIELDS.above, LIVE - LABEL, TEXT_HEIGHT), fields,
       rule: i > 0 ? rect(left, y, LIVE - LABEL, PRINTED_LINE.height) : null,
-      practice: { kind: "grid", rect: rect(left, y + promptHeight, LIVE - LABEL, pitch - promptHeight) },
+      ...(graph && { practice: { kind: "grid" as const, rect: rect(left, y + promptHeight, LIVE - LABEL, pitch - promptHeight) } }),
     };
   };
   return { id, faces: ["fields"], holds: {
@@ -527,14 +527,30 @@ const WITH_EXAMPLES = [
 const practiceGrids = practiceTemplate(GRID_PRACTICE, "grid", 202, 3);
 const practiceGraphFields = gridFieldsTemplate(GRID_FIELDS_PRACTICE, 2, 2);
 const practiceExtraFields = gridFieldsTemplate(GRID_EXTRA_FIELDS_PRACTICE, 3, 1);
+export const WRITTEN_FIELDS_TEMPLATE = "mixed-written-fields-1x2";
+const writtenFields = gridFieldsTemplate(WRITTEN_FIELDS_TEMPLATE, 4, 2, false);
+const mixedWrittenFields: PageTemplate<TokenPlace> = {
+  id: writtenFields.id, faces: ["equation", "fields"],
+  holds: { ...expressionHolds(16), ...writtenFields.holds, "characters in the prompt": 30 },
+  sides: bothSides(2, (side, i) => {
+    const fieldsVariant = writtenFields.sides[side].places[i];
+    const place = expressionPlace({ ...fieldsVariant.slot, h: LINE.pitch }, 16);
+    return { ...place, slot: fieldsVariant.slot, fieldsVariant };
+  }),
+};
+const compactPractice = [
+  practiceTemplate(GRID_PRACTICE + "-compact-answer", "grid", 202, 3, 11),
+  practiceTemplate(NUMBER_LINE_PRACTICE + "-compact-answer", "number-line", 120, 5, 11),
+  practiceTemplate(GEOMETRY_PRACTICE + "-compact-answer", "geometry", 202, 3, 11),
+];
 const practiceGeometry = practiceTemplate(GEOMETRY_PRACTICE, "geometry", 202, 3);
 const areaProofTemplate: PageTemplate<TokenPlace> = {
   id: AREA_PROOF_TEMPLATE, faces: ["fields", "equation"],
-  holds: { ...expressionHolds(16), "characters in a number": 68 },
+  holds: { ...expressionHolds(11), "characters in a number": 68 },
   sides: bothSides(2, (side, i) => {
-    const y = LINE.top + 280 * i;
-    const base = expressionPlace(rect(liveLeft(side), y, LIVE, LINE.pitch), 16);
-    return { ...base, slot: { ...base.slot, h: 280 } };
+    const y = LINE.top + 305 * i;
+    const base = expressionPlace(rect(liveLeft(side), y, LIVE, LINE.pitch), 11);
+    return { ...base, slot: { ...base.slot, h: 305 } };
   }),
 };
 const ALL: readonly PageTemplate[] = [
@@ -544,7 +560,10 @@ const ALL: readonly PageTemplate[] = [
   practiceTemplate(NUMBER_LINE_PRACTICE, "number-line", 120, 5),
   practiceGeometry, withExample(practiceGeometry, "example-" + GEOMETRY_PRACTICE),
   storiesTemplate(WIDE_ANSWER_STORY_TEMPLATE),
-  areaProofTemplate,
+  areaProofTemplate, mixedWrittenFields, ...compactPractice,
+  withExample({ ...algebraBracketTemplate(), faces: ["column"] }, "example-algebra-brackets-1x3"),
+  ...compactPractice.filter(template => !template.id.startsWith(NUMBER_LINE_PRACTICE))
+    .map(template => withExample(template, "example-" + template.id)),
   ...LEVEL_3_LAYOUTS.map((id) => openVariant(WITH_EXAMPLES.find((t) => t.id === id) ?? baseTemplate(id))),
 ];
 export const TEMPLATES: ReadonlyMap<string, PageTemplate> = new Map(ALL.map((t) => [t.id, deepFrozen(t)]));

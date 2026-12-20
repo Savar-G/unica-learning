@@ -103,12 +103,25 @@ export function v2MarkedParts(parts: readonly AnswerPart[], regions: readonly Re
   return { result, text };
 }
 
+function formFeedback(part: AnswerPart, note: NonNullable<RegionReading["note"]>): readonly string[] | undefined {
+  if (part.kind === "line-equation" && note === "slope-intercept") {
+    const form = part.value.includes("x") ? "*y* = *mx* + *b*" : "*y* = *b*";
+    return [`Your equation is right. Write it in the form ${form}.`];
+  }
+  if ((part.kind === "root-value" || part.kind === "quadratic-root-set") && (note === "simplify" || note === "rationalize")) {
+    const simpler = "Your answer is right. Write it in simplest form.";
+    return note === "rationalize" ? [simpler, "Make the denominator a whole number."] : [simpler];
+  }
+  return undefined;
+}
+
 export function readV2Region(region: V2MarkingRegion, reading: Record<string, unknown>, text: string | null, issue: ReadingIssue | null): RegionReading {
   const supported = reading.issue === null && reading.verdict == null && reading.reason == null;
   const written = text?.trim() ?? "";
   const selection = region.part.kind === "proof-reason" ? region.part.options?.find(option => option.label === written)?.id : written;
   const checked = supported && reading.state === "written" && selection !== undefined ? matchAnswer(selection, region.part) : null;
   const blank = supported && reading.state === "blank" && (text === "" || reading.text === null);
+  const feedback = checked?.result === "right" && checked.note ? formFeedback(region.part, checked.note) : undefined;
   return { regionId: region.id, text: blank ? "" : text, value: checked?.value ?? null, certainty: blank || checked ? "certain" : "uncertain",
-    result: blank ? "blank" : checked?.result ?? null, ...(!blank && checked?.note && { note: checked.note }), issue: blank || checked ? null : issue ?? "answer-form" };
+    result: blank ? "blank" : checked?.result ?? null, ...(!blank && checked?.note && { note: checked.note }), ...(feedback && { feedback }), issue: blank || checked ? null : issue ?? "answer-form" };
 }

@@ -87,8 +87,8 @@ export function placeProblem(template: PageTemplate, base: ItemPlace, face: Face
       return text && "text" in token && roleTextWidth(token.text, tokenRole(token.text)) > text.w;
     })) return "does not fit the space for the drawing question";
   }
-  if ("fields" in place && place.practice && face.kind === "fields" &&
-      roleTextWidth(face.prompt, PRINTED_ROLES.fieldsPrompt) > place.prompt.w) {
+  if ("fields" in place && (place.practice || "fieldsVariant" in base) && face.kind === "fields" &&
+      roleTextWidth(face.prompt, face.mathPrompt ? PRINTED_ROLES.expression : PRINTED_ROLES.fieldsPrompt) > place.prompt.w) {
     return "does not fit the space for the drawing prompt";
   }
   if (template.id === FULL_WIDTH_WIDE_ANSWER && face.kind === "equation" && "forms" in place) {

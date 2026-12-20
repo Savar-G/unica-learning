@@ -22,6 +22,7 @@ export function fractionPlaces(band: Rect, count: number, place: (slot: Rect, al
 
 export function placeForFace(place: ItemPlace, face: Face): ItemPlace {
   if (face.kind === "equation" && "forms" in place && place.linkedFact && face.tokens.length === 11) return place.linkedFact;
+  if (face.kind === "fields" && "forms" in place && place.fieldsVariant) return place.fieldsVariant;
   if (face.kind === "column" && "forms" in place && place.columnVariant) return place.columnVariant;
   return "forms" in place && place.longPrompt && needsLongPrompt(face) ? place.longPrompt : place;
 }

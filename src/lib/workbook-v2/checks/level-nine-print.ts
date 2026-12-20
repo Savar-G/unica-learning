@@ -115,6 +115,7 @@ function storySignature(item: BookItem): string | null {
 function teachingForm(item: BookItem): string {
   if (!isRecord(item.question)) return item.shape;
   const question = item.question;
+  if (item.shape === "inequality.whole-number-range" && question.mode !== "empty") return item.shape;
   const form = ["mode", "form", "target", "task"].flatMap(key =>
     typeof question[key] === "string" ? [[key, question[key]]] : []);
   return canonicalJson([item.shape, form]);
@@ -160,7 +161,9 @@ export function checkLevelNinePrint(plan: BookPlan, region: "CA" | "US"): BookFi
     if (page.side === "back") {
       const recallOf = page.page - (sheet === 1 || sheet === 10 ? 1 : 3);
       const earlier = itemsOn(recallOf);
-      if (earlier.length && items[0] && !earlier.some(item => sheet === 10 ? storySignature(item) && storySignature(items[0]) : teachingForm(item) === teachingForm(items[0]))) {
+      if (earlier.length && items[0] && !earlier.some(item => sheet === 10 ? storySignature(item) && storySignature(items[0]) :
+        teachingForm(item) === teachingForm(items[0]) || (page.page === 196 && item.answer.parts[0]?.value === "empty set" &&
+          items[0].answer.parts[0]?.kind === "whole-number-set" && items[0].answer.parts[0].value === "none"))) {
         report("R2-recall", `the first item must recall a form taught on page ${recallOf}`, "slot-1");
       }
       const current = itemsOn(page.page - 1);
@@ -169,10 +172,16 @@ export function checkLevelNinePrint(plan: BookPlan, region: "CA" | "US"): BookFi
       }
     }
     if (DRAWING_SHEETS.get(topic)?.includes(sheet) && kind !== "grid") report("R6-graph", "this sheet requires the box-only graph template");
-    if ([369, 370].includes(page.page) && (page.template !== AREA_PROOF_TEMPLATE ||
-        !items.some(item => item.shape === PROOF_SHAPE) ||
-        items.some(item => item.shape !== PROOF_SHAPE && (page.page !== 370 || item.number !== 1)))) {
-      report("R2-proof", "this face must have the Q10 proof expressions or equations and selectable reasons");
+    if ([369, 370, 372].includes(page.page)) {
+      const proof = items.find(item => item.shape === PROOF_SHAPE);
+      const writtenAreas = page.page === 372 ? 1 : 3;
+      if (page.template !== AREA_PROOF_TEMPLATE || !proof ||
+          proof.answer.parts.filter(part => part.kind === "proof-expression").length !== writtenAreas ||
+          proof.answer.parts.filter(part => part.kind === "proof-reason").length !== 1 ||
+          (page.page === 372 && proof.number !== 1) ||
+          items.some(item => item.shape !== PROOF_SHAPE && (page.page === 369 || page.page === 370 && item.number !== 1))) {
+        report("R2-proof", "the proof must use the assigned guided or recall boxes and a selectable reason");
+      }
     }
     if (LIST_PAGES.has(page.page) && !items.some(item => item.answer.parts.some(part => part.kind === "whole-number-set"))) {
       report("R7-list", "this face needs a comma-separated whole-number list");
@@ -202,7 +211,9 @@ export function checkLevelNinePrint(plan: BookPlan, region: "CA" | "US"): BookFi
           !`${page.instruction} ${printed}`.includes(LIST_DIRECTION)) {
         report("R7-list-direction", "tell the child to separate the whole numbers with commas", slot);
       }
-      if (topic === 17 && item.shape === "graph.read-line-parabola" && !/\b(?:greater|smaller|lesser)\s+x-coordinate\b/i.test(printed)) {
+      if (topic === 17 && (item.shape === "graph.read-line-parabola" ||
+          (item.shape === "parabola.crossings" && item.answer.parts.length === 1)) &&
+          !/\bgreater\s+x-coordinate\b/i.test(printed)) {
         report("R7-branch", "name the requested intersection when giving one ordered pair", slot);
       }
       const shape = SHAPES.get(item.shape);

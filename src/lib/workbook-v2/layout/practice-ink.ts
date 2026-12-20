@@ -47,7 +47,7 @@ function pairedNumberLine(rect: Rect, { face, answer }: PracticeItem): Ink[] | n
 }
 
 export function practiceKind(template: string) {
-  const kind = template.replace(/^example-/, "");
+  const kind = template.replace(/^example-/, "").replace(/-compact-answer$/, "");
   if (kind === GRID_PRACTICE || kind === GRID_FIELDS_PRACTICE || kind === GRID_EXTRA_FIELDS_PRACTICE) return "grid";
   if (kind === NUMBER_LINE_PRACTICE) return "number-line";
   return kind === GEOMETRY_PRACTICE ? "geometry" : null;
@@ -60,7 +60,9 @@ export function practiceInk(kind: NonNullable<ReturnType<typeof practiceKind>>, 
     return diagram && diagramInk(rect, diagram);
   }
   const line = lineGraphOf(item.shape ?? "", item.question);
-  const axes = item.shape === parabolaGrid.id ? parabolaGridAxes(item.question) : line && lineGraphAxes(line);
+  const axes = item.shape === "parabola.crossings" ? {
+    x: { min: -11, max: 11 }, y: { min: -11, max: 11 }, step: 1,
+  } : item.shape === parabolaGrid.id ? parabolaGridAxes(item.question) : line && lineGraphAxes(line);
   return [
     ...coordinateGridInk(rect, axes ?? PLACEMENT_AXES),
     { kind: "text", rect: { x: rect.x + 176, y: rect.y + 18, w: 200, h: 16 }, role: ROLE.graphPrompt,

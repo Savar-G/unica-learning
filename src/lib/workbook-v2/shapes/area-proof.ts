@@ -7,13 +7,13 @@ const BLANK = "□";
 type Question = { variant: number };
 type Limits = { variant: Range };
 
-const letters = ["abc", "xyz", "pqr", "uvw"] as const;
+const letters = ["abc", "abc", "pqr", "uvw"] as const;
 const reasons = [
   { id: "equal-areas", label: "They count the same area." },
   { id: "equal-perimeters", label: "They count the same perimeter." },
   { id: "equal-sides", label: "All three sides are equal." },
 ] as const;
-const first = "Four identical right triangles surround a square.";
+const first = "Four matching right triangles surround a square.";
 const reason = "Why does inner area plus the four areas equal outer area?";
 
 function optionsFor(variant: number) {
@@ -21,21 +21,27 @@ function optionsFor(variant: number) {
   return [...reasons.slice(first), ...reasons.slice(0, first)];
 }
 
+const squareLabels = ["Outer square area =", "Inner square area ="];
+const triangleLabel = "Total area of the four triangles =";
+const finish = "Expand and cancel.";
+
 function parts({ variant }: Question) {
   const [a, b, c] = letters[variant];
+  const guided = variant < 2;
+  const values = [
+    ...(guided ? [
+      { kind: "proof-expression" as const, value: `(${a}+${b})^2` },
+      { kind: "proof-expression" as const, value: `${c}^2` },
+    ] : []),
+    { kind: "proof-expression" as const, value: `2${a}${b}` },
+    { kind: "proof-reason" as const, value: reasons[0].id, options: optionsFor(variant) },
+    { kind: "proof-equation" as const, value: `${a}^2+${b}^2=${c}^2` },
+  ];
   return {
-    prompt: [
-      first,
-      `Each triangle has legs ${a} and ${b} and hypotenuse ${c}.`,
-      variant < 2 ? `Outer area: square of (${a} + ${b}). Inner area: square of ${c}.`
-        : `The outer side is ${a} + ${b}. The inner side is ${c}.`,
-    ],
-    labels: ["Total area of the four triangles =", reason, "Expand the outer area and cancel the triangle area."],
-    answer: { parts: [
-      { kind: "proof-expression", name: "blank-1", value: `2${a}${b}` },
-      { kind: "proof-reason", name: "blank-2", value: reasons[0].id, options: optionsFor(variant) },
-      { kind: "proof-equation", name: "blank-3", value: `${a}^2+${b}^2=${c}^2` },
-    ] } satisfies Answer,
+    prompt: [first, `The legs are ${a} and ${b}. The hypotenuse is ${c}.`,
+      `The outer side is ${a} + ${b}. The inner side is ${c}.`],
+    labels: [...(guided ? squareLabels : []), triangleLabel, reason, finish],
+    answer: { parts: values.map((part, i) => ({ name: `blank-${i + 1}`, ...part })) } satisfies Answer,
   };
 }
 
@@ -48,31 +54,38 @@ function face(question: Question): FieldsFace {
 }
 
 function solveAgain(rows: readonly string[]) {
-  const [setup, sides, squares, expression, why, choices, simplify, equation] = rows;
-  const match = /^Each triangle has legs ([a-z]) and ([a-z]) and hypotenuse ([a-z])\.$/.exec(sides);
+  const [setup, sides, squares, ...responseRows] = rows;
+  const match = /^The legs are ([a-z]) and ([a-z])\. The hypotenuse is ([a-z])\.$/.exec(sides);
   if (!match) return null;
   const [, a, b, c] = match;
-  const variant = letters.findIndex(group => group === a + b + c);
-  if (variant < 0 || rows.length !== 8 || setup !== first ||
-      squares !== (variant < 2 ? `Outer area: square of (${a} + ${b}). Inner area: square of ${c}.`
-        : `The outer side is ${a} + ${b}. The inner side is ${c}.`) ||
-      expression !== `Total area of the four triangles =${BLANK}` || why !== reason ||
-      simplify !== "Expand the outer area and cancel the triangle area." || equation !== BLANK) return null;
+  const variant = letters.findIndex((group, index) => group === a + b + c &&
+    responseRows.includes(JSON.stringify(optionsFor(index).map(option => option.label))));
+  if (variant < 0 || setup !== first || squares !== `The outer side is ${a} + ${b}. The inner side is ${c}.`) return null;
 
+  const guided = variant < 2;
   const options = optionsFor(variant);
-  if (choices !== JSON.stringify(options.map(option => option.label))) return null;
-  return { question: { variant }, answer: { parts: [
-    { kind: "proof-expression" as const, name: "blank-1", value: `${4 / 2}${a}${b}` },
-    { kind: "proof-reason" as const, name: "blank-2", value: "equal-areas", options },
-    { kind: "proof-equation" as const, name: "blank-3", value: `${a}^2+${b}^2=${c}^2` },
-  ] } };
+  const expectedRows = [
+    ...(guided ? squareLabels.map(label => label + BLANK) : []),
+    triangleLabel + BLANK, reason, JSON.stringify(options.map(option => option.label)), finish + BLANK,
+  ];
+  if (responseRows.length !== expectedRows.length || responseRows.some((row, i) => row !== expectedRows[i])) return null;
+  const values = [
+    ...(guided ? [
+      { kind: "proof-expression" as const, value: `(${a}+${b})^2` },
+      { kind: "proof-expression" as const, value: `${c}^2` },
+    ] : []),
+    { kind: "proof-expression" as const, value: `${4 / 2}${a}${b}` },
+    { kind: "proof-reason" as const, value: "equal-areas", options },
+    { kind: "proof-equation" as const, value: `${a}^2+${b}^2=${c}^2` },
+  ];
+  return { question: { variant }, answer: { parts: values.map((part, i) => ({ name: `blank-${i + 1}`, ...part })) } };
 }
 
 const count = ({ variant }: Limits) => variant.max - variant.min + 1;
 const at = (variant: number) => ({ question: { variant }, answer: parts({ variant }).answer });
 
 export const areaProof: Shape<Limits, Question> = {
-  id: PROOF_SHAPE, version: 1, answerKind: "proof-steps",
+  id: PROOF_SHAPE, version: 2, answerKind: "proof-steps",
   readLimits: raw => readLimitsThat(readLimitFields(raw, { variant: { min: 0, max: letters.length - 1 } }, {}), count),
   count,
   space: ({ variant }) => ({ count: count({ variant }), at: index => at(variant.min + index) }),
@@ -80,6 +93,7 @@ export const areaProof: Shape<Limits, Question> = {
   difficulty: ({ variant }) => variant < 2 ? 1 : 2,
   difficultyRange: ({ variant }) => ({ easiest: variant.min < 2 ? 1 : 2, hardest: variant.max < 2 ? 1 : 2 }),
   worstCase: ({ variant }) => at(variant.min),
+  forms: ({ variant }) => variant.min < 2 && variant.max >= 2 ? [at(variant.min), at(2)] : [at(variant.min)],
   contains: (question, limits) => {
     const parsed = wholeFields(question, ["variant"]);
     return parsed !== null && within(parsed.variant, limits.variant);

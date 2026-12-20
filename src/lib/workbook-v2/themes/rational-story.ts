@@ -3,7 +3,7 @@ import { decimalLiteral, evaluateExpression, expressionTokens, fractionLiteral, 
 import { isRecord } from "../shapes/shape";
 
 export interface RationalStory {
-  rational: { formula: string; operands: readonly string[]; answer: "fraction" | "decimal" };
+  rational: { formula: string; operands: readonly string[]; answer: "fraction" | "decimal" | "fraction-or-decimal" };
 }
 
 const LETTERS = "abcd";
@@ -27,7 +27,7 @@ export function readRationalStory(raw: unknown): RationalStory | null {
   if (!isRecord(raw) || Object.keys(raw).length !== 1 || !isRecord(raw.rational)) return null;
   const { formula, operands, answer } = raw.rational;
   if (Object.keys(raw.rational).length !== 3 || typeof formula !== "string" || !Array.isArray(operands)
-    || !operands.every(isRationalOperand) || (answer !== "fraction" && answer !== "decimal")) return null;
+    || !operands.every(isRationalOperand) || (answer !== "fraction" && answer !== "decimal" && answer !== "fraction-or-decimal")) return null;
   return rationalExpression(formula, operands) === null ? null : { rational: { formula, operands: [...operands], answer } };
 }
 
@@ -43,7 +43,7 @@ export function solveRationalStory({ rational: { formula, operands, answer } }: 
     lines.push(show(left) + " " + op + " " + show(right) + " = " + show(value));
   });
   const value = found && (answer === "decimal" ? terminatingDecimal(found) : simplestText(found));
-  if (value === null) return null;
+  if (value === null || answer === "fraction-or-decimal" && found && terminatingDecimal(found) === null) return null;
   const last = lines.at(-1)?.split(" = ")[1];
   if (last && last !== value) lines.push(last + " = " + value);
   return { value, lines };

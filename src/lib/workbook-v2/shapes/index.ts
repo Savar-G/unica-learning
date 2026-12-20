@@ -1,3 +1,9 @@
+import { chainedRange } from "./chained-range";
+import { squareAndRoots } from "./square-and-roots";
+import { fullLineEquation } from "./full-line-equation";
+import { parabolaCrossings } from "./parabola-crossings";
+import { orderRoots } from "./order-roots";
+import { wholeNumberRange } from "./whole-number-range";
 import { areaProof } from "./area-proof";
 import { fractionInverseEquation } from "./fraction-inverse-equation";
 import { decimalStack } from "./decimal-stack";
@@ -226,10 +232,16 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   combineRadicals,
   linearInequality,
   inequalityIntersection,
+  wholeNumberRange,
   solidDistance,
   solidRadicalDistance,
   rightTriangle,
   areaProof,
+  chainedRange,
+  squareAndRoots,
+  fullLineEquation,
+  parabolaCrossings,
+  orderRoots,
   specialTriangle,
   triangleDistance,
   quadraticFormula,

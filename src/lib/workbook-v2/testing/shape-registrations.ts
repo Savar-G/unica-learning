@@ -1,3 +1,9 @@
+import { chainedRangeFacts } from "./registrations/inequality-chained-range";
+import { squareAndRootsFacts } from "./registrations/root-square-and-roots";
+import { fullLineEquationFacts } from "./registrations/line-full-equation";
+import { parabolaCrossingsFacts } from "./registrations/parabola-crossings";
+import { orderRootsFacts } from "./registrations/root-order-mixed";
+import { wholeNumberRangeFacts } from "./registrations/inequality-whole-number-range";
 import { areaProofRegistration } from "./registrations/geometry-area-proof";
 import { fractionInverseEquationFacts } from "./registrations/eq-fraction-inverse";
 import { fracRewriteThreeRegistration } from "./registrations/frac-rewrite-three";
@@ -248,6 +254,7 @@ export const SHAPE_REGISTRATIONS: readonly ShapeRegistration[] = [
   combineRadicalsFacts,
   linearInequalityFacts,
   inequalityIntersectionFacts,
+  wholeNumberRangeFacts,
   solidDistanceFacts,
   solidRadicalDistanceFacts,
   rightTriangleFacts,
@@ -338,4 +345,9 @@ export const SHAPE_REGISTRATIONS: readonly ShapeRegistration[] = [
   fracRewriteThreeRegistration,
   decimalStackRegistration,
   areaProofRegistration,
+  chainedRangeFacts,
+  squareAndRootsFacts,
+  fullLineEquationFacts,
+  parabolaCrossingsFacts,
+  orderRootsFacts,
 ];

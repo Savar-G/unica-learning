@@ -101,7 +101,7 @@ function fractionStoryProblem(item: BookItem, flow: NonNullable<ReturnType<typeo
   const lines: string[] = [];
   const value = sumFromPrint(addends, lines);
   const key = item.answer.parts[0];
-  if (value !== key?.value || key.fractionQuantity !== true || key.decimalQuantity !== undefined) return "the exact sum read from the printed story disagrees with the fractional quantity key";
+  if (value !== key?.value || key.fractionQuantity !== true || key.decimalQuantity !== undefined || key.decimalEquivalent !== undefined) return "the exact sum read from the printed story disagrees with the fractional quantity key";
   return workedProblem(item, lines);
 }
 
@@ -127,7 +127,8 @@ function rationalStoryProblem(item: BookItem, flow: NonNullable<ReturnType<typeo
   const simplest = exact && simplestOf(exact);
   const value = exact && (answer === "decimal" ? exactDecimal(exact) : simplest);
   const [part] = item.answer.parts;
-  if (value === null || value !== part?.value || (part.fractionQuantity === true) !== (answer === "fraction") ||
+  if (value === null || value !== part?.value || (part.fractionQuantity === true) !== (answer !== "decimal") ||
+      (part.decimalEquivalent === true) !== (answer === "fraction-or-decimal") ||
       (part.decimalQuantity === true) !== (answer === "decimal")) return "the exact answer read from the rational story disagrees with the quantity key";
   if (simplest !== value) lines.push(simplest + " = " + value);
   return workedProblem(item, lines);
@@ -151,6 +152,7 @@ export function storyAnswerProblem(item: BookItem, regions: readonly Region[]): 
     return slots.length === 0 ? fractionStoryProblem(item, flow, solver.fractionSum) : "a fixed fractional story has unexpected slots";
   }
   if (part?.fractionQuantity !== undefined) return "a whole-number story must not set fractionQuantity";
+  if (part?.decimalEquivalent !== undefined) return "a whole-number story must not set decimalEquivalent";
   if (part?.decimalQuantity !== undefined) return "a whole-number story must not set decimalQuantity";
   const printed = flow.tokens.map(tokenText).join(" ").match(/\d+/g) ?? [];
   const held = slots.map((s) => String(s.value));

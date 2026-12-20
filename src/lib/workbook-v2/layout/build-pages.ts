@@ -155,7 +155,8 @@ function fieldsRegions(make: MakeRegion, place: FieldsPlace, { face }: LaidOut):
   return [
     make("question", place.question, [
       ...(place.rule ? [fill(place.rule)] : []),
-      text(place.prompt, face.prompt, ROLE.fieldsPrompt, "left"),
+      face.mathPrompt ? { kind: "flow", rect: place.prompt, role: ROLE.expression, tokens: face.mathPrompt } :
+        text(place.prompt, face.prompt, ROLE.fieldsPrompt, "left"),
       ...rows.map(({ row, label }) => text(label, row.label, ROLE.fieldsLabel, "right")),
     ]),
     ...rows.flatMap(({ row, area }) => areaRegions(make, area, row.blank)),

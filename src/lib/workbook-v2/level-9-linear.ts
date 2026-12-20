@@ -93,6 +93,7 @@ export function readLevel9Line(raw: string): { value: string; standard: boolean 
 
 export function wholeNumberSet(raw: string): { value: string; unique: boolean } | null {
   if (raw.length > 120) return null;
+  if (/^none$/i.test(raw.trim())) return { value: "none", unique: true };
   const items = raw.trim().split(/\s*,\s*/);
   if (items.length > 20 || !items.every(item => /^\d{1,9}$/.test(item))) return null;
   const values = items.map(Number).sort((a, b) => a - b);

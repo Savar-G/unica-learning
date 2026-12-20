@@ -2,7 +2,7 @@ import { AREA_PROOF_TEMPLATE, PROOF_SHAPE, type Answer } from "../../contract";
 import { TEMPLATES } from "../../layout/templates";
 import { rangeLimit, type ShapeRegistration } from "../shape-registration";
 
-const variants = ["abc", "xyz", "pqr", "uvw"];
+const variants = ["abc", "abc", "pqr", "uvw"];
 const reasons = [
   { id: "equal-areas", label: "They count the same area." },
   { id: "equal-perimeters", label: "They count the same perimeter." },
@@ -13,29 +13,33 @@ const rowsFor = (variant: number) => {
   const offset = variant % 3;
   const options = [...reasons.slice(offset), ...reasons.slice(0, offset)];
   return [
-    "Four identical right triangles surround a square.",
-    `Each triangle has legs ${a} and ${b} and hypotenuse ${c}.`,
-    variant < 2 ? `Outer area: square of (${a} + ${b}). Inner area: square of ${c}.`
-      : `The outer side is ${a} + ${b}. The inner side is ${c}.`,
+    "Four matching right triangles surround a square.",
+    `The legs are ${a} and ${b}. The hypotenuse is ${c}.`,
+    `The outer side is ${a} + ${b}. The inner side is ${c}.`,
+    ...(variant < 2 ? ["Outer square area =□", "Inner square area =□"] : []),
     "Total area of the four triangles =□",
     "Why does inner area plus the four areas equal outer area?",
     JSON.stringify(options.map(option => option.label)),
-    "Expand the outer area and cancel the triangle area.",
-    "□",
+    "Expand and cancel.□",
   ];
 };
 const entries = variants.map(([a, b, c], variant) => {
   const offset = variant % 3;
   const options = [...reasons.slice(offset), ...reasons.slice(0, offset)];
   const area = `2${a}${b}`, relation = `${a}^2+${b}^2=${c}^2`;
-  const answer: Answer = { parts: [
-    { name: "blank-1", kind: "proof-expression", value: area },
-    { name: "blank-2", kind: "proof-reason", value: "equal-areas", options },
-    { name: "blank-3", kind: "proof-equation", value: relation },
-  ] };
+  const parts = [
+    ...(variant < 2 ? [
+      { kind: "proof-expression" as const, value: `(${a}+${b})^2` },
+      { kind: "proof-expression" as const, value: `${c}^2` },
+    ] : []),
+    { kind: "proof-expression" as const, value: area },
+    { kind: "proof-reason" as const, value: "equal-areas", options },
+    { kind: "proof-equation" as const, value: relation },
+  ];
+  const answer: Answer = { parts: parts.map((part, i) => ({ ...part, name: `blank-${i + 1}` })) };
   return { features: { variant }, widths: { answer: relation.length }, answer, steps: [
     { text: "Use the area of four triangles and the inner square.", marks: [] },
-    { text: `${area}, They count the same area., ${relation}`, marks: [] },
+    { text: parts.map(part => part.kind === "proof-reason" ? "They count the same area." : part.value).join(", "), marks: [] },
   ] };
 });
 const range = (min: number, max = min) => ({ variant: { min, max } });

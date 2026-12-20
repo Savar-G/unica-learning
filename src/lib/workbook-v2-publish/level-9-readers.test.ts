@@ -57,14 +57,29 @@ describe("Level 9 exact roots and quadratic solutions", () => {
     const box = { x: 0, y: 0, width: 1, height: 1 };
     const region = { kind: "v2-answer" as const, id: "answer", box, printedReach: box, part: part("root-value", "sqrt(2)/2") };
     const read = (text: string) => readV2Region(region, { issue: null, state: "written" }, text, null);
-    expect(read("1/√2")).toMatchObject({ result: "right", note: "rationalize" });
-    expect(read("√8/4")).toMatchObject({ result: "right", note: "simplify" });
+    expect(read("1/√2")).toMatchObject({ result: "right", note: "rationalize", feedback: [
+      "Your answer is right. Write it in simplest form.", "Make the denominator a whole number.",
+    ] });
+    expect(read("√8/4")).toMatchObject({ result: "right", note: "simplify", feedback: [
+      "Your answer is right. Write it in simplest form.",
+    ] });
     expect(read("1/√3")).toMatchObject({ result: "wrong" });
     expect(read("1/√3")).not.toHaveProperty("note");
   });
 });
 
 describe("Level 9 ranges, lines, coordinates and discrete responses", () => {
+  it.each([
+    ["y=2x+1", "2x=y-1", "Your equation is right. Write it in the form *y* = *mx* + *b*."],
+    ["y=3", "2y=6", "Your equation is right. Write it in the form *y* = *b*."],
+  ])("passes feedback for a rearranged equivalent of %s", (key, input, message) => {
+    const box = { x: 0, y: 0, width: 1, height: 1 };
+    const region = { kind: "v2-answer" as const, id: "answer", box, printedReach: box, part: part("line-equation", key) };
+    expect(readV2Region(region, { issue: null, state: "written" }, input, null)).toMatchObject({
+      result: "right", feedback: [message],
+    });
+  });
+
   it.each([
     ["exact-range", "x>=1/2", "2/4 ≤ x", "right"],
     ["exact-range", "1/4<x<=3/2", "3/2 ≥ x > 1/4", "right"],
@@ -93,6 +108,10 @@ describe("Level 9 ranges, lines, coordinates and discrete responses", () => {
     ["ordered-coordinates", "(1/2, -3)", "(0.5, -3)", "right"],
     ["ordered-coordinates", "(1/2, -3)", "(-3, 1/2)", "wrong"],
     ["ordered-coordinates", "(1/2, -3)", "y=-3, x=1/2", null],
+    ["whole-number-set", "none", "None", "right"],
+    ["whole-number-set", "none", "0", "wrong"],
+    ["whole-number-set", "0, 1, 2", "none", "wrong"],
+    ["whole-number-set", "none", "empty set", null],
     ["whole-number-set", "2, 3, 4", "4, 2, 3", "right"],
     ["whole-number-set", "2, 3, 4", "4, 3, 2", "right"],
     ["whole-number-set", "2, 3, 4", "2, 3, 3, 4", "wrong"],
@@ -109,6 +128,18 @@ describe("Level 9 ranges, lines, coordinates and discrete responses", () => {
     expect(found?.result ?? null).toBe(result);
     expect(found?.note).toBe(note);
   });
+});
+
+it.each(["hours", "minutes"])("accepts exact mixed, improper and decimal quantities in %s", unit => {
+  const key = { ...part("quantity", "4 1/2"), unit, fractionQuantity: true, decimalEquivalent: true } as const;
+  expect(answerPartProblem(key, "quantity")).toBeNull();
+  for (const text of ["4 1/2", "9/2", "4.5", `4.5 ${unit}`]) {
+    expect(matchAnswer(text, key)).toMatchObject({ result: "right" });
+  }
+  expect(matchAnswer("4.05", key)).toEqual({ value: "4.05", result: "wrong" });
+  const { decimalEquivalent, ...fractionOnly } = key;
+  expect(decimalEquivalent).toBe(true);
+  expect(matchAnswer("4.5", fractionOnly)).toBeNull();
 });
 
 it("admits and reads distinct numbered root and decimal boxes in order after replay", () => {

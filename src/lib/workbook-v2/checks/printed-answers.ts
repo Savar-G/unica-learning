@@ -1,3 +1,4 @@
+import { proofDiagram } from "../layout/area-proof";
 import { isWorkingMath, WORKING_MIXED, PROOF_SHAPE } from "../contract";
 import { answerLine, isWorkedLinearEquation, isWorkedPolynomial, tokenText, type Answer, type BookItem, type Face, type Ink, type PageModel, type Rect, type Region } from "../contract";
 import { GUIDED_FRACTION_TEMPLATE } from "../layout/guided-fraction";
@@ -51,7 +52,12 @@ function proofRows(regions: readonly Region[], answer: Answer): string[] {
   if (ordered.some((area, i) => !area || !inside(area.rect, question.rect) ||
     (i > 0 && (!ordered[i - 1] || !isBefore(ordered[i - 1]!.rect, area.rect))))) return [];
 
-  const ink = new Set(question.ink);
+  const sides = question.ink.find(mark => mark.kind === "text" && mark.text.startsWith("The legs are "));
+  const diagram = sides?.kind === "text" ? proofDiagram(question.rect, sides.text) : null;
+  if (!diagram) return [];
+  const diagramMarks = question.ink.filter(mark => inside(mark.rect, diagram.rect));
+  if (canonicalJson(diagramMarks) !== canonicalJson(diagram.ink)) return [];
+  const ink = new Set(question.ink.filter(mark => !inside(mark.rect, diagram.rect)));
   for (const [i, part] of answer.parts.entries()) {
     if (part.kind !== "proof-reason") continue;
     const rect = ordered[i]!.rect;
@@ -69,6 +75,20 @@ function proofRows(regions: readonly Region[], answer: Answer): string[] {
   }
   const blanks = ordered.flatMap((area, i) => area && answer.parts[i].kind !== "proof-reason" ? [area.rect] : []);
   if (blanks.some(blank => [...ink].some(mark => overlaps(blank, mark.rect)))) return [];
+  if (answer.parts.length === 5) {
+    for (const blank of blanks.splice(0, 2)) {
+      const caption = [...ink].find(mark => mark.kind === "text" && mark.rect.x === blank.x &&
+        Math.abs(bottom(mark.rect) - blank.y + 10) <= EPSILON);
+      if (caption?.kind !== "text") return [];
+      ink.delete(caption);
+      ink.add({ ...caption, text: caption.text + BLANK, rect: { ...caption.rect, y: blank.y } });
+    }
+    const areaCaptions = [...ink].filter(mark => mark.kind === "text" && mark.rect.y === ordered[0]!.rect.y);
+    if (areaCaptions.length !== 2) return [];
+    areaCaptions.forEach(mark => ink.delete(mark));
+    const rows = printedRows([...ink], blanks);
+    return [...rows.slice(0, 3), ...areaCaptions.map(mark => mark.kind === "text" ? mark.text : ""), ...rows.slice(3)];
+  }
   return printedRows([...ink].map(mark => mark.kind === "flow"
     ? { ...mark, kind: "text", text: mark.tokens.map(tokenText).join(" "), align: "left" } : mark), blanks);
 }
@@ -86,6 +106,10 @@ export function questionRows(regions: readonly Region[], face: Face, template?: 
       : [];
   }
   const blanks = regions.filter((r) => r.role === "answer" && r.rect.y < bottom(rect) - EPSILON && bottom(r.rect) > rect.y + EPSILON).map((r) => r.rect);
+  if (face.kind === "fields" && face.mathPrompt) {
+    return printedRows(ink.map(mark => mark.kind === "flow"
+      ? { ...mark, kind: "text", text: mark.tokens.map(tokenText).join(" "), align: "left" } : mark), blanks);
+  }
   if (face.kind === "fields" && ink[0]?.kind === "flow") {
     const [flow, ...captions] = ink;
     const leftToRight = [...blanks].sort((a, b) => a.x - b.x);

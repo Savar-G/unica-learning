@@ -63,6 +63,18 @@ function workingProblem({ steps, answer, rows, kind, working }: WorkedQuestion, 
   const decimalStack = kind === "column" && working === "fractions" && answer.parts[0]?.kind === "decimal";
   if (kind === "column" && working !== "columns" && working !== "algebra-columns" && !decimalStack) return "a column stack must be worked in columns";
   if (kind === "bracket" && working === "columns") return "a bracket is not worked in columns";
+  if (working === "chained-range") return steps.length === 2 && steps.every(step => step.marks.length === 0)
+    ? null : "remove the constant from all three expressions in the inequality";
+  if (working === "square-and-roots") return steps.length === 3 && steps.every(step => step.marks.length === 0)
+    ? null : "show both squares before writing the two roots";
+  if (working === "full-line-equation") return steps.length === 2 && steps.every(step => step.marks.length === 0)
+    ? null : "find the intercept or explain why both x-coordinates match before writing the equation";
+  if (working === "parabola-crossings") return steps.length === 2 && steps.every(step => step.marks.length === 0)
+    ? null : "show the reduced crossing equation before the coordinates";
+  if (working === "order-roots") return steps.length === 2 && steps.every(step => step.marks.length === 0)
+    ? null : "compare the squares before listing the roots and decimals";
+  if (working === "whole-number-range") return steps.length === 2 && steps.every(step => step.marks.length === 0)
+    ? null : "show how to check both bounds before listing the whole numbers";
   if (working === "area-proof") return steps.length === 2 && steps.every(step => step.marks.length === 0)
     ? null : "show the area comparison and the completed answers";
   if (working === "log-domain") {
@@ -217,7 +229,7 @@ export function stepProblems(question: WorkedQuestion): StepProblem[] {
     const problem = /[a-z]/.test(text) ? identityStepProblem(text) : fractionStepProblem(text, true);
     if (problem) tell("steps-true", `the step "${text}" must be a true equality`);
   }
-  const read = exact || question.working === "area-proof" || directedAlgebra || question.working === "story-system" || question.working === "system-elimination" || surdWorking || question.working === "collect-terms" || question.working === "rationalize" || question.working === "place-name" || question.working === "common-base" || question.working === "log-domain" || question.working === "log-power" ? [] : before.map(({ text }) => parseStep(text));
+  const read = exact || (["area-proof", "whole-number-range", "order-roots", "parabola-crossings", "full-line-equation", "square-and-roots", "chained-range"].includes(question.working)) || directedAlgebra || question.working === "story-system" || question.working === "system-elimination" || surdWorking || question.working === "collect-terms" || question.working === "rationalize" || question.working === "place-name" || question.working === "common-base" || question.working === "log-domain" || question.working === "log-power" ? [] : before.map(({ text }) => parseStep(text));
   if (exact) {
     for (const { text } of before) {
       const equation = substitutesSolution ? text.replace(/(\d+)?x/g, (_, coefficient?: string) =>

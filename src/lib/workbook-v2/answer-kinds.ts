@@ -1,3 +1,4 @@
+import { terminatingDecimal } from "./shapes/rational-expression";
 import { readLevel9Quadratic, readLevel9Root } from "./level-9-roots";
 import { level9Range, readLevel9Line, wholeNumberSet } from "./level-9-linear";
 import { matchProofEquation, matchProofExpression, validProofEquation, validProofOptions, validProofReason } from "./proof-answers";
@@ -209,7 +210,12 @@ function matchQuantity(text: string, part: AnswerPart): Matched | null {
   const bare = unit && trimmed.toLowerCase().endsWith(unit.toLowerCase())
     ? trimmed.slice(0, -unit.length)
     : trimmed;
-  return part.decimalQuantity ? exactly(decimalValue(bare.trim()), part) : matchSimplest(bare, part.value);
+  if (part.decimalQuantity) return exactly(decimalValue(bare.trim()), part);
+  const fraction = matchSimplest(bare, part.value);
+  if (fraction || !part.decimalEquivalent) return fraction;
+  const actual = decimalValue(bare.trim());
+  const expected = writtenFraction(part.value);
+  return actual !== null && expected ? { value: actual, right: actual === terminatingDecimal(expected.value) } : null;
 }
 
 const solutionKind = (text: string): string | null => SOLUTION_KINDS.find(label => label === text.trim()) ?? null;
@@ -230,7 +236,15 @@ export const ANSWER_RULES = {
   },
   quantity: {
     isValue: (v) => WHOLE.test(v), name: "whole-number", unit: true, region: "box", reading: "text",
-    acceptedForms: (part) => [part.value, `${part.value} ${part.unit}`],
+    acceptedForms(part) {
+      const forms = [part.value, `${part.value} ${part.unit}`];
+      const fraction = part.decimalEquivalent ? writtenFraction(part.value) : null;
+      if (!fraction) return forms;
+      const decimal = terminatingDecimal(fraction.value);
+      const { top, bottom } = fraction.value;
+      const equivalents = [...new Set([bottom > 1 ? `${top}/${bottom}` : part.value, decimal].filter((value): value is string => value !== null && value !== part.value))];
+      return [...forms, ...equivalents.flatMap(value => [value, `${value} ${part.unit}`])];
+    },
     match: matchQuantity,
   },
   fraction: {
@@ -374,8 +388,10 @@ export function canonicalPartOrder(names: readonly string[]): boolean {
 export function answerPartProblem(part: unknown, kind: AnswerPartKind): string | null {
   if (!part || typeof part !== "object") return "has a part that is not a name, a kind and a value";
   const keys = Object.keys(part).sort().join();
-  const { name, kind: partKind, value, unit, fractionQuantity, decimalQuantity, options } = part as Partial<AnswerPart>;
-  const fractional = kind === "quantity" && fractionQuantity === true && keys === "fractionQuantity,kind,name,unit,value";
+  const { name, kind: partKind, value, unit, fractionQuantity, decimalQuantity, decimalEquivalent, options } = part as Partial<AnswerPart>;
+  const fractional = kind === "quantity" && fractionQuantity === true &&
+    (keys === "fractionQuantity,kind,name,unit,value" ||
+      (decimalEquivalent === true && keys === "decimalEquivalent,fractionQuantity,kind,name,unit,value"));
   const decimal = kind === "quantity" && decimalQuantity === true && keys === "decimalQuantity,kind,name,unit,value";
   const proofReason = kind === "proof-reason" && keys === "kind,name,options,value" &&
     typeof value === "string" && validProofOptions(options, value);

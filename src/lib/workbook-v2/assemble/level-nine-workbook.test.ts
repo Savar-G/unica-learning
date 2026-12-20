@@ -87,7 +87,7 @@ describe("Level 9 fixed model assembly", () => {
     const page = plan.pages[0];
     expect(printedAnswerChecker(plan.pages, SHAPES)(item)).toBeNull();
     expect(page.regions.filter(region => region.role === "answer" && region.item === item.id).map(region => region.part))
-      .toEqual(["blank-1", "blank-2", "blank-3"]);
+      .toEqual(["blank-1", "blank-2", "blank-3", "blank-4", "blank-5"]);
     const questionRegion = page.regions.find(region => region.item === item.id && region.role === "question")!;
     const choiceBox = questionRegion.ink.findIndex(mark => mark.kind === "outline");
     const choice = page.regions.find(region => region.item === item.id && region.response === "choice" && region.role === "answer")!;

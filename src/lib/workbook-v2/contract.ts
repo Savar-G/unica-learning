@@ -27,12 +27,14 @@ export interface AnswerPart {
   name: string; kind: AnswerPartKind; value: string; unit?: string;
   options?: readonly ChoiceOption[];
   fractionQuantity?: true;
+  decimalEquivalent?: true;
   decimalQuantity?: true;
 }
 export interface Answer { parts: AnswerPart[] }
 
 const partValue = (part: AnswerPart): string => part.kind === "quantity" ? `${part.value} ${part.unit ?? ""}`
-  : part.kind === "proof-reason" ? part.options?.find(option => option.id === part.value)?.label ?? part.value : part.value;
+  : part.kind === "proof-reason" ? part.options?.find(option => option.id === part.value)?.label ?? part.value :
+    part.kind === "square-and-roots" ? part.value.replace(/, ±(\d+)$/, ", -$1, $1") : part.value;
 export const answerLine = ({ parts }: Answer): string => parts.map((p, i) => (i === 0 ? partValue(p) : p.name === "remainder" ? ` R${p.value}` : `, ${partValue(p)}`)).join("");
 
 export { exactAmount, exactNumber, greatestCommonDivisor, writtenFraction, type WrittenFraction } from "./written-numbers";
@@ -54,6 +56,7 @@ export const BRACKET_SIGN = ")";
 export interface FieldsFace {
   kind: "fields"; prompt: string; rows: { label: string; blank: string }[];
   systemGuide?: readonly (readonly string[])[];
+  mathPrompt?: FlowToken[];
 }
 export interface BarModelFigure { kind: "bar-model"; parts: string[]; totalLabel: string }
 export type FigureData = BarModelFigure;

@@ -152,14 +152,17 @@ function sequencePrint(tokens: readonly FaceToken[], areas: ReadonlyMap<string, 
   return isBelow ? [...terms, line(reach.x, question.y, reach.w)] : terms;
 }
 
-function fieldsPrint({ prompt, rows }: FieldsFace, areas: ReadonlyMap<string, Area>, question: Rect, isBelow: boolean): Print[] {
+function fieldsPrint({ prompt, rows, mathPrompt }: FieldsFace, areas: ReadonlyMap<string, Area>, question: Rect, isBelow: boolean): Print[] {
   const first = areas.get(rows[0]?.blank ?? "");
   if (!first) return [];
   const labels = rows.flatMap(({ label, blank }): Print[] => {
     const area = areas.get(blank);
     return area ? [beside(label, ROLE.fieldsLabel, question.x, area.reach.x - question.x, area.answer, "right")] : [];
   });
-  return [...(isBelow ? [line(question.x, question.y, question.w)] : []), text(prompt, ROLE.fieldsPrompt, question.x, first.reach.y - TEXT_HEIGHT, question.w, TEXT_HEIGHT, "left"), ...labels];
+  const printedPrompt = text(prompt, mathPrompt ? ROLE.expression : ROLE.fieldsPrompt, question.x,
+    first.reach.y - TEXT_HEIGHT, question.w, TEXT_HEIGHT, "left");
+  return [...(isBelow ? [line(question.x, question.y, question.w)] : []),
+    mathPrompt ? { ...printedPrompt, flow: mathPrompt } : printedPrompt, ...labels];
 }
 
 const FIGURE = PRINT_RULES.figure;
@@ -225,7 +228,7 @@ function facePrint(face: Face, question: Region, areas: ReadonlyMap<string, Area
   return sequencePrint(face.tokens, areas, question.rect, isBelow);
 }
 
-const sameTokens = (a: readonly FlowToken[], b: readonly FlowToken[]): boolean => JSON.stringify(a.map((t) => [t.kind, t.pieces])) === JSON.stringify(b.map((t) => [t.kind, t.pieces]));
+const sameTokens = (a: readonly FlowToken[], b: readonly FlowToken[]): boolean => canonicalJson(a.map(t => [t.kind, t.pieces, t.notation ?? null])) === canonicalJson(b.map(t => [t.kind, t.pieces, t.notation ?? null]));
 const isFlow = (wanted: readonly FlowToken[], role: TypeRoleName | undefined, ink: Ink): boolean => ink.kind === "flow" && ink.role === role && sameTokens(wanted, ink.tokens);
 
 const isPrint = ({ text: wanted, role, rect, align, outline, flow, notation }: Print, ink: Ink): boolean => {

@@ -77,6 +77,24 @@ describe("fixed rational stories", () => {
     }
   });
 
+  it("prints a mixed quantity and admits the equivalent exact decimal when requested", () => {
+    const draft = structuredClone(snapshot);
+    draft.questions[2].solver.rational.answer = "fraction-or-decimal";
+    draft.questions[2].solver.rational.operands = ["12", "1/4", "2"];
+    const plan = planBook({ snapshot: draft, book: practice });
+    if (!plan.ok) throw new Error(plan.problems.join("\n"));
+    const mixed = plan.items.filter(item => item.answer.parts[0].decimalEquivalent);
+    expect(mixed).toHaveLength(2);
+    for (const item of mixed) {
+      const regions = plan.pages.find(page => page.side === item.side)!.regions.filter(region => region.item === item.id);
+      const [part] = item.answer.parts;
+      expect(part).toMatchObject({ value: "4 1/2", unit: "litres", fractionQuantity: true, decimalEquivalent: true });
+      expect(storyAnswerProblem(item, regions)).toBeNull();
+      for (const answer of ["4 1/2", "9/2", "4.5"]) expect(matchAnswer(answer, part)?.result).toBe("right");
+      expect(matchAnswer("4.05", part)?.result).toBe("wrong");
+    }
+  });
+
   it("rejects a missing operand or a nonterminating decimal key during admission", () => {
     const draft = structuredClone(snapshot);
     draft.questions[0].phrasings[0].tokens.splice(2, 1);
