@@ -173,6 +173,17 @@ it("compares mathematically equivalent answers, including the Solution", () => {
   expect(levelSevenPrintProblems([{ ...practice, front }])).toEqual([]);
 });
 
+it("distinguishes 1 3/11 from 13/11 and matches it with 14/11", () => {
+  const practice = sheet(["10/11 + 7/11 - 3/11"]);
+  practice.front.rows[0].shape = SHAPES.get("frac.expression")!;
+  const front = { ...practice.front, authoredExample: { equation: "9/11 + 10/11 - 6/11 = 13/11", explanation: "Follow the signs." } };
+  expect(levelSevenPrintProblems([{ ...practice, front }])).toEqual([]);
+  front.authoredExample.equation = "9/11 + 10/11 - 5/11 = 14/11";
+  expect(levelSevenPrintProblems([{ ...practice, front }])).toEqual([
+    expect.stringContaining("Solution and question 1: duplicate-answer"),
+  ]);
+});
+
 it("rejects four consecutive integer answers across the Solution and practice", () => {
   const practice = sheet(["10 - 7", "11 - 7", "12 - 7"]);
   practice.front.rows[0].shape = SHAPES.get("int.expression")!;

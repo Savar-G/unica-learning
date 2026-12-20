@@ -1,4 +1,4 @@
-import { valueOf } from "../shapes/fraction-read";
+import { improperOf, valueOf } from "../shapes/fraction-read";
 
 export type PrintedPinRule = "one-number-change" | "answer-equals-given" | "story-answer-realism";
 
@@ -18,7 +18,7 @@ interface Finding {
   detail: string;
 }
 
-const givenPattern = /(?<![\d.^])(?:\d+ +\d+ *\/ *\d+|\d+ *\/ *\d+|\d+(?:\.\d+)?)(?![\d.]|st\b|nd\b|rd\b|th\b)/g;
+const givenPattern = /(?<![\d.^])(?:\d+ +\d+ *\/ *\d+|\d+ *\/ *\d+|\d+(?:\.\d+)?|\.\d+)(?![\d.]|st\b|nd\b|rd\b|th\b)/g;
 
 function promptText(text: string): string {
   return text.replace(/[−–]/g, "-").replace(/[⁄∕]/g, "/").replace(/²/g, "^2").replace(/³/g, "^3")
@@ -28,11 +28,16 @@ function promptText(text: string): string {
     .replace(/\s+/g, " ").trim();
 }
 
+export function printedNumericAnswer(value: string) {
+  const math = promptText(value).replace(/ *\/ */g, "/").replace(/^\+\s*(?=\d)/, "");
+  return valueOf(math.replace(/^\.(?=\d)/, "0.").replace(/^-\s*\.(?=\d)/, "-0."));
+}
+
 function literalKey(text: string): string | undefined {
-  const literal = /^\(?\s*[+-]?\s*(?:\d+ \d+\/\d+|\d+\/\d+|\d+(?:\.\d+)?)\s*\)?$/.exec(text);
+  const literal = /^\(?\s*[+-]?\s*(?:\d+ \d+\/\d+|\d+\/\d+|\d+(?:\.\d+)?|\.\d+)\s*\)?$/.exec(text);
   if (!literal) return undefined;
-  const value = valueOf(text.replace(/[()]/g, "").trim().replace(/^([+-])\s+/, "$1"));
-  return value ? `${value.top}/${value.bottom}` : undefined;
+  const value = printedNumericAnswer(text.replace(/[()]/g, ""));
+  return value ? improperOf(value) : undefined;
 }
 
 function describe(text: string) {
@@ -64,7 +69,7 @@ export function writtenMeasurementUnit(story: string): string | undefined {
 
 export function storyAnswerDenominator(answer: string, unit: string | undefined): number | undefined {
   if (!unit || !PHYSICAL_UNIT.test(unit)) return;
-  const value = valueOf(promptText(answer));
+  const value = printedNumericAnswer(answer);
   const bottom = Number(value?.bottom);
   return FLAGGED_MEASUREMENT_DENOMINATORS.has(bottom) ? bottom : undefined;
 }
@@ -193,7 +198,7 @@ export function printedPinFindings(rows: readonly PrintedPinRow[], inverseByDesi
       if (bottom) findings.push({
         rule: "story-answer-realism", rows: [a.row.id], detail: `${answer.value} ${answer.unit} uses /${bottom}`,
       });
-      const key = operandKey(promptText(answer.value));
+      const key = operandKey(promptText(answer.value).replace(/ *\/ */g, "/"));
       if (!key) continue;
       const operand = finalOperands(answer.prompt ?? a.row.operation ?? a.prompt)?.find(value => operandKey(value) === key);
       if (operand) findings.push({

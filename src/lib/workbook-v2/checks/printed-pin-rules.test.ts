@@ -76,3 +76,16 @@ it("keeps the printed group distinct in the checked decimal equations on p-397",
   ]);
   expect(printedPinFindings([group, { ...repeat, prompt: "-0.1(x - 7) = 0.4" }])).toEqual([]);
 });
+
+it("matches exact numeric echoes without joining the digits of a mixed number", () => {
+  const check = (prompt: string, value: string) => printedPinFindings([
+    { id: "Q1", prompt, answers: [{ name: "answer", value }] },
+  ]);
+  expect(check("13/11 ÷ 1", "1 3/11")).toEqual([]);
+  expect(check("14/11 ÷ 1", "1 3/11")).toEqual([
+    expect.objectContaining({ detail: expect.stringContaining("final operand 14/11") }),
+  ]);
+  expect(check("1.50 ÷ 1", "1 1/2")).toEqual([
+    expect.objectContaining({ detail: expect.stringContaining("final operand 1.50") }),
+  ]);
+});

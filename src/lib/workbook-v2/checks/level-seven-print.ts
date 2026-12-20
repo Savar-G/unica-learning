@@ -8,10 +8,10 @@ import type { Shape } from "../shapes";
 import type { StoryQuestion } from "../shapes/story";
 import { rationalExpression } from "../themes/rational-story";
 import type { Expr } from "../themes/solver";
-import { improperOf, valueOf } from "../shapes/fraction-read";
+import { improperOf } from "../shapes/fraction-read";
 import { collectExpression } from "../shapes/collect-expression";
 import type { AuthoredExample } from "../bank/authored-example";
-import { invertsGiven, printedPinFindings, storiesDifferByOne, writtenMeasurementUnit, type PrintedPinRule, type PrintedPinRow } from "./printed-pin-rules";
+import { invertsGiven, printedNumericAnswer, printedPinFindings, storiesDifferByOne, writtenMeasurementUnit, type PrintedPinRule, type PrintedPinRow } from "./printed-pin-rules";
 
 interface PinnedSide {
   instruction?: string;
@@ -52,7 +52,7 @@ function faceAnswerProblems(rows: readonly PrintedPinRow[]): string[] {
   const problems: string[] = [];
   for (const row of rows) {
     for (const { value } of row.answers) {
-      const exact = valueOf(value);
+      const exact = printedNumericAnswer(value);
       const key = exact ? improperOf(exact) : collectExpression(value) ?? value;
       if (exact?.bottom === BigInt(1)) integers.add(exact.top);
       const previous = seen.get(key) ?? [];
