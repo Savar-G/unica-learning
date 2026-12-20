@@ -7,7 +7,8 @@ import { divFact } from "@/lib/workbook-v2/shapes/div-fact";
 import { exactApprovalDigest, APPROVAL_MISMATCH, type ApprovedBookSource } from "./approved-request";
 import type { ApprovedComposition } from "./approved-composition";
 import { publishApprovedV2Book, resumeApprovedV2Book } from "./job";
-import { SECOND_CHILD, approvedDeps as deps, fakeSupabase, memory } from "./publish.fixtures";
+import { hasNativeProof } from "./native-layout";
+import { PARENT, SECOND_CHILD, approvedDeps as deps, fakeSupabase, memory } from "./publish.fixtures";
 import { parseSavedBook } from "./saved-approved-input";
 import { v2Files, v2PublishStore } from "./supabase-store";
 
@@ -88,6 +89,31 @@ describe("trusted exact workbook composition", () => {
     expect(payload.timeLogs.map(time => time.pageNumber)).toEqual([1, 3]);
     expect(await publishApprovedV2Book(job, source, keys)).toMatchObject({ status: "existing" });
     expect(job.opened()).toBe(1);
+  });
+
+  it("verifies the original inline approval and rejects a changed non-native input digest", async () => {
+    const { source, keys } = request();
+    const { db, memory } = fakeSupabase();
+    const store = v2PublishStore(db);
+    await expect(publishApprovedV2Book(deps(store, v2Files(db)), source, keys)).resolves.toMatchObject({ status: "published" });
+
+    const [reservation] = memory.store.tables.allocations;
+    const file = memory.files.files.get(reservation.inputPath)!;
+    const saved = parseSavedBook(file.bytes);
+    if (!saved || typeof saved === "string" || !saved.approval?.composition) throw new Error("the saved composition is missing");
+    const { id, approvedBy, release, digest, issue, composition } = saved.approval;
+    const originalApproval = { id, approvedBy, release, digest, issue, composition };
+    const originalInput = { format: 1, snapshot: saved.snapshot, book: saved.book, checks: saved.checks, approval: originalApproval };
+    expect(reservation.allocation.inputDigest).toBe(hash(originalInput));
+    reservation.allocation.approval = originalApproval;
+    file.bytes = new TextEncoder().encode(JSON.stringify(originalInput, null, 2));
+    expect(hasNativeProof(originalInput.snapshot)).toBe(false);
+    await expect(store.history(SECOND_CHILD, PARENT)).resolves.toMatchObject({ history: { latestIssuedBook: 1 } });
+
+    const changedDigest = (digest[0] === "0" ? "1" : "0") + digest.slice(1);
+    const changedInput = { ...originalInput, approval: { ...originalApproval, digest: changedDigest } };
+    file.bytes = new TextEncoder().encode(canonicalJson(changedInput));
+    await expect(store.history(SECOND_CHILD, PARENT)).rejects.toThrow("the saved input and approval do not match the reserved input digest");
   });
 
   it("reads the frozen source from stored item hashes and refuses a changed manifest", async () => {

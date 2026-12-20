@@ -1,4 +1,4 @@
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import { ENGINE_VERSION } from "@/lib/workbook-v2/contract";
 
 import { historyFromBooks } from "@/lib/workbook-v2/assemble/plan-book";
@@ -225,7 +225,7 @@ describe("the first difference of a replay", () => {
 describe("a book of the native publisher", () => {
   const native = nativeSavedInput();
   const saved = { ...native.saved, checks: PART_OF_BOOK } as unknown as typeof native.saved;
-  const replayOf = async (input: unknown) => {
+  const replayOf = async (input: unknown, replayRenderer = fakeRenderer(), evidence?: Parameters<typeof replayBook>[4]) => {
     const renderer = fakeRenderer();
     const built = await buildBook({ snapshot: saved.snapshot, book: saved.book }, renderer, PART_OF_BOOK, SHAPES, STORED_BOOK);
     if (built.status !== "built") throw new Error(built.problems.join("\n"));
@@ -234,13 +234,27 @@ describe("a book of the native publisher", () => {
       pdfSha256: sha256(built.pdf), pageSha256s: built.pages.map((p) => sha256(p.image)), expectedSnapshotHash: native.snapshotHash,
       pageModelSha256s: built.pages.map((p) => sha256(canonicalJson(p.model))),
     };
-    return replayBook(input, expected, fakeRenderer());
+    return replayBook(input, expected, replayRenderer, undefined, evidence);
   };
 
   it("replays byte for byte, with the snapshot and input hashes of its book row", async () => {
     const plan = planStoredBook(saved);
     expect(plan.ok && [plan.snapshot.hash, plan.inputHash]).toEqual([native.snapshotHash, native.inputHash]);
     expect(await replayOf(saved)).toMatchObject({ ok: true, pages: 10 });
+  });
+
+  it.each(["bundle", "workbook"] as const)("fully rebuilds a drawable approved native book in %s replay", async (mode) => {
+    const renderer = fakeRenderer();
+    const reservation = vi.fn();
+    const approval = nativeApprovedInput().saved.approval;
+    const input = { ...saved, approval: { ...approval, composition: { ...(approval.composition as object), snapshotHash: native.snapshotHash } } };
+    const evidence = mode === "workbook" ? {
+      snapshotId: native.snapshotId, reservation, pdf: vi.fn(), pages: [], print: vi.fn(),
+    } : undefined;
+
+    expect(await replayOf(input, renderer, evidence)).toMatchObject({ ok: true, pages: 10 });
+    expect(renderer.drawn.render).toHaveLength(1);
+    expect(reservation).not.toHaveBeenCalled();
   });
 
   it("still refuses another unknown field on a sealed side, and a changed recipe ID as another snapshot", async () => {
@@ -281,6 +295,17 @@ describe("stored native replay", () => {
     expect(renderer.drawn).toEqual({ render: [], images: [], report: [] });
   });
 
+  it("accepts archived drawing hashes but still refuses changed stored bytes", async () => {
+    const { replay, renderer, source, storage, payload } = await fixture();
+    source.expected.rendererVersion = "archived-renderer";
+    source.expected.fontHashes = { ...source.expected.fontHashes, "A.ttf": "archived-font", "page.typ": "archived-template" };
+
+    expect(await replay()).toMatchObject({ ok: true, stored: true });
+    storage.files.get(payload.workbook.pdfPath)!.bytes[0] ^= 1;
+    expect(await replay()).toMatchObject({ ok: false, firstDifference: { kind: "pdf" } });
+    expect(renderer.drawn.render).toHaveLength(0);
+  });
+
   it("checks every supplied stored model hash", async () => {
     const { saved, source, renderer, models } = await fixture();
     const hashes = { ...source.expected, pageModelSha256s: models.map((model) => sha256(canonicalJson(model))) };
@@ -300,8 +325,6 @@ describe("stored native replay", () => {
     ["input-hash", ({ source }) => { source.expected.inputHash = zero; }],
     ["input-format", ({ saved }) => { Object.assign(saved, { unknown: true }); }],
     ["engine", ({ source }) => { source.expected.engineVersion = "another-engine"; }],
-    ["renderer", ({ source }) => { source.expected.rendererVersion = "another-renderer"; }],
-    ["font", ({ source }) => { source.expected.fontHashes["A.ttf"] = "changed"; }],
     ["page-pixels", ({ source }) => { source.expected.pageSha256s[0] = zero; }],
     ["page-count", ({ source }) => { source.expected.pageSha256s.pop(); }],
     ["pdf", ({ source }) => { source.expected.pdfSha256 = zero; }],

@@ -66,8 +66,9 @@ export async function readPrintReservation(db: SupabaseClient<Database>, book: P
     .eq("workbook_id", book.workbookId).eq("parent_id", book.parentId).eq("input_hash", book.inputHash ?? "")
     .eq("input_path", book.inputPath ?? "").maybeSingle();
   if (error) return failed(error.message);
-  const allocation = data?.allocation;
-  if (!isRecord(allocation)) return { digest: "", composed: false };
+  if (!data) return failed("the issued book has no matching print reservation");
+  const allocation = data.allocation;
+  if (!isRecord(allocation)) return failed("the issued book's print reservation is invalid");
   return {
     digest: typeof allocation.inputDigest === "string" ? allocation.inputDigest : "",
     composed: isRecord(allocation.approval) && isRecord(allocation.approval.composition),
@@ -108,12 +109,7 @@ export async function verifiedAnswers(
       }
     }
   }
-  const verified = await verifyIssuedPrint(db, files, childId, book, read, layout, raw);
-  if (layout) {
-    const pdf = book.pdfPath && await read(() => files.get(book.pdfPath!));
-    if (!pdf || sha256(pdf) !== book.pdfSha256) return failed("the issued PDF is missing or its hash differs");
-  }
-  return verified.answers;
+  return (await verifyIssuedPrint(db, files, childId, book, read, layout, raw)).answers;
 }
 
 export async function verifyIssuedPrint(

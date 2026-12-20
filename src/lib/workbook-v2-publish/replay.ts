@@ -108,9 +108,18 @@ export function readReplayExpected(raw: unknown): ReplayExpected | string {
   };
 }
 
+function engineDifference(expected: ReplayExpected, engine: string): FirstDifference | undefined {
+  if (expected.engineVersion !== engine) return {
+    kind: "engine",
+    message: `the engine version differs: the book has ${expected.engineVersion}, this code has ${engine}`,
+    details: { expected: expected.engineVersion, actual: engine },
+  };
+}
+
 function identityCauses(expected: ReplayExpected, renderer: Renderer, engine: string): FirstDifference[] {
   const causes: FirstDifference[] = [];
-  if (expected.engineVersion !== engine) causes.push({ kind: "engine", message: `the engine version differs: the book has ${expected.engineVersion}, this code has ${engine}`, details: { expected: expected.engineVersion, actual: engine } });
+  const engineMismatch = engineDifference(expected, engine);
+  if (engineMismatch) causes.push(engineMismatch);
   const record = { ...renderer.identity };
   const version = rendererVersion(record);
   if (expected.rendererVersion !== version) causes.push({ kind: "renderer", message: `the renderer version differs: the book has ${expected.rendererVersion}, this computer has ${version}`, details: { expected: expected.rendererVersion, actual: version } });
@@ -166,19 +175,18 @@ export async function replayBook(raw: unknown, rawExpected: ReplayExpected, rend
   const expected = readReplayExpected(rawExpected);
   if (typeof expected === "string") return differ({ kind: "input-format", message: expected });
   const plan = planStoredBook(saved);
-  const nativeProof = hasNativeProof(saved.snapshot);
-  const reservation = nativeProof && evidence && (saved.approval || !plan.ok) ? await evidence.reservation() : undefined;
-  if (nativeProof && (saved.approval || reservation?.composed)) {
-    if (!evidence || !expected.expectedSnapshotHash) {
-      return differ({ kind: "input-format", message: "sealed native replay needs stored print evidence and the issued snapshot hash" });
-    }
-    const read = readNativeLayout(raw, saved, {
-      snapshotId: evidence.snapshotId, snapshotHash: expected.expectedSnapshotHash, inputHash: expected.inputHash,
-    }, reservation?.digest ?? "");
-    if (!read.ok) return differ({ kind: read.kind, message: read.message });
-    if (!plan.ok) {
-      const identity = identityCauses(expected, renderer, ENGINE_VERSION);
-      if (identity.length) return differ(firstOf(identity), identity.map((cause) => cause.message));
+  if (!plan.ok && hasNativeProof(saved.snapshot)) {
+    const reservation = await evidence?.reservation();
+    if (saved.approval || reservation?.composed) {
+      if (!evidence || !expected.expectedSnapshotHash) {
+        return differ({ kind: "input-format", message: "sealed native replay needs stored print evidence and the issued snapshot hash" });
+      }
+      const read = readNativeLayout(raw, saved, {
+        snapshotId: evidence.snapshotId, snapshotHash: expected.expectedSnapshotHash, inputHash: expected.inputHash,
+      }, reservation?.digest ?? "");
+      if (!read.ok) return differ({ kind: read.kind, message: read.message });
+      const engineMismatch = engineDifference(expected, ENGINE_VERSION);
+      if (engineMismatch) return differ(engineMismatch);
       return verifyStoredReplay(read.layout, expected, evidence);
     }
   }

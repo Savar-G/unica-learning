@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { nativeSavedInput, withFirstFront } from "@/lib/workbook-v2/testing/native-saved-input";
 import type { V2Storage } from "./types";
 import { nativePrintFixture } from "./native-print.fixtures";
@@ -41,6 +41,21 @@ describe("sealed native answer history", () => {
     expect(answers).toHaveLength(fixture.payload.itemAnswers.length);
     expect(answers.map((a) => [a.itemId, a.params, a.shapeVersion])).toEqual(
       fixture.payload.itemAnswers.map((a) => [a.itemId, a.params, a.shapeVersion]));
+  });
+
+  it("verifies native answer history with only the saved input download", async () => {
+    const fixture = await nativePrintFixture();
+    const get = vi.spyOn(fixture.storage, "get");
+
+    expect(await verify(fixture)).toHaveLength(fixture.payload.itemAnswers.length);
+    expect(get.mock.calls).toEqual([[fixture.row.inputPath]]);
+  });
+
+  it("refuses history with no matching print reservation", async () => {
+    const fixture = await nativePrintFixture();
+    fixture.memory.store.tables.allocations[0].inputPath += ".different";
+
+    await expect(verify(fixture)).rejects.toThrow("the issued book has no matching print reservation");
   });
 
   it.each([true, false])("refuses changed parameters with items fingerprint present = %s", async (items) => {

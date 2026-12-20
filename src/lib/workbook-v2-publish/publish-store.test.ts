@@ -13,6 +13,7 @@ import { childMarksFrom } from "@/lib/workbook-v2-results/marks";
 import { rebuildSheetResults } from "@/lib/workbook-v2-results/rebuild";
 import { workbookStore } from "@/lib/workbook-store";
 import { answerFingerprint, payloadProblem } from "./contract-writer";
+import { pageLink } from "./input";
 import { publishV2Book } from "./job";
 import { markPublishedPage } from "./scan.fixtures";
 import { memoryFiles, memoryPublishStore, PAIR_KEY_TAKEN } from "./memory-store";
@@ -124,6 +125,7 @@ describe("the Supabase issued history reader", () => {
     const result = await publishV2Book(deps(store, files, { seed: "0", renderer: async () => renderer }), request({ requestKey: "history-probe-0" }));
     expect(result).toMatchObject({ status: "published" });
     const [seed] = store.tables.books;
+    const [reserved] = store.tables.allocations;
     const [rendered] = renderer.drawn.render;
     const templates = rendered.map((page) => page.template);
     issued.push(seed);
@@ -131,6 +133,18 @@ describe("the Supabase issued history reader", () => {
       const payload = historyRepeat(seed.payload, seed.parentId, attempt, templates);
       expect(payloadProblem(payload, seed.parentId)).toBeNull();
       issued.push({ parentId: seed.parentId, payload });
+      const { id: workbookId, number: workbookNumber, inputHash, inputPath } = payload.workbook;
+      const qrTokens = payload.pages.map(({ qrToken }) => qrToken);
+      const { snapshotId, snapshotHash, levels, pagesPerDay, book, days } = reserved.allocation;
+      store.tables.allocations.push({
+        ...reserved, workbookId, workbookNumber, inputHash, inputPath, requestKey: `history-probe-${attempt}`,
+        allocation: {
+          format: 1, snapshotId, snapshotHash, levels, pagesPerDay, days, qrTokens,
+          book: { ...book, bookId: workbookId, sheets: book.sheets.map((sheet, i) => ({
+            ...sheet, attempt, qr: { front: pageLink(qrTokens[i * 2]), back: pageLink(qrTokens[i * 2 + 1]) },
+          })) },
+        },
+      });
     }
   });
 
@@ -205,8 +219,9 @@ describe("the Supabase issued history reader", () => {
       }
     });
     fake.memory.store.tables.books.push(...issued.slice(0, 2));
-    const store = v2PublishStore(fake.db);
-    const history = store.history(CHILD, PARENT);
+    fake.memory.store.tables.allocations.push(...store.tables.allocations.slice(0, 2));
+    const publishStore = v2PublishStore(fake.db);
+    const history = publishStore.history(CHILD, PARENT);
     const done = history.then(
       () => { settled = true; return ""; },
       (error: Error) => { settled = true; return error.message; },
@@ -232,7 +247,7 @@ describe("the Supabase issued history reader", () => {
     }
     failing = false;
     entered = peak = 0;
-    const result = await store.history(CHILD, PARENT);
+    const result = await publishStore.history(CHILD, PARENT);
     expect({ entered, peak, active }).toEqual({ entered: 16, peak: 6, active: 0 });
     expect(result.history.latestIssuedBook).toBe(issued[1].payload.workbook.number);
   });
