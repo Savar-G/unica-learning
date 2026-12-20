@@ -1,18 +1,31 @@
-import type { SnapshotSheet } from "../bank/snapshot";
+import type { SnapshotSheet, SnapshotSide } from "../bank/snapshot";
 import { faceTokenText, tokenText, type Face } from "../contract";
 import { lcm } from "../shapes/fraction";
 import type { StoryQuestion } from "../shapes/story";
 import { levelFiveDenominatorCap } from "./level-five-denominators";
 
-const topicProfiles = new Map<string, number>([["5", 24]]);
+const planCaps = new Map<string, readonly number[]>([
+  ["5-6", [30, 30, 30, 30, 36, 36, 36, 36, 36, 36]],
+  ["5-7", [30, 30, 30, 30, 30, 36, 36, 36, 36, 36]],
+  ["5-8", [24, 24, 24, 24, 24, 24, 36, 36, 36, 24]],
+  ["5-9", [36, 36, 36, 36, 36, 36, 36, 36, 36, 36]],
+  ["5-10", [24, 60, 60, 60, 60, 60, 60, 60, 60, 60]],
+  ["5-11", [24, 24, 24, 24, 24, 24, 36, 36, 36, 24]],
+  ["5-13", [24, 24, 24, 24, 24, 24, 24, 36, 36, 24]],
+  ["5-14", [24, 24, 24, 24, 24, 36, 36, 36, 36, 24]],
+]);
 const fractionDenominators = /[/⁄]\s*([1-9]\d*)/g;
 
-export function commonDenominatorLimit(sheet: SnapshotSheet): number {
-  const profile = sheet.topic.code.slice(0, sheet.topic.code.lastIndexOf("-"));
-  const source = sheet.topic.code === "5-5" && sheet.firstPage >= 91
-    ? levelFiveDenominatorCap(sheet.topic.code, sheet.firstPage, "frac.add") : undefined;
-  return Math.min(source ?? topicProfiles.get(profile) ?? Number.MAX_SAFE_INTEGER,
-    sheet.maxCommonDenominator ?? Number.MAX_SAFE_INTEGER);
+export function commonDenominatorLimit(sheet: SnapshotSheet, side?: SnapshotSide): number {
+  const { topic: { code }, maxCommonDenominator } = sheet;
+  const firstPage = side?.exampleSource?.firstPage ?? sheet.firstPage;
+  const sheetIndex = Math.floor((firstPage - 1) / 2) % 10;
+  const planLimit = planCaps.get(code)?.[sheetIndex];
+  const sourceLimit = planLimit !== undefined || (code === "5-5" && firstPage >= 91)
+    ? levelFiveDenominatorCap(code, firstPage, "frac.add") : undefined;
+  const defaultLimit = code.slice(0, code.lastIndexOf("-")) === "5" ? 24 : Number.MAX_SAFE_INTEGER;
+  return Math.min(planLimit ?? sourceLimit ?? defaultLimit, sourceLimit ?? Number.MAX_SAFE_INTEGER,
+    maxCommonDenominator ?? Number.MAX_SAFE_INTEGER);
 }
 
 export function commonDenominator(face: Face, question?: unknown): number | undefined {
@@ -29,8 +42,8 @@ export function commonDenominator(face: Face, question?: unknown): number | unde
   return denominators.length ? denominators.reduce(lcm, 1) : undefined;
 }
 
-export function commonDenominatorProblem(sheet: SnapshotSheet, denominator: number | undefined): string | null {
-  const limit = commonDenominatorLimit(sheet);
+export function commonDenominatorProblem(sheet: SnapshotSheet, denominator: number | undefined, side?: SnapshotSide): string | null {
+  const limit = commonDenominatorLimit(sheet, side);
   return denominator !== undefined && denominator > limit
     ? `has least common denominator ${denominator}; this workbook caps it at ${limit}` : null;
 }

@@ -11,12 +11,14 @@ import { formsForQuestion } from "./solution-forms";
 import { expressionFace } from "../shapes/fraction";
 import { contentProblems, exerciseDenominator, exerciseProblem, identityExerciseProblem, linkedRewriteProblems, printedExerciseKey, printedExerciseKeys, WORKBOOK_CONTENT_RULES } from "./content-rules";
 import { commonDenominatorLimit } from "./common-denominator";
-import { levelFiveDenominatorCap } from "./level-five-denominators";
+import { levelFiveDenominatorCap, levelFiveDenominatorFloor } from "./level-five-denominators";
 import { sharesWithSolution, solutionOverlapProblems } from "./solution-operands";
 
 const side = (instruction = "Calculate. Write your answer.", id = "book-lcm-1x8") => ({ instruction, template: TEMPLATES.get(id)!, rows: [] });
 const sheet = (code: string, firstPage: number, instruction?: string): SnapshotSheet =>
   ({ id: "practice", topic: { id: "practice-topic", code, title: "Practice" }, firstPage, front: side(instruction), back: side(instruction) });
+
+type PlanCase = [code: string, page: number, expression: string, issue: string | null, face?: "front" | "back"];
 
 describe("workbook content rules", () => {
   it.each([
@@ -32,6 +34,67 @@ describe("workbook content rules", () => {
     expect(exerciseProblem(source, source.front, shape, expressionFace(bad))).toContain(issue);
   });
 
+  it.each<PlanCase>([
+    ["5-4", 73, "1/4 + 1/6", "related denominators"],
+    ["5-4", 75, "1/4 + 1/6", null],
+    ["5-4", 77, "5/6 + 7/9", null],
+    ["5-4", 79, "1/4 + 1/6", "related denominators"],
+    ...(["front", "back"] as const).flatMap((face): PlanCase[] => [
+      ["5-7", 127, "1/6 + 5/18", null, face],
+      ["5-7", 127, "1/5 + 1/6", null, face],
+      ["5-7", 127, "1/6 + 1/10", "coprime or nested denominators", face],
+      ["5-7", 131, "1/6 + 5/18", null, face],
+      ["5-7", 131, "1/5 + 1/6", null, face],
+      ["5-7", 131, "1/6 + 5/6", "coprime or nested denominators", face],
+      ["5-7", 133, "1/5 + 1/6", null, face],
+      ["5-7", 133, "1/6 + 5/18", "coprime denominators", face],
+    ]),
+    ["5-8", 143, "1 2/3 + 2 3/4", "without a carry"],
+    ["5-8", 143, "1/3 + 1/4", "requires a mixed-number sum"],
+    ["5-8", 147, "1 2/3 + 2 3/4", null],
+    ["5-8", 147, "1/3 + 1/4", "requires a mixed-number sum"],
+    ["5-8", 149, "2/3 + 3/4", null],
+    ["5-8", 151, "1/3 + 1/4", null],
+    ["5-8", 151, "2/3 + 3/4", "without a carry"],
+    ["5-8", 151, "1 2/3 + 2 3/4", "without a carry"],
+    ["5-8", 155, "1 2/3 + 2 3/4", null],
+    ["5-8", 157, "2/3 + 3/4", null],
+    ["5-8", 159, "1 2/3 + 2 3/4", "without a carry"],
+    ["5-9", 163, "1 1/3 + 2 1/4", null],
+    ["5-9", 165, "1 1/3 + 2 1/4", null],
+    ["5-9", 169, "1 1/3 + 2 1/4", "with a carry"],
+    ["5-9", 173, "1 1/3 + 2 1/4", null],
+    ["5-9", 173, "1 2/3 + 2 3/4", null],
+    ["5-9", 177, "1 1/3 + 2 1/4", null],
+    ["5-16", 301, "3 × 2/7", null, "front"],
+    ["5-16", 307, "2 1/3 × 4", null, "back"],
+    ["5-16", 303, "2/3 × 1 1/4", "whole-number factor", "front"],
+    ["5-16", 309, "2/3 × 3/8", null, "front"],
+    ["5-16", 309, "2/3 × 3/8", null, "back"],
+    ["5-16", 309, "4/9 × 1 1/2", "whole-number factor", "front"],
+    ["5-16", 309, "4/9 × 1 1/2", "whole-number factor", "back"],
+    ["5-16", 311, "2/3 × 1 1/4", null, "front"],
+    ["5-16", 311, "2/3 × 1 1/4", null, "back"],
+    ["5-16", 311, "2/3 × 3/8", "whole-number factor", "front"],
+    ["5-16", 311, "2/3 × 3/8", "whole-number factor", "back"],
+    ["5-16", 313, "4/9 × 1 1/2", "whole-number factor", "front"],
+    ["5-16", 313, "4/9 × 1 1/2", null, "back"],
+    ["5-16", 313, "2/3 × 3/8", "whole-number factor", "back"],
+    ["5-16", 315, "4/9 × 3/8", null, "front"],
+    ["5-16", 315, "4/9 × 3/8", null, "back"],
+    ["5-16", 315, "4/9 × 1 1/2", null, "front"],
+    ["5-16", 315, "4/9 × 1 1/2", null, "back"],
+    ["5-16", 317, "4/9 × 3/8", null, "front"],
+    ["5-16", 317, "4/9 × 1 1/2", null, "back"],
+    ["5-16", 319, "4/9 × 1 1/2", "whole-number factor", "front"],
+    ...[301, 309, 311, 313, 315, 317].flatMap(page => (["front", "back"] as const).map((face): PlanCase => ["5-16", page, "1 1/2 × 2 1/3", "whole-number factor", face])),
+  ])("follows the plan on %s page %i for %s", (code, page, expression, issue, face = "front") => {
+    const source = sheet(code, page);
+    const problem = exerciseProblem(source, source[face], code === "5-16" ? "frac.mul" : "frac.add", expressionFace(expression));
+    if (issue === null) expect(problem).toBeNull();
+    else expect(problem).toContain(issue);
+  });
+
   it("uses distinct source ceilings for LCM, rewrites and sums without banning coprime pairs", () => {
     expect(levelFiveDenominatorCap("5-5", 81, "lcm.pair")).toBeLessThan(levelFiveDenominatorCap("5-5", 89, "lcm.pair")!);
     const source = sheet("5-5", 93);
@@ -44,6 +107,23 @@ describe("workbook content rules", () => {
     const rewrite = { kind: "equation" as const, tokens: [{ text: "1/13 =" }, { blank: "blank-1" }, { text: "/351" }] };
     const rewrites = sheet("5-5", 91);
     expect(exerciseProblem(rewrites, rewrites.front, "frac.rewrite", rewrite)).toContain("42");
+  });
+
+  it("allows an LCM of 42 but refuses 44 on the Level 5 LCM opener", () => {
+    const source = sheet("5-5", 81, "Find the lowest common multiple of each pair.");
+    const within = { a: 6, b: 7 };
+    const above = { a: 4, b: 11 };
+    expect(exerciseProblem(source, source.front, lcmPair.id, lcmPair.face(within), within)).toBeNull();
+    expect(exerciseProblem(source, source.front, lcmPair.id, lcmPair.face(above), above))
+      .toBe("has denominator 44; the source sheet caps it at 42");
+  });
+
+  it("keeps the limits of the other nine sheets in the Level 5 LCM topic", () => {
+    const pages = [83, 85, 87, 89, 91, 93, 95, 97, 99];
+    expect(pages.map(page => levelFiveDenominatorCap("5-5", page, "lcm.pair")))
+      .toEqual([20, 60, 60, 60, 60, 42, 42, 42, 42]);
+    expect(pages.map(page => levelFiveDenominatorCap("5-5", page, "frac.add")))
+      .toEqual([20, 60, 60, 60, 42, 42, 42, 42, 42]);
   });
 
   it("keeps the LCM shown in worked solutions inside the same bank limit as practice", () => {
@@ -124,7 +204,9 @@ describe("workbook content rules", () => {
     expect(linkedRewriteProblems(source, [good[0], good[1], second, { ...first, number: 5 }])).toHaveLength(2);
     expect(linkedRewriteProblems(source, [good[0], good[1], pair(3, [1, 3, 42], [2, 7, 42]), second]))
       .toEqual([expect.stringContaining("must use its LCM 21")]);
-    const unclear = { ...source, back: side("Find the LCM. Then write the missing numerators.", MIXED_REWRITE_TEMPLATE) };
+    const steps = { ...source, back: side("Find each LCM. Then write the missing numerators.", MIXED_REWRITE_TEMPLATE) };
+    expect(linkedRewriteProblems(steps, good)).toEqual([]);
+    const unclear = { ...source, back: side("Find the LCM. Write the missing numerators.", MIXED_REWRITE_TEMPLATE) };
     expect(linkedRewriteProblems(unclear, good)).toEqual([expect.stringContaining("instruction must ask for the LCMs")]);
   });
 
@@ -295,13 +377,82 @@ describe("workbook content rules", () => {
     return { snapshot, book };
   };
 
-  it("refuses an LCD above 24 on Level 5 by default and allows a level to tighten the cap", () => {
+  it("refuses an LCD above 24 on the opening 5-5 sheet and allows a level to tighten the cap", () => {
     expect(planBook(regionalBook("5-5", "1/6 + 1/8 = 7/24")).ok).toBe(true);
     expect(planBook(regionalBook("5-5", "1/5 + 1/6 = 11/30"))).toMatchObject({
       ok: false, problems: [expect.stringContaining("least common denominator 30; this workbook caps it at 24")],
     });
     expect(commonDenominatorLimit({ ...sheet("5-5", 81), maxCommonDenominator: 30 })).toBe(24);
     expect(commonDenominatorLimit({ ...sheet("7-1", 1), maxCommonDenominator: 20 })).toBe(20);
+  });
+
+  describe("Level 5 common denominator caps", () => {
+    const limits = (code: string) => {
+      const firstPage = 20 * (Number(code.slice(2)) - 1) + 1;
+      return Array.from({ length: 10 }, (_, index) => commonDenominatorLimit(sheet(code, firstPage + 2 * index)));
+    };
+    const expected = [
+      ["5-5", [24, 24, 24, 24, 24, 42, 42, 42, 42, 42]],
+      ["5-6", [30, 30, 30, 30, 36, 36, 36, 36, 36, 36]],
+      ["5-7", [30, 30, 30, 30, 30, 36, 36, 36, 36, 36]],
+      ["5-8", [12, 24, 24, 24, 24, 24, 36, 36, 36, 24]],
+      ["5-9", [36, 36, 36, 36, 36, 36, 36, 36, 36, 36]],
+      ["5-10", [24, 60, 60, 60, 60, 60, 60, 60, 60, 60]],
+      ["5-11", [9, 10, 12, 12, 15, 16, 36, 36, 36, 24]],
+      ["5-13", [15, 18, 20, 21, 24, 24, 24, 36, 36, 24]],
+      ["5-14", [24, 24, 24, 24, 24, 36, 36, 36, 36, 24]],
+    ] as const;
+    const defaultTopics = ["5-1", "5-2", "5-3", "5-4", "5-12", "5-15", "5-16", "5-17", "5-18", "5-19", "5-20"];
+
+    it.each(defaultTopics)("keeps the workbook cap of 24 throughout topic %s", code => {
+      expect(limits(code)).toEqual(Array<number>(10).fill(24));
+    });
+
+    it.each(expected)("uses the effective cap for every sheet of topic %s", (code, caps) => {
+      expect(limits(code)).toEqual(caps);
+    });
+
+    it("raises only sheet 2 of the 5-8 source caps", () => {
+      expect(Array.from({ length: 10 }, (_, i) => levelFiveDenominatorCap("5-8", 141 + i * 2, "frac.add")))
+        .toEqual([12, 24, 24, 36, 48, 50, 60, 72, 80, 80]);
+    });
+
+    it("never lowers the cap mid-topic before the final story sheet", () => {
+      for (const code of [...defaultTopics, ...expected.map(([topic]) => topic)]) {
+        const practiceCaps = limits(code).slice(0, 9);
+        expect(practiceCaps, code).toEqual([...practiceCaps].sort((a, b) => a - b));
+      }
+    });
+
+    it("admits LCD 24 on 5-4 sheets 8 and 9 and preserves both page 79 caps", () => {
+      const face = expressionFace("1/8 + 1/12");
+      for (const firstPage of [75, 77]) {
+        const source = sheet("5-4", firstPage);
+        expect(exerciseProblem(source, source.front, "frac.add", face)).toBeNull();
+      }
+      expect(commonDenominatorLimit(sheet("5-4", 79))).toBe(24);
+      expect(levelFiveDenominatorCap("5-4", 79, "frac.add")).toBe(20);
+    });
+
+    it("checks a sum with LCD 60 against both caps and honors a tighter workbook override", () => {
+      const face = expressionFace("1/12 + 1/20");
+      const opening = sheet("5-10", 181);
+      const second = sheet("5-10", 183);
+      expect(exerciseProblem(opening, opening.front, "frac.add", face)).toContain("this workbook caps it at 24");
+      expect(exerciseProblem(second, second.front, "frac.add", face)).toBeNull();
+      expect(commonDenominatorLimit({ ...second, maxCommonDenominator: 30 })).toBe(30);
+    });
+  });
+
+  it("uses the approved 5-20 sheet 7 and 8 floors without shifting the other stages", () => {
+    const floors = Array.from({ length: 10 }, (_, i) => levelFiveDenominatorFloor("5-20", 381 + 2 * i, "frac.add"));
+    expect(floors).toEqual([6, 6, 6, 9, 9, 9, 8, 9, 12, 12]);
+    const practice = [
+      [6, 7, 8, 10, 6, 7, 8, 10, 6, 8, 10, 6, 8, 10],
+      [6, 8, 9, 11, 6, 8, 9, 11, 7, 9, 11, 7, 9, 11],
+    ];
+    expect(practice.map((values, i) => values.filter(value => value >= floors[6 + i]!).length)).toEqual([8, 8]);
+    expect(levelFiveDenominatorFloor("5-20", 393, "frac.rewrite")).toBeUndefined();
   });
 
   describe("a stored Solution on a page of questions", () => {

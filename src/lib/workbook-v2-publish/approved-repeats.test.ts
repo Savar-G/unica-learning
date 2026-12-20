@@ -21,7 +21,7 @@ import { CHILD, PARENT, SECOND_CHILD, approvedDeps as deps, memory, stopsBeforeU
 
 vi.mock("server-only", () => ({}));
 
-function fixture(kind: "space" | "listed" | "ordered" | "required-listed" = "space", reversed = false) {
+function fixture(kind: "space" | "listed" | "ordered" | "required-listed" | "stored" = "space", reversed = false) {
   const listed = kind !== "space";
   const perSide = kind === "ordered" ? 2 : 1;
   const keys = { approvalId: "repeat-approval", childId: SECOND_CHILD, requestKey: "repeat-fixture" };
@@ -32,6 +32,7 @@ function fixture(kind: "space" | "listed" | "ordered" | "required-listed" = "spa
   };
   const facts = { tables: [2, 3], second: { min: 1, max: 9 }, result: { min: 0, max: 100 }, order: kind === "ordered" ? "up" : "mixed" };
   const side = (id: string, sheetId: string) => ({ instruction: "Multiply.", template: listed ? "facts-2x10" : "columns-2x4",
+    ...(kind === "stored" && { setQuestions: [{ rowId: id, question: { a: id === "front" ? 2 : 3, b: 2 } }] }),
     rows: [{ id, shape: listed ? "fact.mul" : "mul.column", items: perSide, limits: kind === "required-listed" && sheetId === "second"
       ? { ...facts, tables: id === "front" ? [2] : [3], second: { min: 2, max: id === "front" ? 2 : 3 } }
       : kind === "ordered" && id === "back" ? { ...facts, tables: [3], second: { min: 4, max: 9 } }
@@ -109,6 +110,39 @@ describe("exact earlier-sheet repeat grants", () => {
     const accepted = memory();
     approval.repeatApproval = grant;
     await expect(publishApprovedV2Book(deps(accepted.store, accepted.files), source, keys)).resolves.toMatchObject({ status: "published" });
+  });
+
+  it("issues and resumes a stored-question book only with its ordered, exact earlier-sheet grants", async () => {
+    const { source, keys, approval, grant } = fixture("stored");
+    const [first, second] = grant.occurrences;
+    for (const occurrences of [
+      [first],
+      [second, first],
+      [{ ...first, predecessorId: second.predecessorId, predecessorDigest: second.predecessorDigest }, second],
+      [{ ...first, itemDigest: second.itemDigest }, second],
+      [...grant.occurrences, { ...first, itemId: first.predecessorId, predecessorId: first.itemId }],
+    ]) {
+      approval.repeatApproval = {
+        digest: repeatApprovalDigest(keys.approvalId, approval.approvedBy, approval.exact!.digest, occurrences), occurrences,
+      };
+      const rejected = memory();
+      const job = deps(rejected.store, rejected.files);
+      await expect(publishApprovedV2Book(job, source, keys)).resolves.toMatchObject({ status: "invalid" });
+      expect(rejected.store.tables.allocations).toHaveLength(0);
+      expect(rejected.files.files.size).toBe(0);
+      expect(job.opened()).toBe(0);
+    }
+
+    approval.repeatApproval = grant;
+    const accepted = memory();
+    const interrupted = new Error("synthetic pause after saving input");
+    await expect(publishApprovedV2Book(deps(accepted.store, stopsBeforeUpload(accepted.files, interrupted)), source, keys))
+      .rejects.toBe(interrupted);
+    const [allocation] = accepted.store.tables.allocations;
+    const saved = await accepted.files.get(allocation.inputPath);
+    await expect(resumeApprovedV2Book(deps(accepted.store, accepted.files), source, keys)).resolves.toMatchObject({ status: "published" });
+    expect(await accepted.files.get(allocation.inputPath)).toEqual(saved);
+    expect(accepted.store.tables.allocations).toEqual([allocation]);
   });
 
   it("refuses ungranted B when only a required A has a grant", async () => {

@@ -5,7 +5,7 @@ import { checkCompactEquationPrint } from "../checks/compact-equation-print";
 import { pageCoverageProblems } from "../checks/page-coverage";
 import { checkPage } from "../checks/page-rules";
 import { referenceFactGutterProblem } from "../checks/reference-fact-gutter";
-import { PRINT_RULES, WORKING_MATH, type Answer, type EquationFace, type FaceToken, type Region } from "../contract";
+import { CONTENT_WIDTH, contentLeft, PRINT_RULES, WORKING_MATH, type Answer, type EquationFace, type FaceToken, type Region } from "../contract";
 import { openRenderer } from "../render/typst";
 import { lcmPair } from "../shapes/lcm-pair";
 import { lcmThree } from "../shapes/lcm-three";
@@ -16,7 +16,7 @@ import { withReferenceFactGutter } from "./reference-fact-gutter";
 import { sourceLibrary } from "./source-layout";
 import { fitProblem } from "./template-fit";
 import { LAYOUTS, TEMPLATES } from "./templates";
-import { WORKSHEET_EQUALS_BOX_GAP } from "./worksheet-math-ink";
+import { equalsBoxGap, WORKSHEET_EQUALS_BOX_GAP } from "./worksheet-math-ink";
 
 const SOURCE_TEMPLATES = sourceLibrary(TEMPLATES);
 
@@ -206,7 +206,11 @@ describe("compact worksheet equations", () => {
       const row = bookEquationOf(place, items[i], rail)!;
       expect(row.ink[0].rect.x - row.label.rect.x - row.label.rect.w).toBeCloseTo(4.33);
       const equals = row.ink.at(-1)!.rect;
-      expect(row.area.answer.x - equals.x - equals.w).toBeCloseTo(WORKSHEET_EQUALS_BOX_GAP);
+      expect(row.area.answer.x - equals.x - equals.w).toBeCloseTo(equalsBoxGap(true));
+      const { sourceLayout: _, ...issued } = place;
+      const before = bookEquationOf(issued, items[i], bookEquationRails([issued], [items[i]]).get(place.slot.x)!)!;
+      const sign = before.ink.at(-1)!.rect;
+      expect(before.area.answer.x - sign.x - sign.w).toBeCloseTo(WORKSHEET_EQUALS_BOX_GAP);
     }
   });
 
@@ -235,6 +239,28 @@ describe("compact worksheet equations", () => {
     const gutter = places[1].slot.x - outerBox.x - outerBox.w - PRINT_RULES.answer.outline / 2;
     expect(fitted).not.toBe(template);
     expect(gutter).toBeCloseTo(8.5, 2);
+  });
+
+  it.each(["front", "back"] as const)("finds room for the widest check question in both columns of the %s", side => {
+    const template = SOURCE_TEMPLATES.get("book-facts-2x8")!;
+    const rows = Array.from({ length: 16 }, (_, i) => item("273×3+2", i + 1));
+    const fitted = withReferenceFactGutter(template, side, rows);
+    const places = fitted.sides[side].places.filter(bookLinePlace).map(place => ({ ...place, leftAnchored: true as const }));
+    const rails = bookEquationRails(places, rows);
+    const boxes = places.map((place, i) => bookEquationOf(place, rows[i], rails.get(place.slot.x)!)!.area.answer);
+    expect(places[1].slot.x - places[0].slot.x - places[0].slot.w).toBeGreaterThanOrEqual(0);
+    if (side === "back") expect(boxes[1].x + boxes[1].w).toBeLessThanOrEqual(contentLeft("back") + CONTENT_WIDTH);
+  });
+
+  it.each(["front", "back"] as const)("widens the %s right fact column when its gutter already fits", side => {
+    const template = SOURCE_TEMPLATES.get("book-facts-2x8")!;
+    const rows = Array.from({ length: 16 }, (_, i) => item(`${85 + i}×2+1`, i + 1));
+    const fitted = withReferenceFactGutter(template, side, rows);
+    const places = fitted.sides[side].places.filter(bookLinePlace).map(place => ({ ...place, leftAnchored: true as const }));
+    const rails = bookEquationRails(places, rows);
+    expect(places[1].slot.w).toBeGreaterThan(template.sides[side].places[1].slot.w);
+    expect(places[0].slot.w).toBe(template.sides[side].places[0].slot.w);
+    expect(places.every((place, i) => bookEquationOf(place, rows[i], rails.get(place.slot.x)!) !== null)).toBe(true);
   });
 
   it("rejects a seeded cramped gutter between otherwise aligned fact rows", () => {

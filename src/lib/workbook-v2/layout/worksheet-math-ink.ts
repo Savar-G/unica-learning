@@ -12,8 +12,12 @@ export const WORKSHEET_EQUALS_RIGHT_BEARING = 0.08 * size;
 export const WORKSHEET_EQUALS_BOX_GAP =
   WORKSHEET_MATH_GAP - WORKSHEET_EQUALS_RIGHT_BEARING + PRINT_RULES.answer.outline / 2;
 
-export const worksheetAnswerGap = (last: string): number =>
-  last.endsWith("=") ? WORKSHEET_EQUALS_BOX_GAP : WORKSHEET_MATH_GAP;
+export const SOURCE_BOX_ROOM = 6;
+
+export const equalsBoxGap = (sourceLayout = false): number => WORKSHEET_EQUALS_BOX_GAP + (sourceLayout ? SOURCE_BOX_ROOM : 0);
+
+export const worksheetAnswerGap = (last: string, sourceLayout = false): number =>
+  last.endsWith("=") ? equalsBoxGap(sourceLayout) : WORKSHEET_MATH_GAP;
 
 export function worksheetMathInkRect(mark: Ink): Rect {
   if (mark.kind === "text" && mark.role === role && mark.align === "left" &&

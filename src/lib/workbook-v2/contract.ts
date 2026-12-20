@@ -216,8 +216,10 @@ export const DIVISION_REVIEW = {
 
 export const MIXED_DIVISION_TEMPLATE = "book-mixed-division-4-4";
 export const MIXED_REVIEW_TEMPLATES = {
-  "book-mixed-division-6-4": { inline: 6, bracket: 4 },
-  "book-mixed-division-10-2": { inline: 10, bracket: 2 },
+  "book-mixed-division-6-4": { inline: 6, bracket: 4, bands: [["inline", 6], ["bracket", 4]] },
+  "book-mixed-division-10-2": { inline: 10, bracket: 2, bands: [["inline", 10], ["bracket", 2]] },
+  "book-mixed-division-4-6": { inline: 6, bracket: 4, bands: [["bracket", 4], ["inline", 6]] },
+  "book-mixed-division-2-2-4-2": { inline: 6, bracket: 4, bands: [["inline", 2], ["bracket", 2], ["inline", 4], ["bracket", 2]] },
 } as const;
 export const isMixedReview = (id: string): id is keyof typeof MIXED_REVIEW_TEMPLATES => Object.hasOwn(MIXED_REVIEW_TEMPLATES, id);
 export const isMixedBookDivision = (id: string): boolean => id === MIXED_DIVISION_TEMPLATE || isMixedReview(practiceTemplate(id));

@@ -84,3 +84,39 @@ export function inventedNewRulesLevelFive() {
   const old = inventedLevelFive();
   return { ...old, level: { ...old.level, contentRules: "source-content-v1" as const } };
 }
+
+function capCohortAnswer(row: ReturnType<typeof side>["rows"][number], mixedProducts: boolean) {
+  const { shape, limits } = row;
+  const product = shape === "frac.mul" && limits.right === "fraction";
+  const quotient = shape === "frac.div" && limits.right === "fraction";
+  if (!product && !quotient) return row;
+  const { min, max } = limits.bottom as { min: number; max: number };
+  if (product && mixedProducts) return { ...row, limits: { ...limits, left: "mixed", bottom: span([min, 7]) } };
+  if (max <= (product ? 7 : 8)) return row;
+  return { ...row, limits: { ...limits, bottom: span([min, Math.min(max, 11)]), cancel: product ? "some" : "only" } };
+}
+
+const cohortLateCommon: Readonly<Record<string, number>> = { "5-6": 30, "5-10": 28 };
+
+export function inventedLevelFiveCohort() {
+  const fixture = inventedNewRulesLevelFive();
+  const mixedProductBacks = new Set(fixture.topics.find(({ code }) => code === "5-15")?.sheets);
+  const commonBySheet = new Map(fixture.topics.flatMap(({ code, sheets }) => {
+    const common = cohortLateCommon[code];
+    return common === undefined ? [] : sheets.slice(7).map(id => [id, common] as const);
+  }));
+  return {
+    ...fixture,
+    id: "invented-level-five-cohort-v3",
+    sheets: fixture.sheets.map(sheet => {
+      const common = commonBySheet.get(sheet.id);
+      const updatePractice = (side: typeof sheet.front, mixedProducts = false) => {
+        const rows = side.rows.map(row => capCohortAnswer(row, mixedProducts));
+        if (common === undefined) return { ...side, rows };
+        const [upper, ...lower] = rows;
+        return { ...side, rows: [{ ...upper, limits: { ...upper.limits, common: span([common, common]) } }, ...lower] };
+      };
+      return { ...sheet, front: updatePractice(sheet.front), back: updatePractice(sheet.back, mixedProductBacks.has(sheet.id)) };
+    }),
+  };
+}

@@ -156,10 +156,13 @@ describe("the two pages of a sheet", () => {
   });
 
   it("prints no level in the footer of a Level 5 book, on first and repeat attempts (Intro-final)", () => {
+    type Page = (typeof currentFactsSnapshot.sheets)[number]["front"];
+    const shorter = (page: Page): Page => ({ ...page, rows: page.rows.map(row => ({ ...row, limits: { ...row.limits, dividend: { min: 18, max: 199 } } })) });
     const snapshot = {
       ...currentFactsSnapshot,
       level: { ...currentFactsSnapshot.level, name: "5", contentRules: "source-content-v1" },
       topics: currentFactsSnapshot.topics.map(topic => ({ ...topic, code: topic.code.replace(/^2-/, "5-") })),
+      sheets: currentFactsSnapshot.sheets.map(sheet => ({ ...sheet, front: shorter(sheet.front), back: shorter(sheet.back) })),
     };
     const book = structuredClone(factsRequest);
     book.sheets[0].attempt = 2;
@@ -973,7 +976,7 @@ describe("the place of the time log", () => {
 
   it("is on the front of every template, on the line of the heading at the right of the content, apart from every other rectangle", () => {
     expect(TEMPLATES.has("stories-1x3-wide-answer")).toBe(true);
-    expect(TEMPLATES.size).toBe(LAYOUTS.size + 84);
+    expect(TEMPLATES.size).toBe(LAYOUTS.size + 86);
     for (const template of TEMPLATES.values()) {
       expect(template.sides.back.frame.timeLog).toBeNull();
       const { frame, places, example } = template.sides.front;

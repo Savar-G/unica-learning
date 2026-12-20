@@ -2,6 +2,7 @@ import { MIXED_REWRITE_TEMPLATE, type BookItem, type Side } from "../contract";
 import { identityExerciseProblem, lcmPairKey, printedExerciseKey, printedExerciseKeys, rewritePairKey } from "../checks/content-rules";
 import { canonicalJson, pick, seedFrom } from "../hash";
 import { MIXED_REWRITE_ROWS } from "../layout/mixed-rewrite-review";
+import { setItems } from "../bank/set-questions";
 import type { SnapshotRow, SnapshotSheet, SnapshotSide } from "../bank/snapshot";
 import type { Item, Shape } from "../shapes";
 import { skipCount } from "../shapes/skip-count";
@@ -332,6 +333,14 @@ function sideItems(sheetId: string, side: Side, rows: readonly SideRow[], lastFo
   return lastForms ? newOrder(sorted, lastForms) : sorted.flatMap(({ items }) => items);
 }
 
+const numbered = (sheetId: string, attempt: number, side: Side, items: readonly RowItem[]): BookItem[] =>
+  items.map((item, i) => ({ ...item, id: `${sheetId}/${attempt}/${side}/${i + 1}`, number: i + 1 }));
+
+export function printOrder(sheet: SnapshotSheet, side: Side, items: readonly BookItem[]): BookItem[] {
+  const rows = askedRows(sheet, "")[side].map(one => ({ ...one, items: items.filter(item => item.rowId === one.row.id) }));
+  return numbered(sheet.id, 1, side, sideItems(sheet.id, side, rows, null, sheet[side].rowOrder, sheet[side].template.id === MIXED_REWRITE_TEMPLATE));
+}
+
 const formsOf = (items: readonly RowItem[]): string[] => items.map((item) => canonicalJson(item.question));
 
 function newOrder(runs: readonly { items: RowItem[]; ordered: boolean }[], lastForms: readonly string[]): RowItem[] {
@@ -356,11 +365,13 @@ function newOrder(runs: readonly { items: RowItem[]; ordered: boolean }[], lastF
 }
 
 export function sheetItems(sheet: SnapshotSheet, childId: string, attempt: number, history: SheetHistory | null = null, phrasings?: string[], bookKeys?: ReadonlySet<string>, banIdentities = false, held?: HeldQuestions): BookItem[] {
+  const set = setItems(sheet, attempt);
+  if (set) return set;
   const rows = sheetRows(sheet, seedFrom(childId, sheet.id, attempt), attempt, history, phrasings, bookKeys, banIdentities, held);
   const lastForms = (side: Side) => history?.last?.items.filter((item) => item.side === side).map((item) => item.form) ?? null;
   return SIDES.flatMap((side) =>
-    sideItems(sheet.id, side, rows[side], lastForms(side), sheet[side].rowOrder,
-      !!bookKeys && sheet[side].template.id === MIXED_REWRITE_TEMPLATE).map((item, i) => ({ ...item, id: `${sheet.id}/${attempt}/${side}/${i + 1}`, number: i + 1 })));
+    numbered(sheet.id, attempt, side, sideItems(sheet.id, side, rows[side], lastForms(side), sheet[side].rowOrder,
+      !!bookKeys && sheet[side].template.id === MIXED_REWRITE_TEMPLATE)));
 }
 
 export function repeatNotices(sheet: SnapshotSheet, items: readonly BookItem[]): string[] {

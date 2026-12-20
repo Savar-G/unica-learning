@@ -9,9 +9,11 @@ import type { Shape } from "../shapes";
 import { skipCount } from "../shapes/skip-count";
 import { questionKey } from "../shapes/shape";
 import type { BookCheckData, CheckedSheet } from "./book-input";
-import { printedExerciseKeys, rewritePairKey, WORKBOOK_CONTENT_RULES } from "./content-rules";
+import { hasSetQuestions, printsSet } from "../bank/set-questions";
+import { printedExerciseKeys, rewritePairKey, visibleQuestionKeys, WORKBOOK_CONTENT_RULES } from "./content-rules";
 import { attemptOf, BOOK_PLACE, finder, type BookFinding, type Place } from "./findings";
 import { firstBookRepeatHistory, matchesEarlierSheetRepeat } from "./earlier-sheet-repeats";
+import { allowsSetQuestionRepeat } from "./set-question-repeats";
 import type { RowHas } from "./membership";
 
 const SIDES: readonly Side[] = ["front", "back"];
@@ -260,8 +262,9 @@ function listedComparison(checked: CheckedSheet, allRows: ReadonlyMap<string, Pr
   return { needed, findings };
 }
 
-export function repeatFindings({ sheets, items, history, contentRules, held, earlierSheetRepeats = [], strictEarlierSheetRepeats }:
-  Pick<BookCheckData, "sheets" | "items" | "history" | "contentRules" | "held" | "earlierSheetRepeats" | "strictEarlierSheetRepeats">,
+export function repeatFindings({ snapshot, sheets, items, history, contentRules, held, earlierSheetRepeats = [], strictEarlierSheetRepeats }:
+  Pick<BookCheckData, "sheets" | "items" | "history" | "contentRules" | "held" | "earlierSheetRepeats" | "strictEarlierSheetRepeats">
+  & Partial<Pick<BookCheckData, "snapshot">>,
   placeOf: (item: BookItem) => Place, has: RowHas): BookFinding[] {
   const found: BookFinding[] = [];
   const tell = finder("source", found);
@@ -270,20 +273,27 @@ export function repeatFindings({ sheets, items, history, contentRules, held, ear
   const exposure = history && bookExposure(history);
   const mayGrant = earlierSheetRepeats.length > 0 && firstBookRepeatHistory(history) && sheets.every(({ attempt }) => attempt === 1);
   const earlier = new Map<string, BookItem>();
+  const earlierExercises = mayGrant && strictEarlierSheetRepeats ? new Map<string, BookItem>() : undefined;
   let previousPrints: Printed[] = [];
   let consumed = 0;
   const offers = new Map(mayGrant ? earlierSheetRepeats.map(grant => [grant.itemId, grant] as const) : []);
   const matches = ({ item, key }: Printed, grant: (typeof earlierSheetRepeats)[number] | undefined) =>
     matchesEarlierSheetRepeat(grant, item, key, earlier.get(key));
-  const claim = (one: Printed) => {
-    if (!mayGrant || !matches(one, earlierSheetRepeats[consumed])) return false;
+  const claim = ({ item, key }: Printed, predecessor = earlier.get(key)) => {
+    if (!mayGrant || !matchesEarlierSheetRepeat(earlierSheetRepeats[consumed], item, key, predecessor)) return false;
     consumed++;
     return true;
   };
   let previous: HistoryItem[] = [];
+  const setOwners = new Map<string, BookItem[]>();
   for (const checked of sheets) {
     if (previous.length > 0) exposure?.afterSheet(previous);
-    if (mayGrant) for (const { key, item } of previousPrints) earlier.set(key, item);
+    if (mayGrant) for (const { key, item } of previousPrints) {
+      earlier.set(key, item);
+      if (earlierExercises) {
+        for (const exercise of printedExerciseKeys(item.face, item.shape, item.question)) earlierExercises.set(exercise, item);
+      }
+    }
     const own = exposure?.forSheet(checked.sheet.id, checked.attempt) ?? null;
     const printed = printedOf(checked, items);
     if (own?.bookWide) previous = printed.map(({ identity }) => identity);
@@ -299,6 +309,34 @@ export function repeatFindings({ sheets, items, history, contentRules, held, ear
       const runs = runsOf(own[0].row);
       const forms = own.map((p) => p.form).join("\n");
       if (runs && !runs.some((run) => run.forms === forms)) tell("ordered-run", placeOf(own[0].item), `the row "${own[0].row.id}" is in the order of its table, and it prints no run of the table`);
+    }
+
+    if (hasSetQuestions(checked.sheet)) {
+      for (const side of SIDES) {
+        const mine = printed.filter(({ item }) => item.side === side);
+        if (!printsSet(checked.sheet[side].setQuestions ?? [], mine.map(({ item }) => item))) {
+          tell("set-questions", mine[0] ? placeOf(mine[0].item) : BOOK_PLACE, `the ${side} side does not print its set questions in their order`);
+        }
+      }
+      for (const one of printed) {
+        const { item } = one;
+        const { face, shape, question } = item;
+        const predecessors = earlierExercises && new Set(printedExerciseKeys(face, shape, question).flatMap(key => {
+          const predecessor = earlierExercises.get(key);
+          return predecessor ? [predecessor] : [];
+        }));
+        const predecessor = predecessors?.values().next().value;
+        const granted = predecessor !== undefined && predecessors?.size === 1 && claim(one, predecessor);
+        for (const key of new Set(visibleQuestionKeys(face, shape, question))) {
+          const owners = setOwners.get(key) ?? [];
+          const approved = granted && owners.at(-1)?.id === predecessor.id;
+          if (owners.length > 0 && !approved && !(contentRules === WORKBOOK_CONTENT_RULES && allowsSetQuestionRepeat(snapshot?.level, key, item, owners))) {
+            tell("no-repeat", placeOf(item), `question ${item.number} is a set question, and the book asks it on another place too`);
+          }
+          setOwners.set(key, [...owners, item]);
+        }
+      }
+      continue;
     }
 
     const selection = own?.selection;

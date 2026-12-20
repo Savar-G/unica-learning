@@ -1,4 +1,5 @@
 import { isBookMathLine, isMixedBookDivision, isWorkingMath, MIXED_DIVISION_OPENER, MIXED_REWRITE_TEMPLATE, practiceTemplate } from "../contract";
+import { mixedEndsInBrackets } from "../mixed-review-bands";
 import { isBookFractionTemplate, LEVEL_FIVE_DENSE_GUIDED_EXAMPLE, LEVEL_FIVE_FRACTIONS, LEVEL_FIVE_GUIDED_EXAMPLE } from "./guided-fraction";
 import { isRationalStoryTemplate } from "./rational-story-place";
 import { BOOK_FRACTION_STORY_TEMPLATE, BOOK_STORY_TEMPLATE } from "./story-place";
@@ -180,7 +181,7 @@ function rowPlan(
   const compactRows = isBookFractionTemplate(template) || (isBookMathLine(template) && !workingMath) ||
     isRationalStoryTemplate(template) || template === BOOK_FRACTION_STORY_TEMPLATE || template === BOOK_STORY_TEMPLATE ||
     template === "fraction-rewrite-singles-2x6";
-  const finalOutline = referenceBrackets ? 605.4 : isMixedBookDivision(template) ? 553.127 + (page.template === MIXED_DIVISION_OPENER ? ROW_FIT.openerBracketDrop : 0) : compactRewrites ? STACKED_REWRITE_LAST_BOX_BOTTOM
+  const finalOutline = referenceBrackets ? 605.4 : isMixedBookDivision(template) && mixedEndsInBrackets(template) ? 553.127 + (page.template === MIXED_DIVISION_OPENER ? ROW_FIT.openerBracketDrop : 0) : compactRewrites ? STACKED_REWRITE_LAST_BOX_BOTTOM
     : compactRows ? 699.14 : undefined;
   let last = workingMath ? ROWS_BOTTOM : ROW_FIT.bottom;
   if (finalOutline !== undefined) {

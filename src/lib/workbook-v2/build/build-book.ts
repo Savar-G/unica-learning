@@ -1,9 +1,11 @@
 import type { DayPlan } from "../assemble/physical-schedule";
 import { plainCopy } from "../bank/plain";
+import { hasSetQuestions } from "../bank/set-questions";
 import { validateSnapshot, type Snapshot, type SnapshotOptions, type SnapshotSheet, type SnapshotSide, type TemplateLibrary } from "../bank/snapshot";
 import { checkBook, formatFinding, type BookCheckInput, type BookCheckOptions, type BookFinding, type CheckedSheet } from "../checks/book-checks";
 import { contentProblems, contentRulesFor, identityExerciseProblem, linkedRewriteProblems, printedExerciseKeys, WORKBOOK_CONTENT_RULES } from "../checks/content-rules";
 import { solutionOverlapProblems } from "../checks/solution-operands";
+import { allowsSetQuestionRepeat } from "../checks/set-question-repeats";
 import { firstBookRepeatHistory, matchesEarlierSheetRepeat, type EarlierSheetRepeat } from "../checks/earlier-sheet-repeats";
 import { tailOf } from "../checks/blank";
 import { finder, itemPlaces, pagePlace, placeNamer, withoutPage } from "../checks/findings";
@@ -136,6 +138,7 @@ export function planPages(sheets: readonly PlannedSheet[], shapes: ShapeLibrary,
 
 export interface BookPlanOptions extends Pick<SnapshotOptions, "sealedProofSides"> {
   legacyContent?: true;
+  preserveAnswerDenominators?: true;
   approvedEarlierSheetRepeats?: readonly EarlierSheetRepeat[];
 }
 
@@ -146,7 +149,8 @@ function sheetLayout(sheet: SnapshotSheet, sourceContent: boolean, library: Temp
 }
 
 export function planBook(input: BuildInput, shapes: ShapeLibrary = SHAPES, templates: TemplateLibrary = TEMPLATES,
-  { sealedProofSides = false, legacyContent, approvedEarlierSheetRepeats = [] }: BookPlanOptions = {}, held?: HeldQuestions): BookPlan | Stopped {
+  options: BookPlanOptions = {}, held?: HeldQuestions): BookPlan | Stopped {
+  const { sealedProofSides = false, legacyContent, preserveAnswerDenominators, approvedEarlierSheetRepeats = [] } = options;
   const stop = (problems: string[]) => ({ ok: false as const, problems });
   const bank = validateSnapshot(input.snapshot, shapes, templates, { sealedProofSides });
   if (!bank.ok) return bank;
@@ -181,6 +185,7 @@ export function planBook(input: BuildInput, shapes: ShapeLibrary = SHAPES, templ
     return stop([unmatchedGrants]);
   }
   const previousPrints = new Map<string, BookItem>();
+  const setOwners = new Map<string, (BookItem | undefined)[]>(Array.from(bookKeys ?? [], key => [key, [undefined]]));
   let grantIndex = 0;
   for (const s of asked) {
     const sheet = stories && book.stories ? bindSheet(s.sheet, stories, book.stories, seen) : s.sheet;
@@ -194,7 +199,7 @@ export function planBook(input: BuildInput, shapes: ShapeLibrary = SHAPES, templ
     } catch (error) {
       if (!banIdentities) throw error;
       const kept = bookKeys && !held && heldQuestions(error, sheet, s.attempt, sheets, bookKeys);
-      const again = kept && planBook(input, shapes, templates, { sealedProofSides, legacyContent, approvedEarlierSheetRepeats }, kept);
+      const again = kept && planBook(input, shapes, templates, options, kept);
       if (again && again.ok) return again;
       return stop([`Sheet "${sheet.id}": ${error instanceof Error ? error.message : String(error)}.`,
         ...(again ? again.problems.map(problem => `The second plan, with questions kept for that row, also stopped: ${problem}`) : [])]);
@@ -211,7 +216,10 @@ export function planBook(input: BuildInput, shapes: ShapeLibrary = SHAPES, templ
     }
     if (bookKeys) {
       let accepted: EarlierSheetRepeat | undefined;
-      const allowsEarlierRepeat = repeatGrants && ((item: BookItem, key: string) => {
+      const fromSet = !s.pins && hasSetQuestions(sheet);
+      const allowsEarlierRepeat = (item: BookItem, key: string) => {
+        if (fromSet && allowsSetQuestionRepeat(bank.snapshot.level, key, item, setOwners.get(key) ?? [])) return true;
+        if (!repeatGrants) return false;
         const grant = accepted?.itemId === item.id ? accepted : repeatGrants[grantIndex];
         const [identity] = historyItems([item], shapes);
         if (!identity || !matchesEarlierSheetRepeat(grant, item, historyKey(identity.shape, identity.key), previousPrints.get(key))) return false;
@@ -220,11 +228,14 @@ export function planBook(input: BuildInput, shapes: ShapeLibrary = SHAPES, templ
           grantIndex++;
         }
         return true;
+      };
+      const problems = contentProblems(sheet, items, bookKeys, {
+        allowsEarlierRepeat, preserveAnswerDenominators: sealedProofSides || preserveAnswerDenominators,
       });
-      const problems = contentProblems(sheet, items, bookKeys, allowsEarlierRepeat);
       if (problems.length) return stop(problems);
       for (const item of items) for (const key of printedExerciseKeys(item.face, item.shape, item.question)) {
         bookKeys.add(key);
+        setOwners.set(key, [...setOwners.get(key) ?? [], fromSet ? item : undefined]);
         if (repeatGrants) previousPrints.set(key, item);
       }
     } else if (banIdentities) {

@@ -13,6 +13,7 @@ import { TEMPLATES } from "../layout/templates";
 import { dayTitleLines, dayTitleSplits, frame, headingTexts, TITLE_ESTIMATE_BAND } from "../layout/page-frame";
 import { roleAdvanceWidth } from "../layout/text-width";
 import { PRINTED_ROLES } from "../type-roles";
+import { setQuestionProblems } from "./set-question-check";
 import { checkBank, type BankOptions, type BankReport } from "./check-bank";
 import { launchPackProblems, packConventionProblems, PACK_CONVENTIONS } from "../themes/pack-conventions";
 
@@ -412,7 +413,7 @@ export function freezeContent(draft: unknown, options: FreezeOptions = {}): Cont
   const bank = { snapshot: valid.snapshot, hash: valid.hash };
   const { sheets, stories } = bank.snapshot;
   const titles = titleFit(content);
-  const problems = [...titles.problems, ...kindProblems(sheets), ...pageProblems(content, sheets), ...(requireFullLevel ? levelProblems(content) : [])];
+  const problems = [...titles.problems, ...kindProblems(sheets), ...pageProblems(content, sheets), ...setQuestionProblems(bank.snapshot), ...(requireFullLevel ? levelProblems(content) : [])];
   if (problems.length > 0) return { problems, content, bank, warnings: titles.warnings };
   return { problems: requireFullLevel ? launchPackProblems(stories, copied.regionPacks) : [], content, bank, warnings: titles.warnings };
 }

@@ -21,6 +21,7 @@ import { planPages } from "./build-book";
 import { itemRegions } from "../layout/build-pages";
 import { STORY_SHAPE_ID } from "../shapes/story";
 import { interestsOf } from "../themes/bind";
+import { hasSetQuestions } from "../bank/set-questions";
 import { bindSheet } from "../themes/sheets";
 import type { StoryBank } from "../themes/types";
 import { sheetItems } from "./items";
@@ -136,7 +137,8 @@ class BankCheck {
 
   seeds(sheet: SnapshotSheet, label = ""): void {
     const coverageOnly = this.checked.seeds === 0;
-    const seedCount = this.requireFullPage ? Math.max(1, this.checked.seeds) : this.checked.seeds;
+    const wanted = this.requireFullPage ? Math.max(1, this.checked.seeds) : this.checked.seeds;
+    const seedCount = hasSetQuestions(sheet) ? Math.min(1, wanted) : wanted;
     for (let seed = 1; seed <= seedCount; seed++) {
       const plan = this.plan(sheet, seed, SIDES);
       if (!plan.ok) return this.tellSeed(sheet, seed, plan.problems, label);

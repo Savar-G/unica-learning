@@ -2,6 +2,9 @@ import { describe, expect, it } from "vitest";
 import { planBook } from "../build/build-book";
 import { checkPage } from "../checks/page-rules";
 import { TEMPLATES } from "../layout/templates";
+import { exampleInk } from "../layout/example";
+import { roleTextWidth } from "../layout/text-width";
+import { PRINTED_ROLES } from "../type-roles";
 import { validateSnapshot } from "./snapshot";
 import { readAuthoredExample } from "./authored-example";
 import { FieldReader } from "./fields";
@@ -23,9 +26,13 @@ const multiply = { id: "multiply", shape: "fact.mul", items: 2,
   limits: { tables: [5], second: { min: 7, max: 10 }, result: { min: 0, max: 100 }, order: "up" } };
 const commonMultiple = { id: "common-multiple", shape: "lcm.pair", items: 1,
   limits: { numbers: { min: 4, max: 10 }, form: "shared-factor" } };
+const fractionSum = { id: "sum", shape: "frac.add", items: 1, limits: {
+  left: "fraction", right: "fraction", bottom: { min: 2, max: 12 }, common: { min: 2, max: 24 },
+  whole: { min: 1, max: 1 }, relation: "any", regroup: "any", reduction: "any", pairs: "any",
+} };
 const sampleExample = { equation: "7 × 3 = 21", explanation: "Multiply the two numbers." };
 
-function exampleInput(template: string, row: typeof multiply | typeof commonMultiple, authoredExample?: typeof sampleExample) {
+function exampleInput(template: string, row: typeof multiply | typeof commonMultiple | typeof fractionSum, authoredExample?: typeof sampleExample) {
   const side = { template, instruction: "Answer each question.", rows: [row], ...(authoredExample && { authoredExample }) };
   return {
     snapshot: {
@@ -41,6 +48,30 @@ function exampleInput(template: string, row: typeof multiply | typeof commonMult
 }
 
 describe("Solution panel fit", () => {
+  it("uses the compact fraction panel's drawn width and keeps the padded text measurement", () => {
+    const template = "example-book-fractions-1x8";
+    const width = (text: string) => roleTextWidth(text, PRINTED_ROLES.exampleStep);
+    const letterWidth = width("W");
+    const caption = "W".repeat(Math.floor(421 / letterWidth));
+    const equation = "1/2 + 1/4 = 3/4";
+    const compact = (explanation: string) => {
+      const { snapshot } = exampleInput(template, fractionSum, { equation, explanation });
+      const [sheet] = snapshot.sheets;
+      return { ...snapshot, sheets: [{ ...sheet, front: { ...sheet.front, rowOrder: "authored" }, back: { ...sheet.back, rowOrder: "authored" } }] };
+    };
+    const panel = TEMPLATES.get(template)!.sides.front.example!;
+    const ink = exampleInk(panel, null, "Solution", { equation, explanation: caption });
+    expect(ink.find(mark => mark.kind === "text" && mark.text === caption)?.rect.w).toBe(421);
+    expect(width(caption)).toBeGreaterThan(408.5);
+    expect(validateSnapshot(compact(caption)).ok).toBe(true);
+    expect(validateSnapshot(compact(caption + "W"))).toMatchObject({
+      ok: false, problems: expect.arrayContaining([expect.stringContaining("explanation does not fit")]),
+    });
+    expect(validateSnapshot(exampleInput("example-facts-2x6", multiply, { ...sampleExample, explanation: caption }).snapshot)).toMatchObject({
+      ok: false, problems: expect.arrayContaining([expect.stringContaining("explanation does not fit")]),
+    });
+  });
+
   it.each(["7 × 3 = 21", "1/2 + 1/4 = 2/4 + 1/4 = 3/4"])("fits %s and its explanation in a standard facts panel", (equation) => {
     const template = "example-facts-2x6";
     expect(TEMPLATES.get(template)?.sides.front.example?.h).toBe(130);

@@ -1,12 +1,13 @@
 import { readAuthoredExample, type AuthoredExample } from "./authored-example";
 import { CONTENT_WIDTH, DIVISION_REVIEW, MIXED_DIVISION_TEMPLATE, MIXED_REVIEW_TEMPLATES, MIXED_REWRITE_TEMPLATE, PRINT_RULES, isMixedReview, supplementalPreviewId, type Side } from "../contract";
+import { mixedReviewKinds } from "../mixed-review-bands";
 import { canonicalJson, sha256 } from "../hash";
 import { contentRulesFor } from "../checks/content-rules";
 import { deepFrozen, ownCopy } from "../layout/copies";
 import { sourceLibrary } from "../layout/source-layout";
 import { assignedFractionSlots, fractionRowPlaces } from "../layout/authored-fraction-slots";
 import { isBookFractionTemplate } from "../layout/guided-fraction";
-import { authoredEquationFits } from "../layout/example";
+import { authoredEquationFits, compactCaption } from "../layout/example";
 import { MIXED_REWRITE_ROWS } from "../layout/mixed-rewrite-review";
 import { isStackedRewriteFront } from "../layout/fraction-rewrite-place";
 import { DIVISION_CONTINUATIONS, DIVISION_REVIEW as CONTINUATION_LAYOUT, isDivisionReviewTemplate } from "../layout/division-continuations";
@@ -23,6 +24,7 @@ import { readStoryBank, STORY_FIELDS } from "../themes/bank";
 import { bindStory, isStoryRow, readStoryRow, storyForms } from "../themes/bind";
 import { DEFAULT_INTEREST, type StoryBank } from "../themes/types";
 import { FieldReader, isId, type Fields } from "./fields";
+import { readSetQuestions, SET_QUESTIONS, type SetQuestion } from "./set-questions";
 import { plainCopy } from "./plain";
 import { readLevel, type SnapshotLevel } from "./snapshot-level";
 export { readLevel } from "./snapshot-level";
@@ -36,8 +38,8 @@ export interface PairStack { caption: string; top: string; sign: PairSign; botto
 export type PairSign = (typeof PAIR_SIGNS)[number];
 export const PAIR_SIGNS = ["+", "×"] as const;
 export interface SnapshotNote { text: string; afterRow?: number; pair?: readonly [PairStack, PairStack] }
-export interface ExampleSource { sheetId: string; side: Side; supplementalFaceId?: string }
-export interface SnapshotSide { exampleSource?: ExampleSource; authoredExample?: AuthoredExample; instruction: string; template: PageTemplate; rows: SnapshotRow[]; rowOrder?: "authored"; rowFit?: "balanced"; proofOnly?: true; note?: SnapshotNote; method?: string }
+export interface ExampleSource { sheetId: string; side: Side; supplementalFaceId?: string; firstPage?: number }
+export interface SnapshotSide { exampleSource?: ExampleSource; authoredExample?: AuthoredExample; instruction: string; template: PageTemplate; rows: SnapshotRow[]; rowOrder?: "authored"; rowFit?: "balanced"; proofOnly?: true; note?: SnapshotNote; method?: string; setQuestions?: readonly SetQuestion[] }
 export interface SnapshotTopic { id: string; code: string; title: string; buildsOn?: readonly string[]; test?: readonly TestRow[]; tested?: boolean }
 export interface SupplementalFace { id: string; side: SnapshotSide }
 export interface SnapshotSheet {
@@ -146,12 +148,14 @@ function checkFit(r: FieldReader, place: string, side: Side, { template, rows, r
   }
   if (review) {
     const shapes = rows.flatMap(row => Array<string>(row.items).fill(row.shape.id));
-    const inline = shapes.slice(0, review.inline);
-    const recaps = inline.filter(shape => shape === "div.check").length;
-    if (asked !== places.length || (recaps !== 0 && (review.inline !== 6 || recaps !== 2)) ||
-        inline.some((shape, i) => shape !== (i < recaps ? "div.check" : "mul.line")) ||
-        shapes.slice(review.inline).some(shape => shape !== "div.mental-bracket")) {
-      r.problem(place, `the mixed review needs ${review.inline} inline questions followed by ${review.bracket} mental bracket questions`);
+    const kinds = mixedReviewKinds(template.id as keyof typeof MIXED_REVIEW_TEMPLATES);
+    const inline = shapes.filter((_, i) => kinds[i] === "inline");
+    const openings = review.inline === 6 ? [[], ["div.check", "div.check"], ["div.fact", "div.check"]] : [[]];
+    if (asked !== places.length || shapes.length !== kinds.length ||
+        !openings.some(opening => inline.every((shape, i) => shape === (opening[i] ?? "mul.line"))) ||
+        shapes.some((shape, i) => (kinds[i] === "bracket") !== (shape === "div.mental-bracket"))) {
+      const bands = review.bands.map(([kind, count]) => `${count} ${kind === "inline" ? "inline" : "mental bracket"}`).join(", then ");
+      r.problem(place, `the mixed review needs ${bands} questions`);
       return;
     }
   }
@@ -180,7 +184,7 @@ function checkFit(r: FieldReader, place: string, side: Side, { template, rows, r
 }
 
 export function readExampleSource(r: FieldReader, place: string, raw: unknown): ExampleSource | null {
-  const fields = r.object(`${place}, example source`, raw, ["sheetId", "side"], ["supplementalFaceId"]);
+  const fields = r.object(`${place}, example source`, raw, ["sheetId", "side"], ["supplementalFaceId", "firstPage"]);
   if (!fields) return null;
   const id = fields.sheetId;
   if (!isId(id)) {
@@ -196,11 +200,18 @@ export function readExampleSource(r: FieldReader, place: string, raw: unknown): 
     r.problem(place, "the example source needs a supplemental face ID");
     return null;
   }
-  return { sheetId: id, side: fields.side, ...(typeof supplementalFaceId === "string" && { supplementalFaceId }) };
+  const firstPage = Object.hasOwn(fields, "firstPage") ? r.count(place, fields, "firstPage") : undefined;
+  if (firstPage === null) return null;
+  if (firstPage !== undefined && (firstPage % 2 === 0 || !Number.isSafeInteger(firstPage + 1))) {
+    r.problem(place, "the source firstPage must be an odd page number with room for the back");
+    return null;
+  }
+  return { sheetId: id, side: fields.side, ...(typeof supplementalFaceId === "string" && { supplementalFaceId }),
+    ...(firstPage !== undefined && { firstPage }) };
 }
 
 export const SIDE_FIELDS = ["instruction", "template", "rows"] as const;
-export const SIDE_OPTIONAL = ["rowOrder", "rowFit", "note", "method", "exampleSource", "authoredExample"] as const;
+export const SIDE_OPTIONAL = ["rowOrder", "rowFit", "note", "method", "exampleSource", "authoredExample", SET_QUESTIONS] as const;
 export const SEALED_SIDE_FIELDS = ["proofOnly", "presentationRecipeId"] as const;
 
 function readSide(r: FieldReader, sheet: string, side: Side, raw: unknown, libraries: Libraries): SnapshotSide | null {
@@ -249,13 +260,16 @@ function readSide(r: FieldReader, sheet: string, side: Side, raw: unknown, libra
   if (authoredExample && panel && !authoredEquationFits(authoredExample.equation, panel)) {
     r.problem(place, "the authored equation is too wide for the Solution panel");
   }
-  if (authoredExample && roleTextWidth(authoredExample.explanation, PRINTED_ROLES.exampleStep) > METHOD_ROOM) {
+  const explanationRoom = template?.id === "example-book-fractions-1x8" && panel
+    ? panel.w - 2 * compactCaption.x : METHOD_ROOM;
+  if (authoredExample && roleTextWidth(authoredExample.explanation, PRINTED_ROLES.exampleStep) > explanationRoom) {
     r.problem(place, "the authored explanation does not fit across the Solution panel");
   }
   const rawRows = r.list(place, fields, "rows");
   const rows = rawRows.map((row, i) => readRow(r, place, row, i, libraries)).filter((row) => row !== null);
   libraries.climbRead?.set(place, !rowOrder && rawRows.length > 0 && rows.length === rawRows.length);
   if (!rowOrder) checkRowsRise(r, place, rows, stories);
+  const setQuestions = Object.hasOwn(fields, SET_QUESTIONS) ? readSetQuestions(r, place, fields, rows, stories ?? null) : undefined;
   if (template && isBookFractionTemplate(template.id) && (!rowOrder || note)) {
     r.problem(place, "the compact guided fraction template requires authored rows and no note panel");
   }
@@ -265,7 +279,7 @@ function readSide(r: FieldReader, sheet: string, side: Side, raw: unknown, libra
   if (note && !note.pair && template && noteLines(note.text, noteRoom(template, side)) > NOTE_LINES) r.problem(`${place}, note`, `the words take more than ${NOTE_LINES} lines of the note panel of the template "${template.id}"`);
   if (note?.pair && template && noteLines(note.text, noteRoom(template, side)) > 1) r.problem(`${place}, note`, `the words of a note with a worked pair must fit on one line of the note panel of the template "${template.id}"`);
   return instruction !== null && template && note !== null && method !== null
-    ? { instruction, template, rows, ...(exampleSource && { exampleSource }), ...(authoredExample && { authoredExample }), ...(rowOrder && { rowOrder }), ...(rowFit && { rowFit }), ...(proofOnly && { proofOnly }), ...(note && { note }), ...(method && { method }) }
+    ? { instruction, template, rows, ...(exampleSource && { exampleSource }), ...(authoredExample && { authoredExample }), ...(rowOrder && { rowOrder }), ...(rowFit && { rowFit }), ...(proofOnly && { proofOnly }), ...(note && { note }), ...(method && { method }), ...(setQuestions && { setQuestions }) }
     : null;
 }
 
@@ -357,6 +371,7 @@ function readSupplementalFaces(r: FieldReader, place: string, front: Fields, lib
     const name = r.id(index, { id });
     const at = name ? `${place}, supplemental face "${name}"` : index;
     if (name === "front" || name === "back") r.problem(at, "front and back name the regular faces");
+    if (Object.hasOwn(face, SET_QUESTIONS)) r.problem(at, "only the front and back of a sheet have set questions");
     const frontReader = new FieldReader();
     const backReader = new FieldReader();
     const a = readSide(frontReader, at, "front", face, libraries);
@@ -398,6 +413,7 @@ function readSheet(r: FieldReader, raw: unknown, index: number, libraries: Libra
   if (front && back && (composed ? !front.exampleSource || !back.exampleSource : front.exampleSource || back.exampleSource)) {
     r.problem(place, "only composed sheets have source faces, one for each side");
   }
+  if (front && back && !front.setQuestions !== !back.setQuestions) r.problem(place, "a sheet has set questions on both sides or on neither");
   const rows = [...(front?.rows ?? []), ...(back?.rows ?? []), ...(supplementalFaces ?? []).flatMap((face) => face.side.rows)];
   r.unique("row id", rows.map((row) => row.id), place);
   return id !== null && firstPage !== null && front && back

@@ -4,6 +4,8 @@ import { canonicalJson } from "../hash";
 import { MIXED_REWRITE_ROWS } from "../layout/mixed-rewrite-review";
 import { expressionFace, gcd, lcm } from "../shapes/fraction";
 import { isSame, valueOf } from "../shapes/fraction-read";
+import type { StoryQuestion } from "../shapes/story";
+import { hasStoryMultiplicationOrDivision } from "../themes/fraction-story";
 import { commonDenominator, commonDenominatorLimit, commonDenominatorProblem } from "./common-denominator";
 import { solutionResultProblem } from "./solution-rules";
 import { fractionalStoryExpression, storyExerciseKey } from "./story-exercise-key";
@@ -96,7 +98,7 @@ export function linkedRewriteProblems(sheet: SnapshotSheet, items: readonly Book
     const location = `Sheet "${sheet.id}", ${side}`;
     const problems: string[] = [];
     if (!/\bLCMs?\b/i.test(source.instruction) || !/\b(?:rewrit\w*|numerators?)\b/i.test(source.instruction)
-        || !/\b(?:match\w*|same|correspond\w*|use (?:them|the LCMs?))\b/i.test(source.instruction)) {
+        || !/\b(?:match\w*|same|correspond\w*|use (?:them|the LCMs?)|then write the missing)\b/i.test(source.instruction)) {
       problems.push(`${location}, the instruction must ask for the LCMs and connect them to the matching fraction rewrites.`);
     }
     if (prompts.length !== lcmRow.count || pairs.length !== lcmRow.count) {
@@ -133,6 +135,36 @@ export function printedExerciseKey(face: Face, shape: string, question: unknown)
   return `${shape} ${canonicalJson(question)}`;
 }
 
+function unordered(expression: string): string {
+  const sign = ["+", "×"].find(one => expression.includes(one));
+  return sign && !/[()÷−:]/.test(expression) && !expression.includes(sign === "+" ? "×" : "+")
+    ? expression.split(sign).map(term => term.trim()).sort().join(sign) : expression;
+}
+
+export function visibleQuestionKeys(face: Face, shape: string, question: unknown): string[] {
+  if (face.kind === "story") {
+    const keys = printedExerciseKeys(face, shape, question);
+    const arithmetic = fractionalStoryExpression(question);
+    return arithmetic ? [...keys.slice(0, -1), ...visibleQuestionKeys(expressionFace(arithmetic), shape, question)] : keys;
+  }
+  if (face.kind === "figure" || rewriteParts(face).length) return printedExerciseKeys(face, shape, question);
+  const text = (face.kind === "bracket" ? `${face.inside} ÷ ${face.outside}` : equation(face))?.replace(/(\d),(?=\d{3})/g, "$1").replace(/[-–]/g, "−");
+  if (!text) return printedExerciseKeys(face, shape, question);
+  const [asked, ...rest] = text.split("=").map(part => part.trim());
+  const pair = pairOf(asked);
+  if (pair) return [`LCM(${pair.sort((a, b) => a - b).join(",")})`];
+  const works = /[\d)]\s*[+−×÷]\s*[\d(]/.test(asked) && !asked.includes("□");
+  if (works) return [unordered(asked).replace(/\s*([+−×÷=])\s*/g, "$1")];
+  if (face.kind === "fields") return printedExerciseKeys(face, shape, question);
+  return [rest.some(part => /\d/.test(part)) ? text : asked];
+}
+
+export function visibleSolutionKeys(written: string, shape: string): string[] {
+  const rewrite = /^(\d+\/\d+) = \d+\/(\d+)$/.exec(written);
+  if (rewrite && shape.startsWith("frac.rewrite")) return [`${rewrite[1]}=□/${rewrite[2]}`];
+  return visibleQuestionKeys(expressionFace(written.split("=")[0].trim()), shape, {});
+}
+
 export function exerciseDenominator(face: Face): number {
   if (face.kind === "story") {
     const fractions = face.tokens.filter(token => token.kind === "math").map(token => {
@@ -152,19 +184,47 @@ export function exerciseDenominator(face: Face): number {
   return /[+−-]/.test(prompt) ? printed.reduce(lcm, 1) : Math.max(...printed);
 }
 
-function skillProblem(topic: string, expression: string): string | null {
+const UNRELATED_5_4 = new Set([8, 9]);
+const NESTED_5_7 = new Set([4, 6]);
+const CARRY_5_8 = new Set([4, 5, 8, 9]);
+const FRACTIONS_ONLY_5_8 = new Set([5, 6, 7, 9]);
+const NO_CARRY_5_9 = new Set([2, 3, 7, 9]);
+
+const FRACTION_TIMES_FRACTION_5_16 = new Set(["5 front", "5 back", "8 front", "8 back", "9 front", "9 back"]);
+const FRACTION_TIMES_MIXED_5_16 = new Set(["6 front", "6 back", "7 back", "8 front", "8 back", "9 front", "9 back"]);
+
+function skillProblem(topic: string, sheetNumber: number, sideName: "front" | "back", expression: string): string | null {
   const sum = binary(expression);
   if (!sum) return skillTopics.has(topic) ? "requires the topic’s arithmetic operation" : null;
   const { left: a, right: b, sign } = sum;
   const alignedLeft = a.top * b.bottom, alignedRight = b.top * a.bottom;
   const carries = alignedLeft + alignedRight >= a.bottom * b.bottom;
+  const related = a.bottom % b.bottom === 0 || b.bottom % a.bottom === 0;
   switch (topic) {
-    case "5-4": return sign === "+" && (a.bottom % b.bottom === 0 || b.bottom % a.bottom === 0) ? null : "requires related denominators";
-    case "5-7": return sign === "+" && a.bottom > 1 && b.bottom > 1 && gcd(a.bottom, b.bottom) === 1 ? null : "requires coprime denominators";
-    case "5-8": return sign === "+" && (a.whole > 0 || b.whole > 0) && !carries ? null : "requires a mixed-number sum without a carry";
-    case "5-9": return sign === "+" && carries ? null : "requires a sum with a carry";
+    case "5-4": return sign === "+" && (related || UNRELATED_5_4.has(sheetNumber)) ? null : "requires related denominators";
+    case "5-7": {
+      const allowsNested = NESTED_5_7.has(sheetNumber);
+      const coprime = gcd(a.bottom, b.bottom) === 1;
+      const nested = a.bottom !== b.bottom && related;
+      if (sign === "+" && a.bottom > 1 && b.bottom > 1 && (coprime || (allowsNested && nested))) return null;
+      return allowsNested ? "requires coprime or nested denominators" : "requires coprime denominators";
+    }
+    case "5-8": {
+      const mixed = a.whole > 0 || b.whole > 0;
+      if (sign === "+" && (mixed || FRACTIONS_ONLY_5_8.has(sheetNumber)) && (!carries || CARRY_5_8.has(sheetNumber))) return null;
+      if (sign === "+" && mixed) return "requires a mixed-number sum without a carry";
+      return sign === "+" && !carries ? "requires a mixed-number sum" : "requires a mixed-number sum without a carry";
+    }
+    case "5-9": return sign === "+" && (carries || NO_CARRY_5_9.has(sheetNumber)) ? null : "requires a sum with a carry";
     case "5-11": return sign === "−" && alignedLeft >= alignedRight ? null : "requires subtraction without borrowing";
-    case "5-16": return sign === "×" && (a.bottom === 1) !== (b.bottom === 1) ? null : "requires a fraction and a whole-number factor";
+    case "5-16": {
+      if (sign === "×" && (a.bottom === 1) !== (b.bottom === 1)) return null;
+      const kinds = [a, b].map(factor => factor.bottom === 1 ? "whole" : factor.whole > 0 ? "mixed" : "fraction").sort().join(" ");
+      const place = `${sheetNumber} ${sideName}`;
+      const taught = (kinds === "fraction fraction" && FRACTION_TIMES_FRACTION_5_16.has(place)) ||
+        (kinds === "fraction mixed" && FRACTION_TIMES_MIXED_5_16.has(place));
+      return sign === "×" && taught ? null : "requires a fraction and a whole-number factor";
+    }
     default: return null;
   }
 }
@@ -221,7 +281,9 @@ export function exerciseProblem(sheet: SnapshotSheet, side: SnapshotSide, shape:
   const rewrites = rewriteParts(face);
   const linked = side.template.id === MIXED_REWRITE_TEMPLATE && shape === "lcm.pair" ? pairOf(expression) : undefined;
   const rewriteDenominators = rewrites.length > 1 ? rewrites.map(part => part.denominator) : undefined;
-  const operandCap = levelFiveOperandCap(sheet.topic.code, sheet.firstPage, shape);
+  const source = side.exampleSource;
+  const firstPage = source?.firstPage ?? sheet.firstPage;
+  const operandCap = levelFiveOperandCap(sheet.topic.code, firstPage, shape);
   if (operandCap !== undefined) {
     const sourceText = face.kind === "story" ? face.tokens.map(tokenText).join(" ") : expression;
     const operands = pairOf(expression) ?? (rewrites.length ? rewrites.map(part => part.denominator)
@@ -230,14 +292,15 @@ export function exerciseProblem(sheet: SnapshotSheet, side: SnapshotSide, shape:
     if (largest > operandCap) return `has operand denominator ${largest}; the source sheet caps it at ${operandCap}`;
   }
   const common = (linked ?? rewriteDenominators)?.reduce(lcm, 1) ?? commonDenominator(face, question);
-  const commonProblem = commonDenominatorProblem(sheet, common);
+  const commonProblem = commonDenominatorProblem(sheet, common, side);
   if (commonProblem) return commonProblem;
   if (!reductionShapes.has(shape) && hasUnreducedSource(face, expression)) {
     return rewrites.length ? "starts a rewrite with a fraction that is not in simplest form" : "starts with a fraction that is not in simplest form";
   }
   if (text) {
     if (shape !== "frac.rewrite") {
-      const skill = skillProblem(sheet.topic.code, expression);
+      const sourceSide = source?.firstPage === undefined ? (side === sheet.back ? "back" : "front") : source.side;
+      const skill = skillProblem(sheet.topic.code, Math.floor((firstPage - 1) / 2) % 10 + 1, sourceSide, expression);
       if (skill) return skill;
     }
     if (loneNumber.test(text) && sheet.topic.code.startsWith("5-") && !conversionTasks[shape]?.test(side.instruction)) {
@@ -248,15 +311,35 @@ export function exerciseProblem(sheet: SnapshotSheet, side: SnapshotSide, shape:
       return "asks for two rewrites without both numerator boxes and a sum box";
     }
   }
-  const cap = levelFiveDenominatorCap(sheet.topic.code, sheet.firstPage, shape);
+  const cap = levelFiveDenominatorCap(sheet.topic.code, firstPage, shape);
   const denominator = exerciseDenominator(face);
   if (cap !== undefined && denominator > cap) return `has denominator ${denominator}; the source sheet caps it at ${cap}`;
   return null;
 }
 
+const PRODUCT_QUOTIENT_SHAPES = new Set(["frac.mul", "frac.div", "frac.mul-div-review"]);
+const MAX_PRODUCT_QUOTIENT_DENOMINATOR = 60;
+
+function productQuotientAnswerProblem(item: BookItem): string | null {
+  if (item.shape === "story") {
+    const solver = (item.question as Partial<StoryQuestion> | null | undefined)?.solver;
+    if (!solver || !hasStoryMultiplicationOrDivision(solver)) return null;
+  } else if (!PRODUCT_QUOTIENT_SHAPES.has(item.shape)) return null;
+  const answer = valueOf(item.answer.parts[0]?.value ?? "");
+  return answer && answer.bottom > MAX_PRODUCT_QUOTIENT_DENOMINATOR
+    ? `has a simplified answer denominator of ${answer.bottom}, above the Level 5 multiplication and division limit of ${MAX_PRODUCT_QUOTIENT_DENOMINATOR}`
+    : null;
+}
+
+interface ContentProblemOptions {
+  allowsEarlierRepeat?: (item: BookItem, key: string) => boolean;
+  preserveAnswerDenominators?: boolean;
+}
+
 export function contentProblems(sheet: SnapshotSheet, items: readonly BookItem[], seen: ReadonlySet<string>,
-  allowsEarlierRepeat: (item: BookItem, key: string) => boolean = () => false): string[] {
+  { allowsEarlierRepeat = () => false, preserveAnswerDenominators = false }: ContentProblemOptions = {}): string[] {
   const own = new Set<string>();
+  const checkAnswerDenominators = !preserveAnswerDenominators && sheet.topic.code.startsWith("5-");
   const findings = items.flatMap(item => {
     const keys = printedExerciseKeys(item.face, item.shape, item.question);
     const repeated = new Set<string>();
@@ -273,13 +356,16 @@ export function contentProblems(sheet: SnapshotSheet, items: readonly BookItem[]
       exerciseProblem(sheet, sheet[item.side], item.shape, item.face, item.question),
       ...repeatProblems,
       answerProblem ? "has an answer outside simplest form" : null,
+      checkAnswerDenominators ? productQuotientAnswerProblem(item) : null,
     ];
     return problems.flatMap(problem => problem ? [`Sheet "${sheet.id}", ${item.side}, question ${item.number} ${problem}.`] : []);
   });
   const practice = items.flatMap(item => {
-    const floor = item.shape === "story" ? undefined : levelFiveDenominatorFloor(sheet.topic.code, sheet.firstPage, item.shape);
+    const side = sheet[item.side];
+    const firstPage = side.exampleSource?.firstPage ?? sheet.firstPage;
+    const floor = item.shape === "story" ? undefined : levelFiveDenominatorFloor(sheet.topic.code, firstPage, item.shape);
     const common = commonDenominator(item.face, item.question);
-    const target = common === undefined || floor === undefined ? floor : Math.min(floor, commonDenominatorLimit(sheet));
+    const target = common === undefined || floor === undefined ? floor : Math.min(floor, commonDenominatorLimit(sheet, side));
     return target === undefined || /review/.test(item.rowId) ? [] : [exerciseDenominator(item.face) >= target];
   });
   if (practice.filter(Boolean).length < Math.ceil(practice.length / 2)) {
