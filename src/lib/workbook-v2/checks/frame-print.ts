@@ -1,7 +1,7 @@
 import { MIXED_DIVISION_TEMPLATE } from "../contract";
 import { CAPTURE_KINDS, CONTENT_WIDTH, DIVISION_REVIEW, contentLeft, PRINT_RULES, TIME_FIELD, type Face, type Ink, type PageModel, type Rect, type Region } from "../contract";
 import { PRINTED_ROLES as ROLE, TYPE_ROLES, type TypeRoleName } from "../type-roles";
-import { dayTitleSplits, WRAPPED_DAY_TITLE } from "../layout/page-frame";
+import { dayTitleSplits, frame, headingTexts, WRAPPED_DAY_TITLE } from "../layout/page-frame";
 import { mixedDivisionInstruction } from "../layout/division-review";
 import { fixedMathWidth, worksheetMathText } from "../layout/worksheet-math-ink";
 import { divisionReviewHeading, divisionReviewInstruction, isDivisionReviewTemplate } from "../layout/division-continuations";
@@ -9,7 +9,7 @@ import { faceTokens, type Area } from "./face-print";
 import { roleTextWidth } from "../layout/text-width";
 import { bottom, near } from "./rects";
 
-const { frame: { gap: GAP, heading: HEADING, instruction: INSTRUCTION, footer: FOOTER }, label: LABEL, cell: CELL, line: LINE, textHeight: TEXT_HEIGHT, figure: FIGURE, story: STORY } = PRINT_RULES;
+const { frame: { heading: HEADING, instruction: INSTRUCTION, footer: FOOTER }, label: LABEL, cell: CELL, line: LINE, textHeight: TEXT_HEIGHT, figure: FIGURE, story: STORY } = PRINT_RULES;
 
 type Style = Pick<Extract<Ink, { kind: "text" }>, "role" | "align">;
 interface Print { rect: Rect; style: Style | null; outline?: number; text?: string }
@@ -44,14 +44,11 @@ const textIn = (name: string, rect: Rect, role: TypeRoleName, align: Style["alig
 const onBaseline = (x: number, baseline: number, w: number, h: number, size: number): Rect => ({ x, y: baseline - 0.355 * size - h / 2, w, h });
 
 function headingWanted(page: PageModel, region: Region, left: number, timeLog: boolean): Wanted {
-  const end = timeLog ? TIME_FIELD.rect.x - GAP : left + CONTENT_WIDTH;
   const divisionTitle = divisionReviewHeading(page.template, timeLog, page.topicTitle, page.instruction);
-  const rect = { x: left, y: HEADING.top, w: end - left, h: HEADING.h + divisionTitle.extra };
-  const codeSize = TYPE_ROLES[ROLE.unitCode].size;
-  const code = region.ink.find((i) => i.kind === "text" && i.role === ROLE.unitCode);
-  const codeWidth = [...(code?.kind === "text" ? code.text : page.topicCode)].length * 0.6 * codeSize;
-  const titleLeft = left + Math.max(HEADING.title.from, codeWidth + HEADING.title.gap);
-  const width = end - titleLeft;
+  const head = headingTexts(frame(page.side).heading, page.topicCode, timeLog, page.topicTitle);
+  const titleLeft = head.title.x;
+  const width = head.title.w;
+  const rect = { x: left, y: HEADING.top, w: titleLeft + width - left, h: HEADING.h + divisionTitle.extra };
   const printed = region.ink.slice(1).map(ink => ink.kind === "text" ? ink.text : null);
   const lines = divisionTitle.compact ? divisionTitle.lines
     : timeLog && !isDivisionReviewTemplate(page.template) && printed.length === 2
@@ -67,7 +64,7 @@ function headingWanted(page: PageModel, region: Region, left: number, timeLog: b
   return {
     name: "the heading", rect: lines ? { ...rect, y: top, h: 2 * line } : rect,
     prints: [
-      { rect: onBaseline(left, HEADING.baseline, codeWidth + 1, HEADING.text, codeSize), style: { role: ROLE.unitCode, align: "left" }, text: page.topicCode },
+      { rect: head.code, style: { role: ROLE.unitCode, align: "left" }, text: page.topicCode },
       ...title,
     ],
   };

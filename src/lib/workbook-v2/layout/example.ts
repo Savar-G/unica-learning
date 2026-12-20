@@ -1,5 +1,5 @@
 import { expressionTokens } from "../shapes/rational-expression";
-import type { AuthoredExample } from "../bank/authored-example";
+import { numberLineMoves, writtenSubstitution, type AuthoredExample } from "../bank/authored-example";
 import { worksheetMathText, worksheetMathWidth, WORKSHEET_MATH_GAP } from "./worksheet-math-ink";
 import type { SnapshotSheet } from "../bank/snapshot";
 import { answerLine, PRINT_RULES, supplementalPreviewId, type Answer, type Face, type FieldsFace, type Ink, type Rect, type Side, type Step } from "../contract";
@@ -217,7 +217,11 @@ function lineInk(box: Rect, { face, answer, steps }: Worked): Ink[] {
 
 export const compactCaption = { x: 10, baseline: 13 } as const;
 
-function authoredEquationInk(equation: string, left: number, baseline: number): Ink[] {
+function solutionEquationText(equation: string, left: number, baseline: number): Ink {
+  return text(onBaseline(left, baseline, worksheetMathWidth(equation), 16.5, size(ROLE.tokens)), equation, ROLE.tokens, "left");
+}
+
+function authoredEquationInk(equation: string, left: number, baseline: number, consistentFractionRoom?: number): Ink[] {
   const ink: Ink[] = [];
   let x = left;
   if (equation.includes("/")) {
@@ -225,6 +229,11 @@ function authoredEquationInk(equation: string, left: number, baseline: number): 
     const words = terms.every(tokens => tokens !== null)
       ? terms.flatMap((tokens, index) => [...(index ? ["="] : []), ...(tokens ?? [])].flatMap(token => token.split(" ")))
       : equation.split(" ");
+    const stacked = /^\d+\/\d+$/;
+    const mixedNotation = words.some(word => word.includes("/") && !stacked.test(word)) && words.some(word => stacked.test(word));
+    if (consistentFractionRoom !== undefined && mixedNotation) {
+      return solutionEquationLines(equation, left, baseline, consistentFractionRoom);
+    }
     for (const word of words) {
       const fraction = /^(\d+)\/(\d+)$/.exec(word);
       if (!fraction) {
@@ -244,16 +253,144 @@ function authoredEquationInk(equation: string, left: number, baseline: number): 
   } else {
     ink.push(worksheetMathText(equation.replaceAll("−", "-"), left, baseline));
   }
+  if (consistentFractionRoom !== undefined && ink.some(mark => mark.rect.x + mark.rect.w > left + consistentFractionRoom)) {
+    return solutionEquationLines(equation, left, baseline, consistentFractionRoom);
+  }
   return ink;
 }
 
-export function authoredEquationFits(equation: string, box: Rect): boolean {
-  const room = box.w - 2 * compactCaption.x;
-  return authoredEquationInk(equation, 0, 0).every(({ rect }) => rect.x + rect.w <= room);
+function solutionEquationLines(equation: string, left: number, baseline: number, room: number): Ink[] {
+  const notation = equation.replaceAll("−", "-");
+  if (worksheetMathWidth(notation) <= room) return [worksheetMathText(notation, left, baseline)];
+  const lines: string[] = [];
+  for (const term of notation.split(" = ")) {
+    const line = lines.at(-1);
+    const next = line === undefined ? term : `${line} = ${term}`;
+    if (line === undefined || worksheetMathWidth(next) > room) {
+      lines.push(line === undefined ? term : `= ${term}`);
+    } else {
+      lines[lines.length - 1] = next;
+    }
+  }
+  return lines.map((line, index) => solutionEquationText(line, left,
+    baseline + 12 + SOLUTION_LEADING * (index - lines.length + 1)));
 }
 
-function authoredInk(box: Rect, example: AuthoredExample): Ink[] {
+export function authoredEquationFits(equation: string, box: Rect, standardMath = false): boolean {
+  const room = box.w - 2 * compactCaption.x;
+  const ink = authoredEquationInk(equation, 0, 0, standardMath ? room : undefined);
+  return ink.every(({ rect }) => rect.x + rect.w <= room) &&
+    (!standardMath || Math.max(...ink.map(({ rect }) => rect.y + rect.h)) - Math.min(...ink.map(({ rect }) => rect.y)) <= SOLUTION_LEADING * 2);
+}
+
+const SOLUTION_LEADING = 17.5;
+
+const SOLVING = { compact: { baseline: 26, pitch: 11.25 }, full: { baseline: 35, pitch: 14 } };
+
+function solvingColumns(example: AuthoredExample, width: number, standardMath: boolean) {
+  const { equation, explanation, solving } = example;
+  if (!solving) return [];
+  const equations = [equation, ...solving.steps];
+  const math = standardMath ? ROLE.tokens : ROLE.exampleStep;
+  const notes = solving.check
+    ? [...(standardMath ? [explanation] : []), writtenSubstitution(equation, solving.steps.at(-1)!.slice(4))]
+    : [explanation];
+  const equationLines = equations.map(line => ({ line, role: math }));
+  const occupied = (rows: typeof equationLines) => Math.max(...rows.map(({ line }) => roleTextWidth(line, math))) + 12;
+  const first = standardMath ? equationLines.slice(0, 3) : equationLines;
+  const rest = equationLines.slice(first.length);
+  const secondX = occupied(first);
+  const split = secondX + (rest.length ? occupied(rest) : 0);
+  const noteLines = (room: number) => notes.flatMap(note => wrapExampleText(note, room).map(line => ({ line, role: ROLE.exampleStep })));
+  if (!rest.length && width - split < 120) {
+    return [{ x: 0, width, baselineOffset: 0, lines: [...equationLines, ...noteLines(width)] }];
+  }
+  return [
+    { x: 0, width: secondX - 5, baselineOffset: 0, lines: first },
+    ...(rest.length ? [{ x: secondX, width: split - secondX - 5, baselineOffset: 0, lines: rest }] : []),
+    { x: split, width: width - split, baselineOffset: standardMath ? -14.25 : 0, lines: noteLines(width - split) },
+  ];
+}
+
+function solvingLineBox(box: Rect, standardMath: boolean, role: TypeRoleName, x: number, width: number, offset: number, index: number) {
+  const legacy = box.h < E.h ? SOLVING.compact : SOLVING.full;
+  const metrics = standardMath
+    ? role === ROLE.tokens ? { baseline: 29.25, pitch: 16.75, height: 16 } : { baseline: 29.25, pitch: 12, height: 11.5 }
+    : { ...legacy, height: legacy.pitch };
+  return onBaseline(box.x + E.step.left + x, box.y + metrics.baseline + offset + index * metrics.pitch, width, metrics.height, size(role));
+}
+
+export function authoredSolvingFits(example: AuthoredExample, box: Rect, standardMath = false): boolean {
+  return solvingColumns(example, box.w - 2 * E.step.left, standardMath).every(({ x, width, baselineOffset, lines }) =>
+    lines.every(({ line, role }, i) => {
+      if (!standardMath) {
+        const { baseline, pitch } = box.h < E.h ? SOLVING.compact : SOLVING.full;
+        return baseline + i * pitch + 4 < box.h && roleTextWidth(line, role) <= width;
+      }
+      const place = solvingLineBox(box, standardMath, role, x, width, baselineOffset, i);
+      return place.y >= box.y && place.y + place.h < box.y + box.h && roleTextWidth(line, role) <= width;
+    }));
+}
+
+export function authoredStoryFits(story: string, box: Rect): boolean {
+  const width = box.w - 2 * compactCaption.x;
+  const lines = wrapExampleText(story, width);
+  return lines.length <= 2 && lines.every(line => roleTextWidth(line, ROLE.exampleStep) <= width);
+}
+
+function numberLineInk(box: Rect, example: AuthoredExample): Ink[] {
+  const moves = numberLineMoves(example.equation);
+  if (!moves) return [];
+  const halves = (box.w - 2 * compactCaption.x) / 2;
+  const floor = Math.min(0, ...moves.flatMap(({ start, end }) => [start, end]));
+  const ceil = Math.max(0, ...moves.flatMap(({ start, end }) => [start, end]));
+  const role = ROLE.exampleStep;
+  const caption = (label: string, x: number, y: number, align: "left" | "center" = "center") => {
+    const width = roleTextWidth(label, role) + 2 + (label.match(/-/g)?.length ?? 0);
+    return text(onBaseline(align === "center" ? x - width / 2 : x, box.y + y, width, 12, size(role)), label, role, align);
+  };
+  const rule = (x: number, y: number, w: number, h: number): Ink =>
+    ({ kind: "fill", rect: { x, y: box.y + y, w, h }, color: "black" });
   const left = box.x + compactCaption.x;
+  return [
+    ...moves.flatMap(({ start, end }, index) => {
+      const x = left + index * halves;
+      const pitch = (halves - 36) / (ceil - floor);
+      const at = (n: number) => x + 18 + (n - floor) * pitch;
+      return [
+        caption(example.equation.split(", ")[index], x + halves / 2, 18),
+        rule(at(floor), 35, at(ceil) - at(floor), PRINT_RULES.line.height),
+        ...Array.from({ length: ceil - floor + 1 }, (_, i) =>
+          rule(at(floor + i), 34, PRINT_RULES.line.height, 3)),
+        ...(Math.abs(at(start) - at(end)) > 10
+          ? [rule(end > start ? at(start) : at(end) + 10, 28, Math.abs(at(start) - at(end)) - 10, PRINT_RULES.line.height)] : []),
+        caption(end > start ? "→" : "←", at(end), 31),
+        ...[...new Set([start, end, 0])].map(n => caption(String(n), at(n), 47)),
+      ];
+    }),
+    caption(example.explanation, left, 59, "left"),
+  ];
+}
+
+function authoredInk(box: Rect, example: AuthoredExample, consistentFractions: boolean, standardMath: boolean): Ink[] {
+  const left = box.x + compactCaption.x;
+  if (example.numberLine) return numberLineInk(box, example);
+  if (example.solving) {
+    return solvingColumns(example, box.w - 2 * E.step.left, standardMath).flatMap(({ x, width, baselineOffset, lines }) => lines.map(({ line, role }, i) => text(
+      solvingLineBox(box, standardMath, role, x, width, baselineOffset, i), line, role, "left",
+    )));
+  }
+  if (example.story) {
+    const width = box.w - 2 * compactCaption.x;
+    const role = ROLE.exampleStep;
+    const line = (words: string, baseline: number) =>
+      text(onBaseline(left, box.y + baseline, width, 11, size(role)), words, role, "left");
+    return [
+      ...wrapExampleText(example.story, width).map((words, i) => line(words, 29 + i * 13)),
+      ...authoredEquationInk(example.equation, left, box.y + 70, consistentFractions ? width : undefined),
+      line(example.explanation, 101),
+    ];
+  }
   if (box.h === DENSE_FRACTION_PANEL_HEIGHT) {
     const role = ROLE.exampleStep;
     const width = roleTextWidth(example.explanation, role) + 8;
@@ -265,23 +402,41 @@ function authoredInk(box: Rect, example: AuthoredExample): Ink[] {
   }
   const standard = box.h >= E.h;
   const tall = box.h > 60;
+  const bindings = standardMath && example.at
+    ? Object.entries(example.at).map(([variable, value]) => `${variable} = ${value}`).join(", ")
+    : "";
   const baseline = box.y + (standard ? 48 : tall ? 35 : 33);
-  const ink = authoredEquationInk(example.equation, left, baseline);
   const role = ROLE.exampleStep;
-  const explanationBaseline = box.y + (standard ? 76 : tall ? 62 : 51);
-  const h = standard ? LINE_H : box.y + box.h - explanationBaseline + 2 * 0.355 * size(role);
-  return [...ink, text(onBaseline(left, explanationBaseline, box.w - 2 * compactCaption.x, h, size(role)), example.explanation, role, "left")];
+  const width = box.w - 2 * compactCaption.x;
+  const ink = example.separateEquations
+    ? example.equation.split(", ").map((equation, i) => consistentFractions
+      ? solutionEquationText(equation, left, box.y + 29.5 + SOLUTION_LEADING * i)
+      : text(onBaseline(left, box.y + 28 + 14 * i, width, 12, size(role)), equation, role, "left"))
+    : authoredEquationInk(example.equation, left, baseline, consistentFractions ? width : undefined);
+  const hasFractionRule = ink.some(mark => mark.kind === "fill");
+  const roomy = tall && !standard && example.compactPadding === "roomy" && !example.separateEquations &&
+    !(consistentFractions && hasFractionRule);
+  const normalBaseline = box.y + (standard ? 76 : tall ? 62 : 51);
+  const explanationBaseline = roomy ? normalBaseline - 2.4 : normalBaseline;
+  const h = standard ? LINE_H : box.y + box.h - normalBaseline + 2 * 0.355 * size(role) - (roomy ? 1.25 : 0);
+  return [
+    ...(bindings ? [text(onBaseline(left + 70, box.y + compactCaption.baseline, width - 70, 11, size(role)),
+      `At ${bindings}`, role, "left")] : []),
+    ...ink,
+    text(onBaseline(left, explanationBaseline, width, h, size(role)), example.explanation, role, "left"),
+  ];
 }
 
-export function exampleInk(box: Rect, worked: Worked | null, caption: string = E.caption.text, authored?: AuthoredExample): Ink[] {
+export function exampleInk(box: Rect, worked: Worked | null, caption: string = E.caption.text, authored?: AuthoredExample, consistentFractions = false): Ink[] {
+  const standardMath = authored?.mathStyle === "standard";
   const captionPlace = box.h < E.h ? compactCaption : E.caption;
-  const captionWidth = box.h === DENSE_FRACTION_PANEL_HEIGHT
+  const captionWidth = box.h === DENSE_FRACTION_PANEL_HEIGHT || authored?.numberLine || (standardMath && (authored?.solving || (authored?.at && !authored.story)))
     ? roleTextWidth(caption, ROLE.exampleCaption) + 1 : box.w - 2 * captionPlace.x;
   const ink: Ink[] = [
     { kind: "outline", rect: box, color: "black", width: E.outline, radius: E.radius },
     text(onBaseline(box.x + captionPlace.x, box.y + captionPlace.baseline, captionWidth, box.h < E.h ? 12 : 16, size(ROLE.exampleCaption)), caption, ROLE.exampleCaption, "left"),
   ];
-  if (authored) return [...ink, ...authoredInk(box, authored)];
+  if (authored) return [...ink, ...authoredInk(box, authored, consistentFractions, standardMath)];
   if (!worked) return ink;
   const { face, answer, steps } = worked;
   const working = face.kind === "column" ? columnInk(box, face, answer, steps)

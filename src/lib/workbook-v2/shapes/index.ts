@@ -10,6 +10,8 @@ import { addMostlyCarryingReview } from "./add-mostly-carrying-review";
 import { mixedAdditionPairs } from "./mixed-addition-pairs";
 import { subtractWithAndWithoutBorrowing } from "./subtract-with-and-without-borrowing";
 import { lcmThree } from "./lcm-three";
+import { linkedCalculations } from "./linked-calculations";
+import { wordCombineRules, wordLinearModel } from "./word-rules";
 import { wordCountAndTotal } from "./word-count-and-total";
 import { wordExpression } from "./word-expression";
 import { wordOneEquation } from "./word-one-equation";
@@ -18,6 +20,7 @@ import { quadraticSolve } from "./quadratic-solve";
 import { commonBaseEquation } from "./common-base-equation";
 import { columnBinomial } from "./column-binomial";
 import { collectTerms } from "./collect-terms";
+import { collectTermsV2 } from "./collect-terms-v2";
 import { exactLinearEquation } from "./exact-linear-equation";
 import { exactSubstitution } from "./exact-substitution";
 import { signedFractionNumerator } from "./signed-fraction-numerator";
@@ -135,7 +138,20 @@ import { polynomialDivision } from "./polynomial-division";
 export type { Item, Shape } from "./shape";
 
 export type ShapeLibrary = ReadonlyMap<string, Shape>;
-export function shapeLibrary(shapes: readonly Shape[]): ShapeLibrary {
+const additionalVersions = new WeakMap<ShapeLibrary, ReadonlyMap<string, Shape>>();
+
+export const shapeVersionKey = (id: string, version: number): string => `${id}@${version}`;
+
+export function shapeAtVersion(shapes: ShapeLibrary, id: string, version: number): Shape | undefined {
+  const current = shapes.get(id);
+  return current?.version === version ? current : additionalVersions.get(shapes)?.get(shapeVersionKey(id, version));
+}
+
+export function registeredShapes(shapes: ShapeLibrary): Shape[] {
+  return [...shapes.values(), ...(additionalVersions.get(shapes)?.values() ?? [])];
+}
+
+export function shapeLibrary(shapes: readonly Shape[], versions: readonly Shape[] = []): ShapeLibrary {
   const library = new Map<string, Shape>();
   for (const shape of shapes) {
     if (library.has(shape.id)) throw new Error(`duplicate shape "${shape.id}"`);
@@ -145,6 +161,16 @@ export function shapeLibrary(shapes: readonly Shape[]): ShapeLibrary {
     }
     library.set(shape.id, shape);
   }
+  const additional = new Map<string, Shape>();
+  for (const shape of versions) {
+    const original = library.get(shape.id);
+    const key = shapeVersionKey(shape.id, shape.version);
+    if (!original || !Number.isSafeInteger(shape.version) || shape.version <= original.version || additional.has(key)) {
+      throw new Error(`invalid additional shape version "${key}"`);
+    }
+    additional.set(key, shape);
+  }
+  if (additional.size) additionalVersions.set(library, additional);
   return library;
 }
 export const SHAPES: ShapeLibrary = shapeLibrary([
@@ -296,6 +322,9 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   wordExpression,
   wordOneEquation,
   wordCountAndTotal,
+  wordCombineRules,
+  wordLinearModel,
+  linkedCalculations,
   monomialProduct,
   monomialPower,
   distributeMonomial,
@@ -312,4 +341,4 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   fractionInverseEquation,
   fractionRewriteThree,
   decimalStack,
-]);
+], [collectTermsV2]);

@@ -5,8 +5,8 @@ import { readLimitFields, readLimitsThat, within, type Range, type Shape } from 
 import { smallSpace } from "./small-space";
 
 const wholeForms = ["position", "keep-positive", "opposite-positive", "opposite-negative"] as const;
-type WholeForm = (typeof wholeForms)[number];
-const forms = [...wholeForms, "opposite-fraction", "any"] as const;
+type WholeForm = (typeof wholeForms)[number] | "position-right";
+const forms = [...wholeForms, "opposite-fraction", "any", "position-both", "position-right"] as const;
 interface Limits { mode: (typeof forms)[number]; magnitude: Range; denominator: Range }
 type Question =
   | { mode: WholeForm; magnitude: number }
@@ -16,6 +16,7 @@ const bounds = { magnitude: { min: 1, max: 16 }, denominator: { min: 2, max: 16 
 const key = (value: string): Answer => ({ parts: [{ name: "answer", kind: "fraction", value }] });
 const wholePrompt = {
   position: (n: number) => `${n} to the left of 0`,
+  "position-right": (n: number) => `${n} to the right of 0`,
   "keep-positive": (n: number) => `+(+${n})`,
   "opposite-positive": (n: number) => `-(+${n})`,
   "opposite-negative": (n: number) => `-(-${n})`,
@@ -34,8 +35,11 @@ function list({ magnitude, denominator, mode }: Limits): Question[] {
   const questions: Question[] = [];
   for (let n = magnitude.min; n <= magnitude.max; n++) {
     for (const whole of wholeForms) {
-      if (mode === "any" || mode === whole) questions.push({ mode: whole, magnitude: n });
+      if (mode === "any" || mode === whole || (mode === "position-both" && whole === "position")) {
+        questions.push({ mode: whole, magnitude: n });
+      }
     }
+    if (mode === "position-both" || mode === "position-right") questions.push({ mode: "position-right", magnitude: n });
     if (mode === "any" || mode === "opposite-fraction") {
       for (let bottom = Math.max(n + 1, denominator.min); bottom <= denominator.max; bottom++) {
         questions.push({ mode: "opposite-fraction", magnitude: n, denominator: bottom });
@@ -55,7 +59,7 @@ function readQuestion(text: string): Question | null {
   const [first] = text.match(/[1-9]\d?/) ?? [];
   const magnitude = Number(first);
   if (!within(magnitude, bounds.magnitude)) return null;
-  const mode = wholeForms.find(form => wholePrompt[form](magnitude) === text);
+  const mode = [...wholeForms, "position-right" as const].find(form => wholePrompt[form](magnitude) === text);
   return mode ? { mode, magnitude } : null;
 }
 
@@ -77,7 +81,7 @@ export const signedRewrite: Shape<Limits, Question> = {
     if (!text) return null;
     const question = readQuestion(text);
     if (!question) return null;
-    const numeric = question.mode === "position" ? `0 - ${question.magnitude}`
+    const numeric = question.mode === "position" ? `0 - ${question.magnitude}` : question.mode === "position-right" ? String(question.magnitude)
       : text.replace(/^Opposite of /, "-").replaceAll("+", "");
     const value = valueOf(numeric);
     if (!value) return null;
@@ -87,7 +91,7 @@ export const signedRewrite: Shape<Limits, Question> = {
   steps(q) {
     const n = q.magnitude;
     const beginning = q.mode === "opposite-fraction" ? `0 - (-${n}/${q.denominator})`
-      : q.mode === "keep-positive" ? `0 + ${n}`
+      : q.mode === "keep-positive" || q.mode === "position-right" ? `0 + ${n}`
       : q.mode === "opposite-negative" ? `0 - (-${n})` : `0 - ${n}`;
     const result = answer(q).parts[0].value;
     return [`${beginning} = ${result}`, result].map(text => ({ text, marks: [] }));

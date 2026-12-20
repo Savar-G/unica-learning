@@ -1,14 +1,15 @@
-import { isFactoringGuide, PRINT_RULES, type FieldsFace, type Region } from "../contract";
-import { storyPairPlace, storyPairTokens } from "../layout/story-pair-working";
+import { isFactoringGuide, isLinkedCalculationsTemplate, PRINT_RULES, type Answer, type FieldsFace, type Region } from "../contract";
+import { compactLinkedPractice, modelSolutionArea, storyPairPlace, storyPairTokens } from "../layout/story-pair-working";
 import { PRINTED_ROLES } from "../type-roles";
 import type { Area } from "./face-print";
 import { sameRect } from "./rects";
 
 export function checkStoryPairPrint(
-  number: number, face: FieldsFace, slot: Region, label: Region, question: Region,
-  work: Region | undefined, areas: ReadonlyMap<string, Area>, tell: (problem: string) => void, template?: string,
+  number: number, answer: Answer, face: FieldsFace, slot: Region, label: Region, question: Region,
+  work: Region | undefined, areas: ReadonlyMap<string, Area>, tell: (problem: string) => void, template?: string, fullEqualsClearance = false,
 ): void {
-  const expected = storyPairPlace(slot.rect, template);
+  const compact = fullEqualsClearance && !!template && isLinkedCalculationsTemplate(template) && compactLinkedPractice(face);
+  const expected = storyPairPlace(slot.rect, template, compact, fullEqualsClearance);
   const [prompt, ...captions] = question.ink;
   if (prompt?.kind !== "flow" || prompt.role !== PRINTED_ROLES.story || !sameRect(prompt.rect, expected.prompt) ||
       JSON.stringify(prompt.tokens) !== JSON.stringify(storyPairTokens(face.prompt))) {
@@ -27,9 +28,10 @@ export function checkStoryPairPrint(
   if (captions.length !== face.rows.length) tell(`question ${number} must have one caption for each quantity`);
   for (const [i, row] of face.rows.entries()) {
     const mark = captions[i], field = expected.fields[i], area = areas.get(row.blank);
-    if (!field || mark?.kind !== "text" || mark.text !== row.label || mark.role !== PRINTED_ROLES.fieldsLabel ||
+    const fitted = field && modelSolutionArea(field.area, row.blank, answer);
+    if (!fitted || mark?.kind !== "text" || mark.text !== row.label || mark.role !== expected.storyPair?.labelRole ||
         mark.align !== "left" || !sameRect(mark.rect, field.label) || !area ||
-        !sameRect(area.answer, field.area.answer) || !sameRect(area.reach, field.area.reach)) {
+        !sameRect(area.answer, fitted.answer) || !sameRect(area.reach, fitted.reach)) {
       tell(`question ${number} must keep each quantity and reach under its caption`);
     }
   }

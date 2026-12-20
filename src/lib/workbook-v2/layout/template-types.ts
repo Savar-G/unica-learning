@@ -1,3 +1,4 @@
+import type { TypeRoleName } from "../type-roles";
 import type { Face, Rect, Side, TimeField } from "../contract";
 import type { RewritePlace } from "./fraction-rewrite-place";
 import type { GuidedFractionPlace } from "./guided-fraction";
@@ -26,14 +27,15 @@ export interface ColumnPlace extends PlaceFrame, AnswerArea {
 export interface TokenCell { text: Rect | null; area: AnswerArea | null; align?: "left" | "right" }
 
 export interface TokenPlace extends PlaceFrame {
-  forms: TokenCell[][]; from: "first" | "last"; rule: Rect | null; work?: Rect; linearWork?: true | "expression";
-  longPrompt?: TokenPlace; linkedFact?: TokenPlace; columnVariant?: ColumnPlace; fixedMathCells?: true; leftAnchored?: true; run?: true | "book" | "book-work";
+  fullEqualsClearance?: true;
+  forms: TokenCell[][]; from: "first" | "last"; rule: Rect | null; work?: Rect; linearWork?: true | "expression" | "check";
+  longPrompt?: TokenPlace; linkedFact?: TokenPlace; columnVariant?: ColumnPlace; fixedMathCells?: true; leftAnchored?: true; leftWorking?: true; run?: true | "book" | "book-work";
 }
 export interface GraphPlace extends TokenPlace { graph: Rect }
 
 export interface BracketPlace extends PlaceFrame { above: TokenCell[]; outside: Rect; sign: Rect; inside: Rect[]; line: Rect; work: Rect | null; alignedQuotient?: true; mono?: true }
 
-export interface FieldsPlace extends PlaceFrame { prompt: Rect; fields: { label: Rect; area: AnswerArea }[]; rule: Rect | null; storyPair?: { work: Rect }; system?: { lines: Rect[]; work: Rect; compact: boolean } }
+export interface FieldsPlace extends PlaceFrame { prompt: Rect; fields: { label: Rect; area: AnswerArea }[]; rule: Rect | null; storyPair?: { work: Rect; labelRole: TypeRoleName }; system?: { lines: Rect[]; work: Rect; compact: boolean } }
 
 export interface FigurePlace extends PlaceFrame, AnswerArea { frame: Rect; bracket: Rect; totalLabel: Rect; prompt: Rect }
 
@@ -51,6 +53,7 @@ export interface PageTemplate<P extends ItemPlace = ItemPlace> {
   open?: true;
   endBlankLayout?: EndBlankLayout;
   fractionLayout?: true;
+  fullEqualsClearance?: true;
   leftAnchored?: true;
 }
 

@@ -5,7 +5,7 @@ import { planBook } from "../build/build-book";
 import { SHAPES, shapeLibrary, type Shape, type ShapeLibrary } from "../shapes";
 import { wholeNumber } from "../shapes/shape";
 import { bookOf, divisionBook, factsBook, goodBook, inventedBook, stackOf, type GoodBook } from "../testing/sample";
-import { answerProblem } from "./answer-form";
+import { answerProblem, storedAnswerProblem } from "./answer-form";
 import { BLANK, checkPrintedAnswers, printedRows, questionRows } from "./printed-answers";
 
 const MUL = SHAPES.get("mul.column");
@@ -23,6 +23,31 @@ const questionOf = (page: PageModel, item: BookItem): Region => {
 
 it("the example book answers what it prints", () => {
   expect(problemsOf(goodBook())).toEqual([]);
+});
+
+it("reads a signed subtraction whose operator occupies its own ink run", () => {
+  const side = (id: string) => ({
+    template: "book-working-math-6", instruction: "Subtract the integers.",
+    rows: [{ id, shape: "int.signed", items: 1, limits: { operation: "subtract", size: { min: 1, max: 2 },
+      negativeFirst: "never", negativeSecond: "never", negativeResult: "only" } }],
+  });
+  const planned = planBook({
+    snapshot: {
+      format: 1, id: "subtraction", level: { id: "practice", name: "7" },
+      topics: [{ id: "signed-operations", code: "7-3", title: "Signed operations", sheets: ["practice"] }],
+      sheets: [{ id: "practice", firstPage: 3, front: side("front"), back: side("back") }],
+    },
+    book: { bookId: "book", childId: "child", sheets: [{ sheetId: "practice", attempt: 1, qr: { front: "front", back: "back" } }] },
+  });
+  if (!planned.ok) throw new Error(planned.problems.join("\n"));
+  const [item] = planned.items;
+  expect(item.answer.parts[0].value).toBe("-1");
+  const sign = questionOf(planned.pages[0], item).ink.find(mark => mark.kind === "text" && mark.text === "-");
+  if (sign?.kind !== "text") throw new Error("Missing the printed operator");
+  sign.text = "+";
+  expect(checkPrintedAnswers(planned.pages, planned.items, SHAPES)).toEqual([
+    expect.stringContaining('the answer is "-1" by one computation and "3" by another'),
+  ]);
 });
 
 it("reads a unitless comparison from the printed prose and detects a changed comparison", () => {
@@ -428,4 +453,15 @@ describe("a word problem", () => {
     ["a last step that draws", 5, ({ steps }) => { steps[steps.length - 1].marks = [{ mark: "write", place: 0, digit: "1" }]; }, /the last worked step is the answer and must draw nothing/],
     ["an answer with no unit", 5, ({ answer: { parts } }) => { Reflect.deleteProperty(parts[0], "unit"); }, /the answer the part "answer" of the kind "quantity" has no unit/],
   ])("%s stops the book", (_name, number, change, problem) => expect(after(number, change)).toMatch(problem));
+});
+
+it("reads a stored algebra model and its solution as separate, typed answer parts", () => {
+  const answer: Answer = { parts: [
+    { name: "blank-1", kind: "linear-model", value: "2x + 2 = 8" },
+    { name: "x", kind: "fraction", value: "3" },
+  ] };
+  expect(storedAnswerProblem(answer, "simplified-expression", "word.linear-model")).toBeNull();
+  expect(storedAnswerProblem(answer, "simplified-expression", "alg.collect-terms")).not.toBeNull();
+  expect(storedAnswerProblem(answer, "fraction", "word.linear-model")).not.toBeNull();
+  expect(storedAnswerProblem({ parts: answer.parts.slice(0, 1) }, "simplified-expression", "word.linear-model")).not.toBeNull();
 });

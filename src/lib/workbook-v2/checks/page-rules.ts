@@ -1,10 +1,13 @@
-import { WORKING_MIXED, isStoryPairTemplate, isSystemTemplate, isWorkedLinearEquation, isWorkedPolynomial, EXAMPLE_WORKING_STORIES, isWorkingMath, FULL_WIDTH_WIDE_ANSWER, isFullWidthMath, FULL_WIDTH_MATH_PROMPT_HEIGHT, MIXED_DIVISION_TEMPLATE, isMixedBookDivision, pairedDivisionTemplate } from "../contract";
+import { canonicalJson } from "../hash";
+import { withSourceMinus, regionWithTrueMinus } from "../layout/true-minus";
+import { EXAMPLE_MODEL_STORIES, EXAMPLE_LINKED_CALCULATIONS, WORKING_MIXED, isStoryPairTemplate, isSystemTemplate, isWorkedLinearEquation, isWorkedPolynomial, EXAMPLE_WORKING_STORIES, isWorkingMath, FULL_WIDTH_WIDE_ANSWER, isFullWidthMath, FULL_WIDTH_MATH_PROMPT_HEIGHT, MIXED_DIVISION_TEMPLATE, isMixedBookDivision, pairedDivisionTemplate } from "../contract";
 import { compactCaption } from "../layout/example";
 import { exampleBox } from "../layout/variants";
-import { CONTENT_WIDTH, DIVISION_REVIEW, contentLeft, isExampleTemplate, isBookMathLine, isPracticeFacts, labelInset, isPrintable, MIXED_REWRITE_TEMPLATE, PAPER, ROUND_CORNERS, partRegionName, PRINT_RULES, SCAN_QR_QUIET_MODULES, templateFamily, tokenText, wordToken, type BookItem, type FlowToken, type Ink, type PageModel, type Rect, type Region, type RegionRole } from "../contract";
+import { DIVISION_REVIEW, isExampleTemplate, isBookMathLine, isPracticeFacts, labelInset, isPrintable, MIXED_REWRITE_TEMPLATE, PAPER, ROUND_CORNERS, partRegionName, PRINT_RULES, SCAN_QR_QUIET_MODULES, templateFamily, tokenText, wordToken, type BookItem, type FlowToken, type Ink, type PageModel, type Rect, type Region, type RegionRole } from "../contract";
 import { isTypeRole, PRINTED_ROLES, TYPE_ROLES } from "../type-roles";
-import { isRationalStoryTemplate } from "../layout/rational-story-place";
-import { BOOK_FRACTION_STORY_TEMPLATE, BOOK_STORY_TEMPLATE, isFractionStoryTemplate } from "../layout/story-place";
+import { EXAMPLE_RATIONAL_STORY, isRationalStoryTemplate } from "../layout/rational-story-place";
+import { BOOK_FRACTION_STORY_TEMPLATE, BOOK_NARROW_STORY_TEMPLATE, BOOK_STORY_TEMPLATE, isFractionStoryTemplate } from "../layout/story-place";
+import { usesMeasuredStoryFlow } from "../layout/fit-story-rows";
 import { checkStoryPairPrint } from "./story-pair-print";
 import { checkSystemPrint } from "./system-print";
 import { faceTextProblem, printProblems } from "./face-print";
@@ -23,12 +26,12 @@ import { graphInk } from "../layout/graph-ink";
 import { checkAnswerRails, checkParts, checkWork } from "./answer-regions";
 import { needsLongPrompt } from "../layout/fraction-places";
 import { isAcross, ROWS_BOTTOM } from "../layout/beside-frame";
-import { worksheetMathInkRect } from "../layout/worksheet-math-ink";
+import { worksheetMathBaseline, worksheetMathInkRect } from "../layout/worksheet-math-ink";
 import { dayTitleSplits } from "../layout/page-frame";
 import { notationNumbers, notationText, readNotation } from "../notation";
 import { rewriteStyle, rewriteTerms, stackedRewriteNumeratorDigits } from "../layout/fraction-rewrite-place";
 import { MIXED_REWRITE_NUMERATOR_DIGITS, MIXED_REWRITE_ROWS } from "../layout/mixed-rewrite-review";
-import { checkCompactEquationPrint } from "./compact-equation-print";
+import { checkCompactEquationPrint, foldedVariableCue, inlineAnswerColumnAligned } from "./compact-equation-print";
 import { rewritePrintProblems } from "./rewrite-print";
 
 const { spineZone, outerMargin, qrMin } = PRINT_RULES;
@@ -134,7 +137,7 @@ function isInLine(question: Region, area: Region, withWork: boolean, withLabel: 
 
 function fittedCompactRows(page: PageModel): boolean {
   return page.rowFit === "balanced" && ((isBookMathLine(page.template) && !isWorkingMath(page.template)) || isBookFractionTemplate(page.template) ||
-    isRationalStoryTemplate(page.template) || page.template === BOOK_FRACTION_STORY_TEMPLATE || page.template === BOOK_STORY_TEMPLATE || rewriteStyle(page.template) !== undefined);
+    isRationalStoryTemplate(page.template) || isStoryPairTemplate(page.template) || page.template === BOOK_FRACTION_STORY_TEMPLATE || page.template === BOOK_NARROW_STORY_TEMPLATE || page.template === BOOK_STORY_TEMPLATE || rewriteStyle(page.template) !== undefined);
 }
 
 function checkBelowRows(page: PageModel, tell: Tell): void {
@@ -262,7 +265,7 @@ function checkItem(page: PageModel, item: BookItem, tell: Tell, finalColumn?: nu
   const tripleRewrite = mixedWorking && rewriteTerms(item.face)?.length === 3;
   const compactEquation = isBookMathLine(page.template) || ((mixed || mixedWorking) && item.face.kind === "equation" && !tripleRewrite);
   const pairedDivision = pairedDivisionTemplate(page.template) && item.face.kind === "bracket";
-  const compactStory = page.template.startsWith("book-") || page.template === EXAMPLE_WORKING_STORIES;
+  const compactStory = (page.template.startsWith("book-") && page.template !== BOOK_NARROW_STORY_TEMPLATE) || page.template === EXAMPLE_WORKING_STORIES || page.template === EXAMPLE_RATIONAL_STORY;
   const needsWork = item.face.kind === "column" || item.face.kind === "story" || workLines > 0 || pairedDivision || isFullWidthMath(page.template) || isWorkingMath(page.template) || isWorkedLinearEquation(page.template) || isWorkedPolynomial(page.template) || isStoryPairTemplate(page.template) || isSystemTemplate(page.template) || (mixedWorking && compactEquation);
   const bookGuided = isBookFractionTemplate(page.template);
   const guided = page.template === GUIDED_FRACTION_TEMPLATE;
@@ -323,7 +326,9 @@ function checkItem(page: PageModel, item: BookItem, tell: Tell, finalColumn?: nu
     return;
   }
   if (!isSystemTemplate(page.template) && question && !bookGuided && !isStoryPairTemplate(page.template)) {
-    const problem = faceTextProblem(item.face, texts(question.ink).join(""), compactEquation, isWorkingMath(page.template) || mixedWorking);
+    const printed = texts(question.ink);
+    if (compactEquation && page.fullEqualsClearance && foldedVariableCue(question)) printed.splice(-2, 0, ", ");
+    const problem = faceTextProblem(item.face, printed.join(""), compactEquation, isWorkingMath(page.template) || mixedWorking);
     if (problem) tell(`question ${item.number} ${problem}`);
   }
   const areas = checkParts(page, item, question, tell);
@@ -334,11 +339,11 @@ function checkItem(page: PageModel, item: BookItem, tell: Tell, finalColumn?: nu
     return;
   }
   if (compactEquation) {
-    checkCompactEquationPrint(page.template, item.number, label, question, areas.get(item.answer.parts[0]?.name)?.answer, tell, page.leftAnchored);
+    checkCompactEquationPrint(page.template, item.number, label, question, areas.get(item.answer.parts[0]?.name)?.answer, tell, page.leftAnchored, page.fullEqualsClearance);
     return;
   }
   if (isStoryPairTemplate(page.template) && item.face.kind === "fields" && slot && label) {
-    checkStoryPairPrint(item.number, item.face, slot, label, question, parts.get("work"), areas, tell, page.template);
+    checkStoryPairPrint(item.number, item.answer, item.face, slot, label, question, parts.get("work"), areas, tell, page.template, page.fullEqualsClearance);
     return;
   }
   const geometry = guided && slot && label ? guidedFractionPrint(item, slot, label, question, areas, parts.get("work")?.rect ?? null, tell, finalColumn) : null;
@@ -353,9 +358,24 @@ function checkItem(page: PageModel, item: BookItem, tell: Tell, finalColumn?: nu
   if (!geometry && item.face.kind === "equation" && item.face.tokens.some((token) => "notation" in token) && !near(question.rect.h, height)) {
     tell(`question ${item.number} must give its notation the height of its equation row`);
   }
-  for (const problem of printProblems(item.face, question, areas, isBelowAnother(page, item), { height, align, opticalGap: page.template === FULL_WIDTH_WIDE_ANSWER, line: isPracticeFacts(page.template), divisionReview: isDivisionReviewTemplate(page.template), fractionStory: isRationalStoryTemplate(page.template) || isFractionStoryTemplate(page.template), compactStory, measuredStory: page.leftAnchored && compactStory && (page.template === BOOK_STORY_TEMPLATE || page.template === BOOK_FRACTION_STORY_TEMPLATE), guidedCells: geometry?.cells, monoBracket: mixed })) tell(`question ${item.number} ${problem}`);
+  for (const problem of printProblems(item.face, question, areas, isBelowAnother(page, item), { height, align, opticalGap: page.template === FULL_WIDTH_WIDE_ANSWER, line: isPracticeFacts(page.template), divisionReview: isDivisionReviewTemplate(page.template), fractionStory: isRationalStoryTemplate(page.template) || isFractionStoryTemplate(page.template), compactStory, measuredStory: usesMeasuredStoryFlow(page), guidedCells: geometry?.cells, monoBracket: mixed })) tell(`question ${item.number} ${problem}`);
   const work = parts.get("work");
   if (work) checkWork(work, item, question, areas, page.regions.find((r) => r.role === "qr")?.rect, tell, pairedDivision, item.face.kind === "story" && compactStory);
+}
+
+function checkWorkingAnswerLines(page: PageModel, tell: Tell): void {
+  if (!page.fullEqualsClearance || !isWorkingMath(page.template)) return;
+  const questions = page.regions.filter(region => region.role === "question");
+  const lines = questions.flatMap(region => {
+    const first = region.ink[0], last = region.ink.at(-1);
+    return first?.kind === "text" && last?.kind === "text" && last.text.endsWith("=")
+      ? [near(worksheetMathBaseline(first.rect), worksheetMathBaseline(last.rect))] : [];
+  });
+  if (new Set(lines).size > 1) tell("working questions must use a consistent answer line on the face");
+  if (lines.length === questions.length && lines.every(Boolean)) {
+    const edges = page.regions.filter(region => region.role === "answer").map(region => region.rect.x);
+    if (!inlineAnswerColumnAligned(edges)) tell("inline answer boxes must share one column on the face");
+  }
 }
 
 const QUESTION_ROLES: readonly RegionRole[] = ["slot", "label", "question", "answer", "reach", "work", "graph"];
@@ -385,7 +405,8 @@ function checkExample(page: PageModel, tell: Tell): void {
   const wanted = isExampleTemplate(page.template) ? 1 : 0;
   if (panels.length !== wanted) tell(`a page of the template "${page.template}" must have ${wanted === 1 ? "one example" : "no example"}, not ${panels.length}`);
   const E = PRINT_RULES.example;
-  const style = page.template === LEVEL_FIVE_DENSE_GUIDED_EXAMPLE ? "dense-fraction" : page.template.startsWith("example-book-") ? page.template.includes("facts") ? "fact" : "fraction" : undefined;
+  const style = page.template === EXAMPLE_RATIONAL_STORY || page.template === EXAMPLE_MODEL_STORIES ? "story"
+    : page.template === LEVEL_FIVE_DENSE_GUIDED_EXAMPLE ? "dense-fraction" : (page.template.startsWith("example-book-") || page.template === EXAMPLE_LINKED_CALCULATIONS) ? page.template.includes("facts") ? "fact" : "fraction" : undefined;
   for (const panel of panels) {
     const place = regionLocation(panel);
     const box = exampleBox(page.side, style);
@@ -480,8 +501,17 @@ export function checkPage(page: PageModel, items: readonly BookItem[], requireFu
     const text = `Page ${page.page}: ${problem}.`;
     if (!problems.includes(text)) problems.push(text);
   };
+  if (page.mathSymbols === "true-minus") {
+    for (const region of page.regions) {
+      if (canonicalJson(region.ink) !== canonicalJson(regionWithTrueMinus(region).ink)) {
+        tell(`${regionName(region)} must use the mathematical minus sign`);
+      }
+    }
+    page = withSourceMinus(page);
+  }
   const live = liveArea(page);
   checkFrameParts(page, live, tell);
+  checkWorkingAnswerLines(page, tell);
   const onPage = items.filter((i) => i.sheetId === page.sheetId && i.side === page.side && i.id.startsWith(`${page.id}/`));
   if (page.template === DIVISION_REVIEW.template && onPage.length % 2 !== 0) tell("long-division review questions must come in pairs");
   if ([undefined, "triple"].includes(rewriteStyle(page.template))) checkAnswerRails(page, onPage, tell);

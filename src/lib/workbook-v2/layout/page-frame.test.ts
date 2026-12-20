@@ -66,6 +66,14 @@ describe("day-start title breaks", () => {
     }
   });
 
+  it("keeps the full approved 7-20 title beside the time log", () => {
+    const title = "Linear equations with fractional and decimal coefficients";
+    const heading = headingTexts(frame("front").heading, "7-20", true, title);
+    expect(bestDayTitleSplit(title, heading.title.w)).toEqual([
+      "Linear equations with fractional", "and decimal coefficients",
+    ]);
+  });
+
   it.each(namedTitles)("chooses the break for %s, %s", (code, title, expected) => {
     expect(bestDayTitleSplit(title, roomFor(code))).toEqual(expected);
   });

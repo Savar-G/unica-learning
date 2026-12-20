@@ -152,12 +152,21 @@
       text(font: style.family, size: points(style.size), weight: style.weight, tracking: points(style.tracking), fill: luma(style.grey), ink.text),
     )
   },
-  flow: ink => {
+  flow: (ink, keep-units: false) => {
     let style = style-of(ink.role)
     set par(leading: points(style.leading), justify: false, linebreaks: "simple")
     set text(font: style.family, size: points(style.size), weight: style.weight, tracking: points(style.tracking), fill: luma(style.grey), top-edge: "ascender", bottom-edge: "descender", hyphenate: false)
-    let body = for (i, token) in ink.tokens.enumerate() {
-      if i > 0 [ ]
+    let temperature-unit = (number, unit) => (
+      number.kind == "math" and number.at("notation", default: none) == none
+        and unit != none and unit.kind == "word"
+        and unit.pieces.join().match(regex("^°[CF][.,;!?]?$")) != none
+    )
+    let measurement-unit = (value, unit) => (
+      keep-units and unit != none and unit.kind == "word"
+        and unit.pieces.join().match(regex("^(?:L|kg|km|m|cm|°[CF]|(?:pitcher|vat|trough|hour|minute|second|day|week|point|star|book|can|ticket|lesson|round|cycle|batch|floor|metre|meter|litre|liter)s?)[.,;!?]?$")) != none
+        and (value.kind == "math" or value.pieces.join().match(regex("(?:[0-9]$|^x$)")) != none)
+    )
+    let draw-token(token) = {
       if token.at("notation", default: none) != none { drawn-math(token.notation, false, true) }
       else if token.at("role", default: none) != none {
         let own = style-of(token.role)
@@ -165,6 +174,24 @@
         for piece in token.pieces { box(piece) }
       }
       else { for piece in token.pieces { box(piece) } }
+    }
+    let paired = (value, unit) => temperature-unit(value, unit) or measurement-unit(value, unit)
+    let phrase = (value, lead, tail) => (
+      keep-units and lead != none and tail != none and lead.kind == "word" and tail.kind == "word"
+        and (value.kind == "math" or value.pieces.join().match(regex("[0-9]$")) != none)
+        and ((lead.pieces.join() == "equal" and tail.pieces.join().match(regex("^lengths[.,;!?]?$")) != none)
+          or (lead.pieces.join() == "per" and tail.pieces.join().match(regex("^(?:hour|minute|second)s?[.,;!?]?$")) != none))
+    )
+    let body = for (i, token) in ink.tokens.enumerate() {
+      let next = ink.tokens.at(i + 1, default: none)
+      let tail = ink.tokens.at(i + 2, default: none)
+      if i > 1 and phrase(ink.tokens.at(i - 2), ink.tokens.at(i - 1), token) { continue }
+      if i > 0 and (paired(ink.tokens.at(i - 1), token) or phrase(ink.tokens.at(i - 1), token, next)) { continue }
+      if i > 0 [ ]
+      if phrase(token, next, tail) { box([#draw-token(token) #draw-token(next) #draw-token(tail)]) }
+      else if temperature-unit(token, next) { box([#box(token.pieces.join()) #box(next.pieces.join())]) }
+      else if measurement-unit(token, next) { box([#draw-token(token) #draw-token(next)]) }
+      else { draw-token(token) }
     }
     if ink.at("middle", default: false) { align(left + horizon, block(body)) } else { body }
   },
@@ -187,7 +214,11 @@
   for region in sheet.regions {
     put(region.rect, corner, {
       if reports { report(region.id) }
-      for ink in region.ink { put(ink.rect, region.rect, drawers.at(ink.kind)(ink)) }
+      for ink in region.ink {
+        let draw = drawers.at(ink.kind)
+        let keep-units = sheet.at("measuredStoryLayout", default: false) and region.role == "question"
+        put(ink.rect, region.rect, if keep-units and ink.kind == "flow" { draw(ink, keep-units: true) } else { draw(ink) })
+      }
     })
   }
 }

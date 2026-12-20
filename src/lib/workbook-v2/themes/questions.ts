@@ -7,7 +7,7 @@ import { isPlural, isRegionWord, isScenarioWord, isSingular, PLACEHOLDER } from 
 import { choiceCount, eachChoice, slotRange } from "./ranges";
 import { exprFractions, exprHasSlot } from "./solver";
 import { isFixedStory, isStoryAddend, readStoryExpr, solveStory, type FixedStory } from "./fraction-story";
-import { rationalSlot } from "./rational-story";
+import { rationalDecrease, rationalMagnitude, rationalSlot } from "./rational-story";
 import type { DefinedQuestion, Phrasing, PhrasingToken, SlotRange } from "./types";
 
 const MIN_PHRASINGS = 2;
@@ -58,7 +58,7 @@ function phrasingProblems(tokens: readonly PhrasingToken[], slots: Readonly<Reco
   const operands = fixed && "rational" in fixed ? fixed.rational.operands : [];
   const problems: string[] = [];
   const seen = new Map<string, number>();
-  for (const token of tokens) {
+  for (const [index, token] of tokens.entries()) {
     const { kind, text } = token;
     const { names, outside } = partsOf(token);
     if (/\d/.test(outside) && !(fixedFractions && kind === "math" && isStoryAddend(text))) problems.push(`the token "${text}" has a digit, and only a slot prints a number`);
@@ -67,8 +67,19 @@ function phrasingProblems(tokens: readonly PhrasingToken[], slots: Readonly<Reco
     for (const name of names) {
       const fixedSlot = rationalSlot(name);
       if (fixedSlot >= 0 && fixedSlot < operands.length) {
-        if (kind !== "math" || token.notation || text !== "[" + name + "]") problems.push("the operand [" + name + "] must be its own math token");
-        seen.set(name, (seen.get(name) ?? 0) + 1);
+        const placeholder = "[" + name + "]";
+        const dollarAmount = text === "$" + placeholder && /^\d+(?:\.\d{1,2})?$/.test(operands[fixedSlot]) && !rationalMagnitude(name);
+        if (kind !== "math" || token.notation || (text !== placeholder && !dollarAmount)) {
+          problems.push("the operand " + placeholder + " must be its own math token");
+        }
+        const preceding = index > 0 && tokens[index - 1].text;
+        const decrease = preceding && (rationalDecrease(preceding) ||
+          (index > 1 && rationalDecrease(`${tokens[index - 2].text} ${preceding}`)));
+        if (rationalMagnitude(name) && (!operands[fixedSlot].startsWith("-") || !decrease)) {
+          problems.push("a magnitude operand needs a negative value and a preceding decrease verb");
+        }
+        const letter = "abcd"[fixedSlot];
+        seen.set(letter, (seen.get(letter) ?? 0) + 1);
       } else if (Object.hasOwn(slots, name)) seen.set(name, (seen.get(name) ?? 0) + 1);
       else if (!isScenarioWord(name) && !isRegionWord(name)) problems.push(`the placeholder [${name}] is not known`);
     }

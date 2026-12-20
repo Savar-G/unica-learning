@@ -1,6 +1,6 @@
 import { WORKBOOK_1_PACES } from "@/lib/workbook-v2/assemble/level-config";
 import { physicalPageNumber } from "@/lib/workbook-v2/assemble/physical-schedule";
-import { LEVEL_5_PAGE_LAYOUT } from "@/lib/workbook-v2/build/book-input";
+import { usesPhysicalPageNumbers } from "@/lib/workbook-v2/build/book-input";
 import { coverFactsOf, type CoverFacts } from "@/lib/workbook-v2/assemble/workbook-plan";
 import type { CoverModel, CoverPlanRow } from "@/lib/workbook-v2/render/cover";
 import { levelLabel } from "@/lib/workbook-v2-bank/level-names";
@@ -178,7 +178,7 @@ export function storedCoverFacts(raw: unknown, book: StoredBook): StoredCoverFac
       day += 1;
       printed.push([]);
     }
-    const first = saved.book.pageLayout === LEVEL_5_PAGE_LAYOUT && !saved.approval ? physicalPageNumber(2 * i) : s.sheet.firstPage;
+    const first = usesPhysicalPageNumbers(saved.book.pageLayout) && !saved.approval ? physicalPageNumber(2 * i) : s.sheet.firstPage;
     printed[day - 1].push(first, first + 1);
     return { sheetId: s.sheet.id, attempt: s.attempt, day, ...(s.practice ? { reason: "practice" as const } : {}) };
   });

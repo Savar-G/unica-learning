@@ -8,6 +8,9 @@ import { monomialPowerFacts } from "./registrations/alg-power-monomials";
 import { distributeMonomialFacts } from "./registrations/poly-distribute-monomial";
 import { literalEquationFacts } from "./registrations/eq-literal";
 import { commonPolynomialFactorFacts } from "./registrations/poly-factor-gcf";
+import { linkedCalculationFacts } from "./registrations/calc-linked-pair";
+import { wordCombineRulesFacts } from "./registrations/word-combine-rules";
+import { wordLinearModelFacts } from "./registrations/word-linear-model";
 import { wordCountAndTotalFacts } from "./registrations/word-count-and-total";
 import { wordExpressionFacts } from "./registrations/word-expression";
 import { wordOneEquationFacts } from "./registrations/word-one-equation";
@@ -21,7 +24,7 @@ import { fracAddMixedAdditionPairsRegistration } from "./registrations/frac-add-
 import { fracSubWithAndWithoutBorrowingRegistration } from "./registrations/frac-sub-with-and-without-borrowing";
 import { lcmThreeFacts } from "./registrations/lcm-three";
 import { columnBinomialFacts } from "./registrations/alg-column-binomial";
-import { collectTermsFacts } from "./registrations/alg-collect-terms";
+import { collectTermsFacts, collectTermsV2Facts } from "./registrations/alg-collect-terms";
 import { exactLinearEquationFacts } from "./registrations/eq-linear-exact";
 import { exactSubstitutionFacts } from "./registrations/alg-substitute-exact";
 import { signedFractionNumeratorFacts } from "./registrations/frac-signed-numerator";
@@ -314,6 +317,9 @@ export const SHAPE_REGISTRATIONS: readonly ShapeRegistration[] = [
   wordExpressionFacts,
   wordOneEquationFacts,
   wordCountAndTotalFacts,
+  wordCombineRulesFacts,
+  wordLinearModelFacts,
+  linkedCalculationFacts,
   monicSurdFormulaFacts,
   parabolaZerosFacts,
   monomialProductFacts,
@@ -333,3 +339,5 @@ export const SHAPE_REGISTRATIONS: readonly ShapeRegistration[] = [
   fracRewriteThreeRegistration,
   decimalStackRegistration,
 ];
+
+export const ALL_SHAPE_REGISTRATIONS = [...SHAPE_REGISTRATIONS, collectTermsV2Facts];
