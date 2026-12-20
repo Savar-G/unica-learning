@@ -106,6 +106,7 @@ export interface Region {
   rect: Rect;
   item: string | null;
   part: string | null;
+  response?: "choice";
   ink: Ink[];
 }
 

@@ -221,7 +221,8 @@ export function itemRegions(basePlace: ItemPlace, item: LaidOut, at: (name: stri
       make("slot", place.slot), make("label", proof.label, [text(proof.label, labelText(number), ROLE.number, "left")]),
       make("question", proof.question, proof.ink),
       ...proof.parts.flatMap(({ name, choice, area }) => choice
-        ? [make("answer", area.answer, [], name), make("reach", area.reach, [], name)]
+        ? [{ ...make("answer", area.answer, [], name), response: "choice" as const },
+          { ...make("reach", area.reach, [], name), response: "choice" as const }]
         : areaRegions(make, area, name)),
     ];
   }

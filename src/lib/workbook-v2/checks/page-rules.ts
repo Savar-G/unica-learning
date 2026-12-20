@@ -99,6 +99,9 @@ const GREY_INKS: Readonly<Partial<Record<RegionRole, { fill?: readonly string[];
 
 function checkInk(page: PageModel, tell: Tell): void {
   for (const region of page.regions) {
+    if (region.response && (page.template !== AREA_PROOF_TEMPLATE || (region.role !== "answer" && region.role !== "reach"))) {
+      tell(`${regionName(region)} has a choice marker outside a proof response`);
+    }
     if (region.ink.some((i) => !inside(i.rect, region.rect))) tell(`the ink of ${regionName(region)} is outside it`);
     const isGrey = (i: Ink) => (i.kind === "fill" || i.kind === "outline") && (GREY_INKS[region.role]?.[i.kind] ?? []).includes(i.color);
     if (region.ink.some((i) => i.kind !== "text" && i.kind !== "flow" && i.kind !== "math" && i.color !== "black" && !isGrey(i))) tell(`${regionName(region)} has ink that is not black`);
@@ -173,7 +176,7 @@ function checkOverlaps(page: PageModel, inLine: ReadonlySet<string | null>, stor
         const question = a.role === "question" ? a : b.role === "question" ? b : null;
         const part = question === a ? b : a;
         if (question && (part.role === "answer" || part.role === "reach") &&
-            part.part === "blank-2" && inside(part.rect, question.rect)) continue;
+            part.response === "choice" && inside(part.rect, question.rect)) continue;
       }
       const withWork = stories.has(a.item) || isWorkingMath(page.template) || page.template === WORKING_MIXED;
       if (sameItem && inLine.has(a.item) && (isInLine(a, b, withWork, withLabel) || isInLine(b, a, withWork, withLabel))) continue;

@@ -122,6 +122,9 @@ export function checkParts(page: PageModel, item: BookItem, question: Region | u
     const compactStory = item.face.kind === "story" && (page.template.startsWith("book-") || page.template === EXAMPLE_WORKING_STORIES);
     const fractionClear = guidedNumerator ? fractionReach : resultReach;
     const choice = template === AREA_PROOF_TEMPLATE && item.shape === PROOF_SHAPE && part.kind === "proof-reason";
+    if ((answer.response === "choice") !== choice || (reach.response === "choice") !== choice) {
+      tell(`${regionName(answer)} and its reach must agree with the response kind`);
+    }
     checkArea(answer, reach, part, choice || isOpenTemplate(page.template), tell,
       bookGuided ? fractionClear.left : leftClear,
       bookGuided ? fractionClear.right : compactLine ? 4 : rightClear,

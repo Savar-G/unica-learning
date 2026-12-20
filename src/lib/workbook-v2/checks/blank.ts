@@ -59,7 +59,7 @@ function zonesOf(page: PageModel): Zone[] {
   const { spineZone: spine, outerMargin: margin } = PRINT_RULES;
   const front = page.side === "front";
   const edge = (name: string, slot: string, rect: Rect): Zone => ({ name, slot, rect, region: null });
-  const own = ZONE_ROLES.flatMap((role) => page.regions.filter((r) => r.role === role));
+  const own = ZONE_ROLES.flatMap((role) => page.regions.filter((r) => r.role === role && r.response !== "choice"));
   const written = (region: Region) => region.role === "answer" || region.role === "work" || region.role === "reach";
   const captured = page.captures.flatMap((capture) => capture.fields.flatMap(({ name, rect, reach }): Zone[] => [
     { name: `the box "${name}" of the ${capture.kind}`, slot: `${tailOf(capture.id)}-${name}`, rect, region: null, written: true },

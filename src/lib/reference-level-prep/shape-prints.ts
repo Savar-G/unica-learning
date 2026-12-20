@@ -125,6 +125,7 @@ export const SHAPE_PRINTS: Readonly<Record<string, string>> = {
   "poly.factoring-coefficients": "find the missing coefficients or write a complete factorization",
   "poly.factor-bracket-extended": "factor a common bracket and monomial powers or a further difference of squares",
   "poly.factor-common-bracket": "factor a shared binomial from two terms, including a common number or letter",
+  "geometry.area-proof": "complete a right-triangle area proof with written algebra and printed reason choices",
   "geometry.intersection-distance": "find an exact distance using intersections of printed equations",
   "geometry.intersection-area": "find the area of a triangle with the origin and the crossings of a parabola",
   "geometry.solid-distance": "find a length of a cuboid or right square pyramid",
