@@ -48,6 +48,23 @@ function compactDivision(n: number) {
   return { front, back };
 }
 
+async function buildScan(input: ReturnType<typeof request>, priorPageLayout?: null) {
+  const qrTokens = input.sheets.flatMap(({ sheetId: id }) => ["front", "back"].map(side => `synthetic-${id}-${side}`.padEnd(24, "x")));
+  const plan = allocationOf(input, {
+    priorPageLayout,
+    workbookId: "77777777-7777-4777-8777-777777777777", parentId: PARENT, allocatedAt: "2026-11-27T02:35:00.000Z", qrTokens,
+  });
+  if (!plan.ok) throw Error(plan.problems.join("\n"));
+  const allocation = { ...plan.candidate, parentId: PARENT, workbookNumber: 1 };
+  const renderer = skipTypstTests(process.env.WORKBOOK_V2_REQUIRE_TYPST === "1") ? fakeRenderer() : await openRenderer(testAssets());
+  const built = await buildBook({ snapshot: input.snapshot, book: allocation.allocation.book }, renderer, wholeBook(4));
+  if (built.status !== "built") throw Error(built.problems.join("\n"));
+  const { payload } = writeBook(built, allocation);
+  expect(payload.pages.map(page => page.qrToken)).toEqual(qrTokens);
+  expect(built.pages).toHaveLength(qrTokens.length);
+  return { built, payload, qrTokens };
+}
+
 it.each([
   { level: "3", layout: "reference alignment", priorPageLayout: undefined },
   { level: "5", layout: "compact division review", priorPageLayout: undefined },
@@ -68,19 +85,7 @@ it.each([
     snapshot: { format: 1, id: "synthetic-scan", level: { id: `level-${level}`, name: level }, topics, sheets },
     sheets: sheets.map(({ id }, i) => ({ sheetId: id, attempt: 1, startsDay: i % 2 === 0, day: 1 + Math.floor(i / 2) })),
   });
-  const qrTokens = sheets.flatMap(({ id }) => ["front", "back"].map(side => `synthetic-${id}-${side}`.padEnd(24, "x")));
-  const plan = allocationOf(input, {
-    priorPageLayout,
-    workbookId: "77777777-7777-4777-8777-777777777777", parentId: PARENT, allocatedAt: "2026-11-27T02:35:00.000Z", qrTokens,
-  });
-  if (!plan.ok) throw Error(plan.problems.join("\n"));
-  const allocation = { ...plan.candidate, parentId: PARENT, workbookNumber: 1 };
-  const renderer = skipTypstTests(process.env.WORKBOOK_V2_REQUIRE_TYPST === "1") ? fakeRenderer() : await openRenderer(testAssets());
-  const built = await buildBook({ snapshot: input.snapshot, book: allocation.allocation.book }, renderer, wholeBook(4));
-  if (built.status !== "built") throw Error(built.problems.join("\n"));
-  const { payload } = writeBook(built, allocation);
-  expect(payload.pages.map(page => page.qrToken)).toEqual(qrTokens);
-  expect(built.pages).toHaveLength(qrTokens.length);
+  const { built, payload, qrTokens } = await buildScan(input, priorPageLayout);
   for (const [i, { model }] of built.pages.entries()) {
     expect(model.qr).toBe(`https://unicalearning.com/tutor/p/${qrTokens[i]}`);
     expect(model.side).toBe(i % 2 ? "back" : "front");
@@ -127,5 +132,56 @@ it.each([
         expect(crop.box.y + crop.box.height).toBeGreaterThanOrEqual(region.box.y + region.box.height - 0.001);
       }
     }
+  }
+});
+
+it("scans only the exact quotient above each of twelve mental division brackets", async () => {
+  const side = (id: string, digits: number, zeroInside: string, zeroAtEnd: string) => ({
+    instruction: "Divide.", template: "brackets-2x6",
+    rows: [{ id, shape: "div.mental-bracket", items: 12, limits: {
+      dividend: { min: 100, max: 999 }, divisor: { min: 2, max: 9 }, remainder: "none",
+      quotientDigits: { min: digits, max: digits }, zeroInside, zeroAtEnd,
+    } }],
+  });
+  const sheets = [
+    { id: "sheet-1", firstPage: 1, front: side("two", 2, "never", "never"), back: side("three", 3, "never", "never") },
+    { id: "sheet-2", firstPage: 3, front: side("inside", 3, "only", "never"), back: side("end", 3, "never", "only") },
+  ];
+  const { built, payload } = await buildScan(request({
+    snapshot: { format: 1, id: "mental-scan", level: { id: "level-3", name: "3" },
+      topics: [{ id: "division", code: "3-1", title: "Division", sheets: sheets.map(s => s.id) }], sheets },
+    sheets: sheets.map(({ id }, i) => ({ sheetId: id, attempt: 1, startsDay: i === 0, day: 1 })),
+  }));
+  const patterns = [/^[1-9]{2}$/, /^[1-9]{3}$/, /^[1-9]0[1-9]$/, /^[1-9]{2}0$/];
+  for (const [i, { model }] of built.pages.entries()) {
+    const questions = payload.questions.filter(q => q.pageNumber === i + 1);
+    const { crops, notSupported } = cropPlan(questions, true);
+    expect(notSupported).toEqual([]);
+    expect(crops).toHaveLength(12);
+    const areas = model.regions.filter(r => r.role === "answer");
+    expect(areas).toHaveLength(12);
+    expect(new Set(areas.map(r => r.rect.x)).size).toBe(2);
+    expect(new Set(areas.map(r => r.rect.y)).size).toBe(6);
+    expect(model.regions.filter(r => r.role === "work").flatMap(r => r.ink)).toEqual([]);
+    const pairs = new Set<string>();
+    for (const [index, crop] of crops.entries()) {
+      const key = payload.itemAnswers.find(a => a.pageNumber === i + 1 && a.questionNumber === index + 1)!;
+      const { dividend, divisor } = key.params as Record<string, number>;
+      pairs.add(`${dividend}/${divisor}`);
+      const quotient = String(dividend / divisor);
+      expect(quotient).toMatch(patterns[i]);
+      expect(key.answerValue).toBe(quotient);
+      expect(key.parts).toMatchObject([{ name: "answer", value: quotient }]);
+      expect(crop).toMatchObject({ itemId: `v2:${key.itemId}`, regionId: "answer" });
+      expect(built.items.find(item => item.id === key.itemId)?.face).toEqual({
+        kind: "bracket", above: [{ blank: "answer" }], outside: String(divisor), inside: String(dividend), workLines: 0,
+      });
+      const ink = model.regions.find(r => r.item === key.itemId && r.role === "question")!.ink;
+      const lines = ink.filter(mark => mark.kind === "fill");
+      expect(lines).toHaveLength(1);
+      const answer = areas.find(r => r.item === key.itemId)!.rect;
+      expect(answer.y + answer.h).toBeLessThanOrEqual(lines[0].rect.y);
+    }
+    expect(pairs.size).toBe(12);
   }
 });
