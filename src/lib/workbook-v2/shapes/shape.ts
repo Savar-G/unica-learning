@@ -1,4 +1,4 @@
-import type { Answer, AnswerKind, Face, Step } from "../contract";
+import type { Answer, AnswerProfile, Face, Step } from "../contract";
 import { isRecord } from "../fields";
 export { isRecord, wholeFields } from "../fields";
 import { canonicalJson } from "../hash";
@@ -18,7 +18,7 @@ export interface ShapeSpace<Q> {
 export interface Shape<L = unknown, Q = unknown> {
   id: string;
   version: number;
-  answerKind: AnswerKind;
+  answerKind: AnswerProfile;
   readLimits(raw: unknown): { ok: true; limits: L } | { ok: false; problem: string };
   generate(limits: L, seed: string): Item<Q>;
   answer(question: Q): Answer;

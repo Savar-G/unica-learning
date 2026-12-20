@@ -1,8 +1,11 @@
+import { readLevel9Quadratic, readLevel9Root } from "./level-9-roots";
+import { level9Range, readLevel9Line, wholeNumberSet } from "./level-9-linear";
+import { matchProofEquation, matchProofExpression, validProofEquation, validProofOptions, validProofReason } from "./proof-answers";
 import { SOLUTION_KINDS } from "./discriminant";
 import { validExpression, matchExpression, expressionForms } from "./polynomial-answer";
 import { quadraticSurdAnswer } from "./quadratic-surd-answer";
 import { complexValue, quadraticSolutions, inequalityValue, inequalityNote, validRadical, matchRadical } from "./advanced-answers";
-import { SYSTEM_VARIABLE_PAIRS, answerLine, exactAmount, exactNumber, greatestCommonDivisor, isPrintable, writtenFraction, type AnswerKind, type AnswerPart, type WrittenFraction } from "./contract";
+import { ANSWER_KINDS, SYSTEM_VARIABLE_PAIRS, answerLine, exactAmount, exactNumber, greatestCommonDivisor, isPrintable, writtenFraction, type AnswerKind, type AnswerPartKind, type AnswerProfile, type AnswerPart, type WrittenFraction } from "./contract";
 
 const WHOLE = /^(0|[1-9][0-9]*)$/;
 function decimalValue(text: string): string | null {
@@ -19,7 +22,7 @@ const whole = (value: number | null): string | null => (value === null ? null : 
 const REMAINDER_SIGN = /^[Rr] ?/;
 const remainderForms = (value: string): string[] => [value, `R${value}`, `R ${value}`, `r${value}`, `r ${value}`];
 
-export type AnswerNote = "reduce" | "mixed" | "whole" | "simplify";
+export type AnswerNote = "reduce" | "mixed" | "whole" | "simplify" | "slope-intercept";
 interface Matched { value: string; right: boolean; note?: AnswerNote }
 
 interface AnswerRule {
@@ -185,6 +188,19 @@ function radicalRule(simplestRequired: boolean): AnswerRule {
 }
 
 
+function exactRootRule(name: string, read: typeof readLevel9Root, requireFinished: boolean): AnswerRule {
+  return {
+    ...exactWrittenRule(name, text => read(text)?.value ?? null),
+    isValue: text => read(text)?.finished === true,
+    match(text, part) {
+      const actual = read(text), key = read(part.value);
+      if (!actual || !key) return null;
+      const right = actual.value === key.value && (!requireFinished || actual.finished);
+      return { value: actual.value, right, ...(right && !actual.finished && { note: "simplify" as const }) };
+    },
+  };
+}
+
 function matchQuantity(text: string, part: AnswerPart): Matched | null {
   const unit = part.unit ?? "";
   if (!part.fractionQuantity && !part.decimalQuantity) return exactly(whole(exactAmount(text, unit)), part);
@@ -290,10 +306,55 @@ export const ANSWER_RULES = {
     acceptedForms: (part) => part.name === "x" ? [part.value, `x = ${part.value}`] : [part.value],
     match: (text, part) => exactly(signedValue(part.name === "x" ? text.trim().replace(/^x\s*=\s*/, "") : text), part),
   },
-} satisfies Record<AnswerKind, AnswerRule>;
+  "root-value": exactRootRule("exact root value", readLevel9Root, false),
+  "finished-root": exactRootRule("simplest rationalized root", readLevel9Root, true),
+  "quadratic-root-set": exactRootRule("set of exact quadratic roots", readLevel9Quadratic, false),
+  "exact-range": exactWrittenRule("exact inequality range", level9Range),
+  "line-equation": {
+    ...exactWrittenRule("line equation", value => readLevel9Line(value)?.value ?? null),
+    match(text, part) {
+      const line = readLevel9Line(text);
+      if (!line) return null;
+      const right = line.value === part.value && (line.standard || line.value.startsWith("y="));
+      return { value: line.value, right, ...(right && !line.standard && { note: "slope-intercept" as const }) };
+    },
+  },
+  "ordered-coordinates": {
+    ...exactWrittenRule("ordered coordinate pair", solutionPair),
+    isValue: value => value.startsWith("(") && solutionPair(value) === value,
+    match: (text, part) => text.trim().startsWith("(") ? matchSolutionPair(text, part) : null,
+  },
+  "whole-number-set": {
+    ...exactWrittenRule("set of whole numbers", text => {
+      const list = wholeNumberSet(text);
+      return list?.unique ? list.value : null;
+    }),
+    match(text, part) {
+      const list = wholeNumberSet(text);
+      return list && { value: list.value, right: list.unique && list.value === part.value };
+    },
+  },
+  "proof-expression": {
+    ...exactWrittenRule("finished proof expression", text => validExpression(text) ? text : null),
+    match: (text, part) => matchProofExpression(text, part.value),
+  },
+  "proof-equation": {
+    ...exactWrittenRule("finished proof equation", text => validProofEquation(text) ? text : null),
+    match: (text, part) => matchProofEquation(text, part.value),
+  },
+  "proof-reason": {
+    isValue: validProofReason, name: "proof option ID", unit: false, region: "choice", reading: "choice",
+    acceptedForms: part => [part.value],
+    match: (text, part) => exactly(part.options?.some(option => option.id === text) ? text : null, part),
+  },
+} satisfies Record<AnswerPartKind, AnswerRule>;
 
 export function registeredAnswerKind(kind: unknown): kind is AnswerKind {
-  return typeof kind === "string" && Object.hasOwn(ANSWER_RULES, kind);
+  return (ANSWER_KINDS as readonly unknown[]).includes(kind);
+}
+
+export function registeredAnswerProfile(kind: unknown): kind is AnswerProfile {
+  return kind === "proof-steps" || kind === "ordered-roots" || (typeof kind === "string" && Object.hasOwn(ANSWER_RULES, kind));
 }
 
 const SYSTEM_VARIABLE_NAME = /^[abmnpqwxyz]$/;
@@ -309,15 +370,18 @@ export function canonicalPartOrder(names: readonly string[]): boolean {
   return names.length > 0 && names.length <= PLACES.length && line === PLACES.slice(PLACES.length - names.length).join();
 }
 
-export function answerPartProblem(part: unknown, kind: AnswerKind): string | null {
+export function answerPartProblem(part: unknown, kind: AnswerPartKind): string | null {
   if (!part || typeof part !== "object") return "has a part that is not a name, a kind and a value";
   const keys = Object.keys(part).sort().join();
-  const { name, kind: partKind, value, unit, fractionQuantity, decimalQuantity } = part as Partial<AnswerPart>;
+  const { name, kind: partKind, value, unit, fractionQuantity, decimalQuantity, options } = part as Partial<AnswerPart>;
   const fractional = kind === "quantity" && fractionQuantity === true && keys === "fractionQuantity,kind,name,unit,value";
   const decimal = kind === "quantity" && decimalQuantity === true && keys === "decimalQuantity,kind,name,unit,value";
-  if (!fractional && !decimal && keys !== "kind,name,value" && keys !== "kind,name,unit,value") return "has a part that is not a name, a kind and a value";
+  const proofReason = kind === "proof-reason" && keys === "kind,name,options,value" &&
+    typeof value === "string" && validProofOptions(options, value);
+  if (kind === "proof-reason" && !proofReason) return "has no matching printed proof options";
+  if (!proofReason && !fractional && !decimal && keys !== "kind,name,value" && keys !== "kind,name,unit,value") return "has a part that is not a name, a kind and a value";
   if (typeof name !== "string" || (!PART_NAME.test(name) && !SYSTEM_VARIABLE_NAME.test(name))) return `has a part with the name ${JSON.stringify(name)}, which is not known`;
-  if (!registeredAnswerKind(kind) || partKind !== kind) return `has a part of the kind ${JSON.stringify(partKind)}, which is not "${kind}"`;
+  if (!Object.hasOwn(ANSWER_RULES, kind) || partKind !== kind) return `has a part of the kind ${JSON.stringify(partKind)}, which is not "${kind}"`;
   const rule = fractional ? ANSWER_RULES.fraction : decimal ? ANSWER_RULES.decimal : ANSWER_RULES[kind];
   if (typeof value !== "string" || !rule.isValue(value) || fractional && value.startsWith("-")) {
     return `has a wrong value: the part "${name}" has the value ${JSON.stringify(value)}, which is no ${rule.name}`;
@@ -338,7 +402,7 @@ export function acceptedAnswerForms(parts: readonly AnswerPart[]): string[] {
 }
 
 export function matchAnswer(text: string, part: AnswerPart): { value: string; result: "right" | "wrong"; note?: AnswerNote } | null {
-  const found = ANSWER_RULES[part.kind].match(text, part);
+  const found: Matched | null = ANSWER_RULES[part.kind].match(text, part);
   if (found === null) return null;
   return { value: found.value, result: found.right ? "right" : "wrong", ...(found.note && { note: found.note }) };
 }

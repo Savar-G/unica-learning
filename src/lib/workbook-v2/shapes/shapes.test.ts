@@ -1,7 +1,7 @@
 import { readdirSync } from "node:fs";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { ANSWER_RULES, matchAnswer } from "../answer-kinds";
+import { registeredAnswerKind, ANSWER_RULES, matchAnswer } from "../answer-kinds";
 import { buildBook, PART_OF_BOOK } from "../build/build-book";
 import { ANSWER_KINDS, FACE_KINDS, faceTokenText, REGION_ROLES } from "../contract";
 import divisionSnapshot from "../fixtures/snapshot-division.json";
@@ -58,7 +58,7 @@ describe("registered shapes", () => {
         const { question, answer } = shape.worstCase(limits);
         const face = shape.face(question);
         expect(FACE_KINDS).toContain(face.kind);
-        expect(answer.parts.every((part) => ANSWER_KINDS.includes(part.kind) && ANSWER_RULES[part.kind].isValue(part.value) && ANSWER_RULES[part.kind].region === "box")).toBe(true);
+        expect(answer.parts.every((part) => registeredAnswerKind(part.kind) && ANSWER_RULES[part.kind].isValue(part.value) && ANSWER_RULES[part.kind].region === "box")).toBe(true);
       }
     }
   });

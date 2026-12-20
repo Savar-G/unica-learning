@@ -12,14 +12,26 @@ export type Side = "front" | "back";
 export const ANSWER_KINDS = ["whole-number", "digit", "quantity", "fraction", "improper-fraction", "decimal", "place-name", "signed-number", "simplified-expression", "solution-pair", "solution-kind", "quadratic-solutions", "complex-number", "linear-inequality", "radical", "simplest-radical", "square-and-roots"] as const;
 export type AnswerKind = (typeof ANSWER_KINDS)[number];
 
+export const LEVEL_9_PART_KINDS = [
+  "proof-expression", "proof-equation", "proof-reason", "root-value", "finished-root", "quadratic-root-set",
+  "exact-range", "line-equation", "ordered-coordinates", "whole-number-set",
+] as const;
+export type AnswerPartKind = AnswerKind | (typeof LEVEL_9_PART_KINDS)[number];
+export const PROOF_SHAPE = "geometry.area-proof";
+export const ORDERED_ROOTS_SHAPE = "root.order-mixed";
+export type AnswerProfile = AnswerPartKind | "proof-steps" | "ordered-roots";
+
+export interface ChoiceOption { id: string; label: string }
 export interface AnswerPart {
-  name: string; kind: AnswerKind; value: string; unit?: string;
+  name: string; kind: AnswerPartKind; value: string; unit?: string;
+  options?: readonly ChoiceOption[];
   fractionQuantity?: true;
   decimalQuantity?: true;
 }
 export interface Answer { parts: AnswerPart[] }
 
-const partValue = (part: AnswerPart): string => (part.kind === "quantity" ? `${part.value} ${part.unit ?? ""}` : part.value);
+const partValue = (part: AnswerPart): string => part.kind === "quantity" ? `${part.value} ${part.unit ?? ""}`
+  : part.kind === "proof-reason" ? part.options?.find(option => option.id === part.value)?.label ?? part.value : part.value;
 export const answerLine = ({ parts }: Answer): string => parts.map((p, i) => (i === 0 ? partValue(p) : p.name === "remainder" ? ` R${p.value}` : `, ${partValue(p)}`)).join("");
 
 export { exactAmount, exactNumber, greatestCommonDivisor, writtenFraction, type WrittenFraction } from "./written-numbers";

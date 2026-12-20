@@ -1,6 +1,6 @@
 import { plainCopy } from "../bank/plain";
 import { validateSnapshot, type Snapshot, type SnapshotRow, type SnapshotSheet } from "../bank/snapshot";
-import { registeredAnswerKind } from "../answer-kinds";
+import { registeredAnswerProfile } from "../answer-kinds";
 import type { Side } from "../contract";
 import { canonicalJson, seedFrom } from "../hash";
 import type { Renderer } from "../renderer";
@@ -142,7 +142,7 @@ const printsOn = (side: Side, faceId?: string) => faceId ? `supplemental face "$
 
 function kindProblems(sheets: ReadonlyMap<string, SnapshotSheet>): string[] {
   return [...sheets.values()].flatMap((sheet) => capacitySides(sheet).flatMap(({ side, rows, faceId }) => rows.flatMap(({ id, shape }) =>
-    registeredAnswerKind(shape.answerKind) ? [] : [`Sheet "${sheet.id}", ${printsOn(side, faceId)}, row "${id}": the shape "${shape.id}" has the answer kind "${shape.answerKind}", which marking cannot read.`])));
+    registeredAnswerProfile(shape.answerKind) ? [] : [`Sheet "${sheet.id}", ${printsOn(side, faceId)}, row "${id}": the shape "${shape.id}" has the answer kind "${shape.answerKind}", which marking cannot read.`])));
 }
 
 function rowCapacity(sheet: SnapshotSheet, side: Side, { id, shape, limits, items }: SnapshotRow, faceId?: string): RowCapacity {

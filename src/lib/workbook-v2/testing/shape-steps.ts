@@ -1,7 +1,7 @@
 import { rationalizeSteps } from "./rationalize-steps";
 import { answerProblem } from "../checks/answer-form";
 import { BLANK } from "../checks/printed-answers";
-import { answerLine, isPrintable, type Answer, type AnswerKind, type Face, type Step } from "../contract";
+import { answerLine, isPrintable, type Answer, type AnswerProfile, type Face, type Step } from "../contract";
 import { canonicalJson } from "../hash";
 import { DERIVATIVE_OPERATOR } from "../shapes/polynomial-derivative-read";
 import { divisionProblem } from "./division-steps";
@@ -33,7 +33,7 @@ export interface WorkedQuestion {
   printed: Printed;
   rows: Rows;
   kind: Face["kind"];
-  answerKind: AnswerKind;
+  answerKind: AnswerProfile;
   working: ShapeRegistration["working"];
 }
 
