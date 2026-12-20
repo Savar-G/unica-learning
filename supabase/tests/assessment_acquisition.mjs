@@ -31,6 +31,7 @@ export default async function checkAcquisition({ db, migration }) {
     await db.query(migration("20261219064335_assessment_revenue.sql").replace(/^begin;|commit;\s*$/g, ""));
     await db.query(migration("20261219174210_assessment_subscription_window.sql").replace(/^begin;|commit;\s*$/g, ""));
     await db.query(migration("20261219175223_assessment_receipt_claims.sql").replace(/^begin;|commit;\s*$/g, ""));
+    await db.query(migration("20261219214500_assessment_family_pages.sql").replace(/^begin;|commit;\s*$/g, ""));
     const observe = (id, parent, event) => value("select observe_assessment_outcome($1,$2,$3) v", [id, parent, event]);
     for (const role of ["anon", "authenticated", "service_role"]) {
       assert.equal(await value("select has_table_privilege($1,'assessment_metrics.sources','select, insert, update') v", [role]), false);
@@ -156,6 +157,11 @@ export default async function checkAcquisition({ db, migration }) {
       await db.query("insert into test_accounts(parent_id) values($1)", [parent]);
       assert.equal(await value("select count(*)::int v from assessment_acquisition_summary()"), 0);
       assert.equal(await value("select count(*)::int v from assessment_revenue_summary(false)"), 0);
+    }
+    for (const path of ["/math-gap-checker", "/resources/high-school-math-assessment"]) {
+      const attempt = await start();
+      assert.equal(await value("select capture_assessment_source($1,'chatgpt','tag',$2) v", [attempt, path]), true);
+      assert.equal(await value("select landing v from assessment_metrics.sources where attempt_id=$1", [attempt]), path);
     }
     const abandoned = await start();
     assert.equal(await value("select capture_assessment_source($1,'chatgpt','tag','/resources/kumon-cost-bc') v", [abandoned]), true);

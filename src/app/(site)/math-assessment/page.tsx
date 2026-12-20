@@ -45,7 +45,7 @@ export default function MathAssessmentPage() {
           <Eyebrow>Free math assessment</Eyebrow>
           <h1>Find your child&apos;s math level and gaps.</h1>
           <p className="res-lead">{ASSESSMENT_ELIGIBILITY} Check the start page to see if your child&apos;s grade is open.</p>
-          <p className="assessment-links"><Link href="/sample-report">Read a sample report</Link><a href="#example">Try the at-home check</a></p>
+          <p className="assessment-links"><Link href="/sample-report">Read a sample report</Link><a href="#example">Try the at-home check</a><Link href="/math-gap-checker">Check a specific math difficulty</Link></p>
         </header>
         <div className="res-body">
           <AssessmentCta slug="assessment-guide">You don&apos;t need a card or a paid plan to get the report.</AssessmentCta>
