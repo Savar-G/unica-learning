@@ -7,7 +7,7 @@ import { checkPage } from "@/lib/workbook-v2/checks/page-rules";
 import { storyAnswerProblem } from "@/lib/workbook-v2/checks/story-answers";
 import { FULL_BOOK_SNAPSHOT as invented } from "./full-book";
 
-function practice(template: string, each = 2382, groups = 5) {
+function practice(template: string, each = 2382, groups = 5, maxEach = each) {
   const slots = { each: { min: each, max: each }, groups: { min: groups, max: groups } };
   const questions = ["first", "second", "third"].map(id => ({ ...invented.questions[0], slots, id }));
   const side = (id: string) => ({
@@ -19,13 +19,19 @@ function practice(template: string, each = 2382, groups = 5) {
     topics: [{ id: "products", code: "3-11", title: "Products", sheets: ["sheet-ten"] }],
     sheets: [{ id: "sheet-ten", firstPage: 1, front: side("front-stories"), back: side("back-stories") }],
     defaultRegion: invented.defaultRegion, regionPacks: invented.regionPacks, questions,
-    scenarios: [{ ...invented.scenarios[0], quantityLimits: slots }],
+    scenarios: [{ ...invented.scenarios[0], quantityLimits: { ...slots, each: { min: 1, max: maxEach } } }],
   };
   const book = { bookId: "practice", childId: "test-child", sheets: [{ sheetId: "sheet-ten", attempt: 1, qr: { front: "front", back: "back" } }] };
   return planBook({ snapshot, book });
 }
 
 const wide = "stories-1x3-wide-answer";
+
+it("keeps the level's scenario limits when the answer box is wider", () => {
+  const plan = practice(wide, 2382, 5, 1660);
+  if (plan.ok) throw new Error("Accepted a quantity above the scenario limit");
+  expect(plan.problems.join("\n")).toContain('the slot "each" and the limits of the scenario "bakery-boxes" have no number in common');
+});
 
 it("keeps a five-digit product in one printed and scannable story box on both sides", () => {
   const plan = practice(wide);
