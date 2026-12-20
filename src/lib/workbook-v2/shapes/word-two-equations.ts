@@ -14,6 +14,7 @@ interface Story {
   rows: [Equation, Equation];
   grams?: true;
   perItem?: true;
+  countsInContainers?: true;
   percent?: true;
   removed?: Pair;
   writtenRows?: [string, string];
@@ -61,20 +62,23 @@ function relationalStory(prompt: string): Story | null {
   const moved = movement.exec(prompt);
   if (moved) {
     const [, first, second, total, movedItems] = moved;
-    return { names: [first, second], rows: [[1, 1, Number(total)], [1, -1, 2 * Number(movedItems)]],
+    return { names: [first, second], countsInContainers: true,
+      rows: [[1, 1, Number(total)], [1, -1, 2 * Number(movedItems)]],
       writtenRows: [`x + y = ${total}`, `x - ${movedItems} = y + ${movedItems}`] };
   }
   const removed = removals.exec(prompt);
   if (removed) {
     const [, first, second, total, left, right] = removed;
     if (left === right) return null;
-    return { names: [first, second], rows: [[1, 1, Number(total)], [1, -1, Number(left) - Number(right)]],
+    return { names: [first, second], countsInContainers: true,
+      rows: [[1, 1, Number(total)], [1, -1, Number(left) - Number(right)]],
       writtenRows: [`x + y = ${total}`, `x - ${left} = y - ${right}`], removed: [Number(left), Number(right)] };
   }
   const doubled = doubling.exec(prompt);
   if (doubled) {
     const [, first, second, total, added] = doubled;
-    return { names: [first, second], rows: [[1, 1, Number(total)], [1, -2, -Number(added)]],
+    return { names: [first, second], countsInContainers: true,
+      rows: [[1, 1, Number(total)], [1, -2, -Number(added)]],
       writtenRows: [`x + y = ${total}`, `x + ${added} = 2y`] };
   }
   const prices = pricing.exec(prompt);
@@ -227,19 +231,24 @@ function storySteps(question: Question, worked: boolean) {
   const story = parse(question.prompt)!;
   const [x, y] = valuesOf(story)!;
   const [a, b] = story.names;
-  const definition = story.grams
-    ? `Let x and y be the weights in grams for ${a} and ${b}, respectively.`
-    : `Let x count ${a} and y count ${b}.`;
-  const workedDefinition = story.perItem ? `Let x and y be grams per item for ${a} and ${b}, respectively.`
-    : story.grams ? `Let x be the ${a}'s weight and y the original ${b}'s weight, both in grams.` : definition;
-  const result = story.grams ? `The weights${story.perItem ? " per item" : ""} are ${x} g for ${a} and ${y} g for ${b}.`
-    : `There are ${x} ${a} and ${y} ${b}.`;
+  let definition = `Let x count ${a} and y count ${b}.`;
+  let result = `There are ${x} ${a} and ${y} ${b}.`;
+  if (story.countsInContainers) {
+    definition = `Let x count items in the ${a} and y count items in the ${b}.`;
+    result = `The ${a} held ${x} items and the ${b} held ${y}.`;
+  } else if (story.perItem) {
+    definition = `Let x and y be grams per item for ${a} and ${b}, respectively.`;
+    result = `The weights per item are ${x} g for ${a} and ${y} g for ${b}.`;
+  } else if (story.grams) {
+    definition = `Let x and y be the weights in grams of the ${a} and all the ${b}.`;
+    result = `The ${a} weighs ${x} g and it held ${y} g of ${b}.`;
+  }
   const [first, second] = story.writtenRows ?? [
     equationText(story.rows[0]),
     story.percent ? `${story.rows[1][0]}% of x + ${story.rows[1][1]}% of y = ${story.rows[1][2] / 100}` : equationText(story.rows[1]),
   ];
   return (worked ? [
-    workedDefinition,
+    definition,
     `(1) ${first}; (2) ${second}`,
     ...storyWork(story, x, y),
     result,

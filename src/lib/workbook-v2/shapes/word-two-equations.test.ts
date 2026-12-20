@@ -19,6 +19,17 @@ describe("printed two-quantity facts", () => {
     expect(steps.at(-2)).toBe(secondValue);
   });
 
+  it("counts the items inside containers, keeping the answer labels for marking", () => {
+    const prompt = "The wide tub and round tub held 22 items altogether. Move 2 from the wide tub to the round tub and their counts match. Find the original counts.";
+    const steps = wordTwoEquations.workedSteps!({ prompt }).map(step => step.text);
+    expect(steps[0]).toBe("Let x count items in the wide tub and y count items in the round tub.");
+    expect(steps.at(-1)).toBe("The wide tub held 13 items and the round tub held 9.");
+    expect(wordTwoEquations.answer({ prompt }).parts).toEqual([
+      { name: "blank-1", kind: "quantity", value: "13", unit: "wide tub" },
+      { name: "blank-2", kind: "quantity", value: "9", unit: "round tub" },
+    ]);
+  });
+
   it.each([
     ["two exact orders",
       "Two orders had the same counts of prints and bookmarks. One cost $16.75 at $2.25 and $1.10 each. The other cost $17.50 at $1.50 and $2.00 each. Find the counts.",
