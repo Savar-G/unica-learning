@@ -16,8 +16,11 @@ export const GEOMETRY_PRACTICE = "labelled-geometry-1x3";
 
 type PracticeItem = Pick<BookItem, "face" | "answer"> & Partial<Pick<BookItem, "shape" | "question">>;
 
+const rangeAnswerKinds = new Set<string>(["linear-inequality", "exact-range"]);
+
 function pairedNumberLine(rect: Rect, { face, answer }: PracticeItem): Ink[] | null {
-  if (face.kind !== "equation" || answer.parts.length !== 1 || answer.parts[0].kind !== "linear-inequality" || !/[<>≤≥]/.test(answer.parts[0].value)) return null;
+  const [part] = answer.parts;
+  if (face.kind !== "equation" || answer.parts.length !== 1 || !rangeAnswerKinds.has(part.kind) || !/[=<>≤≥]/.test(part.value)) return null;
   const prompt = face.tokens.map(token => "blank" in token ? "" : faceTokenText(token)).join("");
   if ((prompt.match(/<=|>=|[<>≤≥]/g)?.length ?? 0) !== 2) return null;
   const { min, max } = face.numberLine ?? { min: -6, max: 6 };

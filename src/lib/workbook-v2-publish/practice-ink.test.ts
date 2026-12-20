@@ -111,6 +111,15 @@ describe("workbook drawing practice", () => {
     }
   });
 
+  it("supports the Phase 1 exact range key without adopting its reader", () => {
+    const face = expressionFace("x ≥ 1/2, x ≤ 1/2") as EquationFace;
+    const kind = "exact-range" as Answer["parts"][number]["kind"];
+    const item = input("inequality.synthetic", {}, face, { parts: [{ name: "answer", kind, value: "x=1/2" }] });
+    expect(pageOf(NUMBER_LINE_PRACTICE, item).regions.some(r => r.role === "graph")).toBe(true);
+    item.answer.parts[0].value = "empty set";
+    expect(pageOf(NUMBER_LINE_PRACTICE, item).regions.some(r => r.role === "graph")).toBe(false);
+  });
+
   it.each([
     [specialTriangle, { mode: "short-leg", scale: 4 }, "4"],
     [specialTriangle, { mode: "long-leg", scale: 3 }, "3sqrt(3)"],
