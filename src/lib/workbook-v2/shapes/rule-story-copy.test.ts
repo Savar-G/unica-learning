@@ -44,8 +44,11 @@ test("a ribbon kit takes two shares under one feasible scale", () => {
 test("included-time plans have one equal cost strictly above the included times", () => {
   const story = { setup: "room-included-time", first: "0.75(x - 6)", second: "0.5(x - 3)", relation: "equal" } as const;
   const prompt = ruleStoryPrompt(story)!;
-  expect(prompt).toContain("more than both included times");
+  expect(prompt).toContain("For a booking of x hours, with x greater than 6");
+  expect(readRuleStoryPrompt(prompt.replace("x greater than 6", "x greater than 3"))).toBeNull();
   expect(prompt).toContain("$0.50 per hour beyond 3 hours");
+  expect(ruleStoryPrompt({ ...story, first: "0.5(x - 3)", second: "0.75(x - 6)" })).toContain("x greater than 6");
+  expect(readRuleStoryPrompt("Book a room for x hours, more than both included times. Plan A bills $0.75 per hour beyond 6 hours. Plan B bills $0.50 per hour beyond 3 hours. Write an equation for equal costs and find x.")).toEqual(story);
   expect(wordLinearModel.solveAgain([prompt, "Model equation□", "Value of x□"])?.answer.parts.map(p => p.value))
     .toEqual(["0.75(x-6) = 0.5(x-3)", "12"]);
   expect(ruleStoryPrompt({ ...story, first: "0.75(x - 2)" })).toBeNull();

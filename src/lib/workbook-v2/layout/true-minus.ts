@@ -2,7 +2,7 @@ import { tokenText, wordToken, type Ink, type PageModel, type Region } from "../
 
 const inMath = (text: string) => text.replaceAll("-", "−");
 const showPowers = (text: string) => text.replace(/\^2/g, "²").replace(/\^3/g, "³");
-const inProse = (text: string) => text.replace(/(?<![\p{L}\d])-(?=\d|[abx]\^[23])|(?<=[\dxab)\]]) +-(?= +[\d(xab])/gu,
+const inProse = (text: string) => text.replace(/(?<![\p{L}\d])-(?=\d|[a-z]\b)|(?<=[\dxab)\]]) +-(?= +[\d(xab])/gu,
   match => match.replace("-", "−"));
 
 function symbols(mark: Ink, prose: boolean): Ink {

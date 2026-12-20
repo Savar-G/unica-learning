@@ -109,7 +109,8 @@ function rationalStoryProblem(item: BookItem, flow: NonNullable<ReturnType<typeo
   const { formula, operands, answer } = solver.rational;
   const order: unknown = isRecord(item.question) ? item.question.operandOrder : undefined;
   const printed = flow.tokens.flatMap((token, index) => /[0-9½¼¾]/.test(tokenText(token))
-    ? [{ token, decreases: index > 0 && rationalDecrease(tokenText(flow.tokens[index - 1])) }] : []);
+    ? [{ token, decreases: index > 0 && (rationalDecrease(tokenText(flow.tokens[index - 1])) ||
+      (index > 1 && rationalDecrease(`${tokenText(flow.tokens[index - 2])} ${tokenText(flow.tokens[index - 1])}`))) }] : []);
   if (!Array.isArray(order) || order.length !== operands.length || new Set(order).size !== operands.length
     || printed.length !== operands.length || printed.some(({ token }) => token.kind !== "math")) return "the rational story operands cannot be read";
   const expected = item.face.kind === "story"

@@ -11,6 +11,7 @@ import { exampleBox } from "./variants";
 const ROWS = 2;
 const TOP = 93;
 const FLOW_HEIGHT = 69;
+const COMPACT_LINKED_ANSWER_OFFSET = 167;
 const ANSWER_CHARACTERS = 4;
 const CAPTION_HEIGHT = PRINT_RULES.textHeight;
 const guideAnswerCharacters = 16;
@@ -34,12 +35,13 @@ export function storyPairPlace(slot: Rect, template = WORKED_STORY_PAIRS, compac
   const left = x + INSET;
   const width = w - INSET;
   const prompt = rect(left, y, width, flowHeight);
-  const answerTop = y + h - FOOT + PRINT_RULES.reach.top - 4 - (compact ? 54 : 0);
-  const captionTop = answerTop - PRINT_RULES.reach.top - captionHeight - 4;
+  const answerTop = y + h - FOOT + PRINT_RULES.reach.top - 4;
+  const fieldTop = compact ? Math.min(answerTop - 54, y + COMPACT_LINKED_ANSWER_OFFSET) : answerTop;
+  const captionTop = fieldTop - PRINT_RULES.reach.top - captionHeight - 4;
   const fields = [0, 1].map(column => {
     if (stacked) {
       const pitch = PRINT_RULES.answer.minHeight + captionHeight + 24;
-      const y = answerTop - (1 - column) * pitch;
+      const y = fieldTop - (1 - column) * pitch;
       const backQr = frame("back").qr;
       const modelInset = backQr.x + backQr.w - contentLeft("back") + 1;
       const x = (model ? Math.max(left, slot.x + modelInset) : left) + PRINT_RULES.reach.left;

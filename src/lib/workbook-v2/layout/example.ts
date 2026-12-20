@@ -217,6 +217,10 @@ function lineInk(box: Rect, { face, answer, steps }: Worked): Ink[] {
 
 export const compactCaption = { x: 10, baseline: 13 } as const;
 
+function solutionEquationText(equation: string, left: number, baseline: number): Ink {
+  return text(onBaseline(left, baseline, worksheetMathWidth(equation), 16.5, size(ROLE.tokens)), equation, ROLE.tokens, "left");
+}
+
 function authoredEquationInk(equation: string, left: number, baseline: number, consistentFractionRoom?: number): Ink[] {
   const ink: Ink[] = [];
   let x = left;
@@ -230,8 +234,17 @@ function authoredEquationInk(equation: string, left: number, baseline: number, c
         words.some(word => stacked.test(word))) {
       const sameNotation = equation.replaceAll("−", "-");
       if (worksheetMathWidth(sameNotation) <= consistentFractionRoom) return [worksheetMathText(sameNotation, left, baseline)];
-      const role = ROLE.exampleStep;
-      return [text(onBaseline(left, baseline, consistentFractionRoom, 12, size(role)), sameNotation, role, "left")];
+      const lines: string[] = [];
+      for (const term of sameNotation.split(" = ")) {
+        const line = lines.at(-1);
+        const next = line === undefined ? term : `${line} = ${term}`;
+        if (line === undefined || worksheetMathWidth(next) > consistentFractionRoom) {
+          lines.push(line === undefined ? term : `= ${term}`);
+        } else {
+          lines[lines.length - 1] = next;
+        }
+      }
+      return lines.map((line, index) => solutionEquationText(line, left, baseline + (lines.length > 1 ? 12 : 0) + 17.5 * (index - lines.length + 1)));
     }
     for (const word of words) {
       const fraction = /^(\d+)\/(\d+)$/.exec(word);
@@ -356,8 +369,9 @@ function authoredInk(box: Rect, example: AuthoredExample, consistentFractions: b
   const role = ROLE.exampleStep;
   const width = box.w - 2 * compactCaption.x;
   const ink = example.separateEquations
-    ? example.equation.split(", ").map((equation, i) =>
-      text(onBaseline(left, box.y + 28 + 14 * i, width, 12, size(role)), equation, role, "left"))
+    ? example.equation.split(", ").map((equation, i) => consistentFractions
+      ? solutionEquationText(equation, left, box.y + 29.5 + 17.5 * i)
+      : text(onBaseline(left, box.y + 28 + 14 * i, width, 12, size(role)), equation, role, "left"))
     : authoredEquationInk(example.equation, left, baseline, consistentFractions ? width : undefined);
   const hasFractionRule = ink.some(mark => mark.kind === "fill");
   const roomy = tall && !standard && example.compactPadding === "roomy" && !example.separateEquations &&

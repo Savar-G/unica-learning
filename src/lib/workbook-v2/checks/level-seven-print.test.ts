@@ -23,13 +23,14 @@ describe("levelSevenPrintProblems", () => {
     expect(problems).toEqual([
       expect.stringContaining("question 1: printed-unit-coefficient"),
       expect.stringContaining("question 2: already-whole-term"),
+      expect.stringContaining("question 2: reducible-input (2x/2)"),
       expect.stringContaining("question 5: printed-unit-coefficient"),
     ]);
     expect(levelSevenPrintProblems([sheet(["x + 8 + 5x", "x/9 + 2x/9", "7x - x", "7x - (3x + 6)"])])).toEqual([]);
   });
 
   it("rejects mixed and proper answers with a denominator containing a prime factor above 12", () => {
-    const practice = sheet(["3/13 + 4/13 + 9/13", "1/26 + 2/26", "2/9 + 4/9 + 7/9", "1/24 + 4/24", "1/49 + 2/49"]);
+    const practice = sheet(["3/13 + 4/13 + 9/13", "1/26 + 1/13", "2/9 + 4/9 + 7/9", "1/24 + 1/6", "1/49 + 2/49"]);
     practice.front.rows[0].shape = SHAPES.get("frac.expression")!;
     expect(levelSevenPrintProblems([practice])).toEqual([
       expect.stringContaining("question 1: answer-denominator-prime-factor (1 3/13)"),
@@ -77,4 +78,26 @@ it("allows one inline answer rail and rejects a ragged rail", () => {
   expect(inlineAnswerColumnAligned([192, 192, 192])).toBe(true);
   expect(inlineAnswerColumnAligned([192, 192.02, 192])).toBe(false);
   expect(inlineAnswerColumnAligned([192])).toBe(true);
+});
+
+it("caps answer denominators without capping the given fractions", () => {
+  const practice = sheet(["5/77 + 72/77", "1/64 + 1/32"]);
+  practice.front.rows[0].shape = SHAPES.get("frac.expression")!;
+  expect(levelSevenPrintProblems([practice])).toEqual([
+    expect.stringContaining("question 2: answer-denominator-cap (3/64)"),
+  ]);
+});
+
+it("checks reduced givens in numeric and grouped algebraic fractions unless the lesson teaches rewriting", () => {
+  const practice = sheet(["x/2 + (4x + 2)/6", "x/7 + x/85"]);
+  expect(levelSevenPrintProblems([practice])).toEqual([
+    expect.stringContaining("question 1: reducible-input ((4x + 2)/6)"),
+    expect.stringContaining("question 2: answer-denominator-cap"),
+    expect.stringContaining("question 2: answer-denominator-prime-factor"),
+  ]);
+  const rewritten = sheet(["(2x + 4)/6"]);
+  const back = rewritten.back;
+  expect(levelSevenPrintProblems([{ ...rewritten, back, front: { ...rewritten.front, instruction: "Rename each fraction." } }])).toEqual([]);
+  expect(levelSevenPrintProblems([{ ...rewritten, back, front: { ...rewritten.front, instruction: "Show your work and simplify." } }]))
+    .toEqual([expect.stringContaining("reducible-input ((2x + 4)/6)")]);
 });

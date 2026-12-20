@@ -7,6 +7,7 @@ interface Copy {
   second: string;
   relation: Relation;
   gap?: string;
+  previousPrompt?: string;
   valid?: (values: Record<string, string>) => boolean;
 }
 
@@ -216,12 +217,14 @@ const copy: Record<string, Copy> = {
       && cents(v["@c"]) > 0 && cents(v["@d"]) > 0,
   },
   "room-included-time": {
-    prompt: "Book a room for x hours, more than both included times. Plan A bills $@a per hour beyond @b hours. Plan B bills $@c per hour beyond @d hours. Write an equation for equal costs and find x.",
+    prompt: "Plan A bills $@a per hour beyond @b hours. Plan B bills $@c per hour beyond @d hours. For a booking of x hours, with x greater than @g, write an equation for equal costs and find x.",
+    previousPrompt: "Book a room for x hours, more than both included times. Plan A bills $@a per hour beyond @b hours. Plan B bills $@c per hour beyond @d hours. Write an equation for equal costs and find x.",
     first: "@a(x - @b)", second: "@c(x - @d)", relation: "equal",
     valid: v => {
       const a = cents(v["@a"]), c = cents(v["@c"]);
       const b = Number(v["@b"]), d = Number(v["@d"]);
-      return positiveCounts(v["@b"], v["@d"]) && a > 0 && c > 0 && (a - c) * (b - d) > 0;
+      return positiveCounts(v["@b"], v["@d"]) && a > 0 && c > 0 && (a - c) * (b - d) > 0
+        && (v["@g"] === undefined || Number(v["@g"]) === Math.max(b, d));
     },
   },
   "booking-time": {
@@ -250,18 +253,24 @@ export function ruleStoryPrompt(story: RuleStory): string | null {
   if (!hasRuleStoryCopy(story.setup)) return null;
   const spec = copy[story.setup];
   const values: Record<string, string> = {};
-  return story.relation === spec.relation && fields(spec.first, story.first, values) && fields(spec.second, story.second, values) &&
-    (!spec.gap || fields(spec.gap, String(story.gap), values)) && (!spec.valid || spec.valid(values))
-    ? moneyForPrint(fill(spec.prompt, values)) : null;
+  const valid = story.relation === spec.relation && fields(spec.first, story.first, values) && fields(spec.second, story.second, values) &&
+    (!spec.gap || fields(spec.gap, String(story.gap), values)) && (!spec.valid || spec.valid(values));
+  if (!valid) return null;
+  if (story.setup === "room-included-time") values["@g"] = String(Math.max(Number(values["@b"]), Number(values["@d"])));
+  return moneyForPrint(fill(spec.prompt, values));
 }
 
 export function readRuleStoryPrompt(prompt: string): RuleStory | null {
   for (const [setup, spec] of Object.entries(copy)) {
-    const values: Record<string, string> = {};
-    if (fields(spec.prompt, moneyForReadback(prompt), values) && (!spec.valid || spec.valid(values))) return {
-      setup, first: fill(spec.first, values), second: fill(spec.second, values), relation: spec.relation,
-      ...(spec.gap && { gap: Number(fill(spec.gap, values)) }),
-    };
+    for (const pattern of [spec.prompt, spec.previousPrompt]) {
+      if (!pattern) continue;
+      const values: Record<string, string> = {};
+      if (!fields(pattern, moneyForReadback(prompt), values) || (spec.valid && !spec.valid(values))) continue;
+      return {
+        setup, first: fill(spec.first, values), second: fill(spec.second, values), relation: spec.relation,
+        ...(spec.gap && { gap: Number(fill(spec.gap, values)) }),
+      };
+    }
   }
   return null;
 }

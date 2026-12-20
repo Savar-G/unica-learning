@@ -72,7 +72,10 @@ function phrasingProblems(tokens: readonly PhrasingToken[], slots: Readonly<Reco
         if (kind !== "math" || token.notation || (text !== placeholder && !dollarAmount)) {
           problems.push("the operand " + placeholder + " must be its own math token");
         }
-        if (rationalMagnitude(name) && (!operands[fixedSlot].startsWith("-") || !rationalDecrease(tokens[index - 1]?.text ?? ""))) {
+        const preceding = index > 0 && tokens[index - 1].text;
+        const decrease = preceding && (rationalDecrease(preceding) ||
+          (index > 1 && rationalDecrease(`${tokens[index - 2].text} ${preceding}`)));
+        if (rationalMagnitude(name) && (!operands[fixedSlot].startsWith("-") || !decrease)) {
           problems.push("a magnitude operand needs a negative value and a preceding decrease verb");
         }
         const letter = "abcd"[fixedSlot];

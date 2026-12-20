@@ -14,6 +14,12 @@ function wordsOf({ face, answer }: EquationItem, working: boolean, joinLeadingMi
   if (!prompt.every((token): token is Exclude<FaceToken, { blank: string }> => "text" in token || working && "notation" in token &&
     (token.notation.kind === "frac" || token.notation.kind === "mixed" || token.notation.kind === "num"))) return null;
   const parts = prompt.map(token => working ? faceTokenText(token).replaceAll("⁄", "/") : faceTokenText(token));
+  if (joinLeadingMinus) {
+    const written = parts.join(" ");
+    if (/^(?:[−-]?\d+|\([−-]\d+\))(?: [×÷+−-] (?:\d+|\([−-]\d+\)))+ =$/.test(written)) {
+      return [written.slice(0, -2), "="];
+    }
+  }
   const lex = parts.join("").match(/\d+|[×÷+=−-]/g);
   if (lex?.join("") !== parts.join("").replaceAll(" ", "")) return parts;
   if (joinLeadingMinus && /^[−-]$/.test(lex[0] ?? "") && /^\d+$/.test(lex[1] ?? "")) {
