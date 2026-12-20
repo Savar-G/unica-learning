@@ -43,8 +43,14 @@ export function placeTexts(pages: readonly PageModel[], drawn: readonly DrawnTex
     for (const region of page.regions) {
       for (const ink of region.ink) {
         if (ink.kind !== "flow") continue;
-        const wanted = ink.tokens.flatMap((token) => token.pieces.map((text) => ({ token, text })));
-        const pieces = wanted.flatMap((piece) => (left[0]?.text === piece.text ? [{ ...piece, drawn: left.splice(0, 1)[0] }] : []));
+        const wanted = ink.tokens.flatMap((token) => token.pieces.map((text, index) => ({ token, text, first: index === 0 })));
+        const pieces = wanted.flatMap(({ token, text, first }) => {
+          if (first && token.noBreakBefore) {
+            if (left[0]?.text !== "\u00a0") return [];
+            left.shift();
+          }
+          return left[0]?.text === text ? [{ token, text, drawn: left.shift()! }] : [];
+        });
         if (pieces.length < wanted.length) found.problems.push(`the flow text of "${region.id}" was not drawn as the model says it.`);
         else found.flows.push({ page, region, ink, pieces });
       }

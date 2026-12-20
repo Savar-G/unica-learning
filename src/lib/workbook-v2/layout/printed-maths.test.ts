@@ -1,8 +1,9 @@
 import { expect, it } from "vitest";
 import { checkPdf } from "../checks/pdf";
 import { readPdf } from "../checks/pdf-file";
+import { checkFit } from "../checks/fit";
 import { placeTexts } from "../checks/texts";
-import { tokenText, wordToken, type Ink, type PageModel } from "../contract";
+import { notationToken, tokenText, wordToken, type Ink, type PageModel } from "../contract";
 import { openRenderer } from "../render/typst";
 import { pagesPdf } from "../testing/fake-pdf";
 import { reportedTexts } from "../testing/fake-typesetter";
@@ -40,6 +41,27 @@ it("keeps a printed story amount and unit in one token", () => {
   if (flow.kind !== "flow") throw new Error("Expected story text");
   expect(flow.tokens.map(tokenText)).toEqual(["They", "travel", "10\u00a0km/h", "and", "then", "use", "25\u00a0g", "of", "clay."]);
   expect(printedMathPages([{ ...page, regions: [question] }])[0].regions[0].ink).toEqual(question.ink);
+});
+
+it.skipIf(skipTypstTests(process.env.WORKBOOK_V2_REQUIRE_TYPST === "1"))("wraps a raised expression with its entire area unit", async () => {
+  const page = pageWith("7");
+  const base = page.regions[0];
+  const rect = { ...base.rect, w: 186, h: 56 };
+  const expression = notationToken({ kind: "power", base: { kind: "var", name: "x" }, exponent: { kind: "num", text: "2" } });
+  const question = { ...base, rect, role: "question" as const, ink: [{
+    kind: "flow" as const, rect, role: PRINTED_ROLES.story,
+    tokens: [..."The rectangle has an area of".split(" ").map(wordToken), expression, wordToken("square"), wordToken("centimetres.")],
+  }] };
+  const pages = printedMathPages([{ ...page, printSymbols: true, regions: [question] }]);
+  const renderer = await openRenderer(testAssets());
+  const drawn = await renderer.render(pages);
+  const placed = placeTexts(pages, drawn.texts);
+  expect(placed.problems).toEqual([]);
+  expect(checkFit(placed)).toEqual([]);
+  const pieces = placed.flows[0].pieces;
+  expect(pieces.at(-1)?.text).toBe("square\u00a0centimetres.");
+  expect(pieces.at(-1)?.drawn.start.y).toBe(pieces.at(-2)?.drawn.start.y);
+  expect(pieces.at(-2)?.drawn.start.y).toBeGreaterThan(pieces.at(-3)!.drawn.start.y);
 });
 
 it("keeps the variable outside its fractional coefficient", () => {

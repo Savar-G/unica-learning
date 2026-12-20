@@ -169,8 +169,7 @@
     set text(font: style.family, size: points(style.size), weight: style.weight, tracking: points(style.tracking), fill: luma(style.grey), top-edge: "ascender", bottom-edge: "descender", hyphenate: false)
     let edges = ink.at("mathLineEdges", default: none)
     set text(top-edge: points(edges.rise), bottom-edge: -points(edges.fall)) if edges != none
-    let body = for (i, token) in ink.tokens.enumerate() {
-      if i > 0 [ ]
+    let draw-token(token) = {
       if token.at("notation", default: none) != none { drawn-math(token.notation, false, true) }
       else if token.at("role", default: none) != none {
         let own = style-of(token.role)
@@ -178,6 +177,14 @@
         for piece in token.pieces { box(piece) }
       }
       else { for piece in token.pieces { box(piece) } }
+    }
+    let body = for (i, token) in ink.tokens.enumerate() {
+      if token.at("noBreakBefore", default: false) { continue }
+      if i > 0 [ ]
+      let unit = ink.tokens.at(i + 1, default: none)
+      if unit != none and unit.at("noBreakBefore", default: false) {
+        box(draw-token(token) + box(sym.space.nobreak) + draw-token(unit))
+      } else { draw-token(token) }
     }
     if ink.at("middle", default: false) { align(left + horizon, block(body)) } else { body }
   },

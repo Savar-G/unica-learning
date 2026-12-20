@@ -149,9 +149,18 @@ function printTokenMinus(token: FlowToken): FlowToken {
 const AMOUNT = /^(?:[−+-]?\d+(?:\.\d+|[/⁄]\d+)?(?:[xy](?:\^\d+)?)?|[xy](?:[+−-]\d+)?)$/;
 const MEASURE = /^(?:g|kg|cm|mm|m|km|km\/h|litres?|liters?|grams?|kilograms?|h|centimetres?|centimeters?|dollars?|hours?|minutes?)[,.?]?$/;
 
+const SQUARED_OR_CUBIC = /^(?:square|cubic)$/;
+const LENGTH_UNIT = /^(?:cm|mm|m|km|centimet(?:re|er)s?|millimet(?:re|er)s?|met(?:re|er)s?|kilomet(?:re|er)s?)[,.?]?$/;
+const compoundUnit = (word: string, next: string) => SQUARED_OR_CUBIC.test(word) && LENGTH_UNIT.test(next);
+
 export function keepPrintedUnits(text: string): string {
   const words = text.split(" ");
-  return words.map((word, i) => i > 0 && AMOUNT.test(words[i - 1]) && MEASURE.test(word) ? "\u00a0" + word : i ? " " + word : word).join("");
+  return words.map((word, i) => {
+    if (i === 0) return word;
+    const joined = AMOUNT.test(words[i - 1]) && (MEASURE.test(word) || compoundUnit(word, words[i + 1] ?? "")) ||
+      i >= 2 && AMOUNT.test(words[i - 2]) && compoundUnit(words[i - 1], word);
+    return (joined ? "\u00a0" : " ") + word;
+  }).join("");
 }
 
 function keepAmountWithUnit(tokens: readonly FlowToken[]): FlowToken[] {
@@ -159,10 +168,22 @@ function keepAmountWithUnit(tokens: readonly FlowToken[]): FlowToken[] {
   for (let i = 0; i < tokens.length; i++) {
     const token = tokens[i];
     const unit = tokens[i + 1];
-    if (!token.notation && unit && !unit.notation && AMOUNT.test(tokenText(token)) && MEASURE.test(tokenText(unit))) {
-      kept.push(wordToken(`${tokenText(token)}\u00a0${tokenText(unit)}`));
-      i++;
-    } else kept.push(token);
+    const suffix = tokens[i + 2];
+    const value = tokenText(token);
+    if ((!token.notation && !AMOUNT.test(value)) || !unit || unit.notation) {
+      kept.push(token);
+      continue;
+    }
+    const unitText = tokenText(unit);
+    const compound = suffix && !suffix.notation && compoundUnit(unitText, tokenText(suffix));
+    if (compound || MEASURE.test(unitText)) {
+      const measure = compound ? `${unitText}\u00a0${tokenText(suffix)}` : unitText;
+      if (token.notation) kept.push(token, { ...wordToken(measure), noBreakBefore: true });
+      else kept.push(wordToken(`${value}\u00a0${measure}`));
+      i += compound ? 2 : 1;
+    } else {
+      kept.push(token);
+    }
   }
   return kept;
 }
