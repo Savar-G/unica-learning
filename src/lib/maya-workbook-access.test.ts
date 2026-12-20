@@ -1,9 +1,10 @@
 import { beforeEach, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
-const { admin, calls, books, mint, project } = vi.hoisted(() => ({ admin: vi.fn(), calls: vi.fn(), books: vi.fn(), mint: vi.fn(), project: vi.fn() }));
+const { admin, calls, books, mint, project, v2 } = vi.hoisted(() => ({ admin: vi.fn(), calls: vi.fn(), books: vi.fn(), mint: vi.fn(), project: vi.fn(), v2: vi.fn() }));
 vi.mock("@/lib/admin-store", () => ({ adminSession: admin }));
 vi.mock("@/lib/maya-call-server", () => ({ serverMayaCalls: calls }));
 vi.mock("@/lib/workbook-store", () => ({ workbookStore: books }));
+vi.mock("@/lib/maya-workbook-v2", async importOriginal => ({ ...await importOriginal<typeof import("@/lib/maya-workbook-v2")>(), supabaseV2ItemReader: v2 }));
 vi.mock("@/lib/maya-voice-token", () => ({ mintVoiceToken: mint }));
 vi.mock("@/lib/maya-voice", async importOriginal => ({ ...await importOriginal<typeof import("@/lib/maya-voice")>(), livekitProject: project }));
 import { POST } from "@/app/api/admin/maya/workbook/route";
@@ -33,6 +34,7 @@ async function setup() {
     from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { parent_id: f.ids.parent }, error: null }) }) }) }),
   } });
   books.mockReturnValue(f.books);
+  v2.mockReturnValue(f.reader.v2);
   calls.mockReturnValue(f.calls);
   return { ...f, input: { mode: "text", childId: f.ids.child, workbookId: f.ids.workbook, reference: "page 4 number 3" } };
 }

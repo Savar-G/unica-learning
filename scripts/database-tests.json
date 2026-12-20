@@ -1,10 +1,12 @@
 {
+  "assessment_acquisition.mjs": "checkout",
   "workbook_v2_first_book_exact_family.sql": "first-book",
   "workbook_start_alerts.cjs": "checkout",
   "workbook_lease.cjs": "checkout",
   "workbook_route_lease.sql": "checkout",
   "scan_page_look_alikes.sql": "first-book",
   "bank_freeze_level_timing.mjs": "first-book",
+  "bank_sheet_review_locks.mjs": "first-book",
   "admin_workbook_controls.mjs": "first-book",
   "voided_workbook_follow_up.mjs": "first-book",
   "admin_workbook_control_guards.mjs": "first-book",

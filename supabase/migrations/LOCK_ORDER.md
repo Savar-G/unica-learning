@@ -25,6 +25,27 @@ A family's v2 group row (`public.workbook_v2_families`) is taken `FOR SHARE` aft
 
 `mark_workbook`, `admin_void_workbook` and `approve_workbook_draft` take the child (rank 6), then the `public.workbook_drafts` row, then the `public.workbooks` row. The edit functions take the draft, the workbook, then the edit, and never a child lock stronger than `FOR KEY SHARE`.
 
+## Editing a bank sheet by hand
+
+Prefer `public.bank_write_level` for imports. For a manual edit, lock the owning `bank_levels` row **before touching the sheet**, in the same transaction. Keep the sheet ID and level unchanged. Replace the sample IDs, expected revision and content edit below. Run one statement at a time. If the `SELECT` or `UPDATE` returns no row, roll back and reload the sheet.
+
+```sql
+begin;
+select id from public.bank_levels where id = 'sample-level' for update;
+
+update public.bank_sheets
+set content = jsonb_set(content, '{front,instruction}', '"Add the numbers."'),
+    revision = revision + 1,
+    updated_at = clock_timestamp()
+where level_id = 'sample-level' and sheet_id = 'sample-sheet' and revision = 1
+returning sheet_id, revision;
+commit;
+```
+
+A comment locks the level `FOR SHARE`, then the sheet `FOR KEY SHARE`. A bare sheet update locks the sheet first, then `bank_touch_level_version` updates the level. A content-only update is compatible with the sheet lock, but even `SET sheet_id = sheet_id` can take a conflicting lock and cause `40P01`. Omit the key from `SET` and always lock the level first, including when a tool generates the update.
+
+The [two-session probe](../tests/bank_sheet_review_locks.mjs) runs in `npm run sandbox -- npm run test:report-checkout`.
+
 ## Migration-first safety rules (enforced by `repo-guard`)
 
 1. **Bound every `ALTER TABLE`:** use an explicit transaction with `BEGIN; SET LOCAL lock_timeout = '5s'; SET LOCAL statement_timeout = '30s';` before any `ALTER TABLE` so an `ACCESS EXCLUSIVE` lock never queues traffic indefinitely.

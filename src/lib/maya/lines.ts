@@ -10,6 +10,7 @@ import {
   type Place,
   type WorkedStep,
 } from "@/lib/question-package";
+import { spokenQuestion, v2PrintedPrompt } from "./spoken-question";
 import { patternOf } from "./pattern";
 import { PATTERN_OPENING, PATTERN_TEMPLATES, patternClose, patternExampleShow, patternHelp, patternTopHint } from "./pattern-lines";
 import { simplestWords, teachSteps } from "./fractions";
@@ -164,8 +165,8 @@ export const TEMPLATES = {
   ],
 
   "step.invite": [
-    "Let's look at {where}. What can you do there?", "Now {where}. What do you think comes next?", "What could you try for {where}?",
-    "Let's go to {where}. What do you think?", "Next up, {where}. What would you do?", "How about {where}? What can you do there?",
+    "Let's look at {where}. What can you do there?", "Let's think about {where}. What do you think?", "What could you try for {where}?",
+    "Let's go to {where}. What do you think?", "Let's try {where}. What would you do?", "How about {where}? What can you do there?",
   ],
   "invite.result": [
     "Now put it all together. What is {expr}?", "Every part is done. So what is {expr}?", "So what is {expr}?",
@@ -363,9 +364,9 @@ export const TEMPLATES = {
     "That's not it yet. Let's look at {where} once more.", "Not yet. Let's go back to {where}.", "Let's check {where} again together.",
   ],
   "check.equal": [
-    "{heard} is the right amount. The question asks for {form}. Can you simplify it?", "{heard} is equal to the answer. Now write it in {form}.",
-    "Good, {heard} is the same amount. The question wants {form}. Can you simplify {heard}?",
-    "You found the right amount: {heard}. Now simplify it. The question asks for {form}.", "{heard} has the right value. What is {heard} in {form}?",
+    "{heard} is the right amount. Let's write it in {form}. Can you simplify it?", "{heard} is equal to the answer. Can you write it in {form}?",
+    "Good, {heard} is the same amount. Can you write {heard} in {form}?",
+    "You found the right amount: {heard}. Now let's write it in {form}.", "{heard} has the right value. What is {heard} in {form}?",
     "{heard} is the right amount. Let's write it in {form}.",
   ],
   "check.explain": [
@@ -804,18 +805,13 @@ function placeParts(value: AnswerValue): { parts: string; total: string } | null
 const sentencesOf = (text: string) => text.split(/(?<=[.?!])\s+/).map((s) => s.trim()).filter(Boolean);
 
 export function workbookOpening(pkg: OperationPackage): string | null {
-  const expr = pkg.operation.kind === "place-value" ? placeOpeningText(pkg.operation) : questionExpr(pkg);
+  const expr = v2PrintedPrompt(pkg) ?? (pkg.operation.kind === "place-value" ? placeOpeningText(pkg.operation) : questionExpr(pkg));
   return pkg.ref.source === "workbook" ? (patternOf(pkg) ? PATTERN_OPENING : WORKBOOK_OPENING)
     .replace("{page}", String(pkg.ref.page)).replace("{number}", String(pkg.ref.question)).replace("{expr}", expr) : null;
 }
 
-export function spokenQuestion(text: string): string {
-  return text.replace(/\s*[\u2212-]\s*(?=\d|\()/g, " minus ").replace(/\s*\+\s*/g, " plus ").replace(/\s*[×x\u00d7]\s*(?=\d|\()/g, " times ")
-    .replace(/\s*÷\s*/g, " divided by ").replace(/\s*=\s*/g, " equals ").replace(/\s+/g, " ").trim();
-}
-
 export function openingLine(pkg: OperationPackage, workbook?: { page: number; number: number }): string {
-  const expr = patternOf(pkg) ? "the pattern" : spokenQuestion(pkg.operation.kind === "place-value" ? placeOpeningText(pkg.operation) : questionExpr(pkg));
+  const expr = v2PrintedPrompt(pkg, true) ?? (patternOf(pkg) ? "the pattern" : spokenQuestion(pkg.operation.kind === "place-value" ? placeOpeningText(pkg.operation) : questionExpr(pkg)));
   const template = workbook ? OPENING_LINES.workbook : OPENING_LINES.plain;
   return template.replace("{page}", String(workbook?.page ?? "")).replace("{number}", String(workbook?.number ?? "")).replace("{question}", expr);
 }

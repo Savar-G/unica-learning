@@ -70,6 +70,10 @@ function fromWorkingCopy<T>(rows: LevelRows, none: T, read: (whole: Rec) => (she
   };
 }
 
+export function sheetSnapshotsOf(rows: LevelRows): (sheetId: string) => Rec | null {
+  return fromWorkingCopy(rows, null, (whole) => (sheetId) => oneSheet(whole, sheetId));
+}
+
 export function sheetInputsOf(rows: LevelRows): (sheetId: string) => string | null {
   return fromWorkingCopy(rows, null, snapshotSheetInputs);
 }

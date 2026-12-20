@@ -30,10 +30,11 @@ export function checkDatabaseTests(root, base) {
   return violations;
 }
 
-export async function runDatabaseTests({ checkout, firstBook, migration, checkoutRace }) {
+export async function runDatabaseTests({ checkout, firstBook, migration, checkoutRace, only }) {
   const root = fileURLToPath(new URL("../", import.meta.url));
   const tests = JSON.parse(read(root, registry));
-  for (const [name, fixture] of Object.entries(tests)) {
+  for (const name of only === undefined ? Object.keys(tests) : [only]) {
+    const fixture = tests[name];
     if (!valid(name, fixture)) throw Error("Invalid database test registration for " + name);
     const db = fixture === "first-book" ? firstBook : checkout;
     const file = directory + name;

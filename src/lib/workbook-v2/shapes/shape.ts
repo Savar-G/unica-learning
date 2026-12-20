@@ -13,6 +13,7 @@ export interface ShapeSpace<Q> {
   count: number;
   at(index: number, seed: string): Item<Q>;
   seedIndependent?: true;
+  containsIdentity?(identity: unknown): boolean;
 }
 
 export interface Shape<L = unknown, Q = unknown> {

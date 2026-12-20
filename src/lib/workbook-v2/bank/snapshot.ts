@@ -56,7 +56,7 @@ export interface Snapshot { id: string; level: SnapshotLevel; sheets: ReadonlyMa
 export type TemplateLibrary = ReadonlyMap<string, PageTemplate>;
 const frozenLibrary = (templates: TemplateLibrary): TemplateLibrary =>
   templates === TEMPLATES ? templates : new Map([...templates].map(([id, template]) => [id, deepFrozen(ownCopy(template))]));
-interface Libraries { shapes: ShapeLibrary; templates: TemplateLibrary; stories: StoryBank | null | undefined; sealedProofSides: boolean }
+interface Libraries { shapes: ShapeLibrary; templates: TemplateLibrary; stories: StoryBank | null | undefined; sealedProofSides: boolean; climbRead?: Map<string, boolean> }
 
 export type SnapshotResult = { ok: true; snapshot: Snapshot; hash: string } | { ok: false; problems: string[] };
 
@@ -102,6 +102,8 @@ function readRow(r: FieldReader, place: string, raw: unknown, index: number, { s
   return { id, shape, limits: limits.limits, items };
 }
 
+export const ROW_EASIER = "this row is easier than the row above it";
+
 function checkRowsRise(r: FieldReader, place: string, rows: readonly SnapshotRow[], stories: StoryBank | null | undefined): void {
   rows.forEach((row, i) => {
     const above = rows[i - 1];
@@ -111,14 +113,14 @@ function checkRowsRise(r: FieldReader, place: string, rows: readonly SnapshotRow
       for (const region of stories.packs.keys()) {
         const [now, before] = [row, above].map(({ shape, limits }) => ofShape(at, () => shape.difficultyRange(bindStory((limits as StoryLimits).ids, stories, { interest: DEFAULT_INTEREST, region }))));
         if (now.easiest < before.easiest || now.hardest < before.hardest) {
-          r.problem(at, "this row is easier than the row above it");
+          r.problem(at, ROW_EASIER);
           return;
         }
       }
       return;
     }
     const [now, before] = [row, above].map(({ shape, limits }) => ofShape(at, () => shape.difficultyRange(limits)));
-    if (now.easiest < before.easiest || now.hardest < before.hardest) r.problem(at, "this row is easier than the row above it");
+    if (now.easiest < before.easiest || now.hardest < before.hardest) r.problem(at, ROW_EASIER);
   });
 }
 
@@ -256,7 +258,9 @@ function readSide(r: FieldReader, sheet: string, side: Side, raw: unknown, libra
   if (authoredExample && roleTextWidth(authoredExample.explanation, PRINTED_ROLES.exampleStep) > explanationRoom) {
     r.problem(place, "the authored explanation does not fit across the Solution panel");
   }
-  const rows = r.list(place, fields, "rows").map((row, i) => readRow(r, place, row, i, libraries)).filter((row) => row !== null);
+  const rawRows = r.list(place, fields, "rows");
+  const rows = rawRows.map((row, i) => readRow(r, place, row, i, libraries)).filter((row) => row !== null);
+  libraries.climbRead?.set(place, !rowOrder && rawRows.length > 0 && rows.length === rawRows.length);
   if (!rowOrder) checkRowsRise(r, place, rows, stories);
   const setQuestions = Object.hasOwn(fields, SET_QUESTIONS) ? readSetQuestions(r, place, fields, rows, stories ?? null) : undefined;
   if (template && isBookFractionTemplate(template.id) && (!rowOrder || note)) {
@@ -466,7 +470,7 @@ export function joinTopics<S extends { id: string }>(r: FieldReader, topics: rea
   return joined;
 }
 
-export interface SnapshotOptions { allowEmptySheets?: boolean; sealedProofSides?: boolean }
+export interface SnapshotOptions { allowEmptySheets?: boolean; sealedProofSides?: boolean; climbRead?: Map<string, boolean> }
 
 export function validateSnapshotSide(
   raw: unknown,
@@ -478,7 +482,7 @@ export function validateSnapshotSide(
   return r.problems;
 }
 
-export function validateSnapshot(given: unknown, shapes: ShapeLibrary = SHAPES, templates: TemplateLibrary = TEMPLATES, { allowEmptySheets = false, sealedProofSides = false }: SnapshotOptions = {}): SnapshotResult {
+export function validateSnapshot(given: unknown, shapes: ShapeLibrary = SHAPES, templates: TemplateLibrary = TEMPLATES, { allowEmptySheets = false, sealedProofSides = false, climbRead }: SnapshotOptions = {}): SnapshotResult {
   if (!isRecord(given)) return { ok: false, problems: ["The snapshot must be an object."] };
   const place = "The snapshot";
   const plain = plainCopy(place, given);
@@ -493,7 +497,7 @@ export function validateSnapshot(given: unknown, shapes: ShapeLibrary = SHAPES, 
   const frozen = frozenLibrary(templates), library = contentRulesFor(level) ? sourceLibrary(frozen) : frozen;
   const rawSheets = r.list(place, fields, "sheets", { allowEmpty: allowEmptySheets });
   const topics = level ? r.list(place, fields, "topics").map((t, i) => readTopic(r, t, i, level.name, shapes, allowEmptySheets)).filter((t) => t !== null) : [];
-  const sheets = rawSheets.map((s, i) => readSheet(r, s, i, { shapes, templates: library, stories, sealedProofSides })).filter((s) => s !== null);
+  const sheets = rawSheets.map((s, i) => readSheet(r, s, i, { shapes, templates: library, stories, sealedProofSides, climbRead })).filter((s) => s !== null);
   r.unique("topic id", topics.map((t) => t.id));
   r.unique("topic code", topics.map((t) => t.code));
   r.unique("sheet id", sheets.map((s) => s.id));

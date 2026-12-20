@@ -2,6 +2,7 @@ import { checkQuestionPackage, type QuestionPackage, type WorkbookQuestionRef } 
 import { isUuid, type WorkbookStore } from "@/lib/workbook-content";
 import { createSession } from "@/lib/maya";
 import { teachingPackage } from "@/lib/maya-teaching";
+import { resolveV2Question, v2Confirmation, v2HeldLine, type V2Item, type V2ItemReader } from "@/lib/maya-workbook-v2";
 
 export const WORKBOOK_REFERENCE_AGAIN = "Type it like: page 4, number 3.";
 export const WORKBOOK_REFERENCE_REFUSED = "I can't find that question in this child's workbook.";
@@ -21,17 +22,24 @@ export function parseWorkbookReference(text: unknown): { page: number; question:
 export interface FamilyWorkbookReader {
   books: Pick<WorkbookStore, "childWorkbooks" | "question">;
   pageExists(workbookId: string, page: number): Promise<boolean>;
+  v2: V2ItemReader;
 }
-export type FamilyWorkbookSelection = { ok: true; ref: WorkbookQuestionRef; package: QuestionPackage } |
-  { ok: false; error: "not_found" | "invalid_question" | "reference_again"; say: string };
+export type FamilyWorkbookSelection = { ok: true; ref: WorkbookQuestionRef; package: QuestionPackage; v2?: V2Item } |
+  { ok: false; error: "not_found" | "invalid_question" | "reference_again" | "held"; say: string };
+
 
 export async function familyWorkbookIsShipped(parent: string, child: string, workbook: string, reader: FamilyWorkbookReader): Promise<boolean> {
   if (![parent, child, workbook].every(isUuid)) return false;
   return (await reader.books.childWorkbooks(child)).some(b => b.id === workbook && b.parentId === parent && b.childId === child && b.status === "shipped");
 }
 
+export function mayaTeaches(pkg: QuestionPackage): boolean {
+  const checked = checkQuestionPackage(pkg);
+  return checked.ok && Boolean(createSession({ callId: "selection-check", package: teachingPackage(checked.package) }).package);
+}
+
 export async function selectFamilyWorkbookQuestion(parent: string, child: string, input: Omit<WorkbookSelectionInput, "childId">, reader: FamilyWorkbookReader): Promise<FamilyWorkbookSelection> {
-  const refuseFamily = (error: "not_found" | "invalid_question" | "reference_again", say = WORKBOOK_REFERENCE_REFUSED): FamilyWorkbookSelection => ({ ok: false, error, say });
+  const refuseFamily = (error: "not_found" | "invalid_question" | "reference_again" | "held", say = WORKBOOK_REFERENCE_REFUSED): FamilyWorkbookSelection => ({ ok: false, error, say });
   const typed = input.reference !== undefined;
   const at = typed ? parseWorkbookReference(input.reference) : { page: input.page, question: input.question };
   if ((typed && (input.page !== undefined || input.question !== undefined)) || !at ||
@@ -44,9 +52,16 @@ export async function selectFamilyWorkbookQuestion(parent: string, child: string
   const found = await reader.books.question(ref);
   if (found.status !== "found") return refuseFamily("invalid_question", `Page ${at.page} has no available number ${at.question}.`);
   const checked = checkQuestionPackage(found.package);
-  if (!checked.ok || checked.package.ref.source !== "workbook" || checked.package.ref.workbookId !== workbookId || checked.package.ref.page !== ref.page || checked.package.ref.question !== ref.question) return refuseFamily("invalid_question");
+  const pkg = checked.ok || checked.status === "not-checked" ? checked.package : null;
+  if (!pkg || pkg.ref.source !== "workbook" || pkg.ref.workbookId !== workbookId || pkg.ref.page !== ref.page || pkg.ref.question !== ref.question) return refuseFamily("invalid_question");
+  const v2 = await resolveV2Question(reader.v2, { parent, child, workbook: workbookId, page: ref.page, question: ref.question }, pkg);
+  if (v2.kind === "refused") return refuseFamily("invalid_question");
+  if (!checked.ok && v2.kind !== "v2") return refuseFamily("invalid_question");
   if (!await familyWorkbookIsShipped(parent, child, workbookId, reader)) return refuseFamily("not_found");
-  return { ok: true, ref, package: checked.package };
+  if (!checked.ok) return refuseFamily("held", v2HeldLine((v2 as Extract<typeof v2, { kind: "v2" }>).item));
+  if (v2.kind === "v2" && !mayaTeaches(checked.package)) return refuseFamily("held", v2HeldLine(v2.item));
+  const item = v2.kind === "v2" ? v2.item : undefined;
+  return { ok: true, ref, package: checked.package, ...(item ? { v2: item } : {}) };
 }
 
 export interface WorkbookSelectionInput {
@@ -61,10 +76,11 @@ export interface WorkbookSelectionReader {
   child(id: string): Promise<{ parentId: string; firstName: string | null; grade?: number } | null>;
   isTestFamily(parentId: string): Promise<boolean>;
   books: Pick<WorkbookStore, "childWorkbooks" | "page" | "question">;
+  v2: V2ItemReader;
 }
 
 type WorkbookRefusal = { ok: false; error: "reference_again" | "reference_refused" | "not_test_family"; say: string };
-export type WorkbookSelection = { ok: true; parentId: string; childId: string; childName: string | null; grade?: number; ref: WorkbookQuestionRef; package: QuestionPackage } | WorkbookRefusal;
+export type WorkbookSelection = { ok: true; parentId: string; childId: string; childName: string | null; grade?: number; ref: WorkbookQuestionRef; package: QuestionPackage; v2?: V2Item } | WorkbookRefusal;
 const refuse = (say = WORKBOOK_REFERENCE_REFUSED, error: WorkbookRefusal["error"] = "reference_refused"): WorkbookRefusal => ({ ok: false, error, say });
 
 export async function workbookSelectionContext(input: Pick<WorkbookSelectionInput, "childId" | "workbookId">, reader: WorkbookSelectionReader) {
@@ -100,9 +116,15 @@ export async function selectWorkbookQuestion(input: WorkbookSelectionInput, read
   if (found.status === "not-found") return refuse(`Page ${at.page} has no number ${at.question}.`);
   if (found.status !== "found") return refuse(`The saved content for page ${at.page}, number ${at.question} is not available.`);
   const checked = checkQuestionPackage(found.package);
-  if (!checked.ok) return refuse(`Page ${at.page}, number ${at.question} has invalid saved content.`);
-  const saved = checked.package.ref;
+  const pkg = checked.ok || checked.status === "not-checked" ? checked.package : null;
+  if (!pkg) return refuse(`Page ${at.page}, number ${at.question} has invalid saved content.`);
+  const saved = pkg.ref;
   if (saved.source !== "workbook" || saved.workbookId !== ref.workbookId || saved.page !== ref.page || saved.question !== ref.question) return refuse(`The saved content does not match page ${at.page}, number ${at.question}.`);
-  if (!createSession({ callId: "selection-check", package: teachingPackage(checked.package) }).package) return refuse(`Maya cannot teach page ${at.page}, number ${at.question} yet.`);
-  return { ok: true, ref, package: checked.package, parentId, childId, childName, grade };
+  const v2 = await resolveV2Question(reader.v2, { parent: parentId, child: childId, workbook: workbookId, page: ref.page, question: ref.question }, pkg);
+  if (v2.kind === "refused") return refuse(v2.reason === "unprinted" ? WORKBOOK_NOT_PRINTED : v2.reason === "missing" ? WORKBOOK_REFERENCE_REFUSED :
+    `The saved content for page ${at.page}, number ${at.question} does not match its printed answer.`);
+  const item = v2.kind === "v2" ? v2.item : undefined;
+  if (!checked.ok) return item ? refuse(`${v2Confirmation(item)} Maya cannot teach this question yet.`) : refuse(`Page ${at.page}, number ${at.question} has invalid saved content.`);
+  if (!mayaTeaches(checked.package)) return refuse(item ? `${v2Confirmation(item)} Maya cannot teach this question yet.` : `Maya cannot teach page ${at.page}, number ${at.question} yet.`);
+  return { ok: true, ref, package: checked.package, parentId, childId, childName, grade, ...(item ? { v2: item } : {}) };
 }

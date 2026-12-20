@@ -30,7 +30,7 @@ Checked date for every row: 2026-11-14.
 | The program and signup are for Grades 3 to 12. | UNI-223, `src/lib/assessment/grades.ts` (PUBLIC_GRADES) | 2026-11-30 |
 | The workbooks follow the British Columbia (BC) curriculum today. | `src/lib/faq.ts:20`, `src/app/(site)/terms/page.tsx:22` | 2026-11-14 |
 | The paid program is open to families on the BC curriculum. Families on other curricula can join the workbook waitlist after the report, with no card. | `src/lib/faq.ts:18`, `src/app/(site)/pricing/page.tsx:21` | 2026-11-14 |
-| The free assessment is open to families across Canada. | `src/lib/faq.ts:18`, `src/app/(site)/math-assessment/page.tsx` | 2026-11-14 |
+| The free assessment is open to families across Canada and the United States. Workbook delivery remains in Canada. | Owner confirmation, `src/lib/assessment-v2-attempt/regions.ts` | 2026-12-18 |
 | Each book is matched to the child's level and gaps, not only their grade. A child can start behind, at or ahead of their grade. | `src/lib/faq.ts:19`, `src/lib/faq.ts:20` | 2026-11-14 |
 | The curriculum page includes a guide to math skills in the existing 30-level sequence, from Kindergarten to Grade 9. | `src/lib/curriculum.ts:1` | 2026-11-14 |
 | Province-specific alignment is expanding, so the books may not yet cover every topic in a local curriculum. | `src/app/(site)/pricing/page.tsx:52`, `src/lib/faq.ts:20` | 2026-11-14 |
@@ -40,6 +40,9 @@ Checked date for every row: 2026-11-14.
 
 | Claim you may use | Source | Checked |
 |---|---|---|
+| When the public placement test is on, start with the child's first name and grade without an account. Grades outside the open range go to the assessment waitlist. The account-first flow asks the parent to confirm their email before the test. | `src/lib/assessment-v2-attempt/cutover.ts`, `src/lib/assessment-v2-attempt/live-levels.ts`, `src/app/(product)/start/page.tsx` | 2026-12-18 |
+| After an account-free start, sign in or confirm the emailed code. Supply a phone number, the child's location and a math goal to save the report. | `src/components/placement-v2-parent.tsx`, `src/lib/assessment-v2-attempt/claim-route.ts` | 2026-12-18 |
+| A report may offer the workbook waitlist. It depends on availability and is separate from the assessment grade waitlist. | `src/lib/assessment-v2-report/purchase.ts` | 2026-12-18 |
 | The assessment is free and online. No card is needed for the assessment or the report. | `src/app/(site)/math-assessment/page.tsx:21` | 2026-11-14 |
 | The child takes it on a laptop or tablet, alone. | `src/app/(site)/math-assessment/page.tsx:21`, `src/lib/faq.ts:18` | 2026-11-14 |
 | The questions start at the child's school grade and adapt to their answers. It also checks number facts. | `src/app/(site)/math-assessment/page.tsx:24` | 2026-11-14 |

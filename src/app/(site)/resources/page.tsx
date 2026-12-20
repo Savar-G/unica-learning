@@ -8,7 +8,7 @@ import { hubJsonLd } from "@/lib/structured-data";
 export const metadata = pageMetadata({
   path: "/resources",
   title: "Guides for BC parents",
-  description: "Plain guides for BC parents of children from Kindergarten to Grade 9: the BC curriculum, report cards, the FSA, and how tutoring options compare.",
+  description: "Guides to the BC curriculum, high school math foundations, report cards, the FSA and tutoring options for families.",
 });
 
 const slugify = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
@@ -22,7 +22,7 @@ export default function ResourcesHub() {
           <Eyebrow>Resources</Eyebrow>
           <h1>Guides for BC parents</h1>
           <p className="res-lead">What your child learns in each grade, what school reports mean, and how the options for extra help compare.</p>
-          <p><Link href="/resources/tutor-cost-bc#calculator">Calculate the cost of a tutoring quote</Link>, or <Link href="/math-assessment">learn about the free math assessment</Link>.</p>
+          <p><Link href="/resources/tutor-cost-bc#calculator">Calculate the cost of a tutoring quote</Link>, or <Link href="/math-assessment">learn about the free math assessment</Link>. Try the <Link href="/math-gap-checker">math gap checker</Link> together at home.</p>
           <p><Link href="/resources/kumon-cost-bc#data-method">Download the BC centre-price data and chart</Link>, with sources and the limits of the sample.</p>
         </header>
 
