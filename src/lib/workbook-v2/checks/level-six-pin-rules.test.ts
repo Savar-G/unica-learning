@@ -89,6 +89,46 @@ describe("printed Level 6 pin regressions", () => {
     for (const value of ["1/3", "1/6", "1/12"]) expect(check("1 1/3", value, "m")).toEqual([]);
   });
 
+  it("rejects p62 Q4 when the answer matches the Solution on the other face", () => {
+    const sheetId = "l6-t04-s01";
+    const front = sideOf(sheetId, 61, "front", []);
+    const check = (prompt: string, value: string) => {
+      const back = sideOf(sheetId, 62, "back", [
+        trio("LCM(3,4,24)", "24"), trio("LCM(2,8,32)", "32"), trio("LCM(2,4,12)", "12"),
+        trio(prompt, value), trio("LCM(5,7,35)", "35"), trio("LCM(5,15,30)", "30"),
+      ]);
+      return levelSixPinFindings([front.model, back.model], back.items, {
+        front: { example: { equation: "LCM(4, 6, 36) = 36", explanation: "List the multiples." }, shape: "lcm.three" },
+      });
+    };
+
+    expect(check("LCM(9,18,36)", "36")).toEqual([
+      expect.objectContaining({ page: 62, side: "back", label: "Q4", rule: "answer-equals-solution" }),
+    ]);
+    expect(check("LCM(3,9,27)", "27")).toEqual([]);
+  });
+
+  it("compares whole answer values while preserving the space in mixed numbers", () => {
+    const shape = "frac.expression";
+    const front = sideOf("l6-t06-s01", 101, "front", [
+      { prompt: "10/11 + 7/11 − 3/11=□", value: "1 3/11", shape },
+      { prompt: "2/11 + 8/11 + 3/11=□", value: "1 2/11", shape },
+    ]);
+    const check = (equation: string) => levelSixPinFindings([front.model], front.items, {
+      front: { example: { equation, explanation: "Follow the signs." }, shape },
+    });
+
+    expect(check("9/11 + 10/11 - 6/11 = 13/11").filter(hit => hit.rule === "answer-equals-solution"))
+      .toEqual([expect.objectContaining({ label: "Q2" })]);
+
+    const decimal = sideOf("l6-t14-s02", 263, "front", [
+      { prompt: "0.625 + 0.875=□", value: "1.50", shape: "decimal.expression" },
+    ]);
+    expect(levelSixPinFindings([decimal.model], decimal.items, {
+      front: { example: { equation: "3/4 + 3/4 = 1 1/2", explanation: "Add the fractions." }, shape },
+    })).toEqual([expect.objectContaining({ rule: "answer-equals-solution" })]);
+  });
+
   it("keeps two-number items outside the one-number rule", () => {
     const sheet = sideOf("l6-t04-s04", 67, "front", [pair("LCM(4,10)", "20"), pair("LCM(4,15)", "60")]);
     expect(levelSixPinFindings([sheet.model], sheet.items, {})).toEqual([]);
