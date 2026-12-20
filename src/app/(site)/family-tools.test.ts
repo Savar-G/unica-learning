@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it, vi } from "vitest";
@@ -35,4 +36,15 @@ it("labels the printable fictional report and includes the actual worked example
   expect(notes).toContain("The student answered 31. The correct answer is 42.");
   expect(notes).toContain("early sign");
   expect(notes).not.toContain("href=");
+});
+
+it("keeps exercise panels on the shared card and heading styles", () => {
+  const css = readFileSync("src/app/(site)/math-gap-checker/checker.css", "utf8");
+  expect(css).toMatch(/\.gap-task\s*\{[^}]*background:\s*var\(--card\)/);
+  expect(css).not.toMatch(/\.gap-answer h2\s*\{[^}]*font-weight:/);
+});
+
+it("gives the teacher print button a full mobile tap target", () => {
+  const css = readFileSync("src/components/teacher-summary.css", "utf8");
+  expect(css).toMatch(/\.meeting-preview \.btn\s*\{[^}]*min-height:\s*44px/);
 });
