@@ -5,7 +5,7 @@ import type { TypeRoleName } from "./type-roles";
 export type { Notation } from "./notation";
 export { pagePixels, type Rect } from "./page-geometry";
 
-export const ENGINE_VERSION = "2.0.0-s32";
+export const ENGINE_VERSION = "2.0.0-s39";
 
 export type Side = "front" | "back";
 
@@ -37,6 +37,7 @@ export const BRACKET_SIGN = ")";
 export interface FieldsFace {
   kind: "fields"; prompt: string; rows: { label: string; blank: string }[];
   systemGuide?: readonly (readonly string[])[];
+  systemComparison?: true;
 }
 export interface BarModelFigure { kind: "bar-model"; parts: string[]; totalLabel: string }
 export type FigureData = BarModelFigure;
@@ -70,7 +71,7 @@ export interface BookItem {
 export const REGION_ROLES = ["heading", "instruction", "footer", "qr", "scan-mark", "slot", "label", "question", "answer", "reach", "work", "capture", "graph", "example", "note", "carry"] as const;
 export type RegionRole = (typeof REGION_ROLES)[number];
 
-export interface FlowToken { kind: "word" | "math"; pieces: string[]; notation?: Notation; role?: TypeRoleName }
+export interface FlowToken { kind: "word" | "math"; pieces: string[]; notation?: Notation; role?: TypeRoleName; noBreakBefore?: true; punctuation?: string }
 export const wordToken = (word: string): FlowToken => ({ kind: "word", pieces: word.split(/(?<=-)/) });
 export const mathToken = (math: string): FlowToken => ({ kind: "math", pieces: [math] });
 export const notationToken = (notation: Notation): FlowToken => ({ kind: "math", pieces: [notationText(notation)], notation });
@@ -80,8 +81,8 @@ export type Ink =
   | { kind: "fill"; rect: Rect; color: string; radius?: number }
   | { kind: "outline"; rect: Rect; color: string; width: number; radius?: number; dash?: readonly [number, number] }
   | { kind: "text"; rect: Rect; role: TypeRoleName; text: string; align: "left" | "center" | "right" }
-  | { kind: "flow"; rect: Rect; role: TypeRoleName; tokens: FlowToken[]; middle?: true }
-  | { kind: "math"; rect: Rect; role: TypeRoleName; notation: Notation; align: "left" | "center" | "right" };
+  | { kind: "flow"; rect: Rect; role: TypeRoleName; tokens: FlowToken[]; middle?: true; mathLineEdges?: { rise: number; fall: number } }
+  | { kind: "math"; rect: Rect; role: TypeRoleName; notation: Notation; compactDelimiters?: true; align: "left" | "center" | "right" };
 
 export interface Region {
   id: string;
@@ -106,6 +107,10 @@ export interface PageModel {
   instruction: string;
   template: string;
   rowFit?: "balanced";
+  printSymbols?: true;
+  mathStyle?: "stix";
+  fullAdvanceClearance?: true;
+  compactReview?: true;
   leftAnchored?: true;
   measuredExampleRowTop?: number;
   size: { w: number; h: number };
@@ -191,6 +196,7 @@ export const PRINT_RULES = {
   maxAnswerColumns: 2,
   maxInstructionCharacters: 80,
   maxTitleCharacters: 44,
+  maxWrappedTitleCharacters: 58,
 } as const;
 
 export const ROUND_CORNERS: Readonly<Partial<Record<RegionRole, number>>> = { note: PRINT_RULES.note.radius, example: PRINT_RULES.example.radius, answer: PRINT_RULES.answer.radius };
@@ -231,15 +237,28 @@ export const SYSTEM_VARIABLE_PAIRS: readonly string[] = ["xy", "ab", "mn", "pq"]
 export const WORKED_SYSTEMS = "worked-systems-1x2";
 export const SYSTEM_REVIEW = "worked-systems-1x3";
 export const SYSTEM_EXAMPLE = "example-worked-systems-1x2";
-export const isSystemTemplate = (id: string): boolean => id === WORKED_SYSTEMS || id === SYSTEM_REVIEW || id === SYSTEM_EXAMPLE;
+export const FOUR_SYSTEM_EXAMPLE = "example-worked-four-systems-1x1";
+export const SYSTEM_COMPARISON = "worked-system-comparison-1x1";
+export const isSystemTemplate = (id: string): boolean => id === WORKED_SYSTEMS || id === SYSTEM_REVIEW || id === SYSTEM_EXAMPLE || id === FOUR_SYSTEM_EXAMPLE || id === SYSTEM_COMPARISON;
+export const isCompactSystemTemplate = (id: string): boolean => isSystemTemplate(id) && id !== WORKED_SYSTEMS && id !== FOUR_SYSTEM_EXAMPLE && id !== SYSTEM_COMPARISON;
+export const STORY_TRIPLE_TEMPLATE = "worked-story-triples-1x2";
+export const STORY_TRIPLE_EXAMPLE = "example-worked-story-triples-1x2";
+export const FRACTION_STORY_PAIR_EXAMPLE = "example-worked-fraction-story-pairs-1x2";
+export const FRACTION_STORY_PAIRS = "worked-fraction-story-pairs-1x3";
+export const STORY_PAIR_REVIEW = "worked-story-pairs-1x3";
+export const STORY_PAIR_EXAMPLE = "example-worked-story-pairs-1x2";
+export const isStoryTripleTemplate = (id: string): boolean => id === STORY_TRIPLE_TEMPLATE || id === STORY_TRIPLE_EXAMPLE;
+export const isStoryPairTemplate = (id: string): boolean => id === WORKED_STORY_PAIRS || id === STORY_PAIR_REVIEW || id === STORY_PAIR_EXAMPLE || isStoryTripleTemplate(id) || id === FRACTION_STORY_PAIRS || id === FRACTION_STORY_PAIR_EXAMPLE || isFactoringGuide(id);
 export const FACTORING_GUIDE_TEMPLATE = "worked-factoring-guides-1x4";
 export const FACTORING_GUIDE_EXAMPLE = "example-worked-factoring-guides-1x3";
 export const isFactoringGuide = (id: string): boolean => id === FACTORING_GUIDE_TEMPLATE || id === FACTORING_GUIDE_EXAMPLE;
-export const isStoryPairTemplate = (id: string): boolean => id === WORKED_STORY_PAIRS || isFactoringGuide(id);
 export const ALGEBRA_BRACKETS_TEMPLATE = "algebra-brackets-1x4";
+export const ALGEBRA_BRACKETS_EXAMPLE = "example-algebra-brackets-1x3";
 export const POLYNOMIAL_EXAMPLE = "example-worked-polynomials-1x3";
+export const POLYNOMIAL_EXAMPLE_FOUR = "example-worked-polynomials-1x4";
 export const LINEAR_EQUATION_EXAMPLE = "example-worked-linear-equations-1x3";
-export const isWorkedPolynomial = (id: string): boolean => id === WORKED_POLYNOMIALS || id === POLYNOMIAL_EXAMPLE || id === ALGEBRA_BRACKETS_TEMPLATE;
+export const isWorkedPolynomial = (id: string): boolean =>
+  id === WORKED_POLYNOMIALS || id === POLYNOMIAL_EXAMPLE || id === POLYNOMIAL_EXAMPLE_FOUR || id === ALGEBRA_BRACKETS_TEMPLATE || id === ALGEBRA_BRACKETS_EXAMPLE;
 export const isWorkedLinearEquation = (id: string): boolean => id === WORKED_LINEAR_EQUATIONS || id === LINEAR_EQUATION_EXAMPLE;
 export const FULL_WIDTH_MATH = "full-width-math-6";
 export const WORKING_MATH = "working-math-6";
@@ -376,5 +395,5 @@ export function timeLogCapture(place: TimeLogPlace, id: string): Capture {
 export interface ScanLayoutId { version: ScanLayoutVersion; side: Side }
 
 // External (Typst / bundled fonts): Typst silently renders missing glyphs as empty .notdef boxes with no warning, so allowlist printable characters.
-const PRINTABLE = /^[ -~×÷·–‘’“”°½¼¾①②←→]*$/;
+const PRINTABLE = /^[ -~\u00a0×÷·–‘’“”°²½¼¾①②←→]*$/;
 export const isPrintable = (text: string): boolean => PRINTABLE.test(text);

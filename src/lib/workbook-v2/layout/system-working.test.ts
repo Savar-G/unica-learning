@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { matchAnswer } from "../answer-kinds";
-import { planBook } from "../build/build-book";
+import { buildBook, PART_OF_BOOK, planBook } from "../build/build-book";
 import { checkBank } from "../build/check-bank";
 import { checkPage } from "../checks/page-rules";
 import { PRINT_RULES, SYSTEM_EXAMPLE, SYSTEM_REVIEW, WORKED_SYSTEMS } from "../contract";
 import { questionRows } from "../checks/printed-answers";
 import { openRenderer } from "../render/typst";
-import { linearSystem } from "../shapes/linear-system";
+import { linearSystem, workedLinearSystemSteps } from "../shapes/linear-system";
 import { fourEquations, threeEquations } from "../testing/registrations/system-linear";
 import { skipTypstTests, testAssets } from "../testing/typst";
 import { WORKSHEET_EQUALS_RIGHT_BEARING } from "./worksheet-math-ink";
@@ -48,6 +48,93 @@ const guidedSnapshot = {
 };
 
 describe("subtraction and substitution guides", () => {
+  it("shows direct addition when coefficients are opposites", () => {
+    const equations = ["3x+4y=2", "2x-4y=-12"];
+    const steps = workedLinearSystemSteps({ equations }).map(step => step.text);
+    expect(steps.slice(0, 2)).toEqual([
+      "Add: 5x=-10, so x = -2",
+      "Substitute x = -2 into (1) to get y = 2.",
+    ]);
+    expect(linearSystem.solveAgain([...equations, "x=□y=□"])?.answer).toEqual(linearSystem.answer({ equations }));
+  });
+
+  it("scales both equations by the smallest multipliers before subtracting", () => {
+    const equations = ["2x+3y=5", "3x+5y=8"];
+    const steps = workedLinearSystemSteps({ equations }).map(step => step.text);
+    expect(steps.slice(0, 3)).toEqual([
+      "Multiply (1) by 3: 6x+9y=15",
+      "Multiply (2) by 2: 6x+10y=16",
+      "Subtract: -y=-1, so y = 1",
+    ]);
+    expect(linearSystem.solveAgain([...equations, "x=□y=□"])?.answer).toEqual(linearSystem.answer({ equations }));
+  });
+
+  it("clears the denominators in both equations before showing elimination", () => {
+    const equations = ["(x+2y)/3=13/3", "(3x-y)/4=18/4"];
+    const steps = workedLinearSystemSteps({ equations, guide: "clear-fractions" }).map(step => step.text);
+    expect(steps.slice(0, 2)).toEqual([
+      "Multiply (1) by 3 and collect: x+2y=13",
+      "Multiply (2) by 4 and collect: 3x-y=18",
+    ]);
+    expect(steps).toContain("Add: 7x=49, so x = 7");
+  });
+
+  it("shows two actual procedures and preserves the two-field marking key", () => {
+    const question = { equations: ["y=2x+1", "3x+y=6"], guide: "compare-methods" } as const;
+    const pair = { ...question, equations: [...question.equations] };
+    const steps = workedLinearSystemSteps(pair).map(step => step.text);
+    expect(steps).toContain("Substitute (1) into (2): 3x+(2x+1)=6, so 5x=5 and x = 1.");
+    expect(steps).toContain("Subtract: -5x=-5, so x = 1");
+    expect(steps).toContain("Both methods give the same values.");
+    const printed = [...pair.equations, "Solve both ways and compare.", "x=□y=□"];
+    expect(linearSystem.solveAgain(printed)?.answer).toEqual(linearSystem.answer(pair));
+    expect(linearSystem.solveAgain([...printed.slice(0, -1), "y=□x=□"])).toBeNull();
+  });
+
+  it("matches the same letter in both pairs after scaling one triple equation", () => {
+    const equations = ["x+3y+2z=0", "3x-4y+6z=13", "4x+2y+6z=0"];
+    const steps = workedLinearSystemSteps({ equations }).map(step => step.text);
+    expect(steps.slice(0, 3)).toEqual([
+      "Multiply (1) by 3: 3x+9y+6z=0",
+      "Subtract (1) from (2): -13y=13",
+      "Subtract (1) from (3): x-7y=0",
+    ]);
+  });
+
+  it("chooses the uniquely matched letter and writes a fractional solution", () => {
+    const equations = ["2x+2y+4z=12", "4x-2y+2z=3", "3x+2y-2z=4"];
+    const question = { equations };
+    const steps = workedLinearSystemSteps(question).map(step => step.text);
+    expect(steps.slice(0, 3)).toEqual([
+      "Choose y because its coefficients have equal magnitude.",
+      "Add (2) and (1): 6x+6z=15",
+      "Subtract (1) from (3): x-6z=-8",
+    ]);
+    expect(steps.at(-1)).toBe("1, 2, 1 1/2");
+    expect(linearSystem.solveAgain([...equations, "x=□y=□z=□"])?.answer).toEqual(linearSystem.answer(question));
+  });
+
+  it("keeps the two-letter equation while cancelling the missing letter in the others", () => {
+    const equations = ["2x+y=12", "3x+y+4z=49", "x+3y+4z=43"];
+    const steps = workedLinearSystemSteps({ equations }).map(step => step.text);
+    expect(steps.slice(0, 3)).toEqual([
+      "Keep (1): 2x+y=12",
+      "Subtract (2) from (3): -2x+2y=-6",
+      "Solve: x = 5, y = 2. Substitute: z = 8.",
+    ]);
+  });
+
+  it("compares adding all four equations with subtracting and substituting", () => {
+    const equations = ["y+z+w=14", "x+z+w=16", "x+y+w=12", "x+y+z=15"];
+    const steps = workedLinearSystemSteps({ equations, guide: "four-compare" }).map(step => step.text);
+    expect(steps).toContain("Add all four: 3(x+y+z+w) = 57, so the total is 19.");
+    expect(steps).toContain("Substitute in (1): 3x - 1 = 14, so x = 5.");
+    const labs = ["x=□y=□", "z=□w=□"];
+    const printed = [...equations, "Add the equations and compare with subtraction.", ...labs];
+    expect(linearSystem.solveAgain(printed)?.answer).toEqual(linearSystem.answer({ equations }));
+    expect(linearSystem.solveAgain([...printed.slice(0, -2), ...labs.toReversed()])).toBeNull();
+  });
+
   it("keeps the recall first and puts unscored boxes above the labelled answers", () => {
     const result = planBook({ snapshot: guidedSnapshot, book: {
       bookId: "guided-system-book", childId: "test-child",
@@ -218,4 +305,23 @@ describe("systems with labelled answer boxes", () => {
     expect(strict.problems).toEqual([]);
     expect(strict.coverageFindings).toEqual([]);
   });
+});
+
+
+it.skipIf(skipTypstTests())("fits STIX variable labels and inline mixed numbers in a worked system", async () => {
+  const front = {
+    ...snapshot.sheets[0].front, template: SYSTEM_EXAMPLE,
+    printSymbols: true, mathStyle: "stix", fullAdvanceClearance: true,
+    rows: [{ id: "practice", shape: "system.linear", items: 1,
+      limits: { systems: [["2x+2y+6z=39", "4x-2y+2z=15", "2x+4y-2z=9"]] } }],
+    exampleRow: { id: "example", shape: "system.linear", items: 1,
+      limits: { systems: [["2x+2y+4z=12", "4x-2y+2z=3", "3x+2y-2z=4"]] } },
+  };
+  const input = { ...snapshot, sheets: [{ ...snapshot.sheets[0], front }] };
+  const book = await buildBook({ snapshot: input, book: {
+    bookId: "stix-system", childId: "test-child",
+    sheets: [{ sheetId: "systems", attempt: 1, qr: { front: "front", back: "back" } }],
+  } }, await openRenderer(testAssets()), PART_OF_BOOK);
+  if (book.status !== "built") throw Error(book.problems.join("\n"));
+  expect(book.pages[0].model.regions.filter(region => region.role === "answer").map(region => region.part)).toEqual(["x", "y", "z"]);
 });

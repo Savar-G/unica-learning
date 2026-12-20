@@ -84,8 +84,8 @@ export function levelFivePages(planned: readonly PlannedSheet[], templates: Read
       const presented: SnapshotSide = { ...value, template, rowFit: "balanced" };
       if (!example || value.authoredExample) return presented;
       const source = { ...sheet, [side]: presented };
-      const worked = workedExample(source, side, onSide) ??
-        (lcm ? workedExample(source, side, onSide, { allowSharedAnswer: true }) : null);
+      const worked = workedExample(source, side, onSide, { forCompactAuthoring: true }) ??
+        (lcm ? workedExample(source, side, onSide, { allowSharedAnswer: true, forCompactAuthoring: true }) : null);
       const authoredExample = worked && compactExample(worked);
       return authoredExample ? { ...presented, authoredExample } : presented;
     };

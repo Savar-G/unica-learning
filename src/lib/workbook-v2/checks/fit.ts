@@ -58,6 +58,7 @@ function stepProblem(placed: PlacedFlow, before: PlacedPiece | null, { token, dr
     const [gap, wanted] = [start.x - last.end.x, before.token === token ? 0 : flow.space];
     return near(gap, wanted) ? null : `is ${show(gap)} points after the piece before it and must be ${show(wanted)}`;
   }
+  if (token.noBreakBefore && before.token !== token) return "is separated from its value by a line break";
   const [pitch, wanted] = [start.y - last.start.y, (last.flow?.fall ?? Number.NaN) + roleStyle(role).leading + flow.rise];
   if (!near(pitch, wanted)) return `is on a line ${show(pitch)} points below the one before it and must be ${show(wanted)}`;
   return near(start.x, rect.x) ? null : "starts a line that is not at the left";

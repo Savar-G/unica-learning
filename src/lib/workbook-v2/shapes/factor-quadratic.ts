@@ -178,6 +178,34 @@ export const factorQuadratic: Shape<Limits, Question> = {
   }),
   answer: ({ polynomial }) => answerOf(polynomial)!,
   face: ({ polynomial }) => expressionFace(notation(readQuadratic(polynomial)!.terms)),
+  workedSteps({ polynomial }) {
+    const form = readQuadratic(polynomial)!;
+    const [first, second] = integerFactors(form)!;
+    const answer = formatted(form, [first, second]);
+    const { a, b, c, scalar, common, x, y } = form;
+    const show = (number: number) => number < 0 ? `(${number})` : String(number);
+    const steps: string[] = [];
+    if (scalar !== 1 || common) {
+      const shared = (scalar === 1 ? "" : String(scalar)) + powers(common);
+      steps.push(`Take out the common factor ${shared}.`);
+    }
+    if (b === 0 && c < 0) {
+      const left = (first.leading === 1 ? "" : String(first.leading)) + x;
+      const right = (Math.abs(first.tail) === 1 && y ? "" : String(Math.abs(first.tail))) + y;
+      steps.push(`Difference of squares: (${left})^2 - (${right})^2.`);
+    } else if (first.leading === second.leading && first.tail === second.tail) {
+      steps.push(`The last term is ${show(first.tail)} × ${show(first.tail)} = ${c}, and the two cross terms add to ${b}.`);
+      steps.push(`The two factors match: ${formatted({ ...form, scalar: 1, common: "" }, [first, second])}.`);
+    } else if (a === 1) {
+      const [left, right] = [first.tail, second.tail].sort((u, v) => Math.abs(u) - Math.abs(v)).map(show);
+      steps.push(`Product: ${left} × ${right} = ${c}.`, `Sum: ${left} + ${right} = ${b}.`);
+    } else {
+      const cross = [first.leading * second.tail, second.leading * first.tail].map(show);
+      steps.push(`Leading and last: ${first.leading} × ${second.leading} = ${a} and ${show(first.tail)} × ${show(second.tail)} = ${c}.`,
+        `Middle: ${cross.join(" + ")} = ${b}.`);
+    }
+    return [...steps, answer].map(text => ({ text, marks: [] }));
+  },
   steps({ polynomial }) {
     const answer = answerOf(polynomial)!.parts[0].value;
     return [{ text: `${polynomial} = ${answer}`, marks: [] }, { text: answer, marks: [] }];

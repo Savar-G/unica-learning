@@ -221,7 +221,9 @@ export const ANSWER_RULES = {
     name: "fraction in its simplest form", unit: false, region: "box", reading: "text",
     acceptedForms: (part) => [part.value],
     match(text, part) {
-      if (SYSTEM_VARIABLE_NAME.test(part.name)) return matchFractionSolution(text, part.value, part.name);
+      if (SYSTEM_VARIABLE_NAME.test(part.name) || SYSTEM_COMPARISON_PARTS.includes(part.name)) {
+        return matchFractionSolution(text, part.value, part.name.slice(-1));
+      }
       return part.value.startsWith("-") ? matchSignedFraction(text, part.value) : matchSimplest(text, part.value);
     },
   },
@@ -297,11 +299,13 @@ export function registeredAnswerKind(kind: unknown): kind is AnswerKind {
 }
 
 const SYSTEM_VARIABLE_NAME = /^[abmnpqwxyz]$/;
+const SYSTEM_COMPARISON_PARTS = ["before-x", "before-y", "before-z", "after-x", "after-y", "after-z"];
 const PART_NAME = /^(answer|discriminant|solution-kind|quotient|remainder|blank-[1-9][0-9]?|thousands|hundreds|tens|ones)$/;
 const PLACES = ["thousands", "hundreds", "tens", "ones"];
 
 export function canonicalPartOrder(names: readonly string[]): boolean {
   const line = names.join();
+  if (line === SYSTEM_COMPARISON_PARTS.join()) return true;
   if (line === "discriminant,solution-kind" || line === "x" || line === "answer" || line === "quotient,remainder") return true;
   if (names.length === 2 && SYSTEM_VARIABLE_PAIRS.some(pair => pair.split("").join() === line)) return true;
   if (names.length > 2 && line === ["x", "y", "z", "w"].slice(0, names.length).join()) return true;
@@ -316,7 +320,7 @@ export function answerPartProblem(part: unknown, kind: AnswerKind): string | nul
   const fractional = kind === "quantity" && fractionQuantity === true && keys === "fractionQuantity,kind,name,unit,value";
   const decimal = kind === "quantity" && decimalQuantity === true && keys === "decimalQuantity,kind,name,unit,value";
   if (!fractional && !decimal && keys !== "kind,name,value" && keys !== "kind,name,unit,value") return "has a part that is not a name, a kind and a value";
-  if (typeof name !== "string" || (!PART_NAME.test(name) && !SYSTEM_VARIABLE_NAME.test(name))) return `has a part with the name ${JSON.stringify(name)}, which is not known`;
+  if (typeof name !== "string" || (!PART_NAME.test(name) && !SYSTEM_VARIABLE_NAME.test(name) && !SYSTEM_COMPARISON_PARTS.includes(name))) return `has a part with the name ${JSON.stringify(name)}, which is not known`;
   if (!registeredAnswerKind(kind) || partKind !== kind) return `has a part of the kind ${JSON.stringify(partKind)}, which is not "${kind}"`;
   const rule = fractional ? ANSWER_RULES.fraction : decimal ? ANSWER_RULES.decimal : ANSWER_RULES[kind];
   if (typeof value !== "string" || !rule.isValue(value) || fractional && value.startsWith("-")) {

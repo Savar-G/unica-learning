@@ -8,6 +8,7 @@ import { choiceCount, eachChoice, slotRange } from "./ranges";
 import { exprFractions, exprHasSlot } from "./solver";
 import { isFixedStory, isStoryAddend, readStoryExpr, solveStory, type FixedStory } from "./fraction-story";
 import { rationalSlot } from "./rational-story";
+import { readWorked, workedChoiceProblem } from "./worked-equation";
 import type { DefinedQuestion, Phrasing, PhrasingToken, SlotRange } from "./types";
 
 const MIN_PHRASINGS = 2;
@@ -139,7 +140,7 @@ function solverProblem(question: Omit<DefinedQuestion, "phrasings">): string | n
 
 export function readQuestion(r: FieldReader, raw: unknown, index: number): DefinedQuestion | null {
   const place = isRecord(raw) && isId(raw.id) ? `Question "${raw.id}"` : `Question ${index + 1}`;
-  const fields = r.object(place, raw, ["id", "scenarioKind", "slots", "unit", "solver", "difficulty", "phrasings"], ["regions"]);
+  const fields = r.object(place, raw, ["id", "scenarioKind", "slots", "unit", "solver", "difficulty", "phrasings"], ["regions", "worked"]);
   if (!fields) return null;
   const before = r.problems.length;
   const id = r.id(place, fields);
@@ -168,9 +169,10 @@ export function readQuestion(r: FieldReader, raw: unknown, index: number): Defin
   if (list.length > 0 && list.length < MIN_PHRASINGS) r.problem(place, `a question needs at least ${MIN_PHRASINGS} phrasings, and it has ${list.length}`);
   const phrasings = list.map((p, i) => readPhrasing(r, place, p, i, slots, formulaFractions, fixedStory)).filter((p) => p !== null);
   r.unique("phrasing id", phrasings.map((p) => p.id), place);
+  const worked = Object.hasOwn(fields, "worked") ? readWorked(r, place, fields.worked, Object.keys(slots)) : undefined;
   if (r.problems.length > before || id === null || !solver.ok || typeof unit !== "string" || typeof difficulty !== "number") return null;
-  const question: DefinedQuestion = { id, scenarioKind: fields.scenarioKind as string, regions: regions as string[] | null, slots, unit, solver: solver.expr, difficulty, phrasings };
-  const problem = solverProblem(question);
+  const question: DefinedQuestion = { id, scenarioKind: fields.scenarioKind as string, regions: regions as string[] | null, slots, unit, solver: solver.expr, difficulty, phrasings, ...(worked && { worked }) };
+  const problem = solverProblem(question) ?? workedChoiceProblem(question);
   if (problem) r.problem(`${place}, solver`, problem);
   return problem ? null : question;
 }

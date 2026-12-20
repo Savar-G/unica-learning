@@ -18,6 +18,7 @@ export const pagesPerDayOf = (options: BookCheckOptions): number | undefined => 
 
 export interface BookCheckData extends RepeatCheckOptions {
   snapshot: Snapshot;
+  region?: string;
   sheets: readonly CheckedSheet[];
   dayPlan?: DayPlan;
   history: BookHistory | null;

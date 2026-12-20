@@ -134,6 +134,29 @@ export const monomialPower: Shape<Limits, Question> = {
   identity,
   answer,
   face,
+  workedSteps(question) {
+    const { outer, factors } = readProduct(question.product)!;
+    const coefficients = factors.map(({ top, bottom, exponent }) => {
+      const base = bottom > 1 ? `${top}/${bottom}` : String(top);
+      return exponent === 1 ? base : `(${base})^${exponent}`;
+    });
+    if (outer !== 1) coefficients.unshift(String(outer));
+    const coefficient = factors.reduce((total, factor) =>
+      multiply(total, fraction(factor.top ** factor.exponent, factor.bottom ** factor.exponent)), fraction(outer, 1));
+    const result = coefficient.bottom === 1 ? String(coefficient.top) : `${coefficient.top}/${coefficient.bottom}`;
+    const letters = [...new Set(factors.flatMap(factor => factor.powers.map(([letter]) => letter)))].sort();
+    const powers = letters.map(letter => {
+      const terms = factors.flatMap(factor => {
+        const entry = factor.powers.find(([name]) => name === letter);
+        return entry ? [{ power: entry[1], repeat: factor.exponent }] : [];
+      });
+      const sum = terms.map(({ power, repeat }) => repeat === 1 ? String(power) : `${power} × ${repeat}`).join(" + ");
+      return `${letter}: ${sum} = ${terms.reduce((value, term) => value + term.power * term.repeat, 0)}`;
+    });
+    const instruction = factors.length > 1 ? "Multiply, then add matching exponents." : "Multiply the exponents.";
+    return [`Coefficients: ${coefficients.join(" × ")} = ${result}.`, `${instruction} ${powers.join(". ")}.`,
+      answer(question).parts[0].value].map(text => ({ text, marks: [] }));
+  },
   steps(question) {
     const value = answer(question).parts[0].value;
     return [{ text: `${question.product} = ${value}`, marks: [] }, { text: value, marks: [] }];

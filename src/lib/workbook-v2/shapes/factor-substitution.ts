@@ -59,11 +59,15 @@ function renderedTerm([letter, coefficient]: [string, number], first: boolean): 
   return sign + (letter && magnitude === 1 ? "" : magnitude) + letter;
 }
 
-function putBack({ inside, letter }: Form, offset: number): Primitive | null {
+function backSubstitutionTerms({ inside, letter }: Form, offset: number): [string, number][] {
   const terms = new Map(inside.map(({ letter, coefficient }) => [letter, coefficient]));
   terms.set(letter, (terms.get(letter) ?? 0) + offset);
-  const ordered = [...terms].filter(([, coefficient]) => coefficient !== 0)
+  return [...terms].filter(([, coefficient]) => coefficient !== 0)
     .sort(([a], [b]) => a === "" ? 1 : b === "" ? -1 : a < b ? -1 : 1);
+}
+
+function putBack(form: Form, offset: number): Primitive | null {
+  const ordered = backSubstitutionTerms(form, offset);
   if (ordered.length === 0) return null;
   if (ordered.length === 1) return { coefficient: ordered[0][1], outside: ordered[0][0], polynomial: null };
   const common = Math.sign(ordered[0][1]) * ordered.reduce((gcd, [, coefficient]) => greatestCommonDivisor(gcd, coefficient), 0);
@@ -175,6 +179,27 @@ export const factorSubstitution: Shape<Limits, Question> = {
   }),
   answer: ({ expression }) => answerOf(expression)!,
   face: ({ expression }) => expressionFace(drawForm(readForm(expression)!)),
+  workedSteps({ expression }) {
+    const form = readForm(expression)!;
+    const offsets = factorOffsets(form)!;
+    const group = form.inside.map(({ letter, coefficient }, i) => renderedTerm([letter, coefficient], i === 0)).join("");
+    const [a, b] = offsets.map(offset => renderedTerm([form.letter, offset], false));
+    const coefficient = form.middle?.coefficient ?? 0;
+    const middle = coefficient === 0 ? "" : `${coefficient < 0 ? "-" : "+"}${Math.abs(coefficient) === 1 ? "" : Math.abs(coefficient)}${form.middle!.letter}u`;
+    const last = renderedTerm([form.last.letter, form.last.coefficient], false) + (form.letter ? "^2" : "");
+    const value = answerOf(expression)!.parts[0].value;
+    const substituted = offsets.map(offset => putBack(form, offset)!);
+    const common = substituted.find(factor => factor.polynomial !== null && Math.abs(factor.coefficient) > 1);
+    const raw = offsets.map(offset => backSubstitutionTerms(form, offset)
+      .map((term, i) => renderedTerm(term, i === 0)).join(""));
+    return [
+      `Let u = ${group}: u^2${middle}${last}.`,
+      `Factor in u: ${a === b ? `(u${a})^2` : `(u${a})(u${b})`}.`,
+      `Put ${group} back for u: ${common ? raw.map(factor => `(${factor})`).join("") : value}.`,
+      ...(common ? [`Take out the common factor ${Math.abs(common.coefficient)}: ${value}.`] : []),
+      value,
+    ].map(text => ({ text, marks: [] }));
+  },
   steps({ expression }) {
     const value = answerOf(expression)!.parts[0].value;
     return [{ text: `${expression} = ${value}`, marks: [] }, { text: value, marks: [] }];

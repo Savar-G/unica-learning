@@ -1,4 +1,4 @@
-import { templateFamily, WORKING_MIXED, isStoryPairTemplate, isSystemTemplate, WORKED_SYSTEMS, isFactoringGuide, FULL_WIDTH_WIDE_ANSWER, answerLine, BRACKET_SIGN, pairedDivisionTemplate, faceTokenText, tokenText, type Answer, type Face, type FaceToken } from "../contract";
+import { templateFamily, WORKING_MIXED, isStoryPairTemplate, isSystemTemplate, isCompactSystemTemplate, SYSTEM_COMPARISON, isFactoringGuide, FULL_WIDTH_WIDE_ANSWER, answerLine, BRACKET_SIGN, pairedDivisionTemplate, faceTokenText, tokenText, type Answer, type Face, type FaceToken } from "../contract";
 import { divisionContinuationTokensFit } from "./division-continuations";
 import { bookGuidedPlace } from "./book-guided-fraction";
 import { guidedFractionPlace, isBookFractionTemplate } from "./guided-fraction";
@@ -10,7 +10,7 @@ import { placeLinearWork } from "./linear-working";
 import { tokenRole } from "../type-roles";
 import { roleTextWidth } from "./text-width";
 import { placeForFace } from "./fraction-places";
-import { storyPairRowsFit } from "./story-pair-working";
+import { hasTwoShopPrompt, storyPairRowsFit, TWO_SHOP_PROMPT_MAX } from "./story-pair-working";
 import { systemDrawing, systemLines } from "./system-working";
 import { worksheetMathWidth } from "./worksheet-math-ink";
 import { runCells } from "./text-run";
@@ -64,7 +64,9 @@ export function placeProblem(template: PageTemplate, base: ItemPlace, face: Face
     if (!product) return "needs a multiplication question";
   }
   const digits = template.id === STACKED_REWRITE_TEMPLATE && "rewrite" in place ? place.maxNumeratorDigits : undefined;
-  const holds = digits === undefined ? template.holds : { ...template.holds, "characters in an answer": digits };
+  const holds = face.kind === "fields" && hasTwoShopPrompt(template.id, face.prompt)
+    ? { ...template.holds, "characters in the prompt": TWO_SHOP_PROMPT_MAX }
+    : digits === undefined ? template.holds : { ...template.holds, "characters in an answer": digits };
   const problem = needsProblem(template.id, holds, needsOf(face, answer, holds));
   if (problem) return problem;
   if (pairedDivisionTemplate(template.id) && face.kind === "bracket") {
@@ -86,13 +88,15 @@ export function placeProblem(template: PageTemplate, base: ItemPlace, face: Face
       return "does not fit the space before the equals sign";
     }
   }
+  if (isStoryPairTemplate(template.id) && face.kind === "fields" && systemLines(face)) return "needs a template that prints each equation of the system";
   if (isStoryPairTemplate(template.id) && face.kind === "fields" && "fields" in place && !storyPairRowsFit(place, face, template.id)) {
-    return isFactoringGuide(template.id) ? "needs one or two labelled factoring answers" : "needs a story and two distinct quantity labels";
+    return isFactoringGuide(template.id) ? "needs one or two labelled factoring answers" : "needs a story and a distinct label for each quantity";
   }
   if (face.kind === "fields" && face.systemGuide && !isSystemTemplate(template.id)) return "needs a template that prints the system working guides";
   if (isSystemTemplate(template.id) && face.kind === "fields" && "fields" in place) {
+    if (Boolean(face.systemComparison) !== (template.id === SYSTEM_COMPARISON)) return "needs the matching system comparison layout";
     const lines = systemLines(face);
-    if (!lines || lines.some(line => worksheetMathWidth(line) > place.prompt.w) || !systemDrawing(place.slot, face, template.id !== WORKED_SYSTEMS)) {
+    if (!lines || lines.some(line => worksheetMathWidth(line) > place.prompt.w) || !systemDrawing(place.slot, face, isCompactSystemTemplate(template.id))) {
       return "needs room for its equations, working and labelled answer boxes";
     }
   }

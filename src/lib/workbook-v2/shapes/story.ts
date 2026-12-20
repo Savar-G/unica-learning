@@ -4,6 +4,7 @@ import { choosePhrasing, fill, PLACEHOLDER } from "../themes/fill";
 import { eachChoice, rangeCount, rangeValue, widestValues } from "../themes/ranges";
 import { solveStory, type StoryExpr } from "../themes/fraction-story";
 import { rationalSlot } from "../themes/rational-story";
+import { workedLines } from "../themes/worked-equation";
 import type { DefinedQuestion, RegionPack, Scenario, SlotRange } from "../themes/types";
 import { isExactly, isRecord, type Item, type Shape } from "./shape";
 
@@ -109,6 +110,13 @@ function containsStory(question: unknown, limits: StoryLimits): boolean {
   return rendering !== null && isExactly(question, rendering);
 }
 
+function storySteps(question: StoryQuestion): Step[] {
+  const solved = solveStory(question.solver, valuesOf(question));
+  if (!solved.ok) throw new Error(`the question "${question.question}" cannot be solved: ${solved.problem}`);
+  const lines: Step[] = solved.lines.map((text) => ({ text, marks: [] }));
+  return [...lines, { text: answerLine(answerOf(question)), marks: [] }];
+}
+
 export const storyShape: Shape<StoryLimits, StoryQuestion> = {
   id: STORY_SHAPE_ID,
   version: 1,
@@ -122,11 +130,12 @@ export const storyShape: Shape<StoryLimits, StoryQuestion> = {
   },
   answer: answerOf,
   solveAgain: () => null,
-  steps(question) {
-    const solved = solveStory(question.solver, valuesOf(question));
-    if (!solved.ok) throw new Error(`the question "${question.question}" cannot be solved: ${solved.problem}`);
-    const lines: Step[] = solved.lines.map((text) => ({ text, marks: [] }));
-    return [...lines, { text: answerLine(answerOf(question)), marks: [] }];
+  steps: storySteps,
+  workedSteps(question, limits) {
+    const bound = limits?.questions.find((b) => b.question.id === question.question);
+    const lines = bound ? workedLines(bound.question, valuesOf(question)) : null;
+    if (bound?.question.worked && !lines) throw new Error(`the worked Solution of "${question.question}" is not true for its values`);
+    return lines ? [...lines.map((text) => ({ text, marks: [] })), { text: answerLine(answerOf(question)), marks: [] }] : storySteps(question);
   },
   difficulty: (question) => question.difficulty,
   difficultyRange: ({ questions }) => ({ easiest: Math.min(...questions.map((b) => b.question.difficulty)), hardest: Math.max(...questions.map((b) => b.question.difficulty)) }),

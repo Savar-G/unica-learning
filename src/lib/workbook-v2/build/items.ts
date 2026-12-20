@@ -1,4 +1,6 @@
-import type { BookItem, Side } from "../contract";
+import { printedAnswerKey } from "../checks/printed-answer-keys";
+import { answerLine, type Answer, type BookItem, type Face, type Side } from "../contract";
+import { fixedWorkedExample } from "../layout/example";
 import { canonicalJson, pick, seedFrom } from "../hash";
 import type { SnapshotRow, SnapshotSheet, SnapshotSide } from "../bank/snapshot";
 import type { Item, Shape } from "../shapes";
@@ -160,10 +162,29 @@ function swapRepeats(rows: Record<Side, SideRow[]>, last: LastAttempt, recency?:
   }
 }
 
+export function excludesFixedSolution(sheet: SnapshotSheet, side: Side) {
+  const example = fixedWorkedExample(sheet, side);
+  if (!example) return undefined;
+  const solutions = [example, ...(example.second ? [example.second] : [])];
+  const shownFaces = new Set(solutions.map(solution => canonicalJson(solution.face)));
+  const key = sheet[side].mathStyle === "stix"
+    ? (answer: Answer) => printedAnswerKey(answer.parts.map(part => part.value))
+    : answerLine;
+  const shownAnswers = new Set(solutions.map(solution => key(solution.answer)));
+  return (face: Face, answer: Answer) => shownFaces.has(canonicalJson(face)) || shownAnswers.has(key(answer));
+}
+
 function askedRows(sheet: SnapshotSheet, seed: string): Record<Side, SideRow[]> {
-  const rowsOf = (side: Side): SideRow[] => sheet[side].rows.map((row) => ({
-    row, items: [], asked: { id: row.id, shape: row.shape, limits: row.limits, items: row.items, seedOf: (place, attempt) => itemSeed(seed, side, row.id, place, attempt) },
-  }));
+  const rowsOf = (side: Side): SideRow[] => {
+    const excludes = excludesFixedSolution(sheet, side);
+    return sheet[side].rows.map(row => ({
+      row, items: [], asked: {
+        id: row.id, shape: row.shape, limits: row.limits, items: row.items,
+        seedOf: (place, attempt) => itemSeed(seed, side, row.id, place, attempt),
+        ...(excludes && { excludes: (q: unknown) => excludes(row.shape.face(q), row.shape.answer(q)) }),
+      },
+    }));
+  };
   return { front: rowsOf("front"), back: rowsOf("back") };
 }
 

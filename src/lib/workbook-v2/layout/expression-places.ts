@@ -1,4 +1,6 @@
-import { CONTENT_WIDTH, contentLeft, FULL_WIDTH_MATH, FULL_WIDTH_MATH_PROMPT_HEIGHT, FULL_WIDTH_WIDE_ANSWER, PRINT_RULES, type Rect, type Side } from "../contract";
+import { CONTENT_WIDTH, contentLeft, FULL_WIDTH_MATH, FULL_WIDTH_MATH_PROMPT_HEIGHT, FULL_WIDTH_WIDE_ANSWER, PRINT_RULES, faceTokenText, type Face, type Rect, type Region, type Side } from "../contract";
+import { roleAdvanceWidth } from "./text-width";
+import { tokenRole } from "../type-roles";
 import { rect } from "../page-geometry";
 import { areaAt } from "./answer-area";
 import { ROWS_BOTTOM } from "./beside-frame";
@@ -13,14 +15,14 @@ const LABEL = PRINT_RULES.label.w + 2;
 const TEXT_HEIGHT = PRINT_RULES.textHeight;
 
 export const EXPRESSION = { sign: 12, characters: 9, line: 40 };
-export function expressionPlace(slot: Rect, answerCharacters: number, align?: TokenCell["align"], opticalGap = false): TokenPlace {
+export function expressionPlace(slot: Rect, answerCharacters: number, align?: TokenCell["align"], opticalGap = false, fullAdvanceClearance = false): TokenPlace {
   const { answer, reach } = PRINT_RULES;
   const { x, y, w, h } = slot;
   const areaWidth = answerCharacters * answer.perCharacter + answer.extra;
   const left = x + LABEL + (opticalGap ? 2 : 0);
   const textTop = y + (h - TEXT_HEIGHT) / 2;
   const answerBox = rect(x + w - reach.right - areaWidth, y + (h - answer.minHeight) / 2, areaWidth, answer.minHeight);
-  const afterEquals = opticalGap ? worksheetAnswerGap("=") : reach.left;
+  const afterEquals = opticalGap ? worksheetAnswerGap("=", fullAdvanceClearance) : reach.left;
   const equalsWidth = opticalGap ? worksheetMathWidth("=") : EXPRESSION.sign;
   const equalsLeft = answerBox.x - afterEquals - equalsWidth;
   const leftClear = opticalGap ? WORKSHEET_MATH_GAP : reach.left;
@@ -50,14 +52,32 @@ const FULL_WIDTH_MATH_CHARACTERS = "thousandths".length;
 const WIDE_ANSWER_CHARACTERS = 16;
 
 export function fullWidthMathPlaces(
-  side: Side, count: number, expressionHeight = FULL_WIDTH_MATH_PROMPT_HEIGHT, wideAnswer = false, top = LINE.top,
+  side: Side, count: number, expressionHeight = FULL_WIDTH_MATH_PROMPT_HEIGHT, wideAnswer = false, top = LINE.top, fullAdvanceClearance = false, faces: readonly Face[] = [],
 ): TokenPlace[] {
   const pitch = (ROWS_BOTTOM - top) / count;
   const answerCharacters = wideAnswer ? WIDE_ANSWER_CHARACTERS : FULL_WIDTH_MATH_CHARACTERS;
   const x = contentLeft(side);
+  const widest = Math.max(0, ...faces.map(face => {
+    const prompt = face.kind === "equation" ? face.tokens[0] : undefined;
+    if (!prompt || "blank" in prompt) return 0;
+    const text = faceTokenText(prompt);
+    if ("text" in prompt) return roleAdvanceWidth(text, tokenRole(text));
+    return worksheetMathWidth(text.replace(/\s+/g, ""));
+  }));
   return Array.from({ length: count }, (_, i) => {
     const y = top + i * pitch;
-    const place = expressionPlace(rect(x, y, CONTENT_WIDTH, expressionHeight), answerCharacters, "right", wideAnswer);
+    const place = expressionPlace(rect(x, y, CONTENT_WIDTH, expressionHeight), answerCharacters, widest ? "left" : "right", wideAnswer, fullAdvanceClearance);
+    if (widest) {
+      const [prompt, equals, blank] = place.forms[0];
+      const room = prompt.text!;
+      const offset = Math.min(room.w, Math.ceil(widest) + WORKSHEET_MATH_GAP) - room.w;
+      const line = equals.text!;
+      const { answer } = blank.area!;
+      place.forms = [[{ ...prompt, text: { ...room, w: room.w + offset } },
+        { ...equals, text: { ...line, x: line.x + offset } },
+        { ...blank, area: areaAt({ ...answer, x: answer.x + offset }, PRINT_RULES.reach.right, PRINT_RULES.reach.top, WORKSHEET_MATH_GAP) }]];
+      place.question = { ...place.question, w: place.question.w + offset };
+    }
     return { ...place, slot: rect(x, y, CONTENT_WIDTH, pitch),
       work: rect(x + LABEL, y + expressionHeight, CONTENT_WIDTH - LABEL, pitch - expressionHeight) };
   });
@@ -70,4 +90,14 @@ export function fullWidthMath(id: typeof FULL_WIDTH_MATH | typeof FULL_WIDTH_WID
     id, faces: ["equation"], holds: expressionHolds(wide ? WIDE_ANSWER_CHARACTERS : FULL_WIDTH_MATH_CHARACTERS),
     sides: { front: side("front"), back: side("back") },
   };
+}
+
+export function shiftInlineAnswerColumn(region: Region, dx: number): Region {
+  const move = (area: Rect) => ({ ...area, x: area.x + dx });
+  if (region.role === "answer" || region.role === "reach") {
+    return { ...region, rect: move(region.rect), ink: region.ink.map(mark => ({ ...mark, rect: move(mark.rect) })) };
+  }
+  if (region.role !== "question") return region;
+  return { ...region, rect: { ...region.rect, w: region.rect.w + dx },
+    ink: region.ink.map((mark, i) => ({ ...mark, rect: i === 0 ? { ...mark.rect, w: mark.rect.w + dx } : move(mark.rect) })) };
 }

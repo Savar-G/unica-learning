@@ -1,4 +1,5 @@
-import { isWorkingMath, WORKING_MIXED } from "../contract";
+import { isWorkingMath, POLYNOMIAL_EXAMPLE_FOUR, WORKING_MIXED } from "../contract";
+import { sourceSpelling } from "../themes/regional-wording";
 import { answerLine, isWorkedLinearEquation, isWorkedPolynomial, tokenText, type Answer, type BookItem, type Face, type Ink, type PageModel, type Rect, type Region } from "../contract";
 import { GUIDED_FRACTION_TEMPLATE } from "../layout/guided-fraction";
 import { FRACTION_GLYPH_ROLE } from "../layout/stacked-fraction-geometry";
@@ -53,7 +54,7 @@ export function questionRows(regions: readonly Region[], face: Face, template?: 
       ? [flow.tokens.map(tokenText).join(" ") + BLANK]
       : [];
   }
-  const blanks = regions.filter((r) => r.role === "answer" && r.rect.y < bottom(rect) - EPSILON && bottom(r.rect) > rect.y + EPSILON).map((r) => r.rect);
+  const blanks = regions.filter((r) => r.role === "answer" && (template === POLYNOMIAL_EXAMPLE_FOUR || (r.rect.y < bottom(rect) - EPSILON && bottom(r.rect) > rect.y + EPSILON))).map((r) => r.rect);
   if (face.kind === "fields" && ink[0]?.kind === "flow") {
     const [flow, ...captions] = ink;
     const leftToRight = [...blanks].sort((a, b) => a.x - b.x);
@@ -80,6 +81,9 @@ export function questionRows(regions: readonly Region[], face: Face, template?: 
   if (template && (isWorkingMath(template) || template === WORKING_MIXED) && rows.length === 2 && rows[1] === "=□") {
     return [printedRows(ink, blanks, " ")[0] + rows[1]];
   }
+  if (template && isWorkedPolynomial(template) && face.kind === "equation" && rows.length === 2 && rows[1] === BLANK) {
+    return [`${rows[0]}=${BLANK}`];
+  }
   if ((!template || isWorkedPolynomial(template)) && face.kind === "equation" && rows.length === 2 && rows[1] === `=${BLANK}`) return [rows.join("")];
   return rows;
 }
@@ -88,12 +92,14 @@ const shown = (answer: Answer): string => (answer.parts.length === 1 ? answerLin
 
 const shapeOf = (shapes: ShapeLibrary, id: string): Shape | undefined => (id === STORY_SHAPE_ID ? (storyShape as Shape) : shapes.get(id));
 
-function problemOf(item: BookItem, rows: readonly string[], shape: Shape | undefined, regions: readonly Region[]): string | null {
+type ReadBack = (text: string) => string;
+
+function problemOf(item: BookItem, rows: readonly string[], shape: Shape | undefined, regions: readonly Region[], readBack: ReadBack): string | null {
   const { answer } = item;
   const first = shape ? answerProblem(answer, shape.answerKind) : null;
   if (first) return `the answer ${first}`;
   if (shape?.id === STORY_SHAPE_ID && item.face.kind === "story") return storyAnswerProblem(item, regions);
-  const printed = shape?.solveAgain(rows);
+  const printed = shape && (shape.solveAgain(rows) ?? shape.solveAgain(rows.map(readBack)));
   if (!shape || !printed) return `the printed question cannot be read as ${item.shape}`;
   const second = answerProblem(printed.answer, shape.answerKind);
   if (second) return `the answer by another computation ${second}`;
@@ -131,19 +137,19 @@ export function checkAnswerForms(items: readonly BookItem[], shapes: ShapeLibrar
   });
 }
 
-export function printedAnswerProblem(item: BookItem, own: readonly Region[], shapes: ShapeLibrary, template?: string): { rows: string[]; problem: string } | null {
+export function printedAnswerProblem(item: BookItem, own: readonly Region[], shapes: ShapeLibrary, template?: string, readBack: ReadBack = sourceSpelling): { rows: string[]; problem: string } | null {
   const rows = questionRows(own, item.face, template);
-  const problem = problemOf(item, rows, shapeOf(shapes, item.shape), own);
+  const problem = problemOf(item, rows, shapeOf(shapes, item.shape), own, readBack);
   return problem ? { rows, problem } : null;
 }
 
-export function printedAnswerChecker(pages: readonly PageModel[], shapes: ShapeLibrary, regions = regionsByItem(pages)) {
+export function printedAnswerChecker(pages: readonly PageModel[], shapes: ShapeLibrary, regions = regionsByItem(pages), readBack: ReadBack = sourceSpelling) {
   const templates = new Map(pages.map(page => [page.id, page.template]));
-  return (item: BookItem) => printedAnswerProblem(item, regions.get(item.id) ?? [], shapes, templates.get(pageIdOf(item)));
+  return (item: BookItem) => printedAnswerProblem(item, regions.get(item.id) ?? [], shapes, templates.get(pageIdOf(item)), readBack);
 }
 
-export function checkPrintedAnswers(pages: readonly PageModel[], items: readonly BookItem[], shapes: ShapeLibrary): string[] {
-  const check = printedAnswerChecker(pages, shapes);
+export function checkPrintedAnswers(pages: readonly PageModel[], items: readonly BookItem[], shapes: ShapeLibrary, readBack: ReadBack = sourceSpelling): string[] {
+  const check = printedAnswerChecker(pages, shapes, undefined, readBack);
   return items.flatMap((item) => {
     const found = check(item);
     return found ? [`${placeOf(item)} (${found.rows.join(" ")}): ${found.problem}.`] : [];

@@ -238,7 +238,7 @@ describe("an answer of a quantity, with its unit", () => {
     ["no unit", quantity("24"), /the part "answer" of the kind "quantity" has no unit/],
     ["an empty unit", quantity("24", ""), /the part "answer" has the unit "", which cannot be printed/],
     ["a unit with a space at an end", quantity("24", "cm "), /the unit "cm ", which cannot be printed/],
-    ["a unit that the fonts cannot print", quantity("24", "cm²"), /the unit "cm²", which cannot be printed/],
+    ["a unit that the fonts cannot print", quantity("24", "cm☂"), /the unit "cm☂", which cannot be printed/],
     ["a unit that is no text", quantity("24", 3), /the unit 3, which cannot be printed/],
     ["a value that is no whole number", quantity("2.5", "cm"), /has the value "2\.5", which is no whole-number/],
     ["a value with a zero in front", quantity("07", "cm"), /has the value "07", which is no whole-number/],

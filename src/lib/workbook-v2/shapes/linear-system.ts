@@ -1,16 +1,16 @@
 import { answerLine, SYSTEM_VARIABLE_PAIRS, type Answer, type FieldsFace } from "../contract";
-import { add, divide, fraction, lcm, multiply, simplestText, subtract, type Fraction } from "./fraction";
+import { add, fraction, gcd, lcm, multiply, type Fraction } from "./fraction";
 import { printedThreeEquations } from "./printed-three-equations";
 import { isRecord, type Shape } from "./shape";
 import { smallSpace } from "./small-space";
 import { difference, readLinearForm } from "./two-variable-form";
 import { twoVariableSystem } from "./two-variable-system";
 
-const VARIABLES = ["x", "y", "z", "w"];
+import { comparableTripleSteps, eliminate, fractionalTripleSteps, isolatedPairSteps, rowText, signed, systemKey as key, SYSTEM_VARIABLES as VARIABLES } from "./linear-system-lessons";
 const WHOLE = /^-?(?:0|[1-9]\d{0,3})$/;
 const ELIMINATE_Z_START = "(2 - 1): (";
 
-const GUIDES = ["subtract-y", "subtract-y-check", "eliminate-z", "multiply-y", "clear-fractions", "substitute-y", "four-total", "compare-triples", "adjust-triple"] as const;
+const GUIDES = ["subtract-y", "subtract-y-check", "eliminate-z", "multiply-y", "clear-fractions", "substitute-y", "substitution", "compare-methods", "four-total", "four-compare", "compare-triples", "adjust-triple", "adjust-triple-both"] as const;
 type Guide = (typeof GUIDES)[number];
 const GUIDE_PREFIX: Record<Exclude<Guide, "subtract-y-check">, string> = {
   "subtract-y": "Subtract: ",
@@ -18,19 +18,17 @@ const GUIDE_PREFIX: Record<Exclude<Guide, "subtract-y-check">, string> = {
   "multiply-y": "Multiply equation (2) by ",
   "clear-fractions": "First equation: multiply by ",
   "substitute-y": "Replace y: ",
+  substitution: "Solve by substitution.",
+  "compare-methods": "Solve both ways and compare.",
   "four-total": "Add all four: 3(x+y+z+w) = ",
+  "four-compare": "Add the equations and compare with subtraction.",
   "compare-triples": "Compare (1): ",
   "adjust-triple": "Change equation (1): ",
+  "adjust-triple-both": "Then change equation (1): ",
 };
 const printedGuide = (line: string) => GUIDES.find(guide => guide !== "subtract-y-check" && line.startsWith(GUIDE_PREFIX[guide]));
 interface Question { equations: string[]; guide?: Guide }
 interface Limits { systems: string[][]; guide?: Guide }
-
-const signed = (value: Fraction) => (value.top < 0 ? "-" : "") +
-  simplestText({ ...value, top: Math.abs(value.top) });
-const key = (values: readonly Fraction[], variables = VARIABLES): Answer => ({
-  parts: values.map((value, i) => ({ name: variables[i], kind: "fraction", value: signed(value) })),
-});
 
 function variablesOf(equations: readonly string[]): string[] {
   const conventional = VARIABLES.slice(0, equations.length);
@@ -94,12 +92,23 @@ function equationsOf(equations: readonly string[]): number[][] | null {
   return wholeEquations(equations, variables) ?? expandedEquations(equations, variables);
 }
 
+const isAdjustment = (guide?: Guide): guide is "adjust-triple" | "adjust-triple-both" =>
+  guide === "adjust-triple" || guide === "adjust-triple-both";
+
+const comparisonLabels = (variables: readonly string[]) => [
+  ...variables.map(name => ({ label: "A " + name + "=", blank: "before-" + name })),
+  ...variables.map(name => ({ label: "B " + name + "=", blank: "after-" + name })),
+];
+const comparisonAnswer = (before: Answer, after: Answer): Answer => ({ parts: [
+  ...before.parts.map(part => ({ ...part, name: "before-" + part.name })),
+  ...after.parts.map(part => ({ ...part, name: "after-" + part.name })),
+] });
+
 function changedRows(rows: number[][], guide?: Guide): number[][] {
-  if (guide !== "adjust-triple") return rows;
+  if (!isAdjustment(guide)) return rows;
   const [first, ...rest] = rows;
   return [[first[0] + 1, ...first.slice(1)], ...rest];
 }
-
 const scaledTriple = (rows: number[][]) => rows.map((row, i) => row.map(value => fraction(value * (i + 2), 1)));
 
 function guideLines(equations: readonly string[], guide: Guide): string[][] | null {
@@ -126,16 +135,21 @@ function guideLines(equations: readonly string[], guide: Guide): string[][] | nu
     const second = /^(-?(?:[1-9][0-9]?)?x)([+-](?:[1-9][0-9]?)?)y=(-?\d+)$/.exec(equations[1]);
     return second ? [[`${GUIDE_PREFIX[guide]}${second[1]}${second[2]}(`, `) = ${second[3]}`]] : null;
   }
-  if (guide === "four-total") {
+  if (guide === "substitution" || guide === "compare-methods") {
+    const pair = rows?.length === 2 || twoVariableQuestion(equations);
+    return pair ? [[GUIDE_PREFIX[guide]]] : null;
+  }
+  if (guide === "four-total" || guide === "four-compare") {
     if (rows?.length !== 4) return null;
     const coefficients = rows.map(row => row.slice(0, 4));
-    return coefficients.every(row => row.filter(value => value === 1).length === 3 && row.includes(0)) &&
-      new Set(coefficients.map(row => row.indexOf(0))).size === 4 && rows.reduce((sum, row) => sum + row[4], 0) % 3 === 0 ? [[GUIDE_PREFIX[guide], ""]] : null;
+    if (!coefficients.every(row => row.filter(value => value === 1).length === 3 && row.includes(0)) ||
+        new Set(coefficients.map(row => row.indexOf(0))).size !== 4 || rows.reduce((sum, row) => sum + row[4], 0) % 3 !== 0) return null;
+    return guide === "four-total" ? [[GUIDE_PREFIX[guide], ""]] : [[GUIDE_PREFIX[guide]]];
   }
   if (guide === "compare-triples") {
     return rows?.length === 3 ? scaledTriple(rows).map((row, i) => [`Compare (${i + 1}): ${rowText(row)}`]) : null;
   }
-  if (guide === "adjust-triple") {
+  if (isAdjustment(guide)) {
     if (rows?.length !== 3 || !rows[0][0]) return null;
     const [first] = changedRows(rows, guide);
     return [[GUIDE_PREFIX[guide] + rowText(first.map(value => fraction(value, 1)))]];
@@ -153,41 +167,6 @@ function guideLines(equations: readonly string[], guide: Guide): string[][] | nu
   const subtraction = ["Subtract: ", "x = ", ""];
   if (guide === "subtract-y") return [subtraction];
   return [subtraction, [`Substitute: ${match[1]}(`, `)${match[2]}`], ["Check: ", " = ", " and ", " = ", ""]];
-}
-
-function rowText(row: readonly Fraction[], variables = VARIABLES): string {
-  const terms = row.slice(0, -1).flatMap((value, i) => {
-    if (!value.top) return [];
-    const magnitude = Math.abs(value.top) === value.bottom ? "" :
-      value.bottom === 1 ? String(Math.abs(value.top)) : `(${Math.abs(value.top)}/${value.bottom})`;
-    return [(value.top < 0 ? "-" : "+") + magnitude + variables[i]];
-  });
-  return `${terms.join("").replace(/^\+/, "")}=${signed(row[row.length - 1])}`;
-}
-
-function eliminate(matrix: readonly number[][], variables = VARIABLES) {
-  const size = matrix.length;
-  const rows = matrix.map(row => row.map(value => fraction(value, 1)));
-  const steps: string[] = [];
-  for (let column = 0; column < size; column++) {
-    const pivot = rows.findIndex((row, i) => i >= column && row[column].top !== 0);
-    if (pivot < 0) return null;
-    [rows[column], rows[pivot]] = [rows[pivot], rows[column]];
-    for (let i = column + 1; i < size; i++) {
-      if (!rows[i][column].top) continue;
-      const multiple = divide(rows[i][column], rows[column][column]);
-      rows[i] = rows[i].map((value, j) => subtract(value, multiply(multiple, rows[column][j])));
-      steps.push(`Eliminate ${variables[column]}: ${rowText(rows[i], variables)}`);
-    }
-  }
-  const values: Fraction[] = Array.from({ length: size }, () => fraction(0, 1));
-  for (let i = size - 1; i >= 0; i--) {
-    const row = rows[i];
-    const used = row.slice(i + 1, size).reduce((sum, coefficient, j) => add(sum, multiply(coefficient, values[i + j + 1])), fraction(0, 1));
-    values[i] = divide(subtract(row[size], used), row[i]);
-    steps.push(`Substitute: ${variables[i]} = ${signed(values[i])}`);
-  }
-  return { answer: key(values, variables), steps };
 }
 
 function withinArithmetic(rows: number[][]): boolean {
@@ -233,7 +212,9 @@ function readPrinted(rows: readonly string[]) {
     if (!expected || expected.map(line => line.join("")).join("\n") !== lines.slice(guideAt).join("\n").replace(/[−–]/g, "-")) return null;
   }
   const variables = variablesOf(equations);
-  const expectedLabels = variables.map(name => `${name}=□`).join("");
+  const labels = guide === "adjust-triple-both" ? comparisonLabels(variables).map(row => row.label)
+    : variables.map(name => name + "=");
+  const expectedLabels = labels.map(label => label + "□").join("");
   if (rows.slice(lines.length).join("") !== expectedLabels) return null;
   const matrix = wholeEquations(equations, variables) ?? printedThreeEquations(equations);
   if (!matrix) {
@@ -241,13 +222,135 @@ function readPrinted(rows: readonly string[]) {
     const pair = system ? twoVariableSystem.solveAgain([`${system}:□`]) : null;
     return pair ? { question: { equations, ...(guide && { guide }) }, answer: labelledPair(pair.answer) } : null;
   }
-  if (guide === "adjust-triple" && determinant(matrix.map(row => row.slice(0, -1))) === 0) return null;
-  const scored = changedRows(matrix, guide);
-  const divisor = determinant(scored.map(row => row.slice(0, -1)));
-  if (!divisor) return null;
-  const values = scored.map((_, column) => fraction(determinant(scored.map(row =>
-    row.slice(0, -1).map((value, i) => i === column ? row[row.length - 1] : value))), divisor));
-  return { question: { equations, ...(guide && { guide }) }, answer: key(values, variables) };
+  const read = (system: number[][]): Answer | null => {
+    const divisor = determinant(system.map(row => row.slice(0, -1)));
+    if (!divisor) return null;
+    const values = system.map((_, column) => fraction(determinant(system.map(row =>
+      row.slice(0, -1).map((value, i) => i === column ? row[row.length - 1] : value))), divisor));
+    return key(values, variables);
+  };
+  const after = read(changedRows(matrix, guide));
+  const before = isAdjustment(guide) ? read(matrix) : null;
+  if (!after || (isAdjustment(guide) && !before)) return null;
+  const answer = guide === "adjust-triple-both" && before ? comparisonAnswer(before, after) : after;
+  return { question: { equations, ...(guide && { guide }) }, answer };
+}
+
+function twoRowSteps(rows: number[][], variables: string[], solution: Answer): string[] {
+  const [first, second] = rows;
+  const multipliers = variables.map((_, i) => {
+    const common = gcd(first[i], second[i]);
+    return [Math.abs(second[i]) / common, Math.abs(first[i]) / common];
+  });
+  const cost = (pair: number[]) => pair[0] + pair[1];
+  const column = cost(multipliers[0]) < cost(multipliers[1]) ? 0 : 1;
+  const [a, b] = multipliers[column];
+  const sign = Math.sign(first[column]) === Math.sign(second[column]) ? -1 : 1;
+  const scaledText = (row: number[], multiple: number) =>
+    rowText(row.map(value => fraction(multiple * value, 1)), variables);
+  const instructions = [
+    ...(a > 1 ? [`Multiply (1) by ${a}: ${scaledText(first, a)}`] : []),
+    ...(b > 1 ? [`Multiply (2) by ${b}: ${scaledText(second, b)}`] : []),
+  ];
+  const reduced = first.map((value, i) => fraction(a * value + sign * b * second[i], 1));
+  const other = solution.parts[1 - column];
+  const removed = solution.parts[column];
+  const equation = rowText(reduced, variables);
+  const solved = `${other.name} = ${other.value}`;
+  const reduction = equation === solved.replaceAll(" ", "") ? solved : `${equation}, so ${solved}`;
+  return [
+    ...instructions,
+    `${sign === 1 ? "Add" : "Subtract"}: ${reduction}`,
+    `Substitute ${other.name} = ${other.value} into (1) to get ${removed.name} = ${removed.value}.`,
+  ];
+}
+
+function normalizedPair(equations: string[]) {
+  const rows: number[][] = [];
+  const steps: string[] = [];
+  for (const [index, equation] of equations.entries()) {
+    const [left, right] = equation.split("=").map(readLinearForm);
+    if (!left || !right) return null;
+    const values = [difference(left.x, right.x), difference(left.y, right.y), difference(right.constant, left.constant)];
+    const written = [
+      ...[...equation.matchAll(/\/(\d+)/g)].map(([, denominator]) => Number(denominator)),
+      ...[...equation.matchAll(/\.(\d+)/g)].map(([, decimals]) => 10 ** decimals.length),
+    ];
+    const multiple = [...written, ...values.map(value => value.bottom)].reduce(lcm, 1);
+    const row = values.map(value => multiply(value, fraction(multiple, 1)));
+    if (row.some(value => value.bottom !== 1)) return null;
+    rows.push(row.map(value => value.top));
+    const label = multiple > 1 ? `Multiply (${index + 1}) by ${multiple} and collect`
+      : equation.includes("(") ? `Expand and collect (${index + 1})` : `Collect (${index + 1})`;
+    const normal = rowText(row, ["x", "y"]);
+    if (normal !== equation) steps.push(`${label}: ${normal}`);
+  }
+  return { rows, steps };
+}
+
+function substitutionSteps(equations: string[], rows: number[][], solution: Answer, compare = false) {
+  const isolated = equations.findIndex(equation => /^[xy]=/.test(equation));
+  const row = isolated === -1 ? rows.findIndex(coefficients => coefficients.slice(0, 2).some(value => Math.abs(value) === 1)) : isolated;
+  const first = row < 0 ? 0 : row;
+  const [a, b, total] = rows[first];
+  const column = isolated !== -1 ? Number(equations[isolated][0] === "y") :
+    a !== 0 && (b === 0 || Math.abs(a) <= Math.abs(b)) ? 0 : 1;
+  const coefficient = column === 0 ? a : b;
+  const other = column === 0 ? b : a;
+  const variable = solution.parts[column].name;
+  const unknown = solution.parts[1 - column].name;
+  const express = fraction(-other, coefficient), constant = fraction(total, coefficient);
+  const term = express.top ? rowText([express, fraction(0, 1)], [unknown]).split("=")[0] : "";
+  const scalar = constant.top || !term ? (term && constant.top > 0 ? "+" : "") + signed(constant) : "";
+  const rewrite = isolated !== -1 ? equations[isolated].slice(2) : term + scalar;
+  const target = equations[1 - first];
+  const [left, right] = target.split("=").map(text => text.replaceAll(variable, `(${rewrite})`));
+  const showProducts = (text: string) => text.replace(/(\d)\(/g, "$1×(");
+  const value = solution.parts[1 - column].value;
+  const original = `${showProducts(left)}=${showProducts(right)}`;
+  if (isolated === -1) return [
+    `Isolate ${variable} in (${first + 1}): ${variable}=${rewrite}`,
+    `Substitute in (${2 - first}): ${original}, so ${unknown} = ${value}`,
+  ];
+  const [u, v] = rows[1 - first];
+  const multiplier = column === 0 ? u : v;
+  const leading = column === 0 ? v : u;
+  const factor = fraction(multiplier * express.top, express.bottom);
+  const rest = fraction(multiplier * constant.top, constant.bottom);
+  const terms = [fraction(leading, 1), factor].map(coef => rowText([coef, fraction(0, 1)], [unknown]).split("=")[0]);
+  const expanded = terms[0] + (rest.top < 0 ? " - " : " + ") + signed(fraction(Math.abs(rest.top), rest.bottom)) +
+    (factor.top < 0 ? " - " + terms[1].slice(1) : " + " + terms[1]);
+  const combined = fraction(leading * factor.bottom + factor.top, factor.bottom);
+  const balance = fraction(rows[1 - first][2] * rest.bottom - rest.top, rest.bottom);
+  const collected = rowText([combined, balance], [unknown]);
+  if (compare) return [
+    `Substitute (${first + 1}) into (${2 - first}): ${original}, so ${collected} and ${unknown} = ${value}.`,
+  ];
+  return [
+    `Substitute (${first + 1}) into (${2 - first}): ${original}.`,
+    `Expand: ${expanded} = ${rows[1 - first][2]}, so ${collected} and ${unknown} = ${value}.`,
+    `Put ${unknown} = ${value} into (${first + 1}): ${variable} = ${solution.parts[column].value}.`,
+  ];
+}
+
+function workedPairSteps(equations: string[], guide: Guide | undefined, answer: Answer): string[] | null {
+  try {
+    const ordinary = wholeEquations(equations, ["x", "y"]);
+    const normalized = ordinary ? { rows: ordinary, steps: [] } : normalizedPair(equations);
+    if (!normalized) return null;
+    const { rows, steps } = normalized;
+    const elimination = rows.every(row => row[0] && row[1]) ? twoRowSteps(rows, ["x", "y"], answer) : eliminate(rows)?.steps;
+    if (!elimination) return null;
+    if (guide === "substitute-y" || guide === "substitution") return substitutionSteps(equations, rows, answer);
+    if (guide === "compare-methods") {
+      const operations = elimination.slice(0, -1).join(". ");
+      return [...substitutionSteps(equations, rows, answer, true), ...steps, operations, "Both methods give the same values."];
+    }
+    return [...steps, ...elimination];
+  } catch (error) {
+    if (error instanceof Error && error.message.startsWith("the fraction arithmetic left the safe whole numbers")) return null;
+    throw error;
+  }
 }
 
 function required({ equations, guide }: Question) {
@@ -271,21 +374,25 @@ function required({ equations, guide }: Question) {
     const comparison = scaledTriple(rows).map((row, i) => `Multiply (${i + 1}) by ${i + 2}: ${rowText(row)}`);
     return { ...work, steps: [...comparison, "Both groups give the same values.", ...work.steps] };
   }
-  if (guide === "adjust-triple") {
+  if (isAdjustment(guide)) {
     const before = eliminate(rows, variables)!;
     const earlier = before.answer.parts.map(part => `${part.name} = ${part.value}`).join(", ");
-    return { ...work, steps: [`First solve the original equations: ${earlier}`, guideLines(equations, guide)![0][0], ...work.steps] };
+    return { ...work, ...(guide === "adjust-triple-both" && { answer: comparisonAnswer(before.answer, work.answer) }),
+      steps: [`First solve the original equations: ${earlier}`, guideLines(equations, guide)![0][0], ...work.steps] };
   }
   if (guide === "multiply-y") {
     const [first, second] = rows;
     const factor = first[1] / second[1];
     const scaled = second.map(value => fraction(factor * value, 1));
     const reduced = first.map((value, i) => fraction(value - factor * second[i], 1));
-    return { ...work, steps: [`Multiply (2) by ${factor}: ${rowText(scaled)}`, `Subtract: ${rowText(reduced)}`, ...work.steps.slice(-2)] };
+    const [x, y] = work.answer.parts;
+    return { ...work, steps: [`Multiply (2) by ${factor}: ${rowText(scaled)}`,
+      `Subtract: ${rowText(reduced)}, so x = ${x.value}`,
+      `Substitute x = ${x.value} into (1) to get y = ${y.value}.`] };
   }
-  if (guide === "four-total") {
+  if (guide === "four-total" || guide === "four-compare") {
     const total = rows.reduce((sum, row) => sum + row[4], 0) / 3;
-    const steps = [`Add all four: 3(x+y+z+w) = ${3*total}`, `The total is ${total}.`];
+    const steps = [`Each letter occurs three times: 3(x+y+z+w) = ${3*total}.`, `Divide by 3: x+y+z+w = ${total}.`];
     rows.forEach(row => steps.push(`${VARIABLES[row.indexOf(0)]} = ${total} - ${row[4]}`));
     return { ...work, steps };
   }
@@ -297,6 +404,7 @@ function required({ equations, guide }: Question) {
     const [x, y, z] = work.answer.parts;
     return { ...work, steps: [...steps, `Solve: x = ${x.value}, y = ${y.value}. Substitute: z = ${z.value}.`] };
   }
+  if (guide === "substitution" || guide === "compare-methods") return work;
   if (guide) {
     const [first, second] = rows;
     const [x, y] = work.answer.parts;
@@ -313,9 +421,116 @@ function required({ equations, guide }: Question) {
 
 const answer = (question: Question) => required(question).answer;
 
+function workedTripleSteps(equations: string[], answer: Answer): string[] | null {
+  const rows = equationsOf(equations);
+  if (!rows || rows.length !== 3) return null;
+  const stated = equations.findIndex(equation => /^[xyz]=/.test(equation));
+  if (stated !== -1) {
+    const [name, expression] = equations[stated].split("=");
+    if (!expression.includes(name)) {
+      const otherEquations = equations.flatMap((equation, index) => {
+        if (index === stated) return [];
+        const prefix = equation.includes(name) ? `Substitute in (${index + 1})` : `Keep (${index + 1})`;
+        const changed = equation.replaceAll(name, `(${expression})`);
+        const expanded = changed === equation ? null : expandedEquation(changed, VARIABLES.slice(0, 3));
+        const simplified = expanded ? `, giving ${rowText(expanded.map(value => fraction(value, 1)))}` : "";
+        return [`${prefix}: ${changed.replace(/(\d)\(/g, "$1×(")}${simplified}`];
+      });
+      const otherValues = answer.parts.filter(part => part.name !== name);
+      const values = otherValues.map(part => `${part.name} = ${part.value}`).join(", ");
+      const found = answer.parts.find(part => part.name === name)!;
+      return [...otherEquations, `Solve: ${values}. Substitute: ${name} = ${found.value}.`];
+    }
+  }
+  const options = VARIABLES.slice(0, 3).map((variable, column) => {
+    const magnitudes = rows.map(row => Math.abs(row[column]));
+    const present = magnitudes.filter(Boolean);
+    const multiple = present.reduce(lcm, 1);
+    return { variable, column, factors: magnitudes.map(value => value ? multiple / value : 1),
+      cost: present.length };
+  }).filter(option => option.cost >= 2);
+  const edits = (option: typeof options[number]) => option.factors.filter(factor => factor > 1).length;
+  options.sort((a, b) => a.cost - b.cost || edits(a) - edits(b) ||
+    Math.max(...a.factors) - Math.max(...b.factors));
+  const nominated = options[0];
+  if (!nominated) return null;
+  const { variable, column, factors } = nominated;
+  const asText = (row: number[]) => rowText(row.map(value => fraction(value, 1)), VARIABLES.slice(0, 3));
+  const scaled = rows.map((row, i) => row.map(value => value * factors[i]));
+  if (scaled.some(row => row.some(value => !Number.isSafeInteger(value) || Math.abs(value) > Number.MAX_SAFE_INTEGER / 2))) return null;
+  const collected = equations.flatMap((equation, i) =>
+    equation !== asText(rows[i]) ? [`Collect (${i + 1}): ${asText(rows[i])}`] : []);
+  const multiplied = scaled.flatMap((row, i) =>
+    factors[i] > 1 ? [`Multiply (${i + 1}) by ${factors[i]}: ${asText(row)}`] : []);
+  const pivot = scaled.findIndex(row => row[column] !== 0);
+  const reduced = scaled.flatMap((row, i) => {
+    if (i === pivot) return [];
+    if (row[column] === 0) return [`Keep (${i + 1}): ${asText(row)}`];
+    const sign = row[column] === scaled[pivot][column] ? -1 : 1;
+    const result = row.map((value, j) => value + sign * scaled[pivot][j]);
+    const operation = sign > 0 ? `Add (${i + 1}) and (${pivot + 1})` : `Subtract (${pivot + 1}) from (${i + 1})`;
+    return [`${operation}: ${asText(result)}`];
+  });
+  const remaining = answer.parts.filter(part => part.name !== variable);
+  const found = answer.parts[column];
+  const values = remaining.map(part => `${part.name} = ${part.value}`).join(", ");
+  const matchedAcrossAllThree = options.filter(option => option.cost === 3 && edits(option) === 0);
+  const choice = matchedAcrossAllThree.length === 1 && matchedAcrossAllThree[0] === nominated
+    ? [`Choose ${variable} because its coefficients have equal magnitude.`] : [];
+  const preparation = [...(collected.length ? [collected.join(". ")] : []), ...choice, ...multiplied];
+  return [...preparation, ...reduced, `Solve: ${values}. Substitute: ${found.name} = ${found.value}.`];
+}
+
+function fourWayComparison(equations: string[], answer: Answer): string[] | null {
+  const rows = wholeEquations(equations, VARIABLES);
+  if (!rows || rows.length !== 4) return null;
+  const base = rows.find(row => row[0] === 0)!;
+  const baseNumber = rows.indexOf(base) + 1;
+  const ordered = VARIABLES.slice(1).map(name => rows.find(row => row[VARIABLES.indexOf(name)] === 0)!);
+  const total = rows.reduce((sum, row) => sum + row[4], 0) / 3;
+  const offsets = ordered.map(row => base[4] - row[4]);
+  const shifts = offsets.map((offset, index) => `${VARIABLES[index + 1]} = x ${offset < 0 ? "-" : "+"} ${Math.abs(offset)}`);
+  const sum = offsets.reduce((value, offset) => value + offset, 0);
+  return [
+    `Add all four: 3(x+y+z+w) = ${total * 3}, so the total is ${total}.`,
+    `Subtract equation (${baseNumber}) from the total: x = ${total} - (${base[4]}) = ${answer.parts[0].value}.`,
+    `Subtract each of the other equations from (${baseNumber}): ${shifts.join(", ")}.`,
+    `Substitute in (${baseNumber}): 3x ${sum < 0 ? "-" : "+"} ${Math.abs(sum)} = ${base[4]}, so x = ${answer.parts[0].value}.`,
+    "Both methods give the same values.",
+  ];
+}
+
+export function workedLinearSystemSteps(question: Question) {
+  const work = required(question);
+  const { equations, guide } = question;
+  const variables = variablesOf(equations);
+  const explicitPairMethod = guide === "clear-fractions" || guide === "substitute-y" ||
+    guide === "substitution" || guide === "compare-methods";
+  let revised: string[] | null = null;
+  if (equations.length === 2 && (!guide || explicitPairMethod)) {
+    const whole = wholeEquations(equations, variables);
+    if (!guide && whole?.every(row => row[0] && row[1])) {
+      revised = twoRowSteps(whole, variables, work.answer);
+    } else if (variables.join("") === "xy" && (!whole || explicitPairMethod)) {
+      revised = workedPairSteps(equations, guide, work.answer);
+    }
+  }
+  if (equations.length === 3) {
+    const rows = wholeEquations(equations, variables);
+    if (guide === "compare-triples" && rows) revised = comparableTripleSteps(rows, work.answer);
+    if (!guide) revised = (rows && fractionalTripleSteps(rows, work.answer)) ?? workedTripleSteps(equations, work.answer);
+  }
+  if (guide === "four-compare") revised = fourWayComparison(equations, work.answer);
+  if (guide === "substitution" && revised && equations[0].startsWith("y=")) {
+    const rows = wholeEquations(equations, variables);
+    if (rows) revised = isolatedPairSteps(rows, equations[0].slice(2), work.answer);
+  }
+  return [...(revised ?? work.steps), answerLine(work.answer)].map(text => ({ text, marks: [] }));
+}
+
 export const linearSystem: Shape<Limits, Question> = {
   id: "system.linear",
-  version: 1,
+  version: 2,
   answerKind: "fraction",
   readLimits(raw) {
     if (!isRecord(raw)) return { ok: false, problem: "systems must be supplied in an object" };
@@ -337,7 +552,7 @@ export const linearSystem: Shape<Limits, Question> = {
       const rows = equationsOf(entry);
       const id = [...entry].sort().join(";");
       const uniqueSolution = rows ? withinArithmetic(rows) : twoVariableQuestion(entry);
-      if (seen.has(id) || !uniqueSolution || (rows && guide === "adjust-triple" && !withinArithmetic(changedRows(rows, guide)))) {
+      if (seen.has(id) || !uniqueSolution || (rows && isAdjustment(guide) && !withinArithmetic(changedRows(rows, guide)))) {
         return { ok: false, problem: "systems must contain distinct groups of two to four linear equations with exactly one solution" };
       }
       if (guide && !guideLines(entry, guide)) return { ok: false, problem: "the guide needs equations with matching terms in the variable being removed" };
@@ -357,9 +572,14 @@ export const linearSystem: Shape<Limits, Question> = {
   answer,
   face({ equations, guide }): FieldsFace {
     const systemGuide = guide && guideLines(equations, guide);
-    return { kind: "fields", prompt: equations.join(";"), rows: variablesOf(equations).map(name => ({ label: `${name}=`, blank: name })), ...(systemGuide && { systemGuide }) };
+    const variables = variablesOf(equations);
+    const comparison = guide === "adjust-triple-both";
+    const rows = comparison ? comparisonLabels(variables) : variables.map(name => ({ label: name + "=", blank: name }));
+    return { kind: "fields", prompt: equations.join(";"), rows, ...(systemGuide && { systemGuide }),
+      ...(comparison && { systemComparison: true }) };
   },
   solveAgain: readPrinted,
+  workedSteps: workedLinearSystemSteps,
   steps(question) {
     const work = required(question);
     return [...work.steps, answerLine(work.answer)].map(text => ({ text, marks: [] }));

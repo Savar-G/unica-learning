@@ -27,7 +27,7 @@ export interface TokenCell { text: Rect | null; area: AnswerArea | null; align?:
 
 export interface TokenPlace extends PlaceFrame {
   forms: TokenCell[][]; from: "first" | "last"; rule: Rect | null; work?: Rect; linearWork?: true | "expression";
-  longPrompt?: TokenPlace; linkedFact?: TokenPlace; columnVariant?: ColumnPlace; fixedMathCells?: true; leftAnchored?: true; run?: true | "book" | "book-work";
+  compactReview?: { answer: Rect; work: Rect }; fullAdvanceClearance?: true; longPrompt?: TokenPlace; linkedFact?: TokenPlace; columnVariant?: ColumnPlace; fixedMathCells?: true; leftAnchored?: true; run?: true | "book" | "book-work";
 }
 export interface GraphPlace extends TokenPlace { graph: Rect }
 

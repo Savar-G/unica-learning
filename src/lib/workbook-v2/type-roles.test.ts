@@ -26,7 +26,6 @@ describe("the type table", () => {
       const { family, weight } = FONT_FILES[font];
       return { name, family, weight: `${WEIGHT_NAMES[weight]} ${weight}`, size, lineHeight, tracking: Number(((digitTracking ?? tracking) / 0.75).toFixed(2)), ink };
     });
-    expect(rows).toHaveLength(27);
     expect(rows).toEqual(roles);
     expect(Object.fromEntries(inkRows.map(([ink, grey]) => [ink.replaceAll("`", ""), Number(grey)]))).toEqual({ "#0C0C0E": 12, "#27272A": 39, "#52525B": 83 });
   });

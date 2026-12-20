@@ -1,4 +1,5 @@
-import { isBookMathLine, isMixedBookDivision, isWorkingMath, MIXED_REWRITE_TEMPLATE } from "../contract";
+import { printedMathPages } from "./printed-maths";
+import { FULL_WIDTH_WIDE_ANSWER, isBookMathLine, isMixedBookDivision, isWorkingMath, isWorkedPolynomial, MIXED_REWRITE_TEMPLATE } from "../contract";
 import { isBookFractionTemplate, LEVEL_FIVE_DENSE_GUIDED_EXAMPLE, LEVEL_FIVE_FRACTIONS, LEVEL_FIVE_GUIDED_EXAMPLE } from "./guided-fraction";
 import { isRationalStoryTemplate } from "./rational-story-place";
 import { BOOK_FRACTION_STORY_TEMPLATE, BOOK_STORY_TEMPLATE } from "./story-place";
@@ -6,10 +7,14 @@ import { fitDrawnDayHeadings } from "./fit-day-heading";
 import { fitStoryRows } from "./fit-story-rows";
 import { BRACKET_SIGN, DIVISION_REVIEW, PRINT_RULES, type DrawnText, type PageModel, type Rect, type Region } from "../contract";
 import { bottom } from "../checks/rects";
+import { inlineQuestionMarks } from "../checks/compact-answer-gaps";
 import { placeTexts, type PlacedTexts } from "../checks/texts";
 import { RenderError, type Renderer } from "../renderer";
 import { ROWS_BOTTOM } from "./beside-frame";
 import { isStackedRewriteFront, STACKED_REWRITE_LAST_BOX_BOTTOM } from "./fraction-rewrite-place";
+import { PRINTED_ROLES } from "../type-roles";
+import { WORKSHEET_MATH_GAP } from "./worksheet-math-ink";
+import { shiftInlineAnswerColumn } from "./expression-places";
 
 export const ROW_FIT = {
   headerGap: 8.5,
@@ -69,9 +74,10 @@ const extent = (spans: readonly Span[]): Span => ({
 });
 const paintedText = ({ start, natural }: DrawnText): Span => ({ top: start.y - natural.above, bottom: start.y + natural.below });
 
-function paintedRegions(placed: PlacedTexts): ReadonlyMap<Region, Span[]> {
+function paintedRegions(placed: PlacedTexts, models?: ReadonlyMap<string, Region>): ReadonlyMap<Region, Span[]> {
   const ink = new Map<Region, Span[]>();
-  const add = (region: Region, drawn: DrawnText) => {
+  const add = (inkRegion: Region, drawn: DrawnText) => {
+    const region = models?.get(inkRegion.id) ?? inkRegion;
     const list = ink.get(region) ?? [];
     list.push(paintedText(drawn));
     ink.set(region, list);
@@ -104,7 +110,8 @@ function measureRows(page: PageModel, printed: ReadonlyMap<Region, Span[]>): Mea
     items.push(group);
     byRow.set(slot.rect.y, items);
   }
-  const isBracket = (region: Region) => region.role === "question" && region.ink.some((ink) => ink.kind === "text" && ink.text === BRACKET_SIGN);
+  const isBracket = (region: Region) => !isWorkedPolynomial(page.template) &&
+    region.role === "question" && region.ink.some((ink) => ink.kind === "text" && ink.text === BRACKET_SIGN);
   const mixed = [...byItem.values()].some((parts) => parts.some(isBracket)) && [...byItem.values()].some((parts) => !parts.some(isBracket));
   return [...byRow.entries()].sort(([a], [b]) => a - b).map(([, groups]) => {
     const parts = groups.flat().filter((part) => part.role !== "slot");
@@ -178,7 +185,7 @@ function rowPlan(
     page.template === "fraction-rewrite-singles-2x6";
   const finalOutline = referenceBrackets ? 605.4 : isMixedBookDivision(page.template) ? 553.127 : compactRewrites ? STACKED_REWRITE_LAST_BOX_BOTTOM
     : compactRows ? 699.14 : undefined;
-  let last = workingMath ? ROWS_BOTTOM : ROW_FIT.bottom;
+  let last = workingMath || isWorkedPolynomial(page.template) ? ROWS_BOTTOM : ROW_FIT.bottom;
   if (finalOutline !== undefined) {
     const current = Math.max(...answers.map(region => bottom(region.rect)));
     if (!Number.isFinite(current)) return { problem: "the final row needs a writing box" };
@@ -189,11 +196,17 @@ function rowPlan(
 }
 
 function reserveWorkingLines(page: PageModel): PageModel {
-  if (!isWorkingMath(page.template)) return page;
+  const lines = isWorkedPolynomial(page.template) ? 3 : isWorkingMath(page.template) ? 2 : 0;
+  if (lines === 0) return page;
   const work = new Map<string | null, Rect>();
   const reaches = new Map<string | null, Rect>();
+  const stacked = new Set(page.regions.filter(region => region.role === "question" &&
+    region.ink.some(ink => ink.kind === "text" && ink.role === PRINTED_ROLES.stack)).map(region => region.item));
   for (const { role, item, rect } of page.regions) {
-    if (role === "work") work.set(item, { ...rect, h: Math.min(rect.h, 2 * PRINT_RULES.workLine) });
+    if (role === "work") {
+      const height = stacked.has(item) ? PRINT_RULES.stackWork.h : lines * PRINT_RULES.workLine;
+      work.set(item, { ...rect, h: Math.min(rect.h, height) });
+    }
     if (role === "reach") reaches.set(item, rect);
   }
   const regions = page.regions.map((region) => {
@@ -208,17 +221,26 @@ function reserveWorkingLines(page: PageModel): PageModel {
   return { ...page, regions };
 }
 
+function measuringPages(pages: readonly PageModel[]): PageModel[] {
+  return pages.map(page => page.mathStyle === "stix" ? printedMathPages([page])[0] : page);
+}
+
 export async function fitDrawnRows(renderer: Renderer, pages: readonly PageModel[]): Promise<readonly PageModel[]> {
   const originals = pages.filter((page) => page.rowFit);
   if (!originals.length) return pages;
   const prepared = originals.map(reserveWorkingLines);
-  const report = await renderer.report(prepared);
-  let placed = placeTexts(prepared, report.texts);
+  let measured = measuringPages(prepared);
+  const report = await renderer.report(measured);
+  let placed = placeTexts(measured, report.texts);
   if (placed.problems.length) throw new RenderError(placed.problems.join("\n"));
-  const fitted = fitStoryRows(prepared, placed.flows);
-  if (fitted !== prepared) placed = placeTexts(fitted, (await renderer.report(fitted)).texts);
+  const sourcePages = new Map(prepared.map(page => [page.id, page]));
+  const fitted = fitStoryRows(prepared, placed.flows.map(flow => ({ ...flow, page: sourcePages.get(flow.page.id)! })));
+  if (fitted !== prepared) {
+    measured = measuringPages(fitted);
+    placed = placeTexts(measured, (await renderer.report(measured)).texts);
+  }
   if (placed.problems.length) throw new RenderError(placed.problems.join("\n"));
-  const printed = paintedRegions(placed);
+  const printed = paintedRegions(placed, new Map(fitted.flatMap(page => page.regions.map(region => [region.id, region]))));
   const replacement = new Map(fitted.map((page, index) => {
     const plan = rowPlan(page, printed);
     if ("problem" in plan) throw new RenderError(`Page ${page.page}: ${plan.problem}.`);
@@ -254,7 +276,32 @@ export function drawnRowProblems(pages: readonly PageModel[], placed: PlacedText
   });
 }
 
+async function fitInlineAnswerColumns(renderer: Renderer, pages: readonly PageModel[]): Promise<readonly PageModel[]> {
+  const inline = pages.filter(page => page.template === FULL_WIDTH_WIDE_ANSWER && page.fullAdvanceClearance);
+  if (!inline.length) return pages;
+  const measured = measuringPages(inline).map(page => page.mathStyle !== "stix" ? page : {
+    ...page, regions: page.regions.map(region => region.role !== "question" ? region : {
+      ...region, ink: region.ink.map(mark => mark.kind === "flow"
+        ? { ...mark, rect: { ...mark.rect, w: page.size.w - mark.rect.x } }
+        : mark),
+    }),
+  });
+  const report = await renderer.report(measured);
+  const placed = placeTexts(measured, report.texts);
+  if (placed.problems.length) throw new RenderError(placed.problems.join("\n"));
+  const replacements = new Map(inline.map((page, index) => {
+    const { signs, prompts } = inlineQuestionMarks(measured[index], placed);
+    if (!signs.length || signs.some(sign => !prompts.some(prompt => prompt.region === sign.region))) throw new RenderError(`Page ${page.page}: the inline questions could not be measured.`);
+    const widest = Math.max(...prompts.map(({ drawn }) => drawn.start.x + drawn.natural.w));
+    const sign = signs[0];
+    const shift = widest + WORKSHEET_MATH_GAP - sign.drawn.start.x;
+    const regions = page.regions.map(region => shiftInlineAnswerColumn(region, shift));
+    return [page, { ...page, regions }] as const;
+  }));
+  return pages.map(page => replacements.get(page) ?? page);
+}
+
 export async function fitDrawnWorkbookPages(renderer: Renderer, pages: readonly PageModel[]): Promise<readonly PageModel[]> {
   const headings = await fitDrawnDayHeadings(renderer, pages);
-  return fitDrawnRows(renderer, headings);
+  return fitDrawnRows(renderer, await fitInlineAnswerColumns(renderer, headings));
 }

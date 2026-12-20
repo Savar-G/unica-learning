@@ -1,5 +1,5 @@
 import type { Answer } from "../contract";
-import { collectExpression } from "./collect-expression";
+import { collectExpression, collectWorking } from "./collect-expression";
 import { collectedFromPrint, normalizeCollectExpression } from "./collect-expression-read";
 import { expressionFace } from "./fraction";
 import { expressionOf } from "./fraction-read";
@@ -63,6 +63,9 @@ export const collectTerms: Shape<Limits, Question> = {
     if (!/[a-z]/.test(expression)) return null;
     const result = collectedFromPrint(expression);
     return result === null ? null : { question: { expression }, answer: key(result) };
+  },
+  workedSteps({ expression }) {
+    return [...collectWorking(expression), work(expression)].map(text => ({ text, marks: [] }));
   },
   steps({ expression }) {
     const value = work(expression);

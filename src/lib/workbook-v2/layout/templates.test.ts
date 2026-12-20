@@ -1,4 +1,5 @@
 import { mkdtempSync, rmSync } from "node:fs";
+import { printedMathPages } from "./printed-maths";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -13,6 +14,7 @@ import type { Renderer } from "../renderer";
 import { SHAPES } from "../shapes";
 import { fractionAdd } from "../shapes/fraction-add";
 import { fractionAddGuided } from "../shapes/fraction-add-guided";
+import { linearSystem } from "../shapes/linear-system";
 import { mulLine } from "../shapes/mul-line";
 import { formsOf, type Shape } from "../shapes/shape";
 import { inventedBook } from "../testing/sample";
@@ -97,6 +99,10 @@ function candidates(): Candidate[] {
     })) };
     found.push({ shape: "frac.rewrite", shapeVersion: 1, question: {}, face, answer, size: sizeOf(face, answer) });
   });
+  const comparison = { equations: ["2x+2y=-2", "x-y+z=-5", "2y+z=6"], guide: "adjust-triple-both" as const };
+  const comparisonFace = linearSystem.face(comparison), comparisonAnswer = linearSystem.answer(comparison);
+  found.push({ shape: linearSystem.id, shapeVersion: linearSystem.version, question: comparison,
+    face: comparisonFace, answer: comparisonAnswer, size: sizeOf(comparisonFace, comparisonAnswer) });
   return found.sort((a, b) => b.size - a.size);
 }
 
@@ -283,7 +289,7 @@ describe("every template", () => {
       expect(items.filter(item => item.id.startsWith(`${mixedReview?.id}/`)).slice(0, 2).map(item => item.shape))
         .toEqual(["div.check", "div.check"]);
       const fitted = await fitDrawnWorkbookPages(ready, pages);
-      const drawn = await ready.render(fitted);
+      const drawn = await ready.render(printedMathPages(fitted));
       expect(checkLayout({ pages: fitted, items, drawn, wholeBook: false })).toEqual([]);
     }, 120_000);
 
@@ -301,14 +307,14 @@ describe("every template", () => {
       const answers = fitted.regions.filter(region => region.role === "answer");
       expect(answers[0].rect.y).toBeCloseTo(firstTop, 1);
       expect(bottom(answers[answers.length - 1].rect)).toBeCloseTo(lastBottom, 2);
-      expect(checkLayout({ pages: [fitted], items: onPage, drawn: await ready.render([fitted]), wholeBook: false })).toEqual([]);
+      expect(checkLayout({ pages: [fitted], items: onPage, drawn: await ready.render(printedMathPages([fitted])), wholeBook: false })).toEqual([]);
 
       const movedItem = onPage[1].id;
       const move = (rect: Rect): Rect => ({ ...rect, y: rect.y + 2 });
       const shifted = { ...fitted, regions: fitted.regions.map(region => region.item !== movedItem ? region : {
         ...region, rect: move(region.rect), ink: region.ink.map(mark => ({ ...mark, rect: move(mark.rect) })),
       }) };
-      expect(checkLayout({ pages: [shifted], items: onPage, drawn: await ready.render([shifted]), wholeBook: false }))
+      expect(checkLayout({ pages: [shifted], items: onPage, drawn: await ready.render(printedMathPages([shifted])), wholeBook: false }))
         .toContainEqual(expect.objectContaining({ rule: "fit", message: "row 2 misses its measured vertical placement" }));
     }, 30_000);
   });

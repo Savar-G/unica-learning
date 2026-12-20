@@ -7,6 +7,8 @@ import type { BookCheckData, CheckedSheet } from "./book-input";
 import { attemptOf, finder, itemPlaces, NONE, pagePlace, type BookFinding } from "./findings";
 import { rowMembership } from "./membership";
 import { printedAnswerChecker, regionsByItem } from "./printed-answers";
+import { levelEightFacingStoryProblems, levelEightPinProblems } from "./level-eight-print";
+import { excludesFixedSolution } from "../build/items";
 import { repeatFindings } from "./repeat-rule";
 
 const SIDES: readonly Side[] = ["front", "back"];
@@ -62,6 +64,8 @@ export function checkSource(input: BookCheckData): BookFinding[] {
   const has = rowMembership();
   const ofBook = new Map<string, CheckedSheet>(sheets.map((s) => [`${s.sheet.id}/${s.attempt}`, s]));
   const regions = regionsByItem(pages);
+  const repeatChecks = snapshot.level.strictFixedPractice;
+  const exclusions = new Map<string, ReturnType<typeof excludesFixedSolution>>();
 
   for (const item of items) {
     const key = sourceKey(item.sheetId, item.side, item.rowId);
@@ -70,6 +74,14 @@ export function checkSource(input: BookCheckData): BookFinding[] {
     const frozen = rowOf(snapshot.sheets.get(item.sheetId), item.side, item.rowId);
     const own = rowOf(checked?.sheet, item.side, item.rowId) ?? frozen;
     const wanted = hashes.get(key);
+    const pins = checked?.sheet[item.side].fixedQuestions;
+    if (pins) {
+      const pin = pins[item.number - 1];
+      if (!pin || pin.rowId !== item.rowId || canonicalJson(pin.question) !== canonicalJson(item.question) ||
+          canonicalJson(pin.answers) !== canonicalJson(item.answer.parts)) {
+        tell("fixed-question", placeOf(item), `question ${item.number} differs from the fixed question at its place`);
+      }
+    }
     if (!frozen || !own || !wanted) {
       tell("snapshot-item", placeOf(item), `question ${item.number} names the row "${key}", which the snapshot "${snapshot.id}" does not have`);
       continue;
@@ -82,6 +94,13 @@ export function checkSource(input: BookCheckData): BookFinding[] {
     const limits = frozenLimits(snapshot, frozen, own);
     const member = has({ shape: frozen.shape, limits }, item.question);
     if (member === true) {
+      if (repeatChecks && pins && checked) {
+        const side = `${item.sheetId}/${attemptOf(item)}/${item.side}`;
+        if (!exclusions.has(side)) exclusions.set(side, excludesFixedSolution(checked.sheet, item.side));
+        if (exclusions.get(side)?.(own.shape.face(item.question), own.shape.answer(item.question))) {
+          tell("solution-repeat", placeOf(item), `question ${item.number} repeats the fixed Solution's question or answer`);
+        }
+      }
       const story = frozen.shape.id === STORY_SHAPE_ID ? printedStoryProblem(item, limits, regions.get(item.id) ?? []) : null;
       if (story) tell("story-text", placeOf(item), `question ${item.number}: ${story}`);
       continue;
@@ -92,8 +111,17 @@ export function checkSource(input: BookCheckData): BookFinding[] {
   }
 
   for (const { sheet, attempt } of sheets) {
+    const onSheet = items.filter(item => item.sheetId === sheet.id && attemptOf(item) === attempt);
+    const front = pages.find(page => page.sheetId === sheet.id && page.attempt === attempt && page.side === "front");
+    if (snapshot.level.printedPinRules && front && onSheet.some(item => item.face.kind === "story" || item.shape.startsWith("word."))) {
+      for (const problem of levelEightFacingStoryProblems(sheet, onSheet)) tell("printed-pin", pagePlace(front), problem);
+    }
     for (const side of SIDES) {
       const page = pages.find((p) => p.sheetId === sheet.id && p.attempt === attempt && p.side === side);
+      if (snapshot.level.printedPinRules && page) {
+        const practice = items.filter(item => item.sheetId === sheet.id && item.side === side && attemptOf(item) === attempt);
+        for (const problem of levelEightPinProblems(sheet, side, practice)) tell("printed-pin", pagePlace(page), problem);
+      }
       for (const row of snapshot.sheets.get(sheet.id)?.[side].rows ?? []) {
         const own = items.filter((i) => i.sheetId === sheet.id && i.side === side && i.rowId === row.id && attemptOf(i) === attempt);
         if (own.length === row.items) continue;
