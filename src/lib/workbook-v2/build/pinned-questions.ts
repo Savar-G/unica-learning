@@ -27,7 +27,7 @@ export function readPinnedQuestions(r: FieldReader, place: string, fields: Recor
 }
 
 export function pinnedItems(
-  sheet: SnapshotSheet,
+  sheet: { id: string } & Record<Side, Pick<SnapshotSheet[Side], "rows">>,
   attempt: number,
   side: Side,
   pins: readonly PinnedQuestion[],

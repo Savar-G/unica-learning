@@ -1,3 +1,4 @@
+import type { ScanManifest } from "@/lib/workbook-print-contract";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { toJson, type Database, type Json } from "@/lib/database";
 import { WORKBOOK_FILES_BUCKET } from "@/lib/workbook-content";
@@ -174,8 +175,8 @@ export function v2PublishStore(db: SupabaseClient<Database>, o: { testFamiliesOn
 
     async storedBook(workbookId): Promise<StoredV2Book | null> {
       const [book, pages] = await Promise.all([
-        db.from("workbooks").select("id, generator, input_hash, input_path, engine_version, renderer_version, font_hashes, pdf_sha256").eq("id", workbookId).maybeSingle(),
-        db.from("workbook_pages").select("page_number, print_contract").eq("workbook_id", workbookId).order("page_number", { ascending: true }).range(0, 999),
+        db.from("workbooks").select("id, generator, input_hash, input_path, engine_version, renderer_version, font_hashes, pdf_sha256, pdf_path, bank_snapshot_id, bank_snapshot_hash, parent_id, child_id, number, printed_revision, print_manifest").eq("id", workbookId).maybeSingle(),
+        db.from("workbook_pages").select("page_number, print_contract, image_path").eq("workbook_id", workbookId).order("page_number", { ascending: true }).range(0, 999),
       ]);
       const error = book.error ?? pages.error;
       if (error) throw new Error(`v2 book load: ${error.message}`);
@@ -184,9 +185,13 @@ export function v2PublishStore(db: SupabaseClient<Database>, o: { testFamiliesOn
       return {
         workbookId: b.id, inputHash: b.input_hash, inputPath: b.input_path, engineVersion: b.engine_version, rendererVersion: b.renderer_version,
         fontHashes: fontMap(b.font_hashes), pdfSha256: b.pdf_sha256,
+        ...(b.bank_snapshot_id && b.bank_snapshot_hash && { issued: {
+          parentId: b.parent_id, childId: b.child_id, number: b.number, snapshotId: b.bank_snapshot_id, snapshotHash: b.bank_snapshot_hash,
+          pdfPath: b.pdf_path, printedRevision: b.printed_revision, printManifest: b.print_manifest as ScanManifest | null,
+        } }),
         pages: (pages.data ?? []).map((p) => {
           const contract = p.print_contract as { fingerprints?: { image?: unknown } } | null;
-          return { number: p.page_number, imageSha256: isText(contract?.fingerprints?.image) ? contract.fingerprints.image : null };
+          return { number: p.page_number, imagePath: p.image_path, imageSha256: isText(contract?.fingerprints?.image) ? contract.fingerprints.image : null };
         }),
       };
     },

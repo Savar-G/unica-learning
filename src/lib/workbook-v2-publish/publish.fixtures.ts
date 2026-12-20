@@ -103,6 +103,7 @@ export function rowsOf(payload: PublishPayload, parentId: string): { workbooks: 
     workbooks: [{
       id: w.id, created_at: "2026-11-27T02:35:00+00:00", parent_id: parentId, child_id: w.childId, number: w.number, levels: w.levels, level_name: w.levelName, status: "draft", pdf_path: w.pdfPath,
       profile_build: null, approved_at: null, printed_at: null, shipped_at: null, pdf_sha256: w.pdfSha256, print_manifest: w.printManifest, printed_revision: w.printedRevision,
+      bank_snapshot_id: w.bankSnapshotId, bank_snapshot_hash: w.bankSnapshotHash,
       generator: "v2", input_hash: w.inputHash, input_path: w.inputPath, engine_version: w.engineVersion, renderer_version: w.rendererVersion, font_hashes: w.fontHashes,
     }],
     workbook_pages: payload.pages.map((p) => ({
@@ -187,7 +188,8 @@ export function fakeSupabase(
         id: `${workbook.id}-${String(i).padStart(5, "0")}`, workbook_id: workbook.id, child_id: workbook.childId, parent_id: book.parentId,
         printed_revision: workbook.printedRevision, item_id: a.itemId, sheet_id: a.sheetId, row_id: a.rowId, attempt: a.attempt,
         page_id: r.workbook_pages[a.pageNumber - 1]?.id, page_number: a.pageNumber, question_number: a.questionNumber, shape: a.shape, params: a.params,
-        shape_version: a.shapeVersion, question_id: a.questionId, phrasing_id: a.phrasingId, scenario_id: a.scenarioId, snapshot_id: a.snapshotId, engine_version: a.engineVersion,
+        shape_version: a.shapeVersion, prompt: a.prompt, parts: a.parts, answer_kind: a.answerKind, answer_value: a.answerValue, unit: a.unit,
+        accepted_forms: a.acceptedForms, worked_steps: a.workedSteps, difficulty: a.difficulty, item_hash: a.itemHash, question_id: a.questionId, phrasing_id: a.phrasingId, scenario_id: a.scenarioId, snapshot_id: a.snapshotId, engine_version: a.engineVersion,
       })));
     }
     return rows as Record<string, Row[]>;

@@ -7,6 +7,7 @@ import { canonicalJson, sha256 } from "@/lib/workbook-v2/hash";
 import type { Renderer } from "@/lib/workbook-v2/renderer";
 import { fontHashes, rendererVersion } from "./contract-writer";
 import type { SavedInput } from "./input";
+import { hasNativeProof, readNativeLayout, type NativeLayout } from "./native-layout";
 
 export interface ReplayExpected {
   inputHash: string;
@@ -19,13 +20,21 @@ export interface ReplayExpected {
   pageModelSha256s?: string[];
 }
 
-export const REPLAY_CAUSES = ["input-format", "plan", "snapshot", "input-hash", "engine", "renderer", "font", "build", "page-count", "page-model", "page-pixels", "pdf"] as const;
+export interface StoredReplayEvidence {
+  snapshotId: string;
+  reservation: () => Promise<{ digest: string; composed: boolean }>;
+  pdf: () => Promise<Uint8Array | null>;
+  pages: readonly { number: number; image: () => Promise<Uint8Array | null>; model?: unknown }[];
+  print: (layout: NativeLayout) => Promise<readonly string[]>;
+}
+
+export const REPLAY_CAUSES = ["input-format", "plan", "snapshot", "input-hash", "approval", "engine", "renderer", "font", "build", "page-count", "page-model", "page-pixels", "pdf", "contract"] as const;
 export type ReplayCause = (typeof REPLAY_CAUSES)[number];
 
 export interface FirstDifference { kind: ReplayCause; message: string; details?: { expected?: string; actual?: string; page?: number; name?: string } }
 
 export type ReplayResult =
-  | { ok: true; pdfSha256: string; pages: number; buildMs: number }
+  | { ok: true; pdfSha256: string; pages: number; buildMs: number; stored?: true }
   | { ok: false; differences: string[]; firstDifference: FirstDifference };
 
 const isPlainObject = (v: unknown): v is Record<string, unknown> => {
@@ -121,12 +130,58 @@ const differ = (first: FirstDifference, differences: string[] = [first.message])
 const firstOf = (causes: readonly FirstDifference[]): FirstDifference =>
   causes.reduce((first, c) => (REPLAY_CAUSES.indexOf(c.kind) < REPLAY_CAUSES.indexOf(first.kind) ? c : first));
 
-export async function replayBook(raw: unknown, rawExpected: ReplayExpected, renderer: Renderer, clock: () => number = () => 0): Promise<ReplayResult> {
+async function verifyStoredReplay(layout: NativeLayout, expected: ReplayExpected, evidence: StoredReplayEvidence): Promise<ReplayResult> {
+  const count = layout.pages.length;
+  if (count !== expected.pageSha256s.length || count !== evidence.pages.length) {
+    return differ({ kind: "page-count", message: "the sealed layout, recorded hashes and stored files have different page counts" });
+  }
+  for (const [i, page] of evidence.pages.entries()) {
+    const number = i + 1;
+    if (page.number !== number) return differ({ kind: "page-count", message: `stored page ${number} is missing or out of order` });
+    const modelHash = expected.pageModelSha256s?.[i];
+    if (modelHash !== undefined && (page.model === undefined || sha256(canonicalJson(page.model)) !== modelHash)) {
+      return differ({ kind: "page-model", message: `the stored model of page ${number} is missing or differs`, details: { page: number } });
+    }
+    const image = await page.image();
+    if (!image || sha256(image) !== expected.pageSha256s[i]) {
+      return differ({ kind: "page-pixels", message: `the stored image of page ${number} is missing or differs`, details: { page: number } });
+    }
+  }
+  const pdf = await evidence.pdf();
+  if (!pdf || sha256(pdf) !== expected.pdfSha256) return differ({ kind: "pdf", message: "the stored PDF is missing or its hash differs" });
+  try {
+    const hashes = await evidence.print(layout);
+    if (canonicalJson(hashes) !== canonicalJson(expected.pageSha256s)) {
+      return differ({ kind: "contract", message: "the verified print contracts name different page image hashes" });
+    }
+  } catch (error) {
+    return differ({ kind: "contract", message: error instanceof Error ? error.message : "the stored print contracts could not be verified" });
+  }
+  return { ok: true, pdfSha256: expected.pdfSha256, pages: count, buildMs: 0, stored: true };
+}
+
+export async function replayBook(raw: unknown, rawExpected: ReplayExpected, renderer: Renderer, clock: () => number = () => 0, evidence?: StoredReplayEvidence): Promise<ReplayResult> {
   const saved = readSavedInput(raw);
   if (typeof saved === "string") return differ({ kind: "input-format", message: saved });
   const expected = readReplayExpected(rawExpected);
   if (typeof expected === "string") return differ({ kind: "input-format", message: expected });
   const plan = planStoredBook(saved);
+  const nativeProof = hasNativeProof(saved.snapshot);
+  const reservation = nativeProof && evidence && (saved.approval || !plan.ok) ? await evidence.reservation() : undefined;
+  if (nativeProof && (saved.approval || reservation?.composed)) {
+    if (!evidence || !expected.expectedSnapshotHash) {
+      return differ({ kind: "input-format", message: "sealed native replay needs stored print evidence and the issued snapshot hash" });
+    }
+    const read = readNativeLayout(raw, saved, {
+      snapshotId: evidence.snapshotId, snapshotHash: expected.expectedSnapshotHash, inputHash: expected.inputHash,
+    }, reservation?.digest ?? "");
+    if (!read.ok) return differ({ kind: read.kind, message: read.message });
+    if (!plan.ok) {
+      const identity = identityCauses(expected, renderer, ENGINE_VERSION);
+      if (identity.length) return differ(firstOf(identity), identity.map((cause) => cause.message));
+      return verifyStoredReplay(read.layout, expected, evidence);
+    }
+  }
   if (!plan.ok) return differ({ kind: "plan", message: "the saved input does not plan a book" }, ["the saved input does not plan a book:", ...plan.problems]);
   const causes: FirstDifference[] = [];
   const snapshotHash = expected.expectedSnapshotHash;

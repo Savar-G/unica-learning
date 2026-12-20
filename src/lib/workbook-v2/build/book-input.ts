@@ -8,19 +8,21 @@ import { DEFAULT_INTEREST, type StoryChoice } from "../themes/types";
 import { readPinnedQuestions, type PinnedQuestion } from "./pinned-questions";
 import { readHistory, type BookHistory } from "./book-history";
 
-export interface BookSheet { sheet: SnapshotSheet; attempt: number; qr: Record<Side, string>; startsDay: boolean; pins?: Record<Side, PinnedQuestion[]>; practice?: true }
+type RequestSheet = { id: string; front: Pick<SnapshotSheet["front"], "exampleSource"> };
+
+export interface BookSheet<Sheet extends RequestSheet = SnapshotSheet> { sheet: Sheet; attempt: number; qr: Record<Side, string>; startsDay: boolean; pins?: Record<Side, PinnedQuestion[]>; practice?: true }
 export const LEVEL_5_PAGE_LAYOUT = "level-5-compact" as const;
 export const REFERENCE_PAGE_ALIGNMENT = "reference-alignment" as const;
 export type BookPageLayout = typeof LEVEL_5_PAGE_LAYOUT | typeof REFERENCE_PAGE_ALIGNMENT;
 
-export interface BookRequest { pageLayout?: BookPageLayout; bookId: string; childId: string; sheets: BookSheet[]; dayPlan?: DayPlan; stories: StoryChoice | null; history: BookHistory | null }
+export interface BookRequest<Sheet extends RequestSheet = SnapshotSheet> { pageLayout?: BookPageLayout; bookId: string; childId: string; sheets: BookSheet<Sheet>[]; dayPlan?: DayPlan; stories: StoryChoice | null; history: BookHistory | null }
 
 export const bookInputHash = (snapshot: string, book: unknown): string => sha256(canonicalJson({ snapshot, book }));
 
 const isName = (value: unknown): value is string => typeof value === "string" && /^[A-Za-z0-9-]{1,64}$/.test(value);
 const isQrText = (value: unknown): value is string => typeof value === "string" && /^[!-~]+$/.test(value);
 
-function readSheet(r: FieldReader, raw: unknown, index: number, snapshot: Snapshot): BookSheet | null {
+function readSheet<Sheet extends RequestSheet>(r: FieldReader, raw: unknown, index: number, snapshot: { sheets: ReadonlyMap<string, Sheet> }): BookSheet<Sheet> | null {
   const place = `The book, sheet ${index + 1}`;
   const fields = r.object(place, raw, ["sheetId", "attempt", "qr"], ["startsDay", "pins", "practice"]);
   if (!fields) return null;
@@ -49,7 +51,7 @@ function readSheet(r: FieldReader, raw: unknown, index: number, snapshot: Snapsh
     : null;
 }
 
-function readStoryChoice(r: FieldReader, fields: Record<string, unknown>, { stories }: Snapshot): StoryChoice | null {
+function readStoryChoice(r: FieldReader, fields: Record<string, unknown>, { stories }: Pick<Snapshot, "stories">): StoryChoice | null {
   const [hasRegion, hasScenario] = [Object.hasOwn(fields, "region"), Object.hasOwn(fields, "scenario")];
   if (!stories) {
     if (hasRegion || hasScenario) r.problem("The book", "the snapshot has no word problems, so the book has no region or scenario");
@@ -61,7 +63,7 @@ function readStoryChoice(r: FieldReader, fields: Record<string, unknown>, { stor
   return typeof choice.region === "string" && typeof choice.interest === "string" ? { region: choice.region, interest: choice.interest } : null;
 }
 
-export function readBookRequest(raw: unknown, snapshot: Snapshot): BookRequest | string[] {
+export function readBookRequest<Sheet extends RequestSheet>(raw: unknown, snapshot: Pick<Snapshot, "stories"> & { sheets: ReadonlyMap<string, Sheet> }): BookRequest<Sheet> | string[] {
   const r = new FieldReader();
   const place = "The book";
   const fields = r.object(place, raw, ["bookId", "childId", "sheets"], ["region", "scenario", "history", "dayPlan", "compositionHash", "pageLayout"]);

@@ -14,7 +14,10 @@ import { bookInput } from "./input";
 import { planStoredBook, replayBook, STORED_BOOK, type ReplayCause, type ReplayExpected } from "./replay";
 import { fontHashes, rendererVersion } from "./contract-writer";
 import { SHAPES } from "@/lib/workbook-v2/shapes";
-import { nativeSavedInput, withFirstFront } from "@/lib/workbook-v2/testing/native-saved-input";
+import { NATIVE_ONLY_TEMPLATE, TWO_LINE_INSTRUCTION, nativeApprovedInput, nativeSavedInput, withFirstFront } from "@/lib/workbook-v2/testing/native-saved-input";
+
+import { readStoredReplayBundle } from "./stored-replay";
+import { nativePrintFixture } from "./native-print.fixtures";
 
 let saved: unknown;
 let expected: ReplayExpected;
@@ -253,5 +256,72 @@ describe("a book of the native publisher", () => {
     expect(!plan.ok && plan.problems.join("\n")).toMatch(/unknown field "proofOnly"/);
     const built = await buildBook({ snapshot: saved.snapshot, book: saved.book }, fakeRenderer(), PART_OF_BOOK);
     expect(built.status === "failed" && built.problems.join("\n")).toMatch(/unknown field "proofOnly"/);
+  });
+});
+
+it("verifies a native-only stored layout without asking the renderer to draw it", async () => {
+  const native = nativeApprovedInput();
+  const result = await replayBook(native.saved, { ...expected, inputHash: native.inputHash, expectedSnapshotHash: native.snapshotHash }, fakeRenderer());
+  expect(result).toMatchObject({ ok: false, firstDifference: { kind: "input-format", message: expect.stringMatching(/stored.*evidence/i) } });
+});
+
+describe("stored native replay", () => {
+  const zero = "0".repeat(64);
+  async function fixture() {
+    const print = await nativePrintFixture();
+    const source = await readStoredReplayBundle(print.db, print.row.workbookId);
+    const renderer = fakeRenderer();
+    const replay = () => replayBook(print.saved, source.expected, renderer, undefined, source.evidence);
+    return { ...print, source, renderer, replay };
+  }
+
+  it("checks the stored PDF, every image and the issued print revision with no redraw", async () => {
+    const { replay, renderer, source } = await fixture();
+    expect(await replay()).toEqual({ ok: true, pages: 10, pdfSha256: source.expected.pdfSha256, buildMs: 0, stored: true });
+    expect(renderer.drawn).toEqual({ render: [], images: [], report: [] });
+  });
+
+  it("checks every supplied stored model hash", async () => {
+    const { saved, source, renderer, models } = await fixture();
+    const hashes = { ...source.expected, pageModelSha256s: models.map((model) => sha256(canonicalJson(model))) };
+    const evidence = source.evidence!;
+    evidence.pages = evidence.pages.map((page, i) => ({ ...page, model: models[i] }));
+    expect(await replayBook(saved, hashes, renderer, undefined, evidence)).toMatchObject({ ok: true, stored: true });
+    evidence.pages = evidence.pages.map((page, i) => i === 2 ? { ...page, model: models[0] } : page);
+    expect(await replayBook(saved, hashes, renderer, undefined, evidence)).toMatchObject({ ok: false, firstDifference: { kind: "page-model", details: { page: 3 } } });
+  });
+
+  it.each<[ReplayCause, (print: Awaited<ReturnType<typeof fixture>>) => void]>([
+    ["approval", ({ saved }) => { Reflect.deleteProperty(saved, "approval"); }],
+    ["approval", ({ saved }) => { saved.approval.approvedBy = "another-approver"; }],
+    ["approval", ({ saved }) => { (saved.approval.composition as { pairs: unknown[] }).pairs.reverse(); }],
+    ["snapshot", ({ saved }) => { saved.snapshot.id = "changed"; }],
+    ["snapshot", ({ source }) => { source.evidence!.snapshotId = "another-id"; }],
+    ["input-hash", ({ source }) => { source.expected.inputHash = zero; }],
+    ["input-format", ({ saved }) => { Object.assign(saved, { unknown: true }); }],
+    ["engine", ({ source }) => { source.expected.engineVersion = "another-engine"; }],
+    ["renderer", ({ source }) => { source.expected.rendererVersion = "another-renderer"; }],
+    ["font", ({ source }) => { source.expected.fontHashes["A.ttf"] = "changed"; }],
+    ["page-pixels", ({ source }) => { source.expected.pageSha256s[0] = zero; }],
+    ["page-count", ({ source }) => { source.expected.pageSha256s.pop(); }],
+    ["pdf", ({ source }) => { source.expected.pdfSha256 = zero; }],
+    ["pdf", ({ storage, payload }) => { storage.files.get(payload.workbook.pdfPath)!.bytes[0] ^= 1; }],
+    ["page-pixels", ({ storage, payload }) => { storage.files.get(payload.pages[1].image.path)!.bytes[0] ^= 1; }],
+    ["contract", ({ payload }) => { payload.pages[0].printContract.fingerprints.content = zero; }],
+  ])("reports %s for changed evidence or input", async (kind, change) => {
+    const print = await fixture();
+    change(print);
+    expect(await print.replay()).toMatchObject({ ok: false, firstDifference: { kind } });
+    expect(print.renderer.drawn.render).toHaveLength(0);
+  });
+
+  it.each([
+    ["template", NATIVE_ONLY_TEMPLATE, /there is no template/],
+    ["instruction", TWO_LINE_INSTRUCTION, /limit is 80/],
+  ])("still refuses an unapproved native-only %s", async (field, value, problem) => {
+    const input = withFirstFront(nativeSavedInput().saved, (front) => ({ ...front, [field]: value }));
+    const result = await replayBook(input, expected, fakeRenderer());
+    expect(result).toMatchObject({ ok: false, firstDifference: { kind: "plan" } });
+    expect(!result.ok && result.differences.join(" ")).toMatch(problem);
   });
 });
