@@ -1,6 +1,7 @@
 import type { ComponentType } from "react";
 import { resourcePath, type ArticleFaq, type ArticleSource, type CardItem } from "@/lib/resource-format";
 
+import * as highSchool from "@/content/resources/high-school-math-assessment";
 import * as grade1 from "@/content/resources/bc-grade-1-math-and-reading";
 import * as grade2 from "@/content/resources/bc-grade-2-math-and-reading";
 import * as grade3 from "@/content/resources/bc-grade-3-math-and-reading";
@@ -39,7 +40,7 @@ export type Resource = { meta: ResourceMeta; Body: ComponentType };
 type ResourceModule = { meta: ResourceMeta; default: ComponentType };
 
 const RESOURCE_MODULES: ResourceModule[] = [
-  grade1, grade2, grade3, grade4, grade5, grade6, grade7,
+  grade1, grade2, grade3, grade4, grade5, grade6, grade7, highSchool,
   reportCard, fsa,
   tutoringCost, kumonCost, kumonWorth, kumonAlternatives, kumonVsMathnasium,
 ];

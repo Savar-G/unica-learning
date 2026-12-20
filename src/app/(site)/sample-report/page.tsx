@@ -45,6 +45,7 @@ export default function SampleReportPage() {
       </aside>
       <ReportCard
         view={view}
+        sample
         readOnly
         progress={progress}
         nextSlot={<div><StartLink src="sample-report-end">{START_LABEL} <span className="arr" aria-hidden="true">→</span></StartLink><StartNote /></div>}
