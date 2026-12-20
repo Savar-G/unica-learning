@@ -1,6 +1,7 @@
 import type { Ink, Rect } from "../contract";
 import { notationText, type Notation } from "../notation";
 import { PRINTED_ROLES as ROLE } from "../type-roles";
+import { roleTextWidth } from "./text-width";
 
 type Point = readonly [number, number];
 type Segment = readonly [Point, Point];
@@ -29,9 +30,10 @@ export function diagramInk(area: Rect, diagram: LengthDiagram): Ink[] {
     }
   }
   for (const { at: [x, y], text } of diagram.labels) {
-    const width = text.includes(" = ") ? 62 : 14;
-    const rect = { x: area.x + x + (84 - width) / 2, y: area.y + y, w: width, h: 11 };
     const radical = /^([A-Z])([A-Z]) = √([1-9]\d*)$/.exec(text);
+    const w = Math.max(text.includes(" = ") ? 62 : 14, roleTextWidth(text, ROLE.graphNumber));
+    const h = radical ? 14 : 11;
+    const rect = { x: area.x + x + (84 - w) / 2, y: area.y + y + (11 - h) / 2, w, h };
     if (radical) {
       const [, from, to, digits] = radical;
       const notation: Notation = { kind: "row", items: [

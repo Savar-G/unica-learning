@@ -42,7 +42,7 @@ export const faceBlanks = (face: Face): string[] | null => (face.kind === "colum
 
 interface Print { text: string | null; role?: TypeRoleName; rect: Rect; align?: "left" | "center" | "right"; outline?: number; flow?: readonly FlowToken[]; notation?: Notation }
 export interface Area { answer: Rect; reach: Rect }
-export interface EquationRoom { height: number; align: "center" | "right" | "left"; line?: boolean; opticalGap?: boolean; divisionReview?: boolean; fractionStory?: boolean; compactStory?: boolean; measuredStory?: boolean; guidedCells?: readonly TokenCell[]; monoBracket?: boolean }
+export interface EquationRoom { height: number; align: "center" | "right" | "left"; line?: boolean; opticalGap?: boolean; divisionReview?: boolean; fractionStory?: boolean; compactStory?: boolean; longStory?: boolean; measuredStory?: boolean; guidedCells?: readonly TokenCell[]; monoBracket?: boolean }
 
 const middle = (r: Rect): number => r.y + r.h / 2;
 const text = (value: string, role: TypeRoleName, x: number, y: number, w: number, h: number, align?: Print["align"]): Print => ({ text: value, role, rect: { x, y, w, h }, align });
@@ -206,7 +206,7 @@ function storyPrint({ tokens, unit, blank }: StoryFace, areas: ReadonlyMap<strin
   const top = question.y + STORY.top;
   const height = room.measuredStory
     ? Math.min(STORY.flow.h, COMPACT_STORY_FLOW + Math.max(0, answer.y - top - STORY.answer.top))
-    : room.compactStory ? COMPACT_STORY_FLOW : STORY.flow.h;
+    : room.compactStory && !room.longStory ? COMPACT_STORY_FLOW : STORY.flow.h;
   return [
     { text: null, role: ROLE.story, rect: { x: question.x, y: top, w: question.w, h: height }, flow: tokens },
     ...(unit === undefined ? [] : [unitPrint(unit)]),

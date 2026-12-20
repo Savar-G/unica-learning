@@ -156,8 +156,7 @@
     let style = style-of(ink.role)
     set par(leading: points(style.leading), justify: false, linebreaks: "simple")
     set text(font: style.family, size: points(style.size), weight: style.weight, tracking: points(style.tracking), fill: luma(style.grey), top-edge: "ascender", bottom-edge: "descender", hyphenate: false)
-    let body = for (i, token) in ink.tokens.enumerate() {
-      if i > 0 [ ]
+    let draw-token(token) = {
       if token.at("notation", default: none) != none { drawn-math(token.notation, false, true) }
       else if token.at("role", default: none) != none {
         let own = style-of(token.role)
@@ -166,6 +165,15 @@
       }
       else { for piece in token.pieces { box(piece) } }
     }
+    let groups = ()
+    let joins = ink.at("keepWithPrevious", default: ())
+    for (i, token) in ink.tokens.enumerate() {
+      if i in joins and groups.len() > 0 {
+        let previous = groups.pop()
+        groups.push(previous + (token,))
+      } else { groups.push((token,)) }
+    }
+    let body = groups.map(group => if group.len() == 1 { draw-token(group.first()) } else { box(group.map(draw-token).join([ ])) }).join([ ])
     if ink.at("middle", default: false) { align(left + horizon, block(body)) } else { body }
   },
   math: ink => align(sides.at(ink.align) + horizon, {

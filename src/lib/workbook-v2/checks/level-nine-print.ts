@@ -1,3 +1,4 @@
+import { checkPinNumbers, type PrintedPin } from "./number-repeats";
 import type { BookPlan } from "../build/build-book";
 import { pageIdOf, type BookFinding } from "./findings";
 import { checkLevel } from "./level-check";
@@ -138,9 +139,32 @@ function teachingForm(item: BookItem): string {
   if (!isRecord(item.question)) return item.shape;
   const question = item.question;
   if (item.shape === "inequality.whole-number-range" && question.mode !== "empty") return item.shape;
-  const form = ["mode", "form", "target", "task"].flatMap(key =>
-    typeof question[key] === "string" ? [[key, question[key]]] : []);
+  const form = ["mode", "form", "target", "task"].flatMap(key => {
+    const value = question[key];
+    if (typeof value !== "string") return [];
+    return [[key, key === "mode" ? value.replace(/-alternate$/, "") : value]];
+  });
   return canonicalJson([item.shape, form]);
+}
+
+export function isInverseByDesignPin(shape: string): boolean {
+  return shape === "root.square-and-roots" || shape === "root.negative-square";
+}
+
+function printedPin(item: BookItem, page: PageModel, regions: readonly Region[]): PrintedPin {
+  const rows = questionRows(regions, item.face, page.template, item.answer);
+  const prompt = rows.length
+    ? rows.join(" | ")
+    : regions.filter(region => region.role === "question").flatMap(region => region.ink.flatMap(printedText)).join(" ");
+  const diagram = item.face.kind === "fields" && item.face.labelledDiagram
+    ? regions.filter(region => region.role === "graph").flatMap(region => region.ink.flatMap(printedText))
+    : [];
+  return {
+    slot: `slot-${item.number}`,
+    inverseByDesign: isInverseByDesignPin(item.shape),
+    prompt: [prompt, ...diagram].join(" | "),
+    answers: item.answer.parts.filter(part => part.kind !== "proof-reason").map(part => part.value),
+  };
 }
 
 export function checkLevelNinePrint(plan: BookPlan, region: "CA" | "US"): BookFinding[] {
@@ -155,6 +179,7 @@ export function checkLevelNinePrint(plan: BookPlan, region: "CA" | "US"): BookFi
     items.push(item);
     itemsByPage.set(id, items);
   }
+  const sourceSheets = new Map(plan.source.sheets.map(({ sheet }) => [sheet.id, sheet]));
   const byPage = new Map(plan.pages.map(page => [page.page, page.id]));
   const itemsOn = (page: number) => itemsByPage.get(byPage.get(page) ?? "") ?? [];
   const seenQuestions = new Map<string, string>();
@@ -171,6 +196,9 @@ export function checkLevelNinePrint(plan: BookPlan, region: "CA" | "US"): BookFi
     const topic = Number(page.topicCode.split("-")[1]);
     const sheet = Math.floor(((page.page - 1) % 20) / 2) + 1;
     const items = itemsByPage.get(page.id) ?? [];
+    const example = sourceSheets.get(page.sheetId)?.[page.side].authoredExample;
+    const pins = items.map(item => printedPin(item, page, byItem.get(item.id) ?? []));
+    checkPinNumbers(pins, example?.equation, report);
     const kind = practiceKind(page.template);
     const words = page.regions.flatMap(area => area.ink.flatMap(printedText)).join(" ");
     const denominators = new Set(page.regions.flatMap(area => area.ink.flatMap(inkDenominators)));

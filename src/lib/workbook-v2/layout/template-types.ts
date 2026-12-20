@@ -42,7 +42,7 @@ export interface FieldsPlace extends PlaceFrame { prompt: Rect; fields: { label:
 
 export interface FigurePlace extends PlaceFrame, AnswerArea { frame: Rect; bracket: Rect; totalLabel: Rect; prompt: Rect }
 
-export interface StoryPlace extends PlaceFrame, AnswerArea { flow: Rect; work: Rect; unit: Rect }
+export interface StoryPlace extends PlaceFrame, AnswerArea { flow: Rect; work: Rect; unit: Rect; keepStoryUnits?: true }
 
 export type ItemPlace = ColumnPlace | TokenPlace | GraphPlace | BracketPlace | FieldsPlace | FigurePlace | StoryPlace | RewritePlace | GuidedFractionPlace;
 

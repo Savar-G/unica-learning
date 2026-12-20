@@ -9,7 +9,7 @@ import { compactCaption } from "../layout/example";
 import { exampleBox } from "../layout/variants";
 import { CONTENT_WIDTH, DIVISION_REVIEW, contentLeft, isExampleTemplate, isBookMathLine, isPracticeFacts, labelInset, isPrintable, MIXED_REWRITE_TEMPLATE, PAPER, ROUND_CORNERS, partRegionName, PRINT_RULES, SCAN_QR_QUIET_MODULES, templateFamily, tokenText, wordToken, type BookItem, type FlowToken, type Ink, type PageModel, type Rect, type Region, type RegionRole } from "../contract";
 import { isTypeRole, PRINTED_ROLES, TYPE_ROLES } from "../type-roles";
-import { isRationalStoryTemplate } from "../layout/rational-story-place";
+import { isLongResponseStoryTemplate, isRationalStoryTemplate } from "../layout/rational-story-place";
 import { BOOK_FRACTION_STORY_TEMPLATE, BOOK_STORY_TEMPLATE, isFractionStoryTemplate } from "../layout/story-place";
 import { checkStoryPairPrint } from "./story-pair-print";
 import { checkSystemPrint } from "./system-print";
@@ -391,7 +391,7 @@ function checkItem(page: PageModel, item: BookItem, tell: Tell, finalColumn?: nu
   if (!geometry && item.face.kind === "equation" && item.face.tokens.some((token) => "notation" in token) && !near(question.rect.h, height)) {
     tell(`question ${item.number} must give its notation the height of its equation row`);
   }
-  for (const problem of printProblems(item.face, question, areas, isBelowAnother(page, item), { height, align, opticalGap: page.template === FULL_WIDTH_WIDE_ANSWER, line: isPracticeFacts(page.template), divisionReview: isDivisionReviewTemplate(page.template), fractionStory: isRationalStoryTemplate(page.template) || isFractionStoryTemplate(page.template), compactStory, measuredStory: page.leftAnchored && compactStory && (page.template === BOOK_STORY_TEMPLATE || page.template === BOOK_FRACTION_STORY_TEMPLATE), guidedCells: geometry?.cells, monoBracket: mixed })) tell(`question ${item.number} ${problem}`);
+  for (const problem of printProblems(item.face, question, areas, isBelowAnother(page, item), { height, align, opticalGap: page.template === FULL_WIDTH_WIDE_ANSWER, line: isPracticeFacts(page.template), divisionReview: isDivisionReviewTemplate(page.template), fractionStory: isRationalStoryTemplate(page.template) || isFractionStoryTemplate(page.template), compactStory, longStory: isLongResponseStoryTemplate(page.template), measuredStory: page.leftAnchored && compactStory && (page.template === BOOK_STORY_TEMPLATE || page.template === BOOK_FRACTION_STORY_TEMPLATE), guidedCells: geometry?.cells, monoBracket: mixed })) tell(`question ${item.number} ${problem}`);
   const work = parts.get("work");
   if (work) checkWork(work, item, question, areas, page.regions.find((r) => r.role === "qr")?.rect, tell, pairedDivision, item.face.kind === "story" && compactStory);
 }

@@ -7,7 +7,9 @@ import { smallSpace } from "./small-space";
 const modes = [
   "nonmonic", "square", "mixed-signs", "zero-constant", "move-terms", "expand", "common-factor", "rearrange",
 ] as const;
-type Mode = (typeof modes)[number];
+const zeroConstantAlternate = "zero-constant-alternate";
+const allModes = [...modes, zeroConstantAlternate] as const;
+type Mode = (typeof allModes)[number];
 interface Limits { mode: Mode | "any"; size: Range }
 interface Question { mode: Mode; size: number }
 type Linear = readonly [coefficient: number, constant: number];
@@ -34,6 +36,8 @@ function equation({ mode, size: n }: Question): Equation {
       return { prompt: `x^2+x-${n * (n + 1)}=0`, first: [1, n + 1], second: [1, -n], common: 1 };
     case "zero-constant":
       return { prompt: `x^2${linear(-n)}=0`, first: [1, 0], second: [1, -n], common: 1 };
+    case zeroConstantAlternate:
+      return { prompt: `2x^2${linear(1 - 2 * n)}=0`, first: [1, 0], second: [2, 1 - 2 * n], common: 1 };
     case "move-terms":
       return { prompt: `x^2=2x+${n * (n + 2)}`, first: [1, n], second: [1, -n - 2], common: 1 };
     case "expand":
@@ -78,6 +82,10 @@ const readers: Record<Mode, { pattern: RegExp; size(values: number[]): number }>
     pattern: /^x\^2-([1-9]\d*)?x=0$/,
     size: ([linear]) => linear,
   },
+  [zeroConstantAlternate]: {
+    pattern: /^2x\^2-([1-9]\d*)?x=0$/,
+    size: ([linear]) => (linear + 1) / 2,
+  },
   "move-terms": {
     pattern: /^x\^2=2x\+([1-9]\d*)$/,
     size: ([constant]) => Math.sqrt(constant + 1) - 1,
@@ -97,7 +105,7 @@ const readers: Record<Mode, { pattern: RegExp; size(values: number[]): number }>
 };
 
 function readQuestion(equation: string): Question | null {
-  for (const mode of modes) {
+  for (const mode of allModes) {
     const { pattern, size } = readers[mode];
     const match = pattern.exec(equation);
     if (!match) continue;
@@ -112,11 +120,11 @@ export const quadraticFactor: Shape<Limits, Question> = {
   version: 2,
   answerKind: "quadratic-solutions",
   readLimits: (raw) =>
-    readLimitsThat<Limits>(readLimitFields(raw, { size: bounds }, { mode: [...modes, "any"] }), (l) => list(l).length),
+    readLimitsThat<Limits>(readLimitFields(raw, { size: bounds }, { mode: [...allModes, "any"] }), (l) => list(l).length),
   ...smallSpace({
     list,
     item: (question) => ({ question, answer: answer(question) }),
-    difficulty: (q) => 10 * modes.indexOf(q.mode) + q.size,
+    difficulty: (q) => 10 * allModes.indexOf(q.mode) + q.size,
     width: (q) => faceText(q).length,
   }),
   answer,

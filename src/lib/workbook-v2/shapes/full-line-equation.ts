@@ -6,7 +6,8 @@ import { readLimitFields, readLimitsThat, type Range, type Shape } from "./shape
 import { smallSpace } from "./small-space";
 
 const modes = ["through", "negative", "fractional", "point-slope", "parallel", "horizontal", "vertical"] as const;
-type Mode = typeof modes[number];
+const pointSlopeAlternate = "point-slope-alternate";
+type Mode = typeof modes[number] | typeof pointSlopeAlternate;
 type Limits = { mode: Mode | "any"; offset: Range };
 type Question = { mode: Mode; offset: number };
 const offsets = { min: -3, max: 3 };
@@ -26,6 +27,7 @@ function points({ mode, offset }: Question) {
     case "fractional": return [-2, offset - 3, 4, offset] as const;
     case "horizontal": return [-2, offset, 3, offset] as const;
     case "vertical": return [offset + 4, -2, offset + 4, 3] as const;
+    case pointSlopeAlternate: return [2, offset + 6, 3, offset + 9] as const;
     case "point-slope": return [1, offset + 2, 2, offset + 4] as const;
     case "parallel": return [-1, offset - 3, 1, offset + 3] as const;
   }
@@ -41,24 +43,26 @@ function rule(q: Question) {
 const pair = (x: number, y: number) => `(${x}, ${y})`;
 function prompt(q: Question) {
   const [x, y, u, v] = points(q);
-  if (q.mode === "point-slope") return `Slope 2 through ${pair(x, y)}`;
+  if (q.mode === "point-slope" || q.mode === pointSlopeAlternate) {
+    return `Slope ${q.mode === pointSlopeAlternate ? 3 : 2} through ${pair(x, y)}`;
+  }
   if (q.mode === "parallel") return `Parallel to y=3x${signed(q.offset + 1)} through ${pair(x, y)}`;
   return `${pair(x, y)} and ${pair(u, v)}`;
 }
 
 const key = (value: string): Answer => ({ parts: [{ name: "answer", kind: "line-equation", value }] });
 const answer = (q: Question) => key(rule(q).value);
-const list = ({ mode, offset }: Limits): Question[] => modes.filter(form => mode === "any" || mode === form)
+const list = ({ mode, offset }: Limits): Question[] => (mode === "any" ? modes : [mode])
   .flatMap(form => Array.from({ length: offset.max - offset.min + 1 }, (_, i) => ({ mode: form, offset: offset.min + i })));
 
 export const fullLineEquation: Shape<Limits, Question> = {
   id: "line.full-equation", version: 1, answerKind: "line-equation",
-  readLimits: raw => readLimitsThat(readLimitFields(raw, { offset: offsets }, { mode: [...modes, "any"] }), limits => list(limits).length),
+  readLimits: raw => readLimitsThat(readLimitFields(raw, { offset: offsets }, { mode: [...modes, pointSlopeAlternate, "any"] }), limits => list(limits).length),
   ...smallSpace({
     list, item: question => ({ question, answer: answer(question) }),
     form: q => q.mode,
     width: q => 20 * prompt(q).length + rule(q).value.length,
-    difficulty: q => modes.indexOf(q.mode) + 1,
+    difficulty: q => [...modes, pointSlopeAlternate].indexOf(q.mode) + 1,
   }),
   face: q => expressionFace(prompt(q)),
   answer,
@@ -72,11 +76,11 @@ export const fullLineEquation: Shape<Limits, Question> = {
   solveAgain(rows) {
     const print = expressionOf(rows);
     if (!print) return null;
-    const given = /^(?:Slope (2)|Parallel to (y=3x(?:[+-]\d+)?)) through \((-?\d+), (-?\d+)\)$/.exec(print);
+    const given = /^(?:Slope ([23])|Parallel to (y=3x(?:[+-]\d+)?)) through \((-?\d+), (-?\d+)\)$/.exec(print);
     if (given) {
       const [, slope, parallel, xText, yText] = given;
-      const [x, y, m] = [Number(xText), Number(yText), slope ? 2 : 3];
-      const question = { mode: parallel ? "parallel" as const : "point-slope" as const, offset: y - m * x };
+      const [x, y, m] = [Number(xText), Number(yText), slope ? Number(slope) : 3];
+      const question: Question = { mode: parallel ? "parallel" : m === 3 ? pointSlopeAlternate : "point-slope", offset: y - m * x };
       if (question.offset < offsets.min || question.offset > offsets.max || prompt(question) !== print) return null;
       const value = readLevel9Line(`${m}x-y=${m * x - y}`)?.value;
       return value ? { question, answer: key(value) } : null;

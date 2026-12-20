@@ -6,7 +6,7 @@ import { fixedMathWidth, worksheetMathText } from "./worksheet-math-ink";
 import { MIXED_DIVISION_TEMPLATE, isMixedBookDivision } from "../contract";
 import { placeRewrite, type RewritePlace } from "./fraction-rewrite-place";
 import type { PairStack, SnapshotSheet } from "../bank/snapshot";
-import { AREA_PROOF_TEMPLATE, PROOF_SHAPE, BRACKET_SIGN, PAPER, partRegionName, PRINT_RULES, TIME_FIELD, timeLogCapture, wordToken, type BookItem, type Capture, type FaceToken, type Ink, type PageModel, type Rect, type Region, type RegionRole, type Side } from "../contract";
+import { AREA_PROOF_TEMPLATE, PROOF_SHAPE, BRACKET_SIGN, PAPER, partRegionName, PRINT_RULES, TIME_FIELD, timeLogCapture, wordToken, type BookItem, type Capture, type FaceToken, type FlowToken, type Ink, type PageModel, type Rect, type Region, type RegionRole, type Side } from "../contract";
 import { PRINTED_ROLES as ROLE, STACK_DIGIT_PITCH, TYPE_ROLES, tokenRole, type TypeRoleName } from "../type-roles";
 import { ownCopy } from "./copies";
 import { bookEquationOf, bookEquationRails, bookLinePlace } from "./book-equation";
@@ -191,11 +191,24 @@ function figureRegions(make: MakeRegion, place: FigurePlace, { face, answer }: L
   ];
 }
 
+const STORY_UNIT_WORD = /^(?:(?:kilo|centi|deci)?met(?:re|er)s?|lit(?:re|er)s?|dollars?|hours?|minutes?|seconds?|kilograms?)\p{P}?$/iu;
+
+function storyUnitJoins(tokens: readonly FlowToken[]): number[] {
+  return tokens.flatMap((token, index) => {
+    const word = token.pieces.join("");
+    const next = tokens[index + 1]?.pieces.join("") ?? "";
+    return index > 0 && (STORY_UNIT_WORD.test(word) || word === "square" && STORY_UNIT_WORD.test(next))
+      ? [index]
+      : [];
+  });
+}
+
 function storyRegions(make: MakeRegion, place: StoryPlace, { face }: LaidOut): Region[] {
   if (face.kind !== "story") throw new Error("a word problem has flow text");
   return [
     make("question", place.question, [
-      { kind: "flow", rect: place.flow, role: ROLE.story, tokens: face.tokens },
+      { kind: "flow", rect: place.flow, role: ROLE.story, tokens: face.tokens,
+        ...(place.keepStoryUnits ? { keepWithPrevious: storyUnitJoins(face.tokens) } : {}) },
       ...(face.unit === undefined ? [] : [text(place.unit, face.unit, ROLE.unit, "left")]),
     ]),
     ...areaRegions(make, place, face.blank),

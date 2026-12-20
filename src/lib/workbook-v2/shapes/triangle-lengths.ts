@@ -90,6 +90,19 @@ const rightTriangleForms = {
     scale: ([leg]) => leg,
     solve: ([leg]) => integerLength(4 * leg ** 2),
   },
+  "similar-alternate": {
+    make(n) {
+      const leg = 5 * (n + 1);
+      return {
+        prompt: `Similar: legs 5,${leg}; hyp. 13, ?`,
+        work: [`${leg} ÷ 5 × 13 = ${13 * (n + 1)}`],
+        value: String(13 * (n + 1)),
+      };
+    },
+    pattern: /^Similar: legs (5),([1-9]\d*); hyp\. (13), \?$/,
+    scale: ([short, long]) => long / short - 1,
+    solve: ([short, long, hyp]) => String((long * hyp) / short),
+  },
 } satisfies Record<string, Form>;
 
 const triangleDistanceForms = {
@@ -183,6 +196,24 @@ const triangleDistanceForms = {
     solve: ([intercept, x, y], n) =>
       x === 4 * n && y === 5 * n ? integerLength((x - intercept / 2) ** 2 + (y - intercept / 2) ** 2) : null,
   },
+  "intersection-alternate": {
+    make(n) {
+      return {
+        prompt: `y=x,y=${2 * n}-x meet; dist. (${-4 * n},${-11 * n})`,
+        work: [
+          `${2 * n} ÷ 2 = ${n}`,
+          `${-4 * n} - ${n} = ${-5 * n}`,
+          `${-11 * n} - ${n} = ${-12 * n}`,
+          `${square(5 * n)} + ${square(12 * n)} = ${169 * n * n}`,
+        ],
+        value: String(13 * n),
+      };
+    },
+    pattern: /^y=x,y=([1-9]\d*)-x meet; dist\. \((-[1-9]\d*),(-[1-9]\d*)\)$/,
+    scale: ([intercept]) => intercept / 2,
+    solve: ([intercept, x, y], n) =>
+      x === -4 * n && y === -11 * n ? integerLength((x - intercept / 2) ** 2 + (y - intercept / 2) ** 2) : null,
+  },
 } satisfies Record<string, Form>;
 
 function triangleShape(id: string, version: number, forms: Readonly<Record<string, Form>>): Shape<Limits, Question> {
@@ -190,7 +221,7 @@ function triangleShape(id: string, version: number, forms: Readonly<Record<strin
   const lengthOf = (q: Question) => forms[q.mode].make(q.scale);
   const answer = (q: Question) => answerOf(lengthOf(q).value);
   const list = ({ mode, scale }: Limits) =>
-    (mode === "any" ? modes : [mode]).flatMap((m) =>
+    (mode === "any" ? modes.filter(m => !m.endsWith("-alternate")) : [mode]).flatMap((m) =>
       Array.from({ length: scale.max - scale.min + 1 }, (_, i) => ({ mode: m, scale: scale.min + i })),
     );
   return {
@@ -276,12 +307,13 @@ export function triangleLengthDiagram(shape: string | undefined, question: unkno
   if (shape === rightTriangle.id) {
     if (mode === "leg") return { segments, labels: labels("?", 5 * n, 13 * n) };
     if (mode === "isosceles") return { segments, labels: labels(n, n, "?") };
-    if (mode === "similar") {
+    if (mode === "similar" || mode === "similar-alternate") {
+      const [leg, otherLeg, hyp] = mode === "similar" ? [3, 4, 5] : [5, 12, 13];
       const d = [245, 105] as const, e = [358, 105] as const, f = [245, 30] as const;
       return {
         segments: [...segments, [d, e], [d, f], [e, f], [[245, 95], [255, 95]], [[255, 95], [255, 105]]],
         labels: [
-          ...labels(3, 4, 5), diagramLabel([262, 111], "DE", 3 * (n + 1)), diagramLabel([304, 38], "EF", "?"),
+          ...labels(leg, otherLeg, hyp), diagramLabel([262, 111], "DE", leg * (n + 1)), diagramLabel([304, 38], "EF", "?"),
           { at: [205, 108], text: "D" }, { at: [317, 108], text: "E" }, { at: [204, 17], text: "F" },
         ],
       };

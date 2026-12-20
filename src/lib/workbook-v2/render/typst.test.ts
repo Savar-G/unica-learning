@@ -463,7 +463,7 @@ describe.skipIf(skipTypstTests()).concurrent("with the real Typst", () => {
       expect(checkPdf(pages, out.texts, out.pdf)).toEqual([]);
     });
 
-    const flow = (tokens: Extract<Ink, { kind: "flow" }>["tokens"], rect: Rect): Ink => ({ kind: "flow", rect, role: "body-large", tokens });
+    const flow = (tokens: Extract<Ink, { kind: "flow" }>["tokens"], rect: Rect): Extract<Ink, { kind: "flow" }> => ({ kind: "flow", rect, role: "body-large", tokens });
     const words = (text: string) => text.split(" ").map(wordToken);
 
     it("in a flow wraps between tokens and after hyphens and nowhere else, and what does not fit is named", async () => {
@@ -487,6 +487,18 @@ describe.skipIf(skipTypstTests()).concurrent("with the real Typst", () => {
       const own = out.texts.slice(0, STORY.flatMap((t) => t.pieces).length);
       const lines = [...new Set(own.map((t) => t.start.y))].map((y) => own.filter((t) => t.start.y === y).map((t) => t.text).join("|"));
       expect(lines).toEqual(["Mia|has|twenty-", "one|hand-|woven", "mats.|She|sells", "21 - 5 = 16|mats", "and/or|rugs,|4–6", "each|day."]);
+    });
+
+    it("wraps a quantity and its unit together while reporting both tokens", async () => {
+      const pages = invented({
+        story: { ...flow(words("Length 25 centimetres."), box(0, 100, 65)), keepWithPrevious: [2] },
+      });
+      const out = await renderDrawing(assets(), pages);
+      const [lead, quantity, unit] = out.texts;
+      expect(out.texts.map(({ text }) => text)).toEqual(["Length", "25", "centimetres."]);
+      expect(quantity.start.y).toBeGreaterThan(lead.start.y);
+      expect(unit.start.y).toBeCloseTo(quantity.start.y, 5);
+      expect([checkTexts(pages, out.texts), checkFit(pages, out.texts), checkPdf(pages, out.texts, out.pdf)]).toEqual([[], [], []]);
     });
 
     it("in a flow that fits passes the checks of the image and the PDF", async () => {
