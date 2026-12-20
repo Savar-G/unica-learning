@@ -1,3 +1,4 @@
+import { levelNinePresentation, levelNinePrintedInk } from "../layout/level-nine-style";
 import type { AuthoredExample } from "../bank/authored-example";
 import { explicitDayPlanProblem, volumeSchedule } from "../assemble/physical-schedule";
 import { dayLengths, endsLevel, isWholeDay } from "../assemble/plan-book";
@@ -161,7 +162,8 @@ function panelProblems(page: PageModel, template: PageTemplate, method: string |
   const said = (ink: typeof caption) => (ink?.kind === "text" ? ink.text : "");
   if (said(caption) !== said(want)) return problem(`has the caption "${said(caption)}", and its side has "${said(want)}"`);
   if (worked === undefined && !authoredExample) return [];
-  const all = exampleInk(example, worked ?? null, method ?? undefined, authoredExample);
+  const base = exampleInk(example, worked ?? null, method ?? undefined, authoredExample, page.printSymbols);
+  const all = page.printSymbols ? base.map(levelNinePrintedInk) : base;
   return canonicalJson(panel.ink) === canonicalJson(all) ? [] : problem("does not print the working of the worked question of its side");
 }
 
@@ -215,7 +217,9 @@ export function placeProblems(page: PageModel, template: PageTemplate, onPage: r
     let wanted;
     try {
       const rail = "guidedFraction" in place ? (place.bookFraction ? bookColumn?.left : finalColumn) : rails.get(place.slot.x);
-      wanted = itemRegions(place, item, at, !template.open, rail).filter((r) => PLACED.has(r.role));
+      const expected = itemRegions(place, item, at, !template.open, rail, page.printSymbols);
+      wanted = (page.printSymbols ? levelNinePresentation({ ...page, regions: expected }, [item]).regions : expected)
+        .filter((r) => PLACED.has(r.role));
     } catch (error) {
       return problem(`cannot be laid out in its place on the template "${template.id}": ${error instanceof Error ? error.message : String(error)}`);
     }

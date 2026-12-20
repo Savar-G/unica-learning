@@ -1,4 +1,6 @@
-import { isWorkingMath, WORKING_MIXED } from "../contract";
+import { readPrintedLine } from "../layout/printed-line";
+import { proofDiagram } from "../layout/area-proof";
+import { isWorkingMath, WORKING_MIXED, PROOF_SHAPE } from "../contract";
 import { answerLine, isWorkedLinearEquation, isWorkedPolynomial, tokenText, type Answer, type BookItem, type Face, type Ink, type PageModel, type Rect, type Region } from "../contract";
 import { GUIDED_FRACTION_TEMPLATE } from "../layout/guided-fraction";
 import { FRACTION_GLYPH_ROLE } from "../layout/stacked-fraction-geometry";
@@ -12,12 +14,12 @@ import { pageIdOf } from "./findings";
 import { storyAnswerProblem } from "./story-answers";
 import { rewriteTerms } from "../layout/fraction-rewrite-place";
 import { readStackedRewrites } from "./rewrite-print";
-import { bottom, EPSILON } from "./rects";
+import { bottom, EPSILON, inside, isBefore, overlaps } from "./rects";
 
 export const BLANK = "□";
 interface Piece { rect: Rect; text: string }
 
-function sameRow(a: Piece, b: Piece): boolean {
+function sameRow(a: Pick<Piece, "rect">, b: Pick<Piece, "rect">): boolean {
   const shared = Math.min(bottom(a.rect), bottom(b.rect)) - Math.max(a.rect.y, b.rect.y);
   return shared > Math.min(a.rect.h, b.rect.h) / 2;
 }
@@ -42,7 +44,63 @@ export function printedRows(ink: readonly Ink[], blanks: readonly Rect[] = [], s
   return rows.map((row) => row.sort((a, b) => a.rect.x - b.rect.x).map((t) => t.text).join(separator));
 }
 
-export function questionRows(regions: readonly Region[], face: Face, template?: string): string[] {
+function proofRows(regions: readonly Region[], answer: Answer, diagramRequired = false): string[] {
+  const questions = regions.filter(region => region.role === "question");
+  const areas = regions.filter(region => region.role === "answer");
+  if (questions.length !== 1 || areas.length !== answer.parts.length) return [];
+  const [question] = questions;
+  const ordered = answer.parts.map(part => areas.find(area => area.part === part.name));
+  if (ordered.some((area, i) => !area || !inside(area.rect, question.rect) ||
+    (i > 0 && (!ordered[i - 1] || !isBefore(ordered[i - 1]!.rect, area.rect))))) return [];
+
+  const sides = question.ink.find(mark => mark.kind === "text" && mark.text.startsWith("The legs are "));
+  const diagram = sides?.kind === "text" ? proofDiagram(question.rect, sides.text) : null;
+  if (!diagram && diagramRequired) return [];
+  const diagramMarks = new Set(diagram ? question.ink.filter(mark => inside(mark.rect, diagram.rect)) : []);
+  if (diagram && canonicalJson([...diagramMarks].map(mark => {
+    if (mark.kind === "math") { const { displayAlign: _align, displayInset: _inset, ...structural } = mark; return structural; }
+    if (mark.kind !== "text") return mark;
+    const { displayText: _displayText, displayRole: _displayRole, displayAlign: _displayAlign, displayNotation: _notation, displayInset: _inset, ...structural } = mark;
+    return structural;
+  })) !== canonicalJson(diagram.ink)) return [];
+  const ink = new Set(question.ink.filter(mark => !diagramMarks.has(mark)));
+  for (const [i, part] of answer.parts.entries()) {
+    if (part.kind !== "proof-reason") continue;
+    const rect = ordered[i]!.rect;
+    const contained = question.ink.filter(mark => inside(mark.rect, rect));
+    const labels = contained.filter(mark => mark.kind === "text");
+    const boxes = contained.filter(mark => mark.kind === "outline");
+    labels.sort((a, b) => sameRow(a, b) ? a.rect.x - b.rect.x : a.rect.y - b.rect.y);
+    if (labels.length !== part.options?.length || boxes.length !== labels.length || contained.length !== labels.length * 2 ||
+      labels.some((label, index) => label.text !== part.options?.[index].label)) return [];
+    const paired = labels.map((label, index) => boxes.filter(box => sameRow(box, label) &&
+      isBefore(box.rect, label.rect) && (index === 0 || isBefore(labels[index - 1].rect, box.rect))));
+    if (paired.some(matches => matches.length !== 1) || new Set(paired.flat()).size !== boxes.length) return [];
+    for (const mark of contained) ink.delete(mark);
+    ink.add({ kind: "text", rect, role: labels[0].role, text: JSON.stringify(labels.map(label => label.text)), align: "left" });
+  }
+  const blanks = ordered.flatMap((area, i) => area && answer.parts[i].kind !== "proof-reason" ? [area.rect] : []);
+  if (blanks.some(blank => [...ink].some(mark => overlaps(blank, mark.rect)))) return [];
+  if (answer.parts.length === 5) {
+    for (const blank of blanks.splice(0, 2)) {
+      const caption = [...ink].find(mark => mark.kind === "text" && mark.rect.x === blank.x &&
+        Math.abs(bottom(mark.rect) - blank.y + 10) <= EPSILON);
+      if (caption?.kind !== "text") return [];
+      ink.delete(caption);
+      ink.add({ ...caption, text: caption.text + BLANK, rect: { ...caption.rect, y: blank.y } });
+    }
+    const areaCaptions = [...ink].filter(mark => mark.kind === "text" && mark.rect.y === ordered[0]!.rect.y);
+    if (areaCaptions.length !== 2) return [];
+    areaCaptions.forEach(mark => ink.delete(mark));
+    const rows = printedRows([...ink], blanks);
+    return [...rows.slice(0, 3), ...areaCaptions.map(mark => mark.kind === "text" ? mark.text : ""), ...rows.slice(3)];
+  }
+  return printedRows([...ink].map(mark => mark.kind === "flow"
+    ? { ...mark, kind: "text", text: mark.tokens.map(tokenText).join(" "), align: "left" } : mark), blanks);
+}
+
+export function questionRows(regions: readonly Region[], face: Face, template?: string, answer?: Answer): string[] {
+  if (answer?.parts.some(part => part.kind === "proof-reason")) return proofRows(regions, answer);
   const question = regions.find((r) => r.role === "question");
   if (!question) return [];
   const { rect, ink } = question;
@@ -54,6 +112,17 @@ export function questionRows(regions: readonly Region[], face: Face, template?: 
       : [];
   }
   const blanks = regions.filter((r) => r.role === "answer" && r.rect.y < bottom(rect) - EPSILON && bottom(r.rect) > rect.y + EPSILON).map((r) => r.rect);
+  if (face.kind === "fields" && face.lineReading) {
+    const graphs = regions.filter(region => region.role === "graph");
+    const line = graphs.length === 1 ? readPrintedLine(graphs[0]) : null;
+    const [prompt, ...labels] = printedRows(ink, blanks);
+    return line && prompt ? [prompt, line, ...labels] : [];
+  }
+  if (face.kind === "fields" && face.mathPrompt) {
+    const first = Math.min(...ink.filter(mark => mark.kind === "text" || mark.kind === "math").map(mark => mark.rect.y));
+    const prompt = ink.filter(mark => mark.rect.y === first);
+    return [...printedRows(prompt, [], " "), ...printedRows(ink.filter(mark => !prompt.includes(mark)), blanks)];
+  }
   if (face.kind === "fields" && ink[0]?.kind === "flow") {
     const [flow, ...captions] = ink;
     const leftToRight = [...blanks].sort((a, b) => a.x - b.x);
@@ -132,7 +201,7 @@ export function checkAnswerForms(items: readonly BookItem[], shapes: ShapeLibrar
 }
 
 export function printedAnswerProblem(item: BookItem, own: readonly Region[], shapes: ShapeLibrary, template?: string): { rows: string[]; problem: string } | null {
-  const rows = questionRows(own, item.face, template);
+  const rows = item.shape === PROOF_SHAPE ? proofRows(own, item.answer, item.shapeVersion >= 2) : questionRows(own, item.face, template);
   const problem = problemOf(item, rows, shapeOf(shapes, item.shape), own);
   return problem ? { rows, problem } : null;
 }

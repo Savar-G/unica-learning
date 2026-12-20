@@ -37,7 +37,7 @@ const secants: Secant[] = numbersThrough(9).flatMap(slope => numbersThrough(9)
 const horizontals: Horizontal[] = numbersThrough(10).filter(integerRoot).map(height => ({ mode: "horizontal", height }));
 const origins: Origin[] = [];
 for (const rise of numbersThrough(12)) for (const fall of numbersThrough(12)) {
-  for (const firstIntercept of numbersThrough(12)) for (const secondIntercept of numbersThrough(12)) {
+  for (const firstIntercept of numbersThrough(20)) for (const secondIntercept of numbersThrough(20)) {
     const question: Origin = { mode: "origin", rise, fall, firstIntercept, secondIntercept };
     const { x, y } = originPoint(question);
     if (x !== 0 && Number.isInteger(x) && y > 0 && integerRoot(squaredLength(x, y))) origins.push(question);
@@ -109,7 +109,7 @@ function readDistanceAnswer(squared: number): Answer {
 }
 
 function readOriginDistance(text: string): { question: Origin; answer: Answer } | null {
-  const match = /^y=([2-9]|1[0-2])?x\+([1-9]|1[0-2]), y=([1-9]|1[0-2])-([2-9]|1[0-2])?x; origin distance$/.exec(text);
+  const match = /^y=([2-9]|1[0-2])?x\+([1-9]|1\d|20), y=([1-9]|1\d|20)-([2-9]|1[0-2])?x; origin distance$/.exec(text);
   if (!match) return null;
   const rise = Number(match[1] ?? 1), firstIntercept = Number(match[2]);
   const secondIntercept = Number(match[3]), fall = Number(match[4] ?? 1);
@@ -138,7 +138,7 @@ function readDistance(text: string): { question: Distance; answer: Answer } | nu
 }
 
 export const intersectionDistance: Shape<DistanceLimits, Distance> = {
-  id: "geometry.intersection-distance", version: 1, answerKind: "simplest-radical",
+  id: "geometry.intersection-distance", version: 2, answerKind: "simplest-radical",
   readLimits: raw => readLimitsThat<DistanceLimits>(readLimitFields(raw, {}, { mode: [...modes, "any"] }), l => distanceList(l).length),
   ...smallSpace({
     list: distanceList,

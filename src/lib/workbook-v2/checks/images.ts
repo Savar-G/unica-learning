@@ -124,7 +124,7 @@ function isDrawn(image: PageImage, ink: Ink, over: readonly Rect[] = []): boolea
 
 function checkInk(image: PageImage, region: Region, open: boolean, tell: Tell): void {
   const slot = tailOf(region.id);
-  if (region.role === "answer" && !open && !isDrawn(image, { kind: "outline", rect: region.rect, color: "black", width: PRINT_RULES.answer.outline })) tell(`the image has no outline of ${regionName(region)}`, slot, "drawn-ink");
+  if (region.role === "answer" && region.response !== "choice" && !open && !isDrawn(image, { kind: "outline", rect: region.rect, color: "black", width: PRINT_RULES.answer.outline })) tell(`the image has no outline of ${regionName(region)}`, slot, "drawn-ink");
   for (const ink of region.ink) {
     if (ink.kind !== "fill" || INK_GREYS[ink.color] === 0) {
       if (isDrawn(image, ink)) continue;

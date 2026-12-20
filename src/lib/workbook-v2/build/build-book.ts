@@ -20,6 +20,7 @@ import { SHAPES, type ShapeLibrary } from "../shapes";
 import { bindSheet } from "../themes/sheets";
 import { bookExposure, historyItems, seenPhrasingIds, type BookHistory } from "./book-history";
 import { bookInputHash, LEVEL_5_PAGE_LAYOUT, readBookRequest, REFERENCE_PAGE_ALIGNMENT } from "./book-input";
+import { repeatFindings } from "../checks/repeat-rule";
 import { rowMembership } from "../checks/membership";
 import { pinnedItems } from "./pinned-questions";
 import { repeatNotices, sheetItems } from "./items";
@@ -147,15 +148,19 @@ export function planBook(input: BuildInput, shapes: ShapeLibrary = SHAPES, templ
   const has = rowMembership();
   const sheets: PlannedSheet[] = [];
   for (const s of book.sheets) {
-    const sheet = stories && book.stories ? bindSheet(s.sheet, stories, book.stories, seen) : s.sheet;
+    const localized = stories && book.stories ? bindSheet(s.sheet, stories, book.stories, seen) : s.sheet;
+    const practising = book.stories && stories?.packs.get(book.stories.region)?.spelling.practising;
+    const spell = (side: typeof localized.front) => ({ ...side, instruction: side.instruction.replace(/\bpractising\b/g, practising || "practising") });
+    const sheet = practising
+      ? { ...localized, front: spell(localized.front), back: spell(localized.back) } : localized;
     for (const side of ["front", "back"] as const) {
       if (sheet[side].proofOnly && !s.pins?.[side]) return stop([`Sheet "${sheet.id}", ${side}: the proof-only side needs its exact pins.`]);
     }
     const own = exposure?.forSheet(s.sheet.id, s.attempt) ?? null;
-    const planned = s.pins ? [] : sheetItems(sheet, book.childId, s.attempt, own, own?.bookWide ? seen : undefined);
+    const planned = s.pins || sheet.front.fixedQuestions ? [] : sheetItems(sheet, book.childId, s.attempt, own, own?.bookWide ? seen : undefined);
     const items: BookItem[] = [];
     for (const side of ["front", "back"] as const) {
-      const pins = s.pins?.[side];
+      const pins = s.pins?.[side] ?? sheet[side].fixedQuestions;
       if (!pins) items.push(...planned.filter((item) => item.side === side));
       else {
         const exact = pinnedItems(sheet, s.attempt, side, pins, has);
@@ -184,7 +189,10 @@ export function planBook(input: BuildInput, shapes: ShapeLibrary = SHAPES, templ
 
 export function wholeBookFindings(plan: BookPlan, pagesPerDay: number, volume?: import("../assemble/physical-schedule").Volume): BookFinding[] {
   const { snapshot, sheets, dayPlan } = plan.source;
-  return [...pageCountFindings(plan.pages, true), ...checkLevel({ snapshot, sheets, pages: plan.pages, items: plan.items, dayPlan, book: "whole", pagesPerDay, volume })];
+  const repeats = sheets.some(({ sheet }) => sheet.front.fixedQuestions)
+    ? repeatFindings({ ...plan.source, items: plan.items, book: "whole" }, itemPlaces(plan.pages, plan.items), rowMembership())
+    : [];
+  return [...pageCountFindings(plan.pages, true), ...checkLevel({ snapshot, sheets, pages: plan.pages, items: plan.items, dayPlan, book: "whole", pagesPerDay, volume }), ...repeats];
 }
 
 export function bookCheckInput(plan: BookPlan, drawn: Rendering, options: BookCheckOptions, shapes: ShapeLibrary = SHAPES): BookCheckInput {

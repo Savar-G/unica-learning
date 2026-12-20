@@ -1,10 +1,13 @@
+import { levelNinePresentation, levelNinePrintedInk, longGeometryPrompt } from "./level-nine-style";
+import { fieldMathPrompt } from "./field-math-prompt";
+import { proofDrawing } from "./area-proof";
 import { storyPairTokens } from "./story-pair-working";
 import { systemDrawing } from "./system-working";
 import { fixedMathWidth, worksheetMathText } from "./worksheet-math-ink";
 import { MIXED_DIVISION_TEMPLATE, isMixedBookDivision } from "../contract";
 import { placeRewrite, type RewritePlace } from "./fraction-rewrite-place";
 import type { PairStack, SnapshotSheet } from "../bank/snapshot";
-import { BRACKET_SIGN, PAPER, partRegionName, PRINT_RULES, TIME_FIELD, timeLogCapture, wordToken, type BookItem, type Capture, type FaceToken, type Ink, type PageModel, type Rect, type Region, type RegionRole, type Side } from "../contract";
+import { AREA_PROOF_TEMPLATE, PROOF_SHAPE, BRACKET_SIGN, PAPER, partRegionName, PRINT_RULES, TIME_FIELD, timeLogCapture, wordToken, type BookItem, type Capture, type FaceToken, type FlowToken, type Ink, type PageModel, type Rect, type Region, type RegionRole, type Side } from "../contract";
 import { PRINTED_ROLES as ROLE, STACK_DIGIT_PITCH, TYPE_ROLES, tokenRole, type TypeRoleName } from "../type-roles";
 import { ownCopy } from "./copies";
 import { bookEquationOf, bookEquationRails, bookLinePlace } from "./book-equation";
@@ -16,6 +19,7 @@ import { carryPlaceOf } from "./carry-place";
 import { cellsFor, headingTexts, onBaseline, placeProblem, sidePlaces, tokensOf, type AnswerArea, type BracketPlace, type ColumnPlace, type FieldsPlace, type FigurePlace, type GraphPlace, type ItemPlace, type PageFrame, type StoryPlace, type TokenCell, type TokenPlace } from "./templates";
 import { placeForFace } from "./fraction-places";
 import { lineGraphOf } from "../line-graph";
+import { practiceInk } from "./practice-ink";
 import { graphInk } from "./graph-ink";
 import { roleTextWidth } from "./text-width";
 import { placeLinearWork } from "./linear-working";
@@ -32,6 +36,7 @@ export interface PlannedSheet {
   qr: Record<Side, string>;
   items: readonly BookItem[];
   startsDay?: boolean;
+  frameOnly?: true;
   printedFrontPage?: number;
 }
 
@@ -86,7 +91,9 @@ function tokenInk(make: MakeRegion, cells: readonly TokenCell[], tokens: readonl
     } else if (rect) {
       ink.push("notation" in token
         ? { kind: "math", rect: mathRoom ? { ...rect, y: mathRoom.y, h: mathRoom.h } : rect, role: ROLE.tokens, notation: token.notation, align }
-        : text(rect, token.text, tokenRole(token.text), align));
+        : longGeometryPrompt(token.text)
+          ? levelNinePrintedInk(text(rect, token.text, tokenRole(token.text), align))
+          : text(rect, token.text, tokenRole(token.text), align));
     }
   });
   return { ink, areas };
@@ -95,6 +102,7 @@ function tokenInk(make: MakeRegion, cells: readonly TokenCell[], tokens: readonl
 function tokenRegions(make: MakeRegion, place: TokenPlace | GraphPlace, { face }: LaidOut): Region[] {
   const tokens = tokensOf(face);
   const row = "graph" in place ? { ...place.slot, h: place.graph.y - place.slot.y }
+    : place.practice ? { ...place.slot, h: place.practice.rect.y - place.slot.y }
     : place.work ? { ...place.slot, h: place.work.y - place.slot.y } : place.slot;
   const mathRoom = face.kind === "equation" && tokens.some((token) => "notation" in token) ? row : undefined;
   const cells = cellsFor(place, tokens) ?? [];
@@ -152,7 +160,8 @@ function fieldsRegions(make: MakeRegion, place: FieldsPlace, { face }: LaidOut):
   return [
     make("question", place.question, [
       ...(place.rule ? [fill(place.rule)] : []),
-      text(place.prompt, face.prompt, ROLE.fieldsPrompt, "left"),
+      ...(face.mathPrompt ? fieldMathPrompt(place.prompt, face.mathPrompt) :
+        [text(place.prompt, face.prompt, ROLE.fieldsPrompt, "left")]),
       ...rows.map(({ row, label }) => text(label, row.label, ROLE.fieldsLabel, "right")),
     ]),
     ...rows.flatMap(({ row, area }) => areaRegions(make, area, row.blank)),
@@ -185,11 +194,24 @@ function figureRegions(make: MakeRegion, place: FigurePlace, { face, answer }: L
   ];
 }
 
+const STORY_UNIT_WORD = /^(?:(?:kilo|centi|deci)?met(?:re|er)s?|lit(?:re|er)s?|dollars?|hours?|minutes?|seconds?|kilograms?)\p{P}?$/iu;
+
+function storyUnitJoins(tokens: readonly FlowToken[]): number[] {
+  return tokens.flatMap((token, index) => {
+    const word = token.pieces.join("");
+    const next = tokens[index + 1]?.pieces.join("") ?? "";
+    return index > 0 && (STORY_UNIT_WORD.test(word) || word === "square" && STORY_UNIT_WORD.test(next))
+      ? [index]
+      : [];
+  });
+}
+
 function storyRegions(make: MakeRegion, place: StoryPlace, { face }: LaidOut): Region[] {
   if (face.kind !== "story") throw new Error("a word problem has flow text");
   return [
     make("question", place.question, [
-      { kind: "flow", rect: place.flow, role: ROLE.story, tokens: face.tokens },
+      { kind: "flow", rect: place.flow, role: ROLE.story, tokens: face.tokens,
+        ...(place.keepStoryUnits ? { keepWithPrevious: storyUnitJoins(face.tokens) } : {}) },
       ...(face.unit === undefined ? [] : [text(place.unit, face.unit, ROLE.unit, "left")]),
     ]),
     ...areaRegions(make, place, face.blank),
@@ -207,10 +229,22 @@ function faceRegions(make: MakeRegion, place: Exclude<ItemPlace, RewritePlace | 
 
 export const labelText = (number: number): string => `(${number})`;
 
-export function itemRegions(basePlace: ItemPlace, item: LaidOut, at: (name: string) => string, boxed = true, answerRail?: number): Region[] {
+export function itemRegions(basePlace: ItemPlace, item: LaidOut, at: (name: string) => string, boxed = true, answerRail?: number, fitNumberLine = false): Region[] {
   const { number } = item;
   const place = placeForFace(basePlace, item.face);
   const make: MakeRegion = Object.assign((role: RegionRole, rect: Rect, ink: Ink[] = [], part: string | null = null): Region => ({ id: at(partRegionName(role, number, part)), role, rect, item: item.id, part, ink }), { boxed });
+  if (item.face.kind === "fields" && item.answer.parts.some(part => part.kind === "proof-reason")) {
+    const proof = proofDrawing(place.slot, item.face, item.answer);
+    if (!proof) throw new Error("the area proof does not fit");
+    return [
+      make("slot", place.slot), make("label", proof.label, [text(proof.label, labelText(number), ROLE.number, "left")]),
+      make("question", proof.question, proof.ink),
+      ...proof.parts.flatMap(({ name, choice, area }) => choice
+        ? [{ ...make("answer", area.answer, [], name), response: "choice" as const },
+          { ...make("reach", area.reach, [], name), response: "choice" as const }]
+        : areaRegions(make, area, name)),
+    ];
+  }
   if ("linearWork" in place && place.linearWork) {
     const line = placeLinearWork(place, item);
     if (!line) throw new Error("the worked linear equation does not fit");
@@ -259,11 +293,14 @@ export function itemRegions(basePlace: ItemPlace, item: LaidOut, at: (name: stri
     : text(place.label, numberText, ROLE.number, "left");
   const graphPlace = "graph" in place ? place.graph : null;
   const graph = graphPlace && lineGraphOf(item.shape ?? "", item.question);
+  const practice = place.practice;
+  const drawing = practice && practiceInk(practice.kind, practice.rect, item, fitNumberLine);
   return [
     make("slot", place.slot),
     make("label", labelInk.rect, [labelInk]),
     ...faceRegions(make, place, item),
     ...(graphPlace && graph ? [make("graph", graphPlace, graphInk(graphPlace, graph))] : []),
+    ...(practice && drawing ? [make("graph", practice.rect, drawing)] : []),
   ];
 }
 
@@ -337,8 +374,8 @@ function around(ink: readonly Ink[]): Rect {
   return { x, y, w: Math.max(...rects.map((r) => r.x + r.w)) - x, h: Math.max(...rects.map((r) => r.y + r.h)) - y };
 }
 
-function buildPage({ sheet, levelName, attempt, qr, items, startsDay = false, printedFrontPage }: PlannedSheet, side: Side): PageModel | PageFailure {
-  const { template, instruction, note, method, rowFit, authoredExample } = sheet[side];
+function buildPage({ sheet, levelName, attempt, qr, items, startsDay = false, printedFrontPage, frameOnly }: PlannedSheet, side: Side): PageModel | PageFailure {
+  const { template, instruction, note, method, rowFit, authoredExample, printSymbols } = sheet[side];
   const divisionReview = isDivisionReviewTemplate(template.id);
   const mixedBack = template.id === MIXED_DIVISION_TEMPLATE;
   const { frame, places: fullPlaces, example } = template.sides[side];
@@ -350,6 +387,9 @@ function buildPage({ sheet, levelName, attempt, qr, items, startsDay = false, pr
   const squares = qrSquares(frame.qr, qr[side]);
   if (typeof squares === "string") return fail("qr", squares);
   const onSide = items.filter((item) => item.side === side);
+  if (template.id === AREA_PROOF_TEMPLATE && !frameOnly && !onSide.some(item => item.shape === PROOF_SHAPE)) {
+    return fail("page", "the mixed proof side needs an area proof");
+  }
   if (onSide.length > fullPlaces.length) return fail("page", `${onSide.length} questions do not fit the template "${template.id}", which has ${fullPlaces.length} places`);
   if (onSide.length > 0 && isMixedBookDivision(template.id) && (rowFit !== "balanced" || onSide.length !== fullPlaces.length || (mixedBack && side !== "back"))) {
     return fail("page", "mixed division needs all assigned places and a balanced side");
@@ -358,6 +398,9 @@ function buildPage({ sheet, levelName, attempt, qr, items, startsDay = false, pr
   if (typeof laid.note === "string") return fail("note", laid.note);
   const { places } = laid;
   for (const [i, { number, face, answer, shape, question }] of onSide.entries()) {
+    if (template.id === AREA_PROOF_TEMPLATE && face.kind === "fields" && shape !== PROOF_SHAPE) {
+      return fail(`slot-${number}`, "the proof place requires an area proof");
+    }
     const problem = placeProblem(template, places[i], face, answer, number);
     if (problem) return fail(`slot-${number}`, `question ${number} ${problem}`);
     if ("graph" in places[i] && !lineGraphOf(shape, question)) return fail(`slot-${number}`, `question ${number} has no supported line drawing`);
@@ -401,18 +444,19 @@ function buildPage({ sheet, levelName, attempt, qr, items, startsDay = false, pr
   const directionBox = mixedBack ? { ...instructionRect, h: Math.max(...directions.map(({ rect }) => rect.y + rect.h)) - instructionRect.y } : instructionRect;
   const worked = example && !authoredExample ? workedExample(sheet, side, onSide) : null;
   const carries = example ? carryInk(worked, places.slice(0, onSide.length)) : [];
-  return ownCopy<PageModel>({
+  const model = ownCopy<PageModel>({
     id, sheetId: sheet.id, attempt, side, page, levelName, instruction, template: template.id, qr: qr[side],
-    topicCode: sheet.topic.code, topicTitle: sheet.topic.title, ...(rowFit && { rowFit }),
+    topicCode: sheet.topic.code, topicTitle: sheet.topic.title, ...(rowFit && { rowFit }), ...(printSymbols && { printSymbols }),
     ...((printedFrontPage !== undefined || template.leftAnchored) && { leftAnchored: true as const }), size: { ...PAPER },
     regions: [
       region("heading", "heading", headingRect, [text(head.code, sheet.topic.code, ROLE.unitCode, "left"), ...titleInk]),
       region("instruction", "instruction", directionBox, directions.map(line => text(line.rect, line.text, ROLE.instruction, "left"))),
-      ...(example ? [region("example", "example", example, exampleInk(example, worked, method, authoredExample))] : []),
+      ...(example ? [region("example", "example", example, exampleInk(example, worked, method, authoredExample, printSymbols))] : []),
       ...(carries.length > 0 ? [region("carry", "carry", around(carries), carries)] : []),
       ...onSide.flatMap((item, i) => {
         const place = places[i];
-        return itemRegions(place, item, at, !template.open, "guidedFraction" in place ? (place.bookFraction ? bookColumn?.left : finalColumn) : rails.get(place.slot.x));
+        const rail = "guidedFraction" in place ? (place.bookFraction ? bookColumn?.left : finalColumn) : rails.get(place.slot.x);
+        return itemRegions(place, item, at, !template.open, rail, printSymbols);
       }),
       ...(laid.note && note ? [region("note", "note", laid.note, noteInk(laid.note, note.text, note.pair))] : []),
       region("footer", "footer", footer, [text(footer, pageText(page, attempt), ROLE.footer, side === "front" ? "left" : "right")]),
@@ -421,6 +465,7 @@ function buildPage({ sheet, levelName, attempt, qr, items, startsDay = false, pr
     ],
     captures: timeLog ? [timeLog.capture] : [],
   });
+  return printSymbols ? levelNinePresentation(model, onSide) : model;
 }
 
 export const pageText = (page: number, attempt: number): string => `Page ${page}${attempt > 1 ? ` · #${attempt}` : ""}`;

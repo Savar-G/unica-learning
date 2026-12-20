@@ -4,7 +4,8 @@ import { expressionOf } from "./fraction-read";
 import { readLimitFields, readLimitsThat, type Range, type Shape } from "./shape";
 import { smallSpace } from "./small-space";
 const modes = ["divide", "both", "bounds", "overlap", "scale", "bracket", "empty", "chain"] as const;
-type Mode = (typeof modes)[number];
+const alternateModes = ["divide-alternate", "both-alternate"] as const;
+type Mode = (typeof modes)[number] | (typeof alternateModes)[number];
 interface Limits {
   mode: Mode | "any";
   start: Range;
@@ -23,6 +24,14 @@ function rule({ mode, start: n }: Question) {
         text: `x/2+1<=x/3+(${n}), x`,
         value: `x<=${6 * (n - 1)}`,
         lines: [`6 × (${n} - 1) = ${6 * (n - 1)}`],
+      };
+    case "divide-alternate":
+      return { text: `x/2-3>${n}, x`, value: `x>${2 * (n + 3)}`, lines: [`2 × (${n} + 3) = ${2 * (n + 3)}`] };
+    case "both-alternate":
+      return {
+        text: `x/3+2<=x/4+(${n}), x`,
+        value: `x<=${12 * (n - 2)}`,
+        lines: [`12 × (${n} - 2) = ${12 * (n - 2)}`],
       };
     case "bounds":
       return { text: `x>${n} and x<=${u}, x`, value: `${n}<x<=${u}`, lines: [`${n} + 3 = ${u}`] };
@@ -52,8 +61,7 @@ function rule({ mode, start: n }: Question) {
 }
 const full: Limits = { mode: "any", start: { min: -3, max: 5 } };
 function list({ mode, start }: Limits): Question[] {
-  return modes
-    .filter((m) => mode === "any" || m === mode)
+  return (mode === "any" ? modes : [mode])
     .flatMap((m) =>
       Array.from({ length: start.max - start.min + 1 }, (_, i) => ({ mode: m, start: start.min + i })),
     );
@@ -64,8 +72,10 @@ const signed = /[-+]?\d+/g;
 function accepted(mode: Mode, nums: number[], x: number): boolean {
   switch (mode) {
     case "divide":
+    case "divide-alternate":
       return x / nums[0] + nums[1] > nums[2];
     case "both":
+    case "both-alternate":
       return x / nums[0] + nums[1] <= x / nums[2] + nums[3];
     case "bounds":
       return x > nums[0] && x <= nums[1];
@@ -87,13 +97,13 @@ export const inequalityIntersection: Shape<Limits, Question> = {
   answerKind: "linear-inequality",
   readLimits: (raw) =>
     readLimitsThat<Limits>(
-      readLimitFields(raw, { start: full.start }, { mode: [...modes, "any"] }),
+      readLimitFields(raw, { start: full.start }, { mode: [...modes, ...alternateModes, "any"] }),
       (l) => list(l).length,
     ),
   ...smallSpace({
     list,
     item: (question) => ({ question, answer: answer(question) }),
-    difficulty: (q) => 20 * modes.indexOf(q.mode) + q.start + 4,
+    difficulty: (q) => 20 * [...modes, ...alternateModes].indexOf(q.mode) + q.start + 4,
     width: (q) => Math.max(rule(q).text.length, rule(q).value.length),
   }),
   face: (q) => expressionFace(rule(q).text),
@@ -108,6 +118,8 @@ export const inequalityIntersection: Shape<Limits, Question> = {
     const candidates: [Mode, RegExp, (n: number[]) => number, (n: number[]) => boolean][] = [
       ["divide", /^x\/3-2>-?\d+, x$/, (n) => n[2], () => true],
       ["both", /^x\/2\+1<=x\/3\+\(-?\d+\), x$/, (n) => n[3], () => true],
+      ["divide-alternate", /^x\/2-3>-?\d+, x$/, (n) => n[2], () => true],
+      ["both-alternate", /^x\/3\+2<=x\/4\+\(-?\d+\), x$/, (n) => n[3], () => true],
       ["bounds", /^x>-?\d+ and x<=-?\d+, x$/, (n) => n[0], (n) => n[1] === n[0] + 3],
       ["overlap", /^x>-?\d+ and x>=-?\d+, x$/, (n) => n[0], (n) => n[1] === n[0] + 3],
       ["scale", /^2x>-?\d+ and x\+1<-?\d+, x$/, (n) => n[1] / 2, (n) => n[3] === n[1] / 2 + 4],
@@ -123,7 +135,7 @@ export const inequalityIntersection: Shape<Limits, Question> = {
     const start = readStart(nums);
     if (!consistent(nums) || !Number.isInteger(start) || start < -3 || start > 5) return null;
     const question = { mode, start };
-    const points = Array.from({ length: 201 }, (_, i) => (i - 100) / 2).filter((x) =>
+    const points = Array.from({ length: 301 }, (_, i) => (i - 150) / 2).filter((x) =>
       accepted(question.mode, nums, x),
     );
     const first = points[0],
@@ -132,9 +144,9 @@ export const inequalityIntersection: Shape<Limits, Question> = {
     const upper = Number.isInteger(last) ? `<=${last}` : `<${Math.ceil(last!)}`;
     const value = !points.length
       ? "empty set"
-      : first === -50
+      : first === -75
         ? "x" + upper
-        : last === 50
+        : last === 75
           ? `x>${Number.isInteger(first) ? "=" : ""}${Math.floor(first)}`
           : lower + upper;
     return { question, answer: { parts: [{ name: "answer", kind: "linear-inequality", value }] } };

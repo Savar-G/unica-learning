@@ -1,7 +1,7 @@
 import { rationalizeSteps } from "./rationalize-steps";
 import { answerProblem } from "../checks/answer-form";
 import { BLANK } from "../checks/printed-answers";
-import { answerLine, isPrintable, type Answer, type AnswerKind, type Face, type Step } from "../contract";
+import { answerLine, isPrintable, type Answer, type AnswerProfile, type Face, type Step } from "../contract";
 import { canonicalJson } from "../hash";
 import { DERIVATIVE_OPERATOR } from "../shapes/polynomial-derivative-read";
 import { divisionProblem } from "./division-steps";
@@ -33,7 +33,7 @@ export interface WorkedQuestion {
   printed: Printed;
   rows: Rows;
   kind: Face["kind"];
-  answerKind: AnswerKind;
+  answerKind: AnswerProfile;
   working: ShapeRegistration["working"];
 }
 
@@ -63,6 +63,20 @@ function workingProblem({ steps, answer, rows, kind, working }: WorkedQuestion, 
   const decimalStack = kind === "column" && working === "fractions" && answer.parts[0]?.kind === "decimal";
   if (kind === "column" && working !== "columns" && working !== "algebra-columns" && !decimalStack) return "a column stack must be worked in columns";
   if (kind === "bracket" && working === "columns") return "a bracket is not worked in columns";
+  if (working === "chained-range") return steps.length === 2 && steps.every(step => step.marks.length === 0)
+    ? null : "remove the constant from all three expressions in the inequality";
+  if (working === "square-and-roots") return steps.length === 3 && steps.every(step => step.marks.length === 0)
+    ? null : "show both squares before writing the two roots";
+  if (working === "full-line-equation") return steps.length === 2 && steps.every(step => step.marks.length === 0)
+    ? null : "find the intercept or explain why both x-coordinates match before writing the equation";
+  if (working === "parabola-crossings") return steps.length === 2 && steps.every(step => step.marks.length === 0)
+    ? null : "show the reduced crossing equation before the coordinates";
+  if (working === "order-roots") return steps.length === 2 && steps.every(step => step.marks.length === 0)
+    ? null : "compare the squares before listing the roots and decimals";
+  if (working === "whole-number-range") return steps.length === 2 && steps.every(step => step.marks.length === 0)
+    ? null : "show how to check both bounds before listing the whole numbers";
+  if (working === "area-proof") return steps.length === 2 && steps.every(step => step.marks.length === 0)
+    ? null : "show the area comparison and the completed answers";
   if (working === "log-domain") {
     const shift = /\(x - ([1-9])\)=□$/.exec(rows[0])?.[1];
     return shift && steps.length === 2 && steps.every(step => step.marks.length === 0)
@@ -96,6 +110,29 @@ function workingProblem({ steps, answer, rows, kind, working }: WorkedQuestion, 
     const constant = coefficient && intercept[0] > BigInt(0) ? "+" + exactText(lowest(intercept))
       : intercept[0] !== BigInt(0) || !coefficient ? exactText(lowest(intercept)) : "";
     return coefficient + constant === answer.parts[0].value ? null : problem;
+  }
+  if (working === "scaled-square") {
+    return steps.length === 2 && steps.every(step => step.marks.length === 0) && steps.at(-1)?.text === answer.parts[0].value
+      ? null : "show the isolated square and both simplified roots";
+  }
+  if (working === "line-worksheet") {
+    return steps.length === 2 && steps.every(step => step.marks.length === 0) ? null : "show the line rule and its marked values";
+  }
+  if (working === "parabola-rule") {
+    return steps.length === 2 && steps.every(step => step.marks.length === 0) && steps.at(-1)?.text === answer.parts[0].value
+      ? null : "show the calculation that leads to the parabola answer";
+  }
+  if (working === "read-printed-line") {
+    return steps.length === 2 && steps.every(step => step.marks.length === 0) && steps[0].text.includes("rise and run")
+      ? null : "show the rise and run between two points on the printed line";
+  }
+  if (working === "root-bounds") {
+    return steps.length === 2 && steps.every(step => step.marks.length === 0)
+      && steps.at(-1)?.text === answer.parts[0].value ? null : "show the square or the neighbouring squares";
+  }
+  if (working === "additive-surds") {
+    return steps.length === 2 && steps.every(step => step.marks.length === 0)
+      && steps.at(-1)?.text === answer.parts[0].value ? null : "show the intermediate products and the simplified result";
   }
   if (working === "radical-arithmetic") {
     return steps.length >= 2 && steps.every(step => step.marks.length === 0)
@@ -199,7 +236,7 @@ export function stepProblems(question: WorkedQuestion): StepProblem[] {
   const found: StepProblem[] = [];
   const tell = (check: StepProblem["check"], detail: string) => void found.push({ check, detail });
 
-  const surdWorking = question.working === "quadratic-surd-formula" || question.working === "quadratic-surd-square";
+  const surdWorking = question.working === "quadratic-surd-formula" || question.working === "quadratic-surd-square" || question.working === "scaled-square";
   const bad = steps.find(({ text }) => typeof text !== "string" || text === "" ||
     !isPrintable(surdWorking ? text.replaceAll("±", "+/-").replaceAll("√", "sqrt") : text));
   if (bad !== undefined) tell("steps-end", `the step ${JSON.stringify(bad.text)} cannot be printed`);
@@ -215,7 +252,7 @@ export function stepProblems(question: WorkedQuestion): StepProblem[] {
     const problem = /[a-z]/.test(text) ? identityStepProblem(text) : fractionStepProblem(text, true);
     if (problem) tell("steps-true", `the step "${text}" must be a true equality`);
   }
-  const read = exact || directedAlgebra || question.working === "story-system" || question.working === "system-elimination" || surdWorking || question.working === "collect-terms" || question.working === "rationalize" || question.working === "place-name" || question.working === "common-base" || question.working === "log-domain" || question.working === "log-power" ? [] : before.map(({ text }) => parseStep(text));
+  const read = exact || (["scaled-square", "line-worksheet", "parabola-rule", "read-printed-line", "root-bounds", "additive-surds", "area-proof", "whole-number-range", "order-roots", "parabola-crossings", "full-line-equation", "square-and-roots", "chained-range"].includes(question.working)) || directedAlgebra || question.working === "story-system" || question.working === "system-elimination" || surdWorking || question.working === "collect-terms" || question.working === "rationalize" || question.working === "place-name" || question.working === "common-base" || question.working === "log-domain" || question.working === "log-power" ? [] : before.map(({ text }) => parseStep(text));
   if (exact) {
     for (const { text } of before) {
       const equation = substitutesSolution ? text.replace(/(\d+)?x/g, (_, coefficient?: string) =>

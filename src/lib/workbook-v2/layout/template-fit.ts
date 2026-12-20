@@ -1,4 +1,7 @@
-import { templateFamily, WORKING_MIXED, isStoryPairTemplate, isSystemTemplate, WORKED_SYSTEMS, isFactoringGuide, FULL_WIDTH_WIDE_ANSWER, answerLine, BRACKET_SIGN, pairedDivisionTemplate, faceTokenText, tokenText, type Answer, type Face, type FaceToken } from "../contract";
+import { geometryPromptFits, geometryPromptLines, longGeometryPrompt } from "./level-nine-style";
+import { fieldMathPrompt } from "./field-math-prompt";
+import { proofDrawing } from "./area-proof";
+import { AREA_PROOF_TEMPLATE, templateFamily, WORKING_MIXED, isStoryPairTemplate, isSystemTemplate, WORKED_SYSTEMS, isFactoringGuide, FULL_WIDTH_WIDE_ANSWER, answerLine, BRACKET_SIGN, pairedDivisionTemplate, faceTokenText, tokenText, type Answer, type Face, type FaceToken } from "../contract";
 import { divisionContinuationTokensFit } from "./division-continuations";
 import { bookGuidedPlace } from "./book-guided-fraction";
 import { guidedFractionPlace, isBookFractionTemplate } from "./guided-fraction";
@@ -7,7 +10,7 @@ import type { ItemPlace, PageTemplate, TokenCell, TokenPlace } from "./template-
 import { unitFits } from "./story-unit";
 import { placeRewrite, rewriteTerms, STACKED_REWRITE_TEMPLATE } from "./fraction-rewrite-place";
 import { placeLinearWork } from "./linear-working";
-import { tokenRole } from "../type-roles";
+import { PRINTED_ROLES, tokenRole } from "../type-roles";
 import { roleTextWidth } from "./text-width";
 import { placeForFace } from "./fraction-places";
 import { storyPairRowsFit } from "./story-pair-working";
@@ -58,6 +61,9 @@ function needsProblem(id: string, holds: Needs, needs: Needs): string | null {
 export function placeProblem(template: PageTemplate, base: ItemPlace, face: Face, answer: Answer, number?: number): string | null {
   const place = placeForFace(base, face);
   if (!template.faces.includes(face.kind)) return `is ${face.kind === "equation" ? "an" : "a"} ${face.kind} question and the template "${template.id}" has no place for one`;
+  if (template.id === AREA_PROOF_TEMPLATE && face.kind === "fields") {
+    return proofDrawing(place.slot, face, answer) ? null : "does not fit the proof steps and choice row";
+  }
   if (templateFamily(template.id) === "mixed-products") {
     const sign = face.kind === "equation" ? face.tokens[1] : undefined;
     const product = face.kind === "column" ? face.sign === "×" : sign && "text" in sign && sign.text === "×";
@@ -75,6 +81,37 @@ export function placeProblem(template: PageTemplate, base: ItemPlace, face: Face
         answer.parts.length !== 2 || q.name !== "quotient" || r.name !== "remainder" || !/^\d$/.test(r.value)) {
       return `needs a one-digit divisor and named quotient and one-digit remainder answers in the template "${template.id}"`;
     }
+  }
+  if ("forms" in place && face.kind === "equation") {
+    const cells = cellsFor(place, face.tokens);
+    const checkPlainText = place.practice || place.fieldsVariant || template.id === AREA_PROOF_TEMPLATE;
+    if (cells?.some(({ text }, i) => {
+      const token = face.tokens[i];
+      if (!text || !("text" in token)) return false;
+      if (longGeometryPrompt(token.text)) {
+        return !geometryPromptFits(geometryPromptLines(token.text), text);
+      }
+      return checkPlainText && roleTextWidth(token.text, tokenRole(token.text)) > text.w;
+    })) return "does not fit the expression space beside the answer box";
+  }
+  if (face.kind === "fields" && face.labelledDiagram && (!("practice" in place) || place.practice?.kind !== "worksheet-diagram")) {
+    return "needs a labelled figure next to the responses";
+  }
+  if (face.kind === "fields" && (face.lineReading || face.graphing === true) && (!("practice" in place) || (place.practice?.kind !== "grid" && place.practice?.kind !== "side-grid"))) {
+    return "needs the printed line grid";
+  }
+  if ("fields" in place && face.kind === "fields") {
+    const { prompt } = place;
+    if ((place.practice?.kind === "side-grid" || place.practice?.kind === "worksheet-diagram") && face.rows.some((row, index) =>
+      roleTextWidth(row.label, PRINTED_ROLES.fieldsLabel) > place.fields[index].label.w)) {
+      return "does not fit the answer label beside the grid";
+    }
+    if (face.mathPrompt && fieldMathPrompt(prompt, face.mathPrompt).some(({ rect }) => rect.x + rect.w > prompt.x + prompt.w)) {
+      return "does not fit the printed maths prompt";
+    }
+    if (!face.mathPrompt && (place.practice || "fieldsVariant" in base) &&
+        roleTextWidth(face.prompt, place.practice?.kind === "side-grid" && face.prompt.startsWith("Table ")
+          ? PRINTED_ROLES.expression : PRINTED_ROLES.fieldsPrompt) > prompt.w) return "does not fit the space for the drawing prompt";
   }
   if (template.id === FULL_WIDTH_WIDE_ANSWER && face.kind === "equation" && "forms" in place) {
     const [prompt, sign, blank] = face.tokens;

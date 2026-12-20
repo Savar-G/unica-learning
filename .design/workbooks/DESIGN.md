@@ -50,6 +50,10 @@ next. Tracking is in Figma pixels. Text is set as typed.
 | Number label | Geist Mono | SemiBold 600 | 12 (16) | 18 (150%) | 0 | `#0C0C0E` |
 | Column maths | Geist Mono | Regular 400 | 21 (28) | 31.5 (150%) | 6.67 | `#0C0C0E` |
 | Horizontal fact | Geist Mono | Regular 400 | 16.5 (22) | 24.75 (150%) | -0.22 | `#0C0C0E` |
+| Workbook maths | STIX Two Math | Regular 400 | 12.5 (16.67) | 18.75 (150%) | 0 | `#0C0C0E` |
+| Workbook stacked maths | STIX Two Math | Regular 400 | 21 (28) | 31.5 (150%) | 0 | `#0C0C0E` |
+| Workbook axis tick | STIX Two Math | Regular 400 | 9 (12) | 14.25 (158%) | 0 | `#27272A` |
+| Workbook maths small | STIX Two Math | Regular 400 | 9 (12) | 13.5 (150%) | 0 | `#0C0C0E` |
 | Body large | Geist | Regular 400 | 13 (17.33) | 18.75 (144%) | 0 | `#0C0C0E` |
 | Answer unit | Geist | Medium 500 | 13.5 (18) | 20.25 (150%) | 0 | `#0C0C0E` |
 | Example maths | Geist Mono | Regular 400 | 18 (24) | 27 (150%) | 4 | `#0C0C0E` |
@@ -68,6 +72,8 @@ next. Tracking is in Figma pixels. Text is set as typed.
 | Plan body | Geist | Regular 400 | 12 (16) | 18 (150%) | 0 | `#27272A` |
 | Cover brand | Geist | Medium 500 | 18 (24) | 27 (150%) | -0.48 | `#0C0C0E` |
 | Cover level | Geist | Light 300 | 90 (120) | 90 (100%) | -2.4 | `#0C0C0E` |
+| Workbook graph label | Geist | Regular 400 | 9.5 (12.67) | 14.25 (150%) | 0 | `#27272A` |
+| Workbook geometry prompt | Geist | SemiBold 600 | 9 (12) | 9.33 (104%) | 0 | `#0C0C0E` |
 | Cover book number | Geist | Medium 500 | 18 (24) | 18 (100%) | -0.48 | `#0C0C0E` |
 | Cover topic | Geist | Light 300 | 45 (60) | 46.5 (103%) | -2.4 | `#0C0C0E` |
 
@@ -114,10 +120,9 @@ Where a paragraph is one text box per line (the cover box, the plan "How each da
 the next is the line height of its role.
 
 **Allowed fonts and weights.** Geist Light 300 (cover level and cover topic only), Regular 400, Medium 500, SemiBold 600
-and Bold 700; Geist Mono Regular 400, SemiBold 600 and Bold 700. Use Geist Mono in the roles that specify it.
-Inline numbers in word problems use the same Geist Regular body role as the words. Thin, ExtraLight, ExtraBold,
-Black, Geist Mono Light and Medium, italics and other font families are outside the table. Set short labels in
-upper case where the component calls for it.
+and Bold 700; Geist Mono Regular 400, SemiBold 600 and Bold 700; and STIX Two Math Regular 400 for mathematical notation.
+Use the font in each role. Level 9 uses the workbook maths roles for printed expressions and numeric math tokens.
+Set short labels in upper case where the component calls for it.
 
 **Inks.** Text uses `#0C0C0E` (main), `#27272A` (secondary) or `#52525B` (muted), and no other colour; no text is orange.
 All three print inside the book, as one grey each with black only (the grey of each is in the second table above).
@@ -144,7 +149,7 @@ Notation keeps the STIX Two Math font and takes the size and ink of its role. Th
 these texts (`elements`). Typst applies the tracking of each text
 run. Practice stack digits use the glyph advance plus the role's digit tracking, measured from the ones position.
 The renderer pins Geist Regular, Medium, SemiBold and Bold and Geist Mono Regular, SemiBold and Bold from the Geist
-v1.9.2 release. Geist Light is for the cover (UNI-252).
+v1.9.2 release, along with STIX Two Math 2.13 b171. Geist Light is for the cover (UNI-252).
 
 ## 3. Page types and colours
 

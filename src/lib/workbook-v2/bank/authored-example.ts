@@ -1,3 +1,4 @@
+import { collectExpression } from "../shapes/collect-expression";
 import { lcm } from "../shapes/fraction";
 import { evaluateExpression } from "../shapes/rational-expression";
 import type { FieldReader } from "./fields";
@@ -14,7 +15,9 @@ function trueEquation(equation: string): boolean {
   const terms = equation.replaceAll("−", "-").split(" = ");
   if (terms.length < 2 || terms.length > 6) return false;
   const [first, ...rest] = terms.map(term => evaluateExpression(term));
-  return first !== null && rest.every(term => term?.top === first.top && term.bottom === first.bottom);
+  if (first !== null) return rest.every(term => term?.top === first.top && term.bottom === first.bottom);
+  const [polynomial, ...others] = terms.map(collectExpression);
+  return polynomial !== null && others.every(term => term === polynomial);
 }
 
 export function readAuthoredExample(r: FieldReader, location: string, raw: unknown): AuthoredExample | null {

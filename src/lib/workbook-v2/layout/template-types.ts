@@ -13,7 +13,12 @@ export interface PageFrame {
 
 export interface AnswerArea { answer: Rect; reach: Rect }
 
-export interface PlaceFrame { slot: Rect; label: Rect; question: Rect }
+export interface PlaceFrame {
+  slot: Rect;
+  label: Rect;
+  question: Rect;
+  practice?: { kind: "grid" | "fields-grid" | "side-grid" | "worksheet-diagram" | "number-line" | "geometry"; rect: Rect };
+}
 
 export interface ColumnPlace extends PlaceFrame, AnswerArea {
   topCells: Rect[];
@@ -27,7 +32,7 @@ export interface TokenCell { text: Rect | null; area: AnswerArea | null; align?:
 
 export interface TokenPlace extends PlaceFrame {
   forms: TokenCell[][]; from: "first" | "last"; rule: Rect | null; work?: Rect; linearWork?: true | "expression";
-  longPrompt?: TokenPlace; linkedFact?: TokenPlace; columnVariant?: ColumnPlace; fixedMathCells?: true; leftAnchored?: true; run?: true | "book" | "book-work";
+  longPrompt?: TokenPlace; linkedFact?: TokenPlace; columnVariant?: ColumnPlace; fieldsVariant?: FieldsPlace; fixedMathCells?: true; leftAnchored?: true; run?: true | "book" | "book-work";
 }
 export interface GraphPlace extends TokenPlace { graph: Rect }
 
@@ -37,7 +42,7 @@ export interface FieldsPlace extends PlaceFrame { prompt: Rect; fields: { label:
 
 export interface FigurePlace extends PlaceFrame, AnswerArea { frame: Rect; bracket: Rect; totalLabel: Rect; prompt: Rect }
 
-export interface StoryPlace extends PlaceFrame, AnswerArea { flow: Rect; work: Rect; unit: Rect }
+export interface StoryPlace extends PlaceFrame, AnswerArea { flow: Rect; work: Rect; unit: Rect; keepStoryUnits?: true }
 
 export type ItemPlace = ColumnPlace | TokenPlace | GraphPlace | BracketPlace | FieldsPlace | FigurePlace | StoryPlace | RewritePlace | GuidedFractionPlace;
 

@@ -12,14 +12,33 @@ export type Side = "front" | "back";
 export const ANSWER_KINDS = ["whole-number", "digit", "quantity", "fraction", "improper-fraction", "decimal", "place-name", "signed-number", "simplified-expression", "solution-pair", "solution-kind", "quadratic-solutions", "complex-number", "linear-inequality", "radical", "simplest-radical", "square-and-roots"] as const;
 export type AnswerKind = (typeof ANSWER_KINDS)[number];
 
+export const LEVEL_9_PART_KINDS = [
+  "proof-expression", "proof-equation", "proof-reason", "root-value", "finished-root", "quadratic-root-set", "finished-quadratic-root-set",
+  "exact-range", "yes-no", "vertex-equation", "line-equation", "ordered-coordinates", "whole-number-set",
+] as const;
+export type AnswerPartKind = AnswerKind | (typeof LEVEL_9_PART_KINDS)[number];
+export const AREA_PROOF_TEMPLATE = "mixed-area-proof-1x2";
+export const PROOF_SHAPE = "geometry.area-proof";
+export const ORDERED_ROOTS_SHAPE = "root.order-mixed";
+const MIXED_ANSWER_PROFILES = ["proof-steps", "ordered-roots", "inequality-check", "line-responses", "parabola-details", "geometry-worksheet"] as const;
+type MixedAnswerProfile = (typeof MIXED_ANSWER_PROFILES)[number];
+export type AnswerProfile = AnswerPartKind | MixedAnswerProfile;
+export const isMixedAnswerProfile = (value: unknown): value is MixedAnswerProfile => (MIXED_ANSWER_PROFILES as readonly unknown[]).includes(value);
+
+export interface ChoiceOption { id: string; label: string }
 export interface AnswerPart {
-  name: string; kind: AnswerKind; value: string; unit?: string;
+  name: string; kind: AnswerPartKind; value: string; unit?: string;
+  options?: readonly ChoiceOption[];
   fractionQuantity?: true;
+  decimalEquivalent?: true;
   decimalQuantity?: true;
+  quantityFormat?: "exact-range" | "whole-number-set" | "affine-rule" | "finished-root" | "ordered-coordinates" | "compared-quantity" | "collected-polynomial";
 }
 export interface Answer { parts: AnswerPart[] }
 
-const partValue = (part: AnswerPart): string => (part.kind === "quantity" ? `${part.value} ${part.unit ?? ""}` : part.value);
+const partValue = (part: AnswerPart): string => part.kind === "quantity" ? `${part.value} ${part.unit ?? ""}`
+  : part.kind === "proof-reason" ? part.options?.find(option => option.id === part.value)?.label ?? part.value :
+    part.kind === "square-and-roots" ? part.value.replace(/, ±(\d+)$/, ", -$1, $1") : part.value;
 export const answerLine = ({ parts }: Answer): string => parts.map((p, i) => (i === 0 ? partValue(p) : p.name === "remainder" ? ` R${p.value}` : `, ${partValue(p)}`)).join("");
 
 export { exactAmount, exactNumber, greatestCommonDivisor, writtenFraction, type WrittenFraction } from "./written-numbers";
@@ -30,13 +49,21 @@ export type FaceToken = { text: string } | { notation: Notation } | { blank: str
 
 export const faceTokenText = (token: Exclude<FaceToken, { blank: string }>): string =>
   "notation" in token ? notationText(token.notation) : token.text;
-export interface EquationFace { kind: "equation"; tokens: FaceToken[] }
+export interface EquationFace {
+  kind: "equation";
+  tokens: FaceToken[];
+  numberLine?: { min: number; max: number };
+}
 export interface SequenceFace { kind: "sequence"; tokens: FaceToken[] }
 export interface BracketFace { kind: "bracket"; above: FaceToken[]; outside: string; inside: string; workLines: number }
 export const BRACKET_SIGN = ")";
 export interface FieldsFace {
   kind: "fields"; prompt: string; rows: { label: string; blank: string }[];
   systemGuide?: readonly (readonly string[])[];
+  mathPrompt?: FlowToken[];
+  graphing?: boolean;
+  labelledDiagram?: boolean;
+  lineReading?: readonly [readonly [number, number], readonly [number, number]];
 }
 export interface BarModelFigure { kind: "bar-model"; parts: string[]; totalLabel: string }
 export type FigureData = BarModelFigure;
@@ -70,7 +97,7 @@ export interface BookItem {
 export const REGION_ROLES = ["heading", "instruction", "footer", "qr", "scan-mark", "slot", "label", "question", "answer", "reach", "work", "capture", "graph", "example", "note", "carry"] as const;
 export type RegionRole = (typeof REGION_ROLES)[number];
 
-export interface FlowToken { kind: "word" | "math"; pieces: string[]; notation?: Notation; role?: TypeRoleName }
+export interface FlowToken { kind: "word" | "math"; pieces: string[]; notation?: Notation; role?: TypeRoleName; displayPieces?: string[]; displayNotation?: Notation; displayRole?: TypeRoleName }
 export const wordToken = (word: string): FlowToken => ({ kind: "word", pieces: word.split(/(?<=-)/) });
 export const mathToken = (math: string): FlowToken => ({ kind: "math", pieces: [math] });
 export const notationToken = (notation: Notation): FlowToken => ({ kind: "math", pieces: [notationText(notation)], notation });
@@ -79,9 +106,9 @@ export const tokenText = ({ pieces }: FlowToken): string => pieces.join("");
 export type Ink =
   | { kind: "fill"; rect: Rect; color: string; radius?: number }
   | { kind: "outline"; rect: Rect; color: string; width: number; radius?: number; dash?: readonly [number, number] }
-  | { kind: "text"; rect: Rect; role: TypeRoleName; text: string; align: "left" | "center" | "right" }
-  | { kind: "flow"; rect: Rect; role: TypeRoleName; tokens: FlowToken[]; middle?: true }
-  | { kind: "math"; rect: Rect; role: TypeRoleName; notation: Notation; align: "left" | "center" | "right" };
+  | { kind: "text"; rect: Rect; role: TypeRoleName; text: string; displayText?: string; displayNotation?: Notation; displayLines?: readonly string[]; displayInset?: number; displayRole?: TypeRoleName; displayAlign?: "left" | "center" | "right"; align: "left" | "center" | "right" }
+  | { kind: "flow"; rect: Rect; role: TypeRoleName; tokens: FlowToken[]; middle?: true; mathLineEdges?: { rise: number; fall: number }; keepWithPrevious?: number[] }
+  | { kind: "math"; rect: Rect; role: TypeRoleName; notation: Notation; displayInset?: number; displayAlign?: "left"; align: "left" | "center" | "right" };
 
 export interface Region {
   id: string;
@@ -89,12 +116,14 @@ export interface Region {
   rect: Rect;
   item: string | null;
   part: string | null;
+  response?: "choice";
   ink: Ink[];
 }
 
 export const partRegionName = (role: RegionRole, number: number, part: string | null): string => `${role}-${number}${part === null || part === "answer" ? "" : `-${part}`}`;
 
 export interface PageModel {
+  printSymbols?: true;
   id: string;
   sheetId: string;
   attempt: number;
@@ -180,6 +209,7 @@ export const PRINT_RULES = {
     pair: { h: 120.75, words: 16.5, caption: 36.75, top: 61.5, bottom: 81.75, rule: 87.75, result: 109.5, w: 60, sign: 4.5, ones: 7.2, between: 52.5 },
   },
   example: {
+    bottomReserve: 4,
     top: 96, h: 130, radius: 2.25, outline: 1,
     caption: { text: "Solution", x: 16.25, baseline: 17.25 },
     step: { label: 35, top: 75, bottom: 96.75, rule: 100.5, result: 123, arrow: 90, left: 15, gap: 12, sign: 2, ones: 7.9, w: 54 },

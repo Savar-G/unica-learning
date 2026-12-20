@@ -1,3 +1,5 @@
+import { practiceKind } from "@/lib/workbook-v2/layout/practice-ink";
+import { overlaps } from "@/lib/workbook-v2/checks/rects";
 import type { Json } from "@/lib/database.types";
 import { QUESTION_PACKAGE_VERSION } from "@/lib/question-package";
 import { workbookProblem, type WorkbookInput } from "@/lib/workbook-content";
@@ -50,13 +52,27 @@ function scanMarks(model: PageModel): PagePrintContract["marks"]["points"] {
   return { tl: point(c.x, c.y), tr: point(c.x + c.w, c.y), br: point(c.x + c.w, c.y + c.h), bl: point(c.x, c.y + c.h) };
 }
 
-function printedRegions(model: PageModel, item: BookItem, image: { width: number; height: number }): PrintedRegion[] {
+export function printedRegions(model: PageModel, item: BookItem, image: { width: number; height: number }): PrintedRegion[] {
   const boxes: PrintedRegion[] = item.answer.parts.map((part) => {
     const regions = model.regions.filter((r) => r.item === item.id && r.part === part.name);
     const area = regions.find((r) => r.role === "answer"), reach = regions.find((r) => r.role === "reach");
     if (!area || !reach) throw new Error(`question ${item.id} has no answer area or reach for ${part.name}`);
     return { id: part.name, kind: ANSWER_RULES[part.kind].region, box: printedPixels(area.rect, model.size, image), reach: printedPixels(reach.rect, model.size, image) };
   });
+  if (practiceKind(model.template)) {
+    const drawings = model.regions.filter(r => r.role === "graph" && r.item === item.id);
+    const toRect = (region: PageModel["regions"][number]) => {
+      const { x, y, width, height } = printedPixels(region.rect, model.size, image);
+      return { x, y, w: width, h: height };
+    };
+    const responses = model.regions.filter(r => r.role === "answer" || r.role === "reach").map(toRect);
+    if (drawings.some(drawing => {
+      const area = toRect(drawing);
+      return responses.some(response => overlaps(area, response));
+    })) {
+      throw new Error("a practice drawing overlaps an answer box or its reach");
+    }
+  }
   if (model.template === LINE_GRAPH_TEMPLATE) {
     const areas = model.regions.filter(r => r.role === "graph" && r.item === item.id);
     const graph = lineGraphOf(item.shape, item.question);

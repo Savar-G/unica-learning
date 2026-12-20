@@ -57,6 +57,7 @@ export interface RegionReading {
   certainty: ReadingCertainty;
   result?: MarkResult | null;
   note?: AnswerNote;
+  feedback?: readonly string[];
   issue?: ReadingIssue | null;
   verdict?: "solves" | "does-not-solve" | "unsure" | null;
   verdictReason?: string | null;

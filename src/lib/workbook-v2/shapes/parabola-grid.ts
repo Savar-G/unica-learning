@@ -2,8 +2,13 @@ import type { Answer } from "../contract";
 import { PLACEMENT_AXES, type GraphSpec } from "../graph-spec";
 import { expressionFace } from "./fraction";
 import { expressionOf } from "./fraction-read";
-import { readLimitFields, readLimitsThat, type Range, type Shape } from "./shape";
+import { readLimitFields, readLimitsThat, wholeFields, type Range, type Shape } from "./shape";
 import { smallSpace } from "./small-space";
+
+export function parabolaGridAxes(question: unknown) {
+  const q = wholeFields(question, ["linear", "constant"]);
+  return q ? parabolaGridSpec(q).axes : null;
+}
 
 interface Limits { x: Range; y: Range }
 interface Question { linear: number; constant: number }

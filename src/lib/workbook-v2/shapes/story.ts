@@ -2,6 +2,7 @@ import { answerLine, type Answer, type FlowToken, type StoryFace, type Step } fr
 import { pick, seedFrom } from "../hash";
 import { choosePhrasing, fill, PLACEHOLDER } from "../themes/fill";
 import { eachChoice, rangeCount, rangeValue, widestValues } from "../themes/ranges";
+import { composedQuantityFormat } from "../themes/composed-story";
 import { solveStory, type StoryExpr } from "../themes/fraction-story";
 import { rationalSlot } from "../themes/rational-story";
 import type { DefinedQuestion, RegionPack, Scenario, SlotRange } from "../themes/types";
@@ -40,6 +41,14 @@ function answerOf(question: StoryQuestion): Answer {
   const solver = question.solver;
   const format = "rational" in solver ? solver.rational.answer : "fractionSum" in solver ? "fraction" : null;
   const part = { name: "answer", kind: "quantity" as const, value: solved.value, unit: question.unit };
+  if ("composed" in solver) {
+    const quantityFormat = composedQuantityFormat(solver.composed.type);
+    return { parts: [{ ...part, ...(quantityFormat && { quantityFormat }) }] };
+  }
+  if ("exactRoot" in solver) return { parts: [{ ...part, quantityFormat: "finished-root" }] };
+  if ("affine" in solver && !solver.affine.at) return { parts: [{ ...part, quantityFormat: "affine-rule" }] };
+  if ("bounded" in solver) return { parts: [{ ...part, quantityFormat: solver.bounded.answer }] };
+  if (format === "fraction-or-decimal") return { parts: [{ ...part, fractionQuantity: true, decimalEquivalent: true }] };
   if (format === "fraction") return { parts: [{ ...part, fractionQuantity: true }] };
   if (format === "decimal") return { parts: [{ ...part, decimalQuantity: true }] };
   return { parts: [part] };
@@ -135,5 +144,5 @@ export const storyShape: Shape<StoryLimits, StoryQuestion> = {
   count: ({ questions }) => questions.length,
   identity: (question) => question.question,
   contains: containsStory,
-  face: (question): StoryFace => ({ kind: "story", tokens: question.tokens, unit: question.unit, blank: "answer" }),
+  face: (question): StoryFace => ({ kind: "story", tokens: question.tokens, ...(answerOf(question).parts[0]?.quantityFormat !== "affine-rule" && { unit: question.unit }), blank: "answer" }),
 };

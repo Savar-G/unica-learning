@@ -1,3 +1,4 @@
+import { levelNinePrintedToken } from "../layout/level-nine-style";
 import type { Snapshot, SnapshotRow } from "../bank/snapshot";
 import { tokenText, type BookItem, type Region, type Side } from "../contract";
 import { canonicalJson, sha256 } from "../hash";
@@ -46,14 +47,14 @@ function printedStoryProblem(item: BookItem, limits: unknown, own: readonly Regi
   const ink = own.find((r) => r.role === "question")?.ink ?? [];
   const flow = ink.find((i) => i.kind === "flow");
   const printed = flow?.kind === "flow" ? flow.tokens : [];
-  if (canonicalJson(printed) !== canonicalJson(rendering.tokens)) {
+  if (canonicalJson(printed) !== canonicalJson(rendering.tokens) && canonicalJson(printed) !== canonicalJson(rendering.tokens.map(levelNinePrintedToken))) {
     return `the page prints "${printed.map(tokenText).join(" ")}", and the frozen phrasing "${rendering.phrasing}" filled for this question prints "${rendering.tokens.map(tokenText).join(" ")}"`;
   }
   const units = ink.flatMap((i) => (i.kind === "text" ? [i.text] : []));
-  return units.length === 1 && units[0] === rendering.unit ? null : `the unit beside the answer area is ${units.map((u) => `"${u}"`).join(", ") || "missing"}, and the frozen phrasing filled for this question has "${rendering.unit}"`;
+  return (units.length === 0 && item.answer.parts[0]?.quantityFormat === "affine-rule") || (units.length === 1 && units[0] === rendering.unit) ? null : `the unit beside the answer area is ${units.map((u) => `"${u}"`).join(", ") || "missing"}, and the frozen phrasing filled for this question has "${rendering.unit}"`;
 }
 
-export function checkSource(input: BookCheckData): BookFinding[] {
+export function checkSource(input: Omit<BookCheckData, "drawn">): BookFinding[] {
   const { snapshot, sheets, items, pages, shapes } = input;
   const found: BookFinding[] = [];
   const tell = finder("source", found);
@@ -67,9 +68,23 @@ export function checkSource(input: BookCheckData): BookFinding[] {
     const key = sourceKey(item.sheetId, item.side, item.rowId);
     const checked = ofBook.get(`${item.sheetId}/${attemptOf(item)}`);
     if (!checked) tell("snapshot-item", placeOf(item), `question ${item.number} belongs to no sheet of the book`);
-    const frozen = rowOf(snapshot.sheets.get(item.sheetId), item.side, item.rowId);
+    const frozenSheet = snapshot.sheets.get(item.sheetId);
+    const frozen = rowOf(frozenSheet, item.side, item.rowId);
     const own = rowOf(checked?.sheet, item.side, item.rowId) ?? frozen;
     const wanted = hashes.get(key);
+    const pins = frozenSheet?.[item.side].fixedQuestions;
+    if (pins) {
+      const pin = pins[item.number - 1];
+      const expected = pin && frozen?.shape.id === STORY_SHAPE_ID
+        ? storyRendering(pin.question, frozenLimits(snapshot, frozen, own ?? frozen) as StoryLimits)
+        : pin?.question;
+      const answers = frozen?.shape.id === STORY_SHAPE_ID && expected
+        ? frozen.shape.answer(expected).parts : pin?.answers;
+      if (!pin || pin.rowId !== item.rowId || canonicalJson(expected ?? null) !== canonicalJson(item.question) ||
+          canonicalJson(answers ?? null) !== canonicalJson(item.answer.parts)) {
+        tell("fixed-question", placeOf(item), `question ${item.number} differs from the fixed question at its place`);
+      }
+    }
     if (!frozen || !own || !wanted) {
       tell("snapshot-item", placeOf(item), `question ${item.number} names the row "${key}", which the snapshot "${snapshot.id}" does not have`);
       continue;

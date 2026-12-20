@@ -5,6 +5,8 @@ import { notationText, type Notation } from "../notation";
 import { checkPdf } from "../testing/drawn-checks";
 import { fillOf, mathGlyphOf, pagesPdf, pdfFile, pdfPageOf, type FakePage } from "../testing/fake-pdf";
 import { reportedTexts } from "../testing/fake-typesetter";
+import { placeTexts } from "./texts";
+import { checkPdf as checkPlacedPdf } from "./pdf";
 import { divisionBook, exampleSheetBook, exampleSheetInput, factsBook, goodPages } from "../testing/sample";
 import { planBook } from "../build/build-book";
 import carrySnapshot from "../fixtures/snapshot.json";
@@ -78,6 +80,16 @@ describe("the PDF of a book", () => {
     expect(checkPdf(divisions, reportedTexts(divisions), pagesPdf(divisions))).toEqual([]);
   });
 
+  it("checks reused model ink against the report for each individual page", () => {
+    const reused = [front, front];
+    expect(checkPdf(reused, reportedTexts(reused), pagesPdf(reused))).toEqual([]);
+  });
+
+  it("checks one PDF page using its original position in a batch report", () => {
+    const [, back] = pages;
+    expect(checkPlacedPdf([back], placeTexts(pages, texts), pagesPdf([back]))).toEqual([]);
+  });
+
   it("draws flow text piece by piece", () => {
     const ink: Ink = { kind: "flow", rect: { x: 100, y: 100, w: 44, h: 60 }, role: "body-large", tokens: [wordToken("hand-woven"), mathToken("5 + 5")] };
     const flow: PageModel = { ...front, regions: [{ ...front.regions[0], ink: [ink] }] };
@@ -147,7 +159,7 @@ describe("the PDF of a book", () => {
     ["draws a picture", (p) => p.commands.push("/x0 Do"), /^The PDF has the drawing command "Do"/],
     ["draws a colour", edit("Tm", "0.047058823529411764 scn", "1 0 0 scn"), /^The PDF has a colour that is not a grey\.$/],
     ["draws a text in a font of another family", edit(TITLE, "/f3x", "/f6x"), /in Geist Mono of 14\.5 points and weight 600 and the model has the text "Multiplying 2 digits by 1 digit" at \(156\.25, 49\.85\) in Geist of 14\.5/],
-    ["draws a text in a font outside the type table", (p) => { p.commands[indexOf(p, TITLE)] = p.commands[indexOf(p, TITLE)].replace("/f3x", "/f8x"); }, /in GeistMono-Medium of 14\.5 points and weight NaN and the model has/],
+    ["draws a text in a font outside the type table", (p) => { p.commands[indexOf(p, TITLE)] = p.commands[indexOf(p, TITLE)].replace("/f3x", "/f9x"); }, /in GeistMono-Medium of 14\.5 points and weight NaN and the model has/],
     ["draws a text in the grey of another role", edit(TITLE, "0.047058823529411764 scn", "0.3254902 scn"), /in the grey 0\.325\d*, and its role "page-title" has 0\.05\.$/],
     ["draws a fill in the grey of a text", (p) => { const i = p.commands.length - 1; p.commands[i] = p.commands[i].replace("0 scn", "0.3254902 scn"); }, /^Page 381: the PDF draws a fill .* in the grey 0\.325\d*, and it must be black\.$/],
     ["has see-through ink", (p) => p.commands.push("/g0 gs"), /^The PDF has the drawing command "gs"/],

@@ -7,7 +7,9 @@ import { smallSpace } from "./small-space";
 const modes = [
   "nonmonic", "square", "mixed-signs", "zero-constant", "move-terms", "expand", "common-factor", "rearrange",
 ] as const;
-type Mode = (typeof modes)[number];
+const zeroConstantAlternate = "zero-constant-alternate";
+const allModes = [...modes, zeroConstantAlternate, "nonmonic-alternate", "expand-alternate"] as const;
+type Mode = (typeof allModes)[number];
 interface Limits { mode: Mode | "any"; size: Range }
 interface Question { mode: Mode; size: number }
 type Linear = readonly [coefficient: number, constant: number];
@@ -28,16 +30,22 @@ function equation({ mode, size: n }: Question): Equation {
   switch (mode) {
     case "nonmonic":
       return { prompt: `2x^2${linear(1 - 2 * n)}-${2 * n + 1}=0`, first: [1, 1], second: [2, -2 * n - 1], common: 1 };
+    case "nonmonic-alternate":
+      return { prompt: `2x^2${linear(2 * n + 3)}+${3 * n}=0`, first: [1, n], second: [2, 3], common: 1 };
     case "square":
       return { prompt: `x^2+${2 * n}x+${n * n}=0`, first: [1, n], second: [1, n], common: 1 };
     case "mixed-signs":
       return { prompt: `x^2+x-${n * (n + 1)}=0`, first: [1, n + 1], second: [1, -n], common: 1 };
     case "zero-constant":
       return { prompt: `x^2${linear(-n)}=0`, first: [1, 0], second: [1, -n], common: 1 };
+    case zeroConstantAlternate:
+      return { prompt: `2x^2${linear(1 - 2 * n)}=0`, first: [1, 0], second: [2, 1 - 2 * n], common: 1 };
     case "move-terms":
       return { prompt: `x^2=2x+${n * (n + 2)}`, first: [1, n], second: [1, -n - 2], common: 1 };
     case "expand":
       return { prompt: `(x+${n + 1})(x-1)=${2 * (n + 4)}`, first: [1, n + 3], second: [1, -3], common: 1 };
+    case "expand-alternate":
+      { const d = n - 1; return { prompt: `(x+${n + 2})(x-${d + 1})=${n + d + 4}`, first: [1, n + 3], second: [1, -d - 2], common: 1 }; }
     case "common-factor":
       return { prompt: `3x^2-${9 * n}x+${6 * n * n}=0`, first: [1, -n], second: [1, -2 * n], common: 3 };
     case "rearrange":
@@ -66,6 +74,14 @@ const readers: Record<Mode, { pattern: RegExp; size(values: number[]): number }>
     pattern: /^2x\^2-([1-9]\d*)?x-([1-9]\d*)=0$/,
     size: ([linear, constant]) => constant === linear + 2 ? (linear + 1) / 2 : NaN,
   },
+  "nonmonic-alternate": {
+    pattern: /^2x\^2\+([1-9]\d*)x\+([1-9]\d*)=0$/,
+    size: ([linear, constant]) => constant * 2 === (linear - 3) * 3 ? constant / 3 : NaN,
+  },
+  "expand-alternate": {
+    pattern: /^\(x\+([1-9]\d*)\)\(x-([1-9]\d*)\)=([1-9]\d*)$/,
+    size: ([left, right, total]) => left === right + 2 && total === left + right + 1 ? right : NaN,
+  },
   square: {
     pattern: /^x\^2\+([1-9]\d*)x\+([1-9]\d*)=0$/,
     size: ([linear, constant]) => linear * linear === 4 * constant ? linear / 2 : NaN,
@@ -77,6 +93,10 @@ const readers: Record<Mode, { pattern: RegExp; size(values: number[]): number }>
   "zero-constant": {
     pattern: /^x\^2-([1-9]\d*)?x=0$/,
     size: ([linear]) => linear,
+  },
+  [zeroConstantAlternate]: {
+    pattern: /^2x\^2-([1-9]\d*)?x=0$/,
+    size: ([linear]) => (linear + 1) / 2,
   },
   "move-terms": {
     pattern: /^x\^2=2x\+([1-9]\d*)$/,
@@ -97,7 +117,7 @@ const readers: Record<Mode, { pattern: RegExp; size(values: number[]): number }>
 };
 
 function readQuestion(equation: string): Question | null {
-  for (const mode of modes) {
+  for (const mode of allModes) {
     const { pattern, size } = readers[mode];
     const match = pattern.exec(equation);
     if (!match) continue;
@@ -112,11 +132,11 @@ export const quadraticFactor: Shape<Limits, Question> = {
   version: 2,
   answerKind: "quadratic-solutions",
   readLimits: (raw) =>
-    readLimitsThat<Limits>(readLimitFields(raw, { size: bounds }, { mode: [...modes, "any"] }), (l) => list(l).length),
+    readLimitsThat<Limits>(readLimitFields(raw, { size: bounds }, { mode: [...allModes, "any"] }), (l) => list(l).length),
   ...smallSpace({
     list,
     item: (question) => ({ question, answer: answer(question) }),
-    difficulty: (q) => 10 * modes.indexOf(q.mode) + q.size,
+    difficulty: (q) => 10 * allModes.indexOf(q.mode) + q.size,
     width: (q) => faceText(q).length,
   }),
   answer,

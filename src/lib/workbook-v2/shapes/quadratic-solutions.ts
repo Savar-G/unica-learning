@@ -6,7 +6,7 @@ import { smallSpace } from "./small-space";
 
 interface Limits { roots: Range }
 interface Question { sum: number; product: number }
-const bounds = { min: -7, max: 7 };
+const bounds = { min: -12, max: 12 };
 const signedTerm = (n: number, suffix: string) => {
   const magnitude = Math.abs(n);
   return `${n < 0 ? "-" : "+"}${suffix && magnitude === 1 ? "" : magnitude}${suffix}`;
@@ -26,7 +26,7 @@ function solutions({ sum, product }: Question) {
 const key = (values: number[]): Answer => ({ parts: [{ name: "answer", kind: "quadratic-solutions", value: values.join(", ") }] });
 const answer = (q: Question) => key(solutions(q));
 export const quadratic: Shape<Limits, Question> = {
-  id: "eq.quadratic", version: 2, answerKind: "quadratic-solutions",
+  id: "eq.quadratic", version: 3, answerKind: "quadratic-solutions",
   readLimits: raw => readLimitsThat<Limits>(readLimitFields(raw, { roots: bounds }, {}), l => list(l).length),
   ...smallSpace({ list, item: question => ({ question, answer: answer(question) }),
     difficulty: q => Math.abs(q.sum)+Math.abs(q.product), width: q => prompt(q).length }),
@@ -37,7 +37,7 @@ export const quadratic: Shape<Limits, Question> = {
   },
   solveAgain(rows) {
     const text = expressionOf(rows);
-    const match = /^x\^2([+-]\d{0,2})x([+-]\d{1,2})=0, x$/.exec(text ?? "");
+    const match = /^x\^2([+-]\d{0,2})x([+-]\d{1,3})=0, x$/.exec(text ?? "");
     if (!match) return null;
     const question = { sum: -Number(match[1].length === 1 ? match[1] + "1" : match[1]), product: Number(match[2]) };
     if (prompt(question) !== text?.replace(/([+-])1x/, "$1x")) return null;

@@ -1,3 +1,4 @@
+import { fieldMathPrompt } from "../layout/field-math-prompt";
 import { COMPACT_STORY_FLOW, storyUnitRect } from "../layout/story-place";
 import { BRACKET_SIGN, faceTokenText, PRINT_RULES, tokenText, type BracketFace, type ColumnFace, type Face, type FaceToken, type FieldsFace, type FigureFace, type FlowToken, type Ink, type Notation, type Rect, type Region, type StoryFace } from "../contract";
 import { canonicalJson } from "../hash";
@@ -15,7 +16,10 @@ const { cell: CELL, line: LINE, textHeight: TEXT_HEIGHT, bracket: BRACKET } = PR
 export function faceTokens(face: Face): readonly FaceToken[] {
   if (face.kind === "story") return [{ text: face.tokens.map(tokenText).join(" ") }, ...(face.unit === undefined ? [] : [{ text: face.unit }]), { blank: face.blank }];
   if (face.kind === "figure") return [...face.figure.parts.map((text) => ({ text })), { text: face.figure.totalLabel }, { text: face.prompt }, { blank: face.blank }];
-  if (face.kind === "fields") return [{ text: face.prompt }, ...face.rows.flatMap((row): FaceToken[] => [{ text: row.label }, { blank: row.blank }])];
+  if (face.kind === "fields") return [
+    ...((face.mathPrompt?.map((token): FaceToken => token.notation ? { notation: token.notation } : { text: tokenText(token) })) ?? [{ text: face.prompt }]),
+    ...face.rows.flatMap((row): FaceToken[] => [{ text: row.label }, { blank: row.blank }]),
+  ];
   return face.kind === "column" ? [] : face.kind === "bracket" ? face.above : face.tokens;
 }
 
@@ -38,7 +42,7 @@ export const faceBlanks = (face: Face): string[] | null => (face.kind === "colum
 
 interface Print { text: string | null; role?: TypeRoleName; rect: Rect; align?: "left" | "center" | "right"; outline?: number; flow?: readonly FlowToken[]; notation?: Notation }
 export interface Area { answer: Rect; reach: Rect }
-export interface EquationRoom { height: number; align: "center" | "right" | "left"; line?: boolean; opticalGap?: boolean; divisionReview?: boolean; fractionStory?: boolean; compactStory?: boolean; measuredStory?: boolean; guidedCells?: readonly TokenCell[]; monoBracket?: boolean }
+export interface EquationRoom { height: number; align: "center" | "right" | "left"; line?: boolean; opticalGap?: boolean; divisionReview?: boolean; fractionStory?: boolean; compactStory?: boolean; longStory?: boolean; measuredStory?: boolean; guidedCells?: readonly TokenCell[]; monoBracket?: boolean }
 
 const middle = (r: Rect): number => r.y + r.h / 2;
 const text = (value: string, role: TypeRoleName, x: number, y: number, w: number, h: number, align?: Print["align"]): Print => ({ text: value, role, rect: { x, y, w, h }, align });
@@ -152,14 +156,18 @@ function sequencePrint(tokens: readonly FaceToken[], areas: ReadonlyMap<string, 
   return isBelow ? [...terms, line(reach.x, question.y, reach.w)] : terms;
 }
 
-function fieldsPrint({ prompt, rows }: FieldsFace, areas: ReadonlyMap<string, Area>, question: Rect, isBelow: boolean): Print[] {
+function fieldsPrint({ prompt, rows, mathPrompt }: FieldsFace, areas: ReadonlyMap<string, Area>, question: Rect, isBelow: boolean): Print[] {
   const first = areas.get(rows[0]?.blank ?? "");
   if (!first) return [];
   const labels = rows.flatMap(({ label, blank }): Print[] => {
     const area = areas.get(blank);
     return area ? [beside(label, ROLE.fieldsLabel, question.x, area.reach.x - question.x, area.answer, "right")] : [];
   });
-  return [...(isBelow ? [line(question.x, question.y, question.w)] : []), text(prompt, ROLE.fieldsPrompt, question.x, first.reach.y - TEXT_HEIGHT, question.w, TEXT_HEIGHT, "left"), ...labels];
+  const printedPrompt = text(prompt, mathPrompt ? ROLE.expression : ROLE.fieldsPrompt, question.x,
+    first.reach.y - TEXT_HEIGHT, question.w, TEXT_HEIGHT, "left");
+  const promptInk = mathPrompt ? fieldMathPrompt(printedPrompt.rect, mathPrompt).map((ink): Print =>
+    ink.kind === "math" ? { ...ink, text: notationText(ink.notation) } : ink) : [printedPrompt];
+  return [...(isBelow ? [line(question.x, question.y, question.w)] : []), ...promptInk, ...labels];
 }
 
 const FIGURE = PRINT_RULES.figure;
@@ -198,7 +206,7 @@ function storyPrint({ tokens, unit, blank }: StoryFace, areas: ReadonlyMap<strin
   const top = question.y + STORY.top;
   const height = room.measuredStory
     ? Math.min(STORY.flow.h, COMPACT_STORY_FLOW + Math.max(0, answer.y - top - STORY.answer.top))
-    : room.compactStory ? COMPACT_STORY_FLOW : STORY.flow.h;
+    : room.compactStory && !room.longStory ? COMPACT_STORY_FLOW : STORY.flow.h;
   return [
     { text: null, role: ROLE.story, rect: { x: question.x, y: top, w: question.w, h: height }, flow: tokens },
     ...(unit === undefined ? [] : [unitPrint(unit)]),

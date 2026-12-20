@@ -4,7 +4,7 @@ import { expressionOf } from "./fraction-read";
 import { readLimitFields, readLimitsThat, type Range, type Shape } from "./shape";
 import { smallSpace } from "./small-space";
 
-const forms = ["fractional-linear", "scaled", "difference", "fractional-leading"] as const;
+const forms = ["fractional-linear", "scaled", "difference", "fractional-leading", "fractional-linear-alternate", "fractional-leading-alternate", "nonzero-middle"] as const;
 type Form = (typeof forms)[number];
 interface Limits {
   form: Form | "any";
@@ -24,7 +24,13 @@ const signed = (n: number) => (n < 0 ? String(n) : "+" + n);
 function equation({ form, size: n }: Question): Equation {
   switch (form) {
     case "fractional-linear":
-      return { a: 16, b: 8, c: -n * (n + 2), prompt: `x^2+x/2=${n * (n + 2)}/16, x` };
+      return { a: 16, b: 8, c: -n * (n + 2), prompt: `x^2+x/2=${fraction(n * (n + 2), 16)}, x` };
+    case "fractional-linear-alternate":
+      return { a: 4, b: -4, c: -(n * n - 1), prompt: `x^2-x=${fraction(n * n - 1, 4)}, x` };
+    case "fractional-leading-alternate":
+      return { a: 1, b: 2, c: -(n * n - 1), prompt: `x^2/3+2x/3=${fraction(n * n - 1, 3)}, x` };
+    case "nonzero-middle":
+      return { a: 1, b: 1, c: -n * (n + 1), prompt: `x^2+x-${n * (n + 1)}=0, x` };
     case "scaled":
       return { a: 2, b: -2 * n, c: -4 * n * n, prompt: `2x^2${signed(-2 * n)}x${signed(-4 * n * n)}=0, x` };
     case "difference":
@@ -58,7 +64,7 @@ function list({ form, size }: Limits): Question[] {
 const full: Limits = { form: "any", size: { min: 1, max: 7 } };
 export const quadraticFormula: Shape<Limits, Question> = {
   id: "quadratic.formula",
-  version: 1,
+  version: 2,
   answerKind: "quadratic-solutions",
   readLimits: (raw) =>
     readLimitsThat<Limits>(
@@ -87,39 +93,10 @@ export const quadraticFormula: Shape<Limits, Question> = {
   },
   solveAgain(rows) {
     const text = expressionOf(rows) ?? "";
-    const fractional = /^x\^2\+x\/2=([1-9]\d{0,2})\/16, x$/.exec(text);
-    const scaled = /^2x\^2(-[1-9]\d{0,2})x(-[1-9]\d{0,2})=0, x$/.exec(text);
-    const difference = /^x\^2-([1-9]\d{0,2})=0, x$/.exec(text);
-    const leading = /^x\^2\/2-x\/2=([1-9]\d{0,2}), x$/.exec(text);
-    let a: number, b: number, c: number, question: Question;
-    if (fractional) {
-      a = 16;
-      b = 8;
-      c = -Number(fractional[1]);
-      question = { form: "fractional-linear", size: Math.sqrt(1 - c) - 1 };
-    } else if (scaled) {
-      a = 2;
-      b = Number(scaled[1]);
-      c = Number(scaled[2]);
-      if (c !== -(b * b)) return null;
-      question = { form: "scaled", size: -b / 2 };
-    } else if (difference) {
-      a = 1;
-      b = 0;
-      c = -Number(difference[1]);
-      question = { form: "difference", size: Math.sqrt(-c) };
-    } else if (leading) {
-      a = 1;
-      b = -1;
-      c = -2 * Number(leading[1]);
-      question = { form: "fractional-leading", size: (Math.sqrt(1 - 4 * c) - 1) / 2 };
-    } else return null;
-    if (
-      !Number.isInteger(question.size) ||
-      question.size < full.size.min ||
-      question.size > full.size.max
-    )
-      return null;
+    const question = list(full).find(q => equation(q).prompt === text ||
+      q.form === "fractional-linear" && text === `x^2+x/2=${q.size * (q.size + 2)}/16, x`);
+    if (!question) return null;
+    const { a, b, c } = equation(question);
     const roots = Array.from({ length: 113 }, (_, i) => i - 56).filter(
       (k) => a * k * k + 4 * b * k + 16 * c === 0,
     );

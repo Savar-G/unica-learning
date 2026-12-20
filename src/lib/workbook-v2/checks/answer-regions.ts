@@ -1,5 +1,5 @@
 import { TRIPLE_REWRITE_TEMPLATE } from "../layout/fraction-rewrite-place";
-import { isSystemTemplate, WORKED_SYSTEMS, FULL_WIDTH_WIDE_ANSWER, MIXED_DIVISION_REACH, MIXED_DIVISION_TEMPLATE, MIXED_REWRITE_TEMPLATE, isMixedBookDivision, isMixedReview, pairedDivisionTemplate } from "../contract";
+import { AREA_PROOF_TEMPLATE, PROOF_SHAPE, isSystemTemplate, WORKED_SYSTEMS, FULL_WIDTH_WIDE_ANSWER, MIXED_DIVISION_REACH, MIXED_DIVISION_TEMPLATE, MIXED_REWRITE_TEMPLATE, isMixedBookDivision, isMixedReview, pairedDivisionTemplate } from "../contract";
 import { isDivisionContinuation, isDivisionReviewTemplate } from "../layout/division-continuations";
 import { MIXED_REWRITE_ROWS } from "../layout/mixed-rewrite-review";
 import { isRationalStoryTemplate, rationalStoryAnswerWidth } from "../layout/rational-story-place";
@@ -121,7 +121,11 @@ export function checkParts(page: PageModel, item: BookItem, question: Region | u
     const topClear = mixedDivision ? MIXED_DIVISION_REACH.top : item.face.kind === "column" ? CLEAR.stackTop : item.face.kind === "story" ? PRINT_RULES.story.answer.above : CLEAR.top;
     const compactStory = item.face.kind === "story" && (page.template.startsWith("book-") || page.template === EXAMPLE_WORKING_STORIES);
     const fractionClear = guidedNumerator ? fractionReach : resultReach;
-    checkArea(answer, reach, part, isOpenTemplate(page.template), tell,
+    const choice = template === AREA_PROOF_TEMPLATE && item.shape === PROOF_SHAPE && part.kind === "proof-reason";
+    if ((answer.response === "choice") !== choice || (reach.response === "choice") !== choice) {
+      tell(`${regionName(answer)} and its reach must agree with the response kind`);
+    }
+    checkArea(answer, reach, part, choice || isOpenTemplate(page.template), tell,
       bookGuided ? fractionClear.left : leftClear,
       bookGuided ? fractionClear.right : compactLine ? 4 : rightClear,
       bookGuided ? fractionClear.top : compactLine ? 3.5 : topClear,
@@ -172,7 +176,10 @@ function checkAnswerColumns(answers: readonly Region[], limit: number, tell: Tel
 
 export function checkAnswerRails(page: PageModel, onPage: readonly BookItem[], tell: Tell): void {
   if (isGuidedFractionTemplate(page.template)) return;
-  const answers = page.regions.filter((r) => r.role === "answer");
+  const proofRows = page.template === AREA_PROOF_TEMPLATE
+    ? new Set(onPage.filter(({ shape }) => shape === PROOF_SHAPE).map(({ id }) => id))
+    : new Set<string>();
+  const answers = page.regions.filter((r) => r.role === "answer" && !proofRows.has(r.item ?? ""));
   if (page.template === WORKING_MIXED) {
     const stacks = new Set(onPage.filter(item => item.face.kind === "column").map(item => item.id));
     const rewrites = new Set(onPage.filter(item => item.answer.parts.length === 3).map(item => item.id));

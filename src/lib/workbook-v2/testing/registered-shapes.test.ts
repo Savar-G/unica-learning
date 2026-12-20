@@ -14,8 +14,14 @@ declare module "vitest" {
 }
 
 const finiteLimitCounts = new Map([
+  ["geometry.area-proof", 10],
+  ["geometry.worksheet", 52],
+  ["geometry.isosceles-height", 34],
+  ["root.order-mixed", 28],
+  ["inequality.chained-range", 51],
   ["geometry.intersection-distance", 4],
   ["geometry.intersection-area", 50],
+  ["geometry.solid-radical-distance", 52],
   ["poly.factor-completely", 15],
   ["eq.fraction", 28],
 ]);
@@ -63,6 +69,14 @@ describe("registered shapes", () => {
     if (finite === undefined) expect(report.evidence.spaces).toBeGreaterThanOrEqual(60);
     else expect(report.evidence.spaces).toBe(finite);
     expect(SEEDS).toBe(1000);
+  });
+
+  it("line.triangle-area reads the offset line and uses the full triangle base", () => {
+    const shape = SHAPES.get("line.triangle-area")!;
+    const hit = shape.solveAgain(["Area (sq units) y=x+1,y=7-x,y=0=□"]);
+    expect(hit?.question).toEqual({ slope: 1, base: 7, intercept: 1 });
+    expect(hit?.answer.parts).toEqual([{ name: "answer", kind: "quantity", value: "16", unit: "sq units" }]);
+    expect(shape.steps(hit?.question).map(step => step.text)).toContain("8 × 4 ÷ 2 = 16");
   });
 
   it.each([

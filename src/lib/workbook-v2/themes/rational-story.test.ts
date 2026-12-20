@@ -77,6 +77,49 @@ describe("fixed rational stories", () => {
     }
   });
 
+  it("prints a mixed quantity and admits the equivalent exact decimal when requested", () => {
+    const draft = structuredClone(snapshot);
+    draft.questions[2].solver.rational.answer = "fraction-or-decimal";
+    draft.questions[2].solver.rational.operands = ["12", "1/4", "2"];
+    const plan = planBook({ snapshot: draft, book: practice });
+    if (!plan.ok) throw new Error(plan.problems.join("\n"));
+    const mixed = plan.items.filter(item => item.answer.parts[0].decimalEquivalent);
+    expect(mixed).toHaveLength(2);
+    for (const item of mixed) {
+      const regions = plan.pages.find(page => page.side === item.side)!.regions.filter(region => region.item === item.id);
+      const [part] = item.answer.parts;
+      expect(part).toMatchObject({ value: "4 1/2", unit: "litres", fractionQuantity: true, decimalEquivalent: true });
+      expect(storyAnswerProblem(item, regions)).toBeNull();
+      for (const answer of ["4 1/2", "9/2", "4.5"]) expect(matchAnswer(answer, part)?.result).toBe("right");
+      expect(matchAnswer("4.05", part)?.result).toBe("wrong");
+    }
+  });
+
+  it("reads a whole operand in a hyphenated quantity from the printed story", () => {
+    const draft = structuredClone(snapshot);
+    draft.questions[2].phrasings[0].tokens = [
+      { word: "Use" }, { math: "[b]" }, { word: "of" }, { word: "a" }, { word: "[a]-litre" },
+      { word: "jug." }, { word: "Share" }, { word: "the" }, { word: "rest" }, { word: "among" },
+      { math: "[c]" }, { word: "pitchers." }, { word: "How" }, { word: "much" }, { word: "goes" },
+      { word: "in" }, { word: "each?" },
+    ];
+    draft.questions[2].phrasings[1].tokens = structuredClone(draft.questions[2].phrasings[0].tokens);
+    const checked = validateSnapshot(draft);
+    if (!checked.ok) throw new Error(checked.problems.join("\n"));
+    const plan = planBook({ snapshot: draft, book: practice });
+    if (!plan.ok) throw new Error(plan.problems.join("\n"));
+    const picked = plan.items.filter(item => item.answer.parts[0].value === "2 1/4");
+    expect(picked).toHaveLength(2);
+    for (const item of picked) {
+      const regions = plan.pages.find(page => page.side === item.side)!.regions.filter(region => region.item === item.id);
+      expect(storyAnswerProblem(item, regions)).toBeNull();
+    }
+    draft.questions[2].solver.rational.operands[0] = "6 1/2";
+    const malformed = validateSnapshot(draft);
+    expect(malformed.ok).toBe(false);
+    if (!malformed.ok) expect(malformed.problems.join("\n")).toContain("must be its own math token or a whole number before a hyphen");
+  });
+
   it("rejects a missing operand or a nonterminating decimal key during admission", () => {
     const draft = structuredClone(snapshot);
     draft.questions[0].phrasings[0].tokens.splice(2, 1);

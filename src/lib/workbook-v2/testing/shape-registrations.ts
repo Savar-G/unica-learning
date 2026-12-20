@@ -1,3 +1,31 @@
+import { scaledSquareFacts } from "./registrations/quadratic-scaled-square";
+import { lineRuleValuesFacts } from "./registrations/line-rule-values";
+import { linePlotPointsFacts } from "./registrations/line-plot-points";
+import { integerEndpointFacts } from "./registrations/inequality-integer-endpoint";
+import { collectRadicalExpansionFacts } from "./registrations/root-expand-collect";
+import { geometryWorksheetFacts } from "./registrations/geometry-worksheet";
+import { rightTriangleTestFacts } from "./registrations/geometry-right-triangle-test";
+import { isoscelesHeightFacts } from "./registrations/geometry-isosceles-height";
+import { parabolaDetailsFacts } from "./registrations/parabola-details";
+import { completeSquareVertexFacts } from "./registrations/parabola-complete-square";
+import { lineResponsesFacts } from "./registrations/line-responses";
+import { lineRestrictedRangeFacts } from "./registrations/line-restricted-range";
+import { inequalityConditionFacts } from "./registrations/inequality-test-condition";
+import { parabolaFromVertexFacts } from "./registrations/parabola-from-vertex";
+import { parabolaRestrictedRangeFacts } from "./registrations/parabola-restricted-range";
+import { lineReadEquationFacts } from "./registrations/line-read-equation";
+import { lineReadFeaturesFacts } from "./registrations/line-read-features";
+import { expandRadicalBinomialFacts } from "./registrations/root-expand-binomial";
+import { distributeSurdFacts } from "./registrations/root-distribute-surd";
+import { productStepsFacts } from "./registrations/root-product-steps";
+import { chainedRangeFacts } from "./registrations/inequality-chained-range";
+import { squareAndRootsFacts } from "./registrations/root-square-and-roots";
+import { fullLineEquationFacts } from "./registrations/line-full-equation";
+import { parabolaCrossingsFacts } from "./registrations/parabola-crossings";
+import { rootBoundsFacts } from "./registrations/root-bounds";
+import { orderRootsFacts } from "./registrations/root-order-mixed";
+import { wholeNumberRangeFacts } from "./registrations/inequality-whole-number-range";
+import { areaProofRegistration } from "./registrations/geometry-area-proof";
 import { fractionInverseEquationFacts } from "./registrations/eq-fraction-inverse";
 import { fracRewriteThreeRegistration } from "./registrations/frac-rewrite-three";
 import { decimalStackRegistration } from "./registrations/decimal-stack";
@@ -48,7 +76,9 @@ import { signedExpressionFacts } from "./registrations/int-expression";
 import { linearInequalityFacts } from "./registrations/inequality-linear";
 import { combineRadicalsFacts } from "./registrations/root-combine";
 import { inequalityIntersectionFacts } from "./registrations/inequality-intersection";
+import { solidRadicalDistanceFacts } from "./registrations/geometry-solid-radical-distance";
 import { solidDistanceFacts } from "./registrations/geometry-solid-distance";
+import { specialTriangleFacts } from "./registrations/geometry-special-triangle";
 import { rightTriangleFacts } from "./registrations/geometry-right-triangle";
 import { triangleDistanceFacts } from "./registrations/geometry-triangle-distance";
 import { quadraticFormulaFacts } from "./registrations/quadratic-formula";
@@ -245,8 +275,11 @@ export const SHAPE_REGISTRATIONS: readonly ShapeRegistration[] = [
   combineRadicalsFacts,
   linearInequalityFacts,
   inequalityIntersectionFacts,
+  wholeNumberRangeFacts,
   solidDistanceFacts,
+  solidRadicalDistanceFacts,
   rightTriangleFacts,
+  specialTriangleFacts,
   triangleDistanceFacts,
   quadraticFormulaFacts,
   quadraticFactorFacts,
@@ -332,4 +365,31 @@ export const SHAPE_REGISTRATIONS: readonly ShapeRegistration[] = [
   fractionInverseEquationFacts,
   fracRewriteThreeRegistration,
   decimalStackRegistration,
+  areaProofRegistration,
+  chainedRangeFacts,
+  squareAndRootsFacts,
+  fullLineEquationFacts,
+  parabolaCrossingsFacts,
+  orderRootsFacts,
+  rootBoundsFacts,
+  lineReadEquationFacts,
+  lineReadFeaturesFacts,
+  lineRuleValuesFacts,
+  linePlotPointsFacts,
+  integerEndpointFacts,
+  scaledSquareFacts,
+  completeSquareVertexFacts,
+  parabolaDetailsFacts,
+  geometryWorksheetFacts,
+  rightTriangleTestFacts,
+  isoscelesHeightFacts,
+  lineRestrictedRangeFacts,
+  lineResponsesFacts,
+  inequalityConditionFacts,
+  parabolaFromVertexFacts,
+  parabolaRestrictedRangeFacts,
+  expandRadicalBinomialFacts,
+  collectRadicalExpansionFacts,
+  distributeSurdFacts,
+  productStepsFacts,
 ];

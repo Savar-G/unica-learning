@@ -30,10 +30,14 @@ function checkLine(line: readonly PlacedText[], ones: number, pitch: number, nam
   line.forEach(({ drawn }, i) => checkPlace(drawn, line.length + trailing - 1 - i, ones, pitch, name, tell));
 }
 
+function secondSign(texts: readonly PlacedText[], index: number, sign: string): string {
+  return sign === "-" && texts[index]?.ink.displayText === "−" ? "−" : sign;
+}
+
 function checkStack(face: ColumnFace, texts: readonly PlacedText[], tell: Tell): void {
   const { top, sign, bottom } = face;
   const [topTrailing, bottomTrailing] = columnTrailingPlaces(face);
-  const lines = [[...top], [sign, ...bottom]];
+  const lines = [[...top], [secondSign(texts, top.length, sign), ...bottom]];
   const [first, second] = [texts.slice(0, lines[0].length), texts.slice(lines[0].length)];
   if (!isLine(first, lines[0]) || !isLine(second, lines[1]) || !(first[0].drawn.start.y < second[0].drawn.start.y)) return tell(`must have its ${lines.flat().length} digits and signs in 2 lines, with each line level`);
   const ones = right(first[0].region.rect) - STACK.ones;

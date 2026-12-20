@@ -1,9 +1,16 @@
-import { WORKING_MIXED, isStoryPairTemplate, isSystemTemplate, isWorkedLinearEquation, isWorkedPolynomial, EXAMPLE_WORKING_STORIES, isWorkingMath, FULL_WIDTH_WIDE_ANSWER, isFullWidthMath, FULL_WIDTH_MATH_PROMPT_HEIGHT, MIXED_DIVISION_TEMPLATE, isMixedBookDivision, pairedDivisionTemplate } from "../contract";
+import { levelNinePrintedInk } from "../layout/level-nine-style";
+import { EXPRESSION_GRID } from "../layout/expression-places";
+import { practiceInk, practiceKind } from "../layout/practice-ink";
+import { geometryWorksheet, geometryWorksheetAnswerFromDiagram } from "../shapes/geometry-worksheet";
+import { isoscelesHeight, isoscelesHeightAnswerFromDiagram } from "../shapes/triangle-side-tests";
+import { triangleAnswerFromDiagram } from "../shapes/triangle-lengths";
+import { solidAnswerFromDiagram, solidDistance, solidRadicalDistance } from "../shapes/solid-distance";
+import { AREA_PROOF_TEMPLATE, PROOF_SHAPE, WORKING_MIXED, isStoryPairTemplate, isSystemTemplate, isWorkedLinearEquation, isWorkedPolynomial, EXAMPLE_WORKING_STORIES, isWorkingMath, FULL_WIDTH_WIDE_ANSWER, isFullWidthMath, FULL_WIDTH_MATH_PROMPT_HEIGHT, MIXED_DIVISION_TEMPLATE, isMixedBookDivision, pairedDivisionTemplate } from "../contract";
 import { compactCaption } from "../layout/example";
 import { exampleBox } from "../layout/variants";
-import { CONTENT_WIDTH, DIVISION_REVIEW, contentLeft, isExampleTemplate, isBookMathLine, isPracticeFacts, labelInset, isPrintable, MIXED_REWRITE_TEMPLATE, PAPER, ROUND_CORNERS, partRegionName, PRINT_RULES, SCAN_QR_QUIET_MODULES, templateFamily, tokenText, wordToken, type BookItem, type FlowToken, type Ink, type PageModel, type Rect, type Region, type RegionRole } from "../contract";
+import { DIVISION_REVIEW, isExampleTemplate, isBookMathLine, isPracticeFacts, labelInset, isPrintable, MIXED_REWRITE_TEMPLATE, PAPER, ROUND_CORNERS, partRegionName, PRINT_RULES, SCAN_QR_QUIET_MODULES, templateFamily, tokenText, wordToken, type BookItem, type FlowToken, type Ink, type PageModel, type Rect, type Region, type RegionRole } from "../contract";
 import { isTypeRole, PRINTED_ROLES, TYPE_ROLES } from "../type-roles";
-import { isRationalStoryTemplate } from "../layout/rational-story-place";
+import { isLongResponseStoryTemplate, isRationalStoryTemplate } from "../layout/rational-story-place";
 import { BOOK_FRACTION_STORY_TEMPLATE, BOOK_STORY_TEMPLATE, isFractionStoryTemplate } from "../layout/story-place";
 import { checkStoryPairPrint } from "./story-pair-print";
 import { checkSystemPrint } from "./system-print";
@@ -95,6 +102,9 @@ const GREY_INKS: Readonly<Partial<Record<RegionRole, { fill?: readonly string[];
 
 function checkInk(page: PageModel, tell: Tell): void {
   for (const region of page.regions) {
+    if (region.response && (page.template !== AREA_PROOF_TEMPLATE || (region.role !== "answer" && region.role !== "reach"))) {
+      tell(`${regionName(region)} has a choice marker outside a proof response`);
+    }
     if (region.ink.some((i) => !inside(i.rect, region.rect))) tell(`the ink of ${regionName(region)} is outside it`);
     const isGrey = (i: Ink) => (i.kind === "fill" || i.kind === "outline") && (GREY_INKS[region.role]?.[i.kind] ?? []).includes(i.color);
     if (region.ink.some((i) => i.kind !== "text" && i.kind !== "flow" && i.kind !== "math" && i.color !== "black" && !isGrey(i))) tell(`${regionName(region)} has ink that is not black`);
@@ -165,6 +175,12 @@ function checkOverlaps(page: PageModel, inLine: ReadonlySet<string | null>, stor
       if (page.rowFit && ((a.role === "instruction" && b.item !== null) || (b.role === "instruction" && a.item !== null))) continue;
       const sameItem = a.item !== null && a.item === b.item;
       if (sameItem && (a.role === "slot" || b.role === "slot")) continue;
+      if (sameItem && page.template === AREA_PROOF_TEMPLATE) {
+        const question = a.role === "question" ? a : b.role === "question" ? b : null;
+        const part = question === a ? b : a;
+        if (question && (part.role === "answer" || part.role === "reach") &&
+            part.response === "choice" && inside(part.rect, question.rect)) continue;
+      }
       const withWork = stories.has(a.item) || isWorkingMath(page.template) || page.template === WORKING_MIXED;
       if (sameItem && inLine.has(a.item) && (isInLine(a, b, withWork, withLabel) || isInLine(b, a, withWork, withLabel))) continue;
       const reach = a.role === "reach" ? a : b.role === "reach" ? b : null;
@@ -262,7 +278,7 @@ function checkItem(page: PageModel, item: BookItem, tell: Tell, finalColumn?: nu
   const tripleRewrite = mixedWorking && rewriteTerms(item.face)?.length === 3;
   const compactEquation = isBookMathLine(page.template) || ((mixed || mixedWorking) && item.face.kind === "equation" && !tripleRewrite);
   const pairedDivision = pairedDivisionTemplate(page.template) && item.face.kind === "bracket";
-  const compactStory = page.template.startsWith("book-") || page.template === EXAMPLE_WORKING_STORIES;
+  const compactStory = page.template.startsWith("book-") || page.template === EXAMPLE_WORKING_STORIES || isRationalStoryTemplate(page.template);
   const needsWork = item.face.kind === "column" || item.face.kind === "story" || workLines > 0 || pairedDivision || isFullWidthMath(page.template) || isWorkingMath(page.template) || isWorkedLinearEquation(page.template) || isWorkedPolynomial(page.template) || isStoryPairTemplate(page.template) || isSystemTemplate(page.template) || (mixedWorking && compactEquation);
   const bookGuided = isBookFractionTemplate(page.template);
   const guided = page.template === GUIDED_FRACTION_TEMPLATE;
@@ -280,10 +296,30 @@ function checkItem(page: PageModel, item: BookItem, tell: Tell, finalColumn?: nu
     else if (works.length === 1) parts.set("work", works[0]);
   }
   const [slot, label, question] = ITEM_ROLES.map((role) => parts.get(role));
+  const graphPrint = (ink: Ink[]) => page.printSymbols ? ink.map(levelNinePrintedInk) : ink;
   const graphs = page.regions.filter(r => r.item === item.id && r.role === "graph");
   if (page.template === LINE_GRAPH_TEMPLATE) {
     const graph = lineGraphOf(item.shape, item.question);
-    if (!graph || graphs.length !== 1 || JSON.stringify(graphs[0].ink) !== JSON.stringify(graphInk(graphs[0].rect, graph))) tell(`question ${item.number} must print its coordinate grid and directions`);
+    if (!graph || graphs.length !== 1 || JSON.stringify(graphs[0].ink) !== JSON.stringify(graphPrint(graphInk(graphs[0].rect, graph)))) tell(`question ${item.number} must print its coordinate grid and directions`);
+  } else if (practiceKind(page.template)) {
+    const kind = practiceKind(page.template)!;
+    const graph = graphs[0];
+    const expected = slot && practiceInk(kind, graph?.rect ?? slot.rect, item, page.printSymbols);
+    if (graphs.length > 1 || Boolean(graph) !== Boolean(expected) ||
+        (graph && JSON.stringify(graph.ink) !== JSON.stringify(graphPrint(expected ?? [])))) {
+      tell(`question ${item.number} must print the practice drawing for its task`);
+    }
+    if (graph && page.regions.some(r => (r.role === "reach" || r.role === "answer") && overlaps(graph.rect, r.rect))) {
+      tell(`question ${item.number} has practice space overlapping a response`);
+    }
+    if (graph && (kind === "geometry" || kind === "worksheet-diagram")) {
+      const read = item.shape === solidDistance.id || item.shape === solidRadicalDistance.id
+        ? solidAnswerFromDiagram(graph.ink, item.shape === solidDistance.id ? "whole-number" : "simplest-radical")
+        : item.shape === geometryWorksheet.id ? geometryWorksheetAnswerFromDiagram(graph.ink, item.question)
+        : item.shape === isoscelesHeight.id ? isoscelesHeightAnswerFromDiagram(graph.ink)
+        : triangleAnswerFromDiagram(item.shape, graph.ink);
+      if (JSON.stringify(read) !== JSON.stringify(item.answer)) tell(`question ${item.number} has diagram labels that do not solve to its key`);
+    }
   } else if (graphs.length) tell(`question ${item.number} has a graph outside a graph template`);
   if (slot) for (const part of page.regions.filter((r) => r.item === item.id)) if (!inside(part.rect, slot.rect)) tell(`${regionName(part)} is not inside ${regionName(slot)}`);
   if (label && texts(label.ink).join("") !== `(${item.number})`) tell(`question ${item.number} has the label "${texts(label.ink).join("")}"`);
@@ -310,7 +346,7 @@ function checkItem(page: PageModel, item: BookItem, tell: Tell, finalColumn?: nu
   }
   if (item.face.kind === "story") {
     if (item.face.tokens.length === 0) tell(`question ${item.number} has no text`);
-    if (item.face.unit?.trim() === "" || (item.face.unit === undefined && item.answer.parts.some(part => part.unit !== undefined))) {
+    if (item.face.unit?.trim() === "" || (item.face.unit === undefined && item.answer.parts.some(part => part.unit !== undefined && part.quantityFormat !== "affine-rule"))) {
       tell(`question ${item.number} has an empty unit`);
     }
   }
@@ -320,6 +356,10 @@ function checkItem(page: PageModel, item: BookItem, tell: Tell, finalColumn?: nu
   }
   if ((isWorkedLinearEquation(page.template) || isWorkedPolynomial(page.template)) && item.face.kind === "equation" && question) {
     workedEquationPrint(page, item, question, label, parts.get("work"), checkParts(page, item, question, tell), tell);
+    return;
+  }
+  if (page.template === AREA_PROOF_TEMPLATE && item.shape === PROOF_SHAPE) {
+    checkParts(page, item, question, tell);
     return;
   }
   if (!isSystemTemplate(page.template) && question && !bookGuided && !isStoryPairTemplate(page.template)) {
@@ -348,12 +388,12 @@ function checkItem(page: PageModel, item: BookItem, tell: Tell, finalColumn?: nu
     checkSystemPrint(page.template, item.number, item.face, slot, label, question, parts.get("work"), areas, tell);
     return;
   }
-  const height = fullWidth ? FULL_WIDTH_MATH_PROMPT_HEIGHT : slot ? (graphs[0]?.rect.y ?? bottom(slot.rect)) - slot.rect.y : 0;
+  const height = fullWidth ? FULL_WIDTH_MATH_PROMPT_HEIGHT : slot ? (graphs[0]?.rect.y ?? (practiceKind(page.template) ? slot.rect.y + EXPRESSION_GRID.pitch : bottom(slot.rect))) - slot.rect.y : 0;
   const align = fullWidth ? "right" : templateFamily(page.template) !== "fractions" ? "center" : needsLongPrompt(item.face) ? "left" : "right";
   if (!geometry && item.face.kind === "equation" && item.face.tokens.some((token) => "notation" in token) && !near(question.rect.h, height)) {
     tell(`question ${item.number} must give its notation the height of its equation row`);
   }
-  for (const problem of printProblems(item.face, question, areas, isBelowAnother(page, item), { height, align, opticalGap: page.template === FULL_WIDTH_WIDE_ANSWER, line: isPracticeFacts(page.template), divisionReview: isDivisionReviewTemplate(page.template), fractionStory: isRationalStoryTemplate(page.template) || isFractionStoryTemplate(page.template), compactStory, measuredStory: page.leftAnchored && compactStory && (page.template === BOOK_STORY_TEMPLATE || page.template === BOOK_FRACTION_STORY_TEMPLATE), guidedCells: geometry?.cells, monoBracket: mixed })) tell(`question ${item.number} ${problem}`);
+  for (const problem of printProblems(item.face, question, areas, isBelowAnother(page, item), { height, align, opticalGap: page.template === FULL_WIDTH_WIDE_ANSWER, line: isPracticeFacts(page.template), divisionReview: isDivisionReviewTemplate(page.template), fractionStory: isRationalStoryTemplate(page.template) || isFractionStoryTemplate(page.template), compactStory, longStory: isLongResponseStoryTemplate(page.template), measuredStory: page.leftAnchored && compactStory && (page.template === BOOK_STORY_TEMPLATE || page.template === BOOK_FRACTION_STORY_TEMPLATE), guidedCells: geometry?.cells, monoBracket: mixed })) tell(`question ${item.number} ${problem}`);
   const work = parts.get("work");
   if (work) checkWork(work, item, question, areas, page.regions.find((r) => r.role === "qr")?.rect, tell, pairedDivision, item.face.kind === "story" && compactStory);
 }

@@ -1,0 +1,66 @@
+import { tokenText, type BookItem, type Ink, type PageModel } from "../contract";
+import { notationText } from "../notation";
+import { isSame, valueOf } from "../shapes/fraction-read";
+import { normalizeMath } from "./printed-pin-text";
+import { questionRows, regionsByItem } from "./printed-answers";
+import { pageIdOf } from "./findings";
+
+const quantity = /(?<![\d/])(?:-?(?:\d+ +)?\d+ *\/ *\d+|-?(?:\d*\.\d+|\d+))(?![\d/])/g;
+const normalized = (text: string) => normalizeMath(text).replace(/\s+/g, " ");
+
+function readable(ink: Ink): string {
+  if (ink.kind === "text") return ink.text;
+  if (ink.kind === "math") return notationText(ink.notation);
+  if (ink.kind === "flow") return ink.tokens.map(tokenText).join(" ");
+  return "";
+}
+
+export function answersShownInQuestion(question: string, expected: string): string[] {
+  const prompt = normalized(question);
+  const wanted = normalized(expected);
+  const exact = valueOf(wanted);
+  if (exact) return [...new Set([...prompt.matchAll(quantity)].map(([found]) => found).filter(found => {
+    const rendered = valueOf(found.replace(/ *\/ */g, "/"));
+    return rendered && isSame(exact, rendered);
+  }))];
+  if (!wanted || !/[\p{L}\p{N}]/u.test(wanted)) return [];
+  const escaped = wanted.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(`(?<![\\p{L}\\p{N}])${escaped}(?![\\p{L}\\p{N}])`, "iu").test(prompt) ? [wanted] : [];
+}
+
+const CONVERSION_SHAPES = new Set([
+  "decimal.from-fraction", "decimal.to-fraction", "frac.to-mixed", "frac.to-improper", "frac.reduce", "frac.reduce-once",
+]);
+
+const writtenForm = (number: string) => number.includes("/") ? number.includes(" ") ? "mixed" : "fraction"
+  : number.includes(".") ? "decimal" : "whole";
+
+export function answerLeaksForShape(question: string, expected: string, shape: string): string[] {
+  const shown = answersShownInQuestion(question, expected);
+  if (shape === "frac.reduce" || shape === "frac.reduce-once") {
+    return shown.filter(value => value.replace(/ *\/ */g, "/") === normalized(expected));
+  }
+  if (CONVERSION_SHAPES.has(shape)) {
+    return shown.filter(value => writtenForm(value.replace(/ *\/ */g, "/")) === writtenForm(normalized(expected)));
+  }
+  if (shape === "lcm.three" || shape === "lcm.pair") {
+    const inputs = /LCM\(\s*(\d+)\s*,\s*(\d+)(?:\s*,\s*(\d+))?\s*\)/i.exec(question)?.slice(1).filter(Boolean).map(Number);
+    const target = Number(expected);
+    if (inputs?.includes(target) && inputs.every(input => input > 0 && target % input === 0)) return [];
+  }
+  return shown;
+}
+
+export function fixedProjectionPrompts(pages: readonly PageModel[], items: readonly BookItem[]) {
+  const byPage = new Map(pages.map(page => [page.id, page]));
+  const byItem = regionsByItem(pages);
+  return items.flatMap(item => {
+    const page = byPage.get(pageIdOf(item));
+    const regions = byItem.get(item.id);
+    if (!page || !regions) return [];
+    const reassembled = questionRows(regions, item.face, page.template);
+    const prompt = reassembled.length ? reassembled.join(" ")
+      : regions.filter(region => region.role === "question").flatMap(region => region.ink.map(readable)).join(" ");
+    return [{ item, page: page.page, prompt }];
+  });
+}

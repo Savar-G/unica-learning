@@ -1,9 +1,9 @@
 import { readdirSync } from "node:fs";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { ANSWER_RULES, matchAnswer } from "../answer-kinds";
-import { buildBook, PART_OF_BOOK } from "../build/build-book";
-import { ANSWER_KINDS, FACE_KINDS, faceTokenText, REGION_ROLES } from "../contract";
+import { registeredAnswerProfile, ANSWER_RULES, matchAnswer } from "../answer-kinds";
+import { buildBook, PART_OF_BOOK, planBook } from "../build/build-book";
+import { ANSWER_KINDS, FACE_KINDS, PROOF_SHAPE, faceTokenText, REGION_ROLES } from "../contract";
 import divisionSnapshot from "../fixtures/snapshot-division.json";
 import factsSnapshot from "../fixtures/snapshot-facts.json";
 import placesSnapshot from "../fixtures/snapshot-place-value.json";
@@ -48,7 +48,7 @@ describe("registered shapes", () => {
     expect(SHAPE_REGISTRATIONS.map((r) => r.id).sort()).toEqual([...SHAPES.keys()].sort());
   });
 
-  it("ask for a written answer: no face, answer kind or rectangle is a choice to tick, circle or call true", () => {
+  it("ask for written answers and reserve reason choices for the area proof", () => {
     expect([FACE_KINDS, ANSWER_KINDS]).toEqual([["column", "equation", "sequence", "bracket", "fields", "figure", "story"], ["whole-number", "digit", "quantity", "fraction", "improper-fraction", "decimal", "place-name", "signed-number", "simplified-expression", "solution-pair", "solution-kind", "quadratic-solutions", "complex-number", "linear-inequality", "radical", "simplest-radical", "square-and-roots"]]);
     expect(REGION_ROLES.filter((role) => !["heading", "instruction", "footer", "qr", "scan-mark", "slot", "label", "question", "capture"].includes(role))).toEqual(["answer", "reach", "work", "graph", "example", "note", "carry"]);
     for (const { id, cases } of SHAPE_REGISTRATIONS) {
@@ -58,7 +58,11 @@ describe("registered shapes", () => {
         const { question, answer } = shape.worstCase(limits);
         const face = shape.face(question);
         expect(FACE_KINDS).toContain(face.kind);
-        expect(answer.parts.every((part) => ANSWER_KINDS.includes(part.kind) && ANSWER_RULES[part.kind].isValue(part.value) && ANSWER_RULES[part.kind].region === "box")).toBe(true);
+        for (const part of answer.parts) {
+          const known = registeredAnswerProfile(part.kind);
+          expect(known && ANSWER_RULES[part.kind].isValue(part.value)).toBe(true);
+          expect(ANSWER_RULES[part.kind].region).toBe(id === PROOF_SHAPE && part.kind === "proof-reason" ? "choice" : "box");
+        }
       }
     }
   });
@@ -70,39 +74,53 @@ describe("registered shapes", () => {
   });
 });
 
+function registryBook() {
+  const placeSheet = { id: "places-both", firstPage: 1, front: placesSnapshot.sheets[0].front, back: placesSnapshot.sheets[1].back };
+  const commonBaseSide = (form: "power" | "root") => ({
+    instruction: "Write both sides as powers of one base. Solve.", template: "expressions-wide-1x10",
+    rows: [{ id: form, shape: "eq.common-base", items: 4, limits: { form, solution: "fraction", rightExponent: { min: 2, max: 5 } } }],
+  });
+  const commonBaseSheet = { id: "common-base", firstPage: 1, front: commonBaseSide("power"), back: commonBaseSide("root") };
+  const examples = [...divisionSnapshot.sheets, placeSheet, commonBaseSheet];
+  const drawn = new Set(examples.flatMap((s) => [...s.front.rows, ...s.back.rows].map((row) => row.shape)));
+  const side = (name: string, shape: string, limits: unknown, registeredTemplates?: readonly string[]) => {
+    const found = SHAPES.get(shape);
+    if (!found) throw new Error("no shape");
+    const worst = found.worstCase(limits);
+    const face = found.face(worst.question);
+    const preferred = (registeredTemplates ?? []).flatMap(id => TEMPLATES.get(id) ?? []);
+    const templates = shape === "limit.quotient-substitution" || shape === "limit.polynomial-substitution" ? [TEMPLATES.get("expressions-wide-1x10")!] :
+      [...new Set([...preferred, ...TEMPLATES.values()])];
+    const template = shape === "integral.linear-definite"
+      ? TEMPLATES.get("expressions-wide-1x10")
+      : templates.find(t => !isBookFractionTemplate(t.id) && fitProblem(t, face, worst.answer) === null &&
+        oversizedEquationAnswer(t, found, limits) === null && (found.forms?.(limits) ?? []).every(item => fitProblem(t, found.face(item.question), item.answer) === null));
+    if (!template) throw new Error(`No fixture template fits ${shape} with ${canonicalJson(limits)}.`);
+    return { instruction: "Work it out.", template: template.id, rows: [{ id: name, shape, limits, items: Math.min(template.sides.front.places.length, found.count(limits)) }] };
+  };
+  const sides = SHAPE_REGISTRATIONS.filter(({ id }) => !drawn.has(id)).flatMap(({ id, cases, templates }) => {
+    const examples = id === rewriteId ? [cases[0]] : [cases[0], cases[cases.length - 1]];
+    return examples.map(({ limits }, i) => side(`${id.replaceAll(".", "-")}-${i}`, id, limits, templates && [...templates.keys()]));
+  })
+    .filter(({ template, rows: [{ shape }] }, i, all) => all.findIndex((s) => s.rows[0].shape === shape) === i || all.findIndex((s) => s.template === template) === i);
+  const own = sides.flatMap((front, i) => (i % 2 === 0 ? [{ id: `sheet-${i}`, front, back: sides[i + 1] ?? { ...front, rows: front.rows.map((row) => ({ ...row, id: "again" })) } }] : []));
+  const sheets = [...own, ...examples].map((sheet, i) => ({ ...sheet, firstPage: 2 * i + 1 }));
+  const ids = sheets.map((sheet) => sheet.id);
+  const snapshot = { format: 1, id: "all-shapes", level: { id: "level", name: "1" }, topics: [{ id: "topic", code: "1-1", title: "All shapes", sheets: ids }], sheets };
+  const book = { bookId: "all-shapes", childId: "child", sheets: ids.map((sheetId) => ({ sheetId, attempt: 1, qr: { front: `${sheetId}-front`, back: `${sheetId}-back` } })) };
+  return { snapshot, book, examples };
+}
+
+it("plans one synthetic sheet for every registered shape without drawing", () => {
+  const { snapshot, book } = registryBook();
+  const plan = planBook({ snapshot, book });
+  expect(plan.ok, plan.ok ? undefined : plan.problems.join("\n")).toBe(true);
+  if (plan.ok) expect(new Set(plan.items.map(item => item.shape))).toEqual(new Set(SHAPES.keys()));
+});
+
 describe.skipIf(skipTypstTests())("one book with a sheet for each shape, with the real Typst", () => {
   it("is built with examples of division, place values and exponential equations", async () => {
-    const placeSheet = { id: "places-both", firstPage: 1, front: placesSnapshot.sheets[0].front, back: placesSnapshot.sheets[1].back };
-    const commonBaseSide = (form: "power" | "root") => ({
-      instruction: "Write both sides as powers of one base. Solve.", template: "expressions-wide-1x10",
-      rows: [{ id: form, shape: "eq.common-base", items: 4, limits: { form, solution: "fraction", rightExponent: { min: 2, max: 5 } } }],
-    });
-    const commonBaseSheet = { id: "common-base", firstPage: 1, front: commonBaseSide("power"), back: commonBaseSide("root") };
-    const examples = [...divisionSnapshot.sheets, placeSheet, commonBaseSheet];
-    const drawn = new Set(examples.flatMap((s) => [...s.front.rows, ...s.back.rows].map((row) => row.shape)));
-    const side = (name: string, shape: string, limits: unknown) => {
-      const found = SHAPES.get(shape);
-      if (!found) throw new Error("no shape");
-      const worst = found.worstCase(limits);
-      const face = found.face(worst.question);
-      const templates = shape === "limit.quotient-substitution" || shape === "limit.polynomial-substitution" ? [TEMPLATES.get("expressions-wide-1x10")!] : [...TEMPLATES.values()];
-      const template = shape === "integral.linear-definite"
-        ? TEMPLATES.get("expressions-wide-1x10")
-        : templates.find((t) =>
-          !isBookFractionTemplate(t.id) && fitProblem(t, face, worst.answer) === null && oversizedEquationAnswer(t, found, limits) === null,
-        );
-      return { instruction: "Work it out.", template: template?.id, rows: [{ id: name, shape, limits, items: Math.min(template?.sides.front.places.length ?? 0, found.count(limits)) }] };
-    };
-    const sides = SHAPE_REGISTRATIONS.filter(({ id }) => !drawn.has(id)).flatMap(({ id, cases }) => {
-      const examples = id === rewriteId ? [cases[0]] : [cases[0], cases[cases.length - 1]];
-      return examples.map(({ limits }, i) => side(`${id.replaceAll(".", "-")}-${i}`, id, limits));
-    })
-      .filter(({ template, rows: [{ shape }] }, i, all) => all.findIndex((s) => s.rows[0].shape === shape) === i || all.findIndex((s) => s.template === template) === i);
-    const own = sides.flatMap((front, i) => (i % 2 === 0 ? [{ id: `sheet-${i}`, front, back: sides[i + 1] ?? { ...front, rows: front.rows.map((row) => ({ ...row, id: "again" })) } }] : []));
-    const sheets = [...own, ...examples].map((sheet, i) => ({ ...sheet, firstPage: 2 * i + 1 }));
-    const ids = sheets.map((sheet) => sheet.id);
-    const snapshot = { format: 1, id: "all-shapes", level: { id: "level", name: "1" }, topics: [{ id: "topic", code: "1-1", title: "All shapes", sheets: ids }], sheets };
-    const book = { bookId: "all-shapes", childId: "child", sheets: ids.map((sheetId) => ({ sheetId, attempt: 1, qr: { front: `${sheetId}-front`, back: `${sheetId}-back` } })) };
+    const { snapshot, book, examples } = registryBook();
     const result = await buildBook({ snapshot, book }, await openRenderer(testAssets()), PART_OF_BOOK);
     expect(result, result.status === "failed" ? result.problems.join("\n") : undefined).toMatchObject({ status: "built" });
     if (result.status !== "built") return;

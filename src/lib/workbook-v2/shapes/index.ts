@@ -1,3 +1,27 @@
+import { scaledSquareEquation } from "./scaled-square-equation";
+import { lineRuleValues, linePlotPoints } from "./line-rule-values";
+import { integerEndpoint } from "./inequality-integer-endpoint";
+import { geometryWorksheet } from "./geometry-worksheet";
+import { isoscelesHeight, rightTriangleTest } from "./triangle-side-tests";
+import { parabolaDetails } from "./parabola-details";
+import { completeSquareVertex } from "./complete-square-vertex";
+import { lineResponses } from "./line-responses";
+import { lineOutputRange } from "./line-restricted-range";
+import { testInequalityCondition } from "./inequality-test-condition";
+import { parabolaFromVertex } from "./parabola-from-vertex";
+import { parabolaRestrictedRange } from "./parabola-restricted-range";
+import { lineReadEquation, lineReadFeatures } from "./line-from-graph";
+import { collectRadicalExpansion, expandRadicalBinomial } from "./expand-radical-binomial";
+import { distributeSurd } from "./distribute-surd";
+import { productSteps } from "./product-steps";
+import { chainedRange } from "./chained-range";
+import { squareAndRoots } from "./square-and-roots";
+import { fullLineEquation } from "./full-line-equation";
+import { parabolaCrossings } from "./parabola-crossings";
+import { rootBounds } from "./root-bounds";
+import { orderRoots } from "./order-roots";
+import { wholeNumberRange } from "./whole-number-range";
+import { areaProof } from "./area-proof";
 import { fractionInverseEquation } from "./fraction-inverse-equation";
 import { decimalStack } from "./decimal-stack";
 import { polynomialForms } from "./polynomial-forms";
@@ -41,8 +65,8 @@ import { signedExpression } from "./signed-expression";
 import { linearInequality } from "./linear-inequality";
 import { combineRadicals } from "./combine-radicals";
 import { inequalityIntersection } from "./inequality-intersection";
-import { solidDistance } from "./solid-distance";
-import { rightTriangle, triangleDistance } from "./triangle-lengths";
+import { solidDistance, solidRadicalDistance } from "./solid-distance";
+import { rightTriangle, specialTriangle, triangleDistance } from "./triangle-lengths";
 import { quadraticFormula } from "./quadratic-formula";
 import { monicSurdFormula, parabolaZeros } from "./monic-surd-formula";
 import { quadraticFactor } from "./quadratic-factor";
@@ -225,8 +249,38 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   combineRadicals,
   linearInequality,
   inequalityIntersection,
+  wholeNumberRange,
   solidDistance,
+  solidRadicalDistance,
   rightTriangle,
+  areaProof,
+  chainedRange,
+  squareAndRoots,
+  fullLineEquation,
+  parabolaCrossings,
+  orderRoots,
+  rootBounds,
+  lineReadEquation,
+  lineReadFeatures,
+  lineRuleValues,
+  linePlotPoints,
+  integerEndpoint,
+  scaledSquareEquation,
+  completeSquareVertex,
+  parabolaDetails,
+  geometryWorksheet,
+  rightTriangleTest,
+  isoscelesHeight,
+  lineOutputRange,
+  lineResponses,
+  testInequalityCondition,
+  parabolaFromVertex,
+  parabolaRestrictedRange,
+  expandRadicalBinomial,
+  collectRadicalExpansion,
+  distributeSurd,
+  productSteps,
+  specialTriangle,
   triangleDistance,
   quadraticFormula,
   monicSurdFormula,
