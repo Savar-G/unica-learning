@@ -30,7 +30,9 @@ function pairedNumberLine(rect: Rect, { face, answer }: PracticeItem): Ink[] | n
   if (face.kind !== "equation" || answer.parts.length !== 1 || !rangeAnswerKinds.has(part.kind) || !/[=<>≤≥]/.test(part.value)) return null;
   const prompt = face.tokens.map(token => "blank" in token ? "" : faceTokenText(token)).join("");
   if ((prompt.match(/<=|>=|[<>≤≥]/g)?.length ?? 0) !== 2) return null;
-  const { min, max } = face.numberLine ?? { min: -6, max: 6 };
+  const endpoints = [...part.value.matchAll(/[−-]?\d+/g)].map(([value]) => Number(value.replace("−", "-")));
+  const { min, max } = face.numberLine ?? (endpoints.length === 2
+    ? { min: Math.min(...endpoints) - 2, max: Math.max(...endpoints) + 2 } : { min: -6, max: 6 });
   const span = max - min;
   if (![min, max].every(n => Number.isSafeInteger(n) && Math.abs(n) <= 99) || span < 2 || span > 16) return null;
   const { x, y } = rect;

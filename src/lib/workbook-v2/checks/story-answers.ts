@@ -164,7 +164,8 @@ export function storyAnswerProblem(item: BookItem, regions: readonly Region[]): 
   if (!question || !flow || !slots) return "the printed question cannot be read as a story";
   const [part] = item.answer.parts;
   const units = textsOf(question.ink).map((t) => t.text);
-  if (units.length !== 1 || units[0] !== part?.unit) return `the unit beside the answer area is ${units.map((u) => `"${u}"`).join(", ") || "missing"} and the answer is in ${JSON.stringify(part?.unit)}`;
+  const equationWithoutUnit = part?.quantityFormat === "affine-rule" && units.length === 0;
+  if (!equationWithoutUnit && (units.length !== 1 || units[0] !== part?.unit)) return `the unit beside the answer area is ${units.map((u) => `"${u}"`).join(", ") || "missing"} and the answer is in ${JSON.stringify(part?.unit)}`;
   const solver = isRecord(item.question) ? item.question.solver : undefined;
   if (isRecord(solver) && Object.hasOwn(solver, "rational")) {
     const rational = readRationalStory(solver);

@@ -1,3 +1,5 @@
+import { levelNinePrintedInk } from "../layout/level-nine-style";
+import { checkReviewAlignment, checkReviewSolution, checkReviewTypography, exceedsReviewAnswerCap, reviewSolution, reviewSpellingHit, unreducedReviewInputs } from "./level-nine-review";
 import { checkPinNumbers, type PrintedPin } from "./number-repeats";
 import type { BookPlan } from "../build/build-book";
 import { pageIdOf, type BookFinding } from "./findings";
@@ -117,7 +119,7 @@ function drawingProblem(page: PageModel, item: BookItem, regions: readonly Regio
   const drawings = regions.filter(region => region.role === "graph");
   const source = drawings[0]?.rect ?? { x: 0, y: 0, w: 0, h: 0 };
   const expected = practiceInk(kind, source, item);
-  if (drawings.length !== (expected ? 1 : 0) || (expected && canonicalJson(drawings[0].ink) !== canonicalJson(expected))) {
+  if (drawings.length !== (expected ? 1 : 0) || (expected && canonicalJson(drawings[0].ink) !== canonicalJson(expected.map(levelNinePrintedInk)) && canonicalJson(drawings[0].ink) !== canonicalJson(expected))) {
     return "the drawing area differs from the blank grid, ticks, or labelled figure required by the item";
   }
   return drawings.some(drawing => regions.some(region => region.role === "answer" && overlaps(drawing.rect, region.rect)))
@@ -142,7 +144,7 @@ function teachingForm(item: BookItem): string {
   const form = ["mode", "form", "target", "task"].flatMap(key => {
     const value = question[key];
     if (typeof value !== "string") return [];
-    return [[key, key === "mode" ? value.replace(/-alternate$/, "") : value]];
+    return [[key, value.replace(/^intersection-(?:double|offset)-alternate$/, "intersection").replace(/-alternate$/, "")]];
   });
   return canonicalJson([item.shape, form]);
 }
@@ -153,7 +155,9 @@ export function isInverseByDesignPin(shape: string): boolean {
 
 function printedPin(item: BookItem, page: PageModel, regions: readonly Region[]): PrintedPin {
   const rows = questionRows(regions, item.face, page.template, item.answer);
-  const prompt = rows.length
+  const prompt = item.face.kind === "column"
+    ? `${item.face.top} ${item.face.sign} ${item.face.bottom}`
+    : rows.length
     ? rows.join(" | ")
     : regions.filter(region => region.role === "question").flatMap(region => region.ink.flatMap(printedText)).join(" ");
   const diagram = item.face.kind === "fields" && item.face.labelledDiagram
@@ -161,6 +165,9 @@ function printedPin(item: BookItem, page: PageModel, regions: readonly Region[])
     : [];
   return {
     slot: `slot-${item.number}`,
+    shape: item.shape,
+    story: item.face.kind === "story",
+    answerParts: item.answer.parts,
     inverseByDesign: isInverseByDesignPin(item.shape),
     prompt: [prompt, ...diagram].join(" | "),
     answers: item.answer.parts.filter(part => part.kind !== "proof-reason").map(part => part.value),
@@ -190,6 +197,7 @@ export function checkLevelNinePrint(plan: BookPlan, region: "CA" | "US"): BookFi
   const forbiddenWords = new Set(Object.entries(otherSpelling).flatMap(([key, word]) => ownSpelling[key] && ownSpelling[key] !== word
     ? [word.toLowerCase(), word.toLowerCase() + "s"] : []));
 
+  const pagesById = new Map(plan.pages.map(page => [page.id, page]));
   for (const page of plan.pages) {
     const report = (rule: string, message: string, slot = "page") =>
       findings.push({ check: "level", rule, page: page.page, sheet: page.sheetId, slot, message });
@@ -198,7 +206,21 @@ export function checkLevelNinePrint(plan: BookPlan, region: "CA" | "US"): BookFi
     const items = itemsByPage.get(page.id) ?? [];
     const example = sourceSheets.get(page.sheetId)?.[page.side].authoredExample;
     const pins = items.map(item => printedPin(item, page, byItem.get(item.id) ?? []));
-    checkPinNumbers(pins, example?.equation, report);
+    const solution = reviewSolution(page);
+    const facing = pagesById.get(byPage.get(page.page + (page.side === "front" ? 1 : -1)) ?? "");
+    const facingPins = facing?.sheetId === page.sheetId
+      ? itemsOn(facing.page).map(item => printedPin(item, facing, byItem.get(item.id) ?? []))
+      : [];
+    const teaching = page.side === "front" ? page : facing?.sheetId === page.sheetId ? facing : undefined;
+    const teachingExample = teaching && sourceSheets.get(teaching.sheetId)?.[teaching.side].authoredExample;
+    const teachingLine = teachingExample?.equation ?? (teaching ? reviewSolution(teaching)[0] : undefined);
+    const answer = teachingLine?.split(/\s*=\s*/).at(-1);
+    checkPinNumbers(pins, example?.equation ?? solution[0]?.replace(/,\s*[a-z]\s*=.*$/i, ""), report,
+      page.side === "back" ? facingPins.filter(pin => pin.story) : [],
+      answer === undefined || answer === teachingLine ? [] : [answer]);
+    checkReviewSolution(solution, [...pins, ...facingPins].map(pin => pin.prompt), report);
+    checkReviewTypography(page, report);
+    checkReviewAlignment(page, items, report);
     const kind = practiceKind(page.template);
     const words = page.regions.flatMap(area => area.ink.flatMap(printedText)).join(" ");
     const denominators = new Set(page.regions.flatMap(area => area.ink.flatMap(inkDenominators)));
@@ -240,13 +262,16 @@ export function checkLevelNinePrint(plan: BookPlan, region: "CA" | "US"): BookFi
       report("R7-list", "this face needs a comma-separated whole-number list");
     }
     for (const word of new Set(words.toLowerCase().match(/[a-z]+/g) ?? [])) {
-      if (forbiddenWords.has(word)) report("R8-spelling", `"${word}" belongs to the other region's spelling pack`);
+      if (forbiddenWords.has(word) || reviewSpellingHit(word, region)) report("R8-spelling", `"${word}" belongs to the other region's spelling pack`);
     }
     for (const item of items) {
       const slot = `slot-${item.number}`;
       const regions = byItem.get(item.id) ?? [];
       const printed = regions.filter(area => area.role === "question").flatMap(area => area.ink.flatMap(printedText)).join(" ");
       const originalPlace = `${page.page}/${item.number}`;
+      for (const fraction of new Set(unreducedReviewInputs(pins.find(pin => pin.slot === slot)?.prompt ?? printed, item.shape))) {
+        report("R3-reduced-inputs", `the given fraction ${fraction} is not reduced`, slot);
+      }
       if (item.face.kind === "equation" && regions.some(area => area.role === "question" &&
           area.ink.some(ink => ink.kind === "fill"))) {
         for (const row of questionRows(regions, item.face, page.template)) {
@@ -300,6 +325,7 @@ export function checkLevelNinePrint(plan: BookPlan, region: "CA" | "US"): BookFi
           report("R7-root-key", "the exact root key must be in simplest rationalized form", slot);
         }
         for (const denominator of levelNineDenominators(part.value)) {
+          if (exceedsReviewAnswerCap(denominator)) report("R3-answer-cap", `answer denominator ${denominator} exceeds 60`, slot);
           if (hasLargeDenominatorPrime(denominator)) report("R3-answer-prime", `answer denominator ${denominator} has a prime factor above 12 or is zero`, slot);
           if ((SOLUTION_KINDS.has(part.kind) || EQUATION_SHAPE.test(item.shape)) && denominator > BigInt(12)) {
             report("R3-equation-denominator", `solution denominator ${denominator} exceeds 12`, slot);

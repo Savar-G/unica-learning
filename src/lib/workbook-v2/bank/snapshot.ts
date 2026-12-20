@@ -34,7 +34,7 @@ export type PairSign = (typeof PAIR_SIGNS)[number];
 export const PAIR_SIGNS = ["+", "×"] as const;
 export interface SnapshotNote { text: string; afterRow?: number; pair?: readonly [PairStack, PairStack] }
 export interface ExampleSource { sheetId: string; side: Side; supplementalFaceId?: string }
-export interface SnapshotSide { fixedQuestions?: PinnedQuestion[]; exampleSource?: ExampleSource; authoredExample?: AuthoredExample; instruction: string; template: PageTemplate; rows: SnapshotRow[]; rowOrder?: "authored"; rowFit?: "balanced"; proofOnly?: true; note?: SnapshotNote; method?: string }
+export interface SnapshotSide { printSymbols?: true; fixedQuestions?: PinnedQuestion[]; exampleSource?: ExampleSource; authoredExample?: AuthoredExample; instruction: string; template: PageTemplate; rows: SnapshotRow[]; rowOrder?: "authored"; rowFit?: "balanced"; proofOnly?: true; note?: SnapshotNote; method?: string }
 export interface SnapshotTopic { id: string; code: string; title: string; buildsOn?: readonly string[]; test?: readonly TestRow[]; tested?: boolean }
 export interface SnapshotGroup { keyTopic: number }
 export interface SupplementalFace { id: string; side: SnapshotSide }
@@ -198,7 +198,7 @@ export function readExampleSource(r: FieldReader, place: string, raw: unknown): 
 }
 
 export const SIDE_FIELDS = ["instruction", "template", "rows"] as const;
-export const SIDE_OPTIONAL = ["rowOrder", "rowFit", "note", "method", "exampleSource", "authoredExample", "fixedQuestions"] as const;
+export const SIDE_OPTIONAL = ["rowOrder", "rowFit", "note", "method", "exampleSource", "authoredExample", "fixedQuestions", "printSymbols"] as const;
 export const SEALED_SIDE_FIELDS = ["proofOnly", "presentationRecipeId"] as const;
 
 function readSide(r: FieldReader, sheet: string, side: Side, raw: unknown, libraries: Libraries): SnapshotSide | null {
@@ -238,6 +238,8 @@ function readSide(r: FieldReader, sheet: string, side: Side, raw: unknown, libra
   }
   if (maxInstruction === PRINT_RULES.maxInstructionCharacters && instruction !== null && roleTextWidth(instruction, PRINTED_ROLES.instruction) > CONTENT_WIDTH) r.problem(place, "the instruction does not fit on one line of the content");
   if (!template) r.problem(place, `there is no template ${JSON.stringify(fields.template)}`);
+  const printSymbols = fields.printSymbols === true;
+  if (Object.hasOwn(fields, "printSymbols") && !printSymbols) r.problem(place, "printSymbols must be true");
   const authoredExample = Object.hasOwn(fields, "authoredExample") ? readAuthoredExample(r, place, fields.authoredExample) : undefined;
   const panel = template?.sides[side].example;
   if (panel && panel.h < PRINT_RULES.example.h && !Object.hasOwn(fields, "authoredExample")) {
@@ -265,7 +267,7 @@ function readSide(r: FieldReader, sheet: string, side: Side, raw: unknown, libra
   if (note && !note.pair && template && noteLines(note.text, noteRoom(template, side)) > NOTE_LINES) r.problem(`${place}, note`, `the words take more than ${NOTE_LINES} lines of the note panel of the template "${template.id}"`);
   if (note?.pair && template && noteLines(note.text, noteRoom(template, side)) > 1) r.problem(`${place}, note`, `the words of a note with a worked pair must fit on one line of the note panel of the template "${template.id}"`);
   return instruction !== null && template && note !== null && method !== null
-    ? { instruction, template, rows, ...(fixedQuestions && { fixedQuestions }), ...(exampleSource && { exampleSource }), ...(authoredExample && { authoredExample }), ...(rowOrder && { rowOrder }), ...(rowFit && { rowFit }), ...(proofOnly && { proofOnly }), ...(note && { note }), ...(method && { method }) }
+    ? { instruction, template, rows, ...(printSymbols && { printSymbols: true as const }), ...(fixedQuestions && { fixedQuestions }), ...(exampleSource && { exampleSource }), ...(authoredExample && { authoredExample }), ...(rowOrder && { rowOrder }), ...(rowFit && { rowFit }), ...(proofOnly && { proofOnly }), ...(note && { note }), ...(method && { method }) }
     : null;
 }
 

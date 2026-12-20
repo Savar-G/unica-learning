@@ -1,3 +1,4 @@
+import { levelNinePrintedToken } from "../layout/level-nine-style";
 import type { Snapshot, SnapshotRow } from "../bank/snapshot";
 import { tokenText, type BookItem, type Region, type Side } from "../contract";
 import { canonicalJson, sha256 } from "../hash";
@@ -46,11 +47,11 @@ function printedStoryProblem(item: BookItem, limits: unknown, own: readonly Regi
   const ink = own.find((r) => r.role === "question")?.ink ?? [];
   const flow = ink.find((i) => i.kind === "flow");
   const printed = flow?.kind === "flow" ? flow.tokens : [];
-  if (canonicalJson(printed) !== canonicalJson(rendering.tokens)) {
+  if (canonicalJson(printed) !== canonicalJson(rendering.tokens) && canonicalJson(printed) !== canonicalJson(rendering.tokens.map(levelNinePrintedToken))) {
     return `the page prints "${printed.map(tokenText).join(" ")}", and the frozen phrasing "${rendering.phrasing}" filled for this question prints "${rendering.tokens.map(tokenText).join(" ")}"`;
   }
   const units = ink.flatMap((i) => (i.kind === "text" ? [i.text] : []));
-  return units.length === 1 && units[0] === rendering.unit ? null : `the unit beside the answer area is ${units.map((u) => `"${u}"`).join(", ") || "missing"}, and the frozen phrasing filled for this question has "${rendering.unit}"`;
+  return (units.length === 0 && item.answer.parts[0]?.quantityFormat === "affine-rule") || (units.length === 1 && units[0] === rendering.unit) ? null : `the unit beside the answer area is ${units.map((u) => `"${u}"`).join(", ") || "missing"}, and the frozen phrasing filled for this question has "${rendering.unit}"`;
 }
 
 export function checkSource(input: Omit<BookCheckData, "drawn">): BookFinding[] {

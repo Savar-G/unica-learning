@@ -52,7 +52,7 @@ export const completeSquare: Shape<Limits, Question> = {
   answerKind: "quadratic-solutions",
   readLimits: (raw) =>
     readLimitsThat<Limits>(
-      readLimitFields(raw, { radius: { min: 1, max: 6 } }, { form: [...forms, "any"] }),
+      readLimitFields(raw, { radius: { min: 1, max: 8 } }, { form: [...forms, "any"] }),
       (limits) => list(limits).length,
     ),
   ...smallSpace({
@@ -85,11 +85,11 @@ export const completeSquare: Shape<Limits, Question> = {
       h = match[2] ? 2 * Number(match[2]) : Number(match[1]?.length === 1 ? match[1] + "1" : match[1] ?? 0);
     const form = match[2] ? "shifted" : !match[1] ? "square" : h % 2 ? "odd" : "even";
     const f = (x: number) => (match[2] ? (x + h / 2) ** 2 : x * x + h * x);
-    const roots = Array.from({ length: 19 }, (_, i) => i - 9).filter((x) => f(x) === rhs);
+    const roots = Array.from({ length: 23 }, (_, i) => i - 11).filter((x) => f(x) === rhs);
     if (roots.length !== 2) return null;
     const question: Question = { form, twiceShift: h, twiceRadius: roots[1] - roots[0] };
     if (
-      !list({ form, radius: { min: 1, max: 6 } }).some(
+      !list({ form, radius: { min: 1, max: 8 } }).some(
         (q) => q.twiceShift === h && q.twiceRadius === question.twiceRadius,
       ) ||
       prompt(question) !== text.replace(/([+-])1x/, "$1x")

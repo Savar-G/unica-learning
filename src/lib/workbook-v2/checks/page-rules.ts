@@ -1,3 +1,4 @@
+import { levelNinePrintedInk } from "../layout/level-nine-style";
 import { EXPRESSION_GRID } from "../layout/expression-places";
 import { practiceInk, practiceKind } from "../layout/practice-ink";
 import { geometryWorksheet, geometryWorksheetAnswerFromDiagram } from "../shapes/geometry-worksheet";
@@ -295,16 +296,17 @@ function checkItem(page: PageModel, item: BookItem, tell: Tell, finalColumn?: nu
     else if (works.length === 1) parts.set("work", works[0]);
   }
   const [slot, label, question] = ITEM_ROLES.map((role) => parts.get(role));
+  const graphPrint = (ink: Ink[]) => page.printSymbols ? ink.map(levelNinePrintedInk) : ink;
   const graphs = page.regions.filter(r => r.item === item.id && r.role === "graph");
   if (page.template === LINE_GRAPH_TEMPLATE) {
     const graph = lineGraphOf(item.shape, item.question);
-    if (!graph || graphs.length !== 1 || JSON.stringify(graphs[0].ink) !== JSON.stringify(graphInk(graphs[0].rect, graph))) tell(`question ${item.number} must print its coordinate grid and directions`);
+    if (!graph || graphs.length !== 1 || JSON.stringify(graphs[0].ink) !== JSON.stringify(graphPrint(graphInk(graphs[0].rect, graph)))) tell(`question ${item.number} must print its coordinate grid and directions`);
   } else if (practiceKind(page.template)) {
     const kind = practiceKind(page.template)!;
     const graph = graphs[0];
     const expected = slot && practiceInk(kind, graph?.rect ?? slot.rect, item);
     if (graphs.length > 1 || Boolean(graph) !== Boolean(expected) ||
-        (graph && JSON.stringify(graph.ink) !== JSON.stringify(expected))) {
+        (graph && JSON.stringify(graph.ink) !== JSON.stringify(graphPrint(expected ?? [])))) {
       tell(`question ${item.number} must print the practice drawing for its task`);
     }
     if (graph && page.regions.some(r => (r.role === "reach" || r.role === "answer") && overlaps(graph.rect, r.rect))) {
@@ -344,7 +346,7 @@ function checkItem(page: PageModel, item: BookItem, tell: Tell, finalColumn?: nu
   }
   if (item.face.kind === "story") {
     if (item.face.tokens.length === 0) tell(`question ${item.number} has no text`);
-    if (item.face.unit?.trim() === "" || (item.face.unit === undefined && item.answer.parts.some(part => part.unit !== undefined))) {
+    if (item.face.unit?.trim() === "" || (item.face.unit === undefined && item.answer.parts.some(part => part.unit !== undefined && part.quantityFormat !== "affine-rule"))) {
       tell(`question ${item.number} has an empty unit`);
     }
   }

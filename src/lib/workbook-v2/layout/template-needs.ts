@@ -1,3 +1,4 @@
+import { geometryPromptLines, longGeometryPrompt } from "./level-nine-style";
 import { faceTokenText, type Answer, type Face, type FaceToken } from "../contract";
 import type { Item, Shape } from "../shapes/shape";
 import type { PageTemplate } from "./templates";
@@ -8,7 +9,7 @@ export type Needs = Readonly<Record<string, number>>;
 const answerSize = (parts: Answer["parts"]): number => parts.reduce((most, part) => Math.max(most, part.value.length), 0);
 
 function numberCharacters(token: FaceToken): number {
-  if ("text" in token) return token.text.length;
+  if ("text" in token) return longGeometryPrompt(token.text) ? Math.max(...geometryPromptLines(token.text).map(line => line.length)) : token.text.length;
   if ("notation" in token) {
     const n = token.notation;
     if (n.kind === "mixed" || (n.kind === "frac" && n.num.kind === "num" && n.den.kind === "num")) return faceTokenText(token).length;

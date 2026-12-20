@@ -175,8 +175,11 @@ function checkAnswerColumns(answers: readonly Region[], limit: number, tell: Tel
 }
 
 export function checkAnswerRails(page: PageModel, onPage: readonly BookItem[], tell: Tell): void {
-  if (isGuidedFractionTemplate(page.template) || page.template === AREA_PROOF_TEMPLATE) return;
-  const answers = page.regions.filter((r) => r.role === "answer");
+  if (isGuidedFractionTemplate(page.template)) return;
+  const proofRows = page.template === AREA_PROOF_TEMPLATE
+    ? new Set(onPage.filter(({ shape }) => shape === PROOF_SHAPE).map(({ id }) => id))
+    : new Set<string>();
+  const answers = page.regions.filter((r) => r.role === "answer" && !proofRows.has(r.item ?? ""));
   if (page.template === WORKING_MIXED) {
     const stacks = new Set(onPage.filter(item => item.face.kind === "column").map(item => item.id));
     const rewrites = new Set(onPage.filter(item => item.answer.parts.length === 3).map(item => item.id));

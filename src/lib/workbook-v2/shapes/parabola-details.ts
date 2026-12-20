@@ -45,7 +45,7 @@ function questionText(q: Question) {
   const inVertexForm = squareForm(a, h, k);
   const inStandardForm = expanded(a, h, k);
   switch (q.mode) {
-    case "table": return `Table ${inVertexForm}`;
+    case "table": return `Table ${inVertexForm}; y(-1)=${a + k}, y(2)=${4 * a + k}`;
     case "axis": return `Axis ${inVertexForm}`;
     case "vertex-intercept": return `Plot ${inVertexForm}`;
     case "extreme": return `For ${inVertexForm}`;
@@ -139,7 +139,7 @@ function readPrinted(text: string, rows: readonly string[]) {
   if (!matching) return null;
   const [prefix, mode] = matching;
   if (rows.length !== labels[mode].length || rows.some((row, i) => row !== labels[mode][i] + "□")) return null;
-  const printed = text.slice(prefix.length);
+  const printed = text.slice(prefix.length).split("; ")[0];
   const expandedForm = mode === "formula" || mode === "formula-all" || mode === "all" || mode.endsWith("-grid");
   const pattern = expandedForm
     ? /^y=(2|-)?x\^2(?:([+-])([1-9]\d?)?x)?([+-][1-9]\d?)?$/
@@ -159,7 +159,7 @@ function readPrinted(text: string, rows: readonly string[]) {
   const offset = mode === "formula" || mode === "formula-all" ? -k :
     mode === "all" || mode.endsWith("-grid") ? Math.sqrt(-k / a) : k;
   const q = { mode, shift: mode === "table" ? a : h, offset };
-  if (!Number.isInteger(h) || !Number.isInteger(offset) || !valid(q) || questionText(q) !== text) return null;
+  if (!Number.isInteger(h) || !Number.isInteger(offset) || !valid(q) || (questionText(q) !== text && !(mode === "table" && text === `Table ${printed}`))) return null;
   return { question: q, answer: makeKey(mode, a, h, k) };
 }
 

@@ -147,23 +147,34 @@
   ),
   text: ink => {
     let style = style-of(ink.role)
-    align(
-      sides.at(ink.align) + horizon,
-      text(font: style.family, size: points(style.size), weight: style.weight, tracking: points(style.tracking), fill: luma(style.grey), ink.text),
-    )
+    if "displayRole" not in ink and "displayText" not in ink and "displayAlign" not in ink {
+      return align(
+        sides.at(ink.align) + horizon,
+        text(font: style.family, size: points(style.size), weight: style.weight, tracking: points(style.tracking), fill: luma(style.grey), ink.text),
+      )
+    }
+    align(sides.at(ink.at("displayAlign", default: ink.align)) + horizon, {
+      let style = style-of(ink.at("displayRole", default: ink.role))
+      let value = ink.at("displayText", default: ink.text)
+      set text(font: style.family, size: points(style.size), weight: style.weight, tracking: points(style.tracking), fill: luma(style.grey))
+      if reports and style.family == math-font { report-text(text(value)) } else { text(value) }
+    })
   },
   flow: ink => {
     let style = style-of(ink.role)
     set par(leading: points(style.leading), justify: false, linebreaks: "simple")
     set text(font: style.family, size: points(style.size), weight: style.weight, tracking: points(style.tracking), fill: luma(style.grey), top-edge: "ascender", bottom-edge: "descender", hyphenate: false)
     let draw-token(token) = {
-      if token.at("notation", default: none) != none { drawn-math(token.notation, false, true) }
-      else if token.at("role", default: none) != none {
-        let own = style-of(token.role)
+      let notation = token.at("displayNotation", default: token.at("notation", default: none))
+      if notation != none { drawn-math(notation, false, true) }
+      else if token.at("displayRole", default: token.at("role", default: none)) != none {
+        let own = style-of(token.at("displayRole", default: token.at("role", default: none)))
         set text(font: own.family, size: points(own.size), weight: own.weight, tracking: points(own.tracking), fill: luma(own.grey))
-        for piece in token.pieces { box(piece) }
+        for piece in token.at("displayPieces", default: token.pieces) {
+          if reports and own.family == math-font { box(report-text(text(piece))) } else { box(piece) }
+        }
       }
-      else { for piece in token.pieces { box(piece) } }
+      else { for piece in token.at("displayPieces", default: token.pieces) { box(piece) } }
     }
     let groups = ()
     let joins = ink.at("keepWithPrevious", default: ())
@@ -176,7 +187,7 @@
     let body = groups.map(group => if group.len() == 1 { draw-token(group.first()) } else { box(group.map(draw-token).join([ ])) }).join([ ])
     if ink.at("middle", default: false) { align(left + horizon, block(body)) } else { body }
   },
-  math: ink => align(sides.at(ink.align) + horizon, {
+  math: ink => align(sides.at(ink.at("displayAlign", default: ink.align)) + horizon, {
     let style = style-of(ink.role)
     set text(size: points(style.size), fill: luma(style.grey))
     drawn-math(ink.notation, true, false)
@@ -195,7 +206,18 @@
   for region in sheet.regions {
     put(region.rect, corner, {
       if reports { report(region.id) }
-      for ink in region.ink { put(ink.rect, region.rect, drawers.at(ink.kind)(ink)) }
+      for ink in region.ink {
+        if ink.kind == "text" and "displayNotation" in ink {
+          let display = ink + (notation: ink.displayNotation, role: ink.displayRole, align: ink.at("displayAlign", default: ink.align))
+          put(ink.rect, region.rect, drawers.math(display))
+        } else if "displayLines" in ink {
+          for (index, line) in ink.displayLines.enumerate() {
+            let height = ink.rect.h / ink.displayLines.len()
+            let line-rect = ink.rect + (y: ink.rect.y + index * height, h: height)
+            put(line-rect, region.rect, drawers.text(ink + (rect: line-rect, displayText: line)))
+          }
+        } else { put(ink.rect, region.rect, drawers.at(ink.kind)(ink)) }
+      }
     })
   }
 }

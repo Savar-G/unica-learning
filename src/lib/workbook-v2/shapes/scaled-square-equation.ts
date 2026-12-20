@@ -17,7 +17,7 @@ function prompt({ mode, size }: Question) {
   const q = odd[size - 1];
   if (mode === "multiple") return `2x^2=${q}, x`;
   if (mode === "isolate") return `2(x-${size})^2+${size}=${q + size}, x`;
-  return `x^2+(${q}/2)x=${size}/2, x`;
+  return `x^2+(${q}/2)x=${size % 2 ? `${size}/2` : size / 2}, x`;
 }
 
 const key = (value: string): Answer => ({ parts: [{ name: "answer", kind: "finished-quadratic-root-set", value }] });
@@ -69,9 +69,9 @@ export const scaledSquareEquation: Shape<Limits, Question> = {
       return read && compact && readLevel9Quadratic(compact.value)?.value === read.value
         ? { question: { mode, size }, answer: key(compact.value) } : null;
     }
-    const fraction = /^x\^2\+\(([1-9]\d?)\/2\)x=([1-7])\/2, x$/.exec(printed);
+    const fraction = /^x\^2\+\(([1-9]\d?)\/2\)x=([1-7])(\/2)?, x$/.exec(printed);
     if (!fraction) return null;
-    const b = Number(fraction[1]), size = Number(fraction[2]);
+    const b = Number(fraction[1]), size = Number(fraction[2]) * (fraction[3] ? 1 : 2);
     if (odd[size - 1] !== b) return null;
     const read = quadraticSurdAnswer(`(-${b}±√${b * b + 8 * size})/4`);
     return read ? { question: { mode: "fractions", size }, answer: key(read.value) } : null;

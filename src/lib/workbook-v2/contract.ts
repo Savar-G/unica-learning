@@ -97,7 +97,7 @@ export interface BookItem {
 export const REGION_ROLES = ["heading", "instruction", "footer", "qr", "scan-mark", "slot", "label", "question", "answer", "reach", "work", "capture", "graph", "example", "note", "carry"] as const;
 export type RegionRole = (typeof REGION_ROLES)[number];
 
-export interface FlowToken { kind: "word" | "math"; pieces: string[]; notation?: Notation; role?: TypeRoleName }
+export interface FlowToken { kind: "word" | "math"; pieces: string[]; notation?: Notation; role?: TypeRoleName; displayPieces?: string[]; displayNotation?: Notation; displayRole?: TypeRoleName }
 export const wordToken = (word: string): FlowToken => ({ kind: "word", pieces: word.split(/(?<=-)/) });
 export const mathToken = (math: string): FlowToken => ({ kind: "math", pieces: [math] });
 export const notationToken = (notation: Notation): FlowToken => ({ kind: "math", pieces: [notationText(notation)], notation });
@@ -106,9 +106,9 @@ export const tokenText = ({ pieces }: FlowToken): string => pieces.join("");
 export type Ink =
   | { kind: "fill"; rect: Rect; color: string; radius?: number }
   | { kind: "outline"; rect: Rect; color: string; width: number; radius?: number; dash?: readonly [number, number] }
-  | { kind: "text"; rect: Rect; role: TypeRoleName; text: string; align: "left" | "center" | "right" }
+  | { kind: "text"; rect: Rect; role: TypeRoleName; text: string; displayText?: string; displayNotation?: Notation; displayLines?: readonly string[]; displayRole?: TypeRoleName; displayAlign?: "left" | "center" | "right"; align: "left" | "center" | "right" }
   | { kind: "flow"; rect: Rect; role: TypeRoleName; tokens: FlowToken[]; middle?: true; keepWithPrevious?: number[] }
-  | { kind: "math"; rect: Rect; role: TypeRoleName; notation: Notation; align: "left" | "center" | "right" };
+  | { kind: "math"; rect: Rect; role: TypeRoleName; notation: Notation; displayAlign?: "left"; align: "left" | "center" | "right" };
 
 export interface Region {
   id: string;
@@ -123,6 +123,7 @@ export interface Region {
 export const partRegionName = (role: RegionRole, number: number, part: string | null): string => `${role}-${number}${part === null || part === "answer" ? "" : `-${part}`}`;
 
 export interface PageModel {
+  printSymbols?: true;
   id: string;
   sheetId: string;
   attempt: number;

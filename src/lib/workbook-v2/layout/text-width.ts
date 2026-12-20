@@ -63,6 +63,7 @@ function roleWidth(text: string, role: TypeRoleName, room: number): number {
   const { font, size, tracking } = TYPE_ROLES[role];
   const table = ADVANCE_TABLES[`${font}.ttf`];
   if (table) return tableWidth(table, text, size, room) + [...text].length * tracking * room;
+  if (font === "STIXTwoMath-Regular") return tableWidth(GEIST_REGULAR_ADVANCES, text, size, room);
   if (isMonospaced(font)) return [...text].length * (0.6 * size + tracking) * room;
   return Infinity;
 }

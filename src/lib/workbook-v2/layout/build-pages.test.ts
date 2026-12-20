@@ -941,6 +941,11 @@ describe("the place of the time log", () => {
   });
   const overlap = (a: Rect, b: Rect) => Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x) > 0.01 && Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y) > 0.01;
 
+  it("registers all 108 additional worksheet templates", () => {
+    expect(TEMPLATES.size).toBe(LAYOUTS.size + 108);
+    expect(TEMPLATES.has("stories-1x3-wide-answer")).toBe(true);
+  });
+
   it.each([...TEMPLATES.values()])("places the $id time log on the front beside the heading and away from every other rectangle", (template) => {
     expect(template.sides.back.frame.timeLog).toBeNull();
     const { frame, places, example } = template.sides.front;

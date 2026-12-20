@@ -1,3 +1,4 @@
+import { geometryPromptLines, geometryPromptRole, longGeometryPrompt } from "./level-nine-style";
 import { fieldMathPrompt } from "./field-math-prompt";
 import { proofDrawing } from "./area-proof";
 import { AREA_PROOF_TEMPLATE, templateFamily, WORKING_MIXED, isStoryPairTemplate, isSystemTemplate, WORKED_SYSTEMS, isFactoringGuide, FULL_WIDTH_WIDE_ANSWER, answerLine, BRACKET_SIGN, pairedDivisionTemplate, faceTokenText, tokenText, type Answer, type Face, type FaceToken } from "../contract";
@@ -85,7 +86,11 @@ export function placeProblem(template: PageTemplate, base: ItemPlace, face: Face
     const cells = cellsFor(place, face.tokens);
     if (cells?.some(({ text }, i) => {
       const token = face.tokens[i];
-      return text && "text" in token && roleTextWidth(token.text, tokenRole(token.text)) > text.w;
+      if (!text || !("text" in token)) return false;
+      if (longGeometryPrompt(token.text)) {
+        return geometryPromptLines(token.text).some(line => roleTextWidth(line, geometryPromptRole) > text.w);
+      }
+      return roleTextWidth(token.text, tokenRole(token.text)) > text.w;
     })) return "does not fit the expression space beside the answer box";
   }
   if (face.kind === "fields" && face.labelledDiagram && (!("practice" in place) || place.practice?.kind !== "worksheet-diagram")) {
@@ -104,7 +109,8 @@ export function placeProblem(template: PageTemplate, base: ItemPlace, face: Face
       return "does not fit the printed maths prompt";
     }
     if (!face.mathPrompt && (place.practice || "fieldsVariant" in base) &&
-        roleTextWidth(face.prompt, PRINTED_ROLES.fieldsPrompt) > prompt.w) return "does not fit the space for the drawing prompt";
+        roleTextWidth(face.prompt, place.practice?.kind === "side-grid" && face.prompt.startsWith("Table ")
+          ? PRINTED_ROLES.expression : PRINTED_ROLES.fieldsPrompt) > prompt.w) return "does not fit the space for the drawing prompt";
   }
   if (template.id === FULL_WIDTH_WIDE_ANSWER && face.kind === "equation" && "forms" in place) {
     const [prompt, sign, blank] = face.tokens;

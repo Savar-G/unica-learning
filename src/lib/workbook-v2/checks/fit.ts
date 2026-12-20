@@ -16,20 +16,22 @@ function lineProblem({ start, end, natural, font, size, weight, tracking }: Draw
   return null;
 }
 
-export function textProblem({ ink, drawn }: PlacedText): string | null {
-  const { rect, align } = ink;
+export function textProblem({ ink, drawn, lineRect }: PlacedText): string | null {
+  const rect = lineRect ?? ink.rect;
+  const align = ink.displayAlign ?? ink.align;
   const { natural: { w, capitals, above, below }, start } = drawn;
   if (!atMost(w, rect.w)) return `is ${show(w)} points wide and its place is ${show(rect.w)}`;
   const high = 2 * Math.max(above - capitals / 2, capitals / 2 + below);
   if (!atMost(high, rect.h)) return `is ${show(high)} points high and its place is ${show(rect.h)}`;
-  const problem = lineProblem(drawn, ink);
+  const problem = lineProblem(drawn, { role: ink.displayRole ?? ink.role });
   if (problem) return problem;
   const [x, y] = [rect.x + { left: 0, center: (rect.w - w) / 2, right: rect.w - w }[align], rect.y + (rect.h + capitals) / 2];
   return near(start.x, x) && near(start.y, y) ? null : `starts at (${show(start.x)}, ${show(start.y)}) and the model puts it at (${show(x)}, ${show(y)})`;
 }
 
 export function mathProblem({ ink, drawn }: PlacedMath): string | null {
-  const { rect, align } = ink;
+  const { rect } = ink;
+  const align = ink.displayAlign ?? ink.align;
   const { natural: { w, above, below }, start, end, size } = drawn;
   const high = above + below;
   if (!atMost(w, rect.w)) return `is ${show(w)} points wide and its place is ${show(rect.w)}`;
@@ -71,7 +73,7 @@ export function flowProblems(placed: PlacedFlow, named = true): string[] {
     const { start, end, natural: { w, above, below } } = drawn;
     const problems = [
       atMost(w, rect.w) ? null : `is ${show(w)} points wide${token.pieces.length > 1 ? ` in the part "${text}"` : ""} and its place is ${show(rect.w)}`,
-      lineProblem(drawn, { role: token.role ?? ink.role }),
+      lineProblem(drawn, { role: token.displayRole ?? token.role ?? ink.role }),
       atMost(rect.y, start.y - above) ? null : "is above its place",
       atMost(start.y + below, bottom(rect)) ? null : "is below its place",
       atMost(rect.x, start.x) && atMost(end.x, right(rect)) ? null : "is not inside its place",

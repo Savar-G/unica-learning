@@ -121,3 +121,62 @@ describe("answer-equals-given", () => {
     ]);
   });
 });
+
+describe("Level 9 coefficient and factored pin regressions", () => {
+  it.each([
+    ["p155", "x^2/2-x/2=1, x=□", "x^2/2-x/2=3, x=□", "x^2/3-x/4=3, x=□"],
+    ["p313", "Vertex of y=x^2/2+4x+5=□", "Vertex of y=x^2/2+4x+6=□", "Vertex of y=x^2/3+6x+6=□"],
+    ["p150", "x^2+x/2=15/16, x=□", "x^2+x/2=24/16, x=□", "x^2+x/3=2/9, x=□"],
+    ["p077", "(sqrt(2)+1)(sqrt(2)+2)+sqrt(2)", "(sqrt(2)+1)(sqrt(2)+2)-sqrt(2)", "(sqrt(3)-1)(sqrt(3)+4)-sqrt(3)"],
+  ])("fails the old %s pair and passes a varied pair", (_page, first, old, revised) => {
+    expect(findings([[first, "100"], [old, "101"]])).toEqual([
+      expect.objectContaining({ rule: "one-number-change" }),
+    ]);
+    expect(findings([[first, "100"], [revised, "101"]])).toEqual([]);
+  });
+
+  it("compares exact Solution and duplicate answers without joining mixed-number digits", () => {
+    const rules: { rule: string; slot?: string }[] = [];
+    checkPinNumbers([
+      { slot: "slot-1", prompt: "Reduce 28/22", answers: ["1 3/11"] },
+      { slot: "slot-2", prompt: "Reduce 39/33", answers: ["13/11"] },
+      { slot: "slot-3", prompt: "Reduce 56/44", answers: ["14/11"] },
+      { slot: "slot-4", prompt: "Convert 6/4", answers: ["1.50"] },
+    ], undefined, (rule, _message, slot) => rules.push({ rule, slot }), [], ["1 1/2"]);
+    expect(rules.filter(({ rule }) => rule === "duplicate-answer" || rule === "answer-equals-solution"))
+      .toEqual([{ rule: "duplicate-answer", slot: "slot-3" }, { rule: "answer-equals-solution", slot: "slot-4" }]);
+    const matches: string[] = [];
+    checkPinNumbers([
+      { slot: "slot-1", prompt: "Reduce 28/22", answers: ["1 3/11"] },
+      { slot: "slot-2", prompt: "Reduce 39/33", answers: ["13/11"] },
+    ], undefined, (rule, _message, slot) => { if (rule === "answer-equals-solution" && slot) matches.push(slot); }, [], ["13/11"]);
+    expect(matches).toEqual(["slot-2"]);
+  });
+
+  it("passes the different tasks on p100 when unrelated givens coincide on the same face", () => {
+    const rules: string[] = [];
+    const strips = "Two equal-width strips share an area of 20 square decimetres. Their width is sqrt(5).";
+    const ribbons = "A ribbon measures 5 decimetres. The second measures 2sqrt(7) decimetres.";
+    checkPinNumbers([
+      { slot: "slot-1", prompt: strips, answers: ["2sqrt(5)"], story: true },
+      { slot: "slot-2", prompt: ribbons, answers: ["Second"], story: true },
+    ], undefined, rule => rules.push(rule));
+    expect(rules).toEqual([]);
+  });
+
+  it("does not compare two-number stories and flags a three-number facing echo without shared wording", () => {
+    const story = (prompt: string, value: string, unit = "L"): PrintedPin => ({
+      slot: "slot-1", prompt, answers: [value], story: true, shape: "story", answerParts: [{ value, unit }],
+    });
+    const facing = [story("A tank holds 18 litres. Five pails each take 2 litres.", "8")];
+    const check = (pin: PrintedPin) => {
+      const rules: string[] = [];
+      checkPinNumbers([pin], undefined, rule => rules.push(rule), facing);
+      return rules;
+    };
+    expect(check(story("Split 18 litres among 5 benches. Reserve 3 litres for the last group.", "1 2/9"))).toEqual([
+      "story-answer-realism", "story-one-number-change",
+    ]);
+    expect(check(story("Split 18 litres among 5 benches.", "1 1/6"))).toEqual([]);
+  });
+});

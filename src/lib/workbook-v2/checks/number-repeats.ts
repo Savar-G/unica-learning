@@ -1,3 +1,5 @@
+import { numericAnswerKey } from "./printed-pin-text";
+import { differsByOne, storyAnswerRealism } from "./printed-pin-gaps";
 import { readLevel9Root } from "../level-9-roots";
 
 const ZERO = BigInt(0), ONE = BigInt(1), TEN = BigInt(10);
@@ -5,7 +7,7 @@ const SUPERSCRIPTS = "⁰¹²³⁴⁵⁶⁷⁸⁹";
 const NUMBER = /(?<![\d.])(?:\d+ \d+\/\d+|\d+\/\d+|\d*\.\d+|\d+)(?![\d.]\d)/g;
 const NUMERAL_WORDS = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"];
 const WORD = new RegExp(`\\b(?:${NUMERAL_WORDS.join("|")})\\b`, "gi");
-const TRIANGLE_LABEL = /\b(?:(?:30°?\s*-\s*60°?\s*-\s*90°?|45°?\s*-\s*45°?\s*-\s*90°?)(?=\s*(?::|triangle\b))|45s(?=\s*:))/gi;
+const TRIANGLE_LABEL = /\b(?:(?:30°?\s*-\s*60°?\s*-\s*90°?|45°?\s*-\s*45°?\s*-\s*90°?)(?=\s*(?:[:.]|triangles?\b))|45s(?=\s*:))/gi;
 const ORDINAL_LABEL = /\b\d+(?:st|nd|rd|th)\b/gi;
 const NUMBERED_HEADER = /(^|\|)\s*((?:question|example|step|part|slot)\s+|q)\d+\s*([:.)])/gi;
 const EXPONENT = /\^\s*(?:\([^()]*\)|[+-]?\s*\d+(?:\.\d+)?|[a-z])/gi;
@@ -62,13 +64,22 @@ function algebraicBase(before: string): boolean {
   return false;
 }
 
-function promptNumbers(text: string, signedTerms = false): { shell: string; givens: (string | null)[] } {
+function promptNumbers(text: string, signedTerms = false, splitRationalGivens = false): { shell: string; givens: (string | null)[] } {
   const degrees = [...text.matchAll(EXPONENT)].filter(power => algebraicBase(text.slice(0, power.index)));
   const nonGivens = [...degrees, ...text.matchAll(TRIANGLE_LABEL)];
+  const operands = text.split("");
+  for (const degree of degrees) {
+    operands.fill(" ", degree.index, degree.index + degree[0].length);
+  }
   const givens: (string | null)[] = [];
   let shell = "";
   let end = 0;
-  for (const match of text.matchAll(NUMBER)) {
+  const numeric = operands.join("");
+  const hasAlgebraicDenominator = /[a-z](?:\^\d+)?\//i.test(text);
+  const written = splitRationalGivens && hasAlgebraicDenominator
+    ? numeric.replace(/(?<=\d)\/(?=\d)/g, "|")
+    : numeric;
+  for (const match of written.matchAll(NUMBER)) {
     if (nonGivens.some(span => match.index >= span.index && match.index < span.index + span[0].length)) continue;
     const sign = signAt(text, match.index);
     const start = sign ? text.lastIndexOf(sign, match.index - 1) : match.index;
@@ -135,14 +146,21 @@ function wholeParts(prompt: string): string[] {
 
   const expression = expressionOf(prompt);
   const factors: string[] = [];
-  let end = 0;
-  for (const group of expression.matchAll(/\((?:[^()]|\([^()]*\))*\)/g)) {
-    const separator = expression.slice(end, group.index).trim();
-    if (end === 0 ? separator : !/^[×·*÷/]?$/.test(separator)) return [];
-    factors.push(compact(group[0].slice(1, -1)));
-    end = group.index + group[0].length;
+  let end = 0, start = 0, depth = 0;
+  for (let at = 0; at < expression.length; at++) {
+    const symbol = expression[at];
+    if (symbol === "(" && depth++ === 0) {
+      const separator = expression.slice(end, at).trim();
+      if (factors.length > 0 && !/^[×·*÷/]?$/.test(separator)) break;
+      if (factors.length === 0 && separator) break;
+      start = at + 1;
+    } else if (symbol === ")" && --depth === 0) {
+      factors.push(compact(expression.slice(start, at)));
+      end = at + 1;
+    }
   }
-  return factors.length >= 2 && !expression.slice(end).trim() ? factors : [];
+  if (factors.length < 2) return [];
+  return factors;
 }
 
 function sharedPart(a: string, b: string): string | undefined {
@@ -206,6 +224,9 @@ export interface PrintedPin {
   prompt: string;
   answers: readonly string[];
   inverseByDesign?: boolean;
+  shape?: string;
+  story?: boolean;
+  answerParts?: readonly { value: string; unit?: string }[];
 }
 
 function solutionPin(equation: string): PrintedPin {
@@ -226,20 +247,55 @@ function givenRelations(prompt: string, answers: readonly AnswerValue[]): Set<st
     given === value ? [JSON.stringify([shell, place, position])] : [])));
 }
 
+function pinProfile(pin: PrintedPin & { numbers: ReturnType<typeof promptNumbers> }) {
+  return {
+    row: { story: pin.story ?? false, shape: pin.shape ?? "" },
+    values: pin.numbers.givens.filter((value): value is string => value !== null),
+    form: pin.numbers.shell,
+  };
+}
+
 export function checkPinNumbers(
   pins: readonly PrintedPin[],
   equation: string | undefined,
   report: (rule: string, message: string, slot?: string) => void,
+  facingStories: readonly PrintedPin[] = [],
+  solutionAnswers?: readonly string[],
 ): void {
   const items = [...(equation ? [solutionPin(equation)] : []), ...pins].map(pin => {
     const prompt = comparable(pin.prompt);
     const answers = answerValues(pin.answers);
-    return { ...pin, text: prompt, numbers: promptNumbers(prompt),
+    return { ...pin, text: prompt, numbers: promptNumbers(prompt, false, true),
       values: [...answers.map(answer => answer.value), ...pin.answers.map(printedValue)],
       relations: pin.inverseByDesign ? new Set<string>() : givenRelations(prompt, answers) };
   });
 
+  const solutionKey = numericAnswerKey((solutionAnswers ?? []).map(value => ({ value })));
+  const seenAnswers = new Map<string, string>();
   for (const [index, item] of items.entries()) {
+    const answerKey = numericAnswerKey(item.answers.map(value => ({ value })));
+    const previous = answerKey === undefined ? undefined : seenAnswers.get(answerKey);
+    if (solutionAnswers && item.slot !== "solution" && previous) {
+      report("duplicate-answer", `${item.answers.join(", ")} equals the answer in ${previous}`, item.slot);
+    }
+    if (item.slot !== "solution" && answerKey !== undefined && !previous) seenAnswers.set(answerKey, item.slot);
+    if (item.slot !== "solution" && solutionKey !== undefined &&
+        answerKey === solutionKey) {
+      report("answer-equals-solution", `${item.answers.join(", ")} equals the worked Solution answer`, item.slot);
+    }
+    const profile = pinProfile(item);
+    if (item.story) {
+      for (const { value, unit } of item.answerParts ?? []) {
+        const detail = unit && storyAnswerRealism(value, unit);
+        if (detail) report("story-answer-realism", detail, item.slot);
+      }
+      for (const other of facingStories) {
+        const facing = { ...other, numbers: promptNumbers(comparable(other.prompt)) };
+        if (differsByOne(profile, pinProfile(facing))) {
+          report("story-one-number-change", `facing ${other.slot} and ${item.slot} differ by one given: "${other.prompt}" / "${item.prompt}"`, item.slot);
+        }
+      }
+    }
     const operands = finalOperands(item.text).map(printedValue);
     const repeats = [...new Set(item.values.filter(value => operands.includes(value)))];
     for (const value of repeats) {
@@ -247,9 +303,12 @@ export function checkPinNumbers(
     }
     for (const other of items.slice(0, index)) {
       const part = sharedPart(item.text, other.text);
-      if (part !== undefined || oneChangedGiven(item.numbers, other.numbers)) {
+      const oneChange = oneChangedGiven(item.numbers, other.numbers);
+      const gap = !oneChange && !item.story && profile.values.length !== other.numbers.givens.length &&
+        differsByOne(profile, pinProfile(other));
+      if (part !== undefined || oneChange || gap) {
         const reason = part === undefined ? "only one given changes" : `the whole part "${part}" repeats`;
-        report("one-number-change", `${reason} between ${other.slot} and ${item.slot}: "${other.prompt}" / "${item.prompt}"`, item.slot);
+        report(gap ? "pin-gap-one-number-change" : "one-number-change", `${reason} between ${other.slot} and ${item.slot}: "${other.prompt}" / "${item.prompt}"`, item.slot);
       }
 
       if ([...item.relations].some(relation => other.relations.has(relation))) {

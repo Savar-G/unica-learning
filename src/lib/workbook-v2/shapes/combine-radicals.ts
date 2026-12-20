@@ -10,6 +10,7 @@ const modes = [
   "like-product",
   "subtract",
   "three-terms",
+  "three-terms-alternate",
   "conjugates",
   "square-minus",
   "quotient-minus",
@@ -27,6 +28,7 @@ interface Question {
   scale: number;
   base: number;
 }
+const quarter = (n: number) => n % 2 === 0 ? `${n / 2}/2` : `${n}/4`;
 const root = (n: number | string) => `sqrt(${n})`;
 function term(a: number, b: number) {
   return b === 1 || a === 0 ? String(a) : (a === 1 ? "" : String(a)) + root(b);
@@ -53,6 +55,8 @@ function form({ mode, scale: n, base: b }: Question) {
       return { text: `${next}-${r}`, value: term(n, b), calc: `${n + 1} - 1 = ${n}` };
     case "three-terms":
       return { text: `${q}+${next}-${r}`, value: term(2 * n, b), calc: `${n} + ${n + 1} - 1 = ${2 * n}` };
+    case "three-terms-alternate":
+      return { text: `${next}+${root((n + 3) ** 2 * b)}-${root(4 * b)}`, value: term(2 * n + 2, b), calc: `${n + 1} + ${n + 3} - 2 = ${2 * n + 2}` };
     case "conjugates":
       return {
         text: `(${r}+${n})(${r}-${n})`,
@@ -77,7 +81,7 @@ function form({ mode, scale: n, base: b }: Question) {
       return { text: `(${q}+${r})/${r}`, value: String(n + 1), calc: `${n} + 1 = ${n + 1}` };
     case "mixed-quotients":
       return {
-        text: `${root(b + "/4")}+${q}/sqrt(4)`,
+        text: `${root(quarter(b))}+${q}/sqrt(4)`,
         value: (n + 1) % 2 === 0 ? term((n + 1) / 2, b) : term(n + 1, b) + "/2",
         calc: `1/2 + ${n}/2 = ${n + 1}/2`,
       };
@@ -106,14 +110,16 @@ for (let scale = 1; scale <= 5; scale++)
       "like-product": `${a} × ${c}`,
       subtract: `${c}-${b}`,
       "three-terms": `${a}+${c}-${b}`,
+      "three-terms-alternate": `${c}+sqrt(${(scale + 3) ** 2 * base})-sqrt(${4 * base})`,
       conjugates: `(${b}+${scale})(${b}-${scale})`,
       "square-minus": `(${b}+${scale})^2-sqrt(${(2 * scale) ** 2 * base})`,
       "quotient-minus": `${base * (scale + 1)}/${b}-${b}`,
       "quotient-plus": `${base * scale}/${b}+${b}`,
       "divide-sum": `(${a}+${b})/${b}`,
-      "mixed-quotients": `sqrt(${base}/4)+${a}/sqrt(4)`,
+      "mixed-quotients": `sqrt(${quarter(base)})+${a}/sqrt(4)`,
     };
     for (const mode of modes) printed.set(prompts[mode], { scale, base, mode });
+    printed.set(`sqrt(${base}/4)+${a}/sqrt(4)`, { scale, base, mode: "mixed-quotients" });
   }
 const key = (value: string): Answer => ({ parts: [{ name: "answer", kind: "simplest-radical", value }] });
 const answer = (q: Question) => key(form(q).value);

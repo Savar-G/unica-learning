@@ -144,5 +144,5 @@ export const storyShape: Shape<StoryLimits, StoryQuestion> = {
   count: ({ questions }) => questions.length,
   identity: (question) => question.question,
   contains: containsStory,
-  face: (question): StoryFace => ({ kind: "story", tokens: question.tokens, unit: question.unit, blank: "answer" }),
+  face: (question): StoryFace => ({ kind: "story", tokens: question.tokens, ...(answerOf(question).parts[0]?.quantityFormat !== "affine-rule" && { unit: question.unit }), blank: "answer" }),
 };

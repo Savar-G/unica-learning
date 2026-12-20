@@ -148,7 +148,11 @@ export function planBook(input: BuildInput, shapes: ShapeLibrary = SHAPES, templ
   const has = rowMembership();
   const sheets: PlannedSheet[] = [];
   for (const s of book.sheets) {
-    const sheet = stories && book.stories ? bindSheet(s.sheet, stories, book.stories, seen) : s.sheet;
+    const localized = stories && book.stories ? bindSheet(s.sheet, stories, book.stories, seen) : s.sheet;
+    const practising = book.stories && stories?.packs.get(book.stories.region)?.spelling.practising;
+    const spell = (side: typeof localized.front) => ({ ...side, instruction: side.instruction.replace(/\bpractising\b/g, practising || "practising") });
+    const sheet = practising
+      ? { ...localized, front: spell(localized.front), back: spell(localized.back) } : localized;
     for (const side of ["front", "back"] as const) {
       if (sheet[side].proofOnly && !s.pins?.[side]) return stop([`Sheet "${sheet.id}", ${side}: the proof-only side needs its exact pins.`]);
     }

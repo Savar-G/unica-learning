@@ -81,12 +81,12 @@ const rightTriangleForms = {
   "joined-45s": {
     make(n) {
       return {
-        prompt: `45s: leg ${n}; hyp. as leg; hyp.`,
+        prompt: `Both triangles are 45°–45°–90°. AB = AC = ${n}. BC is a leg of triangle BCD, and CD is its hypotenuse. Find CD.`,
         work: [`(${square(n)} + ${square(n)}) × 2 = ${4 * n * n}`],
         value: String(2 * n),
       };
     },
-    pattern: /^45s: leg ([1-9]\d*); hyp\. as leg; hyp\.$/,
+    pattern: /^(?:45s: leg |Both triangles are 45°–45°–90°\. AB = AC = )([1-9]\d*)(?:; hyp\. as leg; hyp\.|\. BC is a leg of triangle BCD, and CD is its hypotenuse\. Find CD\.)$/,
     scale: ([leg]) => leg,
     solve: ([leg]) => integerLength(4 * leg ** 2),
   },
@@ -105,7 +105,50 @@ const rightTriangleForms = {
   },
 } satisfies Record<string, Form>;
 
+function intersectionVariant(slope: number, shift: number, dx: number, dy: number): Form {
+  const first = slope === 1 ? `x+${shift}` : `${slope}x`;
+  const divisor = slope + 1;
+  return {
+    make(n) {
+      const x = n, y = slope * x + shift;
+      return {
+        prompt: `y=${first},y=${divisor * n + shift}-x meet; dist. (${x + n * dx},${y + n * dy})`,
+        work: [`The lines meet at (${x}, ${y}).`, `${square(dx * n)} + ${square(dy * n)} = ${(dx ** 2 + dy ** 2) * n ** 2}`],
+        value: String(Math.hypot(dx, dy) * n),
+      };
+    },
+    pattern: new RegExp(`^y=${first.replace("+", "\\+")},y=(\\d+)-x meet; dist\\. \\(([-\\d]+),([-\\d]+)\\)$`),
+    scale: ([intercept]) => (intercept - shift) / divisor,
+    solve: ([intercept, x, y], n) => {
+      const at = (intercept - shift) / divisor;
+      const vertical = intercept - at;
+      return x === at + dx * n && y === vertical + dy * n
+        ? integerLength((x - at) ** 2 + (y - vertical) ** 2) : null;
+    },
+  };
+}
+
+function alternateAltitude(past: boolean, vertical: number, horizontal: number, hypotenuse: number): Form {
+  const foot = past ? "past A" : "on AB";
+  return {
+    make(n) {
+      return {
+        prompt: `Foot H ${foot}; PH${vertical * n},AH${horizontal * n}; PA`,
+        work: [`${square(vertical * n)} + ${square(horizontal * n)} = ${(hypotenuse * n) ** 2}`],
+        value: String(hypotenuse * n),
+      };
+    },
+    pattern: new RegExp(`^Foot H ${foot}; PH([1-9]\\d*),AH([1-9]\\d*); PA$`),
+    scale: ([height, length]) => height / vertical === length / horizontal ? height / vertical : NaN,
+    solve: ([height, length]) => integerLength(height ** 2 + length ** 2),
+  };
+}
+
 const triangleDistanceForms = {
+  "perpendicular-alternate": alternateAltitude(false, 8, 15, 17),
+  "extended-alternate": alternateAltitude(true, 7, 24, 25),
+  "intersection-double-alternate": intersectionVariant(2, 0, 3, -4),
+  "intersection-offset-alternate": intersectionVariant(1, 1, -5, 12),
   perpendicular: {
     make(n) {
       return {
@@ -251,9 +294,9 @@ function triangleShape(id: string, version: number, forms: Readonly<Record<strin
         if (!match) continue;
         const values = match.slice(1).map(Number);
         const scale = form.scale(values);
-        if (!Number.isInteger(scale) || scale < scales.min || scale > scales.max) return null;
+        if (!Number.isInteger(scale) || scale < scales.min || scale > scales.max) continue;
         const value = form.solve(values, scale);
-        return value === null ? null : { question: { mode, scale }, answer: answerOf(value) };
+        if (value !== null) return { question: { mode, scale }, answer: answerOf(value) };
       }
       return null;
     },
@@ -293,8 +336,10 @@ export function triangleLengthDiagram(shape: string | undefined, question: unkno
     diagramLabel([84, 110], "AB", base), diagramLabel([0, 63], "AC", vertical), diagramLabel([128, 38], "BC", hyp),
     { at: [45, 108] as const, text: "A" }, { at: [169, 108] as const, text: "B" }, { at: [44, 12] as const, text: "C" },
   ];
-  const a = [85, 105] as const, b = [210, 105] as const, c = [85, 25] as const;
-  const segments: LengthDiagram["segments"] = [[a, b], [a, c], [b, c], [[85, 95], [95, 95]], [[95, 95], [95, 105]]];
+  const equal = shape === rightTriangle.id && mode === "isosceles";
+  const a = [85, 105] as const, b = [equal ? 165 : 210, 105] as const, c = [85, 25] as const;
+  const legs: LengthDiagram["segments"] = equal ? [[[125, 100], [125, 110]], [[80, 65], [90, 65]]] : [];
+  const segments: LengthDiagram["segments"] = [[a, b], [a, c], [b, c], [[85, 95], [95, 95]], [[95, 95], [95, 105]], ...legs];
   if (shape === specialTriangle.id) {
     if (mode !== "long-leg" && mode !== "short-leg") return null;
     return {
@@ -325,7 +370,9 @@ export function triangleLengthDiagram(shape: string | undefined, question: unkno
       const lower = [85, 105] as const;
       return {
         segments: [[lower, shared], [lower, leg], [leg, shared], [leg, other], [shared, other],
-          [[85, 95], [95, 95]], [[95, 95], [95, 105]], [[158, 98], [165, 91]], [[165, 91], [172, 98]]],
+          [[85, 95], [95, 95]], [[95, 95], [95, 105]], [[158, 98], [165, 91]], [[165, 91], [172, 98]],
+          [[125, 100], [125, 110]], [[80, 65], [90, 65]],
+          [[120, 70], [130, 60]], [[123, 73], [133, 63]], [[200, 60], [210, 70]], [[203, 57], [213, 67]]],
         labels: [
           diagramLabel([82, 110], "AB", n), diagramLabel([0, 63], "AC", n), diagramLabel([128, 7], "CD", "?"),
           { at: [44, 108], text: "A" }, { at: [124, 107], text: "B" },
@@ -336,13 +383,16 @@ export function triangleLengthDiagram(shape: string | undefined, question: unkno
     return null;
   }
   if (mode === "radical-legs") return { segments, labels: labels("√" + 5 * n * n, "√" + 7 * n * n, "?") };
-  if (mode === "perpendicular" || mode === "extended") {
-    const extension = mode === "perpendicular" ? [45, 105] as const : [248, 105] as const;
+  if (mode.startsWith("perpendicular") || mode.startsWith("extended")) {
+    const perpendicular = mode.startsWith("perpendicular");
+    const extension = perpendicular ? [45, 105] as const : [248, 105] as const;
+    const [height, length] = mode === "perpendicular-alternate" ? [8, 15] : mode === "extended-alternate" ? [7, 24] :
+      perpendicular ? [5, 12] : [4, 3];
     return {
       segments: [...segments, [mode === "perpendicular" ? a : b, extension]],
       labels: [
-        diagramLabel([84, 110], "AH", (mode === "perpendicular" ? 12 : 3) * n),
-        diagramLabel([0, 63], "PH", (mode === "perpendicular" ? 5 : 4) * n),
+        diagramLabel([84, 110], "AH", length * n),
+        diagramLabel([0, 63], "PH", height * n),
         diagramLabel([128, 38], "PA", "?"),
         { at: [45, 108], text: "H" }, { at: [169, 108], text: "A" }, { at: [44, 12], text: "P" },
         { at: [extension[0] - 42, 87], text: "B" },

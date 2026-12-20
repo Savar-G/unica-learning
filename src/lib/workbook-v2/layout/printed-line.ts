@@ -1,3 +1,4 @@
+import { levelNinePrintedInk } from "./level-nine-style";
 import type { FieldsFace, Ink, Rect, Region } from "../contract";
 import { PLACEMENT_AXES } from "../graph-spec";
 import { canonicalJson } from "../hash";
@@ -43,6 +44,9 @@ export function readPrintedLine(region: Region | undefined): string | null {
     return Math.abs(horizontal - point[0]) <= EPSILON && Math.abs(vertical - point[1]) <= EPSILON ? point : null;
   };
   const [left, right] = markers.map(({ x, y }) => at([x + MARKER_SIZE / 2, y + MARKER_SIZE / 2]));
-  if (!left || !right || left[0] >= right[0] || canonicalJson(printedLineInk(region.rect, [left, right])) !== canonicalJson(region.ink)) return null;
+  if (!left || !right || left[0] >= right[0]) return null;
+  const expected = printedLineInk(region.rect, [left, right]);
+  const printed = canonicalJson(region.ink);
+  if (printed !== canonicalJson(expected) && printed !== canonicalJson(expected.map(levelNinePrintedInk))) return null;
   return `(${left[0]}, ${left[1]}) to (${right[0]}, ${right[1]})`;
 }
