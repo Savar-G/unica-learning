@@ -298,9 +298,12 @@ function twoRowSteps(rows: number[][], variables: string[], solution: Answer): s
   const reduced = first.map((value, i) => fraction(a * value + sign * b * second[i], 1));
   const other = solution.parts[1 - column];
   const removed = solution.parts[column];
+  const equation = rowText(reduced, variables);
+  const solved = `${other.name} = ${other.value}`;
+  const reduction = equation === solved.replaceAll(" ", "") ? solved : `${equation}, so ${solved}`;
   return [
     ...instructions,
-    `${sign === 1 ? "Add" : "Subtract"}: ${rowText(reduced, variables)}, so ${other.name} = ${other.value}`,
+    `${sign === 1 ? "Add" : "Subtract"}: ${reduction}`,
     `Substitute ${other.name} = ${other.value} into (1) to get ${removed.name} = ${removed.value}.`,
   ];
 }

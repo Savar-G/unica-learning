@@ -6,7 +6,7 @@ describe("printed two-quantity facts", () => {
     ["There are 17 baskets and planters altogether. There are 5 more baskets than planters. How many are there of each kind?",
       "Add: 2x=22, so x = 11", "Substitute x = 11 into (1) to get y = 6."],
     ["2 pink beads and 3 of the ivory beads weigh 33 g. 4 of the pink beads and 5 ivory beads weigh 59 g. Find each item's weight.",
-      "Multiply (1) by 2: 4x+6y=66", "Substitute y = 7 into (1) to get x = 6."],
+      "Subtract: y = 7", "Substitute y = 7 into (1) to get x = 6."],
     ["The wide tub and round tub held 22 items altogether. Move 2 from the wide tub to the round tub and their counts match. Find the original counts.",
       "Add: 2x=26, so x = 13", "Substitute x = 13 into (1) to get y = 9."],
     ["There are 21 red flags and blue flags in all. There are 2/5 as many red flags as blue flags. Find the counts.",
