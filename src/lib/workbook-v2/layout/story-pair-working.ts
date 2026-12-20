@@ -28,8 +28,9 @@ export function storyPairPlace(slot: Rect, template = WORKED_STORY_PAIRS, compac
   const guide = isFactoringGuide(template);
   const model = isModelStoryTemplate(template);
   const stacked = model || isLinkedCalculationsTemplate(template);
-  const flowHeight = compact ? 20 : guide ? 38 : template === EXAMPLE_MODEL_STORIES ? 58 : FLOW_HEIGHT;
-  const captionHeight = guide ? TYPE_ROLES[PRINTED_ROLES.fieldsLabel].lineHeight : CAPTION_HEIGHT;
+  const measuredModel = model && standardMath;
+  const flowHeight = compact ? 20 : guide ? 38 : measuredModel ? 73 : template === EXAMPLE_MODEL_STORIES ? 58 : FLOW_HEIGHT;
+  const captionHeight = guide ? TYPE_ROLES[PRINTED_ROLES.fieldsLabel].lineHeight : measuredModel ? 16 : CAPTION_HEIGHT;
   const boxWidth = answerCharacters(template) * PRINT_RULES.answer.perCharacter + PRINT_RULES.answer.extra;
   const { x, y, w, h } = slot;
   const left = x + INSET;
