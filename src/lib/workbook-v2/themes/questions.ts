@@ -5,7 +5,7 @@ import { evaluateExpression } from "../shapes/rational-expression";
 import { isRecord } from "../shapes/shape";
 import { isPlural, isRegionWord, isScenarioWord, isSingular, PLACEHOLDER } from "./fill";
 import { choiceCount, eachChoice, slotRange } from "./ranges";
-import { exprFractions, exprHasSlot } from "./solver";
+import { exprFractions, exprHasSlot, storyFractionGlyph } from "./solver";
 import { isFixedStory, isStoryAddend, readStoryExpr, solveStory, type FixedStory } from "./fraction-story";
 import { rationalSlot } from "./rational-story";
 import type { DefinedQuestion, Phrasing, PhrasingToken, SlotRange } from "./types";
@@ -61,7 +61,8 @@ function phrasingProblems(tokens: readonly PhrasingToken[], slots: Readonly<Reco
   for (const token of tokens) {
     const { kind, text } = token;
     const { names, outside } = partsOf(token);
-    if (/\d/.test(outside) && !(fixedFractions && kind === "math" && isStoryAddend(text))) problems.push(`the token "${text}" has a digit, and only a slot prints a number`);
+    const variableFraction = formulaFractions !== null && kind === "math" && storyFractionGlyph(text) !== undefined;
+    if (/\d/.test(outside) && !variableFraction && !(fixedFractions && kind === "math" && isStoryAddend(text))) problems.push(`the token "${text}" has a digit, and only a slot prints a number`);
     if (kind === "word" && /[½¼¾]/.test(outside)) problems.push(`the word "${text}" has a fraction: a fraction must be a math token`);
     if (/[[\]]/.test(outside)) problems.push(`the token "${text}" has a bracket that is not a placeholder`);
     for (const name of names) {
@@ -98,7 +99,10 @@ function phrasingProblems(tokens: readonly PhrasingToken[], slots: Readonly<Reco
   }
   if (operands.length && tokens.some(t => /[½¼¾]/.test(t.text))) problems.push("fixed rational operands must use their named math tokens");
   if (formulaFractions !== null) {
-    const printed = tokens.flatMap((t) => t.text.match(/[½¼¾]/g) ?? []).sort();
+    const slash = tokens.flatMap(t => t.kind === "math" ? storyFractionGlyph(t.text) ?? [] : []);
+    const glyphs = tokens.flatMap(t => t.text.match(/[½¼¾]/g) ?? []);
+    if (slash.length && glyphs.length) problems.push("print story fractions using one notation");
+    const printed = [...glyphs, ...slash].sort();
     const wanted = [...formulaFractions].sort();
     if (printed.join(", ") !== wanted.join(", ")) problems.push(`the phrasing prints the fractions ${printed.join(", ") || "none"} and the formula has ${wanted.join(", ") || "none"}`);
   }

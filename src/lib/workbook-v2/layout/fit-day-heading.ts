@@ -5,6 +5,7 @@ import { RenderError, type Renderer } from "../renderer";
 import { PRINTED_ROLES } from "../type-roles";
 import { bestDayTitleSplit, dayTitleSplits, frame, headingTexts, TITLE_ESTIMATE_BAND, WRAPPED_DAY_TITLE } from "./page-frame";
 import { roleAdvanceWidth } from "./text-width";
+import { refitTitleBody } from "./title-clearance";
 
 interface DayHeading { heading: Region; title: TextInk }
 
@@ -54,7 +55,8 @@ export async function fitDrawnDayHeadings(renderer: Renderer, pages: readonly Pa
     const ink = lines ? lines.map((text, i) => ({ ...title, text, rect: { ...title.rect, y: top + i * line, h: line } }))
       : [{ ...title, rect: headingTexts(rect, page.topicCode, true).title }];
     changed = true;
-    return { ...page, regions: page.regions.map(region => region === heading ? { ...heading, rect, ink: [code, ...ink] } : region) };
+    const revised = { ...heading, rect, ink: [code, ...ink] };
+    return refitTitleBody(page, heading, revised);
   });
   return changed ? fitted : pages;
 }

@@ -1,5 +1,5 @@
 import type { SnapshotRow } from "../bank/snapshot";
-import { WORKING_MIXED, type Answer, type Face, type Ink, type Side } from "../contract";
+import { isMixedWorking, type Answer, type Face, type Ink, type Side } from "../contract";
 import { fractionRowPlaces, type AssignedFractionSlots } from "../layout/authored-fraction-slots";
 import { itemRegions } from "../layout/build-pages";
 import { isGuidedFractionTemplate } from "../layout/guided-fraction";
@@ -76,7 +76,7 @@ function groupsOf(cases: Iterable<Asked>, exact: boolean, template: PageTemplate
 
 export function rowTexts(row: SnapshotRow, template: PageTemplate, assigned?: AssignedFractionSlots | { side: Side; first: number }): RowTexts {
   const all = SIDES.flatMap(side => template.sides[side].places.map((place, i): RowPlace => ({ side, place, number: i + 1 })));
-  const placesFor = (face: Face): RowPlace[] => template.id === WORKING_MIXED ? all.filter(({ place }) => matchesWorkingPlace(place, face))
+  const placesFor = (face: Face): RowPlace[] => isMixedWorking(template.id) ? all.filter(({ place }) => matchesWorkingPlace(place, face))
     : assigned && "start" in assigned
     ? fractionRowPlaces(template, face, assigned).map(place => ({ ...place, side: assigned.side }))
     : assigned ? template.sides[assigned.side].places.slice(assigned.first, assigned.first + row.items)

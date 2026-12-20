@@ -146,7 +146,7 @@ export function testBookletCoverModel(input: TestBookletCoverInput): CoverModel 
 }
 
 type StoredSheets =
-  | { ok: true; snapshot: { level: { name: string }; sheets: ReadonlyMap<string, Pick<SealedSheet, "topic">> }; sheets: readonly { sheet: Pick<SealedSheet, "id" | "firstPage">; attempt: number; startsDay: boolean; practice?: boolean }[]; printedPages?: readonly number[] }
+  | { ok: true; snapshot: { level: { name: string }; sheets: ReadonlyMap<string, Pick<SealedSheet, "topic">> }; sheets: readonly { sheet: Pick<SealedSheet, "id" | "firstPage">; attempt: number; startsDay: boolean; practice?: boolean }[]; printedPages?: readonly number[]; defaultRegion?: string }
   | { ok: false; reason: string };
 
 function storedSheets(saved: SavedInput, book: StoredBook): StoredSheets {
@@ -159,7 +159,7 @@ function storedSheets(saved: SavedInput, book: StoredBook): StoredSheets {
   if (plan.snapshot.id !== book.snapshotId || plan.snapshot.hash !== book.snapshotHash) return { ok: false, reason: SEALED_SNAPSHOT_MISMATCH };
   if (plan.inputHash !== book.inputHash) return { ok: false, reason: SEALED_INPUT_MISMATCH };
   const printedPages = saved.book.pageLayout === LEVEL_5_PAGE_LAYOUT && !saved.approval ? plan.pages.map(page => page.page) : undefined;
-  return { ok: true, snapshot: plan.source.snapshot, sheets: plan.source.sheets, printedPages };
+  return { ok: true, snapshot: plan.source.snapshot, sheets: plan.source.sheets, printedPages, defaultRegion: plan.source.snapshot.stories?.defaultRegion };
 }
 
 export interface StoredBook { snapshotId: string; snapshotHash: string; inputHash: string; pagesPerDay: number }
@@ -184,6 +184,7 @@ export function storedCoverFacts(raw: unknown, book: StoredBook): StoredCoverFac
   });
   const levelName = read.snapshot.level.name;
   const minutesPerPage = WORKBOOK_1_PACES.find((pace) => pace.names.includes(levelName))?.config.minutesPerPage ?? 0;
-  const facts = coverFactsOf(sheets, read.snapshot, { pagesPerDay: book.pagesPerDay, minutesPerPage });
+  const facts = coverFactsOf(sheets, read.snapshot, { pagesPerDay: book.pagesPerDay, minutesPerPage },
+    saved.book.region ?? read.defaultRegion);
   return { ok: true, facts, days: facts.days.map((d, i) => ({ day: d.day, topics: d.topics, pages: printed[i] })), levelName };
 }

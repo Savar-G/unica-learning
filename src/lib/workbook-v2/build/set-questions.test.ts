@@ -4,6 +4,7 @@ import { testBookletSnapshot } from "../assemble/test-booklet-snapshot";
 import { hasSetQuestions, setItems, storedQuestion } from "../bank/set-questions";
 import { validateSnapshot, type Snapshot, type SnapshotSheet } from "../bank/snapshot";
 import { visibleQuestionKeys, visibleSolutionKeys } from "../checks/content-rules";
+import { LEVEL_SIX_ONE_NUMBER_CHANGE_ALLOW_LIST } from "../checks/level-six-pin-rules";
 import { rowMembership } from "../checks/membership";
 import { repeatFindings } from "../checks/repeat-rule";
 import { allowsSetQuestionRepeat } from "../checks/set-question-repeats";
@@ -163,6 +164,105 @@ describe("the set questions of a page", () => {
 });
 
 describe("the check of the set questions of a level before it is frozen", () => {
+  it("refuses printed answers and pairs that vary only by a terminal digit on Level 6 set pages", () => {
+    const side = (id: string, expressions: string[]) => ({
+      template: "working-math-6", instruction: "Work out each expression.", rowOrder: "authored",
+      rows: [{ id, shape: "frac.expression", items: expressions.length, limits: { expressions } }],
+      setQuestions: expressions.map(expression => ({ rowId: id, question: { expression } })),
+    });
+    const snapshot = {
+      format: 1, id: "set-print-test", level: { id: "level-6", name: "6" },
+      topics: [{ id: "set-print", code: "6-2", title: "Fraction practice", sheets: ["set-print-one"] }],
+      sheets: [{ id: "set-print-one", firstPage: 21, front: side("practice", ["2/5 - 1/5", "2/5 - 1/7"]),
+        back: side("review", ["3/4 + 1/6"]) }],
+    };
+    expect(freezeContent(snapshot).problems).toEqual([]);
+    expect(freezeContent({ ...snapshot, level: { ...snapshot.level, checkPrintedSetQuestions: true } }).problems).toEqual(expect.arrayContaining([
+      'Sheet "set-print-one", front, question 1 prints its expected answer "1/5".',
+      'Sheet "set-print-one", front, questions 1 and 2 differ only in the last digit of one number.',
+    ]));
+  });
+
+  it("admits introductory LCM trios whose largest input is a multiple of both others", () => {
+    const triple = { a: 3, b: 4, c: 24 };
+    const side = (id: string, question: typeof triple) => ({
+      template: "working-math-6", instruction: "Find the least common multiple.",
+      rows: [{ id, shape: "lcm.three", items: 1, limits: {
+        numbers: { min: 2, max: 36 }, multiple: { min: 4, max: 36 }, form: "given-multiple",
+      } }],
+      setQuestions: [{ rowId: id, question }],
+    });
+    const draft = {
+      format: 1, id: "lcm-given-multiple",
+      level: { id: "level-6", name: "6", checkPrintedSetQuestions: true, checkPrintedPinVariety: true },
+      topics: [{ id: "lcm", code: "6-4", title: "Least common multiples", sheets: ["lcm-intro"] }],
+      sheets: [{ id: "lcm-intro", firstPage: 61, front: side("practice", triple),
+        back: side("review", { a: 5, b: 7, c: 35 }) }],
+    };
+    expect(freezeContent(draft).problems).toEqual([]);
+    draft.sheets[0].front.rows[0].limits.form = "nested";
+    expect(freezeContent(draft).problems).toEqual(expect.arrayContaining([
+      expect.stringMatching(/not a question of the row/),
+    ]));
+  });
+
+  it("limits the one-number-change allowance to the four reviewed LCM faces", () => {
+    expect(LEVEL_SIX_ONE_NUMBER_CHANGE_ALLOW_LIST).toEqual([
+      "l6-t04-s02/front", "l6-t04-s02/back", "l6-t04-s03/front", "l6-t04-s03/back",
+    ]);
+  });
+
+  it("still rejects consecutive near-copies on an allowed LCM face", () => {
+    const side = (id: string, triples: { a: number; b: number; c: number }[]) => ({
+      template: "working-math-6", instruction: "Find the least common multiple.", rowOrder: "authored",
+      rows: triples.map((_, i) => ({ id: `${id}-${i}`, shape: "lcm.three", items: 1, limits: {
+        numbers: { min: 2, max: 36 }, multiple: { min: 4, max: 120 }, form: "shared-factor",
+      } })),
+      setQuestions: triples.map((question, i) => ({ rowId: `${id}-${i}`, question })),
+    });
+    const first = { a: 6, b: 8, c: 10 };
+    const second = { a: 6, b: 8, c: 20 };
+    const spacer = { a: 6, b: 9, c: 15 };
+    const snapshot = {
+      format: 1, id: "set-print-lcm-allowance",
+      level: { id: "level-6", name: "6", checkPrintedSetQuestions: true, checkPrintedPinVariety: true },
+      topics: [{ id: "lcm", code: "6-4", title: "Least common multiples", sheets: ["l6-t04-s02"] }],
+      sheets: [{ id: "l6-t04-s02", firstPage: 63, front: side("practice", [first, second, spacer]),
+        back: side("review", [{ a: 4, b: 6, c: 14 }]) }],
+    };
+    expect(freezeContent(snapshot).problems).toEqual(expect.arrayContaining([
+      expect.stringMatching(/front, Q2: one-number-change/),
+    ]));
+    snapshot.sheets[0].front = side("practice", [first, spacer, second]);
+    expect(freezeContent(snapshot).problems).toEqual([]);
+  });
+
+  it("rejects a near-copy across the sheet, a shared group, and a result given in the Solution", () => {
+    const side = (id: string, expressions: string[]) => ({
+      template: "working-math-6", instruction: "Work out each expression.", rowOrder: "authored",
+      rows: [{ id, shape: "frac.expression", items: expressions.length, limits: { expressions: [...expressions].sort() } }],
+      setQuestions: expressions.map(expression => ({ rowId: id, question: { expression } })),
+    });
+    const snapshot = {
+      format: 1, id: "set-print-two-rules", level: { id: "level-6", name: "6", checkPrintedSetQuestions: true, checkPrintedPinVariety: true },
+      topics: [{ id: "set-print", code: "6-11", title: "Grouped practice", sheets: ["set-print-one"] }],
+      sheets: [{ id: "set-print-one", firstPage: 201,
+        front: { ...side("practice", ["(2/3 + 1/12) × (1/4 + 1/3)"]), template: "example-book-working-math-6",
+          authoredExample: { equation: "(3/4 + 1/2) × (1/5 + 2/5) = 1 1/4 × 3/5 = 3/4",
+            explanation: "Multiply the sums." } },
+        back: side("review", ["(5/12 + 1/4) × (1/3 + 1/12)", "(1/5 + 2/5) × (1/3 + 1/2)"]),
+      }],
+    };
+    expect(freezeContent(snapshot).problems).toEqual(expect.arrayContaining([
+      expect.stringMatching(/front, Solution: answer-equals-given/),
+      expect.stringMatching(/back, Q1: one-number-change.*p201 Q1/),
+      expect.stringMatching(/back, Q2: one-number-change.*share/),
+    ]));
+    snapshot.sheets[0].front.authoredExample.equation = "(9/10 + 7/20) × (1/5 + 2/5) = 1 1/4 × 3/5 = 3/4";
+    snapshot.sheets[0].back = side("review", ["(3/8 + 7/24) × (1/6 + 1/4)"]);
+    expect(freezeContent(snapshot).problems).toEqual([]);
+  });
+
   it("accepts authored shared-factor sums before nested sums in each 5-6 section", () => {
     const row = (id: string, items: number, relation: "shared" | "multiple") => ({
       id, items, shape: "frac.add",

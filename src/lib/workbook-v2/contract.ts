@@ -67,10 +67,10 @@ export interface BookItem {
   difficulty: number;
 }
 
-export const REGION_ROLES = ["heading", "instruction", "footer", "qr", "scan-mark", "slot", "label", "question", "answer", "reach", "work", "capture", "graph", "example", "note", "carry"] as const;
+export const REGION_ROLES = ["heading", "instruction", "footer", "qr", "scan-mark", "slot", "label", "question", "answer", "reach", "work", "capture", "graph", "example", "note", "carry", "guide"] as const;
 export type RegionRole = (typeof REGION_ROLES)[number];
 
-export interface FlowToken { kind: "word" | "math"; pieces: string[]; notation?: Notation; role?: TypeRoleName }
+export interface FlowToken { kind: "word" | "math"; pieces: string[]; notation?: Notation; role?: TypeRoleName; keepWithPrevious?: true }
 export const wordToken = (word: string): FlowToken => ({ kind: "word", pieces: word.split(/(?<=-)/) });
 export const mathToken = (math: string): FlowToken => ({ kind: "math", pieces: [math] });
 export const notationToken = (notation: Notation): FlowToken => ({ kind: "math", pieces: [notationText(notation)], notation });
@@ -109,6 +109,10 @@ export interface PageModel {
   leftAnchored?: true;
   sourceLayout?: true;
   measuredExampleRowTop?: number;
+  stackedWorking?: true;
+  equalWorkingGaps?: true;
+  mathItalicX?: true;
+  preserveTitleGap?: true;
   size: { w: number; h: number };
   qr: string;
   regions: Region[];
@@ -247,6 +251,8 @@ export const isWorkedLinearEquation = (id: string): boolean => id === WORKED_LIN
 export const FULL_WIDTH_MATH = "full-width-math-6";
 export const WORKING_MATH = "working-math-6";
 export const WORKING_MIXED = "working-mixed-6";
+export const EXAMPLE_WORKING_MIXED = "example-book-working-mixed-6";
+export const isMixedWorking = (id: string): boolean => id === WORKING_MIXED || id === EXAMPLE_WORKING_MIXED;
 export const EXAMPLE_WORKING_MATH = "example-book-working-math-6";
 export const EXAMPLE_WORKING_STORIES = "example-book-stories-1x3";
 export const isWorkingMath = (id: string): boolean => id === WORKING_MATH || id === EXAMPLE_WORKING_MATH;
@@ -390,8 +396,12 @@ export function timeLogCapture(place: TimeLogPlace, id: string): Capture {
   return { id, kind: "time-log", rect: place.rect, fields: place.fields.map(({ name, box, reach }) => ({ name, rect: box, reach })) };
 }
 
-export interface ScanLayoutId { version: ScanLayoutVersion; side: Side }
+export interface ScanLayoutId {
+  version: ScanLayoutVersion;
+  side: Side;
+  anchorSearch?: "compact-work";
+}
 
 // External (Typst / bundled fonts): Typst silently renders missing glyphs as empty .notdef boxes with no warning, so allowlist printable characters.
-const PRINTABLE = /^[ -~×÷·–‘’“”°½¼¾①②←→]*$/;
+const PRINTABLE = /^[ -~×÷·−–‘’“”°½¼¾①②←→]*$/;
 export const isPrintable = (text: string): boolean => PRINTABLE.test(text);

@@ -519,3 +519,14 @@ describe("UNI-225: a parent asks for more or fewer pages a day in the next book"
     expect(out.ok).toBe(false);
   });
 });
+
+it.each([
+  ["CA", "Brackets before multiplication or division"],
+  ["US", "Parentheses before multiplication or division"],
+])("localizes the Level 6 schedule title for %s", (region, title) => {
+  const sheets = [{ sheetId: "l6-t07-s01", attempt: 1, day: 1 }];
+  const topic = { id: "grouping", code: "6-7", title: "Parentheses before multiplication or division" };
+  const snapshot = { sheets: new Map([[sheets[0].sheetId, { topic }]]) };
+  const facts = coverFactsOf(sheets, snapshot, { pagesPerDay: 9, minutesPerPage: 2 }, region);
+  expect(facts.days[0].topics).toEqual([{ ...topic, title }]);
+});

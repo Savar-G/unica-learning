@@ -15,7 +15,16 @@ const show = (tokens: readonly string[]) => tokens.join(" ").replaceAll("( ", "(
 const signed = (f: Fraction) => f.top < 0 ? `-${simplestText({ top: -f.top, bottom: f.bottom })}` : simplestText(f);
 const answerOf = (value: string) => fractionAnswer("fraction", value);
 
+export function givenFractionExpression(equation: string): { given: string; left: string } | null {
+  const read = /^x = ([0-9 /]+)\. Work out ([0-9x /+×÷()-]+)$/.exec(equation);
+  if (!read || equation.length > 80 || equation.includes("  ")) return null;
+  const [, given, left] = read;
+  return given.trim() === given && left.trim() === left && equationTokens(left) && expressionTokens(given) ? { given, left } : null;
+}
+
 function sidesOf(equation: string) {
+  const open = givenFractionExpression(equation);
+  if (open) return { ...open, right: null };
   if (equation.length > 80 || equation.trim() !== equation || equation.includes("  ") || !/^[0-9x ,/+=×÷()-]+$/.test(equation)) return null;
   const [left, right, given, ...more] = equation.split(" = ");
   if (!left || !right || more.length || [...left].filter(c => c === "x").length !== 1) return null;
@@ -76,16 +85,16 @@ function worked(equation: string) {
   const tokens = equationTokens(left);
   if (!tokens) return null;
   try {
-    const rightValue = evaluateExpression(right);
-    if (!rightValue) return null;
+    const rightValue = right === null ? null : evaluateExpression(right);
+    if (right !== null && !rightValue) return null;
     const lines: string[] = [];
-    const x = given ? evaluateExpression(given) : isolate(tokens, rightValue, lines);
+    const x = given ? evaluateExpression(given) : rightValue && isolate(tokens, rightValue, lines);
     if (!x || x.top < 0) return null;
     const written = left.replace("x", `(${signed(x)})`);
     const check = evaluateExpression(written);
-    if (!check || check.top !== rightValue.top || check.bottom !== rightValue.bottom) return null;
-    const value = signed(given ? rightValue : x);
-    return { value, lines: [...lines, `${written} = ${signed(rightValue)}`, value] };
+    if (!check || rightValue && (check.top !== rightValue.top || check.bottom !== rightValue.bottom)) return null;
+    const value = signed(given ? check : x);
+    return { value, lines: [...lines, `${written} = ${signed(check)}`, value] };
   } catch (error) {
     if (error instanceof Error && error.message.startsWith("the fraction arithmetic left the safe whole numbers")) return null;
     throw error;
@@ -96,7 +105,11 @@ function readAnswer(question: Question): string | null {
   const prompt = sidesOf(question.equation);
   if (!prompt) return null;
   const { left, right, given } = prompt;
-  if (!equationTokens(left) || !expressionTokens(right) || given !== null && !expressionTokens(given)) return null;
+  if (right === null && given) {
+    const value = valueOf(left.replace("x", `(${given})`));
+    return value ? simplestOf(value) : null;
+  }
+  if (right === null || !equationTokens(left) || !expressionTokens(right) || given !== null && !expressionTokens(given)) return null;
   const difference = (x: string) => valueOf(`(${left.replace("x", `(${x})`)}) - (${right})`);
   if (given) {
     const target = valueOf(right), check = difference(given);
@@ -119,8 +132,16 @@ function readAnswer(question: Question): string | null {
   return root && difference(improperOf(root))?.top === BigInt(0) ? simplestOf(root) : null;
 }
 
-const printedPrompt = (equation: string) => equation + (sidesOf(equation)?.given === null ? ", x" : ", value");
-const difficulty = ({ equation }: Question) => equation.length;
+const printedPrompt = (equation: string) => givenFractionExpression(equation) ? equation
+  : equation + (sidesOf(equation)?.given === null ? ", x" : ", value");
+function difficulty({ equation }: Question): number {
+  const prompt = givenFractionExpression(equation);
+  if (!prompt) return equation.length;
+  const exact = valueOf(prompt.left.replace("x", `(${prompt.given})`));
+  if (!exact) return equation.length;
+  const value = exact.bottom === BigInt(1) ? String(exact.top) : improperOf(exact);
+  return `${prompt.left} = ${value}, x = ${prompt.given}`.length;
+}
 const workOf = ({ equation }: Question) => {
   const result = worked(equation);
   if (!result) throw new Error("Invalid inverse fraction equation");
@@ -156,8 +177,8 @@ export const fractionInverseEquation: Shape<Limits, Question> = {
   solveAgain(rows) {
     const printed = expressionOf(rows)?.replace(/[−–]/g, "-").replaceAll("⁄", "/");
     const match = printed && /^(.*), (x|value)$/.exec(printed);
-    if (!match) return null;
-    const question = { equation: match[1] };
+    if (!printed || !match && !givenFractionExpression(printed)) return null;
+    const question = { equation: match?.[1] ?? printed };
     if (printed !== printedPrompt(question.equation)) return null;
     const value = readAnswer(question);
     return value === null ? null : { question, answer: answerOf(value) };

@@ -1,0 +1,12 @@
+{
+  "order": {"page": 63, "firstThreePairs": [[9, 15], [4, 10], [8, 12]], "rowOrder": "authored", "pairRows": [{"id": "a-practice-pairs", "shape": "lcm.pair", "items": 1, "limits": {"numbers": {"min": 2, "max": 20}, "form": "shared-factor", "pairs": [[4, 10], [8, 12], [9, 15]]}}, {"id": "a-practice-pairs-printed-2", "shape": "lcm.pair", "items": 2, "limits": {"numbers": {"min": 2, "max": 20}, "form": "shared-factor", "pairs": [[4, 10], [8, 12], [9, 15]]}}]},
+  "stories": [
+    {"page": 39, "number": 2, "operands": ["2 1/2", "3/10"], "key": "3/4"},
+    {"page": 40, "number": 3, "operands": ["2 1/6", "1 1/3", "3"], "key": "7/6"},
+    {"page": 160, "number": 1, "operands": ["2", "3/4", "4/5"], "key": "7/5"},
+    {"page": 259, "number": 2, "operands": ["1 1/4", "2 1/2", "3/4", "1 1/2"], "key": "21/8", "prompt": "Rafi has [a] [units.metre-symbol] of rope in a locker and a [b] [units.metre-symbol] coil. A full tie is [d] [units.metre-symbol]. He cuts a tie [c] as long, then puts the rest of the coil in the locker. How much rope is in the locker?"},
+    {"page": 333, "number": 3, "operands": ["32", "3/8", "1/2"], "key": "10"},
+    {"page": 334, "number": 3, "operands": ["96", "1/3", "1/8"], "key": "52"},
+    {"page": 360, "number": 3, "operands": ["7/8", "1/2", "1/4"], "key": "7/6"}
+  ]
+}

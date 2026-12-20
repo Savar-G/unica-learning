@@ -1,9 +1,10 @@
-import { isBookMathLine, isMixedBookDivision, isWorkingMath, MIXED_DIVISION_OPENER, MIXED_REWRITE_TEMPLATE, practiceTemplate } from "../contract";
+import { CONTENT_WIDTH, isMixedWorking, isBookMathLine, isMixedBookDivision, isWorkingMath, MIXED_DIVISION_OPENER, MIXED_REWRITE_TEMPLATE, practiceTemplate } from "../contract";
 import { mixedEndsInBrackets } from "../mixed-review-bands";
 import { isBookFractionTemplate, LEVEL_FIVE_DENSE_GUIDED_EXAMPLE, LEVEL_FIVE_FRACTIONS, LEVEL_FIVE_GUIDED_EXAMPLE } from "./guided-fraction";
 import { isRationalStoryTemplate } from "./rational-story-place";
 import { BOOK_FRACTION_STORY_TEMPLATE, BOOK_STORY_TEMPLATE } from "./story-place";
 import { fitDrawnDayHeadings } from "./fit-day-heading";
+import { titleBodyOffset } from "./title-clearance";
 import { fitStoryRows } from "./fit-story-rows";
 import { BRACKET_SIGN, DIVISION_REVIEW, PRINT_RULES, type DrawnText, type PageModel, type Rect, type Region } from "../contract";
 import { bottom } from "../checks/rects";
@@ -90,6 +91,8 @@ interface MeasuredRow {
   bracketDepth: number | null;
 }
 
+const balancesMixedWorking = (page: PageModel) => page.stackedWorking && isMixedWorking(page.template);
+
 function measureRows(page: PageModel, printed: ReadonlyMap<Region, Span[]>): MeasuredRow[] {
   const byItem = new Map<string, Region[]>();
   for (const region of page.regions) {
@@ -122,7 +125,7 @@ function measureRows(page: PageModel, printed: ReadonlyMap<Region, Span[]>): Mea
     const bracketEnd = bracket ? extent(printed.get(bracket) ?? []).bottom : null;
     const painted = extent([...outlines, ...parts.flatMap((r) => printed.get(r) ?? [])]);
     const protectedWork = mixed && bracketEnd !== null ? bracketEnd + (shortWork && index < byRow.size - 1 ? ROW_FIT.openerBracketWork : ROW_FIT.mixedBracketWork) : -Infinity;
-    const used = Math.max(painted.bottom, protectedWork, ...writing);
+    const used = page.equalWorkingGaps ? painted.bottom : Math.max(painted.bottom, protectedWork, ...writing);
     const occupied = extent(parts.map((r) => ({ top: r.rect.y, bottom: bottom(r.rect) })));
     return {
       groups, bracketDepth: bracketEnd === null ? null : used - bracketEnd,
@@ -155,14 +158,15 @@ function rowPlan(
       : isBookFractionTemplate(page.template) || page.template === "example-book-lcm-1x8" ? 160
       : page.template === "example-book-facts-2x8" ? 164 : undefined;
     const answerTops = rows[0].groups.flat().filter(region => region.role === "answer").map(region => region.rect.y);
+    const titleOffset = page.preserveTitleGap ? titleBodyOffset(page.regions.find(region => region.role === "heading")) : 0;
     const fittedTop = firstBox === undefined || answerTops.length === 0 ? rows[0].bounds.top
-      : rows[0].bounds.top + firstBox - Math.min(...answerTops);
+      : rows[0].bounds.top + firstBox + titleOffset - Math.min(...answerTops);
     exampleRowTop = page.measuredExampleRowTop ?? (checking ? undefined : fittedTop);
     if (exampleRowTop === undefined) return { problem: "the first row below the worked example was not measured before fitting" };
   }
   const template = practiceTemplate(page.template);
   const instructionBottom = extent(measured).bottom;
-  let first = exampleRowTop ?? instructionBottom + ROW_FIT.headerGap;
+  let first = exampleRowTop ?? instructionBottom + (page.preserveTitleGap ? 12 : ROW_FIT.headerGap);
   const referenceBrackets = page.leftAnchored && template === DIVISION_REVIEW.template;
   if (template === DIVISION_REVIEW.template) {
     const quotients = rows[0].groups.flat().filter(region => region.role === "reach" && region.part === "quotient");
@@ -183,7 +187,7 @@ function rowPlan(
     template === "fraction-rewrite-singles-2x6";
   const finalOutline = referenceBrackets ? 605.4 : isMixedBookDivision(template) && mixedEndsInBrackets(template) ? 553.127 + (page.template === MIXED_DIVISION_OPENER ? ROW_FIT.openerBracketDrop : 0) : compactRewrites ? STACKED_REWRITE_LAST_BOX_BOTTOM
     : compactRows ? 699.14 : undefined;
-  let last = workingMath ? ROWS_BOTTOM : ROW_FIT.bottom;
+  let last = workingMath || balancesMixedWorking(page) ? ROWS_BOTTOM : ROW_FIT.bottom;
   if (finalOutline !== undefined) {
     const current = Math.max(...answers.map(region => bottom(region.rect)));
     if (!Number.isFinite(current)) return { problem: "the final row needs a writing box" };
@@ -193,12 +197,20 @@ function rowPlan(
   return "problem" in target ? target : { rows, tops: target.tops, exampleRowTop };
 }
 
-function reserveWorkingLines(page: PageModel): PageModel {
+export function reserveWorkingLines(page: PageModel): PageModel {
+  if (balancesMixedWorking(page)) {
+    const columns = new Set(page.regions.filter(r => (r.role === "slot" && r.rect.w < CONTENT_WIDTH) || r.role === "guide").map(r => r.item));
+    return { ...page, regions: page.regions.map(region => {
+      if (region.role !== "work") return region;
+      const minimum = columns.has(region.item) ? PRINT_RULES.stackWork.h : 1.5 * PRINT_RULES.workLine;
+      return { ...region, rect: { ...region.rect, h: Math.min(region.rect.h, minimum) } };
+    }) };
+  }
   if (!isWorkingMath(page.template)) return page;
   const work = new Map<string | null, Rect>();
   const reaches = new Map<string | null, Rect>();
   for (const { role, item, rect } of page.regions) {
-    if (role === "work") work.set(item, { ...rect, h: Math.min(rect.h, 2 * PRINT_RULES.workLine) });
+    if (role === "work") work.set(item, { ...rect, h: Math.min(rect.h, (page.equalWorkingGaps ? 1.5 : 2) * PRINT_RULES.workLine) });
     if (role === "reach") reaches.set(item, rect);
   }
   const regions = page.regions.map((region) => {

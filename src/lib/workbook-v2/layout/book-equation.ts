@@ -1,6 +1,7 @@
 import { faceTokenText, PRINT_RULES, type BookItem, type FaceToken, type Rect } from "../contract";
 import { fixedMathWidth, REFERENCE_LABEL_GAP, WORKSHEET_MATH_GAP, WORKSHEET_MATH_ROW_BASELINE, worksheetAnswerGap, worksheetMathText, worksheetMathWidth } from "./worksheet-math-ink";
 import type { ItemPlace, TokenPlace } from "./template-types";
+import { stackedWorkingEquation, workingAnswerX } from "./stacked-working";
 
 type EquationItem = Pick<BookItem, "face" | "answer" | "number">;
 export const bookLinePlace = (place: ItemPlace): place is TokenPlace & { run: "book" | "book-work" } => "run" in place && (place.run === "book" || place.run === "book-work");
@@ -35,6 +36,11 @@ export function bookEquationRails(places: readonly ItemPlace[], items: readonly 
   for (const [i, item] of items.entries()) {
     const place = places[i];
     if (!place || !bookLinePlace(place)) continue;
+    if (place.stackedWorking) {
+      const x = workingAnswerX(place, item);
+      if (x !== null) rails.set(place.slot.x, Math.max(x, rails.get(place.slot.x) ?? x));
+      continue;
+    }
     const words = wordsOf(item, place.run === "book-work");
     if (!words?.length) continue;
     if (place.run === "book-work") {
@@ -88,6 +94,7 @@ function foldedWorkingLine(place: TokenPlace, item: EquationItem, words: readonl
 }
 
 export function bookEquationOf(place: TokenPlace, item: EquationItem, x: number) {
+  if (place.stackedWorking) return stackedWorkingEquation(place, item, x);
   const working = place.run === "book-work";
   const words = wordsOf(item, working), part = item.answer.parts[0];
   const area = place.forms[0].at(-1)?.area;

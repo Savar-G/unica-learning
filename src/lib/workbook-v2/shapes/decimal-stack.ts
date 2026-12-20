@@ -27,6 +27,7 @@ export const decimalStack = {
   },
   solveAgain(rows: readonly string[]) {
     const [top, low] = rows;
+    if (rows.length === 1) return decimalColumn.solveAgain(rows);
     if (rows.length !== 2 || !top || !low) return null;
     const expression = `${top} ${low[0]} ${low.slice(1)}`;
     return decimalColumn.solveAgain([`${expression}=□`]);

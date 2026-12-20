@@ -1,6 +1,7 @@
 import { expressionTokens } from "../shapes/rational-expression";
 import { isWorkedStory, type AuthoredExample, type WorkedStory } from "../bank/authored-example";
-import { worksheetMathText, worksheetMathWidth, WORKSHEET_MATH_GAP } from "./worksheet-math-ink";
+import { mathVariableInk } from "./math-variable-ink";
+import { worksheetMathText, worksheetMathWidth, worksheetMinus, WORKSHEET_MATH_GAP } from "./worksheet-math-ink";
 import type { SnapshotSheet } from "../bank/snapshot";
 import { answerLine, PRINT_RULES, supplementalPreviewId, type Answer, type Face, type FieldsFace, type Ink, type Rect, type Side, type Step } from "../contract";
 import { canonicalJson, seedFrom } from "../hash";
@@ -252,7 +253,7 @@ function solutionEquations(equation: string): string[] {
   return [equation];
 }
 
-function singleEquationInk(equation: string, left: number, baseline: number): Ink[] {
+function singleEquationInk(equation: string, left: number, baseline: number, compactHeight = false, tightBrackets = false): Ink[] {
   const ink: Ink[] = [];
   let x = left;
   if (equation.includes("/")) {
@@ -260,21 +261,22 @@ function singleEquationInk(equation: string, left: number, baseline: number): In
     const words = terms.every(tokens => tokens !== null)
       ? terms.flatMap((tokens, index) => [...(index ? ["="] : []), ...(tokens ?? [])].flatMap(token => token.split(" ")))
       : equation.split(" ");
-    for (const word of words) {
+    const after = (index: number) => tightBrackets && (words[index] === "(" || words[index + 1] === ")") ? 0 : WORKSHEET_MATH_GAP + 1;
+    for (const [index, word] of words.entries()) {
       const fraction = /^(\d+)\/(\d+)$/.exec(word);
       if (!fraction) {
         ink.push(worksheetMathText(word === "−" ? "-" : word, x, baseline + 4));
-        x += worksheetMathWidth(word) + WORKSHEET_MATH_GAP + 1;
+        x += worksheetMathWidth(word) + after(index);
         continue;
       }
       const [, top, bottom] = fraction;
       const w = Math.max(worksheetMathWidth(top), worksheetMathWidth(bottom)) + WORKSHEET_MATH_GAP;
       ink.push(
-        worksheetMathText(top, x, baseline - 6, w, "center"),
-        { kind: "fill", rect: { x, y: baseline - 1 - PRINT_RULES.line.height / 2, w, h: PRINT_RULES.line.height }, color: "black" },
-        worksheetMathText(bottom, x, baseline + 14, w, "center"),
+        worksheetMathText(top, x, baseline - (compactHeight ? 5 : 6), w, "center"),
+        { kind: "fill", rect: { x, y: baseline - (compactHeight ? 3 : 1) - PRINT_RULES.line.height / 2, w, h: PRINT_RULES.line.height }, color: "black" },
+        worksheetMathText(bottom, x, baseline + (compactHeight ? 10.5 : 14), w, "center"),
       );
-      x += w + WORKSHEET_MATH_GAP + 1;
+      x += w + after(index);
     }
   } else {
     ink.push(worksheetMathText(equation.replaceAll("−", "-"), left, baseline));
@@ -282,9 +284,9 @@ function singleEquationInk(equation: string, left: number, baseline: number): In
   return ink;
 }
 
-function authoredEquationInk(equation: string, left: number, baseline: number): Ink[] {
+function authoredEquationInk(equation: string, left: number, baseline: number, compactHeight = false, tightBrackets = false): Ink[] {
   const equations = solutionEquations(equation);
-  if (equations.length === 1) return singleEquationInk(equation, left, baseline);
+  if (equations.length === 1) return singleEquationInk(equation, left, baseline, compactHeight, tightBrackets);
   const ink: Ink[] = [];
   let x = left;
   for (const [index, part] of equations.entries()) {
@@ -293,7 +295,7 @@ function authoredEquationInk(equation: string, left: number, baseline: number): 
       ink.push(separator);
       x = separator.rect.x + separator.rect.w + EQUATION_GAP;
     }
-    const words = singleEquationInk(part.replace(/\s*[/⁄]\s*/g, "/").replace(/\s*=\s*/g, " = "), x, baseline);
+    const words = singleEquationInk(part.replace(/\s*[/⁄]\s*/g, "/").replace(/\s*=\s*/g, " = "), x, baseline, compactHeight, tightBrackets);
     ink.push(...words);
     x = Math.max(...words.map(mark => mark.rect.x + mark.rect.w));
   }
@@ -319,11 +321,11 @@ const inkRight = (ink: readonly Ink[]): number => Math.max(...ink.map(({ rect })
 
 const STORY_LINES = [26, 39];
 const SHORT_STORY_LINE = 31;
-function workedStoryInk(box: Rect, left: number, { story, explanation, equation, result }: WorkedStory): Ink[] {
+function workedStoryInk(box: Rect, left: number, { story, explanation, equation, result, tightBrackets }: WorkedStory): Ink[] {
   const lines = wrapExampleText(story, box.w - 2 * compactCaption.x);
   const stacked = equation.includes("/");
   const baseline = box.y + (stacked ? 77 : 80);
-  const working = authoredEquationInk(equation, left, baseline);
+  const working = authoredEquationInk(equation, left, baseline, false, tightBrackets === true);
   return [
     ...lines.map((line, i) => exampleLine(left, box.y + (lines.length === 1 ? SHORT_STORY_LINE : STORY_LINES[i] ?? STORY_LINES[1]), line)),
     exampleLine(left, box.y + (lines.length === 1 ? 49 : 52.5), explanation),
@@ -347,6 +349,10 @@ function authoredInk(box: Rect, example: AuthoredExample): Ink[] {
   if (example.bracketDivision) return divisionExampleInk(box, example.bracketDivision);
   const left = box.x + compactCaption.x;
   if (isWorkedStory(example)) return workedStoryInk(box, left, example);
+  if (example.placeName) {
+    const { decimal, name } = example.placeName;
+    return [exampleLine(left, box.y + 34, `${decimal} → ${name}`), exampleLine(left, box.y + box.h - 10, example.explanation)];
+  }
   if (box.h === DENSE_FRACTION_PANEL_HEIGHT && !example.equation.includes("/")) return lowMethodInk(box, left, example);
   if (example.barModel) {
     const { parts, total } = example.barModel;
@@ -374,10 +380,10 @@ function authoredInk(box: Rect, example: AuthoredExample): Ink[] {
   const standard = box.h >= E.h;
   const tall = box.h > 60;
   const baseline = box.y + (standard ? 48 : tall ? 35 : 33);
-  const ink = authoredEquationInk(example.equation, left, baseline);
+  const ink = authoredEquationInk(example.equation, left, baseline, example.bottomClearance === true && tall && !standard, example.tightBrackets === true);
   const role = ROLE.exampleStep;
-  const explanationBaseline = box.y + (standard ? 76 : tall ? 62 : 51);
-  const h = standard ? LINE_H : box.y + box.h - explanationBaseline + 2 * 0.355 * size(role);
+  const explanationBaseline = box.y + (standard ? 76 : example.bottomClearance ? box.h - 10 : tall ? 62 : 51);
+  const h = standard ? LINE_H : example.bottomClearance ? 12 : box.y + box.h - explanationBaseline + 2 * 0.355 * size(role);
   const words = text(onBaseline(left, explanationBaseline, box.w - 2 * compactCaption.x, h, size(role)), example.explanation, role, "left");
   if (!example.storyPrompt) return [...ink, words];
   const prompt: Ink = { kind: "flow", rect: { x: left, y: box.y + 16, w: box.w - 2 * compactCaption.x, h: 18 },
@@ -387,15 +393,29 @@ function authoredInk(box: Rect, example: AuthoredExample): Ink[] {
   return [prompt, calculation, words];
 }
 
+function authoredBodyLift(box: Rect, authored: AuthoredExample): number {
+  if (!authored.bottomClearance || box.h <= 60 || box.h >= E.h || authored.bracketDivision || authored.barModel || isWorkedStory(authored)) return 0;
+  return authored.placeName ? 8.3 : authored.equation.includes("/") ? 3.28 : 5.78;
+}
+
 export function exampleInk(box: Rect, worked: Worked | null, caption: string = E.caption.text, authored?: AuthoredExample): Ink[] {
   const captionPlace = box.h < E.h ? compactCaption : E.caption;
-  const captionWidth = box.h === DENSE_FRACTION_PANEL_HEIGHT || authored?.bracketDivision || authored?.barModel
+  const lift = authored ? authoredBodyLift(box, authored) : 0;
+  const captionWidth = lift || box.h === DENSE_FRACTION_PANEL_HEIGHT || authored?.bracketDivision || authored?.barModel
     ? roleTextWidth(caption, ROLE.exampleCaption) + 1 : box.w - 2 * captionPlace.x;
   const ink: Ink[] = [
     { kind: "outline", rect: box, color: "black", width: E.outline, radius: E.radius },
     text(onBaseline(box.x + captionPlace.x, box.y + captionPlace.baseline, captionWidth, box.h < E.h ? 12 : 16, size(ROLE.exampleCaption)), caption, ROLE.exampleCaption, "left"),
   ];
-  if (authored) return [...ink, ...authoredInk(box, authored)];
+  if (authored) {
+    const original = authoredInk(box, authored);
+    const placed = original.map((mark, index) => lift ? { ...mark, rect: {
+      ...mark.rect, y: mark.rect.y - lift, x: mark.rect.x + (index < original.length - 1 ? captionWidth + 8 : 0),
+    } } : mark);
+    const body = placed.map(mark => authored.trueMinus && mark.kind === "text"
+      ? { ...mark, text: worksheetMinus(mark.text) } : mark);
+    return [...ink, ...(authored.mathItalicX ? body.flatMap(mathVariableInk) : body)];
+  }
   if (!worked) return ink;
   const { face, answer, steps } = worked;
   const working = face.kind === "column" ? columnInk(box, face, answer, steps)

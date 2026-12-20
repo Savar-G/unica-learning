@@ -1,9 +1,11 @@
+import { authoredFractionRewrites } from "../bank/authored-example";
 import type { SnapshotSheet, SnapshotSide } from "../bank/snapshot";
 import { faceTokenText, MIXED_REWRITE_TEMPLATE, tokenText, type BookItem, type Face, type Side } from "../contract";
 import { canonicalJson } from "../hash";
 import { MIXED_REWRITE_ROWS } from "../layout/mixed-rewrite-review";
 import { expressionFace, gcd, lcm } from "../shapes/fraction";
 import { isSame, valueOf } from "../shapes/fraction-read";
+import { isRecord } from "../shapes/shape";
 import type { StoryQuestion } from "../shapes/story";
 import { hasStoryMultiplicationOrDivision } from "../themes/fraction-story";
 import { commonDenominator, commonDenominatorLimit, commonDenominatorProblem } from "./common-denominator";
@@ -160,8 +162,16 @@ export function visibleQuestionKeys(face: Face, shape: string, question: unknown
 }
 
 export function visibleSolutionKeys(written: string, shape: string): string[] {
-  const rewrite = /^(\d+\/\d+) = \d+\/(\d+)$/.exec(written);
-  if (rewrite && shape.startsWith("frac.rewrite")) return [`${rewrite[1]}=□/${rewrite[2]}`];
+  const substitution = /^x = ([0-9 /]+)\. ([^=]+?) = /.exec(written);
+  if (substitution && shape === "eq.fraction-inverse") {
+    return visibleQuestionKeys(expressionFace(`x = ${substitution[1]}. Work out ${substitution[2]}`), shape, {});
+  }
+  if (shape.startsWith("frac.rewrite")) {
+    const rewrites = authoredFractionRewrites(written);
+    if (rewrites) return rewrites.sources.map(source => `${source}=□/${rewrites.target}`);
+    const rewrite = /^(\d+\/\d+) = \d+\/(\d+)$/.exec(written);
+    if (rewrite) return [`${rewrite[1]}=□/${rewrite[2]}`];
+  }
   return visibleQuestionKeys(expressionFace(written.split("=")[0].trim()), shape, {});
 }
 
@@ -271,12 +281,31 @@ export function identityExerciseProblem(face: Face, sameValueDivision = true): s
   return rewriteParts(face, false).some(({ denominator, target }) => denominator === target) ? "has an identity rewrite" : null;
 }
 
+function isLevelSixSimplifyFirst(sheet: SnapshotSheet, side: SnapshotSide, shape: string): boolean {
+  if (sheet.topic.code !== "6-1" || shape !== "frac.to-mixed") return false;
+  const rowId = sheet.id === "l6-t01-s07" ? side === sheet.front ? "a-practice-1" : "b-practice-2"
+    : sheet.id === "l6-t01-s08" && side === sheet.back ? "b-review-1" : null;
+  return rowId !== null && side.rows.some(row => row.id === rowId && row.shape.id === shape
+    && isRecord(row.limits) && row.limits.reduces === "only");
+}
+
+function isLevelSixExactQuotient(sheet: SnapshotSheet, side: SnapshotSide, shape: string): boolean {
+  if (sheet.topic.code !== "6-1" || shape !== "frac.to-mixed") return false;
+  const rowId = sheet.id === "l6-t01-s04" && side === sheet.back ? "b-practice-2"
+    : sheet.id === "l6-t01-s05" ? side === sheet.front ? "a-review-3" : "b-review-1" : null;
+  return rowId !== null && side.rows.some(row => row.id === rowId && row.shape.id === shape
+    && isRecord(row.limits) && row.limits.wholeAnswer === "only");
+}
+
 export function exerciseProblem(sheet: SnapshotSheet, side: SnapshotSide, shape: string, face: Face, question?: unknown): string | null {
   if (face.kind === "story" && face.tokens.some(token => /[¼½¾⅐-⅞]/.test(tokenText(token)))) return "must write story fractions with a slash";
   const identity = identityExerciseProblem(face, sheet.topic.code.startsWith("5-"));
   if (identity) return identity;
   const text = equation(face);
   const expression = text?.split("=", 1)[0].trim() ?? "";
+  const quotient = isLevelSixExactQuotient(sheet, side, shape) ? /^(\d+)\s*[/⁄]\s*(\d+)$/.exec(expression) : null;
+  if (quotient && Number(quotient[1]) === Number(quotient[2])) return "has an identity quotient";
+  const exactQuotient = quotient !== null && Number(quotient[1]) % Number(quotient[2]) === 0;
   if (unreducedFactor(expression)) return "uses a multiplier that is not in simplest form";
   const rewrites = rewriteParts(face);
   const linked = side.template.id === MIXED_REWRITE_TEMPLATE && shape === "lcm.pair" ? pairOf(expression) : undefined;
@@ -292,7 +321,7 @@ export function exerciseProblem(sheet: SnapshotSheet, side: SnapshotSide, shape:
   const common = (linked ?? rewriteDenominators)?.reduce(lcm, 1) ?? commonDenominator(face, question);
   const commonProblem = commonDenominatorProblem(sheet, common);
   if (commonProblem) return commonProblem;
-  if (!reductionShapes.has(shape) && hasUnreducedSource(face, expression)) {
+  if (!reductionShapes.has(shape) && hasUnreducedSource(face, expression) && !isLevelSixSimplifyFirst(sheet, side, shape) && !exactQuotient) {
     return rewrites.length ? "starts a rewrite with a fraction that is not in simplest form" : "starts with a fraction that is not in simplest form";
   }
   if (text) {

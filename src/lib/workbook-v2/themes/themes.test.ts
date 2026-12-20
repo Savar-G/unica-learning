@@ -3,9 +3,33 @@ import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { tokenText, type FlowToken } from "../contract";
 import { notationText, type Notation } from "../notation";
+import { FieldReader } from "../bank/fields";
+import { storyItem, storyShape } from "../shapes/story";
+import { readQuestion } from "./questions";
+import { regionalizeExample, regionalSpellingHits, regionalSpellings } from "./regional-spelling";
 import { choosePhrasing, fill } from "./fill";
 import { readExpr, solve, type Expr, type Operation } from "./solver";
 import type { DefinedQuestion, RegionPack, Scenario } from "./types";
+
+it("uses regional spelling in Solution text and distinguishes spelling from unit selection", () => {
+  const pack = (id: string, unit: string, volume: string, colour: string): RegionPack => ({
+    id,
+    units: { metre: { one: unit, many: unit + "s" }, volume: { one: volume, many: volume + "s" } },
+    coins: { rounding: "none", list: [] },
+    spelling: { colour, litre: id === "CA" ? "litre" : "liter" },
+  });
+  const bank = { defaultRegion: "CA", questions: new Map(), scenarios: [],
+    packs: new Map([["CA", pack("CA", "metre", "litre", "colour")], ["US", pack("US", "meter", "quart", "color")]]) };
+  const authored = { equation: "1 metre + 1 metre = 2 metres", explanation: "Colour the two marks. Measure 3 litres." };
+  const us = regionalSpellings(bank, "US");
+  const localized = regionalizeExample(authored, us);
+  expect(localized).toEqual({ equation: "1 meter + 1 meter = 2 meters", explanation: "Color the two marks. Measure 3 liters." });
+  expect(regionalSpellingHits(localized.explanation, us)).toEqual([]);
+  expect(regionalSpellingHits("A 2-metre stripe is colourful.", us)).toEqual([
+    { word: "metre", expected: "meter" }, { word: "colourful", expected: "colorful" },
+  ]);
+  expect(regionalSpellingHits("Use 3 quarts.", regionalSpellings(bank, "CA"))).toEqual([]);
+});
 
 const slot = (name: string): Expr => ({ slot: name });
 const op = (o: Operation, left: Expr, right: Expr): Expr => ({ op: o, left, right });
@@ -95,6 +119,30 @@ const pack = (id: string, length: [string, string], colour: string): RegionPack 
 const CA = pack("CA", ["centimetre", "centimetres"], "colour");
 const US = pack("US", ["inch", "inches"], "color");
 const textOf = (tokens: FlowToken[]) => tokens.map(tokenText).join(" ");
+
+it("binds slash fractions to their formula and keeps legacy glyph steps", () => {
+  const phrasing = (id: string, fraction: string) => ({
+    id, tokens: words(`Sam sets aside =${fraction} of =[length] [units.length] of ribbon.`),
+  });
+  const raw = {
+    id: "set-aside", scenarioKind: "measure", unit: "[unit.length]", difficulty: 1,
+    slots: { length: { min: 36, max: 36, multipleOf: 2 } },
+    solver: op("×", slot("length"), HALF),
+    phrasings: [phrasing("slash", "1/2"), phrasing("glyph", "½")],
+  };
+  const checked = new FieldReader();
+  const question = readQuestion(checked, raw, 0);
+  expect(checked.problems).toEqual([]);
+  expect(question).not.toBeNull();
+  const bound = { question: question!, scenario: SCENARIO, pack: CA, ranges: raw.slots };
+  const [slash, glyph] = [0, 1].map(index => storyItem(bound, index, { length: 36 }));
+  expect(slash.answer).toEqual(glyph.answer);
+  expect(storyShape.steps(slash.question)[0].text).toBe("36 × 1/2 = 18");
+  expect(storyShape.steps(glyph.question)[0].text).toBe("36 × ½ = 18");
+  const wrong = new FieldReader();
+  expect(readQuestion(wrong, { ...raw, phrasings: [phrasing("slash", "1/4"), raw.phrasings[1]] }, 0)).toBeNull();
+  expect(wrong.problems.join("\n")).toContain("formula has ½");
+});
 
 describe("the filler of a question", () => {
   it("fills the numbers, the scenario and the region pack into tokens, and gives the unit of the answer", () => {

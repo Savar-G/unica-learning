@@ -1,4 +1,4 @@
-import { isWorkingMath, WORKING_MIXED } from "../contract";
+import { isWorkingMath, isMixedWorking } from "../contract";
 import { answerLine, isWorkedLinearEquation, isWorkedPolynomial, tokenText, type Answer, type BookItem, type Face, type Ink, type PageModel, type Rect, type Region } from "../contract";
 import { GUIDED_FRACTION_TEMPLATE } from "../layout/guided-fraction";
 import { FRACTION_GLYPH_ROLE } from "../layout/stacked-fraction-geometry";
@@ -63,11 +63,15 @@ export function questionRows(regions: readonly Region[], face: Face, template?: 
       label.kind === "text" && Math.abs(leftToRight[i].x - label.rect.x) <= EPSILON &&
       bottom(label.rect) < leftToRight[i].y ? [label.text + BLANK] : [])];
   }
-  if (ink.some((mark) => mark.kind === "fill") && rewriteTerms(face)) return readStackedRewrites(ink, blanks) ?? readStackedRewrites(ink, blanks, true) ?? [];
+  if (ink.some((mark) => mark.kind === "fill") && rewriteTerms(face)) {
+    return readStackedRewrites(ink, blanks) ?? readStackedRewrites(ink, blanks, true) ?? readStackedRewrites(ink, blanks, false, true) ?? [];
+  }
   const mathLabel = regions.some(region => region.role === "label" &&
     region.ink.some(mark => mark.kind === "text" && mark.role === FRACTION_GLYPH_ROLE));
   if (face.kind === "equation" && mathLabel && ink.some(mark => mark.kind === "fill")) {
-    const rows = readStackedFractionLine(ink, blanks) ?? [];
+    const working = template !== undefined && (isWorkingMath(template) || isMixedWorking(template));
+    const rows = readStackedFractionLine(ink, blanks, working) ?? [];
+    if (working) return rows;
     return face.tokens.some(token => "notation" in token)
       ? rows.map(row => row.replaceAll("/", "⁄").replace(/[+−-]/g, sign => sign === "+" ? " + " : " − "))
       : rows;
@@ -77,7 +81,7 @@ export function questionRows(regions: readonly Region[], face: Face, template?: 
   if (template && isWorkedLinearEquation(template) && rows.length === 2 && rows[1] === `x=${BLANK}`) {
     return [`${rows[0]}, ${rows[1]}`];
   }
-  if (template && (isWorkingMath(template) || template === WORKING_MIXED) && rows.length === 2 && rows[1] === "=□") {
+  if (template && (isWorkingMath(template) || isMixedWorking(template)) && rows.length === 2 && rows[1] === "=□") {
     return [printedRows(ink, blanks, " ")[0] + rows[1]];
   }
   if ((!template || isWorkedPolynomial(template)) && face.kind === "equation" && rows.length === 2 && rows[1] === `=${BLANK}`) return [rows.join("")];
@@ -93,7 +97,8 @@ function problemOf(item: BookItem, rows: readonly string[], shape: Shape | undef
   const first = shape ? answerProblem(answer, shape.answerKind) : null;
   if (first) return `the answer ${first}`;
   if (shape?.id === STORY_SHAPE_ID && item.face.kind === "story") return storyAnswerProblem(item, regions);
-  const printed = shape?.solveAgain(rows);
+  const expressionRows = shape?.id === "decimal.place-name" ? rows.map(row => row.replace(/→(?=□$)/, "=")) : rows;
+  const printed = shape?.solveAgain(expressionRows);
   if (!shape || !printed) return `the printed question cannot be read as ${item.shape}`;
   const second = answerProblem(printed.answer, shape.answerKind);
   if (second) return `the answer by another computation ${second}`;

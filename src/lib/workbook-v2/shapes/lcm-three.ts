@@ -3,7 +3,7 @@ import { expressionOf } from "./fraction-read";
 import { readLimitFields, readLimitsThat, wholeNumber, within, type Range, type Shape } from "./shape";
 import { smallSpace } from "./small-space";
 
-const FORMS = ["nested", "shared-factor", "coprime-third", "any"] as const;
+const FORMS = ["nested", "given-multiple", "shared-factor", "coprime-third", "any", "all"] as const;
 type Form = (typeof FORMS)[number];
 type Question = { a: number; b: number; c: number };
 interface Limits {
@@ -17,9 +17,9 @@ const multiple = ({ a, b, c }: Question) => lcm(lcm(a, b), c);
 const answer = (q: Question) => wholeNumber(multiple(q));
 const prompt = ({ a, b, c }: Question) => `LCM(${a},${b},${c})`;
 
-function formOf({ a, b, c }: Question): Exclude<Form, "any"> | null {
+function formOf({ a, b, c }: Question): Exclude<Form, "any" | "all"> | null {
   if (b % a === 0 && c % b === 0) return "nested";
-  if (c % a === 0 && c % b === 0) return null;
+  if (c % a === 0 && c % b === 0) return "given-multiple";
   const ab = gcd(a, b), ac = gcd(a, c), bc = gcd(b, c);
   if (gcd(ab, c) > 1) return "shared-factor";
   if ([ab, ac, bc].filter(common => common > 1).length === 1) return "coprime-third";
@@ -33,7 +33,9 @@ function list({ numbers, multiple: target, form }: Limits): Question[] {
       for (let c = b + 1; c <= numbers.max; c++) {
         const q = { a, b, c };
         const actual = formOf(q);
-        if (actual && (form === "any" || actual === form) && within(multiple(q), target)) questions.push(q);
+        const matches = form === "all" || actual === form || (form === "given-multiple" && actual === "nested") ||
+          (form === "any" && actual !== "given-multiple");
+        if (actual && matches && within(multiple(q), target)) questions.push(q);
       }
     }
   }
@@ -54,7 +56,7 @@ function solveAgain(rows: readonly string[]) {
 
 export const lcmThree: Shape<Limits, Question> = {
   id: "lcm.three",
-  version: 1,
+  version: 2,
   answerKind: "whole-number",
   readLimits: (raw) => readLimitsThat<Limits>(readLimitFields(raw, bounds, { form: FORMS }), limits => list(limits).length),
   ...smallSpace({
@@ -62,7 +64,7 @@ export const lcmThree: Shape<Limits, Question> = {
     item: (question) => ({ question, answer: answer(question) }),
     difficulty(q) {
       const form = formOf(q);
-      return (form === "nested" ? 0 : form === "shared-factor" ? 1_000 : 2_000) + multiple(q);
+      return (form === "nested" || form === "given-multiple" ? 0 : form === "shared-factor" ? 1_000 : 2_000) + multiple(q);
     },
     width: q => prompt(q).length * 10 + String(multiple(q)).length,
   }),
