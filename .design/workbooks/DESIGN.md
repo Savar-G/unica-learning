@@ -53,6 +53,7 @@ next. Tracking is in Figma pixels. Text is set as typed.
 | Body large | Geist | Regular 400 | 13 (17.33) | 18.75 (144%) | 0 | `#0C0C0E` |
 | Answer unit | Geist | Medium 500 | 13.5 (18) | 20.25 (150%) | 0 | `#0C0C0E` |
 | Example maths | Geist Mono | Regular 400 | 18 (24) | 27 (150%) | 4 | `#0C0C0E` |
+| Example headline | Geist | Regular 400 | 18 (24) | 27 (150%) | 0 | `#0C0C0E` |
 | Example result | Geist Mono | Bold 700 | 18 (24) | 27 (150%) | 4 | `#0C0C0E` |
 | Example carry digit | Geist Mono | Bold 700 | 10.5 (14) | 15.75 (150%) | 0 | `#0C0C0E` |
 | Example connector | Geist Mono | Regular 400 | 16 (21.33) | 24 (150%) | 0 | `#52525B` |

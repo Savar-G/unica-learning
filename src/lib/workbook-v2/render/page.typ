@@ -170,7 +170,10 @@
     let edges = ink.at("mathLineEdges", default: none)
     set text(top-edge: points(edges.rise), bottom-edge: -points(edges.fall)) if edges != none
     let draw-token(token) = {
-      if token.at("notation", default: none) != none { drawn-math(token.notation, false, true) }
+      if token.at("notation", default: none) != none {
+        drawn-math(token.notation, false, true)
+        if token.at("punctuation", default: none) != none { box(token.punctuation) }
+      }
       else if token.at("role", default: none) != none {
         let own = style-of(token.role)
         set text(font: own.family, size: points(own.size), weight: own.weight, tracking: points(own.tracking), fill: luma(own.grey))

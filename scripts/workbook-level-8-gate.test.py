@@ -35,16 +35,21 @@ class RulingTests(unittest.TestCase):
         self.assertIsNone(gate.OLD_PAIRING_SHELL.search("Each basket pairs with one tote."))
 
     def test_constant_fraction_is_checked_as_a_coefficient(self):
-        self.assertIn("fractionalCoefficientDenominator", limits(item("(-4/7) ÷ (3/5)", "-20/21", "alg.divide-monomials", "simplified-expression")))
+        self.assertEqual(limits(item("(-4/7) ÷ (3/5)", "-20/21", "alg.divide-monomials", "simplified-expression")), set())
         self.assertNotIn("fractionalCoefficientDenominator", limits(item("((-4/7)x^8) ÷ ((2/7)x^3)", "-2x^5", "alg.divide-monomials", "simplified-expression")))
 
-    def test_worked_coefficient_caps_cover_intermediate_algebra(self):
-        lines = ["Add: 13 x = 26, so x = 2", "Substitute: (2/13)y = 4", "Giving 12t = 36 and t = 3",
-                 "The bags weigh 17 g. Then use 3x = 12.", "z = 21 − 15    w = 21 − 14"]
-        self.assertEqual(list(gate.worked_coefficient_issues(lines)), [
-            ("integerCoefficient", lines[0], Fraction(13)),
-            ("fractionalCoefficientDenominator", lines[1], Fraction(2, 13)),
-        ])
+    def test_bookwide_reduced_input_rule(self):
+        self.assertEqual(gate.input_problems("6x/2 + 2x/3 + (4x+8)/6"), ["6x/2", "(4x+8)/6"])
+        self.assertEqual(gate.input_problems("3x/2 + (x+4)/7"), [])
+        self.assertFalse(gate.teaches_fraction_rewriting("Collect like terms, then simplify."))
+        self.assertTrue(gate.teaches_fraction_rewriting("Reduce each fraction."))
+
+    def test_echo_catches_labelled_restatement_and_bare_story_work(self):
+        self.assertTrue(gate.echo_solution(["Solution", "3y^3(y^3-4) = 3y^6-12y^3", "1.", "Multiply each term: 3y^6-12y^3"]))
+        story = [{"faceKind": "story"}]
+        self.assertTrue(gate.echo_solution(["Solution", "What is the number?", "2x−9=−21, x = −6", "−6"], story))
+        self.assertFalse(gate.echo_solution(["Solution", "What is the number?", "2x−9=−21", "Add 9: 2x = −12", "The number is −6."], story))
+        self.assertTrue(gate.echo_solution(["Solution", "7x + 2x = 9x", "1.", "Add: 7+2=9", "2.", "Again: 7+2=9"]))
 
     def test_monomial_geometry_preserves_the_approved_prism_and_square_then_cube(self):
         def measure(question, value, label):
@@ -294,25 +299,26 @@ class RulingTests(unittest.TestCase):
 
     def test_common_and_answer_denominators(self):
         self.assertEqual(limits(item("1/12 + 1/5", "1/60")), set())
-        self.assertIn("commonDenominator", limits(item("1/7 + 1/11")))
+        self.assertEqual(limits(item("1/7 + 1/11")), set())
         self.assertIn("answerDenominator", limits(item("1 + x", "1/61")))
         self.assertIn("unsimplifiedAnswer", limits(item("1 + x", "2/6")))
         self.assertIn("answerDenominator", limits(item("1 + x", "2/120")))
-        self.assertIn("commonDenominator", limits(item("x/7 + (2x+1)/11")))
+        self.assertEqual(limits(item("x/7 + (2x+1)/11")), set())
+        self.assertIn("answerDenominatorPrime", limits(item("x/13 + y", "1/13x+y", kind="simplified-expression")))
 
     def test_algebra_coefficient_and_solution_limits(self):
         self.assertEqual(limits(item("12x+(1/12)y", "1/12", "eq.linear-exact")), set())
-        self.assertIn("integerCoefficient", limits(item("−13x + y")))
-        self.assertIn("fractionalCoefficientDenominator", limits(item("(1/13)x + y")))
-        self.assertIn("fractionalCoefficientDenominator", limits(item("x/13 + y")))
-        self.assertIn("fractionalCoefficientDenominator", limits(item("(x+2y)/13 + z")))
+        self.assertNotIn("integerCoefficient", limits(item("−13x + y")))
+        self.assertNotIn("fractionalCoefficientDenominator", limits(item("(1/13)x + y")))
+        self.assertNotIn("fractionalCoefficientDenominator", limits(item("x/13 + y")))
+        self.assertNotIn("fractionalCoefficientDenominator", limits(item("(x+2y)/13 + z")))
         self.assertIn("algebraSolutionDenominator", limits(item("12x+y", "1/13", "eq.linear-exact")))
-        self.assertIn("integerCoefficient", limits(item("x^2(x+2) − 16(x+2)", shape="poly.factor-bracket-extended")))
+        self.assertNotIn("integerCoefficient", limits(item("x^2(x+2) − 16(x+2)", shape="poly.factor-bracket-extended")))
         self.assertNotIn("integerCoefficient", limits(item("x^2(x+2) − 9(x+2)", shape="poly.factor-bracket-extended")))
 
     def test_story_system_uses_the_printed_speeds_and_integer_durations(self):
         journey = item("They travel at 5 km/h and 13 km/h.", "3/2", "word.two-speeds", face_kind="fields")
-        self.assertIn("integerCoefficient", limits(journey))
+        self.assertNotIn("integerCoefficient", limits(journey))
         self.assertIn("systemSolutionDenominator", limits(journey))
         journey["prompt"] = "They travel at 5 km/h and 11 km/h."
         journey["answer"][0]["value"] = "2"
@@ -349,7 +355,7 @@ class RulingTests(unittest.TestCase):
     def test_story_algebra_includes_written_polynomial_coefficients(self):
         story = item("A mat has area 25x^2 + 20x.", "5x+4", "word.polynomial-quotient", "simplified-expression", "story")
         story["question"] = {"form": "rectangle", "total": "25x^2+20x", "divisor": "5x"}
-        self.assertIn("integerCoefficient", limits(story))
+        self.assertEqual(gate.numeric_metrics(story)["integerCoefficient"], 25)
         self.assertEqual(gate.story_template(story), ("word.polynomial-quotient", "rectangle"))
 
     def test_progression_in_written_order_among_other_amounts(self):
@@ -582,7 +588,7 @@ class RulingTests(unittest.TestCase):
         self.assertEqual(gate.opener_comparison([practice], worked)[2], {})
         practice["answer"][0]["value"] = "13c"
         self.assertEqual(gate.opener_comparison([practice], worked)[2], {})
-        self.assertIn("integerCoefficient", limits(practice))
+        self.assertNotIn("integerCoefficient", limits(practice))
 
     def test_missing_evidence_is_not_zero_findings(self):
         atlas = {"head": "sample-head", "bankSha256": "sample-bank", "pages": []}

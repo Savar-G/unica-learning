@@ -32,7 +32,7 @@ describe("printed two-quantity facts", () => {
 
   it.each([
     ["two exact orders",
-      "Two orders had the same counts of prints and bookmarks. One cost $16.75 at $2.25 and $1.10 each. The other cost $17.50 at $1.50 and $2.00 each. Find the counts.",
+      "The same bunch of prints and bookmarks was priced at two shops. At the first shop, prints cost $2.25 each and bookmarks cost $1.10 each, for $16.75 in all. At the second shop, prints cost $1.50 each and bookmarks cost $2.00 each, for $17.50 in all. How many prints and how many bookmarks are in the bunch?",
       ["Prints□", "Bookmarks□"], ["5", "5"]],
     ["a ratio before new items arrived",
       "There were 2/3 as many beads as clips. Then 2 beads and 3 clips arrived, making 15 in all. Find the original counts.",

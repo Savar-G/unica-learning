@@ -156,8 +156,14 @@ export const distributeMonomial: Shape<Limits, Question> = {
     const expanded = multipliedTerms(question.expression).map((term, index) =>
       (index && term.coefficient > 0 ? "+" : "") + writtenMonomial(term)).join("");
     const value = answer(question).parts[0].value;
-    const operations = [`Multiply each term: ${expanded}`];
-    if (expanded !== value) operations.push(`Collect and simplify: ${value}`);
+    const products = readExpression(question.expression)!;
+    const terms = multipliedTerms(question.expression);
+    const factor = (term: Monomial) => term.coefficient < 0 ? `(${writtenMonomial(term)})` : writtenMonomial(term);
+    const operations = products.length === 1 && products[0].inside.length === 2
+      ? products[0].inside.map((term, i) => `${factor(products[0].outside)} × ${factor(term)} = ${writtenMonomial(terms[i])}`)
+      : [`Distribute: ${products.map(({ outside, inside }) => inside.map(term => `${factor(outside)} × ${factor(term)}`).join(" + ")).join(" + ")}`,
+        `Multiply: ${expanded}`];
+    operations.push(expanded !== value ? `Collect and simplify: ${value}` : `Write the sum: ${value}`);
     return [...operations, value].map(text => ({ text, marks: [] }));
   },
   steps(question) {

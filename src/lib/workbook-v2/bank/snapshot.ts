@@ -1,3 +1,4 @@
+import { supportsLongWorkedInstruction, workedInstructionLines, LONG_WORKED_INSTRUCTION_MAX } from "../layout/page-frame";
 import { readAuthoredExample, type AuthoredExample } from "./authored-example";
 import { CONTENT_WIDTH, DIVISION_REVIEW, MIXED_DIVISION_TEMPLATE, MIXED_REVIEW_TEMPLATES, MIXED_REWRITE_TEMPLATE, PRINT_RULES, isMixedReview, supplementalPreviewId, type Side } from "../contract";
 import { pinnedItems, readPinnedQuestions, type PinnedQuestion } from "../build/pinned-questions";
@@ -46,7 +47,7 @@ export interface SnapshotSheet {
   back: SnapshotSide;
   supplementalFaces?: readonly SupplementalFace[];
 }
-export interface Snapshot { id: string; level: { id: string; name: string; groups?: readonly SnapshotGroup[]; regionalSpelling?: true }; sheets: ReadonlyMap<string, SnapshotSheet>; stories: StoryBank | null }
+export interface Snapshot { id: string; level: { id: string; name: string; groups?: readonly SnapshotGroup[]; regionalSpelling?: true; strictFixedPractice?: true; printedPinRules?: true }; sheets: ReadonlyMap<string, SnapshotSheet>; stories: StoryBank | null }
 
 export type TemplateLibrary = ReadonlyMap<string, PageTemplate>;
 const frozenLibrary = (templates: TemplateLibrary): TemplateLibrary =>
@@ -229,7 +230,8 @@ function readSide(r: FieldReader, sheet: string, side: Side, raw: unknown, libra
     r.problem(place, "the mixed review needs authored, balanced rows");
   }
   const mixedBack = template?.id === MIXED_DIVISION_TEMPLATE;
-  const maxInstruction = mixedBack ? MIXED_DIVISION_INSTRUCTION_MAX
+  const longWorked = template && supportsLongWorkedInstruction(template.id, fields.printSymbols === true);
+  const maxInstruction = longWorked ? LONG_WORKED_INSTRUCTION_MAX : mixedBack ? MIXED_DIVISION_INSTRUCTION_MAX
     : template && isDivisionReviewTemplate(template.id) ? CONTINUATION_LAYOUT.maxInstructionCharacters : PRINT_RULES.maxInstructionCharacters;
   const instruction = r.text(place, fields, "instruction", maxInstruction);
   if (mixedBack && instruction !== null && mixedDivisionInstruction(instruction, frame(side).instruction)
@@ -237,6 +239,9 @@ function readSide(r: FieldReader, sheet: string, side: Side, raw: unknown, libra
     r.problem(place, "the instruction does not fit on two lines of the content");
   }
   if (maxInstruction === PRINT_RULES.maxInstructionCharacters && instruction !== null && roleTextWidth(instruction, PRINTED_ROLES.instruction) > CONTENT_WIDTH) r.problem(place, "the instruction does not fit on one line of the content");
+  if (longWorked && instruction !== null && workedInstructionLines(frame(side).instruction, instruction).length > 2) {
+    r.problem(place, "the instruction does not fit on two lines of the content");
+  }
   if (!template) r.problem(place, `there is no template ${JSON.stringify(fields.template)}`);
   const authoredExample = Object.hasOwn(fields, "authoredExample") ? readAuthoredExample(r, place, fields.authoredExample) : undefined;
   const panel = template?.sides[side].example;
@@ -489,6 +494,12 @@ function readGroups(r: FieldReader, fields: Fields): SnapshotGroup[] | null {
   return groups.length > 0 && groups.every((group) => group !== null) ? groups as SnapshotGroup[] : null;
 }
 
+const FIXED_PRACTICE: Readonly<Record<string, Pick<Snapshot["level"], "strictFixedPractice" | "printedPinRules">>> = {
+  "7": { strictFixedPractice: true },
+  "8": { strictFixedPractice: true, printedPinRules: true },
+  "9": { strictFixedPractice: true },
+};
+
 export function readLevel(r: FieldReader, fields: Fields): Snapshot["level"] | null {
   const level = r.object("The level", fields.level, ["id", "name"], ["groups", "regionalSpelling"]);
   if (!level) return null;
@@ -500,7 +511,7 @@ export function readLevel(r: FieldReader, fields: Fields): Snapshot["level"] | n
   if (regional && level.regionalSpelling !== true) r.problem("The level", "regionalSpelling must be true when it is given");
   const regionalOk = !regional || level.regionalSpelling === true;
   return id !== null && name !== null && groups !== null && regionalOk
-    ? { id, name, ...(groups ? { groups } : {}), ...(regional ? { regionalSpelling: true as const } : {}) } : null;
+    ? { id, name, ...(groups ? { groups } : {}), ...(regional ? { regionalSpelling: true as const } : {}), ...FIXED_PRACTICE[name] } : null;
 }
 
 export function joinTopics<S extends { id: string }>(r: FieldReader, topics: readonly ReadTopic[], sheets: readonly S[], knownSheets: ReadonlySet<string>): Map<string, S & { topic: SnapshotTopic }> {

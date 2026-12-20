@@ -95,14 +95,14 @@ function printedMathTokens(text: string): FlowToken[] {
     const trailing = /[.,:;!?]$/.exec(word)?.[0] ?? "";
     const notation = NEEDS_NOTATION.test(word) && printedExpression(trailing ? word.slice(0, -1) : word);
     if (notation) {
-      tokens.push(notationToken(notation));
-      if (trailing) tokens.push(wordToken(trailing));
+      const token = notationToken(notation);
+      tokens.push(trailing ? { ...token, pieces: [...token.pieces, trailing], punctuation: trailing } : token);
     } else tokens.push(...word.split(/ +/).filter(Boolean).map(word => printTokenMinus(wordToken(word))));
   };
   for (let at = 0; at < text.length; at++) {
     if (text[at] === "(") depth++;
     else if (text[at] === ")") depth--;
-    else if (text[at] === " " && depth <= 0 && !(text[at + 1] === "(" && /sqrt$/i.test(text.slice(start, at)))) {
+    else if (/[ \u00a0]/.test(text[at]) && depth <= 0 && !(text[at + 1] === "(" && /sqrt$/i.test(text.slice(start, at)))) {
       put(text.slice(start, at));
       start = at + 1;
     }
@@ -124,7 +124,7 @@ function printedMathLine(rect: Rect, text: string, role: TypeRoleName, align: "l
       const hasTallGroup = tokens.some(token => token.notation && /\([^)]*\^/.test(tokenText(token)));
       const { size } = TYPE_ROLES[role];
       const mathLineEdges = hasTallGroup ? { rise: 1.1 * size, fall: 0.35 * size } : undefined;
-      return { kind: "flow", rect, role, tokens, middle: true, ...(mathLineEdges && { mathLineEdges }) };
+      return { kind: "flow", rect, role, tokens: keepAmountWithUnit(tokens), middle: true, ...(mathLineEdges && { mathLineEdges }) };
     }
   }
   return { kind: "text", rect, role, text, align };
@@ -206,12 +206,24 @@ export function printedMathPages(pages: readonly PageModel[]): PageModel[] {
         }
         if (page.printSymbols && region.role === "example" && mark.kind === "text") {
           const value = parenthesizeCoefficients(mark.text);
-          if (mark.role === PRINTED_ROLES.exampleMaths && /[a-z]/i.test(value)) {
+          if (mark.role === PRINTED_ROLES.exampleMaths) {
             const notation = printedExpression(value);
             if (notation) {
               const h = Math.max(mark.rect.h, TYPE_ROLES[mark.role].lineHeight);
               const rect = { ...mark.rect, y: mark.rect.y - (h - mark.rect.h) / 2, h };
               return { kind: "math" as const, role: mark.role, align: mark.align, rect, notation };
+            }
+            const prefix = value.startsWith("At ") ? [wordToken("At")] : [];
+            const expressions = value.replace(/^At /, "").split(/, */);
+            const parts = expressions.map(printedExpression);
+            if (parts.every(part => part !== null)) {
+              const h = TYPE_ROLES["example-headline"].lineHeight;
+              const rect = { ...mark.rect, y: mark.rect.y - (h - mark.rect.h) / 2, h };
+              return { kind: "flow" as const, rect, role: "example-headline" as const, middle: true as const,
+                tokens: [...prefix, ...parts.map((part, i) => {
+                  const token = notationToken(part!);
+                  return i < parts.length - 1 ? { ...token, pieces: [...token.pieces, ","], punctuation: "," } : token;
+                })] };
             }
           }
           return NEEDS_NOTATION.test(value) ? printedMathLine(mark.rect, value, mark.role, mark.align)

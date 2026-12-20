@@ -105,6 +105,10 @@ const counting: readonly CountStory[] = [
     facts: ([n, multiple, needed]) => ({ balances: [total(n), (x, y) => x + needed - multiple * y] }),
   },
   {
+    printed: (a, b) => String.raw`The same bunch of ${a} and ${b} was priced at two shops\. At the first shop, ${a} cost ${price} each and ${b} cost ${price} each, for ${price} in all\. At the second shop, ${a} cost ${price} each and ${b} cost ${price} each, for ${price} in all\. How many ${a} and how many ${b} are in the bunch\?`,
+    facts: ([p, q, first, r, s, second]) => ({ balances: [(x, y) => p * x + q * y - first, (x, y) => r * x + s * y - second] }),
+  },
+  {
     printed: (a, b) => String.raw`Two orders had the same counts of ${a} and ${b}\. One cost ${price} at ${price} and ${price} each\. The other cost ${price} at ${price} and ${price} each\. Find the counts\.`,
     facts: ([first, p, q, second, r, s]) => ({ balances: [(x, y) => p * x + q * y - first, (x, y) => r * x + s * y - second] }),
   },
@@ -139,7 +143,7 @@ function counted(prompt: string, a: string, b: string): Facts | null {
 }
 
 export function readPrintedTwoQuantities(prompt: string, rows: readonly string[]): Readback | null {
-  if (prompt.length > 240 || rows.length !== 2) return null;
+  if (prompt.length > 340 || rows.length !== 2) return null;
   const [left, right] = rows.map(row => row.length <= 25 ? captions.exec(row) : null);
   if (!left || !right || left[1] === right[1] || left[2] !== right[2]) return null;
   const a = left[1].toLowerCase(), b = right[1].toLowerCase();

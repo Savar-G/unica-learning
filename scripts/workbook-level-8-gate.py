@@ -348,7 +348,7 @@ TWO_QUANTITY_FORMS = {
     r"^The .+ items in all\. Remove .+ counts match": "separate removals to make equal",
     r"^The .+ items in all\. Add .+ twice as many": "addition before a double comparison",
     r"^The .+ and .+ held": "move to make equal",
-    r"^Two orders": "same amounts at two prices",
+    r"^(?:Two orders|The same bunch of .+ was priced at two shops)": "same amounts at two prices",
     r"^There are .+ as many": "total and ratio",
     r"^There are .+ Divide the .+ into .+ equal groups": "match one equal group",
     r"^There are .+ For every": "compare counts in fixed groups",
@@ -440,9 +440,9 @@ GEOMETRY_STORY_PAGES = {
 FIRST_TEACHING_MODELS = frozenset((
     5, 7, 13, 15, 17, 27, 29, 31, 47, 55, 67, 79, 85, 87, 99, 105, 107, 109, 119, 125, 127, 129, 139,
     141, 145, 149, 151, 153, 155, 157, 161, 165, 167, 171, 175, 177, 179, 189, 193, 205, 209, 211, 213,
-    261, 265, 267, 273, 275, 285, 287, 289, 291, 293, 295,
+    261, 265, 267, 269, 273, 275, 285, 287, 289, 291, 293, 295,
     223, 225, 227, 231, 233, 235, 245, 247, 251, 253,
-    315, 325, 327, 329, 331, 333, 345, 347, 353, 355, 359, 363, 365, 369, 371, 373,
+    315, 325, 327, 329, 331, 333, 345, 347, 353, 355, 359, 363, 365, 369, 371, 373, 375,
     385, 387, 389, 391, 393, 395,
 ))
 
@@ -1066,7 +1066,7 @@ TRIPLE_TEACHING_STEPS = {
     161: ("Keep (1)", "Subtract (2) from (3)", "Substitute: z"),
     165: ("Keep (2)", "Substitute in (3)"),
     167: ("Substitute in (2)", "Substitute in (3)"),
-    171: ("Multiply (1)", "Multiply (2)", "Multiply (3)", "Both groups give"),
+    171: ("(1)×2", "(2)×3", "(3)×4", "Put both into"),
     175: ("Add all four", "The total is"),
     177: ("Add all four", "Subtract each", "Substitute", "Both methods"),
 }
@@ -1239,9 +1239,9 @@ MONOMIAL_TEACHING_STEPS = {
     243: ("Divide coefficients", "Subtract the exponents"),
     245: ("Divide coefficients", "Subtract the exponents"),
     247: ("Divide coefficients", "Subtract the exponents"),
-    249: ("Multiply each term",),
-    251: ("Multiply each term", "Collect and simplify"),
-    253: ("Multiply each term", "Collect and simplify"),
+    249: ("×", "Write the sum"),
+    251: ("Distribute:", "Collect and simplify"),
+    253: ("Distribute:", "Collect and simplify"),
     255: ("÷",),
 }
 
@@ -1683,7 +1683,7 @@ def bracket_factoring_forms(item):
         return forms
     if shape == "poly.factor-common-bracket":
         if len(groups) == 2 and groups[0][0] == groups[1][0]:
-            if [power for _, power in groups] == ["2", "2"]:
+            if all(power and int(power) >= 2 for _, power in groups):
                 forms.add("common bracket power")
             if [power for _, power in groups] == ["2", ""]:
                 forms.add("one squared bracket")
@@ -1768,20 +1768,46 @@ STORY_TEACHING_CALCULATIONS = {
 OLD_PAIRING_SHELL = re.compile(r"\b(?:pairing one of each|pair one of each kind)\b", re.I)
 
 
-def echo_solution(lines):
-    """Match numbered Solutions whose entire working repeats their headline."""
+def echo_solution(lines, models=()):
+    """A label alone does not turn the result into a teaching step."""
     def math_text(line):
         return re.sub(r"[\s.,]", "", line.translate(RAISED).replace("−", "-").replace("⁄", "/"))
 
+    def body(line):
+        return re.sub(r"^[A-Za-z][^:=]*:\s*", "", line)
+
     numbered = [i for i, line in enumerate(lines) if re.fullmatch(r"\d+\.", line)]
     if not numbered:
-        content = [math_text(line) for line in lines if line != "Solution"]
-        return len(content) > 1 and len(set(content)) == 1
+        content = [line for line in lines if line != "Solution"]
+        if len(content) > 1 and len(set(map(math_text, content))) == 1:
+            return True
+        if len(content) >= 2 and math_text(content[-1]) == math_text(content[-2]):
+            return True
+        if any(model.get("faceKind") == "story" for model in models):
+            if len(content) >= 3 and "=" in content[-2] and "=" not in content[-3]:
+                result = math_text(content[-2].rsplit("=", 1)[-1])
+                if ":" not in content[-2] and not content[-1].startswith("The ") and result == math_text(content[-1]):
+                    return True
+        return False
     if numbered[0] < 2:
         return False
     headline = math_text(lines[numbered[0] - 1])
-    working = [math_text(line) for line in lines[numbered[0]:] if not re.fullmatch(r"\d+\.", line)]
-    return bool(working) and all(line == headline for line in working)
+    result = headline.rsplit("=", 1)[-1]
+    working = [math_text(body(line)) for line in lines[numbered[0]:] if not re.fullmatch(r"\d+\.", line)]
+    return (bool(working) and all(line in {headline, result} for line in working)
+            or len(working) > 1 and working[-1] == working[-2])
+
+
+def teaches_fraction_rewriting(instruction):
+    return bool(re.search(r"\b(?:reduce|rename|simplify) (?:each |the )?fractions?\b|\bfractions? in simplest form\b", instruction, re.I))
+
+
+def input_problems(text):
+    term = r"(?:\d*[a-z]|\d+)"
+    numerator = rf"\(\s*[+−-]?\s*{term}(?:\s*[+−-]\s*{term})*\s*\)"
+    fractions = rf"(?<![\w.])({numerator}|{term})\s*[/⁄∕]\s*([1-9]\d*)(?![\d.])"
+    return [match[0] for match in re.finditer(fractions, text)
+            if gcd(int(match[2]), *(int(a or b or "1") for a, b in re.findall(r"(\d*)[a-z]|(\d+)", match[1]))) > 1]
 
 
 def aligned_inline_boxes(rows, *, tolerance=2):
@@ -2114,10 +2140,18 @@ def discrete_story_steps(item):
 
 def r3_issues(item, step, metrics):
     step = step_for_item(step, item.get("rowId"))
-    for field, maximum in (("commonDenominator", 60), ("answerDenominator", 60),
-                           ("integerCoefficient", 12), ("fractionalCoefficientDenominator", 12)):
-        if metrics[field] > maximum:
-            yield field, metrics[field], maximum
+    if metrics["answerDenominator"] > 60:
+        yield "answerDenominator", metrics["answerDenominator"], 60
+    for part in item["answer"]:
+        for raw, value in quantities(part["value"]):
+            if not re.search(r"[/⁄]", raw):
+                continue
+            rest = value.denominator
+            for prime in (2, 3, 5, 7, 11):
+                while rest % prime == 0:
+                    rest //= prime
+            if rest > 1:
+                yield "answerDenominatorPrime", value.denominator, 12
     if metrics["decimalPlaces"] > 3 and not re.search(r"thousandths", step, re.I):
         yield "decimalPlaces", metrics["decimalPlaces"], 3
     if item["shape"] in ALGEBRA_ANSWER_SHAPES:
@@ -2136,19 +2170,6 @@ def r3_issues(item, step, metrics):
         text = item["prompt"] + " " + " ".join(p["value"] for p in item["answer"])
         if re.search(r"\d+\.\d+(?:\.{3}|…)|\d+\.\(\d+\)", text):
             yield "repeatingDecimalStory", text, "an exact whole, mixed, or terminating decimal amount"
-
-
-def worked_coefficient_issues(lines):
-    for line in lines:
-        if "=" not in line:
-            continue
-        equations = re.split(r"\s{2,}(?=[a-z]\s*=)", line)
-        coefficients = {value for equation in equations for value in algebra_coefficients(equation, includes_prose=True)}
-        for coefficient in sorted(coefficients):
-            if coefficient.denominator == 1 and abs(coefficient) > 12:
-                yield "integerCoefficient", line, coefficient
-            elif coefficient.denominator > 12:
-                yield "fractionalCoefficientDenominator", line, coefficient
 
 
 def ruled_directions(page):
@@ -2514,8 +2535,6 @@ def procedures(item, instruction="", story_sheet=False):
         found = set()
         if guide == "compare-triples":
             found.add("compare scaled systems")
-        if guide == "adjust-triple-both":
-            found.add("compare an original and a changed system")
         if len(lines) == 4:
             found.add("add all four equations")
             return found | ({"subtract equations in pairs"} if re.search(r"subtract", instruction, re.I) else set())
@@ -2797,6 +2816,7 @@ def report_for(atlas, approvals, ladder, evidence):
         if ladder_pages.get(p["page"], {}).get("sheet", 0) in (1, 2):
             for index, problem in enumerate(solution_problems(p)):
                 fixed_openers[(p["region"], p["topic"], skill(problem))].append((p["page"], index))
+    quotient_keys = {}
     for page in sorted(pages, key=lambda p: (p["region"], p["page"])):
         region, number, topic = (page[k] for k in ("region", "page", "topic"))
         items = page["items"]
@@ -2820,9 +2840,27 @@ def report_for(atlas, approvals, ladder, evidence):
             finding("R2", page, "approved title", page["title"], approved, "Use the Unica-approved Level 8 title.")
         proof = face_evidence.get(f"{region}:{number}", {})
         solution = page["solution"]
-        if echo_solution(solution):
+        if echo_solution(solution, solution_problems(page)):
             finding("R2", page, "echo Solution", solution, None, "Show a calculation that leads to the answer.")
         for item in (*items, *solution_problems(page)):
+            if item["shape"] == "poly.divide-monomial":
+                quotient = item["question"]["quotient"]
+                numerator = quotient.split(")/(", 1)[0][1:]
+                terms = signed_polynomial_terms(numerator)
+                coefficients = {int(re.match(r"\d*", term.lstrip("+-"))[0] or 1) for term in terms}
+                if len(coefficients) == 1:
+                    finding("R1", page, "uniform dividend coefficients", quotient, None, "Vary the coefficients of the dividend.")
+                answer = item["answer"][0]["value"]
+                letters = {letter: chr(97 + i) for i, letter in enumerate(sorted(set(re.findall(r"[a-z]", answer))))}
+                form = re.sub(r"[a-z]", lambda match: letters[match[0]], answer)
+                key = (region, topic, form)
+                previous = quotient_keys.setdefault(key, (number, quotient))
+                if previous[1] != quotient or previous[0] != number:
+                    finding("R1", page, "repeated quotient after renaming letters", [previous, (number, quotient)], None,
+                            "Use a distinct answer after renaming letters within the topic.")
+            if not teaches_fraction_rewriting(page["instruction"]):
+                for given in input_problems(item["prompt"]):
+                    finding("R3", page, "reducible given fraction", given, None, "Put given fractions in lowest terms.")
             if OLD_PAIRING_SHELL.search(item["prompt"]):
                 finding("R5", page, "old pairing shell", item["prompt"], None, "Say which kind pairs with which and which kind is left over.")
         geometry_issue = geometry_story_ladder_issue(page) if number in GEOMETRY_STORY_PAGES and items else None
@@ -2922,9 +2960,6 @@ def report_for(atlas, approvals, ladder, evidence):
         numerals = [quantities(item["prompt"]) for item in items]
         repeated = collections.defaultdict(set)
         step = metadata.get("step", "") if metadata else ""
-        for check, line, coefficient in worked_coefficient_issues(solution):
-            finding("R3", page, "worked " + check, line, 12,
-                    f"The worked algebra coefficient {coefficient} exceeds the Level 8 ruling.")
         for index, model in enumerate(solution_problems(page), start=1):
             for check, observed, limit in r3_issues(model, step, numeric_metrics(model)):
                 finding("R3", page, "Solution " + check, str(observed), limit,

@@ -1,3 +1,4 @@
+import { supportsLongWorkedInstruction, workedInstructionLines } from "./page-frame";
 import { storyPairCaption, storyPairTokens } from "./story-pair-working";
 import { systemDrawing } from "./system-working";
 import { fixedMathWidth, worksheetMathText } from "./worksheet-math-ink";
@@ -396,11 +397,12 @@ function buildPage({ sheet, levelName, attempt, qr, items, startsDay = false, pr
   const instructionRect = title.extra > 0
     ? { ...frame.instruction, y: frame.instruction.y + title.extra, h: PRINT_RULES.frame.instruction.h }
     : frame.instruction;
-  const directions = mixedBack ? mixedDivisionInstruction(instruction, instructionRect)
+  const longWorked = supportsLongWorkedInstruction(template.id, printSymbols) && instruction.length > PRINT_RULES.maxInstructionCharacters;
+  const directions = longWorked ? workedInstructionLines(instructionRect, instruction) : mixedBack ? mixedDivisionInstruction(instruction, instructionRect)
     : divisionReview ? divisionReviewInstruction(instructionRect, instruction) : [{ rect: instructionRect, text: instruction }];
-  const directionBox = mixedBack ? { ...instructionRect, h: Math.max(...directions.map(({ rect }) => rect.y + rect.h)) - instructionRect.y } : instructionRect;
+  const directionBox = mixedBack || longWorked ? { ...instructionRect, h: Math.max(...directions.map(({ rect }) => rect.y + rect.h)) - instructionRect.y } : instructionRect;
   const fixed = example && !authoredExample ? fixedWorkedExample(sheet, side) : null;
-  if (sheet[side].exampleRow && !fixed) return fail("example", "the fixed Solution does not fit the panel");
+  if ((sheet[side].exampleRow || sheet[side].fixedExample) && !fixed && !authoredExample) return fail("example", "the fixed Solution does not fit the panel");
   const worked = example && !authoredExample ? fixed ?? workedExample(sheet, side, onSide) : null;
   const carries = example ? carryInk(worked, places.slice(0, onSide.length)) : [];
   return ownCopy<PageModel>({

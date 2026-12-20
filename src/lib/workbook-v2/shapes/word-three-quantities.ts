@@ -1,7 +1,7 @@
 import { answerLine, type Answer, type FieldsFace } from "../contract";
 import { describeMixtureTotal, MIXTURE_TOTAL_FORMS, recoverMixtureTotal, type MixtureTotalForm } from "./mixture-story";
 import { fieldForms } from "./field-forms";
-import { linearSystem } from "./linear-system";
+import { threeEquationElimination } from "./linear-system-lessons";
 import { isRecord, type Shape } from "./shape";
 import { smallSpace } from "./small-space";
 
@@ -126,10 +126,18 @@ function storySteps(question: Story, worked: boolean) {
     const terms = amounts.flatMap((amount, i) => amount ? [`${amount === 1 ? "" : amount}${"xyz"[i]}`] : []);
     return `${terms.join(" + ")} = ${weight}`;
   });
-  const solution = worked
-    ? linearSystem.steps({ equations: equations.map(line => line.replaceAll(" ", "")) }).slice(0, 2).map(step => step.text).join(". ")
-    : parts.parts.map(({ value }, i) => `${"xyz"[i]} = ${value}`).join(", ");
-  return [...equations, solution, answerLine(parts)].map(text => ({ text, marks: [] }));
+  if (!worked) {
+    const solution = parts.parts.map(({ value }, i) => `${"xyz"[i]} = ${value}`).join(", ");
+    return [...equations, solution, answerLine(parts)].map(text => ({ text, marks: [] }));
+  }
+  const [first, second, third] = question.items.map(item => item.replace(/s$/, ""));
+  const [x, y, z] = parts.parts.map(({ value }) => value);
+  return [
+    `Let x, y and z be the weights in grams of one ${first}, one ${second} and one ${third}.`,
+    equations.map((line, i) => `(${i + 1}) ${line}`).join("; "),
+    ...threeEquationElimination(question.trials.map(({ amounts, weight }) => [...amounts, weight])),
+    `The weights are ${x} g, ${y} g and ${z} g, respectively.`,
+  ].map(text => ({ text, marks: [] }));
 }
 
 export const wordThreeQuantities: Shape<Limits, Story> = {

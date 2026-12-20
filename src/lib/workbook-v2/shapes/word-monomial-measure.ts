@@ -115,4 +115,14 @@ export const wordMonomialMeasure: Shape<Limits, Figure> = {
       : `${figure.length}x × ${figure.width}x${figure.height ? ` × ${figure.height}x` : ""}`;
     return [{ text: `${expression} = ${wanted}`, marks: [] }, { text: wanted, marks: [] }];
   },
+  workedSteps(figure) {
+    const wanted = answer(figure).parts[0].value;
+    const expression = "edge" in figure
+      ? `${figure.edge}x × ${figure.edge}x × ${figure.edge}x`
+      : "side" in figure ? `${figure.side}x × ${figure.side}x`
+      : `${figure.length}x × ${figure.width}x${figure.height ? ` × ${figure.height}x` : ""}`;
+    const volume = "edge" in figure || "height" in figure;
+    return [{ text: `Multiply the dimensions: ${expression}`, marks: [] },
+      { text: `The ${volume ? "volume" : "area"} is ${wanted} ${volume ? "cubic" : "square"} centimetres.`, marks: [] }];
+  },
 };

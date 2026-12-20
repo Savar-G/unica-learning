@@ -85,6 +85,13 @@ export const wordExpression: Shape<Limits, Question> = {
   answer,
   face,
   solveAgain,
+  workedSteps(question) {
+    const [a, b] = question.changes;
+    const value = answer(question).parts[0].value;
+    const work = [`The blue box holds x${signed(a)} cards.`];
+    if (b !== undefined) work.push(`Apply the second change: (x${signed(a)})${signed(b)}.`);
+    return [...work, `The ${b === undefined ? "blue" : "green"} box holds ${value} cards.`].map(text => ({ text, marks: [] }));
+  },
   steps(question) {
     const expression = "x" + question.changes.map(delta => delta < 0 ? ` - ${-delta}` : ` + ${delta}`).join("");
     const value = answer(question).parts[0].value;

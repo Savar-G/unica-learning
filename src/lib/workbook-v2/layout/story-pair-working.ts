@@ -17,6 +17,7 @@ const hasExample = (id: string) => id === STORY_PAIR_EXAMPLE || id === STORY_TRI
 export const storyExampleBox = (side: Side, id: string) => {
   if (!hasExample(id)) return undefined;
   const box = exampleBox(side);
+  if (id === STORY_TRIPLE_EXAMPLE) return { ...box, h: box.h + 65 };
   return id === STORY_PAIR_EXAMPLE || id === FRACTION_STORY_PAIR_EXAMPLE ? { ...box, h: box.h + 39 } : box;
 };
 const compactRows = (id: string) => id === STORY_PAIR_REVIEW || id === FRACTION_STORY_PAIRS;
@@ -39,9 +40,14 @@ export function storyPairCaption(label: Rect, text: string): Extract<Ink, { kind
   return { kind: "text", rect: { ...label, w }, role, text, align: "right" };
 }
 
-export function storyPairPlace(slot: Rect, template = WORKED_STORY_PAIRS): FieldsPlace {
+export const TWO_SHOP_PROMPT_MAX = 340;
+export function hasTwoShopPrompt(template: string, prompt: string): boolean {
+  return template === WORKED_STORY_PAIRS && /^The same bunch of .+ was priced at two shops\./.test(prompt);
+}
+
+export function storyPairPlace(slot: Rect, template = WORKED_STORY_PAIRS, story = ""): FieldsPlace {
   const guide = isFactoringGuide(template);
-  const flowHeight = guide ? 38 : compactRows(template) ? REVIEW_FLOW_HEIGHT : FLOW_HEIGHT;
+  const flowHeight = guide ? 38 : compactRows(template) ? REVIEW_FLOW_HEIGHT : hasTwoShopPrompt(template, story) ? 103 : FLOW_HEIGHT;
   const captionHeight = guide ? TYPE_ROLES[PRINTED_ROLES.fieldsLabel].lineHeight : CAPTION_HEIGHT;
   const boxWidth = answerCharacters(template) * PRINT_RULES.answer.perCharacter + PRINT_RULES.answer.extra;
   const { x, y, w, h } = slot;

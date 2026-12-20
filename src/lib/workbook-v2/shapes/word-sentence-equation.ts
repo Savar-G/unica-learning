@@ -99,6 +99,20 @@ export const wordSentenceEquation: Shape<Limits, Question> = {
   answer,
   face,
   solveAgain,
+  workedSteps(question) {
+    const form = parse(question.sentence)!;
+    if ("symbolic" in form) return literalEquation.steps({ equation: form.symbolic });
+    const { left: [a, b], right: [c, d] } = form;
+    const value = answer(question).parts[0].value;
+    return [
+      "Let x be the number.",
+      `${side(form.left)} = ${side(form.right)}`,
+      ...(c ? [`Subtract ${c}x from both sides: ${side([a - c, b])} = ${d}.`] : []),
+      `${b < 0 ? "Add" : "Subtract"} ${Math.abs(b)} ${b < 0 ? "to" : "from"} both sides: ${a - c}x = ${d - b}.`,
+      `Divide both sides by ${a - c}: x = ${value}.`,
+      `The number is ${value}.`,
+    ].map(text => ({ text, marks: [] }));
+  },
   steps(question) {
     const form = parse(question.sentence)!;
     if ("symbolic" in form) return literalEquation.steps({ equation: form.symbolic });

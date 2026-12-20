@@ -105,7 +105,13 @@ export function collectWorking(expression: string): string[] {
     const calculation = parts.map((part, i) => i && !part.startsWith("-") ? "+" + part : part).join("");
     return `${variable ? `${variable} terms` : "constants"}: ${calculation} = ${numeric(sum)}.`;
   });
+  const scaledFractions = /^(\d+)\(\(([^()]+)\)\/(\d+)([+-])\(([^()]+)\)\/(\d+)\)$/.exec(expression.replace(/\s/g, ""));
+  const scale = scaledFractions ? Number(scaledFractions[1]) : 0;
+  const multiply = scaledFractions && scale % Number(scaledFractions[3]) === 0 && scale % Number(scaledFractions[6]) === 0
+    ? [`Multiply each fraction by ${scale}: ${scale / Number(scaledFractions[3])}(${scaledFractions[2]}) ${scaledFractions[4]} ${scale / Number(scaledFractions[6])}(${scaledFractions[5]})`]
+    : [];
   return [
+    ...multiply,
     ...(expression.includes("(") ? [`Remove parentheses: ${expanded}`] : []),
     ...grouped.map(text => `Add like coefficients, ${text}`),
   ];

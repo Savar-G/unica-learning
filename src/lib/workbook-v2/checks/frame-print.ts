@@ -1,7 +1,7 @@
 import { MIXED_DIVISION_TEMPLATE } from "../contract";
 import { CAPTURE_KINDS, CONTENT_WIDTH, DIVISION_REVIEW, contentLeft, PRINT_RULES, TIME_FIELD, type Face, type Ink, type PageModel, type Rect, type Region } from "../contract";
 import { PRINTED_ROLES as ROLE, TYPE_ROLES, type TypeRoleName } from "../type-roles";
-import { dayTitleSplits, headingTexts, WRAPPED_DAY_TITLE } from "../layout/page-frame";
+import { dayTitleSplits, headingTexts, WRAPPED_DAY_TITLE, supportsLongWorkedInstruction, workedInstructionLines } from "../layout/page-frame";
 import { mixedDivisionInstruction } from "../layout/division-review";
 import { fixedMathWidth, worksheetMathText } from "../layout/worksheet-math-ink";
 import { divisionReviewHeading, divisionReviewInstruction, isDivisionReviewTemplate } from "../layout/division-continuations";
@@ -81,10 +81,11 @@ export function framePrintProblems(page: PageModel): string[] {
   const { extra } = divisionReviewHeading(page.template, timeLog, page.topicTitle, page.instruction);
   const instruction = { x: left, y: INSTRUCTION.top + extra, w: CONTENT_WIDTH, h: INSTRUCTION.h * (divisionReview && extra === 0 ? 2 : 1) };
   const mixed = page.template === MIXED_DIVISION_TEMPLATE;
-  const lines = mixed ? mixedDivisionInstruction(page.instruction, instruction) : divisionReviewInstruction(instruction, page.instruction);
-  const directionBox = mixed ? { ...instruction, h: Math.max(...lines.map(({ rect }) => rect.y + rect.h)) - instruction.y } : instruction;
+  const longWorked = supportsLongWorkedInstruction(page.template, page.printSymbols) && page.instruction.length > PRINT_RULES.maxInstructionCharacters;
+  const lines = longWorked ? workedInstructionLines(instruction, page.instruction) : mixed ? mixedDivisionInstruction(page.instruction, instruction) : divisionReviewInstruction(instruction, page.instruction);
+  const directionBox = mixed || longWorked ? { ...instruction, h: Math.max(...lines.map(({ rect }) => rect.y + rect.h)) - instruction.y } : instruction;
   const instr = textIn("the instruction", directionBox, ROLE.instruction, "left");
-  if (mixed || divisionReview) instr.prints = lines.map(({ rect, text }) => ({ rect, text, style: { role: ROLE.instruction, align: "left" } }));
+  if (mixed || divisionReview || longWorked) instr.prints = lines.map(({ rect, text }) => ({ rect, text, style: { role: ROLE.instruction, align: "left" } }));
   const wanted: [Region | undefined, Wanted | null][] = [
     [heading, heading ? headingWanted(page, heading, left, timeLog) : null],
     [find("instruction"), instr],

@@ -13,6 +13,7 @@ interface Story {
   total: string;
   divisor: string;
   strips?: number;
+  method?: "factor";
 }
 interface Limits { stories: Story[] }
 
@@ -32,13 +33,14 @@ function totalToken(total: string) {
 
 function readStory(raw: unknown): Story | null {
   if (!isRecord(raw)) return null;
-  const { object, total, divisor, strips } = raw;
+  const { object, total, divisor, strips, method } = raw;
   const form = forms.find(value => value === raw.form);
   if (!form || typeof object !== "string" ||
       object.length > 24 || !objectName.test(object) || typeof total !== "string" || !totalExpression.test(total) ||
-      typeof divisor !== "string" || !dimension.test(divisor) || Object.keys(raw).length !== (form === "strip-width" ? 5 : 4) ||
+      typeof divisor !== "string" || !dimension.test(divisor) || Object.keys(raw).length !== (form === "strip-width" ? 5 : 4) + Number(method !== undefined) ||
+      (method !== undefined && (method !== "factor" || form !== "rectangle")) ||
       (form === "strip-width" ? typeof strips !== "number" || !Number.isInteger(strips) || strips < 2 || strips > 9 : strips !== undefined)) return null;
-  const story = { form, object, total, divisor, ...(typeof strips === "number" && { strips }) } satisfies Story;
+  const story = { form, object, total, divisor, ...(typeof strips === "number" && { strips }), ...(method === "factor" && { method }) } satisfies Story;
   const { quotient } = quotientOf(story);
   if (!polynomialQuotient.readLimits({ quotients: [quotient] }).ok) return null;
   if ((form === "sharing" || form === "packing" || form === "strip-width") &&
@@ -118,4 +120,17 @@ export const wordPolynomialQuotient: Shape<Limits, Story> = {
   face,
   solveAgain,
   steps: question => polynomialQuotient.steps(quotientOf(question)),
+  workedSteps(question) {
+    const divided = polynomialQuotient.steps(quotientOf(question));
+    const width = polynomialQuotient.answer(quotientOf(question)).parts[0].value;
+    if (question.method === "factor") {
+      return [`Factor the area: ${question.total} = ${question.divisor}(${width}).`,
+        `The length is ${question.divisor} cm, so the width is ${width} cm.`].map(text => ({ text, marks: [] }));
+    }
+    if (question.form === "rectangle" || question.form === "rectangle-length") {
+      const dimension = question.form === "rectangle" ? "width" : "length";
+      return [...divided.slice(0, -1), { text: `The ${dimension} is ${width} cm.`, marks: [] }];
+    }
+    return divided;
+  },
 };

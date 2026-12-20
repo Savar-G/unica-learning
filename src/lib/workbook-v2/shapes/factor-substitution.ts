@@ -180,12 +180,13 @@ export const factorSubstitution: Shape<Limits, Question> = {
     const offsets = factorOffsets(form)!;
     const group = form.inside.map(({ letter, coefficient }, i) => renderedTerm([letter, coefficient], i === 0)).join("");
     const [a, b] = offsets.map(offset => renderedTerm([form.letter, offset], false));
-    const middle = form.middle && renderedTerm([form.letter, form.middle.coefficient], false);
+    const coefficient = form.middle?.coefficient ?? 0;
+    const middle = coefficient === 0 ? "" : `${coefficient < 0 ? "-" : "+"}${Math.abs(coefficient) === 1 ? "" : Math.abs(coefficient)}u`;
     const last = renderedTerm([form.last.letter, form.last.coefficient], false) + (form.letter ? "^2" : "");
     const value = answerOf(expression)!.parts[0].value;
     return [
-      `Let u = ${group}: u^2${middle || ""}${middle ? "u" : ""}${last}.`,
-      `Factor in u: (u${a})(u${b}).`,
+      `Let u = ${group}: u^2${middle}${last}.`,
+      `Factor in u: ${a === b ? `(u${a})^2` : `(u${a})(u${b})`}.`,
       `Put ${group} back for u: ${value}.`,
       value,
     ].map(text => ({ text, marks: [] }));

@@ -194,6 +194,7 @@ export const factorQuadratic: Shape<Limits, Question> = {
       const right = (Math.abs(first.tail) === 1 && y ? "" : String(Math.abs(first.tail))) + y;
       steps.push(`Difference of squares: (${left})^2 - (${right})^2.`);
     } else if (first.leading === second.leading && first.tail === second.tail) {
+      steps.push(`The last term is ${show(first.tail)} × ${show(first.tail)} = ${c}, and the two cross terms add to ${b}.`);
       steps.push(`The two factors match: ${formatted({ ...form, scalar: 1, common: "" }, [first, second])}.`);
     } else if (a === 1) {
       const [left, right] = [first.tail, second.tail].sort((u, v) => Math.abs(u) - Math.abs(v)).map(show);

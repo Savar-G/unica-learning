@@ -218,7 +218,7 @@ function listedComparison(checked: CheckedSheet, rows: ReadonlyMap<string, Print
   return { needed, findings };
 }
 
-export function repeatFindings({ sheets, items, history, earlierSheetRepeats = [], book }: Pick<BookCheckData, "sheets" | "items" | "history" | "earlierSheetRepeats"> & { book?: BookCheckOptions["book"] }, placeOf: (item: BookItem) => Place, has: RowHas): BookFinding[] {
+export function repeatFindings({ sheets, items, history, earlierSheetRepeats = [], book, snapshot }: Pick<BookCheckData, "sheets" | "items" | "history" | "earlierSheetRepeats"> & { book?: BookCheckOptions["book"]; snapshot?: Pick<BookCheckData["snapshot"], "level"> }, placeOf: (item: BookItem) => Place, has: RowHas): BookFinding[] {
   const found: BookFinding[] = [];
   const tell = finder("source", found);
   const cache = new Map<string, Pool | null>();
@@ -268,7 +268,7 @@ export function repeatFindings({ sheets, items, history, earlierSheetRepeats = [
       if (runs && !runs.some((run) => run.forms === forms)) tell("ordered-run", placeOf(own[0].item), `the row "${own[0].row.id}" is in the order of its table, and it prints no run of the table`);
     }
 
-    if (checked.sheet.front.fixedQuestions) continue;
+    if (checked.sheet.front.fixedQuestions && !snapshot?.level.strictFixedPractice) continue;
     const selection = own?.selection;
     const listedChild = selection === 2 ? history?.childId : undefined;
     const listedPosition = found.length;

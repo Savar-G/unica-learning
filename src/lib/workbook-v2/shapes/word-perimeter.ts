@@ -144,4 +144,8 @@ export const wordPerimeter: Shape<Limits, Perimeter> = {
     const perimeter = answer(question).parts[0].value;
     return [{ text: `${edgesOf(question)} = ${perimeter}`, marks: [] }, { text: perimeter, marks: [] }];
   },
+  workedSteps(question) {
+    const perimeter = answer(question).parts[0].value;
+    return [{ text: `${edgesOf(question)} = ${perimeter}`, marks: [] }, { text: `The perimeter is ${perimeter} cm.`, marks: [] }];
+  },
 };

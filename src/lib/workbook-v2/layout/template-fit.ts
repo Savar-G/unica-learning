@@ -10,7 +10,7 @@ import { placeLinearWork } from "./linear-working";
 import { tokenRole } from "../type-roles";
 import { roleTextWidth } from "./text-width";
 import { placeForFace } from "./fraction-places";
-import { storyPairRowsFit } from "./story-pair-working";
+import { hasTwoShopPrompt, storyPairRowsFit, TWO_SHOP_PROMPT_MAX } from "./story-pair-working";
 import { systemDrawing, systemLines } from "./system-working";
 import { worksheetMathWidth } from "./worksheet-math-ink";
 import { runCells } from "./text-run";
@@ -64,7 +64,9 @@ export function placeProblem(template: PageTemplate, base: ItemPlace, face: Face
     if (!product) return "needs a multiplication question";
   }
   const digits = template.id === STACKED_REWRITE_TEMPLATE && "rewrite" in place ? place.maxNumeratorDigits : undefined;
-  const holds = digits === undefined ? template.holds : { ...template.holds, "characters in an answer": digits };
+  const holds = face.kind === "fields" && hasTwoShopPrompt(template.id, face.prompt)
+    ? { ...template.holds, "characters in the prompt": TWO_SHOP_PROMPT_MAX }
+    : digits === undefined ? template.holds : { ...template.holds, "characters in an answer": digits };
   const problem = needsProblem(template.id, holds, needsOf(face, answer, holds));
   if (problem) return problem;
   if (pairedDivisionTemplate(template.id) && face.kind === "bracket") {

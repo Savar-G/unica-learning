@@ -48,6 +48,7 @@ const movement = new RegExp(String.raw`^The ${label} and ${label} held ${number}
 const removals = new RegExp(String.raw`^The ${label} and ${label} held ${number} items in all\. Remove ${number} from the \1 and ${number} from the \2\. The counts match\. Find the original counts\.$`);
 const doubling = new RegExp(String.raw`^The ${label} and ${label} held ${number} items in all\. Add ${number} to the \1 and it holds twice as many as the \2\. Find the original counts\.$`);
 const money = String.raw`\$([1-9]\d{0,2}\.\d\d)`;
+const shopPricing = new RegExp(String.raw`^The same bunch of ${label} and ${label} was priced at two shops\. At the first shop, \1 cost ${money} each and \2 cost ${money} each, for ${money} in all\. At the second shop, \1 cost ${money} each and \2 cost ${money} each, for ${money} in all\. How many \1 and how many \2 are in the bunch\?$`);
 const pricing = new RegExp(String.raw`^Two orders had the same counts of ${label} and ${label}\. One cost ${money} at ${money} and ${money} each\. The other cost ${money} at ${money} and ${money} each\. Find the counts\.$`);
 const simpleRatio = new RegExp(String.raw`^There are ${number} ${label} and ${label} in all\. There are ([1-9])/([2-9]) as many \2 as \3\. Find the counts\.$`);
 const equalGroups = new RegExp(String.raw`^There are ${number} ${label} and ${label} in all\. Divide the \3 into ([2-9]) equal groups\. The number of \2 matches one group\. Find the counts\.$`);
@@ -81,7 +82,8 @@ function relationalStory(prompt: string): Story | null {
       rows: [[1, 1, Number(total)], [1, -2, -Number(added)]],
       writtenRows: [`x + y = ${total}`, `x + ${added} = 2y`] };
   }
-  const prices = pricing.exec(prompt);
+  const shops = shopPricing.exec(prompt);
+  const prices = shops ? [shops[0], shops[1], shops[2], shops[5], shops[3], shops[4], shops[8], shops[6], shops[7]] : pricing.exec(prompt);
   if (prices) {
     const [, first, second, total, a, b, other, c, d] = prices;
     return { names: [first, second], rows: [[cents(a), cents(b), cents(total)], [cents(c), cents(d), cents(other)]],
@@ -113,7 +115,7 @@ function relationalStory(prompt: string): Story | null {
 
 
 function parse(prompt: string): Story | null {
-  if (prompt.length > 240) return null;
+  if (prompt.length > 240 && !shopPricing.test(prompt)) return null;
   const mixed = mixtures.exec(prompt);
   if (mixed) {
     const [, a, first, b, second, total, c, d, other] = mixed;

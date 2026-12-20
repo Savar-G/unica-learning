@@ -6,6 +6,7 @@ import { tailOf } from "../checks/blank";
 import { finder, itemPlaces, pagePlace, placeNamer, withoutPage } from "../checks/findings";
 import { pageCountFindings } from "../checks/layout-check";
 import { checkLevel } from "../checks/level-check";
+import { levelEightPinProblems } from "../checks/level-eight-print";
 import { levelFivePageProblems } from "../checks/level-five-pages";
 import { checkPage } from "../checks/page-rules";
 import { missingUnitTokens, regionalizeItem, regionalizePage, regionalWording, sourceReader } from "../themes/regional-wording";
@@ -25,7 +26,7 @@ import { bookInputHash, LEVEL_5_PAGE_LAYOUT, readBookRequest, REFERENCE_PAGE_ALI
 import { repeatFindings } from "../checks/repeat-rule";
 import { rowMembership } from "../checks/membership";
 import { pinnedItems } from "./pinned-questions";
-import { repeatNotices, sheetItems } from "./items";
+import { excludesFixedSolution, repeatNotices, sheetItems } from "./items";
 
 export { PART_OF_BOOK, wholeBook, type BookCheckOptions } from "../checks/book-checks";
 
@@ -166,6 +167,17 @@ export function planBook(input: BuildInput, shapes: ShapeLibrary = SHAPES, templ
       else {
         const exact = pinnedItems(sheet, s.attempt, side, pins, has);
         if ("problems" in exact) return stop(exact.problems);
+        if (bank.snapshot.level.strictFixedPractice) {
+          const excludes = excludesFixedSolution(sheet, side);
+          const repeated = excludes && exact.items.find(item => excludes(item.face, item.answer));
+          if (repeated) {
+            return stop([`Sheet "${sheet.id}", ${side}: question ${repeated.number} repeats the fixed Solution's question or answer.`]);
+          }
+        }
+        if (bank.snapshot.level.printedPinRules) {
+          const problems = levelEightPinProblems(sheet, side, exact.items);
+          if (problems.length) return stop(problems);
+        }
         items.push(...exact.items);
       }
     }

@@ -289,4 +289,26 @@ export const wordFactoredMeasure: Shape<Limits, Figure> = {
     if (form === "rectangle-width") work.push(`${product} ÷ (${length}) = ${value}`);
     return [...work, value].map(text => ({ text, marks: [] }));
   },
+  workedSteps(figure) {
+    const { expression, length, form } = figure;
+    const product = factored(figure);
+    const value = answer(figure).parts[0].value;
+    const lesson = isBracket(form) ? commonBracket.workedSteps?.({ expression }, { expressions: [expression] }) :
+      form === "substitution-area" ? factorSubstitution.workedSteps?.({ expression }, { expressions: [expression] }) : null;
+    const work = lesson ? lesson.slice(0, -1).map(step => step.text) : [`Factor the area: ${expression} = ${product}`];
+    const shared = /^([1-9]?)\((x\+[1-9])\)\^2([+-])([1-9]?)\(\2\)$/.exec(expression);
+    if (form === "bracket-area" && shared) {
+      const [, first, group, sign, second] = shared;
+      const scalar = Number(first || 1);
+      work.splice(0, work.length,
+        `Take out (${group}): (${group})(${first}(${group}) ${sign} ${second || 1}).`,
+        `Simplify the second factor: ${scalar === 1 ? "" : scalar}x + ${scalar * Number(group.slice(2))} ${sign} ${second || 1} = ${/\(([^()]+)\)$/.exec(product)?.[1] ?? product}.`);
+    }
+    if (form === "square-side") work.push(`(${value}) × (${value}) = ${product}`);
+    if (form === "rectangle-width") work.push(`${product} ÷ (${length}) = ${value}`);
+    const ending = form === "square-side" || form === "rectangle-width" ? `The side length is ${value} cm.` :
+      form === "bracket-volume" ? `The volume is ${value} cubic centimetres.` :
+        `The area is ${value} square centimetres.`;
+    return [...work, ending].map(text => ({ text, marks: [] }));
+  },
 };

@@ -1,3 +1,4 @@
+import { supportsLongWorkedInstruction, LONG_WORKED_INSTRUCTION_MAX } from "../layout/page-frame";
 import { isWorkedPolynomial, isWorkedLinearEquation, isStoryPairTemplate, WORKING_MIXED, isSystemTemplate, isWorkingMath, FULL_WIDTH_WIDE_ANSWER, isFullWidthMath, FULL_WIDTH_MATH_PROMPT_HEIGHT, MIXED_DIVISION_TEMPLATE, isMixedBookDivision, pairedDivisionTemplate } from "../contract";
 import { compactCaption } from "../layout/example";
 import { storyExampleBox } from "../layout/story-pair-working";
@@ -213,8 +214,9 @@ function checkFrame(page: PageModel, tell: Tell): void {
     const divisionReview = isDivisionReviewTemplate(page.template);
     const mixedBack = page.template === MIXED_DIVISION_TEMPLATE;
     if (mixedBack && (page.side !== "back" || page.rowFit !== "balanced")) tell(`the mixed division template needs a balanced back in ${place}`);
-    if (!mixedBack && !divisionReview && instruction.rect.h > ONE_LINE_HEIGHT) tell(`the instruction must be one line in ${place}`);
-    const max = mixedBack ? MIXED_DIVISION_INSTRUCTION_MAX : divisionReview ? CONTINUATION_LAYOUT.maxInstructionCharacters : PRINT_RULES.maxInstructionCharacters;
+    const longWorked = supportsLongWorkedInstruction(page.template, page.printSymbols);
+    if (!longWorked && !mixedBack && !divisionReview && instruction.rect.h > ONE_LINE_HEIGHT) tell(`the instruction must be one line in ${place}`);
+    const max = longWorked ? LONG_WORKED_INSTRUCTION_MAX : mixedBack ? MIXED_DIVISION_INSTRUCTION_MAX : divisionReview ? CONTINUATION_LAYOUT.maxInstructionCharacters : PRINT_RULES.maxInstructionCharacters;
     if (page.instruction.length > max) tell(`the instruction has ${page.instruction.length} characters and the limit is ${max} in ${place}`);
   }
   if (footer && slots.some((s) => isAcross(s.rect, footer.rect) && footer.rect.y < bottom(s.rect) - EPSILON)) tell("the footer must be below the questions");

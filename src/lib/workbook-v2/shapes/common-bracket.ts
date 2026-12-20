@@ -31,13 +31,13 @@ function readTerm(text: string): Term | null {
   const brackets: Bracket[] = [];
   let position = prefix[0].length;
   while (position < text.length) {
-    const group = /^\(([^()]+)\)(?:\^(2))?/.exec(text.slice(position));
+    const group = /^\(([^()]+)\)(?:\^([23]))?/.exec(text.slice(position));
     const terms = group && linear(group[1]);
     if (!group || !terms) return null;
     brackets.push({ ...terms, power: Number(group[2] ?? 1) });
     position += group[0].length;
   }
-  return brackets.length >= 1 && brackets.reduce((sum, bracket) => sum + bracket.power, 0) <= 2
+  return brackets.length >= 1 && brackets.reduce((sum, bracket) => sum + bracket.power, 0) <= 3
     ? { coefficient, hasX: Boolean(prefix[3]), brackets } : null;
 }
 
@@ -143,7 +143,7 @@ function bracketOf({ slope, constant, power, constantFirst }: Bracket): Notation
     ? [...(constant < 0 ? [signOf(constant)] : []), number, signOf(slope), ...letter]
     : [...(slope < 0 ? [signOf(slope)] : []), ...letter, signOf(constant), number];
   const base: Notation = { kind: "group", body: row(items) };
-  return power === 1 ? base : { kind: "power", base, exponent: num(2) };
+  return power === 1 ? base : { kind: "power", base, exponent: num(power) };
 }
 
 function notation(terms: readonly Term[]): Notation {
@@ -157,7 +157,8 @@ function answerFromPaper(expression: string): Answer | null {
   const terms = readSum(expression);
   const shared = terms && sharedFactors(terms);
   if (!terms || !shared || terms.some(term => !remaining(term, shared))) return null;
-  const copied = expression.replace(/\(([^()]+)\)\^2/g, "($1)×($1)")
+  const copied = expression.replace(/\(([^()]+)\)\^([23])/g, (_, base: string, power: string) =>
+    Array.from({ length: Number(power) }, () => `(${base})`).join("×"))
     .replace(/([0-9x)])(?=[x(])/g, "$1×");
   const points = [0, 1, -1, 2, -2, 3, -3].flatMap(x => {
     const divisor = x ** shared.xPower * (shared.first.slope * x + shared.first.constant) ** shared.firstPower;
@@ -215,14 +216,26 @@ export const commonBracket: Shape<Limits, Question> = {
   workedSteps({ expression }) {
     const terms = readSum(expression)!;
     const shared = sharedFactors(terms)!;
-    const first = written({ ...shared, outer: 1, remainder: null });
-    const [a, b] = terms.map(term => remaining(term, shared)!);
+    const remainders = terms.map(term => remaining(term, shared)!);
+    const common = shared.firstPower > 1 ? remainders.reduce((value, term) =>
+      greatestCommonDivisor(greatestCommonDivisor(value, term.slope), term.constant), 0) : 1;
+    const first = written({ ...shared, outer: common, remainder: null });
+    const [a, b] = remainders.map(term => scaleBy(term, 1 / common));
     const remainder = ({ slope, constant }: Linear) => slope ? xTerm(slope) + (constant ? signed(constant) : "") : String(constant);
     const reversed = terms.flatMap(term => term.brackets).find(bracket => signedCommon(bracket) < 0);
     const sign = reversed ? [`Reverse the subtraction: ${remainder(reversed)} = -(${remainder(scaleBy(reversed, -1))}).`] : [];
     const value = factored(expression)!.parts[0].value;
-    return [...sign, `Take out ${first}: ${first}((${remainder(a)}) + (${remainder(b)})).`,
-      `Collect and factor what remains: ${value}.`, value].map(text => ({ text, marks: [] }));
+    const left = a.slope && a.constant ? `(${remainder(a)})` : remainder(a);
+    const right = b.slope && b.constant ? ` + (${remainder(b)})` :
+      b.slope < 0 || b.constant < 0 ? ` - ${remainder(scaleBy(b, -1))}` : ` + ${remainder(b)}`;
+    const extracted = `${first}(${left}${right})`;
+    const steps = [`Take out ${first}: ${extracted}.`];
+    if (extracted.replaceAll(" ", "") === value) {
+      steps.unshift(`Divide the terms by ${first} to get ${remainder(a)} and ${remainder(b)}.`);
+    } else {
+      steps.push(`Collect and factor what remains: ${value}.`);
+    }
+    return [...sign, ...steps, value].map(text => ({ text, marks: [] }));
   },
   steps({ expression }) {
     const value = factored(expression)!.parts[0].value;

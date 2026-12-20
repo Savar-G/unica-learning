@@ -80,7 +80,7 @@ function promptOf({ form, object, sides: [a, b, c], presentation }: Figure): str
     }
     case "shorter-side": {
       const [constant, linear] = coefficients(a);
-      return `A square ${object} with side ${binomialSide(constant + 1, linear)} cm is trimmed to a square 1 cm shorter on each side. Use the square formula to expand the new area in square centimetres.`;
+      return `A square ${object} has side ${binomialSide(constant + 1, linear)} cm. It is trimmed to a smaller square whose side length is 1 cm less. Use the square formula to expand the new area in square centimetres.`;
     }
     case "split-side": return `The side of a square ${object} is marked into lengths x cm and ${coefficients(a)[0]} cm. Use the square formula to expand its area in square centimetres.`;
   }
@@ -118,7 +118,7 @@ function readPrintedFigure(row: string): Figure | null {
     const [constant, linear] = coefficients(strip);
     return readFigure({ object, form: "rectangle", sides: [length, binomialSide(2 * constant, 2 * linear)], presentation: "joined-strips" });
   }
-  const shorter = new RegExp(String.raw`^A square ${noun} with side ${dimension} cm is trimmed to a square 1 cm shorter on each side\. Use the square formula to expand the new area in square centimetres\.□$`).exec(row);
+  const shorter = new RegExp(String.raw`^A square ${noun} has side ${dimension} cm\. It is trimmed to a smaller square whose side length is 1 cm less\. Use the square formula to expand the new area in square centimetres\.□$`).exec(row);
   if (shorter) {
     const [, object, before] = shorter;
     const [constant, linear] = coefficients(before);
@@ -202,5 +202,15 @@ export const wordPolynomialMeasure: Shape<Limits, Figure> = {
       question.form === "difference" ? `(${a})^2-(${b})^2` : question.sides.map(side => `(${side})`).join("");
     const value = answer(question).parts[0].value;
     return [{ text: `${expression} = ${value}`, marks: [] }, { text: value, marks: [] }];
+  },
+  workedSteps(question) {
+    const [a, b] = question.sides;
+    const expression = question.form === "square" ? `(${a})^2` :
+      question.form === "difference" ? `(${a})^2-(${b})^2` : question.sides.map(side => `(${side})`).join("");
+    const value = answer(question).parts[0].value;
+    const measure = question.form === "box" ? "volume" : "area";
+    const unit = question.form === "box" ? "cubic centimetres" : "square centimetres";
+    return [{ text: `Use the ${measure} formula: ${expression}`, marks: [] },
+      { text: `The ${measure} is ${value} ${unit}.`, marks: [] }];
   },
 };

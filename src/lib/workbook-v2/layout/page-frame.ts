@@ -1,4 +1,5 @@
-import { CONTENT_WIDTH, contentLeft, PRINT_RULES, SCAN_LAYOUT_VERSION, SCAN_LAYOUTS, TIME_FIELD, type Rect, type Side } from "../contract";
+import { roleTextWidth } from "./text-width";
+import { POLYNOMIAL_EXAMPLE_FOUR, SYSTEM_EXAMPLE, CONTENT_WIDTH, contentLeft, PRINT_RULES, SCAN_LAYOUT_VERSION, SCAN_LAYOUTS, TIME_FIELD, type Rect, type Side } from "../contract";
 import { PRINTED_ROLES, TYPE_ROLES } from "../type-roles";
 import type { PageFrame } from "./template-types";
 import { roleAdvanceWidth } from "./text-width";
@@ -65,4 +66,27 @@ export function bestDayTitleSplit(title: string, room: number, width = titleWidt
 
 export function dayTitleLines(title: string, room: number): readonly [string, string] | null {
   return titleWidth(title) > room * (1 + TITLE_ESTIMATE_BAND) ? bestDayTitleSplit(title, room) : null;
+}
+
+export const LONG_WORKED_INSTRUCTION_MAX = 110;
+
+export function supportsLongWorkedInstruction(template: string, printSymbols?: boolean) {
+  return printSymbols === true && (template === SYSTEM_EXAMPLE || template === POLYNOMIAL_EXAMPLE_FOUR);
+}
+
+export function workedInstructionLines(rect: Rect, instruction: string): { rect: Rect; text: string }[] {
+  const words = instruction.split(" ");
+  const lines: string[] = [];
+  let line = "";
+  for (const word of words) {
+    const joined = line ? `${line} ${word}` : word;
+    if (line && roleTextWidth(joined, PRINTED_ROLES.instruction) > rect.w) {
+      lines.push(line);
+      line = word;
+    } else {
+      line = joined;
+    }
+  }
+  if (line) lines.push(line);
+  return lines.map((text, i) => ({ rect: { ...rect, y: rect.y + i * 14, h: 14 }, text }));
 }

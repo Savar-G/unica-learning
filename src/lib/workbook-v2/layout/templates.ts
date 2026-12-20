@@ -1,5 +1,5 @@
 import { systemPlaces, systemTemplate } from "./system-working";
-import { storyPairPlaces, storyPairTemplate } from "./story-pair-working";
+import { hasTwoShopPrompt, storyPairPlace, storyPairPlaces, storyPairTemplate } from "./story-pair-working";
 import { WORKED_POLYNOMIALS, POLYNOMIAL_EXAMPLE, POLYNOMIAL_EXAMPLE_FOUR, LINEAR_EQUATION_EXAMPLE, FACTORING_GUIDE_TEMPLATE, FACTORING_GUIDE_EXAMPLE, ALGEBRA_BRACKETS_TEMPLATE, ALGEBRA_BRACKETS_EXAMPLE, isWorkedPolynomial, isWorkedLinearEquation, STORY_TRIPLE_TEMPLATE, STORY_TRIPLE_EXAMPLE, FRACTION_STORY_PAIR_EXAMPLE, FRACTION_STORY_PAIRS, STORY_PAIR_REVIEW, STORY_PAIR_EXAMPLE, isStoryPairTemplate, WORKING_MIXED, isSystemTemplate, isCompactSystemTemplate, SYSTEM_REVIEW, SYSTEM_EXAMPLE, FOUR_SYSTEM_EXAMPLE, SYSTEM_COMPARISON, PRACTICE_FACTS, CONTENT_WIDTH, contentLeft, EXAMPLE_WORKING_MATH, EXAMPLE_WORKING_STORIES, FULL_WIDTH_MATH, FULL_WIDTH_WIDE_ANSWER, isFullWidthMath, isWorkingMath, PRINT_RULES, type Face, type Rect, type Side } from "../contract";
 import { GRAPH_SHAPES, LINE_GRAPH_TEMPLATE } from "../line-graph";
 import { linearWorkingTemplate, linearWorkingPlaces } from "./linear-working";
@@ -159,7 +159,11 @@ export function sidePlaces(template: PageTemplate, side: Side, count: number, no
   }) : shaped;
   const placed = fullAdvanceClearance ? aligned.map((place): ItemPlace =>
     "forms" in place ? { ...place, fullAdvanceClearance: true } : place) : aligned;
-  const places = storyPlaces(placed, faces);
+  const places = storyPlaces(placed, faces).map((place, i) => {
+    const face = faces[i];
+    return face?.kind === "fields" && "storyPair" in place && hasTwoShopPrompt(template.id, face.prompt)
+      ? storyPairPlace(place.slot, template.id, face.prompt) : place;
+  });
   const used = places.slice(0, count);
   if (!note || used.length === 0) return { places, note: null };
   const rows = [...new Set(used.map((p) => p.slot.y))].sort((a, b) => a - b);

@@ -84,13 +84,15 @@ const linesOfStep = (step: Step): string[] => step.text.split("\n").map((line) =
 
 type Shown = { step: Step; number: number };
 
-function lineLayout(x: number, shown: readonly Shown[], named: boolean) {
+function lineLayout(x: number, shown: readonly Shown[], named: boolean, compact = false) {
   const space = roleTextWidth(" ", ROLE.exampleStep);
   const leads = shown.map(({ step, number }) => leadOf(step, number, named));
   const words = x + Math.max(E.lines.lead, ...leads.map((lead) => roleTextWidth(lead, ROLE.exampleStepLead) + space));
-  let baseline = E.lines.first - E.lines.pitch;
+  const first = compact ? 72 : E.lines.first;
+  const pitch = compact ? 15 : E.lines.pitch;
+  let baseline = first - pitch;
   const placed = shown.map(({ step }, i) => {
-    baseline += E.lines.pitch;
+    baseline += pitch;
     const lines = linesOfStep(step).map((line, k) => ({ line, baseline: baseline + k * E.lines.wrap }));
     baseline = lines[lines.length - 1]?.baseline ?? baseline;
     return { lead: leads[i], first: lines[0]?.baseline ?? baseline, lines };
@@ -196,7 +198,6 @@ const questionLine = (face: Face, answer: Answer) => questionText(face, answer).
   .replaceAll("−", "-").replaceAll("⁄", "/");
 
 const FIELD_EXAMPLE = { first: 37, pitch: 13, bottom: 9 };
-const NAMED_UNKNOWN = "Let x be ";
 
 function wrapExampleText(value: string, width: number): string[] {
   const rows: string[] = [];
@@ -220,7 +221,7 @@ function fieldExampleInk(box: Rect, face: FieldsFace, answer: Answer, steps: rea
   const first = FIELD_EXAMPLE.first;
   const capacity = Math.floor((box.h - first - FIELD_EXAMPLE.bottom) / FIELD_EXAMPLE.pitch) + 1;
   const prompt = wrapExampleText(face.prompt.replaceAll(";", ", "), width);
-  const completeStory = !face.systemGuide && /^(?:Let x (?:be|count)|Let x and y)/.test(steps[0]?.text ?? "") &&
+  const completeStory = !face.systemGuide && /^(?:Let x (?:be|count)|Let x and y|Let x, y and z)/.test(steps[0]?.text ?? "") &&
     /^(?:There (?:are|were)|The weights|The tens digit|They spend)/.test(steps.at(-1)?.text ?? "");
   const result = wrapExampleText(completeStory ? steps.at(-1)!.text : answer.parts.map(({ value }, i) =>
     `${face.rows[i].label.replace(/=$/, "")} = ${value}`).join(", "), width);
@@ -236,7 +237,8 @@ function fieldExampleInk(box: Rect, face: FieldsFace, answer: Answer, steps: rea
     const combined = working.slice(-2).join(". ");
     if (roleTextWidth(combined, ROLE.exampleStep) <= width) working.splice(-2, 2, combined);
   }
-  const lines = [...prompt, ...firstAndLast(working, room), ...result];
+  if (working.length > room) return null;
+  const lines = [...prompt, ...working, ...result];
   if (lines.some(line => roleTextWidth(line, ROLE.exampleStep) > width)) return null;
   return lines.map((line, i) => text(
     onBaseline(left, box.y + first + i * FIELD_EXAMPLE.pitch, width, FIELD_EXAMPLE.pitch, size(ROLE.exampleStep)),
@@ -257,12 +259,13 @@ function storyExampleInk(box: Rect, face: StoryFace, answer: Answer, steps: read
   const width = box.w - 2 * E.step.left;
   const capacity = Math.floor((box.h - FIELD_EXAMPLE.first - FIELD_EXAMPLE.bottom) / FIELD_EXAMPLE.pitch) + 1;
   const prompt = wrapExampleText(face.tokens.map(tokenText).join(" "), width);
-  const result = wrapExampleText(answerLine(answer), width);
+  const ending = steps.at(-1)?.text;
+  const result = wrapExampleText(ending && /^The .+\.$/.test(ending) ? ending : answerLine(answer), width);
   const working = steps.slice(0, -1).flatMap(step => linesOfStep(step).flatMap(line => wrapExampleText(line, width)));
   const room = capacity - prompt.length - result.length;
   if (room < 1 || working.length === 0) return null;
-  if (working[0].startsWith(NAMED_UNKNOWN) && working.length > room) return null;
-  const lines = [...prompt, ...firstAndLast(working, room), ...result];
+  if (working.length > room) return null;
+  const lines = [...prompt, ...working, ...result];
   if (lines.some(line => roleTextWidth(line, ROLE.exampleStep) > width)) return null;
   return lines.map((line, i) => text(
     onBaseline(left, box.y + FIELD_EXAMPLE.first + i * FIELD_EXAMPLE.pitch, width, FIELD_EXAMPLE.pitch, size(ROLE.exampleStep)),
@@ -275,21 +278,28 @@ function questionFits(box: Rect, { face, answer, steps, compactQuestion }: Worke
   if (face.kind === "fields") return fieldExampleInk(box, face, answer, steps) !== null;
   if (face.kind === "story") return storyExampleInk(box, face, answer, steps) !== null;
   const role = compactQuestion ? ROLE.exampleStep : ROLE.exampleMaths;
-  return roleTextWidth(questionLine(face, answer), role) <= box.w - 2 * E.step.left;
+  const shown = steps.slice(0, -1).map((step, i) => ({ step, number: i + 1 }));
+  const compact = shown.length > MOST_LINES;
+  const { words, placed, last } = lineLayout(box.x + E.step.left, shown, false, compact);
+  const first = placed[0]?.first ?? 0;
+  return roleTextWidth(questionLine(face, answer), role) <= box.w - 2 * E.step.left &&
+    (compact ? last <= box.h - 10 : box.h - 10 - last + first >= E.line.question + 8) &&
+    placed.every(({ lines }) => lines.every(({ line }) => roleTextWidth(line, ROLE.exampleStep) <= wordsRoom(box, words)));
 }
 
 function lineInk(box: Rect, { face, answer, steps, compactQuestion }: Worked): Ink[] {
   const questionRole = compactQuestion ? ROLE.exampleStep : ROLE.exampleMaths;
   const left = box.x + E.step.left;
-  const shown = firstAndLast(steps.slice(0, -1).map((step, i) => ({ step, number: i + 1 })), MOST_LINES);
-  const { words, placed } = lineLayout(left, shown, false);
-  const last = placed.at(-1)?.lines.at(-1)?.baseline ?? 0;
-  const down = Math.min(E.line.first - E.lines.first, box.h - 10 - last);
+  const shown = steps.slice(0, -1).map((step, i) => ({ step, number: i + 1 }));
+  const compact = shown.length > MOST_LINES;
+  const { words, placed, last } = lineLayout(left, shown, false, compact);
+  const lineHeight = compact ? 14 : 16;
+  const down = compact ? 0 : Math.min(E.line.first - E.lines.first, box.h - 10 - last);
   return [
     text(onBaseline(left, box.y + E.line.question, box.w - 2 * E.step.left, DIGIT_H, size(questionRole)), questionLine(face, answer), questionRole, "left"),
     ...placed.flatMap(({ lead, first, lines }) => [
-      text(onBaseline(left, box.y + down + first, words - left, 16, size(ROLE.exampleStepLead)), lead, ROLE.exampleStepLead, "left"),
-      ...lines.map(({ line, baseline }) => text(onBaseline(words, box.y + down + baseline, wordsRoom(box, words), 16, size(ROLE.exampleStep)), line, ROLE.exampleStep, "left")),
+      text(onBaseline(left, box.y + down + first, words - left, lineHeight, size(ROLE.exampleStepLead)), lead, ROLE.exampleStepLead, "left"),
+      ...lines.map(({ line, baseline }) => text(onBaseline(words, box.y + down + baseline, wordsRoom(box, words), lineHeight, size(ROLE.exampleStep)), line, ROLE.exampleStep, "left")),
     ]),
   ];
 }
