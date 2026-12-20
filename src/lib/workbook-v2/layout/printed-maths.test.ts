@@ -38,7 +38,7 @@ it("keeps a printed story amount and unit in one token", () => {
   const [printed] = printedMathPages([{ ...page, printSymbols: true, regions: [question] }]);
   const flow = printed.regions[0].ink[0];
   if (flow.kind !== "flow") throw new Error("Expected story text");
-  expect(flow.tokens.map(tokenText)).toEqual(["They", "travel", "10 km/h", "and", "then", "use", "25 g", "of", "clay."]);
+  expect(flow.tokens.map(tokenText)).toEqual(["They", "travel", "10\u00a0km/h", "and", "then", "use", "25\u00a0g", "of", "clay."]);
   expect(printedMathPages([{ ...page, regions: [question] }])[0].regions[0].ink).toEqual(question.ink);
 });
 
@@ -72,7 +72,7 @@ it("prints true minus signs in symbolic sentences and story flows", () => {
     ? ink.tokens.map(tokenText).join(" ") : ink.kind === "text" ? ink.text : "").join(""));
   expect(joined[0]).toContain("−5");
   expect(joined[0]).toContain(" − 3x");
-  expect(joined[1]).toBe("A cube-shaped box has a change of −5 g.");
+  expect(joined[1]).toBe("A cube-shaped box has a change of −5\u00a0g.");
   expect(joined[2]).toBe("Factor 2x(x+5)−5(x+5).");
   const [worked] = printedMathPages([{ ...pageWith("Subtract: -y-z = -1."), printSymbols: true }]);
   expect(worked.regions[0].ink[0]).toMatchObject({ text: "Subtract: −y−z = −1." });

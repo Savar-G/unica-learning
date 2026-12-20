@@ -72,8 +72,8 @@ it("recovers both journey times from two route distances and the total duration"
   const face = wordTwoSpeeds.face(question);
   if (face.kind !== "fields") throw Error("Expected both duration fields");
   const labels = face.rows.map(row => row.label + "□");
-  expect(face.prompt).toContain("11 km marker and go 25 km farther");
+  expect(face.prompt).toContain("from marker 0 to 25 km past the 11 km marker");
   expect(wordTwoSpeeds.solveAgain([face.prompt, ...labels])?.answer.parts.map(part => part.value)).toEqual(["3", "2"]);
-  expect(wordTwoSpeeds.solveAgain([face.prompt.replace("25 km farther", "0 km farther"), ...labels])).toBeNull();
-  expect(wordTwoSpeeds.solveAgain([face.prompt.replace("25 km farther", "26 km farther"), ...labels])).toBeNull();
+  expect(wordTwoSpeeds.solveAgain([face.prompt.replace("25 km past", "0 km past"), ...labels])).toBeNull();
+  expect(wordTwoSpeeds.solveAgain([face.prompt.replace("25 km past", "26 km past"), ...labels])).toBeNull();
 });

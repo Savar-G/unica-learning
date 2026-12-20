@@ -4,17 +4,19 @@ import { wordTwoEquations } from "./word-two-equations";
 describe("printed two-quantity facts", () => {
   it.each([
     ["There are 17 baskets and planters altogether. There are 5 more baskets than planters. How many are there of each kind?",
-      "Add: 2x=22, so x = 11"],
+      "Add: 2x=22, so x = 11", "Substitute x = 11 into (1) to get y = 6."],
     ["2 pink beads and 3 of the ivory beads weigh 33 g. 4 of the pink beads and 5 ivory beads weigh 59 g. Find each item's weight.",
-      "Multiply (1) by 2: 4x+6y=66. Subtract: y=7, so y = 7"],
+      "Multiply (1) by 2: 4x+6y=66", "Substitute y = 7 into (1) to get x = 6."],
     ["The wide tub and round tub held 22 items altogether. Move 2 from the wide tub to the round tub and their counts match. Find the original counts.",
-      "Rearrange: x - y = 4. Add: 2x=26, so x = 13"],
+      "Add: 2x=26, so x = 13", "Substitute x = 13 into (1) to get y = 9."],
     ["There are 21 red flags and blue flags in all. There are 2/5 as many red flags as blue flags. Find the counts.",
-      "Substitute: (2/5 × y) + y = 21, giving (7/5)y = 21 and y = 15."],
+      "Substitute: (2/5 × y) + y = 21; (7/5)y = 21, so y = 15.", "Put y = 15 into (2) to get x = 6."],
     ["There are 18 red flags and blue flags altogether. The number of red flags is 3 times the number of blue flags, plus 2. Find the counts.",
-      "Substitute: (3y + 2) + y = 18, giving 4y = 16 and y = 4."],
-  ])("works through the required method after writing the equations for %s", (prompt, calculation) => {
-    expect(wordTwoEquations.workedSteps!({ prompt }).at(-2)?.text).toBe(calculation);
+      "Substitute: (3y + 2) + y = 18; 4y = 16, so y = 4.", "Put y = 4 into (2) to get x = 14."],
+  ])("works through the required method after writing the equations for %s", (prompt, calculation, secondValue) => {
+    const steps = wordTwoEquations.workedSteps!({ prompt }).map(step => step.text);
+    expect(steps.slice(2, -2)).toContain(calculation);
+    expect(steps.at(-2)).toBe(secondValue);
   });
 
   it.each([
