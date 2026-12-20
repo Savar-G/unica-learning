@@ -5,6 +5,8 @@ import { notationText, type Notation } from "../notation";
 import { checkPdf } from "../testing/drawn-checks";
 import { fillOf, mathGlyphOf, pagesPdf, pdfFile, pdfPageOf, type FakePage } from "../testing/fake-pdf";
 import { reportedTexts } from "../testing/fake-typesetter";
+import { placeTexts } from "./texts";
+import { checkPdf as checkPlacedPdf } from "./pdf";
 import { divisionBook, exampleSheetBook, exampleSheetInput, factsBook, goodPages } from "../testing/sample";
 import { planBook } from "../build/build-book";
 import carrySnapshot from "../fixtures/snapshot.json";
@@ -81,6 +83,11 @@ describe("the PDF of a book", () => {
   it("checks reused model ink against the report for each individual page", () => {
     const reused = [front, front];
     expect(checkPdf(reused, reportedTexts(reused), pagesPdf(reused))).toEqual([]);
+  });
+
+  it("checks one PDF page using its original position in a batch report", () => {
+    const [, back] = pages;
+    expect(checkPlacedPdf([back], placeTexts(pages, texts), pagesPdf([back]))).toEqual([]);
   });
 
   it("draws flow text piece by piece", () => {

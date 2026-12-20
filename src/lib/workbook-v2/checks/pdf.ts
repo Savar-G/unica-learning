@@ -118,20 +118,39 @@ function pageProblem(page: PageModel, wanted: readonly Wanted[], pdf: PdfPage): 
 const inkName = (ink: PdfInk | undefined): string => (ink?.kind === "line" ? "a line" : name(ink && shownInk(ink)));
 
 function wantedInk(pages: readonly PageModel[], { texts, flows, maths }: PlacedTexts): Wanted[][] {
-  const reported = pages.map(() => new Map<Ink, Wanted[]>());
-  for (const { ink, drawn } of texts) {
-    const marks = reported[drawn.sheet - 1];
-    marks.set(ink, [...(marks.get(ink) ?? []), { kind: "text", drawn, role: ink.displayRole ?? ink.role }]);
+  const included = new Set(pages);
+  const reports = new Map<PageModel, Map<number, Map<Ink, Wanted[]>>>();
+  const put = (page: PageModel, sheet: number, ink: Ink, wanted: Wanted[]) => {
+    if (!included.has(page)) return;
+    const sheets = reports.get(page) ?? new Map<number, Map<Ink, Wanted[]>>();
+    const marks = sheets.get(sheet) ?? new Map<Ink, Wanted[]>();
+    marks.set(ink, [...(marks.get(ink) ?? []), ...wanted]);
+    sheets.set(sheet, marks);
+    reports.set(page, sheets);
+  };
+  for (const { page, ink, drawn } of texts) {
+    put(page, drawn.sheet, ink, [{ kind: "text", drawn, role: ink.displayRole ?? ink.role }]);
   }
-  for (const { ink, pieces } of flows) {
-    if (!pieces.length) continue;
-    reported[pieces[0].drawn.sheet - 1].set(ink, pieces.map(({ token, drawn }): Wanted => {
+  for (const { page, ink, pieces } of flows) {
+    if (!pieces.length || !included.has(page)) continue;
+    put(page, pieces[0].drawn.sheet, ink, pieces.map(({ token, drawn }): Wanted => {
       const notation = token.displayNotation ?? token.notation;
       return notation ? { kind: "math", drawn, notation, role: ink.role, style: TEXT } : { kind: "text", drawn, role: token.displayRole ?? token.role ?? ink.role };
     }));
   }
-  for (const { ink, drawn, sourceInk } of maths) reported[drawn.sheet - 1].set(sourceInk ?? ink, [{ kind: "math", drawn, notation: ink.notation, role: ink.role, style: DISPLAY }]);
-  return pages.map((page, index) => page.regions.flatMap((r) => r.ink).flatMap((ink): Wanted[] => (ink.kind === "fill" ? [{ kind: "fill", rect: ink.rect, grey: pdfGrey(ink.color), radius: ink.radius ?? 0 }] : ink.kind === "outline" ? [{ kind: "outline", rect: ink.rect, grey: pdfGrey(ink.color), width: ink.width, radius: ink.radius ?? 0, dash: ink.dash ?? [] }] : reported[index].get(ink) ?? [])));
+  for (const { page, ink, drawn, sourceInk } of maths) {
+    put(page, drawn.sheet, sourceInk ?? ink, [{ kind: "math", drawn, notation: ink.notation, role: ink.role, style: DISPLAY }]);
+  }
+  const byPage = new Map([...reports].map(([page, sheets]) =>
+    [page, [...sheets].sort(([a], [b]) => a - b).map(([, marks]) => marks)] as const));
+  return pages.map(page => {
+    const marks = byPage.get(page)?.shift();
+    return page.regions.flatMap(r => r.ink).flatMap((ink): Wanted[] => {
+      if (ink.kind === "fill") return [{ kind: "fill", rect: ink.rect, grey: pdfGrey(ink.color), radius: ink.radius ?? 0 }];
+      if (ink.kind === "outline") return [{ kind: "outline", rect: ink.rect, grey: pdfGrey(ink.color), width: ink.width, radius: ink.radius ?? 0, dash: ink.dash ?? [] }];
+      return marks?.get(ink) ?? [];
+    });
+  });
 }
 
 export function checkPdf(pages: readonly PageModel[], placed: PlacedTexts, pdf: Uint8Array): string[] {
