@@ -275,7 +275,7 @@ function checkItem(page: PageModel, item: BookItem, tell: Tell, finalColumn?: nu
   const tripleRewrite = mixedWorking && rewriteTerms(item.face)?.length === 3;
   const compactEquation = isBookMathLine(page.template) || ((mixed || mixedWorking) && item.face.kind === "equation" && !tripleRewrite);
   const pairedDivision = pairedDivisionTemplate(page.template) && item.face.kind === "bracket";
-  const compactStory = page.template.startsWith("book-") || page.template === EXAMPLE_WORKING_STORIES;
+  const compactStory = page.template.startsWith("book-") || page.template === EXAMPLE_WORKING_STORIES || isRationalStoryTemplate(page.template);
   const needsWork = item.face.kind === "column" || item.face.kind === "story" || workLines > 0 || pairedDivision || isFullWidthMath(page.template) || isWorkingMath(page.template) || isWorkedLinearEquation(page.template) || isWorkedPolynomial(page.template) || isStoryPairTemplate(page.template) || isSystemTemplate(page.template) || (mixedWorking && compactEquation);
   const bookGuided = isBookFractionTemplate(page.template);
   const guided = page.template === GUIDED_FRACTION_TEMPLATE;

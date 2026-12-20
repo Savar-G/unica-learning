@@ -1,3 +1,6 @@
+import { collectRadicalExpansionFacts } from "./registrations/root-expand-collect";
+import { parabolaFromVertexFacts } from "./registrations/parabola-from-vertex";
+import { parabolaRestrictedRangeFacts } from "./registrations/parabola-restricted-range";
 import { lineReadEquationFacts } from "./registrations/line-read-equation";
 import { lineReadFeaturesFacts } from "./registrations/line-read-features";
 import { expandRadicalBinomialFacts } from "./registrations/root-expand-binomial";
@@ -359,7 +362,10 @@ export const SHAPE_REGISTRATIONS: readonly ShapeRegistration[] = [
   rootBoundsFacts,
   lineReadEquationFacts,
   lineReadFeaturesFacts,
+  parabolaFromVertexFacts,
+  parabolaRestrictedRangeFacts,
   expandRadicalBinomialFacts,
+  collectRadicalExpansionFacts,
   distributeSurdFacts,
   productStepsFacts,
 ];

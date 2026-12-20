@@ -1,12 +1,22 @@
+import { readBoundedStory, solveBoundedStory, type BoundedStory } from "./bounded-story";
 import { writtenFraction } from "../contract";
 import { isRecord } from "../shapes/shape";
 import { readRationalStory, solveRationalStory, type RationalStory } from "./rational-story";
-import { readExpr as readWholeStory, solve, type Expr } from "./solver";
+import { exprFractions, exprHasSlot, readExpr as readWholeStory, solve, type Expr } from "./solver";
 
 export interface FractionStory { fractionSum: readonly string[] }
 export type FixedStory = FractionStory | RationalStory;
-export type StoryExpr = Expr | FixedStory;
+export type StoryExpr = Expr | FixedStory | BoundedStory;
 export const isFixedStory = (expr: StoryExpr): expr is FixedStory => "fractionSum" in expr || "rational" in expr;
+export function storyExprFractions(expr: Exclude<StoryExpr, FixedStory>): string[] {
+  return "bounded" in expr ? [...exprFractions(expr.bounded.lower.expression), ...exprFractions(expr.bounded.upper.expression)]
+    : exprFractions(expr);
+}
+
+export function storyExprHasSlot(expr: Exclude<StoryExpr, FixedStory>): boolean {
+  return "bounded" in expr ? exprHasSlot(expr.bounded.lower.expression) || exprHasSlot(expr.bounded.upper.expression) : exprHasSlot(expr);
+}
+
 type StorySolution = { ok: true; value: string; lines: string[] } | { ok: false; problem: string };
 
 export function isStoryAddend(text: unknown): text is string {
@@ -18,6 +28,10 @@ export function isStoryAddend(text: unknown): text is string {
 }
 
 export function readStoryExpr(raw: unknown, slots: readonly string[]): { ok: true; expr: StoryExpr } | { ok: false; problem: string } {
+  if (isRecord(raw) && Object.hasOwn(raw, "bounded")) {
+    const expr = readBoundedStory(raw, slots);
+    return expr ? { ok: true, expr } : { ok: false, problem: "a bounded story needs a variable, two endpoints and a response form" };
+  }
   if (isRecord(raw) && Object.hasOwn(raw, "rational")) {
     const expr = slots.length === 0 ? readRationalStory(raw) : null;
     return expr ? { ok: true, expr } : { ok: false, problem: "a fixed rational story needs a formula, ordered exact operands, an answer format and no variable slots" };
@@ -51,6 +65,7 @@ function mixedAt(n: bigint, d: bigint): string {
 }
 
 export function solveStory(expr: StoryExpr, values: Readonly<Record<string, number>>): StorySolution {
+  if ("bounded" in expr) return solveBoundedStory(expr, values);
   if ("rational" in expr) {
     const result = solveRationalStory(expr);
     return result ? { ok: true, ...result } : { ok: false, problem: "the formula must give an exact nonnegative answer in the chosen format" };

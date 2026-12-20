@@ -1,6 +1,7 @@
 import { answerLine, tokenText, type BookItem, type Ink, type Region } from "../contract";
 import { exactDecimal, simplestOf, valueOf, type Exact } from "../shapes/fraction-read";
 import { isRecord } from "../shapes/shape";
+import { readBoundedStory } from "../themes/bounded-story";
 import { rationalExpression, readRationalStory, wholeOperandInCompound, type RationalStory } from "../themes/rational-story";
 
 interface EvalValue { n: bigint; d: bigint; text: string }
@@ -175,12 +176,40 @@ export function storyAnswerProblem(item: BookItem, regions: readonly Region[]): 
   if (flow.tokens.some((t) => t.kind === "word" && /[½¼¾]/.test(tokenText(t)))) return "the text prints a fraction as a word instead of math";
   const lines: string[] = [];
   const formulaFractions: string[] = [];
-  const value = evaluate(solver, new Map(slots.map((s) => [s.name, s.value])), lines, formulaFractions);
-  if (!value || value.d !== BigInt(1) || String(value.n) !== part.value) return `the answer is "${answerLine(item.answer)}" by one computation and "${value && value.d === BigInt(1) ? String(value.n) : "none"}" by another`;
+  const numbers = new Map(slots.map(slot => [slot.name, slot.value]));
+  const bounded = readBoundedStory(solver, [...numbers.keys()]);
+  if (part.quantityFormat !== bounded?.bounded.answer) return "the printed quantity has a different response form from its story";
+  const value = bounded ? boundedValue(bounded.bounded, numbers, lines, formulaFractions) :
+    evaluateWhole(solver, numbers, lines, formulaFractions);
+  if (value === null || value !== part.value) return `the answer is "${answerLine(item.answer)}" by one computation and "${value ?? "none"}" by another`;
   const printedFractions = flow.tokens.flatMap((t) => tokenText(t).match(/[½¼¾]/g) ?? []).sort();
   const wantedFractions = [...formulaFractions].sort();
   if (printedFractions.join(", ") !== wantedFractions.join(", ")) return `the text prints the fractions ${printedFractions.join(", ") || "none"} and the formula has ${wantedFractions.join(", ") || "none"}`;
   return workedProblem(item, lines);
+}
+
+function evaluateWhole(node: unknown, values: ReadonlyMap<string, number>, lines: string[], fractions: string[]): string | null {
+  const result = evaluate(node, values, lines, fractions);
+  return result && result.d === BigInt(1) ? String(result.n) : null;
+}
+
+function boundedValue(
+  { variable, lower, upper, answer }: NonNullable<ReturnType<typeof readBoundedStory>>["bounded"],
+  values: ReadonlyMap<string, number>, lines: string[], fractions: string[],
+): string | null {
+  const first = evaluateWhole(lower.expression, values, lines, fractions);
+  const last = evaluateWhole(upper.expression, values, lines, fractions);
+  if (first === null || last === null) return null;
+  const lo = BigInt(first), hi = BigInt(last);
+  if (answer === "whole-number-set") {
+    if (hi - lo > BigInt(22)) return null;
+    const list: string[] = [];
+    for (let n = lo; n <= hi; n++) if ((lower.inclusive || n > lo) && (upper.inclusive || n < hi)) list.push(String(n));
+    return list.length > 20 ? null : list.length === 0 ? "none" : list.join(", ");
+  }
+  if (lo > hi || (lo === hi && !(lower.inclusive && upper.inclusive))) return "empty set";
+  if (lo === hi) return `${variable}=${lo}`;
+  return `${lo}${lower.inclusive ? "<=" : "<"}${variable}${upper.inclusive ? "<=" : "<"}${hi}`;
 }
 
 function workedProblem(item: BookItem, lines: readonly string[]): string | null {

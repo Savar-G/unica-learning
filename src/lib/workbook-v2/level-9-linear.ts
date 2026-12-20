@@ -20,8 +20,8 @@ function endpoint(raw: string): Fraction | null {
 }
 
 function constraint(left: string, sign: string, right: string) {
-  const variable = /^[xy]$/.test(left.trim()) ? left.trim() : right.trim();
-  if (!/^[xy]$/.test(variable)) return null;
+  const variable = /^[nxy]$/.test(left.trim()) ? left.trim() : right.trim();
+  if (!/^[nxy]$/.test(variable)) return null;
   const fromLeft = variable === left.trim();
   const value = endpoint(fromLeft ? right : left);
   return value && { variable, lower: fromLeft === sign.startsWith(">"), value, inclusive: sign.length === 2 };
@@ -31,13 +31,13 @@ export function level9Range(raw: string): string | null {
   if (raw.length > 120) return null;
   const text = normalize(raw).replace(/≤/g, "<=").replace(/≥/g, ">=");
   if (/^(?:empty set|no solution|∅|\{\s*\})$/i.test(text)) return "empty set";
-  const singleton = /^([xy])\s*=\s*([^<>=]+)$/.exec(text) ?? /^([^<>=]+?)\s*=\s*([xy])$/.exec(text);
+  const singleton = /^([nxy])\s*=\s*([^<>=]+)$/.exec(text) ?? /^([^<>=]+?)\s*=\s*([nxy])$/.exec(text);
   if (singleton) {
-    const [variable, bound] = /^[xy]$/.test(singleton[1]) ? [singleton[1], singleton[2]] : [singleton[2], singleton[1]];
+    const [variable, bound] = /^[nxy]$/.test(singleton[1]) ? [singleton[1], singleton[2]] : [singleton[2], singleton[1]];
     const value = endpoint(bound);
     return value && `${variable}=${fractionText(value)}`;
   }
-  const chain = /^([^<>=]+)([<>]=?)(\s*[xy]\s*)([<>]=?)([^<>=]+)$/.exec(text);
+  const chain = /^([^<>=]+)([<>]=?)(\s*[nxy]\s*)([<>]=?)([^<>=]+)$/.exec(text);
   if (chain && chain[2][0] !== chain[4][0]) return null;
   const parts = chain ? [chain.slice(1, 4), chain.slice(3)] : text.split(/\s+and\s+/i).map(
     term => /^([^<>=]+)([<>]=?)([^<>=]+)$/.exec(term)?.slice(1));

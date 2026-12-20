@@ -88,6 +88,10 @@ function printedText(ink: Ink): string[] {
 export function levelNineStoryStructure(solver: StoryExpr): string {
   if ("rational" in solver) return solver.rational.formula.replace(/\s/g, "").replace(/[a-d]/g, "_");
   if ("fractionSum" in solver) return solver.fractionSum.map(() => "_").join("+");
+  if ("bounded" in solver) {
+    const { lower, upper, answer } = solver.bounded;
+    return `${levelNineStoryStructure(lower.expression)}${lower.inclusive ? "<=" : "<"}${answer}${upper.inclusive ? "<=" : "<"}${levelNineStoryStructure(upper.expression)}`;
+  }
   if ("squareRoot" in solver) return `sqrt(${levelNineStoryStructure(solver.squareRoot)})`;
   if (!("op" in solver)) return "_";
   const children = [levelNineStoryStructure(solver.left), levelNineStoryStructure(solver.right)];
@@ -172,7 +176,10 @@ export function checkLevelNinePrint(plan: BookPlan, region: "CA" | "US"): BookFi
         report("R2-continuation", "the back needs independent practice in a form taught on the front");
       }
     }
-    if (DRAWING_SHEETS.get(topic)?.includes(sheet) && kind !== "grid") report("R6-graph", "this sheet requires the box-only graph template");
+    const hasDrawingGrid = (kind === "grid" || kind === "fields-grid") && page.regions.some(region => region.role === "graph");
+    if (DRAWING_SHEETS.get(topic)?.includes(sheet) && !hasDrawingGrid) {
+      report("R6-graph", "this sheet requires a box-only graph");
+    }
     if ([369, 370, 372].includes(page.page)) {
       const proof = items.find(item => item.shape === PROOF_SHAPE);
       const writtenAreas = page.page === 372 ? 1 : 3;
@@ -184,7 +191,7 @@ export function checkLevelNinePrint(plan: BookPlan, region: "CA" | "US"): BookFi
         report("R2-proof", "the proof must use the assigned guided or recall boxes and a selectable reason");
       }
     }
-    if (LIST_PAGES.has(page.page) && !items.some(item => item.answer.parts.some(part => part.kind === "whole-number-set"))) {
+    if (LIST_PAGES.has(page.page) && !items.some(item => item.answer.parts.some(part => part.kind === "whole-number-set" || part.quantityFormat === "whole-number-set"))) {
       report("R7-list", "this face needs a comma-separated whole-number list");
     }
     for (const word of new Set(words.toLowerCase().match(/[a-z]+/g) ?? [])) {

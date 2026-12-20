@@ -1,5 +1,7 @@
+import { parabolaFromVertex } from "./parabola-from-vertex";
+import { parabolaRestrictedRange } from "./parabola-restricted-range";
 import { lineReadEquation, lineReadFeatures } from "./line-from-graph";
-import { expandRadicalBinomial } from "./expand-radical-binomial";
+import { collectRadicalExpansion, expandRadicalBinomial } from "./expand-radical-binomial";
 import { distributeSurd } from "./distribute-surd";
 import { productSteps } from "./product-steps";
 import { chainedRange } from "./chained-range";
@@ -250,7 +252,10 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   rootBounds,
   lineReadEquation,
   lineReadFeatures,
+  parabolaFromVertex,
+  parabolaRestrictedRange,
   expandRadicalBinomial,
+  collectRadicalExpansion,
   distributeSurd,
   productSteps,
   specialTriangle,

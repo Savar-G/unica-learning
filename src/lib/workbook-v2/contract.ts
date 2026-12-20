@@ -29,6 +29,7 @@ export interface AnswerPart {
   fractionQuantity?: true;
   decimalEquivalent?: true;
   decimalQuantity?: true;
+  quantityFormat?: "exact-range" | "whole-number-set";
 }
 export interface Answer { parts: AnswerPart[] }
 

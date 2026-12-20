@@ -5,8 +5,7 @@ import { evaluateExpression } from "../shapes/rational-expression";
 import { isRecord } from "../shapes/shape";
 import { isPlural, isRegionWord, isScenarioWord, isSingular, PLACEHOLDER } from "./fill";
 import { choiceCount, eachChoice, slotRange } from "./ranges";
-import { exprFractions, exprHasSlot } from "./solver";
-import { isFixedStory, isStoryAddend, readStoryExpr, solveStory, type FixedStory } from "./fraction-story";
+import { isFixedStory, isStoryAddend, readStoryExpr, solveStory, storyExprFractions, storyExprHasSlot, type FixedStory } from "./fraction-story";
 import { rationalSlot, wholeOperandInCompound } from "./rational-story";
 import type { DefinedQuestion, Phrasing, PhrasingToken, SlotRange } from "./types";
 
@@ -164,8 +163,8 @@ export function readQuestion(r: FieldReader, raw: unknown, index: number): Defin
   if (typeof difficulty !== "number" || !Number.isSafeInteger(difficulty) || difficulty < 1) r.problem(place, "difficulty must be a whole number, 1 or more");
   const solver = readStoryExpr(fields.solver, Object.keys(slots));
   if (!solver.ok) r.problem(`${place}, solver`, solver.problem);
-  else if (!isFixedStory(solver.expr) && !exprHasSlot(solver.expr)) r.problem(`${place}, solver`, "the formula must use a slot of the question");
-  const formulaFractions = solver.ok && !isFixedStory(solver.expr) ? exprFractions(solver.expr) : null;
+  else if (!isFixedStory(solver.expr) && !storyExprHasSlot(solver.expr)) r.problem(`${place}, solver`, "the formula must use a slot of the question");
+  const formulaFractions = solver.ok && !isFixedStory(solver.expr) ? storyExprFractions(solver.expr) : null;
   const fixedStory = solver.ok && isFixedStory(solver.expr) ? solver.expr : null;
   const list = r.list(place, fields, "phrasings");
   if (list.length > 0 && list.length < MIN_PHRASINGS) r.problem(place, `a question needs at least ${MIN_PHRASINGS} phrasings, and it has ${list.length}`);

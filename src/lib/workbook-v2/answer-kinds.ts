@@ -205,11 +205,16 @@ function exactRootRule(name: string, read: typeof readLevel9Root, requireFinishe
 
 function matchQuantity(text: string, part: AnswerPart): Matched | null {
   const unit = part.unit ?? "";
-  if (!part.fractionQuantity && !part.decimalQuantity) return exactly(whole(exactAmount(text, unit)), part);
+  if (!part.fractionQuantity && !part.decimalQuantity && !part.quantityFormat) return exactly(whole(exactAmount(text, unit)), part);
   const trimmed = text.trim();
   const bare = unit && trimmed.toLowerCase().endsWith(unit.toLowerCase())
     ? trimmed.slice(0, -unit.length)
     : trimmed;
+  if (part.quantityFormat === "exact-range") return exactly(level9Range(bare), part);
+  if (part.quantityFormat === "whole-number-set") {
+    const list = wholeNumberSet(bare);
+    return list && { value: list.value, right: list.unique && list.value === part.value };
+  }
   if (part.decimalQuantity) return exactly(decimalValue(bare.trim()), part);
   const fraction = matchSimplest(bare, part.value);
   if (fraction || !part.decimalEquivalent) return fraction;
@@ -388,18 +393,20 @@ export function canonicalPartOrder(names: readonly string[]): boolean {
 export function answerPartProblem(part: unknown, kind: AnswerPartKind): string | null {
   if (!part || typeof part !== "object") return "has a part that is not a name, a kind and a value";
   const keys = Object.keys(part).sort().join();
-  const { name, kind: partKind, value, unit, fractionQuantity, decimalQuantity, decimalEquivalent, options } = part as Partial<AnswerPart>;
+  const { name, kind: partKind, value, unit, fractionQuantity, decimalQuantity, decimalEquivalent, quantityFormat, options } = part as Partial<AnswerPart>;
   const fractional = kind === "quantity" && fractionQuantity === true &&
     (keys === "fractionQuantity,kind,name,unit,value" ||
       (decimalEquivalent === true && keys === "decimalEquivalent,fractionQuantity,kind,name,unit,value"));
   const decimal = kind === "quantity" && decimalQuantity === true && keys === "decimalQuantity,kind,name,unit,value";
+  const formatted = kind === "quantity" && keys === "kind,name,quantityFormat,unit,value" &&
+    (quantityFormat === "exact-range" || quantityFormat === "whole-number-set");
   const proofReason = kind === "proof-reason" && keys === "kind,name,options,value" &&
     typeof value === "string" && validProofOptions(options, value);
   if (kind === "proof-reason" && !proofReason) return "has no matching printed proof options";
-  if (!proofReason && !fractional && !decimal && keys !== "kind,name,value" && keys !== "kind,name,unit,value") return "has a part that is not a name, a kind and a value";
+  if (!proofReason && !fractional && !decimal && !formatted && keys !== "kind,name,value" && keys !== "kind,name,unit,value") return "has a part that is not a name, a kind and a value";
   if (typeof name !== "string" || (!PART_NAME.test(name) && !SYSTEM_VARIABLE_NAME.test(name))) return `has a part with the name ${JSON.stringify(name)}, which is not known`;
   if (!Object.hasOwn(ANSWER_RULES, kind) || partKind !== kind) return `has a part of the kind ${JSON.stringify(partKind)}, which is not "${kind}"`;
-  const rule = fractional ? ANSWER_RULES.fraction : decimal ? ANSWER_RULES.decimal : ANSWER_RULES[kind];
+  const rule = formatted ? ANSWER_RULES[quantityFormat] : fractional ? ANSWER_RULES.fraction : decimal ? ANSWER_RULES.decimal : ANSWER_RULES[kind];
   if (typeof value !== "string" || !rule.isValue(value) || fractional && value.startsWith("-")) {
     return `has a wrong value: the part "${name}" has the value ${JSON.stringify(value)}, which is no ${rule.name}`;
   }

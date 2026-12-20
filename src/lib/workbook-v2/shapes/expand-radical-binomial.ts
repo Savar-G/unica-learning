@@ -3,7 +3,7 @@ import type { Answer, Notation } from "../contract";
 import { notationText } from "../notation";
 import { expressionFace } from "./fraction";
 import { expressionOf } from "./fraction-read";
-import { readRadicalExpression } from "./read-radical-expression";
+import { readRadicalExpression, readRadicalSum } from "./read-radical-expression";
 import { readLimitFields, readLimitsThat, type Range, type Shape } from "./shape";
 import { smallSpace } from "./small-space";
 
@@ -73,5 +73,56 @@ export const expandRadicalBinomial: Shape<Limits, Question> = {
     if (square === null) return null;
     const value = `${Number(square) + left * right}+${left + right}sqrt(${root})`;
     return value.length > answerWidth ? null : { question: { radicand, left, right }, answer: key(value) };
+  },
+};
+
+type CollectQuestion = Question & { adjustment: "add" | "subtract" };
+const adjustments = ["add", "subtract"] as const;
+const adjusted = (q: CollectQuestion) => q.left + q.right + (q.adjustment === "add" ? 1 : -1);
+const collectedValue = (q: CollectQuestion) => `${q.radicand + q.left * q.right}+${term(adjusted(q), q.radicand)}`;
+const collectAnswer = (q: CollectQuestion) => key(collectedValue(q));
+
+function collectPrompts(limits: Limits): CollectQuestion[] {
+  return list(limits).flatMap(q => adjustments.map(adjustment => ({ ...q, adjustment })))
+    .filter(q => collectedValue(q).length <= answerWidth);
+}
+
+function collectNotation(q: CollectQuestion): Notation {
+  const sign = q.adjustment === "add" ? "+" : "−";
+  return { kind: "row", items: [
+    notation(q), { kind: "sign", sign }, { kind: "root", index: null, radicand: number(q.radicand) },
+  ] };
+}
+
+export const collectRadicalExpansion: Shape<Limits, CollectQuestion> = {
+  id: "root.expand-collect",
+  version: 1,
+  answerKind: "finished-root",
+  readLimits: raw => readLimitsThat<Limits>(readLimitFields(raw, bounds, {}), limits => collectPrompts(limits).length),
+  ...smallSpace({
+    list: collectPrompts,
+    item: question => ({ question, answer: collectAnswer(question) }),
+    form: q => q.adjustment,
+    difficulty: q => q.radicand + q.left * q.right,
+    width: q => 100 * collectedValue(q).length + notationText(collectNotation(q)).length,
+  }),
+  face: q => expressionFace(collectNotation(q)),
+  answer: collectAnswer,
+  steps(q) {
+    const { radicand, left, right, adjustment } = q;
+    const sign = adjustment === "add" ? "+" : "-";
+    const expanded = `${radicand} + ${term(right, radicand)} + ${term(left, radicand)} + ${left * right} ${sign} sqrt(${radicand})`;
+    return [expanded, collectedValue(q)].map(text => ({ text, marks: [] }));
+  },
+  solveAgain(rows) {
+    const printed = expressionOf(rows);
+    const read = printed && /^(.+) ([+−]) √\(([1-9]\d?)\)$/.exec(printed);
+    if (!read) return null;
+    const [, product, sign, extra] = read;
+    const expanded = expandRadicalBinomial.solveAgain([`${product}=□`]);
+    if (!expanded || expanded.question.radicand !== Number(extra)) return null;
+    const question: CollectQuestion = { ...expanded.question, adjustment: sign === "+" ? "add" : "subtract" };
+    const sum = readRadicalSum(`(${expanded.answer.parts[0].value.replace(/(\d)(?=sqrt)/g, "$1×")})${sign === "+" ? "+" : "-"}sqrt(${extra})`);
+    return sum && sum.value.length <= answerWidth ? { question, answer: key(sum.value) } : null;
   },
 };
