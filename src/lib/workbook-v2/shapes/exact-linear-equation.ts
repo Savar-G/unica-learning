@@ -108,6 +108,13 @@ export const exactLinearEquation: Shape<Limits, Question> = {
   answer,
   face: ({ equation }) => ({ kind: "equation", tokens: [{ text: `${equation}, x` }, { text: "=" }, { blank: "x" }] }),
   solveAgain,
+  workedSteps(question) {
+    const divided = /^x\s*\/\s*(\d+)\s*=/.exec(question.equation);
+    if (!divided) return this.steps(question);
+    const result = work(question.equation).x;
+    return [{ text: `Multiply both sides by ${divided[1]}: x = ${signed(result)}`, marks: [] },
+      { text: signed(result), marks: [] }];
+  },
   steps({ equation }) {
     const { left, right, coefficient, constant, x } = work(equation);
     return [

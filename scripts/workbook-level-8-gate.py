@@ -43,15 +43,15 @@ PRACTICE_DIRECTIONS = {
     "alg.divide-monomials": r"divide|cancel matching|reduce coefficients",
     "alg.multiply-monomials": r"multiply|group matching letters|combine matching variables|simplify each product",
     "alg.power-monomials": r"power|raise the coefficient|raise the signed fraction",
-    "alg.substitute-exact": r"put the given value in brackets|work out each answer",
+    "alg.substitute-exact": r"put the given value in (?:brackets|parentheses)|work out each answer",
     "eq.linear-exact": r"solve for x|work out each answer",
     "eq.literal": r"solve for x",
     "poly.distribute-monomial": r"expand|distribute|multiply every term",
     "poly.divide-monomial": r"divide",
     "poly.expand-identity": r"expand|square rule",
     "poly.expand-product": r"expand|multiply each",
-    "poly.factor-bracket-extended": r"factor|take out the bracket",
-    "poly.factor-common-bracket": r"factor|take out the (?:greatest common factor|largest shared bracket)",
+    "poly.factor-bracket-extended": r"factor|take out the (?:bracket|set of parentheses)",
+    "poly.factor-common-bracket": r"factor|take out the (?:greatest common factor|largest shared (?:bracket|power))",
     "poly.factor-gcf": r"factor|take out the greatest",
     "poly.factor-power-difference": r"factor|square difference|check each factor",
     "poly.factor-quadratic": r"factor",
@@ -61,7 +61,7 @@ PRACTICE_DIRECTIONS = {
 }
 LOCAL_TASKS = {
     "poly.factoring-coefficients": r"^(?:find the middle coefficient|complete the factors|complete the square|"
-                                   r"take out the common bracket|factor completely)\b",
+                                   r"take out the common (?:bracket|factor in parentheses)|factor completely)\b",
     "story": r"\b(?:how many|how much|find the (?:amount|number|price)|what is .+ price|write an equation and solve)\b",
     "word.count-and-total": r"\bhow many of each are there\?",
     "word.expression": r"\bwrite the .+ as an expression in x\.",
@@ -75,7 +75,7 @@ LOCAL_TASKS = {
     "word.sentence-equation": r"\b(?:(?:what is|find) (?:the number|x)|solve .+ for x)\b",
     "word.three-quantities": r"\bfind each item.s weight\.",
     "word.two-equations": r"\b(?:how many|what was|what is|find (?:each item.s weight|the weight of each|the (?:original )?weights of|(?:the (?:original )?|last year.s )counts))\b",
-    "word.two-speeds": r"\bhow long do they spend at each speed\?",
+    "word.two-speeds": r"\bhow long (?:do they spend )?at each speed\?",
 }
 MIXED_ALGEBRA_TASKS = {
     230: {"alg.multiply-monomials", "alg.power-monomials"},
@@ -91,7 +91,7 @@ MIXED_STORY_TASKS = {
     "word.count-and-total": (r"how many of each are there\?",),
     "word.two-equations": (r"write an equation for each mix.*find the weight of each kind in grams\.",),
     "word.reversed-digits": (r"what are the original tens and ones digits\?",),
-    "word.two-speeds": (r"how long do they spend at each speed\?",),
+    "word.two-speeds": (r"how long (?:do they spend )?at each speed\?",),
 }
 MIXED_STORY_PAGE_TASKS = {
     192: {"word.one-equation", "story"},
@@ -141,8 +141,12 @@ def r8_expected(region, text, match):
     return expected
 
 
+SHARED_TERMINOLOGY = {"bracket": "expression in parentheses", "brackets": "parentheses"}
+
+
 def regional_hits(region, text):
-    return [(m[0], want) for m in R8_WORD.finditer(text) if (want := r8_expected(region, text, m))]
+    return [(m[0], want) for m in R8_WORD.finditer(text)
+            if (want := SHARED_TERMINOLOGY.get(m[0].lower()) or r8_expected(region, text, m))]
 
 
 def to_source_spelling(text):
@@ -333,7 +337,7 @@ TWO_QUANTITY_FORMS = {
     r"^Mix A .+ (?:Mixes )?A and B together": "combined mix weights",
     r"^\d+ .+ weigh": "two mixes",
     r"^There are .+\. There are \d+ more\b": "total and difference",
-    r"^There are .+ After pairing one of each": "pair opposite kinds to expose a difference",
+    r"^There are .+ Each .+ pairs with one .+, and .+ are left over": "pair opposite kinds to expose a difference",
     r"^There are .+ After donating": "equal counts after a donation",
     r"^A .+ and its .+ With one .+ left": "container with a stated remaining fraction",
     r"^A .+ and its": "container and remaining contents",
@@ -436,7 +440,7 @@ GEOMETRY_STORY_PAGES = {
 FIRST_TEACHING_MODELS = frozenset((
     5, 7, 13, 15, 17, 27, 29, 31, 47, 55, 67, 79, 85, 87, 99, 105, 107, 109, 119, 125, 127, 129, 139,
     141, 145, 149, 151, 153, 155, 157, 161, 165, 167, 171, 175, 177, 179, 189, 193, 205, 209, 211, 213,
-    285, 287, 289, 291, 293, 295,
+    261, 265, 267, 273, 275, 285, 287, 289, 291, 293, 295,
     223, 225, 227, 231, 233, 235, 245, 247, 251, 253,
     315, 325, 327, 329, 331, 333, 345, 347, 353, 355, 359, 363, 365, 369, 371, 373,
     385, 387, 389, 391, 393, 395,
@@ -1761,6 +1765,32 @@ STORY_TEACHING_CALCULATIONS = {
 }
 
 
+OLD_PAIRING_SHELL = re.compile(r"\b(?:pairing one of each|pair one of each kind)\b", re.I)
+
+
+def echo_solution(lines):
+    """Match numbered Solutions whose entire working repeats their headline."""
+    def math_text(line):
+        return re.sub(r"[\s.,]", "", line.translate(RAISED).replace("−", "-").replace("⁄", "/"))
+
+    numbered = [i for i, line in enumerate(lines) if re.fullmatch(r"\d+\.", line)]
+    if not numbered or numbered[0] < 2:
+        return False
+    headline = math_text(lines[numbered[0] - 1])
+    working = [math_text(line) for line in lines[numbered[0]:] if not re.fullmatch(r"\d+\.", line)]
+    return bool(working) and all(line == headline for line in working)
+
+
+def aligned_inline_boxes(rows, *, tolerance=2):
+    """Check final PDF x-coordinates with optical tolerance in points."""
+    if not rows:
+        return False
+    starts, ends, marks, boxes = zip(*rows)
+    return (max(starts) - min(starts) <= tolerance and max(boxes) - min(boxes) <= tolerance
+            and all(start < end <= mark < box for start, end, mark, box in rows)
+            and 0 <= min(marks) - max(ends) <= 12)
+
+
 def first_teaching_model_issue(page):
     practice = page["items"]
     models = solution_problems(page)
@@ -1833,6 +1863,10 @@ def skill(item):
 
 
 def algebra_coefficients(line, *, includes_prose=False):
+    # Standalone numeric fractions can be the coefficient of a constant monomial.
+    # Keep them even when the expression has no variables.
+    for match in re.finditer(r"(?<![\w./])([−+-]?\d+[/⁄][1-9]\d*)(?![\d./])", line):
+        yield exact(match[1])
     for match in COEFFICIENT.finditer(line):
         divisor = int(match[3]) if match[3] else 1
         if (includes_prose and re.search(r"\s+[a-z]", match[0], re.I)
@@ -2784,6 +2818,11 @@ def report_for(atlas, approvals, ladder, evidence):
             finding("R2", page, "approved title", page["title"], approved, "Use the Unica-approved Level 8 title.")
         proof = face_evidence.get(f"{region}:{number}", {})
         solution = page["solution"]
+        if echo_solution(solution):
+            finding("R2", page, "echo Solution", solution, None, "Show a calculation that leads to the answer.")
+        for item in items:
+            if OLD_PAIRING_SHELL.search(item["prompt"]):
+                finding("R5", page, "old pairing shell", item["prompt"], None, "Say which kind pairs with which and which kind is left over.")
         geometry_issue = geometry_story_ladder_issue(page) if number in GEOMETRY_STORY_PAGES and items else None
         teaching_issue = first_teaching_model_issue(page) if number in FIRST_TEACHING_MODELS else None
         equation_story_issue = equation_story_ladder_issue(page) if number in EQUATION_AND_STORY_STEPS else None
@@ -3108,6 +3147,7 @@ def report_for(atlas, approvals, ladder, evidence):
             "R3": ("ladderClimbAndExplicitExceptions",),
             "R5": ("naturalWording", "questionAndAnswerFit", "wrapAndUnits"),
             "R6": ("measuredRows", "measuredEquals", "solutionPadding",
+                   *(("boxAlignment",) if page.get("template") == "full-width-math-6-wide-answer" else ()) ,
                    *(("solutionLines",) if any(e.get("faceKind") == "story" for e in page.get("solutionProblems") or [])
                      and page.get("solutionBox") else ()),
                    *(("storyRowGeometry",) if page.get("template") == STORY_SOLUTION_ROWS else ())),

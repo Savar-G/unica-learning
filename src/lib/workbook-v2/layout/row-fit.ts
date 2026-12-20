@@ -1,4 +1,4 @@
-import { isBookMathLine, isMixedBookDivision, isWorkingMath, isWorkedPolynomial, MIXED_REWRITE_TEMPLATE } from "../contract";
+import { FULL_WIDTH_WIDE_ANSWER, isBookMathLine, isMixedBookDivision, isWorkingMath, isWorkedPolynomial, MIXED_REWRITE_TEMPLATE } from "../contract";
 import { isBookFractionTemplate, LEVEL_FIVE_DENSE_GUIDED_EXAMPLE, LEVEL_FIVE_FRACTIONS, LEVEL_FIVE_GUIDED_EXAMPLE } from "./guided-fraction";
 import { isRationalStoryTemplate } from "./rational-story-place";
 import { BOOK_FRACTION_STORY_TEMPLATE, BOOK_STORY_TEMPLATE } from "./story-place";
@@ -11,6 +11,7 @@ import { RenderError, type Renderer } from "../renderer";
 import { ROWS_BOTTOM } from "./beside-frame";
 import { isStackedRewriteFront, STACKED_REWRITE_LAST_BOX_BOTTOM } from "./fraction-rewrite-place";
 import { PRINTED_ROLES } from "../type-roles";
+import { WORKSHEET_MATH_GAP } from "./worksheet-math-ink";
 
 export const ROW_FIT = {
   headerGap: 8.5,
@@ -262,7 +263,34 @@ export function drawnRowProblems(pages: readonly PageModel[], placed: PlacedText
   });
 }
 
+async function fitInlineAnswerColumns(renderer: Renderer, pages: readonly PageModel[]): Promise<readonly PageModel[]> {
+  const inline = pages.filter(page => page.template === FULL_WIDTH_WIDE_ANSWER && page.fullAdvanceClearance);
+  if (!inline.length) return pages;
+  const report = await renderer.report(inline);
+  const placed = placeTexts(inline, report.texts);
+  if (placed.problems.length) throw new RenderError(placed.problems.join("\n"));
+  const replacements = new Map(inline.map(page => {
+    const signs = placed.texts.filter(mark => mark.page === page && mark.region.role === "question" && mark.ink.text === "=");
+    const prompts = [...placed.texts, ...placed.maths].filter(mark => mark.page === page && mark.region.role === "question" && mark.region.ink[0] === mark.ink);
+    if (!signs.length || prompts.length !== signs.length) throw new RenderError(`Page ${page.page}: the inline questions could not be measured.`);
+    const widest = Math.max(...prompts.map(({ drawn }) => drawn.start.x + drawn.natural.w));
+    const shift = widest + WORKSHEET_MATH_GAP - signs[0].ink.rect.x;
+    const regions = page.regions.map(region => {
+      if (region.role === "answer" || region.role === "reach") {
+        const move = (rect: Rect) => ({ ...rect, x: rect.x + shift });
+        return { ...region, rect: move(region.rect), ink: region.ink.map(mark => ({ ...mark, rect: move(mark.rect) })) };
+      }
+      if (region.role !== "question") return region;
+      return { ...region, rect: { ...region.rect, w: region.rect.w + shift },
+        ink: region.ink.map((mark, i) => ({ ...mark, rect: i === 0
+          ? { ...mark.rect, w: mark.rect.w + shift } : { ...mark.rect, x: mark.rect.x + shift } })) };
+    });
+    return [page, { ...page, regions }] as const;
+  }));
+  return pages.map(page => replacements.get(page) ?? page);
+}
+
 export async function fitDrawnWorkbookPages(renderer: Renderer, pages: readonly PageModel[]): Promise<readonly PageModel[]> {
   const headings = await fitDrawnDayHeadings(renderer, pages);
-  return fitDrawnRows(renderer, headings);
+  return fitDrawnRows(renderer, await fitInlineAnswerColumns(renderer, headings));
 }

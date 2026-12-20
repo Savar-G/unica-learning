@@ -205,7 +205,20 @@ export const polynomialIdentity: Shape<Limits, Question> = {
   steps: identitySteps,
   workedSteps(question) {
     const identity = readIdentity(question.expression)!;
-    if (identity.kind !== "square" || identity.multiplier !== 1 || identity.addend) return identitySteps(question);
+    if (identity.kind !== "square") {
+      const first = written([toMonomial(identity.first)]);
+      const second = written([toMonomial(identity.second)]);
+      const steps = identitySteps(question);
+      const rule = identity.kind === "conjugates"
+        ? `Use the difference of squares: (${first})^2 - (${second})^2.`
+        : `Distribute first: ${written([times(identity.first, identity.first), times(identity.first, identity.third),
+          times(identity.second, identity.first), times(identity.second, identity.third)])}.`;
+      return [{ text: rule, marks: [] }, ...steps];
+    }
+    if (identity.multiplier !== 1 || identity.addend) {
+      const [first, middle, last] = identityTerms({ ...identity, multiplier: 1, addend: null });
+      return [{ text: `Square before scaling: ${written([first, middle, last])}.`, marks: [] }, ...identitySteps(question)];
+    }
     const first = written([toMonomial(identity.first)]);
     const second = written([toMonomial(identity.second)]);
     const terms = identityTerms(identity);

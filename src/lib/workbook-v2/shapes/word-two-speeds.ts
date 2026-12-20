@@ -44,16 +44,19 @@ const captions = ["x: Hours at first speed", "y: Hours at second speed"];
 function face(journey: Journey): FieldsFace {
   const { route, firstSpeed, secondSpeed, hours, distance, markerDistance } = journey;
   const prompt = markerDistance
-    ? `On the ${route}, a traveller walks at ${firstSpeed} km/h then cycles at ${secondSpeed} km/h. They pass the ${markerDistance} km marker and go ${distance - markerDistance} km farther. The trip takes ${hours} hours. How long do they spend at each speed?`
+    ? `On the ${route}, a traveller walks at ${firstSpeed} km/h then cycles at ${secondSpeed} km/h. In ${hours} hours they go from marker 0 to ${distance - markerDistance} km past the ${markerDistance} km marker. How long at each speed?`
     : `On the ${route}, a traveller goes at ${firstSpeed} km/h for the first part and ${secondSpeed} km/h for the second. They travel ${distance} km in ${hours} hours. How long do they spend at each speed?`;
   return { kind: "fields", prompt, rows: captions.map((label, i) => ({ label, blank: names[i] })) };
 }
 
 const printedJourney = /^On the ([a-z ]+), a traveller goes at ([1-9]\d?) km\/h for the first part and ([1-9]\d?) km\/h for the second\. They travel (\d+(?:\.5)?) km in (\d+(?:\.5)?) hours\. How long do they spend at each speed\?$/;
+const printedOrigin = /^On the ([a-z ]+), a traveller walks at ([1-9]\d?) km\/h then cycles at ([1-9]\d?) km\/h\. In (\d+(?:\.5)?) hours they go from marker 0 to (\d+(?:\.5)?) km past the (\d+(?:\.5)?) km marker\. How long at each speed\?$/;
 const printedMarker = /^On the ([a-z ]+), a traveller walks at ([1-9]\d?) km\/h then cycles at ([1-9]\d?) km\/h\. They pass the (\d+(?:\.5)?) km marker and go (\d+(?:\.5)?) km farther\. The trip takes (\d+(?:\.5)?) hours\. How long do they spend at each speed\?$/;
 
 function solveAgain([prompt = "", ...labels]: readonly string[]) {
-  const marker = printedMarker.exec(prompt);
+  const explicit = printedOrigin.exec(prompt);
+  if (explicit) [explicit[4], explicit[5], explicit[6]] = [explicit[6], explicit[5], explicit[4]];
+  const marker = explicit ?? printedMarker.exec(prompt);
   const match = marker ?? printedJourney.exec(prompt);
   if (!match) return null;
   const [, route, firstSpeed, secondSpeed, length, afterOrHours, totalHours] = match;
@@ -72,7 +75,7 @@ function solveAgain([prompt = "", ...labels]: readonly string[]) {
 
 export const wordTwoSpeeds: Shape<Limits, Journey> = {
   id: "word.two-speeds",
-  version: 1,
+  version: 2,
   answerKind: "fraction",
   readLimits(raw) {
     if (!isRecord(raw)) return { ok: false, problem: "journeys must be supplied in an object" };
@@ -110,6 +113,18 @@ export const wordTwoSpeeds: Shape<Limits, Journey> = {
   answer,
   face,
   solveAgain,
+  workedSteps(journey) {
+    const [x, y] = answer(journey).parts;
+    const { firstSpeed, secondSpeed, hours, distance, markerDistance } = journey;
+    return [
+      "Let x be the hours at the first speed and y the hours at the second.",
+      ...(markerDistance === undefined ? [] : [`Distance: ${markerDistance} + ${distance - markerDistance} = ${distance} km.`]),
+      `(1) x + y = ${hours}; (2) ${firstSpeed}x + ${secondSpeed}y = ${distance}`,
+      `Subtract ${firstSpeed} times (1) from (2): ${secondSpeed - firstSpeed}y = ${distance - firstSpeed * hours}, so y = ${y.value}.`,
+      `Use (1): x = ${hours} - ${y.value} = ${x.value}.`,
+      `They spend ${x.value} h at the first speed and ${y.value} h at the second.`,
+    ].map(text => ({ text, marks: [] }));
+  },
   steps(journey) {
     const result = answer(journey);
     const [x, y] = result.parts;

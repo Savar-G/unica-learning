@@ -94,7 +94,7 @@ function valuesOf(problem: Problem): Answer | null {
 
 const caption: Record<Method, string> = {
   square: "Complete the square.", middle: "Find the middle coefficient.", prime: "Complete the factors.",
-  "common-bracket": "Take out the common bracket and factor completely.", quadratic: "Factor completely.",
+  "common-bracket": "Take out the common factor in parentheses and factor completely.", quadratic: "Factor completely.",
 };
 
 function face({ method, expression }: Problem): FieldsFace {
@@ -165,7 +165,7 @@ function boundaries({ problems }: Limits) {
 
 export const factoringCoefficients: Shape<Limits, Problem> = {
   id: "poly.factoring-coefficients",
-  version: 1,
+  version: 2,
   answerKind: "simplified-expression",
   readLimits(raw) {
     if (!isRecord(raw)) return { ok: false, problem: "the limits must be an object" };

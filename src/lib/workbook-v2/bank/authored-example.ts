@@ -6,6 +6,7 @@ import type { FieldReader } from "./fields";
 export interface AuthoredExample {
   equation: string;
   explanation: string;
+  prompt?: string;
 }
 
 function trueEquation(equation: string): boolean {
@@ -23,7 +24,7 @@ function trueEquation(equation: string): boolean {
 
 export function readAuthoredExample(r: FieldReader, location: string, raw: unknown): AuthoredExample | null {
   const place = `${location}, authored example`;
-  const fields = r.object(place, raw, ["equation", "explanation"]);
+  const fields = r.object(place, raw, ["equation", "explanation"], ["prompt"]);
   if (!fields) return null;
   const equation = r.text(place, fields, "equation", 70);
   const explanation = r.text(place, fields, "explanation", 125);
@@ -32,5 +33,6 @@ export function readAuthoredExample(r: FieldReader, location: string, raw: unkno
     r.problem(place, "the written equalities must evaluate to the same value");
     return null;
   }
-  return { equation, explanation };
+  const prompt = fields.prompt === undefined ? undefined : r.text(place, fields, "prompt", 180);
+  return { equation, explanation, ...(prompt && { prompt }) };
 }

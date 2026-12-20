@@ -44,7 +44,12 @@ interface CountStory {
   facts: (numbers: number[]) => Facts | null;
 }
 
+const singular = (name: string) => name.replace(/ies$/, "y").replace(/(?<!ss)s$/, "");
 const counting: readonly CountStory[] = [
+  {
+    printed: (a, b) => String.raw`There are ${count} ${a} and ${b} in all\. Each ${singular(b)} pairs with one ${singular(a)}, and ${count} ${a} are left over\. Find the counts\.`,
+    facts: ([n, remain]) => ({ balances: [total(n), (x, y) => x - y - remain] }),
+  },
   {
     printed: (a, b) => String.raw`There are ${count} ${a} and ${b} altogether\. There are ${count} more ${a} than ${b}\. How many are there of each kind\?`,
     facts: ([n, more]) => ({ balances: [total(n), (x, y) => x - y - more] }),

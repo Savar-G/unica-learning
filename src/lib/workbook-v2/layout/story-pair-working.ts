@@ -14,6 +14,11 @@ const FLOW_HEIGHT = 69;
 const withFractions = (id: string) => id === FRACTION_STORY_PAIRS || id === FRACTION_STORY_PAIR_EXAMPLE;
 const hasExample = (id: string) => id === STORY_PAIR_EXAMPLE || id === STORY_TRIPLE_EXAMPLE ||
   id === FRACTION_STORY_PAIR_EXAMPLE || id === FACTORING_GUIDE_EXAMPLE;
+export const storyExampleBox = (side: Side, id: string) => {
+  if (!hasExample(id)) return undefined;
+  const box = exampleBox(side);
+  return id === STORY_PAIR_EXAMPLE || id === FRACTION_STORY_PAIR_EXAMPLE ? { ...box, h: box.h + 39 } : box;
+};
 const compactRows = (id: string) => id === STORY_PAIR_REVIEW || id === FRACTION_STORY_PAIRS;
 const REVIEW_FLOW_HEIGHT = 57;
 const ANSWER_CHARACTERS = 4;
@@ -65,7 +70,7 @@ export function storyPairPlace(slot: Rect, template = WORKED_STORY_PAIRS): Field
 }
 
 export function storyPairPlaces(side: Side, count: number, id = WORKED_STORY_PAIRS): FieldsPlace[] {
-  const example = hasExample(id) ? exampleBox(side) : undefined;
+  const example = storyExampleBox(side, id);
   const top = example ? example.y + example.h + PRINT_RULES.frame.gap : TOP;
   const pitch = (ROWS_BOTTOM - top) / count;
   return Array.from({ length: count }, (_, i) => storyPairPlace(rect(contentLeft(side), top + i * pitch, CONTENT_WIDTH, pitch), id));
@@ -73,7 +78,7 @@ export function storyPairPlaces(side: Side, count: number, id = WORKED_STORY_PAI
 
 export function storyPairTemplate(id = WORKED_STORY_PAIRS): PageTemplate<FieldsPlace> {
   const side = (s: Side) => {
-    const example = hasExample(id) ? exampleBox(s) : undefined;
+    const example = storyExampleBox(s, id);
     const count = id === FACTORING_GUIDE_EXAMPLE ? 3 : isFactoringGuide(id) ? 4 : compactRows(id) ? 3 : ROWS;
     return { frame: frame(s), places: storyPairPlaces(s, count, id), ...(example && { example }) };
   };

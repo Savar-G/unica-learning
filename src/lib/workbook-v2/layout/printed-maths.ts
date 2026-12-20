@@ -4,6 +4,8 @@ import { WORKSHEET_MATH_GAP, worksheetEquationPieces, worksheetMathWidth } from 
 import { PRINTED_ROLES, TYPE_ROLES, type TypeRoleName } from "../type-roles";
 
 const NEEDS_NOTATION = /\^|(?:sqrt|√)\s*\(/i;
+const FRACTION_COEFFICIENT = /(?<![\w/])([−-]?\d+[/⁄]\d+)\s*(?=[a-z]\b|[a-z]\^)/gi;
+const parenthesizeCoefficients = (text: string) => text.replace(FRACTION_COEFFICIENT, "($1)");
 const SUPERSCRIPT_DIGITS = "⁰¹²³⁴⁵⁶⁷⁸⁹";
 
 const printedPrompt = (text: string): string => text
@@ -95,12 +97,12 @@ function printedMathTokens(text: string): FlowToken[] {
     if (notation) {
       tokens.push(notationToken(notation));
       if (trailing) tokens.push(wordToken(trailing));
-    } else tokens.push(...word.split(/\s+/).filter(Boolean).map(wordToken));
+    } else tokens.push(...word.split(/ +/).filter(Boolean).map(wordToken));
   };
   for (let at = 0; at < text.length; at++) {
     if (text[at] === "(") depth++;
     else if (text[at] === ")") depth--;
-    else if (/\s/.test(text[at]) && depth <= 0 && !(text[at + 1] === "(" && /sqrt$/i.test(text.slice(start, at)))) {
+    else if (text[at] === " " && depth <= 0 && !(text[at + 1] === "(" && /sqrt$/i.test(text.slice(start, at)))) {
       put(text.slice(start, at));
       start = at + 1;
     }
@@ -144,8 +146,13 @@ function printTokenMinus(token: FlowToken): FlowToken {
   return text === printed ? token : { ...token, pieces: wordToken(printed).pieces };
 }
 
-const AMOUNT = /^[−+-]?\d+(?:\.\d+|[/⁄]\d+)?(?:x|y)?$/;
-const MEASURE = /^(?:g|kg|cm|mm|m|km|km\/h|litres?|liters?|grams?|kilograms?|centimetres?|centimeters?|dollars?|hours?|minutes?)[,.?]?$/;
+const AMOUNT = /^(?:[−+-]?\d+(?:\.\d+|[/⁄]\d+)?(?:[xy](?:\^\d+)?)?|[xy](?:[+−-]\d+)?)$/;
+const MEASURE = /^(?:g|kg|cm|mm|m|km|km\/h|litres?|liters?|grams?|kilograms?|h|centimetres?|centimeters?|dollars?|hours?|minutes?)[,.?]?$/;
+
+export function keepPrintedUnits(text: string): string {
+  const words = text.split(" ");
+  return words.map((word, i) => i > 0 && AMOUNT.test(words[i - 1]) && MEASURE.test(word) ? "\u00a0" + word : i ? " " + word : word).join("");
+}
 
 function keepAmountWithUnit(tokens: readonly FlowToken[]): FlowToken[] {
   const kept: FlowToken[] = [];
@@ -153,7 +160,7 @@ function keepAmountWithUnit(tokens: readonly FlowToken[]): FlowToken[] {
     const token = tokens[i];
     const unit = tokens[i + 1];
     if (!token.notation && unit && !unit.notation && AMOUNT.test(tokenText(token)) && MEASURE.test(tokenText(unit))) {
-      kept.push(wordToken(`${tokenText(token)} ${tokenText(unit)}`));
+      kept.push(wordToken(`${tokenText(token)}\u00a0${tokenText(unit)}`));
       i++;
     } else kept.push(token);
   }
@@ -175,6 +182,19 @@ export function printedMathPages(pages: readonly PageModel[]): PageModel[] {
         if (page.printSymbols && mark.kind === "text" && region.role === "question" && /×\s*x\b|\bx\s*×/.test(mark.text)) {
           const notation = printedExpression(mark.text);
           if (notation) return { kind: "math" as const, role: mark.role, align: mark.align, rect: mark.rect, notation };
+        }
+        if (page.printSymbols && region.role === "example" && mark.kind === "text") {
+          const value = parenthesizeCoefficients(mark.text);
+          if (mark.role === PRINTED_ROLES.exampleMaths && /[a-z]/i.test(value)) {
+            const notation = printedExpression(value);
+            if (notation) {
+              const h = Math.max(mark.rect.h, TYPE_ROLES[mark.role].lineHeight);
+              const rect = { ...mark.rect, y: mark.rect.y - (h - mark.rect.h) / 2, h };
+              return { kind: "math" as const, role: mark.role, align: mark.align, rect, notation };
+            }
+          }
+          return NEEDS_NOTATION.test(value) ? printedMathLine(mark.rect, value, mark.role, mark.align)
+            : { ...mark, text: value };
         }
         if (mark.kind === "text" && NEEDS_NOTATION.test(mark.text)) {
           const prompt = printedPrompt(mark.text);

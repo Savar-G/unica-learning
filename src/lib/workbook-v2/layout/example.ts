@@ -1,3 +1,4 @@
+import { keepPrintedUnits } from "./printed-maths";
 import { expressionTokens } from "../shapes/rational-expression";
 import type { AuthoredExample } from "../bank/authored-example";
 import { worksheetMathText, worksheetMathWidth, WORKSHEET_MATH_GAP } from "./worksheet-math-ink";
@@ -200,7 +201,7 @@ const NAMED_UNKNOWN = "Let x be ";
 function wrapExampleText(value: string, width: number): string[] {
   const rows: string[] = [];
   let line = "";
-  for (const word of value.replaceAll("−", "-").trim().split(/\s+/)) {
+  for (const word of keepPrintedUnits(value.replaceAll("−", "-")).trim().split(/ +/)) {
     const joined = line ? `${line} ${word}` : word;
     if (line && roleTextWidth(joined, ROLE.exampleStep) > width) {
       rows.push(line);
@@ -219,7 +220,9 @@ function fieldExampleInk(box: Rect, face: FieldsFace, answer: Answer, steps: rea
   const first = FIELD_EXAMPLE.first;
   const capacity = Math.floor((box.h - first - FIELD_EXAMPLE.bottom) / FIELD_EXAMPLE.pitch) + 1;
   const prompt = wrapExampleText(face.prompt.replaceAll(";", ", "), width);
-  const result = wrapExampleText(answer.parts.map(({ value }, i) =>
+  const completeStory = !face.systemGuide && /^(?:Let x (?:be|count)|Let x and y)/.test(steps[0]?.text ?? "") &&
+    /^(?:There are|The weights|The tens digit|They spend)/.test(steps.at(-1)?.text ?? "");
+  const result = wrapExampleText(completeStory ? steps.at(-1)!.text : answer.parts.map(({ value }, i) =>
     `${face.rows[i].label.replace(/=$/, "")} = ${value}`).join(", "), width);
   const working = steps.slice(0, -1).flatMap(step => linesOfStep(step).flatMap(line => wrapExampleText(line, width)));
   if (face.rows.length === 4 && face.systemGuide && working.length >= 2) {
@@ -228,6 +231,11 @@ function fieldExampleInk(box: Rect, face: FieldsFace, answer: Answer, steps: rea
   }
   const room = capacity - prompt.length - result.length;
   if (room < 1 || working.length === 0) return null;
+  if (completeStory && working.length > room) return null;
+  if (working.length === room + 1 && working.at(-2)?.startsWith("Subtract:") && working.at(-1)?.startsWith("Substitute ")) {
+    const combined = working.slice(-2).join(". ");
+    if (roleTextWidth(combined, ROLE.exampleStep) <= width) working.splice(-2, 2, combined);
+  }
   const lines = [...prompt, ...firstAndLast(working, room), ...result];
   if (lines.some(line => roleTextWidth(line, ROLE.exampleStep) > width)) return null;
   return lines.map((line, i) => text(
@@ -325,6 +333,16 @@ export function authoredEquationFits(equation: string, box: Rect): boolean {
 
 function authoredInk(box: Rect, example: AuthoredExample): Ink[] {
   const left = box.x + compactCaption.x;
+  if (example.prompt) {
+    const role = ROLE.exampleStep;
+    const width = box.w - 2 * compactCaption.x;
+    const lines = wrapExampleText(example.prompt, width);
+    return [
+      ...lines.map((line, i) => text(onBaseline(left, box.y + 45 + 17 * i, width, LINE_H, size(role)), line, role, "left")),
+      ...authoredEquationInk(example.equation, left, box.y + 64 + 13 * lines.length),
+      text(onBaseline(left, box.y + 87 + 13 * lines.length, width, LINE_H, size(role)), example.explanation, role, "left"),
+    ];
+  }
   if (box.h === DENSE_FRACTION_PANEL_HEIGHT) {
     const role = ROLE.exampleStep;
     const width = roleTextWidth(example.explanation, role) + 8;

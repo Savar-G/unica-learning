@@ -404,7 +404,10 @@ function required({ equations, guide }: Question) {
     const factor = first[1] / second[1];
     const scaled = second.map(value => fraction(factor * value, 1));
     const reduced = first.map((value, i) => fraction(value - factor * second[i], 1));
-    return { ...work, steps: [`Multiply (2) by ${factor}: ${rowText(scaled)}`, `Subtract: ${rowText(reduced)}`, ...work.steps.slice(-2)] };
+    const [x, y] = work.answer.parts;
+    return { ...work, steps: [`Multiply (2) by ${factor}: ${rowText(scaled)}`,
+      `Subtract: ${rowText(reduced)}, so x = ${x.value}`,
+      `Substitute x = ${x.value} into (1) to get y = ${y.value}.`] };
   }
   if (guide === "four-total" || guide === "four-compare") {
     const total = rows.reduce((sum, row) => sum + row[4], 0) / 3;
@@ -539,7 +542,7 @@ export function workedLinearSystemSteps(question: Question) {
 
 export const linearSystem: Shape<Limits, Question> = {
   id: "system.linear",
-  version: 1,
+  version: 2,
   answerKind: "fraction",
   readLimits(raw) {
     if (!isRecord(raw)) return { ok: false, problem: "systems must be supplied in an object" };

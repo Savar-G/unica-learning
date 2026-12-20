@@ -99,6 +99,19 @@ export const wordReversedDigits: Shape<Limits, Puzzle> = {
   answer,
   face,
   solveAgain,
+  workedSteps(question) {
+    const [x, y] = answer(question).parts;
+    const difference = question.difference / 9;
+    return [
+      "Let x be the tens digit and y be the ones digit.",
+      "The number is 10x + y and its reverse is 10y + x.",
+      ...(question.combinedTotal ? [`Divide 11x + 11y = ${11 * question.sum} by 11.`] : []),
+      `(1) x + y = ${question.sum}; (2) (10y + x) - (10x + y) = ${question.difference}`,
+      `Divide (2) by 9 after collecting: y - x = ${difference}.`,
+      `Add to (1): 2y = ${question.sum + difference}, so y = ${y.value}. Use (1) to get x = ${x.value}.`,
+      `The tens digit is ${x.value} and the ones digit is ${y.value}.`,
+    ].map(text => ({ text, marks: [] }));
+  },
   steps(question) {
     const result = answer(question);
     const [x, y] = result.parts;

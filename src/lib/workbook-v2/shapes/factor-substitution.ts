@@ -175,6 +175,21 @@ export const factorSubstitution: Shape<Limits, Question> = {
   }),
   answer: ({ expression }) => answerOf(expression)!,
   face: ({ expression }) => expressionFace(drawForm(readForm(expression)!)),
+  workedSteps({ expression }) {
+    const form = readForm(expression)!;
+    const offsets = factorOffsets(form)!;
+    const group = form.inside.map(({ letter, coefficient }, i) => renderedTerm([letter, coefficient], i === 0)).join("");
+    const [a, b] = offsets.map(offset => renderedTerm([form.letter, offset], false));
+    const middle = form.middle && renderedTerm([form.letter, form.middle.coefficient], false);
+    const last = renderedTerm([form.last.letter, form.last.coefficient], false) + (form.letter ? "^2" : "");
+    const value = answerOf(expression)!.parts[0].value;
+    return [
+      `Let u = ${group}: u^2${middle || ""}${middle ? "u" : ""}${last}.`,
+      `Factor in u: (u${a})(u${b}).`,
+      `Put ${group} back for u: ${value}.`,
+      value,
+    ].map(text => ({ text, marks: [] }));
+  },
   steps({ expression }) {
     const value = answerOf(expression)!.parts[0].value;
     return [{ text: `${expression} = ${value}`, marks: [] }, { text: value, marks: [] }];

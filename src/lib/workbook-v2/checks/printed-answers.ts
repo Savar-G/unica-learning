@@ -1,4 +1,4 @@
-import { isWorkingMath, WORKING_MIXED } from "../contract";
+import { isWorkingMath, POLYNOMIAL_EXAMPLE_FOUR, WORKING_MIXED } from "../contract";
 import { sourceSpelling } from "../themes/regional-wording";
 import { answerLine, isWorkedLinearEquation, isWorkedPolynomial, tokenText, type Answer, type BookItem, type Face, type Ink, type PageModel, type Rect, type Region } from "../contract";
 import { GUIDED_FRACTION_TEMPLATE } from "../layout/guided-fraction";
@@ -54,7 +54,7 @@ export function questionRows(regions: readonly Region[], face: Face, template?: 
       ? [flow.tokens.map(tokenText).join(" ") + BLANK]
       : [];
   }
-  const blanks = regions.filter((r) => r.role === "answer" && r.rect.y < bottom(rect) - EPSILON && bottom(r.rect) > rect.y + EPSILON).map((r) => r.rect);
+  const blanks = regions.filter((r) => r.role === "answer" && (template === POLYNOMIAL_EXAMPLE_FOUR || (r.rect.y < bottom(rect) - EPSILON && bottom(r.rect) > rect.y + EPSILON))).map((r) => r.rect);
   if (face.kind === "fields" && ink[0]?.kind === "flow") {
     const [flow, ...captions] = ink;
     const leftToRight = [...blanks].sort((a, b) => a.x - b.x);

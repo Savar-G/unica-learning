@@ -1,4 +1,4 @@
-import { answerLine, type Answer, type FieldsFace } from "../contract";
+import { answerLine, greatestCommonDivisor, type Answer, type FieldsFace } from "../contract";
 import { readPairedMixtures } from "./mixture-story";
 import { fieldForms } from "./field-forms";
 import { fraction } from "./fraction";
@@ -25,6 +25,14 @@ const number = String.raw`([1-9]\d{0,2})`;
 const mixtures = new RegExp(String.raw`^${number} ${label} and ${number} of the ${label} weigh ${number} g\. ${number} of the \2 and ${number} \4 weigh ${number} g\. (?:Find each item\x27s weight\.|Write an equation for each mix\. Find the weight of each kind in grams\.)$`);
 const differences = new RegExp(String.raw`^There are ${number} ${label} and ${label} altogether\. There are ${number} more \2 than \3\. How many are there of each kind\?$`);
 const paired = new RegExp(String.raw`^There are ${number} ${label} and ${label} in all\. After pairing one of each, ${number} \2 remain\. Find the counts\.$`);
+const singular = (name: string) => name.replace(/ies$/, "y").replace(/(?<!ss)s$/, "");
+function pairedCounts(prompt: string) {
+  const match = /^There are ([1-9]\d{0,2}) (.+?) and (.+?) in all\. Each (.+?) pairs with one (.+?), and ([1-9]\d{0,2}) (.+?) are left over\. Find the counts\.$/.exec(prompt);
+  if (!match) return null;
+  const [full, total, first, second, partner, pairedWith, extra, leftovers] = match;
+  return singular(first) === pairedWith && singular(second) === partner && first === leftovers
+    ? [full, total, first, second, extra] : null;
+}
 const donation = new RegExp(String.raw`^There are ${number} ${label} and ${label} in all\. After donating ${number} \2, the counts match\. Find the original counts\.$`);
 const containers = new RegExp(String.raw`^A ${label} and its ${label} weigh ${number} grams\. After one (half|third|quarter) of the \2 is used, the \1 and the rest weigh ${number} grams\. Find the weights of the \1 and all the \2 before any was used\.$`);
 const containersLeft = new RegExp(String.raw`^A ${label} and its ${label} weigh ${number} grams\. With one (half|third|quarter) of the \2 left, they weigh ${number} grams\. Find the original weights of the \1 and the \2\.$`);
@@ -109,7 +117,7 @@ function parse(prompt: string): Story | null {
   }
   const recovered = readPairedMixtures(prompt);
   if (recovered) return { ...recovered, grams: true };
-  const difference = differences.exec(prompt) ?? paired.exec(prompt) ?? donation.exec(prompt);
+  const difference = differences.exec(prompt) ?? pairedCounts(prompt) ?? paired.exec(prompt) ?? donation.exec(prompt);
   if (difference) {
     const [, total, first, second, extra] = difference;
     return { names: [first, second], rows: [[1, 1, Number(total)], [1, -1, Number(extra)]] };
@@ -170,43 +178,73 @@ function solveAgain([prompt = "", ...answerRows]: readonly string[]) {
   return read ? { question: { prompt }, answer: key(read, read.values) } : null;
 }
 
-function equationText([a, b, total]: Equation, percent: boolean) {
-  const coefficient = (value: number) => value === 1 ? "" : value;
-  return percent ? `${a}% of x + ${b}% of y = ${total / 100}` :
-    `${coefficient(a)}x ${b < 0 ? "-" : "+"} ${coefficient(Math.abs(b))}y = ${total}`;
+function equationText([a, b, total]: Equation) {
+  const coefficient = (value: number) => value === 1 ? "" : value === -1 ? "-" : value;
+  return `${coefficient(a)}x ${b < 0 ? "-" : "+"} ${coefficient(Math.abs(b))}y = ${total}`;
 }
 
-function solveStoryStep(story: Story, x: number, y: number): string {
+function writtenFraction(value: number) {
+  const reduced = fraction(value, 100);
+  return reduced.bottom === 1 ? String(reduced.top) : `(${reduced.top}/${reduced.bottom})`;
+}
+
+function storyWork(story: Story, x: number, y: number) {
   const [first, second] = story.rows;
-  const fallback = `x = ${x}, y = ${y}`;
-  if (story.percent || (story.writtenRows && first[0] !== 1)) return fallback;
+  if (story.percent) {
+    const [firstRate, secondRate, scaledTotal] = second;
+    const base = Math.min(firstRate, secondRate);
+    const difference = Math.abs(firstRate - secondRate);
+    const remainder = (scaledTotal - base * first[2]) / 100;
+    const [found, value, other, remaining] = firstRate > secondRate ? ["x", x, "y", y] : ["y", y, "x", x];
+    return [
+      `Write the percents as fractions: ${writtenFraction(firstRate)}x + ${writtenFraction(secondRate)}y = ${scaledTotal / 100}.`,
+      `Subtract ${writtenFraction(base)} times (1) from (2): ${writtenFraction(difference)}${found} = ${remainder}, so ${found} = ${value}.`,
+      `Use (1): ${other} = ${first[2]} - ${value} = ${remaining}.`,
+    ];
+  }
   const isolated = story.writtenRows?.[1].match(/^x = (.+)$/)?.[1];
   if (isolated) {
     const [a, b, total] = second;
     const multiplier = fraction(a - b, a);
     const written = multiplier.bottom === 1 ? String(multiplier.top) : `(${multiplier.top}/${multiplier.bottom})`;
-    return `Substitute: (${isolated}) + y = ${first[2]}, giving ${written}y = ${first[2] - total / a} and y = ${y}.`;
+    return [
+      `Substitute: (${isolated}) + y = ${first[2]}; ${written}y = ${first[2] - total / a}, so y = ${y}.`,
+      `Put y = ${y} into (2) to get x = ${x}.`,
+    ];
   }
-  const equations = story.rows.map(row => equationText(row, false).replaceAll(" ", ""));
-  const method = workedLinearSystemSteps({ equations }).slice(0, -2).map(step => step.text);
-  const rearranged = story.writtenRows ? [`Rearrange: ${equationText(second, false)}`] : [];
-  return [...rearranged, ...method].join(". ") || fallback;
+  const normalized: [Equation, Equation] = story.rows.map(row => {
+    const divisor = row.reduce((common, value) => greatestCommonDivisor(common, value), 0);
+    return row.map(value => value / divisor) as Equation;
+  }) as [Equation, Equation];
+  const equations = normalized.map(row => equationText(row).replaceAll(" ", ""));
+  const prepared = story.writtenRows ? [`Rearrange: ${equationText(normalized[0])}; ${equationText(normalized[1])}.`] : [];
+  const inputs = story.writtenRows ? equations : story.rows.map(row => equationText(row).replaceAll(" ", ""));
+  return [...prepared, ...workedLinearSystemSteps({ equations: inputs }).slice(0, -1).map(step => step.text)];
 }
 
 function storySteps(question: Question, worked: boolean) {
   const story = parse(question.prompt)!;
   const [x, y] = valuesOf(story)!;
-  return [
-    "Let x be the first quantity and y the second.",
-    ...(story.writtenRows ?? [equationText(story.rows[0], false), equationText(story.rows[1], Boolean(story.percent))]),
-    worked ? solveStoryStep(story, x, y) : `x = ${x}, y = ${y}`,
-    answerLine(answer(question)),
-  ].map(text => ({ text, marks: [] }));
+  const [a, b] = story.names;
+  const definition = story.grams
+    ? `Let x and y be the weights in grams for ${a} and ${b}, respectively.`
+    : `Let x count ${a} and y count ${b}.`;
+  const result = story.grams ? `The weights are ${x} g for ${a} and ${y} g for ${b}.` : `There are ${x} ${a} and ${y} ${b}.`;
+  const [first, second] = story.writtenRows ?? [
+    equationText(story.rows[0]),
+    story.percent ? `${story.rows[1][0]}% of x + ${story.rows[1][1]}% of y = ${story.rows[1][2] / 100}` : equationText(story.rows[1]),
+  ];
+  return (worked ? [
+    definition,
+    `(1) ${first}; (2) ${second}`,
+    ...storyWork(story, x, y),
+    result,
+  ] : [definition, first, second, `x = ${x}, y = ${y}`, answerLine(answer(question))]).map(text => ({ text, marks: [] }));
 }
 
 export const wordTwoEquations: Shape<Limits, Question> = {
   id: "word.two-equations",
-  version: 1,
+  version: 2,
   answerKind: "quantity",
   readLimits(raw) {
     if (!isRecord(raw)) return { ok: false, problem: "the limits must be an object" };

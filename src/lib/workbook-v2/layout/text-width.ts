@@ -46,7 +46,7 @@ const ROOM = 1.02;
 
 function tableWidth(table: Readonly<Record<string, number>>, text: string, size: number, room = ROOM): number {
   let units = 0;
-  for (const letter of text) units += table[letter] ?? UNKNOWN;
+  for (const letter of text) units += table[letter === "\u00a0" ? " " : letter] ?? UNKNOWN;
   return (units / 1000) * size * room;
 }
 

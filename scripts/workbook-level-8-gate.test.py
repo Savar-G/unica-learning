@@ -19,6 +19,24 @@ def limits(question, step=""):
 
 
 class RulingTests(unittest.TestCase):
+    def test_inline_alignment_uses_both_rails_and_the_widest_prompt(self):
+        rows = [(91, 134, 141, 155), (91.5, 110, 141, 155)]
+        self.assertTrue(gate.aligned_inline_boxes(rows))
+        self.assertFalse(gate.aligned_inline_boxes([rows[0], (102, 110, 141, 155)]))
+        self.assertFalse(gate.aligned_inline_boxes([rows[0], (91, 110, 141, 161)]))
+        self.assertFalse(gate.aligned_inline_boxes([(91, 130, 160, 170)]))
+        self.assertFalse(gate.aligned_inline_boxes([]))
+
+    def test_echo_and_legacy_pairing(self):
+        self.assertTrue(gate.echo_solution(["Solution", "4a + 7a − a = 10a", "1.", "4a+7a-a=10a"]))
+        self.assertFalse(gate.echo_solution(["Solution", "4a + 7a − a = 10a", "1.", "Add the coefficients: 4+7−1=10."]))
+        self.assertIsNotNone(gate.OLD_PAIRING_SHELL.search("Pair one of each kind."))
+        self.assertIsNone(gate.OLD_PAIRING_SHELL.search("Each basket pairs with one tote."))
+
+    def test_constant_fraction_is_checked_as_a_coefficient(self):
+        self.assertIn("fractionalCoefficientDenominator", limits(item("(-4/7) ÷ (3/5)", "-20/21", "alg.divide-monomials", "simplified-expression")))
+        self.assertNotIn("fractionalCoefficientDenominator", limits(item("((-4/7)x^8) ÷ ((2/7)x^3)", "-2x^5", "alg.divide-monomials", "simplified-expression")))
+
     def test_worked_coefficient_caps_cover_intermediate_algebra(self):
         lines = ["Add: 13 x = 26, so x = 2", "Substitute: (2/13)y = 4", "Giving 12t = 36 and t = 3",
                  "The bags weigh 17 g. Then use 3x = 12.", "z = 21 − 15    w = 21 − 14"]

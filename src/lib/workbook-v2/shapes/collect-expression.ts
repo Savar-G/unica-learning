@@ -90,6 +90,27 @@ function collect(terms: readonly Term[]): Term[] {
     .map(([variable, coefficient]) => ({ variable, coefficient }));
 }
 
+export function collectWorking(expression: string): string[] {
+  const terms = expand(expression);
+  if (!terms) return [];
+  const groups = new Map<string, Fraction[]>();
+  for (const { variable, coefficient } of terms) {
+    groups.set(variable, [...(groups.get(variable) ?? []), coefficient]);
+  }
+  const expanded = textOf(terms);
+  const grouped = [...groups].filter(([, coefficients]) => coefficients.length > 1).map(([variable, coefficients]) => {
+    const sum = coefficients.reduce(add, fraction(0, 1));
+    const numeric = (coefficient: Fraction) => textOf([{ variable: "", coefficient }]);
+    const parts = coefficients.map(numeric);
+    const calculation = parts.map((part, i) => i && !part.startsWith("-") ? "+" + part : part).join("");
+    return `${variable ? `${variable} terms` : "constants"}: ${calculation} = ${numeric(sum)}.`;
+  });
+  return [
+    ...(expression.includes("(") ? [`Remove parentheses: ${expanded}`] : []),
+    ...grouped.map(text => `Add like coefficients, ${text}`),
+  ];
+}
+
 export function collectExpression(expression: string): string | null {
   try {
     const terms = expand(expression);

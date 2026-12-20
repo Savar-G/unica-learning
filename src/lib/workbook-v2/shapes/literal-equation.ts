@@ -81,7 +81,7 @@ function face(question: Question): Face {
 
 export const literalEquation: Shape<Limits, Question> = {
   id: "eq.literal",
-  version: 1,
+  version: 2,
   answerKind: "simplified-expression",
   readLimits(raw) {
     if (!isRecord(raw)) return { ok: false, problem: "the limits must be an object" };
@@ -116,7 +116,16 @@ export const literalEquation: Shape<Limits, Question> = {
   face,
   steps(question) {
     const value = answer(question).parts[0].value;
-    return [{ text: `${question.equation}, x = ${value}`, marks: [] }, { text: value, marks: [] }];
+    const { divisor, multiplier, offset, sign, rhs } = readEquation(question.equation)!;
+    const scaled = divisor === 1 ? rhs : /^\d+$/.test(rhs) ? String(Number(rhs) * divisor) : `${divisor}${rhs}`;
+    const isolated = offset ? `${scaled} ${sign < 0 ? "+" : "-"} ${offset}` : scaled;
+    const left = multiplier === 1 ? "x" : `${multiplier}x`;
+    return [
+      ...(divisor > 1 ? [`Multiply both sides by ${divisor}: ${left}${offset ? ` ${sign < 0 ? "-" : "+"} ${offset}` : ""} = ${scaled}.`] : []),
+      ...(offset ? [`${sign < 0 ? "Add" : "Subtract"} ${offset} ${sign < 0 ? "to" : "from"} both sides: ${left} = ${isolated}.`] : []),
+      ...(multiplier > 1 ? [`Divide both sides by ${multiplier}: x = ${value}.`] : []),
+      value,
+    ].map(text => ({ text, marks: [] }));
   },
   solveAgain(rows) {
     const row = expressionOf(rows);

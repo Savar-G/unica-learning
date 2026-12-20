@@ -4,7 +4,7 @@
   "approvedOn": "2026-11-30",
   "topics": {
     "8-1": {
-      "title": "Like terms and brackets (review)",
+      "title": "Like terms and parentheses (review)",
       "bc": [
         "8.7",
         "9.3"
@@ -64,7 +64,7 @@
       }
     },
     "8-5": {
-      "title": "Pairs of equations with brackets and decimals",
+      "title": "Pairs of equations with parentheses and decimals",
       "bc": [
         "FMPC 10"
       ],
@@ -227,7 +227,7 @@
       }
     },
     "8-13": {
-      "title": "Dividing terms, and one term times a bracket",
+      "title": "Dividing and distributing monomials",
       "bc": [
         "9.2",
         "9.3"
@@ -362,7 +362,7 @@
       }
     },
     "8-19": {
-      "title": "Factoring with a common bracket",
+      "title": "Factoring with common factors in parentheses",
       "bc": [
         "FMPC 10"
       ],
@@ -388,7 +388,7 @@
       }
     },
     "8-20": {
-      "title": "Factoring by treating a bracket as one letter",
+      "title": "Factoring by substituting one letter",
       "bc": [
         "FMPC 10"
       ],

@@ -212,6 +212,18 @@ export const commonBracket: Shape<Limits, Question> = {
   }),
   answer: ({ expression }) => factored(expression)!,
   face: ({ expression }) => expressionFace(notation(readSum(expression)!)),
+  workedSteps({ expression }) {
+    const terms = readSum(expression)!;
+    const shared = sharedFactors(terms)!;
+    const first = written({ ...shared, outer: 1, remainder: null });
+    const [a, b] = terms.map(term => remaining(term, shared)!);
+    const remainder = ({ slope, constant }: Linear) => slope ? xTerm(slope) + (constant ? signed(constant) : "") : String(constant);
+    const reversed = terms.flatMap(term => term.brackets).find(bracket => signedCommon(bracket) < 0);
+    const sign = reversed ? [`Reverse the subtraction: ${remainder(reversed)} = -(${remainder(scaleBy(reversed, -1))}).`] : [];
+    const value = factored(expression)!.parts[0].value;
+    return [...sign, `Take out ${first}: ${first}((${remainder(a)}) + (${remainder(b)})).`,
+      `Collect and factor what remains: ${value}.`, value].map(text => ({ text, marks: [] }));
+  },
   steps({ expression }) {
     const value = factored(expression)!.parts[0].value;
     return [{ text: `${expression} = ${value}`, marks: [] }, { text: value, marks: [] }];

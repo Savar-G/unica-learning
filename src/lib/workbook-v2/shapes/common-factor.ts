@@ -103,6 +103,16 @@ export const commonPolynomialFactor: Shape<Limits, Question> = {
   identity,
   answer,
   face,
+  workedSteps({ expression }) {
+    const terms = readTerms(expression)!;
+    const factor = commonFactor(terms);
+    const common = termText(factor);
+    const divisions = terms.map(term => `${termText(term)} ÷ ${common} = ${termText({
+      coefficient: term.coefficient / factor.coefficient, power: term.power - factor.power,
+    })}`);
+    return [`Take out the common factor ${common}.`, ...divisions, answer({ expression }).parts[0].value]
+      .map(text => ({ text, marks: [] }));
+  },
   steps(question) {
     const value = answer(question).parts[0].value;
     return [{ text: `${question.expression} = ${value}`, marks: [] }, { text: value, marks: [] }];

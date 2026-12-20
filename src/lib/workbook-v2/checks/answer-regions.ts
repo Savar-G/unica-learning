@@ -1,5 +1,5 @@
 import { TRIPLE_REWRITE_TEMPLATE } from "../layout/fraction-rewrite-place";
-import { isSystemTemplate, isCompactSystemTemplate, SYSTEM_COMPARISON, isStoryTripleTemplate, FULL_WIDTH_WIDE_ANSWER, MIXED_DIVISION_REACH, MIXED_DIVISION_TEMPLATE, MIXED_REWRITE_TEMPLATE, isMixedBookDivision, isMixedReview, pairedDivisionTemplate } from "../contract";
+import { POLYNOMIAL_EXAMPLE_FOUR, isSystemTemplate, isCompactSystemTemplate, SYSTEM_COMPARISON, isStoryTripleTemplate, FULL_WIDTH_WIDE_ANSWER, MIXED_DIVISION_REACH, MIXED_DIVISION_TEMPLATE, MIXED_REWRITE_TEMPLATE, isMixedBookDivision, isMixedReview, pairedDivisionTemplate } from "../contract";
 import { isDivisionContinuation, isDivisionReviewTemplate } from "../layout/division-continuations";
 import { MIXED_REWRITE_ROWS } from "../layout/mixed-rewrite-review";
 import { isRationalStoryTemplate, rationalStoryAnswerWidth } from "../layout/rational-story-place";
@@ -126,7 +126,7 @@ export function checkParts(page: PageModel, item: BookItem, question: Region | u
       bookGuided ? fractionClear.right : compactLine ? 4 : rightClear,
       bookGuided ? fractionClear.top : compactLine ? 3.5 : topClear,
       pairedDivision, bookGuided ? fractionClear.bottom : (compactLine || compactStory ? 3.5 : mixedDivision ? MIXED_DIVISION_REACH.bottom : CLEAR.bottom), guidedNumerator, bookGuided);
-    if (question && item.face.kind === "column") checkBelow(answer, question, tell);
+    if (question && (item.face.kind === "column" || template === POLYNOMIAL_EXAMPLE_FOUR)) checkBelow(answer, question, tell);
     else if (question) checkInLine(answer, question, !compactLine && item.face.kind === "equation" && item.face.tokens.some((token) => "notation" in token), tell);
     if (item.face.kind === "bracket" && areas.length === 1 && item.face.inside.length * PRINT_RULES.cell.w > answer.rect.w + EPSILON) tell(`${regionName(answer)} is not directly above the number in its bracket`);
     if (item.face.kind === "bracket" && !pairedDivision) {

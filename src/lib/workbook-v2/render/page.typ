@@ -80,7 +80,9 @@
   "=": sym.eq, "≠": sym.eq.not, "<": sym.lt, ">": sym.gt, "≤": sym.lt.eq, "≥": sym.gt.eq,
 )
 #let named-functions = ("sin", "cos", "tan", "log", "ln", "exp")
-#let bracketed(body, size) = math.lr(size: size, [#sym.paren.l] + body + [#sym.paren.r])
+#let standard-delimiter-scale = 100%
+#let compact-delimiter-scale = 90%
+#let bracketed(body, delimiter-scale) = math.lr(size: delimiter-scale, [#sym.paren.l] + body + [#sym.paren.r])
 #let notation(n, delimiter-scale) = {
   let note(child) = notation(child, delimiter-scale)
   let k = n.kind
@@ -115,7 +117,7 @@
   box(width: 0pt, height: height, baseline: height - line(top, "baseline"))
 }
 
-#let drawn-math(n, display, in-flow, delimiter-scale: 100%) = {
+#let drawn-math(n, display, in-flow, delimiter-scale: standard-delimiter-scale) = {
   let eq = { set text(top-edge: "bounds", bottom-edge: "bounds"); equation(n, display, delimiter-scale) }
   let line-of(body) = if in-flow { box(strut + body) } else { body }
   if not reports { return line-of(box(eq)) }
@@ -182,7 +184,7 @@
   math: ink => align(sides.at(ink.align) + horizon, {
     let style = style-of(ink.role)
     set text(size: points(style.size), fill: luma(style.grey))
-    drawn-math(ink.notation, true, false, delimiter-scale: if ink.at("compactDelimiters", default: false) { 90% } else { 100% })
+    drawn-math(ink.notation, true, false, delimiter-scale: if ink.at("compactDelimiters", default: false) { compact-delimiter-scale } else { standard-delimiter-scale })
   }),
 )
 

@@ -46,7 +46,9 @@ describe("the tests that need Typst", () => {
 describe("the drawing file", () => {
   it("holds no position, size or colour of its own", () => {
     const source = readFileSync(testFiles().template, "utf8").split("\n").map((l) => l.replace(/\/\/.*$/, "")).join("\n");
-    expect(source.match(/\d+(\.\d+)?\s*(pt|mm|cm|in|em|%|fr|deg)\b|\d+(\.\d+)?%/g)?.filter((length) => length !== "1pt" && length !== "0pt") ?? []).toEqual([]);
+    // Relative delimiter sizes are part of the notation, independent of the page's text roles and coordinates.
+    const layout = source.replace(/^#let (?:standard-delimiter-scale = 100%|compact-delimiter-scale = 90%)$/gm, "");
+    expect(layout.match(/\d+(\.\d+)?\s*(pt|mm|cm|in|em|%|fr|deg)\b|\d+(\.\d+)?%/g)?.filter((length) => length !== "1pt" && length !== "0pt") ?? []).toEqual([]);
     expect(source).not.toMatch(/rgb\(|cmyk\(|luma\(\s*\d|@preview|\bv\(|\bh\(|\bgrid\(|\btable\(/);
   });
 
@@ -55,7 +57,7 @@ describe("the drawing file", () => {
     const styles = [...source.matchAll(/\b(font|weight|size|fill|leading|tracking):\s*([^,)\n]+\)?)/g)].map(([, key, value]) => `${key}: ${value.trim()}`);
     const own = styles.filter((s) => !/^(font|weight): (style|own)\.(family|weight)$|^(size|leading|tracking): points\((style|own)\.(size|leading|tracking)\)$|^fill: luma\((style|own)\.grey\)$/.test(s));
     expect(own.slice(0, 4)).toEqual(["weight: font.weight", "size: role.size", "leading: role.lineHeight - tokens.lineBoxEms * role.size", "tracking: role.tracking)"]);
-    expect(own.slice(4)).toEqual(["font: if type(text.font)", "size: text.size / 1pt", "weight: text.weight", "font: if type(text.font)", "size: text.size / 1pt", "weight: text.weight", "fill: ink => rect(width: points(ink.rect.w)", "fill: colors.at(ink.color)", "fill: none", "font: math-font)", "fill: white)"]);
+    expect(own.slice(4)).toEqual(["font: if type(text.font)", "size: text.size / 1pt", "weight: text.weight", "font: if type(text.font)", "size: text.size / 1pt", "weight: text.weight", "size: delimiter-scale", "fill: ink => rect(width: points(ink.rect.w)", "fill: colors.at(ink.color)", "fill: none", "font: math-font)", "fill: white)"]);
     expect(source).toMatch(/#let tokens = json\("tokens\.json"\)/);
     expect(source.match(/style-of\(ink\.role\)/g)).toHaveLength(3);
   });

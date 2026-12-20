@@ -66,7 +66,8 @@ function complete(form: Form) {
   }
   const outer = common.coefficient === 1 && !common.powers.length ? "" : writtenMonomial(common);
   const first = `${outer}(x+${form.shift})`;
-  const value = first + factors;
+  const bracket = `(x+${form.shift})`;
+  const value = factors === bracket ? `${first}^2` : first + factors;
   return validFactoredProduct(value) ? { value, intermediate: first + `(${sum})` } : null;
 }
 
@@ -107,7 +108,7 @@ const answer = ({ expression }: Question) => key(complete(readForm(expression)!)
 
 export const factorBracketExtended: Shape<Limits, Question> = {
   id: "poly.factor-bracket-extended",
-  version: 1,
+  version: 2,
   answerKind: "simplified-expression",
   readLimits(raw) {
     if (!isRecord(raw)) return { ok: false, problem: "the limits must be an object" };
@@ -142,6 +143,6 @@ export const factorBracketExtended: Shape<Limits, Question> = {
   },
   steps({ expression }) {
     const { intermediate, value } = complete(readForm(expression)!)!;
-    return [`${expression} = ${intermediate}`, ...(intermediate === value ? [] : [`${intermediate} = ${value}`]), value].map(text => ({ text, marks: [] }));
+    return [`Take out the common factors: ${intermediate}`, ...(intermediate === value ? [] : [`${intermediate} = ${value}`]), value].map(text => ({ text, marks: [] }));
   },
 };

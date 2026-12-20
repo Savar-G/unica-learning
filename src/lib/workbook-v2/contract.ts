@@ -5,7 +5,7 @@ import type { TypeRoleName } from "./type-roles";
 export type { Notation } from "./notation";
 export { pagePixels, type Rect } from "./page-geometry";
 
-export const ENGINE_VERSION = "2.0.0-s38";
+export const ENGINE_VERSION = "2.0.0-s39";
 
 export type Side = "front" | "back";
 
@@ -254,9 +254,10 @@ export const isFactoringGuide = (id: string): boolean => id === FACTORING_GUIDE_
 export const ALGEBRA_BRACKETS_TEMPLATE = "algebra-brackets-1x4";
 export const ALGEBRA_BRACKETS_EXAMPLE = "example-algebra-brackets-1x3";
 export const POLYNOMIAL_EXAMPLE = "example-worked-polynomials-1x3";
+export const POLYNOMIAL_EXAMPLE_FOUR = "example-worked-polynomials-1x4";
 export const LINEAR_EQUATION_EXAMPLE = "example-worked-linear-equations-1x3";
 export const isWorkedPolynomial = (id: string): boolean =>
-  id === WORKED_POLYNOMIALS || id === POLYNOMIAL_EXAMPLE || id === ALGEBRA_BRACKETS_TEMPLATE || id === ALGEBRA_BRACKETS_EXAMPLE;
+  id === WORKED_POLYNOMIALS || id === POLYNOMIAL_EXAMPLE || id === POLYNOMIAL_EXAMPLE_FOUR || id === ALGEBRA_BRACKETS_TEMPLATE || id === ALGEBRA_BRACKETS_EXAMPLE;
 export const isWorkedLinearEquation = (id: string): boolean => id === WORKED_LINEAR_EQUATIONS || id === LINEAR_EQUATION_EXAMPLE;
 export const FULL_WIDTH_MATH = "full-width-math-6";
 export const WORKING_MATH = "working-math-6";
@@ -393,5 +394,5 @@ export function timeLogCapture(place: TimeLogPlace, id: string): Capture {
 export interface ScanLayoutId { version: ScanLayoutVersion; side: Side }
 
 // External (Typst / bundled fonts): Typst silently renders missing glyphs as empty .notdef boxes with no warning, so allowlist printable characters.
-const PRINTABLE = /^[ -~×÷·–‘’“”°²½¼¾①②←→]*$/;
+const PRINTABLE = /^[ -~\u00a0×÷·–‘’“”°²½¼¾①②←→]*$/;
 export const isPrintable = (text: string): boolean => PRINTABLE.test(text);
