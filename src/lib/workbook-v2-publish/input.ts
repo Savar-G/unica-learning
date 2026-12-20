@@ -1,5 +1,5 @@
 import { contentRulesFor, WORKBOOK_CONTENT_RULES, type WorkbookContentRules } from "../workbook-v2/checks/content-rules";
-import { LEVEL_5_PAGE_LAYOUT, REFERENCE_PAGE_ALIGNMENT, type BookPageLayout } from "../workbook-v2/build/book-input";
+import type { BookPageLayout } from "../workbook-v2/build/book-input";
 import type { CompiledComposition } from "./approved-composition";
 import { explicitDayPlanProblem, volumeSchedule } from "../workbook-v2/assemble/physical-schedule";
 import { DEFAULT_ITEMS_PER_BOOK, MOST_PAGES_A_DAY, WORKBOOK_1_PACES } from "@/lib/workbook-v2/assemble/level-config";
@@ -15,6 +15,7 @@ import type { BookHistory } from "@/lib/workbook-v2/build/book-history";
 import { isRecord } from "@/lib/workbook-v2/shapes/shape";
 import { bookLevelName, isLevelName, levelLabel, levelNumber } from "@/lib/workbook-v2-bank/level-names";
 import { approvalForAllocation } from "./allocation-approval";
+import { issuedPageLayout } from "./page-layout";
 import type { AllocationApprovalBinding, AllocationCandidate, AllocationRecord, ApprovalBinding, BookInputJson, PublishRequest } from "./types";
 
 export const MAX_PAGES = MAX_TOTAL_PAGES;
@@ -168,7 +169,7 @@ export function allocationOf(request: PublishRequest, source: AllocationSource):
   const level = (request.snapshot as { level?: { name?: string; contentRules?: unknown } } | null)?.level;
   const levelName = level?.name;
   const pageLayout = source.priorPageLayout === undefined
-    ? approval ? null : levelName === "5" ? LEVEL_5_PAGE_LAYOUT : REFERENCE_PAGE_ALIGNMENT
+    ? approval ? null : issuedPageLayout(levelName)
     : source.priorPageLayout;
   const layout = pageLayout ? { pageLayout } : {};
   const contentRules = source.priorContentRules === undefined
