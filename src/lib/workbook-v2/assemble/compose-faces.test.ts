@@ -5,10 +5,19 @@ import type { PinnedQuestion } from "../build/pinned-questions";
 import { canonicalJson, sha256 } from "../hash";
 import { exampleSheetInput } from "../testing/sample";
 import book from "../fixtures/book-facts.json";
-import snapshot from "../fixtures/snapshot-facts.json";
+import { currentFactsSnapshot } from "../testing/current-facts-snapshot";
 import { openRenderer } from "../render/typst";
 import { skipTypstTests, testAssets } from "../testing/typst";
 import { bookForComposition, composeWorkbookFaces } from "./compose-faces";
+
+const snapshot = {
+  ...currentFactsSnapshot,
+  sheets: currentFactsSnapshot.sheets.map(sheet => ({
+    ...sheet,
+    front: { ...sheet.front, rows: sheet.front.rows.map(row => ({ ...row, id: sheet.id + "-" + row.id })) },
+    back: { ...sheet.back, rows: sheet.back.rows.map(row => ({ ...row, id: sheet.id + "-" + row.id })) },
+  })),
+};
 
 const sides = ["front", "back"] as const;
 const approved = planBook({ snapshot, book });

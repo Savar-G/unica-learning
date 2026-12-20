@@ -1,4 +1,4 @@
-import { CONTENT_WIDTH, contentLeft, PRINT_RULES, type Side } from "../contract";
+import { CONTENT_WIDTH, contentLeft, practiceTemplate, PRINT_RULES, type Side } from "../contract";
 import { rect } from "../page-geometry";
 import { PRINTED_ROLES, TYPE_ROLES } from "../type-roles";
 import { frame, onBaseline } from "./page-frame";
@@ -12,7 +12,7 @@ export const WIDE_ANSWER_STORY_TEMPLATE = "stories-1x3-wide-answer";
 export const NARROW_ANSWER_STORY_TEMPLATE = "stories-narrow-answer-1x3";
 export const BOOK_STORY_TEMPLATE = "book-stories-1x3";
 export const BOOK_FRACTION_STORY_TEMPLATE = "book-fraction-stories-1x3";
-export const isFractionStoryTemplate = (id: string) => id === FRACTION_STORY_TEMPLATE || id === BOOK_FRACTION_STORY_TEMPLATE;
+export const isFractionStoryTemplate = (id: string) => id === FRACTION_STORY_TEMPLATE || practiceTemplate(id) === BOOK_FRACTION_STORY_TEMPLATE;
 export const COMPACT_STORY_FLOW = 54;
 export const COMPACT_STORY_WORK = 84;
 export const FRACTION_STORY_BOX = { w: 100.8, h: 42, reach: 8.4, unitGap: 9.6 };

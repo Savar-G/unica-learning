@@ -1,7 +1,9 @@
 import { readAuthoredExample, type AuthoredExample } from "./authored-example";
 import { CONTENT_WIDTH, DIVISION_REVIEW, MIXED_DIVISION_TEMPLATE, MIXED_REVIEW_TEMPLATES, MIXED_REWRITE_TEMPLATE, PRINT_RULES, isMixedReview, supplementalPreviewId, type Side } from "../contract";
 import { canonicalJson, sha256 } from "../hash";
+import { contentRulesFor } from "../checks/content-rules";
 import { deepFrozen, ownCopy } from "../layout/copies";
+import { sourceLibrary } from "../layout/source-layout";
 import { assignedFractionSlots, fractionRowPlaces } from "../layout/authored-fraction-slots";
 import { isBookFractionTemplate } from "../layout/guided-fraction";
 import { authoredEquationFits } from "../layout/example";
@@ -22,6 +24,9 @@ import { bindStory, isStoryRow, readStoryRow, storyForms } from "../themes/bind"
 import { DEFAULT_INTEREST, type StoryBank } from "../themes/types";
 import { FieldReader, isId, type Fields } from "./fields";
 import { plainCopy } from "./plain";
+import { readLevel, type SnapshotLevel } from "./snapshot-level";
+export { readLevel } from "./snapshot-level";
+export type { SnapshotGroup } from "./snapshot-level";
 import { readTestRows, type TestRow } from "./test-rows";
 
 export const SNAPSHOT_FORMAT = 1;
@@ -34,17 +39,17 @@ export interface SnapshotNote { text: string; afterRow?: number; pair?: readonly
 export interface ExampleSource { sheetId: string; side: Side; supplementalFaceId?: string }
 export interface SnapshotSide { exampleSource?: ExampleSource; authoredExample?: AuthoredExample; instruction: string; template: PageTemplate; rows: SnapshotRow[]; rowOrder?: "authored"; rowFit?: "balanced"; proofOnly?: true; note?: SnapshotNote; method?: string }
 export interface SnapshotTopic { id: string; code: string; title: string; buildsOn?: readonly string[]; test?: readonly TestRow[]; tested?: boolean }
-export interface SnapshotGroup { keyTopic: number }
 export interface SupplementalFace { id: string; side: SnapshotSide }
 export interface SnapshotSheet {
   id: string;
   topic: SnapshotTopic;
   firstPage: number;
+  maxCommonDenominator?: number;
   front: SnapshotSide;
   back: SnapshotSide;
   supplementalFaces?: readonly SupplementalFace[];
 }
-export interface Snapshot { id: string; level: { id: string; name: string; groups?: readonly SnapshotGroup[] }; sheets: ReadonlyMap<string, SnapshotSheet>; stories: StoryBank | null }
+export interface Snapshot { id: string; level: SnapshotLevel; sheets: ReadonlyMap<string, SnapshotSheet>; stories: StoryBank | null }
 
 export type TemplateLibrary = ReadonlyMap<string, PageTemplate>;
 const frozenLibrary = (templates: TemplateLibrary): TemplateLibrary =>
@@ -53,7 +58,6 @@ interface Libraries { shapes: ShapeLibrary; templates: TemplateLibrary; stories:
 
 export type SnapshotResult = { ok: true; snapshot: Snapshot; hash: string } | { ok: false; problems: string[] };
 
-const LEVEL_LABEL = /^(?:[1-9]\d?|[A-Z][a-z]{1,5} [1-9])$/;
 const TOPIC_CODE = /^(?:[1-9]\d?|[A-Z][a-z]{1,5} [1-9])-[1-9]\d?$/;
 export const TOPIC_CODE_LENGTH = 12;
 const sheetPlace = (id: string) => `Sheet "${id}"`;
@@ -433,26 +437,6 @@ function readLinks(r: FieldReader, place: string, fields: Fields): string[] | nu
   return links.length > 0 && bad.length === 0 ? (links as string[]) : null;
 }
 
-function readGroups(r: FieldReader, fields: Fields): SnapshotGroup[] | null {
-  const groups = r.list("The level", fields, "groups").map((raw, i) => {
-    const place = `The level, group ${i + 1}`;
-    const group = r.object(place, raw, ["keyTopic"]);
-    const keyTopic = group ? r.count(place, group, "keyTopic") : null;
-    return keyTopic === null ? null : { keyTopic };
-  });
-  return groups.length > 0 && groups.every((group) => group !== null) ? groups as SnapshotGroup[] : null;
-}
-
-export function readLevel(r: FieldReader, fields: Fields): Snapshot["level"] | null {
-  const level = r.object("The level", fields.level, ["id", "name"], ["groups"]);
-  if (!level) return null;
-  const id = r.id("The level", level);
-  const name = r.text("The level", level, "name", 8);
-  if (name !== null && !LEVEL_LABEL.test(name)) r.problem("The level", `name must be a number from 1 to 99, or a word and a digit such as Calc 1, and it is "${name}"`);
-  const groups = Object.hasOwn(level, "groups") ? readGroups(r, level) : undefined;
-  return id !== null && name !== null && groups !== null ? { id, name, ...(groups ? { groups } : {}) } : null;
-}
-
 export function joinTopics<S extends { id: string }>(r: FieldReader, topics: readonly ReadTopic[], sheets: readonly S[], knownSheets: ReadonlySet<string>): Map<string, S & { topic: SnapshotTopic }> {
   const owners = new Map<string, SnapshotTopic[]>();
   for (const { sheets: ids, ...topic } of topics) {
@@ -494,7 +478,6 @@ export function validateSnapshot(given: unknown, shapes: ShapeLibrary = SHAPES, 
   const place = "The snapshot";
   const plain = plainCopy(place, given);
   if (!plain.ok) return plain;
-  const library = frozenLibrary(templates);
   const r = new FieldReader();
   const fields = r.object(place, plain.value, ["format", "id", "level", "topics", "sheets"], STORY_FIELDS);
   if (!fields) return { ok: false, problems: r.problems };
@@ -502,6 +485,7 @@ export function validateSnapshot(given: unknown, shapes: ShapeLibrary = SHAPES, 
   if (fields.format !== SNAPSHOT_FORMAT) r.problem(place, `format must be ${SNAPSHOT_FORMAT}`);
   const id = r.id(place, fields);
   const level = readLevel(r, fields);
+  const frozen = frozenLibrary(templates), library = contentRulesFor(level) ? sourceLibrary(frozen) : frozen;
   const rawSheets = r.list(place, fields, "sheets", { allowEmpty: allowEmptySheets });
   const topics = level ? r.list(place, fields, "topics").map((t, i) => readTopic(r, t, i, level.name, shapes, allowEmptySheets)).filter((t) => t !== null) : [];
   const sheets = rawSheets.map((s, i) => readSheet(r, s, i, { shapes, templates: library, stories, sealedProofSides, climbRead })).filter((s) => s !== null);
@@ -512,6 +496,8 @@ export function validateSnapshot(given: unknown, shapes: ShapeLibrary = SHAPES, 
   const known = new Set(rawSheets.filter(isRecord).map((s) => s.id).filter((s) => typeof s === "string"));
   const joined = joinTopics(r, topics, sheets, known);
   if (r.problems.length > 0 || id === null || level === null || stories === undefined) return { ok: false, problems: r.problems };
-  return { ok: true, snapshot: { id, level, sheets: joined, stories }, hash: sha256(canonicalJson(plain.value)) };
+  const checked = level.maxCommonDenominator === undefined ? joined : new Map([...joined].map(([id, sheet]) =>
+    [id, { ...sheet, maxCommonDenominator: level.maxCommonDenominator }]));
+  return { ok: true, snapshot: { id, level, sheets: checked, stories }, hash: sha256(canonicalJson(plain.value)) };
 }
 

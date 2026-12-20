@@ -1,11 +1,11 @@
 import { answerLine, type Answer, type EquationFace } from "../contract";
-import { fractionText, lcm, type Fraction } from "./fraction";
+import { fractionText, gcd, lcm, type Fraction } from "./fraction";
 import { readLimitFields, readLimitsThat, within, type Range, type Shape } from "./shape";
 import { smallSpace } from "./small-space";
 
 const modes = ["one", "pair", "any"] as const;
 type Mode = (typeof modes)[number];
-interface Limits { bottom: Range; target: Range; mode: Mode }
+interface Limits { bottom: Range; target: Range; mode: Mode; practice?: "expand-simplest" }
 interface Question { operands: [Fraction] | [Fraction, Fraction] | [Fraction, Fraction, Fraction]; target: number }
 
 const bounds = { bottom: { min: 2, max: 20 }, target: { min: 2, max: 380 } };
@@ -17,22 +17,25 @@ const answer = ({ operands, target }: Question): Answer => ({
   })),
 });
 
-function list({ bottom, target, mode }: Limits): Question[] {
+function list({ bottom, target, mode, practice }: Limits): Question[] {
   const questions: Question[] = [];
   for (let a = bottom.min; a <= bottom.max; a++) {
     if (mode !== "pair") {
       for (let d = 2 * a; d <= target.max; d += a) {
         if (d < target.min) continue;
-        for (let top = 1; top < a; top++) questions.push({ operands: [{ top, bottom: a }], target: d });
+        for (let top = 1; top < a; top++) if (!practice || gcd(top, a) === 1) questions.push({ operands: [{ top, bottom: a }], target: d });
       }
     }
     if (mode === "one") continue;
     for (let b = bottom.min; b <= bottom.max; b++) {
       if (a === b) continue;
       const d = lcm(a, b);
-      if (!within(d, target)) continue;
+      if (!within(d, target) || (practice && (a === d || b === d))) continue;
       for (let top = 1; top < a; top++) {
-        for (let other = 1; other < b; other++) questions.push({ operands: [{ top, bottom: a }, { top: other, bottom: b }], target: d });
+        if (practice && gcd(top, a) !== 1) continue;
+        for (let other = 1; other < b; other++) if (!practice || gcd(other, b) === 1) {
+          questions.push({ operands: [{ top, bottom: a }, { top: other, bottom: b }], target: d });
+        }
       }
     }
   }
@@ -91,7 +94,12 @@ export const fractionRewrite: Shape<Limits, Question> = {
   id: "frac.rewrite",
   version: 1,
   answerKind: "whole-number",
-  readLimits: raw => readLimitsThat<Limits>(readLimitFields(raw, bounds, { mode: modes }), limits => list(limits).length),
+  readLimits: raw => readLimitsThat<Limits>(readLimitFields(raw, bounds, { mode: modes }, {}, {
+    practice(fields, name) {
+      if (!Object.hasOwn(fields, name)) return { value: undefined };
+      return fields[name] === "expand-simplest" ? { value: fields[name] } : { problem: "practice must be expand-simplest" };
+    },
+  }), limits => list(limits).length),
   ...smallSpace({
     list,
     item: question => ({ question, answer: answer(question) }),

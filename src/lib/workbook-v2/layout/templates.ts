@@ -21,6 +21,7 @@ import { exampleBox, movedDown, openVariant, withExample } from "./variants";
 import { WIDE_FACTS_ID, wideFactPlaces, wideFacts } from "./wide-facts";
 import { mixedWorkingPlaces, mixedWorkingTemplate } from "./mixed-working";
 import { workingMathPlaces, workingMathTemplate } from "./working-math";
+import { sourcePlace } from "./source-layout";
 import { storyPlaces } from "./story-unit";
 import { BOOK_FRACTION_STORY_TEMPLATE, BOOK_STORY_TEMPLATE, FRACTION_STORY_TEMPLATE, NARROW_ANSWER_STORY_TEMPLATE, WIDE_ANSWER_STORY_TEMPLATE, storiesTemplate } from "./story-place";
 import { RATIONAL_STORY_SEVEN_TEMPLATE, RATIONAL_STORY_TEMPLATE, rationalStoriesTemplate } from "./rational-story-place";
@@ -158,7 +159,7 @@ export function sidePlaces(template: PageTemplate, side: Side, count: number, no
     if ("rewrite" in place && place.maxNumeratorDigits === 3) return { ...place, leftAnchored: true as const };
     return place;
   }) : shaped;
-  const places = storyPlaces(aligned, faces);
+  const places = storyPlaces(template.sourceLayout ? aligned.map(sourcePlace) : aligned, faces);
   const used = places.slice(0, count);
   if (!note || used.length === 0) return { places, note: null };
   const rows = [...new Set(used.map((p) => p.slot.y))].sort((a, b) => a - b);

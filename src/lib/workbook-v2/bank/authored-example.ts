@@ -1,3 +1,4 @@
+import type { FlowToken } from "../contract";
 import { lcm } from "../shapes/fraction";
 import { evaluateExpression } from "../shapes/rational-expression";
 import type { FieldReader } from "./fields";
@@ -5,7 +6,13 @@ import type { FieldReader } from "./fields";
 export interface AuthoredExample {
   equation: string;
   explanation: string;
+  storyPrompt?: readonly FlowToken[];
+  bracketDivision?: { dividend: string; divisor: string; result: string; lines: readonly string[] };
+  barModel?: { parts: readonly string[]; total: string };
 }
+
+export interface WorkedStory extends AuthoredExample { story: string; result: string }
+export const isWorkedStory = (example: AuthoredExample): example is WorkedStory => "story" in example && "result" in example;
 
 function trueEquation(equation: string): boolean {
   const common = /^LCM\(([1-9]\d{0,2}(?:, [1-9]\d{0,2}){1,2})\) = ([1-9]\d{0,5})$/.exec(equation);
@@ -13,7 +20,9 @@ function trueEquation(equation: string): boolean {
 
   const terms = equation.replaceAll("−", "-").split(" = ");
   if (terms.length < 2 || terms.length > 6) return false;
-  const [first, ...rest] = terms.map(term => evaluateExpression(term));
+  const [first, ...rest] = terms.map((term, index) => evaluateExpression(index === 0 || index === terms.length - 1 ? term
+    : term.replace(/\b(\d+) (\d+)\/(\d+)\b/g, (written, whole, top, bottom) =>
+      Number(top) >= Number(bottom) ? `(${whole} + ${top}/${bottom})` : written)));
   return first !== null && rest.every(term => term?.top === first.top && term.bottom === first.bottom);
 }
 

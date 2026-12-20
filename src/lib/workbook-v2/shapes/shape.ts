@@ -12,6 +12,7 @@ export interface Swapped<Q> { question: Q; inLimits: boolean }
 export interface ShapeSpace<Q> {
   count: number;
   at(index: number, seed: string): Item<Q>;
+  seedIndependent?: true;
   containsIdentity?(identity: unknown): boolean;
 }
 

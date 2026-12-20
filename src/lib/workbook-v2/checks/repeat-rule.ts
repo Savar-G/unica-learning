@@ -1,15 +1,17 @@
 import type { SnapshotRow } from "../bank/snapshot";
-import { listedQuestions, type FixedTableQuestion } from "../build/items";
+import { authoredExampleKeys } from "../build/content-examples";
+import { isRewrite, listedQuestions, mayAsk, printedHistory, printedKey, type FixedTableQuestion, type RowAllows } from "../build/items";
 import { ZERO, type Cost } from "../build/selection-matching";
-import { ageOf, bookExposure, historyKey, type HistoryItem, type LastAttempt, type SheetHistory } from "../build/book-history";
-import type { BookItem, Side } from "../contract";
+import { ageOf, bookExposure, compareRank, historyKey, type HistoryItem, type LastAttempt, type SheetHistory } from "../build/book-history";
+import { MIXED_REWRITE_TEMPLATE, type BookItem, type Side } from "../contract";
 import { canonicalJson } from "../hash";
 import type { Shape } from "../shapes";
 import { skipCount } from "../shapes/skip-count";
 import { questionKey } from "../shapes/shape";
 import type { BookCheckData, CheckedSheet } from "./book-input";
+import { printedExerciseKeys, rewritePairKey, WORKBOOK_CONTENT_RULES } from "./content-rules";
 import { attemptOf, BOOK_PLACE, finder, type BookFinding, type Place } from "./findings";
-import { firstBookRepeatHistory, printedRepeatDigest } from "./earlier-sheet-repeats";
+import { firstBookRepeatHistory, matchesEarlierSheetRepeat } from "./earlier-sheet-repeats";
 import type { RowHas } from "./membership";
 
 const SIDES: readonly Side[] = ["front", "back"];
@@ -104,7 +106,7 @@ const RUN_RULES: readonly { cost: keyof RunCost; rule: string; says: string }[] 
   { cost: "last", rule: "new-order", says: "prints the run of the last attempt, and its table has another run" },
 ];
 
-function orderedRunFindings(rows: ReadonlyMap<string, Printed[]>, own: SheetHistory | null, placeOf: (item: BookItem) => Place): BookFinding[] {
+function orderedRunFindings(rows: ReadonlyMap<string, Printed[]>, own: SheetHistory | null, placeOf: (item: BookItem) => Place, allows?: RowAllows): BookFinding[] {
   const found: BookFinding[] = [];
   const tell = finder("source", found);
   const seen = (key: string) => own?.recency.has(key) === true;
@@ -134,7 +136,7 @@ function orderedRunFindings(rows: ReadonlyMap<string, Printed[]>, own: SheetHist
       last: lastKeys !== undefined && lastKeys !== "" && keys.join("\n") === lastKeys ? 1 : 0,
     });
     const now = costOf(printedKeys);
-    const costs = runs.filter((r) => fits(r.keys)).map((r) => costOf(r.keys));
+    const costs = runs.filter((r) => fits(r.keys) && (!allows || r.forms.split("\n").every(form => allows(side, first.row, JSON.parse(form))))).map((r) => costOf(r.keys));
     const beats = (cost: RunCost) => {
       if (!own?.bookWide) return RUN_RULES.every(({ cost: c }) => cost[c] <= now[c]) && RUN_RULES.some(({ cost: c }) => cost[c] < now[c]);
       const exposure = (cost.seen - now.seen) || (cost.age - now.age) || (cost.last - now.last);
@@ -145,6 +147,42 @@ function orderedRunFindings(rows: ReadonlyMap<string, Printed[]>, own: SheetHist
     if (broken) tell(broken.rule, placeOf(first.item), `the row "${first.row.id}" in order ${broken.says}`);
   }
   return found;
+}
+
+interface Choices {
+  together: RowAllows;
+  instead(one: Printed, free: (key: string) => boolean): boolean;
+}
+
+function choicesOf({ sheets, items, held }: Pick<BookCheckData, "sheets" | "items" | "held">): (checked: CheckedSheet, printed: readonly Printed[]) => Choices {
+  const { keys: solutions } = authoredExampleKeys(sheets.map(({ sheet }) => sheet));
+  const owners = new Map<string, BookItem[]>();
+  for (const item of items) for (const key of printedExerciseKeys(item.face, item.shape, item.question)) owners.set(key, [...(owners.get(key) ?? []), item]);
+  const usedBeside = (isOwn: (item: BookItem) => boolean) => (key: string) => solutions.has(key) || (owners.get(key) ?? []).some(item => !isOwn(item));
+  return ({ sheet, attempt }, printed) => {
+    const known = new Map<string, boolean>();
+    const own = (shapeId: string) => printed.filter(({ row }) => row.shape.id === shapeId);
+    return {
+      together(side, row, question) {
+        const form = canonicalJson(question), id = `${side}/${row.id}/${form}`;
+        const answer = known.get(id) ?? (own(row.shape.id).some(one => one.form === form)
+          || mayAsk({ sheet, attempt, side, row }, question, usedBeside(item => own(row.shape.id).some(one => one.item === item)), held));
+        known.set(id, answer);
+        return answer;
+      },
+      instead({ item, row }, free) {
+        const { shape, limits } = row, { side } = item;
+        const isUsed = usedBeside(other => other === item);
+        const pair = isRewrite(row) && sheet[side].template.id === MIXED_REWRITE_TEMPLATE ? rewritePairKey(item.face) : undefined;
+        const fits = (question: unknown) => free(keyOf(shape, question)) && (pair === undefined || pair === rewritePairKey(shape.face(question)))
+          && mayAsk({ sheet, attempt, side, row }, question, isUsed, held);
+        if (shape.list) return shape.list(limits).some(fits);
+        const space = shape.space?.(limits);
+        for (let i = 0; space && i < space.count; i++) if (fits(space.at(i, SEED).question)) return true;
+        return false;
+      },
+    };
+  };
 }
 
 interface ListedRow { side: Side; row: SnapshotRow; keys: string[] }
@@ -164,13 +202,17 @@ function listedCost(rows: ListedRow[], history: SheetHistory): Cost {
 
 const sameRepeatCost = (a: Cost, b: Cost): boolean => a[0] === b[0] && a[1] === b[1];
 
-function listedComparison(checked: CheckedSheet, rows: ReadonlyMap<string, Printed[]>, childId: string, history: SheetHistory,
-  placeOf: (item: BookItem) => Place, offered: (one: Printed) => boolean) {
+function listedComparison(checked: CheckedSheet, allRows: ReadonlyMap<string, Printed[]>, childId: string, bookHistory: SheetHistory,
+  placeOf: (item: BookItem) => Place, offered: (one: Printed) => boolean, choices?: Choices) {
   const assignment = (fixed: readonly FixedTableQuestion[] = []) =>
-    listedQuestions(checked.sheet, childId, checked.attempt, history, fixed);
+    listedQuestions(checked.sheet, childId, checked.attempt, bookHistory, fixed, choices?.together);
+  const original = new Map([...allRows.values()].flat().map(one => [one.item, one]));
+  const rows = choices ? new Map([...allRows].map(([id, row]) =>
+    [id, row.map(one => ({ ...one, key: printedKey(one.row.shape, one.item.question) }))])) : allRows;
   const ordinary = assignment();
   const needed = new Set<string>();
   const groups = [...new Set(ordinary.map(({ row }) => row.shape.id))].flatMap(shapeId => {
+    const history = choices ? printedHistory(checked.sheet, shapeId, checked.attempt, bookHistory) : bookHistory;
     const reference = (fixed: readonly FixedTableQuestion[] = []) =>
       listedCost((fixed.length ? assignment(fixed) : ordinary).filter(({ row }) => row.shape.id === shapeId), history);
     const printed = [...rows.values()].filter(([p]) => p.row.shape.id === shapeId);
@@ -188,7 +230,7 @@ function listedComparison(checked: CheckedSheet, rows: ReadonlyMap<string, Print
     });
     if (sameRepeatCost(actual, wanted) && actual[2] > wanted[2]) {
       for (const { one, fixed } of seen) {
-        if (!offered(one)) continue;
+        if (!offered(original.get(one.item)!)) continue;
         const forced = reference([fixed]);
         if (sameRepeatCost(forced, wanted) && forced[2] > wanted[2]) needed.add(one.item.id);
       }
@@ -218,21 +260,21 @@ function listedComparison(checked: CheckedSheet, rows: ReadonlyMap<string, Print
   return { needed, findings };
 }
 
-export function repeatFindings({ sheets, items, history, earlierSheetRepeats = [] }: Pick<BookCheckData, "sheets" | "items" | "history" | "earlierSheetRepeats">, placeOf: (item: BookItem) => Place, has: RowHas): BookFinding[] {
+export function repeatFindings({ sheets, items, history, contentRules, held, earlierSheetRepeats = [], strictEarlierSheetRepeats }:
+  Pick<BookCheckData, "sheets" | "items" | "history" | "contentRules" | "held" | "earlierSheetRepeats" | "strictEarlierSheetRepeats">,
+  placeOf: (item: BookItem) => Place, has: RowHas): BookFinding[] {
   const found: BookFinding[] = [];
   const tell = finder("source", found);
   const cache = new Map<string, Pool | null>();
+  const choicesFor = contentRules === WORKBOOK_CONTENT_RULES ? choicesOf({ sheets, items, held }) : undefined;
   const exposure = history && bookExposure(history);
   const mayGrant = earlierSheetRepeats.length > 0 && firstBookRepeatHistory(history) && sheets.every(({ attempt }) => attempt === 1);
   const earlier = new Map<string, BookItem>();
   let previousPrints: Printed[] = [];
   let consumed = 0;
   const offers = new Map(mayGrant ? earlierSheetRepeats.map(grant => [grant.itemId, grant] as const) : []);
-  const matches = ({ item, key }: Printed, grant: (typeof earlierSheetRepeats)[number] | undefined) => {
-    const predecessor = earlier.get(key);
-    return grant !== undefined && grant.itemId === item.id && grant.key === key && predecessor?.id === grant.predecessorId
-      && printedRepeatDigest(item) === grant.itemDigest && printedRepeatDigest(predecessor) === grant.predecessorDigest;
-  };
+  const matches = ({ item, key }: Printed, grant: (typeof earlierSheetRepeats)[number] | undefined) =>
+    matchesEarlierSheetRepeat(grant, item, key, earlier.get(key));
   const claim = (one: Printed) => {
     if (!mayGrant || !matches(one, earlierSheetRepeats[consumed])) return false;
     consumed++;
@@ -249,6 +291,9 @@ export function repeatFindings({ sheets, items, history, earlierSheetRepeats = [
     const onSheet = new Map<string, number>();
     for (const { key } of printed) onSheet.set(key, (onSheet.get(key) ?? 0) + 1);
     const rows = byRow(printed);
+    const choices = choicesFor?.(checked, printed);
+    const other = (one: Printed, pool: Pool, free: (key: string) => boolean, taken: Iterable<string>) =>
+      choices ? choices.instead(one, key => !onSheet.has(key) && free(key)) : hasOther(pool, onSheet, free, taken);
 
     for (const own of rows.values()) {
       const runs = runsOf(own[0].row);
@@ -261,16 +306,16 @@ export function repeatFindings({ sheets, items, history, earlierSheetRepeats = [
     const listedPosition = found.length;
     const approvedListed = new Set<string>();
     const listed = listedChild && own
-      ? listedComparison(checked, rows, listedChild, own, placeOf, one => matches(one, offers.get(one.item.id)))
+      ? listedComparison(checked, rows, listedChild, own, placeOf, one => matches(one, offers.get(one.item.id)), choices)
       : undefined;
-    if (!listed) found.push(...orderedRunFindings(rows, own?.bookWide || checked.attempt >= 2 ? own : null, placeOf));
+    if (!listed) found.push(...orderedRunFindings(rows, own?.bookWide || checked.attempt >= 2 ? own : null, placeOf, choices?.together));
 
     const met = new Set<string>();
     for (const one of printed) {
       const twice = met.has(one.key);
       met.add(one.key);
       const pool = selection === 2 && one.row.shape.list ? null : poolOf(one.row, cache, has, selection);
-      if (twice && pool && hasOther(pool, onSheet, () => true, [])) tell("no-repeat", placeOf(one.item), `question ${one.item.number} is on the sheet more than once, and its row "${one.row.id}" has questions that the sheet does not print`);
+      if (twice && pool && other(one, pool, () => true, [])) tell("no-repeat", placeOf(one.item), `question ${one.item.number} is on the sheet more than once, and its row "${one.row.id}" has questions that the sheet does not print`);
     }
 
     const historyApplies = own && (own.bookWide || checked.attempt >= 2) ? own : null;
@@ -279,19 +324,30 @@ export function repeatFindings({ sheets, items, history, earlierSheetRepeats = [
       const seen = (key: string) => historyApplies.recency.has(key);
       for (const one of printed) {
         if (!seen(one.key)) continue;
+        const granted = strictEarlierSheetRepeats && claim(one);
+        if (selection === 2 && choices && isRewrite(one.row)) {
+          const rank = historyApplies.recency.get(one.key)!;
+          if (choices.instead(one, key => !seen(key))) {
+            if (!granted && (strictEarlierSheetRepeats || !claim(one))) tell("unseen-first", placeOf(one.item), `question ${one.item.number} was in an earlier book, and its row "${one.row.id}" has a rewrite that the child has not seen`);
+          } else if (!granted && choices.instead(one, key => compareRank(historyApplies.recency.get(key) ?? -1, rank) < 0)) {
+            tell("oldest-first", placeOf(one.item), `question ${one.item.number} was printed more recently than another rewrite that its row "${one.row.id}" may ask`);
+          }
+          continue;
+        }
         if (selection === 2 && (one.row.shape.list || runsOf(one.row))) {
-          if (listed?.needed.has(one.item.id) && claim(one)) approvedListed.add(one.item.id);
+          if (listed?.needed.has(one.item.id) && (granted || (!strictEarlierSheetRepeats && claim(one)))) approvedListed.add(one.item.id);
           continue;
         }
         const pool = poolOf(one.row, cache, has, selection);
         if (!pool) continue;
         const swappedFrom = turnedKey(one);
         if (swappedFrom !== null && before.has(swappedFrom)) continue;
-        if (hasOther(pool, onSheet, (key) => !seen(key), historyApplies.recency.keys())) {
-          if (!claim(one)) tell("unseen-first", placeOf(one.item), `question ${one.item.number} was in an earlier book, and its row "${one.row.id}" has questions that the child has not seen`);
+        if (other(one, pool, (key) => !seen(key), historyApplies.recency.keys())) {
+          if (!granted && (strictEarlierSheetRepeats || !claim(one))) tell("unseen-first", placeOf(one.item), `question ${one.item.number} was in an earlier book, and its row "${one.row.id}" has questions that the child has not seen`);
         } else if (selection === 2 && one.row.shape.id === skipCount.id) {
           const rank = historyApplies.recency.get(one.key)!;
-          const older = [...historyApplies.recency].some(([key, previous]) => previous < rank && !onSheet.has(key) && ("keys" in pool ? pool.keys.has(key) : pool.holds(key) === true));
+          const older = choices ? choices.instead(one, key => !onSheet.has(key) && compareRank(historyApplies.recency.get(key) ?? -1, rank) < 0)
+            : [...historyApplies.recency].some(([key, previous]) => previous < rank && !onSheet.has(key) && ("keys" in pool ? pool.keys.has(key) : pool.holds(key) === true));
           if (older) tell("oldest-first", placeOf(one.item), `question ${one.item.number} was printed more recently than another eligible question`);
         }
       }

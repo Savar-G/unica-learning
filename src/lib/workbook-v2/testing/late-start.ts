@@ -1,5 +1,5 @@
 import type { QueueEntry } from "../assemble/position";
-import factsSnapshot from "../fixtures/snapshot-facts.json";
+import { currentFactsSnapshot as factsSnapshot } from "./current-facts-snapshot";
 
 export const LATE_START_TOPICS = 20;
 export const LATE_START_SHEETS_PER_TOPIC = 10;

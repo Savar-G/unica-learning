@@ -14,9 +14,9 @@ function sameInk(actual: readonly Ink[], expected: readonly Ink[]): boolean {
   });
 }
 
-export function bookGuidedPrint(item: BookItem, slot: Region, label: Region, question: Region, areas: ReadonlyMap<string, Area>, work: Rect | null, tell: (message: string) => void, finalColumn?: GuidedFinalRail, leftAnchored = false) {
+export function bookGuidedPrint(item: BookItem, slot: Region, label: Region, question: Region, areas: ReadonlyMap<string, Area>, work: Rect | null, tell: (message: string) => void, finalColumn?: GuidedFinalRail, leftAnchored = false, sourceLayout = false) {
   const geometry = item.face.kind === "equation"
-    ? bookGuidedPlace({ guidedFraction: true, bookFraction: true, leftAnchored, slot: slot.rect, label: label.rect, question: question.rect }, item.face, item.answer, finalColumn, item.number, fractionBaseline(label.rect) - 4)
+    ? bookGuidedPlace({ guidedFraction: true, bookFraction: true, leftAnchored, ...(sourceLayout && { sourceLayout: true as const }), slot: slot.rect, label: label.rect, question: question.rect }, item.face, item.answer, finalColumn, item.number, fractionBaseline(label.rect) - 4)
     : null;
   if (!geometry) tell(`question ${item.number} has no guided fraction layout`);
   if (geometry && !sameRect(question.rect, geometry.question)) tell(`question ${item.number} has the wrong crop for its guided fraction`);
