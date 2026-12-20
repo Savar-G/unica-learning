@@ -1,4 +1,4 @@
-import type { SnapshotSheet } from "../bank/snapshot";
+import type { SnapshotSheet, SnapshotSide } from "../bank/snapshot";
 import { faceTokenText, tokenText, type Face } from "../contract";
 import { lcm } from "../shapes/fraction";
 import type { StoryQuestion } from "../shapes/story";
@@ -16,7 +16,9 @@ const planCaps = new Map<string, readonly number[]>([
 ]);
 const fractionDenominators = /[/⁄]\s*([1-9]\d*)/g;
 
-export function commonDenominatorLimit({ topic: { code }, firstPage, maxCommonDenominator }: SnapshotSheet): number {
+export function commonDenominatorLimit(sheet: SnapshotSheet, side?: SnapshotSide): number {
+  const { topic: { code }, maxCommonDenominator } = sheet;
+  const firstPage = side?.exampleSource?.firstPage ?? sheet.firstPage;
   const sheetIndex = Math.floor((firstPage - 1) / 2) % 10;
   const planLimit = planCaps.get(code)?.[sheetIndex];
   const sourceLimit = planLimit !== undefined || (code === "5-5" && firstPage >= 91)
@@ -40,8 +42,8 @@ export function commonDenominator(face: Face, question?: unknown): number | unde
   return denominators.length ? denominators.reduce(lcm, 1) : undefined;
 }
 
-export function commonDenominatorProblem(sheet: SnapshotSheet, denominator: number | undefined): string | null {
-  const limit = commonDenominatorLimit(sheet);
+export function commonDenominatorProblem(sheet: SnapshotSheet, denominator: number | undefined, side?: SnapshotSide): string | null {
+  const limit = commonDenominatorLimit(sheet, side);
   return denominator !== undefined && denominator > limit
     ? `has least common denominator ${denominator}; this workbook caps it at ${limit}` : null;
 }

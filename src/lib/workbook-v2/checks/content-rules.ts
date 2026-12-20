@@ -281,7 +281,9 @@ export function exerciseProblem(sheet: SnapshotSheet, side: SnapshotSide, shape:
   const rewrites = rewriteParts(face);
   const linked = side.template.id === MIXED_REWRITE_TEMPLATE && shape === "lcm.pair" ? pairOf(expression) : undefined;
   const rewriteDenominators = rewrites.length > 1 ? rewrites.map(part => part.denominator) : undefined;
-  const operandCap = levelFiveOperandCap(sheet.topic.code, sheet.firstPage, shape);
+  const source = side.exampleSource;
+  const firstPage = source?.firstPage ?? sheet.firstPage;
+  const operandCap = levelFiveOperandCap(sheet.topic.code, firstPage, shape);
   if (operandCap !== undefined) {
     const sourceText = face.kind === "story" ? face.tokens.map(tokenText).join(" ") : expression;
     const operands = pairOf(expression) ?? (rewrites.length ? rewrites.map(part => part.denominator)
@@ -290,14 +292,15 @@ export function exerciseProblem(sheet: SnapshotSheet, side: SnapshotSide, shape:
     if (largest > operandCap) return `has operand denominator ${largest}; the source sheet caps it at ${operandCap}`;
   }
   const common = (linked ?? rewriteDenominators)?.reduce(lcm, 1) ?? commonDenominator(face, question);
-  const commonProblem = commonDenominatorProblem(sheet, common);
+  const commonProblem = commonDenominatorProblem(sheet, common, side);
   if (commonProblem) return commonProblem;
   if (!reductionShapes.has(shape) && hasUnreducedSource(face, expression)) {
     return rewrites.length ? "starts a rewrite with a fraction that is not in simplest form" : "starts with a fraction that is not in simplest form";
   }
   if (text) {
     if (shape !== "frac.rewrite") {
-      const skill = skillProblem(sheet.topic.code, Math.floor((sheet.firstPage - 1) / 2) % 10 + 1, side === sheet.back ? "back" : "front", expression);
+      const sourceSide = source?.firstPage === undefined ? (side === sheet.back ? "back" : "front") : source.side;
+      const skill = skillProblem(sheet.topic.code, Math.floor((firstPage - 1) / 2) % 10 + 1, sourceSide, expression);
       if (skill) return skill;
     }
     if (loneNumber.test(text) && sheet.topic.code.startsWith("5-") && !conversionTasks[shape]?.test(side.instruction)) {
@@ -308,7 +311,7 @@ export function exerciseProblem(sheet: SnapshotSheet, side: SnapshotSide, shape:
       return "asks for two rewrites without both numerator boxes and a sum box";
     }
   }
-  const cap = levelFiveDenominatorCap(sheet.topic.code, sheet.firstPage, shape);
+  const cap = levelFiveDenominatorCap(sheet.topic.code, firstPage, shape);
   const denominator = exerciseDenominator(face);
   if (cap !== undefined && denominator > cap) return `has denominator ${denominator}; the source sheet caps it at ${cap}`;
   return null;
@@ -358,9 +361,11 @@ export function contentProblems(sheet: SnapshotSheet, items: readonly BookItem[]
     return problems.flatMap(problem => problem ? [`Sheet "${sheet.id}", ${item.side}, question ${item.number} ${problem}.`] : []);
   });
   const practice = items.flatMap(item => {
-    const floor = item.shape === "story" ? undefined : levelFiveDenominatorFloor(sheet.topic.code, sheet.firstPage, item.shape);
+    const side = sheet[item.side];
+    const firstPage = side.exampleSource?.firstPage ?? sheet.firstPage;
+    const floor = item.shape === "story" ? undefined : levelFiveDenominatorFloor(sheet.topic.code, firstPage, item.shape);
     const common = commonDenominator(item.face, item.question);
-    const target = common === undefined || floor === undefined ? floor : Math.min(floor, commonDenominatorLimit(sheet));
+    const target = common === undefined || floor === undefined ? floor : Math.min(floor, commonDenominatorLimit(sheet, side));
     return target === undefined || /review/.test(item.rowId) ? [] : [exerciseDenominator(item.face) >= target];
   });
   if (practice.filter(Boolean).length < Math.ceil(practice.length / 2)) {

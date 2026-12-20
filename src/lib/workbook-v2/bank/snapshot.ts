@@ -38,7 +38,7 @@ export interface PairStack { caption: string; top: string; sign: PairSign; botto
 export type PairSign = (typeof PAIR_SIGNS)[number];
 export const PAIR_SIGNS = ["+", "×"] as const;
 export interface SnapshotNote { text: string; afterRow?: number; pair?: readonly [PairStack, PairStack] }
-export interface ExampleSource { sheetId: string; side: Side; supplementalFaceId?: string }
+export interface ExampleSource { sheetId: string; side: Side; supplementalFaceId?: string; firstPage?: number }
 export interface SnapshotSide { exampleSource?: ExampleSource; authoredExample?: AuthoredExample; instruction: string; template: PageTemplate; rows: SnapshotRow[]; rowOrder?: "authored"; rowFit?: "balanced"; proofOnly?: true; note?: SnapshotNote; method?: string; setQuestions?: readonly SetQuestion[] }
 export interface SnapshotTopic { id: string; code: string; title: string; buildsOn?: readonly string[]; test?: readonly TestRow[]; tested?: boolean }
 export interface SupplementalFace { id: string; side: SnapshotSide }
@@ -184,7 +184,7 @@ function checkFit(r: FieldReader, place: string, side: Side, { template, rows, r
 }
 
 export function readExampleSource(r: FieldReader, place: string, raw: unknown): ExampleSource | null {
-  const fields = r.object(`${place}, example source`, raw, ["sheetId", "side"], ["supplementalFaceId"]);
+  const fields = r.object(`${place}, example source`, raw, ["sheetId", "side"], ["supplementalFaceId", "firstPage"]);
   if (!fields) return null;
   const id = fields.sheetId;
   if (!isId(id)) {
@@ -200,7 +200,14 @@ export function readExampleSource(r: FieldReader, place: string, raw: unknown): 
     r.problem(place, "the example source needs a supplemental face ID");
     return null;
   }
-  return { sheetId: id, side: fields.side, ...(typeof supplementalFaceId === "string" && { supplementalFaceId }) };
+  const firstPage = Object.hasOwn(fields, "firstPage") ? r.count(place, fields, "firstPage") : undefined;
+  if (firstPage === null) return null;
+  if (firstPage !== undefined && (firstPage % 2 === 0 || !Number.isSafeInteger(firstPage + 1))) {
+    r.problem(place, "the source firstPage must be an odd page number with room for the back");
+    return null;
+  }
+  return { sheetId: id, side: fields.side, ...(typeof supplementalFaceId === "string" && { supplementalFaceId }),
+    ...(firstPage !== undefined && { firstPage }) };
 }
 
 export const SIDE_FIELDS = ["instruction", "template", "rows"] as const;

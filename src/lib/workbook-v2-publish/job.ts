@@ -176,9 +176,22 @@ export async function publishV2Book(deps: JobDeps, request: PublishRequest | Pac
 }
 
 export async function publishApprovedV2Book(deps: ApprovedJobDeps, source: ApprovedBookSource, keys: ApprovedBookKeys): Promise<JobResult> {
-  const resolved = await readApprovedBook(source, keys);
+  const started = deps.clock();
+  let resolved = await readApprovedBook(source, keys);
   if (!resolved.ok) return { status: "invalid", problems: [resolved.problem] };
-  return publishBook(deps, resolved.request, approvedRun(deps, source, keys, resolved.binding));
+  const family = await deps.store.family(keys.childId);
+  if (family.status === "unknown-child") return { status: "refused", reason: "unknown-child", detail: "the child is not known" };
+  if (family.status === "not-test") return { status: "refused", reason: "not-test-family", detail: "v2 books are only for test families" };
+  const active = resolved.binding.composition && await deps.store.findAllocation(keys.requestKey, keys.childId, family.parentId);
+  if (active && active.allocation.approval?.composition?.snapshotHash !== resolved.binding.composition?.snapshotHash) {
+    const expected = active.allocation.approval;
+    if (!expected) return { status: "invalid", problems: [APPROVAL_MISMATCH] };
+    resolved = await readApprovedBook(source, keys, expected);
+    if (!resolved.ok) return { status: "invalid", problems: [resolved.problem] };
+  }
+  const problem = requestProblem(resolved.request);
+  return problem ? { status: "invalid", problems: [problem] }
+    : publishWithRetries(deps, resolved.request, family, started, undefined, approvedRun(deps, source, keys, resolved.binding, active ?? undefined));
 }
 
 interface ApprovedRun {
@@ -217,7 +230,7 @@ export async function resumeApprovedV2Book(deps: ApprovedJobDeps, source: Approv
     : publishWithRetries(deps, resolved.request, family, deps.clock(), undefined, approvedRun(deps, source, approvedKeys, resolved.binding, active));
 }
 
-async function publishBook(deps: JobDeps, request: PublishRequest | PacedPublishRequest, run?: ApprovedRun): Promise<JobResult> {
+async function publishBook(deps: JobDeps, request: PublishRequest | PacedPublishRequest): Promise<JobResult> {
   const started = deps.clock();
   if ("position" in request && !isUuid(request.childId)) return { status: "invalid", problems: ["The book request needs a valid child ID."] };
   const family = await deps.store.family(request.childId);
@@ -232,9 +245,9 @@ async function publishBook(deps: JobDeps, request: PublishRequest | PacedPublish
   } else {
     intent = request;
     const problem = requestProblem(request);
-    if (problem) return run ? { status: "invalid", problems: [problem] } : replayLegacyRequest(deps, request, family, started, problem);
+    if (problem) return replayLegacyRequest(deps, request, family, started, problem);
   }
-  const first = await publishWithRetries(deps, intent, family, started, undefined, run);
+  const first = await publishWithRetries(deps, intent, family, started);
   if (!("position" in intent) || !intent.secondRequestKey || (first.status !== "published" && first.status !== "existing")) return first;
   const active = await deps.store.findAllocation(intent.requestKey, intent.childId, family.parentId);
   if (!active || active.workbookId !== first.record.workbookId || active.inputHash !== first.record.inputHash
