@@ -399,7 +399,7 @@ export const PROPOSED_MEASURE_RANGES = [
 ] as const;
 const quantityWithUnit = /((?:\d+ )?\d+\/\d+|\d+(?:\.\d+)?)\s+((?:(?:milli)?lit(?:re|er)|(?:milli|centi|kilo)?met(?:re|er)|(?:kilo)?gram)s?|mL|L|mm|cm|km|m|kg|g)\b/gi;
 const MEASUREMENT_DENOMINATORS = new Set([2, 3, 4, 5, 6, 8, 10, 12, 20, 100]);
-const PHYSICAL_UNIT = /^(?:(?:(?:milli)?lit(?:re|er)|(?:milli|centi|kilo)?met(?:re|er)|(?:kilo)?gram)s?|mL|L|mm|cm|km|m|kg|g)$/i;
+export const PHYSICAL_UNIT = /^(?:(?:(?:milli)?lit(?:re|er)|(?:milli|centi|kilo)?met(?:re|er)|(?:kilo)?gram)s?|mL|L|mm|cm|km|m|kg|g)$/i;
 const CALCULATED_MEASURES = new Set([1, 2, 3, 4, 5, 6, 8, 10, 12, 15, 20, 24, 30, 40]);
 function checkCalculatedMeasures(item: BookItem, text: string, report: Report) {
   const known = new Set([...text.matchAll(quantityWithUnit)].flatMap(([, amount]) => {
