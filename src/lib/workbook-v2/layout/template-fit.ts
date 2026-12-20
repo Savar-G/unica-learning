@@ -96,7 +96,7 @@ export function placeProblem(template: PageTemplate, base: ItemPlace, face: Face
   }
   if ("fields" in place && face.kind === "fields") {
     const { prompt } = place;
-    if (place.practice?.kind === "side-grid" && face.rows.some((row, index) =>
+    if ((place.practice?.kind === "side-grid" || place.practice?.kind === "worksheet-diagram") && face.rows.some((row, index) =>
       roleTextWidth(row.label, PRINTED_ROLES.fieldsLabel) > place.fields[index].label.w)) {
       return "does not fit the answer label beside the grid";
     }
