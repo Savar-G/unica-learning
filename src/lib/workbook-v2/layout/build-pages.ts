@@ -35,6 +35,7 @@ export interface PlannedSheet {
   qr: Record<Side, string>;
   items: readonly BookItem[];
   startsDay?: boolean;
+  frameOnly?: true;
   printedFrontPage?: number;
 }
 
@@ -357,7 +358,7 @@ function around(ink: readonly Ink[]): Rect {
   return { x, y, w: Math.max(...rects.map((r) => r.x + r.w)) - x, h: Math.max(...rects.map((r) => r.y + r.h)) - y };
 }
 
-function buildPage({ sheet, levelName, attempt, qr, items, startsDay = false, printedFrontPage }: PlannedSheet, side: Side): PageModel | PageFailure {
+function buildPage({ sheet, levelName, attempt, qr, items, startsDay = false, printedFrontPage, frameOnly }: PlannedSheet, side: Side): PageModel | PageFailure {
   const { template, instruction, note, method, rowFit, authoredExample } = sheet[side];
   const divisionReview = isDivisionReviewTemplate(template.id);
   const mixedBack = template.id === MIXED_DIVISION_TEMPLATE;
@@ -370,7 +371,7 @@ function buildPage({ sheet, levelName, attempt, qr, items, startsDay = false, pr
   const squares = qrSquares(frame.qr, qr[side]);
   if (typeof squares === "string") return fail("qr", squares);
   const onSide = items.filter((item) => item.side === side);
-  if (template.id === AREA_PROOF_TEMPLATE && !onSide.some(item => item.shape === PROOF_SHAPE)) {
+  if (template.id === AREA_PROOF_TEMPLATE && !frameOnly && !onSide.some(item => item.shape === PROOF_SHAPE)) {
     return fail("page", "the mixed proof side needs an area proof");
   }
   if (onSide.length > fullPlaces.length) return fail("page", `${onSide.length} questions do not fit the template "${template.id}", which has ${fullPlaces.length} places`);

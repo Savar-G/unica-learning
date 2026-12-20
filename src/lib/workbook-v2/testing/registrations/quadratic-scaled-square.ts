@@ -1,4 +1,5 @@
-import type { Answer } from "../../contract";
+import { FULL_WIDTH_WIDE_ANSWER, type Answer } from "../../contract";
+import { TEMPLATES } from "../../layout/templates";
 import { expressionIn, line, said } from "../fraction-facts";
 import { choiceLimit, rangeLimit, type Rows, type ShapeRegistration } from "../shape-registration";
 
@@ -31,6 +32,7 @@ const entries = modes.flatMap(mode => Array.from({ length: 7 }, (_, i) => fact(m
 const example = fact("isolate", 2);
 export const scaledSquareFacts: ShapeRegistration = {
   id: "quadratic.scaled-square", working: "scaled-square",
+  templates: new Map([[FULL_WIDTH_WIDE_ANSWER, TEMPLATES.get(FULL_WIDTH_WIDE_ANSWER)!]]),
   limits: { size: rangeLimit(1, 7), mode: choiceLimit(modes, "any") },
   space: entries.map(entry => entry.rows),
   read: printed => entries.find(entry => expressionIn(entry.rows) === expressionIn(printed)) ?? null,

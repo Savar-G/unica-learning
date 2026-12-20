@@ -1,3 +1,4 @@
+import { readComparedQuantity } from "./themes/composed-story";
 import { canonicalVertexForm } from "./shapes/complete-square-vertex";
 import { readAffineStoryEquation } from "./themes/affine-story";
 import { terminatingDecimal } from "./shapes/rational-expression";
@@ -5,10 +6,10 @@ import { readLevel9Quadratic, readLevel9Root } from "./level-9-roots";
 import { level9Range, readLevel9Line, wholeNumberSet } from "./level-9-linear";
 import { matchProofEquation, matchProofExpression, validProofEquation, validProofOptions, validProofReason } from "./proof-answers";
 import { SOLUTION_KINDS } from "./discriminant";
-import { validExpression, matchExpression, expressionForms } from "./polynomial-answer";
+import { validExpression, matchExpression, expressionForms, matchPolynomial, validPolynomial } from "./polynomial-answer";
 import { quadraticSurdAnswer } from "./quadratic-surd-answer";
 import { complexValue, quadraticSolutions, inequalityValue, inequalityNote, validRadical, matchRadical } from "./advanced-answers";
-import { ANSWER_KINDS, SYSTEM_VARIABLE_PAIRS, answerLine, exactAmount, exactNumber, greatestCommonDivisor, isPrintable, writtenFraction, type AnswerKind, type AnswerPartKind, type AnswerProfile, type AnswerPart, type WrittenFraction } from "./contract";
+import { ANSWER_KINDS, SYSTEM_VARIABLE_PAIRS, isMixedAnswerProfile, answerLine, exactAmount, exactNumber, greatestCommonDivisor, isPrintable, writtenFraction, type AnswerKind, type AnswerPartKind, type AnswerProfile, type AnswerPart, type WrittenFraction } from "./contract";
 
 const WHOLE = /^(0|[1-9][0-9]*)$/;
 function decimalValue(text: string): string | null {
@@ -212,6 +213,17 @@ function matchQuantity(text: string, part: AnswerPart): Matched | null {
   const bare = unit && trimmed.toLowerCase().endsWith(unit.toLowerCase())
     ? trimmed.slice(0, -unit.length)
     : trimmed;
+  if (part.quantityFormat === "ordered-coordinates") {
+    const source = bare.trim();
+    return matchSolutionPair(source.startsWith("(") ? source : `(${source})`, part);
+  }
+  if (part.quantityFormat === "compared-quantity") {
+    const heightComparison = unit && trimmed.toLowerCase().includes(` ${unit.toLowerCase()} `)
+      ? trimmed.replace(` ${unit} `, " ") : bare;
+    return exactly(readComparedQuantity(heightComparison), part);
+  }
+  if (part.quantityFormat === "collected-polynomial") return matchPolynomial(bare, part.value);
+  if (part.quantityFormat === "finished-root") return exactRootRule("simplest rationalized root", readLevel9Root, true).match(bare, part);
   if (part.quantityFormat === "affine-rule") return exactly(readAffineStoryEquation(bare), part);
   if (part.quantityFormat === "exact-range") return exactly(level9Range(bare), part);
   if (part.quantityFormat === "whole-number-set") {
@@ -380,7 +392,7 @@ export function registeredAnswerKind(kind: unknown): kind is AnswerKind {
 }
 
 export function registeredAnswerProfile(kind: unknown): kind is AnswerProfile {
-  return kind === "proof-steps" || kind === "ordered-roots" || kind === "inequality-check" || (typeof kind === "string" && Object.hasOwn(ANSWER_RULES, kind));
+  return isMixedAnswerProfile(kind) || (typeof kind === "string" && Object.hasOwn(ANSWER_RULES, kind));
 }
 
 const SYSTEM_VARIABLE_NAME = /^[abmnpqwxyz]$/;
@@ -405,7 +417,8 @@ export function answerPartProblem(part: unknown, kind: AnswerPartKind): string |
       (decimalEquivalent === true && keys === "decimalEquivalent,fractionQuantity,kind,name,unit,value"));
   const decimal = kind === "quantity" && decimalQuantity === true && keys === "decimalQuantity,kind,name,unit,value";
   const formatted = kind === "quantity" && keys === "kind,name,quantityFormat,unit,value" &&
-    (quantityFormat === "exact-range" || quantityFormat === "whole-number-set" || quantityFormat === "affine-rule");
+    (quantityFormat === "exact-range" || quantityFormat === "whole-number-set" || quantityFormat === "affine-rule" || quantityFormat === "finished-root" || quantityFormat === "ordered-coordinates" ||
+      quantityFormat === "compared-quantity" || quantityFormat === "collected-polynomial");
   const proofReason = kind === "proof-reason" && keys === "kind,name,options,value" &&
     typeof value === "string" && validProofOptions(options, value);
   if (kind === "proof-reason" && !proofReason) return "has no matching printed proof options";
@@ -413,8 +426,10 @@ export function answerPartProblem(part: unknown, kind: AnswerPartKind): string |
   if (typeof name !== "string" || (!PART_NAME.test(name) && !SYSTEM_VARIABLE_NAME.test(name))) return `has a part with the name ${JSON.stringify(name)}, which is not known`;
   if (!Object.hasOwn(ANSWER_RULES, kind) || partKind !== kind) return `has a part of the kind ${JSON.stringify(partKind)}, which is not "${kind}"`;
   const affine = formatted && quantityFormat === "affine-rule";
-  const rule = affine ? { name: "affine story equation", isValue: (input: string) => readAffineStoryEquation(input) === input }
-    : formatted && quantityFormat !== "affine-rule" ? ANSWER_RULES[quantityFormat] : fractional ? ANSWER_RULES.fraction : decimal ? ANSWER_RULES.decimal : ANSWER_RULES[kind];
+  const custom = quantityFormat === "compared-quantity" ? { name: "comparison with a difference", isValue: (input: string) => readComparedQuantity(input) === input }
+    : quantityFormat === "collected-polynomial" ? { name: "collected polynomial", isValue: validPolynomial } : null;
+  const rule = formatted && custom ? custom : affine ? { name: "affine story equation", isValue: (input: string) => readAffineStoryEquation(input) === input }
+    : formatted && quantityFormat !== "affine-rule" && quantityFormat !== "compared-quantity" && quantityFormat !== "collected-polynomial" ? ANSWER_RULES[quantityFormat] : fractional ? ANSWER_RULES.fraction : decimal ? ANSWER_RULES.decimal : ANSWER_RULES[kind];
   if (typeof value !== "string" || !rule.isValue(value) || fractional && value.startsWith("-")) {
     return `has a wrong value: the part "${name}" has the value ${JSON.stringify(value)}, which is no ${rule.name}`;
   }

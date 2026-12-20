@@ -9,7 +9,7 @@ export const LONG_RESPONSE_STORY_TEMPLATE = "book-stories-long-response-1x2";
 export const LONG_RESPONSE_STORY_EXAMPLE = "example-book-stories-long-response-1x2";
 const capacities = {
   [RATIONAL_STORY_TEMPLATE]: 9, [RATIONAL_STORY_SEVEN_TEMPLATE]: 7,
-  [LONG_RESPONSE_STORY_TEMPLATE]: 12, [LONG_RESPONSE_STORY_EXAMPLE]: 12,
+  [LONG_RESPONSE_STORY_TEMPLATE]: 16, [LONG_RESPONSE_STORY_EXAMPLE]: 16,
 };
 
 type RationalTemplate = keyof typeof capacities;

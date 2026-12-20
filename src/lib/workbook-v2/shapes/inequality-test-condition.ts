@@ -12,8 +12,8 @@ const labels = ["Inequality", "Does the value work?"];
 const symbol: Record<Condition, string> = { "at least": ">=", "at most": "<=", "greater than": ">", "less than": "<" };
 
 function face({ condition, endpoint, offset }: Question): FieldsFace {
-  return { kind: "fields", prompt: `x must be ${condition} ${endpoint}. Test x = ${endpoint + offset}.`,
-    rows: labels.map((label, i) => ({ label, blank: `blank-${i + 1}` })) };
+  return { kind: "fields", prompt: `x is ${condition} ${endpoint}. Test ${endpoint + offset}.`,
+    graphing: false, rows: labels.map((label, i) => ({ label, blank: `blank-${i + 1}` })) };
 }
 
 function result(value: number, relation: string, bound: number) {
@@ -38,12 +38,12 @@ function list({ endpoint, offset }: Limits): Question[] {
 }
 
 export const testInequalityCondition: Shape<Limits, Question> = {
-  id: "inequality.test-condition", version: 1, answerKind: "inequality-check",
+  id: "inequality.test-condition", version: 2, answerKind: "inequality-check",
   readLimits: raw => readLimitsThat<Limits>(readLimitFields(raw, bounds, {}), limits => list(limits).length),
   ...smallSpace({
     list, item: q => ({ question: q, answer: answer(q) }),
-    form: q => q.condition, difficulty: q => q.endpoint + (q.offset === 0 ? 1 : 0),
-    width: q => face(q).prompt.length,
+    form: q => `${q.condition}/${answer(q).parts[0].value.length}`, difficulty: q => q.endpoint + (q.offset === 0 ? 1 : 0),
+    width: q => 100 * answer(q).parts[0].value.length + face(q).prompt.length,
   }),
   face,
   answer,
@@ -57,7 +57,7 @@ export const testInequalityCondition: Shape<Limits, Question> = {
     ].map(text => ({ text, marks: [] }));
   },
   solveAgain([prompt, ...rows]) {
-    const found = /^x must be (at least|at most|greater than|less than) (\d{1,2})\. Test x = (\d{1,2})\.$/.exec(prompt ?? "");
+    const found = /^x is (at least|at most|greater than|less than) (\d{1,2})\. Test (\d{1,2})\.$/.exec(prompt ?? "");
     if (!found || rows.length !== 2 || rows.some((row, i) => row !== labels[i] + "□")) return null;
     const condition = found[1] as Condition, endpoint = Number(found[2]), candidate = Number(found[3]), offset = candidate - endpoint;
     if (endpoint < bounds.endpoint.min || endpoint > bounds.endpoint.max || Math.abs(offset) > 1) return null;

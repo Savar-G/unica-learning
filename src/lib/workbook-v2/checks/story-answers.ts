@@ -1,6 +1,10 @@
 import { answerLine, tokenText, type BookItem, type Ink, type Region } from "../contract";
 import { exactDecimal, simplestOf, valueOf, type Exact } from "../shapes/fraction-read";
 import { isRecord } from "../shapes/shape";
+import { composedQuantityFormat, deriveComposedStory, readComposedStory } from "../themes/composed-story";
+import { readLevel9Root } from "../level-9-roots";
+import { readRootStory } from "../themes/root-story";
+import type { Expr } from "../themes/solver";
 import { readAffineStory } from "../themes/affine-story";
 import { readBoundedStory } from "../themes/bounded-story";
 import { rationalExpression, readRationalStory, readRationalCardinal, wholeOperandInCompound, type RationalStory } from "../themes/rational-story";
@@ -179,9 +183,24 @@ export function storyAnswerProblem(item: BookItem, regions: readonly Region[]): 
   if (flow.tokens.some((t) => t.kind === "word" && /[½¼¾]/.test(tokenText(t)))) return "the text prints a fraction as a word instead of math";
   const lines: string[] = [];
   const formulaFractions: string[] = [];
-  const numbers = new Map(slots.map(slot => [slot.name, slot.value]));
+  const numbers = new Map(slots.map((slot, i) => [slot.name, Number(printed[i])]));
+  const composed = readComposedStory(solver, [...numbers.keys()]);
+  if (composed) {
+    const computed = deriveComposedStory(composed, Object.fromEntries(numbers));
+    if (!computed || computed.value !== part.value || part.quantityFormat !== composedQuantityFormat(composed.composed.type)) {
+      return "the quantities read from the printed story disagree with their exact key";
+    }
+    return workedProblem(item, computed.lines);
+  }
   const bounded = readBoundedStory(solver, [...numbers.keys()]);
   const affine = readAffineStory(solver, [...numbers.keys()]);
+  const exactRoot = readRootStory(solver, [...numbers.keys()]);
+  if (exactRoot) {
+    const expression = printedRootExpression(exactRoot.exactRoot, numbers);
+    const actual = expression === null ? null : readLevel9Root(expression);
+    if (!actual || part.quantityFormat !== "finished-root" || part.value !== actual.value) return "the exact root result read from the story disagrees with its quantity key";
+    return workedProblem(item, [`Simplify ${expression}.`]);
+  }
   const format = affine && !affine.affine.at ? "affine-rule" : bounded?.bounded.answer;
   if (part.quantityFormat !== format) return "the printed quantity has a different response form from its story";
   const value = affine ? affineValue(affine.affine, numbers, lines, formulaFractions) :
@@ -192,6 +211,23 @@ export function storyAnswerProblem(item: BookItem, regions: readonly Region[]): 
   const wantedFractions = [...formulaFractions].sort();
   if (printedFractions.join(", ") !== wantedFractions.join(", ")) return `the text prints the fractions ${printedFractions.join(", ") || "none"} and the formula has ${wantedFractions.join(", ") || "none"}`;
   return workedProblem(item, lines);
+}
+
+function printedRootExpression(expression: Expr, values: ReadonlyMap<string, number>): string | null {
+  if ("squareRoot" in expression) {
+    const inside = evaluateWhole(expression.squareRoot, values, [], []);
+    return inside === null ? null : `sqrt(${inside})`;
+  }
+  if ("op" in expression) {
+    const left = printedRootExpression(expression.left, values), right = printedRootExpression(expression.right, values);
+    const operation = expression.op === "÷" ? "/" : expression.op;
+    return left === null || right === null ? null : `(${left}${operation}${right})`;
+  }
+  if ("slot" in expression) {
+    const value = values.get(expression.slot);
+    return value === undefined ? null : String(value);
+  }
+  return "number" in expression ? String(expression.number) : null;
 }
 
 function evaluateWhole(node: unknown, values: ReadonlyMap<string, number>, lines: string[], fractions: string[]): string | null {

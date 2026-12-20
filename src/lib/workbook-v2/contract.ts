@@ -20,7 +20,10 @@ export type AnswerPartKind = AnswerKind | (typeof LEVEL_9_PART_KINDS)[number];
 export const AREA_PROOF_TEMPLATE = "mixed-area-proof-1x2";
 export const PROOF_SHAPE = "geometry.area-proof";
 export const ORDERED_ROOTS_SHAPE = "root.order-mixed";
-export type AnswerProfile = AnswerPartKind | "proof-steps" | "ordered-roots" | "inequality-check";
+const MIXED_ANSWER_PROFILES = ["proof-steps", "ordered-roots", "inequality-check", "line-responses", "parabola-details", "geometry-worksheet"] as const;
+type MixedAnswerProfile = (typeof MIXED_ANSWER_PROFILES)[number];
+export type AnswerProfile = AnswerPartKind | MixedAnswerProfile;
+export const isMixedAnswerProfile = (value: unknown): value is MixedAnswerProfile => (MIXED_ANSWER_PROFILES as readonly unknown[]).includes(value);
 
 export interface ChoiceOption { id: string; label: string }
 export interface AnswerPart {
@@ -29,7 +32,7 @@ export interface AnswerPart {
   fractionQuantity?: true;
   decimalEquivalent?: true;
   decimalQuantity?: true;
-  quantityFormat?: "exact-range" | "whole-number-set" | "affine-rule";
+  quantityFormat?: "exact-range" | "whole-number-set" | "affine-rule" | "finished-root" | "ordered-coordinates" | "compared-quantity" | "collected-polynomial";
 }
 export interface Answer { parts: AnswerPart[] }
 
@@ -59,6 +62,7 @@ export interface FieldsFace {
   systemGuide?: readonly (readonly string[])[];
   mathPrompt?: FlowToken[];
   graphing?: boolean;
+  labelledDiagram?: boolean;
   lineReading?: readonly [readonly [number, number], readonly [number, number]];
 }
 export interface BarModelFigure { kind: "bar-model"; parts: string[]; totalLabel: string }

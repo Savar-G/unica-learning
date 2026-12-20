@@ -17,7 +17,11 @@ export function withExample<P extends ItemPlace>(base: PageTemplate<P>, id: stri
     const { frame, places } = base.sides[s];
     const example = exampleBox(s);
     const kept = places.filter((p) => p.slot.y >= example.y + example.h + PRINT_RULES.frame.gap);
-    const parted = kept.map((p) => (("forms" in p || "fields" in p) && p.rule && !kept.some((o) => o !== p && near(o.slot.x, p.slot.x) && o.slot.y < p.slot.y) ? { ...p, rule: null } : p));
+    const parted = kept.map((p) => {
+      if (kept.some((o) => o !== p && near(o.slot.x, p.slot.x) && o.slot.y < p.slot.y)) return p;
+      if ("forms" in p && p.fieldsVariant) return { ...p, rule: null, fieldsVariant: { ...p.fieldsVariant, rule: null } };
+      return ("forms" in p || "fields" in p) && p.rule ? { ...p, rule: null } : p;
+    });
     return { frame, places: parted, example, noteSpan: { x: example.x, w: example.w } };
   };
   return deepFrozen({ ...base, id, sides: { front: side("front"), back: side("back") } });

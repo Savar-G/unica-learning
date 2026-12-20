@@ -32,7 +32,7 @@ function fact(mode: Mode, rise: number, intercept: number) {
   const answer: Answer = { parts: values.map((value, i) => ({ name: `blank-${i + 1}`, kind: coordinates ? "ordered-coordinates" : "fraction", value })) };
   const work = coordinates || table ? "Substitute the given x-values into the line rule." :
     "The coefficient of x is the slope. At x = 0, the y-value is the intercept.";
-  return { rows, answer, features: { mode, rise, intercept }, widths: { prompt: prompt.length, answer: Math.max(...values.map(value => value.length)) },
+  return { rows, answer, features: { mode, rise, intercept }, widths: { width: 100 * Math.max(...values.map(value => value.length)) + prompt.length },
     steps: [said(work), said(values.join(", "))] };
 }
 

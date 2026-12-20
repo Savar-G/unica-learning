@@ -3,6 +3,7 @@ import { readCountedPages } from "@/lib/supabase-counted-pages";
 import type { Database, Tables } from "@/lib/database";
 import { MAX_READ_TEXT, type ReadingIssue, type RegionReading, type PageForObservation } from "@/lib/scan-observation";
 import type { RegionQuestion, V2MarkingRegion } from "@/lib/scan-marking-regions";
+import { isMixedAnswerProfile } from "@/lib/workbook-v2/contract";
 import { answerProblem, mixedAnswerProfile } from "@/lib/workbook-v2/checks/answer-form";
 import { acceptedAnswerForms, ANSWER_RULES, canonicalPartOrder, itemResult, registeredAnswerProfile, storedAnswerValue, matchAnswer, type PartResult } from "@/lib/workbook-v2/answer-kinds";
 import { inside, isBefore, overlaps } from "@/lib/workbook-v2/checks/rects";
@@ -76,7 +77,7 @@ type SavedParts = Pick<AnswerRow, "shape" | "answer_kind" | "parts" | "answer_va
 export function validV2AnswerParts(q: Pick<Question, "printed" | "regions">, row: SavedParts): boolean {
   const { answer_kind: kind, shape, parts } = row;
   if (!registeredAnswerProfile(kind) ||
-    mixedAnswerProfile(shape) !== (kind === "proof-steps" || kind === "ordered-roots" ? kind : undefined) ||
+    mixedAnswerProfile(shape) !== (isMixedAnswerProfile(kind) ? kind : undefined) ||
     answerProblem({ parts }, kind)) return false;
   return row.answer_value === storedAnswerValue(parts) && row.unit === (parts[0].unit ?? null) &&
     Array.isArray(row.accepted_forms) && (row.accepted_forms.length === 0 ||

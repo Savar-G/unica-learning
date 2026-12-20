@@ -1,4 +1,5 @@
-import type { Answer } from "../../contract";
+import { FULL_WIDTH_MATH, type Answer } from "../../contract";
+import { TEMPLATES } from "../../layout/templates";
 import { expressionIn, line, said } from "../fraction-facts";
 import { rangeLimit, type Rows, type ShapeRegistration } from "../shape-registration";
 
@@ -8,28 +9,29 @@ const limits = { slope: range(-3, 3), start: range(-3, 1), intercept: range(-2, 
 const slopeText = (slope: number) => slope === -1 ? "-" : slope === 1 ? "" : String(slope);
 const signed = (n: number) => n > 0 ? `+${n}` : n < 0 ? String(n) : "";
 const rows = (slope: number, start: number, intercept: number): Rows =>
-  line(`y=${slopeText(slope)}x${signed(intercept)} from x=${start} to x=${start + 3}`);
+  line(`y=${slopeText(slope)}x${signed(intercept)}; ${start}<=x<=${start + 3}`);
 const space = seq(-3, 3).filter(slope => slope !== 0)
   .flatMap(slope => seq(-3, 1).flatMap(start => seq(-2, 3).map(intercept => rows(slope, start, intercept))));
 
 function read(input: Rows) {
   const printed = expressionIn(input);
   if (!printed || !space.some(row => row[0] === input[0])) return null;
-  const [rule, domain] = printed.slice(2).split(" from x=");
+  const [rule, domain] = printed.slice(2).split("; ");
   const [lead, tail] = rule.split("x");
   const slope = lead === "" ? 1 : lead === "-" ? -1 : Number(lead);
   const intercept = Number(tail);
-  const [start, end] = domain.split(" to x=").map(Number);
+  const [start, end] = domain.split("<=x<=").map(Number);
   const y = seq(start, end).map(x => slope * x + intercept);
   const value = `${Math.min(...y)}<=y<=${Math.max(...y)}`;
   const answer: Answer = { parts: [{ kind: "exact-range", name: "answer", value }] };
-  return { answer, features: { slope, start, intercept }, widths: { answer: value.length },
+  return { answer, features: { slope, start, intercept }, widths: { width: 100 * value.length + printed.length },
     steps: [said(`The end values of y are ${y[0]} and ${y.at(-1)}.`), said(value)] };
 }
 const example = rows(-3, -2, 1), worked = read(example)!;
 
 export const lineRestrictedRangeFacts: ShapeRegistration = {
   id: "line.restricted-range", working: "parabola-rule",
+  templates: new Map([[FULL_WIDTH_MATH, TEMPLATES.get(FULL_WIDTH_MATH)!]]),
   limits: { slope: rangeLimit(-3, 3), start: rangeLimit(-3, 1), intercept: rangeLimit(-2, 3) },
   space, read,
   cases: [{ name: "positive and negative slopes", limits }],

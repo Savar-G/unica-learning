@@ -231,7 +231,7 @@ export function physicalRequest(input: NextBookInput, chosen: QueueEntry[], star
   if (!plain.ok) return plain;
   const read = readBookRequest(plain.value, input.snapshot);
   if (Array.isArray(read)) return { ok: false, problems: read };
-  const layout = buildPages(read.sheets.map((s) => ({ ...s, items: [], levelName: input.snapshot.level.name })));
+  const layout = buildPages(read.sheets.map((s) => ({ ...s, items: [], frameOnly: true as const, levelName: input.snapshot.level.name })));
   if (!layout.ok) return { ok: false, problems: layout.problems };
   const sheetsById = new Map(read.sheets.map((s) => [s.sheet.id, s.sheet]));
   const layoutProblems = layout.pages.flatMap((page) => {

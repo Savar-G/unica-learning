@@ -1,3 +1,5 @@
+import { deriveComposedStory, readComposedStory, type ComposedStory } from "./composed-story";
+import { readRootStory, solveRootStory, type RootStory } from "./root-story";
 import { readAffineStory, solveAffineStory, type AffineStory } from "./affine-story";
 import { readBoundedStory, solveBoundedStory, type BoundedStory } from "./bounded-story";
 import { writtenFraction } from "../contract";
@@ -7,15 +9,18 @@ import { exprFractions, exprHasSlot, readExpr as readWholeStory, solve, type Exp
 
 export interface FractionStory { fractionSum: readonly string[] }
 export type FixedStory = FractionStory | RationalStory;
-export type StoryExpr = Expr | FixedStory | BoundedStory | AffineStory;
+export type StoryExpr = Expr | FixedStory | BoundedStory | AffineStory | RootStory | ComposedStory;
 export const isFixedStory = (expr: StoryExpr): expr is FixedStory => "fractionSum" in expr || "rational" in expr;
 export function storyExprFractions(expr: Exclude<StoryExpr, FixedStory>): string[] {
+  if ("exactRoot" in expr || "composed" in expr) return [];
   if ("affine" in expr) return [...exprFractions(expr.affine.rate), ...exprFractions(expr.affine.starting)];
   return "bounded" in expr ? [...exprFractions(expr.bounded.lower.expression), ...exprFractions(expr.bounded.upper.expression)]
     : exprFractions(expr);
 }
 
 export function storyExprHasSlot(expr: Exclude<StoryExpr, FixedStory>): boolean {
+  if ("exactRoot" in expr) return exprHasSlot(expr.exactRoot);
+  if ("composed" in expr) return JSON.stringify(expr.composed).includes("$");
   if ("affine" in expr) return exprHasSlot(expr.affine.rate) || exprHasSlot(expr.affine.starting);
   return "bounded" in expr ? exprHasSlot(expr.bounded.lower.expression) || exprHasSlot(expr.bounded.upper.expression) : exprHasSlot(expr);
 }
@@ -31,6 +36,14 @@ export function isStoryAddend(text: unknown): text is string {
 }
 
 export function readStoryExpr(raw: unknown, slots: readonly string[]): { ok: true; expr: StoryExpr } | { ok: false; problem: string } {
+  if (isRecord(raw) && Object.hasOwn(raw, "composed")) {
+    const expr = readComposedStory(raw, slots);
+    return expr ? { ok: true, expr } : { ok: false, problem: "a composed story needs supported expressions and response format" };
+  }
+  if (isRecord(raw) && Object.hasOwn(raw, "exactRoot")) {
+    const expr = readRootStory(raw, slots);
+    return expr ? { ok: true, expr } : { ok: false, problem: "an exact root story needs a supported exact expression" };
+  }
   if (isRecord(raw) && Object.hasOwn(raw, "affine")) {
     const expr = readAffineStory(raw, slots);
     return expr ? { ok: true, expr } : { ok: false, problem: "an affine story needs variables, a starting amount and a rate" };
@@ -72,6 +85,11 @@ function mixedAt(n: bigint, d: bigint): string {
 }
 
 export function solveStory(expr: StoryExpr, values: Readonly<Record<string, number>>): StorySolution {
+  if ("exactRoot" in expr) return solveRootStory(expr, values);
+  if ("composed" in expr) {
+    const result = deriveComposedStory(expr, values);
+    return result ? { ok: true, ...result } : { ok: false, problem: "the expressions do not give the required exact response" };
+  }
   if ("affine" in expr) return solveAffineStory(expr, values);
   if ("bounded" in expr) return solveBoundedStory(expr, values);
   if ("rational" in expr) {

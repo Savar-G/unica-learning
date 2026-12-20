@@ -104,6 +104,29 @@ describe("Level 9 fixed model assembly", () => {
     expect(printedAnswerChecker(plan.pages, SHAPES)(item)?.problem).toMatch(/cannot be read/);
   });
 
+  it("preflights the starter heading for a sheet that carries a proof", () => {
+    const catalogue = syntheticCatalogue();
+    const index = 184;
+    const control = catalogue.sheets[index];
+    const proof = (rowId: string, variant: number) => {
+      const question = { variant };
+      return {
+        instruction: "Complete the area proof.",
+        template: AREA_PROOF_TEMPLATE,
+        rows: [{ id: rowId, shape: PROOF_SHAPE, items: 1, limits: { variant: { min: variant, max: variant } } }],
+        fixedQuestions: [{ rowId, question, answers: areaProof.answer(question).parts }],
+      };
+    };
+    const withProof = { ...catalogue, sheets: catalogue.sheets.map((sheet, at) => at === index
+      ? { ...sheet, front: proof("proof-front", 0), back: proof("proof-back", 1) } : sheet) };
+    const plan = planLevelNineStarter(withProof, {
+      bookId: "starter-with-proof", childId: "synthetic-child", region: "US", start: "9-18",
+    });
+    if (!plan.ok) throw new Error(plan.problems.join("\n"));
+    expect(plan.items.filter(item => item.shape === PROOF_SHAPE)).toHaveLength(2);
+    expect(plan.pages.find(page => page.page === control.firstPage)?.template).toBe(AREA_PROOF_TEMPLATE);
+  });
+
   it("localizes a frozen story by pack and checks its immutable source pin", () => {
     const catalogue = syntheticCatalogue();
     const source = invented.sheets.find(sheet => sheet.id === "story-problems-1")!;

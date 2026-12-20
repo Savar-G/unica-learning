@@ -236,7 +236,7 @@ export function stepProblems(question: WorkedQuestion): StepProblem[] {
   const found: StepProblem[] = [];
   const tell = (check: StepProblem["check"], detail: string) => void found.push({ check, detail });
 
-  const surdWorking = question.working === "quadratic-surd-formula" || question.working === "quadratic-surd-square";
+  const surdWorking = question.working === "quadratic-surd-formula" || question.working === "quadratic-surd-square" || question.working === "scaled-square";
   const bad = steps.find(({ text }) => typeof text !== "string" || text === "" ||
     !isPrintable(surdWorking ? text.replaceAll("±", "+/-").replaceAll("√", "sqrt") : text));
   if (bad !== undefined) tell("steps-end", `the step ${JSON.stringify(bad.text)} cannot be printed`);

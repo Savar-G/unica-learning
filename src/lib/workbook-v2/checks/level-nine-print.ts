@@ -97,6 +97,12 @@ export function levelNineStoryStructure(solver: StoryExpr): string {
     const { lower, upper, answer } = solver.bounded;
     return `${levelNineStoryStructure(lower.expression)}${lower.inclusive ? "<=" : "<"}${answer}${upper.inclusive ? "<=" : "<"}${levelNineStoryStructure(upper.expression)}`;
   }
+  if ("composed" in solver) {
+    const task = solver.composed;
+    if (task.type === "area") return `area(${task.terms.map(term => [term.sign, term.left[0], term.right[0]].join(",")).join(";")})`;
+    return task.type + task.formulas.map(text => text.replace(/\$[a-z][a-z0-9-]*/g, "_").replace(/\d+/g, "_")).join(";");
+  }
+  if ("exactRoot" in solver) return levelNineStoryStructure(solver.exactRoot);
   if ("squareRoot" in solver) return `sqrt(${levelNineStoryStructure(solver.squareRoot)})`;
   if (!("op" in solver)) return "_";
   const children = [levelNineStoryStructure(solver.left), levelNineStoryStructure(solver.right)];
@@ -122,6 +128,7 @@ function storySignature(item: BookItem): string | null {
     const question = item.question as StoryQuestion;
     const structure = levelNineStoryStructure(question.solver);
     const asksForRate = "rational" in question.solver && /\bper\b/.test(question.unit);
+    if (("exactRoot" in question.solver || "composed" in question.solver) && item.answer.parts[0].value.includes("sqrt")) return `${structure} irrational`;
     return asksForRate ? `${structure} rate` : structure;
   }
   return item.shape.startsWith("word.") ? item.shape : null;
@@ -186,7 +193,7 @@ export function checkLevelNinePrint(plan: BookPlan, region: "CA" | "US"): BookFi
         report("R2-continuation", "the back needs independent practice in a form taught on the front");
       }
     }
-    const hasDrawingGrid = (kind === "grid" || kind === "fields-grid") && page.regions.some(region => region.role === "graph");
+    const hasDrawingGrid = (kind === "grid" || kind === "fields-grid" || kind === "side-grid") && page.regions.some(region => region.role === "graph");
     if (DRAWING_SHEETS.get(topic)?.includes(sheet) && !hasDrawingGrid) {
       report("R6-graph", "this sheet requires a box-only graph");
     }
@@ -261,7 +268,7 @@ export function checkLevelNinePrint(plan: BookPlan, region: "CA" | "US"): BookFi
         if (part.kind === "line-equation" && !readLevel9Line(part.value)?.standard) {
           report("R7-line-key", "the line key must be in its standard printed form", slot);
         }
-        if ((part.kind === "root-value" || part.kind === "finished-root") && !readLevel9Root(part.value)?.finished) {
+        if ((part.kind === "root-value" || part.kind === "finished-root" || part.quantityFormat === "finished-root") && !readLevel9Root(part.value)?.finished) {
           report("R7-root-key", "the exact root key must be in simplest rationalized form", slot);
         }
         for (const denominator of levelNineDenominators(part.value)) {

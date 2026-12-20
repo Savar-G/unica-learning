@@ -9,7 +9,7 @@ type Question = { slope: number; start: number; intercept: number };
 const bounds = { slope: { min: -3, max: 3 }, start: { min: -3, max: 1 }, intercept: { min: -2, max: 3 } };
 const sign = (n: number) => n > 0 ? `+${n}` : n < 0 ? String(n) : "";
 const term = (n: number) => n === 1 ? "x" : n === -1 ? "-x" : `${n}x`;
-const running = (q: Question) => `y=${term(q.slope)}${sign(q.intercept)} from x=${q.start} to x=${q.start + 3}`;
+const running = (q: Question) => `y=${term(q.slope)}${sign(q.intercept)}; ${q.start}<=x<=${q.start + 3}`;
 const key = (min: number, max: number): Answer => ({ parts: [{ kind: "exact-range", name: "answer", value: `${min}<=y<=${max}` }] });
 
 function answer({ slope, start, intercept }: Question): Answer {
@@ -28,7 +28,7 @@ function list({ slope, start, intercept }: Limits): Question[] {
 }
 
 export const lineOutputRange: Shape<Limits, Question> = {
-  id: "line.restricted-range", version: 1, answerKind: "exact-range",
+  id: "line.restricted-range", version: 2, answerKind: "exact-range",
   readLimits: raw => readLimitsThat<Limits>(readLimitFields(raw, bounds, {}), limits => list(limits).length),
   ...smallSpace({
     list, item: q => ({ question: q, answer: answer(q) }), form: q => String(answer(q).parts[0].value.length),
@@ -41,7 +41,7 @@ export const lineOutputRange: Shape<Limits, Question> = {
     return [`The end values of y are ${first} and ${last}.`, answer(q).parts[0].value].map(text => ({ text, marks: [] }));
   },
   solveAgain(rows) {
-    const found = /^y=(-?[23]?)x([+-][1-3])? from x=(-?[1-3]|0) to x=([0-4])$/.exec(expressionOf(rows) ?? "");
+    const found = /^y=(-?[23]?)x([+-][1-3])?; (-?[1-3]|0)<=x<=([0-4])$/.exec(expressionOf(rows) ?? "");
     if (!found) return null;
     const slope = found[1] === "-" ? -1 : Number(found[1] || 1), intercept = Number(found[2] ?? 0);
     const start = Number(found[3]), end = Number(found[4]);

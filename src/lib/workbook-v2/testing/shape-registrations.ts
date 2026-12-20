@@ -3,7 +3,12 @@ import { lineRuleValuesFacts } from "./registrations/line-rule-values";
 import { linePlotPointsFacts } from "./registrations/line-plot-points";
 import { integerEndpointFacts } from "./registrations/inequality-integer-endpoint";
 import { collectRadicalExpansionFacts } from "./registrations/root-expand-collect";
+import { geometryWorksheetFacts } from "./registrations/geometry-worksheet";
+import { rightTriangleTestFacts } from "./registrations/geometry-right-triangle-test";
+import { isoscelesHeightFacts } from "./registrations/geometry-isosceles-height";
+import { parabolaDetailsFacts } from "./registrations/parabola-details";
 import { completeSquareVertexFacts } from "./registrations/parabola-complete-square";
+import { lineResponsesFacts } from "./registrations/line-responses";
 import { lineRestrictedRangeFacts } from "./registrations/line-restricted-range";
 import { inequalityConditionFacts } from "./registrations/inequality-test-condition";
 import { parabolaFromVertexFacts } from "./registrations/parabola-from-vertex";
@@ -374,7 +379,12 @@ export const SHAPE_REGISTRATIONS: readonly ShapeRegistration[] = [
   integerEndpointFacts,
   scaledSquareFacts,
   completeSquareVertexFacts,
+  parabolaDetailsFacts,
+  geometryWorksheetFacts,
+  rightTriangleTestFacts,
+  isoscelesHeightFacts,
   lineRestrictedRangeFacts,
+  lineResponsesFacts,
   inequalityConditionFacts,
   parabolaFromVertexFacts,
   parabolaRestrictedRangeFacts,

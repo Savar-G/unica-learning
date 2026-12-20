@@ -1,5 +1,7 @@
 import { EXPRESSION_GRID } from "../layout/expression-places";
 import { practiceInk, practiceKind } from "../layout/practice-ink";
+import { geometryWorksheet, geometryWorksheetAnswerFromDiagram } from "../shapes/geometry-worksheet";
+import { isoscelesHeight, isoscelesHeightAnswerFromDiagram } from "../shapes/triangle-side-tests";
 import { triangleAnswerFromDiagram } from "../shapes/triangle-lengths";
 import { solidAnswerFromDiagram, solidDistance, solidRadicalDistance } from "../shapes/solid-distance";
 import { AREA_PROOF_TEMPLATE, PROOF_SHAPE, WORKING_MIXED, isStoryPairTemplate, isSystemTemplate, isWorkedLinearEquation, isWorkedPolynomial, EXAMPLE_WORKING_STORIES, isWorkingMath, FULL_WIDTH_WIDE_ANSWER, isFullWidthMath, FULL_WIDTH_MATH_PROMPT_HEIGHT, MIXED_DIVISION_TEMPLATE, isMixedBookDivision, pairedDivisionTemplate } from "../contract";
@@ -308,9 +310,11 @@ function checkItem(page: PageModel, item: BookItem, tell: Tell, finalColumn?: nu
     if (graph && page.regions.some(r => (r.role === "reach" || r.role === "answer") && overlaps(graph.rect, r.rect))) {
       tell(`question ${item.number} has practice space overlapping a response`);
     }
-    if (graph && kind === "geometry") {
+    if (graph && (kind === "geometry" || kind === "worksheet-diagram")) {
       const read = item.shape === solidDistance.id || item.shape === solidRadicalDistance.id
         ? solidAnswerFromDiagram(graph.ink, item.shape === solidDistance.id ? "whole-number" : "simplest-radical")
+        : item.shape === geometryWorksheet.id ? geometryWorksheetAnswerFromDiagram(graph.ink, item.question)
+        : item.shape === isoscelesHeight.id ? isoscelesHeightAnswerFromDiagram(graph.ink)
         : triangleAnswerFromDiagram(item.shape, graph.ink);
       if (JSON.stringify(read) !== JSON.stringify(item.answer)) tell(`question ${item.number} has diagram labels that do not solve to its key`);
     }

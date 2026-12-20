@@ -17,7 +17,7 @@ export interface PlaceFrame {
   slot: Rect;
   label: Rect;
   question: Rect;
-  practice?: { kind: "grid" | "number-line" | "geometry"; rect: Rect };
+  practice?: { kind: "grid" | "fields-grid" | "side-grid" | "worksheet-diagram" | "number-line" | "geometry"; rect: Rect };
 }
 
 export interface ColumnPlace extends PlaceFrame, AnswerArea {

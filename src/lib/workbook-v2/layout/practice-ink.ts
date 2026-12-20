@@ -1,3 +1,5 @@
+import { geometryWorksheetDiagram } from "../shapes/geometry-worksheet";
+import { isoscelesHeightDiagram } from "../shapes/triangle-side-tests";
 import { printedLineInk } from "./printed-line";
 import { faceTokenText, type BookItem, type Ink, type Rect } from "../contract";
 import { PLACEMENT_AXES } from "../graph-spec";
@@ -9,6 +11,9 @@ import { PRINTED_ROLES as ROLE } from "../type-roles";
 import { coordinateGridInk } from "./graph-ink";
 import { diagramInk } from "./length-diagram";
 
+export const WORKSHEET_DIAGRAM_TEMPLATE = "mixed-worksheet-diagram-1x2";
+export const SIDE_GRAPH_WIDTH = 176;
+export const SIDE_GRAPH_FIELDS_TEMPLATE = "mixed-side-graph-fields-1x2";
 export const MIXED_GRAPH_FIELDS_TEMPLATE = "mixed-graph-fields-1x2";
 export const GRID_FIELDS_PRACTICE = "box-only-graph-fields-1x2";
 export const GRID_EXTRA_FIELDS_PRACTICE = "box-only-graph-fields-1x1";
@@ -49,6 +54,8 @@ function pairedNumberLine(rect: Rect, { face, answer }: PracticeItem): Ink[] | n
 }
 
 export function practiceKind(template: string) {
+  if (template.replace(/^example-/, "") === WORKSHEET_DIAGRAM_TEMPLATE) return "worksheet-diagram";
+  if (template.replace(/^example-/, "") === SIDE_GRAPH_FIELDS_TEMPLATE) return "side-grid";
   if (template === MIXED_GRAPH_FIELDS_TEMPLATE) return "fields-grid";
   const kind = template.replace(/^example-/, "").replace(/-(?:compact|short)-answer$/, "");
   if (kind === GRID_PRACTICE || kind === GRID_FIELDS_PRACTICE || kind === GRID_EXTRA_FIELDS_PRACTICE) return "grid";
@@ -57,21 +64,27 @@ export function practiceKind(template: string) {
 }
 
 export function practiceInk(kind: NonNullable<ReturnType<typeof practiceKind>>, rect: Rect, item: PracticeItem): Ink[] | null {
-  if (kind === "fields-grid" && item.face.kind !== "fields") return null;
+  if (kind === "fields-grid" && item.face.kind !== "fields" && item.shape !== "graph.vertex-form") return null;
+  if (kind === "side-grid" && item.face.kind !== "fields") return null;
   if (kind === "number-line") return pairedNumberLine(rect, item);
-  if (kind === "geometry") {
-    const diagram = triangleLengthDiagram(item.shape, item.question) ?? solidDistanceDiagram(item.shape, item.question);
+  if (kind === "worksheet-diagram") {
+    const worksheet = geometryWorksheetDiagram(item.shape, item.question);
+    if (worksheet) return diagramInk(rect, worksheet);
+    if (rect.w < 280) return null;
+  }
+  if (kind === "geometry" || kind === "worksheet-diagram") {
+    const diagram = isoscelesHeightDiagram(item.shape, item.question) ?? triangleLengthDiagram(item.shape, item.question) ?? solidDistanceDiagram(item.shape, item.question);
     return diagram && diagramInk(rect, diagram);
   }
   if (item.face.kind === "fields" && item.face.graphing === false) return null;
   if (item.face.kind === "fields" && item.face.lineReading) return printedLineInk(rect, item.face.lineReading);
   const line = lineGraphOf(item.shape ?? "", item.question);
-  const axes = item.shape === "parabola.crossings" ? {
+  const axes = item.shape === "parabola.crossings" || item.shape === "parabola.details" ? {
     x: { min: -11, max: 11 }, y: { min: -11, max: 11 }, step: 1,
   } : item.shape === parabolaGrid.id ? parabolaGridAxes(item.question) : line && lineGraphAxes(line);
   return [
     ...coordinateGridInk(rect, axes ?? PLACEMENT_AXES),
-    { kind: "text", rect: { x: rect.x + 176, y: rect.y + 18, w: 200, h: 16 }, role: ROLE.graphPrompt,
-      text: "Draw your graph on the grid.", align: "left" },
+    ...(kind !== "side-grid" ? [{ kind: "text", rect: { x: rect.x + 176, y: rect.y + 18, w: 200, h: 16 }, role: ROLE.graphPrompt,
+      text: "Draw your graph on the grid.", align: "left" } as const] : []),
   ];
 }

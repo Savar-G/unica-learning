@@ -83,22 +83,24 @@ function registryBook() {
   const commonBaseSheet = { id: "common-base", firstPage: 1, front: commonBaseSide("power"), back: commonBaseSide("root") };
   const examples = [...divisionSnapshot.sheets, placeSheet, commonBaseSheet];
   const drawn = new Set(examples.flatMap((s) => [...s.front.rows, ...s.back.rows].map((row) => row.shape)));
-  const side = (name: string, shape: string, limits: unknown) => {
+  const side = (name: string, shape: string, limits: unknown, registeredTemplates?: readonly string[]) => {
     const found = SHAPES.get(shape);
     if (!found) throw new Error("no shape");
     const worst = found.worstCase(limits);
     const face = found.face(worst.question);
-    const templates = shape === "limit.quotient-substitution" || shape === "limit.polynomial-substitution" ? [TEMPLATES.get("expressions-wide-1x10")!] : [...TEMPLATES.values()];
+    const preferred = (registeredTemplates ?? []).flatMap(id => TEMPLATES.get(id) ?? []);
+    const templates = shape === "limit.quotient-substitution" || shape === "limit.polynomial-substitution" ? [TEMPLATES.get("expressions-wide-1x10")!] :
+      [...new Set([...preferred, ...TEMPLATES.values()])];
     const template = shape === "integral.linear-definite"
       ? TEMPLATES.get("expressions-wide-1x10")
-      : templates.find((t) =>
-        !isBookFractionTemplate(t.id) && fitProblem(t, face, worst.answer) === null && oversizedEquationAnswer(t, found, limits) === null,
-      );
-    return { instruction: "Work it out.", template: template?.id, rows: [{ id: name, shape, limits, items: Math.min(template?.sides.front.places.length ?? 0, found.count(limits)) }] };
+      : templates.find(t => !isBookFractionTemplate(t.id) && fitProblem(t, face, worst.answer) === null &&
+        oversizedEquationAnswer(t, found, limits) === null && (found.forms?.(limits) ?? []).every(item => fitProblem(t, found.face(item.question), item.answer) === null));
+    if (!template) throw new Error(`No fixture template fits ${shape} with ${canonicalJson(limits)}.`);
+    return { instruction: "Work it out.", template: template.id, rows: [{ id: name, shape, limits, items: Math.min(template.sides.front.places.length, found.count(limits)) }] };
   };
-  const sides = SHAPE_REGISTRATIONS.filter(({ id }) => !drawn.has(id)).flatMap(({ id, cases }) => {
+  const sides = SHAPE_REGISTRATIONS.filter(({ id }) => !drawn.has(id)).flatMap(({ id, cases, templates }) => {
     const examples = id === rewriteId ? [cases[0]] : [cases[0], cases[cases.length - 1]];
-    return examples.map(({ limits }, i) => side(`${id.replaceAll(".", "-")}-${i}`, id, limits));
+    return examples.map(({ limits }, i) => side(`${id.replaceAll(".", "-")}-${i}`, id, limits, templates && [...templates.keys()]));
   })
     .filter(({ template, rows: [{ shape }] }, i, all) => all.findIndex((s) => s.rows[0].shape === shape) === i || all.findIndex((s) => s.template === template) === i);
   const own = sides.flatMap((front, i) => (i % 2 === 0 ? [{ id: `sheet-${i}`, front, back: sides[i + 1] ?? { ...front, rows: front.rows.map((row) => ({ ...row, id: "again" })) } }] : []));

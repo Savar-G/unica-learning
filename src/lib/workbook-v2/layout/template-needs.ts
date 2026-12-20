@@ -47,6 +47,7 @@ export function oversizedEquationAnswer(template: PageTemplate, shape: Shape, li
   let widest: Item<unknown> | null = null;
   let width = capacity;
   for (const question of shape.list?.(limits) ?? []) {
+    if (shape.face(question).kind !== "equation") continue;
     const answer = shape.answer(question);
     const size = answerSize(answer.parts);
     if (size <= width) continue;

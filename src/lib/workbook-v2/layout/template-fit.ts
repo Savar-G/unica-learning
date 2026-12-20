@@ -88,11 +88,18 @@ export function placeProblem(template: PageTemplate, base: ItemPlace, face: Face
       return text && "text" in token && roleTextWidth(token.text, tokenRole(token.text)) > text.w;
     })) return "does not fit the expression space beside the answer box";
   }
-  if (face.kind === "fields" && (face.lineReading || face.graphing === true) && (!("practice" in place) || place.practice?.kind !== "grid")) {
+  if (face.kind === "fields" && face.labelledDiagram && (!("practice" in place) || place.practice?.kind !== "worksheet-diagram")) {
+    return "needs a labelled figure next to the responses";
+  }
+  if (face.kind === "fields" && (face.lineReading || face.graphing === true) && (!("practice" in place) || (place.practice?.kind !== "grid" && place.practice?.kind !== "side-grid"))) {
     return "needs the printed line grid";
   }
   if ("fields" in place && face.kind === "fields") {
     const { prompt } = place;
+    if (place.practice?.kind === "side-grid" && face.rows.some((row, index) =>
+      roleTextWidth(row.label, PRINTED_ROLES.fieldsLabel) > place.fields[index].label.w)) {
+      return "does not fit the answer label beside the grid";
+    }
     if (face.mathPrompt && fieldMathPrompt(prompt, face.mathPrompt).some(({ rect }) => rect.x + rect.w > prompt.x + prompt.w)) {
       return "does not fit the printed maths prompt";
     }

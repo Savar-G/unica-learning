@@ -2,7 +2,7 @@ import { systemPlaces, systemTemplate } from "./system-working";
 import { storyPairPlaces, storyPairTemplate } from "./story-pair-working";
 import { AREA_PROOF_TEMPLATE, WORKING_MIXED, isStoryPairTemplate, isSystemTemplate, WORKED_SYSTEMS, SYSTEM_REVIEW, SYSTEM_EXAMPLE, isWorkedLinearEquation, isWorkedPolynomial, ALGEBRA_BRACKETS_TEMPLATE, FACTORING_GUIDE_EXAMPLE, FACTORING_GUIDE_TEMPLATE, LINEAR_EQUATION_EXAMPLE, POLYNOMIAL_EXAMPLE, PRACTICE_FACTS, CONTENT_WIDTH, contentLeft, EXAMPLE_WORKING_MATH, EXAMPLE_WORKING_STORIES, FULL_WIDTH_MATH, FULL_WIDTH_WIDE_ANSWER, isFullWidthMath, isWorkingMath, PRINT_RULES, WORKED_POLYNOMIALS, type Face, type Rect, type Side } from "../contract";
 import { PRINTED_ROLES, TYPE_ROLES } from "../type-roles";
-import { GEOMETRY_PRACTICE, GRID_EXTRA_FIELDS_PRACTICE, GRID_FIELDS_PRACTICE, GRID_PRACTICE, MIXED_GRAPH_FIELDS_TEMPLATE, NUMBER_LINE_PRACTICE } from "./practice-ink";
+import { GEOMETRY_PRACTICE, GRID_EXTRA_FIELDS_PRACTICE, GRID_FIELDS_PRACTICE, GRID_PRACTICE, MIXED_GRAPH_FIELDS_TEMPLATE, NUMBER_LINE_PRACTICE, SIDE_GRAPH_FIELDS_TEMPLATE, SIDE_GRAPH_WIDTH, WORKSHEET_DIAGRAM_TEMPLATE } from "./practice-ink";
 import { GRAPH_SHAPES, LINE_GRAPH_TEMPLATE } from "../line-graph";
 import { linearWorkingTemplate, linearWorkingPlaces } from "./linear-working";
 import { algebraBracketPlaces, algebraBracketTemplate, columnPlace, EXAMPLE_STACK_ROWS, STACK, STACK_ROWS, stackWidth } from "./column-places";
@@ -381,12 +381,14 @@ function fieldsTemplate(id: string, down: number): PageTemplate<FieldsPlace> {
   return { id, faces: ["fields"], holds, sides: bothSides(2 * down, place) };
 }
 
-function gridFieldsTemplate(id: string, rows: number, slots: number, graph = true): PageTemplate<FieldsPlace> {
+function gridFieldsTemplate(id: string, rows: number, slots: number, graph = true, beside: false | "grid" | "diagram" = false): PageTemplate<FieldsPlace> {
   const pitch = slots === 1 ? 398 : 300;
-  const answerWidth = 16 * PRINT_RULES.answer.perCharacter + PRINT_RULES.answer.extra;
+  const answerCharacters = beside === "diagram" ? 11 : beside ? 10 : 16;
+  const answerWidth = answerCharacters * PRINT_RULES.answer.perCharacter + PRINT_RULES.answer.extra;
+  const gridWidth = beside === "diagram" ? 145 : beside ? SIDE_GRAPH_WIDTH : 0;
   const place = (side: Side, i: number): FieldsPlace => {
     const x = liveLeft(side), y = LINE.top + i * pitch, left = x + LABEL;
-    const reach = x + LIVE - PRINT_RULES.reach.right - PRINT_RULES.reach.left - answerWidth;
+    const reach = x + LIVE - gridWidth - PRINT_RULES.reach.right - PRINT_RULES.reach.left - answerWidth;
     const fields = Array.from({ length: rows }, (_, j) => {
       const top = y + FIELDS.above + TEXT_HEIGHT + j * CLEAR_HEIGHT;
       return {
@@ -397,14 +399,16 @@ function gridFieldsTemplate(id: string, rows: number, slots: number, graph = tru
     const promptHeight = FIELDS.above + TEXT_HEIGHT + rows * CLEAR_HEIGHT;
     return {
       slot: rect(x, y, LIVE, pitch), label: rect(x, y + FIELDS.above, LABEL - 2, TEXT_HEIGHT),
-      question: rect(left, y, LIVE - LABEL, promptHeight),
-      prompt: rect(left, y + FIELDS.above, LIVE - LABEL, TEXT_HEIGHT), fields,
-      rule: i > 0 ? rect(left, y, LIVE - LABEL, PRINTED_LINE.height) : null,
-      ...(graph && { practice: { kind: "grid" as const, rect: rect(left, y + promptHeight, LIVE - LABEL, pitch - promptHeight) } }),
+      question: rect(left, y, LIVE - LABEL - gridWidth, promptHeight),
+      prompt: rect(left, y + FIELDS.above, LIVE - LABEL - gridWidth, TEXT_HEIGHT), fields,
+      rule: i > 0 ? rect(left, y, LIVE - LABEL - gridWidth, PRINTED_LINE.height) : null,
+      ...(graph && { practice: { kind: beside === "diagram" ? "worksheet-diagram" as const : beside ? "side-grid" as const : "grid" as const, rect: beside
+        ? rect(x + LIVE - gridWidth, y + FIELDS.above + TEXT_HEIGHT, gridWidth, pitch - FIELDS.above - TEXT_HEIGHT)
+        : rect(left, y + promptHeight, LIVE - LABEL, pitch - promptHeight) } }),
     };
   };
   return { id, faces: ["fields"], holds: {
-    rows, "characters in the prompt": 68, "characters in a label": 30, "characters in an answer": 16,
+    rows, "characters in the prompt": 68, "characters in a label": 30, "characters in an answer": answerCharacters,
   }, sides: bothSides(slots, place) };
 }
 
@@ -528,8 +532,8 @@ const practiceGraphFields = gridFieldsTemplate(GRID_FIELDS_PRACTICE, 2, 2);
 const practiceExtraFields = gridFieldsTemplate(GRID_EXTRA_FIELDS_PRACTICE, 3, 1);
 export const WRITTEN_FIELDS_TEMPLATE = "mixed-written-fields-1x2";
 export { MIXED_GRAPH_FIELDS_TEMPLATE } from "./practice-ink";
-function mixedFields(id: string, rows: number, graph: boolean): PageTemplate<TokenPlace> {
-  const fields = gridFieldsTemplate(id, rows, 2, graph);
+function mixedFields(id: string, rows: number, graph: boolean, beside: false | "grid" | "diagram" = false): PageTemplate<TokenPlace> {
+  const fields = gridFieldsTemplate(id, rows, 2, graph, beside);
   const inlineAnswerCharacters = 9;
   return {
     id, faces: ["equation", "fields"],
@@ -537,12 +541,18 @@ function mixedFields(id: string, rows: number, graph: boolean): PageTemplate<Tok
     sides: bothSides(2, (side, i) => {
       const fieldsVariant = fields.sides[side].places[i];
       const place = expressionPlace({ ...fieldsVariant.slot, h: LINE.pitch }, inlineAnswerCharacters);
-      return { ...place, slot: fieldsVariant.slot, fieldsVariant };
+      const practice = graph && beside !== "grid" ? {
+        kind: beside === "diagram" ? "worksheet-diagram" as const : "fields-grid" as const,
+        rect: rect(place.question.x, place.slot.y + LINE.pitch, fieldsVariant.slot.w - (place.question.x - place.slot.x), fieldsVariant.slot.h - LINE.pitch),
+      } : undefined;
+      return { ...place, slot: fieldsVariant.slot, fieldsVariant, ...(practice && { practice }) };
     }),
   };
 }
 const mixedWrittenFields = mixedFields(WRITTEN_FIELDS_TEMPLATE, 4, false);
 const mixedGraphFields = mixedFields(MIXED_GRAPH_FIELDS_TEMPLATE, 2, true);
+const sideGraphFields = mixedFields(SIDE_GRAPH_FIELDS_TEMPLATE, 4, true, "grid");
+const worksheetDiagram = mixedFields(WORKSHEET_DIAGRAM_TEMPLATE, 2, true, "diagram");
 const compactPractice = [
   practiceTemplate(GRID_PRACTICE + "-compact-answer", "grid", 202, 3, 11),
   practiceTemplate(NUMBER_LINE_PRACTICE + "-compact-answer", "number-line", 120, 5, 11),
@@ -563,6 +573,8 @@ const ALL: readonly PageTemplate[] = [
   ...WITH_EXAMPLES, guidedFractions,
   practiceGrids, withExample(practiceGrids, "example-" + GRID_PRACTICE),
   practiceGraphFields, withExample(practiceGraphFields, "example-" + GRID_FIELDS_PRACTICE), practiceExtraFields, mixedGraphFields,
+  sideGraphFields, withExample(sideGraphFields, "example-" + SIDE_GRAPH_FIELDS_TEMPLATE),
+  worksheetDiagram, withExample(worksheetDiagram, "example-" + WORKSHEET_DIAGRAM_TEMPLATE),
   practiceTemplate(NUMBER_LINE_PRACTICE, "number-line", 120, 5),
   practiceGeometry, withExample(practiceGeometry, "example-" + GEOMETRY_PRACTICE),
   storiesTemplate(WIDE_ANSWER_STORY_TEMPLATE),

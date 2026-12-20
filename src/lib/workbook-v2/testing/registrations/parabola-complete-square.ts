@@ -1,4 +1,5 @@
-import type { Answer } from "../../contract";
+import { FULL_WIDTH_WIDE_ANSWER, type Answer } from "../../contract";
+import { TEMPLATES } from "../../layout/templates";
 import { expressionIn, line, said } from "../fraction-facts";
 import { choiceLimit, rangeLimit, type Rows, type ShapeRegistration } from "../shape-registration";
 
@@ -43,6 +44,7 @@ const example = rows("odd", -3, 1), worked = read(example)!;
 
 export const completeSquareVertexFacts: ShapeRegistration = {
   id: "parabola.complete-square", working: "parabola-rule",
+  templates: new Map([[FULL_WIDTH_WIDE_ANSWER, TEMPLATES.get(FULL_WIDTH_WIDE_ANSWER)!]]),
   limits: { mode: choiceLimit(modes, "any"), twiceX: rangeLimit(-5, 5), constant: rangeLimit(-5, 5) },
   space, read,
   cases: [{ name: "odd, positive nonmonic and negative leading terms", limits }],
