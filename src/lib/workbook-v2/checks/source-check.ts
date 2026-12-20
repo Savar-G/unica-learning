@@ -42,7 +42,7 @@ function frozenLimits(snapshot: Snapshot, frozen: SnapshotRow, own: SnapshotRow)
 
 export function asFilled(printed: readonly FlowToken[]): FlowToken[] {
   return printed.map(token => {
-    const copy = { ...token, pieces: token.pieces.map(piece => piece.replace(/(?<=\d) {2}(?=\d+[/⁄]\d+)/g, " ")) };
+    const copy = { ...token };
     delete copy.keepWithPrevious;
     return copy;
   });

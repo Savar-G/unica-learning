@@ -14,12 +14,10 @@ const measurementUnit = /^(?:m|cm|km|L|mL|kg|g|lit(?:re|er)s?|(?:centi|kilo)?met
 function keepMeasurementTogether(tokens: FlowToken[]): FlowToken[] {
   return tokens.map((token, index) => {
     const previous = tokens[index - 1];
-    const spaced = token.notation ? token : { ...token, pieces: token.pieces.map(piece =>
-      piece.replace(/(?<=\d) (?=\d+[/⁄]\d+)/g, "  ")) };
     if (previous && !previous.notation && !token.notation && quantity.test(tokenText(previous)) && measurementUnit.test(tokenText(token))) {
-      return { ...spaced, keepWithPrevious: true };
+      return { ...token, keepWithPrevious: true };
     }
-    return spaced;
+    return token;
   });
 }
 
