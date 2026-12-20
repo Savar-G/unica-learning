@@ -23,7 +23,7 @@ describe("printed two-quantity facts", () => {
     const prompt = "The wide tub and round tub held 22 items altogether. Move 2 from the wide tub to the round tub and their counts match. Find the original counts.";
     const steps = wordTwoEquations.workedSteps!({ prompt }).map(step => step.text);
     expect(steps[0]).toBe("Let x count items in the wide tub and y count items in the round tub.");
-    expect(steps.at(-1)).toBe("The wide tub held 13 items and the round tub held 9.");
+    expect(steps.at(-1)).toBe("There were 13 items in the wide tub and 9 in the round tub at first.");
     expect(wordTwoEquations.answer({ prompt }).parts).toEqual([
       { name: "blank-1", kind: "quantity", value: "13", unit: "wide tub" },
       { name: "blank-2", kind: "quantity", value: "9", unit: "round tub" },

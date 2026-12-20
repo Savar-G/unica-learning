@@ -235,13 +235,13 @@ function storySteps(question: Question, worked: boolean) {
   let result = `There are ${x} ${a} and ${y} ${b}.`;
   if (story.countsInContainers) {
     definition = `Let x count items in the ${a} and y count items in the ${b}.`;
-    result = `The ${a} held ${x} items and the ${b} held ${y}.`;
+    result = `There were ${x} items in the ${a} and ${y} in the ${b} at first.`;
   } else if (story.perItem) {
     definition = `Let x and y be grams per item for ${a} and ${b}, respectively.`;
     result = `The weights per item are ${x} g for ${a} and ${y} g for ${b}.`;
   } else if (story.grams) {
     definition = `Let x and y be the weights in grams of the ${a} and all the ${b}.`;
-    result = `The ${a} weighs ${x} g and it held ${y} g of ${b}.`;
+    result = `The weights are ${x} g for the ${a} and ${y} g for all the ${b}.`;
   }
   const [first, second] = story.writtenRows ?? [
     equationText(story.rows[0]),

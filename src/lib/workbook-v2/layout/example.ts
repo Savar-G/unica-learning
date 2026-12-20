@@ -221,7 +221,7 @@ function fieldExampleInk(box: Rect, face: FieldsFace, answer: Answer, steps: rea
   const capacity = Math.floor((box.h - first - FIELD_EXAMPLE.bottom) / FIELD_EXAMPLE.pitch) + 1;
   const prompt = wrapExampleText(face.prompt.replaceAll(";", ", "), width);
   const completeStory = !face.systemGuide && /^(?:Let x (?:be|count)|Let x and y)/.test(steps[0]?.text ?? "") &&
-    /^(?:There are|The weights|The tens digit|They spend)/.test(steps.at(-1)?.text ?? "");
+    /^(?:There (?:are|were)|The weights|The tens digit|They spend)/.test(steps.at(-1)?.text ?? "");
   const result = wrapExampleText(completeStory ? steps.at(-1)!.text : answer.parts.map(({ value }, i) =>
     `${face.rows[i].label.replace(/=$/, "")} = ${value}`).join(", "), width);
   const working = steps.slice(0, -1).flatMap(step => linesOfStep(step).flatMap(line => wrapExampleText(line, width)));
