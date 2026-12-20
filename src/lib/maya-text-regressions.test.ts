@@ -383,7 +383,7 @@ describe("conversation flow regressions", () => {
       const { session, model } = call(() => reply("Hi Leo. Let's look at the ones. There is a 2 on top and an 8 below it in the column. What can you do there?", "guide", { step: "ones" }));
       await session.start();
       const out = await session.child("Hi");
-      expect(out.say).toEqual(["Hi Leo. Next up, the ones. What would you do?"]);
+      expect(out.say).toEqual(["Hi Leo. Let's try the ones. What would you do?"]);
       expect(model.briefs).toHaveLength(1);
       expect(sources(lastMaya(session))).toEqual(["model"]);
     });

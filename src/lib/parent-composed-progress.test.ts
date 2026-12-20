@@ -144,6 +144,7 @@ describe("progress for a shipped composed workbook", () => {
         enabled: true, job: deps(store, files), report, notices: { scanCoverage },
         source: {
           books: async () => [{ workbookId: fixture.reservation.workbook_id, number: 1, status: "shipped" }],
+          savedPace: async () => "keep",
           levels: async () => [{ levelId: "level-5", startSheetId: null, levelTestState: "not-due", pagesRequest: "same" }],
           snapshot: async () => ({ ok: true, snapshot: fixture.snapshot }),
           results: supabaseBookStore(fixture.db, undefined, scanMarkSource(fixture.db).marks),

@@ -1,6 +1,6 @@
 export type AdminNavKey =
   | "home" | "health" | "customer-activity" | "families" | "assessment" | "tests" | "placement-check" | "feedback" | "production" | "curriculum" | "bankcheck" | "delivery" | "marking" | "calls"
-  | "traffic" | "flyers" | "emails" | "templates" | "skillmap" | "reviews" | "ai" | "preview" | "budget" | "export";
+  | "traffic" | "acquisition" | "flyers" | "emails" | "templates" | "skillmap" | "reviews" | "ai" | "preview" | "budget" | "export";
 
 export interface AdminNavItem {
   key: AdminNavKey;
@@ -8,8 +8,12 @@ export interface AdminNavItem {
   href: string;
 }
 
+export type AdminArea = "families" | "assessment" | "workbooks" | "maya" | "marketing" | "quality" | "tools";
+
 export interface AdminNavFolder {
   folder: string;
+  area: AdminArea;
+  heading?: string;
   items: AdminNavItem[];
 }
 
@@ -21,38 +25,39 @@ export type AdminBadges = Partial<Record<AdminNavKey, AdminBadge>>;
 export const ADMIN_NAV: readonly AdminNavEntry[] = [
   { key: "home", label: "Home", href: "/admin" },
   { key: "health", label: "What to fix", href: "/admin/health" },
-  { folder: "Families", items: [
+  { folder: "Families", area: "families", heading: "Every day", items: [
     { key: "families", label: "Families", href: "/admin/parents" },
     { key: "customer-activity", label: "Customer activity", href: "/admin/customer-activity" },
     { key: "feedback", label: "Feedback", href: "/admin/feedback" },
   ] },
-  { folder: "Assessment", items: [
+  { folder: "Assessment", area: "assessment", items: [
     { key: "assessment", label: "Overview", href: "/admin/assessment" },
     { key: "placement-check", label: "Placement check", href: "/admin/placement-check" },
     { key: "tests", label: "Old tests (v1)", href: "/admin/tests" },
   ] },
-  { folder: "Workbooks", items: [
+  { folder: "Workbooks", area: "workbooks", items: [
     { key: "production", label: "Production", href: "/admin/workbooks" },
     { key: "curriculum", label: "Curriculum", href: "/admin/curriculum" },
     { key: "bankcheck", label: "Bank check", href: "/admin/bank-check" },
     { key: "delivery", label: "Plans and delivery", href: "/admin/next-steps" },
     { key: "marking", label: "Marking", href: "/admin/scans" },
   ] },
-  { folder: "Maya", items: [
+  { folder: "Maya", area: "maya", items: [
     { key: "calls", label: "Calls", href: "/admin/maya" },
   ] },
-  { folder: "Marketing", items: [
+  { folder: "Marketing", area: "marketing", heading: "Behind the scenes", items: [
     { key: "traffic", label: "Traffic", href: "/admin/traffic" },
+    { key: "acquisition", label: "Acquisition", href: "/admin/acquisition" },
     { key: "flyers", label: "Flyers", href: "/admin/flyers" },
     { key: "emails", label: "Emails", href: "/admin/emails" },
   ] },
-  { folder: "Quality", items: [
+  { folder: "Quality", area: "quality", items: [
     { key: "templates", label: "Templates", href: "/admin/templates" },
     { key: "skillmap", label: "Skill map", href: "/admin/skill-map" },
     { key: "reviews", label: "AI reviews", href: "/admin/reviews" },
     { key: "ai", label: "AI usage", href: "/admin/ai" },
   ] },
-  { folder: "Team tools", items: [
+  { folder: "Team tools", area: "tools", items: [
     { key: "preview", label: "Parent app preview", href: "/admin/dashboard" },
     { key: "budget", label: "Budget", href: "/admin/budget" },
     { key: "export", label: "Export", href: "/admin/export" },
@@ -85,6 +90,7 @@ const SEGMENT: Record<string, AdminNavKey> = {
   scans: "marking",
   maya: "calls",
   traffic: "traffic",
+  acquisition: "acquisition",
   flyers: "flyers",
   emails: "emails",
   templates: "templates",

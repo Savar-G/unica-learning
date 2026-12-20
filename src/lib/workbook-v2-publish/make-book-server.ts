@@ -1,6 +1,7 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database";
+import { savedChoiceFor } from "@/lib/child-pace";
 import { lowerPlacement } from "@/lib/lower-placement";
 import { monitorProduct } from "@/lib/product-monitoring";
 import { adminClient } from "@/lib/supabase-admin";
@@ -90,6 +91,21 @@ export function nextBookSource(db: SupabaseClient<Database>): NextBookSource {
       const { data, error } = await db.from("children").select("interests").eq("id", childId).eq("parent_id", parentId).maybeSingle();
       if (error) throw new Error("next v2 book: interests read");
       return data?.interests ?? [];
+    },
+    async savedPace(childId, parentId, book) {
+      const { data, error } = await db.from("children").select("next_pace_choice, next_pace_book")
+        .eq("id", childId).eq("parent_id", parentId).maybeSingle();
+      if (error || !data) throw new Error("next v2 book: saved pace read");
+      const choice = savedChoiceFor(data, book);
+      if (choice === "keep") return choice;
+
+      const taken = await Promise.all([
+        db.from("workbooks").select("number").eq("child_id", childId).eq("parent_id", parentId).gt("number", book - 1).limit(1),
+        db.from("workbook_v2_allocations").select("workbook_number").eq("child_id", childId).eq("parent_id", parentId).gt("workbook_number", book - 1).limit(1),
+        db.from("workbook_runs").select("number").eq("child_id", childId).eq("parent_id", parentId).in("status", ["queued", "running"]).gt("number", book - 1).limit(1),
+      ]);
+      if (taken.some((read) => read.error || !read.data)) throw new Error("next v2 book: pace number read");
+      return taken.some((read) => read.data?.length) ? "keep" : choice;
     },
     async books(childId, parentId) {
       const { data, error } = await db.from("workbooks").select("id, number, status").eq("child_id", childId).eq("parent_id", parentId)

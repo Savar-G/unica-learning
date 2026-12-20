@@ -23,7 +23,7 @@ import { SOURCE_STORAGE_KEY, VISIT_STORAGE_KEY, visitSource } from "@/lib/visit-
 import { mayActAsParent } from "@/components/desk-guard";
 import type { RetryTime } from "@/lib/family-time";
 import { FamilyTime as When } from "@/components/family-time";
-import { DESK_HOME } from "@/lib/desk";
+import { DESK_HOME } from "@/lib/desk-guard";
 
 function collectSource() {
   let stored: string | null = null;
