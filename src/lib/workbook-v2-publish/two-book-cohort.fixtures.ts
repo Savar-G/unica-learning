@@ -53,6 +53,7 @@ export async function twoBooks(snapshot: { level: { id: string; name: string } }
       report: () => {}, notices: { scanCoverage: async () => "noted" },
       source: {
         placedLower: async () => null,
+        savedPace: async () => "keep",
         levels: async () => [{ levelId: snapshot.level.id, startSheetId: start.id, levelTestState: "not-due", pagesRequest: number === 2 && (pattern === "more" || pattern === "fewer") ? pattern : "same" }],
         interests: async () => [], books: async () => structuredClone(shipped), snapshot: async () => ({ ok: true, snapshot: structuredClone(snapshot) }), results,
         resultsCurrent: async () => shipped.length === 0 || (results.tables.resultsRevision.get(childId) ?? -1) >= version,

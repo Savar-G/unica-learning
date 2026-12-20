@@ -1,5 +1,4 @@
 import { markedFront, views } from "./scan-geometry.fixtures";
-import { CONFORMANCE_SNAPSHOT } from "./conformance-book.fixtures";
 import { copiedPackage } from "./package-copy";
 import { discriminantAnswer } from "../workbook-v2/discriminant";
 import fc from "fast-check";
