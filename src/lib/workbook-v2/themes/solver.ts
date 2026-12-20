@@ -53,10 +53,10 @@ function readNode(raw: unknown, slots: readonly string[], inProduct: boolean, co
   return { op, left, right };
 }
 
-export function readExpr(raw: unknown, slots: readonly string[]): ReadExpr {
+export function readExpr(raw: unknown, slots: readonly string[], maximum = MAX_OPERATIONS): ReadExpr {
   const count = { operations: 0, includesSquareRoot: false };
   const expr = readNode(raw, slots, false, count);
-  if (!count.includesSquareRoot && count.operations > MAX_OPERATIONS) return { ok: false, problem: `the formula has more than ${MAX_OPERATIONS} operations` };
+  if (!count.includesSquareRoot && count.operations > maximum) return { ok: false, problem: `the formula has more than ${maximum} operations` };
   return typeof expr === "string" ? { ok: false, problem: expr } : { ok: true, expr };
 }
 

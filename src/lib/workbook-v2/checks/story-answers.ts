@@ -1,8 +1,9 @@
 import { answerLine, tokenText, type BookItem, type Ink, type Region } from "../contract";
 import { exactDecimal, simplestOf, valueOf, type Exact } from "../shapes/fraction-read";
 import { isRecord } from "../shapes/shape";
+import { readAffineStory } from "../themes/affine-story";
 import { readBoundedStory } from "../themes/bounded-story";
-import { rationalExpression, readRationalStory, wholeOperandInCompound, type RationalStory } from "../themes/rational-story";
+import { rationalExpression, readRationalStory, readRationalCardinal, wholeOperandInCompound, type RationalStory } from "../themes/rational-story";
 
 interface EvalValue { n: bigint; d: bigint; text: string }
 const GLYPHS: Readonly<Record<string, string>> = { "1/2": "½", "1/4": "¼", "3/4": "¾" };
@@ -123,13 +124,15 @@ function fractionStoryProblem(item: BookItem, flow: NonNullable<ReturnType<typeo
 function rationalStoryProblem(item: BookItem, flow: NonNullable<ReturnType<typeof flowOf>>, solver: RationalStory): string | null {
   const { formula, operands, answer } = solver.rational;
   const order: unknown = isRecord(item.question) ? item.question.operandOrder : undefined;
-  const printed = flow.tokens.filter(t => /[0-9½¼¾]/.test(tokenText(t)));
+  const printed = flow.tokens.filter(t => /[0-9½¼¾]/.test(tokenText(t)) ||
+    (t.kind === "math" && readRationalCardinal(tokenText(t)) !== null));
   if (!Array.isArray(order) || order.length !== operands.length || new Set(order).size !== operands.length
     || printed.length !== operands.length) return "the rational story operands cannot be read";
   const read = Array<string>(operands.length);
   for (const [i, index] of order.entries()) {
     const token = printed[i];
-    const text = token.kind === "math" ? tokenText(token) : wholeOperandInCompound(tokenText(token));
+    const printedText = tokenText(token);
+    const text = token.kind === "math" ? readRationalCardinal(printedText) ?? printedText : wholeOperandInCompound(printedText);
     if (!Number.isInteger(index) || index < 0 || index >= operands.length || text !== operands[index]) return "the rational operands printed on the page disagree with the question";
     read[index] = text;
   }
@@ -178,8 +181,11 @@ export function storyAnswerProblem(item: BookItem, regions: readonly Region[]): 
   const formulaFractions: string[] = [];
   const numbers = new Map(slots.map(slot => [slot.name, slot.value]));
   const bounded = readBoundedStory(solver, [...numbers.keys()]);
-  if (part.quantityFormat !== bounded?.bounded.answer) return "the printed quantity has a different response form from its story";
-  const value = bounded ? boundedValue(bounded.bounded, numbers, lines, formulaFractions) :
+  const affine = readAffineStory(solver, [...numbers.keys()]);
+  const format = affine && !affine.affine.at ? "affine-rule" : bounded?.bounded.answer;
+  if (part.quantityFormat !== format) return "the printed quantity has a different response form from its story";
+  const value = affine ? affineValue(affine.affine, numbers, lines, formulaFractions) :
+    bounded ? boundedValue(bounded.bounded, numbers, lines, formulaFractions) :
     evaluateWhole(solver, numbers, lines, formulaFractions);
   if (value === null || value !== part.value) return `the answer is "${answerLine(item.answer)}" by one computation and "${value ?? "none"}" by another`;
   const printedFractions = flow.tokens.flatMap((t) => tokenText(t).match(/[½¼¾]/g) ?? []).sort();
@@ -191,6 +197,25 @@ export function storyAnswerProblem(item: BookItem, regions: readonly Region[]): 
 function evaluateWhole(node: unknown, values: ReadonlyMap<string, number>, lines: string[], fractions: string[]): string | null {
   const result = evaluate(node, values, lines, fractions);
   return result && result.d === BigInt(1) ? String(result.n) : null;
+}
+
+function affineValue(
+  { input, output, rate, starting, at }: NonNullable<ReturnType<typeof readAffineStory>>["affine"],
+  values: ReadonlyMap<string, number>, lines: string[], fractions: string[],
+): string | null {
+  const m = evaluateWhole(rate, values, lines, fractions);
+  const b = evaluateWhole(starting, values, lines, fractions);
+  if (!m || m === "0" || b === null) return null;
+  if (at) {
+    const x = evaluateWhole(at, values, lines, fractions);
+    if (x === null) return null;
+    const value = BigInt(m) * BigInt(x) + BigInt(b);
+    lines.push(`${m} × ${x} + ${b} = ${value}`);
+    return String(value);
+  }
+  const coefficient = m === "1" ? "" : m;
+  const initial = b === "0" ? "" : `+${b}`;
+  return `${output}=${coefficient}${input}${initial}`;
 }
 
 function boundedValue(

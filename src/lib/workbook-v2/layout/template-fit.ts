@@ -88,7 +88,7 @@ export function placeProblem(template: PageTemplate, base: ItemPlace, face: Face
       return text && "text" in token && roleTextWidth(token.text, tokenRole(token.text)) > text.w;
     })) return "does not fit the expression space beside the answer box";
   }
-  if (face.kind === "fields" && face.lineReading && (!("practice" in place) || place.practice?.kind !== "grid")) {
+  if (face.kind === "fields" && (face.lineReading || face.graphing === true) && (!("practice" in place) || place.practice?.kind !== "grid")) {
     return "needs the printed line grid";
   }
   if ("fields" in place && face.kind === "fields") {

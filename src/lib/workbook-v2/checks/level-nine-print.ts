@@ -25,7 +25,7 @@ const SMALL_PRIMES = [2, 3, 5, 7, 11].map(BigInt);
 const ZERO = BigInt(0);
 const ONE = BigInt(1);
 const SOLUTION_KINDS = new Set([
-  "quadratic-solutions", "quadratic-root-set", "solution-pair", "ordered-coordinates", "exact-range",
+  "quadratic-solutions", "quadratic-root-set", "finished-quadratic-root-set", "solution-pair", "ordered-coordinates", "exact-range",
   "linear-inequality", "line-equation", "root-value", "finished-root",
 ]);
 const EQUATION_SHAPE = /^(?:eq|system|line|quad|quadratic|inequality)\./;
@@ -88,6 +88,11 @@ function printedText(ink: Ink): string[] {
 export function levelNineStoryStructure(solver: StoryExpr): string {
   if ("rational" in solver) return solver.rational.formula.replace(/\s/g, "").replace(/[a-d]/g, "_");
   if ("fractionSum" in solver) return solver.fractionSum.map(() => "_").join("+");
+  if ("affine" in solver) {
+    const { starting, rate, at } = solver.affine;
+    const structure = `rule(${levelNineStoryStructure(rate)},${levelNineStoryStructure(starting)})`;
+    return at ? `${structure} at ${levelNineStoryStructure(at)}` : structure;
+  }
   if ("bounded" in solver) {
     const { lower, upper, answer } = solver.bounded;
     return `${levelNineStoryStructure(lower.expression)}${lower.inclusive ? "<=" : "<"}${answer}${upper.inclusive ? "<=" : "<"}${levelNineStoryStructure(upper.expression)}`;
@@ -113,7 +118,12 @@ function drawingProblem(page: PageModel, item: BookItem, regions: readonly Regio
 }
 
 function storySignature(item: BookItem): string | null {
-  if (item.shape === "story") return levelNineStoryStructure((item.question as StoryQuestion).solver);
+  if (item.shape === "story") {
+    const question = item.question as StoryQuestion;
+    const structure = levelNineStoryStructure(question.solver);
+    const asksForRate = "rational" in question.solver && /\bper\b/.test(question.unit);
+    return asksForRate ? `${structure} rate` : structure;
+  }
   return item.shape.startsWith("word.") ? item.shape : null;
 }
 

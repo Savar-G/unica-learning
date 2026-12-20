@@ -40,6 +40,7 @@ function answerOf(question: StoryQuestion): Answer {
   const solver = question.solver;
   const format = "rational" in solver ? solver.rational.answer : "fractionSum" in solver ? "fraction" : null;
   const part = { name: "answer", kind: "quantity" as const, value: solved.value, unit: question.unit };
+  if ("affine" in solver && !solver.affine.at) return { parts: [{ ...part, quantityFormat: "affine-rule" }] };
   if ("bounded" in solver) return { parts: [{ ...part, quantityFormat: solver.bounded.answer }] };
   if (format === "fraction-or-decimal") return { parts: [{ ...part, fractionQuantity: true, decimalEquivalent: true }] };
   if (format === "fraction") return { parts: [{ ...part, fractionQuantity: true }] };

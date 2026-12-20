@@ -1,3 +1,4 @@
+import { readAffineStoryEquation } from "./themes/affine-story";
 import { terminatingDecimal } from "./shapes/rational-expression";
 import { readLevel9Quadratic, readLevel9Root } from "./level-9-roots";
 import { level9Range, readLevel9Line, wholeNumberSet } from "./level-9-linear";
@@ -210,6 +211,7 @@ function matchQuantity(text: string, part: AnswerPart): Matched | null {
   const bare = unit && trimmed.toLowerCase().endsWith(unit.toLowerCase())
     ? trimmed.slice(0, -unit.length)
     : trimmed;
+  if (part.quantityFormat === "affine-rule") return exactly(readAffineStoryEquation(bare), part);
   if (part.quantityFormat === "exact-range") return exactly(level9Range(bare), part);
   if (part.quantityFormat === "whole-number-set") {
     const list = wholeNumberSet(bare);
@@ -328,6 +330,7 @@ export const ANSWER_RULES = {
   },
   "root-value": exactRootRule("exact root value", readLevel9Root, false),
   "finished-root": exactRootRule("simplest rationalized root", readLevel9Root, true),
+  "finished-quadratic-root-set": exactRootRule("set of simplest rationalized quadratic roots", readLevel9Quadratic, true),
   "quadratic-root-set": exactRootRule("set of exact quadratic roots", readLevel9Quadratic, false),
   "exact-range": exactWrittenRule("exact inequality range", level9Range),
   "line-equation": {
@@ -399,14 +402,16 @@ export function answerPartProblem(part: unknown, kind: AnswerPartKind): string |
       (decimalEquivalent === true && keys === "decimalEquivalent,fractionQuantity,kind,name,unit,value"));
   const decimal = kind === "quantity" && decimalQuantity === true && keys === "decimalQuantity,kind,name,unit,value";
   const formatted = kind === "quantity" && keys === "kind,name,quantityFormat,unit,value" &&
-    (quantityFormat === "exact-range" || quantityFormat === "whole-number-set");
+    (quantityFormat === "exact-range" || quantityFormat === "whole-number-set" || quantityFormat === "affine-rule");
   const proofReason = kind === "proof-reason" && keys === "kind,name,options,value" &&
     typeof value === "string" && validProofOptions(options, value);
   if (kind === "proof-reason" && !proofReason) return "has no matching printed proof options";
   if (!proofReason && !fractional && !decimal && !formatted && keys !== "kind,name,value" && keys !== "kind,name,unit,value") return "has a part that is not a name, a kind and a value";
   if (typeof name !== "string" || (!PART_NAME.test(name) && !SYSTEM_VARIABLE_NAME.test(name))) return `has a part with the name ${JSON.stringify(name)}, which is not known`;
   if (!Object.hasOwn(ANSWER_RULES, kind) || partKind !== kind) return `has a part of the kind ${JSON.stringify(partKind)}, which is not "${kind}"`;
-  const rule = formatted ? ANSWER_RULES[quantityFormat] : fractional ? ANSWER_RULES.fraction : decimal ? ANSWER_RULES.decimal : ANSWER_RULES[kind];
+  const affine = formatted && quantityFormat === "affine-rule";
+  const rule = affine ? { name: "affine story equation", isValue: (input: string) => readAffineStoryEquation(input) === input }
+    : formatted && quantityFormat !== "affine-rule" ? ANSWER_RULES[quantityFormat] : fractional ? ANSWER_RULES.fraction : decimal ? ANSWER_RULES.decimal : ANSWER_RULES[kind];
   if (typeof value !== "string" || !rule.isValue(value) || fractional && value.startsWith("-")) {
     return `has a wrong value: the part "${name}" has the value ${JSON.stringify(value)}, which is no ${rule.name}`;
   }

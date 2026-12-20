@@ -13,7 +13,7 @@ export const ANSWER_KINDS = ["whole-number", "digit", "quantity", "fraction", "i
 export type AnswerKind = (typeof ANSWER_KINDS)[number];
 
 export const LEVEL_9_PART_KINDS = [
-  "proof-expression", "proof-equation", "proof-reason", "root-value", "finished-root", "quadratic-root-set",
+  "proof-expression", "proof-equation", "proof-reason", "root-value", "finished-root", "quadratic-root-set", "finished-quadratic-root-set",
   "exact-range", "line-equation", "ordered-coordinates", "whole-number-set",
 ] as const;
 export type AnswerPartKind = AnswerKind | (typeof LEVEL_9_PART_KINDS)[number];
@@ -29,7 +29,7 @@ export interface AnswerPart {
   fractionQuantity?: true;
   decimalEquivalent?: true;
   decimalQuantity?: true;
-  quantityFormat?: "exact-range" | "whole-number-set";
+  quantityFormat?: "exact-range" | "whole-number-set" | "affine-rule";
 }
 export interface Answer { parts: AnswerPart[] }
 
@@ -58,6 +58,7 @@ export interface FieldsFace {
   kind: "fields"; prompt: string; rows: { label: string; blank: string }[];
   systemGuide?: readonly (readonly string[])[];
   mathPrompt?: FlowToken[];
+  graphing?: boolean;
   lineReading?: readonly [readonly [number, number], readonly [number, number]];
 }
 export interface BarModelFigure { kind: "bar-model"; parts: string[]; totalLabel: string }

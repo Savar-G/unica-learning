@@ -63,6 +63,7 @@ export function practiceInk(kind: NonNullable<ReturnType<typeof practiceKind>>, 
     const diagram = triangleLengthDiagram(item.shape, item.question) ?? solidDistanceDiagram(item.shape, item.question);
     return diagram && diagramInk(rect, diagram);
   }
+  if (item.face.kind === "fields" && item.face.graphing === false) return null;
   if (item.face.kind === "fields" && item.face.lineReading) return printedLineInk(rect, item.face.lineReading);
   const line = lineGraphOf(item.shape ?? "", item.question);
   const axes = item.shape === "parabola.crossings" ? {

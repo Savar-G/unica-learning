@@ -1,3 +1,7 @@
+import { scaledSquareFacts } from "./registrations/quadratic-scaled-square";
+import { lineRuleValuesFacts } from "./registrations/line-rule-values";
+import { linePlotPointsFacts } from "./registrations/line-plot-points";
+import { integerEndpointFacts } from "./registrations/inequality-integer-endpoint";
 import { collectRadicalExpansionFacts } from "./registrations/root-expand-collect";
 import { parabolaFromVertexFacts } from "./registrations/parabola-from-vertex";
 import { parabolaRestrictedRangeFacts } from "./registrations/parabola-restricted-range";
@@ -362,6 +366,10 @@ export const SHAPE_REGISTRATIONS: readonly ShapeRegistration[] = [
   rootBoundsFacts,
   lineReadEquationFacts,
   lineReadFeaturesFacts,
+  lineRuleValuesFacts,
+  linePlotPointsFacts,
+  integerEndpointFacts,
+  scaledSquareFacts,
   parabolaFromVertexFacts,
   parabolaRestrictedRangeFacts,
   expandRadicalBinomialFacts,

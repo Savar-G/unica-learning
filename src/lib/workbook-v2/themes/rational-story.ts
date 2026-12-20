@@ -8,7 +8,21 @@ export interface RationalStory {
 
 const LETTERS = "abcd";
 const letter = /[a-d]/g;
-export const rationalSlot = (name: string): number => /^[a-d]$/.test(name) ? LETTERS.indexOf(name) : -1;
+const CARDINALS = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
+export const isRationalCardinal = (name: string): boolean => /^[Cc]ardinal\.[a-d]$/.test(name);
+export const rationalSlot = (name: string): number =>
+  /^[a-d]$/.test(name) ? LETTERS.indexOf(name) : isRationalCardinal(name) ? LETTERS.indexOf(name.at(-1)!) : -1;
+
+export function rationalCardinal(name: string, operand: string): string | null {
+  if (!isRationalCardinal(name) || !/^(?:\d|10)$/.test(operand)) return null;
+  const word = CARDINALS[Number(operand)];
+  return name[0] === "C" ? word[0].toUpperCase() + word.slice(1) : word;
+}
+
+export function readRationalCardinal(text: string): string | null {
+  const index = CARDINALS.indexOf(text.toLowerCase());
+  return index < 0 ? null : String(index);
+}
 
 export function wholeOperandInCompound(text: string): string | null {
   return /^(0|[1-9]\d*)-[a-z]+(?:-[a-z]+)*[.,!?]?$/.exec(text)?.[1] ?? null;

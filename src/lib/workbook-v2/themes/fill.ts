@@ -1,7 +1,7 @@
 import { mathToken, notationToken, wordToken, type FlowToken } from "../contract";
 import { fillNotation } from "../notation";
 import { pick } from "../hash";
-import { rationalSlot } from "./rational-story";
+import { isRationalCardinal, rationalCardinal, rationalSlot } from "./rational-story";
 import type { DefinedQuestion, RegionPack, Scenario, WordForms } from "./types";
 
 export const PLACEHOLDER = /\[([^[\]]*)\]/g;
@@ -75,7 +75,9 @@ function resolve(name: string, question: DefinedQuestion, params: Readonly<Recor
   }
   if ("rational" in question.solver) {
     const operand = question.solver.rational.operands[rationalSlot(name)];
-    if (operand !== undefined) return operand;
+    if (operand !== undefined) {
+      return isRationalCardinal(name) ? rationalCardinal(name, operand) ?? { problem: `the operand [${name}] cannot be spelled out` } : operand;
+    }
   }
   if (isScenarioWord(name)) {
     const base = baseOf(name);
