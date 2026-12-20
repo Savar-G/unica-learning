@@ -118,10 +118,10 @@ function readPrintedFigure(row: string): Figure | null {
     const [constant, linear] = coefficients(strip);
     return readFigure({ object, form: "rectangle", sides: [length, binomialSide(2 * constant, 2 * linear)], presentation: "joined-strips" });
   }
-  const shorter = new RegExp(String.raw`^A square ${noun} has side ${dimension} cm\. It is trimmed to a smaller square whose side length is 1 cm less\. Use the square formula to expand the new area in square centimetres\.□$`).exec(row);
+  const shorter = new RegExp(String.raw`^A square ${noun} (?:has side ${dimension} cm\. It is trimmed to a smaller square whose side length is 1 cm less|with side ${dimension} cm is trimmed to a square 1 cm shorter on each side)\. Use the square formula to expand the new area in square centimetres\.□$`).exec(row);
   if (shorter) {
-    const [, object, before] = shorter;
-    const [constant, linear] = coefficients(before);
+    const [, object, currentSide, oldSide] = shorter;
+    const [constant, linear] = coefficients(currentSide ?? oldSide);
     return readFigure({ object, form: "square", sides: [binomialSide(constant - 1, linear)], presentation: "shorter-side" });
   }
   const divided = new RegExp(String.raw`^The side of a square ${noun} is marked into lengths x cm and ([1-9]) cm\. Use the square formula to expand its area in square centimetres\.□$`).exec(row);

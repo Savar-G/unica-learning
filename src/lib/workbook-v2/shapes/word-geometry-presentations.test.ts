@@ -8,7 +8,7 @@ import { wordPolynomialQuotient } from "./word-polynomial-quotient";
 it.each([
   [{ form: "rectangle", sides: ["x+4", "x+1"], presentation: "longer-side" }, "3 cm longer", "x^2+5x+4"],
   [{ form: "rectangle", sides: ["x+2", "2x+2"], presentation: "joined-strips" }, "side by side", "2x^2+6x+4"],
-  [{ form: "square", sides: ["x+4"], presentation: "shorter-side" }, "1 cm shorter", "x^2+8x+16"],
+  [{ form: "square", sides: ["x+4"], presentation: "shorter-side" }, "side length is 1 cm less", "x^2+8x+16"],
   [{ form: "square", sides: ["x+3"], presentation: "split-side" }, "lengths x cm and 3 cm", "x^2+6x+9"],
 ] as const)("recovers the positive dimensions from the printed expansion story %j", (part, wording, expected) => {
   const figure = { ...part, object: "paper panel", sides: [...part.sides] };
@@ -20,6 +20,13 @@ it.each([
   expect(wordPolynomialMeasure.solveAgain([prompt])).toEqual({
     question: figure, answer: { parts: [{ name: "answer", kind: "simplified-expression", value: expected }] },
   });
+  if (part.presentation === "shorter-side") {
+    const oldPrompt = prompt.replace(
+      "has side x+5 cm. It is trimmed to a smaller square whose side length is 1 cm less",
+      "with side x+5 cm is trimmed to a square 1 cm shorter on each side",
+    );
+    expect(wordPolynomialMeasure.solveAgain([oldPrompt])).toEqual(wordPolynomialMeasure.solveAgain([prompt]));
+  }
   expect(wordPolynomialMeasure.solveAgain([prompt.replace("square centimetres", "centimetres")])).toBeNull();
 });
 

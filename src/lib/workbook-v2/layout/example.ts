@@ -16,7 +16,11 @@ export interface Worked extends ExampleQuestion { second?: ExampleQuestion }
 
 const EXAMPLE_TRIES = 20;
 
-export function workedExample(sheet: SnapshotSheet, side: Side, asked: readonly { face: Face; answer: Answer }[] = [], { allowSharedAnswer = false, exampleRow = sheet[side].exampleRow }: { allowSharedAnswer?: boolean; exampleRow?: SnapshotRow } = {}): Worked | null {
+export function workedExample(sheet: SnapshotSheet, side: Side, asked: readonly { face: Face; answer: Answer }[] = [], { allowSharedAnswer = false, exampleRow = sheet[side].exampleRow, forCompactAuthoring = false }: {
+  allowSharedAnswer?: boolean;
+  exampleRow?: SnapshotRow;
+  forCompactAuthoring?: boolean;
+} = {}): Worked | null {
   const { exampleSource = { sheetId: sheet.id, side }, rows } = sheet[side];
   const row = exampleRow ?? rows[0];
   const { sheetId, supplementalFaceId } = exampleSource;
@@ -36,7 +40,7 @@ export function workedExample(sheet: SnapshotSheet, side: Side, asked: readonly 
       const steps = exampleRow ? row.shape.workedSteps?.(question, row.limits) ?? row.shape.steps(question) : row.shape.steps(question);
       const worked = { face, answer, steps, question,
         ...(compactQuestion && { compactQuestion: true as const }) };
-      if (box && !questionFits(box, worked)) continue;
+      if (box && !questionFits(box, worked, forCompactAuthoring)) continue;
       return worked;
     } catch {
       return null;
@@ -273,17 +277,18 @@ function storyExampleInk(box: Rect, face: StoryFace, answer: Answer, steps: read
   ));
 }
 
-function questionFits(box: Rect, { face, answer, steps, compactQuestion }: Worked): boolean {
+function questionFits(box: Rect, { face, answer, steps, compactQuestion }: Worked, forCompactAuthoring: boolean): boolean {
   if (face.kind === "column" && columnInk(box, face, answer, steps) !== null) return true;
   if (face.kind === "fields") return fieldExampleInk(box, face, answer, steps) !== null;
   if (face.kind === "story") return storyExampleInk(box, face, answer, steps) !== null;
   const role = compactQuestion ? ROLE.exampleStep : ROLE.exampleMaths;
+  const fitsHeadline = roleTextWidth(questionLine(face, answer), role) <= box.w - 2 * E.step.left;
+  if (!fitsHeadline || forCompactAuthoring) return fitsHeadline;
   const shown = steps.slice(0, -1).map((step, i) => ({ step, number: i + 1 }));
   const compact = shown.length > MOST_LINES;
   const { words, placed, last } = lineLayout(box.x + E.step.left, shown, false, compact);
   const first = placed[0]?.first ?? 0;
-  return roleTextWidth(questionLine(face, answer), role) <= box.w - 2 * E.step.left &&
-    (compact ? last <= box.h - 10 : box.h - 10 - last + first >= E.line.question + 8) &&
+  return (compact ? last <= box.h - 10 : box.h - 10 - last + first >= E.line.question + 8) &&
     placed.every(({ lines }) => lines.every(({ line }) => roleTextWidth(line, ROLE.exampleStep) <= wordsRoom(box, words)));
 }
 

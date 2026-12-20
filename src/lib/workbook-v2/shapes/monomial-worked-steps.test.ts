@@ -34,7 +34,8 @@ it("uses the reciprocal of a fractional divisor and subtracts like exponents", (
 it("shows the four products before collecting the two-letter terms", () => {
   const question = { expression: "3b(a+b)-2a(b-a)" };
   expect(distributeMonomial.workedSteps!(question).map(step => step.text)).toEqual([
-    "Multiply each term: 3ab+3b^2-2ab+2a^2",
+    "Distribute: 3b × a + 3b × b + (-2a) × b + (-2a) × (-a)",
+    "Multiply: 3ab+3b^2-2ab+2a^2",
     "Collect and simplify: 2a^2+ab+3b^2",
     "2a^2+ab+3b^2",
   ]);
