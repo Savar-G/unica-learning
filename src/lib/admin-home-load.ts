@@ -1,5 +1,6 @@
 import "server-only";
 import { buildBooks, type Book } from "@/lib/admin-production";
+import { booksWithStartChecks } from "@/lib/admin-start-check-server";
 import { listProduction, requireAdmin, type AdminSession } from "@/lib/admin-store";
 import { loadTestFamilies } from "@/lib/admin-test-families-server";
 import type { TestFamilies } from "@/lib/admin-test-families";
@@ -9,6 +10,7 @@ import { workbookRunner } from "@/lib/workbook-ai";
 
 export interface HomeExtras {
   books: Book[] | null;
+  startChecksTimedOut: boolean;
   incomplete: boolean;
   neverStarted: ReadonlySet<string> | null;
   queue: { items: WaitingAnswer[]; total: number } | null;
@@ -37,18 +39,18 @@ export async function readHomeExtras(admin: AdminSession, view: Pick<TestFamilie
       .catch((e) => (console.error("[admin] home marking read failed", e instanceof Error ? e.message : e), null)),
   ]);
   return {
-    books: production?.books ?? null, incomplete: production?.incomplete ?? false, neverStarted: production?.neverStarted ?? null,
+    books: production?.books ?? null, startChecksTimedOut: production?.startChecksTimedOut ?? false, incomplete: production?.incomplete ?? false, neverStarted: production?.neverStarted ?? null,
     queue, isTest: (p) => view.isTest(p), runner: workbookRunner(), now,
   };
 }
 
 async function readHomeProduction(admin: AdminSession, view: Pick<TestFamilies, "ids" | "show" | "isTest">, now: Date) {
   const data = await listProduction(admin, { ids: view.ids, show: view.show }, now);
-  const books = buildBooks({ ...data, tests: { show: view.show, isTest: view.isTest } }, now);
+  const { books, startChecksTimedOut } = await booksWithStartChecks(buildBooks({ ...data, tests: { show: view.show, isTest: view.isTest } }, now));
   const candidates = planCandidates(books);
   const neverStarted = await readNeverStarted(admin, candidates)
     .catch((e) => (console.error("[admin] home plan records read failed", e instanceof Error ? e.message : e), null));
-  return { books, incomplete: data.incomplete, neverStarted };
+  return { books, startChecksTimedOut, incomplete: data.incomplete, neverStarted };
 }
 
 async function readNeverStarted(admin: AdminSession, candidates: { childId: string; parentId: string }[]): Promise<Set<string>> {

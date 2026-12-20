@@ -20,6 +20,8 @@ import { AdminFirstPages } from "@/components/admin-first-pages";
 import { loadAdminFirstPages } from "@/lib/first-pages-server";
 import { lowerPlacement } from "@/lib/lower-placement";
 import { PlacedLowerNote, type PlacedLowerState } from "@/components/admin-placed-lower";
+import { StartCheckNote } from "@/components/admin-start-check";
+import { startCheck } from "@/lib/admin-start-check-server";
 import { PrepareFromSnapshot } from "@/components/prepare-from-snapshot";
 import { nextBookButtonState } from "@/lib/next-book-button";
 import { nextBookWiring } from "@/lib/next-book-planner";
@@ -49,7 +51,7 @@ export default async function ChildPage({ params }: PageProps<"/admin/children/[
   const shipped = workbooks.filter(w => w.status === "shipped");
   const isTest = tests.isTest(c.parent_id);
   const familyState = v2FamilyState(admin, c.parent_id);
-  const [requests, production, startForm, instructions, nextBook, scanViews, firstPages, v2, lower] = await Promise.all([
+  const [requests, production, startForm, instructions, nextBook, scanViews, firstPages, v2, lower, start] = await Promise.all([
     adminClient()?.from("workbook_restart_requests").select("generation,requested_at").eq("child_id", c.id).is("run_id", null),
     familyProduction(admin, c.parent_id, now),
     familyState.then(({ test }) => test ? loadStartSheetForm(c.id) : null),
@@ -67,6 +69,7 @@ export default async function ChildPage({ params }: PageProps<"/admin/children/[
     loadAdminFirstPages(c.id).catch(() => ({ sets: [], newestTest: null })),
     familyState,
     placedLower(c.id),
+    startCheck(c.id),
   ]);
   if (requests?.error) throw new Error(`Restart requests: ${requests.error.message}`);
   const scans = new Map<string, ReactNode>(shipped.map((w, i) => [w.id, <AdminScanProgress key={w.id} workbookId={w.id} view={scanViews[i].view} missingDelivery={scanViews[i].missingDelivery} />]));
@@ -83,7 +86,7 @@ export default async function ChildPage({ params }: PageProps<"/admin/children/[
     </>}>
     <PlacedLowerNote lower={lower} />
 
-    <ChildHead book={book} childId={c.id} child={c.first_name} runner={runner} now={now} restart={prepareInHead ? restart : null} facts={[
+    <ChildHead book={book} childId={c.id} child={c.first_name} runner={runner} now={now} restart={prepareInHead ? restart : null} startCheck={start} facts={[
       ["Grade and curriculum", gradeAndPlace(c.grade, c.province)],
       ["Parent", <Link key="parent" href={adminParentPath(c.parent_id)}>{family.parent.name}</Link>],
       ["Added (Pacific)", when(c.created_at)],
@@ -126,6 +129,7 @@ export default async function ChildPage({ params }: PageProps<"/admin/children/[
       </>}
       <h3>Make the next workbook</h3>
       {!prepareInHead && restart}
+      {!prepareInHead && <StartCheckNote check={start} />}
       {!prepareInHead ? <PrepareWorkbook childId={c.id} child={c.first_name} runner={runner} /> : <p className="adm-note">Use the button at the top of the page to prepare the first workbook.</p>}
       {nextBook !== "hidden" && <PrepareFromSnapshot childId={c.id} state={nextBook} />}
       <h3>Workbook drafts</h3>

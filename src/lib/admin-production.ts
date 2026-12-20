@@ -1,3 +1,4 @@
+import type { StartCheck } from "@/lib/admin-start-check";
 import type { DraftCounts } from "@/lib/admin-store";
 import type { OpenWorkbookStatus, WorkbookSummary } from "@/lib/workbook-content";
 import { STALE_SECONDS, type WorkbookRun } from "@/lib/workbook-run-record";
@@ -57,6 +58,7 @@ export interface Book {
   deliveredAt?: string | null;
   cardSavedAt?: string | null;
   planStarted?: boolean;
+  startCheck?: StartCheck;
   tries: EarlierTry[];
 }
 
