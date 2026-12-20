@@ -1863,8 +1863,7 @@ def skill(item):
 
 
 def algebra_coefficients(line, *, includes_prose=False):
-    # Standalone numeric fractions can be the coefficient of a constant monomial.
-    # Keep them even when the expression has no variables.
+    """Yield algebra coefficients, including the fractions of constant monomials."""
     for match in re.finditer(r"(?<![\w./])([−+-]?\d+[/⁄][1-9]\d*)(?![\d./])", line):
         yield exact(match[1])
     for match in COEFFICIENT.finditer(line):
