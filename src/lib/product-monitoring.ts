@@ -1,6 +1,7 @@
 import { SCAN_REJECT_REASONS } from "@/lib/scan-states";
 
 export const PRODUCT_EVENTS = {
+  "assessment.level_2_e2_pin_mismatch": { failure: true, alert: false },
   "assessment.invalid_attempt": { failure: true, alert: false },
   "scan.upload_committed": { failure: false, alert: true },
   "scan.upload_refused": { failure: false, alert: false },

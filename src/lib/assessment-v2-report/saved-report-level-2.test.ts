@@ -7,6 +7,7 @@ import { memoryAssessmentV2Store } from "@/lib/assessment-v2-attempt/memory-stor
 import { placementLiveGrades, placementLiveLevels } from "@/lib/assessment-v2-attempt/live-levels";
 import { levelIdOf } from "@/lib/assessment-v2-attempt/attempt.fixtures";
 import { startAnonymousAttempt, submitAttemptAnswer } from "@/lib/assessment-v2-attempt/service";
+import { level2E2Bank } from "@/lib/workbook-v2-bank/level-2-e2.fixtures";
 import { freezeTestLevel } from "@/lib/workbook-v2-bank/freeze-level";
 import { testOnlyDraft, withOwnPrompts } from "@/lib/workbook-v2-bank/freeze.fixtures";
 import { importDraft } from "@/lib/workbook-v2-bank/import-draft";
@@ -35,7 +36,7 @@ function liveRange(levels: string, grades: string) {
   vi.stubEnv("ASSESSMENT_V2_LIVE_GRADES", grades);
 }
 
-async function finishedTest(bank: Bank, saved: { lower: number; upper: number }, grade: number, gap: number) {
+async function finishedTest(bank: Bank, saved: { lower: number; upper: number }, grade: number, gap: number, weakTopic?: string) {
   const store = memoryAssessmentV2Store();
   const deps = { store, bankStore: bank, now: () => Date.parse("2026-12-04T20:00:00Z"), newSeed: () => 7, newToken: () => "synthetic-placed" };
   const started = await startAnonymousAttempt({ grade, ...deps });
@@ -46,7 +47,7 @@ async function finishedTest(bank: Bank, saved: { lower: number; upper: number },
   for (let count = 1; count <= 80; count++) {
     const key = pinned.answers[question.question.id];
     const [level, topic] = key.topicId.split("-").map(Number);
-    const right = level < grade || (level === grade && topic < gap);
+    const right = key.topicId !== weakTopic && (level < grade || (level === grade && topic < gap));
     const answered = await submitAttemptAnswer({
       ...deps, attemptId: started.attemptId, token: started.token, questionId: question.question.id,
       boxes: right ? key.boxes : key.boxes.map(() => "999999"), timeMs: 9_000,
@@ -127,4 +128,34 @@ describe("a saved report that placed the child at a level, before and after Leve
     expect(after.backup).toBe(before.backup);
     expect(after.report).toEqual(before.report);
   }, 60_000);
+});
+
+it("shows the saved adding start and workbook waitlist after two failed checks", async () => {
+  const { bankStore, freezeV2 } = await level2E2Bank();
+  liveRange("2-3", "3-3");
+  vi.stubEnv("REPORT_V2_WORKBOOK_WAITLIST", "");
+  vi.stubEnv("ASSESSMENT_V2_LEVEL_2_E2", undefined);
+  const old = await finishedTest(bankStore, { lower: 2, upper: 3 }, 3, 1, "2-10");
+  const parentSees = async ({ store, attemptId }: typeof old) => {
+    const loaded = await buildV2ReportFromStore({
+      attemptStore: store, bankStore, parentId: "parent-1", attemptId, isLatestResult: async () => true, card: { src: "account" },
+      childReader: async () => ({ firstName: "Sample", province: "BC", country: "CA", subdivision: null, postal: null, timeZone: null }),
+      planningStore: {
+        state: async () => ({ enrolment: "none", committed: null }), readSavedPlan: async () => null,
+        planOnce: async () => { throw new Error("Should not open a workbook plan"); }, liveLevels: async () => [],
+        snapshot: async () => null, interests: async () => [], report: vi.fn(),
+      },
+    });
+    if (loaded.status !== "found" || !loaded.report.card) throw new Error("Expected a saved report");
+    return loaded.report;
+  };
+  const before = await parentSees(old);
+  await freezeV2();
+  const saved = await finishedTest(bankStore, { lower: 2, upper: 3 }, 3, 1, "2-10");
+  const report = await parentSees(saved);
+  expect(await parentSees(old)).toEqual(before);
+  expect(saved.result).toMatchObject({ start: { levelId: "level-2", topicId: "2-10" }, workingLevel: "level-2" });
+  expect(saved.result.answers.filter(({ topicId }) => topicId === "2-10")).toHaveLength(4);
+  expect(report.purchase).toEqual({ kind: "waitlist" });
+  expect(renderToStaticMarkup(createElement(PlacementReportCard, { view: report.card! }))).toContain("Adding three-digit numbers with two carries");
 });

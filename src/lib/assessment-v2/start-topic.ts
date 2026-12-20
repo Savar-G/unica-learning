@@ -1,4 +1,4 @@
-import { lineRung } from "./rules";
+import { isTopicCheckCrossing, lineRung } from "./rules";
 import type { Asking, Search } from "./steps";
 import type { TopicLine } from "./topic-line";
 
@@ -22,11 +22,17 @@ export function* place(search: Search, line: TopicLine, startRung: number): Aski
   }
   start ??= line.end;
   const workingRung = Math.min(rung, line.rungs);
-  if (search.cut === null) start = yield* boundary(search, line, rung, start, holes);
+  if (search.cut === null) {
+    const checked = yield* boundary(search, line, rung, start, holes);
+    start = checked.start;
+    if (checked.addingGap) {
+      return { start, holes: holes.filter((t) => t < checked.start), workingRung: line.rungOf(start) };
+    }
+  }
   if (search.cut !== null && start >= line.end) start = line.below(line.end)!;
   if (search.cut === null) start = yield* confirm(search, line, start, holes);
   if (search.cut === null) start = yield* basics(search, line, start);
-  if (search.cut !== null && search.rules.lowerLine?.crossing === "topic-check") {
+  if (search.cut !== null && isTopicCheckCrossing(search.rules.lowerLine?.crossing)) {
     const aboveRung = lineRung(search.rules);
     const above = line.first(aboveRung);
     if (start < above) {
@@ -83,15 +89,39 @@ function* locate(search: Search, line: TopicLine, rung: number, holes: number[])
   return undefined;
 }
 
-function* boundary(search: Search, line: TopicLine, rung: number, start: number, holes: number[]): Asking<number> {
+function* boundary(
+  search: Search, line: TopicLine, rung: number, start: number, holes: number[],
+): Asking<{ start: number; addingGap?: true }> {
   const recheck = function* (lastKey: number): Asking<number> {
     if ((yield* check(search, line, lastKey)) !== false) return start;
     return yield* firstUnmastered(search, line, line.gapFloor(lastKey), lastKey);
   };
-  if (start >= line.end) return yield* recheck(line.keys(line.rungs).at(-1)!);
-  if (rung === 1 || start > line.keys(rung)[0]) return start;
+  if (start >= line.end) return { start: yield* recheck(line.keys(line.rungs).at(-1)!) };
+  if (rung === 1 || start > line.keys(rung)[0]) return { start };
   const lastKey = line.keys(rung - 1).at(-1)!;
-  return holes.includes(lastKey) ? start : yield* recheck(lastKey);
+  const checked = holes.includes(lastKey) ? start : yield* recheck(lastKey);
+  if (checked !== start || search.cut !== null) return { start: checked };
+  const gap = yield* addingGap(search, line, rung);
+  return gap === undefined ? { start } : { start: gap, addingGap: true };
+}
+
+function* addingGap(search: Search, line: TopicLine, rung: number): Asking<number | undefined> {
+  const { level2AddingGap, liveLevels, lowerLine } = search.rules;
+  if (level2AddingGap !== "e2" || liveLevels?.lower !== 2 || lowerLine?.level !== 3
+    || !isTopicCheckCrossing(lowerLine.crossing) || rung !== lineRung(search.rules) || line.id(line.first(rung)) !== "3-1"
+    || search.asked.length >= search.rules.safetyNetQuestions) return;
+
+  const floor = line.index.get("2-8");
+  const middle = line.index.get("2-9");
+  const target = line.index.get("2-10");
+  if (floor === undefined || middle !== floor + 1 || target !== middle + 1
+    || line.rungOf(floor) !== rung - 1 || line.rungOf(target) !== rung - 1
+    || ![floor, middle, target].every((at) => line.topics[at].tested)) return;
+
+  if ((yield* check(search, line, target)) !== false || (yield* check(search, line, target, true)) !== false) return;
+  if ((yield* check(search, line, middle)) !== false) return target;
+  const earlier = yield* check(search, line, floor);
+  return earlier === null ? target : earlier ? middle : floor;
 }
 
 function* confirm(search: Search, line: TopicLine, start: number, holes: number[]): Asking<number> {

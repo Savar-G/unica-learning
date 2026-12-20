@@ -1,3 +1,6 @@
+import { level2E2Bank } from "@/lib/workbook-v2-bank/level-2-e2.fixtures";
+import { memoryAssessmentV2Store } from "@/lib/assessment-v2-attempt/memory-store";
+import { readAttempt, startAnonymousAttempt, submitAttemptAnswer } from "@/lib/assessment-v2-attempt/service";
 import { storedPlacementFixture } from "./assessment-v2-attempt/stored-placement.fixtures";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -505,6 +508,61 @@ describe("the card step of a v2 report", () => {
       expect(String(body.text)).not.toContain(ATTEMPT);
     }
     expect(cardWrites).toEqual([]);
+  });
+
+  it("persists one workbook waitlist join for a saved E2 result and blocks card checkout", async () => {
+    const { bankStore, ladder, freezeV2 } = await level2E2Bank();
+    await freezeV2();
+    vi.stubEnv("ASSESSMENT_V2_LIVE_LEVELS", "2-3");
+    vi.stubEnv("ASSESSMENT_V2_LEVEL_2_E2", undefined);
+    vi.stubEnv("REPORT_V2_WORKBOOK_WAITLIST", "");
+    const store = memoryAssessmentV2Store({ uuid: () => ATTEMPT });
+    const complete = vi.spyOn(store, "completeAttempt").mockResolvedValueOnce(false);
+    const deps = { store, bankStore, now: () => Date.parse("2026-12-19T08:00:00Z"), newSeed: () => 7, newToken: () => "synthetic-e2" };
+    const started = await startAnonymousAttempt({ ...deps, grade: 3 });
+    if (!started.ok) throw new Error(started.message);
+    const caller = { ...deps, attemptId: started.attemptId, token: started.token };
+    const pinned = await ladder();
+    let question = started.question;
+    let attemptsOnAdding = 0;
+    for (let i = 0; i < 45; i++) {
+      const key = pinned.answers[question.question.id];
+      const right = key.levelId === "level-2" && key.topicId !== "2-10";
+      if (key.topicId === "2-10") attemptsOnAdding++;
+      const fields = { ...caller, questionId: question.question.id, boxes: right ? key.boxes : ["999999"], timeMs: 9000 };
+      const answered = await submitAttemptAnswer(fields);
+      if (!answered.ok) throw new Error(answered.message);
+      if (attemptsOnAdding === 2 && key.topicId === "2-10") {
+        vi.stubEnv("ASSESSMENT_V2_LEVEL_2_E2", "off");
+        expect(await readAttempt(caller)).toEqual(answered);
+      }
+      if (answered.view.status === "completed") {
+        expect(await submitAttemptAnswer(fields)).toEqual(answered);
+        break;
+      }
+      if (answered.view.status !== "in_progress") throw new Error("Expected the next placement question");
+      question = answered.view.question;
+    }
+
+    const saved = await store.readAttempt(ATTEMPT);
+    if (!saved?.attempt.result) throw new Error("Expected a saved E2 result");
+    expect(saved.attempt.result.start).toEqual({ levelId: "level-2", topicId: "2-10" });
+    expect(new Set(saved.answers.filter(({ topicId }) => topicId === "2-10").map(({ questionId }) => questionId)).size).toBe(4);
+    expect(complete).toHaveBeenCalledTimes(2);
+    v2("placed", BC, {
+      grade: 3, rules_version: saved.attempt.rulesVersion, rules: saved.attempt.rules,
+      ladder_versions: saved.attempt.ladderVersions, result: saved.attempt.result,
+    });
+    expect(await postWaitlist(ATTEMPT)).toEqual({ status: 200, body: { ok: true, state: "joined" } });
+    expect(await postWaitlist(ATTEMPT)).toEqual({ status: 200, body: { ok: true, state: "already" } });
+    expect([...waitlistRows.values()]).toEqual([
+      { parent_id: PARENT, child_id: "child-9", report_id: null, v2_attempt_id: ATTEMPT, province: "BC" },
+    ]);
+    const routed = await routes(ATTEMPT);
+    expect([routed.card.status, routed.check.status]).toEqual([409, 409]);
+    expect(rpcCalls).not.toContain("report_checkout_status");
+    expect(cardWrites).toEqual([]);
+    expect(afterResponse).toHaveLength(2);
   });
 
   it("keeps the join with the report's own test when the newest one can't be read", async () => {
