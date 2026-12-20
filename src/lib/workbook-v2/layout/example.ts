@@ -252,7 +252,7 @@ export function authoredEquationFits(equation: string, box: Rect): boolean {
   return authoredEquationInk(equation, 0, 0).every(({ rect }) => rect.x + rect.w <= room);
 }
 
-function authoredInk(box: Rect, example: AuthoredExample): Ink[] {
+function authoredInk(box: Rect, example: AuthoredExample, reserveSolutionBottom: boolean): Ink[] {
   const left = box.x + compactCaption.x;
   if (box.h === DENSE_FRACTION_PANEL_HEIGHT) {
     const role = ROLE.exampleStep;
@@ -270,10 +270,13 @@ function authoredInk(box: Rect, example: AuthoredExample): Ink[] {
   const role = ROLE.exampleStep;
   const explanationBaseline = box.y + (standard ? 76 : tall ? 62 : 51);
   const h = standard ? LINE_H : box.y + box.h - explanationBaseline + 2 * 0.355 * size(role);
-  return [...ink, text(onBaseline(left, explanationBaseline, box.w - 2 * compactCaption.x, h, size(role)), example.explanation, role, "left")];
+  const explanation = onBaseline(left, explanationBaseline, box.w - 2 * compactCaption.x, h, size(role));
+  const bottom = box.y + box.h - E.bottomReserve - E.outline / 2;
+  if (reserveSolutionBottom) explanation.y = Math.min(explanation.y, bottom - explanation.h);
+  return [...ink, text(explanation, example.explanation, role, "left")];
 }
 
-export function exampleInk(box: Rect, worked: Worked | null, caption: string = E.caption.text, authored?: AuthoredExample): Ink[] {
+export function exampleInk(box: Rect, worked: Worked | null, caption: string = E.caption.text, authored?: AuthoredExample, reserveSolutionBottom = false): Ink[] {
   const captionPlace = box.h < E.h ? compactCaption : E.caption;
   const captionWidth = box.h === DENSE_FRACTION_PANEL_HEIGHT
     ? roleTextWidth(caption, ROLE.exampleCaption) + 1 : box.w - 2 * captionPlace.x;
@@ -281,7 +284,7 @@ export function exampleInk(box: Rect, worked: Worked | null, caption: string = E
     { kind: "outline", rect: box, color: "black", width: E.outline, radius: E.radius },
     text(onBaseline(box.x + captionPlace.x, box.y + captionPlace.baseline, captionWidth, box.h < E.h ? 12 : 16, size(ROLE.exampleCaption)), caption, ROLE.exampleCaption, "left"),
   ];
-  if (authored) return [...ink, ...authoredInk(box, authored)];
+  if (authored) return [...ink, ...authoredInk(box, authored, reserveSolutionBottom)];
   if (!worked) return ink;
   const { face, answer, steps } = worked;
   const working = face.kind === "column" ? columnInk(box, face, answer, steps)

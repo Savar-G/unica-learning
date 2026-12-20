@@ -451,7 +451,7 @@ function buildPage({ sheet, levelName, attempt, qr, items, startsDay = false, pr
     regions: [
       region("heading", "heading", headingRect, [text(head.code, sheet.topic.code, ROLE.unitCode, "left"), ...titleInk]),
       region("instruction", "instruction", directionBox, directions.map(line => text(line.rect, line.text, ROLE.instruction, "left"))),
-      ...(example ? [region("example", "example", example, exampleInk(example, worked, method, authoredExample))] : []),
+      ...(example ? [region("example", "example", example, exampleInk(example, worked, method, authoredExample, printSymbols))] : []),
       ...(carries.length > 0 ? [region("carry", "carry", around(carries), carries)] : []),
       ...onSide.flatMap((item, i) => {
         const place = places[i];

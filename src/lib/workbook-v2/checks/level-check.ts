@@ -162,7 +162,7 @@ function panelProblems(page: PageModel, template: PageTemplate, method: string |
   const said = (ink: typeof caption) => (ink?.kind === "text" ? ink.text : "");
   if (said(caption) !== said(want)) return problem(`has the caption "${said(caption)}", and its side has "${said(want)}"`);
   if (worked === undefined && !authoredExample) return [];
-  const base = exampleInk(example, worked ?? null, method ?? undefined, authoredExample);
+  const base = exampleInk(example, worked ?? null, method ?? undefined, authoredExample, page.printSymbols);
   const all = page.printSymbols ? base.map(levelNinePrintedInk) : base;
   return canonicalJson(panel.ink) === canonicalJson(all) ? [] : problem("does not print the working of the worked question of its side");
 }

@@ -1,5 +1,5 @@
 import { levelNinePrintedInk } from "../layout/level-nine-style";
-import { checkReviewAlignment, checkReviewSolution, checkReviewTypography, exceedsReviewAnswerCap, reviewSolution, reviewSpellingHit, unreducedReviewInputs } from "./level-nine-review";
+import { checkReviewAlignment, checkReviewSolution, checkReviewSolutionReserve, checkReviewTypography, exceedsReviewAnswerCap, reviewSolution, reviewSpellingHit, unreducedReviewInputs } from "./level-nine-review";
 import { checkPinNumbers, type PrintedPin } from "./number-repeats";
 import type { BookPlan } from "../build/build-book";
 import { pageIdOf, type BookFinding } from "./findings";
@@ -219,6 +219,7 @@ export function checkLevelNinePrint(plan: BookPlan, region: "CA" | "US"): BookFi
       page.side === "back" ? facingPins.filter(pin => pin.story) : [],
       answer === undefined || answer === teachingLine ? [] : [answer]);
     checkReviewSolution(solution, [...pins, ...facingPins].map(pin => pin.prompt), report);
+    checkReviewSolutionReserve(page, report);
     checkReviewTypography(page, report);
     checkReviewAlignment(page, items, report);
     const kind = practiceKind(page.template);

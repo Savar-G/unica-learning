@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { AREA_PROOF_TEMPLATE, type BookItem, type Ink, type PageModel, type Rect, type Region } from "../contract";
 import { expressionFace } from "../shapes/fraction";
-import { checkReviewAlignment, checkReviewSolution, checkReviewTypography, exceedsReviewAnswerCap, reviewSpellingHit, unreducedReviewInputs } from "./level-nine-review";
+import { checkReviewAlignment, checkReviewSolution, checkReviewSolutionReserve, checkReviewTypography, exceedsReviewAnswerCap, reviewSpellingHit, unreducedReviewInputs } from "./level-nine-review";
 
 const rect: Rect = { x: 89.6, y: 180, w: 180, h: 16 };
 
@@ -93,6 +93,13 @@ describe("Level 9 review print checks", () => {
     expect(echoes("1 1/2", "1.50")).toBe(true);
     expect(echoes(".5", "1/2")).toBe(true);
     expect(echoes("x^2/2", "x^1")).toBe(false);
+  });
+
+  it.each([[3.9, true], [4.0, false]])("checks a Solution with %s pt below its last line", (reserve, expected) => {
+    const rules: string[] = [];
+    const panel = region("example", [text("Check the result.")], null, { ...rect, h: rect.h + reserve });
+    checkReviewSolutionReserve(page([panel]), rule => rules.push(rule));
+    expect(rules.includes("R6-solution-reserve")).toBe(expected);
   });
 
   it("requires a worked step and fails a repeated example on either face", () => {

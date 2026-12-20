@@ -1,4 +1,4 @@
-import { AREA_PROOF_TEMPLATE, PROOF_SHAPE, tokenText, type BookItem, type Ink, type Notation, type PageModel } from "../contract";
+import { AREA_PROOF_TEMPLATE, PRINT_RULES, PROOF_SHAPE, tokenText, type BookItem, type Ink, type Notation, type PageModel } from "../contract";
 import { notationText } from "../notation";
 import { roleStyle, PRINTED_ROLES as ROLE } from "../type-roles";
 import { roleTextWidth } from "../layout/text-width";
@@ -138,6 +138,19 @@ export function reviewSpellingHit(word: string, region: "CA" | "US"): boolean {
 
 export function exceedsReviewAnswerCap(denominator: bigint): boolean {
   return denominator > BigInt(60);
+}
+
+export function checkReviewSolutionReserve(page: PageModel, report: Report): void {
+  const minimum = PRINT_RULES.example.bottomReserve;
+  for (const panel of page.regions.filter(region => region.role === "example")) {
+    const lines = panel.ink.filter(isMark);
+    if (!lines.length) continue;
+    const panelBottom = panel.rect.y + panel.rect.h;
+    const clearance = panelBottom - Math.max(...lines.map(({ rect }) => rect.y + rect.h));
+    if (clearance < minimum) {
+      report("R6-solution-reserve", `the Solution has ${clearance.toFixed(2)} pt below its last line and requires at least ${minimum} pt`, "example");
+    }
+  }
 }
 
 const SOLUTION_LABEL = /^(?:solution|\d+\.)$/i;

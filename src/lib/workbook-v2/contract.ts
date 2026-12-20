@@ -209,6 +209,7 @@ export const PRINT_RULES = {
     pair: { h: 120.75, words: 16.5, caption: 36.75, top: 61.5, bottom: 81.75, rule: 87.75, result: 109.5, w: 60, sign: 4.5, ones: 7.2, between: 52.5 },
   },
   example: {
+    bottomReserve: 4,
     top: 96, h: 130, radius: 2.25, outline: 1,
     caption: { text: "Solution", x: 16.25, baseline: 17.25 },
     step: { label: 35, top: 75, bottom: 96.75, rule: 100.5, result: 123, arrow: 90, left: 15, gap: 12, sign: 2, ones: 7.9, w: 54 },
