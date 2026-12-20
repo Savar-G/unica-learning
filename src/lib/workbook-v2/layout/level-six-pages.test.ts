@@ -105,3 +105,20 @@ describe("Level 6 print layout", () => {
     expect(answerGapProblems(broken)).toEqual([{ page: first.page, region: first.region, gap: expect.closeTo(2.5) }]);
   });
 });
+
+it("prints numbered LCM, rename and sum directions on a mixed fraction side", () => {
+  const front = {
+    ...side("mixed", "frac.expression", {}, "Follow the direction for each group."),
+    template: "working-mixed-6",
+    rows: [
+      { id: "pair", shape: "lcm.pair", limits: { numbers: { min: 2, max: 20 }, form: "shared-factor", pairs: [[4, 14]] }, items: 1 },
+      { id: "trio", shape: "lcm.three", limits: { numbers: { min: 2, max: 36 }, multiple: { min: 4, max: 120 }, form: "coprime-third" }, items: 1 },
+      { id: "rename", shape: "frac.rewrite-three", limits: { triples: ["1/3, 1/4, 1/6"] }, items: 1 },
+      { id: "sum", shape: "frac.expression", limits: { expressions: ["1/3 + 1/4 + 1/6"] }, items: 1 },
+    ],
+  };
+  const input = { ...snapshot, sheets: [{ ...snapshot.sheets[0], front }] };
+  const candidate = planBook({ snapshot: input, book: { ...book, pageLayout: LEVEL_6_PAGE_LAYOUT } });
+  if (!candidate.ok) throw new Error(candidate.problems.join("\n"));
+  expect(candidate.pages[0].instruction).toBe("1–2 find the LCM. 3 fill in the numerators. 4 add and simplify.");
+});

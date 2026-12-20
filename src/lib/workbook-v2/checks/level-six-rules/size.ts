@@ -101,6 +101,19 @@ function hasLargePrimeFactor(denominator: number): boolean {
   return denominator > 1;
 }
 
+const denominatorNumbers = (text: string) => [...normalizeMath(text).matchAll(/(?:\d|□)\s*\/\s*(\d+)/g)]
+  .map(([, denominator]) => Number(denominator));
+
+function checkPrintedDenominators(text: string, report: Report, question?: number, allowedDenominator?: number) {
+  const denominators = new Set(denominatorNumbers(text));
+  const largePrimes = [...denominators].filter(hasLargePrimeFactor);
+  if (largePrimes.length) report("R3", "printed-denominator-prime-factor",
+    `Printed denominator has a prime factor above 12: ${largePrimes.map(value => "/" + value).join(", ")}`, question);
+  const tooLarge = [...denominators].filter(value => value > DENOMINATOR_CAP && value !== allowedDenominator);
+  if (tooLarge.length) report("R3", "printed-denominator-cap",
+    `Printed denominators ${tooLarge.map(value => "/" + value).join(", ")} exceed ${DENOMINATOR_CAP}`, question);
+}
+
 export function magnitudeBand(number: string): string {
   const text = normalizeMath(number).trim();
   const mixed = /^(\d+)\s+\d+\/(\d+)$/.exec(text) ?? /^()\d+\/(\d+)$/.exec(text);
@@ -109,9 +122,43 @@ export function magnitudeBand(number: string): string {
   return decimal ? `${decimal[1].replace(/^0+/, "").length} wholes, ${decimal[2]?.length ?? 0} places` : text;
 }
 
+function operandKinds(text: string): string {
+  return numbers(text).map(value => {
+    if (value.includes(" ")) return "mixed";
+    if (value.includes(".")) return "decimal";
+    const fraction = writtenFraction(value)?.fraction;
+    if (!fraction) return "whole";
+    return fraction.top >= fraction.bottom ? "improper" : "proper";
+  }).join(",");
+}
+
+function solutionOperandShapes(face: RuleFace, worked: string): string[] {
+  const items = face.items.filter(item => item.face.kind !== "story");
+  const input = normalizeMath(worked);
+  if (!/[+×÷-]/.test(input)) return [];
+  const inverse = items.length > 0 && items.every(item => item.shape === "eq.fraction-inverse" && !givenVariable(storedEquation(item) ?? ""));
+  if (inverse) {
+    return items.flatMap(item => {
+      const equation = storedEquation(item);
+      if (!equation) return [];
+      const [left, right] = equation.split("=");
+      if (!right) return [];
+      if (/^-?x\b/.test(left.trim()) && /[+×÷-]/.test(right)) {
+        return [operandKinds(`${right} ${left}`)];
+      }
+      return [operandKinds(/-\s*x\s*$/.test(left) ? `${left} ${right}` : `${right} ${left}`)];
+    });
+  }
+  return items.flatMap(item => {
+    const prompt = exerciseExpressions(item)[0];
+    return prompt && (input.match(/[+×÷-]/g)?.length === prompt.match(/[+×÷-]/g)?.length) ? [operandKinds(prompt)] : [];
+  });
+}
+
 export function checkSolutionRange(face: RuleFace, sheet: readonly RuleFace[], report: Report) {
   if (!face.solution) return;
   const example = face.solution;
+  checkPrintedDenominators(example, report);
   const given = givenVariable(example);
   const variables: number[] = [];
   const practice: number[] = [];
@@ -138,6 +185,32 @@ export function checkSolutionRange(face: RuleFace, sheet: readonly RuleFace[], r
     magnitude(worked[0]) >= Math.min(...practice) - 1e-8 && singles.some(([value]) => value !== undefined && magnitudeBand(value) === magnitudeBand(worked[0]));
   const operands = topOfBand ? undefined : outOfRange(worked.map(magnitude).filter(Number.isFinite), practice);
   if (variable || operands) report("R2", "solution-number-range", variable ? `Given x: ${variable}` : `Worked operand: ${operands}`);
+  const inputs = solutionInput(example);
+  const shapes = solutionOperandShapes(face, inputs);
+  if (shapes.length && !shapes.includes(operandKinds(inputs))) {
+    report("R2", "solution-operand-shape", `Worked operands have forms ${operandKinds(inputs)}. Practice uses ${[...new Set(shapes)].join(" or ")}.`);
+  }
+  if (/\bcommon denominator found from the full trio\b/i.test(face.ladder ?? "")) {
+    const nested = (text: string) => {
+      const denominators = denominatorNumbers(text.split("=")[0]);
+      return denominators.length !== 3 || denominators.reduce(lcm, 1) === Math.max(...denominators);
+    };
+    if (nested(example)) report("R2", "solution-full-trio-lcd", "The Solution must find the LCD from the full trio.");
+  }
+  const practiceItems = sheet.flatMap(({ items }) => items.filter(item => item.face.kind !== "story"));
+  if (!practiceItems.length || /^LCM\b/i.test(example)) return;
+  const exemptPlaces = PLACE_VALUE_TOPICS.has(face.model.topicCode);
+  const maximum = Math.max(1, ...practiceItems.map(item => {
+    const prompt = readableFace(item.face);
+    return Math.max(expressionSize(prompt, exemptPlaces).commonDenominator, ...denominatorNumbers(prompt),
+      ...item.answer.parts.flatMap(part => denominatorNumbers(part.value)));
+  }));
+  const opener = /-s01$/.test(face.model.sheetId);
+  const limit = opener ? Math.min(24, maximum) : maximum;
+  const workedLcd = /[+-]/.test(inputs) ? expressionSize(inputs, exemptPlaces).commonDenominator : 1;
+  const used = Math.max(workedLcd, ...denominatorNumbers(example));
+  if (used > limit) report("R2", "solution-denominator-range",
+    `Solution uses denominator ${used}. Sheet maximum ${maximum}${opener ? ", topic opener cap 24" : ""}.`);
 }
 
 function checkIntermediateSize(item: RuleFace["items"][number], report: Report) {
@@ -174,6 +247,7 @@ export function checkSize(
     const size = expressionSize(prompt, placeValueExempt);
     const mixedWithDecimal = placeValueExempt && /\d+\s*[/⁄]\s*\d+/.test(prompt) && size.decimalPlaces > 0;
     const exception = sizeException(model.page, face.ladder, item.shape);
+    checkPrintedDenominators(prompt, report, item.number, exception?.denominator);
     const violatesDenominator = (denominator: number) => denominator > DENOMINATOR_CAP && denominator !== exception?.denominator;
     const denominatorLimit = exception ? `${DENOMINATOR_CAP} or the approved /${exception.denominator}` : String(DENOMINATOR_CAP);
     bounds.commonDenominator = Math.max(bounds.commonDenominator, size.commonDenominator);
@@ -201,7 +275,7 @@ export function checkSize(
         bounds.answerDenominator = Math.max(bounds.answerDenominator, fraction.bottom);
         if (violatesDenominator(fraction.bottom)) report("R3", "answer-denominator-cap", `Answer ${value}; allowed ${denominatorLimit}`, item.number);
         if (firstSheet && fraction.bottom > 24) report("R3", "opener-answer-denominator-cap", `Answer ${value}; opener cap 24`, item.number);
-        if (item.shape !== "decimal.to-fraction" && hasLargePrimeFactor(fraction.bottom)) {
+        if (hasLargePrimeFactor(fraction.bottom)) {
           report("R3", "answer-denominator-prime-factor", `Answer ${value}; denominator has a prime factor above 12`, item.number);
         }
         if (gcd(Math.abs(fraction.top), fraction.bottom) > 1 || fraction.bottom === 1) {

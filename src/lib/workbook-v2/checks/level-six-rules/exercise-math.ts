@@ -1,4 +1,5 @@
 import type { BookItem } from "../../contract";
+import { valueOf, type Exact } from "../../shapes/fraction-read";
 import { expressionTokens } from "../../shapes/rational-expression";
 import { isRecord } from "../../shapes/shape";
 import { normalizeMath, readableFace } from "./numbers";
@@ -62,6 +63,36 @@ export function bracketGroups(expression: string): string[] {
     else if (symbol === ")" && starts.length) groups.push(expression.slice(starts.pop()!, i).trim());
   }
   return groups;
+}
+
+type Operation = "+" | "-" | "×" | "÷";
+export type ArithmeticNode = { value: Exact; grouped: boolean } & (
+  { op: "number" } | { op: Operation; left: ArithmeticNode; right: ArithmeticNode }
+);
+
+export function arithmeticTree(raw: string): ArithmeticNode | undefined {
+  const text = normalizeMath(raw).replace(/\s*([+×÷-])\s*/g, " $1 ")
+    .replace(/\(\s+/g, "(").replace(/\s+\)/g, ")").trim();
+  const scanned = expressionTokens(text);
+  if (!scanned || !valueOf(text, true)) return undefined;
+  const tokens = scanned;
+  function read(start: number, end: number): ArithmeticNode {
+    let depth = 0, additive = -1, multiplicative = -1;
+    for (let i = start; i < end; i++) {
+      const token = tokens[i];
+      if (token === "(") depth++;
+      else if (token === ")") depth--;
+      else if (!depth && (token === "+" || token === "-") && (i > start && /[\d)]$/.test(tokens[i - 1]))) additive = i;
+      else if (!depth && (token === "×" || token === "÷")) multiplicative = i;
+    }
+    const split = additive < 0 ? multiplicative : additive;
+    if (split < 0 && tokens[start] === "(") return { ...read(start + 1, end - 1), grouped: true };
+    const value = valueOf(tokens.slice(start, end).join(" "), true)!;
+    return split < 0 ? { value, grouped: false, op: "number" } : {
+      value, grouped: false, op: tokens[split] as Operation, left: read(start, split), right: read(split + 1, end),
+    };
+  }
+  return read(0, tokens.length);
 }
 
 function structureKey(op: string, left: string, right: string): string {

@@ -41,6 +41,7 @@ const GROUP_DIRECTIONS: Readonly<Record<string, string>> = {
   "decimal.to-fraction": "Write a fraction or mixed number",
   "decimal.place-name": "Name the last digit’s place",
   "decimal.expression": "Calculate and simplify",
+  "lcm.pair": "Find the LCM",
   "lcm.three": "Find the LCM",
   "frac.rewrite-three": "Fill in the numerators",
   "frac.expression": "Add and simplify",
@@ -62,7 +63,12 @@ function groupInstruction(items: readonly BookItem[], split: boolean): string | 
     if (previous?.direction === direction) previous.last = number;
     else groups.push({ first: number, last: number, direction });
   }
-  if (groups.length === 1) return groups[0].direction + ".";
+  if (groups.length === 1) {
+    if (mixedInputs.length === items.length && mixedInputs.every(({ top, bottom }) => top % bottom === 0)) {
+      return "Write each improper fraction as a whole number.";
+    }
+    return groups[0].direction + ".";
+  }
   return groups.map(({ first, last, direction }) => {
     let text = direction[0].toLowerCase() + direction.slice(1);
     if (direction === GROUP_DIRECTIONS["frac.reduce-once"]) text = "divide top and bottom once";

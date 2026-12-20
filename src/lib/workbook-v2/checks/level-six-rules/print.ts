@@ -1,6 +1,8 @@
 import type { PageModel, RegionRole } from "../../contract";
 import { LEVEL_SIX_EQUALS_CLEARANCE } from "../../layout/worksheet-math-ink";
+import { regionalSpellingHits } from "../../themes/regional-spelling";
 import { VARIABLE_X } from "../../layout/math-variable-ink";
+import { fixedProjectionRegionalSpelling } from "../fixed-projection-answer-leaks";
 import { numbers, readableFace, valueKey } from "./numbers";
 import type { Bounds, PrintedFace, Region, Report, RuleFace } from "./types";
 
@@ -183,6 +185,13 @@ export function checkInstructions(face: RuleFace, report: Report) {
   const { model, items, printed } = face;
   const instruction = model.instruction;
   const solution = model.regions.some(region => region.role === "example");
+  const groupPlaceholder = /follow the direction for each group\./i;
+  const groupDirections = /(?:^|[.\n])\s*\d+(?:[–-]\d+)?\s+(?:find|fill|add|multiply|simplify|divide|use|write|name|calculate)\b/i;
+  const printedText = printed.lines.map(line => line.text).join("\n");
+  if ((groupPlaceholder.test(instruction) || groupPlaceholder.test(printedText)) &&
+      !groupDirections.test(printedText || instruction)) {
+    report("R7", "missing-group-directions", "The instruction refers to groups without printing their directions.");
+  }
   if (/\bas shown\b/i.test(instruction) && !solution) report("R7", "missing-shown-example", instruction);
   if (/\blcm\b/.test(instruction)) report("R7", "lowercase-lcm", instruction);
   if (/\breduce once\b|otherwise, find x/i.test(instruction)) report("R7", "ambiguous-direction", instruction);
@@ -252,12 +261,40 @@ export function checkPrintedStories(face: RuleFace, report: Report) {
   }
 }
 
+const SPELLING_PAIRS = [
+  ["litre", "liter"], ["metre", "meter"], ["centimetre", "centimeter"],
+  ["kilometre", "kilometer"], ["millilitre", "milliliter"], ["centre", "center"],
+  ["colour", "color"], ["colourful", "colorful"], ["favourite", "favorite"],
+  ["flavour", "flavor"], ["neighbour", "neighbor"], ["neighbourhood", "neighborhood"], ["honour", "honor"],
+  ["behaviour", "behavior"], ["humour", "humor"], ["harbour", "harbor"], ["labour", "labor"],
+  ["odour", "odor"], ["vapour", "vapor"], ["theatre", "theater"], ["fibre", "fiber"],
+  ["mould", "mold"], ["moulding", "molding"], ["moulded", "molded"], ["jewellery", "jewelry"],
+  ["modelling", "modeling"], ["modelled", "modeled"], ["travelling", "traveling"],
+  ["travelled", "traveled"], ["traveller", "traveler"], ["labelled", "labeled"],
+  ["labelling", "labeling"], ["cancelled", "canceled"], ["cancelling", "canceling"],
+  ["signalled", "signaled"], ["signalling", "signaling"], ["levelled", "leveled"], ["levelling", "leveling"],
+  ["organise", "organize"], ["organised", "organized"], ["organising", "organizing"],
+  ["organisation", "organization"], ["recognise", "recognize"], ["recognised", "recognized"],
+  ["recognising", "recognizing"], ["realise", "realize"], ["realised", "realized"],
+  ["realising", "realizing"], ["analyse", "analyze"], ["analysed", "analyzed"],
+  ["analysing", "analyzing"], ["catalogue", "catalog"], ["grey", "gray"],
+];
+
+function printedSpellingMap(source: number, target: number): ReadonlyMap<string, string> {
+  return new Map(SPELLING_PAIRS.flatMap(pair => [[pair[source], pair[target]], [pair[source] + "s", pair[target] + "s"]]));
+}
+
+const PRINT_SPELLINGS = { CA: printedSpellingMap(1, 0), US: printedSpellingMap(0, 1) };
+
 export function checkSpelling(face: RuleFace, region: Region, report: Report) {
-  const wrong = region === "US" ? /\b(?:litres?|metres?|centimetres?|kilometres?|millilitres?|colours?|favourites?|centres?)\b/gi
-    : /\b(?:liters?|meters?|centimeters?|kilometers?|milliliters?|colors?|favorites?|centers?)\b/gi;
+  if (!face.printed.lines.length) {
+    for (const { word, expected, text } of fixedProjectionRegionalSpelling([face.model], PRINT_SPELLINGS[region])) {
+      report("R8", "regional-spelling", `“${word}” in ${text.trim()} (use “${expected}”)`);
+    }
+  }
   for (const line of face.printed.lines) {
-    for (const term of line.text.match(wrong) ?? []) {
-      report("R8", "regional-spelling", `“${term}” in ${line.text.trim()}`);
+    for (const { word, expected } of regionalSpellingHits(line.text, PRINT_SPELLINGS[region])) {
+      report("R8", "regional-spelling", `“${word}” in ${line.text.trim()} (use “${expected}”)`);
     }
   }
   if (region !== "US") return;

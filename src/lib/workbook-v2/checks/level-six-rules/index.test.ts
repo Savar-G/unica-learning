@@ -125,10 +125,10 @@ it("allows two exercises to share one operand and rejects a front-to-back equiva
   const back = { ...front, page: 230, side: "back" as const };
   const printed = (page: number) => ({ page, lines: [], equals: [], outlines: [] });
   const audit = (items: BookItem[]) => auditLevelSix([
-    { model: front, items: [item(1, "(1/2 + 1/5) × 3/7 =")], printed: printed(229) },
+    { model: front, items: [item(1, "(1/2 + 1/5) × 3/7 =", "3/10")], printed: printed(229) },
     { model: back, items, printed: printed(230) },
   ], "CA").hits;
-  const items = [item(1, "3/8 × 2/3 ="), item(2, "2/3 × 4/5 ="), item(3, "(6/12 + 1/5) × 3/7 =")];
+  const items = [item(1, "3/8 × 2/3 =", "1/4"), item(2, "2/3 × 4/5 =", "8/15"), item(3, "(6/12 + 1/5) × 3/7 =", "3/10")];
   expect(audit(items).filter(hit => hit.rule === "R1" && hit.code !== "denominator-majority").map(hit => hit.code))
     .toEqual(["front-back-repeat"]);
   expect(audit([...items, item(4, "5/7 × 2/3 =")])).toContainEqual(expect.objectContaining({ code: "reused-pair-operand", question: 4 }));
@@ -432,7 +432,7 @@ it("checks bracket values and cancellation after substituting the algebra answer
 });
 
 it("finds repeated trailing groups, mixed-number pairs and decimal digit patterns", () => {
-  const practice = ["(3/4 - 1/2) × 1/2 =", "(2/3 - 1/2) × 1/2 =", "1/6 ÷ 1/2 ÷ 1/2 =",
+  const practice = ["(3/4 - 1/2) ÷ 1/3 × 1/2 =", "(2/3 - 1/2) ÷ 1/3 × 1/2 =", "1/6 ÷ 1/3 × 1/2 =",
     "1/10 × 1/2 ÷ 2 4/5 =", "1/10 × 1/2 ÷ 2 7/10 ="];
   const decimal = ["2.3", "2.301", "3.2", "2.1"];
   const pages: RuleFace[] = [
@@ -607,4 +607,224 @@ it("finds a story that counts one noun while its answer label names another", ()
     "The question counts servings and the answer is labelled portions"]);
   expect(codes(labelled("Vik has 2 L of punch. How many 3/10 L portions can he pour, including part of a portion?", "portions"))).toEqual([]);
   expect(codes(labelled("Nia packs 2 boxes. How many more boxes does she need?", "box"))).toEqual([]);
+});
+
+it("flags a printed instruction that refers to missing group directions", () => {
+  const placeholder = "Follow the direction for each group.";
+  const page: RuleFace = {
+    model: { ...model, instruction: placeholder },
+    items: [],
+    printed: { page: 2, equals: [], outlines: [], lines: [
+      { text: placeholder, bounds: [60, 70, 320, 85] },
+    ] },
+  };
+  const audit = () => auditLevelSix([page], "CA").hits.filter(hit => hit.code === "missing-group-directions");
+  expect(audit()).toHaveLength(1);
+  page.model.instruction = "1–2 find the LCM. 3 fill in the numerators. 4–6 add and simplify.";
+  page.printed.lines[0].text = page.model.instruction;
+  expect(audit()).toEqual([]);
+});
+
+it.each([
+  { region: "US", correct: "Modeling at the colorful recreation center helps organize practice.",
+    incorrect: "Modelling at the colourful recreation centre helps organise practice.",
+    terms: ["Modelling", "colourful", "centre", "organise"] },
+  { region: "CA", correct: "Modelling at the colourful recreation centre helps organise practice.",
+    incorrect: "Modeling at the colorful recreation center helps organize practice.",
+    terms: ["Modeling", "colorful", "center", "organize"] },
+] as const)("checks common spelling variants in the $region text layer", ({ region, correct, incorrect, terms }) => {
+  const page: RuleFace = {
+    model, items: [],
+    printed: { page: 2, equals: [], outlines: [], lines: [{ text: correct, bounds: [60, 150, 450, 165] }] },
+  };
+  const audit = () => auditLevelSix([page], region).hits.filter(hit => hit.code === "regional-spelling");
+  expect(audit()).toEqual([]);
+  page.printed.lines[0].text = incorrect;
+  expect(audit().map(hit => hit.detail.split("”")[0].slice(1))).toEqual(terms);
+});
+
+it("checks approved ladder forms on the correct rows and sides", () => {
+  const page = (number: number, topicCode: string, ladder: string, items: BookItem[], solution?: string): RuleFace => ({
+    model: { ...model, page: number, topicCode }, items, ladder, solution,
+    printed: { page: number, equals: [], outlines: [], lines: [] },
+  });
+  const examples = [
+    page(7, "6-1", "Practise converting improper fractions with exact quotients.",
+      [{ ...item(1, "15/8 =", "1 7/8"), shape: "frac.to-mixed" }], "13/6 = 2 1/6"),
+    page(94, "6-5", "Start with review. Continue adding multiple mixed numbers without regrouping.", [
+      { ...item(1, "2 1/6 + 2/3 + 3/4 =", "3 7/12"), rowId: "b-review-1" },
+      item(2, "2 1/2 + 3 7/8 + 1/16 =", "6 7/16"),
+    ]),
+    page(237, "6-12", "Practise across grouped and ungrouped forms.", [
+      item(1, "(1/4 + 2/3) × 1/2 ="), item(2, "1/3 × 1/7 + 1/4 ="),
+    ]),
+    page(255, "6-13", "Practise carrying a product through an inner difference and then an outer difference.", [
+      item(1, "3 − (1/2 + (2/3 × 1/5)) ="),
+    ]),
+    page(374, "6-19", "Start with review of subtracting aligned decimals. Continue multiplying a decimal by a whole number.", [
+      { ...item(1, "1.75 + 0.25 ="), rowId: "b-review-1" },
+      item(2, "1.7 × 3 ="),
+    ]),
+    page(390, "6-20", "Start with review of converting terminating fractions through thousandths. Continue using long division.", [
+      { ...item(1, "3/5 =", "0.6"), shape: "decimal.from-fraction", rowId: "b-review-1" },
+    ]),
+  ];
+  const hits = auditLevelSix(examples, "CA").hits;
+  expect(hits.filter(hit => hit.code === "ladder-step-mismatch").map(({ page, question }) => [page, question]))
+    .toEqual([[7, 1], [94, 2], [255, 1], [374, 1], [390, 1]]);
+  expect(hits).toContainEqual(expect.objectContaining({ page: 7, code: "solution-exact-quotient" }));
+  expect(hits).toContainEqual(expect.objectContaining({ page: 237, code: "missing-ungrouped-practice" }));
+});
+
+it("checks prime factors in both given fractions and printed rename targets", () => {
+  const page: RuleFace = {
+    model, items: [
+      item(1, "2/19 = □/38, 1/2 = □/38", "1/17"),
+      { ...item(2, "0.83 =", "11/13"), shape: "decimal.to-fraction" },
+      item(3, "1/7 = □/70", "2"),
+    ],
+    solution: "5/13 + 1/9 = 58/117",
+    printed: { page: 2, equals: [], outlines: [], lines: [] },
+  };
+  expect(auditLevelSix([page], "CA").hits).toEqual(expect.arrayContaining([
+    expect.objectContaining({ rule: "R3", code: "printed-denominator-prime-factor", question: 1, detail: expect.stringContaining("/19, /38") }),
+    expect.objectContaining({ rule: "R3", code: "answer-denominator-prime-factor", question: 1 }),
+    expect.objectContaining({ rule: "R3", code: "answer-denominator-prime-factor", question: 2 }),
+    expect.objectContaining({ rule: "R3", code: "printed-denominator-cap", question: 3, detail: expect.stringContaining("/70") }),
+    expect.objectContaining({ rule: "R3", code: "printed-denominator-prime-factor", detail: expect.stringContaining("/13, /117") }),
+    expect.objectContaining({ rule: "R3", code: "printed-denominator-cap", detail: expect.stringContaining("/117") }),
+  ]));
+});
+
+it("spots shared operands, groups and answers across a sheet and its Solution", () => {
+  const sheetId = "l6-t09-s02";
+  const front: RuleFace = {
+    model: { ...model, sheetId, page: 163, side: "front" },
+    items: [item(1, "(1/3 + 1/4) × 3/5 =", "7/20"), item(2, "1/3 + 1/2 × 3/4 =", "17/24")],
+    solution: "(1/2 + 1/5) × 2/3 = 7/15",
+    printed: { page: 163, equals: [], outlines: [], lines: [] },
+  };
+  const back: RuleFace = {
+    model: { ...front.model, page: 164, side: "back" },
+    items: [item(1, "3/4 × 1/3 + 1/2 =", "3/4"), item(2, "(1/4 + 1/3) × 6/7 − 1/6 =", "1/3"),
+      item(3, "(1/2 + 1/5) ÷ 2/3 =", "21/20"), item(4, "1/4 + 1/10 =", "7/20")],
+    printed: { ...front.printed, page: 164 },
+  };
+  const hits = auditLevelSix([front, back], "CA").hits;
+  expect(hits).toEqual(expect.arrayContaining([
+    expect.objectContaining({ page: 164, question: 1, code: "cross-side-operands" }),
+    expect.objectContaining({ page: 164, question: 2, code: "cross-side-group" }),
+    expect.objectContaining({ page: 164, question: 3, code: "solution-operands" }),
+    expect.objectContaining({ page: 164, question: 4, code: "cross-side-answer" }),
+  ]));
+});
+
+it("checks counting pairs and equal fraction and decimal operands in one exercise", () => {
+  const page: RuleFace = {
+    model: { ...model, topicCode: "6-15" },
+    items: [item(1, "1.08 + 1/4 × 1/3"), item(2, "1.09 − 1/2 × 0.5"),
+      item(3, "11/25 ="), item(4, "13/25 =")],
+    printed: { page: 2, equals: [], outlines: [], lines: [] },
+  };
+  expect(auditLevelSix([page], "CA").hits).toEqual(expect.arrayContaining([
+    expect.objectContaining({ question: 2, code: "adjacent-decimal-step" }),
+    expect.objectContaining({ question: 2, code: "same-value-mixed-notation" }),
+    expect.objectContaining({ question: 4, code: "adjacent-numerator-step" }),
+  ]));
+});
+
+it("detects cancellation by symbolic role and preserves ungrouped adjacent sums", () => {
+  const page: RuleFace = {
+    model: { ...model, instruction: "Write your answer as a decimal." },
+    solution: "2 1/2 − (1/3 ÷ 2/3) = 2",
+    items: [
+      item(1, "2/5 ÷ 1/4 ÷ 2/5 =", "4"),
+      item(2, "5/6 ÷ (5/6 × 2/3) =", "1 1/2"),
+      item(3, "3 3/4 − 2/5 − 3/5 =", "2 3/4"),
+      item(4, "(3/4 + 3/4) × (1/2 + 1/6) =", "1"),
+      item(5, "1/8 + 7/8 + 7/12 =", "1 7/12"),
+    ],
+    printed: { page: 2, equals: [], outlines: [], lines: [] },
+  };
+  const hits = auditLevelSix([page], "CA").hits.filter(hit => hit.rule === "R4");
+  expect(hits).toEqual(expect.arrayContaining([
+    expect.objectContaining({ code: "division-cancellation", question: 1 }),
+    expect.objectContaining({ code: "division-cancellation", question: 2 }),
+    expect.objectContaining({ code: "subtrahends-make-whole", question: 3 }),
+    expect.objectContaining({ code: "reciprocal-groups", question: 4 }),
+    expect.objectContaining({ code: "whole-decimal-answer", question: 4 }),
+    expect.objectContaining({ code: "solution-cancellation" }),
+  ]));
+  expect(hits.filter(hit => hit.question === 5)).toEqual([]);
+});
+
+it("bounds Solution denominators by the sheet and matches the operand shape", () => {
+  const synthetic: RuleFace = {
+    model: { ...model, sheetId: "l6-t09-s01", topicCode: "6-9" },
+    solution: "(3/4 + 2/5) × 1/2 = 23/20 × 1/2 = 23/40",
+    items: [item(1, "(1 1/3 + 1/2) × 3/4 =", "1 3/8")],
+    printed: { page: 2, equals: [], outlines: [], lines: [] },
+  };
+  expect(auditLevelSix([synthetic], "CA").hits).toEqual(expect.arrayContaining([
+    expect.objectContaining({ code: "solution-denominator-range", detail: expect.stringContaining("24") }),
+    expect.objectContaining({ code: "solution-operand-shape" }),
+  ]));
+});
+
+it("checks measurement denominators and definite references in story questions", () => {
+  const story = { ...item(1, "", "5/7"), face: {
+    kind: "story" as const, blank: "answer", tokens: [{ kind: "word" as const, pieces: [
+      "Rae measures 5/7 m of cord. How long is the extension?",
+    ] }],
+  } };
+  const page: RuleFace = { model, items: [story], printed: { page: 2, equals: [], outlines: [], lines: [] } };
+  expect(auditLevelSix([page], "CA").hits).toEqual(expect.arrayContaining([
+    expect.objectContaining({ code: "measurement-denominator", question: 1 }),
+    expect.objectContaining({ code: "unintroduced-reference", detail: expect.stringContaining("extension") }),
+  ]));
+});
+
+it("caps shared story names and settings and finds repeated wording across topics", () => {
+  const story = (number: number, text: string): BookItem => ({
+    ...item(number, "", "1/2"),
+    face: { kind: "story", blank: "answer", tokens: [{ kind: "word", pieces: [text] }] },
+  });
+  const first: RuleFace = {
+    model: { ...model, page: 19, topicCode: "6-1" },
+    items: [
+      story(1, "Rae has 4 rolls of ribbon at the craft fair. How many rolls does Rae have?"),
+      story(2, "Rae buys 6 boxes at the craft fair. How many boxes are there?"),
+      story(3, "Rae packs 8 jars at the craft fair. What is the number of jars?"),
+      story(4, "Jo measures 7 m of cord at the craft fair. How long is the cord?"),
+      story(5, "Kim has 9 rolls of ribbon at the craft fair. How many rolls does Kim have?"),
+    ],
+    printed: { page: 19, equals: [], outlines: [], lines: [] },
+  };
+  const second: RuleFace = {
+    model: { ...model, page: 39, topicCode: "6-2" },
+    items: [story(1, "Dan has a tray of boxes. He also buys rolls of ribbon at the craft fair. How many are there?")],
+    printed: { ...first.printed, page: 39 },
+  };
+  expect(auditLevelSix([first, second], "CA").hits).toEqual(expect.arrayContaining([
+    expect.objectContaining({ code: "topic-story-name-cap", question: 3 }),
+    expect.objectContaining({ code: "topic-story-setting-cap", question: 4 }),
+    expect.objectContaining({ code: "topic-story-wording-skeleton", question: 5 }),
+    expect.objectContaining({ code: "cross-topic-story-six-gram", page: 39 }),
+  ]));
+});
+
+it("checks cancellation of whole parts and counting decimal answers after conversion", () => {
+  const page: RuleFace = {
+    model, items: [
+      item(1, "2 1/5 + 1/3 − 2 1/4 =", "17/60"),
+      { ...item(2, "17/40", "0.425"), shape: "decimal.from-fraction" },
+      { ...item(3, "21/40", "0.525"), shape: "decimal.from-fraction" },
+      { ...item(4, "13/40", "0.325"), shape: "decimal.from-fraction" },
+    ],
+    printed: { page: 2, equals: [], outlines: [], lines: [] },
+  };
+  expect(auditLevelSix([page], "CA").hits).toEqual(expect.arrayContaining([
+    expect.objectContaining({ code: "additive-cancellation", question: 1 }),
+    expect.objectContaining({ code: "decimal-answer-counting-run", question: 4 }),
+  ]));
 });

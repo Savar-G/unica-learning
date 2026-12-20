@@ -1,10 +1,10 @@
 import { authoredFractionRewrites } from "../../bank/authored-example";
-import { bareUnitSymbols, checkLadder, checkStory, checkTrivial, newSkill, topicFits } from "./content";
+import { approvedAlignedSubtraction, approvedUngroupedPractice, bareUnitSymbols, checkLadder, checkLadderFace, checkStory, checkSolutionTrivial, checkTrivial, newSkill, topicFits } from "./content";
 import { storyArithmetic, storyStructure } from "./exercise-math";
 import { checkSheetSizeJumps, checkSize, checkSolutionRange, checkStandaloneLcm, isWholeMinusMixedProduct, isWholeMinusMixedTeachingRow } from "./size";
 import { arithmeticRun, magnitude, numbers, readableFace, valueKey } from "./numbers";
 import { checkInstructions, checkLayout, checkPrintedStories, checkSpelling, printedAnswerGaps } from "./print";
-import { checkSheetRepeats, checkVariety, sharedStoryContext, storyCast, storyTemplate } from "./variety";
+import { checkSheetRepeats, checkVariety, sharedStoryContext, storyCast, storyNames, storyParts, storySettings, storyTemplate, storyWording } from "./variety";
 import type { StoryBank } from "../../themes/types";
 import type { Region, Report, RuleFace, RuleHit } from "./types";
 
@@ -51,13 +51,27 @@ export function auditLevelSix(faces: readonly RuleFace[], region: Region, storie
       const ladderDenominator = sharedDenominator || tenthsConversion && detail.startsWith("/10 ");
       if (code !== "denominator-majority" || !ladderDenominator) report(rule, code, detail, question);
     }, requiredStoryStructure);
+    checkLadderFace(face, report);
+    if (tenthsConversion) {
+      const parts = new Map<string, number>();
+      const worked = face.solution && numbers(face.solution.split("=")[0])[0]?.split(/ +/).at(-1);
+      if (worked) parts.set(worked, 1);
+      for (const item of items) {
+        const part = numbers(readableFace(item.face))[0]?.split(/ +/).at(-1);
+        if (!part?.endsWith("/10")) continue;
+        const count = (parts.get(part) ?? 0) + 1;
+        parts.set(part, count);
+        if (count > 2) report("R1", "reused-tenths-fraction-part", `The fraction part ${part} occurs ${count} times on this side`, item.number);
+      }
+    }
     checkLayout(face, report);
     checkPrintedStories(face, report);
     checkInstructions(face, report);
     checkSpelling(face, region, report);
+    if (face.solution) checkSolutionTrivial(face.solution, report);
     const namedReview = /\b(?:start with (?:a short )?(?:same-topic )?review|review at the top)\b/i.test(face.ladder ?? "");
     for (const item of items) {
-      if (item.face.kind === "story" || topicFits(model.topicCode, item)) continue;
+      if (item.face.kind === "story" || topicFits(model.topicCode, item) || approvedAlignedSubtraction(face, item) || approvedUngroupedPractice(face, item)) continue;
       if (model.topicCode !== "6-19" && namedReview && /(?:^|-)review(?:-|$)/.test(item.rowId)) continue;
       report("R2", model.topicCode === "6-19" ? "outside-topic-operation" : "missing-topic-skill",
         `Practice misses “${model.topicTitle}”: ${readableFace(item.face)}${face.ladder ? `; ladder: ${face.ladder}` : ""}`, item.number);
@@ -69,7 +83,7 @@ export function auditLevelSix(faces: readonly RuleFace[], region: Region, storie
       for (const symbol of phrasing ? bareUnitSymbols(phrasing.tokens) : []) {
         report("R5", "bare-unit-symbol", `${symbol} prints a unit symbol without the region's unit token`, item.number);
       }
-      checkTrivial(item, report);
+      checkTrivial(item, report, model.instruction);
       checkStory(item, model.topicCode, report);
       checkLadder(face, item, report);
     }
@@ -80,6 +94,7 @@ export function auditLevelSix(faces: readonly RuleFace[], region: Region, storie
   const structureStories = new Map<string, { face: RuleFace; text: string }[]>();
   const stemOwners = new Map<string, RuleFace>();
   const castOwners = new Map<string, RuleFace>();
+  const wordingOwners = new Map<string, RuleFace>();
   for (const [topic, pages] of topics) {
     const first = pages[0];
     const subtractionOpener = pages.find(face => face.model.page === 125 && isWholeMinusMixedTeachingRow(face));
@@ -123,6 +138,9 @@ export function auditLevelSix(faces: readonly RuleFace[], region: Region, storie
     const seenSkills = new Set<string>();
     const templates = new Set<string>();
     const actors = new Set<string>();
+    const names = new Map<string, number>();
+    const settings = new Map<string, number>();
+    const skeletonOwners = new Map<string, { face: RuleFace; number: number }>();
     const stories = pages.flatMap(face => face.items.flatMap(item => {
       if (item.face.kind !== "story") return [];
       const text = readableFace(item.face);
@@ -131,6 +149,32 @@ export function auditLevelSix(faces: readonly RuleFace[], region: Region, storie
       if (!owner) stemOwners.set(stem, face);
       else if (owner.model.topicCode !== topic) at(face)("R1", "cross-topic-story-stem",
         `Same story setup as ${owner.model.topicCode} p${owner.model.page}`, item.number);
+      const { setup } = storyParts(item);
+      const castNames = storyNames(text);
+      for (const name of castNames) {
+        const count = (names.get(name) ?? 0) + 1;
+        names.set(name, count);
+        if (count > 2) at(face)("R1", "topic-story-name-cap", `“${name}” appears in ${count} stories in this topic`, item.number);
+      }
+      for (const setting of storySettings(setup)) {
+        const count = (settings.get(setting) ?? 0) + 1;
+        settings.set(setting, count);
+        if (count > 3) at(face)("R1", "topic-story-setting-cap", `“${setting}” appears in ${count} stories in this topic`, item.number);
+      }
+      const wording = storyWording(setup, castNames);
+      const skeletonOwner = skeletonOwners.get(wording.skeleton);
+      if (wording.skeleton && skeletonOwner) at(face)("R1", "topic-story-wording-skeleton",
+        `Same wording as p${skeletonOwner.face.model.page} Q${skeletonOwner.number}`, item.number);
+      else skeletonOwners.set(wording.skeleton, { face, number: item.number });
+      let reportedOverlap = false;
+      for (const phrase of wording.sixGrams) {
+        const previous = wordingOwners.get(phrase);
+        if (!previous) wordingOwners.set(phrase, face);
+        else if (!reportedOverlap && previous.model.topicCode !== topic) {
+          at(face)("R1", "cross-topic-story-six-gram", `Shares “${phrase}” with ${previous.model.topicCode} p${previous.model.page}`, item.number);
+          reportedOverlap = true;
+        }
+      }
       const key = storyStructure(item);
       const required = requiredStructures.get(face);
       if (key && required && storyArithmetic(item) === required) {
@@ -176,7 +220,7 @@ export function auditLevelSix(faces: readonly RuleFace[], region: Region, storie
       const { model, items } = face;
       const ownSheet = pages.filter(other => other.model.sheetId === model.sheetId);
       const front = ownSheet.find(other => other.model.side === "front");
-      if (front && model.side === "back") checkSheetRepeats(front.items, items, front.model.page, at(face));
+      checkSheetRepeats(model.side === "back" ? front : undefined, face, ownSheet, at(face));
       const hasSolution = ownSheet.some(other => other.model.regions.some(region => region.role === "example"));
       if (/\bintroduce\b/i.test(face.ladder ?? "") && !hasSolution) {
         at(face)("R2", "introduced-skill-without-solution", face.ladder!);

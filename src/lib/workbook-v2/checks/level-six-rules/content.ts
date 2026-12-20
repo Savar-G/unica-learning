@@ -5,7 +5,7 @@ import { expressionTokens } from "../../shapes/rational-expression";
 import { isRecord } from "../../shapes/shape";
 import { identityExerciseProblem } from "../content-rules";
 import { wholeNumberGroups } from "../fixed-projection-answer-leaks";
-import { bracketGroups, exerciseExpressions, givenVariable, storedEquation } from "./exercise-math";
+import { arithmeticTree, bracketGroups, exerciseExpressions, givenVariable, storedEquation, type ArithmeticNode } from "./exercise-math";
 import { groupCount, magnitude, normalizeMath, numbers, readableFace } from "./numbers";
 import { storyParts } from "./variety";
 import type { Report, RuleFace } from "./types";
@@ -41,10 +41,45 @@ export function countedNoun(ask: string): string | undefined {
 
 export const sameNoun = (a: string, b: string) => nounStem(a) === nounStem(b);
 
+function itemRung(face: RuleFace, item: BookItem): string {
+  const [warmup, current] = (face.ladder ?? "").split(/\bContinue\b|\bThen practise\b/i);
+  return current && /(?:^|-)review(?:-|$)/.test(item.rowId) ? warmup : current ?? warmup;
+}
+
+const ALIGNED_SUBTRACTION = /\bsubtracting aligned decimals\b/i;
+const EXACT_QUOTIENTS = /\bexact quotients\b/i;
+const UNGROUPED_PRACTICE = /\b(?:grouped and ungrouped forms|grouped forms and ungrouped fraction chains|groups and ungrouped chains)\b/i;
+
+export function approvedAlignedSubtraction(face: RuleFace, item: BookItem): boolean {
+  return face.model.topicCode === "6-19" && ALIGNED_SUBTRACTION.test(itemRung(face, item)) &&
+    /^\d+\.\d+ +- +\d+\.\d+(?=\s*=|\s*$)/.test(normalizeMath(readableFace(item.face)));
+}
+
+export function approvedUngroupedPractice(face: RuleFace, item: BookItem): boolean {
+  const prompt = readableFace(item.face);
+  return UNGROUPED_PRACTICE.test(itemRung(face, item)) && groupCount(prompt).count === 0 && operationCount(prompt) >= 2;
+}
+
+function exactImproperQuotient(text: string): boolean {
+  const inputs = numbers(text);
+  const fraction = writtenFraction(inputs[0] ?? "")?.fraction;
+  return inputs.length === 1 && Boolean(fraction && fraction.top > fraction.bottom && fraction.top % fraction.bottom === 0);
+}
+
+export function checkLadderFace(face: RuleFace, report: Report) {
+  const { items, ladder, solution } = face;
+  if (/^Practise converting improper fractions with exact quotients/i.test(ladder ?? "") && (!solution || !exactImproperQuotient(solution.split("=")[0]))) {
+    report("R2", "solution-exact-quotient", "Show an improper fraction with an exact whole-number quotient.");
+  }
+  if (UNGROUPED_PRACTICE.test((ladder ?? "").split(/\bContinue\b|\bThen practise\b/i).at(-1) ?? "")) {
+    const count = items.filter(item => item.face.kind !== "story" && groupCount(readableFace(item.face)).count === 0 &&
+      operationCount(readableFace(item.face)) >= 2).length;
+    if (count < 2) report("R2", "missing-ungrouped-practice", `Found ${count} ungrouped chains. This side needs at least two.`);
+  }
+}
+
 export function checkLadder(face: RuleFace, item: BookItem, report: Report) {
-  const ladder = face.ladder ?? "";
-  const [warmup, current] = ladder.split(/\bContinue\b|\bThen practise\b/i);
-  const rung = current && /(?:^|-)review(?:-|$)/.test(item.rowId) ? warmup : current ?? warmup;
+  const rung = itemRung(face, item);
   const prompt = normalizeMath(readableFace(item.face)).split("=")[0];
   const operands = numbers(prompt);
   const fractions = operands.map(operand => writtenFraction(operand)?.fraction ?? undefined);
@@ -52,11 +87,26 @@ export function checkLadder(face: RuleFace, item: BookItem, report: Report) {
   const distinct = new Set(denominators).size;
   const calculation = exerciseExpressions(item)[0];
   const miss = (why: string) => report("R2", "ladder-step-mismatch", `${why}. ${rung}`, item.number);
-  const exactQuotientReview = face.model.topicCode === "6-1" && [8, 9, 10].includes(face.model.page) &&
-    item.shape === "frac.to-mixed" && fractions[0] && fractions[0].top > fractions[0].bottom &&
-    fractions[0].top % fractions[0].bottom === 0;
+  const exactQuotientPractice = EXACT_QUOTIENTS.test(rung);
+  const exactQuotient = item.shape === "frac.to-mixed" && exactImproperQuotient(prompt);
+  const exactQuotientReview = face.model.topicCode === "6-1" && [8, 9, 10].includes(face.model.page) && exactQuotient;
+  if (exactQuotientPractice && !exactQuotient) miss("Use an improper fraction with an exact whole-number quotient");
+  if (ALIGNED_SUBTRACTION.test(rung) && !approvedAlignedSubtraction(face, item)) miss("Subtract aligned decimals");
+  if (/\bdenominators that already match a decimal place\b/i.test(rung) &&
+      item.shape === "decimal.from-fraction" && ![10, 100, 1000].includes(denominators[0])) {
+    miss("Start from a denominator that already matches a decimal place");
+  }
+  if (/\bconverting terminating fractions through thousandths\b/i.test(rung) &&
+      /(?:^|-)review(?:-|$)/.test(item.rowId) &&
+      (item.shape !== "decimal.from-fraction" || !/^\d+\.\d{3}$/.test(item.answer.parts[0]?.value ?? ""))) {
+    miss("Convert a fraction to an exact decimal through the thousandths place");
+  }
+  if (/\binner difference\b/i.test(rung)) {
+    const inner = bracketGroups(prompt).find(group => group.includes("(") && groupCount(group).count > 0);
+    if (!inner || !inner.replace(/\([^()]*\)/g, "#").includes("-")) miss("Use subtraction within the outer group");
+  }
   const intentionalFraction = face.model.topicCode === "6-1" && /\bsimplif\w*\b/i.test(rung) || face.model.topicCode === "6-20" &&
-    (item.shape === "decimal.from-fraction" || item.shape === "decimal.to-fraction") || exactQuotientReview;
+    (item.shape === "decimal.from-fraction" || item.shape === "decimal.to-fraction") || exactQuotientPractice || exactQuotientReview;
   if (!intentionalFraction) {
     const reducible = operands.find((_, index) => {
       const fraction = fractions[index];
@@ -92,12 +142,16 @@ export function checkLadder(face: RuleFace, item: BookItem, report: Report) {
   }
   if (/\b(?:common denominator found from the full trio|less familiar denominators|renaming fractions when one denominator fits)\b/i.test(rung) &&
       denominators.length >= 2 && distinct < 2) miss("The denominators already match, so no renaming is needed");
+  if (/\bcommon denominator found from the full trio\b/i.test(rung) && item.shape === "frac.expression" &&
+      (denominators.length !== 3 || denominators.reduce(lcm, 1) === Math.max(...denominators))) {
+    miss("Find the LCD from the full trio");
+  }
   if (/\bsimplifying the sum after adding\b/i.test(rung) && fractions.length >= 2 && denominators.length === operands.length) {
     const denominator = denominators.reduce(lcm, 1);
     const numerator = fractions.reduce((sum, value) => sum + value!.top * (denominator / value!.bottom), 0);
     if (gcd(numerator, denominator) === 1) miss("The sum is already in simplest form");
   }
-  if (/\bno whole to carry\b/i.test(rung) &&
+  if (/\b(?:no whole to carry|without regrouping)\b/i.test(rung) &&
       fractions.reduce((sum, value) => sum + (value ? (value.top % value.bottom) / value.bottom : 0), 0) >= 1 - 1e-8) {
     miss("The fraction parts make a whole to carry");
   }
@@ -165,6 +219,14 @@ function cancellationInSum(source: string) {
   const tokens = expressionTokens(expression);
   if (!tokens) return undefined;
   const prior = new Map<string, { text: string; sign: string; whole: boolean }>();
+  let depthOfTerm = 0;
+  let additiveOperators = 0;
+  for (const token of tokens) {
+    if (token === "(") depthOfTerm++;
+    else if (token === ")") depthOfTerm--;
+    else if (depthOfTerm === 0 && (token === "+" || token === "-")) additiveOperators++;
+  }
+  const hasSubtractionChain = additiveOperators >= 2;
   const fractionalSums = new Set(["0/1"]);
   let fractionalRun = "0";
   let depth = 0;
@@ -185,7 +247,7 @@ function cancellationInSum(source: string) {
       for (const key of keys) {
         const previous = prior.get(key);
         const whole = exact.bottom === BigInt(1);
-        if (previous && previous.sign !== sign && (key.startsWith("fraction:") || whole || previous.whole)) {
+        if (previous && previous.sign !== sign && (key.startsWith("fraction:") || whole || previous.whole || hasSubtractionChain)) {
           return `${previous.text} and ${sign}${term}`;
         }
         prior.set(key, { text: sign + term, sign, whole });
@@ -204,7 +266,55 @@ function cancellationInSum(source: string) {
   return undefined;
 }
 
-export function checkTrivial(item: BookItem, report: Report) {
+function arithmeticProblems(expression: string, story: boolean): Set<string> {
+  const problems = new Set<string>();
+  const tree = arithmeticTree(expression);
+  if (!tree) return problems;
+  const one = BigInt(1);
+  const zero = BigInt(0);
+  function productFactors(node: ArithmeticNode): ArithmeticNode[] {
+    return node.op === "×" ? [...productFactors(node.left), ...productFactors(node.right)] : [node];
+  }
+  function initialDividend(node: ArithmeticNode): ArithmeticNode {
+    return node.op === "÷" && !node.grouped ? initialDividend(node.left) : node;
+  }
+  function subtrahends(node: ArithmeticNode): ArithmeticNode[] {
+    return node.op === "-" && !node.grouped ? [...subtrahends(node.left), node.right] : [];
+  }
+  function visit(node: ArithmeticNode, root: boolean) {
+    if (node.op === "number") return;
+    const { left, right } = node;
+    if (node.op === "÷" && (
+      productFactors(right).some(factor => isSame(left.value, factor.value)) ||
+      left.op === "÷" && isSame(initialDividend(left).value, right.value)
+    )) problems.add("division-cancellation");
+    if (node.op === "×" && left.grouped && right.grouped && node.value.top === node.value.bottom &&
+        left.value.bottom !== one && right.value.bottom !== one) problems.add("reciprocal-groups");
+    const negatives = subtrahends({ ...node, grouped: false }).filter(term => term.value.bottom !== one);
+    if (negatives.length > 1) {
+      const total = valueOf(negatives.map(({ value }) => `${value.top}/${value.bottom}`).join(" + "));
+      if (total?.bottom === one && total.top > zero) problems.add("subtrahends-make-whole");
+    }
+    if (story && !root && node.value.bottom === one && (left.value.bottom !== one || right.value.bottom !== one)) {
+      problems.add("whole-story-substep");
+    }
+    visit(left, false);
+    visit(right, false);
+  }
+  visit(tree, true);
+  return problems;
+}
+
+export function checkSolutionTrivial(solution: string, report: Report) {
+  if (!solution.includes("=")) return;
+  const given = givenVariable(solution);
+  const expression = given ? given.expression.split("=")[0].replace(/\bx\b/g, given.value) : normalizeMath(solution).split("=")[0].trim();
+  const cancellation = [expression, ...bracketGroups(expression)].map(cancellationInSum).find(Boolean);
+  const problems = arithmeticProblems(expression, false);
+  if (cancellation || problems.size) report("R4", "solution-cancellation", cancellation ?? `${expression}: ${[...problems].join(", ")}`);
+}
+
+export function checkTrivial(item: BookItem, report: Report, instruction = "") {
   const prompt = normalizeMath(readableFace(item.face));
   const identity = identityExerciseProblem(item.face, false);
   if (identity) report("R4", "identity-operation", identity, item.number);
@@ -214,6 +324,9 @@ export function checkTrivial(item: BookItem, report: Report) {
   }
   const answers = item.answer.parts.map(part => valueOf(normalizeMath(part.value)));
   if (answers.some(answer => answer?.top === BigInt(0))) report("R4", "zero-answer", prompt, item.number);
+  if (/\bas a decimal\b/i.test(instruction) && answers.length === 1 && answers[0]?.bottom === BigInt(1)) {
+    report("R4", "whole-decimal-answer", prompt, item.number);
+  }
   const ownDecimal = /^\s*1\.(\d+)\s*-\s*(\d+\/\d+|0\.\d+)/.exec(prompt);
   if (ownDecimal && magnitude(`0.${ownDecimal[1]}`) === magnitude(ownDecimal[2]) && answers.some(answer => answer?.top === BigInt(1) && answer.bottom === BigInt(1))) {
     report("R4", "decimal-part-of-one", prompt, item.number);
@@ -224,6 +337,9 @@ export function checkTrivial(item: BookItem, report: Report) {
     report("R4", "whole-group", `(${group.group}) = ${group.value}`, item.number);
   }
   for (const expression of exerciseExpressions(item)) {
+    for (const code of arithmeticProblems(expression, item.face.kind === "story")) {
+      report("R4", code, expression, item.number);
+    }
     const cancellation = [expression, ...bracketGroups(expression)].map(cancellationInSum).find(Boolean);
     if (cancellation) report("R4", "additive-cancellation", cancellation, item.number);
     let selfDivision = /\bx\s*÷\s*x\b/.test(equation);
@@ -260,7 +376,11 @@ export const PROPOSED_MEASURE_RANGES = [
   { unit: /^(?:m|met(?:re|er)s?)$/i, context: /\b(?:ribbon|string|rope|fabric)\b/i, minimum: 0.1, maximum: 50, label: "ribbon/string/rope/fabric (m)" },
   { unit: /^(?:kg|kilograms?)$/i, context: /./, minimum: 0.1, maximum: 50, label: "packaged mass (kg)" },
 ] as const;
-const quantityWithUnit = /((?:\d+ )?\d+\/\d+|\d+(?:\.\d+)?)\s+(lit(?:re|er)s?|met(?:re|er)s?|kilograms?|kg|L|m)\b/gi;
+const quantityWithUnit = /((?:\d+ )?\d+\/\d+|\d+(?:\.\d+)?)\s+((?:(?:milli)?lit(?:re|er)|(?:milli|centi|kilo)?met(?:re|er)|(?:kilo)?gram)s?|mL|L|mm|cm|km|m|kg|g)\b/gi;
+const MEASUREMENT_DENOMINATORS = new Set([2, 3, 4, 5, 6, 8, 10, 12, 20, 100]);
+const INFERRED_NOUNS = new Set(["amount", "answer", "difference", "fraction", "length", "middle", "number", "part",
+  "remainder", "rest", "same", "sum", "total", "volume", "whole"]);
+const DEFINITE_HEAD = /\b(?:the|this|that) (?:\d+(?:\.\d+)? (?:km|cm|m|mL|L|kg|g) )?(?:(?:first|second|third|last|next|starting|remaining|original|joined|extra|longer|shorter) )?([a-z]+)(?=\s+(?:is|are|was|were|does|did|has|have|holds?|contains?|of|now|left|remaining)\b|[.?!,]|$)/gi;
 const fractionStoryTopics = new Set(["6-2","6-3","6-4","6-5","6-6","6-7","6-8","6-9","6-10","6-11","6-12","6-13","6-14","6-15","6-16","6-17","6-18","6-20"]);
 
 export function checkStory(item: BookItem, topic: string, report: Report) {
@@ -307,6 +427,10 @@ export function checkStory(item: BookItem, topic: string, report: Report) {
     if ((magnitude(amount) <= 1) === (verb.toLowerCase() === "are")) report("R5", "there-agreement", `There ${verb} ${amount}`, item.number);
   }
   for (const [phrase, amount, unit] of text.matchAll(quantityWithUnit)) {
+    const denominator = writtenFraction(amount)?.fraction?.bottom;
+    if (denominator && !MEASUREMENT_DENOMINATORS.has(denominator)) {
+      report("R5", "measurement-denominator", `${phrase} uses /${denominator}, outside the measurement denominator list`, item.number);
+    }
     const range = PROPOSED_MEASURE_RANGES.find(row => row.unit.test(unit) && row.context.test(text));
     if (range && (magnitude(amount) < range.minimum || magnitude(amount) > range.maximum)) {
       report("R5", "proposed-realism-range", `${phrase}; proposed ${range.label} range ${range.minimum}–${range.maximum}`, item.number);
@@ -315,9 +439,14 @@ export function checkStory(item: BookItem, topic: string, report: Report) {
   if (fractionStoryTopics.has(topic) && !fraction.test(text) || /^(?:Add|Combine) .*?\b(?:then (?:keep|take)|convert the decimal)\b/i.test(text) && !fraction.test(text.split(/then (?:keep|take)|convert the decimal/i)[0])) report("R5", "fraction-story-without-fraction", text, item.number);
   if (/\b(?:(?:write|give|show|what) (?:an? |the )?expression)\b/i.test(ask) &&
     item.answer.parts.every(part => part.kind !== "simplified-expression")) report("R5", "expression-in-number-box", ask, item.number);
-  const references = ask.matchAll(/\b(?:this|that|the|next|remaining) (?:next )?(job|order|delivery|batch|bottle|box|roll|ribbon|tank|jug|jar|bag|tray)\b/gi);
-  for (const [reference, noun] of references) {
-    if (!new RegExp(`\\b${noun}(?:s|es)?\\b`, "i").test(setup)) report("R5", "unintroduced-reference", reference, item.number);
+  const references = new Map([...ask.matchAll(DEFINITE_HEAD)].flatMap(([reference, noun]) =>
+    INFERRED_NOUNS.has(noun.toLowerCase()) ? [] : [[nounStem(noun), reference] as const]));
+  for (const [reference, noun] of ask.matchAll(/\b(?:this|that|the|next|remaining) (?:next )?(job|order|delivery|batch|bottle|box|roll|ribbon|tank|jug|jar|bag|tray)\b/gi)) {
+    references.set(nounStem(noun), reference);
+  }
+  const introduced = new Set((setup.match(/[a-z]+/gi) ?? []).map(nounStem));
+  for (const [noun, reference] of references) {
+    if (!introduced.has(noun)) report("R5", "unintroduced-reference", reference, item.number);
   }
   const subjectless = /(?:^|[.!] )For (?:another|a second|the next) job, use\b/i.test(text);
   if (subjectless) report("R5", "unintroduced-reference", "Second job switches to an unassigned imperative", item.number);

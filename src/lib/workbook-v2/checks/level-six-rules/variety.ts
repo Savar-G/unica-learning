@@ -1,8 +1,9 @@
+import { valueOf } from "../../shapes/fraction-read";
 import type { BookItem } from "../../contract";
 import { closePairSlots } from "./close-pair-calibration";
-import { bracketGroups, storyArithmetic, storyStructure } from "./exercise-math";
+import { bracketGroups, givenVariable, storyArithmetic, storyStructure } from "./exercise-math";
 import { arithmeticRun, magnitude, normalizeMath, numbers, readableFace, valueKey } from "./numbers";
-import type { Report } from "./types";
+import type { Report, RuleFace } from "./types";
 
 const unit = /(?<!\p{L})(?:kilograms?|grams?|kg|kilomet(?:er|re)s?|km|met(?:er|re)s?|centimet(?:er|re)s?|cm|m|millilit(?:er|re)s?|ml|lit(?:er|re)s?|L|cups?|boxes?|bags?|pieces?|rolls?|bottles?|trays?|meters?)(?!\p{L})/iu;
 
@@ -24,6 +25,25 @@ export function storyTemplate(text: string): string {
     .replace(/\s+/g, " ");
 }
 
+const ACTOR = /\b([A-Z][a-z]+)(?=’s\b|'s\b|\s+(?:has|shares|uses|takes|makes|pours|mixes|cuts|buys|measures|fills|packs|delivers|starts|sets|puts|works|weighs|needs|gets|adds|does|records|reads|lays|joins|trims|sews|presses|tips|keeps|gives|holds|sells|serves|wants|orders|brings|spends|receives)\b)/g;
+const NON_NAMES = new Set(["Each", "Every", "Who", "The", "How", "Which", "What", "She", "They", "This", "Then", "After"]);
+export const storyNames = (text: string) => [...new Set([...text.matchAll(ACTOR)]
+  .map(([, name]) => name).filter(name => !NON_NAMES.has(name)))];
+
+export function storyWording(setup: string, names: readonly string[]) {
+  const skeleton = storyTemplate(setup.replace(/\b[A-Z][a-z]+\b/g, word => names.includes(word) ? "{name}" : word)).trim();
+  const words = skeleton.match(/[a-z]+(?:'[a-z]+)?|#/g) ?? [];
+  const sixGrams = words.slice(5).map((_, index) => words.slice(index, index + 6).join(" "))
+    .filter(phrase => (phrase.match(/[a-z]+/g)?.length ?? 0) >= 4);
+  return { skeleton, sixGrams: new Set(sixGrams) };
+}
+
+export function storySettings(setup: string) {
+  return new Set([...setup.toLowerCase().matchAll(
+    /\b(?:at|in|on|by|inside|outside|near|behind) (?:a|an|the) ((?:[a-z-]+ ){0,3}(?:fair|market|stall|dock|festival|shop|store|camp|club|farm|school|classroom|hall|kitchen|workshop|studio|garden|track|field|park|playground|library|gym|pool|museum|centre|center|bakery|cafe|café|station|beach|trail|theater|theatre|tank))\b/g,
+  )].map(([, setting]) => setting));
+}
+
 const CONTEXT_STOP = new Set(["much", "many", "does", "have", "there", "that", "this", "with", "from", "into", "each", "what",
   "which", "left", "amount", "whole", "plan", "plans", "goes", "gets", "keeps", "total", "they", "their", "them", "then",
   "after", "before", "some", "part", "rest", "more", "than", "same", "uses", "used", "will", "need", "needs", "long", "length",
@@ -43,7 +63,7 @@ export function sharedStoryContext(text: string, other: string): boolean {
 }
 
 export function storyCast(text: string): string {
-  const actor = /\b([A-Z][a-z]+)\s+(?:has|shares|uses|takes|makes|pours|mixes|cuts|buys|measures|fills|packs|delivers|starts|sets|puts|works|weighs|needs|gets|adds|does|records|reads|lays|joins|trims|sews|presses|tips)\b/.exec(text)?.[1];
+  const actor = storyNames(text)[0];
   const group = /^The ([a-z ]+?) (?:has|brings|receives|starts|takes|pours|uses|sets|keeps|mixes|needs)\b/i.exec(text)?.[1];
   return actor ?? group ?? unit.exec(text)?.[0].toLowerCase() ?? "unidentified";
 }
@@ -71,11 +91,74 @@ function exerciseKey(item: BookItem): string {
   return prompt.toLowerCase().replace(/(?:\d+ +\d+\/\d+|\d+\/\d+|\d*\.\d+|\d+)/g, operand => `{${valueKey(operand)}}`).replace(/\s+/g, "");
 }
 
-export function checkSheetRepeats(front: readonly BookItem[], back: readonly BookItem[], frontPage: number, report: Report) {
-  const earlier = new Map(front.map(item => [exerciseKey(item), item.number]));
-  for (const item of back) {
+function comparablePrompt(raw: string, shape?: string) {
+  const text = normalizeMath(raw).replace(/□.*$/, "").trim();
+  const given = givenVariable(text);
+  if (given) return given.expression.split("=")[0].replace(/\bx\b/g, given.value);
+  return shape === "eq.fraction-inverse" && !/^x\s*=/.test(text) ? text : text.split("=")[0].trim();
+}
+
+function comparable(raw: string, answers: readonly string[], shape?: string) {
+  const prompt = comparablePrompt(raw, shape);
+  const operands = numbers(prompt).map(valueKey);
+  const groups = bracketGroups(prompt).filter(group => /[+×÷-]/.test(group)).map(group => {
+    const amount = valueOf(group, true);
+    return { group, key: groupKey(group), value: amount && valueKey(`${amount.top}/${amount.bottom}`) };
+  });
+  return { prompt, operands, key: [...operands].sort().join("|"), groups, answers: answers.map(valueKey) };
+}
+
+function numericComparison(item: BookItem) {
+  const shape = item.shape;
+  if (item.face.kind === "story" || shape.startsWith("lcm.") || shape === "frac.rewrite-three") return undefined;
+  const answers = item.answer.parts.filter(part => part.kind !== "place-name").map(part => part.value);
+  return comparable(readableFace(item.face), answers, shape);
+}
+
+function workedComparison(solution: string) {
+  const answer = normalizeMath(solution).split("=").at(-1)?.trim() ?? "";
+  return comparable(solution, valueOf(answer) ? [answer] : []);
+}
+
+export function checkSheetRepeats(front: RuleFace | undefined, face: RuleFace, sheet: readonly RuleFace[], report: Report) {
+  const earlier = new Map(front?.items.map(item => [exerciseKey(item), item.number]));
+  const previous = front?.items.flatMap(item => {
+    const comparison = numericComparison(item);
+    return comparison ? [{ comparison, label: `p${front.model.page} Q${item.number}` }] : [];
+  }) ?? [];
+  const worked = sheet.flatMap(({ model, solution }) => solution ?
+    [{ comparison: workedComparison(solution), label: `p${model.page} Solution` }] : []);
+  for (const item of face.items) {
     const old = earlier.get(exerciseKey(item));
-    if (old !== undefined) report("R1", "front-back-repeat", `Same exercise as p${frontPage} Q${old}`, item.number);
+    if (old !== undefined && front) report("R1", "front-back-repeat", `Same exercise as p${front.model.page} Q${old}`, item.number);
+    const current = numericComparison(item);
+    if (!current || current.operands.length === 0) continue;
+    for (const [source, candidates] of [["cross-side", previous], ["solution", worked]] as const) {
+      for (const { comparison: other, label } of candidates) {
+        if (current.key === other.key) {
+          if (old === undefined || source === "solution") report("R1", `${source}-operands`, `Same operands as ${label}`, item.number);
+          continue;
+        }
+        if (oneDifferent(current.operands, other.operands) ||
+            oneDifferent(numericParts(current.prompt), numericParts(other.prompt))) {
+          report("R1", `${source}-near-duplicate`, `Only one operand differs from ${label}`, item.number);
+          continue;
+        }
+        const shared = current.groups.find(group => other.groups.some(prior => prior.key === group.key));
+        if (shared) {
+          report("R1", `${source}-group`, `(${shared.group}) also occurs in ${label}`, item.number);
+          continue;
+        }
+        const equal = current.groups.find(group => group.value && other.groups.some(prior => prior.value === group.value));
+        if (equal) {
+          report("R1", `${source}-group-value`, `(${equal.group}) has the same value as a group in ${label}`, item.number);
+          continue;
+        }
+        if (current.answers.length === 1 && current.answers[0] === other.answers[0]) {
+          report("R1", `${source}-answer`, `Same answer as ${label}`, item.number);
+        }
+      }
+    }
   }
 }
 
@@ -88,16 +171,34 @@ function groupKey(group: string): string {
 function repeatedParts(prompt: string) {
   const groups = bracketGroups(prompt).filter(group => /[+×÷-]/.test(group));
   const operand = "(?:[0-9]+ +[0-9]+/[0-9]+|[0-9]+/[0-9]+|[0-9]+(?:\\.[0-9]+)?)";
-  const operation = `[×÷] *${operand}`;
-  const terms = [...prompt.matchAll(new RegExp(operation, "g"))].map(match => match[0]);
   const signedTerm = `[+×÷-] *${operand}`;
   const chains = [...prompt.matchAll(new RegExp(`${signedTerm}(?: *${signedTerm})+`, "g"))].map(match => match[0]);
   return [
     ...groups.map(group => ({ label: `(${group})`, key: groupKey(group) })),
-    ...[...terms, ...chains].map(part => ({ label: part, key: part.replace(/\s/g, "") })),
+    ...chains.map(part => ({ label: part, key: part.replace(/\s/g, "") })),
   ];
 }
 
+function adjacentCountingSteps(items: readonly BookItem[], operands: readonly string[][], report: Report) {
+  for (let i = 1; i < items.length; i++) {
+    const previous = items[i - 1], item = items[i];
+    if (previous.face.kind === "story" || item.face.kind === "story" || previous.shape !== item.shape ||
+        item.shape.startsWith("lcm.") || item.shape === "frac.rewrite-three") continue;
+    const before = operands[i - 1], after = operands[i];
+    for (const [slot, right] of after.entries()) {
+      const left = before[slot] ?? "";
+      const a = /^(\d*)\.(\d+)$/.exec(left), b = /^(\d*)\.(\d+)$/.exec(right);
+      if (a && b && a[1] === b[1] && a[2].length === b[2].length && Math.abs(Number(a[2]) - Number(b[2])) === 1) {
+        report("R1", "adjacent-decimal-step", `Slot ${slot + 1} counts ${left}, ${right}`, item.number);
+      }
+      const f = /^(?:(\d+) )?(\d+)\/(\d+)$/.exec(left), g = /^(?:(\d+) )?(\d+)\/(\d+)$/.exec(right);
+      if (f && g && f[1] === g[1] && f[3] === g[3] && [1, 2].includes(Math.abs(Number(f[2]) - Number(g[2]))) &&
+          before.length === after.length && after.every((value, position) => position === slot || valueKey(value) === valueKey(before[position]))) {
+        report("R1", "adjacent-numerator-step", `Slot ${slot + 1} counts ${left}, ${right}`, item.number);
+      }
+    }
+  }
+}
 function countingPattern(items: readonly BookItem[], report: Report) {
   const digitsByRow = items.map(item => /^(\d)\.(\d)\d*$/.exec(numbers(readableFace(item.face))[0] ?? ""));
   for (let i = 3; i < digitsByRow.length; i++) {
@@ -188,6 +289,7 @@ function checkBroaderVariety(prompts: string[], items: readonly BookItem[], repo
 export function checkVariety(items: readonly BookItem[], report: Report, requiredStoryStructure?: string) {
   const prompts = items.map(item => normalizeMath(readableFace(item.face)));
   checkBroaderVariety(prompts, items, report);
+  adjacentCountingSteps(items, prompts.map(numbers), report);
   const firsts = new Map<string, number[]>();
   const forms = new Map<string, { written: string; question: number }>();
   const stems = new Map<string, number>();
@@ -221,8 +323,17 @@ export function checkVariety(items: readonly BookItem[], report: Report, require
         else storyStructures.set(math, n);
       }
     } else {
+      const mixedNotation = operands.find(decimal => decimal.includes(".") &&
+        operands.some(fraction => fraction.includes("/") && valueKey(fraction) === valueKey(decimal)));
+      if (mixedNotation) report("R1", "same-value-mixed-notation", `A fraction and ${mixedNotation} have the same value`, n);
+      const comparison = numericComparison(item);
+      if (comparison && prompts.slice(0, index).some((_, previous) => {
+        const other = numericComparison(items[previous]);
+        return other && comparison.operands.length >= 2 && other.key === comparison.key;
+      })) report("R1", "reused-operand-multiset", "The same operands occur earlier on this side", n);
       const pair = numericParts(prompt).length === 2;
-      for (const part of repeatedParts(prompt).filter(part => !pair || part.label.startsWith("("))) {
+      const parts = new Map(repeatedParts(prompt).filter(part => !pair || part.label.startsWith("(")).map(part => [part.key, part]));
+      for (const part of parts.values()) {
         const previous = groups.get(part.key);
         if (previous !== undefined) report("R1", "repeated-group", `${part.label} also occurs in Q${previous}`, n);
         else groups.set(part.key, n);
@@ -254,7 +365,7 @@ export function checkVariety(items: readonly BookItem[], report: Report, require
       }
       const group = initialGroup(prompt);
       const firstValue = operands[0];
-      const starting = group ? [groupKey(group), firstValue?.includes(".") && valueKey(firstValue)] : [firstValue && valueKey(firstValue)];
+      const starting = group ? [groupKey(group), firstValue && /[./]/.test(firstValue) && valueKey(firstValue)] : [firstValue && valueKey(firstValue)];
       for (const first of new Set(starting)) {
         if (!first) continue;
         const used = firsts.get(first) ?? [];
@@ -274,6 +385,13 @@ export function checkVariety(items: readonly BookItem[], report: Report, require
   for (let index = 2; index < items.length; index++) {
     if (items.slice(index - 2, index + 1).some(item => item.face.kind === "story")) continue;
     const rows = prompts.slice(index - 2, index + 1).map(numbers);
+    const conversion = items.slice(index - 2, index + 1);
+    if (conversion.every(item => item.shape === "decimal.from-fraction")) {
+      const answers = conversion.map(item => item.answer.parts[0]?.value ?? "");
+      if (arithmeticRun(answers.map(magnitude).sort((a, b) => a - b))) {
+        report("R1", "decimal-answer-counting-run", `Answers count ${answers.join(", ")}`, items[index].number);
+      }
+    }
     if (!rows.every(row => row.length === rows[0].length)) continue;
     for (let position = 0; position < rows[0].length; position++) {
       const written = rows.map(row => row[position]);
@@ -281,7 +399,8 @@ export function checkVariety(items: readonly BookItem[], report: Report, require
         report("R1", "operand-step", `Operand ${position + 1} steps ${written.join(", ")}`, items[index].number);
         break;
       }
-      if (written.every(number => /^\d+\.\d$/.test(number)) && new Set(written.map(number => number.split(".")[0])).size === 1 &&
+      if (written.every(number => /^\d*\.\d+$/.test(number)) &&
+          new Set(written.map(number => number.split(".")[1].length)).size === 1 &&
           arithmeticRun(written.map(magnitude).sort((a, b) => a - b))) {
         report("R1", "shuffled-decimal-counting-run", `Operand ${position + 1} steps ${written.join(", ")}`, items[index].number);
         break;
