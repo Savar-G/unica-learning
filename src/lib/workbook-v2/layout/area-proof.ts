@@ -54,8 +54,8 @@ export function proofDrawing(slot: Rect, face: FieldsFace, answer: Answer) {
     { x: x + 181, y: slot.y + 69, w: 72, h: 40 },
   ] : [];
   if (guided) {
-    text(face.rows[0].label, 48, PRINTED_ROLES.fieldsLabel, areas[0].x, 11);
-    text(face.rows[1].label, 48, PRINTED_ROLES.fieldsLabel, areas[1].x, 11);
+    text(face.rows[0].label, 48, PRINTED_ROLES.graphNote, areas[0].x, 11);
+    text(face.rows[1].label, 48, PRINTED_ROLES.graphNote, areas[1].x, 11);
   }
   const row = face.rows[choiceIndex - 1].label;
   const triangleY = 129;

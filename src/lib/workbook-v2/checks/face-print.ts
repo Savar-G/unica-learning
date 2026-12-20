@@ -1,3 +1,4 @@
+import { fieldMathPrompt } from "../layout/field-math-prompt";
 import { COMPACT_STORY_FLOW, storyUnitRect } from "../layout/story-place";
 import { BRACKET_SIGN, faceTokenText, PRINT_RULES, tokenText, type BracketFace, type ColumnFace, type Face, type FaceToken, type FieldsFace, type FigureFace, type FlowToken, type Ink, type Notation, type Rect, type Region, type StoryFace } from "../contract";
 import { canonicalJson } from "../hash";
@@ -15,7 +16,10 @@ const { cell: CELL, line: LINE, textHeight: TEXT_HEIGHT, bracket: BRACKET } = PR
 export function faceTokens(face: Face): readonly FaceToken[] {
   if (face.kind === "story") return [{ text: face.tokens.map(tokenText).join(" ") }, ...(face.unit === undefined ? [] : [{ text: face.unit }]), { blank: face.blank }];
   if (face.kind === "figure") return [...face.figure.parts.map((text) => ({ text })), { text: face.figure.totalLabel }, { text: face.prompt }, { blank: face.blank }];
-  if (face.kind === "fields") return [{ text: face.prompt }, ...face.rows.flatMap((row): FaceToken[] => [{ text: row.label }, { blank: row.blank }])];
+  if (face.kind === "fields") return [
+    ...((face.mathPrompt?.map((token): FaceToken => token.notation ? { notation: token.notation } : { text: tokenText(token) })) ?? [{ text: face.prompt }]),
+    ...face.rows.flatMap((row): FaceToken[] => [{ text: row.label }, { blank: row.blank }]),
+  ];
   return face.kind === "column" ? [] : face.kind === "bracket" ? face.above : face.tokens;
 }
 
@@ -161,8 +165,9 @@ function fieldsPrint({ prompt, rows, mathPrompt }: FieldsFace, areas: ReadonlyMa
   });
   const printedPrompt = text(prompt, mathPrompt ? ROLE.expression : ROLE.fieldsPrompt, question.x,
     first.reach.y - TEXT_HEIGHT, question.w, TEXT_HEIGHT, "left");
-  return [...(isBelow ? [line(question.x, question.y, question.w)] : []),
-    mathPrompt ? { ...printedPrompt, flow: mathPrompt } : printedPrompt, ...labels];
+  const promptInk = mathPrompt ? fieldMathPrompt(printedPrompt.rect, mathPrompt).map((ink): Print =>
+    ink.kind === "math" ? { ...ink, text: notationText(ink.notation) } : ink) : [printedPrompt];
+  return [...(isBelow ? [line(question.x, question.y, question.w)] : []), ...promptInk, ...labels];
 }
 
 const FIGURE = PRINT_RULES.figure;
@@ -228,7 +233,7 @@ function facePrint(face: Face, question: Region, areas: ReadonlyMap<string, Area
   return sequencePrint(face.tokens, areas, question.rect, isBelow);
 }
 
-const sameTokens = (a: readonly FlowToken[], b: readonly FlowToken[]): boolean => canonicalJson(a.map(t => [t.kind, t.pieces, t.notation ?? null])) === canonicalJson(b.map(t => [t.kind, t.pieces, t.notation ?? null]));
+const sameTokens = (a: readonly FlowToken[], b: readonly FlowToken[]): boolean => JSON.stringify(a.map((t) => [t.kind, t.pieces])) === JSON.stringify(b.map((t) => [t.kind, t.pieces]));
 const isFlow = (wanted: readonly FlowToken[], role: TypeRoleName | undefined, ink: Ink): boolean => ink.kind === "flow" && ink.role === role && sameTokens(wanted, ink.tokens);
 
 const isPrint = ({ text: wanted, role, rect, align, outline, flow, notation }: Print, ink: Ink): boolean => {

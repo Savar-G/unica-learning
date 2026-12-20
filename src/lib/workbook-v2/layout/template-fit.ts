@@ -1,3 +1,4 @@
+import { fieldMathPrompt } from "./field-math-prompt";
 import { proofDrawing } from "./area-proof";
 import { AREA_PROOF_TEMPLATE, templateFamily, WORKING_MIXED, isStoryPairTemplate, isSystemTemplate, WORKED_SYSTEMS, isFactoringGuide, FULL_WIDTH_WIDE_ANSWER, answerLine, BRACKET_SIGN, pairedDivisionTemplate, faceTokenText, tokenText, type Answer, type Face, type FaceToken } from "../contract";
 import { divisionContinuationTokensFit } from "./division-continuations";
@@ -80,16 +81,20 @@ export function placeProblem(template: PageTemplate, base: ItemPlace, face: Face
       return `needs a one-digit divisor and named quotient and one-digit remainder answers in the template "${template.id}"`;
     }
   }
-  if ("forms" in place && place.practice && face.kind === "equation") {
+  if ("forms" in place && (place.practice || place.fieldsVariant || template.id === AREA_PROOF_TEMPLATE) && face.kind === "equation") {
     const cells = cellsFor(place, face.tokens);
     if (cells?.some(({ text }, i) => {
       const token = face.tokens[i];
       return text && "text" in token && roleTextWidth(token.text, tokenRole(token.text)) > text.w;
-    })) return "does not fit the space for the drawing question";
+    })) return "does not fit the expression space beside the answer box";
   }
-  if ("fields" in place && (place.practice || "fieldsVariant" in base) && face.kind === "fields" &&
-      roleTextWidth(face.prompt, face.mathPrompt ? PRINTED_ROLES.expression : PRINTED_ROLES.fieldsPrompt) > place.prompt.w) {
-    return "does not fit the space for the drawing prompt";
+  if ("fields" in place && face.kind === "fields") {
+    const { prompt } = place;
+    if (face.mathPrompt && fieldMathPrompt(prompt, face.mathPrompt).some(({ rect }) => rect.x + rect.w > prompt.x + prompt.w)) {
+      return "does not fit the printed maths prompt";
+    }
+    if (!face.mathPrompt && (place.practice || "fieldsVariant" in base) &&
+        roleTextWidth(face.prompt, PRINTED_ROLES.fieldsPrompt) > prompt.w) return "does not fit the space for the drawing prompt";
   }
   if (template.id === FULL_WIDTH_WIDE_ANSWER && face.kind === "equation" && "forms" in place) {
     const [prompt, sign, blank] = face.tokens;
