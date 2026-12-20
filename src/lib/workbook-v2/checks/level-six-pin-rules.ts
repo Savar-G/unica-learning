@@ -1,12 +1,13 @@
 import { isWorkedStory, type AuthoredExample } from "../bank/authored-example";
-import type { BookItem, PageModel, Side } from "../contract";
+import type { Answer, BookItem, PageModel, Side } from "../contract";
 import { valueOf } from "../shapes/fraction-read";
 import { answerLeaksForShape, fixedProjectionPrompts } from "./fixed-projection-answer-leaks";
+import { PHYSICAL_UNIT } from "./level-six-rules/content";
 import { bracketGroups } from "./level-six-rules/exercise-math";
 import { normalizeMath } from "./level-six-rules/numbers";
 import { groupKey } from "./level-six-rules/variety";
 
-// External (FIX-ROUND-2026-12-20-RULES/lcm-capacity.txt): The capped LCM trio pools cannot fill these two sheets without a near-copy.
+// External (FIX-ROUND-2026-12-20-RULES/lcm-capacity.txt): The capped trio pools require paired practice on p63, p64 and p66 as an accepted ladder deviation. The adjacent-row check still applies.
 export const LEVEL_SIX_ONE_NUMBER_CHANGE_ALLOW_LIST: readonly string[] = [
   "l6-t04-s02/front", "l6-t04-s02/back", "l6-t04-s03/front", "l6-t04-s03/back",
 ];
@@ -18,7 +19,8 @@ interface PrintedRow {
   side: Side;
   label: string;
   prompt: string;
-  answers: readonly string[];
+  answers: readonly Pick<Answer["parts"][number], "value" | "unit">[];
+  story: boolean;
   shape: string;
 }
 
@@ -26,10 +28,11 @@ interface Finding {
   page: number;
   side: Side;
   label: string;
-  rule: "one-number-change" | "answer-equals-given";
+  rule: "one-number-change" | "answer-equals-given" | "story-answer-realism";
   detail: string;
 }
 
+const FLAGGED_MEASUREMENT_DENOMINATORS = new Set([7, 9, 11, 13, 14, 18]);
 const NUMBER = /(?<![\w.^])(?:\d+ \d+\/\d+|\d+\/\d+|\d*\.\d+|\d+)(?![\d]|\.\d)/g;
 
 function promptMath(text: string): string {
@@ -48,8 +51,7 @@ function numberKeys(prompt: string): string[] {
   });
 }
 
-function differsByOne(first: readonly string[], second: readonly string[]): boolean {
-  if (first.length < 3 || first.length !== second.length) return false;
+function unmatched(first: readonly string[], second: readonly string[]): number {
   const rest = [...second];
   let missing = 0;
   for (const value of first) {
@@ -57,25 +59,56 @@ function differsByOne(first: readonly string[], second: readonly string[]): bool
     if (index === -1) missing++;
     else rest.splice(index, 1);
   }
-  return missing === 1;
+  return missing;
+}
+
+interface Profile {
+  row: PrintedRow;
+  prompt: string;
+  values: string[];
+  form: string;
+  groups: string[];
+}
+
+function matchesWithExtraOperand(smaller: Profile, larger: Profile): boolean {
+  if (smaller.row.shape.startsWith("lcm.") && larger.row.shape.startsWith("lcm.")) return true;
+  if (smaller.row.shape !== larger.row.shape) return false;
+  return [...larger.form.matchAll(/(?=(#[+×÷-]|[+×÷-]#))/g)].some(match =>
+    larger.form.slice(0, match.index) + larger.form.slice(match.index + match[1].length) === smaller.form);
+}
+
+function differsByOne(first: Profile, second: Profile): boolean {
+  const [smaller, larger] = first.values.length <= second.values.length ? [first, second] : [second, first];
+  if (smaller.row.story !== larger.row.story) return false;
+  const gap = larger.values.length - smaller.values.length;
+  if (gap === 0) {
+    return smaller.values.length >= 3 && (smaller.row.story || smaller.form === larger.form) &&
+      unmatched(smaller.values, larger.values) === 1;
+  }
+  return gap === 1 && smaller.values.length >= 2 && !smaller.row.story &&
+    matchesWithExtraOperand(smaller, larger) && unmatched(smaller.values, larger.values) === 0;
 }
 
 function solutionRow(page: PageModel, example: AuthoredExample, shape: string): PrintedRow {
   const location = { page: page.page, sheetId: page.sheetId, position: 0, side: page.side, label: "Solution", shape };
-  if (isWorkedStory(example)) return { ...location, prompt: example.story, answers: [example.result] };
-  if (example.placeName) return { ...location, prompt: example.placeName.decimal, answers: [example.placeName.name] };
+  if (isWorkedStory(example)) {
+    const parts = /^(.*) (\p{L}+)$/u.exec(example.result);
+    const answer = parts && PHYSICAL_UNIT.test(parts[2]) ? { value: parts[1], unit: parts[2] } : { value: example.result };
+    return { ...location, story: true, prompt: example.story, answers: [answer] };
+  }
+  if (example.placeName) return { ...location, story: false, prompt: example.placeName.decimal, answers: [{ value: example.placeName.name }] };
   if (example.bracketDivision) {
     const { dividend, divisor, result } = example.bracketDivision;
-    return { ...location, prompt: `${dividend} ÷ ${divisor}`, answers: [result] };
+    return { ...location, story: false, prompt: `${dividend} ÷ ${divisor}`, answers: [{ value: result }] };
   }
   if (example.equation.includes(" · ")) {
     const inputs = example.equation.split(" · ").map(chain => chain.split(" = ")[0]);
-    return { ...location, shape: "frac.rewrite-three", prompt: inputs.join(" · "), answers: [] };
+    return { ...location, story: false, shape: "frac.rewrite-three", prompt: inputs.join(" · "), answers: [] };
   }
   const steps = example.equation.split(" = ");
   const answer = steps.pop();
   const prompt = example.equation.startsWith("x = ") ? steps.slice(0, 2).join(" = ") : steps[0];
-  return { ...location, prompt: prompt ?? "", answers: answer === undefined ? [] : [answer] };
+  return { ...location, story: false, prompt: prompt ?? "", answers: answer === undefined ? [] : [{ value: answer }] };
 }
 
 export function levelSixPinFindings(
@@ -85,13 +118,13 @@ export function levelSixPinFindings(
 ): Finding[] {
   const rows: PrintedRow[] = fixedProjectionPrompts(pages, items).map(({ item, page, prompt }) => ({
     page, prompt, sheetId: item.sheetId, position: item.number, side: item.side, label: `Q${item.number}`, shape: item.shape,
-    answers: item.answer.parts.map(({ value }) => value),
+    story: item.face.kind === "story", answers: item.answer.parts,
   }));
   for (const page of pages) {
     const worked = examples[page.side];
     if (worked) rows.push(solutionRow(page, worked.example, worked.shape));
   }
-  rows.sort((a, b) => a.page - b.page);
+  rows.sort((a, b) => a.page - b.page || a.position - b.position);
   const profiles = rows.map(row => {
     const prompt = promptMath(row.prompt);
     return { row, prompt, values: numberKeys(prompt),
@@ -102,16 +135,23 @@ export function levelSixPinFindings(
   for (const [index, current] of profiles.entries()) {
     const { row, prompt, values } = current;
     const location = { page: row.page, side: row.side, label: row.label };
-    if (row.shape !== "frac.rewrite-three") for (const answer of row.answers) {
+    if (row.shape !== "frac.rewrite-three") for (const { value: answer, unit } of row.answers) {
       const [key] = numberKeys(promptMath(answer));
       if (key && values.includes(key) && answerLeaksForShape(prompt, answer, row.shape).length) {
         findings.push({ ...location, rule: "answer-equals-given", detail: `${prompt} gives ${answer}` });
       }
+      if (row.story && unit && PHYSICAL_UNIT.test(unit)) {
+        const value = valueOf(promptMath(answer));
+        if (value && FLAGGED_MEASUREMENT_DENOMINATORS.has(Number(value.bottom))) {
+          findings.push({ ...location, rule: "story-answer-realism",
+            detail: `${answer} ${unit} uses /${value.bottom}` });
+        }
+      }
     }
     for (const prior of profiles.slice(0, index)) {
-      if (row.shape === "frac.rewrite-three" || prior.row.shape === "frac.rewrite-three") continue;
+      if (prior.row.sheetId !== row.sheetId || row.shape === "frac.rewrite-three" || prior.row.shape === "frac.rewrite-three") continue;
       const shared = current.groups.find(group => prior.groups.some(other => groupKey(group) === groupKey(other)));
-      const oneChange = current.form === prior.form && differsByOne(values, prior.values);
+      const oneChange = differsByOne(current, prior);
       if (!shared && !oneChange) continue;
       const adjacent = row.page === prior.row.page && Math.abs(row.position - prior.row.position) === 1;
       if (!adjacent && [row, prior.row].every(({ sheetId, side }) =>
