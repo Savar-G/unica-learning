@@ -229,6 +229,23 @@ describe("the texts of a row", () => {
     expect([...texts]).toEqual(expect.arrayContaining(["000", "444", "999"]));
   });
 
+  it("measures two printed digits separately from the three-digit product in an inline answer box", async () => {
+    const snapshot = rowOf("mixed-products-2x4", "mul.column", {
+      ...rawSnapshot.sheets[0].front.rows[0].limits, form: "line",
+      a: { min: 42, max: 42 }, b: { min: 3, max: 3 }, product: { min: 126, max: 126 },
+    });
+    const { report, texts } = await measured(snapshot);
+    expect(report.problems).toEqual([]);
+    expect(texts.has("99")).toBe(true);
+    expect(texts.has("999")).toBe(false);
+
+    const overflow = fakeRenderer({ report: ({ texts }) => {
+      for (const text of texts) if (text.text === "99") text.natural.w = 90;
+    } });
+    const checked = await checkBank(snapshot, overflow, FEW);
+    expect(checked.problems.some(problem => problem.includes('the text "99"') && problem.includes("90 points wide"))).toBe(true);
+  });
+
   it("measures the legal quotient digits without copying a wider fragment's digit bound", async () => {
     const limits = { dividend: { min: 31, max: 39 }, divisor: { min: 9, max: 9 }, remainder: "any" };
     const snapshot = rowOf("facts-2x10", "div.check", limits);

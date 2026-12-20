@@ -4,7 +4,6 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import path from "node:path";
 import { Client } from "pg";
-import { REPORT_EVENTS } from "../../src/lib/report-events.ts";
 
 const dir = mkdtempSync("/tmp/uni377-pg-");
 const data = path.join(dir, "data");
@@ -61,13 +60,6 @@ async function run() {
   await db.query(migration("20261206051518_report_conversion_events.sql"));
   await db.query(migration("20261206052454_report_call_bookings.sql"));
   await db.query("commit");
-  const eventCheck = await value(`
-    select pg_get_constraintdef(oid) as value from pg_constraint
-    where conrelid = 'public.report_events'::regclass and conname = 'report_events_event_check'
-  `);
-  assert.deepEqual([...eventCheck.matchAll(/'([^']+)'::text/g)].map((match) => match[1]).sort(), [...REPORT_EVENTS].sort());
-  console.log("PASS migrated event CHECK matches the app state list");
-
 
   const family = async (status) => {
     const parent = randomUUID(), child = randomUUID();

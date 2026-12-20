@@ -1,3 +1,4 @@
+import { TeacherSummary } from "@/components/teacher-summary";
 import { loadFamilyPlanOffer } from "@/lib/family-plan-offer-server";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
@@ -196,6 +197,7 @@ async function v2Report(db: Awaited<ReturnType<typeof sessionClient>>, parent: s
     <SupportPage label="" title="" wide headerActions={card && <ReportAccountNavigation view={card} />}>
       {admin && !testFamily && !gated && v2.status === "found" && <AssessmentReportVisit key={id} recordAction={recordOpen} />}
       {card ? <ReportAccountNavigation view={card} dashboard /> : <p className="small rpt-back"><Link href="/account">← Your account</Link></p>}
+      {!gated && v2.status === "found" && <TeacherSummary view={v2.report.view} rushed={!!rush?.rushed} />}
       {words && <PlacementFlaggedOnce reportId={id} status={gated ? "gated" : "noted"} />}
       {v2.status === "found" && ctx.ready && !ctx.paused && !gated && <V2ReportReady childName={v2.report.view.childName} visuallyHidden={!!card} />}
       {gated && notice ? <div className="report-v2-card">{notice}</div>

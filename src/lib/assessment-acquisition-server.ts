@@ -20,6 +20,13 @@ export function observeAssessmentOutcome(request: Request, outcome: Outcome) {
         p_attempt: outcome.event === "subscriptions" ? null : outcome.attempt,
       });
       if (error) throw error;
+      if (outcome.event === "subscriptions") {
+        const { data, error: lookupError } = await db.rpc("assessment_revenue_due", { p_parent: outcome.parent });
+        if (lookupError) throw lookupError;
+        if (!data?.length) return;
+        const { syncReceipts } = await import("./assessment-revenue-server");
+        await syncReceipts(db, outcome.parent, data);
+      }
     } catch { console.error("[assessment] outcome unavailable"); }
   });
 }

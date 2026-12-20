@@ -22,7 +22,7 @@ import { WIDE_FACTS_ID, wideFactPlaces, wideFacts } from "./wide-facts";
 import { mixedWorkingPlaces, mixedWorkingTemplate } from "./mixed-working";
 import { workingMathPlaces, workingMathTemplate } from "./working-math";
 import { storyPlaces } from "./story-unit";
-import { BOOK_NARROW_STORY_TEMPLATE, BOOK_FRACTION_STORY_TEMPLATE, BOOK_STORY_TEMPLATE, FRACTION_STORY_TEMPLATE, NARROW_ANSWER_STORY_TEMPLATE, storiesTemplate } from "./story-place";
+import { BOOK_FRACTION_STORY_TEMPLATE, BOOK_NARROW_STORY_TEMPLATE, BOOK_STORY_TEMPLATE, FRACTION_STORY_TEMPLATE, NARROW_ANSWER_STORY_TEMPLATE, WIDE_ANSWER_STORY_TEMPLATE, storiesTemplate } from "./story-place";
 import { EXAMPLE_RATIONAL_STORY, RATIONAL_STORY_SEVEN_TEMPLATE, RATIONAL_STORY_TEMPLATE, rationalStoriesTemplate } from "./rational-story-place";
 import { besideFrame, ROWS_BOTTOM } from "./beside-frame";
 
@@ -483,7 +483,7 @@ const WITH_EXAMPLES = [
   systemTemplate(), systemTemplate(SYSTEM_REVIEW), systemTemplate(SYSTEM_EXAMPLE),
   algebraBracketTemplate(), linearWorkingTemplate(POLYNOMIAL_EXAMPLE), linearWorkingTemplate(LINEAR_EQUATION_EXAMPLE), linearWorkingTemplate(CHECKED_LINEAR), linearWorkingTemplate(CHECKED_LINEAR_EXAMPLE), fullWidthMath(FULL_WIDTH_MATH), fullWidthMath(FULL_WIDTH_WIDE_ANSWER), mixedWorkingTemplate(columnsWide2x3, rewriteLayouts, workingMathTemplate(false)), workingMathTemplate(false), workingMathTemplate(true), workingMathTemplate(false, true), workingMathTemplate(true, true), linearWorkingTemplate(), linearWorkingTemplate(LEFT_WORKED_LINEAR), linearWorkingTemplate(WORKED_POLYNOMIALS), storyOpener(), storiesTemplate(NARROW_ANSWER_STORY_TEMPLATE), storiesTemplate(BOOK_NARROW_STORY_TEMPLATE), ...BOOK_FRACTION_ROWS, ...mixedBookDivisionLayouts(TWO.pitch, endBlankPlace, movedDown), mixedDivisionReview, ...divisionContinuationTemplates(bothSides), ...rewriteLayouts, ...bookMathLayouts(TWO.pitch, endBlankPlace), wideFacts(endBlankPlace), ...LEVEL_3_EXAMPLES];
 const ALL: readonly PageTemplate[] = [
-  ...WITH_EXAMPLES, guidedFractions,
+  ...WITH_EXAMPLES, guidedFractions, storiesTemplate(WIDE_ANSWER_STORY_TEMPLATE),
   ...LEVEL_3_LAYOUTS.map((id) => openVariant(WITH_EXAMPLES.find((t) => t.id === id) ?? baseTemplate(id))),
 ];
 export const TEMPLATES: ReadonlyMap<string, PageTemplate> = new Map(ALL.map((t) => [t.id, deepFrozen(t)]));

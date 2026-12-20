@@ -818,6 +818,7 @@ describe("a v2 attempt id", () => {
     state.testAccount = testAccount;
     reportRushState.mockResolvedValue({ state: { latest: ID, openId: null, available: true, seen: false }, rushed: true });
     const output = await v2Report("placed", { country: "CA", province: "BC" }, "British Columbia", "Sam");
+    expect(output.includes("Teacher meeting summary")).toBe(!gated);
     if (gated) {
       expect(reportRushState).toHaveBeenCalledExactlyOnceWith(expect.anything(), "p1", ID);
       expect(loadV2).toHaveBeenCalledExactlyOnceWith(expect.anything(), "p1", ID, undefined, { plan: false });
@@ -1215,6 +1216,8 @@ describe("a v2 attempt id", () => {
     state.testAccount = true;
     checkoutRpc.mockRejectedValueOnce(new Error("temporary"));
     const out = await v2Report("placed", { country: "CA", province: "BC" }, "British Columbia", "Sam", false, true, { src: "email" });
+    expect(out).toContain("Teacher meeting summary");
+    expect(out).not.toContain("Fictional sample");
     expect(out).toContain('class="report-v2-card"');
     expect(out).toContain("We could not check your plan options right now.");
     expect(out).toContain(`href="/account/report/${ID}?src=email">Try again</a>`);

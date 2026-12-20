@@ -65,7 +65,7 @@ export function MarkedPage({ width, marks = false, name = false, className = "" 
 export function PageTwo({ width, className = "" }: { width: number; className?: string }) {
   return (
     <div className={`wi-mp ${className}`.trim()} style={{ width }}>
-      <img src={`${ASSETS}/wb/leah-04-d1p2.jpg`} alt="" />
+      <img src={`${ASSETS}/wb/leah-04-d1p2.jpg`} alt="" loading="lazy" style={{ aspectRatio: "880 / 1139" }} />
       <PenText pens={PAGE2_PEN} s={width / PAGE_W} />
     </div>
   );
