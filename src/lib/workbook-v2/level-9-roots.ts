@@ -26,15 +26,17 @@ function collected(text: string): boolean {
   return common === 1;
 }
 
-export function readLevel9Root(raw: string): { value: string; finished: boolean } | null {
+type RootReading = { value: string; finished: boolean; irrationalDenominator: boolean };
+
+export function readLevel9Root(raw: string): RootReading | null {
   if (raw.length > 100 || /\d\s+\d/.test(raw)) return null;
   const written = radicalText(raw);
   const expression = written.replace(/(\d|\))(?=sqrt\()/g, "$1×").replace(/[·*]/g, "×").replaceAll("²", "^2");
-  const value = readRadicalSum(expression);
-  return value === null ? null : { value, finished: collected(written) };
+  const root = readRadicalSum(expression);
+  return root && { ...root, finished: collected(written) };
 }
 
-export function readLevel9Quadratic(raw: string): { value: string; finished: boolean } | null {
+export function readLevel9Quadratic(raw: string): RootReading | null {
   if (raw.length > 100) return null;
   const terms = raw.trim().split(/\s*(?:,|\bor\b)\s*/).map(term =>
     term.replace(/^x\s*=\s*/, "").trim().replaceAll("+/-", "±"));
@@ -45,5 +47,9 @@ export function readLevel9Quadratic(raw: string): { value: string; finished: boo
   if (!roots.every(root => root !== null)) return null;
   const values = roots.map(root => root.value).sort();
   if (values.length === 2 && values[0] === values[1]) return null;
-  return { value: values.join(", "), finished: roots.every(root => root.finished) };
+  return {
+    value: values.join(", "),
+    finished: roots.every(root => root.finished),
+    irrationalDenominator: roots.some(root => root.irrationalDenominator),
+  };
 }

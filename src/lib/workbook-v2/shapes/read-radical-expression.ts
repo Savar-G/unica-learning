@@ -40,7 +40,7 @@ function reciprocal(a: Sum): Sum | null {
   const [[r, v]] = terms;
   return { terms: new Map([[r, Math.sign(v) * a.denominator]]), denominator: Math.abs(v) * r };
 }
-function evaluateRadicals(text: string, writtenAnswer: boolean): Sum | null {
+function evaluateRadicals(text: string, writtenAnswer: boolean): { sum: Sum; irrationalDenominator: boolean } | null {
   if (text.length > 60) return null;
   const compact = text.replaceAll(" ", "").replaceAll(")(", ")×(");
   const checked = (value: Sum | null): Sum | null => value && (!writtenAnswer ||
@@ -48,6 +48,7 @@ function evaluateRadicals(text: string, writtenAnswer: boolean): Sum | null {
   const tokens = compact.match(/sqrt\(\d{1,4}(?:\/\d{1,2})?\)|\d{1,4}|\^2|[+×/()-]/g) ?? [];
   if (tokens.join("") !== compact) return null;
   let i = 0;
+  let irrationalDenominator = false;
   function atom(): Sum | null {
     const token = tokens[i++];
     if (writtenAnswer && (token === "+" || token === "-")) {
@@ -84,7 +85,10 @@ function evaluateRadicals(text: string, writtenAnswer: boolean): Sum | null {
     while (left && (tokens[i] === "×" || tokens[i] === "/")) {
       const op = tokens[i++];
       let right = atom();
-      if (right && op === "/") right = reciprocal(right);
+      if (right && op === "/") {
+        irrationalDenominator ||= [...right.terms].some(([root, coefficient]) => root !== 1 && coefficient !== 0);
+        right = reciprocal(right);
+      }
       if (!right) return null;
       left = checked(multiply(left, right, writtenAnswer));
     }
@@ -101,7 +105,7 @@ function evaluateRadicals(text: string, writtenAnswer: boolean): Sum | null {
     return left;
   }
   const result = sum();
-  return i === tokens.length ? result : null;
+  return result && i === tokens.length ? { sum: result, irrationalDenominator } : null;
 }
 
 function formattedRadicals(value: Sum, allowSum: boolean): string | null {
@@ -121,11 +125,12 @@ function formattedRadicals(value: Sum, allowSum: boolean): string | null {
 }
 
 export function readRadicalExpression(text: string): string | null {
-  const value = evaluateRadicals(text, false);
-  return value ? formattedRadicals(value, false) : null;
+  const parsed = evaluateRadicals(text, false);
+  return parsed ? formattedRadicals(parsed.sum, false) : null;
 }
 
-export function readRadicalSum(text: string): string | null {
-  const value = evaluateRadicals(text, true);
-  return value ? formattedRadicals(value, true) : null;
+export function readRadicalSum(text: string): { value: string; irrationalDenominator: boolean } | null {
+  const parsed = evaluateRadicals(text, true);
+  const value = parsed ? formattedRadicals(parsed.sum, true) : null;
+  return parsed && value !== null ? { value, irrationalDenominator: parsed.irrationalDenominator } : null;
 }

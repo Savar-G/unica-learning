@@ -22,7 +22,7 @@ const whole = (value: number | null): string | null => (value === null ? null : 
 const REMAINDER_SIGN = /^[Rr] ?/;
 const remainderForms = (value: string): string[] => [value, `R${value}`, `R ${value}`, `r${value}`, `r ${value}`];
 
-export type AnswerNote = "reduce" | "mixed" | "whole" | "simplify" | "slope-intercept";
+export type AnswerNote = "reduce" | "mixed" | "whole" | "simplify" | "rationalize" | "slope-intercept";
 interface Matched { value: string; right: boolean; note?: AnswerNote }
 
 interface AnswerRule {
@@ -196,7 +196,8 @@ function exactRootRule(name: string, read: typeof readLevel9Root, requireFinishe
       const actual = read(text), key = read(part.value);
       if (!actual || !key) return null;
       const right = actual.value === key.value && (!requireFinished || actual.finished);
-      return { value: actual.value, right, ...(right && !actual.finished && { note: "simplify" as const }) };
+      const note = actual.irrationalDenominator ? "rationalize" : "simplify";
+      return { value: actual.value, right, ...(right && !actual.finished && { note }) };
     },
   };
 }

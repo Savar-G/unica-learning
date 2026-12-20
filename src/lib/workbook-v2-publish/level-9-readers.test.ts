@@ -10,7 +10,10 @@ const part = (kind: AnswerPart["kind"], value: string): AnswerPart => ({ name: "
 
 describe("Level 9 exact roots and quadratic solutions", () => {
   it.each([
-    ["root-value", "sqrt(2)/2", "1/√2", "right", "simplify"],
+    ["root-value", "sqrt(2)/2", "1/√2", "right", "rationalize"],
+    ["root-value", "sqrt(2)/2", "1/(2√2−√2)", "right", "rationalize"],
+    ["root-value", "1/2", "1/√4", "right", "simplify"],
+    ["root-value", "1/2", "1/(√2+2−√2)", "right", "simplify"],
     ["finished-root", "sqrt(2)/2", "1/√2", "wrong"],
     ["finished-root", "sqrt(2)/2", "√2/2", "right"],
     ["root-value", "sqrt(2)/2", "√(1/2)", "right", "simplify"],
@@ -18,13 +21,14 @@ describe("Level 9 exact roots and quadratic solutions", () => {
     ["root-value", "sqrt(3)/2", "√12/3", "wrong"],
     ["finished-root", "(sqrt(2)+sqrt(6))/2", "(√6+√2)/2", "right"],
     ["finished-root", "(sqrt(2)+sqrt(6))/2", "√6/2+√2/2", "right"],
-    ["root-value", "(sqrt(2)+sqrt(6))/2", "(√3+1)/√2", "right", "simplify"],
+    ["root-value", "(sqrt(2)+sqrt(6))/2", "(√3+1)/√2", "right", "rationalize"],
     ["finished-root", "(sqrt(2)+sqrt(6))/2", "(√3+1)/√2", "wrong"],
     ["root-value", "2sqrt(3)", "√3+√3", "right", "simplify"],
     ["root-value", "sqrt(2)/2", "1/√0", null],
     ["quadratic-root-set", "(-1+sqrt(5))/2, (-1-sqrt(5))/2", "(-1±√5)/2", "right"],
     ["quadratic-root-set", "(1±√5)/2", "(1-√5)/2 or (1+√5)/2", "right"],
     ["quadratic-root-set", "(1±√5)/2", "(2±√20)/4", "right", "simplify"],
+    ["quadratic-root-set", "±sqrt(2)/2", "±1/√2", "right", "rationalize"],
     ["quadratic-root-set", "(1±√5)/2", "(1+√5)/2", "wrong"],
     ["quadratic-root-set", "-1/2, 3/2", "x=(1±2)/2", "right", "simplify"],
     ["quadratic-root-set", "±1/3", "x=1/3, x=-1/3", "right"],
@@ -33,7 +37,7 @@ describe("Level 9 exact roots and quadratic solutions", () => {
     ["quadratic-root-set", "2", "2±0", null],
     ["quadratic-root-set", "2", "2.0", null],
     ["quadratic-root-set", "2", "no solution", null],
-  ] as const)("%s [%s] reads %s", (kind, key, input, result, note?: "simplify") => {
+  ] as const)("%s [%s] reads %s", (kind, key, input, result, note?: "simplify" | "rationalize") => {
     const answer = part(kind, key);
     expect(answerPartProblem(answer, kind)).toBeNull();
     const found = matchAnswer(input, answer);
@@ -42,11 +46,21 @@ describe("Level 9 exact roots and quadratic solutions", () => {
   });
 
   it("extends the exact calculation for unlike roots while retaining the historical single-term print reader", () => {
-    expect(readRadicalSum("(sqrt(3)+1)/sqrt(2)")).toBe("(sqrt(2)+sqrt(6))/2");
+    expect(readRadicalSum("(sqrt(3)+1)/sqrt(2)")?.value).toBe("(sqrt(2)+sqrt(6))/2");
     expect(readRadicalExpression("(sqrt(3)+1)/sqrt(2)")).toBeNull();
     expect(readRadicalExpression("1/sqrt(2)")).toBe("sqrt(2)/2");
     expect(matchAnswer("1/√2", part("radical", "sqrt(2)/2"))).toBeNull();
     expect(matchAnswer("(2±√20)/4", part("quadratic-solutions", "(1±√5)/2"))).toEqual({ result: "right", value: "(1±√5)/2" });
+  });
+
+  it("passes the specific right-answer note through scan marking", () => {
+    const box = { x: 0, y: 0, width: 1, height: 1 };
+    const region = { kind: "v2-answer" as const, id: "answer", box, printedReach: box, part: part("root-value", "sqrt(2)/2") };
+    const read = (text: string) => readV2Region(region, { issue: null, state: "written" }, text, null);
+    expect(read("1/√2")).toMatchObject({ result: "right", note: "rationalize" });
+    expect(read("√8/4")).toMatchObject({ result: "right", note: "simplify" });
+    expect(read("1/√3")).toMatchObject({ result: "wrong" });
+    expect(read("1/√3")).not.toHaveProperty("note");
   });
 });
 
@@ -80,9 +94,13 @@ describe("Level 9 ranges, lines, coordinates and discrete responses", () => {
     ["ordered-coordinates", "(1/2, -3)", "(-3, 1/2)", "wrong"],
     ["ordered-coordinates", "(1/2, -3)", "y=-3, x=1/2", null],
     ["whole-number-set", "2, 3, 4", "4, 2, 3", "right"],
+    ["whole-number-set", "2, 3, 4", "4, 3, 2", "right"],
     ["whole-number-set", "2, 3, 4", "2, 3, 3, 4", "wrong"],
+    ["whole-number-set", "2, 3, 4", "2, 3, 3", "wrong"],
     ["whole-number-set", "2, 3, 4", "2, 3", "wrong"],
-    ["whole-number-set", "2, 3, 4", "1, 2, 3, 4", "wrong"],
+    ["whole-number-set", "2, 4, 6", "2, 3, 4, 6", "wrong"],
+    ["whole-number-set", "2, 3, 4", "1, 3, 4", "wrong"],
+    ["whole-number-set", "2, 3, 4", "2, 3, 5", "wrong"],
     ["whole-number-set", "2, 3, 4", "2, 3, 4.5", null],
   ] as const)("%s [%s] reads %s", (kind, key, input, result, note?: "slope-intercept") => {
     const answer = part(kind, key);
