@@ -1,3 +1,4 @@
+import { printedAnswerKey } from "../checks/printed-answer-keys";
 import { answerLine, type Answer, type BookItem, type Face, type Side } from "../contract";
 import { fixedWorkedExample } from "../layout/example";
 import { canonicalJson, pick, seedFrom } from "../hash";
@@ -166,8 +167,11 @@ export function excludesFixedSolution(sheet: SnapshotSheet, side: Side) {
   if (!example) return undefined;
   const solutions = [example, ...(example.second ? [example.second] : [])];
   const shownFaces = new Set(solutions.map(solution => canonicalJson(solution.face)));
-  const shownAnswers = new Set(solutions.map(solution => answerLine(solution.answer)));
-  return (face: Face, answer: Answer) => shownFaces.has(canonicalJson(face)) || shownAnswers.has(answerLine(answer));
+  const key = sheet[side].mathStyle === "stix"
+    ? (answer: Answer) => printedAnswerKey(answer.parts.map(part => part.value))
+    : answerLine;
+  const shownAnswers = new Set(solutions.map(solution => key(solution.answer)));
+  return (face: Face, answer: Answer) => shownFaces.has(canonicalJson(face)) || shownAnswers.has(key(answer));
 }
 
 function askedRows(sheet: SnapshotSheet, seed: string): Record<Side, SideRow[]> {

@@ -83,7 +83,7 @@ describe("subtraction and substitution guides", () => {
     const question = { equations: ["y=2x+1", "3x+y=6"], guide: "compare-methods" } as const;
     const pair = { ...question, equations: [...question.equations] };
     const steps = workedLinearSystemSteps(pair).map(step => step.text);
-    expect(steps).toContain("Substitute in (2): 3x+(2x+1)=6, so x = 1");
+    expect(steps).toContain("Substitute (1) into (2): 3x+(2x+1)=6, so 5x=5 and x = 1.");
     expect(steps).toContain("Subtract: -5x=-5, so x = 1");
     expect(steps).toContain("Both methods give the same values.");
     const printed = [...pair.equations, "Solve both ways and compare.", "x=□y=□"];

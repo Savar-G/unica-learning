@@ -109,11 +109,42 @@ export const exactLinearEquation: Shape<Limits, Question> = {
   face: ({ equation }) => ({ kind: "equation", tokens: [{ text: `${equation}, x` }, { text: "=" }, { blank: "x" }] }),
   solveAgain,
   workedSteps(question) {
-    const divided = /^x\s*\/\s*(\d+)\s*=/.exec(question.equation);
-    if (!divided) return this.steps(question);
-    const result = work(question.equation).x;
-    return [{ text: `Multiply both sides by ${divided[1]}: x = ${signed(result)}`, marks: [] },
-      { text: signed(result), marks: [] }];
+    const { equation } = question;
+    const { left, right, coefficient, constant, x } = work(equation);
+    const result = signed(x);
+    const step = (text: string) => ({ text, marks: [] });
+    const finish = [step(`x = ${result}`), step(result)];
+    const fractions = /^\((x [+-] \d+)\)\/(\d+) - \((x [+-] \d+)\)\/(\d+) = (\d+)$/.exec(equation);
+    if (fractions && Number(fractions[4]) % Number(fractions[2]) === 0) {
+      const multiple = Number(fractions[4]);
+      const left = affineExpression(equation.split(" = ")[0])!;
+      const expanded = `${signed(fraction(left.coefficient.top * multiple, left.coefficient.bottom)) === "1" ? "" :
+        signed(fraction(left.coefficient.top * multiple, left.coefficient.bottom))}x + ${signed(fraction(left.constant.top * multiple, left.constant.bottom))}`;
+      return [
+        step(`Multiply both sides by ${multiple}: ${multiple / Number(fractions[2])}(${fractions[1]}) - (${fractions[3]}) = ${multiple * Number(fractions[5])}.`),
+        step(`Expand: ${expanded} = ${multiple * Number(fractions[5])}.`), ...finish,
+      ];
+    }
+    const scalar = /^x\/(\d+) ([+-]) (\d+) = (\d+)$/.exec(equation);
+    if (scalar) return [
+      step(`Subtract: ${signed(right)} - ${wrapped(left)} = ${signed(constant)}.`),
+      step(`Multiply by ${scalar[1]}: ${signed(constant)} × ${scalar[1]} = ${result}.`), ...finish,
+    ];
+    const sides = equationsSides(equation)!;
+    const distributed = /\d\(/.test(sides[0]) ? affineExpression(sides[0]) : null;
+    const term = (value: Fraction) => `${value.top === value.bottom ? "" : value.top === -value.bottom ? "-" : signed(value)}x`;
+    const collect = step(`Collect: ${term(coefficient)} = ${signed(constant)}.`);
+    if (distributed) return [
+      step(`Distribute: ${term(distributed.coefficient)} ${left.top < 0 ? "-" : "+"} ${signed(fraction(Math.abs(left.top), left.bottom))} = ${sides[1]}.`),
+      collect, ...finish,
+    ];
+    if (/^[0-9]*x [+-] \d+ = [0-9]*x [+-] \d+$/.test(equation)) {
+      const [a, b] = sides.map(side => affineExpression(side)!.coefficient);
+      return [step(`Collect: ${term(a)} - ${term(b)} = ${term(coefficient)} and ${signed(right)} - ${wrapped(left)} = ${signed(constant)}.`),
+        collect, ...finish];
+    }
+    const divided = /^x\s*\/\s*(\d+)\s*=/.exec(equation);
+    return divided ? [step(`Multiply both sides by ${divided[1]}: x = ${result}`), step(result)] : this.steps(question);
   },
   steps({ equation }) {
     const { left, right, coefficient, constant, x } = work(equation);

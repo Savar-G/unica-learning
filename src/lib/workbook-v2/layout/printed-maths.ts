@@ -12,15 +12,16 @@ const printedPrompt = (text: string): string => text
   .replace(/\^(?:\((\d+)\)|(\d+)(?![\d.^]))/g, (_match, grouped: string | undefined, digits: string) =>
     [...(grouped ?? digits)].map(digit => SUPERSCRIPT_DIGITS[Number(digit)]).join(""))
   .replace(/sqrt\s*(?=\()/gi, "√");
-const LEXEME = /sqrt|√|\d+(?:\.\d+)?|[a-zA-Zαβθπ]|[()+−×÷·±=≠<>≤≥/⁄^*-]/g;
-const SIGNS_BY_TEXT = new Map<string, Sign>([...SIGNS.map(sign => [sign, sign] as const), ["-", "−"], ["*", "×"]]);
+const LEXEME = /sqrt|√|\d+~\d+\/\d+|\d+(?:\.\d+)?|[a-zA-Zαβθπ]|[()+−×÷·±=≠<>≤≥/⁄^*-]/g;
+const SIGNS_BY_TEXT = new Map<string, Sign>([...SIGNS.filter(sign => sign !== "(" && sign !== ")").map(sign => [sign, sign] as const), ["-", "−"], ["*", "×"]]);
 const row = (items: Notation[]): Notation => items.length === 1 ? items[0] : { kind: "row", items };
 const fractionPart = (node: Notation): Notation =>
   node.kind === "power" || node.kind === "row" ? { kind: "group", body: node } : node;
 
-function printedExpression(text: string): Notation | null {
-  if (/\d\s+\d/.test(text)) return null;
-  const source = text.replace(/\s/g, "").replaceAll("+/-", "±");
+function printedExpression(text: string, mixedNumbers = false): Notation | null {
+  const input = mixedNumbers ? text.replace(/(\d+) (\d+[/⁄]\d+)/g, "$1~$2").replaceAll("⁄", "/") : text;
+  if (/\d\s+\d/.test(input)) return null;
+  const source = input.replace(/\s/g, "").replaceAll("+/-", "±");
   const tokens = source.match(LEXEME);
   if (!tokens || source.length > 240 || tokens.join("") !== source) return null;
   let at = 0;
@@ -35,6 +36,11 @@ function printedExpression(text: string): Notation | null {
     if (next === "(") return { kind: "group", body: bracket() };
     at++;
     if ((next === "sqrt" || next === "√") && tokens[at] === "(") return { kind: "root", radicand: bracket(), index: null };
+    const mixed = /^(\d+)~(\d+)\/(\d+)$/.exec(next ?? "");
+    if (mixed) {
+      const [whole, num, den] = mixed.slice(1).map(text => ({ kind: "num" as const, text }));
+      return { kind: "mixed", whole, num, den };
+    }
     if (/^\d/.test(next ?? "")) return { kind: "num", text: next };
     if (/^[a-zA-Zαβθπ]$/.test(next ?? "")) return { kind: "var", name: next };
     throw new Error("Missing math term");
@@ -188,12 +194,108 @@ function keepAmountWithUnit(tokens: readonly FlowToken[]): FlowToken[] {
   return kept;
 }
 
+function algebraSource(text: string): string {
+  return parenthesizeCoefficients(text
+    .replace(/[⁰¹²³⁴⁵⁶⁷⁸⁹]+/g, run => "^" + [...run].map(digit => SUPERSCRIPT_DIGITS.indexOf(digit)).join(""))
+);
+}
+
+const MATH_WORD = /^(?:(?![a-z]{3})[0-9a-zαβθπ().+−×÷·±=≠<>≤≥/⁄^*√-])+$/i;
+const MATH_FEATURE = /[()\-+−×÷·±=≠<>≤≥⁰¹²³⁴⁵⁶⁷⁸⁹/^*√]|\d[a-z]|[a-z]\d|^[a-z]$/i;
+const LEXICAL_WORD = /^(?:a|an|as|at|be|by|do|go|if|in|is|it|no|of|on|or|so|to|we|cm|km|kg|mm|km\/h)$/i;
+
+function inlineMathSpan(text: string): Notation | null {
+  const body = algebraSource(text);
+  const expression = printedExpression(body, true);
+  if (expression) return expression;
+  const prefix = body.startsWith(")");
+  const suffix = body.endsWith("(");
+  if (prefix || suffix) {
+    const middle = printedExpression(body.slice(prefix ? 1 : 0, suffix ? -1 : undefined).trimEnd(), true);
+    if (middle) return row([
+      ...(prefix ? [{ kind: "sign" as const, sign: ")" as const }] : []),
+      middle,
+      ...(suffix ? [{ kind: "sign" as const, sign: "(" as const }] : []),
+    ]);
+  }
+  return null;
+}
+
+function levelEightTokens(text: string): FlowToken[] {
+  const parts = text.split(/\s+/).filter(Boolean);
+  const tokens: FlowToken[] = [];
+  let math: string[] = [];
+  const flush = () => {
+    if (!math.length) return;
+    const written = math.join(" ");
+    const punctuation = /[.,;:?!]$/.exec(written)?.[0] ?? "";
+    const body = punctuation ? written.slice(0, -1) : written;
+    const notation = inlineMathSpan(body);
+    if (!notation) tokens.push(...math.map(wordToken));
+    else {
+      const token = notationToken(notation);
+      tokens.push(punctuation ? { ...token, pieces: [...token.pieces, punctuation], punctuation } : token);
+    }
+    math = [];
+  };
+  for (const part of parts) {
+    const word = part.replace(/[.,;:?!]$/, "");
+    const nextMath = !LEXICAL_WORD.test(word) && (MATH_WORD.test(word) ||
+      MATH_WORD.test(algebraSource(word))) && (MATH_FEATURE.test(word) || /^\d+(?:\.\d+)?$/.test(word) ||
+      /^\([a-z\d]+\)$/i.test(word) || /^[xyzuvwmn]{2}$/i.test(word) || /^\d+$/.test(word));
+    if (nextMath) {
+      const label = math.length === 0 && /^\([1-4]\)$/.test(word) &&
+        (!tokens.length || tokenText(tokens.at(-1)!).endsWith(";"));
+      math.push(part);
+      if (label || part !== word) flush();
+    } else {
+      flush();
+      tokens.push(wordToken(part));
+    }
+  }
+  flush();
+  return keepAmountWithUnit(tokens);
+}
+
+function houseMathInk(mark: Ink): Ink {
+  if (mark.kind === "flow") {
+    const tokens: FlowToken[] = [];
+    let raw: string[] = [];
+    const flush = () => {
+      tokens.push(...levelEightTokens(raw.join(" ")));
+      raw = [];
+    };
+    for (const token of mark.tokens) {
+      if (!token.notation) raw.push(printMinus(tokenText(token)));
+      else {
+        flush();
+        tokens.push(token);
+      }
+    }
+    flush();
+    return { ...mark, tokens: keepAmountWithUnit(tokens) };
+  }
+  if (mark.kind !== "text" || /^\d+\.$/.test(mark.text)) return mark;
+  const value = algebraSource(printMinus(mark.text));
+  const notation = !/[a-z]{3}/i.test(value.replaceAll("sqrt", "")) && inlineMathSpan(value);
+  if (notation) return {
+    kind: "math", rect: mark.rect, align: mark.align, role: mark.role, notation,
+  };
+  const tokens = levelEightTokens(printMinus(mark.text));
+  return tokens.some(token => token.notation) && mark.align === "left"
+    ? { kind: "flow", rect: mark.rect, role: mark.role, tokens, middle: true }
+    : mark;
+}
+
 export function printedMathPages(pages: readonly PageModel[]): PageModel[] {
   return pages.map(page => {
     const regions = page.regions.map(region => {
       const mathematical = region.role === "question" || region.role === "example";
       const directions = page.printSymbols && (region.role === "note" || region.role === "instruction");
       if (!mathematical && !directions) return region;
+      if (page.mathStyle === "stix" && (mathematical || region.role === "note")) {
+        return { ...region, ink: region.ink.map(houseMathInk) };
+      }
       const ink = region.ink.map(source => {
         const mark = !page.printSymbols ? source
           : source.kind === "text" ? { ...source, text: printMinus(source.text) }
@@ -215,7 +317,7 @@ export function printedMathPages(pages: readonly PageModel[]): PageModel[] {
             }
             const prefix = value.startsWith("At ") ? [wordToken("At")] : [];
             const expressions = value.replace(/^At /, "").split(/, */);
-            const parts = expressions.map(printedExpression);
+            const parts = expressions.map(part => printedExpression(part));
             if (parts.every(part => part !== null)) {
               const h = TYPE_ROLES["example-headline"].lineHeight;
               const rect = { ...mark.rect, y: mark.rect.y - (h - mark.rect.h) / 2, h };

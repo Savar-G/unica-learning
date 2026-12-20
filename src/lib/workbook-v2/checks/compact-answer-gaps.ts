@@ -3,9 +3,9 @@ import { LEVEL_SIX_EQUALS_CLEARANCE } from "../layout/worksheet-math-ink";
 import { bottom, EPSILON, near } from "./rects";
 import type { PlacedTexts } from "./texts";
 
-export function answerGapProblems({ texts }: PlacedTexts): { page: PageModel; region: Region; gap: number }[] {
+export function answerGapProblems({ texts, maths }: PlacedTexts): { page: PageModel; region: Region; gap: number }[] {
   const answersByPage = new Map<PageModel, Map<string, Region[]>>();
-  return texts.flatMap(({ page, region, ink, drawn }) => {
+  return [...texts, ...maths.filter(mark => mark.page.mathStyle === "stix")].flatMap(({ page, region, ink, drawn }) => {
     if (!page.fullAdvanceClearance || region.role !== "question" || !region.item || !drawn.text.endsWith("=")) return [];
     let byItem = answersByPage.get(page);
     if (!byItem) {
@@ -39,7 +39,7 @@ export function inlineAnswerColumnProblems(pages: readonly PageModel[], { texts,
     if (page.template !== FULL_WIDTH_WIDE_ANSWER || !page.fullAdvanceClearance) return [];
     const questions = page.regions.filter(region => region.role === "question");
     const answers = page.regions.filter(region => region.role === "answer");
-    const signs = texts.filter(mark => mark.page === page && mark.region.role === "question" && mark.ink.text === "=");
+    const signs = [...texts, ...maths].filter(mark => mark.page === page && mark.region.role === "question" && mark.drawn.text === "=");
     const prompts = [...texts, ...maths].filter(mark => mark.page === page && mark.region.role === "question" && !signs.some(sign => sign === mark));
     if (!questions.length || questions.length !== signs.length || questions.length !== answers.length ||
         questions.some(region => !prompts.some(mark => mark.region === region))) {

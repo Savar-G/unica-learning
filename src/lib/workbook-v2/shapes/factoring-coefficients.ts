@@ -215,7 +215,7 @@ export const factoringCoefficients: Shape<Limits, Problem> = {
     const [m, n] = result.parts.map(part => Number(part.value));
     const [a, b, c, d] = factsOf(question)!;
     const work = question.method === "middle" ? [`${a} × ${c} + ${b} = ${m}`, `${b} × ${c} = ${d}`]
-      : [`${a} × ${n} + ${m} = ${b}`, `${m} × ${n} = ${c}`];
+      : [`m × n = ${c}: try ${m} × ${n}.`, `${a}n + m = ${b}: ${a} × ${n} + ${m} = ${b}.`];
     return [...work, answerLine(result)].map(text => ({ text, marks: [] }));
   },
 };

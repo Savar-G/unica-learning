@@ -51,7 +51,7 @@ PRACTICE_DIRECTIONS = {
     "poly.expand-identity": r"expand|square rule",
     "poly.expand-product": r"expand|multiply each",
     "poly.factor-bracket-extended": r"factor|take out the (?:bracket|set of parentheses)",
-    "poly.factor-common-bracket": r"factor|take out the (?:greatest common factor|largest shared (?:bracket|power))",
+    "poly.factor-common-bracket": r"factor|take out the (?:greatest common factor|(?:largest )?shared (?:bracket|power))",
     "poly.factor-gcf": r"factor|take out the greatest",
     "poly.factor-power-difference": r"factor|square difference|check each factor",
     "poly.factor-quadratic": r"factor",
@@ -941,8 +941,9 @@ PAIR_TEACHING_CALCULATIONS = {
     81: ("Collect (1)", "Collect (2)"), 85: ("Expand and collect",), 87: ("by 10 and collect",),
     93: ("by 6 and collect",), 101: ("(1) by 3", "(2) by 4"), 103: ("Multiply (1)", "Multiply (2)"),
     105: ("Multiply (1)", "Multiply (2)"), 107: ("Multiply (1)",), 109: ("Multiply (1)", "Multiply (2)"),
-    121: ("Isolate y", "Substitute in"), 125: ("Isolate", "Substitute in"), 127: ("Isolate", "Substitute in"),
-    129: ("Substitute in", "Subtract:", "Both methods give the same values."),
+    121: ("Substitute (1) into (2)", "Expand:", "Put x"), 125: ("Isolate", "Substitute in"),
+    127: ("Substitute (1) into (2)", "Expand:", "Put x"),
+    129: ("Substitute (1) into (2)", "Subtract:", "Both methods give the same values."),
 }
 
 
@@ -1066,8 +1067,8 @@ TRIPLE_TEACHING_STEPS = {
     161: ("Keep (1)", "Subtract (2) from (3)", "Substitute: z"),
     165: ("Keep (2)", "Substitute in (3)"),
     167: ("Substitute in (2)", "Substitute in (3)"),
-    171: ("(1)×2", "(2)×3", "(3)×4", "Put both into"),
-    175: ("Add all four", "The total is"),
+    171: ("(1)×2", "(2)×3", "(3)×4", "Put into (2)", "Put both into"),
+    175: ("Each letter occurs three times", "Divide by 3"),
     177: ("Add all four", "Subtract each", "Substitute", "Both methods"),
 }
 TRIPLE_CONTINUATIONS = {
@@ -1198,7 +1199,8 @@ def triple_ladder_issue(page):
         if not any(letter and f"Choose {letter} because its coefficients have equal magnitude." in page["solution"]
                    for letter in letters):
             return "Explain why the chosen coefficient lets you eliminate without multiplying."
-    if any(not any(fragment in line for line in page["solution"]) for fragment in TRIPLE_TEACHING_STEPS.get(number, ())):
+    if any(not any(re.sub(r"\s+", "", fragment) in re.sub(r"\s+", "", line) for line in page["solution"])
+           for fragment in TRIPLE_TEACHING_STEPS.get(number, ())):
         return "Show the named triple or four-variable operation in the fixed Solution."
     return None
 
@@ -1771,7 +1773,14 @@ OLD_PAIRING_SHELL = re.compile(r"\b(?:pairing one of each|pair one of each kind)
 def echo_solution(lines, models=()):
     """A label alone does not turn the result into a teaching step."""
     def math_text(line):
-        return re.sub(r"[\s.,]", "", line.translate(RAISED).replace("−", "-").replace("⁄", "/"))
+        text = line.translate(RAISED).replace("−", "-").replace("⁄", "/")
+        def number(match):
+            token = match[0]
+            whole, separator, fraction = token.partition(" ")
+            value = Fraction(whole) + Fraction(fraction) if separator else Fraction(token)
+            return f"[{value.numerator}/{value.denominator}]"
+        text = re.sub(r"(?<![\d.])(?:\d+ \d+/[1-9]\d*|\d+/[1-9]\d*|\d*\.\d+|\d+)", number, text)
+        return re.sub(r"[\s.,]", "", text)
 
     def body(line):
         return re.sub(r"^[A-Za-z][^:=]*:\s*", "", line)
@@ -2752,6 +2761,8 @@ def progression_issue(page, by_face, ladder_pages):
 
 
 def report_for(atlas, approvals, ladder, evidence):
+    from workbook_level_8_solution import factoring_echoes, rederive_solution
+
     printed_pages = atlas["pages"]
     pages = [source_spelling_page(p) for p in printed_pages]
     expected = {(region, page) for region in ("CA", "US") for page in range(1, 401)}
@@ -2840,6 +2851,10 @@ def report_for(atlas, approvals, ladder, evidence):
             finding("R2", page, "approved title", page["title"], approved, "Use the Unica-approved Level 8 title.")
         proof = face_evidence.get(f"{region}:{number}", {})
         solution = page["solution"]
+        for pair in factoring_echoes(page):
+            finding("R1", page, "same factoring task", pair, None, "Use distinct factorizations on the same face.")
+        for line in rederive_solution(page):
+            finding("R2", page, "Solution middle line", line, None, "Re-derive the printed step from the givens.")
         if echo_solution(solution, solution_problems(page)):
             finding("R2", page, "echo Solution", solution, None, "Show a calculation that leads to the answer.")
         for item in (*items, *solution_problems(page)):

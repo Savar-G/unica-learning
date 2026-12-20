@@ -16,7 +16,7 @@ export type Notation =
   | NumberNode | VariableNode | SignNode | RowNode | GroupNode | FractionNode | MixedNode
   | PowerNode | RootNode | AbsoluteNode | ApplyNode | LimitNode | IntegralNode;
 
-export const SIGNS = ["+", "−", "×", "÷", "·", "±", "=", "≠", "<", ">", "≤", "≥"] as const;
+export const SIGNS = ["+", "−", "×", "÷", "·", "±", "=", "≠", "<", ">", "≤", "≥", "(", ")"] as const;
 export type Sign = (typeof SIGNS)[number];
 export const NAMED_FUNCTIONS = ["sin", "cos", "tan", "log", "ln", "exp"] as const;
 const LETTERS = /^(?:[a-zA-Z]|[αβθπ])$/;

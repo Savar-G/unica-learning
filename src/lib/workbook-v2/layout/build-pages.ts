@@ -1,4 +1,3 @@
-import { supportsLongWorkedInstruction, workedInstructionLines } from "./page-frame";
 import { storyPairCaption, storyPairTokens } from "./story-pair-working";
 import { systemDrawing } from "./system-working";
 import { fixedMathWidth, worksheetMathText } from "./worksheet-math-ink";
@@ -339,7 +338,7 @@ function around(ink: readonly Ink[]): Rect {
 }
 
 function buildPage({ sheet, levelName, attempt, qr, items, startsDay = false, printedFrontPage }: PlannedSheet, side: Side): PageModel | PageFailure {
-  const { template, instruction, note, method, rowFit, authoredExample, printSymbols, fullAdvanceClearance, compactReview } = sheet[side];
+  const { template, instruction, note, method, rowFit, authoredExample, printSymbols, mathStyle, fullAdvanceClearance, compactReview } = sheet[side];
   const divisionReview = isDivisionReviewTemplate(template.id);
   const mixedBack = template.id === MIXED_DIVISION_TEMPLATE;
   const { frame, places: fullPlaces, example } = template.sides[side];
@@ -397,17 +396,16 @@ function buildPage({ sheet, levelName, attempt, qr, items, startsDay = false, pr
   const instructionRect = title.extra > 0
     ? { ...frame.instruction, y: frame.instruction.y + title.extra, h: PRINT_RULES.frame.instruction.h }
     : frame.instruction;
-  const longWorked = supportsLongWorkedInstruction(template.id, printSymbols) && instruction.length > PRINT_RULES.maxInstructionCharacters;
-  const directions = longWorked ? workedInstructionLines(instructionRect, instruction) : mixedBack ? mixedDivisionInstruction(instruction, instructionRect)
+  const directions = mixedBack ? mixedDivisionInstruction(instruction, instructionRect)
     : divisionReview ? divisionReviewInstruction(instructionRect, instruction) : [{ rect: instructionRect, text: instruction }];
-  const directionBox = mixedBack || longWorked ? { ...instructionRect, h: Math.max(...directions.map(({ rect }) => rect.y + rect.h)) - instructionRect.y } : instructionRect;
+  const directionBox = mixedBack ? { ...instructionRect, h: Math.max(...directions.map(({ rect }) => rect.y + rect.h)) - instructionRect.y } : instructionRect;
   const fixed = example && !authoredExample ? fixedWorkedExample(sheet, side) : null;
   if ((sheet[side].exampleRow || sheet[side].fixedExample) && !fixed && !authoredExample) return fail("example", "the fixed Solution does not fit the panel");
   const worked = example && !authoredExample ? fixed ?? workedExample(sheet, side, onSide) : null;
   const carries = example ? carryInk(worked, places.slice(0, onSide.length)) : [];
   return ownCopy<PageModel>({
     id, sheetId: sheet.id, attempt, side, page, levelName, instruction, template: template.id, qr: qr[side],
-    topicCode: sheet.topic.code, topicTitle: sheet.topic.title, ...(rowFit && { rowFit }), ...(printSymbols && { printSymbols }), ...(fullAdvanceClearance && { fullAdvanceClearance }), ...(compactReview && { compactReview }),
+    topicCode: sheet.topic.code, topicTitle: sheet.topic.title, ...(rowFit && { rowFit }), ...(printSymbols && { printSymbols }), ...(mathStyle && { mathStyle }), ...(fullAdvanceClearance && { fullAdvanceClearance }), ...(compactReview && { compactReview }),
     ...((printedFrontPage !== undefined || template.leftAnchored) && { leftAnchored: true as const }), size: { ...PAPER },
     regions: [
       region("heading", "heading", headingRect, [text(head.code, sheet.topic.code, ROLE.unitCode, "left"), ...titleInk]),

@@ -84,9 +84,10 @@ export function threeEquationElimination(rows: readonly number[][]): string[] {
   const multiple = b[2] / a[2];
   if (!Number.isSafeInteger(multiple) || multiple <= 0) return eliminate(rows, SYSTEM_VARIABLES.slice(0, 3), true)!.steps;
   const onlyY = b.map((value, i) => value - multiple * a[i]);
+  const reducedY = format(onlyY);
   return [`Eliminate x. ${subtractFirst(2, second, a)} (4).`,
     `${subtractFirst(3, third, b)} (5).`,
-    `Eliminate z. (5) - ${multiple}×(4): ${format(onlyY)}, so y = ${y}.`,
+    `Eliminate z. (5) - ${multiple}×(4): ${reducedY}${reducedY === `y=${y}` ? "" : `, so y = ${y}`}.`,
     `Put y = ${y} into (4): z = ${z}.`, final];
 }
 
@@ -102,7 +103,8 @@ export function comparableTripleSteps(rows: number[][], answer: Answer): string[
     rowText([fraction(linear, 1), fraction(0, 1)], ["y"]).split("=")[0] + (offset >= 0 ? `+${offset}` : offset);
   return [
     "The compare lines are (1)×2, (2)×3 and (3)×4, so both groups give the same values.",
-    `From (1): x = ${d} - ${b}y. Put into (2): z = ${expression(-yTerm, zConstant)}.`,
+    `From (1): x = ${d} - ${b}y.`,
+    `Put into (2): ${e * d} ${yTerm < 0 ? "-" : "+"} ${Math.abs(yTerm)}y + z = ${h}, so z = ${expression(-yTerm, zConstant)}.`,
     `Put both into (3): (${d}-${b}y) + y + ${k}(${expression(-yTerm, zConstant)}) = ${l}.`,
     `Collect: ${expression(yCoefficient, constant)} = ${l}, so y = ${y}. Then x = ${x} and z = ${z}.`,
   ];

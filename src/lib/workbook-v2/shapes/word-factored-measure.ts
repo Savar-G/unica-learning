@@ -306,7 +306,8 @@ export const wordFactoredMeasure: Shape<Limits, Figure> = {
     }
     if (form === "square-side") work.push(`(${value}) × (${value}) = ${product}`);
     if (form === "rectangle-width") work.push(`${product} ÷ (${length}) = ${value}`);
-    const ending = form === "square-side" || form === "rectangle-width" ? `The side length is ${value} cm.` :
+    const ending = form === "square-side" ? `The side length is ${value} cm.` :
+      form === "rectangle-width" ? `The ${figure.presentation === "known-width" ? "length" : "width"} is ${value} cm.` :
       form === "bracket-volume" ? `The volume is ${value} cubic centimetres.` :
         `The area is ${value} square centimetres.`;
     return [...work, ending].map(text => ({ text, marks: [] }));

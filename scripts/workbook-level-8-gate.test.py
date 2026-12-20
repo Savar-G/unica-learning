@@ -18,6 +18,28 @@ def limits(question, step=""):
     return {name for name, _, _ in gate.r3_issues(question, step, gate.numeric_metrics(question))}
 
 
+class SolutionArithmeticTests(unittest.TestCase):
+    def test_rederives_the_substitution_and_the_steps_after_it(self):
+        from workbook_level_8_solution import rederive_solution
+        page = {
+            "solution": ["Solution", "(a − b)^2 − 2b(a − b) + b^2 = (a − 2b)^2",
+                         "Let u = a−b: u^2 − 2u + b^2.", "Factor in u: (u − b)^2.",
+                         "Put a−b back for u: (a − 2b)^2."],
+            "solutionProblems": [{"shape": "poly.factor-substitution",
+                                  "question": {"expression": "(a-b)^2-2b(a-b)+b^2"}}],
+        }
+        self.assertEqual(list(rederive_solution(page)), [page["solution"][2]])
+        page["solution"][2] = "Let u = a−b: u^2 − 2bu + b^2."
+        self.assertEqual(list(rederive_solution(page)), [])
+        page["solution"][3] = "Factor in u: (u + b)^2."
+        self.assertEqual(list(rederive_solution(page)), [page["solution"][3]])
+
+    def test_rederives_middle_arithmetic_even_when_the_last_line_is_correct(self):
+        from workbook_level_8_solution import rederive_solution
+        page = {"solution": ["Solution", "2 + 3 = 5", "Add: 2 + 3 = 6.", "5"]}
+        self.assertEqual(list(rederive_solution(page)), ["Add: 2 + 3 = 6."])
+
+
 class RulingTests(unittest.TestCase):
     def test_inline_alignment_uses_both_rails_and_the_widest_prompt(self):
         rows = [(91, 134, 141, 155), (91.5, 110, 141, 155)]
@@ -258,7 +280,7 @@ class RulingTests(unittest.TestCase):
     def test_comparison_requires_the_two_procedures_and_the_instruction(self):
         pair = item("y=2x+1;3x+y=6", shape="system.linear")
         face = {"page": 129, "items": [pair], "instruction": "Solve.",
-                "solution": ["Substitute in (2)", "Subtract:", "Both methods give the same values."]}
+                "solution": ["Substitute (1) into (2)", "Subtract:", "Both methods give the same values."]}
         self.assertIn("both solving methods", gate.pair_transformation_issue(face))
         face["instruction"] = "Solve by elimination and substitution."
         self.assertIsNone(gate.pair_transformation_issue(face))

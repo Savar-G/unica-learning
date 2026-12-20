@@ -7,7 +7,7 @@ import type { BookCheckData, CheckedSheet } from "./book-input";
 import { attemptOf, finder, itemPlaces, NONE, pagePlace, type BookFinding } from "./findings";
 import { rowMembership } from "./membership";
 import { printedAnswerChecker, regionsByItem } from "./printed-answers";
-import { levelEightPinProblems } from "./level-eight-print";
+import { levelEightFacingStoryProblems, levelEightPinProblems } from "./level-eight-print";
 import { excludesFixedSolution } from "../build/items";
 import { repeatFindings } from "./repeat-rule";
 
@@ -111,6 +111,11 @@ export function checkSource(input: BookCheckData): BookFinding[] {
   }
 
   for (const { sheet, attempt } of sheets) {
+    const onSheet = items.filter(item => item.sheetId === sheet.id && attemptOf(item) === attempt);
+    const front = pages.find(page => page.sheetId === sheet.id && page.attempt === attempt && page.side === "front");
+    if (snapshot.level.printedPinRules && front && onSheet.some(item => item.face.kind === "story" || item.shape.startsWith("word."))) {
+      for (const problem of levelEightFacingStoryProblems(sheet, onSheet)) tell("printed-pin", pagePlace(front), problem);
+    }
     for (const side of SIDES) {
       const page = pages.find((p) => p.sheetId === sheet.id && p.attempt === attempt && p.side === side);
       if (snapshot.level.printedPinRules && page) {

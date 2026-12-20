@@ -288,7 +288,7 @@ function normalizedPair(equations: string[]) {
   return { rows, steps };
 }
 
-function substitutionSteps(equations: string[], rows: number[][], solution: Answer) {
+function substitutionSteps(equations: string[], rows: number[][], solution: Answer, compare = false) {
   const isolated = equations.findIndex(equation => /^[xy]=/.test(equation));
   const row = isolated === -1 ? rows.findIndex(coefficients => coefficients.slice(0, 2).some(value => Math.abs(value) === 1)) : isolated;
   const first = row < 0 ? 0 : row;
@@ -306,9 +306,30 @@ function substitutionSteps(equations: string[], rows: number[][], solution: Answ
   const target = equations[1 - first];
   const [left, right] = target.split("=").map(text => text.replaceAll(variable, `(${rewrite})`));
   const showProducts = (text: string) => text.replace(/(\d)\(/g, "$1×(");
-  return [
+  const value = solution.parts[1 - column].value;
+  const original = `${showProducts(left)}=${showProducts(right)}`;
+  if (isolated === -1) return [
     `Isolate ${variable} in (${first + 1}): ${variable}=${rewrite}`,
-    `Substitute in (${2 - first}): ${showProducts(left)}=${showProducts(right)}, so ${unknown} = ${solution.parts[1 - column].value}`,
+    `Substitute in (${2 - first}): ${original}, so ${unknown} = ${value}`,
+  ];
+  const [u, v] = rows[1 - first];
+  const multiplier = column === 0 ? u : v;
+  const leading = column === 0 ? v : u;
+  const factor = fraction(multiplier * express.top, express.bottom);
+  const rest = fraction(multiplier * constant.top, constant.bottom);
+  const terms = [fraction(leading, 1), factor].map(coef => rowText([coef, fraction(0, 1)], [unknown]).split("=")[0]);
+  const expanded = terms[0] + (rest.top < 0 ? " - " : " + ") + signed(fraction(Math.abs(rest.top), rest.bottom)) +
+    (factor.top < 0 ? " - " + terms[1].slice(1) : " + " + terms[1]);
+  const combined = fraction(leading * factor.bottom + factor.top, factor.bottom);
+  const balance = fraction(rows[1 - first][2] * rest.bottom - rest.top, rest.bottom);
+  const collected = rowText([combined, balance], [unknown]);
+  if (compare) return [
+    `Substitute (${first + 1}) into (${2 - first}): ${original}, so ${collected} and ${unknown} = ${value}.`,
+  ];
+  return [
+    `Substitute (${first + 1}) into (${2 - first}): ${original}.`,
+    `Expand: ${expanded} = ${rows[1 - first][2]}, so ${collected} and ${unknown} = ${value}.`,
+    `Put ${unknown} = ${value} into (${first + 1}): ${variable} = ${solution.parts[column].value}.`,
   ];
 }
 
@@ -323,7 +344,7 @@ function workedPairSteps(equations: string[], guide: Guide | undefined, answer: 
     if (guide === "substitute-y" || guide === "substitution") return substitutionSteps(equations, rows, answer);
     if (guide === "compare-methods") {
       const operations = elimination.slice(0, -1).join(". ");
-      return [...substitutionSteps(equations, rows, answer), ...steps, operations, "Both methods give the same values."];
+      return [...substitutionSteps(equations, rows, answer, true), ...steps, operations, "Both methods give the same values."];
     }
     return [...steps, ...elimination];
   } catch (error) {
@@ -371,7 +392,7 @@ function required({ equations, guide }: Question) {
   }
   if (guide === "four-total" || guide === "four-compare") {
     const total = rows.reduce((sum, row) => sum + row[4], 0) / 3;
-    const steps = [`Add all four: 3(x+y+z+w) = ${3*total}`, `The total is ${total}.`];
+    const steps = [`Each letter occurs three times: 3(x+y+z+w) = ${3*total}.`, `Divide by 3: x+y+z+w = ${total}.`];
     rows.forEach(row => steps.push(`${VARIABLES[row.indexOf(0)]} = ${total} - ${row[4]}`));
     return { ...work, steps };
   }

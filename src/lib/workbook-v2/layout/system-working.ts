@@ -27,11 +27,12 @@ export function systemPlace(slot: Rect, fields = EQUATIONS, guides = 0, compact 
   const characters = comparison ? 8 : compact ? REVIEW_CHARACTERS : ANSWER_CHARACTERS;
   const width = PRINT_RULES.answer.extra + characters * PRINT_RULES.answer.perCharacter;
   const lineCount = comparison ? 3 + guides : Math.max(compact ? EQUATIONS + 1 : EQUATIONS, fields + guides);
+  const guideGap = fullAdvanceClearance && guides > 1 ? 4 : 0;
   const labelWidth = comparison ? worksheetMathWidth("A x=") : LABEL_WIDTH;
-  const lines = Array.from({ length: lineCount }, (_, i) => rect(first, y + PROMPT_TOP + i * PITCH, x + w - first, PITCH));
+  const lines = Array.from({ length: lineCount }, (_, i) => rect(first, y + PROMPT_TOP + i * PITCH + guideGap * Math.max(0, i - fields), x + w - first, PITCH));
   const answers = Array.from({ length: fields }, (_, i) => {
     const ax = first + (i % columns + 1) * cellWidth - PRINT_RULES.reach.right - width;
-    const ay = y + ANSWER_TOP + (lineCount - EQUATIONS) * PITCH + Math.floor(i / columns) * FIELDS_PITCH;
+    const ay = y + ANSWER_TOP + (lineCount - EQUATIONS) * PITCH + Math.floor(i / columns) * FIELDS_PITCH + guideGap * Math.max(0, guides - 1);
     const answer = rect(ax, ay, width, PRINT_RULES.answer.minHeight);
     const { reach } = PRINT_RULES;
     const area = { answer, reach: rect(ax - WORKSHEET_MATH_GAP, ay - reach.top,

@@ -76,6 +76,7 @@
 
 #let math-font = "STIX Two Math"
 #let signs = (
+  "(": sym.paren.l, ")": sym.paren.r,
   "+": sym.plus, "−": sym.minus, "×": sym.times, "÷": sym.div, "·": sym.dot.op, "±": sym.plus.minus,
   "=": sym.eq, "≠": sym.eq.not, "<": sym.lt, ">": sym.gt, "≤": sym.lt.eq, "≥": sym.gt.eq,
 )

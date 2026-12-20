@@ -168,7 +168,7 @@ export const polynomialProduct: Shape<Limits, Question> = {
       ? [`Order the terms: ${arranged}`,
         `Distribute: ${expand(readProduct(arranged)!).map((term, i) => termText(term, i === 0)).join("")}`,
         `Collect like terms: ${answer}`, answer]
-      : [...(reordered ? [`Order the terms: ${arranged}`] : []), ...lines, answer];
+      : [...(reordered ? [`Order the terms: ${arranged}`] : []), ...lines, `Collect like terms: ${answer}.`, answer];
     return steps.map(text => ({ text, marks: [] }));
   },
   steps(question) {

@@ -38,3 +38,25 @@ describe("printed pin checks", () => {
     expect(findings(pin("4", "2a + 4a − 4a", ["2a"]))).toContain("answer-equals-given");
   });
 });
+
+describe("round 4 printed pins", () => {
+  it("detects the extra operand on old p003 and accepts its corrected expression", () => {
+    const original = pin("1", "4b − 3b + b − 4b");
+    expect(findings(original, pin("3", "4b − 3b + b"))).toContain("extra-operand");
+    expect(findings(original, pin("3", "7b − 4b − b"))).not.toContain("extra-operand");
+  });
+
+  it("compares story givens independent of phrasing and checks physical answers", () => {
+    const solution = { ...pin("Solution", "An area is 2(x+2)² + 3(x+2)."), story: true };
+    const practice = { ...pin("2", "Two sections have areas 2(x+2)² and 5(x+2).", ["1 2/9"]), story: true, units: ["L"] };
+    expect(findings(solution, practice)).toEqual(expect.arrayContaining(["story-one-number-change", "story-answer-realism"]));
+    expect(findings(solution, { ...practice, prompt: "Two sections have areas 3(x+2)² and 5(x+2).", answers: ["1 1/2"] }))
+      .not.toEqual(expect.arrayContaining(["story-one-number-change", "story-answer-realism"]));
+  });
+
+  it("checks repeated parameters, embedded groups and sign-only changes", () => {
+    expect(findings(pin("Solution", "(x+8)²+2(x+8)"), pin("1", "(x+1)²+2(x+1)"))).toContain("repeated-parameter");
+    expect(findings(pin("3", "(x−9)−(−7x−8)"), pin("4", "(2x+8)−(−7x−8)"))).toContain("shared-embedded-group");
+    expect(findings(pin("Solution", "2a²−4ab+2b²"), pin("2", "2a²+4ab+2b²"))).toContain("sign-only-change");
+  });
+});

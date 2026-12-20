@@ -1,4 +1,3 @@
-import { supportsLongWorkedInstruction, workedInstructionLines, LONG_WORKED_INSTRUCTION_MAX } from "../layout/page-frame";
 import { readAuthoredExample, type AuthoredExample } from "./authored-example";
 import { CONTENT_WIDTH, DIVISION_REVIEW, MIXED_DIVISION_TEMPLATE, MIXED_REVIEW_TEMPLATES, MIXED_REWRITE_TEMPLATE, PRINT_RULES, isMixedReview, supplementalPreviewId, type Side } from "../contract";
 import { pinnedItems, readPinnedQuestions, type PinnedQuestion } from "../build/pinned-questions";
@@ -35,7 +34,7 @@ export type PairSign = (typeof PAIR_SIGNS)[number];
 export const PAIR_SIGNS = ["+", "×"] as const;
 export interface SnapshotNote { text: string; afterRow?: number; pair?: readonly [PairStack, PairStack] }
 export interface ExampleSource { sheetId: string; side: Side; supplementalFaceId?: string }
-export interface SnapshotSide { fixedQuestions?: PinnedQuestion[]; exampleRow?: SnapshotRow; secondExampleRow?: SnapshotRow; compactReview?: true; fullAdvanceClearance?: true; printSymbols?: true; fixedExample?: true; exampleSource?: ExampleSource; authoredExample?: AuthoredExample; instruction: string; template: PageTemplate; rows: SnapshotRow[]; rowOrder?: "authored"; rowFit?: "balanced"; proofOnly?: true; note?: SnapshotNote; method?: string }
+export interface SnapshotSide { fixedQuestions?: PinnedQuestion[]; exampleRow?: SnapshotRow; secondExampleRow?: SnapshotRow; compactReview?: true; fullAdvanceClearance?: true; printSymbols?: true; mathStyle?: "stix"; fixedExample?: true; exampleSource?: ExampleSource; authoredExample?: AuthoredExample; instruction: string; template: PageTemplate; rows: SnapshotRow[]; rowOrder?: "authored"; rowFit?: "balanced"; proofOnly?: true; note?: SnapshotNote; method?: string }
 export interface SnapshotTopic { id: string; code: string; title: string; buildsOn?: readonly string[]; test?: readonly TestRow[]; tested?: boolean }
 export interface SnapshotGroup { keyTopic: number }
 export interface SupplementalFace { id: string; side: SnapshotSide }
@@ -199,7 +198,7 @@ export function readExampleSource(r: FieldReader, place: string, raw: unknown): 
 }
 
 export const SIDE_FIELDS = ["instruction", "template", "rows"] as const;
-export const SIDE_OPTIONAL = ["rowOrder", "rowFit", "note", "method", "exampleSource", "authoredExample", "fixedExample", "printSymbols", "exampleRow", "secondExampleRow", "fixedQuestions", "fullAdvanceClearance", "compactReview"] as const;
+export const SIDE_OPTIONAL = ["rowOrder", "rowFit", "note", "method", "exampleSource", "authoredExample", "fixedExample", "printSymbols", "mathStyle", "exampleRow", "secondExampleRow", "fixedQuestions", "fullAdvanceClearance", "compactReview"] as const;
 export const SEALED_SIDE_FIELDS = ["proofOnly", "presentationRecipeId"] as const;
 
 function readSide(r: FieldReader, sheet: string, side: Side, raw: unknown, libraries: Libraries): SnapshotSide | null {
@@ -230,8 +229,7 @@ function readSide(r: FieldReader, sheet: string, side: Side, raw: unknown, libra
     r.problem(place, "the mixed review needs authored, balanced rows");
   }
   const mixedBack = template?.id === MIXED_DIVISION_TEMPLATE;
-  const longWorked = template && supportsLongWorkedInstruction(template.id, fields.printSymbols === true);
-  const maxInstruction = longWorked ? LONG_WORKED_INSTRUCTION_MAX : mixedBack ? MIXED_DIVISION_INSTRUCTION_MAX
+  const maxInstruction = mixedBack ? MIXED_DIVISION_INSTRUCTION_MAX
     : template && isDivisionReviewTemplate(template.id) ? CONTINUATION_LAYOUT.maxInstructionCharacters : PRINT_RULES.maxInstructionCharacters;
   const instruction = r.text(place, fields, "instruction", maxInstruction);
   if (mixedBack && instruction !== null && mixedDivisionInstruction(instruction, frame(side).instruction)
@@ -239,9 +237,6 @@ function readSide(r: FieldReader, sheet: string, side: Side, raw: unknown, libra
     r.problem(place, "the instruction does not fit on two lines of the content");
   }
   if (maxInstruction === PRINT_RULES.maxInstructionCharacters && instruction !== null && roleTextWidth(instruction, PRINTED_ROLES.instruction) > CONTENT_WIDTH) r.problem(place, "the instruction does not fit on one line of the content");
-  if (longWorked && instruction !== null && workedInstructionLines(frame(side).instruction, instruction).length > 2) {
-    r.problem(place, "the instruction does not fit on two lines of the content");
-  }
   if (!template) r.problem(place, `there is no template ${JSON.stringify(fields.template)}`);
   const authoredExample = Object.hasOwn(fields, "authoredExample") ? readAuthoredExample(r, place, fields.authoredExample) : undefined;
   const panel = template?.sides[side].example;
@@ -280,6 +275,10 @@ function readSide(r: FieldReader, sheet: string, side: Side, raw: unknown, libra
   const fullAdvanceClearance = fields.fullAdvanceClearance === true;
   if (Object.hasOwn(fields, "fullAdvanceClearance") && !fullAdvanceClearance) r.problem(place, "fullAdvanceClearance must be true");
   const printSymbols = fields.printSymbols === true;
+  const mathStyle = fields.mathStyle === "stix" ? fields.mathStyle : undefined;
+  if (Object.hasOwn(fields, "mathStyle") && (!mathStyle || !printSymbols)) {
+    r.problem(place, 'mathStyle must be "stix" with printSymbols enabled');
+  }
   if (Object.hasOwn(fields, "printSymbols") && !printSymbols) r.problem(place, "printSymbols must be true");
   const fixedExample = fields.fixedExample === true;
   if (Object.hasOwn(fields, "fixedExample") && (!fixedExample || !panel || !rows.length || rows.some(row => !row.shape.list))) {
@@ -296,7 +295,7 @@ function readSide(r: FieldReader, sheet: string, side: Side, raw: unknown, libra
   if (note && !note.pair && template && noteLines(note.text, noteRoom(template, side)) > NOTE_LINES) r.problem(`${place}, note`, `the words take more than ${NOTE_LINES} lines of the note panel of the template "${template.id}"`);
   if (note?.pair && template && noteLines(note.text, noteRoom(template, side)) > 1) r.problem(`${place}, note`, `the words of a note with a worked pair must fit on one line of the note panel of the template "${template.id}"`);
   return instruction !== null && template && note !== null && method !== null
-    ? { instruction, template, rows, ...(fixedQuestions && { fixedQuestions }), ...(exampleSource && { exampleSource }), ...(authoredExample && { authoredExample }), ...(exampleRow && { exampleRow }), ...(secondExampleRow && { secondExampleRow }), ...(fixedExample && { fixedExample: true as const }), ...(printSymbols && { printSymbols: true as const }), ...(fullAdvanceClearance && { fullAdvanceClearance: true as const }), ...(compactReview && { compactReview: true as const }), ...(rowOrder && { rowOrder }), ...(rowFit && { rowFit }), ...(proofOnly && { proofOnly }), ...(note && { note }), ...(method && { method }) }
+    ? { instruction, template, rows, ...(fixedQuestions && { fixedQuestions }), ...(exampleSource && { exampleSource }), ...(authoredExample && { authoredExample }), ...(exampleRow && { exampleRow }), ...(secondExampleRow && { secondExampleRow }), ...(fixedExample && { fixedExample: true as const }), ...(printSymbols && { printSymbols: true as const }), ...(mathStyle && { mathStyle }), ...(fullAdvanceClearance && { fullAdvanceClearance: true as const }), ...(compactReview && { compactReview: true as const }), ...(rowOrder && { rowOrder }), ...(rowFit && { rowFit }), ...(proofOnly && { proofOnly }), ...(note && { note }), ...(method && { method }) }
     : null;
 }
 

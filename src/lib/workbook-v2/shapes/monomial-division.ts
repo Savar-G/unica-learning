@@ -122,8 +122,14 @@ export const monomialDivision: Shape<Limits, Question> = {
     const result = display(divide(top.coefficient, bottom.coefficient));
     const factor = top.coefficient.bottom > 1 || bottom.coefficient.bottom > 1
       ? `(${a}) × (${display(fraction(bottom.coefficient.bottom, bottom.coefficient.top))})` : `${a} ÷ ${b}`;
-    return [`Divide coefficients: ${factor} = ${result}.`, `Subtract the exponents. ${exponents.join(". ")}.`,
-      answerOf(question).parts[0].value].map(text => ({ text, marks: [] }));
+    const denominator = [...right].some(([letter, exponent]) => exponent > (left.get(letter) ?? 0));
+    return [
+      `Divide coefficients: ${factor} = ${result}.`,
+      `Subtract the exponents. ${exponents.join(". ")}.`,
+      ...(denominator && /\D/.test(result) && Math.abs(top.coefficient.top) > 1
+        ? ["Move each negative power to the denominator with a positive exponent."] : []),
+      answerOf(question).parts[0].value,
+    ].map(text => ({ text, marks: [] }));
   },
   steps(question) {
     const value = answerOf(question).parts[0].value;

@@ -1,5 +1,5 @@
 import { expressionFace } from "./fraction";
-import { expressionOf } from "./fraction-read";
+import { expressionOf, improperOf, valueOf } from "./fraction-read";
 import { readLimitFields, readLimitsThat, type Shape } from "./shape";
 import { signedExpression } from "./signed-expression";
 import { smallSpace } from "./small-space";
@@ -62,6 +62,22 @@ export const exactSubstitution: Shape<Limits, Question> = {
     if (!expression) return null;
     const solved = signedExpression.solveAgain([`${expression}=□`]);
     return solved ? { question: { prompt }, answer: solved.answer } : null;
+  },
+  workedSteps(question) {
+    const { expression } = numericQuestion(question.prompt);
+    const parts = /^(\d+ × \(-?\d+\)(?:\^[23])?) ([-+]) ((?:\d+ × \(-?\d+\)(?:\^[23])?)|\d+)$/.exec(expression);
+    if (!parts) return this.steps(question);
+    const [, left, sign, right] = parts;
+    const first = valueOf(left, true), second = valueOf(right, true);
+    if (!first || !second) return this.steps(question);
+    const exact = (value: NonNullable<typeof first>) => value.bottom === BigInt(1) ? String(value.top) : improperOf(value);
+    const rightValue = second.top < BigInt(0) ? `(${exact(second)})` : exact(second);
+    const result = answer(question).parts[0].value;
+    return [
+      { text: `${expression} = ${exact(first)} ${sign} ${rightValue}`, marks: [] },
+      { text: `${exact(first)} ${sign} ${rightValue} = ${result}`, marks: [] },
+      { text: result, marks: [] },
+    ];
   },
   steps({ prompt }) {
     const { expression } = numericQuestion(prompt);

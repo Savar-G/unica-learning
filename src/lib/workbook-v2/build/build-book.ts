@@ -6,7 +6,7 @@ import { tailOf } from "../checks/blank";
 import { finder, itemPlaces, pagePlace, placeNamer, withoutPage } from "../checks/findings";
 import { pageCountFindings } from "../checks/layout-check";
 import { checkLevel } from "../checks/level-check";
-import { levelEightPinProblems } from "../checks/level-eight-print";
+import { levelEightFacingStoryProblems, levelEightPinProblems } from "../checks/level-eight-print";
 import { levelFivePageProblems } from "../checks/level-five-pages";
 import { checkPage } from "../checks/page-rules";
 import { missingUnitTokens, regionalizeItem, regionalizePage, regionalWording, sourceReader } from "../themes/regional-wording";
@@ -180,6 +180,10 @@ export function planBook(input: BuildInput, shapes: ShapeLibrary = SHAPES, templ
         }
         items.push(...exact.items);
       }
+    }
+    if (bank.snapshot.level.printedPinRules && items.some(item => item.face.kind === "story" || item.shape.startsWith("word."))) {
+      const problems = levelEightFacingStoryProblems(sheet, items);
+      if (problems.length) return stop(problems);
     }
     if (own?.bookWide) exposure?.afterSheet(historyItems(items, shapes));
     sheets.push({ ...s, sheet, items: items.map(item => regionalizeItem(item, wording)), levelName: bank.snapshot.level.name });

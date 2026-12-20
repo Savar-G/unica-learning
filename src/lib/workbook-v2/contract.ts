@@ -108,6 +108,7 @@ export interface PageModel {
   template: string;
   rowFit?: "balanced";
   printSymbols?: true;
+  mathStyle?: "stix";
   fullAdvanceClearance?: true;
   compactReview?: true;
   leftAnchored?: true;

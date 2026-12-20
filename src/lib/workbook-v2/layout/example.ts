@@ -10,7 +10,7 @@ import { onBaseline, questionText } from "./templates";
 import { roleTextWidth } from "./text-width";
 import { DENSE_FRACTION_PANEL_HEIGHT } from "./variants";
 
-interface ExampleQuestion { face: Face; answer: Answer; steps: Step[]; question?: unknown; compactQuestion?: true }
+interface ExampleQuestion { face: Face; answer: Answer; steps: Step[]; question?: unknown; compactQuestion?: true; numberedEquations?: true }
 
 export interface Worked extends ExampleQuestion { second?: ExampleQuestion }
 
@@ -39,6 +39,7 @@ export function workedExample(sheet: SnapshotSheet, side: Side, asked: readonly 
         roleTextWidth(questionLine(face, answer), ROLE.exampleMaths) > box.w - 2 * E.step.left;
       const steps = exampleRow ? row.shape.workedSteps?.(question, row.limits) ?? row.shape.steps(question) : row.shape.steps(question);
       const worked = { face, answer, steps, question,
+        ...(sheet[side].mathStyle === "stix" && face.kind === "fields" && /^[^;]+=[^;]+;/.test(face.prompt) && { numberedEquations: true as const }),
         ...(compactQuestion && { compactQuestion: true as const }) };
       if (box && !questionFits(box, worked, forCompactAuthoring)) continue;
       return worked;
@@ -219,19 +220,21 @@ function wrapExampleText(value: string, width: number): string[] {
   return rows;
 }
 
-function fieldExampleInk(box: Rect, face: FieldsFace, answer: Answer, steps: readonly Step[]): Ink[] | null {
+function fieldExampleInk(box: Rect, face: FieldsFace, answer: Answer, steps: readonly Step[], numberedEquations = false): Ink[] | null {
   const left = box.x + E.step.left;
   const width = box.w - 2 * E.step.left;
   const first = FIELD_EXAMPLE.first;
   const capacity = Math.floor((box.h - first - FIELD_EXAMPLE.bottom) / FIELD_EXAMPLE.pitch) + 1;
-  const prompt = wrapExampleText(face.prompt.replaceAll(";", ", "), width);
+  const prompt = wrapExampleText(numberedEquations
+    ? face.prompt.split(";").map((equation, i) => `(${i + 1}) ${equation}`).join("; ")
+    : face.prompt.replaceAll(";", ", "), width);
   const completeStory = !face.systemGuide && /^(?:Let x (?:be|count)|Let x and y|Let x, y and z)/.test(steps[0]?.text ?? "") &&
     /^(?:There (?:are|were)|The weights|The tens digit|They spend)/.test(steps.at(-1)?.text ?? "");
   const result = wrapExampleText(completeStory ? steps.at(-1)!.text : answer.parts.map(({ value }, i) =>
     `${face.rows[i].label.replace(/=$/, "")} = ${value}`).join(", "), width);
   const working = steps.slice(0, -1).flatMap(step => linesOfStep(step).flatMap(line => wrapExampleText(line, width)));
   if (face.rows.length === 4 && face.systemGuide && working.length >= 2) {
-    const paired = working.slice(-2).join("    ");
+    const paired = working.slice(-2).join(face.systemGuide?.[0]?.[0]?.startsWith("Add all four") ? "; " : "    ");
     if (roleTextWidth(paired, ROLE.exampleStep) <= width) working.splice(-2, 2, paired);
   }
   const room = capacity - prompt.length - result.length;
@@ -277,9 +280,9 @@ function storyExampleInk(box: Rect, face: StoryFace, answer: Answer, steps: read
   ));
 }
 
-function questionFits(box: Rect, { face, answer, steps, compactQuestion }: Worked, forCompactAuthoring: boolean): boolean {
+function questionFits(box: Rect, { face, answer, steps, compactQuestion, numberedEquations }: Worked, forCompactAuthoring: boolean): boolean {
   if (face.kind === "column" && columnInk(box, face, answer, steps) !== null) return true;
-  if (face.kind === "fields") return fieldExampleInk(box, face, answer, steps) !== null;
+  if (face.kind === "fields") return fieldExampleInk(box, face, answer, steps, numberedEquations) !== null;
   if (face.kind === "story") return storyExampleInk(box, face, answer, steps) !== null;
   const role = compactQuestion ? ROLE.exampleStep : ROLE.exampleMaths;
   const fitsHeadline = roleTextWidth(questionLine(face, answer), role) <= box.w - 2 * E.step.left;
@@ -390,7 +393,7 @@ export function exampleInk(box: Rect, worked: Worked | null, caption: string = E
   if (worked.second) return [...ink, ...(pairedExampleInk(box, worked, worked.second) ?? [])];
   const { face, answer, steps } = worked;
   const working = face.kind === "column" ? columnInk(box, face, answer, steps)
-    : face.kind === "fields" ? fieldExampleInk(box, face, answer, steps)
+    : face.kind === "fields" ? fieldExampleInk(box, face, answer, steps, worked.numberedEquations)
     : face.kind === "story" ? storyExampleInk(box, face, answer, steps) : null;
   return [...ink, ...(working ?? lineInk(box, worked))];
 }

@@ -1,3 +1,4 @@
+import { levelEightClearance, levelEightMathStyle } from "./level-eight-style";
 import { COVER_PAGES, MAX_TOTAL_PAGES } from "../assemble/plan-book";
 import type { BookItem, PageModel } from "../contract";
 import type { Rendering } from "../renderer";
@@ -49,6 +50,10 @@ export function checkLayout({ pages, items, drawn, wholeBook }: LayoutCheckInput
   const named = placeNamer(pages);
 
   const printed = printedMathPages(pages);
+  for (const page of printed.filter(page => page.mathStyle === "stix")) {
+    for (const problem of levelEightClearance(page)) tell("fit", pagePlace(page), problem);
+    for (const problem of levelEightMathStyle(page)) tell("page-rule", pagePlace(page), problem);
+  }
   const placed = placeTexts(printed, drawn.texts);
   for (const problem of [...placed.problems, ...checkPositions(pages, drawn.positions)]) tell("fit", named(problem), problem);
   for (const { page, problem } of [...drawnRowProblems(printed, placed), ...inlineAnswerColumnProblems(printed, placed)]) tell("fit", pagePlace(page), problem);

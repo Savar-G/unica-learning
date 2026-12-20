@@ -1,3 +1,6 @@
+import { printedAnswerKey, printedNumericAnswer, printedValue } from "./printed-answer-keys";
+const PHYSICAL_UNIT = /^(?:(?:(?:milli)?lit(?:re|er)|(?:milli|centi|kilo)?met(?:re|er)|(?:kilo)?gram)s?|mL|L|mm|cm|km|m|kg|g)$/i;
+
 const ZERO = BigInt(0), ONE = BigInt(1), TEN = BigInt(10);
 const SUPERSCRIPTS = "⁰¹²³⁴⁵⁶⁷⁸⁹";
 const NUMBER = /(?<![\d.])(?:\d+ \d+\/\d+|\d+\/\d+|\d*\.\d+|\d+)(?![\d.]\d)/g;
@@ -35,7 +38,6 @@ function signAt(text: string, at: number): string {
   return UNARY_SIGN.exec(before)?.[1] ?? /\b[a-z]{2,}\s+([+-])\s*$/i.exec(before)?.[1] ?? "";
 }
 
-const GIVEN_ROOT = /^[+-]?\s*(?:\d+\s*)?(?:sqrt\(\d+\)|√(?:\(\d+\)|\d+))$/i;
 const SCALAR = /^[+-]?(?:\d+ \d+\/\d+|\d+\/\d+|\d*\.\d+|\d+)$/;
 
 function comparable(prompt: string): string {
@@ -144,6 +146,67 @@ function wholeParts(prompt: string): string[] {
   return factors.length >= 2 && !expression.slice(end).trim() ? factors : [];
 }
 
+function embeddedGroups(prompt: string): string[] {
+  const expression = expressionOf(prompt);
+  if (/[a-z]{2,}/i.test(expression) || /[=:;,]/.test(expression)) return [];
+  return [...expression.matchAll(/\((?=[^()]*[a-z])([^()]*[+-][^()]+)\)/gi)].map(group => compact(group[1]));
+}
+
+function sharedEmbeddedGroup(a: string, b: string): string | undefined {
+  return embeddedGroups(a).find(group => embeddedGroups(b).includes(group));
+}
+
+function unmatched(first: readonly (string | null)[], second: readonly (string | null)[]): number {
+  const rest = [...second];
+  let missing = 0;
+  for (const value of first) {
+    const index = rest.indexOf(value);
+    if (index === -1) missing++;
+    else rest.splice(index, 1);
+  }
+  return missing;
+}
+
+function matchesWithExtraOperand(smaller: string, larger: string): boolean {
+  return [...larger.matchAll(/(?=(#(?:[a-z])?[+×÷-]|[+×÷-]#(?:[a-z])?))/g)].some(match =>
+    larger.slice(0, match.index) + larger.slice(match.index + match[1].length) === smaller);
+}
+
+function repeatedParameterChange(a: ReturnType<typeof promptNumbers>, b: ReturnType<typeof promptNumbers>): boolean {
+  if (a.shell !== b.shell || a.givens.length < 3 || a.givens.length !== b.givens.length) return false;
+  const changed = a.givens.flatMap((value, index) => value === b.givens[index] ? [] : [index]);
+  if (changed.length < 2) return false;
+  const positions = [...a.shell.matchAll(/#/g)];
+  const groups = [...a.shell.matchAll(/\([^()]*#[^()]*\)/g)];
+  const groupPlace = (given: number) => {
+    const at = positions[given].index;
+    const group = groups.find(({ index, 0: text }) => index < at && at < index + text.length);
+    if (!group) return undefined;
+    return JSON.stringify([group[0].match(/[a-z]/g)?.sort(), group[0].slice(0, at - group.index).split("#").length]);
+  };
+  const [first] = changed;
+  const place = groupPlace(first);
+  return place !== undefined && changed.every(index => groupPlace(index) === place &&
+    a.givens[index] === a.givens[first] && b.givens[index] === b.givens[first]);
+}
+
+function repeatedSquareParameter(a: string, b: string): boolean {
+  const profile = (value: string) => {
+    const match = /^\((\d*[a-z])([+-]\d+)\)\^2-(\d+)$/.exec(compact(value));
+    if (!match || BigInt(match[2]) ** BigInt(2) !== BigInt(match[3])) return null;
+    return { lead: match[1], offset: match[2] };
+  };
+  const first = profile(a), second = profile(b);
+  return first !== null && second !== null && first.lead === second.lead && first.offset !== second.offset;
+}
+
+function signOnlyChange(a: string, b: string): boolean {
+  const first = compact(a), second = compact(b);
+  if (first.length !== second.length || promptNumbers(a).givens.length < 3) return false;
+  const differences = [...first].flatMap((character, index) => character === second[index] ? [] : [index]);
+  return differences.length === 1 && [first[differences[0]], second[differences[0]]].sort().join("") === "+-";
+}
+
 function sharedPart(a: string, b: string): string | undefined {
   const first = wholeParts(a), second = wholeParts(b);
   return first.find(part => (second.length ? second : [compact(expressionOf(b))]).includes(part))
@@ -177,11 +240,6 @@ function answerValues(answers: readonly string[]): AnswerValue[] {
   });
 }
 
-function printedValue(raw: string): string {
-  const text = unwrap(normalized(raw));
-  return ((SCALAR.test(text) || GIVEN_ROOT.test(text)) && asValue(text)) || compact(text);
-}
-
 function finalOperands(prompt: string): string[] {
   const prose = /^(?:add (.+) (?:and|to) (.+)|subtract (.+) from (.+)|multiply (.+) by (.+)|divide (.+) by (.+))[.?]?$/i.exec(prompt);
   if (prose) return prose.slice(1).filter(Boolean).map(operand => operand.replace(/[.?]$/, ""));
@@ -204,6 +262,9 @@ export interface PrintedPin {
   prompt: string;
   answers: readonly string[];
   inverseByDesign?: boolean;
+  shape?: string;
+  story?: boolean;
+  units?: readonly (string | undefined)[];
 }
 
 function solutionPin(equation: string): PrintedPin {
@@ -224,6 +285,8 @@ function givenRelations(prompt: string, answers: readonly AnswerValue[]): Set<st
     given === value ? [JSON.stringify([shell, place, position])] : [])));
 }
 
+const FLAGGED_MEASUREMENT_DENOMINATORS = new Set([7, 9, 11, 13, 14, 18]);
+
 export function checkPinNumbers(
   pins: readonly PrintedPin[],
   equation: string | undefined,
@@ -232,12 +295,21 @@ export function checkPinNumbers(
   const items = [...(equation ? [solutionPin(equation)] : []), ...pins].map(pin => {
     const prompt = comparable(pin.prompt);
     const answers = answerValues(pin.answers);
-    return { ...pin, text: prompt, numbers: promptNumbers(prompt),
+    const storyText = prompt.replace(/\b[23] sections\b/g, "sections").replace(/\b2-digit\b/g, "digit");
+    const algebra = prompt.match(/[+-]?\d*\s*\([a-z][^()]*\)(?:\^\d+)?/g) ?? [];
+    return { ...pin, text: prompt, numbers: promptNumbers(prompt), storyNumbers: promptNumbers(storyText).givens, storyAlgebra: promptNumbers(algebra.join("+")),
       values: [...answers.map(answer => answer.value), ...pin.answers.map(printedValue)],
       relations: pin.inverseByDesign ? new Set<string>() : givenRelations(prompt, answers) };
   });
 
   for (const [index, item] of items.entries()) {
+    if (item.story) item.answers.forEach((answer, at) => {
+      const unit = item.units?.[at];
+      const value = printedNumericAnswer(answer);
+      if (unit && PHYSICAL_UNIT.test(unit) && value && FLAGGED_MEASUREMENT_DENOMINATORS.has(Number(value.bottom))) {
+        report("story-answer-realism", `${answer} ${unit} uses /${value.bottom}`, item.slot);
+      }
+    });
     const terms = compact(item.text).match(/[+-]?\d*[a-z]/g);
     if (terms?.length === 3 && terms.join("") === compact(item.text)) {
       const cancelled = terms.find((term, i) => {
@@ -260,6 +332,28 @@ export function checkPinNumbers(
       if (part !== undefined || oneChangedGiven(item.numbers, other.numbers)) {
         const reason = part === undefined ? "only one given changes" : `the whole part "${part}" repeats`;
         report("one-number-change", `${reason} between ${other.slot} and ${item.slot}: "${other.prompt}" / "${item.prompt}"`, item.slot);
+      }
+      const detail = `${other.slot} and ${item.slot}: "${other.prompt}" / "${item.prompt}"`;
+      const [smaller, larger] = [item.numbers, other.numbers].sort((a, b) => a.givens.length - b.givens.length);
+      if (!item.story && !other.story && item.shape === other.shape && smaller.givens.length >= 2 &&
+        larger.givens.length - smaller.givens.length === 1 && matchesWithExtraOperand(smaller.shell, larger.shell) &&
+        unmatched(smaller.givens, larger.givens) === 0) {
+        report("extra-operand", detail, item.slot);
+      }
+      if (item.story && other.story && item.storyNumbers.length >= 3 &&
+        item.storyNumbers.length === other.storyNumbers.length &&
+        item.storyNumbers.filter((given, at) => given !== other.storyNumbers[at]).length === 1) {
+        report("story-one-number-change", detail, item.slot);
+      }
+      if (repeatedParameterChange(item.story ? item.storyAlgebra : item.numbers, other.story ? other.storyAlgebra : other.numbers) ||
+        item.shape === "poly.factor-substitution" && other.shape === item.shape && repeatedSquareParameter(item.text, other.text)) {
+        report("repeated-parameter", detail, item.slot);
+      }
+      if (part === undefined && sharedEmbeddedGroup(item.text, other.text)) report("shared-embedded-group", detail, item.slot);
+      if (signOnlyChange(item.text, other.text)) report("sign-only-change", detail, item.slot);
+      const answerKey = printedAnswerKey(item.answers);
+      if (other.slot.toLowerCase() === "solution" && answerKey !== undefined && answerKey === printedAnswerKey(other.answers)) {
+        report("answer-equals-solution", detail, item.slot);
       }
 
       if ([...item.relations].some(relation => other.relations.has(relation))) {
