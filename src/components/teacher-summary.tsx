@@ -25,7 +25,7 @@ export function TeacherSummary({ view, sample = false, rushed = false }: {
   const check = legacy ? null : view.levelFacts.find(f => f.state === "not-passed" && f.bar);
   const caution = rushed || (legacy && view.model.reliability)
     ? "Some answers came very quickly. Check these results against classwork before choosing practice."
-    : !legacy && view.status === "early-sign" ? "The assessment stopped before all topics were checked. Treat this as an early sign." : null;
+    : null;
 
   return (
     <MeetingPrint>

@@ -96,7 +96,8 @@
 }
 .report-v2-card .report-v2-cause[data-evidence="false"] { border-color: var(--report-line); background: #faf9f7; color: var(--report-muted); }
 .report-v2-cause strong { font-weight: 600; }
-.report-v2-cause span { display: block; margin-top: 2px; }
+.report-v2-cause span { display: block; }
+.report-v2-cause span + span { margin-top: 2px; }
 
 :is(.report-v2-screen-topics, .report-v2-catch-up-book) > summary {
   width: fit-content;

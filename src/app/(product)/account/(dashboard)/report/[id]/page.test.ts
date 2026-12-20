@@ -1211,6 +1211,15 @@ describe("a v2 attempt id", () => {
     expect(refused).not.toContain("Try again");
   });
 
+  it.each([false, true])("omits early-stop wording from teacher meeting notes (redesigned: %s)", async (redesigned) => {
+    vi.stubEnv("REPORT_V2_ENABLED", "on");
+    state.testAccount = true;
+    const report = await v2Report("early-sign", { country: "CA", province: "BC" }, "British Columbia", "Sam", false, redesigned);
+    const notes = report.match(/<section class="meeting-sheet"[^>]*>.*?<\/section>/)?.[0];
+    expect(notes).toContain("Teacher meeting notes");
+    expect(notes).not.toMatch(/stopped|ended early|before all topics|only part of this level|treat this as an early sign/i);
+  });
+
   it("offers a retry on the redesigned landing page when checkout status is unavailable", async () => {
     vi.stubEnv("REPORT_V2_ENABLED", "on");
     state.testAccount = true;
