@@ -1,10 +1,11 @@
 import type { AuthoredExample } from "../bank/authored-example";
 import { explicitDayPlanProblem, volumeSchedule } from "../assemble/physical-schedule";
 import { dayLengths, endsLevel, isWholeDay } from "../assemble/plan-book";
-import { PRINT_RULES, tokenText, type BookItem, type Ink, type PageModel, type Rect, type Region, type RegionRole, type Side } from "../contract";
+import { FULL_WIDTH_WIDE_ANSWER, PRINT_RULES, tokenText, type BookItem, type Ink, type PageModel, type Rect, type Region, type RegionRole, type Side } from "../contract";
 import type { SnapshotNote } from "../bank/snapshot";
 import { regionalizeInk, regionalWording, sourceSpellingInk } from "../themes/regional-wording";
 import { carryInk, itemRegions, noteInk } from "../layout/build-pages";
+import { shiftInlineAnswerColumn } from "../layout/expression-places";
 import { bookEquationRails } from "../layout/book-equation";
 import { bookGuidedColumn } from "../layout/book-guided-fraction";
 import { guidedFinalColumn } from "../layout/guided-fraction";
@@ -214,6 +215,7 @@ export function placeProblems(page: PageModel, template: PageTemplate, onPage: r
   const rails = bookEquationRails(used, onPage);
   const finalColumn = guidedFinalColumn(used, onPage);
   const bookColumn = bookGuidedColumn(used, onPage);
+  let inlineShift = 0;
   return [...panelProblems(page, template, method, worked, authoredExample, wording), ...noteProblems(page, laid.note, note), ...carryProblems(page, used, worked), ...onPage.flatMap((item, i) => {
     const problem = (message: string) => [{ slot: `slot-${item.number}`, message: `question ${item.number} ${message}` }];
     const place = places[i];
@@ -228,6 +230,14 @@ export function placeProblems(page: PageModel, template: PageTemplate, onPage: r
       return problem(`cannot be laid out in its place on the template "${template.id}": ${error instanceof Error ? error.message : String(error)}`);
     }
     const printed = page.regions.filter((r) => r.item === item.id && PLACED.has(r.role));
+    if (template.id === FULL_WIDTH_WIDE_ANSWER && page.fullAdvanceClearance) {
+      if (i === 0) {
+        const actual = printed.find(region => region.role === "question");
+        const planned = wanted.find(region => region.role === "question");
+        if (actual && planned) inlineShift = actual.rect.w - planned.rect.w;
+      }
+      wanted = wanted.map(region => shiftInlineAnswerColumn(region, inlineShift));
+    }
     const answerY = printed.find((r) => r.role === "answer")?.rect.y;
     const baseY = wanted.find((r) => r.role === "answer")?.rect.y;
     const dy = page.rowFit && answerY !== undefined && baseY !== undefined ? answerY - baseY : 0;

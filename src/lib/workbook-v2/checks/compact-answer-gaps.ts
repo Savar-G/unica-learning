@@ -1,6 +1,6 @@
-import type { PageModel, Region } from "../contract";
+import { FULL_WIDTH_WIDE_ANSWER, type PageModel, type Region } from "../contract";
 import { LEVEL_SIX_EQUALS_CLEARANCE } from "../layout/worksheet-math-ink";
-import { bottom, EPSILON } from "./rects";
+import { bottom, EPSILON, near } from "./rects";
 import type { PlacedTexts } from "./texts";
 
 export function answerGapProblems({ texts }: PlacedTexts): { page: PageModel; region: Region; gap: number }[] {
@@ -31,5 +31,28 @@ export function answerGapProblems({ texts }: PlacedTexts): { page: PageModel; re
     const edge = Math.max(drawn.end.x, drawn.start.x + drawn.natural.w);
     const gap = answer.rect.x - (outline.kind === "outline" ? outline.width / 2 : 0) - edge;
     return gap < LEVEL_SIX_EQUALS_CLEARANCE - EPSILON ? [{ page, region, gap }] : [];
+  });
+}
+
+export function inlineAnswerColumnProblems(pages: readonly PageModel[], { texts, maths }: PlacedTexts): { page: PageModel; problem: string }[] {
+  return pages.flatMap(page => {
+    if (page.template !== FULL_WIDTH_WIDE_ANSWER || !page.fullAdvanceClearance) return [];
+    const questions = page.regions.filter(region => region.role === "question");
+    const answers = page.regions.filter(region => region.role === "answer");
+    const signs = texts.filter(mark => mark.page === page && mark.region.role === "question" && mark.ink.text === "=");
+    const prompts = [...texts, ...maths].filter(mark => mark.page === page && mark.region.role === "question" && !signs.some(sign => sign === mark));
+    if (!questions.length || questions.length !== signs.length || questions.length !== answers.length ||
+        questions.some(region => !prompts.some(mark => mark.region === region))) {
+      return [{ page, problem: "the inline questions and answer boxes could not all be measured" }];
+    }
+    const column = signs[0].drawn.start.x;
+    const left = questions[0].rect.x;
+    const widest = Math.max(...prompts.map(mark => mark.drawn.end.x));
+    const aligned = questions.every(region => near(region.rect.x, left) &&
+      near(Math.min(...prompts.filter(mark => mark.region === region).map(mark => mark.drawn.start.x)), left));
+    return aligned && signs.every(sign => near(sign.drawn.start.x, column)) &&
+      answers.every(answer => near(answer.rect.x, answers[0].rect.x)) &&
+      column - widest >= -EPSILON && column - widest <= 12 + EPSILON
+      ? [] : [{ page, problem: "the inline questions must start at the left and have one answer column after the widest question" }];
   });
 }

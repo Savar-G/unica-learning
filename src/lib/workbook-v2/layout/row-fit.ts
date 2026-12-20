@@ -12,6 +12,7 @@ import { ROWS_BOTTOM } from "./beside-frame";
 import { isStackedRewriteFront, STACKED_REWRITE_LAST_BOX_BOTTOM } from "./fraction-rewrite-place";
 import { PRINTED_ROLES } from "../type-roles";
 import { WORKSHEET_MATH_GAP } from "./worksheet-math-ink";
+import { shiftInlineAnswerColumn } from "./expression-places";
 
 export const ROW_FIT = {
   headerGap: 8.5,
@@ -275,16 +276,7 @@ async function fitInlineAnswerColumns(renderer: Renderer, pages: readonly PageMo
     if (!signs.length || prompts.length !== signs.length) throw new RenderError(`Page ${page.page}: the inline questions could not be measured.`);
     const widest = Math.max(...prompts.map(({ drawn }) => drawn.start.x + drawn.natural.w));
     const shift = widest + WORKSHEET_MATH_GAP - signs[0].ink.rect.x;
-    const regions = page.regions.map(region => {
-      if (region.role === "answer" || region.role === "reach") {
-        const move = (rect: Rect) => ({ ...rect, x: rect.x + shift });
-        return { ...region, rect: move(region.rect), ink: region.ink.map(mark => ({ ...mark, rect: move(mark.rect) })) };
-      }
-      if (region.role !== "question") return region;
-      return { ...region, rect: { ...region.rect, w: region.rect.w + shift },
-        ink: region.ink.map((mark, i) => ({ ...mark, rect: i === 0
-          ? { ...mark.rect, w: mark.rect.w + shift } : { ...mark.rect, x: mark.rect.x + shift } })) };
-    });
+    const regions = page.regions.map(region => shiftInlineAnswerColumn(region, shift));
     return [page, { ...page, regions }] as const;
   }));
   return pages.map(page => replacements.get(page) ?? page);

@@ -1,4 +1,4 @@
-import { CONTENT_WIDTH, contentLeft, FULL_WIDTH_MATH, FULL_WIDTH_MATH_PROMPT_HEIGHT, FULL_WIDTH_WIDE_ANSWER, PRINT_RULES, faceTokenText, type Face, type Rect, type Side } from "../contract";
+import { CONTENT_WIDTH, contentLeft, FULL_WIDTH_MATH, FULL_WIDTH_MATH_PROMPT_HEIGHT, FULL_WIDTH_WIDE_ANSWER, PRINT_RULES, faceTokenText, type Face, type Rect, type Region, type Side } from "../contract";
 import { roleAdvanceWidth } from "./text-width";
 import { tokenRole } from "../type-roles";
 import { rect } from "../page-geometry";
@@ -90,4 +90,14 @@ export function fullWidthMath(id: typeof FULL_WIDTH_MATH | typeof FULL_WIDTH_WID
     id, faces: ["equation"], holds: expressionHolds(wide ? WIDE_ANSWER_CHARACTERS : FULL_WIDTH_MATH_CHARACTERS),
     sides: { front: side("front"), back: side("back") },
   };
+}
+
+export function shiftInlineAnswerColumn(region: Region, dx: number): Region {
+  const move = (area: Rect) => ({ ...area, x: area.x + dx });
+  if (region.role === "answer" || region.role === "reach") {
+    return { ...region, rect: move(region.rect), ink: region.ink.map(mark => ({ ...mark, rect: move(mark.rect) })) };
+  }
+  if (region.role !== "question") return region;
+  return { ...region, rect: { ...region.rect, w: region.rect.w + dx },
+    ink: region.ink.map((mark, i) => ({ ...mark, rect: i === 0 ? { ...mark.rect, w: mark.rect.w + dx } : move(mark.rect) })) };
 }
