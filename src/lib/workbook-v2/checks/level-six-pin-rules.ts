@@ -2,7 +2,7 @@ import { isWorkedStory, type AuthoredExample } from "../bank/authored-example";
 import type { Answer, BookItem, PageModel, Side } from "../contract";
 import { improperOf, valueOf } from "../shapes/fraction-read";
 import { answerLeaksForShape, fixedProjectionPrompts } from "./fixed-projection-answer-leaks";
-import { PHYSICAL_UNIT } from "./level-six-rules/content";
+import { LEVEL_SIX_NESTED_LCM_SHEET, PHYSICAL_UNIT } from "./level-six-rules/content";
 import { bracketGroups } from "./level-six-rules/exercise-math";
 import { normalizeMath } from "./level-six-rules/numbers";
 import { groupKey } from "./level-six-rules/variety";
@@ -11,6 +11,12 @@ import { groupKey } from "./level-six-rules/variety";
 export const LEVEL_SIX_ONE_NUMBER_CHANGE_ALLOW_LIST: readonly string[] = [
   "l6-t04-s02/front", "l6-t04-s02/back", "l6-t04-s03/front", "l6-t04-s03/back",
 ];
+
+// External (Level 6 ladder p61–62, R2/R3): A divisor chain's LCM is its largest operand, and R2/R3 force practice to share the Solution's largest operand of 36.
+export const LEVEL_SIX_ANSWER_EQUALS_SOLUTION_ALLOW_LIST = [
+  { sheetId: LEVEL_SIX_NESTED_LCM_SHEET, page: 61, side: "front" },
+  { sheetId: LEVEL_SIX_NESTED_LCM_SHEET, page: 62, side: "back" },
+] as const;
 
 interface PrintedRow {
   page: number;
@@ -134,6 +140,8 @@ export function levelSixPinFindings(
     return worked ? [solutionRow(page, worked.example, worked.shape)] : [];
   });
   for (const row of rows) {
+    if (LEVEL_SIX_ANSWER_EQUALS_SOLUTION_ALLOW_LIST.some(({ sheetId, page, side }) =>
+      row.sheetId === sheetId && row.page === page && row.side === side)) continue;
     const key = numericAnswerKey(row.answers);
     if (key === undefined) continue;
     const solution = solutions.find(example => example.sheetId === row.sheetId && numericAnswerKey(example.answers) === key);
