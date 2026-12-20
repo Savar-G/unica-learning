@@ -609,6 +609,31 @@ describe("a retry of a reserved book", () => {
   });
 });
 
+describe("optional practice after the required sheets", () => {
+  it.each([true, false])("uses only an eligible sheet and keeps normal order on a failed read (available = %s)", async available => {
+    const order = FULL_BOOK_SNAPSHOT.topics.flatMap(t => t.sheets);
+    const completed = order.slice(0, -5);
+    unscannedBook1();
+    w.results.tables.sheets.set(CHILD, completed.map((sheetId, i) => ({
+      workbookId: BOOK_1, sheetId, attempt: 1, frontPage: i * 2 + 1, backPage: i * 2 + 2, reason: "new",
+    })));
+    w.results.tables.results.set(CHILD, completed.map(sheetId => ({
+      workbookId: BOOK_1, sheetId, attempt: 1, itemsTotal: 2, itemsScored: 2, mistakes: 0, printedRevision: "r1", marksVersion: 1, result: "mastered",
+    })));
+    const d = setup({ policy: SHORT });
+    const practiceDue = vi.fn(async () => {
+      if (!available) throw new Error("offline");
+      return ["not-in-the-bank", order.at(-1)!, completed[0]];
+    });
+    d.source.practiceDue = practiceDue;
+    ok(await makeBook(d, CHILD));
+    expect(practiceDue).toHaveBeenCalledWith(CHILD, PARENT, FULL_BOOK_SNAPSHOT.id);
+    const printed = w.store.tables.books[0].payload.sheets;
+    expect(printed.map(s => s.sheetId)).toEqual([...order.slice(-5), available ? completed[0] : completed.at(-1)]);
+    expect(printed.at(-1)).toMatchObject({ reason: "practice", attempt: 2 });
+  });
+});
+
 describe("the team notice", () => {
   it("notes the book once when under half of the last book was scanned, and a retry writes nothing new", async () => {
     const repeated = unscannedBook1();

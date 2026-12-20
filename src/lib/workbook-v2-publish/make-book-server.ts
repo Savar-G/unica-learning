@@ -1,4 +1,5 @@
 import "server-only";
+import { memoryAvailable } from "@/lib/maya-memory-settings";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database";
 import { savedChoiceFor } from "@/lib/child-pace";
@@ -87,6 +88,12 @@ export function nextBookSource(db: SupabaseClient<Database>): NextBookSource {
         pagesRequest: oneOf<PagesRequest>(PAGES_REQUESTS, row.pages_request, "pages request"),
       }));
     },
+    ...(memoryAvailable(process.env.MAYA_MEMORY) ? {
+      async practiceDue(childId: string, parentId: string, snapshot: string) {
+        const { dueMayaReviews } = await import("../maya-memory-server");
+        return (await dueMayaReviews(db, parentId, childId)).flatMap(r => "sheet" in r && r.snapshot === snapshot ? [r.sheet] : []);
+      },
+    } : {}),
     async interests(childId, parentId) {
       const { data, error } = await db.from("children").select("interests").eq("id", childId).eq("parent_id", parentId).maybeSingle();
       if (error) throw new Error("next v2 book: interests read");

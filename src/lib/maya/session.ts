@@ -1,3 +1,4 @@
+import { observe, type Teaching as TeachingMemory } from "@/lib/maya-observation";
 import { MAX_COMMANDS, PLACE_NAMES, type Batch, type Command, type Place, type Target } from "@/lib/board";
 import { FRACTION_STRIP_LIMITS } from "@/lib/board/model-fraction-strip";
 import { asksIdentity, mayAskIdentity } from "./identity";
@@ -221,6 +222,7 @@ interface Ladder {
 }
 
 export interface Session {
+  teaching?: TeachingMemory;
   confirmWorkbook?: boolean;
   version: 4;
   callId: string;
@@ -303,6 +305,7 @@ export interface Session {
 }
 
 export function createSession(input: {
+  teaching?: TeachingMemory;
   confirmWorkbook?: boolean;
   callId: string;
   channel?: "chat";
@@ -322,6 +325,7 @@ export function createSession(input: {
   return {
     version: 4,
     callId: input.callId,
+    ...(input.teaching ? { teaching: structuredClone(input.teaching) } : {}),
     ...(input.channel ? { channel: input.channel } : {}),
     ...(input.confirmWorkbook ? { confirmWorkbook: true } : {}),
     variety: newVariety({ random: input.random ?? hashOf(input.callId), history: input.history, name: input.childName }),
@@ -1031,7 +1035,10 @@ export function step(session: Session, event: SessionEvent): StepResult {
   } else if (s.turn && !s.scopeDue && priority.shorter && !s.replies?.length && !s.tutor) s.replies = ["shorter.prompt"];
   const said = isObject(raw) && isObject(raw.reading) ? raw.reading : {};
   const helpOnly = !!s.tutor && (said.help === "more" || said.help === "show") && (said.answers === undefined || (Array.isArray(said.answers) && said.answers.length === 0));
-  if (priority.unclear && s.turn && s.solved === null && !helpOnly) s.turn.uncertain = true;
+  if (priority.unclear && s.turn && s.solved === null && !helpOnly) {
+    s.turn.uncertain = true;
+    if (s.teaching && s.teaching.turns.at(-1)?.turn === s.turns.filter(t => t.speaker === "child").length) s.teaching.turns.pop();
+  }
   if (priority.start === "no_start" && (isTeaching(s.state) ? s.state : s.resume) === "ASSESS" && s.done.length === 0) s.noStart = true;
 
   if (s.startedAt !== null && event.type !== "technical") {
@@ -1108,6 +1115,9 @@ export function step(session: Session, event: SessionEvent): StepResult {
       }
       if (s.state === "OPEN" && s.opened) s.state = "ASSESS";
       rememberChildFirst(s);
+      if (s.teaching && s.package && !s.turn.uncertain) {
+        observe(s, heardAnswers(s)[0], childAnswerOf(s, text => text)?.verdict);
+      }
       s.expect = "maya";
       s.silence = "none";
       const askedLast = /\?\s*$/.test(lastSaid(s)) && /^(?:okay|ok|ok so|so|well|alright|sure|yes|yeah)[.!]*$/i.test(event.text.trim());

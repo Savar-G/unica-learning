@@ -1,4 +1,5 @@
 import "server-only";
+import { memoryAvailable } from "@/lib/maya-memory-settings";
 import { monitorProduct } from "@/lib/product-monitoring";
 import { randomInt, randomUUID } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -26,6 +27,7 @@ import { wordingHistoryStore } from "@/lib/maya-wording-history-store";
 import { chargeOf, type SpendLedger } from "@/lib/maya-spend";
 import { profileAi } from "@/lib/maya-spend-ai";
 import { mayaCallSpend, mayaSpendLedger, meteredClient, preparedClient } from "@/lib/maya-spend-server";
+import { teachingReader } from "@/lib/maya-memory-server";
 import { workbookStore } from "@/lib/workbook-store";
 
 type Env = Readonly<Record<string, string | undefined>>;
@@ -86,6 +88,7 @@ export function callSeams(db: SupabaseClient<Database>, options: { env?: Env; or
   const meter = (call: SpendCall | undefined, how?: CallModelOptions) => (call ? { ledger, call, newId: () => randomUUID(), ...how } : undefined);
   return {
     tutorFamilies: env.MAYA_TUTOR_FAMILIES === "on",
+    ...(memoryAvailable(env.MAYA_MEMORY) ? { teaching: teachingReader(db, memoryAvailable(env.MAYA_MEMORY_VOICE)) } : {}),
     streamChat: mayaChatStreamEnabled(env.MAYA_CHAT_STREAMING_ENABLED, Date.now()),
     alerts: callAlerts({ ledger: mayaAlertLedger(db), to: env.SIGNUP_NOTIFY_EMAIL || null, origin: options.origin ?? siteOrigin(env), transport: options.transport }),
     store: mayaCallStore(db),

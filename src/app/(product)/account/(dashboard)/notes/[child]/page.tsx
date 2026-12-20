@@ -1,5 +1,9 @@
+import { memoryAvailable } from "@/lib/maya-memory-settings";
 import Link from "next/link";
 import { SupportPage } from "@/components/support-page";
+import { ParentMayaMemory } from "@/components/parent-maya-memory";
+import { parentMemory } from "@/lib/maya-memory-server";
+import { adminClient } from "@/lib/supabase-auth";
 import { NoteCard } from "@/components/parent-maya-notes";
 import { MayaChatRow } from "@/components/parent-home-rows";
 import { mayaWeek, parentNotesFamily } from "@/lib/parent-maya-notes-server";
@@ -11,15 +15,18 @@ export const metadata = pageMetadata({ path: "/account/notes", title: "Notes fro
 export default async function ParentNotes({ params, searchParams }: PageProps<"/account/notes/[child]">) {
   const { child: childId } = await params;
   const { db, parent, child, zone, mayaTab } = await parentNotesFamily(childId);
-  const [{ notes, older, newer }, week] = await Promise.all([
+  const showMemory = memoryAvailable(process.env.MAYA_MEMORY) && child.grade >= 3;
+  const [{ notes, older, newer }, week, memory] = await Promise.all([
     listParentMayaNotes(db, parent, child.id, (await searchParams).cursor),
     mayaTab ? mayaWeek(db, parent, zone, child) : null,
+    showMemory ? parentMemory(adminClient(), parent, child.id, zone) : null,
   ]);
   const pageLink = (cursor: string) => cursor === "start" ? notesPath(child.id) : `${notesPath(child.id)}?cursor=${cursor}`;
   return <SupportPage label={mayaTab ? "Maya" : "Notes from Maya"} title={child.first_name}>
     {mayaTab
       ? week?.chat && <div className="maya-tab-week"><MayaChatRow name={child.first_name} chat={week.chat} /></div>
       : <Link className="maya-notes-back" href="/account">← Back to your account</Link>}
+    {showMemory && <ParentMayaMemory key={child.id} child={child.id} name={child.first_name} initial={memory} />}
     {mayaTab && <h2 className="maya-tab-notes">Notes from Maya</h2>}
     {notes.length ? <ul className="maya-notes-list">{notes.map((note) => <li key={note.call_id}>
       <NoteCard note={note} name={child.first_name} zone={zone} />
