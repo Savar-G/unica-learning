@@ -1,9 +1,9 @@
 import { readdirSync } from "node:fs";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { registeredAnswerKind, ANSWER_RULES, matchAnswer } from "../answer-kinds";
+import { registeredAnswerKind, registeredAnswerProfile, ANSWER_RULES, matchAnswer } from "../answer-kinds";
 import { buildBook, PART_OF_BOOK } from "../build/build-book";
-import { ANSWER_KINDS, FACE_KINDS, faceTokenText, REGION_ROLES } from "../contract";
+import { ANSWER_KINDS, FACE_KINDS, PROOF_SHAPE, faceTokenText, REGION_ROLES } from "../contract";
 import divisionSnapshot from "../fixtures/snapshot-division.json";
 import factsSnapshot from "../fixtures/snapshot-facts.json";
 import placesSnapshot from "../fixtures/snapshot-place-value.json";
@@ -48,7 +48,7 @@ describe("registered shapes", () => {
     expect(SHAPE_REGISTRATIONS.map((r) => r.id).sort()).toEqual([...SHAPES.keys()].sort());
   });
 
-  it("ask for a written answer: no face, answer kind or rectangle is a choice to tick, circle or call true", () => {
+  it("ask for written answers and reserve reason choices for the area proof", () => {
     expect([FACE_KINDS, ANSWER_KINDS]).toEqual([["column", "equation", "sequence", "bracket", "fields", "figure", "story"], ["whole-number", "digit", "quantity", "fraction", "improper-fraction", "decimal", "place-name", "signed-number", "simplified-expression", "solution-pair", "solution-kind", "quadratic-solutions", "complex-number", "linear-inequality", "radical", "simplest-radical", "square-and-roots"]]);
     expect(REGION_ROLES.filter((role) => !["heading", "instruction", "footer", "qr", "scan-mark", "slot", "label", "question", "capture"].includes(role))).toEqual(["answer", "reach", "work", "graph", "example", "note", "carry"]);
     for (const { id, cases } of SHAPE_REGISTRATIONS) {
@@ -58,7 +58,11 @@ describe("registered shapes", () => {
         const { question, answer } = shape.worstCase(limits);
         const face = shape.face(question);
         expect(FACE_KINDS).toContain(face.kind);
-        expect(answer.parts.every((part) => registeredAnswerKind(part.kind) && ANSWER_RULES[part.kind].isValue(part.value) && ANSWER_RULES[part.kind].region === "box")).toBe(true);
+        for (const part of answer.parts) {
+          const known = id === PROOF_SHAPE ? registeredAnswerProfile(part.kind) : registeredAnswerKind(part.kind);
+          expect(known && ANSWER_RULES[part.kind].isValue(part.value)).toBe(true);
+          expect(ANSWER_RULES[part.kind].region).toBe(id === PROOF_SHAPE && part.kind === "proof-reason" ? "choice" : "box");
+        }
       }
     }
   });

@@ -1,3 +1,4 @@
+import { areaProof } from "./area-proof";
 import { fractionInverseEquation } from "./fraction-inverse-equation";
 import { decimalStack } from "./decimal-stack";
 import { polynomialForms } from "./polynomial-forms";
@@ -228,6 +229,7 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   solidDistance,
   solidRadicalDistance,
   rightTriangle,
+  areaProof,
   specialTriangle,
   triangleDistance,
   quadraticFormula,

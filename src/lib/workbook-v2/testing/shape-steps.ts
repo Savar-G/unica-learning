@@ -63,6 +63,8 @@ function workingProblem({ steps, answer, rows, kind, working }: WorkedQuestion, 
   const decimalStack = kind === "column" && working === "fractions" && answer.parts[0]?.kind === "decimal";
   if (kind === "column" && working !== "columns" && working !== "algebra-columns" && !decimalStack) return "a column stack must be worked in columns";
   if (kind === "bracket" && working === "columns") return "a bracket is not worked in columns";
+  if (working === "area-proof") return steps.length === 2 && steps.every(step => step.marks.length === 0)
+    ? null : "show the area comparison and the completed answers";
   if (working === "log-domain") {
     const shift = /\(x - ([1-9])\)=□$/.exec(rows[0])?.[1];
     return shift && steps.length === 2 && steps.every(step => step.marks.length === 0)
@@ -215,7 +217,7 @@ export function stepProblems(question: WorkedQuestion): StepProblem[] {
     const problem = /[a-z]/.test(text) ? identityStepProblem(text) : fractionStepProblem(text, true);
     if (problem) tell("steps-true", `the step "${text}" must be a true equality`);
   }
-  const read = exact || directedAlgebra || question.working === "story-system" || question.working === "system-elimination" || surdWorking || question.working === "collect-terms" || question.working === "rationalize" || question.working === "place-name" || question.working === "common-base" || question.working === "log-domain" || question.working === "log-power" ? [] : before.map(({ text }) => parseStep(text));
+  const read = exact || question.working === "area-proof" || directedAlgebra || question.working === "story-system" || question.working === "system-elimination" || surdWorking || question.working === "collect-terms" || question.working === "rationalize" || question.working === "place-name" || question.working === "common-base" || question.working === "log-domain" || question.working === "log-power" ? [] : before.map(({ text }) => parseStep(text));
   if (exact) {
     for (const { text } of before) {
       const equation = substitutesSolution ? text.replace(/(\d+)?x/g, (_, coefficient?: string) =>

@@ -17,6 +17,7 @@ export const LEVEL_9_PART_KINDS = [
   "exact-range", "line-equation", "ordered-coordinates", "whole-number-set",
 ] as const;
 export type AnswerPartKind = AnswerKind | (typeof LEVEL_9_PART_KINDS)[number];
+export const AREA_PROOF_TEMPLATE = "mixed-area-proof-1x2";
 export const PROOF_SHAPE = "geometry.area-proof";
 export const ORDERED_ROOTS_SHAPE = "root.order-mixed";
 export type AnswerProfile = AnswerPartKind | "proof-steps" | "ordered-roots";

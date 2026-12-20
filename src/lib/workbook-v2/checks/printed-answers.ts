@@ -61,8 +61,9 @@ function proofRows(regions: readonly Region[], answer: Answer): string[] {
     labels.sort((a, b) => sameRow(a, b) ? a.rect.x - b.rect.x : a.rect.y - b.rect.y);
     if (labels.length !== part.options?.length || boxes.length !== labels.length || contained.length !== labels.length * 2 ||
       labels.some((label, index) => label.text !== part.options?.[index].label)) return [];
-    const paired = labels.map(label => boxes.filter(box => sameRow(box, label) && isBefore(box.rect, label.rect)));
-    if (paired.some((matches, index) => !matches.some(box => index === 0 || isBefore(labels[index - 1].rect, box.rect)))) return [];
+    const paired = labels.map((label, index) => boxes.filter(box => sameRow(box, label) &&
+      isBefore(box.rect, label.rect) && (index === 0 || isBefore(labels[index - 1].rect, box.rect))));
+    if (paired.some(matches => matches.length !== 1) || new Set(paired.flat()).size !== boxes.length) return [];
     for (const mark of contained) ink.delete(mark);
     ink.add({ kind: "text", rect, role: labels[0].role, text: JSON.stringify(labels.map(label => label.text)), align: "left" });
   }
@@ -72,7 +73,8 @@ function proofRows(regions: readonly Region[], answer: Answer): string[] {
     ? { ...mark, kind: "text", text: mark.tokens.map(tokenText).join(" "), align: "left" } : mark), blanks);
 }
 
-export function questionRows(regions: readonly Region[], face: Face, template?: string): string[] {
+export function questionRows(regions: readonly Region[], face: Face, template?: string, answer?: Answer): string[] {
+  if (answer?.parts.some(part => part.kind === "proof-reason")) return proofRows(regions, answer);
   const question = regions.find((r) => r.role === "question");
   if (!question) return [];
   const { rect, ink } = question;

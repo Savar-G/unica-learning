@@ -1,6 +1,6 @@
 import { systemPlaces, systemTemplate } from "./system-working";
 import { storyPairPlaces, storyPairTemplate } from "./story-pair-working";
-import { WORKING_MIXED, isStoryPairTemplate, isSystemTemplate, WORKED_SYSTEMS, SYSTEM_REVIEW, SYSTEM_EXAMPLE, isWorkedLinearEquation, isWorkedPolynomial, ALGEBRA_BRACKETS_TEMPLATE, FACTORING_GUIDE_EXAMPLE, FACTORING_GUIDE_TEMPLATE, LINEAR_EQUATION_EXAMPLE, POLYNOMIAL_EXAMPLE, PRACTICE_FACTS, CONTENT_WIDTH, contentLeft, EXAMPLE_WORKING_MATH, EXAMPLE_WORKING_STORIES, FULL_WIDTH_MATH, FULL_WIDTH_WIDE_ANSWER, isFullWidthMath, isWorkingMath, PRINT_RULES, WORKED_POLYNOMIALS, type Face, type Rect, type Side } from "../contract";
+import { AREA_PROOF_TEMPLATE, WORKING_MIXED, isStoryPairTemplate, isSystemTemplate, WORKED_SYSTEMS, SYSTEM_REVIEW, SYSTEM_EXAMPLE, isWorkedLinearEquation, isWorkedPolynomial, ALGEBRA_BRACKETS_TEMPLATE, FACTORING_GUIDE_EXAMPLE, FACTORING_GUIDE_TEMPLATE, LINEAR_EQUATION_EXAMPLE, POLYNOMIAL_EXAMPLE, PRACTICE_FACTS, CONTENT_WIDTH, contentLeft, EXAMPLE_WORKING_MATH, EXAMPLE_WORKING_STORIES, FULL_WIDTH_MATH, FULL_WIDTH_WIDE_ANSWER, isFullWidthMath, isWorkingMath, PRINT_RULES, WORKED_POLYNOMIALS, type Face, type Rect, type Side } from "../contract";
 import { PRINTED_ROLES, TYPE_ROLES } from "../type-roles";
 import { GEOMETRY_PRACTICE, GRID_EXTRA_FIELDS_PRACTICE, GRID_FIELDS_PRACTICE, GRID_PRACTICE, NUMBER_LINE_PRACTICE } from "./practice-ink";
 import { GRAPH_SHAPES, LINE_GRAPH_TEMPLATE } from "../line-graph";
@@ -528,6 +528,15 @@ const practiceGrids = practiceTemplate(GRID_PRACTICE, "grid", 202, 3);
 const practiceGraphFields = gridFieldsTemplate(GRID_FIELDS_PRACTICE, 2, 2);
 const practiceExtraFields = gridFieldsTemplate(GRID_EXTRA_FIELDS_PRACTICE, 3, 1);
 const practiceGeometry = practiceTemplate(GEOMETRY_PRACTICE, "geometry", 202, 3);
+const areaProofTemplate: PageTemplate<TokenPlace> = {
+  id: AREA_PROOF_TEMPLATE, faces: ["fields", "equation"],
+  holds: { ...expressionHolds(16), "characters in a number": 68 },
+  sides: bothSides(2, (side, i) => {
+    const y = LINE.top + 280 * i;
+    const base = expressionPlace(rect(liveLeft(side), y, LIVE, LINE.pitch), 16);
+    return { ...base, slot: { ...base.slot, h: 280 } };
+  }),
+};
 const ALL: readonly PageTemplate[] = [
   ...WITH_EXAMPLES, guidedFractions,
   practiceGrids, withExample(practiceGrids, "example-" + GRID_PRACTICE),
@@ -535,6 +544,7 @@ const ALL: readonly PageTemplate[] = [
   practiceTemplate(NUMBER_LINE_PRACTICE, "number-line", 120, 5),
   practiceGeometry, withExample(practiceGeometry, "example-" + GEOMETRY_PRACTICE),
   storiesTemplate(WIDE_ANSWER_STORY_TEMPLATE),
+  areaProofTemplate,
   ...LEVEL_3_LAYOUTS.map((id) => openVariant(WITH_EXAMPLES.find((t) => t.id === id) ?? baseTemplate(id))),
 ];
 export const TEMPLATES: ReadonlyMap<string, PageTemplate> = new Map(ALL.map((t) => [t.id, deepFrozen(t)]));

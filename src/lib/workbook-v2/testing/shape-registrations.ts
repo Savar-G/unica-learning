@@ -1,3 +1,4 @@
+import { areaProofRegistration } from "./registrations/geometry-area-proof";
 import { fractionInverseEquationFacts } from "./registrations/eq-fraction-inverse";
 import { fracRewriteThreeRegistration } from "./registrations/frac-rewrite-three";
 import { decimalStackRegistration } from "./registrations/decimal-stack";
@@ -336,4 +337,5 @@ export const SHAPE_REGISTRATIONS: readonly ShapeRegistration[] = [
   fractionInverseEquationFacts,
   fracRewriteThreeRegistration,
   decimalStackRegistration,
+  areaProofRegistration,
 ];

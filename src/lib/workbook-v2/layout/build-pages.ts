@@ -1,10 +1,11 @@
+import { proofDrawing } from "./area-proof";
 import { storyPairTokens } from "./story-pair-working";
 import { systemDrawing } from "./system-working";
 import { fixedMathWidth, worksheetMathText } from "./worksheet-math-ink";
 import { MIXED_DIVISION_TEMPLATE, isMixedBookDivision } from "../contract";
 import { placeRewrite, type RewritePlace } from "./fraction-rewrite-place";
 import type { PairStack, SnapshotSheet } from "../bank/snapshot";
-import { BRACKET_SIGN, PAPER, partRegionName, PRINT_RULES, TIME_FIELD, timeLogCapture, wordToken, type BookItem, type Capture, type FaceToken, type Ink, type PageModel, type Rect, type Region, type RegionRole, type Side } from "../contract";
+import { AREA_PROOF_TEMPLATE, PROOF_SHAPE, BRACKET_SIGN, PAPER, partRegionName, PRINT_RULES, TIME_FIELD, timeLogCapture, wordToken, type BookItem, type Capture, type FaceToken, type Ink, type PageModel, type Rect, type Region, type RegionRole, type Side } from "../contract";
 import { PRINTED_ROLES as ROLE, STACK_DIGIT_PITCH, TYPE_ROLES, tokenRole, type TypeRoleName } from "../type-roles";
 import { ownCopy } from "./copies";
 import { bookEquationOf, bookEquationRails, bookLinePlace } from "./book-equation";
@@ -213,6 +214,17 @@ export function itemRegions(basePlace: ItemPlace, item: LaidOut, at: (name: stri
   const { number } = item;
   const place = placeForFace(basePlace, item.face);
   const make: MakeRegion = Object.assign((role: RegionRole, rect: Rect, ink: Ink[] = [], part: string | null = null): Region => ({ id: at(partRegionName(role, number, part)), role, rect, item: item.id, part, ink }), { boxed });
+  if (item.face.kind === "fields" && item.answer.parts.some(part => part.kind === "proof-reason")) {
+    const proof = proofDrawing(place.slot, item.face, item.answer);
+    if (!proof) throw new Error("the area proof does not fit");
+    return [
+      make("slot", place.slot), make("label", proof.label, [text(proof.label, labelText(number), ROLE.number, "left")]),
+      make("question", proof.question, proof.ink),
+      ...proof.parts.flatMap(({ name, choice, area }) => choice
+        ? [make("answer", area.answer, [], name), make("reach", area.reach, [], name)]
+        : areaRegions(make, area, name)),
+    ];
+  }
   if ("linearWork" in place && place.linearWork) {
     const line = placeLinearWork(place, item);
     if (!line) throw new Error("the worked linear equation does not fit");
@@ -355,6 +367,9 @@ function buildPage({ sheet, levelName, attempt, qr, items, startsDay = false, pr
   const squares = qrSquares(frame.qr, qr[side]);
   if (typeof squares === "string") return fail("qr", squares);
   const onSide = items.filter((item) => item.side === side);
+  if (template.id === AREA_PROOF_TEMPLATE && !onSide.some(item => item.shape === PROOF_SHAPE)) {
+    return fail("page", "the mixed proof side needs an area proof");
+  }
   if (onSide.length > fullPlaces.length) return fail("page", `${onSide.length} questions do not fit the template "${template.id}", which has ${fullPlaces.length} places`);
   if (onSide.length > 0 && isMixedBookDivision(template.id) && (rowFit !== "balanced" || onSide.length !== fullPlaces.length || (mixedBack && side !== "back"))) {
     return fail("page", "mixed division needs all assigned places and a balanced side");
@@ -363,6 +378,9 @@ function buildPage({ sheet, levelName, attempt, qr, items, startsDay = false, pr
   if (typeof laid.note === "string") return fail("note", laid.note);
   const { places } = laid;
   for (const [i, { number, face, answer, shape, question }] of onSide.entries()) {
+    if (template.id === AREA_PROOF_TEMPLATE && face.kind === "fields" && shape !== PROOF_SHAPE) {
+      return fail(`slot-${number}`, "the proof place requires an area proof");
+    }
     const problem = placeProblem(template, places[i], face, answer, number);
     if (problem) return fail(`slot-${number}`, `question ${number} ${problem}`);
     if ("graph" in places[i] && !lineGraphOf(shape, question)) return fail(`slot-${number}`, `question ${number} has no supported line drawing`);

@@ -2,7 +2,7 @@ import { EXPRESSION_GRID } from "../layout/expression-places";
 import { practiceInk, practiceKind } from "../layout/practice-ink";
 import { triangleAnswerFromDiagram } from "../shapes/triangle-lengths";
 import { solidAnswerFromDiagram, solidDistance, solidRadicalDistance } from "../shapes/solid-distance";
-import { WORKING_MIXED, isStoryPairTemplate, isSystemTemplate, isWorkedLinearEquation, isWorkedPolynomial, EXAMPLE_WORKING_STORIES, isWorkingMath, FULL_WIDTH_WIDE_ANSWER, isFullWidthMath, FULL_WIDTH_MATH_PROMPT_HEIGHT, MIXED_DIVISION_TEMPLATE, isMixedBookDivision, pairedDivisionTemplate } from "../contract";
+import { AREA_PROOF_TEMPLATE, PROOF_SHAPE, WORKING_MIXED, isStoryPairTemplate, isSystemTemplate, isWorkedLinearEquation, isWorkedPolynomial, EXAMPLE_WORKING_STORIES, isWorkingMath, FULL_WIDTH_WIDE_ANSWER, isFullWidthMath, FULL_WIDTH_MATH_PROMPT_HEIGHT, MIXED_DIVISION_TEMPLATE, isMixedBookDivision, pairedDivisionTemplate } from "../contract";
 import { compactCaption } from "../layout/example";
 import { exampleBox } from "../layout/variants";
 import { CONTENT_WIDTH, DIVISION_REVIEW, contentLeft, isExampleTemplate, isBookMathLine, isPracticeFacts, labelInset, isPrintable, MIXED_REWRITE_TEMPLATE, PAPER, ROUND_CORNERS, partRegionName, PRINT_RULES, SCAN_QR_QUIET_MODULES, templateFamily, tokenText, wordToken, type BookItem, type FlowToken, type Ink, type PageModel, type Rect, type Region, type RegionRole } from "../contract";
@@ -169,6 +169,12 @@ function checkOverlaps(page: PageModel, inLine: ReadonlySet<string | null>, stor
       if (page.rowFit && ((a.role === "instruction" && b.item !== null) || (b.role === "instruction" && a.item !== null))) continue;
       const sameItem = a.item !== null && a.item === b.item;
       if (sameItem && (a.role === "slot" || b.role === "slot")) continue;
+      if (sameItem && page.template === AREA_PROOF_TEMPLATE) {
+        const question = a.role === "question" ? a : b.role === "question" ? b : null;
+        const part = question === a ? b : a;
+        if (question && (part.role === "answer" || part.role === "reach") &&
+            part.part === "blank-2" && inside(part.rect, question.rect)) continue;
+      }
       const withWork = stories.has(a.item) || isWorkingMath(page.template) || page.template === WORKING_MIXED;
       if (sameItem && inLine.has(a.item) && (isInLine(a, b, withWork, withLabel) || isInLine(b, a, withWork, withLabel))) continue;
       const reach = a.role === "reach" ? a : b.role === "reach" ? b : null;
@@ -341,6 +347,10 @@ function checkItem(page: PageModel, item: BookItem, tell: Tell, finalColumn?: nu
   }
   if ((isWorkedLinearEquation(page.template) || isWorkedPolynomial(page.template)) && item.face.kind === "equation" && question) {
     workedEquationPrint(page, item, question, label, parts.get("work"), checkParts(page, item, question, tell), tell);
+    return;
+  }
+  if (page.template === AREA_PROOF_TEMPLATE && item.shape === PROOF_SHAPE) {
+    checkParts(page, item, question, tell);
     return;
   }
   if (!isSystemTemplate(page.template) && question && !bookGuided && !isStoryPairTemplate(page.template)) {
