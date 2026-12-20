@@ -1,3 +1,5 @@
+import { lineReadEquationFacts } from "./registrations/line-read-equation";
+import { lineReadFeaturesFacts } from "./registrations/line-read-features";
 import { expandRadicalBinomialFacts } from "./registrations/root-expand-binomial";
 import { distributeSurdFacts } from "./registrations/root-distribute-surd";
 import { productStepsFacts } from "./registrations/root-product-steps";
@@ -5,6 +7,7 @@ import { chainedRangeFacts } from "./registrations/inequality-chained-range";
 import { squareAndRootsFacts } from "./registrations/root-square-and-roots";
 import { fullLineEquationFacts } from "./registrations/line-full-equation";
 import { parabolaCrossingsFacts } from "./registrations/parabola-crossings";
+import { rootBoundsFacts } from "./registrations/root-bounds";
 import { orderRootsFacts } from "./registrations/root-order-mixed";
 import { wholeNumberRangeFacts } from "./registrations/inequality-whole-number-range";
 import { areaProofRegistration } from "./registrations/geometry-area-proof";
@@ -353,6 +356,9 @@ export const SHAPE_REGISTRATIONS: readonly ShapeRegistration[] = [
   fullLineEquationFacts,
   parabolaCrossingsFacts,
   orderRootsFacts,
+  rootBoundsFacts,
+  lineReadEquationFacts,
+  lineReadFeaturesFacts,
   expandRadicalBinomialFacts,
   distributeSurdFacts,
   productStepsFacts,

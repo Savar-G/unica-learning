@@ -88,6 +88,9 @@ export function placeProblem(template: PageTemplate, base: ItemPlace, face: Face
       return text && "text" in token && roleTextWidth(token.text, tokenRole(token.text)) > text.w;
     })) return "does not fit the expression space beside the answer box";
   }
+  if (face.kind === "fields" && face.lineReading && (!("practice" in place) || place.practice?.kind !== "grid")) {
+    return "needs the printed line grid";
+  }
   if ("fields" in place && face.kind === "fields") {
     const { prompt } = place;
     if (face.mathPrompt && fieldMathPrompt(prompt, face.mathPrompt).some(({ rect }) => rect.x + rect.w > prompt.x + prompt.w)) {

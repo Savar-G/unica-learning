@@ -57,6 +57,7 @@ export interface FieldsFace {
   kind: "fields"; prompt: string; rows: { label: string; blank: string }[];
   systemGuide?: readonly (readonly string[])[];
   mathPrompt?: FlowToken[];
+  lineReading?: readonly [readonly [number, number], readonly [number, number]];
 }
 export interface BarModelFigure { kind: "bar-model"; parts: string[]; totalLabel: string }
 export type FigureData = BarModelFigure;

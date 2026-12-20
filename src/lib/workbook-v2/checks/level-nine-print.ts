@@ -88,6 +88,7 @@ function printedText(ink: Ink): string[] {
 export function levelNineStoryStructure(solver: StoryExpr): string {
   if ("rational" in solver) return solver.rational.formula.replace(/\s/g, "").replace(/[a-d]/g, "_");
   if ("fractionSum" in solver) return solver.fractionSum.map(() => "_").join("+");
+  if ("squareRoot" in solver) return `sqrt(${levelNineStoryStructure(solver.squareRoot)})`;
   if (!("op" in solver)) return "_";
   const children = [levelNineStoryStructure(solver.left), levelNineStoryStructure(solver.right)];
   if (solver.op === "+" || solver.op === "×") children.sort();

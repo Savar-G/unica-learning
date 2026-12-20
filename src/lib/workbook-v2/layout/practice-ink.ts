@@ -1,3 +1,4 @@
+import { printedLineInk } from "./printed-line";
 import { faceTokenText, type BookItem, type Ink, type Rect } from "../contract";
 import { PLACEMENT_AXES } from "../graph-spec";
 import { lineGraphAxes, lineGraphOf } from "../line-graph";
@@ -8,6 +9,7 @@ import { PRINTED_ROLES as ROLE } from "../type-roles";
 import { coordinateGridInk } from "./graph-ink";
 import { diagramInk } from "./length-diagram";
 
+export const MIXED_GRAPH_FIELDS_TEMPLATE = "mixed-graph-fields-1x2";
 export const GRID_FIELDS_PRACTICE = "box-only-graph-fields-1x2";
 export const GRID_EXTRA_FIELDS_PRACTICE = "box-only-graph-fields-1x1";
 export const GRID_PRACTICE = "box-only-graphs-1x3";
@@ -47,6 +49,7 @@ function pairedNumberLine(rect: Rect, { face, answer }: PracticeItem): Ink[] | n
 }
 
 export function practiceKind(template: string) {
+  if (template === MIXED_GRAPH_FIELDS_TEMPLATE) return "fields-grid";
   const kind = template.replace(/^example-/, "").replace(/-(?:compact|short)-answer$/, "");
   if (kind === GRID_PRACTICE || kind === GRID_FIELDS_PRACTICE || kind === GRID_EXTRA_FIELDS_PRACTICE) return "grid";
   if (kind === NUMBER_LINE_PRACTICE) return "number-line";
@@ -54,11 +57,13 @@ export function practiceKind(template: string) {
 }
 
 export function practiceInk(kind: NonNullable<ReturnType<typeof practiceKind>>, rect: Rect, item: PracticeItem): Ink[] | null {
+  if (kind === "fields-grid" && item.face.kind !== "fields") return null;
   if (kind === "number-line") return pairedNumberLine(rect, item);
   if (kind === "geometry") {
     const diagram = triangleLengthDiagram(item.shape, item.question) ?? solidDistanceDiagram(item.shape, item.question);
     return diagram && diagramInk(rect, diagram);
   }
+  if (item.face.kind === "fields" && item.face.lineReading) return printedLineInk(rect, item.face.lineReading);
   const line = lineGraphOf(item.shape ?? "", item.question);
   const axes = item.shape === "parabola.crossings" ? {
     x: { min: -11, max: 11 }, y: { min: -11, max: 11 }, step: 1,

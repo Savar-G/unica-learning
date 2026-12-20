@@ -1,7 +1,7 @@
 import { answerLine, tokenText, type BookItem, type Ink, type Region } from "../contract";
 import { exactDecimal, simplestOf, valueOf, type Exact } from "../shapes/fraction-read";
 import { isRecord } from "../shapes/shape";
-import { rationalExpression, readRationalStory, type RationalStory } from "../themes/rational-story";
+import { rationalExpression, readRationalStory, wholeOperandInCompound, type RationalStory } from "../themes/rational-story";
 
 interface EvalValue { n: bigint; d: bigint; text: string }
 const GLYPHS: Readonly<Record<string, string>> = { "1/2": "½", "1/4": "¼", "3/4": "¾" };
@@ -20,14 +20,28 @@ function evaluate(node: unknown, values: ReadonlyMap<string, number>, lines: str
     fractions.push(glyph);
     return { n: BigInt(node.fraction[0]), d: BigInt(node.fraction[1]), text: glyph };
   }
+  if (Object.hasOwn(node, "squareRoot")) {
+    const radicand = evaluate(node.squareRoot, values, lines, fractions);
+    if (!radicand || radicand.d !== BigInt(1) || radicand.n < BigInt(0)) return null;
+    let lo = BigInt(0), hi = radicand.n + BigInt(1);
+    while (hi - lo > BigInt(1)) {
+      const middle = (lo + hi) / BigInt(2);
+      if (middle * middle <= radicand.n) lo = middle;
+      else hi = middle;
+    }
+    if (lo * lo !== radicand.n) return null;
+    lines.push(`sqrt(${radicand.text}) = ${lo}`);
+    return { n: lo, d: BigInt(1), text: String(lo) };
+  }
   const [a, b] = [evaluate(node.left, values, lines, fractions), evaluate(node.right, values, lines, fractions)];
   if (!a || !b) return null;
-  if (node.op === "remainder") {
+  if (node.op === "remainder" || node.op === "quotient") {
     if (a.d !== BigInt(1) || b.d !== BigInt(1) || a.n < BigInt(0) || b.n <= BigInt(0)) return null;
     const quotient = a.n / b.n;
     const remainder = a.n - quotient * b.n;
     lines.push(`${a.text} ÷ ${b.text} = ${quotient} R${remainder}`);
-    return { n: remainder, d: BigInt(1), text: String(remainder) };
+    const value = node.op === "quotient" ? quotient : remainder;
+    return { n: value, d: BigInt(1), text: String(value) };
   }
   const result: Record<string, [bigint, bigint]> = { "+": [a.n * b.d + b.n * a.d, a.d * b.d], "-": [a.n * b.d - b.n * a.d, a.d * b.d], "×": [a.n * b.n, a.d * b.d], "÷": [a.n * b.d, a.d * b.n] };
   const op = typeof node.op === "string" && Object.hasOwn(result, node.op) ? result[node.op] : null;
@@ -110,10 +124,11 @@ function rationalStoryProblem(item: BookItem, flow: NonNullable<ReturnType<typeo
   const order: unknown = isRecord(item.question) ? item.question.operandOrder : undefined;
   const printed = flow.tokens.filter(t => /[0-9½¼¾]/.test(tokenText(t)));
   if (!Array.isArray(order) || order.length !== operands.length || new Set(order).size !== operands.length
-    || printed.length !== operands.length || printed.some(t => t.kind !== "math")) return "the rational story operands cannot be read";
+    || printed.length !== operands.length) return "the rational story operands cannot be read";
   const read = Array<string>(operands.length);
   for (const [i, index] of order.entries()) {
-    const text = tokenText(printed[i]);
+    const token = printed[i];
+    const text = token.kind === "math" ? tokenText(token) : wholeOperandInCompound(tokenText(token));
     if (!Number.isInteger(index) || index < 0 || index >= operands.length || text !== operands[index]) return "the rational operands printed on the page disagree with the question";
     read[index] = text;
   }

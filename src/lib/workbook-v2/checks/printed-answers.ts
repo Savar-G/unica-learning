@@ -1,3 +1,4 @@
+import { readPrintedLine } from "../layout/printed-line";
 import { proofDiagram } from "../layout/area-proof";
 import { isWorkingMath, WORKING_MIXED, PROOF_SHAPE } from "../contract";
 import { answerLine, isWorkedLinearEquation, isWorkedPolynomial, tokenText, type Answer, type BookItem, type Face, type Ink, type PageModel, type Rect, type Region } from "../contract";
@@ -106,6 +107,12 @@ export function questionRows(regions: readonly Region[], face: Face, template?: 
       : [];
   }
   const blanks = regions.filter((r) => r.role === "answer" && r.rect.y < bottom(rect) - EPSILON && bottom(r.rect) > rect.y + EPSILON).map((r) => r.rect);
+  if (face.kind === "fields" && face.lineReading) {
+    const graphs = regions.filter(region => region.role === "graph");
+    const line = graphs.length === 1 ? readPrintedLine(graphs[0]) : null;
+    const [prompt, ...labels] = printedRows(ink, blanks);
+    return line && prompt ? [prompt, line, ...labels] : [];
+  }
   if (face.kind === "fields" && face.mathPrompt) {
     const first = Math.min(...ink.filter(mark => mark.kind === "text" || mark.kind === "math").map(mark => mark.rect.y));
     const prompt = ink.filter(mark => mark.rect.y === first);

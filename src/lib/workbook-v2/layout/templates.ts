@@ -2,7 +2,7 @@ import { systemPlaces, systemTemplate } from "./system-working";
 import { storyPairPlaces, storyPairTemplate } from "./story-pair-working";
 import { AREA_PROOF_TEMPLATE, WORKING_MIXED, isStoryPairTemplate, isSystemTemplate, WORKED_SYSTEMS, SYSTEM_REVIEW, SYSTEM_EXAMPLE, isWorkedLinearEquation, isWorkedPolynomial, ALGEBRA_BRACKETS_TEMPLATE, FACTORING_GUIDE_EXAMPLE, FACTORING_GUIDE_TEMPLATE, LINEAR_EQUATION_EXAMPLE, POLYNOMIAL_EXAMPLE, PRACTICE_FACTS, CONTENT_WIDTH, contentLeft, EXAMPLE_WORKING_MATH, EXAMPLE_WORKING_STORIES, FULL_WIDTH_MATH, FULL_WIDTH_WIDE_ANSWER, isFullWidthMath, isWorkingMath, PRINT_RULES, WORKED_POLYNOMIALS, type Face, type Rect, type Side } from "../contract";
 import { PRINTED_ROLES, TYPE_ROLES } from "../type-roles";
-import { GEOMETRY_PRACTICE, GRID_EXTRA_FIELDS_PRACTICE, GRID_FIELDS_PRACTICE, GRID_PRACTICE, NUMBER_LINE_PRACTICE } from "./practice-ink";
+import { GEOMETRY_PRACTICE, GRID_EXTRA_FIELDS_PRACTICE, GRID_FIELDS_PRACTICE, GRID_PRACTICE, MIXED_GRAPH_FIELDS_TEMPLATE, NUMBER_LINE_PRACTICE } from "./practice-ink";
 import { GRAPH_SHAPES, LINE_GRAPH_TEMPLATE } from "../line-graph";
 import { linearWorkingTemplate, linearWorkingPlaces } from "./linear-working";
 import { algebraBracketPlaces, algebraBracketTemplate, columnPlace, EXAMPLE_STACK_ROWS, STACK, STACK_ROWS, stackWidth } from "./column-places";
@@ -528,17 +528,22 @@ const practiceGrids = practiceTemplate(GRID_PRACTICE, "grid", 202, 3);
 const practiceGraphFields = gridFieldsTemplate(GRID_FIELDS_PRACTICE, 2, 2);
 const practiceExtraFields = gridFieldsTemplate(GRID_EXTRA_FIELDS_PRACTICE, 3, 1);
 export const WRITTEN_FIELDS_TEMPLATE = "mixed-written-fields-1x2";
-const writtenFields = gridFieldsTemplate(WRITTEN_FIELDS_TEMPLATE, 4, 2, false);
-const mixedWrittenAnswerCharacters = 9;
-const mixedWrittenFields: PageTemplate<TokenPlace> = {
-  id: writtenFields.id, faces: ["equation", "fields"],
-  holds: { ...expressionHolds(mixedWrittenAnswerCharacters), ...writtenFields.holds, "characters in an inline answer": mixedWrittenAnswerCharacters },
-  sides: bothSides(2, (side, i) => {
-    const fieldsVariant = writtenFields.sides[side].places[i];
-    const place = expressionPlace({ ...fieldsVariant.slot, h: LINE.pitch }, mixedWrittenAnswerCharacters);
-    return { ...place, slot: fieldsVariant.slot, fieldsVariant };
-  }),
-};
+export { MIXED_GRAPH_FIELDS_TEMPLATE } from "./practice-ink";
+function mixedFields(id: string, rows: number, graph: boolean): PageTemplate<TokenPlace> {
+  const fields = gridFieldsTemplate(id, rows, 2, graph);
+  const inlineAnswerCharacters = 9;
+  return {
+    id, faces: ["equation", "fields"],
+    holds: { ...expressionHolds(inlineAnswerCharacters), ...fields.holds, "characters in an inline answer": inlineAnswerCharacters },
+    sides: bothSides(2, (side, i) => {
+      const fieldsVariant = fields.sides[side].places[i];
+      const place = expressionPlace({ ...fieldsVariant.slot, h: LINE.pitch }, inlineAnswerCharacters);
+      return { ...place, slot: fieldsVariant.slot, fieldsVariant };
+    }),
+  };
+}
+const mixedWrittenFields = mixedFields(WRITTEN_FIELDS_TEMPLATE, 4, false);
+const mixedGraphFields = mixedFields(MIXED_GRAPH_FIELDS_TEMPLATE, 2, true);
 const compactPractice = [
   practiceTemplate(GRID_PRACTICE + "-compact-answer", "grid", 202, 3, 11),
   practiceTemplate(NUMBER_LINE_PRACTICE + "-compact-answer", "number-line", 120, 5, 11),
@@ -558,7 +563,7 @@ const areaProofTemplate: PageTemplate<TokenPlace> = {
 const ALL: readonly PageTemplate[] = [
   ...WITH_EXAMPLES, guidedFractions,
   practiceGrids, withExample(practiceGrids, "example-" + GRID_PRACTICE),
-  practiceGraphFields, withExample(practiceGraphFields, "example-" + GRID_FIELDS_PRACTICE), practiceExtraFields,
+  practiceGraphFields, withExample(practiceGraphFields, "example-" + GRID_FIELDS_PRACTICE), practiceExtraFields, mixedGraphFields,
   practiceTemplate(NUMBER_LINE_PRACTICE, "number-line", 120, 5),
   practiceGeometry, withExample(practiceGeometry, "example-" + GEOMETRY_PRACTICE),
   storiesTemplate(WIDE_ANSWER_STORY_TEMPLATE),

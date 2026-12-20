@@ -27,6 +27,22 @@ describe("the solver of a defined question", () => {
     expect(solve(expr, { total: 48, pack: 0 })).toEqual({ ok: false, problem: "48 ÷ 0 divides by zero" });
   });
 
+  it("gives the whole quotient left after accounting for the remainder", () => {
+    const expr = op("quotient", slot("stock"), slot("size"));
+    expect(readExpr(expr, ["stock", "size"])).toEqual({ ok: true, expr });
+    expect(solve(expr, { stock: 29, size: 6 })).toEqual({ ok: true, value: 4, lines: ["29 ÷ 6 = 4 R5"] });
+    expect(solve(expr, { stock: 29, size: 0 })).toEqual({ ok: false, problem: "29 ÷ 0 divides by zero" });
+  });
+
+  it("works exact square roots and refuses non-square quantities", () => {
+    const expr: Expr = { squareRoot: op("+", op("×", slot("rise"), slot("rise")), op("×", slot("run"), slot("run"))) };
+    expect(readExpr(expr, ["rise", "run"])).toEqual({ ok: true, expr });
+    expect(solve(expr, { rise: 9, run: 12 })).toEqual({
+      ok: true, value: 15, lines: ["9 × 9 = 81", "12 × 12 = 144", "81 + 144 = 225", "sqrt(225) = 15"],
+    });
+    expect(solve(expr, { rise: 8, run: 12 })).toEqual({ ok: false, problem: "sqrt(208) is not a whole number" });
+  });
+
   it("multiplies a fraction exactly, and prints it as one character", () => {
     expect(solve(op("×", HALF, slot("count")), { count: 18 })).toEqual({ ok: true, value: 9, lines: ["½ × 18 = 9"] });
     expect(solve(op("×", slot("count"), { fraction: [3, 4] }), { count: 8 })).toEqual({ ok: true, value: 6, lines: ["8 × ¾ = 6"] });
@@ -55,16 +71,16 @@ describe("the solver of a defined question", () => {
 
   it.each<[string, unknown, RegExp]>([
     ["an unknown slot", { slot: "boxes" }, /the slot "boxes" is not a slot of the question/],
-    ["an unknown operation", { op: "^", left: { number: 2 }, right: { number: 3 } }, /"\^" is no operation: use \+, -, ×, ÷ or remainder/],
+    ["an unknown operation", { op: "^", left: { number: 2 }, right: { number: 3 } }, /"\^" is no operation: use \+, -, ×, ÷, remainder or quotient/],
     ["a fraction that the fonts cannot print", { op: "×", left: { fraction: [1, 3] }, right: { slot: "a" } }, /the fraction 1\/3 cannot be printed: use 1\/2, 1\/4 or 3\/4/],
     ["a fraction of strings", { op: "×", left: { fraction: ["1", "2"] }, right: { slot: "a" } }, /cannot be printed/],
     ["a malformed fraction object", { op: "×", left: { fraction: { toString: null, valueOf: null } }, right: { slot: "a" } }, /a fraction must be a pair of whole numbers/],
     ["a fraction outside a multiplication", { op: "+", left: { fraction: [1, 2] }, right: { slot: "a" } }, /a fraction may only be multiplied/],
     ["a fraction alone", { fraction: [1, 2] }, /a fraction may only be multiplied/],
     ["a number that is not whole", { op: "+", left: { number: 2.5 }, right: { slot: "a" } }, /a number must be a whole number from 0 to 1000/],
-    ["code in place of a formula", "a + 1", /a formula must be a slot, a number, a fraction or an operation/],
+    ["code in place of a formula", "a + 1", /a formula must be a slot, a number, a fraction, a square root or an operation/],
     ["a formula that is too deep", [1, 2, 3, 4, 5].reduce<unknown>((e) => ({ op: "+", left: e, right: { number: 1 } }), { slot: "a" }), /the formula has more than 4 operations/],
-    ["a field more", { slot: "a", note: "x" }, /a formula must be a slot, a number, a fraction or an operation/],
+    ["a field more", { slot: "a", note: "x" }, /a formula must be a slot, a number, a fraction, a square root or an operation/],
   ])("does not read %s", (_name, raw, problem) => {
     const read = readExpr(raw, ["a"]);
     expect(read.ok).toBe(false);

@@ -7,7 +7,7 @@ import { isPlural, isRegionWord, isScenarioWord, isSingular, PLACEHOLDER } from 
 import { choiceCount, eachChoice, slotRange } from "./ranges";
 import { exprFractions, exprHasSlot } from "./solver";
 import { isFixedStory, isStoryAddend, readStoryExpr, solveStory, type FixedStory } from "./fraction-story";
-import { rationalSlot } from "./rational-story";
+import { rationalSlot, wholeOperandInCompound } from "./rational-story";
 import type { DefinedQuestion, Phrasing, PhrasingToken, SlotRange } from "./types";
 
 const MIN_PHRASINGS = 2;
@@ -67,7 +67,10 @@ function phrasingProblems(tokens: readonly PhrasingToken[], slots: Readonly<Reco
     for (const name of names) {
       const fixedSlot = rationalSlot(name);
       if (fixedSlot >= 0 && fixedSlot < operands.length) {
-        if (kind !== "math" || token.notation || text !== "[" + name + "]") problems.push("the operand [" + name + "] must be its own math token");
+        const placeholder = `[${name}]`;
+        const compound = kind === "word" && wholeOperandInCompound(text.replace(placeholder, operands[fixedSlot])) === operands[fixedSlot];
+        const standalone = kind === "math" && !token.notation && text === placeholder;
+        if (!standalone && !compound) problems.push(`the operand ${placeholder} must be its own math token or a whole number before a hyphen`);
         seen.set(name, (seen.get(name) ?? 0) + 1);
       } else if (Object.hasOwn(slots, name)) seen.set(name, (seen.get(name) ?? 0) + 1);
       else if (!isScenarioWord(name) && !isRegionWord(name)) problems.push(`the placeholder [${name}] is not known`);

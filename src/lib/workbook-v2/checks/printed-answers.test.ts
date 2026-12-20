@@ -25,6 +25,31 @@ it("the example book answers what it prints", () => {
   expect(problemsOf(goodBook())).toEqual([]);
 });
 
+it("reads the equation from the graph and rejects a changed printed marker", () => {
+  const side = (id: string) => ({
+    template: "box-only-graph-fields-1x2", instruction: "Write the equation.",
+    rows: [{ id, shape: "line.read-equation", items: 1,
+      limits: { rise: { min: 3, max: 3 }, run: { min: 2, max: 2 }, intercept: { min: 1, max: 1 } } }],
+  });
+  const snapshot = {
+    format: 1, id: "printed-line", level: { id: "test", name: "1" },
+    topics: [{ id: "topic", code: "1-1", title: "Lines", sheets: ["sheet"] }],
+    sheets: [{ id: "sheet", firstPage: 1, front: side("front"), back: side("back") }],
+  };
+  const book = { bookId: "book", childId: "child", sheets: [{ sheetId: "sheet", attempt: 1, qr: { front: "front", back: "back" } }] };
+  const planned = planBook({ snapshot, book });
+  if (!planned.ok) throw new Error(planned.problems.join("\n"));
+  const item = planned.items[0];
+  const page = planned.pages[0];
+  expect(item.answer.parts[0].value).toBe("y=3/2x+1");
+  expect(checkPrintedAnswers([page], [item], SHAPES)).toEqual([]);
+  const region = page.regions.find(area => area.role === "graph");
+  const marker = region?.ink.find(mark => mark.kind === "fill" && mark.rect.w === 5 && mark.rect.h === 5);
+  if (!marker) throw new Error("The graph has no marker.");
+  marker.rect.y += 10;
+  expect(checkPrintedAnswers([page], [item], SHAPES)).toEqual([expect.stringContaining("the printed question cannot be read")]);
+});
+
 it("reads a unitless comparison from the printed prose and detects a changed comparison", () => {
   const side = (id: string) => ({
     template: "stories-1x3", instruction: "Write an expression.",

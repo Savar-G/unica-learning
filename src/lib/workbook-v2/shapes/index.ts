@@ -1,3 +1,4 @@
+import { lineReadEquation, lineReadFeatures } from "./line-from-graph";
 import { expandRadicalBinomial } from "./expand-radical-binomial";
 import { distributeSurd } from "./distribute-surd";
 import { productSteps } from "./product-steps";
@@ -5,6 +6,7 @@ import { chainedRange } from "./chained-range";
 import { squareAndRoots } from "./square-and-roots";
 import { fullLineEquation } from "./full-line-equation";
 import { parabolaCrossings } from "./parabola-crossings";
+import { rootBounds } from "./root-bounds";
 import { orderRoots } from "./order-roots";
 import { wholeNumberRange } from "./whole-number-range";
 import { areaProof } from "./area-proof";
@@ -245,6 +247,9 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   fullLineEquation,
   parabolaCrossings,
   orderRoots,
+  rootBounds,
+  lineReadEquation,
+  lineReadFeatures,
   expandRadicalBinomial,
   distributeSurd,
   productSteps,

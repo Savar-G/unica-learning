@@ -111,6 +111,14 @@ function workingProblem({ steps, answer, rows, kind, working }: WorkedQuestion, 
       : intercept[0] !== BigInt(0) || !coefficient ? exactText(lowest(intercept)) : "";
     return coefficient + constant === answer.parts[0].value ? null : problem;
   }
+  if (working === "read-printed-line") {
+    return steps.length === 2 && steps.every(step => step.marks.length === 0) && steps[0].text.includes("rise and run")
+      ? null : "show the rise and run between two points on the printed line";
+  }
+  if (working === "root-bounds") {
+    return steps.length === 2 && steps.every(step => step.marks.length === 0)
+      && steps.at(-1)?.text === answer.parts[0].value ? null : "show the square or the neighbouring squares";
+  }
   if (working === "additive-surds") {
     return steps.length === 2 && steps.every(step => step.marks.length === 0)
       && steps.at(-1)?.text === answer.parts[0].value ? null : "show the intermediate products and the simplified result";
@@ -233,7 +241,7 @@ export function stepProblems(question: WorkedQuestion): StepProblem[] {
     const problem = /[a-z]/.test(text) ? identityStepProblem(text) : fractionStepProblem(text, true);
     if (problem) tell("steps-true", `the step "${text}" must be a true equality`);
   }
-  const read = exact || (["additive-surds", "area-proof", "whole-number-range", "order-roots", "parabola-crossings", "full-line-equation", "square-and-roots", "chained-range"].includes(question.working)) || directedAlgebra || question.working === "story-system" || question.working === "system-elimination" || surdWorking || question.working === "collect-terms" || question.working === "rationalize" || question.working === "place-name" || question.working === "common-base" || question.working === "log-domain" || question.working === "log-power" ? [] : before.map(({ text }) => parseStep(text));
+  const read = exact || (["read-printed-line", "root-bounds", "additive-surds", "area-proof", "whole-number-range", "order-roots", "parabola-crossings", "full-line-equation", "square-and-roots", "chained-range"].includes(question.working)) || directedAlgebra || question.working === "story-system" || question.working === "system-elimination" || surdWorking || question.working === "collect-terms" || question.working === "rationalize" || question.working === "place-name" || question.working === "common-base" || question.working === "log-domain" || question.working === "log-power" ? [] : before.map(({ text }) => parseStep(text));
   if (exact) {
     for (const { text } of before) {
       const equation = substitutesSolution ? text.replace(/(\d+)?x/g, (_, coefficient?: string) =>

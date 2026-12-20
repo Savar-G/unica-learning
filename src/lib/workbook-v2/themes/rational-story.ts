@@ -10,6 +10,10 @@ const LETTERS = "abcd";
 const letter = /[a-d]/g;
 export const rationalSlot = (name: string): number => /^[a-d]$/.test(name) ? LETTERS.indexOf(name) : -1;
 
+export function wholeOperandInCompound(text: string): string | null {
+  return /^(0|[1-9]\d*)-[a-z]+(?:-[a-z]+)*[.,!?]?$/.exec(text)?.[1] ?? null;
+}
+
 export function isRationalOperand(value: unknown): value is string {
   return typeof value === "string" && (decimalLiteral.test(value) || wholeLiteral.test(value) || fractionLiteral.test(value))
     && expressionTokens(value) !== null;
