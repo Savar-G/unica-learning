@@ -163,7 +163,12 @@ export const polynomialProduct: Shape<Limits, Question> = {
       return `Multiply ${termText(term, true)} by every term: ${products}`;
     });
     const answer = answerOf(question).parts[0].value;
-    const steps = [...(question.product === arranged ? [] : [`Order the terms: ${arranged}`]), ...lines, answer];
+    const reordered = question.product !== arranged;
+    const steps = reordered && first.length === 3
+      ? [`Order the terms: ${arranged}`,
+        `Distribute: ${expand(readProduct(arranged)!).map((term, i) => termText(term, i === 0)).join("")}`,
+        `Collect like terms: ${answer}`, answer]
+      : [...(reordered ? [`Order the terms: ${arranged}`] : []), ...lines, answer];
     return steps.map(text => ({ text, marks: [] }));
   },
   steps(question) {
