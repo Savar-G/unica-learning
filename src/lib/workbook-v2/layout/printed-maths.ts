@@ -97,7 +97,7 @@ function printedMathTokens(text: string): FlowToken[] {
     if (notation) {
       tokens.push(notationToken(notation));
       if (trailing) tokens.push(wordToken(trailing));
-    } else tokens.push(...word.split(/ +/).filter(Boolean).map(wordToken));
+    } else tokens.push(...word.split(/ +/).filter(Boolean).map(word => printTokenMinus(wordToken(word))));
   };
   for (let at = 0; at < text.length; at++) {
     if (text[at] === "(") depth++;
