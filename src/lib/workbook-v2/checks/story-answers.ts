@@ -112,10 +112,16 @@ function rationalStoryProblem(item: BookItem, flow: NonNullable<ReturnType<typeo
     ? [{ token, decreases: index > 0 && rationalDecrease(tokenText(flow.tokens[index - 1])) }] : []);
   if (!Array.isArray(order) || order.length !== operands.length || new Set(order).size !== operands.length
     || printed.length !== operands.length || printed.some(({ token }) => token.kind !== "math")) return "the rational story operands cannot be read";
+  const expected = item.face.kind === "story"
+    ? item.face.tokens.map(tokenText).filter(text => /[0-9½¼¾]/.test(text))
+    : [];
   const read = Array<string>(operands.length);
   for (const [i, index] of order.entries()) {
     const { token, decreases } = printed[i];
-    const text = tokenText(token);
+    const shown = tokenText(token);
+    const dollars = shown.startsWith("$");
+    if (dollars !== Boolean(expected[i]?.startsWith("$"))) return "the dollar sign printed on the page disagrees with the question";
+    const text = dollars ? shown.slice(1) : shown;
     const signed = decreases && operands[index]?.startsWith("-") && !text.startsWith("-") ? "-" + text : text;
     if (!Number.isInteger(index) || index < 0 || index >= operands.length || signed !== operands[index]) return "the rational operands printed on the page disagree with the question";
     read[index] = signed;

@@ -67,7 +67,11 @@ function phrasingProblems(tokens: readonly PhrasingToken[], slots: Readonly<Reco
     for (const name of names) {
       const fixedSlot = rationalSlot(name);
       if (fixedSlot >= 0 && fixedSlot < operands.length) {
-        if (kind !== "math" || token.notation || text !== "[" + name + "]") problems.push("the operand [" + name + "] must be its own math token");
+        const placeholder = "[" + name + "]";
+        const dollarAmount = text === "$" + placeholder && /^\d+(?:\.\d{1,2})?$/.test(operands[fixedSlot]) && !rationalMagnitude(name);
+        if (kind !== "math" || token.notation || (text !== placeholder && !dollarAmount)) {
+          problems.push("the operand " + placeholder + " must be its own math token");
+        }
         if (rationalMagnitude(name) && (!operands[fixedSlot].startsWith("-") || !rationalDecrease(tokens[index - 1]?.text ?? ""))) {
           problems.push("a magnitude operand needs a negative value and a preceding decrease verb");
         }

@@ -11,7 +11,7 @@ import { skipTypstTests, testAssets } from "../testing/typst";
 
 const phrasing = (id: string, text: string) => ({
   id,
-  tokens: text.split(" ").map(word => word.startsWith("[") ? { math: word } : { word }),
+  tokens: text.split(" ").map(word => (word.startsWith("[") || word.startsWith("$[")) ? { math: word } : { word }),
 });
 const questions = [
   {
@@ -117,6 +117,33 @@ describe("fixed rational stories", () => {
     draft.questions[0].phrasings[0] = phrasing("start", "A reservoir is at [a] m and rises [magnitude-b] m. What is the new height?");
     const invalid = validateSnapshot(draft);
     expect(invalid.ok ? [] : invalid.problems).toEqual(expect.arrayContaining([expect.stringContaining("preceding decrease verb")]));
+  });
+
+  it("round trips a dollar price in a signed story with operands in prose order", () => {
+    const draft = structuredClone(snapshot);
+    draft.questions[0].unit = "[unit]";
+    for (const scenario of draft.scenarios) scenario.unit = { one: "dollar", many: "dollars" };
+    draft.questions[0].solver.rational = { formula: "a × b", operands: ["2.50", "-3"], answer: "signed-fraction" };
+    draft.questions[0].phrasings = [
+      phrasing("start", "A shop refunds [magnitude-b] passes that cost $[a] each. Find the signed change in sales."),
+      phrasing("share", "A shop refunds [magnitude-b] passes priced at $[a] each. Find the signed change in sales."),
+    ];
+    const plan = planBook({ snapshot: draft, book: practice });
+    if (!plan.ok) throw new Error(plan.problems.join("\n"));
+    const item = plan.items.find(item => item.answer.parts[0].value === "-7 1/2")!;
+    const [part] = item.answer.parts;
+    expect(matchAnswer("−7 1/2 dollars", part)?.result).toBe("right");
+    expect(matchAnswer("7 1/2 dollars", part)?.result).toBe("wrong");
+    const regions = plan.pages.find(page => page.side === item.side)!.regions.filter(region => region.item === item.id);
+    expect(storyAnswerProblem(item, regions)).toBeNull();
+    const changed = structuredClone(regions);
+    const flow = changed.flatMap(region => region.ink).find(ink => ink.kind === "flow")!;
+    const index = flow.tokens.findIndex(token => token.pieces.join("") === "$2.50");
+    expect(index).toBeGreaterThan(-1);
+    flow.tokens[index] = { kind: "math", pieces: ["2.50"] };
+    expect(storyAnswerProblem(item, changed)).toMatch(/dollar sign printed on the page/);
+    flow.tokens[index] = { kind: "math", pieces: ["$2.51"] };
+    expect(storyAnswerProblem(item, changed)).toMatch(/operands printed on the page disagree/);
   });
 
   it("admits wide signed operands and marks a positive result with an explicit plus", () => {

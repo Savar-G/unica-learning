@@ -10,7 +10,7 @@ export interface RationalStory {
 const LETTERS = "abcd";
 const letter = /[a-d]/g;
 export const rationalMagnitude = (name: string): boolean => /^magnitude-[a-d]$/.test(name);
-export const rationalDecrease = (word: string): boolean => /^(falls|descends|loses|lost)$/i.test(word);
+export const rationalDecrease = (word: string): boolean => /^(falls|descends|loses|lost|refunds)$/i.test(word);
 export const rationalSlot = (name: string): number => /^(?:magnitude-)?[a-d]$/.test(name) ? LETTERS.indexOf(name.slice(-1)) : -1;
 
 export function isRationalOperand(value: unknown): value is string {
