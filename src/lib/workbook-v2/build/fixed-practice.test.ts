@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { historyFromBooks } from "../assemble/plan-book";
 import { planBook } from "./build-book";
+import { LEVEL_7_PAGE_LAYOUT } from "./book-input";
 import { shapeAtVersion, SHAPES } from "../shapes";
 import { fingerprintProblem, readShapeFingerprints } from "../testing/shape-fingerprints";
 import { collectTermsV2Facts } from "../testing/registrations/alg-collect-terms";
@@ -82,6 +83,20 @@ describe("versioned collecting terms and fixed practice from saved inputs", () =
     expect(content(retry)).toEqual(content(original));
     expect(retry.items.every(item => item.id.includes("/2/"))).toBe(true);
     expect(original.items.slice(0, 2).map(item => item.question)).toEqual(sets[0].map(expression => ({ expression })));
+  });
+
+  it("rejects a printed unit coefficient when planning the Level 7 reference layout", () => {
+    const input = fixed();
+    const front = input.snapshot.sheets[0].front;
+    const expressions = ["1x + 8 + 5x", "2x + 4x"];
+    front.rows[0].limits = { expressions };
+    delete front.rows[0].shapeVersion;
+    front.fixedPractice.default = pins("front", expressions);
+    expect(planBook({ ...input, book: { ...input.book, pageLayout: LEVEL_7_PAGE_LAYOUT } })).toMatchObject({
+      ok: false,
+      problems: [expect.stringContaining('Sheet "first-sheet", front side, default question 1: printed-unit-coefficient')],
+    });
+    expect(planBook(input)).toMatchObject({ ok: true });
   });
 
   it("rejects fixed v2 questions in an order outside the authored runs", () => {

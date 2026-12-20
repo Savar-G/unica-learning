@@ -16,7 +16,10 @@ export type NumberRule =
   | "cycled-operands"
   | "cross-side-near-copy"
   | "locked-relation"
-  | "shared-fraction-part";
+  | "shared-fraction-part"
+  | "counting-sequence"
+  | "one-number-change"
+  | "repeated-term";
 
 export interface NumberFinding { rule: NumberRule; rows: string[]; detail: string }
 
@@ -133,6 +136,21 @@ function sameValueSet(a: Exact[], b: Exact[]): boolean {
 
 const pageOf = (row: SheetRow) => row.id.split(":")[0];
 
+function valuesOutsideVariableDenominators(prompt: string): Exact[] {
+  const text = MATH(prompt).replace(/\^[23]/g, "");
+  return numbersOf(prompt).filter(n => !/[a-z]\s*\/\s*$/.test(text.slice(0, n.at))).map(n => n.value);
+}
+
+function multisetGap(a: Exact[], b: Exact[]): number {
+  const rest = b.map(key);
+  let missing = 0;
+  for (const value of a.map(key)) {
+    const at = rest.indexOf(value);
+    if (at < 0) missing++; else rest.splice(at, 1);
+  }
+  return Math.max(missing, rest.length);
+}
+
 export function numberRepeats(rows: readonly SheetRow[]): NumberFinding[] {
   const findings: NumberFinding[] = [];
   const add = (rule: NumberRule, ids: string[], detail: string) => {
@@ -216,6 +234,68 @@ export function numberRepeats(rows: readonly SheetRow[]): NumberFinding[] {
       if (values.every(v => v.length >= 2) && union.size <= same.length) {
         add("cycled-operands", same.map(r => r.id), `${same.length} rows use only ${[...union].join(", ")}`);
       }
+      if (same.length > 3 && values.every(v => v.length >= 2)) {
+        for (let i = 0; i < same.length; i++) for (let j = i + 1; j < same.length; j++) for (let k = j + 1; k < same.length; k++) {
+          const three = new Set([...values[i], ...values[j], ...values[k]]);
+          if (three.size <= 3) add("cycled-operands", [same[i].id, same[j].id, same[k].id], `3 rows use only ${[...three].join(", ")}`);
+        }
+      }
+    }
+  }
+  for (const page of new Set(fresh.map(pageOf))) {
+    const byForm = new Map<string, SheetRow[]>();
+    for (const row of fresh.filter(r => pageOf(r) === page)) byForm.set(formOf(row.prompt), [...(byForm.get(formOf(row.prompt)) ?? []), row]);
+    for (const [, same] of byForm) {
+      const values = same.map(r => valuesOutsideVariableDenominators(r.prompt));
+      for (let i = 0; i < same.length; i++) for (let j = i + 1; j < same.length; j++) {
+        if (values[i].length >= 3 && values[i].length === values[j].length && multisetGap(values[i], values[j]) === 1) {
+          add("one-number-change", [same[i].id, same[j].id], `${MATH(same[i].prompt)} / ${MATH(same[j].prompt)}`);
+        }
+      }
+      if (same.length < 3) continue;
+      const width = Math.min(...values.map(v => v.length));
+      for (let at = 0; at < width; at++) {
+        for (let i = 0; i < same.length; i++) for (let j = i + 1; j < same.length; j++) for (let k = j + 1; k < same.length; k++) {
+          const [x, y, z] = [values[i][at], values[j][at], values[k][at]];
+          const step = (p: Exact, q: Exact) => key(exact(q.top * p.bottom - p.top * q.bottom, p.bottom * q.bottom));
+          if (key(x) !== key(y) && step(x, y) === step(y, z)) {
+            add("counting-sequence", [same[i].id, same[j].id, same[k].id], `value ${at + 1} steps by ${step(x, y)}: ${[x, y, z].map(key).join(", ")}`);
+          }
+        }
+      }
+    }
+  }
+
+  const byForm = new Map<string, SheetRow[]>();
+  for (const row of fresh) {
+    const form = formOf(withUnitCoefficients(row.prompt));
+    byForm.set(form, [...(byForm.get(form) ?? []), row]);
+  }
+  for (const [, same] of byForm) {
+    if (same.length < 3) continue;
+    const values = same.map(r => valuesOutsideVariableDenominators(withUnitCoefficients(r.prompt)));
+    const width = Math.min(...values.map(v => v.length));
+    for (let at = 0; at < width; at++) {
+      const groups = new Map<string, SheetRow[]>();
+      same.forEach((row, i) => groups.set(key(values[i][at]), [...(groups.get(key(values[i][at])) ?? []), row]));
+      for (const [value, group] of groups) {
+        const ids = group.map(r => r.id);
+        if (group.length >= 3 && !findings.some(f => f.rule === "locked-component" && f.rows.join() === ids.join())) {
+          add("repeated-term", ids, `value ${at + 1} is ${value} on ${group.length} rows`);
+        }
+      }
+    }
+  }
+
+  for (const page of new Set(fresh.map(pageOf))) {
+    const bound = fresh.filter(r => pageOf(r) === page).map(r => ({ row: r, at: bindings(r.prompt)?.at })).filter(b => b.at);
+    for (let i = 0; i < bound.length; i++) for (let j = i + 1; j < bound.length; j++) {
+      for (const [name, value] of Object.entries(bound[i].at!)) {
+        const other = bound[j].at![name];
+        if (other && value.bottom > BigInt(1) && value.bottom === other.bottom) {
+          add("shared-fraction-part", [bound[i].row.id, bound[j].row.id], `${name} over ${value.bottom} in ${MATH(bound[i].row.prompt)} / ${MATH(bound[j].row.prompt)}`);
+        }
+      }
     }
   }
   findings.push(...lockedRelations(fresh));
@@ -235,6 +315,12 @@ export function lockedRelations(rows: readonly SheetRow[]): NumberFinding[] {
     const values = same.map(r => numbersOf(withUnitCoefficients(r.prompt)).map(n => n.value));
     const width = values[0].length;
     if (width < 2 || values.some(v => v.length !== width)) continue;
+    const kept = valuesOutsideVariableDenominators(withUnitCoefficients(same[0].prompt)).length === width;
+    for (let i = 0; i < width && kept; i++) {
+      if (values.every(v => key(v[i]) === key(values[0][i]))) {
+        out.push({ rule: "locked-relation", rows: same.map(r => r.id), detail: `number ${i + 1} is always ${key(values[0][i])}: ${same.map(r => MATH(r.prompt)).join(" / ")}` });
+      }
+    }
     for (let i = 0; i < width; i++) for (let j = i + 1; j < width; j++) {
       const diff = (v: Exact[]) => key(exact(v[j].top * v[i].bottom - v[i].top * v[j].bottom, v[i].bottom * v[j].bottom));
       const first = diff(values[0]);

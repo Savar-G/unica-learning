@@ -10,6 +10,7 @@ import { pageCountFindings } from "../checks/layout-check";
 import { physicalPageNumber } from "../assemble/physical-schedule";
 import { checkLevel } from "../checks/level-check";
 import { levelFivePageProblems } from "../checks/level-five-pages";
+import { levelSevenPrintProblems } from "../checks/level-seven-print";
 import { checkPage } from "../checks/page-rules";
 import { practiceProblems, practicePrompt } from "../checks/practice-quality";
 import { answerFormProblem, checkAnswerForms, checkPrintedAnswers, printedAnswerChecker } from "../checks/printed-answers";
@@ -168,6 +169,11 @@ export function planBook(input: BuildInput, shapes: ShapeLibrary = SHAPES, templ
   if (whole && (whole.id !== bank.snapshot.id || !/^[0-9a-f]{64}$/.test(whole.hash))) return stop([`The part of snapshot "${bank.snapshot.id}" names another whole snapshot.`]);
   if (whole && whole.partHash !== bank.hash) return stop([`The part of snapshot "${bank.snapshot.id}" is not the part that was read and checked against it.`]);
   const snapshot = whole ? { id: whole.id, hash: whole.hash } : { id: bank.snapshot.id, hash: bank.hash };
+  const levelSeven = book.pageLayout === LEVEL_7_PAGE_LAYOUT;
+  if (levelSeven) {
+    const printProblems = levelSevenPrintProblems(new Set(book.sheets.map(({ sheet }) => sheet)));
+    if (printProblems.length) return stop(printProblems);
+  }
 
   const { stories } = bank.snapshot;
   const { history } = book;
@@ -220,7 +226,6 @@ export function planBook(input: BuildInput, shapes: ShapeLibrary = SHAPES, templ
   const fixedFindings = fixedPracticeDuplicates(sheets);
   if (fixedFindings.length) return stop(fixedFindings);
   const levelFive = book.pageLayout === LEVEL_5_PAGE_LAYOUT;
-  const levelSeven = book.pageLayout === LEVEL_7_PAGE_LAYOUT;
   const aligned = levelSeven || book.pageLayout === REFERENCE_PAGE_ALIGNMENT ? referenceAlignedSheets(sheets, levelSeven) : sheets;
   const presented = levelFive ? levelFivePages(sheets, templates) : levelSeven
     ? aligned.map((entry, i) => ({ ...entry, printedFrontPage: physicalPageNumber(2 * i) }))

@@ -54,6 +54,8 @@ describe("numberRepeats", () => {
   it("flags three rows that cycle through three values, not three rows with new values", () => {
     expect(rules(rows(243, ["2x + 3x", "5x + 2x", "3x + 5x"]))).toContain("cycled-operands 243:1 243:2 243:3");
     expect(rules(rows(243, ["2x + 7x", "5x + 4x", "3x + 8x"]))).toEqual([]);
+    expect(rules(rows(243, ["2x + 3x", "5x + 2x", "3x + 5x", "4x + 4x"]))).toContain("cycled-operands 243:1 243:2 243:3");
+    expect(rules(rows(243, ["2x + 3x", "5x + 2x", "3x + 7x", "4x + 4x"]))).not.toEqual(expect.arrayContaining([expect.stringMatching(/^cycled-operands/)]));
   });
 
   it("compares the two sides of a sheet for near copies, and leaves fresh back-side rows alone", () => {
@@ -71,6 +73,40 @@ describe("numberRepeats", () => {
     expect(rules(rows(291, ["6(8x - 3y)", "7(4x - y)", "5(7x - 2y)"]))).toEqual([]);
     expect(rules([...rows(5, ["14/34", "7/49"]), ...rows(6, ["12/50", "28/49"])])).toContain("shared-fraction-part 5:2 6:2");
     expect(rules([...rows(5, ["14/34", "7/49"]), ...rows(6, ["12/50", "28/45"])])).toEqual([]);
+  });
+
+  it("flags a value stepping by a constant down one side, not values without a step", () => {
+    expect(rules(rows(47, ["(-5) + 4", "(-12) + 1", "(-8) + 3", "(-11) + 6"]))).toContain("counting-sequence 47:1 47:3 47:4");
+    expect(rules(rows(47, ["(-5) + 4", "(-12) + 1", "(-8) + 3", "(-13) + 6"]))).toEqual([]);
+  });
+
+  it("flags two rows on one side that share all their numbers but one", () => {
+    expect(rules(rows(372, ["x - (x - 2)/8 = 12", "x - (x - 12)/8 = 11"]))).toContain("one-number-change 372:1 372:2");
+    expect(rules(rows(372, ["x - (x - 2)/8 = 12", "x - (x - 3)/9 = 11"]))).toEqual([]);
+    expect(rules(rows(7, ["2x + 3x", "2x + 5x"]))).toEqual([]);
+  });
+
+  it("flags one value kept in place on three rows of a sheet, not on two", () => {
+    const sheet = [...rows(387, ["0.4x + 0.2 = 9.3", "0.6x + 0.4 = 4.7", "0.2x + 0.5 = 4.3", "0.4x + 0.3 = 7.2"]), ...rows(388, ["0.4x + 0.7 = 7.9"])];
+    expect(rules(sheet)).toContain("repeated-term 387:1 387:4 388:1");
+    const fresh = [...rows(387, ["0.4x + 0.2 = 9.3", "0.6x + 0.4 = 4.7", "0.2x + 0.5 = 4.3", "0.4x + 0.3 = 7.2"]), ...rows(388, ["0.3x + 0.7 = 7.9"])];
+    expect(rules(fresh)).not.toEqual(expect.arrayContaining([expect.stringMatching(/^repeated-term/)]));
+    const sevenths = rows(107, ["-5 2/3 + 5 1/3 - 2/3", "-2 1/3 + 4 2/3 - 2/3", "-4 2/3 + 3 1/3 - 1/3", "-1 2/3 + 3 1/3 - 2/3"]);
+    expect(rules(sevenths)).toContain("repeated-term 107:1 107:2 107:4");
+  });
+
+  it("flags substituted values with the same reduced denominator on one side", () => {
+    expect(rules(rows(217, ["At x = -3/7, x^2 - x", "At x = -4/5, x^2 - x", "At x = -1/2, x^2 + x", "At x = -8/14, x^2 - x"])))
+      .toContain("shared-fraction-part 217:1 217:4");
+    expect(rules(rows(217, ["At x = -3/7, x^2 - x", "At x = -4/5, x^2 - x", "At x = -1/2, x^2 + x", "At x = -2/3, x^2 - x"])))
+      .not.toEqual(expect.arrayContaining([expect.stringMatching(/^shared-fraction-part/)]));
+  });
+
+  it("flags a number fixed across a topic's rows, such as unwritten 1s in ax + y - x", () => {
+    expect(rules(rows(251, ["11x + y - x", "5x + y - x", "14x + y - x"])))
+      .toEqual(expect.arrayContaining([expect.stringMatching(/^locked-relation 251:1 251:2 251:3$/)]));
+    expect(numberRepeats(rows(251, ["11x + y - x", "5x + y - x", "14x + y - x"])).map(f => f.detail).join()).toMatch(/number 2 is always 1/);
+    expect(rules(rows(251, ["11x + 2y - x", "5x + y - 3x", "14x + 4y - 2x"]))).toEqual([]);
   });
 
   it("lets two recall rows repeat each other", () => {
