@@ -46,7 +46,6 @@ describe("the tests that need Typst", () => {
 describe("the drawing file", () => {
   it("holds no position, size or colour of its own", () => {
     const source = readFileSync(testFiles().template, "utf8").split("\n").map((l) => l.replace(/\/\/.*$/, "")).join("\n");
-    // Relative delimiter sizes are part of the notation, independent of the page's text roles and coordinates.
     const layout = source.replace(/^#let (?:standard-delimiter-scale = 100%|compact-delimiter-scale = 90%)$/gm, "");
     expect(layout.match(/\d+(\.\d+)?\s*(pt|mm|cm|in|em|%|fr|deg)\b|\d+(\.\d+)?%/g)?.filter((length) => length !== "1pt" && length !== "0pt") ?? []).toEqual([]);
     expect(source).not.toMatch(/rgb\(|cmyk\(|luma\(\s*\d|@preview|\bv\(|\bh\(|\bgrid\(|\btable\(/);

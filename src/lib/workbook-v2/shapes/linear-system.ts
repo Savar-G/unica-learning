@@ -105,7 +105,6 @@ const comparisonLabels = (variables: readonly string[]) => [
   ...variables.map(name => ({ label: "A " + name + "=", blank: "before-" + name })),
   ...variables.map(name => ({ label: "B " + name + "=", blank: "after-" + name })),
 ];
-
 const comparisonAnswer = (before: Answer, after: Answer): Answer => ({ parts: [
   ...before.parts.map(part => ({ ...part, name: "before-" + part.name })),
   ...after.parts.map(part => ({ ...part, name: "after-" + part.name })),
@@ -116,7 +115,6 @@ function changedRows(rows: number[][], guide?: Guide): number[][] {
   const [first, ...rest] = rows;
   return [[first[0] + 1, ...first.slice(1)], ...rest];
 }
-
 const scaledTriple = (rows: number[][]) => rows.map((row, i) => row.map(value => fraction(value * (i + 2), 1)));
 
 function guideLines(equations: readonly string[], guide: Guide): string[][] | null {
@@ -541,7 +539,6 @@ export function workedLinearSystemSteps(question: Question) {
   if (guide === "four-compare") revised = fourWayComparison(equations, work.answer);
   return [...(revised ?? work.steps), answerLine(work.answer)].map(text => ({ text, marks: [] }));
 }
-
 
 export const linearSystem: Shape<Limits, Question> = {
   id: "system.linear",
