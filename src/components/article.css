@@ -138,6 +138,9 @@
   .res-card:hover, .res-card a:hover .arr { transform: none; }
 }
 
+.assessment-guide .res-head > .res-cta { margin: 16px 0; background: var(--card); }
+.res-head > .res-cta strong { font-weight: 500; }
+.assessment-guide .res-cta .btn { min-height: 44px; }
 .assessment-links { display: flex; flex-wrap: wrap; column-gap: 24px; margin: 16px 0 0; }
 .assessment-links a { display: inline-flex; align-items: center; min-height: 44px; }
 .res-sec[aria-labelledby="example"] strong { white-space: nowrap; }

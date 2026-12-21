@@ -1,3 +1,5 @@
+import { placementLiveGrades } from "./assessment-v2-attempt/live-levels";
+import { V2_MAX_GRADE } from "./assessment-v2-attempt/types";
 import { assessmentV2Mode } from "./assessment-v2-attempt/switch";
 import { assessmentStartsPaused } from "./signup-pause-server";
 
@@ -14,6 +16,15 @@ export function assessmentStartCopy(env: Readonly<Record<string, string | undefi
     start: "Create your parent account and confirm your email with the code we send you before your child starts.",
     report: "After the test, sign in to your account to read the report.",
   };
+}
+
+export function guideAvailability(env: Readonly<Record<string, string | undefined>>) {
+  if (assessmentStartsPaused(env)) return "New assessments are paused.";
+  if (assessmentV2Mode(env) !== "on") return "Create your parent account to start.";
+  const range = placementLiveGrades(env);
+  if (!range || range.lower > V2_MAX_GRADE) return "Check grade availability on the start page.";
+  const upper = Math.min(range.upper, V2_MAX_GRADE);
+  return range.lower === upper ? `Grade ${upper} is open now.` : `Grades ${range.lower} to ${upper} are open now.`;
 }
 
 export const assessmentSteps = assessmentStartCopy(process.env);

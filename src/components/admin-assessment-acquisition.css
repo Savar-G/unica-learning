@@ -2,8 +2,10 @@
 .adm-acquisition > p { margin-block: var(--s3); font-size: 14px; line-height: 1.5; color: var(--ink-2); }
 .adm-acquisition .adm-table th { white-space: normal; }
 .adm-acquisition tbody th[scope="row"] { position: static; font: inherit; text-transform: none; background: none; color: var(--ink); border-bottom: none; border-top: 1px solid var(--line-soft); vertical-align: top; }
+.adm-acquisition[aria-labelledby="ai-sources"] :is(td, th):nth-child(2),
 .adm-acquisition .adm-table :is(td, th):nth-child(n+3) { text-align: right; font-variant-numeric: tabular-nums; }
-.adm-acquisition td:nth-child(n+3) span { display: none; }
+.adm-acquisition td:nth-child(n+3) span,
+.adm-acquisition[aria-labelledby="ai-sources"] td:nth-child(2) span { display: none; }
 @media (max-width: 1000px) {
   .adm-acquisition thead { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
   .adm-acquisition tbody tr { display: grid; grid-template-columns: 1fr 1fr; }
@@ -12,8 +14,8 @@
   .adm-acquisition td:nth-child(n+3) { grid-column: 1 / -1; display: flex; justify-content: space-between; }
   .adm-acquisition td:nth-child(n+3) span { display: inline; color: var(--ink-2); }
 }
-.adm-acquisition .acq-demo { display: inline-block; margin: 0 0 var(--s4); padding: var(--s1) var(--s3); background: var(--sun); color: var(--ink); border-radius: var(--r); font-size: 13px; }
-.adm-acquisition .acq-demo + .ab-head { margin-top: 0; }
+.adm-main .acq-demo { display: inline-block; margin: 0 0 var(--s4); padding: var(--s1) var(--s3); background: var(--sun); color: var(--ink); border-radius: var(--r); font-size: 13px; }
+.adm-main .ab-pills[aria-label="Acquisition sources"] a, .adm-acquisition .acq-period a { min-height: 44px; display: inline-flex; align-items: center; }
 .adm-acquisition .adm-scroll + p { margin-top: var(--s3); }
 .adm-acquisition .acq-path { overflow-wrap: anywhere; max-width: 28ch; }
 .adm-acquisition .ab-tiles { margin-block: var(--s3); }
@@ -26,6 +28,8 @@
 @media (max-width: 1000px) {
   .adm-acquisition .adm-table tbody tr { grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); }
   .adm-acquisition .acq-path { max-width: none; }
+  .adm-acquisition[aria-labelledby="ai-sources"] td:nth-child(2) { display: flex; justify-content: space-between; gap: var(--s2); }
+  .adm-acquisition[aria-labelledby="ai-sources"] td:nth-child(2) span { display: inline; }
 }
 @media (max-width: 540px) {
   .adm-acquisition .ab-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s2); }
