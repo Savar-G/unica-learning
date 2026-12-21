@@ -231,7 +231,7 @@ export function matchReplies(scenario: Scenario, lines: { learner: boolean; text
     s
       .toLowerCase()
       .replace(/[’']/g, "")
-      .replace(/[.,!?…\s]+/g, " ")
+      .replace(/[.,!?…\s-]+/g, " ")
       .trim();
   const replies: string[] = [];
   for (const line of lines) {

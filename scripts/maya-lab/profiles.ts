@@ -78,6 +78,7 @@ export function profiles(root: HTMLElement, reset: (question?: Lesson) => void) 
     if (!slot.value || (event.key !== key() && event.key !== null)) return;
     slot.value = "";
     profile = emptyProfile();
+    if (event.newValue === null && !root.inert) slot.dispatchEvent(new Event("change"));
     status.textContent = "Practice changed in another tab. Saving is paused. Choose a profile to reload.";
     render();
   });

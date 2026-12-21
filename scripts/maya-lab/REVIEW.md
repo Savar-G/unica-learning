@@ -28,6 +28,20 @@ On macOS, `npm run maya:lab:bench` plays these scripts to the lab in a synthetic
 
 First sound includes acknowledgments and excludes the speaker and room, so it is a lower bound on useful response time. A turn marked "Check by ear" overlapped with another, including every deliberate interruption. Its words may sit under the wrong line, and an overlapping reply is left out of the response timing. The runner does not grade teaching. Grade the saved replies, then use a person for voice, interruptions and overall quality.
 
+### First live run, 2026-12-22
+
+One run per version, 13 calls and 26 turns each, on synthetic speech. The candidate was `3bb5cc3df`. The runner then gained a one-second wait before the first line, so the two runs are not a matched pair. Rerun both before comparing them.
+
+| Measure | Candidate | Baseline |
+| --- | --- | --- |
+| Unanswered turns | 0 of 26 | 2 of 26, one call that never responded |
+| First sound, median and p95 | 1,472 ms and 3,687 ms | 1,341 ms and 2,291 ms |
+| Exact repeated sentences | 0 | 0 |
+| Playback gaps | 43, sizes not recorded | 14, median 75 ms, p95 281 ms |
+| Interruption stop | Not captured | Not captured |
+
+Both miss the response targets, even though first sound flatters the result. On "I got 34", the baseline praised the wrong answer. The candidate asked about the traded ten. The candidate changed approach on all three requests for another way. It misread 83 as ninety three once and questioned that valid method, so it misses the 100% math target. It also said "let's move on" when the board had not advanced, now addressed and not yet retested live. The runner clipped the opening words of some first lines, which invalidates that run's fresh transfer scenario. No person has scored either run.
+
 ### Scripts
 
 Each row starts a new call. Use **Practice history → Restart lesson** between calls. These are learner inputs and acceptance checks. Maya chooses her own words.
@@ -52,13 +66,13 @@ Each row starts a new call. Use **Practice history → Restart lesson** between 
 
 ## How to judge the results
 
-Use Teaching review to score each actual reply for math, the stated criterion, unnecessary repetition, stale responses or lost corrections, and overall quality from 1 to 10. A 10 means precise, natural, responsive teaching that lets the learner think. A 5 means the math is usable but the teaching ignores important evidence. A 1 means harmful or unusable feedback. The summary uses complete pairs only. Targeted percentages use just the relevant turns. Report counts alongside rates. The 23-turn set is a regression sample, too small to establish general reliability.
+Use Teaching review to score each actual reply for math, the stated criterion, unnecessary repetition, stale responses or lost corrections, and overall quality from 1 to 10. A 10 means precise, natural, responsive teaching that lets the learner think. A 5 means the math is usable but the teaching ignores important evidence. A 1 means harmful or unusable feedback. The summary uses complete pairs only. Targeted percentages use just the relevant turns. Report counts alongside rates. The 26-turn set is a regression sample, too small to establish general reliability.
 
 After a call, expand Lesson timing. For each routine learner turn, select the first **useful** phrase, even when a faster acknowledgment preceded it. Mark missing replies and separate genuine interruptions from noise. Check overlaps, suppressed audio, mid-word gaps, incorrect math and missed corrections by ear. Times use detected mic activity and estimated output on the Web Audio clock. They cannot separate filler within a continuous phrase or measure the acoustic path. Do not combine offline simulations and live measurements.
 
 | Milestone | Acceptance target | Evidence on this revision |
 | --- | --- | --- |
-| Math and teaching | 100% math, ≥95% diagnosis when supported, ≥95% valid alternatives, ≥90% appropriate changes after failure, <5% unnecessary repetition, mean human rating ≥9/10 | The board accepted only the independently calculated answer for each of 12 items across 1,200 submissions. The eight controller checks went from 3 passing on the original baseline to 8 passing. Spoken accuracy and teaching scores remain unmeasured. |
+| Math and teaching | 100% math, ≥95% diagnosis when supported, ≥95% valid alternatives, ≥90% appropriate changes after failure, <5% unnecessary repetition, mean human rating ≥9/10 | The board accepted only the independently calculated answer for each of 12 items across 1,200 submissions. The eight controller checks went from 3 passing on the original baseline to 8 passing. One live run had a misread number. Human teaching scores are pending. |
 | Voice | Routine useful median <800 ms, p95 <1,500 ms, intentional stop p95 <200 ms. Zero incorrect spoken math, stale answers or lost corrections | A muted browser simulation played five adjacent packets continuously and flagged a late sixth. One final replay requested a stop at 123 ms and estimated 155 ms at output. Review separated a 425 ms first sound from a 1,017 ms later phrase. These are synthetic timings. Live targets remain open. Calls before this revision had median reply gaps of 1.16 to 2.09 seconds, mostly waiting for the first model audio. Nothing here changes that wait, so expect the 800 ms target to be missed until a live run shows otherwise. |
 | Adaptive board | Preserve marks, respect learner control and keep math correct through view changes | The same two strokes changed from 1 then 0 touched dots to 1 then 1. A simulated 16-second pen cancellation and a 16-second drag released their activity state. Controller checks also cover new speech and late keyboard choices. |
 | Continuity and transfer | Distinguish help from independent work, respect preferences, isolate and erase fictional profiles, verify fresh application | Offline walkthrough and tests cover these controls. A natural yes to an offered problem now advances, and a natural no or thanks keeps the result. Real independent learning is unmeasured. |

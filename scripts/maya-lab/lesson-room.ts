@@ -409,6 +409,12 @@ export class LessonRoom {
         this.publish({ ...s, spoken: undefined, revision: s.revision + 1 });
         this.flush();
       }
+      if (!s.solved && /\b(?:next|another|new|different) (?:one|problem|question)\b/i.test(transcript))
+        this.voice?.think(
+          "The board is still on " +
+            equation(s) +
+            " with no confirmed answer. Never say you moved on. Say what is needed to continue, or offer help.",
+        );
       return;
     }
     if (intent === "declined") {

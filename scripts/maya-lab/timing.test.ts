@@ -166,3 +166,12 @@ it("keeps an early new reply separate from the cancelled phrase", () => {
   t.audio("maya", tone(300), 24000, 460, 30);
   expect(t.report(900)).toMatchObject({ gaps: [120], interruptions: [{ start: 100, stopMs: 120, cut: true }] });
 });
+it("keeps a new reply separate when the cut lands in the silence after a phrase", () => {
+  const timing = new LessonTiming();
+  const sound = (ms: number) => new Int16Array(24 * ms).fill(5000);
+  timing.audio("maya", sound(200), 24000, 0);
+  timing.audio("mic", sound(240), 24000, 100);
+  timing.cut(220);
+  timing.audio("maya", sound(300), 24000, 500);
+  expect(timing.report(1000)).toMatchObject({ gaps: [160], interruptions: [{ start: 100, stopMs: 100 }] });
+});

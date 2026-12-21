@@ -11,6 +11,7 @@ import { distribution, LessonPlayout, LessonTiming, SpeechPriority } from "./tim
 
 const rate = 24000;
 const frameSize = 480;
+const settleMs = 1000;
 const run = promisify(execFile);
 export type Scenario = (typeof scenarios)[number];
 type Speak = (line: string) => Promise<Int16Array>;
@@ -20,8 +21,9 @@ export type CallResult = {
   turns: Turn[];
   openingMs?: number;
   stops: number[];
-  underruns: number;
+  gaps: number[];
   sol: number[];
+  notes: string[];
   error?: string;
 };
 export const listening: Scenario = { name: "Listen first", setup: "52 − 28 · Stay silent", turns: [] };
@@ -53,7 +55,7 @@ export async function runCall(port: number, scenario: Scenario, speak: Speak, pa
   if (!problem) throw Error("Unknown question in " + scenario.name);
   const origin = "http://127.0.0.1:" + port;
   const socket = new WebSocket(origin.replace("http", "ws") + "/call", { origin });
-  const result: CallResult = { scenario: scenario.name, turns: [], stops: [], underruns: 0, sol: [] };
+  const result: CallResult = { scenario: scenario.name, turns: [], stops: [], gaps: [], sol: [], notes: [] };
   const timing = new LessonTiming();
   const priority = new SpeechPriority();
   let playout = new LessonPlayout();
@@ -91,7 +93,7 @@ export async function runCall(port: number, scenario: Scenario, speak: Speak, pa
       if (!frame) return;
       const start = frame.start * 1000;
       timing.audio("maya", frame.pcm, raw.readUInt32LE(0), start, start - now());
-      if (frame.gapMs) timing.underrun(now(), frame.gapMs);
+      if (frame.gapMs) result.gaps.push(frame.gapMs);
       next = frame.start + frame.pcm.length / raw.readUInt32LE(0);
       if (loud(frame.pcm)) {
         if (!spoken) firstSound ??= start;
@@ -106,13 +108,15 @@ export async function runCall(port: number, scenario: Scenario, speak: Speak, pa
     } else if (type === "board") revision = JSON.parse(text).revision;
     else if (type === "error") result.error ??= text;
     else if (type === "reasoned") result.sol.push(Number(text));
+    else if (type === "reasoningFailed") result.notes.push("Sol unfinished");
+    else if (type === "timing" || type === "visual") result.notes.push(text);
     else if (type === "you" && turn) turn.heard = (turn.heard + " " + text).trim();
     else if ((type === "delta" || type === "maya") && turn) {
       if (spoken) overlap();
       turn.reply += text;
     }
   });
-  const finished = () => now() - lastSound > 1500;
+  const finished = () => now() - lastSound > 2500;
   try {
     if (!(await until(() => socket.readyState === WebSocket.OPEN, 5000))) throw Error(result.error ?? "No connection");
     socket.send(JSON.stringify({ lesson: true, trial: "sol", style: "adaptive", problem, creditsChecked: true }));
@@ -150,6 +154,7 @@ export async function runCall(port: number, scenario: Scenario, speak: Speak, pa
       socket.send(JSON.stringify({ kind: "move", revision, action: { kind: "trade" } }));
       await until(() => now() - opened > 1500 && finished(), 10000);
     }
+    await until(() => now() - opened > settleMs, settleMs + 1000);
     for (const [i, pcm] of lines.entries()) {
       previous = turn;
       turn = { line: scenario.turns[i].line, criterion: scenario.turns[i].criterion, heard: "", reply: "" };
@@ -161,7 +166,8 @@ export async function runCall(port: number, scenario: Scenario, speak: Speak, pa
       await until(() => !spoken, pcm.length / (rate / 1000) + 2000);
       const answered = await until(() => firstSound !== undefined && now() > firstSound, patienceMs);
       if (answered && !turn.mixed) turn.firstSoundMs = Math.round(firstSound! - lineEnd);
-      if (scenario.interrupt && i + 1 < lines.length && answered) await until(() => now() > firstSound! + 700, 1000);
+      if (scenario.interrupt && i + 1 < lines.length && answered) 
+        await until(() => now() > firstSound! + 700 && next * 1000 > now(), 8000);
       else if (answered) await until(finished, 25000);
     }
   } catch (e) {
@@ -176,7 +182,6 @@ export async function runCall(port: number, scenario: Scenario, speak: Speak, pa
     }
   }
   const report = timing.report(now());
-  result.underruns = report.underruns;
   result.stops = report.interruptions.map((i) => i.stopMs);
   return result;
 }
@@ -207,7 +212,9 @@ export function summarizeCalls(calls: CallResult[]) {
     mixed: turns.filter((turn) => turn.mixed).length,
     stockOpeners: turns.filter((turn) => opener.test(turn.reply)).length,
     repeatedSentences: repeated.length,
-    underruns: calls.reduce((n, call) => n + call.underruns, 0),
+    solVisuals: calls.flatMap((call) => call.notes).filter((note) => note.startsWith("Sol visual ·")).length,
+    solMissed: calls.flatMap((call) => call.notes).filter((note) => /^Sol (?:visual )?un/.test(note)).length,
+    gaps: distribution(calls.flatMap((call) => call.gaps)),
   };
 }
 

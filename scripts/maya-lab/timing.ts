@@ -120,7 +120,7 @@ export class LessonTiming {
       const at = start + (1000 * i) / rate;
       const end = start + (1000 * stop) / rate;
       const last = spans.at(-1);
-      if (last && at - last.end < 350 && (who === "mic" || !this.cuts.includes(last.end))) {
+      if (last && at - last.end < 350 && (who === "mic" || !this.cuts.some((cut) => cut >= last.end && cut <= at))) {
         last.end = Math.max(last.end, end);
         last.voiced += end - at;
       } else spans.push({ start: at, end, voiced: end - at, queued: queued + at - start });

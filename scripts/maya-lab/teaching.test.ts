@@ -290,3 +290,9 @@ it("accepts a clarification that four ones are left", () => {
   room.heard("I meant there are four left");
   expect(room.state).toMatchObject({ focus: "tens", spoken: undefined });
 });
+it("tells Maya the question has not changed when the learner asks to move on early", () => {
+  const { room, notes } = session();
+  room.heard("Next problem.");
+  expect(room.state.round).toBe(0);
+  expect(notes.at(-1)).toMatch(/still on 52 − 28/);
+});

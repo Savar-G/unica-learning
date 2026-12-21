@@ -99,3 +99,11 @@ it("aligns complete trials to fixed learner turns, rejecting omissions and chang
   rows[2].text = rows[2].text.replace("36", "34");
   expect(matchReplies(scenario, rows)).toBeUndefined();
 });
+it("matches a transcript that drops a hyphen but not one that changes the number", () => {
+  const scenario = scenarios.find((s) => s.name === "Compensation")!;
+  const rows = scenario.turns.map((turn) => ({ learner: true, text: turn.line }));
+  rows[1].text = "Twenty four";
+  expect(matchReplies(scenario, rows)).toEqual(["", "", ""]);
+  rows[1].text = "Twenty five";
+  expect(matchReplies(scenario, rows)).toBeUndefined();
+});
