@@ -2,6 +2,22 @@ type Span = { start: number; end: number; voiced: number; queued: number };
 type Mark = { at: number; label: string };
 type Speaker = "mic" | "maya";
 
+export class LessonPlayout {
+  private lastSoundEnd = -Infinity;
+
+  prepare(samples: Int16Array, rate: number, scheduled: number) {
+    const preserve = Math.max(0, Math.round((this.lastSoundEnd + 0.15 - scheduled) * rate));
+    let first = 0;
+    while (first < samples.length && Math.abs(samples[first]) <= 12) first++;
+    if (first === samples.length) return samples.subarray(0, preserve);
+    let end = samples.length;
+    while (end > first && Math.abs(samples[end - 1]) <= 12) end--;
+    const skip = Math.max(0, first - Math.max(preserve, Math.round(rate * 0.01)));
+    this.lastSoundEnd = scheduled + (end - skip) / rate;
+    return samples.subarray(skip, end + Math.round(rate * 0.15));
+  }
+}
+
 export class SpeechPriority {
   private speakingMs = 0;
   private quietMs = 0;
@@ -61,6 +77,8 @@ export class LessonTiming {
   report(until: number) {
     const marks = this.marks.slice();
     const gaps: number[] = [];
+    const arrival: number[] = [];
+    const playback: number[] = [];
     const mic = this.mic.filter((s) => s.voiced >= 60);
     const maya = this.maya.filter((s) => s.voiced >= 60 && s.start < until);
     let overlaps = 0;
@@ -87,11 +105,18 @@ export class LessonTiming {
       } else if (reply) {
         const gap = Math.round(reply.start - end);
         gaps.push(gap);
+        const wait = Math.round(reply.queued);
         label = "Mic ended · " + gap + " ms to Maya audio";
+        if (wait > gap) label += " (already queued)";
+        else {
+          arrival.push(gap - wait);
+          playback.push(wait);
+          label += " (" + (gap - wait) + " ms to packet + " + wait + " ms to playback)";
+        }
       }
       marks.push({ at: end, label });
     }
     const lines = marks.sort((a, b) => a.at - b.at).map((m) => (m.at / 1000).toFixed(2) + "s  " + m.label);
-    return { gaps, overlaps, requests: this.requests.slice(), lines };
+    return { gaps, arrival, playback, overlaps, requests: this.requests.slice(), lines };
   }
 }

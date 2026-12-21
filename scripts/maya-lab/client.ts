@@ -1,5 +1,5 @@
 import { setupBoard } from "./board";
-import { LessonTiming, SpeechPriority } from "./timing";
+import { LessonPlayout, LessonTiming, SpeechPriority } from "./timing";
 import { backends, voices, isBackend, limit, problems, trials, type Notice, type Problem, type Trial } from "./shared";
 
 const el = <T extends HTMLElement = HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
@@ -179,6 +179,7 @@ el("#reset").onclick = () => {
 el("#clear").onclick = () => {
   clearTiming();
   if (active?.timing) active.timing = new LessonTiming();
+  if (active) active.learnerLine = undefined;
   messages.replaceChildren();
   partial.textContent = "";
   if (!active) {
@@ -225,7 +226,7 @@ function line(role: "you" | "maya", text: string, append = false) {
 }
 type Active = {
   ctx: AudioContext;
-  playback?: { gain: GainNode; priority: SpeechPriority };
+  playback?: { gain: GainNode; priority: SpeechPriority; playout: LessonPlayout };
   learnerLine?: Element;
   openingAudio: ArrayBuffer[];
   timing?: LessonTiming;
@@ -278,7 +279,7 @@ function stop(call: Active, reason = "") {
   if (call !== active) return;
   call.openingAudio.length = 0;
   if (call.timing && call.ready) {
-    const { gaps, overlaps, requests, lines } = call.timing.report(call.ctx.currentTime * 1000);
+    const { gaps, arrival, playback, overlaps, requests, lines } = call.timing.report(call.ctx.currentTime * 1000);
     el("#metrics").textContent =
       "Median reply gap " +
       medianMs(gaps) +
@@ -291,6 +292,9 @@ function stop(call: Active, reason = "") {
       " (" +
       requests.length +
       " timed)";
+    if (arrival.length)
+      el("#metrics").textContent +=
+        " · Median wait for audio packet " + medianMs(arrival) + " · Median playback delay " + medianMs(playback);
     el("#timing pre").textContent = lines.join("\n");
     timing.hidden = false;
   }
@@ -313,9 +317,14 @@ function stop(call: Active, reason = "") {
   start.focus({ preventScroll: true });
 }
 function play(call: Active, packet: ArrayBuffer) {
-  const pcm = new Int16Array(packet, 4);
   const ctx = call.ctx;
-  const audio = ctx.createBuffer(1, pcm.length, new DataView(packet).getUint32(0, true));
+  const arrived = ctx.currentTime;
+  const start = Math.max(call.next, arrived + (call.playback ? 0.015 : 0.025));
+  const samples = new Int16Array(packet, 4);
+  const rate = new DataView(packet).getUint32(0, true);
+  const pcm = call.playback?.playout.prepare(samples, rate, start) ?? samples;
+  if (!pcm.length) return;
+  const audio = ctx.createBuffer(1, pcm.length, rate);
   const buffer = audio.getChannelData(0);
   for (let i = 0; i < pcm.length; i++) buffer[i] = pcm[i] / 32768;
   const source = ctx.createBufferSource();
@@ -329,10 +338,9 @@ function play(call: Active, packet: ArrayBuffer) {
       else showStatus(call);
     }
   };
-  call.next = Math.max(call.next, ctx.currentTime + 0.025);
-  source.start(call.next);
-  call.timing?.audio("maya", pcm, audio.sampleRate, call.next * 1000, Math.max(0, call.next - ctx.currentTime) * 1000);
-  call.next += audio.duration;
+  source.start(start);
+  call.timing?.audio("maya", pcm, audio.sampleRate, start * 1000, (start - arrived) * 1000);
+  call.next = start + audio.duration;
   showStatus(call);
 }
 function receive(call: Active, { type, text }: Notice, version: Trial) {
@@ -532,7 +540,7 @@ start.onclick = () => {
     call.timing = new LessonTiming();
     const gain = ctx.createGain();
     gain.connect(ctx.destination);
-    call.playback = { gain, priority: new SpeechPriority() };
+    call.playback = { gain, priority: new SpeechPriority(), playout: new LessonPlayout() };
   }
   active = call;
   board?.start();

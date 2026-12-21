@@ -321,6 +321,22 @@ th:first-child {
 td select {
   padding: 4px;
 }
+@media (max-width: 850px) {
+  button,
+  select,
+  #billing label {
+    min-height: 44px;
+    min-width: 44px;
+  }
+  .heading a,
+  #billing a,
+  #timing summary {
+    line-height: 44px;
+  }
+  #billing a {
+    display: inline-block;
+  }
+}
 @media (max-width: 760px) {
   header {
     height: 60px;
@@ -381,7 +397,6 @@ td select {
     font-size: 13px;
   }
   td select {
-    min-height: 40px;
     max-width: 47px;
   }
   .ratings .row h2 {

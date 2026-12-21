@@ -291,6 +291,9 @@ it("routes actual board events and Sol function calls through GPT-Live without c
         delegation: { responses: { model: "gpt-6.2-sol", tools: [{ name: "shared_board" }] } },
       },
     });
+    expect(received[0]).toMatchObject({
+      session: { instructions: expect.stringMatching(/After a greeting.*52 − 28.*first idea/) },
+    });
     const invitations = () => received.filter((event) => event.type === "session.commentary.append");
     now = 4999;
     room.tick();
@@ -328,7 +331,7 @@ it("routes actual board events and Sol function calls through GPT-Live without c
       for (let i = 0; i < 41; i++) push(new Int16Array(480));
       expect(notices).toContain("you " + delta);
     };
-    await say("So it's 24");
+    await say("Oh, the answer is twenty-four.");
     expect(room.state).toMatchObject({ spoken: 24, solved: false });
     await say("No");
     expect(room.state.round).toBe(0);

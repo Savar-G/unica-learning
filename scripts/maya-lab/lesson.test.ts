@@ -212,3 +212,118 @@ it("distinguishes a correct ones step from a whole answer and gives a place-valu
   room.heard("I don't know");
   expect(voice.think.mock.calls.at(-1)?.[0]).toContain("demonstrate");
 });
+
+it("responds to confusion before transcription finishes, then waits on one concrete observation", () => {
+  const { room, voice, tick } = roomFixture();
+  room.receive({ kind: "move", revision: 0, action: { kind: "trade" } });
+  room.speech(true);
+  room.preview("Wait, I'm confused");
+  room.preview("Wait, I'm confused. You just lost me.");
+  expect(voice.think.mock.calls.filter(([v]) => v.includes("Slow down"))).toHaveLength(1);
+  expect(room.state.hints).toBe(0);
+  room.heard("Wait, I don't know, I'm confused. You just lost me.");
+  room.speech(false);
+  expect(room.state).toMatchObject({ traded: true, focus: "ones", hints: 1, ones: [], attempts: [] });
+  expect(JSON.parse(context(room.state)).visibleCue).toBe("How many ones do you see now?");
+  tick(32000);
+  expect(voice.reply).not.toHaveBeenCalled();
+  room.heard("Oh, the answer is twenty-four");
+  expect(room.state).toMatchObject({ spoken: 24, solved: false, attempts: [] });
+  room.heard("Yes, let's do another one!");
+  expect(room.state).toMatchObject({ left: 63, right: 37, hints: 0, focus: "none" });
+});
+it.each([
+  "Oh, the answer is twenty-four.",
+  "Um... well, I got 24!",
+  "So, it’s twenty‑four.",
+  "Oh! It's 24.",
+  "Uh, 24.",
+])("accepts a clear natural answer %s", (phrase) => {
+  const { room } = roomFixture();
+  room.heard(phrase);
+  expect(room.state.spoken).toBe(24);
+  expect(room.state.solved).toBe(false);
+});
+it.each([
+  "oh, not 24",
+  "oh, I got -24",
+  "I got 24 or 42",
+  "Is it twenty-four?",
+  "oh, 24 ones",
+  "24, no, wait",
+  "uh, I think maybe 24",
+  "Oh, twenty four minus eight",
+])("doesn't confirm ambiguous speech %s", (phrase) => {
+  const { room } = roomFixture();
+  room.heard(phrase);
+  expect(room.state.spoken).toBeUndefined();
+});
+
+it("treats a visible count as an observation and keeps the learner in control", () => {
+  const { room, voice } = roomFixture();
+  room.receive({ kind: "move", revision: 0, action: { kind: "trade" } });
+  room.heard("I'm confused.");
+  room.heard("I see twelve ones.");
+  expect(room.state).toMatchObject({ slow: false, focus: "none", solved: false, attempts: [] });
+  expect(voice.think.mock.calls.at(-1)?.[0]).toContain("visible count matches");
+  room.heard("You lost me.");
+  room.heard("I see 24 ones.");
+  expect(room.state.spoken).toBeUndefined();
+  expect(room.state.slow).toBe(true);
+  expect(voice.think.mock.calls.at(-1)?.[0]).toContain("recount");
+});
+it("adapts when the first observation is still confusing", () => {
+  const { room, voice } = roomFixture();
+  room.heard("I’m confused");
+  room.speech(true);
+  room.preview("I'm still confused");
+  room.heard("I'm still confused");
+  expect(voice.think.mock.calls.join(" ")).toContain("different way");
+  expect(room.state.hints).toBe(2);
+});
+
+it.each(["Hey Maya", "Hi!", "Hello", "Good. What are we doing here?", "How's it going?"])(
+  "opens the actual problem if Maya only exchanges pleasantries after %s",
+  (phrase) => {
+    const { room, voice, tick } = roomFixture();
+    room.listenFirst();
+    room.speech(true);
+    room.heard(phrase);
+    room.speech(false);
+    room.said("Hi.");
+    tick(2200);
+    expect(voice.reply).toHaveBeenCalledWith(expect.stringContaining("52 − 28"));
+    tick(18000);
+    expect(voice.reply).toHaveBeenCalledOnce();
+    expect(room.state.hints).toBe(0);
+  },
+);
+it.each(["question", "speech", "work", "hide", "math", "partial"])(
+  "cancels an unnecessary opening after %s",
+  (kind) => {
+    const { room, voice, tick } = roomFixture();
+    room.listenFirst();
+    room.speech(true);
+    if (kind === "question") room.said("How would you start with fifty-two minus twenty-eight?");
+    room.heard(kind === "math" ? "Hi, I think I have twelve ones." : "Hi Maya");
+    room.speech(false);
+    if (kind === "speech") room.audio(new Int16Array(480).fill(900), true);
+    if (kind === "work") room.receive({ kind: "activity" });
+    if (kind === "hide") room.receive({ kind: "availability", enabled: false });
+    if (kind === "partial") {
+      room.said("What could you ");
+      room.said("try first?");
+    }
+    tick(3200);
+    expect(voice.reply).not.toHaveBeenCalled();
+  },
+);
+it("doesn't praise a trade that was refused", () => {
+  const { room, voice, tick } = roomFixture();
+  for (let index = 0; index < 5; index++)
+    room.receive({ kind: "move", revision: index, action: { kind: "tile", place: "tens", index } });
+  room.receive({ kind: "move", revision: 5, action: { kind: "trade" } });
+  tick(1000);
+  expect(room.state.traded).toBe(false);
+  expect(voice.reply).toHaveBeenCalledWith(expect.stringContaining("Restore a ten"));
+});

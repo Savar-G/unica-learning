@@ -41,7 +41,7 @@
   min-width: 0;
 }
 #board button {
-  min-height: 42px;
+  min-height: 44px;
   text-decoration: none;
   border-radius: 10px;
   padding: 8px 13px;
@@ -310,12 +310,10 @@
   #board {
     padding: 14px;
   }
-  #board .tile {
-    width: 28px;
-    min-height: 30px;
-  }
+  #board .tile,
   #board #tens .tile {
-    width: 24px;
+    width: 44px;
+    min-height: 44px;
   }
   #board .unit {
     width: 20px;
@@ -323,8 +321,8 @@
   }
   #board .rod {
     width: 13px;
-    height: 112px;
-    background: repeating-linear-gradient(to bottom, currentColor 0 10px, white 10px 11px);
+    height: 72px;
+    background: repeating-linear-gradient(to bottom, currentColor 0 6px, white 6px 7px);
   }
   .tiles {
     gap: 2px;

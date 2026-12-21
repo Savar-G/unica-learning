@@ -17,6 +17,7 @@ export type Lesson = {
   focus: Focus;
   message: string;
   hints: number;
+  slow?: boolean;
   solved: boolean;
   quiet: boolean;
 };
@@ -127,7 +128,15 @@ function hint(s: Lesson): Focus {
 export function point(s: Lesson, focus: Focus): Lesson {
   if (s.solved || s.quiet || focus === "none") return s;
   const revised = focus === "trade" && s.traded ? hint(s) : focus;
-  return { ...s, spoken: undefined, focus: revised, hints: s.hints + 1, revision: s.revision + 1, message: "" };
+  return {
+    ...s,
+    slow: false,
+    spoken: undefined,
+    focus: revised,
+    hints: s.hints + 1,
+    revision: s.revision + 1,
+    message: "",
+  };
 }
 
 export function move(s: Lesson, action: Move): Lesson {
@@ -135,9 +144,9 @@ export function move(s: Lesson, action: Move): Lesson {
     return (s.solved || s.spoken === answer(s)) && hasNext(s)
       ? { ...createLesson(s.problem, s.round + 1), revision: s.revision + 1, quiet: s.quiet }
       : s;
-  if (action.kind === "quiet") return { ...s, quiet: !s.quiet, revision: s.revision + 1, focus: "none" };
+  if (action.kind === "quiet") return { ...s, slow: false, quiet: !s.quiet, revision: s.revision + 1, focus: "none" };
   if (s.solved) return s;
-  const next: Lesson = { ...s, spoken: undefined, revision: s.revision + 1, focus: "none", message: "" };
+  const next: Lesson = { ...s, slow: false, spoken: undefined, revision: s.revision + 1, focus: "none", message: "" };
   switch (action.kind) {
     case "reset":
       return { ...next, tens: [], ones: [], traded: false };
@@ -194,6 +203,11 @@ export function move(s: Lesson, action: Move): Lesson {
 
 export function cue(s: Lesson) {
   if (s.solved) return s.message;
+  if (s.slow) {
+    if (s.focus === "tens")
+      return s.tens.length ? "How many tens are still standing?" : "How many tens do you see now?";
+    return s.ones.length ? "How many ones are still showing?" : "How many ones do you see now?";
+  }
   const values = counts(s);
   if (s.focus === "example")
     return s.add
@@ -244,6 +258,7 @@ export function context(s: Lesson) {
     anotherAvailable: hasNext(s),
     focus: s.focus,
     visibleCue: cue(s),
+    slowDown: s.slow,
     helpCount: s.hints,
     quiet: s.quiet,
   });
