@@ -154,7 +154,10 @@ export function stripeReferrals(s: Stripe, live: boolean): ReferralProvider {
     async invoices(customer) {
       const raw = await referralPages(after => s.invoices.list({ customer, limit: 100, expand: ["data.discounts"], ...(after ? { starting_after: after } : {}) }, CARD_READ)).catch((e: unknown) => {
         // External (Stripe API): a deleted customer still lists its invoices, so a missing one never existed under this key.
-        if (e instanceof Stripe.errors.StripeInvalidRequestError && e.code === "resource_missing" && e.param === "customer") return [];
+        if (e instanceof Stripe.errors.StripeInvalidRequestError && e.code === "resource_missing" && e.param === "customer") {
+          console.info("[referrals] customer not in Stripe, read as no invoices");
+          return [];
+        }
         throw e;
       });
       const invoices: ReferralInvoice[] = [];

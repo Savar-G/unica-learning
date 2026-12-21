@@ -193,6 +193,9 @@ describe("referral public commands", () => {
     f.services.provider.invoices = async () => { throw Object.assign(new Error("No such customer: 'cus-a'"), { code: "resource_missing" }); };
     expect((await recoverReferrals(f.services, () => true)).failed).toBeGreaterThan(0);
     expect(log).toHaveBeenCalledWith("[referrals] customer not checked", "resource_missing");
+    f.services.provider.invoices = async () => { throw Object.assign(new Error("Too many requests for cus-a"), { type: "StripeRateLimitError", statusCode: 429 }); };
+    await recoverReferrals(f.services, () => true);
+    expect(log).toHaveBeenCalledWith("[referrals] customer not checked", "StripeRateLimitError 429");
     expect(JSON.stringify(log.mock.calls)).not.toContain("cus-");
     log.mockRestore();
   });

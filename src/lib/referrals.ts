@@ -233,8 +233,9 @@ export function referralStarts(services: Referrals): StartReferral {
 }
 
 function notChecked(what: string, e: unknown) {
-  const code = e instanceof Error && "code" in e ? e.code : null;
-  console.error(`[referrals] ${what} not checked`, typeof code === "string" ? code : e instanceof Error ? e.message : "failed");
+  const { code, type, statusCode, message } = e as { code?: string; type?: string; statusCode?: number; message?: string };
+  // External (Stripe API): an error's code is optional, and its message can name the customer.
+  console.error(`[referrals] ${what} not checked`, code ?? (type ? `${type} ${statusCode ?? ""}`.trim() : message));
 }
 
 export async function recoverReferrals(services: Referrals, inTime: () => boolean): Promise<{ checked: number; failed: number }> {

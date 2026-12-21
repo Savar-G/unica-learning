@@ -49,7 +49,9 @@ describe("Stripe referral adapter uses current provider objects",()=>{
  });
  it("reads a customer Stripe does not have as no invoices, and still throws on any other refusal",async()=>{
   const f=fixture();expect(await f.provider.invoices("cus_1")).toHaveLength(1);
+  const log=vi.spyOn(console,"info").mockImplementation(()=>{});
   f.state.listError={code:"resource_missing",param:"customer"};expect(await f.provider.invoices("cus_1")).toEqual([]);
+  expect(log.mock.calls).toEqual([["[referrals] customer not in Stripe, read as no invoices"]]);log.mockRestore();
   f.state.listError={code:"resource_missing",param:"starting_after"};await expect(f.provider.invoices("cus_1")).rejects.toThrow("Refused");
   f.state.listError={code:"parameter_invalid_empty",param:"customer"};await expect(f.provider.invoices("cus_1")).rejects.toThrow("Refused");
  });
