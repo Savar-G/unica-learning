@@ -39,7 +39,8 @@ if (lessonMode) {
   switchLab.href = "/";
   switchLab.textContent = "Compare models";
   el("h1").textContent = "Work with Maya";
-  el("#subtitle").textContent = "Try the board on your own or start a fresh voice lesson with Maya.";
+  el("#subtitle").textContent =
+    "Try the board on your own or start a voice lesson. Maya, your AI tutor, listens first.";
   start.textContent = offline ? "Start demo lesson" : "Start voice lesson";
   el("#demo").textContent = "Offline demo · Board and hints only. No voice or model calls.";
   el("#lesson-link").hidden = true;
@@ -223,6 +224,7 @@ function line(role: "you" | "maya", text: string, append = false) {
 }
 type Active = {
   ctx: AudioContext;
+  openingAudio: ArrayBuffer[];
   timing?: LessonTiming;
   mic?: MediaStream;
   socket?: WebSocket;
@@ -250,7 +252,7 @@ const board = lessonMode
   : null;
 document.addEventListener("visibilitychange", () => board?.availability(!active?.muted));
 function showStatus(call: Active) {
-  const speaking = call.sources.size > 0 && call.status !== "Full duplex";
+  const speaking = !lessonMode && call.sources.size > 0 && call.status !== "Full duplex";
   const status = call.muted ? "Muted" : speaking ? "Maya is speaking" : call.status;
   if (state.textContent !== status) state.textContent = status;
 }
@@ -271,6 +273,7 @@ function cut(call: Active) {
 }
 function stop(call: Active, reason = "") {
   if (call !== active) return;
+  call.openingAudio.length = 0;
   if (call.timing && call.ready) {
     const { gaps, overlaps, requests, lines } = call.timing.report(call.ctx.currentTime * 1000);
     el("#metrics").textContent =
@@ -339,8 +342,16 @@ function receive(call: Active, { type, text }: Notice, version: Trial) {
       clearTimeout(call.timeout);
       call.ready = true;
       board?.ready();
+      if (call.openingAudio.length) {
+        call.timing?.mark(
+          call.ctx.currentTime * 1000,
+          "Sent " + call.openingAudio.length * 20 + " ms of opening audio",
+        );
+        for (const frame of call.openingAudio) call.socket!.send(frame);
+        call.openingAudio.length = 0;
+      }
       controls();
-      call.status = version === "b" || isBackend(version) ? "Full duplex" : "Listening";
+      call.status = !lessonMode && (version === "b" || isBackend(version)) ? "Full duplex" : "Listening";
       if (comparing) {
         results.set(resultKey(version), { count: 0, times: [], failures: 0 });
         updateResults();
@@ -402,6 +413,8 @@ async function begin(call: Active) {
   const version = selected();
   await call.ctx.resume();
   if (active !== call) return;
+  await call.ctx.audioWorklet.addModule("/mic.js");
+  if (active !== call) return;
   const input = offline
     ? call.ctx.createConstantSource()
     : await navigator.mediaDevices.getUserMedia({
@@ -417,7 +430,6 @@ async function begin(call: Active) {
     input.offset.value = 0;
     input.start();
   }
-  await call.ctx.audioWorklet.addModule("/mic.js");
   if (active !== call) return;
   const source = input instanceof MediaStream ? call.ctx.createMediaStreamSource(input) : input;
   const worklet = (call.worklet = new AudioWorkletNode(call.ctx, "microphone", {
@@ -425,9 +437,22 @@ async function begin(call: Active) {
   }));
   worklet.onprocessorerror = () => stop(call, "Microphone processing stopped. Try again.");
   source.connect(worklet).connect(call.ctx.destination);
-  state.textContent = "Connecting";
+  state.textContent = lessonMode ? "Listening · connecting" : "Connecting";
   const socket = (call.socket = new WebSocket("ws://" + location.host + "/call"));
   socket.binaryType = "arraybuffer";
+  worklet.port.onmessage = (event) => {
+    if (active !== call || call.finishing || (!lessonMode && !call.ready)) return;
+    const { start, pcm } = event.data;
+    if (!call.muted) call.timing?.audio("mic", new Int16Array(pcm), call.ctx.sampleRate, start * 1000);
+    if (!call.ready) {
+      if (call.openingAudio.length >= 1100) return stop(call, "Connection timed out. Try again.");
+      call.openingAudio.push(pcm);
+      return;
+    }
+    if (socket.readyState !== WebSocket.OPEN) return;
+    if (socket.bufferedAmount > 960 * 50) return stop(call, "The microphone connection stalled. Try again.");
+    socket.send(call.muted ? new ArrayBuffer(960) : pcm);
+  };
   socket.onopen = () => {
     if (active !== call) return;
     socket.send(
@@ -439,14 +464,6 @@ async function begin(call: Active) {
       clock(remaining);
       if (!remaining) stop(call);
     }, 250);
-    worklet.port.onmessage = (event) => {
-      if (call.ready && active === call && !call.finishing && socket.readyState === WebSocket.OPEN) {
-        if (socket.bufferedAmount > 960 * 50) return stop(call, "The microphone connection stalled. Try again.");
-        const { start, pcm } = event.data;
-        if (!call.muted) call.timing?.audio("mic", new Int16Array(pcm), call.ctx.sampleRate, start * 1000);
-        socket.send(call.muted ? new ArrayBuffer(960) : pcm);
-      }
-    };
   };
   socket.onmessage = (event) => {
     if (active !== call || call.finishing) return;
@@ -469,7 +486,16 @@ start.onclick = () => {
     error.textContent = "This browser doesn’t support 24 kHz audio. Try another browser.";
     return;
   }
-  const call: Active = { ctx, sources: new Set(), next: 0, muted: false, ready: false, status: "", finishing: false };
+  const call: Active = {
+    ctx,
+    openingAudio: [],
+    sources: new Set(),
+    next: 0,
+    muted: false,
+    ready: false,
+    status: "",
+    finishing: false,
+  };
   clearTiming();
   if (lessonMode) call.timing = new LessonTiming();
   active = call;

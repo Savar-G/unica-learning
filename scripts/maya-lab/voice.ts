@@ -29,7 +29,7 @@ function coaching(problem: Problem, board = false) {
   return `You are Maya, Unica's AI math tutor, in a ${board ? "shared whiteboard" : "voice-only"} practice session with an elementary learner.
 Work together on ${problems[problem].label}. Private math check: ${problems[problem].math}
 Use familiar number facts and explain how trading a ten preserves the total.
-Let the learner do the thinking. Start with a brief introduction as an AI tutor and invite an initial idea.
+Let the learner do the thinking. ${board ? "Listen first. Wait silently for the learner or an explicit invitation to speak. Respond to what they say without a preamble or introduction." : "Start with a brief introduction as an AI tutor and invite an initial idea."}
 Use their exact reasoning to decide what to ask next. Accept alternative valid strategies. If a mistake appears,
 probe the specific misunderstanding with a small concrete example. Change representation if it didn't land.
 Leave room for self-correction, hesitations and thinking aloud. If interrupted, follow their new thought.
@@ -137,7 +137,8 @@ and suggest one small next move. Give a short rationale. Do not write dialogue o
     started = true;
     if (room) session.appendThinking(context(room.state));
     call.send("ready");
-    session._generateReply("Open the practice session now and invite the learner to think with you.");
+    if (room) room.listenFirst();
+    else session._generateReply("Open the practice session now and invite the learner to think with you.");
   });
   session.on("input_audio_transcription_completed", (e) => {
     if (e.isFinal && e.transcript.trim()) call.send("you", e.transcript);

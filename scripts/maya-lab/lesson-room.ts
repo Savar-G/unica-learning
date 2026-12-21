@@ -20,6 +20,7 @@ export class LessonRoom {
   state: Lesson;
   voice?: Voice;
   private available = true;
+  private waitingForFirstTurn = false;
   private lastActivity = 0;
   private prompted = false;
   private response = "";
@@ -38,6 +39,10 @@ export class LessonRoom {
   }
   private touch() {
     this.lastActivity = this.now();
+  }
+  listenFirst() {
+    this.waitingForFirstTurn = true;
+    this.touch();
   }
   private publish(next: Lesson) {
     this.state = next;
@@ -58,6 +63,7 @@ export class LessonRoom {
       this.response = "";
       return;
     }
+    this.waitingForFirstTurn = false;
     this.response = "";
     if (event.kind === "activity") return;
     if (event.revision !== this.state.revision) {
@@ -101,6 +107,7 @@ export class LessonRoom {
     this.speaking = started;
     this.touch();
     if (started) {
+      this.waitingForFirstTurn = false;
       this.response = "";
       this.flush();
       this.prompted = false;
@@ -115,6 +122,7 @@ export class LessonRoom {
     let energy = 0;
     for (let i = 0; i < samples.length; i += 8) energy += samples[i] * samples[i];
     if (energy > (samples.length / 8) * (learner ? 450 : 110) ** 2) {
+      this.waitingForFirstTurn = false;
       this.touch();
       if (learner) this.response = "";
     }
@@ -125,6 +133,16 @@ export class LessonRoom {
     const s = this.state;
     if (!this.available || s.quiet || this.speaking || this.pending.size) return;
     const elapsed = now - this.lastActivity;
+    if (this.waitingForFirstTurn) {
+      if (elapsed >= 5000) {
+        this.waitingForFirstTurn = false;
+        this.prompted = true;
+        this.voice?.reply(
+          "If the learner is still silent, invite a first idea about the visible problem in one short question. Skip the introduction, then wait. Yield immediately if they speak.",
+        );
+      }
+      return;
+    }
     if (this.response && elapsed >= this.responseDelay) {
       this.voice?.reply(this.response);
       this.response = "";

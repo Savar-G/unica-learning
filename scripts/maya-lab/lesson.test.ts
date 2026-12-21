@@ -145,3 +145,31 @@ it("starts requested help promptly, but yields to speech and lets a trade settle
   tick(1000);
   expect(voice.reply).toHaveBeenCalledOnce();
 });
+
+it("offers one brief opening only after five available seconds without input", () => {
+  const { room, voice, tick } = roomFixture();
+  room.listenFirst();
+  tick(4900);
+  room.receive({ kind: "availability", enabled: false });
+  tick(30000);
+  room.receive({ kind: "availability", enabled: true });
+  tick(4999);
+  expect(voice.reply).not.toHaveBeenCalled();
+  tick(1);
+  tick(30000);
+  expect(voice.reply).toHaveBeenCalledOnce();
+  expect(room.state.hints).toBe(0);
+});
+it.each(["speech", "early audio", "board", "typing"])("lets %s take the first turn", (kind) => {
+  const { room, voice, tick } = roomFixture();
+  room.listenFirst();
+  tick(4900);
+  if (kind === "speech") {
+    room.speech(true);
+    room.speech(false);
+  } else if (kind === "early audio") room.audio(new Int16Array(480).fill(900), true);
+  else if (kind === "typing") room.receive({ kind: "activity" });
+  else room.receive({ kind: "move", revision: 0, action: { kind: "tile", place: "ones", index: 0 } });
+  tick(5200);
+  expect(voice.reply).not.toHaveBeenCalled();
+});

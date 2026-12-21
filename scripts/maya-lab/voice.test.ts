@@ -251,7 +251,12 @@ it("routes actual board events and Sol function calls through GPT-Live without c
   const received: Record<string, unknown>[] = [];
   const failures: string[] = [];
   const controller = new AbortController();
-  const room = new LessonRoom("subtract-52-28", () => {});
+  let now = 0;
+  const room = new LessonRoom(
+    "subtract-52-28",
+    () => {},
+    () => now,
+  );
   const socket = once(hub, "connection");
   hub.on("connection", (ws) =>
     ws.on("message", (raw) => {
@@ -280,6 +285,14 @@ it("routes actual board events and Sol function calls through GPT-Live without c
         delegation: { responses: { model: "gpt-6.2-sol", tools: [{ name: "shared_board" }] } },
       },
     });
+    const invitations = () => received.filter((event) => event.type === "session.commentary.append");
+    now = 4999;
+    room.tick();
+    expect(invitations()).toHaveLength(0);
+    now = 5000;
+    room.tick();
+    await vi.waitFor(() => expect(invitations()).toHaveLength(1));
+    expect(room.state.hints).toBe(0);
     room.receive({ kind: "move", revision: 0, action: { kind: "trade" } });
     const send = (event: unknown) => ws.send(JSON.stringify({ type: "response.event", delegation_id: "d1", event }));
     send({ type: "response.created", response: { id: "resp" } });
