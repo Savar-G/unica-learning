@@ -1,9 +1,41 @@
 import { expect, it, vi } from "vitest";
-import { answer, context, point, counts, createLesson, diagnose, move, readMove, type Lesson } from "./lesson";
+import {
+  answer,
+  context,
+  point,
+  counts,
+  createLesson,
+  diagnose,
+  move,
+  readMove,
+  resumeLesson,
+  type Lesson,
+} from "./lesson";
 import { boardMessage, LessonRoom } from "./lesson-room";
 
 const first = createLesson("subtract-52-28");
 const check = (s: Lesson, value: number) => move(s, { kind: "answer", value });
+
+it("resumes work in each practice round, deriving the math from the selected lesson", () => {
+  for (const problem of ["add-27-39", "subtract-83-46", "subtract-52-28"] as const) {
+    for (let round = 0; round < 4; round++) {
+      const s = createLesson(problem, round);
+      const attempt = check(s, 0);
+      for (const work of [
+        s,
+        attempt,
+        move(attempt, { kind: "quiet" }),
+        check(attempt, answer(s)),
+        { ...s, spoken: answer(s) },
+      ]) {
+        expect(resumeLesson(problem, JSON.parse(JSON.stringify(work)))).toEqual(work);
+      }
+      expect(resumeLesson(problem, { ...s, round: 4 })).toBeNull();
+      expect(resumeLesson(problem, { ...s, spoken: 0 })).toBeNull();
+      expect(resumeLesson(problem, { ...s, solved: true, focus: "unknown" })).toBeNull();
+    }
+  }
+});
 
 it("diagnoses different paths to wrong answers and changes approach on a repeated mistake", () => {
   expect(diagnose(first, 36)).toBe("reversed ones");
@@ -327,3 +359,28 @@ it("doesn't praise a trade that was refused", () => {
   expect(room.state.traded).toBe(false);
   expect(voice.reply).toHaveBeenCalledWith(expect.stringContaining("Restore a ten"));
 });
+
+it.each(["reset", "tile", "trade", "answer"] as const)(
+  "drops late transcripts after a %s in the same round",
+  (kind) => {
+    const { room, voice } = roomFixture();
+    room.heard("24");
+    room.speech(true);
+    room.receive({
+      kind: "move",
+      revision: 1,
+      action: kind === "tile" ? { kind, place: "ones", index: 0 } : kind === "answer" ? { kind, value: 36 } : { kind },
+    });
+    const edited = room.state;
+    expect(edited.spoken).toBeUndefined();
+    voice.think.mockClear();
+    room.preview("I'm stuck");
+    room.heard("Twenty-four");
+    room.speech(false);
+    expect(room.state).toBe(edited);
+    expect(voice.think).not.toHaveBeenCalled();
+    room.speech(true);
+    room.heard("Twenty-four");
+    expect(room.state.spoken).toBe(24);
+  },
+);

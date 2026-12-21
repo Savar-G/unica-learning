@@ -355,7 +355,7 @@ function receive(call: Active, { type, text }: Notice, version: Trial) {
       call.timing?.mark(call.ctx.currentTime * 1000, "Connected");
       clearTimeout(call.timeout);
       call.ready = true;
-      board?.ready();
+      board?.ready(text);
       if (call.openingAudio.length) {
         call.timing?.mark(
           call.ctx.currentTime * 1000,
@@ -495,7 +495,13 @@ async function begin(call: Active) {
   socket.onopen = () => {
     if (active !== call) return;
     socket.send(
-      JSON.stringify({ lesson: lessonMode, trial: version, problem: problem.value, creditsChecked: credits.checked }),
+      JSON.stringify({
+        lesson: lessonMode,
+        progress: board?.progress(),
+        trial: version,
+        problem: problem.value,
+        creditsChecked: credits.checked,
+      }),
     );
     const until = Date.now() + limit * 1000;
     call.timer = window.setInterval(() => {

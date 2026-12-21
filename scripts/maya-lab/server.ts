@@ -3,6 +3,7 @@ import { createServer } from "node:http";
 import { WebSocket, WebSocketServer } from "ws";
 import { isBackend, limit, problems, selection, trials } from "./shared";
 import { boardMessage, LessonRoom } from "./lesson-room";
+import { resumeLesson } from "./lesson";
 import { connect, type Call } from "./voice";
 
 export function start(offline: boolean, client: string, port = offline ? 4611 : 4610) {
@@ -63,6 +64,7 @@ export function start(offline: boolean, client: string, port = offline ? 4611 : 
         send(type, text = "") {
           if (type === "ready" && room && !ticker && !lifetime.signal.aborted) {
             const lesson = room;
+            text = JSON.stringify(lesson.state);
             lesson.receive({ kind: "activity" });
             ticker = setInterval(() => lesson.tick(), 100);
           }
@@ -113,8 +115,10 @@ export function start(offline: boolean, client: string, port = offline ? 4611 : 
           }, limit * 1000);
           if (request.lesson === true) {
             if (choice.trial !== "sol") return call.fail("Lessons use Sol.");
+            const progress = resumeLesson(choice.problem, request.progress);
+            if (!progress) return call.fail("Could not resume this board. Your work is still here.");
             room = new LessonRoom(choice.problem, (state) => call.send("board", JSON.stringify(state)));
-            call.send("board", JSON.stringify(room.state));
+            room.state = progress;
           }
           if (keys) {
             push = connect(keys, choice.trial, choice.problem, call, room);

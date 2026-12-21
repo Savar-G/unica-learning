@@ -337,11 +337,58 @@ it("routes actual board events and Sol function calls through GPT-Live without c
     expect(room.state.round).toBe(0);
     await say("Next problem");
     expect(room.state).toMatchObject({ round: 1, left: 63, right: 37, hints: 0 });
+    ws.send(JSON.stringify({ type: "session.input_transcript.delta", delta: "Twenty-six" }));
+    await vi.waitFor(() => expect(notices).toContain("hearing Twenty-six"));
+    room.receive({ kind: "move", revision: room.state.revision, action: { kind: "reset" } });
+    for (let i = 0; i < 41; i++) push(new Int16Array(480));
+    expect(notices).toContain("you Twenty-six");
+    expect(room.state.spoken).toBeUndefined();
     expect(invitations()).toHaveLength(1);
     expect(failures).toEqual([]);
   } finally {
     controller.abort();
     for (const ws of hub.clients) ws.terminate();
     hub.close();
+  }
+});
+
+it("continues validated work only at readiness and rejects invalid block positions", async () => {
+  const server = start(true, "", 0);
+  await once(server, "listening");
+  const addr = server.address();
+  if (!addr || typeof addr === "string") throw Error("No address");
+  const origin = "http://127.0.0.1:" + addr.port;
+  const url = origin.replace(/^http/, "ws") + "/call";
+  const { createLesson, move } = await import("./lesson");
+  const problem = "subtract-52-28";
+  let progress = move(createLesson(problem, 1), { kind: "trade" });
+  progress = move(progress, { kind: "tile", place: "ones", index: 2 });
+  const request = async (ones: number[]) => {
+    const ws = new WebSocket(url, { origin });
+    try {
+      await once(ws, "open");
+      ws.send(
+        JSON.stringify({
+          lesson: true,
+          trial: "sol",
+          problem,
+          progress: { ...progress, ones, left: 999, message: "untrusted" },
+        }),
+      );
+      const [raw] = await once(ws, "message");
+      return JSON.parse(raw.toString());
+    } finally {
+      ws.close();
+      await once(ws, "close");
+    }
+  };
+  try {
+    const ready = await request([2]);
+    expect(ready.type).toBe("ready");
+    expect(JSON.parse(ready.text)).toEqual(progress);
+    expect((await request([2, 2])).type).toBe("error");
+    expect((await request([13])).type).toBe("error");
+  } finally {
+    server.close();
   }
 });

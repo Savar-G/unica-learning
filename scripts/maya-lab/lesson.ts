@@ -79,6 +79,60 @@ export function counts(s: Lesson) {
   };
 }
 
+export function resumeLesson(problem: Problem, input: unknown): Lesson | null {
+  if (input === undefined) return createLesson(problem);
+  if (!input || typeof input !== "object") return null;
+  const p = input as Record<string, unknown>;
+  const natural = (n: unknown): n is number => typeof n === "number" && Number.isSafeInteger(n) && n >= 0;
+  if (
+    p.problem !== problem ||
+    !natural(p.round) ||
+    p.round >= rounds[problem].length ||
+    !natural(p.revision) ||
+    p.revision > 1_000_000 ||
+    !natural(p.hints) ||
+    p.hints > p.revision ||
+    typeof p.traded !== "boolean" ||
+    typeof p.quiet !== "boolean" ||
+    (p.slow !== undefined && typeof p.slow !== "boolean") ||
+    !Array.isArray(p.attempts) ||
+    !p.attempts.every((n) => natural(n) && n < 100)
+  )
+    return null;
+  const s = createLesson(problem, p.round);
+  s.revision = p.revision;
+  s.hints = p.hints;
+  s.traded = p.traded;
+  s.quiet = p.quiet;
+  s.attempts = p.attempts;
+  const totals = counts(s);
+  for (const place of ["tens", "ones"] as const) {
+    const marks = p[place];
+    if (
+      !Array.isArray(marks) ||
+      new Set(marks).size !== marks.length ||
+      !marks.every((n) => natural(n) && n < totals[place] && !s.add)
+    )
+      return null;
+    s[place] = marks;
+  }
+  const focus = p.focus;
+  if (focus !== "ones" && focus !== "tens" && focus !== "trade" && focus !== "example" && focus !== "none") return null;
+  s.focus = focus;
+  s.slow = p.slow;
+  const result = answer(s);
+  s.solved = s.attempts.at(-1) === result;
+  if (s.attempts.slice(0, -1).includes(result)) return null;
+  if (p.spoken !== undefined) {
+    if (p.spoken !== result || s.solved) return null;
+    s.spoken = result;
+  }
+  if (s.solved) s.message = equation(s) + " = " + result;
+  else if (p.message === "Try again" && s.attempts.length) s.message = p.message;
+  else if (p.message === "Restore a ten before trading it." && s.tens.length === totals.tens) s.message = p.message;
+  return s;
+}
+
 export function readMove(input: unknown): Move | null {
   if (!input || typeof input !== "object" || !("kind" in input)) return null;
   const { kind } = input;

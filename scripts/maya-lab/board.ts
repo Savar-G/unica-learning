@@ -183,9 +183,12 @@ export function setupBoard(
       connected = true;
       root.inert = true;
       working = false;
-      answer.value = "";
     },
-    ready() {
+    progress() {
+      return state;
+    },
+    ready(text: string) {
+      render(JSON.parse(text));
       root.inert = false;
       availability(true);
     },

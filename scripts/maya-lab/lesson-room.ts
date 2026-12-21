@@ -42,7 +42,7 @@ export class LessonRoom {
   private debounce = 0;
   private dirty = false;
   private speaking = false;
-  private speechRound?: number;
+  private speechRevision?: number;
   private slowingDown = false;
   private pending = new Set<string>();
   constructor(
@@ -57,7 +57,7 @@ export class LessonRoom {
     this.lastActivity = this.now();
   }
   listenFirst() {
-    this.opening = "silent";
+    this.opening = this.state.revision === 0 ? "silent" : "done";
     this.touch();
   }
   said(delta: string) {
@@ -130,7 +130,7 @@ export class LessonRoom {
   }
   speech(started: boolean) {
     this.speaking = started;
-    this.speechRound = started ? this.state.round : undefined;
+    if (started) this.speechRevision = this.state.revision;
     this.touch();
     if (started) {
       this.slowingDown = false;
@@ -142,7 +142,7 @@ export class LessonRoom {
   }
   preview(transcript: string) {
     const s = this.state;
-    if (this.slowingDown || !this.available || s.quiet || s.solved || this.speechRound !== s.round) return;
+    if (this.slowingDown || !this.available || s.quiet || s.solved || this.speechRevision !== s.revision) return;
     if (interpret(s, transcript) !== "stuck") return;
     this.slowingDown = true;
     this.voice?.think(
@@ -153,7 +153,9 @@ export class LessonRoom {
   }
   heard(transcript: string) {
     const s = this.state;
-    if (!this.available || s.quiet || (this.speechRound !== undefined && this.speechRound !== s.round)) return;
+    const revision = this.speechRevision;
+    this.speechRevision = undefined;
+    if (!this.available || s.quiet || (revision !== undefined && revision !== s.revision)) return;
     if (this.opening !== "done") {
       const greeting =
         /^(?:(?:hi|hey|hello)(?: (?:there|maya))?|(?:good )?(?:how's it going|how are you|what are we doing(?: here)?|what's the question))$/i;
