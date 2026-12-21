@@ -121,7 +121,8 @@ export class LessonTiming {
           " ms from packet to playback",
       });
     }
-    if (maya.some((s) => s.end > until)) marks.push({ at: until, label: "Call ended with Maya speech still queued" });
+    if (this.maya.some((s) => s.voiced >= 60 && s.end > until))
+      marks.push({ at: until, label: "Call ended with Maya speech still queued" });
     for (const [i, turn] of mic.entries()) {
       const end = turn.end;
       const next = mic[i + 1]?.start ?? until;

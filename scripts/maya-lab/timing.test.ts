@@ -116,3 +116,9 @@ it("shows long gaps in Maya's speech even when she started with a quick acknowle
   expect(report.underruns).toBe(1);
   expect(report.lines.filter((l) => l.includes("between Maya phrases"))).toEqual([expect.stringContaining("2590 ms")]);
 });
+
+it("detects speech queued entirely beyond the end of a call", () => {
+  const t = new LessonTiming();
+  t.audio("maya", tone(100), 24000, 1055, 55);
+  expect(t.report(1025).lines.join(" ")).toContain("still queued");
+});

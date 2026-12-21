@@ -440,3 +440,28 @@ it("uses the crossed-out amounts and prompts a recount instead of repeating a co
   expect(cue(check(work, 23))).not.toContain("Cross out");
   expect(cue(move(work, { kind: "quiet" }))).toBe("");
 });
+
+it("keeps a validated undo refusal across the voice handoff", () => {
+  let s = move(first, { kind: "trade" });
+  for (let i = 0; i < 3; i++) s = move(s, { kind: "tile", place: "ones", index: i });
+  const refused = move(s, { kind: "undo" });
+  expect(resumeLesson(first.problem, refused)?.message).toMatch(/Restore enough/);
+  expect(resumeLesson(first.problem, { ...s, ones: [], message: refused.message })?.message).toBe("");
+});
+it("bounds the handshake after repeated attempts without losing the attempt total", () => {
+  let s = first;
+  for (let i = 0; i < 400; i++) s = check(s, 35);
+  expect(
+    JSON.stringify({ lesson: true, trial: "sol", problem: s.problem, progress: s, creditsChecked: true }).length,
+  ).toBeLessThan(1024);
+  expect(resumeLesson(s.problem, s)?.attemptCount).toBe(400);
+});
+
+it("asks for the ones remaining after grouping instead of asking for a second ten", () => {
+  for (let i = 0; i < 4; i++) {
+    const bundled = move(createLesson("add-27-39", i), { kind: "trade" });
+    const wrong = check(bundled, i === 0 ? 54 : 0);
+    expect(wrong.focus).toBe("ones");
+    expect(JSON.parse(context(wrong)).visibleCue).toMatch(/left|remain/);
+  }
+});

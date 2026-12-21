@@ -83,7 +83,7 @@ function hint() {
   if (lessonMode) {
     el("#selected").textContent = "Maya · Sol + Marin";
     messages.innerHTML =
-      "<p>Try giving the wrong answer, then ask for a different explanation. Maya can point to a column or show a trade. Choose “Give me time” to pause hints.</p>";
+      "<p>Maya listens first. Ask for a picture or work out loud. Drawings stay here. Maya notices pen activity and which dots you touch. She can’t read handwriting.</p>";
     return;
   }
   el("#selected").textContent = trials[version].label;
@@ -247,6 +247,13 @@ const board = lessonMode
   ? setupBoard(el("#board"), problem, (event) => {
       const ws = active?.socket;
       if (!active?.ready || ws?.readyState !== WebSocket.OPEN) return false;
+      if (active.timing && event.kind === "observe")
+        active.timing.mark(
+          active.ctx.currentTime * 1000,
+          "Learner · " +
+            event.event.kind +
+            (event.event.kind === "ink" ? " · dots touched " + (event.event.touched ?? "n/a") : ""),
+        );
       if (active.timing && event.kind === "move") {
         active.timing.mark(active.ctx.currentTime * 1000, "Board · " + event.action.kind);
       }
@@ -355,6 +362,14 @@ function receive(call: Active, { type, text }: Notice, version: Trial) {
     case "timing":
       call.timing?.mark(call.ctx.currentTime * 1000, text);
       break;
+    case "visual": {
+      const action = board?.visual(text);
+      if (action) call.timing?.mark(call.ctx.currentTime * 1000, "Maya drew · " + action);
+      break;
+    }
+    case "ack":
+      board?.ack();
+      break;
     case "board":
       board?.receive(text);
       break;
@@ -363,6 +378,7 @@ function receive(call: Active, { type, text }: Notice, version: Trial) {
       clearTimeout(call.timeout);
       call.ready = true;
       board?.ready(text);
+      if (board) call.timing?.mark(call.ctx.currentTime * 1000, "Board style · " + board.style);
       if (call.openingAudio.length) {
         call.timing?.mark(
           call.ctx.currentTime * 1000,
@@ -505,6 +521,7 @@ async function begin(call: Active) {
       JSON.stringify({
         lesson: lessonMode,
         progress: board?.progress(),
+        style: board?.style,
         trial: version,
         problem: problem.value,
         creditsChecked: credits.checked,

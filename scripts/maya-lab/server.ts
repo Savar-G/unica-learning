@@ -1,3 +1,4 @@
+import { isStyle } from "./visuals";
 import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { WebSocket, WebSocketServer } from "ws";
@@ -96,6 +97,7 @@ export function start(offline: boolean, client: string, port = offline ? 4611 : 
               const event = boardMessage(JSON.parse(raw.toString()));
               if (!event || !ticker) return call.fail("Invalid board message.");
               room.receive(event);
+              if (event.kind === "move") call.send("ack");
               return;
             }
             if (!binary || raw.length !== 960) return call.fail("Invalid microphone frame.");
@@ -119,6 +121,11 @@ export function start(offline: boolean, client: string, port = offline ? 4611 : 
             if (!progress) return call.fail("Could not resume this board. Your work is still here.");
             room = new LessonRoom(choice.problem, (state) => call.send("board", JSON.stringify(state)));
             room.state = progress;
+            if (request.style !== undefined && !isStyle(request.style)) return call.fail("Choose a valid board.");
+            room.style = request.style ?? "adaptive";
+            const lesson = room;
+            room.onVisual = (action) =>
+              call.send("visual", JSON.stringify({ action, revision: lesson.state.revision }));
           }
           if (keys) {
             push = connect(keys, choice.trial, choice.problem, call, room);

@@ -440,3 +440,60 @@ it("drops interrupted advice and uses a short fallback when Sol stalls", async (
     gateway.close();
   }
 });
+
+it("accepts a checked visual from Sol through LiveKit and discards obsolete or disallowed pictures", async () => {
+  const { directVisual } = await import("./director");
+  const { LessonRoom } = await import("./lesson-room");
+  const drawings: string[] = [];
+  let gesture = "jumps";
+  const seen: string[] = [];
+  const gateway = createServer(async (req, res) => {
+    let raw = "";
+    for await (const chunk of req) raw += chunk;
+    const body = JSON.parse(raw);
+    seen.push(body.model + " " + body.response_format.json_schema.name);
+    res.writeHead(200, { "Content-Type": "text/event-stream" });
+    const content = JSON.stringify({ gesture });
+    res.end("data: " + JSON.stringify({ choices: [{ delta: { content } }] }) + "\n\ndata: [DONE]\n\n");
+  });
+  gateway.listen(0, "127.0.0.1");
+  await once(gateway, "listening");
+  const address = gateway.address();
+  if (!address || typeof address === "string") throw Error("missing address");
+  endpoint.baseURL = "http://127.0.0.1:" + address.port + "/v1";
+  const room = new LessonRoom("subtract-52-28", () => {});
+  room.onVisual = (action) => drawings.push(action);
+  const choose = () =>
+    directVisual(
+      { apiKey: "test", apiSecret: "fixture-secret" },
+      room,
+      { signal: new AbortController().signal, send: () => {}, audio: () => {}, fail: () => {} },
+      "Can we draw that?",
+    );
+  try {
+    await choose();
+    expect(seen).toEqual(["openai/gpt-6.2-sol board_gesture"]);
+    expect(drawings).toEqual(["jumps"]);
+    room.style = "objects";
+    await choose();
+    gesture = "ones";
+    const earlier = choose();
+    room.receive({ kind: "activity" });
+    await earlier;
+    gesture = "answer";
+    await choose();
+    expect(drawings).toEqual(["jumps"]);
+    room.style = "adaptive";
+    gesture = "objects";
+    const old = choose();
+    room.said("Let's draw dots.");
+    await old;
+    expect(drawings).toEqual(["jumps", "dots"]);
+    const muted = choose();
+    room.receive({ kind: "availability", enabled: false });
+    await muted;
+    expect(drawings).toEqual(["jumps", "dots"]);
+  } finally {
+    gateway.close();
+  }
+});

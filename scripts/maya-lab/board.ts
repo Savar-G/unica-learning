@@ -1,3 +1,5 @@
+import { studio, paper } from "./studio";
+import { styles, type Style, type Visual } from "./visuals";
 import { counts, cue, equation, nextQuestion, type Lesson, type Move, type Place } from "./lesson";
 import { LessonRoom } from "./lesson-room";
 import type { Problem } from "./shared";
@@ -11,6 +13,7 @@ export function setupBoard(
     <div class="row"><span id="round"></span><button id="quiet" type="button">Give me time</button></div>
     <div class="math"><h2 id="equation"></h2><span id="progress"></span></div>
     <p id="instruction"></p>
+    ${paper}
     <div class="places">
       <div id="tens"><div class="row"><strong>Tens</strong><span></span></div><div class="tiles"></div></div>
       <div id="ones"><div class="row"><strong>Ones</strong><span></span></div><div class="tiles"></div></div>
@@ -34,12 +37,44 @@ export function setupBoard(
   let state: Lesson;
   let connected = false;
   let working = false;
+  let style: Style = "pen";
+  const work = studio(
+    root,
+    act,
+    (event) => dispatch({ kind: "observe", revision: state.revision, event }),
+    (mode) => {
+      if (connected) send({ kind: "display", revision: state.revision, mode });
+    },
+  );
+  const pending: { action: Move; round: number }[] = [];
+  function sendNext() {
+    while (pending.length && pending[0].round !== state.round) pending.shift();
+    if (pending.length) send({ kind: "move", revision: state.revision, action: pending[0].action });
+  }
+  const format = document.querySelector<HTMLElement>("#formats")!;
+  format.hidden = false;
+  const titles = {
+    pen: "Two pens, one page. Maya can sketch in blue while you draw in black.",
+    objects: "Explore tens and ones together. Tap or sweep across the blocks.",
+    adaptive: "Maya can switch between sketches, blocks and jumps as you work.",
+  };
+  function select(next: Style) {
+    style = next;
+    for (const v of styles) document.getElementById("style-" + v)!.setAttribute("aria-pressed", String(v === style));
+    document.getElementById("subtitle")!.textContent = titles[style];
+    render(state);
+  }
+  for (const v of styles)
+    document.getElementById("style-" + v)!.onclick = () => {
+      if (!connected) select(v);
+    };
+
   function render(next: Lesson) {
     const changed = !state || state.round !== next.round || state.problem !== next.problem;
-    const checked = changed || state.attempts.length !== next.attempts.length;
+    const checked = changed || state.attemptCount !== next.attemptCount;
     const focus = document.activeElement;
     root.classList.toggle("add", next.add);
-    root.querySelector(".places")!.classList.toggle("trade-in", next.traded && !state.traded);
+    root.querySelector(".places")!.classList.toggle("trade-in", next.traded && !state?.traded);
     state = next;
     if (changed) answer.value = "";
     if (checked && !changed && !state.solved) answer.select();
@@ -48,18 +83,25 @@ export function setupBoard(
       ? "Solved"
       : state.quiet
         ? "Thinking time"
-        : state.attempts.length
-          ? "Attempts · " + state.attempts.length
+        : state.attemptCount
+          ? "Attempts · " + state.attemptCount
           : "";
-    get("equation").textContent = equation(state) + " = " + (state.solved ? state.attempts.at(-1) : "?");
+    const digits = (n: number) =>
+      '<span class="digit ten">' + Math.floor(n / 10) + '</span><span class="digit one">' + (n % 10) + "</span>";
+    get("equation").innerHTML =
+      digits(state.left) +
+      (state.add ? " + " : " − ") +
+      '<span class="operand">' +
+      digits(state.right) +
+      "</span> = " +
+      (state.solved ? state.attempts.at(-1) : "?");
+    get("equation").setAttribute("aria-label", equation(state) + " = " + (state.solved ? state.attempts.at(-1) : "?"));
     get("quiet").textContent = state.quiet ? "Resume help" : "Give me time";
     get("quiet").setAttribute("aria-pressed", String(state.quiet));
     get("quiet").hidden = state.solved;
     get("instruction").hidden = state.solved;
-    get("instruction").textContent = state.add
-      ? "Orange and blue show the two numbers. Make a ten from loose ones."
-      : "Tap a block to cross it out. Tap again to put it back.";
     for (const place of ["tens", "ones"] as const) drawPlace(place);
+    work.update(state, style);
     if (focus instanceof HTMLElement && focus.dataset.tile)
       root.querySelector<HTMLElement>('[data-tile="' + focus.dataset.tile + '"]')?.focus({ preventScroll: true });
     get("trade").textContent = state.traded ? "Undo trade" : state.add ? "Bundle 10 ones" : "Trade a ten";
@@ -80,9 +122,8 @@ export function setupBoard(
     guidance.className = state.solved ? "success" : state.focus === "none" && !state.message ? "plain" : "";
     if (state.solved) {
       guidance.textContent =
-        (state.round && !state.hints && state.attempts.length === 1
-          ? "First try without a board hint. "
-          : "Correct. ") + (practice ? "Ready to try one on your own?" : "You finished this set.");
+        (state.round && !state.hints && state.attemptCount === 1 ? "First try without a board hint. " : "Correct. ") +
+        (practice ? "Ready to try one on your own?" : "You finished this set.");
       if (checked) (get("next").hidden ? problem : get("next")).focus({ preventScroll: true });
       return;
     }
@@ -106,10 +147,10 @@ export function setupBoard(
         (state.quiet
           ? "Take your time. Automatic hints are paused."
           : state.traded
-            ? "The total stayed the same. Check both columns."
+            ? "The trade kept the same total."
             : state.round
               ? "Try this one independently. Ask for help whenever you need it."
-              : "You can use the blocks or work it out in your head."),
+              : "You can also work it out in your head."),
     );
   }
   function drawPlace(place: Place) {
@@ -124,7 +165,7 @@ export function setupBoard(
     const tiles = col.querySelector(".tiles")!;
     tiles.replaceChildren();
     for (let i = 0; i < count; i++) {
-      const tile = document.createElement(state.add ? "span" : "button");
+      const tile = document.createElement(state.add && (place === "tens" || state.traded) ? "span" : "button");
       tile.className = "tile";
       tile.dataset.tile = place + i;
       const first = place === "tens" ? Math.floor(state.left / 10) : state.left % 10;
@@ -136,13 +177,14 @@ export function setupBoard(
         tile.disabled = state.solved;
         tile.setAttribute("aria-pressed", String(removed.includes(i)));
         tile.setAttribute("aria-label", (place === "tens" ? "Ten " : "One ") + (i + 1));
-        tile.onclick = () => act({ kind: "tile", place, index: i });
+        tile.onclick = () => work.mark(place, i);
       }
       tiles.append(tile);
     }
   }
   function reset() {
     working = false;
+    work.reset();
     local = new LessonRoom(problem.value as Problem, render);
     state = local.state;
     answer.value = "";
@@ -154,11 +196,15 @@ export function setupBoard(
   }
   function act(action: Move) {
     working = true;
-    dispatch({ kind: "move", revision: state.revision, action });
+    if (connected) {
+      pending.push({ action, round: state.round });
+      if (pending.length === 1) sendNext();
+    } else dispatch({ kind: "move", revision: state.revision, action });
   }
   get("trade").onclick = () => act({ kind: state.traded ? "undo" : "trade" });
   get("reset-board").onclick = () => {
     answer.value = "";
+    work.reset();
     act({ kind: "reset" });
   };
   for (const kind of ["hint", "example", "quiet"] as const) get(kind).onclick = () => act({ kind });
@@ -179,11 +225,24 @@ export function setupBoard(
     dispatch({ kind: "availability", enabled: enabled && !document.hidden });
   }
   reset();
+  select(style);
   return {
+    get style() {
+      return style;
+    },
+    ack() {
+      pending.shift();
+      sendNext();
+    },
+    visual(text: string) {
+      const { revision, action } = JSON.parse(text) as { revision: number; action: Visual };
+      if (!pending.length && revision === state.revision && work.display(action)) return action;
+    },
     reset,
     availability,
     start() {
       connected = true;
+      for (const b of format.querySelectorAll("button")) b.disabled = true;
       root.inert = true;
       working = false;
     },
@@ -194,12 +253,15 @@ export function setupBoard(
       render(JSON.parse(text));
       root.inert = false;
       availability(true);
+      send({ kind: "display", revision: state.revision, mode: work.mode });
     },
     receive(text: string) {
       render(JSON.parse(text));
     },
     stop() {
       connected = false;
+      pending.length = 0;
+      for (const b of format.querySelectorAll("button")) b.disabled = false;
       root.inert = false;
       local = new LessonRoom(state.problem, render);
       local.state = state;

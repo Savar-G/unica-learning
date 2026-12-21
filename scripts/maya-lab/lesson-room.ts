@@ -14,12 +14,30 @@ import {
 import { interpret, subtractionStep } from "./spoken";
 import type { Problem } from "./shared";
 
+import { bridge, readObservation, spokenVisual, toolsFor, type Style, type Visual, type Observation } from "./visuals";
+
 type Voice = { think(message: string): void; reply(instructions: string): void };
 type BoardMessage =
-  { kind: "activity" } | { kind: "availability"; enabled: boolean } | { kind: "move"; revision: number; action: Move };
+  | { kind: "display"; revision: number; mode: "jumps" | "objects" | "pen" }
+  | { kind: "observe"; revision: number; event: Observation }
+  | { kind: "activity" }
+  | { kind: "availability"; enabled: boolean }
+  | { kind: "move"; revision: number; action: Move };
 
 export function boardMessage(value: unknown): BoardMessage | null {
   if (!value || typeof value !== "object" || !("kind" in value)) return null;
+  if (
+    value.kind === "display" &&
+    "revision" in value &&
+    typeof value.revision === "number" &&
+    "mode" in value &&
+    (value.mode === "jumps" || value.mode === "objects" || value.mode === "pen")
+  )
+    return { kind: "display", revision: value.revision, mode: value.mode };
+  if (value.kind === "observe" && "revision" in value && typeof value.revision === "number" && "event" in value) {
+    const event = readObservation(value.event);
+    return event ? { kind: "observe", revision: value.revision, event } : null;
+  }
   if (value.kind === "activity") return { kind: "activity" };
   if (value.kind === "availability" && "enabled" in value && typeof value.enabled === "boolean")
     return { kind: "availability", enabled: value.enabled };
@@ -32,6 +50,24 @@ export function boardMessage(value: unknown): BoardMessage | null {
 export class LessonRoom {
   state: Lesson;
   voice?: Voice;
+  style: Style = "adaptive";
+  visual: Visual = "none";
+  onVisual?: (action: Visual) => void;
+  chooseVisual?: (text: string) => void;
+  private narration = "";
+  private visualRequest = new AbortController();
+  beginVisual() {
+    this.visualRequest.abort();
+    this.visualRequest = new AbortController();
+    return this.visualRequest.signal;
+  }
+  draw(action: Visual) {
+    if (!this.onVisual || !this.canCoach || action === "none" || !toolsFor(this.style, this.state).includes(action))
+      return;
+    this.visualRequest.abort();
+    if (action !== "ones" && action !== "tens") this.visual = action;
+    this.onVisual(action);
+  }
   private available = true;
   private opening: "silent" | "listening" | "greeted" | "done" = "done";
   private openingWords = "";
@@ -73,6 +109,24 @@ export class LessonRoom {
     this.touch();
   }
   said(delta: string) {
+    if (
+      this.onVisual &&
+      !this.speaking &&
+      (!this.state.round || this.state.hints > 0 || this.state.attemptCount > 0 || this.state.traded)
+    ) {
+      let prior = spokenVisual(this.narration);
+      for (const word of delta.match(/\S+\s*|\s+/g) ?? []) {
+        this.narration = (this.narration + word).slice(-110);
+        const next = spokenVisual(this.narration);
+        if (
+          next &&
+          next !== prior &&
+          (!prior || this.visual === "none" || next === "ones" || next === "tens" || next === "jumps")
+        )
+          this.draw(next);
+        prior = next;
+      }
+    }
     if (this.opening === "done") return;
     this.openingWords = (this.openingWords + delta).slice(-300);
     if (/\b(?:minus|plus|subtract|add|tens|ones|blocks|start|first|try|notice|\d+)\b/i.test(this.openingWords))
@@ -80,6 +134,7 @@ export class LessonRoom {
   }
   private publish(next: Lesson) {
     this.invalidateAdvice();
+    this.visual = "none";
     this.state = next;
     this.show(next);
     this.dirty = true;
@@ -92,6 +147,15 @@ export class LessonRoom {
     }
   }
   receive(event: BoardMessage) {
+    if (event.kind === "display") {
+      if (event.revision === this.state.revision && this.canCoach)
+        this.voice?.think(
+          "The learner currently sees the " +
+            event.mode +
+            " view. Refer to this representation only while it remains visible. Do not announce view changes.",
+        );
+      return;
+    }
     this.touch();
     this.invalidateAdvice();
     if (event.kind === "availability") {
@@ -105,6 +169,39 @@ export class LessonRoom {
     if (event.kind === "activity") return;
     if (event.revision !== this.state.revision) {
       this.show(this.state);
+      return;
+    }
+    if (event.kind === "observe") {
+      const observation = event.event;
+      if (!this.canCoach || this.state.solved) return;
+      if (observation.kind === "ink") {
+        this.voice?.think(
+          "Learner pen now has " +
+            observation.count +
+            " strokes. Last activity in the " +
+            observation.zone +
+            " area. " +
+            (observation.touched === undefined
+              ? ""
+              : "Their strokes touched " +
+                observation.touched +
+                " of your drawn dots. Touch alone does not mean removal. ") +
+            "You cannot read their marks. Wait, let them explain. Never guess the writing.",
+        );
+      } else if (observation.kind === "group") {
+        this.voice?.think(
+          "Learner selected " + observation.value + " single units for a group of ten. Give them time to finish.",
+        );
+      } else {
+        const jump = bridge(this.state);
+        this.voice?.think(
+          "Learner chose " +
+            observation.value +
+            " as the landing point on the ones number line. Correct landing is " +
+            jump.finish +
+            ". Do not treat it as a whole answer.",
+        );
+      }
       return;
     }
     const { action } = event;
@@ -131,6 +228,8 @@ export class LessonRoom {
     }
     if (action.kind === "tile" || action.kind === "reset" || action.kind === "undo") return;
     this.flush();
+    if ((action.kind === "hint" || action.kind === "example") && this.canCoach)
+      this.chooseVisual?.(action.kind === "hint" ? "Help me with this step." : "Show another way.");
     if (next.quiet || !this.available || (action.kind === "trade" && this.speaking)) return;
     this.responseDelay = action.kind === "trade" ? 700 : action.kind === "answer" ? 350 : 200;
     if (next.solved)
@@ -156,6 +255,8 @@ export class LessonRoom {
     this.touch();
     if (started) {
       this.invalidateAdvice();
+      this.narration = "";
+      this.visual = "none";
       this.previewAdvice = "";
       this.tradeDuringSpeech = false;
       if (this.opening !== "done") this.opening = "listening";
@@ -196,6 +297,15 @@ export class LessonRoom {
     this.speechRevision = undefined;
     const intent = interpret(s, transcript);
     if (!this.accepts(revision, intent)) return;
+    if (
+      this.chooseVisual &&
+      intent !== "correct" &&
+      intent !== "next" &&
+      intent !== "declined" &&
+      !/^(?:hey|hello|hi)(?:[ ,]+maya)?[.!? ]*$/i.test(transcript.trim())
+    ) {
+      queueMicrotask(() => this.chooseVisual?.(transcript));
+    }
     if (this.opening !== "done") {
       const greeting =
         /^(?:(?:hi|hey|hello)(?: (?:there|maya))?|(?:good )?(?:how's it going|how are you|what are we doing(?: here)?|what's the question))$/i;

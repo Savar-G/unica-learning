@@ -13,6 +13,7 @@ export type Lesson = {
   tens: number[];
   ones: number[];
   attempts: number[];
+  attemptCount: number;
   spoken?: number;
   focus: Focus;
   message: string;
@@ -59,6 +60,7 @@ export function createLesson(problem: Problem, round = 0): Lesson {
     tens: [],
     ones: [],
     attempts: [],
+    attemptCount: 0,
     focus: "none",
     message: "",
     hints: 0,
@@ -104,6 +106,9 @@ export function resumeLesson(problem: Problem, input: unknown): Lesson | null {
   s.hints = p.hints;
   s.traded = p.traded;
   s.quiet = p.quiet;
+  const count = p.attemptCount ?? p.attempts.length;
+  if (!natural(count) || count > p.revision || Math.min(16, count) !== p.attempts.length) return null;
+  s.attemptCount = count;
   s.attempts = p.attempts;
   const totals = counts(s);
   for (const place of ["tens", "ones"] as const) {
@@ -140,6 +145,13 @@ export function resumeLesson(problem: Problem, input: unknown): Lesson | null {
   if (s.solved) s.message = equation(s) + " = " + result;
   else if (p.message === "Try again" && s.attempts.length) s.message = p.message;
   else if (p.message === "Restore a ten before trading it." && s.tens.length === totals.tens) s.message = p.message;
+  else if (
+    !s.add &&
+    s.traded &&
+    s.ones.length > s.left % 10 &&
+    p.message === "Restore enough ones to make a group of ten first."
+  )
+    s.message = p.message;
   return s;
 }
 
@@ -247,7 +259,8 @@ export function move(s: Lesson, action: Move): Lesson {
       return point({ ...s, quiet: false }, action.kind === "example" ? "example" : hint(s));
     case "answer": {
       const issue = diagnose(s, action.value);
-      next.attempts = [...s.attempts, action.value];
+      next.attemptCount++;
+      next.attempts = [...s.attempts.slice(-15), action.value];
       if (issue === "correct") return { ...next, solved: true, message: equation(s) + " = " + action.value };
       next.message = "Try again";
       if (s.quiet) return next;
@@ -260,7 +273,7 @@ export function move(s: Lesson, action: Move): Lesson {
             ? "tens"
             : "ones";
       const result = point(s, focus);
-      return { ...result, attempts: next.attempts, message: next.message };
+      return { ...result, attemptCount: next.attemptCount, attempts: next.attempts, message: next.message };
     }
   }
 }
@@ -293,13 +306,15 @@ export function cue(s: Lesson) {
   if (s.focus === "remaining") return values.ones + " − " + (s.right % 10) + " = ?  How many ones stay?";
   if (s.focus === "example")
     return s.add
-      ? "Try 8 + 5. Slide 2 ones across to make 10. How many ones are left over?"
-      : "Try 13 − 6. Break one ten into ten ones. With the other three, can you take away six now?";
+      ? "Smaller example · 8 + 5. Slide 2 ones across to make 10. How many ones are left over?"
+      : "Smaller example · 13 − 6. Break one ten into ten ones. With the other three, can you take away six now?";
   if (s.focus === "trade")
     return s.add ? "Bundle ten loose ones into a new ten." : "Trade one ten for ten ones. The total stays the same.";
   if (s.focus === "ones")
     return s.add
-      ? "Find a group of ten among the loose ones."
+      ? s.traded
+        ? "How many ones remain after bundling the ten?"
+        : "Find a group of ten among the loose ones."
       : s.ones.length > s.right % 10
         ? "Check how many ones you crossed out."
         : s.traded

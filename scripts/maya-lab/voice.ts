@@ -1,3 +1,4 @@
+import { directVisual } from "./director";
 import { randomUUID } from "node:crypto";
 import { inference, initializeLogger, stt, tts } from "@livekit/agents";
 import { AudioFrame } from "@livekit/rtc-node";
@@ -53,7 +54,13 @@ No markdown, stage directions or visual references. Never ask for personal detai
 function duplex(keys: Keys, problem: Problem, call: Call, trial: Backend | "b", room?: LessonRoom) {
   const compare = trial !== "b";
   const backend = backends[compare ? trial : "baseline"];
-  const lesson = coaching(problem, room?.state);
+  const lesson =
+    coaching(problem, room?.state) +
+    (room
+      ? `
+You share a ${room.style} board. ${room.style === "objects" ? "The learner can move or tap blocks. Use objects and digit pointing." : room.style === "pen" ? "Use sketches, equations and number lines. The learner has a separate pen." : "Choose between pen sketches, counters and number line jumps. Start with pen and switch only when it helps."}
+Choose a useful visual as you teach or stay quiet. Refer naturally to the ones or tens to point, a trade to illustrate grouping, or a supported picture such as dots, blocks or a number line to bring it up. Don't announce controls or describe an unconfirmed change. The learner owns their work. Pen activity reports stroke count, location and how many drawn dots were touched. Ask about intent when unclear. Never claim to read handwriting. Adapt to mental work, never require a tap. Ask a focused math question right after a greeting, without reciting everything on the board. When they explain a step correctly, build on it without repeating it.`
+      : "");
   const speaking =
     lesson +
     `
@@ -145,6 +152,7 @@ and suggest one small next move. Give a short rationale. Do not write dialogue o
     call.send("delta", e.text);
   });
   if (room) {
+    if (room.onVisual) room.chooseVisual = (text) => void directVisual(keys, room, call, text);
     room.voice = { think: (text) => session.appendThinking(text), reply: (text) => session._generateReply(text) };
     session.on("input_speech_started", () => room.speech(true));
     session.on("input_speech_stopped", () => room.speech(false));
