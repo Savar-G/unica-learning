@@ -91,6 +91,7 @@ it("withholds consent on later answers when a stale cookie survives rejection", 
 
 it.each([
   ["/math-assessment/us", "/math-assessment/us"],
+  ["/math-assessment/ontario-grade-5", "/math-assessment/ontario-grade-5"],
   ["/resources/math-workbook-placement", "/resources/math-workbook-placement"],
   ["/math-gap-checker", "/math-gap-checker"],
   ["/resources/high-school-math-assessment", "/resources/high-school-math-assessment"],

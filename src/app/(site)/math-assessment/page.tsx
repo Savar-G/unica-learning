@@ -55,6 +55,7 @@ export default function MathAssessmentPage() {
           <nav className="assessment-links" aria-label="More assessment options">
             <a href="#example">Try the at-home check</a>
             <Link href="/math-gap-checker">Check a specific math difficulty</Link>
+            <Link href="/math-assessment/ontario-grade-5">Grade 5 in Ontario</Link>
             <Link href="/math-assessment/us">For US families</Link>
           </nav>
         </header>

@@ -9,6 +9,7 @@ const PATHS: { path: string; updated?: string }[] = [
   { path: "/", updated: "2026-12-18" },
   { path: "/pricing", updated: "2026-12-18" },
   { path: "/math-gap-checker", updated: "2026-12-19" },
+  { path: "/math-assessment/ontario-grade-5", updated: "2026-12-20" },
   { path: "/math-assessment/us", updated: "2026-12-20" },
   { path: "/math-assessment", updated: "2026-12-20" },
   { path: "/our-story", updated: "2026-11-30" },

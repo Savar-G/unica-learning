@@ -70,6 +70,7 @@ export default async function checkAcquisition({ db, migration }) {
     await db.query(migration("20261219175223_assessment_receipt_claims.sql").replace(/^begin;|commit;\s*$/g, ""));
     await db.query(migration("20261219214500_assessment_family_pages.sql").replace(/^begin;|commit;\s*$/g, ""));
     await db.query(migration("20261221005720_assessment_placement_pages.sql").replace(/^begin;|commit;\s*$/g, ""));
+    await db.query(migration("20261221022845_ontario_assessment_page.sql").replace(/^begin;|commit;\s*$/g, ""));
     const observe = (id, parent, event) => value("select observe_assessment_outcome($1,$2,$3) v", [id, parent, event]);
     for (const role of ["anon", "authenticated", "service_role"]) {
       assert.equal(await value("select has_table_privilege($1,'assessment_metrics.sources','select, insert, update') v", [role]), false);
@@ -81,6 +82,8 @@ export default async function checkAcquisition({ db, migration }) {
       values($1,4,7,'probe','{}','[]',now()+interval '1 day') returning id v`, [randomUUID().replaceAll("-", "").repeat(2)]);
     const visit = await visitClient();
     const workbook = "/resources/math-workbook-placement";
+    const ontario = "/math-assessment/ontario-grade-5";
+    assert.equal(await visit(ontario, "denied"), null);
     const us = "/math-assessment/us";
     assert.equal(await visit(us, "denied"), null);
     assert.equal(await visit(workbook, "denied"), null);
@@ -202,7 +205,7 @@ export default async function checkAcquisition({ db, migration }) {
       assert.equal(await value("select count(*)::int v from assessment_acquisition_summary()"), 0);
       assert.equal(await value("select count(*)::int v from assessment_revenue_summary(false)"), 0);
     }
-    for (const path of ["/math-gap-checker", "/resources/high-school-math-assessment"]) {
+    for (const path of [ontario, "/math-gap-checker", "/resources/high-school-math-assessment"]) {
       const attempt = await start();
       assert.equal(await value("select capture_assessment_source($1,'chatgpt','tag',$2) v", [attempt, path]), true);
       assert.equal(await value("select landing v from assessment_metrics.sources where attempt_id=$1", [attempt]), path);

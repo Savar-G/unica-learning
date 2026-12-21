@@ -78,6 +78,7 @@ ${familyTerms}
 ## Pages
 - [Math program pricing](${url("/pricing")}): monthly prices, sibling discount, free first month, payment timing and cancellation
 - [How the free assessment works](${url("/math-assessment")}): what it checks, how to start and what the report includes
+- [Free Grade 5 math placement test for Ontario families](${url("/math-assessment/ontario-grade-5")}): see report requirements and try a fractions, decimals and percents check at home.
 - [Free math assessment for US families](${url("/math-assessment/us")}): use the free report for school or homeschool. Workbook delivery is limited to Canada.
 - [Home](${url("/")}): what ${BRAND} is, how it works, pricing and FAQ
 - [Free math assessment](${url("/start")}): ${assessmentSteps.start}
