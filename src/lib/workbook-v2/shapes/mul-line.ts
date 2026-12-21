@@ -58,7 +58,7 @@ function buildSpace(limits: Limits) {
     hardest = Math.max(hardest, score);
     if (!widest || width(question) > width(widest)) widest = question;
   }
-  return { easiest, hardest, widest, count: questions.length, at: (index: number) => item(questions[index]) };
+  return { easiest, hardest, widest, count: questions.length, seedIndependent: true as const, at: (index: number) => item(questions[index]) };
 }
 
 const spaces = new WeakMap<Limits, ReturnType<typeof buildSpace>>();

@@ -13,13 +13,13 @@ vi.mock("@/lib/parent-view", () => ({ listChildren: vi.fn(async () => { if (stat
 vi.mock("@/lib/supabase-auth", () => ({
   adminClient: () => ({ from: () => ({ select: () => ({ eq: () => ({ eq: () => ({ maybeSingle: async () => ({ data: state.queued ? { reason: "request" } : null, error: null }) }) }) }) }) }),
   parentId: async () => state.parent,
-  sessionClient: async () => ({ from: () => ({ select: () => ({ maybeSingle: async () => ({ data: { time_zone: state.zone, deletion_requested_at: state.fenced }, error: null }) }) }) }),
+  sessionClient: async () => ({ from: () => ({ select: () => ({ maybeSingle: async () => ({ data: { name: "Ana Lopez", email: "ana@example.com", time_zone: state.zone, deletion_requested_at: state.fenced }, error: null }) }) }) }),
 }));
 
 beforeEach(() => { state.parent = "p1"; state.open = true; state.fail = false; state.zone = "America/Vancouver"; state.cookie = "c2"; state.fenced = null; state.queued = false; vi.spyOn(console, "error").mockImplementation(() => {}); });
 
-it("gives a family the switch opens to its children, the remembered id and the time zone fact", async () => {
-  expect(await parentDashboard()).toEqual({ children: [{ id: "c1" }], remembered: "c2", pinSet: true, timeZoneSaved: true, deletionRequested: false });
+it("gives a family the switch opens to its children, the remembered id, the time zone fact and the parent's name and email", async () => {
+  expect(await parentDashboard()).toEqual({ children: [{ id: "c1" }], remembered: "c2", pinSet: true, timeZoneSaved: true, deletionRequested: false, parent: { name: "Ana Lopez", email: "ana@example.com" } });
   state.zone = null;
   state.cookie = undefined;
   expect(await parentDashboard()).toMatchObject({ remembered: null, timeZoneSaved: false });

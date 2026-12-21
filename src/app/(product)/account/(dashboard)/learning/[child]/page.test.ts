@@ -29,10 +29,12 @@ it("gives a family without the dashboard the same page, empty and filled", async
   await expect(`${empty}\n${await render()}\n`).toMatchFileSnapshot("./learning-page.golden.html");
 });
 
-it("sends a dashboard family back to the Account tab, where the learning card is", async () => {
+it("sends a dashboard family back to Settings, where the learning card is", async () => {
   state.dashboard = true;
   const out = await render();
-  expect(out).toContain('href="/account/settings">← Your account');
+  expect(out).toContain('class="pd-crumb" href="/account/settings">Settings</a>');
+  expect(out).toContain('href="/account/settings">Back to Settings</a>');
+  expect(out).toContain("<h1>How Asha learns</h1>");
 });
 
 it("finds nothing for another family's child, whom row-level security does not return", async () => {

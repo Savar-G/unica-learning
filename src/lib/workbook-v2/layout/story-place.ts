@@ -1,4 +1,4 @@
-import { CONTENT_WIDTH, contentLeft, PRINT_RULES, type Side } from "../contract";
+import { CONTENT_WIDTH, contentLeft, practiceTemplate, PRINT_RULES, type Side } from "../contract";
 import { rect } from "../page-geometry";
 import { PRINTED_ROLES, TYPE_ROLES } from "../type-roles";
 import { frame, onBaseline } from "./page-frame";
@@ -8,10 +8,11 @@ const LABEL_WIDTH = PRINT_RULES.label.w;
 const LABEL_SIZE = TYPE_ROLES[PRINTED_ROLES.number].size;
 
 export const FRACTION_STORY_TEMPLATE = "fraction-stories-1x3";
+export const WIDE_ANSWER_STORY_TEMPLATE = "stories-1x3-wide-answer";
 export const NARROW_ANSWER_STORY_TEMPLATE = "stories-narrow-answer-1x3";
 export const BOOK_STORY_TEMPLATE = "book-stories-1x3";
 export const BOOK_FRACTION_STORY_TEMPLATE = "book-fraction-stories-1x3";
-export const isFractionStoryTemplate = (id: string) => id === FRACTION_STORY_TEMPLATE || id === BOOK_FRACTION_STORY_TEMPLATE;
+export const isFractionStoryTemplate = (id: string) => id === FRACTION_STORY_TEMPLATE || practiceTemplate(id) === BOOK_FRACTION_STORY_TEMPLATE;
 export const COMPACT_STORY_FLOW = 54;
 export const COMPACT_STORY_WORK = 84;
 export const FRACTION_STORY_BOX = { w: 100.8, h: 42, reach: 8.4, unitGap: 9.6 };
@@ -32,7 +33,8 @@ export function storiesTemplate(id: string): PageTemplate<StoryPlace> {
   const compact = id.startsWith("book-");
   const { w: standardWidth, h, reach: clearRight } = fraction ? FRACTION_STORY_BOX : STORY.answer;
   const wideUnit = id === NARROW_ANSWER_STORY_TEMPLATE;
-  const w = wideUnit ? PRINT_RULES.answer.minWidth : standardWidth;
+  const { extra, perCharacter, minWidth } = PRINT_RULES.answer;
+  const w = id === WIDE_ANSWER_STORY_TEMPLATE ? extra + 5 * perCharacter : wideUnit ? minWidth : standardWidth;
   const workGap = wideUnit ? 1 : 4;
   const place = (s: Side, i: number): StoryPlace => {
     const x = contentLeft(s);
@@ -53,7 +55,6 @@ export function storiesTemplate(id: string): PageTemplate<StoryPlace> {
       answer, reach,
     };
   };
-  const { extra, perCharacter } = PRINT_RULES.answer;
   const side = (s: Side) => ({ frame: frame(s), places: Array.from({ length: 3 }, (_, i) => place(s, i)) });
   const characters = Math.floor((w - extra + 1e-6) / perCharacter);
   return { id, faces: ["story"], holds: { "characters in an answer": characters }, sides: { front: side("front"), back: side("back") } };

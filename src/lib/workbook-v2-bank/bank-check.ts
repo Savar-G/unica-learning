@@ -1,3 +1,4 @@
+import { issuedPageLayout } from "@/lib/workbook-v2-publish/page-layout";
 import { checkBank, type BankOptions } from "@/lib/workbook-v2/build/check-bank";
 import { capacityOf, freezeContent, FULL_LEVEL, type ContentCheck, type SheetCapacity } from "@/lib/workbook-v2/build/freeze-bank";
 import { canonicalJson, sha256 } from "@/lib/workbook-v2/hash";
@@ -72,8 +73,8 @@ const capacityIn = (checked: ContentCheck): SheetCapacity[] => (checked.bank ? c
 export async function checkSheet(draft: Rec, step: Extract<CheckStep, { kind: "sheets" }>, renderer: Renderer, options: BankOptions = {}): Promise<CheckReport> {
   const checked = freezeContent(draftPart(draft, new Set(step.sheets)), options);
   const capacity = capacityIn(checked);
-  if (checked.problems.length > 0 || !checked.content) return { problems: checked.problems, capacity, drawnSheets: 0 };
-  const report = await checkBank(checked.content, renderer, options);
+  if (checked.problems.length > 0 || !checked.content || !checked.bank) return { problems: checked.problems, capacity, drawnSheets: 0 };
+  const report = await checkBank(checked.content, renderer, { ...options, pageLayout: issuedPageLayout(checked.bank.snapshot.level.name) });
   return { problems: report.problems, capacity, drawnSheets: report.checked.sheets };
 }
 

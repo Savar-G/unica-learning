@@ -22,6 +22,7 @@ import type { AiClient, AiJsonRequest } from "@/lib/ai-client";
 import { fakeAiClient } from "@/lib/ai-client-fake";
 import { knowsUpTo, takeTest } from "@/lib/assessment/scripted-child";
 import { memoryTransport } from "@/lib/email-delivery-memory";
+import { rebuildWorkbookLearnerProfile } from "@/lib/child-profile-server";
 import { rebuildLatestProfile, rebuildLearnerProfile } from "@/lib/learner-profile";
 import { memoryLearnerProfileStore } from "@/lib/learner-profile-memory";
 import { runReportJob } from "@/lib/report-job";
@@ -757,6 +758,23 @@ describe("the learner profile's AI parts", () => {
     expect((await built)?.ai).toBeUndefined();
     expect(stored(db).ai).toBeUndefined();
     expect(console.error).toHaveBeenCalledWith("[profile] AI failed", TEST, "time is up");
+  });
+
+  it("are not paid for again when the job runs again on the same facts, even after a workbook used the profile", async () => {
+    const db = struggling();
+    const ai = fakeAiClient({ model: MODEL, answer: good });
+    await runWith(db, ai);
+    const first = structuredClone(stored(db));
+    await runWith(db, ai);
+    expect(ai.requests).toHaveLength(1);
+    expect(stored(db)).toEqual(first);
+
+    const prepared = await rebuildWorkbookLearnerProfile(TEST, { reader: db.readers.key(), store: db.profiles.store, ai });
+    expect(ai.requests).toHaveLength(1);
+    expect(prepared).toMatchObject({ workbookDerivedVersion: 1, ai: first.ai });
+    await runWith(db, ai);
+    expect(ai.requests).toHaveLength(1);
+    expect(stored(db)).toMatchObject({ workbookDerivedVersion: 1, ai: first.ai });
   });
 
   it("are written again when the parent answers the learning card: the AI reads the parent's answers", async () => {

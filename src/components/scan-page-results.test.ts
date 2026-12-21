@@ -28,7 +28,7 @@ afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi
 
 it("renders only the own-photo overview, frozen markers, green ticks and one main action; no explanations load", async () => {
   await show();
-  expect(host.querySelector("h1")?.textContent).toBe("Page results");
+  expect(host.querySelector("h2")?.textContent).toBe("Page results");
   expect(host.textContent).toContain("Leah · Day 9 · Page 67"); expect(host.textContent).toContain("1 of 3 right");
   expect(host.textContent).toContain("2 to go over: questions 7 and 14");
   expect(host.querySelectorAll(".spr-primary")).toHaveLength(1);
@@ -38,7 +38,7 @@ it("renders only the own-photo overview, frozen markers, green ticks and one mai
   expect(host.querySelector('[aria-label="Question 1 right"]')).not.toBeNull();
   expect(host.querySelector(".spr-steps")).toBeNull(); expect(requests()).not.toHaveBeenCalled();
   await act(async () => marker.click());
-  expect(host.querySelector("h1")?.textContent).toBe("Go through it together");
+  expect(host.querySelector("h2")?.textContent).toBe("Go through it together");
   expect(JSON.parse(requests().mock.calls[0][1]!.body as string)).toEqual({ itemId: "seven", version: 2 });
 });
 it("opens at the selected marker and keeps Previous and Finish available before revealing a step", async () => {
@@ -46,8 +46,8 @@ it("opens at the selected marker and keeps Previous and Finish available before 
   await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="Go through question 14 together"]')!.click());
   expect(host.textContent).toContain("2 of 2"); expect(button("‹ Previous").disabled).toBe(false); expect(button("Finish").disabled).toBe(false);
   expect(host.querySelectorAll(".spr-steps li")).toHaveLength(0);
-  await click("Finish"); expect(host.querySelector("h1")?.textContent).toBe("All done");
-  await click("Back to page results"); expect(host.querySelector("h1")?.textContent).toBe("Page results");
+  await click("Finish"); expect(host.querySelector("h2")?.textContent).toBe("All done");
+  await click("Back to page results"); expect(host.querySelector("h2")?.textContent).toBe("Page results");
 });
 it("reveals steps then Say, preserves per-question progress and mode changes do not destroy progress", async () => {
   await show(); await click("Go through it together →");
@@ -130,4 +130,15 @@ it("newly ineligible questions immediately hide a previously loaded explanation"
   await show(); await click("Go through it together →"); await click("Show all"); expect(host.querySelectorAll(".spr-steps li")).toHaveLength(3);
   await show({ ...data, questions: data.questions.map(question => ({ ...question, explainable: false })) });
   expect(host.querySelector(".spr-steps")).toBeNull(); expect(host.textContent).toContain("An explanation is not available");
+});
+it("lists every question with what we read and a soft status tag, never the correct answer, in the Answers card", async () => {
+  await show({ ...data, questions: [question, { ...question, number: 2, itemId: "blank", readAnswer: " " }, { ...question, number: 1, itemId: "right", kind: "right" },
+    { ...question, number: 3, itemId: "team", kind: "team", readAnswer: "4?" }, { ...question, number: 4, itemId: "wait", kind: "pending", readAnswer: null }, { ...question, number: 5, itemId: "plain", kind: "unscored", readAnswer: null }] });
+  const rows = [...host.querySelectorAll(".spr-answers .pd-row")].map(row => [row.querySelector(".pd-row-title")?.textContent, row.querySelector(".pd-row-meta")?.textContent ?? null, row.querySelector(".pd-tag")?.textContent, row.querySelector(".pd-tag")?.getAttribute("data-tone")]);
+  expect(rows).toEqual([
+    ["Question 7", "We read: 8", "Wrong", "attention"], ["Question 2", null, "No answer", "attention"], ["Question 1", "We read: 8", "Right", "good"],
+    ["Question 3", "We read: 4? · Our team is checking this one.", "Checking", "learning"], ["Question 4", null, "Not marked yet", "neutral"], ["Question 5", null, "Not scored", "neutral"],
+  ]);
+  expect(host.querySelector(".spr-answers")?.textContent).not.toContain("Answer 9");
+  expect(host.querySelector(".rpt-chip")).toBeNull();
 });

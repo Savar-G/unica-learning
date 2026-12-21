@@ -34,7 +34,8 @@ import {
   type StoredCall,
   type WorkbookDraftStore,
 } from "@/lib/workbook-generator";
-import { planNextWorkbook } from "@/lib/workbook-placement";
+import type { ReviewCandidate } from "./maya-outcomes";
+import { planNextWorkbook, placeChild } from "@/lib/workbook-placement";
 import { draftReviewProblems } from "@/lib/workbook-print-rules";
 import { instructionsEmpty, type WorkbookInstructions } from "@/lib/workbook-instructions";
 import { skillUnits } from "@/lib/workbook-teaching-frame";
@@ -104,6 +105,7 @@ export type NextBookRunBook =
   | { ok: false; reason: string };
 
 export interface WorkbookJobSource {
+  dueReviews?(parent: string, child: string): Promise<ReviewCandidate[]>;
   nextBookPlan?(snapshotId: string): Promise<NextBookRunBook>;
   planningMetadata?(assessmentId: string): Promise<Pick<import("./workbook-signals").BookSignalsInput, "report" | "device">>;
   placedLower(childId: string): Promise<string | null>;
@@ -370,10 +372,26 @@ export async function makeRunFrame(t: FrameTarget, deps: FrameDeps, name: string
   const assessmentId = inputs.profile?.profile.assessment?.assessmentId;
   const metadata = assessmentId ? await deps.source.planningMetadata?.(assessmentId) : undefined;
   const instructions = instructionsEmpty(inputs.instructions) ? undefined : inputs.instructions!;
-  const placement: RunPlanningCapture["placement"] = structuredClone({ ...metadata, curriculum: { key, version: curriculumVersion(key)! },
+  const base = { ...metadata, curriculum, grade: inputs.grade, profile: inputs.profile?.profile ?? null, workbooks: inputs.workbooks, number: t.number, instructions };
+  const reviews: PlanInput["reviews"][number][] = [];
+  if (t.number > 1 && t.parentId === inputs.parentId && inputs.workbooks.length && deps.source.dueReviews) {
+    const due = await deps.source.dueReviews(t.parentId, t.childId).catch(() => []);
+    const level = placeChild(base).level;
+    for (const r of due) {
+      if (!("skill" in r) || r.curriculum.key !== key || r.curriculum.version !== curriculumVersion(key) ||
+        curriculum.skill(r.skill)?.unit !== r.unit || reviews.some(x => x.skill === r.skill)) continue;
+      const from = curriculum.levelOfSkill(r.skill);
+      const step = curriculum.skillSteps(r.skill)?.find(s => s.number === r.step);
+      if (!from || from.number > level.number || from.schoolGrade > inputs.grade || !step?.templates?.length) continue;
+      reviews.push({ skill: r.skill, step: r.step, interval: r.days === 90 ? 3 : r.days === 30 ? 2 : 0, due: 1 + reviews.length * 2 });
+      if (reviews.length >= 3) break;
+    }
+  }
+  const reviewInput = reviews.length ? { reviews } : {};
+  const placement: RunPlanningCapture["placement"] = structuredClone({ ...metadata, ...reviewInput, curriculum: { key, version: curriculumVersion(key)! },
     grade: inputs.grade, profile: inputs.profile?.profile ?? null, workbooks: inputs.workbooks, number: t.number, ...(instructions ? { instructions } : {}) });
   let input: PlanInput | undefined;
-  const planned = planNextWorkbook({ ...metadata, curriculum, grade: inputs.grade, profile: inputs.profile?.profile ?? null, workbooks: inputs.workbooks, number: t.number, instructions }, captured => { input = captured; });
+  const planned = planNextWorkbook({ ...base, ...reviewInput }, captured => { input = captured; });
   if (!planned.ok) throw new Refusal(`The plan could not be made: ${planned.reason}.`);
   const made: RunFrame = {
     version: RUN_FRAME_VERSION, ...(deps.itemPolicy === "legacy" ? {} : { itemPolicy: "approved-v1" as const }), curriculum: key, units: skillUnits(curriculum), grade: inputs.grade, profileRevision: inputs.profile?.revision ?? null, countsCallEvents: WORKBOOK_COUNTS_CALL_EVENTS, workbooks: inputs.workbooks,

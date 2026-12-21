@@ -87,6 +87,7 @@ export interface RunPlanningCapture {
     device?: BookSignalsInput["device"];
     workbooks: { number: number; levels: number[] }[];
     number: number;
+    reviews?: PlanInput["reviews"];
     instructions?: WorkbookInstructions;
   };
 }

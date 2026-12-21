@@ -308,6 +308,7 @@ export async function runScanMarking(store: MarkingStore, ref: MarkingRef, token
       let confirmed: MarkingFailure | null = null;
       let unsettled: { open: string; cost: number | null } | null = null;
       const reportRateLimit = () => { if (confirmed) options.onRateLimit?.(confirmed.retryAfterMs); };
+      const aiTimeLeft = () => Math.min(claimedAt + MARKING_AI_BUDGET_MS - clockMs(), options.aiTimeLeftMs?.() ?? Infinity);
       const isCreditLimit = () => confirmed?.kind === "credit-limit";
       const settleOpen = async () => {
         if (!dispatch) return false;
@@ -336,12 +337,12 @@ export async function runScanMarking(store: MarkingStore, ref: MarkingRef, token
       try {
         if (!transport) throw new RetryLater();
         image = await store.image(ref);
-        const timeout = markingAiTimeout(options.aiTimeLeftMs ? options.aiTimeLeftMs() : null);
+        const timeout = markingAiTimeout(aiTimeLeft());
         if (timeout === null) { if (captureOnly) throw new RetryLater(); await store.pause(ref, token, "pending"); return "pending"; }
         deadline = clockMs() + timeout;
         const prepared = await firstLookRequest(image, [...local, ...captures], store.cropReach, frame.cropTimeBox);
         if (!prepared) throw new RetryLater();
-        const remaining = markingAiTimeout(Math.min(deadline - clockMs(), options.aiTimeLeftMs?.() ?? Infinity));
+        const remaining = markingAiTimeout(Math.min(deadline - clockMs(), aiTimeLeft()));
         if (remaining === null) { if (captureOnly) throw new RetryLater(); await store.pause(ref, token, "pending"); return "pending"; }
         deadline = clockMs() + remaining;
         callSignal = options.signal ? AbortSignal.any([options.signal, AbortSignal.timeout(remaining)]) : AbortSignal.timeout(remaining);
@@ -372,7 +373,10 @@ export async function runScanMarking(store: MarkingStore, ref: MarkingRef, token
         }
       } finally {
         if (captureOnly) await settleOpen().catch(() => false);
-        else if (dispatch) { const open = dispatch; dispatch = null; await store.settle(open, transport!.costMicros()); }
+        else if (dispatch) {
+          const open = dispatch, cost = transport!.costMicros(); dispatch = null;
+          await store.settle(open, cost).catch(() => { unsettled = { open, cost }; });
+        }
         if (unsettled) {
           const { open, cost } = unsettled; unsettled = null;
           await store.settle(open, cost).catch(() => { console.error("[scan-marking] a dispatch could not be settled twice; its full hold stays"); });
@@ -385,7 +389,9 @@ export async function runScanMarking(store: MarkingStore, ref: MarkingRef, token
       }
     }
     observations ??= readMarkingOutput(frame, null);
-    if (!await store.extract(ref, token, observations, model, escalation, timeLog)) return "terminal";
+    const read = observations;
+    const extract = () => store.extract(ref, token, read, model, escalation, timeLog);
+    if (!await extract().catch(extract)) return "terminal";
   }
   if (unfinishedPage(job.items, observations)) { await store.pause(ref, token, "unfinished"); return "unfinished"; }
   const at = now();

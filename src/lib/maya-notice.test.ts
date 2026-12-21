@@ -106,6 +106,13 @@ describe("when a family sees the notice", () => {
 describe("the notice text", () => {
   const text = MAYA_NOTICE.map((p) => `${p.title} ${p.text}`).join(" ");
 
+  it("covers automatic memory for the family and how to opt out in the current notice", () => {
+    expect(MAYA_NOTICE_VERSION).toBe("2026-12-20");
+    expect(text).toContain("Memory is on by default");
+    expect(text).toContain("Notes from Maya");
+    expect(text).toContain("turn it off");
+  });
+
   it("names no company: names stay in the privacy disclosure", () => {
     expect(text).not.toMatch(/openrouter|anthropic|claude|supabase|resend|livekit|assemblyai|inworld|stripe/i);
   });

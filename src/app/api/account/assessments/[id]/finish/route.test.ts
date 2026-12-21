@@ -7,6 +7,7 @@ type JobOptions = { email?: boolean; failureAlert?: boolean; mayEmail?: () => Pr
 const h = vi.hoisted(() => ({
   after: [] as (() => unknown)[],
   finished: "now" as "now" | "already",
+  completedAt: null as number | null,
   allowed: true,
   checks: [] as string[],
   jobs: [] as { id: string; origin: string; options: JobOptions | undefined }[],
@@ -22,7 +23,7 @@ vi.mock("@/lib/supabase-auth", () => ({
 }));
 vi.mock("@/lib/test-attempt-server", () => ({ attemptStore: () => ({}) }));
 vi.mock("@/lib/test-attempt", () => ({
-  finishTest: async (_store: unknown, _parent: string, id: string) => ({ ok: true, id, finished: h.finished }),
+  finishTest: async (_store: unknown, _parent: string, id: string) => ({ ok: true, id, finished: h.finished, completedAt: h.completedAt }),
 }));
 vi.mock("@/lib/report-job", () => ({
   runReportJob: async (id: string, origin: string, options?: JobOptions) => {
@@ -56,6 +57,7 @@ const runAfter = async () => {
 beforeEach(() => {
   h.after = [];
   h.finished = "now";
+  h.completedAt = null;
   h.allowed = true;
   h.checks = [];
   h.jobs = [];
@@ -97,4 +99,15 @@ it("a repeated finish still emails when the rule allows it", async () => {
   await runAfter();
   expect(h.checks).toEqual([ID]);
   expect(h.emails).toEqual([ID]);
+});
+
+it("a repeated finish starts no second report while the first may still be paying for its AI text", async () => {
+  h.finished = "already";
+  for (const [age, jobs] of [[1_000, 0], [299_000, 0], [301_000, 1]] as const) {
+    h.jobs = [];
+    h.completedAt = Date.now() - age;
+    expect(await (await finish()).json()).toEqual({ ok: true });
+    await runAfter();
+    expect(h.jobs).toHaveLength(jobs);
+  }
 });

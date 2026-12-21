@@ -145,7 +145,7 @@ export function classifyScope({ eventName, changedFiles }) {
   const runAssessmentBars = files.some((f) => ASSESSMENT_BARS_PATTERN.test(f));
   const runEngine = files.some((f) => f.startsWith(ENGINE_PREFIX) || f.startsWith("src/lib/workbook-v2-publish/bug-fixtures/") || WORKBOOK_SCAN_INPUT.test(f)
     || f.startsWith("src/lib/workbook-v2-cover/")
-    || /^src\/lib\/workbook-v2-publish\/(bug-fixture|equation-notation)\.test\.ts$/.test(f)
+    || /^src\/lib\/workbook-v2-publish\/(bug-fixture|equation-notation|linear-working|question-starts)\.test\.ts$/.test(f)
     || /^src\/lib\/workbook-v2-review\/render-cache(?:\.test)?\.ts$/.test(f));
   const runChangedUnit = files.some((f) => f.startsWith("src/") || (f.startsWith("docs/") && f.endsWith(".json")));
   const hasWorkerOnly = files.some((f) => f.startsWith("worker/"));

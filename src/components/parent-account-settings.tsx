@@ -1,41 +1,43 @@
 import Link from "next/link";
-import { ReferralCard } from "@/components/referral-card";
 import type { ReactNode } from "react";
 import { SignOut } from "@/components/account";
 import { AddChild } from "@/components/account-add-child";
+import { ChildDetailsUnavailable, ChildDetailsView, childFacts, type SettingsKid } from "@/components/account-child-details";
+import { AccountFrame } from "@/components/account-frame";
 import { FamilyDelete } from "@/components/family-delete";
-import { SupportPage } from "@/components/support-page";
-import { SUPPORT_EMAIL, SUPPORT_HREF } from "@/lib/contact";
+import { ListRow, ListRows, ParentCard, QuietPanel } from "@/components/parent-ui";
 import type { Region } from "@/lib/assessment-v2-attempt/regions";
+import { PLAN_PATH } from "@/lib/parent-shell";
 
-function CardNote({ card, retryCard }: { card: unknown; retryCard?: string | null }) {
-  if (card === "updated") return <p role="status" className="acct-alert">Your new card is saved. We use it for your plan&apos;s next charge.</p>;
-  if (card === "unchanged") return <p role="status" className="acct-alert">Your card did not change.</p>;
-  if (card === "unconfirmed") return <p role="status" className="acct-alert">We could not confirm your card update. {retryCard ? <a href={retryCard}>Try again</a> : "Try again"} in a few minutes, or email <a href={SUPPORT_HREF}>{SUPPORT_EMAIL}</a>.</p>;
-  if (card === "failed") return <p role="alert" className="acct-alert">We could not update your card. Try again, or email <a href={SUPPORT_HREF}>{SUPPORT_EMAIL}</a>.</p>;
-  return null;
-}
-
-export function ParentAccountSettings({ card, retryCard, billing, details, hasCard, region, snapshot, note }: {
-  card: unknown; retryCard?: string | null; billing: ReactNode; details: ReactNode; hasCard: boolean; region: Region | null; snapshot: string; note?: ReactNode;
+export function ParentAccountSettings({ kids, region, snapshot, email = null, hasCard = false, note }: {
+  kids: SettingsKid[] | null; region: Region | null; snapshot: string; email?: string | null; hasCard?: boolean; note?: ReactNode;
 }) {
+  const children = kids ?? [];
   return (
-    <SupportPage label="Your account" title="Account">
+    <AccountFrame title="Settings" className="acct-pg st-pg">
       {note}
-      <CardNote card={card} retryCard={retryCard} />
-      {billing}
-      <ReferralCard className="acct-referral" />
-      <h2>Settings</h2>
-      <ul className="pd-links">
-        {hasCard && <li><Link href="/account/plan">Manage or cancel plan</Link></li>}
-        <li><Link href="/account/password">Add or change your password</Link></li>
-        <li><Link href="/account/pin">Set or change your PIN</Link></li>
-        <li><Link href="/account/maya-notice">Maya notice</Link></li>
-      </ul>
-      {details}
-      <AddChild region={region} snapshot={snapshot} accountTab />
-      <p className="small acct-out">Signed in. <SignOut /></p>
-      <FamilyDelete />
-    </SupportPage>
+      {kids === null && <ChildDetailsUnavailable />}
+      <div className="st-top">
+        {children.length > 0 && <div className="st-kids"><ChildDetailsView kids={children} snapshot={snapshot} /></div>}
+        <ParentCard title="Sign-in and desk" labelledBy="st-sign-in" className="st-sign-in">
+          <ListRows>
+            <ListRow title="Password" meta="Add or change your password." href="/account/password" />
+            <ListRow title="Desk PIN" meta="Set or change your PIN." href="/account/pin" />
+            <ListRow title="Maya notice" meta={children.length === 1 ? `Read the Maya notice for ${children[0].first_name}.` : "Read the Maya notice."} href="/account/maya-notice" />
+            <ListRow title="Signed in" meta={email ?? undefined} status={<SignOut />} />
+          </ListRows>
+        </ParentCard>
+      </div>
+      <ParentCard title="Children" labelledBy="st-children" className="st-children">
+        {children.length > 0 && <ListRows>{children.map((kid) => <ListRow key={kid.id} title={kid.first_name} meta={childFacts(kid)} />)}</ListRows>}
+        <div className="st-add"><AddChild region={region} snapshot={snapshot} accountTab /></div>
+      </ParentCard>
+      <QuietPanel className="st-delete">
+        <h2>Delete</h2>
+        {children.map((kid) => <FamilyDelete key={kid.id} child={{ id: kid.id, name: kid.first_name }} />)}
+        <FamilyDelete />
+      </QuietPanel>
+      {hasCard && <p className="small acct-out st-out"><Link href={PLAN_PATH}>Manage or cancel plan</Link></p>}
+    </AccountFrame>
   );
 }

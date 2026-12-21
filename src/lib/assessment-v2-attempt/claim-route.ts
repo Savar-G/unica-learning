@@ -13,6 +13,7 @@ export interface ClaimDeps {
   now: () => number;
   start?: ClaimStartDeps;
   savePhone?: (parentId: string, phone: string) => Promise<boolean>;
+  onSave?: (request: Request, id: string, parent: string) => void;
   onClaim?: (owner: Parameters<OnCompleted>[0], reportOnly: boolean, saved?: { email: string }) => void;
 }
 
@@ -52,6 +53,7 @@ export async function claimAttemptRoute(request: Request, id: string, gate: V2Ga
     }, done.status);
   }
   const { attemptId, childId, alreadyClaimed, reportOnly, reportPath } = done;
+  if (who.parentId && !alreadyClaimed) d.onSave?.(request, attemptId, who.parentId);
   if (who.parentId) d.onClaim?.({ attemptId, childId, parentId: who.parentId }, reportOnly, !alreadyClaimed && who.email ? { email: who.email } : undefined);
   if (who.parentId && phoneNumber && !await d.savePhone?.(who.parentId, phoneNumber)) {
     return v2Json({ error: "store_failed", message: "We could not save the report. Try again." }, 503);

@@ -14,6 +14,7 @@ import { learningEventStore } from "@/lib/learning-events-store";
 import { SUPABASE_URL } from "@/lib/supabase-public";
 import { workbookStore } from "@/lib/workbook-store";
 import type { LearnerProfileStore } from "@/lib/learner-profile";
+import { paidProfileAi } from "@/lib/paid-profile-ai";
 import { learnerProfileStore } from "@/lib/learner-profile-store";
 import { profileAiClient, writeProfileAi } from "@/lib/learner-profile-ai";
 import { secretKeyReportReader } from "@/lib/report-loading-server";
@@ -55,6 +56,11 @@ export async function rebuildWorkbookLearnerProfile(assessmentId: string, db: {
   if (!derived) return null;
   const facts = { ...derived, workbookDerivedVersion: WORKBOOK_LEARNER_DERIVED_VERSION };
   const owned = { assessmentId, parentId: a.parentId, childId: a.childId };
+  const paid = await paidProfileAi(db.store, assessmentId, facts);
+  if (paid) {
+    const profile = { ...facts, ai: paid.ai };
+    return await db.store.saveAi({ ...owned, profile }, paid.buildId) ? profile : facts;
+  }
   const buildId = await db.store.save({ ...owned, profile: facts });
   if (!db.ai) return facts;
   let written;

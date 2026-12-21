@@ -15,7 +15,7 @@ const side = (id: string, story: typeof bookFair) => ({
   rows: [{ id, shape: "word.count-and-total", items: 1, limits: { stories: [story] } }],
 });
 const snapshot = {
-  format: 1, id: "story-pair-practice", level: { id: "practice-level", name: "8" },
+  format: 1, id: "story-pair-practice", level: { id: "practice-level", name: "8", contentRules: "source-content-v1" },
   topics: [{ id: "story-topic", code: "8-11", title: "Application of Equations 2", sheets: ["story-pair"] }],
   sheets: [{ id: "story-pair", firstPage: 219, front: side("book-fair", bookFair), back: side("club-sale", clubSale) }],
 };

@@ -8,12 +8,14 @@ import { ReportNextActions } from "@/components/report-next";
 import type { StartState } from "@/lib/assessment";
 import { familyWhen, formatInZone, zoneForProvince } from "@/lib/family-time";
 import { learningPath, type LearningAnswers } from "@/lib/learning-style";
-import { freeMonthWords, otherTests, reportAction, testWords, whatHappensNext, type Step } from "@/lib/parent-assessment";
+import { freeMonthWords, HOW_IT_WORKS, otherTests, reportAction, testWords, whatHappensNext, type Step } from "@/lib/parent-assessment";
 import type { ChildView } from "@/lib/parent-view";
 import { NEXT_STEP_ANCHOR, nextStep, reportDate, type ReportView } from "@/lib/report-view";
 import type { ReportSrc } from "@/lib/next-step";
-import { SupportPage } from "@/components/support-page";
+import { ParentCard, ParentPage, QuietPanel, StatusTag } from "@/components/parent-ui";
 import "./report.css";
+import "./parent-assessment.css";
+import "./parent-report.css";
 
 export function ParentAlerts({ password, pin, deskError, existing }: { password: boolean; pin: boolean; deskError: boolean; existing: boolean }) {
   return (
@@ -24,10 +26,6 @@ export function ParentAlerts({ password, pin, deskError, existing }: { password:
       {existing && <p role="status" className="acct-alert acct-saved">This email already has an account, so the code signed you in. Nothing in your account changed. To add a child, use Add another child.</p>}
     </>
   );
-}
-
-function Steps({ steps }: { steps: Step[] }) {
-  return <ol className="pd-steps">{steps.map((s) => <li key={s.title}><span><b>{s.title}</b><span>{s.detail}</span></span></li>)}</ol>;
 }
 
 function LearnLink({ path, answered, name, forWorkbook }: { path: string; answered: boolean; name: string; forWorkbook: boolean }) {
@@ -54,41 +52,52 @@ export function ParentReport({ view, child, next, newTest, learning, alerts, tra
   const tests = otherTests(child, view.id, (at) => formatInZone(at, zone, { dateStyle: "long" }));
   const opens = newTest?.state.kind === "opens" ? newTest.state.at : null;
   const startable = newTest?.state.kind === "open" && !child.readOnly;
+  const shown = alerts.password || alerts.pin || alerts.deskError || alerts.existing;
   return (
-    <SupportPage label="Assessment" title={`${name}'s report`} wide>
+    <ParentPage title={`${name}'s report`} className="prp">
       {tracked && <TrackOnce event="report_open" props={{ src }} />}
-      <ParentAlerts {...alerts} />
-      <p className="pd-sub">Finished on {reportDate(view)}.{opens !== null && !child.readOnly && ` The next test opens at ${familyWhen(opens, zone)}.`}</p>
-      <div className="pd-split">
-        <div className="pd-split-main">
-          <ReportCard view={view} next={next} newTest={view.model.reliability && !child.readOnly ? newTest : null} actionBeside firstPages={child.readOnly ? null : firstPages} progress={progress} />
-        </div>
-        <aside className="pd-split-rail" aria-label="Next step">
-          {action && (
-            <div className="rpt" id={NEXT_STEP_ANCHOR}>
-              {nextActions ?? <ReportNextActions reportId={view.id} step={nextStep(view)} childName={name} province={view.province} src={next.src} asked={next.asked} start={next.start} words={card ? freeMonthWords(name, view.planOffer) : undefined} pinned />}
-            </div>
-          )}
-          <div className="pd-rail-more">
-            {card && <div className="pd-after"><p className="eyebrow">What happens next</p><Steps steps={whatHappensNext(name, view.planOffer)} /></div>}
-            {!child.readOnly && <div className="pd-after"><LearnLink path={learningPath(child.id)} answered={learning !== null} name={name} forWorkbook={card} /></div>}
-            {(tests.length > 0 || startable) && (
-              <div className="pd-after">
-                {tests.length > 0 && (
-                  <>
-                    <p className="eyebrow">Tests</p>
-                    <ul className="pd-tests">
-                      {tests.map((t) => <li key={t.href}><Link href={t.href} aria-current={t.current ? "page" : undefined}>{t.date}{t.current && <span>Shown</span>}</Link></li>)}
-                    </ul>
-                  </>
-                )}
-                {startable && newTest && <Link className="btn ghost pd-new-test" href={newTest.href}>{newTest.label}</Link>}
+      {shown && <div className="pd-legacy support-page"><ParentAlerts {...alerts} /></div>}
+      <p className="prp-sub">Finished on {reportDate(view)}.{opens !== null && !child.readOnly && ` The next test opens at ${familyWhen(opens, zone)}.`}</p>
+      <div className="pd-legacy support-page">
+        <div className="pd-split prp-split">
+          <div className="pd-split-main prp-report">
+            <ReportCard view={view} next={next} newTest={view.model.reliability && !child.readOnly ? newTest : null} actionBeside firstPages={child.readOnly ? null : firstPages} progress={progress} />
+          </div>
+          <aside className="pd-split-rail prp-rail" aria-label="Next step">
+            {action && (
+              <div className="rpt prp-next" id={NEXT_STEP_ANCHOR}>
+                {nextActions ?? <ReportNextActions reportId={view.id} step={nextStep(view)} childName={name} province={view.province} src={next.src} asked={next.asked} start={next.start} words={card ? freeMonthWords(name, view.planOffer) : undefined} pinned />}
               </div>
             )}
-          </div>
-        </aside>
+            <div className="pd-rail-more">
+              {card && <ParentCard title="What happens next" labelledBy="prp-after-h"><TestSteps steps={whatHappensNext(name, view.planOffer)} /></ParentCard>}
+              {(!child.readOnly || tests.length > 0 || startable) && (
+                <QuietPanel className="prp-more">
+                  {!child.readOnly && <LearnLink path={learningPath(child.id)} answered={learning !== null} name={name} forWorkbook={card} />}
+                  {tests.length > 0 && (
+                    <>
+                      <h2 className="prp-k">Tests</h2>
+                      <ul className="prp-tests">
+                        {tests.map((t) => <li key={t.href}><Link href={t.href} aria-current={t.current ? "page" : undefined}>{t.date}{t.current && <StatusTag tone="neutral">Shown</StatusTag>}</Link></li>)}
+                      </ul>
+                    </>
+                  )}
+                  {startable && newTest && <Link className="btn ghost prp-new-test" href={newTest.href}>{newTest.label}</Link>}
+                </QuietPanel>
+              )}
+            </div>
+          </aside>
+        </div>
       </div>
-    </SupportPage>
+    </ParentPage>
+  );
+}
+
+function TestSteps({ steps }: { steps: Step[] }) {
+  return (
+    <ol className="pat-steps">
+      {steps.map((s, i) => <li key={s.title}><span className="pat-n" aria-hidden="true">{i + 1}</span><span><b>{s.title}</b><span>{s.detail}</span></span></li>)}
+    </ol>
   );
 }
 
@@ -108,36 +117,37 @@ export function ParentTestStart({ childId, name, state, when, report, late = fal
 }) {
   const words = testWords(state, name, phone);
   const usesLink = phone && state.kind !== "wait";
+  const shown = alerts.password || alerts.pin || alerts.deskError || alerts.existing;
+  const sample = <p className="pat-sample"><Link className="btn ghost" href="/sample-report">See a sample report</Link></p>;
+  const info = state.kind === "wait"
+    ? <>
+      <ParentCard title={HOW_IT_WORKS(name).heading} labelledBy="pat-how-h"><TestSteps steps={HOW_IT_WORKS(name).steps.slice(0, 2)} /></ParentCard>
+      <ParentCard title={words.info.heading} className="pat-wide" labelledBy="pat-info-h"><p className="pat-body">{words.info.text}</p>{sample}</ParentCard>
+    </>
+    : <ParentCard title={words.info.heading} labelledBy="pat-info-h">
+      {words.info.steps ? <TestSteps steps={words.info.steps} /> : <p className="pat-body">{words.info.text}</p>}
+      {sample}
+    </ParentCard>;
   return (
-    <SupportPage label="Assessment" title={`${name}'s math test`} wide>
-      <ParentAlerts {...alerts} />
-      {words.sub && <p className="pd-sub">{words.sub}</p>}
-      <div className="pd-split pd-split-start">
-        <div className="pd-split-main">
-          <section className="pd-card">
-            <h2>{words.info.heading}</h2>
-            {words.info.steps ? <Steps steps={words.info.steps} /> : <p>{words.info.text}</p>}
-            <p className="small"><Link href="/sample-report">See a sample report →</Link></p>
-          </section>
-          {children}
-        </div>
-        <aside className="pd-split-rail" aria-label="Next step">
-          <div className="rpt">
-            <div className="rpt-next">
-              <h3>{words.title}</h3>
-              {usesLink && <TrackOnce event="phone_screen" />}
-              {words.text && <p>{words.text}</p>}
-              {usesLink && sent && <p role="status" className="acct-sent">We sent the link for {name} to <b>{parentEmail}</b>.</p>}
-              <div className="pd-test-go">
-                {usesLink
-                  ? <SendLink key={childId} childId={childId} name={name} sent={sent} />
-                  : <StartTest childId={childId} name={name} state={state} when={when} report={report} late={late} />}
-              </div>
-            </div>
+    <ParentPage title="Assessment" className="pat" actions={<Link className="btn ghost sm" href="/sample-report">See a sample report</Link>}>
+      {shown && <div className="pd-legacy support-page"><ParentAlerts {...alerts} /></div>}
+      <div className="pat-grid">
+        <ParentCard title={`${name}'s math test`} labelledBy="pat-test-h" className="pat-test">
+          {usesLink && <TrackOnce event="phone_screen" />}
+          <p className="pat-head">{words.title}.</p>
+          {words.sub && <p className="pat-body">{words.sub}</p>}
+          {words.text && <p className="pat-body">{words.text}</p>}
+          {usesLink && sent && <p role="status" className="pat-body">We sent the link for {name} to <b>{parentEmail}</b>.</p>}
+          <div className="pat-go">
+            {usesLink
+              ? <SendLink key={childId} childId={childId} name={name} sent={sent} />
+              : <StartTest childId={childId} name={name} state={state} when={when} report={report} late={late} />}
           </div>
-          {learning && <div className="pd-rail-more"><div className="pd-after"><LearnLink path={learning.path} answered={learning.answered} name={name} forWorkbook={false} /></div></div>}
-        </aside>
+          {learning && <p className="pat-learn"><Link href={learning.path}>{learning.answered ? `How ${name} learns: change answers` : `Tell us how ${name} learns`}</Link></p>}
+        </ParentCard>
+        {info}
       </div>
-    </SupportPage>
+      {children && <div className="pd-legacy support-page pat-more">{children}</div>}
+    </ParentPage>
   );
 }

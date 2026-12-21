@@ -5,7 +5,7 @@ import { runAiCallLog, type RunAiCall } from "@/lib/workbook-job-store";
 import { openRouterClient } from "@/lib/ai-openrouter";
 
 const request = { name: "workbook_page", system: "s", schema: {}, content: [{ type: "text" as const, text: "t" }] };
-const busy = () => new Response(JSON.stringify({ error: { message: "busy" }, usage: { cost: 0.02 } }), { status: 503 });
+const busy = () => new Response(JSON.stringify({ error: { message: "busy" }, usage: { cost: 0 } }), { status: 503 });
 const answer = () => new Response(JSON.stringify({ choices: [{ finish_reason: "stop", message: { content: "{}" } }], usage: { cost: 0.03 } }));
 function barrier() { let resolve!: () => void; const promise = new Promise<void>((r) => { resolve = r; }); return { resolve, promise }; }
 
@@ -41,8 +41,8 @@ describe("R404-8 dispatched API request counts", () => {
     expect(rejected).toBe(true);
     expect(dispatched).toBe(1);
     expect(saved).toHaveLength(1);
-    expect(saved[0]).toMatchObject({ outcome: "failed", requests: 1, usd: 0.02 });
-    expect(summarizeAiCalls(saved)).toMatchObject({ retries: 0, api: { calls: 1, failed: 1, usd: 0.02 } });
+    expect(saved[0]).toMatchObject({ outcome: "failed", requests: 1, usd: 0 });
+    expect(summarizeAiCalls(saved)).toMatchObject({ retries: 0, api: { calls: 1, failed: 1, usd: 0 } });
   });
 
   it.each([false, true])("holds dispatch behind its save, then %s cancels the retry", async (cancel) => {
@@ -67,7 +67,7 @@ describe("R404-8 dispatched API request counts", () => {
     await log.flush();
     expect(dispatched).toBe(cancel ? 1 : 2);
     expect([...rows.values()]).toHaveLength(1);
-    expect([...rows.values()][0]).toMatchObject({ requests: dispatched, usd: cancel ? 0.02 : 0.05 });
+    expect([...rows.values()][0]).toMatchObject({ requests: dispatched, usd: cancel ? 0 : 0.03 });
     expect(summarizeAiCalls([...rows.values()]).retries).toBe(cancel ? 0 : 1);
     if (cancel) expect(result.error).toBe("time is up");
     else expect(result).toEqual({ value: {}, error: null });

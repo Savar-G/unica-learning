@@ -9,8 +9,9 @@ import { AdminPage } from "@/components/admin";
 import { AdminFeedbackList } from "@/components/admin-feedback";
 import { FEEDBACK_MESSAGES, type FeedbackError } from "@/lib/feedback";
 import { ParentShell } from "@/components/parent-shell";
+import { ParentCard, ParentPage } from "@/components/parent-ui";
 import { ParentTestStart, ParentReport } from "@/components/parent-assessment";
-import { ParentOverview } from "@/components/parent-overview";
+import { HomeNoChild, ParentHome } from "@/components/parent-home";
 import { DeskButton } from "@/components/parent-desk-button";
 import { ParentWorkbookAnswerKey } from "@/components/parent-workbook-answers";
 import { workbookAnswerPages, type ParentWorkbookAnswers } from "@/lib/parent-workbook-answers";
@@ -23,12 +24,11 @@ import { HISTORY_LABELS, type HistoryPage, type HistoryStatus } from "@/lib/scan
 import type { ScheduleRow } from "@/lib/parent-schedule";
 import { bookDays, mainBook, type ReadySchedule } from "@/lib/workbook-days";
 import { ParentProgress } from "@/components/parent-progress";
-import { NoteCard, ParentSessionView } from "@/components/parent-maya-notes";
-import { MayaChatRow } from "@/components/parent-home-rows";
+import { ParentNotesList, ParentSessionView } from "@/components/parent-maya-notes";
 import { AccountBilling } from "@/components/account-billing";
-import { ChildDetailsView } from "@/components/account-child-details";
 import { ParentAccountSettings } from "@/components/parent-account-settings";
-import { ParentPlanView } from "@/components/parent-plan-view";
+import { CardNote, ParentPlanView } from "@/components/parent-plan-view";
+import { FeedbackLayout } from "@/components/feedback-page";
 import { CancelPlanView, PlanControlView, type PlanControlViewProps } from "@/components/account-plan";
 import { ReportNextView, type CardState } from "@/components/report-next";
 import { ScanPages, type ScanListing } from "@/components/scan-pages";
@@ -60,6 +60,7 @@ import "./parent-progress.css";
 
 const zone = familyZone({ timeZone: "America/Vancouver" });
 const PREVIEW_REGION = { country: "CA", subdivision: "BC" } as const;
+const PREVIEW_PARENT = { name: "Ana", email: "ana@example.com" };
 const noAction = () => { throw new Error("Static preview cannot run an action"); };
 // External (Next.js App Router): client components using router hooks throw during static markup rendering unless wrapped in AppRouterContext.
 const staticRouter: AppRouterInstance = { bfcacheId: "static-parent-preview", back: noAction, forward: noAction, refresh: noAction, push: noAction, replace: noAction, prefetch: noAction };
@@ -167,7 +168,9 @@ function overview(child: ChildView, state: string): OverviewView {
       totalDays: WORKBOOK_DAYS,
       today: over || child.readOnly ? null : { day, label: "Today", title: SAMPLE_TOPICS[day - 1] },
     },
-    scanPrompt: first ? { day: 1, pages: 8 } : null, skills: sampleSkillFacts(state).skills, weekLine: story.line, highlights: story.highlights, summaryMonth: child.stage === "active" || child.stage === "ended" ? "2026-10" : null };
+    scanPrompt: first ? { day: 1, pages: 8 } : null, skills: sampleSkillFacts(state).skills, weekLine: story.line, highlights: story.highlights, summaryMonth: child.stage === "active" || child.stage === "ended" ? "2026-10" : null,
+    masteredThisWeek: sampleSkillFacts(state).newlyMastered.length,
+    next: empty ? { kind: "none" } : child.readOnly ? null : state === "late" ? { kind: "past_estimate" } : { kind: "range", earliest: "2026-11-26", latest: "2026-12-01" } };
 }
 
 function sampleProgress(state: string): ProgressNumbers {
@@ -178,7 +181,7 @@ function sampleProgress(state: string): ProgressNumbers {
   const summary = (period: "week" | "month" | "all", since: string, points: typeof weeks) => ({ period, since, gain: period === "week" ? 3 : 6, movedUp: period === "week" ? 4 : 9, points });
   return { summary: { mastered: 6, needsHelp: 2, week: summary("week", "2026-11-09", weeks), month: summary("month", "2026-11-01", months), all: summary("all", "2026-11-07", months) },
     weekDaysDone: 3, bookDaysDone: 4, workbookNumber: 3, startedOn: "Nov 7", monthName: "November",
-    topics: [{ name: "Number and operations", word: "Getting there", share: 0.4 }, { name: "Fractions and decimals", word: "Strong", share: 1 }, { name: "Patterns and algebra", word: "Needs help", share: 0 }, { name: "Shapes, measurement and data", word: "Getting there", share: 0.5 }] };
+    topics: [{ name: "Number and operations", word: "Getting there", share: 0.4 }, { name: "Fractions and decimals", word: "Strong", share: 1 }, { name: "Patterns and algebra", word: "Needs help", share: 0 }, { name: "Shapes, measurement and data", word: "Getting there", share: 0.5 }], skills: sampleSkillFacts("active").skills! };
 }
 
 const SAMPLE_TODAY = "2026-11-04";
@@ -281,22 +284,32 @@ function scanResult(state: string): Parameters<typeof ScanMarkingResults>[0]["re
       label: uncertain ? "Our team is checking this answer." : unscored ? "Not scored" : state.startsWith("explain_") ? "Wrong" : "Right" }] };
 }
 
+const BILLING_SCENARIOS: readonly string[] = ["loading", "unavailable", "invoices_unavailable", "updated", "unchanged", "unconfirmed", "failed"];
+const billingScenario = (selection: PreviewSelection) => selection.view === "account" && BILLING_SCENARIOS.includes(selection.scenario);
+
+function accountBilling(state: string, kids: ChildView[]) {
+  return <ParentPlanView zone={zone} controls plans={kids.map(k => ({ cardId: `sample-card-${k.id}`, childName: k.firstName, plan: SAMPLE_PLANS.paying }))}
+    notice={<CardNote card={state} retryCard={state === "unconfirmed" ? "/api/account/card-update/return?session_id=cs_test_sample" : null} />}
+    billing={state === "loading" ? <p role="status">Loading billing...</p> : <AccountBilling billing={billing(kids, state)} zone={zone} />} />;
+}
+
 function previewContent(selection: PreviewSelection, child: ChildView | undefined, kids: ChildView[]) {
   const state = selection.scenario;
-  if (!child && selection.view === "account") return <ParentAccountSettings card={state} hasCard={false} region={PREVIEW_REGION} snapshot="preview" billing={<AccountBilling billing={billing([], "empty")} zone={zone} />} details={null} />;
-  if (!child && selection.view === "plan") return <ParentPlanView plans={[]} zone={zone} controls />;
-  if (!child && selection.view === "scan") return <SupportPage label="Your account" title="Scan pages"><ScanPages childrenList={[]} parent="sample-parent" noticeAcknowledged initial={{ listing: scanListing("empty") }} /></SupportPage>;
+  if (!child && selection.view === "account") return billingScenario(selection) ? accountBilling(state, []) : <ParentAccountSettings kids={[]} region={PREVIEW_REGION} snapshot="preview" email={PREVIEW_PARENT.email} />;
+  if (!child && selection.view === "plan") return <ParentPlanView plans={[]} zone={zone} controls billing={<AccountBilling billing={billing([], "empty")} zone={zone} />} />;
+  if (!child && selection.view === "scan") return <ParentPage title="Scan pages" className="pd-scan"><ScanPages childrenList={[]} parent="sample-parent" noticeAcknowledged initial={{ listing: scanListing("empty") }} /></ParentPage>;
   if (selection.view === "feedback") {
     if (state === "admin_rows") return <div className="look-root adm-root" data-look="warm"><AdminPage title="Feedback"><AdminFeedbackList product={null} rows={[
       { id: "sample-1", parent_id: "sample-parent-1", child_id: null, product: "workbook", text: "The space for the written answer was helpful.\nCould you add more room for working?", source: "/account/workbooks", created_at: "2026-11-05T19:00:00Z", status: "new" },
       { id: "sample-2", parent_id: "sample-parent-2", child_id: null, product: "parent_dashboard", text: "I found the report quickly on my phone.", source: "/account", created_at: "2026-11-05T18:00:00Z", status: "read" },
     ]} /></AdminPage></div>;
     const error = Object.hasOwn(FEEDBACK_MESSAGES, state) ? state as FeedbackError : null;
-    return <SupportPage label="Your account" title="Feedback"><p className="lead">Tell us what worked well or what we can improve.</p>
+    return <FeedbackLayout>
       <FeedbackFormView product={state === "form" || state === "no_product" || state.startsWith("stage_") ? "" : "workbook"} text={state === "too_long" ? "Thank you for the workbook. ".repeat(193) : state === "unavailable" || state === "no_product" ? "Could you add more room for working?" : ""}
         busy={false} result={state === "sent" ? { ok: true } : error ? { ok: false, error } : null} />
-    </SupportPage>;
+    </FeedbackLayout>;
   }
+  if (!child && selection.view === "overview") return <HomeNoChild now={SAMPLE_NOW} zone={zone} parentName={PREVIEW_PARENT.name} />;
   if (!child) return <SupportPage label="Your account" title="Your account"><p className="lead">Add a child on the <Link href="/account/settings">Account</Link> page to start.</p></SupportPage>;
   switch (selection.view) {
     case "assessment": {
@@ -315,37 +328,43 @@ function previewContent(selection: PreviewSelection, child: ChildView | undefine
       return <ParentReport view={view} child={child} next={next} newTest={state === "unreliable" ? { state: { kind: "open" }, href: `/account/start/${child.id}`, label: "Start a new test" } : null} learning={null} alerts={alerts} tracked={false} src="account"
         nextActions={<ReportNextView reportId={view.id} step={nextStep(view)} words={view.model.callToAction === "card" ? freeMonthWords(child.firstName) : undefined} childName={child.firstName} province={view.province} {...next} card={card} wait={state === "joined" ? "joined" : state === "waitlist_error" ? "error" : "join"} busy={state === "busy_card" ? "one" : state === "busy_waitlist" ? "waitlist" : null} announce="" savedPlan={start.saved} choose={noAction} join={noAction} checkAgain={noAction} pinned />} />;
     }
-    case "overview": return <SupportPage label="" title={child.firstName} titleAction={overviewDesk("/account", child) ? <DeskButton child={child} pinSet={selection.scenario !== "no_pin"} /> : null}><ParentOverview overview={overview(child, state)} /></SupportPage>;
+    case "overview": {
+      const pinSet = state !== "no_pin";
+      return <ParentHome overview={overview(child, state)} parentName={PREVIEW_PARENT.name} now={SAMPLE_NOW} zone={zone} pinSet={pinSet} learning={null}
+        desk={overviewDesk("/account", child) ? <DeskButton child={child} pinSet={pinSet} /> : null} />;
+    }
     case "workbook_answers": return <ParentWorkbookAnswerKey answerKey={answerKey(child, state)} />;
     case "workbooks": return workbooksPage(child, state);
     case "progress": return <ParentProgress child={child} progress={state === "empty" || state === "unavailable" ? null : sampleProgress(state)} unavailable={state === "unavailable"} />;
     case "maya": {
       const note = sampleNote(child, state === "chat", state === "missing");
-      if (["session", "chat", "missing"].includes(state)) return <ParentSessionView note={note} name={child.firstName} zone={zone} back={{ href: `/account/notes/${child.id}`, label: "← Back to Maya" }} />;
-      return <SupportPage label="Maya" title={child.firstName}>{child.stage !== "ended" && state !== "closed" && <div className="maya-tab-week"><MayaChatRow name={child.firstName} chat={state === "used" ? { ...chatUsage, used: 60, left: 0 } : chatUsage} /></div>}<h2 className="maya-tab-notes">Notes from Maya</h2>
-        {state === "empty" ? <p>There are no notes from Maya yet.</p> : <ul className="maya-notes-list">{[note, sampleNote(child, true)].map(n => <li key={n.channel}><NoteCard note={n} name={child.firstName} zone={zone} /></li>)}</ul>}</SupportPage>;
+      if (["session", "chat", "missing"].includes(state)) return <ParentSessionView note={note} name={child.firstName} zone={zone} parent={{ label: "Maya notes", href: `/account/notes/${child.id}` }} />;
+      return <ParentNotesList title="Maya notes" name={child.firstName} notes={state === "empty" ? [] : [note, sampleNote(child, true)]} zone={zone}
+        chat={child.stage !== "ended" && state !== "closed" ? state === "used" ? { ...chatUsage, used: 60, left: 0 } : chatUsage : null} empty="There are no notes from Maya yet." />;
     }
-    case "account": return <ParentAccountSettings card={state} hasCard={state !== "empty"} region={PREVIEW_REGION} snapshot="preview" billing={state === "loading" ? <p role="status">Loading billing...</p> : <AccountBilling billing={billing(kids, state)} zone={zone} />} details={<ChildDetailsView snapshot="preview" kids={kids.map(k => ({ id: k.id, first_name: k.firstName, grade: k.schoolGrade, province: "BC", ...PREVIEW_REGION, ...learning }))} />} />;
+    case "account": return billingScenario(selection) ? accountBilling(state, kids)
+      : <ParentAccountSettings region={PREVIEW_REGION} snapshot="preview" email={PREVIEW_PARENT.email} kids={kids.map(k => ({ id: k.id, first_name: k.firstName, grade: k.schoolGrade, province: "BC", ...PREVIEW_REGION, ...learning }))} />;
     case "plan": {
       const control = state.startsWith("pause") && state !== "paused" || state.startsWith("restart");
       const plan: ParentPlan = Object.hasOwn(SAMPLE_PLANS, state) ? SAMPLE_PLANS[state as keyof typeof SAMPLE_PLANS] : state.startsWith("restart") ? SAMPLE_PLANS.ended : SAMPLE_PLANS.paying;
       return <ParentPlanView zone={zone} controls plans={state === "unavailable" ? null : state === "none" ? [] : kids.map(k => ({ cardId: `sample-card-${k.id}`, childName: k.firstName, plan }))} control={control ? row => planControl(row.childName, state, row.cardId) : undefined}
+        billing={<AccountBilling billing={billing(kids, state === "none" ? "empty" : "loaded")} zone={zone} />}
         cancellation={state.startsWith("cancel_") ? row => <CancelPlanView name={row.childName} consequence="The plan ends on November 26, 2026. We will not charge your card again." asking busy={false} failed={state === "cancel_pending"} cancel={noAction} keep={noAction} ask={noAction} /> : undefined} />;
     }
-    case "scan": return <SupportPage label="Your account" title="Scan pages"><ScanPages childrenList={[child, ...kids.filter(k => k.id !== child.id)].map(k => ({ id: k.id, first_name: k.firstName }))} parent="sample-parent" noticeAcknowledged mode={selection.size === "desktop" ? "desktop" : "phone"} initial={{ listing: scanListing(state), loadFailed: state === "unavailable" }} /></SupportPage>;
-    case "scan_results": return <SupportPage label="Your account" title="Page results"><div className="scan-pages"><Link href="/account/scan">Back to Scan pages</Link><ScanMarkingResults result={scanResult(state)} showHeading={false} itemExplanation={state.startsWith("explain_") ? item => <ScanProblemExplanationView number={item.number} state={state.slice(8) as ExplanationState} result={state === "explain_ready" ? { status: "ready", context: "synthetic", correctAnswer: "42", explanation: { steps: ["Add the ones: 4 plus 8 is 12. Write 2 and carry 1 ten.", "Add the tens and the carried ten: 2 plus 1 plus 1 is 4."], say: "Let us add one column at a time." } } : undefined} /> : undefined} /></div></SupportPage>;
+    case "scan": return <ParentPage title="Scan pages" className="pd-scan"><ScanPages childrenList={[child, ...kids.filter(k => k.id !== child.id)].map(k => ({ id: k.id, first_name: k.firstName }))} parent="sample-parent" noticeAcknowledged mode={selection.size === "desktop" ? "desktop" : "phone"} initial={{ listing: scanListing(state), loadFailed: state === "unavailable" }} /></ParentPage>;
+    case "scan_results": return <ParentPage title="Page results" parent={{ label: "Scan pages", href: "/account/scan" }}><ParentCard title="Answers" labelledBy="spr-answers-h"><div className="scan-pages"><ScanMarkingResults result={scanResult(state)} showHeading={false} itemExplanation={state.startsWith("explain_") ? item => <ScanProblemExplanationView number={item.number} state={state.slice(8) as ExplanationState} result={state === "explain_ready" ? { status: "ready", context: "synthetic", correctAnswer: "42", explanation: { steps: ["Add the ones: 4 plus 8 is 12. Write 2 and carry 1 ten.", "Add the tens and the carried ten: 2 plus 1 plus 1 is 4."], say: "Let us add one column at a time." } } : undefined} /> : undefined} /></div></ParentCard></ParentPage>;
   }
 }
 
 export function renderParentPreview(selection: PreviewSelection, styles: PreviewStyles): string {
   const kids = sampleChildren(selection);
   const child = kids[selection.child === "second" ? 1 : 0];
-  const tab = selection.view === "report" ? "assessment" : selection.view === "scan" || selection.view === "scan_results" ? "scan_pages" : selection.view === "plan" ? "account" : selection.view === "workbook_answers" ? "workbooks" : selection.view;
-  const pathname = tabLinks(child).find(l => l.tab === tab)?.href.split("?")[0] ?? "/account/settings";
+  const tab = selection.view === "report" ? "assessment" : selection.view === "scan" || selection.view === "scan_results" ? "scan_pages" : selection.view === "account" ? (billingScenario(selection) ? "plan" : "settings") : selection.view === "workbook_answers" ? "workbooks" : selection.view;
+  const pathname = selection.view === "feedback" ? "/account/feedback" : tabLinks(child).find(l => l.tab === tab)?.href.split("?")[0] ?? "/account/settings";
   const content = previewContent(selection, child, kids);
   const isAdminFeedback = selection.view === "feedback" && selection.scenario === "admin_rows";
   const markup = renderToStaticMarkup(<AppRouterContext.Provider value={staticRouter}><PathnameContext.Provider value={pathname}><SearchParamsContext.Provider value={new URLSearchParams(child ? { child: child.id } : {})}>
-    {isAdminFeedback ? content : <ParentShell kids={kids} remembered={child?.id ?? null} pinSet={selection.scenario !== "no_pin"} timeZoneSaved>{content}</ParentShell>}
+    {isAdminFeedback ? content : <ParentShell kids={kids} remembered={child?.id ?? null} pinSet={selection.scenario !== "no_pin"} timeZoneSaved parent={PREVIEW_PARENT}>{content}</ParentShell>}
   </SearchParamsContext.Provider></PathnameContext.Provider></AppRouterContext.Provider>);
   return parentPreviewDocument(markup, styles);
 }

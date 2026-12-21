@@ -5,18 +5,18 @@ import { BRAND } from "@/lib/site";
 import { CookieSettingsButton } from "@/components/cookie-consent";
 import { BUSINESS_NAME } from "@/lib/contact";
 
-export function SupportPage({ label, title, wide = false, titleAction, headerActions, children }: { label: string; title: string; wide?: boolean; titleAction?: ReactNode; headerActions?: ReactNode; children: ReactNode }) {
+export function SupportPage({ label, title, wide = false, titleAction, headerActions, framed = false, children }: { label: string; title: string; wide?: boolean; titleAction?: ReactNode; headerActions?: ReactNode; framed?: boolean; children: ReactNode }) {
   return (
     <div className="look-root support-root" data-look="warm">
       <header className="nav"><div className="in">
         <Link className="logo" href="/" aria-label={`${BRAND} home`}>{BRAND}<b /></Link>
         {headerActions ?? <Link className="support-back" href="/">Back to home</Link>}
       </div></header>
-      <main id="main" className={wide ? "support-page support-wide" : "support-page"}>
+      {framed ? children : <main id="main" className={wide ? "support-page support-wide" : "support-page"}>
         {label && <p className="eyebrow">{label}</p>}
         {title && (titleAction === undefined ? <h1>{title}</h1> : <div className="pd-name-row"><h1>{title}</h1>{titleAction}</div>)}
         {children}
-      </main>
+      </main>}
       <footer className="support-footer" aria-label="Site information">
         <AccountFeedbackLink />
         <Link href="/resources">Resources</Link>

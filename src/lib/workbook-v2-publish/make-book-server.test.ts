@@ -34,6 +34,29 @@ function fakeDb(tables: Record<string, Row[]>, o: { rpc?: (name: string, args: R
 const claim = (n: number, child: string, number: number, at: string, parent = "p1") =>
   ({ id: `claim-${n}`, workbook_id: `book-${n}`, parent_id: parent, child_id: child, number, claimed_at: at });
 
+describe("the saved next-book pace", () => {
+  const row = { id: "c", parent_id: "p", next_pace_book: 2, next_pace_choice: "more" };
+
+  it("uses only the named child, parent and book", async () => {
+    const source = nextBookSource(fakeDb({ children: [
+      { ...row, id: "sibling", next_pace_choice: "fewer" },
+      { ...row, parent_id: "other", next_pace_choice: "fewer" }, row,
+    ] }));
+    expect(await source.savedPace("c", "p", 2)).toBe("more");
+    expect(await source.savedPace("c", "p", 3)).toBe("keep");
+    await expect(source.savedPace("c", "missing", 2)).rejects.toThrow("saved pace read");
+  });
+
+  it.each([
+    ["workbooks", { number: 2, status: "voided" }],
+    ["workbook_v2_allocations", { workbook_number: 2 }],
+    ["workbook_runs", { number: 2, status: "queued" }],
+  ] as const)("does not carry a choice past a number taken in %s", async (table, entry) => {
+    const source = nextBookSource(fakeDb({ children: [row], [table]: [{ child_id: "c", parent_id: "p", ...entry }] }));
+    expect(await source.savedPace("c", "p", 2)).toBe("keep");
+  });
+});
+
 describe("the day-7 claim reader", () => {
   it("reads nothing more when there is no test family", async () => {
     expect(await v2ClaimReader(fakeDb({ test_accounts: [] })).due()).toEqual([]);

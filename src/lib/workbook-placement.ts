@@ -10,6 +10,7 @@ import { difficultyLabel, instructionsEmpty, type InstructionOutcome, type Workb
 
 export const PLACEMENT_CEILING = 27;
 export interface PlacementInput {
+  reviews?: PlanInput["reviews"];
   report?: import("./workbook-signals").BookSignalsInput["report"];
   device?: import("./workbook-signals").BookSignalsInput["device"];
   curriculum: Curriculum;
@@ -131,7 +132,7 @@ function preparePlacement(o: PlacementInput & { number: number }) {
     profile: { standards }, grade: o.grade, level, passed: {},
     ...(signals.hasAssessment ? { personal: signals } : {}),
     workbook: { number: o.number, inLevel: place.inLevel },
-    reviews: [], missedReviews: [], misses: [], pausedWeeks: 0,
+    reviews: o.number > 1 && o.reviews ? [...o.reviews] : [], missedReviews: [], misses: [], pausedWeeks: 0,
     support: place.support, unassessedUnits,
     ...(ins ? { instructions: { teachMore: [...ins.teachMore], teachLess: [...ins.teachLess], addReview: [...ins.addReview],
       ...secureLess(ins.teachLess), ...(place.trace.rule === "I1" ? { weakBelowChecks: true } : {}) } } : {}),
