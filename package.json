@@ -34,6 +34,10 @@
     "assessment:bars": "node scripts/assessment-bars.mjs",
     "assessment:bars:export": "node scripts/assessment-bars-export-ladder.mjs",
     "assessment:timing": "node scripts/assessment-timing.mjs",
+    "maya:lab": "node scripts/maya-lab/run.mjs",
+    "maya:lab:bench": "node scripts/maya-lab/run-bench.mjs",
+    "maya:lab:agent": "node scripts/maya-lab/run-agent.mjs",
+    "maya:lab:test": "vitest run -c scripts/maya-lab/vitest.config.mts",
     "maya:text": "node scripts/maya-text.mjs",
     "maya:demo-child": "node scripts/maya-demo-child.mjs",
     "maya:practice": "node scripts/maya-practice.mjs",
@@ -116,6 +120,7 @@
     "@types/qrcode": "^1.5.6",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "@types/ws": "8.18.2",
     "@typescript/native-preview": "7.0.0-dev.20260707.2",
     "@vitest/coverage-v8": "4.1.12",
     "esbuild": "^0.28.2",
@@ -128,7 +133,8 @@
     "pg": "8.16.3",
     "read-excel-file": "^9.3.14",
     "typescript": "^5",
-    "vitest": "^4.1.12"
+    "vitest": "^4.1.12",
+    "ws": "8.23.2"
   },
   "module": "dist/ds/index.js",
   "types": "dist/ds/index.d.ts"
