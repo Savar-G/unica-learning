@@ -118,6 +118,7 @@ type Fns = Generated["public"]["Functions"];
 type KnownArgs<T extends { [F in keyof T]: F extends keyof Fns ? keyof Fns[F]["Args"] : never }> = T;
 type AnswerNulls = "p_misconception" | "p_read_aloud_count" | "p_read_aloud_at_ms" | "p_away_count" | "p_away_ms" | "p_work_text";
 type NullArgs = KnownArgs<{
+  observe_assessment_outcome: "p_attempt" | "p_parent";
   assessment_v2_claim_by_link: "p_user_id";
   assessment_v2_save_report: "p_email" | "p_parent_name" | "p_finish_claim" | "p_existing_child_id" | "p_first_name" | "p_feeling" | "p_help";
   add_family_child: "p_child_id" | "p_country" | "p_subdivision" | "p_interests";
@@ -158,7 +159,7 @@ type NullArgs = KnownArgs<{
   change_answer_keep_drawing: AnswerNulls;
   claim_maya_weekly: "p_retry";
   claim_family_retention: "subscription_ended_at";
-  complete_test: "p_help";
+  complete_test_v2: "p_help";
   create_family: "p_postal";
   family_retention_candidates: "after_id";
   grant_maya_minutes: "p_child";

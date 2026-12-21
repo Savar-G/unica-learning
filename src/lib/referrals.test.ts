@@ -187,6 +187,18 @@ describe("referral public commands", () => {
     await recoverReferrals(f.services,()=>true);
     expect(f.applied).toHaveLength(1); expect(f.memory.snapshot().operations).toHaveLength(1);
   });
+  it("says why a customer could not be checked, without the customer's id", async () => {
+    const f = fixture(); f.invoice("one", "a");
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    f.services.provider.invoices = async () => { throw Object.assign(new Error("No such customer: 'cus-a'"), { code: "resource_missing" }); };
+    expect((await recoverReferrals(f.services, () => true)).failed).toBeGreaterThan(0);
+    expect(log).toHaveBeenCalledWith("[referrals] customer not checked", "resource_missing");
+    f.services.provider.invoices = async () => { throw Object.assign(new Error("Too many requests for cus-a"), { type: "StripeRateLimitError", statusCode: 429 }); };
+    await recoverReferrals(f.services, () => true);
+    expect(log).toHaveBeenCalledWith("[referrals] customer not checked", "StripeRateLimitError 429");
+    expect(JSON.stringify(log.mock.calls)).not.toContain("cus-");
+    log.mockRestore();
+  });
   it("keeps an uncertain immediate start even when no subscription is yet visible", async () => {
     const f = fixture(); await f.redeem();
     const reservation = await referralStarts(f.services).reserve({card:"card",customer:"cus-c",key:"frozen",cents:5999});

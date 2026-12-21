@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { ACCOUNT_PATH } from "@/lib/parent-shell";
+import { PLAN_PATH } from "@/lib/parent-shell";
 import { familyClosedPlan, type ClosedPlan } from "@/lib/plan-access";
 import { markedFamily } from "@/lib/scan-pages-access";
 import { adminClient } from "@/lib/supabase-auth";
@@ -22,8 +22,7 @@ type NotePage = "home" | "plan" | "account";
 function action(button: string, on: NotePage, pages: readonly NotePage[], link: { href: string; label: string }): ReactNode {
   return <>use <b>{button}</b> {pages.includes(on) ? "below" : <>on your <Link href={link.href}>{link.label}</Link></>}</>;
 }
-const ACCOUNT_PAGE = { href: ACCOUNT_PATH, label: "account page" };
-const PLAN_PAGE = { href: "/account/plan", label: "plan page" };
+const PLAN_PAGE = { href: PLAN_PATH, label: "plan page" };
 
 const Note = ({ children }: { children: ReactNode }) => <div role="status" className="acct-alert plan-closed-note">{children}</div>;
 
@@ -35,7 +34,7 @@ export function PlanClosedNote({ closed: { reason, child }, on, dashboardOpen = 
       return (
         <Note>
           <p>Your last payment{child ? ` for ${child}` : ""} did not go through, {closed} for now.</p>
-          <p>To pay, {action("Update card", on, ["account"], ACCOUNT_PAGE)}. Access comes back after the next payment goes through, which can take a few days.</p>
+          <p>To pay, {action("Update card", on, ["plan"], PLAN_PAGE)}. Access comes back after the next payment goes through, which can take a few days.</p>
           <p>To stop the plan, {action("Cancel plan", on, ["plan"], PLAN_PAGE)}.</p>
         </Note>
       );
@@ -43,7 +42,7 @@ export function PlanClosedNote({ closed: { reason, child }, on, dashboardOpen = 
       return (
         <Note>
           <p>{plan} has ended, {closed}.</p>
-          <p>To start again, {action("Restart plan", on, ["plan", "account"], PLAN_PAGE)}.</p>
+          <p>To start again, {action("Restart plan", on, ["plan"], PLAN_PAGE)}.</p>
         </Note>
       );
     case "paused":

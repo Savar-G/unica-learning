@@ -18,6 +18,7 @@ export interface Actor {
 
 export interface CurriculumStore {
   read(key: CurriculumLevelKey): Promise<CurriculumRows>;
+  signoffs(level: string): Promise<SignoffRow[]>;
   openerSheets(level: string, codes: readonly string[], signal?: AbortSignal): Promise<Pick<MissingSheetRow, "sheet_code" | "status">[]>;
   adminName(userId: string): Promise<string | null>;
   saveSignoffs(level: string, save: SignoffSave, actor: Actor, at: string): Promise<SaveResult>;
@@ -35,6 +36,7 @@ export function memoryCurriculumStore(seed: Partial<CurriculumRows> & { names?: 
   };
   const store: CurriculumStore = {
     async read() { return { methods: [...state.methods], signoffs: [...state.signoffs], sheets: [...state.sheets] }; },
+    async signoffs(level) { return state.signoffs.filter((s) => s.level === level).map((s) => ({ level: s.level, scope: s.scope, topic_number: s.topic_number, founder: s.founder, approved: s.approved, updated_at: s.updated_at, updated_by_email: s.updated_by_email })); },
     async openerSheets(level, codes) { return state.sheets.filter((s) => s.level === level && codes.includes(s.sheet_code)).map(({ sheet_code, status }) => ({ sheet_code, status })); },
     async adminName(userId) { return Object.hasOwn(state.names, userId) ? state.names[userId] : null; },
     async saveSignoffs(level, save, actor, at) {
@@ -75,6 +77,11 @@ export function supabaseCurriculumStore(db: SupabaseClient<Database>): Curriculu
       if (signoffs.error) throw fail("sign-offs", signoffs.error);
       if (sheets.error) throw fail("missing sheets", sheets.error);
       return { methods: methods.data, signoffs: signoffs.data, sheets: sheets.data };
+    },
+    async signoffs(level) {
+      const { data, error } = await db.from("bank_curriculum_signoffs").select("level, scope, topic_number, founder, approved, updated_at, updated_by_email").eq("level", level);
+      if (error) throw fail("sign-offs", error);
+      return data;
     },
     async openerSheets(level, codes, signal) {
       let read = db.from("bank_curriculum_missing_sheets").select("sheet_code, status").eq("level", level).in("sheet_code", [...codes]);

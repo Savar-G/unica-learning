@@ -38,7 +38,7 @@ function read(rows: Rows): Printed | null {
 }
 
 const keyOf = ({ features: f, left }: ReturnType<typeof factsOf>): number[] =>
-  [f.quotientDigits, [...String(f.quotient)].filter((d) => d === "0").length, f.dividendDigits, f.leftOver, f.bringDownZero ? 1 : 0, left > 0 ? 1 : 0, tableOrder(f.divisor), f.dividend];
+  [f.quotientDigits, f.start === "two" ? 1 : 0, [...String(f.quotient)].filter((d) => d === "0").length, f.leftOver, f.bringDownZero ? 1 : 0, left > 0 ? 1 : 0, tableOrder(f.divisor), f.dividend];
 const PAIRS = span(2, 9).flatMap((divisor) => span(10, 999).map((dividend) => ({ dividend, divisor, ...factsOf({ dividend, divisor }) })))
   .map((pair) => ({ ...pair, key: keyOf(pair) })).sort((a, b) => { const at = a.key.findIndex((n, i) => n !== b.key[i]); return a.key[at] - b.key[at]; });
 
@@ -136,16 +136,16 @@ export const divLongRegistration: ShapeRegistration = {
   ],
   harder: [
     { name: "one digit more in the quotient", easier: q("89÷9 R"), harder: q("22÷2 R") }, { name: "three digits in the quotient", easier: q("899÷9 R"), harder: q("222÷2 R") }, { name: "a zero inside the quotient", easier: q("999÷7 R"), harder: q("214÷2 R") },
-    { name: "a zero at the end of the quotient", easier: q("98÷8 R"), harder: q("40÷2 R") }, { name: "two zeros in the quotient", easier: q("918÷9 R"), harder: q("200÷2 R") }, { name: "one digit more in the dividend", easier: q("99÷8 R"), harder: q("112÷2 R") },
+    { name: "a zero at the end of the quotient", easier: q("98÷8 R"), harder: q("40÷2 R") }, { name: "two zeros in the quotient", easier: q("918÷9 R"), harder: q("200÷2 R") }, { name: "two digits to start despite a zero in the easier quotient", easier: q("40÷2 R"), harder: q("639÷9 R") },
     { name: "a digit that leaves something", easier: q("849÷4 R"), harder: q("348÷2 R") }, { name: "two digits that leave something", easier: q("975÷3 R"), harder: q("336÷2 R") }, { name: "a zero that comes down", easier: q("98÷7 R"), harder: q("30÷2 R") },
     { name: "something left", easier: q("96÷8 R"), harder: q("33÷2 R") }, { name: "a harder table", easier: q("55÷5 R"), harder: q("33÷3 R") }, { name: "a larger dividend", easier: q("437÷6 R"), harder: q("449÷6 R") },
   ],
   examples: [
-    example("two digits used together", numbers(438, 6, 1), 73, 0, "4 is less than 6, use 43", "6 × 7 = 42, 6 × 8 = 48 is too much, write 7 | q7@1 p4@2#1 p2@1#1", "43 - 42 = 1, bring down 8, now 18 | r1@1#2 d8@0#2", "6 × 3 = 18, 6 × 4 = 24 is too much, write 3 | q3@0 p1@1#3 p8@0#3", "18 - 18 = 0 | r0@0#4"),
-    example("a zero inside", numbers(614, 6), 102, 2, "6 × 1 = 6, 6 × 2 = 12 is too much, write 1 | q1@2 p6@2#1", "6 - 6 = 0, bring down 1, now 1 | r0@2#2 d1@1#2", "1 is less than 6, write 0, bring down 4, now 14 | q0@1 d4@0#2", "6 × 2 = 12, 6 × 3 = 18 is too much, write 2 | q2@0 p1@1#3 p2@0#3", "14 - 12 = 2 | r2@0#4"),
-    example("zeros at the end", numbers(605, 6), 100, 5, "6 × 1 = 6, 6 × 2 = 12 is too much, write 1 | q1@2 p6@2#1", "6 - 6 = 0, bring down 0, now 0 | r0@2#2 d0@1#2", "0 is less than 6, write 0, bring down 5, now 5 | q0@1 d5@0#2", "5 is less than 6, write 0 | q0@0"),
-    example("two digits", numbers(53, 4), 13, 1, "4 × 1 = 4, 4 × 2 = 8 is too much, write 1 | q1@1 p4@1#1", "5 - 4 = 1, bring down 3, now 13 | r1@1#2 d3@0#2", "4 × 3 = 12, 4 × 4 = 16 is too much, write 3 | q3@0 p1@1#3 p2@0#3", "13 - 12 = 1 | r1@0#4"),
-    example("one digit in the quotient", { ...numbers(37, 4), form: "line" }, 9, 1, "4 × 9 = 36, 4 × 10 = 40 is too much, write 9 | q9@0 p3@1#1 p6@0#1", "37 - 36 = 1 | r1@0#2"),
+    example("two digits used together", numbers(438, 6, 1), 73, 0, "4 is less than 6, use 43", "7 × 6 = 42, 8 × 6 = 48 is too much, write 7 | q7@1 p4@2#1 p2@1#1", "43 - 42 = 1, bring down 8, now 18 | r1@1#2 d8@0#2", "3 × 6 = 18, 4 × 6 = 24 is too much, write 3 | q3@0 p1@1#3 p8@0#3", "18 - 18 = 0 | r0@0#4"),
+    example("a zero inside", numbers(614, 6), 102, 2, "1 × 6 = 6, 2 × 6 = 12 is too much, write 1 | q1@2 p6@2#1", "6 - 6 = 0, bring down 1, now 1 | r0@2#2 d1@1#2", "1 is less than 6, write 0, bring down 4, now 14 | q0@1 d4@0#2", "2 × 6 = 12, 3 × 6 = 18 is too much, write 2 | q2@0 p1@1#3 p2@0#3", "14 - 12 = 2 | r2@0#4"),
+    example("zeros at the end", numbers(605, 6), 100, 5, "1 × 6 = 6, 2 × 6 = 12 is too much, write 1 | q1@2 p6@2#1", "6 - 6 = 0, bring down 0, now 0 | r0@2#2 d0@1#2", "0 is less than 6, write 0, bring down 5, now 5 | q0@1 d5@0#2", "5 is less than 6, write 0 | q0@0"),
+    example("two digits", numbers(53, 4), 13, 1, "1 × 4 = 4, 2 × 4 = 8 is too much, write 1 | q1@1 p4@1#1", "5 - 4 = 1, bring down 3, now 13 | r1@1#2 d3@0#2", "3 × 4 = 12, 4 × 4 = 16 is too much, write 3 | q3@0 p1@1#3 p2@0#3", "13 - 12 = 1 | r1@0#4"),
+    example("one digit in the quotient", { ...numbers(37, 4), form: "line" }, 9, 1, "9 × 4 = 36, 10 × 4 = 40 is too much, write 9 | q9@0 p3@1#1 p6@0#1", "37 - 36 = 1 | r1@0#2"),
   ],
   refusedLimits: [
     { name: "not an object", raw: null, problem: "the limits must be an object" },

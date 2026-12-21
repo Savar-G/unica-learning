@@ -3,6 +3,8 @@ import { redirect } from "next/navigation";
 import { pageMetadata } from "@/lib/metadata";
 import { familyZone, formatInZone, oldestChildRegion } from "@/lib/family-time";
 import { MAYA_NOTICE, MAYA_NOTICE_VERSION, mayaNotice, type NoticeAcceptance } from "@/lib/maya-notice";
+import { memoryAvailable } from "@/lib/maya-memory-settings";
+import { notesPath } from "@/lib/parent-maya-notes";
 import { noticeStore } from "@/lib/maya-notice-store";
 import { parentId, sessionClient } from "@/lib/supabase-auth";
 import { SupportPage } from "@/components/support-page";
@@ -39,9 +41,11 @@ export default async function MayaNotice({ searchParams }: PageProps<"/account/m
   }
   const [{ data: family }, { data: kids }] = await Promise.all([
     db.from("parents").select("postal, time_zone").maybeSingle(),
-    db.from("children").select("id, created_at, province, country, subdivision").order("created_at").order("id"),
+    db.from("children").select("id, first_name, grade, created_at, province, country, subdivision").eq("parent_id", parent).order("created_at").order("id"),
   ]);
   const zone = familyZone({ timeZone: family?.time_zone, postal: family?.postal, ...oldestChildRegion(kids ?? []) });
+  const memoryLinks = accepted && memoryAvailable(process.env.MAYA_MEMORY) && kids?.filter(kid => kid.grade >= 3).map(kid =>
+    <p key={kid.id}><Link prefetch={false} href={`${notesPath(kid.id)}#memory-heading`}>Manage memory for {kid.first_name}</Link></p>);
   const openDesk = "child" in going && (
     <form method="post" action="/api/desk/open">
       {fields}
@@ -57,6 +61,7 @@ export default async function MayaNotice({ searchParams }: PageProps<"/account/m
           {openDesk}
           <Link className={openDesk ? "btn ghost" : "btn"} href="/account">Back to your account</Link>
         </div>
+        {memoryLinks}
       </SupportPage>
     );
   }
@@ -75,6 +80,7 @@ export default async function MayaNotice({ searchParams }: PageProps<"/account/m
         </section>
       ))}
       <p className="small acct-notice-more">To turn Maya off later, email us. A chat already open can continue until it ends, at most 10 minutes. The <Link href="/privacy">privacy policy</Link> names the companies and explains how long we keep each record. See also the <Link href="/terms">terms</Link>.</p>
+      {memoryLinks}
       {!accepted ? (
         <div className="acct-notice-actions">
           <form method="post" action="/api/account/maya-notice">

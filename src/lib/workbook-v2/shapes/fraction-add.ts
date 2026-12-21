@@ -180,7 +180,7 @@ function pool(limits: Limits, carryOrReduce: boolean) {
     }
   }
   return {
-    count, easiest, hardest, widest,
+    count, easiest, hardest, widest, seedIndependent: true as const,
     at(index: number): Item<Question> {
       let low = 0, high = groups.length;
       while (low < high) {

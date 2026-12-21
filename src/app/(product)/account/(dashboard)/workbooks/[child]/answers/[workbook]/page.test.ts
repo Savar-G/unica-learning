@@ -9,7 +9,7 @@ vi.mock("next/navigation", () => ({ usePathname: () => "/account/workbooks/sampl
 vi.mock("@/lib/supabase-auth", () => ({ sessionClient: async () => ({}), parentId: async () => state.parent }));
 vi.mock("@/lib/parent-dashboard-access", () => ({ parentDashboardAccess: async () => state.open }));
 vi.mock("@/lib/parent-workbook-answers-server", () => ({ parentWorkbookAnswerSource: state.source }));
-vi.mock("@/lib/parent-workbook-answers", () => ({ readParentWorkbookAnswers: state.read }));
+vi.mock("@/lib/parent-workbook-answers", async (original) => ({ ...await original<object>(), readParentWorkbookAnswers: state.read }));
 const page = () => WorkbookAnswers({ params: Promise.resolve({ child: CHILD, workbook: BOOK }) } as never);
 beforeEach(() => { vi.clearAllMocks(); state.parent = PARENT; state.open = true; state.source.mockReturnValue({}); });
 it("checks sign-in and release access on this direct route before it reads any answers", async () => {
@@ -28,4 +28,17 @@ it("shows only the delivered answer projection and keeps the desk lock on the wh
   expect(html).toContain("Question 2"); expect(html).toContain("42");
   expect(html).not.toMatch(/Download PDF|<img|package|PRIVATE/);
   expect(deskGate(`/account/workbooks/${CHILD}/answers/${BOOK}`, `${PARENT}.${CHILD}`, PARENT)).toBe("to-desk");
+});
+it("filters the key to one day from the address, and ignores a day the key does not have", async () => {
+  const question = { number: 1, kind: "fixed", answers: [{ part: 1, value: "7", alternatives: [] }], hasOpenWork: false };
+  state.read.mockResolvedValue({ childId: CHILD, childName: "Leah", workbookId: BOOK, number: 1, pages: [{ number: 4, dayLabel: "Day 1", questions: [question] }, { number: 12, dayLabel: "Day 2", questions: [question] }] });
+  const day = (value?: string) => WorkbookAnswers({ params: Promise.resolve({ child: CHILD, workbook: BOOK }), searchParams: Promise.resolve(value ? { day: value } : {}) } as never);
+  const one = renderToStaticMarkup(await day("Day 2"));
+  expect(one).toContain("Day 2 · Page 12"); expect(one).not.toContain("Day 1 · Page 4");
+  expect(one).toContain(`aria-current="page" href="/account/workbooks/${CHILD}/answers/${BOOK}?day=Day%202"`);
+  for (const value of [undefined, "Day 9"]) {
+    const all = renderToStaticMarkup(await day(value));
+    expect(all).toContain("Day 1 · Page 4"); expect(all).toContain("Day 2 · Page 12");
+    expect(all).toContain(`aria-current="page" href="/account/workbooks/${CHILD}/answers/${BOOK}">All days</a>`);
+  }
 });

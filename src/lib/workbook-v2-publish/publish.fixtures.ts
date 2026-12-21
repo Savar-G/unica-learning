@@ -5,12 +5,12 @@ import type { PageModel } from "@/lib/workbook-v2/contract";
 import { decimalConformanceRows } from "@/lib/workbook-v2/testing/decimal-conformance";
 import { fakeRenderer, type FakeRenderer } from "@/lib/workbook-v2/testing/fake-renderer";
 import { lateStartSnapshot } from "@/lib/workbook-v2/testing/late-start";
-import { fullBookPlan, type PlannedBookSheet } from "./full-book";
+import { FULL_BOOK_SNAPSHOT, LEGACY_FULL_BOOK_SNAPSHOT, fullBookPlan, type PlannedBookSheet } from "./full-book";
 import { sha256 } from "@/lib/workbook-v2/hash";
 import { sameApproval } from "./approved-request";
 import type { FirstBookBinding, JobDeps } from "./job";
 import { memoryFiles, memoryPublishStore, type MemoryStoreOptions } from "./memory-store";
-import type { AllocatePairResult, PublishPayload, PublishRequest, V2PublishStore, V2Storage } from "./types";
+import type { AllocatePairResult, PublishPayload, PublishRequest, V2File, V2PublishStore, V2Storage } from "./types";
 
 export const PARENT = "11111111-1111-4111-8111-111111111111";
 export const CHILD = "22222222-2222-4222-8222-222222222222";
@@ -32,8 +32,20 @@ export const SMALL_PLAN: PlannedBookSheet[] = [
 ];
 
 export const request = (o: Partial<PublishRequest> = {}): PublishRequest => ({
-  requestKey: "test-book-0001", childId: CHILD, snapshot: structuredClone(CONFORMANCE_SNAPSHOT), sheets: SMALL_PLAN, region: "US", ...o,
+  requestKey: "test-book-0001", childId: CHILD, snapshot: structuredClone(FULL_BOOK_SNAPSHOT), sheets: SMALL_PLAN, region: "US", ...o,
 });
+
+const storySheet = LEGACY_FULL_BOOK_SNAPSHOT.sheets.find(sheet => sheet.id === "story-problems")!;
+export const STORY_BOOK_SNAPSHOT = {
+  ...FULL_BOOK_SNAPSHOT,
+  id: "invented-publisher-story-bank",
+  sheets: FULL_BOOK_SNAPSHOT.sheets.map(sheet => sheet.id === "story-problems"
+    ? storySheet
+    : sheet),
+};
+
+export const storyRequest = (o: Partial<PublishRequest> = {}): PublishRequest =>
+  request({ snapshot: structuredClone(STORY_BOOK_SNAPSHOT), ...o });
 
 export const fullRequest = (o: Partial<PublishRequest> = {}): PublishRequest => request({ requestKey: "test-full-book-0001", sheets: fullBookPlan(), region: "CA", ...o });
 
@@ -79,6 +91,11 @@ export function deps(store: V2PublishStore, files: V2Storage, o: { renderer?: Jo
     token: () => `${seed}tok${String(++n).padStart(20, "0")}`,
   };
 }
+
+export const stopsBeforeUpload = <T extends V2Storage>(files: T, error: Error): T => ({ ...files, put: async (file: V2File) => {
+  if (file.contentType === "application/pdf") throw error;
+  return files.put(file);
+} });
 
 export const memory = () => ({ store: memoryPublishStore(STORE_OPTIONS), files: memoryFiles() });
 

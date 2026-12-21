@@ -232,6 +232,12 @@ export function referralStarts(services: Referrals): StartReferral {
   };
 }
 
+function notChecked(what: string, e: unknown) {
+  const { code, type, statusCode, message } = (e ?? {}) as { code?: string; type?: string; statusCode?: number; message?: string };
+  // External (Stripe API): an error's code is optional, and its message can name the customer.
+  console.error(`[referrals] ${what} not checked`, code ?? (type ? `${type} ${statusCode ?? ""}`.trim() : message ?? "failed"));
+}
+
 export async function recoverReferrals(services: Referrals, inTime: () => boolean): Promise<{ checked: number; failed: number }> {
   const due = accepted(await services.store.command({ action: "due", limit: 8 })).due;
   if (!due) throw new Error("Referral recovery read failed");
@@ -243,7 +249,7 @@ export async function recoverReferrals(services: Referrals, inTime: () => boolea
       const invoice = await services.provider.invoice(id);
       if (!invoice.modeMatches) throw new Error("Referral risk mode mismatch");
       accepted(await services.store.command({ action: "risk", invoice: id, risk: invoice.risk, readOrder })); checked++;
-    } catch { failed++; }
+    } catch (e) { failed++; notChecked("risk invoice", e); }
   }
   for (const reservation of due.reservations) {
     if (!inTime()) break;
@@ -257,7 +263,7 @@ export async function recoverReferrals(services: Referrals, inTime: () => boolea
         }
       }
       checked++;
-    } catch { failed++; }
+    } catch (e) { failed++; notChecked("reservation", e); }
   }
   for (const owner of due.customers) {
     if (!inTime()) break;
@@ -271,7 +277,7 @@ export async function recoverReferrals(services: Referrals, inTime: () => boolea
       }
       accepted(await services.store.command({ action: "checked", customer: owner.customer }));
       checked++;
-    } catch { failed++; }
+    } catch (e) { failed++; notChecked("customer", e); }
   }
   return { checked, failed };
 }

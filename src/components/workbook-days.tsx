@@ -5,9 +5,12 @@ import { browserClient } from "@/lib/supabase-browser";
 import { historyLine, type HistoryPage } from "@/lib/scan-history";
 import { extraPracticePages, pageList, type DayRow } from "@/lib/workbook-days";
 import type { HistoryState } from "@/components/scan-history";
+import { ParentIcon } from "@/components/parent-icons";
+import { StatusTag, type StatusTone } from "@/components/parent-ui";
 import "./workbook-days.css";
 
 const STATUS_WORDS = { scanned: "Scanned", to_scan: "To scan", next: "Next" } as const;
+const STATUS_TONES: Record<keyof typeof STATUS_WORDS, StatusTone> = { scanned: "good", to_scan: "attention", next: "neutral" };
 const REFRESH_MS = 15_000;
 
 type Props = { parent: string; child: string; book: string; weeks: [DayRow[], DayRow[]]; openDay?: number | null; open: boolean; checking?: number };
@@ -72,8 +75,8 @@ export function WorkbookDaysView({ book, weeks, openDay = null, state, pages, ch
   return <div id="page-history" className="wd">
     {checking > 0 && <p className="wd-check" role="status">Our team is checking {checking === 1 ? "1 page" : `${checking} pages`}</p>}
     {weeks.map((rows, w) => rows.length > 0 && <section key={w} aria-labelledby={`wd-week-${w + 1}`}>
-      <h3 className="eyebrow wd-wk" id={`wd-week-${w + 1}`}>Week {w + 1}</h3>
-      <div className="pa-card wd-card">
+      <h3 className="wd-wk" id={`wd-week-${w + 1}`}>Week {w + 1}</h3>
+      <div className="pd-rows">
         {rows.map(row => <DayItem key={row.day} row={row} open={openDay === row.day} book={book} state={state} pages={pages} extra={extra.get(row.day) ?? []} onToggle={onToggle} />)}
       </div>
     </section>)}
@@ -81,16 +84,16 @@ export function WorkbookDaysView({ book, weeks, openDay = null, state, pages, ch
 }
 
 function DayItem({ row, open, book, state, pages, extra, onToggle }: { row: DayRow; open: boolean; book: string; state: HistoryState; pages: HistoryPage[]; extra: HistoryPage[]; onToggle?: (day: number, open: boolean) => void }) {
-  const status = row.status ? STATUS_WORDS[row.status] : null;
-  const circle = row.status === "scanned" ? "✓" : row.day;
-  return <details className={`wd-row${row.status === "scanned" ? " is-ok" : ""}${row.today ? " is-now" : ""}`} id={`day-${row.day}`} open={open}
+  const scanned = row.status === "scanned";
+  const tag = row.today && !scanned ? { tone: "attention" as const, word: "Today" } : row.status ? { tone: STATUS_TONES[row.status], word: STATUS_WORDS[row.status] } : null;
+  return <details className={`wd-row${scanned ? " is-ok" : ""}${row.today ? " is-now" : ""}`} id={`day-${row.day}`} open={open}
     onToggle={event => onToggle?.(row.day, event.currentTarget.open)}>
-    <summary>
-      <span className="wd-c" aria-hidden="true">{circle}</span>
-      <span className="wd-t"><span className="wd-title">Day {row.day} · {row.topic}</span><span>Pages {row.pages[0]}–{row.pages[1]}</span></span>
-      {status && <span className={`wd-st is-${row.status}`}>{status}</span>}
-      {row.today && <span className="pa-vh">Today</span>}
-      <span className="wd-chev" aria-hidden="true">›</span>
+    <summary className="pd-row" data-lead={scanned ? "done" : "check"}>
+      <span className="pd-row-lead" aria-hidden="true">{scanned && <ParentIcon name="check" size={14} />}</span>
+      <span className="pd-row-text"><span className="pd-row-title">Day {row.day} · {row.topic}</span><span className="pd-row-meta">Pages {row.pages[0]} to {row.pages[1]}</span></span>
+      {tag && <span className="pd-row-status"><StatusTag tone={tag.tone}>{tag.word}</StatusTag></span>}
+      {row.today && scanned && <span className="pd-vh">Today</span>}
+      <ParentIcon name="chevron" size={16} className="pd-row-chev wd-chev" />
     </summary>
     <DayPages row={row} book={book} state={state} pages={pages} extra={extra} />
   </details>;

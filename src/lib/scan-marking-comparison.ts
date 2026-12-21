@@ -1,3 +1,4 @@
+import { showsGeneration } from "@/lib/openrouter-resend";
 import { createHash } from "node:crypto";
 import models from "../../data/scan-marking-models.json";
 import evaluationModels from "../../data/scan-marking-evaluation-models.json";
@@ -187,10 +188,6 @@ export function transportUsage(value: unknown): TransportUsage {
 }
 export const COMPARISON_DEFERRAL_POLICY = Object.freeze({ version: "clean429-v1", delayMs: 900_000, finalBatches: 1, globalConcurrency: 1, modelConcurrency: 1 });
 export interface CapturedResponse { status: number; body: string | null; openrouter_metadata: unknown; envelope: unknown }
-function showsGeneration(v: unknown): boolean {
-  if (typeof v === "string") { try { return showsGeneration(JSON.parse(v)); } catch { return false; } }
-  return v !== null && typeof v === "object" && Object.entries(v).some(([k, x]) => ["id", "generation_id", "generationId", "usage", "choices"].includes(k) || showsGeneration(x));
-}
 export function cleanOpenRouterErrorEnvelope(data: unknown, status: 402 | 429): boolean {
   const error = record(record(data).error);
   return typeof data === "object" && data !== null && !Array.isArray(data) && error.code === status && typeof error.message === "string"

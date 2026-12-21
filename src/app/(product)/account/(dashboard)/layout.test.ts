@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import DashboardLayout from "./layout";
 import AccountSettings from "./settings/page";
-import { BillingSection } from "@/components/account-billing-section";
+import { BillingSection, familyBilling } from "@/components/account-billing-section";
 import { memoryBilling, type MemoryBillingChild } from "@/lib/billing-memory";
 import { formatInZone, familyZone } from "@/lib/family-time";
 import type { PlanOwner } from "@/lib/plan-state";
@@ -67,11 +67,12 @@ it("adds nothing around the page for a family the switch does not open to", asyn
   expect(await render()).toBe("<div><p>the page</p></div>");
 });
 
-it("shows the child, with no dropdown for one child, and no desk before the first shipped workbook", async () => {
+it("shows the child with the grade in the switcher, with Add a child for one child, and no desk before the first shipped workbook", async () => {
   const out = await render();
   expect(out).toContain("Leah");
-  expect(out).not.toContain("Grade 3");
-  expect(out).not.toContain("<details");
+  expect(out).toContain("Grade 3");
+  expect(out).toContain('aria-label="Leah. Change child"');
+  expect(out).toContain("Add a child");
   expect(out).not.toContain("/api/desk/open");
   expect(out).toContain("<p>the page</p>");
 });
@@ -91,19 +92,20 @@ it("follows a page that belongs to one child, over the last child viewed", async
   expect(await render()).toContain('aria-label="Leah. Change child"');
 });
 
-it("opens the desk from the first shipped workbook, as a form to the desk route, and asks for a PIN first", async () => {
+it("leaves the desk to the Home top bar and the phone's More sheet, so the frame's markup holds no desk form of its own", async () => {
   state.dashboard = family({ children: [child({ currentWorkbook: { number: 2 } })] });
-  const open = await render();
-  expect(open).toContain('action="/api/desk/open"');
-  expect(open).toContain('name="child" value="c1"');
-  expect(open.match(/action="\/api\/desk\/open"/g)).toHaveLength(1);
+  expect(await render()).not.toContain("/api/desk/open");
   state.dashboard = family({ children: [child({ currentWorkbook: { number: 2 } })], pinSet: false });
-  const noPin = await render();
-  expect(noPin).not.toContain("/api/desk/open");
-  expect(noPin).toContain('href="/account/pin?desk=1"');
+  expect(await render()).not.toContain('href="/account/pin?desk=1"');
 });
 
-it("shows only tabs with a page, a top bar for Assessment and Account, and no bottom bar", async () => {
+it("shows the parent's name and email at the foot of the sidebar", async () => {
+  state.dashboard = family({ parent: { name: "Ana Lopez", email: "ana@example.com" } });
+  const out = await render();
+  expect(out).toContain('<span class="pd-parent-text"><b>Ana</b><span>ana@example.com</span></span>');
+});
+
+it("shows only tabs with a page, top links for Assessment, Plan and billing and Settings, and no bottom bar", async () => {
   const out = await render();
   expect(out).toContain('class="pd-top-links"');
   expect(out).not.toContain('class="pd-bar"');
@@ -123,7 +125,7 @@ it("has the bottom bar once the child has more tabs, and marks the current page"
 
 it("has the account page's links, add a child and sign out for a family the switch opens to", async () => {
   const out = renderToStaticMarkup(await settings());
-  for (const text of ['href="/account/plan"', 'href="/account/password"', 'href="/account/pin"', "Add another child", "Sign out"]) expect(out).toContain(text);
+  for (const text of ['href="/account/plan"', 'href="/account/password"', 'href="/account/pin"', 'href="/account/maya-notice"', "Add another child", "Sign out"]) expect(out).toContain(text);
   state.card = false;
   expect(renderToStaticMarkup(await settings())).not.toContain('href="/account/plan"');
 });
@@ -171,7 +173,7 @@ describe("a family whose dashboard is closed, on the real plan gate", () => {
   });
 });
 
-describe("billing on the Account tab", () => {
+describe("billing on Plan and billing", () => {
   const zone = familyZone({ timeZone: "America/Vancouver", postal: null, province: "BC" });
   const leah: MemoryBillingChild = { parentId: "p1", childId: "c1", firstName: "Leah", card: { id: "11111111-1111-4111-8111-111111111111", customer: "cus_1", saved: true } };
   const invoice = { id: "in_1", customer: "cus_1", status: "paid", created: 1_800_000_000, paidAt: 1_800_000_000, amountPaid: 7999, amountDue: 7999, total: 7999, currency: "cad", receiptUrl: "https://invoice.stripe.com/i/1" };
@@ -183,18 +185,18 @@ describe("billing on the Account tab", () => {
     billing.seams.mockReturnValue({ store: money.store, provider: money.provider, plans });
     return { money, plans };
   };
-  const section = async () => renderToStaticMarkup(await BillingSection({ parent: "p1", zone }));
+  const section = async () => renderToStaticMarkup(await BillingSection({ billing: familyBilling("p1"), zone }));
   const paying = { status: "active", cancelAtPeriodEnd: false, trialEnd: null, periodEnd: 1_800_000_000, cents: 7999, created: 1 };
 
-  it("shows each child's next charge, the invoice with its receipt link, and the card button", async () => {
+  it("shows each invoice with its day, child, amount, receipt link and a soft status tag", async () => {
     live({ subscriptions: { cus_1: [paying] } });
     const out = await section();
     const day = formatInZone(new Date(1_800_000_000_000).toISOString(), zone, { year: "numeric", month: "long", day: "numeric" });
-    expect(out).toContain("Leah");
-    expect(out).toContain(`Next charge: ${day}.`);
-    expect(out).toContain("CAD 79.99");
+    expect(out).toContain(`<span class="pd-row-title">${day}</span>`);
+    expect(out).toContain("Leah · CAD 79.99 · Receipt");
     expect(out).toContain('href="https://invoice.stripe.com/i/1"');
-    expect(out).toContain("Update card");
+    expect(out).toContain('<span class="pd-tag" data-tone="good">Paid</span>');
+    expect(out).not.toContain("rpt-chip");
     expect(out).not.toContain("cus_1");
   });
 
@@ -217,29 +219,19 @@ describe("billing on the Account tab", () => {
     plans.fail.plan = new Error("Stripe down");
     money.failInvoicesOf.add("cus_1");
     const out = await section();
-    expect(out).toContain("We cannot load this plan now.");
     expect(out).toContain("We cannot load billing now, so your invoices do not show.");
     for (const claim of ["No invoices yet", "Next charge", "Update card", "nothing has been charged", "We will not charge"]) expect(out).not.toContain(claim);
   });
 
-  it("offers paid Restart and card correction after the plan ends", async () => {
-    live({ subscriptions: { cus_1: [{ ...paying, status: "canceled", endedAt: 1_700_000_000 }] } });
-    const out = await section();
-    expect(out).toContain("This plan has ended.");
-    expect(out).toContain("Restart plan");
-    expect(out).toContain("Update card for Leah");
-  });
-
-  it("has no plan and no card button for a child with no saved card", async () => {
+  it("shows only invoices, never a plan or a card button, for a child with no saved card", async () => {
     live({ children: [{ ...leah, card: null }] });
     const out = await section();
-    expect(out).toContain("No plan yet.");
     expect(out).toContain("No invoices yet.");
     expect(out).not.toContain("Update card");
   });
 
-  it.each([["updated", "Your new card is saved."], ["unchanged", "Your card did not change."], ["failed", "We could not update your card."]])("says what happened after Stripe's page: %s", async (card, text) => {
-    expect(renderToStaticMarkup(await settings(card))).toContain(text);
+  it.each(["updated", "unchanged", "failed"])("passes what happened after Stripe's page on to Plan and billing: %s", async (card) => {
+    await expect(settings(card)).rejects.toThrow(`REDIRECT /account/plan?card=${card}`);
   });
 
   it("says nothing about the card for another value in the address", async () => {

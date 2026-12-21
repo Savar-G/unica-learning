@@ -1,3 +1,4 @@
+import { WORKBOOK_CONTENT_RULES, type WorkbookContentRules } from "../checks/content-rules";
 import { explicitDayPlanProblem, type DayPlan } from "../assemble/physical-schedule";
 import { FieldReader } from "../bank/fields";
 import type { Snapshot, SnapshotSheet } from "../bank/snapshot";
@@ -13,7 +14,7 @@ export const LEVEL_5_PAGE_LAYOUT = "level-5-compact" as const;
 export const REFERENCE_PAGE_ALIGNMENT = "reference-alignment" as const;
 export type BookPageLayout = typeof LEVEL_5_PAGE_LAYOUT | typeof REFERENCE_PAGE_ALIGNMENT;
 
-export interface BookRequest { pageLayout?: BookPageLayout; bookId: string; childId: string; sheets: BookSheet[]; dayPlan?: DayPlan; stories: StoryChoice | null; history: BookHistory | null }
+export interface BookRequest { pageLayout?: BookPageLayout; contentRules?: WorkbookContentRules; bookId: string; childId: string; sheets: BookSheet[]; dayPlan?: DayPlan; stories: StoryChoice | null; history: BookHistory | null }
 
 export const bookInputHash = (snapshot: string, book: unknown): string => sha256(canonicalJson({ snapshot, book }));
 
@@ -64,7 +65,7 @@ function readStoryChoice(r: FieldReader, fields: Record<string, unknown>, { stor
 export function readBookRequest(raw: unknown, snapshot: Snapshot): BookRequest | string[] {
   const r = new FieldReader();
   const place = "The book";
-  const fields = r.object(place, raw, ["bookId", "childId", "sheets"], ["region", "scenario", "history", "dayPlan", "compositionHash", "pageLayout"]);
+  const fields = r.object(place, raw, ["bookId", "childId", "sheets"], ["region", "scenario", "history", "dayPlan", "compositionHash", "pageLayout", "contentRules"]);
   if (!fields) return r.problems;
   const history = Object.hasOwn(fields, "history") ? readHistory(r, fields.history) : null;
   const stories = readStoryChoice(r, fields, snapshot);
@@ -85,7 +86,8 @@ export function readBookRequest(raw: unknown, snapshot: Snapshot): BookRequest |
     if (s.attempt < 2) r.problem(`${place}, sheet ${i + 1}`, "a practice-only sheet must be attempt 2 or later");
   });
   r.unique("QR text", sheets.flatMap((s) => [s.qr.front, s.qr.back]), place);
-  const { dayPlan, pageLayout } = fields;
+  const { dayPlan, pageLayout, contentRules } = fields;
+  if (contentRules !== undefined && contentRules !== WORKBOOK_CONTENT_RULES) r.problem(place, "the book must use supported content rules");
   const supportedLayout = pageLayout === LEVEL_5_PAGE_LAYOUT || pageLayout === REFERENCE_PAGE_ALIGNMENT;
   if (pageLayout !== undefined && (!supportedLayout || composed)) {
     r.problem(place, "the book must use a supported layout, and composed books keep their approved layout");
@@ -95,6 +97,6 @@ export function readBookRequest(raw: unknown, snapshot: Snapshot): BookRequest |
     if (problem) r.problem(place, problem);
   }
   return r.problems.length === 0 && isName(bookId) && isName(childId)
-    ? { bookId, childId, sheets, stories, history, ...(supportedLayout && { pageLayout }), ...(dayPlan === undefined ? {} : { dayPlan: dayPlan as DayPlan }) }
+    ? { bookId, childId, sheets, stories, history, ...(contentRules === WORKBOOK_CONTENT_RULES && { contentRules }), ...(supportedLayout && { pageLayout }), ...(dayPlan === undefined ? {} : { dayPlan: dayPlan as DayPlan }) }
     : r.problems;
 }

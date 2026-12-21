@@ -246,7 +246,7 @@ describe("the rebuild's skill state history", () => {
     const built = await rebuildChildProfile(CHILD, { ...f, ai });
     expect(built).toMatchObject({ built: true, revision: 2, findings: { outcome: "stored" }, skillStates: { outcome: "recorded", changes: 2 } });
     expect(changes(f)).toHaveLength(2);
-    const failing = fakeAiClient({ answer: () => { throw new Error("no answer"); } });
+    const failing = fakeAiClient({ model: "newer", answer: () => { throw new Error("no answer"); } });
     expect(await rebuildChildProfile(CHILD, { ...f, ai: failing })).toMatchObject({ built: true, findings: { outcome: "failed" }, skillStates: { outcome: "recorded", changes: 0 } });
   });
 });

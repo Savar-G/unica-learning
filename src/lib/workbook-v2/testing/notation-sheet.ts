@@ -58,3 +58,8 @@ export function notationSheet(): PageModel {
   ]);
   return { ...page, regions: [...page.regions, ...slots, story] };
 }
+
+export function notationPages(notations: readonly Notation[], role?: TypeRoleName): PageModel[] {
+    const frame = framePage();
+    return notations.map((n, i) => ({ ...frame, id: `${frame.id}-${i}`, regions: [...frame.regions, notationSlot(frame, "slot-7", { x: 100, y: 150, w: 420, h: 300 }, n, role)] }));
+  }

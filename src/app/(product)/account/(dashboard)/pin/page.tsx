@@ -5,7 +5,9 @@ import { pageMetadata } from "@/lib/metadata";
 import { parentId, sessionClient } from "@/lib/supabase-auth";
 import { serverPins } from "@/lib/parent-pin-server";
 import { PinForm } from "@/components/account";
-import { SupportPage } from "@/components/support-page";
+import { AccountFrame } from "@/components/account-frame";
+import { ParentCard } from "@/components/parent-ui";
+import { ACCOUNT_PATH } from "@/lib/parent-shell";
 
 export const metadata = pageMetadata({
   path: "/account/pin",
@@ -13,6 +15,8 @@ export const metadata = pageMetadata({
   description: "Set or change the PIN that lets your child leave their desk.",
   index: false,
 });
+
+const SETTINGS = { label: "Settings", href: ACCOUNT_PATH };
 
 export default async function Pin({ searchParams }: PageProps<"/account/pin">) {
   const id = await parentId(await sessionClient());
@@ -25,17 +29,19 @@ export default async function Pin({ searchParams }: PageProps<"/account/pin">) {
   }
   if (isSet === null) {
     return (
-      <SupportPage label="Your account" title="Your PIN.">
-        <p className="lead">We cannot load your PIN settings right now. Try again in a moment.</p>
-      </SupportPage>
+      <AccountFrame title="Your PIN" parent={SETTINGS} className="acct-pg acct-sub">
+        <ParentCard><p role="alert">We cannot load your PIN settings right now. Try again in a moment.</p></ParentCard>
+      </AccountFrame>
     );
   }
   const { desk, sheetHelp } = await searchParams;
   return (
-    <SupportPage label="Your account" title={isSet ? "Change your PIN." : "Set your PIN."}>
+    <AccountFrame title={isSet ? "Change your PIN" : "Set your PIN"} parent={SETTINGS} className="acct-pg acct-sub">
       {desk === "1" && !isSet && <p role="status" className="acct-alert">Set your PIN first. Then you can open the desk.</p>}
-      <p className="lead">The PIN is 4 digits. Your child needs it to leave their desk. We keep it as a scrambled code, never as the digits.</p>
-      <PinForm isSet={isSet} next={isUuid(sheetHelp) ? sheetHelpPath(sheetHelp) : undefined} />
-    </SupportPage>
+      <ParentCard>
+        <p className="acct-lead">The PIN is 4 digits. Your child needs it to leave their desk. We keep it as a scrambled code, never as the digits.</p>
+        <PinForm isSet={isSet} next={isUuid(sheetHelp) ? sheetHelpPath(sheetHelp) : undefined} />
+      </ParentCard>
+    </AccountFrame>
   );
 }
