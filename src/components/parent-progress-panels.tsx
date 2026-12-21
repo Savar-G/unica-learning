@@ -60,16 +60,27 @@ const upper = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 function SkillsCard({ name, skills: list }: { name: string; skills: ProgressNumbers["skills"] }) {
   const mastered = list.mastered.filter((s) => s.masteredOn).slice(0, SHOWN_MASTERED);
-  if (!list.needsHelp.length && !list.learning.length && !mastered.length) return null;
+  const rest = list.mastered.filter((s) => !mastered.includes(s));
+  if (!list.needsHelp.length && !list.learning.length && !list.mastered.length) return null;
   const row = (item: SkillItemView, lead: "dot-attention" | "dot-learning" | "done", tag: ReactNode) =>
     <ListRow key={`${lead}-${item.code}`} lead={lead} leadLabel={lead === "done" ? "Mastered" : undefined} title={item.name} meta={item.sentence} status={tag} />;
+  const masteredRow = (s: SkillItemView) => row(s, "done", <StatusTag tone="good">Mastered</StatusTag>);
+  const top = list.needsHelp.length + list.learning.length + mastered.length > 0;
   return (
     <ParentCard title={`Skills ${name} is working on`} labelledBy="pp-skills-h">
-      <ListRows>
-        {list.needsHelp.map((s) => row(s, "dot-attention", <StatusTag tone="attention">Needs help</StatusTag>))}
-        {list.learning.map((s) => row(s, "dot-learning", <StatusTag tone="learning">Learning</StatusTag>))}
-        {mastered.map((s) => row(s, "done", <StatusTag tone="good">Mastered</StatusTag>))}
-      </ListRows>
+      {top && (
+        <ListRows>
+          {list.needsHelp.map((s) => row(s, "dot-attention", <StatusTag tone="attention">Needs help</StatusTag>))}
+          {list.learning.map((s) => row(s, "dot-learning", <StatusTag tone="learning">Learning</StatusTag>))}
+          {mastered.map(masteredRow)}
+        </ListRows>
+      )}
+      {rest.length > 0 && (
+        <details className="pp-more">
+          <summary><span>Show all {list.mastered.length} mastered {skills(list.mastered.length)}</span><span className="pp-more-chev" aria-hidden="true">›</span></summary>
+          <ListRows>{rest.map(masteredRow)}</ListRows>
+        </details>
+      )}
     </ParentCard>
   );
 }
