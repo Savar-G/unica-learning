@@ -169,3 +169,11 @@ it.each(["settle", "finish", "finish-reply"])("a paid explanation is kept when t
   expect(f.fake.requests).toHaveLength(1);
   expect([...f.memory.spend.values()].map((row) => row.charged)).toEqual([20_000]);
 });
+it("a slow settlement does not lose the paid explanation", async () => {
+  const f = setup(), { settle } = f.memory.store;
+  let slow = true;
+  f.memory.store.settle = async (...args) => { if (slow) { slow = false; await new Promise((done) => setTimeout(done, 60)); } return settle(...args); };
+  await f.run(undefined, { timeoutMs: 30 });
+  expect((await f.run()).status).toBe("ready");
+  expect(f.fake.requests).toHaveLength(1);
+});

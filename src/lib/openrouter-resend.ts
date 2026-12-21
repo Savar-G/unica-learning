@@ -3,6 +3,13 @@ const NOT_RUN: ReadonlySet<number> = new Set([429, 500, 502, 503]);
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
+export function showsGeneration(v: unknown): boolean {
+  if (typeof v === "string") { try { return showsGeneration(JSON.parse(v)); } catch { return false; } }
+  return v !== null && typeof v === "object" && Object.entries(v).some(([k, x]) => ["id", "generation_id", "generationId", "usage", "choices"].includes(k) || showsGeneration(x));
+}
+
+const allZero = (v: unknown): boolean => (typeof v === "object" && v !== null ? Object.values(v).every(allZero) : typeof v !== "number" || v === 0);
+
 export function neverSent(error: unknown): boolean {
   const cause = error instanceof Error ? error.cause : undefined;
   return isObject(cause) && typeof cause.code === "string" && NEVER_SENT.has(cause.code);
@@ -12,5 +19,5 @@ export function neverSent(error: unknown): boolean {
 export function neverRan(status: number, body: unknown): boolean {
   if (!NOT_RUN.has(status) || !isObject(body) || !isObject(body.error)) return false;
   const { usage } = body;
-  return usage === undefined || usage === null || (isObject(usage) && Object.values(usage).every((n) => typeof n !== "number" || n === 0));
+  return isObject(usage) ? usage.cost === 0 && allZero(usage) && !showsGeneration(body.error) : !showsGeneration(body);
 }

@@ -59,8 +59,7 @@ export async function rebuildWorkbookLearnerProfile(assessmentId: string, db: {
   const paid = await paidProfileAi(db.store, assessmentId, facts);
   if (paid) {
     const profile = { ...facts, ai: paid.ai };
-    await db.store.save({ ...owned, profile });
-    return profile;
+    return await db.store.saveAi({ ...owned, profile }, paid.buildId) ? profile : facts;
   }
   const buildId = await db.store.save({ ...owned, profile: facts });
   if (!db.ai) return facts;

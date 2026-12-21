@@ -104,7 +104,6 @@ export async function explainParentProblem(store: ExplanationStore, ref: Explana
       const client = work.transport.client.withUsage?.({ parentId: current.parent, childId: current.child, source: { kind: "scan_photo", id: ref.photo } }) ?? work.transport.client;
       const output = await client.json(input.request, signal); await active(signal);
       const explanation = explanationOutput(output);
-      await settle().catch(() => {}); await active(signal);
       if (!explanation) return { status: "retry" };
       const finish = () => store.finish(ref, current.context, token, explanation);
       const saved = await finish().catch(async () => await finish() || "unsure");
@@ -114,7 +113,8 @@ export async function explainParentProblem(store: ExplanationStore, ref: Explana
     });
   } catch (error) { return { status: error instanceof Refusal ? error.status : "retry" }; }
   finally {
-    if (work.dispatch) { try { await store.settle(work.dispatch, work.transport?.costMicros() ?? null); } catch { } }
+    const { dispatch } = work;
+    if (dispatch) { const settle = () => store.settle(dispatch, work.transport?.costMicros() ?? null); await settle().catch(settle).catch(() => {}); }
     if (work.context) { try { await store.release(ref, work.context.context, token); } catch { } }
   }
 }

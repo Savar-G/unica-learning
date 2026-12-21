@@ -1,4 +1,4 @@
-import { isDeepStrictEqual } from "node:util";
+import { createHash } from "node:crypto";
 import { effectiveMarkingEvents, effectiveSkillMarks, type EffectiveMark } from "@/lib/scan-marking";
 import {
   BC_SKILL_MAP,
@@ -22,7 +22,7 @@ import {
   type StrandStatus,
 } from "@/lib/assessment";
 import { withTimeLimit, type AiClient } from "@/lib/ai-client";
-import { CHILD_PROFILE_AI_MS, writeChildProfileFindings, type FindingDrop, type QuestionReader } from "@/lib/child-profile-ai";
+import { AI_EVENTS_MAX, CHILD_PROFILE_AI_MS, writeChildProfileFindings, type FindingDrop, type QuestionReader } from "@/lib/child-profile-ai";
 import { SpendRefused } from "@/lib/maya-spend-ai";
 import { learningEvents, type EventSource, type LearningEvent, type LearningEventStore } from "@/lib/learning-events";
 import type { Interest, LearningGoal, LearningStyle, MathFeeling, WeeklyTime } from "@/lib/learning-style";
@@ -72,7 +72,7 @@ export interface ChildLearnerProfile {
   preferences: { styles: LearningStyle[]; interests: Interest[] };
   parent: { feeling: MathFeeling | null; goal: LearningGoal | null; weeklyTime: WeeklyTime | null };
   events: { counted: number; inAssessmentProfile: number; lastAt: string | null };
-  ai: { model: string; findings: ChildProfileFinding[] } | null;
+  ai: { model: string; findings: ChildProfileFinding[]; askedOf?: string } | null;
 }
 
 export interface BaseAssessment {
@@ -246,8 +246,8 @@ export async function readChildProfile(store: ChildProfileStore, childId: string
   return profile ? { revision: stored!.revision, builtAt: stored!.builtAt, profile } : null;
 }
 
-const sameFacts = (stored: unknown, facts: ChildLearnerProfile) =>
-  isDeepStrictEqual({ ...(stored as ChildLearnerProfile), ai: null }, { ...(JSON.parse(JSON.stringify(facts)) as ChildLearnerProfile), ai: null });
+const askedOf = ({ grade, standards, secure, notYetSecure }: ChildLearnerProfile, read: readonly LearningEvent[]) =>
+  createHash("sha256").update(JSON.stringify([grade, standards, secure, notYetSecure, read.slice(-AI_EVENTS_MAX)])).digest("hex");
 
 export async function rebuildChildProfile(childId: string, seams: ChildProfileSeams): Promise<RebuildResult> {
   const { profiles, events, ai = null } = seams;
@@ -266,7 +266,7 @@ export async function rebuildChildProfile(childId: string, seams: ChildProfileSe
     const planned = await plannedChanges(profiles, id, source.grade, marks ? effectiveSkillMarks(marks.items) : []);
     if (!profile.assessment && profile.events.counted === 0 && !expected && !marks?.items.length && !("changes" in planned && planned.changes.length > 0)) return { built: false, reason: "nothing_to_build" };
     const row = { childId: id, parentId: source.parentId, assessmentId: profile.assessment?.assessmentId ?? null, markingRevision: marks?.revision };
-    const paid = !!ai && earlier?.model === ai.model && sameFacts(stored!.profile, profile);
+    const paid = !!ai && earlier?.model === ai.model && earlier.askedOf === askedOf(profile, read);
     const storing = seams.keepFindings || paid ? { ...profile, ai: earlier } : profile;
     const { saved, states } = await saveFacts(profiles, { ...row, profile: storing }, expected, planned);
     if (saved === "changed") continue;
@@ -323,11 +323,10 @@ async function addFindings(
   try {
     return await withTimeLimit(aiMs, async (signal): Promise<WithFindings> => {
       const { findings, dropped } = await writeChildProfileFindings(ai, questions, built.profile, read, signal);
-      if (findings.length === 0) return factsOnly({ outcome: "none", dropped });
-      const profile: ChildLearnerProfile = { ...built.profile, ai: { model: ai.model, findings } };
+      const profile: ChildLearnerProfile = { ...built.profile, ai: { model: ai.model, findings, askedOf: askedOf(built.profile, read) } };
       const saved = await profiles.save({ ...built, profile }, stored, signal);
       if (saved === "changed" || "refused" in saved) return factsOnly({ outcome: "late", dropped });
-      return { built: true, revision: saved.revision, profile, findings: { outcome: "stored", kept: findings.length, dropped } };
+      return { built: true, revision: saved.revision, profile, findings: findings.length ? { outcome: "stored", kept: findings.length, dropped } : { outcome: "none", dropped } };
     });
   } catch (e) {
     if (!(e instanceof SpendRefused)) return factsOnly({ outcome: "failed", problem: problemOf(e) });

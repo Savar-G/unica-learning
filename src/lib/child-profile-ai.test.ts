@@ -85,6 +85,7 @@ describe("the child's profile AI findings", () => {
     expect(read?.profile.ai).toEqual({
       model: "fake",
       findings: [{ standard: "3.3", hypothesis: "The child may not yet regroup tens without help: the calls stop at the tens step.", events: [helped.id, again.id] }],
+      askedOf: expect.any(String),
     });
   });
 
@@ -111,12 +112,12 @@ describe("the child's profile AI findings", () => {
     ]);
   });
 
-  it("stores nothing of the AI when every finding is dropped", async () => {
+  it("stores no finding when every finding is dropped", async () => {
     const f = family();
     await f.add(call());
     const ai = fakeAiClient({ answer: () => ({ findings: [finding(["00000000-0000-4000-8000-00000000dead"])] }) });
-    expect(await rebuildChildProfile(CHILD, { ...f, ai })).toMatchObject({ built: true, revision: 1, findings: { outcome: "none" } });
-    expect((await readChildProfile(f.profiles, CHILD))?.profile.ai).toBeNull();
+    expect(await rebuildChildProfile(CHILD, { ...f, ai })).toMatchObject({ built: true, findings: { outcome: "none" } });
+    expect((await readChildProfile(f.profiles, CHILD))?.profile.ai?.findings).toEqual([]);
   });
 
   it("never changes the counted facts", async () => {
@@ -415,6 +416,26 @@ describe("the findings when Maya's spending stops the AI (review of PR #640)", (
     await f.add(call());
     await rebuildChildProfile(CHILD, { ...f, ai: again });
     expect(again.requests).toHaveLength(1);
+  });
+
+  it("asks for new findings when the kept ones were written for older facts", async () => {
+    const { f } = await withFindings();
+    await f.add(call());
+    await rebuildChildProfile(CHILD, { ...f, ai: null, keepFindings: true });
+    const refused = { model: "fake", json: async () => { throw new SpendRefused("week_used"); } };
+    await rebuildChildProfile(CHILD, { ...f, ai: refused });
+    const ai = fakeAiClient({ answer: () => ({ findings: [] }) });
+    await rebuildChildProfile(CHILD, { ...f, ai });
+    expect(ai.requests).toHaveLength(1);
+  });
+
+  it("pays once for an answer with no findings", async () => {
+    const f = family();
+    await f.add(call());
+    const ai = fakeAiClient({ answer: () => ({ findings: [] }) });
+    expect(await rebuildChildProfile(CHILD, { ...f, ai })).toMatchObject({ findings: { outcome: "none" } });
+    expect(await rebuildChildProfile(CHILD, { ...f, ai })).toMatchObject({ findings: { outcome: "kept" } });
+    expect(ai.requests).toHaveLength(1);
   });
 
   it("still drops the findings when the AI fails for another reason", async () => {
