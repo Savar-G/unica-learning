@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { readFileSync } from "node:fs";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -619,7 +620,11 @@ describe("a family the switch opens to", () => {
       expect(out).toContain('<span class="pd-stat-phone"><span class="pd-stat-label">This week</span><span class="pd-stat-value"><span class="pd-stat-n">3</span><span class="pd-stat-unit">of 5</span></span>');
       expect(out).toContain("1 new this week");
       expect(out).toContain("2 to practise");
-      expect(out).toContain('<span class="pd-stat-n">Nov 26</span></span><span class="pd-stat-note"><i aria-hidden="true"></i>Estimated date</span>');
+      expect(out).toContain('<span class="pd-stat-phone"><span class="pd-stat-label">Next workbook</span><span class="pd-stat-value"><span class="pd-stat-n">Nov 26 – Dec 1</span></span><span class="pd-stat-note"><i aria-hidden="true"></i>Estimated date</span>');
+      expect(out).not.toContain('<span class="pd-stat-n">Nov 26</span>');
+      expect(out).toContain('<div class="pd-stat pd-stat-wide" data-tone="plain">');
+      const css = readFileSync("src/components/parent-home.css", "utf8");
+      expect(css.slice(css.indexOf("@media (max-width: 599px)"))).toMatch(/\.pd-tiles > \.pd-stat-wide \{ grid-column: 1 \/ -1; \}/);
     });
 
     it("lets a parent start an eligible v2 retake beside an active workbook", async () => {

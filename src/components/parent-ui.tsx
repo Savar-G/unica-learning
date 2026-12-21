@@ -82,6 +82,7 @@ export interface StatText {
 export interface StatTileProps extends StatText {
   tone?: StatTone;
   phone?: Partial<StatText>;
+  wide?: boolean;
 }
 
 function StatBody({ label, value, unit, note }: StatText) {
@@ -94,9 +95,9 @@ function StatBody({ label, value, unit, note }: StatText) {
   );
 }
 
-export function StatTile({ tone = "plain", phone, ...text }: StatTileProps) {
+export function StatTile({ tone = "plain", phone, wide = false, ...text }: StatTileProps) {
   return (
-    <div className="pd-stat" data-tone={tone}>
+    <div className={wide ? "pd-stat pd-stat-wide" : "pd-stat"} data-tone={tone}>
       {phone ? (
         <>
           <span className="pd-stat-full"><StatBody {...text} /></span>

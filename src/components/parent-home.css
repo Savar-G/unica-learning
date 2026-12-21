@@ -28,3 +28,8 @@
   .pd-shell .ph-hi { font-size: 26px; }
   .ph-acts .btn { width: 100%; justify-content: center; min-height: 44px; }
 }
+
+@media (max-width: 599px) {
+  .pd-shell .pd-tiles > .pd-stat-wide { grid-column: 1 / -1; }
+  .pd-shell .pd-tiles:has(> .pd-stat-wide:last-child:nth-child(even)) > :nth-last-child(2) { grid-column: 1 / -1; }
+}

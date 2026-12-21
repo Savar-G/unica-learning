@@ -70,7 +70,7 @@ function homeTiles({ child, week, weekLine, skills, masteredThisWeek, next, work
       : { label: "Needs help", value: "0", unit: "skills", note: "Nothing right now", tone: "good" });
   }
   if (next?.kind === "range") {
-    tiles.push({ label: "Next workbook, about", value: `${dayLabel(next.earliest)} – ${dayLabel(next.latest)}`, note: `Workbook ${workbook.number}: ${workbook.doneDays} of ${workbook.totalDays} days done`, tone: "plain", phone: { label: "Next workbook", value: dayLabel(next.earliest), note: "Estimated date" } });
+    tiles.push({ label: "Next workbook, about", value: `${dayLabel(next.earliest)} – ${dayLabel(next.latest)}`, note: `Workbook ${workbook.number}: ${workbook.doneDays} of ${workbook.totalDays} days done`, tone: "plain", wide: true, phone: { label: "Next workbook", note: "Estimated date" } });
   } else if (child.readOnly) {
     tiles.push({ label: `Workbook ${workbook.number}`, value: String(workbook.doneDays), unit: `of ${workbook.totalDays} days`, note: "Last workbook", tone: "plain" });
   }
