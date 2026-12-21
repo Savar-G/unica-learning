@@ -1,8 +1,9 @@
 // External (OpenRouter Alpha Decisions API): requires base64 image_url parts and plain strings in state, may return {type:'refusal'}, and Jev omits confidence on yes/no answers.
 import { DecisionError, type DecisionAnswer, type DecisionClient, type DecisionErrorKind, type DecisionPart, type DecisionQuestion, type DecisionRequest, type DecisionResult } from "@/lib/decision-contract";
+import { neverRan, neverSent } from "@/lib/openrouter-resend";
 
 export const DECISIONS_URL = "https://openrouter.ai/api/alpha/decisions";
-export const DECISION_REQUEST_TIMEOUT_MS = 20_000;
+export const DECISION_REQUEST_TIMEOUT_MS = 40_000;
 
 function statePart(p: DecisionPart): unknown {
   if (p.type === "text") return p.text;
@@ -42,7 +43,7 @@ interface Body {
 }
 
 const short = (s: unknown) => String(s ?? "").slice(0, 160);
-const retryableStatus = (status: number) => status === 408 || status === 429 || status >= 500;
+const serverFailure = (status: number) => status === 408 || status === 429 || status >= 500;
 const BLOCK_WORDS = /moderat|flagged|safety|content[ _-]?(?:policy|filter)|prohibited|blocked/i;
 const probability = (x: unknown): x is number => typeof x === "number" && Number.isFinite(x) && x >= 0 && x <= 1;
 const costOf = (body: Body | null) => {
@@ -77,9 +78,11 @@ function readAnswer(key: string, q: DecisionQuestion, raw: unknown, usd: number 
   return { type: "score", score: a.score, probabilities, confidence: (a.confidence as number | undefined) ?? Math.max(...probabilities) };
 }
 
-function failure(status: number, message: string, usd: number | null): DecisionError | Retryable {
+function failure(status: number, body: Body | null, raw: string, usd: number | null): DecisionError | Retryable {
+  const message = body?.error?.message ?? raw;
   const text = `OpenRouter answered ${status}: ${short(message)}`;
-  if (retryableStatus(status)) return new Retryable(status === 408 ? "timeout" : "unavailable", text, usd);
+  if (neverRan(status, body)) return new Retryable("unavailable", text, usd);
+  if (serverFailure(status)) return new DecisionError(status === 408 ? "timeout" : "unavailable", text, usd);
   return new DecisionError(BLOCK_WORDS.test(message) ? "blocked" : "unavailable", text, usd);
 }
 
@@ -90,16 +93,16 @@ async function once(fetch: typeof globalThis.fetch, init: RequestInit, request: 
   } catch (e) {
     if (request.signal.aborted) throw new DecisionError("timeout", "time is up");
     const timedOut = e instanceof Error && (e.name === "TimeoutError" || e.name === "AbortError");
-    throw timedOut
-      ? new Retryable("timeout", `OpenRouter did not answer in time (${timeout} ms)`)
-      : new Retryable("unavailable", `OpenRouter could not be reached: ${short(e instanceof Error ? e.message : e)}`);
+    if (timedOut) throw new DecisionError("timeout", `OpenRouter did not answer in time (${timeout} ms)`);
+    const error = `OpenRouter could not be reached: ${short(e instanceof Error ? e.message : e)}`;
+    throw neverSent(e) ? new Retryable("unavailable", error) : new DecisionError("unavailable", error);
   }
   let text: string;
   try {
     text = await res.text();
   } catch {
     if (request.signal.aborted) throw new DecisionError("timeout", "time is up");
-    throw new Retryable("unavailable", "OpenRouter's answer was cut off");
+    throw new DecisionError("unavailable", "OpenRouter's answer was cut off");
   }
   let body: Body | null = null;
   try {
@@ -111,7 +114,7 @@ async function once(fetch: typeof globalThis.fetch, init: RequestInit, request: 
   if (body && (usd !== null || typeof body.id === "string")) {
     try { onUsage?.({ costUsd: usd, generationId: typeof body.id === "string" ? body.id : null }); } catch { }
   }
-  if (!res.ok) throw failure(res.status, body?.error?.message ?? text, usd);
+  if (!res.ok) throw failure(res.status, body, text, usd);
   if (!body || typeof body !== "object") throw new DecisionError("malformed", "OpenRouter answered 200 with a body that is not JSON");
   if (body.error) {
     const message = `${short(body.error.message)} ${JSON.stringify(body.error.metadata ?? "")}`;

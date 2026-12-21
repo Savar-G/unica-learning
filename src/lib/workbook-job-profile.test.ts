@@ -259,6 +259,22 @@ describe("P2 profile at plan time", () => {
     expect(s.learner.rows()[0].profile).not.toHaveProperty("ai");
   });
 
+  it("keeps the build of paid learner AI, and never saves it over a newer build", async () => {
+    const s = setup();
+    const ai = profileAiClient({ NODE_ENV: "development", AI_REVIEW_FAKE: "sure" })!;
+    await rebuildWorkbookLearnerProfile(TEST, { reader: s.reader, store: s.learner.store, ai });
+    const paid = s.learner.rows()[0].profile;
+    expect(await rebuildWorkbookLearnerProfile(TEST, { reader: s.reader, store: s.learner.store, ai })).toHaveProperty("ai");
+    expect(s.learner.rows()[0].profile).toEqual(paid);
+    const store = { ...s.learner.store, async stored(id: string) {
+      const read = await s.learner.store.stored(id);
+      await s.learner.store.save({ assessmentId: TEST, parentId: PARENT, childId: CHILD, profile: { ...s.facts, level: null } as never });
+      return read;
+    } };
+    expect(await rebuildWorkbookLearnerProfile(TEST, { reader: s.reader, store, ai })).not.toHaveProperty("ai");
+    expect(s.learner.rows()[0].profile).toMatchObject({ level: null });
+  });
+
   it.each(["learner null", "learner error", "learner stale", "child save", "profile read", "wrong test"])("fails with a plain reason and no frame or draft: %s", async (kind) => {
     const s = setup();
     if (kind === "learner null") s.seams.rebuildLearner = async () => null;

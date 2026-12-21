@@ -220,16 +220,12 @@ export function childProfileAiClient(env: Record<string, string | undefined> = p
   return aiClient(env, undefined, { usage: { ...usage, feature: "child_profile" } });
 }
 
-export async function writeChildProfileFindings(
-  client: AiClient,
-  questions: QuestionReader | null,
-  profile: ChildLearnerProfile,
-  events: readonly LearningEvent[],
-  signal: AbortSignal,
-) {
+export async function readChildProfileAiFacts(questions: QuestionReader | null, profile: ChildLearnerProfile, events: readonly LearningEvent[]): Promise<ChildProfileAiFacts> {
   const newest = events.slice(-AI_EVENTS_MAX);
-  const facts = childProfileAiFacts(profile, newest, await readQuestions(questions, newest));
-  signal.throwIfAborted();
+  return childProfileAiFacts(profile, newest, await readQuestions(questions, newest));
+}
+
+export async function writeChildProfileFindings(client: AiClient, facts: ChildProfileAiFacts, signal: AbortSignal) {
   const output = await client.json({
     name: "child_profile_findings",
     system: SYSTEM,
