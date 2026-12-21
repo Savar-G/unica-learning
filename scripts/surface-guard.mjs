@@ -1,0 +1,172 @@
+import { execFileSync } from "node:child_process";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { join } from "node:path";
+import ts from "typescript";
+import { baseRevision } from "./rpc-compat.mjs";
+
+const TOKEN_FILES = new Set(["src/ds/styles/warm.css", "src/ds/styles/base.css"]);
+const STAFF_COMPONENTS = /^src\/components\/(?:admin-[^/]+|delete-family|plan-cancel-recovery|plan-start-stuck|start-plan)\.tsx$/;
+const LEGAL_PAGE = /^src\/app\/\(site\)\/(?:privacy|terms)\//;
+const COPY_ATTRIBUTES = new Set(["alt", "aria-label", "aria-description", "description", "label", "lead", "placeholder", "title"]);
+const ICON_PACKAGE = /^(?:lucide|@heroicons\/|heroicons|react-icons|@fortawesome\/|@phosphor-icons\/|phosphor-react|@tabler\/icons|@radix-ui\/react-icons|@mui\/icons-material)/;
+
+const COPY_RULES = [
+  {
+    re: /\b(?:Stripe|Supabase|OpenRouter|Vercel|Resend|LiveKit|PostHog|AssemblyAI|ElevenLabs|Inworld|Cartesia|Anthropic|OpenAI|Sentry)\b/,
+    allowed: LEGAL_PAGE,
+    fix: 'Name providers only on /privacy and /terms. Write "our payment provider" or "an AI service".',
+  },
+  { re: /\bD-\d{3}\b|\bUNI-\d+\b/, fix: "Remove the internal ticket or decision number." },
+  { re: /\b(?:pilot|beta)\b/i, fix: "Present Unica as a real product (D-012)." },
+  { re: /\bvoice calls?\b/i, allowed: LEGAL_PAGE, fix: "Family voice is not released. See docs/facts.md." },
+  {
+    re: /\b(?:Savar|Cedric)\b/,
+    allowed: /^src\/(?:app\/\(site\)\/our-story\/|components\/story\.tsx$)/,
+    fix: "Founder names belong on /our-story and in founder-signed emails (D-060).",
+  },
+];
+
+function walk(root, rel, match, out = []) {
+  if (!existsSync(join(root, rel))) return out;
+  for (const entry of readdirSync(join(root, rel), { withFileTypes: true })) {
+    const path = `${rel}/${entry.name}`;
+    if (entry.isDirectory()) walk(root, path, match, out);
+    else if (match.test(path)) out.push(path);
+  }
+  return out;
+}
+
+const parse = (file, text) => ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, file.endsWith("x") ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
+
+export function visibleCopy(file, text) {
+  const out = [];
+  const visit = (node) => {
+    let value;
+    if (ts.isJsxText(node) || node.kind === ts.SyntaxKind.TemplateHead || node.kind === ts.SyntaxKind.TemplateMiddle || node.kind === ts.SyntaxKind.TemplateTail) {
+      value = node.text;
+    } else if (ts.isStringLiteralLike(node) && !ts.isImportDeclaration(node.parent) && !ts.isLiteralTypeNode(node.parent)) {
+      const attribute = ts.isJsxAttribute(node.parent) ? node.parent.name.getText() : null;
+      if (attribute ? COPY_ATTRIBUTES.has(attribute) : /\s/.test(node.text.trim())) value = node.text;
+    }
+    if (value?.trim()) out.push(value.trim().replace(/\s+/g, " "));
+    ts.forEachChild(node, visit);
+  };
+  visit(parse(file, text));
+  return out;
+}
+
+export function checkCustomerCopy(root) {
+  const violations = [];
+  const files = [
+    ...walk(root, "src/app/(site)", /\.tsx$/),
+    ...walk(root, "src/app/(product)", /\.tsx$/).filter((file) => !file.startsWith("src/app/(product)/admin/")),
+    ...walk(root, "src/components", /\.tsx$/).filter((file) => !STAFF_COMPONENTS.test(file) && !file.includes("/__fixtures__/")),
+  ].filter((file) => !/\.test\.tsx$/.test(file));
+  for (const file of files) {
+    const text = readFileSync(join(root, file), "utf8");
+    const rules = COPY_RULES.filter((rule) => rule.re.test(text) && !rule.allowed?.test(file));
+    if (!rules.length) continue;
+    const copy = visibleCopy(file, text);
+    for (const { re, fix } of rules) {
+      const hit = copy.find((value) => re.test(value));
+      if (hit) violations.push({ rule: "no-internal-names-in-copy", file, message: `${file} shows "${hit.match(re)[0]}" to customers. ${fix}` });
+    }
+  }
+  return violations;
+}
+
+export function warmTokens(css) {
+  const tokens = new Map();
+  for (const [, name, hex] of css.matchAll(/(--[\w-]+)\s*:\s*(#[0-9a-f]{3,8})\b/gi)) {
+    if (!/^--g\d$/.test(name)) tokens.set(hex.toLowerCase(), name);
+  }
+  return tokens;
+}
+
+export function rawTokenHexes(css, tokens) {
+  const hits = [];
+  for (const declaration of css.replace(/\/\*[\s\S]*?\*\//g, "").split(/[;{}]/)) {
+    if (/^\s*--[\w-]+\s*:/.test(declaration) || /var\([^)]*#/.test(declaration)) continue;
+    for (const [hex] of declaration.matchAll(/#[0-9a-f]{3,8}\b/gi)) {
+      const token = tokens.get(hex.toLowerCase());
+      if (token) hits.push(`${hex} is var(${token})`);
+    }
+  }
+  return hits;
+}
+
+const checksOwnShape = (type) => type.kind === ts.SyntaxKind.UnknownKeyword
+  || type.kind === ts.SyntaxKind.NullKeyword
+  || (ts.isLiteralTypeNode(type) && type.literal.kind === ts.SyntaxKind.NullKeyword)
+  || (ts.isUnionTypeNode(type) && type.types.every(checksOwnShape))
+  || (ts.isTypeLiteralNode(type) && type.members.every((member) => ts.isPropertySignature(member) && member.type && checksOwnShape(member.type)));
+
+export function trustedReplies(file, text) {
+  if (!text.includes(".json()")) return [];
+  const hits = [];
+  const visit = (node) => {
+    if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression) && node.expression.name.text === "json" && node.arguments.length === 0) {
+      let at = node;
+      while (
+        ts.isParenthesizedExpression(at.parent) || ts.isAwaitExpression(at.parent) || ts.isConditionalExpression(at.parent)
+        || (ts.isPropertyAccessExpression(at.parent) && at.parent.name.text === "catch")
+        || (ts.isCallExpression(at.parent) && at.parent.expression === at)
+      ) at = at.parent;
+      const { parent } = at;
+      const type = ts.isAsExpression(parent) || ts.isVariableDeclaration(parent) ? parent.type : undefined;
+      const compared = ts.isPropertyAccessExpression(parent) && ts.isBinaryExpression(parent.parent);
+      const handedOn = (ts.isCallExpression(parent) && parent.arguments.includes(at)) || ts.isReturnStatement(parent) || ts.isArrowFunction(parent);
+      if (type ? !checksOwnShape(type) : !compared && !handedOn) {
+        hits.push(at.getText().replace(/\s+/g, " ").slice(0, 80));
+      }
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(parse(file, text));
+  return hits;
+}
+
+const git = (root, ...args) => execFileSync("git", args, { cwd: root, encoding: "utf8", maxBuffer: 32 << 20, stdio: ["ignore", "pipe", "ignore"] });
+
+function changedFiles(root, base) {
+  const tracked = git(root, "diff", "--no-renames", "--diff-filter=AM", "--name-only", "-z", base, "--", "src");
+  const added = git(root, "ls-files", "-z", "--others", "--exclude-standard", "--", "src");
+  return [...new Set((tracked + added).split("\0").filter(Boolean))].filter((file) => existsSync(join(root, file)));
+}
+
+function before(root, base, file) {
+  try { return git(root, "show", `${base}:${file}`); } catch { return ""; }
+}
+
+export function checkChangedSurfaces(root, base = baseRevision(root)) {
+  if (!base) return [];
+  const warm = join(root, "src/ds/styles/warm.css");
+  const tokens = existsSync(warm) ? warmTokens(readFileSync(warm, "utf8")) : new Map();
+  const violations = [];
+  for (const file of changedFiles(root, base)) {
+    const isCss = file.endsWith(".css") && !TOKEN_FILES.has(file);
+    const isClient = /^src\/(?:components|hooks)\/.*\.tsx?$/.test(file) && !/\.test\.tsx?$/.test(file);
+    if (!isCss && !isClient) continue;
+    const find = (text) => (isCss ? rawTokenHexes(text, tokens) : trustedReplies(file, text));
+    const now = find(readFileSync(join(root, file), "utf8"));
+    if (!now.length) continue;
+    const old = find(before(root, base, file));
+    if (now.length <= old.length) continue;
+    const fresh = now.find((hit) => !old.includes(hit)) ?? now.at(-1);
+    violations.push(isCss
+      ? { rule: "no-new-raw-token-hex", file, message: `${file} hard-codes a Warm token: ${fresh}.` }
+      : { rule: "no-new-unchecked-reply", file, message: `${file} trusts a reply without checking its shape: ${fresh}. Type it as unknown and pass it through a reader that rejects a bad 200.` });
+  }
+  return violations;
+}
+
+export function checkIconPackages(root) {
+  const manifest = join(root, "package.json");
+  if (!existsSync(manifest)) return [];
+  const { dependencies = {}, devDependencies = {} } = JSON.parse(readFileSync(manifest, "utf8"));
+  return Object.keys({ ...dependencies, ...devDependencies }).filter((name) => ICON_PACKAGE.test(name)).map((name) => ({
+    rule: "no-icon-library",
+    file: "package.json",
+    message: `package.json adds ${name}. Draw Parent App icons in src/components/parent-icons.tsx.`,
+  }));
+}

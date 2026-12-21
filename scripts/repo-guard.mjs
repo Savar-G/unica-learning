@@ -11,6 +11,7 @@ import { checkMigrations } from "./migration-guard.mjs";
 import { checkPolicy, scanPolicy } from "./policy-guard.mjs";
 import { checkPlacementImports } from "./placement-imports.mjs";
 import { checkPrintedBookImports } from "./printed-book-guard.mjs";
+import { checkChangedSurfaces, checkCustomerCopy, checkIconPackages } from "./surface-guard.mjs";
 import { checkWorkbookType } from "./workbook-type-guard.mjs";
 
 export const DEFAULT_MAX_LINES = 600;
@@ -289,6 +290,7 @@ export function checkRepo(rootDir, baseline, { maxLines = DEFAULT_MAX_LINES } = 
   violations.push(...checkEngine(rootDir));
   violations.push(...checkWorkbookType(rootDir));
   violations.push(...checkComments(rootDir));
+  violations.push(...checkCustomerCopy(rootDir), ...checkChangedSurfaces(rootDir), ...checkIconPackages(rootDir));
   const sources = walkFiles(rootDir, "src");
   violations.push(...checkPlacementImports(rootDir, sources));
   violations.push(...checkPrintedBookImports(rootDir, [...sources, ...walkFiles(rootDir, "scripts")]));
