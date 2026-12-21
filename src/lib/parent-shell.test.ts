@@ -111,7 +111,7 @@ describe("the current tab", () => {
   const pre = tabLinks(omar);
   it.each([
     ["/account", "overview"], ["/account/scan", "scan_pages"], ["/account/notes/leah", "maya"], ["/account/notes/leah/call", "maya"],
-    ["/account/report/r1", "assessment"], ["/account/settings", "settings"], ["/account/plan", "plan"], ["/account/pin", "settings"], ["/account/password", "settings"], ["/account/referrals", "settings"], ["/account/learning/leah", "overview"],
+    ["/account/report/r1", "assessment"], ["/account/settings", "settings"], ["/account/plan", "plan"], ["/account/pin", "settings"], ["/account/password", "settings"], ["/account/referrals", "plan"], ["/account/learning/leah", "overview"],
     ["/account/workbooks/leah", "workbooks"],
   ] as const)("%s is %s", (path, tab) => {
     expect(activeTab(path, full)).toBe(tab);

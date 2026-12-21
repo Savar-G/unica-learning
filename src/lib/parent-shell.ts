@@ -121,8 +121,8 @@ export function activeTab(pathname: string, links: readonly TabLink[]): NavTab |
     : section === "workbooks" ? "workbooks"
     : section === "progress" ? "progress"
     : section === "scan" ? "scan_pages"
-    : section === "plan" ? "plan"
-    : section === "settings" || section === "pin" || section === "password" || section === "referrals" ? "settings"
+    : section === "plan" || section === "referrals" ? "plan"
+    : section === "settings" || section === "pin" || section === "password" ? "settings"
     : null;
   return tab && has(tab) ? tab : null;
 }
