@@ -38,7 +38,7 @@ export default async function Start({ searchParams }: PageProps<"/start">) {
       title: "Your child takes the test",
       text: phone ? "Later, on a laptop or tablet. We email you the link to open there." : "On this laptop or tablet, alone, in one sitting.",
     },
-    { title: "You get the report", text: "By email, within minutes. It shows your child's math level and the gaps to work on." },
+    { title: "You get the report", text: "We email a summary. Sign in to see your child's math level and the gaps to work on." },
   ];
   return (
     <SupportPage label="Free math assessment" title="Start the free assessment." wide>

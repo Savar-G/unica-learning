@@ -11,6 +11,8 @@ export const landingPaths = {
   home: "/", assessment: "/math-assessment", sample: "/sample-report", pricing: "/pricing", start: "/start",
 } as const;
 const publicPages = [
+  "/math-assessment/us",
+  "/resources/math-workbook-placement",
   "/math-gap-checker",
   "/resources/high-school-math-assessment",
   "/our-story",

@@ -1,5 +1,42 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { runInNewContext } from "node:vm";
+import { build } from "esbuild";
+import { Window } from "happy-dom";
+
+async function visitClient() {
+  const bundle = await build({
+    stdin: {
+      contents: `
+        export { setConsent } from "./src/lib/consent";
+        export { assessmentSourceHeader, captureAssessmentSource, readAssessmentSource } from "./src/lib/assessment-acquisition";
+      `,
+      resolveDir: process.cwd(),
+    },
+    format: "iife", globalName: "client", bundle: true, write: false,
+  });
+  return async (landing, choice) => {
+    const window = new Window({ url: "https://family.invalid" + landing + "?utm_source=chatgpt.com&name=private" });
+    try {
+      const client = runInNewContext(bundle.outputFiles[0].text + "\nclient", {
+        window, document: window.document, location: window.location, sessionStorage: window.sessionStorage,
+        URL, URLSearchParams, Event: window.Event,
+      });
+      const stop = client.captureAssessmentSource(landing);
+      client.setConsent(choice);
+      stop();
+      for (const path of ["/sample-report", "/start/test"]) {
+        window.history.replaceState({}, "", path);
+        client.captureAssessmentSource(path)();
+      }
+      const headers = new Headers({ ...client.assessmentSourceHeader(), cookie: window.document.cookie });
+      assert(!JSON.stringify([...headers]).includes("private"));
+      return client.readAssessmentSource(headers);
+    } finally {
+      await window.happyDOM.close();
+    }
+  };
+}
 
 export default async function checkAcquisition({ db, migration }) {
   const one = async (sql, args = []) => (await db.query(sql, args)).rows[0];
@@ -32,6 +69,7 @@ export default async function checkAcquisition({ db, migration }) {
     await db.query(migration("20261219174210_assessment_subscription_window.sql").replace(/^begin;|commit;\s*$/g, ""));
     await db.query(migration("20261219175223_assessment_receipt_claims.sql").replace(/^begin;|commit;\s*$/g, ""));
     await db.query(migration("20261219214500_assessment_family_pages.sql").replace(/^begin;|commit;\s*$/g, ""));
+    await db.query(migration("20261221005720_assessment_placement_pages.sql").replace(/^begin;|commit;\s*$/g, ""));
     const observe = (id, parent, event) => value("select observe_assessment_outcome($1,$2,$3) v", [id, parent, event]);
     for (const role of ["anon", "authenticated", "service_role"]) {
       assert.equal(await value("select has_table_privilege($1,'assessment_metrics.sources','select, insert, update') v", [role]), false);
@@ -41,11 +79,17 @@ export default async function checkAcquisition({ db, migration }) {
     }
     const start = async () => value(`insert into assessment_v2_attempts(access_token_hash,grade,seed,rules_version,rules,ladder_versions,resume_until)
       values($1,4,7,'probe','{}','[]',now()+interval '1 day') returning id v`, [randomUUID().replaceAll("-", "").repeat(2)]);
-    const capture = (id) => value("select capture_assessment_source($1,'chatgpt','tag','assessment') v", [id]);
+    const visit = await visitClient();
+    const workbook = "/resources/math-workbook-placement";
+    const us = "/math-assessment/us";
+    assert.equal(await visit(us, "denied"), null);
+    assert.equal(await visit(workbook, "denied"), null);
     const open = (id, parent, offer) => value("select open_assessment_report($1,$2,$3) v", [id, parent, offer]);
-    for (const method of ["report", "link", "existing"]) {
+    for (const [method, path, landing] of [["report", workbook, workbook], ["link", us, us], ["existing", "/math-assessment", "assessment"]]) {
       const id = await start(), parent = randomUUID(), claim = randomUUID(), email = parent + "@example.invalid";
-      assert.equal(await capture(id), true);
+      const source = await visit(path, "granted");
+      assert.equal(source.landing, landing);
+      assert.equal(await value("select capture_assessment_source($1,$2,$3,$4) v", [id, source.channel, source.evidence, source.landing]), true);
       assert.equal(await value("select capture_assessment_source($1,'unknown','none','start') v", [id]), false);
       await db.query("update assessment_v2_attempts set status='completed', completed_at=now(), result='{}' where id=$1", [id]);
       await db.query("insert into auth.users(id,email,email_confirmed_at) values($1,$2,now())", [parent, email]);
@@ -78,7 +122,7 @@ export default async function checkAcquisition({ db, migration }) {
       assert.equal(await observe(id, randomUUID(), "join"), false);
       assert.equal(await observe(id, parent, "join"), !offer);
       assert.deepEqual(await one("select * from assessment_acquisition_summary() where claim_method=$1", [method]), {
-        channel: "chatgpt", evidence: "tag", landing: "assessment", claim_method: method, market: offer ? "CA" : "US",
+        channel: "chatgpt", evidence: "tag", landing, claim_method: method, market: offer ? "CA" : "US",
         attempts: "1", completions: "1", saves: "1", opens: "1", offers: offer ? "1" : "0", joins: offer ? "0" : "1", subscriptions: "0",
       });
       if (method === "report") {
@@ -139,7 +183,7 @@ export default async function checkAcquisition({ db, migration }) {
         assert.equal(await save(parent, "sub_previous", 7999), false);
         assert.equal(await save(parent, "sub_current", 7999), true);
         assert.equal(await save(parent, "sub_current", 7999), false);
-        assert.deepEqual(await income(), { channel: "chatgpt", evidence: "tag", landing: "assessment", paying_families: "1", first_payments: "1", net_cents: "9999" });
+        assert.deepEqual(await income(), { channel: "chatgpt", evidence: "tag", landing: workbook, paying_families: "1", first_payments: "1", net_cents: "9999" });
         assert.equal(await one("select * from assessment_revenue_summary(true)"), undefined);
         await db.query("update assessment_metrics.receipts set paid_at=date_trunc('month',now(),'America/Vancouver')-interval '1 second' where invoice='in_1'");
         const previous = await one("select * from assessment_revenue_summary(true)");

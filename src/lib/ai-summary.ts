@@ -78,8 +78,9 @@ ${familyTerms}
 ## Pages
 - [Math program pricing](${url("/pricing")}): monthly prices, sibling discount, free first month, payment timing and cancellation
 - [How the free assessment works](${url("/math-assessment")}): what it checks, how to start and what the report includes
+- [Free math assessment for US families](${url("/math-assessment/us")}): use the free report for school or homeschool. Workbook delivery is limited to Canada.
 - [Home](${url("/")}): what ${BRAND} is, how it works, pricing and FAQ
-- [Free math assessment](${url("/start")}): start with your child's first name and school grade
+- [Free math assessment](${url("/start")}): ${assessmentSteps.start}
 - [Our story](${url("/our-story")}): why we built ${BRAND}
 - [How we compare](${url("/compare")}): ${BRAND} side by side with private tutors, learning centres and online learning platforms
 - [What's included](${url("/whats-included")}): everything a child gets, in the order it happens: the free assessment, the workbook, the AI Teaching Assistant, page scanning, the parent dashboard and the next workbook

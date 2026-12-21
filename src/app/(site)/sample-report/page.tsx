@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { ASSESSMENT_ELIGIBILITY } from "@/lib/site";
 import { ReportCard } from "@/components/report";
 import { StartLink, StartNote } from "@/components/start-link";
@@ -35,7 +36,7 @@ export default function SampleReportPage() {
         <div>
           <p className="eyebrow">Sample report</p>
           <p>
-            {name} is a fictional Grade 3 student. Your report uses your own child&apos;s answers. {ASSESSMENT_ELIGIBILITY}
+            {name} is a fictional Grade 3 student. Your report uses your own child&apos;s answers. <Link href="/resources/math-workbook-placement">See how to choose a workbook from these results.</Link> {ASSESSMENT_ELIGIBILITY}
           </p>
         </div>
         <div>

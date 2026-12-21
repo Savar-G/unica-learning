@@ -9,6 +9,8 @@ export const metadata = pageMetadata({ path: `${ADMIN_PATH}/acquisition`, title:
 
 async function assessmentCounts(demo: boolean) {
   if (demo) return [
+    { channel: "chatgpt", evidence: "tag", landing: "/math-assessment/us", claim_method: "link", market: "US", attempts: 1, completions: 1, saves: 1, opens: 1, offers: 0, joins: 1, subscriptions: 0 },
+    { channel: "chatgpt", evidence: "tag", landing: "/resources/math-workbook-placement", claim_method: "report", market: "CA", attempts: 1, completions: 1, saves: 1, opens: 1, offers: 1, joins: 0, subscriptions: 1 },
     { channel: "chatgpt", evidence: "tag", landing: "/resources/kumon-alternatives", claim_method: "report", market: "CA", attempts: 16, completions: 13, saves: 11, opens: 10, offers: 8, joins: 1, subscriptions: 5 },
     { channel: "google", evidence: "referrer", landing: "/resources/kumon-cost-bc", claim_method: "existing", market: "CA", attempts: 9, completions: 7, saves: 6, opens: 6, offers: 5, joins: 0, subscriptions: 3 },
     { channel: "perplexity", evidence: "referrer", landing: "sample", claim_method: "link", market: "US", attempts: 1, completions: 1, saves: 1, opens: 1, offers: 0, joins: 1, subscriptions: 0 },
@@ -24,6 +26,7 @@ async function assessmentCounts(demo: boolean) {
 
 async function revenueCounts(demo: boolean, lastMonth: boolean) {
   if (demo) return [
+    { channel: "chatgpt", evidence: "tag", landing: "/resources/math-workbook-placement", paying_families: 1, first_payments: 1, net_cents: lastMonth ? 7999 : 9999 },
     { channel: "chatgpt", evidence: "tag", landing: "/resources/kumon-alternatives", paying_families: lastMonth ? 2 : 3, first_payments: lastMonth ? 1 : 2, net_cents: lastMonth ? 15998 : 29996 },
     { channel: "google", evidence: "referrer", landing: "/resources/kumon-cost-bc", paying_families: 1, first_payments: 1, net_cents: 7999 },
   ];
