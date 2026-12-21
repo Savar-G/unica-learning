@@ -320,11 +320,13 @@ async function addFindings(
     const saved = await profiles.save({ ...built, profile }, stored);
     return saved === "changed" || "refused" in saved ? null : { built: true, revision: saved.revision, profile, findings: { outcome: "kept" } };
   };
+  let compared = false;
   try {
     return await withTimeLimit(aiMs, async (signal): Promise<WithFindings> => {
       const facts = await readChildProfileAiFacts(questions, built.profile, read);
       signal.throwIfAborted();
       const askedOf = createHash("sha256").update(JSON.stringify(facts)).digest("hex");
+      compared = true;
       if (earlier?.model === ai.model && earlier.askedOf === askedOf) return await keepEarlier() ?? factsOnly({ outcome: "late", dropped: [] });
       const { findings, dropped } = await writeChildProfileFindings(ai, facts, signal);
       const profile: ChildLearnerProfile = { ...built.profile, ai: { model: ai.model, findings, askedOf } };
@@ -333,7 +335,9 @@ async function addFindings(
       return { built: true, revision: saved.revision, profile, findings: findings.length ? { outcome: "stored", kept: findings.length, dropped } : { outcome: "none", dropped } };
     });
   } catch (e) {
-    if (!(e instanceof SpendRefused)) return factsOnly({ outcome: "failed", problem: problemOf(e) });
-    return await keepEarlier() ?? factsOnly({ outcome: "failed", problem: problemOf(e) });
+    const failed: FindingsOutcome = { outcome: "failed", problem: problemOf(e) };
+    if (e instanceof SpendRefused) return await keepEarlier() ?? factsOnly(failed);
+    const kept = compared || !earlier ? null : await keepEarlier().catch(() => null);
+    return kept ? { ...kept, findings: failed } : factsOnly(failed);
   }
 }

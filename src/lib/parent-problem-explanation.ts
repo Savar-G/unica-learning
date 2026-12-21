@@ -71,7 +71,7 @@ export function explanationInput(context: ExplanationContext): { correctAnswer: 
 }
 class Refusal extends Error { constructor(readonly status: "refused" | "cap" | "unavailable") { super(status); } }
 export async function explainParentProblem(store: ExplanationStore, ref: ExplanationRef, token: string, makeClient: ExplanationClientFactory,
-  options: { signal?: AbortSignal; timeoutMs?: number; active?: () => Promise<boolean> } = {}): Promise<ExplanationResult> {
+  options: { signal?: AbortSignal; timeoutMs?: number; settleMs?: number; active?: () => Promise<boolean> } = {}): Promise<ExplanationResult> {
   const work: { context: ExplanationContext | null; dispatch: string | null; transport: ExplanationTransport | null } = { context: null, dispatch: null, transport: null };
   const active = async (signal: AbortSignal) => { if (signal.aborted || options.signal?.aborted) throw new Refusal("refused");
     if (options.active && !await options.active()) throw new Refusal("refused");
@@ -114,7 +114,7 @@ export async function explainParentProblem(store: ExplanationStore, ref: Explana
   } catch (error) { return { status: error instanceof Refusal ? error.status : "retry" }; }
   finally {
     const { dispatch } = work;
-    if (dispatch) { const settle = () => store.settle(dispatch, work.transport?.costMicros() ?? null); await settle().catch(settle).catch(() => {}); }
+    if (dispatch) { const settle = () => store.settle(dispatch, work.transport?.costMicros() ?? null); await withTimeLimit(options.settleMs ?? 3_000, () => settle().catch(settle)).catch(() => {}); }
     if (work.context) { try { await store.release(ref, work.context.context, token); } catch { } }
   }
 }
