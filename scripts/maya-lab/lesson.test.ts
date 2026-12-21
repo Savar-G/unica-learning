@@ -296,7 +296,7 @@ it("treats a visible count as an observation and keeps the learner in control", 
   room.receive({ kind: "move", revision: 0, action: { kind: "trade" } });
   room.heard("I'm confused.");
   room.heard("I see twelve ones.");
-  expect(room.state).toMatchObject({ slow: false, focus: "none", solved: false, attempts: [] });
+  expect(room.state).toMatchObject({ slow: false, focus: "remove", solved: false, attempts: [] });
   expect(voice.think.mock.calls.at(-1)?.[0]).toContain("visible count matches");
   room.heard("You lost me.");
   room.heard("I see 24 ones.");
@@ -384,3 +384,59 @@ it.each(["reset", "tile", "trade", "answer"] as const)(
     expect(room.state.spoken).toBe(24);
   },
 );
+
+it("keeps confusion across an overlapping trade, builds on a count, and distinguishes taking from keeping", () => {
+  const { room, voice, tick } = roomFixture();
+  room.speech(true);
+  room.preview(". Oh wa-");
+  room.receive({ kind: "move", revision: 0, action: { kind: "trade" } });
+  room.preview(". Oh wa- you lost me");
+  room.heard(". Oh wa- you lost me");
+  room.speech(false);
+  expect(room.state.slow).toBe(true);
+  tick(1500);
+  expect(voice.reply).not.toHaveBeenCalled();
+  room.heard("Minus them, I don't know");
+  expect(JSON.parse(context(room.state)).visibleCue).toContain("28");
+  room.speech(true);
+  room.preview("I still see twelve. It's the same as before. What do you mean");
+  expect(voice.think.mock.calls.at(-1)?.[0]).toContain("12");
+  room.heard("I still see twelve. It's the same as before. What do you mean");
+  room.speech(false);
+  expect(JSON.parse(context(room.state)).visibleCue).toContain("28");
+  room.speech(true);
+  room.preview("We could take away four");
+  expect(voice.think.mock.calls.at(-1)?.[0]).toContain("4");
+  room.heard("We could take away four");
+  room.speech(false);
+  expect(JSON.parse(context(room.state)).visibleCue).toContain("12 − 8");
+  expect(room.state).toMatchObject({ ones: [], attempts: [], solved: false });
+  expect(room.state.spoken).toBeUndefined();
+  room.heard("Four are left");
+  expect(room.state.focus).toBe("tens");
+});
+it("uses the current subtrahend and does not treat a contradiction as a verified count", () => {
+  const s = createLesson("subtract-83-46");
+  const room = new LessonRoom(s.problem, () => {});
+  room.receive({ kind: "move", revision: 0, action: { kind: "trade" } });
+  room.heard("I'm stuck");
+  room.heard("I see thirteen, no, maybe fourteen");
+  expect(room.state.slow).toBe(true);
+  room.heard("We can take away seven");
+  expect(JSON.parse(context(room.state)).visibleCue).toContain("13 − 6");
+  expect(room.state.spoken).toBeUndefined();
+});
+
+it("uses the crossed-out amounts and prompts a recount instead of repeating a completed move", () => {
+  let work = move(first, { kind: "trade" });
+  for (const place of ["ones", "tens"] as const) {
+    for (let index = 0; index < (place === "tens" ? 2 : 8); index++) work = move(work, { kind: "tile", place, index });
+  }
+  const cue = (s: Lesson) => JSON.parse(context(s)).visibleCue;
+  expect(cue(work)).toContain("2 tens");
+  expect(cue(work)).toContain("8 ones");
+  expect(cue(work)).not.toContain("24");
+  expect(cue(check(work, 23))).toContain("remain");
+  expect(cue(check(work, 23))).not.toContain("Cross out");
+  expect(cue(move(work, { kind: "quiet" }))).toBe("");
+});

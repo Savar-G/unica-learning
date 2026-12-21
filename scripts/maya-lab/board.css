@@ -309,6 +309,16 @@
   }
   #board {
     padding: 14px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  #board:has(#guidance:not(.plain, .success)) #instruction {
+    display: none;
+  }
+  #guidance:not(.plain, .success) {
+    grid-row: 3;
+    margin: 8px 0 12px;
+    min-height: 48px;
   }
   #board .tile,
   #board #tens .tile {

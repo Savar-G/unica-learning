@@ -3,7 +3,7 @@ import { baseURL } from "./endpoint";
 import type { AiClient } from "@/lib/ai-client";
 
 export type Keys = { apiKey: string; apiSecret: string };
-type Model = "openai/gpt-6-luna" | "openai/gpt-6.3-astra";
+type Model = "openai/gpt-6-luna" | "openai/gpt-6.3-astra" | "openai/gpt-6.2-sol";
 export function typedSchema(schema: unknown): unknown {
   if (Array.isArray(schema)) return schema.map(typedSchema);
   if (!schema || typeof schema !== "object") return schema;
@@ -45,7 +45,7 @@ export async function completions(
       messages,
       stream: true,
       reasoning_effort: "low",
-      max_completion_tokens: 1800,
+      max_completion_tokens: model === "openai/gpt-6.2-sol" ? 320 : 1800,
       ...(format ? { response_format: { type: "json_schema", json_schema: { ...format, strict: true } } } : {}),
     }),
   });

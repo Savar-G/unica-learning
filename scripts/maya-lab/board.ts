@@ -116,7 +116,10 @@ export function setupBoard(
     const col = get(place);
     const count = counts(state)[place];
     const removed = state[place];
-    col.classList.toggle("highlight", state.focus === place);
+    col.classList.toggle(
+      "highlight",
+      state.focus === place || (place === "ones" && (state.focus === "remove" || state.focus === "remaining")),
+    );
     col.querySelector("span")!.textContent = removed.length ? removed.length + " crossed out" : count.toString();
     const tiles = col.querySelector(".tiles")!;
     tiles.replaceChildren();

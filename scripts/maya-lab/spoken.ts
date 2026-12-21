@@ -21,7 +21,7 @@ export function interpret(s: Lesson, transcript: string) {
     .replace(/([a-z])[-‐‑]([a-z])/g, "$1 $2")
     .replace(/[,…]/g, " ")
     .trim()
-    .replace(/[.!]+$/, "")
+    .replace(/^[.!]+|[.!]+$/g, "")
     .trim()
     .replace(/\s+/g, " ")
     .replace(/^(?:(?:oh+|uh+|um+|ah+|hmm+|well|okay|so|actually)[.!]* )+/, "");
@@ -35,6 +35,32 @@ export function interpret(s: Lesson, transcript: string) {
     return "next";
   if (offered && /^(?:no|nope|no thanks|i (?:don't|do not) want to(?: explain)?)$/.test(text)) return "declined";
   if (s.solved) return;
+  if (!s.add && s.traded && s.ones.length < s.right % 10) {
+    const visible = counts(s).ones - s.ones.length;
+    const observation =
+      /^(?:i (?:still )?(?:see|count)|there are(?: still)?) ([a-z]+|\d{1,2})(?: ones?)?(?:[.!] (?:it's the same(?: as before)?|what do you mean|nothing changed)[.? ]*)*$/.exec(
+        text,
+      );
+    if (observation) {
+      const seen = number(observation[1]);
+      if (seen !== undefined) return seen === visible ? "counted" : "recount";
+    }
+    const removal =
+      /^(?:(?:we|i|you) (?:could|would|should|can|need to|have to) )?(?:take away|subtract|remove|cross out|minus) (.+?)(?: ones?)?$/.exec(
+        text,
+      );
+    if (removal) {
+      const n = number(removal[1]);
+      if (n === s.right % 10 || n === (s.right % 10) - s.ones.length) return "remove amount";
+      if (n === answer(s) % 10) return "removing remainder";
+      if (n !== undefined) return "check removal";
+    }
+    const left =
+      /^(?:there (?:are|would be) |we have )?(.+?)(?: ones?)? (?:are |would be )?(?:left|remaining|stay)$/.exec(text);
+    if (left && number(left[1]) === answer(s) % 10) return "ones left";
+    if (s.focus === "remove" && number(text) === s.right % 10) return "remove amount";
+    if (s.focus === "remaining" && number(text) === answer(s) % 10) return "ones left";
+  }
   if (
     /\b(?:i (?:still )?(?:don't|do not) (?:know|understand|get it)|i(?:'m| am) (?:really |so |still )?(?:stuck|lost|confused)|you (?:just )?lost me|slow down|show me how|you tell me)\b/.test(
       text,
@@ -59,4 +85,63 @@ export function interpret(s: Lesson, transcript: string) {
   const regrouped = counts({ ...s, traded: true });
   if ([regrouped.ones, regrouped.tens, result % 10, Math.floor(result / 10)].includes(value)) return "intermediate";
   return diagnose(s, value);
+}
+
+export function subtractionStep(s: Lesson, intent: ReturnType<typeof interpret>) {
+  if (s.solved || s.add || !s.traded || s.ones.length >= s.right % 10) return;
+  const total = counts(s).ones;
+  const remove = s.right % 10;
+  const remain = total - remove;
+  const facts =
+    "The trade made " +
+    total +
+    " ones. The " +
+    remove +
+    " in " +
+    s.right +
+    " is the number to remove in total. " +
+    s.ones.length +
+    " already crossed out. ";
+  if (intent === "ones left")
+    return {
+      focus: "tens",
+      advice:
+        "They found the " +
+        remain +
+        " ones left mentally. Keep that result. Ask about the tens after the trade. Do not make them redo the ones.",
+    } as const;
+  if (intent === "removing remainder")
+    return {
+      focus: "remaining",
+      advice:
+        facts +
+        "They proposed removing " +
+        remain +
+        ". Explain directly that " +
+        remain +
+        " is what stays after removing " +
+        remove +
+        ". Connect the amount removed to the ones digit. No clarification question. Then pause.",
+    } as const;
+  if (intent === "remove amount" || (intent === "stuck" && (s.focus === "remove" || s.focus === "remaining")))
+    return {
+      focus: "remaining",
+      advice:
+        facts +
+        "Show the single subtraction " +
+        total +
+        " minus " +
+        remove +
+        " and ask only what stays. Let them work mentally or use blocks.",
+    } as const;
+  if (intent === "counted" || intent === "check removal" || (intent === "stuck" && s.slow))
+    return {
+      focus: "remove",
+      advice:
+        facts +
+        (intent === "counted" ? "The visible count matches. The trade only regrouped the blocks. " : "") +
+        "Skip recounting. Direct attention to the ones digit of " +
+        s.right +
+        " and ask only how many ones come off.",
+    } as const;
 }

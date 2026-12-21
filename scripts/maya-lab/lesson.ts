@@ -1,7 +1,7 @@
 import type { Problem } from "./shared";
 
 export type Place = "tens" | "ones";
-export type Focus = Place | "trade" | "example" | "none";
+export type Focus = Place | "trade" | "example" | "none" | "remove" | "remaining";
 export type Lesson = {
   problem: Problem;
   revision: number;
@@ -117,7 +117,17 @@ export function resumeLesson(problem: Problem, input: unknown): Lesson | null {
     s[place] = marks;
   }
   const focus = p.focus;
-  if (focus !== "ones" && focus !== "tens" && focus !== "trade" && focus !== "example" && focus !== "none") return null;
+  if (
+    focus !== "ones" &&
+    focus !== "tens" &&
+    focus !== "trade" &&
+    focus !== "example" &&
+    focus !== "none" &&
+    focus !== "remove" &&
+    focus !== "remaining"
+  )
+    return null;
+  if ((focus === "remove" || focus === "remaining") && (s.add || !s.traded)) return null;
   s.focus = focus;
   s.slow = p.slow;
   const result = answer(s);
@@ -257,12 +267,30 @@ export function move(s: Lesson, action: Move): Lesson {
 
 export function cue(s: Lesson) {
   if (s.solved) return s.message;
+  if (s.quiet || s.spoken !== undefined) return "";
   if (s.slow) {
     if (s.focus === "tens")
       return s.tens.length ? "How many tens are still standing?" : "How many tens do you see now?";
     return s.ones.length ? "How many ones are still showing?" : "How many ones do you see now?";
   }
   const values = counts(s);
+  if (!s.add && (s.ones.length || s.tens.length)) {
+    const onesDone = s.ones.length === s.right % 10;
+    const tensDone = s.tens.length === tens(s.right);
+    if (s.focus === "ones" && onesDone) return "How many ones remain uncrossed?";
+    if (s.focus === "tens" && tensDone) return "How many tens remain uncrossed?";
+    if (s.focus === "none") {
+      const marked = [
+        s.tens.length && s.tens.length + (s.tens.length === 1 ? " ten" : " tens"),
+        s.ones.length && s.ones.length + (s.ones.length === 1 ? " one" : " ones"),
+      ]
+        .filter(Boolean)
+        .join(" and ");
+      return "You crossed out " + marked + "." + (onesDone && tensDone ? " How many remain?" : "");
+    }
+  }
+  if (s.focus === "remove") return "In " + s.right + ", which digit shows how many ones to take away?";
+  if (s.focus === "remaining") return values.ones + " − " + (s.right % 10) + " = ?  How many ones stay?";
   if (s.focus === "example")
     return s.add
       ? "Try 8 + 5. Slide 2 ones across to make 10. How many ones are left over?"
@@ -275,7 +303,7 @@ export function cue(s: Lesson) {
       : s.ones.length > s.right % 10
         ? "Check how many ones you crossed out."
         : s.traded
-          ? "Cross out " + (s.right % 10) + " ones in all. Count what remains."
+          ? "Cross out " + (s.right % 10) + " ones in all."
           : "Start with " + (s.left % 10) + " ones. Can you take away " + (s.right % 10) + " without a trade?";
   if (s.focus === "tens")
     return s.add
@@ -297,6 +325,8 @@ export function context(s: Lesson) {
     privateSteps: {
       regroupedOnes: regrouped.ones,
       regroupedTens: regrouped.tens,
+      onesToRemove: s.add ? undefined : s.right % 10,
+      visibleOnes: counts(s).ones - s.ones.length,
       remainingOnes: answer(s) % 10,
       remainingTens: tens(answer(s)),
     },

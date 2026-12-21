@@ -4,6 +4,21 @@ type Speaker = "mic" | "maya";
 
 export class LessonPlayout {
   private lastSoundEnd = -Infinity;
+  private lead = 0.055;
+
+  schedule(samples: Int16Array, rate: number, arrived: number, next: number) {
+    const late = arrived - next;
+    const continuous = next > 0 && next - this.lastSoundEnd < 0.012 && late < 0.35;
+    const start = late <= -0.003 ? next : arrived + (continuous ? 0.008 : this.lead);
+    const pcm = this.prepare(samples, rate, start);
+    if (!pcm.length) return;
+    const gapMs =
+      continuous && late > 0 && pcm.subarray(0, Math.ceil(rate * 0.012)).some((sample) => Math.abs(sample) > 110)
+        ? Math.round(late * 1000)
+        : 0;
+    if (gapMs) this.lead = Math.min(0.1, this.lead + 0.015);
+    return { pcm, start, gapMs };
+  }
 
   prepare(samples: Int16Array, rate: number, scheduled: number) {
     const preserve = Math.max(0, Math.round((this.lastSoundEnd + 0.15 - scheduled) * rate));
@@ -46,6 +61,12 @@ export class LessonTiming {
   private maya: Span[] = [];
   private marks: Mark[] = [];
   private requests: number[] = [];
+  private underruns = 0;
+
+  underrun(at: number, ms: number) {
+    this.underruns++;
+    this.mark(at, "Playback ran dry between voiced packets · " + ms + " ms late");
+  }
 
   mark(at: number, label: string) {
     this.marks.push({ at, label });
@@ -82,7 +103,14 @@ export class LessonTiming {
     const mic = this.mic.filter((s) => s.voiced >= 60);
     const maya = this.maya.filter((s) => s.voiced >= 60 && s.start < until);
     let overlaps = 0;
-    for (const s of maya) {
+    for (const [i, s] of maya.entries()) {
+      const previous = maya[i - 1];
+      if (previous && s.start - previous.end >= 1200 && !mic.some((m) => m.start < s.start && m.end > previous.end)) {
+        marks.push({
+          at: previous.end,
+          label: Math.round(s.start - previous.end) + " ms between Maya phrases without detected learner speech",
+        });
+      }
       marks.push({
         at: s.start,
         label:
@@ -93,6 +121,7 @@ export class LessonTiming {
           " ms from packet to playback",
       });
     }
+    if (maya.some((s) => s.end > until)) marks.push({ at: until, label: "Call ended with Maya speech still queued" });
     for (const [i, turn] of mic.entries()) {
       const end = turn.end;
       const next = mic[i + 1]?.start ?? until;
@@ -117,6 +146,6 @@ export class LessonTiming {
       marks.push({ at: end, label });
     }
     const lines = marks.sort((a, b) => a.at - b.at).map((m) => (m.at / 1000).toFixed(2) + "s  " + m.label);
-    return { gaps, arrival, playback, overlaps, requests: this.requests.slice(), lines };
+    return { gaps, arrival, playback, overlaps, underruns: this.underruns, requests: this.requests.slice(), lines };
   }
 }

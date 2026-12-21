@@ -79,3 +79,40 @@ it("identifies audio already queued when the learner stopped speaking", () => {
   expect(result.playback).toEqual([]);
   expect(result.lines.join(" ")).toContain("already queued");
 });
+
+it("keeps adjacent voice frames continuous across jitter and reports a real playback underrun", () => {
+  const p = new LessonPlayout();
+  let next = 0;
+  const starts: number[] = [];
+  for (const arrival of [0, 0.12, 0.235, 0.3, 0.432]) {
+    const frame = p.schedule(tone(100), 24000, arrival, next)!;
+    starts.push(frame.start);
+    expect(frame.pcm).toEqual(tone(100));
+    expect(frame.gapMs).toBe(0);
+    next = frame.start + 0.1;
+  }
+  for (let i = 1; i < starts.length; i++) expect(starts[i] - starts[i - 1]).toBeCloseTo(0.1);
+  const delayed = p.schedule(tone(100), 24000, next + 0.048, next)!;
+  expect(delayed.gapMs).toBe(48);
+  expect(delayed.start).toBeGreaterThanOrEqual(next + 0.048);
+});
+it("doesn't classify a transmitted pause or a new utterance as a mid-word drop", () => {
+  const p = new LessonPlayout();
+  const a = p.schedule(tone(100), 24000, 0, 0)!;
+  p.schedule(new Int16Array(12000), 24000, 0.1, a.start + 0.1);
+  expect(p.schedule(tone(100), 24000, 0.6, a.start + 0.25)!.gapMs).toBe(0);
+});
+
+it("shows long gaps in Maya's speech even when she started with a quick acknowledgement", () => {
+  const t = new LessonTiming();
+  t.audio("mic", tone(200), 24000, 0);
+  t.audio("maya", tone(250), 24000, 700);
+  t.audio("maya", tone(300), 24000, 3540);
+  t.audio("mic", tone(300), 24000, 4100);
+  t.audio("maya", tone(300), 24000, 5800);
+  t.underrun(5990, 76);
+  const report = t.report(6200);
+  expect(report.gaps).toEqual([500, 1400]);
+  expect(report.underruns).toBe(1);
+  expect(report.lines.filter((l) => l.includes("between Maya phrases"))).toEqual([expect.stringContaining("2590 ms")]);
+});

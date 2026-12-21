@@ -241,11 +241,24 @@ it("rejects other origins, overlapping calls and missing credit confirmation bef
   }
 });
 
-it("routes actual board events and Sol function calls through GPT-Live without changing student work", async () => {
+it("answers routine GPT-Live delegations immediately and reserves LiveKit Sol for unfamiliar strategies", async () => {
   const { LessonRoom } = await import("./lesson-room");
-  const hub = new WebSocketServer({ host: "127.0.0.1", port: 0 });
-  await once(hub, "listening");
-  const addr = hub.address();
+  const models: string[] = [];
+  const gateway = createServer(async (req, res) => {
+    let body = "";
+    for await (const chunk of req) body += chunk;
+    models.push(JSON.parse(body).model);
+    res.writeHead(200, { "Content-Type": "text/event-stream" });
+    const content = JSON.stringify({
+      focus: "ones",
+      advice: "Explore how their alternative method treats the extra two.",
+    });
+    res.end("data: " + JSON.stringify({ choices: [{ delta: { content } }] }) + "\n\ndata: [DONE]\n\n");
+  });
+  const hub = new WebSocketServer({ server: gateway });
+  gateway.listen(0, "127.0.0.1");
+  await once(gateway, "listening");
+  const addr = gateway.address();
   if (typeof addr === "string" || !addr) throw Error("No address");
   endpoint.baseURL = "http://127.0.0.1:" + addr.port + "/v1";
   const received: Record<string, unknown>[] = [];
@@ -288,7 +301,7 @@ it("routes actual board events and Sol function calls through GPT-Live without c
       session: {
         model: "openai/gpt-live-1.1",
         instructions: expect.stringMatching(/never open.*['’]kay.*okay/i),
-        delegation: { responses: { model: "gpt-6.2-sol", tools: [{ name: "shared_board" }] } },
+        delegation: { type: "client" },
       },
     });
     expect(received[0]).toMatchObject({
@@ -303,34 +316,29 @@ it("routes actual board events and Sol function calls through GPT-Live without c
     await vi.waitFor(() => expect(invitations()).toHaveLength(1));
     expect(room.state.hints).toBe(0);
     room.receive({ kind: "move", revision: 0, action: { kind: "trade" } });
-    const send = (event: unknown) => ws.send(JSON.stringify({ type: "response.event", delegation_id: "d1", event }));
-    send({ type: "response.created", response: { id: "resp" } });
-    send({
-      type: "response.output_item.done",
-      item: {
-        type: "function_call",
-        call_id: "c1",
-        name: "shared_board",
-        arguments: JSON.stringify({ action: "ones", revision: 1, answer: 0 }),
-      },
-    });
-    send({ type: "response.completed", response: { id: "resp" } });
-    await vi.waitFor(() =>
-      expect(received).toContainEqual(
-        expect.objectContaining({
-          type: "response.item.create",
-          item: expect.objectContaining({ call_id: "c1", output: expect.stringContaining('"focus":"ones"') }),
-        }),
-      ),
-    );
-    expect(room.state).toMatchObject({ traded: true, ones: [], focus: "ones" });
-    expect(notices).toContain("timing Sol requested a board tool");
+    const delegate = async (id: string) => {
+      ws.send(JSON.stringify({ type: "session.delegation.created", delegation: { id, target: "client" } }));
+      await vi.waitFor(() =>
+        expect(received.some((e) => e.type === "session.commentary.append" && e.delegation_id === id)).toBe(true),
+      );
+      return received.find((e) => e.delegation_id === id)?.content;
+    };
     const say = async (delta: string) => {
       ws.send(JSON.stringify({ type: "session.input_transcript.delta", delta }));
       await vi.waitFor(() => expect(notices).toContain("hearing " + delta));
       for (let i = 0; i < 41; i++) push(new Int16Array(480));
       expect(notices).toContain("you " + delta);
     };
+    await say("I still see twelve. It's the same as before. What do you mean");
+    expect(await delegate("count")).toContain("28");
+    await say("We could take away four");
+    expect(await delegate("removal")).toContain("4");
+    expect(models).toEqual([]);
+    expect(notices).not.toContain("reasoning ");
+    await say("Could I subtract thirty and give two back instead?");
+    expect(await delegate("alternative")).toContain("alternative method");
+    expect(models).toEqual(["openai/gpt-6.2-sol"]);
+    expect(room.state).toMatchObject({ traded: true, ones: [], focus: "ones" });
     await say("Oh, the answer is twenty-four.");
     expect(room.state).toMatchObject({ spoken: 24, solved: false });
     await say("No");
@@ -343,12 +351,13 @@ it("routes actual board events and Sol function calls through GPT-Live without c
     for (let i = 0; i < 41; i++) push(new Int16Array(480));
     expect(notices).toContain("you Twenty-six");
     expect(room.state.spoken).toBeUndefined();
-    expect(invitations()).toHaveLength(1);
+    expect(invitations()).toHaveLength(4);
     expect(failures).toEqual([]);
   } finally {
     controller.abort();
     for (const ws of hub.clients) ws.terminate();
     hub.close();
+    gateway.close();
   }
 });
 
@@ -390,5 +399,44 @@ it("continues validated work only at readiness and rejects invalid block positio
     expect((await request([13])).type).toBe("error");
   } finally {
     server.close();
+  }
+});
+
+it("drops interrupted advice and uses a short fallback when Sol stalls", async () => {
+  const { advise } = await import("./adviser");
+  const { LessonRoom } = await import("./lesson-room");
+  const room = new LessonRoom("subtract-52-28", () => {});
+  const notices: string[] = [];
+  const lifetime = new AbortController();
+  const call = {
+    signal: lifetime.signal,
+    send: (type: string, text?: string) => notices.push(type + " " + text),
+    audio: () => {},
+    fail: () => {},
+  };
+  const keys = { apiKey: "test", apiSecret: "fixture-secret" };
+  const gateway = createServer((_req, _res) => {});
+  gateway.listen(0, "127.0.0.1");
+  await once(gateway, "listening");
+  const addr = gateway.address();
+  if (!addr || typeof addr === "string") throw Error("No address");
+  endpoint.baseURL = "http://127.0.0.1:" + addr.port + "/v1";
+  try {
+    const request = once(gateway, "request");
+    const pending = advise(keys, room, call, "old", "Could I round up to thirty instead?");
+    await request;
+    room.speech(true);
+    expect(await pending).toBeUndefined();
+    room.speech(false);
+    const fallback = await advise(keys, room, call, "slow", "What if we use a number line instead?");
+    expect(fallback).toContain("one step");
+    expect(notices).toContain("timing Sol time limit reached");
+    expect(room.state.revision).toBe(0);
+    room.receive({ kind: "availability", enabled: false });
+    expect(await advise(keys, room, call, "muted", "take away four")).toBeUndefined();
+  } finally {
+    lifetime.abort();
+    gateway.closeAllConnections();
+    gateway.close();
   }
 });

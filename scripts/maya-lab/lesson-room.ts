@@ -11,7 +11,7 @@ import {
   type Lesson,
   type Move,
 } from "./lesson";
-import { interpret } from "./spoken";
+import { interpret, subtractionStep } from "./spoken";
 import type { Problem } from "./shared";
 
 type Voice = { think(message: string): void; reply(instructions: string): void };
@@ -43,8 +43,20 @@ export class LessonRoom {
   private dirty = false;
   private speaking = false;
   private speechRevision?: number;
-  private slowingDown = false;
+  private previewAdvice = "";
+  private tradeDuringSpeech = false;
   private pending = new Set<string>();
+  private advice = new AbortController();
+  get adviceSignal() {
+    return this.advice.signal;
+  }
+  get canCoach() {
+    return this.available && !this.state.quiet;
+  }
+  private invalidateAdvice() {
+    this.advice.abort();
+    this.advice = new AbortController();
+  }
   constructor(
     problem: Problem,
     private show: (s: Lesson) => void,
@@ -67,6 +79,7 @@ export class LessonRoom {
       this.opening = "done";
   }
   private publish(next: Lesson) {
+    this.invalidateAdvice();
     this.state = next;
     this.show(next);
     this.dirty = true;
@@ -80,6 +93,7 @@ export class LessonRoom {
   }
   receive(event: BoardMessage) {
     this.touch();
+    this.invalidateAdvice();
     if (event.kind === "availability") {
       this.available = event.enabled;
       if (!event.enabled && this.opening === "greeted") this.opening = "done";
@@ -100,6 +114,14 @@ export class LessonRoom {
       this.show(previous);
       return;
     }
+    if (
+      this.speaking &&
+      previous.spoken === undefined &&
+      this.speechRevision === previous.revision &&
+      action.kind === "trade" &&
+      next.traded
+    )
+      this.tradeDuringSpeech = true;
     this.prompted = false;
     this.publish(next);
     this.debounce = this.now() + 300;
@@ -109,7 +131,7 @@ export class LessonRoom {
     }
     if (action.kind === "tile" || action.kind === "reset" || action.kind === "undo") return;
     this.flush();
-    if (next.quiet || !this.available) return;
+    if (next.quiet || !this.available || (action.kind === "trade" && this.speaking)) return;
     this.responseDelay = action.kind === "trade" ? 700 : action.kind === "answer" ? 350 : 200;
     if (next.solved)
       this.response = hasNext(next)
@@ -133,29 +155,47 @@ export class LessonRoom {
     if (started) this.speechRevision = this.state.revision;
     this.touch();
     if (started) {
-      this.slowingDown = false;
+      this.invalidateAdvice();
+      this.previewAdvice = "";
+      this.tradeDuringSpeech = false;
       if (this.opening !== "done") this.opening = "listening";
       this.response = "";
       this.flush();
       this.prompted = false;
     }
   }
+  private accepts(revision: number | undefined, intent: ReturnType<typeof interpret>) {
+    return (
+      this.available &&
+      !this.state.quiet &&
+      (revision === undefined ||
+        revision === this.state.revision ||
+        (this.tradeDuringSpeech && intent === "stuck" && revision + 1 === this.state.revision))
+    );
+  }
   preview(transcript: string) {
     const s = this.state;
-    if (this.slowingDown || !this.available || s.quiet || s.solved || this.speechRevision !== s.revision) return;
-    if (interpret(s, transcript) !== "stuck") return;
-    this.slowingDown = true;
-    this.voice?.think(
-      s.slow
-        ? "Slow down. Let the learner finish. If still stuck, demonstrate just this observation a different way, then pause."
-        : "Slow down. Let the learner finish. If still confused, briefly acknowledge it, then ask about just one visible quantity. Wait for their response. Do not list operations or demonstrate the next step yet.",
-    );
+    const intent = interpret(s, transcript);
+    if (!this.speaking || s.solved || !this.accepts(this.speechRevision, intent)) return;
+    const step = subtractionStep(s, intent);
+    const advice =
+      step?.advice ??
+      (intent === "stuck"
+        ? s.slow
+          ? "Slow down. Let the learner finish. If still stuck, demonstrate just this observation a different way, then pause."
+          : "Slow down. Let the learner finish. If still confused, ask about just one visible quantity without supplying it. Wait. Do not list steps."
+        : "");
+    if (advice && this.previewAdvice !== advice) {
+      this.previewAdvice = advice;
+      this.voice?.think("If the learner finishes this thought without correcting it: " + advice);
+    }
   }
   heard(transcript: string) {
     const s = this.state;
     const revision = this.speechRevision;
     this.speechRevision = undefined;
-    if (!this.available || s.quiet || (revision !== undefined && revision !== s.revision)) return;
+    const intent = interpret(s, transcript);
+    if (!this.accepts(revision, intent)) return;
     if (this.opening !== "done") {
       const greeting =
         /^(?:(?:hi|hey|hello)(?: (?:there|maya))?|(?:good )?(?:how's it going|how are you|what are we doing(?: here)?|what's the question))$/i;
@@ -165,7 +205,6 @@ export class LessonRoom {
         .trim();
       this.opening = greeting.test(text) ? "greeted" : "done";
     }
-    const intent = interpret(s, transcript);
     if (!intent) return;
     this.response = "";
     if (intent === "declined") {
@@ -188,12 +227,20 @@ export class LessonRoom {
       this.flush();
       return;
     }
+    const step = subtractionStep(s, intent);
+    if (step) {
+      if (s.focus !== step.focus || s.slow || s.spoken !== undefined) this.publish(point(s, step.focus));
+      this.prompted = true;
+      this.flush();
+      this.voice?.think(step.advice);
+      return;
+    }
     if (intent === "stuck") {
       const tens = s.traded && (s.add || s.ones.length === s.right % 10);
       this.publish({ ...point(s, tens ? "tens" : "ones"), slow: true });
       this.prompted = true;
       this.flush();
-      if (!this.slowingDown)
+      if (!this.previewAdvice)
         this.voice?.think(
           s.slow
             ? "Slow down. Demonstrate the same observation a different way, then pause."
@@ -202,6 +249,10 @@ export class LessonRoom {
       return;
     }
     if (intent === "recount") {
+      if (!s.add && s.traded && !s.slow) {
+        this.publish({ ...point(s, "ones"), slow: true });
+        this.flush();
+      }
       this.voice?.think("Help them recount just the highlighted group. Leave the whole answer for later.");
       return;
     }

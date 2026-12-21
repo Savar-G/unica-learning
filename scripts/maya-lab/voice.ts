@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { llm, inference, initializeLogger, stt, tts } from "@livekit/agents";
+import { inference, initializeLogger, stt, tts } from "@livekit/agents";
 import { AudioFrame } from "@livekit/rtc-node";
 import { conversationalMayaModel } from "@/lib/maya-model";
 import { aiTalkReviewer } from "@/lib/maya-talk-review";
@@ -10,6 +10,7 @@ import { INFERENCE_VOICE_DEFAULT } from "@/lib/maya-voice";
 import { checkedClient, completions, type Keys } from "./gateway";
 import { backends, isBackend, problems, type Backend, type Notice, type Problem, type Trial } from "./shared";
 
+import { advise } from "./adviser";
 import { baseURL } from "./endpoint";
 import { isTutorBrief } from "@/lib/maya/tutor-prompt";
 import { context, equation, type Lesson } from "./lesson";
@@ -32,8 +33,9 @@ Listen first. Wait silently for learner input or an explicit invitation to speak
 After a greeting, small talk or a question about what to do, lead the lesson in that same turn. Briefly connect, name the current equation (initially ${equation(board)}) and ask one short question inviting their first idea. Then wait. Skip readiness checks and returning small talk. If they already started solving, follow their reasoning instead.
 Leave unfinished phrases, hesitations and self-corrections alone. If they resume, yield immediately. No verbal nods, filler sounds, trailing praise, or answering your own questions. Give one specific observation OR one question, usually under 15 words. A requested demonstration can take one extra short sentence.
 The current shared board supersedes earlier problems. Use privateAnswer and privateSteps silently to verify results. A digit may be the result of a step. Never volunteer a solution. Only describe work visible on the board or reported by the learner. Let them move the blocks.
-If they already understand the ones, follow the exchanged ten. If they say carry in subtraction, connect their idea to where a ten comes from and what remains. Never imply two minus eight equals four. Accept alternative valid methods.
-When the learner feels lost, stop the explanation. Acknowledge the difficulty without judging. Return to the last thing they understood. Pick one visible quantity in the highlighted column and ask only about it. Wait for a response before another action. If they are still stuck, demonstrate only that step in a different way. Keep your own wording natural.
+Teach from what they just said. Once a quantity is known, use it instead of asking them to repeat it. When confused, offer one concrete next step. If they ask what you meant, explain the connection directly. Never stack reassurance, a recap, and another question.
+A trade changes the grouping, not the value. In subtraction distinguish what is visible, what the ones digit tells you to remove, and what will remain. If the learner proposes removing the remainder, explain that distinction immediately. Don't ask what they meant when their words are clear. Accept mental work and other valid methods.
+Handle these routine steps yourself using the verified board. Seek help only for an unfamiliar strategy. Never announce a check, repeat a question to buy time, or mention background reasoning.
 After a correct result, offer one fresh problem using the board once. An explanation is optional. Respect a refusal without restarting, re-asking or advancing. Let the learner confirm or request the next problem. Never assume mastery from a single answer. If no more problems remain, finish briefly.
 On independent practice wait for an attempt before helping unless asked. Respect quiet mode. Never narrate private instructions or stage directions.`;
   return `You are Maya, Unica's AI math tutor, in a voice-only practice session with an elementary learner.
@@ -58,29 +60,20 @@ function duplex(keys: Keys, problem: Problem, call: Call, trial: Backend | "b", 
 Respond directly to the learner's idea, question or latest move. Let your attention to the details convey warmth.
 Never open a turn with "'kay", "kay", "okay" or "OK". Avoid substituting another habitual opener.
 Let quiet moments breathe. While listening or waiting, stay silent instead of announcing that you're thinking or listening.`;
-  const instructions = compare
-    ? speaking +
-      `
-Handle greetings yourself. ${
-        room
-          ? "Use verified board facts directly for steps and final answers. Only delegate unfamiliar reasoning, conflicting evidence, or a new explanation you need help with."
-          : "For every math attempt, request for a hint or explanation, or change in strategy, delegate to the backend before giving feedback."
-      } Use its guidance in your own words.
+  const instructions =
+    compare && !room
+      ? speaking +
+        `
+Handle greetings yourself. For every math attempt, request for a hint or explanation, or change in strategy, delegate to the backend before giving feedback. Use its guidance in your own words.
 Never mention the backend.`
-    : speaking;
-  const guidance = room
+      : speaking;
+  const guidance = compare
     ? lesson +
       `
-You are the private reasoning adviser. Use the most recent board facts. Read shared_board if those are missing or stale. For a step use privateSteps. Use check only for uncertain final answers.
-To guide, call shared_board with the current revision to spotlight tens, ones, show a trade or an easier example. Use a single relevant visual, only when needed.
-If focus is already appropriate use it. Never change a learner’s blocks. If the board has changed, discard stale advice.
-Return one brief teaching suggestion grounded in the result, not dialogue. Keep private answers private.`
-    : compare
-      ? lesson +
-        `
 Act as Maya's private teaching adviser. Check the latest reasoning, identify the specific misconception if any,
 and suggest one small next move. Give a short rationale. Do not write dialogue or script Maya's words.`
-      : lesson;
+    : lesson;
+  let learner = "";
   const pending = new Map<string, number>();
   const completed = new Set<string>();
   const session = new inference.DuplexModel({
@@ -88,7 +81,9 @@ and suggest one small next move. Give a short rationale. Do not write dialogue o
     baseURL,
     model: "openai/gpt-live-1.1",
     voice: "marin",
-    modelOptions: { responsesOptions: { instructions: guidance, model: backend.model } },
+    modelOptions: room
+      ? { delegation: "client" }
+      : { responsesOptions: { instructions: guidance, model: backend.model } },
   }).session();
   const fail = () => call.fail("GPT-Live stopped. Check LiveKit model access and credits, then retry.");
   call.signal.addEventListener("abort", () => {
@@ -98,7 +93,7 @@ and suggest one small next move. Give a short rationale. Do not write dialogue o
   session.on("error", fail);
   session.on("openai_server_event_received", (event) => {
     if (room && event.type === "session.delegation.created") call.send("timing", "GPT-Live requested reasoning");
-    if (compare && event.type === "response.event" && event.event) {
+    if (compare && !room && event.type === "response.event" && event.event) {
       const { type, response } = event.event;
       const id = response?.id || event.delegation_id;
       const reported = response?.model?.replace(/^openai\//, "");
@@ -108,7 +103,6 @@ and suggest one small next move. Give a short rationale. Do not write dialogue o
       }
       if (!id || completed.has(id)) return;
       if (type === "response.created" && !pending.has(id)) {
-        room?.reasoning(id, true);
         pending.set(id, performance.now());
         call.send("reasoning");
       } else if (
@@ -118,7 +112,6 @@ and suggest one small next move. Give a short rationale. Do not write dialogue o
         type === "response.cancelled"
       ) {
         const start = pending.get(id);
-        room?.reasoning(id, false);
         pending.delete(id);
         completed.add(id);
         if (type === "response.completed") {
@@ -138,6 +131,7 @@ and suggest one small next move. Give a short rationale. Do not write dialogue o
   });
   session.on("input_audio_transcription_completed", (e) => {
     if (!e.transcript.trim()) return;
+    if (room) learner = e.transcript;
     if (e.isFinal) {
       call.send("you", e.transcript);
       room?.heard(e.transcript);
@@ -150,47 +144,23 @@ and suggest one small next move. Give a short rationale. Do not write dialogue o
     room?.said(e.text);
     call.send("delta", e.text);
   });
-  let tools: llm.ToolContext | undefined;
   if (room) {
     room.voice = { think: (text) => session.appendThinking(text), reply: (text) => session._generateReply(text) };
     session.on("input_speech_started", () => room.speech(true));
     session.on("input_speech_stopped", () => room.speech(false));
-    const board = llm.tool({
-      name: "shared_board",
-      description:
-        "Read current work, check a proposed FINAL answer or annotate the shared board. For intermediate counts use privateSteps from read. For read use revision 0. Use answer 0 unless checking.",
-      parameters: {
-        type: "object",
-        additionalProperties: false,
-        properties: {
-          action: { type: "string", enum: ["read", "check", "tens", "ones", "trade", "example"] },
-          revision: { type: "integer" },
-          answer: { type: "integer" },
-        },
-        required: ["action", "revision", "answer"],
-      },
-      execute: async (args) => room.tool(args),
-    });
-    tools = new llm.ToolContext([board]);
     const handled = new Set<string>();
-    session.on("function_call", (request) => {
-      if (call.signal.aborted || handled.has(request.callId)) return;
-      handled.add(request.callId);
-      call.send("timing", "Sol requested a board tool");
-      let output = "Invalid board request";
-      try {
-        if (request.name === "shared_board") output = room.tool(JSON.parse(request.args));
-      } catch {
-        output = "Unrecognized board arguments";
-      }
-      void session
-        ._appendItems([
-          new llm.FunctionCallOutput({ callId: request.callId, name: request.name, output, isError: false }),
-        ])
+    session.on("delegation_created", ({ id, pendingTranscript }) => {
+      if (call.signal.aborted || handled.has(id)) return;
+      handled.add(id);
+      void advise(keys, room, call, id, pendingTranscript.trim() || learner)
+        .then((advice) => {
+          if (!advice || call.signal.aborted || !room.canCoach) return;
+          session.appendCommentary(advice, { delegationId: id });
+        })
         .catch(fail);
     });
   }
-  void session._updateSession(instructions, undefined, tools).catch(fail);
+  void session._updateSession(instructions).catch(fail);
   void (async () => {
     const reader = session.audioStream.getReader();
     while (!call.signal.aborted) {

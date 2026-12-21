@@ -279,7 +279,9 @@ function stop(call: Active, reason = "") {
   if (call !== active) return;
   call.openingAudio.length = 0;
   if (call.timing && call.ready) {
-    const { gaps, arrival, playback, overlaps, requests, lines } = call.timing.report(call.ctx.currentTime * 1000);
+    const { gaps, arrival, playback, overlaps, requests, lines, underruns } = call.timing.report(
+      call.ctx.currentTime * 1000,
+    );
     el("#metrics").textContent =
       "Median reply gap " +
       medianMs(gaps) +
@@ -287,7 +289,9 @@ function stop(call: Active, reason = "") {
       gaps.length +
       " matched) · " +
       overlaps +
-      " overlaps · Sol median " +
+      " overlaps · " +
+      underruns +
+      " playback underruns · Sol median " +
       medianMs(requests) +
       " (" +
       requests.length +
@@ -319,11 +323,14 @@ function stop(call: Active, reason = "") {
 function play(call: Active, packet: ArrayBuffer) {
   const ctx = call.ctx;
   const arrived = ctx.currentTime;
-  const start = Math.max(call.next, arrived + (call.playback ? 0.015 : 0.025));
   const samples = new Int16Array(packet, 4);
   const rate = new DataView(packet).getUint32(0, true);
-  const pcm = call.playback?.playout.prepare(samples, rate, start) ?? samples;
-  if (!pcm.length) return;
+  const frame = call.playback
+    ? call.playback.playout.schedule(samples, rate, arrived, call.next)
+    : { pcm: samples, start: Math.max(call.next, arrived + 0.025), gapMs: 0 };
+  if (!frame?.pcm.length) return;
+  const { pcm, start, gapMs } = frame;
+  if (gapMs) call.timing?.underrun(arrived * 1000, gapMs);
   const audio = ctx.createBuffer(1, pcm.length, rate);
   const buffer = audio.getChannelData(0);
   for (let i = 0; i < pcm.length; i++) buffer[i] = pcm[i] / 32768;
@@ -574,7 +581,10 @@ mute.onclick = () => {
   controls();
 };
 end.onclick = () => {
-  if (active) stop(active);
+  if (active) {
+    active.timing?.mark(active.ctx.currentTime * 1000, "End call pressed");
+    stop(active);
+  }
 };
 credits.onchange = controls;
 window.addEventListener("pagehide", () => {
