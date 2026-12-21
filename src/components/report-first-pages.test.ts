@@ -27,7 +27,7 @@ describe("the first pages on the report", () => {
     expect(row).toBeGreaterThan(html.indexOf('id="rpt-book-one"'));
     expect(row).toBeLessThan(html.indexOf('id="rpt-next"'));
     expect(html).toContain('href="#rpt-next">Start your plan today</a>');
-    expect(html).toContain("Your family gets one free month. It starts when your first workbook arrives.");
+    expect(html).toContain("Your first payment is taken after delivery of your first workbook is confirmed.");
   });
 
   it("leaves out the action once a card is saved, and on a read-only copy", () => {

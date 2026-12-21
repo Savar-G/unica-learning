@@ -66,17 +66,17 @@ function onboardingParagraph(s: string, video: string, booking = ""): string {
 }
 
 export type WelcomeTerms =
-  | { kind: "free_month" }
+  | { kind: "card_saved" }
   | { kind: "paid"; currency: "CAD" | "USD"; firstCents: number; monthlyCents: number; stMatthews?: boolean };
 
-export const OLD_OFFER_TERMS: WelcomeTerms = { kind: "free_month" };
+const CARD_SAVED_TERMS: WelcomeTerms = { kind: "card_saved" };
 
 const ACCOUNT_URL = "https://unicalearning.com/account";
 const money = (cents: number, currency: string) => `${currency} ${cad(cents / 100)}`;
 const validCents = (n: number) => Number.isSafeInteger(n) && n > 0 && n <= 1_000_000;
 
 function welcomeBilling(terms: WelcomeTerms): string {
-  if (terms.kind === "free_month") return `Nothing was charged when you added your card. ${w.freeMonth}`;
+  if (terms.kind === "card_saved") return `Nothing was charged when you added your card. ${w.firstPayment}`;
   if (!validCents(terms.firstCents) || !validCents(terms.monthlyCents) || (terms.currency !== "CAD" && terms.currency !== "USD")) throw Error("Invalid welcome terms");
   return `Your card is saved. You weren't charged when you added it. Your first payment is ${money(terms.firstCents, terms.currency)}, charged when we confirm your first workbook has arrived. After that, it's ${money(terms.monthlyCents, terms.currency)} a month.${terms.stMatthews ? " Your first payment includes your 50% St. Matthew's discount." : ""}`;
 }
@@ -93,7 +93,7 @@ export function workbookEmail(p: { parentName: string | null; childName: string;
       parentName: p.parentName,
       paragraphs: [
         `Thank you for choosing Unica Learning for ${child}. We're preparing ${child}'s first workbook, and we'll email you again when it's on its way.`,
-        welcomeBilling(p.terms ?? OLD_OFFER_TERMS),
+        welcomeBilling(p.terms ?? CARD_SAVED_TERMS),
       ],
       action: { label: "See your plan", url: `${ACCOUNT_URL}/plan` },
       why,

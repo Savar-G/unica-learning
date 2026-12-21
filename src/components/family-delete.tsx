@@ -152,7 +152,7 @@ export function FamilyDelete({ child }: { child?: { id: string; name: string } }
         <>
           <h3>What stops now</h3>
           <ul>
-            <li>{child ? `${child.name}'s workbook plans stop now` : "Every workbook plan stops now"}, not at the end of the month. We make no more charges and give no refund for time already paid. A free month ends now.</li>
+            <li>{child ? `${child.name}'s workbook plans stop now` : "Every workbook plan stops now"}, not at the end of the month. We make no more charges and give no refund for time already paid. If you are in a free month, it ends now.</li>
             <li>{child ? `We mail no more workbooks for ${child.name}. ${child.name} cannot use the desk or Maya.` : "We mail no more workbooks. The desk and Maya stop."}</li>
           </ul>
           <h3>What we delete</h3>

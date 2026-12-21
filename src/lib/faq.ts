@@ -1,6 +1,6 @@
 import { assessmentSteps, workbookWaitlist } from "@/lib/assessment-start-copy";
 import { familyMonthly, familyPricing } from "@/lib/family-pricing";
-import { BRAND, PLANS, TRIAL_DAYS } from "@/lib/site";
+import { BRAND, PLANS } from "@/lib/site";
 
 export const FAQ = [
   ["How do family referrals work?", "Share your permanent code or link from your account. A family that has never paid confirms your code on Unica before its first payment. It gets 50% off one paid month for each enrolled child, including the sibling price. After its first successful nonzero subscription payment, your family earns the same benefit. Separate referrals give separate discounted months. Rewards never expire. Unused discounts wait through a pause or cancellation. Full refunds and lost disputes remove only unused benefits; an open dispute holds them. See the referral rules in our terms."],
@@ -9,7 +9,6 @@ export const FAQ = [
   ["What if it is not right for my child?", "You pay month to month, with no contract. If it is not right for your child, cancel from your account and you won't be charged again."],
   ["How is this different from a learning centre?", `Learning centres usually follow a set program, where each child moves along the same path at their own pace, and cost about $200 per subject a month. ${BRAND} starts at your child's level, builds every book from how they did, and costs less: CAD ${PLANS.one.price} a month for math.`],
   ["Do you offer a sibling discount?", `Yes. ${familyPricing.rates} Before discounts, that comes to CAD ${familyMonthly(2)} a month for two children or CAD ${familyMonthly(3)} for three. Each child takes their own assessment and receives workbooks built for their level and gaps, with their own progress report.`],
-  ["Does a sibling get a separate free month?", `No. ${familyPricing.freeMonth} ${familyPricing.example} ${familyPricing.lateStart}`],
   ["Already have a tutor?", `${BRAND} covers practice between sessions. The report shows exactly where your child's gaps are, so a tutor can start on them right away.`],
   ["How does the AI Teaching Assistant work?", "Children in Grade 3 and up can call Maya, the AI Teaching Assistant, from their desk. They open a workbook question or enter its page and number, and Maya already has the question. She starts with hints and can show an easier example on a shared board, so they can try the question on paper. Maya will say when she cannot teach a question yet. Daily and weekly limits apply."],
   ["What if the AI Teaching Assistant gets something wrong?", "The AI Teaching Assistant uses the workbook's answer key, step-by-step solution, and common wrong-answer patterns to help with the specific question your child is working on. AI can still make a mistake. After the page is marked, you can view the worked solution in your account. If something does not add up, send us the page and question. We will investigate."],
@@ -24,7 +23,7 @@ export const FAQ = [
   ["What if we miss a few days?", "The next book picks up where your child is. Nothing is lost."],
   ["What if we forget to send photos?", "We send a reminder. Until new pages arrive, the next book reviews what your child last worked on."],
   ["What happens to my child's work?", "We use it to plan your child's next book and show their progress. We do not sell it, and you can ask us to delete it at any time."],
-  ["Why do you ask for my card?", `You do not need a card for the assessment. After the report, BC-curriculum families can choose a plan and add a card. ${workbookWaitlist} The card lets your first workbook ship as soon as it is ready. We charge nothing when you add the card. Your family’s free month starts when the first workbook arrives at your home. On day ${TRIAL_DAYS} we charge for each enrolled child, then every month until you cancel. ${familyPricing.reminder} Cancel before day ${TRIAL_DAYS} and you pay nothing.`],
-  ["Can we cancel?", "Yes, anytime. Cancel in your account, use the link in your reminder email or contact us. If you cancel within your free first month, you pay nothing."],
+  ["Why do you ask for my card?", `You do not need a card for the assessment. After the report, BC-curriculum families can choose a plan and add a card. ${workbookWaitlist} The card lets your first workbook ship as soon as it is ready. We charge nothing when you add the card. ${familyPricing.payment} ${familyPricing.cancel}`],
+  ["Can we cancel?", "Yes, anytime. Cancel in your account or contact us. If you cancel before your first charge, you pay nothing."],
   ["Where do you deliver?", "We deliver workbooks across Canada. Delivery is included in every plan."],
 ].map(([question, answer]) => ({ question, answer }));

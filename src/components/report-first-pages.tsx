@@ -55,7 +55,7 @@ export function ReportFirstPages({ name, view, offer }: { name: string; view: Fi
           {offer && (
             <div className="rpt-fp-cta">
               <a className="btn" href={`#${NEXT_STEP_ANCHOR}`}>{START_PLAN_TODAY}</a>
-              <p>{familyPlanWords.freeMonth}</p>
+              <p>{familyPlanWords.firstPayment}</p>
             </div>
           )}
         </div>

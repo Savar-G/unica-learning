@@ -259,10 +259,10 @@ describe("the next step", () => {
     expect(step).toMatchObject({ kind: "card", title: "Start Maya's plan" });
     expect(step.text).toContain("CAD 79.99 a month.");
     expect(step.text).not.toContain("reading");
-    expect(step.text).toContain("Your family gets one free month. It starts when your first workbook arrives.");
+    expect(step.text).toContain("Your first payment is taken after delivery of your first workbook is confirmed.");
   });
-  it("offers the first month free in place of the money-back guarantee (D-139)", () => {
-    expect(nextStep(view(knowsUpTo(4))).text).not.toMatch(/money-back/);
+  it("offers no free month and no money-back guarantee", () => {
+    expect(nextStep(view(knowsUpTo(4))).text).not.toMatch(/money-back|free month/);
   });
   it("a family in another tagged province joins the waitlist for that curriculum", () => {
     expect(nextStep(view(knowsUpTo(4), { province: "ON" }))).toMatchObject({ kind: "waitlist", title: "Books for the Ontario curriculum are coming" });

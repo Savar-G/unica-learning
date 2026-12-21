@@ -48,7 +48,7 @@ export interface CardSetup {
 
 // External (Stripe / Card Networks): setup-mode Checkout requires disclosing recurring charge amount, timing, and cancellation terms.
 export const cardTerms = (price: number) =>
-  `Nothing is charged today. ${w.freeMonth} ${w.insideWindow} ${w.afterWindow} ${w.ceiling(price)} ${w.siblingPrice} ${w.cancel}`;
+  `Nothing is charged today. ${w.firstPayment} ${w.ceiling(price)} ${w.siblingPrice} ${w.cancel}`;
 
 const cardMetadata = (p: CardSetup): Record<string, string> => ({
   ref: p.ref, plan: p.plan, subject: p.subject, grade: String(p.grade), price: String(p.price),

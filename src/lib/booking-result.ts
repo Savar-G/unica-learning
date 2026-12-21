@@ -1,3 +1,4 @@
+import { familyPlanWords } from "@/lib/family-plan-words";
 import { BRAND } from "@/lib/site";
 import { workbookDelayNotice } from "@/lib/workbook-delay";
 
@@ -25,8 +26,8 @@ export function resultCopy({ card, fromReport, delay }: ResultState): ResultCopy
     : card === "not_added" ? "This card was not added."
     : card === "cancelled" ? "Your card was not added."
     : "Thank you for your interest.";
-  const lead = card === "saved" && fromReport ? "You have not been charged. Your first payment is taken when delivery of your first workbook is confirmed. Your child's report stays in your account."
-    : card === "saved" ? "You have not been charged. Your first payment is taken when delivery of your first workbook is confirmed. Your child can take the free online math assessment now, on a laptop or tablet."
+  const lead = card === "saved" && fromReport ? `You have not been charged. ${familyPlanWords.firstPayment} Your child's report stays in your account.`
+    : card === "saved" ? `You have not been charged. ${familyPlanWords.firstPayment} Your child can take the free online math assessment now, on a laptop or tablet.`
     : card === "unconfirmed" ? "If you finished adding your card, contact us before you try again. We can check for you."
     : card === "pending" ? "Nothing was charged. We could not finish checking your card, so please do not add it again. Contact us and we can check for you."
     : card === "refused" ? "This report does not offer a plan right now, so no plan was started. We removed your card and did not charge it. Contact us and we can help with the next step."

@@ -1,11 +1,11 @@
 import { expect, it, vi } from "vitest";
 import { familyPlanWords as w } from "@/lib/family-plan-words";
 
-it("pins all 22 texts approved by Savar on 2026-11-09, character for character", () => {
+it("pins all 22 texts character for character (approved 2026-11-09; first payment line 2026-12-22)", () => {
   expect([
     w.siblingStop, w.adminAction, w.adminConfirm("Kai"), w.existingWindow, w.immediateCharge,
     w.monthly(59.99), w.firstCharge("December 10, 2026"), w.emailUnconfirmed, w.reportButton,
-    w.reportHeading("Kai"), w.arrivalHeading, w.whenReady, w.arrival, w.freeMonth,
+    w.reportHeading("Kai"), w.arrivalHeading, w.whenReady, w.arrival, w.firstPayment,
     w.insideWindow, w.afterWindow, w.ceiling(79.99), w.siblingPrice, w.cancel,
     w.emailSubject("Kai"), w.planStarted("Kai"), w.emailPreview,
   ]).toEqual([
@@ -22,7 +22,7 @@ it("pins all 22 texts approved by Savar on 2026-11-09, character for character",
     "The plan starts when it arrives",
     "Start the plan when you are ready.",
     "Your plan starts when the first workbook arrives at your home.",
-    "Your family gets one free month. It starts when your first workbook arrives.",
+    "Your first payment is taken after delivery of your first workbook is confirmed.",
     "A child who starts during that window is free until it ends.",
     "A child who starts after that window is charged when their plan starts.",
     "We charge no more than CAD 79.99 each month until you cancel.",

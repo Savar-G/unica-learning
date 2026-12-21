@@ -156,7 +156,6 @@ export function Pricing() {
           name={PLANS.one.name}
           note={PLANS.one.note}
           price={PLANS.one.price}
-          offer={{ price: "Free", note: "your first month!", then: `Then CAD ${cad(PLANS.one.price)} a month.` }}
           priceNote={
             <span className="plan-family">
               <svg viewBox="0 0 34 34" aria-hidden="true">

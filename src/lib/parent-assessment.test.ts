@@ -112,7 +112,7 @@ describe("older tests", () => {
   });
 });
 
-describe("the free month's words", () => {
+describe("the plan start words", () => {
   const terms = cardTerms(PLANS.one.price);
   const words = freeMonthWords("Leah");
 
@@ -125,11 +125,11 @@ describe("the free month's words", () => {
     expect(terms.startsWith("Nothing is charged today.")).toBe(true);
     expect(words.note).toContain("Nothing is charged today.");
     expect(words.bar).toContain("Nothing is charged today.");
-    const sharedWindow = "Your family gets one free month. It starts when your first workbook arrives.";
-    expect(terms).toContain(sharedWindow);
-    expect(words.bar).toContain(sharedWindow);
-    expect(whatHappensNext("Leah").some((s) => s.detail.includes(sharedWindow))).toBe(true);
-    expect(words.bar).toContain("A child who starts after that window is charged when their plan starts.");
+    const firstPayment = "Your first payment is taken after delivery of your first workbook is confirmed.";
+    expect(terms).toContain(firstPayment);
+    expect(words.bar).toContain(firstPayment);
+    expect(whatHappensNext("Leah").some((s) => s.detail.includes(firstPayment))).toBe(true);
+    expect([terms, words.bar].join(" ")).not.toMatch(/free (?:month|window)/i);
   });
 
   it("gives the same price as the Stripe page, in the report's own sentence", () => {

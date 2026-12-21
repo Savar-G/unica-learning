@@ -14,7 +14,7 @@ export const familyPlanWords = {
   arrivalHeading: "The plan starts when it arrives",
   whenReady: "Start the plan when you are ready.",
   arrival: "Your plan starts when the first workbook arrives at your home.",
-  freeMonth: "Your family gets one free month. It starts when your first workbook arrives.",
+  firstPayment: "Your first payment is taken after delivery of your first workbook is confirmed.",
   insideWindow: "A child who starts during that window is free until it ends.",
   afterWindow: "A child who starts after that window is charged when their plan starts.",
   ceiling: (price: number) => `We charge no more than CAD ${cad(price)} each month until you cancel.`,
@@ -32,9 +32,8 @@ export interface FamilyPlanOffer {
 
 export function familyWindowWords(offer: FamilyPlanOffer | null): string {
   switch (offer?.window) {
-    case "new": return `${familyPlanWords.freeMonth} ${familyPlanWords.insideWindow} ${familyPlanWords.afterWindow}`;
     case "open": return `${familyPlanWords.existingWindow} ${familyPlanWords.insideWindow}`;
     case "ended": return familyPlanWords.afterWindow;
-    default: return `${familyPlanWords.existingWindow} ${familyPlanWords.immediateCharge}`;
+    default: return familyPlanWords.firstPayment;
   }
 }

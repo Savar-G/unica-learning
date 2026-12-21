@@ -423,7 +423,7 @@ describe("a family the switch opens to", () => {
       expect(out).toContain("is-asked");
     });
 
-    it("says free month and the price, names the child, and never says trial, she or her", async () => {
+    it("says when the first payment is and the price, names the child, and never says free month, trial, she or her", async () => {
       const out = await open();
       const side = rail(out);
       expect(side).toContain("Start Leah&#x27;s plan");
@@ -431,7 +431,8 @@ describe("a family the switch opens to", () => {
       expect(side).toContain("Nothing is charged today.");
       expect(side).toContain("What happens next");
       expect(side).toContain("Tell us how Leah learns");
-      expect(side).not.toMatch(/\b(?:trial|she|her)\b/i);
+      expect(side).toContain("Your first payment is taken after delivery of your first workbook is confirmed.");
+      expect(side).not.toMatch(/\b(?:free month|trial|she|her)\b/i);
     });
 
     it("has no plan wording on the button", async () => {
