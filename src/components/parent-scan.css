@@ -30,7 +30,7 @@
 .pd-scan .scan-strip-glyph svg { width: 14px; height: 14px; }
 .pd-scan .scan-strip-tile.is-ready .scan-strip-glyph svg { width: 14px; height: 14px; }
 .pd-scan .scan-strip-tile.is-marked .scan-strip-glyph { background: var(--leaf); color: #fff; }
-.pd-scan .scan-strip-tile.is-retake .scan-strip-glyph { background: var(--accent); color: #fff; }
+.pd-scan .scan-strip-tile.is-retake .scan-strip-glyph { background: var(--tang-ink); color: #fff; }
 .pd-scan .scan-strip-tile.is-sent .scan-strip-glyph { background: var(--ink); color: #fff; }
 .pd-scan .scan-strip-n { font: var(--parent-item-weight) 14px/1.2 var(--sans); color: var(--ink); }
 .pd-scan .scan-strip-w { font: 400 13px/1.2 var(--sans); color: var(--ink-2); }
