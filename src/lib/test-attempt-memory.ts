@@ -279,7 +279,7 @@ export function memoryAttemptStore({ children: kids = [], tests: initial = [] }:
     async complete(id, { at, placement, help, answers }) {
       await begin("complete");
       const row = tests.find((t) => t.id === id && t.status === "in_progress");
-      if (!row) return "done";
+      if (!row) return "changed";
       if (!sameAnswers(row.answers, answers)) return "changed";
       Object.assign(row, { status: "completed", completedAt: at, route: placement.route, placement, help });
       return "done";
