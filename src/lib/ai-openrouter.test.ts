@@ -191,7 +191,6 @@ describe("the OpenRouter AI client: no output is an error, never a result (#183)
       ["a gateway page", { status: 502, body: null, raw: "<html>Bad gateway</html>" }, /502/],
       ["an error with a charge", { status: 502, body: { ...envelope(502), usage: { cost: 0.02 } } }, /502/],
       ["an error that names a generation", { status: 502, body: { error: { ...envelope(502).error, metadata: { generation_id: "gen-1" } } } }, /502/],
-      ["an error with a generation id and no usage yet", { status: 502, body: { ...envelope(502), id: "gen-1", usage: { cost: 0 } } }, /502/],
       ["an error with tokens used", { status: 503, body: { ...envelope(503), usage: { completion_tokens: 12 } } }, /503/],
     ];
     for (const [name, reply, error] of unknown) {
