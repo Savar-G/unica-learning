@@ -33,8 +33,8 @@ function BookFacts({ book, days, showDay, level }: { book: ShippedBookView; days
   );
 }
 
-export function BookCard({ child, book, days, showDay, delivery = null, below }: {
-  child: WorkbooksView["child"]; book: ShippedBookView; days: BookDays | null; showDay: boolean; delivery?: CurrentWorkbookView | null; below?: ReactNode;
+export function BookCard({ child, book, days, showDay, delivery = null, scan, below }: {
+  child: WorkbooksView["child"]; book: ShippedBookView; days: BookDays | null; showDay: boolean; delivery?: CurrentWorkbookView | null; scan?: ReactNode; below?: ReactNode;
 }) {
   const delivered = book.deliveredOn !== null;
   const level = (showDay ? book.levelLabel : book.historyLevelLabel) ?? null;
@@ -48,6 +48,7 @@ export function BookCard({ child, book, days, showDay, delivery = null, below }:
       {days && delivered && !days.scansUnknown && (
         <div className="wb-bar" role="progressbar" aria-label={`Workbook ${book.number} pages scanned`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={days.percent}><i style={{ width: `${days.percent}%` }} /></div>
       )}
+      {scan}
       {below}
     </ParentCard>
   );
@@ -80,12 +81,22 @@ function TrackingCard({ current }: { current: CurrentWorkbookView }) {
   );
 }
 
+function scanGap(book: ShippedBookView | null, days: BookDays | null, scanOpen: boolean) {
+  const gap = scanOpen && book?.deliveredOn && days?.gap ? days.gap : null;
+  return gap && book ? { href: scanPagePath(book.id, gap.pages[0]), label: `Scan Day ${gap.day}` } : null;
+}
+
 function scanAction(book: ShippedBookView | null, days: BookDays | null, scanOpen: boolean): ReactNode {
   if (!scanOpen) return null;
-  const gap = book?.deliveredOn && days?.gap ? days.gap : null;
+  const gap = scanGap(book, days, scanOpen);
   return gap
-    ? <Link className="btn ghost sm" href={scanPagePath(book!.id, gap.pages[0])} aria-label={`Scan Day ${gap.day}`}>Scan pages</Link>
+    ? <Link className="btn ghost sm" href={gap.href} aria-label={gap.label}>Scan pages</Link>
     : <Link className="btn ghost sm" href="/account/scan">Scan pages</Link>;
+}
+
+function PhoneScan({ book, days, scanOpen }: { book: ShippedBookView | null; days: BookDays | null; scanOpen: boolean }) {
+  const gap = scanGap(book, days, scanOpen);
+  return gap && <Link className="btn ghost wb-scan-phone" href={gap.href} aria-label={gap.label}>Scan pages</Link>;
 }
 
 export function ParentWorkbooks({ view, days, list, scanOpen, pace = null }: { view: WorkbooksView; days: BookDays | null; list: ReactNode; scanOpen: boolean; pace?: ReactNode }) {
@@ -97,7 +108,7 @@ export function ParentWorkbooks({ view, days, list, scanOpen, pace = null }: { v
     : next.kind === "past_estimate" ? <p className="wb-next"><b>Next workbook:</b> later than our estimate. We will email you when it is on its way.</p> : null;
   return (
     <ParentPage title="Workbooks" actions={scanAction(main, days, scanOpen)} className="wb">
-      {main ? <BookCard child={child} book={main} days={days} showDay delivery={current?.id === main.id ? current : null} below={nextLine} /> : (
+      {main ? <BookCard child={child} book={main} days={days} showDay delivery={current?.id === main.id ? current : null} scan={<PhoneScan book={main} days={days} scanOpen={scanOpen} />} below={nextLine} /> : (
         <ParentCard title="First workbook" className="wb-book" labelledBy="wb-first">
           <p className="wb-sub">Not sent yet</p>
           <p className="wb-sub">We will email you when {child.firstName}&apos;s first workbook is on its way.</p>
@@ -127,7 +138,7 @@ export function ParentWorkbooks({ view, days, list, scanOpen, pace = null }: { v
 export function ParentWorkbookBook({ child, book, days, list, scanOpen, current }: { child: WorkbooksView["child"]; book: ShippedBookView; days: BookDays | null; list: ReactNode; scanOpen: boolean; current: boolean }) {
   return (
     <ParentPage title={`Workbook ${book.number}`} parent={{ label: "Workbooks", href: workbooksPath(child.id) }} actions={current ? scanAction(book, days, scanOpen) : null} className="wb">
-      <BookCard child={child} book={book} days={days} showDay={current} />
+      <BookCard child={child} book={book} days={days} showDay={current} scan={current ? <PhoneScan book={book} days={days} scanOpen={scanOpen} /> : null} />
       {list && <div className="wb-cols is-one"><DaysCard days={days} list={list} /></div>}
     </ParentPage>
   );

@@ -7,6 +7,8 @@
 .pd-shell .wb-next { margin: 20px 0 0; padding-top: 20px; border-top: 1px solid var(--line-soft); font: 400 var(--parent-body-size)/1.45 var(--sans); color: var(--ink-2); }
 .wb-next b { font-weight: var(--parent-item-weight); color: var(--ink); }
 
+.wb-scan-phone { display: none; }
+
 .wb-cols { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); gap: 16px; align-items: start; }
 .wb-cols.is-one { grid-template-columns: minmax(0, 1fr); }
 .wb-cols > * { min-width: 0; }
@@ -45,6 +47,7 @@
 @media (max-width: 899px) {
   .wb .pd-box-action { display: inline-flex; align-items: center; min-height: 44px; margin: -13px 0; }
   .wb .btn.sm { min-height: 44px; }
+  .pd-shell .wb .wb-scan-phone { display: flex; margin: 16px 0 0; }
   .wb-cols, .pw-grid { gap: 12px; }
   .pd-shell .wb-facts { display: grid; gap: 4px; }
   .pw-days { margin: 0 -16px; padding: 0 16px; }

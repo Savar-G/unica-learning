@@ -81,6 +81,18 @@ it("when the scan records cannot be read it says so once, with no Scanned or To 
   expect(html.match(/<details/g)).toHaveLength(11);
 });
 
+it("keeps a phone link to the first missing page inside the book card, since the top bar action hides on phones", async () => {
+  const html = await render({ 1: done, 2: done, 3: { kind: "known", accepted: 3, required: 8, missing: [22, 23, 24, 25, 26] } });
+  const card = html.match(/<section class="pd-box wb-book"[^]*?<\/section>/)![0];
+  expect(card).toContain('<a class="btn ghost wb-scan-phone" aria-label="Scan Day 3" href="/account/scan?w=wb-2&amp;p=22">Scan pages</a>');
+  expect(await render(Object.fromEntries(TOPICS.map((_, i) => [i + 1, done])))).not.toContain("wb-scan-phone");
+  expect(await render({ 1: done, 2: done }, { unknown: true })).not.toContain("wb-scan-phone");
+  expect(await render({ 3: { kind: "known", accepted: 3, required: 8, missing: [22] } }, { scanOpen: false })).not.toContain("wb-scan-phone");
+  const css = readFileSync("src/components/parent-workbooks.css", "utf8");
+  expect(css).toMatch(/^\.wb-scan-phone \{ display: none; \}$/m);
+  expect(css.slice(css.indexOf("@media (max-width: 899px)"))).toMatch(/\.wb \.wb-scan-phone \{ display: flex;/);
+});
+
 it("keeps the Scan pages action off when the family has no Scan tab", async () => {
   expect(await render({ 3: { kind: "known", accepted: 3, required: 8, missing: [22] } }, { scanOpen: false })).not.toContain('href="/account/scan');
 });
