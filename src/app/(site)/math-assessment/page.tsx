@@ -1,5 +1,6 @@
-import { assessmentSteps, workbookWaitlist } from "@/lib/assessment-start-copy";
+import { assessmentSteps, guideAvailability, workbookWaitlist } from "@/lib/assessment-start-copy";
 import Link from "next/link";
+import { assessmentStartsPaused } from "@/lib/signup-pause-server";
 import { ASSESSMENT_ELIGIBILITY } from "@/lib/site";
 import { AssessmentCta, Callout, ResourcesShell, Section } from "@/components/article";
 import { Eyebrow } from "@/ds";
@@ -38,24 +39,33 @@ function MakeTen() {
 }
 
 export default function MathAssessmentPage() {
+  const paused = assessmentStartsPaused();
   return (
     <ResourcesShell navSrc="assessment-guide-nav" jsonLd={pageJsonLd(PAGE)}>
-      <main id="main" className="res res-article">
+      <main id="main" className="res res-article assessment-guide">
         <header className="res-head">
           <Eyebrow>Free math assessment</Eyebrow>
           <h1>Find your child&apos;s math level and gaps.</h1>
-          <p className="res-lead">{ASSESSMENT_ELIGIBILITY} Check the start page to see if your child&apos;s grade is open.</p>
-          <p className="assessment-links"><Link href="/sample-report">Read a sample report</Link><a href="#example">Try the at-home check</a><Link href="/math-gap-checker">Check a specific math difficulty</Link><Link href="/math-assessment/us">For US families</Link></p>
+          <p className="res-lead">{ASSESSMENT_ELIGIBILITY} See what your child does well and which skills to practise next.</p>
+          <div className="assessment-links"><Link href="/sample-report">Read a sample report</Link></div>
+          {paused ? <p>{assessmentSteps.start}</p> :
+            <AssessmentCta slug="assessment-guide">
+              <strong>{guideAvailability(process.env)}</strong><br />No card or paid plan needed.
+            </AssessmentCta>}
+          <nav className="assessment-links" aria-label="More assessment options">
+            <a href="#example">Try the at-home check</a>
+            <Link href="/math-gap-checker">Check a specific math difficulty</Link>
+            <Link href="/math-assessment/us">For US families</Link>
+          </nav>
         </header>
         <div className="res-body">
-          <AssessmentCta slug="assessment-guide">You don&apos;t need a card or a paid plan to get the report.</AssessmentCta>
-          <Section title="How to start">
+          {!paused && <Section title="How to start">
             <ol>
               <li>{assessmentSteps.start}</li>
               <li>Have your child work alone on a laptop or tablet, in one sitting. The questions adjust as they answer.</li>
               <li>{assessmentSteps.report} We email you a summary.</li>
             </ol>
-          </Section>
+          </Section>}
           <Section title="What can I check at home before paying for tutoring?" id="example">
             <p>Leah, the fictional Grade 3 student in our <Link href="/sample-report">sample report</Link>, is working at a Grade 2 level. A closer look at her answers shows what to practise.</p>
             <p>Leah got 22 of 24 number facts right. But when asked which sum equals <strong>9 + 5</strong>, she chose <strong>10 + 5</strong>. Did she add one to the nine and forget to take one from the five?</p>
@@ -66,6 +76,7 @@ export default function MathAssessmentPage() {
               <p>Ask your child to make ten with <strong>8 + 6</strong> on their own. Can they explain why moving two buttons gives <strong>10 + 4</strong> and keeps the total at 14?</p>
               <p>If they can explain it but need time, practise a few more sums together. If they still think moving the buttons changes the total, show both attempts to their teacher and ask, “How do you teach this step in class?”</p>
             </Callout>
+            {!paused && <AssessmentCta slug="assessment-after-example">Want to check more than addition? The report also shows how your child did on fractions, patterns and measurement.</AssessmentCta>}
           </Section>
           <Section title="What the assessment checks">
             <p>The questions start at your child&apos;s school grade and cover numbers and operations, fractions, patterns, shapes and measurement. The report shows their working level, strengths and gaps, examples of written work when available, and number-fact accuracy. From Grade 5 it also shows number-fact speed.</p>

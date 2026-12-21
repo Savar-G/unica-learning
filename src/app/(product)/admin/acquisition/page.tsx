@@ -46,7 +46,7 @@ export default async function AdminAcquisition({ searchParams }: PageProps<"/adm
   const [rows, revenue] = await Promise.all([assessmentCounts(demo), revenueCounts(demo, lastMonth)]);
   return (
     <AdminFrame email={email} title="Acquisition" lead="See which pages bring families to the free assessment and which lead to payments.">
-      <AssessmentAcquisition rows={rows} demo={demo} revenue={revenue} lastMonth={lastMonth} />
+      <AssessmentAcquisition rows={rows} demo={demo} revenue={revenue} lastMonth={lastMonth} aiOnly={query.source === "ai"} />
     </AdminFrame>
   );
 }

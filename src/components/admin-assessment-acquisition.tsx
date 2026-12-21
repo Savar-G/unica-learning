@@ -1,7 +1,8 @@
 import type { Database } from "@/lib/database";
 import Link from "next/link";
 import { landingPaths } from "@/lib/assessment-acquisition";
-import { SectionHead, Tiles } from "@/components/admin-blocks";
+import { assistantSource } from "@/lib/visit-source";
+import { Pills, SectionHead, Tiles } from "@/components/admin-blocks";
 import "./admin-assessment-acquisition.css";
 
 type AcquisitionRows = Database["public"]["Functions"]["assessment_acquisition_summary"]["Returns"];
@@ -20,17 +21,59 @@ type RevenueRows = Database["public"]["Functions"]["assessment_revenue_summary"]
 const paths: Record<string, string> = { ...landingPaths, guide: "Guide (page unknown)", other: "Other page" };
 const money = (cents: number) => new Intl.NumberFormat("en-CA", { style: "currency", currency: "CAD" }).format(cents / 100);
 
-function Revenue({ rows, lastMonth, demo }: { rows: RevenueRows | null; lastMonth: boolean; demo: boolean }) {
+type View = { lastMonth: boolean; demo: boolean; aiOnly: boolean };
+
+function reportPath({ lastMonth, aiOnly, demo }: View) {
+  const params = new URLSearchParams();
+  if (aiOnly) params.set("source", "ai");
+  if (lastMonth) params.set("period", "last-month");
+  if (demo) params.set("demo", "1");
+  return "/admin/acquisition" + (params.size ? "?" + params : "");
+}
+
+function AssistantTotals({ rows, revenue, lastMonth }: { rows: AcquisitionRows; revenue: RevenueRows; lastMonth: boolean }) {
+  const sources = new Set([...rows, ...revenue].map(row => row.channel));
+  if (!sources.size) return <p>No assessment starts or payments attributed to AI assistants in these periods.</p>;
+  return (
+    <section className="adm-acquisition" aria-labelledby="ai-sources">
+      <SectionHead id="ai-sources" title="AI assistants" line="By first recorded source" />
+      <p>Assessments started in the last 60 days. Payments collected {lastMonth ? "last month" : "in the last 60 days"} can come from earlier assessments.</p>
+      <div className="adm-scroll" role="region" aria-label="AI assistant outcomes" tabIndex={0}>
+        <table className="adm-table">
+          <thead><tr><th scope="col">Assistant</th><th scope="col">Starts</th><th scope="col">Finished</th>
+            <th scope="col">Saved</th><th scope="col">Paying families</th><th scope="col">First payments</th><th scope="col">Net CAD</th></tr></thead>
+          <tbody>{[...sources].sort().map(source => {
+            const visits = rows.filter(row => row.channel === source);
+            const payments = revenue.filter(row => row.channel === source);
+            const attempts = (key: "attempts" | "completions" | "saves") => visits.reduce((n, row) => n + row[key], 0);
+            const total = (key: "paying_families" | "first_payments" | "net_cents") => payments.reduce((n, row) => n + row[key], 0);
+            return <tr key={source}>
+              <th scope="row">{channels[source]}</th>
+              <td><span>Starts</span>{attempts("attempts")}</td>
+              <td><span>Finished</span>{attempts("completions")}</td>
+              <td><span>Saved</span>{attempts("saves")}</td>
+              <td><span>Paying families</span>{total("paying_families")}</td>
+              <td><span>First payments</span>{total("first_payments")}</td>
+              <td><span>Net CAD</span><strong>{money(total("net_cents"))}</strong></td>
+            </tr>;
+          })}</tbody>
+        </table>
+      </div>
+    </section>
+  );
+}
+
+function Revenue({ rows, view }: { rows: RevenueRows | null; view: View }) {
+  const { lastMonth } = view;
   const period = lastMonth ? "Last month" : "Last 60 days";
   const sum = (field: "paying_families" | "first_payments" | "net_cents") =>
     rows?.reduce((total, row) => total + row[field], 0) ?? 0;
   return (
     <section className="adm-acquisition" aria-labelledby="acquisition-revenue">
-      {demo && <p className="acq-demo">Sample data for review only</p>}
       <SectionHead id="acquisition-revenue" title="Payments by first visit" line={period + " · By payment date · Canadian dollars"}
         actions={<span className="acq-period">{[false, true].map(previous =>
           <Link key={String(previous)} aria-current={previous === lastMonth ? "page" : undefined}
-            href={`/admin/acquisition?period=${previous ? "last-month" : "60-days"}${demo ? "&demo=1" : ""}`} scroll={false}>
+            href={reportPath({ ...view, lastMonth: previous })} scroll={false}>
             {previous ? "Last month" : "Last 60 days"}
           </Link>)}</span>} />
       {rows === null ? <p role="status">Payment totals are unavailable.</p> : <>
@@ -64,11 +107,20 @@ function Revenue({ rows, lastMonth, demo }: { rows: RevenueRows | null; lastMont
   );
 }
 
-export function AssessmentAcquisition({ rows, demo, revenue, lastMonth }: {
-  rows: AcquisitionRows | null; demo: boolean; revenue: RevenueRows | null; lastMonth: boolean;
+export function AssessmentAcquisition({ rows: allRows, revenue: allRevenue, ...view }: View & {
+  rows: AcquisitionRows | null; revenue: RevenueRows | null;
 }) {
+  const include = (row: { channel: string }) => !view.aiOnly || assistantSource(row.channel) !== null;
+  const rows = allRows?.filter(include) ?? null;
+  const revenue = allRevenue?.filter(include) ?? null;
   return <>
-    <Revenue rows={revenue} lastMonth={lastMonth} demo={demo} />
+    {view.demo && <p className="acq-demo">Sample data for review only</p>}
+    <Pills label="Acquisition sources" pills={[false, true].map(aiOnly => ({
+      key: aiOnly ? "ai" : "all", label: aiOnly ? "AI assistants" : "All sources",
+      current: aiOnly === view.aiOnly, href: reportPath({ ...view, aiOnly }),
+    }))} />
+    {view.aiOnly && rows && revenue && <AssistantTotals rows={rows} revenue={revenue} lastMonth={view.lastMonth} />}
+    <Revenue rows={revenue} view={view} />
     <section className="adm-acquisition" aria-labelledby="assessment-sources">
       <SectionHead id="assessment-sources" title="Free assessment sources" line="Starts in the last 60 days · One count per assessment" />
       <p>Counts include only steps recorded with analytics consent. A failed recording can leave out a step or an entire assessment. A link tag can travel with a shared link. A referrer identifies the site that sent the visit.</p>

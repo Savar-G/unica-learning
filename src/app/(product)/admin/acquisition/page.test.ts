@@ -66,3 +66,44 @@ it("keeps a US waitlist visit separate from a Canadian workbook payment", async 
   expect(payment).not.toContain(us);
   expect(rows.some(row => row.includes(us) && row.includes("Email link") && row.includes("US"))).toBe(true);
 });
+
+it("totals AI sources independently of market, landing page and payment period", async () => {
+  const visit = { channel: "chatgpt", evidence: "tag", claim_method: "report", landing: "assessment", market: "CA", attempts: 3, completions: 2, saves: 1, opens: 1, offers: 1, joins: 0, subscriptions: 1 };
+  const sale = { channel: "chatgpt", evidence: "tag", landing: "assessment", net_cents: 7999, paying_families: 1, first_payments: 1 };
+  rpc.mockResolvedValueOnce({ data: [
+    visit, { ...visit, market: "US", landing: "/math-assessment/us", evidence: "referrer", offers: 0, subscriptions: 0 },
+    { ...visit, channel: "google" }, { ...visit, channel: "claude" },
+  ], error: null }).mockResolvedValueOnce({ data: [
+    sale, { ...sale, landing: "pricing", net_cents: 2000, paying_families: 0, first_payments: 0 },
+    { ...sale, channel: "bing" }, { ...sale, channel: "gemini" },
+  ], error: null });
+  const html = await render({ source: "ai", period: "last-month" });
+  expect(html).not.toMatch(/Google|Bing/);
+  expect(html).toContain("source=ai");
+  expect(html).toContain('aria-current="page"');
+  expect(html).toContain("$179.98");
+  const summary = html.split('aria-label="AI assistant outcomes"')[1].split("</table>")[0];
+  const chat = summary.split("<tr>").find(row => row.startsWith('<th scope="row">ChatGPT'))!.split("</tr>")[0];
+  expect(chat.replace(/<[^>]*>/g, "")).toBe("ChatGPTStarts6Finished4Saved2Paying families1First payments1Net CAD$99.99");
+  expect(summary).toContain("Claude");
+  expect(summary).toContain("Gemini");
+  expect(rpc).toHaveBeenCalledWith("assessment_revenue_summary", { p_last_month: true });
+});
+
+it("distinguishes missing data from zero when either report fails", async () => {
+  rpc.mockResolvedValueOnce({ data: [], error: null }).mockRejectedValueOnce(new Error());
+  const html = await render({ source: "ai" });
+  expect(html).toContain("Payment totals are unavailable");
+  expect(html).not.toContain("$0.00");
+  expect(html).not.toContain('aria-label="AI assistant outcomes"');
+});
+
+it("keeps all five assistants and omits other traffic in the AI view", async () => {
+  const data = ["chatgpt", "perplexity", "claude", "gemini", "copilot", "meta", "unknown"].map(channel =>
+    ({ channel, landing: "assessment", evidence: "referrer", net_cents: 100, paying_families: 1, first_payments: 1 }));
+  rpc.mockResolvedValueOnce({ data: [], error: null }).mockResolvedValueOnce({ data, error: null });
+  const html = await render({ source: "ai" });
+  expect(html).toContain("$5.00");
+  expect(html).not.toContain("Meta");
+  for (const name of ["ChatGPT", "Claude", "Gemini", "Copilot", "Perplexity"]) expect(html).toContain(name);
+});
