@@ -13,6 +13,7 @@ export type Lesson = {
   tens: number[];
   ones: number[];
   attempts: number[];
+  spoken?: number;
   focus: Focus;
   message: string;
   hints: number;
@@ -65,6 +66,7 @@ export function createLesson(problem: Problem, round = 0): Lesson {
   };
 }
 export const hasNext = (state: Lesson) => state.round + 1 < rounds[state.problem].length;
+export const nextQuestion = (s: Lesson) => (hasNext(s) ? equation(createLesson(s.problem, s.round + 1)) : null);
 export const equation = (s: Lesson) => s.left + (s.add ? " + " : " − ") + s.right;
 export const answer = (s: Lesson) => s.left + (s.add ? s.right : -s.right);
 const tens = (n: number) => Math.floor(n / 10);
@@ -125,17 +127,17 @@ function hint(s: Lesson): Focus {
 export function point(s: Lesson, focus: Focus): Lesson {
   if (s.solved || s.quiet || focus === "none") return s;
   const revised = focus === "trade" && s.traded ? hint(s) : focus;
-  return { ...s, focus: revised, hints: s.hints + 1, revision: s.revision + 1, message: "" };
+  return { ...s, spoken: undefined, focus: revised, hints: s.hints + 1, revision: s.revision + 1, message: "" };
 }
 
 export function move(s: Lesson, action: Move): Lesson {
   if (action.kind === "next")
-    return s.solved && hasNext(s)
+    return (s.solved || s.spoken === answer(s)) && hasNext(s)
       ? { ...createLesson(s.problem, s.round + 1), revision: s.revision + 1, quiet: s.quiet }
       : s;
   if (action.kind === "quiet") return { ...s, quiet: !s.quiet, revision: s.revision + 1, focus: "none" };
   if (s.solved) return s;
-  const next: Lesson = { ...s, revision: s.revision + 1, focus: "none", message: "" };
+  const next: Lesson = { ...s, spoken: undefined, revision: s.revision + 1, focus: "none", message: "" };
   switch (action.kind) {
     case "reset":
       return { ...next, tens: [], ones: [], traded: false };
@@ -237,6 +239,8 @@ export function context(s: Lesson) {
     attempts: s.attempts.slice(-4),
     lastAttempt: s.attempts.length ? diagnose(s, s.attempts.at(-1)!) : "none",
     solved: s.solved,
+    spokenAwaitingConfirmation: s.spoken,
+    practiceOffer: s.solved || s.spoken !== undefined ? nextQuestion(s) : null,
     anotherAvailable: hasNext(s),
     focus: s.focus,
     visibleCue: cue(s),

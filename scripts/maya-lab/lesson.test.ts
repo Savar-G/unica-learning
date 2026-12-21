@@ -173,3 +173,42 @@ it.each(["speech", "early audio", "board", "typing"])("lets %s take the first tu
   tick(5200);
   expect(voice.reply).not.toHaveBeenCalled();
 });
+
+it("recognizes a spoken result without treating a refusal as a request to reteach or advance", () => {
+  const { room, voice, tick } = roomFixture();
+  room.heard("So it's 24.");
+  expect(room.state).toMatchObject({ spoken: 24, solved: false, attempts: [] });
+  room.heard("No.");
+  tick(30000);
+  expect(voice.reply).not.toHaveBeenCalled();
+  expect(room.state.round).toBe(0);
+  expect(voice.think.mock.calls.at(-1)?.[0]).toContain("declined");
+  room.heard("Give me another one.");
+  expect(room.state).toMatchObject({ left: 63, right: 37, round: 1, solved: false, hints: 0 });
+  expect(room.state.spoken).toBeUndefined();
+  room.heard("next question");
+  expect(room.state.round).toBe(1);
+});
+it("protects tentative speech, corrections, board edits and intermediate steps", () => {
+  const { room } = roomFixture();
+  for (const text of ["is it 24?", "not 24", "12", "24 or 36", "24 ones", "next one"]) room.heard(text);
+  expect(room.state.spoken).toBeUndefined();
+  room.heard("Twenty-four!");
+  expect(room.state.spoken).toBe(24);
+  room.heard("Actually, 34.");
+  expect(room.state.spoken).toBeUndefined();
+  room.heard("24");
+  room.receive({ kind: "move", revision: room.state.revision, action: { kind: "answer", value: 36 } });
+  expect(room.state.spoken).toBeUndefined();
+  expect(room.state.solved).toBe(false);
+});
+it("distinguishes a correct ones step from a whole answer and gives a place-value cue for carrying", () => {
+  const { room, voice } = roomFixture();
+  room.heard("4");
+  expect(voice.think.mock.calls.at(-1)?.[0]).toContain("intermediate");
+  room.heard("Isn't it 4 cause and then you just carry the one");
+  expect(room.state.focus).toBe("trade");
+  expect(room.state.attempts).toEqual([]);
+  room.heard("I don't know");
+  expect(voice.think.mock.calls.at(-1)?.[0]).toContain("demonstrate");
+});

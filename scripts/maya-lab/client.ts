@@ -1,5 +1,5 @@
 import { setupBoard } from "./board";
-import { LessonTiming } from "./timing";
+import { LessonTiming, SpeechPriority } from "./timing";
 import { backends, voices, isBackend, limit, problems, trials, type Notice, type Problem, type Trial } from "./shared";
 
 const el = <T extends HTMLElement = HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
@@ -36,6 +36,7 @@ el("#timing-note").hidden = !comparing;
 monitor.hidden = !comparing;
 el("#selected").hidden = !comparing;
 if (lessonMode) {
+  el("label[for=problem]").textContent = "Starting problem";
   switchLab.href = "/";
   switchLab.textContent = "Compare models";
   el("h1").textContent = "Work with Maya";
@@ -224,6 +225,8 @@ function line(role: "you" | "maya", text: string, append = false) {
 }
 type Active = {
   ctx: AudioContext;
+  playback?: { gain: GainNode; priority: SpeechPriority };
+  learnerLine?: Element;
   openingAudio: ArrayBuffer[];
   timing?: LessonTiming;
   mic?: MediaStream;
@@ -317,7 +320,7 @@ function play(call: Active, packet: ArrayBuffer) {
   for (let i = 0; i < pcm.length; i++) buffer[i] = pcm[i] / 32768;
   const source = ctx.createBufferSource();
   source.buffer = audio;
-  source.connect(ctx.destination);
+  source.connect(call.playback?.gain ?? ctx.destination);
   call.sources.add(source);
   source.onended = () => {
     call.sources.delete(source);
@@ -334,6 +337,9 @@ function play(call: Active, packet: ArrayBuffer) {
 }
 function receive(call: Active, { type, text }: Notice, version: Trial) {
   switch (type) {
+    case "timing":
+      call.timing?.mark(call.ctx.currentTime * 1000, text);
+      break;
     case "board":
       board?.receive(text);
       break;
@@ -388,13 +394,25 @@ function receive(call: Active, { type, text }: Notice, version: Trial) {
       call.status = "Listening";
       showStatus(call);
       break;
+    case "hearing":
+      if (!call.learnerLine) {
+        call.timing?.mark(call.ctx.currentTime * 1000, "First learner transcript fragment");
+        line("you", text);
+        call.learnerLine = messages.lastElementChild!.lastElementChild!;
+      } else call.learnerLine.textContent = text;
+      break;
     case "you":
       call.timing?.mark(call.ctx.currentTime * 1000, "Learner transcript finalized");
       partial.textContent = "";
-      line("you", text);
+      if (call.learnerLine) {
+        call.learnerLine.textContent = text;
+        call.learnerLine = undefined;
+      } else line("you", text);
       break;
     case "maya":
     case "delta":
+      if (messages.lastElementChild?.className !== "maya")
+        call.timing?.mark(call.ctx.currentTime * 1000, "Maya transcript started");
       line("maya", text, type === "delta");
       break;
     case "warning":
@@ -443,7 +461,20 @@ async function begin(call: Active) {
   worklet.port.onmessage = (event) => {
     if (active !== call || call.finishing || (!lessonMode && !call.ready)) return;
     const { start, pcm } = event.data;
-    if (!call.muted) call.timing?.audio("mic", new Int16Array(pcm), call.ctx.sampleRate, start * 1000);
+    if (call.timing && call.playback) {
+      const samples = call.muted ? new Int16Array(480) : new Int16Array(pcm);
+      call.timing.audio("mic", samples, call.ctx.sampleRate, start * 1000);
+      if (call.ready) {
+        const volume = call.playback.priority.frame(samples, call.ctx.sampleRate);
+        if (volume !== undefined) {
+          call.playback.gain.gain.setTargetAtTime(volume, call.ctx.currentTime, volume === 1 ? 0.04 : 0.012);
+          call.timing.mark(
+            call.ctx.currentTime * 1000,
+            volume === 1 ? "Playback restored" : "Playback lowered for learner",
+          );
+        }
+      }
+    }
     if (!call.ready) {
       if (call.openingAudio.length >= 1100) return stop(call, "Connection timed out. Try again.");
       call.openingAudio.push(pcm);
@@ -497,7 +528,12 @@ start.onclick = () => {
     finishing: false,
   };
   clearTiming();
-  if (lessonMode) call.timing = new LessonTiming();
+  if (lessonMode) {
+    call.timing = new LessonTiming();
+    const gain = ctx.createGain();
+    gain.connect(ctx.destination);
+    call.playback = { gain, priority: new SpeechPriority() };
+  }
   active = call;
   board?.start();
   messages.replaceChildren();

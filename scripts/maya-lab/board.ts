@@ -1,4 +1,4 @@
-import { counts, cue, equation, hasNext, type Lesson, type Move, type Place } from "./lesson";
+import { counts, cue, equation, nextQuestion, type Lesson, type Move, type Place } from "./lesson";
 import { LessonRoom } from "./lesson-room";
 import type { Problem } from "./shared";
 
@@ -55,6 +55,7 @@ export function setupBoard(
     get("quiet").textContent = state.quiet ? "Resume help" : "Give me time";
     get("quiet").setAttribute("aria-pressed", String(state.quiet));
     get("quiet").hidden = state.solved;
+    get("instruction").hidden = state.solved;
     get("instruction").textContent = state.add
       ? "Orange and blue show the two numbers. Make a ten from loose ones."
       : "Tap a block to cross it out. Tap again to put it back.";
@@ -65,8 +66,15 @@ export function setupBoard(
     get("trade").classList.toggle("highlight", state.focus === "trade");
     get("answer-form").hidden = state.solved;
     for (const id of ["trade", "reset-board", "hint", "example"]) get(id).hidden = state.solved;
-    get("next").hidden = !state.solved || !hasNext(state);
-    get("next").textContent = state.round ? "Try another" : "Try one on your own";
+    const practice = nextQuestion(state);
+    const spoken = state.spoken;
+    get("next").hidden = spoken === undefined && (!state.solved || !practice);
+    get("next").textContent =
+      spoken !== undefined
+        ? "Confirm " + spoken + (practice ? " and try " + practice : "")
+        : practice
+          ? "Try " + practice
+          : "";
     const guidance = get("guidance");
     guidance.replaceChildren();
     guidance.className = state.solved ? "success" : state.focus === "none" && !state.message ? "plain" : "";
@@ -74,8 +82,12 @@ export function setupBoard(
       guidance.textContent =
         (state.round && !state.hints && state.attempts.length === 1
           ? "First try without a board hint. "
-          : "Correct. ") + (hasNext(state) ? "Can you explain how you got there?" : "You finished this set.");
+          : "Correct. ") + (practice ? "Ready to try one on your own?" : "You finished this set.");
       if (checked) (get("next").hidden ? problem : get("next")).focus({ preventScroll: true });
+      return;
+    }
+    if (spoken !== undefined) {
+      guidance.textContent = "Heard " + spoken + ". Confirm it below or enter a different answer.";
       return;
     }
     if (state.focus === "trade" || state.focus === "example") {
@@ -146,7 +158,11 @@ export function setupBoard(
     answer.value = "";
     act({ kind: "reset" });
   };
-  for (const kind of ["hint", "example", "quiet", "next"] as const) get(kind).onclick = () => act({ kind });
+  for (const kind of ["hint", "example", "quiet"] as const) get(kind).onclick = () => act({ kind });
+  get("next").onclick = () =>
+    act(
+      state.spoken !== undefined && !nextQuestion(state) ? { kind: "answer", value: state.spoken } : { kind: "next" },
+    );
   get("answer-form").onsubmit = (e) => {
     e.preventDefault();
     if (/^[0-9]{1,2}$/.test(answer.value)) act({ kind: "answer", value: Number(answer.value) });

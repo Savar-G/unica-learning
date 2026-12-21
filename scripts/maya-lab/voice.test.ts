@@ -267,11 +267,17 @@ it("routes actual board events and Sol function calls through GPT-Live without c
     }),
   );
   try {
-    connect(
+    const notices: string[] = [];
+    const push = connect(
       { apiKey: "test", apiSecret: "test-only-not-a-live-key-1234567890" },
       "sol",
       "subtract-52-28",
-      { signal: controller.signal, send: () => {}, audio: () => {}, fail: (m) => failures.push(m) },
+      {
+        signal: controller.signal,
+        send: (type, text) => notices.push(type + " " + text),
+        audio: () => {},
+        fail: (m) => failures.push(m),
+      },
       room,
     );
     const [ws] = await socket;
@@ -315,6 +321,20 @@ it("routes actual board events and Sol function calls through GPT-Live without c
       ),
     );
     expect(room.state).toMatchObject({ traded: true, ones: [], focus: "ones" });
+    expect(notices).toContain("timing Sol requested a board tool");
+    const say = async (delta: string) => {
+      ws.send(JSON.stringify({ type: "session.input_transcript.delta", delta }));
+      await vi.waitFor(() => expect(notices).toContain("hearing " + delta));
+      for (let i = 0; i < 41; i++) push(new Int16Array(480));
+      expect(notices).toContain("you " + delta);
+    };
+    await say("So it's 24");
+    expect(room.state).toMatchObject({ spoken: 24, solved: false });
+    await say("No");
+    expect(room.state.round).toBe(0);
+    await say("Next problem");
+    expect(room.state).toMatchObject({ round: 1, left: 63, right: 37, hints: 0 });
+    expect(invitations()).toHaveLength(1);
     expect(failures).toEqual([]);
   } finally {
     controller.abort();

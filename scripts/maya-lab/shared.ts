@@ -51,6 +51,8 @@ export type Problem = keyof typeof problems;
 export type Notice = {
   type:
     | "board"
+    | "hearing"
+    | "timing"
     | "reasoning"
     | "reasoned"
     | "reasoningFailed"

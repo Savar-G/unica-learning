@@ -1,4 +1,16 @@
-import { context, createLesson, diagnose, move, point, readMove, type Lesson, type Move } from "./lesson";
+import {
+  answer,
+  context,
+  createLesson,
+  diagnose,
+  hasNext,
+  move,
+  point,
+  readMove,
+  type Lesson,
+  type Move,
+} from "./lesson";
+import { interpret } from "./spoken";
 import type { Problem } from "./shared";
 
 type Voice = { think(message: string): void; reply(instructions: string): void };
@@ -28,6 +40,7 @@ export class LessonRoom {
   private debounce = 0;
   private dirty = false;
   private speaking = false;
+  private speechRound?: number;
   private pending = new Set<string>();
   constructor(
     problem: Problem,
@@ -87,10 +100,11 @@ export class LessonRoom {
     if (action.kind === "tile" || action.kind === "reset" || action.kind === "undo") return;
     this.flush();
     if (next.quiet || !this.available) return;
-    this.responseDelay = action.kind === "hint" || action.kind === "example" ? 200 : 700;
+    this.responseDelay = action.kind === "trade" ? 700 : action.kind === "answer" ? 350 : 200;
     if (next.solved)
-      this.response =
-        "Acknowledge the checked solution. Ask about the learner's strategy or invite one independent follow-up using the next button. Do not advance for them.";
+      this.response = hasNext(next)
+        ? "The answer is verified. Recognize the result briefly and offer the visible independent problem once. Skip the recap and wait."
+        : "Recognize completion of the set with one specific observation. Stop here.";
     else if (action.kind === "next")
       this.response = "Introduce the new question briefly. Give them space for an independent attempt. No hint.";
     else if (action.kind === "answer")
@@ -105,6 +119,7 @@ export class LessonRoom {
   }
   speech(started: boolean) {
     this.speaking = started;
+    this.speechRound = started ? this.state.round : undefined;
     this.touch();
     if (started) {
       this.waitingForFirstTurn = false;
@@ -112,6 +127,50 @@ export class LessonRoom {
       this.flush();
       this.prompted = false;
     }
+  }
+  heard(transcript: string) {
+    const s = this.state;
+    if (!this.available || s.quiet || (this.speechRound !== undefined && this.speechRound !== s.round)) return;
+    const intent = interpret(s, transcript);
+    if (!intent) return;
+    this.response = "";
+    if (intent === "declined") {
+      this.prompted = true;
+      this.voice?.think(
+        "Learner declined. Respect that. Leave the option available silently. No recap, no repeat invitation.",
+      );
+      return;
+    }
+    if (intent === "next") {
+      const next = move(s, { kind: "next" });
+      if (next === s) return;
+      this.publish(next);
+      this.prompted = false;
+      this.flush();
+      return;
+    }
+    if (intent === "correct") {
+      this.publish({ ...s, revision: s.revision + 1, spoken: answer(s), focus: "none", message: "" });
+      this.flush();
+      return;
+    }
+    if (s.spoken !== undefined) this.publish({ ...s, spoken: undefined, revision: s.revision + 1 });
+    const current = this.state;
+    if ((intent === "regroup" && !s.traded) || (intent === "stuck" && s.focus === "none")) {
+      this.publish(intent === "regroup" ? point(current, "trade") : move(current, { kind: "hint" }));
+    }
+    this.flush();
+    const advice =
+      intent === "intermediate"
+        ? "Possible correct intermediate quantity. Relate it to the question you just asked. Do not grade the whole problem."
+        : intent === "regroup"
+          ? "Partial understanding. Connect the learner's terminology to exchanging a ten, and trace where it comes from."
+          : intent === "stuck"
+            ? "Learner may need help. Use the visual to demonstrate one small step, then wait."
+            : "If this is a whole answer, investigate this possible error: " +
+              intent +
+              ". Do not assume their strategy.";
+    this.voice?.think(advice);
   }
   reasoning(id: string, running: boolean) {
     if (running) this.pending.add(id);
@@ -149,7 +208,7 @@ export class LessonRoom {
       this.touch();
       return;
     }
-    if (s.solved || this.prompted) return;
+    if (s.solved || s.spoken !== undefined || this.prompted) return;
     const delay = s.round
       ? 28000
       : s.attempts.length
@@ -185,10 +244,10 @@ export class LessonRoom {
       return JSON.stringify({
         verdict: diagnose(s, args.answer),
         board: context(s),
-        note: "Spoken answer only. The learner confirms in the answer box.",
+        note: "Spoken answer only. The learner controls confirmation and practice.",
       });
     if (args.action === "tens" || args.action === "ones" || args.action === "trade" || args.action === "example") {
-      if (!this.available || s.quiet || s.solved) return "No drawing now. " + context(s);
+      if (!this.available || s.quiet || s.solved || s.spoken !== undefined) return "No drawing now. " + context(s);
       this.response = "";
       this.publish(point(s, args.action));
       this.flush();

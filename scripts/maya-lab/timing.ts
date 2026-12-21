@@ -2,6 +2,29 @@ type Span = { start: number; end: number; voiced: number; queued: number };
 type Mark = { at: number; label: string };
 type Speaker = "mic" | "maya";
 
+export class SpeechPriority {
+  private speakingMs = 0;
+  private quietMs = 0;
+  private lowered = false;
+
+  frame(samples: Int16Array, rate: number) {
+    let power = 0;
+    for (const sample of samples) power += sample * sample;
+    const ms = (samples.length * 1000) / rate;
+    if (power > 450 ** 2 * samples.length) {
+      this.speakingMs += ms;
+      this.quietMs = 0;
+    } else {
+      this.quietMs += ms;
+      if (this.quietMs >= 60) this.speakingMs = 0;
+    }
+    const lower = this.lowered ? this.quietMs < 180 : this.speakingMs >= 120;
+    if (lower === this.lowered) return;
+    this.lowered = lower;
+    return lower ? 0.18 : 1;
+  }
+}
+
 export class LessonTiming {
   private mic: Span[] = [];
   private maya: Span[] = [];

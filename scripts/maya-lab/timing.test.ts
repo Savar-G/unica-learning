@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { LessonTiming } from "./timing";
+import { LessonTiming, SpeechPriority } from "./timing";
 
 const tone = (ms: number) => new Int16Array(ms * 24).fill(1000);
 it("measures silence up to scheduled speech, separately from reasoning and quiet packet padding", () => {
@@ -26,4 +26,15 @@ it("separates overlap, discarded audio and long pauses from response gaps", () =
   t.audio("mic", tone(200), 24000, 11000);
   t.audio("maya", tone(400), 24000, 11500);
   expect(t.report(11400)).toMatchObject({ gaps: [], overlaps: 1 });
+});
+
+it("yields to sustained speech, ignores a brief click and restores playback after the pause", () => {
+  const priority = new SpeechPriority();
+  expect(priority.frame(tone(20), 24000)).toBeUndefined();
+  expect(priority.frame(new Int16Array(2400), 24000)).toBeUndefined();
+  for (let i = 0; i < 5; i++) expect(priority.frame(tone(20), 24000)).toBeUndefined();
+  expect(priority.frame(tone(20), 24000)).toBeLessThan(0.25);
+  expect(priority.frame(tone(100), 24000)).toBeUndefined();
+  expect(priority.frame(new Int16Array(2400), 24000)).toBeUndefined();
+  expect(priority.frame(new Int16Array(1920), 24000)).toBe(1);
 });
