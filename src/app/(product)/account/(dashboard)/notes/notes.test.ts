@@ -273,12 +273,15 @@ describe("the Maya tab (#553)", () => {
     tab.chats.set(child, { used: 8, left: 52, backAt: "midnight on November 9", resetsAt: Date.parse("2026-11-09T07:00:00Z") });
     tab.chats.set(sibling, { used: 60, left: 0, backAt: "midnight on November 9", resetsAt: Date.parse("2026-11-09T07:00:00Z") });
     const out = html(await list());
-    expect(out).toContain('<p class="eyebrow">Maya</p>');
-    expect(out).toContain("<h1>Leah</h1>");
-    expect(out).toContain("Leah used 8 of 60 chat messages today. 52 left.");
+    expect(out).toContain("<h1>Maya notes</h1>");
+    expect(out).not.toContain("pd-crumb");
+    expect(out).toContain("Maya chat today");
+    expect(out).toContain('<span class="maya-chat-n">52</span> of 60 messages left');
+    expect(out).toContain("Leah used 8 today. Chat starts again at <b>midnight on November 9</b>.");
     expect(out).not.toMatch(/of 30 minutes|minutes left|minutes start again|Try Maya|Start call/i);
     expect(out).not.toContain("Sam used");
-    expect(out.match(/class="maya-note-item"/g)).toHaveLength(2);
+    expect(out.match(/class="pd-row"/g)).toHaveLength(2);
+    expect(out).toMatch(/<span class="pd-tag" data-tone="(?:good|learning|neutral)">(?:Finished alone|Finished with help|Maya gave the answer|Not finished)<\/span>/);
     expect(out).toContain(`href="/account/notes/${child}/${chat}"`);
     expect(out).toContain(`href="/account/notes/${child}/${call}"`);
     expect(out).not.toContain("Shall we get going?");
@@ -302,8 +305,8 @@ describe("the Maya tab (#553)", () => {
     tab.chats.set(child, { used: 60, left: 0, backAt: "midnight on November 9", resetsAt: Date.parse("2026-11-09T07:00:00Z") });
     const out = html(await list());
     expect(out).toContain("Maya chat today");
-    expect(out).toContain("Leah used all 60 chat messages today.");
-    expect(out).toContain("Chat starts again at midnight on November 9.");
+    expect(out).toContain('<span class="maya-chat-n">0</span> of 60 messages left');
+    expect(out).toContain("Leah used all 60 chat messages today. Chat starts again at <b>midnight on November 9</b>.");
     expect(out).toContain("There are no notes from Maya yet.");
     expect(out).not.toMatch(/minutes left|Try Maya|Start (?:a )?call/i);
   });
@@ -314,10 +317,10 @@ describe("the Maya tab (#553)", () => {
     if (reason === "ended") { view.stage = "ended"; view.readOnly = true; }
     if (reason === "younger") view.schoolGrade = 2;
     const out = html(await list());
-    expect(out).not.toContain("maya-tab-week");
-    expect(out).not.toMatch(/chat messages today|minutes left|Try Maya|Start (?:a )?call/i);
-    expect(out).toContain("Read the call");
-    expect(out).toContain("Read the chat");
+    expect(out).not.toContain("Maya chat today");
+    expect(out).not.toMatch(/chat messages today|messages left|minutes left|Try Maya|Start (?:a )?call/i);
+    expect(out).toContain(`href="/account/notes/${child}/${call}"`);
+    expect(out).toContain(`href="/account/notes/${child}/${chat}"`);
     expect(out).toContain("6 minutes");
   });
 
@@ -325,7 +328,7 @@ describe("the Maya tab (#553)", () => {
     open();
     state.rows = [row(), row(call, child, "p1", "admin_test")];
     const out = html(await list());
-    expect(out.match(/class="maya-note-item"/g)).toHaveLength(1);
+    expect(out.match(/class="pd-row"/g)).toHaveLength(1);
     expect(out).not.toContain(`/${child}/${call}`);
     expect(out).toContain(`/${child}/${chat}`);
   });
@@ -333,14 +336,22 @@ describe("the Maya tab (#553)", () => {
   it("takes the transcript page back to the Maya tab", async () => {
     open();
     const out = html(await session(child, call));
-    expect(out).toContain(`<a class="maya-notes-back" href="/account/notes/${child}">← Back to Maya</a>`);
+    expect(out).toContain(`<a class="pd-crumb" href="/account/notes/${child}">Maya notes</a>`);
+    expect(out).toContain(`href="/account/notes/${child}">Back to Maya notes</a>`);
     expect(out).toContain("Hi Leah! Shall we get going?");
     expect(out).not.toContain("Back to your account");
   });
 
-  it("leaves a child without the Maya tab on today's pages, with no minutes read", async () => {
+  it("gives a child without the Maya tab the notes inside the dashboard, back to Home, with no chat read", async () => {
     open(["overview", "workbooks", "assessment", "account"]);
-    await expect(html(await list())).toMatchFileSnapshot("./notes-list.golden.html");
-    await expect(html(await session())).toMatchFileSnapshot("./notes-session.golden.html");
+    tab.chats.set(child, { used: 8, left: 52, backAt: "midnight on November 9", resetsAt: Date.parse("2026-11-09T07:00:00Z") });
+    const out = html(await list());
+    expect(out).toContain('<a class="pd-crumb" href="/account">Home</a>');
+    expect(out).toContain("<h1>Notes from Maya</h1>");
+    expect(out).not.toContain("Maya chat today");
+    expect(out.match(/class="pd-row"/g)).toHaveLength(2);
+    const page = html(await session());
+    expect(page).toContain('<a class="pd-crumb" href="/account">Home</a>');
+    expect(page).toContain(`<a href="/account/notes/${child}">All notes for Leah</a>`);
   });
 });

@@ -23,8 +23,7 @@ import { HISTORY_LABELS, type HistoryPage, type HistoryStatus } from "@/lib/scan
 import type { ScheduleRow } from "@/lib/parent-schedule";
 import { bookDays, mainBook, type ReadySchedule } from "@/lib/workbook-days";
 import { ParentProgress } from "@/components/parent-progress";
-import { NoteCard, ParentSessionView } from "@/components/parent-maya-notes";
-import { MayaChatRow } from "@/components/parent-home-rows";
+import { ParentNotesList, ParentSessionView } from "@/components/parent-maya-notes";
 import { AccountBilling } from "@/components/account-billing";
 import { ChildDetailsView } from "@/components/account-child-details";
 import { ParentAccountSettings } from "@/components/parent-account-settings";
@@ -181,7 +180,7 @@ function sampleProgress(state: string): ProgressNumbers {
   const summary = (period: "week" | "month" | "all", since: string, points: typeof weeks) => ({ period, since, gain: period === "week" ? 3 : 6, movedUp: period === "week" ? 4 : 9, points });
   return { summary: { mastered: 6, needsHelp: 2, week: summary("week", "2026-11-09", weeks), month: summary("month", "2026-11-01", months), all: summary("all", "2026-11-07", months) },
     weekDaysDone: 3, bookDaysDone: 4, workbookNumber: 3, startedOn: "Nov 7", monthName: "November",
-    topics: [{ name: "Number and operations", word: "Getting there", share: 0.4 }, { name: "Fractions and decimals", word: "Strong", share: 1 }, { name: "Patterns and algebra", word: "Needs help", share: 0 }, { name: "Shapes, measurement and data", word: "Getting there", share: 0.5 }] };
+    topics: [{ name: "Number and operations", word: "Getting there", share: 0.4 }, { name: "Fractions and decimals", word: "Strong", share: 1 }, { name: "Patterns and algebra", word: "Needs help", share: 0 }, { name: "Shapes, measurement and data", word: "Getting there", share: 0.5 }], skills: sampleSkillFacts("active").skills! };
 }
 
 const SAMPLE_TODAY = "2026-11-04";
@@ -329,9 +328,9 @@ function previewContent(selection: PreviewSelection, child: ChildView | undefine
     case "progress": return <ParentProgress child={child} progress={state === "empty" || state === "unavailable" ? null : sampleProgress(state)} unavailable={state === "unavailable"} />;
     case "maya": {
       const note = sampleNote(child, state === "chat", state === "missing");
-      if (["session", "chat", "missing"].includes(state)) return <ParentSessionView note={note} name={child.firstName} zone={zone} back={{ href: `/account/notes/${child.id}`, label: "← Back to Maya" }} />;
-      return <SupportPage label="Maya" title={child.firstName}>{child.stage !== "ended" && state !== "closed" && <div className="maya-tab-week"><MayaChatRow name={child.firstName} chat={state === "used" ? { ...chatUsage, used: 60, left: 0 } : chatUsage} /></div>}<h2 className="maya-tab-notes">Notes from Maya</h2>
-        {state === "empty" ? <p>There are no notes from Maya yet.</p> : <ul className="maya-notes-list">{[note, sampleNote(child, true)].map(n => <li key={n.channel}><NoteCard note={n} name={child.firstName} zone={zone} /></li>)}</ul>}</SupportPage>;
+      if (["session", "chat", "missing"].includes(state)) return <ParentSessionView note={note} name={child.firstName} zone={zone} parent={{ label: "Maya notes", href: `/account/notes/${child.id}` }} />;
+      return <ParentNotesList title="Maya notes" name={child.firstName} notes={state === "empty" ? [] : [note, sampleNote(child, true)]} zone={zone}
+        chat={child.stage !== "ended" && state !== "closed" ? state === "used" ? { ...chatUsage, used: 60, left: 0 } : chatUsage : null} empty="There are no notes from Maya yet." />;
     }
     case "account": return <ParentAccountSettings card={state} hasCard={state !== "empty"} region={PREVIEW_REGION} snapshot="preview" billing={state === "loading" ? <p role="status">Loading billing...</p> : <AccountBilling billing={billing(kids, state)} zone={zone} />} details={<ChildDetailsView snapshot="preview" kids={kids.map(k => ({ id: k.id, first_name: k.firstName, grade: k.schoolGrade, province: "BC", ...PREVIEW_REGION, ...learning }))} />} />;
     case "plan": {

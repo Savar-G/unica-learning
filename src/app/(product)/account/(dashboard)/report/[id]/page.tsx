@@ -46,6 +46,8 @@ import { readV2ReportEnrolment } from "@/lib/assessment-v2-report/planning-store
 import { ReportPlanWaitlist } from "@/components/report-plan-waitlist";
 import { fillWording, fixedWording } from "@/lib/report-wording";
 import { SupportPage } from "@/components/support-page";
+import { ParentPage } from "@/components/parent-ui";
+import type { ReactNode } from "react";
 
 export const metadata = pageMetadata({
   path: "/account/report",
@@ -70,7 +72,9 @@ export default async function ReportPage({ params, searchParams }: PageProps<"/a
   ]);
   const paused = pause !== "open";
   if (!report) return v2Report(db, parent, id, { src, step, cancelled: query.card === "cancelled", ready: query.ready === "1", paused });
-  const readOnly = <SupportPage label="" title="" wide><ReportCard view={report.view} readOnly actionBeside /></SupportPage>;
+  const shell = (await parentDashboard()) !== null;
+  const reportTitle = reportPageTitle(report.view.childName);
+  const readOnly = reportFrame(shell, reportTitle, <ReportCard view={report.view} readOnly actionBeside />);
   if (paused) return readOnly;
   const cancelled = query.card === "cancelled";
   if (src === "email" && !cancelled) {
@@ -94,7 +98,7 @@ export default async function ReportPage({ params, searchParams }: PageProps<"/a
       heading={fillWording("next.head", { child })} label={fillWording("next.start", { child }) ?? "Start Plan"}
       joinedTitle={fixedWording("next.waitlistJoined")} joinedMessage={fillWording("next.waitlistAvailability", { child })}
     />;
-    return <SupportPage label="" title="" wide><ReportCard view={report.view} readOnly nextSlot={nextSlot} /></SupportPage>;
+    return reportFrame(shell, reportTitle, <ReportCard view={report.view} readOnly nextSlot={nextSlot} />);
   }
   const view = { ...report.view, planOffer: offersPlan ? await loadFamilyPlanOffer(parent, childId) : null };
 
@@ -193,8 +197,8 @@ async function v2Report(db: Awaited<ReturnType<typeof sessionClient>>, parent: s
     after(async () => { await recordReportEvent(admin, parent, reportKey, "report_viewed"); });
   }
   if (requestPreview) after(() => queueWorkbookPreview(parent, id));
-  return (
-    <SupportPage label="" title="" wide headerActions={card && <ReportAccountNavigation view={card} />}>
+  const content = (
+    <>
       {admin && !testFamily && !gated && v2.status === "found" && <AssessmentReportVisit key={id} recordAction={recordOpen} />}
       {card ? <ReportAccountNavigation view={card} dashboard /> : <p className="small rpt-back"><Link href="/account">← Your account</Link></p>}
       {!gated && v2.status === "found" && <TeacherSummary view={v2.report.view} rushed={!!rush?.rushed} />}
@@ -207,8 +211,19 @@ async function v2Report(db: Awaited<ReturnType<typeof sessionClient>>, parent: s
                 reportCallHref={reportKey ? `/r/call?key=${reportKey}` : undefined} />
             : <>{notice && <div className="report-v2-card">{notice}</div>}<V2ReportCard view={v2.report.view} next={next} /></>
           : <p role="status">We could not load this report right now. Please try again in a moment.</p>}
-    </SupportPage>
+    </>
   );
+  if (await parentDashboard()) return reportFrame(true, reportPageTitle(v2.status === "found" ? v2.report.view.childName : null), content);
+  return <SupportPage label="" title="" wide headerActions={card && <ReportAccountNavigation view={card} />}>{content}</SupportPage>;
+}
+
+function reportPageTitle(childName: string | null | undefined) {
+  return childName ? `${childName}'s report` : "Report";
+}
+
+function reportFrame(shell: boolean, title: string, content: ReactNode) {
+  if (!shell) return <SupportPage label="" title="" wide>{content}</SupportPage>;
+  return <ParentPage title={title} className="prp"><div className="pd-legacy support-page prp-report">{content}</div></ParentPage>;
 }
 
 function checkoutUnavailable() {

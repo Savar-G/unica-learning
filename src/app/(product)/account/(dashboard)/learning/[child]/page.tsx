@@ -8,6 +8,7 @@ import { ACCOUNT_PATH } from "@/lib/parent-shell";
 import { parentId, sessionClient } from "@/lib/supabase-auth";
 import { LearningStep } from "@/components/learning";
 import { SupportPage } from "@/components/support-page";
+import { ParentPage } from "@/components/parent-ui";
 
 export const metadata = pageMetadata({
   path: "/account/learning",
@@ -23,11 +24,18 @@ export default async function LearningPage({ params, searchParams }: PageProps<"
   if (!(await parentId(db))) redirect(`/sign-in?next=${encodeURIComponent(learningPath(id))}`);
   const { data: child } = await db.from("children").select(`id, first_name, ${LEARNING_COLUMNS}`).eq("id", id).maybeSingle();
   if (!child) notFound();
-  const back = (await parentDashboard()) ? ACCOUNT_PATH : "/account";
+  const step = <LearningStep childId={child.id} name={child.first_name} start={fromRow(child)} place="account" editInterests={(await searchParams)?.interests === "1"} />;
+  if (await parentDashboard()) {
+    return (
+      <ParentPage title={`How ${child.first_name} learns`} parent={{ label: "Settings", href: ACCOUNT_PATH }}>
+        <div className="pd-legacy support-page">{step}</div>
+      </ParentPage>
+    );
+  }
   return (
     <SupportPage label="Your account" title={`How ${child.first_name} learns.`}>
-      <p className="small rpt-back"><Link href={back}>← Your account</Link></p>
-      <LearningStep childId={child.id} name={child.first_name} start={fromRow(child)} place="account" editInterests={(await searchParams)?.interests === "1"} />
+      <p className="small rpt-back"><Link href="/account">← Your account</Link></p>
+      {step}
     </SupportPage>
   );
 }

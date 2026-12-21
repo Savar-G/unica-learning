@@ -383,8 +383,8 @@ describe("a family the switch opens to", () => {
     family({ stage: "report_ready_waitlist", opensOn: "report_waitlist" });
   };
   const count = (text: string, part: string) => text.split(part).length - 1;
-  const rail = (out: string) => out.slice(out.indexOf('class="pd-split-rail"'), out.indexOf("</aside>", out.indexOf('class="pd-split-rail"')));
-  const main = (out: string) => out.slice(out.indexOf('class="pd-split-main"'), out.indexOf('class="pd-split-rail"'));
+  const rail = (out: string) => out.slice(out.indexOf('class="pd-split-rail prp-rail"'), out.indexOf("</aside>", out.indexOf('class="pd-split-rail prp-rail"')));
+  const main = (out: string) => out.slice(out.indexOf('class="pd-split-main prp-report"'), out.indexOf('class="pd-split-rail prp-rail"'));
 
   describe("report_ready_bc", () => {
     beforeEach(() => family());
@@ -494,7 +494,7 @@ describe("a family the switch opens to", () => {
 
     it("lists no tests for one test", async () => {
       family();
-      expect(await open()).not.toContain("pd-tests");
+      expect(await open()).not.toContain("prp-tests");
     });
 
     it("lists the tests by date, newest first, each a link, and marks the one in view", async () => {
@@ -520,7 +520,7 @@ describe("a family the switch opens to", () => {
       const side = rail(await open());
       expect(side).toContain("Start a new test");
       expect(side).toContain(`href="/account/start/${CHILD}"`);
-      expect(side).toContain("btn ghost pd-new-test");
+      expect(side).toContain("btn ghost prp-new-test");
       expect(side.indexOf("Start plan")).toBeLessThan(side.indexOf("Start a new test"));
     });
 
