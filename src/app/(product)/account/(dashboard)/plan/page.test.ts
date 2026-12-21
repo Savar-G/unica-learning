@@ -1,12 +1,15 @@
-import { renderToStaticMarkup } from "react-dom/server";
+import { prerender } from "react-dom/static";
 import { beforeEach, expect, it, vi } from "vitest";
 import PlanPage from "./page";
 import type { ChildPlan } from "@/lib/parent-plan-server";
-import { canCancel } from "@/lib/parent-plan";
+import { canCancel, type KnownPlan } from "@/lib/parent-plan";
+import type { BillingStore, FamilyBillingSeams } from "@/lib/billing";
+import { memoryBilling } from "@/lib/billing-memory";
+import { memoryPlanStates } from "@/lib/plan-state-memory";
 
 vi.mock("server-only", () => ({}));
 vi.mock("next/navigation", () => ({ usePathname: () => "/account/plan", useRouter: () => ({}), redirect: (path: string) => { throw new Error(`REDIRECT ${path}`); } }));
-const f = vi.hoisted(() => ({ dashboard: null as unknown, plans: [] as unknown[], pending: new Map<string, "pause" | "restart" | "cancel">(), manage: false, closed: null as null | { reason: string; child: string | null } }));
+const f = vi.hoisted(() => ({ dashboard: null as unknown, plans: [] as unknown[] | null, pending: new Map<string, "pause" | "restart" | "cancel">(), manage: false, closed: null as null | { reason: string; child: string | null }, seams: "mirror" as unknown, billingCalls: 0 }));
 vi.mock("@/lib/parent-dashboard-access", () => ({ planManagementAccess: async () => f.manage }));
 vi.mock("@/components/plan-closed-note", () => ({
   closedNoteFor: async (_parent: string, dashboard: boolean) => (f.closed ? { closed: f.closed, dashboardOpen: dashboard } : null),
@@ -15,7 +18,8 @@ vi.mock("@/components/plan-closed-note", () => ({
 vi.mock("@/lib/parent-dashboard-server", () => ({ parentDashboard: async () => f.dashboard }));
 vi.mock("@/lib/plan-controls-server", () => ({ familyPendingControls: async () => f.pending }));
 vi.mock("@/lib/parent-plan-server", () => ({ familyPlans: async () => f.plans }));
-vi.mock("@/components/account-billing-section", () => ({ BillingSection: () => "Invoices from billing" }));
+vi.mock("@/lib/billing-server", () => ({ liveFamilyBilling: () => { f.billingCalls++; return f.seams; } }));
+vi.mock("@/components/account-billing", () => ({ AccountBilling: () => "Invoices from billing" }));
 vi.mock("@/components/referral-card", () => ({ ReferralCard: () => "Family referrals" }));
 vi.mock("@/lib/supabase-auth", () => ({
   parentId: async () => "p1",
@@ -29,10 +33,26 @@ vi.mock("@/lib/supabase-auth", () => ({
   }),
 }));
 
-const failed: ChildPlan = { cardId: "card-1", childName: "Leah", plan: { kind: "payment_failed" } };
-const page = async (query: Record<string, string> = {}) => renderToStaticMarkup(await PlanPage({ searchParams: Promise.resolve(query), params: Promise.resolve({}) }));
+type Stored = { cardId: string; childName: string; plan: KnownPlan | null };
+function billingSeams(rows: Stored[], store: Partial<BillingStore> = {}): FamilyBillingSeams {
+  const children = rows.map(({ cardId, childName }, i) => ({ parentId: "p1", childId: `c${i + 1}`, firstName: childName, card: { id: cardId, customer: `cus_${i + 1}`, saved: true } }));
+  const money = memoryBilling({ children });
+  const plans = memoryPlanStates({ cards: children.map(c => ({ parentId: "p1", childId: c.childId, customer: c.card.customer, cardSaved: true })) });
+  rows.forEach(({ plan }, i) => { if (plan) plans.rows.push({ parentId: "p1", childId: `c${i + 1}`, plan, eventAt: "2026-11-01T00:00:00Z", eventId: `evt_${i + 1}`, readOrder: 1 }); });
+  if (rows.some(row => !row.plan)) plans.fail.plan = new Error("Stripe read timed out");
+  return { store: { ...money.store, ...store }, provider: money.provider, plans };
+}
+const mirror = () => billingSeams(((f.plans ?? []) as ChildPlan[]).map(({ cardId, childName, plan }) => ({ cardId, childName, plan: plan.kind === "unknown" ? null : plan })));
 
-beforeEach(() => { f.dashboard = null; f.plans = [failed]; f.pending = new Map(); f.manage = false; f.closed = null; });
+const failed: ChildPlan = { cardId: "card-1", childName: "Leah", plan: { kind: "payment_failed" } };
+const page = async (query: Record<string, string> = {}) => {
+  if (f.seams === "mirror") f.seams = mirror();
+  const { prelude } = await prerender(await PlanPage({ searchParams: Promise.resolve(query), params: Promise.resolve({}) }));
+  return (await new Response(prelude).text()).replaceAll("<!-- -->", "");
+};
+const count = (out: string, text: string) => out.split(text).length - 1;
+
+beforeEach(() => { f.dashboard = null; f.plans = [failed]; f.pending = new Map(); f.manage = false; f.closed = null; f.seams = "mirror"; f.billingCalls = 0; });
 
 it("keeps today's words for a family the dashboard's switch does not open to", async () => {
   const out = await page();
@@ -60,9 +80,9 @@ it("gives a closed family with a failed payment the way to pay, the cancel butto
 it("keeps the card's reason when the note does not give it", async () => {
   f.manage = true; f.closed = null;
   expect(await page()).toContain("Your last payment did not go through.");
-  f.closed = { reason: "unknown", child: null };
+  f.closed = { reason: "unknown", child: null }; f.seams = "mirror";
   expect(await page()).toContain("Your last payment did not go through.");
-  f.closed = { reason: "payment_failed", child: "Mia" };
+  f.closed = { reason: "payment_failed", child: "Mia" }; f.seams = "mirror";
   expect(await page()).toContain("Your last payment did not go through.");
 });
 
@@ -117,4 +137,52 @@ it("keeps the recovery action visible after a lost pause response, including whe
   f.dashboard = { children: [] }; f.pending.set("card-1", "pause");
   f.plans = [{ cardId: "card-1", childName: "Leah", plan: { kind: "paused", resumesOn: "2026-12-01T18:00:00Z", monthly: 79.99 } }];
   expect(await page()).toContain("Check pause");
+});
+
+it("keeps Update card from the stored failed payment when the plan read times out, as the account page did", async () => {
+  f.manage = true; f.closed = { reason: "payment_failed", child: "Leah" };
+  f.plans = [{ cardId: "card-1", childName: "Leah", plan: { kind: "unknown" } }];
+  f.seams = billingSeams([{ cardId: "card-1", childName: "Leah", plan: { kind: "payment_failed" } }]);
+  const out = await page();
+  expect(out).toContain("Your plan is closed, on plan");
+  expect(count(out, 'aria-label="Update card for Leah"')).toBe(1);
+  expect(out).toContain("We cannot show this plan right now. To cancel, email");
+  expect(out).toContain("Invoices from billing");
+  expect(f.billingCalls).toBe(1);
+});
+
+it("applies the family's own pause and cancel state before it offers the card button", async () => {
+  f.manage = true;
+  f.plans = [{ cardId: "card-1", childName: "Leah", plan: { kind: "paying", nextCharge: "2027-01-15T18:00:00Z", monthly: 79.99 } }];
+  const cancelled = billingSeams([{ cardId: "card-1", childName: "Leah", plan: { kind: "paying", nextCharge: "2027-01-15T18:00:00Z", monthly: 79.99 } }], {
+    adjustedPlan: async () => ({ kind: "ending", endsOn: "2027-01-15T18:00:00Z", free: false }),
+    pendingControl: async () => "cancel",
+  });
+  f.seams = cancelled; f.pending.set("card-1", "cancel");
+  let out = await page();
+  expect(out).not.toContain("Update card");
+  expect(count(out, "Cancellation is not confirmed.")).toBe(1);
+
+  f.pending = new Map([["card-1", "pause"]]);
+  f.seams = billingSeams([{ cardId: "card-1", childName: "Leah", plan: { kind: "paying", nextCharge: "2027-01-15T18:00:00Z", monthly: 79.99 } }], {
+    adjustedPlan: async (_p, _c, plan) => (plan.kind === "paying" ? { ...plan, nextCharge: "2027-02-12T18:00:00Z" } : plan),
+    pendingControl: async () => "pause",
+  });
+  out = await page();
+  expect(count(out, 'aria-label="Update card for Leah"')).toBe(1);
+  expect(count(out, ">Check pause<")).toBe(1);
+});
+
+it("shows a billing plan the plan read missed, with its card button, and no card button when billing cannot load", async () => {
+  f.manage = true; f.plans = null;
+  f.seams = billingSeams([{ cardId: "card-1", childName: "Leah", plan: { kind: "payment_failed" } }]);
+  let out = await page();
+  expect(out).toContain("We cannot show your plan right now.");
+  expect(out).toContain("Leah&#x27;s plan");
+  expect(count(out, 'aria-label="Update card for Leah"')).toBe(1);
+
+  f.plans = [failed]; f.seams = null;
+  out = await page();
+  expect(out).toContain("Cancel plan");
+  expect(out).not.toContain("Update card");
 });

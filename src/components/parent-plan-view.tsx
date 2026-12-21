@@ -6,7 +6,7 @@ import { ParentCard } from "@/components/parent-ui";
 import { noteGivesCardReason } from "@/components/plan-closed-card";
 import { PlanText, planDay as day } from "@/components/plan-text";
 import { ReferralCard } from "@/components/referral-card";
-import { canUpdateCard } from "@/lib/billing";
+import { canUpdateCard, type ChildBilling } from "@/lib/billing";
 import { SUPPORT_EMAIL, SUPPORT_HREF } from "@/lib/contact";
 import { familyPlanWords as w } from "@/lib/family-plan-words";
 import type { FamilyZone } from "@/lib/family-time";
@@ -38,11 +38,27 @@ function PlanSummary({ plan, zone, cardUpdate, reasonInNote }: { plan: ParentPla
   );
 }
 
-export function ParentPlanView({ plans, zone, controls, pending, control, cancellation, note, closed, notice, billing }: {
+export function BillingPlans({ rows, zone, closed }: { rows: readonly ChildBilling[]; zone: FamilyZone; closed?: ClosedPlan | null }) {
+  return rows.map(({ childId, firstName, cardId, plan, pending }) => (
+    <ParentCard key={childId} title={`${firstName}'s plan`} action={TERMS} labelledBy={`pb-plan-${cardId ?? childId}`} className="pb-plan">
+      {plan ? <PlanText plan={plan} zone={zone} cardUpdate="here" reasonInNote={noteGivesCardReason(closed, firstName)} /> : <p>No plan yet.</p>}
+      <div className="pb-acts">
+        {cardId && (pending === "pause" || pending === "restart") && <PlanControl cardId={cardId} name={firstName} mode={pending} pending />}
+        {pending === "cancel" && <p role="status">Cancellation is not confirmed. Please email <Email />.</p>}
+        {!pending && plan && cardId && (plan.kind === "paying" || plan.kind === "free_month" || plan.kind === "ended") && <PlanControl cardId={cardId} name={firstName} mode={plan.kind === "ended" ? "restart" : "pause"} />}
+        {plan && cardId && canUpdateCard(plan) && <UpdateCard cardId={cardId} name={firstName} />}
+      </div>
+    </ParentCard>
+  ));
+}
+
+export function ParentPlanView({ plans, zone, controls, pending, control, cancellation, cardUpdate, more, note, closed, notice, billing }: {
   plans: Awaited<ReturnType<typeof familyPlans>>; zone: FamilyZone; controls: boolean;
   note?: ReactNode;
   notice?: ReactNode;
   billing?: ReactNode;
+  more?: ReactNode;
+  cardUpdate?: (row: PlanRow) => ReactNode;
   closed?: ClosedPlan | null;
   control?: (row: PlanRow) => ReactNode;
   cancellation?: (row: PlanRow) => ReactNode;
@@ -60,18 +76,19 @@ export function ParentPlanView({ plans, zone, controls, pending, control, cancel
             const waiting = pending?.get(cardId);
             return (
               <ParentCard key={cardId} title={`${childName}'s plan`} action={TERMS} labelledBy={`pb-plan-${cardId}`} className="pb-plan">
-                <PlanSummary plan={plan} zone={zone} cardUpdate={controls ? "here" : undefined} reasonInNote={noteGivesCardReason(closed, childName)} />
+                <PlanSummary plan={plan} zone={zone} cardUpdate={controls && plan.kind !== "unknown" ? "here" : undefined} reasonInNote={noteGivesCardReason(closed, childName)} />
                 <div className="pb-acts">
                   {!control && (waiting === "pause" || waiting === "restart") && <PlanControl cardId={cardId} name={childName} mode={waiting === "restart" ? "restart" : "pause"} pending />}
                   {waiting === "cancel" && <p role="status">Cancellation is not confirmed. Please email <Email />.</p>}
                   {!control && controls && !waiting && (plan.kind === "paying" || plan.kind === "free_month" || plan.kind === "ended") && <PlanControl cardId={cardId} name={childName} mode={plan.kind === "ended" ? "restart" : "pause"} />}
                   {control?.({ cardId, childName, plan })}
                   {canCancel(plan) && (cancellation?.({ cardId, childName, plan }) ?? <CancelPlan cardId={cardId} name={childName} consequence={consequence(plan, zone)} />)}
-                  {controls && canUpdateCard(plan) && <UpdateCard cardId={cardId} name={childName} />}
+                  {controls && (cardUpdate ? cardUpdate({ cardId, childName, plan }) : canUpdateCard(plan) && <UpdateCard cardId={cardId} name={childName} />)}
                 </div>
               </ParentCard>
             );
           })}
+          {controls && more}
         </div>
         {controls && <ReferralCard look="parent" />}
       </div>

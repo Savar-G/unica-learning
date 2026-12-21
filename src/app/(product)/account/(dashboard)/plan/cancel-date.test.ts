@@ -12,7 +12,7 @@ const f = vi.hoisted(() => ({ dashboard: null as unknown, plans: [] as unknown[]
 vi.mock("@/lib/parent-dashboard-server", () => ({ parentDashboard: async () => f.dashboard }));
 vi.mock("@/lib/plan-controls-server", () => ({ familyPendingControls: async () => f.pending }));
 vi.mock("@/lib/parent-plan-server", () => ({ familyPlans: async () => f.plans }));
-vi.mock("@/components/account-billing-section", () => ({ BillingSection: () => null }));
+vi.mock("@/components/account-billing-section", () => ({ familyBilling: async () => ({ state: "unavailable" }), BillingSection: () => null, BillingCardUpdate: () => null, BillingOnlyPlans: () => null }));
 vi.mock("@/components/referral-card", () => ({ ReferralCard: () => null }));
 vi.mock("@/lib/supabase-auth", () => ({
   parentId: async () => "p1",

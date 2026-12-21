@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import DashboardLayout from "./layout";
 import AccountSettings from "./settings/page";
-import { BillingSection } from "@/components/account-billing-section";
+import { BillingSection, familyBilling } from "@/components/account-billing-section";
 import { memoryBilling, type MemoryBillingChild } from "@/lib/billing-memory";
 import { formatInZone, familyZone } from "@/lib/family-time";
 import type { PlanOwner } from "@/lib/plan-state";
@@ -185,7 +185,7 @@ describe("billing on Plan and billing", () => {
     billing.seams.mockReturnValue({ store: money.store, provider: money.provider, plans });
     return { money, plans };
   };
-  const section = async () => renderToStaticMarkup(await BillingSection({ parent: "p1", zone }));
+  const section = async () => renderToStaticMarkup(await BillingSection({ billing: familyBilling("p1"), zone }));
   const paying = { status: "active", cancelAtPeriodEnd: false, trialEnd: null, periodEnd: 1_800_000_000, cents: 7999, created: 1 };
 
   it("shows each invoice with its day, child, amount, receipt link and a soft status tag", async () => {

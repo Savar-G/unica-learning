@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
-import { BillingSection } from "@/components/account-billing-section";
+import { BillingCardUpdate, BillingOnlyPlans, BillingSection, familyBilling } from "@/components/account-billing-section";
 import { CardNote, ParentPlanView } from "@/components/parent-plan-view";
 import { familyZone, oldestChildRegion } from "@/lib/family-time";
 import { pageMetadata } from "@/lib/metadata";
@@ -27,9 +27,12 @@ export default async function PlanPage({ searchParams }: PageProps<"/account/pla
   ]);
   const zone = familyZone({ timeZone: family?.time_zone ?? null, postal: family?.postal ?? null, ...oldestChildRegion(kids ?? []) });
   const manage = !!dashboard || await planManagementAccess(parent);
+  const billing = manage ? familyBilling(parent) : null;
   const pending = manage && plans ? await familyPendingControls(parent, plans.map(plan => plan.cardId)) : new Map();
   const note = await closedNoteFor(parent, !!dashboard), closed = note?.closed ?? null;
   return <ParentPlanView plans={plans} zone={zone} controls={manage} pending={pending} closed={closed} note={note ? <PlanClosedNote closed={note.closed} dashboardOpen={note.dashboardOpen} on="plan" /> : undefined}
     notice={manage ? <CardNote card={card} retryCard={cardUpdateReturn(retryCard)} /> : undefined}
-    billing={manage ? <Suspense fallback={<p role="status">Loading billing...</p>}><BillingSection parent={parent} zone={zone} /></Suspense> : undefined} />;
+    cardUpdate={billing ? row => <Suspense fallback={null}><BillingCardUpdate billing={billing} cardId={row.cardId} name={row.childName} /></Suspense> : undefined}
+    more={billing ? <Suspense fallback={null}><BillingOnlyPlans billing={billing} shown={plans?.map(row => row.cardId) ?? []} zone={zone} closed={closed} /></Suspense> : undefined}
+    billing={billing ? <Suspense fallback={<p role="status">Loading billing...</p>}><BillingSection billing={billing} zone={zone} /></Suspense> : undefined} />;
 }
