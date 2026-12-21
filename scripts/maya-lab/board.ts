@@ -2,7 +2,11 @@ import { counts, cue, equation, hasNext, type Lesson, type Move, type Place } fr
 import { LessonRoom } from "./lesson-room";
 import type { Problem } from "./shared";
 
-export function setupBoard(root: HTMLElement, problem: HTMLSelectElement, send: (event: unknown) => boolean) {
+export function setupBoard(
+  root: HTMLElement,
+  problem: HTMLSelectElement,
+  send: (event: Parameters<LessonRoom["receive"]>[0]) => boolean,
+) {
   root.innerHTML = `
     <div class="row"><span id="round"></span><button id="quiet" type="button">Give me time</button></div>
     <div class="math"><h2 id="equation"></h2><span id="progress"></span></div>

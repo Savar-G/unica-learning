@@ -1,0 +1,74 @@
+type Span = { start: number; end: number; voiced: number; queued: number };
+type Mark = { at: number; label: string };
+type Speaker = "mic" | "maya";
+
+export class LessonTiming {
+  private mic: Span[] = [];
+  private maya: Span[] = [];
+  private marks: Mark[] = [];
+  private requests: number[] = [];
+
+  mark(at: number, label: string) {
+    this.marks.push({ at, label });
+  }
+
+  reasoning(at: number, duration: number) {
+    this.requests.push(duration);
+    this.mark(at, "Sol completed in " + Math.round(duration) + " ms");
+  }
+
+  audio(who: Speaker, pcm: Int16Array, rate: number, start: number, queued = 0) {
+    const spans = this[who];
+    const width = Math.max(1, Math.round(rate / 100));
+    for (let i = 0; i < pcm.length; i += width) {
+      const stop = Math.min(i + width, pcm.length);
+      let power = 0;
+      for (let j = i; j < stop; j++) power += pcm[j] * pcm[j];
+      if (power < (stop - i) * (who === "mic" ? 450 : 110) ** 2) continue;
+      const at = start + (1000 * i) / rate;
+      const end = start + (1000 * stop) / rate;
+      const last = spans.at(-1);
+      if (last && at - last.end < 350) {
+        last.end = end;
+        last.voiced += end - at;
+      } else spans.push({ start: at, end, voiced: end - at, queued: queued + at - start });
+    }
+  }
+
+  report(until: number) {
+    const marks = this.marks.slice();
+    const gaps: number[] = [];
+    const mic = this.mic.filter((s) => s.voiced >= 60);
+    const maya = this.maya.filter((s) => s.voiced >= 60 && s.start < until);
+    let overlaps = 0;
+    for (const s of maya) {
+      marks.push({
+        at: s.start,
+        label:
+          "Maya audio · " +
+          Math.round(Math.min(s.end, until) - s.start) +
+          " ms · " +
+          Math.round(s.queued) +
+          " ms from packet to playback",
+      });
+    }
+    for (const [i, turn] of mic.entries()) {
+      const end = turn.end;
+      const next = mic[i + 1]?.start ?? until;
+      const overlap = maya.some((s) => s.start <= end && s.end > end);
+      const reply = maya.find((s) => s.start > end && s.start < next && s.start - end <= 8000);
+      let label = "Mic ended · no clear match";
+      if (overlap) {
+        overlaps++;
+        label = "Mic ended during Maya audio";
+      } else if (reply) {
+        const gap = Math.round(reply.start - end);
+        gaps.push(gap);
+        label = "Mic ended · " + gap + " ms to Maya audio";
+      }
+      marks.push({ at: end, label });
+    }
+    const lines = marks.sort((a, b) => a.at - b.at).map((m) => (m.at / 1000).toFixed(2) + "s  " + m.label);
+    return { gaps, overlaps, requests: this.requests.slice(), lines };
+  }
+}

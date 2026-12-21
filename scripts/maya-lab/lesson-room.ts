@@ -23,6 +23,7 @@ export class LessonRoom {
   private lastActivity = 0;
   private prompted = false;
   private response = "";
+  private responseDelay = 700;
   private debounce = 0;
   private dirty = false;
   private speaking = false;
@@ -80,6 +81,7 @@ export class LessonRoom {
     if (action.kind === "tile" || action.kind === "reset" || action.kind === "undo") return;
     this.flush();
     if (next.quiet || !this.available) return;
+    this.responseDelay = action.kind === "hint" || action.kind === "example" ? 200 : 700;
     if (next.solved)
       this.response =
         "Acknowledge the checked solution. Ask about the learner's strategy or invite one independent follow-up using the next button. Do not advance for them.";
@@ -90,7 +92,7 @@ export class LessonRoom {
         "Use the latest checked attempt and board. Test the suspected misunderstanding with one small question. Never reveal the answer. If the approach has failed, change it.";
     else if (action.kind === "trade")
       this.response =
-        "Connect the learner's exchange to place value in one thought. Let the learner take the next step.";
+        "The trade is complete. If already explained, leave space to work. Otherwise draw attention to one next step and wait.";
     else
       this.response =
         "The learner asked for help. Use the highlighted visual to explain one small idea, without giving the answer.";
@@ -123,7 +125,7 @@ export class LessonRoom {
     const s = this.state;
     if (!this.available || s.quiet || this.speaking || this.pending.size) return;
     const elapsed = now - this.lastActivity;
-    if (this.response && elapsed >= 700) {
+    if (this.response && elapsed >= this.responseDelay) {
       this.voice?.reply(this.response);
       this.response = "";
       this.touch();

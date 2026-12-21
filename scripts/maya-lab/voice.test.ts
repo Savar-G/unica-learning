@@ -276,6 +276,7 @@ it("routes actual board events and Sol function calls through GPT-Live without c
     expect(received[0]).toMatchObject({
       session: {
         model: "openai/gpt-live-1.1",
+        instructions: expect.stringMatching(/never open.*['’]kay.*okay/i),
         delegation: { responses: { model: "gpt-6.2-sol", tools: [{ name: "shared_board" }] } },
       },
     });

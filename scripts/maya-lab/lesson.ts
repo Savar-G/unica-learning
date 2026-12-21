@@ -117,15 +117,14 @@ export function diagnose(s: Lesson, value: number) {
 }
 
 function hint(s: Lesson): Focus {
-  if (s.hints >= 2) return "example";
-  if (s.hints === 1 && !s.traded) return "trade";
-  if (!s.add && s.ones.length === s.right % 10) return "tens";
-  return s.traded && s.hints ? "example" : "ones";
+  if (s.traded) return s.add || s.ones.length === s.right % 10 ? "tens" : "ones";
+  if (s.focus === "trade") return "example";
+  return s.focus === "ones" || s.focus === "tens" ? "trade" : "ones";
 }
 
 export function point(s: Lesson, focus: Focus): Lesson {
   if (s.solved || s.quiet || focus === "none") return s;
-  const revised = focus === "trade" && s.traded ? "tens" : focus;
+  const revised = focus === "trade" && s.traded ? hint(s) : focus;
   return { ...s, focus: revised, hints: s.hints + 1, revision: s.revision + 1, message: "" };
 }
 
@@ -220,10 +219,17 @@ export function cue(s: Lesson) {
 }
 
 export function context(s: Lesson) {
+  const regrouped = counts({ ...s, traded: true });
   return JSON.stringify({
     revision: s.revision,
     question: equation(s),
     privateAnswer: answer(s),
+    privateSteps: {
+      regroupedOnes: regrouped.ones,
+      regroupedTens: regrouped.tens,
+      remainingOnes: answer(s) % 10,
+      remainingTens: tens(answer(s)),
+    },
     stage: s.round ? "independent practice" : "guided practice",
     traded: s.traded,
     blocks: counts(s),

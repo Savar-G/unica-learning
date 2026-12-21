@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import { answer, counts, createLesson, diagnose, move, readMove, type Lesson } from "./lesson";
+import { answer, context, point, counts, createLesson, diagnose, move, readMove, type Lesson } from "./lesson";
 import { boardMessage, LessonRoom } from "./lesson-room";
 
 const first = createLesson("subtract-52-28");
@@ -123,4 +123,25 @@ it("respects explicit thinking time and resumes on a requested hint", () => {
   tick(701);
   expect(voice.reply).toHaveBeenCalledOnce();
   expect(room.state.quiet).toBe(false);
+});
+
+it("keeps the hint on the new step after a trade, even when Maya already gave help", () => {
+  const s = move(point(first, "ones"), { kind: "trade" });
+  expect(move(s, { kind: "hint" }).focus).toBe("ones");
+  expect(JSON.parse(context(s)).privateSteps).toMatchObject({ regroupedOnes: 12, regroupedTens: 4, remainingOnes: 4 });
+  const group = move(createLesson("add-27-39"), { kind: "trade" });
+  expect(move(group, { kind: "hint" }).focus).toBe("tens");
+  expect(JSON.parse(context(group)).privateSteps).toMatchObject({ regroupedOnes: 6, regroupedTens: 6 });
+});
+it("starts requested help promptly, but yields to speech and lets a trade settle", () => {
+  const { room, voice, tick } = roomFixture();
+  room.receive({ kind: "move", revision: 0, action: { kind: "hint" } });
+  tick(220);
+  expect(voice.reply).toHaveBeenCalledOnce();
+  room.receive({ kind: "move", revision: 1, action: { kind: "trade" } });
+  tick(300);
+  expect(voice.reply).toHaveBeenCalledOnce();
+  room.speech(true);
+  tick(1000);
+  expect(voice.reply).toHaveBeenCalledOnce();
 });

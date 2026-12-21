@@ -357,3 +357,22 @@
     font-size: 30px;
   }
 }
+#timing {
+  margin: 12px 0;
+  font-size: 14px;
+}
+#timing summary {
+  cursor: pointer;
+  font-weight: 550;
+}
+#timing p,
+#timing pre {
+  margin: 8px 0;
+  color: var(--ink-2);
+}
+#timing pre {
+  white-space: pre-wrap;
+  max-height: 210px;
+  overflow: auto;
+  font-size: 12px;
+}

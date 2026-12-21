@@ -64,7 +64,7 @@ export function start(offline: boolean, client: string, port = offline ? 4611 : 
           if (type === "ready" && room && !ticker && !lifetime.signal.aborted) {
             const lesson = room;
             lesson.receive({ kind: "activity" });
-            ticker = setInterval(() => lesson.tick(), 250);
+            ticker = setInterval(() => lesson.tick(), 100);
           }
           if (ws.readyState === WebSocket.OPEN && !lifetime.signal.aborted) ws.send(JSON.stringify({ type, text }));
         },

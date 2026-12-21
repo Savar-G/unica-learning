@@ -1,4 +1,5 @@
 import { setupBoard } from "./board";
+import { LessonTiming } from "./timing";
 import { backends, voices, isBackend, limit, problems, trials, type Notice, type Problem, type Trial } from "./shared";
 
 const el = <T extends HTMLElement = HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
@@ -19,6 +20,13 @@ document.body.classList.toggle("lesson", lessonMode);
 const versions = (lessonMode ? ["sol"] : Object.keys(comparing ? backends : voices)) as Trial[];
 const selected = () => el<HTMLInputElement>("input[name=version]:checked").value as Trial;
 const monitor = el("#monitor");
+const timing = el<HTMLDetailsElement>("#timing");
+function clearTiming() {
+  timing.hidden = true;
+  timing.open = false;
+  el("#metrics").textContent = "";
+  el("#timing pre").textContent = "";
+}
 const switchLab = el<HTMLAnchorElement>("#switch");
 const results = new Map<string, { count: number; times: number[]; failures: number }>();
 const resultKey = (version: Trial) => problem.value + "." + version;
@@ -167,6 +175,8 @@ el("#reset").onclick = () => {
   if (confirm("Clear all scores for this problem?")) ratings(true);
 };
 el("#clear").onclick = () => {
+  clearTiming();
+  if (active?.timing) active.timing = new LessonTiming();
   messages.replaceChildren();
   partial.textContent = "";
   if (!active) {
@@ -175,6 +185,7 @@ el("#clear").onclick = () => {
   }
 };
 function resetSelection() {
+  clearTiming();
   hint();
   state.textContent = "Ready";
   error.textContent = "";
@@ -212,6 +223,7 @@ function line(role: "you" | "maya", text: string, append = false) {
 }
 type Active = {
   ctx: AudioContext;
+  timing?: LessonTiming;
   mic?: MediaStream;
   socket?: WebSocket;
   worklet?: AudioWorkletNode;
@@ -229,6 +241,9 @@ const board = lessonMode
   ? setupBoard(el("#board"), problem, (event) => {
       const ws = active?.socket;
       if (!active?.ready || ws?.readyState !== WebSocket.OPEN) return false;
+      if (active.timing && event.kind === "move") {
+        active.timing.mark(active.ctx.currentTime * 1000, "Board · " + event.action.kind);
+      }
       ws.send(JSON.stringify(event));
       return true;
     })
@@ -256,6 +271,23 @@ function cut(call: Active) {
 }
 function stop(call: Active, reason = "") {
   if (call !== active) return;
+  if (call.timing && call.ready) {
+    const { gaps, overlaps, requests, lines } = call.timing.report(call.ctx.currentTime * 1000);
+    el("#metrics").textContent =
+      "Median reply gap " +
+      medianMs(gaps) +
+      " (" +
+      gaps.length +
+      " matched) · " +
+      overlaps +
+      " overlaps · Sol median " +
+      medianMs(requests) +
+      " (" +
+      requests.length +
+      " timed)";
+    el("#timing pre").textContent = lines.join("\n");
+    timing.hidden = false;
+  }
   active = undefined;
   board?.stop();
   credits.checked = false;
@@ -293,6 +325,7 @@ function play(call: Active, packet: ArrayBuffer) {
   };
   call.next = Math.max(call.next, ctx.currentTime + 0.025);
   source.start(call.next);
+  call.timing?.audio("maya", pcm, audio.sampleRate, call.next * 1000, Math.max(0, call.next - ctx.currentTime) * 1000);
   call.next += audio.duration;
   showStatus(call);
 }
@@ -302,6 +335,7 @@ function receive(call: Active, { type, text }: Notice, version: Trial) {
       board?.receive(text);
       break;
     case "ready":
+      call.timing?.mark(call.ctx.currentTime * 1000, "Connected");
       clearTimeout(call.timeout);
       call.ready = true;
       board?.ready();
@@ -314,10 +348,13 @@ function receive(call: Active, { type, text }: Notice, version: Trial) {
       showStatus(call);
       break;
     case "reasoning":
+      call.timing?.mark(call.ctx.currentTime * 1000, "Sol started");
       monitor.textContent = "Consulting " + trials[version].label + "…";
       break;
     case "reasoned":
     case "reasoningFailed": {
+      if (type === "reasoningFailed") call.timing?.mark(call.ctx.currentTime * 1000, "Sol unfinished");
+      else if (text && Number.isFinite(Number(text))) call.timing?.reasoning(call.ctx.currentTime * 1000, Number(text));
       const stats = results.get(resultKey(version));
       if (!stats) break;
       if (type === "reasoningFailed") stats.failures++;
@@ -341,6 +378,7 @@ function receive(call: Active, { type, text }: Notice, version: Trial) {
       showStatus(call);
       break;
     case "you":
+      call.timing?.mark(call.ctx.currentTime * 1000, "Learner transcript finalized");
       partial.textContent = "";
       line("you", text);
       break;
@@ -382,7 +420,9 @@ async function begin(call: Active) {
   await call.ctx.audioWorklet.addModule("/mic.js");
   if (active !== call) return;
   const source = input instanceof MediaStream ? call.ctx.createMediaStreamSource(input) : input;
-  const worklet = (call.worklet = new AudioWorkletNode(call.ctx, "microphone"));
+  const worklet = (call.worklet = new AudioWorkletNode(call.ctx, "microphone", {
+    processorOptions: { timed: true },
+  }));
   worklet.onprocessorerror = () => stop(call, "Microphone processing stopped. Try again.");
   source.connect(worklet).connect(call.ctx.destination);
   state.textContent = "Connecting";
@@ -402,7 +442,9 @@ async function begin(call: Active) {
     worklet.port.onmessage = (event) => {
       if (call.ready && active === call && !call.finishing && socket.readyState === WebSocket.OPEN) {
         if (socket.bufferedAmount > 960 * 50) return stop(call, "The microphone connection stalled. Try again.");
-        socket.send(call.muted ? new ArrayBuffer(960) : event.data);
+        const { start, pcm } = event.data;
+        if (!call.muted) call.timing?.audio("mic", new Int16Array(pcm), call.ctx.sampleRate, start * 1000);
+        socket.send(call.muted ? new ArrayBuffer(960) : pcm);
       }
     };
   };
@@ -428,6 +470,8 @@ start.onclick = () => {
     return;
   }
   const call: Active = { ctx, sources: new Set(), next: 0, muted: false, ready: false, status: "", finishing: false };
+  clearTiming();
+  if (lessonMode) call.timing = new LessonTiming();
   active = call;
   board?.start();
   messages.replaceChildren();
