@@ -168,10 +168,14 @@
   .pd-bar button[aria-expanded="true"] { color: var(--ink); background: var(--soft); }
   body:has([data-cookie-banner]) .pd-bar { display: none; }
 
-  .pd-scrim { position: fixed; inset: 0; z-index: 41; background: rgba(17, 17, 17, 0.32); }
-  .pd-sheet { position: fixed; z-index: 42; left: 0; right: 0; bottom: 0; display: grid; gap: 2px; max-height: 85dvh; overflow-y: auto; padding: 10px 12px calc(28px + env(safe-area-inset-bottom)); background: #fff; border-radius: 20px 20px 0 0; box-shadow: 0 -20px 40px -20px rgba(0, 0, 0, 0.3); }
+  .pd-sheet-dialog { position: fixed; inset: auto 0 0; width: 100%; max-width: none; max-height: 85dvh; margin: 0; padding: 0; border: 0; background: transparent; color: inherit; }
+  .pd-sheet-dialog::backdrop { background: rgba(17, 17, 17, 0.32); }
+  .pd-sheet { display: grid; gap: 2px; max-height: 85dvh; overflow-y: auto; padding: 10px 12px calc(28px + env(safe-area-inset-bottom)); background: #fff; border-radius: 20px 20px 0 0; box-shadow: 0 -20px 40px -20px rgba(0, 0, 0, 0.3); }
   .pd-sheet-grab { justify-self: center; width: 40px; height: 4px; margin-bottom: 12px; border-radius: 2px; background: var(--line); }
-  .pd-shell .pd-sheet-head { margin: 0; padding: 0 8px 8px; font: var(--parent-item-weight) 16px/1.3 var(--sans); color: var(--ink); }
+  .pd-sheet-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 0 4px 8px; }
+  .pd-shell .pd-sheet-head { margin: 0; font: var(--parent-item-weight) 16px/1.3 var(--sans); color: var(--ink); }
+  .pd-sheet-close { min-height: 44px; padding: 0 12px; border: 0; border-radius: 10px; background: none; color: var(--ink); font: var(--parent-control-weight) 14px/1 var(--sans); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+  .pd-sheet-close:focus-visible { outline: 2px solid var(--sky); outline-offset: 2px; }
   .pd-sheet hr { margin: 8px; border: 0; border-top: 1px solid var(--line-soft); }
   .pd-sheet .pd-nav-item { min-height: 44px; }
   .pd-sheet-form { margin: 0; }

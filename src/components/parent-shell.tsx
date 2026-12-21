@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
-import { useEffect, useRef, useState, type ReactNode, type Ref } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode, type Ref, type RefObject } from "react";
 import { SaveTimeZone } from "@/components/account";
 import { ParentIcon } from "@/components/parent-icons";
 import type { ChildView } from "@/lib/parent-view";
@@ -165,24 +165,14 @@ interface BarProps {
 function BottomBar({ bar, more, current, child, pinSet, parent, feedback, onFeedback }: BarProps) {
   const [open, setOpen] = useState(false);
   const moreButton = useRef<HTMLButtonElement>(null);
-  const firstLink = useRef<HTMLAnchorElement>(null);
   const pathname = usePathname();
   const [shownOn, setShownOn] = useState(pathname);
   if (pathname !== shownOn) {
     setShownOn(pathname);
     setOpen(false);
   }
-  useEffect(() => {
-    if (!open) return;
-    firstLink.current?.focus();
-    const button = moreButton.current;
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
-    document.addEventListener("keydown", onKey);
-    return () => { document.removeEventListener("keydown", onKey); button?.focus(); };
-  }, [open]);
-  const close = () => setOpen(false);
+  const close = useCallback(() => setOpen(false), []);
   const moreCurrent = onFeedback || more.some((l) => l.tab === current);
-  const { learning, family } = navGroups(more);
   return (
     <>
       <nav className="pd-bar" aria-label="Your account">
@@ -193,23 +183,48 @@ function BottomBar({ bar, more, current, child, pinSet, parent, feedback, onFeed
           <ParentIcon name="more" /><span>More</span>
         </button>
       </nav>
-      {open && (
-        <>
-          <div className="pd-scrim" onClick={close} />
-          <div className="pd-sheet" role="dialog" aria-label="More">
-            <span className="pd-sheet-grab" aria-hidden="true" />
-            <p className="pd-sheet-head">More</p>
-            {learning.map((l, i) => <NavItem key={l.tab} link={l} current={current} onClick={close} linkRef={i === 0 ? firstLink : undefined} />)}
-            {learning.length > 0 && <hr />}
-            {family.map((l, i) => <NavItem key={l.tab} link={l} current={current} onClick={close} linkRef={learning.length === 0 && i === 0 ? firstLink : undefined} />)}
-            <hr />
-            <Link className="pd-nav-item" href={HELP_PATH} onClick={close}><ParentIcon name="help" /><span>Help</span></Link>
-            <Link className="pd-nav-item" href={feedback} aria-current={onFeedback ? "page" : undefined} onClick={close}><ParentIcon name="feedback" /><span>Give feedback</span></Link>
-            <SheetDesk child={child} pinSet={pinSet} onDone={close} />
-            {parent && <><hr /><ParentRow parent={parent} /></>}
-          </div>
-        </>
-      )}
+      {open && <MoreSheet more={more} current={current} child={child} pinSet={pinSet} parent={parent} feedback={feedback} onFeedback={onFeedback} returnTo={moreButton} onClose={close} />}
     </>
+  );
+}
+
+function MoreSheet({ more, current, child, pinSet, parent, feedback, onFeedback, returnTo, onClose }: Omit<BarProps, "bar"> & { returnTo: RefObject<HTMLButtonElement | null>; onClose: () => void }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const firstLink = useRef<HTMLAnchorElement>(null);
+  useEffect(() => {
+    const element = dialog.current!;
+    const button = returnTo.current;
+    element.showModal();
+    firstLink.current?.focus();
+    const wide = window.matchMedia("(min-width: 900px)");
+    const onWide = () => { if (wide.matches) onClose(); };
+    wide.addEventListener("change", onWide);
+    return () => {
+      wide.removeEventListener("change", onWide);
+      if (element.open) element.close();
+      button?.focus();
+    };
+  }, [returnTo, onClose]);
+  const { learning, family } = navGroups(more);
+  return (
+    <dialog ref={dialog} className="pd-sheet-dialog" aria-labelledby="pd-sheet-head"
+      onCancel={(event) => { event.preventDefault(); onClose(); }}
+      onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+      <div className="pd-sheet">
+        <span className="pd-sheet-grab" aria-hidden="true" />
+        <div className="pd-sheet-top">
+          <p className="pd-sheet-head" id="pd-sheet-head">More</p>
+          <button type="button" className="pd-sheet-close" onClick={onClose}>Close</button>
+        </div>
+        {learning.map((l, i) => <NavItem key={l.tab} link={l} current={current} onClick={onClose} linkRef={i === 0 ? firstLink : undefined} />)}
+        {learning.length > 0 && <hr />}
+        {family.map((l, i) => <NavItem key={l.tab} link={l} current={current} onClick={onClose} linkRef={learning.length === 0 && i === 0 ? firstLink : undefined} />)}
+        <hr />
+        <Link className="pd-nav-item" href={HELP_PATH} onClick={onClose}><ParentIcon name="help" /><span>Help</span></Link>
+        <Link className="pd-nav-item" href={feedback} aria-current={onFeedback ? "page" : undefined} onClick={onClose}><ParentIcon name="feedback" /><span>Give feedback</span></Link>
+        <SheetDesk child={child} pinSet={pinSet} onDone={onClose} />
+        {parent && <><hr /><ParentRow parent={parent} /></>}
+      </div>
+    </dialog>
   );
 }

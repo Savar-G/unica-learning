@@ -110,7 +110,7 @@ describe("the desk on a phone (frame P13)", () => {
     await go("/account", "omar");
     expect(host.querySelector('form[action="/api/desk/open"]')).toBeNull();
     await openMore();
-    expect(host.querySelector('.pd-sheet[role="dialog"]')).not.toBeNull();
+    expect(host.querySelector("dialog.pd-sheet-dialog .pd-sheet")).not.toBeNull();
     expect(host.querySelector('.pd-sheet form[action="/api/desk/open"] button')?.textContent).toBe("Open omar's desk");
     expect(host.querySelectorAll('form[action="/api/desk/open"]')).toHaveLength(1);
   });
@@ -134,6 +134,30 @@ describe("the phone frame (frame P13)", () => {
     expect(Array.from(host.querySelectorAll(".pd-bar > *")).map(e => e.textContent)).toEqual(["Home", "More"]);
     await openMore();
     expect(Array.from(host.querySelectorAll(".pd-sheet .pd-nav-item")).map(e => e.textContent)).toEqual(["Assessment", "Plan and billing", "Settings", "Help", "Give feedback", "Open omar's desk"]);
+  });
+  it("opens More as a modal sheet with a Close button, closes on Close, Escape and the backdrop, and puts focus back on More", async () => {
+    const modal = vi.spyOn(HTMLDialogElement.prototype, "showModal").mockImplementation(function (this: HTMLDialogElement) { this.open = true; });
+    await go("/account", "omar");
+    const more = host.querySelector<HTMLButtonElement>(".pd-bar button[aria-haspopup]")!;
+    const sheet = () => host.querySelector<HTMLDialogElement>("dialog.pd-sheet-dialog");
+    const shut = async (how: (dialog: HTMLDialogElement) => void) => {
+      await openMore();
+      expect(sheet()?.open).toBe(true);
+      expect(more.getAttribute("aria-expanded")).toBe("true");
+      expect(document.activeElement?.textContent).toBe("Assessment");
+      await act(async () => how(sheet()!));
+      expect(sheet()).toBeNull();
+      expect(more.getAttribute("aria-expanded")).toBe("false");
+      expect(document.activeElement).toBe(more);
+    };
+    await shut(dialog => dialog.querySelector<HTMLButtonElement>("button.pd-sheet-close")!.click());
+    await shut(dialog => dialog.dispatchEvent(new Event("cancel", { cancelable: true })));
+    await shut(dialog => dialog.click());
+    expect(modal).toHaveBeenCalledTimes(3);
+    await openMore();
+    expect(sheet()?.getAttribute("aria-labelledby")).toBe("pd-sheet-head");
+    expect(host.querySelector("#pd-sheet-head")?.textContent).toBe("More");
+    expect(host.querySelector("button.pd-sheet-close")?.textContent).toBe("Close");
   });
   it("gives a family with no children top links, not a bar, and a header with no child", async () => {
     await act(async () => root.render(createElement(ParentShell, { ...shellProps, kids: [] })));
