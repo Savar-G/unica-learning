@@ -141,8 +141,8 @@ it("covers each product stage through the actual rule and each plan through a re
     const selection = previewSelection({ view: "plan", scenario: plan.kind });
     expect(selection.scenario).toBe(plan.kind);
     const output = dom(renderParentPreview(selection, styles));
-    expect(output.querySelector(".acct-plan b")?.textContent).toBe("Leah");
-    expect(output.querySelector(".acct-plan p")?.textContent?.length).toBeGreaterThan(10);
+    expect(output.querySelector(".pb-plan .pd-box-head h2")?.textContent).toBe("Leah's plan");
+    expect(output.querySelector(".pb-plan .pd-box-body p")?.textContent?.length).toBeGreaterThan(10);
   }
 });
 
@@ -255,7 +255,7 @@ it("preserves empty families, child selection, long names and URL round trips wi
 
 it.each(["pause_review", "restart_review", "cancel_review"].flatMap(scenario => ["first", "second"].map(child => ({ scenario, child }))))("uses each plan row's child for $scenario with $child selected", ({ scenario, child }) => {
   const output = dom(renderParentPreview(previewSelection({ view: "plan", scenario, family: "two", child }), styles));
-  const rows = [...output.querySelectorAll(".acct-plan")];
+  const rows = [...output.querySelectorAll(".pb-plan")];
   expect(rows).toHaveLength(2);
   const action = scenario === "cancel_review" ? "Cancel" : scenario === "restart_review" ? "Restart" : "Pause";
   for (const [index, name] of ["Leah", "Kai"].entries()) {
@@ -313,12 +313,12 @@ it("keeps parent PDFs out of Workbooks previews and shows the real answer-only c
 it("renders Feedback and its frame entry for every parent stage and a family with no children", () => {
   for (const stage of Object.keys(SAMPLE_STAGE_FACTS)) {
     const output = dom(rendered("feedback", `stage_${stage}`));
-    expect(output.querySelector("h1")?.textContent).toBe("Feedback");
+    expect(output.querySelector("h1")?.textContent).toBe("Give feedback");
     expect(output.querySelectorAll("select,textarea")).toHaveLength(2);
     expect(output.querySelector('.pd-side-foot [aria-current="page"]')?.textContent).toBe("Give feedback");
   }
   const empty = dom(rendered("feedback", "form", "none"));
-  expect(empty.querySelector("h1")?.textContent).toBe("Feedback");
+  expect(empty.querySelector("h1")?.textContent).toBe("Give feedback");
   expect(empty.querySelector("textarea")).not.toBeNull();
 });
 

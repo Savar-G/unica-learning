@@ -26,9 +26,9 @@ import { ParentProgress } from "@/components/parent-progress";
 import { NoteCard, ParentSessionView } from "@/components/parent-maya-notes";
 import { MayaChatRow } from "@/components/parent-home-rows";
 import { AccountBilling } from "@/components/account-billing";
-import { ChildDetailsView } from "@/components/account-child-details";
 import { ParentAccountSettings } from "@/components/parent-account-settings";
-import { ParentPlanView } from "@/components/parent-plan-view";
+import { CardNote, ParentPlanView } from "@/components/parent-plan-view";
+import { FeedbackLayout } from "@/components/feedback-page";
 import { CancelPlanView, PlanControlView, type PlanControlViewProps } from "@/components/account-plan";
 import { ReportNextView, type CardState } from "@/components/report-next";
 import { ScanPages, type ScanListing } from "@/components/scan-pages";
@@ -284,10 +284,19 @@ function scanResult(state: string): Parameters<typeof ScanMarkingResults>[0]["re
       label: uncertain ? "Our team is checking this answer." : unscored ? "Not scored" : state.startsWith("explain_") ? "Wrong" : "Right" }] };
 }
 
+const BILLING_SCENARIOS: readonly string[] = ["loading", "unavailable", "invoices_unavailable", "updated", "unchanged", "unconfirmed", "failed"];
+const billingScenario = (selection: PreviewSelection) => selection.view === "account" && BILLING_SCENARIOS.includes(selection.scenario);
+
+function accountBilling(state: string, kids: ChildView[]) {
+  return <ParentPlanView zone={zone} controls plans={kids.map(k => ({ cardId: `sample-card-${k.id}`, childName: k.firstName, plan: SAMPLE_PLANS.paying }))}
+    notice={<CardNote card={state} retryCard={state === "unconfirmed" ? "/api/account/card-update/return?session_id=cs_test_sample" : null} />}
+    billing={state === "loading" ? <p role="status">Loading billing...</p> : <AccountBilling billing={billing(kids, state)} zone={zone} />} />;
+}
+
 function previewContent(selection: PreviewSelection, child: ChildView | undefined, kids: ChildView[]) {
   const state = selection.scenario;
-  if (!child && selection.view === "account") return <ParentAccountSettings card={state} hasCard={false} region={PREVIEW_REGION} snapshot="preview" billing={<AccountBilling billing={billing([], "empty")} zone={zone} />} details={null} />;
-  if (!child && selection.view === "plan") return <ParentPlanView plans={[]} zone={zone} controls />;
+  if (!child && selection.view === "account") return billingScenario(selection) ? accountBilling(state, []) : <ParentAccountSettings kids={[]} region={PREVIEW_REGION} snapshot="preview" email={PREVIEW_PARENT.email} />;
+  if (!child && selection.view === "plan") return <ParentPlanView plans={[]} zone={zone} controls billing={<AccountBilling billing={billing([], "empty")} zone={zone} />} />;
   if (!child && selection.view === "scan") return <SupportPage label="Your account" title="Scan pages"><ScanPages childrenList={[]} parent="sample-parent" noticeAcknowledged initial={{ listing: scanListing("empty") }} /></SupportPage>;
   if (selection.view === "feedback") {
     if (state === "admin_rows") return <div className="look-root adm-root" data-look="warm"><AdminPage title="Feedback"><AdminFeedbackList product={null} rows={[
@@ -295,10 +304,10 @@ function previewContent(selection: PreviewSelection, child: ChildView | undefine
       { id: "sample-2", parent_id: "sample-parent-2", child_id: null, product: "parent_dashboard", text: "I found the report quickly on my phone.", source: "/account", created_at: "2026-11-05T18:00:00Z", status: "read" },
     ]} /></AdminPage></div>;
     const error = Object.hasOwn(FEEDBACK_MESSAGES, state) ? state as FeedbackError : null;
-    return <SupportPage label="Your account" title="Feedback"><p className="lead">Tell us what worked well or what we can improve.</p>
+    return <FeedbackLayout>
       <FeedbackFormView product={state === "form" || state === "no_product" || state.startsWith("stage_") ? "" : "workbook"} text={state === "too_long" ? "Thank you for the workbook. ".repeat(193) : state === "unavailable" || state === "no_product" ? "Could you add more room for working?" : ""}
         busy={false} result={state === "sent" ? { ok: true } : error ? { ok: false, error } : null} />
-    </SupportPage>;
+    </FeedbackLayout>;
   }
   if (!child && selection.view === "overview") return <HomeNoChild now={SAMPLE_NOW} zone={zone} parentName={PREVIEW_PARENT.name} />;
   if (!child) return <SupportPage label="Your account" title="Your account"><p className="lead">Add a child on the <Link href="/account/settings">Account</Link> page to start.</p></SupportPage>;
@@ -333,11 +342,13 @@ function previewContent(selection: PreviewSelection, child: ChildView | undefine
       return <SupportPage label="Maya" title={child.firstName}>{child.stage !== "ended" && state !== "closed" && <div className="maya-tab-week"><MayaChatRow name={child.firstName} chat={state === "used" ? { ...chatUsage, used: 60, left: 0 } : chatUsage} /></div>}<h2 className="maya-tab-notes">Notes from Maya</h2>
         {state === "empty" ? <p>There are no notes from Maya yet.</p> : <ul className="maya-notes-list">{[note, sampleNote(child, true)].map(n => <li key={n.channel}><NoteCard note={n} name={child.firstName} zone={zone} /></li>)}</ul>}</SupportPage>;
     }
-    case "account": return <ParentAccountSettings card={state} hasCard={state !== "empty"} region={PREVIEW_REGION} snapshot="preview" billing={state === "loading" ? <p role="status">Loading billing...</p> : <AccountBilling billing={billing(kids, state)} zone={zone} />} details={<ChildDetailsView snapshot="preview" kids={kids.map(k => ({ id: k.id, first_name: k.firstName, grade: k.schoolGrade, province: "BC", ...PREVIEW_REGION, ...learning }))} />} />;
+    case "account": return billingScenario(selection) ? accountBilling(state, kids)
+      : <ParentAccountSettings region={PREVIEW_REGION} snapshot="preview" email={PREVIEW_PARENT.email} kids={kids.map(k => ({ id: k.id, first_name: k.firstName, grade: k.schoolGrade, province: "BC", ...PREVIEW_REGION, ...learning }))} />;
     case "plan": {
       const control = state.startsWith("pause") && state !== "paused" || state.startsWith("restart");
       const plan: ParentPlan = Object.hasOwn(SAMPLE_PLANS, state) ? SAMPLE_PLANS[state as keyof typeof SAMPLE_PLANS] : state.startsWith("restart") ? SAMPLE_PLANS.ended : SAMPLE_PLANS.paying;
       return <ParentPlanView zone={zone} controls plans={state === "unavailable" ? null : state === "none" ? [] : kids.map(k => ({ cardId: `sample-card-${k.id}`, childName: k.firstName, plan }))} control={control ? row => planControl(row.childName, state, row.cardId) : undefined}
+        billing={<AccountBilling billing={billing(kids, state === "none" ? "empty" : "loaded")} zone={zone} />}
         cancellation={state.startsWith("cancel_") ? row => <CancelPlanView name={row.childName} consequence="The plan ends on November 26, 2026. We will not charge your card again." asking busy={false} failed={state === "cancel_pending"} cancel={noAction} keep={noAction} ask={noAction} /> : undefined} />;
     }
     case "scan": return <SupportPage label="Your account" title="Scan pages"><ScanPages childrenList={[child, ...kids.filter(k => k.id !== child.id)].map(k => ({ id: k.id, first_name: k.firstName }))} parent="sample-parent" noticeAcknowledged mode={selection.size === "desktop" ? "desktop" : "phone"} initial={{ listing: scanListing(state), loadFailed: state === "unavailable" }} /></SupportPage>;
@@ -348,7 +359,7 @@ function previewContent(selection: PreviewSelection, child: ChildView | undefine
 export function renderParentPreview(selection: PreviewSelection, styles: PreviewStyles): string {
   const kids = sampleChildren(selection);
   const child = kids[selection.child === "second" ? 1 : 0];
-  const tab = selection.view === "report" ? "assessment" : selection.view === "scan" || selection.view === "scan_results" ? "scan_pages" : selection.view === "account" ? "settings" : selection.view === "workbook_answers" ? "workbooks" : selection.view;
+  const tab = selection.view === "report" ? "assessment" : selection.view === "scan" || selection.view === "scan_results" ? "scan_pages" : selection.view === "account" ? (billingScenario(selection) ? "plan" : "settings") : selection.view === "workbook_answers" ? "workbooks" : selection.view;
   const pathname = selection.view === "feedback" ? "/account/feedback" : tabLinks(child).find(l => l.tab === tab)?.href.split("?")[0] ?? "/account/settings";
   const content = previewContent(selection, child, kids);
   const isAdminFeedback = selection.view === "feedback" && selection.scenario === "admin_rows";

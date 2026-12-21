@@ -125,7 +125,7 @@ it("has the bottom bar once the child has more tabs, and marks the current page"
 
 it("has the account page's links, add a child and sign out for a family the switch opens to", async () => {
   const out = renderToStaticMarkup(await settings());
-  for (const text of ['href="/account/plan"', 'href="/account/password"', 'href="/account/pin"', "Add another child", "Sign out"]) expect(out).toContain(text);
+  for (const text of ['href="/account/plan"', 'href="/account/password"', 'href="/account/pin"', 'href="/account/maya-notice"', "Add another child", "Sign out"]) expect(out).toContain(text);
   state.card = false;
   expect(renderToStaticMarkup(await settings())).not.toContain('href="/account/plan"');
 });
@@ -173,7 +173,7 @@ describe("a family whose dashboard is closed, on the real plan gate", () => {
   });
 });
 
-describe("billing on the Account tab", () => {
+describe("billing on Plan and billing", () => {
   const zone = familyZone({ timeZone: "America/Vancouver", postal: null, province: "BC" });
   const leah: MemoryBillingChild = { parentId: "p1", childId: "c1", firstName: "Leah", card: { id: "11111111-1111-4111-8111-111111111111", customer: "cus_1", saved: true } };
   const invoice = { id: "in_1", customer: "cus_1", status: "paid", created: 1_800_000_000, paidAt: 1_800_000_000, amountPaid: 7999, amountDue: 7999, total: 7999, currency: "cad", receiptUrl: "https://invoice.stripe.com/i/1" };
@@ -188,15 +188,15 @@ describe("billing on the Account tab", () => {
   const section = async () => renderToStaticMarkup(await BillingSection({ parent: "p1", zone }));
   const paying = { status: "active", cancelAtPeriodEnd: false, trialEnd: null, periodEnd: 1_800_000_000, cents: 7999, created: 1 };
 
-  it("shows each child's next charge, the invoice with its receipt link, and the card button", async () => {
+  it("shows each invoice with its day, child, amount, receipt link and a soft status tag", async () => {
     live({ subscriptions: { cus_1: [paying] } });
     const out = await section();
     const day = formatInZone(new Date(1_800_000_000_000).toISOString(), zone, { year: "numeric", month: "long", day: "numeric" });
-    expect(out).toContain("Leah");
-    expect(out).toContain(`Next charge: ${day}.`);
-    expect(out).toContain("CAD 79.99");
+    expect(out).toContain(`<span class="pd-row-title">${day}</span>`);
+    expect(out).toContain("Leah · CAD 79.99 · Receipt");
     expect(out).toContain('href="https://invoice.stripe.com/i/1"');
-    expect(out).toContain("Update card");
+    expect(out).toContain('<span class="pd-tag" data-tone="good">Paid</span>');
+    expect(out).not.toContain("rpt-chip");
     expect(out).not.toContain("cus_1");
   });
 
@@ -219,29 +219,19 @@ describe("billing on the Account tab", () => {
     plans.fail.plan = new Error("Stripe down");
     money.failInvoicesOf.add("cus_1");
     const out = await section();
-    expect(out).toContain("We cannot load this plan now.");
     expect(out).toContain("We cannot load billing now, so your invoices do not show.");
     for (const claim of ["No invoices yet", "Next charge", "Update card", "nothing has been charged", "We will not charge"]) expect(out).not.toContain(claim);
   });
 
-  it("offers paid Restart and card correction after the plan ends", async () => {
-    live({ subscriptions: { cus_1: [{ ...paying, status: "canceled", endedAt: 1_700_000_000 }] } });
-    const out = await section();
-    expect(out).toContain("This plan has ended.");
-    expect(out).toContain("Restart plan");
-    expect(out).toContain("Update card for Leah");
-  });
-
-  it("has no plan and no card button for a child with no saved card", async () => {
+  it("shows only invoices, never a plan or a card button, for a child with no saved card", async () => {
     live({ children: [{ ...leah, card: null }] });
     const out = await section();
-    expect(out).toContain("No plan yet.");
     expect(out).toContain("No invoices yet.");
     expect(out).not.toContain("Update card");
   });
 
-  it.each([["updated", "Your new card is saved."], ["unchanged", "Your card did not change."], ["failed", "We could not update your card."]])("says what happened after Stripe's page: %s", async (card, text) => {
-    expect(renderToStaticMarkup(await settings(card))).toContain(text);
+  it.each(["updated", "unchanged", "failed"])("passes what happened after Stripe's page on to Plan and billing: %s", async (card) => {
+    await expect(settings(card)).rejects.toThrow(`REDIRECT /account/plan?card=${card}`);
   });
 
   it("says nothing about the card for another value in the address", async () => {

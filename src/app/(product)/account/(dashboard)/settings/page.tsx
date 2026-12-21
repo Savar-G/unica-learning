@@ -1,18 +1,24 @@
 import { redirect } from "next/navigation";
-import { Suspense } from "react";
-import { BillingSection } from "@/components/account-billing-section";
 import { ParentAccountSettings } from "@/components/parent-account-settings";
-import { familyZone, oldestChildRegion } from "@/lib/family-time";
 import { pageMetadata } from "@/lib/metadata";
 import { PlanClosedNote, closedNoteFor } from "@/components/plan-closed-note";
 import { planManagementAccess } from "@/lib/parent-dashboard-access";
 import { parentDashboard } from "@/lib/parent-dashboard-server";
-import { childDetails } from "@/components/account-child-details";
-import { ACCOUNT_PATH, cardUpdateReturn } from "@/lib/parent-shell";
+import { childRows } from "@/components/account-child-details";
+import { ACCOUNT_PATH, PLAN_PATH } from "@/lib/parent-shell";
 import { familyRegion } from "@/lib/child-region";
 import { parentId, sessionClient } from "@/lib/supabase-auth";
 
-export const metadata = pageMetadata({ path: ACCOUNT_PATH, title: "Your account", description: "Your plan, your invoices, your password and your PIN.", index: false });
+export const metadata = pageMetadata({ path: ACCOUNT_PATH, title: "Settings", description: "Your children, your password, your PIN and your account.", index: false });
+
+const CARD_NOTICES = new Set(["updated", "unchanged", "unconfirmed", "failed"]);
+
+function planNotice(card: unknown, retryCard: unknown): string | null {
+  if (typeof card !== "string" || !CARD_NOTICES.has(card)) return null;
+  const query = new URLSearchParams({ card });
+  if (typeof retryCard === "string") query.set("retryCard", retryCard);
+  return `${PLAN_PATH}?${query}`;
+}
 
 export default async function AccountSettings({ searchParams }: PageProps<"/account/settings">) {
   const db = await sessionClient();
@@ -20,16 +26,10 @@ export default async function AccountSettings({ searchParams }: PageProps<"/acco
   if (!parent) redirect(`/sign-in?next=${ACCOUNT_PATH}`);
   const dashboard = await parentDashboard();
   if (!dashboard && !(await planManagementAccess(parent))) redirect("/account");
-  const [{ card, retryCard }, { data: family }, { data: kids }, { data: cards }] = await Promise.all([
-    searchParams,
-    db.from("parents").select("postal, time_zone").maybeSingle(),
-    db.from("children").select("id, created_at, province, country, subdivision").order("created_at").order("id"),
-    db.from("card_setups").select("card_saved_at"),
-  ]);
-  const zone = familyZone({ timeZone: family?.time_zone ?? null, postal: family?.postal ?? null, ...oldestChildRegion(kids ?? []) });
-  const note = await closedNoteFor(parent, !!dashboard), closed = note?.closed ?? null;
-  const snapshot = crypto.randomUUID();
-  return <ParentAccountSettings note={note ? <PlanClosedNote closed={note.closed} dashboardOpen={note.dashboardOpen} on="account" /> : undefined} card={card} retryCard={cardUpdateReturn(retryCard)} hasCard={!!cards?.some(c => c.card_saved_at)} region={familyRegion(kids ?? [])}
-    snapshot={snapshot} details={await childDetails(db, snapshot)}
-    billing={<Suspense fallback={<p role="status">Loading billing...</p>}><BillingSection parent={parent} zone={zone} closed={closed} /></Suspense>} />;
+  const { card, retryCard } = await searchParams;
+  const notice = planNotice(card, retryCard);
+  if (notice) redirect(notice);
+  const [kids, note, { data: cards }] = await Promise.all([childRows(db), closedNoteFor(parent, !!dashboard), db.from("card_setups").select("card_saved_at")]);
+  return <ParentAccountSettings note={note ? <PlanClosedNote closed={note.closed} dashboardOpen={note.dashboardOpen} on="account" /> : undefined}
+    kids={kids} region={familyRegion(kids ?? [])} snapshot={crypto.randomUUID()} email={dashboard?.parent?.email ?? null} hasCard={!!cards?.some(c => c.card_saved_at)} />;
 }

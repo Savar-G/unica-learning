@@ -15,6 +15,8 @@ vi.mock("@/components/plan-closed-note", () => ({
 vi.mock("@/lib/parent-dashboard-server", () => ({ parentDashboard: async () => f.dashboard }));
 vi.mock("@/lib/plan-controls-server", () => ({ familyPendingControls: async () => f.pending }));
 vi.mock("@/lib/parent-plan-server", () => ({ familyPlans: async () => f.plans }));
+vi.mock("@/components/account-billing-section", () => ({ BillingSection: () => "Invoices from billing" }));
+vi.mock("@/components/referral-card", () => ({ ReferralCard: () => "Family referrals" }));
 vi.mock("@/lib/supabase-auth", () => ({
   parentId: async () => "p1",
   sessionClient: async () => ({
@@ -28,7 +30,7 @@ vi.mock("@/lib/supabase-auth", () => ({
 }));
 
 const failed: ChildPlan = { cardId: "card-1", childName: "Leah", plan: { kind: "payment_failed" } };
-const page = async () => renderToStaticMarkup(await PlanPage());
+const page = async (query: Record<string, string> = {}) => renderToStaticMarkup(await PlanPage({ searchParams: Promise.resolve(query), params: Promise.resolve({}) }));
 
 beforeEach(() => { f.dashboard = null; f.plans = [failed]; f.pending = new Map(); f.manage = false; f.closed = null; });
 
@@ -37,6 +39,8 @@ it("keeps today's words for a family the dashboard's switch does not open to", a
   expect(out).toContain("Your last payment did not go through. To update your card, email");
   expect(out).not.toContain('href="/account/settings"');
   expect(out).not.toContain("Update card");
+  expect(out).not.toContain("Invoices from billing");
+  expect(out).not.toContain("Family referrals");
   expect(canCancel(failed.plan)).toBe(true);
   expect(out).toContain("Cancel plan");
 });
@@ -45,8 +49,10 @@ it("gives a closed family with a failed payment the way to pay, the cancel butto
   f.manage = true; f.closed = { reason: "payment_failed", child: "Leah" };
   const out = await page();
   expect(out).toContain("Your plan is closed, on plan");
-  expect(out).toContain('Please <a href="/account/settings">update your card</a>.');
+  expect(out).toContain("Please update your card.");
+  expect(out).toContain(">Update card<");
   expect(out).toContain("Cancel plan");
+  expect(out).toContain("Invoices from billing");
   expect(out).not.toContain("To update your card, email");
   expect(out).not.toContain("did not go through");
 });
@@ -70,14 +76,41 @@ it("offers Restart to a closed family whose plan ended", async () => {
   const out = await page();
   expect(out).toContain("Your plan is closed, on plan");
   expect(out).toContain("Restart plan");
+  expect(out).toContain('aria-label="Update card for Leah"');
 });
 
-it("points a dashboard family to the card update on the Account tab, and keeps the cancel button here", async () => {
+it("has no card button for a cancelled plan that is still running", async () => {
+  f.manage = true; f.plans = [{ cardId: "card-1", childName: "Leah", plan: { kind: "ending", endsOn: null, free: false } }];
+  expect(await page()).not.toContain("Update card");
+});
+
+it("gives a dashboard family the card update, the cancel button, referrals and invoices on this one page", async () => {
   f.dashboard = { children: [] };
   const out = await page();
-  expect(out).toContain('Please <a href="/account/settings">update your card</a>.');
+  expect(out).toContain("Please update your card.");
+  expect(out).toContain(">Update card<");
+  expect(out).not.toContain('href="/account/settings"');
   expect(out).not.toContain("To update your card, email");
   expect(out).toContain("Cancel plan");
+  expect(out).toContain("Family referrals");
+  expect(out).toContain("Invoices from billing");
+});
+
+it.each([
+  ["updated", "Your new card is saved."],
+  ["unchanged", "Your card did not change."],
+  ["failed", "We could not update your card."],
+])("says what happened after Stripe's card page: %s", async (card, words) => {
+  f.dashboard = { children: [] };
+  expect(await page({ card })).toContain(words);
+  f.dashboard = null;
+  expect(await page({ card })).not.toContain(words);
+});
+
+it("offers the retry link only for a real Stripe session", async () => {
+  f.manage = true;
+  expect(await page({ card: "unconfirmed", retryCard: "cs_test_abc123" })).toContain('href="/api/account/card-update/return?session_id=cs_test_abc123"');
+  expect(await page({ card: "unconfirmed", retryCard: "https://evil.example" })).not.toContain("evil.example");
 });
 
 it("keeps the recovery action visible after a lost pause response, including when the provider is already paused", async () => {
