@@ -146,7 +146,9 @@ it("keeps Update card from the stored failed payment when the plan read times ou
   const out = await page();
   expect(out).toContain("Your plan is closed, on plan");
   expect(count(out, 'aria-label="Update card for Leah"')).toBe(1);
-  expect(out).toContain("We cannot show this plan right now. To cancel, email");
+  expect(out).toContain("Please update your card.");
+  expect(out).not.toContain("We cannot show this plan right now");
+  expect(count(out, ">Cancel plan<")).toBe(1);
   expect(out).toContain("Invoices from billing");
   expect(f.billingCalls).toBe(1);
 });
@@ -173,16 +175,58 @@ it("applies the family's own pause and cancel state before it offers the card bu
   expect(count(out, ">Check pause<")).toBe(1);
 });
 
-it("shows a billing plan the plan read missed, with its card button, and no card button when billing cannot load", async () => {
+it("shows a billing plan the plan read missed, and falls back to the plan read when billing cannot load", async () => {
   f.manage = true; f.plans = null;
   f.seams = billingSeams([{ cardId: "card-1", childName: "Leah", plan: { kind: "payment_failed" } }]);
   let out = await page();
-  expect(out).toContain("We cannot show your plan right now.");
+  expect(out).not.toContain("We cannot show your plan right now.");
   expect(out).toContain("Leah&#x27;s plan");
   expect(count(out, 'aria-label="Update card for Leah"')).toBe(1);
 
   f.plans = [failed]; f.seams = null;
   out = await page();
   expect(out).toContain("Cancel plan");
+  expect(count(out, 'aria-label="Update card for Leah"')).toBe(1);
+});
+
+it("keeps Restart plan for a stored ended plan while the plan read times out", async () => {
+  f.manage = true; f.closed = { reason: "ended", child: "Leah" };
+  f.plans = [{ cardId: "card-1", childName: "Leah", plan: { kind: "unknown" } }];
+  f.seams = billingSeams([{ cardId: "card-1", childName: "Leah", plan: { kind: "ended" } }]);
+  const out = await page();
+  expect(out).toContain("This plan has ended. We will not charge your card.");
+  expect(count(out, ">Restart plan<")).toBe(1);
+  expect(count(out, 'aria-label="Update card for Leah"')).toBe(1);
+});
+
+it("shows the charge date an applied pause moved, not the one the plan read still has", async () => {
+  f.manage = true;
+  const before = { kind: "paying", nextCharge: "2027-01-15T18:00:00Z", monthly: 79.99 } as const;
+  f.plans = [{ cardId: "card-1", childName: "Leah", plan: before }];
+  f.seams = billingSeams([{ cardId: "card-1", childName: "Leah", plan: before }], {
+    adjustedPlan: async (_p, _c, plan) => (plan.kind === "paying" ? { ...plan, nextCharge: "2027-02-12T18:00:00Z" } : plan),
+  });
+  const out = await page();
+  expect(out).toContain("Next charge: <b>February 12, 2027</b>.");
+  expect(out).not.toContain("January 15, 2027</b>");
+  expect(count(out, ">Pause plan<")).toBe(1);
+});
+
+it("lets the billing plan win over the plan read for a card both return, and keeps the plan read for a family it does not manage", async () => {
+  f.plans = [{ cardId: "card-1", childName: "Leah", plan: { kind: "paying", nextCharge: "2027-01-15T18:00:00Z", monthly: 79.99 } }];
+  f.manage = true;
+  f.seams = billingSeams([{ cardId: "card-1", childName: "Leah", plan: { kind: "paused", resumesOn: "2027-03-01T18:00:00Z", monthly: 79.99 } }]);
+  let out = await page();
+  expect(out).toContain("Paused. We will try to resume your plan");
+  expect(out).not.toContain("Next charge");
+  expect(out).not.toContain(">Pause plan<");
+  expect(count(out, 'aria-label="Update card for Leah"')).toBe(1);
+  expect(count(out, ">Cancel plan<")).toBe(1);
+
+  f.manage = false; f.seams = "mirror"; f.billingCalls = 0;
+  f.plans = [{ cardId: "card-1", childName: "Leah", plan: { kind: "paying", nextCharge: "2027-01-15T18:00:00Z", monthly: 79.99 } }];
+  out = await page();
+  expect(out).toContain("Next charge: <b>January 15, 2027</b>.");
   expect(out).not.toContain("Update card");
+  expect(f.billingCalls).toBe(0);
 });
