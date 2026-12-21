@@ -1,0 +1,240 @@
+import type { Problem } from "./shared";
+
+export type Place = "tens" | "ones";
+export type Focus = Place | "trade" | "example" | "none";
+export type Lesson = {
+  problem: Problem;
+  revision: number;
+  round: number;
+  left: number;
+  right: number;
+  add: boolean;
+  traded: boolean;
+  tens: number[];
+  ones: number[];
+  attempts: number[];
+  focus: Focus;
+  message: string;
+  hints: number;
+  solved: boolean;
+  quiet: boolean;
+};
+export type Move =
+  | { kind: "tile"; place: Place; index: number }
+  | { kind: "answer"; value: number }
+  | { kind: "trade" | "reset" | "next" | "hint" | "example" | "quiet" | "undo" };
+
+const rounds = {
+  "subtract-52-28": [
+    [52, 28],
+    [63, 37],
+    [74, 49],
+    [81, 54],
+  ],
+  "subtract-83-46": [
+    [83, 46],
+    [61, 25],
+    [92, 67],
+    [54, 38],
+  ],
+  "add-27-39": [
+    [27, 39],
+    [46, 28],
+    [38, 47],
+    [55, 26],
+  ],
+} as const;
+export function createLesson(problem: Problem, round = 0): Lesson {
+  const [left, right] = rounds[problem][round];
+  return {
+    problem,
+    round,
+    left,
+    right,
+    revision: 0,
+    add: problem === "add-27-39",
+    traded: false,
+    tens: [],
+    ones: [],
+    attempts: [],
+    focus: "none",
+    message: "",
+    hints: 0,
+    solved: false,
+    quiet: false,
+  };
+}
+export const hasNext = (state: Lesson) => state.round + 1 < rounds[state.problem].length;
+export const equation = (s: Lesson) => s.left + (s.add ? " + " : " − ") + s.right;
+export const answer = (s: Lesson) => s.left + (s.add ? s.right : -s.right);
+const tens = (n: number) => Math.floor(n / 10);
+export function counts(s: Lesson) {
+  const trade = s.traded ? (s.add ? 1 : -1) : 0;
+  return {
+    tens: tens(s.left) + (s.add ? tens(s.right) : 0) + trade,
+    ones: (s.left % 10) + (s.add ? s.right % 10 : 0) - trade * 10,
+  };
+}
+
+export function readMove(input: unknown): Move | null {
+  if (!input || typeof input !== "object" || !("kind" in input)) return null;
+  const { kind } = input;
+  switch (kind) {
+    case "tile": {
+      if (!("place" in input) || !("index" in input)) return null;
+      const { place, index } = input;
+      return (place === "tens" || place === "ones") &&
+        typeof index === "number" &&
+        Number.isInteger(index) &&
+        index >= 0 &&
+        index < 20
+        ? { kind, place, index }
+        : null;
+    }
+    case "answer": {
+      if (!("value" in input)) return null;
+      const { value } = input;
+      return typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= 99 ? { kind, value } : null;
+    }
+    case "trade":
+    case "reset":
+    case "next":
+    case "hint":
+    case "example":
+    case "quiet":
+    case "undo":
+      return { kind };
+    default:
+      return null;
+  }
+}
+
+export function diagnose(s: Lesson, value: number) {
+  if (value === answer(s)) return "correct";
+  if (!s.add && value === (tens(s.left) - tens(s.right)) * 10 + (s.right % 10) - (s.left % 10)) return "reversed ones";
+  if (value === answer(s) + (s.add ? -10 : 10)) return s.add ? "missed carry" : "forgot traded ten";
+  return value % 10 === answer(s) % 10 ? "recheck tens" : "recheck ones";
+}
+
+function hint(s: Lesson): Focus {
+  if (s.hints >= 2) return "example";
+  if (s.hints === 1 && !s.traded) return "trade";
+  if (!s.add && s.ones.length === s.right % 10) return "tens";
+  return s.traded && s.hints ? "example" : "ones";
+}
+
+export function point(s: Lesson, focus: Focus): Lesson {
+  if (s.solved || s.quiet || focus === "none") return s;
+  const revised = focus === "trade" && s.traded ? "tens" : focus;
+  return { ...s, focus: revised, hints: s.hints + 1, revision: s.revision + 1, message: "" };
+}
+
+export function move(s: Lesson, action: Move): Lesson {
+  if (action.kind === "next")
+    return s.solved && hasNext(s)
+      ? { ...createLesson(s.problem, s.round + 1), revision: s.revision + 1, quiet: s.quiet }
+      : s;
+  if (action.kind === "quiet") return { ...s, quiet: !s.quiet, revision: s.revision + 1, focus: "none" };
+  if (s.solved) return s;
+  const next: Lesson = { ...s, revision: s.revision + 1, focus: "none", message: "" };
+  switch (action.kind) {
+    case "reset":
+      return { ...next, tens: [], ones: [], traded: false };
+    case "tile": {
+      if (s.add || action.index >= counts(s)[action.place]) return s;
+      const marked = s[action.place];
+      next[action.place] = marked.includes(action.index)
+        ? marked.filter((i) => i !== action.index)
+        : [...marked, action.index];
+      return next;
+    }
+    case "trade": {
+      if (s.traded) return s;
+      if (!s.add && s.tens.length === counts(s).tens) return { ...next, message: "Restore a ten before trading it." };
+      const remaining = counts(s).tens - 1;
+      return {
+        ...next,
+        traded: true,
+        tens: s.tens.includes(remaining)
+          ? [
+              ...s.tens.filter((i) => i !== remaining),
+              Array.from({ length: remaining }, (_, i) => i).find((i) => !s.tens.includes(i))!,
+            ]
+          : s.tens,
+      };
+    }
+    case "undo":
+      if (!s.traded) return s;
+      if (!s.add && s.ones.length > s.left % 10)
+        return { ...next, message: "Restore enough ones to make a group of ten first." };
+      return { ...next, traded: false, ones: s.ones.map((_, i) => i) };
+    case "hint":
+    case "example":
+      return point({ ...s, quiet: false }, action.kind === "example" ? "example" : hint(s));
+    case "answer": {
+      const issue = diagnose(s, action.value);
+      next.attempts = [...s.attempts, action.value];
+      if (issue === "correct") return { ...next, solved: true, message: equation(s) + " = " + action.value };
+      next.message = "Try again";
+      if (s.quiet) return next;
+      const repeated = s.attempts.some((previous) => diagnose(s, previous) === issue);
+      const focus = repeated
+        ? "example"
+        : issue === "reversed ones"
+          ? "ones"
+          : issue === "forgot traded ten" || issue === "missed carry" || issue === "recheck tens"
+            ? "tens"
+            : "ones";
+      const result = point(s, focus);
+      return { ...result, attempts: next.attempts, message: next.message };
+    }
+  }
+}
+
+export function cue(s: Lesson) {
+  if (s.solved) return s.message;
+  const values = counts(s);
+  if (s.focus === "example")
+    return s.add
+      ? "Try 8 + 5. Slide 2 ones across to make 10. How many ones are left over?"
+      : "Try 13 − 6. Break one ten into ten ones. With the other three, can you take away six now?";
+  if (s.focus === "trade")
+    return s.add ? "Bundle ten loose ones into a new ten." : "Trade one ten for ten ones. The total stays the same.";
+  if (s.focus === "ones")
+    return s.add
+      ? "Find a group of ten among the loose ones."
+      : s.ones.length > s.right % 10
+        ? "Check how many ones you crossed out."
+        : s.traded
+          ? "Cross out " + (s.right % 10) + " ones in all. Count what remains."
+          : "Start with " + (s.left % 10) + " ones. Can you take away " + (s.right % 10) + " without a trade?";
+  if (s.focus === "tens")
+    return s.add
+      ? s.traded
+        ? "Include the new ten in your count."
+        : "Can ten loose ones make another ten?"
+      : s.traded
+        ? "A trade left " + values.tens + " tens before subtraction. How many tens need to go?"
+        : "Trading one ten changes the tens column too. Which ten could you trade?";
+  return "";
+}
+
+export function context(s: Lesson) {
+  return JSON.stringify({
+    revision: s.revision,
+    question: equation(s),
+    privateAnswer: answer(s),
+    stage: s.round ? "independent practice" : "guided practice",
+    traded: s.traded,
+    blocks: counts(s),
+    crossedOut: { tens: s.tens.length, ones: s.ones.length },
+    attempts: s.attempts.slice(-4),
+    lastAttempt: s.attempts.length ? diagnose(s, s.attempts.at(-1)!) : "none",
+    solved: s.solved,
+    anotherAvailable: hasNext(s),
+    focus: s.focus,
+    visibleCue: cue(s),
+    helpCount: s.hints,
+    quiet: s.quiet,
+  });
+}

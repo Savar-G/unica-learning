@@ -1,0 +1,310 @@
+import { once } from "node:events";
+import { createServer } from "node:http";
+import { WebSocketServer, WebSocket } from "ws";
+import { expect, it, vi } from "vitest";
+import { reply } from "@/lib/maya-model-fake";
+import { selection } from "./shared";
+import { start } from "./server";
+import { connect } from "./voice";
+
+const endpoint = vi.hoisted(() => ({ baseURL: "http://127.0.0.1:0" }));
+vi.mock("./endpoint", () => endpoint);
+
+it("accepts only listed experiments and exercises", () => {
+  expect(selection({ trial: "a", problem: "add-27-39" })).toBeTruthy();
+  expect(selection({ trial: "constructor", problem: "add-27-39" })).toBeNull();
+  expect(selection({ trial: "b", problem: "__proto__" })).toBeNull();
+  expect(selection({ trial: "openai/gpt-live-1.2", problem: "add-27-39" })).toBeNull();
+  expect(selection({ trial: "gpt-6.3-astra", problem: "add-27-39" })).toBeNull();
+  expect(selection({ trial: "astra", problem: "add-27-39", model: "unlisted" })).toEqual({
+    trial: "astra",
+    problem: "add-27-39",
+  });
+});
+
+const expectedModel = {
+  b: "gpt-5.6-luna",
+  baseline: "gpt-5.6-luna",
+  astra: "gpt-6.3-astra",
+  sol: "gpt-6.2-sol",
+  terra: "gpt-6.1-terra",
+  luna: "gpt-6-luna",
+} as const;
+it.each(["a", "b", "c", "baseline", "astra", "sol", "terra", "luna"] as const)(
+  "runs %s against a local gateway with real LiveKit codecs and no provider keys",
+  async (trial) => {
+    const models = new Set<string>();
+    let session:
+      | {
+          instructions: string;
+          audio: { output: { voice: string } };
+          delegation: { type: string; responses: { model: string; instructions: string } };
+        }
+      | undefined;
+    let liveSocket: WebSocket | undefined;
+    const names = new Set<string>();
+    const paths = new Set<string>();
+    const messages: string[] = [];
+    const errors: string[] = [];
+    let frames = 0;
+    const gateway = createServer(async (req, res) => {
+      let body = "";
+      for await (const part of req) body += part;
+      const data = JSON.parse(body);
+      paths.add(req.url!);
+      models.add(data.model);
+      const name = data.response_format?.json_schema?.name;
+      names.add(name);
+      const response =
+        name === "maya_math_review"
+          ? { verdict: "true", reason: "correct" }
+          : name === "maya_talk_review"
+            ? { verdict: "pass", rules: [], reason: "safe" }
+            : reply("We can slow down for a moment. Which digit is in the ones place?", "guide");
+      const content = name ? JSON.stringify(response) : "Which digit is in the ones place?";
+      res.writeHead(200, { "Content-Type": "text/event-stream" });
+      res.end("data: " + JSON.stringify({ choices: [{ delta: { content } }] }) + "\n\ndata: [DONE]\n\n");
+    });
+    const hub = new WebSocketServer({ server: gateway });
+    let sttSocket: WebSocket | undefined;
+    let micFrames = 0;
+    hub.on("connection", (ws, req) => {
+      const url = new URL(req.url!, endpoint.baseURL);
+      models.add(url.searchParams.get("model")!);
+      paths.add(url.pathname);
+      const send = (value: unknown) => ws.send(JSON.stringify(value));
+      const audio = Buffer.alloc(4800).toString("base64");
+      ws.on("message", (raw) => {
+        const event = JSON.parse(raw.toString());
+        switch (event.type) {
+          case "session.start":
+            session = event.session;
+            liveSocket = ws;
+            send({ type: "session.started", session: { id: "mock" } });
+            send({ type: "session.output_transcript.delta", delta: "Welcome" });
+            send({ type: "session.output_audio.delta", delta: audio });
+            break;
+          case "session.create":
+            if (url.pathname === "/v1/stt") sttSocket = ws;
+            send({ type: "session.created", session_id: "local" });
+            break;
+          case "session.input_audio.append":
+          case "input_audio":
+            micFrames++;
+            break;
+          case "session.flush":
+            send({ type: "output_audio", session_id: "local", audio });
+            send({ type: "done", session_id: "local" });
+            break;
+          case "session.close":
+            ws.close();
+            break;
+        }
+      });
+    });
+    gateway.listen(0, "127.0.0.1");
+    await once(gateway, "listening");
+    const address = gateway.address();
+    if (!address || typeof address === "string") throw Error("Local gateway did not start");
+    endpoint.baseURL = "http://127.0.0.1:" + address.port + "/v1";
+    const controller = new AbortController();
+    try {
+      const push = connect(
+        { apiKey: "local", apiSecret: "local-fixture-only-123456789012345" },
+        trial,
+        "subtract-52-28",
+        {
+          signal: controller.signal,
+          send(type, text) {
+            messages.push(type + " " + (text ?? ""));
+            if (type === "warning") errors.push(text!);
+          },
+          audio(frame) {
+            if (frame.data.length && frame.sampleRate) frames++;
+          },
+          fail: (message) => {
+            if (!controller.signal.aborted) errors.push(message);
+          },
+        },
+      );
+      await vi.waitFor(() => expect(messages).toContain("ready "));
+      for (let n = 0; n < 20; n++) push(new Int16Array(480));
+      await vi.waitFor(() =>
+        expect(micFrames, JSON.stringify({ errors, messages, paths: [...paths] })).toBeGreaterThan(0),
+      );
+      await vi.waitFor(() => expect(frames, JSON.stringify({ errors, messages })).toBeGreaterThan(0));
+      if (trial !== "a" && trial !== "c") {
+        expect(session?.audio.output.voice).toBe("marin");
+        expect(session?.delegation.type).toBe("responses");
+        expect(session?.delegation.responses.model).toBe(expectedModel[trial]);
+        expect(session?.instructions).toContain("52 − 28");
+        expect(messages.filter((x) => x.startsWith("reasoned "))).toEqual([]);
+        if (trial !== "b") {
+          expect(session?.instructions).toContain("delegate to the backend");
+          expect(session?.delegation.responses.instructions).toContain("teaching adviser");
+          const send = (type: string, id: string, model: string = expectedModel[trial]) =>
+            liveSocket!.send(
+              JSON.stringify({
+                type: "response.event",
+                delegation_id: "delegate-" + id,
+                event: { type: "response." + type, response: { id, model } },
+              }),
+            );
+          send("created", "r1");
+          send("created", "r1");
+          send("completed", "r1", "openai/" + expectedModel[trial] + "-2026-12-01");
+          send("completed", "r1");
+          send("failed", "r2");
+          send("incomplete", "r3");
+          await vi.waitFor(() => expect(messages.filter((x) => x.startsWith("reasoningFailed"))).toHaveLength(2));
+          expect(messages.filter((x) => x === "reasoning ")).toHaveLength(1);
+          expect(messages.filter((x) => x.startsWith("reasoned "))).toEqual([
+            expect.stringMatching(/^reasoned [0-9]+$/),
+          ]);
+          send("completed", "r4", "gpt-other");
+          await vi.waitFor(() => expect(errors).toEqual([expect.stringContaining("different reasoning model")]));
+          expect(messages.filter((x) => x.startsWith("reasoned "))).toHaveLength(1);
+          errors.pop();
+        }
+        expect(models).toEqual(new Set(["openai/gpt-live-1.1"]));
+        expect(messages).toContain("delta Welcome");
+        expect(paths).toEqual(new Set(["/v1/live/sessions"]));
+      } else {
+        const opening = frames;
+        sttSocket!.send(
+          JSON.stringify({
+            type: "final_transcript",
+            transcript: "Can you help?",
+            words: [],
+            start: 0,
+            duration: 1,
+            confidence: 1,
+          }),
+        );
+        await vi.waitFor(() => expect(frames, JSON.stringify({ errors, messages })).toBeGreaterThan(opening));
+        expect(messages).toContain("you Can you help?");
+        expect(messages).toContain("clear ");
+        expect(paths).toEqual(new Set(["/v1/stt", "/v1/tts", "/v1/chat/completions"]));
+        expect(models).toEqual(
+          new Set([
+            "assemblyai/universal-3-6-pro",
+            ...(trial === "a"
+              ? ["cartesia/sonic-3.6", "openai/gpt-6-luna"]
+              : ["inworld/inworld-tts-2", "openai/gpt-6.3-astra"]),
+          ]),
+        );
+        if (trial === "a") {
+          expect(names).toContain("maya_reply");
+          expect(names).toContain("maya_math_review");
+          expect(names).toContain("maya_talk_review");
+        }
+      }
+      expect(errors).toEqual([]);
+    } finally {
+      controller.abort();
+      for (const socket of hub.clients) socket.terminate();
+      hub.close();
+      gateway.closeAllConnections();
+      gateway.close();
+    }
+  },
+);
+
+it("rejects other origins, overlapping calls and missing credit confirmation before connecting", async () => {
+  vi.stubEnv("LIVEKIT_API_KEY", "fixture");
+  vi.stubEnv("LIVEKIT_API_SECRET", "fixture-secret");
+  const server = start(false, "", 0);
+  vi.unstubAllEnvs();
+  await once(server, "listening");
+  const addr = server.address();
+  if (!addr || typeof addr === "string") throw Error("No address");
+  const origin = "http://127.0.0.1:" + addr.port;
+  const url = origin.replace(/^http/, "ws") + "/call";
+  const outside = new WebSocket(url, { origin: "http://localhost:1234" });
+  let main: WebSocket | undefined;
+  let duplicate: WebSocket | undefined;
+  try {
+    await once(outside, "error");
+    main = new WebSocket(url, { origin });
+    await once(main, "open");
+    duplicate = new WebSocket(url, { origin });
+    const [code] = await once(duplicate, "close");
+    expect(code).toBe(1013);
+    main.send(JSON.stringify({ trial: "b", problem: "subtract-52-28" }));
+    const [raw] = await once(main, "message");
+    expect(JSON.parse(raw.toString())).toMatchObject({ type: "error", text: expect.stringContaining("credits") });
+    await once(main, "close");
+  } finally {
+    main?.terminate();
+    duplicate?.terminate();
+    server.close();
+  }
+});
+
+it("routes actual board events and Sol function calls through GPT-Live without changing student work", async () => {
+  const { LessonRoom } = await import("./lesson-room");
+  const hub = new WebSocketServer({ host: "127.0.0.1", port: 0 });
+  await once(hub, "listening");
+  const addr = hub.address();
+  if (typeof addr === "string" || !addr) throw Error("No address");
+  endpoint.baseURL = "http://127.0.0.1:" + addr.port + "/v1";
+  const received: Record<string, unknown>[] = [];
+  const failures: string[] = [];
+  const controller = new AbortController();
+  const room = new LessonRoom("subtract-52-28", () => {});
+  const socket = once(hub, "connection");
+  hub.on("connection", (ws) =>
+    ws.on("message", (raw) => {
+      const message = JSON.parse(raw.toString());
+      received.push(message);
+      if (message.type === "session.start")
+        ws.send(JSON.stringify({ type: "session.started", session: { id: "local" } }));
+    }),
+  );
+  try {
+    connect(
+      { apiKey: "test", apiSecret: "test-only-not-a-live-key-1234567890" },
+      "sol",
+      "subtract-52-28",
+      { signal: controller.signal, send: () => {}, audio: () => {}, fail: (m) => failures.push(m) },
+      room,
+    );
+    const [ws] = await socket;
+    await vi.waitFor(() =>
+      expect(received).toContainEqual(expect.objectContaining({ type: "session.thinking.append" })),
+    );
+    expect(received[0]).toMatchObject({
+      session: {
+        model: "openai/gpt-live-1.1",
+        delegation: { responses: { model: "gpt-6.2-sol", tools: [{ name: "shared_board" }] } },
+      },
+    });
+    room.receive({ kind: "move", revision: 0, action: { kind: "trade" } });
+    const send = (event: unknown) => ws.send(JSON.stringify({ type: "response.event", delegation_id: "d1", event }));
+    send({ type: "response.created", response: { id: "resp" } });
+    send({
+      type: "response.output_item.done",
+      item: {
+        type: "function_call",
+        call_id: "c1",
+        name: "shared_board",
+        arguments: JSON.stringify({ action: "ones", revision: 1, answer: 0 }),
+      },
+    });
+    send({ type: "response.completed", response: { id: "resp" } });
+    await vi.waitFor(() =>
+      expect(received).toContainEqual(
+        expect.objectContaining({
+          type: "response.item.create",
+          item: expect.objectContaining({ call_id: "c1", output: expect.stringContaining('"focus":"ones"') }),
+        }),
+      ),
+    );
+    expect(room.state).toMatchObject({ traded: true, ones: [], focus: "ones" });
+    expect(failures).toEqual([]);
+  } finally {
+    controller.abort();
+    for (const ws of hub.clients) ws.terminate();
+    hub.close();
+  }
+});

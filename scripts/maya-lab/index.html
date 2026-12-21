@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en" data-look="warm" data-mode="MODE">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Maya voice lab · Unica Learning</title>
+  <link rel="stylesheet" href="/warm.css">
+  <link rel="stylesheet" href="/lab.css">
+  <link rel="stylesheet" href="/board.css">
+  <script type="module" src="/client.js"></script>
+</head>
+<body>
+  <header><strong><i></i>Unica</strong><span>Maya voice lab</span><small id="mode"></small></header>
+  <main>
+    <div class="row heading"><h1>Talk to Maya</h1><a id="lesson-link" href="/lesson">Try the shared board</a><a id="switch" href="/voices">Original A/B/C test</a></div>
+    <p id="subtitle">Version B · GPT-Live 1.1 with Marin. Choose the model Maya consults for math help.</p>
+    <fieldset id="choices"><legend>Choose a version</legend></fieldset>
+    <div class="workspace">
+      <section id="board" aria-label="Shared whiteboard" hidden></section>
+      <section class="stage" aria-label="Practice call">
+        <div class="row"><label for="problem">Practice problem</label><select id="problem"></select></div>
+        <img src="/maya.webp" alt="" width="108" height="108">
+        <div id="selected"></div>
+        <div class="row center"><span id="state" role="status">Ready</span><time>3:00</time></div>
+        <div class="buttons">
+          <button id="start">Start call</button>
+          <button id="mute" hidden>Mute</button>
+          <button id="end" hidden>End call</button>
+        </div>
+        <p id="error" role="alert"></p>
+        <div id="billing">
+          <label><input type="checkbox" id="credits" autocomplete="off"><span>I’ve checked my <a href="https://cloud.livekit.io/" rel="noopener noreferrer" target="_blank">LiveKit credits</a></span></label>
+          <p>Up to 3 minutes. This lab can’t check your balance or block paid overages. Use an adult voice and fictional details.</p>
+        </div>
+        <p id="demo" hidden>Offline control demo. No microphone or model calls.</p>
+      </section>
+      <section class="log" aria-label="Live transcript">
+        <div class="row"><h2>Conversation</h2><button id="clear">Clear</button></div>
+        <div id="monitor" role="status"></div>
+        <div id="messages" tabindex="0"></div>
+        <p id="partial"></p>
+        <small>Transcript clears on your next call or page reload.</small>
+      </section>
+    </div>
+    <section class="ratings">
+      <div class="row"><h2>Compare your calls</h2><button id="reset">Reset scores</button></div>
+      <p>Score each version from 1 to 5 for this problem. Only scores are saved in this browser.</p>
+      <p id="timing-note">Timing shows the median duration of completed reasoning requests in the latest call for each model on this problem. It excludes voice playback and clears on reload.</p>
+      <table><thead><tr><th scope="col">How well did Maya…</th></tr></thead><tbody></tbody></table>
+    </section>
+  </main>
+</body>
+</html>
