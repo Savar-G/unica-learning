@@ -481,6 +481,7 @@ export interface ProgressNumbers {
   startedOn: string | null;
   monthName: string;
   topics: TopicBarView[];
+  skills: HomeSkillsView;
 }
 
 const progressReadFailed = (e: unknown, source: "marking" | "sheet progress" = "marking") => {
@@ -543,6 +544,7 @@ export async function readProgress(reader: ParentViewReader, childId: string, no
       startedOn: startDay ? formatCalendarDate(startDay, { month: "short", day: "numeric" }) : null,
       monthName: formatCalendarDate(`${localMonth(now, zone)}-01`, { month: "long" }),
       topics: topicBars(areas, help),
+      skills: homeSkills(read.states, marking.helpMarks, read.history, { now, zone, mistakes: [], nextStandards: new Set() }),
     },
   };
 }

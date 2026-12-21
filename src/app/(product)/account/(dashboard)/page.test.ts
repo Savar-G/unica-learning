@@ -421,16 +421,16 @@ describe("a family the switch opens to", () => {
   it("opens on the last child viewed, with only that child's part", async () => {
     dashboard.value = null;
     const first = await open();
-    expect(first).toContain("<h1>Sam&#x27;s math test</h1>");
+    expect(first).toContain("<h2 id=\"pat-test-h\">Sam&#x27;s math test</h2>");
     dashboard.value = { children: [view("z-old", "Sam"), view("c1", "Asha")], remembered: "c1", pinSet: true, timeZoneSaved: true };
     const out = renderToStaticMarkup(createElement("div", null, await Account({ params: Promise.resolve({}), searchParams: Promise.resolve({}) })));
-    expect(out).toContain("<h1>Asha&#x27;s math test</h1>");
+    expect(out).toContain("<h2 id=\"pat-test-h\">Asha&#x27;s math test</h2>");
     expect(out).not.toContain("Sam");
   });
 
   it("follows the address, and ignores a child who is not the family's", async () => {
-    expect(await open({ child: "c1" })).toContain("<h1>Asha&#x27;s math test</h1>");
-    expect(await open({ child: "another-family" })).toContain("<h1>Sam&#x27;s math test</h1>");
+    expect(await open({ child: "c1" })).toContain("<h2 id=\"pat-test-h\">Asha&#x27;s math test</h2>");
+    expect(await open({ child: "another-family" })).toContain("<h2 id=\"pat-test-h\">Sam&#x27;s math test</h2>");
   });
 
   it("keeps the test, its date and the saved messages, and adds no panel", async () => {
@@ -438,7 +438,7 @@ describe("a family the switch opens to", () => {
     expect(out).toContain("Your password is saved.");
     expect(out).toContain("Your PIN is saved.");
     expect(out).toContain("on Tuesday, November 17");
-    expect(out).toContain("<p class=\"eyebrow\">Assessment</p>");
+    expect(out).toContain("<h1>Assessment</h1>");
     expect(out).not.toMatch(/\b(?:she|her)\b/i);
   });
 

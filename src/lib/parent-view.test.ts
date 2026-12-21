@@ -1204,7 +1204,7 @@ describe("the Progress tab (#561, #1004)", () => {
       const raw = { ...tally("3.1", 2, 2), secret: "RAW-PROFILE", ai: "AI-GUESS" };
       const view = await read({ ...withTest, ...marked, skillTests: [raw] });
       expect(Object.keys(view!).sort()).toEqual(["child", "progress", "unavailable"]);
-      expect(Object.keys(view!.progress!).sort()).toEqual(["bookDaysDone", "monthName", "startedOn", "summary", "topics", "weekDaysDone", "workbookNumber"]);
+      expect(Object.keys(view!.progress!).sort()).toEqual(["bookDaysDone", "monthName", "skills", "startedOn", "summary", "topics", "weekDaysDone", "workbookNumber"]);
       const text = JSON.stringify(view!.progress);
       for (const bad of ["RAW-PROFILE", "AI-GUESS", '"correct"', '"total"', '"evidenceAt"', '"reason"']) expect(text).not.toContain(bad);
     });

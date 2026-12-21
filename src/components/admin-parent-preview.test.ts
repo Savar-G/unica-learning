@@ -30,15 +30,16 @@ it.each(PARENT_PREVIEW_VIEWS.filter(view => view.id === "overview" || view.id ==
         expect(output.querySelector(".ph-home")?.textContent).toMatch(/since/i);
       }
       if (view === "maya" && scenario === "notes") {
-        expect(output.body.textContent).toContain("Read the call");
-        expect(output.body.textContent).toContain("Read the chat");
-        expect(output.body.textContent).toContain(`${name} used 12 of 60 chat messages today.`);
+        expect(output.body.textContent).toContain("Call · ");
+        expect(output.body.textContent).toContain("Chat · ");
+        expect(output.body.textContent).toContain("48 of 60 messages left");
+        expect(output.body.textContent).toContain(`${name} used 12 today.`);
       }
       if (view === "maya" && scenario === "used") expect(output.body.textContent).toContain(`${name} used all 60 chat messages today.`);
       if (view === "maya" && ["ended", "closed"].includes(scenario)) {
-        expect(output.querySelector(".maya-tab-week")).toBeNull();
-        expect(output.body.textContent).toContain("Read the call");
-        expect(output.body.textContent).toContain("Read the chat");
+        expect(output.querySelector(".maya-chat-today")).toBeNull();
+        expect(output.body.textContent).toContain("Call · ");
+        expect(output.body.textContent).toContain("Chat · ");
       }
       if (view === "maya" && scenario === "session") expect(output.body.textContent).toContain("Call length5 minutes");
       expect(calls.fetch).not.toHaveBeenCalled();
@@ -176,7 +177,7 @@ it("renders the actual confirmation, late mailing, paid restart, decline and sca
   expect(text("plan", "pause_saved")).toContain("The pause is saved");
   expect(text("plan", "restart_started")).toContain("The paid plan has restarted");
   const week = dom(rendered("progress", "week"));
-  expect(week.querySelectorAll(".pp-tile")).toHaveLength(4);
+  expect(week.querySelectorAll(".pd-stat")).toHaveLength(4);
   expect(week.body.textContent).toContain("Skills mastered over time");
   expect(text("plan", "restart_declined")).toContain("Your payment did not go through");
   expect(text("scan_results", "uncertain")).toContain("Our team is checking this answer.");
@@ -231,9 +232,10 @@ it("adds a child from Home when the family has none", () => {
   expect(output.querySelector(".pd-kid")).toBeNull();
 });
 
-it("keeps the eyebrow, without a square, on the other pages (#1024)", () => {
+it("titles the other pages with the page title, not an eyebrow (#1024)", () => {
   const output = dom(rendered("progress", "week", "one", "phone"));
-  expect(output.querySelector(".support-page .eyebrow")?.textContent).toBe("Progress");
+  expect(output.querySelector(".pd-phone-title h1")?.textContent).toBe("Progress");
+  expect(output.querySelector(".support-page .eyebrow")).toBeNull();
   expect(output.querySelector(".pd-name-row")).toBeNull();
 });
 
