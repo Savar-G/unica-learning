@@ -1,26 +1,28 @@
 .spr { --spr-amber: #d9770b; --spr-tint: #fdf1e2; --spr-green: #16a06a; --spr-orange: var(--tang-ink); color: var(--ink); max-width: 560px; margin: 0 auto; font-family: var(--sans); }
-.spr h1 { font-family: inherit; font-size: 30px; line-height: 1.15; font-weight: 300; letter-spacing: -0.035em; margin: 0; }
+.spr :is(.spr-guide-heading, .spr-done) h2 { font-family: inherit; font-size: 26px; line-height: 1.15; font-weight: 300; letter-spacing: -0.035em; margin: 0; }
 .spr h2 { font-family: inherit; font-size: var(--parent-section-size); font-weight: var(--parent-section-weight); line-height: 1.3; letter-spacing: -0.02em; margin: 0 0 18px; overflow-wrap: anywhere; }
-.spr .spr-context { color: var(--ink-2); font: 400 13px/1.5 var(--mono); margin: 8px 0 20px; }
-.spr .spr-score { font-size: 29px; font-weight: var(--parent-number-weight); letter-spacing: -1px; margin: 20px 0; }
+.spr .spr-context { color: var(--ink-2); font: 400 13px/1.5 var(--sans); margin: 0 0 4px; }
+.spr .spr-score { font-size: 26px; font-weight: var(--parent-number-weight); letter-spacing: -0.02em; margin: 0 0 12px; }
 .spr .spr-score strong { color: var(--spr-green); font-weight: var(--parent-number-weight); }
 .spr-card { background: white; border: 1px solid var(--line); border-radius: 18px; box-shadow: 0 4px 24px #1111110a; overflow: hidden; margin: 0; }
 .spr-photo { position: relative; overflow: hidden; background: var(--soft); }
 .spr-photo img { display: block; }
-.spr-overview figcaption { padding: 12px 16px; border-top: 1px solid var(--line); font-size: 13px; color: var(--ink-2); }
+.spr-overview { margin: 0; }
+.spr-overview .spr-photo { border: 1px solid var(--line); border-radius: 10px; }
+.spr-overview figcaption { padding: 12px 0 0; font-size: 13px; color: var(--ink-2); }
 .spr-marker, .spr-tick { position: absolute; transform: translate(-50%, -50%); display: grid; place-items: center; }
 .spr .spr-marker { width: 44px; height: 44px; min-height: 44px; border: 0; padding: 0; background: transparent; cursor: pointer; }
 .spr-marker span { display: grid; place-items: center; border-radius: 50%; background: var(--spr-tint); color: #985200; border: 1px solid var(--spr-amber); width: 24px; height: 24px; font-size: 11px; font-weight: var(--parent-status-weight); box-shadow: 0 0 0 2px white; }
 .spr-tick { color: var(--spr-green); background: white; border-radius: 50%; font-weight: var(--parent-status-weight); font-size: 18px; width: 23px; height: 23px; }
 .spr-outline { position: absolute; border: 2px solid var(--spr-amber); border-radius: 6px; pointer-events: none; box-sizing: border-box; }
-.spr .spr-primary { display: flex; width: 100%; align-items: center; justify-content: center; gap: 12px; background: var(--spr-orange); color: white; border: 0; border-radius: 6px; min-height: 52px; padding: 14px 16px; margin-top: 20px; font: inherit; font-size: 14px; font-weight: 500; cursor: pointer; }
+.spr .spr-primary { display: flex; width: 100%; align-items: center; justify-content: center; gap: 12px; background: var(--btn); color: #fff; border: 0; border-radius: 6px; min-height: 48px; padding: 12px 16px; margin: 20px 0 0; font: inherit; font-size: 14px; font-weight: 500; cursor: pointer; }
 .spr .spr-secondary { background: white; color: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: 12px 16px; min-height: 46px; font: inherit; font-size: 14px; font-weight: 500; cursor: pointer; }
 .spr .spr-secondary:disabled { color: var(--ink-2); background: var(--soft); border-color: var(--ink-2); border-style: dashed; cursor: default; }
 .spr button:focus-visible, .spr a:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
-.spr h1:focus { outline: none; }
+.spr h2:focus { outline: none; }
 .spr .spr-back { min-height: 44px; border: 0; padding: 8px 0; background: transparent; color: var(--ink-2); font: inherit; font-weight: var(--parent-control-weight); font-size: 13px; cursor: pointer; }
 .spr-guide-heading { display: flex; justify-content: space-between; align-items: center; gap: 16px; }
-.spr-guide-heading h1 { font-size: 25px; letter-spacing: -0.035em; }
+
 .spr-guide-heading p { white-space: nowrap; font-size: 13px; color: var(--ink-2); }
 .spr-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 16px; min-height: 45px; border-bottom: 1px solid var(--line); font-size: 12px; color: var(--ink-2); }
 .spr-toolbar > span { font: 400 12px/1.4 var(--mono); }
@@ -44,4 +46,19 @@
 .spr-photo-unavailable { padding: 20px; }
 .spr-done { text-align: center; padding: 32px 22px; margin-top: 24px; }
 .spr-done-tick { display: grid; place-items: center; color: var(--spr-green); border: 1px solid var(--spr-green); border-radius: 50%; width: 48px; height: 48px; margin: 0 auto 18px; font-size: 25px; }
-@media (max-width: 420px) { .spr-guide-body { padding: 16px; } .spr-guide-heading { gap: 8px; } .spr-guide-heading h1 { font-size: 23px; } }
+@media (max-width: 420px) { .spr-guide-body { padding: 16px; } .spr-guide-heading { gap: 8px; } .spr-guide-heading h2 { font-size: 23px; } }
+
+.pd-page .spr { max-width: none; margin: 0; }
+.pd-page .spr:not(:has(.spr-cols)) { width: 100%; max-width: 720px; }
+.spr-cols { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 16px; align-items: start; }
+.spr .spr-line { margin: 12px 0 0; font-size: 14px; line-height: 1.5; color: var(--ink-2); }
+.spr-answers .pd-rows { margin-top: 8px; }
+.spr-answers .spr-score + .pd-rows, .spr-answers .spr-context + .pd-rows { margin-top: 4px; }
+.pd-page .spr-foot { display: flex; flex-wrap: wrap; gap: 8px; }
+.pd-page .spr-foot .btn { margin: 0; }
+@container (max-width: 859px) { .spr-cols { grid-template-columns: minmax(0, 1fr); gap: 12px; } }
+@media (max-width: 899px) {
+  .spr-cols { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .spr .pd-box-action { display: inline-flex; align-items: center; min-height: 44px; margin: -13px 0; }
+  .pd-page .spr-foot .btn.sm { min-height: 44px; }
+}

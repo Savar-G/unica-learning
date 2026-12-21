@@ -13,3 +13,4 @@
 .scan-away-stack > h2 { margin: 0; font-size: var(--parent-section-size); font-weight: var(--parent-section-weight); letter-spacing: -0.02em; }
 @media (max-width: 1099px) { .scan-away { grid-template-columns: minmax(0, 1fr); gap: 28px; } }
 @media (max-width: 600px) { .scan-away-qr { width: 168px; } }
+.scan-away-copy { display: grid; gap: 16px; min-width: 0; }

@@ -121,12 +121,12 @@ it("the current book's cover says the number Home says: saved, unexpired photos 
     scans: [{ parentId: "parent", childId: "child", workbookId: "past-book", pageId: "a", state: "saved", expiresAt: "2099-01-01T00:00:00Z" }],
   }).parent("parent");
   const html = renderToStaticMarkup(await page());
-  expect(html).toContain("1 of 3 pages scanned");
+  expect(html).toContain("<b>1 of 3</b> pages scanned");
   expect(html).toContain('aria-valuenow="33"');
 });
 it("opens an older book as the same page, and refuses another family's, a sibling's and an unknown book", async () => {
   const html = renderToStaticMarkup(await bookPage("child", "own-book", { day: "2" }));
-  expect(html).toContain('<a class="wb-back" href="/account/workbooks/child">');
+  expect(html).toContain('<a class="pd-crumb" href="/account/workbooks/child">Workbooks</a>');
   expect(html).toContain("Day 2 · Comparing numbers");
   expect(fake.days).toHaveBeenLastCalledWith({ parent: "parent", child: "child", book: "own-book", open: true, openDay: 2 });
   for (const [child, book] of [["child", "sibling-book"], ["child", "missing"], ["foreign", "own-book"], ["missing", "own-book"]]) await expect(bookPage(child, book)).rejects.toThrow("not-found");
@@ -156,10 +156,10 @@ it("uses each shipped book's generator when its level number is shared with anot
     ],
     deliveries: [{ ...own, workbookId: "new", deliveredAt: "2026-09-02T12:00:00Z" }],
   });
-  expect(html).toContain('class="wb-sub">Level 5</p>');
-  expect(html).toContain('<b>Workbook 1</b><span>U5, U6</span>');
+  expect(html).toContain('<p class="wb-facts"><span>Level 5</span>');
+  expect(html).toContain('<span class="pd-row-title">Workbook 1</span><span class="pd-row-meta">U5, U6 · ');
   const older = renderToStaticMarkup(await bookPage("child", "old"));
-  expect(older).toContain('class="wb-sub">U5, U6</p>');
+  expect(older).toContain('<p class="wb-facts"><span>U5, U6</span>');
   expect(older).not.toContain("Level 5");
 });
 it("keeps sign-in, dashboard and family checks before the extracted view", async () => {
