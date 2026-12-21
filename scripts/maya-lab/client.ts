@@ -1,3 +1,6 @@
+import { scorecard } from "./scorecard";
+import { playbackReview } from "./playback-review";
+import { profiles } from "./profiles";
 import { setupBoard } from "./board";
 import { LessonPlayout, LessonTiming, SpeechPriority } from "./timing";
 import { backends, voices, isBackend, limit, problems, trials, type Notice, type Problem, type Trial } from "./shared";
@@ -15,6 +18,7 @@ const state = el("#state");
 const error = el("#error");
 const partial = el("#partial");
 const lessonMode = location.pathname === "/lesson";
+const review = lessonMode ? scorecard(el("#scorecard")) : undefined;
 const comparing = location.pathname === "/";
 document.body.classList.toggle("lesson", lessonMode);
 const versions = (lessonMode ? ["sol"] : Object.keys(comparing ? backends : voices)) as Trial[];
@@ -22,9 +26,11 @@ const selected = () => el<HTMLInputElement>("input[name=version]:checked").value
 const monitor = el("#monitor");
 const timing = el<HTMLDetailsElement>("#timing");
 function clearTiming() {
+  review?.();
   timing.hidden = true;
   timing.open = false;
   el("#metrics").textContent = "";
+  el("#playback-review").replaceChildren();
   el("#timing pre").textContent = "";
 }
 const switchLab = el<HTMLAnchorElement>("#switch");
@@ -178,7 +184,10 @@ el("#reset").onclick = () => {
 };
 el("#clear").onclick = () => {
   clearTiming();
-  if (active?.timing) active.timing = new LessonTiming();
+  if (active?.timing) {
+    active.timing = new LessonTiming();
+    active.reviewQuestion = undefined;
+  }
   if (active) active.learnerLine = undefined;
   messages.replaceChildren();
   partial.textContent = "";
@@ -225,6 +234,7 @@ function line(role: "you" | "maya", text: string, append = false) {
   messages.scrollTop = messages.scrollHeight;
 }
 type Active = {
+  reviewQuestion?: string;
   ctx: AudioContext;
   playback?: { gain: GainNode; priority: SpeechPriority; playout: LessonPlayout };
   learnerLine?: Element;
@@ -243,23 +253,41 @@ type Active = {
   finishing: boolean;
 };
 let active: Active | undefined;
-const board = lessonMode
-  ? setupBoard(el("#board"), problem, (event) => {
-      const ws = active?.socket;
-      if (!active?.ready || ws?.readyState !== WebSocket.OPEN) return false;
-      if (active.timing && event.kind === "observe")
-        active.timing.mark(
-          active.ctx.currentTime * 1000,
-          "Learner · " +
-            event.event.kind +
-            (event.event.kind === "ink" ? " · dots touched " + (event.event.touched ?? "n/a") : ""),
-        );
-      if (active.timing && event.kind === "move") {
-        active.timing.mark(active.ctx.currentTime * 1000, "Board · " + event.action.kind);
-      }
-      ws.send(JSON.stringify(event));
-      return true;
+if (lessonMode) {
+  const clearReview = () => el("#erase-reviews").click();
+  el("#profile").addEventListener("change", clearReview);
+  el("#forget").addEventListener("click", clearReview);
+}
+const memory = lessonMode
+  ? profiles(el("#practice"), (question) => {
+      if (active) return;
+      if (question) problem.value = question.problem;
+      board?.reset(question);
+      resetSelection();
     })
+  : null;
+const board = lessonMode
+  ? setupBoard(
+      el("#board"),
+      problem,
+      (s, changed, connected, jumps) => memory?.update(s, changed, connected && !offline, jumps),
+      (event) => {
+        const ws = active?.socket;
+        if (!active?.ready || ws?.readyState !== WebSocket.OPEN) return false;
+        if (active.timing && event.kind === "observe")
+          active.timing.mark(
+            active.ctx.currentTime * 1000,
+            "Learner · " +
+              event.event.kind +
+              (event.event.kind === "ink" ? " · dots touched " + (event.event.touched ?? "n/a") : ""),
+          );
+        if (active.timing && event.kind === "move") {
+          active.timing.mark(active.ctx.currentTime * 1000, "Board · " + event.action.kind);
+        }
+        ws.send(JSON.stringify(event));
+        return true;
+      },
+    )
   : null;
 document.addEventListener("visibilitychange", () => board?.availability(!active?.muted));
 function showStatus(call: Active) {
@@ -268,6 +296,7 @@ function showStatus(call: Active) {
   if (state.textContent !== status) state.textContent = status;
 }
 function controls() {
+  memory?.start(!!active);
   switchLab.hidden = !!active;
   el("#lesson-link").hidden = lessonMode || !!active;
   choices.disabled = problem.disabled = start.hidden = !!active;
@@ -277,26 +306,37 @@ function controls() {
   mute.disabled = !active?.ready;
   mute.textContent = active?.muted ? "Unmute" : "Mute";
 }
+function outputDelay(ctx: AudioContext) {
+  const stamp = ctx.getOutputTimestamp?.();
+  if (stamp?.contextTime && stamp.performanceTime) {
+    const elapsed = (performance.now() - stamp.performanceTime) / 1000;
+    const lag = ctx.currentTime - stamp.contextTime - elapsed;
+    if (lag >= 0 && lag < 1) return lag;
+  }
+  return (ctx.baseLatency || 0) + (ctx.outputLatency || 0);
+}
 function cut(call: Active) {
   for (const source of call.sources) source.stop();
   call.sources.clear();
   call.next = 0;
+  if (call.playback) call.playback.playout = new LessonPlayout();
 }
 function stop(call: Active, reason = "") {
   if (call !== active) return;
   call.openingAudio.length = 0;
   if (call.timing && call.ready) {
-    const { gaps, arrival, playback, overlaps, requests, lines, underruns } = call.timing.report(
-      call.ctx.currentTime * 1000,
-    );
+    const { matches, interruptions, suppressedMs, gaps, arrival, playback, overlaps, requests, lines, underruns } =
+      call.timing.report(call.ctx.currentTime * 1000);
     el("#metrics").textContent =
-      "Median reply gap " +
+      "Median first sound " +
       medianMs(gaps) +
       " (" +
       gaps.length +
       " matched) · " +
       overlaps +
-      " overlaps · " +
+      " mic endings during Maya speech · " +
+      interruptions.length +
+      " overlapping starts · " +
       underruns +
       " playback underruns · Sol median " +
       medianMs(requests) +
@@ -306,8 +346,12 @@ function stop(call: Active, reason = "") {
     if (arrival.length)
       el("#metrics").textContent +=
         " · Median wait for audio packet " + medianMs(arrival) + " · Median playback delay " + medianMs(playback);
+    if (suppressedMs)
+      el("#metrics").textContent += " · " + suppressedMs + " ms of packets suppressed during interruption";
+    playbackReview(el("#playback-review"), matches, interruptions);
     el("#timing pre").textContent = lines.join("\n");
     timing.hidden = false;
+    if (!reason) review?.(call.reviewQuestion);
   }
   active = undefined;
   board?.stop();
@@ -332,6 +376,11 @@ function play(call: Active, packet: ArrayBuffer) {
   const arrived = ctx.currentTime;
   const samples = new Int16Array(packet, 4);
   const rate = new DataView(packet).getUint32(0, true);
+  if (board?.progress().quiet) return;
+  if (call.playback?.priority.yielding) {
+    call.timing?.suppress((samples.length * 1000) / rate);
+    return;
+  }
   const frame = call.playback
     ? call.playback.playout.schedule(samples, rate, arrived, call.next)
     : { pcm: samples, start: Math.max(call.next, arrived + 0.025), gapMs: 0 };
@@ -353,7 +402,8 @@ function play(call: Active, packet: ArrayBuffer) {
     }
   };
   source.start(start);
-  call.timing?.audio("maya", pcm, audio.sampleRate, start * 1000, (start - arrived) * 1000);
+  const output = start + outputDelay(ctx);
+  call.timing?.audio("maya", pcm, audio.sampleRate, output * 1000, (output - arrived) * 1000);
   call.next = start + audio.duration;
   showStatus(call);
 }
@@ -372,6 +422,10 @@ function receive(call: Active, { type, text }: Notice, version: Trial) {
       break;
     case "board":
       board?.receive(text);
+      if (board?.progress().quiet && call.sources.size) {
+        call.timing?.cut((call.ctx.currentTime + outputDelay(call.ctx)) * 1000, "Thinking time");
+        cut(call);
+      }
       break;
     case "ready":
       call.timing?.mark(call.ctx.currentTime * 1000, "Connected");
@@ -442,6 +496,7 @@ function receive(call: Active, { type, text }: Notice, version: Trial) {
       break;
     case "maya":
     case "delta":
+      if (board?.progress().quiet) return;
       if (messages.lastElementChild?.className !== "maya")
         call.timing?.mark(call.ctx.currentTime * 1000, "Maya transcript started");
       line("maya", text, type === "delta");
@@ -497,12 +552,9 @@ async function begin(call: Active) {
       call.timing.audio("mic", samples, call.ctx.sampleRate, start * 1000);
       if (call.ready) {
         const volume = call.playback.priority.frame(samples, call.ctx.sampleRate);
-        if (volume !== undefined) {
-          call.playback.gain.gain.setTargetAtTime(volume, call.ctx.currentTime, volume === 1 ? 0.04 : 0.012);
-          call.timing.mark(
-            call.ctx.currentTime * 1000,
-            volume === 1 ? "Playback restored" : "Playback lowered for learner",
-          );
+        if (volume === 0 && call.sources.size) {
+          call.timing.cut((call.ctx.currentTime + outputDelay(call.ctx)) * 1000);
+          cut(call);
         }
       }
     }
@@ -521,6 +573,7 @@ async function begin(call: Active) {
       JSON.stringify({
         lesson: lessonMode,
         progress: board?.progress(),
+        prior: memory?.prior(),
         style: board?.style,
         trial: version,
         problem: problem.value,
@@ -573,6 +626,15 @@ start.onclick = () => {
     call.playback = { gain, priority: new SpeechPriority(), playout: new LessonPlayout() };
   }
   active = call;
+  if (
+    board &&
+    !offline &&
+    board.style === "adaptive" &&
+    !memory?.prior() &&
+    !board.progress().round &&
+    !board.progress().revision
+  )
+    call.reviewQuestion = problems[board.progress().problem].label;
   board?.start();
   messages.replaceChildren();
   error.textContent = "";

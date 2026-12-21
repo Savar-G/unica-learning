@@ -1,3 +1,4 @@
+import { LessonHistory } from "./teaching";
 import {
   answer,
   context,
@@ -18,7 +19,8 @@ import { bridge, readObservation, spokenVisual, toolsFor, type Style, type Visua
 
 type Voice = { think(message: string): void; reply(instructions: string): void };
 type BoardMessage =
-  | { kind: "display"; revision: number; mode: "jumps" | "objects" | "pen" }
+  | { kind: "gesture"; active: boolean }
+  | { kind: "display"; manual?: boolean; revision: number; mode: "jumps" | "objects" | "pen" }
   | { kind: "observe"; revision: number; event: Observation }
   | { kind: "activity" }
   | { kind: "availability"; enabled: boolean }
@@ -33,7 +35,14 @@ export function boardMessage(value: unknown): BoardMessage | null {
     "mode" in value &&
     (value.mode === "jumps" || value.mode === "objects" || value.mode === "pen")
   )
-    return { kind: "display", revision: value.revision, mode: value.mode };
+    return {
+      kind: "display",
+      revision: value.revision,
+      mode: value.mode,
+      manual: !("manual" in value) || value.manual !== false,
+    };
+  if (value.kind === "gesture" && "active" in value && typeof value.active === "boolean")
+    return { kind: "gesture", active: value.active };
   if (value.kind === "observe" && "revision" in value && typeof value.revision === "number" && "event" in value) {
     const event = readObservation(value.event);
     return event ? { kind: "observe", revision: value.revision, event } : null;
@@ -54,7 +63,9 @@ export class LessonRoom {
   visual: Visual = "none";
   onVisual?: (action: Visual) => void;
   chooseVisual?: (text: string) => void;
+  readonly history = new LessonHistory();
   private narration = "";
+  visualVersion = 0;
   private visualRequest = new AbortController();
   beginVisual() {
     this.visualRequest.abort();
@@ -64,10 +75,18 @@ export class LessonRoom {
   draw(action: Visual) {
     if (!this.onVisual || !this.canCoach || action === "none" || !toolsFor(this.style, this.state).includes(action))
       return;
-    this.visualRequest.abort();
+    this.visualVersion++;
+    this.history.board("Maya visual " + action);
     if (action !== "ones" && action !== "tens") this.visual = action;
     this.onVisual(action);
   }
+  private interaction = 0;
+  get learnerRevision() {
+    return this.interaction;
+  }
+  private drawing = false;
+  private manualView = false;
+  view: "pen" | "objects" | "jumps" = "pen";
   private available = true;
   private opening: "silent" | "listening" | "greeted" | "done" = "done";
   private openingWords = "";
@@ -80,6 +99,8 @@ export class LessonRoom {
   private speaking = false;
   private speechRevision?: number;
   private previewAdvice = "";
+  private partial = "";
+  private overlap = "";
   private tradeDuringSpeech = false;
   private pending = new Set<string>();
   private advice = new AbortController();
@@ -87,7 +108,7 @@ export class LessonRoom {
     return this.advice.signal;
   }
   get canCoach() {
-    return this.available && !this.state.quiet;
+    return this.available && !this.state.quiet && !this.drawing;
   }
   private invalidateAdvice() {
     this.advice.abort();
@@ -109,10 +130,15 @@ export class LessonRoom {
     this.touch();
   }
   said(delta: string) {
+    if (this.canCoach) {
+      if (this.speaking) this.overlap = (this.overlap + delta).slice(-480);
+      else this.history.said(delta);
+    }
     if (
       this.onVisual &&
+      !this.manualView &&
       !this.speaking &&
-      (!this.state.round || this.state.hints > 0 || this.state.attemptCount > 0 || this.state.traded)
+      (!this.state.round || this.state.hints > 0 || this.state.attemptCount > 0)
     ) {
       let prior = spokenVisual(this.narration);
       for (const word of delta.match(/\S+\s*|\s+/g) ?? []) {
@@ -135,6 +161,7 @@ export class LessonRoom {
   private publish(next: Lesson) {
     this.invalidateAdvice();
     this.visual = "none";
+    if (next.round !== this.state.round) this.history.advance(this.state);
     this.state = next;
     this.show(next);
     this.dirty = true;
@@ -147,8 +174,28 @@ export class LessonRoom {
     }
   }
   receive(event: BoardMessage) {
+    if (event.kind !== "display" || event.manual !== false) this.interaction++;
+    if (event.kind === "gesture") {
+      this.drawing = event.active;
+      this.touch();
+      if (event.active) {
+        this.manualView = true;
+        this.response = "";
+        this.invalidateAdvice();
+        this.visualRequest.abort();
+      }
+      return;
+    }
     if (event.kind === "display") {
-      if (event.revision === this.state.revision && this.canCoach)
+      if (event.revision !== this.state.revision) return;
+      this.view = event.mode;
+      if (event.manual !== false) {
+        this.touch();
+        this.manualView = true;
+        this.visualRequest.abort();
+        this.invalidateAdvice();
+      }
+      if (this.canCoach)
         this.voice?.think(
           "The learner currently sees the " +
             event.mode +
@@ -157,6 +204,7 @@ export class LessonRoom {
       return;
     }
     this.touch();
+    this.visualRequest.abort();
     this.invalidateAdvice();
     if (event.kind === "availability") {
       this.available = event.enabled;
@@ -173,6 +221,7 @@ export class LessonRoom {
     }
     if (event.kind === "observe") {
       const observation = event.event;
+      this.history.board(observation.kind === "ink" ? "unread ink" : observation.kind + " " + observation.value);
       if (!this.canCoach || this.state.solved) return;
       if (observation.kind === "ink") {
         this.voice?.think(
@@ -205,6 +254,7 @@ export class LessonRoom {
       return;
     }
     const { action } = event;
+    this.manualView = false;
     const previous = this.state;
     const next = move(previous, action);
     if (next === previous) {
@@ -220,6 +270,13 @@ export class LessonRoom {
     )
       this.tradeDuringSpeech = true;
     this.prompted = false;
+    this.history.board(
+      action.kind === "answer"
+        ? "checked " + action.value
+        : action.kind === "trade" && !next.traded
+          ? "trade refused"
+          : action.kind,
+    );
     this.publish(next);
     this.debounce = this.now() + 300;
     if (action.kind === "quiet") {
@@ -234,30 +291,37 @@ export class LessonRoom {
     this.responseDelay = action.kind === "trade" ? 700 : action.kind === "answer" ? 350 : 200;
     if (next.solved)
       this.response = hasNext(next)
-        ? "The answer is verified. Recognize the result briefly and offer the visible independent problem once. Skip the recap and wait."
+        ? "The result is verified. If their explanation showed a misconception, address it. Otherwise offer the next problem once and wait. Avoid assuming mastery."
         : "Recognize completion of the set with one specific observation. Stop here.";
     else if (action.kind === "next")
       this.response = "Introduce the new question briefly. Give them space for an independent attempt. No hint.";
     else if (action.kind === "answer")
       this.response =
-        "Use the latest checked attempt and board. Test the suspected misunderstanding with one small question. Never reveal the answer. If the approach has failed, change it.";
+        "Use their reasoning and checked attempt. The error pattern is only a possibility. Decide whether to clarify or explain. If an approach failed, try a different one.";
+    else if (action.kind === "trade" && next.round && !next.hints && !next.attemptCount && next.traded)
+      this.response = "";
     else if (action.kind === "trade")
       this.response = next.traded
         ? "The trade is complete. If already explained, leave space to work. Otherwise draw attention to one next step and wait."
         : "The trade did not happen. Explain the board message briefly in your own words. " + next.message;
     else
       this.response =
-        "The learner asked for help. Use the highlighted visual to explain one small idea, without giving the answer.";
+        "The learner asked for help. Make the missing connection clear in a way they have not tried yet. Use the visible example if requested.";
   }
   speech(started: boolean) {
     this.speaking = started;
     if (started) this.speechRevision = this.state.revision;
     this.touch();
     if (started) {
+      this.visualRequest.abort();
       this.invalidateAdvice();
+      this.interaction++;
+      this.manualView = false;
       this.narration = "";
       this.visual = "none";
       this.previewAdvice = "";
+      this.partial = "";
+      this.overlap = "";
       this.tradeDuringSpeech = false;
       if (this.opening !== "done") this.opening = "listening";
       this.response = "";
@@ -278,18 +342,29 @@ export class LessonRoom {
     const s = this.state;
     const intent = interpret(s, transcript);
     if (!this.speaking || s.solved || !this.accepts(this.speechRevision, intent)) return;
+    if (this.partial !== transcript) {
+      this.interaction++;
+      this.invalidateAdvice();
+      this.partial = transcript;
+    }
     const step = subtractionStep(s, intent);
     const advice =
       step?.advice ??
       (intent === "stuck"
         ? s.slow
           ? "Slow down. Let the learner finish. If still stuck, demonstrate just this observation a different way, then pause."
-          : "Slow down. Let the learner finish. If still confused, ask about just one visible quantity without supplying it. Wait. Do not list steps."
+          : "Slow down. Let the learner finish. Offer direct help if requested. Build on what they understand."
         : "");
     if (advice && this.previewAdvice !== advice) {
       this.previewAdvice = advice;
       this.voice?.think("If the learner finishes this thought without correcting it: " + advice);
     }
+  }
+  private scheduleVisual(transcript: string) {
+    const pending = this.beginVisual();
+    queueMicrotask(() => {
+      if (!pending.aborted && this.canCoach) this.chooseVisual?.(transcript);
+    });
   }
   heard(transcript: string) {
     const s = this.state;
@@ -297,6 +372,16 @@ export class LessonRoom {
     this.speechRevision = undefined;
     const intent = interpret(s, transcript);
     if (!this.accepts(revision, intent)) return;
+    if (!this.partial || this.partial !== transcript) {
+      this.interaction++;
+      this.invalidateAdvice();
+    }
+    this.partial = "";
+    this.response = "";
+    this.history.heard(transcript, this.overlap);
+    this.overlap = "";
+    this.touch();
+    this.visualRequest.abort();
     if (
       this.chooseVisual &&
       intent !== "correct" &&
@@ -304,7 +389,7 @@ export class LessonRoom {
       intent !== "declined" &&
       !/^(?:hey|hello|hi)(?:[ ,]+maya)?[.!? ]*$/i.test(transcript.trim())
     ) {
-      queueMicrotask(() => this.chooseVisual?.(transcript));
+      this.scheduleVisual(transcript);
     }
     if (this.opening !== "done") {
       const greeting =
@@ -315,8 +400,13 @@ export class LessonRoom {
         .trim();
       this.opening = greeting.test(text) ? "greeted" : "done";
     }
-    if (!intent) return;
-    this.response = "";
+    if (!intent) {
+      if (s.spoken !== undefined) {
+        this.publish({ ...s, spoken: undefined, revision: s.revision + 1 });
+        this.flush();
+      }
+      return;
+    }
     if (intent === "declined") {
       this.prompted = true;
       this.voice?.think(
@@ -354,7 +444,7 @@ export class LessonRoom {
         this.voice?.think(
           s.slow
             ? "Slow down. Demonstrate the same observation a different way, then pause."
-            : "Slow down. Use the highlighted column for a single observation. Wait before you demonstrate anything else.",
+            : "Slow down. Choose a helpful explanation or demonstrate the requested step. Do not repeat a failed prompt.",
         );
       return;
     }
@@ -363,7 +453,9 @@ export class LessonRoom {
         this.publish({ ...point(s, "ones"), slow: true });
         this.flush();
       }
-      this.voice?.think("Help them recount just the highlighted group. Leave the whole answer for later.");
+      this.voice?.think(
+        "Their reported count differs from the visible group. Check what they counted before suggesting a recount.",
+      );
       return;
     }
     if (s.spoken !== undefined || s.slow)
@@ -403,7 +495,7 @@ export class LessonRoom {
     const now = this.now();
     if (now >= this.debounce) this.flush();
     const s = this.state;
-    if (!this.available || s.quiet || this.speaking || this.pending.size) return;
+    if (!this.canCoach || this.speaking || this.pending.size) return;
     const elapsed = now - this.lastActivity;
     if (this.opening === "silent" || this.opening === "greeted") {
       if (elapsed >= (this.opening === "silent" ? 5000 : 1400)) {
@@ -433,14 +525,7 @@ export class LessonRoom {
           : 15000;
     if (elapsed < delay) return;
     this.prompted = true;
-    if (!s.round) this.publish(move(s, { kind: "hint" }));
-    else this.publish({ ...s, revision: s.revision + 1, message: "Need a hand? You can ask for a hint." });
-    this.flush();
-    this.voice?.reply(
-      s.round
-        ? "Offer help once without giving a hint. Wait for a request."
-        : "There has been a real pause. Check in gently using the current board. One short thought, then wait.",
-    );
+    this.voice?.reply("Offer help once without giving a hint. Allow thinking time and wait for a request.");
   }
   tool(args: unknown) {
     const s = this.state;
@@ -462,7 +547,14 @@ export class LessonRoom {
         note: "Spoken answer only. The learner controls confirmation and practice.",
       });
     if (args.action === "tens" || args.action === "ones" || args.action === "trade" || args.action === "example") {
-      if (!this.available || s.quiet || s.slow || s.solved || s.spoken !== undefined)
+      if (
+        this.speaking ||
+        !this.canCoach ||
+        s.slow ||
+        s.solved ||
+        s.spoken !== undefined ||
+        (s.round && !s.hints && !s.attemptCount)
+      )
         return "No drawing now. " + context(s);
       this.response = "";
       this.publish(point(s, args.action));

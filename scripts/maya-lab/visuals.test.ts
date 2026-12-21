@@ -1,3 +1,4 @@
+import { mathSketch } from "./sketch";
 import { expect, it } from "vitest";
 import { createLesson, move } from "./lesson";
 import { toolsFor, surface, spokenVisual, bridge, readObservation } from "./visuals";
@@ -82,4 +83,13 @@ it("brings up the requested visual and points to the digit even in a single tran
     for (const chunk of chunks) room.said(chunk);
     expect(drawings).toEqual(["objects", "ones"]);
   }
+});
+
+it("labels projected exchanges before using their regrouped quantities", () => {
+  const s = createLesson("subtract-52-28");
+  expect(mathSketch(s, "equation")).toContain("Ones after trading");
+  expect(mathSketch(s, "equation")).toBe(mathSketch(move(s, { kind: "trade" }), "equation"));
+  expect(mathSketch({ ...s, focus: "tens" }, "equation")).toContain("Tens after trading");
+  const add = createLesson("add-27-39");
+  expect(mathSketch({ ...add, focus: "tens" }, "equation")).toContain("Tens after bundling");
 });

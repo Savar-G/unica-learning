@@ -59,6 +59,7 @@ export function interpret(s: Lesson, transcript: string) {
       /^(?:there (?:are|would be) |we have )?(.+?)(?: ones?)? (?:are |would be )?(?:left|remaining|stay)$/.exec(text);
     if (left && number(left[1]) === answer(s) % 10) return "ones left";
     if (s.focus === "remove" && number(text) === s.right % 10) return "remove amount";
+    if (s.focus === "remove" && number(text) === answer(s) % 10) return "removing remainder";
     if (s.focus === "remaining" && number(text) === answer(s) % 10) return "ones left";
   }
   if (
@@ -108,7 +109,7 @@ export function subtractionStep(s: Lesson, intent: ReturnType<typeof interpret>)
       advice:
         "They found the " +
         remain +
-        " ones left mentally. Keep that result. Ask about the tens after the trade. Do not make them redo the ones.",
+        " ones left mentally. Keep that result. The tens after the trade are still relevant. Do not make them redo the ones.",
     } as const;
   if (intent === "removing remainder")
     return {
@@ -128,11 +129,11 @@ export function subtractionStep(s: Lesson, intent: ReturnType<typeof interpret>)
       focus: "remaining",
       advice:
         facts +
-        "Show the single subtraction " +
+        "The current step is " +
         total +
         " minus " +
         remove +
-        " and ask only what stays. Let them work mentally or use blocks.",
+        ". Distinguish the ones left from the ones removed. Mental work is fine.",
     } as const;
   if (intent === "counted" || intent === "check removal" || (intent === "stuck" && s.slow))
     return {
@@ -140,8 +141,8 @@ export function subtractionStep(s: Lesson, intent: ReturnType<typeof interpret>)
       advice:
         facts +
         (intent === "counted" ? "The visible count matches. The trade only regrouped the blocks. " : "") +
-        "Skip recounting. Direct attention to the ones digit of " +
+        "The ones digit of " +
         s.right +
-        " and ask only how many ones come off.",
+        " gives the removal amount. Avoid recounting known quantities.",
     } as const;
 }

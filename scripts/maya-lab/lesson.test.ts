@@ -42,7 +42,7 @@ it("diagnoses different paths to wrong answers and changes approach on a repeate
   expect(diagnose(first, 34)).toBe("forgot traded ten");
   expect(check(first, 36).focus).toBe("ones");
   expect(check(first, 34).focus).toBe("tens");
-  expect(check(check(first, 36), 36).focus).toBe("example");
+  expect(check(check(first, 36), 36).focus).toBe("none");
   expect(diagnose(createLesson("add-27-39"), 56)).toBe("missed carry");
   expect(check(first, 24).solved).toBe(true);
 });
@@ -122,7 +122,7 @@ it("waits while work, speech, reasoning or mute is active and prompts once per p
   tick(1001);
   tick(60000);
   expect(voice.reply).toHaveBeenCalledTimes(1);
-  expect(room.state.focus).toBe("ones");
+  expect(room.state.focus).toBe("none");
 });
 it("keeps the learner's revision authoritative and cancels pending feedback on correction", () => {
   const { room, tick, voice } = roomFixture();

@@ -42,9 +42,7 @@ export function mathSketch(s: Lesson, action: Visual) {
   const units = counts(s).ones;
   const take = s.right % 10;
   const tens = s.focus === "tens";
-  const left = tens
-    ? Math.floor(s.left / 10) + (s.traded ? (s.add ? 1 : -1) : 0)
-    : (s.left % 10) + (s.traded && !s.add ? 10 : 0);
+  const left = tens ? Math.floor(s.left / 10) + (s.add ? 1 : -1) : (s.left % 10) + (s.add ? 0 : 10);
   const right = tens ? Math.floor(s.right / 10) : take;
   const expr = left + (s.add ? "+" : "-") + right + "=?";
   if (action === "clear") return "";
@@ -85,7 +83,11 @@ export function mathSketch(s: Lesson, action: Visual) {
   if (action === "equation" || (tens && action !== "dots")) {
     const scale = Math.min(1.4, 420 / (expr.length * 39));
     return (
-      caption(tens ? "Tens" : "Ones", 250, 33) +
+      caption(
+        tens ? (s.add ? "Tens after bundling" : "Tens after trading") : s.add ? "Ones" : "Ones after trading",
+        250,
+        33,
+      ) +
       write(expr, 250 - expr.length * 19 * scale, 59, scale) +
       line("M125 139 Q233 143 376 136", 7, "orange")
     );
@@ -148,7 +150,10 @@ export function numberLine(s: Lesson, landing?: number) {
     (landing === finish ? jump(10, finish, second, 1) : "")
   );
 }
+const rendered = new WeakMap<SVGSVGElement, string>();
 export function trace(svg: SVGSVGElement, markup: string) {
+  if (rendered.get(svg) === markup) return;
+  rendered.set(svg, markup);
   svg.innerHTML = markup;
   if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches)
     for (const path of svg.querySelectorAll<SVGPathElement>(".stroke")) {

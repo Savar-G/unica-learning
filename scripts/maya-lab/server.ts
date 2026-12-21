@@ -1,3 +1,4 @@
+import { readPrior } from "./memory";
 import { isStyle } from "./visuals";
 import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
@@ -121,6 +122,11 @@ export function start(offline: boolean, client: string, port = offline ? 4611 : 
             if (!progress) return call.fail("Could not resume this board. Your work is still here.");
             room = new LessonRoom(choice.problem, (state) => call.send("board", JSON.stringify(state)));
             room.state = progress;
+            if (request.prior !== undefined) {
+              const prior = readPrior(request.prior);
+              if (!prior) return call.fail("Invalid practice summary.");
+              room.history.prior = prior;
+            }
             if (request.style !== undefined && !isStyle(request.style)) return call.fail("Choose a valid board.");
             room.style = request.style ?? "adaptive";
             const lesson = room;

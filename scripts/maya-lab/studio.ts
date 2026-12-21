@@ -27,7 +27,7 @@ export function studio(
   root: HTMLElement,
   act: (a: Move) => void,
   observe: (e: Observation) => void,
-  display: (view: ReturnType<typeof surface>) => void,
+  display: (view: ReturnType<typeof surface>, manual: boolean) => void,
 ) {
   const get = (id: string) => root.querySelector<HTMLElement>("#" + id)!;
   const btn = (id: string) => get(id) as HTMLButtonElement;
@@ -80,12 +80,12 @@ export function studio(
     get("equation").dataset.point = place;
     for (const id of ["tens", "ones"]) get(id).classList.toggle("pointed", place === id);
   }
-  function repaint() {
+  function repaint(manual = false) {
     const picture = action === "none" && state.focus === "trade" ? "exchange" : action;
     const previous = mode;
     mode = pin ?? surface(style, state, picture);
     if (style === "adaptive" && !pin && action === "none" && state.focus === "trade") mode = "objects";
-    if (mode !== previous) display(mode);
+    if (mode !== previous || manual) display(mode, manual);
     const blocks = mode === "objects";
     places.hidden = !blocks;
     get("studio").hidden = style === "objects";
@@ -138,8 +138,8 @@ export function studio(
   }
   function choose(next: typeof mode) {
     pin = next;
-    action = next === "pen" ? "dots" : next === "objects" ? "objects" : "jumps";
-    repaint();
+    if (next !== mode) action = next === "pen" ? "none" : next === "objects" ? "objects" : "jumps";
+    repaint(true);
   }
   btn("paper-view").onclick = () => choose("pen");
   btn("object-view").onclick = () => choose("objects");
@@ -197,7 +197,7 @@ export function studio(
     return e.clientX >= box.left && e.clientX <= box.right && e.clientY >= box.top && e.clientY <= box.bottom;
   };
   places.onpointerup = (e) => {
-    if (!moving) return;
+    if (!moving || !places.hasPointerCapture(e.pointerId)) return;
     const { revision, tile, x, y } = moving;
     endDrag();
     if (revision !== state.revision) return;
@@ -215,7 +215,7 @@ export function studio(
     });
     get("ones").classList.toggle("target", overOnes(e));
   };
-  places.onlostpointercapture = () => {
+  places.onpointercancel = places.onlostpointercapture = () => {
     endDrag();
     sweeping = false;
     seen.clear();

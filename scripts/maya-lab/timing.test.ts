@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { LessonTiming, SpeechPriority, LessonPlayout } from "./timing";
+import { LessonTiming, SpeechPriority, LessonPlayout, distribution } from "./timing";
 
 const tone = (ms: number) => new Int16Array(ms * 24).fill(1000);
 it("measures silence up to scheduled speech, separately from reasoning and quiet packet padding", () => {
@@ -37,8 +37,8 @@ it("yields to sustained speech, ignores a brief click and restores playback afte
   for (let i = 0; i < 5; i++) expect(priority.frame(tone(20), 24000)).toBeUndefined();
   expect(priority.frame(tone(20), 24000)).toBeLessThan(0.25);
   expect(priority.frame(tone(100), 24000)).toBeUndefined();
-  expect(priority.frame(new Int16Array(2400), 24000)).toBeUndefined();
-  expect(priority.frame(new Int16Array(1920), 24000)).toBe(1);
+  expect(priority.frame(new Int16Array(1920), 24000)).toBeUndefined();
+  expect(priority.frame(new Int16Array(480), 24000)).toBe(1);
 });
 
 it("bounds queued silence without cutting words, a soft onset or a short natural pause", () => {
@@ -121,4 +121,48 @@ it("detects speech queued entirely beyond the end of a call", () => {
   const t = new LessonTiming();
   t.audio("maya", tone(100), 24000, 1055, 55);
   expect(t.report(1025).lines.join(" ")).toContain("still queued");
+});
+
+it("keeps later useful speech selectable after filler and excludes packets already queued", () => {
+  const t = new LessonTiming();
+  t.audio("mic", tone(300), 24000, 0);
+  t.audio("maya", tone(100), 24000, 340, 70);
+  t.audio("maya", tone(100), 24000, 800, 50);
+  t.audio("maya", tone(600), 24000, 2200, 50);
+  t.audio("mic", tone(200), 24000, 3000);
+  expect(t.report(4000).matches).toEqual([
+    { end: 300, choices: [500, 1900] },
+    { end: 3200, choices: [] },
+  ]);
+});
+it("trims cancelled speech and measures stop from mic onset including the device tail", () => {
+  const t = new LessonTiming();
+  t.audio("maya", tone(1500), 24000, 10);
+  t.audio("mic", tone(480), 24000, 300);
+  t.cut(458);
+  t.suppress(60);
+  t.audio("maya", tone(300), 24000, 1400, 20);
+  expect(t.report(1800)).toMatchObject({
+    gaps: [620],
+    overlaps: 0,
+    suppressedMs: 60,
+    interruptions: [{ start: 300, stopMs: 158, cut: true }],
+  });
+});
+it("uses nearest rank p95 and refuses to report missing timings as zero", () => {
+  expect(distribution([])).toBeUndefined();
+  expect(distribution([10000, ...Array.from({ length: 19 }, (_, i) => i * 10)])).toEqual({
+    count: 20,
+    median: 95,
+    p95: 180,
+  });
+});
+
+it("keeps an early new reply separate from the cancelled phrase", () => {
+  const t = new LessonTiming();
+  t.audio("maya", tone(800), 24000, 0);
+  t.audio("mic", tone(240), 24000, 100);
+  t.cut(220);
+  t.audio("maya", tone(300), 24000, 460, 30);
+  expect(t.report(900)).toMatchObject({ gaps: [120], interruptions: [{ start: 100, stopMs: 120, cut: true }] });
 });

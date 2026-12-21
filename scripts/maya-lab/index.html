@@ -16,10 +16,23 @@
     <p id="subtitle">Version B · GPT-Live 1.1 with Marin. Choose the model Maya consults for math help.</p>
     <fieldset id="choices"><legend>Choose a version</legend></fieldset>
     <div id="formats" role="group" aria-label="Board experience" hidden>
-      <button id="style-pen" aria-pressed="true"><span>A</span> Whiteboard</button>
+      <button id="style-pen" aria-pressed="false"><span>A</span> Whiteboard</button>
       <button id="style-objects" aria-pressed="false"><span>B</span> Objects</button>
-      <button id="style-adaptive" aria-pressed="false"><span>C</span> Adaptive</button>
+      <button id="style-adaptive" aria-pressed="true"><span>C</span> Adaptive</button>
     </div>
+    <details id="practice" class="review" hidden>
+      <summary>Practice history · fictional profiles</summary>
+      <p>Optional, on this browser only. Switching profiles starts a clean board. No names, recordings, writing or conversation are saved. Voice lessons receive only counts and preferences for this skill.</p>
+      <div class="controls">
+        <label>Profile <select id="profile" autocomplete="off"><option value="">Guest</option><option value="sun">Sun</option><option value="moon">Moon</option></select></label>
+        <label>Prefer <select id="preference"></select></label>
+        <label>What helped with this skill? <select id="helped"></select></label>
+      </div>
+      <output></output>
+      <p>Independent means a fresh practice question checked correctly on the first try without a hint, jumps or live voice. Checked only means we can’t tell how much help you had.</p>
+      <div class="controls"><button id="restart">Restart lesson</button><button id="fresh">Fresh practice</button><button id="forget">Erase this profile</button></div>
+      <p role="status"></p>
+    </details>
     <div class="workspace">
       <section id="board" aria-label="Shared whiteboard" hidden></section>
       <section class="stage" aria-label="Practice call">
@@ -34,8 +47,8 @@
         </div>
         <p id="error" role="alert"></p>
         <div id="billing">
-          <label><input type="checkbox" id="credits" autocomplete="off"><span>I’ve checked my <a href="https://cloud.livekit.io/" rel="noopener noreferrer" target="_blank">LiveKit credits</a></span></label>
-          <p>Up to 3 minutes. This lab can’t check your balance or block paid overages. Use an adult voice and fictional details.</p>
+          <label><input type="checkbox" id="credits" autocomplete="off"><span>I’ve disabled paid overages and checked my <a href="https://cloud.livekit.io/" rel="noopener noreferrer" target="_blank">LiveKit credits</a></span></label>
+          <p>Up to 3 minutes. Use a credit-only project. This lab can’t enforce a spending cap. Use an adult voice and fictional details.</p>
         </div>
         <p id="demo" hidden>Offline control demo. No microphone or model calls.</p>
       </section>
@@ -47,12 +60,21 @@
         <details id="timing" hidden>
           <summary>Lesson timing</summary>
           <p id="metrics"></p>
-          <p>Estimated from mic activity to scheduled speech. Noise, brief acknowledgments and device delays can affect these gaps. Sol can work while Maya talks.</p>
+          <p>Mic to estimated speaker output, including device delay when available. Noise and acknowledgments can affect matches. Use the timeline to check them.</p>
+          <div class="review" id="playback-review"></div>
           <pre tabindex="0"></pre>
         </details>
         <small>Transcript clears on your next call or page reload.</small>
       </section>
     </div>
+    <details id="scorecard" class="review" hidden>
+      <summary>Teaching review · compare two runs</summary>
+      <p>Use Adaptive C as a guest. Start each scenario on a clean board. Read the learner lines in order. Enter only actual replies from two adult trials with the same inputs and board actions. Leave a turn blank if the input changed. A deliberate pause can be marked [silence].</p>
+      <p>Rate each reply for correct math, the stated criterion, unnecessary repetition and teaching quality from 1 to 10. A stale answer or lost correction is a failure. Scores cover fully rated pairs only. Replies and scores stay in this tab until cleared, reloaded or you switch profiles.</p>
+      <div class="controls"><label>Scenario <select id="scenario"></select></label><button id="erase-reviews">Clear comparisons</button></div>
+      <button id="use-call" hidden>Use last call as candidate</button><p id="import-status" role="status"></p>
+      <div id="case"></div><output id="scores" aria-live="polite"></output>
+    </details>
     <section class="ratings">
       <div class="row"><h2>Compare your calls</h2><button id="reset">Reset scores</button></div>
       <p>Score each version from 1 to 5 for this problem. Only scores are saved in this browser.</p>

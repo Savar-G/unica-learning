@@ -265,9 +265,9 @@ export function move(s: Lesson, action: Move): Lesson {
       next.message = "Try again";
       if (s.quiet) return next;
       const repeated = s.attempts.some((previous) => diagnose(s, previous) === issue);
-      const focus = repeated
-        ? "example"
-        : issue === "reversed ones"
+      if (repeated) return next;
+      const focus =
+        issue === "reversed ones"
           ? "ones"
           : issue === "forgot traded ten" || issue === "missed carry" || issue === "recheck tens"
             ? "tens"
@@ -337,6 +337,13 @@ export function context(s: Lesson) {
     revision: s.revision,
     question: equation(s),
     privateAnswer: answer(s),
+    objective: s.add ? "Bundle ten ones without changing the sum" : "Exchange a ten without changing the difference",
+    privateChecks: {
+      roundedRight: (tens(s.right) + 1) * 10,
+      shiftedResult: s.left + (s.add ? 1 : -1) * (tens(s.right) + 1) * 10,
+      adjustment: (s.add ? -1 : 1) * (10 - (s.right % 10)),
+      inverse: s.add ? [answer(s), "-", s.right, "=", s.left] : [answer(s), "+", s.right, "=", s.left],
+    },
     privateSteps: {
       regroupedOnes: regrouped.ones,
       regroupedTens: regrouped.tens,
@@ -350,7 +357,7 @@ export function context(s: Lesson) {
     blocks: counts(s),
     crossedOut: { tens: s.tens.length, ones: s.ones.length },
     attempts: s.attempts.slice(-4),
-    lastAttempt: s.attempts.length ? diagnose(s, s.attempts.at(-1)!) : "none",
+    possibleError: !s.solved && s.attempts.length ? diagnose(s, s.attempts.at(-1)!) : undefined,
     solved: s.solved,
     spokenAwaitingConfirmation: s.spoken,
     practiceOffer: s.solved || s.spoken !== undefined ? nextQuestion(s) : null,

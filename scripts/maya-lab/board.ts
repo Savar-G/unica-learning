@@ -7,6 +7,7 @@ import type { Problem } from "./shared";
 export function setupBoard(
   root: HTMLElement,
   problem: HTMLSelectElement,
+  progress: (s: Lesson, newQuestion: boolean, connected: boolean, jumps: boolean) => void,
   send: (event: Parameters<LessonRoom["receive"]>[0]) => boolean,
 ) {
   root.innerHTML = `
@@ -23,10 +24,11 @@ export function setupBoard(
     </div>
     <div id="guidance" role="status" aria-live="polite"></div>
     <form id="answer-form">
-      <label for="answer">Your answer</label>
+      <label id="answer-label" for="answer"></label>
       <input id="answer" type="text" inputmode="numeric" autocomplete="off" pattern="[0-9]{1,2}" maxlength="2" required>
       <button type="submit" id="check">Check</button>
     </form>
+    <p id="example-result" role="status" hidden></p>
     <div class="board-actions help">
       <button id="hint">Get a hint</button><button id="example">Simpler example</button>
       <button id="next" hidden>Try one on your own</button>
@@ -37,13 +39,15 @@ export function setupBoard(
   let state: Lesson;
   let connected = false;
   let working = false;
-  let style: Style = "pen";
+  let style: Style = "adaptive";
+  let rendering = false;
   const work = studio(
     root,
     act,
     (event) => dispatch({ kind: "observe", revision: state.revision, event }),
-    (mode) => {
-      if (connected) send({ kind: "display", revision: state.revision, mode });
+    (mode, manual) => {
+      if (!rendering && mode === "jumps") progress(state, false, connected, true);
+      if (connected) send({ kind: "display", revision: state.revision, mode, manual });
     },
   );
   const pending: { action: Move; round: number }[] = [];
@@ -69,8 +73,8 @@ export function setupBoard(
       if (!connected) select(v);
     };
 
-  function render(next: Lesson) {
-    const changed = !state || state.round !== next.round || state.problem !== next.problem;
+  function render(next: Lesson, fresh = false) {
+    const changed = fresh || !state || state.round !== next.round || state.problem !== next.problem;
     const checked = changed || state.attemptCount !== next.attemptCount;
     const focus = document.activeElement;
     root.classList.toggle("add", next.add);
@@ -101,11 +105,16 @@ export function setupBoard(
     get("quiet").hidden = state.solved;
     get("instruction").hidden = state.solved;
     for (const place of ["tens", "ones"] as const) drawPlace(place);
+    rendering = true;
     work.update(state, style);
+    rendering = false;
+    progress(state, changed, connected, work.mode === "jumps");
     if (focus instanceof HTMLElement && focus.dataset.tile)
       root.querySelector<HTMLElement>('[data-tile="' + focus.dataset.tile + '"]')?.focus({ preventScroll: true });
     get("trade").textContent = state.traded ? "Undo trade" : state.add ? "Bundle 10 ones" : "Trade a ten";
     get("trade").classList.toggle("highlight", state.focus === "trade");
+    get("answer-label").textContent = equation(state) + " =";
+    get("example-result").hidden = true;
     get("answer-form").hidden = state.solved;
     for (const id of ["trade", "reset-board", "hint", "example"]) get(id).hidden = state.solved;
     const practice = nextQuestion(state);
@@ -122,7 +131,7 @@ export function setupBoard(
     guidance.className = state.solved ? "success" : state.focus === "none" && !state.message ? "plain" : "";
     if (state.solved) {
       guidance.textContent =
-        (state.round && !state.hints && state.attemptCount === 1 ? "First try without a board hint. " : "Correct. ") +
+        (state.round && state.attemptCount === 1 ? "Correct on the first try. " : "Correct. ") +
         (practice ? "Ready to try one on your own?" : "You finished this set.");
       if (checked) (get("next").hidden ? problem : get("next")).focus({ preventScroll: true });
       return;
@@ -182,13 +191,13 @@ export function setupBoard(
       tiles.append(tile);
     }
   }
-  function reset() {
+  function reset(initial?: Lesson) {
     working = false;
     work.reset();
     local = new LessonRoom(problem.value as Problem, render);
-    state = local.state;
+    if (initial) local.state = { ...initial };
     answer.value = "";
-    render(state);
+    render(local.state, true);
   }
   function dispatch(event: Parameters<LessonRoom["receive"]>[0]) {
     if (connected) send(event);
@@ -214,10 +223,39 @@ export function setupBoard(
     );
   get("answer-form").onsubmit = (e) => {
     e.preventDefault();
-    if (/^[0-9]{1,2}$/.test(answer.value)) act({ kind: "answer", value: Number(answer.value) });
+    if (!/^[0-9]{1,2}$/.test(answer.value)) return;
+    const value = Number(answer.value);
+    if (state.focus === "example" && value === (state.add ? 13 : 7)) {
+      const note = get("example-result");
+      note.hidden = false;
+      note.textContent = "That’s right for the smaller example. Now try " + equation(state) + ".";
+      answer.select();
+      dispatch({ kind: "activity" });
+      return;
+    }
+    act({ kind: "answer", value });
   };
-  answer.oninput = () => dispatch({ kind: "activity" });
-  root.onpointerdown = () => dispatch({ kind: "activity" });
+  answer.oninput = () => {
+    get("example-result").hidden = true;
+    dispatch({ kind: "activity" });
+  };
+  const held = new Set<number>();
+  root.onpointerdown = (event) => {
+    dispatch({ kind: "activity" });
+    if (
+      get("my-ink").hasPointerCapture(event.pointerId) ||
+      root.querySelector(".places")!.hasPointerCapture(event.pointerId)
+    ) {
+      held.add(event.pointerId);
+      if (held.size === 1) dispatch({ kind: "gesture", active: true });
+    }
+  };
+  function release(event: PointerEvent) {
+    if (held.delete(event.pointerId) && !held.size) dispatch({ kind: "gesture", active: false });
+  }
+  root.addEventListener("lostpointercapture", release);
+  root.addEventListener("pointerup", release);
+  root.addEventListener("pointercancel", release);
   window.setInterval(() => {
     if (!connected && working && !document.hidden) local.tick();
   }, 250);
@@ -241,6 +279,7 @@ export function setupBoard(
     reset,
     availability,
     start() {
+      held.clear();
       connected = true;
       for (const b of format.querySelectorAll("button")) b.disabled = true;
       root.inert = true;
@@ -253,7 +292,7 @@ export function setupBoard(
       render(JSON.parse(text));
       root.inert = false;
       availability(true);
-      send({ kind: "display", revision: state.revision, mode: work.mode });
+      send({ kind: "display", revision: state.revision, mode: work.mode, manual: false });
     },
     receive(text: string) {
       render(JSON.parse(text));

@@ -710,3 +710,81 @@
     animation-fill-mode: backwards;
   }
 }
+
+.lesson .review {
+  margin-top: 14px;
+  border-top: 1px solid var(--line);
+  font-size: 14px;
+  line-height: 1.5;
+}
+.review summary {
+  cursor: pointer;
+  padding: 12px 0;
+  min-height: 44px;
+  font-weight: 550;
+}
+.review .controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 12px 0;
+}
+.review label {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.review button,
+.review select {
+  min-height: 44px;
+  max-width: 100%;
+}
+.review output {
+  display: block;
+  margin: 10px 0;
+  overflow-wrap: anywhere;
+}
+
+#playback-review label {
+  margin: 10px 0;
+}
+#playback-review select {
+  width: 100%;
+}
+
+.paired {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+  gap: 16px;
+  margin-top: 12px;
+}
+.paired > div {
+  background: var(--soft);
+  border-radius: 14px;
+  padding: 14px;
+  min-width: 0;
+}
+.paired textarea {
+  display: block;
+  margin-top: 8px;
+  font: inherit;
+  font-size: 16px;
+  min-height: 78px;
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 10px;
+}
+#scores p {
+  margin-top: 10px;
+}
+
+#answer-label {
+  white-space: nowrap;
+  font-size: 18px;
+}
+#example-result {
+  margin-top: 10px;
+  font-size: 15px;
+}

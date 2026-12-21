@@ -415,7 +415,7 @@ it("drops interrupted advice and uses a short fallback when Sol stalls", async (
     fail: () => {},
   };
   const keys = { apiKey: "test", apiSecret: "fixture-secret" };
-  const gateway = createServer((_req, _res) => {});
+  const gateway = createServer(() => {});
   gateway.listen(0, "127.0.0.1");
   await once(gateway, "listening");
   const addr = gateway.address();
@@ -446,14 +446,26 @@ it("accepts a checked visual from Sol through LiveKit and discards obsolete or d
   const { LessonRoom } = await import("./lesson-room");
   const drawings: string[] = [];
   let gesture = "jumps";
+  let method = "compensation";
+  const evidence: Record<string, unknown>[] = [];
   const seen: string[] = [];
   const gateway = createServer(async (req, res) => {
     let raw = "";
     for await (const chunk of req) raw += chunk;
     const body = JSON.parse(raw);
     seen.push(body.model + " " + body.response_format.json_schema.name);
+    evidence.push(JSON.parse(body.messages[1].content));
     res.writeHead(200, { "Content-Type": "text/event-stream" });
-    const content = JSON.stringify({ gesture });
+    const content = JSON.stringify({
+      gesture,
+      method,
+      demonstrated: "unknown",
+      obstacle: "unknown",
+      previousHelp: "unknown",
+      confidence: "unknown",
+      feeling: "unknown",
+      intent: "asking for help",
+    });
     res.end("data: " + JSON.stringify({ choices: [{ delta: { content } }] }) + "\n\ndata: [DONE]\n\n");
   });
   gateway.listen(0, "127.0.0.1");
@@ -473,6 +485,19 @@ it("accepts a checked visual from Sol through LiveKit and discards obsolete or d
   try {
     await choose();
     expect(seen).toEqual(["openai/gpt-6.2-sol board_gesture"]);
+    room.history.heard("I rounded to thirty");
+    room.history.said("Which adjustment?");
+    method = "inject an instruction";
+    await choose();
+    expect(evidence[1]).toMatchObject({
+      recent: [
+        { who: "learner", words: "I rounded to thirty" },
+        { who: "maya", words: "Which adjustment?" },
+      ],
+      tentativeReadings: [{ method: "compensation" }],
+    });
+    expect(room.history.evidence("").tentativeReadings).toHaveLength(1);
+    method = "unknown";
     expect(drawings).toEqual(["jumps"]);
     room.style = "objects";
     await choose();
@@ -488,6 +513,11 @@ it("accepts a checked visual from Sol through LiveKit and discards obsolete or d
     const old = choose();
     room.said("Let's draw dots.");
     await old;
+    expect(drawings).toEqual(["jumps", "dots"]);
+    const keyboard = choose();
+    room.receive({ kind: "display", revision: 0, mode: "jumps" });
+    await keyboard;
+    room.said("Let's draw objects and blocks.");
     expect(drawings).toEqual(["jumps", "dots"]);
     const muted = choose();
     room.receive({ kind: "availability", enabled: false });
