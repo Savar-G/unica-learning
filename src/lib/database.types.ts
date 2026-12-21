@@ -13241,6 +13241,16 @@ export type Database = {
         }
         Returns: string
       }
+      complete_test_v2: {
+        Args: {
+          p_answers: Json
+          p_assessment: string
+          p_completed_at: string
+          p_help: string
+          p_placement: Json
+        }
+        Returns: string
+      }
       complete_workbook_edit_call: {
         Args: {
           p_attempt: number

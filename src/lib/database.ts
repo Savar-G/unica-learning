@@ -159,7 +159,7 @@ type NullArgs = KnownArgs<{
   change_answer_keep_drawing: AnswerNulls;
   claim_maya_weekly: "p_retry";
   claim_family_retention: "subscription_ended_at";
-  complete_test: "p_help";
+  complete_test_v2: "p_help";
   create_family: "p_postal";
   family_retention_candidates: "after_id";
   grant_maya_minutes: "p_child";

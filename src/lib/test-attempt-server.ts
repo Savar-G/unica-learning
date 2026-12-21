@@ -234,7 +234,7 @@ export function attemptStore(admin: SupabaseClient<Database>): AttemptStore {
       return data;
     },
     async complete(id, { at, placement, help, answers }) {
-      const { data, error } = await admin.rpc("complete_test", {
+      const { data, error } = await admin.rpc("complete_test_v2", {
         p_assessment: id,
         p_completed_at: iso(at),
         p_placement: toJson(placement),
