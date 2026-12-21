@@ -152,7 +152,11 @@ export function stripeReferrals(s: Stripe, live: boolean): ReferralProvider {
       await s.invoices.update(raw.id, { discounts: retained.length ? retained.map(d => ({ discount: typeof d === "string" ? d : d.id })) : "" }, { ...CARD_WRITE, idempotencyKey: reservation.key + "-withdraw" });
     },
     async invoices(customer) {
-      const raw = await referralPages(after => s.invoices.list({ customer, limit: 100, expand: ["data.discounts"], ...(after ? { starting_after: after } : {}) }, CARD_READ));
+      const raw = await referralPages(after => s.invoices.list({ customer, limit: 100, expand: ["data.discounts"], ...(after ? { starting_after: after } : {}) }, CARD_READ)).catch((e: unknown) => {
+        // External (Stripe API): a deleted customer still lists its invoices, so a missing one never existed under this key.
+        if (e instanceof Stripe.errors.StripeInvalidRequestError && e.code === "resource_missing" && e.param === "customer") return [];
+        throw e;
+      });
       const invoices: ReferralInvoice[] = [];
       for (const item of raw) {
         if (idOf(item.customer) !== customer) throw new Error("Referral invoice ownership mismatch");
