@@ -9,6 +9,7 @@ import { AdminPage } from "@/components/admin";
 import { AdminFeedbackList } from "@/components/admin-feedback";
 import { FEEDBACK_MESSAGES, type FeedbackError } from "@/lib/feedback";
 import { ParentShell } from "@/components/parent-shell";
+import { ParentCard, ParentPage } from "@/components/parent-ui";
 import { ParentTestStart, ParentReport } from "@/components/parent-assessment";
 import { HomeNoChild, ParentHome } from "@/components/parent-home";
 import { DeskButton } from "@/components/parent-desk-button";
@@ -288,7 +289,7 @@ function previewContent(selection: PreviewSelection, child: ChildView | undefine
   const state = selection.scenario;
   if (!child && selection.view === "account") return <ParentAccountSettings card={state} hasCard={false} region={PREVIEW_REGION} snapshot="preview" billing={<AccountBilling billing={billing([], "empty")} zone={zone} />} details={null} />;
   if (!child && selection.view === "plan") return <ParentPlanView plans={[]} zone={zone} controls />;
-  if (!child && selection.view === "scan") return <SupportPage label="Your account" title="Scan pages"><ScanPages childrenList={[]} parent="sample-parent" noticeAcknowledged initial={{ listing: scanListing("empty") }} /></SupportPage>;
+  if (!child && selection.view === "scan") return <ParentPage title="Scan pages" className="pd-scan"><ScanPages childrenList={[]} parent="sample-parent" noticeAcknowledged initial={{ listing: scanListing("empty") }} /></ParentPage>;
   if (selection.view === "feedback") {
     if (state === "admin_rows") return <div className="look-root adm-root" data-look="warm"><AdminPage title="Feedback"><AdminFeedbackList product={null} rows={[
       { id: "sample-1", parent_id: "sample-parent-1", child_id: null, product: "workbook", text: "The space for the written answer was helpful.\nCould you add more room for working?", source: "/account/workbooks", created_at: "2026-11-05T19:00:00Z", status: "new" },
@@ -340,8 +341,8 @@ function previewContent(selection: PreviewSelection, child: ChildView | undefine
       return <ParentPlanView zone={zone} controls plans={state === "unavailable" ? null : state === "none" ? [] : kids.map(k => ({ cardId: `sample-card-${k.id}`, childName: k.firstName, plan }))} control={control ? row => planControl(row.childName, state, row.cardId) : undefined}
         cancellation={state.startsWith("cancel_") ? row => <CancelPlanView name={row.childName} consequence="The plan ends on November 26, 2026. We will not charge your card again." asking busy={false} failed={state === "cancel_pending"} cancel={noAction} keep={noAction} ask={noAction} /> : undefined} />;
     }
-    case "scan": return <SupportPage label="Your account" title="Scan pages"><ScanPages childrenList={[child, ...kids.filter(k => k.id !== child.id)].map(k => ({ id: k.id, first_name: k.firstName }))} parent="sample-parent" noticeAcknowledged mode={selection.size === "desktop" ? "desktop" : "phone"} initial={{ listing: scanListing(state), loadFailed: state === "unavailable" }} /></SupportPage>;
-    case "scan_results": return <SupportPage label="Your account" title="Page results"><div className="scan-pages"><Link href="/account/scan">Back to Scan pages</Link><ScanMarkingResults result={scanResult(state)} showHeading={false} itemExplanation={state.startsWith("explain_") ? item => <ScanProblemExplanationView number={item.number} state={state.slice(8) as ExplanationState} result={state === "explain_ready" ? { status: "ready", context: "synthetic", correctAnswer: "42", explanation: { steps: ["Add the ones: 4 plus 8 is 12. Write 2 and carry 1 ten.", "Add the tens and the carried ten: 2 plus 1 plus 1 is 4."], say: "Let us add one column at a time." } } : undefined} /> : undefined} /></div></SupportPage>;
+    case "scan": return <ParentPage title="Scan pages" className="pd-scan"><ScanPages childrenList={[child, ...kids.filter(k => k.id !== child.id)].map(k => ({ id: k.id, first_name: k.firstName }))} parent="sample-parent" noticeAcknowledged mode={selection.size === "desktop" ? "desktop" : "phone"} initial={{ listing: scanListing(state), loadFailed: state === "unavailable" }} /></ParentPage>;
+    case "scan_results": return <ParentPage title="Page results" parent={{ label: "Scan pages", href: "/account/scan" }}><ParentCard title="Answers" labelledBy="spr-answers-h"><div className="scan-pages"><ScanMarkingResults result={scanResult(state)} showHeading={false} itemExplanation={state.startsWith("explain_") ? item => <ScanProblemExplanationView number={item.number} state={state.slice(8) as ExplanationState} result={state === "explain_ready" ? { status: "ready", context: "synthetic", correctAnswer: "42", explanation: { steps: ["Add the ones: 4 plus 8 is 12. Write 2 and carry 1 ten.", "Add the tens and the carried ten: 2 plus 1 plus 1 is 4."], say: "Let us add one column at a time." } } : undefined} /> : undefined} /></div></ParentCard></ParentPage>;
   }
 }
 

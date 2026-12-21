@@ -1,161 +1,134 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { SupportPage } from "@/components/support-page";
+import { ListRow, ListRows, ParentCard, ParentPage } from "@/components/parent-ui";
 import { formatCalendarDate } from "@/lib/family-time";
 import { workbookAnswersPath } from "@/lib/parent-workbook-answers";
 import { workbookPath, workbooksPath } from "@/lib/parent-shell";
 import { scanPagePath } from "@/lib/scan-tab";
 import type { CurrentWorkbookView, ShippedBookView, WorkbooksView } from "@/lib/parent-view";
-import { mainBook, minutesLine, pageList, type BookDays } from "@/lib/workbook-days";
+import { mainBook, minutesLine, type BookDays } from "@/lib/workbook-days";
 import "./parent-option-a.css";
 import "./parent-workbooks.css";
 
 const shortDate = (day: string) => formatCalendarDate(day, { month: "short", day: "numeric" });
 
-function Mark() {
-  return (
-    <svg className="wb-mark" viewBox="0 0 1000 1000" aria-hidden="true">
-      <rect width="1000" height="1000" fill="#111" />
-      <rect x="36" y="36" width="286" height="286" fill="#FFD23F" /><rect x="357" y="36" width="286" height="286" fill="#fff" /><rect x="679" y="36" width="286" height="286" fill="#3366F0" />
-      <rect x="36" y="357" width="286" height="286" fill="#fff" /><rect x="357" y="357" width="286" height="286" fill="#FF6430" /><rect x="679" y="357" width="286" height="286" fill="#fff" />
-      <rect x="36" y="679" width="286" height="286" fill="#16A06A" /><rect x="357" y="679" width="286" height="286" fill="#fff" /><rect x="679" y="679" width="286" height="286" fill="#B8B3AA" />
-    </svg>
-  );
-}
-
-const Tile = ({ number, small = false }: { number: number; small?: boolean }) => (
-  <div className={small ? "wb-tile is-small" : "wb-tile"} aria-hidden="true"><Mark /><b>Book {number}</b></div>
-);
-
-function coverSub(book: ShippedBookView, days: BookDays | null, showDay: boolean, delivery: CurrentWorkbookView | null): string {
-  if (book.deliveredOn && days && showDay) return `Day ${days.day} of ${days.rows.length}${days.topic ? ` · ${days.topic}` : ""}`;
+function deliveryLine(book: ShippedBookView, delivery: CurrentWorkbookView | null): string {
   if (book.deliveredOn) return `Delivered ${shortDate(book.deliveredOn)}`;
   if (delivery?.delivery?.method === "hand") return "We will contact you to arrange delivery by hand.";
   return book.shippedOn ? `On its way. Sent ${shortDate(book.shippedOn)}.` : "On its way.";
 }
 
-export function BookPanel({ book, days, list, showDay, delivery = null, scanOpen, below }: {
-  book: ShippedBookView; days: BookDays | null; list: ReactNode; showDay: boolean; delivery?: CurrentWorkbookView | null; scanOpen: boolean; below?: ReactNode;
+function BookFacts({ book, days, showDay, level }: { book: ShippedBookView; days: BookDays; showDay: boolean; level: string | null }) {
+  const delivered = book.deliveredOn !== null;
+  const today = days.rows.find(row => row.today);
+  return (
+    <p className="wb-facts">
+      {level && <span>{level}</span>}
+      {delivered && showDay && <span><b>Day {days.day} of {days.rows.length}</b>{today?.day === days.day ? " · today" : days.topic ? ` · ${days.topic}` : ""}</span>}
+      {delivered && !days.scansUnknown && <span><b>{days.scanned} of {days.total}</b> pages scanned</span>}
+      <span>{minutesLine(days.minutes)}</span>
+      <span>5 days a week</span>
+      <span>Days 1 to {days.rows.length} in order</span>
+    </p>
+  );
+}
+
+export function BookCard({ child, book, days, showDay, delivery = null, below }: {
+  child: WorkbooksView["child"]; book: ShippedBookView; days: BookDays | null; showDay: boolean; delivery?: CurrentWorkbookView | null; below?: ReactNode;
 }) {
   const delivered = book.deliveredOn !== null;
-  const level = showDay ? book.levelLabel : book.historyLevelLabel;
+  const level = (showDay ? book.levelLabel : book.historyLevelLabel) ?? null;
+  const showSub = !delivered || !days || !showDay;
   return (
-    <>
-      <section className="pa-card wb-cover" aria-label={`Workbook ${book.number}`}>
-        <Tile number={book.number} />
-        <div className="wb-cover-text">
-          <h2>Workbook {book.number}</h2>
-          {level && <p className="wb-sub">{level}</p>}
-          <p className="wb-sub">{coverSub(book, days, showDay, delivery)}</p>
-          {days && delivered && days.scansUnknown && <p className="wb-unknown" role="status">Scan status unavailable right now.</p>}
-          {days && delivered && !days.scansUnknown && <>
-            <div className="wb-bar" role="progressbar" aria-label={`Workbook ${book.number} pages scanned`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={days.percent}><i style={{ width: `${days.percent}%` }} /></div>
-            <p className="wb-sub">{days.scanned} of {days.total} pages scanned</p>
-          </>}
-        </div>
-      </section>
-      {days && <p className="wb-facts">{minutesLine(days.minutes)} · 5 days a week · Days 1–{days.rows.length} in order</p>}
+    <ParentCard title={`Workbook ${book.number}`} action={delivered ? { label: "Answer key", href: workbookAnswersPath(child.id, book.id) } : null} className="wb-book" labelledBy={`wb-book-${book.number}`}>
+      {days ? <BookFacts book={book} days={days} showDay={showDay} level={level} /> : level && <p className="wb-facts"><span>{level}</span></p>}
+      {showSub && <p className="wb-sub">{deliveryLine(book, delivery)}</p>}
+      {!delivered && <p className="wb-sub">Each answer key opens after we confirm that workbook has arrived.</p>}
+      {days && delivered && days.scansUnknown && <p className="wb-sub" role="status">Scan status unavailable right now.</p>}
+      {days && delivered && !days.scansUnknown && (
+        <div className="wb-bar" role="progressbar" aria-label={`Workbook ${book.number} pages scanned`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={days.percent}><i style={{ width: `${days.percent}%` }} /></div>
+      )}
       {below}
-      {days && delivered && scanOpen && days.gap && (
-        <div className="pa-card wb-scan">
-          <div><h2>Day {days.gap.day} still to scan</h2><span>Pages {pageList(days.gap.pages)}</span></div>
-          <Link className="pa-scanbtn" href={scanPagePath(book.id, days.gap.pages[0])} aria-label={`Scan Day ${days.gap.day}`}>Scan</Link>
-        </div>
-      )}
-      {list}
-      {days && (
-        <details className="pa-card wb-guide">
-          <summary><b>How to follow the {days.rows.length} days</b><span className="wb-chev" aria-hidden="true">›</span></summary>
-          <p>Pick 5 days a week that work for your family, for example Monday to Friday, and do the days in order. The days off are for rest. Extra practice is optional.</p>
-        </details>
-      )}
-    </>
+    </ParentCard>
   );
+}
+
+function DaysCard({ days, list }: { days: BookDays | null; list: ReactNode }) {
+  if (!list) return null;
+  if (!days) return <ParentCard title="Pages" className="wb-days" labelledBy="wb-pages-h">{list}</ParentCard>;
+  return (
+    <ParentCard title="Days" className="wb-days" labelledBy="wb-days-h">
+      {list}
+      <details className="wb-guide">
+        <summary><span>How to follow the {days.rows.length} days</span><span className="wb-guide-chev" aria-hidden="true">›</span></summary>
+        <p>Pick 5 days a week that work for your family, for example Monday to Friday, and do the days in order. The days off are for rest. Extra practice is optional.</p>
+      </details>
+    </ParentCard>
+  );
+}
+
+function TrackingCard({ current }: { current: CurrentWorkbookView }) {
+  if (current.delivery?.method !== "mail" || current.deliveredOn) return null;
+  return (
+    <ParentCard title={`Tracking for workbook ${current.number}`} className="wb-track" labelledBy="wb-track">
+      <dl>
+        <dt>Carrier</dt><dd>{current.delivery.carrier}</dd>
+        <dt>Tracking number</dt><dd>{current.delivery.trackingNumber}</dd>
+      </dl>
+      {current.delivery.trackingUrl && <a className="btn ghost sm wb-track-link" href={current.delivery.trackingUrl} target="_blank" rel="noopener noreferrer">Track the package <span aria-hidden="true">↗</span></a>}
+    </ParentCard>
+  );
+}
+
+function scanAction(book: ShippedBookView | null, days: BookDays | null, scanOpen: boolean): ReactNode {
+  if (!scanOpen) return null;
+  const gap = book?.deliveredOn && days?.gap ? days.gap : null;
+  return gap
+    ? <Link className="btn ghost sm" href={scanPagePath(book!.id, gap.pages[0])} aria-label={`Scan Day ${gap.day}`}>Scan pages</Link>
+    : <Link className="btn ghost sm" href="/account/scan">Scan pages</Link>;
 }
 
 export function ParentWorkbooks({ view, days, list, scanOpen, pace = null }: { view: WorkbooksView; days: BookDays | null; list: ReactNode; scanOpen: boolean; pace?: ReactNode }) {
   const { child, current, next, books } = view;
-  const name = child.firstName;
   const main = mainBook(books);
   const others = books.filter(b => b.id !== main?.id);
+  const nextLine = next.kind === "range"
+    ? <p className="wb-next"><b>Next workbook:</b> about {shortDate(next.earliest)} to {shortDate(next.latest)}.</p>
+    : next.kind === "past_estimate" ? <p className="wb-next"><b>Next workbook:</b> later than our estimate. We will email you when it is on its way.</p> : null;
   return (
-    <SupportPage label="Workbooks" title={`${name}'s workbooks`} wide>
-      <div className="pa-wrap"><div className="pa wb">
-        <div className="wb-col">
-          {main ? <BookPanel book={main} days={days} list={list} showDay scanOpen={scanOpen} delivery={current?.id === main.id ? current : null}
-            below={<>
-              {next.kind === "range" && <p className="wb-facts">Next workbook: about {shortDate(next.earliest)} – {shortDate(next.latest)}</p>}
-              {next.kind === "past_estimate" && <p className="wb-facts">Next workbook: later than our estimate. We will email you when it is on its way.</p>}
-              {pace}
-            </>} /> : (
-            <section className="pa-card wb-cover" aria-label="First workbook">
-              <Tile number={1} />
-              <div className="wb-cover-text">
-                <h2>First workbook</h2>
-                <p className="wb-sub">Not sent yet</p>
-                <p className="wb-sub">We will email you when {name}&apos;s first workbook is on its way.</p>
-              </div>
-            </section>
-          )}
-          {current?.delivery?.method === "mail" && !current.deliveredOn && (
-            <section className="pa-card wb-track" aria-labelledby="wb-track">
-              <h2 id="wb-track">Tracking for workbook {current.number}</h2>
-              <dl>
-                <dt>Carrier</dt><dd>{current.delivery.carrier}</dd>
-                <dt>Tracking number</dt><dd>{current.delivery.trackingNumber}</dd>
-              </dl>
-              {current.delivery.trackingUrl && <a className="wb-view" href={current.delivery.trackingUrl} target="_blank" rel="noopener noreferrer">Track the package <span aria-hidden="true">↗</span></a>}
-            </section>
+    <ParentPage title="Workbooks" actions={scanAction(main, days, scanOpen)} className="wb">
+      {main ? <BookCard child={child} book={main} days={days} showDay delivery={current?.id === main.id ? current : null} below={nextLine} /> : (
+        <ParentCard title="First workbook" className="wb-book" labelledBy="wb-first">
+          <p className="wb-sub">Not sent yet</p>
+          <p className="wb-sub">We will email you when {child.firstName}&apos;s first workbook is on its way.</p>
+        </ParentCard>
+      )}
+      {pace && <div className="pd-legacy support-page wb-pace"><div className="pa">{pace}</div></div>}
+      {current && <TrackingCard current={current} />}
+      {(list || others.length > 0) && (
+        <div className={list && others.length > 0 ? "wb-cols" : "wb-cols is-one"}>
+          <DaysCard days={days} list={list} />
+          {others.length > 0 && (
+            <ParentCard title={others.every(b => b.deliveredOn && main && b.number < main.number) ? "Past workbooks" : "Other workbooks"} className="wb-past" labelledBy="wb-past-h">
+              <ListRows>
+                {others.map(b => (
+                  <ListRow key={b.id} title={`Workbook ${b.number}`} href={workbookPath(child.id, b.id)}
+                    meta={[b.historyLevelLabel, b.deliveredOn ? `Delivered ${shortDate(b.deliveredOn)}` : "On its way"].filter(Boolean).join(" · ")} />
+                ))}
+              </ListRows>
+            </ParentCard>
           )}
         </div>
-        {books.length > 0 && (
-          <div className="wb-col">
-            <section className="pa-card wb-keys" aria-labelledby="wb-keys">
-              <h2 id="wb-keys">Answer keys</h2>
-              <p className="wb-note">Each answer key opens after we confirm that workbook has arrived.</p>
-              <ul>
-                {books.map(b => (
-                  <li key={b.id}>
-                    <b>Workbook {b.number}</b>
-                    {b.deliveredOn
-                      ? <Link className="wb-view" href={workbookAnswersPath(child.id, b.id)} prefetch={false} aria-label={`View the answer key for workbook ${b.number}`}>View</Link>
-                      : <span className="wb-note">Available after delivery</span>}
-                  </li>
-                ))}
-              </ul>
-            </section>
-            {others.length > 0 && (
-              <section aria-labelledby="wb-older">
-                <h3 className="eyebrow wb-label" id="wb-older">Older workbooks</h3>
-                <ul className="pa-card wb-older">
-                  {others.map(b => (
-                    <li key={b.id}>
-                      <Link href={workbookPath(child.id, b.id)} prefetch={false}>
-                        <Tile number={b.number} small />
-                        <span className="wb-older-t"><b>Workbook {b.number}</b>{b.historyLevelLabel && <span>{b.historyLevelLabel}</span>}<span>{b.deliveredOn ? `Delivered ${shortDate(b.deliveredOn)}` : "On its way"}</span></span>
-                        <span className="wb-chev" aria-hidden="true">›</span>
-                      </Link>
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            )}
-          </div>
-        )}
-      </div></div>
-    </SupportPage>
+      )}
+    </ParentPage>
   );
 }
 
 export function ParentWorkbookBook({ child, book, days, list, scanOpen, current }: { child: WorkbooksView["child"]; book: ShippedBookView; days: BookDays | null; list: ReactNode; scanOpen: boolean; current: boolean }) {
   return (
-    <SupportPage label="Workbooks" title={`${child.firstName}'s workbooks`} wide>
-      <div className="pa-wrap"><div className="pa wb">
-        <div className="wb-col">
-          <Link className="wb-back" href={workbooksPath(child.id)}><span aria-hidden="true">‹</span> Workbooks</Link>
-          <BookPanel book={book} days={days} list={list} showDay={current} scanOpen={scanOpen} />
-        </div>
-      </div></div>
-    </SupportPage>
+    <ParentPage title={`Workbook ${book.number}`} parent={{ label: "Workbooks", href: workbooksPath(child.id) }} actions={current ? scanAction(book, days, scanOpen) : null} className="wb">
+      <BookCard child={child} book={book} days={days} showDay={current} />
+      {list && <div className="wb-cols is-one"><DaysCard days={days} list={list} /></div>}
+    </ParentPage>
   );
 }

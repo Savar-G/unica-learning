@@ -106,22 +106,20 @@ it("shows the sentence under each skill, written by the real module from facts o
 it("shows the real Workbooks tab for each book state on both sizes, with the Schedule folded in (#1031)", () => {
   for (const size of ["desktop", "phone"]) {
     const midway = dom(renderParentPreview(previewSelection({ view: "workbooks", scenario: "delivered", family: "two", child: "second", size }), styles));
-    expect(midway.querySelector("h1")?.textContent).toBe("Kai's workbooks");
+    expect(midway.querySelector("h1")?.textContent).toBe("Workbooks");
     expect(midway.querySelectorAll(".wd-row")).toHaveLength(10);
     expect(midway.querySelectorAll(".wd-row.is-ok")).toHaveLength(2);
-    expect(midway.querySelector(".wb-cover")?.textContent).toContain("Day 3 of 10 · Adding with regrouping");
-    expect(midway.querySelectorAll(".wb-scan")).toHaveLength(1);
-    expect(midway.querySelector(".wb-scan")?.textContent).toContain("Day 3 still to scan");
-    expect(midway.querySelector(".wb-scan")?.textContent).toContain("Pages 19–26");
+    expect(midway.querySelector(".wb-book .wb-facts")?.textContent).toContain("Day 3 of 10 · today");
+    expect(midway.querySelector('.pd-topbar [aria-label="Scan Day 3"]')?.textContent).toBe("Scan pages");
+    expect(midway.querySelector("#day-3 .pd-tag")?.textContent).toBe("Today");
   }
-  expect(dom(rendered("workbooks", "partial_day")).querySelector(".wb-scan")?.textContent).toContain("Day 3 still to scan");
-  expect(dom(rendered("workbooks", "partial_day")).querySelector(".wb-scan")?.textContent).toContain("Pages 22–26");
+  expect(dom(rendered("workbooks", "partial_day")).querySelector('.pd-topbar [aria-label="Scan Day 3"]')).not.toBeNull();
   expect(dom(rendered("workbooks", "not_started")).body.textContent).toContain("0 of 80 pages scanned");
-  expect(dom(rendered("workbooks", "not_started")).querySelector(".wb-scan")?.textContent).toContain("Day 1 still to scan");
+  expect(dom(rendered("workbooks", "not_started")).querySelector('.pd-topbar [aria-label="Scan Day 1"]')).not.toBeNull();
   const unknown = dom(rendered("workbooks", "scans_unknown"));
   expect(unknown.body.textContent).toContain("Scan status unavailable right now.");
-  expect(unknown.querySelector(".wb-scan")).toBeNull();
-  expect(unknown.querySelector(".wd-st")).toBeNull();
+  expect(unknown.querySelector('[aria-label^="Scan Day"]')).toBeNull();
+  expect(unknown.querySelector('.wd-row .pd-tag[data-tone="good"]')).toBeNull();
   const all = dom(rendered("workbooks", "all_scanned"));
   expect(all.querySelectorAll(".wd-row.is-ok")).toHaveLength(10);
   expect(all.body.textContent).toContain("80 of 80 pages scanned");
@@ -296,8 +294,8 @@ it("removes active HTML even if a future component adds it and restricts style s
 
 it("keeps parent PDFs out of Workbooks previews and shows the real answer-only component for each key scenario", () => {
   const listing = dom(rendered("workbooks", "delivered"));
-  expect(listing.body.textContent).toContain("Answer keys");
-  expect(listing.body.textContent).toContain("Older workbooks");
+  expect(listing.querySelector(".wb-book .pd-box-action")?.textContent).toBe("Answer key");
+  expect(listing.body.textContent).toContain("Past workbooks");
   expect(listing.body.textContent).not.toMatch(/Download PDF|Print a page again/);
   const full = dom(rendered("workbook_answers", "complete"));
   expect(full.querySelectorAll(".pw-answers > li")).toHaveLength(8);
@@ -339,7 +337,8 @@ it.each(["desktop", "phone"].flatMap(size => ["first", "second"].map(child => ({
   ({ size, child }) => {
     const output = dom(renderParentPreview(previewSelection({ view: "workbooks", scenario: "history_populated", family: "two", child, size }), styles));
     const day = output.querySelector("details#day-1[open]")!;
-    expect(output.querySelector("h1")?.textContent).toBe(`${child === "first" ? "Leah" : "Kai"}'s workbooks`);
+    expect(output.querySelector("h1")?.textContent).toBe("Workbooks");
+    expect(output.querySelector(".pd-switch summary b")?.textContent).toBe(child === "first" ? "Leah" : "Kai");
     for (const text of ["Results ready", "2 of 3 right", "answer for our team to check", "Not marked yet", "Could not mark", "All answers blank", "Not scored", "No saved results"]) expect(day.textContent).toContain(text);
     expect(day.textContent).not.toContain("Loading page history");
     expect(day.querySelectorAll('a[role="link"]')).toHaveLength(6);
