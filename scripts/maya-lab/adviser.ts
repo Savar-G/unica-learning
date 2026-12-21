@@ -37,7 +37,7 @@ function direct(s: Lesson, text: string) {
     );
 }
 
-export async function advise(keys: Keys, room: LessonRoom, call: Call, id: string, text: string) {
+export async function advise(keys: Keys, room: LessonRoom, call: Omit<Call, "audio">, id: string, text: string) {
   const state = room.state;
   if (!room.canCoach || call.signal.aborted) return;
   const local = direct(state, text);

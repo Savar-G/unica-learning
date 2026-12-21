@@ -34,15 +34,17 @@ function finalClaim(text: string) {
     if (left + (["plus", "and", "+"].includes(operator) ? right : -right) !== result) return;
   }
   const parts = text.split(/\b(?:wait|sorry|actually|i mean|i meant|no)\b/);
-  const settled = parts
+  const sentences = parts
     .at(-1)!
     .split(/[.!?]+(?:\s+|$)/)
-    .map((part) => part.trim().replace(/^(?:(?:oh|um|uh|so) )+/, ""))
+    .map((part) => part.trim())
     .filter(Boolean);
+  const concluded = /^(?:(?:oh|um|uh) )*so /.test(sentences.at(-1) ?? "");
+  const settled = sentences.map((part) => part.replace(/^(?:(?:oh|um|uh|so) )+/, "")).filter(Boolean);
   const last = settled.pop();
   if (!last || stated.test(settled.join(". ").replace(fact, ""))) return;
   const corrected = !settled.length && /\b(?:i got|i get|it's|it is|answer is)\b/.test(parts.slice(0, -1).join(" "));
-  if (claim.test(last) || corrected) return number(last.replace(claim, ""));
+  if (claim.test(last) || corrected || concluded) return number(last.replace(claim, ""));
 }
 
 export function doubts(transcript: string, result: number) {
@@ -57,8 +59,14 @@ export function doubts(transcript: string, result: number) {
   );
 }
 
-export function interpret(s: Lesson, transcript: string) {
-  const text = transcript
+const moveOn = new RegExp(
+  "^(?:(?:yes|yeah|yep|sure|okay|ok) )?(?:please )?" +
+    "(?:(?:(?:can|could|may) (?:we|i|you)|let's|let us|(?:i|we) (?:want|wanna|would like)(?: to)?|i'd like(?: to)?)(?: please)?(?: (?:do|try|have|get|see|go to|move on to|give me))? |give me |do |try )?" +
+    "(?:(?:another|a new|a different|a harder|an easier|one more|the next|next)(?: (?:one|problem|question))|another|one more)" +
+    "(?: now)?(?: please)?(?: (?:like |maybe )?(?:a |an )?(?:harder|easier|different|new)(?: (?:one|problem|question))?)?$",
+);
+const tidy = (transcript: string) =>
+  transcript
     .toLowerCase()
     .replace(/[’]/g, "'")
     .replace(/([a-z])[-‐‑]([a-z])/g, "$1 $2")
@@ -68,14 +76,16 @@ export function interpret(s: Lesson, transcript: string) {
     .trim()
     .replace(/\s+/g, " ")
     .replace(/^(?:(?:oh+|uh+|um+|ah+|hmm+|well|okay|so|actually)[.!]* )+/, "");
+export const asksToMoveOn = (transcript: string) => moveOn.test(tidy(transcript).replace(/\?$/, ""));
+export const states = (words: string, n: number) =>
+  new RegExp("\\b(?:" + n + "|" + spell(n) + ")\\b(?! (?:hundred|" + units.slice(1, 10).join("|") + ")\\b)").test(
+    words.toLowerCase().replace(/([a-z])[-‐‑]([a-z])/g, "$1 $2"),
+  );
+
+export function interpret(s: Lesson, transcript: string) {
+  const text = tidy(transcript);
   const offered = s.solved || s.spoken !== undefined;
-  if (
-    offered &&
-    /^(?:(?:yes|yeah|sure) )?(?:please )?(?:give me another(?: one| problem| question)?|next (?:one|question|problem)|let's (?:try|do) another(?: one)?|one more)(?: please)?$/.test(
-      text,
-    )
-  )
-    return "next";
+  if (offered && asksToMoveOn(transcript)) return "next";
   const reply = text.replace(/[.!]/g, "");
   if (
     offered &&

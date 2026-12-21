@@ -1,4 +1,4 @@
-import { LessonHistory } from "./teaching";
+import { brief, LessonHistory } from "./teaching";
 import {
   answer,
   context,
@@ -13,7 +13,7 @@ import {
   type Lesson,
   type Move,
 } from "./lesson";
-import { doubts, interpret, subtractionStep } from "./spoken";
+import { asksToMoveOn, doubts, interpret, states, subtractionStep } from "./spoken";
 import type { Problem } from "./shared";
 
 import { bridge, readObservation, spokenVisual, toolsFor, type Style, type Visual, type Observation } from "./visuals";
@@ -93,6 +93,10 @@ export class LessonRoom {
   private openingWords = "";
   private lastActivity = 0;
   private prompted = false;
+  private unheardMs = 0;
+  private spokenWords = "";
+  private shown = false;
+  private lastVoice = 0;
   private response = "";
   private responseDelay = 700;
   private debounce = 0;
@@ -126,11 +130,17 @@ export class LessonRoom {
   private touch() {
     this.lastActivity = this.now();
   }
+  get hushed() {
+    return this.opening === "silent";
+  }
   listenFirst() {
     this.opening = this.state.revision === 0 ? "silent" : "done";
     this.touch();
   }
   said(delta: string) {
+    this.unheardMs = 0;
+    this.spokenWords = (this.spokenWords + delta).slice(-60);
+    if (states(this.spokenWords, answer(this.state))) this.shown = true;
     if (this.canCoach) {
       if (this.speaking) this.overlap = (this.overlap + delta).slice(-480);
       else this.history.said(delta);
@@ -162,7 +172,11 @@ export class LessonRoom {
   private publish(next: Lesson) {
     this.invalidateAdvice();
     this.visual = "none";
-    if (next.round !== this.state.round) this.history.advance(this.state);
+    if (next.round !== this.state.round) {
+      this.history.advance(this.state);
+      this.shown = false;
+      this.spokenWords = "";
+    }
     this.state = next;
     this.show(next);
     this.dirty = true;
@@ -170,7 +184,7 @@ export class LessonRoom {
   }
   private flush() {
     if (this.dirty) {
-      this.voice?.think("Current shared board. Supersedes all earlier math and board state. " + context(this.state));
+      this.voice?.think("The board changed. This replaces everything earlier about the board.\n" + brief(this.state));
       this.dirty = false;
     }
   }
@@ -311,6 +325,7 @@ export class LessonRoom {
   }
   speech(started: boolean) {
     this.speaking = started;
+    this.unheardMs = 0;
     if (started) this.speechRevision = this.state.revision;
     this.touch();
     if (started) {
@@ -372,7 +387,8 @@ export class LessonRoom {
     const revision = this.speechRevision;
     this.speechRevision = undefined;
     const heard = interpret(s, transcript);
-    const intent = heard === "agreed" && this.history.offered(nextQuestion(s)) ? "next" : heard;
+    const leaving = this.shown && !s.solved && s.spoken === undefined && asksToMoveOn(transcript);
+    const intent = leaving || (heard === "agreed" && this.history.offered(nextQuestion(s))) ? "next" : heard;
     if (!this.accepts(revision, intent)) return;
     if (!this.partial || this.partial !== transcript) {
       this.interaction++;
@@ -425,8 +441,8 @@ export class LessonRoom {
       return;
     }
     if (intent === "next") {
-      const next = move(s, { kind: "next" });
-      if (next === s) return;
+      const next = move(leaving ? { ...s, spoken: answer(s) } : s, { kind: "next" });
+      if (next.round === s.round) return;
       this.publish(next);
       this.prompted = false;
       this.flush();
@@ -494,13 +510,17 @@ export class LessonRoom {
     else this.pending.delete(id);
     this.touch();
   }
-  audio(samples: Int16Array, learner: boolean) {
+  audio(samples: Int16Array, learner: boolean, rate = 24000) {
     let energy = 0;
     for (let i = 0; i < samples.length; i += 8) energy += samples[i] * samples[i];
     if (energy > (samples.length / 8) * (learner ? 450 : 110) ** 2) {
       if (this.opening === "silent" || (learner && this.opening === "greeted")) this.opening = "listening";
       this.touch();
-      if (learner) this.response = "";
+      if (learner) {
+        this.response = "";
+        this.unheardMs += samples.length / (rate / 1000);
+        this.lastVoice = this.now();
+      } else this.unheardMs = 0;
     }
   }
   tick() {
@@ -508,6 +528,13 @@ export class LessonRoom {
     if (now >= this.debounce) this.flush();
     const s = this.state;
     if (!this.canCoach || this.speaking || this.pending.size) return;
+    if (this.unheardMs >= 800 && now - this.lastVoice >= 3000) {
+      this.unheardMs = 0;
+      this.voice?.reply(
+        "The learner spoke but the words didn't reach you. Say so in one short friendly sentence and ask them to say it again.",
+      );
+      return;
+    }
     const elapsed = now - this.lastActivity;
     if (this.opening === "silent" || this.opening === "greeted") {
       if (elapsed >= (this.opening === "silent" ? 5000 : 1400)) {

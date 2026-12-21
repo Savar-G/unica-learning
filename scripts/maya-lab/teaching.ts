@@ -1,5 +1,5 @@
 import type { Prior } from "./memory";
-import { equation, type Lesson } from "./lesson";
+import { answer, counts, diagnose, equation, nextQuestion, type Lesson } from "./lesson";
 import { spell } from "./spoken";
 
 export const teachingPrinciples = `Understand their method before deciding how to help. A number suggests a possible error, never its cause. Check what their words and actions support. A correct result can hide faulty reasoning. Distinguish a guess, a partial step and a worked explanation. Follow valid alternate methods on their own terms, even if they skip the board.
@@ -52,7 +52,7 @@ export class LessonHistory {
   }
   private previous?: {
     question: string;
-    result: "checked" | "spoken";
+    result: "checked" | "spoken" | "shown";
     boardHints: number;
     attempts: number;
     lastInterpretation?: Reading;
@@ -92,7 +92,7 @@ export class LessonHistory {
   advance(s: Lesson) {
     this.previous = {
       question: equation(s),
-      result: s.solved ? "checked" : "spoken",
+      result: s.solved ? "checked" : s.spoken === undefined ? "shown" : "spoken",
       boardHints: s.hints,
       attempts: s.attemptCount,
       lastInterpretation: this.readings.at(-1),
@@ -112,4 +112,53 @@ export class LessonHistory {
       learner: latest.slice(-480),
     };
   }
+}
+
+const aloud = (n: number) => n + " (" + spell(n) + ")";
+const count = (n: number, noun: string) => n + " " + (n === 1 ? noun.slice(0, -1) : noun);
+
+export function brief(s: Lesson) {
+  const { left, right } = s;
+  const result = answer(s);
+  const ones = right % 10;
+  const tens = right - ones;
+  const round = tens + 10;
+  const extra = round - right;
+  const trade = counts({ ...s, traded: true });
+  const [now, kept] = [counts(s), result % 10];
+  const question = "The question is " + aloud(left) + (s.add ? " plus " : " minus ") + aloud(right) + ". The answer is ";
+  const ways = s.add
+    ? [
+        `Bundling: ${left % 10} + ${ones} = ${(left % 10) + ones}, so ${kept} ones stay and a new ten joins, making ${trade.tens} tens.`,
+        `Rounding: ${left} + ${round} = ${left + round}, then take ${extra} off.`,
+        `Splitting: ${left} + ${tens} = ${left + tens}, then ${ones} more.`,
+        `Moving ${extra}: ${left - extra} + ${round} is the same total.`,
+      ]
+    : [
+        `Trading: ${left} is also ${trade.tens} tens and ${trade.ones} ones. Take ${ones} ones, ${kept} stay. Take ${tens / 10} tens, ${(result - kept) / 10} stay.`,
+        `Rounding: ${left} − ${round} = ${left - round}, then give ${extra} back.`,
+        `Splitting: ${left} − ${tens} = ${left - tens}, then ${ones} more off, in any pieces.`,
+        `Counting up: ${right} to ${round} is ${extra}, then ${left - round} more to ${left}.`,
+      ];
+  const last = s.attempts.at(-1);
+  const next = nextQuestion(s);
+  return [
+    question + aloud(result) + ". Private until they reach it or ask to see it worked out.",
+    "Ways that work. " + ways.join(" "),
+    `On the board now: ${count(now.tens, "tens")} and ${count(now.ones, "ones")}, ${s.traded ? "after a trade" : "no trade yet"}.` +
+      (s.tens.length + s.ones.length ? ` Crossed out ${count(s.tens.length, "tens")} and ${count(s.ones.length, "ones")}.` : ""),
+    last !== undefined && !s.solved ? `They checked ${last}, which is not right. Possible slip: ${diagnose(s, last)}.` : "",
+    s.solved || s.spoken !== undefined
+      ? "They have the right answer." + (next ? " Offer the next problem once." : " Wrap up warmly.")
+      : s.round
+        ? "Independent practice. Let them try before helping."
+        : "",
+    next
+      ? `The next problem, once this one is right and they want it, is ${next}. Use only that one. Never make one up.`
+      : "There are no more problems after this one. Never make one up.",
+    s.slow ? "They are finding this hard. Slow down and make it easier." : "",
+    s.quiet ? "Quiet mode is on. Stay silent." : "",
+  ]
+    .filter(Boolean)
+    .join("\n");
 }

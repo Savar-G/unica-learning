@@ -15,7 +15,7 @@ const settleMs = 1000;
 const run = promisify(execFile);
 export type Scenario = (typeof scenarios)[number];
 type Speak = (line: string) => Promise<Int16Array>;
-type Turn = { line: string; criterion: string; heard: string; reply: string; firstSoundMs?: number; mixed?: true };
+type Turn = { line: string; criterion: string; heard: string; reply: string; firstSoundMs?: number; choseMs?: number; mixed?: true };
 export type CallResult = {
   scenario: string;
   turns: Turn[];
@@ -24,6 +24,7 @@ export type CallResult = {
   gaps: number[];
   sol: number[];
   notes: string[];
+  log: [number, string, string][];
   error?: string;
 };
 export const listening: Scenario = { name: "Listen first", setup: "52 − 28 · Stay silent", turns: [] };
@@ -55,7 +56,7 @@ export async function runCall(port: number, scenario: Scenario, speak: Speak, pa
   if (!problem) throw Error("Unknown question in " + scenario.name);
   const origin = "http://127.0.0.1:" + port;
   const socket = new WebSocket(origin.replace("http", "ws") + "/call", { origin });
-  const result: CallResult = { scenario: scenario.name, turns: [], stops: [], gaps: [], sol: [], notes: [] };
+  const result: CallResult = { scenario: scenario.name, turns: [], stops: [], gaps: [], sol: [], notes: [], log: [] };
   const timing = new LessonTiming();
   const priority = new SpeechPriority();
   let playout = new LessonPlayout();
@@ -102,6 +103,7 @@ export async function runCall(port: number, scenario: Scenario, speak: Speak, pa
       return;
     }
     const { type, text } = JSON.parse(raw.toString()) as Notice;
+    if (type !== "ready" && type !== "board") result.log.push([Math.round(now()), type, text]);
     if (type === "ready") {
       revision = JSON.parse(text).revision ?? 0;
       ready = true;
@@ -109,7 +111,11 @@ export async function runCall(port: number, scenario: Scenario, speak: Speak, pa
     else if (type === "error") result.error ??= text;
     else if (type === "reasoned") result.sol.push(Number(text));
     else if (type === "reasoningFailed") result.notes.push("Sol unfinished");
-    else if (type === "timing" || type === "visual") result.notes.push(text);
+    else if (type === "timing" || type === "visual") {
+      result.notes.push(text);
+      const chose = text.match(/^Maya chose to speak after (-?\d+) ms$/);
+      if (chose && turn) turn.choseMs = Number(chose[1]);
+    }
     else if (type === "you" && turn) turn.heard = (turn.heard + " " + text).trim();
     else if ((type === "delta" || type === "maya") && turn) {
       if (spoken) overlap();
@@ -123,13 +129,18 @@ export async function runCall(port: number, scenario: Scenario, speak: Speak, pa
     if (!(await until(() => ready, 20000))) throw Error(result.error ?? "The call never became ready");
     const opened = now();
     let sent = 0;
+    let beat = now();
     pace.timer = setInterval(() => {
+      const paused = now() - beat;
+      beat = now();
+      if (paused > 400) result.error ??= "The computer paused for " + Math.round(paused) + " ms, so this call is void";
       while (opened + sent * 20 <= now() && socket.readyState === WebSocket.OPEN) {
         const frame = new Int16Array(frameSize);
         if (spoken) {
           frame.set(spoken.subarray(offset, offset + frameSize));
           offset += frameSize;
           if (offset >= spoken.length) {
+            result.log.push([Math.round(now()), "line", turn?.line ?? ""]);
             lineEnd = opened + sent * 20 + (spoken.length % frameSize || frameSize) / 24;
             spoken = undefined;
           }
@@ -166,7 +177,7 @@ export async function runCall(port: number, scenario: Scenario, speak: Speak, pa
       await until(() => !spoken, pcm.length / (rate / 1000) + 2000);
       const answered = await until(() => firstSound !== undefined && now() > firstSound, patienceMs);
       if (answered && !turn.mixed) turn.firstSoundMs = Math.round(firstSound! - lineEnd);
-      if (scenario.interrupt && i + 1 < lines.length && answered) 
+      if (scenario.interrupt && i + 1 < lines.length && answered)
         await until(() => now() > firstSound! + 700 && next * 1000 > now(), 8000);
       else if (answered) await until(finished, 25000);
     }
@@ -207,6 +218,7 @@ export function summarizeCalls(calls: CallResult[]) {
     turns: turns.length,
     unanswered: turns.filter((turn) => !turn.reply.trim()).length,
     firstSound: distribution(turns.flatMap((t) => (t.firstSoundMs === undefined ? [] : [t.firstSoundMs]))),
+    choseToSpeak: distribution(turns.flatMap((t) => (t.choseMs === undefined || t.mixed ? [] : [t.choseMs]))),
     stop: distribution(calls.flatMap((call) => call.stops)),
     sol: distribution(calls.flatMap((call) => call.sol)),
     mixed: turns.filter((turn) => turn.mixed).length,

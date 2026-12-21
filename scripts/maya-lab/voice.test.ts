@@ -281,6 +281,7 @@ it("answers routine GPT-Live delegations immediately and reserves LiveKit Sol fo
   );
   try {
     const notices: string[] = [];
+    let played = 0;
     const push = connect(
       { apiKey: "test", apiSecret: "test-only-not-a-live-key-1234567890" },
       "sol",
@@ -288,7 +289,7 @@ it("answers routine GPT-Live delegations immediately and reserves LiveKit Sol fo
       {
         signal: controller.signal,
         send: (type, text) => notices.push(type + " " + text),
-        audio: () => {},
+        audio: () => played++,
         fail: (m) => failures.push(m),
       },
       room,
@@ -302,11 +303,32 @@ it("answers routine GPT-Live delegations immediately and reserves LiveKit Sol fo
         model: "openai/gpt-live-1.1",
         instructions: expect.stringMatching(/never open.*['’]kay.*okay/i),
         delegation: { type: "client" },
+        speech_eagerness: "high",
       },
+    });
+    const { instructions } = (received[0] as { session: { instructions: string } }).session;
+    for (const policy of ["Backchannel policy:", "Interruption policy:", "Delegation policy:"])
+      expect(instructions).toContain(policy);
+    expect(received[1]).toMatchObject({ content: expect.stringContaining("The answer is 24") });
+    push(new Int16Array(480));
+    await vi.waitFor(() => {
+      const mic = received.find((e) => e.type === "session.input_audio.append");
+      expect(Buffer.from(String(mic?.audio), "base64")).toHaveLength(960);
     });
     expect(received[0]).toMatchObject({
       session: { instructions: expect.stringMatching(/After a greeting.*52 − 28.*first idea/) },
     });
+    const hello = (delta: string) => ws.send(JSON.stringify({ type: "session.output_transcript.delta", delta }));
+    hello("Hi before anyone spoke.");
+    ws.send(
+      JSON.stringify({
+        type: "session.output_audio.delta",
+        delta: Buffer.from(new Int16Array(4800).fill(5000).buffer).toString("base64"),
+      }),
+    );
+    await new Promise((done) => setTimeout(done, 100));
+    expect(notices.filter((n) => n.startsWith("delta "))).toEqual([]);
+    expect(played).toBe(0);
     const invitations = () => received.filter((event) => event.type === "session.commentary.append");
     now = 4999;
     room.tick();
@@ -479,7 +501,7 @@ it("accepts a checked visual from Sol through LiveKit and discards obsolete or d
     directVisual(
       { apiKey: "test", apiSecret: "fixture-secret" },
       room,
-      { signal: new AbortController().signal, send: () => {}, audio: () => {}, fail: () => {} },
+      { signal: new AbortController().signal, send: () => {}, fail: () => {} },
       "Can we draw that?",
     );
   try {

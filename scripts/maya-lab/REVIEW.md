@@ -28,19 +28,33 @@ On macOS, `npm run maya:lab:bench` plays these scripts to the lab in a synthetic
 
 First sound includes acknowledgments and excludes the speaker and room, so it is a lower bound on useful response time. A turn marked "Check by ear" overlapped with another, including every deliberate interruption. Its words may sit under the wrong line, and an overlapping reply is left out of the response timing. The runner does not grade teaching. Grade the saved replies, then use a person for voice, interruptions and overall quality.
 
-### First live run, 2026-12-22
+### Live results, 2026-12-22
 
-One run per version, 13 calls and 26 turns each, on synthetic speech. The candidate was `3bb5cc3df`. The runner then gained a one-second wait before the first line, so the two runs are not a matched pair. Rerun both before comparing them.
+Both versions ran back to back on the same machine and network, 13 calls and 26 turns each, on synthetic speech. The baseline is `e7a6a5fe7`.
 
-| Measure | Candidate | Baseline |
+| Measure | This revision | Baseline |
 | --- | --- | --- |
-| Unanswered turns | 0 of 26 | 2 of 26, one call that never responded |
-| First sound, median and p95 | 1,472 ms and 3,687 ms | 1,341 ms and 2,291 ms |
-| Exact repeated sentences | 0 | 0 |
-| Playback gaps | 43, sizes not recorded | 14, median 75 ms, p95 281 ms |
-| Interruption stop | Not captured | Not captured |
+| Unanswered turns | 0 of 26 | 0 of 26 |
+| First sound, median and p95 | 1,340 ms and 1,872 ms | 1,391 ms and 1,748 ms |
+| Interruption stop, one sample | 92 ms | Not captured |
+| Replies with a repeated sentence | 0 | 1 |
+| Playback gaps | 83, median 54 ms, p95 225 ms | 54, median 46 ms, p95 185 ms |
 
-Both miss the response targets, even though first sound flatters the result. On "I got 34", the baseline praised the wrong answer. The candidate asked about the traded ten. The candidate changed approach on all three requests for another way. It misread 83 as ninety three once and questioned that valid method, so it misses the 100% math target. It also said "let's move on" when the board had not advanced, now addressed and not yet retested live. The runner clipped the opening words of some first lines, which invalidates that run's fresh transfer scenario. No person has scored either run.
+Speed is level, and both miss the response targets. The teaching differs. Read by the developer, not a rater, this revision changed approach all three times the learner was stuck or fed up. The baseline did so once, and otherwise asked another counting question. This revision also said why a learner's own method worked. No wrong math was heard in either run. An earlier candidate, `3bb5cc3df`, misread 83 as ninety three, so one clean run does not establish 100%.
+
+**Where the wait comes from.** Thirty-five short calls compared the full prompt, no board notes, no Sol, a one-line prompt and three calls at once. Of 60 timed replies, one started under 800 ms. The medians ran from 1,190 ms with the one-line prompt to 1,406 ms without board notes, which is within the spread between calls. Microphone audio left on time, and GPT-Live's transcript usually ran about half a second behind it. No lab setting tested reaches 800 ms. The runs were made far from US servers, so a US-hosted measurement could be faster. That is untested.
+
+Changes made from these runs:
+
+- `speech_eagerness` is `high`. At medium, first sound was slower and four turns went unanswered, partly because two calls dropped.
+- Maya's audio is held until the learner speaks or the opening invitation is due. At high eagerness she sometimes said hi over the learner's first line.
+- Board notes are plain sentences and name the only next problem. Before that, she invented a problem when asked for another and accepted wrong math on it.
+
+### Talk to Maya through LiveKit
+
+`npm run maya:lab:agent -- debug` opens the lesson in the LiveKit CLI debugger, with typed lines spoken to Maya and her replies traced. Set `MAYA_PROBLEM` to choose the question. It uses inference credits only.
+
+`npm run maya:lab:agent -- simulate --paid-turns-approved` runs the four child personas in `simulations.yaml` against Maya and has LiveKit judge each conversation. LiveKit bills these audio turns separately from inference credits, so get approval first. It has not been run yet. Text simulations do not support this kind of voice model. Leave LiveKit session recording off, because the setting covers the whole project.
 
 ### Scripts
 
@@ -72,8 +86,8 @@ After a call, expand Lesson timing. For each routine learner turn, select the fi
 
 | Milestone | Acceptance target | Evidence on this revision |
 | --- | --- | --- |
-| Math and teaching | 100% math, ≥95% diagnosis when supported, ≥95% valid alternatives, ≥90% appropriate changes after failure, <5% unnecessary repetition, mean human rating ≥9/10 | The board accepted only the independently calculated answer for each of 12 items across 1,200 submissions. The eight controller checks went from 3 passing on the original baseline to 8 passing. One live run had a misread number. Human teaching scores are pending. |
-| Voice | Routine useful median <800 ms, p95 <1,500 ms, intentional stop p95 <200 ms. Zero incorrect spoken math, stale answers or lost corrections | A muted browser simulation played five adjacent packets continuously and flagged a late sixth. One final replay requested a stop at 123 ms and estimated 155 ms at output. Review separated a 425 ms first sound from a 1,017 ms later phrase. These are synthetic timings. Live targets remain open. Calls before this revision had median reply gaps of 1.16 to 2.09 seconds, mostly waiting for the first model audio. Nothing here changes that wait, so expect the 800 ms target to be missed until a live run shows otherwise. |
+| Math and teaching | 100% math, ≥95% diagnosis when supported, ≥95% valid alternatives, ≥90% appropriate changes after failure, <5% unnecessary repetition, mean human rating ≥9/10 | The board accepted only the independently calculated answer for each of 12 items across 1,200 submissions. The eight controller checks went from 3 passing on the original baseline to 8 passing. No wrong math was heard in the latest 26 live turns, though an earlier run misread a number. Human teaching scores are pending. |
+| Voice | Routine useful median <800 ms, p95 <1,500 ms, intentional stop p95 <200 ms. Zero incorrect spoken math, stale answers or lost corrections | A muted browser simulation played five adjacent packets continuously and flagged a late sixth. One final replay requested a stop at 123 ms and estimated 155 ms at output. Review separated a 425 ms first sound from a 1,017 ms later phrase. These are synthetic timings. Live, first sound was 1,340 ms median and 1,872 ms p95, so both response targets are missed. One live interruption stopped in 92 ms, too few to give a p95. |
 | Adaptive board | Preserve marks, respect learner control and keep math correct through view changes | The same two strokes changed from 1 then 0 touched dots to 1 then 1. A simulated 16-second pen cancellation and a 16-second drag released their activity state. Controller checks also cover new speech and late keyboard choices. |
 | Continuity and transfer | Distinguish help from independent work, respect preferences, isolate and erase fictional profiles, verify fresh application | Offline walkthrough and tests cover these controls. A natural yes to an offered problem now advances, and a natural no or thanks keeps the result. Real independent learning is unmeasured. |
 | Interface | Human walkthrough and explicit approval before merge | Desktop 1440 × 900 and phone-sized 390 × 844 checked independently. No horizontal overflow also at 320 px. The tester found ambiguity around smaller examples and a misleading first-try message after Jumps. Both fixes passed retest. No physical device test or UI sign-off. |

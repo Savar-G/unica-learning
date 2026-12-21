@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { boardMessage, LessonRoom } from "./lesson-room";
-import { context, type Move } from "./lesson";
+import { context, createLesson, type Move } from "./lesson";
+import { brief } from "./teaching";
 
 function session() {
   let time = 0;
@@ -295,4 +296,108 @@ it("tells Maya the question has not changed when the learner asks to move on ear
   room.heard("Next problem.");
   expect(room.state.round).toBe(0);
   expect(notes.at(-1)).toMatch(/still on 52 − 28/);
+});
+
+it("asks again when the learner spoke but no words or reply came back", () => {
+  let now = 0;
+  const room = new LessonRoom(
+    "subtract-52-28",
+    () => {},
+    () => now,
+  );
+  const reply = vi.fn();
+  room.voice = { think: vi.fn(), reply };
+  const speak = (ms: number) => {
+    for (let t = 0; t < ms; t += 20) {
+      now += 20;
+      room.audio(new Int16Array(480).fill(900), true);
+    }
+  };
+  speak(200);
+  now += 3500;
+  room.tick();
+  expect(reply).not.toHaveBeenCalled();
+  speak(1500);
+  room.speech(true);
+  room.heard("Let me think");
+  room.speech(false);
+  now += 3500;
+  room.tick();
+  expect(reply).not.toHaveBeenCalled();
+  speak(1500);
+  now += 2900;
+  room.tick();
+  expect(reply).not.toHaveBeenCalled();
+  now += 200;
+  room.tick();
+  expect(reply).toHaveBeenCalledExactlyOnceWith(expect.stringContaining("say it again"));
+  now += 3500;
+  room.tick();
+  expect(reply).toHaveBeenCalledOnce();
+});
+
+it("briefs the voice in short plain sentences with checked numbers", () => {
+  const start = createLesson("subtract-83-46");
+  expect(brief(start)).toContain("83 (eighty three) minus 46 (forty six). The answer is 37");
+  expect(brief(start)).toContain("Splitting: 83 − 40 = 43, then 6 more off");
+  expect(brief(start)).toContain("Counting up: 46 to 50 is 4, then 33 more to 83");
+  expect(brief(createLesson("add-27-39"))).toContain("Rounding: 27 + 40 = 67, then take 1 off");
+  expect(brief({ ...start, attempts: [47] })).toContain("They checked 47, which is not right");
+  expect(brief({ ...start, spoken: 37 })).toMatch(/Offer the next problem once\.\n.*61 − 25/);
+  expect(brief({ ...start, round: 3, spoken: 16 })).toContain("no more problems");
+  for (const problem of ["subtract-52-28", "subtract-83-46", "add-27-39"] as const)
+    for (let round = 0; round < 4; round++) {
+      const text = brief(createLesson(problem, round));
+      expect(text).not.toMatch(/[{}"]|undefined|NaN/);
+      expect(text.length).toBeLessThan(900);
+      for (const [, a, op, b, c] of text.matchAll(/(\d+) ([+−]) (\d+) = (\d+)/g))
+        expect(op === "+" ? Number(a) + Number(b) : Number(a) - Number(b)).toBe(Number(c));
+    }
+});
+
+it.each([
+  "Can we do another one?",
+  "Can I try a new one",
+  "Could we do a harder one please",
+  "Another one please",
+  "Can we do another one, like a harder one?",
+  "Let's do a different problem",
+  "I want to try one more",
+])("moves the real board on when the learner asks with %s", (phrase) => {
+  const { room } = session();
+  room.heard("Oh, so it's like you borrow. So twenty-four.");
+  expect(room.state.spoken).toBe(24);
+  room.heard(phrase);
+  expect(room.state).toMatchObject({ left: 63, right: 37, round: 1 });
+});
+it.each(["Can we do another way", "I want another hint", "Can you show me a different one of those pictures"])(
+  "keeps the problem when the learner asks for something else with %s",
+  (phrase) => {
+    const { room } = session();
+    room.heard("Twenty-four");
+    room.heard(phrase);
+    expect(room.state.round).toBe(0);
+  },
+);
+it("always tells the voice which problem comes next so none is invented", () => {
+  expect(brief(createLesson("subtract-52-28"))).toMatch(/next problem.*63 − 37.*never make one up/i);
+  expect(brief(createLesson("subtract-52-28", 3))).toMatch(/no more problems.*never make one up/i);
+});
+
+it("lets the learner move on once Maya has said the answer, without crediting them for it", () => {
+  const { room } = session();
+  room.heard("just tell me");
+  room.said("Take two tens, two stay. That's twenty");
+  room.said("-four.");
+  room.heard("Can we do another one, like a harder one?");
+  expect(room.state).toMatchObject({ left: 63, right: 37, round: 1 });
+  expect(room.history.evidence("").previousProblem).toMatchObject({ result: "shown" });
+  room.heard("Next problem");
+  expect(room.state.round).toBe(1);
+});
+it("does not treat a number inside a different amount as the answer", () => {
+  const { room } = session();
+  room.said("What is 240 take away 124?");
+  room.heard("Next problem");
+  expect(room.state.round).toBe(0);
 });

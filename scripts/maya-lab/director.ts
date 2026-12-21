@@ -5,7 +5,7 @@ import type { LessonRoom } from "./lesson-room";
 import type { Call } from "./voice";
 import { toolsFor } from "./visuals";
 
-export async function directVisual(keys: Keys, room: LessonRoom, call: Call, utterance: string) {
+export async function directVisual(keys: Keys, room: LessonRoom, call: Omit<Call, "audio">, utterance: string) {
   const s = room.state;
   const tools = toolsFor(room.style, s);
   if (!room.canCoach || !tools.length || call.signal.aborted) return;

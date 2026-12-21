@@ -138,3 +138,11 @@ it("prepares every line before opening a call", async () => {
   await expect(bench([port], "fixture", "unused", undefined, flaky)).rejects.toThrow("No voice installed");
   expect(hub.clients.size).toBe(seen);
 });
+
+it("voids a call when the computer pauses instead of blaming Maya", async () => {
+  const call = runCall(port, scenario(1), speak, 1500);
+  await new Promise((done) => setTimeout(done, 700));
+  const until = performance.now() + 600;
+  while (performance.now() < until);
+  expect((await call).error).toContain("computer paused");
+}, 20000);
