@@ -14,6 +14,49 @@ function number(value: string) {
   return (tens.indexOf(decade) + 2) * 10 + digit;
 }
 
+export const spell = (n: number) =>
+  n < 20 ? units[n] : [tens[Math.floor(n / 10) - 2], n % 10 ? units[n % 10] : ""].join(" ").trim();
+
+const claim = /^(?:i got|i get|i meant|i mean|it's|it is|the answer is|my answer is|that's|that is|that makes) /;
+const amount =
+  "((?:" + tens.join("|") + ")(?: (?:" + units.slice(1, 10).join("|") + "))?|" + units.join("|") + "|\\d{1,2})";
+const fact = new RegExp(
+  "\\b" + amount + " ?(minus|take away|plus|and|[-−+]) ?" + amount + " ?(?:is|was|makes|equals|gives|leaves|=) ?" + amount + "\\b",
+  "g",
+);
+
+const stated = new RegExp("(?:\\b(?:is|was|makes|gives|leaves|got|get|equals)|'s|=) ?" + amount + "\\b");
+
+function finalClaim(text: string) {
+  if (/\?$|\b(?:maybe|probably|guess\w*|not sure|unsure)\b/.test(text)) return;
+  for (const [, a, operator, b, c] of text.matchAll(fact)) {
+    const [left, right, result] = [number(a)!, number(b)!, number(c)!];
+    if (left + (["plus", "and", "+"].includes(operator) ? right : -right) !== result) return;
+  }
+  const parts = text.split(/\b(?:wait|sorry|actually|i mean|i meant|no)\b/);
+  const settled = parts
+    .at(-1)!
+    .split(/[.!?]+(?:\s+|$)/)
+    .map((part) => part.trim().replace(/^(?:(?:oh|um|uh|so) )+/, ""))
+    .filter(Boolean);
+  const last = settled.pop();
+  if (!last || stated.test(settled.join(". ").replace(fact, ""))) return;
+  const corrected = !settled.length && /\b(?:i got|i get|it's|it is|answer is)\b/.test(parts.slice(0, -1).join(" "));
+  if (claim.test(last) || corrected) return number(last.replace(claim, ""));
+}
+
+export function doubts(transcript: string, result: number) {
+  const text = transcript.toLowerCase().replace(/’/g, "'").replace(/([a-z])-([a-z])/g, "$1 $2");
+  if (
+    /\b(?:not sure|unsure|mistake|guess(?:ed|ing)|just guess|change my|(?:i'm|i was|that's|it's|i got it) wrong)\b/.test(text)
+  )
+    return true;
+  return (
+    /\b(?:wait|actually|maybe|meant|no)\b/.test(text) &&
+    [...text.matchAll(new RegExp("\\b" + amount + "\\b", "g"))].some(([, n]) => number(n) !== result)
+  );
+}
+
 export function interpret(s: Lesson, transcript: string) {
   const text = transcript
     .toLowerCase()
@@ -33,7 +76,21 @@ export function interpret(s: Lesson, transcript: string) {
     )
   )
     return "next";
-  if (offered && /^(?:no|nope|no thanks|i (?:don't|do not) want to(?: explain)?)$/.test(text)) return "declined";
+  const reply = text.replace(/[.!]/g, "");
+  if (
+    offered &&
+    /^(?:(?:no|nope|nah|no thanks|no thank you)(?: (?:i'm|i am) (?:good|done|fine|finished))?|(?:(?:i'm|i am) (?:done|good|finished|tired))|(?:no )?(?:maybe later|not (?:right )?now|not yet)|(?:no )?i (?:don't|do not) want to(?: explain)?)(?: (?:thanks|thank you))?$/.test(
+      reply,
+    )
+  )
+    return "declined";
+  if (
+    offered &&
+    /^(?:(?:yes|yeah|yep|yup|sure|ok|okay|alright|please|i'm ready|i am ready|ready|sounds good|let's (?:do (?:it|that)|go|try(?: it)?)) ?)+$/.test(
+      reply,
+    )
+  )
+    return "agreed";
   if (s.solved) return;
   if (!s.add && s.traded && s.ones.length < s.right % 10) {
     const visible = counts(s).ones - s.ones.length;
@@ -56,7 +113,9 @@ export function interpret(s: Lesson, transcript: string) {
       if (n !== undefined) return "check removal";
     }
     const left =
-      /^(?:there (?:are|would be) |we have )?(.+?)(?: ones?)? (?:are |would be )?(?:left|remaining|stay)$/.exec(text);
+      /^(?:no )?(?:i mean(?:t)? )?(?:there (?:are|would be) |we have )?(.+?)(?: ones?)? (?:are |would be )?(?:left|remaining|stay)$/.exec(
+        text,
+      );
     if (left && number(left[1]) === answer(s) % 10) return "ones left";
     if (s.focus === "remove" && number(text) === s.right % 10) return "remove amount";
     if (s.focus === "remove" && number(text) === answer(s) % 10) return "removing remainder";
@@ -77,9 +136,7 @@ export function interpret(s: Lesson, transcript: string) {
         return seen === counts(s)[s.focus] - s[s.focus].length ? "counted" : "recount";
     }
   }
-  const value = number(
-    text.replace(/^(?:i got|i get|it's|it is|the answer is|my answer is|that's|that is|that makes) /, ""),
-  );
+  const value = number(text.replace(claim, "")) ?? finalClaim(text);
   if (value === undefined) return;
   const result = answer(s);
   if (value === result) return "correct";

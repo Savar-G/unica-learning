@@ -197,3 +197,96 @@ it("does not let an early suggestion invalidate the learner's final correction",
   expect(room.state.spoken).toBe(24);
   expect(room.state.hints).toBe(0);
 });
+
+const natural = (reply: string, offer = "Nice. Want to try 63 − 37 on your own?") => {
+  const s = session();
+  s.room.heard("Twenty-four");
+  s.room.said(offer);
+  s.room.heard(reply);
+  s.wait();
+  return s;
+};
+it.each(["Yes", "Yeah!", "Sure.", "Yes please", "Okay", "Yeah, let's do it", "I'm ready", "Next problem"])(
+  "moves on once when the learner accepts Maya's offer with %s",
+  (reply) => {
+    expect(natural(reply).room.state).toMatchObject({
+      round: 1,
+      left: 63,
+      hints: 0,
+    });
+  },
+);
+it.each(["No", "No thank you", "Nah", "I'm done", "Not right now", "No, I'm good", "Actually, no, I'm good, thanks", "No. I'm done.", "Maybe later"])(
+  "leaves a finished answer alone after %s",
+  (reply) => {
+    const { room, requests } = natural(reply);
+    expect(room.state).toMatchObject({ round: 0, spoken: 24 });
+    expect(requests).toEqual([]);
+  },
+);
+it.each(["Thanks", "Actually, thanks", "Wait, can you show me why it is 24?", "Cool", "Because twelve minus eight is four", "Twelve"])(
+  "keeps a correct result when the learner only adds %s",
+  (reply) => {
+    const { room, requests } = natural(reply);
+    expect(room.state).toMatchObject({ round: 0, spoken: 24 });
+    expect(requests).toEqual([]);
+  },
+);
+it.each(["Want one more?", "Try another?", "Ready for a fresh problem?", "Would you like another subtraction question?", "Want to try sixty-three minus thirty-seven?", "Here's a new one: 63 − 37. Ready?", "How about 63 − 37?", "Want to try another? Take your time."])(
+  "takes a yes to %s as permission to move on",
+  (question) => {
+    expect(natural("Yes", question).room.state).toMatchObject({ round: 1, left: 63 });
+  },
+);
+it.each([
+  "Does taking away thirty first make sense?",
+  "Does the next step make sense?",
+  "Want to see another way to check it?",
+  "Shall we look at it one more way?",
+  "Could you explain that on your own?",
+  "Can you explain how you solved that one on your own?",
+  "That is another one done. Does it make sense?",
+  "Do you see why sixty-three minus thirty-seven uses a trade?",
+  "Do you think 63 − 37 needs a trade?",
+  "Do you see how the next problem is different?",
+])(
+  "does not take a yes to %s as permission to move on",
+  (question) => {
+    expect(natural("Yes", question).room.state).toMatchObject({ round: 0, spoken: 24 });
+  },
+);
+it.each(["Wait, maybe I meant 34", "No, it's 34", "Actually I'm not sure", "Actually, I got twelve", "My answer is twelve", "No, I got four", "I think I made a mistake"])(
+  "withdraws the result after %s",
+  (reply) => {
+    expect(natural(reply).room.state).toMatchObject({
+      round: 0,
+      spoken: undefined,
+    });
+  },
+);
+it.each([
+  "I took away thirty and added two back. I got twenty-four.",
+  "I got thirty-six… wait, I meant twenty-four",
+  "I got 36. Wait, no, it's 24.",
+  "I got thirty-six, I mean twenty-four",
+])("recognizes the answer the learner settles on in: %s", (line) => {
+  const { room } = session();
+  room.heard(line);
+  expect(room.state.spoken).toBe(24);
+});
+it.each(["Eight minus two is four. I got 24.", "Twelve minus eight gives five. I got twenty-four.", "12 - 8 = 5. I got 24.", "I'm guessing. I got twenty-four.", "I subtracted eight from twelve and got five. I got twenty-four.", "I took away 28, I mean 24", "I took thirty away. Maybe I got 24?", "I got 24. Wait, it's 34"])(
+  "does not credit an unsupported or abandoned answer in: %s",
+  (line) => {
+    const { room } = session();
+    room.heard(line);
+    expect(room.state.spoken).toBeUndefined();
+  },
+);
+it("accepts a clarification that four ones are left", () => {
+  const { room, act } = session();
+  act({ kind: "trade" });
+  room.heard("I see twelve ones");
+  room.heard("Four");
+  room.heard("I meant there are four left");
+  expect(room.state).toMatchObject({ focus: "tens", spoken: undefined });
+});

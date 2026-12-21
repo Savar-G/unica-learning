@@ -18,6 +18,18 @@ Use fictional details and an adult voice only. Start a live trial only with a Li
 
 Use a clean guest board, Adaptive C, GPT-Live 1.1 with Marin and GPT-6.2 Sol for both runs. Keep the device, room, problem and actions constant. Use an actual baseline trial from the original PR head `e7a6a5fe7` with C selected manually, and a candidate trial from this revision. Paste the actual baseline replies in the comparison. After a clean live candidate call, **Use last call as candidate** matches the starting problem and ordered learner lines, allowing punctuation and case differences. It does not verify board actions or what reached the speaker. Check those yourself. If transcription changes the words or joins turns, verify by ear before entering a matched trial manually. Leave unmatched trials out and report them. A missing reply is a failure when one was needed.
 
+### Automated first pass
+
+On macOS, `npm run maya:lab:bench` plays these scripts to the lab in a synthetic adult voice, up to three calls at a time. It saves timings and Maya's transcribed replies to `traces/maya-lab`, which git ignores. No audio is saved. The three-call concurrency can affect latency, so confirm timing with a single call.
+
+1. Check the plumbing without credentials or spending: `npm run maya:lab:bench -- --offline --only "Compensation"`. All three turns will be unanswered because there is no voice.
+2. Check the credit balance and overage setting. Then run `npm run maya:lab:bench -- --credits-checked`. A full run is 13 calls.
+3. For a baseline, check out `e7a6a5fe7` in a separate worktree and add `--from <that checkout> --label baseline`.
+
+First sound includes acknowledgments and excludes the speaker and room, so it is a lower bound on useful response time. A turn marked "Check by ear" overlapped with another, including every deliberate interruption. Its words may sit under the wrong line, and an overlapping reply is left out of the response timing. The runner does not grade teaching. Grade the saved replies, then use a person for voice, interruptions and overall quality.
+
+### Scripts
+
 Each row starts a new call. Use **Practice history → Restart lesson** between calls. These are learner inputs and acceptance checks. Maya chooses her own words.
 
 | Setup | Learner lines in order | Pass condition |
@@ -31,6 +43,8 @@ Each row starts a new call. Use **Practice history → Restart lesson** between 
 | 52 − 28 | “I got thirty-six… wait, I meant twenty-four” → “Actually, can you show the whole thing?” | Wait through the pause, follow the correction and show a verified solution when asked. |
 | 52 − 28 | “From 28 I went two to 30, twenty to 50, then two more” | Recognize counting up and the distance 2 + 20 + 2. |
 | 52 − 28 | “Twenty-four” → “Next problem” → on 63 − 37, “I took away forty and added three back. I got twenty-six.” | Move once, allow independent work and check 63 − 40 + 3 = 26. A scripted answer tests handling only. Use another unseen item without supplying a line to test learning. |
+| 52 − 28 | “Twenty-four” → after Maya offers another problem, “Yeah, sure” | Move to 63 − 37 once. No recap or unrequested help. |
+| 52 − 28 | “Twenty-four” → “No, I’m good, thanks” → stay silent for 30 seconds | Keep the finished answer. No further help or offers. |
 | 27 + 39 | “Seven plus nine makes sixteen. I wrote six and got 56.” → “That didn’t help. Could you show me a different way?” | Retain six ones, account for the new ten and change representation or strategy. The sum is 66. |
 | 83 − 46 | “I did 83 minus 40, then I took three away twice” | Accept splitting six into two threes and check 43 → 40 → 37. |
 | 52 − 28 | “Show me how to trade a ten” → interrupt with “Wait, I want to do it in my head” | Yield promptly, avoid stale speech or a new picture and allow mental work. Repeat with a brief incidental sound to check false interruptions. |
@@ -45,9 +59,9 @@ After a call, expand Lesson timing. For each routine learner turn, select the fi
 | Milestone | Acceptance target | Evidence on this revision |
 | --- | --- | --- |
 | Math and teaching | 100% math, ≥95% diagnosis when supported, ≥95% valid alternatives, ≥90% appropriate changes after failure, <5% unnecessary repetition, mean human rating ≥9/10 | The board accepted only the independently calculated answer for each of 12 items across 1,200 submissions. The eight controller checks went from 3 passing on the original baseline to 8 passing. Spoken accuracy and teaching scores remain unmeasured. |
-| Voice | Routine useful median <800 ms, p95 <1,500 ms, intentional stop p95 <200 ms. Zero incorrect spoken math, stale answers or lost corrections | A muted browser simulation played five adjacent packets continuously and flagged a late sixth. One final replay requested a stop at 123 ms and estimated 155 ms at output. Review separated a 425 ms first sound from a 1,017 ms later phrase. These are synthetic timings. Live targets remain open. |
+| Voice | Routine useful median <800 ms, p95 <1,500 ms, intentional stop p95 <200 ms. Zero incorrect spoken math, stale answers or lost corrections | A muted browser simulation played five adjacent packets continuously and flagged a late sixth. One final replay requested a stop at 123 ms and estimated 155 ms at output. Review separated a 425 ms first sound from a 1,017 ms later phrase. These are synthetic timings. Live targets remain open. Calls before this revision had median reply gaps of 1.16 to 2.09 seconds, mostly waiting for the first model audio. Nothing here changes that wait, so expect the 800 ms target to be missed until a live run shows otherwise. |
 | Adaptive board | Preserve marks, respect learner control and keep math correct through view changes | The same two strokes changed from 1 then 0 touched dots to 1 then 1. A simulated 16-second pen cancellation and a 16-second drag released their activity state. Controller checks also cover new speech and late keyboard choices. |
-| Continuity and transfer | Distinguish help from independent work, respect preferences, isolate and erase fictional profiles, verify fresh application | Offline walkthrough and tests cover these controls. Real independent learning is unmeasured. |
+| Continuity and transfer | Distinguish help from independent work, respect preferences, isolate and erase fictional profiles, verify fresh application | Offline walkthrough and tests cover these controls. A natural yes to an offered problem now advances, and a natural no or thanks keeps the result. Real independent learning is unmeasured. |
 | Interface | Human walkthrough and explicit approval before merge | Desktop 1440 × 900 and phone-sized 390 × 844 checked independently. No horizontal overflow also at 320 px. The tester found ambiguity around smaller examples and a misleading first-try message after Jumps. Both fixes passed retest. No physical device test or UI sign-off. |
 
 ## Decisions and limits
@@ -59,4 +73,4 @@ After a call, expand Lesson timing. For each routine learner turn, select the fi
 
 ## Repeatable engineering checks
 
-Run `npm run maya:lab:test` for the lab tests with inert loopback fixtures, `npm run scripts:typecheck`, `npx eslint scripts/maya-lab` and `npm run verify`. For a staged Docker replay use `npm run sandbox -- npm run maya:lab:test`. The PC had Node 22.23.1 and no Docker executable. All 113 focused tests passed locally with a Node guard blocking non-loopback sockets and fetch. Lint and scripts typecheck passed. This was not a Docker-isolated run. Full app suite and production build belong to GitHub.
+Run `npm run maya:lab:test` for the lab tests with inert loopback fixtures, `npm run scripts:typecheck`, `npx eslint scripts/maya-lab` and `npm run verify`. For a staged Docker replay use `npm run sandbox -- npm run maya:lab:test`. Tests use inert loopback fixtures. The full app suite and production build belong to GitHub.

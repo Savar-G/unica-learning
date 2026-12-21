@@ -1,5 +1,6 @@
 import type { Prior } from "./memory";
 import { equation, type Lesson } from "./lesson";
+import { spell } from "./spoken";
 
 export const teachingPrinciples = `Understand their method before deciding how to help. A number suggests a possible error, never its cause. Check what their words and actions support. A correct result can hide faulty reasoning. Distinguish a guess, a partial step and a worked explanation. Follow valid alternate methods on their own terms, even if they skip the board.
 Choose what helps now. Listen during productive work, clear up ambiguity with a focused question, or explain a missing connection directly. Keep what they got right. If an explanation failed, change the representation or approach instead of rephrasing the question. Ease the demand when frustrated. If asked to show how, or after an impasse, work through as much as helps, including a verified solution when needed. Connect the steps to why they work. Leave room for the learner to take over.
@@ -65,6 +66,28 @@ export class LessonHistory {
     const last = this.recent.at(-1);
     if (last?.who === "maya") last.words = (last.words + delta).slice(-480);
     else this.recent = [...this.recent.slice(-5), { who: "maya", words: delta.slice(-480) }];
+  }
+  offered(next: string | null) {
+    const last = this.recent.at(-1);
+    if (!next || last?.who !== "maya") return false;
+    const parts = last.words.toLowerCase().replace(/([a-z])-([a-z])/g, "$1 $2").match(/[^.!?]+[.!?]*/g) ?? [];
+    const question = parts.findLastIndex((part) => part.includes("?"));
+    const at = question < 0 ? parts.length - 1 : question;
+    let asked = (parts[at] ?? "").trim();
+    if (/^(?:are you )?(?:ready|shall we|want to(?: try(?: it)?)?|up for it|sound good)\?$/.test(asked))
+      asked = (parts[at - 1] ?? "") + asked;
+    if (/\b(?:why|how(?! about)|what(?! about)|which|sense|explain|understand|notice|remember)\b/.test(asked)) return false;
+    const [left, right] = (next.match(/\d+/g) ?? []).map((n) => "(?:" + n + "|" + spell(Number(n)) + ")");
+    const named = new RegExp(
+      "\\b(?:try|do|solve|tackle|work on|on to|how about|what about|ready for)(?: (?:this|it|one|with|next|problem|question))*[ ,:]*" +
+        left +
+        "\\b.*\\b" +
+        right +
+        "\\b",
+    );
+    const another =
+      /\b(?:one more|another)(?= ?[?.!]|$)|\b(?:another|next|new|different|fresh|one more) (?:\w+ )?(?:one|problem|question)\b|\b(?:try|do) (?:\w+ )?one on your own\b/;
+    return another.test(asked) || named.test(asked);
   }
   advance(s: Lesson) {
     this.previous = {

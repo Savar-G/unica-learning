@@ -35,6 +35,7 @@
     "assessment:bars:export": "node scripts/assessment-bars-export-ladder.mjs",
     "assessment:timing": "node scripts/assessment-timing.mjs",
     "maya:lab": "node scripts/maya-lab/run.mjs",
+    "maya:lab:bench": "node scripts/maya-lab/run-bench.mjs",
     "maya:lab:test": "vitest run -c scripts/maya-lab/vitest.config.mts",
     "maya:text": "node scripts/maya-text.mjs",
     "maya:demo-child": "node scripts/maya-demo-child.mjs",

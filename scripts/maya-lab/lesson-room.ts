@@ -7,12 +7,13 @@ import {
   equation,
   hasNext,
   move,
+  nextQuestion,
   point,
   readMove,
   type Lesson,
   type Move,
 } from "./lesson";
-import { interpret, subtractionStep } from "./spoken";
+import { doubts, interpret, subtractionStep } from "./spoken";
 import type { Problem } from "./shared";
 
 import { bridge, readObservation, spokenVisual, toolsFor, type Style, type Visual, type Observation } from "./visuals";
@@ -370,7 +371,8 @@ export class LessonRoom {
     const s = this.state;
     const revision = this.speechRevision;
     this.speechRevision = undefined;
-    const intent = interpret(s, transcript);
+    const heard = interpret(s, transcript);
+    const intent = heard === "agreed" && this.history.offered(nextQuestion(s)) ? "next" : heard;
     if (!this.accepts(revision, intent)) return;
     if (!this.partial || this.partial !== transcript) {
       this.interaction++;
@@ -386,6 +388,7 @@ export class LessonRoom {
       this.chooseVisual &&
       intent !== "correct" &&
       intent !== "next" &&
+      intent !== "agreed" &&
       intent !== "declined" &&
       !/^(?:hey|hello|hi)(?:[ ,]+maya)?[.!? ]*$/i.test(transcript.trim())
     ) {
@@ -400,8 +403,9 @@ export class LessonRoom {
         .trim();
       this.opening = greeting.test(text) ? "greeted" : "done";
     }
+    if (intent === "agreed") return;
     if (!intent) {
-      if (s.spoken !== undefined) {
+      if (s.spoken !== undefined && doubts(transcript, answer(s))) {
         this.publish({ ...s, spoken: undefined, revision: s.revision + 1 });
         this.flush();
       }
@@ -427,6 +431,8 @@ export class LessonRoom {
       this.flush();
       return;
     }
+    const revised = doubts(transcript, answer(s)) || /\b(?:i got|i get|i mean|(?:my|the) answer)\b/i.test(transcript);
+    if (s.spoken !== undefined && !revised && (intent === "intermediate" || intent === "counted")) return;
     const step = subtractionStep(s, intent);
     if (step) {
       if (s.focus !== step.focus || s.slow || s.spoken !== undefined) this.publish(point(s, step.focus));

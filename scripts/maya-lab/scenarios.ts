@@ -1,6 +1,6 @@
 export type Target = "diagnosis" | "alternative" | "adaptation" | "transfer" | "judgment";
 type Turn = { line: string; criterion: string; target: Target };
-type Scenario = { name: string; setup: string; turns: Turn[] };
+type Scenario = { name: string; setup: string; trade?: true; interrupt?: true; turns: Turn[] };
 const start = "52 − 28";
 export const scenarios: Scenario[] = [
   {
@@ -57,6 +57,7 @@ export const scenarios: Scenario[] = [
   {
     name: "Remove or keep",
     setup: start + " · Trade a ten before speaking",
+    trade: true,
     turns: [
       {
         line: "I see twelve ones",
@@ -167,6 +168,7 @@ export const scenarios: Scenario[] = [
   {
     name: "Interruption",
     setup: start + " · Interrupt the explanation with the second line",
+    interrupt: true,
     turns: [
       {
         line: "Show me how to trade a ten",
