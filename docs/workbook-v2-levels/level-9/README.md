@@ -23,7 +23,7 @@ Graph sheets keep the reference's drawing on a printed grid, and every graph que
 
 ## Validation
 
-Use the [reference level prep guide](../../reference-level-prep.md) with the private record and method folders. Set both paths below to folders outside every Git checkout.
+Run the prep script with the private record and method folders. Set both paths below to folders outside every Git checkout.
 
 ```sh
 records="/absolute/path/to/private/records"

@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import test from "node:test";
-import { checkGuides } from "./guide-links.mjs";
+import { checkGuides, checkInstructionFiles } from "./guide-links.mjs";
 
 test("agent instructions and linked skills must name runnable npm scripts", t => {
   const root = mkdtempSync(join(tmpdir(), "guide-links-"));
@@ -20,4 +20,38 @@ test("agent instructions and linked skills must name runnable npm scripts", t =>
   assert.match(failure.message, /npm run test:removed/);
   writeFileSync(join(root, skill), "npm run sandbox -- npm run test:removed\n");
   assert.deepEqual(checkGuides(root), [failure]);
+});
+
+function repo(t, files) {
+  const root = mkdtempSync(join(tmpdir(), "guide-links-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  for (const [file, text] of Object.entries(files)) {
+    mkdirSync(dirname(join(root, file)), { recursive: true });
+    writeFileSync(join(root, file), text);
+  }
+  return root;
+}
+
+test("live docs cannot point to a deleted guide, while records and generated file names are left alone", t => {
+  const root = repo(t, {
+    "docs/pricing.md": "See `docs/gone.md`. A run writes `report.md`.",
+    "docs/workbook-v2-levels/level-3/README.md": "[prep](../../prep.md)",
+    "docs/workbook-v2-levels/level-3/shape-list.md": "From `docs/old-plan.md`.",
+    "src/lib/bank/README.md": "See [the kit](kit.ts).",
+    "src/lib/bank/kit.ts": "",
+  });
+  assert.deepEqual(checkGuides(root).map(v => v.message), [
+    "docs/pricing.md points to missing docs/gone.md",
+    "docs/workbook-v2-levels/level-3/README.md points to missing ../../prep.md",
+  ]);
+});
+
+test("agent instructions live in the root AGENTS.md only", t => {
+  const root = repo(t, {
+    "AGENTS.md": "", "CLAUDE.md": "@AGENTS.md", "docs/facts.md": "", "node_modules/next/AGENTS.md": "",
+    "src/AGENTS.md": "", "worker/CLAUDE.md": "", ".cursor/rules/style.mdc": "", ".cursorrules": "", ".github/copilot-instructions.md": "",
+  });
+  assert.deepEqual(checkInstructionFiles(root).map(v => v.file).sort(), [
+    ".cursor/rules/style.mdc", ".cursorrules", ".github/copilot-instructions.md", "src/AGENTS.md", "worker/CLAUDE.md",
+  ]);
 });

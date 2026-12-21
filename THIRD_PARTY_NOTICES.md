@@ -1,6 +1,6 @@
 # Third-party notices
 
-Software and fonts that the workbook renderer (#309, `docs/workbook-rendering.md`) runs or embeds in what it makes.
+Software and fonts that the workbook renderer (#309, `src/lib/workbook-render.ts`) runs or embeds in what it makes.
 The render function's deployment carries this file and the packages' own licence files
 (`outputFileTracingIncludes` in `next.config.ts`).
 

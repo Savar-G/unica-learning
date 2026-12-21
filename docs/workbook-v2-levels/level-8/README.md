@@ -1,6 +1,6 @@
 # Level 8 preparation and approvals
 
-Level 8 has 20 topics and 400 sides. The Level 8 approvals for UNI-202 were recorded on 2026-11-30. The [reference level prep guide](../../reference-level-prep.md) describes how the reports are built.
+Level 8 has 20 topics and 400 sides. The Level 8 approvals for UNI-202 were recorded on 2026-11-30.
 
 **The contents chart is still a stand-in.** Its status is `machine_read`. The 89 page records cannot verify placement without the full chart. Every ladder side uses an approved Unica sequence with no verified page citation. The reports count 200 unverified fronts and 200 unverified backs.
 
