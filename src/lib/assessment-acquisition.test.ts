@@ -90,6 +90,8 @@ it("withholds consent on later answers when a stale cookie survives rejection", 
 });
 
 it.each([
+  ["/math-assessment/us", "/math-assessment/us"],
+  ["/resources/math-workbook-placement", "/resources/math-workbook-placement"],
   ["/math-gap-checker", "/math-gap-checker"],
   ["/resources/high-school-math-assessment", "/resources/high-school-math-assessment"],
   ["/resources/kumon-alternatives", "/resources/kumon-alternatives"],
@@ -101,7 +103,7 @@ it.each([
   history.replaceState({}, "", path + "?utm_source=chatgpt.com&email=private");
   setConsent("granted");
   captureAssessmentSource(path)();
-  const legacy = "chatgpt:tag:" + (path === "/compare" || path === "/math-gap-checker" ? "other" : "guide");
+  const legacy = "chatgpt:tag:" + (path.startsWith("/resources/") || path.startsWith("/blog/") ? "guide" : "other");
   expect(assessmentSourceHeader()["x-assessment-source"]).toBe(legacy);
   expect(sessionStorage.getItem("unica:assessment-source")).toBe(legacy);
   expect(readAssessmentSource(new Headers({cookie: document.cookie, ...assessmentSourceHeader()}))?.landing).toBe(expected);

@@ -1,6 +1,7 @@
 import type { ComponentType } from "react";
 import { resourcePath, type ArticleFaq, type ArticleSource, type CardItem } from "@/lib/resource-format";
 
+import * as placement from "@/content/resources/math-workbook-placement";
 import * as highSchool from "@/content/resources/high-school-math-assessment";
 import * as grade1 from "@/content/resources/bc-grade-1-math-and-reading";
 import * as grade2 from "@/content/resources/bc-grade-2-math-and-reading";
@@ -42,7 +43,7 @@ type ResourceModule = { meta: ResourceMeta; default: ComponentType };
 const RESOURCE_MODULES: ResourceModule[] = [
   grade1, grade2, grade3, grade4, grade5, grade6, grade7, highSchool,
   reportCard, fsa,
-  tutoringCost, kumonCost, kumonWorth, kumonAlternatives, kumonVsMathnasium,
+  placement, tutoringCost, kumonCost, kumonWorth, kumonAlternatives, kumonVsMathnasium,
 ];
 
 export const RESOURCES: Resource[] = RESOURCE_MODULES.map((m) => ({ meta: m.meta, Body: m.default }));

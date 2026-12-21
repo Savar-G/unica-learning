@@ -45,7 +45,7 @@ export default function MathAssessmentPage() {
           <Eyebrow>Free math assessment</Eyebrow>
           <h1>Find your child&apos;s math level and gaps.</h1>
           <p className="res-lead">{ASSESSMENT_ELIGIBILITY} Check the start page to see if your child&apos;s grade is open.</p>
-          <p className="assessment-links"><Link href="/sample-report">Read a sample report</Link><a href="#example">Try the at-home check</a><Link href="/math-gap-checker">Check a specific math difficulty</Link></p>
+          <p className="assessment-links"><Link href="/sample-report">Read a sample report</Link><a href="#example">Try the at-home check</a><Link href="/math-gap-checker">Check a specific math difficulty</Link><Link href="/math-assessment/us">For US families</Link></p>
         </header>
         <div className="res-body">
           <AssessmentCta slug="assessment-guide">You don&apos;t need a card or a paid plan to get the report.</AssessmentCta>
@@ -72,7 +72,7 @@ export default function MathAssessmentPage() {
             <p>The assessment cannot diagnose a learning condition, measure reading or predict FSA results. Ask your child&apos;s teacher how the results fit with their work in class.</p>
           </Section>
           <Section title="Can I use the report on its own?">
-            <p>Yes. Use it at home or take it to a teacher meeting. Families following the British Columbia curriculum can also <Link href="/pricing">choose a paid plan</Link> after the report. We deliver workbooks across Canada. {workbookWaitlist}</p>
+            <p>Yes. Use it at home, <Link href="/resources/math-workbook-placement">choose a workbook level</Link> or take it to a teacher meeting. Families following the British Columbia curriculum can also <Link href="/pricing">choose a paid plan</Link> after the report. We deliver workbooks across Canada. {workbookWaitlist}</p>
             <p><Link href="/curriculum">See the math curriculum</Link> or <Link href="/compare">compare types of math support</Link>.</p>
           </Section>
         </div>
