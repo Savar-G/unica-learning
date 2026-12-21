@@ -429,6 +429,16 @@ describe("the findings when Maya's spending stops the AI (review of PR #640)", (
     expect(ai.requests).toHaveLength(1);
   });
 
+  it("asks again when a question the child answered can now be read", async () => {
+    const f = family();
+    await f.add(call(onAddition));
+    const ai = fakeAiClient({ answer: () => ({ findings: [] }) });
+    await rebuildChildProfile(CHILD, { ...f, ai });
+    await rebuildChildProfile(CHILD, { ...f, ai, questions });
+    await rebuildChildProfile(CHILD, { ...f, ai, questions });
+    expect(ai.requests).toHaveLength(2);
+  });
+
   it("pays once for an answer with no findings", async () => {
     const f = family();
     await f.add(call());

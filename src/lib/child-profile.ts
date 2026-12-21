@@ -22,7 +22,7 @@ import {
   type StrandStatus,
 } from "@/lib/assessment";
 import { withTimeLimit, type AiClient } from "@/lib/ai-client";
-import { AI_EVENTS_MAX, CHILD_PROFILE_AI_MS, writeChildProfileFindings, type FindingDrop, type QuestionReader } from "@/lib/child-profile-ai";
+import { CHILD_PROFILE_AI_MS, readChildProfileAiFacts, writeChildProfileFindings, type FindingDrop, type QuestionReader } from "@/lib/child-profile-ai";
 import { SpendRefused } from "@/lib/maya-spend-ai";
 import { learningEvents, type EventSource, type LearningEvent, type LearningEventStore } from "@/lib/learning-events";
 import type { Interest, LearningGoal, LearningStyle, MathFeeling, WeeklyTime } from "@/lib/learning-style";
@@ -246,9 +246,6 @@ export async function readChildProfile(store: ChildProfileStore, childId: string
   return profile ? { revision: stored!.revision, builtAt: stored!.builtAt, profile } : null;
 }
 
-const askedOf = ({ grade, standards, secure, notYetSecure }: ChildLearnerProfile, read: readonly LearningEvent[]) =>
-  createHash("sha256").update(JSON.stringify([grade, standards, secure, notYetSecure, read.slice(-AI_EVENTS_MAX)])).digest("hex");
-
 export async function rebuildChildProfile(childId: string, seams: ChildProfileSeams): Promise<RebuildResult> {
   const { profiles, events, ai = null } = seams;
   if (!UUID.test(childId)) return { built: false, reason: "no_child" };
@@ -266,13 +263,11 @@ export async function rebuildChildProfile(childId: string, seams: ChildProfileSe
     const planned = await plannedChanges(profiles, id, source.grade, marks ? effectiveSkillMarks(marks.items) : []);
     if (!profile.assessment && profile.events.counted === 0 && !expected && !marks?.items.length && !("changes" in planned && planned.changes.length > 0)) return { built: false, reason: "nothing_to_build" };
     const row = { childId: id, parentId: source.parentId, assessmentId: profile.assessment?.assessmentId ?? null, markingRevision: marks?.revision };
-    const paid = !!ai && earlier?.model === ai.model && earlier.askedOf === askedOf(profile, read);
-    const storing = seams.keepFindings || paid ? { ...profile, ai: earlier } : profile;
+    const storing = seams.keepFindings ? { ...profile, ai: earlier } : profile;
     const { saved, states } = await saveFacts(profiles, { ...row, profile: storing }, expected, planned);
     if (saved === "changed") continue;
     if ("refused" in saved) return { built: false, reason: "refused", detail: saved.refused };
     const facts = { built: true as const, revision: saved.revision, profile: storing, skillStates: states };
-    if (paid) return { ...facts, findings: { outcome: "kept" } };
     if (!ai) return { ...facts, findings: { outcome: "off" } };
     if (read.length === 0) return { ...facts, findings: { outcome: "no_events" } };
     const ownedAi = ai.withUsage?.({ parentId: source.parentId, childId: id, source: { kind: "child_profile", id } }) ?? ai;
@@ -320,19 +315,25 @@ async function addFindings(
   earlier: ChildLearnerProfile["ai"],
 ): Promise<WithFindings> {
   const factsOnly = (findings: FindingsOutcome): WithFindings => ({ built: true, revision: stored.revision, profile: built.profile, findings });
+  const keepEarlier = async (): Promise<WithFindings | null> => {
+    const profile: ChildLearnerProfile = { ...built.profile, ai: earlier };
+    const saved = await profiles.save({ ...built, profile }, stored);
+    return saved === "changed" || "refused" in saved ? null : { built: true, revision: saved.revision, profile, findings: { outcome: "kept" } };
+  };
   try {
     return await withTimeLimit(aiMs, async (signal): Promise<WithFindings> => {
-      const { findings, dropped } = await writeChildProfileFindings(ai, questions, built.profile, read, signal);
-      const profile: ChildLearnerProfile = { ...built.profile, ai: { model: ai.model, findings, askedOf: askedOf(built.profile, read) } };
+      const facts = await readChildProfileAiFacts(questions, built.profile, read);
+      signal.throwIfAborted();
+      const askedOf = createHash("sha256").update(JSON.stringify(facts)).digest("hex");
+      if (earlier?.model === ai.model && earlier.askedOf === askedOf) return await keepEarlier() ?? factsOnly({ outcome: "late", dropped: [] });
+      const { findings, dropped } = await writeChildProfileFindings(ai, facts, signal);
+      const profile: ChildLearnerProfile = { ...built.profile, ai: { model: ai.model, findings, askedOf } };
       const saved = await profiles.save({ ...built, profile }, stored, signal);
       if (saved === "changed" || "refused" in saved) return factsOnly({ outcome: "late", dropped });
       return { built: true, revision: saved.revision, profile, findings: findings.length ? { outcome: "stored", kept: findings.length, dropped } : { outcome: "none", dropped } };
     });
   } catch (e) {
     if (!(e instanceof SpendRefused)) return factsOnly({ outcome: "failed", problem: problemOf(e) });
-    const profile: ChildLearnerProfile = { ...built.profile, ai: earlier };
-    const saved = await profiles.save({ ...built, profile }, stored);
-    if (saved === "changed" || "refused" in saved) return factsOnly({ outcome: "failed", problem: problemOf(e) });
-    return { built: true, revision: saved.revision, profile, findings: { outcome: "kept" } };
+    return await keepEarlier() ?? factsOnly({ outcome: "failed", problem: problemOf(e) });
   }
 }

@@ -18,6 +18,6 @@ export function neverSent(error: unknown): boolean {
 // External (OpenRouter): a non-streaming request the client gives up on keeps running and is billed in full; only a request that failed in OpenRouter's own error envelope with no usage is free.
 export function neverRan(status: number, body: unknown): boolean {
   if (!NOT_RUN.has(status) || !isObject(body) || !isObject(body.error)) return false;
-  const { usage } = body;
-  return isObject(usage) ? usage.cost === 0 && allZero(usage) && !showsGeneration(body.error) : !showsGeneration(body);
+  const { usage, ...rest } = body;
+  return !showsGeneration(rest) && (usage === undefined || usage === null || (isObject(usage) && usage.cost === 0 && allZero(usage)));
 }
