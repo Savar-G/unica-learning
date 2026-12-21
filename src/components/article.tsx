@@ -73,12 +73,12 @@ export function ArticleLayout({ meta, section, related, children }: { meta: Arti
           </section>
         ) : null}
 
-        <Rise className="res-part res-close">
+        {meta.assessmentAction !== "inline" && <Rise className="res-part res-close">
           <h2>See where your child is.</h2>
           <p>{ASSESSMENT_ELIGIBILITY} Use a laptop or tablet. You can keep the report without choosing a plan.</p>
           <StartLink src={`${src}-close`}>{START_LABEL} <span className="arr">→</span></StartLink>
           <p><Link href="/math-assessment">How the free math assessment works</Link> · <Link href="/sample-report">See a sample report</Link> · <Link href="/pricing">Program pricing and free-month terms</Link></p>
-        </Rise>
+        </Rise>}
 
         {related.length ? (
           <section className="res-part" aria-labelledby="res-related-t">

@@ -1,5 +1,5 @@
 import type { ComponentType } from "react";
-import { resourcePath, type ArticleFaq, type ArticleSource, type CardItem } from "@/lib/resource-format";
+import { resourcePath, type ArticleBase, type ArticleFaq, type ArticleSource, type CardItem } from "@/lib/resource-format";
 
 import * as placement from "@/content/resources/math-workbook-placement";
 import * as highSchool from "@/content/resources/high-school-math-assessment";
@@ -24,15 +24,8 @@ export type ResourceCategory = (typeof RESOURCE_CATEGORIES)[number];
 export type ResourceFaq = ArticleFaq;
 export type ResourceSource = ArticleSource;
 
-export type ResourceMeta = {
-  slug: string;
-  title: string;
-  description: string;
+export type ResourceMeta = Omit<ArticleBase, "published" | "category"> & {
   category: ResourceCategory;
-  lead: string;
-  updated: string;
-  faqs?: ResourceFaq[];
-  sources?: ResourceSource[];
   related?: string[];
 };
 

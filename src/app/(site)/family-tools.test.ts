@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it, vi } from "vitest";
+import ResourceArticle from "./resources/[slug]/page";
 import ResourcesHub from "./resources/page";
 import MathGapChecker from "./math-gap-checker/page";
 import SampleReportPage from "./sample-report/page";
@@ -47,4 +48,29 @@ it("keeps exercise panels on the shared card and heading styles", () => {
 it("gives the teacher print button a full mobile tap target", () => {
   const css = readFileSync("src/components/teacher-summary.css", "utf8");
   expect(css).toMatch(/\.meeting-preview \.btn\s*\{[^}]*min-height:\s*44px/);
+});
+
+it("shows the actual high school waitlist and updates when Grade 10 opens", async () => {
+  const render = async () => {
+    const page = await ResourceArticle({
+      params: Promise.resolve({ slug: "high-school-math-assessment" }), searchParams: Promise.resolve({}),
+    });
+    return renderToStaticMarkup(page).split("<main")[1].split("</main>")[0];
+  };
+  try {
+    vi.stubEnv("ASSESSMENT_V2_ENABLED", "on");
+    vi.stubEnv("ASSESSMENT_V2_LIVE_LEVELS", "2-10");
+    vi.stubEnv("ASSESSMENT_V2_LIVE_GRADES", "3-9");
+    expect(await render()).toContain("Grades 10, 11 and 12 are on the assessment waitlist");
+    expect(await render()).toContain("Join the assessment waitlist");
+    expect(await render()).not.toContain("Take free assessment");
+    vi.stubEnv("ASSESSMENT_V2_LIVE_GRADES", "3-10");
+    expect(await render()).toContain("Grades 11 and 12 are on the assessment waitlist");
+    expect(await render()).toContain("Take free assessment");
+    vi.stubEnv("SIGNUP_PAUSE_FROM", "2026-12-07T20:00:00Z");
+    expect(await render()).toContain("paused");
+    expect(await render()).not.toContain('href="/start"');
+  } finally {
+    vi.unstubAllEnvs();
+  }
 });
