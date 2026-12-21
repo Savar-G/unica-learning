@@ -72,20 +72,33 @@ export function formatInZone(at: Instant, zone: FamilyZone, options: FormatOptio
   return formatter(ms, zone, options).format(ms);
 }
 
+const parts = (format: Intl.DateTimeFormat, ms: number): Record<string, string> =>
+  Object.fromEntries(format.formatToParts(ms).map((p) => [p.type, p.value]));
+
 export function partsInZone(at: Instant, zone: FamilyZone, options: FormatOptions): Record<string, string> {
   const ms = instant(at);
-  return Object.fromEntries(formatter(ms, zone, options).formatToParts(ms).map((p) => [p.type, p.value]));
+  return parts(formatter(ms, zone, options), ms);
 }
 
-let dayFormatter: { timeZone: string; formatter: Intl.DateTimeFormat } | undefined;
+function lastZoneFormatter(options: FormatOptions) {
+  let last: { timeZone: string; format: Intl.DateTimeFormat } | undefined;
+  return (at: number, zone: FamilyZone) => {
+    const timeZone = effectiveZone(at, zone);
+    if (last?.timeZone !== timeZone) {
+      last = { timeZone, format: new Intl.DateTimeFormat("en-CA", { ...options, timeZone }) };
+    }
+    return last.format;
+  };
+}
+
+const dayFormatter = lastZoneFormatter({ year: "numeric", month: "2-digit", day: "2-digit" });
+const clockFormatter = lastZoneFormatter({
+  year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "numeric", second: "numeric", hourCycle: "h23",
+});
 
 export function localDay(at: Instant, zone: FamilyZone): string {
   const ms = instant(at);
-  const timeZone = effectiveZone(ms, zone);
-  if (dayFormatter?.timeZone !== timeZone) {
-    dayFormatter = { timeZone, formatter: new Intl.DateTimeFormat("en-CA", { year: "numeric", month: "2-digit", day: "2-digit", timeZone }) };
-  }
-  return dayFormatter.formatter.format(ms);
+  return dayFormatter(ms, zone).format(ms);
 }
 
 export const formatCalendarDate = (day: string, options: FormatOptions): string =>
@@ -108,7 +121,7 @@ export function localDateTime(day: string, zone: FamilyZone, hour = 0, minute = 
   date.setUTCHours(hour, minute, second);
   const wall = date.getTime();
   const represented = (at: number) => {
-    const f = partsInZone(at, zone, { year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "numeric", second: "numeric", hourCycle: "h23" });
+    const f = parts(clockFormatter(at, zone), at);
     return Date.UTC(+f.year, +f.month - 1, +f.day, +f.hour, +f.minute, +f.second);
   };
   const candidates = [...new Set([-2, 0, 2].map((days) => {
