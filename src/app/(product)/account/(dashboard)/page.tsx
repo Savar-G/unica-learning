@@ -92,16 +92,17 @@ export default async function Account({ searchParams }: PageProps<"/account">) {
     const progress = await homeProgress(db, parentUser, homeReports, new Set(current.keys()));
     return { current, progress };
   });
-  const [{ current, progress }, pinSet, chats, scansEnabled, notes, noticeDue, planClosed, sheetHelp, accountTab, overview] = await Promise.all([
+  const [{ current, progress }, pinSet, chats, scansEnabled, notes, noticeDue, planClosed, sheetHelp, accountTab, overview, now] = await Promise.all([
     booksAndProgress, dashboard ? dashboard.pinSet : pinIsSet(parentUser),
     parentChatUsage(db, parentUser, children, timeZone), scanPagesAccess(parentUser), latestParentMayaNotes(db, parentUser, children.map((c) => c.id)), mayaNoticeDueForFamily(parentUser, children), closedNoteFor(parentUser, !!dashboard), parentSheetHelp(parentUser, opening?.id),
     !!dashboard || planManagementAccess(parentUser),
     dashboard ? dashboardOverview(dashboard, addressed) : null,
+    requestNow(),
   ]);
   const sheetHelpCards = sheetHelp.map(notice => <SheetHelpNotice key={notice.id} notice={notice} />);
   if (dashboard) {
-    const facts = { dashboard, overview, kids: children, phone, sent: sent === "1", timeZone, states, reportFor, lateFor, current, chats, notes, scansEnabled, noticeDue, progress };
-    return <ParentDashboardHome {...facts} addressChild={addressed} alerts={{ password: password === "1", pin: pin === "1", deskError: desk === "error", existing: existing === "1" }} parentEmail={parent.email}
+    const facts = { dashboard, overview, kids: children, phone, sent: sent === "1", now, timeZone, states, reportFor, lateFor, current, chats, notes, scansEnabled, noticeDue, progress };
+    return <ParentDashboardHome {...facts} addressChild={addressed} alerts={{ password: password === "1", pin: pin === "1", deskError: desk === "error", existing: existing === "1" }} parentEmail={parent.email} parentName={parent.name}
       note={<>{planClosed && <PlanClosedNote closed={planClosed.closed} dashboardOpen={planClosed.dashboardOpen} on="home" />}{sheetHelpCards}</>} />;
   }
   return (
@@ -150,6 +151,8 @@ export default async function Account({ searchParams }: PageProps<"/account">) {
     </SupportPage>
   );
 }
+
+async function requestNow() { return Date.now(); }
 
 async function currentWorkbooks(db: Awaited<ReturnType<typeof sessionClient>>, childIds: string[]): Promise<Map<string, WorkbookSummary>> {
   const store = workbookStore(db);

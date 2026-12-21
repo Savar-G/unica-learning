@@ -10,7 +10,7 @@ import { AdminFeedbackList } from "@/components/admin-feedback";
 import { FEEDBACK_MESSAGES, type FeedbackError } from "@/lib/feedback";
 import { ParentShell } from "@/components/parent-shell";
 import { ParentTestStart, ParentReport } from "@/components/parent-assessment";
-import { ParentOverview } from "@/components/parent-overview";
+import { HomeNoChild, ParentHome } from "@/components/parent-home";
 import { DeskButton } from "@/components/parent-desk-button";
 import { ParentWorkbookAnswerKey } from "@/components/parent-workbook-answers";
 import { workbookAnswerPages, type ParentWorkbookAnswers } from "@/lib/parent-workbook-answers";
@@ -60,6 +60,7 @@ import "./parent-progress.css";
 
 const zone = familyZone({ timeZone: "America/Vancouver" });
 const PREVIEW_REGION = { country: "CA", subdivision: "BC" } as const;
+const PREVIEW_PARENT = { name: "Ana", email: "ana@example.com" };
 const noAction = () => { throw new Error("Static preview cannot run an action"); };
 // External (Next.js App Router): client components using router hooks throw during static markup rendering unless wrapped in AppRouterContext.
 const staticRouter: AppRouterInstance = { bfcacheId: "static-parent-preview", back: noAction, forward: noAction, refresh: noAction, push: noAction, replace: noAction, prefetch: noAction };
@@ -167,7 +168,9 @@ function overview(child: ChildView, state: string): OverviewView {
       totalDays: WORKBOOK_DAYS,
       today: over || child.readOnly ? null : { day, label: "Today", title: SAMPLE_TOPICS[day - 1] },
     },
-    scanPrompt: first ? { day: 1, pages: 8 } : null, skills: sampleSkillFacts(state).skills, weekLine: story.line, highlights: story.highlights, summaryMonth: child.stage === "active" || child.stage === "ended" ? "2026-10" : null };
+    scanPrompt: first ? { day: 1, pages: 8 } : null, skills: sampleSkillFacts(state).skills, weekLine: story.line, highlights: story.highlights, summaryMonth: child.stage === "active" || child.stage === "ended" ? "2026-10" : null,
+    masteredThisWeek: sampleSkillFacts(state).newlyMastered.length,
+    next: empty ? { kind: "none" } : child.readOnly ? null : state === "late" ? { kind: "past_estimate" } : { kind: "range", earliest: "2026-11-26", latest: "2026-12-01" } };
 }
 
 function sampleProgress(state: string): ProgressNumbers {
@@ -297,6 +300,7 @@ function previewContent(selection: PreviewSelection, child: ChildView | undefine
         busy={false} result={state === "sent" ? { ok: true } : error ? { ok: false, error } : null} />
     </SupportPage>;
   }
+  if (!child && selection.view === "overview") return <HomeNoChild now={SAMPLE_NOW} zone={zone} parentName={PREVIEW_PARENT.name} />;
   if (!child) return <SupportPage label="Your account" title="Your account"><p className="lead">Add a child on the <Link href="/account/settings">Account</Link> page to start.</p></SupportPage>;
   switch (selection.view) {
     case "assessment": {
@@ -315,7 +319,11 @@ function previewContent(selection: PreviewSelection, child: ChildView | undefine
       return <ParentReport view={view} child={child} next={next} newTest={state === "unreliable" ? { state: { kind: "open" }, href: `/account/start/${child.id}`, label: "Start a new test" } : null} learning={null} alerts={alerts} tracked={false} src="account"
         nextActions={<ReportNextView reportId={view.id} step={nextStep(view)} words={view.model.callToAction === "card" ? freeMonthWords(child.firstName) : undefined} childName={child.firstName} province={view.province} {...next} card={card} wait={state === "joined" ? "joined" : state === "waitlist_error" ? "error" : "join"} busy={state === "busy_card" ? "one" : state === "busy_waitlist" ? "waitlist" : null} announce="" savedPlan={start.saved} choose={noAction} join={noAction} checkAgain={noAction} pinned />} />;
     }
-    case "overview": return <SupportPage label="" title={child.firstName} titleAction={overviewDesk("/account", child) ? <DeskButton child={child} pinSet={selection.scenario !== "no_pin"} /> : null}><ParentOverview overview={overview(child, state)} /></SupportPage>;
+    case "overview": {
+      const pinSet = state !== "no_pin";
+      return <ParentHome overview={overview(child, state)} parentName={PREVIEW_PARENT.name} now={SAMPLE_NOW} zone={zone} pinSet={pinSet} learning={null}
+        desk={overviewDesk("/account", child) ? <DeskButton child={child} pinSet={pinSet} /> : null} />;
+    }
     case "workbook_answers": return <ParentWorkbookAnswerKey answerKey={answerKey(child, state)} />;
     case "workbooks": return workbooksPage(child, state);
     case "progress": return <ParentProgress child={child} progress={state === "empty" || state === "unavailable" ? null : sampleProgress(state)} unavailable={state === "unavailable"} />;
@@ -340,12 +348,12 @@ function previewContent(selection: PreviewSelection, child: ChildView | undefine
 export function renderParentPreview(selection: PreviewSelection, styles: PreviewStyles): string {
   const kids = sampleChildren(selection);
   const child = kids[selection.child === "second" ? 1 : 0];
-  const tab = selection.view === "report" ? "assessment" : selection.view === "scan" || selection.view === "scan_results" ? "scan_pages" : selection.view === "plan" ? "account" : selection.view === "workbook_answers" ? "workbooks" : selection.view;
-  const pathname = tabLinks(child).find(l => l.tab === tab)?.href.split("?")[0] ?? "/account/settings";
+  const tab = selection.view === "report" ? "assessment" : selection.view === "scan" || selection.view === "scan_results" ? "scan_pages" : selection.view === "account" ? "settings" : selection.view === "workbook_answers" ? "workbooks" : selection.view;
+  const pathname = selection.view === "feedback" ? "/account/feedback" : tabLinks(child).find(l => l.tab === tab)?.href.split("?")[0] ?? "/account/settings";
   const content = previewContent(selection, child, kids);
   const isAdminFeedback = selection.view === "feedback" && selection.scenario === "admin_rows";
   const markup = renderToStaticMarkup(<AppRouterContext.Provider value={staticRouter}><PathnameContext.Provider value={pathname}><SearchParamsContext.Provider value={new URLSearchParams(child ? { child: child.id } : {})}>
-    {isAdminFeedback ? content : <ParentShell kids={kids} remembered={child?.id ?? null} pinSet={selection.scenario !== "no_pin"} timeZoneSaved>{content}</ParentShell>}
+    {isAdminFeedback ? content : <ParentShell kids={kids} remembered={child?.id ?? null} pinSet={selection.scenario !== "no_pin"} timeZoneSaved parent={PREVIEW_PARENT}>{content}</ParentShell>}
   </SearchParamsContext.Provider></PathnameContext.Provider></AppRouterContext.Provider>);
   return parentPreviewDocument(markup, styles);
 }

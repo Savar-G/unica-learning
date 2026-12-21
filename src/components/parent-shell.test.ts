@@ -28,8 +28,15 @@ const go = async (pathname: string, child: string | null = null) => {
   address.child = child;
   await act(async () => root.render(createElement(ParentShell, { ...shellProps, kids })));
 };
-const deskChild = () => host.querySelector<HTMLInputElement>('form[action="/api/desk/open"] input[name="child"]')?.value;
-const shownName = () => host.querySelector(".pd-kid b")?.textContent;
+const openMore = async () => {
+  const more = host.querySelector<HTMLButtonElement>(".pd-bar button[aria-haspopup]");
+  if (more?.getAttribute("aria-expanded") !== "true") await act(async () => more?.click());
+};
+const deskChild = async () => {
+  await openMore();
+  return host.querySelector<HTMLInputElement>('.pd-sheet form[action="/api/desk/open"] input[name="child"]')?.value;
+};
+const shownName = () => host.querySelector(".pd-side .pd-kid b")?.textContent;
 
 beforeEach(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -53,7 +60,7 @@ describe("the frame keeps the child in view across pages", () => {
     expect(shownName()).toBe("omar");
     await go("/account/settings");
     expect(shownName()).toBe("omar");
-    expect(deskChild()).toBe("omar");
+    expect(await deskChild()).toBe("omar");
     expect(savedCookies.at(-1)).toContain("omar");
   });
   it("opens on the remembered child at page load", async () => {
@@ -62,51 +69,77 @@ describe("the frame keeps the child in view across pages", () => {
   });
 });
 
-describe("the cleaner frame (#1024)", () => {
-  it("holds only the logo and the tabs in the sidebar; the desk and the child pill are in the header", async () => {
-    await go("/account", "omar");
+describe("the sidebar (frame 01)", () => {
+  it("holds the wordmark, the child switcher, Home, the child's learning, the family's pages, Help, feedback and the parent", async () => {
+    address.pathname = "/account";
+    address.child = "omar";
+    await act(async () => root.render(createElement(ParentShell, { ...shellProps, kids, parent: { name: "Ana Lopez", email: "ana@example.com" } })));
     const side = host.querySelector(".pd-side")!;
-    expect(side.querySelector("form, .pd-kid, .pd-switch, .pd-desk")).toBeNull();
-    expect(Array.from(side.querySelectorAll(".pd-nav a")).map(a => a.textContent)).toEqual(["Overview", "Assessment", "Account", "Feedback"]);
-    const top = host.querySelector(".pd-top")!;
-    expect(top.querySelector('form[action="/api/desk/open"] button')?.textContent).toContain("Open the desk");
-    expect(top.querySelector(".pd-kid b")?.textContent).toBe("omar");
-    expect(top.querySelector(".pd-top-name")?.textContent).toBe("omar");
-    expect(host.querySelectorAll('form[action="/api/desk/open"]')).toHaveLength(1);
-    expect(host.querySelectorAll(".pd-kid")).toHaveLength(1);
+    expect(side.querySelector(".pd-side-logo .logo")).not.toBeNull();
+    expect(side.querySelector("details.pd-switch summary.pd-kid b")?.textContent).toBe("omar");
+    expect(side.querySelector(".pd-kid-text span")?.textContent).toBe("Grade 3");
+    expect(Array.from(side.querySelectorAll(".pd-nav > *")).map(e => e.textContent)).toEqual(["Home", "omar's learning", "Assessment", "Your family", "Plan and billing", "Settings"]);
+    expect(side.querySelector('.pd-nav a[href="/account?child=omar"]')?.getAttribute("aria-current")).toBe("page");
+    expect(Array.from(side.querySelectorAll(".pd-side-foot a")).map(a => a.textContent)).toEqual(["Help", "Give feedback"]);
+    expect(side.querySelector(".pd-parent-text")?.textContent).toBe("Anaana@example.com");
+    expect(side.querySelector("form, .pd-desk")).toBeNull();
   });
-  it("shows the child pill as a plain name for one child and as the switcher for several", async () => {
-    await go("/account");
-    expect(host.querySelector(".pd-top details.pd-switch")).not.toBeNull();
-    expect(host.querySelector(".pd-top summary.pd-kid")?.getAttribute("aria-label")).toBe("asha. Change child");
-    await act(async () => root.render(createElement(ParentShell, { ...shellProps, kids: [kid("asha")] })));
-    expect(host.querySelector(".pd-top .pd-switch")).toBeNull();
-    expect(host.querySelector(".pd-top div.pd-kid b")?.textContent).toBe("asha");
+  it("marks Plan and billing and Settings as their own pages", async () => {
+    await go("/account/plan");
+    expect(host.querySelector('.pd-side a[aria-current="page"]')?.textContent).toBe("Plan and billing");
+    await go("/account/pin");
+    expect(host.querySelector('.pd-side a[aria-current="page"]')?.textContent).toBe("Settings");
   });
-  it("offers Set your PIN, not the desk form, until a PIN is set", async () => {
-    await act(async () => root.render(createElement(ParentShell, { ...shellProps, pinSet: false, kids })));
-    expect(host.querySelector('form[action="/api/desk/open"]')).toBeNull();
-    expect(host.querySelector('.pd-top a.pd-desk[href="/account/pin?desk=1"]')?.textContent).toBe("Set your PIN");
+  it("lists every child in the switcher with a check on the shown one, and links Add a child", async () => {
+    await go("/account", "omar");
+    const pop = host.querySelector(".pd-side .pd-switch-pop")!;
+    expect(pop.querySelector(".pd-switch-head")?.textContent).toBe("Your children");
+    expect(Array.from(pop.querySelectorAll(".pd-switch-list a")).map(a => [a.getAttribute("href"), a.getAttribute("aria-current")])).toEqual([["/account?child=asha", null], ["/account?child=omar", "true"]]);
+    expect(pop.querySelectorAll(".pd-switch-check")).toHaveLength(1);
+    expect(pop.querySelector("a.pd-switch-add")?.getAttribute("href")).toBe("/account/settings");
+    expect(host.querySelector(".pd-phone-head summary.pd-kid")?.getAttribute("aria-label")).toBe("omar. Change child");
+  });
+  it("shows the child's region beside the grade when the family has one", async () => {
+    await act(async () => root.render(createElement(ParentShell, { ...shellProps, kids: [{ ...kid("asha"), region: "BC" }] })));
+    expect(host.querySelector(".pd-side .pd-kid-text span")?.textContent).toBe("Grade 3 · BC");
   });
 });
 
-describe("one desk button, and no stylesheet that depends on :has() for it (#1024)", () => {
-  it("marks the frame when the Overview holds the desk on its own name line, so the phone header leaves its own out", async () => {
+describe("the desk on a phone (frame P13)", () => {
+  it("opens the desk from the More sheet, as a form to the desk route, once", async () => {
     await go("/account", "omar");
-    expect(host.querySelector(".pd-shell")?.classList.contains("pd-name-desk")).toBe(true);
-    await go("/account/settings");
-    expect(host.querySelector(".pd-shell")?.classList.contains("pd-name-desk")).toBe(false);
-    address.pathname = "/account";
-    address.child = null;
-    await act(async () => root.render(createElement(ParentShell, { ...shellProps, kids: [{ ...kid("asha"), opensOn: "start_test" }] })));
-    expect(host.querySelector(".pd-shell")?.classList.contains("pd-name-desk")).toBe(false);
+    expect(host.querySelector('form[action="/api/desk/open"]')).toBeNull();
+    await openMore();
+    expect(host.querySelector('.pd-sheet[role="dialog"]')).not.toBeNull();
+    expect(host.querySelector('.pd-sheet form[action="/api/desk/open"] button')?.textContent).toBe("Open omar's desk");
     expect(host.querySelectorAll('form[action="/api/desk/open"]')).toHaveLength(1);
   });
-  it("marks a header with no child, so it needs no :has() to hide", async () => {
+  it("offers Set your PIN, not the desk form, until a PIN is set", async () => {
+    await act(async () => root.render(createElement(ParentShell, { ...shellProps, pinSet: false, kids })));
+    await openMore();
+    expect(host.querySelector('form[action="/api/desk/open"]')).toBeNull();
+    expect(host.querySelector('.pd-sheet a[href="/account/pin?desk=1"]')?.textContent).toBe("Set your PIN");
+  });
+  it("has no desk before the first workbook ships", async () => {
+    await act(async () => root.render(createElement(ParentShell, { ...shellProps, kids: [{ ...kid("asha"), currentWorkbook: null }] })));
+    await openMore();
+    expect(host.querySelector(".pd-sheet")).not.toBeNull();
+    expect(host.querySelector('.pd-sheet :is(form, a[href^="/account/pin"])')).toBeNull();
+  });
+});
+
+describe("the phone frame (frame P13)", () => {
+  it("puts Home in the bar with More, and the rest of the pages in the More sheet", async () => {
+    await go("/account", "omar");
+    expect(Array.from(host.querySelectorAll(".pd-bar > *")).map(e => e.textContent)).toEqual(["Home", "More"]);
+    await openMore();
+    expect(Array.from(host.querySelectorAll(".pd-sheet .pd-nav-item")).map(e => e.textContent)).toEqual(["Assessment", "Plan and billing", "Settings", "Help", "Give feedback", "Open omar's desk"]);
+  });
+  it("gives a family with no children top links, not a bar, and a header with no child", async () => {
     await act(async () => root.render(createElement(ParentShell, { ...shellProps, kids: [] })));
-    expect(host.querySelector(".pd-top")?.classList.contains("pd-top-empty")).toBe(true);
-    await go("/account");
-    expect(host.querySelector(".pd-top")?.classList.contains("pd-top-empty")).toBe(false);
+    expect(host.querySelector(".pd-bar")).toBeNull();
+    expect(host.querySelector(".pd-phone-head")?.classList.contains("pd-phone-head-empty")).toBe(true);
+    expect(Array.from(host.querySelectorAll(".pd-top-links a")).map(a => a.textContent)).toEqual(["Plan and billing", "Settings", "Give feedback"]);
   });
 });
 
@@ -131,48 +164,46 @@ function cssRules(css: string): { media: string | null; selector: string; body: 
   return out;
 }
 const frameCss = cssRules(readFileSync("src/components/parent-shell.css", "utf8"));
-const laptop = "(min-width: 900px)";
 const phone = "(max-width: 899px)";
 const declared = (selector: RegExp, media?: string | null) => frameCss.filter(r => selector.test(r.selector) && (media === undefined || r.media === media)).map(r => r.body);
 
-describe("the frame's stylesheet (#1024)", () => {
-  it("hides the phone's tab links on a laptop, where the sidebar holds those tabs", () => {
-    expect(declared(/^\.pd-top-links$/, laptop).join(";")).toMatch(/display:\s*none/);
+describe("the frame's stylesheet", () => {
+  it("hides the phone header and the phone's tab links on a laptop, where the sidebar holds those tabs", () => {
+    expect(declared(/^\.pd-phone-head, \.pd-top-links$/, null).join(";")).toMatch(/display:\s*none/);
+    expect(declared(/^\.pd-bar$/, null).join(";")).toMatch(/display:\s*none/);
+    expect(declared(/^\.pd-side$/, phone).join(";")).toMatch(/display:\s*none/);
   });
-  it("on a laptop, takes the Overview name row's desk out of the page (not focusable) and clips only its h1", () => {
-    const desk = declared(/\.pd-name-row :is\(\.pd-desk-form, a\.pd-desk\)/, laptop);
-    expect(desk).toHaveLength(1);
-    expect(desk[0]).toMatch(/display:\s*none/);
-    expect(declared(/\.pd-name-row h1$/, laptop).join(";")).toMatch(/clip:\s*rect\(0 0 0 0\)/);
-    expect(declared(/^\.pd-name-row$/).join(";")).not.toMatch(/clip:|position:\s*absolute/);
+  it("lets a long child name end in an ellipsis instead of widening the sidebar", () => {
+    expect(declared(/^\.pd-kid-text b$/).join(";")).toMatch(/overflow:\s*hidden[^]*text-overflow:\s*ellipsis/);
+    expect(declared(/^\.pd-kid-text$/).join(";")).toMatch(/min-width:\s*0/);
   });
-  it("does not let the header's actions shrink, so a long name wraps instead of scrolling the page sideways", () => {
-    expect(declared(/^\.pd-top-acts$/, null).join(";")).toMatch(/flex:\s*none/);
-    expect(declared(/^\.pd-top-name$/).join(";")).toMatch(/min-width:\s*0[^]*overflow-wrap:\s*anywhere/);
-  });
-  it("hides the phone header's desk and the empty header with classes, not :has()", () => {
-    expect(declared(/^\.pd-name-desk \.pd-top :is\(\.pd-desk-form, a\.pd-desk\)$/, phone).join(";")).toMatch(/display:\s*none/);
-    expect(frameCss.filter(r => /\.pd-desk|\.pd-top|\.pd-name/.test(r.selector) && r.selector.includes(":has(")).map(r => r.selector)).toEqual([]);
+  it("needs no :has() for the desk or the headers", () => {
+    expect(frameCss.filter(r => /\.pd-desk|\.pd-phone-head|\.pd-side|\.pd-switch/.test(r.selector) && r.selector.includes(":has(")).map(r => r.selector)).toEqual([]);
   });
   it("keeps the goal card's light yellow and the phone note's tint out of the white-card restyle", () => {
     const white = frameCss.find(r => r.selector.includes(".rpt-call") && /background:\s*#fff/.test(r.body));
     expect(white?.selector).toContain(":not(.acct-goal, .acct-phone)");
     expect(frameCss.filter(r => /(?<!:not\()\.acct-goal|\.acct-phone/.test(r.selector.replace(/:not\([^)]*\)/g, "")) && /background/.test(r.body))).toEqual([]);
   });
-  it("draws the desk button's outline in the darker grey", () => {
-    expect(declared(/^\.pd-desk$/).join(";")).toMatch(/border:\s*1\.5px solid #b8b3aa/);
+  it("draws the desk button as a quiet outlined button with the control border token", () => {
+    expect(declared(/^\.pd-desk$/).join(";")).toMatch(/border:\s*1px solid var\(--control-border\)/);
+  });
+  it("keeps every tap target in the phone bar and sheet at least 44px tall", () => {
+    expect(declared(/^\.pd-bar a, \.pd-bar button$/, phone).join(";")).toMatch(/min-height:\s*56px/);
+    expect(declared(/^\.pd-sheet \.pd-nav-item$/, phone).join(";")).toMatch(/min-height:\s*44px/);
   });
 });
 
-it("keeps the selected child and stage links when Feedback opens, with a parent link on desktop and phone", async () => {
+it("keeps the selected child and stage links when Feedback opens, with a feedback link on desktop and phone", async () => {
   await go("/account", "omar");
   const before = Array.from(host.querySelectorAll<HTMLAnchorElement>(".pd-bar a")).map(a => a.getAttribute("href"));
   await go("/account/feedback");
   expect(shownName()).toBe("omar");
-  expect(deskChild()).toBe("omar");
   expect(Array.from(host.querySelectorAll<HTMLAnchorElement>(".pd-bar a")).map(a => a.getAttribute("href"))).toEqual(before);
   expect(host.querySelector('.pd-side a[href^="/account/feedback?"][aria-current="page"]')).not.toBeNull();
-  expect(host.querySelector('.pd-top a[href^="/account/feedback?"][aria-current="page"]')).not.toBeNull();
+  expect(host.querySelector(".pd-bar button.is-current")).not.toBeNull();
+  expect(await deskChild()).toBe("omar");
+  expect(host.querySelector('.pd-sheet a[href^="/account/feedback?"][aria-current="page"]')).not.toBeNull();
 });
 
 it("keeps Workbooks, a book's page and the owned child in the address, switch links and cookie, with no Schedule tab (#1031)", async () => {
@@ -185,4 +216,12 @@ it("keeps Workbooks, a book's page and the owned child in the address, switch li
     expect(host.querySelector('.pd-side a[href^="/account/schedule"]')).toBeNull();
     expect(host.querySelector('.pd-switch-list a[href="/account?child=asha"]')).not.toBeNull();
   } finally { kids.forEach(k => { k.tabs = k.tabs.filter(t => t !== "workbooks"); }); }
+});
+
+it("names every Parent App class so no site-wide stylesheet already styles it", () => {
+  const classes = (file: string) => new Set(readFileSync(file, "utf8").replace(/\/\*[\s\S]*?\*\//g, "").match(/\.-?[a-z][\w-]*/gi)?.map(c => c.slice(1)) ?? []);
+  const site = new Set([...classes("src/ds/styles/base.css"), ...classes("src/ds/styles/warm.css"), ...classes("src/ds/styles/support.css")]);
+  for (const file of ["src/components/parent-shell.css", "src/components/parent-ui.css", "src/components/parent-home.css"]) {
+    expect([...classes(file)].filter(c => /^p[dh]-|^ph$/.test(c) && site.has(c)), file).toEqual([]);
+  }
 });

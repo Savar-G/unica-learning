@@ -67,11 +67,12 @@ it("adds nothing around the page for a family the switch does not open to", asyn
   expect(await render()).toBe("<div><p>the page</p></div>");
 });
 
-it("shows the child, with no dropdown for one child, and no desk before the first shipped workbook", async () => {
+it("shows the child with the grade in the switcher, with Add a child for one child, and no desk before the first shipped workbook", async () => {
   const out = await render();
   expect(out).toContain("Leah");
-  expect(out).not.toContain("Grade 3");
-  expect(out).not.toContain("<details");
+  expect(out).toContain("Grade 3");
+  expect(out).toContain('aria-label="Leah. Change child"');
+  expect(out).toContain("Add a child");
   expect(out).not.toContain("/api/desk/open");
   expect(out).toContain("<p>the page</p>");
 });
@@ -91,19 +92,20 @@ it("follows a page that belongs to one child, over the last child viewed", async
   expect(await render()).toContain('aria-label="Leah. Change child"');
 });
 
-it("opens the desk from the first shipped workbook, as a form to the desk route, and asks for a PIN first", async () => {
+it("leaves the desk to the Home top bar and the phone's More sheet, so the frame's markup holds no desk form of its own", async () => {
   state.dashboard = family({ children: [child({ currentWorkbook: { number: 2 } })] });
-  const open = await render();
-  expect(open).toContain('action="/api/desk/open"');
-  expect(open).toContain('name="child" value="c1"');
-  expect(open.match(/action="\/api\/desk\/open"/g)).toHaveLength(1);
+  expect(await render()).not.toContain("/api/desk/open");
   state.dashboard = family({ children: [child({ currentWorkbook: { number: 2 } })], pinSet: false });
-  const noPin = await render();
-  expect(noPin).not.toContain("/api/desk/open");
-  expect(noPin).toContain('href="/account/pin?desk=1"');
+  expect(await render()).not.toContain('href="/account/pin?desk=1"');
 });
 
-it("shows only tabs with a page, a top bar for Assessment and Account, and no bottom bar", async () => {
+it("shows the parent's name and email at the foot of the sidebar", async () => {
+  state.dashboard = family({ parent: { name: "Ana Lopez", email: "ana@example.com" } });
+  const out = await render();
+  expect(out).toContain('<span class="pd-parent-text"><b>Ana</b><span>ana@example.com</span></span>');
+});
+
+it("shows only tabs with a page, top links for Assessment, Plan and billing and Settings, and no bottom bar", async () => {
   const out = await render();
   expect(out).toContain('class="pd-top-links"');
   expect(out).not.toContain('class="pd-bar"');

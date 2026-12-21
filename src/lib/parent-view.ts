@@ -118,6 +118,7 @@ export interface ChildView extends StageView {
   id: string;
   firstName: string;
   schoolGrade: Grade;
+  region?: string;
   currentWorkbook: { number: number } | null;
   reportIds: string[];
   finishedTests: { reportId: string; finishedAt: number }[];
@@ -239,6 +240,8 @@ export interface OverviewView {
   weekLine: { lead: string; text: string } | null;
   highlights: string[];
   summaryMonth: string | null;
+  masteredThisWeek: number;
+  next: NextBook | null;
 }
 
 interface BookDays {
@@ -373,7 +376,24 @@ export async function readOverview(reader: ParentViewReader, childId: string, no
   });
 
   const summaryMonth = offeredSummaryMonth(firstDeliveryMonth(deliveries, corrections, child.id, zone), now, zone);
-  return { child, resultPreparing, resultLate: late, week: week?.circles ?? null, workbook, onTheWay, scanPrompt, skills, weekLine: story.line, highlights: story.highlights, summaryMonth };
+  const next = await homeNextBook(reader, child, newest, { today, ended: child.readOnly, deliveredOn: newest ? confirmedWorkbookDelivery(deliveries, corrections, child.id, newest.id, now) : null, zone });
+  return { child, resultPreparing, resultLate: late, week: week?.circles ?? null, workbook, onTheWay, scanPrompt, skills, weekLine: story.line, highlights: story.highlights, summaryMonth, masteredThisWeek: newlyMastered.length, next };
+}
+
+async function homeNextBook(
+  reader: ParentViewReader, child: ChildView, newest: ShippedWorkbook | undefined,
+  { today, ended, deliveredOn, zone }: { today: string; ended: boolean; deliveredOn: string | null; zone: FamilyZone },
+): Promise<NextBook | null> {
+  if (!newest) return null;
+  const shippedOn = newest.shippedAt === null ? null : localDay(newest.shippedAt, zone);
+  if (shippedOn === null && !ended) return { kind: "none" };
+  try {
+    const pausedWeeks = reader.pauseWeeks ? await reader.pauseWeeks(child.id, newest.number + 1) : 0;
+    return nextBook({ shippedOn, deliveredOn: deliveredOn === null ? null : localDay(deliveredOn, zone), today, ended, pausedWeeks });
+  } catch (e) {
+    console.error("[parent-view] next workbook read failed", e instanceof Error ? e.message : "failed");
+    return null;
+  }
 }
 
 function homeSkills(

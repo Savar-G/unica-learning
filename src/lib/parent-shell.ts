@@ -1,3 +1,4 @@
+import { gradeLabel } from "@/lib/assessment/grades";
 import type { ChildTab } from "@/lib/child-stage";
 import type { ChildView } from "@/lib/parent-view";
 
@@ -30,40 +31,68 @@ export const workbookPath = (childId: string, bookId: string, day: number | null
 
 export const progressPath = (childId: string) => `/account/progress/${encodeURIComponent(childId)}`;
 
-const LABELS: Record<ChildTab, string> = {
-  overview: "Overview",
-  progress: "Progress",
+export const PLAN_PATH = "/account/plan";
+
+export type NavTab = Exclude<ChildTab, "account"> | "plan" | "settings";
+
+const LABELS: Record<NavTab, string> = {
+  overview: "Home",
   workbooks: "Workbooks",
   scan_pages: "Scan pages",
-  maya: "Maya",
+  progress: "Progress",
+  maya: "Maya notes",
   assessment: "Assessment",
-  account: "Account",
+  plan: "Plan and billing",
+  settings: "Settings",
 };
+
+const NAV_ORDER: readonly NavTab[] = ["overview", "workbooks", "scan_pages", "progress", "maya", "assessment", "plan", "settings"];
 
 type ShellChild = Pick<ChildView, "id" | "tabs" | "reportIds" | "opensOn">;
 
-const TAB_PAGE: Record<ChildTab, (child: ShellChild) => string | null> = {
+const TAB_PAGE: Record<NavTab, (child: ShellChild) => string | null> = {
   overview: (c) => homePath(c.id),
   progress: (c) => progressPath(c.id),
   workbooks: (c) => workbooksPath(c.id),
   scan_pages: () => "/account/scan",
   maya: (c) => `/account/notes/${c.id}`,
   assessment: (c) => (c.reportIds[0] && c.opensOn !== "continue_or_wait" ? `/account/report/${c.reportIds[0]}` : homePath(c.id)),
-  account: () => ACCOUNT_PATH,
+  plan: () => PLAN_PATH,
+  settings: () => ACCOUNT_PATH,
 };
 
 export interface TabLink {
-  tab: ChildTab;
+  tab: NavTab;
   label: string;
   href: string;
 }
 
+const navTabs = (tabs: readonly ChildTab[]): Set<NavTab> =>
+  new Set(tabs.flatMap((tab): NavTab[] => (tab === "account" ? ["plan", "settings"] : [tab])));
+
 export function tabLinks(child: ShellChild | null): TabLink[] {
   const shown: ShellChild = child ?? { id: "", tabs: ["account"], reportIds: [], opensOn: "start_test" };
-  return shown.tabs.flatMap((tab) => {
-    const href = TAB_PAGE[tab](shown);
+  const has = navTabs(shown.tabs);
+  return NAV_ORDER.flatMap((tab) => {
+    const href = has.has(tab) ? TAB_PAGE[tab](shown) : null;
     return href ? [{ tab, label: LABELS[tab], href }] : [];
   });
+}
+
+export interface NavGroups {
+  home: TabLink | null;
+  learning: TabLink[];
+  family: TabLink[];
+}
+
+const FAMILY_TABS: readonly NavTab[] = ["plan", "settings"];
+
+export function navGroups(links: readonly TabLink[]): NavGroups {
+  return {
+    home: links.find((l) => l.tab === "overview") ?? null,
+    learning: links.filter((l) => l.tab !== "overview" && !FAMILY_TABS.includes(l.tab)),
+    family: links.filter((l) => FAMILY_TABS.includes(l.tab)),
+  };
 }
 
 export function addressChild(pathname: string, queryChild: string | null, children: readonly Pick<ChildView, "id" | "reportIds">[]): string | null {
@@ -82,17 +111,18 @@ export function pickChild<T extends { id: string }>(children: readonly T[], from
 export const overviewDesk = (pathname: string, child: Pick<ChildView, "opensOn"> | null): boolean =>
   pathname === "/account" && !!child && child.opensOn !== "start_test" && child.opensOn !== "continue_or_wait";
 
-export function activeTab(pathname: string, links: readonly TabLink[]): ChildTab | null {
-  const has = (tab: ChildTab) => links.some((l) => l.tab === tab);
+export function activeTab(pathname: string, links: readonly TabLink[]): NavTab | null {
+  const has = (tab: NavTab) => links.some((l) => l.tab === tab);
   const section = pathname.split("/")[2];
   const home = has("overview") ? "overview" : "assessment";
-  const tab: ChildTab | null = !section || section === "learning" ? home
+  const tab: NavTab | null = !section || section === "learning" ? home
     : section === "report" ? "assessment"
     : section === "notes" ? "maya"
     : section === "workbooks" ? "workbooks"
     : section === "progress" ? "progress"
     : section === "scan" ? "scan_pages"
-    : section === "settings" || section === "plan" || section === "pin" || section === "password" ? "account"
+    : section === "plan" ? "plan"
+    : section === "settings" || section === "pin" || section === "password" || section === "referrals" ? "settings"
     : null;
   return tab && has(tab) ? tab : null;
 }
@@ -101,14 +131,18 @@ export const childSwitchPath = (child: string) => homePath(child);
 
 export type PhoneNav = { kind: "top"; links: TabLink[] } | { kind: "bar"; bar: TabLink[]; more: TabLink[] };
 
-const BAR_TABS: readonly ChildTab[] = ["overview", "progress", "scan_pages", "workbooks"];
+const BAR_TABS: readonly NavTab[] = ["overview", "workbooks", "scan_pages", "progress"];
 
 export function phoneNav(links: readonly TabLink[]): PhoneNav {
-  if (links.every((l) => l.tab === "assessment" || l.tab === "account")) return { kind: "top", links: [...links] };
-  if (links.length <= 5) return { kind: "bar", bar: [...links], more: [] };
+  if (!links.some((l) => BAR_TABS.includes(l.tab))) return { kind: "top", links: [...links] };
   return {
     kind: "bar",
-    bar: BAR_TABS.flatMap((tab) => links.filter((l) => l.tab === tab)),
+    bar: links.filter((l) => BAR_TABS.includes(l.tab)),
     more: links.filter((l) => !BAR_TABS.includes(l.tab)),
   };
 }
+
+export const phoneLabel = (link: TabLink): string => (link.tab === "scan_pages" ? "Scan" : link.label);
+
+export const childDetail = (child: Pick<ChildView, "schoolGrade" | "region">): string =>
+  child.region ? `${gradeLabel(child.schoolGrade)} · ${child.region}` : gradeLabel(child.schoolGrade);

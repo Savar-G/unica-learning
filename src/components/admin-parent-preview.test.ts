@@ -19,16 +19,15 @@ it.each(PARENT_PREVIEW_VIEWS.filter(view => view.id === "overview" || view.id ==
     for (const child of ["first", "second"]) {
       const output = dom(renderParentPreview(previewSelection({ view, scenario, family: "two", child, size }), styles));
       expect(output.body.textContent).not.toMatch(/of 30 minutes|minutes left|minutes start again|weekly minutes|Try Maya|Start (?:a )?call/i);
-      const home = output.querySelector(".po")?.cloneNode(true) as Element | undefined;
-      const story = [...(home?.querySelectorAll(".po-line, .po-hl") ?? [])];
+      const home = output.querySelector(".pd-page.ph-home")?.cloneNode(true) as Element | undefined;
+      const story = [...(home?.querySelectorAll(".ph-line, .ph-hl") ?? [])];
       story.forEach((part) => part.remove());
-      expect(home?.textContent ?? "").not.toMatch(/minutes|messages|this week/i);
+      expect(home?.textContent ?? "").not.toMatch(/minutes|messages/i);
       expect(story.map((part) => part.textContent).join(" ")).not.toMatch(/minutes|messages/i);
       const name = child === "first" ? "Leah" : "Kai";
       if (view === "overview" && scenario === "active") {
-        expect(output.querySelector("#po-maya")).toBeNull();
-        expect(output.querySelector(".po")?.textContent).not.toContain("Notes from Maya");
-        expect(output.querySelector(".po")?.textContent).toContain("Since");
+        expect(output.querySelector(".ph-home")?.textContent).not.toContain("Notes from Maya");
+        expect(output.querySelector(".ph-home")?.textContent).toMatch(/since/i);
       }
       if (view === "maya" && scenario === "notes") {
         expect(output.body.textContent).toContain("Read the call");
@@ -52,13 +51,13 @@ it.each(PARENT_PREVIEW_VIEWS.find(view => view.id === "overview")!.scenarios.map
   ("keeps the Home's sentences true to the circles and skill counts of its own scenario (#990): %s", scenario => {
     for (const child of ["first", "second"]) {
       const out = dom(renderParentPreview(previewSelection({ view: "overview", scenario, family: "two", child, size: "desktop" }), styles));
-      const line = out.querySelector(".po-line")?.textContent ?? "";
-      const hl = [...out.querySelectorAll(".po-hl p")].map(p => p.textContent ?? "");
+      const line = out.querySelector(".ph-line")?.textContent ?? "";
+      const hl = [...out.querySelectorAll(".ph-hl .pd-row-title")].map(p => p.textContent ?? "");
       const all = [line, ...hl].join(" ");
-      const days = [...out.querySelectorAll(".po-day")].map(li => /is-(\w+)/.exec(li.className)![1]);
+      const days = [...out.querySelectorAll(".ph-day")].map(li => /is-(\w+)/.exec(li.className)![1]);
       const isDone = (state: string) => state === "done" || state === "today_done";
       const todayAt = days.findIndex(state => state.startsWith("today"));
-      const counts = Object.fromEntries([...out.querySelectorAll(".po-count")].map(b => [b.querySelector("span")!.textContent!, Number(b.querySelector("b")!.textContent)]));
+      const counts = Object.fromEntries([...out.querySelectorAll(".pd-stat-full")].map(t => [t.querySelector(".pd-stat-label")!.textContent!, Number(t.querySelector(".pd-stat-n")!.textContent)]));
       const ended = sampleChildren(previewSelection({ view: "overview", scenario, family: "two", child })).at(child === "first" ? 0 : 1)!.stage === "ended";
 
       const doneSaid = /(\d+) days? done/.exec(line);
@@ -76,28 +75,30 @@ it.each(PARENT_PREVIEW_VIEWS.find(view => view.id === "overview")!.scenarios.map
       if (/one to watch/.test(all)) expect(counts["Needs help"]).toBeGreaterThan(0);
       const fromLine = /(\d+) new skills? mastered/.exec(line), fromHl = /mastered (\d+) skills|mastered (?!1 new)[^.]+ this week/.exec(hl.join(" "));
       const said = fromLine ? Number(fromLine[1]) : fromHl ? (fromHl[1] ? Number(fromHl[1]) : 1) : 0;
-      expect(said).toBeLessThanOrEqual(counts["Mastered"] ?? 0);
+      expect(said).toBeLessThanOrEqual(counts["Skills mastered"] ?? 0);
       if (fromLine && fromHl) expect(Number(fromLine[1])).toBe(fromHl[1] ? Number(fromHl[1]) : 1);
-      const thisWeek = [...out.querySelectorAll(".po-skill small")].filter(row => /Mastered (today|Monday|Tuesday|Wednesday|Thursday|Friday)/.test(row.textContent ?? "")).length;
-      if ([...out.querySelectorAll(".pa-sh h2")].some(h => h.textContent === "Mastered")) expect(thisWeek).toBe(said);
+      const newSince = /(\d+) new since Monday/.exec(out.querySelector(".pd-tiles")?.textContent ?? "");
+      expect(said).toBeLessThanOrEqual(newSince ? Number(newSince[1]) : 0);
+      if (newSince) expect(Number(newSince[1])).toBeLessThanOrEqual(counts["Skills mastered"]);
       if (scenario === "nothing_to_say") { expect(line).toBe(""); expect(hl).toEqual([]); }
     }
   });
 
 it("shows the sentence under each skill, written by the real module from facts of its own scenario (#989)", () => {
-  const rows = (scenario: string, child = "first") => [...dom(renderParentPreview(previewSelection({ view: "overview", scenario, family: "two", child, size: "desktop" }), styles)).querySelectorAll(".po-skill")]
-    .map(row => [row.querySelector("b")?.textContent, row.querySelector("small")?.textContent ?? null]);
+  const rows = (scenario: string, child = "first") => [...dom(renderParentPreview(previewSelection({ view: "overview", scenario, family: "two", child, size: "desktop" }), styles)).querySelectorAll('[aria-labelledby="ph-help-h"] .pd-row')]
+    .map(row => [row.querySelector(".pd-row-title")?.textContent, row.querySelector(".pd-row-meta")?.textContent ?? null]);
   expect(rows("active")).toEqual([
     ["Value of each digit in big numbers", "Mixes up which place each digit is in, such as tens and hundreds."],
     ["Subtracting across a zero", "Subtracts the wrong way across a zero."],
+    ["Rounding to the nearest hundred", "Learning. Getting steadier: right the last 3 times"],
   ]);
   for (const scenario of ["book_2_mailed", "book_over"]) {
-    for (const [, sentence] of rows(scenario)) expect(sentence).toMatch(/\. Back in the next workbook\.$/);
+    for (const [, sentence] of rows(scenario).filter(([, s]) => !s?.startsWith("Learning."))) expect(sentence).toMatch(/\. Back in the next workbook\.$/);
   }
   for (const scenario of ["active", "today_done", "behind", "ended"]) for (const [, sentence] of rows(scenario)) expect(sentence).not.toContain("next workbook");
   expect(rows("nothing_to_say")).toEqual([
-    ["Rounding to the nearest hundred", "Getting steadier: right the last 3 times"],
-    ["Number patterns", "Started Tuesday"],
+    ["Rounding to the nearest hundred", "Learning. Getting steadier: right the last 3 times"],
+    ["Number patterns", "Learning. Started Tuesday"],
   ]);
   for (const scenario of ["active", "nothing_to_say", "book_2_mailed"]) expect(rows(scenario).map(([, s]) => s).join(" ")).not.toMatch(/%|percent|of the last/);
 });
@@ -201,21 +202,35 @@ it("renders the actual confirmation, late mailing, paid restart, decline and sca
   }
 });
 
-it("shows the Overview's first line as the child's name once, with the desk beside it and no eyebrow (#1024)", () => {
+it("titles Home in the top bar with the desk beside it, greets the parent, and keeps the child in the switcher (frame 01)", () => {
   const output = dom(rendered("overview", "active", "one", "phone"));
   const headings = [...output.querySelectorAll("h1")];
-  expect(headings.map(h => h.textContent)).toEqual(["Leah"]);
-  expect(headings[0].closest(".pd-name-row")?.querySelector('.pd-desk-form button')?.textContent).toContain("Open the desk");
-  expect(output.querySelector(".support-page > .eyebrow")).toBeNull();
-  expect(output.querySelector(".po-book .eyebrow")?.textContent).toBe("Workbook 3");
-  expect(output.querySelector(".pd-top .pd-kid b")?.textContent).toBe("Leah");
+  expect(headings.map(h => h.textContent)).toEqual(["Home"]);
+  expect(headings[0].closest(".pd-topbar")?.querySelector(".pd-desk-form button")?.textContent).toBe("Open Leah's desk");
+  expect(output.querySelector(".ph-hi")?.textContent).toMatch(/^Good (morning|afternoon|evening), Ana\.$/);
+  expect(output.querySelector(".pd-side .pd-kid b")?.textContent).toBe("Leah");
+  expect(output.querySelector(".pd-side .pd-kid-text span")?.textContent).toBe("Grade 3 · BC");
+  expect(output.querySelector(".pd-parent-text")?.textContent).toBe("Anaana@example.com");
 });
 
 it("shows completed workbook days and the sample's printed title on Home", () => {
   const output = dom(rendered("overview", "active", "one", "phone"));
-  expect(output.querySelector(".po-book h2")?.textContent).toBe("3 of 10 days done");
-  expect(output.querySelector(".po-today")?.textContent).toContain("Subtracting across a zero");
-  expect(output.querySelector(".po-ring")).toBeNull();
+  expect(output.querySelector(".pd-tiles")?.textContent).toContain("Workbook 3: 3 of 10 days done");
+  expect(output.querySelector(".ph-today")?.textContent).toContain("subtracting across a zero");
+});
+
+it("keeps the tone and lead marks the soft tags, tiles and rows are styled by", () => {
+  const output = dom(rendered("overview", "active", "one", "desktop"));
+  expect(output.querySelector('.pd-stat[data-tone="good"]')).not.toBeNull();
+  expect(output.querySelector('.pd-row[data-lead="dot-attention"]')).not.toBeNull();
+  expect(output.querySelector('.pd-tag[data-tone="attention"]')?.textContent).toBe("Today");
+  expect(output.querySelector('.pd-kid-av[data-tone="sun"]')).not.toBeNull();
+});
+
+it("adds a child from Home when the family has none", () => {
+  const output = dom(rendered("overview", "active", "none"));
+  expect(output.querySelector("h2")?.textContent).toBe("Add your first child");
+  expect(output.querySelector(".pd-kid")).toBeNull();
 });
 
 it("keeps the eyebrow, without a square, on the other pages (#1024)", () => {
@@ -231,7 +246,7 @@ it("preserves empty families, child selection, long names and URL round trips wi
     const children = sampleChildren(selection);
     const output = dom(renderParentPreview(selection, styles));
     expect(output.querySelectorAll(".acd-child")).toHaveLength(children.length);
-    if (family === "two") expect(output.querySelector(".pd-kid b")?.textContent).toBe("Kai");
+    if (family === "two") expect(output.querySelector(".pd-side .pd-kid b")?.textContent).toBe("Kai");
     if (family === "long") expect(output.body.textContent).toContain("Alexandria Rose Montgomery");
     if (family === "none") expect(output.body.textContent).toContain("Add another child");
     expect(output.querySelector('a[href^="/account"], a[href^="/api"]')).toBeNull();
@@ -252,7 +267,7 @@ it.each(["pause_review", "restart_review", "cancel_review"].flatMap(scenario => 
 it.each(PARENT_PREVIEW_VIEWS.find(view => view.id === "scan")!.scenarios.flatMap(scenario => ["first", "second"].map(child => ({ scenario: scenario.id, child }))))("selects the same child in the shell and Scan view for $scenario / $child", ({ scenario, child }) => {
   const output = dom(renderParentPreview(previewSelection({ view: "scan", scenario, family: "two", child }), styles));
   const name = child === "second" ? "Kai" : "Leah";
-  expect(output.querySelector(".pd-kid b")?.textContent).toBe(name);
+  expect(output.querySelector(".pd-side .pd-kid b")?.textContent).toBe(name);
   expect(output.querySelector(".scan-child option[selected]")?.textContent).toBe(name);
   expect(output.querySelectorAll(".scan-child option")).toHaveLength(2);
 });
@@ -300,7 +315,7 @@ it("renders Feedback and its frame entry for every parent stage and a family wit
     const output = dom(rendered("feedback", `stage_${stage}`));
     expect(output.querySelector("h1")?.textContent).toBe("Feedback");
     expect(output.querySelectorAll("select,textarea")).toHaveLength(2);
-    expect(output.querySelector(".pd-top-feedback")?.textContent).toBe("Feedback");
+    expect(output.querySelector('.pd-side-foot [aria-current="page"]')?.textContent).toBe("Give feedback");
   }
   const empty = dom(rendered("feedback", "form", "none"));
   expect(empty.querySelector("h1")?.textContent).toBe("Feedback");

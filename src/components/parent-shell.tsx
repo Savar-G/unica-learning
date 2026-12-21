@@ -2,32 +2,18 @@
 
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode, type Ref } from "react";
 import { SaveTimeZone } from "@/components/account";
-import { DeskButton } from "@/components/parent-desk-button";
-import { gradeLabel } from "@/lib/assessment/grades";
-import type { ChildTab } from "@/lib/child-stage";
+import { ParentIcon } from "@/components/parent-icons";
 import type { ChildView } from "@/lib/parent-view";
-import { activeTab, addressChild, childSwitchPath, lastChildCookie, overviewDesk, phoneNav, pickChild, tabLinks, type TabLink } from "@/lib/parent-shell";
+import { ACCOUNT_PATH, activeTab, addressChild, childDetail, childSwitchPath, lastChildCookie, navGroups, phoneLabel, phoneNav, pickChild, tabLinks, type NavTab, type TabLink } from "@/lib/parent-shell";
 import { feedbackLink } from "@/lib/feedback";
 import { BRAND } from "@/lib/site";
 import "@/ds/styles/parent-type.css";
 import "./parent-shell.css";
 
-const ICONS: Record<ChildTab | "more", ReactNode> = {
-  overview: <><rect x="3.5" y="3.5" width="7" height="7" rx="1.5" /><rect x="13.5" y="3.5" width="7" height="7" rx="1.5" /><rect x="3.5" y="13.5" width="7" height="7" rx="1.5" /><rect x="13.5" y="13.5" width="7" height="7" rx="1.5" /></>,
-  progress: <><path d="M3.5 19.5h17" /><path d="M5 15.5l4.5-4.5 3.5 3 6-6.5" /><path d="M15 7.5h4v4" /></>,
-  scan_pages: <><path d="M4 8.5A2.5 2.5 0 0 1 6.5 6h1.8l1.4-2h4.6l1.4 2h1.8A2.5 2.5 0 0 1 20 8.5v8A2.5 2.5 0 0 1 17.5 19h-11A2.5 2.5 0 0 1 4 16.5z" /><circle cx="12" cy="12.5" r="3.5" /></>,
-  workbooks: <><path d="M4 5.5C6.5 4.5 9.5 4.5 12 6c2.5-1.5 5.5-1.5 8-.5v13c-2.5-1-5.5-1-8 .5-2.5-1.5-5.5-1.5-8-.5z" /><path d="M12 6v13" /></>,
-  maya: <path d="M5 5.5h14a1.5 1.5 0 0 1 1.5 1.5v8a1.5 1.5 0 0 1-1.5 1.5h-7l-4.5 3.5v-3.5H5A1.5 1.5 0 0 1 3.5 15V7A1.5 1.5 0 0 1 5 5.5z" />,
-  assessment: <><rect x="5" y="4.5" width="14" height="16" rx="2" /><path d="M9 4.5V3.5h6v1" /><path d="M8.5 12.5l2.2 2.2 4.8-4.8" /></>,
-  account: <><circle cx="12" cy="8.5" r="3.8" /><path d="M4.5 20c1.2-3.6 4-5.5 7.5-5.5s6.3 1.9 7.5 5.5" /></>,
-  more: <><circle cx="5.5" cy="12" r="1" /><circle cx="12" cy="12" r="1" /><circle cx="18.5" cy="12" r="1" /></>,
-};
-
-const Icon = ({ name }: { name: ChildTab | "more" }) => (
-  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">{ICONS[name]}</svg>
-);
+export const HELP_PATH = "/contact";
+const AVATAR_TONES = ["sun", "sky", "leaf"] as const;
 
 function rememberChild(childId: string) {
   document.cookie = lastChildCookie(childId, window.location.protocol === "https:");
@@ -35,15 +21,21 @@ function rememberChild(childId: string) {
 
 const Wordmark = () => <Link className="logo" href="/" aria-label={`${BRAND} home`}>{BRAND}<b /></Link>;
 
+export interface ShellParent {
+  name: string;
+  email: string;
+}
+
 interface ShellProps {
   kids: ChildView[];
   remembered: string | null;
   pinSet: boolean | null;
   timeZoneSaved: boolean;
+  parent?: ShellParent | null;
   children: ReactNode;
 }
 
-export function ParentShell({ kids, remembered, pinSet, timeZoneSaved, children }: ShellProps) {
+export function ParentShell({ kids, remembered, pinSet, timeZoneSaved, parent = null, children }: ShellProps) {
   const pathname = usePathname();
   const queryChild = useSearchParams().get("child");
   const [selected, setSelected] = useState(remembered);
@@ -51,75 +43,126 @@ export function ParentShell({ kids, remembered, pinSet, timeZoneSaved, children 
   if (child && child.id !== selected) setSelected(child.id);
   const links = tabLinks(child);
   const current = activeTab(pathname, links);
+  const groups = navGroups(links);
   const nav = phoneNav(links);
   const childId = child?.id;
+  const feedback = feedbackLink(pathname);
+  const onFeedback = pathname === "/account/feedback";
 
   useEffect(() => {
     if (childId) rememberChild(childId);
   }, [childId]);
 
   return (
-    <div className={`look-root pd-shell${nav.kind === "bar" ? " pd-has-bar" : ""}${overviewDesk(pathname, child) ? " pd-name-desk" : ""}`} data-look="warm">
+    <div className={`look-root pd-shell${nav.kind === "bar" ? " pd-has-bar" : ""}`} data-look="warm">
       {!timeZoneSaved && <SaveTimeZone />}
       <aside className="pd-side">
-        <Wordmark />
+        <div className="pd-side-logo"><Wordmark /></div>
+        {child && <ChildSwitcher child={child} kids={kids} variant="side" pathname={pathname} />}
         <nav className="pd-nav" aria-label="Your account">
-          <TabList links={links} current={current} />
-          <Link href={feedbackLink(pathname)} aria-current={pathname === "/account/feedback" ? "page" : undefined}>Feedback</Link>
+          {groups.home && <NavItem link={groups.home} current={current} />}
+          {groups.learning.length > 0 && <p className="pd-nav-head">{child ? `${child.firstName}'s learning` : "Learning"}</p>}
+          {groups.learning.map((l) => <NavItem key={l.tab} link={l} current={current} />)}
+          <p className="pd-nav-head">Your family</p>
+          {groups.family.map((l) => <NavItem key={l.tab} link={l} current={current} />)}
         </nav>
+        <div className="pd-side-foot">
+          <Link className="pd-nav-item" href={HELP_PATH}><ParentIcon name="help" /><span>Help</span></Link>
+          <Link className="pd-nav-item" href={feedback} aria-current={onFeedback ? "page" : undefined}><ParentIcon name="feedback" /><span>Give feedback</span></Link>
+          {parent && <ParentRow parent={parent} />}
+        </div>
       </aside>
       <div className="pd-main">
-        <header className={child ? "pd-top" : "pd-top pd-top-empty"}>
-          <div className="pd-top-row">
-            <Wordmark />
-            {child && <p className="pd-top-name" aria-hidden="true">{child.firstName}</p>}
-            <div className="pd-top-acts">
-              <Link className="pd-top-feedback" href={feedbackLink(pathname)} aria-current={pathname === "/account/feedback" ? "page" : undefined}>Feedback</Link>
-              {child && <DeskButton child={child} pinSet={pinSet} />}
-              {child && <ChildPill child={child} kids={kids} />}
-            </div>
-          </div>
-          {nav.kind === "top" && (
-            <nav className="pd-top-links" aria-label="Your account">
-              {nav.links.map((l) => <Link key={l.tab} href={l.href} aria-current={l.tab === current ? "page" : undefined}>{l.label}</Link>)}
-            </nav>
-          )}
+        <header className={child ? "pd-phone-head" : "pd-phone-head pd-phone-head-empty"}>
+          <Wordmark />
+          {child && <ChildSwitcher child={child} kids={kids} variant="phone" pathname={pathname} />}
         </header>
+        {nav.kind === "top" && (
+          <nav className="pd-top-links" aria-label="Your account">
+            {nav.links.map((l) => <Link key={l.tab} href={l.href} aria-current={l.tab === current ? "page" : undefined}>{l.label}</Link>)}
+            <Link href={feedback} aria-current={onFeedback ? "page" : undefined}>Give feedback</Link>
+          </nav>
+        )}
         {children}
       </div>
-      {nav.kind === "bar" && <BottomBar bar={nav.bar} more={nav.more} current={current} />}
+      {nav.kind === "bar" && <BottomBar bar={nav.bar} more={nav.more} current={current} child={child} pinSet={pinSet} parent={parent} feedback={feedback} onFeedback={onFeedback} />}
     </div>
   );
 }
 
-function ChildPill({ child, kids }: { child: ChildView; kids: ChildView[] }) {
-  const name = (
-    <>
-      <span className="pd-kid-av" aria-hidden="true">{child.firstName.slice(0, 1).toUpperCase()}</span>
-      <b>{child.firstName}</b>
-    </>
-  );
-  if (kids.length < 2) return <div className="pd-kid">{name}</div>;
+function NavItem({ link, current, label, onClick, linkRef }: { link: TabLink; current: NavTab | null; label?: string; onClick?: () => void; linkRef?: Ref<HTMLAnchorElement> }) {
   return (
-    <details key={child.id} className="pd-switch">
+    <Link ref={linkRef} className="pd-nav-item" href={link.href} aria-current={link.tab === current ? "page" : undefined} onClick={onClick}>
+      <ParentIcon name={link.tab} /><span>{label ?? link.label}</span>
+    </Link>
+  );
+}
+
+function ParentRow({ parent }: { parent: ShellParent }) {
+  return (
+    <div className="pd-parent">
+      <span className="pd-parent-av" aria-hidden="true">{parent.name.trim().slice(0, 1).toUpperCase()}</span>
+      <span className="pd-parent-text"><b>{parent.name.split(" ")[0]}</b><span>{parent.email}</span></span>
+    </div>
+  );
+}
+
+const toneOf = (kids: readonly ChildView[], id: string) => AVATAR_TONES[Math.max(0, kids.findIndex((k) => k.id === id)) % AVATAR_TONES.length];
+
+function Avatar({ kids, child }: { kids: readonly ChildView[]; child: ChildView }) {
+  return <span className="pd-kid-av" data-tone={toneOf(kids, child.id)} aria-hidden="true">{child.firstName.slice(0, 1).toUpperCase()}</span>;
+}
+
+function ChildSwitcher({ child, kids, variant, pathname }: { child: ChildView; kids: ChildView[]; variant: "side" | "phone"; pathname: string }) {
+  return (
+    <details key={`${child.id}${pathname}`} className={`pd-switch pd-switch-${variant}`}>
       <summary className="pd-kid" aria-label={`${child.firstName}. Change child`}>
-        {name}
-        <svg className="pd-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M7 10l5 5 5-5" /></svg>
+        <Avatar kids={kids} child={child} />
+        <span className="pd-kid-text"><b>{child.firstName}</b>{variant === "side" && <span>{childDetail(child)}</span>}</span>
+        <ParentIcon name="updown" size={16} className="pd-kid-chev" />
       </summary>
-      <ul className="pd-switch-list">
-        {kids.map((k) => (
-          <li key={k.id}><Link href={childSwitchPath(k.id)} aria-current={k.id === child.id ? "true" : undefined}>{k.firstName}<span>{gradeLabel(k.schoolGrade)}</span></Link></li>
-        ))}
-      </ul>
+      <div className="pd-switch-pop">
+        <p className="pd-switch-head">Your children</p>
+        <ul className="pd-switch-list">
+          {kids.map((k) => (
+            <li key={k.id}>
+              <Link href={childSwitchPath(k.id)} aria-current={k.id === child.id ? "true" : undefined}>
+                <Avatar kids={kids} child={k} />
+                <span className="pd-kid-text"><b>{k.firstName}</b><span>{childDetail(k)}</span></span>
+                {k.id === child.id && <ParentIcon name="check" size={18} className="pd-switch-check" />}
+              </Link>
+            </li>
+          ))}
+        </ul>
+        <Link className="pd-switch-add" href={ACCOUNT_PATH}><span className="pd-switch-plus" aria-hidden="true"><ParentIcon name="plus" size={16} /></span>Add a child</Link>
+      </div>
     </details>
   );
 }
 
-function TabList({ links, current }: { links: TabLink[]; current: ChildTab | null }) {
-  return links.map((l) => <Link key={l.tab} href={l.href} aria-current={l.tab === current ? "page" : undefined}><Icon name={l.tab} /><span>{l.label}</span></Link>);
+function SheetDesk({ child, pinSet, onDone }: { child: ChildView | null; pinSet: boolean | null; onDone: () => void }) {
+  if (!child?.currentWorkbook) return null;
+  if (pinSet === false) return <Link className="pd-nav-item" href="/account/pin?desk=1" onClick={onDone}><ParentIcon name="desk" /><span>Set your PIN</span></Link>;
+  return (
+    <form className="pd-sheet-form" method="post" action="/api/desk/open">
+      <input type="hidden" name="child" value={child.id} />
+      <button type="submit" className="pd-nav-item"><ParentIcon name="desk" /><span>Open {child.firstName}&apos;s desk</span></button>
+    </form>
+  );
 }
 
-function BottomBar({ bar, more, current }: { bar: TabLink[]; more: TabLink[]; current: ChildTab | null }) {
+interface BarProps {
+  bar: TabLink[];
+  more: TabLink[];
+  current: NavTab | null;
+  child: ChildView | null;
+  pinSet: boolean | null;
+  parent: ShellParent | null;
+  feedback: string;
+  onFeedback: boolean;
+}
+
+function BottomBar({ bar, more, current, child, pinSet, parent, feedback, onFeedback }: BarProps) {
   const [open, setOpen] = useState(false);
   const moreButton = useRef<HTMLButtonElement>(null);
   const firstLink = useRef<HTMLAnchorElement>(null);
@@ -137,26 +180,33 @@ function BottomBar({ bar, more, current }: { bar: TabLink[]; more: TabLink[]; cu
     document.addEventListener("keydown", onKey);
     return () => { document.removeEventListener("keydown", onKey); button?.focus(); };
   }, [open]);
-  const moreCurrent = more.some((l) => l.tab === current);
+  const close = () => setOpen(false);
+  const moreCurrent = onFeedback || more.some((l) => l.tab === current);
+  const { learning, family } = navGroups(more);
   return (
     <>
       <nav className="pd-bar" aria-label="Your account">
-        <TabList links={bar} current={current} />
-        {more.length > 0 && (
-          <button ref={moreButton} type="button" className={moreCurrent ? "is-current" : undefined} aria-expanded={open} aria-haspopup="dialog" onClick={() => setOpen((o) => !o)}>
-            <Icon name="more" /><span>More</span>
-          </button>
-        )}
+        {bar.map((l) => (
+          <Link key={l.tab} href={l.href} aria-current={l.tab === current ? "page" : undefined}><ParentIcon name={l.tab} /><span>{phoneLabel(l)}</span></Link>
+        ))}
+        <button ref={moreButton} type="button" className={moreCurrent ? "is-current" : undefined} aria-expanded={open} aria-haspopup="dialog" onClick={() => setOpen((o) => !o)}>
+          <ParentIcon name="more" /><span>More</span>
+        </button>
       </nav>
       {open && (
         <>
-          <div className="pd-scrim" onClick={() => setOpen(false)} />
+          <div className="pd-scrim" onClick={close} />
           <div className="pd-sheet" role="dialog" aria-label="More">
-            <ul>
-              {more.map((l, i) => (
-                <li key={l.tab}><Link ref={i === 0 ? firstLink : undefined} href={l.href} aria-current={l.tab === current ? "page" : undefined} onClick={() => setOpen(false)}><Icon name={l.tab} /><span>{l.label}</span></Link></li>
-              ))}
-            </ul>
+            <span className="pd-sheet-grab" aria-hidden="true" />
+            <p className="pd-sheet-head">More</p>
+            {learning.map((l, i) => <NavItem key={l.tab} link={l} current={current} onClick={close} linkRef={i === 0 ? firstLink : undefined} />)}
+            {learning.length > 0 && <hr />}
+            {family.map((l, i) => <NavItem key={l.tab} link={l} current={current} onClick={close} linkRef={learning.length === 0 && i === 0 ? firstLink : undefined} />)}
+            <hr />
+            <Link className="pd-nav-item" href={HELP_PATH} onClick={close}><ParentIcon name="help" /><span>Help</span></Link>
+            <Link className="pd-nav-item" href={feedback} aria-current={onFeedback ? "page" : undefined} onClick={close}><ParentIcon name="feedback" /><span>Give feedback</span></Link>
+            <SheetDesk child={child} pinSet={pinSet} onDone={close} />
+            {parent && <><hr /><ParentRow parent={parent} /></>}
           </div>
         </>
       )}

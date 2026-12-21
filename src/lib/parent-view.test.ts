@@ -118,7 +118,7 @@ describe("what a parent reads", () => {
   });
   it("gives the exact fields of a child, and nothing for a panel with no data", async () => {
     expect(await readChild(parent(), "child-1", NOW)).toEqual({
-      id: "child-1", firstName: "Leah", schoolGrade: 3, reportIds: [], finishedTests: [], stage: "no_test", opensOn: "start_test", tabs: ["assessment", "account"], readOnly: false, currentWorkbook: null,
+      id: "child-1", firstName: "Leah", schoolGrade: 3, region: "BC", reportIds: [], finishedTests: [], stage: "no_test", opensOn: "start_test", tabs: ["assessment", "account"], readOnly: false, currentWorkbook: null,
     });
   });
   it("gives no children to a parent with none", async () => {
@@ -157,7 +157,7 @@ describe("what a parent reads", () => {
     });
     const [listed] = await listChildren(reader, NOW);
     expect(listed.stage).toBe("active");
-    expect(Object.keys(listed).sort()).toEqual(["currentWorkbook", "finishedTests", "firstName", "id", "opensOn", "readOnly", "reportIds", "schoolGrade", "stage", "tabs"]);
+    expect(Object.keys(listed).sort()).toEqual(["currentWorkbook", "finishedTests", "firstName", "id", "opensOn", "readOnly", "region", "reportIds", "schoolGrade", "stage", "tabs"]);
     expect(JSON.stringify(listed)).not.toContain(SECRET);
     expect(JSON.stringify(await readChild(reader, "child-1", NOW))).not.toContain(SECRET);
   });
@@ -365,9 +365,24 @@ describe("the Home (#560, #1003)", () => {
     expect(unnamed?.workbook?.levelLabel).toBeUndefined();
   });
 
+  it("gives the Home the Workbooks tab's dates for the next workbook, and leaves only that out when the pause read fails", async () => {
+    const reader = parent({ children: [leah, omar], ...delivered, workbooks: [{ ...delivered.workbooks[0], shippedAt: "2026-10-30T22:00:00Z" }], pages, switches });
+    reader.pauseWeeks = async () => 1;
+    const home = await readOverview(reader, "child-1", NOW);
+    expect(home?.next).toEqual((await readWorkbooks(reader, "child-1", NOW))?.next);
+    expect(home?.next?.kind).toBe("range");
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    reader.pauseWeeks = async () => { throw new Error("rpc down"); };
+    const failed = await readOverview(reader, "child-1", NOW);
+    expect(failed?.next).toBeNull();
+    expect(failed?.workbook?.number).toBe(1);
+    expect(log).toHaveBeenCalledWith("[parent-view] next workbook read failed", "rpc down");
+    log.mockRestore();
+  });
+
   it("before any book is delivered: no week and no card; the mailed book is on its way", async () => {
     const view = await read({ deliveries: [] });
-    expect(view).toEqual({ child: expect.objectContaining({ id: "child-1", stage: "first_book_coming" }), resultPreparing: false, resultLate: false, week: null, workbook: null, onTheWay: 1, scanPrompt: null, skills: expect.anything(), weekLine: null, highlights: [], summaryMonth: null });
+    expect(view).toEqual({ child: expect.objectContaining({ id: "child-1", stage: "first_book_coming" }), resultPreparing: false, resultLate: false, week: null, workbook: null, onTheWay: 1, scanPrompt: null, skills: expect.anything(), weekLine: null, highlights: [], summaryMonth: null, masteredThisWeek: 0, next: { kind: "none" } });
     expect((await read({ deliveries: [], workbooks: [] }))?.onTheWay).toBeNull();
   });
 
@@ -867,7 +882,7 @@ describe("the Home (#560, #1003)", () => {
 
   it("holds only the named fields: no percent right, no wrong-answer count, no level or area bar, no raw record", async () => {
     const view = await read({ scans: scans("d1a"), switches: { progress: true, maya: false, scanPages: true }, tests: [test("t")], reports: [report("t")], skillTests: [{ ...own, assessmentId: "t", standard: "3.1", correct: 4, total: 4, at: "2026-10-30T18:00:00Z", secret: "RAW" } as never] });
-    expect(Object.keys(view!).sort()).toEqual(["child", "highlights", "onTheWay", "resultLate", "resultPreparing", "scanPrompt", "skills", "summaryMonth", "week", "weekLine", "workbook"]);
+    expect(Object.keys(view!).sort()).toEqual(["child", "highlights", "masteredThisWeek", "next", "onTheWay", "resultLate", "resultPreparing", "scanPrompt", "skills", "summaryMonth", "week", "weekLine", "workbook"]);
     expect(Object.keys(view!.workbook!).sort()).toEqual(["doneDays", "number", "today", "totalDays"]);
     expect(JSON.stringify(view)).not.toMatch(/RAW|percentRight|wrong|"level"|"areas"/);
   });
