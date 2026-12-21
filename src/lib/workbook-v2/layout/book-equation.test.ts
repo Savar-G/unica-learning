@@ -1,16 +1,24 @@
 import { describe, expect, it } from "vitest";
 import { planBook } from "../build/build-book";
+import { LEVEL_5_PAGE_LAYOUT } from "../build/book-input";
+import { checkCompactEquationPrint } from "../checks/compact-equation-print";
+import { pageCoverageProblems } from "../checks/page-coverage";
 import { checkPage } from "../checks/page-rules";
-import type { Answer, EquationFace, FaceToken } from "../contract";
+import { referenceFactGutterProblem } from "../checks/reference-fact-gutter";
+import { CONTENT_WIDTH, contentLeft, PRINT_RULES, WORKING_MATH, type Answer, type EquationFace, type FaceToken, type Region } from "../contract";
 import { openRenderer } from "../render/typst";
 import { lcmPair } from "../shapes/lcm-pair";
 import { lcmThree } from "../shapes/lcm-three";
 import { skipTypstTests, testAssets } from "../testing/typst";
 import { PRINTED_ROLES } from "../type-roles";
 import { bookEquationOf, bookEquationRails, bookLinePlace } from "./book-equation";
+import { withReferenceFactGutter } from "./reference-fact-gutter";
+import { sourceLibrary } from "./source-layout";
 import { fitProblem } from "./template-fit";
 import { LAYOUTS, TEMPLATES } from "./templates";
-import { WORKSHEET_EQUALS_BOX_GAP } from "./worksheet-math-ink";
+import { equalsBoxGap, WORKSHEET_EQUALS_BOX_GAP } from "./worksheet-math-ink";
+
+const SOURCE_TEMPLATES = sourceLibrary(TEMPLATES);
 
 const item = (text: string, number: number) => {
   const face: EquationFace = { kind: "equation", tokens: [{ text }, { text: "=" }, { blank: "answer" }] };
@@ -31,7 +39,7 @@ function compactFactPlan() {
       sheets: [{ id: "fact-sheet", firstPage: 1, front: side("front-facts", 9, 10), back: side("back-facts", 7, 8) }],
     },
     book: { bookId: "fact-book", childId: "test-child", sheets: [{ sheetId: "fact-sheet", attempt: 1, qr: { front: "fact-front", back: "fact-back" } }] },
-  });
+  }, undefined, undefined, { legacyContent: true });
   if (!plan.ok) throw new Error(plan.problems.join("\n"));
   return { page: plan.pages[0], items: plan.items.filter(item => item.side === "front") };
 }
@@ -89,30 +97,63 @@ describe("compact worksheet equations", () => {
     expect(checkPage(moved, items)).toContain('Page 1: "question-1" enters the reach "reach-1".');
   });
 
-  it("admits full two- and three-number LCM prompts on a one-column sheet", () => {
+  type Row = { id: string; shape: "lcm.pair" | "lcm.three"; items: number; limits: Record<string, unknown> };
+  const lcmPlan = (front: Row[], back: Row[], contentRules?: "source-content-v1") => {
     const side = { template: "book-lcm-1x8", instruction: "Find the least common multiple." };
-    const snapshot = {
-      format: 1, id: "compact-lcm", level: { id: "level-5", name: "5" },
-      topics: [{ id: "lcm-topic", code: "5-1", title: "Least common multiples", sheets: ["lcm-sheet"] }],
-      sheets: [{
-        id: "lcm-sheet", firstPage: 1,
-        front: { ...side, rows: [
-          { id: "pair", shape: "lcm.pair", items: 1, limits: { numbers: { min: 10, max: 12 }, form: "shared-factor" } },
-          { id: "triple", shape: "lcm.three", items: 1, limits: { numbers: { min: 10, max: 12 }, multiple: { min: 660, max: 660 }, form: "coprime-third" } },
-        ] },
-        back: { ...side, rows: [
-          { id: "short-pair", shape: "lcm.pair", items: 1, limits: { numbers: { min: 4, max: 6 }, form: "shared-factor" } },
-        ] },
-      }],
-    };
-    const plan = planBook({
-      snapshot, book: { bookId: "lcm-test", childId: "test-child", sheets: [{ sheetId: "lcm-sheet", attempt: 1, qr: { front: "lcm-front", back: "lcm-back" } }] },
-    });
+    return planBook({
+      snapshot: {
+        format: 1, id: "compact-lcm", level: { id: "level-5", name: "5", ...(contentRules && { contentRules }) },
+        topics: [{ id: "lcm-topic", code: "5-1", title: "Least common multiples", sheets: ["lcm-sheet"] }],
+        sheets: [{ id: "lcm-sheet", firstPage: 1, front: { ...side, rows: front }, back: { ...side, rows: back } }],
+      },
+      book: { bookId: "lcm-test", childId: "test-child", ...(contentRules && { pageLayout: LEVEL_5_PAGE_LAYOUT }), sheets: [{ sheetId: "lcm-sheet", attempt: 1, qr: { front: "lcm-front", back: "lcm-back" } }] },
+    }, undefined, undefined, contentRules ? undefined : { legacyContent: true });
+  };
+  const FIXED_FRONT: Row[] = [
+    { id: "pair", shape: "lcm.pair", items: 1, limits: { numbers: { min: 10, max: 12 }, form: "shared-factor" } },
+    { id: "triple", shape: "lcm.three", items: 1, limits: { numbers: { min: 10, max: 12 }, multiple: { min: 660, max: 660 }, form: "coprime-third" } },
+  ];
+  const SHORT_BACK: Row[] = [{ id: "short-pair", shape: "lcm.pair", items: 1, limits: { numbers: { min: 4, max: 6 }, form: "shared-factor" } }];
+
+  it("admits full two- and three-number LCM prompts on a one-column sheet", () => {
+    const plan = lcmPlan(FIXED_FRONT, SHORT_BACK);
     if (!plan.ok) throw new Error(plan.problems.join("\n"));
+    expect(plan.pages[0].regions.filter(region => region.role === "work")).toHaveLength(0);
     expect(plan.items.filter(question => question.side === "front")).toMatchObject([
       { face: { tokens: [{ text: "LCM(10,12)" }, { text: "=" }, { blank: "answer" }] }, answer: { parts: [{ name: "answer", value: "60" }] } },
       { face: { tokens: [{ text: "LCM(10,11,12)" }, { text: "=" }, { blank: "answer" }] }, answer: { parts: [{ name: "answer", value: "660" }] } },
     ]);
+  });
+
+  it("asks the same fixed prompts under the source content rules, with no Solution because the sheet stores none", () => {
+    const plans = [lcmPlan(FIXED_FRONT, SHORT_BACK), lcmPlan(FIXED_FRONT, SHORT_BACK, "source-content-v1")].map(plan => {
+      if (!plan.ok) throw new Error(plan.problems.join("\n"));
+      return plan;
+    });
+    expect(plans[1].items.map(({ face }) => face)).toEqual(plans[0].items.map(({ face }) => face));
+    expect(plans[1].pages.flatMap(({ regions }) => regions).some(({ role }) => role === "example")).toBe(false);
+  });
+
+  it("keeps working room beside each LCM answer of a book on the source content rules", () => {
+    const plan = lcmPlan(
+      [{ id: "pair", shape: "lcm.pair", items: 2, limits: { numbers: { min: 4, max: 12 }, form: "shared-factor" } }],
+      [{ id: "back-pair", shape: "lcm.pair", items: 2, limits: { numbers: { min: 4, max: 20 }, form: "shared-factor" } }],
+      "source-content-v1",
+    );
+    if (!plan.ok) throw new Error(plan.problems.join("\n"));
+    expect(plan.pages).toHaveLength(2);
+    for (const page of plan.pages) {
+      const working = page.regions.filter(region => region.role === "work");
+      expect(working).toHaveLength(2);
+      for (const region of working) {
+        const reach = page.regions.find(other => other.role === "reach" && other.item === region.item)!;
+        expect(region.rect.x).toBeGreaterThan(reach.rect.x + reach.rect.w);
+        expect(region.rect.h).toBe(40);
+      }
+      expect(pageCoverageProblems(page)).not.toContain("the questions leave a large unused side margin");
+      expect(pageCoverageProblems({ ...page, regions: page.regions.filter(region => region.role !== "work") }))
+        .toContain("the questions leave a large unused side margin");
+    }
   });
 
   it("retains the two-column prompt limit and the one-column answer limit", () => {
@@ -155,8 +196,8 @@ describe("compact worksheet equations", () => {
     expect(drawn[1].question.x).toBeGreaterThan(drawn[3].question.x);
   });
 
-  it("anchors short and long working rows at the same label gap", () => {
-    const template = TEMPLATES.get("working-math-6")!;
+  it("keeps the label and equals clearance on both widths of anchored working row", () => {
+    const template = SOURCE_TEMPLATES.get(WORKING_MATH)!;
     const places = template.sides.front.places.slice(0, 2).filter(bookLinePlace)
       .map(place => ({ ...place, leftAnchored: true as const }));
     const items = [item("3×8", 1), item("1200÷50", 2)];
@@ -164,7 +205,72 @@ describe("compact worksheet equations", () => {
     for (const [i, place] of places.entries()) {
       const row = bookEquationOf(place, items[i], rail)!;
       expect(row.ink[0].rect.x - row.label.rect.x - row.label.rect.w).toBeCloseTo(4.33);
-      expect(row.area.answer.x).toBe(rail);
+      const equals = row.ink.at(-1)!.rect;
+      expect(row.area.answer.x - equals.x - equals.w).toBeCloseTo(equalsBoxGap(true));
+      const { sourceLayout: _, ...issued } = place;
+      const before = bookEquationOf(issued, items[i], bookEquationRails([issued], [items[i]]).get(place.slot.x)!)!;
+      const sign = before.ink.at(-1)!.rect;
+      expect(before.area.answer.x - sign.x - sign.w).toBeCloseTo(WORKSHEET_EQUALS_BOX_GAP);
     }
+  });
+
+  it("fails a seeded wide equals-to-box gap on an anchored working row", () => {
+    const place = { ...SOURCE_TEMPLATES.get(WORKING_MATH)!.sides.front.places.filter(bookLinePlace)[0], leftAnchored: true as const };
+    const exercise = item("3×8", 1);
+    const row = bookEquationOf(place, exercise, bookEquationRails([place], [exercise]).get(place.slot.x)!)!;
+    const label: Region = { id: "label-1", role: "label", item: "one", part: null, rect: row.label.rect, ink: [row.label] };
+    const question: Region = { id: "question-1", role: "question", item: "one", part: null, rect: row.question, ink: row.ink };
+    const results: string[] = [];
+    const check = (x: number) => checkCompactEquationPrint(WORKING_MATH, 1, label, question,
+      { ...row.area.answer, x }, problem => results.push(problem), true, true);
+    check(row.area.answer.x);
+    expect(results).toEqual([]);
+    check(row.area.answer.x + 146.03);
+    expect(results).toEqual(["question 1 must clear its answer column"]);
+  });
+
+  it.each(["front", "back"] as const)("keeps 8.5 points between facts when the %s needs a wider gutter", side => {
+    const template = SOURCE_TEMPLATES.get("book-facts-2x8")!;
+    const rows = [item("123÷12+1", 1), item("6×4", 2)];
+    const fitted = withReferenceFactGutter(template, side, rows);
+    const places = fitted.sides[side].places.filter(bookLinePlace).map(place => ({ ...place, leftAnchored: true as const }));
+    const rails = bookEquationRails(places, rows);
+    const outerBox = bookEquationOf(places[0], rows[0], rails.get(places[0].slot.x)!)!.area.answer;
+    const gutter = places[1].slot.x - outerBox.x - outerBox.w - PRINT_RULES.answer.outline / 2;
+    expect(fitted).not.toBe(template);
+    expect(gutter).toBeCloseTo(8.5, 2);
+  });
+
+  it.each(["front", "back"] as const)("finds room for the widest check question in both columns of the %s", side => {
+    const template = SOURCE_TEMPLATES.get("book-facts-2x8")!;
+    const rows = Array.from({ length: 16 }, (_, i) => item("273×3+2", i + 1));
+    const fitted = withReferenceFactGutter(template, side, rows);
+    const places = fitted.sides[side].places.filter(bookLinePlace).map(place => ({ ...place, leftAnchored: true as const }));
+    const rails = bookEquationRails(places, rows);
+    const boxes = places.map((place, i) => bookEquationOf(place, rows[i], rails.get(place.slot.x)!)!.area.answer);
+    expect(places[1].slot.x - places[0].slot.x - places[0].slot.w).toBeGreaterThanOrEqual(0);
+    if (side === "back") expect(boxes[1].x + boxes[1].w).toBeLessThanOrEqual(contentLeft("back") + CONTENT_WIDTH);
+  });
+
+  it.each(["front", "back"] as const)("widens the %s right fact column when its gutter already fits", side => {
+    const template = SOURCE_TEMPLATES.get("book-facts-2x8")!;
+    const rows = Array.from({ length: 16 }, (_, i) => item(`${85 + i}×2+1`, i + 1));
+    const fitted = withReferenceFactGutter(template, side, rows);
+    const places = fitted.sides[side].places.filter(bookLinePlace).map(place => ({ ...place, leftAnchored: true as const }));
+    const rails = bookEquationRails(places, rows);
+    expect(places[1].slot.w).toBeGreaterThan(template.sides[side].places[1].slot.w);
+    expect(places[0].slot.w).toBe(template.sides[side].places[0].slot.w);
+    expect(places.every((place, i) => bookEquationOf(place, rows[i], rails.get(place.slot.x)!) !== null)).toBe(true);
+  });
+
+  it("rejects a seeded cramped gutter between otherwise aligned fact rows", () => {
+    const { page } = compactFactPlan();
+    page.leftAnchored = true;
+    const rightLabel = page.regions.filter(region => region.role === "label")[1];
+    const leftAnswer = page.regions.find(region => region.role === "answer")!;
+    leftAnswer.rect.x = rightLabel.rect.x - leftAnswer.rect.w - PRINT_RULES.answer.outline / 2 - 8.5;
+    expect(referenceFactGutterProblem(page)).toBeUndefined();
+    leftAnswer.rect.x += 4;
+    expect(referenceFactGutterProblem(page)).toContain("8.5 points");
   });
 });

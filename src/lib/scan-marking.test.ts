@@ -8,7 +8,7 @@ import { existsSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { expectedItems, firstObservation, itemKey, markingEvent, observationProblem, PHOTO_ISSUES, type Observation } from "@/lib/scan-observation";
-import { initialMarkingObservation, markingAiTimeout, MARKING_AI_TIMEOUT_MS, MARKING_MAX_DEFERRALS, MARKING_MAX_DISPATCHES, MARKING_MAX_TRANSPORT_DISPATCHES, MARKING_RETRY_WAIT_CAP_MS, MARKING_RETRY_WAIT_MS, type MarkingFailure, MARKING_MIN_AI_MS, TWO_WAYS_METHOD_MARKS, waitsForTeam, effectiveMarkingEvents, effectiveSkillMarks, markingOriginalKey, markingPageView, markingRequest, MARKING_CAP_MICROS, MARKING_ESCALATION_CAP_MICROS, MARKING_MODEL, MARKING_PROMPT_VERSION, MARKING_V2_PROMPT_VERSION, MARKING_ESCALATION_MODEL, MARKING_ESCALATION_PROMPT_VERSION, type MarkingEscalation, readMarkingOutput, runScanMarking, validMarkingOutput, unfinishedPage, unsureItems, mergeSecondLook, type EffectiveMark, type MarkingClientFactory, type MarkingFrame, type MarkingJob, type MarkingRunOptions, type MarkingRef, type MarkingStore, markingSecondLookRequest } from "@/lib/scan-marking";
+import { initialMarkingObservation, markingAiTimeout, MARKING_AI_BUDGET_MS, MARKING_AI_TIMEOUT_MS, MARKING_MAX_DEFERRALS, MARKING_MAX_DISPATCHES, MARKING_MAX_TRANSPORT_DISPATCHES, MARKING_RETRY_WAIT_CAP_MS, MARKING_RETRY_WAIT_MS, type MarkingFailure, MARKING_MIN_AI_MS, TWO_WAYS_METHOD_MARKS, waitsForTeam, effectiveMarkingEvents, effectiveSkillMarks, markingOriginalKey, markingPageView, markingRequest, MARKING_CAP_MICROS, MARKING_ESCALATION_CAP_MICROS, MARKING_MODEL, MARKING_PROMPT_VERSION, MARKING_V2_PROMPT_VERSION, MARKING_ESCALATION_MODEL, MARKING_ESCALATION_PROMPT_VERSION, type MarkingEscalation, readMarkingOutput, runScanMarking, validMarkingOutput, unfinishedPage, unsureItems, mergeSecondLook, type EffectiveMark, type MarkingClientFactory, type MarkingFrame, type MarkingJob, type MarkingRunOptions, type MarkingRef, type MarkingStore, markingSecondLookRequest } from "@/lib/scan-marking";
 import type { AiJsonRequest } from "@/lib/ai-client";
 import type { Database } from "@/lib/database";
 import { formatInZone, localDay } from "@/lib/family-time";
@@ -560,6 +560,38 @@ describe("#868: a clean 429 waits, frees its hold and defers the photo; every ot
     expect(log.mock.calls.filter(([message]) => message !== "scan.marking_failed")).toHaveLength(2);
     expect(JSON.stringify(log.mock.calls)).not.toMatch(/d0|d1|photo-a/);
     log.mockRestore();
+  });
+
+  it("a paid reading is kept when its cost cannot be recorded, so no later run pays for it again", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    for (const failures of [1, 2]) {
+      const s = new Store(frame()), settle = s.settle.bind(s), requests: AiJsonRequest[] = [];
+      let left = failures;
+      s.settle = async (...args) => { if (left-- > 0) throw new Error("settle failed"); return settle(...args); };
+      expect(await timedRun(s, "photo-a", scripted([answer], requests), "a")).toBe("finished");
+      expect(requests).toHaveLength(1);
+      expect(s.events).toHaveLength(3);
+      expect(s.spend.get("d0")!.charged).toBe(failures === 1 ? 2_000 : null);
+    }
+    log.mockRestore();
+  });
+
+  it("a paid reading is saved again when the first save fails", async () => {
+    const s = new Store(frame()), extract = s.extract.bind(s), requests: AiJsonRequest[] = [];
+    let fail = true;
+    s.extract = async (...args) => { if (fail) { fail = false; throw new Error("database down"); } return extract(...args); };
+    expect(await timedRun(s, "photo-a", scripted([answer], requests), "a")).toBe("finished");
+    expect(requests).toHaveLength(1);
+  });
+
+  it("does not pay for a reading that would arrive after the claim ends: a slow photo read shortens the call or defers it", async () => {
+    for (const [imageMs, status, calls] of [[MARKING_AI_BUDGET_MS - MARKING_MIN_AI_MS + 1, "pending", 0], [MARKING_AI_BUDGET_MS - MARKING_MIN_AI_MS, "finished", 1]] as const) {
+      const s = new Store(frame()), image = s.image.bind(s), requests: AiJsonRequest[] = [];
+      s.image = async () => { s.clock += imageMs; return image(); };
+      expect(await timedRun(s, "photo-a", scripted([answer], requests), "a")).toBe(status);
+      expect(requests).toHaveLength(calls);
+      expect(s.spend.size).toBe(calls);
+    }
   });
 
   it("a defer the store cannot answer pauses the photo as pending", async () => {

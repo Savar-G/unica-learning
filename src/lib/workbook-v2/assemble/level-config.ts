@@ -39,7 +39,8 @@ export interface TestBookletConfig { pages: number; itemsPerTopic: number; passP
 export interface TestMarkingConfig { passPercent: number; studiedTopicPercent: number; belowStartTopicPercent: number; practiceSheetsPerTopic: number }
 
 export const WORKBOOK_1_PACES: readonly { names: readonly string[]; config: LevelConfig }[] = [
-  { names: ["1", "2", "3", "4", "5", "6"], config: { pagesPerDay: 9, minutesPerPage: 2, masteryPercent: 90 } },
+  { names: ["1", "2", "3", "4", "6"], config: { pagesPerDay: 9, minutesPerPage: 2, masteryPercent: 90 } },
+  { names: ["5"], config: { pagesPerDay: 10, minutesPerPage: 2, masteryPercent: 90 } },
   { names: ["7", "8", "9"], config: { pagesPerDay: 7, minutesPerPage: 3, masteryPercent: 80 } },
   { names: ["10"], config: { pagesPerDay: 5, minutesPerPage: 4, masteryPercent: 80 } },
   { names: ["11", "12", "Calc 1", "Calc 2"], config: { pagesPerDay: 5, minutesPerPage: 6, masteryPercent: 80 } },

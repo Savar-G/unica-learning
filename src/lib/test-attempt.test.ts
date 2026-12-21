@@ -1049,7 +1049,7 @@ describe("finishing a test", () => {
     const memory = family(stored(open("a1", T0), { answered: 42 }));
     expect(await finishTest(memory.store, P1, "a1", "no", T0 + HOUR)).toEqual({ ok: true, id: "a1", finished: "now" });
     const scored = structuredClone(memory.tests[0]);
-    expect(await finishTest(memory.store, P1, "a1", "yes", T0 + 2 * HOUR)).toEqual({ ok: true, id: "a1", finished: "already" });
+    expect(await finishTest(memory.store, P1, "a1", "yes", T0 + 2 * HOUR)).toEqual({ ok: true, id: "a1", finished: "already", completedAt: T0 + HOUR });
     expect(memory.tests).toEqual([scored]);
     expect(scored).toMatchObject({ status: "completed", completedAt: T0 + HOUR, help: "no", placement: { flags: [] } });
   });
@@ -1096,7 +1096,7 @@ describe("finishing a test", () => {
     expect(await finishTest(memory.store, P1, "a1", "invalid", T0 + HOUR)).toEqual({ ok: false, error: "invalid" });
     expect(memory.tests).toEqual(before);
     await finishTest(memory.store, P1, "a1", "no", T0 + HOUR);
-    expect(await finishTest(memory.store, P1, "a1", "invalid", T0 + 2 * HOUR)).toEqual({ ok: true, id: "a1", finished: "already" });
+    expect(await finishTest(memory.store, P1, "a1", "invalid", T0 + 2 * HOUR)).toEqual({ ok: true, id: "a1", finished: "already", completedAt: T0 + HOUR });
     expect(memory.tests[0]).toMatchObject({ completedAt: T0 + HOUR, help: "no" });
   });
 

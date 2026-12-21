@@ -1,3 +1,4 @@
+import { TeacherSummary } from "./teacher-summary";
 import type { CSSProperties, ReactNode } from "react";
 import { STRAND_DEVELOPING_PERCENT, STRAND_SECURE_PERCENT, gradeLabel, type Certainty as CertaintyValue } from "@/lib/assessment";
 import { CURRICULA } from "@/lib/signup";
@@ -62,7 +63,7 @@ export interface NewTestOffer {
   label: string;
 }
 
-export function ReportCard({ view, next = NO_NEXT, readOnly = false, nextSlot, newTest = null, actionBeside = false, firstPages = null, progress = null }: { view: ReportView; next?: ReportNextContext; readOnly?: boolean; nextSlot?: ReactNode; newTest?: NewTestOffer | null; actionBeside?: boolean; firstPages?: FirstPagesView | null; progress?: ProgressPreview | null }) {
+export function ReportCard({ view, sample = false, next = NO_NEXT, readOnly = false, nextSlot, newTest = null, actionBeside = false, firstPages = null, progress = null }: { view: ReportView; sample?: boolean; next?: ReportNextContext; readOnly?: boolean; nextSlot?: ReactNode; newTest?: NewTestOffer | null; actionBeside?: boolean; firstPages?: FirstPagesView | null; progress?: ProgressPreview | null }) {
   if (view.model.level.working === null) {
     return (
       <article className="rpt" aria-labelledby="rpt-title">
@@ -74,6 +75,7 @@ export function ReportCard({ view, next = NO_NEXT, readOnly = false, nextSlot, n
   return (
     <article className="rpt" aria-labelledby="rpt-title">
       <ReportHeader view={view} />
+      <TeacherSummary view={view} sample={sample} />
       <ReportOverall view={view} />
       <ReportContext view={view} newTest={newTest} />
       {(!readOnly || nextSlot) && <Row id="rpt-call" title="Results call"><BookCall call={resultsCall(view)} /></Row>}

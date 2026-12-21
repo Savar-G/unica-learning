@@ -1,10 +1,14 @@
-import type { AuthoredExample } from "../bank/authored-example";
-import type { SnapshotSide } from "../bank/snapshot";
+import { isWorkedStory, type AuthoredExample, type WorkedStory } from "../bank/authored-example";
+import type { SnapshotSheet, SnapshotSide } from "../bank/snapshot";
 import { physicalPageNumber } from "../assemble/physical-schedule";
-import { answerLine, faceTokenText, isBookMathLine, isMixedBookDivision, MIXED_REWRITE_TEMPLATE, type BookItem, type Side } from "../contract";
+import { answerLine, faceTokenText, isBookMathLine, isMixedBookDivision, LEVEL_FIVE_OPENERS, MIXED_REWRITE_TEMPLATE, type BookItem, type LevelFiveOpener, type Side } from "../contract";
+import { STORY_SHAPE_ID } from "../shapes/story";
 import type { PlannedSheet } from "./build-pages";
 import { workedExample } from "./example";
 import { isBookFractionTemplate, LEVEL_FIVE_DENSE_GUIDED_EXAMPLE, LEVEL_FIVE_FRACTIONS, LEVEL_FIVE_FRACTION_EXAMPLE, LEVEL_FIVE_GUIDED_EXAMPLE } from "./guided-fraction";
+import { isSingleRewrites, repeatedPageSolution, singleRewriteSolution, underSolution } from "./level-five-openers";
+import { workedStory } from "./worked-story";
+import { askedFacts } from "./asked-facts";
 import { BOOK_FRACTION_STORY_TEMPLATE, BOOK_STORY_TEMPLATE, FRACTION_STORY_TEMPLATE } from "./story-place";
 import { exampleBox } from "./variants";
 import type { PageTemplate } from "./template-types";
@@ -31,7 +35,7 @@ function compactExample(worked: NonNullable<ReturnType<typeof workedExample>>): 
   return explanation ? { equation, explanation } : undefined;
 }
 
-function orderMixedFractionPractice(entry: PlannedSheet): readonly BookItem[] {
+export function orderMixedFractionPractice(entry: Pick<PlannedSheet, "sheet" | "attempt" | "items">): readonly BookItem[] {
   if (entry.sheet.topic.code !== "5-4" || entry.sheet.firstPage !== 77) return entry.items;
   return (["front", "back"] as const).flatMap(side => {
     const onSide = entry.items.filter(item => item.side === side);
@@ -45,12 +49,39 @@ function orderMixedFractionPractice(entry: PlannedSheet): readonly BookItem[] {
   });
 }
 
-export function levelFivePages(planned: readonly PlannedSheet[], templates: ReadonlyMap<string, PageTemplate>): PlannedSheet[] {
-  return planned.map((entry, i) => {
+const OPENER_OF = Object.fromEntries(Object.entries(LEVEL_FIVE_OPENERS).map(([id, { practice }]) => [practice, id])) as Readonly<Record<string, LevelFiveOpener>>;
+
+export function levelFivePages(planned: readonly PlannedSheet[], templates: ReadonlyMap<string, PageTemplate>, levelSheets?: () => readonly SnapshotSheet[]): { sheets: PlannedSheet[]; problems: string[] } {
+  const problems: string[] = [];
+  let facts: ReadonlySet<string> | undefined;
+  const asked = () => facts ??= new Set(planned.flatMap(({ items }) => items).flatMap(askedFacts));
+  const worked = new Map<string, WorkedStory>();
+  const pages = () => planned.flatMap(({ items }) => (["front", "back"] as const).map(side => items.filter(item => item.side === side)));
+  const sheets = planned.map((entry, i) => {
     const { sheet } = entry;
     const items = orderMixedFractionPractice(entry);
     const opener = planned[i - 1]?.sheet.topic.id !== sheet.topic.id;
-    const face = (side: Side): SnapshotSide => {
+    const opened = (side: Side, value: SnapshotSide): SnapshotSide => {
+      if (!levelSheets || !opener || side !== "front" || value.template.sides.front.example) return value;
+      const id = OPENER_OF[value.template.id];
+      const factPage = value.template.id === "book-facts-2x8";
+      if (!id && !factPage) return value;
+      const story = value.rows.every(row => row.shape.id === STORY_SHAPE_ID);
+      const single = isSingleRewrites(sheet);
+      const found = story ? workedStory(sheet.topic.code, levelSheets(), items, asked(), worked)
+        : (single ? singleRewriteSolution(sheet, pages(), 2 * i) : repeatedPageSolution(sheet, items, asked(), factPage ? "fact" : LEVEL_FIVE_OPENERS[id].panel))
+          ?? `every question for its Solution shows a fact or an answer that ${single ? "this page or a page beside it" : "the book"} asks`;
+      if (typeof found === "string") {
+        problems.push(`Sheet "${sheet.id}" opens topic ${sheet.topic.code}${entry.attempt > 1 ? " again" : ""}, and ${found}.`);
+        return value;
+      }
+      const authoredExample = found;
+      if (isWorkedStory(found)) worked.set(sheet.topic.code, found);
+      const template = factPage ? { ...templates.get("example-book-facts-2x8")!, leftAnchored: value.template.leftAnchored } : underSolution(value.template, id);
+      return { ...value, template, authoredExample };
+    };
+    const face = (side: Side): SnapshotSide => opened(side, practiceFace(side));
+    const practiceFace = (side: Side): SnapshotSide => {
       const value = sheet[side];
       const { id } = value.template;
       if (id === "stories-1x3" || id === FRACTION_STORY_TEMPLATE) {
@@ -67,7 +98,7 @@ export function levelFivePages(planned: readonly PlannedSheet[], templates: Read
         if (id === "book-rewrite-pairs-1x8") return { ...value, template: { ...value.template, leftAnchored: true }, rowFit: "balanced" };
         return id === "fraction-rewrite-singles-2x6" ? { ...value, rowFit: "balanced" } : value;
       }
-      const example = opener && side === "front";
+      const example = levelSheets !== undefined && opener && side === "front";
       const withPanel = example || value.template.sides[side].example !== undefined;
       const guidedOpener = id === "example-book-guided-fractions";
       const onSide = items.filter(item => item.side === side);
@@ -91,4 +122,5 @@ export function levelFivePages(planned: readonly PlannedSheet[], templates: Read
     };
     return { ...entry, items, printedFrontPage: physicalPageNumber(2 * i), sheet: { ...sheet, front: face("front"), back: face("back") } };
   });
+  return { sheets, problems };
 }

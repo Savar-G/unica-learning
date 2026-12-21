@@ -12491,6 +12491,43 @@ export type Database = {
         Args: { p_child: string; p_number: number; p_shipping: boolean }
         Returns: undefined
       }
+      assessment_acquisition_summary: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          attempts: number
+          channel: string
+          claim_method: string
+          completions: number
+          evidence: string
+          joins: number
+          landing: string
+          market: string
+          offers: number
+          opens: number
+          saves: number
+          subscriptions: number
+        }[]
+      }
+      assessment_revenue_due: {
+        Args: { p_parent: string }
+        Returns: {
+          attempt: string
+          customer: string
+          observed_at: string
+          subscription: string
+        }[]
+      }
+      assessment_revenue_summary: {
+        Args: { p_last_month: boolean }
+        Returns: {
+          channel: string
+          evidence: string
+          first_payments: number
+          landing: string
+          net_cents: number
+          paying_families: number
+        }[]
+      }
       assessment_v2_benchmark_timing: {
         Args: { p_benchmark_ids?: string[] }
         Returns: {
@@ -12761,6 +12798,15 @@ export type Database = {
           p_token: string
         }
         Returns: Json
+      }
+      capture_assessment_source: {
+        Args: {
+          p_attempt: string
+          p_channel: string
+          p_evidence: string
+          p_landing: string
+        }
+        Returns: boolean
       }
       card_check_rows: {
         Args: {
@@ -13186,6 +13232,16 @@ export type Database = {
         Returns: boolean
       }
       complete_test: {
+        Args: {
+          p_answers: Json
+          p_assessment: string
+          p_completed_at: string
+          p_help: string
+          p_placement: Json
+        }
+        Returns: string
+      }
+      complete_test_v2: {
         Args: {
           p_answers: Json
           p_assessment: string
@@ -13908,6 +13964,14 @@ export type Database = {
         Args: { p_parent: string }
         Returns: string
       }
+      observe_assessment_outcome: {
+        Args: { p_attempt: string; p_event: string; p_parent: string }
+        Returns: boolean
+      }
+      open_assessment_report: {
+        Args: { p_attempt: string; p_offer: boolean; p_parent: string }
+        Returns: boolean
+      }
       pacific_day: { Args: { ts: string }; Returns: string }
       pacific_day_start: { Args: { d: string }; Returns: string }
       parent_explanation_command: {
@@ -14073,6 +14137,16 @@ export type Database = {
       }
       read_family_payment_progress: {
         Args: { customer: string; p: string; token: string }
+        Returns: Json
+      }
+      read_maya_memory: {
+        Args: {
+          p_child: string
+          p_focus?: Json
+          p_notice: string
+          p_parent: string
+          p_version: string
+        }
         Returns: Json
       }
       read_report_workbook_preview_page: {
@@ -14696,6 +14770,16 @@ export type Database = {
         Args: { p_run: string; p_runner: string; p_stale_seconds: number }
         Returns: string
       }
+      save_assessment_receipts: {
+        Args: {
+          p_attempt: string
+          p_observed_at: string
+          p_parent: string
+          p_receipts: Json
+          p_subscription: string
+        }
+        Returns: boolean
+      }
       save_child_plan_state:
         | {
             Args: {
@@ -14803,6 +14887,18 @@ export type Database = {
           p_parent: string
         }
         Returns: string
+      }
+      save_maya_memory: {
+        Args: {
+          p_action: string
+          p_child: string
+          p_notice: string
+          p_parent: string
+          p_preference: string
+          p_revision: number
+          p_version: string
+        }
+        Returns: number
       }
       save_next_book_plan: {
         Args: {

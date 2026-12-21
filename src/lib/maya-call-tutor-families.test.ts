@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { setProductObserver, type ProductEvent } from "@/lib/product-monitoring";
 import { learningEvents } from "@/lib/learning-events";
 import { memoryLearningEventStore } from "@/lib/learning-events-memory";
 import { memoryWordingHistoryStore } from "@/lib/maya";
@@ -146,5 +147,78 @@ describe("the tutor core on family calls (MAYA_TUTOR_FAMILIES)", () => {
     const again = ok(await calls.input(chatOff.view.id, chatOff.view.revision, { type: "child", text: "What is 12 minus 8?" }, "Leah"));
     expect(savedSession(off, again.view.id).tutor).toBeUndefined();
     expect(off.model.briefs.some(isTutorBrief)).toBe(false);
+  });
+});
+
+describe("family teaching memory", () => {
+  const lesson = "Offer a drawing if available.";
+  const load = () => vi.fn(async () => ({ revision: 2, cue: lesson, turns: [] }));
+
+  it.each([false, true])("reads once per chat or voice call and keeps the same cue on resume (tutor %s)", async tutor => {
+    const s = setup();
+    const teaching = load();
+    const calls = s.calls(tutor, { teaching });
+    const first = await chat(s, calls);
+    expect(s.model.briefs.some(b => b.notes.some(n => n.includes(lesson)))).toBe(true);
+    expect(JSON.stringify(first.view)).not.toContain(lesson);
+    expect(teaching).toHaveBeenCalledWith(PARENT, CHILD, expect.objectContaining({ id: PKG.id }), "chat", expect.any(AbortSignal));
+    s.advance(3);
+    const second = ok(await calls.input(first.view.id, first.view.revision, { type: "child", text: "No drawing, please." }, "Leah"));
+    expect(savedSession(s, second.view.id).teaching?.turns.at(-1)?.request).toBe("words");
+    expect(s.model.briefs.at(-1)?.notes.join(" ")).not.toContain(lesson);
+    expect(teaching).toHaveBeenCalledTimes(1);
+    const voice = await familyVoice(s, calls);
+    s.advance(1);
+    await voice.child("Hi, Maya");
+    expect(voice.session.teaching?.cue).toBe(lesson);
+    expect(s.model.briefs.at(-1)?.notes.join(" ")).toContain(lesson);
+    expect(teaching).toHaveBeenCalledTimes(2);
+  });
+
+  it("persists codes in the end write before recovery clears live, with no transcript in the codes", async () => {
+    const s = setup();
+    const update = vi.spyOn(s.store, "update");
+    const calls = s.calls(true, { teaching: load() });
+    const start = await chat(s, calls);
+    s.advance(2);
+    const question = ok(await calls.input(start.view.id, start.view.revision, { type: "child", text: "Why do the tens change?" }, "Leah"));
+    s.advance(2);
+    const ended = ok(await calls.input(question.view.id, question.view.revision, { type: "end" }, "Leah"));
+    const log = update.mock.calls.find(([, , change]) => change.status === "ended")?.[2].live?.teaching;
+    expect(log?.turns).toContainEqual(expect.objectContaining({ turn: 2, intent: "trade", step: "tens" }));
+    expect(JSON.stringify(log)).not.toMatch(/Leah|Why do|Hi, Maya|Offer a drawing/);
+    expect(ended.view.learningEventId).toBeTruthy();
+    expect(s.store.rows()[0].live).toBeNull();
+  });
+
+  it("reports whether the read fit the session deadline without family data or teaching content", async () => {
+    const events: ProductEvent[] = [];
+    setProductObserver(event => { if (event.code === "maya.memory_read") events.push(event); });
+    try {
+      for (const teaching of [load(), async () => undefined, async () => { throw Error("private"); }, async () => new Promise<never>(() => {})]) {
+        const s = setup();
+        await chat(s, s.calls(true, { teaching }));
+      }
+      expect(events.map(event => event.attributes)).toEqual(["ready", "off", "unavailable", "timeout"].map(status => ({ kind: "chat", status })));
+    } finally {
+      setProductObserver(null);
+    }
+  });
+
+  it("fails open on an unavailable or timed out read and never consults memory for admin tests", async () => {
+    const s = setup();
+    const failed = vi.fn(async () => { throw new Error("memory unavailable"); });
+    const calls = s.calls(true, { teaching: failed });
+    const r = await chat(s, calls);
+    expect(savedSession(s, r.view.id).teaching).toBeUndefined();
+    await calls.start({ kind: "admin_test", parentId: PARENT, childId: CHILD, childName: "Leah", package: PKG, startedBy: "admin" });
+    expect(failed).toHaveBeenCalledTimes(1);
+    const slow = setup();
+    const aborted = vi.fn();
+    const late = await chat(slow, slow.calls(true, {
+      teaching: (_p, _c, _pkg, _channel, signal) => new Promise(() => signal.addEventListener("abort", aborted)),
+    }));
+    expect(aborted).toHaveBeenCalledOnce();
+    expect(savedSession(slow, late.view.id).teaching).toBeUndefined();
   });
 });

@@ -8,8 +8,6 @@ import { needsOf, placeProblem, questionText, type ItemPlace, type PageTemplate 
 import type { FlowInk, MathInk, TextInk } from "../checks/texts";
 import { fillNotation } from "../notation";
 import { divCheck } from "../shapes/div-check";
-import { fractionAdd, fractionAddCarryOrReduce } from "../shapes/fraction-add";
-import { fractionAddBothGuided, fractionAddGuided } from "../shapes/fraction-add-guided";
 import { mulLine } from "../shapes/mul-line";
 import { mulLineRecall } from "../shapes/mul-line-recall";
 import { formsOf, type Shape, type ShapeSpace } from "../shapes/shape";
@@ -26,7 +24,6 @@ interface Group extends Asked { texts: Set<string>[] }
 const SIDES: readonly Side[] = ["front", "back"];
 const DIGITS = [..."0123456789"];
 const INLINE_INK_SPACES = new Set<Shape>([divCheck, mulLine, mulLineRecall]);
-const FRACTION_INK_SPACES = new Set<Shape>([fractionAdd, fractionAddCarryOrReduce, fractionAddGuided, fractionAddBothGuided]);
 const MAX_EXACT_INK_CASES = 100_000;
 export const DIGIT_KERNING = 0.021;
 
@@ -65,7 +62,7 @@ function groupsOf(cases: Iterable<Asked>, exact: boolean, template: PageTemplate
       continue;
     }
     const texts = printed(places[0].place, asked, places[0].number);
-    const longest = needsOf(asked.face, asked.answer)["characters in a number"] ?? 0;
+    const longest = needsOf(asked.face, asked.answer, template.holds)["characters in a number"] ?? 0;
     const key = JSON.stringify(texts.map(({ ink }) => (ink.kind === "text" ? { ...ink, text: "" } : ink)));
     const group = groups.get(key) ?? { ...asked, texts: texts.map(() => new Set<string>()) };
     groups.set(key, group);
@@ -90,9 +87,9 @@ export function rowTexts(row: SnapshotRow, template: PageTemplate, assigned?: As
   const { shape, limits } = row;
   const listed = shape.list?.(limits).map((question): Asked => ({ face: shape.face(question), answer: shape.answer(question) }));
   const printedAsFragments = INLINE_INK_SPACES.has(shape)
-    || (FRACTION_INK_SPACES.has(shape) && isGuidedFractionTemplate(template.id));
+    || isGuidedFractionTemplate(template.id);
   const space = !listed && printedAsFragments ? shape.space?.(limits) : undefined;
-  const indexed = space && space.count <= MAX_EXACT_INK_CASES ? indexedInk(shape, space) : undefined;
+  const indexed = space?.seedIndependent && space.count <= MAX_EXACT_INK_CASES ? indexedInk(shape, space) : undefined;
   const exact = listed !== undefined || indexed !== undefined;
   const cases = listed ?? indexed ?? formsOf(shape, limits).map(({ question, answer }) => ({ face: fullest(shape.face(question), answer), answer }));
   for (const group of groupsOf(cases, exact, template, placesFor, problems)) {

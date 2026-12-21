@@ -455,6 +455,23 @@ describe.each(CASES)("attempt tracer over $name", (storeCase) => {
     expect(await store.insertAnswer(crypto.randomUUID(), row(0, "q0"), { resumeUntil: at(T0), now: at(T0) })).toEqual({ ok: false, reason: "not_found" });
   });
 
+  it("binds consented acquisition only to the new server attempt and tolerates tracking failure", async () => {
+    const capture = vi.fn().mockRejectedValue(new Error("unavailable"));
+    const post = (choice: string) => new Request("https://x.invalid/api/assessment-v2/attempts", {
+      method: "POST", body: JSON.stringify({ grade: 3 }),
+      headers: { cookie: "unica_activity_consent=" + choice, "x-assessment-source": "chatgpt:tag:assessment" },
+    });
+    const open = async () => ({ open: true, parentId: null });
+    const withSource = () => ({ ...deps(), capture });
+    expect((await startAttemptRoute(post("denied"), open, withSource)).status).toBe(201);
+    expect(capture).not.toHaveBeenCalled();
+    const response = await startAttemptRoute(post("granted"), open, withSource);
+    expect(response.status).toBe(201);
+    const body = await response.json();
+    expect(capture).toHaveBeenCalledExactlyOnceWith(body.attemptId, { channel: "chatgpt", evidence: "tag", landing: "assessment" });
+    expect(body).not.toHaveProperty("source");
+  });
+
   it("refuses a grade outside 3 to 12 and a start body with a name or an email, storing nothing", async () => {
     for (const grade of [2, 13, 4.5, "4", null]) expect(await startAnonymousAttempt({ grade, ...deps() })).toMatchObject({ ok: false, code: "bad_request" });
     const open = async () => ({ open: true, parentId: null });

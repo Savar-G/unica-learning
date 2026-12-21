@@ -1,7 +1,7 @@
 import { historyFromBooks, planNextBook } from "../assemble/plan-book";
 import { position, type ChildPosition, type IssuedSheet, type SheetResultRecord } from "../assemble/position";
 import { validateSnapshot, type Snapshot } from "../bank/snapshot";
-import { buildBook, planBook, wholeBook, type BuildInput, type BuildResult } from "../build/build-book";
+import { buildBook, planBook, wholeBook, type BookPlanOptions, type BuildInput, type BuildResult } from "../build/build-book";
 import baseSnapshot from "../fixtures/snapshot.json";
 import fourDigitsSnapshot from "../fixtures/snapshot-4-digits.json";
 import addSubSnapshot from "../fixtures/snapshot-add-sub.json";
@@ -42,16 +42,23 @@ function snapshotOf(level: GoldenLevel): Snapshot {
 
 export const levelId = (level: GoldenLevel): string => snapshotOf(level).id;
 
+function replayOptions(level: GoldenLevel, snapshotId: string): BookPlanOptions | undefined {
+  return KNOWN_SYNTHETIC_SNAPSHOT_HASHES.get(snapshotId) === sha256(canonicalJson(level.snapshot))
+    ? { legacyContent: true } : undefined;
+}
+
 const qrTexts = (childId: string, book: number, count: number): string[] =>
   Array.from({ length: 2 * count }, (_, i) => `https://unicalearning.com/tutor/p/${childId}-${book}-${i + 1}`);
 
-function nextRequest(snapshot: Snapshot, childId: string, book: number, where: ChildPosition, history?: ReturnType<typeof historyFromBooks>) {
+function nextRequest(snapshot: Snapshot, childId: string, book: number, where: ChildPosition, history?: ReturnType<typeof historyFromBooks>, replayBaseline = false) {
   const next = planNextBook({
     bookId: `${childId}-book-${book}`, childId, snapshot, position: where, pagesPerDay: PAGES_A_DAY, days: 1,
     qrTokens: qrTexts(childId, book, 2), ...(history ? { history } : {}),
   });
   if (!next.ok) throw new Error(`The golden Book ${book} of ${childId} does not plan:\n${next.problems.join("\n")}`);
-  return next.request;
+  if (!replayBaseline) return next.request;
+  const { contentRules: _, ...saved } = next.request;
+  return saved;
 }
 
 function marksOf(items: readonly BookItem[], fail: boolean, masteryPercent: number): ItemMark[] {
@@ -64,8 +71,9 @@ export function goldenInput(level: GoldenLevel, child: GoldenChild): BuildInput 
   const childId = `golden-${child}`;
   const start = position({ childId }, [], [], [], snapshot);
   if (!start.ok) throw new Error(start.problems.join("\n"));
-  const first = nextRequest(snapshot, childId, 1, start);
-  const one = planBook({ snapshot: level.snapshot, book: first });
+  const replay = replayOptions(level, snapshot.id);
+  const first = nextRequest(snapshot, childId, 1, start, undefined, replay !== undefined);
+  const one = planBook({ snapshot: level.snapshot, book: first }, undefined, undefined, replay);
   if (!one.ok) throw new Error(`The golden Book 1 of ${childId} does not plan:\n${one.problems.join("\n")}`);
 
   const bookId = first.bookId;
@@ -84,7 +92,7 @@ export function goldenInput(level: GoldenLevel, child: GoldenChild): BuildInput 
   const where = position({ childId }, issued, receipts, results, snapshot);
   if (!where.ok) throw new Error(where.problems.join("\n"));
   const history = historyFromBooks([{ record: { bookId }, items: one.items }]);
-  const book = nextRequest(snapshot, childId, 2, where, history);
+  const book = nextRequest(snapshot, childId, 2, where, history, replay !== undefined);
   if (child === "weak" && book.sheets[0]?.attempt !== 2) {
     throw new Error(`The weak golden book for ${snapshot.id} at mastery ${level.masteryPercent}% must start with attempt 2, got attempt ${String(book.sheets[0]?.attempt ?? "none")}.`);
   }
@@ -92,7 +100,7 @@ export function goldenInput(level: GoldenLevel, child: GoldenChild): BuildInput 
 }
 
 export function buildGoldenBook(level: GoldenLevel, child: GoldenChild, renderer: Renderer): Promise<BuildResult> {
-  return buildBook(goldenInput(level, child), renderer, wholeBook(PAGES_A_DAY));
+  return buildBook(goldenInput(level, child), renderer, wholeBook(PAGES_A_DAY), undefined, replayOptions(level, levelId(level)));
 }
 
 export async function buildGoldenBooks(levels: readonly GoldenLevel[], renderer: Renderer, only?: string): Promise<GoldenBuild[]> {

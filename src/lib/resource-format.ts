@@ -14,6 +14,7 @@ export type ArticleBase = {
   lead: string;
   updated: string;
   published?: string;
+  assessmentAction?: "inline";
   faqs?: ArticleFaq[];
   sources?: ArticleSource[];
 };

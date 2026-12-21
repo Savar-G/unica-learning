@@ -309,7 +309,7 @@ export interface StoredQuestion {
   teaching?: unknown;
 }
 
-export function storedContent(stored: StoredQuestion, at: WorkbookQuestionRef): WorkbookQuestion["content"] {
+export function storedContent(stored: StoredQuestion | Pick<StoredQuestion, "schemaVersion" | "package">, at: WorkbookQuestionRef): WorkbookQuestion["content"] {
   const unavailable = (detail: string) => ({ status: "unavailable" as const, reason: "invalid-package" as const, detail });
   const check = checkQuestionPackage(stored.package, stored.schemaVersion);
   if (!stores(check)) return unavailable(check.reason);

@@ -1,5 +1,6 @@
 // External (Browsers / bfcache): bfcache-restored pages, already-open tabs, and direct client calls to Supabase Auth bypass Next.js middleware.
 
+export const DESK_HOME = "/tutor";
 export const DESK_OPENED = "desk-opened";
 export const DESK_CHANNEL = "unica-desk";
 export const DESK_HIDDEN = "data-desk-hidden";

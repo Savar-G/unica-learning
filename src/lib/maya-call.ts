@@ -1,3 +1,4 @@
+import { teachingLog, type Teaching, type TeachingLog } from "@/lib/maya-observation";
 import { monitorProduct } from "@/lib/product-monitoring";
 import { voiceBoardHistory } from "@/lib/voice-board-history";
 import type { BoardSnapshot } from "@/lib/board-protocol";
@@ -94,7 +95,7 @@ export interface CallRecord {
   versions: { proposal: number; lines: number | string; session: number; trace: number };
   outcome: Outcome | null;
   counts: { mayaTurns: number; childTurns: number; fallbacks: number } | null;
-  live: { package: QuestionPackage; text: SavedTextSession; cancelled?: true; pendingVoice?: VoiceTurn; acknowledged?: string[] } | null;
+  live: { package: QuestionPackage; text: SavedTextSession; teaching?: TeachingLog; cancelled?: true; pendingVoice?: VoiceTurn; acknowledged?: string[] } | null;
   trace: MayaTrace | null;
   boardHistory: BoardHistory | null;
   childInk?: BoardHistory | null;
@@ -151,6 +152,7 @@ export interface CallModelOptions {
 export interface CallSeams {
   tutor?: boolean;
   tutorFamilies?: boolean;
+  teaching?(parent: string, child: string, pkg: QuestionPackage, channel: "chat" | "voice", signal: AbortSignal): Promise<Teaching | undefined>;
   streamChat?: boolean;
   store: CallStore;
   history: WordingHistoryStore;
@@ -591,9 +593,9 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
     }
   }
 
-  function textSession(record: Pick<CallRecord, "id" | "parentId" | "childId"> & { kind: CallKind }, pkg: QuestionPackage, model: MayaModel, childName: string | null, saved?: SavedTextSession, seed?: number, history?: WordingHistory, limitMs?: number, grade?: number, confirmWorkbook?: boolean, onGuidance?: (output: TextOutput) => void, sayHooks?: Pick<TextSessionOptions, "onSayPart" | "onSayCancel" | "onSayEnd" | "onRepairStart" | "modelRepair" | "onPreparation" | "withModelAttempt" | "persist">, spend?: SpendCall, preparing?: Pick<TextSessionOptions, "spend" | "prepareModel" | "prepareHandleId">): TextSession {
+  function textSession(record: Pick<CallRecord, "id" | "parentId" | "childId"> & { kind: CallKind; teaching?: Teaching }, pkg: QuestionPackage, model: MayaModel, childName: string | null, saved?: SavedTextSession, seed?: number, history?: WordingHistory, limitMs?: number, grade?: number, confirmWorkbook?: boolean, onGuidance?: (output: TextOutput) => void, sayHooks?: Pick<TextSessionOptions, "onSayPart" | "onSayCancel" | "onSayEnd" | "onRepairStart" | "modelRepair" | "onPreparation" | "withModelAttempt" | "persist">, spend?: SpendCall, preparing?: Pick<TextSessionOptions, "spend" | "prepareModel" | "prepareHandleId">): TextSession {
     return createTextSession({
-      onGuidance, ...sayHooks, ...preparing,
+      onGuidance, ...sayHooks, ...preparing, teaching: record.teaching,
       callId: record.id, channel: record.kind === "chat" ? "chat" : undefined, package: pkg,
       model: { ...model, propose: async (...args) => {
         try { return await model.propose(...args); }
@@ -709,11 +711,12 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
     const outcome = capped && trace.outcome?.reason === "technical_issue" ? { ...trace.outcome, reason: "time_limit" as const } : trace.outcome;
     const endedAt = trace.endedAt ?? iso(seams.clock());
     const flag = risen(record.flag, flagOf(session, unsafe));
+    const teaching = !noEvent && !flag && record.kind !== "admin_test" ? teachingLog(session.session, trace, record.mode === "voice") : null;
     const change: CallChange = {
       ...(extra ? await extra(Date.parse(endedAt)) : {}),
       ...(flag && { flag }),
       status: "ended",
-      live: { package: pkg, text: await session.saved(), ...(noEvent ? { cancelled: true as const } : {}) },
+      live: { package: pkg, text: await session.saved(), ...(teaching ? { teaching } : {}), ...(noEvent ? { cancelled: true as const } : {}) },
       notePending: seams.note && !noNote ? { package: pkg, event: noEvent ? null : learningEvent(session.session, { parentId: record.parentId, childId: record.childId }) } : null,
       trace,
       boardHistory: record.mode === "voice" ? record.boardHistory ?? boardHistoryOf(trace) : boardHistoryOf(trace),
@@ -740,6 +743,27 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
     return saved;
   }
 
+  async function readTeaching(parent: string, child: string, pkg: QuestionPackage, kind: CallKind) {
+    if (!seams.teaching || kind === "admin_test") return;
+    const controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      const teaching = await Promise.race([
+        seams.teaching(parent, child, pkg, kind === "chat" ? "chat" : "voice", controller.signal),
+        new Promise<undefined>(resolve => {
+          timer = setTimeout(() => { controller.abort(); resolve(undefined); }, 75);
+        }),
+      ]);
+      monitorProduct("maya.memory_read", { kind, status: controller.signal.aborted ? "timeout" : teaching ? "ready" : "off" });
+      return teaching;
+    } catch {
+      monitorProduct("maya.memory_read", { kind, status: controller.signal.aborted ? "timeout" : "unavailable" });
+      return undefined;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
   async function newCall(input: Parameters<MayaCalls["start"]>[0], mode: CallRecord["mode"]): Promise<{ ok: true; record: CallRecord; session: TextSession; pkg: QuestionPackage } | Extract<CallResult, { ok: false }>> {
     if (input.kind === "chat") {
       if (mode !== "text" || !(await seams.canChat?.(input.parentId, input.childId))) return { ok: false, error: "not_test_family" };
@@ -758,7 +782,10 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
     }
     const model = seams.model(null, call);
     if (!model) return { ok: false, error: "model_unavailable" };
-    const session = textSession({ id, kind: input.kind, parentId: input.parentId, childId: input.childId }, pkg, model, input.childName, undefined, seams.seed(), await readHistory(input.childId), input.limitMs, input.grade, input.confirmWorkbook);
+    const [history, teaching] = await Promise.all([
+      readHistory(input.childId), readTeaching(input.parentId, input.childId, pkg, input.kind),
+    ]);
+    const session = textSession({ id, kind: input.kind, parentId: input.parentId, childId: input.childId, teaching }, pkg, model, input.childName, undefined, seams.seed(), history, input.limitMs, input.grade, input.confirmWorkbook);
     const empty = session.trace();
     const record: CallRecord = {
       id,

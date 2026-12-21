@@ -60,10 +60,11 @@ describe("a provider attempt", () => {
   const client = (t: ReturnType<typeof setup>, fetch: typeof globalThis.fetch, over: { safetyRead?: boolean } = {}) =>
     meteredAi((hooks) => openRouterClient({ apiKey: "k", model: "m", maxRetries: 1, ...hooks }), { ledger: t.ledger, charge: child, callId: null, newId: t.newId, ...over }, "model", fetch);
 
-  it("reserves each attempt: CAD 0.21 left and two USD 0.14 attempts stay inside the week", async () => {
+  it("never resends a paid failure, and refuses the next request once CAD 0.21 left cannot cover it", async () => {
     const t = setup();
     t.store.spent({ charge: "child", parentId: P, childId: C, week: WEEK, month: MONTH }, WEEK_MICROS - usdToMicros(RESERVE_USD.model, t.config));
     const fetch = vi.fn(async () => answer(0.14, 500));
+    await expect(client(t, fetch as typeof globalThis.fetch).json(request, signal())).rejects.toThrow("answered 500");
     await expect(client(t, fetch as typeof globalThis.fetch).json(request, signal())).rejects.toBeInstanceOf(SpendRefused);
     expect(fetch).toHaveBeenCalledTimes(1);
     expect(await used(t)).toBeLessThanOrEqual(WEEK_MICROS);
@@ -73,7 +74,7 @@ describe("a provider attempt", () => {
     const t = setup();
     let tries = 0;
     const fetch = vi.fn(async () => {
-      if (++tries === 1) throw new TypeError("network");
+      if (++tries === 1) throw new TypeError("fetch failed", { cause: { code: "ECONNREFUSED" } });
       return answer(0.05);
     });
     expect(await client(t, fetch as typeof globalThis.fetch).json(request, signal())).toEqual({ ok: true });

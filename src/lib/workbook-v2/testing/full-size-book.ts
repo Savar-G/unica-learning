@@ -5,7 +5,7 @@ import { validateSnapshot, type Snapshot } from "../bank/snapshot";
 import { bookCheckInput, planBook, wholeBook, type BookPlan } from "../build/build-book";
 import type { BookCheckInput } from "../checks/book-input";
 import divisionSnapshot from "../fixtures/snapshot-division.json";
-import factsSnapshot from "../fixtures/snapshot-facts.json";
+import { currentFactsSnapshot as factsSnapshot } from "./current-facts-snapshot";
 import fractionsSnapshot from "../fixtures/snapshot-fractions.json";
 import { upperAlgebraSide } from "./upper-algebra-side";
 import { algebraSide } from "./algebra-side";
@@ -29,7 +29,14 @@ export function fullSizeSnapshot(): unknown {
     ] } },
   ] };
   const decimalSheet = { id: "decimal-answers", front: decimalSide, back: fractionsSnapshot.sheets[0].back };
-  const designs = [...inventedSnapshot.sheets, ...factsSnapshot.sheets, ...divisionSnapshot.sheets, ...placeValueSnapshot.sheets, ...fractionsSnapshot.sheets, decimalSheet, ...signedSnapshot.sheets, { ...signedSnapshot.sheets[0], id: "algebra-practice", front: algebraSide, back: upperAlgebraSide }];
+  const sequenceSide = (id: string, step: { min: number; max: number }) => ({ instruction: "The step stays the same. Write the missing numbers.",
+    template: "sequences-2x2", rows: [{ id, shape: "count.skip", items: 4, limits: {
+      step, direction: "up", start: { min: 0, max: 100 }, offStep: "allowed",
+      terms: { min: 5, max: 5 }, blanks: { min: 2, max: 3 }, places: { min: 1, max: 5 },
+    } }] });
+  const sequenceSheet = { id: "sequences", front: sequenceSide("sequences-front", { min: 2, max: 5 }),
+    back: sequenceSide("sequences-back", { min: 6, max: 10 }) };
+  const designs = [sequenceSheet, ...inventedSnapshot.sheets, ...factsSnapshot.sheets, ...divisionSnapshot.sheets, ...placeValueSnapshot.sheets, ...fractionsSnapshot.sheets, decimalSheet, ...signedSnapshot.sheets, { ...signedSnapshot.sheets[0], id: "algebra-practice", front: algebraSide, back: upperAlgebraSide }];
   const sheets = Array.from({ length: SHEETS_OF_LEVEL }, (_, i) => {
     const design = structuredClone(designs[i % designs.length]);
     return { ...design, id: `${design.id}-${i + 1}`, firstPage: 2 * i + 1 };

@@ -18,7 +18,7 @@ interface Source { sheet: SnapshotSheet; side: Side; items: number }
 interface ChosenSide { source: Source; raw: RawSide }
 
 const SIDES: readonly Side[] = ["front", "back"];
-const DROPPED_SIDE_FIELDS = ["exampleSource", "authoredExample", "method", "note", "proofOnly", "presentationRecipeId", "supplementalFaces"];
+const DROPPED_SIDE_FIELDS = ["exampleSource", "authoredExample", "method", "note", "proofOnly", "presentationRecipeId", "supplementalFaces", "setQuestions"];
 const itemsOf = (side: { rows: readonly { items: number }[] }) => side.rows.reduce((n, row) => n + row.items, 0);
 
 const tests = (side: SnapshotSide, name: Side) => !side.exampleSource && !side.authoredExample && !side.proofOnly && !side.template.sides[name].example;

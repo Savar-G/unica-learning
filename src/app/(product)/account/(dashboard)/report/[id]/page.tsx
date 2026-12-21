@@ -1,3 +1,4 @@
+import { TeacherSummary } from "@/components/teacher-summary";
 import { loadFamilyPlanOffer } from "@/lib/family-plan-offer-server";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
@@ -30,6 +31,8 @@ import { loadV2ReportView, type LoadedV2Report } from "@/lib/assessment-v2-repor
 import { previewRequestable, queueWorkbookPreview, workbookPreviewFor } from "@/lib/assessment-v2-report/preview-server";
 import { opensCardPage } from "@/lib/assessment-v2-report/purchase";
 import { reportCheckoutStatus } from "@/lib/report-checkout-store";
+import { AssessmentReportVisit } from "@/components/assessment-report-visit";
+import { acquisitionAllowed } from "@/lib/assessment-acquisition";
 import { isReportPrefetch } from "@/lib/report-events";
 import { recordReportEvent, reportEventKey } from "@/lib/report-events-server";
 import type { ReportSrc } from "@/lib/next-step";
@@ -43,6 +46,8 @@ import { readV2ReportEnrolment } from "@/lib/assessment-v2-report/planning-store
 import { ReportPlanWaitlist } from "@/components/report-plan-waitlist";
 import { fillWording, fixedWording } from "@/lib/report-wording";
 import { SupportPage } from "@/components/support-page";
+import { ParentPage } from "@/components/parent-ui";
+import type { ReactNode } from "react";
 
 export const metadata = pageMetadata({
   path: "/account/report",
@@ -67,7 +72,9 @@ export default async function ReportPage({ params, searchParams }: PageProps<"/a
   ]);
   const paused = pause !== "open";
   if (!report) return v2Report(db, parent, id, { src, step, cancelled: query.card === "cancelled", ready: query.ready === "1", paused });
-  const readOnly = <SupportPage label="" title="" wide><ReportCard view={report.view} readOnly actionBeside /></SupportPage>;
+  const shell = (await parentDashboard()) !== null;
+  const reportTitle = reportPageTitle(report.view.childName);
+  const readOnly = reportFrame(shell, reportTitle, <ReportCard view={report.view} readOnly actionBeside />);
   if (paused) return readOnly;
   const cancelled = query.card === "cancelled";
   if (src === "email" && !cancelled) {
@@ -91,7 +98,7 @@ export default async function ReportPage({ params, searchParams }: PageProps<"/a
       heading={fillWording("next.head", { child })} label={fillWording("next.start", { child }) ?? "Start Plan"}
       joinedTitle={fixedWording("next.waitlistJoined")} joinedMessage={fillWording("next.waitlistAvailability", { child })}
     />;
-    return <SupportPage label="" title="" wide><ReportCard view={report.view} readOnly nextSlot={nextSlot} /></SupportPage>;
+    return reportFrame(shell, reportTitle, <ReportCard view={report.view} readOnly nextSlot={nextSlot} />);
   }
   const view = { ...report.view, planOffer: offersPlan ? await loadFamilyPlanOffer(parent, childId) : null };
 
@@ -169,14 +176,32 @@ async function v2Report(db: Awaited<ReturnType<typeof sessionClient>>, parent: s
   const card = candidateCard?.next.plan && (checkoutFailed || checkoutStatus?.status !== "eligible")
     ? { ...candidateCard, next: { ...candidateCard.next, plan: null } }
     : candidateCard;
+  let eligibleOffer = !!card?.next.plan && !waitlist;
+  const next = !card && !gated && !ctx.paused && v2.status === "found"
+    ? waitlistReport ? v2WaitlistStep(waitlistReport, ctx.src, ctx.step !== null, joined)
+      : await v2CardStep(db, parent, v2.report, ctx, () => { eligibleOffer = true; })
+    : null;
+  const offered = eligibleOffer;
+  async function recordOpen() {
+    "use server";
+    const request = await headers();
+    if (!acquisitionAllowed(request) || isReportPrefetch(request)) return;
+    if (await parentId(await sessionClient()) !== parent) return;
+    const client = adminClient();
+    if (!client) return;
+    const { error } = await client.rpc("open_assessment_report", { p_parent: parent, p_attempt: id, p_offer: offered });
+    if (error) console.error("[assessment] report count unavailable");
+  }
   const requestPreview = admin && testFamily && card && !preview && await previewRequestable(admin, parent, id);
   if (admin && reportKey) {
     after(async () => { await recordReportEvent(admin, parent, reportKey, "report_viewed"); });
   }
   if (requestPreview) after(() => queueWorkbookPreview(parent, id));
-  return (
-    <SupportPage label="" title="" wide headerActions={card && <ReportAccountNavigation view={card} />}>
+  const content = (
+    <>
+      {admin && !testFamily && !gated && v2.status === "found" && <AssessmentReportVisit key={id} recordAction={recordOpen} />}
       {card ? <ReportAccountNavigation view={card} dashboard /> : <p className="small rpt-back"><Link href="/account">← Your account</Link></p>}
+      {!gated && v2.status === "found" && <TeacherSummary view={v2.report.view} rushed={!!rush?.rushed} />}
       {words && <PlacementFlaggedOnce reportId={id} status={gated ? "gated" : "noted"} />}
       {v2.status === "found" && ctx.ready && !ctx.paused && !gated && <V2ReportReady childName={v2.report.view.childName} visuallyHidden={!!card} />}
       {gated && notice ? <div className="report-v2-card">{notice}</div>
@@ -184,12 +209,21 @@ async function v2Report(db: Awaited<ReturnType<typeof sessionClient>>, parent: s
           ? card
             ? <PlacementReportCard view={card} notice={<>{notice}{checkoutFailed && checkoutRetry(id, ctx)}</>} previewPages={preview} reading={{ status: v2.report.view.status }} waitlist={waitlist}
                 reportCallHref={reportKey ? `/r/call?key=${reportKey}` : undefined} />
-            : <>{notice && <div className="report-v2-card">{notice}</div>}<V2ReportCard view={v2.report.view} next={ctx.paused ? null : waitlistReport
-                ? v2WaitlistStep(waitlistReport, ctx.src, ctx.step !== null, joined)
-                : await v2CardStep(db, parent, v2.report, ctx)} /></>
+            : <>{notice && <div className="report-v2-card">{notice}</div>}<V2ReportCard view={v2.report.view} next={next} /></>
           : <p role="status">We could not load this report right now. Please try again in a moment.</p>}
-    </SupportPage>
+    </>
   );
+  if (await parentDashboard()) return reportFrame(true, reportPageTitle(v2.status === "found" ? v2.report.view.childName : null), content);
+  return <SupportPage label="" title="" wide headerActions={card && <ReportAccountNavigation view={card} />}>{content}</SupportPage>;
+}
+
+function reportPageTitle(childName: string | null | undefined) {
+  return childName ? `${childName}'s report` : "Report";
+}
+
+function reportFrame(shell: boolean, title: string, content: ReactNode) {
+  if (!shell) return <SupportPage label="" title="" wide>{content}</SupportPage>;
+  return <ParentPage title={title} className="prp"><div className="pd-legacy support-page prp-report">{content}</div></ParentPage>;
 }
 
 function checkoutUnavailable() {
@@ -207,7 +241,7 @@ function v2WaitlistStep(report: LoadedV2Report, src: ReportSrc, asked: boolean, 
     province={province} src={src} asked={asked} start={{ saved: null, joined, cancelled: false }} />;
 }
 
-async function v2CardStep(db: Awaited<ReturnType<typeof sessionClient>>, parent: string, report: LoadedV2Report, ctx: { src: ReportSrc; step: NextStepKey | null; cancelled: boolean }) {
+async function v2CardStep(db: Awaited<ReturnType<typeof sessionClient>>, parent: string, report: LoadedV2Report, ctx: { src: ReportSrc; step: NextStepKey | null; cancelled: boolean }, onOffer: () => void) {
   if (!report.regionKnown) {
     const name = report.view.childName ?? "your child";
     return <ChildRegionForm childId={report.childId} region={null} snapshot={crypto.randomUUID()} hint={regionHint(name)} />;
@@ -232,6 +266,7 @@ async function v2CardStep(db: Awaited<ReturnType<typeof sessionClient>>, parent:
   }
   const [start, offer] = await (prefetched ?? details());
   const name = report.view.childName ?? "your child";
+  if (status.status === "eligible" && offer !== null) onOffer();
   const step = cardStep(name, offer);
   return <ReportNextActions reportId={report.attemptId}
     step={{ ...step, plans: step.plans.map((plan) => ({ ...plan, label: `Start ${name}'s plan` })) }} childName={name} province={curriculumOf(report.province)}

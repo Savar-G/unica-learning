@@ -1,16 +1,16 @@
-import { CONTENT_WIDTH, PRINT_RULES, contentLeft, type Answer, type Face, type Ink, type Rect, type Side } from "../contract";
+import { CONTENT_WIDTH, PRINT_RULES, contentLeft, practiceTemplate, type Answer, type Face, type Ink, type Rect, type Side } from "../contract";
 import { PRINTED_ROLES, tokenRole } from "../type-roles";
 import { frame } from "./page-frame";
 import { roleTextWidth } from "./text-width";
 import type { AnswerArea, PageTemplate, PlaceFrame } from "./template-types";
-import { WORKSHEET_EQUALS_BOX_GAP, worksheetMathWidth } from "./worksheet-math-ink";
+import { equalsBoxGap, WORKSHEET_EQUALS_BOX_GAP, worksheetMathWidth } from "./worksheet-math-ink";
 import { REFERENCE_LABEL_GAP } from "./reference-label-gap";
 
 export const STACKED_REWRITE_TEMPLATE = "book-rewrite-pairs-1x8";
 export const TRIPLE_REWRITE_TEMPLATE = "book-rewrite-triples-1x6";
 const FITTED_DENOMINATOR_HEIGHT = 15;
 export const STACKED_REWRITE_LAST_BOX_BOTTOM = 684.236;
-export const isStackedRewriteFront = (id: string, side: Side): boolean => id === STACKED_REWRITE_TEMPLATE && side === "front";
+export const isStackedRewriteFront = (id: string, side: Side): boolean => practiceTemplate(id) === STACKED_REWRITE_TEMPLATE && side === "front";
 export const stackedRewriteNumeratorDigits = (id: string, side: Side) =>
   id === TRIPLE_REWRITE_TEMPLATE ? 4 as const : isStackedRewriteFront(id, side) ? 3 as const : undefined;
 
@@ -22,7 +22,10 @@ export const REWRITE_TEMPLATES = {
   [TRIPLE_REWRITE_TEMPLATE]: "triple",
 } as const;
 export type RewriteStyle = (typeof REWRITE_TEMPLATES)[keyof typeof REWRITE_TEMPLATES];
-export const rewriteStyle = (id: string): RewriteStyle | undefined => Object.hasOwn(REWRITE_TEMPLATES, id) ? REWRITE_TEMPLATES[id as keyof typeof REWRITE_TEMPLATES] : undefined;
+export const rewriteStyle = (id: string): RewriteStyle | undefined => {
+  const practice = practiceTemplate(id);
+  return Object.hasOwn(REWRITE_TEMPLATES, practice) ? REWRITE_TEMPLATES[practice as keyof typeof REWRITE_TEMPLATES] : undefined;
+};
 export const REWRITE_BOX = { w: 42, h: 34 };
 export const rewriteBox = (style: RewriteStyle) => style === "triple" ? { ...REWRITE_BOX, w: 56 } : REWRITE_BOX;
 export const REWRITE_GAP = 4;
@@ -36,7 +39,7 @@ const rect = (x: number, y: number, w: number, h: number): Rect => ({ x, y, w, h
 const right = (r: Rect) => r.x + r.w;
 const bottom = (r: Rect) => r.y + r.h;
 
-export interface RewritePlace extends PlaceFrame { rewrite: RewriteStyle; pairedOnLine?: true; maxNumeratorDigits?: 3 | 4; leftAnchored?: true }
+export interface RewritePlace extends PlaceFrame { rewrite: RewriteStyle; pairedOnLine?: true; maxNumeratorDigits?: 3 | 4; leftAnchored?: true; secondTermOffset?: number; sourceLayout?: true }
 interface Term { numerator: string; denominator: string; blank: string; target: string }
 
 export function rewriteNumeratorFits(value: string, maxDigits = DEFAULT_REWRITE_NUMERATOR_DIGITS): boolean {
@@ -74,7 +77,7 @@ export function numeratorReach(answer: Rect, style: RewriteStyle): Rect {
   return rect(answer.x - REWRITE_GAP, answer.y - top, answer.w + 2 * REWRITE_GAP, answer.h + top + (style === "slash" ? margin : BELOW_BOX));
 }
 
-function drawTerm(term: Term, style: RewriteStyle, x: number, y: number, compact: boolean, fitted: boolean): { ink: Ink[]; area: AnswerArea } {
+function drawTerm(term: Term, style: RewriteStyle, x: number, y: number, compact: boolean, fitted: boolean, sourceLayout: boolean): { ink: Ink[]; area: AnswerArea } {
   const stacked = style !== "slash";
   const height = compact ? 16 : TEXT_HEIGHT;
   const print = (value: string, x: number, y: number, width?: number, align?: DrawnText["align"], h = height): DrawnText => {
@@ -90,7 +93,7 @@ function drawTerm(term: Term, style: RewriteStyle, x: number, y: number, compact
     : stacked ? stackedWidth(term)
       : roleTextWidth(slashPrompt, tokenRole(slashPrompt));
   const equals = print("=", x + sourceWidth + REWRITE_EQUALS_OFFSET, lineTop, worksheetMathWidth("="));
-  const answer = rect(right(equals.rect) + WORKSHEET_EQUALS_BOX_GAP, boxTop, box.w, box.h);
+  const answer = rect(right(equals.rect) + equalsBoxGap(sourceLayout), boxTop, box.w, box.h);
   const reach = numeratorReach(answer, style);
   const denominatorTop = bottom(reach);
   const denominatorHeight = fitted ? FITTED_DENOMINATOR_HEIGHT : height;
@@ -116,8 +119,10 @@ export function placeRewrite(place: RewritePlace, face: Face, key: Answer, numbe
   const x = slot.x + (place.leftAnchored
     ? worksheetMathWidth(`(${number})`) + REFERENCE_LABEL_GAP.stackedRewrite - inset : width + REWRITE_GAP);
   const draws = terms.map((term, i) => drawTerm(
-    term, style, x + (place.pairedOnLine ? i * (CONTENT_WIDTH / rewriteTermCount(style)) : 0),
-    slot.y + (place.pairedOnLine ? 0 : i * SUBROW), place.pairedOnLine === true, place.pairedOnLine === true && maxNumeratorDigits !== undefined,
+    term, style, place.secondTermOffset !== undefined && i === 1 && place.sourceLayout
+      ? slot.x + place.secondTermOffset
+      : x + (place.pairedOnLine ? i * (CONTENT_WIDTH / rewriteTermCount(style)) : 0),
+    slot.y + (place.pairedOnLine ? 0 : i * SUBROW), place.pairedOnLine === true, place.pairedOnLine === true && maxNumeratorDigits !== undefined, place.sourceLayout === true,
   ));
   const ink = draws.flatMap((draw) => draw.ink);
   const high = Math.max(...ink.map((mark) => bottom(mark.rect)), ...draws.map((draw) => bottom(draw.area.reach)));

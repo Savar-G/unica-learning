@@ -17,10 +17,18 @@ import { allocationOf, bookInput } from "./input";
 import { publishOnce, publishV2Book, resumeV2Book, type JobDeps } from "./job";
 import { memoryFiles, memoryPublishStore, PAIR_KEY_TAKEN } from "./memory-store";
 import { historyScope, issuedVersion } from "./printed-history";
-import { CHILD, PARENT, REAL_CHILD, REAL_PARENT, SECOND_CHILD, STORE_OPTIONS, deps, fakeSupabase, lateRequest, memory, request, rowsOf, type IssuedBookFixture } from "./publish.fixtures";
+import { CHILD, PARENT, REAL_CHILD, REAL_PARENT, SECOND_CHILD, STORE_OPTIONS, STORY_BOOK_SNAPSHOT, deps, fakeSupabase, lateRequest, memory, request, rowsOf, stopsBeforeUpload, storyRequest, type IssuedBookFixture } from "./publish.fixtures";
 import { readSavedInput, replayBook } from "./replay";
 import { v2Files, v2PublishStore } from "./supabase-store";
 import type { Allocation, AllocationCandidate, PacedPublishRequest, PaceHistory, PublishPayload, ReadPracticeDay, V2File, V2PublishStore } from "./types";
+
+const repeatFault = vi.hoisted(() => ({ rule: null as string | null }));
+vi.mock("@/lib/workbook-v2/checks/repeat-rule", async (actual) => {
+  const real = await actual<typeof import("@/lib/workbook-v2/checks/repeat-rule")>();
+  return { ...real, repeatFindings: (...args: Parameters<typeof real.repeatFindings>) => [...real.repeatFindings(...args),
+    ...(repeatFault.rule ? [{ check: "source" as const, rule: "unseen-first", ...args[1](args[0].items[0]), message: repeatFault.rule }] : [])] };
+});
+
 
 function logged() {
   const { store, files } = memory();
@@ -49,6 +57,8 @@ function deferred() {
 function reached(ready: ReturnType<typeof deferred>, job: Promise<unknown>, step: string): Promise<void> {
   return Promise.race([ready.promise, job.then(() => { throw new Error(`publish finished before ${step}`); })]);
 }
+
+const brokenDrawing = () => fakeRenderer({ render: (out) => { out.texts = out.texts.slice(1); } });
 
 async function seedLegacyEvidence(fake: ReturnType<typeof fakeSupabase>) {
   const payload = structuredClone(legacyIssued.payload) as unknown as PublishPayload;
@@ -88,12 +98,12 @@ describe("the v2 book job", () => {
   it("uses written answers for the child's repeat and keeps siblings out of the history", async () => {
     const fake = fakeSupabase("V6B 1A1");
     const withStore = (seed: string) => deps(v2PublishStore(fake.db), v2Files(fake.db), { seed });
-    const first = await publishV2Book(withStore("a"), request());
+    const first = await publishV2Book(withStore("a"), storyRequest());
     expect(first.status).toBe("published");
-    const secondRequest = request({ requestKey: "child-repeat", sheets: request().sheets.map((s) => ({ ...s, attempt: 2, reason: "repeat" })) });
+    const secondRequest = storyRequest({ requestKey: "child-repeat", sheets: storyRequest().sheets.map((s) => ({ ...s, attempt: 2, reason: "repeat" })) });
     const second = await publishV2Book(withStore("b"), secondRequest);
     expect(second.status).toBe("published");
-    const sibling = await publishV2Book(withStore("c"), request({ childId: SECOND_CHILD, requestKey: "sibling-first" }));
+    const sibling = await publishV2Book(withStore("c"), storyRequest({ childId: SECOND_CHILD, requestKey: "sibling-first" }));
     expect(sibling.status).toBe("published");
     const { allocations, books } = fake.memory.store.tables;
     const [firstBook, secondBook, siblingBook] = await Promise.all(allocations.map(async (a) => {
@@ -105,11 +115,12 @@ describe("the v2 book job", () => {
     }));
     expect(firstBook.history).toMatchObject({ childId: CHILD, exposures: [] });
     expect(secondBook.history?.exposures).toEqual(expect.arrayContaining([
-      expect.objectContaining({ shape: "fact.mul", key: '{"a":5,"b":1}' }),
+      expect.objectContaining({ shape: "div.check" }),
     ]));
     expect(secondBook.history?.lastAttempts).toHaveLength(4);
     expect(siblingBook.history).toMatchObject({ childId: SECOND_CHILD, exposures: [], lastAttempts: [], seenPhrasings: [] });
     const storyAnswers = (i: number) => books[i].payload.itemAnswers.filter((a) => a.shape === "story");
+    expect(storyAnswers(1)).toHaveLength(6);
     const prior = new Map(storyAnswers(0).map((a) => [a.questionId, a]));
     for (const answer of storyAnswers(1)) {
       const last = prior.get(answer.questionId);
@@ -132,8 +143,8 @@ describe("the v2 book job", () => {
     const fake = fakeSupabase(postal);
     const store = v2PublishStore(fake.db);
     const files = v2Files(fake.db);
-    const first = await publishV2Book(deps(store, files), request({ region: requested }));
-    const sibling = await publishV2Book(deps(store, files, { seed: "b" }), request({ childId: SECOND_CHILD, requestKey: "space-story", region: requested, scenario: "space" }));
+    const first = await publishV2Book(deps(store, files), storyRequest({ region: requested }));
+    const sibling = await publishV2Book(deps(store, files, { seed: "b" }), storyRequest({ childId: SECOND_CHILD, requestKey: "space-story", region: requested, scenario: "space" }));
     expect([first.status, sibling.status]).toEqual(["published", "published"]);
     const books = fake.memory.store.tables.books;
     for (const { payload } of books) {
@@ -151,7 +162,7 @@ describe("the v2 book job", () => {
 
   it("keeps the request region when the family has no postal value", async () => {
     const fake = fakeSupabase(null);
-    await expect(publishV2Book(deps(v2PublishStore(fake.db), v2Files(fake.db)), request({ region: "US" }))).resolves.toMatchObject({ status: "published" });
+    await expect(publishV2Book(deps(v2PublishStore(fake.db), v2Files(fake.db)), storyRequest({ region: "US" }))).resolves.toMatchObject({ status: "published" });
     const stories = fake.memory.store.tables.books[0].payload.itemAnswers.filter((answer) => answer.shape === "story");
     expect(stories).toHaveLength(6);
     expect(stories.some((answer) => answer.questionId === "nickels-to-pennies")).toBe(true);
@@ -159,7 +170,7 @@ describe("the v2 book job", () => {
   });
 
   it.each(["compact", "legacy"] as const)("requires the known family pack in %s writer mode", async (historyWriter) => {
-    const { regionPacks, questions, sheets, ...remaining } = FULL_BOOK_SNAPSHOT;
+    const { regionPacks, questions, sheets, ...remaining } = STORY_BOOK_SNAPSHOT;
     const caRows = <Side extends { rows: readonly { limits: Record<string, unknown> }[] }>(side: Side) => ({
       ...side, rows: side.rows.map((row) => Array.isArray(row.limits.questions) ? { ...row,
         limits: { ...row.limits, questions: row.limits.questions.filter((id) => id !== "nickels-to-pennies") } } : row),
@@ -172,13 +183,13 @@ describe("the v2 book job", () => {
     const fake = fakeSupabase("02139");
     const d = deps(v2PublishStore(fake.db), v2Files(fake.db), { historyWriter });
     for (const region of [undefined, "CA", "US"]) {
-      await expect(publishV2Book(d, request({ snapshot, region }))).resolves.toEqual({
+      await expect(publishV2Book(d, storyRequest({ snapshot, region }))).resolves.toEqual({
         status: "invalid", problems: ['The snapshot has no approved story pack for the family\'s region "US".'],
       });
     }
     expect(fake.calls.every((call) => call.startsWith("GET ") && !call.startsWith("GET /rest/v1/workbooks"))).toBe(true);
     expect(d.opened()).toBe(0);
-    await expect(publishV2Book(d, request({ region: "CA" }))).resolves.toMatchObject({ status: "published" });
+    await expect(publishV2Book(d, storyRequest({ region: "CA" }))).resolves.toMatchObject({ status: "published" });
     const stories = fake.memory.store.tables.books[0].payload.itemAnswers.filter(({ shape }) => shape === "story");
     expect(stories.map(({ questionId }) => questionId)).toContain("nickels-to-pennies");
     expect(stories.map(({ questionId }) => questionId)).not.toContain("toonie-savings");
@@ -187,17 +198,17 @@ describe("the v2 book job", () => {
 
   it.each(["compact", "legacy"] as const)("uses the snapshot default for an unknown family and needs no pack for math in %s mode", async (historyWriter) => {
     const fake = fakeSupabase(null);
-    await expect(publishV2Book(deps(v2PublishStore(fake.db), v2Files(fake.db), { historyWriter }), request({ region: undefined })))
+    await expect(publishV2Book(deps(v2PublishStore(fake.db), v2Files(fake.db), { historyWriter }), storyRequest({ region: undefined })))
       .resolves.toMatchObject({ status: "published" });
     const stories = fake.memory.store.tables.books[0].payload.itemAnswers.filter(({ shape }) => shape === "story");
     expect(stories.map(({ questionId }) => questionId)).toContain("toonie-savings");
     expect(stories.map(({ questionId }) => questionId)).not.toContain("nickels-to-pennies");
 
-    const { format, id, level, sheets, topics } = legacyIssued.saved.snapshot;
+    const { format, id, level, sheets, topics } = FULL_BOOK_SNAPSHOT;
     const firstTwo = sheets.slice(0, 2);
-    const math = { format, id, level, sheets: firstTwo, topics: topics.map((topic) => ({ ...topic, sheets: topic.sheets.slice(0, 2) })) };
+    const math = { format, id, level, sheets: firstTwo, topics: [{ ...topics[0], sheets: firstTwo.map(sheet => sheet.id) }] };
     const us = fakeSupabase("02139");
-    const mathRequest = request({ snapshot: math, region: "CA",
+    const mathRequest = storyRequest({ snapshot: math, region: "CA",
       sheets: firstTwo.map((sheet, i) => ({ sheetId: sheet.id, attempt: 1, day: 1, startsDay: i === 0 })) });
     await expect(publishV2Book(deps(v2PublishStore(us.db), v2Files(us.db), { historyWriter }), mathRequest)).resolves.toMatchObject({ status: "published" });
     expect(us.memory.store.tables.allocations[0].allocation.book.region).toBeUndefined();
@@ -208,7 +219,7 @@ describe("the v2 book job", () => {
     const fake = fakeSupabase("02139");
     const store = v2PublishStore(fake.db), files = v2Files(fake.db);
     const d = deps(store, files, { historyWriter: "legacy" });
-    const asked = request({ region: "CA" });
+    const asked = storyRequest({ region: "CA" });
     const prior = format === "compact" ? await store.history(CHILD, PARENT) : undefined;
     const saved = allocationOf(asked, { parentId: PARENT, workbookId: d.uuid(), allocatedAt: d.now().toISOString(),
       qrTokens: asked.sheets.flatMap(() => [d.token(), d.token()]), history: prior?.history, historyVersion: prior?.version,
@@ -227,10 +238,10 @@ describe("the v2 book job", () => {
     const fake = fakeSupabase("V6D 1D1");
     const store = v2PublishStore(fake.db);
     const files = v2Files(fake.db);
-    await expect(publishV2Book(deps(store, files), request())).resolves.toMatchObject({ status: "published" });
+    await expect(publishV2Book(deps(store, files), storyRequest())).resolves.toMatchObject({ status: "published" });
     const { allocations, books } = fake.memory.store.tables;
     const { payload } = books[0];
-    expect(payload.itemAnswers).toHaveLength(68);
+    expect(payload.itemAnswers).toHaveLength(78);
     if (damage === "missing") payload.itemAnswers.pop();
     if (damage === "duplicate") payload.itemAnswers.at(-1)!.itemId = payload.itemAnswers[0].itemId;
     if (damage === "phrasing") payload.itemAnswers.find((a) => a.shape === "story")!.phrasingId = "not-issued";
@@ -420,16 +431,16 @@ describe("the v2 book job", () => {
   });
 
   it.each([["line", "bracket"], ["bracket", "line"]] as const)("keeps division exposure from %s to %s while checking the printed form", async (before, after) => {
-    const variant = (form: typeof before, max: number) => {
-      const { sheets, topics, ...source } = legacyIssued.saved.snapshot;
+    const variant = (form: typeof before) => {
+      const { sheets, topics, ...source } = FULL_BOOK_SNAPSHOT;
       const first = sheets[0];
       const front = {
         ...first.front, template: form === "line" ? "remainders-1x10" : "brackets-1x4",
         rows: [{ id: "division-form", shape: "div.remainder", items: 1,
-          limits: { dividend: { min: 37, max }, divisors: [4], quotient: { min: 9, max: 9 }, remainder: "any", form } }],
+          limits: { dividend: { min: 37, max: 39 }, divisors: [4], quotient: { min: 9, max: 9 }, remainder: "any", form } }],
       };
       const idOf = (id: string) => `${form}-${id}`;
-      const snapshot = { ...source, id: `division-bank-${form}-${max}`,
+      const snapshot = { ...source, id: `division-bank-${form}`,
         sheets: [{ ...first, front }, ...sheets.slice(1)].map((sheet) => ({ ...sheet, id: idOf(sheet.id) })),
         topics: topics.map((topic) => ({ ...topic, sheets: topic.sheets.map(idOf) })) };
       return request({ snapshot, requestKey: `division-request-${form}`,
@@ -437,18 +448,20 @@ describe("the v2 book job", () => {
     };
     const fake = fakeSupabase();
     const store = v2PublishStore(fake.db), files = v2Files(fake.db);
-    await expect(publishV2Book(deps(store, files), variant(before, 37))).resolves.toMatchObject({ status: "published" });
+    await expect(publishV2Book(deps(store, files), variant(before))).resolves.toMatchObject({ status: "published" });
     const first = fake.memory.store.tables.books[0].payload.itemAnswers.find(({ rowId }) => rowId === "division-form")!;
-    expect(first.params).toMatchObject({ dividend: 37, divisor: 4, form: before });
-    const next = variant(after, 38);
+    expect(first.params).toMatchObject({ divisor: 4, form: before });
+    const { dividend } = first.params as { dividend: number };
+    const next = variant(after);
     const published = await publishV2Book(deps(store, files, { seed: "b" }), next);
     expect(published, JSON.stringify(published)).toMatchObject({ status: "published" });
     const issued = fake.memory.store.tables.books[1].payload.itemAnswers.find(({ rowId }) => rowId === "division-form");
-    expect(issued?.params).toMatchObject({ dividend: 38, divisor: 4, form: after });
+    expect(issued?.params).toMatchObject({ divisor: 4, form: after });
+    expect((issued?.params as { dividend: number }).dividend).not.toBe(dividend);
     const saved = await files.get(fake.memory.store.tables.allocations[1].inputPath);
     const result = readSavedInput(JSON.parse(new TextDecoder().decode(saved!)));
     expect(result).toMatchObject({ book: { history: { exposures: expect.arrayContaining([
-      { shape: "div.remainder", key: '{"dividend":37,"divisor":4}', rank: 3 },
+      { shape: "div.remainder", key: canonicalJson({ dividend, divisor: 4 }), rank: expect.any(Number) },
     ]) } } });
     first.params = { ...(first.params as object), form: after };
     const start = fake.calls.length;
@@ -489,23 +502,23 @@ describe("the v2 book job", () => {
     const store = v2PublishStore(fake.db);
     const files = v2Files(fake.db);
     const lowReady = deferred(), releaseLow = deferred(), retryReady = deferred(), releaseRetry = deferred();
-    const pause = (ready: ReturnType<typeof deferred>, release: ReturnType<typeof deferred>) => {
-      let launches = 0;
-      return async () => {
-        if (++launches === 1) { ready.open(); await release.promise; }
-        return fakeRenderer();
-      };
+    const pause = (ready: ReturnType<typeof deferred>, release: ReturnType<typeof deferred>): typeof files => {
+      let uploads = 0;
+      return { ...files, put: async (file) => {
+        if (file.contentType === "application/pdf" && ++uploads === 1) { ready.open(); await release.promise; }
+        return files.put(file);
+      } };
     };
-    const low = publishV2Book(deps(store, files, { renderer: pause(lowReady, releaseLow) }), request());
+    const low = publishV2Book(deps(store, pause(lowReady, releaseLow)), request());
     const jobs = [low];
     const tables = fake.memory.store.tables;
     try {
-      await reached(lowReady, low, "the first render");
+      await reached(lowReady, low, "the first upload");
       await expect(publishV2Book(deps(store, files, { seed: "b" }), repeatRequest(2))).resolves.toMatchObject({ status: "published" });
       const pendingRequest = repeatRequest(3);
-      const original = publishV2Book(deps(store, files, { seed: "c", renderer: pause(retryReady, releaseRetry) }), pendingRequest);
+      const original = publishV2Book(deps(store, pause(retryReady, releaseRetry), { seed: "c" }), pendingRequest);
       jobs.push(original);
-      await reached(retryReady, original, "the original render");
+      await reached(retryReady, original, "the original upload");
       const reserved = structuredClone(tables.allocations.find((a) => a.requestKey === pendingRequest.requestKey)!);
       releaseLow.open();
       await expect(low).resolves.toMatchObject({ status: "published" });
@@ -701,15 +714,15 @@ describe("the v2 book job", () => {
     expect(fake.memory.store.tables.allocations).toEqual(original);
   });
 
-  it("allocates and saves the input before the build, then uploads, then writes once (P1)", async () => {
+  it("builds the book before it allocates, then saves the input, uploads, and writes once (P1)", async () => {
     const { log, wrappedStore, wrappedFiles, store, files } = logged();
     const d = deps(wrappedStore, wrappedFiles);
     const renderer: JobDeps["renderer"] = async () => { log.push("build"); return fakeRenderer(); };
     const result = await publishV2Book({ ...d, renderer }, request());
     expect(result.status).toBe("published");
     const firstPng = log.indexOf("files.put:image/png");
-    expect(log.slice(0, 10)).toEqual(["store.family", "store.findAllocation", "store.history", "store.allocate", "store.findByInputHash",
-      "files.get", "store.findAllocation", "files.put:application/json", "build", "store.family"]);
+    expect(log.slice(0, 10)).toEqual(["store.family", "store.findAllocation", "store.history", "build", "store.allocate", "store.findByInputHash",
+      "files.get", "store.findAllocation", "files.put:application/json", "store.family"]);
     expect(log[10]).toBe("files.put:application/pdf");
     expect(firstPng).toBe(11);
     expect(log.at(-1)).toBe("store.publish");
@@ -720,13 +733,47 @@ describe("the v2 book job", () => {
     expect(files.files.size).toBe(1 + 1 + 8);
   });
 
+  it.each(["compact", "legacy"] as const)("reserves nothing and saves nothing when the drawing of a %s book fails a check (P1)", async (historyWriter) => {
+    const { store, files } = memory();
+    const refused = await publishV2Book(deps(store, files, { historyWriter, renderer: async () => brokenDrawing() }), request());
+    expect(refused.status).toBe("failed");
+    expect(store.tables.allocations).toHaveLength(0);
+    expect(store.tables.books).toHaveLength(0);
+    expect(files.files.size).toBe(0);
+    const d = deps(store, files, { seed: "b", historyWriter });
+    await expect(publishV2Book(d, request())).resolves.toMatchObject({ status: "published" });
+    expect(d.opened()).toBe(1);
+    expect(store.tables.allocations).toHaveLength(1);
+  });
+
+  it("reserves nothing when the repeat check refuses the questions of the next book (P1)", async () => {
+    const rewrites = (id: string) => ({ template: "fraction-rewrite-singles-2x6", instruction: "Write each missing numerator.",
+      rows: [{ id, shape: "frac.rewrite", items: 12, limits: { bottom: { min: 2, max: 10 }, target: { min: 4, max: 20 }, mode: "one", practice: "expand-simplest" } }] });
+    const sums = (id: string) => ({ template: "fractions-1x8", instruction: "Work out each answer.", rowOrder: "authored",
+      rows: [{ id, shape: "frac.add", items: 8, limits: { bottom: { min: 2, max: 11 }, whole: { min: 1, max: 9 }, common: { min: 5, max: 11 }, left: "fraction", right: "fraction", relation: "equal", regroup: "any", reduction: "any", pairs: "any" } }] });
+    const snapshot = { format: 1, id: "invented-rewrites", level: { id: "level-5", name: "5", contentRules: "source-content-v1" },
+      topics: [{ id: "sums", code: "5-2", title: "Sums", sheets: ["sums"] }, { id: "rewrites", code: "5-4", title: "Rewrites", sheets: ["rewrites"] }],
+      sheets: [{ id: "sums", firstPage: 21, front: sums("a"), back: sums("b") }, { id: "rewrites", firstPage: 61, front: rewrites("a"), back: rewrites("b") }] };
+    const book = (attempt: number) => request({ requestKey: `invented-rewrite-${attempt}`, snapshot, region: undefined, pagesPerDay: 4,
+      sheets: ["sums", "rewrites"].map((sheetId, i) => ({ sheetId, attempt, day: 1, startsDay: i === 0, reason: attempt === 1 ? "new" : "repeat" })) });
+    const { store, files } = memory();
+    await expect(publishV2Book(deps(store, files), book(1))).resolves.toMatchObject({ status: "published" });
+    const before = [...files.files.keys()];
+    repeatFault.rule = "better complete question assignment";
+    const refused = await publishV2Book(deps(store, files, { seed: "b" }), book(2)).finally(() => { repeatFault.rule = null; });
+    expect(refused).toMatchObject({ status: "failed", problems: expect.arrayContaining([expect.stringContaining("better complete question assignment")]) });
+    expect(store.tables.allocations).toHaveLength(1);
+    expect([...files.files.keys()]).toEqual(before);
+    await expect(publishV2Book(deps(store, files, { seed: "b" }), book(2))).resolves.toMatchObject({ status: "published" });
+  });
+
   it("gives the next workbook number of the child and records each count, byte and time", async () => {
     const { store, files } = memory();
     const result = await publishV2Book(deps(store, files), request());
     if (result.status !== "published") throw new Error(JSON.stringify(result));
     const { record } = result;
     expect(store.tables.allocations[0].workbookNumber).toBe(3);
-    expect(record).toMatchObject({ httpStatus: 201, status: "published", counts: { pages: 8, questions: 68, itemAnswers: 68, sheets: 4, timeLogs: 2 } });
+    expect(record).toMatchObject({ httpStatus: 201, status: "published", counts: { pages: 8, questions: 78, itemAnswers: 78, sheets: 4, timeLogs: 2 } });
     expect(record.bytes.pdf + record.bytes.images + record.bytes.input).toBe(record.bytes.total);
     const t = record.timingMs;
     expect(t.allocate + t.build + t.upload + t.publish + t.overhead).toBe(t.total);
@@ -1118,6 +1165,42 @@ describe("a paced book through the publish job", () => {
     expect(short.store.tables.allocations).toHaveLength(0);
   });
 
+  describe("a book of the last repeats of a level", () => {
+    const repeats = lateStartQueue(18).filter((_, i) => i % 5 === 2).map(({ sheetId }) => ({ sheetId, attempt: 2, reason: "repeat" as const }));
+    const paced = (pagesPerDay = 9) => pacedRequest({
+      snapshot: lateStartSnapshot(), position: { ...pacedRequest().position, queue: repeats }, levelConfig: { ...levelConfig, pagesPerDay, days: 7 },
+    });
+    const history = (priorPaces: number[]) => async (): Promise<PaceHistory> => ({ priorPaces, readDays: [] });
+
+    it("is published on a short last day, and an interrupted one is published from its reservation", async () => {
+      const { store, files } = memory();
+      const { requestKey, childId } = paced();
+      let interrupts = 2;
+      const stops = { ...store, paceHistory: history([]), publish: async (payload: PublishPayload) => {
+        if (interrupts-- > 0) throw new Error("interrupted");
+        return store.publish(payload);
+      } };
+      await expect(publishV2Book(deps(stops, files), paced())).rejects.toThrow("interrupted");
+      expect(store.tables.allocations.map((a) => a.allocation.days)).toEqual([[1, 1, 1, 1, 2, 2]]);
+      expect(await resumeV2Book(deps(stops, files, { seed: "b" }), { requestKey, childId, secondRequestKey: "no-second-book" }, lateStartSnapshot())).toMatchObject({ status: "published" });
+      expect(await publishV2Book(deps(stops, files, { seed: "c" }), paced())).toMatchObject({ status: "existing" });
+    });
+
+    it("keeps an earlier pace whose days all fit", async () => {
+      const { store, files } = memory();
+      expect(await publishV2Book(deps({ ...store, paceHistory: history([9, 12]) }, files), paced())).toMatchObject({ status: "published" });
+      expect(store.tables.allocations.map((a) => [a.allocation.pagesPerDay, a.allocation.days])).toEqual([[12, [1, 1, 1, 1, 1, 1]]]);
+    });
+
+    it("is refused before anything is reserved when no queue shows that nothing else is left", async () => {
+      const { store, files } = memory();
+      const direct = request({ requestKey: "test-repeats-0001", snapshot: lateStartSnapshot(), pagesPerDay: 9, region: undefined,
+        sheets: repeats.map((s, i) => ({ ...s, day: i < 4 ? 1 : 2, startsDay: i % 4 === 0 })) });
+      expect(await publishV2Book(deps(store, files), direct)).toEqual({ status: "invalid", problems: [expect.stringMatching(/^day 2 has 2 sheets, and at 9 pages a day this day needs 5/)] });
+      expect(store.tables.allocations).toHaveLength(0);
+    });
+  });
+
   it("plans one short book that ends the level when a schedule too long for one book has few sheets left", async () => {
     const ending = (secondRequestKey?: string) => pacedRequest({
       snapshot: lateStartSnapshot(), position: { ...pacedRequest().position, queue: lateStartQueue(20).slice(-4) },
@@ -1204,7 +1287,19 @@ describe("a paced book through the publish job", () => {
     expect(store.tables.allocations).toHaveLength(1);
     expect(store.tables.books).toHaveLength(0);
     expect(files.files.size).toBe(0);
-    expect(d.opened()).toBe(0);
+    expect(d.opened()).toBe(2);
+  });
+
+  it.each([1, 2])("reserves neither volume when the drawing of volume %i fails a check", async (volume) => {
+    const { store, files } = memory();
+    const req = splitPaceRequest();
+    const paceHistory = async (): Promise<PaceHistory> => ({ priorPaces: [15], readDays: [{ minutes: 20, pages: 8 }] });
+    let drawn = 0;
+    const renderer = async () => ++drawn === volume ? brokenDrawing() : fakeRenderer();
+    expect(await publishV2Book(deps({ ...store, paceHistory }, files, { renderer }), req)).toMatchObject({ status: "failed" });
+    expect(drawn).toBe(volume);
+    expect(store.tables.allocations).toHaveLength(0);
+    expect(files.files.size).toBe(0);
   });
 
   it.each([
@@ -1605,12 +1700,12 @@ describe("a paced book through the publish job", () => {
     expect(store.tables.allocations).toHaveLength(0);
   });
 
-  it("reuses the selected pace after an interrupted build and rejects a changed plan with the same key", async () => {
+  it("reuses the selected pace after an interrupted upload and rejects a changed plan with the same key", async () => {
     const { store, files } = memory();
     const paceHistory = vi.fn(async (): Promise<PaceHistory> => ({ priorPaces: [], readDays: [{ minutes: 12, pages: 4 }] }));
     const pacedStore = { ...store, paceHistory };
     const req = pacedRequest({ minimumReadDays: 1 });
-    const interrupted = deps(pacedStore, files, { historyWriter: "legacy", renderer: async () => { throw new Error("interrupted"); } });
+    const interrupted = deps(pacedStore, stopsBeforeUpload(files, new Error("interrupted")), { historyWriter: "legacy" });
     await expect(publishV2Book(interrupted, req)).rejects.toThrow("interrupted");
     const [allocation] = store.tables.allocations;
     expect(allocation.allocation.pagesPerDay).toBe(8);
@@ -1659,9 +1754,11 @@ describe("a paced book through the publish job", () => {
     const entered = Promise.withResolvers<void>();
     const release = Promise.withResolvers<void>();
     const planned = pacedRequest();
-    const winning = publishV2Book(deps(store, files, {
-      historyWriter: winnerWriter, renderer: async () => { entered.resolve(); await release.promise; return fakeRenderer(); },
-    }), planned);
+    const slowFiles: typeof files = { ...files, put: async (file) => {
+      if (file.contentType === "application/pdf") { entered.resolve(); await release.promise; }
+      return files.put(file);
+    } };
+    const winning = publishV2Book(deps(store, slowFiles, { historyWriter: winnerWriter }), planned);
     const loserFiles = memoryFiles();
     try {
       await Promise.race([entered.promise, winning.then((result) => { throw new Error(JSON.stringify(result)); })]);

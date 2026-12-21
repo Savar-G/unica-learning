@@ -17,11 +17,15 @@ it.each([
 });
 const at = Date.parse("2026-11-18T04:29:00Z");
 
-it("reuses the day formatter across scans but respects changes to the effective zone", () => {
+function trackDateFormatters() {
   const Native = Intl.DateTimeFormat;
-  const construct = vi.spyOn(Intl, "DateTimeFormat").mockImplementation(function (locale, options) {
+  return vi.spyOn(Intl, "DateTimeFormat").mockImplementation(function (locale, options) {
     return new Native(locale, options);
   });
+}
+
+it("reuses the day formatter across scans but respects changes to the effective zone", () => {
+  const construct = trackDateFormatters();
   const before = "2026-01-10T07:30:00Z";
   const after = "2026-12-10T07:30:00Z";
   expect(localDay(before, PACIFIC_ZONE)).toBe("2026-01-09");
@@ -31,6 +35,16 @@ it("reuses the day formatter across scans but respects changes to the effective 
   expect(construct).not.toHaveBeenCalled();
   expect(localDay(after, "America/Los_Angeles")).toBe("2026-12-09");
   expect(localDay(after, PACIFIC_ZONE)).toBe("2026-12-10");
+});
+
+it("reuses the clock formatter across offset probes and changes it at the zone cutoff", () => {
+  const construct = trackDateFormatters();
+  localDateTime("2026-12-21", "America/Toronto");
+  construct.mockClear();
+  expect(localDateTime("2026-12-22", "America/Toronto", 8)).toBe(Date.parse("2026-12-22T13:00Z"));
+  expect(construct).not.toHaveBeenCalled();
+  expect(localDateTime("2026-12-22", PACIFIC_ZONE, 8)).toBe(Date.parse("2026-12-22T15:00Z"));
+  expect(localDateTime("2026-01-22", PACIFIC_ZONE, 8)).toBe(Date.parse("2026-01-22T16:00Z"));
 });
 
 describe("Canadian family clocks", () => {

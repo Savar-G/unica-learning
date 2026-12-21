@@ -32,11 +32,11 @@ export function CurriculumPage() {
       <NavBar brand={BRAND} home="/" links={LINKS} cta={<StartLink className="btn sm" src="curriculum-nav">Free assessment</StartLink>} />
       <div className="frame">
         <main id="main" className="curp">
-          <Rise className="curp-head">
+          <div className="curp-head rise-on-load">
             <Eyebrow>Our curriculum</Eyebrow>
             <h1>What your child learns, <span className="curp-hl">grade by grade.</span></h1>
-            <p className="lead">The program is for children in Grades 3 to 12 and follows the BC math curriculum. The guide below shows skills from Kindergarten to Grade 9. Your child starts at the level the free assessment finds, not a level set by age, and moves up when they&apos;re ready.</p>
-          </Rise>
+            <p className="lead">Children in Grades 3 to 12 can take the <Link href="/math-assessment">free math assessment</Link>. The program follows the BC curriculum. This guide shows skills from Kindergarten to Grade 9, including earlier skills that older children may need to revisit. Check <Link href="/resources/high-school-math-assessment">math foundations in Grades 10 to 12</Link> with a worked algebra example.</p>
+          </div>
 
           <section className="curp-bands" aria-label="What each grade band covers">
             {CURRICULUM_GROUPS.map((g, gi) => (

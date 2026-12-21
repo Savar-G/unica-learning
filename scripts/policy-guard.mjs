@@ -11,6 +11,11 @@ const ALLOWED_BROWSER_AUTOMATION = new Set([
   "scripts/workbook-page-gate-set.mjs",
   "scripts/parent-journey/journey.mjs",
 ]);
+const PERFORMANCE_SPECS = new Set([
+  "scripts/perf/design-lock.spec.ts",
+  "scripts/perf/placement.spec.ts",
+  "scripts/perf/visitor.spec.ts",
+]);
 const BROWSER_AUTOMATION_PKG = /^(?:@playwright\/|playwright(?:-core)?$|puppeteer(?:-core)?$)/;
 const BANNED_SCHEMA_RE = /["']@type["']\s*:\s*["'](?:FAQPage|HowTo|Review|AggregateRating)["']/;
 const COMPETITOR_RE = /\b(?:Kumon|Mathnasium|Sylvan|Oxford Learning|Russian School of Math|Spirit of Math|IXL|Prodigy)\b/i;
@@ -210,11 +215,12 @@ function checkBrowserAutomationImports(rootDir) {
     const kind = file.endsWith("x") ? ts.ScriptKind.TSX : ts.ScriptKind.TS;
     const sf = ts.createSourceFile(file, raw, ts.ScriptTarget.Latest, true, kind);
     for (const target of runtimeImportSpecifiers(sf)) {
+      if (target === "@playwright/test" && PERFORMANCE_SPECS.has(file)) continue;
       if (BROWSER_AUTOMATION_PKG.test(target)) {
         violations.push({
           rule: "no-browser-automation-import",
           file,
-          message: `${file} imports "${target}". Use aside for browser checks; Playwright/Puppeteer is restricted to print-engine-chromium.ts, workbook sample tools and the parent-journey CI pilot.`,
+          message: `${file} imports "${target}". Use aside for browser checks. Only the print engine, workbook sample tools, parent-journey pilot and designated performance specs have browser automation exceptions.`,
         });
       }
     }

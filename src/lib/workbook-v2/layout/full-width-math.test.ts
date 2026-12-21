@@ -39,8 +39,12 @@ function withSolution() {
   const [row] = sheet.front.rows;
   const expressions = [...row.limits.expressions.slice(0, -1), "(7/10 + 5/12) × (11/15 + 17/24)"].sort();
   const front = { ...sheet.front, template: EXAMPLE_WORKING_MATH, rows: [{ ...row, limits: { expressions } }],
-    authoredExample: { equation: "(1/2 + 1/6) × 3/4 = 1/2", explanation: "Add in the parentheses. Then multiply." } };
-  const back = { ...sheet.back, template: WORKING_MATH };
+    authoredExample: { equation: "(1/3 + 1/9) × 3/5 = 4/15", explanation: "Add in the parentheses. Then multiply." } };
+  const back = { ...mixedDecimals, template: EXAMPLE_WORKING_MATH,
+    rows: mixedDecimals.rows.map(row => ({ ...row, items: 5, limits: {
+      expressions: [...row.limits.expressions, "(0.6 + 1/10) × 2/3"].sort(),
+    } })),
+    authoredExample: { equation: "(0.75 - 1/4) × 2/3 = 1/3", explanation: "Subtract in the parentheses. Then multiply." } };
   return { ...snapshot, sheets: [{ ...sheet, front, back }] };
 }
 
@@ -49,7 +53,7 @@ describe("full-width expression worksheets", () => {
     const plan = planBook({ snapshot, book: {
       bookId: "expression-book", childId: "test-child",
       sheets: [{ sheetId: "practice-sheet", attempt: 1, qr: { front: "front", back: "back" } }],
-    } });
+    } }, undefined, undefined, { legacyContent: true });
     if (!plan.ok) throw new Error(plan.problems.join("\n"));
     for (const page of plan.pages) {
       const items = plan.items.filter(item => item.side === page.side);
@@ -118,11 +122,13 @@ describe("full-width expression worksheets", () => {
   it.skipIf(skipTypstTests(process.env.WORKBOOK_V2_REQUIRE_TYPST === "1" || Boolean(process.env.CI)))("fits balanced written work above the footer", async () => {
     const [sheet] = snapshot.sheets;
     const [opener] = withSolution().sheets;
+    const distinctBack = ["(1/5 + 1/3) × 3/4", "(1/2 + 1/9) ÷ 2/3", "(5/6 - 1/3) × 3/5",
+      "(3/5 - 1/5) × (1/2 + 1/6)", "1/5 + (1/7 + 1/14) × 2/3", "4/5 - (1/2 - 1/6)"].sort();
     const input = { ...snapshot, sheets: [{
       ...sheet,
       front: { ...opener.front, rowFit: "balanced" },
       back: { ...sheet.front, template: WORKING_MATH, rowFit: "balanced",
-        rows: sheet.front.rows.map(row => ({ ...row, id: row.id + "-back" })) },
+        rows: sheet.front.rows.map(row => ({ ...row, id: row.id + "-back", limits: { expressions: distinctBack } })) },
     }] };
     const book = await buildBook({ snapshot: input, book: {
       bookId: "balanced-work", childId: "test-child",
@@ -171,7 +177,7 @@ const factoringSnapshot = (template: string) => ({
 const factoringPlan = (template: string) => planBook({ snapshot: factoringSnapshot(template), book: {
   bookId: "factoring-sample-book", childId: "test-child",
   sheets: [{ sheetId: "practice-sheet", attempt: 1, qr: { front: "front", back: "back" } }],
-} });
+} }, undefined, undefined, { legacyContent: true });
 
 describe("wide factoring answers", () => {
   it("admits a 13-character key and excludes working from every answer reach", () => {
