@@ -162,22 +162,22 @@ describe("product credentials", () => {
       source_kind: "child_profile", source_id: childId, key_alias: "profiles", cost_usd: 0.02, generation_id: "gen-rebuild" })]);
   });
 
-  it("gives shared Decisions helpers their owning key and preserves every charged retry's generation", async () => {
+  it("gives shared Decisions helpers their owning key and preserves every retry's generation", async () => {
     for (const [feature, product] of [["photo_check", "marking"], ["workbook_gate", "workbook"]] as const) {
       let attempt = 0;
       const fetch = vi.fn<typeof globalThis.fetch>(async (_url, init) => {
         expect(new Headers(init?.headers).get("authorization")).toBe(`Bearer ${env[AI_PRODUCTS[product]]}`);
         attempt++;
-        return new Response(JSON.stringify({ id: `gen-${feature}-${attempt}`, usage: { cost: attempt * 0.01 },
+        return new Response(JSON.stringify({ id: `gen-${feature}-${attempt}`, usage: { cost: attempt === 1 ? 0 : 0.02 },
           ...(attempt === 1 ? { error: { message: "retry" } } : { answers: { q: { type: "noul", noul: 0.9 } } }),
         }), { status: attempt === 1 ? 503 : 200 });
       });
       const client = decisionClient(env, undefined, { fetch, priceGuard: async () => {}, usage: { feature, context: "evaluation", parentId: "p", childId: "c", source: { kind: "scan_or_run", id: feature } } })!;
       const result = await client.decide({ input: [{ type: "text", text: "private question" }], questions: { q: { type: "noul", instructions: "test" } }, signal: signal() });
-      expect(result.usd).toBeCloseTo(0.03); expect(fetch).toHaveBeenCalledTimes(2);
+      expect(result.usd).toBeCloseTo(0.02); expect(fetch).toHaveBeenCalledTimes(2);
       const recorded = rows().filter((r) => r.feature === feature);
       expect(recorded).toHaveLength(2);
-      expect(recorded.map((r) => [r.generation_id, r.cost_usd])).toEqual([[`gen-${feature}-1`, 0.01], [`gen-${feature}-2`, 0.02]]);
+      expect(recorded.map((r) => [r.generation_id, r.cost_usd])).toEqual([[`gen-${feature}-1`, 0], [`gen-${feature}-2`, 0.02]]);
       expect(recorded.every((r) => r.key_alias === product && r.parent_id === "p" && r.child_id === "c" && r.source_id === feature && r.usage_context === "evaluation")).toBe(true);
     }
   });

@@ -9,7 +9,7 @@ interface Sent {
   body: Record<string, unknown> & { messages: { role: string; content: unknown }[] };
 }
 
-type Reply = { status?: number; body: unknown; raw?: string } | "hang" | "network";
+type Reply = { status?: number; body: unknown; raw?: string } | "hang" | "network" | "refused";
 
 function fakeFetch(...replies: Reply[]) {
   const sent: Sent[] = [];
@@ -17,7 +17,8 @@ function fakeFetch(...replies: Reply[]) {
     const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
     sent.push({ url, method: init?.method ?? "GET", headers: new Headers(init?.headers), body: JSON.parse(String(init?.body)) });
     const reply = replies[Math.min(sent.length - 1, replies.length - 1)];
-    if (reply === "network") throw new TypeError("fetch failed");
+    if (reply === "network") throw new TypeError("fetch failed", { cause: Object.assign(new Error("read ECONNRESET"), { code: "ECONNRESET" }) });
+    if (reply === "refused") throw new TypeError("fetch failed", { cause: Object.assign(new Error("connect ECONNREFUSED"), { code: "ECONNREFUSED" }) });
     if (reply === "hang") {
       return new Promise<Response>((_, reject) => {
         const signal = init?.signal;
@@ -179,16 +180,27 @@ describe("the OpenRouter AI client: no output is an error, never a result (#183)
     await expect(client(html.fetch, { maxRetries: 0 }).json(request(), signal())).rejects.toThrow(/502/);
   });
 
-  it("a request that does not answer in time is an error, after one more try", async () => {
-    const { fetch, sent } = fakeFetch("hang");
-    const started = Date.now();
-    await expect(client(fetch, { timeout: 20 }).json(request(), signal())).rejects.toThrow(/time/);
-    expect(sent).toHaveLength(2);
-    expect(Date.now() - started).toBeLessThan(1000);
+  it("never sends a request again when the first one may have run: OpenRouter bills it", async () => {
+    const envelope = (code: number) => ({ error: { code, message: "Provider returned error" } });
+    const unknown: [string, Reply, RegExp][] = [
+      ["no answer in time", "hang", /did not answer in time/],
+      ["a connection lost after sending", "network", /could not be reached/],
+      ["408", { status: 408, body: envelope(408) }, /408/],
+      ["504", { status: 504, body: envelope(504) }, /504/],
+      ["524 from the edge", { status: 524, body: envelope(524) }, /524/],
+      ["a gateway page", { status: 502, body: null, raw: "<html>Bad gateway</html>" }, /502/],
+      ["an error with a charge", { status: 502, body: { ...envelope(502), usage: { cost: 0.02 } } }, /502/],
+      ["an error with tokens used", { status: 503, body: { ...envelope(503), usage: { completion_tokens: 12 } } }, /503/],
+    ];
+    for (const [name, reply, error] of unknown) {
+      const { fetch, sent } = fakeFetch(reply, completion(good));
+      await expect(client(fetch, { timeout: 20 }).json(request(), signal()), name).rejects.toThrow(error);
+      expect(sent, name).toHaveLength(1);
+    }
   });
 
-  it("a lost connection gets one more try", async () => {
-    const { fetch, sent } = fakeFetch("network", completion(good));
+  it("sends again once when the first request never reached OpenRouter", async () => {
+    const { fetch, sent } = fakeFetch("refused", completion(good));
     await expect(client(fetch).json(request(), signal())).resolves.toEqual({ answer: "85" });
     expect(sent).toHaveLength(2);
   });

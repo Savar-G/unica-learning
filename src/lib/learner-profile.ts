@@ -1,11 +1,12 @@
 import "server-only";
 import type { AiClient } from "@/lib/ai-client";
-import { learnerProfile, type LearnerProfile, type ProfileLearning } from "@/lib/assessment";
+import { learnerProfile, type LearnerProfile, type ProfileAi, type ProfileLearning } from "@/lib/assessment";
 import { PROFILE_AI_MS, profileAiClient, writeProfileAi } from "@/lib/learner-profile-ai";
 import { loadReportInputs, type ReportInputs, type ReportReader } from "@/lib/report-loading";
 import { secretKeyReportReader } from "@/lib/report-loading-server";
 import { adminClient } from "@/lib/supabase-auth";
 import { learnerProfileStore } from "@/lib/learner-profile-store";
+import { paidProfileAi } from "@/lib/paid-profile-ai";
 
 export interface NewProfile {
   assessmentId: string;
@@ -17,12 +18,14 @@ export interface NewProfile {
 export interface LearnerProfileStore {
   learning(childId: string): Promise<ProfileLearning | null>;
   latestFinished(childId: string): Promise<string | null>;
+  stored(assessmentId: string): Promise<unknown>;
   save(profile: NewProfile): Promise<string>;
   saveAi(profile: NewProfile, buildId: string): Promise<boolean>;
 }
 
 export interface ProfileBuild extends NewProfile {
   buildId: string;
+  ai?: ProfileAi;
 }
 
 export interface ProfileAiOptions {
@@ -40,11 +43,13 @@ export async function storeProfileFacts(
   const profile = learnerProfile({ placement: a.placement, answers: inputs.profileAnswers(), help: a.help, learning: await store.learning(a.childId) });
   if (!profile) return null;
   const owned = { assessmentId: a.id, parentId: a.parentId, childId: a.childId, profile };
-  return { ...owned, buildId: await store.save(owned) };
+  const paid = await paidProfileAi(store, a.id, profile);
+  return paid ? { ...owned, ...paid } : { ...owned, buildId: await store.save(owned) };
 }
 
 export async function addProfileAi(store: LearnerProfileStore, build: ProfileBuild, { ai = null, aiMs = PROFILE_AI_MS }: ProfileAiOptions = {}): Promise<LearnerProfile> {
-  const { buildId, profile: facts, ...owner } = build;
+  const { buildId, profile: facts, ai: paid, ...owner } = build;
+  if (paid) return { ...facts, ai: paid };
   if (!ai) return facts;
   let written;
   try {

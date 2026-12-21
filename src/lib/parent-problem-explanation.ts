@@ -93,7 +93,7 @@ export async function explainParentProblem(store: ExplanationStore, ref: Explana
         return explanation ? { status: "ready", explanation, correctAnswer: input.correctAnswer, context: current.context } : { status: "refused" };
       };
       if (typeof claim === "object") return read();
-      const settle = async () => { const held = work.dispatch; work.dispatch = null; if (held) await store.settle(held, work.transport?.costMicros() ?? null); };
+      const settle = async () => { if (!work.dispatch) return; await store.settle(work.dispatch, work.transport?.costMicros() ?? null); work.dispatch = null; };
       work.transport = makeClient(async () => {
         await settle(); await active(signal);
         const admitted = await store.admit(ref, current.context, token, work.transport!.client.model);
@@ -104,9 +104,11 @@ export async function explainParentProblem(store: ExplanationStore, ref: Explana
       const client = work.transport.client.withUsage?.({ parentId: current.parent, childId: current.child, source: { kind: "scan_photo", id: ref.photo } }) ?? work.transport.client;
       const output = await client.json(input.request, signal); await active(signal);
       const explanation = explanationOutput(output);
-      await settle(); await active(signal);
+      await settle().catch(() => {}); await active(signal);
       if (!explanation) return { status: "retry" };
-      if (!await store.finish(ref, current.context, token, explanation)) return { status: "refused" };
+      const finish = () => store.finish(ref, current.context, token, explanation);
+      const saved = await finish().catch(async () => await finish() || "unsure");
+      if (!saved) return { status: "refused" };
       await active(signal);
       return read();
     });

@@ -406,6 +406,17 @@ describe("the findings when Maya's spending stops the AI (review of PR #640)", (
     expect((await readChildProfile(f.profiles, CHILD))!.profile.ai).toEqual(earlier);
   });
 
+  it("does not pay again when nothing changed since the findings were written", async () => {
+    const { f, earlier } = await withFindings();
+    const again = fakeAiClient({ answer: () => ({ findings: [] }) });
+    expect(await rebuildChildProfile(CHILD, { ...f, ai: again })).toMatchObject({ built: true, findings: { outcome: "kept" } });
+    expect(again.requests).toHaveLength(0);
+    expect((await readChildProfile(f.profiles, CHILD))!.profile.ai).toEqual(earlier);
+    await f.add(call());
+    await rebuildChildProfile(CHILD, { ...f, ai: again });
+    expect(again.requests).toHaveLength(1);
+  });
+
   it("still drops the findings when the AI fails for another reason", async () => {
     const { f } = await withFindings();
     await f.add(call());

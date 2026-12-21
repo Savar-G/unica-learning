@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import { effectiveMarkingEvents, effectiveSkillMarks, type EffectiveMark } from "@/lib/scan-marking";
 import {
   BC_SKILL_MAP,
@@ -245,6 +246,9 @@ export async function readChildProfile(store: ChildProfileStore, childId: string
   return profile ? { revision: stored!.revision, builtAt: stored!.builtAt, profile } : null;
 }
 
+const sameFacts = (stored: unknown, facts: ChildLearnerProfile) =>
+  isDeepStrictEqual({ ...(stored as ChildLearnerProfile), ai: null }, { ...(JSON.parse(JSON.stringify(facts)) as ChildLearnerProfile), ai: null });
+
 export async function rebuildChildProfile(childId: string, seams: ChildProfileSeams): Promise<RebuildResult> {
   const { profiles, events, ai = null } = seams;
   if (!UUID.test(childId)) return { built: false, reason: "no_child" };
@@ -262,11 +266,13 @@ export async function rebuildChildProfile(childId: string, seams: ChildProfileSe
     const planned = await plannedChanges(profiles, id, source.grade, marks ? effectiveSkillMarks(marks.items) : []);
     if (!profile.assessment && profile.events.counted === 0 && !expected && !marks?.items.length && !("changes" in planned && planned.changes.length > 0)) return { built: false, reason: "nothing_to_build" };
     const row = { childId: id, parentId: source.parentId, assessmentId: profile.assessment?.assessmentId ?? null, markingRevision: marks?.revision };
-    const storing = seams.keepFindings ? { ...profile, ai: earlier } : profile;
+    const paid = !!ai && earlier?.model === ai.model && sameFacts(stored!.profile, profile);
+    const storing = seams.keepFindings || paid ? { ...profile, ai: earlier } : profile;
     const { saved, states } = await saveFacts(profiles, { ...row, profile: storing }, expected, planned);
     if (saved === "changed") continue;
     if ("refused" in saved) return { built: false, reason: "refused", detail: saved.refused };
     const facts = { built: true as const, revision: saved.revision, profile: storing, skillStates: states };
+    if (paid) return { ...facts, findings: { outcome: "kept" } };
     if (!ai) return { ...facts, findings: { outcome: "off" } };
     if (read.length === 0) return { ...facts, findings: { outcome: "no_events" } };
     const ownedAi = ai.withUsage?.({ parentId: source.parentId, childId: id, source: { kind: "child_profile", id } }) ?? ai;

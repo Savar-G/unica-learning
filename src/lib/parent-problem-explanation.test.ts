@@ -157,3 +157,15 @@ it.each([
   expect(input).not.toBeNull();
   expect(JSON.parse((input!.request.content[0] as { text: string }).text).steps).toEqual(steps);
 });
+it.each(["settle", "finish", "finish-reply"])("a paid explanation is kept when the store fails once at %s, and the parent's next press costs nothing", async (step) => {
+  const f = setup(), { settle, finish } = f.memory.store;
+  let fail = true;
+  const once = () => { if (!fail) return; fail = false; throw new Error("database down"); };
+  if (step === "settle") f.memory.store.settle = async (...args) => { once(); return settle(...args); };
+  if (step === "finish") f.memory.store.finish = async (...args) => { once(); return finish(...args); };
+  if (step === "finish-reply") f.memory.store.finish = async (...args) => { const saved = await finish(...args); once(); return saved; };
+  expect(await f.run()).toMatchObject({ status: "ready", explanation: answer });
+  expect((await f.run()).status).toBe("ready");
+  expect(f.fake.requests).toHaveLength(1);
+  expect([...f.memory.spend.values()].map((row) => row.charged)).toEqual([20_000]);
+});
