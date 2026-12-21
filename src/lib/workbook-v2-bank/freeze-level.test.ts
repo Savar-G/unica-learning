@@ -2,6 +2,7 @@ import { freezeContract, quickRenderer, type Rec, recs, freshTag, levelOf, impor
 import { existsSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { buildBook, PART_OF_BOOK, planBook, type BuildResult } from "@/lib/workbook-v2/build/build-book";
+import { contentRulesFor } from "@/lib/workbook-v2/checks/content-rules";
 import { canonicalJson } from "@/lib/workbook-v2/hash";
 import { openRenderer } from "@/lib/workbook-v2/render/typst";
 import type { Renderer } from "@/lib/workbook-v2/renderer";
@@ -55,6 +56,25 @@ function tampered(write: SnapshotWrite, kind: SnapshotItemKind, change: (item: S
 }
 
 freezeContract((makeStore) => {
+  it("app side only, not the database function: keeps the content rules of a version from import to freeze to read", async () => {
+    for (const contentRules of [undefined, "source-content-v1"]) {
+      const { store } = makeStore();
+      const draft = fullLevelDraft(freshTag());
+      if (contentRules) (draft.level as Rec).contentRules = contentRules;
+      const levelId = levelOf(draft);
+      expect(await importDraft(draft, store)).toMatchObject({ ok: true });
+      await approveAll(store, levelId);
+      expect((await store.readLevel(levelId)).level?.config).toMatchObject({ draft: contentRules ? { contentRules } : {} });
+      const frozen = await freezeLevel(store, levelId, { renderer: quickRenderer(), frozenBy: "Test admin", checks: QUICK_FREEZE });
+      if (!frozen.ok) throw new Error(frozen.problems.join("\n"));
+      const whole = await readSnapshot(store, frozen.snapshotId);
+      if (!whole.ok) throw new Error(whole.problem);
+      expect((whole.snapshot.level as Rec).contentRules).toBe(contentRules);
+      expect(contentRulesFor(whole.snapshot.level as Rec)).toBe(contentRules);
+      expect(Object.hasOwn(whole.snapshot.level as Rec, "contentRules")).toBe(contentRules !== undefined);
+    }
+  });
+
   it("refuses until each edited item is approved at its new revision, then freezes content only and builds the same book from the stored snapshot", async () => {
     const { store } = makeStore();
     const tag = freshTag();

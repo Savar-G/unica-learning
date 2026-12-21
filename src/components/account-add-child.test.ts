@@ -187,7 +187,7 @@ describe("a retry after a lost answer", () => {
   const mounts = {
     "Parent home, Account tab closed": { mount: () => act(async () => root.render(form(BC))), link: SUPPORT },
     "Parent home, Account tab open": { mount: () => act(async () => root.render(form(BC, true))), link: "/account/settings" },
-    "the Account tab": { mount: () => act(async () => root.render(createElement(ParentAccountSettings, { card: null, billing: null, details: null, hasCard: false, region: BC, snapshot: "settings" }))), link: "/account/settings" },
+    "the Account tab": { mount: () => act(async () => root.render(createElement(ParentAccountSettings, { kids: [], region: BC, snapshot: "settings" }))), link: "/account/settings" },
   };
   const sent = (call: number) => JSON.parse(String(fetched.mock.calls[call][1]?.body));
   const answer = (body: object) => fetched.mockImplementationOnce(async () => new Response(JSON.stringify(body), { status: 200 }));

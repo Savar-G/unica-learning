@@ -10,7 +10,7 @@ export const meta: BlogMeta = {
   category: "Math at home",
   lead: "Not every child who finds math hard needs a tutor. Here is how to tell what kind of help your child needs, and what each option costs in BC.",
   published: "2026-11-29",
-  updated: "2026-11-29",
+  updated: "2026-12-19",
   faqs: [
     {
       q: "How do I know if my child needs a math tutor?",
@@ -111,6 +111,7 @@ export default function Body() {
           The second question matters most. A gap in understanding needs someone to explain. A gap in speed or memory needs
           practice. Write the answers down and bring them to any tutor or centre you visit, so you pay for help aimed at the gap.
         </p>
+        <p>For a younger child, <Link href="/math-assessment#example">try this addition check with 14 buttons</Link>. See whether your child can explain the same idea with different numbers the next day.</p>
       </Section>
 
       <AssessmentCta slug="blog-does-my-child-need-a-tutor">

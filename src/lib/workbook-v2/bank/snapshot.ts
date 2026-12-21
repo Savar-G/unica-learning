@@ -1,10 +1,13 @@
 import { readAuthoredExample, type AuthoredExample } from "./authored-example";
 import { CONTENT_WIDTH, DIVISION_REVIEW, MIXED_DIVISION_TEMPLATE, MIXED_REVIEW_TEMPLATES, MIXED_REWRITE_TEMPLATE, PRINT_RULES, isMixedReview, supplementalPreviewId, type Side } from "../contract";
+import { mixedReviewKinds } from "../mixed-review-bands";
 import { canonicalJson, sha256 } from "../hash";
+import { contentRulesFor } from "../checks/content-rules";
 import { deepFrozen, ownCopy } from "../layout/copies";
+import { sourceLibrary } from "../layout/source-layout";
 import { assignedFractionSlots, fractionRowPlaces } from "../layout/authored-fraction-slots";
 import { isBookFractionTemplate } from "../layout/guided-fraction";
-import { authoredEquationFits } from "../layout/example";
+import { authoredEquationFits, compactCaption } from "../layout/example";
 import { MIXED_REWRITE_ROWS } from "../layout/mixed-rewrite-review";
 import { isStackedRewriteFront } from "../layout/fraction-rewrite-place";
 import { DIVISION_CONTINUATIONS, DIVISION_REVIEW as CONTINUATION_LAYOUT, isDivisionReviewTemplate } from "../layout/division-continuations";
@@ -21,7 +24,11 @@ import { readStoryBank, STORY_FIELDS } from "../themes/bank";
 import { bindStory, isStoryRow, readStoryRow, storyForms } from "../themes/bind";
 import { DEFAULT_INTEREST, type StoryBank } from "../themes/types";
 import { FieldReader, isId, type Fields } from "./fields";
+import { readSetQuestions, SET_QUESTIONS, type SetQuestion } from "./set-questions";
 import { plainCopy } from "./plain";
+import { readLevel, type SnapshotLevel } from "./snapshot-level";
+export { readLevel } from "./snapshot-level";
+export type { SnapshotGroup } from "./snapshot-level";
 import { readTestRows, type TestRow } from "./test-rows";
 
 export const SNAPSHOT_FORMAT = 1;
@@ -31,29 +38,28 @@ export interface PairStack { caption: string; top: string; sign: PairSign; botto
 export type PairSign = (typeof PAIR_SIGNS)[number];
 export const PAIR_SIGNS = ["+", "×"] as const;
 export interface SnapshotNote { text: string; afterRow?: number; pair?: readonly [PairStack, PairStack] }
-export interface ExampleSource { sheetId: string; side: Side; supplementalFaceId?: string }
-export interface SnapshotSide { exampleSource?: ExampleSource; authoredExample?: AuthoredExample; instruction: string; template: PageTemplate; rows: SnapshotRow[]; rowOrder?: "authored"; rowFit?: "balanced"; proofOnly?: true; note?: SnapshotNote; method?: string }
+export interface ExampleSource { sheetId: string; side: Side; supplementalFaceId?: string; firstPage?: number }
+export interface SnapshotSide { exampleSource?: ExampleSource; authoredExample?: AuthoredExample; instruction: string; template: PageTemplate; rows: SnapshotRow[]; rowOrder?: "authored"; rowFit?: "balanced"; proofOnly?: true; note?: SnapshotNote; method?: string; setQuestions?: readonly SetQuestion[] }
 export interface SnapshotTopic { id: string; code: string; title: string; buildsOn?: readonly string[]; test?: readonly TestRow[]; tested?: boolean }
-export interface SnapshotGroup { keyTopic: number }
 export interface SupplementalFace { id: string; side: SnapshotSide }
 export interface SnapshotSheet {
   id: string;
   topic: SnapshotTopic;
   firstPage: number;
+  maxCommonDenominator?: number;
   front: SnapshotSide;
   back: SnapshotSide;
   supplementalFaces?: readonly SupplementalFace[];
 }
-export interface Snapshot { id: string; level: { id: string; name: string; groups?: readonly SnapshotGroup[] }; sheets: ReadonlyMap<string, SnapshotSheet>; stories: StoryBank | null }
+export interface Snapshot { id: string; level: SnapshotLevel; sheets: ReadonlyMap<string, SnapshotSheet>; stories: StoryBank | null }
 
 export type TemplateLibrary = ReadonlyMap<string, PageTemplate>;
 const frozenLibrary = (templates: TemplateLibrary): TemplateLibrary =>
   templates === TEMPLATES ? templates : new Map([...templates].map(([id, template]) => [id, deepFrozen(ownCopy(template))]));
-interface Libraries { shapes: ShapeLibrary; templates: TemplateLibrary; stories: StoryBank | null | undefined; sealedProofSides: boolean }
+interface Libraries { shapes: ShapeLibrary; templates: TemplateLibrary; stories: StoryBank | null | undefined; sealedProofSides: boolean; climbRead?: Map<string, boolean> }
 
 export type SnapshotResult = { ok: true; snapshot: Snapshot; hash: string } | { ok: false; problems: string[] };
 
-const LEVEL_LABEL = /^(?:[1-9]\d?|[A-Z][a-z]{1,5} [1-9])$/;
 const TOPIC_CODE = /^(?:[1-9]\d?|[A-Z][a-z]{1,5} [1-9])-[1-9]\d?$/;
 export const TOPIC_CODE_LENGTH = 12;
 const sheetPlace = (id: string) => `Sheet "${id}"`;
@@ -96,6 +102,8 @@ function readRow(r: FieldReader, place: string, raw: unknown, index: number, { s
   return { id, shape, limits: limits.limits, items };
 }
 
+export const ROW_EASIER = "this row is easier than the row above it";
+
 function checkRowsRise(r: FieldReader, place: string, rows: readonly SnapshotRow[], stories: StoryBank | null | undefined): void {
   rows.forEach((row, i) => {
     const above = rows[i - 1];
@@ -105,14 +113,14 @@ function checkRowsRise(r: FieldReader, place: string, rows: readonly SnapshotRow
       for (const region of stories.packs.keys()) {
         const [now, before] = [row, above].map(({ shape, limits }) => ofShape(at, () => shape.difficultyRange(bindStory((limits as StoryLimits).ids, stories, { interest: DEFAULT_INTEREST, region }))));
         if (now.easiest < before.easiest || now.hardest < before.hardest) {
-          r.problem(at, "this row is easier than the row above it");
+          r.problem(at, ROW_EASIER);
           return;
         }
       }
       return;
     }
     const [now, before] = [row, above].map(({ shape, limits }) => ofShape(at, () => shape.difficultyRange(limits)));
-    if (now.easiest < before.easiest || now.hardest < before.hardest) r.problem(at, "this row is easier than the row above it");
+    if (now.easiest < before.easiest || now.hardest < before.hardest) r.problem(at, ROW_EASIER);
   });
 }
 
@@ -140,12 +148,14 @@ function checkFit(r: FieldReader, place: string, side: Side, { template, rows, r
   }
   if (review) {
     const shapes = rows.flatMap(row => Array<string>(row.items).fill(row.shape.id));
-    const inline = shapes.slice(0, review.inline);
-    const recaps = inline.filter(shape => shape === "div.check").length;
-    if (asked !== places.length || (recaps !== 0 && (review.inline !== 6 || recaps !== 2)) ||
-        inline.some((shape, i) => shape !== (i < recaps ? "div.check" : "mul.line")) ||
-        shapes.slice(review.inline).some(shape => shape !== "div.mental-bracket")) {
-      r.problem(place, `the mixed review needs ${review.inline} inline questions followed by ${review.bracket} mental bracket questions`);
+    const kinds = mixedReviewKinds(template.id as keyof typeof MIXED_REVIEW_TEMPLATES);
+    const inline = shapes.filter((_, i) => kinds[i] === "inline");
+    const openings = review.inline === 6 ? [[], ["div.check", "div.check"], ["div.fact", "div.check"]] : [[]];
+    if (asked !== places.length || shapes.length !== kinds.length ||
+        !openings.some(opening => inline.every((shape, i) => shape === (opening[i] ?? "mul.line"))) ||
+        shapes.some((shape, i) => (kinds[i] === "bracket") !== (shape === "div.mental-bracket"))) {
+      const bands = review.bands.map(([kind, count]) => `${count} ${kind === "inline" ? "inline" : "mental bracket"}`).join(", then ");
+      r.problem(place, `the mixed review needs ${bands} questions`);
       return;
     }
   }
@@ -174,7 +184,7 @@ function checkFit(r: FieldReader, place: string, side: Side, { template, rows, r
 }
 
 export function readExampleSource(r: FieldReader, place: string, raw: unknown): ExampleSource | null {
-  const fields = r.object(`${place}, example source`, raw, ["sheetId", "side"], ["supplementalFaceId"]);
+  const fields = r.object(`${place}, example source`, raw, ["sheetId", "side"], ["supplementalFaceId", "firstPage"]);
   if (!fields) return null;
   const id = fields.sheetId;
   if (!isId(id)) {
@@ -190,11 +200,18 @@ export function readExampleSource(r: FieldReader, place: string, raw: unknown): 
     r.problem(place, "the example source needs a supplemental face ID");
     return null;
   }
-  return { sheetId: id, side: fields.side, ...(typeof supplementalFaceId === "string" && { supplementalFaceId }) };
+  const firstPage = Object.hasOwn(fields, "firstPage") ? r.count(place, fields, "firstPage") : undefined;
+  if (firstPage === null) return null;
+  if (firstPage !== undefined && (firstPage % 2 === 0 || !Number.isSafeInteger(firstPage + 1))) {
+    r.problem(place, "the source firstPage must be an odd page number with room for the back");
+    return null;
+  }
+  return { sheetId: id, side: fields.side, ...(typeof supplementalFaceId === "string" && { supplementalFaceId }),
+    ...(firstPage !== undefined && { firstPage }) };
 }
 
 export const SIDE_FIELDS = ["instruction", "template", "rows"] as const;
-export const SIDE_OPTIONAL = ["rowOrder", "rowFit", "note", "method", "exampleSource", "authoredExample"] as const;
+export const SIDE_OPTIONAL = ["rowOrder", "rowFit", "note", "method", "exampleSource", "authoredExample", SET_QUESTIONS] as const;
 export const SEALED_SIDE_FIELDS = ["proofOnly", "presentationRecipeId"] as const;
 
 function readSide(r: FieldReader, sheet: string, side: Side, raw: unknown, libraries: Libraries): SnapshotSide | null {
@@ -243,11 +260,16 @@ function readSide(r: FieldReader, sheet: string, side: Side, raw: unknown, libra
   if (authoredExample && panel && !authoredEquationFits(authoredExample.equation, panel)) {
     r.problem(place, "the authored equation is too wide for the Solution panel");
   }
-  if (authoredExample && roleTextWidth(authoredExample.explanation, PRINTED_ROLES.exampleStep) > METHOD_ROOM) {
+  const explanationRoom = template?.id === "example-book-fractions-1x8" && panel
+    ? panel.w - 2 * compactCaption.x : METHOD_ROOM;
+  if (authoredExample && roleTextWidth(authoredExample.explanation, PRINTED_ROLES.exampleStep) > explanationRoom) {
     r.problem(place, "the authored explanation does not fit across the Solution panel");
   }
-  const rows = r.list(place, fields, "rows").map((row, i) => readRow(r, place, row, i, libraries)).filter((row) => row !== null);
+  const rawRows = r.list(place, fields, "rows");
+  const rows = rawRows.map((row, i) => readRow(r, place, row, i, libraries)).filter((row) => row !== null);
+  libraries.climbRead?.set(place, !rowOrder && rawRows.length > 0 && rows.length === rawRows.length);
   if (!rowOrder) checkRowsRise(r, place, rows, stories);
+  const setQuestions = Object.hasOwn(fields, SET_QUESTIONS) ? readSetQuestions(r, place, fields, rows, stories ?? null) : undefined;
   if (template && isBookFractionTemplate(template.id) && (!rowOrder || note)) {
     r.problem(place, "the compact guided fraction template requires authored rows and no note panel");
   }
@@ -257,7 +279,7 @@ function readSide(r: FieldReader, sheet: string, side: Side, raw: unknown, libra
   if (note && !note.pair && template && noteLines(note.text, noteRoom(template, side)) > NOTE_LINES) r.problem(`${place}, note`, `the words take more than ${NOTE_LINES} lines of the note panel of the template "${template.id}"`);
   if (note?.pair && template && noteLines(note.text, noteRoom(template, side)) > 1) r.problem(`${place}, note`, `the words of a note with a worked pair must fit on one line of the note panel of the template "${template.id}"`);
   return instruction !== null && template && note !== null && method !== null
-    ? { instruction, template, rows, ...(exampleSource && { exampleSource }), ...(authoredExample && { authoredExample }), ...(rowOrder && { rowOrder }), ...(rowFit && { rowFit }), ...(proofOnly && { proofOnly }), ...(note && { note }), ...(method && { method }) }
+    ? { instruction, template, rows, ...(exampleSource && { exampleSource }), ...(authoredExample && { authoredExample }), ...(rowOrder && { rowOrder }), ...(rowFit && { rowFit }), ...(proofOnly && { proofOnly }), ...(note && { note }), ...(method && { method }), ...(setQuestions && { setQuestions }) }
     : null;
 }
 
@@ -349,6 +371,7 @@ function readSupplementalFaces(r: FieldReader, place: string, front: Fields, lib
     const name = r.id(index, { id });
     const at = name ? `${place}, supplemental face "${name}"` : index;
     if (name === "front" || name === "back") r.problem(at, "front and back name the regular faces");
+    if (Object.hasOwn(face, SET_QUESTIONS)) r.problem(at, "only the front and back of a sheet have set questions");
     const frontReader = new FieldReader();
     const backReader = new FieldReader();
     const a = readSide(frontReader, at, "front", face, libraries);
@@ -390,6 +413,7 @@ function readSheet(r: FieldReader, raw: unknown, index: number, libraries: Libra
   if (front && back && (composed ? !front.exampleSource || !back.exampleSource : front.exampleSource || back.exampleSource)) {
     r.problem(place, "only composed sheets have source faces, one for each side");
   }
+  if (front && back && !front.setQuestions !== !back.setQuestions) r.problem(place, "a sheet has set questions on both sides or on neither");
   const rows = [...(front?.rows ?? []), ...(back?.rows ?? []), ...(supplementalFaces ?? []).flatMap((face) => face.side.rows)];
   r.unique("row id", rows.map((row) => row.id), place);
   return id !== null && firstPage !== null && front && back
@@ -429,26 +453,6 @@ function readLinks(r: FieldReader, place: string, fields: Fields): string[] | nu
   return links.length > 0 && bad.length === 0 ? (links as string[]) : null;
 }
 
-function readGroups(r: FieldReader, fields: Fields): SnapshotGroup[] | null {
-  const groups = r.list("The level", fields, "groups").map((raw, i) => {
-    const place = `The level, group ${i + 1}`;
-    const group = r.object(place, raw, ["keyTopic"]);
-    const keyTopic = group ? r.count(place, group, "keyTopic") : null;
-    return keyTopic === null ? null : { keyTopic };
-  });
-  return groups.length > 0 && groups.every((group) => group !== null) ? groups as SnapshotGroup[] : null;
-}
-
-export function readLevel(r: FieldReader, fields: Fields): Snapshot["level"] | null {
-  const level = r.object("The level", fields.level, ["id", "name"], ["groups"]);
-  if (!level) return null;
-  const id = r.id("The level", level);
-  const name = r.text("The level", level, "name", 8);
-  if (name !== null && !LEVEL_LABEL.test(name)) r.problem("The level", `name must be a number from 1 to 99, or a word and a digit such as Calc 1, and it is "${name}"`);
-  const groups = Object.hasOwn(level, "groups") ? readGroups(r, level) : undefined;
-  return id !== null && name !== null && groups !== null ? { id, name, ...(groups ? { groups } : {}) } : null;
-}
-
 export function joinTopics<S extends { id: string }>(r: FieldReader, topics: readonly ReadTopic[], sheets: readonly S[], knownSheets: ReadonlySet<string>): Map<string, S & { topic: SnapshotTopic }> {
   const owners = new Map<string, SnapshotTopic[]>();
   for (const { sheets: ids, ...topic } of topics) {
@@ -473,7 +477,7 @@ export function joinTopics<S extends { id: string }>(r: FieldReader, topics: rea
   return joined;
 }
 
-export interface SnapshotOptions { allowEmptySheets?: boolean; sealedProofSides?: boolean }
+export interface SnapshotOptions { allowEmptySheets?: boolean; sealedProofSides?: boolean; climbRead?: Map<string, boolean> }
 
 export function validateSnapshotSide(
   raw: unknown,
@@ -485,12 +489,11 @@ export function validateSnapshotSide(
   return r.problems;
 }
 
-export function validateSnapshot(given: unknown, shapes: ShapeLibrary = SHAPES, templates: TemplateLibrary = TEMPLATES, { allowEmptySheets = false, sealedProofSides = false }: SnapshotOptions = {}): SnapshotResult {
+export function validateSnapshot(given: unknown, shapes: ShapeLibrary = SHAPES, templates: TemplateLibrary = TEMPLATES, { allowEmptySheets = false, sealedProofSides = false, climbRead }: SnapshotOptions = {}): SnapshotResult {
   if (!isRecord(given)) return { ok: false, problems: ["The snapshot must be an object."] };
   const place = "The snapshot";
   const plain = plainCopy(place, given);
   if (!plain.ok) return plain;
-  const library = frozenLibrary(templates);
   const r = new FieldReader();
   const fields = r.object(place, plain.value, ["format", "id", "level", "topics", "sheets"], STORY_FIELDS);
   if (!fields) return { ok: false, problems: r.problems };
@@ -498,9 +501,10 @@ export function validateSnapshot(given: unknown, shapes: ShapeLibrary = SHAPES, 
   if (fields.format !== SNAPSHOT_FORMAT) r.problem(place, `format must be ${SNAPSHOT_FORMAT}`);
   const id = r.id(place, fields);
   const level = readLevel(r, fields);
+  const frozen = frozenLibrary(templates), library = contentRulesFor(level) ? sourceLibrary(frozen) : frozen;
   const rawSheets = r.list(place, fields, "sheets", { allowEmpty: allowEmptySheets });
   const topics = level ? r.list(place, fields, "topics").map((t, i) => readTopic(r, t, i, level.name, shapes, allowEmptySheets)).filter((t) => t !== null) : [];
-  const sheets = rawSheets.map((s, i) => readSheet(r, s, i, { shapes, templates: library, stories, sealedProofSides })).filter((s) => s !== null);
+  const sheets = rawSheets.map((s, i) => readSheet(r, s, i, { shapes, templates: library, stories, sealedProofSides, climbRead })).filter((s) => s !== null);
   r.unique("topic id", topics.map((t) => t.id));
   r.unique("topic code", topics.map((t) => t.code));
   r.unique("sheet id", sheets.map((s) => s.id));
@@ -508,6 +512,8 @@ export function validateSnapshot(given: unknown, shapes: ShapeLibrary = SHAPES, 
   const known = new Set(rawSheets.filter(isRecord).map((s) => s.id).filter((s) => typeof s === "string"));
   const joined = joinTopics(r, topics, sheets, known);
   if (r.problems.length > 0 || id === null || level === null || stories === undefined) return { ok: false, problems: r.problems };
-  return { ok: true, snapshot: { id, level, sheets: joined, stories }, hash: sha256(canonicalJson(plain.value)) };
+  const checked = level.maxCommonDenominator === undefined ? joined : new Map([...joined].map(([id, sheet]) =>
+    [id, { ...sheet, maxCommonDenominator: level.maxCommonDenominator }]));
+  return { ok: true, snapshot: { id, level, sheets: checked, stories }, hash: sha256(canonicalJson(plain.value)) };
 }
 

@@ -5,12 +5,12 @@ import { ladderPosition, levelLabel, topicCodeParts } from "@/lib/workbook-v2-ba
 import { reportFindings, type ReportQuestion } from "./findings";
 import { reportGradeLabel, reportPath, startLevelName, type ReportPath } from "./path";
 import type { ReportPlanning } from "./planning";
-import { earlySignLimitNote, liveFloorOf, retainedFloorRecommendation, topPassCopy, type V2ReportInput } from "./view";
+import { liveFloorOf, retainedFloorRecommendation, topPassCopy, type V2ReportInput } from "./view";
 import { catchUpRoad } from "./catch-up-road";
 import type { ReportTopic } from "./workbook-plan";
 
 interface ReportCardInput {
-  attempt: Pick<V2ReportInput, "grade" | "levels" | "liveLevels" | "higherLevelsComing" | "questionLimit" | "topicTitles"> & { result: AttemptV2Result };
+  attempt: Pick<V2ReportInput, "grade" | "levels" | "liveLevels" | "higherLevelsComing" | "topicTitles"> & { result: AttemptV2Result };
   childName: string | null;
   regionLabel: string | null;
   dateLabel: string;
@@ -120,18 +120,14 @@ export function reportCardView(input: ReportCardInput) {
   const gaps = shownGaps.map((gap) => names.name(gap.topicId));
   const namedGaps = gaps.filter((name): name is TopicName => name !== null);
   if (namedGaps.length !== gaps.length) onMissingTopic();
-  const cause = namedGaps.length !== gaps.length || (clear && !namedGaps.length)
-    ? null
-    : namedGaps.length === 2 ? fill("found.causeTwo", { gaps: namedGaps })
-    : namedGaps.length === 1 ? fill("found.causeOne", { gaps: namedGaps })
-    : result.rootCauseStatus === "checked" ? fill("found.causeChecked", { start: assessed })
-    : result.rootCauseStatus === "not-checked" ? word("found.causeNotChecked") : null;
-  const weak = start && starting && shownGaps.every((gap) => gap.source === "builds-on" && gap.explains.topicId === start.code)
-    && namedGaps.length === gaps.length && startName ? [startName] : null;
-  const causeDetail = result.rootCauseStatus === "not-checked" && namedGaps.length
-    ? word("found.causeNotCheckedRest")
-    : weak && namedGaps.length === 2 ? fill("found.causeWorkbookTwo", { weak })
-    : weak && namedGaps.length === 1 ? fill("found.causeWorkbookOne", { weak }) : null;
+  const allNamed = namedGaps.length === gaps.length;
+  const causes = namedGaps.filter((_, index) => shownGaps[index].source === "builds-on");
+  const others = namedGaps.filter((_, index) => shownGaps[index].source === "hole");
+  const cause = !allNamed ? null
+    : causes.length === 2 ? fill("found.causeTwo", { gaps: causes })
+    : causes.length === 1 ? fill("found.causeOne", { gaps: causes })
+    : !clear && !others.length && result.rootCauseStatus === "checked" ? fill("found.causeChecked", { start: assessed }) : null;
+  const alsoPractise = allNamed && others.length ? fill("found.alsoPractise", { gaps: others }) : null;
   const catchUp = difference < -1 && G ? catchUpRoad(path, grade, start) : null;
   const catchUpView = catchUp && G ? {
     ...catchUp,
@@ -183,8 +179,6 @@ export function reportCardView(input: ReportCardInput) {
       level: placementLevel,
       subline,
       clearLine,
-      earlySign: !floor && result.status === "early-sign" ? earlySignLimitNote(attempt.questionLimit) : null,
-      foundations: starting && start && result.status === "early-sign" ? word("where.early") : null,
       goalLabel: word("where.goalLabel"),
       goal: G ? fill("where.goal", { G }) : null,
       timing: G ? word("where.goalTimingPace") : null,
@@ -197,7 +191,7 @@ export function reportCardView(input: ReportCardInput) {
       emptyWork: word("found.emptyWork"),
       cause,
       causeHasGap: namedGaps.length > 0,
-      causeDetail,
+      alsoPractise,
     },
     reach: showReach ? {
       title: fill("reach.title", { child }),

@@ -3,6 +3,7 @@ import { memoryBankStore } from "@/lib/workbook-v2-bank/memory-store";
 import { sheetInputsOf } from "@/lib/workbook-v2-bank/sheet-inputs";
 import { frozenSnapshot, hashOf, manifestHash, snapshotItems } from "@/lib/workbook-v2-bank/snapshot-items";
 import type { LevelRows, ReviewRow, SnapshotMeta } from "@/lib/workbook-v2-bank/types";
+import { WORKBOOK_CONTENT_RULES } from "@/lib/workbook-v2/checks/content-rules";
 import { ENGINE_VERSION } from "@/lib/workbook-v2/contract";
 import { canonicalJson, sha256 } from "@/lib/workbook-v2/hash";
 import { divFact } from "@/lib/workbook-v2/shapes/div-fact";
@@ -34,9 +35,9 @@ const face = (rowId: string) => ({
   rows: [{ id: rowId, shape: "div.fact", items: 1, limits: { divisors: [2], quotient: { min: 1, max: 9 }, order: "mixed", form: "line" } }],
 });
 
-function fixture() {
+function fixture(marked = false) {
   const rows: LevelRows = {
-    level: { id: levelId, display_name: "5", position: 1, status: "draft", config: { draft: { format: 1, id: "test-draft" } }, basis: null, default_region: null },
+    level: { id: levelId, display_name: "5", position: 1, status: "draft", config: { draft: { format: 1, id: "test-draft", ...(marked && { contentRules: WORKBOOK_CONTENT_RULES }) } }, basis: null, default_region: null },
     version: "2026-01-02T00:00:00.000002Z",
     topics: [{
       level_id: levelId, id: "dividing", code: "5-1", position: 1, title: "Dividing", child_title: null, standards_tags: [], basis: null, status: "draft",
@@ -203,8 +204,8 @@ const FREEZER = "66666666-6666-4666-8666-666666666666";
 const PARENT = "77777777-7777-4777-8777-777777777777";
 const BOOK = "88888888-8888-4888-8888-888888888888";
 
-function authorityFixture() {
-  const f = fixture();
+function authorityFixture(marked = false) {
+  const f = fixture(marked);
   type PlanHead = NonNullable<Awaited<ReturnType<FirstBookAuthorityRecords["plan"]>>>;
   const plan: PlanHead = { record: f.approval, grantId: "plan-grant", withdrawnAt: null };
   const issue = { ...f.issue, grantId: "issue-grant" };
@@ -230,8 +231,8 @@ function authorityFixture() {
   return { ...f, plan, issue, freeze, grants, records, read };
 }
 
-async function reservationFixture() {
-  const f = authorityFixture();
+async function reservationFixture(legacy = false) {
+  const f = authorityFixture(legacy);
   const checked = await f.read();
   if (!checked) throw new Error("missing synthetic authority");
   const issued = historyFold(keys.childId).finish([]);
@@ -239,6 +240,7 @@ async function reservationFixture() {
     parentId: PARENT, workbookId: BOOK, allocatedAt: "2026-01-02T00:01:00Z",
     qrTokens: Array.from({ length: 4 }, (_, i) => String(i).repeat(24)),
     history: issued.history, historyVersion: issued.version, approval: checked.binding,
+    ...(legacy && { priorContentRules: null }),
   });
   if (!planned.ok) throw new Error(planned.problems.join("\n"));
   const active: Allocation = { ...planned.candidate, parentId: PARENT, workbookNumber: 1 };
@@ -300,6 +302,15 @@ describe("private first-book authority records", () => {
     await expect(f.prepare()).resolves.toBeNull();
     expect(f.store.findAllocation).toHaveBeenCalledWith(keys.requestKey, keys.childId, PARENT);
     expect(f.files.get).toHaveBeenCalledWith(f.active.inputPath);
+  });
+
+  it("uses the saved legacy rules when binding a book on a marked bank", async () => {
+    const f = await reservationFixture(true);
+    expect(f.active.allocation.book.contentRules).toBeUndefined();
+    expect(f.checked.request.snapshot).toMatchObject({ level: { contentRules: WORKBOOK_CONTENT_RULES } });
+    await expect(f.prepare()).resolves.toMatchObject({
+      workbook_id: f.active.workbookId, input_hash: f.active.inputHash, input_digest: sha256(f.input),
+    });
   });
 
   it("reserves the ordered pairs by hash and keeps every pair in the signed and saved inputs", async () => {

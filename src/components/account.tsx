@@ -23,7 +23,7 @@ import { SOURCE_STORAGE_KEY, VISIT_STORAGE_KEY, visitSource } from "@/lib/visit-
 import { mayActAsParent } from "@/components/desk-guard";
 import type { RetryTime } from "@/lib/family-time";
 import { FamilyTime as When } from "@/components/family-time";
-import { DESK_HOME } from "@/lib/desk";
+import { DESK_HOME } from "@/lib/desk-guard";
 
 function collectSource() {
   let stored: string | null = null;
@@ -112,7 +112,7 @@ export function ChildFields({ prefix, value, onChange, bad, badProvince, region 
           ))}
         </div>
       </div>
-      {region ?? <Field id={`${prefix}-province`} label="Province" bad={badProvince} error="Choose your province." hint="We match the test to what your child learns at school.">
+      {region ?? <Field id={`${prefix}-province`} label="School location" bad={badProvince} error="Choose a location." hint="For a child learning at home, choose where you live.">
         <select
           id={`${prefix}-province`}
           value={value.province}
@@ -120,8 +120,8 @@ export function ChildFields({ prefix, value, onChange, bad, badProvince, region 
           aria-invalid={!!badProvince}
           aria-describedby={described(`${prefix}-province`, badProvince, true)}
         >
-          {!value.province && <option value="" disabled>Choose a province</option>}
-          {(Object.keys(CURRICULA) as CurriculumId[]).map((k) => <option key={k} value={k}>{CURRICULA[k]}</option>)}
+          {!value.province && <option value="" disabled>Choose a location</option>}
+          {(Object.keys(CURRICULA) as CurriculumId[]).map((k) => <option key={k} value={k}>{k === "other" ? "United States, other or unsure" : CURRICULA[k]}</option>)}
         </select>
       </Field>}
       {interestPickerOpen() && <InterestPicker selected={value.interests ?? []} onChange={(interests) => onChange({ ...value, interests })} />}

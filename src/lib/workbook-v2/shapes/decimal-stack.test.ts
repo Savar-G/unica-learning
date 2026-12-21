@@ -8,14 +8,16 @@ import { skipTypstTests, testAssets } from "../testing/typst";
 import { decimalStack } from "./decimal-stack";
 
 const expressions = ["0.15 × 0.37", "12 + 3.75", "3.45 + 2.1", "4 - 0.25", "9.8 × 0.21", "9.91 - 2.8"];
-const side = (id: string) => ({
+const frontList = [...expressions, "3.5 + 1.25"].sort();
+const backExpressions = ["0.25 × 0.18", "14 + 2.35", "4.35 + 1.2", "6.4 × 0.32", "7 - 0.75", "8.73 - 1.6"];
+const side = (id: string, listed: readonly string[]) => ({
   template: "decimal-stacks-2x3", instruction: "Calculate in columns.",
-  rows: [{ id, shape: decimalStack.id, items: expressions.length, limits: { expressions } }],
+  rows: [{ id, shape: decimalStack.id, items: expressions.length, limits: { expressions: listed } }],
 });
 const snapshot = {
   format: 1, id: "decimal-practice", level: { id: "practice-level", name: "6" },
   topics: [{ id: "decimal-topic", code: "6-19", title: "Written decimal operations", sheets: ["decimal-sheet"] }],
-  sheets: [{ id: "decimal-sheet", firstPage: 1, front: side("front-stacks"), back: side("back-stacks") }],
+  sheets: [{ id: "decimal-sheet", firstPage: 1, front: side("front-stacks", frontList), back: side("back-stacks", backExpressions) }],
 };
 
 describe("written decimal stacks", () => {

@@ -329,6 +329,36 @@ describe("new placement on a frozen live range", () => {
     });
   });
 
+  it("can admit Grade 10 alone on a ten-level ceiling and keep Grades 11 and 12 closed", async () => {
+    vi.stubEnv("ASSESSMENT_V2_LIVE_LEVELS", "2-10");
+    vi.stubEnv("ASSESSMENT_V2_LIVE_GRADES", "3-10");
+    const store = memoryAssessmentV2Store();
+    for (const grade of [10, 11, 12]) {
+      const response = await startAttemptRoute(
+        new Request("https://example.invalid/api/assessment-v2/attempts", { method: "POST", body: JSON.stringify({ grade }) }),
+        async () => ({ open: true, parentId: null }),
+        () => ({ ...deps, store }),
+      );
+      if (grade === 10) {
+        expect(response.status).toBe(201);
+        const { attemptId, question } = await response.json();
+        expect(question.levelId).toBe(levelId(9));
+        const saved = await store.readAttempt(attemptId);
+        expect(saved?.attempt.ladderVersions.at(-1)?.levelId).toBe(levelId(10));
+      } else {
+        expect(response.status).toBe(409);
+        expect(await response.json()).toEqual({ error: "grade_not_open" });
+      }
+    }
+  });
+
+  it("refuses even an existing grade when the proposed range needs missing Levels 11 and 12", async () => {
+    vi.stubEnv("ASSESSMENT_V2_LIVE_LEVELS", "2-12");
+    expect(await prepareAttempt(5, deps)).toMatchObject({
+      ok: false, code: "bank_unavailable", message: expect.stringContaining("missing frozen levels: 11, 12"),
+    });
+  });
+
   it("refuses an incomplete configured ladder before claiming a lower ceiling", async () => {
     const incomplete = { ...bank, readSnapshots: (id: string) => id === levelId(8) ? Promise.resolve([]) : bank.readSnapshots(id) };
     expect(await prepareAttempt(7, { ...deps, bankStore: incomplete })).toMatchObject({

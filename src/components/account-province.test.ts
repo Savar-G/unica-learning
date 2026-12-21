@@ -66,7 +66,8 @@ describe("the province on the signup form", () => {
     await show(createElement(AccountSignup, { phone }));
     const province = field<HTMLSelectElement>("a-c-province");
     expect(province.value).toBe("");
-    expect(province.selectedOptions[0].textContent).toBe("Choose a province");
+    expect(province.selectedOptions[0].textContent).toBe("Choose a location");
+    expect(province.querySelector('option[value="other"]')?.textContent).toContain("United States");
   });
 
   it("stops the signup until the parent chooses one", async () => {
@@ -90,7 +91,8 @@ describe("the province on the finish form", () => {
     await show(finishForm);
     const province = field<HTMLSelectElement>("f-c-province");
     expect(province.value).toBe("");
-    expect(province.selectedOptions[0].textContent).toBe("Choose a province");
+    expect(province.selectedOptions[0].textContent).toBe("Choose a location");
+    expect(province.querySelector('option[value="other"]')?.textContent).toContain("United States");
   });
 
   it("sends nothing until the parent chooses one, then sends that province", async () => {

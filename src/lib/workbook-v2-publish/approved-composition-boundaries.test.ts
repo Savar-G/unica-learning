@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "vitest";
-import { validateSnapshot, supplementalPreviewSheet } from "@/lib/workbook-v2/bank/snapshot";
+import { validateSnapshot, supplementalPreviewSheet, type SnapshotSheet } from "@/lib/workbook-v2/bank/snapshot";
 import { workedExample } from "@/lib/workbook-v2/layout/example";
 import { canonicalJson, sha256 } from "@/lib/workbook-v2/hash";
 import { divFact } from "@/lib/workbook-v2/shapes/div-fact";
@@ -50,6 +50,31 @@ describe("composed publisher source validation", () => {
     assert.equal(requestProblem(end.run.request), null);
     const early = input(true);
     assert(!early.run.ok && /day 1/.test(early.run.problem), JSON.stringify(early.run));
+  });
+
+  it("binds the two approved face lists on a compiled pair and refuses a different frozen-face pin", () => {
+    const { snapshot, request } = input(false);
+    const sheets = snapshot.sheets.map(sheet => ({
+      ...sheet,
+      front: { ...sheet.front, setQuestions: composition.pairs[0].front.questions.map(({ rowId, question }) => ({ rowId, question })) },
+      back: { ...sheet.back, setQuestions: composition.pairs[1].front.questions.map(({ rowId, question }) => ({ rowId, question })) },
+    }));
+    const marked = { ...snapshot, sheets };
+    const accepted = { ...composition, owners: [{ ...approval, frozenSheetHash: hash(sheets[0]) }] };
+    const compiled = compileApprovedComposition({ ...request, snapshot: marked }, hash(marked), accepted, accepted.owners);
+    assert(compiled.ok, JSON.stringify(compiled));
+    const parsed = validateSnapshot(compiled.request.snapshot);
+    assert(parsed.ok);
+    for (const pair of compiled.composition.pairs) {
+      const sheet: SnapshotSheet = parsed.snapshot.sheets.get(pair.id)!;
+      for (const side of ["front", "back"] as const) {
+        assert.deepEqual(sheet[side].setQuestions, pair[side].questions.map(({ rowId, question }) => ({ rowId, question })));
+      }
+    }
+    const changed = structuredClone(accepted);
+    changed.pairs[0].front = face("front", "regular-front", 12);
+    const rejected = compileApprovedComposition({ ...request, snapshot: marked }, hash(marked), changed, accepted.owners);
+    assert.deepEqual(rejected, { ok: false, problem: "synthetic-owner/front pins do not match the frozen questions" });
   });
 
   it("keeps the generated worked example from the supplemental preview when the face moves", () => {

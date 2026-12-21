@@ -7,7 +7,6 @@ const f = vi.hoisted(() => ({ closed: null as unknown, marked: false }));
 vi.mock("@/lib/plan-access", () => ({ familyClosedPlan: async () => f.closed }));
 vi.mock("@/lib/scan-pages-access", () => ({ markedFamily: async () => f.marked }));
 vi.mock("@/lib/supabase-auth", () => ({ adminClient: () => ({}) }));
-import { AccountBilling } from "@/components/account-billing";
 import { ParentPlanView } from "@/components/parent-plan-view";
 import type { ParentPlan } from "@/lib/parent-plan";
 import { PlanClosedNote, closedNoteFor, planClosedFamily, type ClosedPlan } from "./plan-closed-note";
@@ -24,9 +23,9 @@ const PAGES = ["home", "plan", "account"] as const;
 
 describe("the words depend on the plan kind", () => {
   it("payment_failed, on each page", () => {
-    expect(text(words(leo("payment_failed"), "account"))).toBe(`Your last payment for Leo did not go through, ${CLOSED} for now. To pay, use Update card below. ${BACK} To stop the plan, use Cancel plan on your plan page.`);
-    expect(text(words(leo("payment_failed"), "plan"))).toBe(`Your last payment for Leo did not go through, ${CLOSED} for now. To pay, use Update card on your account page. ${BACK} To stop the plan, use Cancel plan below.`);
-    expect(text(words(leo("payment_failed"), "home"))).toBe(`Your last payment for Leo did not go through, ${CLOSED} for now. To pay, use Update card on your account page. ${BACK} To stop the plan, use Cancel plan on your plan page.`);
+    expect(text(words(leo("payment_failed"), "account"))).toBe(`Your last payment for Leo did not go through, ${CLOSED} for now. To pay, use Update card on your plan page. ${BACK} To stop the plan, use Cancel plan on your plan page.`);
+    expect(text(words(leo("payment_failed"), "plan"))).toBe(`Your last payment for Leo did not go through, ${CLOSED} for now. To pay, use Update card below. ${BACK} To stop the plan, use Cancel plan below.`);
+    expect(text(words(leo("payment_failed"), "home"))).toBe(`Your last payment for Leo did not go through, ${CLOSED} for now. To pay, use Update card on your plan page. ${BACK} To stop the plan, use Cancel plan on your plan page.`);
   });
   it("every page's note says how to pay", () => {
     for (const on of PAGES) {
@@ -63,33 +62,29 @@ describe("the words depend on the plan kind", () => {
 describe("the words match where the buttons are", () => {
   const zone = "America/Vancouver";
   const planPage = (plan: ParentPlan) => renderToStaticMarkup(createElement(ParentPlanView, { plans: [{ cardId: "11111111-1111-4111-8111-111111111111", childName: "Leo", plan }], zone, controls: true, pending: new Map() }));
-  const accountPage = (plan: ParentPlan) => renderToStaticMarkup(createElement(AccountBilling, { zone, billing: { state: "loaded", plans: [{ childId: "c1", firstName: "Leo", cardId: "11111111-1111-4111-8111-111111111111", plan }], invoices: { state: "loaded", invoices: [] } } }));
-
-  it("payment_failed: Update card is on the account page and Cancel plan on the plan page, so each is below there and a link elsewhere", () => {
+  it("payment_failed: Update card and Cancel plan are both on Plan and billing, so they are below there and a link elsewhere", () => {
     const failed: ParentPlan = { kind: "payment_failed" };
-    expect(accountPage(failed)).toContain("Update card");
-    expect(accountPage(failed)).not.toContain("Cancel plan");
     expect(planPage(failed)).toContain("Cancel plan");
-    expect(planPage(failed)).not.toContain(">Update card<");
+    expect(planPage(failed)).toContain(">Update card<");
 
     const account = words(leo("payment_failed"), "account");
-    expect(text(account)).toContain("use Update card below");
+    expect(account).toContain('use <b>Update card</b> on your <a href="/account/plan">plan page</a>');
     expect(account).toContain('use <b>Cancel plan</b> on your <a href="/account/plan">plan page</a>');
+    expect(text(account)).not.toContain("below");
     const plan = words(leo("payment_failed"), "plan");
+    expect(text(plan)).toContain("use Update card below");
     expect(text(plan)).toContain("use Cancel plan below");
-    expect(plan).toContain('use <b>Update card</b> on your <a href="/account/settings">account page</a>');
     const home = words(leo("payment_failed"), "home");
-    expect(home).toContain('href="/account/settings"');
+    expect(home).not.toContain('href="/account/settings"');
     expect(home).toContain('href="/account/plan"');
     expect(text(home)).not.toContain("below");
   });
 
-  it("ended: Restart plan is on the plan page and the account page, so it is below on both and a link from Parent home", () => {
+  it("ended: Restart plan is only on Plan and billing, so it is below there and a link from Settings and Parent home", () => {
     const ended: ParentPlan = { kind: "ended" };
     expect(planPage(ended)).toContain("Restart plan");
-    expect(accountPage(ended)).toContain("Restart plan");
     expect(text(words(leo("ended"), "plan"))).toContain("use Restart plan below");
-    expect(text(words(leo("ended"), "account"))).toContain("use Restart plan below");
+    expect(words(leo("ended"), "account")).toContain('use <b>Restart plan</b> on your <a href="/account/plan">plan page</a>');
     expect(words(leo("ended"), "home")).toContain('use <b>Restart plan</b> on your <a href="/account/plan">plan page</a>');
   });
 });
@@ -105,10 +100,7 @@ describe("the card leaves out the reason only when the note on the same page giv
     plans: plans.map(({ name, plan }, i) => ({ cardId: `${CARD}${i}`, childName: name, plan })),
     note: closed ? createElement(PlanClosedNote, { closed, on: "plan" }) : undefined,
   }));
-  const accountPage = (closed: ClosedPlan | null, plans: { name: string; plan: ParentPlan }[] = [{ name: "Leo", plan: failed }]) => (closed ? words(closed, "account") : "") + renderToStaticMarkup(createElement(AccountBilling, {
-    zone, closed, billing: { state: "loaded", invoices: { state: "loaded", invoices: [] }, plans: plans.map(({ name, plan }, i) => ({ childId: `c${i}`, firstName: name, cardId: `${CARD}${i}`, plan })) },
-  }));
-  const pages = [["plan page", planPage], ["account page", accountPage]] as const;
+  const pages = [["plan page", planPage]] as const;
 
   it.each(pages)("%s: a payment_failed note for this child says it once, in the note", (_, page) => {
     const out = page(leo("payment_failed"));
@@ -147,7 +139,7 @@ describe("the card leaves out the reason only when the note on the same page giv
       const row = [{ name: "Leo", plan }];
       const noted = page(leo("payment_failed"), row);
       const plain = page(null, row);
-      const cardOf = (html: string) => html.slice(html.indexOf("<li"));
+      const cardOf = (html: string) => html.slice(html.indexOf('class="pd-box pb-plan"'));
       expect(cardOf(noted)).toBe(cardOf(plain));
     }
   });
@@ -161,7 +153,6 @@ describe("the card leaves out the reason only when the note on the same page giv
   });
   it("a view with no closed prop, as the admin preview renders it, keeps the sentence", () => {
     expect(text(renderToStaticMarkup(createElement(ParentPlanView, { zone, controls: true, pending: new Map(), plans: [{ cardId: CARD, childName: "Leo", plan: failed }] })))).toContain(SENTENCE);
-    expect(text(renderToStaticMarkup(createElement(AccountBilling, { zone, billing: { state: "loaded", invoices: { state: "loaded", invoices: [] }, plans: [{ childId: "c", firstName: "Leo", cardId: CARD, plan: failed }] } })))).toContain(SENTENCE);
   });
 });
 

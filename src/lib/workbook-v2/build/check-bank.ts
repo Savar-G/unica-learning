@@ -1,5 +1,7 @@
-import { fitDrawnDayHeadings, measuredDayHeading } from "../layout/fit-day-heading";
+import { measuredDayHeading } from "../layout/fit-day-heading";
 import { ShapeFault, supplementalPreviewSheet, validateSnapshot, type SnapshotResult, type SnapshotRow, type SnapshotSheet, type TemplateLibrary } from "../bank/snapshot";
+import type { SnapshotLevel } from "../bank/snapshot-level";
+import { contentRulesFor } from "../checks/content-rules";
 import { checkDrawing } from "../checks/drawn";
 import { flowProblems, mathProblem, textProblem } from "../checks/fit";
 import { checkItemImage } from "../checks/images";
@@ -10,17 +12,22 @@ import { IMAGE_PIXELS_PER_INCH, isMixedBookDivision, MIXED_REWRITE_TEMPLATE, PAP
 import { assignedFractionSlots, type AssignedFractionSlots } from "../layout/authored-fraction-slots";
 import type { PlannedSheet } from "../layout/build-pages";
 import { isStackedRewriteFront } from "../layout/fraction-rewrite-place";
+import { levelFivePages } from "../layout/level-five-pages";
+import { referenceAlignedSheets } from "../layout/reference-label-gap";
 import { fitDrawnWorkbookPages } from "../layout/row-fit";
+import { sourceLibrary } from "../layout/source-layout";
 import { TEMPLATES } from "../layout/templates";
 import { RenderError, type Renderer } from "../renderer";
 import { SHAPES, type Item, type ShapeLibrary } from "../shapes";
 import { formsOf, questionKey } from "../shapes/shape";
 import { seedFrom } from "../hash";
 import { TYPE_ROLES } from "../type-roles";
+import { LEVEL_5_PAGE_LAYOUT, REFERENCE_PAGE_ALIGNMENT, type BookPageLayout } from "./book-input";
 import { planPages } from "./build-book";
 import { itemRegions } from "../layout/build-pages";
 import { STORY_SHAPE_ID } from "../shapes/story";
 import { interestsOf } from "../themes/bind";
+import { hasSetQuestions } from "../bank/set-questions";
 import { bindSheet } from "../themes/sheets";
 import type { StoryBank } from "../themes/types";
 import { sheetItems } from "./items";
@@ -41,7 +48,7 @@ export interface BankReport {
   checked: { sheets: number; rows: number; seeds: number; questions: number; pages: number; alone: number; texts: number; samples: number };
 }
 
-export interface BankOptions { shapes?: ShapeLibrary; templates?: TemplateLibrary; seeds?: number; figureSamples?: number; requireFullPage?: boolean }
+export interface BankOptions { shapes?: ShapeLibrary; templates?: TemplateLibrary; seeds?: number; figureSamples?: number; requireFullPage?: boolean; pageLayout?: BookPageLayout }
 
 interface Planned { pages: PageModel[]; items: BookItem[] }
 interface Group extends Planned { owner: string }
@@ -73,18 +80,28 @@ async function drawing<T>(step: () => Promise<T>): Promise<Made<T>> {
 
 const planned = (sheet: SnapshotSheet, levelName: string, items: BookItem[], run = 1): PlannedSheet => ({ sheet, levelName, attempt: run, qr: QR, items, startsDay: true });
 
+function isFixedSupplement(sheet: SnapshotSheet): boolean {
+  return sheet.front.rows.every(({ shape, limits, items }) => {
+    if (items !== 1) return false;
+    const space = shape.space?.(limits);
+    return space?.seedIndependent === true && space.count === 1;
+  });
+}
+
 class BankCheck {
   readonly problems: string[] = [];
   readonly coverageFindings = new Map<string, string>();
   readonly checked: BankReport["checked"];
-  private readonly groups: Group[] = [];
+  private readonly groupsByStoryEdition = new Map<string, Group[]>();
   private readonly coverageToFit: CoveragePage[] = [];
   private readonly alone: Alone[] = [];
   private readonly aloneKeys = new Set<string>();
   private readonly texts = new Map<string, Measured>();
   private runs = 0;
+  private readonly compactLayout?: TemplateLibrary;
 
-  constructor(private readonly levelName: string, private readonly shapes: ShapeLibrary, seeds: number, private readonly renderer: Renderer, private readonly figureSamples: number, private readonly stories: StoryBank | null, private readonly requireFullPage: boolean) {
+  constructor(private readonly level: SnapshotLevel, private readonly shapes: ShapeLibrary, templates: TemplateLibrary, seeds: number, private readonly renderer: Renderer, private readonly figureSamples: number, private readonly stories: StoryBank | null, private readonly requireFullPage: boolean, private readonly pageLayout?: BookPageLayout) {
+    if (pageLayout === LEVEL_5_PAGE_LAYOUT && contentRulesFor(level)) this.compactLayout = sourceLibrary(templates);
     this.checked = { sheets: 0, rows: 0, seeds, questions: 0, pages: 0, alone: 0, texts: 0, samples: 0 };
   }
 
@@ -92,12 +109,22 @@ class BankCheck {
     for (const problem of problems) this.problems.push(`${owner}: ${problem}`);
   }
 
-  private plan(sheet: SnapshotSheet, seed: number, sides: readonly Side[]): Made<Planned> {
+  private plan(sheet: SnapshotSheet, seed: number, sides: readonly Side[], exact = false): Made<Planned> {
     const items = attempt("a question cannot be made", () => sheetItems(sheet, `bank-check-${seed}`, 1));
     if (!items.ok) return items;
-    const plan = attempt("a question cannot be printed", () => planPages([planned(sheet, this.levelName, items.value)], this.shapes, sides));
-    if (!plan.ok) return plan;
-    return plan.value.ok ? { ok: true, value: { pages: plan.value.pages, items: items.value } } : plan.value;
+    const plan = attempt("a question cannot be printed", (): Made<Planned> => {
+      let entry = planned(sheet, this.level.name, items.value);
+      if (exact && this.compactLayout) {
+        const presentation = levelFivePages([entry], this.compactLayout);
+        if (presentation.problems.length) return { ok: false, problems: presentation.problems };
+        entry = { ...presentation.sheets[0], printedFrontPage: sheet.firstPage };
+      } else if (exact && this.pageLayout === REFERENCE_PAGE_ALIGNMENT) {
+        [entry] = referenceAlignedSheets([entry]);
+      }
+      const layout = planPages([entry], this.shapes, sides);
+      return layout.ok ? { ok: true, value: { pages: layout.pages, items: [...entry.items] } } : layout;
+    });
+    return plan.ok ? plan.value : plan;
   }
 
   private tellSeed(sheet: SnapshotSheet, seed: number, problems: readonly string[], label: string): void {
@@ -134,15 +161,21 @@ class BankCheck {
     }
   }
 
-  seeds(sheet: SnapshotSheet, label = ""): void {
+  seeds(sheet: SnapshotSheet, exact: boolean, label = ""): void {
     const coverageOnly = this.checked.seeds === 0;
-    const seedCount = this.requireFullPage ? Math.max(1, this.checked.seeds) : this.checked.seeds;
+    const wanted = this.requireFullPage ? Math.max(1, this.checked.seeds) : this.checked.seeds;
+    const seedCount = exact ? 1 : wanted;
     for (let seed = 1; seed <= seedCount; seed++) {
-      const plan = this.plan(sheet, seed, SIDES);
-      if (!plan.ok) return this.tellSeed(sheet, seed, plan.problems, label);
+      const plan = this.plan(sheet, seed, SIDES, exact);
+      if (!plan.ok) {
+        if (exact) this.tell(`Sheet "${sheet.id}"${label}`, plan.problems);
+        else this.tellSeed(sheet, seed, plan.problems, label);
+        return;
+      }
       const { pages, items } = plan.value;
       const ownerOf = new Map<string | null, string>();
-      if (!coverageOnly) {
+      if (exact) this.addDrawing(`Sheet "${sheet.id}"${label}`, plan.value, items, label);
+      if (!coverageOnly || exact) {
         this.checked.questions += items.length;
         for (const item of items) ownerOf.set(item.id, rowPlace(sheet, item.side, [{ id: item.rowId }]));
       }
@@ -152,7 +185,7 @@ class BankCheck {
         const coverage = pageCoverageProblems(page);
         if (page.rowFit === "balanced" && coverage.length > 0) this.coverageToFit.push({ page, owner, label, seed });
         else this.recordCoverage(owner, label, seed, coverage);
-        if (coverageOnly) continue;
+        if (coverageOnly && !exact) continue;
         const measured = measuredDayHeading(page);
         for (const region of page.regions) {
           const inkToCheck = region === measured?.heading ? region.ink.slice(0, 1) : region.ink;
@@ -164,11 +197,18 @@ class BankCheck {
     }
   }
 
-  sheetSeeds(sheet: SnapshotSheet): void {
-    const hasStory = SIDES.some((side) => sheet[side].rows.some((row) => row.shape.id === STORY_SHAPE_ID));
-    if (!hasStory || !this.stories) return this.seeds(sheet);
-    for (const region of this.stories.packs.keys()) {
-      for (const interest of interestsOf(this.stories)) this.seeds(bindSheet(sheet, this.stories, { region, interest }), `, region "${region}", scenario "${interest}"`);
+  sheet(sheet: SnapshotSheet, supplemental = false): void {
+    const exact = hasSetQuestions(sheet) || (supplemental && this.compactLayout !== undefined && isFixedSupplement(sheet));
+    const hasStory = SIDES.some(side => sheet[side].rows.some(row => row.shape.id === STORY_SHAPE_ID));
+    if (!hasStory || !this.stories) this.seeds(sheet, exact);
+    else for (const region of this.stories.packs.keys()) {
+      for (const interest of interestsOf(this.stories)) this.seeds(bindSheet(sheet, this.stories, { region, interest }), exact, `, region "${region}", scenario "${interest}"`);
+    }
+    for (const side of SIDES) {
+      for (const [rowIndex, row] of sheet[side].rows.entries()) {
+        this.checked.rows++;
+        if (!exact) this.row(sheet, side, row, rowIndex);
+      }
     }
   }
 
@@ -194,16 +234,13 @@ class BankCheck {
       const replacement = { question: form.question, answer: form.answer, face: shape.face(form.question), steps: shape.steps(form.question), difficulty: shape.difficulty(form.question) };
       const both = sheetItems(sheet, "bank-check-assigned-row", run)
         .map(item => item.side === side && item.rowId === row.id ? { ...item, ...replacement } : item);
-      return { items: both.filter(item => item.side === side), plan: planPages([planned(sheet, this.levelName, both, run)], this.shapes) };
+      return { items: both.filter(item => item.side === side), plan: planPages([planned(sheet, this.level.name, both, run)], this.shapes) };
     });
     if (!made.ok) return this.tell(owner, made.problems);
     const { items, plan } = made.value;
     if (!plan.ok) return this.tell(owner, plan.problems);
     const pages = plan.pages.filter(page => page.side === side);
-    this.groups.push({ owner, pages, items });
-    for (const page of pages) for (const item of items) {
-      if (item.rowId === row.id) this.drawAlone(owner, page, item, page.template);
-    }
+    this.addDrawing(owner, { pages, items }, items.filter(item => item.rowId === row.id));
   }
 
   private drawAt(owner: string, both: SnapshotSheet, side: Side, row: SnapshotRow, { question, answer }: Item<unknown>, count: number): boolean {
@@ -214,7 +251,7 @@ class BankCheck {
     const made = attempt("the widest question cannot be printed", () => {
       const item = { sheetId: both.id, rowId: row.id, shape: shape.id, shapeVersion: shape.version, question, answer, face: shape.face(question), steps: shape.steps(question), difficulty: shape.difficulty(question) };
       const items = sides.flatMap((s) => template.sides[s].places.slice(0, count).map((_, i): BookItem => ({ ...item, id: `${both.id}/${run}/${s}/${i + 1}`, side: s, number: i + 1 })));
-      return { items, plan: planPages([planned(both, this.levelName, items, run)], this.shapes, sides) };
+      return { items, plan: planPages([planned(both, this.level.name, items, run)], this.shapes, sides) };
     });
     const problems = !made.ok ? made.problems : made.value.plan.ok ? [] : made.value.plan.problems;
     if (!made.ok || !made.value.plan.ok) {
@@ -245,7 +282,7 @@ class BankCheck {
           id: `${sheet.id}/${run}/${peer.side}/${peer.number}`,
         }));
         const item = items[peers.value.indexOf(position)];
-        return { items, item, plan: planPages([planned(sheet, this.levelName, items, run)], this.shapes) };
+        return { items, item, plan: planPages([planned(sheet, this.level.name, items, run)], this.shapes) };
       });
       if (!made.ok) this.tell(owner, made.problems);
       else if (!made.value.plan.ok) this.tell(owner, made.value.plan.problems);
@@ -256,8 +293,10 @@ class BankCheck {
     }
   }
 
-  private addDrawing(owner: string, drawing: Planned, alone: readonly BookItem[]): void {
-    this.groups.push({ owner, ...drawing });
+  private addDrawing(owner: string, drawing: Planned, alone: readonly BookItem[], variant = ""): void {
+    const groups = this.groupsByStoryEdition.get(variant) ?? [];
+    groups.push({ owner, ...drawing });
+    this.groupsByStoryEdition.set(variant, groups);
     for (const page of drawing.pages) for (const item of alone) if (item.side === page.side) this.drawAlone(owner, page, item, page.template);
   }
 
@@ -327,15 +366,6 @@ class BankCheck {
       drawn.add(key);
       this.checked.samples++;
       this.everywhere(sheet, side, row, made.value);
-    }
-  }
-
-  rows(sheet: SnapshotSheet): void {
-    for (const side of SIDES) {
-      for (const [rowIndex, row] of sheet[side].rows.entries()) {
-        this.checked.rows++;
-        this.row(sheet, side, row, rowIndex);
-      }
     }
   }
 
@@ -416,10 +446,12 @@ class BankCheck {
   }
 
   async draw(last: boolean): Promise<void> {
-    const pages = this.groups.reduce((sum, g) => sum + g.pages.length, 0);
-    if (last || pages >= BATCH) {
+    for (const [variant, groups] of this.groupsByStoryEdition) {
+      const pages = groups.reduce((sum, group) => sum + group.pages.length, 0);
+      if (!last && pages < BATCH) continue;
+      this.groupsByStoryEdition.delete(variant);
       this.checked.pages += pages;
-      await this.drawBatches(this.groups.splice(0), (g) => g.pages.length, (batch) => this.groupProblems(batch), ({ owner }, problems) => this.tell(owner, problems), ({ owner }) => [owner]);
+      await this.drawBatches(groups, group => group.pages.length, batch => this.groupProblems(batch), ({ owner }, problems) => this.tell(owner, problems), ({ owner }) => [owner]);
     }
     if (last || this.alone.length >= BATCH) {
       this.checked.alone += this.alone.length;
@@ -503,19 +535,16 @@ function readBank(snapshot: unknown, shapes: ShapeLibrary, templates: TemplateLi
   }
 }
 
-export async function checkBank(snapshot: unknown, renderer: Renderer, { shapes = SHAPES, templates = TEMPLATES, seeds = BANK_SEEDS, figureSamples = FIGURE_SAMPLE_SEEDS, requireFullPage = false }: BankOptions = {}): Promise<BankReport> {
+export async function checkBank(snapshot: unknown, renderer: Renderer, { shapes = SHAPES, templates = TEMPLATES, seeds = BANK_SEEDS, figureSamples = FIGURE_SAMPLE_SEEDS, requireFullPage = false, pageLayout }: BankOptions = {}): Promise<BankReport> {
   const bank = readBank(snapshot, shapes, templates);
   if (!bank.ok) return { problems: bank.problems, coverageFindings: [], checked: { sheets: 0, rows: 0, seeds: 0, questions: 0, pages: 0, alone: 0, texts: 0, samples: 0 } };
-  const check = new BankCheck(bank.snapshot.level.name, shapes, seeds, renderer, figureSamples, bank.snapshot.stories, requireFullPage);
+  const check = new BankCheck(bank.snapshot.level, shapes, templates, seeds, renderer, figureSamples, bank.snapshot.stories, requireFullPage, pageLayout);
   for (const sheet of bank.snapshot.sheets.values()) {
     check.checked.sheets++;
-    check.sheetSeeds(sheet);
-    check.rows(sheet);
+    check.sheet(sheet);
     await check.draw(false);
     for (const face of sheet.supplementalFaces ?? []) {
-      const supplemental = supplementalPreviewSheet(sheet, face);
-      check.sheetSeeds(supplemental);
-      check.rows(supplemental);
+      check.sheet(supplementalPreviewSheet(sheet, face), true);
       await check.draw(false);
     }
   }

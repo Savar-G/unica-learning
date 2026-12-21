@@ -236,6 +236,27 @@ describe.each(CASES)("resume and the finish-later email over $name", ({ make }) 
     for (const secret of [EMAIL, token, encodeURIComponent(token)]) expect(written).not.toContain(secret);
   });
 
+  it("keeps the same attributed attempt when a family opens a resume link on another device", async () => {
+    const token = generateAttemptToken();
+    const capture = vi.fn(async () => {});
+    const routeDeps = () => ({ ...deps(token), capture });
+    const gate = async () => ({ open: true, parentId: null });
+    const landing = "/math-assessment/us";
+    const response = await startAttemptRoute(new Request(ORIGIN, {
+      method: "POST",
+      headers: { cookie: "unica_activity_consent=granted", "x-assessment-source": "chatgpt:tag:other", "x-assessment-page": landing },
+      body: JSON.stringify({ grade: 3 }),
+    }), gate, routeDeps);
+    expect(response.status).toBe(201);
+    const { attemptId } = await response.json();
+    expect(capture).toHaveBeenCalledWith(attemptId, { channel: "chatgpt", evidence: "tag", landing });
+
+    clock += HOUR;
+    const link = new URL(resumeLinkUrl(ORIGIN, attemptId, token));
+    expect(await resumePageState(link.searchParams, gate, routeDeps)).toMatchObject({ kind: "test", attemptId });
+    expect(capture).toHaveBeenCalledTimes(1);
+  });
+
   it("blocks a new guest start while the existing token resumes and submits", async () => {
     const { attemptId, token, question } = await start();
     const gate = () => assessmentV2Access(process.env, { signedIn: async () => null, db: null });

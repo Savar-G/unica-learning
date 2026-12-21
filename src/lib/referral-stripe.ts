@@ -21,6 +21,42 @@ export async function referralPages<T extends { id: string }>(load: (after?: str
   throw new Error("Referral provider list incomplete");
 }
 
+export async function invoiceCollection(s: Stripe, raw: Stripe.Invoice, customer: string, checkMode: (live: boolean) => void) {
+  if (raw.status !== "paid" || raw.amount_paid <= 0) return { actualPayment: false, risk: "clear" as const, netCents: 0 };
+  const payments = await referralPages(after => s.invoicePayments.list({ invoice: raw.id, limit: 100, ...(after ? { starting_after: after } : {}) }, CARD_READ));
+  let actualCents = 0, refunded = 0, attributedRefundCents = 0, hasHold = false, lost = false;
+  for (const payment of payments.filter(p => p.status === "paid" && (p.amount_paid ?? 0) > 0)) {
+    let charge: Stripe.Charge | null = null;
+    if (payment.payment.type === "payment_intent") {
+      const intentId = idOf(payment.payment.payment_intent);
+      if (!intentId) throw new Error("Referral payment intent missing");
+      const intent = await s.paymentIntents.retrieve(intentId, {}, CARD_READ);
+      checkMode(intent.livemode);
+      if (idOf(intent.customer) !== customer) throw new Error("Referral payment owner mismatch");
+      if (intent.status === "succeeded" && intent.amount_received > 0 && intent.latest_charge) charge = await s.charges.retrieve(idOf(intent.latest_charge)!, {}, CARD_READ);
+    } else if (payment.payment.type === "charge") {
+      const chargeId = idOf(payment.payment.charge);
+      if (chargeId) charge = await s.charges.retrieve(chargeId, {}, CARD_READ);
+    }
+    if (!charge) continue;
+    checkMode(charge.livemode);
+    if (idOf(charge.customer) !== customer || !charge.paid || charge.status !== "succeeded" || !charge.captured || charge.amount_captured <= 0) continue;
+    const applied = Math.min(payment.amount_paid ?? 0, charge.amount_captured);
+    actualCents += applied;
+    attributedRefundCents += Math.round((applied / charge.amount_captured) * charge.amount_refunded);
+    refunded += Math.min(payment.amount_paid ?? 0, charge.amount_refunded);
+    const disputes = await referralPages(after => s.disputes.list({ charge: charge.id, limit: 100, ...(after ? { starting_after: after } : {}) }, CARD_READ));
+    for (const dispute of disputes) {
+      checkMode(dispute.livemode);
+      if (dispute.status === "lost") lost = true;
+      else if (dispute.status !== "won" && dispute.status !== "warning_closed") hasHold = true;
+    }
+  }
+  const risk: ReferralInvoice["risk"] = lost || (actualCents > 0 && refunded >= actualCents) ? "revoke" : hasHold ? "hold" : "clear";
+  const netCents = lost || hasHold ? 0 : Math.max(0, Math.min(raw.amount_paid, actualCents) - attributedRefundCents);
+  return { actualPayment: actualCents > 0, risk, netCents };
+}
+
 export function stripeReferrals(s: Stripe, live: boolean): ReferralProvider {
   const checkMode = (mode: boolean) => { if (mode !== live) throw new Error("Referral provider mode mismatch"); };
   async function snapshot(raw: Stripe.Invoice): Promise<ReferralInvoice> {
@@ -36,38 +72,7 @@ export function stripeReferrals(s: Stripe, live: boolean): ReferralProvider {
     for (const p of prices) checkMode(p.livemode);
     const program = prices.length > 0 && prices.every(p => idOf(p.product) === PLAN_PRODUCT.id) && lines.every(l => !!l.pricing?.price_details?.price);
     const monthly = prices.every(p => p.recurring?.interval === "month" && p.recurring.interval_count === 1) && lines.every(l => !l.parent?.subscription_item_details?.proration);
-    let actualPayment = false, risk: ReferralInvoice["risk"] = "clear";
-    if (raw.status === "paid" && raw.amount_paid > 0) {
-      const payments = await referralPages(after => s.invoicePayments.list({ invoice: raw.id, limit: 100, ...(after ? { starting_after: after } : {}) }, CARD_READ));
-      let actualCents = 0, refunded = 0, hasHold = false, lost = false;
-      for (const payment of payments.filter(p => p.status === "paid" && (p.amount_paid ?? 0) > 0)) {
-        let charge: Stripe.Charge | null = null;
-        if (payment.payment.type === "payment_intent") {
-          const intentId = idOf(payment.payment.payment_intent);
-          if (!intentId) throw new Error("Referral payment intent missing");
-          const intent = await s.paymentIntents.retrieve(intentId, {}, CARD_READ);
-          checkMode(intent.livemode);
-          if (idOf(intent.customer) !== customer) throw new Error("Referral payment owner mismatch");
-          if (intent.status === "succeeded" && intent.amount_received > 0 && intent.latest_charge) charge = await s.charges.retrieve(idOf(intent.latest_charge)!, {}, CARD_READ);
-        } else if (payment.payment.type === "charge") {
-          const chargeId = idOf(payment.payment.charge);
-          if (chargeId) charge = await s.charges.retrieve(chargeId, {}, CARD_READ);
-        }
-        if (!charge) continue;
-        checkMode(charge.livemode);
-        if (idOf(charge.customer) !== customer || !charge.paid || charge.status !== "succeeded" || !charge.captured || charge.amount_captured <= 0) continue;
-        actualCents += Math.min(payment.amount_paid ?? 0, charge.amount_captured);
-        refunded += Math.min(payment.amount_paid ?? 0, charge.amount_refunded);
-        const disputes = await referralPages(after => s.disputes.list({ charge: charge.id, limit: 100, ...(after ? { starting_after: after } : {}) }, CARD_READ));
-        for (const dispute of disputes) {
-          checkMode(dispute.livemode);
-          if (dispute.status === "lost") lost = true;
-          else if (dispute.status !== "won" && dispute.status !== "warning_closed") hasHold = true;
-        }
-      }
-      actualPayment = actualCents > 0;
-      risk = lost || (actualCents > 0 && refunded >= actualCents) ? "revoke" : hasHold ? "hold" : "clear";
-    }
+    const { actualPayment, risk } = await invoiceCollection(s, raw, customer, checkMode);
     const customerRow = await s.customers.retrieve(customer, {}, CARD_READ);
     if (!customerRow.deleted) checkMode(customerRow.livemode);
     const discounts = raw.discounts;
@@ -147,7 +152,14 @@ export function stripeReferrals(s: Stripe, live: boolean): ReferralProvider {
       await s.invoices.update(raw.id, { discounts: retained.length ? retained.map(d => ({ discount: typeof d === "string" ? d : d.id })) : "" }, { ...CARD_WRITE, idempotencyKey: reservation.key + "-withdraw" });
     },
     async invoices(customer) {
-      const raw = await referralPages(after => s.invoices.list({ customer, limit: 100, expand: ["data.discounts"], ...(after ? { starting_after: after } : {}) }, CARD_READ));
+      const raw = await referralPages(after => s.invoices.list({ customer, limit: 100, expand: ["data.discounts"], ...(after ? { starting_after: after } : {}) }, CARD_READ)).catch((e: unknown) => {
+        // External (Stripe API): a deleted customer still lists its invoices, so a missing one never existed under this key.
+        if (e instanceof Stripe.errors.StripeInvalidRequestError && e.code === "resource_missing" && e.param === "customer") {
+          console.info("[referrals] customer not in Stripe, read as no invoices");
+          return [];
+        }
+        throw e;
+      });
       const invoices: ReferralInvoice[] = [];
       for (const item of raw) {
         if (idOf(item.customer) !== customer) throw new Error("Referral invoice ownership mismatch");

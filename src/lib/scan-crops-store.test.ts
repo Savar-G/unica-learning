@@ -3,6 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database";
 import { buildLookAlikeRows, storeLookAlikeRows } from "@/lib/scan-look-alikes-store";
 import { publishV2Book } from "@/lib/workbook-v2-publish/job";
+import { CONFORMANCE_SNAPSHOT } from "@/lib/workbook-v2-publish/conformance-book.fixtures";
 import { deps, memory, rowsOf, request, PARENT as BOOK_PARENT } from "@/lib/workbook-v2-publish/publish.fixtures";
 import { sha256Hex } from "@/lib/workbook-print-contract";
 import { lookAlikeKey } from "@/lib/scan-look-alikes";
@@ -97,7 +98,7 @@ it("reads early v2 page rows in the crop frame and refuses an explicit unsupport
 
 it("builds and stores a list from published v2 rows and resolves it with answer and time-capture boxes", async () => {
   const { store, files } = memory();
-  const result = await publishV2Book(deps(store, files), request());
+  const result = await publishV2Book(deps(store, files), request({ snapshot: structuredClone(CONFORMANCE_SNAPSHOT) }));
   expect(result).toMatchObject({ status: "published" });
   const [{ payload }] = store.tables.books;
   const published = rowsOf(payload, BOOK_PARENT);

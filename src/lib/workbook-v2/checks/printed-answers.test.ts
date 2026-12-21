@@ -2,6 +2,7 @@ import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { answerLine, type Answer, type BookItem, type ColumnFace, type Ink, type PageModel, type Region } from "../contract";
 import { planBook } from "../build/build-book";
+import { EXAMPLE_WORKING_STORIES } from "../contract";
 import { SHAPES, shapeLibrary, type Shape, type ShapeLibrary } from "../shapes";
 import { wholeNumber } from "../shapes/shape";
 import { bookOf, divisionBook, factsBook, goodBook, inventedBook, stackOf, type GoodBook } from "../testing/sample";
@@ -26,15 +27,17 @@ it("the example book answers what it prints", () => {
 });
 
 it("reads a unitless comparison from the printed prose and detects a changed comparison", () => {
-  const side = (id: string) => ({
+  const side = (id: string, changes: number[][]) => ({
     template: "stories-1x3", instruction: "Write an expression.",
-    rows: [{ id, shape: "word.expression", items: 1, limits: { changes: [[9, -4], [-11, 2]] } }],
+    rows: [{ id, shape: "word.expression", items: 1, limits: { changes } }],
   });
+  const front = { ...side("front", [[9, -4], [-11, 2], [13, -5]]), template: EXAMPLE_WORKING_STORIES,
+    authoredExample: { equation: "14 - 6 = 8", explanation: "Subtract to find the difference between the amounts." } };
   const planned = planBook({
     snapshot: {
       format: 1, id: "comparison", level: { id: "level", name: "8" },
       topics: [{ id: "topic", code: "8-1", title: "Comparisons", sheets: ["sheet"] }],
-      sheets: [{ id: "sheet", firstPage: 1, front: side("front"), back: side("back") }],
+      sheets: [{ id: "sheet", firstPage: 1, front, back: side("back", [[17, -3]]) }],
     },
     book: { bookId: "book", childId: "child", sheets: [{ sheetId: "sheet", attempt: 1, qr: { front: "front", back: "back" } }] },
   });

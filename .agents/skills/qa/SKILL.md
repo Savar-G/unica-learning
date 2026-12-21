@@ -1,15 +1,31 @@
 ---
 name: qa
-description: Use for desktop and mobile walkthroughs of new user-facing features, redesigns and changes to user flows or behaviour in Unica Learning.
+description: Independently test new features, redesigns and changed user journeys in Unica Learning on desktop and mobile. Capture the changed outcome and surface issues needing human review.
 ---
 
 # Browser walkthrough
 
-Use the available browser to exercise the changed flow with synthetic data. Follow the [local setup](../../../README.md#local-setup). A local URL can still reach production. Confirm the test backend and any email or payment fixtures before signing in or submitting data. If the environment is unsafe, limit the check to safe screens and report what remains unverified.
+## Assign one independent tester
 
-1. Start the app with `npm run dev` and open the local URL it prints. Use a clean browser session for each viewport. Record the route, starting state and viewport size.
-2. On desktop and mobile (for example 1440 × 900 and 390 × 844), enter through the normal UI and complete the changed task. Check the visible result and any state that should survive a reload.
-3. Try a relevant failure, such as missing input. Confirm the user can recover without losing work or creating a duplicate. Check for clipped text, horizontal overflow and inaccessible controls. Try keyboard navigation on desktop and touch controls on mobile.
-4. Share the steps, expected and observed outcomes, and screenshots or a recording when available. Omit secrets and personal data. Identify any blocked steps and close sessions you started.
+For implementation work, send one tester a fresh conversation without inherited history. Give them only this skill, the user's goal and observable acceptance criteria, the build identifier, a safe starting URL, synthetic fixtures, constraints and any design reference. Withhold implementation details, diffs, test scripts, selectors, suggested steps, prior clips and suspected failures. Preserve the user's actual browser permissions.
+
+If assigned as the tester, do the walkthrough yourself. Do not delegate, edit the checkout or inspect implementation and tests before reporting observations. If independent testing is unavailable, do the same checks and disclose the gap. For standalone QA, test the requested target directly.
+
+## Test the outcome
+
+1. The implementer starts the app using the [local setup](../../../README.md#local-setup) and `npm run dev` when needed. A local URL can still reach production. Confirm the backend, email and payment fixtures before signing in or submitting data. If unsafe, limit checks to safe screens and report the gap.
+2. Start from the normal UI in clean desktop and mobile sessions (for example 1440 × 900 and 390 × 844). Complete the task independently. Check one way the interface might falsely signal success, such as progress lost after reload or a duplicate after retry.
+3. Exercise a relevant failure and recovery. Check keyboard navigation, mobile controls, clipping, overflow and lost input. Record the route, viewport, build, expected and observed results and blocked checks. Distinguish viewport emulation from physical device coverage.
+4. Return findings and local evidence paths to the implementer. Close your sessions. The implementer fixes in-scope problems and requests a retest of affected journeys against the final build. Keep the tester read-only.
+
+## Capture during verification
+
+- For a repeatable interaction bug, the implementer records the failing regression check before editing and reruns that same check after the fix. Use the automatic recording helper when configured. Keep the scenario, fixture, viewport and expected result fixed. Assert the lasting outcome. A setup error or an already passing test cannot establish a failure. Preserve the original clip across retries. If a baseline is unavailable, label the result as final-only.
+- Prefer the browser's tab recorder when permitted. Finish setup and sign-in off camera. Show the changed action and pause on the outcome. Check playback and privacy. Keep clips unedited, local and outside git. Never replay irreversible actions for evidence.
+- Independent QA still explores the final build. Reuse existing proof in the reply if it shows the same outcome. Capture extra footage only for distinct behaviour, surprising results or a decision. For static changes use a screenshot. When recording is blocked, explain why and use safe screenshots where possible.
+
+## Human review
+
+Lead with blockers, unexpected behaviour, unanswered decisions and coverage gaps. Show the shortest useful evidence with a sentence on what to watch for. For a fixed bug, pair the original failure with the passing result. Omit duplicate views, failed attempts superseded by a fix and routine logs. Summarize passing coverage in one line. Keep full findings available locally.
 
 Get explicit human approval of the walkthrough before merging. If the flow changes after approval, show the affected steps again.

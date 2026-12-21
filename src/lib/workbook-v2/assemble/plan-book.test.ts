@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { validateSnapshot } from "../bank/snapshot";
 import { readBookRequest } from "../build/book-input";
 import { buildBook, PART_OF_BOOK, planBook, wholeBook, type BuiltBook } from "../build/build-book";
-import rawFacts from "../fixtures/snapshot-facts.json";
+import { currentFactsSnapshot as rawFacts } from "../testing/current-facts-snapshot";
 import rawCarry from "../fixtures/snapshot.json";
 import rawStories from "../fixtures/snapshot-invented-topic.json";
 import storyBook from "../fixtures/book-invented-topic.json";
@@ -11,7 +11,7 @@ import { canonicalJson } from "../hash";
 import { fakeRenderer } from "../testing/fake-renderer";
 import { formatFinding } from "../checks/findings";
 import { lateStartQueue, lateStartSnapshot } from "../testing/late-start";
-import { dayLengths, endsSnapshot, historyFromBooks, isWholeDay, MAX_SHEETS, nextBookSheets, physicalRequest, planNextBook, type BookRequestJson, type NextBookInput } from "./plan-book";
+import { dayLengths, endsSnapshot, historyFromBooks, isWholeDay, MAX_SHEETS, nextBookSheets, physicalRequest, planNextBook, type BookRequestJson, type NextBookInput, takesWholeQueue } from "./plan-book";
 import { levelOrder, type ChildPosition, type QueueEntry } from "./position";
 
 const bank = validateSnapshot(structuredClone(rawFacts));
@@ -96,6 +96,8 @@ describe("the next book", () => {
     const carried = planNextBook(input({ history }));
     if (!plain.ok || !carried.ok) throw new Error("no plan");
     expect(Object.keys(plain.request)).toEqual(["bookId", "childId", "sheets"]);
+    const marked = planNextBook(input({ snapshot: { ...SNAPSHOT, level: { ...SNAPSHOT.level, contentRules: "source-content-v1" } } }));
+    expect(marked).toMatchObject({ ok: true, request: { contentRules: "source-content-v1" } });
     expect(carried.request.history).toEqual(history);
     const stories = validateSnapshot(structuredClone(rawStories));
     if (!stories.ok) throw new Error("no snapshot");
@@ -180,6 +182,29 @@ describe("a book that ends its level", () => {
     expect(built).toMatchObject({ status: "failed", findings: [expect.objectContaining({ check: "level", rule: "pages-a-day" })] });
   });
 
+  const again = (from: number, to?: number): QueueEntry[] =>
+    lateStartQueue(from, to).filter((_, i) => i % 5 === 2).map(({ sheetId }) => ({ sheetId, attempt: 2, reason: "repeat" }));
+
+  it.each<[string, number, number[]]>([["8 sheets", 17, [4, 4]], ["6 sheets", 18, [4, 2]]])("ends the level with the last repeats, %s on a short last day, and a whole book of it builds", async (_name, from, days) => {
+    const queue = again(from);
+    const outcome = plan(queue, 9, queue.length);
+    if (!outcome.ok) throw new Error(outcome.problems.join("\n"));
+    expect(daysOf(outcome.request)).toEqual(days);
+    expect(outcome.request.sheets.map((s) => s.sheetId)).not.toContain(levelOrder(late.snapshot).at(-1)!.id);
+    const built = await buildBook({ snapshot: raw, book: outcome.request }, fakeRenderer(), wholeBook(9));
+    expect(built.status === "built" ? [] : built.problems).toEqual([]);
+  });
+
+  it("does not end the level with repeats while the queue has another sheet", () => {
+    const repeats = again(17);
+    expect(takesWholeQueue(positionOf(repeats), repeats)).toBe(true);
+    expect(takesWholeQueue(positionOf([...repeats, ...lateStartQueue(20)]), repeats)).toBe(false);
+    expect(takesWholeQueue(positionOf(lateStartQueue(20)), lateStartQueue(20))).toBe(false);
+    const onward = plan([...again(1, 4), ...lateStartQueue(5)], 9, 46);
+    if (!onward.ok) throw new Error(onward.problems.join("\n"));
+    expect(onward.request.sheets.slice(7, 10).map((s) => s.attempt)).toEqual([2, 1, 1]);
+  });
+
   it("allows a short day only as the last day of an even book that reaches the last sheet of the level", () => {
     const order = levelOrder(late.snapshot).map((s) => s.id);
     fc.assert(fc.property(fc.integer({ min: 2, max: 10 }), fc.integer({ min: 0, max: 9 }), fc.integer({ min: 1, max: 9 }), fc.boolean(), (perDay, whole, cut, reachesEnd) => {
@@ -195,7 +220,7 @@ describe("a book that ends its level", () => {
 
 describe("the history of a child from built books", () => {
   const built = async (book: unknown, snapshot: unknown): Promise<BuiltBook> => {
-    const result = await buildBook({ snapshot, book }, fakeRenderer(), PART_OF_BOOK);
+    const result = await buildBook({ snapshot, book }, fakeRenderer(), PART_OF_BOOK, undefined, { legacyContent: true });
     if (result.status !== "built") throw new Error(result.problems.join("\n"));
     return result;
   };
@@ -236,7 +261,8 @@ describe("a planned book with a note on a side", () => {
     const outcome = request(snapshot);
     expect(outcome.ok ? [] : outcome.problems).toEqual([]);
     if (!outcome.ok) return;
-    const built = planBook({ snapshot: snapshot.raw, book: outcome.request });
+    const { contentRules: _, ...geometryRequest } = outcome.request;
+    const built = planBook({ snapshot: snapshot.raw, book: geometryRequest }, undefined, undefined, { legacyContent: true });
     expect(built.ok ? [] : built.problems).toEqual([]);
   });
 });

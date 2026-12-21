@@ -5,10 +5,19 @@ import type { PinnedQuestion } from "../build/pinned-questions";
 import { canonicalJson, sha256 } from "../hash";
 import { exampleSheetInput } from "../testing/sample";
 import book from "../fixtures/book-facts.json";
-import snapshot from "../fixtures/snapshot-facts.json";
+import { currentFactsSnapshot } from "../testing/current-facts-snapshot";
 import { openRenderer } from "../render/typst";
 import { skipTypstTests, testAssets } from "../testing/typst";
 import { bookForComposition, composeWorkbookFaces } from "./compose-faces";
+
+const snapshot = {
+  ...currentFactsSnapshot,
+  sheets: currentFactsSnapshot.sheets.map(sheet => ({
+    ...sheet,
+    front: { ...sheet.front, rows: sheet.front.rows.map(row => ({ ...row, id: sheet.id + "-" + row.id })) },
+    back: { ...sheet.back, rows: sheet.back.rows.map(row => ({ ...row, id: sheet.id + "-" + row.id })) },
+  })),
+};
 
 const sides = ["front", "back"] as const;
 const approved = planBook({ snapshot, book });
@@ -215,6 +224,22 @@ describe("native workbook face composition", () => {
     const example = before.pages[0].regions.find(region => region.role === "example");
     expect(example?.ink.length).toBeGreaterThan(2);
     expect(after.pages[0].regions.find(region => region.role === "example")?.ink).toEqual(example?.ink);
+  });
+
+  it("compares frozen questions against the approved physical face pins before composing", () => {
+    const frozen = { ...snapshot, sheets: snapshot.sheets.map(sheet => ({ ...sheet,
+      ...Object.fromEntries(sides.map(side => [side, { ...sheet[side], setQuestions: approved.items
+        .filter(item => item.sheetId === sheet.id && item.side === side).map(({ rowId, question }) => ({ rowId, question })) }])),
+    })) };
+    const plan = makePlan(frozen);
+    const result = composeWorkbookFaces(frozen, plan);
+    if (!result.ok) throw new Error(result.problems.join("\n"));
+    expect(planBook({ snapshot: result.snapshot, book: bookForComposition(book, result) })).toMatchObject({ ok: true });
+    const pins = plan.topics[0].pairs[0].front.questions;
+    [pins[0], pins[1]] = [pins[1], pins[0]];
+    expect(composeWorkbookFaces(frozen, plan)).toMatchObject({ ok: false, problems: [
+      expect.stringContaining("pins do not match the frozen questions"),
+    ] });
   });
 
   it("refuses a moved face without proof and a valid operand with incorrect entered keys", () => {

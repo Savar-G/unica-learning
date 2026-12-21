@@ -5,6 +5,7 @@ import shapes from "../../docs/workbook-v2-levels/level-3/shape-map.json";
 import topicMap from "../../docs/workbook-v2-levels/level-3/topic-map.json";
 import { sheetCode, type CurriculumLevelData, type LadderKind, type LadderRole, type ShapeGap } from "@/lib/admin-curriculum";
 import type { MissingStep } from "@/lib/reference-level-prep/types";
+import type { LadderLine } from "@/lib/admin-bank";
 
 type ReportStep = Pick<MissingStep, "topic" | "words" | "pages" | "priorLevelReview" | "neededToFill"> & { kind: string };
 const missing: Omit<typeof missingReport, "steps" | "skipped"> & { steps: ReportStep[]; skipped?: ReportStep[] } = missingReport;
@@ -58,3 +59,11 @@ export function curriculumLevel(level: string): CurriculumLevelData | null {
 }
 
 export const DEFAULT_CURRICULUM_LEVEL = "3";
+
+export function ladderLines(level: string): LadderLine[] | null {
+  const data = curriculumLevel(level);
+  if (!data) return null;
+  const cites = new Map(ladders.lines.map((l) => [`${l.topic}/${l.sheet}${l.side === "b" ? "b" : "a"}`, l.cites.map(sheetCode)]));
+  const codes = new Map(data.topics.map((t) => [t.number, t.code]));
+  return data.ladder.map((l) => ({ ...l, code: codes.get(l.topic) ?? "", cites: cites.get(`${l.topic}/${l.sheet}${l.side}`) ?? [] }));
+}

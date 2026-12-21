@@ -21,6 +21,8 @@
   --g1: #ffc93c; --g2: #ff9466; --g3: #8fb4ff; --g4: #a6e8cb;
   --base: #ffd9b8;
   --card: #f5f4f2; --soft: #faf9f7;
+  --warn-text: #b8410f; --leaf-ink: #146b45; --leaf-soft: #e3f5ec; --done: #16a06a;
+  --control-border: #d4d4d8;
 }
 
 [data-look="warm"] :is(.hero-c .stage, .feel, .why > div, .who .face) {

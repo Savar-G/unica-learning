@@ -5,7 +5,7 @@ import { COVER_PAGES, MAX_TOTAL_PAGES } from "@/lib/workbook-v2/assemble/plan-bo
 import { historyItems, type RankedHistoryItem } from "@/lib/workbook-v2/build/book-history";
 import { planBook, wholeBookFindings } from "@/lib/workbook-v2/build/build-book";
 import { validateSnapshot } from "@/lib/workbook-v2/bank/snapshot";
-import { FULL_BOOK_SHEETS, FULL_BOOK_SNAPSHOT, fullBookPlan } from "./full-book";
+import { FULL_BOOK_SHEETS, FULL_BOOK_SNAPSHOT, LEGACY_FULL_BOOK_SNAPSHOT, fullBookPlan } from "./full-book";
 import { bookInput, requestProblem } from "./input";
 import { CHILD, PARENT, deps, fullRequest, memory, request } from "./publish.fixtures";
 import { publishV2Book } from "./job";
@@ -13,14 +13,14 @@ import { readSavedInput } from "./replay";
 
 const tokens = (count: number) => Array.from({ length: 2 * count }, (_, i) => `token${String(i).padStart(19, "0")}`);
 const planned = (region = "CA", sheets = fullBookPlan()) => {
-  const plan = planBook({ snapshot: structuredClone(CONFORMANCE_SNAPSHOT), book: bookInput(request({ sheets, region }), "book-1", tokens(sheets.length)) });
+  const plan = planBook({ snapshot: structuredClone(CONFORMANCE_SNAPSHOT), book: bookInput(request({ snapshot: CONFORMANCE_SNAPSHOT, sheets, region }), "book-1", tokens(sheets.length)) }, undefined, undefined, { legacyContent: true });
   if (!plan.ok) throw new Error(plan.problems.join("\n"));
   return plan;
 };
 
 describe("the full-size invented book", () => {
   it("preserves the publish input for requests allocated before fraction marking", () => {
-    expect(sha256(canonicalJson(FULL_BOOK_SNAPSHOT))).toBe("73b8d94cfb6c9d2c4ed20b6039ebf872ce1c5d31d1aad5708f640a2be2af1a90");
+    expect(sha256(canonicalJson(LEGACY_FULL_BOOK_SNAPSHOT))).toBe("73b8d94cfb6c9d2c4ed20b6039ebf872ce1c5d31d1aad5708f640a2be2af1a90");
   });
 
   it("has a snapshot that the engine accepts", () => {
@@ -124,17 +124,20 @@ it("publishes a third full book from a compact saved history after two 1,306-ite
     }
   }
   expect(expected.size).toBeGreaterThan(0);
-  expect(expected.size).toBeLessThan(2 * 1306);
+  expect(expected.size).toBe(2 * 1306);
   expect(saved.book.history?.exposures).toEqual([...expected.values()]);
 }, 30_000);
 
 it("retains the uniquely oldest eligible fact after 201 prior books", async () => {
   const { store, files } = memory();
   const makeSnapshot = (max: number) => {
-    const addition = { id: "target-fact", shape: "fact.add", items: 1, limits: { tables: [0], second: { min: 1, max }, result: { min: 0, max: 20 }, order: "mixed" } };
+    const addition = { id: "target-fact", shape: "fact.add", items: 1, limits: { tables: [3], second: { min: 1, max }, result: { min: 0, max: 20 }, order: "mixed" } };
+    const otherAddition = { id: "other-facts", shape: "fact.add", items: 13,
+      limits: { tables: [8, 9, 10, 11], second: { min: 2, max: 8 }, result: { min: 0, max: 20 }, order: "mixed" } };
     const copy = structuredClone(FULL_BOOK_SNAPSHOT);
     return { ...copy, sheets: copy.sheets.map((sheet) => sheet.id !== "times-facts" ? sheet : {
-      ...sheet, front: { ...sheet.front, rows: [addition, ...sheet.front.rows.map((row, i) => ({ ...row, items: row.items - Number(i === 0) }))] },
+      ...sheet, front: { ...sheet.front, template: "example-facts-2x7", instruction: "Add.", rows: [addition, otherAddition],
+        authoredExample: { equation: "2 + 4 = 6", explanation: "Add both numbers." } },
     }) };
   };
   const sheets = request().sheets.slice(0, 2);
@@ -143,7 +146,7 @@ it("retains the uniquely oldest eligible fact after 201 prior books", async () =
   const prior = store.tables.books[0];
   const recent = structuredClone(prior);
   const recentFact = recent.payload.itemAnswers.find((item) => item.rowId === "target-fact")!;
-  recentFact.params = { a: 0, b: 2 };
+  recentFact.params = { a: 3, b: 2 };
   for (let i = 1; i <= 200; i++) {
     const next = structuredClone(recent);
     next.payload.workbook.number = i + 3;
@@ -157,12 +160,12 @@ it("retains the uniquely oldest eligible fact after 201 prior books", async () =
   expect(result).toMatchObject({ status: "published" });
   expect(store.tables.books).toHaveLength(202);
   expect(store.tables.books.at(-1)?.payload.workbook.number).toBe(204);
-  expect(store.tables.books.at(-1)!.payload.itemAnswers.find((item) => item.rowId === "target-fact")?.params).toEqual({ a: 0, b: 1 });
+  expect(store.tables.books.at(-1)!.payload.itemAnswers.find((item) => item.rowId === "target-fact")?.params).toEqual({ a: 3, b: 1 });
   const input = await files.get(store.tables.allocations.at(-1)!.inputPath);
   const saved = readSavedInput(JSON.parse(new TextDecoder().decode(input!)));
   if (typeof saved === "string") throw new Error(saved);
-  expect(saved.book.history?.exposures?.filter((exposure) => exposure.shape === "fact.add")).toEqual([
-    { shape: "fact.add", key: '{"a":0,"b":1}', rank: 3 },
-    { shape: "fact.add", key: '{"a":0,"b":2}', rank: 203 },
+  expect(saved.book.history?.exposures?.filter((exposure) => exposure.shape === "fact.add" && /^\{"a":3,"b":[12]\}$/.test(exposure.key))).toEqual([
+    { shape: "fact.add", key: '{"a":3,"b":1}', rank: 3 },
+    { shape: "fact.add", key: '{"a":3,"b":2}', rank: 203 },
   ]);
 }, 15_000);

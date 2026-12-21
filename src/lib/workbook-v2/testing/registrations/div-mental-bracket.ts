@@ -15,7 +15,7 @@ function read(rows: Rows) {
     answer: answerOf(numbers, quotient, left),
     features: { dividend, divisor, remainder: { parts, left } },
     widths: { inner: String(dividend).length, quotient: String(quotient).length },
-    steps: withEnd(numbers, `${divisor} × ${quotient} = ${used}`, `${used} ÷ ${divisor} = ${quotient}`,
+    steps: withEnd(numbers, `${quotient} × ${divisor} = ${used}`, `${used} ÷ ${divisor} = ${quotient}`,
       ...(parts === 2 ? [`${dividend} - ${used} = ${left}`] : [])),
   };
 }
@@ -81,7 +81,7 @@ export const divMentalBracketRegistration: ShapeRegistration = {
   examples: [
     { name: "find the part used and the amount left", rows: q("4)39 R"),
       answer: answerOf({ dividend: 39, divisor: 4, form: "bracket", parts: 2 }, 9, 3),
-      steps: withEnd({ dividend: 39, divisor: 4, form: "bracket", parts: 2 }, "4 × 9 = 36", "36 ÷ 4 = 9", "39 - 36 = 3") },
+      steps: withEnd({ dividend: 39, divisor: 4, form: "bracket", parts: 2 }, "9 × 4 = 36", "36 ÷ 4 = 9", "39 - 36 = 3") },
   ],
   refusedLimits: [{ name: "no exact quotient", raw: { ...WIDE, dividend: r(39, 39), divisor: r(4, 4), remainder: "none" }, problem: "no question meets these limits" }],
   refusedRows: [

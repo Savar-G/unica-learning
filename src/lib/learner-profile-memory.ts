@@ -22,6 +22,9 @@ export function memoryLearnerProfileStore(
       const finished = (tables.assessments ?? []).filter((a) => a.childId === childId && a.status === "completed" && a.completedAt);
       return finished.sort((a, b) => b.completedAt!.localeCompare(a.completedAt!))[0]?.id ?? null;
     },
+    async stored(assessmentId) {
+      return json(rows.find((r) => r.assessmentId === assessmentId)?.profile ?? null);
+    },
     async save({ assessmentId, parentId, childId, profile }) {
       if (!(tables.assessments ?? []).some((a) => a.id === assessmentId)) throw new Error("learner_profiles: no such test");
       const buildId = randomUUID();

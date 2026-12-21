@@ -8,6 +8,7 @@ import { bookEquationRails } from "../layout/book-equation";
 import { bookGuidedColumn } from "../layout/book-guided-fraction";
 import { guidedFinalColumn } from "../layout/guided-fraction";
 import { exampleInk, workedExample, type Worked } from "../layout/example";
+import { withReferenceFactGutter } from "../layout/reference-fact-gutter";
 import { canonicalJson } from "../hash";
 import { carryPlaceOf } from "../layout/carry-place";
 import { qrSquares } from "../layout/qr";
@@ -86,8 +87,7 @@ export function checkLevel(input: LevelInput): BookFinding[] {
       tell("pages-a-day", BOOK_PLACE, "the days do not match this volume of the schedule");
     return found;
   }
-  const last = sheets[sheets.length - 1];
-  const ends = endsLevel(last && { sheetId: last.sheet.id, practice: last.practice === true }, snapshot);
+  const ends = endsLevel(sheets.map(({ sheet, attempt, practice }) => ({ sheetId: sheet.id, attempt, practice: practice === true })), snapshot);
   let start = 0;
   lengths.forEach((length, d) => {
     const first = start;
@@ -198,7 +198,8 @@ function carryProblems(page: PageModel, places: readonly ItemPlace[], worked?: W
 }
 
 export function placeProblems(page: PageModel, template: PageTemplate, onPage: readonly BookItem[], note: SnapshotNote | null = null, method: string | null = null, worked?: Worked | null, authoredExample?: AuthoredExample): { slot: string; message: string }[] {
-  const laid = sidePlaces(template, page.side, onPage.length, note, onPage.map((item) => item.face));
+  const fitted = template.leftAnchored ? withReferenceFactGutter(template, page.side, onPage) : template;
+  const laid = sidePlaces(fitted, page.side, onPage.length, note, onPage.map((item) => item.face));
   if (typeof laid.note === "string") return [{ slot: "note", message: `the note has no room: ${laid.note}` }];
   const { places } = laid;
   const at = (name: string) => `${page.id}/${name}`;
@@ -214,8 +215,8 @@ export function placeProblems(page: PageModel, template: PageTemplate, onPage: r
     if (misfit) return problem(misfit);
     let wanted;
     try {
-      const rail = "guidedFraction" in place ? (place.bookFraction ? bookColumn?.left : finalColumn) : rails.get(place.slot.x);
-      wanted = itemRegions(place, item, at, !template.open, rail).filter((r) => PLACED.has(r.role));
+      const rail = "guidedFraction" in place ? finalColumn : rails.get(place.slot.x);
+      wanted = itemRegions(place, item, at, !template.open, rail, bookColumn).filter((r) => PLACED.has(r.role));
     } catch (error) {
       return problem(`cannot be laid out in its place on the template "${template.id}": ${error instanceof Error ? error.message : String(error)}`);
     }

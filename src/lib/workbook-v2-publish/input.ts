@@ -1,10 +1,11 @@
-import { LEVEL_5_PAGE_LAYOUT, REFERENCE_PAGE_ALIGNMENT, type BookPageLayout } from "../workbook-v2/build/book-input";
+import { contentRulesFor, WORKBOOK_CONTENT_RULES, type WorkbookContentRules } from "../workbook-v2/checks/content-rules";
+import type { BookPageLayout } from "../workbook-v2/build/book-input";
 import type { CompiledComposition } from "./approved-composition";
 import { explicitDayPlanProblem, volumeSchedule } from "../workbook-v2/assemble/physical-schedule";
 import { DEFAULT_ITEMS_PER_BOOK, MOST_PAGES_A_DAY, WORKBOOK_1_PACES } from "@/lib/workbook-v2/assemble/level-config";
 import { plainCopy } from "@/lib/workbook-v2/bank/plain";
 import { isUuid } from "@/lib/workbook-content";
-import { COVER_PAGES, dayLengths, MAX_TOTAL_PAGES, sheetsOfDay, wrongDay } from "@/lib/workbook-v2/assemble/plan-book";
+import { COVER_PAGES, dayLengths, MAX_TOTAL_PAGES, onlyRepeats, sheetsOfDay, wrongDay } from "@/lib/workbook-v2/assemble/plan-book";
 import { formatFinding, itemPlaces } from "@/lib/workbook-v2/checks/findings";
 import { rowMembership } from "@/lib/workbook-v2/checks/membership";
 import { repeatFindings } from "@/lib/workbook-v2/checks/repeat-rule";
@@ -14,6 +15,7 @@ import type { BookHistory } from "@/lib/workbook-v2/build/book-history";
 import { isRecord } from "@/lib/workbook-v2/shapes/shape";
 import { bookLevelName, isLevelName, levelLabel, levelNumber } from "@/lib/workbook-v2-bank/level-names";
 import { approvalForAllocation } from "./allocation-approval";
+import { issuedPageLayout } from "./page-layout";
 import type { AllocationApprovalBinding, AllocationCandidate, AllocationRecord, ApprovalBinding, BookInputJson, PublishRequest } from "./types";
 
 export const MAX_PAGES = MAX_TOTAL_PAGES;
@@ -41,10 +43,11 @@ export function familyPackProblem(snapshot: unknown, region: string | undefined)
   }
 }
 
-export function bookInput(request: PublishRequest, workbookId: string, qrTokens: readonly string[], history?: BookHistory, familyRegion?: string, composition?: CompiledComposition): BookInputJson {
+export function bookInput(request: PublishRequest, workbookId: string, qrTokens: readonly string[], history?: BookHistory, familyRegion?: string, composition?: CompiledComposition, contentRules?: WorkbookContentRules): BookInputJson {
   const region = hasStoryPacks(request.snapshot) ? familyRegion ?? request.region : undefined;
   const book: BookInputJson = {
     bookId: workbookId, childId: request.childId,
+    ...(contentRules && { contentRules }),
     sheets: request.sheets.map((s, i) => {
       const pair = composition?.pairs[i];
       return {
@@ -106,7 +109,7 @@ function endsLevelOf(r: PublishRequest): boolean {
   const topics = isRecord(r.snapshot) && Array.isArray(r.snapshot.topics) ? r.snapshot.topics : [];
   const ids = topics.flatMap((topic: unknown) => (isRecord(topic) && Array.isArray(topic.sheets) ? topic.sheets : []));
   const last = r.sheets[r.sheets.length - 1];
-  return last?.reason === "practice" || (typeof last?.sheetId === "string" && ids[ids.length - 1] === last.sheetId);
+  return last?.reason === "practice" || (r.wholeQueue === true && onlyRepeats(r.sheets)) || (typeof last?.sheetId === "string" && ids[ids.length - 1] === last.sheetId);
 }
 
 export const pagesPerDayOf = (r: PublishRequest): number =>
@@ -139,6 +142,7 @@ export interface AllocationSource {
   paceRequestHash?: string;
   approval?: ApprovalBinding;
   previousApproval?: AllocationApprovalBinding;
+  priorContentRules?: WorkbookContentRules | null;
   priorPageLayout?: BookPageLayout | null;
 }
 
@@ -162,25 +166,35 @@ export function allocationOf(request: PublishRequest, source: AllocationSource):
   if (approval && familyRegion !== undefined && request.region !== familyRegion) {
     return { ok: false, problems: ["the approved plan does not match the family's region"] };
   }
-  const snapshot = request.snapshot as { level?: { name?: string } } | null;
+  const level = (request.snapshot as { level?: { name?: string; contentRules?: unknown } } | null)?.level;
+  const levelName = level?.name;
   const pageLayout = source.priorPageLayout === undefined
-    ? approval ? null : snapshot?.level?.name === "5" ? LEVEL_5_PAGE_LAYOUT : REFERENCE_PAGE_ALIGNMENT
+    ? approval ? null : issuedPageLayout(levelName)
     : source.priorPageLayout;
   const layout = pageLayout ? { pageLayout } : {};
-  const book = { ...bookInput(request, source.workbookId, source.qrTokens, source.history, familyRegion, composition), ...layout };
-  const plan = planBook({ snapshot: request.snapshot, book });
+  const contentRules = source.priorContentRules === undefined
+    ? contentRulesFor(level)
+    : source.priorContentRules ?? undefined;
+  const book = { ...bookInput(request, source.workbookId, source.qrTokens, source.history, familyRegion, composition, contentRules), ...layout };
+  const grants = approval?.repeatApproval?.occurrences;
+  if (grants && !composition) return { ok: false, problems: ["an earlier-sheet repeat grant needs the exact approved composition"] };
+  const plan = planBook({ snapshot: request.snapshot, book }, undefined, undefined, {
+    ...(source.priorContentRules === null && { legacyContent: true as const }),
+    ...(source.priorContentRules !== undefined && { preserveAnswerDenominators: true as const }),
+    approvedEarlierSheetRepeats: grants,
+  });
   if (!plan.ok) return { ok: false, problems: plan.problems };
-  const levelName = (request.snapshot as { level: { name: string } }).level.name;
-  const levels = levelsOf(levelName);
-  if (!levels) return { ok: false, problems: ["the level of the snapshot is not a level from 1 to 30, Calc 1 or Calc 2"] };
+  const levels = levelName && levelsOf(levelName);
+  if (!levelName || !levels) return { ok: false, problems: ["the level of the snapshot is not a level from 1 to 30, Calc 1 or Calc 2"] };
   const pagesPerDay = pagesPerDayOf(request);
   const maxItems = itemsPerBookFor(levelName), itemCount = plan.items.length;
   if (itemCount > maxItems) return { ok: false, problems: [`${levelLabel(levelName)} allows ${maxItems} items per book. This book has ${itemCount}.`] };
   const whole = wholeBookFindings(plan, pagesPerDay, request.volume);
   if (whole.length > 0) return { ok: false, problems: [...new Set(whole.map(formatFinding))] };
-  if (approval?.repeatApproval) {
+  if (grants) {
     const repeats = repeatFindings({
-      ...plan.source, items: plan.items, earlierSheetRepeats: approval.repeatApproval.occurrences,
+      ...plan.source, items: plan.items, earlierSheetRepeats: grants,
+      ...(contentRules === WORKBOOK_CONTENT_RULES && { strictEarlierSheetRepeats: true as const }),
     }, itemPlaces(plan.pages, plan.items), rowMembership());
     if (repeats.length > 0) return { ok: false, problems: [...new Set(repeats.map(formatFinding))] };
   }
@@ -189,7 +203,7 @@ export function allocationOf(request: PublishRequest, source: AllocationSource):
     ...(approval && { approval }),
   };
   const input = new TextEncoder().encode(canonicalJson(saved));
-  const pinnedBook = { ...bookInput(request, source.workbookId, source.qrTokens, undefined, familyRegion), ...layout };
+  const pinnedBook = { ...bookInput(request, source.workbookId, source.qrTokens, undefined, familyRegion, undefined, contentRules), ...layout };
   const reservedApproval = approvalForAllocation(approval, source.previousApproval);
   const allocation: AllocationRecord = {
     format: 1, snapshotId: plan.snapshot.id, snapshotHash: plan.snapshot.hash, levels, ...(levels.length === 0 && { levelName }), pagesPerDay, ...(request.volume && { volume: request.volume }), maxItems, itemCount,

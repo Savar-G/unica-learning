@@ -416,5 +416,5 @@ it("estimates a floor start through the whole gap to the goal, within the pace r
   expect(goalMonthsOf(path, start)).toBe(5);
   const missingGrade = new Map([["3", topicsOf("3")], ["5", topicsOf("5")]]);
   expect(goalMonthsOf(reportPath({ ...family, topicsByLevel: missingGrade }), start)).toBeNull();
-  expect(goalMonthsOf(reportPath({ ...family, schoolGrade: 6, topicsByLevel: complete }), start)).toBeNull();
+  expect(goalMonthsOf(reportPath({ ...family, schoolGrade: 6, topicsByLevel: complete }), start)).toBe(6);
 });
