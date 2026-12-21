@@ -5,7 +5,7 @@ import type { WorkbookScanProgress } from "@/lib/workbook-scan-progress";
 export const ACTIVITY_EVENTS = ["page_visit", "scanner_opened", "maya_chat_attempt", "maya_voice_attempt"] as const;
 export const CUSTOMER_ACTIVITY_KINDS = [...ACTIVITY_EVENTS, "contact_note", "plan_confirmation"] as const;
 export const ACTIVITY_PAGES = ["home", "workbooks", "progress", "billing", "assessment", "report", "scanner", "desk", "feedback", "goals"] as const;
-export const ACTIVITY_CONSENT_COOKIE = "unica_activity_consent";
+export { ACTIVITY_CONSENT_COOKIE } from "@/lib/consent";
 export type ActivityEvent = typeof ACTIVITY_EVENTS[number];
 export type ActivityPage = typeof ACTIVITY_PAGES[number];
 export interface ActivityInput { event: ActivityEvent; page: ActivityPage; request: string; child: string | null; book: string | null }

@@ -3,7 +3,7 @@ import Link from "next/link";
 import { SUPPORT_EMAIL, SUPPORT_HREF } from "@/lib/contact";
 import { formatInZone, type FamilyZone } from "@/lib/family-time";
 import type { ParentPlan } from "@/lib/parent-plan";
-import { ACCOUNT_PATH } from "@/lib/parent-shell";
+import { PLAN_PATH } from "@/lib/parent-shell";
 import { cad } from "@/lib/site";
 
 const Email = () => <a href={SUPPORT_HREF}>{SUPPORT_EMAIL}</a>;
@@ -17,7 +17,7 @@ export function PlanText({ plan, zone, cardUpdate, reasonInNote = false }: { pla
     case "free_month": return <p>Free first month. On {planDay(plan.firstCharge, zone)}, we charge up to {money(plan.monthly)}. Your regular price is {money(plan.monthly)} a month until you cancel. An eligible referral benefit gives 50% off one paid month.</p>;
     case "paying": return <p>{money(plan.monthly)} a month.{plan.firstCharge ? ` ${w.firstCharge(planDay(plan.firstCharge, zone) ?? "")}` : ""}{plan.nextCharge ? ` Next charge: ${planDay(plan.nextCharge, zone)}.` : ""}</p>;
     case "paused": return <p>Paused.{plan.resumesOn ? ` We will try to resume your plan and charge up to ${money(plan.monthly)} on ${planDay(plan.resumesOn, zone)}. An eligible referral benefit gives 50% off one paid month.` : " No resume date is confirmed."}</p>;
-    case "payment_failed": return <p>{reasonInNote ? "" : "Your last payment did not go through. "}{cardUpdate === "here" ? "Please update your card." : cardUpdate === "link" ? <>Please <Link href={ACCOUNT_PATH}>update your card</Link>.</> : <>To update your card, email <Email />.</>}</p>;
+    case "payment_failed": return <p>{reasonInNote ? "" : "Your last payment did not go through. "}{cardUpdate === "here" ? "Please update your card." : cardUpdate === "link" ? <>Please <Link href={PLAN_PATH}>update your card</Link>.</> : <>To update your card, email <Email />.</>}</p>;
     case "ending": return <p>Cancelled. {plan.endsOn ? `The plan ends on ${planDay(plan.endsOn, zone)}. ` : ""}We will not charge your card{plan.free ? "" : " again"}.</p>;
     case "ended": return <p>This plan has ended. We will not charge your card.</p>;
     case "unknown": return cardUpdate === "here" ? <p>We cannot load this plan now.</p> : <p>We cannot show this plan right now. To cancel, email <Email />.</p>;

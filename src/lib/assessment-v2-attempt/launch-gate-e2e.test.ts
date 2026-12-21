@@ -55,6 +55,7 @@ vi.mock("@/lib/assessment-v2-report/preview-server", () => ({
 }));
 vi.mock("@/lib/report-events-server", () => ({ reportEventKey: async () => null, recordReportEvent: async () => undefined }));
 vi.mock("@/lib/family-plan-offer-server", () => ({ loadFamilyPlanOffer: async () => null }));
+vi.mock("@/lib/parent-dashboard-server", () => ({ parentDashboard: async () => null }));
 vi.mock("@/lib/track", () => ({ track: (event: string, props: Record<string, unknown> = {}) => void page.tracked.push([event, props]) }));
 
 const { fakeAttemptsDb, importAndFreeze, levelDraft, levelIdOf } = await import("./attempt.fixtures");

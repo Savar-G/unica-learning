@@ -1,6 +1,7 @@
 export type ConsentChoice = "granted" | "denied";
 export type ConsentState = ConsentChoice | "unset";
 
+export const ACTIVITY_CONSENT_COOKIE = "unica_activity_consent";
 export const CONSENT_KEY = "unica.consent.v1";
 export const CONSENT_CHANGE_EVENT = "unica:consent";
 export const CONSENT_OPEN_EVENT = "unica:consent-open";
@@ -37,10 +38,14 @@ export function isConsentPersisted(): boolean {
   return fallback.persisted;
 }
 
+export function syncActivityCookie(choice: ConsentChoice): void {
+  document.cookie = `${ACTIVITY_CONSENT_COOKIE}=${choice}; Path=/; SameSite=Strict${window.location.protocol === "https:" ? "; Secure" : ""}`;
+}
+
 export function setConsent(choice: ConsentChoice): void {
   if (typeof window === "undefined") return;
   fallback.memory = choice;
-  try { document.cookie = `unica_activity_consent=${choice}; Path=/; SameSite=Strict${window.location.protocol === "https:" ? "; Secure" : ""}`; } catch { }
+  try { syncActivityCookie(choice); } catch { }
   try {
     window.localStorage.setItem(CONSENT_KEY, JSON.stringify({ v: 1, analytics: choice, at: Date.now() }));
     fallback.persisted = true;

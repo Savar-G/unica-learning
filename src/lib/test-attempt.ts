@@ -783,7 +783,7 @@ export async function answerFact(
 
 export type HelpInput = HelpAnswer | null | "invalid";
 
-export type FinishOutcome = { ok: true; id: string; finished: "now" | "already" } | Refusal;
+export type FinishOutcome = { ok: true; id: string; finished: "now" } | { ok: true; id: string; finished: "already"; completedAt: number | null } | Refusal;
 
 export async function finishTest(store: AttemptStore, parent: string, id: string, help: HelpInput, now: number): Promise<FinishOutcome> {
   for (let round = 0; round < ROUNDS; round++) {
@@ -797,7 +797,7 @@ async function finishOnce(store: AttemptStore, parent: string, id: string, help:
   const open = await openTest(store, parent, id, now);
   if (!open.ok) return open;
   const { attempt, session } = open;
-  if (attempt.status === "completed") return { ok: true, id: attempt.id, finished: "already" };
+  if (attempt.status === "completed") return { ok: true, id: attempt.id, finished: "already", completedAt: attempt.completedAt };
   if (!nextStatus(ATTEMPT_MOVES, attempt.status, "finish") || testStep(session).status !== "complete" || (session.adaptive && !session.adaptive.sufficientEvidence)) return { ok: false, error: "incomplete" };
   if (help === "invalid") return { ok: false, error: "invalid" };
   const facts = await readSection(store, id);

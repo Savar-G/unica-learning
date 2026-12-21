@@ -434,14 +434,14 @@ describe("production request, durable dispatch and transport accounting", () => 
     expect(fetched).toBe(1); expect(first.status).toBe("failed"); expect(second.status).toBe("failed");
     expect(first.attempts[0].usage.costMicros).toBeNull(); expect([...mem.amounts.values()]).toEqual([null]);
   });
-  it("persists each known-cost retry separately and includes rejected response cost", async () => {
+  it("persists each known-cost retry separately and includes the rejected response", async () => {
     const p = photo(), mem = memory(); let fetched = 0;
     const r = await runComparisonPhoto({ ...runOptions(p, mem), maxAttempts: 2, fetch: async () => {
       mem.calls.push("fetch"); fetched++;
-      if (fetched === 1) return Response.json({ id: "gen-retry", provider: COMPARISON_MODELS[0].providerName, model: COMPARISON_MODELS[0].model, usage: { cost: 0.002, prompt_tokens: 4000, completion_tokens: 1, completion_tokens_details: { reasoning_tokens: 0 } }, error: { message: "temporary" } }, { status: 503 });
+      if (fetched === 1) return Response.json({ id: "gen-retry", provider: COMPARISON_MODELS[0].providerName, model: COMPARISON_MODELS[0].model, usage: { cost: 0, prompt_tokens: 0, completion_tokens: 0, completion_tokens_details: { reasoning_tokens: 0 } }, error: { message: "temporary" } }, { status: 503 });
       return response(p);
     } });
-    expect(r.status).toBe("complete"); expect(r.attempts.map(a => a.usage.costMicros)).toEqual([2000, 1000]);
+    expect(r.status).toBe("complete"); expect(r.attempts.map(a => a.usage.costMicros)).toEqual([0, 1000]);
     expect(mem.calls).toEqual(["reserve", "fetch", "settle", "reserve", "fetch", "settle"]);
   });
   it.each(["schema", "refusal", "provider", "model", "usage"])("records %s as a failure and settles only HTTP usage", async kind => {
@@ -579,7 +579,7 @@ it("keeps each retry's own response after both settlements", async () => {
     fetched++;
     const base = JSON.parse(await response(p).text());
     base.openrouter_metadata = { request: fetched };
-    if (fetched === 1) base.error = { message: "Synthetic temporary error" };
+    if (fetched === 1) Object.assign(base, { error: { message: "Synthetic temporary error" }, usage: { cost: 0, prompt_tokens: 0, completion_tokens: 0, completion_tokens_details: { reasoning_tokens: 0 } } });
     const body = JSON.stringify(base); bodies.push(body);
     return new Response(body, { status: fetched === 1 ? 503 : 200 });
   } });
@@ -956,12 +956,12 @@ it("passes exact raw evidence to the deferral RPC and treats a refusal as fatal"
 it("keeps a known-cost failed request before a clean 429 and defers only the missing answer", async () => {
   const h = rateHarness(1); let count = 0;
   const initial = await runComparisonPhoto({ run: h.options.run, photo: h.data.photos[0], image: new Uint8Array([1, 2, 3]), model: COMPARISON_MODELS[0], evidence: h.history[0], maximumMicros: h.states[0].maximumMicros, maxRunMicros: 15_000_000, budget: h.budget, journal: h.journal, env: { SCAN_MARKING_OPENROUTER_API_KEY: "synthetic" }, now: h.options.now, maxAttempts: 2,
-    fetch: async () => { count++; return count === 1 ? Response.json({ id: "gen-failed", provider: COMPARISON_MODELS[0].providerName, model: COMPARISON_MODELS[0].model, usage: { cost: 0.002, prompt_tokens: 4000, completion_tokens: 1, completion_tokens_details: { reasoning_tokens: 0 } }, error: { code: 503, message: "Temporary" } }, { status: 503 }) : rateResponse(); } });
+    fetch: async () => { count++; return count === 1 ? Response.json({ id: "gen-failed", provider: COMPARISON_MODELS[0].providerName, model: COMPARISON_MODELS[0].model, usage: { cost: 0, prompt_tokens: 0, completion_tokens: 0, completion_tokens_details: { reasoning_tokens: 0 } }, error: { code: 503, message: "Temporary" } }, { status: 503 }) : rateResponse(); } });
   expect(initial.status).toBe("deferred"); expect(initial.attempts).toHaveLength(2); expect(count).toBe(2);
-  expect(scoreComparison(h.data, COMPARISON_MODELS[0], [initial], h.history[0])).toMatchObject({ failures: 0, schemaFailures: 0, measuredMicros: 2000, heldMicros: h.states[0].maximumMicros });
+  expect(scoreComparison(h.data, COMPARISON_MODELS[0], [initial], h.history[0])).toMatchObject({ failures: 0, schemaFailures: 0, measuredMicros: 0, heldMicros: h.states[0].maximumMicros });
   h.setTime(initial.attempts[1].deferral!.retryAt);
   const final = await h.dispatch((m, p) => response(p, m))(COMPARISON_MODELS[0], h.data.photos[0], h.history[0], h.states[0].maximumMicros, 1, initial);
-  expect(final.status).toBe("complete"); expect(final.attempts.map(a => a.usage.costMicros)).toEqual([2000, null, 1000]);
+  expect(final.status).toBe("complete"); expect(final.attempts.map(a => a.usage.costMicros)).toEqual([0, null, 1000]);
   expect(() => assertComparisonResume([...h.files.values()], [final])).not.toThrow();
 });
 

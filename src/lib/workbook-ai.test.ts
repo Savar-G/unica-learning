@@ -177,14 +177,14 @@ describe("R404 provider persistence and request counts", () => {
     const live = workbookAi({ WORKBOOK_OPENROUTER_API_KEY: "key" }, { subscription: false, onCall: (_kind, r) => rows.push(r), fetch: async () => {
       requests++;
       return new Response(JSON.stringify(requests === 1
-        ? { error: { message: "overloaded" }, usage: { cost: 0.02 } }
+        ? { error: { message: "overloaded" }, usage: { cost: 0 } }
         : { choices: [{ finish_reason: "stop", message: { content: "{}" } }], usage: { cost: 0.03 } }), { status: requests === 1 ? 500 : 200 });
     } });
     await live.ai!.json(page, signal());
     expect(requests).toBe(2);
     expect(rows).toHaveLength(1);
-    expect(rows[0]).toMatchObject({ requests: 2, usd: 0.05 });
-    expect(summarizeAiCalls(rows)).toMatchObject({ api: { calls: 1, usd: 0.05 }, retries: 1 });
+    expect(rows[0]).toMatchObject({ requests: 2, usd: 0.03 });
+    expect(summarizeAiCalls(rows)).toMatchObject({ api: { calls: 1, usd: 0.03 }, retries: 1 });
   });
 });
 

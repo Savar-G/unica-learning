@@ -1,3 +1,4 @@
+import { memoryAvailable } from "@/lib/maya-memory-settings";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
@@ -79,6 +80,7 @@ export default async function ChildPage({ params }: PageProps<"/admin/children/[
     lead={<>{gradeAndPlace(c.grade, c.province)}. Family: <Link href={adminParentPath(c.parent_id)}>{family.parent.name}</Link>.</>}
     actions={<>
       <Link className="btn ghost adm-btn" href={adminParentPath(c.parent_id)} prefetch={false}>Open the family</Link>
+      {memoryAvailable(process.env.MAYA_MEMORY) && c.grade >= 3 && <Link className="btn ghost adm-btn" href={`/admin/children/${c.id}/teaching`} prefetch={false}>Maya’s teaching</Link>}
       <Link className="btn ghost adm-btn" href={adminChildProfilePath(c.id)} prefetch={false}>Open the profile</Link>
     </>}>
     <PlacedLowerNote lower={lower} />

@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { EXAMPLE_WORKING_STORIES } from "@/lib/workbook-v2/contract";
 import { fakeRenderer, type FakeRenderer } from "@/lib/workbook-v2/testing/fake-renderer";
 import { importDraft } from "@/lib/workbook-v2-bank/import-draft";
 import { memoryBankStore, type MemoryBankStore } from "@/lib/workbook-v2-bank/memory-store";
@@ -11,8 +12,13 @@ import { memoryRenderCache } from "./render-cache";
 export const SYNTH_LEVEL = "synth-sheet-review";
 export const SYNTH_SHEETS = { columns: "synth-review-columns", bars: "synth-review-bars", stories: "synth-review-stories" } as const;
 
-export const syntheticTopic = (): Record<string, unknown> =>
-  JSON.parse(readFileSync(join(process.cwd(), "src/lib/workbook-v2-review/fixtures/synthetic-review-topic.json"), "utf8"));
+export function syntheticTopic(): Record<string, unknown> {
+  const draft = JSON.parse(readFileSync(join(process.cwd(), "src/lib/workbook-v2-review/fixtures/synthetic-review-topic.json"), "utf8"));
+  const story = draft.sheets.find((sheet: { id: string }) => sheet.id === SYNTH_SHEETS.stories);
+  Object.assign(story.front, { template: EXAMPLE_WORKING_STORIES,
+    authoredExample: { equation: "28 × 1/2 = 14", explanation: "Multiply the whole amount by the fraction." } });
+  return draft;
+}
 
 export type ReviewWorld = SheetReviewDeps & {
   bank: MemoryBankStore;

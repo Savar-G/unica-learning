@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { familyPlanWords } from "@/lib/family-plan-words";
 import { START_PLAN_TODAY } from "@/lib/first-pages-words";
-import { NEXT_STEP_ANCHOR } from "@/lib/report-view";
+import { NEXT_STEP_ANCHOR } from "@/lib/report-anchors";
 
 export interface FirstPagesView {
   pages: { number: number; kind: "cover" | "lesson" | "practice"; url: string; width: number; height: number }[];

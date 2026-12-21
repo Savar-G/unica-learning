@@ -1,12 +1,12 @@
 import { expressionFace, gcd, lcm } from "./fraction";
 import { expressionOf } from "./fraction-read";
-import { readLimitFields, readLimitsThat, wholeNumber, within, type Range, type Shape } from "./shape";
+import { readLimitFields, readLimitsThat, readRange, wholeNumber, within, type Range, type Shape } from "./shape";
 import { smallSpace } from "./small-space";
 
 const FORMS = ["any", "nested", "shared-factor"] as const;
 type Form = (typeof FORMS)[number];
 interface Question { a: number; b: number }
-interface Limits { numbers: Range; form: Form }
+interface Limits { numbers: Range; form: Form; multiple?: Range; pairs?: [number, number][] }
 
 const bounds = { numbers: { min: 2, max: 20 } };
 const answer = ({ a, b }: Question) => wholeNumber(lcm(a, b));
@@ -17,12 +17,13 @@ function allows({ a, b }: Question, form: Form) {
   return form === "any" || gcd(a, b) > 1;
 }
 
-function list({ numbers, form }: Limits): Question[] {
+function list({ numbers, form, multiple, pairs }: Limits): Question[] {
   const questions: Question[] = [];
+  const allowed = pairs && new Set(pairs.map(pair => pair.join(",")));
   for (let a = numbers.min; a < numbers.max; a++) {
     for (let b = a + 1; b <= numbers.max; b++) {
       const question = { a, b };
-      if (allows(question, form)) questions.push(question);
+      if (allows(question, form) && (!multiple || within(lcm(a, b), multiple)) && (!allowed || allowed.has(`${a},${b}`))) questions.push(question);
     }
   }
   return questions;
@@ -43,7 +44,23 @@ export const lcmPair: Shape<Limits, Question> = {
   id: "lcm.pair",
   version: 1,
   answerKind: "whole-number",
-  readLimits: raw => readLimitsThat<Limits>(readLimitFields(raw, bounds, { form: FORMS }), limits => list(limits).length),
+  readLimits: raw => readLimitsThat<Limits>(readLimitFields(raw, bounds, { form: FORMS }, {}, {
+    pairs(fields, name) {
+      if (!Object.hasOwn(fields, name)) return { value: undefined };
+      const raw = fields[name];
+      const valid = (pair: unknown): pair is [number, number] => Array.isArray(pair) && pair.length === 2
+        && pair.every(n => Number.isInteger(n) && within(n, bounds.numbers)) && pair[0] < pair[1];
+      if (!Array.isArray(raw) || !raw.length || !raw.every(valid) || new Set(raw.map(pair => pair.join(","))).size !== raw.length) {
+        return { problem: "pairs must be distinct ascending pairs of inputs from 2 to 20" };
+      }
+      return { value: raw.map(pair => [...pair]) };
+    },
+    multiple(fields, name) {
+      if (!Object.hasOwn(fields, name)) return { value: undefined };
+      const range = readRange(fields, name, { min: 2, max: 380 });
+      return typeof range === "string" ? { problem: range } : { value: range };
+    },
+  }), limits => list(limits).length),
   ...smallSpace({
     list,
     item: question => ({ question, answer: answer(question) }),

@@ -12,6 +12,8 @@ const f = vi.hoisted(() => ({ dashboard: null as unknown, plans: [] as unknown[]
 vi.mock("@/lib/parent-dashboard-server", () => ({ parentDashboard: async () => f.dashboard }));
 vi.mock("@/lib/plan-controls-server", () => ({ familyPendingControls: async () => f.pending }));
 vi.mock("@/lib/parent-plan-server", () => ({ familyPlans: async () => f.plans }));
+vi.mock("@/components/account-billing-section", () => ({ familyBilling: async () => ({ state: "unavailable" }), BillingSection: () => null, BillingCardUpdate: () => null, BillingOnlyPlans: () => null }));
+vi.mock("@/components/referral-card", () => ({ ReferralCard: () => null }));
 vi.mock("@/lib/supabase-auth", () => ({
   parentId: async () => "p1",
   adminClient: () => null,
@@ -32,7 +34,7 @@ it("confirms the period end while the plan text shows the later charge", async (
   const container=document.createElement("div"),root=createRoot(container);
   document.body.append(container);
   try {
-    const page=await PlanPage();await act(async()=>root.render(page));
+    const page=await PlanPage({searchParams:Promise.resolve({}),params:Promise.resolve({})});await act(async()=>root.render(page));
     const cancel=[...container.querySelectorAll("button")].find(b=>b.textContent==="Cancel plan")!;
     await act(async()=>cancel.click());
     expect(container.textContent).toContain("The plan ends on January 1, 2027");

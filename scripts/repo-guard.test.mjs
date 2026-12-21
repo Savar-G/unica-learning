@@ -468,6 +468,9 @@ test("policy-guard catches banned schema, competitor leaks, banned copy, desk tu
     "src/components/desk-header.tsx": 'import Link from "next/link";\nexport const H = () => <Link href="/tutor/forgot-pin">Ask your tutor</Link>;\n',
     "src/components/desk-clean.tsx": 'import Link from "next/link";\nexport const C = () => <Link href="/tutor/forgot-pin">Forgot PIN</Link>;\n',
     "scripts/bad-e2e.ts": 'import { chromium } from "playwright";\nexport const b = chromium;\n',
+    "scripts/perf/design-lock.spec.ts": 'import { test } from "@playwright/test";\nexport const t = test;\n',
+    "scripts/perf/visitor.spec.ts": 'import { chromium } from "playwright";\nexport const b = chromium;\n',
+    "scripts/perf/other.spec.ts": 'import { test } from "@playwright/test";\nexport const t = test;\n',
     "src/lib/print-engine-chromium.ts": 'import puppeteer from "puppeteer-core";\nexport const p = puppeteer;\n',
     "scripts/parent-journey/journey.mjs": 'import puppeteer from "puppeteer-core";\nexport const j = puppeteer;\n',
     "scripts/parent-journey/other.mjs": 'import puppeteer from "puppeteer-core";\nexport const o = puppeteer;\n',
@@ -482,6 +485,9 @@ test("policy-guard catches banned schema, competitor leaks, banned copy, desk tu
     assert.ok(pairs.includes("no-banned-copy-phrases:src/components/desk-header.tsx"));
     assert.ok(!pairs.includes("no-banned-copy-phrases:src/components/desk-clean.tsx"));
     assert.ok(pairs.includes("no-browser-automation-import:scripts/bad-e2e.ts"));
+    assert.ok(!pairs.includes("no-browser-automation-import:scripts/perf/design-lock.spec.ts"));
+    assert.ok(pairs.includes("no-browser-automation-import:scripts/perf/visitor.spec.ts"));
+    assert.ok(pairs.includes("no-browser-automation-import:scripts/perf/other.spec.ts"));
     assert.ok(!pairs.includes("no-browser-automation-import:src/lib/print-engine-chromium.ts"));
     assert.ok(!pairs.includes("no-browser-automation-import:scripts/parent-journey/journey.mjs"));
     assert.ok(pairs.includes("no-browser-automation-import:scripts/parent-journey/other.mjs"));

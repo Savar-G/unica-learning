@@ -517,7 +517,7 @@ function withoutNegated(text: string): { text: string; taken: boolean } {
   return { text: [...lines.values()].map((x) => x.join(" ; ")).join("\n"), taken };
 }
 
-const DOUBT = /\b(?:maybe|perhaps|probably|possibly|guess|guessing|unsure|or something|or so|ish|dunno|idk|kinda|sorta)\b|\?/i;
+const DOUBT = /\b(?:maybe|perhaps|probably|possibly|guess|guessing|unsure|or something|or so|ish|dunno|idk|kinda|sorta)\b|\?|(?:^|[.!;,])\s*is\s+it\s+/i;
 
 const turnLines = (text: string) => text.split("\n").filter((line) => line.trim() !== "");
 

@@ -136,7 +136,7 @@ export async function readApprovedBook(source: ApprovedBookSource, keys: Approve
       }
       binding.repeatApproval = repeatApproval;
     }
-    const compiled = compileApprovedComposition(request, contentHash, exact.faces, frozen.ownerApprovals ?? []);
+    const compiled = compileApprovedComposition(request, contentHash, exact.faces, frozen.ownerApprovals ?? [], expected?.composition?.snapshotHash);
     if (!compiled.ok) return compiled;
     binding.composition = compiled.composition;
     if (expected && !sameApproval(binding, expected)) return { ok: false, problem: APPROVAL_MISMATCH };

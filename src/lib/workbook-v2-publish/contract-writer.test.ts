@@ -26,6 +26,7 @@ import { skipTypstTests, testAssets } from "@/lib/workbook-v2/testing/typst";
 import { DRAWING_REGION, LINE_GRAPH_TEMPLATE } from "@/lib/workbook-v2/line-graph";
 import { waitsForTeam } from "@/lib/scan-observation";
 import { IMAGE, SCALE, answerValueOf, boxOf, payloadProblem, pngSize, writeBook } from "./contract-writer";
+import { CONFORMANCE_SNAPSHOT } from "./conformance-book.fixtures";
 import { allocationOf } from "./input";
 import { promptOf } from "./package-copy";
 import { markPublishedPage } from "./scan.fixtures";
@@ -40,15 +41,62 @@ const tokens = Array.from({ length: 8 }, (_, i) => `contract${String(i).padStart
 let built: BuiltBook;
 let allocation: Allocation;
 beforeAll(async () => {
-  const planned = allocationOf(request(), { workbookId: WORKBOOK, qrTokens: tokens, allocatedAt: "2026-11-27T02:35:00.000Z", parentId: PARENT });
+  const planned = allocationOf(request({ snapshot: CONFORMANCE_SNAPSHOT }), { workbookId: WORKBOOK, qrTokens: tokens,
+    allocatedAt: "2026-11-27T02:35:00.000Z", parentId: PARENT });
   if (!planned.ok) throw new Error(planned.problems.join("\n"));
   allocation = { ...planned.candidate, parentId: PARENT, workbookNumber: 3 };
-  const result = await buildBook({ snapshot: request().snapshot, book: allocation.allocation.book }, fakeRenderer(), wholeBook(allocation.allocation.pagesPerDay));
+  const result = await buildBook({ snapshot: CONFORMANCE_SNAPSHOT, book: allocation.allocation.book }, fakeRenderer(),
+    wholeBook(allocation.allocation.pagesPerDay));
   if (result.status !== "built") throw new Error(result.problems.join("\n"));
   built = result;
 });
 
 describe("the contract writer", () => {
+  it("stores both linked answers and marks either error against one question", async () => {
+    const front = { instruction: "Fill in the boxes.", template: "blanks-1x10", rowOrder: "authored", rows: [{
+      id: "pairs", shape: "missing.factor", items: 9,
+      limits: { form: "linked", blank: "first", tables: [5], missing: { min: 1, max: 10 }, result: { min: 5, max: 50 } },
+    }, {
+      id: "single", shape: "missing.factor", items: 1,
+      limits: { blank: "first", tables: [10], missing: { min: 10, max: 10 }, result: { min: 100, max: 100 } },
+    }] };
+    const sheets = CONFORMANCE_SNAPSHOT.sheets.map(sheet => sheet.id === "times-facts" ? { ...sheet, front } : sheet);
+    const input = request({ snapshot: { ...CONFORMANCE_SNAPSHOT, sheets } });
+    const planned = allocationOf(input, {
+      workbookId: WORKBOOK, qrTokens: tokens.map(t => t.replace("contract", "linkpair")), allocatedAt: "2026-11-27T02:35:00.000Z", parentId: PARENT,
+    });
+    if (!planned.ok) throw Error(planned.problems.join("\n"));
+    const reserved = { ...planned.candidate, parentId: PARENT, workbookNumber: 3 };
+    const result = await buildBook({ snapshot: input.snapshot, book: reserved.allocation.book }, fakeRenderer(), wholeBook(reserved.allocation.pagesPerDay));
+    if (result.status !== "built") throw Error(result.problems.join("\n"));
+    const { payload } = writeBook(result, reserved);
+    expect(payloadProblem(payload, PARENT)).toBeNull();
+    const keys = payload.itemAnswers.filter(a => a.pageNumber === 1);
+    expect(keys).toHaveLength(10);
+    const pairs = keys.filter(key => key.rowId === "pairs");
+    expect(pairs).toHaveLength(9);
+    for (const key of pairs) {
+      const { result: product } = key.params as { result: number };
+      expect(key.parts.map(p => [p.name, p.value])).toEqual([["blank-1", String(product / 5)], ["blank-2", String(product / 5)]]);
+    }
+    const calibration: Calibration = {
+      version: CALIBRATION_VERSION, revision: payload.workbook.printedRevision, photo: IMAGE,
+      marks: payload.pages[0].printContract.marks.points, transform: [1, 0, 0, 0, 1, 0, 0, 0, 1], quarterTurns: 0, pageFit: 1,
+    };
+    const handwriting = new Map([[`${pairs[0].itemId}/blank-1`, "99"], [`${pairs[1].itemId}/blank-2`, "99"]]);
+    drawnPages.push(result.pages[0].model);
+    try {
+      const scan = await markPublishedPage(payload, 1, await pagePng(blankPage(IMAGE.width, IMAGE.height)),
+        { calibration, parts: ["straight"], sheetCheck: 1 }, { handwriting });
+      expect(scan.status).toBe("finished");
+      expect(scan.rows.filter(r => r.observation.result === "right")).toHaveLength(8);
+      const wrong = scan.rows.filter(r => r.observation.result === "wrong");
+      expect(wrong.map(r => r.observation.regions.map(region => region.result))).toEqual([["wrong", "right"], ["right", "wrong"]]);
+    } finally {
+      drawnPages.pop();
+    }
+  });
+
   it("copies a prose comparison with a unitless symbolic answer", () => {
     const question = wordExpression.generate({ changes: [[8, -2]] }, "copy");
     const item = { ...built.items[0], ...question, shape: wordExpression.id, face: wordExpression.face(question.question) };
@@ -303,8 +351,7 @@ describe.skipIf(skipTypstTests(process.env.WORKBOOK_V2_REQUIRE_TYPST === "1"))("
   const fixed = (n: number) => ({ min: n, max: n });
   const base = scanConformanceRequest().snapshot as typeof import("./conformance-book.fixtures").CONFORMANCE_SNAPSHOT;
   const input = request({ snapshot: {
-    ...base, level: { id: "level-9", name: "9" },
-    topics: base.topics.map(t => ({ ...t, code: t.code.replace(/^3-/, "9-") })),
+    ...base,
     sheets: base.sheets.map(sheet => sheet.id !== "times-facts" ? sheet : {
       ...sheet,
       front: { instruction: "Draw the lines. Fill the boxes.", template: LINE_GRAPH_TEMPLATE, rows: [

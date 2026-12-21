@@ -12,7 +12,7 @@ async function load(session: Awaited<ReturnType<typeof sessionClient>>, parent: 
   return readParentWorkbookAnswers(parentWorkbookAnswerSource(session, parent), { parentId: parent, childId: child, workbookId: workbook }, Date.now());
 }
 
-export default async function WorkbookAnswers({ params }: PageProps<"/account/workbooks/[child]/answers/[workbook]">) {
+export default async function WorkbookAnswers({ params, searchParams }: PageProps<"/account/workbooks/[child]/answers/[workbook]">) {
   const session = await sessionClient();
   const parent = await parentId(session);
   if (!parent) redirect("/sign-in");
@@ -20,5 +20,6 @@ export default async function WorkbookAnswers({ params }: PageProps<"/account/wo
   const { child, workbook } = await params;
   const answerKey = await load(session, parent, child, workbook);
   if (!answerKey) notFound();
-  return <ParentWorkbookAnswerKey answerKey={answerKey} />;
+  const day = (await searchParams)?.day;
+  return <ParentWorkbookAnswerKey answerKey={answerKey} day={typeof day === "string" ? day : null} />;
 }
