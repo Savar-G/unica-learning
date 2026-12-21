@@ -76,7 +76,7 @@ export interface TestWords {
   info: { heading: string; steps: Step[]; text?: undefined } | { heading: string; text: string; steps?: undefined };
 }
 
-const HOW_IT_WORKS = (name: string) => ({
+export const HOW_IT_WORKS = (name: string) => ({
   heading: "How it works",
   steps: [
     { title: `${name} takes the test`, detail: "On a laptop or tablet, alone, in one sitting." },

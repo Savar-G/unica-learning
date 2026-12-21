@@ -1,38 +1,35 @@
 import { SheetHelpNotice } from "./sheet-help-notice";
 import Link from "next/link";
 import { ProgressPanels } from "@/components/parent-progress-panels";
-import { SupportPage } from "@/components/support-page";
+import { ParentCard, ParentPage } from "@/components/parent-ui";
 import type { ProgressView } from "@/lib/parent-view";
-import "./parent-option-a.css";
 import "./parent-progress.css";
 
 export function ParentProgress({ child, progress, sheets, unavailable }: ProgressView) {
   const name = child.firstName;
+  if (!unavailable && !sheets && progress) return <ProgressPanels name={name} progress={progress} />;
   return (
-    <SupportPage label="Progress" title={`${name}'s progress`} wide>
-      <div className="pa-wrap"><div className="pa pp">
-        {unavailable ? (
-          <div className="pa-card pp-empty" role="status">
-            <b>Progress can&apos;t load right now.</b>
-            <p>Try again in a moment.</p>
-          </div>
-        ) : sheets ? <>
-          <section className="pa-card pp-empty">
-            <h2>{sheets.level}</h2>
-            {sheets.topic && <p>{sheets.topic.code} · {sheets.topic.title}</p>}
-            <p><strong>{sheets.mastered} of 200 sheets mastered</strong></p>
+    <ParentPage title="Progress" className="pp">
+      {unavailable ? (
+        <ParentCard title="Progress can't load right now." labelledBy="pp-state-h">
+          <p className="pp-note" role="status">Try again in a moment.</p>
+        </ParentCard>
+      ) : sheets ? <>
+        <ParentCard title={sheets.level} labelledBy="pp-sheets-h">
+          <div className="pp-sheets">
+            {sheets.topic && <p className="pp-note">{sheets.topic.code} · {sheets.topic.title}</p>}
+            <p className="pp-strong">{sheets.mastered} of 200 sheets mastered</p>
             <h3>Pages to practise again in the next book</h3>
-            <p>{sheets.pages.join(", ") || "None scheduled."}</p>
-          </section>
-          {sheets.notices.map(notice => <SheetHelpNotice key={notice.id} notice={notice} />)}
-        </> : progress ? <ProgressPanels name={name} progress={progress} /> : (
-          <div className="pa-card pp-empty">
-            <b>Progress starts after the first marked pages</b>
-            <p>When {name} finishes Day 1, scan the pages. Once they&apos;re marked, this tab shows the skills {name} masters, week by week.</p>
-            {child.tabs.includes("scan_pages") && <Link className="pa-scanbtn" href="/account/scan">Go to Scan</Link>}
+            <p className="pp-note">{sheets.pages.join(", ") || "None scheduled."}</p>
           </div>
-        )}
-      </div></div>
-    </SupportPage>
+        </ParentCard>
+        {sheets.notices.length > 0 && <div className="pd-legacy support-page">{sheets.notices.map(notice => <SheetHelpNotice key={notice.id} notice={notice} />)}</div>}
+      </> : (
+        <ParentCard title="Progress starts after the first marked pages" labelledBy="pp-state-h">
+          <p className="pp-note">When {name} finishes Day 1, scan the pages. Once they&apos;re marked, this tab shows the skills {name} masters, week by week.</p>
+          {child.tabs.includes("scan_pages") && <p className="pp-acts"><Link className="btn" href="/account/scan">Go to Scan</Link></p>}
+        </ParentCard>
+      )}
+    </ParentPage>
   );
 }

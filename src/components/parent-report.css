@@ -1,0 +1,99 @@
+.pd-shell .prp .prp-sub { margin: -4px 0 0; font: 400 15px/1.5 var(--sans); color: var(--ink-2); }
+
+.pd-main .prp .prp-split { gap: 16px; margin-top: 0; }
+.prp-rail { top: 76px; max-height: calc(100dvh - 92px); gap: 16px; }
+.prp-rail .pd-rail-more { gap: 16px; }
+
+.prp-next .rpt-next { padding: 24px; border-radius: 20px; background: #fff; box-shadow: var(--pd-shadow); }
+.pd-shell[data-look="warm"] .prp-next.rpt .rpt-next h3 { margin: 0 0 8px; font: var(--parent-item-weight) var(--parent-body-size)/1.3 var(--sans); letter-spacing: -0.01em; }
+.pd-shell .support-page .prp-next.rpt .rpt-next > p { font: 400 15px/1.55 var(--sans); color: var(--ink-2); }
+.prp-next .rpt-plans .btn.ghost { background: #fff; border-color: var(--control-border); }
+
+.pd-shell .prp-more { display: grid; gap: 8px; }
+.pd-shell .prp-more p { margin: 0; }
+.pd-shell .prp-more .small { font-size: 14px; line-height: 1.5; color: var(--ink-2); }
+.prp-more .small a { padding-block: 12px; color: var(--ink); text-underline-offset: 3px; }
+.pd-shell .prp-more .prp-k { margin: 8px 0 0; font: var(--parent-item-weight) 14px/1.3 var(--sans); color: var(--ink); }
+.pd-shell .prp-tests { display: grid; margin: 0; padding: 0; list-style: none; }
+.pd-shell .prp-tests li { margin: 0; }
+.prp-tests a { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; border-top: 1px solid var(--line-soft); color: var(--ink); font-size: 15px; text-decoration: none; }
+.prp-tests a:hover { text-decoration: underline; text-underline-offset: 3px; }
+.prp-new-test { justify-content: center; margin: 8px 0 0; }
+
+.prp-report .rpt { display: grid; gap: 16px; --row-pad: 24px; }
+.pd-shell .prp-report .rpt :is(.rpt-k, .rpt-facts dt, .rpt-legend, .rpt-sure, .rpt-chip, .rpt-areas thead th, .rpt-areas td.rpt-count, .rpt-zones, .rpt-topic-m, .rpt-answer dt, .rpt-source, .rpt-early, .rpt-next-m, .rpt-part-g, .rpt-glance li span, .rpt-meta, .rpt-v2-count, .rpt-work-a, .rpt-tick, .rpt-cover, .rpt-path-n, .rpt-goal-t tbody th, .rpt-goal-legend) { font-family: var(--sans); letter-spacing: normal; text-transform: none; }
+.pd-shell .prp-report .eyebrow { display: block; font: 400 14px/1.3 var(--sans); letter-spacing: normal; text-transform: none; color: var(--ink-2); }
+.pd-shell .prp-report .eyebrow::before { content: none; }
+
+.prp-report :is(.rpt-head, .rpt-overall, .rpt-row, .rpt-goal, .rpt-details-h, .meeting-preview) { margin: 0; padding: 24px; border: 0; border-radius: 20px; background: #fff; box-shadow: var(--pd-shadow); }
+.prp-report .rpt-head { grid-template-columns: 1fr; gap: 12px; align-items: start; }
+.prp-report .rpt-word { display: none; }
+.pd-shell[data-look="warm"] .pd-main .prp-report .rpt-head h1 { margin: 0; font: var(--parent-item-weight) var(--parent-body-size)/1.3 var(--sans); letter-spacing: -0.01em; text-transform: none; color: var(--ink); }
+.prp-report .rpt-facts { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px 16px; }
+.pd-shell .prp-report .rpt-facts dt { font-size: 13px; color: var(--ink-2); }
+.pd-shell .prp-report .rpt-facts dd { margin-top: 2px; font: var(--parent-item-weight) 15px/1.35 var(--sans); }
+
+.pd-shell[data-look="warm"] .prp-report .rpt .rpt-overall h2 { margin: 8px 0 0; font: var(--parent-title-weight) 30px/1.2 var(--sans); letter-spacing: -0.02em; }
+.pd-shell .prp-report .rpt .rpt-verdict { margin-top: 8px; font-size: var(--parent-body-size); color: var(--ink-2); }
+.pd-shell .prp-report .rpt-overall .rpt-sure { margin-top: 8px; font-size: 14px; }
+.prp-report .rpt-scale { margin-top: 20px; }
+.prp-report .rpt-ruler-track { gap: 8px; height: auto; border-radius: 0; background: none; box-shadow: none; }
+.prp-report :is(.rpt-ruler-gap, .rpt-pin) { display: none; }
+.pd-shell .prp-report .rpt-tick { display: grid; place-items: center; height: 40px; border-radius: 6px; background: var(--soft); font: 400 15px/1 var(--sans); color: var(--ink-2); }
+.prp-report .rpt-tick + .rpt-tick { border-left: 0; }
+.pd-shell .prp-report .rpt-tick.is-grade { background: #fff; box-shadow: inset 0 0 0 1.5px var(--ink); color: var(--ink); font-weight: var(--parent-item-weight); }
+.pd-shell .prp-report .rpt-tick.is-work { background: var(--ink); box-shadow: none; color: #fff; font-weight: var(--parent-item-weight); }
+.pd-shell .prp-report .rpt-legend { margin-top: 12px !important; font-size: 14px; }
+.prp-report .rpt-legend span::before { width: 10px; height: 10px; border-radius: 2px; }
+.prp-report .rpt-legend .is-work::before { background: var(--ink); }
+.prp-report .rpt-legend .is-grade::before { width: 10px; height: 10px; border: 1.5px solid var(--ink); }
+.pd-shell .prp-report .rpt .rpt-def { margin-top: 16px; padding: 12px 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--soft); font-size: 15px; }
+.pd-shell .prp-report .rpt .rpt-summary { font-size: var(--parent-body-size); }
+
+.prp-report .rpt-context { margin: 0; }
+.prp-report .rpt-context + .rpt-row, .prp-report .rpt-overall + .rpt-row { margin-top: 0; }
+.prp-report .rpt-row { grid-template-columns: 1fr; gap: 16px; }
+.pd-shell[data-look="warm"] .prp-report .rpt .rpt-row-h h2 { font: var(--parent-item-weight) var(--parent-body-size)/1.3 var(--sans); letter-spacing: -0.01em; }
+.pd-shell .prp-report .rpt .rpt-row-h p { max-width: none; font-size: 14px; }
+.pd-shell[data-look="warm"] .prp-report .rpt .rpt-row-c h3 { font: var(--parent-item-weight) var(--parent-body-size)/1.35 var(--sans); }
+.prp-report .rpt-details-h { padding: 8px 4px 0; border-top: 0; background: none; box-shadow: none; }
+.pd-shell .prp-report .rpt-details-h .eyebrow { font: var(--parent-section-weight) var(--parent-section-size)/1.3 var(--sans); color: var(--ink); }
+.prp-report .rpt-details-h + .rpt-row { border-top: 0; }
+
+.prp-report .rpt-chip { padding: 4px 8px; border-radius: 6px; font: var(--parent-status-weight) 13px/1.2 var(--sans); }
+.prp-report .rpt-chip.is-secure { background: var(--leaf-soft); color: var(--leaf-ink); }
+.prp-report .rpt-chip.is-developing { background: color-mix(in srgb, var(--sky) 15%, #fff); color: var(--ink); }
+.prp-report .rpt-chip.is-needs-attention { background: var(--accent-soft); color: var(--warn-text); }
+.prp-report .rpt-chip.is-quiet { background: var(--soft); color: var(--ink-2); box-shadow: none; }
+.prp-report .rpt-strengths li::before { border-radius: 4px; background: var(--done); }
+.prp-report :is(.rpt-struggle, .rpt-part, .rpt-glance > div, .rpt-nf > div) { border: 1px solid var(--line); border-radius: 10px; background: var(--soft); box-shadow: none; }
+
+.prp-report .meeting-preview { padding: 0 24px; }
+.prp-report .meeting-preview summary { display: flex; align-items: center; min-height: 56px; padding: 0; font: var(--parent-item-weight) var(--parent-body-size)/1.3 var(--sans); }
+.prp-report .meeting-preview summary:hover { color: var(--ink); }
+.prp-report .meeting-preview .btn { margin: 0 0 16px; }
+.prp-report .rpt-next { border-radius: 20px; }
+.prp-report .rpt-row:has(#rpt-call) { padding: 0; background: none; box-shadow: none; }
+.prp-report .rpt-row:has(#rpt-call) .rpt-row-h { display: none; }
+.prp-report .rpt-next.rpt-call { padding: 24px; }
+.pd-shell[data-look="warm"] .prp-report .rpt .rpt-call h3 { margin: 0 0 8px; font: var(--parent-item-weight) var(--parent-body-size)/1.3 var(--sans); }
+.pd-shell .prp-report .rpt .rpt-call p { font-size: var(--parent-body-size); color: var(--ink-2); }
+.pd-shell .prp-report .rpt .rpt-meta { padding: 8px 4px 0; border-top: 0; font-size: 13px; }
+
+@media (max-width: 899px) {
+  .prp-report .rpt, .pd-main .prp .prp-split { gap: 12px; }
+  .prp-report :is(.rpt-head, .rpt-overall, .rpt-row, .rpt-goal) { padding: 20px; }
+  .pd-shell[data-look="warm"] .prp-report .rpt .rpt-overall h2 { font-size: 22px; }
+  .prp-report .rpt-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .prp-report .rpt-ruler-track { gap: 4px; }
+  .pd-shell .prp-report .rpt-tick { height: 36px; font-size: 14px; }
+}
+.prp-report .rpt-calendar-consent { padding: 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--soft); }
+
+.pd-shell .prp-report .rpt-help-warning { padding: 16px 20px; border: 1px solid var(--accent-soft); border-radius: 10px; background: var(--accent-soft); font: 400 15px/1.5 var(--sans); color: var(--ink); }
+.pd-shell[data-look="warm"] .prp-report .rpt .rpt-help-warning h2 { margin: 0 0 4px; font: var(--parent-item-weight) 16px/1.35 var(--sans); letter-spacing: -0.01em; }
+
+@media (max-width: 1279px), (max-height: 619px) {
+  .pd-main .prp .pd-split:has(.pd-go) { padding-bottom: calc(160px + env(safe-area-inset-bottom) + var(--ck-space, 0px)); }
+  .pd-main .prp .pd-split:has(.pd-go .rpt-next-note) { padding-bottom: calc(320px + env(safe-area-inset-bottom) + var(--ck-space, 0px)); }
+}

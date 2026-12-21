@@ -21,6 +21,7 @@ import { ScanRetakeCard } from "@/components/scan-retake-card";
 import { Sheet } from "@/components/scan-sheet";
 import { ScanPreview } from "@/components/scan-preview";
 import "./scan-pages.css";
+import "./parent-scan.css";
 
 type Mode = "phone" | "desktop";
 type Local = StackUpload & { file: File; source?: "camera" | "library"; replaceOf?: string; smaller?: boolean };
@@ -1113,7 +1114,7 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
   const stripTile = (t: StripTile) => <li key={t.pageId} className={`scan-strip-tile is-${t.state}`}>
     <button type="button" aria-label={t.label} data-capture-opener={`strip:${t.pageId}`} onClick={(event) => (t.tileKey ? setSheet({ kind: "tile", key: t.tileKey, opener: event.currentTarget }) : phone ? scan("camera", `strip:${t.pageId}`) : undefined)} disabled={!t.tileKey && !phone}>
       <span className="scan-strip-page"><span className="scan-strip-glyph" aria-hidden="true">{STRIP_FACE[t.state].glyph}</span></span>
-      <span className="scan-strip-n">{t.pageNumber}</span>
+      <span className="scan-strip-n">Page {t.pageNumber}</span>
       <span className="scan-strip-w" aria-hidden="true">{t.state === "checking" && tiles.find((tile) => tile.key === t.tileKey)?.retake ? `Checking page ${t.pageNumber}…` : STRIP_FACE[t.state].word}</span>
     </button>
   </li>;

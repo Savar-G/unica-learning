@@ -14,6 +14,7 @@ export interface ParentDashboard {
   pinSet: boolean | null;
   timeZoneSaved: boolean;
   deletionRequested?: boolean;
+  parent?: { name: string; email: string };
 }
 
 async function deletionRequested(parent: string): Promise<boolean> {
@@ -30,12 +31,13 @@ export const parentDashboard = cache(async (): Promise<ParentDashboard | null> =
     const [children, pinSet, family, jar] = await Promise.all([
       listChildren(parentViewReader(session, parent, adminClient()), Date.now()),
       pinIsSet(parent),
-      session.from("parents").select("time_zone, deletion_requested_at").maybeSingle(),
+      session.from("parents").select("name, email, time_zone, deletion_requested_at").maybeSingle(),
       cookies(),
     ]);
     if (family.error) throw new Error(`parents read: ${family.error.message}`);
     return {
       children, remembered: jar.get(LAST_CHILD_COOKIE)?.value ?? null, pinSet, timeZoneSaved: !!family.data?.time_zone,
+      ...(typeof family.data?.name === "string" && typeof family.data.email === "string" ? { parent: { name: family.data.name, email: family.data.email } } : {}),
       deletionRequested: !!family.data?.deletion_requested_at && await deletionRequested(parent),
     };
   } catch (error) {

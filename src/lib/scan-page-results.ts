@@ -32,6 +32,11 @@ export interface ScanResultsPageData {
   unfinished: boolean;
 }
 
+export function resultsTitle(data: Pick<ScanResultsPageData, "day" | "page">): string {
+  if (data.page === null) return "Page results";
+  return data.day ? `${data.day}, page ${data.page}` : `Page ${data.page}`;
+}
+
 export function normalizedBox(box: Box, image: { width: number; height: number }): Box | null {
   if (![box.x, box.y, box.width, box.height, image.width, image.height].every(Number.isFinite)
     || image.width <= 0 || image.height <= 0 || box.x < 0 || box.y < 0 || box.width <= 0 || box.height <= 0

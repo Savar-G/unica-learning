@@ -10,9 +10,13 @@ vi.mock("@/components/plan-closed-note", () => ({
   closedNoteFor: async (_parent: string, dashboard: boolean) => (f.closed ? { closed: f.closed, dashboardOpen: dashboard } : null),
   PlanClosedNote: ({ on, dashboardOpen }: { on: string; dashboardOpen?: boolean }) => `Your plan is closed, on ${on}${dashboardOpen ? ", dashboard open" : ""}`,
 }));
-vi.mock("@/components/account-billing-section", () => ({ BillingSection: ({ closed }: { closed?: { reason: string } | null }) => `Update card and invoices, note: ${closed?.reason ?? "none"}` }));
-vi.mock("@/components/account-child-details", () => ({ childDetails: async () => "Child details and delete" }));
-vi.mock("@/components/family-delete", () => ({ FamilyDelete: () => "Delete this family" }));
+vi.mock("@/components/account-child-details", () => ({
+  childRows: async () => [{ id: "c1", first_name: "Leah" }],
+  childFacts: () => "Grade 3 · BC",
+  ChildDetailsView: () => "Child details",
+  ChildDetailsUnavailable: () => "Children unavailable",
+}));
+vi.mock("@/components/family-delete", () => ({ FamilyDelete: ({ child }: { child?: { name: string } }) => (child ? `Delete ${child.name}` : "Delete this family") }));
 vi.mock("@/components/account", () => ({ SignOut: () => null }));
 vi.mock("@/components/account-add-child", () => ({ AddChild: () => null }));
 vi.mock("@/lib/supabase-auth", () => ({
@@ -28,14 +32,30 @@ vi.mock("@/lib/supabase-auth", () => ({
 }));
 import AccountSettings from "./page";
 
-const page = async () => renderToStaticMarkup(await AccountSettings({ searchParams: Promise.resolve({}), params: Promise.resolve({}) }));
+const page = async (query: Record<string, string> = {}) => renderToStaticMarkup(await AccountSettings({ searchParams: Promise.resolve(query), params: Promise.resolve({}) }));
 beforeEach(() => { f.dashboard = null; f.manage = false; f.closed = null; });
 
-it("a closed family with a plan gets its card, its invoices and the deletes, with a plain note and no dashboard", async () => {
+it("a closed family with a plan gets its children, sign-in links and the deletes, with a plain note and no dashboard", async () => {
   f.manage = true; f.closed = { reason: "payment_failed", child: "Leah" };
   const out = await page();
-  for (const text of ["Your plan is closed, on account", "Update card and invoices", "Child details and delete", "Delete this family", "/account/plan"]) expect(out).toContain(text);
-  expect(out).toContain("note: payment_failed");
+  for (const text of ["Your plan is closed, on account", "Child details", "Delete Leah", "Delete this family", 'href="/account/password"', 'href="/account/pin"', 'href="/account/maya-notice"']) expect(out).toContain(text);
+  expect(out).not.toContain("Update card");
+});
+
+it.each(["updated", "unchanged", "failed"])("sends the card notice '%s' from Stripe's return on to Plan and billing", async (card) => {
+  f.manage = true;
+  await expect(page({ card })).rejects.toThrow(`REDIRECT /account/plan?card=${card}`);
+});
+
+it("keeps the retry session on the way to Plan and billing, and ignores unknown notices", async () => {
+  f.manage = true;
+  await expect(page({ card: "unconfirmed", retryCard: "cs_test_abc" })).rejects.toThrow("REDIRECT /account/plan?card=unconfirmed&retryCard=cs_test_abc");
+  expect(await page({ card: "other" })).toContain("Child details");
+});
+
+it("checks access before it forwards a card notice", async () => {
+  await expect(page({ card: "updated" })).rejects.toThrow("REDIRECT /account");
+  await expect(page({ card: "updated" })).rejects.not.toThrow("/account/plan");
 });
 
 it("a family with no plan and no dashboard goes to Parent home, as before", async () => {
@@ -46,7 +66,7 @@ it("a dashboard family sees no closed note", async () => {
   f.dashboard = { children: [] };
   const out = await page();
   expect(out).not.toContain("Your plan is closed");
-  expect(out).toContain("Update card and invoices");
+  expect(out).toContain("Child details");
 });
 
 it("a stopped family whose dashboard stays open (the switch on) still reads why, without the dashboard named (#709)", async () => {
@@ -58,5 +78,5 @@ it("a paying family whose dashboard read failed gets the page with no closed not
   f.manage = true; f.closed = null;
   const out = await page();
   expect(out).not.toContain("Your plan is closed");
-  expect(out).toContain("Update card and invoices");
+  expect(out).toContain("Child details");
 });

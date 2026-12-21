@@ -139,7 +139,7 @@ export function sampleChildren(selection: PreviewSelection): ChildView[] {
   const make = (id: string, firstName: string): ChildView => {
     const stage = selectedScenario(selection).stage;
     const view = childStage(SAMPLE_STAGE_FACTS[stage], { progress: true, maya: true, scanPages: true });
-    return { id, firstName, schoolGrade: 3, ...view,
+    return { id, firstName, schoolGrade: 3, region: "BC", ...view,
       currentWorkbook: stage === "active" || stage === "ended" ? { number: 3 } : null,
       reportIds: SAMPLE_STAGE_FACTS[stage].test.state === "report_ready" ? ["sample-report"] : [],
       finishedTests: SAMPLE_STAGE_FACTS[stage].test.state === "report_ready" ? [{ reportId: "sample-report", finishedAt: SAMPLE_NOW - 86400000 }] : [],

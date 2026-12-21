@@ -19,27 +19,27 @@ it.each(PARENT_PREVIEW_VIEWS.filter(view => view.id === "overview" || view.id ==
     for (const child of ["first", "second"]) {
       const output = dom(renderParentPreview(previewSelection({ view, scenario, family: "two", child, size }), styles));
       expect(output.body.textContent).not.toMatch(/of 30 minutes|minutes left|minutes start again|weekly minutes|Try Maya|Start (?:a )?call/i);
-      const home = output.querySelector(".po")?.cloneNode(true) as Element | undefined;
-      const story = [...(home?.querySelectorAll(".po-line, .po-hl") ?? [])];
+      const home = output.querySelector(".pd-page.ph-home")?.cloneNode(true) as Element | undefined;
+      const story = [...(home?.querySelectorAll(".ph-line, .ph-hl") ?? [])];
       story.forEach((part) => part.remove());
-      expect(home?.textContent ?? "").not.toMatch(/minutes|messages|this week/i);
+      expect(home?.textContent ?? "").not.toMatch(/minutes|messages/i);
       expect(story.map((part) => part.textContent).join(" ")).not.toMatch(/minutes|messages/i);
       const name = child === "first" ? "Leah" : "Kai";
       if (view === "overview" && scenario === "active") {
-        expect(output.querySelector("#po-maya")).toBeNull();
-        expect(output.querySelector(".po")?.textContent).not.toContain("Notes from Maya");
-        expect(output.querySelector(".po")?.textContent).toContain("Since");
+        expect(output.querySelector(".ph-home")?.textContent).not.toContain("Notes from Maya");
+        expect(output.querySelector(".ph-home")?.textContent).toMatch(/since/i);
       }
       if (view === "maya" && scenario === "notes") {
-        expect(output.body.textContent).toContain("Read the call");
-        expect(output.body.textContent).toContain("Read the chat");
-        expect(output.body.textContent).toContain(`${name} used 12 of 60 chat messages today.`);
+        expect(output.body.textContent).toContain("Call · ");
+        expect(output.body.textContent).toContain("Chat · ");
+        expect(output.body.textContent).toContain("48 of 60 messages left");
+        expect(output.body.textContent).toContain(`${name} used 12 today.`);
       }
       if (view === "maya" && scenario === "used") expect(output.body.textContent).toContain(`${name} used all 60 chat messages today.`);
       if (view === "maya" && ["ended", "closed"].includes(scenario)) {
-        expect(output.querySelector(".maya-tab-week")).toBeNull();
-        expect(output.body.textContent).toContain("Read the call");
-        expect(output.body.textContent).toContain("Read the chat");
+        expect(output.querySelector(".maya-chat-today")).toBeNull();
+        expect(output.body.textContent).toContain("Call · ");
+        expect(output.body.textContent).toContain("Chat · ");
       }
       if (view === "maya" && scenario === "session") expect(output.body.textContent).toContain("Call length5 minutes");
       expect(calls.fetch).not.toHaveBeenCalled();
@@ -52,13 +52,13 @@ it.each(PARENT_PREVIEW_VIEWS.find(view => view.id === "overview")!.scenarios.map
   ("keeps the Home's sentences true to the circles and skill counts of its own scenario (#990): %s", scenario => {
     for (const child of ["first", "second"]) {
       const out = dom(renderParentPreview(previewSelection({ view: "overview", scenario, family: "two", child, size: "desktop" }), styles));
-      const line = out.querySelector(".po-line")?.textContent ?? "";
-      const hl = [...out.querySelectorAll(".po-hl p")].map(p => p.textContent ?? "");
+      const line = out.querySelector(".ph-line")?.textContent ?? "";
+      const hl = [...out.querySelectorAll(".ph-hl .pd-row-title")].map(p => p.textContent ?? "");
       const all = [line, ...hl].join(" ");
-      const days = [...out.querySelectorAll(".po-day")].map(li => /is-(\w+)/.exec(li.className)![1]);
+      const days = [...out.querySelectorAll(".ph-day")].map(li => /is-(\w+)/.exec(li.className)![1]);
       const isDone = (state: string) => state === "done" || state === "today_done";
       const todayAt = days.findIndex(state => state.startsWith("today"));
-      const counts = Object.fromEntries([...out.querySelectorAll(".po-count")].map(b => [b.querySelector("span")!.textContent!, Number(b.querySelector("b")!.textContent)]));
+      const counts = Object.fromEntries([...out.querySelectorAll(".pd-stat-full")].map(t => [t.querySelector(".pd-stat-label")!.textContent!, Number(t.querySelector(".pd-stat-n")!.textContent)]));
       const ended = sampleChildren(previewSelection({ view: "overview", scenario, family: "two", child })).at(child === "first" ? 0 : 1)!.stage === "ended";
 
       const doneSaid = /(\d+) days? done/.exec(line);
@@ -76,28 +76,30 @@ it.each(PARENT_PREVIEW_VIEWS.find(view => view.id === "overview")!.scenarios.map
       if (/one to watch/.test(all)) expect(counts["Needs help"]).toBeGreaterThan(0);
       const fromLine = /(\d+) new skills? mastered/.exec(line), fromHl = /mastered (\d+) skills|mastered (?!1 new)[^.]+ this week/.exec(hl.join(" "));
       const said = fromLine ? Number(fromLine[1]) : fromHl ? (fromHl[1] ? Number(fromHl[1]) : 1) : 0;
-      expect(said).toBeLessThanOrEqual(counts["Mastered"] ?? 0);
+      expect(said).toBeLessThanOrEqual(counts["Skills mastered"] ?? 0);
       if (fromLine && fromHl) expect(Number(fromLine[1])).toBe(fromHl[1] ? Number(fromHl[1]) : 1);
-      const thisWeek = [...out.querySelectorAll(".po-skill small")].filter(row => /Mastered (today|Monday|Tuesday|Wednesday|Thursday|Friday)/.test(row.textContent ?? "")).length;
-      if ([...out.querySelectorAll(".pa-sh h2")].some(h => h.textContent === "Mastered")) expect(thisWeek).toBe(said);
+      const newSince = /(\d+) new since Monday/.exec(out.querySelector(".pd-tiles")?.textContent ?? "");
+      expect(said).toBeLessThanOrEqual(newSince ? Number(newSince[1]) : 0);
+      if (newSince) expect(Number(newSince[1])).toBeLessThanOrEqual(counts["Skills mastered"]);
       if (scenario === "nothing_to_say") { expect(line).toBe(""); expect(hl).toEqual([]); }
     }
   });
 
 it("shows the sentence under each skill, written by the real module from facts of its own scenario (#989)", () => {
-  const rows = (scenario: string, child = "first") => [...dom(renderParentPreview(previewSelection({ view: "overview", scenario, family: "two", child, size: "desktop" }), styles)).querySelectorAll(".po-skill")]
-    .map(row => [row.querySelector("b")?.textContent, row.querySelector("small")?.textContent ?? null]);
+  const rows = (scenario: string, child = "first") => [...dom(renderParentPreview(previewSelection({ view: "overview", scenario, family: "two", child, size: "desktop" }), styles)).querySelectorAll('[aria-labelledby="ph-help-h"] .pd-row')]
+    .map(row => [row.querySelector(".pd-row-title")?.textContent, row.querySelector(".pd-row-meta")?.textContent ?? null]);
   expect(rows("active")).toEqual([
     ["Value of each digit in big numbers", "Mixes up which place each digit is in, such as tens and hundreds."],
     ["Subtracting across a zero", "Subtracts the wrong way across a zero."],
+    ["Rounding to the nearest hundred", "Learning. Getting steadier: right the last 3 times"],
   ]);
   for (const scenario of ["book_2_mailed", "book_over"]) {
-    for (const [, sentence] of rows(scenario)) expect(sentence).toMatch(/\. Back in the next workbook\.$/);
+    for (const [, sentence] of rows(scenario).filter(([, s]) => !s?.startsWith("Learning."))) expect(sentence).toMatch(/\. Back in the next workbook\.$/);
   }
   for (const scenario of ["active", "today_done", "behind", "ended"]) for (const [, sentence] of rows(scenario)) expect(sentence).not.toContain("next workbook");
   expect(rows("nothing_to_say")).toEqual([
-    ["Rounding to the nearest hundred", "Getting steadier: right the last 3 times"],
-    ["Number patterns", "Started Tuesday"],
+    ["Rounding to the nearest hundred", "Learning. Getting steadier: right the last 3 times"],
+    ["Number patterns", "Learning. Started Tuesday"],
   ]);
   for (const scenario of ["active", "nothing_to_say", "book_2_mailed"]) expect(rows(scenario).map(([, s]) => s).join(" ")).not.toMatch(/%|percent|of the last/);
 });
@@ -105,22 +107,20 @@ it("shows the sentence under each skill, written by the real module from facts o
 it("shows the real Workbooks tab for each book state on both sizes, with the Schedule folded in (#1031)", () => {
   for (const size of ["desktop", "phone"]) {
     const midway = dom(renderParentPreview(previewSelection({ view: "workbooks", scenario: "delivered", family: "two", child: "second", size }), styles));
-    expect(midway.querySelector("h1")?.textContent).toBe("Kai's workbooks");
+    expect(midway.querySelector("h1")?.textContent).toBe("Workbooks");
     expect(midway.querySelectorAll(".wd-row")).toHaveLength(10);
     expect(midway.querySelectorAll(".wd-row.is-ok")).toHaveLength(2);
-    expect(midway.querySelector(".wb-cover")?.textContent).toContain("Day 3 of 10 · Adding with regrouping");
-    expect(midway.querySelectorAll(".wb-scan")).toHaveLength(1);
-    expect(midway.querySelector(".wb-scan")?.textContent).toContain("Day 3 still to scan");
-    expect(midway.querySelector(".wb-scan")?.textContent).toContain("Pages 19–26");
+    expect(midway.querySelector(".wb-book .wb-facts")?.textContent).toContain("Day 3 of 10 · today");
+    expect(midway.querySelector('.pd-topbar [aria-label="Scan Day 3"]')?.textContent).toBe("Scan pages");
+    expect(midway.querySelector("#day-3 .pd-tag")?.textContent).toBe("Today");
   }
-  expect(dom(rendered("workbooks", "partial_day")).querySelector(".wb-scan")?.textContent).toContain("Day 3 still to scan");
-  expect(dom(rendered("workbooks", "partial_day")).querySelector(".wb-scan")?.textContent).toContain("Pages 22–26");
+  expect(dom(rendered("workbooks", "partial_day")).querySelector('.pd-topbar [aria-label="Scan Day 3"]')).not.toBeNull();
   expect(dom(rendered("workbooks", "not_started")).body.textContent).toContain("0 of 80 pages scanned");
-  expect(dom(rendered("workbooks", "not_started")).querySelector(".wb-scan")?.textContent).toContain("Day 1 still to scan");
+  expect(dom(rendered("workbooks", "not_started")).querySelector('.pd-topbar [aria-label="Scan Day 1"]')).not.toBeNull();
   const unknown = dom(rendered("workbooks", "scans_unknown"));
   expect(unknown.body.textContent).toContain("Scan status unavailable right now.");
-  expect(unknown.querySelector(".wb-scan")).toBeNull();
-  expect(unknown.querySelector(".wd-st")).toBeNull();
+  expect(unknown.querySelector('[aria-label^="Scan Day"]')).toBeNull();
+  expect(unknown.querySelector('.wd-row .pd-tag[data-tone="good"]')).toBeNull();
   const all = dom(rendered("workbooks", "all_scanned"));
   expect(all.querySelectorAll(".wd-row.is-ok")).toHaveLength(10);
   expect(all.body.textContent).toContain("80 of 80 pages scanned");
@@ -140,8 +140,8 @@ it("covers each product stage through the actual rule and each plan through a re
     const selection = previewSelection({ view: "plan", scenario: plan.kind });
     expect(selection.scenario).toBe(plan.kind);
     const output = dom(renderParentPreview(selection, styles));
-    expect(output.querySelector(".acct-plan b")?.textContent).toBe("Leah");
-    expect(output.querySelector(".acct-plan p")?.textContent?.length).toBeGreaterThan(10);
+    expect(output.querySelector(".pb-plan .pd-box-head h2")?.textContent).toBe("Leah's plan");
+    expect(output.querySelector(".pb-plan .pd-box-body p")?.textContent?.length).toBeGreaterThan(10);
   }
 });
 
@@ -177,7 +177,7 @@ it("renders the actual confirmation, late mailing, paid restart, decline and sca
   expect(text("plan", "pause_saved")).toContain("The pause is saved");
   expect(text("plan", "restart_started")).toContain("The paid plan has restarted");
   const week = dom(rendered("progress", "week"));
-  expect(week.querySelectorAll(".pp-tile")).toHaveLength(4);
+  expect(week.querySelectorAll(".pd-stat")).toHaveLength(4);
   expect(week.body.textContent).toContain("Skills mastered over time");
   expect(text("plan", "restart_declined")).toContain("Your payment did not go through");
   expect(text("scan_results", "uncertain")).toContain("Our team is checking this answer.");
@@ -201,26 +201,41 @@ it("renders the actual confirmation, late mailing, paid restart, decline and sca
   }
 });
 
-it("shows the Overview's first line as the child's name once, with the desk beside it and no eyebrow (#1024)", () => {
+it("titles Home in the top bar with the desk beside it, greets the parent, and keeps the child in the switcher (frame 01)", () => {
   const output = dom(rendered("overview", "active", "one", "phone"));
   const headings = [...output.querySelectorAll("h1")];
-  expect(headings.map(h => h.textContent)).toEqual(["Leah"]);
-  expect(headings[0].closest(".pd-name-row")?.querySelector('.pd-desk-form button')?.textContent).toContain("Open the desk");
-  expect(output.querySelector(".support-page > .eyebrow")).toBeNull();
-  expect(output.querySelector(".po-book .eyebrow")?.textContent).toBe("Workbook 3");
-  expect(output.querySelector(".pd-top .pd-kid b")?.textContent).toBe("Leah");
+  expect(headings.map(h => h.textContent)).toEqual(["Home"]);
+  expect(headings[0].closest(".pd-topbar")?.querySelector(".pd-desk-form button")?.textContent).toBe("Open Leah's desk");
+  expect(output.querySelector(".ph-hi")?.textContent).toMatch(/^Good (morning|afternoon|evening), Ana\.$/);
+  expect(output.querySelector(".pd-side .pd-kid b")?.textContent).toBe("Leah");
+  expect(output.querySelector(".pd-side .pd-kid-text span")?.textContent).toBe("Grade 3 · BC");
+  expect(output.querySelector(".pd-parent-text")?.textContent).toBe("Anaana@example.com");
 });
 
 it("shows completed workbook days and the sample's printed title on Home", () => {
   const output = dom(rendered("overview", "active", "one", "phone"));
-  expect(output.querySelector(".po-book h2")?.textContent).toBe("3 of 10 days done");
-  expect(output.querySelector(".po-today")?.textContent).toContain("Subtracting across a zero");
-  expect(output.querySelector(".po-ring")).toBeNull();
+  expect(output.querySelector(".pd-tiles")?.textContent).toContain("Workbook 3: 3 of 10 days done");
+  expect(output.querySelector(".ph-today")?.textContent).toContain("subtracting across a zero");
 });
 
-it("keeps the eyebrow, without a square, on the other pages (#1024)", () => {
+it("keeps the tone and lead marks the soft tags, tiles and rows are styled by", () => {
+  const output = dom(rendered("overview", "active", "one", "desktop"));
+  expect(output.querySelector('.pd-stat[data-tone="good"]')).not.toBeNull();
+  expect(output.querySelector('.pd-row[data-lead="dot-attention"]')).not.toBeNull();
+  expect(output.querySelector('.pd-tag[data-tone="attention"]')?.textContent).toBe("Today");
+  expect(output.querySelector('.pd-kid-av[data-tone="sun"]')).not.toBeNull();
+});
+
+it("adds a child from Home when the family has none", () => {
+  const output = dom(rendered("overview", "active", "none"));
+  expect(output.querySelector("h2")?.textContent).toBe("Add your first child");
+  expect(output.querySelector(".pd-kid")).toBeNull();
+});
+
+it("titles the other pages with the page title, not an eyebrow (#1024)", () => {
   const output = dom(rendered("progress", "week", "one", "phone"));
-  expect(output.querySelector(".support-page .eyebrow")?.textContent).toBe("Progress");
+  expect(output.querySelector(".pd-phone-title h1")?.textContent).toBe("Progress");
+  expect(output.querySelector(".support-page .eyebrow")).toBeNull();
   expect(output.querySelector(".pd-name-row")).toBeNull();
 });
 
@@ -231,7 +246,7 @@ it("preserves empty families, child selection, long names and URL round trips wi
     const children = sampleChildren(selection);
     const output = dom(renderParentPreview(selection, styles));
     expect(output.querySelectorAll(".acd-child")).toHaveLength(children.length);
-    if (family === "two") expect(output.querySelector(".pd-kid b")?.textContent).toBe("Kai");
+    if (family === "two") expect(output.querySelector(".pd-side .pd-kid b")?.textContent).toBe("Kai");
     if (family === "long") expect(output.body.textContent).toContain("Alexandria Rose Montgomery");
     if (family === "none") expect(output.body.textContent).toContain("Add another child");
     expect(output.querySelector('a[href^="/account"], a[href^="/api"]')).toBeNull();
@@ -240,7 +255,7 @@ it("preserves empty families, child selection, long names and URL round trips wi
 
 it.each(["pause_review", "restart_review", "cancel_review"].flatMap(scenario => ["first", "second"].map(child => ({ scenario, child }))))("uses each plan row's child for $scenario with $child selected", ({ scenario, child }) => {
   const output = dom(renderParentPreview(previewSelection({ view: "plan", scenario, family: "two", child }), styles));
-  const rows = [...output.querySelectorAll(".acct-plan")];
+  const rows = [...output.querySelectorAll(".pb-plan")];
   expect(rows).toHaveLength(2);
   const action = scenario === "cancel_review" ? "Cancel" : scenario === "restart_review" ? "Restart" : "Pause";
   for (const [index, name] of ["Leah", "Kai"].entries()) {
@@ -252,7 +267,7 @@ it.each(["pause_review", "restart_review", "cancel_review"].flatMap(scenario => 
 it.each(PARENT_PREVIEW_VIEWS.find(view => view.id === "scan")!.scenarios.flatMap(scenario => ["first", "second"].map(child => ({ scenario: scenario.id, child }))))("selects the same child in the shell and Scan view for $scenario / $child", ({ scenario, child }) => {
   const output = dom(renderParentPreview(previewSelection({ view: "scan", scenario, family: "two", child }), styles));
   const name = child === "second" ? "Kai" : "Leah";
-  expect(output.querySelector(".pd-kid b")?.textContent).toBe(name);
+  expect(output.querySelector(".pd-side .pd-kid b")?.textContent).toBe(name);
   expect(output.querySelector(".scan-child option[selected]")?.textContent).toBe(name);
   expect(output.querySelectorAll(".scan-child option")).toHaveLength(2);
 });
@@ -281,8 +296,8 @@ it("removes active HTML even if a future component adds it and restricts style s
 
 it("keeps parent PDFs out of Workbooks previews and shows the real answer-only component for each key scenario", () => {
   const listing = dom(rendered("workbooks", "delivered"));
-  expect(listing.body.textContent).toContain("Answer keys");
-  expect(listing.body.textContent).toContain("Older workbooks");
+  expect(listing.querySelector(".wb-book .pd-box-action")?.textContent).toBe("Answer key");
+  expect(listing.body.textContent).toContain("Past workbooks");
   expect(listing.body.textContent).not.toMatch(/Download PDF|Print a page again/);
   const full = dom(rendered("workbook_answers", "complete"));
   expect(full.querySelectorAll(".pw-answers > li")).toHaveLength(8);
@@ -298,12 +313,12 @@ it("keeps parent PDFs out of Workbooks previews and shows the real answer-only c
 it("renders Feedback and its frame entry for every parent stage and a family with no children", () => {
   for (const stage of Object.keys(SAMPLE_STAGE_FACTS)) {
     const output = dom(rendered("feedback", `stage_${stage}`));
-    expect(output.querySelector("h1")?.textContent).toBe("Feedback");
+    expect(output.querySelector("h1")?.textContent).toBe("Give feedback");
     expect(output.querySelectorAll("select,textarea")).toHaveLength(2);
-    expect(output.querySelector(".pd-top-feedback")?.textContent).toBe("Feedback");
+    expect(output.querySelector('.pd-side-foot [aria-current="page"]')?.textContent).toBe("Give feedback");
   }
   const empty = dom(rendered("feedback", "form", "none"));
-  expect(empty.querySelector("h1")?.textContent).toBe("Feedback");
+  expect(empty.querySelector("h1")?.textContent).toBe("Give feedback");
   expect(empty.querySelector("textarea")).not.toBeNull();
 });
 
@@ -324,7 +339,8 @@ it.each(["desktop", "phone"].flatMap(size => ["first", "second"].map(child => ({
   ({ size, child }) => {
     const output = dom(renderParentPreview(previewSelection({ view: "workbooks", scenario: "history_populated", family: "two", child, size }), styles));
     const day = output.querySelector("details#day-1[open]")!;
-    expect(output.querySelector("h1")?.textContent).toBe(`${child === "first" ? "Leah" : "Kai"}'s workbooks`);
+    expect(output.querySelector("h1")?.textContent).toBe("Workbooks");
+    expect(output.querySelector(".pd-switch summary b")?.textContent).toBe(child === "first" ? "Leah" : "Kai");
     for (const text of ["Results ready", "2 of 3 right", "answer for our team to check", "Not marked yet", "Could not mark", "All answers blank", "Not scored", "No saved results"]) expect(day.textContent).toContain(text);
     expect(day.textContent).not.toContain("Loading page history");
     expect(day.querySelectorAll('a[role="link"]')).toHaveLength(6);

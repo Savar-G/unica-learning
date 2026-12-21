@@ -357,3 +357,27 @@
 .support-page .rpt-ready p { margin: 0; }
 .rpt-ready strong { display: block; font: 500 17px/1.3 var(--sans); }
 .rpt-ready span { font-size: 15px; color: var(--ink); }
+
+@media print {
+  /* External (Browser print engines): switch flex/grid ancestors to display: block in @media print so pages paginate without clipping. */
+  .pd-shell.look-root:has(.prp-report),
+  .pd-shell:has(.prp-report) > .pd-main,
+  .pd-shell:has(.prp-report) > .pd-main > .pd-view,
+  .pd-shell:has(.prp-report) .pd-view > .pd-page,
+  .pd-shell .pd-page > .pd-legacy:has(.prp-report),
+  .pd-shell .pd-split:has(> .prp-report),
+  .pd-shell .prp-report {
+    display: block;
+    width: auto;
+    max-width: none;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+  }
+  body:has(.prp-report) [data-cookie-banner],
+  .pd-shell:has(.prp-report) > :not(.pd-main),
+  .pd-shell:has(.prp-report) > .pd-main > :is(.pd-phone-head, .pd-top-links),
+  .pd-shell:has(.prp-report) .pd-view > .pd-topbar,
+  .pd-shell:has(.prp-report) .pd-page > .pd-phone-title,
+  .pd-shell .pd-split > .prp-rail { display: none !important; }
+}
