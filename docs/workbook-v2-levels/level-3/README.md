@@ -1,6 +1,6 @@
 # Level 3 preparation and approvals
 
-Unica Level 3: 20 topics (`3-1` to `3-20`), Unica pages 1 to 400. Tool and rules: `docs/reference-level-prep.md`.
+Unica Level 3: 20 topics (`3-1` to `3-20`), Unica pages 1 to 400.
 
 ## What git tracks here
 
