@@ -83,7 +83,7 @@ it('shows the price and the new notice again when the notice changed before Conf
  await act(async()=>root.render(createElement(PlanControl,{cardId:'card',name:'Leah',mode:'restart'})));
  await click('Restart plan');await click('Review price');await click('Confirm restart');
  expect(f.fetch).toHaveBeenCalledTimes(3);
- expect(container.querySelector('[role="alert"]')?.textContent).toBe('The notice about how Maya works changed. Nothing was charged. Read the new notice below, then confirm again. Questions? Email contact@unicalearning.com.');
+ expect(container.querySelector('[role="alert"]')?.textContent).toBe('The notice about how Maya works changed. Nothing was charged. Read the new notice, then confirm again. Questions? Email contact@unicalearning.com.');
  expect(container.querySelector('.plan-agree a:last-of-type')?.getAttribute('href')).toBe('/account/maya-notice?version=2026-12-22');
  expect(container.textContent).toContain('Confirm restart');
 });

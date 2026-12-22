@@ -76,7 +76,7 @@ const controlErrors: Record<string, string> = {
   no_card: "Please update your card. Then return here to restart the plan.",
   payment_refused: "Your payment did not go through. Please update your card. Then return here to restart the plan.",
   signup_discount: "Your St. Matthew's discount is not on this plan yet. Nothing was charged. Please email us and we will add it.",
-  notice_changed: "The notice about how Maya works changed. Nothing was charged. Read the new notice below, then confirm again. Questions? Email",
+  notice_changed: "The notice about how Maya works changed. Nothing was charged. Read the new notice, then confirm again. Questions? Email",
   not_ended: "This plan has not ended. Reload the page to see its current state.",
 };
 
