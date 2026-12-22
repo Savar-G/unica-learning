@@ -4,7 +4,19 @@ import { parseArgs } from "node:util";
 import { createClient } from "@supabase/supabase-js";
 
 const USAGE = "Usage: node scripts/carry-over-maya-notice.mjs (--off-list <file> | --off-none) [--apply --expect <to_add>]";
-const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+const OFF_LINE = /^([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\s+(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2}))$/i;
+
+function readOff(text) {
+  const lines = text.split("\n").map((line, n) => [line.trim(), n + 1]).filter(([line]) => line);
+  if (!lines.length) throw new Error("The list is empty. Use --off-none if no family asked.");
+  return lines.map(([line, n]) => {
+    const [, parent, asked] = OFF_LINE.exec(line) ?? [];
+    if (!parent || !(Date.parse(asked) <= Date.now())) {
+      throw new Error(`Line ${n} needs a parent ID and the time the parent asked, with its time zone and not in the future, such as 2026-12-19T14:05:00-08:00.`);
+    }
+    return { parent, asked_at: asked };
+  });
+}
 
 export function readArgs(argv, readList = (file) => readFileSync(file, "utf8")) {
   const { values } = parseArgs({ args: argv, options: {
@@ -12,9 +24,7 @@ export function readArgs(argv, readList = (file) => readFileSync(file, "utf8")) 
   } });
   if (Boolean(values["off-list"]) === Boolean(values["off-none"])) throw new Error(USAGE);
   if (Boolean(values.apply) !== (values.expect !== undefined) || (values.expect !== undefined && !/^\d+$/.test(values.expect))) throw new Error(USAGE);
-  const off = values["off-list"] ? readList(values["off-list"]).split(/\s+/).filter(Boolean) : [];
-  if (values["off-list"] && !off.length) throw new Error("The list is empty. Use --off-none if no family asked.");
-  if (!off.every((id) => UUID.test(id))) throw new Error("The list must hold only parent IDs.");
+  const off = values["off-list"] ? readOff(readList(values["off-list"])) : [];
   return { p_off: off, p_apply: Boolean(values.apply), ...(values.apply && { p_expect: Number(values.expect) }) };
 }
 

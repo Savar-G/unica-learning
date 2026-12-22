@@ -6,9 +6,26 @@ begin;
 set local lock_timeout = '5s';
 set local statement_timeout = '30s';
 
+-- A start that is not settled can still reach Stripe for the first time, and it names no agreement. So this migration changes
+-- nothing until every one is settled by Stripe's answer or the team. The lock keeps new ones out until the commit.
+lock table public.plan_starts in access exclusive mode;
+do $check$
+declare
+  n integer := (select count(*) from public.plan_starts where state = 'open');
+begin
+  if n > 0 then
+    raise exception '% plan starts are not settled yet. Nothing was changed. Settle them, then apply this migration again', n using errcode = '55000';
+  end if;
+end
+$check$;
+set local lock_timeout = '5s';
+set local statement_timeout = '30s';
+
+-- chosen_at: when the parent last chose this notice, by the time the screen was opened. Empty means accepted_at.
 alter table public.maya_notice_acceptances
   add column basis text not null default 'agreed' check (basis in ('agreed', 'plan_start', 'carried_over')),
   add column carried_at timestamptz,
+  add column chosen_at timestamptz,
   alter column accepted_by drop not null,
   add constraint maya_notice_acceptances_accepted_by check ((basis = 'carried_over') = (accepted_by is null)),
   add constraint maya_notice_acceptances_carried check (basis <> 'carried_over' or carried_at is not null);
@@ -30,20 +47,22 @@ create trigger fence_family_write before insert or update on public.maya_notice_
   for each row execute function public.fence_family_write();
 
 -- The parent's own agreements that no later withdrawal ended. Every rule that asks what a parent agreed to reads this.
-create function public.own_maya_agreements(p_parent uuid) returns setof text
+-- p_asked is a withdrawal that is not recorded yet.
+create function public.own_maya_agreements(p_parent uuid, p_asked timestamptz default null) returns setof text
 language sql stable security definer set search_path = '' as $$
   select a.notice_version from public.maya_notice_acceptances a
   where a.parent_id = p_parent and a.basis <> 'carried_over'
-    and not exists (select 1 from public.maya_notice_withdrawals w where w.parent_id = a.parent_id and w.withdrawn_at >= a.accepted_at);
+    and coalesce(a.chosen_at, a.accepted_at) > greatest('-infinity', p_asked,
+      (select w.withdrawn_at from public.maya_notice_withdrawals w where w.parent_id = a.parent_id));
 $$;
-revoke all on function public.own_maya_agreements(uuid) from public, anon, authenticated, service_role;
+revoke all on function public.own_maya_agreements(uuid, timestamptz) from public, anon, authenticated, service_role;
 
-create function public.maya_notice_turned_off(p_parent uuid) returns boolean
+create function public.maya_notice_turned_off(p_parent uuid, p_asked timestamptz default null) returns boolean
 language sql stable security definer set search_path = '' as $$
-  select exists (select 1 from public.maya_notice_withdrawals where parent_id = p_parent)
-    and not exists (select 1 from public.own_maya_agreements(p_parent));
+  select (p_asked is not null or exists (select 1 from public.maya_notice_withdrawals where parent_id = p_parent))
+    and not exists (select 1 from public.own_maya_agreements(p_parent, p_asked));
 $$;
-revoke all on function public.maya_notice_turned_off(uuid) from public, anon, authenticated, service_role;
+revoke all on function public.maya_notice_turned_off(uuid, timestamptz) from public, anon, authenticated, service_role;
 
 -- Before this change a withdrawal left a trace only on a child with memory settings. cleared_at is the time of it.
 -- Pages from before this change recorded no notice, so no start can rest on one that is older than these marks.
@@ -70,6 +89,9 @@ create trigger mark_maya_notice_withdrawal after delete on public.maya_notice_ac
 create function public.accept_maya_notice(p_parent uuid, p_version text, p_by uuid, p_basis text default 'agreed',
   p_shown_at timestamptz default null, p_accepted_at timestamptz default null)
 returns text language plpgsql security definer set search_path = '' as $$
+declare
+  accepted timestamptz := least(coalesce(p_accepted_at, clock_timestamp()), clock_timestamp());
+  chosen timestamptz := case p_basis when 'plan_start' then least(p_shown_at, accepted) else accepted end;
 begin
   if p_by is null or p_basis is null or p_basis not in ('agreed', 'plan_start')
     or (p_basis = 'plan_start' and (p_shown_at is null or p_accepted_at is null)) then
@@ -80,11 +102,16 @@ begin
   perform pg_advisory_xact_lock(hashtextextended('maya_notice:' || p_parent::text, 0));
   if p_basis = 'plan_start' and exists (select 1 from public.maya_notice_withdrawals
     where parent_id = p_parent and withdrawn_at >= p_shown_at) then return 'withdrawn'; end if;
-  insert into public.maya_notice_acceptances as saved (parent_id, notice_version, accepted_by, accepted_at, basis)
-    values (p_parent, p_version, p_by, least(coalesce(p_accepted_at, clock_timestamp()), clock_timestamp()), p_basis)
-  on conflict (parent_id, notice_version) do update
-    set accepted_by = excluded.accepted_by, accepted_at = excluded.accepted_at, basis = excluded.basis
-    where not exists (select 1 from public.own_maya_agreements(p_parent) o(version) where o.version = saved.notice_version);
+  -- A repeat keeps the first agreement and only moves chosen_at, so a withdrawal between the two that we record later cannot end it.
+  if p_version in (select public.own_maya_agreements(p_parent)) then
+    update public.maya_notice_acceptances set chosen_at = greatest(chosen_at, accepted_at, chosen)
+      where parent_id = p_parent and notice_version = p_version;
+  else
+    insert into public.maya_notice_acceptances (parent_id, notice_version, accepted_by, accepted_at, basis, chosen_at)
+      values (p_parent, p_version, p_by, accepted, p_basis, chosen)
+    on conflict (parent_id, notice_version) do update set accepted_by = excluded.accepted_by, accepted_at = excluded.accepted_at,
+      basis = excluded.basis, chosen_at = excluded.chosen_at;
+  end if;
   if p_version >= '2026-12-20' then
     update maya_memory.settings set enabled = true, waiting = false, agreed_at = clock_timestamp(),
       revision = nextval('maya_memory.revisions') where parent_id = p_parent and waiting;
@@ -173,8 +200,8 @@ $$;
 revoke all on function public.cards_waiting_for_notice(uuid, text) from public, anon, authenticated;
 grant execute on function public.cards_waiting_for_notice(uuid, text) to service_role;
 
--- A plan start carries the agreement it was made with, from the statement that creates it. Starts made before this migration
--- have none and are marked so. No other start can exist without one, so no plan can become started without one.
+-- A plan start carries the agreement it was made with, from the statement that creates it. Starts settled before this migration
+-- have none and are marked so. An open start always has one, so no start can be sent to Stripe or become started without one.
 set local lock_timeout = '5s';
 set local statement_timeout = '30s';
 alter table public.plan_starts
@@ -182,7 +209,7 @@ alter table public.plan_starts
   add column notice_shown_at timestamptz,
   add column notice_agreed_at timestamptz,
   add column before_agreements boolean not null default true,
-  add constraint plan_starts_agreed check (before_agreements
+  add constraint plan_starts_agreed check ((before_agreements and state <> 'open')
     or (notice_version is not null and notice_shown_at is not null and notice_agreed_at is not null));
 alter table public.plan_starts alter column before_agreements set default false;
 
@@ -248,19 +275,26 @@ create trigger count_plan_start_agreement after update of state on public.plan_s
   for each row when (new.state = 'started' and old.state <> 'started') execute function public.count_plan_start_agreement();
 
 -- The operator step when a family asks us to turn Maya off. It leaves the mark even when there was no agreement to remove.
-create function public.withdraw_maya_notice(p_parent uuid) returns boolean
+-- p_asked is when the parent asked, now if empty. An agreement the parent made after that stays.
+create function public.withdraw_maya_notice(p_parent uuid, p_asked timestamptz default null) returns boolean
 language plpgsql security definer set search_path = '' as $$
+declare
+  asked timestamptz;
 begin
+  if p_asked > clock_timestamp() then raise exception 'A parent cannot have asked in the future' using errcode = '22023'; end if;
   perform 1 from public.parents where id = p_parent and deletion_requested_at is null for share;
   if not found then return false; end if;
   perform pg_advisory_xact_lock(hashtextextended('maya_notice:' || p_parent::text, 0));
-  delete from public.maya_notice_acceptances where parent_id = p_parent;
-  insert into public.maya_notice_withdrawals (parent_id, withdrawn_at) values (p_parent, clock_timestamp())
+  select greatest(max(withdrawn_at), coalesce(p_asked, clock_timestamp())) into asked from public.maya_notice_withdrawals where parent_id = p_parent;
+  delete from public.maya_notice_acceptances a where a.parent_id = p_parent
+    and a.notice_version not in (select public.own_maya_agreements(p_parent, asked))
+    and (a.basis <> 'carried_over' or public.maya_notice_turned_off(p_parent, asked));
+  insert into public.maya_notice_withdrawals (parent_id, withdrawn_at) values (p_parent, asked)
     on conflict (parent_id) do update set withdrawn_at = excluded.withdrawn_at;
   return true;
 end $$;
-revoke all on function public.withdraw_maya_notice(uuid) from public, anon, authenticated;
-grant execute on function public.withdraw_maya_notice(uuid) to service_role;
+revoke all on function public.withdraw_maya_notice(uuid, timestamptz) from public, anon, authenticated;
+grant execute on function public.withdraw_maya_notice(uuid, timestamptz) to service_role;
 
 -- One family that is on a plan now, by the clock at the moment of the call: carry-over asks again after it waited for a lock.
 -- A child or family waiting for deletion does not count.
@@ -277,9 +311,9 @@ revoke all on function public.maya_notice_plan_kinds(uuid) from public, anon, au
 
 -- Counts first. p_apply writes only when p_expect equals the number the counts gave and p_live, the version the live site
 -- answers, is the version this step writes. A family whose latest own choice was to turn Maya off is skipped. p_off lists
--- families that asked us that before the time was kept, and always skips them. Applying keeps the time for a listed family
--- that has none, so a later run without the list skips it too. Each family is checked again under its locks.
-create function public.carry_over_maya_notice(p_off uuid[], p_live text default null, p_apply boolean default false, p_expect integer default null)
+-- families that asked us that before the time was kept: [{"parent": id, "asked_at": time}]. The time counts like every other
+-- withdrawal, so an agreement the parent made after it wins. Applying records it. Each family is checked again under its locks.
+create function public.carry_over_maya_notice(p_off jsonb, p_live text default null, p_apply boolean default false, p_expect integer default null)
 returns jsonb language plpgsql security definer set search_path = '' as $$
 declare
   version constant text := '2026-12-22';
@@ -290,17 +324,26 @@ declare
   added integer := 0;
   n integer;
 begin
-  if p_off is null then raise exception 'List the families that turned Maya off, or an empty list' using errcode = '22023'; end if;
-  with plans as materialized (
-    select p.id, public.maya_notice_plan_kinds(p.id) as kinds from public.parents p
+  if p_off is null or jsonb_typeof(p_off) <> 'array' then
+    raise exception 'List the families that turned Maya off, or an empty list' using errcode = '22023';
+  end if;
+  if exists (select 1 from jsonb_to_recordset(p_off) o(parent uuid, asked_at timestamptz)
+    where o.parent is null or o.asked_at is null or o.asked_at > clock_timestamp()) then
+    raise exception 'Every listed family needs its ID and the time the parent asked, which cannot be in the future' using errcode = '22023';
+  end if;
+  with asked as materialized (
+    select o.parent, max(o.asked_at) as at from jsonb_to_recordset(p_off) o(parent uuid, asked_at timestamptz) group by o.parent
+  ), plans as materialized (
+    select p.id, public.maya_notice_plan_kinds(p.id) as kinds, a.at as asked,
+      public.maya_notice_turned_off(p.id, a.at) as turned_off from public.parents p left join asked a on a.parent = p.id
     where p.deletion_requested_at is null and exists (select 1 from public.child_plan_states s where s.parent_id = p.id)
   ), families as (
     select p.id,
-      exists (select 1 from public.maya_notice_acceptances a where a.parent_id = p.id and a.notice_version = version) as settled,
-      exists (select 1 from public.own_maya_agreements(p.id) o(agreed) where o.agreed < version) as earlier,
-      exists (select 1 from public.own_maya_agreements(p.id)) as ever,
-      exists (select 1 from public.own_maya_agreements(p.id) o(agreed) where o.agreed >= first_memory_notice) as memory,
-      p.id = any (p_off) or public.maya_notice_turned_off(p.id) as turned_off,
+      p.turned_off, version in (select public.own_maya_agreements(p.id, p.asked)) or (not p.turned_off
+        and exists (select 1 from public.maya_notice_acceptances a where a.parent_id = p.id and a.notice_version = version and a.basis = 'carried_over')) as settled,
+      exists (select 1 from public.own_maya_agreements(p.id, p.asked) o(agreed) where o.agreed < version) as earlier,
+      exists (select 1 from public.own_maya_agreements(p.id, p.asked)) as ever,
+      exists (select 1 from public.own_maya_agreements(p.id, p.asked) o(agreed) where o.agreed >= first_memory_notice) as memory,
       exists (select 1 from public.test_accounts t where t.parent_id = p.id)
         or exists (select 1 from public.admin_users u where u.user_id = p.id) as test,
       not p.kinds && array['free_month', 'paying', 'ending', 'payment_failed'] as paused,
@@ -315,7 +358,7 @@ begin
       'agreed_earlier', count(*) filter (where earlier),
       'never_agreed', count(*) filter (where not ever),
       'already_settled', count(*) filter (where settled),
-      'turned_off', count(*) filter (where turned_off and not settled),
+      'turned_off', count(*) filter (where turned_off),
       'to_add', count(*) filter (where not settled and not turned_off),
       'to_add_test', count(*) filter (where not settled and not turned_off and test),
       'to_add_only_paused', count(*) filter (where not settled and not turned_off and paused),
@@ -323,7 +366,7 @@ begin
       'to_add_memory_starts_off', count(*) filter (where not settled and not turned_off and not memory)),
     coalesce(array_agg(id order by id) filter (where not settled and not turned_off), '{}')
     into counts, due from families;
-  select count(distinct o.id) into n from unnest(p_off) o(id) where not exists (select 1 from public.parents p where p.id = o.id);
+  select count(distinct o.parent) into n from jsonb_to_recordset(p_off) o(parent uuid) where not exists (select 1 from public.parents p where p.id = o.parent);
   counts := counts || jsonb_build_object('unknown_ids_in_list', n);
   if not coalesce(p_apply, false) then return counts || jsonb_build_object('added', 0, 'skipped', 0); end if;
   if p_live is distinct from version then
@@ -333,10 +376,8 @@ begin
   if p_expect is distinct from cardinality(due) then
     raise exception 'Expected % families, found %', p_expect, cardinality(due) using errcode = '22023';
   end if;
-  insert into public.maya_notice_withdrawals (parent_id)
-    select p.id from public.parents p where p.id = any (p_off) and p.deletion_requested_at is null
-      and version not in (select public.own_maya_agreements(p.id)) order by p.id
-  on conflict (parent_id) do nothing;
+  perform public.withdraw_maya_notice(o.parent, o.at) from (select parent, max(asked_at) as at
+    from jsonb_to_recordset(p_off) x(parent uuid, asked_at timestamptz) group by parent order by parent) o;
   foreach family in array due loop
     perform 1 from public.parents where id = family and deletion_requested_at is null for share;
     continue when not found;
@@ -353,8 +394,8 @@ begin
   end loop;
   return counts || jsonb_build_object('added', added, 'skipped', cardinality(due) - added);
 end $$;
-revoke all on function public.carry_over_maya_notice(uuid[], text, boolean, integer) from public, anon, authenticated;
-grant execute on function public.carry_over_maya_notice(uuid[], text, boolean, integer) to service_role;
+revoke all on function public.carry_over_maya_notice(jsonb, text, boolean, integer) from public, anon, authenticated;
+grant execute on function public.carry_over_maya_notice(jsonb, text, boolean, integer) to service_role;
 
 -- compat: the one rule for memory when the notice changes. A child whose memory follows an earlier notice that is still in force
 -- keeps its choice, history and preference, whatever brought the new notice: I agree, a plan start, a restart or carry-over.

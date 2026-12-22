@@ -87,6 +87,16 @@ it('shows the price and the new notice again when the notice changed before Conf
  expect(container.querySelector('.plan-agree a:last-of-type')?.getAttribute('href')).toBe('/account/maya-notice?version=2026-12-22');
  expect(container.textContent).toContain('Confirm restart');
 });
+it.each([
+ ['the other restart went through',Response.json({ok:true,state:'started',price:79.99}),'The paid plan has restarted. We will prepare the next workbook from the current learning profile.'],
+ ['the other restart is not confirmed',Response.json({ok:false,error:'unconfirmed'},{status:409}),'We cannot confirm this change yet. Check again before you make another change or delete the account. contact@unicalearning.com.'],
+])('says one true thing when the notice changed while another tab restarted the plan: %s',async(_,answer,words)=>{
+ f.fetch.mockResolvedValueOnce(restartQuote('n1','2026-12-20')).mockResolvedValueOnce(Response.json({ok:false,error:'notice_changed'},{status:409})).mockResolvedValueOnce(answer);
+ await act(async()=>root.render(createElement(PlanControl,{cardId:'card',name:'Leah',mode:'restart'})));
+ await click('Restart plan');await click('Review price');await click('Confirm restart');
+ expect([...container.querySelectorAll('[role="status"],[role="alert"]')].map(e=>e.textContent)).toEqual([words]);
+ expect(container.textContent).not.toContain('Nothing was charged');
+});
 it('offers no Confirm restart without the agreement it would be made with',async()=>{
  f.fetch.mockResolvedValueOnce(Response.json({ok:true,state:'preview',price:79.99,token:'t'})).mockResolvedValueOnce(Response.json({ok:false,error:'not_saved'},{status:409}));
  await act(async()=>root.render(createElement(PlanControl,{cardId:'card',name:'Leah',mode:'restart'})));await click('Restart plan');

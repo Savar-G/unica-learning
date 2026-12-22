@@ -99,7 +99,7 @@ export function PlanControl({ cardId, name, mode, pending = false }: { cardId: s
         if (key === "notice_changed" && await send(false)) setError(controlErrors.notice_changed);
         return false;
       }
-      if (body.state === "applied" || body.state === "started") { setDone(mode); setPreview(null); setRestart(null); router.refresh(); return true; }
+      if (body.state === "applied" || body.state === "started") { setDone(mode); setPreview(null); setRestart(null); router.refresh(); return false; }
       if (mode === "pause") setPreview(body);
       else if (typeof body.notice?.id !== "string" || typeof body.notice.version !== "string") { setError(controlErrors.not_saved); return false; }
       else setRestart({ price: body.price, token: body.token, notice: body.notice });

@@ -4316,6 +4316,7 @@ export type Database = {
           accepted_by: string | null
           basis: string
           carried_at: string | null
+          chosen_at: string | null
           notice_version: string
           parent_id: string
         }
@@ -4325,6 +4326,7 @@ export type Database = {
           accepted_by?: string | null
           basis?: string
           carried_at?: string | null
+          chosen_at?: string | null
           notice_version: string
           parent_id: string
         }
@@ -4333,6 +4335,7 @@ export type Database = {
           accepted_by?: string | null
           basis?: string
           carried_at?: string | null
+          chosen_at?: string | null
           notice_version?: string
           parent_id?: string
         }
@@ -13172,7 +13175,7 @@ export type Database = {
           p_apply?: boolean
           p_expect?: number
           p_live?: string
-          p_off: string[]
+          p_off: Json
         }
         Returns: Json
       }
@@ -15660,7 +15663,10 @@ export type Database = {
         Returns: boolean
       }
       void_report_checkout: { Args: { p_child: string }; Returns: undefined }
-      withdraw_maya_notice: { Args: { p_parent: string }; Returns: boolean }
+      withdraw_maya_notice: {
+        Args: { p_asked?: string; p_parent: string }
+        Returns: boolean
+      }
       workbook_book1_access: {
         Args: { p_child: string; p_parent: string }
         Returns: boolean
