@@ -13,7 +13,7 @@ const NOW = "2026-12-22", MEMORY = "2026-12-20", OLD = "2026-11-12";
 export default async function checkMayaNoticeBasis({ db: host, migration }) {
   const run = async (name, test) => {
     const database = "maya_notice_basis_" + name;
-    const connect = () => new Client({ host: host.host, port: host.port, user: host.user, database });
+    const connect = () => new Client({ host: host.host, port: host.port, user: host.user, database, options: "-c jit=off" });
     const db = connect(), peer = connect();
     await host.query(`create database ${database}`);
     try {
