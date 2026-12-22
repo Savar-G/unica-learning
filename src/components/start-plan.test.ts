@@ -147,6 +147,7 @@ it.each([
   [{ monthly: 79.99, window: "none" }, "This family has no free month to use. Stripe charges up to CAD 79.99 to the saved card now."],
   [{ monthly: 59.99, window: "ended" }, "This family has no free month to use. Stripe charges up to CAD 59.99 to the saved card now."],
   [{ monthly: 79.99, window: "new" }, "This starts the family's free month. Stripe charges up to CAD 79.99 in 30 days."],
+  [{ monthly: 59.99, window: "own" }, "This child was promised 30 free days. This starts them. Stripe charges up to CAD 59.99 in 30 days."],
   [{ monthly: 59.99, window: "open", endsAt: "2026-12-10T18:00:00Z", endsOn: "December 10, 2026" }, "The family's free month is running. If it still is, Stripe charges up to CAD 59.99 on December 10, 2026. If it has ended, Stripe charges it now."],
   [null, "If the family's free month is running, nothing is charged now. If not, Stripe charges the monthly price to the saved card now."],
 ] as [FamilyPlanOffer | null, string][])("the confirm says what Stripe will charge: %j", async (offer, charge) => {

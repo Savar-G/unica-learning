@@ -16,7 +16,7 @@ import { CardsTable, EmailTable, WaitlistTable } from "@/components/admin-record
 import { goalFacts } from "@/lib/child-goals";
 import { ChildCard, FamilyHead, SectionHead } from "@/components/admin-family-page";
 import { DeleteFamily } from "@/components/delete-family";
-import { FreeMonth } from "@/components/free-month";
+import { FreeMonth } from "@/components/admin-free-month";
 import { freeMonthState } from "@/lib/admin-free-month";
 import { TestAccount } from "@/components/test-account";
 import { V2Family } from "@/components/v2-family";

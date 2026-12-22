@@ -7,7 +7,7 @@ import { NOTICE_METADATA } from "@/lib/plan-agreement-server";
 import { randomUUID } from "node:crypto";
 import Stripe from "stripe";
 import { gradeName } from "@/lib/assessment/grades";
-import { PLAN_KEY_MS, PLAN_RETRY_MS, planNotOver, pressStep, settleNewestCard, startedOutcome, writeWindow, type CardRow, type CardRows, type PlanCard, type PlanStartOutcome } from "@/lib/card-reconcile";
+import { PLAN_KEY_MS, planNotOver, pressStep, settleNewestCard, startedOutcome, writeWindow, type CardRow, type CardRows, type PlanCard, type PlanStartOutcome } from "@/lib/card-reconcile";
 import { liveCardRows } from "@/lib/card-reconcile-server";
 import { legacyReportCardStatus } from "@/lib/report-checkout-store";
 import { RUNNING_PLAN } from "@/lib/parent-plan";
@@ -211,7 +211,7 @@ async function planCard(s: Stripe, customer: string, excluded: ReadonlySet<strin
   return undefined;
 }
 
-export async function startPlan(s: Stripe, p: { cardSetup: string; customer: string; price: number; deliveryConfirmed: boolean; purpose?: "initial" | "restart"; restartRevision?: string; excludedMethods?: readonly string[]; recoverOnly?: boolean; checkLegacyReportSave?: boolean; acceptance?: { id: string; paymentMethod: string }; expect?: { monthlyCents: number; free: boolean } }, now = new Date(), rows: CardRows | null = liveCardRows(), referrals?: StartReferral): Promise<StartPlanOutcome> {
+export async function startPlan(s: Stripe, p: { cardSetup: string; customer: string; price: number; deliveryConfirmed: boolean; purpose?: "initial" | "restart"; restartRevision?: string; excludedMethods?: readonly string[]; recoverOnly?: boolean; checkLegacyReportSave?: boolean; acceptance?: { id: string; paymentMethod: string }; expect?: { monthlyCents: number; free: boolean } }, now = new Date(), rows: CardRows | null = liveCardRows(), referrals?: StartReferral, again = true): Promise<StartPlanOutcome> {
   const purpose = p.purpose ?? "initial";
   if (purpose === "initial" && p.deliveryConfirmed !== true) return { ok: false, error: "not_delivered" };
   if (!rows) throw new Error("No card rows");
@@ -256,14 +256,16 @@ export async function startPlan(s: Stripe, p: { cardSetup: string; customer: str
   if (!card) return { ok: false, error: "no_card" };
   const signup = await referrals?.signupDiscount?.({ customer: p.customer, purpose }) ?? null;
   if (signup === "missing") return { ok: false, error: "signup_discount" };
-  const fresh = row?.planStart?.state !== "open";
   const terms = planTerms(p.price);
   await planProduct(s);
+  const claim = randomUUID();
   let held;
   try {
     const key = acceptance ? `report-plan-${acceptance.id}-${step.generation}` : `start-plan-${p.cardSetup}-${randomUUID()}`;
-    held = await rows.admitPlanStart(p.cardSetup, step.generation, key, card, { purpose, monthlyCents: terms.monthlyCents, revision: p.restartRevision });
+    held = await rows.claimPlanStart(p.cardSetup, step.generation, key, card, claim, { purpose, monthlyCents: terms.monthlyCents, revision: p.restartRevision, expect: p.expect, paid: signup !== null });
   } catch (e) {
+    if (e instanceof Error && /plan_start_offer_changed/.test(e.message)) return { ok: false, error: "offer_changed" };
+    if (e instanceof Error && /plan_start_free_month/.test(e.message)) return { ok: false, error: "signup_discount" };
     if (e instanceof Error && /family_start_pending|report_checkout_payment_method_changed|report_checkout_acceptance_required/.test(e.message)) return { ok: false, error: "unconfirmed" };
     throw e;
   }
@@ -271,45 +273,48 @@ export async function startPlan(s: Stripe, p: { cardSetup: string; customer: str
     await settleAfterStart(s, rows, p.cardSetup, canWrite);
     return { ok: false, error: "already" };
   }
-  if (held.state !== "open" || held.generation !== step.generation || Date.now() - held.at >= PLAN_RETRY_MS) return { ok: false, error: "unconfirmed" };
-  if ((held.purpose ?? "initial") !== purpose) return { ok: false, error: "wrong_mode" };
-  if (held.familyTerms !== true || held.monthlyCents == null) return { ok: false, error: "unconfirmed" };
-  const monthlyCents = held.monthlyCents;
-  const trialEnd = held.trialEnd ? Math.floor(Date.parse(held.trialEnd) / 1000) : null;
-  if (trialEnd !== null && (!Number.isFinite(trialEnd) || trialEnd * 1000 <= Date.now())) return { ok: false, error: "unconfirmed" };
-  const changed = p.expect && (monthlyCents > p.expect.monthlyCents || (p.expect.free && trialEnd === null));
-  if (changed || (signup && trialEnd !== null)) {
-    if (!fresh) return { ok: false, error: "unconfirmed" };
-    await closeRecord(rows, p.cardSetup, held.generation, { state: "refused" });
-    return { ok: false, error: changed ? "offer_changed" : "signup_discount" };
-  }
-  const applicable = acceptance?.paymentMethod ?? row?.paymentMethod;
-  if (applicable && held.card !== applicable) return { ok: false, error: "unconfirmed" };
-  const item = await monthlyPrice(s, monthlyCents);
-  const referral = trialEnd === null && !signup && referrals ? await referrals.reserve({ card: p.cardSetup, customer: p.customer, key: held.key, cents: monthlyCents }) : null;
-  if (referral && (referral.customer !== p.customer || referral.cents !== monthlyCents || referral.startKey !== held.key || referral.product !== PLAN_PRODUCT.id)) throw new Error("Referral start parameters mismatch");
-  if (referral && !referral.allowed) return { ok: false, error: "unconfirmed" };
+  if (held.claim === "withdrawn" && again) return startPlan(s, p, now, rows, referrals, false);
+  if (held.claim !== "held" || held.state !== "open" || held.generation !== step.generation) return { ok: false, error: "unconfirmed" };
+  let sent = false;
   let created: Stripe.Subscription;
+  const { monthlyCents } = held;
+  const trialEnd = held.trialEnd ? Math.floor(Date.parse(held.trialEnd) / 1000) : null;
   try {
-    created = await s.subscriptions.create({
-      customer: p.customer,
-      items: [item],
-      ...(signup ? { discounts: [{ coupon: signup.coupon }] } : referral ? { discounts: [{ coupon: referral.coupon }] } : {}),
-      ...(trialEnd !== null ? { trial_end: trialEnd } : { payment_behavior: "error_if_incomplete" as const, billing_mode: { type: "flexible" as const } }),
-      default_payment_method: held.card,
-      metadata: { card_setup: p.cardSetup, start_key: held.key, ...(acceptance ? { report_checkout_acceptance: acceptance.id } : {}), price: cad(monthlyCents / 100), ...(trialEnd !== null ? { trial_start_reason: "workbook_delivered", delivery_confirmed: "true" } : { start_reason: purpose === "restart" ? "paid_restart" : "family_window_ended" }) },
-    }, { ...CARD_WRITE, idempotencyKey: held.key });
-  } catch (e) {
-    if (refusedByStripe(e)) {
-      if (referral && referrals) await referrals.refused(referral);
-      // External (Stripe API): retains idempotency keys and replays cached results (including refusals) for 24 hours.
-      await closeRecord(rows, p.cardSetup, held.generation, { state: "refused" });
-      if (purpose === "initial" && !(e instanceof Stripe.errors.StripeCardError)) throw e;
-      const confirmed = (await rows.cardRow(p.cardSetup))?.planStart;
-      return { ok: false, error: confirmed?.generation === held.generation && confirmed.state === "refused" ? "payment_refused" : "unconfirmed" };
+    if ((held.purpose ?? "initial") !== purpose) return { ok: false, error: "wrong_mode" };
+    if (held.familyTerms !== true || monthlyCents == null) return { ok: false, error: "unconfirmed" };
+    if (trialEnd !== null && (!Number.isFinite(trialEnd) || trialEnd * 1000 <= Date.now())) return { ok: false, error: "unconfirmed" };
+    if (p.expect && (monthlyCents > p.expect.monthlyCents || (p.expect.free && trialEnd === null))) return { ok: false, error: "unconfirmed" };
+    if (signup && trialEnd !== null) return { ok: false, error: "unconfirmed" };
+    const applicable = acceptance?.paymentMethod ?? row?.paymentMethod;
+    if (applicable && held.card !== applicable) return { ok: false, error: "unconfirmed" };
+    const item = await monthlyPrice(s, monthlyCents);
+    sent = await rows.sendPlanStart(p.cardSetup, held.generation, claim);
+    if (!sent) return { ok: false, error: "unconfirmed" };
+    const referral = trialEnd === null && !signup && referrals ? await referrals.reserve({ card: p.cardSetup, customer: p.customer, key: held.key, cents: monthlyCents }) : null;
+    if (referral && (referral.customer !== p.customer || referral.cents !== monthlyCents || referral.startKey !== held.key || referral.product !== PLAN_PRODUCT.id)) throw new Error("Referral start parameters mismatch");
+    if (referral && !referral.allowed) return { ok: false, error: "unconfirmed" };
+    try {
+      created = await s.subscriptions.create({
+        customer: p.customer,
+        items: [item],
+        ...(signup ? { discounts: [{ coupon: signup.coupon }] } : referral ? { discounts: [{ coupon: referral.coupon }] } : {}),
+        ...(trialEnd !== null ? { trial_end: trialEnd } : { payment_behavior: "error_if_incomplete" as const, billing_mode: { type: "flexible" as const } }),
+        default_payment_method: held.card,
+        metadata: { card_setup: p.cardSetup, start_key: held.key, ...(acceptance ? { report_checkout_acceptance: acceptance.id } : {}), price: cad(monthlyCents / 100), ...(trialEnd !== null ? { trial_start_reason: "workbook_delivered", delivery_confirmed: "true" } : { start_reason: purpose === "restart" ? "paid_restart" : "family_window_ended" }) },
+      }, { ...CARD_WRITE, idempotencyKey: held.key });
+    } catch (e) {
+      if (refusedByStripe(e)) {
+        // External (Stripe API): retains idempotency keys and replays cached results (including refusals) for 24 hours.
+        const refused = await refuseStart(rows, p.cardSetup, held.generation, claim);
+        if (refused && referral && referrals) await referrals.refused(referral);
+        if (purpose === "initial" && !(e instanceof Stripe.errors.StripeCardError)) throw e;
+        return { ok: false, error: refused ? "payment_refused" : "unconfirmed" };
+      }
+      console.error("[stripe] plan start not confirmed", e instanceof Error ? e.message : "failed");
+      return { ok: false, error: "unconfirmed" };
     }
-    console.error("[stripe] plan start not confirmed", e instanceof Error ? e.message : "failed");
-    return { ok: false, error: "unconfirmed" };
+  } finally {
+    if (!sent) await refuseStart(rows, p.cardSetup, held.generation, claim);
   }
   const plan = planCardOf(created);
   await closeRecord(rows, p.cardSetup, held.generation, startedOutcome(plan));
@@ -337,6 +342,15 @@ export async function endStuckPlanStart(s: Stripe, p: { cardSetup: string; custo
     return { ok: false, error: "already" };
   }
   return await rows.teamEndPlanStart(p.cardSetup, start.generation, p.admin) ? { ok: true } : { ok: false, error: "changed" };
+}
+
+async function refuseStart(rows: CardRows, cardSetup: string, generation: number, claim: string): Promise<boolean> {
+  try {
+    return await rows.refusePlanStart(cardSetup, generation, claim);
+  } catch (e) {
+    console.error("[stripe] plan start record not closed", e instanceof Error ? e.message : "failed");
+    return false;
+  }
 }
 
 async function closeRecord(rows: CardRows, cardSetup: string, generation: number, outcome: PlanStartOutcome) {

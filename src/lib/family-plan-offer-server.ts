@@ -3,7 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Json } from "@/lib/database";
 import { formatInZone } from "@/lib/family-time";
 import { loadFamilyZone } from "@/lib/family-time-server";
-import type { FamilyPlanOffer } from "@/lib/family-plan-words";
+import { hasFreeMonth, type FamilyPlanOffer } from "@/lib/family-plan-words";
 import { PLANS } from "@/lib/site";
 import { adminClient } from "@/lib/supabase-auth";
 
@@ -17,7 +17,7 @@ async function offerOf(db: SupabaseClient<Database>, parent: string, { data, err
   const { monthly_cents: cents, window, ends_at: endsAt } = data;
   if (typeof cents !== "number" || !Number.isInteger(cents) || cents <= 0) return null;
   const monthly = cents / 100;
-  if (window === "new" || window === "none" || window === "ended") return { monthly, window };
+  if (window === "new" || window === "own" || window === "none" || window === "ended") return { monthly, window };
   if (window !== "open" || typeof endsAt !== "string" || !Number.isFinite(Date.parse(endsAt))) return null;
   const zone = await loadFamilyZone(db, parent);
   return { monthly, window, endsAt, endsOn: formatInZone(endsAt, zone, { year: "numeric", month: "long", day: "numeric" }) };
@@ -59,6 +59,5 @@ export async function familyKeepsFreeMonth(db: SupabaseClient<Database>, parent:
   const { data, error } = await db.from("children").select("id").eq("parent_id", parent).order("created_at").order("id").limit(1).maybeSingle();
   if (error) throw new Error(`Free month child: ${error.message}`);
   if (!data) return false;
-  const offer = await tellFamilyPlanOffer(db, parent, data.id);
-  return offer?.window === "new" || offer?.window === "open";
+  return hasFreeMonth(await tellFamilyPlanOffer(db, parent, data.id));
 }

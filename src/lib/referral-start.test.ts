@@ -51,11 +51,11 @@ it("puts the saved sign-up discount on the first charge, and keeps the referral 
 });
 it("sends nothing when free days appear after the discount was chosen, and the next press can start",async()=>{
  const f=fixture(false,true);expect(await startPlan(f.s,start,undefined,f.billing.store,withSignup(f,{coupon:"school"}))).toEqual({ok:false,error:"signup_discount"});
- expect(f.requests).toHaveLength(0);expect(f.billing.planStarts.get("card")?.at(-1)?.state).toBe("refused");
+ expect(f.requests).toHaveLength(0);expect(f.billing.planStarts.get("card")).toBeUndefined();
  expect(await startPlan(f.s,start,undefined,f.billing.store,withSignup(f,null))).toMatchObject({ok:true});
 });
 it.each([{monthlyCents:7999,free:true},{monthlyCents:5999,free:false}])("sends nothing when the admitted terms are not the ones the admin read: %j",async expected=>{
  const f=fixture();expect(await startPlan(f.s,{...start,expect:expected},undefined,f.billing.store,f.referrals)).toEqual({ok:false,error:"offer_changed"});
- expect(f.requests).toHaveLength(0);expect(f.billing.planStarts.get("card")?.at(-1)?.state).toBe("refused");
+ expect(f.requests).toHaveLength(0);expect(f.billing.planStarts.get("card")).toBeUndefined();
  expect(await startPlan(f.s,{...start,expect:{monthlyCents:7999,free:false}},undefined,f.billing.store,f.referrals)).toMatchObject({ok:true});
 });

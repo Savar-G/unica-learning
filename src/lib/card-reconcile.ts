@@ -62,8 +62,17 @@ export interface PlanStart {
 
 export type PlanStartOutcome =
   | { state: "started"; subscription: string; firstCharge: string | null; email: boolean }
-  | { state: "other"; subscription: string }
-  | { state: "refused" };
+  | { state: "other"; subscription: string };
+
+export type StartClaim = "held" | "busy" | "withdrawn";
+
+export interface StartTerms {
+  purpose: "initial" | "restart";
+  monthlyCents: number;
+  revision?: string;
+  expect?: { monthlyCents: number; free: boolean };
+  paid?: boolean;
+}
 
 export interface CardRow extends NewestCard {
   cardId: string;
@@ -81,7 +90,9 @@ export interface CardRows {
   cardRowOfCustomer(customer: string): Promise<CardRow | null>;
   dueCardRows(changedAfter: number, limit: number): Promise<CardRow[]>;
   noteCardChecked(cardId: string): Promise<void>;
-  admitPlanStart(cardId: string, generation: number, key: string, card: string, terms?: { purpose: "initial" | "restart"; monthlyCents: number; revision?: string }): Promise<PlanStart>;
+  claimPlanStart(cardId: string, generation: number, key: string, card: string, claim: string, terms: StartTerms): Promise<PlanStart & { claim: StartClaim }>;
+  sendPlanStart(cardId: string, generation: number, claim: string): Promise<boolean>;
+  refusePlanStart(cardId: string, generation: number, claim: string): Promise<boolean>;
   finishPlanStart(cardId: string, generation: number, outcome: PlanStartOutcome): Promise<void>;
   notePlanEmail(cardId: string, generation: number, state: "sent" | "unknown"): Promise<void>;
   claimPlanAlert(cardId: string, generation: number): Promise<boolean>;
@@ -232,7 +243,7 @@ export function pressStep(start: PlanStart | null, plans: PlanCard[], now: numbe
 
 const closed = (start: PlanStart, outcome: PlanStartOutcome, now: number): PlanStart => ({
   ...start, state: outcome.state, finished: now,
-  subscription: outcome.state === "refused" ? null : outcome.subscription,
+  subscription: outcome.subscription,
   firstCharge: outcome.state === "started" ? outcome.firstCharge : null,
   email: outcome.state === "started" && outcome.email ? "pending" : "none",
 });

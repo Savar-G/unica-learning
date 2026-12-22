@@ -2212,6 +2212,43 @@ export type Database = {
           },
         ]
       }
+      child_free_months: {
+        Row: {
+          child_id: string
+          parent_id: string
+          promised_at: string
+          session_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          child_id: string
+          parent_id: string
+          promised_at?: string
+          session_id?: string | null
+        }
+        Update: {
+          child_id?: string
+          parent_id?: string
+          promised_at?: string
+          session_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "child_free_months_child_id_fkey"
+            columns: ["child_id"]
+            isOneToOne: true
+            referencedRelation: "children"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "child_free_months_parent_id_fkey"
+            columns: ["parent_id"]
+            isOneToOne: false
+            referencedRelation: "parents"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       child_plan_controls: {
         Row: {
           cancelled: boolean
@@ -5311,6 +5348,8 @@ export type Database = {
       plan_starts: {
         Row: {
           card_setup_id: string
+          claim: string | null
+          claimed_at: string | null
           email_attempts: number
           email_claim_token: string | null
           email_claimed_at: string | null
@@ -5334,6 +5373,7 @@ export type Database = {
           payment_method_id: string
           purpose: string
           read_tried_at: string | null
+          sent_claim: string | null
           start_key: string
           started_at: string
           state: string
@@ -5347,6 +5387,8 @@ export type Database = {
         ComputedFields: never
         Insert: {
           card_setup_id: string
+          claim?: string | null
+          claimed_at?: string | null
           email_attempts?: number
           email_claim_token?: string | null
           email_claimed_at?: string | null
@@ -5370,6 +5412,7 @@ export type Database = {
           payment_method_id: string
           purpose?: string
           read_tried_at?: string | null
+          sent_claim?: string | null
           start_key: string
           started_at?: string
           state?: string
@@ -5382,6 +5425,8 @@ export type Database = {
         }
         Update: {
           card_setup_id?: string
+          claim?: string | null
+          claimed_at?: string | null
           email_attempts?: number
           email_claim_token?: string | null
           email_claimed_at?: string | null
@@ -5405,6 +5450,7 @@ export type Database = {
           payment_method_id?: string
           purpose?: string
           read_tried_at?: string | null
+          sent_claim?: string | null
           start_key?: string
           started_at?: string
           state?: string
@@ -13297,6 +13343,22 @@ export type Database = {
         }[]
       }
       claim_plan_cancel_alert: { Args: { p_id: string }; Returns: boolean }
+      claim_plan_start: {
+        Args: {
+          p_card: string
+          p_claim: string
+          p_free?: boolean
+          p_generation: number
+          p_key: string
+          p_max_cents?: number
+          p_monthly_cents: number
+          p_paid?: boolean
+          p_payment_method: string
+          p_purpose: string
+          p_revision: string
+        }
+        Returns: Json
+      }
       claim_plan_start_alert: {
         Args: { p_card: string; p_generation: number }
         Returns: boolean
@@ -14633,6 +14695,14 @@ export type Database = {
         }
         Returns: Json
       }
+      refuse_plan_start: {
+        Args: {
+          p_card: string
+          p_claim: string
+          p_generation: number
+        }
+        Returns: boolean
+      }
       register_report_checkout: {
         Args: {
           p_card: string
@@ -15347,6 +15417,14 @@ export type Database = {
       send_due_scan_photos: {
         Args: { p_child: string; p_ids: string[]; p_parent: string }
         Returns: string[]
+      }
+      send_plan_start: {
+        Args: {
+          p_card: string
+          p_claim: string
+          p_generation: number
+        }
+        Returns: boolean
       }
       send_scan_photos: {
         Args: { p_child: string; p_ids: string[]; p_parent: string }

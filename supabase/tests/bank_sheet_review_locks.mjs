@@ -38,8 +38,7 @@ async function install(db, migration) {
 }
 
 function manualEditWithKey() {
-  const example = read("../migrations/LOCK_ORDER.md").match(/## Editing a bank sheet by hand.*?```sql\n(.*?)\n```/s)?.[1];
-  assert.ok(example, "missing manual sheet transaction");
+  const example = read("../../scripts/bank-sheet-manual-edit.sql");
   const edit = example.replace("set content", "set sheet_id = sheet_id, content");
   assert.notEqual(edit, example);
   return edit;

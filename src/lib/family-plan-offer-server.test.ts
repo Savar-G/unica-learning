@@ -10,7 +10,7 @@ import { familyKeepsFreeMonth, loadFamilyPlanOffer, recordCheckoutTerms } from "
 const answers = (reply: (path: string, body: Record<string, unknown>) => unknown) => createClient<Database>("https://fixture.invalid", "synthetic", { auth: { persistSession: false, autoRefreshToken: false }, global: { fetch: async (input, init) =>
   Response.json(reply(new URL(String(input)).pathname, init?.body ? JSON.parse(String(init.body)) : {})) } });
 
-it.each(["new", "none", "ended"] as const)("loads the %s family offer for the owned child before a card exists", async window => {
+it.each(["new", "own", "none", "ended"] as const)("loads the %s family offer for the owned child before a card exists", async window => {
   f.db = answers((path, body) => {
     expect(path).toBe("/rest/v1/rpc/family_plan_offer_v2");
     expect(body).toEqual({ p_parent: "parent", p_child: "child", p_agreed_cents: 7999 });
@@ -36,7 +36,7 @@ it("saves the exact terms of the payment page", async () => {
   expect(await recordCheckoutTerms(answers(() => false), { cardId: "card", sessionId: "cs_3", offer: { monthly: 79.99, window: "new" } })).toBe(false);
 });
 
-it.each([["new", true], ["none", false], ["ended", false]] as const)("reads whether a family keeps a free month: %s", async (window, keeps) => {
+it.each([["new", true], ["own", true], ["none", false], ["ended", false]] as const)("reads whether a family keeps a free month: %s", async (window, keeps) => {
   const db = answers(path => path.endsWith("/children") ? [{ id: "child" }] : path.endsWith("/tell_family_plan_offer") ? { monthly_cents: 7999, window, ends_at: null } : null);
   expect(await familyKeepsFreeMonth(db, "parent")).toBe(keeps);
 });

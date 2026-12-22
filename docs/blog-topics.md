@@ -1,6 +1,6 @@
 # Blog topic queue
 
-The weekly routine (`docs/blog-automation.md`) takes the first `todo` row from the top. Research behind this list:
+The weekly routine takes the first `todo` row from the top. Research behind this list:
 `.design/research/blog-seo-2026-10-27.md` (Google autocomplete for Canada, SERP checks, BC school calendar) and
 `.design/research/seo-demand/`. Autocomplete shows that parents search a phrase; it does not give volume.
 

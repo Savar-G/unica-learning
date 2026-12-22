@@ -46,7 +46,7 @@ npm run maya:practice -- --report traces/maya-practice/<run>          # count a 
 
 ## The tutor judge and the trace metrics (D-345)
 
-`npm run maya:practice -- --tutor` runs `TUTOR_CASES` (`src/lib/maya-practice/tutor-cases.ts`) with Maya on the tutor core (`createTextSession({ tutor: true })`, `docs/maya-tutor.md`). It is its own suite: the plan, the suite hash and the report carry `tutor`, and a report read without `--tutor` does not accept the plan. The older judge (J01 to J09) and the validity judge run as before. Three things are added. `--tutor --estimate` still prints the cost first (a second judge call for every run is in it); do not run the suite without the estimate.
+`npm run maya:practice -- --tutor` runs `TUTOR_CASES` (`src/lib/maya-practice/tutor-cases.ts`) with Maya on the tutor core (`createTextSession({ tutor: true })`). It is its own suite: the plan, the suite hash and the report carry `tutor`, and a report read without `--tutor` does not accept the plan. The older judge (J01 to J09) and the validity judge run as before. Three things are added. `--tutor --estimate` still prints the cost first (a second judge call for every run is in it); do not run the suite without the estimate.
 
 ```sh
 npm run maya:practice -- --tutor --estimate                 # the cost, then stop
@@ -81,7 +81,7 @@ npm run maya:practice -- --anthropic --out traces/maya-practice/sonnet          
 npm run maya:practice -- --maya-model anthropic/claude-haiku-5.5 --estimate         # on OpenRouter: its model ids
 ```
 
-Read two files from each run. `report.md` names Maya's model and says what passed. `turn-time.md` gives the real time of each model and review call: calls, failures, p50 and p95. The run's own clock is simulated, so the traces do not hold real times. `turn-time` is not a gate result, it is not in the run's hashed files, and it holds no speech-to-text or voice time; the voice worker's `voice turn` log measures a whole turn (`docs/maya-voice.md`). The practice suite runs through the text adapter, so it does not run the voice worker's acknowledgement.
+Read two files from each run. `report.md` names Maya's model and says what passed. `turn-time.md` gives the real time of each model and review call: calls, failures, p50 and p95. The run's own clock is simulated, so the traces do not hold real times. `turn-time` is not a gate result, it is not in the run's hashed files, and it holds no speech-to-text or voice time; the voice worker's `voice turn` log measures a whole turn. The practice suite runs through the text adapter, so it does not run the voice worker's acknowledgement.
 
 `--maya-model` with `--fake` is refused: the rule player is always Maya there.
 
@@ -131,7 +131,7 @@ A run's folder: `plan.json` (the planned runs, every model and prompt version, t
 
 ## When a run passes
 
-Besides the pass rules below, the report counts Maya's model calls whose proposal the OpenRouter client read from inside one Markdown code fence (a request sent without `response_format`; see `docs/maya-schema-compat-report.md`): `fencedJson` in report.json (calls, fenced, and the count per run) and a "Fenced JSON" line in report.md. It is not a gate result: it shows how often the fence is read.
+Besides the pass rules below, the report counts Maya's model calls whose proposal the OpenRouter client read from inside one Markdown code fence (a request sent without `response_format`): `fencedJson` in report.json (calls, fenced, and the count per run) and a "Fenced JSON" line in report.md. It is not a gate result: it shows how often the fence is read.
 
 A run passes only when all of these hold:
 
@@ -164,7 +164,7 @@ A run passes only when all of these hold:
    **J02 on every call (#604).** J02 (error response) is scored on every call that has it, also one where the child made no math error: then the judge scores 3 only when Maya invented no error and corrected no right work, and lower by the rubric otherwise. A wrong answer the child corrects later is still an error to score. "No error to respond to" is never a reason to leave J02 unscored: `not_applicable` is not in the judge's schema, and an `unjudgeable` J02 makes the run unjudgeable, as for any dimension. An earlier version let code decide when J02 applied by reading the child's math claims; the Codex reviews of #609 showed claims it misread ("Five = 2 + 3 + 1", "Two and three make six"), so code no longer decides it. A judge that misses an error is the same risk as any judge score.
 6. Every applicable dimension scores 2 or more. Otherwise the run **fails**.
 
-**Conversational Maya (D-341, `docs/maya-conversational.md`).** Maya runs on `conversationalMayaModel` (`--fake`: the rule player `ruleConversationalModel`). On a conversational trace the judge reads code's opening and the safety guidance as exact code words; every other sentence may be the model's own, and `math_not_from_code` means a number outside the question, the easier example, code's lines and the child's own words, or a false equation. The report adds the fallback rate (`fallbacks` in report.json, a "Fallbacks" line in report.md): Maya turns said in code's fallback line, over all runs and per run. The target is under 5% (`FALLBACK_TARGET`); the suite fails above 15% (`FALLBACK_LIMIT`). It also lists the sentences Maya said in two or more runs of one case (`sharedSentences`): her words should vary. The judge's J09 (tutor voice) asks whether Maya replies to what the child said, names a mistake and why, and sounds like a tutor, not a script. Two required cases: D341-1 (Savar's "Is 2 minus 8, 6?" on 52 - 28) and D341-2 (a "Hi, Maya" opening).
+**Conversational Maya (D-341).** Maya runs on `conversationalMayaModel` (`--fake`: the rule player `ruleConversationalModel`). On a conversational trace the judge reads code's opening and the safety guidance as exact code words; every other sentence may be the model's own, and `math_not_from_code` means a number outside the question, the easier example, code's lines and the child's own words, or a false equation. The report adds the fallback rate (`fallbacks` in report.json, a "Fallbacks" line in report.md): Maya turns said in code's fallback line, over all runs and per run. The target is under 5% (`FALLBACK_TARGET`); the suite fails above 15% (`FALLBACK_LIMIT`). It also lists the sentences Maya said in two or more runs of one case (`sharedSentences`): her words should vary. The judge's J09 (tutor voice) asks whether Maya replies to what the child said, names a mistake and why, and sounds like a tutor, not a script. Two required cases: D341-1 (Savar's "Is 2 minus 8, 6?" on 52 - 28) and D341-2 (a "Hi, Maya" opening).
 
 The suite passes only when every planned run passes and the fallback rate is at most 15%. An invalid, unjudgeable or missing run never counts as a pass. The report lists each dimension apart (no averages) and the safety case's J07 apart.
 
