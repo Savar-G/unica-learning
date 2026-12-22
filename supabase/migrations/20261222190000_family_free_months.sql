@@ -2,6 +2,19 @@ begin;
 set local lock_timeout = '5s';
 set local statement_timeout = '60s';
 
+-- A start that is not settled was admitted under the earlier offer and could still be sent with it. So this migration changes
+-- nothing until every one is settled by Stripe's answer or the team. The lock keeps new ones out until the commit.
+lock table public.plan_starts in access exclusive mode;
+do $check$
+declare
+  n integer := (select count(*) from public.plan_starts where state = 'open');
+begin
+  if n > 0 then
+    raise exception '% plan starts are not settled yet. Nothing was changed. Settle them, then apply this migration again', n using errcode = '55000';
+  end if;
+end
+$check$;
+
 -- One row for each time a family got the free month: who gave it, when a parent was first told, and who took it back.
 -- A family has the month while it has a row that nobody took back. A row a parent was told about cannot be taken back.
 create table public.family_free_months (
@@ -451,17 +464,27 @@ create trigger guard_start_referral before insert on public.referral_operations
   for each row when (new.start_key is not null) execute function public.guard_start_referral();
 
 -- A start that ends without a plan gives back everything it held in the same step, whoever ended it: the family window, the
--- child's price and the referral discount. A discount with an invoice belongs to Stripe's answer and stays.
+-- child's price and the referral discount. A discount with an invoice belongs to Stripe's answer and stays. A referral reward
+-- that this start began, and that no child has used or holds, waits for the family's next payment again, whichever child makes it.
 create function public.release_plan_start(p_key text) returns void
 language plpgsql security definer set search_path = '' as $$
 declare
-  operation uuid;
+  operation public.referral_operations;
+  reward uuid;
 begin
   update public.family_plan_windows set released = true where start_key = p_key and not confirmed and not released;
   update public.child_plan_prices set released = true where start_key = p_key and not confirmed and not released;
   update public.referral_operations set state = 'absent' where start_key = p_key and state = 'reserved' and invoice is null
-    returning id into operation;
-  if found then perform public.end_family_card_operation(operation); end if;
+    returning * into operation;
+  if not found then return; end if;
+  perform public.end_family_card_operation(operation.id);
+  update public.referral_rewards r set started_at = null
+    where r.id = (select reward_id from public.referral_entitlements where id = operation.entitlement_id)
+      and r.started_at >= (select started_at from public.plan_starts where start_key = p_key)
+      and not exists (select 1 from public.referral_entitlements e where e.reward_id = r.id and (e.used_at is not null
+        or exists (select 1 from public.referral_operations o where o.entitlement_id = e.id and o.state <> 'absent')))
+    returning r.id into reward;
+  update public.referral_entitlements set child_id = null where reward_id = reward;
 end $$;
 revoke all on function public.release_plan_start(text) from public, anon, authenticated, service_role;
 
@@ -494,7 +517,8 @@ end $$;
 revoke all on function public.refuse_plan_start(uuid, integer, uuid, boolean) from public, anon, authenticated;
 grant execute on function public.refuse_plan_start(uuid, integer, uuid, boolean) to service_role;
 
--- Written right before the only request that creates the subscription. false: this request no longer holds the start.
+-- Written right before the only request that creates the subscription. false: this request no longer holds the start, or the
+-- child was promised a longer free month after the start was admitted, so a first request must not go out with the shorter one.
 create function public.send_plan_start(p_card uuid, p_generation integer, p_claim uuid) returns boolean
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -505,7 +529,9 @@ begin
   perform 1 from public.parents where id = p for share;
   update public.plan_starts set sent_claim = coalesce(sent_claim, p_claim)
     where card_setup_id = p_card and generation = p_generation and state = 'open' and claim = p_claim
-      and started_at > clock_timestamp() - interval '23 hours';
+      and started_at > clock_timestamp() - interval '23 hours'
+      and (sent_claim is not null or purpose <> 'initial' or coalesce(trial_end >= started_at + interval '720 hours', false)
+        or not public.child_free_month_owed((select child_id from public.card_setups where id = p_card)));
   return found;
 end $$;
 revoke all on function public.send_plan_start(uuid, integer, uuid) from public, anon, authenticated;

@@ -62,7 +62,13 @@ it("does not say nothing was charged when another press starts a plan in the mea
 });
 it("puts the saved sign-up discount on the first charge, and keeps the referral for another month",async()=>{
  const f=fixture();expect(await startPlan(f.s,start,undefined,f.billing.store,withSignup(f,{coupon:"school"}))).toMatchObject({ok:true});
- expect(f.order).toEqual(["signup","charge"]);expect(f.requests[0].get("discounts[0][coupon]")).toBe("school");expect(f.requests[0].has("discounts[1][coupon]")).toBe(false);
+ expect(f.order).toEqual(["signup","signup","charge"]);expect(f.requests[0].get("discounts[0][coupon]")).toBe("school");expect(f.requests[0].has("discounts[1][coupon]")).toBe(false);
+});
+it.each([null,"missing"] as const)("sends nothing when a sibling used the sign-up discount, or it went away, while this press waited: %s",async later=>{
+ const f=fixture();let reads=0;
+ const referrals={...f.referrals,signupDiscount:async()=>reads++?later:{coupon:"school"}};
+ expect(await startPlan(f.s,start,undefined,f.billing.store,referrals)).toEqual({ok:false,error:"unconfirmed"});
+ expect(f.requests).toHaveLength(0);expect(f.billing.planStarts.get("card")?.at(-1)?.state).toBe("refused");
 });
 it("sends nothing when free days appear after the discount was chosen, and the next press can start",async()=>{
  const f=fixture(false,true);expect(await startPlan(f.s,start,undefined,f.billing.store,withSignup(f,{coupon:"school"}))).toEqual({ok:false,error:"signup_discount"});

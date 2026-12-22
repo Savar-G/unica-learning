@@ -282,6 +282,8 @@ export async function startPlan(s: Stripe, p: { cardSetup: string; customer: str
     if (trialEnd !== null && (!Number.isFinite(trialEnd) || trialEnd * 1000 <= Date.now())) return { ok: false, error: "unconfirmed" };
     if (p.expect && (monthlyCents > p.expect.monthlyCents || (p.expect.free && trialEnd === null))) return { ok: false, error: "unconfirmed" };
     if (signup && trialEnd !== null) return { ok: false, error: "unconfirmed" };
+    const kept = signup && await referrals?.signupDiscount?.({ customer: p.customer, purpose });
+    if (signup && (!kept || kept === "missing" || kept.coupon !== signup.coupon)) return { ok: false, error: "unconfirmed" };
     const applicable = acceptance?.paymentMethod ?? row?.paymentMethod;
     if (applicable && held.card !== applicable) return { ok: false, error: "unconfirmed" };
     const item = await monthlyPrice(s, monthlyCents);

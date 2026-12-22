@@ -3,7 +3,7 @@ import { pageMetadata } from "@/lib/metadata";
 import { JsonLd } from "@/components/json-ld";
 import { pageJsonLd } from "@/lib/structured-data";
 import { SupportPage } from "@/components/support-page";
-import { PLANS, cad } from "@/lib/site";
+import { ADDITIONAL_CHILD_PRICE, PLANS, cad } from "@/lib/site";
 import { BUSINESS_NAME, SUPPORT_EMAIL, SUPPORT_HREF } from "@/lib/contact";
 
 const PAGE = {
@@ -35,7 +35,7 @@ export default function Terms() {
     <p>To request deletion at any time, email <a href={SUPPORT_HREF}>{SUPPORT_EMAIL}</a> from the account email address. We confirm that the request is yours. We then remove the parent account, children, tests, answers, typed working, drawings, reviews, reports, Maya&apos;s chats and notes, account links, card setup and waitlist records, and assessment email records. If deletion is interrupted, we keep the request and retry. A deletion you ask for by email does not cancel a workbook subscription. If your account page offers it, you can also delete the family account yourself with a one-time code that we email to your account address. That stops each workbook plan at once, with no further charges and no refund for time already paid. Neither way removes historical reservation and payment records. Ask us about those separately. The <Link href="/privacy">privacy policy</Link> explains retention and copies outside account storage.</p>
     <h2>Adding your card and payments</h2>
     <p>After the report, a family on the British Columbia curriculum can choose the plan and add a card on a secure payment page. We charge nothing when you add it. If you cannot add your card, email <a href={SUPPORT_HREF}>{SUPPORT_EMAIL}</a> for help.</p>
-    <p>We charge nothing before delivery of your first workbook is confirmed. After that, your first payment is CAD {cad(PLANS.one.price)}, then CAD {cad(PLANS.one.price)} each month until you cancel. When your plan starts, we email you the date of your first charge. You can cancel from your account at any time; cancelling stops the next charge. Families who saved a card under our earlier free-month offer keep that free month as offered when they saved the card.</p>
+    <p>We charge nothing before delivery of your first workbook is confirmed. After that, your first payment is at most CAD {cad(PLANS.one.price)}. Then it is at most CAD {cad(PLANS.one.price)} a month until you cancel. It can be less: each child after the first is CAD {cad(ADDITIONAL_CHILD_PRICE)} a month, and an eligible referral benefit gives 50% off one paid month. When your plan starts, we email you the date of your first charge. You can cancel from your account at any time; cancelling stops the next charge. Families who saved a card under our earlier free-month offer keep that free month as offered when they saved the card.</p>
     <h2 id="referrals">Family referrals</h2>
     <p>Every family can share its permanent generated referral code or link, including a family on a free or cancelled plan. A family that has never paid can confirm one other family&apos;s code on Unica before its first payment. A family cannot refer itself. A shared mailing address alone does not establish self-referral.</p>
     <p>The referred family receives 50% off one paid monthly renewal for each child enrolled when the benefit starts. The discount uses each child&apos;s existing price, including the sibling price and a lower historical offer. A child with only an assessment is not enrolled. Later children join later rewards.</p>

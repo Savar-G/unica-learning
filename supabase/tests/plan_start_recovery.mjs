@@ -206,13 +206,14 @@ async function check(db, app, stranded) {
   let count = 0;
   console.error = () => {};
   try {
-    for (const kind of STARTS) for (const referral of [false, true]) for (const [failure, plan] of Object.entries(FAILURES)) {
+    for (const kind of STARTS) for (const referral of [false, true, "a sibling uses it"]) for (const [failure, plan] of Object.entries(FAILURES)) {
+      if (referral === "a sibling uses it" && (plan.charged || (plan.open && !plan.repeats))) continue;
       if (process.env.ONLY && !`${kind}, ${failure}`.includes(process.env.ONLY)) continue;
       count++;
       const problem = await story(db, app, stripe, kind, referral, plan).catch((e) => e.message.split("\n")[0]);
       await db.query("rollback");
       await db.query("delete from parents");
-      if (problem) wrong.push(`${kind}${referral ? " with a referral" : ""}, ${failure}: ${problem}`);
+      if (problem) wrong.push(`${kind}${referral ? " with a referral" : ""}${referral === "a sibling uses it" ? " that a sibling uses" : ""}, ${failure}: ${problem}`);
     }
   } finally {
     console.error = quiet;
@@ -225,7 +226,8 @@ async function check(db, app, stranded) {
 
 async function story(db, app, stripe, kind, referral, plan) {
   const data = supabase(db), rows = app.supabaseCardRows(data), services = referralServices(app, data, stripe);
-  const f = await newFamily(db, kind === "sibling" ? 2 : 1), n = f.cards.length - 1, customer = "cus_" + f.cards[n];
+  const n = kind === "sibling" ? 1 : 0, other = n + 1;
+  const f = await newFamily(db, other + (referral === "a sibling uses it" ? 1 : 0)), customer = "cus_" + f.cards[n];
   const press = async (child = n, purpose = kind === "restart" ? "restart" : "initial") => {
     try {
       return await app.startPlan(stripe.client, { cardSetup: f.cards[child], customer: "cus_" + f.cards[child], price: 79.99, deliveryConfirmed: true, purpose }, new Date(), rows, app.referralStarts(services));
@@ -253,11 +255,18 @@ async function story(db, app, stripe, kind, referral, plan) {
   if (!plan.open && !plan.charged) await settled("before the retry");
   if (plan.open) await pass(61);
   if (made().length !== (plan.charged ? 1 : 0)) return `${made().length} plans before the retry`;
-  let retry = await press();
+  let retry = referral === "a sibling uses it" && !plan.repeats ? null : await press();
   if (plan.repeats) {
     if (!plan.repeats.includes(retry.error)) return `the retry answers ${retry.error}`;
     await settled("after the repeated answer");
-    retry = await press();
+    if (referral !== "a sibling uses it") retry = await press();
+  }
+  if (referral === "a sibling uses it") {
+    if (!plan.repeats && made().length) return "the failed start made a plan";
+    const next = await press(other, "initial");
+    if (!next.ok) return `the sibling's start answers ${next.error} ${next.detail ?? ""}`;
+    const coupons = stripe.plans.slice(earlier).map((p) => p.coupon ?? "none").join();
+    return coupons === "half" ? undefined : `the sibling's first payment has ${coupons} discount`;
   }
   if (!(retry.ok || (plan.team && plan.charged && retry.error === "already"))) return `the retry answers ${retry.error} ${retry.detail ?? ""}`;
   if (made().length !== 1) return `${made().length} plans`;
