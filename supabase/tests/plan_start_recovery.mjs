@@ -83,7 +83,12 @@ async function refer(db, f) {
 }
 const NOTICE = "2026-12-20";
 const agree = (db, f, version = NOTICE) => db.query("select public.accept_maya_notice($1, $2, $1, 'agreed', clock_timestamp())", [f.parent, version]);
-const claimStart = (db, card, key, claim) => db.query("select public.claim_agreed_plan_start($1, 1, $2, 'pm', 'initial', 7999, '', $3, $4)", [card, key, claim, NOTICE]);
+const claimStart = (db, card, key, claim, generation = 1) => db.query("select public.claim_agreed_plan_start($1, $2, $3, 'pm', 'initial', 7999, '', $4, $5)", [card, generation, key, claim, NOTICE]);
+const claimRestart = async (db, f, card, key, claim, generation) => {
+  const { rows: [{ seen }] } = await db.query("select public.preview_plan_restart($1, $2, $3, $4) seen", [f.parent, card, generation, NOTICE]);
+  await db.query("select public.press_plan_restart($1, $2, clock_timestamp())", [f.parent, seen]);
+  await db.query("select public.claim_agreed_plan_start($1, $2, $3, 'pm', 'restart', 7999, '', $4, $5, $6)", [card, generation, key, claim, NOTICE, seen]);
+};
 const deletable = async (db, f) => (await db.query("select public.check_parent_family_deletion($1) answer", [f.parent])).rows[0].answer;
 
 async function strandBefore(db) {
@@ -402,13 +407,14 @@ async function everyOrder(db, app) {
         const name = `${kind}, ${paper}, the start ${end}${removed ? ", no sibling had a part and the child is deleted" : ""}, order: ${order}`;
         const stripe = fakeStripe(app.Stripe), data = supabase(db), rows = app.supabaseCardRows(data), services = referralServices(app, data, stripe);
         const n = kind === "sibling" ? 1 : 0, generation = kind === "restart" ? 2 : 1, f = await newFamily(db, n + 3), card = f.cards[n], key = randomUUID(), claim = randomUUID();
+        await agree(db, f);
         const press = (child) => app.startPlan(stripe.client, { cardSetup: f.cards[child], customer: "cus_" + f.cards[child], price: 79.99, deliveryConfirmed: true, purpose: "initial" }, new Date(), rows, app.referralStarts(services));
         if (kind !== "first child") {
           assert.equal((await press(0)).ok, true, "the earlier start");
           if (kind === "restart") stripe.plans[0].status = "canceled";
         }
         await refer(db, f);
-        await db.query("select public.claim_plan_start($1, $2, $3, 'pm', $4, 7999, '', $5)", [card, generation, key, kind === "restart" ? "restart" : "initial", claim]);
+        await (kind === "restart" ? claimRestart(db, f, card, key, claim, generation) : claimStart(db, card, key, claim));
         const { reservation } = await command(db, { action: "start", parent: f.parent, child: f.children[n], children: removed ? [f.children[n]] : [f.children[n], f.children[n + 1]], customer: "cus_" + card, key, cents: 7999, coupon: "half", product: "unica_math" });
         assert.ok(reservation, name);
         assert.equal((await db.query("select public.send_plan_start($1, $2, $3) sent", [card, generation, claim])).rows[0].sent, true);
@@ -447,11 +453,12 @@ async function everyOrder(db, app) {
 async function usedAfterSiblingTookIt(db) {
   for (const again of ["no", "after the sibling", "with the same part"]) {
     const all = await newFamily(db, 3), f = { parent: all.parent, children: all.children.slice(1), cards: all.cards.slice(1) }, keys = [randomUUID(), randomUUID(), randomUUID()], claims = keys.map(() => randomUUID());
-    await db.query("select public.claim_plan_start($1, 1, $2, 'pm', 'initial', 7999, '', $3)", [all.cards[0], randomUUID(), randomUUID()]);
+    await agree(db, all);
+    await claimStart(db, all.cards[0], randomUUID(), randomUUID());
     await db.query("select public.finish_plan_start($1, 1, 'started', $2, now(), false)", [all.cards[0], "sub_0"]);
     await refer(db, all);
     const start = async (attempt, child, generation) => {
-      await db.query("select public.claim_plan_start($1, $2, $3, 'pm', 'initial', 7999, '', $4)", [f.cards[child], generation, keys[attempt], claims[attempt]]);
+      await claimStart(db, f.cards[child], keys[attempt], claims[attempt], generation);
       return (await command(db, { action: "start", parent: f.parent, child: f.children[child], children: f.children, customer: "cus_" + f.cards[child], key: keys[attempt], cents: 7999, coupon: "half", product: "unica_math" })).reservation;
     };
     const samePart = again === "with the same part";
