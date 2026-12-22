@@ -307,23 +307,46 @@ async function check(db, peer, migration) {
     "a start never goes out with less than a page promised after it was admitted": async () => {
       const hold = (f, n, generation, claim) => rpc("claim_plan_start", [f.cards[n], generation, randomUUID(), "pm", "initial", 7999, "", claim, null, false, false]);
       const send = (f, n, generation, claim) => rpc("send_plan_start", [f.cards[n], generation, claim]);
-      for (const started of [false, true]) for (const promise of ["earlier", "none"]) {
+      for (const started of [false, true]) for (const sent of [false, true]) {
         const f = await family(), claim = randomUUID(), next = randomUUID();
         if (started) await finish(f.cards[0], await admit(f.cards[0]));
         await opened(f, 1, "cs_between_" + f.cards[1], ago(HOUR));
         assert.equal((await hold(f, 1, 1, claim)).trial_end, null);
-        if (promise === "none") {
-          assert.equal(await send(f, 1, 1, claim), true);
-          await complete(f, 1, "cs_between_" + f.cards[1]);
-          assert.equal(await send(f, 1, 1, claim), true, "a start that may be at Stripe is only repeated as it was");
-          continue;
-        }
+        if (sent) assert.equal(await send(f, 1, 1, claim), true);
         await complete(f, 1, "cs_between_" + f.cards[1]);
         assert.equal(await send(f, 1, 1, claim), false);
-        assert.equal(await rpc("refuse_plan_start", [f.cards[1], 1, claim]), true);
+        const holder = sent ? randomUUID() : claim;
+        if (sent) {
+          await wait(f.cards[1]);
+          assert.deepEqual([(await hold(f, 1, 1, holder)).claim, await send(f, 1, 1, holder)], ["held", false]);
+          assert.equal(await rpc("refuse_plan_start", [f.cards[1], 1, holder]), false, "Stripe may have a plan from the first request");
+        }
+        assert.equal(await rpc("refuse_plan_start", [f.cards[1], 1, holder, sent]), true);
         assert.equal(days(await hold(f, 1, 2, next)), 30);
         assert.equal(await send(f, 1, 2, next), true);
       }
+    },
+    "a request sent again never has fewer free days than promised": async () => {
+      for (const promise of ["the family's month", "a month of its own"]) {
+        const f = await family(3), n = promise === "a month of its own" ? 1 : 0;
+        if (n) { await finish(f.cards[0], await admit(f.cards[0])); await earlier(f, 1, "cs_again_" + f.cards[1]); } else await set(f.parent, true);
+        const one = await claim(f.cards[n]);
+        assert.deepEqual([days(one), await send(f.cards[n], one)], [30, true]);
+        await wait(f.cards[n], 10 * 3600);
+        const again = await claim(f.cards[n]);
+        assert.deepEqual([again.claim, await send(f.cards[n], again)], ["held", false], promise);
+        assert.equal(await rpc("refuse_plan_start", [f.cards[n], 1, again.token, true]), true);
+        const next = await claim(f.cards[n], { generation: 2 });
+        assert.deepEqual([days(next), await send(f.cards[n], next)], [30, true], promise);
+      }
+      const f = await family();
+      await set(f.parent, true);
+      await finish(f.cards[0], await admit(f.cards[0]));
+      const inside = await claim(f.cards[1]);
+      assert.equal(await send(f.cards[1], inside), true);
+      await wait(f.cards[1]);
+      const again = await claim(f.cards[1]);
+      assert.deepEqual([again.claim, await send(f.cards[1], again)], ["held", true], "the family's running month ends on the date it named");
     },
     "a parent who was told keeps the month": async () => {
       const f = await family();
@@ -561,10 +584,10 @@ async function check(db, peer, migration) {
 
   const claim = (card, { generation = 1, key = randomUUID(), token = randomUUID(), purpose = "initial", max = null, wantsFree = false, paid = false, on = db } = {}) =>
     rpc("claim_plan_start", [card, generation, key, "pm", purpose, 7999, "", token, max, wantsFree, paid], on).then((answer) => ({ ...answer, token }));
-  const send = (card, start, on = db) => rpc("send_plan_start", [card, start.generation, start.token], on);
+  const send = (card, start, on = db, signup = false) => rpc("send_plan_start", [card, start.generation, start.token, signup], on);
   const refuse = (card, start, on = db) => rpc("refuse_plan_start", [card, start.generation, start.token], on);
   const states = async (card) => (await db.query("select string_agg(state, ',' order by generation) states from plan_starts where card_setup_id = $1", [card])).rows[0].states;
-  const wait = (card, seconds = 61) => db.query("update plan_starts set claimed_at = claimed_at - make_interval(secs => $2), started_at = started_at - make_interval(secs => $2) where card_setup_id = $1 and state = 'open'", [card, seconds]);
+  const wait = (card, seconds = 61) => db.query("update plan_starts set claimed_at = claimed_at - make_interval(secs => $2), started_at = started_at - make_interval(secs => $2), trial_end = trial_end - make_interval(secs => $2) where card_setup_id = $1 and state = 'open'", [card, seconds]);
   const claims = {
     "a stale request cannot refuse the start another request claimed": async () => {
       const f = await family();
@@ -646,13 +669,44 @@ async function check(db, peer, migration) {
       await wait(f.cards[0], 23 * 3600 + 1);
       assert.equal(await send(f.cards[0], one), false);
     },
+    "a request sends within 30 seconds or not at all, so none is on its way when the next one asks Stripe": async () => {
+      for (const [seconds, sends] of [[25, true], [31, false]]) {
+        const f = await family(), one = await claim(f.cards[0]);
+        await wait(f.cards[0], seconds);
+        assert.deepEqual([await send(f.cards[0], one), (await claim(f.cards[0])).claim], [sends, "busy"]);
+      }
+    },
+    "one start of a family at a time has the sign-up discount, and only a start that made no plan gives it back": async () => {
+      const f = await family(3), key = async () => (await db.query("select signup_start_key key from referral_accounts where parent_id = $1", [f.parent])).rows[0]?.key ?? null;
+      await finish(f.cards[0], await admit(f.cards[0]));
+      const [restart, sibling] = [await claim(f.cards[0], { generation: 2, purpose: "restart" }), await claim(f.cards[1])];
+      const both = await Promise.all([send(f.cards[0], restart, db, true), send(f.cards[1], sibling, peer, true)]);
+      assert.deepEqual([...both].sort(), [false, true]);
+      const [won, lost] = both[0] ? [[f.cards[0], restart], [f.cards[1], sibling]] : [[f.cards[1], sibling], [f.cards[0], restart]];
+      assert.equal(await key(), won[1].key);
+      assert.equal(await send(...won, db, true), true, "the same start keeps it when it is sent again");
+      assert.equal(await refuse(...lost), true);
+      assert.equal(await key(), won[1].key);
+      assert.equal(await refuse(...won), true);
+      assert.equal(await key(), null);
+      const next = await claim(f.cards[2]);
+      assert.equal(await send(f.cards[2], next, db, true), true);
+      await finish(f.cards[2], next);
+      await db.query("delete from children where id = $1", [f.children[2]]);
+      const after = await claim(f.cards[1], { generation: lost[0] === f.cards[1] || won[0] === f.cards[1] ? 2 : 1 });
+      assert.deepEqual([await key(), await send(f.cards[1], after, db, true)], [next.key, false]);
+      const paid = await family(), late = await claim(paid.cards[0]);
+      await db.query("insert into referral_accounts(parent_id, had_paid) values ($1, true)", [paid.parent]);
+      assert.equal(await send(paid.cards[0], late, db, true), false, "a payment recorded after the start was admitted");
+    },
     "sending and withdrawing one start wait for each other": async () => {
       for (const winner of ["send", "withdraw"]) {
         const f = await family();
         const one = await claim(f.cards[0]);
-        await wait(f.cards[0]);
+        if (winner === "withdraw") await wait(f.cards[0]);
         await db.query("begin");
         const first = winner === "send" ? await send(f.cards[0], one) : await claim(f.cards[0]);
+        if (winner === "send") await wait(f.cards[0]);
         const second = winner === "send" ? claim(f.cards[0], { on: peer }) : send(f.cards[0], one, peer);
         second.catch(() => {});
         await blocked(db, peer);
@@ -723,7 +777,7 @@ async function check(db, peer, migration) {
   assert.deepEqual(failures, []);
 
   for (const role of ["anon", "authenticated"]) {
-    for (const fn of ["family_plan_offer_v2(uuid,uuid,integer)", "record_plan_checkout_terms(uuid,text,integer,integer,text,timestamptz)", "has_family_free_month(uuid)", "tell_family_plan_offer(uuid,uuid,integer)", "keep_checkout_free_month(uuid,uuid,text,timestamptz)", "promise_family_free_month(uuid,timestamptz)", "note_family_first_start(uuid,timestamptz)", "release_plan_start(text)", "child_free_month_owed(uuid)", "claim_plan_start(uuid,integer,text,text,text,integer,text,uuid,integer,boolean,boolean)", "send_plan_start(uuid,integer,uuid)", "refuse_plan_start(uuid,integer,uuid,boolean)", "admit_family_plan_start(uuid,integer,text,text,text,integer,text)", "family_plan_start_step(uuid,integer,text,text,text,integer,text)"]) {
+    for (const fn of ["family_plan_offer_v2(uuid,uuid,integer)", "record_plan_checkout_terms(uuid,text,integer,integer,text,timestamptz)", "has_family_free_month(uuid)", "tell_family_plan_offer(uuid,uuid,integer)", "keep_checkout_free_month(uuid,uuid,text,timestamptz)", "promise_family_free_month(uuid,timestamptz)", "note_family_first_start(uuid,timestamptz)", "release_plan_start(text)", "child_free_month_owed(uuid)", "claim_plan_start(uuid,integer,text,text,text,integer,text,uuid,integer,boolean,boolean)", "send_plan_start(uuid,integer,uuid,boolean)", "refuse_plan_start(uuid,integer,uuid,boolean)", "admit_family_plan_start(uuid,integer,text,text,text,integer,text)", "family_plan_start_step(uuid,integer,text,text,text,integer,text)"]) {
       assert.equal((await db.query("select has_function_privilege($1, 'public.' || $2, 'execute') ok", [role, fn])).rows[0].ok, false);
     }
     for (const table of ["family_free_months", "plan_checkout_terms", "child_free_months", "family_first_starts"]) {
@@ -827,7 +881,7 @@ const CLOCK_READS = {
   "if offer->>'window' = 'new' then perform public.promise_family_free_month(p_parent, now()); end if;": "this call is the telling",
   "update public.family_free_months set revoked_at = now(), revoked_by = auth.uid()": "when a founder took it back",
   "update public.plan_starts set state = 'refused', finished_at = clock_timestamp()": "when the start ended",
-  "and started_at > clock_timestamp() - interval '23 hours'": "how long Stripe keeps a key",
+  "and started_at > clock_timestamp() - interval '23 hours' and claimed_at > clock_timestamp() - interval '30 seconds'": "how long Stripe keeps a key, and how long a request may take before it sends",
   "update public.plan_starts set claim = p_claim, claimed_at = clock_timestamp()": "how long a request holds a start",
   "or coalesce(s.claimed_at, s.started_at) > clock_timestamp() - interval '60 seconds' then": "how long a request holds a start",
   "update public.plan_starts set claim = p_claim, claimed_at = clock_timestamp(), sent_claim = coalesce(sent_claim, gen_random_uuid())": "how long a request holds a start",

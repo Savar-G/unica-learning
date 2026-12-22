@@ -5451,6 +5451,7 @@ export type Database = {
           parent_id: string | null
           referrer: string | null
           risk_checked_at: string
+          signup_start_key: string | null
         }
         ComputedFields: never
         Insert: {
@@ -5468,6 +5469,7 @@ export type Database = {
           parent_id?: string | null
           referrer?: string | null
           risk_checked_at?: string
+          signup_start_key?: string | null
         }
         Update: {
           applied_at?: number | null
@@ -5484,6 +5486,7 @@ export type Database = {
           parent_id?: string | null
           referrer?: string | null
           risk_checked_at?: string
+          signup_start_key?: string | null
         }
         Relationships: [
           {
@@ -15304,6 +15307,7 @@ export type Database = {
           p_card: string
           p_claim: string
           p_generation: number
+          p_signup?: boolean
         }
         Returns: boolean
       }

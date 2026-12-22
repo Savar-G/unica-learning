@@ -193,6 +193,8 @@ export function memoryBilling({ children, invoices = {}, subscriptions = [], pay
       begin("send");
       const start = startOf(cardId, generation), held = claims.get(`${cardId}:${generation}`);
       if (start?.state !== "open" || held?.holder !== claim || Date.now() - start.at >= PLAN_RETRY_MS) return false;
+      const window = familyWindows.get(children.find((c) => c.card?.id === cardId)?.parentId ?? "");
+      if (window?.key === start.key && !window.confirmed && window.end && Date.parse(window.end) <= held.at + 30 * 86400000 - 30_000) return false;
       held.sentBy ??= claim;
       return true;
     },

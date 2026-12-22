@@ -31,9 +31,14 @@ export async function signupDiscount(db: SupabaseClient<Database>, s: Stripe, in
   const promo = await db.rpc("family_signup_promo", { p_parent: parent });
   if (promo.error) throw new Error(`Sign-up discount: ${promo.error.message}`);
   if (promo.data !== ST_MATTHEWS_PROMO_CODE) return null;
-  const account = await db.from("referral_accounts").select("had_paid").eq("parent_id", parent).maybeSingle();
+  const account = await db.from("referral_accounts").select("had_paid, signup_start_key").eq("parent_id", parent).maybeSingle();
   if (account.error) throw new Error(`Sign-up discount history: ${account.error.message}`);
   if (account.data?.had_paid) return null;
+  if (account.data?.signup_start_key) {
+    const start = await db.from("plan_starts").select("state").eq("start_key", account.data.signup_start_key).maybeSingle();
+    if (start.error) throw new Error(`Sign-up discount start: ${start.error.message}`);
+    if (start.data?.state !== "open") return null;
+  }
   const cards = await db.from("card_setups").select("stripe_customer_id").eq("parent_id", parent).not("stripe_customer_id", "is", null);
   if (cards.error) throw new Error(`Sign-up discount customers: ${cards.error.message}`);
   for (const { stripe_customer_id: customer } of cards.data) {

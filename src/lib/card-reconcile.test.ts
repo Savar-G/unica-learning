@@ -591,6 +591,28 @@ describe("a request settles only the start it claimed", () => {
     expect(f.b.planStarts.get("card-1")?.map((s) => s.state)).toEqual(["refused", "started"]);
   });
 
+  it.each(["made a plan", "made none", "cannot be read"])("a retry that would send a shorter free month asks Stripe first: the earlier request %s", async (answer) => {
+    let press = 1;
+    const f = family({ freeMonth: true, stripe: stripeFake({ lose: (w) => w.kind === "create" && press === 1 }) });
+    expect(await f.start()).toEqual({ ok: false, error: "unconfirmed" });
+    later(10 * 3_600_000);
+    press = 2;
+    const rows = { ...f.b.store, sendPlanStart: async (...args: Parameters<typeof f.b.store.sendPlanStart>) => {
+      const sent = await f.b.store.sendPlanStart(...args);
+      if (answer === "made a plan") f.stripe.land();
+      if (answer === "cannot be read") vi.spyOn(f.stripe.client.subscriptions, "list").mockImplementationOnce(() => { throw new Error("Synthetic read failure"); });
+      return sent;
+    } };
+    const again = startPlan(f.stripe.client, { cardSetup: "card-1", customer: "cus_1", price: 79.99, deliveryConfirmed: true }, undefined, rows);
+    if (answer === "cannot be read") await expect(again).rejects.toThrow("Synthetic read failure");
+    else expect(await again).toMatchObject(answer === "made a plan" ? { ok: true, subscription: "sub_made_1", generation: 1 } : { ok: false, error: "offer_changed" });
+    expect(f.stripe.creates()).toHaveLength(1);
+    expect(record(f)).toMatchObject({ generation: 1, state: { "made a plan": "started", "made none": "refused", "cannot be read": "open" }[answer] });
+    if (answer !== "made none") return;
+    expect(await f.start()).toMatchObject({ ok: true, generation: 2 });
+    expect(Date.parse(record(f)!.trialEnd!) - Date.now()).toBe(30 * 86_400_000);
+  });
+
   it("a failure before anything was sent leaves no start behind", async () => {
     const f = family();
     const list = vi.spyOn(f.stripe.client.prices, "list").mockRejectedValueOnce(new Error("Synthetic price failure"));

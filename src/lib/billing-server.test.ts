@@ -299,7 +299,7 @@ describe("the billing store", () => {
     const { store, sent } = rpcStore(() => Response.json(true));
     expect([await store.sendPlanStart("card-1", 2, "press-1"), await store.refusePlanStart("card-1", 2, "press-1")]).toEqual([true, true]);
     const body = { p_card: "card-1", p_generation: 2, p_claim: "press-1" };
-    expect(sent).toEqual([{ name: "send_plan_start", body }, { name: "refuse_plan_start", body: { ...body, p_final: false } }]);
+    expect(sent).toEqual([{ name: "send_plan_start", body: { ...body, p_signup: false } }, { name: "refuse_plan_start", body: { ...body, p_final: false } }]);
     const no = rpcStore(() => Response.json(null)).store;
     expect([await no.sendPlanStart("card-1", 2, "press-1"), await no.refusePlanStart("card-1", 2, "press-1")]).toEqual([false, false]);
     const broken = rpcStore(() => Response.json({ message: "boom" }, { status: 500 })).store;
