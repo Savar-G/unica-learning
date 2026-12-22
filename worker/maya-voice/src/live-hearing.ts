@@ -1,4 +1,4 @@
-// External (LiveKit Agents 1.9.5, GPT-Live, measured 2026-12-23): the session accepts sound at three times normal speed. Its clock runs with the sound it was sent, or with real time when that is ahead. It ends each line of words 420 to 620 ms after the sound ended, and 220 ms after when the child talks over Maya.
+// External (LiveKit Agents 1.9.5, GPT-Live, measured 2026-12-23): the session accepts sound at three times normal speed. Its clock runs with the sound it was sent, or with real time when that is ahead. It marks the end of the child's words 420 to 620 ms after the sound ended, and 220 ms after when the child talks over Maya. It marks Maya's words about 900 ms before they are heard.
 import { loud } from "./live-turns";
 
 const QUIET_KEPT_MS = 300;
@@ -7,8 +7,8 @@ const RESEND_MS = 10_000;
 const PUMP_MS = 20;
 const CATCH_UP = 3;
 const ITEM_GAP_MS = 800;
-const FAINT_LEVEL = 200;
-const WORD_LAG_MS = 300;
+const NO_SOUND_LEVEL = 50;
+export const MOST_LAG_MS = 600;
 export const LEAST_LAG_MS = 100;
 
 export class SpokenTimes {
@@ -58,15 +58,14 @@ export class Microphone<T extends { data: Int16Array; sampleRate: number }> {
   constructor(private readonly host: MicrophoneHost<T>) {}
 
   push(frame: T) {
-    const held = { frame, ms: (frame.data.length * 1000) / frame.sampleRate, at: this.host.now(), loud: loud(frame.data, FAINT_LEVEL) };
+    const held = { frame, ms: (frame.data.length * 1000) / frame.sampleRate, at: this.host.now(), loud: loud(frame.data, NO_SOUND_LEVEL) };
     if (this.host.open() && !this.waiting.length) return this.send(held);
     this.hold(held);
     this.pump();
   }
 
   reopened(heardTo: number) {
-    const from = Math.max(heardTo - WORD_LAG_MS, this.host.now() - RESEND_MS);
-    const again = [...this.gone.filter((x) => x.at > from), ...this.waiting];
+    const again = [...this.gone.filter((x) => x.at > heardTo), ...this.waiting];
     this.gone = [];
     this.waiting = [];
     for (const held of again) this.hold(held);
@@ -125,12 +124,12 @@ export class ChildTranscript {
   delta({ delta, start_ms, end_ms }: TranscriptDelta) {
     if (!delta) return;
     if (this.item?.endMs != null && start_ms != null && start_ms - this.item.endMs > ITEM_GAP_MS) this.finish();
-    const from = this.times.at(start_ms);
+    const from = this.times.at(start_ms) - MOST_LAG_MS;
     this.item ??= { id: `heard-${++this.count}`, text: "", from, to: from, endMs: null, quiet: 0 };
     const { item } = this;
     item.text += delta;
     item.quiet = 0;
-    item.to = Math.max(item.to, end_ms == null ? from : this.times.at(end_ms));
+    item.to = Math.max(item.to, end_ms == null ? from : this.times.at(end_ms) - MOST_LAG_MS);
     if (end_ms != null) item.endMs = Math.max(item.endMs ?? 0, end_ms);
     this.end = Math.max(this.end, item.to);
     this.host.partial(item.text, item.id, item.from, item.to);

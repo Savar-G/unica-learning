@@ -10,8 +10,11 @@ const ALONE = new RegExp(`^${FILL}${LEAD}${NUMBER}[.!]*$`, "i");
 const SUM = /^(.*?)\s*(\+|-|−|–|×|\*|÷|\/|\b(?:plus|minus|times|divided by)\b)\s*(.*?)\s*(?:=|\b(?:is|makes|equals|gives)\b)\s*(.*)$/i;
 const SIGNS: Record<string, string> = { plus: "+", minus: "-", "−": "-", "–": "-", times: "*", "×": "*", "divided by": "/", "÷": "/" };
 const WORK: Record<string, (a: number, b: number) => number> = { "+": (a, b) => a + b, "-": (a, b) => a - b, "*": (a, b) => a * b, "/": (a, b) => a / b };
-const REASON = /,? (?:because|cause|'cause|cuz|since) i (?:added|add|moved|move|took|take|made|make|did|counted|count|split|broke|carried|carry|used|know|knew|borrowed|traded) (.*)$/i;
+const REASON = /,? (?:because|cause|'cause|cuz|since) i (?:added|add|moved|move|took|take|made|make|did|counted|count|split|broke|carried|carry|know|knew|borrowed|traded) (.*)$/i;
 const TOLD = /\b(?:my|told|tell|said|says|guess\w*|mean|mom|dad|friend|he|she|they|you|cheat\w*|look\w*|calculator|no|not|wait|or|actually|wrong)\b|n't\b/i;
+
+const HELPED = /\b(?:told|tell me|says?|said|mom|mum|dad|brother|sister|friend|teacher|calculator|phone|google\w*|siri|alexa|chat ?gpt|internet|cheat\w*|looked|copied|answer key|guess\w*|half|halves|quarters?|thirds?|point)\b/i;
+export const spoilsTry = (text: string) => HELPED.test(text);
 
 export const plainAnswer = (text: string) => text.replace(/[’]/g, "'").replace(/\bthe answer's\b/gi, "the answer is").replace(HEDGED, "$1$2$3").replace(HEDGED_AFTER, "$1");
 

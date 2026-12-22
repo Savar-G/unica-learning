@@ -72,12 +72,49 @@ describe("the child's sound while the line is not open", () => {
     m.speak(LOUD + 2, 400);
     m.open = true;
     const before = m.frames.length;
-    m.mic.reopened(1300);
+    m.mic.reopened(1000);
     m.pass(1000);
     const again = m.frames.slice(before).map((x) => x.level);
     expect(again.filter((x) => x === LOUD)).toHaveLength(0);
     expect(again.filter((x) => x === LOUD + 1)).toHaveLength(49);
     expect(again.filter((x) => x === LOUD + 2)).toHaveLength(20);
+  });
+
+  it("keeps the last words said before a break, however long the line takes to come back", () => {
+    const m = microphone();
+    m.open = true;
+    m.speak(LOUD, 800);
+    m.open = false;
+    m.pass(12_000);
+    m.open = true;
+    const before = m.frames.length;
+    m.mic.reopened(-Infinity);
+    m.pass(1000);
+    expect(m.frames.slice(before)).toHaveLength(40);
+  });
+
+  it("sends the whole next sentence again when it came right after words marked late", () => {
+    const m = microphone();
+    m.open = true;
+    m.speak(LOUD, 580);
+    m.speak(0, 120);
+    m.speak(LOUD + 1, 820);
+    const before = m.frames.length;
+    m.open = false;
+    m.pass(1000);
+    m.open = true;
+    m.mic.reopened(1200 - 600);
+    m.pass(1000);
+    expect(m.frames.slice(before).filter((x) => x.level === LOUD + 1)).toHaveLength(41);
+  });
+
+  it("never throws away a very quiet voice as silence", () => {
+    const m = microphone();
+    m.speak(0, 500);
+    m.speak(184, 800);
+    m.open = true;
+    m.pass(1000);
+    expect(m.frames.filter((x) => x.level === 184)).toHaveLength(40);
   });
 
   it("holds at most 20 seconds and lets go of silence first", () => {
@@ -122,7 +159,7 @@ describe("when each word was said", () => {
     child.delta({ delta: "I got 56.", start_ms: 200, end_ms: 600 });
     child.delta({ delta: "No, 66.", start_ms: 2600, end_ms: 3200 });
     child.quiet(800);
-    expect(heard).toEqual([["I got 56.", 200, 600], ["No, 66.", 2600, 3200]]);
+    expect(heard).toEqual([["I got 56.", -400, 0], ["No, 66.", 2000, 2600]]);
   });
 });
 

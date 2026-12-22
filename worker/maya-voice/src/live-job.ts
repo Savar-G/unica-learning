@@ -56,7 +56,6 @@ export async function runLiveCall({ ctx, call, providers, facts, identity, monit
   });
   listen(run);
   let on = false;
-  await local.setAttributes({ "maya.speech": "live", "maya.segment": String(run.segment) });
   local.registerRpcMethod("maya.hang_up", async (data) => {
     if (data.callerIdentity !== identity) throw new RpcError(1403, "not this call's child");
     void run.hangUp();
@@ -72,6 +71,7 @@ export async function runLiveCall({ ctx, call, providers, facts, identity, monit
 
   if (!(await run.reserve())) return void await run.done;
   await session.start({ agent, room: ctx.room, inputOptions: { participantIdentity: identity, textEnabled: false, closeOnDisconnect: false }, record: false });
+  await local.setAttributes({ "maya.speech": "live", "maya.segment": String(run.segment) });
   tts.prewarm();
   let poll: ReturnType<typeof setInterval> | null = null;
   const gone = new Promise<"cancelled">((resolve) => {

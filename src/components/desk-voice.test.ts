@@ -107,6 +107,19 @@ it("says the week is used, with the day it starts again, and offers no call", as
   expect(f.button("Call Maya")).toBeUndefined();
 });
 
+it("does not say the call is live before Maya can hear", async () => {
+  const f = await mount();
+  await f.click("Call Maya");
+  await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+  await f.click("Start the call");
+  const maya = worker();
+  await join(rooms[0], { ...maya, attributes: {} });
+  expect(host.textContent).not.toContain("On the call");
+  rooms[0].remoteParticipants.set(maya.identity, maya);
+  await act(async () => { rooms[0].emit("ParticipantAttributesChanged", {}, maya); });
+  expect(host.textContent).toContain("On the call");
+});
+
 it("counts the live call once: the week before the call minus the call's own time, not the server's reserved count", async () => {
   answer = (body) => body.type === "start"
     ? { call: call(), ticket: { url: "ws://fake", token: "t-start", room: "r", identity: "child", expiresAt: "x" }, usage: { ...USAGE, usedSeconds: 1200, leftSeconds: 600 } }

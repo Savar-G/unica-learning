@@ -22,7 +22,7 @@ const SHAPES: [RegExp, string][] = [
   [/\b(this|that) one\b/g, "$1"],
   [/\blook at (?=\S*\d|\w+(?:-| )?\w* (?:plus|minus|times)|this|the (?:question|problem|page))/g, ""],
   [/\b(?:question|page|grade) (?:\d+|one|two|three|four|five|six|seven|eight|nine|ten)\b/g, "question"],
-  [/\b(want|wanna|try|do|for|got|have|on) (?:to try )?(?:a |another )?(?:(?:quick|last|new|easy|more) )?one(?: (?:quick|last|more|new)(?: one)?)?\b/g, "$1"],
+  [/\b(want|wanna|try|do|for|on) (?:to try )?(?:a |another )?(?:(?:quick|last|new|easy|more) )?one(?: (?:quick|last|more|new)(?: one)?)?\b/g, "$1"],
   [/\b(tell me|say|any|hear) more\b/g, "$1"],
   [/\b(what|which|your|that|the|two|these|those) numbers?\b/g, "$1"],
   [/\bput (.+) together\b/g, "$1"],
@@ -33,11 +33,31 @@ const plain = (text: string) => text.toLowerCase().replace(/[’‘]/g, "'");
 const numbersOf = (text: string): number[] => readNumbers(text, { operands: true }).values.flatMap((v) => (v.type === "number" ? [v.value] : []));
 const wordsOf = (text: string) => plain(text).replace(/[^\p{L}' ]+/gu, " ").split(/\s+/).map((w) => w.replace(/^'+|'+$/g, "")).filter(Boolean);
 
+const JOINS: [RegExp, RegExp][] = [
+  [/\+|\bplus\b/i, /\s*\+\s*|\s+plus\s+|(?<!\b(?:between|difference|product|quotient)\b.*)\s+and\s+|(?<=\badd(?:ing)?\b.*)\s+to\s+/g],
+  [/[-−–]\s*\d|\bminus\b/i, /\s*[-−–]\s*(?=\d)|\s+(?:minus|take away)\s+|(?<=\bdifference\b.*)\s+and\s+/g],
+  [/[×x*]\s*\d|\btimes\b/i, /\s*[×x*]\s*(?=\d)|\s+(?:times|multiplied by)\s+|(?<=\bproduct\b.*)\s+and\s+/g],
+  [/[÷/]\s*\d|\bdivided\b/i, /\s*[÷/]\s*(?=\d)|\s+divided by\s+|(?<=\bquotient\b.*)\s+and\s+/g],
+];
+const joins = (join: RegExp, text: string, [a, b]: number[]) => [...text.matchAll(join)].some((m) => {
+  const left = text.slice(0, m.index), right = text.slice(m.index + m[0].length);
+  const isNumber = (word: string | undefined) => !!word && numbersOf(word).length > 0;
+  return isNumber(left.split(/[\s-]+/).at(-1)) && isNumber(right.split(/[\s-]+/)[0]) && numbersOf(left).at(-1) === a && numbersOf(right)[0] === b;
+});
+
+export function namesSum(question: string, sentence: string): boolean {
+  const asked = numbersOf(question);
+  const text = plain(sentence);
+  const join = JOINS.find(([sign]) => sign.test(question))?.[1];
+  if (join && asked.length === 2 && joins(join, plain(question), asked)) return joins(join, text, asked);
+  return asked.length > 0 && asked.every((n) => numbersOf(text).includes(n));
+}
+
 export function neutralTalk(question: string, sentence: string): boolean {
   const text = SHAPES.reduce((x, [shape, to]) => x.replace(shape, to), plain(sentence));
   const asked = numbersOf(question);
   const said = numbersOf(text);
-  if (said.length && said.join() !== asked.join()) return false;
+  if (said.length && (said.join() !== asked.join() || !namesSum(question, text))) return false;
   const own = new Set(wordsOf(question));
   const signs = OPERATIONS.flatMap(([sign, words]) => (sign.test(question) ? [...words] : []));
   return wordsOf(text).every((w) => PLAIN.has(w) || own.has(w) || signs.includes(w) || numbersOf(w).length > 0);

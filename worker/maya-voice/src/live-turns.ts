@@ -1,6 +1,6 @@
 export const CHILD_LEVEL = 450;
 export const MAYA_LEVEL = 110;
-const FAINT_LEVEL = 200;
+const FAINT_LEVEL = 100;
 export const REPLY_END_MS = 700;
 const ONSET_MS = 200;
 const HELD_MS = 300;

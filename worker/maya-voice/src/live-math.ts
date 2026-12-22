@@ -89,8 +89,9 @@ export class SpokenMath {
 
   private owe(fixes: readonly MathFix[]) { this.waiting.push(...fixes.map((fix) => ({ fix, asks: 0, at: this.host.timers.now() }))); }
 
-  owed(): string {
-    this.asked = [...this.asked, ...this.waiting.splice(0)].map((x) => ({ ...x, asks: x.asks + 1 }));
+  owed(ready: readonly Owed[] = this.waiting): string {
+    this.asked = [...this.asked, ...ready].map((x) => ({ ...x, asks: x.asks + 1 }));
+    this.waiting = this.waiting.filter((x) => !ready.includes(x));
     this.askedAt = this.host.timers.now();
     return this.asked.map(({ fix }) => fix.ask).join(" ");
   }
@@ -133,7 +134,8 @@ export class SpokenMath {
   private correct() {
     const { host } = this;
     if (!this.waiting.length || this.asked.length || !host.talking() || host.live.ended || host.muted()) return;
-    if (host.unheard() && this.waiting.every((x) => x.fix.judges && !x.asks && host.timers.now() - x.at < LATE_WORDS_MS)) return;
-    host.reply(this.owed());
+    const early = ({ fix, asks, at }: Owed) => fix.judges && !asks && host.timers.now() - at < LATE_WORDS_MS;
+    const ready = host.unheard() ? this.waiting.filter((x) => !early(x)) : this.waiting;
+    if (ready.length) host.reply(this.owed(ready));
   }
 }

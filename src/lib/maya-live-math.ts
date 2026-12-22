@@ -41,7 +41,7 @@ const SCHEMA = { ...MATH_REVIEW_SCHEMA, required: [...MATH_REVIEW_SCHEMA.require
 export function readLiveMath(raw: unknown, owed: LiveCheck["owed"] = []): MathReviewResult {
   const { corrects, ...rest } = (typeof raw === "object" && raw !== null ? raw : {}) as Record<string, unknown>;
   const result = readMathReview(rest);
-  const ids = result.verdict === "true" && Array.isArray(corrects) ? owed.map((x) => x.id).filter((id) => corrects.includes(id)) : [];
+  const ids = result.verdict === "true" && Array.isArray(corrects) ? owed.map((x) => x.id).filter((id) => corrects.includes(id)).slice(0, 1) : [];
   return ids.length ? { ...result, corrects: ids } : result;
 }
 

@@ -262,7 +262,7 @@ export function useMayaVoiceRoom(options: MayaVoiceRoomOptions) {
       setFakeSpeech(p.attributes["maya.speech"] === "fake");
       const s = p.attributes["lk.agent.state"];
       setMaya(s === "listening" || s === "thinking" || s === "speaking" ? s : null);
-      if (liveSince.current === null) {
+      if (liveSince.current === null && segmentOf(p) >= 0) {
         liveSince.current = Date.now();
         markOnce("maya_live");
         setError(null);

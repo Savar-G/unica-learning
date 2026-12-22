@@ -10,6 +10,7 @@ const FIXED = { verdict: "true", reason: "all true", corrects: ["1.0"] };
 describe("what the checker says a sentence puts right", () => {
   it("keeps only the ids of mistakes that are open", () => {
     expect(readLiveMath({ ...FIXED, corrects: ["1.0", "9.9", 3] }, OWED)).toEqual({ verdict: "true", reason: "all true", corrects: ["1.0"] });
+    expect(readLiveMath({ ...FIXED, corrects: ["1.0", "1.1"] }, OWED).corrects).toEqual(["1.0"]);
     expect(readLiveMath({ ...FIXED, corrects: [] }, OWED)).toEqual({ verdict: "true", reason: "all true" });
     expect(readLiveMath(FIXED)).not.toHaveProperty("corrects");
     expect(readLiveMath({ ...FIXED, corrects: "1.0" }, OWED)).not.toHaveProperty("corrects");
