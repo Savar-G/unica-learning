@@ -649,16 +649,15 @@ describe("the agreement a start is made with", () => {
   });
 
   it.each(["Could not find the function public.claim_agreed_plan_start", "fetch failed"])("charges nothing when the agreement cannot be saved: %s", async (message) => {
-    const f = family(), log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const f = family();
     f.b.fail.admit = new Error(message);
-    expect(await f.start()).toEqual({ ok: false, error: "not_saved" });
+    await expect(f.start()).rejects.toThrow(message);
     expect([f.stripe.creates(), record(f)]).toEqual([[], undefined]);
-    log.mockRestore();
   });
 });
 
-describe("saying that nothing was charged", () => {
-  const down = new Error("fetch failed");
+describe("the answer when a start is refused", () => {
+  const params = { cardSetup: "card-1", customer: "cus_1", price: 79.99, deliveryConfirmed: true };
   const lost = async () => {
     const f = family({ stripe: stripeFake({ lose: (w) => w.kind === "create" }) });
     expect(await f.start()).toEqual({ ok: false, error: "unconfirmed" });
@@ -669,32 +668,28 @@ describe("saying that nothing was charged", () => {
   beforeEach(() => { log = vi.spyOn(console, "error").mockImplementation(() => {}); });
   afterEach(() => log.mockRestore());
 
-  it("never happens after a lost Stripe answer, also when the next claim fails, and the plan still settles", async () => {
+  it("is no answer after a lost Stripe answer when the next claim fails, and the plan still settles", async () => {
     const f = await lost();
-    f.b.fail.admit = down;
-    expect(await f.start()).toEqual({ ok: false, error: "unconfirmed" });
+    f.b.fail.admit = new Error("fetch failed");
+    await expect(f.start()).rejects.toThrow("fetch failed");
     delete f.b.fail.admit;
     f.stripe.land();
     expect(await f.start()).toMatchObject({ ok: true, subscription: "sub_made_1" });
   });
 
-  it("never happens when the parent has not agreed but an earlier start may be at Stripe", async () => {
+  it("is unconfirmed when the parent has not agreed but an earlier start may be at Stripe", async () => {
     const f = await lost();
     f.b.fail.admit = new Error("plan_start_not_agreed");
     expect(await f.start()).toEqual({ ok: false, error: "unconfirmed" });
   });
 
-  it.each(["fetch failed", "plan_start_not_agreed", "plan_start_free_month"])("never happens when another press started a plan while this claim failed: %s", async (message) => {
-    const f = family();
-    const rows = { ...f.b.store, claimPlanStart: async () => { expect(await f.start()).toMatchObject({ ok: true }); throw new Error(message); } };
-    expect(await startPlan(f.stripe.client, { cardSetup: "card-1", customer: "cus_1", price: 79.99, deliveryConfirmed: true }, undefined, rows)).toEqual({ ok: false, error: "unconfirmed" });
-  });
-
-  it("never happens when the record cannot be read again", async () => {
+  it.each([["plan_start_not_agreed", "not_agreed"], ["plan_start_free_month", "signup_discount"]])("names only what stopped this press, and compares nothing with another press: %s", async (message, error) => {
     const f = family();
     let reads = 0;
-    const rows = { ...f.b.store, cardRow: async (id: string) => { if (reads++) throw down; return f.b.store.cardRow(id); }, claimPlanStart: async () => { throw down; } };
-    expect(await startPlan(f.stripe.client, { cardSetup: "card-1", customer: "cus_1", price: 79.99, deliveryConfirmed: true }, undefined, rows)).toEqual({ ok: false, error: "unconfirmed" });
+    const rows = { ...f.b.store, cardRow: async (id: string) => { reads++; return f.b.store.cardRow(id); },
+      claimPlanStart: async () => { expect(await f.start()).toMatchObject({ ok: true }); throw new Error(message); } };
+    expect(await startPlan(f.stripe.client, params, undefined, rows)).toEqual({ ok: false, error });
+    expect(reads).toBe(1);
   });
 });
 
@@ -984,9 +979,7 @@ describe("a plan start with the row", () => {
   it("starts no plan without the row's store, or for a card setup that does not exist", async () => {
     const f = family({ children: [] });
     await expect(startPlan(f.stripe.client, { cardSetup: "card-1", customer: "cus_1", price: 79.99, deliveryConfirmed: true }, undefined, null)).rejects.toThrow("No card rows");
-    const log = vi.spyOn(console, "error").mockImplementation(() => {});
-    expect(await f.start()).toEqual({ ok: false, error: "not_saved" });
-    log.mockRestore();
+    await expect(f.start()).rejects.toThrow();
     expect(f.stripe.creates()).toEqual([]);
   });
 });

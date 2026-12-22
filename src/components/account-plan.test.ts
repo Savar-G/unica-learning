@@ -50,11 +50,19 @@ it('shows Update card after a confirmed payment refusal and asks for a new price
  expect([...container.querySelectorAll('button')].map(b=>b.textContent)).toContain('Review price');
  expect(f.refresh).not.toHaveBeenCalled();
 });
-it('tells a parent whose St. Matthew\'s discount is missing that nothing was charged',async()=>{
+it('tells a parent whose St. Matthew\'s discount is missing to email us',async()=>{
  f.fetch.mockResolvedValueOnce(Response.json({ok:true,state:'preview',price:49,token:'b'.repeat(64),notice:{id:'n0',version:'2026-12-22'}})).mockResolvedValueOnce(Response.json({ok:false,error:'signup_discount'},{status:409}));
  await act(async()=>root.render(createElement(PlanControl,{cardId:'card',name:'Leah',mode:'restart'})));
  await click('Restart plan');await click('Review price');await click('Confirm restart');
- expect(container.querySelector('[role="alert"]')?.textContent).toBe("Your St. Matthew's discount is not on this plan yet. Nothing was charged. Please email us and we will add it. contact@unicalearning.com.");
+ expect(container.querySelector('[role="alert"]')?.textContent).toBe("Your St. Matthew's discount is not on this plan yet. Please email us and we will add it. contact@unicalearning.com.");
+});
+it.each(['allowance','not_delivered','unsupported','stale','pending','unconfirmed','needs_team','no_card','payment_refused','signup_discount','not_agreed','not_ended','failed','lost'])('never tells a parent that nothing was charged after the error %s',async error=>{
+ const quote=()=>Response.json({ok:true,state:'preview',price:49,token:'b'.repeat(64),notice:{id:'n0',version:'2026-12-22'}});
+ f.fetch.mockResolvedValueOnce(quote());
+ if(error==='lost')f.fetch.mockRejectedValueOnce(new Error('lost'));else f.fetch.mockResolvedValueOnce(Response.json({ok:false,error},{status:409})).mockResolvedValueOnce(quote());
+ await act(async()=>root.render(createElement(PlanControl,{cardId:'card',name:'Leah',mode:'restart'})));
+ await click('Restart plan');await click('Review price');await click('Confirm restart');
+ const words=container.querySelector('[role="alert"]')?.textContent;expect(words).toBeTruthy();expect(words).not.toMatch(/nothing|not (been )?charged/i);
 });
 it('keeps the restart confirmation after the refresh turns the control into Pause',async()=>{
  f.fetch.mockResolvedValueOnce(Response.json({ok:true,state:'preview',price:49,token:'b'.repeat(64),notice:{id:'n0',version:'2026-12-22'}})).mockResolvedValueOnce(Response.json({ok:true,state:'started',price:49}));
@@ -79,31 +87,38 @@ it('shows the agreement next to Confirm restart, linked to that version of the n
  expect(JSON.parse(String(f.fetch.mock.calls.at(-1)?.[1]?.body))).toMatchObject({action:'confirm',token:'t',notice:'n1'});
 });
 it('shows the price and the new notice again when the notice changed before Confirm restart',async()=>{
- f.fetch.mockResolvedValueOnce(restartQuote('n1','2026-12-20')).mockResolvedValueOnce(Response.json({ok:false,error:'notice_changed'},{status:409})).mockResolvedValueOnce(restartQuote('n2','2026-12-22'));
+ f.fetch.mockResolvedValueOnce(restartQuote('n1','2026-12-20')).mockResolvedValueOnce(Response.json({ok:false,error:'not_agreed'},{status:409})).mockResolvedValueOnce(restartQuote('n2','2026-12-22'));
  await act(async()=>root.render(createElement(PlanControl,{cardId:'card',name:'Leah',mode:'restart'})));
  await click('Restart plan');await click('Review price');await click('Confirm restart');
  expect(f.fetch).toHaveBeenCalledTimes(3);
- expect(container.querySelector('[role="alert"]')?.textContent).toBe('The notice about how Maya works changed. Nothing was charged. Read the new notice, then confirm again. Questions? Email contact@unicalearning.com.');
+ expect(container.querySelector('[role="alert"]')?.textContent).toBe('The notice about how Maya works changed. Read the new notice, then confirm again. Questions? Email contact@unicalearning.com.');
  expect(container.querySelector('.plan-agree a:last-of-type')?.getAttribute('href')).toBe('/account/maya-notice?version=2026-12-22');
+ expect(container.textContent).toContain('Confirm restart');
+});
+it('does not say that the notice changed when only the restart did',async()=>{
+ f.fetch.mockResolvedValueOnce(restartQuote('n1','2026-12-22')).mockResolvedValueOnce(Response.json({ok:false,error:'not_agreed'},{status:409})).mockResolvedValueOnce(restartQuote('n2','2026-12-22'));
+ await act(async()=>root.render(createElement(PlanControl,{cardId:'card',name:'Leah',mode:'restart'})));
+ await click('Restart plan');await click('Review price');await click('Confirm restart');
+ expect(container.querySelector('[role="alert"]')?.textContent).toBe('The plan or its dates changed. Review the new dates before you confirm. contact@unicalearning.com.');
  expect(container.textContent).toContain('Confirm restart');
 });
 it.each([
  ['the other restart went through',Response.json({ok:true,state:'started',price:79.99}),'The paid plan has restarted. We will prepare the next workbook from the current learning profile.'],
  ['the other restart is not confirmed',Response.json({ok:false,error:'unconfirmed'},{status:409}),'We cannot confirm this change yet. Check again before you make another change or delete the account. contact@unicalearning.com.'],
 ])('says one true thing when the notice changed while another tab restarted the plan: %s',async(_,answer,words)=>{
- f.fetch.mockResolvedValueOnce(restartQuote('n1','2026-12-20')).mockResolvedValueOnce(Response.json({ok:false,error:'notice_changed'},{status:409})).mockResolvedValueOnce(answer);
+ f.fetch.mockResolvedValueOnce(restartQuote('n1','2026-12-20')).mockResolvedValueOnce(Response.json({ok:false,error:'not_agreed'},{status:409})).mockResolvedValueOnce(answer);
  await act(async()=>root.render(createElement(PlanControl,{cardId:'card',name:'Leah',mode:'restart'})));
  await click('Restart plan');await click('Review price');await click('Confirm restart');
  expect([...container.querySelectorAll('[role="status"],[role="alert"]')].map(e=>e.textContent)).toEqual([words]);
  expect(container.textContent).not.toContain('Nothing was charged');
 });
 it('offers no Confirm restart without the agreement it would be made with',async()=>{
- f.fetch.mockResolvedValueOnce(Response.json({ok:true,state:'preview',price:79.99,token:'t'})).mockResolvedValueOnce(Response.json({ok:false,error:'not_saved'},{status:409}));
+ f.fetch.mockResolvedValueOnce(Response.json({ok:true,state:'preview',price:79.99,token:'t'})).mockResolvedValueOnce(Response.json({ok:false,error:'unconfirmed'},{status:409}));
  await act(async()=>root.render(createElement(PlanControl,{cardId:'card',name:'Leah',mode:'restart'})));await click('Restart plan');
  for(let tries=0;tries<2;tries++){
   await click('Review price');
   expect(container.textContent).not.toContain('Confirm restart');
-  expect(container.querySelector('[role="alert"]')?.textContent).toBe(tries?'We could not save your agreement, so nothing was charged. Try again in a few minutes. Questions? Email contact@unicalearning.com.':'We cannot confirm this change yet. Check again before you make another change or delete the account. contact@unicalearning.com.');
+  expect(container.querySelector('[role="alert"]')?.textContent).toBe('We cannot confirm this change yet. Check again before you make another change or delete the account. contact@unicalearning.com.');
  }
 });
 it('asks for a new agreement from Check restart when the earlier restart never went out',async()=>{

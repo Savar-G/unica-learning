@@ -33,13 +33,6 @@ export async function savePlanRestartPress(db: SupabaseClient<Database>, parent:
   if (error) throw new Error(`Restart press: ${error.message}`);
 }
 
-export async function unpressedRestart(db: SupabaseClient<Database>, restart: { parent: string; card: string; notice: string }): Promise<number | null> {
-  const { data, error } = await db.from("maya_notice_restarts").select("generation, pressed_at")
-    .eq("id", restart.notice).eq("parent_id", restart.parent).eq("card_setup_id", restart.card).maybeSingle();
-  if (error) console.error("[plan] restart screen not read", error.message);
-  return data && data.pressed_at === null ? data.generation : null;
-}
-
 export async function cardsWaitingForNotice(db: SupabaseClient<Database>, parent: string): Promise<ReadonlySet<string>> {
   const { data, error } = await db.rpc("cards_waiting_for_notice", { p_parent: parent, p_version: MAYA_NOTICE_VERSION });
   if (error) throw new Error(`Plans waiting for the notice: ${error.message}`);

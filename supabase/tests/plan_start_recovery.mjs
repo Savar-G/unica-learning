@@ -46,7 +46,7 @@ async function application() {
     export { default as Stripe } from "stripe";
     export { startPlan, endStuckPlanStart } from "@/lib/stripe";
     export { supabaseCardRows } from "@/lib/card-reconcile-server";
-    export { referralStarts, recoverReferrals } from "@/lib/referrals";
+    export { referralStarts, recoverReferrals, recordReferralInvoice } from "@/lib/referrals";
     export { referralStore } from "@/lib/referral-store";
     export { stripeReferrals } from "@/lib/referral-stripe";
     export { MAYA_NOTICE_VERSION } from "@/lib/maya-notice";`;
@@ -269,6 +269,8 @@ async function check(db, app, stranded, lost) {
   await lateReservation(db);
   await released(db);
   await rewardAfterRefusal(db);
+  await everyOrder(db, app);
+  await usedAfterSiblingTookIt(db);
   await promisedAgain(db, app, stripe);
 }
 
@@ -370,9 +372,106 @@ async function rewardAfterRefusal(db) {
     const { rows: [{ held }] } = await db.query("select started_at is not null held from referral_rewards where id = $1", [id]);
     assert.equal(held, true, "an open start keeps the reward");
     await db.query("select public.refuse_plan_start($1, 1, $2)", [f.cards[0], claim]);
-    const { rows: [left] } = await db.query("select started_at is not null started, (select count(*)::int from referral_entitlements where reward_id = r.id and child_id is not null) children from referral_rewards r where id = $1", [id]);
-    assert.deepEqual(left, !why.startsWith("a sibling") ? { started: false, children: 0 } : { started: true, children: 2 }, why);
+    const { rows: [left] } = await db.query("select started_at is not null started from referral_rewards r where id = $1", [id]);
+    assert.deepEqual(left, { started: why.startsWith("a sibling") }, why);
   }
+}
+
+const INVOICES = {
+  "a zero-dollar invoice with the discount": { status: "paid", paidCents: 0, couponIds: ["half"] },
+  "a zero-dollar invoice without it": { status: "paid", paidCents: 0, couponIds: [] },
+  "a void invoice": { status: "void", paidCents: 0, couponIds: ["half"] },
+  "a full-price payment": { status: "paid", paidCents: 7999, couponIds: [] },
+  "a discounted payment": { status: "paid", paidCents: 4000, couponIds: ["half"], uses: true },
+  "a discounted invoice paid later": { status: "paid", paidCents: 4000, couponIds: ["half"], uses: true, openFirst: true },
+};
+const SETTLE = {
+  "made its plan": (db, card, generation) => db.query("select public.finish_plan_start($1, $2, 'started', $3, now(), false) done", [card, generation, "sub_" + card + generation]),
+  "was refused": (db, card, generation, claim) => db.query("select public.refuse_plan_start($1, $2, $3, true) done", [card, generation, claim]),
+  "was ended by the team": (db, card, generation) => db.query("select public.team_end_plan_start($1, $2, gen_random_uuid()) done", [card, generation]),
+};
+
+async function everyOrder(db, app) {
+  const wrong = [], quiet = console.error;
+  let count = 0;
+  console.error = () => {};
+  try {
+    for (const kind of STARTS) for (const [paper, invoice] of Object.entries(INVOICES)) for (const [end, settle] of Object.entries(SETTLE)) for (const removed of [false, true]) {
+      for (const order of ["invoice, start", "start, invoice", ...(invoice.openFirst ? ["open invoice, start, invoice"] : [])]) {
+        count++;
+        const name = `${kind}, ${paper}, the start ${end}${removed ? ", no sibling had a part and the child is deleted" : ""}, order: ${order}`;
+        const stripe = fakeStripe(app.Stripe), data = supabase(db), rows = app.supabaseCardRows(data), services = referralServices(app, data, stripe);
+        const n = kind === "sibling" ? 1 : 0, generation = kind === "restart" ? 2 : 1, f = await newFamily(db, n + 3), card = f.cards[n], key = randomUUID(), claim = randomUUID();
+        const press = (child) => app.startPlan(stripe.client, { cardSetup: f.cards[child], customer: "cus_" + f.cards[child], price: 79.99, deliveryConfirmed: true, purpose: "initial" }, new Date(), rows, app.referralStarts(services));
+        if (kind !== "first child") {
+          assert.equal((await press(0)).ok, true, "the earlier start");
+          if (kind === "restart") stripe.plans[0].status = "canceled";
+        }
+        await refer(db, f);
+        await db.query("select public.claim_plan_start($1, $2, $3, 'pm', $4, 7999, '', $5)", [card, generation, key, kind === "restart" ? "restart" : "initial", claim]);
+        const { reservation } = await command(db, { action: "start", parent: f.parent, child: f.children[n], children: removed ? [f.children[n]] : [f.children[n], f.children[n + 1]], customer: "cus_" + card, key, cents: 7999, coupon: "half", product: "unica_math" });
+        assert.ok(reservation, name);
+        assert.equal((await db.query("select public.send_plan_start($1, $2, $3) sent", [card, generation, claim])).rows[0].sent, true);
+        await db.query("update plan_starts set started_at = started_at - interval '25 hours' where start_key = $1", [key]);
+        const receipt = async (status) => {
+          await app.recordReferralInvoice({ id: "in_" + key, customer: "cus_" + card, subscription: "sub_" + card + generation, startKey: key, cents: 7999, paidAt: Date.now() + 60_000, actualPayment: invoice.paidCents > 0, modeMatches: true, program: true, monthly: true, renewal: false, risk: "clear", otherDiscount: false,
+            status: status ?? invoice.status, paidCents: status ? 0 : invoice.paidCents, couponIds: invoice.couponIds }, services);
+        };
+        for (const step of order.split(", ")) {
+          if (step === "start") assert.equal((await settle(db, card, generation, claim)).rows[0].done, true, name);
+          else await receipt(step === "open invoice" ? "open" : null);
+        }
+        await receipt();
+        await receipt();
+        if (removed) await db.query("delete from children where id = $1", [f.children[n]]);
+        const { rows: [left] } = await db.query(`select r.started_at is not null taken, o.state, (select count(*)::int from referral_entitlements e where e.reward_id = r.id and e.used_at is not null) used
+          from referral_rewards r join referral_accounts a on a.id = r.account_id left join referral_operations o on o.start_key = $2 where a.parent_id = $1`, [f.parent, key]);
+        const want = invoice.uses ? { taken: true, state: "used", used: 1 } : { taken: false, state: "absent", used: 0 };
+        if (JSON.stringify(left) !== JSON.stringify(want)) wrong.push(`${name}: ${JSON.stringify(left)}`);
+        const later = [];
+        for (const child of [n + 1, n + 2]) {
+          const answer = await press(child).catch((e) => ({ ok: false, error: e.message }));
+          later.push(answer.ok ? stripe.plans.at(-1).coupon ?? "none" : answer.error);
+        }
+        if (later.join(", ") !== (invoice.uses && removed ? "none, none" : "half, none")) wrong.push(`${name}: the next children pay with ${later.join(", ")}`);
+        await db.query("delete from parents");
+      }
+    }
+  } finally {
+    console.error = quiet;
+  }
+  if (process.env.MATRIX) console.log(`referral orders: ${count} cases, ${wrong.length} wrong`);
+  assert.deepEqual(wrong, []);
+}
+
+async function usedAfterSiblingTookIt(db) {
+  for (const again of ["no", "after the sibling", "with the same part"]) {
+    const all = await newFamily(db, 3), f = { parent: all.parent, children: all.children.slice(1), cards: all.cards.slice(1) }, keys = [randomUUID(), randomUUID(), randomUUID()], claims = keys.map(() => randomUUID());
+    await db.query("select public.claim_plan_start($1, 1, $2, 'pm', 'initial', 7999, '', $3)", [all.cards[0], randomUUID(), randomUUID()]);
+    await db.query("select public.finish_plan_start($1, 1, 'started', $2, now(), false)", [all.cards[0], "sub_0"]);
+    await refer(db, all);
+    const start = async (attempt, child, generation) => {
+      await db.query("select public.claim_plan_start($1, $2, $3, 'pm', 'initial', 7999, '', $4)", [f.cards[child], generation, keys[attempt], claims[attempt]]);
+      return (await command(db, { action: "start", parent: f.parent, child: f.children[child], children: f.children, customer: "cus_" + f.cards[child], key: keys[attempt], cents: 7999, coupon: "half", product: "unica_math" })).reservation;
+    };
+    const samePart = again === "with the same part";
+    assert.ok(await start(0, 0, 1));
+    if (samePart) assert.ok(await start(1, 1, 1), "the sibling holds its own part");
+    await db.query("select public.refuse_plan_start($1, 1, $2, true)", [f.cards[0], claims[0]]);
+    if (!samePart) assert.ok(await start(1, 1, 1), "the sibling takes the returned reward");
+    await db.query("select public.finish_plan_start($1, 1, 'started', $2, now(), false)", [f.cards[1], "sub_1"]);
+    if (again !== "no") assert.ok(await start(2, 0, 2), "the child holds its part again");
+    const late = { parent: f.parent, child: f.children[0], customer: "cus_" + f.cards[0], invoice: "in_" + keys[0] };
+    for (let n = 0; n < 2; n++) {
+      await command(db, { ...late, action: "start_result", key: keys[0], result: "applied" });
+      await command(db, { ...late, action: "finish", coupon: "half", result: "used" });
+    }
+    const { rows } = await db.query("select e.child_id child, e.used_at is not null used from referral_entitlements e where e.child_id = any($1)", [f.children]);
+    assert.deepEqual(Object.fromEntries(rows.map((x) => [f.children.indexOf(x.child), x.used])), { 0: true, 1: false }, "the late payment uses this child's part and leaves the sibling's");
+    const { rows: held } = await db.query("select start_key, state from referral_operations where parent_id = $1", [f.parent]);
+    assert.deepEqual(Object.fromEntries(held.map((x) => [keys.indexOf(x.start_key), x.state])), { 0: samePart ? "absent" : "used", 1: "reserved", ...(again !== "no" && { 2: "reserved" }) }, again);
+  }
+  await db.query("delete from parents");
 }
 
 async function closeTogether(db, peer) {
@@ -404,8 +503,8 @@ async function closeTogether(db, peer) {
       await db.query("commit");
     }
     assert.equal((await other).rows[0].closed, true);
-    const { rows } = await db.query("select r.started_at is null waits, count(e.child_id)::int children from referral_rewards r join referral_entitlements e on e.reward_id = r.id join referral_accounts a on a.id = r.account_id where a.parent_id = $1 group by r.id", [f.parent]);
-    if (JSON.stringify(rows) !== JSON.stringify([{ waits: true, children: 0 }])) wrong.push(`${first}, then ${second}, ${together ? "together" : "one after the other"}: ${JSON.stringify(rows)}`);
+    const { rows } = await db.query("select r.started_at is null waits from referral_rewards r join referral_accounts a on a.id = r.account_id where a.parent_id = $1", [f.parent]);
+    if (JSON.stringify(rows) !== JSON.stringify([{ waits: true }])) wrong.push(`${first}, then ${second}, ${together ? "together" : "one after the other"}: ${JSON.stringify(rows)}`);
   }
   await db.query("delete from parents");
   assert.deepEqual(wrong, [], "the reward goes back to the family");

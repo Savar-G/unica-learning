@@ -469,9 +469,9 @@ create trigger guard_start_referral before insert on public.referral_operations
   for each row when (new.start_key is not null) execute function public.guard_start_referral();
 
 -- A referral reward belongs to the family until a payment with it succeeds. When no child has used it and no payment or open
--- start holds it, it waits again for the family's next payment, whichever child makes it. The lock makes two starts that close
--- at the same moment take turns here, so the last one sees that the other has let go. Every path that lets go of a reward ends
--- here, after its parent lock.
+-- start holds it, it waits again for the family's next payment, whichever child makes it. Every event that can complete these
+-- facts ends here, after its parent lock: a payment's answer, a start that made a plan and a start that closed. So their order
+-- does not matter. The lock makes two events at the same moment take turns, so the last one sees what the other let go.
 create function public.return_unused_referral_reward(p_reward uuid) returns void
 language plpgsql security definer set search_path = '' as $$
 begin
@@ -480,7 +480,6 @@ begin
     and not exists (select 1 from public.referral_entitlements e left join public.referral_operations o on o.entitlement_id = e.id
       where e.reward_id = p_reward and (e.used_at is not null or o.state <> 'absent'
         or exists (select 1 from public.plan_starts s where s.start_key = o.start_key and s.state = 'open')));
-  if found then update public.referral_entitlements set child_id = null where reward_id = p_reward; end if;
 end $$;
 revoke all on function public.return_unused_referral_reward(uuid) from public, anon, authenticated, service_role;
 
@@ -493,6 +492,49 @@ end $$;
 revoke all on function public.return_absent_referral() from public, anon, authenticated, service_role;
 create trigger return_absent_referral after update of state on public.referral_operations
   for each row when (new.state = 'absent') execute function public.return_absent_referral();
+
+-- A payment with the discount can succeed after its start was closed and its reward was returned. It still used the reward: the
+-- family gets it back as it was, with this child's part used. When the child's next payment already holds that part, only the
+-- part is marked.
+create function public.use_closed_referral(p_operation uuid) returns void
+language plpgsql security definer set search_path = '' as $$
+declare
+  o public.referral_operations;
+  reward uuid;
+begin
+  select * into strict o from public.referral_operations where id = p_operation;
+  select reward_id into strict reward from public.referral_entitlements where id = o.entitlement_id;
+  update public.referral_rewards set started_at = coalesce(started_at, clock_timestamp()) where id = reward;
+  update public.referral_entitlements set used_at = coalesce(used_at, clock_timestamp())
+    where reward_id = reward and (id = o.entitlement_id or child_id = o.child_id);
+  update public.referral_operations set state = 'used' where id = o.id
+    and not exists (select 1 from public.referral_operations n where n.entitlement_id = o.entitlement_id and n.id <> o.id and n.state <> 'absent');
+end $$;
+revoke all on function public.use_closed_referral(uuid) from public, anon, authenticated, service_role;
+
+-- compat: the signature, permissions, locks and answers stay the same. A returned reward keeps its children until the next
+-- payment takes it, and a closed operation still learns its invoice and a payment that succeeded.
+do $migration$
+declare
+  definition text := pg_get_functiondef('public.referral_command(jsonb)'::regprocedure);
+  change text[];
+begin
+  foreach change slice 1 in array array[
+    [$sql$rr.risk='clear' and re.child_id=child and re.used_at is null$sql$, $sql$rr.risk='clear' and rr.started_at is not null and re.child_id=child and re.used_at is null$sql$],
+    [$sql$insert into public.referral_entitlements(reward_id,child_id)$sql$, $sql$update public.referral_entitlements set child_id=null where reward_id=r.id;
+        insert into public.referral_entitlements(reward_id,child_id)$sql$],
+    [$sql$if o.state in ('used','absent') then return jsonb_build_object('ok',true); end if;$sql$, $sql$if o.state='absent' then
+      update public.referral_operations set invoice=coalesce(invoice,i) where id=o.id;
+      if p_command->>'result'='used' then perform public.use_closed_referral(o.id); end if;
+    end if;
+    if o.state in ('used','absent') then return jsonb_build_object('ok',true); end if;$sql$]
+  ] loop
+    if (length(definition) - length(replace(definition, change[1], ''))) <> length(change[1]) then raise exception 'Expected one "%"', change[1]; end if;
+    definition := replace(definition, change[1], change[2]);
+  end loop;
+  execute definition;
+end
+$migration$;
 
 -- A start that ends without a plan gives back everything it held in the same step, whoever ended it: the family window, the
 -- child's price, the sign-up discount and the referral discount. A discount with an invoice belongs to Stripe's answer and stays.
@@ -513,12 +555,14 @@ revoke all on function public.release_plan_start(text) from public, anon, authen
 create function public.release_ended_plan_start() returns trigger
 language plpgsql security definer set search_path = '' as $$
 begin
-  perform public.release_plan_start(new.start_key);
+  if new.state in ('refused', 'team_ended') then perform public.release_plan_start(new.start_key); end if;
+  perform public.return_unused_referral_reward((select e.reward_id from public.referral_operations o
+    join public.referral_entitlements e on e.id = o.entitlement_id where o.start_key = new.start_key));
   return new;
 end $$;
 revoke all on function public.release_ended_plan_start() from public, anon, authenticated, service_role;
 create trigger release_ended_plan_start after update of state on public.plan_starts
-  for each row when (old.state = 'open' and new.state in ('refused', 'team_ended')) execute function public.release_ended_plan_start();
+  for each row when (old.state = 'open' and new.state <> 'open') execute function public.release_ended_plan_start();
 select public.release_plan_start(start_key) from public.plan_starts where state in ('refused', 'team_ended');
 select public.return_unused_referral_reward(id) from public.referral_rewards where started_at is not null;
 

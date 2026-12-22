@@ -25,6 +25,8 @@ export const familyPlanWords = {
   emailPreview: "Your plan has started.",
 } as const;
 
+export const NOT_CHARGED_ADDING = "Nothing was charged when you added your card.";
+
 export const PLAN_WINDOWS = ["new", "own", "none", "open", "ended"] as const;
 export const SHOWN_FREE_MONTHS = ["own", "family"] as const;
 export const FREE_MONTH_SOURCES = ["founder", "earlier_offer", "checkout"] as const;

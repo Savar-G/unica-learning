@@ -166,7 +166,7 @@ export function stripeCustomerUrl(customer: string): string | null {
 
 export type StartPlanOutcome =
   | { ok: true; subscription: string; firstChargeAt: string; generation: number; monthlyPrice?: number }
-  | { ok: false; error: "no_card" | "already" | "not_delivered" | "unconfirmed" | "needs_team" | "restart_required" | "not_ended" | "wrong_mode" | "payment_refused" | "offer_changed" | "signup_discount" | "not_agreed" | "not_saved" };
+  | { ok: false; error: "no_card" | "already" | "not_delivered" | "unconfirmed" | "needs_team" | "restart_required" | "not_ended" | "wrong_mode" | "payment_refused" | "offer_changed" | "signup_discount" | "not_agreed" };
 
 const missing = (e: unknown) => e instanceof Stripe.errors.StripeError && e.statusCode === 404;
 
@@ -255,8 +255,8 @@ export async function startPlan(s: Stripe, p: { cardSetup: string; customer: str
   const card = step.card ?? acceptance?.paymentMethod ?? row?.paymentMethod ?? await planCard(s, p.customer, excluded);
   if (!card) return { ok: false, error: "no_card" };
   const signup = await referrals?.signupDiscount?.({ customer: p.customer, purpose }) ?? null;
-  const uncharged = async (error: "signup_discount" | "not_agreed" | "not_saved") => ({ ok: false as const, error: await nothingSent(rows, p.cardSetup, step.generation) ? error : "unconfirmed" as const });
-  if (signup === "missing") return uncharged("signup_discount");
+  const notStarted = <E extends "signup_discount" | "not_agreed">(error: E) => ({ ok: false as const, error: row?.planStart?.state === "open" ? "unconfirmed" as const : error });
+  if (signup === "missing") return notStarted("signup_discount");
   const terms = planTerms(p.price);
   await planProduct(s);
   const claim = randomUUID();
@@ -266,12 +266,10 @@ export async function startPlan(s: Stripe, p: { cardSetup: string; customer: str
     held = await rows.claimPlanStart(p.cardSetup, step.generation, key, card, claim, { purpose, monthlyCents: terms.monthlyCents, revision: p.restartRevision, expect: p.expect, paid: signup !== null, notice: MAYA_NOTICE_VERSION, preview: p.preview });
   } catch (e) {
     if (e instanceof Error && /plan_start_offer_changed/.test(e.message)) return { ok: false, error: "offer_changed" };
-    if (e instanceof Error && /plan_start_free_month/.test(e.message)) return uncharged("signup_discount");
+    if (e instanceof Error && /plan_start_free_month/.test(e.message)) return notStarted("signup_discount");
     if (e instanceof Error && /family_start_pending|report_checkout_payment_method_changed|report_checkout_acceptance_required|plan_start_agreed_earlier/.test(e.message)) return { ok: false, error: "unconfirmed" };
-    if (e instanceof Error && /plan_start_not_agreed/.test(e.message)) return uncharged("not_agreed");
-    if (e instanceof Error && /family_plan_upgrade_required|family_unavailable/.test(e.message)) throw e;
-    console.error("[stripe] plan start not claimed", e instanceof Error ? e.message : "failed");
-    return uncharged("not_saved");
+    if (e instanceof Error && /plan_start_not_agreed/.test(e.message)) return notStarted("not_agreed");
+    throw e;
   }
   if (held.state === "started" || held.state === "other") {
     await settleAfterStart(s, rows, p.cardSetup, canWrite);
@@ -352,16 +350,6 @@ export async function endStuckPlanStart(s: Stripe, p: { cardSetup: string; custo
     return { ok: false, error: "already" };
   }
   return await rows.teamEndPlanStart(p.cardSetup, start.generation, p.admin) ? { ok: true } : { ok: false, error: "changed" };
-}
-
-export async function nothingSent(rows: CardRows, cardSetup: string, generation: number): Promise<boolean> {
-  try {
-    const row = await rows.cardRow(cardSetup);
-    return row ? (row.planStart?.generation ?? 0) < generation : generation === 1;
-  } catch (e) {
-    console.error("[stripe] plan start record not read", e instanceof Error ? e.message : "failed");
-    return false;
-  }
 }
 
 async function refuseStart(rows: CardRows, cardSetup: string, generation: number, claim: string, final = false): Promise<boolean> {

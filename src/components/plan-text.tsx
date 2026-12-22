@@ -13,7 +13,7 @@ const money = (monthly: number | null) => (monthly === null ? "the monthly price
 
 export function PlanText({ plan, zone, cardUpdate, reasonInNote = false, offer = null }: { plan: ParentPlan; offer?: FamilyPlanOffer | null; zone: FamilyZone; cardUpdate?: "here" | "link"; reasonInNote?: boolean }) {
   switch (plan.kind) {
-    case "not_started": return <p>Your card is saved, and nothing has been charged. {w.arrival} {paymentWords(offer)} To stop before the plan starts, email <Email />.</p>;
+    case "not_started": return <p>Your card is saved. {w.arrival} {paymentWords(offer)} To stop before the plan starts, email <Email />.</p>;
     case "free_month": return <p>Free first month. On {planDay(plan.firstCharge, zone)}, we charge up to {money(plan.monthly)}. Your regular price is {money(plan.monthly)} a month until you cancel. An eligible referral benefit gives 50% off one paid month.</p>;
     case "paying": return <p>{money(plan.monthly)} a month.{plan.firstCharge ? ` ${w.firstCharge(planDay(plan.firstCharge, zone) ?? "")}` : ""}{plan.nextCharge ? ` Next charge: ${planDay(plan.nextCharge, zone)}.` : ""}</p>;
     case "paused": return <p>Paused.{plan.resumesOn ? ` We will try to resume your plan and charge up to ${money(plan.monthly)} on ${planDay(plan.resumesOn, zone)}. An eligible referral benefit gives 50% off one paid month.` : " No resume date is confirmed."}</p>;

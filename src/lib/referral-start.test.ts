@@ -46,19 +46,17 @@ it.each(["initial","restart"] as const)("charges nothing on a %s when the family
  expect(f.requests).toHaveLength(0);expect(f.order).toEqual(["signup"]);
  expect(f.billing.planStarts.get("card")??[]).toHaveLength(0);
 });
-it("does not say nothing was charged when the discount is missing and an earlier start may have reached Stripe",async()=>{
+it("answers unconfirmed when the discount is missing and an earlier start may have reached Stripe",async()=>{
  const f=fixture();f.s.subscriptions.create=(async()=>{throw new Stripe.errors.StripeConnectionError({message:"lost",type:"api_error"});}) as never;
  expect(await startPlan(f.s,start,undefined,f.billing.store,f.referrals)).toEqual({ok:false,error:"unconfirmed"});
  vi.useFakeTimers({now:Date.now()+120_000});
  try{expect(await startPlan(f.s,start,undefined,f.billing.store,withSignup(f,"missing"))).toEqual({ok:false,error:"unconfirmed"});}finally{vi.useRealTimers();}
 });
-it("does not say nothing was charged when another press starts a plan in the meantime, or the record cannot be read",async()=>{
- const f=fixture(),other={...f.referrals,signupDiscount:async()=>{await startPlan(f.s,start,undefined,f.billing.store,f.referrals);return "missing" as const;}};
- expect(await startPlan(f.s,start,undefined,f.billing.store,other)).toEqual({ok:false,error:"unconfirmed"});
- const g=fixture();let reads=0;
- const store={...g.billing.store,cardRow:async(id:string)=>{if(reads++)throw Error("Database down");return g.billing.store.cardRow(id);}};
- expect(await startPlan(g.s,start,undefined,store,withSignup(g,"missing"))).toEqual({ok:false,error:"unconfirmed"});
- expect(g.requests).toHaveLength(0);
+it("reads the card once when the discount is missing, so the answer never depends on a later read",async()=>{
+ const f=fixture();let reads=0;
+ const store={...f.billing.store,cardRow:async(id:string)=>{if(reads++)throw Error("Database down");return f.billing.store.cardRow(id);}};
+ expect(await startPlan(f.s,start,undefined,store,withSignup(f,"missing"))).toEqual({ok:false,error:"signup_discount"});
+ expect(reads).toBe(1);expect(f.requests).toHaveLength(0);
 });
 it("puts the saved sign-up discount on the first charge, and keeps the referral for another month",async()=>{
  const f=fixture();expect(await startPlan(f.s,start,undefined,f.billing.store,withSignup(f,{coupon:"school"}))).toMatchObject({ok:true});

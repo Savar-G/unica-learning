@@ -17,8 +17,8 @@ import { stripePlanProvider, supabasePlanStore } from "@/lib/plan-state-server";
 import { endCardOperation, holdPlanStart } from "@/lib/family-deletion-store";
 import { supabaseCardRows } from "@/lib/card-reconcile-server";
 import { reportCheckoutBilling } from "@/lib/report-checkout-store";
-import { previewRestartNotice, savePlanRestartPress, unpressedRestart, type RestartNotice, type RestartPress } from "@/lib/plan-agreement-server";
-import { nothingSent, startPlan, stripe } from "@/lib/stripe";
+import { previewRestartNotice, savePlanRestartPress, type RestartNotice, type RestartPress } from "@/lib/plan-agreement-server";
+import { startPlan, stripe } from "@/lib/stripe";
 import { adminClient } from "@/lib/supabase-auth";
 
 const record = (value: unknown): Record<string, unknown> => {
@@ -111,8 +111,7 @@ export async function restartFamilyPlan(parent: string, card: string, token?: st
       await savePlanRestartPress(db, parent, press);
     } catch (error) {
       console.error("[plan] restart press failed", error instanceof Error ? error.message : "failed");
-      const asked = await unpressedRestart(db, { parent, card, notice: press.notice });
-      return { ok: false as const, error: asked !== null && await nothingSent(rows, card, asked) ? "not_saved" : "unconfirmed" };
+      return { ok: false as const, error: "unconfirmed" };
     }
   }
   const identity = { id: card, parent, child: data.child_id, customer: data.stripe_customer_id };
@@ -143,7 +142,7 @@ export async function restartFamilyPlan(parent: string, card: string, token?: st
       console.error("[plan] restart notice failed", error instanceof Error ? error.message : "failed");
       return null;
     });
-    if (!notice) return { ok: false as const, error: await nothingSent(rows, card, generation) ? "not_saved" : "unconfirmed" };
+    if (!notice) return { ok: false as const, error: "unconfirmed" };
     return { ok: true as const, state: "preview" as const, price, token: expected, notice };
   }
   if (token !== expected) return { ok: false as const, error: "stale" };
@@ -172,10 +171,7 @@ export async function restartFamilyPlan(parent: string, card: string, token?: st
       purpose: "restart", restartRevision: revision, preview: press?.notice, excludedMethods, recoverOnly: billing.status === "refused",
       checkLegacyReportSave: billing.status === "legacy" && !billing.explicit,
     }, undefined, rows, liveReferralStarts(client));
-    if (!result.ok && result.error !== "not_agreed") {
-      const uncharged = result.error === "not_saved" || result.error === "signup_discount";
-      return uncharged && !await nothingSent(rows, card, generation) ? { ok: false as const, error: "unconfirmed" } : result;
-    }
+    if (!result.ok && result.error !== "not_agreed") return result;
     if (result.ok) {
       const [access] = await Promise.all([
         openRestartedPlan(db, client, { customer: data.stripe_customer_id, cardSetup: card, generation: result.generation, startedAt }),
@@ -183,9 +179,7 @@ export async function restartFamilyPlan(parent: string, card: string, token?: st
       ]);
       return { ok: true as const, state: "started" as const, price: result.monthlyPrice ?? price, access };
     }
-    if (!recovering) {
-      return { ok: false as const, error: press && await nothingSent(rows, card, generation) ? "notice_changed" : "stale" };
-    }
+    if (!recovering) return { ok: false as const, error: press ? "not_agreed" : "stale" };
   } finally {
     if (releaseHold) await endCardOperation(db, card);
   }

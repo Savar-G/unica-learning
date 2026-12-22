@@ -5,10 +5,10 @@ import { WORKBOOK_DELAY_NOTICE, WORKBOOK_DELAY_ON } from "@/lib/workbook-delay";
 const text = (c: ReturnType<typeof resultCopy>) => `${c.title} ${c.lead}`;
 
 describe("a card that Stripe confirmed", () => {
-  it("from an old booking: says the card is saved and nothing was charged, then offers the online math assessment", () => {
+  it("from an old booking: says the card is saved and that adding it charged nothing, then offers the online math assessment", () => {
     const c = resultCopy({ card: "saved", fromReport: false });
     expect(c.title).toBe("Your card is saved.");
-    expect(c.lead).toMatch(/You have not been charged\./);
+    expect(c.lead).toMatch(/^Nothing was charged when you added your card\./);
     expect(c.lead).toContain("Your first payment is taken after delivery of your first workbook is confirmed.");
     expect(c.lead).not.toMatch(/first month is free/i);
     expect(c.lead).toMatch(/free online math assessment/);
@@ -50,11 +50,10 @@ describe("a card that could not be checked", () => {
 });
 
 describe("an old booking's card page, cancelled", () => {
-  it("says no card was added and nothing was charged, and offers the assessment instead of the plan form", () => {
+  it("says no card was added, and offers the assessment instead of the plan form", () => {
     const c = resultCopy({ card: "cancelled", fromReport: false });
     expect(c.title).toBe("Your card was not added.");
-    expect(c.lead).toMatch(/Nothing was charged\./);
-    expect(text(c)).not.toMatch(/saved|plan/);
+    expect(text(c)).not.toMatch(/saved|plan|charged/);
     expect(c.next).toEqual({ href: "/start", label: "Take free assessment" });
   });
 });
@@ -69,12 +68,12 @@ describe("a visit with no card return", () => {
 });
 
 describe("a report's card that Stripe confirmed but the site could not finish recording (UNI-360)", () => {
-  it("never says the card is saved, says nothing was charged, and asks the parent not to add it again", () => {
+  it("never says the card is saved, says that adding it charged nothing, and asks the parent not to add it again", () => {
     for (const fromReport of [true, false]) {
       const c = resultCopy({ card: "pending", fromReport });
       expect(c.title).toBe("We are still checking your card.");
       expect(text(c)).not.toMatch(/is saved|card is saved|plan (has )?started|first month is free/i);
-      expect(c.lead).toMatch(/Nothing was charged\./);
+      expect(c.lead).toMatch(/^Nothing was charged when you added your card\./);
       expect(c.lead).toMatch(/do not add it again/);
       expect(c.support).toBe(true);
       expect(c.notice).toBeNull();
@@ -105,6 +104,12 @@ describe("a second card the report no longer offers a plan for, while the first 
     expect(c.notice).toBeNull();
     expect(c.next).toEqual({ href: "/account", label: "Back to your account" });
   });
+});
+
+it("never says that the family was not charged, because the page can be opened again after the first payment", () => {
+  for (const card of ["saved", "unconfirmed", "pending", "refused", "not_added", "cancelled", null] as const) for (const fromReport of [true, false]) {
+    for (const offer of [null, { monthly: 79.99, window: "ended" as const }]) expect(text(resultCopy({ card, fromReport, offer }))).not.toMatch(/not been charged|nothing was charged(?! when you added your card\.)/i);
+  }
 });
 
 it("gives no delivery estimate in the delay notice", () => {

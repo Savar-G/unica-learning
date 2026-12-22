@@ -97,7 +97,6 @@ function fixture({ paymentMethods = ["pm"], excludedMethods = [] as string[], ex
    if(name==='note_plan_read_tried'||name==='note_plan_start_read_tried')return Response.json(null);
    throw Error('Unexpected RPC '+name);
   }
-  if(name==='maya_notice_restarts'){const seen=screens.get(String(u.searchParams.get('id')).slice(3));return Response.json(seen?{generation:seen.generation,pressed_at:seen.pressed??null}:null);}
   if(name==='family_card_operations'){
     const one=u.searchParams.get('id')===`eq.${card}`&&holds.has(card);
     if(init?.method==='DELETE'){
@@ -120,7 +119,7 @@ function fixture({ paymentMethods = ["pm"], excludedMethods = [] as string[], ex
   throw Error('Unexpected database read '+u.pathname);
  }}});
  f.db=db;f.client=client;
- return {pressFails:(held:()=>Promise<void>)=>{beforePress=held;},claimFails:(during:()=>void)=>{noticeDown={status:500,code:"XX000"};noticeStep="claim_agreed_plan_start";afterBilling=during;},noticeDown:(status:number,code:string,step='claim_agreed_plan_start')=>{noticeDown={status,code};noticeStep=step;},noticeMoves:()=>{startNotice='2026-12-01';for(const seen of screens.values())seen.version='2026-12-01';},wait:()=>{idle=true;},priceFails:(on:boolean)=>{priceDown=on;},refuseFails:(on:boolean)=>{refuseDown=on;},overtaken:()=>{generation=1;state='refused';startKey='overtaken-start';},sentElsewhere:()=>{beforePreview=()=>{generation=1;state='open';startKey='other-press';sent=true;};},starts:()=>({generation,state}),afterBilling:(fn:()=>void)=>{afterBilling=fn;},afterCreate:(fn:()=>void)=>{afterCreate=fn;},changeCustomer:()=>{changedCustomer="different";},failCardRead:()=>{failCardRead=true;},tests:(rows:typeof attempts)=>{attempts=rows;},db,client,pauses,holds,providerWrites,rpcs,plans,markLegacyV2:()=>{legacyV2Marked=true;},firstCharge:(at:string)=>{firstCharge=at;},startState:()=>state, startKey:()=>startKey,planState:()=>planRow,subscriptionReads:()=>subscriptionReads,failSave:()=>{saveFails=true;},saveWorks:()=>{saveFails=false;},loseCreate:()=>{loseCreate=true;},failRead:()=>{failRead=true;},refuseBilling:()=>{billingRefused=true;},cancel:()=>{cancelled=true;},price:(p:number)=>{price=p;},revision:(r:string)=>{revision=r;},block:()=>{blocked=true;},end:()=>{plans[1].status='canceled';}};
+ return {pressFails:(held:()=>Promise<void>)=>{beforePress=held;},noticeDown:(status:number,code:string,step='claim_agreed_plan_start')=>{noticeDown={status,code};noticeStep=step;},noticeMoves:()=>{startNotice='2026-12-01';for(const seen of screens.values())seen.version='2026-12-01';},wait:()=>{idle=true;},priceFails:(on:boolean)=>{priceDown=on;},refuseFails:(on:boolean)=>{refuseDown=on;},overtaken:()=>{generation=1;state='refused';startKey='overtaken-start';},sentElsewhere:()=>{beforePreview=()=>{generation=1;state='open';startKey='other-press';sent=true;};},starts:()=>({generation,state}),afterBilling:(fn:()=>void)=>{afterBilling=fn;},afterCreate:(fn:()=>void)=>{afterCreate=fn;},changeCustomer:()=>{changedCustomer="different";},failCardRead:()=>{failCardRead=true;},tests:(rows:typeof attempts)=>{attempts=rows;},db,client,pauses,holds,providerWrites,rpcs,plans,markLegacyV2:()=>{legacyV2Marked=true;},firstCharge:(at:string)=>{firstCharge=at;},startState:()=>state, startKey:()=>startKey,planState:()=>planRow,subscriptionReads:()=>subscriptionReads,failSave:()=>{saveFails=true;},saveWorks:()=>{saveFails=false;},loseCreate:()=>{loseCreate=true;},failRead:()=>{failRead=true;},refuseBilling:()=>{billingRefused=true;},cancel:()=>{cancelled=true;},price:(p:number)=>{price=p;},revision:(r:string)=>{revision=r;},block:()=>{blocked=true;},end:()=>{plans[1].status='canceled';}};
 }
 beforeEach(()=>vi.restoreAllMocks());
 it("reads the saved price and owner, starts without a trial and releases only the route hold",async()=>{
@@ -341,7 +340,7 @@ describe("the agreement next to Confirm restart", () => {
   it("charges nobody when the notice changed after the preview, or the page is too old to say what it showed", async () => {
     const b = fixture(), q = await quote();
     b.noticeMoves();
-    expect(await confirm(q)).toEqual({ ok: false, error: "notice_changed" });
+    expect(await confirm(q)).toEqual({ ok: false, error: "not_agreed" });
     expect(await restartFamilyPlan("parent", card, q.token)).toEqual({ ok: false, error: "stale" });
     expect([b.providerWrites, b.holds.size, b.starts()]).toEqual([[], 0, { generation: 0, state: "none" }]);
   });
@@ -361,8 +360,9 @@ describe("the agreement next to Confirm restart", () => {
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
     const b = fixture(), q = await quote();
     b.noticeDown(status, code, step);
-    expect(await confirm(q)).toEqual({ ok: false, error: "not_saved" });
-    expect(await restartFamilyPlan("parent", card)).toEqual({ ok: false, error: "not_saved" });
+    if (step === "press_plan_restart") expect(await confirm(q)).toEqual({ ok: false, error: "unconfirmed" });
+    else await expect(confirm(q)).rejects.toThrow("synthetic notice failure");
+    expect(await restartFamilyPlan("parent", card)).toEqual({ ok: false, error: "unconfirmed" });
     expect([b.providerWrites, b.holds.size]).toEqual([[], 0]);
     log.mockRestore();
   });
@@ -392,7 +392,7 @@ describe("the agreement next to Confirm restart", () => {
       b.pressFails(async () => {});
       return mine;
     }],
-  ])("does not say nothing was charged when the press cannot be saved and %s", async (_, prepare) => {
+  ])("answers unconfirmed when the press cannot be saved and %s", async (_, prepare) => {
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
     const b = fixture(), q = await prepare(b);
     expect(await confirm(q)).toEqual({ ok: false, error: "unconfirmed" });
@@ -400,26 +400,7 @@ describe("the agreement next to Confirm restart", () => {
     log.mockRestore();
   });
 
-  it("does not say nothing was charged while an earlier press on the same screen may still be working", async () => {
-    const log = vi.spyOn(console, "error").mockImplementation(() => {});
-    const b = fixture(), q = await quote();
-    b.claimFails(() => {});
-    expect(await confirm(q)).toEqual({ ok: false, error: "not_saved" });
-    b.pressFails(async () => {});
-    expect(await confirm(q)).toEqual({ ok: false, error: "unconfirmed" });
-    log.mockRestore();
-  });
-
-  it("does not say nothing was charged when the confirmed start was used up before a later claim failed", async () => {
-    const log = vi.spyOn(console, "error").mockImplementation(() => {});
-    const b = fixture(), q = await quote();
-    b.claimFails(() => b.overtaken());
-    expect(await confirm(q)).toEqual({ ok: false, error: "unconfirmed" });
-    expect(b.providerWrites).toEqual([]);
-    log.mockRestore();
-  });
-
-  it("does not say nothing was charged when another press sent a restart while the notice could not be saved", async () => {
+  it("answers unconfirmed when the notice could not be saved while another press sent a restart", async () => {
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
     const b = fixture();
     b.noticeDown(500, "XX000");
@@ -428,21 +409,21 @@ describe("the agreement next to Confirm restart", () => {
     log.mockRestore();
   });
 
-  it("does not say nothing was charged when an earlier restart may be at Stripe and the next claim fails", async () => {
+  it("claims nothing about an earlier restart that may be at Stripe when the next claim fails", async () => {
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
     const b = fixture(), q = await quote();
     b.loseCreate();
     expect(await confirm(q)).toEqual({ ok: false, error: "unconfirmed" });
     b.wait();
     b.noticeDown(500, "XX000");
-    expect(await restartFamilyPlan("parent", card)).toEqual({ ok: false, error: "unconfirmed" });
+    await expect(restartFamilyPlan("parent", card)).rejects.toThrow("synthetic notice failure");
     log.mockRestore();
   });
 
   it("an agreement to one start never pays for the next, when another restart came first", async () => {
     const b = fixture(), q = await quote();
     b.afterBilling(() => b.overtaken());
-    expect(await confirm(q)).toEqual({ ok: false, error: "stale" });
+    expect(await confirm(q)).toEqual({ ok: false, error: "not_agreed" });
     expect([b.providerWrites, b.starts()]).toEqual([[], { generation: 1, state: "refused" }]);
   });
 

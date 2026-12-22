@@ -75,9 +75,8 @@ const controlErrors: Record<string, string> = {
   needs_team: "We cannot confirm this change yet. Please email us before you make another change.",
   no_card: "Please update your card. Then return here to restart the plan.",
   payment_refused: "Your payment did not go through. Please update your card. Then return here to restart the plan.",
-  signup_discount: "Your St. Matthew's discount is not on this plan yet. Nothing was charged. Please email us and we will add it.",
-  notice_changed: "The notice about how Maya works changed. Nothing was charged. Read the new notice, then confirm again. Questions? Email",
-  not_saved: "We could not save your agreement, so nothing was charged. Try again in a few minutes. Questions? Email",
+  signup_discount: "Your St. Matthew's discount is not on this plan yet. Please email us and we will add it.",
+  notice_changed: "The notice about how Maya works changed. Read the new notice, then confirm again. Questions? Email",
   not_ended: "This plan has not ended. Reload the page to see its current state.",
 };
 
@@ -87,7 +86,7 @@ export function PlanControl({ cardId, name, mode, pending = false }: { cardId: s
   const [weeks, setWeeks] = useState(1), [preview, setPreview] = useState<PausePreview | null>(null);
   const [restart, setRestart] = useState<RestartPreview | null>(null);
   const [error, setError] = useState<string | null>(null), [done, setDone] = useState<"pause" | "restart" | null>(null);
-  async function send(confirm: boolean): Promise<boolean> {
+  async function send(confirm: boolean): Promise<string | null> {
     setBusy(true); setError(null);
     try {
       const response = await fetch(`/api/account/plan/${mode}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ card: cardId, weeks, action: confirm ? "confirm" : "preview", ...(confirm ? { token: preview?.token ?? restart?.token, notice: restart?.notice.id } : {}) }) });
@@ -95,16 +94,17 @@ export function PlanControl({ cardId, name, mode, pending = false }: { cardId: s
       if (!response.ok || body.ok !== true) {
         const key = typeof body.error === "string" ? body.error : "failed";
         setError(controlErrors[key] ?? "We could not complete this change. Try again, or email us.");
-        if (key === "stale" || key === "payment_refused" || key === "notice_changed") { setPreview(null); setRestart(null); }
-        if (key === "notice_changed" && await send(false)) setError(controlErrors.notice_changed);
-        return false;
+        if (key === "stale" || key === "payment_refused" || key === "not_agreed") { setPreview(null); setRestart(null); }
+        const again = key === "not_agreed" ? await send(false) : null;
+        if (again) setError(again === restart?.notice.version ? controlErrors.stale : controlErrors.notice_changed);
+        return null;
       }
-      if (body.state === "applied" || body.state === "started") { setDone(mode); setPreview(null); setRestart(null); router.refresh(); return false; }
+      if (body.state === "applied" || body.state === "started") { setDone(mode); setPreview(null); setRestart(null); router.refresh(); return null; }
       if (mode === "pause") setPreview(body);
-      else if (typeof body.notice?.id !== "string" || typeof body.notice.version !== "string") { setError(controlErrors.unconfirmed); return false; }
+      else if (typeof body.notice?.id !== "string" || typeof body.notice.version !== "string") { setError(controlErrors.unconfirmed); return null; }
       else setRestart({ price: body.price, token: body.token, notice: body.notice });
-      return true;
-    } catch { setError(controlErrors.pending); return false; }
+      return mode === "restart" ? body.notice.version : null;
+    } catch { setError(controlErrors.pending); return null; }
     finally { setBusy(false); }
   }
   const close = () => { setOpen(false); setPreview(null); setRestart(null); setError(null); };
