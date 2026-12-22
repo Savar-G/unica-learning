@@ -47,6 +47,67 @@ describe("the live lesson", () => {
     expect(live.say("Yes, 76 is right.").review?.childAnswer?.verdict).toBe("wrong");
   });
 
+  it("never sends the child's saved name in a recap, or lines Maya did not say", async () => {
+    const { live } = await lesson("add-27-39");
+    live.say("Hi, what is your first idea?");
+    live.hear("Let me think");
+    live.say("Sure, go ahead.");
+    live.replied();
+    live.hear("I'm Robin and I got 56");
+    expect(live.recap()).not.toMatch(/Robin|Take your time/);
+    expect(live.recap()).toMatch(/You: Sure, go ahead\./);
+    expect(live.session.turns.map((t) => t.text).join(" ")).not.toMatch(/Take your time/);
+  });
+
+  it("does not treat a question about the child's own number as wrong math", async () => {
+    const { live } = await lesson("add-27-39");
+    live.hear("I got fifty-six.");
+    expect(live.say("Fifty-six How did you add them?").review).toBeNull();
+    expect(live.say("How did you get to 56?").review).toBeNull();
+    for (const claim of ["So it's 56, what next?", "56 is right, isn't it?", "Yes, fifty-six?", "How did you get 57?", "7 plus 9 makes 56?", "56."]) expect(live.say(claim).review, claim).not.toBeNull();
+  });
+
+  it("counts an answer Maya gave before the child's first word", async () => {
+    const { live } = await lesson("add-27-39");
+    live.say("Hi! 27 plus 39 is 66.");
+    live.hear("66");
+    live.close("maya_closed");
+    expect((await live.finish()).outcome?.assistance).not.toBe("independent");
+  });
+
+  it("does not count patience as help", async () => {
+    const { live } = await lesson("add-27-39");
+    live.say("Hi, what is your first idea for 27 plus 39?");
+    live.hear("Let me think");
+    live.say("Take your time.");
+    live.hear("It's 66");
+    live.close("maya_closed");
+    expect((await live.finish()).outcome).toMatchObject({ reason: "solved", assistance: "independent" });
+  });
+
+  it("keeps a readable record when a child says something worrying before Maya speaks", async () => {
+    const { live } = await lesson("add-27-39");
+    live.hear("66");
+    live.guard("concern");
+    const trace = await live.finish();
+    checked(trace);
+    expect(trace.outcome?.safetyFlag).toBe(true);
+  });
+
+  it("counts one try alone for each new question, and repeats by sentence", async () => {
+    const { live } = await lesson("add-27-39");
+    live.hear("66");
+    live.say("Yes, 66. Want to try 18 plus 5?");
+    live.hear("22");
+    live.say("How did you get that one?");
+    live.say("How did you get that one?");
+    live.hear("23");
+    live.close("maya_closed");
+    const s = liveSummary([await live.finish()]);
+    expect(s.counts).toMatchObject({ fresh_offered: 1, fresh_wrong: 1, fresh_right: 0, repeat: 1 });
+    expect(s.sentences).toBe(3);
+  });
+
   it("tells the voice only what the code is sure of", async () => {
     const { live } = await lesson();
     expect(live.hear("Why is it 12?").notes.join(" ")).not.toMatch(/Code |confirm it warmly|childAnswer/);

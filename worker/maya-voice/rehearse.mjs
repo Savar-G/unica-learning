@@ -9,6 +9,7 @@ if (!values["credits-checked"]) throw Error("A rehearsal spends LiveKit credits.
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, "../..");
 const dir = await mkdtemp(join(root, "node_modules/.cache-maya-rehearsal-"));
+let failed = false;
 try {
   await build({
     absWorkingDir: root, entryPoints: [resolve(here, "src/rehearsal.ts")], outfile: join(dir, "rehearsal.mjs"),
@@ -21,6 +22,8 @@ try {
     console.log(`\n== ${result.name}\n${(log ?? []).join("\n")}`);
     console.log(JSON.stringify(result, null, 1));
   }
-  console.log(JSON.stringify({ waits }));
+  const missed = results.filter((x) => !x.passedEnd).map((x) => x.name);
+  failed = missed.length > 0;
+  console.log(JSON.stringify({ waits, missed }));
 } finally { await rm(dir, { recursive: true, force: true }); }
-process.exit(0);
+process.exit(failed ? 1 : 0);

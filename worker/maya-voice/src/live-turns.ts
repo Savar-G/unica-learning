@@ -7,6 +7,9 @@ const OVERLAP_MS = 400;
 const YIELD_AFTER_MS = 120;
 const YIELD_GAP_MS = 60;
 const YIELD_END_MS = 100;
+const NO_SOUND_MS = 300;
+const CUT_MS = 500;
+export const UNHEARD_MS = 6000;
 
 export interface LiveTurnEvents {
   sentence(text: string): void;
@@ -37,15 +40,20 @@ export class LiveTurns {
   private waiting = false;
   private over: number | null = null;
   private unheardMs = 0;
+  private owedMs = 0;
   private open = false;
   private talkMs = 0;
   private quietMs = 0;
   private yields = false;
+  private frameAt = -Infinity;
+  private cut = "";
+  private cutAt = -Infinity;
   constructor(private readonly events: LiveTurnEvents, private readonly now: () => number) {}
 
   get mayaSpeaking() { return this.now() - this.mayaAt < HELD_MS; }
   get childSpeaking() { return this.now() - this.childAt < HELD_MS && this.childMs >= ONSET_MS; }
-  get yielding() { return this.yields; }
+  get yielding() { return this.yields && this.now() - this.frameAt < NO_SOUND_MS; }
+  get unspoken() { return this.owedMs >= ONSET_MS && this.now() - this.childAt < UNHEARD_MS; }
   get awaiting() { return this.waiting; }
   get replying() { return this.open; }
   get lastSound() { return Math.max(this.mayaAt, this.childAt); }
@@ -61,6 +69,7 @@ export class LiveTurns {
     const before = this.childMs;
     this.childMs += (samples.length * 1000) / rate;
     this.unheardMs += (samples.length * 1000) / rate;
+    this.owedMs += (samples.length * 1000) / rate;
     this.childAt = now;
     if (this.childMs < ONSET_MS) return;
     this.waiting = true;
@@ -68,12 +77,14 @@ export class LiveTurns {
   }
 
   private giveWay(talking: boolean, ms: number) {
+    this.frameAt = this.now();
     if (talking) { this.talkMs += ms; this.quietMs = 0; }
     else {
       this.quietMs += ms;
       if (this.quietMs >= YIELD_GAP_MS) this.talkMs = 0;
     }
     this.yields = this.yields ? this.quietMs < YIELD_END_MS : this.talkMs >= YIELD_AFTER_MS;
+    if (this.yields) this.cutAt = this.frameAt;
   }
 
   maya(samples: Int16Array) {
@@ -82,6 +93,11 @@ export class LiveTurns {
     const fresh = now - this.mayaAt > HELD_MS;
     if (fresh) this.mayaFrom = now;
     this.mayaAt = now;
+    if (this.cut) {
+      const words = this.cut;
+      this.cut = "";
+      if (now - this.cutAt < CUT_MS) this.take(words);
+    }
     if (fresh && this.waiting && this.over === null && now - this.childAt >= OVERLAP_MS) {
       this.waiting = false;
       this.unheardMs = 0;
@@ -90,6 +106,14 @@ export class LiveTurns {
   }
 
   delta(text: string) {
+    const now = this.now();
+    if (this.yielding) this.cutAt = now;
+    if (this.yielding || (this.cut && now - this.cutAt < CUT_MS)) { this.cut += text; return; }
+    this.cut = "";
+    this.take(text);
+  }
+
+  private take(text: string) {
     this.words += text;
     this.lastDelta = this.now();
     this.open = true;
@@ -104,9 +128,17 @@ export class LiveTurns {
     if (/[\p{L}\p{N}]/u.test(text)) this.events.sentence(text);
   }
 
-  transcript() { this.unheardMs = 0; }
+  transcript() { this.unheardMs = 0; this.owedMs = 0; }
+
+  leave() {
+    this.yields = false;
+    this.unheardMs = 0;
+    this.waiting = false;
+    this.finish();
+  }
 
   finish() {
+    this.cut = "";
     const rest = this.words.trim();
     this.words = "";
     if (rest) this.sentence(rest);
@@ -123,7 +155,7 @@ export class LiveTurns {
       this.events.stopped(ms);
     }
     if (this.open && now - this.mayaAt >= REPLY_END_MS && now - this.lastDelta >= REPLY_END_MS) this.finish();
-    if (this.unheardMs >= 800 && now - this.childAt >= 3000 && !this.mayaSpeaking) {
+    if (this.unheardMs >= 800 && now - this.childAt >= UNHEARD_MS && !this.mayaSpeaking) {
       this.unheardMs = 0;
       this.waiting = false;
       this.events.unheard();

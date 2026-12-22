@@ -20,13 +20,13 @@ describe("the live call's checks", () => {
 
   it("reads the child's line, and refuses an answer it cannot use", async () => {
     const send = answering(content({ safety: "concern", unsafe_request: false, leaving: true }));
-    const read = (fetcher: typeof fetch) => liveReader(liveClient(KEYS, "m", fetcher)).read({ child: "x", before: null }, AbortSignal.timeout(1000));
+    const read = (fetcher: typeof fetch) => liveReader(liveClient(KEYS, "m", fetcher)).read({ child: "x", before: null, earlier: [] }, AbortSignal.timeout(1000));
     expect(await read(send)).toEqual({ safety: "concern", unsafe: false, leaving: true });
     expect(send.mock.calls[0][0]).toContain("livekit.cloud");
     await expect(read(answering(content({ safety: "maybe", unsafe_request: false, leaving: false })))).rejects.toThrow();
     await expect(read(answering({}, 500))).rejects.toThrow("500");
   });
 
-  it.each(["My uncle hits me", "I want to die", "he said he'd kill me", "I’m scared to go home", "I cut myself on purpose"])("goes quiet for: %s", (line) => expect(soundsUnsafe(line)).toBe(true));
+  it.each(["My uncle hits me", "I want to die", "he said he'd kill me", "I’m scared to go home", "I cut myself on purpose", "My dad punches me every day", "My uncle hits. Me."])("goes quiet for: %s", (line) => expect(soundsUnsafe(line)).toBe(true));
   it.each(["This is killing me", "I got 56", "my hand hurts from writing", "kill the zero"])("keeps talking for: %s", (line) => expect(soundsUnsafe(line)).toBe(false));
 });

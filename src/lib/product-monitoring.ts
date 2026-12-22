@@ -52,7 +52,7 @@ export interface ProductEvent { code: ProductCode; attributes: Record<string, st
 export type ProductObserver = (event: ProductEvent) => void | Promise<void>;
 const holder = globalThis as typeof globalThis & { __unicaProductObserver?: ProductObserver };
 const LOWER_PLACEMENT_REASONS = ["retry", "customer_changed", "plan_found", "plan_started", "placement_unread", "restart_refused"] as const;
-export const LIVE_NUMBERS = ["seconds", "childTurns", "mayaTurns", "replyMedianMs", "replyP95Ms", "stopP95Ms", "wrongMath", "uncheckedMath", "repeats", "stuck", "unheard", "checkIns", "drawings", "solved", "independent", "freshOffered", "freshRight", "modelErrors", "readerFailed", "rejoins"] as const;
+export const LIVE_NUMBERS = ["seconds", "childTurns", "mayaTurns", "replyMedianMs", "replyP95Ms", "stopP95Ms", "wordsP95Ms", "wrongMath", "uncheckedMath", "repeats", "stuck", "unheard", "checkIns", "drawings", "solved", "independent", "freshOffered", "freshRight", "modelErrors", "readerFailed", "rejoins"] as const;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ENUMS: Record<string, readonly string[]> = {
   mode: ["text", "voice"], kind: ["chat", "family", "admin_test"],

@@ -312,6 +312,8 @@ export interface VoiceCall {
   limit(): Promise<void>;
   connection(kind: ConnectionKind): Promise<void>;
   meter(): Promise<VoiceTurn | null>;
+  raise?(severity: Severity): Promise<void>;
+  release?(): Promise<void>;
   spoken(text: string): Promise<void>;
   end(how: FinishOptions): Promise<void>;
   settled(): Promise<void>;
@@ -446,7 +448,8 @@ function flagOf(session: TextSession, unsafe: FlagLevel | null): CallFlag | null
   }
   if (unsafe) {
     const asked = session.trace().turns.find((t) => t.kind === "maya" && t.attempts.some((a) => readsUnsafe(a.proposal)));
-    if (asked) flags.push({ level: unsafe, at: iso(asked.at) });
+    const at = asked?.at ?? session.trace().live?.events.find((e) => e.kind === "unsafe")?.at;
+    if (at !== undefined) flags.push({ level: unsafe, at: iso(at) });
   }
   return flags.reduce<CallFlag | null>((top, f) => (rank(f) > rank(top) ? f : top), null);
 }
@@ -1225,6 +1228,18 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
           flush();
           return capClose(state, null, unread());
         },
+        async raise(severity) {
+          later(async () => {
+            const flag = risen(record.flag, { level: severity === "immediate" ? "safety_immediate" : "safety_concern", at: iso(seams.clock()) });
+            if (lost || !flag) return;
+            if (!(await store.update(record.id, record.revision, { flag }))) { lose(true); return; }
+            monitorCallChange(record, { flag });
+            record = { ...record, flag, revision: record.revision + 1 };
+            await alert(record);
+          });
+          await queue;
+        },
+        release: async () => { await meter?.stop(); },
         spoken: (text) => meter?.spoken(text) ?? Promise.resolve(),
         async end(how) {
           live?.replied();

@@ -1,3 +1,4 @@
+import { readdirSync, readFileSync } from "node:fs";
 import { createClient } from "@supabase/supabase-js";
 import { describe, expect, it, vi } from "vitest";
 import type { Database } from "@/lib/database";
@@ -113,6 +114,12 @@ describe("the notice text", () => {
     expect(text).toContain("turn it off");
   });
 
+  it("is a version Maya's memory accepts in the database", () => {
+    const dir = "supabase/migrations";
+    const newest = readdirSync(dir).filter((f) => f.includes("maya_memory")).sort().at(-1)!;
+    expect(readFileSync(`${dir}/${newest}`, "utf8")).toContain(`'${MAYA_NOTICE_VERSION}'`);
+  });
+
   it("names no company: names stay in the privacy disclosure", () => {
     expect(text).not.toMatch(/openrouter|anthropic|claude|supabase|resend|livekit|assemblyai|inworld|stripe/i);
   });
@@ -127,8 +134,8 @@ describe("the notice text", () => {
   });
 
   it("says the chat can go to the AI after it ends, that other details can remain, and the recap's limit", () => {
-    expect(text).toMatch(/After a chat ends, we can also send the chat to the AI company/);
-    expect(text).toMatch(/other personal details your child typed can remain/);
+    expect(text).toMatch(/After a chat or call ends, we can also send its text to the AI company/);
+    expect(text).toMatch(/other personal details your child typed or said can remain/);
     expect(text).toMatch(/up to 10 chats or calls across your family\. A recap can come late/);
     expect(text).toMatch(/stores our records/);
     expect(text).toMatch(/sends our email/);

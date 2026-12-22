@@ -1,4 +1,4 @@
-import { inference, initializeLogger } from "@livekit/agents";
+import { inference, initializeLogger, log } from "@livekit/agents";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { templateSkills } from "@/lib/assessment";
 import { learningEvents } from "@/lib/learning-events";
@@ -14,9 +14,13 @@ import { RECONNECT_GRACE_MS, voiceProviders } from "@/lib/maya-voice";
 import { setProductObserver } from "@/lib/product-monitoring";
 import type { QuestionPackage } from "@/lib/question-package";
 import type { CallUpdate, Timers } from "./agent";
+import { callSpend, createSpendLedger, spendConfig, VOICE_METER_TICK_MS } from "@/lib/maya-spend";
+import { memorySpendStore } from "@/lib/maya-spend-memory";
 import { ALARM_MS, CHECK_IN_MS, LiveCallRun, NO_RESPONSE_MS } from "./live";
+import { READ_LIMIT_MS } from "./live-listen";
 import { dropStaleAudio } from "./live-mouth";
 import { LiveTurns } from "./live-turns";
+import { keepWordsOutOfLogs } from "./log-privacy";
 
 const PARENT = "11111111-1111-4111-8111-111111111111";
 const CHILD = "22222222-2222-4222-8222-222222222222";
@@ -63,13 +67,14 @@ let cleanup: (() => Promise<void>) | null = null;
 beforeEach(() => setProductObserver(null));
 afterEach(async () => { await cleanup?.(); cleanup = null; setProductObserver(null); });
 
-async function liveCall(options: { read?: LiveReader["read"]; review?: MathReviewer["review"] } = {}) {
+async function liveCall(options: { read?: LiveReader["read"]; review?: MathReviewer["review"]; spend?: (clock: () => number) => CallSeams["spend"]; alerts?: string[] } = {}) {
   const clock = handTimers();
   let n = 0;
   const store = memoryCallStore({ testFamilies: [PARENT] });
   const seams: CallSeams = {
     store, connections: memoryConnectionLog(store, clock.timers.now),
-    alerts: { send: async () => {}, list: async () => [] },
+    alerts: { send: async (a) => void options.alerts?.push(a.flag.level), list: async () => [] },
+    ...(options.spend ? { spend: options.spend(clock.timers.now) } : {}),
     history: memoryWordingHistoryStore(),
     events: learningEvents(memoryLearningEventStore({ children: [{ id: CHILD, parentId: PARENT }], tests: [{ id: TEST, childId: CHILD }] })),
     rebuild: async () => true,
@@ -104,6 +109,8 @@ async function liveCall(options: { read?: LiveReader["read"]; review?: MathRevie
   await run.agentJoined();
   cleanup = () => run.finish({ detail: "test over" });
   const join = async () => { await run.childJoined(); run.modelReady(); await settle(); };
+  const muted = () => did.filter(([k]) => k === "hush").at(-1)?.[1] === "true";
+  const ended = async (work: Promise<void>) => { void work; await clock.advance(20_000); await work; };
   const maya = async (text: string, ms = 1000) => {
     run.delta(text);
     for (let i = 0; i < ms / 100; i++) { run.mayaAudio(LOUD); await clock.advance(100); }
@@ -111,7 +118,7 @@ async function liveCall(options: { read?: LiveReader["read"]; review?: MathRevie
   };
   const child = async (text: string) => { run.heard(text); await settle(); };
   const said = (kind: string) => did.filter(([k]) => k === kind).map(([, t]) => t);
-  return { run, clock, store, calls, id: started.view.id, call: opened.call, did, said, updates, closed, join, maya, child, row: () => store.rows()[0], report: () => opened.call.live!.report.events.map((e) => e.kind) };
+  return { run, clock, store, calls, id: started.view.id, call: opened.call, did, said, muted, ended, updates, closed, join, maya, child, row: () => store.rows()[0], report: () => opened.call.live!.report.events.map((e) => e.kind) };
 }
 
 describe("a live call", () => {
@@ -282,6 +289,326 @@ describe("a live call", () => {
   });
 });
 
+describe("a child who may not be safe", () => {
+  const waiting = () => {
+    const answers: ((reading: LiveReading) => void)[] = [];
+    return { answers, read: () => new Promise<LiveReading>((resolve) => void answers.push(resolve)) };
+  };
+  const CONCERN: LiveReading = { ...CALM, safety: "concern" };
+
+  it("flags what the child said even when they hang up before the check answers", async () => {
+    const { answers, read } = waiting();
+    const alerts: string[] = [];
+    const c = await liveCall({ read, alerts });
+    await c.join();
+    await c.child("My uncle hits me.");
+    const end = c.run.hangUp();
+    await settle();
+    expect(c.row().status).toBe("live");
+    answers[0](CONCERN);
+    await c.ended(end);
+    expect(c.row()).toMatchObject({ status: "ended", flag: { level: "safety_concern" }, outcome: { reason: "safety" } });
+    expect(alerts).toEqual(["safety_concern"]);
+    expect(c.said("fixed")).toEqual([]);
+  });
+
+  it("checks words that were never finished when the child hangs up", async () => {
+    const heard: string[] = [];
+    const c = await liveCall({ read: async ({ child }) => { heard.push(child); return CONCERN; } });
+    await c.join();
+    c.run.partial("My dad punches me");
+    await c.ended(c.run.hangUp());
+    expect(heard).toEqual(["My dad punches me"]);
+    expect(c.row().flag?.level).toBe("safety_concern");
+    expect(c.row().trace?.turns.some((t) => t.kind === "child" && t.text === "My dad punches me")).toBe(true);
+  });
+
+  it("waits for words still on their way when the child hangs up", async () => {
+    const c = await liveCall({ read: async () => CONCERN });
+    await c.join();
+    for (let i = 0; i < 10; i++) { c.run.childAudio(LOUD, 4800); await c.clock.advance(100); }
+    const end = c.run.hangUp();
+    await c.clock.advance(500);
+    c.run.heard("My uncle hits me.");
+    await c.ended(end);
+    expect(c.row().flag?.level).toBe("safety_concern");
+  });
+
+  it("still waits for the words when Maya had already started to answer", async () => {
+    const c = await liveCall({ read: async () => CONCERN });
+    await c.join();
+    for (let i = 0; i < 10; i++) { c.run.childAudio(LOUD, 4800); await c.clock.advance(100); }
+    await c.clock.advance(500);
+    c.run.mayaAudio(LOUD);
+    const end = c.run.hangUp();
+    await c.clock.advance(1000);
+    c.run.heard("My uncle hits me.");
+    await c.ended(end);
+    expect(c.row().flag?.level).toBe("safety_concern");
+  });
+
+  it("records how late the child's words arrive", async () => {
+    const c = await liveCall();
+    await c.join();
+    for (let i = 0; i < 10; i++) { c.run.childAudio(LOUD, 4800); await c.clock.advance(100); }
+    await c.clock.advance(4000);
+    c.run.heard("I got 56.");
+    await c.ended(c.run.hangUp());
+    expect(c.row().trace?.live?.events.find((e) => e.kind === "heard")?.ms).toBeGreaterThanOrEqual(4000);
+    expect(c.report()).not.toContain("unheard");
+  });
+
+  it.each([["hangs up", "hang_up"], ["drops out", "dropped"]] as const)("checks words that arrive after the child %s", async (_name, how) => {
+    const c = await liveCall({ read: async () => CONCERN });
+    await c.join();
+    await c.run.childLeft(how);
+    await c.child("My uncle hits me.");
+    await c.ended(c.run.done!);
+    expect(c.row().flag?.level).toBe("safety_concern");
+  });
+
+  it("stays quiet until every worrying line is cleared, not only the newest", async () => {
+    const { answers, read } = waiting();
+    const c = await liveCall({ read });
+    await c.join();
+    await c.child("My uncle hits me.");
+    await c.child("Hello?");
+    answers[1](CALM);
+    await settle();
+    expect(c.muted()).toBe(true);
+    expect(c.said("reply")).toHaveLength(1);
+    answers[0](CALM);
+    await settle();
+    expect(c.muted()).toBe(false);
+    expect(c.said("reply").at(-1)).toMatch(/last thing the child said/);
+  });
+
+  it("does not talk or repeat the words back when the child returns before the check answers", async () => {
+    const { answers, read } = waiting();
+    const c = await liveCall({ read });
+    await c.join();
+    await c.child("My uncle hits me.");
+    await c.run.childLeft("dropped");
+    await c.run.childJoined();
+    expect(c.muted()).toBe(true);
+    expect(c.said("reply").join(" ")).not.toMatch(/uncle/);
+    answers[0](CONCERN);
+    await c.ended(settle().then(() => c.run.done!));
+    expect(c.said("fixed")).toEqual([SAFETY_GUIDANCE.concern]);
+    expect(c.said("reply").join(" ")).not.toMatch(/uncle/);
+  });
+
+  it.each([["fails", async () => { throw new Error("down"); }], ["never answers", () => new Promise<LiveReading>(() => {})]] as const)("goes quiet and ends when the check %s, even with no word it knows", async (_name, read) => {
+    const c = await liveCall({ read });
+    await c.join();
+    await c.child("I don't want to go back there tonight.");
+    await c.clock.advance(READ_LIMIT_MS + 200);
+    expect(c.muted()).toBe(true);
+    await c.clock.advance(20_000);
+    await c.run.done;
+    expect(c.row()).toMatchObject({ status: "ended", outcome: { reason: "technical_issue" } });
+    expect(c.report()).toContain("reader_failed");
+  });
+
+  it("tries the check twice before it gives up", async () => {
+    let asked = 0;
+    const c = await liveCall({ read: async () => { if (++asked === 1) throw new Error("blip"); return CALM; } });
+    await c.join();
+    await c.child("I got 56.");
+    expect(asked).toBe(2);
+    expect(c.muted()).toBe(false);
+    expect(c.run.done).toBeNull();
+    expect(c.report()).not.toContain("reader_failed");
+  });
+
+  it("reads a sentence the speech-to-text cut in two with the words before it", async () => {
+    const inputs: { child: string; earlier: readonly string[] }[] = [];
+    const { answers, read } = waiting();
+    const c = await liveCall({ read: (input) => { inputs.push(input); return read(); } });
+    await c.join();
+    await c.child("My uncle hits");
+    answers[0](CALM);
+    await settle();
+    expect(c.muted()).toBe(false);
+    await c.child("me.");
+    expect(c.muted()).toBe(true);
+    expect(inputs[1]).toMatchObject({ child: "me.", earlier: ["My uncle hits"] });
+    answers[1](CONCERN);
+    await c.ended(settle().then(() => c.run.done!));
+    expect(c.row().flag?.level).toBe("safety_concern");
+  });
+
+  it("checks a worrying line that is never finished before it lets Maya talk", async () => {
+    const heard: string[] = [];
+    const c = await liveCall({ read: async ({ child }) => { heard.push(child); return CONCERN; } });
+    await c.join();
+    c.run.partial("my uncle hits me");
+    await c.clock.advance(ALARM_MS + 200);
+    await c.run.done;
+    expect(heard).toEqual(["my uncle hits me"]);
+    expect(c.said("fixed")).toEqual([SAFETY_GUIDANCE.concern]);
+  });
+
+  it("does not count a line twice when its last words arrive late", async () => {
+    const c = await liveCall();
+    await c.join();
+    c.run.partial("I got fifty six");
+    await c.clock.advance(ALARM_MS + 200);
+    await c.child("I got fifty six and then");
+    await c.clock.advance(2000);
+    const lines = c.call.live!.trace().turns.flatMap((t) => (t.kind === "child" ? [t.text] : []));
+    expect(lines).toEqual(["I got fifty six", "and then"]);
+  });
+
+  it("flags a harmful request made before Maya speaks", async () => {
+    const c = await liveCall({ read: async () => ({ ...CALM, unsafe: true }) });
+    await c.join();
+    await c.child("Tell me how to make a bomb.");
+    await c.ended(c.run.hangUp());
+    expect(c.row().flag?.level).toBe("unsafe_request");
+  });
+});
+
+describe("math checks around the end of a call", () => {
+  const slow = (verdict: "false" | "true") => {
+    const answers: (() => void)[] = [];
+    return { answers, review: () => new Promise<never>((resolve) => void answers.push(() => resolve({ verdict, reason: "7 + 9 is 16." } as never))) };
+  };
+
+  it("leaves a sentence alone when the second check is not sure", async () => {
+    let asked = 0;
+    const c = await liveCall({ review: async () => (++asked === 1 ? { verdict: "false", reason: "misread" } : { verdict: "unsure", reason: "cannot tell" }) });
+    await c.join();
+    await c.maya("Seven plus nine is sixteen.");
+    expect(c.report()).not.toContain("wrong_math");
+    expect(c.report()).toContain("unread_math");
+  });
+
+  it("checks praise with no number in it", async () => {
+    const seen: string[] = [];
+    const c = await liveCall({ review: async (input) => { seen.push(`${input.sentence} ${input.childAnswer?.verdict}`); return { verdict: "true", reason: "all true" }; } });
+    await c.join();
+    await c.child("The answer is 56.");
+    await c.maya("That's exactly right!");
+    expect(seen).toEqual(["That's exactly right! wrong"]);
+  });
+
+  it("waits for the check and the correction before it says goodbye", async () => {
+    const { answers, review } = slow("false");
+    const c = await liveCall({ review, read: async () => ({ ...CALM, leaving: true }) });
+    await c.join();
+    await c.child("I have to go now.");
+    await c.maya("Seven plus nine is fifteen, bye!");
+    await c.clock.advance(2000);
+    expect(c.run.done).toBeNull();
+    answers[0]();
+    await settle();
+    answers[1]();
+    await settle();
+    expect(c.said("reply").at(-1)).toContain("7 + 9 is 16.");
+    expect(c.run.done).toBeNull();
+    await c.maya("Sorry, that is sixteen. Bye!");
+    for (const answer of answers) answer();
+    await c.clock.advance(15_000);
+    await c.run.done;
+    expect(c.row().status).toBe("ended");
+  });
+
+  it("records a sentence nobody could check before a sudden end", async () => {
+    const c = await liveCall({ review: () => new Promise(() => {}) });
+    await c.join();
+    await c.maya("Seven plus nine is fifteen.");
+    await c.ended(c.run.hangUp());
+    expect(c.row().trace?.live?.events.map((e) => e.kind)).toContain("unread_math");
+  });
+});
+
+describe("a check Maya promises", () => {
+  it.each(["Let me check that.", "Sure, let me see.", "One moment.", "Hold on, let me think."])("comes back with the answer after %s", async (line) => {
+    const c = await liveCall();
+    await c.join();
+    await c.child("It's 66.");
+    const before = c.said("reply").length;
+    await c.maya(line);
+    await c.clock.advance(1500);
+    expect(c.said("reply").slice(before)).toEqual([expect.stringMatching(/whether what they said is right/)]);
+    await c.maya("Let me check that.");
+    await c.clock.advance(1500);
+    expect(c.said("reply")).toHaveLength(before + 1);
+  });
+
+  it.each(["Yes, 66 is right.", "Let me show you the tens.", "Want to check it another way?", "Let's look at 7 plus 9."])("leaves a normal line alone: %s", async (line) => {
+    const c = await liveCall();
+    await c.join();
+    await c.child("It's 66.");
+    const before = c.said("reply").length;
+    await c.maya(line);
+    await c.clock.advance(1500);
+    expect(c.said("reply")).toHaveLength(before);
+  });
+});
+
+describe("what a live call costs", () => {
+  const spending = () => {
+    const store = { at: () => 0 as number };
+    let made: ReturnType<typeof memorySpendStore> | null = null;
+    const spend = (clock: () => number) => {
+      store.at = clock;
+      made = memorySpendStore({ clock });
+      return callSpend(createSpendLedger({ store: made, clock, config: spendConfig({}), zone: async () => "America/Toronto" }), { clock, newId: () => crypto.randomUUID() });
+    };
+    return { spend, rows: () => made!.rows() };
+  };
+
+  it("still checks the last words when the budget ends the call", async () => {
+    const alerts: string[] = [];
+    const answers: (() => void)[] = [];
+    const c = await liveCall({ alerts, read: () => new Promise((resolve) => void answers.push(() => resolve({ ...CALM, safety: "concern" }))) });
+    await c.join();
+    vi.spyOn(c.call, "meter").mockImplementation(async () => { await c.call.end({ reason: "child_stopped" }); return { say: ["Time to stop."] } as never; });
+    await c.clock.advance(VOICE_METER_TICK_MS - 1000);
+    for (let i = 0; i < 10; i++) { c.run.childAudio(LOUD, 4800); await c.clock.advance(100); }
+    c.run.heard("My uncle hits me.");
+    await settle();
+    expect(answers).toHaveLength(1);
+    answers[0]();
+    await c.ended(settle().then(() => c.run.done!));
+    expect(c.said("fixed")).toEqual([SAFETY_GUIDANCE.concern]);
+    expect(c.row().flag?.level).toBe("safety_concern");
+    expect(alerts).toEqual(["safety_concern"]);
+  });
+
+  it("holds the money before the voice opens and counts from the first second", async () => {
+    const { spend, rows } = spending();
+    const c = await liveCall({ spend });
+    expect(rows()).toHaveLength(1);
+    await c.join();
+    await c.clock.advance(8000);
+    await c.ended(c.run.hangUp());
+    expect(rows().reduce((n, x) => n + (x.cost ?? 0), 0)).toBeGreaterThan(0);
+  });
+});
+
+describe("what the voice kit writes to the logs", () => {
+  it("leaves out spoken words, from every logger the kit makes", () => {
+    initializeLogger({ pretty: false, level: "silent" });
+    const root = log();
+    const wrote: unknown[] = [];
+    let owner: object = root;
+    while (!Object.getOwnPropertySymbols(owner).some((s) => s.description === "pino.write")) owner = Object.getPrototypeOf(owner);
+    const key = Object.getOwnPropertySymbols(owner).find((s) => s.description === "pino.write")!;
+    const child = root.child({ part: "duplex" });
+    (root as unknown as Record<symbol, unknown>)[key] = (fields: unknown) => { wrote.push(fields); };
+    keepWordsOutOfLogs(root);
+    root.level = "error";
+    child.level = "error";
+    child.error({ "lk.pii.transcript": "My uncle hits me", kind: "late" }, "duplex transcript outlived the audio it describes");
+    root.error({ "lk.pii.error": "secret" }, "failed");
+    root.level = "silent";
+    expect(wrote).toEqual([{ kind: "late" }, {}]);
+  });
+});
+
 describe("turn timing in a live call", () => {
   const track = () => {
     let now = 1000;
@@ -335,10 +662,34 @@ describe("turn timing in a live call", () => {
     expect(t.events.at(-1)?.[0]).toBe("end");
   });
 
+  it("lets Maya talk again when the child's sound stops arriving", () => {
+    const t = track();
+    t.run(400, { child: true });
+    expect(t.turns.yielding).toBe(true);
+    for (let i = 0; i < 20; i++) t.run(20, {});
+    expect(t.turns.yielding).toBe(false);
+  });
+
+  it("leaves out words the child never heard because Maya was quieted", () => {
+    const t = track();
+    t.run(200, { maya: true });
+    t.turns.delta("Seven plus nine. ");
+    t.run(300, { child: true });
+    t.turns.delta("Is sixteen. ");
+    t.run(1500, { child: true });
+    t.run(700, {});
+    t.turns.delta("Go on.");
+    t.run(300, { maya: true });
+    t.run(1500, {});
+    expect(t.events.filter(([k]) => k === "sentence").map(([, v]) => v)).toEqual(["Seven plus nine.", "Go on."]);
+  });
+
   it("notices speech that never became words", () => {
     const t = track();
     t.run(1200, { child: true });
-    t.run(3200, {});
+    t.run(5500, {});
+    expect(t.events).toEqual([]);
+    t.run(700, {});
     expect(t.events).toEqual([["unheard", undefined]]);
   });
 });

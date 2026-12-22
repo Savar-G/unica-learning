@@ -4453,8 +4453,9 @@ function heardLive(s: Session, base: Session, effects: Effect[]): void {
 }
 
 function replyLive(s: Session, base: Session, text: string): void {
-  if (s.turns.some((t) => t.speaker === "child") && !(s.solved === "child" && s.lastResult === "right")) {
-    const kind = tutorHelpOf(base, sentencesOf(text), [], s.tutor!.drawn, false);
+  const kind = s.solved === "child" && s.lastResult === "right" ? null : tutorHelpOf(base, sentencesOf(text), [], s.tutor!.drawn, false);
+  const teaches = kind !== null && (kind !== "hint" || (!base.thinking && s.turns.some((t) => t.speaker === "child")));
+  if (teaches) {
     if (!s.assistance.includes(kind)) s.assistance.push(kind);
     s.stuckStep ??= stepFacts(s.package!).find((st) => !s.done.includes(st.id))?.id ?? "result";
     s.tutor!.help += 1;

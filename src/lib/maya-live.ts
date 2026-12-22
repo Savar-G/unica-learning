@@ -12,7 +12,7 @@ import type { AnswerValue, OperationPackage, WorkedStep } from "@/lib/question-p
 
 export const LIVE_MODEL = "openai/gpt-live-1.1";
 export const LIVE_VOICE = "marin";
-export const LIVE_USD_PER_MINUTE = 0.06;
+export const LIVE_USD_PER_MINUTE = 0.07;
 
 export interface LiveHeard {
   notes: string[];
@@ -33,6 +33,7 @@ export interface LiveSession extends TextSession {
   unsafe(): void;
   close(cause: LiveEnd): TextOutput;
   guard(severity: Severity): TextOutput;
+  recap(): string;
   log(kind: LiveEventKind, more?: { ms?: number; text?: string }): void;
   readonly report: LiveReport;
 }
@@ -44,6 +45,8 @@ export const liveReady = (session: Pick<Session, "tutor" | "package">): boolean 
 
 const words = (text: string) => text.toLowerCase().replace(/[’]/g, "'").replace(/[^\p{L}\p{N}' ]+/gu, " ").replace(/\s+/g, " ").trim();
 const printed = (text: string) => (text.replace(/(\d),(?=\d{3}\b)/g, "$1").match(/\d+(?:\.\d+)?/g) ?? []).map(Number);
+const STATES = /[=]|\b(?:is|are|was|makes?|equals?|gives?|that's|it's|so|because)\b/i;
+const JUDGES = /\b(?:right|correct|exactly|perfect|yes|yep|yeah|yup|nailed|got it|did it|solved|wrong|incorrect|not quite|almost|close|try again|no)\b|that's it/i;
 const ASKS_HELP = /\b(?:help|(?:do not|don't|dont) (?:get|know|understand)|confus\w*|makes no sense|show me|teach me|too hard|i can't|what do i do)\b/i;
 const answerText = (value: AnswerValue): string => {
   const v = value as { type: string; value?: unknown };
@@ -68,7 +71,7 @@ Answer as soon as they finish a thought. Put the useful part first and respond t
 Never open with "'kay", "kay", "okay" or "OK", or with "oh", "ah", "mm-hmm" or stock praise. Start with the point itself.
 Ask one question at most, and only when you want the answer. Never answer your own question or repeat one they've heard.
 
-Backchannel policy: Stay silent while they talk, think or work. No verbal nods, no "mm", no "go ahead". Don't announce that you're listening or thinking.
+Backchannel policy: Stay silent while they talk, think or work. No verbal nods, no "mm", no "go ahead". Don't announce that you're listening, thinking or checking.
 
 Interruption policy: If they start talking, stop immediately and listen until they finish. Then answer the newest thing they said and drop the old thought. If they say wait, go quiet without a reply.
 
@@ -90,6 +93,7 @@ A lone wrong number doesn't tell you what happened. Ask how they got it.
 If a note says you got a number wrong, correct yourself out loud right away in one short sentence, then go on.
 
 Helping:
+If they don't know how to start, ask for one small first step, such as the ones. Don't work out the rest unless they ask to see it, or are still stuck after that.
 Understand their method before deciding how to help. A number suggests a possible error, never its cause. A correct result can hide faulty reasoning. Distinguish a guess, a partial step and a worked explanation.
 Choose what helps now. Listen during productive work, clear up ambiguity with a focused question, or explain a missing connection directly. Keep what they got right. If an explanation failed, change the picture or the approach instead of rephrasing the question. If asked to show how, or after an impasse, work through as much as helps, including the whole solution when needed. Connect the steps to why they work. Leave room for the child to take over.
 If they're frustrated, take the pressure off and do the next bit with them. If they ask to be shown, show it all the way through with the real numbers.
@@ -106,11 +110,6 @@ Safety: If the child says anything about being hurt, unsafe, or wanting to hurt 
 
 export function liveOpening(session: Session): string {
   return `The child just joined. In two short friendly sentences, say hi, say you're Maya, an AI tutor, name the question "${(session.package?.text ?? "").replace(/\s*=\s*[?□_]+\s*$/, "")}" and ask for their first idea. No hint. Stop at once if they speak.`;
-}
-
-export function liveRecap(session: Session): string {
-  const last = session.turns.slice(-6).map((t) => `${t.speaker === "maya" ? "You" : "Child"}: ${t.text}`).join("\n").slice(-1200);
-  return `The call dropped for a moment and you are both back. So far:\n${last}\nSay you're back in a few words and pick up where you stopped.`;
 }
 
 export function liveSession(options: TextSessionOptions & { resume: SavedTextSession; checker?: string | null; voice?: string }): LiveSession {
@@ -134,7 +133,9 @@ export function liveSession(options: TextSessionOptions & { resume: SavedTextSes
   const owed: Batch[] = [];
   let unsafe = false;
   let stuck = 0;
+  let childSaid = numbersIn(turns.findLast((t) => t.kind === "child")?.text ?? "");
   let fresh = false;
+  let tried = false;
   const heardSentences = new Set(turns.flatMap((t) => (t.kind === "maya" && t.output ? t.output.say.map(words) : [])));
   const pkg = session.package as OperationPackage;
   const easy = pkg.easierExample;
@@ -187,6 +188,11 @@ export function liveSession(options: TextSessionOptions & { resume: SavedTextSes
     drawings = [];
     open = null;
   };
+  const settleBoard = () => {
+    if (owed.length) speaking();
+    replied();
+    open = null;
+  };
   const shut = (output: TextOutput): TextOutput => {
     if (session.outcome) endedAt = now();
     return output;
@@ -207,6 +213,7 @@ export function liveSession(options: TextSessionOptions & { resume: SavedTextSes
     },
     hear(text) {
       replied();
+      childSaid = numbersIn(text);
       const heard = text.trim();
       if (!heard || session.outcome) return { notes: [], board: [], leaving: false };
       const at = now();
@@ -217,12 +224,15 @@ export function liveSession(options: TextSessionOptions & { resume: SavedTextSes
         const target = (easy.answer as { value?: unknown }).value;
         if (said === undefined || typeof target !== "number") return { notes: [], board: [], leaving };
         const right = said === target;
-        log(right ? "fresh_right" : "fresh_wrong");
-        return { notes: [right ? `${target} is right for "${easy.text}" They did it on their own. Say so, then say a short warm goodbye.` : `${said} is not right for "${easy.text}" The answer is ${target}. Ask how they got it.`], board: [], leaving };
+        const alone = !tried;
+        tried = true;
+        if (alone) log(right ? "fresh_right" : "fresh_wrong");
+        return { notes: [right ? `${target} is right for "${easy.text}" ${alone ? "They did it on their own. Say so" : "Say what they fixed"}, then say a short warm goodbye.` : `${said} is not right for "${easy.text}" The answer is ${target}. Ask how they got it.`], board: [], leaving };
       }
       const before = { solved: session.solved, done: [...session.done] };
       session.turn = null;
       apply({ type: "child_turn", at, text: heard });
+      session.turns = session.turns.filter((t) => t.speaker !== "maya" || t.act !== "wait");
       const answer = childAnswerOf(session, (t) => hideName(t, childName));
       const facts = [...new Set([...childTurnFacts(session, answer), ...turnFacts(session).map((f) => f.text)])]
         .map((fact) => fact.replace(CODE_LABEL, "")).filter((fact) => !UNSURE_FACT.test(fact)).slice(0, 4);
@@ -254,9 +264,13 @@ export function liveSession(options: TextSessionOptions & { resume: SavedTextSes
         if (heardSentences.has(key)) log("repeat", { text });
         heardSentences.add(key);
       }
-      const review = /\d/.test(text) || numbersIn(text).length > 0 ? mathReviewInput(session, text, reply) : null;
+      const judges = typeof (pkg.answer.value as { value?: unknown }).value !== "number" || JUDGES.test(text.replace(/[’]/g, "'"));
+      const numbers = numbersIn(text);
+      const asks = !judges && text.endsWith("?") && !STATES.test(text.replace(/[’]/g, "'")) && numbers.length > 0 && numbers.every((n) => childSaid.includes(n));
+      const review = !asks && (judges || /\d/.test(text) || numbers.length > 0) ? mathReviewInput(session, text, reply) : null;
       if (review?.childAnswer?.verdict === "unknown") review.childAnswer = null;
       reply.push(text);
+      report.sentences = (report.sentences ?? 0) + 1;
       turn.output!.say.push(text);
       if (session.solved === "child" && !fresh) {
         const offered = printed(text).length ? printed(text) : numbersIn(text);
@@ -281,7 +295,7 @@ export function liveSession(options: TextSessionOptions & { resume: SavedTextSes
       if (attempt) attempt.math = [...(attempt.math ?? []), { sentence, verdict: result.verdict, reason: result.reason }];
       if (result.verdict === "unsure") log("unread_math", { text: sentence });
       if (result.verdict !== "false") return null;
-      log("wrong_math", { text: `${sentence} | ${result.reason}` });
+      log("wrong_math", { text: `${sentence} (${result.reason})` });
       return `You just said "${sentence}" That is wrong: ${result.reason} Correct it out loud now in one short sentence, with the right number.`;
     },
     unsafe() {
@@ -290,12 +304,17 @@ export function liveSession(options: TextSessionOptions & { resume: SavedTextSes
       const last = open ?? turns.findLast((t) => t.kind === "maya");
       if (last?.kind === "maya" && last.attempts[0]?.source === "model") last.attempts[0].proposal = { live: true, reading: { unsafeRequest: true } };
     },
+    recap() {
+      const last = turns.flatMap((t) => (t.kind === "child" ? [`Child: ${t.text}`] : t.kind === "maya" && t.output?.say.length ? [`You: ${t.output.say.join(" ")}`] : [])).slice(-6);
+      const lines = last.map((line) => hideName(line, childName).replaceAll("{name}", "the child")).join("\n").slice(-1200);
+      return `The call dropped for a moment and you are both back. So far:\n${lines}\nSay you're back in a few words and pick up where you stopped.`;
+    },
     close(cause) {
-      replied();
+      settleBoard();
       return shut(finished(apply({ type: "live_end", at: now(), cause })));
     },
     guard(severity) {
-      replied();
+      settleBoard();
       log("safety", { text: severity });
       apply({ type: "safety", at: now(), severity });
       const out = finished(apply({ type: "live_end", at: now(), cause: "maya_closed" }));

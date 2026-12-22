@@ -16,6 +16,7 @@ import type { CallUpdate } from "./agent";
 import { presenceOf, waitForChild } from "./child-wait";
 import { LiveCallRun } from "./live";
 import { liveVoice } from "./live-mouth";
+import { keepWordsOutOfLogs } from "./log-privacy";
 import { makeProviders } from "./providers";
 
 const CANCEL_POLL_MS = 5000;
@@ -31,6 +32,7 @@ export async function runLiveCall({ ctx, call, providers, facts, identity, monit
   cancelled(): Promise<boolean>;
 }): Promise<void> {
   if (!call.live || providers.voice.provider !== "inference") throw new Error("the live voice is not set up");
+  keepWordsOutOfLogs();
   const { apiKey, apiSecret } = providers.voice;
   const keys = { apiKey, apiSecret };
   const { tts } = await makeProviders({ speechToText: { provider: "fake" }, voice: providers.voice });
@@ -68,6 +70,7 @@ export async function runLiveCall({ ctx, call, providers, facts, identity, monit
   ctx.room.on(RoomEvent.TrackPublished, (_publication, p: RemoteParticipant) => back(p));
   ctx.room.on(RoomEvent.TrackSubscribed, (_track, _publication, p: RemoteParticipant) => back(p));
 
+  if (!(await run.reserve())) return void await run.done;
   await session.start({ agent, room: ctx.room, inputOptions: { participantIdentity: identity, textEnabled: false, closeOnDisconnect: false }, record: false });
   tts.prewarm();
   let poll: ReturnType<typeof setInterval> | null = null;
