@@ -259,7 +259,7 @@ describe("the next step", () => {
     expect(step).toMatchObject({ kind: "card", title: "Start Maya's plan" });
     expect(step.text).toContain("CAD 79.99 a month until you cancel.");
     expect(step.text).not.toContain("reading");
-    expect(step.text).toContain("Your first payment is CAD 79.99, charged when we confirm your child's first workbook has arrived.");
+    expect(step.text).toContain("Your first payment is at most CAD 79.99, charged when we confirm your child's first workbook has arrived.");
   });
   it("offers no free month and no money-back guarantee", () => {
     expect(nextStep(view(knowsUpTo(4))).text).not.toMatch(/money-back|free month/);
@@ -272,7 +272,7 @@ describe("the next step", () => {
   });
   it("BC families get the one plan, math at CAD 79.99, the price of the site's plan", () => {
     expect(nextStep(view(knowsUpTo(4))).plans).toEqual([
-      { plan: "one", subject: "Math", price: 79.99, label: "CAD 79.99 a month." },
+      { plan: "one", subject: "Math", price: 79.99, label: "Up to CAD 79.99 a month." },
     ]);
   });
   it("waitlist families get no plans to choose", () => {

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
-const f = vi.hoisted(() => ({ session: vi.fn(), receipt: vi.fn(), books: vi.fn(), stripe: vi.fn(), customer: vi.fn(), start: vi.fn(), admin: vi.fn(), hold: vi.fn(), release: vi.fn(), confirm: vi.fn(), activity: vi.fn(), billing: vi.fn(), lower: vi.fn(), holdRead: vi.fn(), ownerRead: vi.fn(), startRead: vi.fn(), deleteHold: vi.fn(), subscriptions: vi.fn() }));
+const f = vi.hoisted(() => ({ offer: vi.fn(), session: vi.fn(), receipt: vi.fn(), books: vi.fn(), stripe: vi.fn(), customer: vi.fn(), start: vi.fn(), admin: vi.fn(), hold: vi.fn(), release: vi.fn(), confirm: vi.fn(), activity: vi.fn(), billing: vi.fn(), lower: vi.fn(), holdRead: vi.fn(), ownerRead: vi.fn(), startRead: vi.fn(), deleteHold: vi.fn(), subscriptions: vi.fn() }));
 vi.mock("@/lib/lower-placement", () => ({ lowerPlacement: f.lower }));
 vi.mock("@/lib/admin-store", () => ({ adminSession: f.session }));
 vi.mock("@/lib/workbook-delivery-store", () => ({ workbookDeliveryStore: () => ({ receipt: f.receipt }) }));
@@ -20,7 +20,7 @@ import { planAccessRule } from "@/lib/plan-access";
 import { readChildPlan } from "@/lib/plan-state";
 import { memoryPlanStates } from "@/lib/plan-state-memory";
 const service = {
-  service: true, rpc: (name: string, args: unknown) => name === "report_checkout_billing" ? f.billing(args) : f.activity(name, args),
+  service: true, rpc: (name: string, args: unknown) => name === "report_checkout_billing" ? f.billing(args) : name === "family_plan_offer_v2" ? f.offer(args) : f.activity(name, args),
   from(table: string) {
     let deleting = false;
     const where: Record<string, string> = {};
@@ -37,11 +37,12 @@ const service = {
 const id = "00000000-0000-4000-8000-000000000001";
 const book = { id, childId: "child", parentId: "parent", number: 1, status: "shipped" };
 const receipt = { workbookId: id, childId: "child", parentId: "parent", number: 1 };
-function request(confirmed = true) { return new Request(`https://example.test/api/admin/cards/${id}/start`, { method: "POST", headers: { origin: "https://example.test", "content-type": "application/json" }, body: JSON.stringify({ deliveryConfirmed: confirmed }) }); }
+function request(confirmed = true, offer: unknown = null) { return new Request(`https://example.test/api/admin/cards/${id}/start`, { method: "POST", headers: { origin: "https://example.test", "content-type": "application/json" }, body: JSON.stringify({ deliveryConfirmed: confirmed, ...(offer !== undefined && { offer }) }) }); }
 const context = { params: Promise.resolve({ id }) };
 beforeEach(() => {
   vi.resetAllMocks();
   f.lower.mockResolvedValue(null);
+  f.offer.mockResolvedValue({ data: null, error: null });
   f.holdRead.mockResolvedValue({ data: null, error: null });
   f.ownerRead.mockResolvedValue({ data: { stripe_customer_id: "customer" }, error: null });
   f.startRead.mockResolvedValue({ data: { start_key: "start-key" }, error: null });
@@ -398,4 +399,38 @@ it("sends the final acceptance and its winning payment method to initial billing
   expect((await POST(request(), context)).status).toBe(200);
   expect(f.start.mock.calls[0][1]).toMatchObject({ acceptance });
   expect(f.customer).not.toHaveBeenCalled();
+});
+
+describe("the offer the admin read", () => {
+  const read = (monthly_cents: number, window: string) => f.offer.mockResolvedValue({ data: { monthly_cents, window, ends_at: null }, error: null });
+  it.each([
+    ["the free month was taken back", { monthly: 79.99, window: "new" }, 7999, "none"],
+    ["the free month was given", { monthly: 79.99, window: "none" }, 7999, "new"],
+    ["a sibling started first", { monthly: 79.99, window: "none" }, 5999, "ended"],
+    ["the offer could not be read before", null, 7999, "none"],
+  ])("starts nothing when %s in another tab", async (_, seen, cents, window) => {
+    read(cents, window);
+    const response = await POST(request(true, seen), context);
+    expect(response.status).toBe(409);
+    expect(await response.json()).toEqual({ ok: false, error: "offer_changed" });
+    expect(f.start).not.toHaveBeenCalled();
+    expect(f.hold).not.toHaveBeenCalled();
+  });
+  it("starts nothing for a page that does not say which offer it showed", async () => {
+    const old = new Request(`https://example.test/api/admin/cards/${id}/start`, { method: "POST", headers: { origin: "https://example.test", "content-type": "application/json" }, body: JSON.stringify({ deliveryConfirmed: true }) });
+    const response = await POST(old, context);
+    expect(await response.json()).toEqual({ ok: false, error: "offer_changed" });
+    expect(f.start).not.toHaveBeenCalled();
+  });
+  it("starts the plan on the terms the admin read and hands them to billing", async () => {
+    read(7999, "none");
+    expect((await POST(request(true, { monthly: 79.99, window: "none" }), context)).status).toBe(200);
+    expect(f.start.mock.calls[0][1]).toMatchObject({ expect: { monthlyCents: 7999, free: false } });
+  });
+  it("starts nothing when the offer cannot be read again", async () => {
+    f.offer.mockResolvedValue({ data: null, error: { message: "down" } });
+    const response = await POST(request(true, { monthly: 79.99, window: "none" }), context);
+    expect(await response.json()).toEqual({ ok: false, error: "unavailable" });
+    expect(f.start).not.toHaveBeenCalled();
+  });
 });

@@ -27,7 +27,7 @@ describe("the first pages on the report", () => {
     expect(row).toBeGreaterThan(html.indexOf('id="rpt-book-one"'));
     expect(row).toBeLessThan(html.indexOf('id="rpt-next"'));
     expect(html).toContain('href="#rpt-next">Start your plan today</a>');
-    expect(html).toContain("Your first payment is CAD 79.99, charged when we confirm your child&#x27;s first workbook has arrived.");
+    expect(html).toContain("Your first payment is at most CAD 79.99, charged when we confirm your child&#x27;s first workbook has arrived.");
   });
 
   it("leaves out the action once a card is saved, and on a read-only copy", () => {

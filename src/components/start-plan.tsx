@@ -26,6 +26,8 @@ const ERRORS: Record<StartPlanError, string> = {
   family_unavailable: "This family is being deleted. A plan cannot be started.",
   payment_refused: "Stripe refused the saved card. Ask the parent to update it in the Account tab before trying again.",
   not_ended: "This child's plan is still running. It cannot be restarted yet.",
+  offer_changed: "This family's price or free month changed after this page loaded. This press started no plan. Reload this page and read the new terms before you start a plan.",
+  signup_discount: "This family signed up with the St. Matthew's discount: 50% off the first month. We can't add it to this plan yet, so this press started no plan and charged nothing. Ask the team to set up the discount in Stripe.",
   placed_lower: "This child was placed below Level 3, and those workbooks aren't ready yet. This press started no plan. If an earlier press wasn't confirmed, check this child's plan in Stripe.",
 };
 
@@ -62,12 +64,14 @@ export function StartPlan({ cardId, parentId, child, familyOffer = null }: { car
   const [done, setDone] = useState<StartedAnswer | null>(null);
   const [error, setError] = useState("");
   async function start() {
-    if (busy || !window.confirm(`${w.adminConfirm(child)} Confirm only after delivery. ${adminStartCharge(windowStale ? null : familyOffer)}`)) return;
+    if (busy) return;
+    if (windowStale) { setError(ERRORS.offer_changed); return; }
+    if (!window.confirm(`${w.adminConfirm(child)} Confirm only after delivery. ${adminStartCharge(familyOffer)}`)) return;
     setBusy(true);
     setError("");
     try {
       const res = await fetch(`/api/admin/cards/${cardId}/start`, {
-        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ deliveryConfirmed: true }),
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ deliveryConfirmed: true, offer: familyOffer }),
       });
       if (res.status === 404) { setError("This card is unavailable or your admin access has ended."); return; }
       if (res.status === 403) { setError(START_REFUSED); return; }

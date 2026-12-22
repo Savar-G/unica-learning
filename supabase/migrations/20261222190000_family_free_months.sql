@@ -2,9 +2,11 @@ begin;
 set local lock_timeout = '5s';
 set local statement_timeout = '60s';
 
--- One row per family that has the free month: who gave it, when, and whether a parent was promised it on a payment page.
+-- One row for each time a family got the free month: who gave it, when a parent was first told, and who took it back.
+-- A family has the month while it has a row that nobody took back. A row a parent was told about cannot be taken back.
 create table public.family_free_months (
-  parent_id uuid primary key references public.parents(id) on delete cascade,
+  id uuid primary key default gen_random_uuid(),
+  parent_id uuid not null references public.parents(id) on delete cascade,
   source text not null check (source in ('founder', 'earlier_offer', 'checkout')),
   granted_by uuid,
   granted_at timestamptz not null default now(),
@@ -15,6 +17,8 @@ create table public.family_free_months (
   check ((revoked_at is null) = (revoked_by is null)),
   check (promised_at is null or revoked_at is null)
 );
+create unique index family_free_months_current_idx on public.family_free_months(parent_id) where revoked_at is null;
+create index family_free_months_parent_idx on public.family_free_months(parent_id, granted_at);
 alter table public.family_free_months enable row level security;
 revoke all on public.family_free_months from public, anon, authenticated, service_role;
 grant select on public.family_free_months to service_role;
@@ -40,16 +44,27 @@ language sql stable security definer set search_path = '' as $$
 $$;
 revoke all on function public.has_family_free_month(uuid) from public, anon, authenticated, service_role;
 
+create function public.promise_family_free_month(p_parent uuid) returns void
+language sql security definer set search_path = '' as $$
+  insert into public.family_free_months as g (parent_id, source, promised_at) values (p_parent, 'checkout', now())
+  on conflict (parent_id) where revoked_at is null do update set promised_at = excluded.promised_at where g.promised_at is null;
+$$;
+revoke all on function public.promise_family_free_month(uuid) from public, anon, authenticated, service_role;
+
+-- A finished payment page that showed the free month promises it, also when another page saved the card first.
+create function public.keep_checkout_free_month(p_parent uuid, p_session text) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  if exists (select 1 from public.plan_checkout_terms where session_id = p_session and plan_window <> 'new') then return; end if;
+  perform public.promise_family_free_month(p_parent);
+end $$;
+revoke all on function public.keep_checkout_free_month(uuid, text) from public, anon, authenticated, service_role;
+
 create function public.keep_promised_free_month() returns trigger
 language plpgsql security definer set search_path = '' as $$
 begin
   if tg_op = 'UPDATE' and old.card_saved_at is not null then return new; end if;
-  if exists (select 1 from public.plan_checkout_terms where session_id = new.card_saved_session and plan_window <> 'new') then
-    return new;
-  end if;
-  insert into public.family_free_months(parent_id, source, promised_at) values (new.parent_id, 'checkout', now())
-  on conflict (parent_id) do update set
-    promised_at = coalesce(public.family_free_months.promised_at, excluded.promised_at), revoked_at = null, revoked_by = null;
+  perform public.keep_checkout_free_month(new.parent_id, new.card_saved_session);
   return new;
 end $$;
 revoke all on function public.keep_promised_free_month() from public, anon, authenticated, service_role;
@@ -65,6 +80,32 @@ select parent_id, 'earlier_offer', now() from (
   union select parent_id from public.family_plan_windows where not released
 ) earlier
 where exists (select 1 from public.parents p where p.id = earlier.parent_id);
+
+-- compat: the signature, permissions, locks and every answer stay the same. An accepted page that does not write the card
+-- row, because another page saved the card first, now also keeps its promise. A refused page still promises nothing.
+do $migration$
+declare
+  definition text := pg_get_functiondef('public.record_report_card_v1(uuid,text,timestamptz,text,numeric,text,text,boolean,text,uuid,boolean,boolean,text,text)'::regprocedure);
+  edits constant text[] := array[
+    $sql$if v_saved is not null and v_saved_session is null then$sql$,
+    $sql$if v_saved is not null and v_saved_session is null then
+    if p_offered then perform public.keep_checkout_free_month(v_parent, p_session); end if;$sql$,
+    $sql$if v_saved is not null then
+    return$sql$,
+    $sql$if v_saved is not null then
+    perform public.keep_checkout_free_month(v_parent, p_session);
+    return$sql$
+  ];
+begin
+  for i in 1 .. array_length(edits, 1) by 2 loop
+    if (length(definition) - length(replace(definition, edits[i], ''))) <> length(edits[i]) then
+      raise exception 'Expected one "%" in record_report_card_v1', edits[i];
+    end if;
+    definition := replace(definition, edits[i], edits[i + 1]);
+  end loop;
+  execute definition;
+end
+$migration$;
 
 create trigger fence_family_write before insert or update on public.family_free_months
   for each row execute function public.fence_family_write();
@@ -91,7 +132,31 @@ revoke all on function public.guard_family_free_window() from public, anon, auth
 create trigger guard_family_free_window before insert or update on public.family_plan_windows
   for each row execute function public.guard_family_free_window();
 
--- The offer every parent screen, payment page and email reads. window: 'new' (free month starts with the plan), 'open' (it
+-- A family that was promised the month after its first plan started with a payment, such as a sibling's page from the
+-- earlier site. The month goes to the next child's start, once.
+create function public.family_free_month_owed(p_parent uuid) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from public.family_free_months where parent_id = p_parent and revoked_at is null
+      and promised_at is not null and source <> 'earlier_offer')
+    and exists (select 1 from public.family_plan_windows where parent_id = p_parent and not released and ends_at is null)
+    and not exists (select 1 from public.plan_starts where parent_id = p_parent and state in ('open', 'started', 'other')
+      and (trial_end is not null or family_terms is not true));
+$$;
+revoke all on function public.family_free_month_owed(uuid) from public, anon, authenticated, service_role;
+
+create function public.start_with_owed_free_month() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  if new.purpose = 'initial' and new.family_terms and new.trial_end is null and public.family_free_month_owed(new.parent_id) then
+    new.trial_end := new.started_at + interval '720 hours';
+  end if;
+  return new;
+end $$;
+revoke all on function public.start_with_owed_free_month() from public, anon, authenticated, service_role;
+create trigger start_with_owed_free_month before insert on public.plan_starts
+  for each row execute function public.start_with_owed_free_month();
+
+-- The offer behind every parent screen, payment page and email. Reading it tells a parent nothing. window: 'new' (free month starts with the plan), 'open' (it
 -- ends at ends_at), 'none' and 'ended' (charged when the plan starts), 'unknown' (a start is not settled yet).
 create function public.family_plan_offer_v2(p_parent uuid, p_child uuid, p_agreed_cents integer) returns jsonb
 language sql stable security definer set search_path = '' as $$
@@ -128,7 +193,8 @@ language sql stable security definer set search_path = '' as $$
     select case
       when not exists (select 1 from chosen) then case when public.has_family_free_month(p_parent) then 'new' else 'none' end
       when not (select confirmed from chosen) then 'unknown'
-      when (select ends_at from chosen) > now() then 'open' else 'ended' end plan_window
+      when (select ends_at from chosen) > now() then 'open'
+      when public.family_free_month_owed(p_parent) then 'new' else 'ended' end plan_window
   )
   select jsonb_build_object('monthly_cents', least(p_agreed_cents,
     coalesce((select round(price * 100)::integer from public.card_setups where parent_id = p_parent and child_id = p_child), p_agreed_cents),
@@ -144,6 +210,22 @@ $$;
 revoke all on function public.family_plan_offer_v2(uuid, uuid, integer) from public, anon, authenticated;
 grant execute on function public.family_plan_offer_v2(uuid, uuid, integer) to service_role;
 
+-- The offer, read to be shown to a parent. The promise is on record before the words leave the server, so nobody can take
+-- the month back afterwards. The lock makes this and a founder's change wait for each other.
+create function public.tell_family_plan_offer(p_parent uuid, p_child uuid, p_agreed_cents integer) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+  offer jsonb;
+begin
+  perform public.assert_family_writable(p_parent);
+  perform pg_advisory_xact_lock(hashtextextended('family_free_month:' || p_parent::text, 0));
+  offer := public.family_plan_offer_v2(p_parent, p_child, p_agreed_cents);
+  if offer->>'window' = 'new' then perform public.promise_family_free_month(p_parent); end if;
+  return offer;
+end $$;
+revoke all on function public.tell_family_plan_offer(uuid, uuid, integer) from public, anon, authenticated;
+grant execute on function public.tell_family_plan_offer(uuid, uuid, integer) to service_role;
+
 -- Written before a payment page is handed out. false: the offer is no longer the one the page shows, so the page is closed.
 create function public.record_plan_checkout_terms(p_card uuid, p_session text, p_agreed_cents integer, p_monthly_cents integer, p_window text, p_ends_at timestamptz default null)
 returns boolean language plpgsql security definer set search_path = '' as $$
@@ -153,8 +235,7 @@ declare
 begin
   select parent_id, child_id into c from public.card_setups where id = p_card;
   if not found then raise exception 'checkout_terms_no_card' using errcode = 'P0002'; end if;
-  perform public.assert_family_writable(c.parent_id);
-  offer := public.family_plan_offer_v2(c.parent_id, c.child_id, p_agreed_cents);
+  offer := public.tell_family_plan_offer(c.parent_id, c.child_id, p_agreed_cents);
   if (offer->>'monthly_cents')::integer is distinct from p_monthly_cents or offer->>'window' is distinct from p_window
     or (offer->>'ends_at')::timestamptz is distinct from p_ends_at then
     return false;
@@ -167,6 +248,17 @@ begin
 end $$;
 revoke all on function public.record_plan_checkout_terms(uuid, text, integer, integer, text, timestamptz) from public, anon, authenticated;
 grant execute on function public.record_plan_checkout_terms(uuid, text, integer, integer, text, timestamptz) to service_role;
+
+-- The discount code a family signed up with, from its account or from the waiting list under the same email address.
+create function public.family_signup_promo(p_parent uuid) returns text
+language sql stable security definer set search_path = '' as $$
+  select coalesce(
+    case when p.source ->> 'signup_promo_code' = 'STMATTHEWS' then 'STMATTHEWS' end,
+    (select w.promo_code from public.assessment_waitlist w where w.email = lower(btrim(p.email)) and w.promo_code is not null limit 1))
+  from public.parents p where p.id = p_parent;
+$$;
+revoke all on function public.family_signup_promo(uuid) from public, anon, authenticated;
+grant execute on function public.family_signup_promo(uuid) to service_role;
 
 create function public.family_plan_begun(p_parent uuid) returns boolean
 language sql stable security definer set search_path = '' as $$
@@ -186,7 +278,8 @@ begin
     'promised', g.promised_at is not null, 'taken_back_at', g.revoked_at, 'taken_back_by', taker.name,
     'plan_started', public.family_plan_begun(p.id))
   from public.parents p
-  left join public.family_free_months g on g.parent_id = p.id
+  left join lateral (select * from public.family_free_months where parent_id = p.id
+    order by revoked_at is null desc, granted_at desc limit 1) g on true
   left join public.admin_users giver on giver.user_id = g.granted_by
   left join public.admin_users taker on taker.user_id = g.revoked_by
   where p.id = p_parent);
@@ -203,14 +296,13 @@ begin
   perform 1 from public.parents where id = p_parent for share;
   if not found then return 'not_found'; end if;
   perform public.assert_family_writable(p_parent);
+  perform pg_advisory_xact_lock(hashtextextended('family_free_month:' || p_parent::text, 0));
   if p_on and public.has_family_free_month(p_parent) then return 'saved'; end if;
   if not p_on and not public.has_family_free_month(p_parent) then return 'saved'; end if;
   if public.family_plan_begun(p_parent) then return 'plan_started'; end if;
   if p_on then
     insert into public.family_free_months(parent_id, source, granted_by) values (p_parent, 'founder', auth.uid())
-    on conflict (parent_id) do update set source = 'founder', granted_by = excluded.granted_by, granted_at = now(),
-      revoked_at = null, revoked_by = null
-    where public.family_free_months.revoked_at is not null;
+    on conflict (parent_id) where revoked_at is null do nothing;
     return 'saved';
   end if;
   update public.family_free_months set revoked_at = now(), revoked_by = auth.uid()

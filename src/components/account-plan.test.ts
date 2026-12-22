@@ -50,6 +50,12 @@ it('shows Update card after a confirmed payment refusal and asks for a new price
  expect([...container.querySelectorAll('button')].map(b=>b.textContent)).toContain('Review price');
  expect(f.refresh).not.toHaveBeenCalled();
 });
+it('tells a parent whose St. Matthew\'s discount is missing that nothing was charged',async()=>{
+ f.fetch.mockResolvedValueOnce(Response.json({ok:true,state:'preview',price:49,token:'b'.repeat(64)})).mockResolvedValueOnce(Response.json({ok:false,error:'signup_discount'},{status:409}));
+ await act(async()=>root.render(createElement(PlanControl,{cardId:'card',name:'Leah',mode:'restart'})));
+ await click('Restart plan');await click('Review price');await click('Confirm restart');
+ expect(container.querySelector('[role="alert"]')?.textContent).toBe("Your St. Matthew's discount is not on this plan yet. Nothing was charged. Please email us and we will add it. contact@unicalearning.com.");
+});
 it('keeps the restart confirmation after the refresh turns the control into Pause',async()=>{
  f.fetch.mockResolvedValueOnce(Response.json({ok:true,state:'preview',price:49,token:'b'.repeat(64)})).mockResolvedValueOnce(Response.json({ok:true,state:'started',price:49}));
  await act(async()=>root.render(createElement(PlanControl,{cardId:'card',name:'Leah',mode:'restart'})));await click('Restart plan');await click('Review price');await click('Confirm restart');

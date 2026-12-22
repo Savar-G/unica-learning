@@ -10,10 +10,10 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({}) }));
 
 it.each([
   [{ monthly: 59.99, window: "open", endsAt: "2026-12-10T18:00:00Z", endsOn: "December 10, 2026" } as const, "free month ends on December 10, 2026"],
-  [{ monthly: 59.99, window: "ended" } as const, "first payment is CAD 59.99, charged when we confirm"],
+  [{ monthly: 59.99, window: "ended" } as const, "first payment is at most CAD 59.99, charged when we confirm"],
 ])("shows the real sibling price and timing in both report views: %j", (offer, words) => {
   const step = nextStep({ ...sampleReportView(), planOffer: offer });
-  expect(step.plans).toEqual([{ plan: "one", subject: "Math", price: 59.99, label: "CAD 59.99 a month." }]);
+  expect(step.plans).toEqual([{ plan: "one", subject: "Math", price: 59.99, label: "Up to CAD 59.99 a month." }]);
   expect(step.text).toContain(paymentWords(offer));
   expect(step.text).toContain(words);
   for (const card of ["choose", "saved"] as const) {

@@ -3,12 +3,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 const list = vi.fn();
+const rpc = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/stripe", () => ({ stripe: () => ({ subscriptions: { list } }), cancelPlan: vi.fn() }));
 vi.mock("@/lib/supabase-auth", () => ({
   adminClient: () => ({
+    rpc,
     from: () => {
       const rows = {
-        data: [{ id: "card-1", stripe_customer_id: "cus_1", child: { first_name: "Iris", created_at: "2026-11-01T00:00:00.000Z" } }],
+        data: [{ id: "card-1", stripe_customer_id: "cus_1", child: { id: "child-1", first_name: "Iris", created_at: "2026-11-01T00:00:00.000Z" } }],
         error: null,
       };
       const chain = { select: () => chain, eq: () => chain, not: () => Promise.resolve(rows) };
@@ -35,6 +37,14 @@ describe("the plan page's read of a family's plans", () => {
     expect(await familyPlans("parent-1")).toEqual([
       { cardId: "card-1", childName: "Iris", plan: { kind: "paying", nextCharge: new Date(1_800_000_000 * 1000).toISOString(), monthly: 79.99 } },
     ]);
+  });
+
+  it("puts a free month on record before the plan page names it", async () => {
+    list.mockResolvedValue({ data: [], has_more: false });
+    rpc.mockImplementation(async (name: string) => name === "tell_family_plan_offer" ? { data: { monthly_cents: 7999, window: "new", ends_at: null }, error: null } : { data: null, error: null });
+    expect(await familyPlans("parent-1")).toEqual([{ cardId: "card-1", childName: "Iris", plan: { kind: "not_started" }, offer: { monthly: 79.99, window: "new" } }]);
+    rpc.mockResolvedValue({ data: null, error: { message: "Not recorded" } });
+    expect(await familyPlans("parent-1")).toEqual([{ cardId: "card-1", childName: "Iris", plan: { kind: "not_started" }, offer: null }]);
   });
 
   it("shows unknown when a later page fails, not the plan of the first page", async () => {

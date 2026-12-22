@@ -1,6 +1,6 @@
 import "server-only";
 import type Stripe from "stripe";
-import { readFamilyPlanOffer } from "@/lib/family-plan-offer-server";
+import { tellFamilyPlanOffer } from "@/lib/family-plan-offer-server";
 import type { FamilyPlanOffer } from "@/lib/family-plan-words";
 import { sendEmail } from "@/lib/email-delivery";
 import { parentPlan, type KnownPlan, type ParentPlan, type PlanSubscription } from "@/lib/parent-plan";
@@ -58,7 +58,7 @@ export async function familyPlans(parent: string): Promise<ChildPlan[] | null> {
     try {
       const plan = await customerPlan(s, row.stripe_customer_id);
       if (plan.kind !== "not_started") return { ...entry, plan };
-      return { ...entry, plan, offer: await readFamilyPlanOffer(db, parent, row.child.id).catch(() => null) };
+      return { ...entry, plan, offer: await tellFamilyPlanOffer(db, parent, row.child.id).catch(() => null) };
     } catch (e) {
       console.error("[plan] Stripe read failed", e instanceof Error ? e.message : "failed");
       return { ...entry, plan: { kind: "unknown" } as const };

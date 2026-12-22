@@ -38,6 +38,8 @@ const messages = {
   family_unavailable: "This family is being deleted. A plan cannot be started.",
   payment_refused: "Stripe refused the saved card. Ask the parent to update it in the Account tab before trying again.",
   not_ended: "This child's plan is still running. It cannot be restarted yet.",
+  offer_changed: "This family's price or free month changed after this page loaded. This press started no plan. Reload this page and read the new terms before you start a plan.",
+  signup_discount: "This family signed up with the St. Matthew's discount: 50% off the first month. We can't add it to this plan yet, so this press started no plan and charged nothing. Ask the team to set up the discount in Stripe.",
   placed_lower: "This child was placed below Level 3, and those workbooks aren't ready yet. This press started no plan. If an earlier press wasn't confirmed, check this child's plan in Stripe.",
 } satisfies Record<StartPlanError, string>;
 it("gives every route error its own message", () => {
@@ -144,8 +146,8 @@ const ASK = "Has Leah's first workbook arrived at their home? Confirm only after
 it.each([
   [{ monthly: 79.99, window: "none" }, "This family has no free month to use. Stripe charges up to CAD 79.99 to the saved card now."],
   [{ monthly: 59.99, window: "ended" }, "This family has no free month to use. Stripe charges up to CAD 59.99 to the saved card now."],
-  [{ monthly: 79.99, window: "new" }, "This starts the family's free month. Stripe charges CAD 79.99 in 30 days."],
-  [{ monthly: 59.99, window: "open", endsAt: "2026-12-10T18:00:00Z", endsOn: "December 10, 2026" }, "The family's free month is running. If it still is, Stripe charges CAD 59.99 on December 10, 2026. If it has ended, Stripe charges it now."],
+  [{ monthly: 79.99, window: "new" }, "This starts the family's free month. Stripe charges up to CAD 79.99 in 30 days."],
+  [{ monthly: 59.99, window: "open", endsAt: "2026-12-10T18:00:00Z", endsOn: "December 10, 2026" }, "The family's free month is running. If it still is, Stripe charges up to CAD 59.99 on December 10, 2026. If it has ended, Stripe charges it now."],
   [null, "If the family's free month is running, nothing is charged now. If not, Stripe charges the monthly price to the saved card now."],
 ] as [FamilyPlanOffer | null, string][])("the confirm says what Stripe will charge: %j", async (offer, charge) => {
   expect(await confirmText(offer)).toBe(`${ASK} ${charge}`);
@@ -158,18 +160,26 @@ it("a 429 with no JSON says nothing reached Stripe", async () => {
   expect(container.querySelector('[role="alert"]')?.textContent).toBe(START_REFUSED);
 });
 
-it("after one start on the page, a sibling's confirm stops promising a new free month", async () => {
+it("after one start on the page, a sibling needs the new terms before a start", async () => {
   fetcher.mockResolvedValue(Response.json({ ok: true, firstChargeAt: "2026-12-10T00:00:00Z", access: "open", confirmation: "sent", monthlyPrice: 59.99 }));
   await act(async () => root.render(createElement("div", null,
     createElement(StartPlan, { parentId: "family", cardId: "card-a", child: "Asha", familyOffer: { monthly: 79.99, window: "new" } }),
     createElement(StartPlan, { parentId: "family", cardId: "card-b", child: "Ben", familyOffer: { monthly: 79.99, window: "new" } }))));
   const confirm = vi.fn<(message?: string) => boolean>(() => true); vi.stubGlobal("confirm", confirm);
   await act(async () => container.querySelectorAll("button")[0].click());
-  fetcher.mockResolvedValue(Response.json({ ok: false, error: "family_plan_upgrade_required" }, { status: 409 }));
   const ben = [...container.querySelectorAll("button")].find((b) => b.textContent === "Workbook delivered: start plan")!;
   await act(async () => ben.click());
+  expect(confirm).toHaveBeenCalledTimes(1);
   expect(confirm.mock.calls[0][0]).toContain("This starts the family's free month.");
-  expect(confirm.mock.calls[1][0]).toContain("If the family's free month is running, nothing is charged now.");
+  expect(fetcher).toHaveBeenCalledTimes(1);
+  expect(container.querySelector('[role="alert"]')?.textContent).toBe(messages.offer_changed);
+});
+
+it.each([{ monthly: 79.99, window: "new" }, null] as (FamilyPlanOffer | null)[])("sends the offer the admin read: %j", async (familyOffer) => {
+  fetcher.mockResolvedValue(Response.json({ ok: false, error: "offer_changed" }, { status: 409 }));
+  await act(async () => root.render(createElement(StartPlan, { parentId: "family", cardId: "card", child: "Leah", familyOffer })));
+  await clickStart();
+  expect(JSON.parse(fetcher.mock.calls[0][1].body)).toEqual({ deliveryConfirmed: true, offer: familyOffer });
 });
 
 it("keeps an unrelated family's new free window after another family starts", async () => {

@@ -85,7 +85,7 @@ function fakeSupabase() {
           return json({ status: "eligible" });
         }
         if (url.pathname.endsWith("/rpc/report_event_key_for")) return json(checkoutEventKey);
-        if (url.pathname.endsWith("/rpc/family_plan_offer_v2")) return json(planOfferAnswer);
+        if (url.pathname.endsWith("/rpc/tell_family_plan_offer")) return json(planOfferAnswer);
         if (url.pathname.endsWith("/rpc/record_plan_checkout_terms")) {
           termsSaved.push(JSON.parse(String(init?.body)));
           return Response.json(termsAnswer.body, { status: termsAnswer.status });

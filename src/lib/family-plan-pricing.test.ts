@@ -86,8 +86,8 @@ describe("a family with no free month", () => {
     expect(f.plans.cus_1).toHaveLength(1);
   });
   it.each([
-    [{ monthly: 79.99, window: "none" } as const, false, "Your first payment is CAD 79.99, charged when we confirm your child's first workbook has arrived."],
-    [{ monthly: 79.99, window: "new" } as const, true, "your first payment of CAD 79.99 is 30 days later."],
+    [{ monthly: 79.99, window: "none" } as const, false, "Your first payment is at most CAD 79.99, charged when we confirm your child's first workbook has arrived."],
+    [{ monthly: 79.99, window: "new" } as const, true, "Your first payment is 30 days later and is at most CAD 79.99."],
   ])("charges what the parent read before saving the card: %j", async (offer, freeMonth, sentence) => {
     expect(cardTerms(offer)).toContain(sentence);
     const f = fixture(1, freeMonth); await f.start(1);
@@ -96,7 +96,7 @@ describe("a family with no free month", () => {
   });
   it("charges a sibling on the date the parent read", async () => {
     const f = fixture(2); await f.start(1);
-    expect(cardTerms({ monthly: 59.99, window: "open", endsAt: END, endsOn: "December 10, 2026" })).toContain("your first payment of CAD 59.99 is on that date");
+    expect(cardTerms({ monthly: 59.99, window: "open", endsAt: END, endsOn: "December 10, 2026" })).toContain("your first payment is on that date. If it arrives later, your first payment is when we confirm it. Either way, it is at most CAD 59.99.");
     expect(await f.start(2)).toMatchObject({ firstChargeAt: END, monthlyPrice: 59.99 });
   });
 });
