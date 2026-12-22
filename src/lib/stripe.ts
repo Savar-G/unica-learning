@@ -269,7 +269,7 @@ export async function startPlan(s: Stripe, p: { cardSetup: string; customer: str
     if (e instanceof Error && /plan_start_free_month/.test(e.message)) return uncharged("signup_discount");
     if (e instanceof Error && /family_start_pending|report_checkout_payment_method_changed|report_checkout_acceptance_required|plan_start_agreed_earlier/.test(e.message)) return { ok: false, error: "unconfirmed" };
     if (e instanceof Error && /plan_start_not_agreed/.test(e.message)) return uncharged("not_agreed");
-    if (e instanceof Error && /family_plan_upgrade_required/.test(e.message)) throw e;
+    if (e instanceof Error && /family_plan_upgrade_required|family_unavailable/.test(e.message)) throw e;
     console.error("[stripe] plan start not claimed", e instanceof Error ? e.message : "failed");
     return uncharged("not_saved");
   }
