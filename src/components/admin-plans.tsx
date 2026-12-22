@@ -137,7 +137,7 @@ function CardsList({ cards, needs, tag }: { cards: PlanCard[]; needs: Set<string
         <td className="adm-nowrap">{c.card_saved_at ? when(c.card_saved_at) : <Chip tone="warn">Not saved</Chip>}</td>
         <td className="adm-pl-plan"><Chip tone={STATE_TONE[state]}>{PLAN_STATE_TEXT[state]}</Chip>
           <span className="adm-sub"><Price c={c} /></span>
-          {c.planFirstCharge && <span className="adm-sub">First charge {when(c.planFirstCharge)}</span>}
+          {c.planFirstCharge && <span className="adm-sub">First payment due {when(c.planFirstCharge)}</span>}
           {state === "check" && <span className="adm-sub">{c.planStarted === true ? "Plan started." : "Check the plan in Stripe before you start one."}</span>}
           {!here && c.planStarted === false && c.card_saved_at && c.stripe_customer_id && <div className="adm-pl-cell-act"><PlanStartAction card={c} /></div>}
         </td>

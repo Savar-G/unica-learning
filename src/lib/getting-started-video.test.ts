@@ -68,10 +68,14 @@ describe("the approved getting-started video", () => {
       const messages = [];
       for (const grade of [2, 3, 9]) for (const sharedWindow of [undefined, true]) for (const free of [undefined, true]) for (const reminder of [undefined, true, false]) for (const marking of [false, true]) for (const explain of [false, true]) {
         const email = planStartEmail({ parentName: "Sam", childName: "Alex", grade, sharedWindow, free, reminder, marking, explain, price: 59.99, firstCharge: "December 15, 2026" });
+        const removed = "Nothing has been charged.", started = "so your free first month has started.", ownParagraph = sharedWindow && free;
+        expect(email.text + email.html).not.toContain(removed);
         messages.push({
           ...email,
-          text: email.text.replace(`${GETTING_STARTED_VIDEO_LABEL}: ${GETTING_STARTED_VIDEO_URL}\n\n`, ""),
-          html: email.html.replace(`<p style="margin:0 0 16px">${emailButtonLinkHtml(GETTING_STARTED_VIDEO_LABEL, GETTING_STARTED_VIDEO_URL)}</p>`, "")
+          text: email.text.replace(`${GETTING_STARTED_VIDEO_LABEL}: ${GETTING_STARTED_VIDEO_URL}\n\n`, ownParagraph ? `${removed}\n\n` : "")
+            .replace(started, `${started} ${removed}`),
+          html: email.html.replace(`<p style="margin:0 0 16px">${emailButtonLinkHtml(GETTING_STARTED_VIDEO_LABEL, GETTING_STARTED_VIDEO_URL)}</p>`, ownParagraph ? `<p style="margin:0 0 16px">${removed}</p>` : "")
+            .replace(started, `${started} ${removed}`)
             .replace(MSO_HEAD, "").replace(' xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office"', "")
             .replace(/<!--\[if mso\]><span aria-hidden="true" style="font-size:9px;color:#ff6a3d">&#9632;<\/span><!\[endif\]--><!--\[if !mso\]><!-->(<span[^>]*><\/span>)<!--<!\[endif\]-->/, "$1")
             .replace("padding:24px 0 0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:13px", "padding:24px 0 0;font-size:13px"),

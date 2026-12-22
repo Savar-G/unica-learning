@@ -11,7 +11,7 @@ it("pins every text character for character", () => {
     "Workbook delivered: start plan",
     "Has Kai's first workbook arrived at their home?",
     "CAD 59.99 a month.",
-    "First charge: December 10, 2026.",
+    "First payment due: December 10, 2026.",
     "We could not confirm the plan start email.",
     "Start plan",
     "Start Kai's plan",

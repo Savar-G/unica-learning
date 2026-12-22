@@ -1,6 +1,6 @@
 import "server-only";
 import Stripe from "stripe";
-import type { ReferralInvoice, ReferralProvider, ReferralReservation } from "@/lib/referrals";
+import type { ReferralInvoice, ReferralProvider } from "@/lib/referrals";
 import { PLAN_PRODUCT } from "@/lib/subscription-plan";
 import { CARD_READ, CARD_WRITE, customerSubscriptions } from "@/lib/stripe-subscriptions";
 
@@ -193,19 +193,6 @@ export function stripeReferrals(s: Stripe, live: boolean): ReferralProvider {
       await s.invoices.update(current.id, { discounts: [{ coupon: reservation.coupon }] }, { ...CARD_WRITE, idempotencyKey: reservation.key });
       const confirmed = await invoice(current.id);
       if (!confirmed.couponIds.includes(reservation.coupon)) throw new Error("Referral discount unconfirmed");
-    },
-    async startResult(reservation: ReferralReservation) {
-      const subscriptions = await customerSubscriptions(s, reservation.customer, CARD_READ);
-      const found = subscriptions.find(p => p.metadata.start_key === reservation.startKey);
-      if (!found) return { invoice: null, absent: true };
-      checkMode(found.livemode);
-      if (idOf(found.customer) !== reservation.customer) throw new Error("Referral subscription owner mismatch");
-      const invoices = await referralPages(after => s.invoices.list({ subscription: found.id, limit: 100, expand: ["data.discounts"], ...(after ? { starting_after: after } : {}) }, CARD_READ));
-      const initial = invoices.filter(i => i.billing_reason === "subscription_create").sort((a,b) => a.created-b.created)[0];
-      if (!initial) throw new Error("Referral start invoice missing");
-      const result = await snapshot(initial);
-      if (!result.couponIds.includes(reservation.coupon)) throw new Error("Referral start discount missing");
-      return { invoice: result, absent: false };
     },
   };
 }

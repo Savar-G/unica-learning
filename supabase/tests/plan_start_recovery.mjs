@@ -46,7 +46,7 @@ async function application() {
     export { default as Stripe } from "stripe";
     export { startPlan, endStuckPlanStart } from "@/lib/stripe";
     export { supabaseCardRows } from "@/lib/card-reconcile-server";
-    export { referralStarts, recoverReferrals, recordReferralInvoice } from "@/lib/referrals";
+    export { referralStarts, recoverReferrals, recordReferralInvoice, reconcileReferralInvoice } from "@/lib/referrals";
     export { referralStore } from "@/lib/referral-store";
     export { stripeReferrals } from "@/lib/referral-stripe";
     export { MAYA_NOTICE_VERSION } from "@/lib/maya-notice";`;
@@ -75,11 +75,12 @@ const command = async (db, value) => {
   assert.equal(reply.ok, true, JSON.stringify(reply));
   return reply;
 };
-async function refer(db, f) {
-  const friend = await newFamily(db);
+async function refer(db, f, friend) {
+  friend ??= await newFamily(db);
   const { overview } = await command(db, { action: "overview", parent: friend.parent });
   await command(db, { action: "history", parent: f.parent, customers: f.cards.map((c) => "cus_" + c), paid: false });
   await command(db, { action: "apply", parent: f.parent, code: overview.code });
+  return friend;
 }
 const NOTICE = "2026-12-20";
 const agree = (db, f, version = NOTICE) => db.query("select public.accept_maya_notice($1, $2, $1, 'agreed', clock_timestamp())", [f.parent, version]);
@@ -216,7 +217,7 @@ function fakeStripe(Stripe) {
 
 function referralServices(app, data, stripe) {
   const invoice = (plan) => ({ id: "in_" + plan.id, customer: plan.customer, subscription: plan.id, startKey: plan.metadata.start_key, status: "paid", cents: plan.cents, paidCents: plan.credit ? 0 : plan.coupon ? Math.floor(plan.cents / 2) : plan.cents,
-    paidAt: Date.now() + 60_000, actualPayment: !plan.credit, modeMatches: true, program: true, monthly: true, renewal: false, risk: "clear", couponIds: plan.coupon ? [plan.coupon] : [], otherDiscount: false });
+    paidAt: plan.paidAt ?? Date.now() + 60_000, actualPayment: !plan.credit, modeMatches: true, program: true, monthly: true, renewal: !!plan.renewal, risk: plan.risk ?? "clear", couponIds: plan.coupon ? [plan.coupon] : [], otherDiscount: false });
   const started = (test) => stripe.plans.filter((p) => p.metadata.start_key && test(p));
   const real = app.stripeReferrals(stripe.client, false);
   return { store: app.referralStore(data), provider: {
@@ -224,7 +225,6 @@ function referralServices(app, data, stripe) {
     coupon: async () => ({ id: "half", product: "unica_math" }),
     invoice: async (id) => invoice(started((p) => "in_" + p.id === id)[0]),
     invoices: async (customer) => started((p) => p.customer === customer).map(invoice),
-    startResult: async (r) => { const plan = started((p) => p.metadata.start_key === r.startKey)[0]; return plan ? { invoice: invoice(plan), absent: false } : { invoice: null, absent: true }; },
   } };
 }
 
@@ -278,6 +278,7 @@ async function check(db, app, stranded, lost) {
   await everyOrder(db, app);
   await usedAfterSiblingTookIt(db);
   await siblingWaits(db, app);
+  await earliestPaymentDecides(db, app);
   await undecidedWhenReserved(db);
   await correctionCounts(db);
   await promisedAgain(db, app, stripe);
@@ -418,9 +419,12 @@ async function everyOrder(db, app) {
         assert.ok(reservation, name);
         assert.equal((await db.query("select public.send_plan_start($1, $2, $3) sent", [card, generation, claim])).rows[0].sent, true);
         await db.query("update plan_starts set started_at = started_at - interval '25 hours' where start_key = $1", [key]);
+        const listed = services.provider.invoices;
         const receipt = async (status) => {
-          await app.recordReferralInvoice({ id: "in_" + key, customer: "cus_" + card, subscription: "sub_" + card + generation, startKey: key, cents: 7999, paidAt: Date.now() + 60_000, actualPayment: invoice.paidCents > 0, modeMatches: true, program: true, monthly: true, renewal: false, risk: "clear", otherDiscount: false,
-            status: status ?? invoice.status, paidCents: status ? 0 : invoice.paidCents, couponIds: invoice.couponIds }, services);
+          const paper = { id: "in_" + key, customer: "cus_" + card, subscription: "sub_" + card + generation, startKey: key, cents: 7999, paidAt: Date.now() + 60_000, actualPayment: invoice.paidCents > 0, modeMatches: true, program: true, monthly: true, renewal: false, risk: "clear", otherDiscount: false,
+            status: status ?? invoice.status, paidCents: status ? 0 : invoice.paidCents, couponIds: invoice.couponIds };
+          services.provider.invoices = async (customer) => [...await listed(customer), ...(customer === paper.customer ? [paper] : [])];
+          await app.recordReferralInvoice(paper, services);
         };
         for (const step of order.split(", ")) {
           if (step === "start") assert.equal((await settle(db, card, generation, claim)).rows[0].done, true, name);
@@ -538,8 +542,8 @@ async function siblingWaits(db, app) {
   let count = 0;
   const family = async (kind = "sibling") => {
     const stripe = fakeStripe(app.Stripe), data = supabase(db), rows = app.supabaseCardRows(data), services = referralServices(app, data, stripe), n = kind === "sibling" ? 1 : 0;
-    const f = await newFamily(db, n + 3), asked = { count: 0, fails: 0 }, read = services.provider.startResult;
-    services.provider.startResult = async (held) => { asked.count++; if (asked.fails-- > 0) throw new Error("Synthetic Stripe outage"); return read(held); };
+    const f = await newFamily(db, n + 3), asked = { count: 0, fails: 0 }, read = services.provider.invoices;
+    services.provider.invoices = async (customer) => { asked.count++; if (asked.fails-- > 0) throw new Error("Synthetic Stripe outage"); return read(customer); };
     await agree(db, f, app.MAYA_NOTICE_VERSION);
     const press = (child, purpose = "initial") => pressStart(db, app, { stripe, rows, services, f, child, purpose }).catch((e) => ({ ok: false, error: e.message }));
     if (kind !== "first child") {
@@ -662,6 +666,7 @@ async function siblingWaits(db, app) {
     for (const [name, [before, want]] of Object.entries(quick)) await story(`${name}, so the sibling starts at once`, async () => {
       const f = await family();
       await before(f);
+      f.asked.count = 0;
       const answer = await f.press(2);
       if (!answer.ok) return `the sibling's start answers ${answer.error}`;
       if (f.pays(2) !== want) return `the sibling has ${f.pays(2)}`;
@@ -671,6 +676,67 @@ async function siblingWaits(db, app) {
     console.error = quiet;
   }
   if (process.env.MATRIX) console.log(`siblings while a reward is undecided: ${count} cases, ${wrong.length} wrong`);
+  assert.deepEqual(wrong, []);
+}
+
+const PAYMENTS = ["renewal", "first restart", "second restart"];
+const READ_FIRST = ["a sibling starts", "recovery runs", "the webhook of the refund arrives", "Stripe cannot be read, then a sibling starts"];
+
+async function earliestPaymentDecides(db, app) {
+  const wrong = [], quiet = console.error, orders = PAYMENTS.flatMap((a) => PAYMENTS.filter((b) => b !== a).map((b) => [a, b, PAYMENTS.find((c) => c !== a && c !== b)]));
+  let count = 0;
+  const story = async (order, refunded, known, first) => {
+    const stripe = fakeStripe(app.Stripe), data = supabase(db), rows = app.supabaseCardRows(data), services = referralServices(app, data, stripe), read = services.provider.invoices;
+    let outage = false;
+    services.provider.invoices = async (customer) => { if (outage) throw new Error("Synthetic Stripe outage"); return read(customer); };
+    const f = await newFamily(db, 4), friend = await newFamily(db, 1);
+    await agree(db, f, app.MAYA_NOTICE_VERSION);
+    await agree(db, friend, app.MAYA_NOTICE_VERSION);
+    const press = (family, child, purpose) => pressStart(db, app, { stripe, rows, services, f: family, child, purpose }).catch((e) => ({ ok: false, error: e.message }));
+    const pays = (family, child) => stripe.plans.findLast((p) => p.customer === "cus_" + family.cards[child])?.coupon ?? "full price";
+    for (const child of [0, 1, 2]) {
+      assert.equal((await press(f, child, "initial")).ok, true);
+      if (child) Object.assign(stripe.plans.at(-1), { status: "canceled", metadata: {} });
+    }
+    stripe.plans[0].renewal = true;
+    await refer(db, f, friend);
+    for (const child of [1, 2]) assert.equal((await press(f, child, "restart")).ok && pays(f, child), "half");
+    const paid = Object.fromEntries(PAYMENTS.map((name, n) => [name, stripe.plans[n ? n + 2 : 0]])), now = Math.floor(Date.now() / 1000) * 1000 + 60_000;
+    for (const [n, name] of order.entries()) Object.assign(paid[name], { paidAt: now + n * 120_000, risk: name === refunded ? "revoke" : "clear" });
+    if (known) for (const name of PAYMENTS.slice(1)) await db.query("update referral_operations set invoice = $2 where start_key = $1", [paid[name].metadata.start_key, "in_" + paid[name].id]);
+    const risks = async () => (await db.query("select r.kind, r.risk from referral_rewards r join referral_accounts a on a.id = r.source_id where a.parent_id = $1 order by r.kind", [f.parent])).rows.map((r) => `${r.kind} ${r.risk}`).join(", ");
+    if (first.startsWith("Stripe cannot be read")) {
+      outage = true;
+      const answer = await press(f, 3, "initial");
+      outage = false;
+      const { rows: [{ n }] } = await db.query("select count(*)::int n from plan_starts where card_setup_id = $1", [f.cards[3]]);
+      if (answer.error !== "unavailable" || n || pays(f, 3) !== "full price" || stripe.plans.some((p) => p.customer === "cus_" + f.cards[3])) return `the sibling's start answers ${answer.error ?? "ok"} and leaves ${n} starts`;
+      if (await risks() !== "incoming clear") return `an unreadable history leaves ${await risks()}`;
+    }
+    if (first === "recovery runs") await app.recoverReferrals(services, () => true);
+    else if (first.startsWith("the webhook")) await app.reconcileReferralInvoice("in_" + paid[refunded ?? order[0]].id, services);
+    else if (!(await press(f, 3, "initial")).ok) return "the sibling's start is refused";
+    const risk = refunded === order[0] ? "revoke" : "clear", want = `earned ${risk}, incoming ${risk}`;
+    if (await risks() !== want) return `at first the family has ${await risks()}`;
+    for (const name of PAYMENTS.toReversed()) await app.reconcileReferralInvoice("in_" + paid[name].id, services);
+    await app.recoverReferrals(services, () => true);
+    if (await risks() !== want) return `at the end the family has ${await risks()}`;
+    if (!(await press(friend, 0, "initial")).ok) return "the referring family's start is refused";
+    if (pays(friend, 0) !== (risk === "clear" ? "half" : "full price")) return `the referring family pays ${pays(friend, 0)}`;
+  };
+  console.error = () => {};
+  try {
+    for (const order of orders) for (const refunded of [null, ...PAYMENTS]) for (const known of [false, true]) for (const first of READ_FIRST) {
+      count++;
+      const problem = await story(order, refunded, known, first).catch((e) => e.message.split("\n")[0]);
+      if (problem) wrong.push(`${order.join(", then ")}, ${refunded ? `the ${refunded} is refunded` : "no refund"}, the invoices are ${known ? "known" : "not known"}, ${first}: ${problem}`);
+      await db.query("rollback");
+      await db.query("delete from parents");
+    }
+  } finally {
+    console.error = quiet;
+  }
+  if (process.env.MATRIX) console.log(`the earliest payment decides: ${count} cases, ${wrong.length} wrong`);
   assert.deepEqual(wrong, []);
 }
 

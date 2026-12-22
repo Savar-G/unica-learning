@@ -41,7 +41,7 @@ export interface StartedAnswer {
 
 export function StartedPlan({ firstChargeAt, access, confirmation, monthlyPrice }: StartedAnswer) {
   return <>
-    <span className="adm-note">Started. {monthlyPrice != null && <>{w.monthly(monthlyPrice)} </>}First charge {localDay(firstChargeAt, PACIFIC_ZONE)}</span>
+    <span className="adm-note">Started. {monthlyPrice != null && <>{w.monthly(monthlyPrice)} </>}First payment due {localDay(firstChargeAt, PACIFIC_ZONE)}</span>
     {access === "pending" && <p role="alert" className="adm-note">The plan started in Stripe, but we could not confirm that this child can use Unica. Automatic checks will try again. Check this child&apos;s plan state later today. Do not start another plan.</p>}
     {confirmation !== "sent" && <p role="alert" className="adm-note">{w.emailUnconfirmed} If it was refused, we try again every 15 minutes. Reload this page later and check Workbook emails on this card. If it still did not go, send the parent its text by hand.</p>}
   </>;
