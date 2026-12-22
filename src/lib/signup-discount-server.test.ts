@@ -45,6 +45,12 @@ it("counts as used from the start that took it, before the payment is recorded a
   expect(await world({ usedBy: "deleted" }).ask("restart")).toBeNull();
   expect(await world({ usedBy: "open" }).ask()).toEqual({ coupon: SIGNUP_COUPON_ID });
 });
+it.each(["refused", "team_ended"])("stays available when the start that held it closes without a plan between the two reads: %s", async (state) => {
+  for (const purpose of ["initial", "restart"] as const) {
+    expect(await world({ hadPaid: false }).ask(purpose)).toEqual({ coupon: SIGNUP_COUPON_ID });
+    expect(await world({ usedBy: state }).ask(purpose)).toEqual({ coupon: SIGNUP_COUPON_ID });
+  }
+});
 it.each([
   null, { ...COUPON, valid: false }, { ...COUPON, percent_off: 40 }, { ...COUPON, amount_off: 500, percent_off: null },
   { ...COUPON, duration: "forever" }, { ...COUPON, applies_to: { products: ["another"] } },

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { setTimeout as delay } from "node:timers/promises";
 import { createRequire, Module } from "node:module";
 import { fileURLToPath } from "node:url";
 import { Client } from "pg";
@@ -12,10 +13,11 @@ const HOUR = 3600;
 
 export default async function checkPlanStartRecovery({ db: host, migration }) {
   const database = "plan_start_recovery_test";
-  const db = new Client({ host: host.host, port: host.port, user: host.user, database });
+  const connect = () => new Client({ host: host.host, port: host.port, user: host.user, database });
+  const db = connect(), peer = connect();
   await host.query(`create database ${database}`);
   try {
-    await db.connect();
+    await Promise.all([db.connect(), peer.connect()]);
     await installFamilyPlans(db, migration);
     for (const [file, pattern] of [
       ["20261105204651_plan_start_deletion_recovery.sql", /create function public\.card_recovery_rows\([\s\S]*?\$\$;/],
@@ -31,8 +33,9 @@ export default async function checkPlanStartRecovery({ db: host, migration }) {
     await installMayaNotices(db, migration);
     await db.query(migration(NOTICES));
     await check(db, await application(), stranded, lost);
+    await closeTogether(db, peer);
   } finally {
-    await db.end().catch(() => {});
+    await Promise.allSettled([db.end(), peer.end()]);
     await host.query(`drop database ${database} with (force)`);
   }
 }
@@ -370,6 +373,41 @@ async function rewardAfterRefusal(db) {
     const { rows: [left] } = await db.query("select started_at is not null started, (select count(*)::int from referral_entitlements where reward_id = r.id and child_id is not null) children from referral_rewards r where id = $1", [id]);
     assert.deepEqual(left, !why.startsWith("a sibling") ? { started: false, children: 0 } : { started: true, children: 2 }, why);
   }
+}
+
+async function closeTogether(db, peer) {
+  const wrong = [], CLOSE = {
+    refused: (on, card, claim) => on.query("select public.refuse_plan_start($1, 1, $2, true) closed", [card, claim]),
+    "ended by the team": (on, card) => on.query("select public.team_end_plan_start($1, 1, gen_random_uuid()) closed", [card]),
+  };
+  for (const together of [false, true]) for (const first of Object.keys(CLOSE)) for (const second of Object.keys(CLOSE)) {
+    const f = await newFamily(db, 3), [eldest, ...cards] = f.cards, children = f.children.slice(1), claims = cards.map(() => randomUUID()), keys = cards.map(() => randomUUID());
+    await db.query("select public.claim_plan_start($1, 1, $2, 'pm', 'initial', 7999, '', $3)", [eldest, randomUUID(), randomUUID()]);
+    await db.query("select public.finish_plan_start($1, 1, 'started', $2, now(), false)", [eldest, "sub_" + eldest]);
+    await refer(db, f);
+    for (const [n, card] of cards.entries()) await db.query("select public.claim_plan_start($1, 1, $2, 'pm', 'initial', 7999, '', $3)", [card, keys[n], claims[n]]);
+    for (const [n, card] of cards.entries()) {
+      const { reservation } = await command(db, { action: "start", parent: f.parent, child: children[n], children, customer: "cus_" + card, key: keys[n], cents: 5999, coupon: "half", product: "unica_math" });
+      assert.ok(reservation, "each start holds its part of the same reward");
+    }
+    await db.query("update plan_starts set started_at = started_at - interval '25 hours' where parent_id = $1 and state = 'open'", [f.parent]);
+    await db.query("begin");
+    assert.equal((await CLOSE[first](db, cards[0], claims[0])).rows[0].closed, true);
+    if (!together) await db.query("commit");
+    let done = false;
+    const other = CLOSE[second](peer, cards[1], claims[1]).finally(() => { done = true; });
+    if (together) {
+      for (const end = Date.now() + 3000; !done && Date.now() < end; await delay(5)) {
+        if ((await db.query("select cardinality(pg_blocking_pids($1)) > 0 blocked", [peer.processID])).rows[0].blocked) break;
+      }
+      await db.query("commit");
+    }
+    assert.equal((await other).rows[0].closed, true);
+    const { rows } = await db.query("select r.started_at is null waits, count(e.child_id)::int children from referral_rewards r join referral_entitlements e on e.reward_id = r.id join referral_accounts a on a.id = r.account_id where a.parent_id = $1 group by r.id", [f.parent]);
+    if (JSON.stringify(rows) !== JSON.stringify([{ waits: true, children: 0 }])) wrong.push(`${first}, then ${second}, ${together ? "together" : "one after the other"}: ${JSON.stringify(rows)}`);
+  }
+  await db.query("delete from parents");
+  assert.deepEqual(wrong, [], "the reward goes back to the family");
 }
 
 async function promisedAgain(db, app, stripe) {
