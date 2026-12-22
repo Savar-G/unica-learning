@@ -51,12 +51,19 @@ export class SpokenMath {
     live.checking(spot, review);
     this.host.save();
     const work = (async () => {
-      const ask = () => runMathReview(checker, review, MATH_LIMIT_MS, undefined, MATH_LIMIT_MS, this.stopped.signal);
-      const first = await ask();
-      const second = first.verdict === "false" && this.jobs.has(job) ? await ask() : null;
+      const { other, ...main } = review;
+      const ask = (input: LiveCheck) => runMathReview(checker, input, MATH_LIMIT_MS, undefined, MATH_LIMIT_MS, this.stopped.signal);
+      const [first, earlier] = await Promise.all([ask(main), other && ask({ ...main, ...other })]);
+      const wrong = first.verdict === "false";
+      const second = earlier ?? (wrong && this.jobs.has(job) ? await ask(main) : null);
       if (!this.jobs.delete(job)) return;
-      const result = !second || second.verdict === "false" ? first : { verdict: "unsure" as const, reason: `a second check did not agree: ${first.reason}` };
+      const split = second !== null && (second.verdict === "false") !== wrong;
+      const result = split ? { verdict: "unsure" as const, reason: `${earlier ? "the child changed their answer as she spoke" : "a second check did not agree"}: ${wrong ? first.reason : second.reason}` } : first;
       const fix = live.reviewed(spot, result);
+      if (split && earlier && wrong && !live.ended) {
+        this.waiting.push({ fix: live.unclear(spot, first.reason), asks: MOST_ASKS - 1, at: this.host.timers.now() });
+        this.correct();
+      }
       this.corrected(result.corrects);
       onEvent?.("math", { verdict: result.verdict });
       if (!fix) return;

@@ -18,16 +18,22 @@ const WAITS = new Set(`um uh er hmm mm oh ah so well ok okay alright yes yeah ye
   plus minus times divided by add added adding take took taking away subtract subtracted multiply multiplied count counted counting move moved carry carried borrow borrowed split broke
   to from into up ten tens ones hundred then left over know go going hi hello maya please thanks thank you bye goodbye yay woohoo haha easy done finished did`.split(/\s+/));
 const TURNS_BACK = /\b(?:no|not|nope|or|wait|actually|mean|oops|sorry)\b|n't\b/i;
-const OUTSIDE = new RegExp([
-  "(?<!\\b(?:i|you|it|question|page|problem|workbook) (?:just )?)\\b(?:told|tells|said|says|showed|shows|gave|gives|helped|helps)\\b", "\\byou (?:just )?(?:told|showed|helped|gave)\\b",
+const PEOPLE = [
   "\\b(?:mom|mum|mam|dad|papa|pap|mama|momm|mumm|dadd|gran|nan|aunt|uncle|brother|sister|cousin|friend|teacher|sibling|babysitter|parent)\\w*\\b",
   "\\b(?:calculator|phone|app|tablet|ipad|computer|laptop|google\\w*|siri|alexa|chat ?gpt|gpt|gemini|internet|online|website)\\b",
+];
+const TOLD_HELP = [
+  "(?<!\\b(?:i|you|it|question|page|problem|workbook) (?:just )?)\\b(?:told|tells|said|says|showed|shows|gave|gives|helped|helps)\\b", "\\byou (?:just )?(?:told|showed|helped|gave)\\b",
+  "\\b(?:calculator|siri|alexa|chat ?gpt|gpt|gemini|google\\w*|website)\\b",
   "\\b(?:cheat\\w*|whispered|got help|had help|(?:used|asked|use|ask) (?:an? )?ai|(?:heard|seen|saw) (?:it|the answer)|copied|copy|copying|peek\\w*|looked|guess(?:ed|ing)|answer key|answer sheet|answers? (?:in|at|on|from) the|(?:in|at|from) the back|the answers)\\b",
-].join("|"), "i");
+];
+const OUTSIDE = new RegExp([...TOLD_HELP, ...PEOPLE].join("|"), "i");
+const TOLD_ONLY = new RegExp(TOLD_HELP.join("|"), "i");
 const spoken = (text: string) => text.toLowerCase().replace(/[’]/g, "'").replace(/[^\p{L}' ]+/gu, " ").split(/\s+/).map((w) => w.replace(/^'(?!cause)|'$/g, "")).filter(Boolean);
 
 export const ownTry = (text: string) => spoken(text).every((w) => WAITS.has(w) || numbersIn(w).length > 0) && !/\./.test(text.replace(/\.(?!\d)/g, ""));
 export const turnsBack = (text: string) => TURNS_BACK.test(text.replace(/[’]/g, "'"));
+export const toldHelp = (text: string) => TOLD_ONLY.test(text.replace(/[’]/g, "'"));
 export const outsideHelp = (text: string) => OUTSIDE.test(text.replace(/[’]/g, "'"));
 
 export const plainAnswer = (text: string) => text.replace(/[’]/g, "'").replace(/\bthe answer's\b/gi, "the answer is").replace(HEDGED, "$1$2$3").replace(HEDGED_AFTER, "$1");
@@ -40,11 +46,15 @@ function sumOf(text: string): { a: number; sign: string; b: number; c: number } 
   return a.length === 1 && b.length === 1 && c.length === 1 ? { a: a[0], sign: SIGNS[word] ?? word, b: b[0], c: c[0] } : null;
 }
 
+const RESULT = new RegExp(`(?:=|\\b(?:is|makes|equals|gives|got|get|was)\\b) *(${NUMBER})`, "gi");
+const holds = (why: string, answer: number) => [...why.matchAll(RESULT)].every((x) => numbersIn(x[1]).at(-1) === answer || trueStep(why, answer));
+
 export function cleanAnswer(text: string, question: string): number | null {
   const plain = plainAnswer(text).trim();
   const said = plain.replace(REASON, "");
+  const why = REASON.exec(plain)?.[1] ?? "";
   if (TOLD.test(plain.replace(/^i got\b/i, "")) || /[.!?]\s+\S/.test(plain) || plain.includes("?")) return null;
-  if (ALONE.test(said) && numbersIn(said).length === 1) return numbersIn(said)[0];
+  if (ALONE.test(said) && numbersIn(said).length === 1) return holds(why, numbersIn(said)[0]) ? numbersIn(said)[0] : null;
   const sum = sumOf(said);
   const asked = sumOf(question.replace(/[?□_]+\s*$/, "0"));
   return sum && asked && sum.a === asked.a && sum.b === asked.b && sum.sign === asked.sign ? sum.c : null;
@@ -53,4 +63,16 @@ export function cleanAnswer(text: string, question: string): number | null {
 export function trueStep(text: string, answer: number): boolean {
   const sum = sumOf(text.trim());
   return sum !== null && sum.c !== answer && WORK[sum.sign](sum.a, sum.b) === sum.c;
+}
+
+const partsOf = (n: number) => { const tens = 10 ** Math.max(1, String(n).length - 1); return [n, n - (n % tens), n % tens, Math.ceil(n / 10) * 10, Math.floor(n / 10) * 10, n % 10]; };
+
+export function onTheWay(question: string, value: number): string | null {
+  const sum = sumOf(question.replace(/[?□_]+\s*$/, "0"));
+  if (!sum || (sum.sign !== "+" && sum.sign !== "-")) return null;
+  const { a, b, sign } = sum;
+  if (!Number.isSafeInteger(a) || !Number.isSafeInteger(b) || a < 10 || b < 0) return null;
+  for (const x of partsOf(a)) for (const y of b < 10 ? [b] : partsOf(b)) if (x > 0 && y > 0 && (x !== a || y !== b) && WORK[sign](x, y) === value) return `${x} ${sign === "+" ? "plus" : "minus"} ${y} is ${value}`;
+  for (const n of [a, b]) if (n % 10 && Math.round(n / 10) * 10 === value) return `${value} is close to ${n}`;
+  return null;
 }

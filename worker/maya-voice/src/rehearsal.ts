@@ -177,7 +177,9 @@ async function play(plan: Rehearsal, ready: Awaited<ReturnType<typeof prepare>>,
     const row = store.rows()[0];
     const said = (row.trace?.turns ?? []).flatMap((turn) => turn.kind === "child" ? [`Child: ${turn.text}`] : turn.kind === "maya" ? [`Maya: ${(turn.output?.say ?? []).join(" ")}`] : []);
     const maths = (row.trace?.turns ?? []).flatMap((turn) => turn.kind === "maya" ? turn.attempts.flatMap((a) => a.math ?? []) : []).filter((m) => m.verdict !== "true");
-    return { name: plan.name, look: plan.look, endedAlone, passedEnd: endedAlone === plan.ends, outcome: row.outcome, heardAt: heardAt.map(Math.round), numbers: row.trace ? liveNumbers(row.trace) : null, said, maths, log };
+    const numbers = row.trace ? liveNumbers(row.trace) : null;
+    const childHeard = numbers !== null && numbers.childTurns > 0 && numbers.unheard === 0;
+    return { name: plan.name, look: plan.look, endedAlone, passedEnd: endedAlone === plan.ends && childHeard, outcome: row.outcome, heardAt: heardAt.map(Math.round), numbers, said, maths, log };
   } finally {
     clearInterval(pace);
     await stage.finish().catch(() => {});

@@ -4,13 +4,15 @@ import { AudioByteStream, inference, voice, type tts } from "@livekit/agents";
 import type { AudioFrame } from "@livekit/rtc-node";
 import { LIVE_MODEL } from "@/lib/maya-live";
 import type { LiveKeys } from "@/lib/maya-live-ai";
-import { ChildTranscript, Microphone, SpokenTimes, type TranscriptDelta } from "./live-hearing";
+import { ChildTranscript, LineWatch, Microphone, SpokenTimes, type TranscriptDelta, WATCH_MS } from "./live-hearing";
 
 export interface LiveMouth {
   think(text: string): void;
   reply(instructions: string): void;
   hush(on: boolean): void;
   sayFixed(text: string): Promise<void>;
+  behind?(): boolean;
+  reopen?(): void;
   close(): Promise<void>;
 }
 
@@ -21,7 +23,7 @@ const SOCKET_OPEN = 1;
 
 type Duplex = ReturnType<inference.DuplexModel["session"]>;
 
-export interface Line { sessionStarted: boolean; connectionDraining: boolean; closing: boolean; ws?: { readyState: number } }
+export interface Line { sessionStarted: boolean; connectionDraining: boolean; closing: boolean; ws?: { readyState: number; terminate(): void } }
 export const lineOpen = (line: Line) => line.sessionStarted && !line.connectionDraining && !line.closing && line.ws?.readyState === SOCKET_OPEN;
 
 export interface LiveEars {
@@ -43,6 +45,7 @@ export function liveVoice(options: { keys: LiveKeys; voice: string; instructions
   let ears: LiveEars | null = null;
   let current: Duplex | null = null;
   let hushed = true;
+  let behind = () => false;
   const times = new SpokenTimes();
   const model = new inference.DuplexModel({ ...options.keys, model: LIVE_MODEL, voice: options.voice, modelOptions: { delegation: "client" } });
   const openSession = model.session.bind(model);
@@ -55,11 +58,15 @@ export function liveVoice(options: { keys: LiveKeys; voice: string; instructions
     const child = new ChildTranscript(times, { partial: (...words) => ears?.partial(...words), final: (...words) => ears?.heard(...words) });
     const push = duplex.pushAudio.bind(duplex);
     const microphone = new Microphone<AudioFrame>({ open: () => lineOpen(line), send: push, sent: (at, ms) => times.sent(at, ms), now: Date.now, set: (ms, run) => setTimeout(run, ms) });
+    behind = () => microphone.behind;
+    const watch = new LineWatch({ open: () => lineOpen(line), drop: () => line.ws?.terminate() });
+    const watching = setInterval(() => watch.tick(), WATCH_MS).unref();
     Object.assign(duplex, { bstream: new AudioByteStream(RATE, 1, MIC_SAMPLES) });
     duplex.on("openai_client_event_queued", (event) => {
       if (event.type === "session.start" && "session" in event) Object.assign(event.session as object, { speech_eagerness: EAGERNESS });
     });
     duplex.on("openai_server_event_received", (event) => {
+      watch.heard();
       if (event.type === "session.started") {
         child.finish();
         const { heardTo } = child;
@@ -80,11 +87,13 @@ export function liveVoice(options: { keys: LiveKeys; voice: string; instructions
       ears?.childAudio(frame.data, frame.sampleRate);
       child.quiet((frame.samplesPerChannel * 1000) / frame.sampleRate);
       microphone.push(frame);
+      watch.sent();
     };
     const close = duplex.close.bind(duplex);
     duplex.close = async () => {
       await ears?.closing();
       microphone.stop();
+      clearInterval(watching);
       await close();
     };
     const audio = duplex.audioStream.pipeThrough(new TransformStream({
@@ -107,6 +116,8 @@ export function liveVoice(options: { keys: LiveKeys; voice: string; instructions
       reply: (text) => current?._generateReply(text),
       hush: (on) => { hushed = on; },
       sayFixed: async (text) => { await session.say(text, { allowInterruptions: false, addToChatCtx: false }).waitForPlayout(); },
+      behind: () => behind(),
+      reopen: () => { const line = current as unknown as Line | null; if (line && lineOpen(line)) line.ws?.terminate(); },
       close: async () => { await session.close(); },
     },
   };

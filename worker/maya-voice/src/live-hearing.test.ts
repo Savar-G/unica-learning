@@ -4,7 +4,7 @@ import { initializeLogger, type tts } from "@livekit/agents";
 import { AudioFrame } from "@livekit/rtc-node";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { WebSocketServer, type WebSocket } from "ws";
-import { ChildTranscript, Microphone, SpokenTimes } from "./live-hearing";
+import { ChildTranscript, LineWatch, Microphone, SpokenTimes, WATCH_MS } from "./live-hearing";
 import { liveVoice, type LiveEars } from "./live-mouth";
 
 const RATE = 24_000;
@@ -167,6 +167,24 @@ describe("when each word was said", () => {
     expect(times.at(500)).toBe(7000);
   });
 
+  it("drops a line only when it stays silent for 4 seconds while sound goes in", () => {
+    let open = true, dropped = 0;
+    const watch = new LineWatch({ open: () => open, drop: () => { dropped++; } });
+    const wait = (ms: number, sound: boolean) => { for (let i = 0; i < ms / WATCH_MS; i++) { if (sound) watch.sent(); watch.tick(); } };
+    wait(3500, true);
+    watch.heard();
+    wait(3500, true);
+    wait(20_000, false);
+    expect(dropped).toBe(0);
+    open = false;
+    wait(10_000, true);
+    open = true;
+    wait(3500, true);
+    expect(dropped).toBe(0);
+    wait(500, true);
+    expect(dropped).toBe(1);
+  });
+
   it("gives each thing the child said its own end, even when both come late together", () => {
     const heard: unknown[][] = [];
     const child = new ChildTranscript(new SpokenTimes(() => 0), { partial: () => {}, final: (text, _id, from, to) => void heard.push([text, from, to]) });
@@ -235,6 +253,22 @@ describe("the voice kit with a pretend voice service", () => {
     expect(s.loud()).toBe(1000);
     await s.duplex.close();
   });
+
+  it("opens a frozen line again and sends what the child said into it", async () => {
+    const s = await service();
+    await s.until(() => s.ready === 1);
+    const beat = setInterval(() => s.sockets[0].send(JSON.stringify({ type: "session.output_audio.delta", delta: "" })), 100);
+    const talk = async (ms: number, level: number) => { for (let i = 0; i < ms / 20; i++) { s.duplex.pushAudio(frame(level)); await new Promise((r) => setTimeout(r, 20)); } };
+    await talk(5000, 0);
+    expect(s.ready).toBe(1);
+    clearInterval(beat);
+    await talk(400, LOUD);
+    await talk(5000, 0);
+    await s.until(() => s.ready === 2 && s.loud() >= 800);
+    expect(s.ready).toBe(2);
+    expect(s.loud()).toBe(800);
+    await s.duplex.close();
+  }, 20_000);
 
   it("still hears words that arrive while the kit closes", async () => {
     let heardOut: () => void = () => {};

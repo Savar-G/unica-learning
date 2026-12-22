@@ -40,6 +40,27 @@ export class SpokenTimes {
   }
 }
 
+// External (GPT-Live, measured 2026-12-23): an open session sends sound every 100 ms, also when nobody speaks. Once it froze and sent nothing, with the connection still open.
+const FROZEN_MS = 4_000;
+export const WATCH_MS = 500;
+
+export class LineWatch {
+  private fed = false;
+  private quiet = 0;
+  constructor(private readonly host: { open(): boolean; drop(): void }) {}
+
+  sent() { this.fed = true; }
+  heard() { this.quiet = 0; }
+  tick() {
+    if (!this.host.open()) return this.heard();
+    if (this.fed) this.quiet += WATCH_MS;
+    this.fed = false;
+    if (this.quiet < FROZEN_MS) return;
+    this.heard();
+    this.host.drop();
+  }
+}
+
 interface Held<T> { frame: T; ms: number; at: number; loud: boolean }
 
 export interface MicrophoneHost<T> {
@@ -73,6 +94,7 @@ export class Microphone<T extends { data: Int16Array; sampleRate: number }> {
   }
 
   stop() { this.stopped = true; }
+  get behind() { return this.waiting.some((x) => x.loud); }
 
   private hold(held: Held<T>) {
     if (!held.loud) {

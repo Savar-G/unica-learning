@@ -3,6 +3,7 @@ import { newlyUnsafe } from "@/lib/maya-live-safety";
 import type { Timers } from "./agent";
 import { Clocks } from "./clocks";
 import { joinedLine, unfinished } from "@/lib/maya-live-line";
+import type { Said, Step } from "@/lib/maya-live-talk";
 import { askReader, wordsAfter } from "./live-listen";
 
 export const REST_MS = 1_500;
@@ -13,19 +14,17 @@ const EARLIER_LINES = 3;
 const STEP_MS = 100;
 export const KEEP_MS = 1_000;
 
-export interface Step { text: string; to: number }
 interface Saying { text: string; counted: string; worry: boolean; from: number; to: number; steps: Step[] }
-export const saidBy = (steps: readonly Step[], at: number) => steps.findLast((x) => x.to <= at)?.text ?? "";
 
-export interface OwedLine { text: string; at: number }
+export interface OwedLine { text: string; at: number; said?: Said }
 
 export interface ChildLine {
   readonly text: string;
   readonly worry: boolean;
   readonly at: number;
-  readonly from: number;
   readonly to: number;
-  readonly steps: readonly Step[];
+  readonly from: number;
+  readonly steps: Step[];
   doubt: boolean;
 }
 
@@ -64,19 +63,15 @@ export class ChildWords {
   get worrying() { return this.rest.worry || [...this.sayings.values()].some((s) => s.worry) || [...this.lines].some((l) => l.worry || l.doubt); }
   get owes() { return this.owed.length > 0; }
   get unchecked(): OwedLine[] {
-    return [...[...this.failed, ...this.lines].map(({ text, at }) => ({ text, at })), ...this.loose.map((text, i) => ({ text, at: this.past.length + i }))];
+    return [...[...this.failed, ...this.lines].map(({ text, at }) => ({ text, at })), ...this.loose.map((said, i) => ({ text: said.steps.at(-1)!.text, at: this.past.length + i, said }))];
   }
-  private get loose() { return [this.rest.text, ...[...this.sayings.values()].map((s) => this.fresh(s))].filter((text) => text !== ""); }
-
-  before(at: number): string {
-    return [this.rest.steps, ...[...this.sayings.values()].map((s) => this.freshSteps(s))].map((steps) => saidBy(steps, at)).filter(Boolean).join(" ");
-  }
+  get loose(): Said[] { return [this.rest, ...[...this.sayings.values()].map((s) => ({ from: s.from, steps: this.freshSteps(s) }))].filter((x) => x.steps.length > 0).map(({ from, steps }) => ({ from, steps })); }
 
   inContext(worries: readonly ChildLine[]): string[] {
     const { loose } = this;
     const spots = [...worries, ...this.failed, ...this.lines].map((l) => l.at);
     if (loose.length) spots.push(this.past.length);
-    return [...this.past.filter((_, i) => spots.some((at) => i <= at && i >= at - EARLIER_LINES)), ...loose];
+    return [...this.past.filter((_, i) => spots.some((at) => i <= at && i >= at - EARLIER_LINES)), ...loose.map((x) => x.steps.at(-1)!.text)];
   }
 
   partial(text: string, id = "", from = this.host.timers.now(), to?: number) {
@@ -88,7 +83,7 @@ export class ChildWords {
     this.sayings.set(id, saying);
     saying.text = text.trim();
     if (to !== undefined) saying.to = Math.max(saying.to, to);
-    saying.steps.push({ text: saying.text, to: saying.to });
+    if (saying.steps.at(-1)?.text !== saying.text) saying.steps.push({ text: saying.text, to: saying.to });
     this.clocks.start(`saying ${id}`, ALARM_MS, () => { if (this.count(id)) this.commit(); });
     if (this.rest.text) this.clocks.start("rest", REST_MS, () => this.commit());
     if (!this.clocks.has("keep")) this.clocks.start("keep", KEEP_MS, () => { if (this.open) this.host.keep(); });

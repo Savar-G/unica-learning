@@ -19,7 +19,7 @@ const SHAPES: [RegExp, string][] = [
   [/\bone (?:(?:quick|last|more|new|easy|easier) )?(?:try|question|problem|sum)\b/g, "try"],
   [/\b(?:try|do|want|for) one(?: more)?\b(?! (?:than|to|ten|and|plus|minus|times))/g, "try"],
   [/\bone (?:quick|last|new|easy|easier) one\b/g, "try"],
-  [/\b(?:this|that|quick|new|easy|easier|next|another) one\b/g, "that"],
+  [/\b(here's|try|do|want|for) (?:(?:a|another|this|that) )?(?:quick |new |easy |easier )?one\b(?! (?:more|than|ten|and|plus|minus|times|to (?!try\b|do\b)))/g, "$1"],
   [/\b(tell me|say|any|hear) more\b/g, "$1"],
   [/\b(what|which|your|that|the|two|these|those) numbers?\b/g, "$1"],
   [/\bput (.+) together\b/g, "$1"],
@@ -57,9 +57,9 @@ const changes = (text: string) => SUM_WORD.test(text) || wordsOf(text).some((w) 
 
 export function asksSum(question: string, sentence: string): boolean {
   const read = split(question, sentence);
-  if (read) return read.sum && !changes(read.rest);
+  if (read) return read.sum && neutralTalk(question, sentence);
   const asked = numbersOf(question);
-  return asked.length > 0 && asked.join() === numbersOf(shaped(sentence)).join();
+  return asked.length > 0 && neutralTalk(question, sentence) && asked.join() === numbersOf(shaped(sentence)).join();
 }
 
 export function neutralTalk(question: string, sentence: string): boolean {
