@@ -240,6 +240,7 @@ export const DATABASE_CHECKS: readonly { table: string; name: string; definition
   {"table":"child_card_updates","name":"child_card_updates_session_whole","definition":"CHECK (((session_id IS NULL) = (session_created_at IS NULL)))"},
   {"table":"child_deleted_folders","name":"child_deleted_folders_bucket_check","definition":"CHECK ((bucket = ANY (ARRAY['shown-work'::text, 'workbook-pages'::text, 'scan-photos'::text])))"},
   {"table":"child_deleted_folders","name":"child_deleted_folders_check","definition":"CHECK (starts_with(prefix, ((parent_id)::text || '/'::text)))"},
+  {"table":"child_free_months","name":"child_free_months_shown_check","definition":"CHECK ((shown = ANY (ARRAY['own'::text, 'family'::text])))"},
   {"table":"child_plan_prices","name":"child_plan_prices_monthly_cents_check","definition":"CHECK ((monthly_cents > 0))"},
   {"table":"child_plan_states","name":"child_plan_states_event","definition":"CHECK (((event_at IS NULL) = (event_id IS NULL)))"},
   {"table":"child_plan_states","name":"child_plan_states_event_id_check","definition":"CHECK (((char_length(event_id) >= 1) AND (char_length(event_id) <= 255)))"},

@@ -18,7 +18,7 @@ function fixture(paid=false,freeMonth=false) {
   throw Error("Unexpected provider path "+u.pathname);
  })});
  const reservation:ReferralReservation={id:"op",key:"durable",parent:"p",child:"c",customer:"cus",invoice:null,subscription:null,coupon:"half",product:"unica_math",cents:7999,state:"reserved",createdAt:0,startKey:"start",allowed:true,policy:"clear"};
- const referrals:StartReferral={async reserve(input){order.push("reserve");return {...reservation,startKey:input.key};},async refused(){order.push("refused");}};
+ const referrals:StartReferral={async reserve(input){order.push("reserve");return {...reservation,startKey:input.key};}};
  return{billing,s,referrals,requests,order};
 }
 it("reserves and attaches the referral before an immediate paid Restart can charge",async()=>{
@@ -35,6 +35,7 @@ it("uses the referral on the first payment of a family with no free month",async
 });
 it("sends no immediate charge when durable referral admission fails",async()=>{
  const f=fixture(true);f.referrals.reserve=async()=>{throw Error("Database admission failed");};await expect(startPlan(f.s,{cardSetup:"card",customer:"cus",price:79.99,deliveryConfirmed:false,purpose:"restart"},undefined,f.billing.store,f.referrals)).rejects.toThrow("admission failed");expect(f.requests).toHaveLength(0);
+ expect(f.billing.planStarts.get("card")?.at(-1)).toMatchObject({state:"refused"});
 });
 
 const start={cardSetup:"card",customer:"cus",price:79.99,deliveryConfirmed:true};
@@ -44,6 +45,12 @@ it.each(["initial","restart"] as const)("charges nothing on a %s when the family
  expect(await startPlan(f.s,{...start,purpose},undefined,f.billing.store,withSignup(f,"missing"))).toEqual({ok:false,error:"signup_discount"});
  expect(f.requests).toHaveLength(0);expect(f.order).toEqual(["signup"]);
  expect(f.billing.planStarts.get("card")??[]).toHaveLength(0);
+});
+it("does not say nothing was charged when the discount is missing and an earlier start may have reached Stripe",async()=>{
+ const f=fixture();f.s.subscriptions.create=(async()=>{throw new Stripe.errors.StripeConnectionError({message:"lost",type:"api_error"});}) as never;
+ expect(await startPlan(f.s,start,undefined,f.billing.store,f.referrals)).toEqual({ok:false,error:"unconfirmed"});
+ vi.useFakeTimers({now:Date.now()+120_000});
+ try{expect(await startPlan(f.s,start,undefined,f.billing.store,withSignup(f,"missing"))).toEqual({ok:false,error:"unconfirmed"});}finally{vi.useRealTimers();}
 });
 it("puts the saved sign-up discount on the first charge, and keeps the referral for another month",async()=>{
  const f=fixture();expect(await startPlan(f.s,start,undefined,f.billing.store,withSignup(f,{coupon:"school"}))).toMatchObject({ok:true});

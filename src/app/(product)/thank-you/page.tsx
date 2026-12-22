@@ -30,7 +30,7 @@ export default async function ThankYou({ searchParams }: PageProps<"/thank-you">
   if (client && typeof session_id === "string" && /^cs_(test_|live_)?[A-Za-z0-9]{10,200}$/.test(session_id)) {
     try {
       const session = await client.checkout.sessions.retrieve(session_id, { expand: ["setup_intent"] });
-      const evidence = checkoutEvidence(session, new Date());
+      const evidence = checkoutEvidence(session);
       if (evidence) {
         path = evidence.metadata.source === REPORT_SOURCE ? "report" : "signup";
         const recorded = path === "report" ? await recordCardSaved(evidence) : { state: "saved" as const };

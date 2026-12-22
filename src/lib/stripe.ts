@@ -251,7 +251,7 @@ export async function startPlan(s: Stripe, p: { cardSetup: string; customer: str
   const card = step.card ?? acceptance?.paymentMethod ?? row?.paymentMethod ?? await planCard(s, p.customer, excluded);
   if (!card) return { ok: false, error: "no_card" };
   const signup = await referrals?.signupDiscount?.({ customer: p.customer, purpose }) ?? null;
-  if (signup === "missing") return { ok: false, error: "signup_discount" };
+  if (signup === "missing") return { ok: false, error: row?.planStart?.state === "open" ? "unconfirmed" : "signup_discount" };
   const terms = planTerms(p.price);
   await planProduct(s);
   const claim = randomUUID();
@@ -284,11 +284,11 @@ export async function startPlan(s: Stripe, p: { cardSetup: string; customer: str
     const applicable = acceptance?.paymentMethod ?? row?.paymentMethod;
     if (applicable && held.card !== applicable) return { ok: false, error: "unconfirmed" };
     const item = await monthlyPrice(s, monthlyCents);
-    sent = await rows.sendPlanStart(p.cardSetup, held.generation, claim);
-    if (!sent) return { ok: false, error: "unconfirmed" };
     const referral = trialEnd === null && !signup && referrals ? await referrals.reserve({ card: p.cardSetup, customer: p.customer, key: held.key, cents: monthlyCents }) : null;
     if (referral && (referral.customer !== p.customer || referral.cents !== monthlyCents || referral.startKey !== held.key || referral.product !== PLAN_PRODUCT.id)) throw new Error("Referral start parameters mismatch");
     if (referral && !referral.allowed) return { ok: false, error: "unconfirmed" };
+    sent = await rows.sendPlanStart(p.cardSetup, held.generation, claim);
+    if (!sent) return { ok: false, error: "unconfirmed" };
     try {
       created = await s.subscriptions.create({
         customer: p.customer,
@@ -300,9 +300,9 @@ export async function startPlan(s: Stripe, p: { cardSetup: string; customer: str
       }, { ...CARD_WRITE, idempotencyKey: held.key });
     } catch (e) {
       if (refusedByStripe(e)) {
-        // External (Stripe API): retains idempotency keys and replays cached results (including refusals) for 24 hours.
-        const refused = await refuseStart(rows, p.cardSetup, held.generation, claim);
-        if (refused && referral && referrals) await referrals.refused(referral);
+        // External (Stripe API): keeps the answer to an executed request, such as a card decline, under its idempotency key for 24 hours and marks a replay with this header.
+        const final = e instanceof Stripe.errors.StripeCardError || (e instanceof Stripe.errors.StripeError && e.headers?.["idempotent-replayed"] === "true");
+        const refused = await refuseStart(rows, p.cardSetup, held.generation, claim, final);
         if (purpose === "initial" && !(e instanceof Stripe.errors.StripeCardError)) throw e;
         return { ok: false, error: refused ? "payment_refused" : "unconfirmed" };
       }
@@ -340,13 +340,15 @@ export async function endStuckPlanStart(s: Stripe, p: { cardSetup: string; custo
   return await rows.teamEndPlanStart(p.cardSetup, start.generation, p.admin) ? { ok: true } : { ok: false, error: "changed" };
 }
 
-async function refuseStart(rows: CardRows, cardSetup: string, generation: number, claim: string): Promise<boolean> {
-  try {
-    return await rows.refusePlanStart(cardSetup, generation, claim);
-  } catch (e) {
-    console.error("[stripe] plan start record not closed", e instanceof Error ? e.message : "failed");
-    return false;
+async function refuseStart(rows: CardRows, cardSetup: string, generation: number, claim: string, final = false): Promise<boolean> {
+  for (let tries = 0; tries < 2; tries++) {
+    try {
+      return await rows.refusePlanStart(cardSetup, generation, claim, final);
+    } catch (e) {
+      console.error("[stripe] plan start record not closed", e instanceof Error ? e.message : "failed");
+    }
   }
+  return false;
 }
 
 async function closeRecord(rows: CardRows, cardSetup: string, generation: number, outcome: PlanStartOutcome) {

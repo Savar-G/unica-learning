@@ -13,5 +13,6 @@
   "admin_workbook_control_guards.mjs": "first-book",
   "assessment_waitlist_open_email.mjs": "checkout",
   "finish_once.mjs": "checkout",
-  "family_free_month.mjs": "checkout"
+  "family_free_month.mjs": "checkout",
+  "plan_start_recovery.mjs": "checkout"
 }

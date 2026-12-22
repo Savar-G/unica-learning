@@ -1,0 +1,296 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { createRequire, Module } from "node:module";
+import { fileURLToPath } from "node:url";
+import { Client } from "pg";
+import { FREE_MONTHS, installFamilyPlans } from "./family_free_month.mjs";
+
+const root = fileURLToPath(new URL("../../", import.meta.url));
+const require = createRequire(import.meta.url);
+const HOUR = 3600;
+
+export default async function checkPlanStartRecovery({ db: host, migration }) {
+  const database = "plan_start_recovery_test";
+  const db = new Client({ host: host.host, port: host.port, user: host.user, database });
+  await host.query(`create database ${database}`);
+  try {
+    await db.connect();
+    await installFamilyPlans(db, migration);
+    for (const [file, pattern] of [
+      ["20261105204651_plan_start_deletion_recovery.sql", /create function public\.card_recovery_rows\([\s\S]*?\$\$;/],
+      ["20261105_plan_start_holds_deletion.sql", /create function public\.family_plan_start_open[\s\S]*?\$\$;/],
+      ["20261105_plan_start_holds_deletion.sql", /create or replace function public\.check_parent_family_deletion[\s\S]*?end \$\$;/],
+    ]) {
+      const sql = migration(file).match(pattern)?.[0];
+      assert(sql, "Missing plan start fixture dependency in " + file);
+      await db.query(sql);
+    }
+    const stranded = await strandBefore(db);
+    await db.query(migration(FREE_MONTHS));
+    await check(db, await application(), stranded);
+  } finally {
+    await db.end().catch(() => {});
+    await host.query(`drop database ${database} with (force)`);
+  }
+}
+
+async function application() {
+  const { build } = require("esbuild");
+  const source = `
+    export { default as Stripe } from "stripe";
+    export { startPlan, endStuckPlanStart } from "@/lib/stripe";
+    export { supabaseCardRows } from "@/lib/card-reconcile-server";
+    export { referralStarts, recoverReferrals } from "@/lib/referrals";
+    export { referralStore } from "@/lib/referral-store";
+    export { stripeReferrals } from "@/lib/referral-stripe";`;
+  const built = await build({
+    stdin: { contents: source, resolveDir: root, loader: "ts" }, tsconfig: root + "tsconfig.json",
+    bundle: true, platform: "node", format: "cjs", packages: "external", write: false, logLevel: "error", alias: { "server-only": "data:text/javascript," },
+  });
+  const entry = new Module(root + "plan-start-recovery.cjs");
+  entry.paths = Module._nodeModulePaths(root);
+  entry._compile(built.outputFiles[0].text, entry.id);
+  return entry.exports;
+}
+
+async function newFamily(db, count = 1) {
+  const parent = randomUUID(), children = Array.from({ length: count }, () => randomUUID()), cards = children.map(() => randomUUID());
+  await db.query("insert into parents(id, email) values ($1, $2)", [parent, parent + "@example.invalid"]);
+  for (const [n, child] of children.entries()) {
+    await db.query("insert into children(id, parent_id) values ($1, $2)", [child, parent]);
+    await db.query("insert into card_setups(id, parent_id, child_id, stripe_customer_id) values ($1, $2, $3, $4)", [cards[n], parent, child, "cus_" + cards[n]]);
+  }
+  return { parent, children, cards };
+}
+
+const command = async (db, value) => {
+  const { rows: [{ reply }] } = await db.query("select public.referral_command($1) reply", [JSON.stringify(value)]);
+  assert.equal(reply.ok, true, JSON.stringify(reply));
+  return reply;
+};
+async function refer(db, f) {
+  const friend = await newFamily(db);
+  const { overview } = await command(db, { action: "overview", parent: friend.parent });
+  await command(db, { action: "history", parent: f.parent, customers: f.cards.map((c) => "cus_" + c), paid: false });
+  await command(db, { action: "apply", parent: f.parent, code: overview.code });
+}
+const deletable = async (db, f) => (await db.query("select public.check_parent_family_deletion($1) answer", [f.parent])).rows[0].answer;
+
+async function strandBefore(db) {
+  const f = await newFamily(db);
+  await refer(db, f);
+  const key = randomUUID();
+  await db.query("select public.admit_family_plan_start($1, 1, $2, 'pm', 'restart', 7999, '')", [f.cards[0], key]);
+  await command(db, { action: "start", parent: f.parent, child: f.children[0], customer: "cus_" + f.cards[0], key, cents: 7999, coupon: "half", product: "unica_math" });
+  await db.query("update plan_starts set started_at = started_at - interval '25 hours' where start_key = $1", [key]);
+  await db.query("select public.team_end_plan_start($1, 1, $2)", [f.cards[0], randomUUID()]);
+  assert.equal(await deletable(db, f), "busy");
+  return f;
+}
+
+function supabase(db) {
+  const failures = new Map();
+  const plain = (value) => (value instanceof Date ? value.toISOString() : value);
+  const answer = async (run) => { try { return { data: await run(), error: null }; } catch (e) { return { data: null, error: { code: e.code, message: e.message } }; } };
+  return {
+    fail(name, times = 1) { failures.set(name, times); },
+    async rpc(name, args = {}) {
+      const left = failures.get(name) ?? 0;
+      if (left > 0) { failures.set(name, left - 1); return { data: null, error: { code: "57P01", message: "Synthetic connection loss" } }; }
+      return answer(async () => {
+        const names = Object.keys(args);
+        const { rows, fields } = await db.query(`select * from public.${name}(${names.map((n, i) => `${n} => $${i + 1}`).join(", ")})`,
+          names.map((n) => (args[n] && typeof args[n] === "object" ? JSON.stringify(args[n]) : args[n])));
+        if (fields.length === 1 && fields[0].name === name) return fields[0].dataTypeID === 20 ? Number(rows[0][name]) : plain(rows[0][name]);
+        return rows.map((row) => Object.fromEntries(Object.entries(row).map(([k, v]) => [k, plain(v)])));
+      });
+    },
+    from(table) {
+      const where = [];
+      let columns = "*", tail = "";
+      const read = (one) => answer(async () => {
+        const { rows } = await db.query(`select ${columns} from public.${table}${where.length ? " where " + where.map(([c], i) => `${c} = $${i + 1}`).join(" and ") : ""}${tail}`, where.map(([, v]) => v));
+        return one ? rows[0] ?? null : rows;
+      });
+      const query = {
+        select(c) { columns = c; return query; }, eq(c, v) { where.push([c, v]); return query; },
+        order(c) { tail += ` order by ${c}`; return query; }, range(a, b) { tail += ` limit ${b - a + 1} offset ${a}`; return read(false); },
+        maybeSingle: () => read(true), single: () => read(true),
+      };
+      return query;
+    },
+  };
+}
+
+function fakeStripe(Stripe) {
+  const plans = [], kept = new Map(), sent = [];
+  const world = { plans, sent, next: null, priceFails: false };
+  const reply = (status, body, headers = {}) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", ...headers } });
+  const refusal = (type, message) => ({ error: { type, message, ...(type === "card_error" && { code: "card_declined" }) } });
+  const create = (body, key) => {
+    const plan = { id: "sub_" + randomUUID(), object: "subscription", livemode: false, customer: body.get("customer"), status: "active", created: Math.floor(Date.now() / 1000), trial_end: null,
+      default_payment_method: body.get("default_payment_method"), metadata: { card_setup: body.get("metadata[card_setup]"), start_key: body.get("metadata[start_key]"), start_reason: body.get("metadata[start_reason]") },
+      coupon: body.get("discounts[0][coupon]"), cents: Number(body.get("items[0][price]").split("_").at(-1)), items: { has_more: false, data: [{ price: { product: "unica_math" } }] } };
+    plans.push(plan);
+    kept.set(key, { status: 200, body: plan });
+    return plan;
+  };
+  world.client = new Stripe("sk_test_synthetic", { maxNetworkRetries: 0, httpClient: Stripe.createFetchHttpClient(async (input, init) => {
+    const url = new URL(String(input)), method = init?.method ?? "GET", customer = url.pathname.split("/").at(-1);
+    if (url.pathname === "/v1/prices") {
+      if (world.priceFails) { world.priceFails = false; return reply(400, refusal("invalid_request_error", "Synthetic price failure")); }
+      const cents = Number(url.searchParams.get("lookup_keys[0]").split("_").at(-1));
+      return reply(200, { data: [{ id: "price_" + cents, active: true, currency: "cad", product: "unica_math", unit_amount: cents, recurring: { interval: "month", interval_count: 1, usage_type: "licensed" } }], has_more: false });
+    }
+    if (url.pathname.startsWith("/v1/products/")) return reply(200, { id: "unica_math" });
+    if (url.pathname.startsWith("/v1/customers/") && method === "GET") return reply(200, { id: customer, livemode: false, discount: null, invoice_settings: { default_payment_method: { id: "pm", type: "card" } } });
+    if (url.pathname === "/v1/subscriptions" && method === "GET") return reply(200, { has_more: false, data: plans.filter((p) => p.customer === url.searchParams.get("customer")) });
+    if (url.pathname === "/v1/subscriptions" && method === "POST") {
+      const key = new Headers(init.headers).get("idempotency-key"), body = new URLSearchParams(String(init.body));
+      sent.push(key);
+      if (kept.has(key)) return reply(kept.get(key).status, kept.get(key).body, { "idempotent-replayed": "true" });
+      const what = world.next;
+      world.next = null;
+      if (what === "never arrives") throw new Error("Synthetic network loss");
+      if (what === "answer is lost") { create(body, key); throw new Error("Synthetic network loss"); }
+      if (what === "no, for this request") return reply(400, refusal("invalid_request_error", "Synthetic refusal"));
+      const kinds = { "declines the card": [402, "card_error"], "no, kept for the key": [400, "invalid_request_error"], "fails, kept for the key": [500, "api_error"] };
+      if (what) { const [status, type] = kinds[what]; kept.set(key, { status, body: refusal(type, "Synthetic " + what) }); return reply(status, kept.get(key).body); }
+      return reply(200, create(body, key));
+    }
+    throw new Error(`Unexpected Stripe request ${method} ${url.pathname}`);
+  }) });
+  return world;
+}
+
+function referralServices(app, data, stripe) {
+  const invoice = (plan) => ({ id: "in_" + plan.id, customer: plan.customer, subscription: plan.id, startKey: plan.metadata.start_key, status: "paid", cents: plan.cents, paidCents: plan.coupon ? Math.floor(plan.cents / 2) : plan.cents,
+    paidAt: Date.now() + 60_000, actualPayment: true, modeMatches: true, program: true, monthly: true, renewal: false, risk: "clear", couponIds: plan.coupon ? [plan.coupon] : [], otherDiscount: false });
+  const started = (test) => stripe.plans.filter((p) => p.metadata.start_key && test(p));
+  const real = app.stripeReferrals(stripe.client, false);
+  return { store: app.referralStore(data), provider: {
+    retire: real.retire, enrolled: real.enrolled, startAllowed: real.startAllowed,
+    coupon: async () => ({ id: "half", product: "unica_math" }),
+    invoice: async (id) => invoice(started((p) => "in_" + p.id === id)[0]),
+    invoices: async (customer) => started((p) => p.customer === customer).map(invoice),
+    startResult: async (r) => { const plan = started((p) => p.metadata.start_key === r.startKey)[0]; return plan ? { invoice: invoice(plan), absent: false } : { invoice: null, absent: true }; },
+  } };
+}
+
+const STARTS = ["first child", "sibling", "restart"];
+const FAILURES = {
+  "the price lookup fails before Stripe is asked": { before: ({ stripe }) => { stripe.priceFails = true; } },
+  "the referral step fails before Stripe is asked": { before: ({ data }) => data.fail("referral_command") },
+  "the last write before Stripe fails": { before: ({ data }) => data.fail("send_plan_start") },
+  "the last write before Stripe fails, and so does closing the start": { before: ({ data }) => { data.fail("send_plan_start"); data.fail("refuse_plan_start", 9); }, open: true },
+  "Stripe declines the card": { before: ({ stripe }) => { stripe.next = "declines the card"; } },
+  "Stripe says no": { before: ({ stripe }) => { stripe.next = "no, for this request"; } },
+  "the request never arrives": { before: ({ stripe }) => { stripe.next = "never arrives"; }, open: true },
+  "the answer is lost": { before: ({ stripe }) => { stripe.next = "answer is lost"; }, open: true, charged: true },
+  "the request never arrives and the team ends it": { before: ({ stripe }) => { stripe.next = "never arrives"; }, team: { ok: true } },
+  "Stripe keeps an error and the team ends it": { before: ({ stripe }) => { stripe.next = "fails, kept for the key"; }, team: { ok: true } },
+  "the answer is lost and the team looks": { before: ({ stripe }) => { stripe.next = "answer is lost"; }, team: { ok: false, error: "landed" }, charged: true },
+  "the start is made and the write after it fails": { before: ({ data }) => data.fail("finish_plan_start"), open: true, charged: true },
+  "the card is declined and one write after it fails": { before: ({ stripe, data }) => { stripe.next = "declines the card"; data.fail("refuse_plan_start"); } },
+  "the card is declined and every write after it fails": { before: ({ stripe, data }) => { stripe.next = "declines the card"; data.fail("refuse_plan_start", 9); }, open: true, repeats: ["payment_refused"] },
+  "Stripe says no for good and every write after it fails": { before: ({ stripe, data }) => { stripe.next = "no, kept for the key"; data.fail("refuse_plan_start", 9); }, open: true, repeats: ["refused", "payment_refused"] },
+};
+
+async function check(db, app, stranded) {
+  assert.equal(await deletable(db, stranded), "ready", "a discount an earlier start left reserved is given back");
+  const { rows: [operation] } = await db.query("select state from referral_operations where parent_id = $1", [stranded.parent]);
+  assert.equal(operation.state, "absent");
+
+  const quiet = console.error;
+  const stripe = fakeStripe(app.Stripe), wrong = [];
+  let count = 0;
+  console.error = () => {};
+  try {
+    for (const kind of STARTS) for (const referral of [false, true]) for (const [failure, plan] of Object.entries(FAILURES)) {
+      if (process.env.ONLY && !`${kind}, ${failure}`.includes(process.env.ONLY)) continue;
+      count++;
+      const problem = await story(db, app, stripe, kind, referral, plan).catch((e) => e.message.split("\n")[0]);
+      await db.query("rollback");
+      await db.query("delete from parents");
+      if (problem) wrong.push(`${kind}${referral ? " with a referral" : ""}, ${failure}: ${problem}`);
+    }
+  } finally {
+    console.error = quiet;
+  }
+  if (process.env.MATRIX) console.log(`start matrix: ${count - wrong.length} of ${count} recover`, process.env.MATRIX === "all" ? wrong : "");
+  assert.deepEqual(wrong, []);
+  await lateReservation(db);
+  await released(db);
+}
+
+async function story(db, app, stripe, kind, referral, plan) {
+  const data = supabase(db), rows = app.supabaseCardRows(data), services = referralServices(app, data, stripe);
+  const f = await newFamily(db, kind === "sibling" ? 2 : 1), n = f.cards.length - 1, customer = "cus_" + f.cards[n];
+  const press = async (child = n, purpose = kind === "restart" ? "restart" : "initial") => {
+    try {
+      return await app.startPlan(stripe.client, { cardSetup: f.cards[child], customer: "cus_" + f.cards[child], price: 79.99, deliveryConfirmed: true, purpose }, new Date(), rows, app.referralStarts(services));
+    } catch (e) {
+      return { ok: false, error: "refused", detail: e.message };
+    }
+  };
+  if (kind !== "first child") {
+    assert.equal((await press(0, "initial")).ok, true, "the earlier start");
+    if (kind === "restart") stripe.plans.find((p) => p.customer === customer).status = "canceled";
+  }
+  if (referral) await refer(db, f);
+  const earlier = stripe.plans.length;
+  const made = () => stripe.plans.slice(earlier).filter((p) => p.customer === customer);
+  const pass = (seconds) => db.query("update plan_starts set started_at = started_at - make_interval(secs => $2), claimed_at = claimed_at - make_interval(secs => $2) where card_setup_id = $1 and state = 'open'", [f.cards[n], seconds]);
+  const settled = async (when) => { const answer = await deletable(db, f); if (answer !== "ready") throw new Error(`${when}, family deletion answers ${answer}`); };
+
+  plan.before({ data, stripe });
+  await press();
+  for (const name of ["refuse_plan_start", "finish_plan_start", "send_plan_start", "referral_command"]) data.fail(name, 0);
+  if (plan.team) {
+    await pass(25 * HOUR);
+    assert.deepEqual(await app.endStuckPlanStart(stripe.client, { cardSetup: f.cards[n], customer, generation: kind === "restart" ? 2 : 1, admin: randomUUID() }, rows), plan.team);
+  }
+  if (!plan.open && !plan.charged) await settled("before the retry");
+  if (plan.open) await pass(61);
+  if (made().length !== (plan.charged ? 1 : 0)) return `${made().length} plans before the retry`;
+  let retry = await press();
+  if (plan.repeats) {
+    if (!plan.repeats.includes(retry.error)) return `the retry answers ${retry.error}`;
+    await settled("after the repeated answer");
+    retry = await press();
+  }
+  if (!(retry.ok || (plan.team && plan.charged && retry.error === "already"))) return `the retry answers ${retry.error} ${retry.detail ?? ""}`;
+  if (made().length !== 1) return `${made().length} plans`;
+  if ((made()[0].coupon === "half") !== referral) return `the first payment has ${made()[0].coupon ?? "no"} discount`;
+  const recovery = await app.recoverReferrals(services, () => true);
+  if (recovery.failed) return `referral recovery reports ${recovery.failed} failures`;
+  await settled("after recovery");
+  const { rows: used } = await db.query("select o.state from referral_operations o where o.parent_id = $1 and o.state <> 'absent'", [f.parent]);
+  if (used.map((x) => x.state).join() !== (referral ? "used" : "")) return `the discount is ${used.map((x) => x.state).join() || "lost"}`;
+}
+
+async function released(db) {
+  for (const invoice of [null, "in_kept"]) for (const end of ["refused", "team_ended"]) {
+    const f = await newFamily(db);
+    await refer(db, f);
+    const key = randomUUID(), claim = randomUUID();
+    await db.query("select public.claim_plan_start($1, 1, $2, 'pm', 'initial', 7999, '', $3)", [f.cards[0], key, claim]);
+    await command(db, { action: "start", parent: f.parent, child: f.children[0], customer: "cus_" + f.cards[0], key, cents: 7999, coupon: "half", product: "unica_math" });
+    await db.query("update referral_operations set invoice = $2 where start_key = $1", [key, invoice && `${invoice}_${end}`]);
+    await db.query("update plan_starts set started_at = started_at - interval '25 hours' where start_key = $1", [key]);
+    if (end === "refused") await db.query("select public.refuse_plan_start($1, 1, $2)", [f.cards[0], claim]);
+    else await db.query("select public.team_end_plan_start($1, 1, $2)", [f.cards[0], randomUUID()]);
+    const { rows: [held] } = await db.query("select (select state from referral_operations where start_key = $1) discount, (select released from family_plan_windows where start_key = $1) window_free, (select released from child_plan_prices where start_key = $1) price_free", [key]);
+    assert.deepEqual(held, { discount: invoice ? "reserved" : "absent", window_free: true, price_free: true });
+  }
+}
+
+async function lateReservation(db) {
+  const f = await newFamily(db);
+  await refer(db, f);
+  const key = randomUUID(), claim = randomUUID();
+  await db.query("select public.claim_plan_start($1, 1, $2, 'pm', 'initial', 7999, '', $3)", [f.cards[0], key, claim]);
+  await db.query("select public.refuse_plan_start($1, 1, $2)", [f.cards[0], claim]);
+  await assert.rejects(command(db, { action: "start", parent: f.parent, child: f.children[0], customer: "cus_" + f.cards[0], key, cents: 7999, coupon: "half", product: "unica_math" }), /plan_start_not_open/);
+  assert.equal(await deletable(db, f), "ready");
+}

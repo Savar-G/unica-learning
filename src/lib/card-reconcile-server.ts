@@ -145,8 +145,8 @@ export function supabaseCardRows(db: SupabaseClient<Database>): CardRows {
       if (error) throw new Error(`plan start send: ${error.message}`);
       return data === true;
     },
-    async refusePlanStart(cardId, generation, claim) {
-      const { data, error } = await db.rpc("refuse_plan_start", { p_card: cardId, p_generation: generation, p_claim: claim });
+    async refusePlanStart(cardId, generation, claim, final = false) {
+      const { data, error } = await db.rpc("refuse_plan_start", { p_card: cardId, p_generation: generation, p_claim: claim, p_final: final });
       if (error) throw new Error(`plan start refusal: ${error.message}`);
       return data === true;
     },

@@ -92,7 +92,7 @@ export interface CardRows {
   noteCardChecked(cardId: string): Promise<void>;
   claimPlanStart(cardId: string, generation: number, key: string, card: string, claim: string, terms: StartTerms): Promise<PlanStart & { claim: StartClaim }>;
   sendPlanStart(cardId: string, generation: number, claim: string): Promise<boolean>;
-  refusePlanStart(cardId: string, generation: number, claim: string): Promise<boolean>;
+  refusePlanStart(cardId: string, generation: number, claim: string, final?: boolean): Promise<boolean>;
   finishPlanStart(cardId: string, generation: number, outcome: PlanStartOutcome): Promise<void>;
   notePlanEmail(cardId: string, generation: number, state: "sent" | "unknown"): Promise<void>;
   claimPlanAlert(cardId: string, generation: number): Promise<boolean>;
