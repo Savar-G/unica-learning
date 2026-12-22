@@ -164,7 +164,7 @@ export function mayaCallStore(admin: SupabaseClient<Database>): CallStore {
         const { data: row, error: unread } = await admin.from("maya_calls").select("late_words, updated_at").eq("id", id).maybeSingle();
         if (unread) throw new Error(`maya call words: ${unread.message}`);
         if (!row) return;
-        const late_words = [...new Set([...(row.late_words ?? []), ...words])].slice(-MAX_LATE_WORDS);
+        const late_words = [...(row.late_words ?? []), ...words].slice(-MAX_LATE_WORDS);
         const { data, error } = await admin.from("maya_calls").update({ late_words, updated_at: new Date().toISOString() }).eq("id", id).eq("updated_at", row.updated_at).select("id");
         if (error) throw new Error(`maya call words: ${error.message}`);
         if (data?.length === 1) return;

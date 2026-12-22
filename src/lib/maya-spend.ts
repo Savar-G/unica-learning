@@ -288,6 +288,7 @@ export function callSpend(ledger: SpendLedger, seams: { clock: () => number; new
           const before = block;
           const id = seams.newId();
           if (!(await ledger.reserve({ id, charge, callId: call.id, what: "speech_to_text", micros, force: true })).ok) return;
+          if (stopped || block !== before) return void await ledger.settleUsd(id, 0);
           block = { id, from: now };
           if (before) await settle(before, now);
         } catch (e) {
@@ -304,13 +305,17 @@ export function callSpend(ledger: SpendLedger, seams: { clock: () => number; new
           if (covered(now)) return "open";
           try {
             const id = seams.newId();
+            const before = block;
             const r = await ledger.reserve({ id, charge, callId: call.id, what: "speech_to_text", micros });
             if (!r.ok) {
               refused = r.state;
-              await tail(now);
+              if (!covered(seams.clock())) await tail(seams.clock());
               return refused;
             }
-            const before = block;
+            if (block !== before) {
+              await ledger.settleUsd(id, 0);
+              return "open";
+            }
             block = { id, from: now };
             coveredUntil = now + VOICE_BLOCK_MS;
             if (before) await settle(before, now);
@@ -318,14 +323,14 @@ export function callSpend(ledger: SpendLedger, seams: { clock: () => number; new
           } catch (e) {
             console.error("[maya spend] speech-to-text not reserved", call.id, e instanceof Error ? e.message : String(e));
             refused = "paused";
-            await tail(now);
+            if (!covered(seams.clock())) await tail(seams.clock());
             return "paused";
           }
         }),
-        cover: () => inOrder(async () => {
+        async cover() {
           const now = seams.clock();
           if (!stopped && block && !covered(now)) await tail(now);
-        }),
+        },
         spoken(text) {
           const usd = (text.length / 1000) * ledger.config.voiceUsdPer1kChars;
           if (usd === 0) return Promise.resolve();

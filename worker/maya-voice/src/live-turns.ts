@@ -50,6 +50,7 @@ export class LiveTurns {
   private gap = false;
   private mark = false;
   private after = "";
+  private turn: "none" | "child" | "maya" | "crossed" = "none";
   constructor(private readonly events: LiveTurnEvents, private readonly now: () => number) {}
 
   get mayaSpeaking() { return this.now() - this.mayaAt < HELD_MS; }
@@ -58,17 +59,27 @@ export class LiveTurns {
   get lastSpeech() { return this.speechAt; }
   get awaiting() { return this.waiting; }
   get replying() { return this.open; }
+  get crossed() { return this.turn === "crossed"; }
   get endsSentence() { return ENDS.test(this.words.trim()); }
   get lastSound() { return Math.max(this.mayaAt, this.childAt); }
   get lastChild() { return this.childAt; }
   get lastMaya() { return this.mayaAt; }
+
+  counted() { this.turn = "none"; }
+
+  sound(samples: Int16Array) { if (loud(samples, CHILD_LEVEL)) this.speechAt = this.now(); }
 
   child(samples: Int16Array, rate: number) {
     const talking = loud(samples, CHILD_LEVEL);
     this.giveWay(talking, (samples.length * 1000) / rate);
     if (!talking) return;
     const now = this.now();
-    if (now - this.childAt > HELD_MS) { this.childFrom = now; this.childMs = 0; }
+    if (now - this.childAt > HELD_MS) {
+      this.childFrom = now;
+      this.childMs = 0;
+      if (this.turn === "maya") this.turn = "crossed";
+    }
+    if (this.turn === "none") this.turn = "child";
     const before = this.childMs;
     this.childMs += (samples.length * 1000) / rate;
     this.unheardMs += (samples.length * 1000) / rate;
@@ -95,6 +106,7 @@ export class LiveTurns {
     const now = this.now();
     const fresh = now - this.mayaAt > HELD_MS;
     if (fresh) this.mayaFrom = now;
+    if (fresh && this.turn === "child") this.turn = "maya";
     this.mayaAt = now;
     if (this.gap) {
       const words = this.after;

@@ -186,7 +186,7 @@ export type CallInput = { type: "child"; text: string; fates?: BoardFateReport[]
 
 const RAISE_TRIES = 5;
 export const METER_STOP_MS = 5_000;
-export const MAX_LATE_WORDS = 20;
+export const MAX_LATE_WORDS = 40;
 export const MAX_CHILD_TEXT = 500;
 export const MAX_INK_EVENTS = 200;
 export const MAX_INK_TEXT = 1_000_000;

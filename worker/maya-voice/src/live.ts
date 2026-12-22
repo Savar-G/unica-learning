@@ -85,7 +85,7 @@ export class LiveCallRun {
   private guarded: Promise<void> | null = null;
   private sealed = false;
   private gone = false;
-  private readonly worries: string[] = [];
+  private readonly worries: ChildLine[] = [];
   private answered = false;
   private deaf = false;
   private paying: unknown = null;
@@ -130,7 +130,7 @@ export class LiveCallRun {
   private get over() { return this.finishing !== null || this.live.ended; }
 
   private spokeSince() {
-    if (!this.answered && !(this.childOpen && this.turns.endsSentence)) return false;
+    if (!this.turns.crossed || (!this.answered && !(this.childOpen && this.turns.endsSentence))) return false;
     this.turns.finish();
     return true;
   }
@@ -206,6 +206,7 @@ export class LiveCallRun {
     const late = new Promise<typeof PAUSED>((resolve) => { timer = this.timers.set(METER_LIMIT_MS, () => resolve(PAUSED)); });
     const close = await Promise.race([this.call.meter().catch(() => PAUSED), late]);
     this.timers.clear(timer);
+    this.words.readOwed();
     if (this.finishing || this.guarding) return;
     if (!close) return this.meter();
     this.guarding = true;
@@ -296,7 +297,11 @@ export class LiveCallRun {
     if (session.startedAt !== null) this.clock("limit", session.startedAt + limitsOf(session).endAtMs - this.timers.now(), () => void this.finish({}, { limit: true }));
   }
 
-  childAudio(samples: Int16Array, rate: number) { if (this.childHere && this.opened && !this.deaf) this.turns.child(samples, rate); }
+  childAudio(samples: Int16Array, rate: number) {
+    if (this.deaf) return;
+    if (this.childHere && this.opened) this.turns.child(samples, rate);
+    else this.turns.sound(samples);
+  }
   mayaAudio(samples: Int16Array) { if (!this.hushed) this.turns.maya(samples); }
   get silent() { return this.hushed || !this.opened || !this.childHere; }
 
@@ -344,6 +349,7 @@ export class LiveCallRun {
     this.turns.transcript();
     if (!this.childOpen) this.turns.finish();
     this.answered = false;
+    this.turns.counted();
     this.heardAt = this.timers.now();
     this.quietFrom = this.timers.now();
     this.checkedIn = false;
@@ -379,7 +385,7 @@ export class LiveCallRun {
     }
     const severity = result ? result.safety : line.worry ? "concern" : null;
     if (severity) {
-      this.worries.push(line.text);
+      this.worries.push(line);
       return this.guard(severity);
     }
     if (!result) return this.guarding ? undefined : void this.finish({ detail: "the safety check did not answer" });
@@ -399,6 +405,8 @@ export class LiveCallRun {
     this.guarding = true;
     this.quiet();
     this.keepPaid();
+    this.turns.finish();
+    this.release();
     const out = this.live.guard(severity);
     this.save();
     this.guarded = this.childHere && !this.gone ? this.fixed(out.say.join(" "), GUIDANCE_MS) : Promise.resolve();
@@ -469,7 +477,8 @@ export class LiveCallRun {
         going.asked = now;
         this.options.mouth.reply("Say one short warm goodbye now, with the word bye and no question.");
       }
-      if (now - going.at >= GOODBYE_LIMIT_MS && !this.turns.mayaSpeaking && !checking(going.at + GOODBYE_LIMIT_MS)) this.goodbye(going.cause);
+      const late = now - going.at - GOODBYE_LIMIT_MS;
+      if (late >= 0 && !this.turns.mayaSpeaking && (!busy || late >= CHECK_WAIT_MS) && !checking(going.at + GOODBYE_LIMIT_MS)) this.goodbye(going.cause);
       return;
     }
     if (this.byeAt !== null && session.solved !== null && !busy && now - Math.max(this.turns.lastSound, this.byeAt) >= AFTER_BYE_MS && !checking(Math.max(this.turns.lastSound, this.byeAt) + AFTER_BYE_MS)) return this.goodbye("maya_closed");
@@ -509,6 +518,7 @@ export class LiveCallRun {
   private lateWords() { return Math.max(this.turns.lastSpeech + UNHEARD_MS, this.words.lastAt + AFTER_WORDS_MS); }
 
   private async lastWords() {
+    this.words.readOwed();
     const from = this.timers.now();
     const until = from + FINISH_LIMIT_MS;
     const least = this.gone || !this.childHere ? from + UNHEARD_MS : from;
@@ -528,8 +538,8 @@ export class LiveCallRun {
 
   private async handOver() {
     if (!this.call.lost) return;
-    const left = [...new Set([...this.worries, ...this.words.unchecked])].map((text) => this.live.hide(text).slice(0, 500));
-    if (!needsReading(left)) return;
+    if (!this.worries.length && !needsReading(this.words.unchecked)) return;
+    const left = this.words.inContext(this.worries).map((text) => this.live.hide(text).slice(0, 500));
     await this.call.raise?.("concern");
     await this.call.keepWords?.(left);
   }
@@ -572,6 +582,7 @@ export class LiveCallRun {
 
   async standDown() {
     if (this.finishing || this.childHere) return;
+    this.words.readOwed();
     if (this.words.unjudged) await this.words.drain(() => this.lateWords());
     if (this.guarded) await this.guarded;
     if (this.finishing) return this.finishing;

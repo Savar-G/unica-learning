@@ -76,11 +76,11 @@ it("keeps an old worker's words beside the call, without touching its revision o
     if (moved) { moved = false; return Response.json([]); }
     return Response.json([{ id: "x" }]);
   } } });
-  await mayaCallStore(db).keepWords("00000000-0000-4000-8000-0000000000aa", ["two", "three"]);
+  await mayaCallStore(db).keepWords("00000000-0000-4000-8000-0000000000aa", ["three", "four"]);
   expect(asked).toHaveLength(2);
   for (const { url, body } of asked) {
     expect(url.searchParams.get("updated_at")).toBe(`eq.${seen}`);
-    expect(body).toMatchObject({ late_words: ["one", "two", "three"] });
+    expect(body).toMatchObject({ late_words: ["one", "two", "three", "four"] });
     expect(body).not.toHaveProperty("revision");
   }
 });

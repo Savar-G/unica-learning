@@ -128,7 +128,7 @@ export function liveView(trace: LiveCallTrace, late: readonly string[] = []): Li
   const { model, voice, checker, dropped, events } = report;
   const from = trace.startedAt ? Date.parse(trace.startedAt) : events[0]?.at ?? 0;
   const last = events.at(-1)?.at ?? from;
-  const owed = [...new Set([...(report.unchecked ?? []), ...late])].map((text): LiveEvent => ({ at: last, kind: "reader_failed", text }));
+  const owed = [...(report.unchecked ?? []), ...late].map((text): LiveEvent => ({ at: last, kind: "reader_failed", text }));
   return { model, voice, checker, dropped, summary: liveSummary([trace]), moments: [...events, ...owed].filter((e) => e.kind !== "reply" && e.kind !== "stop" && e.kind !== "heard" && e.kind !== "drawing").map((e) => ({ ...e, at: Math.max(0, e.at - from) })) };
 }
 

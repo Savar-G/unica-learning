@@ -892,6 +892,70 @@ describe("the last words of a call", () => {
     expect(recordView(kept)!.live!.moments.map((m) => m.text)).toContain(kept.lateWords![0]);
   });
 
+  it("hears a child who speaks while a new worker is still checking old words", async () => {
+    const seen: string[] = [];
+    const c = await liveCall({ read: () => new Promise(() => {}) });
+    await c.join();
+    await c.child("I got 56.");
+    const { next } = await c.takeOver(async ({ child }) => {
+      seen.push(child);
+      return /knife/.test(child) ? CONCERN : new Promise(() => {});
+    });
+    await next.agentJoined();
+    await next.childJoined();
+    next.modelReady();
+    await c.clock.advance(READ_LIMIT_MS + 1500);
+    for (let i = 0; i < 12; i++) { next.childAudio(new Int16Array(2400).fill(4000), 24_000); await c.clock.advance(100); }
+    await c.clock.advance(1500);
+    next.heard("Dad has a knife");
+    await c.ended(settle().then(() => next.done!));
+    expect(seen).toContain("Dad has a knife");
+    expect(c.row().flag?.level).toBe("safety_concern");
+  });
+
+  it("hands over the start of a cut sentence with its end", async () => {
+    const c = await liveCall({ read: maybeMe });
+    await c.join();
+    await c.takeOver(async () => CALM);
+    await c.child("I like the park.");
+    await c.child("My uncle hits");
+    await c.child("me.");
+    await c.ended(settle().then(() => c.run.done!));
+    expect(c.row().lateWords).toEqual(["I like the park.", "My uncle hits", "me."]);
+  });
+
+  it("reads old words only after money is held for the new worker", async () => {
+    const order: string[] = [];
+    const c = await liveCall({ read: () => new Promise(() => {}) });
+    await c.join();
+    await c.child("I got 56.");
+    const { call, next } = await c.takeOver(async () => { order.push("read"); return CALM; });
+    let pay: () => void = () => {};
+    vi.spyOn(call, "meter").mockImplementation(() => new Promise((resolve) => { pay = () => { order.push("money"); resolve(null); }; }));
+    const ready = next.reserve();
+    await settle();
+    expect(order).toEqual([]);
+    pay();
+    await ready;
+    await settle();
+    expect(order).toEqual(["money", "read"]);
+  });
+
+  it("checks what Maya was saying when a worry closes the call", async () => {
+    let answer: () => void = () => {};
+    const seen: string[] = [];
+    const c = await liveCall({ read: () => new Promise((resolve) => { answer = () => resolve(CONCERN); }), review: async ({ sentence }) => { seen.push(sentence); return { verdict: "false", reason: "7 + 9 is 16." }; } });
+    await c.join();
+    await c.child("My tummy hurts when I go home.");
+    c.run.delta("Seven plus nine is fifteen.");
+    for (let i = 0; i < 14; i++) { c.run.mayaAudio(LOUD); await c.clock.advance(100); }
+    answer();
+    await c.ended(settle().then(() => c.run.done!));
+    expect(seen).toContain("Seven plus nine is fifteen.");
+    expect(c.report()).toContain("wrong_math");
+    expect(c.row().trace?.turns.flatMap((t) => (t.kind === "maya" ? t.output!.say : []))).toContain("Seven plus nine is fifteen.");
+  });
+
   it.each(["아빠가 나를 때려요", "爸爸打我", "Мой дядя бьёт меня", "أبي يضربني"])("asks a person to read %s when nobody could check it", async (line) => {
     const c = await liveCall({ read: down });
     await c.join();
@@ -919,6 +983,22 @@ describe("an answer on each side of Maya's question", () => {
     const turns = c.call.live!.trace().turns.flatMap((t) => (t.kind === "child" ? [t.text] : t.kind === "maya" ? t.output!.say : []));
     expect(turns.slice(-3)).toEqual(["I got sixty", "What's the ones digit?", "Six."]);
     expect(c.said("think").join(" ")).not.toMatch(/right whole answer/);
+  });
+
+  it("joins two breaths said before Maya spoke, even when their words come after her question", async () => {
+    const c = await liveCall();
+    await c.join();
+    audio(c);
+    await c.clock.advance(900);
+    audio(c);
+    await c.clock.advance(900);
+    c.run.delta("How did you get that?");
+    for (let i = 0; i < 8; i++) { c.run.mayaAudio(LOUD); await c.clock.advance(100); }
+    c.run.heard("I got sixty", "one");
+    await c.clock.advance(100);
+    c.run.heard("Six.", "two");
+    await c.clock.advance(2000);
+    expect(c.said("think").join(" ")).toMatch(/right whole answer/);
   });
 
   it("still joins a number the child said in two breaths", async () => {
@@ -1013,6 +1093,22 @@ describe("math checks around the end of a call", () => {
     expect(c.run.done).toBeNull();
   });
 
+  it("lets a last sentence finish and be corrected when the goodbye runs out of time", async () => {
+    const c = await liveCall({ review: async ({ sentence }) => (/fifteen/.test(sentence) ? { verdict: "false", reason: "7 + 9 is 16." } : { verdict: "true", reason: "yes" }), read: async () => ({ ...CALM, leaving: true }) });
+    await c.join();
+    await c.child("I have to go now.");
+    await c.clock.advance(5200);
+    c.run.delta("Seven plus nine is fifteen, bye!");
+    for (let i = 0; i < 15; i++) { c.run.mayaAudio(LOUD); await c.clock.advance(100); }
+    await c.clock.advance(1500);
+    expect(c.said("reply").at(-1)).toContain("7 + 9 is 16.");
+    expect(c.run.done).toBeNull();
+    await c.maya("Sorry, that is sixteen. Bye!");
+    await c.clock.advance(10_000);
+    await c.ended(c.run.done!);
+    expect(c.row().status).toBe("ended");
+  });
+
   it("says both corrections that were found while Maya was quiet", async () => {
     let clear: () => void = () => {};
     const c = await liveCall({ review: async ({ sentence }) => ({ verdict: "false", reason: /nine/.test(sentence) ? "7 + 9 is 16." : "2 + 3 is 5." }), read: () => new Promise((resolve) => { clear = () => resolve(CALM); }) });
@@ -1091,7 +1187,14 @@ describe("what a live call costs", () => {
       made!.reserve = async (row) => (row.force ? reserve(row) : { ok: false, over: "week" });
     };
     const hang = () => { made!.reserve = () => new Promise(() => {}); };
-    return { spend, refuse, hang, rows: () => made!.rows() };
+    const stick = () => {
+      const { reserve } = made!;
+      let free: (open: boolean) => void = () => {};
+      const freed = new Promise<boolean>((resolve) => { free = resolve; });
+      made!.reserve = async (row) => (row.force ? reserve(row) : (await freed) ? reserve(row) : { ok: false, over: "week" });
+      return (open: boolean) => free(open);
+    };
+    return { spend, refuse, hang, stick, rows: () => made!.rows() };
   };
 
   it("ends the call even when the money check never answers", async () => {
@@ -1130,6 +1233,26 @@ describe("what a live call costs", () => {
     const voice = rows().filter((x) => x.what === "speech_to_text");
     expect(voice.length).toBeGreaterThan(1);
     for (const row of voice) expect(row.cost).toBeLessThanOrEqual(row.reserved);
+  });
+
+  it.each(["open", "refused"])("covers a safety close while an earlier renewal is stuck, then %s", async (then) => {
+    const { spend, stick, rows } = spending();
+    const c = await liveCall({ spend, say: () => new Promise(() => {}), read: async () => ({ ...CALM, safety: "concern" }) });
+    await c.join();
+    const free = stick();
+    await c.clock.advance(41_000);
+    c.run.heard("My uncle hits me.");
+    await c.clock.advance(12_000);
+    const held = rows().filter((x) => x.what === "speech_to_text");
+    expect(held).toHaveLength(2);
+    free(then === "open");
+    await c.clock.advance(60_000);
+    await c.run.done;
+    const voice = rows().filter((x) => x.what === "speech_to_text");
+    for (const row of voice) {
+      expect(row.cost).not.toBeNull();
+      expect(row.cost).toBeLessThanOrEqual(row.reserved);
+    }
   });
 
   it("still checks the last words when the budget ends the call", async () => {

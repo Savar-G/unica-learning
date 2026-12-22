@@ -54,7 +54,7 @@ export function memoryCallStore(options: { testFamilies: readonly string[]; cloc
     async keepWords(id, words) {
       const r = rows.get(id);
       if (!r) return;
-      rows.set(id, { ...r, lateWords: [...new Set([...(r.lateWords ?? []), ...words])].slice(-MAX_LATE_WORDS) });
+      rows.set(id, { ...r, lateWords: [...(r.lateWords ?? []), ...words].slice(-MAX_LATE_WORDS) });
       wrote(id);
     },
     async checkpoint(id, revision, live) {

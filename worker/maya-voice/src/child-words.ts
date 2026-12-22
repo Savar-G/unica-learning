@@ -16,6 +16,7 @@ interface Saying { text: string; counted: string; worry: boolean }
 export interface ChildLine {
   readonly text: string;
   readonly worry: boolean;
+  readonly at: number;
   doubt: boolean;
 }
 
@@ -35,7 +36,8 @@ export class ChildWords {
   private readonly sayings = new Map<string, Saying>();
   private rest = { text: "", worry: false };
   private readonly lines = new Set<ChildLine>();
-  private readonly failed: string[] = [];
+  private readonly failed: ChildLine[] = [];
+  private owed: { line: ChildLine; earlier: string[] }[] = [];
   private readonly work = new Set<Promise<void>>();
   private readonly clocks = new Map<string, unknown>();
   private sealed = false;
@@ -48,7 +50,15 @@ export class ChildWords {
   get open() { return this.rest.text !== "" || [...this.sayings.values()].some((s) => this.fresh(s) !== ""); }
   get worrying() { return this.rest.worry || [...this.sayings.values()].some((s) => s.worry) || [...this.lines].some((l) => l.worry || l.doubt); }
   get unchecked(): string[] {
-    return [...this.failed, ...[...this.lines].map((l) => l.text), this.rest.text, ...[...this.sayings.values()].map((s) => this.fresh(s))].filter((text) => text !== "");
+    return [...[...this.failed, ...this.lines].map((l) => l.text), ...this.loose];
+  }
+  private get loose() { return [this.rest.text, ...[...this.sayings.values()].map((s) => this.fresh(s))].filter((text) => text !== ""); }
+
+  inContext(worries: readonly ChildLine[]): string[] {
+    const { loose } = this;
+    const spots = [...worries, ...this.failed, ...this.lines].map((l) => l.at);
+    if (loose.length) spots.push(this.past.length);
+    return [...this.past.filter((_, i) => spots.some((at) => i <= at && i >= at - EARLIER_LINES)), ...loose];
   }
 
   partial(text: string, id = "") {
@@ -85,15 +95,16 @@ export class ChildWords {
   }
 
   reread(texts: readonly string[]) {
-    const owed = texts.map((text) => {
+    this.owed = texts.map((text) => {
       const known = this.past.findLastIndex((x) => this.host.hide(x) === this.host.hide(text));
       const earlier = this.past.slice(0, known < 0 ? undefined : known).slice(-EARLIER_LINES);
       if (known < 0) this.past.push(text);
-      return { line: { text, worry: newlyUnsafe(earlier, text), doubt: true }, earlier };
+      return { line: { text, worry: newlyUnsafe(earlier, text), at: known < 0 ? this.past.length - 1 : known, doubt: true }, earlier };
     });
-    for (const { line } of owed) this.lines.add(line);
-    for (const { line, earlier } of owed) this.check(line, null, earlier);
+    for (const { line } of this.owed) this.lines.add(line);
   }
+
+  readOwed() { for (const { line, earlier } of this.owed.splice(0)) this.check(line, null, earlier); }
 
   async drain(due: () => number, until = this.host.timers.now() + DRAIN_WAIT_MS) {
     const { timers } = this.host;
@@ -141,7 +152,7 @@ export class ChildWords {
     if (!text) return;
     const earlier = this.past.slice(-EARLIER_LINES);
     const before = this.host.before();
-    const line: ChildLine = { text, worry: worry || this.sounds(text), doubt: false };
+    const line: ChildLine = { text, worry: worry || this.sounds(text), at: this.past.length, doubt: false };
     this.past.push(text);
     this.lines.add(line);
     this.host.line(line);
@@ -169,7 +180,7 @@ export class ChildWords {
 
   private async settle(line: ChildLine, reading: LiveReading | null) {
     if (!this.lines.delete(line)) return;
-    if (!reading) this.failed.push(line.text);
+    if (!reading) this.failed.push(line);
     await this.host.judged(line, reading);
   }
 
