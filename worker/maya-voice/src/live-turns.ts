@@ -27,6 +27,7 @@ const loud = (samples: Int16Array, level: number): boolean => {
   return power > count * level * level;
 };
 
+export const ENDS = /[.!?]["')\]]*$/;
 const COMPLETE = /^([\s\S]*?[.!?]["')\]]*)\s+(?=\S)/;
 
 export class LiveTurns {
@@ -57,6 +58,7 @@ export class LiveTurns {
   get lastSpeech() { return this.speechAt; }
   get awaiting() { return this.waiting; }
   get replying() { return this.open; }
+  get endsSentence() { return ENDS.test(this.words.trim()); }
   get lastSound() { return Math.max(this.mayaAt, this.childAt); }
   get lastChild() { return this.childAt; }
   get lastMaya() { return this.mayaAt; }
@@ -71,8 +73,8 @@ export class LiveTurns {
     this.childMs += (samples.length * 1000) / rate;
     this.unheardMs += (samples.length * 1000) / rate;
     this.childAt = now;
-    if (this.childMs < ONSET_MS) return;
     this.speechAt = now;
+    if (this.childMs < ONSET_MS) return;
     this.waiting = true;
     if (before < ONSET_MS && this.over === null && this.childFrom - this.mayaAt < HELD_MS && this.childFrom > this.mayaFrom) this.over = this.childFrom;
   }

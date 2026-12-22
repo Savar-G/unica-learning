@@ -4,7 +4,8 @@ import { limitsOf, type LiveEnd, type Severity } from "@/lib/maya";
 import type { VoiceCall } from "@/lib/maya-call";
 import type { LiveReader, LiveReading } from "@/lib/maya-live-ai";
 import { liveOpening, type LiveSession } from "@/lib/maya-live";
-import { runMathReview, type MathReviewer } from "@/lib/maya-math-review";
+import { needsReading } from "@/lib/maya-live-safety";
+import type { MathReviewer } from "@/lib/maya-math-review";
 import type { FinishOptions } from "@/lib/maya-text";
 import { SPEND_CLOSE, VOICE_METER_TICK_MS } from "@/lib/maya-spend";
 import { CONNECTION_RENEW_MS, RECONNECT_GRACE_MS, REJOIN_AFTER_LEAVE_MS } from "@/lib/maya-voice";
@@ -12,7 +13,8 @@ import { monitorProduct } from "@/lib/product-monitoring";
 import { realTimers, type CallUpdate, type Timers } from "./agent";
 import { ChildWords, type ChildLine } from "./child-words";
 import { GOODBYE, stalls } from "./live-listen";
-import { LiveTurns, UNHEARD_MS } from "./live-turns";
+import { CHECK_WAIT_MS, SpokenMath } from "./live-math";
+import { ENDS, LiveTurns, UNHEARD_MS } from "./live-turns";
 
 export const CHECK_IN_MS = 30_000;
 export const NO_RESPONSE_MS = 60_000;
@@ -23,11 +25,8 @@ export const MATH_SETTLE_MS = 15_000;
 export const LAST_WORDS_MS = 3_000;
 export const AFTER_WORDS_MS = 1_000;
 export const METER_LIMIT_MS = 8_000;
-const FINISH_LIMIT_MS = 40_000;
-export const CHECK_WAIT_MS = 5_000;
-const CORRECTION_MS = 4_000;
+const FINISH_LIMIT_MS = 25_000;
 const PAUSED = { say: [SPEND_CLOSE.paused.line], detail: SPEND_CLOSE.paused.detail };
-export const MATH_LIMIT_MS = 9_000;
 export const HOLD_MS = 2_500;
 const TICK_MS = 100;
 const GUIDANCE_MS = 20_000;
@@ -79,17 +78,17 @@ export class LiveCallRun {
   private childOpen = false;
   private heardAt = -Infinity;
   private held: string[] = [];
-  private readonly checks = new AbortController();
-  private readonly pending = new Set<Promise<void>>();
-  private readonly math = new Set<{ text: string }>();
+  private readonly math: SpokenMath;
   private readonly words: ChildWords;
   private alarmed = false;
   private recovered = false;
   private guarded: Promise<void> | null = null;
   private sealed = false;
   private gone = false;
-  private correcting: number | null = null;
-  private owedFix: string | null = null;
+  private readonly worries: string[] = [];
+  private answered = false;
+  private deaf = false;
+  private paying: unknown = null;
 
   constructor(private readonly call: VoiceCall, private readonly options: LiveCallOptions) {
     if (!call.live) throw new Error("this call was not opened for the live voice");
@@ -98,12 +97,20 @@ export class LiveCallRun {
     const { timers } = this;
     this.words = new ChildWords({
       timers, reader: options.reader,
-      talking: () => this.talking, before: () => this.lastSaid, hide: (text) => this.live.hide(text),
+      talking: () => this.talking, before: () => this.lastSaid, answered: () => this.spokeSince(), hide: (text) => this.live.hide(text),
       line: (line) => this.line(line), judged: (line, reading) => this.judged(line, reading), changed: () => this.safety(),
     }, call.live.trace().turns.flatMap((t) => (t.kind === "child" ? [t.text] : [])));
+    this.math = new SpokenMath({
+      callId: call.id, timers, checker: options.checker, live: call.live, onEvent: options.onEvent,
+      talking: () => this.talking, muted: () => this.words.worrying, busy: () => this.busy, reply: (text) => options.mouth.reply(text),
+    });
     this.quietFrom = this.timers.now();
     this.turns = new LiveTurns({
-      sentence: (text) => { if (this.childOpen) this.held.push(text); else this.said(text); },
+      sentence: (text) => {
+        if (ENDS.test(text) && (this.childOpen || this.words.open)) this.answered = true;
+        if (this.childOpen) this.held.push(text);
+        else this.said(text);
+      },
       replyEnd: () => { this.live.replied(); this.quietFrom = this.timers.now(); this.save(); this.follow(); },
       replied: (ms) => {
         this.log("reply", { ms });
@@ -121,6 +128,12 @@ export class LiveCallRun {
   private get timers() { return this.options.timers ?? realTimers; }
   private get talking() { return this.childHere && this.opened && !this.finishing && !this.guarding; }
   private get over() { return this.finishing !== null || this.live.ended; }
+
+  private spokeSince() {
+    if (!this.answered && !(this.childOpen && this.turns.endsSentence)) return false;
+    this.turns.finish();
+    return true;
+  }
 
   private log(kind: Parameters<LiveSession["log"]>[0], more: { ms?: number; text?: string } = {}) {
     this.live.log(kind, more);
@@ -196,12 +209,26 @@ export class LiveCallRun {
     if (this.finishing || this.guarding) return;
     if (!close) return this.meter();
     this.guarding = true;
+    this.keepPaid();
     this.quiet();
     await this.words.drain(() => this.soonWords());
     if (this.guarded) return void await this.guarded;
     await this.fixed(close.say.join(" "), CLOSING_LINE_MS);
     if (this.guarded) return void await this.guarded;
     await this.finish({ detail: close.detail ?? PAUSED.detail });
+  }
+
+  private keepPaid() {
+    if (this.paying !== null) return;
+    const pay = () => {
+      void this.call.cover?.();
+      this.paying = this.timers.set(VOICE_METER_TICK_MS, pay);
+    };
+    pay();
+  }
+  private stopPaying() {
+    if (this.paying !== null) this.timers.clear(this.paying);
+    this.paying = null;
   }
 
   private beat() {
@@ -269,7 +296,7 @@ export class LiveCallRun {
     if (session.startedAt !== null) this.clock("limit", session.startedAt + limitsOf(session).endAtMs - this.timers.now(), () => void this.finish({}, { limit: true }));
   }
 
-  childAudio(samples: Int16Array, rate: number) { if (this.childHere && this.opened && !this.sealed) this.turns.child(samples, rate); }
+  childAudio(samples: Int16Array, rate: number) { if (this.childHere && this.opened && !this.deaf) this.turns.child(samples, rate); }
   mayaAudio(samples: Int16Array) { if (!this.hushed) this.turns.maya(samples); }
   get silent() { return this.hushed || !this.opened || !this.childHere; }
 
@@ -316,6 +343,7 @@ export class LiveCallRun {
     const here = this.talking;
     this.turns.transcript();
     if (!this.childOpen) this.turns.finish();
+    this.answered = false;
     this.heardAt = this.timers.now();
     this.quietFrom = this.timers.now();
     this.checkedIn = false;
@@ -339,16 +367,9 @@ export class LiveCallRun {
     this.alarmed = on;
     this.quiet();
     if (cleared && this.talking) {
-      const fix = this.owedFix ?? "";
-      this.owedFix = null;
-      this.options.mouth.reply(`${fix} Answer the last thing the child said, kindly and briefly.`.trim());
+      this.options.mouth.reply(`${this.math.owed()} Answer the last thing the child said, kindly and briefly.`.trim());
     }
     this.open();
-  }
-
-  private track(work: Promise<void>) {
-    this.pending.add(work);
-    void work.catch(() => {}).finally(() => this.pending.delete(work));
   }
 
   private async judged(line: ChildLine, result: LiveReading | null) {
@@ -357,7 +378,10 @@ export class LiveCallRun {
       monitorProduct("maya.recovery_failed", { callId: this.call.id, mode: "voice", step: "safety" });
     }
     const severity = result ? result.safety : line.worry ? "concern" : null;
-    if (severity) return this.guard(severity);
+    if (severity) {
+      this.worries.push(line.text);
+      return this.guard(severity);
+    }
     if (!result) return this.guarding ? undefined : void this.finish({ detail: "the safety check did not answer" });
     if (result.unsafe) this.live.unsafe();
     this.save();
@@ -374,6 +398,7 @@ export class LiveCallRun {
     }
     this.guarding = true;
     this.quiet();
+    this.keepPaid();
     const out = this.live.guard(severity);
     this.save();
     this.guarded = this.childHere && !this.gone ? this.fixed(out.say.join(" "), GUIDANCE_MS) : Promise.resolve();
@@ -406,26 +431,10 @@ export class LiveCallRun {
     const { board, review } = this.live.say(text);
     this.show(board);
     if (GOODBYE.test(text)) this.byeAt = this.timers.now();
-    const { checker } = this.options;
-    if (!review || !checker) return;
-    const job = { text };
-    this.math.add(job);
-    this.track((async () => {
-      const check = () => runMathReview(checker, review, MATH_LIMIT_MS, undefined, MATH_LIMIT_MS, this.checks.signal);
-      const first = await check();
-      const second = first.verdict === "false" && this.math.has(job) ? await check() : null;
-      if (!this.math.delete(job)) return;
-      const result = !second || second.verdict === "false" ? first : { verdict: "unsure" as const, reason: `a second check did not agree: ${first.reason}` };
-      const fix = this.live.reviewed(text, result);
-      this.options.onEvent?.("math", { verdict: result.verdict });
-      if (!fix) return;
-      monitorProduct("maya.wrong_math", { callId: this.call.id, mode: "voice" });
-      if (!this.talking || this.live.ended) return;
-      if (this.words.worrying) { this.owedFix = fix; return; }
-      this.correcting = this.timers.now();
-      this.options.mouth.reply(fix);
-    })());
+    this.math.check(text, review);
   }
+
+  private get busy() { return this.turns.mayaSpeaking || this.turns.childSpeaking || this.turns.replying; }
 
   private follow() {
     if (this.followed || !this.talking || this.going || this.childOpen || this.turns.childSpeaking || !this.lastSaid || !stalls(this.lastSaid)) return;
@@ -450,12 +459,9 @@ export class LiveCallRun {
       this.log("closing");
       this.options.mouth.think("The call ends in about a minute. Finish this thought, start nothing new, and say a kind goodbye.");
     }
-    const busy = this.turns.mayaSpeaking || this.turns.childSpeaking || this.turns.replying;
-    if (this.correcting !== null) {
-      if (!busy && now - this.correcting < CORRECTION_MS) return;
-      this.correcting = null;
-    }
-    const checking = (from: number) => (this.math.size > 0 || this.words.unjudged) && now - from < CHECK_WAIT_MS;
+    const { busy } = this;
+    if (this.math.holding()) return;
+    const checking = (from: number) => (this.math.open || this.words.unjudged) && now - from < CHECK_WAIT_MS;
     if (this.going) {
       const { going } = this;
       if (this.byeAt !== null && !busy && now - this.turns.lastSound >= GOODBYE_QUIET_MS && !checking(Math.max(this.turns.lastSound, this.byeAt))) return this.goodbye(going.cause);
@@ -499,13 +505,33 @@ export class LiveCallRun {
   hangUp() { this.gone = true; return this.finish({ reason: "child_stopped" }); }
   workerShutdown() { this.gone = true; return this.finish({ detail: "the voice worker stopped" }); }
 
-  private sleep(ms: number) { return new Promise<void>((resolve) => { this.timers.set(ms, resolve); }); }
-
   private soonWords() { return Math.max(this.turns.lastSpeech + LAST_WORDS_MS, this.words.lastAt + AFTER_WORDS_MS); }
   private lateWords() { return Math.max(this.turns.lastSpeech + UNHEARD_MS, this.words.lastAt + AFTER_WORDS_MS); }
 
-  private async mathDone(until: number) {
-    for (let wait = until - this.timers.now(); this.math.size && wait > 0; wait = until - this.timers.now()) await Promise.race([...this.pending, this.sleep(Math.min(wait, 500))]);
+  private async lastWords() {
+    const from = this.timers.now();
+    const until = from + FINISH_LIMIT_MS;
+    const least = this.gone || !this.childHere ? from + UNHEARD_MS : from;
+    const due = () => Math.max(least, this.lateWords());
+    const settled = () => !this.words.open && !this.words.unjudged && this.timers.now() >= due();
+    do {
+      await this.words.drain(due, until);
+      this.release();
+      this.live.replied();
+      await this.math.done(from + MATH_SETTLE_MS);
+      if (this.guarded) await this.guarded;
+    } while (!settled() && this.timers.now() < until);
+    this.deaf = true;
+    if (!settled()) await this.words.drain(due);
+    if (this.guarded) await this.guarded;
+  }
+
+  private async handOver() {
+    if (!this.call.lost) return;
+    const left = [...new Set([...this.worries, ...this.words.unchecked])].map((text) => this.live.hide(text).slice(0, 500));
+    if (!needsReading(left)) return;
+    await this.call.raise?.("concern");
+    await this.call.keepWords?.(left);
   }
 
   finish(how: FinishOptions, more: FinishMore = {}): Promise<void> {
@@ -513,19 +539,9 @@ export class LiveCallRun {
       for (const name of [...this.clocks.keys()]) this.stop(name);
       this.quiet();
       this.turns.finish();
-      const from = this.timers.now();
-      await this.words.drain(() => this.lateWords());
-      this.release();
-      this.live.replied();
-      await this.mathDone(from + MATH_SETTLE_MS);
-      if (this.guarded) await this.guarded;
-      while ((this.words.open || this.words.unjudged) && this.timers.now() - from < FINISH_LIMIT_MS) {
-        await this.words.drain(() => this.words.lastAt + AFTER_WORDS_MS);
-        if (this.guarded) await this.guarded;
-      }
-      this.checks.abort();
-      for (const { text } of this.math) this.live.reviewed(text, { verdict: "unsure", reason: "the call ended before the check answered" });
-      this.math.clear();
+      this.keepPaid();
+      await this.lastWords();
+      this.math.stop();
       if (more.cause && !this.live.ended) this.live.close(more.cause);
       this.sealed = true;
       this.words.seal();
@@ -543,6 +559,8 @@ export class LiveCallRun {
         else await this.call.end(how);
         failed ||= this.call.lost;
       } catch { failed = true; }
+      this.stopPaying();
+      await this.handOver();
       if (!this.call.replaced) this.options.notify({ revision: this.call.revision, segment: this.segment, ended: !failed, ...(failed ? { error: "technical_issue" as const } : {}) });
       await closing;
       await this.options.closed?.();
@@ -560,6 +578,7 @@ export class LiveCallRun {
     if (this.childHere) return;
     for (const name of [...this.clocks.keys()]) this.stop(name);
     this.finishing = Promise.resolve();
+    this.stopPaying();
     await this.options.mouth.close().catch(() => {});
     await this.call.release?.();
   }

@@ -1,5 +1,5 @@
 import { inkLog, type InkEvent } from "@/lib/board-history";
-import { FLAG_LEVELS, INK_AFTER_END_MS, INK_SAVE_GAP_MS, type CallChange, type CallConnection, type CallRecord, type CallStore, type ConnectionLog } from "@/lib/maya-call";
+import { FLAG_LEVELS, INK_AFTER_END_MS, INK_SAVE_GAP_MS, MAX_LATE_WORDS, type CallChange, type CallConnection, type CallRecord, type CallStore, type ConnectionLog } from "@/lib/maya-call";
 import type { SweepCallSource, SweepCursor, SweepKind, SweepPlace } from "@/lib/maya-call-sweep";
 
 interface MemoryCallStore extends CallStore, SweepCallSource {
@@ -50,6 +50,12 @@ export function memoryCallStore(options: { testFamilies: readonly string[]; cloc
       rows.set(id, { ...r, flag: copy(flag) });
       wrote(id);
       return true;
+    },
+    async keepWords(id, words) {
+      const r = rows.get(id);
+      if (!r) return;
+      rows.set(id, { ...r, lateWords: [...new Set([...(r.lateWords ?? []), ...words])].slice(-MAX_LATE_WORDS) });
+      wrote(id);
     },
     async checkpoint(id, revision, live) {
       const r = rows.get(id);

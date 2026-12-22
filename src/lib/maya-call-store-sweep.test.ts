@@ -64,3 +64,23 @@ it("raises a flag only over a lower one, and leaves the call's revision alone", 
   expect(bodies.at(-1)).toMatchObject({ flag: "safety_immediate", flagged_at: at });
   expect(bodies.some((b) => "revision" in (b as object))).toBe(false);
 });
+
+it("keeps an old worker's words beside the call, without touching its revision or another writer's words", async () => {
+  const seen = "2026-12-22T05:21:55.106413+00:00";
+  const asked: { url: URL; body: Record<string, unknown> }[] = [];
+  let moved = true;
+  const db = createClient<Database>("https://fixture.invalid", "key", { auth: { persistSession: false }, global: { fetch: async (input, init) => {
+    const url = new URL(String(input));
+    if (!init?.body) return Response.json([{ late_words: ["one", "two"], updated_at: seen }]);
+    asked.push({ url, body: JSON.parse(String(init.body)) });
+    if (moved) { moved = false; return Response.json([]); }
+    return Response.json([{ id: "x" }]);
+  } } });
+  await mayaCallStore(db).keepWords("00000000-0000-4000-8000-0000000000aa", ["two", "three"]);
+  expect(asked).toHaveLength(2);
+  for (const { url, body } of asked) {
+    expect(url.searchParams.get("updated_at")).toBe(`eq.${seen}`);
+    expect(body).toMatchObject({ late_words: ["one", "two", "three"] });
+    expect(body).not.toHaveProperty("revision");
+  }
+});

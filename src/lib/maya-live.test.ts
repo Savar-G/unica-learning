@@ -203,6 +203,23 @@ describe("the live lesson", () => {
     expect((await live.finish()).outcome?.assistance).not.toBe("independent");
   });
 
+  it.each([
+    ["What do you get when you add 27 and 39?", true],
+    ["If you put 27 and 39 together, how much do you get?", true],
+    ["Can you find the total of 27 and 39?", true],
+    ["What do you get when you add 7 and 9?", false],
+    ["What do you get when you add 27 and 39 by making tens?", false],
+    ["What if you round 27 and 39?", false],
+  ])("counts %s as asking the question again: %s", async (line, alone) => {
+    const { live } = await lesson("add-27-39");
+    live.say("Hi, I'm Maya.");
+    live.hear("Hi");
+    live.say(line);
+    live.hear("66");
+    live.close("maya_closed");
+    expect((await live.finish()).outcome?.assistance === "independent").toBe(alone);
+  });
+
   it("does not count patience as help", async () => {
     const { live } = await lesson("add-27-39");
     live.say("Hi, what is your first idea for 27 plus 39?");

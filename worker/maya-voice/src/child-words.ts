@@ -7,7 +7,7 @@ import { askReader, wordsAfter } from "./live-listen";
 export const REST_MS = 1_500;
 export const ALARM_MS = 4_000;
 export const DRAIN_WAIT_MS = 8_000;
-export const DRAIN_LIMIT_MS = 20_000;
+const READ_WAIT_MS = 12_000;
 const EARLIER_LINES = 3;
 const STEP_MS = 100;
 
@@ -24,6 +24,7 @@ export interface ChildWordsHost {
   readonly reader: LiveReader | null;
   talking(): boolean;
   before(): string | null;
+  answered(): boolean;
   hide(text: string): string;
   line(line: ChildLine): void;
   judged(line: ChildLine, reading: LiveReading | null): Promise<void> | void;
@@ -94,11 +95,10 @@ export class ChildWords {
     for (const { line, earlier } of owed) this.check(line, null, earlier);
   }
 
-  async drain(due: () => number) {
+  async drain(due: () => number, until = this.host.timers.now() + DRAIN_WAIT_MS) {
     const { timers } = this.host;
-    const from = timers.now();
-    const wait = () => Math.min(due(), from + DRAIN_WAIT_MS) - timers.now();
-    while (timers.now() - from < DRAIN_LIMIT_MS) {
+    const wait = () => Math.min(due(), until) - timers.now();
+    while (timers.now() < until + READ_WAIT_MS) {
       for (let ms = wait(); ms > 0; ms = wait()) await this.sleep(Math.min(ms, STEP_MS));
       this.flush();
       if (this.work.size) { await Promise.race([...this.work, this.sleep(STEP_MS)]); continue; }
@@ -118,6 +118,7 @@ export class ChildWords {
   private sounds(text: string) { return newlyUnsafe(this.past.slice(-EARLIER_LINES), text); }
 
   private add(words: string, worry: boolean) {
+    if (this.rest.text && !words.startsWith("-") && this.host.answered()) this.commit();
     const text = joinedLine(this.rest.text, words)?.trim() ?? `${this.rest.text} ${words}`.trim();
     this.rest = { text, worry: this.rest.worry || worry || this.sounds(text) };
   }

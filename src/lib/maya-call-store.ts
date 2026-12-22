@@ -2,7 +2,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Json } from "@/lib/database";
 import { readInkEvent, type InkEvent } from "@/lib/board-history";
-import { FLAG_LEVELS, INK_AFTER_END_MS, INK_SAVE_GAP_MS, type CallChange, type CallRecord, type CallStore, type ConnectionLog } from "@/lib/maya-call";
+import { FLAG_LEVELS, INK_AFTER_END_MS, INK_SAVE_GAP_MS, MAX_LATE_WORDS, type CallChange, type CallRecord, type CallStore, type ConnectionLog } from "@/lib/maya-call";
 import type { SweepCallSource, SweepCursor } from "@/lib/maya-call-sweep";
 import type { QuestionRef } from "@/lib/question-package";
 
@@ -10,6 +10,7 @@ type Row = Database["public"]["Tables"]["maya_calls"]["Row"];
 type Insert = Database["public"]["Tables"]["maya_calls"]["Insert"];
 type Update = Database["public"]["Tables"]["maya_calls"]["Update"];
 
+const KEEP_TRIES = 5;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function questionColumns(q: QuestionRef): Pick<Insert, "question_source" | "assessment_id" | "assessment_question_id" | "workbook_id" | "workbook_page" | "workbook_question"> {
@@ -99,6 +100,7 @@ export function fromCallRow(r: Row): CallRecord {
     voice: r.voice,
     connectedSeconds: r.connected_seconds,
     flag: r.flag && r.flagged_at ? { level: r.flag, at: r.flagged_at } : null,
+    ...(r.late_words?.length ? { lateWords: r.late_words } : {}),
   };
 }
 
@@ -156,6 +158,18 @@ export function mayaCallStore(admin: SupabaseClient<Database>): CallStore {
         .select("id");
       if (error) throw new Error(`maya call flag: ${error.message}`);
       return (data ?? []).length === 1;
+    },
+    async keepWords(id, words) {
+      for (let tries = 0; tries < KEEP_TRIES; tries++) {
+        const { data: row, error: unread } = await admin.from("maya_calls").select("late_words, updated_at").eq("id", id).maybeSingle();
+        if (unread) throw new Error(`maya call words: ${unread.message}`);
+        if (!row) return;
+        const late_words = [...new Set([...(row.late_words ?? []), ...words])].slice(-MAX_LATE_WORDS);
+        const { data, error } = await admin.from("maya_calls").update({ late_words, updated_at: new Date().toISOString() }).eq("id", id).eq("updated_at", row.updated_at).select("id");
+        if (error) throw new Error(`maya call words: ${error.message}`);
+        if (data?.length === 1) return;
+      }
+      throw new Error("maya call words: the call kept changing");
     },
     async pendingNotes(childId, limit) {
       if (!UUID.test(childId)) return [];

@@ -4457,7 +4457,7 @@ const COURTESY = /^(?:(?:hi|hello|hey)(?: there| again)?|take your time|no rush|
 
 const FILLER = /^(?:(?:so|well|okay|ok|alright|all right|hmm|and|now|sure|great|cool|nice|hi|hello|hey|yes|yeah|thanks)(?: there| again)?[,!.]* )+/i;
 const NOT_TOLD = /^(?:i|i'm|i'll|we|we're|we've|we'll|it|it's|that|that's|this|there|there's|here|here's|our|the|your|my|you've|you're|you (?:got|can do)|nice|good|great|glad|happy|welcome|ready|whenever|today|tell me|let me know|show me|say|talk me|walk me|no|yes|yeah|okay|ok|thanks|thank you|bye|see you|maya|how|what|why|where|which)\b/i;
-const RESTATES = new Set("let's lets we we're we'll are is what what's going to today your our the this that here here's it question problem says say one so now first together with do doing work working on look looking at try solve figure out and plus add adding minus subtract times multiply divided divide by sum difference of have got you can hi hey hello maya ready for want".split(" "));
+const RESTATES = new Set("let's lets we we're we'll are is what what's going to today your our the this that here here's it question problem says say one so now first together with do doing work working on look looking at try solve figure out and plus add adding minus subtract times multiply divided divide by sum difference of have got you can hi hey hello maya ready for want if when get gets getting could would will how much many altogether total all makes make equal equals value number numbers two those they these need find tell me know think answer put it's page".split(" "));
 
 const spokenNumbers = (text: string): number[] => readNumbers(text, { operands: true }).values.flatMap((v) => (v.type === "number" ? [v.value] : []));
 

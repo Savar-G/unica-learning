@@ -110,6 +110,7 @@ export interface CallRecord {
   voice: string | null;
   connectedSeconds: number | null;
   flag: CallFlag | null;
+  lateWords?: string[];
 }
 
 export type CallChange = Partial<Pick<CallRecord, "status" | "startedAt" | "endedAt" | "outcome" | "counts" | "live" | "trace" | "boardHistory" | "learningEventId" | "profileRebuiltAt" | "speechToText" | "voice" | "connectedSeconds" | "flag" | "notePending">>;
@@ -141,6 +142,7 @@ export interface CallStore {
   get(id: string): Promise<CallRecord | null>;
   update(id: string, revision: number, change: CallChange): Promise<boolean>;
   raise(id: string, flag: CallFlag): Promise<boolean>;
+  keepWords(id: string, words: readonly string[]): Promise<void>;
   checkpoint?(id: string, revision: number, live: NonNullable<CallRecord["live"]>): Promise<boolean>;
   pendingNotes(childId: string, limit: number): Promise<CallRecord[]>;
   clearNote(id: string): Promise<boolean>;
@@ -184,6 +186,7 @@ export type CallInput = { type: "child"; text: string; fates?: BoardFateReport[]
 
 const RAISE_TRIES = 5;
 export const METER_STOP_MS = 5_000;
+export const MAX_LATE_WORDS = 20;
 export const MAX_CHILD_TEXT = 500;
 export const MAX_INK_EVENTS = 200;
 export const MAX_INK_TEXT = 1_000_000;
@@ -318,7 +321,9 @@ export interface VoiceCall {
   limit(): Promise<void>;
   connection(kind: ConnectionKind): Promise<void>;
   meter(): Promise<VoiceTurn | null>;
+  cover?(): Promise<void>;
   raise?(severity: Severity): Promise<void>;
+  keepWords?(words: readonly string[]): Promise<void>;
   release?(): Promise<void>;
   spoken(text: string): Promise<void>;
   end(how: FinishOptions): Promise<void>;
@@ -435,7 +440,7 @@ export function callView(record: CallRecord, trace: MayaTrace, alerts: AlertStat
     technicalNotes: trace.turns.flatMap((t) => t.kind === "technical" ? [t.detail] : []),
     outcome: record.outcome ?? trace.outcome,
     counts: record.counts,
-    live: liveView(trace),
+    live: liveView(trace, record.lateWords),
     learningEventId: record.learningEventId,
     profileRebuiltAt: record.profileRebuiltAt,
     notePending: record.notePending !== null,
@@ -1262,6 +1267,13 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
             await alert(record);
           });
           await queue;
+        },
+        cover: () => meter?.cover().catch(() => {}) ?? Promise.resolve(),
+        async keepWords(words) {
+          for (let tries = 1; words.length > 0 && tries <= RAISE_TRIES; tries++) {
+            try { return await store.keepWords(record.id, words); }
+            catch { if (tries === RAISE_TRIES) monitorProduct("maya.recovery_failed", { callId: record.id, step: "safety" }); }
+          }
         },
         release: stopMeter,
         spoken: (text) => meter?.spoken(text) ?? Promise.resolve(),
