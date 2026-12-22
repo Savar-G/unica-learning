@@ -585,12 +585,17 @@ interface Size {
 const carries = (s: WorkedStep) => ((s.kind === "add-column" || s.kind === "multiply-digit") && s.carryOut > 0)
   || (s.kind === "subtract-column" && s.regrouped) || (s.kind === "clock-change" && s.from.hours !== s.to.hours);
 const WHOLE_KINDS: readonly string[] = ["add", "subtract", "multiply", "divide"];
+function fractionNumbers(operands: readonly unknown[]): number[] | null {
+  const parts = operands.map((o) => (o && typeof o === "object" && (o as { type?: unknown }).type === "fraction" ? o as { numerator: number; denominator: number } : null));
+  return parts.every((f) => f !== null) ? parts.flatMap((f) => [f!.numerator, f!.denominator]).sort((a, b) => a - b) : null;
+}
 function size(operation: Operation, limits?: OperationLimits): Size {
   const steps = workedSteps(operation);
   const numbers = operation.kind === "missing-addend" ? [operation.operands[1] - operation.operands[0], operation.operands[1]].sort((x, y) => x - y)
     : WHOLE_KINDS.includes(operation.kind) ? [...(operation.operands as number[])].sort((x, y) => x - y)
       : limits?.placeValue === true && operation.kind === "place-value" && operation.ask === "build" ? [operation.operands[0]]
-        : limits?.comparison === true && operation.kind === "comparison" && operation.context === "rectangle-areas" ? operation.operands.flat().sort((a, b) => a - b) : null;
+        : limits?.comparison === true && operation.kind === "comparison" && operation.context === "rectangle-areas" ? operation.operands.flat().sort((a, b) => a - b)
+          : operation.kind === "fraction-add" || operation.kind === "fraction-subtract" ? fractionNumbers(operation.operands) : null;
   const expression = operation.kind === "evaluate" || operation.kind === "solve" ? operation.operands[0] : null;
   const literals = expression ? operationText(operation).match(/\d+(?:\.\d+)?/g)?.map(Number).sort((a, b) => a - b) ?? null : null;
   return { digits: (operationText(operation).match(/\d/g) ?? []).length, steps: steps.length, carries: steps.filter(carries).length,
