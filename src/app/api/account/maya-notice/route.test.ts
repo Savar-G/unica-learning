@@ -18,9 +18,9 @@ vi.mock("@/lib/maya-notice-server", () => ({ serverMayaNotice: () => state.notic
 const { POST } = await import("@/app/api/account/maya-notice/route");
 const { lockCookie } = await import("@/lib/desk");
 
-const post = (fields: Record<string, string>, origin = "http://localhost") => {
+const post = (fields: Record<string, string | null>, origin = "http://localhost") => {
   const body = new FormData();
-  for (const [k, v] of Object.entries(fields)) body.set(k, v);
+  for (const [k, v] of Object.entries({ parent: PARENT, ...fields })) if (v !== null) body.set(k, v);
   return POST(new Request("http://localhost/api/account/maya-notice", { method: "POST", headers: { origin }, body }));
 };
 
@@ -34,8 +34,15 @@ describe("POST /api/account/maya-notice", () => {
     state.notice = mayaNotice(store);
   });
 
-  it("saves the signed-in parent as who agreed, and ignores any id in the form", async () => {
-    const res = await post({ version: MAYA_NOTICE_VERSION, parent: FORGED, accepted_by: FORGED });
+  it.each([["another parent's page", FORGED], ["a page from before the form named its parent", null], ["an empty name", ""]])("saves nothing from %s, and says so", async (_, parent) => {
+    const res = await post({ version: MAYA_NOTICE_VERSION, parent });
+    expect(res.status).toBe(303);
+    expect(res.headers.get("location")).toContain("/account/maya-notice?error=1");
+    expect(store.rows()).toEqual([]);
+  });
+
+  it("saves the signed-in parent as who agreed, and ignores any other id in the form", async () => {
+    const res = await post({ version: MAYA_NOTICE_VERSION, accepted_by: FORGED });
     expect(res.status).toBe(303);
     expect(res.headers.get("location")).toContain("/account/maya-notice?saved=1");
     expect(store.rows()).toMatchObject([{ parentId: PARENT, acceptedBy: PARENT, version: MAYA_NOTICE_VERSION }]);

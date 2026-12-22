@@ -279,6 +279,23 @@ async function siblingTable(db, migration) {
   assert.equal(wrong.length, 0, `${wrong.length}: ${wrong.slice(0, 5).join("; ")}`);
 }
 
+async function noDirectChoice(db, scalar, f) {
+  for (const role of ["anon", "authenticated", "service_role"]) for (const right of ["insert", "update", "delete", "truncate"]) {
+    assert.equal(await scalar(`has_table_privilege('${role}','maya_notice_acceptances','${right}')`), false, `${role} has no ${right}`);
+  }
+  assert.equal(await scalar("(select column_default from information_schema.columns where table_schema='public' and table_name='maya_notice_acceptances' and column_name='accepted_at')"), null);
+  assert.equal(await scalar("accept_maya_notice($1,$2,$1,'agreed',clock_timestamp())", [f.p, NOW]), "saved");
+  await scalar("withdraw_maya_notice($1)", [f.p]);
+  await db.query("set role service_role");
+  try {
+    await assert.rejects(db.query("insert into maya_notice_acceptances(parent_id,notice_version,accepted_by) values($1,$2,$1) on conflict do nothing", [f.p, NOW]), { code: "42501" }, "the old app cannot save a press that waited behind a request to turn Maya off");
+    await assert.rejects(db.query("update maya_notice_acceptances set accepted_at=now() where parent_id=$1", [f.p]), { code: "42501" });
+  } finally { await db.query("reset role"); }
+  assert.equal(await scalar("(select count(*)::int from maya_notice_acceptances where parent_id=$1)", [f.p]), 0);
+  assert.equal(await scalar("maya_notice_turned_off($1)", [f.p]), true);
+  await db.query("delete from parents where id=$1", [f.p]);
+}
+
 async function check(db, peer, migration, order) {
   await install(db, migration);
   const scalar = async (sql, args = [], on = db) => (await on.query("select " + sql + " as value", args)).rows[0]?.value;
@@ -290,7 +307,7 @@ async function check(db, peer, migration, order) {
       values($1,$2,$3,now() + interval '9 days',case $3 when 'ending' then now() + interval '9 days' when 'ended' then now() - interval '1 day' end,now())`, [c, p, plan]);
     return { p, c };
   };
-  const agree = (p, version) => db.query("insert into maya_notice_acceptances(parent_id,notice_version,accepted_by) values($1,$2,$1)", [p, version]);
+  const agree = (p, version) => db.query("insert into maya_notice_acceptances(parent_id,notice_version,accepted_by,accepted_at) values($1,$2,$1,now())", [p, version]);
   const memory = (f, version) => scalar("read_maya_memory($1,$2,$3,'v1')", [f.p, f.c, version]);
   const choose = (f, version, revision, action) => scalar("save_maya_memory($1,$2,$3,'v1',$4,$5,'brief')", [f.p, f.c, version, revision, action]);
   const settings = async (f) => (await db.query("select * from maya_memory.settings where child_id=$1", [f.c])).rows[0];
@@ -325,11 +342,12 @@ async function check(db, peer, migration, order) {
     assert.equal(await scalar(`has_table_privilege('authenticated','${table}','select')`), false);
     assert.equal(await scalar(`has_table_privilege('service_role','${table}','insert')`), false);
   }
-  assert.equal(await scalar("has_table_privilege('service_role','maya_notice_acceptances','update')"), false);
+  await noDirectChoice(db, scalar, await family(null));
+  assert.equal(await scalar("has_table_privilege('service_role','maya_notice_restarts','select')"), false);
 
   const parent = await family(null);
   for (const [by, basis] of [[parent.p, "carried_over"], [null, "carried_over"], [null, "agreed"], [null, "plan_start"], [parent.p, "guess"]]) {
-    await assert.rejects(db.query("insert into maya_notice_acceptances(parent_id,notice_version,accepted_by,basis) values($1,'x',$2,$3)", [parent.p, by, basis]), { code: "23514" });
+    await assert.rejects(db.query("insert into maya_notice_acceptances(parent_id,notice_version,accepted_by,accepted_at,basis) values($1,'x',$2,now(),$3)", [parent.p, by, basis]), { code: "23514" });
   }
   assert.equal(await scalar("(select pronargdefaults::int from pg_proc where proname='accept_maya_notice')"), 0, "nobody can leave out the time of the press");
   const accept = (p, version, basis, at, on = db) => scalar("accept_maya_notice($1,$2,$1,$3,$4)", [p, version, basis, at], on);

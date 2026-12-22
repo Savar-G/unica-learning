@@ -118,6 +118,7 @@ export default async function MayaNotice({ searchParams }: PageProps<"/account/m
           <form method="post" action="/api/account/maya-notice">
             {fields}
             <input type="hidden" name="version" value={MAYA_NOTICE_VERSION} />
+            <input type="hidden" name="parent" value={parent} />
             <button type="submit" className="btn">I agree</button>
           </form>
           {"child" in going ? (

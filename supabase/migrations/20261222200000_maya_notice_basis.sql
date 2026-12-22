@@ -26,8 +26,13 @@ alter table public.maya_notice_acceptances
   add column basis text not null default 'agreed' check (basis in ('agreed', 'plan_start', 'carried_over')),
   add column carried_at timestamptz,
   alter column accepted_by drop not null,
+  alter column accepted_at drop default,
   add constraint maya_notice_acceptances_accepted_by check ((basis = 'carried_over') = (accepted_by is null)),
   add constraint maya_notice_acceptances_carried check (basis <> 'carried_over' or carried_at is not null);
+
+-- accept_maya_notice with the time of the press is the only way to record a parent's choice. The app that is live before this
+-- change writes the table itself, without that time: its I agree button saves nothing until the new code is live.
+revoke insert, update on table public.maya_notice_acceptances from public, anon, authenticated, service_role;
 
 -- A child whose memory is off only because no parent agreed to it yet. A parent's own choice always ends the wait.
 alter table maya_memory.settings add column waiting boolean not null default false,
@@ -145,7 +150,6 @@ create index maya_notice_restarts_card_idx on public.maya_notice_restarts (card_
 create index maya_notice_restarts_parent_idx on public.maya_notice_restarts (parent_id);
 alter table public.maya_notice_restarts enable row level security;
 revoke all on table public.maya_notice_restarts from public, anon, authenticated, service_role;
-grant select on table public.maya_notice_restarts to service_role;
 create trigger fence_family_write before insert or update on public.maya_notice_restarts
   for each row execute function public.fence_family_write();
 
@@ -390,8 +394,8 @@ begin
     perform pg_advisory_xact_lock(hashtextextended('maya_notice:' || family::text, 0));
     perform 1 from public.children where parent_id = family order by id for key share;
     perform 1 from public.child_plan_states where parent_id = family order by child_id for share;
-    insert into public.maya_notice_acceptances (parent_id, notice_version, accepted_by, basis, carried_at)
-      select family, version, null, 'carried_over', clock_timestamp()
+    insert into public.maya_notice_acceptances (parent_id, notice_version, accepted_by, accepted_at, basis, carried_at)
+      select family, version, null, now(), 'carried_over', clock_timestamp()
       where cardinality(public.maya_notice_plan_kinds(family)) > 0
         and not public.maya_notice_turned_off(family)
     on conflict (parent_id, notice_version) do nothing;

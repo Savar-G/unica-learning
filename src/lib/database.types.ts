@@ -4321,7 +4321,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
-          accepted_at?: string
+          accepted_at: string
           accepted_by?: string | null
           basis?: string
           carried_at?: string | null

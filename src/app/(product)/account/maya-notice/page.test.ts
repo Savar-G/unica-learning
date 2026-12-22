@@ -40,6 +40,7 @@ describe("the Maya notice page", () => {
   it("offers I agree and the way to open the desk without Maya, keeping where the parent was going", async () => {
     const html = await render({ child: CHILD, w: BOOK, p: "3", from: "qr" });
     expect(html).toContain(">I agree</button>");
+    expect(html).toContain(`<input type="hidden" name="parent" value="${PARENT}"/>`);
     const form = decline(html)!;
     for (const value of [CHILD, BOOK, "3", "qr"]) expect(form).toContain(`value="${value}"`);
   });
