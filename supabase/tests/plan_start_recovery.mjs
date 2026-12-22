@@ -4,6 +4,7 @@ import { createRequire, Module } from "node:module";
 import { fileURLToPath } from "node:url";
 import { Client } from "pg";
 import { FREE_MONTHS, installFamilyPlans } from "./family_free_month.mjs";
+import { CHANGE as NOTICES, installMayaNotices } from "./maya_notice_basis.mjs";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const require = createRequire(import.meta.url);
@@ -27,6 +28,8 @@ export default async function checkPlanStartRecovery({ db: host, migration }) {
     }
     const stranded = await strandBefore(db);
     await db.query(migration(FREE_MONTHS));
+    await installMayaNotices(db, migration);
+    await db.query(migration(NOTICES));
     await check(db, await application(), stranded);
   } finally {
     await db.end().catch(() => {});
@@ -42,7 +45,8 @@ async function application() {
     export { supabaseCardRows } from "@/lib/card-reconcile-server";
     export { referralStarts, recoverReferrals } from "@/lib/referrals";
     export { referralStore } from "@/lib/referral-store";
-    export { stripeReferrals } from "@/lib/referral-stripe";`;
+    export { stripeReferrals } from "@/lib/referral-stripe";
+    export { MAYA_NOTICE_VERSION } from "@/lib/maya-notice";`;
   const built = await build({
     stdin: { contents: source, resolveDir: root, loader: "ts" }, tsconfig: root + "tsconfig.json",
     bundle: true, platform: "node", format: "cjs", packages: "external", write: false, logLevel: "error", alias: { "server-only": "data:text/javascript," },
@@ -74,6 +78,9 @@ async function refer(db, f) {
   await command(db, { action: "history", parent: f.parent, customers: f.cards.map((c) => "cus_" + c), paid: false });
   await command(db, { action: "apply", parent: f.parent, code: overview.code });
 }
+const NOTICE = "2026-12-20";
+const agree = (db, f, version = NOTICE) => db.query("select public.accept_maya_notice($1, $2, $1)", [f.parent, version]);
+const claimStart = (db, card, key, claim) => db.query("select public.claim_agreed_plan_start($1, 1, $2, 'pm', 'initial', 7999, '', $3, $4)", [card, key, claim, NOTICE]);
 const deletable = async (db, f) => (await db.query("select public.check_parent_family_deletion($1) answer", [f.parent])).rows[0].answer;
 
 async function strandBefore(db) {
@@ -226,9 +233,16 @@ async function check(db, app, stranded) {
 async function story(db, app, stripe, kind, referral, plan) {
   const data = supabase(db), rows = app.supabaseCardRows(data), services = referralServices(app, data, stripe);
   const f = await newFamily(db, kind === "sibling" ? 2 : 1), n = f.cards.length - 1, customer = "cus_" + f.cards[n];
+  await agree(db, f, app.MAYA_NOTICE_VERSION);
   const press = async (child = n, purpose = kind === "restart" ? "restart" : "initial") => {
+    const once = async () => {
+      const { rows: [next] } = await db.query("select coalesce(max(generation) filter (where state = 'open'), max(generation) + 1, 1) generation from plan_starts where card_setup_id = $1", [f.cards[child]]);
+      const { rows: [seen] } = await db.query("select public.preview_plan_restart($1, $2, $3, $4) id", [f.parent, f.cards[child], next.generation, app.MAYA_NOTICE_VERSION]);
+      return app.startPlan(stripe.client, { cardSetup: f.cards[child], customer: "cus_" + f.cards[child], price: 79.99, deliveryConfirmed: true, purpose, ...(purpose === "restart" && { preview: seen.id }) }, new Date(), rows, app.referralStarts(services));
+    };
     try {
-      return await app.startPlan(stripe.client, { cardSetup: f.cards[child], customer: "cus_" + f.cards[child], price: 79.99, deliveryConfirmed: true, purpose }, new Date(), rows, app.referralStarts(services));
+      const first = await once();
+      return first.error === "not_agreed" ? await once() : first;
     } catch (e) {
       return { ok: false, error: "refused", detail: e.message };
     }
@@ -274,7 +288,8 @@ async function released(db) {
     const f = await newFamily(db);
     await refer(db, f);
     const key = randomUUID(), claim = randomUUID();
-    await db.query("select public.claim_plan_start($1, 1, $2, 'pm', 'initial', 7999, '', $3)", [f.cards[0], key, claim]);
+    await agree(db, f);
+  await claimStart(db, f.cards[0], key, claim);
     await command(db, { action: "start", parent: f.parent, child: f.children[0], customer: "cus_" + f.cards[0], key, cents: 7999, coupon: "half", product: "unica_math" });
     await db.query("update referral_operations set invoice = $2 where start_key = $1", [key, invoice && `${invoice}_${end}`]);
     await db.query("update plan_starts set started_at = started_at - interval '25 hours' where start_key = $1", [key]);
@@ -289,7 +304,8 @@ async function lateReservation(db) {
   const f = await newFamily(db);
   await refer(db, f);
   const key = randomUUID(), claim = randomUUID();
-  await db.query("select public.claim_plan_start($1, 1, $2, 'pm', 'initial', 7999, '', $3)", [f.cards[0], key, claim]);
+  await agree(db, f);
+  await claimStart(db, f.cards[0], key, claim);
   await db.query("select public.refuse_plan_start($1, 1, $2)", [f.cards[0], claim]);
   await assert.rejects(command(db, { action: "start", parent: f.parent, child: f.children[0], customer: "cus_" + f.cards[0], key, cents: 7999, coupon: "half", product: "unica_math" }), /plan_start_not_open/);
   assert.equal(await deletable(db, f), "ready");

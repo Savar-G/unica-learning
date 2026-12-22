@@ -18,7 +18,7 @@ import { endCardOperation, holdPlanStart } from "@/lib/family-deletion-store";
 import { supabaseCardRows } from "@/lib/card-reconcile-server";
 import { reportCheckoutBilling } from "@/lib/report-checkout-store";
 import { previewRestartNotice, type RestartNotice } from "@/lib/plan-agreement-server";
-import { startPlan, stripe } from "@/lib/stripe";
+import { nothingSent, startPlan, stripe } from "@/lib/stripe";
 import { adminClient } from "@/lib/supabase-auth";
 
 const record = (value: unknown): Record<string, unknown> => {
@@ -133,7 +133,7 @@ export async function restartFamilyPlan(parent: string, card: string, token?: st
       console.error("[plan] restart notice failed", error instanceof Error ? error.message : "failed");
       return null;
     });
-    if (!notice) return { ok: false as const, error: "not_saved" };
+    if (!notice) return { ok: false as const, error: await nothingSent(rows, card, row) ? "not_saved" : "unconfirmed" };
     return { ok: true as const, state: "preview" as const, price, token: expected, notice };
   }
   if (token !== expected) return { ok: false as const, error: "stale" };

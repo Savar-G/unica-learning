@@ -635,6 +635,47 @@ describe("the agreement a start is made with", () => {
   });
 });
 
+describe("saying that nothing was charged", () => {
+  const down = new Error("fetch failed");
+  const lost = async () => {
+    const f = family({ stripe: stripeFake({ lose: (w) => w.kind === "create" }) });
+    expect(await f.start()).toEqual({ ok: false, error: "unconfirmed" });
+    later(PLAN_ANSWER_MS + 1);
+    return f;
+  };
+  let log: ReturnType<typeof vi.spyOn>;
+  beforeEach(() => { log = vi.spyOn(console, "error").mockImplementation(() => {}); });
+  afterEach(() => log.mockRestore());
+
+  it("never happens after a lost Stripe answer, also when the next claim fails, and the plan still settles", async () => {
+    const f = await lost();
+    f.b.fail.admit = down;
+    expect(await f.start()).toEqual({ ok: false, error: "unconfirmed" });
+    delete f.b.fail.admit;
+    f.stripe.land();
+    expect(await f.start()).toMatchObject({ ok: true, subscription: "sub_made_1" });
+  });
+
+  it("never happens when the parent has not agreed but an earlier start may be at Stripe", async () => {
+    const f = await lost();
+    f.b.fail.admit = new Error("plan_start_not_agreed");
+    expect(await f.start()).toEqual({ ok: false, error: "unconfirmed" });
+  });
+
+  it.each(["fetch failed", "plan_start_not_agreed", "plan_start_free_month"])("never happens when another press started a plan while this claim failed: %s", async (message) => {
+    const f = family();
+    const rows = { ...f.b.store, claimPlanStart: async () => { expect(await f.start()).toMatchObject({ ok: true }); throw new Error(message); } };
+    expect(await startPlan(f.stripe.client, { cardSetup: "card-1", customer: "cus_1", price: 79.99, deliveryConfirmed: true }, undefined, rows)).toEqual({ ok: false, error: "unconfirmed" });
+  });
+
+  it("never happens when the record cannot be read again", async () => {
+    const f = family();
+    let reads = 0;
+    const rows = { ...f.b.store, cardRow: async (id: string) => { if (reads++) throw down; return f.b.store.cardRow(id); }, claimPlanStart: async () => { throw down; } };
+    expect(await startPlan(f.stripe.client, { cardSetup: "card-1", customer: "cus_1", price: 79.99, deliveryConfirmed: true }, undefined, rows)).toEqual({ ok: false, error: "unconfirmed" });
+  });
+});
+
 describe("a creation that may land after 24 hours", () => {
   const stuck = async () => {
     const f = family({ stripe: stripeFake({ lose: (w) => w.kind === "create" }) });

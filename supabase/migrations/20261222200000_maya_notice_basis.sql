@@ -17,7 +17,8 @@ alter table public.maya_notice_acceptances
 alter table maya_memory.settings add column waiting boolean not null default false,
   add constraint settings_waiting_is_off check (not (waiting and enabled));
 
--- A lasting mark for a family that asked us to turn Maya off. It never blocks a later agreement by the parent.
+-- The last time a family asked us to turn Maya off. The time stays when the parent agrees again, so a start that was opened
+-- before it still cannot turn Maya on. The parent's latest own choice decides: own_maya_agreements and maya_notice_turned_off.
 create table public.maya_notice_withdrawals (
   parent_id uuid primary key references public.parents (id) on delete cascade,
   withdrawn_at timestamptz not null default now()
@@ -28,7 +29,24 @@ grant select on table public.maya_notice_withdrawals to service_role;
 create trigger fence_family_write before insert or update on public.maya_notice_withdrawals
   for each row execute function public.fence_family_write();
 
--- Before this change a withdrawal left a trace only on a child with memory settings.
+-- The parent's own agreements that no later withdrawal ended. Every rule that asks what a parent agreed to reads this.
+create function public.own_maya_agreements(p_parent uuid) returns setof text
+language sql stable security definer set search_path = '' as $$
+  select a.notice_version from public.maya_notice_acceptances a
+  where a.parent_id = p_parent and a.basis <> 'carried_over'
+    and not exists (select 1 from public.maya_notice_withdrawals w where w.parent_id = a.parent_id and w.withdrawn_at >= a.accepted_at);
+$$;
+revoke all on function public.own_maya_agreements(uuid) from public, anon, authenticated, service_role;
+
+create function public.maya_notice_turned_off(p_parent uuid) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from public.maya_notice_withdrawals where parent_id = p_parent)
+    and not exists (select 1 from public.own_maya_agreements(p_parent));
+$$;
+revoke all on function public.maya_notice_turned_off(uuid) from public, anon, authenticated, service_role;
+
+-- Before this change a withdrawal left a trace only on a child with memory settings. cleared_at is the time of it.
+-- Pages from before this change recorded no notice, so no start can rest on one that is older than these marks.
 insert into public.maya_notice_withdrawals (parent_id, withdrawn_at)
   select s.parent_id, max(coalesce(s.cleared_at, now())) from maya_memory.settings s
   join public.parents p on p.id = s.parent_id and p.deletion_requested_at is null
@@ -66,7 +84,7 @@ begin
     values (p_parent, p_version, p_by, least(coalesce(p_accepted_at, clock_timestamp()), clock_timestamp()), p_basis)
   on conflict (parent_id, notice_version) do update
     set accepted_by = excluded.accepted_by, accepted_at = excluded.accepted_at, basis = excluded.basis
-    where saved.basis = 'carried_over';
+    where not exists (select 1 from public.own_maya_agreements(p_parent) o(version) where o.version = saved.notice_version);
   if p_version >= '2026-12-20' then
     update maya_memory.settings set enabled = true, waiting = false, agreed_at = clock_timestamp(),
       revision = nextval('maya_memory.revisions') where parent_id = p_parent and waiting;
@@ -130,13 +148,14 @@ grant execute on function public.preview_plan_restart(uuid, uuid, integer, text)
 create function public.first_start_agreement(p_card uuid, p_version text) returns table (shown_at timestamptz, agreed_at timestamptz)
 language sql stable security definer set search_path = '' as $$
   select x.shown_at, x.agreed_at from (
-    select n.shown_at, c.card_saved_at as agreed_at, 0 as rank from public.card_setups c
+    select n.shown_at, greatest(c.card_saved_at, n.shown_at) as agreed_at, 0 as rank from public.card_setups c
       join public.plan_checkout_terms t on t.session_id = c.card_saved_session and t.card_setup_id = c.id
       join public.maya_notice_checkouts n on n.session_id = t.session_id and n.notice_version = p_version
       where c.id = p_card and c.card_saved_at is not null
     union all
     select a.accepted_at, a.accepted_at, 1 from public.card_setups c
-      join public.maya_notice_acceptances a on a.parent_id = c.parent_id and a.notice_version = p_version and a.basis <> 'carried_over'
+      join public.maya_notice_acceptances a on a.parent_id = c.parent_id and a.notice_version = p_version
+        and p_version in (select public.own_maya_agreements(c.parent_id))
       where c.id = p_card
   ) x order by x.rank limit 1;
 $$;
@@ -257,8 +276,9 @@ $$;
 revoke all on function public.maya_notice_plan_kinds(uuid) from public, anon, authenticated, service_role;
 
 -- Counts first. p_apply writes only when p_expect equals the number the counts gave and p_live, the version the live site
--- answers, is the version this step writes. p_off lists families that asked us to turn Maya off before the mark existed.
--- Applying marks them too, so a later run without the list still skips them. Each family is checked again under its locks.
+-- answers, is the version this step writes. A family whose latest own choice was to turn Maya off is skipped. p_off lists
+-- families that asked us that before the time was kept, and always skips them. Applying keeps the time for a listed family
+-- that has none, so a later run without the list skips it too. Each family is checked again under its locks.
 create function public.carry_over_maya_notice(p_off uuid[], p_live text default null, p_apply boolean default false, p_expect integer default null)
 returns jsonb language plpgsql security definer set search_path = '' as $$
 declare
@@ -277,11 +297,10 @@ begin
   ), families as (
     select p.id,
       exists (select 1 from public.maya_notice_acceptances a where a.parent_id = p.id and a.notice_version = version) as settled,
-      exists (select 1 from public.maya_notice_acceptances a where a.parent_id = p.id and a.notice_version < version and a.basis <> 'carried_over') as earlier,
-      exists (select 1 from public.maya_notice_acceptances a where a.parent_id = p.id and a.basis <> 'carried_over') as ever,
-      exists (select 1 from public.maya_notice_acceptances a where a.parent_id = p.id and a.basis <> 'carried_over'
-        and a.notice_version >= first_memory_notice) as memory,
-      p.id = any (p_off) or exists (select 1 from public.maya_notice_withdrawals w where w.parent_id = p.id) as turned_off,
+      exists (select 1 from public.own_maya_agreements(p.id) o(agreed) where o.agreed < version) as earlier,
+      exists (select 1 from public.own_maya_agreements(p.id)) as ever,
+      exists (select 1 from public.own_maya_agreements(p.id) o(agreed) where o.agreed >= first_memory_notice) as memory,
+      p.id = any (p_off) or public.maya_notice_turned_off(p.id) as turned_off,
       exists (select 1 from public.test_accounts t where t.parent_id = p.id)
         or exists (select 1 from public.admin_users u where u.user_id = p.id) as test,
       not p.kinds && array['free_month', 'paying', 'ending', 'payment_failed'] as paused,
@@ -315,7 +334,8 @@ begin
     raise exception 'Expected % families, found %', p_expect, cardinality(due) using errcode = '22023';
   end if;
   insert into public.maya_notice_withdrawals (parent_id)
-    select p.id from public.parents p where p.id = any (p_off) and p.deletion_requested_at is null order by p.id
+    select p.id from public.parents p where p.id = any (p_off) and p.deletion_requested_at is null
+      and version not in (select public.own_maya_agreements(p.id)) order by p.id
   on conflict (parent_id) do nothing;
   foreach family in array due loop
     perform 1 from public.parents where id = family and deletion_requested_at is null for share;
@@ -326,7 +346,7 @@ begin
     insert into public.maya_notice_acceptances (parent_id, notice_version, accepted_by, basis, carried_at)
       select family, version, null, 'carried_over', clock_timestamp()
       where cardinality(public.maya_notice_plan_kinds(family)) > 0
-        and not exists (select 1 from public.maya_notice_withdrawals w where w.parent_id = family)
+        and not public.maya_notice_turned_off(family)
     on conflict (parent_id, notice_version) do nothing;
     get diagnostics n = row_count;
     added := added + n;
@@ -338,8 +358,8 @@ grant execute on function public.carry_over_maya_notice(uuid[], text, boolean, i
 
 -- compat: the one rule for memory when the notice changes. A child whose memory follows an earlier notice that is still in force
 -- keeps its choice, history and preference, whatever brought the new notice: I agree, a plan start, a restart or carry-over.
--- A withdrawal empties settings.notice, so memory starts again after it, as before. A child without settings starts with memory
--- on only if a parent agreed to a notice that describes memory, and waits otherwise. The family lock makes a first read and an
+-- A withdrawal empties settings.notice, so memory starts again after it, as before. Then, and for a child without settings,
+-- memory is on only if an agreement of the parent that is in force describes memory, and waits otherwise. The family lock makes a first read and an
 -- agreement wait for each other. The signature, permissions and result stay the same, the lock order is parent, family lock,
 -- child, and the replaced parts do not overlap the change for the notice of 2026-12-22.
 do $migration$
@@ -353,13 +373,14 @@ declare
     $sql$perform pg_advisory_xact_lock(hashtextextended('maya_notice:' || p_parent::text, 0));
     perform 1 from public.children where id = p_child and parent_id = p_parent and grade >= 3 for no key update;$sql$,
     $sql$insert into maya_memory.settings as saved (child_id,parent_id,notice,version,enabled,agreed_at,preference)$sql$,
-    $sql$memory_on := exists (select 1 from public.maya_notice_acceptances a
-      where a.parent_id = p_parent and a.basis <> 'carried_over' and a.notice_version >= '2026-12-20');
+    $sql$memory_on := exists (select 1 from public.own_maya_agreements(p_parent) o(agreed) where o.agreed >= '2026-12-20');
     insert into maya_memory.settings as saved (child_id,parent_id,notice,version,enabled,waiting,agreed_at,preference)$sql$,
     $sql$values (p_child,p_parent,p_notice,p_version,true,accepted,'auto')$sql$,
     $sql$values (p_child,p_parent,p_notice,p_version,memory_on,not memory_on,accepted,'auto')$sql$,
     $sql$agreed_at = excluded.agreed_at, cleared_at = clock_timestamp(),$sql$,
-    $sql$agreed_at = case when saved.notice is null then excluded.agreed_at else saved.agreed_at end,
+    $sql$enabled = case when saved.notice is null then (saved.enabled or saved.waiting) and memory_on else saved.enabled end,
+      waiting = case when saved.notice is null then (saved.enabled or saved.waiting) and not memory_on else saved.waiting end,
+      agreed_at = case when saved.notice is null then excluded.agreed_at else saved.agreed_at end,
       cleared_at = case when saved.notice is null then clock_timestamp() else saved.cleared_at end,$sql$
   ];
 begin
