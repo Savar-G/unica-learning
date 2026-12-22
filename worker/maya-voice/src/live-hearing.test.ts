@@ -1,0 +1,203 @@
+import { once } from "node:events";
+import type { AddressInfo } from "node:net";
+import { initializeLogger, type tts } from "@livekit/agents";
+import { AudioFrame } from "@livekit/rtc-node";
+import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import { WebSocketServer, type WebSocket } from "ws";
+import { ChildTranscript, Microphone, SpokenTimes } from "./live-hearing";
+import { liveVoice, type LiveEars } from "./live-mouth";
+
+const RATE = 24_000;
+const LOUD = 4000;
+const frame = (level: number, ms = 20) => new AudioFrame(new Int16Array((RATE * ms) / 1000).fill(level), RATE, 1, (RATE * ms) / 1000);
+
+function microphone() {
+  let now = 0;
+  let open = false;
+  const due: { at: number; run: () => void }[] = [];
+  const sent: { level: number; at: number; wall: number }[] = [];
+  const mic = new Microphone<AudioFrame>({
+    open: () => open, send: (f) => void sent.push({ level: f.data[0], at: 0, wall: now }), sent: (at) => { sent.push({ level: -1, at, wall: now }); }, now: () => now,
+    set: (ms, run) => due.push({ at: now + ms, run }),
+  });
+  const pass = (ms: number) => {
+    for (const end = now + ms; now < end;) {
+      now += 10;
+      for (const x of due.splice(0)) if (x.at <= now) x.run(); else due.push(x);
+    }
+  };
+  return {
+    mic, pass, set open(on: boolean) { open = on; },
+    speak: (level: number, ms: number) => { for (let i = 0; i < ms / 20; i++) { mic.push(frame(level)); pass(20); } },
+    get frames() { return sent.filter((x) => x.level >= 0); },
+    get times() { return sent.filter((x) => x.level < 0).map((x) => x.at); },
+  };
+}
+
+describe("the child's sound while the line is not open", () => {
+  it("keeps everything said while the line opens, in order, with the long silence cut", () => {
+    const m = microphone();
+    m.speak(LOUD, 800);
+    m.speak(0, 2000);
+    m.speak(LOUD + 1, 400);
+    expect(m.frames).toEqual([]);
+    m.open = true;
+    m.pass(700);
+    const levels = m.frames.map((x) => x.level);
+    expect(levels.filter((x) => x === LOUD)).toHaveLength(40);
+    expect(levels.filter((x) => x === 0)).toHaveLength(15);
+    expect(levels.filter((x) => x === LOUD + 1)).toHaveLength(20);
+    expect(levels.toSorted((a, b) => levels.indexOf(a) - levels.indexOf(b))).toEqual(levels);
+  });
+
+  it("sends the waiting sound at three times normal speed, then goes back to live", () => {
+    const m = microphone();
+    m.speak(LOUD, 3000);
+    m.open = true;
+    m.pass(500);
+    expect(m.frames.length * 20).toBeGreaterThanOrEqual(1400);
+    expect(m.frames.length * 20).toBeLessThanOrEqual(1500);
+    m.pass(700);
+    const before = m.frames.length;
+    m.mic.push(frame(LOUD));
+    expect(m.frames).toHaveLength(before + 1);
+  });
+
+  it("sends again what was said just before the line broke and never became words", () => {
+    const m = microphone();
+    m.open = true;
+    m.speak(LOUD, 1000);
+    m.speak(LOUD + 1, 1000);
+    m.open = false;
+    m.speak(LOUD + 2, 400);
+    m.open = true;
+    const before = m.frames.length;
+    m.mic.reopened(1300);
+    m.pass(1000);
+    const again = m.frames.slice(before).map((x) => x.level);
+    expect(again.filter((x) => x === LOUD)).toHaveLength(0);
+    expect(again.filter((x) => x === LOUD + 1)).toHaveLength(49);
+    expect(again.filter((x) => x === LOUD + 2)).toHaveLength(20);
+  });
+
+  it("holds at most 20 seconds and lets go of silence first", () => {
+    const m = microphone();
+    m.speak(LOUD, 10_000);
+    m.speak(0, 300);
+    m.speak(LOUD, 12_000);
+    m.open = true;
+    m.pass(9000);
+    expect(m.frames).toHaveLength(1000);
+    expect(m.frames.every((x) => x.level === LOUD)).toBe(true);
+  });
+});
+
+describe("when each word was said", () => {
+  it("puts words from held sound at the time the child said them", () => {
+    let now = 5000;
+    const times = new SpokenTimes(() => now);
+    times.open();
+    for (let i = 0; i < 100; i++) { if (i % 3 === 0) now += 20; times.sent(3000 + i * 20, 20); }
+    for (let i = 0; i < 50; i++) { now += 20; times.sent(now, 20); }
+    expect(times.at(1000)).toBeGreaterThanOrEqual(3950);
+    expect(times.at(1000)).toBeLessThanOrEqual(4050);
+    expect(Math.abs(times.at(2500) - (now - 500))).toBeLessThanOrEqual(60);
+  });
+
+  it("keeps one clock for both speakers, across a reopened line and words with no time", () => {
+    let now = 5000;
+    const times = new SpokenTimes(() => now);
+    times.open();
+    expect(times.at(1200)).toBe(6200);
+    now += 1500;
+    times.open();
+    now += 300;
+    expect(times.at(null)).toBe(6800);
+    expect(times.at(500)).toBe(7000);
+  });
+
+  it("gives each thing the child said its own end, even when both come late together", () => {
+    const heard: unknown[][] = [];
+    const child = new ChildTranscript(new SpokenTimes(() => 0), { partial: () => {}, final: (text, _id, from, to) => void heard.push([text, from, to]) });
+    child.delta({ delta: "I got 56.", start_ms: 200, end_ms: 600 });
+    child.delta({ delta: "No, 66.", start_ms: 2600, end_ms: 3200 });
+    child.quiet(800);
+    expect(heard).toEqual([["I got 56.", 200, 600], ["No, 66.", 2600, 3200]]);
+  });
+});
+
+describe("the voice kit with a pretend voice service", () => {
+  let server: WebSocketServer | null = null;
+  beforeAll(() => initializeLogger({ pretty: false, level: "silent" }));
+  afterEach(() => { for (const c of server?.clients ?? []) c.terminate(); server?.close(); server = null; });
+
+  async function service(options: { startAfter?: number; closing?: () => Promise<void>; onClose?: (ws: WebSocket) => void } = {}) {
+    server = new WebSocketServer({ port: 0, host: "127.0.0.1" });
+    await once(server, "listening");
+    const audio: Int16Array[] = [];
+    const sockets: WebSocket[] = [];
+    let starts = 0;
+    server.on("connection", (ws) => {
+      sockets.push(ws);
+      ws.on("message", (raw) => {
+        const event = JSON.parse(String(raw)) as { type: string; audio?: string };
+        if (event.type === "session.start") setTimeout(() => ws.send(JSON.stringify({ type: "session.started", session: { id: `s${++starts}` } })), options.startAfter ?? 0);
+        if (event.type === "session.input_audio.append") { const b = Buffer.from(event.audio!, "base64"); audio.push(new Int16Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength))); }
+        if (event.type === "session.close") { options.onClose?.(ws); setTimeout(() => ws.send(JSON.stringify({ type: "session.closed" })), 30); }
+      });
+    });
+    const words: string[] = [];
+    let ready = 0;
+    const ears: LiveEars = {
+      silent: false, yielding: false, modelReady: () => { ready++; }, modelFailed: () => {}, childAudio: () => {}, mayaAudio: () => {}, delta: () => {},
+      partial: (text) => void words.push(text), heard: () => {}, closing: options.closing ?? (async () => {}),
+    };
+    const keys = { apiKey: "key", apiSecret: "secret", baseURL: `http://127.0.0.1:${(server.address() as AddressInfo).port}/v1` };
+    const parts = liveVoice({ keys, voice: "marin", instructions: "Listen.", tts: {} as tts.TTS });
+    parts.listen(ears);
+    const duplex = (parts.model as unknown as { session(): { pushAudio(f: AudioFrame): void; close(): Promise<void>; _configured: { set(): void } } }).session();
+    duplex._configured.set();
+    const loud = () => audio.reduce((ms, x) => ms + (Math.abs(x[0]) > 1000 ? (x.length * 1000) / RATE : 0), 0);
+    const speak = async (level: number, ms: number) => { for (let i = 0; i < ms / 20; i++) { duplex.pushAudio(frame(level)); await new Promise((r) => setTimeout(r, 5)); } };
+    const until = async (yes: () => boolean) => { for (let i = 0; i < 300 && !yes(); i++) await new Promise((r) => setTimeout(r, 10)); };
+    return { duplex, words, sockets, loud, speak, until, get ready() { return ready; } };
+  }
+
+  it("sends what a child said while the line was opening", async () => {
+    const s = await service({ startAfter: 500 });
+    await s.speak(LOUD, 800);
+    await s.speak(0, 600);
+    await s.until(() => s.loud() >= 800);
+    expect(s.loud()).toBe(800);
+    await s.duplex.close();
+  });
+
+  it("sends the last words again when the line breaks before they came back", async () => {
+    const s = await service();
+    await s.until(() => s.ready === 1);
+    await s.speak(LOUD, 400);
+    await s.until(() => s.loud() >= 400);
+    s.sockets[0].terminate();
+    await s.speak(LOUD, 200);
+    await s.until(() => s.loud() >= 1000);
+    expect(s.ready).toBe(2);
+    expect(s.loud()).toBe(1000);
+    await s.duplex.close();
+  });
+
+  it("still hears words that arrive while the kit closes", async () => {
+    let heardOut: () => void = () => {};
+    const s = await service({
+      closing: () => new Promise((resolve) => { heardOut = resolve; }),
+      onClose: (ws) => ws.send(JSON.stringify({ type: "session.input_transcript.delta", delta: " me", start_ms: 1000, end_ms: 1200 })),
+    });
+    await s.until(() => s.ready === 1);
+    const closed = s.duplex.close();
+    s.sockets[0].send(JSON.stringify({ type: "session.input_transcript.delta", delta: "Dad hits", start_ms: 200, end_ms: 800 }));
+    await s.until(() => s.words.length > 0);
+    expect(s.words).toEqual(["Dad hits"]);
+    heardOut();
+    await closed;
+    expect(s.words).toEqual(["Dad hits", "Dad hits me"]);
+  });
+});

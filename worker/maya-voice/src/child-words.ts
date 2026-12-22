@@ -1,6 +1,7 @@
 import type { LiveReader, LiveReading } from "@/lib/maya-live-ai";
 import { newlyUnsafe } from "@/lib/maya-live-safety";
 import type { Timers } from "./agent";
+import { Clocks } from "./clocks";
 import { joinedLine, unfinished } from "@/lib/maya-live-line";
 import { askReader, wordsAfter } from "./live-listen";
 
@@ -45,12 +46,12 @@ export class ChildWords {
   private readonly failed: ChildLine[] = [];
   private owed: { line: ChildLine; earlier: string[] }[] = [];
   private readonly work = new Set<Promise<void>>();
-  private readonly clocks = new Map<string, unknown>();
+  private readonly clocks: Clocks;
   private sealed = false;
   private last = -Infinity;
   private end = -Infinity;
 
-  constructor(private readonly host: ChildWordsHost, private readonly past: string[]) {}
+  constructor(private readonly host: ChildWordsHost, private readonly past: string[]) { this.clocks = new Clocks(host.timers); }
 
   get lastAt() { return this.last; }
   get heardTo() { return this.end; }
@@ -80,9 +81,9 @@ export class ChildWords {
     this.sayings.set(id, saying);
     saying.text = text.trim();
     if (to !== undefined) saying.to = Math.max(saying.to, to);
-    this.clock(`saying ${id}`, ALARM_MS, () => { if (this.count(id)) this.commit(); });
-    if (this.rest.text) this.clock("rest", REST_MS, () => this.commit());
-    if (!this.clocks.has("keep")) this.clock("keep", KEEP_MS, () => { if (this.open) this.host.keep(); });
+    this.clocks.start(`saying ${id}`, ALARM_MS, () => { if (this.count(id)) this.commit(); });
+    if (this.rest.text) this.clocks.start("rest", REST_MS, () => this.commit());
+    if (!this.clocks.has("keep")) this.clocks.start("keep", KEEP_MS, () => { if (this.open) this.host.keep(); });
     if (saying.worry || !this.sounds(`${this.rest.text} ${this.fresh(saying)}`)) return;
     saying.worry = true;
     this.host.changed();
@@ -94,12 +95,12 @@ export class ChildWords {
     this.end = Math.max(this.end, to ?? from);
     const saying = this.sayings.get(id);
     this.sayings.delete(id);
-    this.stop(`saying ${id}`);
+    this.clocks.stop(`saying ${id}`);
     const words = trimmed(saying?.counted ? wordsAfter(text, saying.counted) : text) || (saying?.worry ? this.fresh(saying) : "");
     if (!words) return;
     this.add(words, saying?.worry ?? false, saying?.from ?? from, Math.max(saying?.to ?? from, to ?? saying?.to ?? from));
     if (!this.host.talking() || !unfinished(this.rest.text)) return this.commit();
-    this.clock("rest", REST_MS, () => this.commit());
+    this.clocks.start("rest", REST_MS, () => this.commit());
     this.host.changed();
     this.host.keep();
   }
@@ -135,7 +136,7 @@ export class ChildWords {
 
   seal() {
     this.sealed = true;
-    for (const name of [...this.clocks.keys()]) this.stop(name);
+    this.clocks.stopAll();
   }
 
   private fresh(saying: Saying) { return trimmed(saying.counted ? wordsAfter(saying.text, saying.counted) : saying.text); }
@@ -143,13 +144,13 @@ export class ChildWords {
   private sounds(text: string) { return newlyUnsafe(this.past.slice(-EARLIER_LINES), text); }
 
   private add(words: string, worry: boolean, from: number, to: number) {
-    if (this.rest.text && !words.startsWith("-") && this.host.answered(this.rest.from, from)) this.commit();
+    if (this.rest.text && this.host.answered(this.rest.from, from)) this.commit();
     const text = joinedLine(this.rest.text, words)?.trim() ?? `${this.rest.text} ${words}`.trim();
     this.rest = { text, worry: this.rest.worry || worry || this.sounds(text), from: this.rest.text ? this.rest.from : from, to: Math.max(this.rest.to, to) };
   }
 
   private count(id: string): boolean {
-    this.stop(`saying ${id}`);
+    this.clocks.stop(`saying ${id}`);
     const saying = this.sayings.get(id);
     const words = saying ? this.fresh(saying) : "";
     if (!saying || !words) return false;
@@ -160,7 +161,7 @@ export class ChildWords {
   }
 
   private commit() {
-    this.stop("rest");
+    this.clocks.stop("rest");
     const { text, worry, from, to } = this.rest;
     this.rest = { text: "", worry: false, from: 0, to: 0 };
     if (!text) return;
@@ -199,15 +200,6 @@ export class ChildWords {
   }
 
   private sleep(ms: number) { return new Promise<void>((resolve) => { this.host.timers.set(ms, resolve); }); }
-  private clock(name: string, ms: number, run: () => void) {
-    this.stop(name);
-    this.clocks.set(name, this.host.timers.set(ms, () => { this.clocks.delete(name); run(); }));
-  }
-  private stop(name: string) {
-    const held = this.clocks.get(name);
-    if (held !== undefined) this.host.timers.clear(held);
-    this.clocks.delete(name);
-  }
 }
 
 const trimmed = (text: string) => text.replace(/^[\s,.;]+/, "").trim();

@@ -5,10 +5,10 @@ import { neutralTalk } from "@/lib/maya/neutral-talk";
 import { childTurnFacts, childAnswerOf, liveHelp, withHelp } from "@/lib/maya/session";
 import { doneReply } from "@/lib/maya/teaching-reads";
 import { isTutorQuestion, stepFacts, tutorKind } from "@/lib/maya/tutor";
-import { cleanAnswer, NUMBER, plainAnswer, trueSum } from "@/lib/maya-live-answer";
+import { cleanAnswer, plainAnswer, trueStep } from "@/lib/maya-live-answer";
 import { numbersIn, spokenDrawing } from "@/lib/maya-live-board";
 import { joinedLine } from "@/lib/maya-live-line";
-import { corrected, sameSpot, type LiveCheck, type MathFix, type Spot } from "@/lib/maya-live-math";
+import { sameSpot, spotId, type LiveCheck, type MathFix, type Spot } from "@/lib/maya-live-math";
 import { MAX_LIVE_EVENTS, newLiveReport, type LiveEventKind, type LiveReport } from "@/lib/maya-live-report";
 import { createTextSession, type FinishOptions, type SavedTextSession, type TextOutput, type TextSession, type TextSessionOptions } from "@/lib/maya-text";
 import type { TraceAttempt, TraceTurn } from "@/lib/maya-trace";
@@ -59,17 +59,12 @@ export const liveReady = (session: Pick<Session, "tutor" | "package">): boolean 
 
 const words = (text: string) => text.toLowerCase().replace(/[’]/g, "'").replace(/[^\p{L}\p{N}' ]+/gu, " ").replace(/\s+/g, " ").trim();
 const printed = (text: string) => (text.replace(/(\d),(?=\d{3}\b)/g, "$1").match(/\d+(?:\.\d+)?/g) ?? []).map(Number);
-const STATES = /[=]|\b(?:is|are|was|makes?|equals?|gives?|that's|it's|so|because)\b/i;
-const CLARIFIES = /^(?:(?:how'd|(?:how|why|where) (?:exactly )?(?:did|do)|how|why|where) you (?:get|got|add|added|find|found|reach|reached|come up with|came up with|land|landed|end up|ended up|work|worked|figure|figured|say|said|think|thought|pick|picked|choose|chose)|what did you do)\b[^?]*\?$/i;
-const DIRECTS = /\b(?:write|put|place|column|carry|trade|regroup|borrow|ones|tens|hundreds|should|could|if|but|check|mean|need)\b/i;
 const SPLIT_MS = 6_000;
 const RECAP_TURNS = 6;
 const TALK_LINES = 8;
-const ECHO = new RegExp(`^(?:(?:so|ah|hmm),? )?${NUMBER}[.?,]?$`, "i");
-const LEAD = new RegExp(`^(?:(?:so|and|ah|hmm|well|thanks|thank you)[,.]? )*(?:${NUMBER}[.,?]? ?)?(?:(?:so|and),? )?(?:(?:can|could) you (?:tell|show) me |tell me |walk me through )?(?=how|why|where|what)`, "i");
-const FRAGMENT = /[,;:-]$/;
-const PLAIN = /^(?:(?:hi|hello|hey)(?: there| again)?|(?:(?:hi|hello|hey),? )?i'm maya(?:, (?:an|your) ai (?:math )?(?:tutor|helper))?|nice to meet you|take your time|no rush|there's no rush|no problem|sure|sure, go ahead|go ahead|(?:good)?bye(?: for now)?|see you (?:later|soon|next time)|what(?:'s| is) your first idea|what have you tried(?: so far)?|how did you (?:do|get|work out|figure out|find) (?:that|it)(?: out)?|i(?: didn't|'m sorry, i didn't) (?:hear|catch) (?:you|that))[.!?]*$/i;
+const PLAIN = /^(?:(?:hi|hello|hey)(?: there| again)?|(?:(?:hi|hello|hey),? )?i'm maya(?:, (?:an|your) ai (?:math )?(?:tutor|helper))?|nice to meet you|take your time|no rush|there's no rush|(?:good)?bye(?: for now)?|see you (?:later|soon|next time)|what(?:'s| is) your first idea|what have you tried(?: so far)?|how did you (?:do|get|work out|figure out|find) (?:that|it)(?: out)?|i(?: didn't|'m sorry, i didn't) (?:hear|catch) (?:you|that))[.!?]*$/i;
 const JUDGES = /\b(?:right|correct|exactly|perfect|yes|yep|yeah|yup|nailed|got it|did it|solved|wrong|incorrect|not quite|almost|close|try again|no)\b|that's it/i;
+const PRAISES = /^(?:(?:yes|yeah|yep|exactly|right|nice|great|and|so|oh)[,!]? )*(?:you (?:just |even )?(?:\w+ed|got|caught|did|made|kept|found|held|saw|knew|took)\b[^,;:]*(?:,? (?:and|so) (?:\w+ed|got|that's|it's)\b[^,;:]*)?|(?:yes|yeah|yep|exactly|perfect|nice|nicely|great|good|well done|that's (?:it|right|correct))(?:,? (?:right|correct|done|work|job|catch|recovery|thinking|spotted|fix|[\d]+|\w+ty[ -]\w+)(?: (?:is )?(?:right|correct))?)?)[.!]*$/i;
 const ASKS_HELP = /\b(?:help|(?:do not|don't|dont) (?:get|know|understand)|confus\w*|makes no sense|show me|teach me|too hard|i can't|what do i do)\b/i;
 const answerText = (value: AnswerValue): string => {
   const v = value as { type: string; value?: unknown };
@@ -241,7 +236,6 @@ export function liveSession(options: TextSessionOptions & { resume: SavedTextSes
   };
   const hide = (text: string) => hideName(text, childName);
   const mayaLines = (turn: number) => { const t = turns[turn]; return t?.kind === "maya" ? t.output?.say ?? [] : []; };
-  const lastReply = () => { const t = turns.findLast((x) => x.kind === "maya"); return t?.kind === "maya" ? t.output?.say ?? [] : []; };
   const checkOf = (sentence: string, spot: Spot): LiveCheck => {
     const facts = mathReviewInput(session, sentence);
     const example = facts.easierExample;
@@ -261,30 +255,52 @@ export function liveSession(options: TextSessionOptions & { resume: SavedTextSes
       if (i === spot.turn) from = next;
       else if (lines.length > next) talk.push(`Maya: ${lines.slice(next).join(" ")}`);
     }
+    const owed = openFixes(spot).map((x) => ({ id: spotId(x.spot), said: hide(x.wrong), truth: hide(x.reason) }));
     return {
       question: facts.question, answer: facts.answer, steps: facts.steps,
       easier: example && { question: example.question, answer: example.answer, steps: example.steps },
       talk: talk.slice(-TALK_LINES), before: mayaLines(spot.turn).slice(from, spot.line).map(hide), sentence: hide(sentence),
+      ...(owed.length ? { owed } : {}),
     };
   };
-  const checkable = (text: string) => {
-    const plain = text.replace(/[’]/g, "'");
-    const numbers = numbersIn(text);
-    const echoed = numbers.length > 0 && numbers.every((n) => childSaid.includes(n));
-    const asks = echoed && !JUDGES.test(plain) && !STATES.test(plain) && !DIRECTS.test(plain) && CLARIFIES.test(plain.replace(LEAD, ""));
-    const cut = FRAGMENT.test(plain) && !JUDGES.test(plain) && numbers.length === 0 && words(text).split(" ").length <= 2;
-    return !asks && !(echoed && ECHO.test(plain)) && !text.includes("…") && !cut && !PLAIN.test(plain);
-  };
+  const checkable = (text: string) => !text.includes("…") && !PLAIN.test(text.replace(/[’]/g, "'"));
   const forget = (spot: Spot) => {
     report.checking = report.checking?.filter((x) => !sameSpot(x.spot, spot));
     if (!report.checking?.length) delete report.checking;
   };
   const fixFor = (spot: Spot, sentence: string, reason: string): MathFix => {
-    const theirs = session.solved !== "child" && (JUDGES.test(sentence.replace(/[’]/g, "'")) || numbersIn(sentence).every((n) => childSaid.includes(n)));
-    return { spot, wrong: sentence, reason, ask: `You just said "${safe(sentence)}" That is wrong: ${safe(reason)} Correct it out loud now in one short sentence that starts with "Actually,", ${theirs ? "without telling them the answer. Then ask for their next step" : "with the right number"}.` };
+    const judges = JUDGES.test(sentence.replace(/[’]/g, "'")) || numbersIn(sentence).every((n) => childSaid.includes(n));
+    const theirs = session.solved !== "child" && judges;
+    return { spot, wrong: sentence, reason, judges, ask: `You just said "${safe(sentence)}" That is wrong: ${safe(reason)} Correct it out loud now in one short sentence that starts with "Actually,", ${theirs ? "without telling them the answer. Then ask for their next step" : "with the right number"}.` };
   };
   const checks = (turn: number) => { const t = turns[turn]; return t?.kind === "maya" ? t.attempts[0]?.math ?? [] : []; };
   const verdictAt = (spot: Spot) => checks(spot.turn).find((m) => m.line === spot.line);
+  const openFixes = (until: Spot = { turn: turns.length, line: 0 }): MathFix[] => {
+    let found: MathFix[] = [];
+    for (let turn = Math.max(0, turns.length - RECAP_TURNS); turn <= until.turn && turn < turns.length; turn++) {
+      mayaLines(turn).forEach((text, line) => {
+        if (turn === until.turn && line >= until.line) return;
+        const result = verdictAt({ turn, line });
+        found = found.filter((x) => !result?.corrects?.includes(spotId(x.spot)));
+        if (result?.verdict === "false") found.push(fixFor({ turn, line }, text, result.reason));
+      });
+    }
+    return found;
+  };
+  const helpedBefore = (spot: Spot) => {
+    const wanted = numbersIn(easy.text);
+    const names = (x: string) => wanted.every((n) => numbersIn(x).includes(n));
+    return turns.slice(0, spot.turn).some((t) => (t.kind === "child" ? names(t.text) : t.kind === "maya" && (t.output?.say ?? []).some(names)))
+      || mayaLines(spot.turn).slice(0, spot.line).some((x) => !neutralTalk(easy.text, x) && !PRAISES.test(x.replace(/[’]/g, "'")));
+  };
+  const askedWhole = () => {
+    let whole = true;
+    for (const t of turns) if (t.kind === "maya") for (const x of t.output?.say ?? []) {
+      if (!neutralTalk(pkg.text, x)) whole = false;
+      else if (numbersIn(x).length > 0) whole = true;
+    }
+    return whole;
+  };
   const snapshot = (): SavedTextSession => structuredClone({ v: 1 as const, session, endedAt, turns, board, obligations, live: report });
   const archive = () => createTextSession({ ...options, resume: snapshot(), onSayPart: undefined, onSayEnd: undefined, onSayCancel: undefined, onGuidance: undefined });
 
@@ -311,13 +327,13 @@ export function liveSession(options: TextSessionOptions & { resume: SavedTextSes
         if (!childSaid.length || typeof target !== "number" || fresh.right) return none;
         const value = cleanAnswer(heard, easy.text);
         const alone = !fresh.tried && !fresh.helped;
-        fresh.tried ||= value !== null || !trueSum(childSaid);
+        fresh.tried ||= value !== null || !trueStep(heard, target);
         if (value === null || (fresh.helped && value !== target)) return { ...none, notes: [`The answer to "${easy.text}" is ${target}. Check what they said, and what you asked, before you say if it is right.`] };
         fresh.right = value === target;
         if (alone) log(fresh.right ? "fresh_right" : "fresh_wrong");
         return { ...none, notes: [fresh.right ? `${target} is right for "${easy.text}" ${alone ? "They did it on their own. Say so" : "Say what they did well"}, then say a short warm goodbye.` : `${value} is not right for "${easy.text}" The answer is ${target}. Ask how they got it.`] };
       }
-      const aboutWhole = lastReply().every((x) => neutralTalk(pkg.text, x));
+      const aboutWhole = askedWhole();
       const before = { solved: session.solved, done: [...session.done] };
       session.turn = null;
       apply({ type: "child_turn", at, text: plainAnswer(heard) });
@@ -371,7 +387,7 @@ export function liveSession(options: TextSessionOptions & { resume: SavedTextSes
       if (session.solved === "child" && !report.fresh) {
         const offered = printed(text).length ? printed(text) : numbersIn(text);
         const wanted = printed(easy.text);
-        if (wanted.length > 0 && wanted.every((n) => offered.includes(n))) { report.fresh = { helped: !neutralTalk(easy.text, text), tried: false, right: false }; log("fresh_offered"); }
+        if (wanted.length > 0 && wanted.every((n) => offered.includes(n))) { report.fresh = { helped: helpedBefore(spot) || !neutralTalk(easy.text, text), tried: false, right: false }; log("fresh_offered"); }
       }
       if (report.fresh || (session.solved === "child" && session.lastResult === "right")) return { board: [], review, spot };
       const spoken = spokenDrawing(session, text, reply.length - 1, drawings, place);
@@ -395,7 +411,7 @@ export function liveSession(options: TextSessionOptions & { resume: SavedTextSes
       const turn = turns[spot.turn];
       const attempt = turn?.kind === "maya" ? turn.attempts[0] : undefined;
       if (!attempt || !sentence) return null;
-      attempt.math = [...(attempt.math ?? []).filter((m) => m.line !== spot.line), { sentence, verdict: result.verdict, reason: result.reason, line: spot.line }];
+      attempt.math = [...(attempt.math ?? []).filter((m) => m.line !== spot.line), { sentence, verdict: result.verdict, reason: result.reason, line: spot.line, ...(result.corrects ? { corrects: result.corrects } : {}) }];
       if (result.verdict === "unsure") log("unread_math", { text: sentence });
       if (result.verdict !== "false") return null;
       log("wrong_math", { text: `${sentence} (${result.reason})` });
@@ -456,18 +472,7 @@ export function liveSession(options: TextSessionOptions & { resume: SavedTextSes
       release(true);
       return owed;
     },
-    uncorrected() {
-      let open: MathFix[] = [];
-      turns.forEach((t, turn) => {
-        if (turn < turns.length - RECAP_TURNS) return;
-        mayaLines(turn).forEach((text, line) => {
-          const done = corrected(open, text);
-          const found = verdictAt({ turn, line });
-          open = [...open.filter((x) => !done.includes(x)), ...(found?.verdict === "false" ? [fixFor({ turn, line }, text, found.reason)] : [])];
-        });
-      });
-      return open;
-    },
+    uncorrected: () => openFixes(),
     recap(fix = "") {
       const sure = (text: string, spot: Spot) => !text.includes("…") && (verdictAt(spot)?.verdict ?? "true") === "true" && !report.checking?.some((x) => sameSpot(x.spot, spot));
       const last = turns.flatMap((t, turn) => {

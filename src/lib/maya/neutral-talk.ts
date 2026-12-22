@@ -4,7 +4,7 @@ const set = (text: string) => new Set(text.trim().split(/\s+/));
 const PLAIN = set(`
   a an the this that these those it it's its is are am was be been being do does did done doing have has had got get gets getting
   i i'm i'll i've i'd we we're we'll we've we'd you you're you'll you've you'd your yours me my mine our us let let's lets
-  hi hey hello there here here's there's welcome back maya ai math tutor helper friend today again now so well okay ok alright all right hmm and or for of on in at to with about from
+  hi hey hello there here here's there's welcome back maya ai math tutor helper friend today again now so well okay ok alright all hmm and or for of on in at to with about from
   what what's which who where when why how how'd how's if can could will would shall may might want wanna like love ready sure yes yeah yep no nope not don't isn't
   first idea ideas thought thoughts guess start started starting begin try tried trying go going think thinking tell telling show showing say saying said talk talking walk through explain share hear hearing listen listening
   question problem workbook page word words sum answer solve figure figured out work working worked together one's own mind head way far much many altogether total
@@ -18,6 +18,7 @@ const OPERATIONS: [RegExp, Set<string>][] = [
 ];
 
 const SHAPES: [RegExp, string][] = [
+  [/\ball right\b|\bright now\b|^(?:yes|yeah|yep|that's)?,? ?right[,.!]/g, "ok"],
   [/\b(this|that) one\b/g, "$1"],
   [/\blook at (?=\S*\d|\w+(?:-| )?\w* (?:plus|minus|times)|this|the (?:question|problem|page))/g, ""],
   [/\b(?:question|page|grade) (?:\d+|one|two|three|four|five|six|seven|eight|nine|ten)\b/g, "question"],

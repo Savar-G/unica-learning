@@ -1,5 +1,5 @@
 import type { LiveSession } from "@/lib/maya-live";
-import { corrected, sameSpot, type LiveCheck, type MathFix, type Spot } from "@/lib/maya-live-math";
+import { sameSpot, spotId, type LiveCheck, type MathFix, type Spot } from "@/lib/maya-live-math";
 import { runMathReview, type MathReviewer } from "@/lib/maya-math-review";
 import { monitorProduct } from "@/lib/product-monitoring";
 import type { Timers } from "./agent";
@@ -9,6 +9,7 @@ export const CHECK_WAIT_MS = 2 * MATH_LIMIT_MS + 1_000;
 const CORRECTION_MS = 4_000;
 const CORRECTION_LIMIT_MS = 10_000;
 const MOST_ASKS = 2;
+const LATE_WORDS_MS = 10_000;
 
 export interface SpokenMathHost {
   readonly callId: string;
@@ -20,13 +21,14 @@ export interface SpokenMathHost {
   busy(): boolean;
   mayaAt(): number;
   childAt(): number;
+  unheard(): boolean;
   reply(text: string): void;
   save(): void;
   onEvent?(kind: string, detail: Record<string, unknown>): void;
 }
 
 interface Job { spot: Spot; review: LiveCheck }
-interface Owed { fix: MathFix; asks: number }
+interface Owed { fix: MathFix; asks: number; at: number }
 
 export class SpokenMath {
   private readonly jobs = new Set<Job>();
@@ -55,6 +57,7 @@ export class SpokenMath {
       if (!this.jobs.delete(job)) return;
       const result = !second || second.verdict === "false" ? first : { verdict: "unsure" as const, reason: `a second check did not agree: ${first.reason}` };
       const fix = live.reviewed(spot, result);
+      this.corrected(result.corrects);
       onEvent?.("math", { verdict: result.verdict });
       if (!fix) return;
       this.host.save();
@@ -84,17 +87,18 @@ export class SpokenMath {
   }
   readOwed() { for (const { spot, review } of this.old.splice(0)) this.check(spot, review); }
 
-  private owe(fixes: readonly MathFix[]) { this.waiting.push(...fixes.map((fix) => ({ fix, asks: 0 }))); }
+  private owe(fixes: readonly MathFix[]) { this.waiting.push(...fixes.map((fix) => ({ fix, asks: 0, at: this.host.timers.now() }))); }
 
   owed(): string {
-    this.asked = [...this.asked, ...this.waiting.splice(0)].map(({ fix, asks }) => ({ fix, asks: asks + 1 }));
+    this.asked = [...this.asked, ...this.waiting.splice(0)].map((x) => ({ ...x, asks: x.asks + 1 }));
     this.askedAt = this.host.timers.now();
     return this.asked.map(({ fix }) => fix.ask).join(" ");
   }
 
-  spoke(sentence: string) {
-    const done = corrected(this.asked.map(({ fix }) => fix), sentence);
-    this.asked = this.asked.filter(({ fix }) => !done.includes(fix));
+  private corrected(ids: readonly string[] = []) {
+    const left = ({ fix }: Owed) => !ids.includes(spotId(fix.spot));
+    this.asked = this.asked.filter(left);
+    this.waiting = this.waiting.filter(left);
   }
 
   dropped() {
@@ -104,6 +108,7 @@ export class SpokenMath {
   holding(): boolean {
     const { host } = this;
     if (this.asked.length) {
+      if ([...this.jobs].some((x) => x.review.owed?.length)) return true;
       if (host.timers.now() < Math.min(Math.max(this.askedAt, host.childAt(), host.mayaAt()) + CORRECTION_MS, this.askedAt + CORRECTION_LIMIT_MS)) return true;
       this.waiting.unshift(...this.asked.splice(0).filter(({ asks }) => asks < MOST_ASKS));
     }
@@ -128,6 +133,7 @@ export class SpokenMath {
   private correct() {
     const { host } = this;
     if (!this.waiting.length || this.asked.length || !host.talking() || host.live.ended || host.muted()) return;
+    if (host.unheard() && this.waiting.every((x) => x.fix.judges && !x.asks && host.timers.now() - x.at < LATE_WORDS_MS)) return;
     host.reply(this.owed());
   }
 }

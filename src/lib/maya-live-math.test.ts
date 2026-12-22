@@ -1,31 +1,26 @@
 import { describe, expect, it } from "vitest";
-import { corrected, type MathFix } from "./maya-live-math";
+import type { AiClient } from "./ai-client";
+import { liveMathReviewer, readLiveMath, type LiveCheck } from "./maya-live-math";
 
-const fix = (wrong: string, reason: string, line = 0): MathFix => ({ spot: { turn: 1, line }, wrong, reason, ask: "" });
-const FIFTEEN = fix("Seven plus nine is fifteen.", "7 + 9 is 16.");
-const TWO = [fix("Seven plus nine is fifteen.", "7 + 9 is 16."), fix("Seven plus eight plus one is seventeen.", "7 + 8 + 1 is 16.", 1)];
-const PRAISE = fix("That's right!", "27 plus 39 is 66.");
-const cleared = (fixes: MathFix[], said: string) => corrected(fixes, said).map((x) => fixes.indexOf(x));
+const OWED = [{ id: "1.0", said: "Seven plus nine is fifteen.", truth: "7 + 9 is 16." }, { id: "1.1", said: "Eight plus eight is seventeen.", truth: "8 + 8 is 16." }];
+const CHECK: LiveCheck = { question: "27 + 39 = ?", answer: { value: { type: "number", value: 66 } } as unknown as LiveCheck["answer"], steps: [], easier: null, talk: [], before: [], sentence: "", owed: OWED };
+const review = (sentence: string, reply: unknown) => liveMathReviewer({ model: "check", json: async () => reply } as unknown as AiClient).review({ ...CHECK, sentence }, new AbortController().signal);
+const FIXED = { verdict: "true", reason: "all true", corrects: ["1.0"] };
 
-describe("which spoken sentence takes a mistake back", () => {
-  it.each(["Actually, seven plus nine is sixteen.", "Seven plus nine is sixteen.", "Actually, 7 + 9 = 16.", "Sorry, that's sixteen, not fifteen.", "Oh wait, actually it's sixteen.", "I got that wrong, it's sixteen.", "My mistake, sixteen."])("takes %s", (said) => {
-    expect(cleared([FIFTEEN], said)).toEqual([0]);
+describe("what the checker says a sentence puts right", () => {
+  it("keeps only the ids of mistakes that are open", () => {
+    expect(readLiveMath({ ...FIXED, corrects: ["1.0", "9.9", 3] }, OWED)).toEqual({ verdict: "true", reason: "all true", corrects: ["1.0"] });
+    expect(readLiveMath({ ...FIXED, corrects: [] }, OWED)).toEqual({ verdict: "true", reason: "all true" });
+    expect(readLiveMath(FIXED)).not.toHaveProperty("corrects");
+    expect(readLiveMath({ ...FIXED, corrects: "1.0" }, OWED)).not.toHaveProperty("corrects");
   });
 
-  it.each([
-    "I meant the other column.", "Actually, your first step was right, but your answer is wrong.", "Eight plus eight is sixteen.", "Sixteen is an even number.", "Actually, eight plus eight is sixteen.", "Sorry, what about the tens?",
-    "Actually, seven plus…", "Is seven plus nine sixteen?", "Actually,", "Sorry, I got the 3 tens wrong.",
-  ])("does not take %s", (said) => {
-    expect(cleared([FIFTEEN], said)).toEqual([]);
+  it.each(["false", "unsure"])("lets a sentence that is %s put nothing right", (verdict) => {
+    expect(readLiveMath({ ...FIXED, verdict }, OWED)).not.toHaveProperty("corrects");
   });
 
-  it.each(["Actually, that's not right.", "Sorry, that's not quite right.", "Actually, I was wrong."])("takes back praise with %s", (said) => {
-    expect(cleared([PRAISE], said)).toEqual([0]);
-  });
-
-  it("clears one of two sums that share numbers", () => {
-    expect(cleared(TWO, "Actually, seven plus nine is sixteen.")).toEqual([0]);
-    expect(cleared(TWO, "Actually, seven plus eight plus one is sixteen.")).toEqual([1]);
-    expect(cleared(TWO, "Actually, it's sixteen.")).toHaveLength(1);
+  it("takes a said result, and never a question or a sentence that was cut off", async () => {
+    expect(await review("Actually, seven plus nine is sixteen.", FIXED)).toMatchObject({ corrects: ["1.0"] });
+    for (const line of ["Is seven plus nine sixteen?", "Actually, seven plus…"]) expect(await review(line, FIXED), line).not.toHaveProperty("corrects");
   });
 });

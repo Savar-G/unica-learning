@@ -21,7 +21,7 @@ export interface LiveTurnEvents {
   unheard(): void;
 }
 
-const loud = (samples: Int16Array, level: number): boolean => {
+export const loud = (samples: Int16Array, level: number): boolean => {
   if (!samples.length) return false;
   let power = 0;
   let count = 0;

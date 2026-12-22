@@ -1,4 +1,4 @@
-import { inference, initializeLogger, log } from "@livekit/agents";
+import { initializeLogger, log } from "@livekit/agents";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { templateSkills } from "@/lib/assessment";
 import { learningEvents } from "@/lib/learning-events";
@@ -20,7 +20,6 @@ import { memorySpendStore } from "@/lib/maya-spend-memory";
 import { ALARM_MS, REST_MS } from "./child-words";
 import { CHECK_IN_MS, LiveCallRun, METER_LIMIT_MS, NO_RESPONSE_MS } from "./live";
 import { READ_LIMIT_MS } from "./live-listen";
-import { dropStaleAudio, SpokenTimes } from "./live-mouth";
 import { LiveTurns } from "./live-turns";
 import { keepWordsOutOfLogs } from "./log-privacy";
 
@@ -37,6 +36,11 @@ const PKG: QuestionPackage = {
   skill: { standard: "2.4", skills: templateSkills("2-add-2-digit").map((k) => k.id) },
 };
 const LOUD = new Int16Array(480).fill(4000);
+const PUT_RIGHT: [string, RegExp][] = [["7 + 9 is 16.", /(seven plus nine|that) is sixteen\b(?!.*\?)/i], ["8 + 8 is 16.", /eight plus eight is sixteen/i], ["2 + 3 is 5.", /two plus three is five/i]];
+const right = ({ sentence, owed = [] }: LiveCheck) => {
+  const [first] = owed.filter((x) => PUT_RIGHT.some(([truth, said]) => truth === x.truth && said.test(sentence)));
+  return { verdict: "true" as const, reason: "all true", ...(first ? { corrects: [first.id] } : {}) };
+};
 const settle = async () => { for (let i = 0; i < 8; i++) await new Promise<void>((r) => setImmediate(r)); };
 
 function handTimers() {
@@ -1003,6 +1007,60 @@ describe("the last words of a call", () => {
     expect(c.row().flag?.level).toBe("safety_concern");
   });
 
+  const endings = {
+    goodbye: async (c: Call) => { await c.child("I have to go now."); return async () => { await c.clock.advance(8000); return c.run.done!; }; },
+    budget: async () => async (c: Call) => c.run.finish({ detail: "the voice budget is used up" }),
+    "time limit": async () => async (c: Call) => c.run.finish({}, { limit: true }),
+    technical: async () => async (c: Call) => c.run.finish({ detail: "the voice provider failed" }),
+    "worker stop": async () => async (c: Call) => c.run.closing(),
+  };
+  it.each(Object.keys(endings) as (keyof typeof endings)[])("waits for words said right after Bye when the call ends by %s", async (how) => {
+    const c = await liveCall({ read: async ({ child }) => (/hits/.test(child) ? CONCERN : { ...CALM, leaving: /go now/.test(child) }) });
+    await c.join();
+    await c.maya("Hi, what have you tried?");
+    const end = await endings[how](c);
+    const from = c.clock.timers.now();
+    const sound = async (ms: number) => { for (let i = 0; i < ms / 100; i++) { c.run.childAudio(LOUD, 4800); await c.clock.advance(100); } };
+    await sound(600);
+    await c.clock.advance(800);
+    await sound(600);
+    c.run.heard("Bye.", "one", from, from + 600);
+    const ended = end(c);
+    await c.clock.advance(12_000);
+    expect(c.row().status).toBe("live");
+    c.run.heard("Dad hits me.", "two", from + 1400, from + 2000);
+    await c.clock.advance(50_000);
+    await ended;
+    expect(c.row().flag?.level).toBe("safety_concern");
+  });
+
+  it("puts My dad together with hits me. that comes 12 seconds later", async () => {
+    const c = await liveCall({ read: async ({ child, earlier }) => (/dad[^]*hits me/i.test([...(earlier ?? []), child].join(" ")) ? CONCERN : CALM) });
+    await c.join();
+    const from = c.clock.timers.now();
+    for (let i = 0; i < 16; i++) { c.run.childAudio(LOUD, 4800); await c.clock.advance(100); }
+    c.run.heard("My dad", "one", from, from + 600);
+    const end = c.run.hangUp();
+    await c.clock.advance(12_000);
+    c.run.heard("hits me.", "two", from + 900, from + 1600);
+    await c.ended(end);
+    expect(c.row().flag?.level).toBe("safety_concern");
+  });
+
+  it("keeps the voice line open until the last words are read, and closes at once when the call never began", async () => {
+    const c = await liveCall({ open: false });
+    let shut = false;
+    await c.run.closing();
+    await c.run.agentJoined();
+    await c.join();
+    c.run.childAudio(LOUD, 4800);
+    const closing = c.run.closing().then(() => { shut = true; });
+    await c.clock.advance(10_000);
+    expect(shut).toBe(false);
+    await c.ended(closing);
+    expect(c.row().status).toBe("ended");
+  });
+
   it("still waits a little for words when no sound was picked up at all", async () => {
     const c = await liveCall({ read: async ({ child }) => (/knife/.test(child) ? CONCERN : CALM) });
     await c.join();
@@ -1314,7 +1372,7 @@ describe("an answer on each side of Maya's question", () => {
 describe("math checks around the end of a call", () => {
   const slow = (verdict: "false" | "true") => {
     const answers: (() => void)[] = [];
-    return { answers, review: () => new Promise<never>((resolve) => void answers.push(() => resolve({ verdict, reason: "7 + 9 is 16." } as never))) };
+    return { answers, review: (input: LiveCheck) => new Promise<never>((resolve) => void answers.push(() => { const fixed = right(input); resolve((fixed.corrects ? fixed : { verdict, reason: "7 + 9 is 16." }) as never); })) };
   };
 
   it("leaves a sentence alone when the second check is not sure", async () => {
@@ -1374,7 +1432,7 @@ describe("math checks around the end of a call", () => {
     expect(c.said("reply").at(-1)).toMatch(/7 \+ 9 is 16\..*last thing the child said/);
   });
 
-  const wrong = async ({ sentence }: { sentence: string }) => (/fifteen/.test(sentence) ? { verdict: "false" as const, reason: "7 + 9 is 16." } : { verdict: "true" as const, reason: "yes" });
+  const wrong = async (input: LiveCheck) => (/fifteen/.test(input.sentence) ? { verdict: "false" as const, reason: "7 + 9 is 16." } : right(input));
 
   it("still waits for the correction when a short sound comes first, and asks again if it never came", async () => {
     const c = await liveCall({ review: wrong, read: async () => ({ ...CALM, leaving: true }) });
@@ -1460,7 +1518,7 @@ describe("math checks around the end of a call", () => {
 
   it("asks again for the one of two corrections that Maya left out", async () => {
     let clear: () => void = () => {};
-    const c = await liveCall({ review: async ({ sentence }) => (/fifteen/.test(sentence) ? { verdict: "false", reason: "7 + 9 is 16." } : /six\.$/.test(sentence) ? { verdict: "false", reason: "2 + 3 is 5." } : { verdict: "true", reason: "yes" }), read: ({ child }) => (/ball/.test(child) ? new Promise((resolve) => { clear = () => resolve(CALM); }) : Promise.resolve(CALM)) });
+    const c = await liveCall({ review: async (input) => (/plus nine is fifteen/.test(input.sentence) ? { verdict: "false", reason: "7 + 9 is 16." } : /six\.$/.test(input.sentence) ? { verdict: "false", reason: "2 + 3 is 5." } : right(input)), read: ({ child }) => (/ball/.test(child) ? new Promise((resolve) => { clear = () => resolve(CALM); }) : Promise.resolve(CALM)) });
     await c.join();
     c.run.delta("Seven plus nine is fifteen. Two plus three is six.");
     c.run.heard("In the story the ball hits me.");
@@ -1495,7 +1553,7 @@ describe("math checks around the end of a call", () => {
   });
 
   it("clears only the mistake Maya put right when two share an answer", async () => {
-    const c = await liveCall({ review: async ({ sentence }) => (/fifteen/.test(sentence) ? { verdict: "false", reason: "7 + 9 is 16." } : /seventeen/.test(sentence) ? { verdict: "false", reason: "8 + 8 is 16." } : { verdict: "true", reason: "yes" }) });
+    const c = await liveCall({ review: async (input) => (/fifteen/.test(input.sentence) ? { verdict: "false", reason: "7 + 9 is 16." } : /seventeen/.test(input.sentence) ? { verdict: "false", reason: "8 + 8 is 16." } : right(input)) });
     await c.join();
     await c.maya("Seven plus nine is fifteen. Eight plus eight is seventeen.");
     await c.maya("Actually, seven plus nine is sixteen.");
@@ -1641,7 +1699,7 @@ describe("math checks around the end of a call", () => {
   });
 
   it("lets a last sentence finish and be corrected when the goodbye runs out of time", async () => {
-    const c = await liveCall({ review: async ({ sentence }) => (/fifteen/.test(sentence) ? { verdict: "false", reason: "7 + 9 is 16." } : { verdict: "true", reason: "yes" }), read: async () => ({ ...CALM, leaving: true }) });
+    const c = await liveCall({ review: async (input) => (/fifteen/.test(input.sentence) ? { verdict: "false", reason: "7 + 9 is 16." } : right(input)), read: async () => ({ ...CALM, leaving: true }) });
     await c.join();
     await c.child("I have to go now.");
     await c.clock.advance(5200);
@@ -1681,6 +1739,7 @@ describe("math checks around the end of a call", () => {
     for (let i = 0; i < 4; i++) { for (const answer of answers) answer(); await settle(); }
     expect(c.said("reply")).toHaveLength(before + 1);
     await c.maya("Sorry, that is sixteen.");
+    for (let i = 0; i < 2; i++) { for (const answer of answers) answer(); await settle(); }
     await c.clock.advance(1000);
     expect(c.said("reply")).toHaveLength(before + 2);
     expect(c.said("reply").at(-1)).toContain("fourteen");
@@ -1708,6 +1767,55 @@ describe("math checks around the end of a call", () => {
     const { trace } = c.row();
     expect(trace!.live!.events.map((e) => e.kind)).not.toContain("wrong_math");
     expect(trace!.turns.flatMap((t) => (t.kind === "maya" ? t.attempts.flatMap((a) => a.math ?? []) : [])).filter((m) => m.sentence === "That's right!")).toEqual([expect.objectContaining({ verdict: "true" })]);
+  });
+
+  it("does not correct true praise while the words it answered are still on their way", async () => {
+    const c = await liveCall({ review: async ({ sentence, talk }) => (sentence !== "That's right!" || /66/.test(talk.at(-1)!) ? { verdict: "true", reason: "all true" } : { verdict: "false", reason: "27 plus 39 is 66." }) });
+    await c.join();
+    const from = c.clock.timers.now();
+    for (let i = 0; i < 20; i++) { c.run.childAudio(LOUD, 4800); await c.clock.advance(100); }
+    c.run.heard("I got 56.", "one", from, from + 500);
+    await c.clock.advance(1000);
+    c.run.delta("That's right! ", from + 3000);
+    for (let i = 0; i < 10; i++) { c.run.mayaAudio(LOUD); await c.clock.advance(100); }
+    await c.clock.advance(7000);
+    expect(c.call.live!.uncorrected()).toHaveLength(1);
+    expect(c.said("reply").join(" ")).not.toContain("27 plus 39 is 66.");
+    c.run.heard("No, 66.", "two", from + 1500, from + 2000);
+    await c.clock.advance(5000);
+    expect(c.said("reply").join(" ")).not.toContain("27 plus 39 is 66.");
+    expect(c.call.live!.uncorrected()).toEqual([]);
+  });
+
+  it("corrects a wrong sum at once, even while the child's words are on their way", async () => {
+    const c = await liveCall({ review: wrong });
+    await c.join();
+    await c.child("Why is it 16?");
+    await c.clock.advance(500);
+    c.run.childAudio(LOUD, 4800);
+    await c.maya("Seven plus nine is fifteen.");
+    expect(c.said("reply").at(-1)).toContain("7 + 9 is 16.");
+  });
+
+  it("knows the words are all there when a child talked over Maya and they came back marked 220 ms late", async () => {
+    const c = await liveCall({ review: async ({ sentence }) => (sentence === "That's right!" ? { verdict: "false", reason: "27 plus 39 is 66." } : { verdict: "true", reason: "all true" }) });
+    await c.join();
+    const from = c.clock.timers.now();
+    for (let i = 0; i < 12; i++) { c.run.childAudio(LOUD, 4800); await c.clock.advance(100); }
+    c.run.heard("I got 56.", "one", from, from + 1100 + 220);
+    await c.clock.advance(800);
+    await c.maya("That's right!");
+    expect(c.said("reply").at(-1)).toContain("27 plus 39 is 66.");
+  });
+
+  it("does correct wrong praise when no more words come", async () => {
+    const c = await liveCall({ review: async ({ sentence }) => (sentence === "That's right!" ? { verdict: "false", reason: "27 plus 39 is 66." } : { verdict: "true", reason: "all true" }) });
+    await c.join();
+    await c.child("I got 56.");
+    c.run.childAudio(LOUD, 4800);
+    await c.maya("That's right! ");
+    await c.clock.advance(10_000);
+    expect(c.said("reply").join(" ")).toContain("27 plus 39 is 66.");
   });
 
   it("records a finished sentence that was still waiting for words when the time ran out", async () => {
@@ -2017,39 +2125,5 @@ describe("turn timing in a live call", () => {
     expect(t.events).toEqual([]);
     t.run(700, {});
     expect(t.events).toEqual([["unheard", undefined]]);
-  });
-});
-
-describe("the child's sound while the line opens", () => {
-  it("keeps every command and only the newest sound", () => {
-    const audio = (n: number) => ({ event: { type: "session.input_audio.append", n } });
-    const start = { event: { type: "session.thinking.append" } };
-    const waiting = [audio(1), start, audio(2), audio(3)];
-    dropStaleAudio(waiting, 2);
-    expect(waiting).toEqual([start, audio(2), audio(3)]);
-  });
-
-  it("keeps one clock for both speakers, across a reopened line and words with no time", () => {
-    let now = 5000;
-    const times = new SpokenTimes(() => now);
-    times.open();
-    const child = times.item("one", 400);
-    expect(times.item("one", 9000)).toBe(child);
-    const maya = times.at(1200);
-    expect(maya).toBeGreaterThan(child);
-    now += 1500;
-    times.open();
-    now += 300;
-    const later = times.at(null);
-    expect(later).toBeGreaterThan(maya);
-    expect(times.item("one", 500)).toBeGreaterThan(later);
-  });
-
-  it("still finds the kit's waiting list", () => {
-    initializeLogger({ pretty: false, level: "silent" });
-    const duplex = new inference.DuplexModel({ apiKey: "key", apiSecret: "secret", baseURL: "http://127.0.0.1:9/v1", model: "openai/gpt-live-1.1" }).session();
-    duplex.on("error", () => {});
-    expect((duplex as unknown as { queued: unknown }).queued).toEqual([]);
-    void duplex.close();
   });
 });

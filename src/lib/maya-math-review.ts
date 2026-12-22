@@ -57,7 +57,7 @@ export async function runMathReview<Input = MathReviewInput>(reviewer: MathRevie
       const signal = stop ? AbortSignal.any([limit, stop]) : limit;
       const first = await hedgedOnce(reviewer, signal);
       if (first.verdict !== "unsure" || first.malformed || !reviewer.retry || signal.aborted) {
-        const result: MathReviewResult = { verdict: first.verdict, reason: first.reason, ...(first.retried ? { retried: true as const } : {}) };
+        const result: MathReviewResult = { verdict: first.verdict, reason: first.reason, ...(first.retried ? { retried: true as const } : {}), ...(first.corrects ? { corrects: first.corrects } : {}) };
         if (first.malformed) malformedResults.add(result);
         return result;
       }
