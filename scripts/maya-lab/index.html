@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en" data-look="warm" data-mode="MODE">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Maya voice lab · Unica Learning</title>
+  <link rel="stylesheet" href="/warm.css">
+  <link rel="stylesheet" href="/lab.css">
+  <link rel="stylesheet" href="/board.css">
+  <script type="module" src="/client.js"></script>
+</head>
+<body>
+  <header><strong><i></i>Unica</strong><span>Maya voice lab</span><small id="mode"></small></header>
+  <main>
+    <div class="row heading"><h1>Talk to Maya</h1><a id="lesson-link" href="/lesson">Try the shared board</a><a id="switch" href="/voices">Original A/B/C test</a></div>
+    <p id="subtitle">Version B · GPT-Live 1.1 with Marin. Choose the model Maya consults for math help.</p>
+    <fieldset id="choices"><legend>Choose a version</legend></fieldset>
+    <div id="formats" role="group" aria-label="Board experience" hidden>
+      <button id="style-pen" aria-pressed="false"><span>A</span> Whiteboard</button>
+      <button id="style-objects" aria-pressed="false"><span>B</span> Objects</button>
+      <button id="style-adaptive" aria-pressed="true"><span>C</span> Adaptive</button>
+    </div>
+    <details id="practice" class="review" hidden>
+      <summary>Practice history · fictional profiles</summary>
+      <p>Optional, on this browser only. Switching profiles starts a clean board. No names, recordings, writing or conversation are saved. Voice lessons receive only counts and preferences for this skill.</p>
+      <div class="controls">
+        <label>Profile <select id="profile" autocomplete="off"><option value="">Guest</option><option value="sun">Sun</option><option value="moon">Moon</option></select></label>
+        <label>Prefer <select id="preference"></select></label>
+        <label>What helped with this skill? <select id="helped"></select></label>
+      </div>
+      <output></output>
+      <p>Independent means a fresh practice question checked correctly on the first try without a hint, jumps or live voice. Checked only means we can’t tell how much help you had.</p>
+      <div class="controls"><button id="restart">Restart lesson</button><button id="fresh">Fresh practice</button><button id="forget">Erase this profile</button></div>
+      <p role="status"></p>
+    </details>
+    <div class="workspace">
+      <section id="board" aria-label="Shared whiteboard" hidden></section>
+      <section class="stage" aria-label="Practice call">
+        <div class="row"><label for="problem">Practice problem</label><select id="problem"></select></div>
+        <img src="/maya.webp" alt="" width="108" height="108">
+        <div id="selected"></div>
+        <div class="row center"><span id="state" role="status">Ready</span><time>3:00</time></div>
+        <div class="buttons">
+          <button id="start">Start call</button>
+          <button id="mute" hidden>Mute</button>
+          <button id="end" hidden>End call</button>
+        </div>
+        <p id="error" role="alert"></p>
+        <div id="billing">
+          <label><input type="checkbox" id="credits" autocomplete="off"><span>I’ve disabled paid overages and checked my <a href="https://cloud.livekit.io/" rel="noopener noreferrer" target="_blank">LiveKit credits</a></span></label>
+          <p>Up to 3 minutes. Use a credit-only project. This lab can’t enforce a spending cap. Use an adult voice and fictional details.</p>
+        </div>
+        <p id="demo" hidden>Offline control demo. No microphone or model calls.</p>
+      </section>
+      <section class="log" aria-label="Live transcript">
+        <div class="row"><h2>Conversation</h2><button id="clear">Clear</button></div>
+        <div id="monitor" role="status"></div>
+        <div id="messages" tabindex="0"></div>
+        <p id="partial"></p>
+        <details id="timing" hidden>
+          <summary>Lesson timing</summary>
+          <p id="metrics"></p>
+          <p>Mic to estimated speaker output, including device delay when available. Noise and acknowledgments can affect matches. Use the timeline to check them.</p>
+          <div class="review" id="playback-review"></div>
+          <pre tabindex="0"></pre>
+        </details>
+        <small>Transcript clears on your next call or page reload.</small>
+      </section>
+    </div>
+    <details id="scorecard" class="review" hidden>
+      <summary>Teaching review · compare two runs</summary>
+      <p>Use Adaptive C as a guest. Start each scenario on a clean board. Read the learner lines in order. Enter only actual replies from two adult trials with the same inputs and board actions. Leave a turn blank if the input changed. A deliberate pause can be marked [silence].</p>
+      <p>Rate each reply for correct math, the stated criterion, unnecessary repetition and teaching quality from 1 to 10. A stale answer or lost correction is a failure. Scores cover fully rated pairs only. Replies and scores stay in this tab until cleared, reloaded or you switch profiles.</p>
+      <div class="controls"><label>Scenario <select id="scenario"></select></label><button id="erase-reviews">Clear comparisons</button></div>
+      <button id="use-call" hidden>Use last call as candidate</button><p id="import-status" role="status"></p>
+      <div id="case"></div><output id="scores" aria-live="polite"></output>
+    </details>
+    <section class="ratings">
+      <div class="row"><h2>Compare your calls</h2><button id="reset">Reset scores</button></div>
+      <p>Score each version from 1 to 5 for this problem. Only scores are saved in this browser.</p>
+      <p id="timing-note">Timing shows the median duration of completed reasoning requests in the latest call for each model on this problem. It excludes voice playback and clears on reload.</p>
+      <table><thead><tr><th scope="col">How well did Maya…</th></tr></thead><tbody></tbody></table>
+    </section>
+  </main>
+</body>
+</html>

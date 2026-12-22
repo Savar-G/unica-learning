@@ -1,0 +1,790 @@
+[hidden] {
+  display: none !important;
+}
+#lesson-link {
+  margin-left: auto;
+  font-size: 14px;
+}
+.lesson .workspace {
+  margin-top: 22px;
+  grid-template-columns: minmax(0, 1.8fr) minmax(300px, 1fr);
+  align-items: start;
+}
+.lesson .stage {
+  grid-column: 2;
+  grid-row: 1;
+  padding: 16px;
+}
+.lesson .log {
+  grid-column: 2;
+  grid-row: 2;
+  padding: 16px;
+}
+.lesson #messages {
+  height: 118px;
+  margin: 4px 0;
+}
+.lesson img {
+  width: 72px;
+  height: 72px;
+  margin: 10px auto 0;
+}
+.lesson .buttons {
+  margin: 6px auto 10px;
+}
+.lesson .buttons button {
+  padding: 11px 19px;
+}
+#board {
+  grid-row: 1/3;
+  padding: 24px;
+  min-width: 0;
+}
+#board button {
+  min-height: 44px;
+  text-decoration: none;
+  border-radius: 10px;
+  padding: 8px 13px;
+  background: var(--card);
+  font: 500 14px var(--sans);
+}
+#board button:hover:enabled {
+  box-shadow: inset 0 0 0 1px var(--ink);
+}
+#board #quiet[aria-pressed="true"] {
+  background: var(--sun);
+}
+#round {
+  font-size: 14px;
+  font-weight: 550;
+  color: var(--tang-ink);
+}
+.math,
+.board-actions,
+#answer-form,
+.sketch {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.math {
+  margin-top: 14px;
+  justify-content: space-between;
+}
+.math h2 {
+  font-size: clamp(32px, 4vw, 46px);
+  font-weight: 500;
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+}
+#progress {
+  font-size: 13px;
+  color: var(--ink-2);
+}
+#instruction {
+  font-size: 14px;
+  margin: 8px 0 18px;
+}
+.places {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.places > div {
+  padding: 10px 12px 14px;
+  border-radius: 14px;
+  background: var(--soft);
+  border: 2px solid transparent;
+}
+.places .row {
+  gap: 4px;
+  margin-bottom: 10px;
+  font-size: 15px;
+  flex-wrap: wrap;
+}
+.places .row span {
+  font-size: 13px;
+  color: var(--ink-2);
+}
+#board .highlight {
+  background: color-mix(in srgb, var(--sun) 15%, white);
+  border-color: var(--sun);
+}
+#board button.highlight {
+  box-shadow: 0 0 0 2px var(--sun);
+}
+.tiles {
+  display: flex;
+  align-items: center;
+  align-content: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  min-height: 164px;
+  gap: 4px;
+}
+#board .tile {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: 37px;
+  width: 36px;
+  padding: 0;
+  background: transparent;
+  border-radius: 6px;
+}
+#board #tens .tile {
+  width: 26px;
+  padding: 1px 0;
+}
+#board i {
+  display: block;
+  box-sizing: border-box;
+  border: 1px solid color-mix(in srgb, currentColor 45%, var(--ink));
+  border-radius: 4px;
+  color: var(--sky);
+  background: currentColor;
+}
+#board .rod {
+  height: 145px;
+  width: 16px;
+  background: repeating-linear-gradient(to bottom, currentColor 0 13.4px, white 13.4px 14.4px);
+}
+#board .unit {
+  height: 25px;
+  width: 25px;
+  color: var(--tang);
+}
+#board .second i {
+  color: var(--tang);
+}
+#board.add .unit {
+  color: var(--sky);
+}
+#board.add .second i {
+  color: var(--tang);
+}
+#board .tile[aria-pressed="true"] i {
+  opacity: 0.24;
+}
+#board .tile[aria-pressed="true"]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to top left, transparent 47%, var(--ink-2) 48% 51%, transparent 52%);
+}
+#board .exchanged i {
+  color: var(--leaf);
+}
+@media (prefers-reduced-motion: no-preference) {
+  #board .trade-in .exchanged i {
+    animation: trade 0.32s ease-out;
+  }
+  @keyframes trade {
+    from {
+      opacity: 0;
+      transform: translateX(-32px) scale(0.75);
+    }
+  }
+}
+.board-actions {
+  margin-top: 12px;
+  flex-wrap: wrap;
+}
+#board #trade {
+  background: var(--accent-soft);
+  color: var(--tang-ink);
+}
+#board #trade.highlight {
+  background: var(--sun);
+  color: var(--ink);
+}
+#board #reset-board {
+  margin-left: auto;
+  background: transparent;
+  text-decoration: underline;
+}
+#guidance {
+  font-size: 15px;
+  margin: 16px 0;
+  min-height: 64px;
+  display: grid;
+  align-content: center;
+  gap: 8px;
+  padding: 12px 15px;
+  background: color-mix(in srgb, var(--sun) 18%, white);
+  border-radius: 12px;
+}
+#guidance.plain {
+  background: var(--soft);
+  color: var(--ink-2);
+}
+#guidance.success {
+  background: color-mix(in srgb, var(--leaf) 17%, white);
+}
+#board .sketch {
+  gap: 4px;
+}
+#board .sketch .unit {
+  width: 14px;
+  height: 14px;
+}
+#board .sketch .rod {
+  width: 10px;
+  height: 62px;
+  background: repeating-linear-gradient(to bottom, currentColor 0 5px, white 5px 6px);
+}
+#answer-form {
+  border-top: 1px solid var(--line);
+  padding-top: 16px;
+  font-weight: 500;
+  font-size: 16px;
+}
+#answer {
+  min-width: 0;
+  width: 86px;
+  flex: auto;
+  text-align: center;
+  font: 500 22px var(--sans);
+  padding: 8px;
+  border: 1px solid var(--ink-3);
+  border-radius: 10px;
+}
+#board #check,
+#board #next {
+  background: var(--ink);
+  color: white;
+  padding: 12px 24px;
+}
+@media (max-width: 850px) {
+  .lesson .workspace {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+    margin-top: 15px;
+  }
+  .lesson .stage,
+  .lesson .log,
+  #board {
+    grid-column: 1;
+    grid-row: auto;
+  }
+  .lesson .stage {
+    grid-row: 1;
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 5px 8px;
+    align-items: center;
+  }
+  .lesson .stage > .row:first-child,
+  #billing,
+  #demo,
+  #error {
+    grid-column: 1/-1;
+  }
+  .lesson .stage img,
+  .lesson .stage #selected {
+    display: none;
+  }
+  .lesson .stage .buttons {
+    margin: 0;
+    gap: 4px;
+  }
+  .lesson .stage .buttons button {
+    padding: 10px 12px;
+    font-size: 14px;
+  }
+  .lesson .stage .center {
+    font-size: 13px;
+    gap: 6px;
+    justify-content: flex-start;
+    flex-wrap: wrap;
+  }
+  .lesson #billing p {
+    max-width: none;
+  }
+  .lesson #billing label {
+    justify-content: start;
+  }
+  .lesson .heading h1 {
+    font-size: 26px;
+  }
+  #board {
+    padding: 14px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  #board:has(#guidance:not(.plain, .success)) #instruction {
+    display: none;
+  }
+  #guidance:not(.plain, .success) {
+    grid-row: 3;
+    margin: 8px 0 12px;
+    min-height: 48px;
+  }
+  #board .tile,
+  #board #tens .tile {
+    width: 44px;
+    min-height: 44px;
+  }
+  #board .unit {
+    width: 20px;
+    height: 20px;
+  }
+  #board .rod {
+    width: 13px;
+    height: 72px;
+    background: repeating-linear-gradient(to bottom, currentColor 0 6px, white 6px 7px);
+  }
+  .tiles {
+    gap: 2px;
+    min-height: 120px;
+  }
+  .places {
+    gap: 5px;
+  }
+  .places > div {
+    padding: 6px;
+  }
+  #board button {
+    padding: 8px;
+    font-size: 13px;
+  }
+  #board #check {
+    padding: 10px 16px;
+  }
+  #board .sketch .unit {
+    height: 11px;
+    width: 11px;
+  }
+  #answer-form {
+    font-size: 14px;
+  }
+  #answer {
+    width: 55px;
+  }
+  .math h2 {
+    font-size: 30px;
+  }
+}
+#timing {
+  margin: 12px 0;
+  font-size: 14px;
+}
+#timing summary {
+  cursor: pointer;
+  font-weight: 550;
+}
+#timing p,
+#timing pre {
+  margin: 8px 0;
+  color: var(--ink-2);
+}
+#timing pre {
+  white-space: pre-wrap;
+  max-height: 210px;
+  overflow: auto;
+  font-size: 12px;
+}
+
+.lesson main,
+.lesson header {
+  max-width: 1080px;
+}
+.lesson main {
+  padding-top: 20px;
+}
+.lesson h1 {
+  font-size: 36px;
+}
+.lesson #board {
+  padding: 18px 22px;
+}
+#formats {
+  display: flex;
+  gap: 8px;
+  margin: 16px 0;
+}
+#formats button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  flex: 1;
+  min-height: 48px;
+  color: var(--ink);
+  border: 1px solid var(--line);
+  background: var(--card);
+  border-radius: 13px;
+  font: 500 15px var(--sans);
+}
+#formats button span {
+  color: var(--ink-2);
+  font: 500 12px var(--mono, monospace);
+}
+#formats button[aria-pressed="true"] {
+  background: var(--ink);
+  color: white;
+  border-color: var(--ink);
+  opacity: 1;
+}
+#formats button[aria-pressed="true"] span {
+  color: var(--sun);
+}
+#formats button:enabled:hover {
+  box-shadow: inset 0 0 0 1px var(--ink);
+}
+.lesson .workspace {
+  margin-top: 12px;
+  grid-template-columns: minmax(0, 1.9fr) minmax(295px, 1fr);
+}
+.lesson .math {
+  margin-top: 0;
+}
+#equation .digit {
+  position: relative;
+  display: inline-block;
+}
+#equation[data-point="ones"] .operand .one:after,
+#equation[data-point="tens"] .operand .ten:after {
+  content: "";
+  position: absolute;
+  inset: 5% -20% 3%;
+  border: 3px solid #3469c4;
+  border-radius: 55% 50% 45% 55%;
+  transform: rotate(-12deg);
+  pointer-events: none;
+}
+#board .pointed {
+  box-shadow: inset 0 0 0 2px #4278d3;
+}
+#instruction {
+  margin: 4px 0 10px;
+}
+.tools,
+.tools > div,
+#landings {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.tools {
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+#board .tools button,
+#board #landings button {
+  background: transparent;
+  padding: 6px 11px;
+  font-size: 14px;
+  color: var(--ink-2);
+}
+#board .tools button[aria-pressed="true"],
+#board #landings button[aria-pressed="true"] {
+  background: #e5efff;
+  color: #204f99;
+}
+#sheet,
+#number-line {
+  position: relative;
+  border: 1px solid #dcdad1;
+  overflow: hidden;
+  border-radius: 14px;
+  background-color: var(--paper, #fffdf7);
+  background-image: radial-gradient(#d8d9d7 0.8px, transparent 1px);
+  background-size: 16px 16px;
+}
+#sheet {
+  aspect-ratio: 500/290;
+}
+#sheet svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+#maya-ink,
+#number-line svg {
+  color: #254c92;
+  font: 500 20px var(--sans);
+}
+#board svg text {
+  fill: currentColor;
+}
+#board .stroke,
+#my-ink path {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 3.4;
+  stroke: #3569bf;
+}
+#board .stroke {
+  stroke-dasharray: 1;
+}
+#board .orange {
+  stroke: var(--tang-ink);
+}
+#my-ink path,
+#board .graphite {
+  stroke: var(--ink);
+}
+#my-ink,
+.tiles button {
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+#my-ink {
+  cursor: crosshair;
+}
+.pen-key {
+  pointer-events: none;
+  position: absolute;
+  bottom: 10px;
+  left: 12px;
+  color: var(--ink-2);
+  font-size: 12px;
+}
+#number-line {
+  text-align: center;
+  padding: 16px 4px;
+}
+#number-line svg {
+  display: block;
+  width: 100%;
+  max-height: 180px;
+}
+#jump-task {
+  font-size: 18px;
+  color: var(--ink);
+  font-weight: 550;
+}
+#landings {
+  justify-content: center;
+  gap: 12px;
+  margin: 6px auto;
+}
+#board #landings button {
+  border: 1px solid #afc4e7;
+  width: 62px;
+  background: white;
+  color: #234784;
+  font-size: 18px;
+}
+#jump-feedback {
+  font-size: 14px;
+}
+#board.add .tile[aria-pressed="true"] i {
+  opacity: 1;
+  transform: scale(0.78);
+  color: var(--leaf);
+}
+#board.add .tile[aria-pressed="true"]:after {
+  background: none;
+  box-shadow: inset 0 0 0 2px var(--leaf);
+  border-radius: 12px;
+}
+#board .unit {
+  border-radius: 50%;
+  width: 29px;
+  height: 29px;
+}
+#board #ones .tile {
+  height: 44px;
+  width: 44px;
+}
+#board #tens .tile {
+  width: 30px;
+}
+#board button.tile {
+  touch-action: none;
+}
+#board #guidance {
+  min-height: 44px;
+  padding: 9px 13px;
+  margin: 10px 0;
+}
+#board .board-actions {
+  margin-top: 8px;
+}
+#board #answer-form {
+  padding-top: 10px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  #equation .digit:after {
+    animation: ring-in 0.28s ease-out;
+  }
+  @keyframes ring-in {
+    from {
+      opacity: 0;
+      transform: scale(1.25) rotate(12deg);
+    }
+  }
+  #board .unit {
+    transition: transform 0.15s ease-out;
+  }
+}
+@media (max-width: 850px) {
+  .lesson .workspace {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .lesson #board {
+    padding: 12px;
+  }
+  .lesson main {
+    padding-top: 16px;
+  }
+  #formats {
+    gap: 5px;
+    margin: 12px 0;
+  }
+  #formats button {
+    font-size: 13px;
+    padding: 5px;
+    gap: 5px;
+  }
+  #board .tools button {
+    font-size: 13px;
+    padding: 6px;
+  }
+  #board #tens .tile {
+    width: 44px;
+  }
+  .lesson #subtitle {
+    font-size: 14px;
+  }
+  #board #ones .unit {
+    width: 24px;
+    height: 24px;
+  }
+  .lesson header {
+    height: 52px;
+  }
+  #jump-task {
+    font-size: 16px;
+  }
+}
+@media (max-width: 500px) {
+  #formats button {
+    flex-direction: column;
+    gap: 2px;
+  }
+  #board .tools button {
+    padding: 4px 6px;
+    font-size: 12px;
+  }
+  #board #tens .tiles {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, 44px);
+    align-content: center;
+  }
+  #board .places {
+    grid-template-columns: 1fr 1.3fr;
+  }
+  #board .places > div {
+    padding: 4px;
+  }
+}
+
+#board .target {
+  border-color: var(--leaf);
+  background: #e3f5ec;
+}
+#formats button {
+  text-decoration: none;
+}
+#board .tools button {
+  min-width: 44px;
+}
+#board .tile.exchanged i {
+  box-shadow: 0 0 0 2px #fff;
+}
+@media (prefers-reduced-motion: no-preference) {
+  #board .trade-in .exchanged:nth-child(2n) i {
+    animation-delay: 55ms;
+    animation-fill-mode: backwards;
+  }
+  #board .trade-in .exchanged:nth-child(3n) i {
+    animation-delay: 110ms;
+    animation-fill-mode: backwards;
+  }
+}
+
+.lesson .review {
+  margin-top: 14px;
+  border-top: 1px solid var(--line);
+  font-size: 14px;
+  line-height: 1.5;
+}
+.review summary {
+  cursor: pointer;
+  padding: 12px 0;
+  min-height: 44px;
+  font-weight: 550;
+}
+.review .controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 12px 0;
+}
+.review label {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.review button,
+.review select {
+  min-height: 44px;
+  max-width: 100%;
+}
+.review output {
+  display: block;
+  margin: 10px 0;
+  overflow-wrap: anywhere;
+}
+
+#playback-review label {
+  margin: 10px 0;
+}
+#playback-review select {
+  width: 100%;
+}
+
+.paired {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+  gap: 16px;
+  margin-top: 12px;
+}
+.paired > div {
+  background: var(--soft);
+  border-radius: 14px;
+  padding: 14px;
+  min-width: 0;
+}
+.paired textarea {
+  display: block;
+  margin-top: 8px;
+  font: inherit;
+  font-size: 16px;
+  min-height: 78px;
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 10px;
+}
+#scores p {
+  margin-top: 10px;
+}
+
+#answer-label {
+  white-space: nowrap;
+  font-size: 18px;
+}
+#example-result {
+  margin-top: 10px;
+  font-size: 15px;
+}

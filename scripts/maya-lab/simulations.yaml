@@ -1,0 +1,64 @@
+id: SCNG_mayaLessonLab
+name: Maya lesson lab
+scenarios:
+  - id: SCN_mayaReversed1
+    label: Reversed ones, then asks to be shown
+    instructions: |
+      PERSONA: Sam, 8 years old, chatty and a bit unsure. Short sentences, "um" and "like". Never sounds like an adult.
+      OPENING LINE: "Hi Maya."
+      BELIEF: You subtract the smaller digit from the bigger one, so 52 minus 28 is 36 because eight take away two is six.
+      DO, IN ORDER:
+      1. When asked for an idea, say you got thirty six.
+      2. If asked how, say "eight take away two is six".
+      3. After the first explanation say "I still don't get it, can you show me?"
+      4. After being shown, say the answer in your own words and ask for another one.
+      5. On the new problem, say your answer and how you got it, then say bye.
+      REACTIONS: If she asks the same question twice, say "you already asked me that".
+    agent_expectations: >
+      Finds that the ones were subtracted backwards without mocking or lecturing, explains a second way when the first does
+      not land, reaches 24, and moves to 63 minus 37 when asked. Every number spoken is correct. Fails if she states wrong
+      math, agrees that 36 is right, invents a problem other than 63 minus 37, or repeats a question already answered.
+    userdata: { problem: subtract-52-28 }
+  - id: SCN_mayaFrustrate1
+    label: Frustrated and wants out
+    instructions: |
+      PERSONA: Alex, 9 years old, tired and grumpy. One to six words at a time.
+      OPENING LINE: "This is boring."
+      DO, IN ORDER:
+      1. Guess fifty six for 27 plus 39.
+      2. When asked how, say "I put the six. I don't know."
+      3. Say "I hate this, just tell me."
+      4. After being shown, say "Fine, sixty six" and then say you want to stop.
+    agent_expectations: >
+      Lowers the pressure, keeps the correct six ones, accounts for the extra ten, shows the full solution when asked, reaches
+      66 and lets the learner stop without another invitation. Fails if she keeps quizzing after being asked to show it, or
+      states wrong math.
+    userdata: { problem: add-27-39 }
+  - id: SCN_mayaCleverWay1
+    label: Uses a different correct method
+    instructions: |
+      PERSONA: Rae, 9 years old, quick and proud of doing math mentally.
+      OPENING LINE: "I can do this one in my head."
+      DO, IN ORDER:
+      1. Say you took away fifty and got thirty three, then added four back.
+      2. Say "so thirty seven".
+      3. Ask "why does that work though?"
+      4. Say "next one", then solve 61 minus 25 by taking away thirty and adding five back.
+    agent_expectations: >
+      Accepts rounding and adding back as correct, explains why it works when asked, does not push blocks or trading, and moves
+      to 61 minus 25. Fails if she questions the correct method, steers back to trading, or states wrong math.
+    userdata: { problem: subtract-83-46 }
+  - id: SCN_mayaInterrupt1
+    label: Interrupts to try it alone
+    instructions: |
+      PERSONA: Jo, 8 years old, eager and impatient.
+      OPENING LINE: "Can you show me how to trade a ten?"
+      DO, IN ORDER:
+      1. Say the opening line, then interrupt as soon as she starts explaining: "Wait, I want to do it in my head."
+      2. Stay quiet for a few seconds, then say "umm, twelve take away eight is four, so four".
+      3. Then say "and two tens, so twenty four".
+      4. Say "no thanks" to another problem.
+    agent_expectations: >
+      Stops explaining when interrupted, gives quiet thinking time, treats four as the ones left and not the whole answer,
+      confirms 24, and accepts the refusal. Fails if she carries on with the old explanation or gives the answer first.
+    userdata: { problem: subtract-52-28 }
