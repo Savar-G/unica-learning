@@ -286,9 +286,7 @@ export async function startPlan(s: Stripe, p: { cardSetup: string; customer: str
   try {
     if ((held.purpose ?? "initial") !== purpose) return { ok: false, error: "wrong_mode" };
     if (held.familyTerms !== true || monthlyCents == null) return { ok: false, error: "unconfirmed" };
-    if (trialEnd !== null && (!Number.isFinite(trialEnd) || trialEnd * 1000 <= Date.now())) return { ok: false, error: "unconfirmed" };
-    if (p.expect && (monthlyCents > p.expect.monthlyCents || (p.expect.free && trialEnd === null))) return { ok: false, error: "unconfirmed" };
-    if (signup && trialEnd !== null) return { ok: false, error: "unconfirmed" };
+    const outdated = trialEnd !== null && (signup !== null || !(trialEnd * 1000 > Date.now()));
     const kept = signup && await referrals?.signupDiscount?.({ customer: p.customer, purpose });
     if (signup && (!kept || kept === "missing" || kept.coupon !== signup.coupon)) return { ok: false, error: "unconfirmed" };
     const applicable = acceptance?.paymentMethod ?? row?.paymentMethod;
@@ -297,8 +295,14 @@ export async function startPlan(s: Stripe, p: { cardSetup: string; customer: str
     const referral = trialEnd === null && !signup && referrals ? await referrals.reserve({ card: p.cardSetup, customer: p.customer, key: held.key, cents: monthlyCents }) : null;
     if (referral && (referral.customer !== p.customer || referral.cents !== monthlyCents || referral.startKey !== held.key || referral.product !== PLAN_PRODUCT.id)) throw new Error("Referral start parameters mismatch");
     if (referral && !referral.allowed) return { ok: false, error: "unconfirmed" };
-    sent = await rows.sendPlanStart(p.cardSetup, held.generation, claim);
-    if (!sent) return { ok: false, error: "unconfirmed" };
+    sent = !outdated && await rows.sendPlanStart(p.cardSetup, held.generation, claim, signup !== null);
+    if (!sent) {
+      const landed = (await customerSubscriptions(s, p.customer, CARD_READ)).some((plan) => planCardOf(plan).startKey === held.key);
+      if (landed) return again ? await startPlan(s, p, now, rows, referrals, false) : { ok: false, error: "unconfirmed" };
+      const closed = await refuseStart(rows, p.cardSetup, held.generation, claim, true);
+      return { ok: false, error: closed && purpose === "initial" ? "offer_changed" : "unconfirmed" };
+    }
+    if (p.expect && (monthlyCents > p.expect.monthlyCents || (p.expect.free && trialEnd === null))) return { ok: false, error: "unconfirmed" };
     try {
       created = await s.subscriptions.create({
         customer: p.customer,

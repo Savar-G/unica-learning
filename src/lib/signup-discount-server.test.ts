@@ -6,14 +6,15 @@ vi.mock("server-only", () => ({}));
 import { SIGNUP_COUPON_ID, signupDiscount } from "@/lib/signup-discount-server";
 
 const COUPON = { id: SIGNUP_COUPON_ID, valid: true, percent_off: 50, amount_off: null, duration: "once", applies_to: { products: ["unica_math"] } };
-function world({ promo = "STMATTHEWS" as string | null, window = "none", paid = {} as Record<string, number[]>, coupon = COUPON as object | null, hadPaid = null as boolean | null, failing = "" } = {}) {
+function world({ promo = "STMATTHEWS" as string | null, window = "none", paid = {} as Record<string, number[]>, coupon = COUPON as object | null, hadPaid = null as boolean | null, usedBy = null as string | null, failing = "" } = {}) {
   const writes: string[] = [];
   const db = createClient<Database>("https://fixture.invalid", "synthetic", { auth: { persistSession: false, autoRefreshToken: false }, db: { retry: false }, global: { fetch: async (input) => {
     const url = new URL(String(input));
     if (failing && url.pathname.endsWith(failing)) return Response.json({ message: "down" }, { status: 503 });
     if (url.pathname.endsWith("/family_signup_promo")) return Response.json(promo);
     if (url.pathname.endsWith("/family_plan_offer_v2")) return Response.json({ monthly_cents: 7999, window, ends_at: window === "open" ? "2027-01-10T00:00:00Z" : null });
-    if (url.pathname.endsWith("/referral_accounts")) return Response.json(hadPaid === null ? [] : [{ had_paid: hadPaid }]);
+    if (url.pathname.endsWith("/referral_accounts")) return Response.json(hadPaid === null && !usedBy ? [] : [{ had_paid: hadPaid === true, signup_start_key: usedBy && "start" }]);
+    if (url.pathname.endsWith("/plan_starts")) return Response.json(usedBy === "deleted" ? [] : [{ state: usedBy }]);
     if (url.pathname.endsWith("/card_setups")) return Response.json(url.searchParams.has("parent_id") ? [{ stripe_customer_id: "cus" }, { stripe_customer_id: "cus_sibling" }] : [{ parent_id: "parent", child_id: "child" }]);
     return Response.json([]);
   } } });
@@ -39,6 +40,11 @@ it("is used once, also after the child whose first payment had it was deleted", 
   expect(await world({ hadPaid: true }).ask()).toBeNull();
   expect(await world({ hadPaid: false }).ask()).toEqual({ coupon: SIGNUP_COUPON_ID });
 });
+it("counts as used from the start that took it, before the payment is recorded and after that child was deleted", async () => {
+  expect(await world({ usedBy: "started" }).ask()).toBeNull();
+  expect(await world({ usedBy: "deleted" }).ask("restart")).toBeNull();
+  expect(await world({ usedBy: "open" }).ask()).toEqual({ coupon: SIGNUP_COUPON_ID });
+});
 it.each([
   null, { ...COUPON, valid: false }, { ...COUPON, percent_off: 40 }, { ...COUPON, amount_off: 500, percent_off: null },
   { ...COUPON, duration: "forever" }, { ...COUPON, applies_to: { products: ["another"] } },
@@ -51,6 +57,6 @@ it.each(["new", "open"])("does not start a first plan whose first payment comes 
   expect(await world({ window }).ask()).toBe("missing");
   expect(await world({ window }).ask("restart")).toEqual({ coupon: SIGNUP_COUPON_ID });
 });
-it.each(["/family_signup_promo", "/card_setups", "/referral_accounts"])("stops instead of guessing when %s cannot be read", async (failing) => {
-  await expect(world({ failing }).ask()).rejects.toThrow("Sign-up discount");
+it.each(["/family_signup_promo", "/card_setups", "/referral_accounts", "/plan_starts"])("stops instead of guessing when %s cannot be read", async (failing) => {
+  await expect(world({ failing, usedBy: "started" }).ask()).rejects.toThrow("Sign-up discount");
 });

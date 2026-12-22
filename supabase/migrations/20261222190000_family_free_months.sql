@@ -424,6 +424,9 @@ alter table public.plan_starts
   add column sent_claim uuid,
   add constraint plan_starts_claim_whole check ((claim is null) = (claimed_at is null) and (sent_claim is null or claim is not null));
 
+-- The one start of a family that has its St. Matthew's discount. Empty until a start is about to be sent with it.
+alter table public.referral_accounts add column signup_start_key text;
+
 -- The admission of the site before this migration, unchanged, under the name that only the functions below call.
 do $migration$
 declare
@@ -465,28 +468,42 @@ revoke all on function public.guard_start_referral() from public, anon, authenti
 create trigger guard_start_referral before insert on public.referral_operations
   for each row when (new.start_key is not null) execute function public.guard_start_referral();
 
+-- A referral reward belongs to the family until a payment with it succeeds. When no child has used it and no payment or open
+-- start holds it, it waits again for the family's next payment, whichever child makes it.
+create function public.return_unused_referral_reward(p_reward uuid) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  update public.referral_rewards set started_at = null where id = p_reward and started_at is not null
+    and not exists (select 1 from public.referral_entitlements e left join public.referral_operations o on o.entitlement_id = e.id
+      where e.reward_id = p_reward and (e.used_at is not null or o.state <> 'absent'
+        or exists (select 1 from public.plan_starts s where s.start_key = o.start_key and s.state = 'open')));
+  if found then update public.referral_entitlements set child_id = null where reward_id = p_reward; end if;
+end $$;
+revoke all on function public.return_unused_referral_reward(uuid) from public, anon, authenticated, service_role;
+
+create function public.return_absent_referral() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  perform public.return_unused_referral_reward((select reward_id from public.referral_entitlements where id = new.entitlement_id));
+  return new;
+end $$;
+revoke all on function public.return_absent_referral() from public, anon, authenticated, service_role;
+create trigger return_absent_referral after update of state on public.referral_operations
+  for each row when (new.state = 'absent') execute function public.return_absent_referral();
+
 -- A start that ends without a plan gives back everything it held in the same step, whoever ended it: the family window, the
--- child's price and the referral discount. A discount with an invoice belongs to Stripe's answer and stays. A referral reward
--- that this start began, and that no child has used or holds, waits for the family's next payment again, whichever child makes it.
+-- child's price, the sign-up discount and the referral discount. A discount with an invoice belongs to Stripe's answer and stays.
 create function public.release_plan_start(p_key text) returns void
 language plpgsql security definer set search_path = '' as $$
 declare
   operation public.referral_operations;
-  reward uuid;
 begin
   update public.family_plan_windows set released = true where start_key = p_key and not confirmed and not released;
   update public.child_plan_prices set released = true where start_key = p_key and not confirmed and not released;
-  update public.referral_operations set state = 'absent' where start_key = p_key and state = 'reserved' and invoice is null
+  update public.referral_accounts set signup_start_key = null where signup_start_key = p_key;
+  update public.referral_operations set state = 'absent' where start_key = p_key and (state = 'absent' or (state = 'reserved' and invoice is null))
     returning * into operation;
-  if not found then return; end if;
-  perform public.end_family_card_operation(operation.id);
-  update public.referral_rewards r set started_at = null
-    where r.id = (select reward_id from public.referral_entitlements where id = operation.entitlement_id)
-      and r.started_at >= (select started_at from public.plan_starts where start_key = p_key)
-      and not exists (select 1 from public.referral_entitlements e where e.reward_id = r.id and (e.used_at is not null
-        or exists (select 1 from public.referral_operations o where o.entitlement_id = e.id and o.state <> 'absent')))
-    returning r.id into reward;
-  update public.referral_entitlements set child_id = null where reward_id = reward;
+  if found then perform public.end_family_card_operation(operation.id); end if;
 end $$;
 revoke all on function public.release_plan_start(text) from public, anon, authenticated, service_role;
 
@@ -500,9 +517,10 @@ revoke all on function public.release_ended_plan_start() from public, anon, auth
 create trigger release_ended_plan_start after update of state on public.plan_starts
   for each row when (old.state = 'open' and new.state in ('refused', 'team_ended')) execute function public.release_ended_plan_start();
 select public.release_plan_start(start_key) from public.plan_starts where state in ('refused', 'team_ended');
+select public.return_unused_referral_reward(id) from public.referral_rewards where started_at is not null;
 
 -- Refused by Stripe's answer to the request that sent it, or withdrawn before anyone sent it. p_final: the answer is the
--- one Stripe keeps for this start's key, so it settles the start for every request that sent it.
+-- one Stripe keeps for this start's key, or Stripe has no plan with that key, so it settles the start for every request.
 create function public.refuse_plan_start(p_card uuid, p_generation integer, p_claim uuid, p_final boolean default false) returns boolean
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -519,25 +537,37 @@ end $$;
 revoke all on function public.refuse_plan_start(uuid, integer, uuid, boolean) from public, anon, authenticated;
 grant execute on function public.refuse_plan_start(uuid, integer, uuid, boolean) to service_role;
 
--- Written right before the only request that creates the subscription. false: this request no longer holds the start, or the
--- child was promised a longer free month after the start was admitted, so a first request must not go out with the shorter one.
-create function public.send_plan_start(p_card uuid, p_generation integer, p_claim uuid) returns boolean
+-- Written right before every request that creates the subscription. false: nothing may go out, because this request no longer
+-- holds the start, held it too long, would send fewer free days than promised, or another start of the family has the sign-up
+-- discount. A promised month, the child's own or the one this start begins for the family, is 30 days from the request that
+-- sends it, also when an earlier request for the same start got no answer. A request leaves within 30 seconds of its claim,
+-- so Stripe has answered it before the next claim.
+create function public.send_plan_start(p_card uuid, p_generation integer, p_claim uuid, p_signup boolean default false) returns boolean
 language plpgsql security definer set search_path = '' as $$
 declare
   p uuid;
+  k text;
+  account uuid;
 begin
-  select parent_id into p from public.plan_starts where card_setup_id = p_card and generation = p_generation;
+  select parent_id, start_key into p, k from public.plan_starts where card_setup_id = p_card and generation = p_generation;
   if not found then return false; end if;
   perform 1 from public.parents where id = p for share;
   update public.plan_starts set sent_claim = coalesce(sent_claim, p_claim)
     where card_setup_id = p_card and generation = p_generation and state = 'open' and claim = p_claim
-      and started_at > clock_timestamp() - interval '23 hours'
-      and (sent_claim is not null or purpose <> 'initial' or coalesce(trial_end >= started_at + interval '720 hours', false)
-        or not public.child_free_month_owed((select child_id from public.card_setups where id = p_card)));
+      and started_at > clock_timestamp() - interval '23 hours' and claimed_at > clock_timestamp() - interval '30 seconds'
+      and (purpose <> 'initial' or coalesce(trial_end > claimed_at + interval '720 hours' - interval '30 seconds', false)
+        or not (public.child_free_month_owed((select child_id from public.card_setups where id = p_card))
+          or exists (select 1 from public.family_plan_windows w where w.parent_id = p and w.start_key = k and w.ends_at is not null)));
+  if not found then return false; end if;
+  if p_signup then
+    account := public.referral_account(p);
+    update public.referral_accounts set signup_start_key = k
+      where id = account and not had_paid and coalesce(signup_start_key, k) = k;
+  end if;
   return found;
 end $$;
-revoke all on function public.send_plan_start(uuid, integer, uuid) from public, anon, authenticated;
-grant execute on function public.send_plan_start(uuid, integer, uuid) to service_role;
+revoke all on function public.send_plan_start(uuid, integer, uuid, boolean) from public, anon, authenticated;
+grant execute on function public.send_plan_start(uuid, integer, uuid, boolean) to service_role;
 
 -- Every start of the current site. The step locks the parent, so one family's claims run one at a time. claim in the
 -- answer: 'held' (this request may send), 'busy' (another request holds it or it is settled) or 'withdrawn' (the last

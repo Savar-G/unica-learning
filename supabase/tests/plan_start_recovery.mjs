@@ -26,11 +26,11 @@ export default async function checkPlanStartRecovery({ db: host, migration }) {
       assert(sql, "Missing plan start fixture dependency in " + file);
       await db.query(sql);
     }
-    const stranded = await strandBefore(db);
+    const stranded = await strandBefore(db), lost = await loseBefore(db);
     await db.query(migration(FREE_MONTHS));
     await installMayaNotices(db, migration);
     await db.query(migration(NOTICES));
-    await check(db, await application(), stranded);
+    await check(db, await application(), stranded, lost);
   } finally {
     await db.end().catch(() => {});
     await host.query(`drop database ${database} with (force)`);
@@ -95,6 +95,41 @@ async function strandBefore(db) {
   return f;
 }
 
+async function loseBefore(db) {
+  const lost = {};
+  for (const child of ["restart", "sibling", "renewal"]) for (const left of ["absent", "reserved", "used"]) {
+    if (child === "renewal" && left === "reserved") continue;
+    const f = await newFamily(db, 3), n = child === "sibling" ? 1 : 0, key = randomUUID(), first = randomUUID();
+    await db.query("select public.admit_family_plan_start($1, 1, $2, 'pm', 'initial', 7999, '')", [f.cards[0], first]);
+    await db.query("select public.finish_family_plan_start($1, 1, 'started', $2, now(), false)", [f.cards[0], "sub_" + first]);
+    await db.query("update plan_starts set started_at = started_at - interval '40 days', trial_end = trial_end - interval '40 days', first_charge_at = now() - interval '10 days' where start_key = $1", [first]);
+    await db.query("update family_plan_windows set started_at = started_at - interval '40 days', ends_at = ends_at - interval '40 days' where start_key = $1", [first]);
+    await refer(db, f);
+    const renewal = child === "renewal";
+    if (!renewal) await db.query("select public.admit_family_plan_start($1, $2, $3, 'pm', $4, 7999, '')", [f.cards[n], n ? 1 : 2, key, n ? "initial" : "restart"]);
+    const { reservation } = await command(db, { ...(renewal ? { action: "reserve", invoice: "in_" + key, paid: true } : { action: "start" }), parent: f.parent, child: f.children[n], customer: "cus_" + f.cards[n], key, cents: 7999, coupon: "half", product: "unica_math" });
+    assert(reservation, "the earlier site reserved the discount");
+    if (!renewal) await db.query("select public.finish_family_plan_start($1, $2, $3, $4, null, false)", [f.cards[n], n ? 1 : 2, left === "used" ? "started" : "refused", left === "used" ? "sub_" + key : null]);
+    if (left !== "reserved") await command(db, { action: "finish", parent: f.parent, child: f.children[n], customer: "cus_" + f.cards[n], operation: reservation.id, result: left === "used" ? "used" : "absent" });
+    lost[`${child}, ${left}`] = { ...f, coupon: left === "used" ? undefined : "half" };
+  }
+  return lost;
+}
+
+async function lostComesBack(db, app, stripe, lost) {
+  const data = supabase(db), wrong = [];
+  for (const [name, f] of Object.entries(lost)) {
+    const began = async () => (await db.query("select r.started_at is not null began from referral_rewards r join referral_accounts a on a.id = r.account_id where a.parent_id = $1", [f.parent])).rows[0].began;
+    if (await began() !== !f.coupon) wrong.push(`${name}: after the migration the reward ${await began() ? "is still held" : "is free"}`);
+    await agree(db, f, app.MAYA_NOTICE_VERSION);
+    const answer = await app.startPlan(stripe.client, { cardSetup: f.cards[2], customer: "cus_" + f.cards[2], price: 79.99, deliveryConfirmed: true, purpose: "initial" }, new Date(), app.supabaseCardRows(data), app.referralStarts(referralServices(app, data, stripe))).catch((e) => ({ ok: false, error: e.message }));
+    const plan = stripe.plans.find((p) => p.customer === "cus_" + f.cards[2]);
+    if (!answer.ok || (plan.coupon ?? undefined) !== f.coupon) wrong.push(`${name}: the sibling pays ${plan?.cents} with ${plan?.coupon ?? "no"} discount ${answer.error ?? ""}`);
+  }
+  await db.query("delete from parents");
+  assert.deepEqual(wrong, []);
+}
+
 function supabase(db) {
   const failures = new Map();
   const plain = (value) => (value instanceof Date ? value.toISOString() : value);
@@ -135,7 +170,7 @@ function fakeStripe(Stripe) {
   const reply = (status, body, headers = {}) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", ...headers } });
   const refusal = (type, message) => ({ error: { type, message, ...(type === "card_error" && { code: "card_declined" }) } });
   const create = (body, key) => {
-    const plan = { id: "sub_" + randomUUID(), object: "subscription", livemode: false, customer: body.get("customer"), status: "active", created: Math.floor(Date.now() / 1000), trial_end: null,
+    const plan = { id: "sub_" + randomUUID(), object: "subscription", livemode: false, customer: body.get("customer"), status: "active", created: Math.floor(Date.now() / 1000), trial_end: Number(body.get("trial_end")) || null,
       default_payment_method: body.get("default_payment_method"), metadata: { card_setup: body.get("metadata[card_setup]"), start_key: body.get("metadata[start_key]"), start_reason: body.get("metadata[start_reason]") },
       coupon: body.get("discounts[0][coupon]"), cents: Number(body.get("items[0][price]").split("_").at(-1)), items: { has_more: false, data: [{ price: { product: "unica_math" } }] } };
     plans.push(plan);
@@ -203,13 +238,14 @@ const FAILURES = {
   "Stripe says no for good and every write after it fails": { before: ({ stripe, data }) => { stripe.next = "no, kept for the key"; data.fail("refuse_plan_start", 9); }, open: true, repeats: ["refused", "payment_refused"] },
 };
 
-async function check(db, app, stranded) {
+async function check(db, app, stranded, lost) {
   assert.equal(await deletable(db, stranded), "ready", "a discount an earlier start left reserved is given back");
   const { rows: [operation] } = await db.query("select state from referral_operations where parent_id = $1", [stranded.parent]);
   assert.equal(operation.state, "absent");
 
   const quiet = console.error;
   const stripe = fakeStripe(app.Stripe), wrong = [];
+  await lostComesBack(db, app, stripe, lost);
   let count = 0;
   console.error = () => {};
   try {
@@ -229,7 +265,8 @@ async function check(db, app, stranded) {
   assert.deepEqual(wrong, []);
   await lateReservation(db);
   await released(db);
-  await rewardKept(db);
+  await rewardAfterRefusal(db);
+  await promisedAgain(db, app, stripe);
 }
 
 async function story(db, app, stripe, kind, referral, plan) {
@@ -299,7 +336,7 @@ async function released(db) {
     await refer(db, f);
     const key = randomUUID(), claim = randomUUID();
     await agree(db, f);
-  await claimStart(db, f.cards[0], key, claim);
+    await claimStart(db, f.cards[0], key, claim);
     await command(db, { action: "start", parent: f.parent, child: f.children[0], customer: "cus_" + f.cards[0], key, cents: 7999, coupon: "half", product: "unica_math" });
     await db.query("update referral_operations set invoice = $2 where start_key = $1", [key, invoice && `${invoice}_${end}`]);
     await db.query("update plan_starts set started_at = started_at - interval '25 hours' where start_key = $1", [key]);
@@ -310,9 +347,10 @@ async function released(db) {
   }
 }
 
-async function rewardKept(db) {
+async function rewardAfterRefusal(db) {
   for (const [why, change] of Object.entries({
     "it began before this start": "update referral_rewards set started_at = started_at - interval '2 days' where id = $1",
+    "recovery already marked its discount as unused": "update referral_operations o set state = 'absent' from referral_entitlements e where e.id = o.entitlement_id and e.reward_id = $1",
     "a sibling used its part": "update referral_entitlements set used_at = now() where reward_id = $1 and child_id = $2",
     "a sibling's payment holds its part": `insert into referral_operations(entitlement_id, parent_id, child_id, customer, invoice, coupon, product, cents, state)
       select id, $3, $2, 'cus', 'in_' || id, 'half', 'unica_math', 7999, 'applied' from referral_entitlements where reward_id = $1 and child_id = $2`,
@@ -325,10 +363,47 @@ async function rewardKept(db) {
     const { rows: [{ id }] } = await db.query("select distinct e.reward_id id from referral_entitlements e where e.child_id = any($1)", [f.children]);
     const args = [id, f.children[1], f.parent];
     await db.query(change, args.slice(0, 1 + Math.max(...change.match(/\$\d/g).map((n) => n[1] - 1))));
+    const { rows: [{ held }] } = await db.query("select started_at is not null held from referral_rewards where id = $1", [id]);
+    assert.equal(held, true, "an open start keeps the reward");
     await db.query("select public.refuse_plan_start($1, 1, $2)", [f.cards[0], claim]);
     const { rows: [left] } = await db.query("select started_at is not null started, (select count(*)::int from referral_entitlements where reward_id = r.id and child_id is not null) children from referral_rewards r where id = $1", [id]);
-    assert.deepEqual(left, { started: true, children: 2 }, why);
+    assert.deepEqual(left, !why.startsWith("a sibling") ? { started: false, children: 0 } : { started: true, children: 2 }, why);
   }
+}
+
+async function promisedAgain(db, app, stripe) {
+  const quiet = console.error, wrong = [];
+  console.error = () => {};
+  try {
+    for (const first of ["never arrives", "answer is lost"]) for (const promised of ["before the first request", "after it"]) for (const hours of [1, 10, 22]) for (const reads of [false, true]) {
+      const f = await newFamily(db, 2), rows = app.supabaseCardRows(supabase(db)), customer = "cus_" + f.cards[1], name = `${first}, promised ${promised}, ${hours} hours later${reads ? ", with the terms the page shows" : ""}`;
+      const press = (n, expect) => app.startPlan(stripe.client, { cardSetup: f.cards[n], customer: "cus_" + f.cards[n], price: 79.99, deliveryConfirmed: true, purpose: "initial", ...(expect && { expect }) }, new Date(), rows);
+      const promise = () => db.query("select public.keep_checkout_free_month($1, $2, $3, '2026-11-01T00:00:00Z')", [f.parent, f.children[1], "cs_" + f.cards[1]]);
+      const made = () => stripe.plans.filter((p) => p.customer === customer);
+      const free = (plan) => plan.trial_end && plan.trial_end - Date.now() / 1000 > 720 * HOUR - 60;
+      await agree(db, f, app.MAYA_NOTICE_VERSION);
+      assert.equal((await press(0)).ok, true);
+      if (promised === "before the first request") await promise();
+      stripe.next = first;
+      assert.equal((await press(1)).error, "unconfirmed");
+      if (promised === "after it") await promise();
+      await db.query("update plan_starts set started_at = started_at - make_interval(hours => $2), claimed_at = claimed_at - make_interval(hours => $2), trial_end = trial_end - make_interval(hours => $2) where card_setup_id = $1 and state = 'open'", [f.cards[1], hours]);
+      const terms = reads ? { monthlyCents: 5999, free: true } : undefined, asked = stripe.sent.length;
+      const again = await press(1, terms);
+      if (first === "answer is lost") {
+        if (!again.ok || made().length !== 1 || stripe.sent.length !== asked) wrong.push(`${name}: the plan Stripe made is not settled, ${again.error}`);
+        continue;
+      }
+      if (made().length) { wrong.push(`${name}: the retry sent ${made()[0].trial_end ? "a shorter free month" : "a charge at once"}`); continue; }
+      if (again.error !== "offer_changed") wrong.push(`${name}: the retry answers ${again.error}`);
+      const next = await press(1, terms);
+      if (!next.ok || made().length !== 1 || !free(made()[0])) wrong.push(`${name}: the next press answers ${next.error ?? "ok"} with ${made()[0]?.trial_end ?? "no"} trial`);
+    }
+  } finally {
+    console.error = quiet;
+  }
+  await db.query("delete from parents");
+  assert.deepEqual(wrong, []);
 }
 
 async function lateReservation(db) {

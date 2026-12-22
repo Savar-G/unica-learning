@@ -93,7 +93,7 @@ export interface CardRows {
   dueCardRows(changedAfter: number, limit: number): Promise<CardRow[]>;
   noteCardChecked(cardId: string): Promise<void>;
   claimPlanStart(cardId: string, generation: number, key: string, card: string, claim: string, terms: StartTerms): Promise<PlanStart & { claim: StartClaim }>;
-  sendPlanStart(cardId: string, generation: number, claim: string): Promise<boolean>;
+  sendPlanStart(cardId: string, generation: number, claim: string, signup?: boolean): Promise<boolean>;
   refusePlanStart(cardId: string, generation: number, claim: string, final?: boolean): Promise<boolean>;
   finishPlanStart(cardId: string, generation: number, outcome: PlanStartOutcome): Promise<void>;
   notePlanEmail(cardId: string, generation: number, state: "sent" | "unknown"): Promise<void>;
