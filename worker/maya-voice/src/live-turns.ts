@@ -1,0 +1,132 @@
+export const CHILD_LEVEL = 450;
+export const MAYA_LEVEL = 110;
+export const REPLY_END_MS = 700;
+const ONSET_MS = 200;
+const HELD_MS = 300;
+const OVERLAP_MS = 400;
+const YIELD_AFTER_MS = 120;
+const YIELD_GAP_MS = 60;
+const YIELD_END_MS = 100;
+
+export interface LiveTurnEvents {
+  sentence(text: string): void;
+  replyEnd(): void;
+  replied(ms: number): void;
+  stopped(ms: number): void;
+  unheard(): void;
+}
+
+const loud = (samples: Int16Array, level: number): boolean => {
+  if (!samples.length) return false;
+  let power = 0;
+  let count = 0;
+  for (let i = 0; i < samples.length; i += 4) { power += samples[i] * samples[i]; count++; }
+  return power > count * level * level;
+};
+
+const COMPLETE = /^([\s\S]*?[.!?]["')\]]*)\s+(?=\S)/;
+
+export class LiveTurns {
+  private words = "";
+  private lastDelta = -Infinity;
+  private mayaFrom = -Infinity;
+  private mayaAt = -Infinity;
+  private childFrom = -Infinity;
+  private childAt = -Infinity;
+  private childMs = 0;
+  private waiting = false;
+  private over: number | null = null;
+  private unheardMs = 0;
+  private open = false;
+  private talkMs = 0;
+  private quietMs = 0;
+  private yields = false;
+  constructor(private readonly events: LiveTurnEvents, private readonly now: () => number) {}
+
+  get mayaSpeaking() { return this.now() - this.mayaAt < HELD_MS; }
+  get childSpeaking() { return this.now() - this.childAt < HELD_MS && this.childMs >= ONSET_MS; }
+  get yielding() { return this.yields; }
+  get awaiting() { return this.waiting; }
+  get replying() { return this.open; }
+  get lastSound() { return Math.max(this.mayaAt, this.childAt); }
+  get lastChild() { return this.childAt; }
+  get lastMaya() { return this.mayaAt; }
+
+  child(samples: Int16Array, rate: number) {
+    const talking = loud(samples, CHILD_LEVEL);
+    this.giveWay(talking, (samples.length * 1000) / rate);
+    if (!talking) return;
+    const now = this.now();
+    if (now - this.childAt > HELD_MS) { this.childFrom = now; this.childMs = 0; }
+    const before = this.childMs;
+    this.childMs += (samples.length * 1000) / rate;
+    this.unheardMs += (samples.length * 1000) / rate;
+    this.childAt = now;
+    if (this.childMs < ONSET_MS) return;
+    this.waiting = true;
+    if (before < ONSET_MS && this.over === null && this.childFrom - this.mayaAt < HELD_MS && this.childFrom > this.mayaFrom) this.over = this.childFrom;
+  }
+
+  private giveWay(talking: boolean, ms: number) {
+    if (talking) { this.talkMs += ms; this.quietMs = 0; }
+    else {
+      this.quietMs += ms;
+      if (this.quietMs >= YIELD_GAP_MS) this.talkMs = 0;
+    }
+    this.yields = this.yields ? this.quietMs < YIELD_END_MS : this.talkMs >= YIELD_AFTER_MS;
+  }
+
+  maya(samples: Int16Array) {
+    if (!loud(samples, MAYA_LEVEL)) return;
+    const now = this.now();
+    const fresh = now - this.mayaAt > HELD_MS;
+    if (fresh) this.mayaFrom = now;
+    this.mayaAt = now;
+    if (fresh && this.waiting && this.over === null && now - this.childAt >= OVERLAP_MS) {
+      this.waiting = false;
+      this.unheardMs = 0;
+      this.events.replied(now - this.childAt);
+    }
+  }
+
+  delta(text: string) {
+    this.words += text;
+    this.lastDelta = this.now();
+    this.open = true;
+    for (let m = COMPLETE.exec(this.words); m; m = COMPLETE.exec(this.words)) {
+      this.words = this.words.slice(m[0].length);
+      this.sentence(m[1]);
+    }
+  }
+
+  private sentence(raw: string) {
+    const text = raw.replace(/\[[^\]]*\]/g, " ").replace(/\s+/g, " ").trim();
+    if (/[\p{L}\p{N}]/u.test(text)) this.events.sentence(text);
+  }
+
+  transcript() { this.unheardMs = 0; }
+
+  finish() {
+    const rest = this.words.trim();
+    this.words = "";
+    if (rest) this.sentence(rest);
+    if (!this.open) return;
+    this.open = false;
+    this.events.replyEnd();
+  }
+
+  tick() {
+    const now = this.now();
+    if (this.over !== null && now - this.mayaAt >= HELD_MS) {
+      const ms = Math.max(0, this.mayaAt - this.over);
+      this.over = null;
+      this.events.stopped(ms);
+    }
+    if (this.open && now - this.mayaAt >= REPLY_END_MS && now - this.lastDelta >= REPLY_END_MS) this.finish();
+    if (this.unheardMs >= 800 && now - this.childAt >= 3000 && !this.mayaSpeaking) {
+      this.unheardMs = 0;
+      this.waiting = false;
+      this.events.unheard();
+    }
+  }
+}

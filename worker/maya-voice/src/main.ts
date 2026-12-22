@@ -12,7 +12,7 @@ import { callSeams } from "@/lib/maya-call-seams";
 import { mayaCalls } from "@/lib/maya-call";
 import { voiceOpening } from "./opening";
 import { mayaCallStore } from "@/lib/maya-call-store";
-import { asksWordTimings, callKeyterms, callOfRoom, childIdentity, turnSilences, VOICE_AGENT_NAME, voiceProviders, type TurnSilence, type VoiceCallFacts } from "@/lib/maya-voice";
+import { asksWordTimings, callKeyterms, callOfRoom, childIdentity, turnSilences, VOICE_AGENT_NAME, voiceEngine, voiceProviders, type TurnSilence, type VoiceCallFacts } from "@/lib/maya-voice";
 import { VoiceCallRun, voiceSession, type CallUpdate } from "./agent";
 import { CallTelemetry, markedFetch, telemetry, setTelemetry } from "./telemetry";
 import { presenceOf, waitForChild } from "./child-wait";
@@ -22,6 +22,9 @@ import { configureDelivery } from "./voice-delivery";
 import { referenceJob, referenceRoomName } from "@/lib/maya-workbook-speech";
 import { runWorkbookReference } from "./workbook-reference";
 import { monitoredVoiceJob } from "./monitoring";
+import { runLiveCall } from "./live-job";
+import { LIVE_CHECK_MODEL } from "@/lib/maya-live-ai";
+import { LIVE_MODEL, LIVE_VOICE, liveReady } from "@/lib/maya-live";
 import { monitorProduct } from "@/lib/product-monitoring";
 
 const log = (...a: unknown[]) => console.log("[maya voice]", ...a);
@@ -89,12 +92,16 @@ export default defineAgent({
     const calls = mayaCalls(callSeams(db));
     const childName = await db.from("children").select("first_name").eq("id", record.childId).eq("parent_id", record.parentId).maybeSingle()
       .then(({ data }) => data?.first_name?.trim() || null, () => null);
-    const opened = await calls.openVoice(callId, providers.ids, childName);
+    const canTalkLive = voiceEngine(process.env, providers.voice) === "live" && !!record.live && liveReady(record.live.text.session);
+    const opened = canTalkLive
+      ? await calls.openVoice(callId, { speechToText: LIVE_MODEL, voice: `${LIVE_MODEL}/${LIVE_VOICE}` }, childName, { voice: LIVE_VOICE, checker: LIVE_CHECK_MODEL })
+      : await calls.openVoice(callId, providers.ids, childName);
     if (!opened.ok) {
       log("the call could not be opened", callId, opened.error);
       return ctx.shutdown("call not opened");
     }
     mark("opened");
+    if (opened.call.live) return runLiveCall({ ctx, call: opened.call, providers, facts, identity, monitoring, cancelled: () => mayaCallStore(db).get(callId).then((now) => !!now && now.status !== "live") });
     const openingText = voiceOpening(opened.call.session);
     const made = await makeProviders(providers, { keyterms: callKeyterms(opened.call.session.package) });
     mark("providers");

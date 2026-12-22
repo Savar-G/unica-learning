@@ -1,0 +1,30 @@
+import { describe, expect, it } from "vitest";
+import { callsToRead, liveSummary, liveView, newLiveReport, type LiveEvent } from "./maya-live-report";
+
+const START = "2026-12-22T16:00:00.000Z";
+const at = (s: number) => Date.parse(START) + s * 1000;
+const call = (events: LiveEvent[], reason = "solved") => ({
+  live: { ...newLiveReport("m", "v", "c"), events }, outcome: { reason, assistance: "independent" } as never, startedAt: START, endedAt: "2026-12-22T16:02:00.000Z", lines: { childTurns: 4, mayaTurns: 5 },
+});
+
+describe("reports of spoken calls", () => {
+  it("adds up calls from their saved numbers without the full conversation", () => {
+    const s = liveSummary([call([{ at: at(1), kind: "reply", ms: 900 }, { at: at(5), kind: "reply", ms: 1300 }]), call([{ at: at(2), kind: "wrong_math" }], "technical_issue")]);
+    expect(s).toMatchObject({ calls: 2, seconds: 240, childTurns: 8, mayaTurns: 10, replyMedianMs: 1100, replyP95Ms: 1300, solved: 1, independent: 1, technical: 1 });
+    expect(s.counts.wrong_math).toBe(1);
+  });
+
+  it("skips records it cannot read", () => {
+    expect(liveSummary([{ ...call([]), live: { v: 9 } as never }]).calls).toBe(0);
+    expect(liveView({ ...call([]), live: undefined })).toBeNull();
+  });
+
+  it("puts the calls worth reading first", () => {
+    const row = (id: string, ...kinds: LiveEvent["kind"][]) => ({ id, live: call(kinds.map((kind) => ({ at: at(1), kind }))).live });
+    expect(callsToRead([row("calm", "right"), row("stuck", "stuck", "stuck"), row("math", "stuck", "wrong_math"), row("safe", "safety")]).map((c) => c.id)).toEqual(["safe", "math", "stuck"]);
+  });
+
+  it("shows the moments of one call from its start", () => {
+    expect(liveView(call([{ at: at(3), kind: "reply", ms: 900 }, { at: at(65), kind: "stuck" }]))?.moments).toEqual([{ at: 65_000, kind: "stuck" }]);
+  });
+});

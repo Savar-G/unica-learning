@@ -249,7 +249,7 @@ export interface CallSpend {
   readonly ledger: SpendLedger;
   state(call: SpendCall): Promise<SpendState>;
   budget(call: SpendCall): CallBudget;
-  voice(call: SpendCall): VoiceMeter;
+  voice(call: SpendCall, usdPerMinute?: number): VoiceMeter;
 }
 
 export function callSpend(ledger: SpendLedger, seams: { clock: () => number; newId: () => string }): CallSpend {
@@ -257,9 +257,9 @@ export function callSpend(ledger: SpendLedger, seams: { clock: () => number; new
     ledger,
     state: (call) => ledger.state(chargeOf(call)),
     budget: (call) => ledger.block({ charge: chargeOf(call), callId: call.id, budgetKey: call.budgetKey, newId: seams.newId }),
-    voice(call) {
+    voice(call, usdPerMinute) {
       const charge = chargeOf(call);
-      const perMs = ledger.config.sttUsdPerMinute / 60_000;
+      const perMs = (usdPerMinute ?? ledger.config.sttUsdPerMinute) / 60_000;
       let block: { id: string; from: number } | null = null;
       let coveredUntil = 0;
       let refused: "week_used" | "paused" | null = null;

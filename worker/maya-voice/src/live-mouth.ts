@@ -1,0 +1,80 @@
+// External (LiveKit Agents 1.9.5): the duplex session buffers the microphone in 100 ms chunks and takes no speech_eagerness option, so both are set on the session it opens. Its adapter logs the words of a reply that had no sound, so words said while hushed are dropped before it.
+import { TransformStream } from "node:stream/web";
+import { AudioByteStream, inference, voice, type tts } from "@livekit/agents";
+import type { AudioFrame } from "@livekit/rtc-node";
+import { LIVE_MODEL } from "@/lib/maya-live";
+import type { LiveKeys } from "@/lib/maya-live-ai";
+import type { LiveMouth } from "./live";
+
+const RATE = 24_000;
+const MIC_SAMPLES = 480;
+const EAGERNESS = "high";
+
+type Duplex = ReturnType<inference.DuplexModel["session"]>;
+
+export interface LiveEars {
+  readonly silent: boolean;
+  readonly yielding: boolean;
+  modelReady(): void;
+  modelFailed(fatal: boolean): void;
+  childAudio(samples: Int16Array, rate: number): void;
+  mayaAudio(samples: Int16Array): void;
+  delta(text: string): void;
+  partial(text: string): void;
+  heard(text: string): void;
+}
+
+export interface LiveVoiceParts { session: voice.AgentSession; agent: voice.Agent; mouth: LiveMouth; listen(ears: LiveEars): void }
+
+export function liveVoice(options: { keys: LiveKeys; voice: string; instructions: string; tts: tts.TTS }): LiveVoiceParts {
+  let ears: LiveEars | null = null;
+  let current: Duplex | null = null;
+  let hushed = true;
+  const model = new inference.DuplexModel({ ...options.keys, model: LIVE_MODEL, voice: options.voice, modelOptions: { delegation: "client" } });
+  const openSession = model.session.bind(model);
+  model.session = () => {
+    const duplex = openSession();
+    current = duplex;
+    Object.assign(duplex, { bstream: new AudioByteStream(RATE, 1, MIC_SAMPLES) });
+    duplex.on("openai_client_event_queued", (event) => {
+      if (event.type === "session.start" && "session" in event) Object.assign(event.session as object, { speech_eagerness: EAGERNESS });
+    });
+    duplex.on("openai_server_event_received", (event) => { if (event.type === "session.started") ears?.modelReady(); });
+    duplex.on("error", (event) => ears?.modelFailed(event.recoverable !== true));
+    duplex.on("transcript_delta", (event) => { ears?.delta(event.text); });
+    duplex.on("input_audio_transcription_completed", (event) => {
+      if (!event.transcript.trim()) return;
+      if (event.isFinal) ears?.heard(event.transcript);
+      else ears?.partial(event.transcript);
+    });
+    const emit = duplex.emit.bind(duplex) as (event: string, ...rest: unknown[]) => boolean;
+    Object.assign(duplex, { emit: (event: string, ...rest: unknown[]) => event === "transcript_delta" && (hushed || !ears || ears.silent) ? false : emit(event, ...rest) });
+    const push = duplex.pushAudio.bind(duplex);
+    duplex.pushAudio = (frame: AudioFrame) => {
+      ears?.childAudio(frame.data, frame.sampleRate);
+      push(frame);
+    };
+    const audio = duplex.audioStream.pipeThrough(new TransformStream({
+      transform(value, out) {
+        if (hushed || !ears || ears.silent || ears.yielding) value.frame.data.fill(0);
+        else ears.mayaAudio(value.frame.data);
+        out.enqueue(value);
+      },
+    }));
+    Object.defineProperty(duplex, "audioStream", { value: audio });
+    return duplex;
+  };
+  const session = new voice.AgentSession({ tts: options.tts, userAwayTimeout: null });
+  const agent = new voice.Agent({ instructions: options.instructions, llm: model });
+  return {
+    session, agent,
+    listen: (to) => { ears = to; },
+    mouth: {
+      think: (text) => current?.appendThinking(text),
+      reply: (text) => current?._generateReply(text),
+      hush: (on) => { hushed = on; },
+      sayFixed: async (text) => { await session.say(text, { allowInterruptions: false, addToChatCtx: false }).waitForPlayout(); },
+      close: async () => { await session.close(); },
+    },
+  };
+}

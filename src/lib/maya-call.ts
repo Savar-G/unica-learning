@@ -17,6 +17,8 @@ import type { TalkReviewer } from "@/lib/maya-talk-review";
 import type { MathReviewer } from "@/lib/maya-math-review";
 import { snapshotFates } from "@/lib/board-fate";
 import { createTextSession, readFateReports, withHelpLedger, type BoardFateReport, type FinishOptions, type SavedTextSession, type TextOutput, type TextSession, type TextSessionOptions } from "@/lib/maya-text";
+import { liveReady, liveSession, LIVE_USD_PER_MINUTE, type LiveSession } from "@/lib/maya-live";
+import { liveNumbers, liveView, type LiveView } from "@/lib/maya-live-report";
 import { packageHash, type MayaTrace } from "@/lib/maya-trace";
 import { type QuestionPackage, type QuestionRef } from "@/lib/question-package";
 import { teachingPackage } from "@/lib/maya-teaching";
@@ -228,6 +230,7 @@ export interface CallView {
   technicalNotes: string[];
   outcome: Outcome | null;
   counts: CallRecord["counts"];
+  live: LiveView | null;
   learningEventId: string | null;
   profileRebuiltAt: string | null;
   notePending: boolean;
@@ -284,6 +287,8 @@ export interface VoiceSay {
 }
 
 export interface VoiceCall {
+  readonly live?: LiveSession;
+  save?(): Promise<void>;
   readonly id: string;
   readonly session: TextSession["session"];
   readonly ended: boolean;
@@ -312,14 +317,14 @@ export interface VoiceCall {
   settled(): Promise<void>;
 }
 
-export type OpenVoiceResult = { ok: true; call: VoiceCall } | { ok: false; error: "not_found" | "not_voice" | "ended" | "conflict" | "model_unavailable" | "unavailable" };
+export type OpenVoiceResult = { ok: true; call: VoiceCall } | { ok: false; error: "not_found" | "not_voice" | "ended" | "conflict" | "model_unavailable" | "unavailable" | "not_live" };
 
 export interface TextSay { part(sentence: string, index: number, board?: Batch[]): void }
 
 export interface MayaCalls {
   start(input: StartInput): Promise<CallResult>;
   startVoice(input: StartInput): Promise<CallResult>;
-  openVoice(id: string, providers: { speechToText: string; voice: string }, childName: string | null): Promise<OpenVoiceResult>;
+  openVoice(id: string, providers: { speechToText: string; voice: string }, childName: string | null, live?: { voice: string; checker: string | null }): Promise<OpenVoiceResult>;
   input(id: string, revision: number, input: CallInput, childName: string | null, say?: TextSay): Promise<CallResult>;
   appendInk(id: string, owner: InkOwner, from: unknown, events: unknown): Promise<{ ok: true; held: number } | { ok: false; error: "invalid_input" | "not_found" | "not_this_desk" | "busy" | "closed" | "gap"; held: number }>;
   readInk(id: string, owner: InkOwner): Promise<{ ok: true; events: InkEvent[] } | { ok: false; error: "not_found" | "not_this_desk" }>;
@@ -422,6 +427,7 @@ export function callView(record: CallRecord, trace: MayaTrace, alerts: AlertStat
     technicalNotes: trace.turns.flatMap((t) => t.kind === "technical" ? [t.detail] : []),
     outcome: record.outcome ?? trace.outcome,
     counts: record.counts,
+    live: liveView(trace),
     learningEventId: record.learningEventId,
     profileRebuiltAt: record.profileRebuiltAt,
     notePending: record.notePending !== null,
@@ -727,6 +733,7 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
     };
     if (!(await store.update(record.id, record.revision, change))) return null;
     monitorCallChange(record, change);
+    if (trace.live) monitorProduct("maya.live_report", { callId: record.id, ...liveNumbers(trace) });
     const ended = { ...record, ...change, revision: record.revision + 1 };
     await alert(ended);
     return afterEnd(ended, session, noEvent, true);
@@ -852,7 +859,7 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
       return result(made.record, made.session.trace(), null);
     },
 
-    async openVoice(id, providers, childName) {
+    async openVoice(id, providers, childName, liveWith) {
       const log = seams.connections;
       if (!log) return { ok: false, error: "unavailable" };
       const found = await store.get(id);
@@ -862,7 +869,9 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
       let refusals = 0;
       let lastRefusal: Exclude<SpendState, "open"> = "week_used";
       const voiceSpend: SpendCall = { ...spendCall(found), budgetKey: seams.newId() };
-      const asked = found.live.text.session.outcome ? idleModel(found) : seams.model(found.model, voiceSpend);
+      const talksLive = !!liveWith && liveReady(found.live.text.session);
+      if (liveWith && !talksLive) return { ok: false, error: "not_live" };
+      const asked = talksLive || found.live.text.session.outcome ? idleModel(found) : seams.model(found.model, voiceSpend);
       if (!asked) return { ok: false, error: "model_unavailable" };
       const model = watched(asked, (state) => { refusals++; lastRefusal = state; });
       const restored = structuredClone(found.live.text);
@@ -871,15 +880,18 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
       if (!(await store.update(found.id, found.revision, claim))) return { ok: false, error: "conflict" };
       let record: CallRecord = { ...found, ...claim, revision: found.revision + 1 };
       const pkg = found.live.package;
-      const meter: VoiceMeter | null = seams.spend ? seams.spend.voice(voiceSpend) : null;
-      const budget: CallBudget | null = seams.spend ? seams.spend.budget(voiceSpend) : null;
+      const meter: VoiceMeter | null = seams.spend ? seams.spend.voice(voiceSpend, talksLive ? LIVE_USD_PER_MINUTE : undefined) : null;
+      const budget: CallBudget | null = seams.spend && !talksLive ? seams.spend.budget(voiceSpend) : null;
       void budget?.open();
       const prepareHandleId = createHandleDiagnosticIds(voiceSpend.budgetKey ?? record.id);
       let hearGuidance: ((turn: VoiceTurn) => void) | null = null;
       let hearPreparation: ((record: PrepareRecord) => void) | null = null;
       let told = 0;
       let listener: VoiceSay | null = null;
-      const session = textSession(record, pkg, model, name, restored, undefined, undefined, undefined, undefined, undefined, (out) => {
+      const live = talksLive ? liveSession({
+        callId: record.id, package: pkg, model, clock: seams.clock, childName: name, runner: "text", tutor: true, resume: restored, voice: liveWith!.voice, checker: liveWith!.checker,
+      }) : null;
+      const session = live ?? textSession(record, pkg, model, name, restored, undefined, undefined, undefined, undefined, undefined, (out) => {
         persist(out);
         const from = told;
         told = session.trace().turns.length;
@@ -929,6 +941,7 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
           monitorCallChange(record, change);
           record = saved;
         });
+      const flush = () => { if (live) persist({ say: [], board: [], ended: live.session.outcome, safetyMessage: null }); };
       const none: VoiceTurn = { say: [], newBatches: 0, safetyMessage: null, ended: false };
       const inactive = () => lost || record.status === "ended";
       const voiceTurn = (out: TextOutput, before: number): VoiceTurn => {
@@ -1112,6 +1125,7 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
         return said;
       };
       const call: VoiceCall = {
+        ...(live ? { live, save: () => { flush(); return queue; } } : {}),
         id: record.id,
         get session() {
           return session.session;
@@ -1173,6 +1187,8 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
         tick: () => turn(() => session.tick(), undefined, undefined, 2),
         writing: (status) => turn(() => session.writing(status), undefined, undefined, 2),
         async limit() {
+          live?.replied();
+          flush();
           void stopBudget();
           later(async () => {
             if (lost || record.status === "ended" || !record.live) return;
@@ -1205,10 +1221,14 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
           if (!meter || inactive() || session.ended) return null;
           const state = await meter.ensure();
           if (state === "open" || inactive() || session.ended) return null;
+          live?.replied();
+          flush();
           return capClose(state, null, unread());
         },
         spoken: (text) => meter?.spoken(text) ?? Promise.resolve(),
         async end(how) {
+          live?.replied();
+          flush();
           const settledBudget = stopBudget();
           await queue;
           await meter?.stop();

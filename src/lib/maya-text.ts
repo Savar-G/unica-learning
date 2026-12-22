@@ -248,6 +248,7 @@ import { reviewInput, runReview, CONVERSATION_REVIEW_TIME_LIMIT_MS, REVIEW_HEDGE
 import { MATH_REVIEW_HEDGE_MS, runMathReview, VOICE_MATH_REVIEW_HEDGE_MS, type MathReviewer } from "@/lib/maya-math-review";
 import { BOARD_FATES, mathReviewInput, type BoardFate, type MathReview, type MathReviewInput, type MathReviewResult, type TalkReviewInput, type TalkReviewResult } from "@/lib/maya";
 import { emittedHelpKind, type Assistance } from "@/lib/maya/session";
+import type { LiveReport } from "@/lib/maya-live-report";
 import { readFromFence } from "@/lib/ai-fenced";
 import { ACK_PHRASES } from "@/lib/maya-voice-ack";
 import { boardFateCounts, classifyError, packageHash, redactText, redactTrace, traceCounts, TRACE_KIND, TRACE_VERSION, type MayaTrace, type TraceBoardBatch, type TraceTurn, type TraceObligation } from "@/lib/maya-trace";
@@ -323,6 +324,7 @@ export interface SavedTextSession {
   childState?: "listening" | "child_speaking";
   problems?: string[];
   preparations?: PrepareRecord[];
+  live?: LiveReport;
 }
 
 export interface FinishOptions {
@@ -1098,6 +1100,7 @@ export function createTextSession(options: TextSessionOptions): TextSession {
       ...(session.tutor ? { mathReviewer: options.mathReviewer ? { id: options.mathReviewer.id, promptVersion: options.mathReviewer.promptVersion, ...(options.mathReviewer.retry ? { retryId: options.mathReviewer.retry.id } : {}) } : null } : {}),
       scopeRefusals: structuredClone(session.scopeRefusals ?? []),
       ...(preparations.length ? { preparations: preparationRecords() } : {}),
+      ...(resume?.live ? { live: structuredClone(resume.live) } : {}),
       obligations: structuredClone(obligations), turns: structuredClone(turns), board: structuredClone(board), outcome, counts: { ...traceCounts(turns), boardFates: boardFateCounts(board) },
     }, options.childName ?? null);
   }
@@ -1143,6 +1146,6 @@ export function createTextSession(options: TextSessionOptions): TextSession {
       return trace();
     },
     trace,
-    saved: async () => structuredClone({ ...(preparations.length ? { preparations: preparationRecords() } : {}), v: 6 as const, initial, checkpoint, nextRequestId, log, session: folded.session, turns: folded.turns, board: folded.board, endedAt: folded.endedAt, approved: folded.approved, obligations: folded.obligations, childState: folded.childState }),
+    saved: async () => structuredClone({ ...(resume?.live ? { live: resume.live } : {}), ...(preparations.length ? { preparations: preparationRecords() } : {}), v: 6 as const, initial, checkpoint, nextRequestId, log, session: folded.session, turns: folded.turns, board: folded.board, endedAt: folded.endedAt, approved: folded.approved, obligations: folded.obligations, childState: folded.childState }),
   };
 }

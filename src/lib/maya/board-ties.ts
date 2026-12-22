@@ -29,7 +29,7 @@ export interface DrawRequest {
 
 export const legacyDraw = (draw: readonly DrawRequest[] | undefined): boolean => !!draw && draw.length > 0 && draw.every((d) => d.sentence === undefined);
 
-const noteKey = (text: string) => `note:${text}`;
+export const noteKey = (text: string) => `note:${text}`;
 
 export interface PriorDrawings { sentences: number; drawings: readonly TiedDrawing[] }
 export function deriveDrawings(pkg: OperationPackage, sentences: readonly string[], drawn: readonly string[], sent: readonly string[], noDraw: readonly number[] | "all", noteId: (batch: number, i: number) => string, opener?: (sentence: string) => string | null, prior?: PriorDrawings): { drawings: TiedDrawing[]; reads: BoardRead[] } {

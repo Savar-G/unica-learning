@@ -107,7 +107,7 @@ describe("the notice text", () => {
   const text = MAYA_NOTICE.map((p) => `${p.title} ${p.text}`).join(" ");
 
   it("covers automatic memory for the family and how to opt out in the current notice", () => {
-    expect(MAYA_NOTICE_VERSION).toBe("2026-12-20");
+    expect(MAYA_NOTICE_VERSION).toBe("2026-12-22");
     expect(text).toContain("Memory is on by default");
     expect(text).toContain("Notes from Maya");
     expect(text).toContain("turn it off");
@@ -119,7 +119,7 @@ describe("the notice text", () => {
 
   it("says Maya is an AI, what we keep, that no audio is saved, and the limits (D-336)", () => {
     expect(text).toMatch(/Maya is an AI, not a person/);
-    expect(text).toMatch(/We keep each chat, a note about it and a learning record/);
+    expect(text).toMatch(/We keep each chat or call as text, a note about it and a learning record/);
     expect(text).toMatch(/We do not save any audio/);
     expect(text).toMatch(/60 messages a day/);
     expect(text).toMatch(/Chat and calls are for Grade 3 and up/);

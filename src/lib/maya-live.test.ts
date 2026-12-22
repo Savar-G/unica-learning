@@ -1,0 +1,132 @@
+import { describe, expect, it } from "vitest";
+import { createTextSession } from "@/lib/maya-text";
+import { liveInstructions, liveReady, liveSession } from "@/lib/maya-live";
+import { liveSummary } from "@/lib/maya-live-report";
+import { SAMPLE_PACKAGES } from "@/lib/maya-samples";
+import { learningEvent, SAFETY_GUIDANCE } from "@/lib/maya";
+import { checkTrace } from "@/lib/maya-trace";
+
+const ID = "44444444-4444-4444-8444-444444444444";
+const model = { id: "idle", promptVersion: "none", output: 3 as const, propose: async () => { throw new Error("not asked"); } };
+
+async function lesson(problem: keyof typeof SAMPLE_PACKAGES = "subtract-52-28") {
+  let now = Date.UTC(2026, 11, 22, 16);
+  const options = { callId: ID, package: SAMPLE_PACKAGES[problem], model, clock: () => (now += 500), runner: "text" as const, tutor: true, childName: "Robin", grade: 3 };
+  const resume = await createTextSession(options).saved();
+  const live = liveSession({ ...options, resume, checker: "checker" });
+  await live.start();
+  return { live, options, wait: (ms: number) => { now += ms; } };
+}
+const checked = (trace: unknown) => { const r = checkTrace(JSON.parse(JSON.stringify(trace))); expect(r).toMatchObject({ ok: true }); };
+
+describe("the live lesson", () => {
+  it("credits the child's own right answer and saves a readable record", async () => {
+    const { live } = await lesson();
+    live.say("Hi, I'm Maya, an AI tutor.");
+    live.say("What would you try first for 52 minus 28?");
+    const heard = live.hear("I got 24");
+    expect(heard.notes.join(" ")).toMatch(/right whole answer/);
+    live.say("Nice, 24 is right.");
+    live.close("maya_closed");
+    const trace = await live.finish();
+    checked(trace);
+    expect(trace.outcome).toMatchObject({ reason: "solved", assistance: "independent" });
+    expect(trace.turns.flatMap((t) => (t.kind === "maya" ? t.output?.say : []))).toContain("Nice, 24 is right.");
+    expect(learningEvent(live.session, { parentId: "p", childId: "c" })).toBeTruthy();
+    expect(liveSummary([trace])).toMatchObject({ calls: 1, solved: 1, independent: 1, childTurns: 1, mayaTurns: 2 });
+  });
+
+  it("tells the voice only what the code is sure of", async () => {
+    const { live } = await lesson();
+    expect(live.hear("Why is it 12?").notes.join(" ")).not.toMatch(/Code |confirm it warmly|childAnswer/);
+    expect(live.hear("I got 34").notes.join(" ")).toMatch(/34/);
+  });
+
+  it("draws a step as Maya says it and counts the help", async () => {
+    const { live } = await lesson();
+    live.hear("I don't get it");
+    const said = [...live.say("We trade 1 ten for 10 ones.").board, ...live.say("Now we have 12 ones.").board];
+    live.replied();
+    expect(said.length).toBeGreaterThan(0);
+    live.hear("24");
+    live.close("maya_closed");
+    const trace = await live.finish();
+    checked(trace);
+    expect(trace.outcome?.assistance).not.toBe("independent");
+  });
+
+  it("asks for a new approach when the child stays stuck", async () => {
+    const { live } = await lesson();
+    live.hear("I don't get it");
+    live.say("Try the ones first.");
+    expect(live.hear("I still don't understand").notes.join(" ")).toMatch(/different/);
+  });
+
+  it("offers the fresh question without taking back the solved one", async () => {
+    const { live } = await lesson();
+    const easy = SAMPLE_PACKAGES["subtract-52-28"].easierExample!;
+    live.hear("It's 24");
+    live.say(`Want to try one alone, ${easy.text}`);
+    live.hear(`It's ${(easy.answer as { value: number }).value}`);
+    live.say("You did that on your own. Bye for now.");
+    live.close("maya_closed");
+    const trace = await live.finish();
+    checked(trace);
+    expect(trace.outcome?.reason).toBe("solved");
+    expect(trace.live?.events.map((e) => e.kind)).toEqual(expect.arrayContaining(["fresh_offered", "fresh_right"]));
+  });
+
+  it("stops the math with the fixed words when a child may not be safe", async () => {
+    const { live } = await lesson();
+    live.say("What do you notice?");
+    live.hear("someone hurts me at home");
+    const out = live.guard("concern");
+    expect(out.say).toEqual([SAFETY_GUIDANCE.concern]);
+    expect(live.ended).toBe(true);
+    const trace = await live.finish();
+    checked(trace);
+    expect(trace.outcome).toMatchObject({ reason: "safety", safetyFlag: true });
+  });
+
+  it("asks Maya to correct a wrong number and keeps the count", async () => {
+    const { live } = await lesson();
+    const said = live.say("12 minus 8 is 5.");
+    expect(said.review?.sentence).toBe("12 minus 8 is 5.");
+    expect(live.reviewed("12 minus 8 is 5.", { verdict: "false", reason: "12 minus 8 is 4" })).toMatch(/Correct it out loud/);
+    expect(live.reviewed("12 minus 8 is 5.", { verdict: "true", reason: "all true" })).toBeNull();
+    const trace = await live.finish({ reason: "child_stopped" });
+    checked(trace);
+    expect(liveSummary([trace]).counts.wrong_math).toBe(1);
+  });
+
+  it("keeps the lesson and its report after a crash, with no child name", async () => {
+    const { live, options } = await lesson();
+    live.say("What would you try first?");
+    live.hear("Robin thinks 36");
+    live.log("reply", { ms: 900, text: "Robin" });
+    const saved = JSON.parse(JSON.stringify(await live.saved()));
+    const trace = await createTextSession({ ...options, resume: saved }).finish({ detail: "the voice worker stopped" });
+    checked(trace);
+    expect(trace.live?.events.some((e) => e.kind === "reply" && e.ms === 900)).toBe(true);
+    expect(JSON.stringify(trace)).not.toContain("Robin");
+    const back = liveSession({ ...options, resume: saved });
+    back.hear("24");
+    expect(back.session.solved).toBe("child");
+  });
+
+  it("knows when the child wants to go", async () => {
+    const { live } = await lesson();
+    expect(live.hear("I want to stop").leaving).toBe(true);
+    expect(live.hear("stop").leaving).toBe(false);
+    live.close("child_stopped");
+    checked(await live.finish());
+  });
+
+  it.each(Object.keys(SAMPLE_PACKAGES) as (keyof typeof SAMPLE_PACKAGES)[])("writes complete instructions for %s", async (id) => {
+    const s = createTextSession({ callId: ID, package: SAMPLE_PACKAGES[id], model, clock: () => 1, tutor: true }).session;
+    if (!liveReady(s)) return;
+    const text = liveInstructions(s);
+    expect(text).not.toMatch(/undefined|\[object|NaN/);
+    expect(text).toContain(s.package!.text);
+  });
+});

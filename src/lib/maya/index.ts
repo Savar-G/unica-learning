@@ -53,6 +53,7 @@ export {
   type Effect,
   type Expect,
   type Interrupt,
+  type LiveEnd,
   type MainState,
   type Outcome,
   type PaperStatus,

@@ -24,6 +24,8 @@ export const PRODUCT_EVENTS = {
   "maya.worker_failed": { failure: true, alert: true },
   "maya.voice_provider_failed": { failure: true, alert: true },
   "maya.voice_provider_retry": { failure: false, alert: false },
+  "maya.wrong_math": { failure: false, alert: false },
+  "maya.live_report": { failure: false, alert: false },
   "feedback.received": { failure: false, alert: true },
   "feedback.failed": { failure: true, alert: true },
   "dashboard.request_failed": { failure: true, alert: true },
@@ -50,6 +52,7 @@ export interface ProductEvent { code: ProductCode; attributes: Record<string, st
 export type ProductObserver = (event: ProductEvent) => void | Promise<void>;
 const holder = globalThis as typeof globalThis & { __unicaProductObserver?: ProductObserver };
 const LOWER_PLACEMENT_REASONS = ["retry", "customer_changed", "plan_found", "plan_started", "placement_unread", "restart_refused"] as const;
+export const LIVE_NUMBERS = ["seconds", "childTurns", "mayaTurns", "replyMedianMs", "replyP95Ms", "stopP95Ms", "wrongMath", "uncheckedMath", "repeats", "stuck", "unheard", "checkIns", "drawings", "solved", "independent", "freshOffered", "freshRight", "modelErrors", "readerFailed", "rejoins"] as const;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ENUMS: Record<string, readonly string[]> = {
   mode: ["text", "voice"], kind: ["chat", "family", "admin_test"],
@@ -68,6 +71,14 @@ export function productEvent(code: ProductCode, input: Record<string, unknown> =
     if ((kind !== "chat" && kind !== "family") || typeof status !== "string" ||
       !["ready", "off", "unavailable", "timeout"].includes(status)) return null;
     return { code, attributes: { kind, status } };
+  }
+  if (code === "maya.live_report") {
+    if (typeof input.callId === "string" && UUID.test(input.callId)) attributes.callId = input.callId.toLowerCase();
+    for (const key of LIVE_NUMBERS) {
+      const value = input[key];
+      if (typeof value === "number" && Number.isSafeInteger(value) && value >= 0 && value <= 1_000_000) attributes[key] = value;
+    }
+    return { code, attributes };
   }
   if (code === "workbook.start_stalled") {
     const { count, oldestMinutes } = input;

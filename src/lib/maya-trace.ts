@@ -164,6 +164,7 @@ export function boardFateCounts(board: readonly TraceBoardBatch[]): TraceBoardFa
 }
 
 export interface MayaTrace {
+  live?: import("@/lib/maya-live-report").LiveReport;
   preparations?: import("@/lib/maya-prepared").PrepareRecord[];
   kind: typeof TRACE_KIND;
   version: (typeof TRACE_VERSIONS)[number];
