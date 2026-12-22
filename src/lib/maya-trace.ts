@@ -113,6 +113,7 @@ export interface TraceMath {
   verdict: "true" | "false" | "unsure";
   reason: string;
   retried?: true;
+  line?: number;
 }
 
 export interface TraceOutput {
@@ -331,7 +332,7 @@ function checkAttempt(a: unknown, path: string) {
     need(Array.isArray(x.math) && x.math.length > 0, `${path}.math`, "a list of math-truth reviews");
     (x.math as unknown[]).forEach((m, i) => {
       const y = m as Record<string, unknown>;
-      need(isObject(m) && Object.keys(y).every((k) => ["sentence", "verdict", "reason", "retried"].includes(k)) && isText(y.sentence) && oneOf(["true", "false", "unsure"], y.verdict) && typeof y.reason === "string" && (y.retried === undefined || y.retried === true), `${path}.math[${i}]`, "a sentence, a verdict (true, false or unsure), a reason, and retried only as true");
+      need(isObject(m) && Object.keys(y).every((k) => ["sentence", "verdict", "reason", "retried", "line"].includes(k)) && isText(y.sentence) && (y.line === undefined || (Number.isSafeInteger(y.line) && (y.line as number) >= 0)) && oneOf(["true", "false", "unsure"], y.verdict) && typeof y.reason === "string" && (y.retried === undefined || y.retried === true), `${path}.math[${i}]`, "a sentence, a verdict (true, false or unsure), a reason, and retried only as true");
     });
   }
   if (x.talk !== undefined) {

@@ -4,7 +4,14 @@ import { AudioByteStream, inference, voice, type tts } from "@livekit/agents";
 import type { AudioFrame } from "@livekit/rtc-node";
 import { LIVE_MODEL } from "@/lib/maya-live";
 import type { LiveKeys } from "@/lib/maya-live-ai";
-import type { LiveMouth } from "./live";
+
+export interface LiveMouth {
+  think(text: string): void;
+  reply(instructions: string): void;
+  hush(on: boolean): void;
+  sayFixed(text: string): Promise<void>;
+  close(): Promise<void>;
+}
 
 const RATE = 24_000;
 const MIC_SAMPLES = 480;
@@ -29,25 +36,23 @@ export interface LiveEars {
   childAudio(samples: Int16Array, rate: number): void;
   mayaAudio(samples: Int16Array): void;
   delta(text: string, from?: number): void;
-  partial(text: string, id?: string, from?: number): void;
-  heard(text: string, id?: string, from?: number): void;
+  partial(text: string, id?: string, from?: number, to?: number): void;
+  heard(text: string, id?: string, from?: number, to?: number): void;
 }
 
 export class SpokenTimes {
-  private base = 0;
-  private latest = 0;
+  private latest = -Infinity;
   private opened: number;
   private readonly child = new Map<string, number>();
   constructor(private readonly now: () => number = Date.now) { this.opened = now(); }
 
   open() {
-    this.base = this.latest + 1;
-    this.opened = this.now();
+    this.opened = Math.max(this.now(), this.latest + 1);
     this.child.clear();
   }
 
-  at(startMs: number | null | undefined): number {
-    const at = this.base + (startMs ?? this.now() - this.opened);
+  at(ms: number | null | undefined): number {
+    const at = ms === null || ms === undefined ? this.now() : this.opened + ms;
     this.latest = Math.max(this.latest, at);
     return at;
   }
@@ -73,13 +78,18 @@ export function liveVoice(options: { keys: LiveKeys; voice: string; instructions
     current = duplex;
     let code: string | undefined;
     let childStart: number | null = null;
+    let childEnd: number | null = null;
     Object.assign(duplex, { bstream: new AudioByteStream(RATE, 1, MIC_SAMPLES) });
     duplex.on("openai_client_event_queued", (event) => {
       if (event.type === "session.start" && "session" in event) Object.assign(event.session as object, { speech_eagerness: EAGERNESS });
     });
     duplex.on("openai_server_event_received", (event) => {
       if (event.type === "session.started") { times.open(); ears?.modelReady(); }
-      if (event.type === "session.input_transcript.delta") childStart = (event as { start_ms?: number | null }).start_ms ?? null;
+      if (event.type === "session.input_transcript.delta") {
+        const { start_ms, end_ms } = event as { start_ms?: number | null; end_ms?: number | null };
+        childStart = start_ms ?? null;
+        childEnd = end_ms ?? null;
+      }
       const { error } = event as { error?: { code?: unknown; type?: unknown } };
       if (event.type === "error") code = [error?.code, error?.type].find((x) => typeof x === "string") as string | undefined;
     });
@@ -88,8 +98,9 @@ export function liveVoice(options: { keys: LiveKeys; voice: string; instructions
     duplex.on("input_audio_transcription_completed", (event) => {
       if (!event.transcript.trim()) return;
       const from = times.item(event.itemId, childStart);
-      if (event.isFinal) ears?.heard(event.transcript, event.itemId, from);
-      else ears?.partial(event.transcript, event.itemId, from);
+      const to = childEnd === null ? from : times.at(childEnd);
+      if (event.isFinal) ears?.heard(event.transcript, event.itemId, from, to);
+      else ears?.partial(event.transcript, event.itemId, from, to);
     });
     const emit = duplex.emit.bind(duplex) as (event: string, ...rest: unknown[]) => boolean;
     Object.assign(duplex, { emit: (event: string, ...rest: unknown[]) => event === "transcript_delta" && (hushed || !ears || ears.silent) ? false : emit(event, ...rest) });

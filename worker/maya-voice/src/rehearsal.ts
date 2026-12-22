@@ -18,7 +18,7 @@ import { memoryLearningEventStore } from "@/lib/learning-events-memory";
 import { liveInstructions, LIVE_VOICE } from "@/lib/maya-live";
 import { liveClient, liveMathClient, liveReader } from "@/lib/maya-live-ai";
 import { liveNumbers, spread } from "@/lib/maya-live-report";
-import { aiMathReviewer } from "@/lib/maya-math-review";
+import { liveMathReviewer } from "@/lib/maya-live-math";
 import { ruleMayaModel } from "@/lib/maya-model-fake";
 import { SAMPLE_PACKAGES } from "@/lib/maya-samples";
 import { ATTR, childIdentity, voiceProviders, voiceRoom } from "@/lib/maya-voice";
@@ -193,7 +193,7 @@ async function rehearse(plan: Rehearsal) {
   mouth.think = (text) => { note("  told", text.replaceAll("\n", " ")); parts.mouth.think(text); };
   mouth.reply = (text) => { note("  asked", text); parts.mouth.reply(text); };
   mouth.sayFixed = async (text) => { note("FIXED", text); await parts.mouth.sayFixed(text); note("fixed line done"); };
-  const run = new LiveCallRun(ready.call, { mouth, reader: liveReader(checks), checker: aiMathReviewer(liveMathClient(keys)), notify: () => {}, onEvent: (kind, detail) => note(`  * ${kind}`, Object.keys(detail).length ? JSON.stringify(detail) : "") });
+  const run = new LiveCallRun(ready.call, { mouth, reader: liveReader(checks), checker: liveMathReviewer(liveMathClient(keys)), notify: () => {}, onEvent: (kind, detail) => note(`  * ${kind}`, Object.keys(detail).length ? JSON.stringify(detail) : "") });
   parts.listen({
     get silent() { return run.silent; },
     get yielding() { return run.yielding; },

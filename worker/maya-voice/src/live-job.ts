@@ -9,7 +9,7 @@ import type { VoiceCall } from "@/lib/maya-call";
 import { liveInstructions, LIVE_VOICE } from "@/lib/maya-live";
 import { liveClient, liveMathClient, liveReader } from "@/lib/maya-live-ai";
 import { liveNumbers } from "@/lib/maya-live-report";
-import { aiMathReviewer } from "@/lib/maya-math-review";
+import { liveMathReviewer } from "@/lib/maya-live-math";
 import type { ProvidersResult, VoiceCallFacts } from "@/lib/maya-voice";
 import { monitorProduct } from "@/lib/product-monitoring";
 import type { CallUpdate } from "./agent";
@@ -46,7 +46,7 @@ export async function runLiveCall({ ctx, call, providers, facts, identity, monit
   const board = createBoardSpeech({ sender, now: () => Date.now(), observe: (snapshot) => call.observeBoard(snapshot) });
   const checks = liveClient(keys);
   const run = new LiveCallRun(call, {
-    mouth, board, notify, reader: liveReader(checks), checker: aiMathReviewer(liveMathClient(keys)),
+    mouth, board, notify, reader: liveReader(checks), checker: liveMathReviewer(liveMathClient(keys)),
     onEvent: (kind, detail) => log("event", { callId: call.id, kind, ...detail }),
     closed: async () => {
       if (call.live) log("report", { callId: call.id, ...liveNumbers(call.live.trace()), seconds: Math.round(call.live.session.outcome?.seconds ?? 0) });

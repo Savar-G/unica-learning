@@ -36,15 +36,20 @@ describe("the live lesson", () => {
     expect(liveSummary([trace])).toMatchObject({ calls: 1, solved: 1, independent: 1, childTurns: 1, mayaTurns: 2 });
   });
 
-  it("does not hand the maths check a verdict the code does not have", async () => {
+  it("gives the math check the talk before the sentence, and no verdict of its own", async () => {
     const { live } = await lesson("add-27-39");
-    live.hear("I got fifty-six");
-    live.hear("Seven plus nine is sixteen, so I wrote the");
-    live.hear("six");
-    expect(live.say("Right, write the 6 in the ones and carry the 1.").review?.childAnswer ?? null).toBeNull();
+    live.say("Hi Robin!");
+    live.say("What's your first idea?");
     live.replied();
-    live.hear("The answer is 76");
-    expect(live.say("Yes, 76 is right.").review?.childAnswer?.verdict).toBe("wrong");
+    live.hear("I got fifty-six");
+    live.say("Thanks.");
+    const { review, spot } = live.say("Yes, 56 is right.");
+    expect(review).toEqual({
+      question: SAMPLE_PACKAGES["add-27-39"].text, answer: expect.anything(), steps: expect.anything(), easier: expect.objectContaining({ question: SAMPLE_PACKAGES["add-27-39"].easierExample!.text }),
+      talk: [expect.stringMatching(/^Maya: Hi .*What's your first idea\?$/), "Child: I got fifty-six"], before: ["Thanks."], sentence: "Yes, 56 is right.",
+    });
+    expect(JSON.stringify(review)).not.toMatch(/Robin|wrong|verdict/);
+    expect(spot).toEqual({ turn: 3, line: 1 });
   });
 
   it("never sends the child's saved name in a recap, or lines Maya did not say", async () => {
@@ -72,28 +77,25 @@ describe("the live lesson", () => {
     live.hear(first);
     live.hear(second);
     expect(live.session.solved).toBe("child");
-    expect(live.say("Nice!").review?.childAnswer?.verdict).not.toBe("wrong");
     expect(live.say("How'd you get to sixty six?").review).toBeNull();
     expect(live.trace().turns.flatMap((t) => (t.kind === "child" ? [t.text] : []))).toEqual([first, second]);
   });
 
-  it("reads a line that arrives in three pieces as one before it judges Maya's praise", async () => {
+  it("reads a line that arrives in three pieces as one", async () => {
     const { live } = await lesson("add-27-39");
     live.hear("I got fifty-six");
     live.say("How did you get 56?");
     for (const part of ["Seven plus nine is sixteen. So I", "wrote the", "six"]) live.hear(part);
-    expect(live.say("Nice.").review?.childAnswer?.verdict).not.toBe("wrong");
+    expect(live.say("Nice.").review?.talk.at(-1)).toBe("Child: six");
     expect(live.say("Nice,").review).toBeNull();
-    live.replied();
-    live.hear("I got 56");
-    expect(live.say("Nice.").review?.childAnswer?.verdict).toBe("wrong");
+    expect(live.report.events.map((e) => e.kind)).not.toContain("right");
   });
 
   it("lets Maya say the child's number back, and never gives the answer away in a correction about it", async () => {
     const { live } = await lesson("add-27-39");
     live.hear("I got fifty-six");
     for (const echo of ["Fifty six.", "56,", "So, fifty-six."]) expect(live.say(echo).review, echo).toBeNull();
-    const wrong = (sentence: string) => live.reviewed(sentence, { verdict: "false", reason: "The sum is 66." })?.ask;
+    const wrong = (sentence: string) => live.reviewed(live.say(sentence).spot, { verdict: "false", reason: "The sum is 66." })?.ask;
     expect(wrong("Nice work, that's right!")).toMatch(/without telling them the answer/);
     expect(wrong("7 plus 9 is 15.")).toMatch(/with the right number/);
   });
@@ -106,13 +108,13 @@ describe("the live lesson", () => {
     expect(live.session.solved).toBeNull();
   });
 
-  it.each([["Six.", null], ["-six.", "child"]] as const)("does not join an answer to Maya's question with the line before it: %s", async (second, solved) => {
+  it.each(["Six.", "-six."])("does not join an answer to Maya's question with the line before it: %s", async (second) => {
     const { live } = await lesson("add-27-39");
     live.hear("I got sixty.");
     live.say("What digit goes in the ones place?");
     live.replied();
     live.hear(second);
-    expect(live.session.solved).toBe(solved);
+    expect(live.session.solved).toBeNull();
   });
 
   it.each(["Your answer checks out, how did you get 56?", "Correct,", "Good thinking, how did you get 56?"])("checks a verdict however it is put: %s", async (sentence) => {
@@ -123,8 +125,7 @@ describe("the live lesson", () => {
 
   it("notes any sentence nobody could check", async () => {
     const { live } = await lesson("add-27-39");
-    live.say("You carried it properly.");
-    live.reviewed("You carried it properly.", { verdict: "unsure", reason: "cannot tell" });
+    live.reviewed(live.say("You carried it properly.").spot, { verdict: "unsure", reason: "cannot tell" });
     expect(live.report.events.map((e) => e.kind)).toContain("unread_math");
   });
 
@@ -143,8 +144,7 @@ describe("the live lesson", () => {
 
   it("keeps the child's name out of a correction", async () => {
     const { live } = await lesson("add-27-39");
-    live.say("Robin, 7 plus 9 is 15.");
-    const fix = live.reviewed("Robin, 7 plus 9 is 15.", { verdict: "false", reason: "Robin was told 15, but 7 + 9 is 16." })!.ask;
+    const fix = live.reviewed(live.say("Robin, 7 plus 9 is 15.").spot, { verdict: "false", reason: "Robin was told 15, but 7 + 9 is 16." })!.ask;
     expect(fix).toContain("7 + 9 is 16");
     expect(fix).not.toMatch(/Robin/);
   });
@@ -222,6 +222,31 @@ describe("the live lesson", () => {
 
   it.each([
     ["Could you move one from 27 to 39?", false],
+    ["Why don't you move one from 27 to 39?", false],
+    ["What do you get if you move one from 27 to 39?", false],
+    ["What do you get if you make 39 one bigger?", false],
+    ["Could you tell me what comes after 39?", false],
+    ["What do you get with 7 and 9?", false],
+    ["What do you get for 39 and 27 and 1?", false],
+    ["Could you add one more to get a new easy number?", false],
+    ["Let's make an easy number first.", false],
+    ["Think about the next number.", false],
+    ["Find a number to put with it.", false],
+    ["You could make 27 and 39 easy.", false],
+    ["Look at the ones first.", false],
+    ["Look at the first number.", false],
+    ["Look at 27 plus 39.", true],
+    ["Look at twenty-seven plus thirty-nine.", true],
+    ["We've got twenty seven plus thirty nine. What do you think is the first step?", true],
+    ["What number did you get?", true],
+    ["Which number would you start with?", true],
+    ["What's your next step?", true],
+    ["Can you tell me more?", true],
+    ["Go on, what's your first step?", true],
+    ["We're looking at 27 plus 39.", true],
+    ["What do you notice about 27 plus 39?", true],
+    ["Wanna try 27 + 39?", true],
+    ["Take your time, no rush.", true],
     ["Can you make 27 into 30?", false],
     ["What's your first idea?", true],
     ["What's the first thing you'd try?", true],
@@ -238,51 +263,161 @@ describe("the live lesson", () => {
     expect((await live.finish()).outcome?.assistance === "independent").toBe(alone);
   });
 
-  it.each(["I got sixty six.", "66", "I think it's 66", "Maybe 66", "Sixty-six, I think", "The answer's 66", "I think it's 66 because I carried the ten"])("knows that %s is the child's right answer when it checks praise", async (line) => {
+  it.each(["I got sixty six.", "66", "I think it's 66", "Maybe 66", "Sixty-six, I think", "The answer's 66", "I think it's 66 because I carried the ten"])("knows that %s is the child's right answer", async (line) => {
     const { live } = await lesson("add-27-39");
-    live.hear(line);
-    const { review } = live.say("Yes, that's right.");
+    live.say("What's your first idea?");
+    expect(live.hear(line).notes.join(" ")).toMatch(/right whole answer/);
     expect(live.session.solved).toBe("child");
-    expect(review?.childAnswer).toEqual({ value: 66, verdict: "right", right: 66 });
-    expect(review?.childFacts.join(" ")).not.toMatch(/unknown|cannot tell/);
   });
 
   it.each(["I don't think it's 66", "I think it's 66 or 76", "I think 66 is wrong", "My friend thinks it's 66", "I think it's 66. No wait, 76", "I think it's 56"])("does not take %s for the right answer", async (line) => {
     const { live } = await lesson("add-27-39");
     live.hear(line);
-    expect(live.say("Yes, that's right.").review?.childAnswer?.verdict).not.toBe("right");
     expect(live.session.solved).toBeNull();
   });
 
-  it("checks praise for one step against that step", async () => {
+  it.each([["What is 30 plus 39?", "69"], ["What is 7 plus 9?", "It's 16"], ["Now try 20 plus 5.", "25"]])("does not judge an answer to \"%s\" against the workbook question", async (asked, said) => {
     const { live } = await lesson("add-27-39");
-    live.say("What is 7 plus 9?");
+    live.say(asked);
     live.replied();
-    live.hear("It's 16");
-    expect(live.say("Yes, that's right.").review?.childAnswer).toMatchObject({ value: 16, verdict: "right" });
+    expect(live.hear(said).notes.join(" ")).not.toMatch(/not a value|(?<!not another sum: \d+ is )not right/i);
+    expect(live.report.events.map((e) => e.kind)).not.toContain("wrong_answer");
+    expect(live.say("Yes, that's right.").review?.talk).toEqual([`Maya: ${asked}`, `Child: ${said}`]);
   });
 
-  it.each([["23", "right"], ["22", "wrong"]])("checks praise for %s against the fresh question", async (said, verdict) => {
+  it("says a wrong whole answer is wrong when that is what Maya asked for", async () => {
     const { live } = await lesson("add-27-39");
-    live.hear("66");
-    live.say("Yes, 66. Want to try 18 plus 5?");
+    live.say("What's your first idea for 27 plus 39?");
     live.replied();
-    live.hear(said);
-    expect(live.say("That's right!").review).toMatchObject({ question: SAMPLE_PACKAGES["add-27-39"].easierExample!.text, answer: 23, childTurn: said, childAnswer: { value: Number(said), verdict, right: 23 } });
+    live.hear("I got 56");
+    expect(live.report.events.map((e) => e.kind)).toContain("wrong_answer");
   });
 
-  it("does not call a true step of the fresh question wrong", async () => {
-    const { live } = await lesson("add-27-39");
-    live.hear("66");
-    live.say("Yes, 66. Want to try 18 plus 5?");
-    live.replied();
-    expect(live.hear("8 plus 5 is 13").notes.join(" ")).toMatch(/part of the work/);
-    expect(live.say("Yes, 8 plus 5 is 13.").review?.childAnswer).toBeNull();
-    live.replied();
-    expect(live.hear("So it's 23").notes.join(" ")).toMatch(/23 is right/);
-    live.say("Yes! How did you get it?");
-    live.replied();
+  const offered = async () => {
+    const made = await lesson("add-27-39");
+    made.live.hear("66");
+    made.live.say("Yes, 66.");
+    made.live.say("Want to try 18 plus 5?");
+    made.live.replied();
+    return { ...made, fresh: () => made.live.report.events.map((e) => e.kind).filter((k) => /^fresh_(?:right|wrong)$/.test(k)) };
+  };
+
+  it.each([
+    ["23", ["fresh_right"]], ["It's twenty-three.", ["fresh_right"]], ["I got 23 because I moved 2 to make 20.", ["fresh_right"]], ["18 plus 5 is 23.", ["fresh_right"]], ["I think it's 23", ["fresh_right"]],
+    ["22", ["fresh_wrong"]], ["I got 13", ["fresh_wrong"]],
+    ["I got 24, not 23.", []], ["I got 22. I don't think it's 23.", []], ["22 or 23.", []], ["I got 23, not 24.", []], ["18 plus 2 is 20.", []], ["8 plus 5 is 13", []],
+  ])("reads the fresh answer %s as %j", async (said, kinds) => {
+    const { live, fresh } = await offered();
+    const { notes } = live.hear(said);
+    expect(fresh()).toEqual(kinds);
+    if (!kinds.length) expect(notes).toEqual([expect.stringMatching(/is 23\. Check what they said/)]);
+  });
+
+  it("does not credit a fresh answer that came after one that was not clear", async () => {
+    const { live, fresh } = await offered();
+    live.hear("22 or 23.");
+    live.say("Which one?");
+    live.hear("23");
+    expect(fresh()).toEqual([]);
+  });
+
+  it("lets a true step come before the fresh answer", async () => {
+    const { live, fresh } = await offered();
+    live.hear("18 plus 2 is 20.");
+    live.say("Go on.");
+    live.hear("23");
+    expect(fresh()).toEqual(["fresh_right"]);
     expect(live.hear("8 plus 5 is 13").notes).toEqual([]);
+  });
+
+  it.each(["Move 2 from the 5 to the 18.", "8 plus 5 is 13.", "Try making a ten.", "What comes after 22?", "Why don't you fill the ten first?"])("does not call the fresh answer independent after %s", async (hint) => {
+    const { live, fresh } = await offered();
+    live.say(hint);
+    live.hear("23");
+    expect(fresh()).toEqual([]);
+  });
+
+  it.each([
+    ["18 plus 5?"], ["Want one more, eighteen plus five?"], ["Want a quick one to try, 18 plus 5?"], ["Want to try eighteen plus five on your own?"], ["Want to try one more on your own, 18 plus 5?"], ["How about 18 + 5?"],
+  ])("sees no hint in the offer %s", async (offer) => {
+    const { live } = await lesson("add-27-39");
+    live.hear("66");
+    live.say("Exactly, you carried that 1 ten over and got 66.");
+    live.say(offer);
+    live.replied();
+    live.hear("23");
+    expect(live.report.events.map((e) => e.kind)).toContain("fresh_right");
+  });
+
+  it("does not call the fresh answer independent when the hint came with the offer", async () => {
+    const { live } = await lesson("add-27-39");
+    live.hear("66");
+    live.say("Yes, 66.");
+    live.say("Want to try 18 plus 5?");
+    live.say("You can make a ten first.");
+    live.replied();
+    live.hear("23");
+    expect(live.report.events.map((e) => e.kind)).not.toContain("fresh_right");
+  });
+
+  it.each([[false, ["fresh_right"]], [true, []]])("remembers the fresh question in a new worker, hinted %s", async (hinted, kinds) => {
+    const { live, options } = await offered();
+    if (hinted) live.say("Make a ten first.");
+    const back = liveSession({ ...options, resume: JSON.parse(JSON.stringify(await live.saved())) });
+    expect(back.hear("23").notes.join(" ")).toMatch(/23 is right for/);
+    expect(back.report.events.map((e) => e.kind).filter((k) => k === "fresh_right")).toEqual(kinds);
+  });
+
+  it("puts late words before the praise they came before, and checks it again", async () => {
+    const { live } = await lesson("add-27-39");
+    live.say("What's your first idea?");
+    live.replied();
+    live.hear("I got 56");
+    live.say("Thanks.");
+    const { spot, review } = live.say("That's right!");
+    expect(review?.talk.at(-1)).toBe("Child: I got 56");
+    live.reviewed(spot, { verdict: "false", reason: "27 plus 39 is 66." });
+    expect(live.uncorrected()).toHaveLength(1);
+    live.replied();
+    live.hear("No, 66.");
+    const again = live.recheck([spot]);
+    expect(again).toEqual([{ spot, review: expect.objectContaining({ talk: ["Maya: What's your first idea?", "Child: I got 56", "Maya: Thanks.", "Child: No, 66."], before: [], sentence: "That's right!" }) }]);
+    expect(live.uncorrected()).toEqual([]);
+    expect(live.report.events.map((e) => e.kind)).not.toContain("wrong_math");
+    live.reviewed(spot, { verdict: "true", reason: "all true" });
+    checked(await live.finish({ reason: "child_stopped" }));
+  });
+
+  it("keeps the verdicts of two sentences with the same words apart", async () => {
+    const { live } = await lesson("add-27-39");
+    live.hear("7 plus 9 is 16");
+    const first = live.say("That's right!").spot;
+    live.replied();
+    live.hear("So it's 56");
+    const second = live.say("That's right!").spot;
+    live.reviewed(second, { verdict: "false", reason: "27 plus 39 is 66." });
+    live.reviewed(first, { verdict: "true", reason: "all true" });
+    expect(live.uncorrected().map((x) => x.spot)).toEqual([second]);
+    expect(live.recap("x")).toMatch(/You: That's right!\nChild: So it's 56/);
+    checked(await live.finish({ reason: "child_stopped" }));
+  });
+
+  it("notes a sentence with math that arrives after the lesson closed", async () => {
+    const { live } = await lesson("add-27-39");
+    live.close("child_stopped");
+    expect(live.say("7 plus 9 is 15.").review).toBeNull();
+    live.say("Bye!");
+    expect(live.report.events.filter((e) => e.kind === "unread_math").map((e) => e.text)).toEqual(["7 plus 9 is 15."]);
+  });
+
+  it("puts held words back in the order they were said", async () => {
+    const { live, options } = await lesson("add-27-39");
+    live.say("What's your first idea?");
+    live.replied();
+    live.owes([{ text: "I got 56", at: 0 }], [{ text: "Hmm.", late: false }, { text: "That's right!", late: true }]);
+    const back = liveSession({ ...options, resume: JSON.parse(JSON.stringify(await live.saved())) });
+    expect(back.recover()).toEqual([{ text: "I got 56", at: 0 }]);
+    expect(back.report.checking?.at(-1)?.review).toMatchObject({ talk: ["Maya: What's your first idea?", "Maya: Hmm.", "Child: I got 56"], sentence: "That's right!" });
   });
 
   it("does not count patience as help", async () => {
@@ -307,7 +442,8 @@ describe("the live lesson", () => {
   it("counts one try alone for each new question, and repeats by sentence", async () => {
     const { live } = await lesson("add-27-39");
     live.hear("66");
-    live.say("Yes, 66. Want to try 18 plus 5?");
+    live.say("Yes, 66.");
+    live.say("Want to try 18 plus 5?");
     live.hear("22");
     live.say("How did you get that one?");
     live.say("How did you get that one?");
@@ -315,7 +451,7 @@ describe("the live lesson", () => {
     live.close("maya_closed");
     const s = liveSummary([await live.finish()]);
     expect(s.counts).toMatchObject({ fresh_offered: 1, fresh_wrong: 1, fresh_right: 0, repeat: 1 });
-    expect(s.sentences).toBe(3);
+    expect(s.sentences).toBe(4);
   });
 
   it("tells the voice only what the code is sure of", async () => {
@@ -374,8 +510,8 @@ describe("the live lesson", () => {
     const { live } = await lesson();
     const said = live.say("12 minus 8 is 5.");
     expect(said.review?.sentence).toBe("12 minus 8 is 5.");
-    expect(live.reviewed("12 minus 8 is 5.", { verdict: "false", reason: "12 minus 8 is 4" })?.ask).toMatch(/Correct it out loud/);
-    expect(live.reviewed("12 minus 8 is 5.", { verdict: "true", reason: "all true" })).toBeNull();
+    expect(live.reviewed(said.spot, { verdict: "false", reason: "12 minus 8 is 4" })?.ask).toMatch(/Correct it out loud/);
+    expect(live.reviewed(said.spot, { verdict: "true", reason: "all true" })).toBeNull();
     const trace = await live.finish({ reason: "child_stopped" });
     checked(trace);
     expect(liveSummary([trace]).counts.wrong_math).toBe(1);

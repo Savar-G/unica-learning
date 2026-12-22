@@ -13,9 +13,9 @@ export async function within<T>(timers: Timers, ms: number, work: Promise<T> | u
 export class HeldMoney {
   private paying: unknown = null;
 
-  constructor(private readonly timers: Timers, private readonly cover: () => Promise<void> | undefined) {}
+  constructor(private readonly timers: Timers, private readonly cover: () => Promise<boolean> | undefined) {}
 
-  once() { return within(this.timers, COVER_LIMIT_MS, this.cover()?.then(() => true), false); }
+  once() { return within(this.timers, COVER_LIMIT_MS, this.cover(), false); }
 
   keep() {
     if (this.paying !== null) return;

@@ -1,5 +1,5 @@
-import { corrected, type LiveSession, type MathFix } from "@/lib/maya-live";
-import type { MathReviewInput } from "@/lib/maya";
+import type { LiveSession } from "@/lib/maya-live";
+import { corrected, sameSpot, type LiveCheck, type MathFix, type Spot } from "@/lib/maya-live-math";
 import { runMathReview, type MathReviewer } from "@/lib/maya-math-review";
 import { monitorProduct } from "@/lib/product-monitoring";
 import type { Timers } from "./agent";
@@ -13,7 +13,7 @@ const MOST_ASKS = 2;
 export interface SpokenMathHost {
   readonly callId: string;
   readonly timers: Timers;
-  readonly checker: MathReviewer | null;
+  readonly checker: MathReviewer<LiveCheck> | null;
   readonly live: LiveSession;
   talking(): boolean;
   muted(): boolean;
@@ -25,10 +25,11 @@ export interface SpokenMathHost {
   onEvent?(kind: string, detail: Record<string, unknown>): void;
 }
 
+interface Job { spot: Spot; review: LiveCheck }
 interface Owed { fix: MathFix; asks: number }
 
 export class SpokenMath {
-  private readonly jobs = new Set<{ text: string; review: MathReviewInput }>();
+  private readonly jobs = new Set<Job>();
   private readonly work = new Set<Promise<void>>();
   private readonly stopped = new AbortController();
   private waiting: Owed[] = [];
@@ -40,12 +41,12 @@ export class SpokenMath {
 
   get open() { return this.jobs.size > 0 || this.waiting.length > 0; }
 
-  check(text: string, review: ReturnType<LiveSession["say"]>["review"]) {
+  check(spot: Spot, review: LiveCheck | null) {
     const { checker, live, onEvent, callId } = this.host;
     if (!review || !checker) return;
-    const job = { text, review };
+    const job = { spot, review };
     this.jobs.add(job);
-    live.checking(text, review);
+    live.checking(spot, review);
     this.host.save();
     const work = (async () => {
       const ask = () => runMathReview(checker, review, MATH_LIMIT_MS, undefined, MATH_LIMIT_MS, this.stopped.signal);
@@ -53,7 +54,7 @@ export class SpokenMath {
       const second = first.verdict === "false" && this.jobs.has(job) ? await ask() : null;
       if (!this.jobs.delete(job)) return;
       const result = !second || second.verdict === "false" ? first : { verdict: "unsure" as const, reason: `a second check did not agree: ${first.reason}` };
-      const fix = live.reviewed(text, result, review);
+      const fix = live.reviewed(spot, result);
       onEvent?.("math", { verdict: result.verdict });
       if (!fix) return;
       this.host.save();
@@ -66,12 +67,22 @@ export class SpokenMath {
     void work.catch(() => {}).finally(() => this.work.delete(work));
   }
 
+  again(jobs: readonly Job[]) {
+    for (const { spot, review } of jobs) {
+      for (const job of [...this.jobs]) if (sameSpot(job.spot, spot)) this.jobs.delete(job);
+      const other = ({ fix }: Owed) => !sameSpot(fix.spot, spot);
+      this.waiting = this.waiting.filter(other);
+      this.asked = this.asked.filter(other);
+      this.check(spot, review);
+    }
+  }
+
   get owes() { return this.old.length > 0; }
   recover() {
     this.old = this.host.live.report.checking ?? [];
     this.owe(this.host.live.uncorrected());
   }
-  readOwed() { for (const { sentence, review } of this.old.splice(0)) this.check(sentence, review); }
+  readOwed() { for (const { spot, review } of this.old.splice(0)) this.check(spot, review); }
 
   private owe(fixes: readonly MathFix[]) { this.waiting.push(...fixes.map((fix) => ({ fix, asks: 0 }))); }
 
@@ -110,7 +121,7 @@ export class SpokenMath {
 
   stop() {
     this.stopped.abort();
-    for (const { text, review } of this.jobs) this.host.live.reviewed(text, { verdict: "unsure", reason: "the call ended before the check answered" }, review);
+    for (const { spot } of this.jobs) this.host.live.reviewed(spot, { verdict: "unsure", reason: "the call ended before the check answered" });
     this.jobs.clear();
   }
 

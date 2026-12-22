@@ -241,7 +241,7 @@ export function createSpendLedger(seams: SpendSeams): SpendLedger {
 export interface VoiceMeter {
   state(): SpendState | null;
   ensure(): Promise<SpendState>;
-  cover(): Promise<void>;
+  cover(): Promise<boolean>;
   spoken(text: string): Promise<void>;
   stop(): Promise<void>;
 }
@@ -283,16 +283,18 @@ export function callSpend(ledger: SpendLedger, seams: { clock: () => number; new
         try { await ledger.settleUsd(before.id, Math.max(0, now - before.from) * perMs); }
         catch (e) { console.error("[maya spend] speech-to-text not settled", call.id, e instanceof Error ? e.message : String(e)); }
       };
-      const tail = async (now: number) => {
+      const tail = async (now: number): Promise<boolean> => {
         try {
           const before = block;
           const id = seams.newId();
-          if (!(await ledger.reserve({ id, charge, callId: call.id, what: "speech_to_text", micros, force: true })).ok) return;
-          if (stopped || block !== before) return void await ledger.settleUsd(id, 0);
+          if (!(await ledger.reserve({ id, charge, callId: call.id, what: "speech_to_text", micros, force: true })).ok) return false;
+          if (stopped || block !== before) { await ledger.settleUsd(id, 0); return covered(now); }
           block = { id, from: now };
           if (before) await settle(before, now);
+          return true;
         } catch (e) {
           console.error("[maya spend] speech-to-text not counted", call.id, e instanceof Error ? e.message : String(e));
+          return false;
         }
       };
       const covered = (now: number) => block !== null && now < block.from + VOICE_BLOCK_MS - VOICE_RENEW_EARLY_MS;
@@ -329,7 +331,7 @@ export function callSpend(ledger: SpendLedger, seams: { clock: () => number; new
         }),
         async cover() {
           const now = seams.clock();
-          if (!stopped && !covered(now)) await tail(now);
+          return !stopped && (covered(now) || await tail(now));
         },
         spoken(text) {
           const usd = (text.length / 1000) * ledger.config.voiceUsdPer1kChars;

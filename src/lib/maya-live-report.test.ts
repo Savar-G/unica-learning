@@ -32,7 +32,7 @@ describe("reports of spoken calls", () => {
 
   it("counts a math check that was never answered, and shows its sentence", () => {
     const { live, ...rest } = call([]);
-    const stuck = { ...rest, live: { ...live, checking: [{ sentence: "Seven plus nine is fifteen.", review: {} as never }] } };
+    const stuck = { ...rest, live: { ...live, checking: [{ spot: { turn: 1, line: 0 }, review: { sentence: "Seven plus nine is fifteen." } as never }] } };
     expect(liveSummary([stuck]).counts.unread_math).toBe(1);
     expect(liveView(stuck)?.moments).toEqual([expect.objectContaining({ kind: "unread_math", text: "Seven plus nine is fifteen." })]);
     expect(readLiveReport({ ...live, checking: ["bad", null] })).not.toHaveProperty("checking");
@@ -40,7 +40,7 @@ describe("reports of spoken calls", () => {
 
   it("counts and shows a finished sentence that never reached a math check", () => {
     const { live, ...rest } = call([]);
-    const stuck = { ...rest, live: { ...live, held: ["Seven plus nine is fifteen."] } };
+    const stuck = { ...rest, live: { ...live, held: [{ text: "Seven plus nine is fifteen.", late: false }] } };
     expect(liveSummary([stuck]).counts.unread_math).toBe(1);
     expect(liveView(stuck)?.moments).toEqual([expect.objectContaining({ kind: "unread_math", text: "Seven plus nine is fifteen." })]);
     expect(readLiveReport({ ...live, held: [3, null] })).not.toHaveProperty("held");

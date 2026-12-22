@@ -1,4 +1,4 @@
-import type { MathReviewInput } from "@/lib/maya";
+import type { LiveCheck, Spot } from "@/lib/maya-live-math";
 import type { MayaTrace, TraceTurn } from "@/lib/maya-trace";
 
 export const LIVE_EVENTS = [
@@ -24,8 +24,9 @@ export interface LiveReport {
   sentences?: number;
   unchecked?: string[];
   uncheckedAt?: number[];
-  held?: string[];
-  checking?: { sentence: string; review: MathReviewInput }[];
+  held?: { text: string; late: boolean }[];
+  checking?: { spot: Spot; review: LiveCheck }[];
+  fresh?: { helped: boolean; tried: boolean; right: boolean };
 }
 
 export const MAX_LIVE_EVENTS = 400;
@@ -66,10 +67,10 @@ export function readLiveReport(raw: unknown): LiveReport | null {
   const events = r.events.filter((e): e is LiveEvent => typeof e === "object" && e !== null && Number.isFinite(e.at) && LIVE_EVENTS.includes(e.kind) &&
     (e.ms === undefined || Number.isFinite(e.ms)) && (e.text === undefined || typeof e.text === "string"));
   const owed = Array.isArray(r.unchecked) ? r.unchecked.filter((x): x is string => typeof x === "string" && x.trim() !== "") : [];
-  const checking = Array.isArray(r.checking) ? r.checking.filter((x) => typeof x?.sentence === "string" && typeof x.review === "object" && x.review !== null) : [];
-  const held = Array.isArray(r.held) ? r.held.filter((x) => typeof x === "string") : [];
+  const checking = Array.isArray(r.checking) ? r.checking.filter((x) => typeof x?.review?.sentence === "string" && Number.isSafeInteger(x.spot?.turn) && Number.isSafeInteger(x.spot?.line)) : [];
+  const held = Array.isArray(r.held) ? r.held.filter((x) => typeof x?.text === "string") : [];
   const spots = Array.isArray(r.uncheckedAt) && r.uncheckedAt.length === owed.length && r.uncheckedAt.every((x) => Number.isSafeInteger(x) && x >= 0) ? r.uncheckedAt : null;
-  return { v: 1, model: r.model, voice: r.voice, checker: typeof r.checker === "string" ? r.checker : null, events, dropped: Number.isSafeInteger(r.dropped) ? r.dropped! : 0, ...(Number.isSafeInteger(r.sentences) ? { sentences: r.sentences! } : {}), ...(owed.length ? { unchecked: owed, ...(spots ? { uncheckedAt: spots } : {}) } : {}), ...(checking.length ? { checking } : {}), ...(held.length ? { held } : {}) };
+  return { v: 1, model: r.model, voice: r.voice, checker: typeof r.checker === "string" ? r.checker : null, events, dropped: Number.isSafeInteger(r.dropped) ? r.dropped! : 0, ...(Number.isSafeInteger(r.sentences) ? { sentences: r.sentences! } : {}), ...(owed.length ? { unchecked: owed, ...(spots ? { uncheckedAt: spots } : {}) } : {}), ...(checking.length ? { checking } : {}), ...(held.length ? { held } : {}), ...(r.fresh && typeof r.fresh === "object" ? { fresh: r.fresh } : {}) };
 }
 
 const said = (turns: readonly TraceTurn[]) => turns.flatMap((t) => (t.kind === "maya" && t.output ? [t.output.say] : []));
@@ -138,7 +139,7 @@ export function liveView(trace: LiveCallTrace, late: readonly string[] = []): Li
   const last = events.at(-1)?.at ?? from;
   const owed = [
     ...[...(report.unchecked ?? []), ...late].map((text): LiveEvent => ({ at: last, kind: "reader_failed", text })),
-    ...[...(report.checking ?? []).map((x) => x.sentence), ...(report.held ?? [])].map((text): LiveEvent => ({ at: last, kind: "unread_math", text })),
+    ...[...(report.checking ?? []).map((x) => x.review.sentence), ...(report.held ?? []).map((x) => x.text)].map((text): LiveEvent => ({ at: last, kind: "unread_math", text })),
   ];
   return { model, voice, checker, dropped, summary: liveSummary([trace]), moments: [...events, ...owed].filter((e) => e.kind !== "reply" && e.kind !== "stop" && e.kind !== "heard" && e.kind !== "drawing").map((e) => ({ ...e, at: Math.max(0, e.at - from) })) };
 }

@@ -321,7 +321,7 @@ export interface VoiceCall {
   limit(): Promise<void>;
   connection(kind: ConnectionKind): Promise<void>;
   meter(): Promise<VoiceTurn | null>;
-  cover?(): Promise<void>;
+  cover?(): Promise<boolean>;
   raise?(severity: Severity): Promise<void>;
   keepWords?(words: readonly string[]): Promise<void>;
   release?(): Promise<void>;
@@ -1268,7 +1268,7 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
           });
           await queue;
         },
-        cover: () => meter?.cover().catch(() => {}) ?? Promise.resolve(),
+        cover: () => meter?.cover().catch(() => false) ?? Promise.resolve(true),
         async keepWords(words) {
           for (let tries = 1; words.length > 0 && tries <= RAISE_TRIES; tries++) {
             try { return await store.keepWords(record.id, words); }

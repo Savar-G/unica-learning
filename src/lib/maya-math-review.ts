@@ -10,11 +10,11 @@ export const MATH_REVIEW_HEDGE_MS = 3_500;
 export const VOICE_MATH_REVIEW_HEDGE_MS = 3_200;
 export const MATH_REVIEW_RETRY_REQUEST = { effort: "low" as const, maxTokens: 1_500 };
 
-export interface MathReviewer {
+export interface MathReviewer<Input = MathReviewInput> {
   readonly id: string;
   readonly promptVersion: string;
-  review(input: MathReviewInput, signal: AbortSignal): Promise<MathReviewResult>;
-  readonly retry?: MathReviewer;
+  review(input: Input, signal: AbortSignal): Promise<MathReviewResult>;
+  readonly retry?: MathReviewer<Input>;
 }
 
 type ReviewRequest = { effort: "minimal" | "low" | "medium"; maxTokens: number };
@@ -36,11 +36,11 @@ const malformedResults = new WeakSet<MathReviewResult>();
 export const fromMalformedAnswer = (r: MathReviewResult): boolean => malformedResults.has(r);
 const MALFORMED_CODES = new Set(["bad_json", "schema_invalid"]);
 
-export async function runMathReview(reviewer: MathReviewer, input: MathReviewInput, ms: number, onError?: (e: unknown) => void, hedgeMs: number = MATH_REVIEW_HEDGE_MS, stop?: AbortSignal): Promise<MathReviewResult> {
-  const once = (r: MathReviewer, signal: AbortSignal) => r.review(input, signal).catch((e: unknown) => {
+export async function runMathReview<Input = MathReviewInput>(reviewer: MathReviewer<Input>, input: Input, ms: number, onError?: (e: unknown) => void, hedgeMs: number = MATH_REVIEW_HEDGE_MS, stop?: AbortSignal): Promise<MathReviewResult> {
+  const once = (r: MathReviewer<Input>, signal: AbortSignal) => r.review(input, signal).catch((e: unknown) => {
     throw signal.aborted ? new Error("time is up") : e;
   });
-  const hedgedOnce = (r: MathReviewer, signal: AbortSignal) => hedged(hedgeDelay(hedgeMs, ms), signal, (copy) => r.review(input, copy), (e) => MALFORMED_CODES.has(classifyError(e, "model").code)).catch((e: unknown) => {
+  const hedgedOnce = (r: MathReviewer<Input>, signal: AbortSignal) => hedged(hedgeDelay(hedgeMs, ms), signal, (copy) => r.review(input, copy), (e) => MALFORMED_CODES.has(classifyError(e, "model").code)).catch((e: unknown) => {
     throw signal.aborted ? new Error("time is up") : e;
   });
   let retrying = false;
