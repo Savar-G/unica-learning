@@ -1,11 +1,14 @@
 import type { LiveSession } from "@/lib/maya-live";
 import { sameSpot, spotId, type LiveCheck, type MathFix, type Spot } from "@/lib/maya-live-math";
+import type { MathReviewResult } from "@/lib/maya";
 import { runMathReview, type MathReviewer } from "@/lib/maya-math-review";
 import { monitorProduct } from "@/lib/product-monitoring";
 import type { Timers } from "./agent";
 
-export const MATH_LIMIT_MS = 9_000;
-export const CHECK_WAIT_MS = 2 * MATH_LIMIT_MS + 1_000;
+export const MATH_LIMIT_MS = 5_000;
+const TRIES = 3;
+const TRIES_WITH_OTHER = 2;
+export const CHECK_WAIT_MS = TRIES * MATH_LIMIT_MS + 1_000;
 const CORRECTION_MS = 4_000;
 const CORRECTION_LIMIT_MS = 10_000;
 const MOST_ASKS = 2;
@@ -51,18 +54,11 @@ export class SpokenMath {
     live.checking(spot, review);
     this.host.save();
     const work = (async () => {
-      const { other, ...main } = review;
-      const ask = (input: LiveCheck) => runMathReview(checker, input, MATH_LIMIT_MS, undefined, MATH_LIMIT_MS, this.stopped.signal);
-      const twice = async (input: LiveCheck) => { const result = await ask(input); return result.verdict === "unsure" && this.jobs.has(job) ? ask(input) : result; };
-      const [first, earlier] = await Promise.all(other ? [twice(main), twice({ ...main, ...other })] : [ask(main), null]);
-      const wrong = first.verdict === "false";
-      const second = earlier ?? (wrong && this.jobs.has(job) ? await ask(main) : null);
+      const { result, unclear } = await this.verdict(job);
       if (!this.jobs.delete(job)) return;
-      const split = earlier ? !wrong && earlier.verdict !== first.verdict || wrong && earlier.verdict === "true" : second !== null && second.verdict !== "false";
-      const result = split ? { verdict: "unsure" as const, reason: `${earlier ? "the child changed their answer as she spoke" : "a second check did not agree"}: ${wrong ? first.reason : second!.reason}` } : first;
       const fix = live.reviewed(spot, result);
-      if (split && earlier && wrong && !live.ended) {
-        this.waiting.push({ fix: live.unclear(spot, first.reason), asks: MOST_ASKS - 1, at: this.host.timers.now() });
+      if (unclear !== null && !live.ended) {
+        this.waiting.push({ fix: live.unclear(spot, unclear), asks: MOST_ASKS - 1, at: this.host.timers.now() });
         this.correct();
       }
       this.corrected(result.corrects);
@@ -76,6 +72,28 @@ export class SpokenMath {
     })();
     this.work.add(work);
     void work.catch(() => {}).finally(() => this.work.delete(work));
+  }
+
+  private async verdict(job: Job): Promise<{ result: MathReviewResult; unclear: string | null }> {
+    const { other, ...main } = job.review;
+    let left = other ? 2 * TRIES_WITH_OTHER : TRIES;
+    const ask = async (input: LiveCheck, tries: number): Promise<MathReviewResult> => {
+      left--;
+      const result = await runMathReview(this.host.checker!, input, MATH_LIMIT_MS, undefined, MATH_LIMIT_MS, this.stopped.signal);
+      return result.verdict === "unsure" && tries > 1 && left > 0 && this.jobs.has(job) ? ask(input, tries - 1) : result;
+    };
+    const unsure = (why: string, reason: string) => ({ verdict: "unsure" as const, reason: `${why}: ${reason}` });
+    if (!other) {
+      const first = await ask(main, 2);
+      if (first.verdict !== "false" || !this.jobs.has(job)) return { result: first, unclear: null };
+      const second = await ask(main, 2);
+      return { result: second.verdict === "false" ? first : unsure("a second check did not agree", second.reason), unclear: null };
+    }
+    const [newest, earlier] = await Promise.all([ask(main, TRIES_WITH_OTHER), ask({ ...main, ...other }, TRIES_WITH_OTHER)]);
+    if (newest.verdict === earlier.verdict) return { result: newest, unclear: null };
+    const wrong = [newest, earlier].find((x) => x.verdict === "false");
+    if (wrong && !this.host.live.judges(main.sentence)) return { result: wrong, unclear: null };
+    return { result: unsure("the child changed their answer as she spoke", (wrong ?? newest).reason), unclear: newest.verdict === "false" ? newest.reason : null };
   }
 
   again(jobs: readonly Job[]) {

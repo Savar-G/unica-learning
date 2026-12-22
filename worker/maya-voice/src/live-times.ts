@@ -11,7 +11,6 @@ export const METER_LIMIT_MS = 8_000;
 export const FINISH_LIMIT_MS = 25_000;
 export const LATE_WORDS_MS = 20_000;
 export const ANSWERED_MS = 4_000;
-export const RETRY_MS = 8_000;
 export const REOPENED_MS = 3_000;
 export const HOLD_MS = 2_500;
 export const TICK_MS = 100;

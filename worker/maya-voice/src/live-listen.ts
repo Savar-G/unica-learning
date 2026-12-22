@@ -17,6 +17,30 @@ export const GOODBYE = /\b(?:bye|goodbye|see you|take care)\b/i;
 const STALL = /^(?:(?:sure|yes|yeah|thanks|great|nice|well|so|hmm)[,.!]? )?(?:let me|let's|i'll|i will|just|give me|hold on|one|hang on)\b[^?]*\b(?:check|see|look|think|work (?:it|that) out|second|sec|moment|minute|hold on|hang on)\b[^?]*$/i;
 export const stalls = (sentence: string) => sentence.split(/\s+/).length <= 9 && !/\d/.test(sentence) && STALL.test(sentence.replace(/[’]/g, "'"));
 
+const RETRY_MS = 8_000;
+const RETRY_GAP_MS = 60_000;
+
+export class LineRetry {
+  private at = -Infinity;
+  private asked = -Infinity;
+  private closed = false;
+  constructor(private readonly host: { now(): number; reopen(): void }) {}
+
+  ask() { this.asked = this.host.now(); }
+  unanswered(lastSign: number) { if (this.asked > lastSign) this.go(); }
+  ignored() { if (this.host.now() - this.at >= RETRY_GAP_MS) this.go(); }
+  closing(speechFrom: number): boolean {
+    if (this.closed || this.host.now() - Math.max(speechFrom, this.at) < RETRY_MS) return false;
+    this.closed = true;
+    this.go();
+    return true;
+  }
+  private go() {
+    this.at = this.host.now();
+    this.host.reopen();
+  }
+}
+
 export async function askReader(reader: LiveReader | null, input: Parameters<LiveReader["read"]>[0], timers: Timers): Promise<LiveReading | null> {
   if (!reader) return null;
   const stop = new AbortController();

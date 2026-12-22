@@ -167,6 +167,18 @@ describe("when each word was said", () => {
     expect(times.at(500)).toBe(7000);
   });
 
+  it.each([["silence", 0, 18_600], ["more speech", LOUD + 1, 7200]])("still has the first words after a line ignored them and %s", (_what, level, ms) => {
+    const m = microphone();
+    m.open = true;
+    m.speak(LOUD, 1400);
+    m.speak(level, ms);
+    m.speak(0, 20_000);
+    const before = m.frames.length;
+    m.mic.reopened(-Infinity);
+    m.pass(10_000);
+    expect(m.frames.slice(before).filter((x) => x.level === LOUD)).toHaveLength(70);
+  });
+
   it("drops a line only when it stays silent for 4 seconds, also with no microphone", () => {
     let open = true, dropped = 0;
     const watch = new LineWatch({ open: () => open, drop: () => { dropped++; } });

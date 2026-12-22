@@ -11,6 +11,8 @@ const YIELD_END_MS = 100;
 const NO_SOUND_MS = 300;
 export const GAP = "…";
 export const UNHEARD_MS = 6000;
+export const IGNORED_MS = 12_000;
+const SPEECH_MS = 800;
 
 export interface LiveTurnEvents {
   began(from: number): void;
@@ -19,6 +21,7 @@ export interface LiveTurnEvents {
   replied(ms: number): void;
   stopped(ms: number): void;
   unheard(): void;
+  ignored?(): void;
 }
 
 export const loud = (samples: Int16Array, level: number): boolean => {
@@ -44,6 +47,9 @@ export class LiveTurns {
   private waiting = false;
   private over: number | null = null;
   private unheardMs = 0;
+  private ignoredMs = 0;
+  private ignoredFrom = 0;
+  private soundAt: number | null = null;
   private open = false;
   private talkMs = 0;
   private quietMs = 0;
@@ -59,6 +65,7 @@ export class LiveTurns {
   get childSpeaking() { return this.now() - this.childAt < HELD_MS && this.childMs >= ONSET_MS; }
   get yielding() { return this.yields && this.now() - this.frameAt < NO_SOUND_MS; }
   get lastSpeech() { return this.speechAt; }
+  get speechFrom() { return this.soundAt ?? this.speechAt; }
   get awaiting() { return this.waiting; }
   get replying() { return this.open; }
   get pending() { return this.words.trim() ? { from: this.wordsFrom } : null; }
@@ -66,7 +73,11 @@ export class LiveTurns {
   get lastChild() { return this.childAt; }
   get lastMaya() { return this.mayaAt; }
 
-  sound(samples: Int16Array) { if (loud(samples, FAINT_LEVEL)) this.speechAt = this.now(); }
+  sound(samples: Int16Array) {
+    if (!loud(samples, FAINT_LEVEL)) return;
+    this.speechAt = this.now();
+    this.soundAt ??= this.speechAt;
+  }
 
   child(samples: Int16Array, rate: number) {
     const talking = loud(samples, CHILD_LEVEL);
@@ -81,6 +92,8 @@ export class LiveTurns {
     const before = this.childMs;
     this.childMs += (samples.length * 1000) / rate;
     this.unheardMs += (samples.length * 1000) / rate;
+    if (!this.ignoredMs) this.ignoredFrom = now;
+    this.ignoredMs += (samples.length * 1000) / rate;
     this.childAt = now;
     if (this.childMs < ONSET_MS) return;
     this.waiting = true;
@@ -149,7 +162,11 @@ export class LiveTurns {
     if (/[\p{L}\p{N}]/u.test(text)) this.events.sentence(text, from);
   }
 
-  transcript() { this.unheardMs = 0; }
+  transcript() {
+    this.unheardMs = 0;
+    this.ignoredMs = 0;
+    this.soundAt = null;
+  }
 
   leave() {
     this.yields = false;
@@ -177,7 +194,11 @@ export class LiveTurns {
       this.events.stopped(ms);
     }
     if (this.open && now - this.mayaAt >= REPLY_END_MS && now - this.lastDelta >= REPLY_END_MS) this.finish();
-    if (this.unheardMs >= 800 && now - this.childAt >= UNHEARD_MS && !this.mayaSpeaking) {
+    if (this.ignoredMs >= SPEECH_MS && now - this.ignoredFrom >= IGNORED_MS && !this.mayaSpeaking) {
+      this.ignoredMs = 0;
+      this.events.ignored?.();
+    }
+    if (this.unheardMs >= SPEECH_MS && now - this.childAt >= UNHEARD_MS && !this.mayaSpeaking) {
       this.unheardMs = 0;
       this.waiting = false;
       this.events.unheard();

@@ -3,7 +3,6 @@ import { loud } from "./live-turns";
 
 const QUIET_KEPT_MS = 300;
 const MOST_HELD_MS = 30_000;
-const RESEND_MS = 16_000;
 const PUMP_MS = 20;
 const CATCH_UP = 3;
 const ITEM_GAP_MS = 800;
@@ -71,6 +70,7 @@ export interface MicrophoneHost<T> {
 export class Microphone<T extends { data: Int16Array; sampleRate: number }> {
   private waiting: Held<T>[] = [];
   private gone: Held<T>[] = [];
+  private goneMs = 0;
   private pumping = false;
   private stopped = false;
   constructor(private readonly host: MicrophoneHost<T>) {}
@@ -85,6 +85,7 @@ export class Microphone<T extends { data: Int16Array; sampleRate: number }> {
   reopened(heardTo: number) {
     const again = [...this.gone.filter((x) => x.at > heardTo), ...this.waiting];
     this.gone = [];
+    this.goneMs = 0;
     this.waiting = [];
     for (const held of again) this.hold(held);
     this.pump();
@@ -94,16 +95,19 @@ export class Microphone<T extends { data: Int16Array; sampleRate: number }> {
   get behind() { return this.waiting.some((x) => x.loud); }
 
   private hold(held: Held<T>) {
-    if (!held.loud) {
-      let quiet = 0;
-      for (let i = this.waiting.length - 1; i >= 0 && !this.waiting[i].loud; i--) quiet += this.waiting[i].ms;
-      if (quiet >= QUIET_KEPT_MS) return;
-    }
+    if (!this.keeps(this.waiting, held)) return;
     this.waiting.push(held);
     for (let total = this.waiting.reduce((sum, x) => sum + x.ms, 0); total > MOST_HELD_MS;) {
       const [old] = this.waiting.splice(Math.max(0, this.waiting.findIndex((x) => !x.loud)), 1);
       total -= old.ms;
     }
+  }
+
+  private keeps(kept: readonly Held<T>[], held: Held<T>) {
+    if (held.loud) return true;
+    let quiet = 0;
+    for (let i = kept.length - 1; i >= 0 && !kept[i].loud; i--) quiet += kept[i].ms;
+    return quiet < QUIET_KEPT_MS;
   }
 
   private pump() {
@@ -124,8 +128,9 @@ export class Microphone<T extends { data: Int16Array; sampleRate: number }> {
   private send(held: Held<T>) {
     this.host.sent(held.at, held.ms);
     this.host.send(held.frame);
+    if (!this.keeps(this.gone, held)) return;
     this.gone.push(held);
-    while (this.gone.length && this.gone[0].at < held.at - RESEND_MS) this.gone.shift();
+    for (this.goneMs += held.ms; this.goneMs > MOST_HELD_MS;) this.goneMs -= this.gone.shift()!.ms;
   }
 }
 

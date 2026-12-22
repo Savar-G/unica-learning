@@ -15,11 +15,11 @@ import { realTimers, type CallUpdate, type Timers } from "./agent";
 import { Clocks } from "./clocks";
 import { ChildWords, type ChildLine } from "./child-words";
 import { LEAST_LAG_MS, MOST_LAG_MS } from "./live-hearing";
-import { FROZE, GOODBYE, SAY_AGAIN, stalls, wholeSentence } from "./live-listen";
+import { FROZE, GOODBYE, LineRetry, SAY_AGAIN, stalls, wholeSentence } from "./live-listen";
 import { CHECK_WAIT_MS, SpokenMath } from "./live-math";
 import type { LiveMouth } from "./live-mouth";
 import { HeldMoney, within } from "./live-pay";
-import { AFTER_BYE_MS, AFTER_WORDS_MS, ANSWER_MS, ANSWERED_MS, CHECK_IN_MS, CLOSE_LIMIT_MS, CLOSING_LINE_MS, FINISH_LIMIT_MS, GOODBYE_LIMIT_MS, GOODBYE_QUIET_MS, GUIDANCE_MS, HOLD_MS, LAST_WORDS_MS, LATE_WORDS_MS, MATH_SETTLE_MS, METER_LIMIT_MS, NO_RESPONSE_MS, REOPENED_MS, RETRY_MS, SPOKEN_LIMIT_MS, TICK_MS } from "./live-times";
+import { AFTER_BYE_MS, AFTER_WORDS_MS, ANSWER_MS, ANSWERED_MS, CHECK_IN_MS, CLOSE_LIMIT_MS, CLOSING_LINE_MS, FINISH_LIMIT_MS, GOODBYE_LIMIT_MS, GOODBYE_QUIET_MS, GUIDANCE_MS, HOLD_MS, LAST_WORDS_MS, LATE_WORDS_MS, MATH_SETTLE_MS, METER_LIMIT_MS, NO_RESPONSE_MS, REOPENED_MS, SPOKEN_LIMIT_MS, TICK_MS } from "./live-times";
 import { LiveTurns, UNHEARD_MS } from "./live-turns";
 
 export { CHECK_IN_MS, METER_LIMIT_MS, NO_RESPONSE_MS } from "./live-times";
@@ -72,8 +72,7 @@ export class LiveCallRun {
   private gone = false;
   private leaving = false;
   private behindAt = -Infinity;
-  private askedAgain = -Infinity;
-  private retriedAt = -Infinity;
+  private readonly retry = new LineRetry({ now: () => this.timers.now(), reopen: () => this.options.mouth.reopen?.() });
   private readonly worries: ChildLine[] = [];
   private readonly starts: number[] = [];
   private lineFrom: number | null = null;
@@ -116,10 +115,11 @@ export class LiveCallRun {
       unheard: () => {
         if (!this.talking) return;
         this.log("unheard");
-        this.askedAgain = this.timers.now();
-        this.clocks.start("answer", ANSWERED_MS, () => { if (this.talking && this.askedAgain > Math.max(this.words.lastAt, this.turns.lastMaya)) this.options.mouth.reopen?.(); });
+        this.retry.ask();
+        this.clocks.start("answer", ANSWERED_MS, () => { if (this.talking) this.retry.unanswered(Math.max(this.words.lastAt, this.turns.lastMaya)); });
         this.options.mouth.reply(SAY_AGAIN);
       },
+      ignored: () => { if (this.talking) this.retry.ignored(); },
     }, () => this.timers.now());
   }
 
@@ -503,11 +503,7 @@ export class LiveCallRun {
 
   private soonWords() { return Math.max(this.turns.lastSpeech + LAST_WORDS_MS, this.words.lastAt + AFTER_WORDS_MS); }
   private lateWords() {
-    if (this.options.mouth.behind?.()) this.behindAt = this.timers.now();
-    if (this.unheard && this.retriedAt < this.turns.lastSpeech && this.timers.now() - this.turns.lastSpeech >= RETRY_MS) {
-      this.retriedAt = this.timers.now();
-      this.options.mouth.reopen?.();
-    }
+    if (this.options.mouth.behind?.() || (this.unheard && this.retry.closing(this.turns.speechFrom))) this.behindAt = this.timers.now();
     return Math.max(this.behindAt + UNHEARD_MS, this.unheard ? this.turns.lastSpeech + LATE_WORDS_MS : 0, this.words.lastAt + AFTER_WORDS_MS);
   }
 

@@ -1978,7 +1978,7 @@ describe("math checks around the end of a call", () => {
     expect(c.report()).toContain("unread_math");
     const asked = c.said("reply").filter((x) => x.includes("27 plus 39 is 66."));
     expect(asked).toHaveLength(second === "56" ? 1 : 0);
-    for (const x of asked) expect(x).toMatch(/newest answer is 56\.[^]*tell them if their newest answer is right[^]*Don't take back/);
+    for (const x of asked) expect(x).toMatch(/They said: "I got 66, no, 56"[^]*tell them if their newest answer is right[^]*Don't take back/);
   });
 
   it.each([["66", "56", false], ["56", "66", true]])("keeps the order of an answer in pieces when a new worker takes over, %s then %s", async (first, second, wrong) => {
@@ -2443,7 +2443,7 @@ describe("turn timing in a live call", () => {
 
   it("never tells a child their right answer is wrong when 'not quite' meets the change", async () => {
     const { asked, kinds } = await changing(strict, "Not quite. ", "56", "66");
-    expect(asked).toContain("Their newest answer is 66. 27 plus 39 is 66, so 66 is right.");
+    expect(asked).toContain('They said: "I got 56, no, 66" 27 plus 39 is 66, so 66 is right.');
     expect(asked).not.toMatch(/that their newest answer is not right|That is wrong/);
     expect(kinds).not.toContain("wrong_math");
   });
@@ -2489,5 +2489,69 @@ describe("turn timing in a live call", () => {
     await c.ended(c.run.hangUp());
     expect(reopened).toBe(1);
     expect(c.row().trace!.live!.events.some((e) => e.kind === "safety")).toBe(answers);
+  });
+
+  it("never names a number from the child's reason as their newest answer", async () => {
+    const { asked } = await changing(async ({ sentence, talk }) => (/not quite/i.test(sentence) && / 66/.test(talk.at(-1)!) ? { verdict: "false", reason: "66 is right." } : { verdict: "true", reason: "all true" }), "Not quite. ", "56", "66 because I added 7 and 9");
+    expect(asked).toContain("66 because I added 7 and 9");
+    expect(asked).not.toMatch(/newest answer is 9/);
+  });
+
+  it.each([1, 2])("still corrects a wrong sum when check %i of it fails once", async (failing) => {
+    let asked = 0;
+    const c = await liveCall({ review: async (check) => { if (/fifteen/.test(check.sentence) && ++asked === failing) throw new Error("down"); return strict(check); } });
+    await c.join();
+    await c.child("I got 56.");
+    await c.maya("Seven plus nine is fifteen.");
+    await c.clock.advance(3000);
+    expect(asked).toBe(3);
+    expect(c.report()).toContain("wrong_math");
+    expect(c.said("reply").join(" ")).toContain("That is wrong: 7 + 9 is 16.");
+  });
+
+  it("does not take back praise when the earlier answer could not be checked", async () => {
+    const { asked, kinds } = await changing(async (check) => { if (check.talk.at(-1)!.endsWith("I got 66,")) throw new Error("down"); return strict(check); }, "That's right! ", "66", "56");
+    expect(kinds).not.toContain("wrong_math");
+    expect(asked).not.toContain("That is wrong");
+  });
+
+  it("corrects a wrong sum when the newest answer could not be checked", async () => {
+    const { asked, kinds } = await changing(async (check) => { if (!check.talk.at(-1)!.endsWith("I got 66,")) throw new Error("down"); return strict(check); }, "Seven plus nine is fifteen. ", "66", "56");
+    expect(kinds).toContain("wrong_math");
+    expect(asked).toContain("That is wrong: 7 + 9 is 16.");
+  });
+
+  it.each([["talks on", [[1400, 0], [7200, 0]]], ["stops and starts", [[1400, 3500], [1400, 3500], [1400, 3500]]]] as const)("opens the line again within 13 seconds when it ignores a child who %s", async (_how, parts) => {
+    let at = 0;
+    const c = await liveCall({ reopen: () => { at ||= c.clock.timers.now(); } });
+    await c.join();
+    const from = c.clock.timers.now();
+    for (const [talk, rest] of parts) { await speak(c, talk); await c.clock.advance(rest); }
+    await c.clock.advance(15_000);
+    expect(at - from).toBeGreaterThan(5000);
+    expect(at - from).toBeLessThanOrEqual(13_000);
+  });
+
+  it("opens the line again when sound goes on and on without a word, but not over and over", async () => {
+    const at: number[] = [];
+    const c = await liveCall({ reopen: () => { at.push(c.clock.timers.now()); } });
+    await c.join();
+    const from = c.clock.timers.now();
+    await speak(c, 40_000);
+    expect(at.map((x) => x - from)).toEqual([expect.closeTo(12_000, -3)]);
+  });
+
+  it.each([["a quiet voice", 200, 18_000], ["steady noise", 4000, 0]])("sends ignored speech once more as soon as the call closes after %s", async (_how, level, rest) => {
+    let reopened = 0;
+    const c = await liveCall({ reopen: () => { reopened++; } });
+    await c.join();
+    for (let i = 0; i < 90; i++) { c.run.childAudio(new Int16Array(480).fill(level), 4800); await c.clock.advance(100); }
+    await c.clock.advance(rest);
+    const before = reopened;
+    const end = c.run.hangUp();
+    await c.clock.advance(500);
+    expect(reopened - before).toBe(1);
+    await c.ended(end);
+    expect(reopened - before).toBe(1);
   });
 });

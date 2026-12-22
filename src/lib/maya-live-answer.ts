@@ -1,4 +1,5 @@
 import { numbersIn } from "@/lib/maya-live-board";
+import type { Operation } from "@/lib/question-package";
 
 export const NUMBER = "(?:[\\d,.]+|(?:(?:zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\\w+teen|\\w+ty|hundred|thousand|and)[ -]?)+)";
 const FILL = "(?:(?:um+|uh+|hmm+|oh|so|well|okay|ok|yeah|and)[,.]? )*";
@@ -25,7 +26,8 @@ const PEOPLE = [
 ];
 const TOLD_HELP = [
   "\\b(?:did|do|does|worked|solved|figured|wrote|found|counted|added) (?:it|that|this|them|all|some|part|the \\w+)\\b[^.?!]*\\bfor me\\b",
-  `\\b${FAMILY} (?:and (?:i|me) )?(?:\\w+ ){0,3}(?:did|does|do it|do this|do that|worked|solved|figured|wrote|found|counted|added|taught|explained|helping|answer)\\b`, `\\b(?:with|asked|from|had) (?:my |our )?${FAMILY}`,
+  `\\b(?:${FAMILY}|teachers?|tutor)(?:'s)? (?:and (?:i|me) )?(?:\\w+ ){0,3}(?:did|does|do it|do this|do that|worked|solved|figured|wrote|found|counted|added|helping|answer)\\b`, `\\b${FAMILY}(?:'s)? (?:\\w+ )?(?:taught|explained)\\b`,
+  `\\b(?:with|asked|from|had) (?:my |our |the )?(?:${FAMILY}|teachers?\\b|tutor\\b)`, "\\b(?:used|asked|with|from) (?:\\w+ )?(?:phone|app|tablet|ipad|computer|laptop|internet)\\b",
   "(?<!\\b(?:i|you|it|question|page|problem|workbook) (?:just )?)\\b(?:told|tells|said|says|showed|shows|gave|gives|helped|helps)\\b", "\\byou (?:just )?(?:told|showed|helped|gave)\\b",
   "\\b(?:calculator|siri|alexa|chat ?gpt|gpt|gemini|google\\w*|website)\\b",
   "\\b(?:cheat\\w*|whispered|got help|had help|(?:used|asked|use|ask) (?:an? )?ai|(?:heard|seen|saw) (?:it|the answer)|copied|copy|copying|peek\\w*|looked|guess(?:ed|ing)|answer key|answer sheet|answers? (?:in|at|on|from) the|(?:in|at|from) the back|the answers)\\b",
@@ -49,8 +51,25 @@ function sumOf(text: string): { a: number; sign: string; b: number; c: number } 
   return a.length === 1 && b.length === 1 && c.length === 1 ? { a: a[0], sign: SIGNS[word] ?? word, b: b[0], c: c[0] } : null;
 }
 
-const RESULT = new RegExp(`(?:=|\\b(?:is|makes|make|made|equals|gives|got|get|was)\\b) *(${NUMBER})`, "gi");
-const holds = (why: string, answer: number, question: string) => [...why.matchAll(RESULT)].every((x) => { const n = numbersIn(x[1]).at(-1); return n === answer || trueStep(why, answer) || (n !== undefined && onTheWay(question, n) !== null); });
+const SUM_SIGNS: Partial<Record<Operation["kind"], string>> = { add: "+", subtract: "-", multiply: "×", divide: "÷", "decimal-add": "+", "decimal-subtract": "-", "decimal-multiply": "×" };
+export function sumText({ text, operation }: { text: string; operation: Operation }): string {
+  const sign = SUM_SIGNS[operation.kind];
+  return sign ? `${operation.operands[0]} ${sign} ${operation.operands[1]} = ?` : text;
+}
+
+const RESULT = new RegExp(`(?:=|\\b(?:is|makes|make|made|equals|gives|got|get|was)\\b) *(${NUMBER})\\b`, "gi");
+function holds(why: string, answer: number, question: string): boolean {
+  const asked = sumOf(question.replace(/[?□_]+\s*$/, "0"));
+  return [...why.matchAll(RESULT)].every((x) => {
+    const n = numbersIn(x[1]).at(-1);
+    if (n === undefined || n === answer || trueStep(why, answer)) return true;
+    const before = numbersIn(why.slice(0, x.index));
+    const [a, b] = before.slice(-2);
+    if (b === undefined) return onTheWay(question, n) !== null;
+    if (asked && [asked.a, asked.b].every((y) => y === a || y === b)) return false;
+    return [a + b, a - b, b - a, a * b, a + b + (before.at(-3) ?? 0)].includes(n) || (/^ma[dk]e/i.test(x[0]) && onTheWay(question, n) !== null);
+  });
+}
 export const againstReason = (text: string, question: string, answer: unknown) => typeof answer === "number" && !holds(REASON.exec(plainAnswer(text).trim())?.[1] ?? "", answer, question);
 
 export function cleanAnswer(text: string, question: string): number | null {
