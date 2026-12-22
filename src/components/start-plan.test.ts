@@ -38,8 +38,8 @@ const messages = {
   family_unavailable: "This family is being deleted. A plan cannot be started.",
   payment_refused: "Stripe refused the saved card. Ask the parent to update it in the Account tab before trying again.",
   not_ended: "This child's plan is still running. It cannot be restarted yet.",
-  offer_changed: "This family's price or free month changed after this page loaded. This press started no plan. Reload this page and read the new terms before you start a plan.",
-  signup_discount: "This family signed up with the St. Matthew's discount: 50% off the first month. We can't add it to this plan yet, so this press started no plan and charged nothing. Ask the team to set up the discount in Stripe.",
+  offer_changed: "This family's price or free month changed after this page loaded. Reload this page and read the new terms before you start a plan.",
+  signup_discount: "This family signed up with the St. Matthew's discount: 50% off the first month. We can't add it to this plan yet, so this press started no plan. Ask the team to set up the discount in Stripe.",
   placed_lower: "This child was placed below Level 3, and those workbooks aren't ready yet. This press started no plan. If an earlier press wasn't confirmed, check this child's plan in Stripe.",
 } satisfies Record<StartPlanError, string>;
 it("gives every route error its own message", () => {
@@ -50,6 +50,7 @@ it.each(Object.entries(messages))("shows a specific sentence for the route's %s 
   await act(async () => root.render(createElement(StartPlan, { parentId: "family", cardId: "card", child: "Leah" })));
   await act(async () => container.querySelector("button")!.click());
   expect(container.querySelector('[role="alert"]')?.textContent).toBe(message);
+  expect(message).not.toMatch(/nothing|not (been )?charged/i);
 });
 it("does not display an unknown provider message", async () => {
   fetcher.mockResolvedValue(Response.json({ ok: false, error: "Raw provider failure sk_test_secret" }, { status: 502 }));
@@ -108,12 +109,12 @@ it("shows the admitted sibling price with both pending warnings after a successf
   expect(container.querySelectorAll('[role="alert"]')).toHaveLength(2);
 });
 
-it("a refused request (403) says nothing reached Stripe and the admin can press again", async () => {
+it("a refused request (403) says it did not reach Stripe and the admin can press again", async () => {
   fetcher.mockResolvedValue(new Response("Forbidden", { status: 403 }));
   await act(async () => root.render(createElement(StartPlan, { parentId: "family", cardId: "card", child: "Leah" })));
   await clickStart();
   expect(container.querySelector('[role="alert"]')?.textContent).toBe(START_REFUSED);
-  expect(START_REFUSED).toContain("Nothing started.");
+  expect(START_REFUSED).not.toMatch(/nothing/i);
   expect(container.textContent).not.toContain("The response was lost.");
   expect(container.querySelector("button")?.disabled).toBe(false);
 });

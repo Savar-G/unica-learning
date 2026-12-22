@@ -22,7 +22,8 @@ it.each([
   [null, "Your first payment is taken after delivery of your first workbook is confirmed."],
 ] as const)("tells a parent with a saved card when the first payment is: %j", (offer, words) => {
   const page = renderToStaticMarkup(createElement(PlanText, { plan: { kind: "not_started" }, zone, cardUpdate: "here", offer })).replace(/<[^>]+>/g, "").replaceAll("&#x27;", "'");
-  expect(page).toContain("Your card is saved, and nothing has been charged.");
+  expect(page).toMatch(/^Your card is saved\. /);
+  expect(page).not.toMatch(/nothing/i);
   expect(page).toContain(words);
   if (!offer || offer.window === "none") expect(page).not.toMatch(/free/i);
 });
