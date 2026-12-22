@@ -81,7 +81,7 @@ Use `npm run check:plan` to see the local checks and GitHub scope. Before pushin
 npm run verify
 ```
 
-This runs `npm run check:fast`, `npm run test:changed` and `npm run check:coverage` in sequence and stops at the first failure. Coverage skips files outside its mapping. Follow the [verification guide](.agents/skills/verify/SKILL.md) for evidence specific to your change, including the [browser walkthrough](.agents/skills/qa/SKILL.md) for changes to user flows.
+This runs `npm run check:fast`, `npm run test:changed` and `npm run check:coverage` in sequence and stops at the first failure. Coverage skips files outside its mapping.
 
 These checks, the push hook and the app and voice test scripts share one queue across linked Git worktrees. Each run defaults to two workers. Direct Vitest calls and separate clones do not share this limit. GitHub keeps its own parallelism.
 
@@ -97,11 +97,10 @@ For a production-mode local run, use `npm run build` followed by `npm run start`
 
 ## Project documentation
 
-- [Design system and copy rules](DESIGN.md)
 - [Product and service conventions](AGENTS.md)
-- [Workbook generation](docs/workbook-v2.md)
 - [Maya tutor](src/lib/maya/index.ts) and [voice](worker/maya-voice/src/main.ts)
 - [Parent dashboard](src/lib/parent-dashboard-server.ts)
+- [Report checkout launch steps](docs/report-checkout-cutover.md)
 - [Design decisions](.design/decisions.md)
 
 ## License and assets

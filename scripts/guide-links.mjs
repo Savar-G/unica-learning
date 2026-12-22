@@ -25,10 +25,23 @@ export function checkInstructionFiles(root) {
   }));
 }
 
+export function checkUnreadDocs(root) {
+  const docs = listFiles(root, /^docs\/(?!feature-map\.md$)[^/]+\.md$/, "docs");
+  if (!docs.length) return [];
+  const readers = ["README.md", "AGENTS.md", ...listFiles(root, /\.(?:[cm]?[jt]s|yml)$/, "scripts"), ...listFiles(root, /\.(?:mjs|yml)$/, ".github"), ...listFiles(root, /\.test\.ts$/, "src")]
+    .filter((file) => existsSync(join(root, file)) && !file.endsWith(".test.mjs"))
+    .map((file) => readFileSync(join(root, file), "utf8"));
+  return docs.filter((doc) => !readers.some((text) => text.includes(doc))).map((file) => ({
+    rule: "unread-doc",
+    file,
+    message: `${file} has no reader. Move what it says into code or a test, or link it from README.md if a person needs it.`,
+  }));
+}
+
 export function checkGuides(root) {
   const manifest = join(root, "package.json");
   const scripts = existsSync(manifest) ? JSON.parse(readFileSync(manifest, "utf8")).scripts ?? {} : {};
-  const files = ["README.md", "AGENTS.md", "DESIGN.md", "THIRD_PARTY_NOTICES.md", ".design/workbooks/DESIGN.md", ".github/workflows/ci.yml"];
+  const files = ["README.md", "AGENTS.md", "THIRD_PARTY_NOTICES.md", ".design/workbooks/DESIGN.md", ...listFiles(root, /\.yml$/, ".github/workflows")];
   const guides = new Set(files);
   for (const dir of ["docs", "scripts", "src", "supabase", "worker"]) files.push(...listFiles(root, /\.md$/, dir).filter((file) => !RECORDS.test(file)));
   for (const dir of [".agents/skills", ".claude/skills"]) {

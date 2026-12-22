@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test from "node:test";
-import { checkGuides, checkInstructionFiles } from "./guide-links.mjs";
+import { checkGuides, checkInstructionFiles, checkUnreadDocs } from "./guide-links.mjs";
 
 test("agent instructions and linked skills must name runnable npm scripts", t => {
   const root = mkdtempSync(join(tmpdir(), "guide-links-"));
@@ -54,4 +54,14 @@ test("agent instructions live in the root AGENTS.md only", t => {
   assert.deepEqual(checkInstructionFiles(root).map(v => v.file).sort(), [
     ".cursor/rules/style.mdc", ".cursorrules", ".github/copilot-instructions.md", "src/AGENTS.md", "worker/CLAUDE.md",
   ]);
+});
+
+test("a doc needs a reader: a script, a test, or a link from the README", t => {
+  const root = repo(t, {
+    "README.md": "[launch](docs/launch.md)",
+    "docs/launch.md": "", "docs/facts.md": "", "docs/orphan.md": "", "docs/levels/notes.md": "",
+    "src/lib/facts.test.ts": 'readFileSync("docs/facts.md")',
+    "scripts/guard.test.mjs": '"docs/orphan.md"',
+  });
+  assert.deepEqual(checkUnreadDocs(root).map(v => v.file), ["docs/orphan.md"]);
 });

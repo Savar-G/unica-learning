@@ -5,7 +5,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import ts from "typescript";
 import { checkBaseline } from "./baseline-guard.mjs";
 import { checkComments } from "./comment-guard.mjs";
-import { checkGuides, checkInstructionFiles } from "./guide-links.mjs";
+import { checkGuides, checkInstructionFiles, checkUnreadDocs } from "./guide-links.mjs";
 import { checkEngine } from "./engine-guard.mjs";
 import { checkMigrations } from "./migration-guard.mjs";
 import { checkPolicy, scanPolicy } from "./policy-guard.mjs";
@@ -15,8 +15,8 @@ import { checkChangedSurfaces, checkCustomerCopy, checkIconPackages } from "./su
 import { checkWorkbookType } from "./workbook-type-guard.mjs";
 
 export const DEFAULT_MAX_LINES = 600;
-export const AGENTS_MD_MAX_LINES = 45;
-export const AGENTS_MD_MAX_BYTES = 3_500;
+export const AGENTS_MD_MAX_LINES = 25;
+export const AGENTS_MD_MAX_BYTES = 2_000;
 
 const CODE_FILE = /\.[cm]?[jt]sx?$/;
 const TEST_FILE = /\.test\.[cm]?[jt]sx?$/;
@@ -280,7 +280,7 @@ export function checkRepo(rootDir, baseline, { maxLines = DEFAULT_MAX_LINES } = 
     }
   }
 
-  violations.push(...checkBaseline(rootDir, baseline, DEFAULT_MAX_LINES), ...checkGuides(rootDir), ...checkInstructionFiles(rootDir));
+  violations.push(...checkBaseline(rootDir, baseline, DEFAULT_MAX_LINES), ...checkGuides(rootDir), ...checkInstructionFiles(rootDir), ...checkUnreadDocs(rootDir));
   const policy = checkPolicy(rootDir, baseline, { pageRoutes: scan.pageRoutes, stripComments: stripCommentsPreservingStrings });
   violations.push(...policy.violations);
   tightenable.push(...policy.tightenable);
