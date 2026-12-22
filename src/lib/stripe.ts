@@ -162,7 +162,7 @@ export function stripeCustomerUrl(customer: string): string | null {
 
 export type StartPlanOutcome =
   | { ok: true; subscription: string; firstChargeAt: string; generation: number; monthlyPrice?: number }
-  | { ok: false; error: "no_card" | "already" | "not_delivered" | "unconfirmed" | "needs_team" | "restart_required" | "not_ended" | "wrong_mode" | "payment_refused" | "offer_changed" | "signup_discount" };
+  | { ok: false; error: "no_card" | "already" | "not_delivered" | "unconfirmed" | "needs_team" | "restart_required" | "not_ended" | "wrong_mode" | "payment_refused" | "offer_changed" | "signup_discount" | "unavailable" };
 
 const missing = (e: unknown) => e instanceof Stripe.errors.StripeError && e.statusCode === 404;
 
@@ -259,8 +259,14 @@ export async function startPlan(s: Stripe, p: { cardSetup: string; customer: str
   let held;
   try {
     const key = acceptance ? `report-plan-${acceptance.id}-${step.generation}` : `start-plan-${p.cardSetup}-${randomUUID()}`;
-    held = await rows.claimPlanStart(p.cardSetup, step.generation, key, card, claim, { purpose, monthlyCents: terms.monthlyCents, revision: p.restartRevision, expect: p.expect, paid: signup !== null });
+    const claimStart = () => rows.claimPlanStart(p.cardSetup, step.generation, key, card, claim, { purpose, monthlyCents: terms.monthlyCents, revision: p.restartRevision, expect: p.expect, paid: signup !== null });
+    held = await claimStart().catch(async (e: unknown) => {
+      if (!rewardUndecided(e) || !referrals) throw e;
+      await settleRewardStarts(s, p.cardSetup, rows, referrals, now);
+      return claimStart();
+    });
   } catch (e) {
+    if (rewardUndecided(e)) return { ok: false, error: "unavailable" };
     if (e instanceof Error && /plan_start_offer_changed/.test(e.message)) return { ok: false, error: "offer_changed" };
     if (e instanceof Error && /plan_start_free_month/.test(e.message)) return undiscounted;
     if (e instanceof Error && /family_start_pending|report_checkout_payment_method_changed|report_checkout_acceptance_required/.test(e.message)) return { ok: false, error: "unconfirmed" };
@@ -324,6 +330,19 @@ export async function startPlan(s: Stripe, p: { cardSetup: string; customer: str
   await settleAfterStart(s, rows, p.cardSetup, canWrite, { ...plan, defaultCard: plan.defaultCard ?? held.card });
   const end = plan.firstCharge ? new Date(plan.firstCharge) : now;
   return { ok: true, subscription: created.id, firstChargeAt: end.toISOString(), generation: held.generation, monthlyPrice: monthlyCents / 100 };
+}
+
+const rewardUndecided = (e: unknown) => e instanceof Error && /plan_start_reward_undecided/.test(e.message);
+
+async function settleRewardStarts(s: Stripe, cardSetup: string, rows: CardRows, referrals: StartReferral, now: Date) {
+  try {
+    for (const { card, purpose, open, operation } of await rows.rewardStartsToSettle(cardSetup)) {
+      if (open && card) await startPlan(s, { cardSetup: card, customer: operation.customer, price: operation.cents / 100, deliveryConfirmed: true, purpose, recoverOnly: true }, now, rows);
+      if (operation.state === "reserved" || operation.state === "applied") await referrals.settle(operation);
+    }
+  } catch (e) {
+    console.error("[stripe] an earlier start of the family is not settled", e instanceof Error ? e.message : "failed");
+  }
 }
 
 export type EndStuckStartOutcome =

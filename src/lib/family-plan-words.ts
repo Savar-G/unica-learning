@@ -26,6 +26,7 @@ export const familyPlanWords = {
 } as const;
 
 export const NOT_CHARGED_ADDING = "Nothing was charged when you added your card.";
+export const ADDING_CHARGES_NOTHING = "Nothing is charged when you add your card.";
 
 export const PLAN_WINDOWS = ["new", "own", "none", "open", "ended"] as const;
 export const SHOWN_FREE_MONTHS = ["own", "family"] as const;
@@ -68,7 +69,7 @@ export const cancelWords = (offer: FamilyPlanOffer | null) => (hasFreeMonth(offe
 export const siblingWords = (offer: FamilyPlanOffer | null) => (offer ? "" : familyPlanWords.siblingPrice);
 
 export const cardTerms = (offer: FamilyPlanOffer) =>
-  ["Nothing is charged today.", paymentWords(offer), cancelWords(offer)].join(" ");
+  [ADDING_CHARGES_NOTHING, paymentWords(offer), cancelWords(offer)].join(" ");
 
 export function adminStartCharge(offer: FamilyPlanOffer | null): string {
   switch (offer?.window) {

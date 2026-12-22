@@ -3,6 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { CardUpdateDeferred } from "@/lib/billing";
 import type { CardRecord, CardRow, CardRows, CardSettle, PlanEmail, PlanStart, PlanStartState, StartClaim } from "@/lib/card-reconcile";
 import type { Database } from "@/lib/database";
+import type { ReferralReservation } from "@/lib/referrals";
 import { adminClient } from "@/lib/supabase-admin";
 
 type Answer = Record<string, unknown>;
@@ -159,6 +160,15 @@ export function supabaseCardRows(db: SupabaseClient<Database>): CardRows {
       });
       if (error) throw new Error(`plan start finish: ${error.message}`);
       if (typeof data !== "boolean") throw new Error("Card row answer unreadable");
+    },
+    async rewardStartsToSettle(cardId) {
+      const { data, error } = await db.rpc("reward_starts_to_settle", { p_card: cardId });
+      if (error) throw new Error(`reward starts read: ${error.message}`);
+      if (!Array.isArray(data)) throw new Error("Card row answer unreadable");
+      return data.map((value) => {
+        const a = object(value);
+        return { card: text(a.card), purpose: a.purpose === "restart" ? "restart" : "initial", open: a.open === true, operation: object(a.operation) as unknown as ReferralReservation };
+      });
     },
     async notePlanEmail(cardId, generation, state) {
       const { error } = await db.rpc("note_plan_start_email", { p_card: cardId, p_generation: generation, p_state: state });

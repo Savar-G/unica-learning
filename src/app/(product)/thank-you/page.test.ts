@@ -4,13 +4,18 @@ import type { CardUnavailable, RecordedCard } from "@/lib/saved-card";
 
 vi.mock("server-only", () => ({}));
 vi.mock("next/navigation", () => ({ redirect: (path: string) => { throw new Error(`Redirect to ${path}`); } }));
+const family = vi.hoisted(() => ({} as Record<string, string>));
+const delivery = vi.hoisted(() => ({ awaits: vi.fn<() => Promise<boolean>>() }));
+vi.mock("@/lib/supabase-auth", () => ({ adminClient: () => ({}) }));
+vi.mock("@/lib/family-plan-offer-server", () => ({ showFamilyPlanOffer: async () => null }));
+vi.mock("@/lib/workbook-delivery-store", () => ({ awaitsFirstWorkbook: delivery.awaits }));
 const recorded = vi.hoisted(() => ({ value: { state: "saved", plan: "one" } as RecordedCard | CardUnavailable }));
 vi.mock("@/lib/next-step-server", () => ({ recordCardSaved: vi.fn(async () => recorded.value) }));
 vi.mock("@/lib/stripe", () => ({
   REPORT_SOURCE: "report",
   stripe: () => ({ checkout: { sessions: { retrieve: async () => ({
     id: "cs_test_aaaaaaaaaaaa", mode: "setup", status: "complete", created: 1, customer: "cus_1", client_reference_id: "card-a",
-    metadata: { ref: "card-a", plan: "one", price: "79.99", source: "report" },
+    metadata: { ref: "card-a", plan: "one", price: "79.99", source: "report", ...family },
     setup_intent: { id: "seti_1", status: "succeeded", customer: "cus_1" },
   }) } } }),
 }));
@@ -27,6 +32,17 @@ async function cardShown(state: RecordedCard | CardUnavailable) {
 describe("the thank-you page for a report's card", () => {
   it("says saved only when the site recorded the card", async () => {
     expect(await cardShown({ state: "saved", plan: "one" })).toMatchObject({ card: "saved", confirmationRef: "card-a", path: "report" });
+  });
+
+  it.each([
+    ["is still coming", async () => true, true],
+    ["arrived", async () => false, false],
+    ["cannot be read", async () => { throw Error("store_failed"); }, false],
+  ])("passes on that the first workbook %s when the page is opened again", async (_name, awaits, shown) => {
+    Object.assign(family, { parent_id: "parent-a", child_id: "child-a" });
+    delivery.awaits.mockImplementation(awaits);
+    try { expect(await cardShown({ state: "saved", plan: "one" })).toMatchObject({ card: "saved", awaitingWorkbook: shown }); }
+    finally { delete family.parent_id; delete family.child_id; }
   });
 
   it("records the time the payment page was opened, not the time this page is read", async () => {

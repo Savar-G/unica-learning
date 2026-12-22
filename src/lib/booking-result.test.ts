@@ -24,16 +24,20 @@ describe("a card that Stripe confirmed", () => {
   });
 
   it("from the report, while workbooks are rebuilt: gives the approved wait word for word; the switch takes it away (#1247)", () => {
-    expect(resultCopy({ card: "saved", fromReport: true, delay: true }).notice).toBe(WORKBOOK_DELAY_NOTICE);
-    expect(resultCopy({ card: "saved", fromReport: true, delay: false }).notice).toBeNull();
-    expect(resultCopy({ card: "saved", fromReport: true }).notice).toBe(WORKBOOK_DELAY_ON ? WORKBOOK_DELAY_NOTICE : null);
+    expect(resultCopy({ card: "saved", fromReport: true, awaitingWorkbook: true, delay: true }).notice).toBe(WORKBOOK_DELAY_NOTICE);
+    expect(resultCopy({ card: "saved", fromReport: true, awaitingWorkbook: true, delay: false }).notice).toBeNull();
+    expect(resultCopy({ card: "saved", fromReport: true, awaitingWorkbook: true }).notice).toBe(WORKBOOK_DELAY_ON ? WORKBOOK_DELAY_NOTICE : null);
+  });
+
+  it("does not say the workbook is still coming when it arrived, or when we do not know", () => {
+    for (const awaitingWorkbook of [false, undefined]) expect(resultCopy({ card: "saved", fromReport: true, awaitingWorkbook, delay: true }).notice).toBeNull();
   });
 
   it("gives the wait to no state without a saved card from a report: they have no results to see yet", () => {
     for (const card of ["saved", "unconfirmed", "pending", "refused", "not_added", "cancelled", null] as const) {
       for (const fromReport of [true, false]) {
         if (card === "saved" && fromReport) continue;
-        expect(resultCopy({ card, fromReport, delay: true }).notice).toBeNull();
+        expect(resultCopy({ card, fromReport, awaitingWorkbook: true, delay: true }).notice).toBeNull();
       }
     }
   });

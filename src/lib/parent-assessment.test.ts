@@ -122,9 +122,9 @@ describe("the plan start words", () => {
   });
 
   it("uses the Stripe page's own wording for what is charged and when", () => {
-    expect(terms.startsWith("Nothing is charged today.")).toBe(true);
-    expect(words.note).toContain("Nothing is charged today.");
-    expect(words.bar).toContain("Nothing is charged today.");
+    expect(terms.startsWith("Nothing is charged when you add your card.")).toBe(true);
+    expect(words.note).toContain("Nothing is charged when you add your card.");
+    expect(words.bar).toContain("Nothing is charged when you add your card.");
     const firstPayment = "Your first payment is at most CAD 79.99, charged when we confirm your child's first workbook has arrived.";
     expect(terms).toContain(firstPayment);
     expect(words.bar).toContain(firstPayment);

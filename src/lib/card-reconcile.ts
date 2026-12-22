@@ -1,5 +1,6 @@
 import { RUNNING_PLAN } from "@/lib/parent-plan";
 import { rereadPlan, type PlanRead, type PlanStates } from "@/lib/plan-state";
+import type { ReferralReservation } from "@/lib/referrals";
 
 export const CARD_WATCH_MS = 7 * 24 * 60 * 60 * 1000;
 // External (Stripe API): retains idempotency keys and replays cached results (including refusals) for 24 hours, so retries after refusal need a new key.
@@ -82,6 +83,13 @@ export interface CardRow extends NewestCard {
   planStart: PlanStart | null;
 }
 
+export interface RewardStart {
+  card: string | null;
+  purpose: "initial" | "restart";
+  open: boolean;
+  operation: ReferralReservation;
+}
+
 export interface CardRows {
   startTerms?(cardId: string, generation: number): Promise<{ purpose: "initial" | "restart"; monthlyCents: number | null; familyTerms?: boolean; trialEnd?: string | null }>;
   recordCard(cardId: string, card: RecordedCard): Promise<CardRecord>;
@@ -94,6 +102,7 @@ export interface CardRows {
   sendPlanStart(cardId: string, generation: number, claim: string, signup?: boolean): Promise<boolean>;
   refusePlanStart(cardId: string, generation: number, claim: string, final?: boolean): Promise<boolean>;
   finishPlanStart(cardId: string, generation: number, outcome: PlanStartOutcome): Promise<void>;
+  rewardStartsToSettle(cardId: string): Promise<RewardStart[]>;
   notePlanEmail(cardId: string, generation: number, state: "sent" | "unknown"): Promise<void>;
   claimPlanAlert(cardId: string, generation: number): Promise<boolean>;
   notePlanAlert(cardId: string, generation: number, note: { state: "sent" | "unknown" | "released"; emailId?: string; error?: string }): Promise<void>;

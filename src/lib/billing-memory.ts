@@ -219,6 +219,9 @@ export function memoryBilling({ children, invoices = {}, subscriptions = [], pay
         email: outcome.state === "started" && outcome.email ? "pending" : "none",
       });
     },
+    async rewardStartsToSettle() {
+      return [];
+    },
     async notePlanEmail(cardId, generation, state) {
       begin("planEmail");
       const start = startOf(cardId, generation);

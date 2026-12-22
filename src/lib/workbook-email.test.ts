@@ -105,7 +105,7 @@ describe("the free month confirmation", () => {
     const message = planStartEmail({ parentName: "Sam", childName: "Alex", grade: 3, price: 79.99, firstCharge: "December 15, 2026", marking: true, explain: true });
     const expected = `Hi Sam,
 
-Thanks for joining Unica Learning. Alex's first workbook has arrived, so your free first month has started. Nothing has been charged.
+Thanks for joining Unica Learning. Alex's first workbook has arrived, so your free first month has started.
 
 Watch the getting-started video: https://unicalearning.com/getting-started
 
@@ -194,9 +194,10 @@ describe("the plan start email's reminder words (PR #803 review)", () => {
       expect(m.text).toContain('To cancel, sign in and open https://unicalearning.com/account/plan, then press "Cancel plan".');
       expect(m.text).toContain("Good habits:");
     });
+    rendered.forEach(m => expect(m.text).not.toMatch(/nothing has been charged|we charged/i));
     rendered.forEach((m, i) => expect(m.text.includes(" We will email you a reminder 7 days before the first charge.")).toBe(cases[i].free !== false && cases[i].reminder !== false));
     rendered.forEach((m, i) => expect(m.text).toContain(cases[i].free === false
-      ? "On December 15, 2026, we charged your saved card for your first payment, up to CAD 59.99."
+      ? "Your first payment, up to CAD 59.99, was due on December 15, 2026."
       : "On December 15, 2026, we charge up to CAD 59.99 to your saved card."));
   });
 });

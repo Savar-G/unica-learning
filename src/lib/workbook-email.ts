@@ -146,7 +146,7 @@ export function planStartEmail(p: { parentName: string; childName: string; grade
   ];
   const paragraphs = [
     `Hi ${p.parentName},`,
-    ...(p.sharedWindow ? [`Thanks for joining Unica Learning. ${w.planStarted(p.childName)}`, ...(p.free ? ["Nothing has been charged."] : [])] : [`Thanks for joining Unica Learning. ${p.childName}'s first workbook has arrived, so your free first month has started. Nothing has been charged.`]),
+    ...(p.sharedWindow ? [`Thanks for joining Unica Learning. ${w.planStarted(p.childName)}`] : [`Thanks for joining Unica Learning. ${p.childName}'s first workbook has arrived, so your free first month has started.`]),
     `${GETTING_STARTED_VIDEO_LABEL}: ${video}`,
     "As a parent, here are your responsibilities:",
     steps.join("\n"),
@@ -156,7 +156,7 @@ export function planStartEmail(p: { parentName: string; childName: string; grade
     `Why 5 days? Two days off each week give ${p.childName} time to rest, or to look back at the week's pages, and come back ready to learn. A steady 5 days builds a habit. Working every day can wear kids out and make math feel like a chore, for ${p.childName} and for you.`,
     `If anything is broken, if anything does not work, or if you have feedback, email ${SUPPORT_EMAIL} or use https://unicalearning.com/account/feedback.`,
     p.free === false
-      ? `Your plan: On ${p.firstCharge}, we charged your saved card for your first payment, up to CAD ${cad(p.price)}. Your regular price is CAD ${cad(p.price)} a month until you cancel. ${w.referral} Delivery is included.`
+      ? `Your plan: Your first payment, up to CAD ${cad(p.price)}, was due on ${p.firstCharge}. Your regular price is CAD ${cad(p.price)} a month until you cancel. ${w.referral} Delivery is included.`
       : `Your plan: On ${p.firstCharge}, we charge up to CAD ${cad(p.price)} to your saved card. Your regular price is CAD ${cad(p.price)} a month until you cancel. ${w.referral} Delivery is included.${p.reminder !== false ? ` ${PLAN_REMINDER_PARENT}` : ""}`,
     `To cancel, sign in and open https://unicalearning.com/account/plan, then press "Cancel plan".${p.free !== false ? ` If you cancel before ${p.firstCharge}, you pay nothing.` : ""}`,
   ];
