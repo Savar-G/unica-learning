@@ -4,11 +4,12 @@ import { planControlFail as fail, planControlRequest } from "@/lib/plan-control-
 import { monitorProduct } from "@/lib/product-monitoring";
 
 export async function POST(request: Request) {
+  const at = new Date();
   const parsed = await planControlRequest(request);
   if (parsed instanceof Response) return parsed;
   try {
     const { action, token, notice } = parsed.body;
-    const result = action === "confirm" ? await restartFamilyPlan(parsed.parent, parsed.card, String(token), isUuid(notice) ? notice : undefined)
+    const result = action === "confirm" ? await restartFamilyPlan(parsed.parent, parsed.card, String(token), isUuid(notice) ? { notice, at } : undefined)
       : await restartFamilyPlan(parsed.parent, parsed.card);
     if (!result.ok && result.error === "placed_lower") {
       monitorProduct("billing.lower_placement_hold", { reason: "restart_refused", cardId: parsed.card });

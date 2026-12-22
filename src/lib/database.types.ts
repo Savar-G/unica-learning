@@ -4316,7 +4316,6 @@ export type Database = {
           accepted_by: string | null
           basis: string
           carried_at: string | null
-          chosen_at: string | null
           notice_version: string
           parent_id: string
         }
@@ -4326,7 +4325,6 @@ export type Database = {
           accepted_by?: string | null
           basis?: string
           carried_at?: string | null
-          chosen_at?: string | null
           notice_version: string
           parent_id: string
         }
@@ -4335,7 +4333,6 @@ export type Database = {
           accepted_by?: string | null
           basis?: string
           carried_at?: string | null
-          chosen_at?: string | null
           notice_version?: string
           parent_id?: string
         }
@@ -4383,6 +4380,7 @@ export type Database = {
           id: string
           notice_version: string
           parent_id: string
+          pressed_at: string | null
           shown_at: string
         }
         ComputedFields: never
@@ -4392,6 +4390,7 @@ export type Database = {
           id?: string
           notice_version: string
           parent_id: string
+          pressed_at?: string | null
           shown_at?: string
         }
         Update: {
@@ -4400,6 +4399,7 @@ export type Database = {
           id?: string
           notice_version?: string
           parent_id?: string
+          pressed_at?: string | null
           shown_at?: string
         }
         Relationships: [
@@ -11906,7 +11906,6 @@ export type Database = {
           p_basis?: string
           p_by: string
           p_parent: string
-          p_shown_at?: string
           p_version: string
         }
         Returns: string
@@ -14420,6 +14419,10 @@ export type Database = {
       plan_start_terms: {
         Args: { p_card: string; p_generation: number }
         Returns: Json
+      }
+      press_plan_restart: {
+        Args: { p_parent: string; p_pressed_at: string; p_preview: string }
+        Returns: boolean
       }
       preview_plan_restart: {
         Args: {

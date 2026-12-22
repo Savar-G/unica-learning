@@ -19,15 +19,16 @@ import {liveCardChecks} from "@/lib/card-sweep-server";
 import {setProductObserver} from "@/lib/product-monitoring";
 import {stripePlanProvider,supabasePlanReads,supabasePlanStore} from "@/lib/plan-state-server";
 const card="11111111-1111-4111-8111-111111111111";
+const pressed = (notice: string) => ({ notice, at: new Date() });
 function fixture({ paymentMethods = ["pm"], excludedMethods = [] as string[], explicitLegacy = false } = {}){
  let price=99,generation=0,state="none",revision="",blocked=false,cancelled=false;
  const pauses: unknown[] = [];
  let attempts: {child_id:string;status:string;completed_at:string;result:unknown}[]|'down' = [];
  const holds = new Set<string>();
  let changedCustomer: string | null = null;
- const screens = new Map<string,{generation:number;version:string}>();
+ const screens = new Map<string,{generation:number;version:string;pressed?:string}>();
  let startNotice = "", sent = false, idle = false, priceDown = false, refuseDown = false;
- let noticeDown: { status: number; code: string } | null = null;
+ let noticeDown: { status: number; code: string } | null = null, noticeStep = 'claim_agreed_plan_start';
  let failCardRead = false;
  let afterBilling: (() => void) | undefined;
  let afterCreate: (() => void) | undefined;
@@ -60,8 +61,9 @@ function fixture({ paymentMethods = ["pm"], excludedMethods = [] as string[], ex
    if(name==='report_checkout_billing'){afterBilling?.();return Response.json(billingRefused ? {status:'refused'} : {status:'legacy',explicit:explicitLegacy,excludedMethods});}
    if(name==='family_plan_price')return Response.json(Math.min(Number(body.p_agreed_cents),7999));
    if(name==='preview_plan_restart')beforePreview?.();
-   if((name==='preview_plan_restart'||name==='claim_agreed_plan_start')&&noticeDown)return Response.json({code:noticeDown.code,message:'synthetic notice failure'},{status:noticeDown.status});
+   if((name==='preview_plan_restart'||name===noticeStep)&&noticeDown)return Response.json({code:noticeDown.code,message:'synthetic notice failure'},{status:noticeDown.status});
    if(name==='preview_plan_restart'){const id=`33333333-3333-4333-8333-${String(screens.size+1).padStart(12,'0')}`;screens.set(id,{generation:Number(body.p_generation),version:String(body.p_version)});return Response.json(id);}
+   if(name==='press_plan_restart'){const seen=screens.get(String(body.p_preview));if(seen)seen.pressed=String(body.p_pressed_at);return Response.json(Boolean(seen));}
    if(name==='take_plan_read_order')return Response.json(++takes);
    if(name==='save_child_plan_state'){if(saveFails)return Response.json({message:'database down'},{status:500});planRow={kind:body.p_kind,event_at:body.p_event_at,event_id:body.p_event_id};return Response.json('stored');}
    if(name==='plan_control_context')return Response.json({revision,blocked,cancelled,pauses,child:'child'});
@@ -77,7 +79,7 @@ function fixture({ paymentMethods = ["pm"], excludedMethods = [] as string[], ex
      else if(startNotice!==body.p_notice)return refuse('plan_start_agreed_earlier');
     }else{
      const seen=screens.get(String(body.p_preview));
-     if(seen?.generation!==asked||seen.version!==body.p_notice)return refuse('plan_start_not_agreed');
+     if(seen?.generation!==asked||seen.version!==body.p_notice||!seen.pressed)return refuse('plan_start_not_agreed');
      generation=asked;startKey=String(body.p_key);startCard=String(body.p_payment_method);startNotice=seen.version;state='open';sent=idle=false;
     }
     return Response.json({generation,key:startKey,card:startCard,at:new Date().toISOString(),state,family_terms:true,trial_end:null,purpose:'restart',monthly_cents:body.p_monthly_cents,subscription:null,first_charge:null,finished_at:null,email:'none',alert:null,claim});
@@ -115,23 +117,23 @@ function fixture({ paymentMethods = ["pm"], excludedMethods = [] as string[], ex
   throw Error('Unexpected database read '+u.pathname);
  }}});
  f.db=db;f.client=client;
- return {noticeDown:(status:number,code:string)=>{noticeDown={status,code};},noticeMoves:()=>{startNotice='2026-12-01';for(const seen of screens.values())seen.version='2026-12-01';},wait:()=>{idle=true;},priceFails:(on:boolean)=>{priceDown=on;},refuseFails:(on:boolean)=>{refuseDown=on;},overtaken:()=>{generation=1;state='refused';startKey='overtaken-start';},sentElsewhere:()=>{beforePreview=()=>{generation=1;state='open';startKey='other-press';sent=true;};},starts:()=>({generation,state}),afterBilling:(fn:()=>void)=>{afterBilling=fn;},afterCreate:(fn:()=>void)=>{afterCreate=fn;},changeCustomer:()=>{changedCustomer="different";},failCardRead:()=>{failCardRead=true;},tests:(rows:typeof attempts)=>{attempts=rows;},db,client,pauses,holds,providerWrites,rpcs,plans,markLegacyV2:()=>{legacyV2Marked=true;},firstCharge:(at:string)=>{firstCharge=at;},startState:()=>state, startKey:()=>startKey,planState:()=>planRow,subscriptionReads:()=>subscriptionReads,failSave:()=>{saveFails=true;},saveWorks:()=>{saveFails=false;},loseCreate:()=>{loseCreate=true;},failRead:()=>{failRead=true;},refuseBilling:()=>{billingRefused=true;},cancel:()=>{cancelled=true;},price:(p:number)=>{price=p;},revision:(r:string)=>{revision=r;},block:()=>{blocked=true;},end:()=>{plans[1].status='canceled';}};
+ return {noticeDown:(status:number,code:string,step='claim_agreed_plan_start')=>{noticeDown={status,code};noticeStep=step;},noticeMoves:()=>{startNotice='2026-12-01';for(const seen of screens.values())seen.version='2026-12-01';},wait:()=>{idle=true;},priceFails:(on:boolean)=>{priceDown=on;},refuseFails:(on:boolean)=>{refuseDown=on;},overtaken:()=>{generation=1;state='refused';startKey='overtaken-start';},sentElsewhere:()=>{beforePreview=()=>{generation=1;state='open';startKey='other-press';sent=true;};},starts:()=>({generation,state}),afterBilling:(fn:()=>void)=>{afterBilling=fn;},afterCreate:(fn:()=>void)=>{afterCreate=fn;},changeCustomer:()=>{changedCustomer="different";},failCardRead:()=>{failCardRead=true;},tests:(rows:typeof attempts)=>{attempts=rows;},db,client,pauses,holds,providerWrites,rpcs,plans,markLegacyV2:()=>{legacyV2Marked=true;},firstCharge:(at:string)=>{firstCharge=at;},startState:()=>state, startKey:()=>startKey,planState:()=>planRow,subscriptionReads:()=>subscriptionReads,failSave:()=>{saveFails=true;},saveWorks:()=>{saveFails=false;},loseCreate:()=>{loseCreate=true;},failRead:()=>{failRead=true;},refuseBilling:()=>{billingRefused=true;},cancel:()=>{cancelled=true;},price:(p:number)=>{price=p;},revision:(r:string)=>{revision=r;},block:()=>{blocked=true;},end:()=>{plans[1].status='canceled';}};
 }
 beforeEach(()=>vi.restoreAllMocks());
 it("reads the saved price and owner, starts without a trial and releases only the route hold",async()=>{
  const b=fixture();const q=await restartFamilyPlan('parent',card);expect(q).toMatchObject({ok:true,state:'preview',price:79.99});
  if(!q.ok||!('token'in q))throw Error('missing quote');
- expect(await restartFamilyPlan('parent',card,q.token, q.notice.id)).toMatchObject({ok:true,state:'started'});
+ expect(await restartFamilyPlan('parent',card,q.token, pressed(q.notice.id))).toMatchObject({ok:true,state:'started'});
  expect(b.providerWrites[0].get('items[0][price]')).toBe('price_7999');expect(b.providerWrites[0].has('trial_period_days')).toBe(false);
  expect(b.rpcs.some(r=>r.name==='claim_agreed_plan_start'&&r.body.p_purpose==='restart')).toBe(true);expect(b.rpcs.some(r=>r.name==='end_family_card_operation')).toBe(true);
- b.end();expect(await restartFamilyPlan('parent',card,q.token, q.notice.id)).toMatchObject({ok:false,error:'stale'});expect(b.providerWrites).toHaveLength(1);
+ b.end();expect(await restartFamilyPlan('parent',card,q.token, pressed(q.notice.id))).toMatchObject({ok:false,error:'stale'});expect(b.providerWrites).toHaveLength(1);
 });
 it("selects the next eligible method for a paid restart when the default was voided", async () => {
   const b = fixture({ paymentMethods: ["pm_voided", "pm_eligible"], excludedMethods: ["pm_voided"] });
   const quote = await restartFamilyPlan("parent", card);
   if (!quote.ok || !("token" in quote)) throw Error("missing quote");
 
-  expect(await restartFamilyPlan("parent", card, quote.token, quote.notice.id)).toMatchObject({ ok: true, state: "started" });
+  expect(await restartFamilyPlan("parent", card, quote.token, pressed(quote.notice.id))).toMatchObject({ ok: true, state: "started" });
   expect(b.rpcs).toContainEqual(expect.objectContaining({
     name: "claim_agreed_plan_start",
     body: expect.objectContaining({ p_payment_method: "pm_eligible", p_purpose: "restart" }),
@@ -146,7 +148,7 @@ it("keeps an open restart pinned and recovers its matching subscription when its
   if (!quote.ok || !("token" in quote)) throw Error("missing quote");
 
   b.loseCreate();
-  expect(await restartFamilyPlan("parent", card, quote.token, quote.notice.id)).toEqual({ ok: false, error: "unconfirmed" });
+  expect(await restartFamilyPlan("parent", card, quote.token, pressed(quote.notice.id))).toEqual({ ok: false, error: "unconfirmed" });
   const key = b.startKey();
   excludedMethods.push("pm");
   expect(await restartFamilyPlan("parent", card)).toEqual({ ok: false, error: "unconfirmed" });
@@ -165,7 +167,7 @@ it.each([false, true])("uses a marked Stripe customer for a paid restart only wi
   const quote = await restartFamilyPlan("parent", card);
   if (!quote.ok || !("token" in quote)) throw Error("missing quote");
 
-  const result = await restartFamilyPlan("parent", card, quote.token, quote.notice.id);
+  const result = await restartFamilyPlan("parent", card, quote.token, pressed(quote.notice.id));
   expect(result).toMatchObject(explicitLegacy ? { ok: true, state: "started" } : { ok: false, error: "unconfirmed" });
   expect(b.providerWrites).toHaveLength(explicitLegacy ? 1 : 0);
   expect(b.rpcs.some(rpc => rpc.name === "claim_agreed_plan_start")).toBe(explicitLegacy);
@@ -176,7 +178,7 @@ it("recovers a matching open restart after discovering the older report marker",
   const quote = await restartFamilyPlan("parent", card);
   if (!quote.ok || !("token" in quote)) throw Error("missing quote");
   b.loseCreate();
-  expect(await restartFamilyPlan("parent", card, quote.token, quote.notice.id)).toEqual({ ok: false, error: "unconfirmed" });
+  expect(await restartFamilyPlan("parent", card, quote.token, pressed(quote.notice.id))).toEqual({ ok: false, error: "unconfirmed" });
   const key = b.startKey();
 
   b.markLegacyV2();
@@ -194,7 +196,7 @@ it("returns a refusal before admitting a new paid restart without final report a
   if (!quote.ok || !("token" in quote)) throw Error("missing quote");
   b.refuseBilling();
 
-  expect(await restartFamilyPlan("parent", card, quote.token, quote.notice.id)).toEqual({ ok: false, error: "pending" });
+  expect(await restartFamilyPlan("parent", card, quote.token, pressed(quote.notice.id))).toEqual({ ok: false, error: "pending" });
   expect(b.rpcs.some(rpc => rpc.name === "claim_agreed_plan_start")).toBe(false);
   expect(b.providerWrites).toHaveLength(0);
   expect(b.holds.size).toBe(0);
@@ -205,7 +207,7 @@ it("recovers a matching open restart after report billing is refused without res
   const quote = await restartFamilyPlan("parent", card);
   if (!quote.ok || !("token" in quote)) throw Error("missing quote");
   b.loseCreate();
-  expect(await restartFamilyPlan("parent", card, quote.token, quote.notice.id)).toEqual({ ok: false, error: "unconfirmed" });
+  expect(await restartFamilyPlan("parent", card, quote.token, pressed(quote.notice.id))).toEqual({ ok: false, error: "unconfirmed" });
 
   const key = b.startKey();
   b.refuseBilling();
@@ -219,7 +221,7 @@ it("recovers a matching open restart after report billing is refused without res
 
 it("a started restart writes the plan state at once, so access reopens with no webhook",async()=>{
  const b=fixture();const q=await restartFamilyPlan('parent',card);if(!q.ok||!('token'in q))throw Error('missing quote');
- const before=Date.now();expect(await restartFamilyPlan('parent',card,q.token, q.notice.id)).toMatchObject({ok:true,state:'started',access:'open'});
+ const before=Date.now();expect(await restartFamilyPlan('parent',card,q.token, pressed(q.notice.id))).toMatchObject({ok:true,state:'started',access:'open'});
  const saved=b.rpcs.filter(r=>r.name==='save_child_plan_state');expect(saved).toHaveLength(1);
  expect(saved[0].body).toMatchObject({p_customer:'cus',p_kind:'paying',p_event_id:`plan-start:${card}:1`});
  expect(b.planState()).toMatchObject({kind:'paying'});
@@ -231,7 +233,7 @@ it("a failed plan state write does not read as a failed restart",async()=>{
  const b=fixture();const q=await restartFamilyPlan('parent',card);if(!q.ok||!('token'in q))throw Error('missing quote');
  vi.spyOn(console,'error').mockImplementation(()=>{});
  b.failSave();
- expect(await restartFamilyPlan('parent',card,q.token, q.notice.id)).toEqual({ok:true,state:'started',price:79.99,access:'pending'});
+ expect(await restartFamilyPlan('parent',card,q.token, pressed(q.notice.id))).toEqual({ok:true,state:'started',price:79.99,access:'pending'});
  expect(b.providerWrites).toHaveLength(1);expect(b.rpcs.some(r=>r.name==='end_family_card_operation')).toBe(true);
  expect(b.planState()).toMatchObject({kind:'ended'});
 });
@@ -239,7 +241,7 @@ it("a failed plan state write and a lost webhook: the next daily re-read reopens
  const b=fixture();const q=await restartFamilyPlan('parent',card);if(!q.ok||!('token'in q))throw Error('missing quote');
  vi.spyOn(console,'error').mockImplementation(()=>{});
  b.failSave();
- expect(await restartFamilyPlan('parent',card,q.token, q.notice.id)).toMatchObject({ok:true,state:'started',access:'pending'});
+ expect(await restartFamilyPlan('parent',card,q.token, pressed(q.notice.id))).toMatchObject({ok:true,state:'started',access:'pending'});
  expect(b.planState()).toMatchObject({kind:'ended'});
  b.saveWorks();
  const sweep=await sweepPlanReads(supabasePlanReads(b.db),{store:supabasePlanStore(b.db),provider:stripePlanProvider(f.client as Stripe)},{now:Date.now,startBy:Date.now()+60_000});
@@ -257,15 +259,15 @@ it("a restart with no confirmed plan writes no plan state",async()=>{
  const b=fixture();const q=await restartFamilyPlan('parent',card);if(!q.ok||!('token'in q))throw Error('missing quote');
  vi.spyOn(console,'error').mockImplementation(()=>{});
  b.loseCreate();
- expect(await restartFamilyPlan('parent',card,q.token, q.notice.id)).toEqual({ok:false,error:'unconfirmed'});
+ expect(await restartFamilyPlan('parent',card,q.token, pressed(q.notice.id))).toEqual({ok:false,error:'unconfirmed'});
  expect(b.rpcs.filter(r=>r.name==='take_plan_read_order'||r.name==='save_child_plan_state')).toEqual([]);
  expect(b.planState()).toMatchObject({kind:'ended'});
 });
 it("refuses foreign ownership, changed price, changed cancellation revision and pending controls before creating",async()=>{
  const b=fixture();expect(await restartFamilyPlan('foreign',card)).toMatchObject({ok:false,error:'not_found'});
  const q=await restartFamilyPlan('parent',card);if(!q.ok||!('token'in q))throw Error('missing quote');
- b.price(40);expect(await restartFamilyPlan('parent',card,q.token, q.notice.id)).toMatchObject({ok:false,error:'stale'});
- b.price(99);b.revision('cancelled');expect(await restartFamilyPlan('parent',card,q.token, q.notice.id)).toMatchObject({ok:false,error:'stale'});
+ b.price(40);expect(await restartFamilyPlan('parent',card,q.token, pressed(q.notice.id))).toMatchObject({ok:false,error:'stale'});
+ b.price(99);b.revision('cancelled');expect(await restartFamilyPlan('parent',card,q.token, pressed(q.notice.id))).toMatchObject({ok:false,error:'stale'});
  b.block();expect(await restartFamilyPlan('parent',card)).toMatchObject({ok:false,error:'pending'});expect(b.providerWrites).toHaveLength(0);
 });
 
@@ -320,7 +322,7 @@ describe("the agreement next to Confirm restart", () => {
     if (!q.ok || q.state !== "preview") throw Error("missing quote");
     return q;
   };
-  const confirm = (q: Awaited<ReturnType<typeof quote>>) => restartFamilyPlan("parent", card, q.token, q.notice.id);
+  const confirm = (q: Awaited<ReturnType<typeof quote>>) => restartFamilyPlan("parent", card, q.token, pressed(q.notice.id));
   const names = (b: ReturnType<typeof fixture>) => b.rpcs.map((r) => r.name).filter((n) => /plan_restart$|_plan_start$/.test(n));
 
   it("goes into the claim of the start it pays for, before Stripe is asked to charge", async () => {
@@ -329,7 +331,7 @@ describe("the agreement next to Confirm restart", () => {
     let before: string[] = [];
     b.afterCreate(() => { before = names(b); });
     expect(await confirm(q)).toMatchObject({ ok: true, state: "started" });
-    expect(before).toEqual(["preview_plan_restart", "claim_agreed_plan_start", "send_plan_start"]);
+    expect(before).toEqual(["preview_plan_restart", "press_plan_restart", "claim_agreed_plan_start", "send_plan_start"]);
     expect(b.rpcs.find((r) => r.name === "claim_agreed_plan_start")?.body).toMatchObject({ p_card: card, p_generation: 1, p_notice: MAYA_NOTICE_VERSION, p_preview: q.notice.id });
   });
 
@@ -341,10 +343,21 @@ describe("the agreement next to Confirm restart", () => {
     expect([b.providerWrites, b.holds.size, b.starts()]).toEqual([[], 0, { generation: 0, state: "none" }]);
   });
 
-  it.each([[500, "XX000"], [404, "PGRST202"]])("charges nobody and shows no price when the agreement cannot be saved: %s %s", async (status, code) => {
+  it("saves the moment the parent pressed before it reads anything else, also when that press finds the plan already started", async () => {
+    const b = fixture(), q = await quote(), press = { notice: q.notice.id, at: new Date(Date.now() - 4000) };
+    b.loseCreate();
+    expect(await restartFamilyPlan("parent", card, q.token, press)).toEqual({ ok: false, error: "unconfirmed" });
+    b.plans.push({ ...b.plans[0], id: "new", status: "active", default_payment_method: "pm", metadata: { start_key: b.startKey() } });
+    const again = { notice: q.notice.id, at: new Date() };
+    expect(await restartFamilyPlan("parent", card, q.token, again)).toMatchObject({ ok: true, state: "started" });
+    expect(b.rpcs.filter((r) => /^(press|finish)_plan_/.test(r.name)).map((r) => [r.name, r.body.p_pressed_at])).toEqual([
+      ["press_plan_restart", press.at.toISOString()], ["press_plan_restart", again.at.toISOString()], ["finish_plan_start", undefined]]);
+  });
+
+  it.each([[500, "XX000", "press_plan_restart"], [500, "XX000", "claim_agreed_plan_start"], [404, "PGRST202", "press_plan_restart"], [404, "PGRST202", "claim_agreed_plan_start"]])("charges nobody and shows no price when the agreement cannot be saved: %s %s %s", async (status, code, step) => {
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
     const b = fixture(), q = await quote();
-    b.noticeDown(status, code);
+    b.noticeDown(status, code, step);
     expect(await confirm(q)).toEqual({ ok: false, error: "not_saved" });
     expect(await restartFamilyPlan("parent", card)).toEqual({ ok: false, error: "not_saved" });
     expect([b.providerWrites, b.holds.size]).toEqual([[], 0]);
@@ -414,14 +427,14 @@ describe("the agreement next to Confirm restart", () => {
 
 it("releases the route hold when the provider read fails before admission",async()=>{
  const b=fixture();const q=await restartFamilyPlan('parent',card);if(!q.ok||!('token'in q))throw Error('missing quote');
- b.failRead();await expect(restartFamilyPlan('parent',card,q.token, q.notice.id)).rejects.toThrow();
+ b.failRead();await expect(restartFamilyPlan('parent',card,q.token, pressed(q.notice.id))).rejects.toThrow();
  expect(b.rpcs.some(r=>r.name==='begin_family_card_operation')).toBe(true);
  expect(b.providerWrites).toHaveLength(0);expect(b.rpcs.some(r=>r.name==='claim_agreed_plan_start')).toBe(false);
  expect(b.holds.size).toBe(0);expect(b.startState()).toBe('none');
 });
 it("releases the route hold when creation is uncertain",async()=>{
  const b=fixture();const q=await restartFamilyPlan('parent',card);if(!q.ok||!('token'in q))throw Error('missing quote');
- b.loseCreate();expect(await restartFamilyPlan('parent',card,q.token, q.notice.id)).toMatchObject({ok:false,error:'unconfirmed'});
+ b.loseCreate();expect(await restartFamilyPlan('parent',card,q.token, pressed(q.notice.id))).toMatchObject({ok:false,error:'unconfirmed'});
  expect(b.rpcs.some(r=>r.name==='claim_agreed_plan_start')).toBe(true);
  expect(b.holds.size).toBe(0);expect(b.startState()).toBe('open');
 });
@@ -429,7 +442,7 @@ it("releases the route hold when creation is uncertain",async()=>{
 for (const resolution of ["background", "team"] as const) {
  it(`releases the route hold before ${resolution} closes an uncertain start`,async()=>{
   const b=fixture();const q=await restartFamilyPlan('parent',card);if(!q.ok||!('token'in q))throw Error('missing quote');
-  b.loseCreate();expect(await restartFamilyPlan('parent',card,q.token, q.notice.id)).toMatchObject({ok:false,error:'unconfirmed'});
+  b.loseCreate();expect(await restartFamilyPlan('parent',card,q.token, pressed(q.notice.id))).toMatchObject({ok:false,error:'unconfirmed'});
   expect(b.holds.size).toBe(0);expect(b.startState()).toBe('open');
   const rows=supabaseCardRows(b.db);
   if(resolution==='background') {
@@ -447,7 +460,7 @@ for (const resolution of ["background", "team"] as const) {
 }
 it("clears a hold that an earlier request left behind",async()=>{
  const b=fixture();const q=await restartFamilyPlan('parent',card);if(!q.ok||!('token'in q))throw Error('missing quote');
- b.holds.add(card);b.failRead();await expect(restartFamilyPlan('parent',card,q.token, q.notice.id)).rejects.toThrow();
+ b.holds.add(card);b.failRead();await expect(restartFamilyPlan('parent',card,q.token, pressed(q.notice.id))).rejects.toThrow();
  expect(b.holds.size).toBe(0);
 });
 
@@ -560,7 +573,7 @@ describe("a child placed in Level 2", () => {
     const quote = await restartFamilyPlan("parent", card);
     if (!quote.ok || !("token" in quote)) throw Error("missing quote");
     b.tests([lower]);
-    expect(await restartFamilyPlan("parent", card, quote.token, quote.notice.id)).toEqual({ ok: false, error: "placed_lower" });
+    expect(await restartFamilyPlan("parent", card, quote.token, pressed(quote.notice.id))).toEqual({ ok: false, error: "placed_lower" });
     expect(b.providerWrites).toEqual([]);
     expect(b.rpcs.some(({ name }) => name === "claim_agreed_plan_start")).toBe(false);
   });
@@ -586,7 +599,7 @@ describe("a child placed in Level 2", () => {
     const quote = await restartFamilyPlan("parent", card);
     if (!quote.ok || !("token" in quote)) throw Error("missing quote");
     b.loseCreate();
-    expect(await restartFamilyPlan("parent", card, quote.token, quote.notice.id)).toEqual({ ok: false, error: "unconfirmed" });
+    expect(await restartFamilyPlan("parent", card, quote.token, pressed(quote.notice.id))).toEqual({ ok: false, error: "unconfirmed" });
     b.tests(tests);
     if (landed) b.plans.push({ ...b.plans[0], id: "new", status: "active", ended_at: null, default_payment_method: "pm", metadata: { start_key: b.startKey(), start_reason: "paid_restart" } });
     const seen: unknown[] = [];
@@ -606,7 +619,7 @@ describe("a child placed in Level 2", () => {
     const quote = await restartFamilyPlan("parent", card);
     if (!quote.ok || !("token" in quote)) throw new Error("Missing quote");
     b.afterBilling(() => b.tests([lower]));
-    expect(await restartFamilyPlan("parent", card, quote.token, quote.notice.id)).toEqual({ ok: false, error: "placed_lower" });
+    expect(await restartFamilyPlan("parent", card, quote.token, pressed(quote.notice.id))).toEqual({ ok: false, error: "placed_lower" });
     expect(b.providerWrites).toHaveLength(0);
     expect(b.holds.size).toBe(0);
     expect(b.rpcs.some(({ name }) => name === "claim_agreed_plan_start")).toBe(false);
@@ -621,7 +634,7 @@ describe("a child placed in Level 2", () => {
     const alert = vi.fn();
     setProductObserver(alert);
     try {
-      expect(await restartFamilyPlan("parent", card, quote.token, quote.notice.id)).toEqual({ ok: false, error: "placed_lower" });
+      expect(await restartFamilyPlan("parent", card, quote.token, pressed(quote.notice.id))).toEqual({ ok: false, error: "placed_lower" });
       expect(b.holds.has(card)).toBe(true);
       expect(b.providerWrites).toHaveLength(0);
       expect(alert).toHaveBeenCalledExactlyOnceWith({ code: "billing.lower_placement_hold", attributes: { reason: "retry", cardId: card } });
@@ -636,7 +649,7 @@ describe("a child placed in Level 2", () => {
     setProductObserver(alert);
     try {
       b.afterCreate(() => b.tests(status === "lower" ? [lower] : "down"));
-      expect(await restartFamilyPlan("parent", card, quote.token, quote.notice.id)).toEqual({ ok: true, state: "started", price: 79.99, access: "open" });
+      expect(await restartFamilyPlan("parent", card, quote.token, pressed(quote.notice.id))).toEqual({ ok: true, state: "started", price: 79.99, access: "open" });
       expect(b.providerWrites).toHaveLength(1);
       expect(alert).toHaveBeenCalledExactlyOnceWith(staffAlert(status === "lower" ? "plan_started" : "placement_unread"));
     } finally { setProductObserver(null); }
@@ -662,7 +675,7 @@ describe("a child placed in Level 2", () => {
       if (read === "Stripe unreadable") b.failRead();
       if (read === "card unreadable") b.failCardRead();
       if (read === "saved customer changed") b.changeCustomer();
-      expect(await restartFamilyPlan("parent", card, quote.token, quote.notice.id)).toEqual({ ok: false, error: "placed_lower" });
+      expect(await restartFamilyPlan("parent", card, quote.token, pressed(quote.notice.id))).toEqual({ ok: false, error: "placed_lower" });
       expect(b.holds.has(card)).toBe(!released);
       expect(b.providerWrites).toHaveLength(writes);
       if (reason) expect(alert).toHaveBeenCalledExactlyOnceWith({ code: "billing.lower_placement_hold", attributes: { reason, cardId: card } });

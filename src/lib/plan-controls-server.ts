@@ -17,7 +17,7 @@ import { stripePlanProvider, supabasePlanStore } from "@/lib/plan-state-server";
 import { endCardOperation, holdPlanStart } from "@/lib/family-deletion-store";
 import { supabaseCardRows } from "@/lib/card-reconcile-server";
 import { reportCheckoutBilling } from "@/lib/report-checkout-store";
-import { previewRestartNotice, type RestartNotice } from "@/lib/plan-agreement-server";
+import { previewRestartNotice, savePlanRestartPress, type RestartNotice, type RestartPress } from "@/lib/plan-agreement-server";
 import { nothingSent, startPlan, stripe } from "@/lib/stripe";
 import { adminClient } from "@/lib/supabase-auth";
 
@@ -99,12 +99,21 @@ export async function finishControl(db: SupabaseClient<Database>, id: string, st
 
 type RestartResult = { ok: false; error: string } | { ok: true; state: "preview"; price: number; token: string; notice: RestartNotice } | { ok: true; state: "started"; price: number; access: "open" | "pending" };
 
-export async function restartFamilyPlan(parent: string, card: string, token?: string, seenNotice?: string): Promise<RestartResult> {
+export async function restartFamilyPlan(parent: string, card: string, token?: string, press?: RestartPress): Promise<RestartResult> {
   const db = adminClient();
   if (!db) return { ok: false as const, error: "unavailable" };
   const { data, error } = await db.from("card_setups").select("id,child_id,stripe_customer_id,card_saved_at,price,plan").eq("id", card).eq("parent_id", parent).maybeSingle();
   if (error) throw new Error(`restart owner: ${error.message}`);
   if (!data?.stripe_customer_id || !data.card_saved_at) return { ok: false as const, error: "not_found" };
+  const rows = supabaseCardRows(db);
+  if (token && press) {
+    try {
+      await savePlanRestartPress(db, parent, press);
+    } catch (error) {
+      console.error("[plan] restart press failed", error instanceof Error ? error.message : "failed");
+      return { ok: false as const, error: await nothingSent(rows, card, await rows.cardRow(card)) ? "not_saved" : "unconfirmed" };
+    }
+  }
   const identity = { id: card, parent, child: data.child_id, customer: data.stripe_customer_id };
   if (await lowerPlacement(db, data.child_id)) {
     await releaseLowerPlacementHold(db, stripe, identity);
@@ -119,7 +128,7 @@ export async function restartFamilyPlan(parent: string, card: string, token?: st
   if (priced.error || typeof priced.data !== "number") throw new Error("Restart family price unavailable");
   const price = priced.data / 100;
   if (!Number.isFinite(price) || price <= 0) return { ok: false as const, error: "unavailable" };
-  const rows = supabaseCardRows(db), row = await rows.cardRow(card);
+  const row = await rows.cardRow(card);
   if (row?.planStart?.state === "open" && rows.startTerms) Object.assign(row.planStart, await rows.startTerms(card, row.planStart.generation));
   const recovering = row?.planStart?.state === "open" && row.planStart.purpose === "restart";
   const generation = row?.planStart?.state === "open" ? row.planStart.generation : (row?.planStart?.generation ?? 0) + 1;
@@ -159,7 +168,7 @@ export async function restartFamilyPlan(parent: string, card: string, token?: st
     }
     const result = await startPlan(client, {
       cardSetup: card, customer: data.stripe_customer_id, price, deliveryConfirmed: false,
-      purpose: "restart", restartRevision: revision, preview: seenNotice, excludedMethods, recoverOnly: billing.status === "refused",
+      purpose: "restart", restartRevision: revision, preview: press?.notice, excludedMethods, recoverOnly: billing.status === "refused",
       checkLegacyReportSave: billing.status === "legacy" && !billing.explicit,
     }, undefined, rows, liveReferralStarts(client));
     if (!result.ok && result.error !== "not_agreed") return result;
@@ -172,7 +181,7 @@ export async function restartFamilyPlan(parent: string, card: string, token?: st
     }
     if (!recovering) {
       const newest = (await rows.cardRow(card))?.planStart?.generation ?? 0;
-      return { ok: false as const, error: seenNotice && newest < generation ? "notice_changed" : "stale" };
+      return { ok: false as const, error: press && newest < generation ? "notice_changed" : "stale" };
     }
   } finally {
     if (releaseHold) await endCardOperation(db, card);

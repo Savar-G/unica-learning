@@ -61,7 +61,8 @@ it("passes on only the ID of the notice the restart screen showed, never a versi
  f.restart.mockResolvedValue({ok:true,state:"preview",price:79.99,token,notice:{id:notice,version:"v"}});
  expect(await (await restart(request({card,action:"preview",notice}))).json()).toMatchObject({state:"preview",notice:{id:notice,version:"v"}});
  expect(f.restart).toHaveBeenLastCalledWith("parent",card);
- await restart(request({card,action:"confirm",token,notice,version:"v9",shownAt:"2020-01-01"}));expect(f.restart).toHaveBeenLastCalledWith("parent",card,token,notice);
+ await restart(request({card,action:"confirm",token,notice,version:"v9",shownAt:"2020-01-01",at:"2020-01-01",pressedAt:"2020-01-01"}));expect(f.restart).toHaveBeenLastCalledWith("parent",card,token,{notice,at:expect.any(Date)});
+ expect(Math.abs(f.restart.mock.lastCall![3].at.getTime()-Date.now())).toBeLessThan(5_000);
  for(const bad of ["v",{id:notice},7]){await restart(request({card,action:"confirm",token,notice:bad}));expect(f.restart).toHaveBeenLastCalledWith("parent",card,token,undefined);}
  f.restart.mockResolvedValue({ok:false,error:"notice_changed"});expect((await restart(request({card,action:"confirm",token,notice}))).status).toBe(409);
 });

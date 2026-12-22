@@ -278,6 +278,7 @@ async function story(db, app, stripe, kind, referral, plan) {
     const once = async () => {
       const { rows: [next] } = await db.query("select coalesce(max(generation) filter (where state = 'open'), max(generation) + 1, 1) generation from plan_starts where card_setup_id = $1", [f.cards[child]]);
       const { rows: [seen] } = await db.query("select public.preview_plan_restart($1, $2, $3, $4) id", [f.parent, f.cards[child], next.generation, app.MAYA_NOTICE_VERSION]);
+      if (purpose === "restart") await db.query("select public.press_plan_restart($1, $2, clock_timestamp())", [f.parent, seen.id]);
       return app.startPlan(stripe.client, { cardSetup: f.cards[child], customer: "cus_" + f.cards[child], price: 79.99, deliveryConfirmed: true, purpose, ...(purpose === "restart" && { preview: seen.id }) }, new Date(), rows, app.referralStarts(services));
     };
     try {

@@ -21,11 +21,10 @@ $check$;
 set local lock_timeout = '5s';
 set local statement_timeout = '30s';
 
--- chosen_at: when the parent last chose this notice, by the time the screen was opened. Empty means accepted_at.
+-- accepted_at is the last time the parent pressed a button next to this notice, never the time we processed or saved it.
 alter table public.maya_notice_acceptances
   add column basis text not null default 'agreed' check (basis in ('agreed', 'plan_start', 'carried_over')),
   add column carried_at timestamptz,
-  add column chosen_at timestamptz,
   alter column accepted_by drop not null,
   add constraint maya_notice_acceptances_accepted_by check ((basis = 'carried_over') = (accepted_by is null)),
   add constraint maya_notice_acceptances_carried check (basis <> 'carried_over' or carried_at is not null);
@@ -34,8 +33,8 @@ alter table public.maya_notice_acceptances
 alter table maya_memory.settings add column waiting boolean not null default false,
   add constraint settings_waiting_is_off check (not (waiting and enabled));
 
--- The last time a family asked us to turn Maya off. The time stays when the parent agrees again, so a start that was opened
--- before it still cannot turn Maya on. The parent's latest own choice decides: own_maya_agreements and maya_notice_turned_off.
+-- The last time a family asked us to turn Maya off. The time stays when the parent agrees again, so a plan that the parent
+-- chose before it still cannot turn Maya on. The parent's latest own choice decides: own_maya_agreements and maya_notice_turned_off.
 create table public.maya_notice_withdrawals (
   parent_id uuid primary key references public.parents (id) on delete cascade,
   withdrawn_at timestamptz not null default now()
@@ -52,7 +51,7 @@ create function public.own_maya_agreements(p_parent uuid, p_asked timestamptz de
 language sql stable security definer set search_path = '' as $$
   select a.notice_version from public.maya_notice_acceptances a
   where a.parent_id = p_parent and a.basis <> 'carried_over'
-    and coalesce(a.chosen_at, a.accepted_at) > greatest('-infinity', p_asked,
+    and a.accepted_at > greatest('-infinity', p_asked,
       (select w.withdrawn_at from public.maya_notice_withdrawals w where w.parent_id = a.parent_id));
 $$;
 revoke all on function public.own_maya_agreements(uuid, timestamptz) from public, anon, authenticated, service_role;
@@ -84,42 +83,36 @@ revoke all on function public.mark_maya_notice_withdrawal() from public, anon, a
 create trigger mark_maya_notice_withdrawal after delete on public.maya_notice_acceptances
   for each row execute function public.mark_maya_notice_withdrawal();
 
--- Saves what the parent did. p_shown_at is when the parent saw the sentence: a plan that starts after a withdrawal cannot turn
--- Maya on again from a page opened before it. An agreement to a notice that describes memory starts it for a waiting child.
+-- Saves what the parent did. p_accepted_at is when the parent pressed the button; without it this call is the press. Each
+-- notice keeps only the latest press, so the order in which presses and withdrawals arrive here does not matter. An agreement
+-- to a notice that describes memory starts it for a waiting child.
 create function public.accept_maya_notice(p_parent uuid, p_version text, p_by uuid, p_basis text default 'agreed',
-  p_shown_at timestamptz default null, p_accepted_at timestamptz default null)
+  p_accepted_at timestamptz default null)
 returns text language plpgsql security definer set search_path = '' as $$
 declare
   accepted timestamptz := least(coalesce(p_accepted_at, clock_timestamp()), clock_timestamp());
-  chosen timestamptz := case p_basis when 'plan_start' then least(p_shown_at, accepted) else accepted end;
 begin
   if p_by is null or p_basis is null or p_basis not in ('agreed', 'plan_start')
-    or (p_basis = 'plan_start' and (p_shown_at is null or p_accepted_at is null)) then
-    raise exception 'A parent agreement needs the parent, the basis and the times' using errcode = '22023';
+    or (p_basis = 'plan_start' and p_accepted_at is null) then
+    raise exception 'A parent agreement needs the parent, the basis and the time' using errcode = '22023';
   end if;
   perform 1 from public.parents where id = p_parent and deletion_requested_at is null for share;
   if not found then return 'unavailable'; end if;
   perform pg_advisory_xact_lock(hashtextextended('maya_notice:' || p_parent::text, 0));
-  if p_basis = 'plan_start' and exists (select 1 from public.maya_notice_withdrawals
-    where parent_id = p_parent and withdrawn_at >= p_shown_at) then return 'withdrawn'; end if;
-  -- A repeat keeps the first agreement and only moves chosen_at, so a withdrawal between the two that we record later cannot end it.
-  if p_version in (select public.own_maya_agreements(p_parent)) then
-    update public.maya_notice_acceptances set chosen_at = greatest(chosen_at, accepted_at, chosen)
-      where parent_id = p_parent and notice_version = p_version;
-  else
-    insert into public.maya_notice_acceptances (parent_id, notice_version, accepted_by, accepted_at, basis, chosen_at)
-      values (p_parent, p_version, p_by, accepted, p_basis, chosen)
-    on conflict (parent_id, notice_version) do update set accepted_by = excluded.accepted_by, accepted_at = excluded.accepted_at,
-      basis = excluded.basis, chosen_at = excluded.chosen_at;
-  end if;
+  if exists (select 1 from public.maya_notice_withdrawals where parent_id = p_parent and withdrawn_at >= accepted) then return 'withdrawn'; end if;
+  insert into public.maya_notice_acceptances as saved (parent_id, notice_version, accepted_by, accepted_at, basis)
+    values (p_parent, p_version, p_by, accepted, p_basis)
+  on conflict (parent_id, notice_version) do update
+    set accepted_by = excluded.accepted_by, accepted_at = excluded.accepted_at, basis = excluded.basis
+    where saved.basis = 'carried_over' or saved.accepted_at < excluded.accepted_at;
   if p_version >= '2026-12-20' then
     update maya_memory.settings set enabled = true, waiting = false, agreed_at = clock_timestamp(),
       revision = nextval('maya_memory.revisions') where parent_id = p_parent and waiting;
   end if;
   return 'saved';
 end $$;
-revoke all on function public.accept_maya_notice(uuid, text, uuid, text, timestamptz, timestamptz) from public, anon, authenticated;
-grant execute on function public.accept_maya_notice(uuid, text, uuid, text, timestamptz, timestamptz) to service_role;
+revoke all on function public.accept_maya_notice(uuid, text, uuid, text, timestamptz) from public, anon, authenticated;
+grant execute on function public.accept_maya_notice(uuid, text, uuid, text, timestamptz) to service_role;
 
 -- What one payment page said about the notice, written before the page is handed out. It is not an agreement by itself.
 create table public.maya_notice_checkouts (
@@ -139,14 +132,16 @@ $$;
 revoke all on function public.record_plan_checkout_notice(text, text) from public, anon, authenticated;
 grant execute on function public.record_plan_checkout_notice(text, text) to service_role;
 
--- What one restart screen said. It is good for one plan start: the generation it names.
+-- What one restart screen said, and when the parent last pressed Confirm restart on it. It is good for one plan start: the
+-- generation it names.
 create table public.maya_notice_restarts (
   id uuid primary key default gen_random_uuid(),
   parent_id uuid not null references public.parents (id) on delete cascade,
   card_setup_id uuid not null references public.card_setups (id) on delete cascade,
   generation integer not null check (generation >= 1),
   notice_version text not null check (char_length(notice_version) between 1 and 40),
-  shown_at timestamptz not null default clock_timestamp()
+  shown_at timestamptz not null default clock_timestamp(),
+  pressed_at timestamptz
 );
 create index maya_notice_restarts_card_idx on public.maya_notice_restarts (card_setup_id, generation);
 create index maya_notice_restarts_parent_idx on public.maya_notice_restarts (parent_id);
@@ -169,6 +164,18 @@ begin
 end $$;
 revoke all on function public.preview_plan_restart(uuid, uuid, integer, text) from public, anon, authenticated;
 grant execute on function public.preview_plan_restart(uuid, uuid, integer, text) to service_role;
+
+-- The parent pressed Confirm restart. Written before anything else, so the press counts whichever request starts the plan.
+create function public.press_plan_restart(p_parent uuid, p_preview uuid, p_pressed_at timestamptz) returns boolean
+language plpgsql security definer set search_path = '' as $$
+begin
+  if p_pressed_at is null then raise exception 'A press needs its time' using errcode = '22023'; end if;
+  update public.maya_notice_restarts set pressed_at = greatest(pressed_at, shown_at, least(p_pressed_at, clock_timestamp()))
+    where id = p_preview and parent_id = p_parent;
+  return found;
+end $$;
+revoke all on function public.press_plan_restart(uuid, uuid, timestamptz) from public, anon, authenticated;
+grant execute on function public.press_plan_restart(uuid, uuid, timestamptz) to service_role;
 
 -- A parent's own agreement to this version that covers a first start: the payment page that saved the card, or an agreement
 -- by the parent for the family. A carried-over family did not agree.
@@ -221,7 +228,7 @@ declare
 begin
   new.before_agreements := false;
   if new.purpose = 'restart' then
-    select r.shown_at, clock_timestamp() into new.notice_shown_at, new.notice_agreed_at from public.maya_notice_restarts r
+    select r.shown_at, r.pressed_at into new.notice_shown_at, new.notice_agreed_at from public.maya_notice_restarts r
       where r.id = preview and r.parent_id = new.parent_id and r.card_setup_id = new.card_setup_id
         and r.generation = new.generation and r.notice_version = version;
   else
@@ -260,13 +267,15 @@ revoke all on function public.claim_agreed_plan_start(uuid, integer, text, text,
 grant execute on function public.claim_agreed_plan_start(uuid, integer, text, text, text, integer, text, uuid, text, uuid, integer, boolean, boolean) to service_role;
 
 -- The one place where choosing a plan becomes the family's agreement: the plan started. Every path that records a start comes
--- here. 'other' and 'refused' started nothing for the parent. If the agreement cannot be saved, the start stays open and the
--- next check tries both again.
+-- here, with the last time the parent pressed for this start. 'other' and 'refused' started nothing for the parent. If the
+-- agreement cannot be saved, the start stays open and the next check tries both again.
 create function public.count_plan_start_agreement() returns trigger
 language plpgsql security definer set search_path = '' as $$
 begin
   if new.notice_version is not null then
-    perform public.accept_maya_notice(new.parent_id, new.notice_version, new.parent_id, 'plan_start', new.notice_shown_at, new.notice_agreed_at);
+    perform public.accept_maya_notice(new.parent_id, new.notice_version, new.parent_id, 'plan_start', greatest(new.notice_agreed_at,
+      (select max(r.pressed_at) from public.maya_notice_restarts r where new.purpose = 'restart' and r.card_setup_id = new.card_setup_id
+        and r.generation = new.generation and r.notice_version = new.notice_version)));
   end if;
   return null;
 end $$;
@@ -279,13 +288,13 @@ create trigger count_plan_start_agreement after update of state on public.plan_s
 create function public.withdraw_maya_notice(p_parent uuid, p_asked timestamptz default null) returns boolean
 language plpgsql security definer set search_path = '' as $$
 declare
-  asked timestamptz;
+  asked timestamptz := coalesce(p_asked, clock_timestamp());
 begin
   if p_asked > clock_timestamp() then raise exception 'A parent cannot have asked in the future' using errcode = '22023'; end if;
   perform 1 from public.parents where id = p_parent and deletion_requested_at is null for share;
   if not found then return false; end if;
   perform pg_advisory_xact_lock(hashtextextended('maya_notice:' || p_parent::text, 0));
-  select greatest(max(withdrawn_at), coalesce(p_asked, clock_timestamp())) into asked from public.maya_notice_withdrawals where parent_id = p_parent;
+  select greatest(max(withdrawn_at), asked) into asked from public.maya_notice_withdrawals where parent_id = p_parent;
   delete from public.maya_notice_acceptances a where a.parent_id = p_parent
     and a.notice_version not in (select public.own_maya_agreements(p_parent, asked))
     and (a.basis <> 'carried_over' or public.maya_notice_turned_off(p_parent, asked));

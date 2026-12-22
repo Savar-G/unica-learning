@@ -26,6 +26,13 @@ export async function previewRestartNotice(db: SupabaseClient<Database>, restart
   return { id: data, version: MAYA_NOTICE_VERSION };
 }
 
+export interface RestartPress { notice: string; at: Date }
+
+export async function savePlanRestartPress(db: SupabaseClient<Database>, parent: string, press: RestartPress): Promise<void> {
+  const { error } = await db.rpc("press_plan_restart", { p_parent: parent, p_preview: press.notice, p_pressed_at: press.at.toISOString() });
+  if (error) throw new Error(`Restart press: ${error.message}`);
+}
+
 export async function cardsWaitingForNotice(db: SupabaseClient<Database>, parent: string): Promise<ReadonlySet<string>> {
   const { data, error } = await db.rpc("cards_waiting_for_notice", { p_parent: parent, p_version: MAYA_NOTICE_VERSION });
   if (error) throw new Error(`Plans waiting for the notice: ${error.message}`);
