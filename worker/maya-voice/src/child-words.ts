@@ -11,12 +11,15 @@ const READ_WAIT_MS = 12_000;
 const EARLIER_LINES = 3;
 const STEP_MS = 100;
 
-interface Saying { text: string; counted: string; worry: boolean }
+interface Saying { text: string; counted: string; worry: boolean; from: number }
+
+export interface OwedLine { text: string; at: number }
 
 export interface ChildLine {
   readonly text: string;
   readonly worry: boolean;
   readonly at: number;
+  readonly from: number;
   doubt: boolean;
 }
 
@@ -25,7 +28,7 @@ export interface ChildWordsHost {
   readonly reader: LiveReader | null;
   talking(): boolean;
   before(): string | null;
-  answered(): boolean;
+  answered(after: number, before: number): boolean;
   hide(text: string): string;
   line(line: ChildLine): void;
   judged(line: ChildLine, reading: LiveReading | null): Promise<void> | void;
@@ -34,7 +37,7 @@ export interface ChildWordsHost {
 
 export class ChildWords {
   private readonly sayings = new Map<string, Saying>();
-  private rest = { text: "", worry: false };
+  private rest = { text: "", worry: false, from: 0 };
   private readonly lines = new Set<ChildLine>();
   private readonly failed: ChildLine[] = [];
   private owed: { line: ChildLine; earlier: string[] }[] = [];
@@ -49,8 +52,9 @@ export class ChildWords {
   get unjudged() { return this.lines.size > 0; }
   get open() { return this.rest.text !== "" || [...this.sayings.values()].some((s) => this.fresh(s) !== ""); }
   get worrying() { return this.rest.worry || [...this.sayings.values()].some((s) => s.worry) || [...this.lines].some((l) => l.worry || l.doubt); }
-  get unchecked(): string[] {
-    return [...[...this.failed, ...this.lines].map((l) => l.text), ...this.loose];
+  get owes() { return this.owed.length > 0; }
+  get unchecked(): OwedLine[] {
+    return [...[...this.failed, ...this.lines].map(({ text, at }) => ({ text, at })), ...this.loose.map((text, i) => ({ text, at: this.past.length + i }))];
   }
   private get loose() { return [this.rest.text, ...[...this.sayings.values()].map((s) => this.fresh(s))].filter((text) => text !== ""); }
 
@@ -61,11 +65,11 @@ export class ChildWords {
     return [...this.past.filter((_, i) => spots.some((at) => i <= at && i >= at - EARLIER_LINES)), ...loose];
   }
 
-  partial(text: string, id = "") {
+  partial(text: string, id = "", from = this.host.timers.now()) {
     if (this.sealed || !text.trim()) return;
     this.last = this.host.timers.now();
     for (const other of [...this.sayings.keys()]) if (other !== id && this.count(other)) this.commit();
-    const saying = this.sayings.get(id) ?? { text: "", counted: "", worry: false };
+    const saying = this.sayings.get(id) ?? { text: "", counted: "", worry: false, from };
     this.sayings.set(id, saying);
     saying.text = text.trim();
     this.clock(`saying ${id}`, ALARM_MS, () => { if (this.count(id)) this.commit(); });
@@ -75,7 +79,7 @@ export class ChildWords {
     this.host.changed();
   }
 
-  heard(text: string, id = "") {
+  heard(text: string, id = "", from = this.host.timers.now()) {
     if (this.sealed || !text.trim()) return;
     this.last = this.host.timers.now();
     const saying = this.sayings.get(id);
@@ -83,7 +87,7 @@ export class ChildWords {
     this.stop(`saying ${id}`);
     const words = trimmed(saying?.counted ? wordsAfter(text, saying.counted) : text) || (saying?.worry ? this.fresh(saying) : "");
     if (!words) return;
-    this.add(words, saying?.worry ?? false);
+    this.add(words, saying?.worry ?? false, saying?.from ?? from);
     if (!this.host.talking() || !unfinished(this.rest.text)) return this.commit();
     this.clock("rest", REST_MS, () => this.commit());
     this.host.changed();
@@ -94,12 +98,11 @@ export class ChildWords {
     this.commit();
   }
 
-  reread(texts: readonly string[]) {
-    this.owed = texts.map((text) => {
-      const known = this.past.findLastIndex((x) => this.host.hide(x) === this.host.hide(text));
-      const earlier = this.past.slice(0, known < 0 ? undefined : known).slice(-EARLIER_LINES);
-      if (known < 0) this.past.push(text);
-      return { line: { text, worry: newlyUnsafe(earlier, text), at: known < 0 ? this.past.length - 1 : known, doubt: true }, earlier };
+  reread(owed: readonly OwedLine[]) {
+    this.owed = owed.map(({ text, at }) => {
+      if (at >= this.past.length) this.past.push(text);
+      const earlier = this.past.slice(Math.max(0, at - EARLIER_LINES), at);
+      return { line: { text, worry: newlyUnsafe(earlier, text), at, from: 0, doubt: true }, earlier };
     });
     for (const { line } of this.owed) this.lines.add(line);
   }
@@ -128,10 +131,10 @@ export class ChildWords {
 
   private sounds(text: string) { return newlyUnsafe(this.past.slice(-EARLIER_LINES), text); }
 
-  private add(words: string, worry: boolean) {
-    if (this.rest.text && !words.startsWith("-") && this.host.answered()) this.commit();
+  private add(words: string, worry: boolean, from: number) {
+    if (this.rest.text && !words.startsWith("-") && this.host.answered(this.rest.from, from)) this.commit();
     const text = joinedLine(this.rest.text, words)?.trim() ?? `${this.rest.text} ${words}`.trim();
-    this.rest = { text, worry: this.rest.worry || worry || this.sounds(text) };
+    this.rest = { text, worry: this.rest.worry || worry || this.sounds(text), from: this.rest.text ? this.rest.from : from };
   }
 
   private count(id: string): boolean {
@@ -139,7 +142,7 @@ export class ChildWords {
     const saying = this.sayings.get(id);
     const words = saying ? this.fresh(saying) : "";
     if (!saying || !words) return false;
-    this.add(words, saying.worry);
+    this.add(words, saying.worry, saying.from);
     saying.counted = saying.text;
     saying.worry = false;
     return true;
@@ -147,12 +150,12 @@ export class ChildWords {
 
   private commit() {
     this.stop("rest");
-    const { text, worry } = this.rest;
-    this.rest = { text: "", worry: false };
+    const { text, worry, from } = this.rest;
+    this.rest = { text: "", worry: false, from: 0 };
     if (!text) return;
     const earlier = this.past.slice(-EARLIER_LINES);
     const before = this.host.before();
-    const line: ChildLine = { text, worry: worry || this.sounds(text), at: this.past.length, doubt: false };
+    const line: ChildLine = { text, worry: worry || this.sounds(text), at: this.past.length, from, doubt: false };
     this.past.push(text);
     this.lines.add(line);
     this.host.line(line);

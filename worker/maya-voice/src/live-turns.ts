@@ -12,7 +12,7 @@ export const GAP = "…";
 export const UNHEARD_MS = 6000;
 
 export interface LiveTurnEvents {
-  sentence(text: string): void;
+  sentence(text: string, from: number, to: number): void;
   replyEnd(): void;
   replied(ms: number): void;
   stopped(ms: number): void;
@@ -32,6 +32,8 @@ const COMPLETE = /^([\s\S]*?[.!?]["')\]]*)\s+(?=\S)/;
 
 export class LiveTurns {
   private words = "";
+  private wordsFrom = 0;
+  private wordsTo = 0;
   private lastDelta = -Infinity;
   private mayaFrom = -Infinity;
   private mayaAt = -Infinity;
@@ -50,7 +52,7 @@ export class LiveTurns {
   private gap = false;
   private mark = false;
   private after = "";
-  private turn: "none" | "child" | "maya" | "crossed" = "none";
+  private afterFrom = 0;
   constructor(private readonly events: LiveTurnEvents, private readonly now: () => number) {}
 
   get mayaSpeaking() { return this.now() - this.mayaAt < HELD_MS; }
@@ -59,13 +61,10 @@ export class LiveTurns {
   get lastSpeech() { return this.speechAt; }
   get awaiting() { return this.waiting; }
   get replying() { return this.open; }
-  get crossed() { return this.turn === "crossed"; }
-  get endsSentence() { return ENDS.test(this.words.trim()); }
+  get pending() { return this.words.trim() ? { from: this.wordsFrom, to: this.wordsTo, whole: ENDS.test(this.words.trim()) } : null; }
   get lastSound() { return Math.max(this.mayaAt, this.childAt); }
   get lastChild() { return this.childAt; }
   get lastMaya() { return this.mayaAt; }
-
-  counted() { this.turn = "none"; }
 
   sound(samples: Int16Array) { if (loud(samples, CHILD_LEVEL)) this.speechAt = this.now(); }
 
@@ -77,9 +76,7 @@ export class LiveTurns {
     if (now - this.childAt > HELD_MS) {
       this.childFrom = now;
       this.childMs = 0;
-      if (this.turn === "maya") this.turn = "crossed";
     }
-    if (this.turn === "none") this.turn = "child";
     const before = this.childMs;
     this.childMs += (samples.length * 1000) / rate;
     this.unheardMs += (samples.length * 1000) / rate;
@@ -106,14 +103,13 @@ export class LiveTurns {
     const now = this.now();
     const fresh = now - this.mayaAt > HELD_MS;
     if (fresh) this.mayaFrom = now;
-    if (fresh && this.turn === "child") this.turn = "maya";
     this.mayaAt = now;
     if (this.gap) {
       const words = this.after;
       this.after = "";
       this.gap = false;
       this.mark = true;
-      if (words) this.take(words);
+      if (words) this.take(words, this.afterFrom);
     }
     if (fresh && this.waiting && this.over === null && now - this.childAt >= OVERLAP_MS) {
       this.waiting = false;
@@ -122,26 +118,34 @@ export class LiveTurns {
     }
   }
 
-  delta(text: string) {
+  delta(text: string, from = this.now()) {
     if (this.yielding) { this.gap = true; this.after = ""; return; }
-    if (this.gap) { this.after += text; return; }
-    this.take(text);
+    if (this.gap) {
+      if (!this.after) this.afterFrom = from;
+      this.after += text;
+      return;
+    }
+    this.take(text, from);
   }
 
-  private take(text: string) {
+  private take(text: string, from: number) {
+    const before = this.wordsTo;
+    if (!this.words.trim()) this.wordsFrom = from;
     this.words += this.mark && (this.words.trim() || /^\s*\p{Ll}/u.test(text)) ? ` ${GAP} ${text.trimStart()}` : text;
     this.mark = false;
     this.lastDelta = this.now();
     this.open = true;
     for (let m = COMPLETE.exec(this.words); m; m = COMPLETE.exec(this.words)) {
       this.words = this.words.slice(m[0].length);
-      this.sentence(m[1]);
+      this.sentence(m[1], this.wordsFrom, Math.max(this.wordsFrom, before));
+      this.wordsFrom = from;
     }
+    this.wordsTo = from;
   }
 
-  private sentence(raw: string) {
+  private sentence(raw: string, from: number, to: number) {
     const text = raw.replace(/\[[^\]]*\]/g, " ").replace(/\s+/g, " ").trim();
-    if (/[\p{L}\p{N}]/u.test(text)) this.events.sentence(text);
+    if (/[\p{L}\p{N}]/u.test(text)) this.events.sentence(text, from, to);
   }
 
   transcript() { this.unheardMs = 0; }
@@ -158,7 +162,7 @@ export class LiveTurns {
     this.after = "";
     const rest = this.words.trim();
     this.words = "";
-    if (rest) this.sentence(rest);
+    if (rest) this.sentence(rest, this.wordsFrom, this.wordsTo);
     if (!this.open) return;
     this.open = false;
     this.events.replyEnd();

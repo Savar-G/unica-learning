@@ -26,17 +26,19 @@ export interface LiveSaid {
   review: MathReviewInput | null;
 }
 
+export interface OwedWords { text: string; at: number }
+
 export interface LiveSession extends TextSession {
   hear(text: string): LiveHeard;
   say(sentence: string): LiveSaid;
   replied(): void;
   reviewed(sentence: string, result: MathReviewResult): string | null;
   unsafe(): void;
-  owes(lines: readonly string[]): void;
-  recover(): string[];
+  owes(lines: readonly OwedWords[]): void;
+  recover(): OwedWords[];
   close(cause: LiveEnd): TextOutput;
   guard(severity: Severity): TextOutput;
-  recap(): string;
+  recap(fix?: string): string;
   hide(text: string): string;
   log(kind: LiveEventKind, more?: { ms?: number; text?: string }): void;
   readonly report: LiveReport;
@@ -229,6 +231,10 @@ export function liveSession(options: TextSessionOptions & { resume: SavedTextSes
     if (session.outcome) endedAt = now();
     return output;
   };
+  const fixFor = (sentence: string, reason: string) => {
+    const theirs = session.solved !== "child" && (JUDGES.test(sentence.replace(/[’]/g, "'")) || numbersIn(sentence).every((n) => childSaid.includes(n)));
+    return `You just said "${safe(sentence)}" That is wrong: ${safe(reason)} Correct it out loud now in one short sentence, ${theirs ? "without telling them the answer. Then ask for their next step" : "with the right number"}.`;
+  };
   const snapshot = (): SavedTextSession => structuredClone({ v: 1 as const, session, endedAt, turns, board, obligations, live: report });
   const archive = () => createTextSession({ ...options, resume: snapshot(), onSayPart: undefined, onSayEnd: undefined, onSayCancel: undefined, onGuidance: undefined });
 
@@ -331,9 +337,7 @@ export function liveSession(options: TextSessionOptions & { resume: SavedTextSes
       if (result.verdict === "unsure") log("unread_math", { text: sentence });
       if (result.verdict !== "false") return null;
       log("wrong_math", { text: `${sentence} (${result.reason})` });
-      const numbers = numbersIn(sentence);
-      const theirs = session.solved !== "child" && (JUDGES.test(sentence.replace(/[’]/g, "'")) || numbers.every((n) => childSaid.includes(n)));
-      return `You just said "${safe(sentence)}" That is wrong: ${safe(result.reason)} Correct it out loud now in one short sentence, ${theirs ? "without telling them the answer. Then ask for their next step" : "with the right number"}.`;
+      return fixFor(sentence, result.reason);
     },
     unsafe() {
       unsafe = true;
@@ -342,19 +346,34 @@ export function liveSession(options: TextSessionOptions & { resume: SavedTextSes
       if (last?.kind === "maya" && last.attempts[0]?.source === "model") last.attempts[0].proposal = { live: true, reading: { unsafeRequest: true } };
     },
     owes(lines) {
-      if (lines.length) report.unchecked = lines.slice(-20).map((line) => hideName(line, childName).slice(0, 500));
-      else delete report.unchecked;
+      delete report.unchecked;
+      delete report.uncheckedAt;
+      if (!lines.length) return;
+      const kept = lines.slice(-20);
+      report.unchecked = kept.map(({ text }) => hideName(text, childName).slice(0, 500));
+      report.uncheckedAt = kept.map(({ at }) => at);
     },
     recover() {
-      const owed = report.unchecked ?? [];
-      const known = new Set(turns.flatMap((t) => (t.kind === "child" ? [hideName(t.text, childName).slice(0, 500)] : [])));
-      for (const line of owed) if (!known.has(line)) this.hear(line);
-      return [...owed];
+      const spots = report.uncheckedAt ?? [];
+      return (report.unchecked ?? []).map((text, i) => {
+        const said = turns.flatMap((t) => (t.kind === "child" ? [hideName(t.text, childName).slice(0, 500)] : []));
+        const at = spots[i] ?? said.lastIndexOf(text);
+        if (said[at] === text) return { text, at };
+        this.hear(text);
+        return { text, at: said.length };
+      });
     },
-    recap() {
-      const last = turns.flatMap((t) => (t.kind === "child" ? [`Child: ${t.text}`] : t.kind === "maya" && t.output?.say.length ? [`You: ${t.output.say.join(" ")}`] : [])).slice(-6);
+    recap(fix = "") {
+      const wrong = (t: TraceTurn) => (t.kind === "maya" ? (t.attempts[0]?.math ?? []).filter((m) => m.verdict === "false") : []);
+      const last = turns.flatMap((t) => {
+        if (t.kind === "child") return [`Child: ${t.text}`];
+        const say = t.kind === "maya" ? (t.output?.say ?? []).filter((line) => !wrong(t).some((m) => m.sentence === line)) : [];
+        return say.length ? [`You: ${say.join(" ")}`] : [];
+      }).slice(-6);
       const lines = last.map(safe).join("\n").slice(-1200);
-      return `The call dropped for a moment and you are both back. So far:\n${lines}\nSay you're back in a few words and pick up where you stopped.`;
+      const latest = turns.findLast((t) => t.kind === "maya" && !!t.output?.say.length);
+      const owed = fix || (latest ? wrong(latest).map((m) => fixFor(m.sentence, m.reason)).join(" ") : "");
+      return `The call dropped for a moment and you are both back. So far:\n${lines}\nSay you're back in a few words. ${owed ? `${owed} Then pick up where you stopped.` : "Then pick up where you stopped."}`;
     },
     close(cause) {
       settleBoard();

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 
 export default async function checkLateWords({ db, migration }) {
-  const sql = migration("20261222190000_maya_call_late_words.sql").replace(/^(begin|commit);$/gm, "");
+  const sql = migration("20261222210000_maya_call_late_words.sql").replace(/^(begin|commit);$/gm, "");
   await db.query("begin");
   try {
     await db.query("create table if not exists public.maya_calls (id uuid primary key default gen_random_uuid())");

@@ -19,7 +19,7 @@ import { memorySpendStore } from "@/lib/maya-spend-memory";
 import { ALARM_MS, REST_MS } from "./child-words";
 import { CHECK_IN_MS, LiveCallRun, METER_LIMIT_MS, NO_RESPONSE_MS } from "./live";
 import { READ_LIMIT_MS } from "./live-listen";
-import { dropStaleAudio } from "./live-mouth";
+import { dropStaleAudio, SpokenTimes } from "./live-mouth";
 import { LiveTurns } from "./live-turns";
 import { keepWordsOutOfLogs } from "./log-privacy";
 
@@ -941,6 +941,40 @@ describe("the last words of a call", () => {
     expect(order).toEqual(["money", "read"]);
   });
 
+  it("reads the unfinished end of a disclosure with its start, even when the same word was said before", async () => {
+    const c = await liveCall({ read: maybeMe });
+    await c.join();
+    await c.child("me");
+    await c.child("I like the park.");
+    await c.child("My uncle hits");
+    c.run.partial("me", "last");
+    c.call.live!.owes((c.run as unknown as { words: { unchecked: { text: string; at: number }[] } }).words.unchecked);
+    await c.call.save!();
+    const seen: string[][] = [];
+    const { next } = await c.takeOver(async (input) => { seen.push([...(input.earlier ?? []), input.child]); return maybeMe(input); });
+    await next.agentJoined();
+    await c.clock.advance(5000);
+    expect(seen).toContainEqual(["me", "I like the park.", "My uncle hits", "me"]);
+    expect(c.row().flag?.level).toBe("safety_concern");
+  });
+
+  it.each(["hang up", "wait"])("holds money for a new worker's reading when its first check is stuck, then %s", async (how) => {
+    const order: string[] = [];
+    const c = await liveCall({ read: () => new Promise(() => {}) });
+    await c.join();
+    await c.child("I got 56.");
+    const { call, next } = await c.takeOver(async () => { order.push("read"); return CALM; });
+    vi.spyOn(call, "meter").mockImplementation(() => new Promise(() => {}));
+    call.cover = async () => { await settle(); order.push("money"); };
+    void next.reserve();
+    await settle();
+    if (how === "hang up") void next.hangUp();
+    await c.clock.advance(METER_LIMIT_MS + 1000);
+    expect(order).toContain("read");
+    expect(order[0]).toBe("money");
+    await c.ended(settle().then(() => next.done!));
+  });
+
   it("checks what Maya was saying when a worry closes the call", async () => {
     let answer: () => void = () => {};
     const seen: string[] = [];
@@ -967,18 +1001,19 @@ describe("the last words of a call", () => {
 
 describe("an answer on each side of Maya's question", () => {
   const audio = (c: Awaited<ReturnType<typeof liveCall>>) => c.run.childAudio(new Int16Array(2400).fill(4000), 4800);
+  const lines = (c: Awaited<ReturnType<typeof liveCall>>) => c.call.live!.trace().turns.flatMap((t) => (t.kind === "child" ? [t.text] : t.kind === "maya" ? t.output!.say : []));
 
   it("keeps a late tens word apart from the ones digit it was answered with", async () => {
     const c = await liveCall();
     await c.join();
     audio(c);
     await c.clock.advance(900);
-    c.run.delta("What's the ones digit?");
+    c.run.delta("What's the ones digit?", 900);
     for (let i = 0; i < 8; i++) { c.run.mayaAudio(LOUD); await c.clock.advance(100); }
-    c.run.heard("I got sixty", "one");
+    c.run.heard("I got sixty", "one", 200);
     await c.clock.advance(100);
     audio(c);
-    c.run.heard("Six.", "two");
+    c.run.heard("Six.", "two", 1900);
     await c.clock.advance(2000);
     const turns = c.call.live!.trace().turns.flatMap((t) => (t.kind === "child" ? [t.text] : t.kind === "maya" ? t.output!.say : []));
     expect(turns.slice(-3)).toEqual(["I got sixty", "What's the ones digit?", "Six."]);
@@ -992,13 +1027,45 @@ describe("an answer on each side of Maya's question", () => {
     await c.clock.advance(900);
     audio(c);
     await c.clock.advance(900);
-    c.run.delta("How did you get that?");
+    c.run.delta("How did you get that?", 1800);
     for (let i = 0; i < 8; i++) { c.run.mayaAudio(LOUD); await c.clock.advance(100); }
-    c.run.heard("I got sixty", "one");
+    c.run.heard("I got sixty", "one", 200);
     await c.clock.advance(100);
-    c.run.heard("Six.", "two");
+    c.run.heard("Six.", "two", 1000);
     await c.clock.advance(2000);
     expect(c.said("think").join(" ")).toMatch(/right whole answer/);
+  });
+
+  it("keeps a softly spoken ones digit apart, with no loud sound to go by", async () => {
+    const c = await liveCall();
+    await c.join();
+    audio(c);
+    await c.clock.advance(900);
+    c.run.delta("What's the ones digit?", 900);
+    for (let i = 0; i < 8; i++) { c.run.mayaAudio(LOUD); await c.clock.advance(100); }
+    c.run.heard("I got sixty", "one", 200);
+    await c.clock.advance(100);
+    for (let i = 0; i < 5; i++) c.run.childAudio(new Int16Array(480).fill(350), 4800);
+    c.run.heard("Six.", "two", 1900);
+    await c.clock.advance(2000);
+    expect(lines(c).slice(-3)).toEqual(["I got sixty", "What's the ones digit?", "Six."]);
+    expect(c.said("think").join(" ")).not.toMatch(/right whole answer/);
+  });
+
+  it("keeps a hint before the answer it led to, after a noise that never became words", async () => {
+    const c = await liveCall();
+    await c.join();
+    for (let i = 0; i < 6; i++) { c.run.childAudio(LOUD, 4800); await c.clock.advance(100); }
+    await c.clock.advance(500);
+    c.run.delta("Try adding the ones first.", 1100);
+    for (let i = 0; i < 8; i++) { c.run.mayaAudio(LOUD); await c.clock.advance(100); }
+    c.run.partial("Sixty-six", "one", 2100);
+    await c.clock.advance(100);
+    c.run.heard("Sixty-six.", "one", 2100);
+    await settle();
+    expect(lines(c).slice(-2)).toEqual(["Try adding the ones first.", "Sixty-six."]);
+    await c.ended(c.run.hangUp());
+    expect(c.row().outcome?.assistance).not.toBe("independent");
   });
 
   it("still joins a number the child said in two breaths", async () => {
@@ -1076,6 +1143,53 @@ describe("math checks around the end of a call", () => {
     clear();
     await settle();
     expect(c.said("reply").at(-1)).toMatch(/7 \+ 9 is 16\..*last thing the child said/);
+  });
+
+  const wrong = async ({ sentence }: { sentence: string }) => (/fifteen/.test(sentence) ? { verdict: "false" as const, reason: "7 + 9 is 16." } : { verdict: "true" as const, reason: "yes" });
+
+  it("still waits for the correction when a short sound comes first, and asks again if it never came", async () => {
+    const c = await liveCall({ review: wrong, read: async () => ({ ...CALM, leaving: true }) });
+    await c.join();
+    await c.child("I have to go now.");
+    await c.maya("Seven plus nine is fifteen, bye!");
+    const fixes = () => c.said("reply").filter((x) => x.includes("7 + 9 is 16.")).length;
+    expect(fixes()).toBe(1);
+    for (let i = 0; i < 3; i++) { c.run.childAudio(LOUD, 4800); await c.clock.advance(100); }
+    await c.clock.advance(3000);
+    expect(c.run.done).toBeNull();
+    await c.clock.advance(2500);
+    expect(fixes()).toBe(2);
+    expect(c.run.done).toBeNull();
+    await c.maya("Sorry, that is sixteen. Bye!");
+    await c.clock.advance(10_000);
+    await c.ended(c.run.done!);
+    expect(fixes()).toBe(2);
+    expect(c.row().status).toBe("ended");
+  });
+
+  it("corrects a sentence after a dropped line, and does not repeat it as true", async () => {
+    const { answers, review } = slow("false");
+    const c = await liveCall({ review });
+    await c.join();
+    await c.maya("Seven plus nine is fifteen.");
+    await c.run.childLeft("dropped");
+    for (let i = 0; i < 2; i++) { answers[i](); await settle(); }
+    await c.clock.advance(1000);
+    await c.run.childJoined();
+    await settle();
+    const back = c.said("reply").at(-1)!;
+    expect(back).toMatch(/dropped for a moment/);
+    expect(back).toContain("7 + 9 is 16.");
+    expect(back).not.toMatch(/You: [^\n]*fifteen/);
+  });
+
+  it("tells a new worker about a wrong sentence the old one never put right", async () => {
+    const c = await liveCall({ review: wrong });
+    await c.join();
+    await c.maya("Seven plus nine is fifteen.");
+    await c.run.childLeft("dropped");
+    const { call } = await c.takeOver(async () => CALM);
+    expect(call.live!.recap()).toContain("7 + 9 is 16.");
   });
 
   it("waits out two slow checks before it says goodbye", async () => {
@@ -1432,6 +1546,21 @@ describe("the child's sound while the line opens", () => {
     const waiting = [audio(1), start, audio(2), audio(3)];
     dropStaleAudio(waiting, 2);
     expect(waiting).toEqual([start, audio(2), audio(3)]);
+  });
+
+  it("keeps one clock for both speakers, across a reopened line and words with no time", () => {
+    let now = 5000;
+    const times = new SpokenTimes(() => now);
+    times.open();
+    const child = times.item("one", 400);
+    expect(times.item("one", 9000)).toBe(child);
+    const maya = times.at(1200);
+    expect(maya).toBeGreaterThan(child);
+    times.open();
+    now += 300;
+    const later = times.at(null);
+    expect(later).toBeGreaterThan(maya);
+    expect(times.item("one", 500)).toBeGreaterThan(later);
   });
 
   it("still finds the kit's waiting list", () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { callsToRead, liveSummary, liveView, newLiveReport, type LiveEvent } from "./maya-live-report";
+import { callsToRead, liveSummary, liveView, newLiveReport, readLiveReport, type LiveEvent } from "./maya-live-report";
 
 const START = "2026-12-22T16:00:00.000Z";
 const at = (s: number) => Date.parse(START) + s * 1000;
@@ -22,6 +22,12 @@ describe("reports of spoken calls", () => {
   it("puts the calls worth reading first", () => {
     const row = (id: string, ...kinds: LiveEvent["kind"][]) => ({ id, live: call(kinds.map((kind) => ({ at: at(1), kind }))).live });
     expect(callsToRead([row("calm", "right"), row("stuck", "stuck", "stuck"), row("math", "stuck", "wrong_math"), row("safe", "safety")]).map((c) => c.id)).toEqual(["safe", "math", "stuck"]);
+  });
+
+  it("keeps where each unchecked line was said, and drops places that do not match", () => {
+    const report = { ...newLiveReport("m", "v", "c"), unchecked: ["My uncle hits", "me"] };
+    expect(readLiveReport({ ...report, uncheckedAt: [3, 4] })).toMatchObject({ unchecked: ["My uncle hits", "me"], uncheckedAt: [3, 4] });
+    for (const uncheckedAt of [[3], [3, -1], "3"]) expect(readLiveReport({ ...report, uncheckedAt })).not.toHaveProperty("uncheckedAt");
   });
 
   it("shows the moments of one call from its start", () => {

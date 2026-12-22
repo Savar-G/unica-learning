@@ -329,7 +329,7 @@ export function callSpend(ledger: SpendLedger, seams: { clock: () => number; new
         }),
         async cover() {
           const now = seams.clock();
-          if (!stopped && block && !covered(now)) await tail(now);
+          if (!stopped && !covered(now)) await tail(now);
         },
         spoken(text) {
           const usd = (text.length / 1000) * ledger.config.voiceUsdPer1kChars;
