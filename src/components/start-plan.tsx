@@ -78,7 +78,7 @@ export function StartPlan({ cardId, parentId, child, familyOffer = null }: { car
       if (res.status === 404) { setError("This card is unavailable or your admin access has ended."); return; }
       if (res.status === 403) { setError(START_REFUSED); return; }
       const result = await res.json().catch(() => null);
-      if (!result || typeof result !== "object") { setError(res.status >= 400 && res.status < 500 ? START_REFUSED : START_LOST); return; }
+      if (!result || typeof result !== "object") { setError(res.status >= 400 && res.status < 500 && res.status !== 409 ? START_REFUSED : START_LOST); return; }
       if (result.ok) { window.dispatchEvent(new CustomEvent(STARTED_EVENT, { detail: parentId })); setDone({ firstChargeAt: result.firstChargeAt, access: result.access === "open" ? "open" : "pending", confirmation: String(result.confirmation), monthlyPrice: result.monthlyPrice ?? null }); return; }
       setError(Object.hasOwn(ERRORS, result.error) ? ERRORS[result.error as StartPlanError] : ERRORS.failed);
     } catch { setError(START_LOST); }

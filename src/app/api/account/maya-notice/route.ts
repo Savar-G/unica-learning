@@ -12,6 +12,7 @@ export function GET() {
 }
 
 export async function POST(request: Request) {
+  const at = new Date();
   const to = (path: string) => NextResponse.redirect(new URL(path, request.url), 303);
   if (!sameOrigin(request)) return new Response("Forbidden", { status: 403 });
   const parent = await parentId(await sessionClient());
@@ -29,7 +30,7 @@ export async function POST(request: Request) {
   const notice = serverMayaNotice();
   try {
     if (!notice) throw new Error("no secret key");
-    const result = await notice.accept(parent, parent, form?.get("version"));
+    const result = await notice.accept(parent, parent, form?.get("version"), at);
     back.set(result === "saved" ? "saved" : result === "old_version" ? "changed" : "error", "1");
   } catch (error) {
     console.error("[maya notice] save failed", error instanceof Error ? error.message : "unknown");

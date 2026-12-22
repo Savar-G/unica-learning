@@ -255,7 +255,7 @@ export async function startPlan(s: Stripe, p: { cardSetup: string; customer: str
   const card = step.card ?? acceptance?.paymentMethod ?? row?.paymentMethod ?? await planCard(s, p.customer, excluded);
   if (!card) return { ok: false, error: "no_card" };
   const signup = await referrals?.signupDiscount?.({ customer: p.customer, purpose }) ?? null;
-  const uncharged = async (error: "signup_discount" | "not_agreed" | "not_saved") => ({ ok: false as const, error: await nothingSent(rows, p.cardSetup, row) ? error : "unconfirmed" as const });
+  const uncharged = async (error: "signup_discount" | "not_agreed" | "not_saved") => ({ ok: false as const, error: await nothingSent(rows, p.cardSetup, step.generation) ? error : "unconfirmed" as const });
   if (signup === "missing") return uncharged("signup_discount");
   const terms = planTerms(p.price);
   await planProduct(s);
@@ -354,11 +354,10 @@ export async function endStuckPlanStart(s: Stripe, p: { cardSetup: string; custo
   return await rows.teamEndPlanStart(p.cardSetup, start.generation, p.admin) ? { ok: true } : { ok: false, error: "changed" };
 }
 
-export async function nothingSent(rows: CardRows, cardSetup: string, before: CardRow | null): Promise<boolean> {
-  if (before?.planStart?.state === "open") return false;
+export async function nothingSent(rows: CardRows, cardSetup: string, generation: number): Promise<boolean> {
   try {
-    const start = (await rows.cardRow(cardSetup))?.planStart;
-    return start?.state !== "open" && start?.generation === before?.planStart?.generation;
+    const row = await rows.cardRow(cardSetup);
+    return row ? (row.planStart?.generation ?? 0) < generation : generation === 1;
   } catch (e) {
     console.error("[stripe] plan start record not read", e instanceof Error ? e.message : "failed");
     return false;

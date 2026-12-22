@@ -2,7 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database";
 import { NOTICE_BASES, type NoticeSave, type NoticeStore } from "@/lib/maya-notice";
 
-const SAVES: readonly NoticeSave[] = ["saved", "unavailable"];
+const SAVES: readonly NoticeSave[] = ["saved", "unavailable", "withdrawn"];
 
 export function noticeStore(db: SupabaseClient<Database>): NoticeStore {
   return {
@@ -15,8 +15,10 @@ export function noticeStore(db: SupabaseClient<Database>): NoticeStore {
       if (!basis) throw new Error("maya notice read: unknown basis");
       return { parentId: data.parent_id, version: data.notice_version, acceptedBy: data.accepted_by, acceptedAt: data.accepted_at, basis };
     },
-    async save({ parentId, version, acceptedBy }) {
-      const { data, error } = await db.rpc("accept_maya_notice", { p_parent: parentId, p_version: version, p_by: acceptedBy });
+    async save({ parentId, version, acceptedBy, acceptedAt }) {
+      const { data, error } = await db.rpc("accept_maya_notice", {
+        p_parent: parentId, p_version: version, p_by: acceptedBy, p_basis: "agreed", p_accepted_at: acceptedAt.toISOString(),
+      });
       if (error) throw new Error(`maya notice save: ${error.message}`);
       const saved = SAVES.find((s) => s === data);
       if (!saved) throw new Error("maya notice save: unknown answer");

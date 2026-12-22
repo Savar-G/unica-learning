@@ -103,7 +103,7 @@ it('offers no Confirm restart without the agreement it would be made with',async
  for(let tries=0;tries<2;tries++){
   await click('Review price');
   expect(container.textContent).not.toContain('Confirm restart');
-  expect(container.querySelector('[role="alert"]')?.textContent).toBe('We could not save your agreement, so nothing was charged. Try again in a few minutes. Questions? Email contact@unicalearning.com.');
+  expect(container.querySelector('[role="alert"]')?.textContent).toBe(tries?'We could not save your agreement, so nothing was charged. Try again in a few minutes. Questions? Email contact@unicalearning.com.':'We cannot confirm this change yet. Check again before you make another change or delete the account. contact@unicalearning.com.');
  }
 });
 it('asks for a new agreement from Check restart when the earlier restart never went out',async()=>{

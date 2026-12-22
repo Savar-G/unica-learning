@@ -127,6 +127,7 @@ it("a 409 for a missing delivery receipt gives the receipt message", async () =>
 });
 it.each([
   ["no answer", () => Promise.reject(new TypeError("Failed to fetch"))],
+  ["an unreadable 409", () => Promise.resolve(new Response("{\"ok\":false,", { status: 409 }))],
   ["an unreadable 504", () => Promise.resolve(new Response("<html>timeout</html>", { status: 504 }))],
 ])("a real lost answer (%s) gives the lost message", async (_, answer) => {
   fetcher.mockImplementation(answer);

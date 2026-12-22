@@ -23,11 +23,11 @@ export interface NoticeAcceptance {
   basis: NoticeBasis;
 }
 
-export type NoticeSave = "saved" | "unavailable";
+export type NoticeSave = "saved" | "unavailable" | "withdrawn";
 
 export interface NoticeStore {
   read(parentId: string, version: string): Promise<NoticeAcceptance | null>;
-  save(row: { parentId: string; version: string; acceptedBy: string }): Promise<NoticeSave>;
+  save(row: { parentId: string; version: string; acceptedBy: string; acceptedAt: Date }): Promise<NoticeSave>;
 }
 
 export const callNeedsNotice = (kind: string) => kind !== "admin_test";
@@ -36,9 +36,9 @@ export function mayaNotice(store: NoticeStore, version: string = MAYA_NOTICE_VER
   return {
     acceptance: (parentId: string) => store.read(parentId, version),
     accepted: async (parentId: string) => (await store.read(parentId, version)) !== null,
-    async accept(parentId: string, acceptedBy: string, seen: unknown): Promise<NoticeSave | "old_version"> {
+    async accept(parentId: string, acceptedBy: string, seen: unknown, acceptedAt: Date): Promise<NoticeSave | "old_version"> {
       if (seen !== version) return "old_version";
-      return store.save({ parentId, version, acceptedBy });
+      return store.save({ parentId, version, acceptedBy, acceptedAt });
     },
   };
 }

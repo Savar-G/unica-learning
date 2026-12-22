@@ -83,17 +83,15 @@ revoke all on function public.mark_maya_notice_withdrawal() from public, anon, a
 create trigger mark_maya_notice_withdrawal after delete on public.maya_notice_acceptances
   for each row execute function public.mark_maya_notice_withdrawal();
 
--- Saves what the parent did. p_accepted_at is when the parent pressed the button; without it this call is the press. Each
--- notice keeps only the latest press, so the order in which presses and withdrawals arrive here does not matter. An agreement
+-- Saves what the parent did. p_accepted_at is when the parent's press reached us, not when this call runs, and every caller
+-- must name it. A later time than now counts as now. Each notice keeps only the latest press, so the order in which presses and withdrawals arrive here does not matter. An agreement
 -- to a notice that describes memory starts it for a waiting child.
-create function public.accept_maya_notice(p_parent uuid, p_version text, p_by uuid, p_basis text default 'agreed',
-  p_accepted_at timestamptz default null)
+create function public.accept_maya_notice(p_parent uuid, p_version text, p_by uuid, p_basis text, p_accepted_at timestamptz)
 returns text language plpgsql security definer set search_path = '' as $$
 declare
-  accepted timestamptz := least(coalesce(p_accepted_at, clock_timestamp()), clock_timestamp());
+  accepted timestamptz := least(p_accepted_at, clock_timestamp());
 begin
-  if p_by is null or p_basis is null or p_basis not in ('agreed', 'plan_start')
-    or (p_basis = 'plan_start' and p_accepted_at is null) then
+  if p_by is null or p_accepted_at is null or p_basis is null or p_basis not in ('agreed', 'plan_start') then
     raise exception 'A parent agreement needs the parent, the basis and the time' using errcode = '22023';
   end if;
   perform 1 from public.parents where id = p_parent and deletion_requested_at is null for share;
@@ -157,7 +155,6 @@ declare preview uuid;
 begin
   perform 1 from public.parents where id = p_parent and deletion_requested_at is null for share;
   if not found or not exists (select 1 from public.card_setups where id = p_card and parent_id = p_parent) then return null; end if;
-  delete from public.maya_notice_restarts where card_setup_id = p_card and shown_at < now() - interval '1 day';
   insert into public.maya_notice_restarts (parent_id, card_setup_id, generation, notice_version)
     values (p_parent, p_card, p_generation, p_version) returning id into preview;
   return preview;

@@ -11902,8 +11902,8 @@ export type Database = {
       }
       accept_maya_notice: {
         Args: {
-          p_accepted_at?: string
-          p_basis?: string
+          p_accepted_at: string
+          p_basis: string
           p_by: string
           p_parent: string
           p_version: string

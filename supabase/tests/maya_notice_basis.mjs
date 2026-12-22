@@ -119,9 +119,9 @@ async function choiceTable(db, migration) {
     restart: async (f) => pastStart(f, await addChild(f), "restart"),
   };
   const AFTER = {
-    "agree, memory": (f) => scalar("accept_maya_notice($1,$2,$1)", [f.p, MEMORY]),
-    "agree, no memory": (f) => scalar("accept_maya_notice($1,$2,$1)", [f.p, OLD]),
-    "agree today": (f) => scalar("accept_maya_notice($1,$2,$1)", [f.p, NOW]),
+    "agree, memory": (f) => scalar("accept_maya_notice($1,$2,$1,'agreed',clock_timestamp())", [f.p, MEMORY]),
+    "agree, no memory": (f) => scalar("accept_maya_notice($1,$2,$1,'agreed',clock_timestamp())", [f.p, OLD]),
+    "agree today": (f) => scalar("accept_maya_notice($1,$2,$1,'agreed',clock_timestamp())", [f.p, NOW]),
     withdraw: (f) => scalar("withdraw_maya_notice($1)", [f.p]),
     ask: async (f) => { f.asked = await clock(); },
     start: async (f) => { const kid = await addChild(f); await page(f, kid); await press(kid); await start(kid); },
@@ -182,7 +182,7 @@ async function choiceTable(db, migration) {
     const expected = [f.off ? null : f.today ? "agreed" : "carried_over", !f.off, f.memory];
     const late = f.withdrew ? await scalar("accept_maya_notice($1,$2,$1,'plan_start','2026-01-01')", [f.p, MEMORY]) : "withdrawn";
     if (!f.off && !f.memory) {
-      await scalar("accept_maya_notice($1,$2,$1)", [f.p, NOW]);
+      await scalar("accept_maya_notice($1,$2,$1,'agreed',clock_timestamp())", [f.p, NOW]);
       got.push((await scalar("read_maya_memory($1,$2,$3,'v1')", [f.p, f.c, NOW])).enabled);
       expected.push(true);
     }
@@ -229,7 +229,7 @@ async function siblingTable(db, migration) {
   for (const f of stories) {
     const { kids } = f, presses = [];
     if (f.agreed) {
-      await scalar("accept_maya_notice($1,$2,$1)", [f.p, MEMORY]);
+      await scalar("accept_maya_notice($1,$2,$1,'agreed',clock_timestamp())", [f.p, MEMORY]);
       presses.push(await scalar("(select accepted_at::text from maya_notice_acceptances where parent_id=$1)", [f.p]));
     }
     for (const key of ["a", "b"]) {
@@ -331,18 +331,19 @@ async function check(db, peer, migration, order) {
   for (const [by, basis] of [[parent.p, "carried_over"], [null, "carried_over"], [null, "agreed"], [null, "plan_start"], [parent.p, "guess"]]) {
     await assert.rejects(db.query("insert into maya_notice_acceptances(parent_id,notice_version,accepted_by,basis) values($1,'x',$2,$3)", [parent.p, by, basis]), { code: "23514" });
   }
-  const accept = (p, version, basis, at = null, on = db) => scalar("accept_maya_notice($1,$2,$1,$3,$4)", [p, version, basis, at], on);
+  assert.equal(await scalar("(select pronargdefaults::int from pg_proc where proname='accept_maya_notice')"), 0, "nobody can leave out the time of the press");
+  const accept = (p, version, basis, at, on = db) => scalar("accept_maya_notice($1,$2,$1,$3,$4)", [p, version, basis, at], on);
   const ago = (minutes) => new Date(Date.now() - minutes * 60_000);
-  await assert.rejects(accept(parent.p, NOW, "carried_over"), { code: "22023" });
-  await assert.rejects(accept(parent.p, NOW, "plan_start"), { code: "22023" });
-  assert.equal(await accept(randomUUID(), NOW, "agreed"), "unavailable");
+  await assert.rejects(accept(parent.p, NOW, "carried_over", new Date()), { code: "22023" });
+  for (const basis of ["plan_start", "agreed"]) await assert.rejects(accept(parent.p, NOW, basis, null), { code: "22023" });
+  assert.equal(await accept(randomUUID(), NOW, "agreed", new Date()), "unavailable");
   const saved = ago(3);
   assert.equal(await accept(parent.p, NOW, "plan_start", saved), "saved");
   assert.equal(+(await row(parent)).accepted_at, +saved);
   const later = ago(1);
   for (const at of [later, ago(2), saved]) assert.equal(await accept(parent.p, NOW, "plan_start", at), "saved");
   assert.equal(+(await row(parent)).accepted_at, +later, "the latest press counts, whatever order the presses arrive in");
-  assert.equal(await accept(parent.p, NOW, "agreed"), "saved");
+  assert.equal(await accept(parent.p, NOW, "agreed", await scalar("clock_timestamp()::text")), "saved");
   assert((await row(parent)).accepted_at > later);
   assert.equal((await row(parent)).basis, "agreed");
   assert.equal(await row(parent, MEMORY), undefined, "only the version shown is saved");
@@ -354,7 +355,7 @@ async function check(db, peer, migration, order) {
   await delay(5);
   assert.equal(await accept(parent.p, NOW, "plan_start", new Date()), "saved", "a plan started after the withdrawal is a new agreement");
   await db.query("delete from maya_notice_acceptances where parent_id=$1", [parent.p]);
-  assert.equal(await accept(parent.p, NOW, "agreed"), "saved", "I agree always works again");
+  assert.equal(await accept(parent.p, NOW, "agreed", await scalar("clock_timestamp()::text")), "saved", "I agree always works again");
 
   const on = {
     never: await family("free_month"), old: before, off: await family(), cleared: await family("paused"), kept: await family("ending"),
@@ -513,7 +514,7 @@ async function scenarios(db, peer) {
   const finish = (f, state = "started", generation = 1) => scalar("finish_plan_start($1,$2,$3,$4,$5,false)",
     [f.card, generation, state, state === "refused" ? null : "sub_" + randomUUID(), state === "started" ? new Date() : null]);
   const rows = async (f) => (await db.query("select * from maya_notice_acceptances where parent_id=$1 order by notice_version", [f.p])).rows;
-  const agree = (f, version = NOW) => scalar("accept_maya_notice($1,$2,$1)", [f.p, version]);
+  const agree = (f, version = NOW) => scalar("accept_maya_notice($1,$2,$1,'agreed',clock_timestamp())", [f.p, version]);
   const withdraw = (f) => scalar("withdraw_maya_notice($1)", [f.p]);
   const read = (f, version = NOW, on = db) => scalar("read_maya_memory($1,$2,$3,'v1')", [f.p, f.c, version], on);
   const choose = (f, revision, action, version = NOW) => scalar("save_maya_memory($1,$2,$3,'v1',$4,$5,'auto')", [f.p, f.c, version, revision, action]);
@@ -759,11 +760,43 @@ async function scenarios(db, peer) {
         await peer.query("commit");
         return [await waiting, (await rows(f)).length];
       };
-      assert.deepEqual(await held((f) => withdraw(f), `accept_maya_notice($1,'${NOW}',$1)`), [true, 1], "the parent agreed after asking to turn Maya off");
-      assert.deepEqual(await held((f) => scalar("accept_maya_notice($1,$2,$1)", [f.p, NOW]), "withdraw_maya_notice($1)"), ["withdrawn", 0], "the parent asked after agreeing");
+      assert.deepEqual(await held((f) => withdraw(f), `accept_maya_notice($1,'${NOW}',$1,'agreed',clock_timestamp())`), [true, 1], "the parent agreed after asking to turn Maya off");
+      assert.deepEqual(await held((f) => scalar("accept_maya_notice($1,$2,$1,'agreed',clock_timestamp())", [f.p, NOW]), "withdraw_maya_notice($1)"), ["withdrawn", 0], "the parent asked after agreeing");
       const f = await family(), at = await scalar("clock_timestamp()::text");
       await scalar("withdraw_maya_notice($1,$2)", [f.p, at]);
       assert.equal(await scalar("accept_maya_notice($1,$2,$1,'plan_start',$3)", [f.p, NOW, at]), "withdrawn", "off wins at the same moment");
+    },
+    "an agreement that arrives late counts from the press, before or after a withdrawal and through carry-over": async () => {
+      const agreeAt = (f, at) => scalar("accept_maya_notice($1,$2,$1,'agreed',$3)", [f.p, NOW, at]);
+      const off = (f, at) => scalar("withdraw_maya_notice($1,$2)", [f.p, at]);
+      const carried = (f, at) => scalar("carry_over_maya_notice($1::jsonb,$2,true,0)", [JSON.stringify([{ parent: f.p, asked_at: at }]), NOW]);
+      const orders = {
+        "withdrawal first": async (f, press, ask) => { await off(f, ask); await agreeAt(f, press); },
+        "agreement first": async (f, press, ask) => { await agreeAt(f, press); await off(f, ask); },
+        "withdrawal in the carry-over": async (f, press, ask) => { await agreeAt(f, press); await carried(f, ask); },
+      };
+      for (const [name, run] of Object.entries(orders)) for (const on of [false, true]) {
+        const f = await family("paying");
+        const [first, second] = (await db.query("select (clock_timestamp() - interval '2 minutes')::text a, (clock_timestamp() - interval '1 minute')::text b")).rows.map((r) => [r.a, r.b])[0];
+        await (on ? run(f, second, first) : run(f, first, second));
+        const kept = await rows(f);
+        assert.equal(kept.length, on ? 1 : 0, `${name}, pressed ${on ? "after" : "before"} the request to turn Maya off`);
+        if (on) assert.equal(+kept[0].accepted_at, Date.parse(second.replace(" ", "T").replace(/([+-]\d\d)$/, "$1:00")), name);
+        const memory = await read(f);
+        assert.equal(memory.notice ?? memory.enabled, on, name);
+        await db.query("delete from parents where id=$1", [f.p]);
+      }
+      const early = await family();
+      assert.equal(await agreeAt(early, new Date(Date.now() + 3_600_000)), "saved");
+      assert((await rows(early))[0].accepted_at <= await scalar("clock_timestamp()"), "never in the future");
+      await withdraw(early);
+      assert.deepEqual(await rows(early), [], "a press from the future cannot outlive a withdrawal");
+    },
+    "a restart screen stays good until its start is used up, however old it is": async () => {
+      const f = await started(), old = await preview(f);
+      await db.query("update maya_notice_restarts set shown_at = shown_at - interval '25 hours' where id=$1", [old]);
+      await preview(f);
+      assert.equal((await claim(f, { purpose: "restart", generation: 2, seen: old })).claim, "held");
     },
     "a restart needs the screen of its own family, card, generation and notice": async () => {
       const f = await started(), other = await started();
@@ -961,7 +994,7 @@ async function scenarios(db, peer) {
         const f = await family("paying");
         await carry(true, 1);
         await peer.query("begin");
-        await (first === "read" ? read(f, NOW, peer) : scalar("accept_maya_notice($1,$2,$1)", [f.p, MEMORY], peer));
+        await (first === "read" ? read(f, NOW, peer) : scalar("accept_maya_notice($1,$2,$1,'agreed',clock_timestamp())", [f.p, MEMORY], peer));
         const second = first === "read" ? agree(f, MEMORY) : read(f);
         await blockedOrDone(second);
         await peer.query("commit");

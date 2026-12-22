@@ -17,9 +17,10 @@ function supabaseStore(): NoticeStore {
     if (init?.method === "POST") {
       if (!url.pathname.endsWith("/rpc/accept_maya_notice")) return Response.json({ message: "unexpected write" }, { status: 400 });
       const p = JSON.parse(String(init.body)) as Record<string, string>;
-      if (!rows.some((r) => r.parent_id === p.p_parent && r.notice_version === p.p_version)) {
-        rows.push({ parent_id: p.p_parent, notice_version: p.p_version, accepted_by: p.p_by, accepted_at: p.p_accepted_at ?? "2026-11-05T12:00:00+00:00", basis: p.p_basis ?? "agreed" });
-      }
+      const saved = rows.find((r) => r.parent_id === p.p_parent && r.notice_version === p.p_version);
+      const next = { parent_id: p.p_parent, notice_version: p.p_version, accepted_by: p.p_by, accepted_at: p.p_accepted_at, basis: p.p_basis };
+      if (!saved) rows.push(next);
+      else if (Date.parse(saved.accepted_at) < Date.parse(next.accepted_at)) Object.assign(saved, next);
       return Response.json("saved");
     }
     const parent = url.searchParams.get("parent_id")?.replace("eq.", "");
@@ -34,38 +35,35 @@ describe.each([["memory", () => memoryNoticeStore()], ["supabase", supabaseStore
     const store = makeStore();
     const notice = mayaNotice(store);
     expect(await notice.accepted(PARENT)).toBe(false);
-    expect(await notice.accept(PARENT, PARENT, MAYA_NOTICE_VERSION)).toBe("saved");
+    expect(await notice.accept(PARENT, PARENT, MAYA_NOTICE_VERSION, new Date())).toBe("saved");
     expect(await notice.accepted(PARENT)).toBe(true);
     expect(await notice.acceptance(PARENT)).toMatchObject({ parentId: PARENT, acceptedBy: PARENT, version: MAYA_NOTICE_VERSION, acceptedAt: expect.any(String), basis: "agreed" });
   });
 
   it("keeps one family's agreement from covering another", async () => {
     const notice = mayaNotice(makeStore());
-    await notice.accept(PARENT, PARENT, MAYA_NOTICE_VERSION);
+    await notice.accept(PARENT, PARENT, MAYA_NOTICE_VERSION, new Date());
     expect(await notice.accepted(OTHER)).toBe(false);
   });
 
   it("asks again when the notice changes: an older agreement does not cover a new version", async () => {
     const store = makeStore();
-    await mayaNotice(store, "v1").accept(PARENT, PARENT, "v1");
+    await mayaNotice(store, "v1").accept(PARENT, PARENT, "v1", new Date());
     expect(await mayaNotice(store, "v1").accepted(PARENT)).toBe(true);
     expect(await mayaNotice(store, "v2").accepted(PARENT)).toBe(false);
   });
 
   it("saves nothing from a screen that shows an older version or none", async () => {
     const notice = mayaNotice(makeStore(), "v2");
-    expect(await notice.accept(PARENT, PARENT, "v1")).toBe("old_version");
-    expect(await notice.accept(PARENT, PARENT, null)).toBe("old_version");
+    expect(await notice.accept(PARENT, PARENT, "v1", new Date())).toBe("old_version");
+    expect(await notice.accept(PARENT, PARENT, null, new Date())).toBe("old_version");
     expect(await notice.accepted(PARENT)).toBe(false);
   });
 
-  it("keeps the first agreement when a parent agrees twice", async () => {
-    const store = makeStore();
-    const notice = mayaNotice(store);
-    await notice.accept(PARENT, PARENT, MAYA_NOTICE_VERSION);
-    const first = await notice.acceptance(PARENT);
-    expect(await notice.accept(PARENT, PARENT, MAYA_NOTICE_VERSION)).toBe("saved");
-    expect(await notice.acceptance(PARENT)).toEqual(first);
+  it("keeps the time of the latest press, whatever order the presses arrive in", async () => {
+    const store = makeStore(), notice = mayaNotice(store), last = new Date(Date.now() - 1000);
+    for (const at of [new Date(+last - 5000), last, new Date(+last - 3000)]) expect(await notice.accept(PARENT, PARENT, MAYA_NOTICE_VERSION, at)).toBe("saved");
+    expect(Date.parse((await notice.acceptance(PARENT))!.acceptedAt)).toBe(+last);
   });
 });
 
@@ -77,7 +75,7 @@ describe("a family kept on Maya because of its plan", () => {
     expect(await notice.accepted(PARENT)).toBe(true);
     expect(await noticeDue(PARENT, notice, async () => true)).toBe(false);
     expect(await notice.acceptance(PARENT)).toMatchObject({ basis: "carried_over", acceptedBy: null });
-    await notice.accept(PARENT, PARENT, MAYA_NOTICE_VERSION);
+    await notice.accept(PARENT, PARENT, MAYA_NOTICE_VERSION, new Date());
     expect(await notice.acceptance(PARENT)).toMatchObject({ basis: "agreed", acceptedBy: PARENT });
   });
 
@@ -109,7 +107,7 @@ describe("when a family sees the notice", () => {
 
   it("does not ask the plan check for a family that agreed", async () => {
     const notice = mayaNotice(memoryNoticeStore());
-    await notice.accept(PARENT, PARENT, MAYA_NOTICE_VERSION);
+    await notice.accept(PARENT, PARENT, MAYA_NOTICE_VERSION, new Date());
     const check = open(true);
     expect(await noticeDue(PARENT, notice, check)).toBe(false);
     expect(check).not.toHaveBeenCalled();
@@ -166,7 +164,7 @@ describe("the notice store", () => {
         return Response.json({ code, message }, { status });
       } } }));
       await expect(store.read(PARENT, MAYA_NOTICE_VERSION)).rejects.toThrow(message);
-      await expect(store.save({ parentId: PARENT, version: MAYA_NOTICE_VERSION, acceptedBy: PARENT })).rejects.toThrow(message);
+      await expect(store.save({ parentId: PARENT, version: MAYA_NOTICE_VERSION, acceptedBy: PARENT, acceptedAt: new Date() })).rejects.toThrow(message);
       expect(seen).toEqual(["GET maya_notice_acceptances", "POST accept_maya_notice"]);
     });
 });

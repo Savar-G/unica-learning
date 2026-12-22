@@ -101,7 +101,7 @@ export function PlanControl({ cardId, name, mode, pending = false }: { cardId: s
       }
       if (body.state === "applied" || body.state === "started") { setDone(mode); setPreview(null); setRestart(null); router.refresh(); return false; }
       if (mode === "pause") setPreview(body);
-      else if (typeof body.notice?.id !== "string" || typeof body.notice.version !== "string") { setError(controlErrors.not_saved); return false; }
+      else if (typeof body.notice?.id !== "string" || typeof body.notice.version !== "string") { setError(controlErrors.unconfirmed); return false; }
       else setRestart({ price: body.price, token: body.token, notice: body.notice });
       return true;
     } catch { setError(controlErrors.pending); return false; }
