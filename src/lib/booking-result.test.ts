@@ -106,3 +106,8 @@ describe("a second card the report no longer offers a plan for, while the first 
     expect(c.next).toEqual({ href: "/account", label: "Back to your account" });
   });
 });
+
+it("gives no delivery estimate in the delay notice", () => {
+  expect(WORKBOOK_DELAY_NOTICE).not.toMatch(/\b(day|days|week|weeks|month|months)\b|\d/i);
+  expect(WORKBOOK_DELAY_NOTICE).toBe("We're improving our workbooks right now, so your child's first workbook will take longer to arrive. We'll email you when it's on its way. You won't pay anything until it arrives. In the meantime, you can see your child's results and report.");
+});

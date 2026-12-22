@@ -364,3 +364,9 @@ it("has real empty, expired, missing-photo, loading, error and closed history st
   expect(history("history_unavailable").textContent).toContain("Page history is not available here");
   expect(calls.fetch).not.toHaveBeenCalled(); expect(calls.client).not.toHaveBeenCalled(); expect(calls.track).not.toHaveBeenCalled();
 });
+
+it("shows the terms of a family without a free month on the sample report", () => {
+  for (const scenario of PARENT_PREVIEW_VIEWS.find((view) => view.id === "report")!.scenarios) {
+    expect(dom(rendered("report", scenario.id)).body.textContent, scenario.id).not.toMatch(/free month/i);
+  }
+});

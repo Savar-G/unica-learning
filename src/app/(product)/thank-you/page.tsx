@@ -5,7 +5,7 @@ import { BookingResult } from "@/components/booking-result";
 import type { CardResult } from "@/lib/booking-result";
 import { SupportPage } from "@/components/support-page";
 import type { FamilyPlanOffer } from "@/lib/family-plan-words";
-import { loadFamilyPlanOffer } from "@/lib/family-plan-offer-server";
+import { showFamilyPlanOffer } from "@/lib/family-plan-offer-server";
 import { recordCardSaved } from "@/lib/next-step-server";
 import { checkoutEvidence } from "@/lib/saved-card-server";
 import { BRAND } from "@/lib/site";
@@ -41,7 +41,7 @@ export default async function ThankYou({ searchParams }: PageProps<"/thank-you">
           : "pending";
         if (card === "saved") confirmationRef = evidence.ref;
         const { parent_id: parent, child_id: child } = evidence.metadata;
-        if (card === "saved" && path === "report" && parent && child) offer = await loadFamilyPlanOffer(parent, child);
+        if (card === "saved" && path === "report" && parent && child) offer = await showFamilyPlanOffer(parent, child);
       }
     } catch {
     }

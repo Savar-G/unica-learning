@@ -343,7 +343,7 @@ export function cardStep(name: string, offer: FamilyPlanOffer | null): NextStep 
     title: w.reportHeading(name),
     text: familyTerms,
     familyTerms,
-    plans: offer ? [{ plan: "one", subject: "Math", price: offer.monthly, label: w.monthly(offer.monthly) }] : [],
+    plans: offer ? [{ plan: "one", subject: "Math", price: offer.monthly, label: `Up to ${w.monthly(offer.monthly)}` }] : [],
     email: { label: `Choose a plan for ${name}`, step: "plan" },
   };
 }

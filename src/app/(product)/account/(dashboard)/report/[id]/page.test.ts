@@ -73,7 +73,7 @@ const { planOffer, firstPages, checkoutRpc } = vi.hoisted(() => ({
   firstPages: vi.fn<() => Promise<import("@/components/report-first-pages").FirstPagesView["pages"] | null>>(async () => null),
   checkoutRpc: vi.fn(async () => ({ data: state.checkout, error: null })),
 }));
-vi.mock("@/lib/family-plan-offer-server", () => ({ loadFamilyPlanOffer: planOffer }));
+vi.mock("@/lib/family-plan-offer-server", () => ({ showFamilyPlanOffer: planOffer }));
 vi.mock("@/lib/first-pages-server", () => ({ firstPagesForReport: firstPages }));
 vi.mock("@/lib/parent-dashboard-server", () => ({ parentDashboard: async () => state.dashboard }));
 vi.mock("@/lib/report-loading", () => ({ loadReportView: async () => state.report }));
@@ -431,7 +431,7 @@ describe("a family the switch opens to", () => {
       expect(side).toContain("Nothing is charged today.");
       expect(side).toContain("What happens next");
       expect(side).toContain("Tell us how Leah learns");
-      expect(side).toContain("Your first payment is CAD 79.99, charged when we confirm your child&#x27;s first workbook has arrived.");
+      expect(side).toContain("Your first payment is at most CAD 79.99, charged when we confirm your child&#x27;s first workbook has arrived.");
       expect(side).not.toMatch(/\b(?:free month|trial|she|her)\b/i);
     });
 
@@ -580,7 +580,7 @@ it.each([false, true])("renders current late sibling terms with saved card=%s", 
   state.saved = saved;
   const out = await open();
   expect(out).toContain("CAD 59.99 a month until you cancel.");
-  expect(out).toContain("Your first payment is CAD 59.99, charged when we confirm your child&#x27;s first workbook has arrived.");
+  expect(out).toContain("Your first payment is at most CAD 59.99, charged when we confirm your child&#x27;s first workbook has arrived.");
   expect(out).not.toContain("79.99");
   expect(out).not.toContain("Your first month is free");
 });

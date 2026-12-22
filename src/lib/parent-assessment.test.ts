@@ -125,7 +125,7 @@ describe("the plan start words", () => {
     expect(terms.startsWith("Nothing is charged today.")).toBe(true);
     expect(words.note).toContain("Nothing is charged today.");
     expect(words.bar).toContain("Nothing is charged today.");
-    const firstPayment = "Your first payment is CAD 79.99, charged when we confirm your child's first workbook has arrived.";
+    const firstPayment = "Your first payment is at most CAD 79.99, charged when we confirm your child's first workbook has arrived.";
     expect(terms).toContain(firstPayment);
     expect(words.bar).toContain(firstPayment);
     expect(whatHappensNext("Leah").some((s) => s.detail.includes(firstPayment))).toBe(true);

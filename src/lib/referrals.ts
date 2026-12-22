@@ -207,6 +207,7 @@ export async function reconcileReferralInvoice(id: string, services: Referrals):
 export interface StartReferral {
   reserve(input: { card: string; customer: string; key: string; cents: number }): Promise<ReferralReservation | null>;
   refused(reservation: ReferralReservation): Promise<void>;
+  signupDiscount?(input: { customer: string; purpose: "initial" | "restart" }): Promise<{ coupon: string } | "missing" | null>;
 }
 export function referralStarts(services: Referrals): StartReferral {
   return {

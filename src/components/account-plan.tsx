@@ -73,6 +73,7 @@ const controlErrors: Record<string, string> = {
   needs_team: "We cannot confirm this change yet. Please email us before you make another change.",
   no_card: "Please update your card. Then return here to restart the plan.",
   payment_refused: "Your payment did not go through. Please update your card. Then return here to restart the plan.",
+  signup_discount: "Your St. Matthew's discount is not on this plan yet. Nothing was charged. Please email us and we will add it.",
   not_ended: "This plan has not ended. Reload the page to see its current state.",
 };
 

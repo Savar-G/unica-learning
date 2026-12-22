@@ -3247,6 +3247,7 @@ export type Database = {
         Row: {
           granted_at: string
           granted_by: string | null
+          id: string
           parent_id: string
           promised_at: string | null
           revoked_at: string | null
@@ -3257,6 +3258,7 @@ export type Database = {
         Insert: {
           granted_at?: string
           granted_by?: string | null
+          id?: string
           parent_id: string
           promised_at?: string | null
           revoked_at?: string | null
@@ -3266,6 +3268,7 @@ export type Database = {
         Update: {
           granted_at?: string
           granted_by?: string | null
+          id?: string
           parent_id?: string
           promised_at?: string | null
           revoked_at?: string | null
@@ -3276,7 +3279,7 @@ export type Database = {
           {
             foreignKeyName: "family_free_months_parent_id_fkey"
             columns: ["parent_id"]
-            isOneToOne: true
+            isOneToOne: false
             referencedRelation: "parents"
             referencedColumns: ["id"]
           },
@@ -13656,6 +13659,7 @@ export type Database = {
       }
       family_retention_cards: { Args: { p: string }; Returns: Json }
       family_retention_due: { Args: { p: string }; Returns: boolean }
+      family_signup_promo: { Args: { p_parent: string }; Returns: string }
       finalize_ai_cost_history: {
         Args: { p_export_id: string }
         Returns: boolean
@@ -15353,6 +15357,10 @@ export type Database = {
       team_end_plan_start: {
         Args: { p_admin: string; p_card: string; p_generation: number }
         Returns: boolean
+      }
+      tell_family_plan_offer: {
+        Args: { p_agreed_cents: number; p_child: string; p_parent: string }
+        Returns: Json
       }
       unhold_scan_photos: {
         Args: { p_ids: string[]; p_parent: string }

@@ -1,3 +1,4 @@
+import { readdirSync, readFileSync } from "node:fs";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { expect, it, vi } from "vitest";
 import type { Database } from "@/lib/database";
@@ -36,7 +37,7 @@ it("saves the exact terms of the payment page", async () => {
 });
 
 it.each([["new", true], ["none", false], ["ended", false]] as const)("reads whether a family keeps a free month: %s", async (window, keeps) => {
-  const db = answers(path => path.endsWith("/children") ? [{ id: "child" }] : { monthly_cents: 7999, window, ends_at: null });
+  const db = answers(path => path.endsWith("/children") ? [{ id: "child" }] : path.endsWith("/tell_family_plan_offer") ? { monthly_cents: 7999, window, ends_at: null } : null);
   expect(await familyKeepsFreeMonth(db, "parent")).toBe(keeps);
 });
 
@@ -50,4 +51,10 @@ it("keeps a failed database read unavailable", async () => {
   expect(await loadFamilyPlanOffer("parent", "child")).toBeNull();
   f.db = null;
   expect(await loadFamilyPlanOffer("parent", "child")).toBeNull();
+});
+
+it("keeps the read that records nothing out of everything a parent sees", () => {
+  const files = readdirSync("src", { recursive: true, encoding: "utf8" }).filter(file => /\.tsx?$/.test(file) && !/\.(test|fixture)\.tsx?$/.test(file));
+  const readers = files.filter(file => /\b(loadFamilyPlanOffer|readFamilyPlanOffer)\b/.test(readFileSync(`src/${file}`, "utf8")));
+  expect(readers.sort()).toEqual(["app/api/admin/cards/[id]/start/route.ts", "lib/admin-store.ts", "lib/family-plan-offer-server.ts", "lib/signup-discount-server.ts"]);
 });

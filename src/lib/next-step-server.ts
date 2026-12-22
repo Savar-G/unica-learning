@@ -23,7 +23,7 @@ import { beginCardOperation, endCardOperation } from "@/lib/family-deletion-stor
 import { sendQueuedWorkbookWelcome } from "@/lib/workbook-email-server";
 import { registerReportCheckout, ReportCheckoutRefused, reportCheckoutStatus } from "@/lib/report-checkout-store";
 import { recordReportCheckoutFailure, reportEventKey } from "@/lib/report-events-server";
-import { readFamilyPlanOffer, recordCheckoutTerms } from "@/lib/family-plan-offer-server";
+import { tellFamilyPlanOffer, recordCheckoutTerms } from "@/lib/family-plan-offer-server";
 import { v2Offer } from "@/lib/card-offer-server";
 import { newestLower } from "@/lib/lower-placement";
 
@@ -194,7 +194,7 @@ async function startCardHeld(parentId: string, reportId: string, plan: PlanId, s
     return fail("store_failed", 502);
   }
   const { row } = chosen;
-  const offer = await readFamilyPlanOffer(admin, parentId, report.child_id).catch(() => null);
+  const offer = await tellFamilyPlanOffer(admin, parentId, report.child_id).catch(() => null);
   if (!offer) {
     planFailed();
     console.error("[next-step] plan offer unread", row.id);

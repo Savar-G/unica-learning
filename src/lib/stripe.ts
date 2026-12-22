@@ -162,7 +162,7 @@ export function stripeCustomerUrl(customer: string): string | null {
 
 export type StartPlanOutcome =
   | { ok: true; subscription: string; firstChargeAt: string; generation: number; monthlyPrice?: number }
-  | { ok: false; error: "no_card" | "already" | "not_delivered" | "unconfirmed" | "needs_team" | "restart_required" | "not_ended" | "wrong_mode" | "payment_refused" };
+  | { ok: false; error: "no_card" | "already" | "not_delivered" | "unconfirmed" | "needs_team" | "restart_required" | "not_ended" | "wrong_mode" | "payment_refused" | "offer_changed" | "signup_discount" };
 
 const missing = (e: unknown) => e instanceof Stripe.errors.StripeError && e.statusCode === 404;
 
@@ -207,7 +207,7 @@ async function planCard(s: Stripe, customer: string, excluded: ReadonlySet<strin
   return undefined;
 }
 
-export async function startPlan(s: Stripe, p: { cardSetup: string; customer: string; price: number; deliveryConfirmed: boolean; purpose?: "initial" | "restart"; restartRevision?: string; excludedMethods?: readonly string[]; recoverOnly?: boolean; checkLegacyReportSave?: boolean; acceptance?: { id: string; paymentMethod: string } }, now = new Date(), rows: CardRows | null = liveCardRows(), referrals?: StartReferral): Promise<StartPlanOutcome> {
+export async function startPlan(s: Stripe, p: { cardSetup: string; customer: string; price: number; deliveryConfirmed: boolean; purpose?: "initial" | "restart"; restartRevision?: string; excludedMethods?: readonly string[]; recoverOnly?: boolean; checkLegacyReportSave?: boolean; acceptance?: { id: string; paymentMethod: string }; expect?: { monthlyCents: number; free: boolean } }, now = new Date(), rows: CardRows | null = liveCardRows(), referrals?: StartReferral): Promise<StartPlanOutcome> {
   const purpose = p.purpose ?? "initial";
   if (purpose === "initial" && p.deliveryConfirmed !== true) return { ok: false, error: "not_delivered" };
   if (!rows) throw new Error("No card rows");
@@ -250,6 +250,9 @@ export async function startPlan(s: Stripe, p: { cardSetup: string; customer: str
   if (step.card && excluded.has(step.card)) return { ok: false, error: "unconfirmed" };
   const card = step.card ?? acceptance?.paymentMethod ?? row?.paymentMethod ?? await planCard(s, p.customer, excluded);
   if (!card) return { ok: false, error: "no_card" };
+  const signup = await referrals?.signupDiscount?.({ customer: p.customer, purpose }) ?? null;
+  if (signup === "missing") return { ok: false, error: "signup_discount" };
+  const fresh = row?.planStart?.state !== "open";
   const terms = planTerms(p.price);
   await planProduct(s);
   let held;
@@ -270,10 +273,16 @@ export async function startPlan(s: Stripe, p: { cardSetup: string; customer: str
   const monthlyCents = held.monthlyCents;
   const trialEnd = held.trialEnd ? Math.floor(Date.parse(held.trialEnd) / 1000) : null;
   if (trialEnd !== null && (!Number.isFinite(trialEnd) || trialEnd * 1000 <= Date.now())) return { ok: false, error: "unconfirmed" };
+  const changed = p.expect && (monthlyCents > p.expect.monthlyCents || (p.expect.free && trialEnd === null));
+  if (changed || (signup && trialEnd !== null)) {
+    if (!fresh) return { ok: false, error: "unconfirmed" };
+    await closeRecord(rows, p.cardSetup, held.generation, { state: "refused" });
+    return { ok: false, error: changed ? "offer_changed" : "signup_discount" };
+  }
   const applicable = acceptance?.paymentMethod ?? row?.paymentMethod;
   if (applicable && held.card !== applicable) return { ok: false, error: "unconfirmed" };
   const item = await monthlyPrice(s, monthlyCents);
-  const referral = trialEnd === null && referrals ? await referrals.reserve({ card: p.cardSetup, customer: p.customer, key: held.key, cents: monthlyCents }) : null;
+  const referral = trialEnd === null && !signup && referrals ? await referrals.reserve({ card: p.cardSetup, customer: p.customer, key: held.key, cents: monthlyCents }) : null;
   if (referral && (referral.customer !== p.customer || referral.cents !== monthlyCents || referral.startKey !== held.key || referral.product !== PLAN_PRODUCT.id)) throw new Error("Referral start parameters mismatch");
   if (referral && !referral.allowed) return { ok: false, error: "unconfirmed" };
   let created: Stripe.Subscription;
@@ -281,7 +290,7 @@ export async function startPlan(s: Stripe, p: { cardSetup: string; customer: str
     created = await s.subscriptions.create({
       customer: p.customer,
       items: [item],
-      ...(referral ? { discounts: [{ coupon: referral.coupon }] } : {}),
+      ...(signup ? { discounts: [{ coupon: signup.coupon }] } : referral ? { discounts: [{ coupon: referral.coupon }] } : {}),
       ...(trialEnd !== null ? { trial_end: trialEnd } : { payment_behavior: "error_if_incomplete" as const, billing_mode: { type: "flexible" as const } }),
       default_payment_method: held.card,
       metadata: { card_setup: p.cardSetup, start_key: held.key, ...(acceptance ? { report_checkout_acceptance: acceptance.id } : {}), price: cad(monthlyCents / 100), ...(trialEnd !== null ? { trial_start_reason: "workbook_delivered", delivery_confirmed: "true" } : { start_reason: purpose === "restart" ? "paid_restart" : "family_window_ended" }) },

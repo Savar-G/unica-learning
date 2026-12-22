@@ -7,7 +7,7 @@ import { when } from "@/lib/admin-view";
 
 const REFUSED: Record<string, string> = {
   plan_started: "This family's plan has started, so the free month can't change.",
-  promised: "This family saved a card after we told them their first month is free, so it can't be taken back.",
+  promised: "We already told this family that their first month is free, so it can't be taken back.",
 };
 const FAILED = "The change did not save. Try again.";
 

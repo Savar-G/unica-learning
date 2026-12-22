@@ -36,3 +36,26 @@ it("uses the referral on the first payment of a family with no free month",async
 it("sends no immediate charge when durable referral admission fails",async()=>{
  const f=fixture(true);f.referrals.reserve=async()=>{throw Error("Database admission failed");};await expect(startPlan(f.s,{cardSetup:"card",customer:"cus",price:79.99,deliveryConfirmed:false,purpose:"restart"},undefined,f.billing.store,f.referrals)).rejects.toThrow("admission failed");expect(f.requests).toHaveLength(0);
 });
+
+const start={cardSetup:"card",customer:"cus",price:79.99,deliveryConfirmed:true};
+const withSignup=(f:ReturnType<typeof fixture>,answer:{coupon:string}|"missing"|null)=>({...f.referrals,signupDiscount:async({customer}:{customer:string})=>{expect(customer).toBe("cus");f.order.push("signup");return answer;}});
+it.each(["initial","restart"] as const)("charges nothing on a %s when the family's saved sign-up discount cannot be added",async purpose=>{
+ const f=fixture(purpose==="restart");
+ expect(await startPlan(f.s,{...start,purpose},undefined,f.billing.store,withSignup(f,"missing"))).toEqual({ok:false,error:"signup_discount"});
+ expect(f.requests).toHaveLength(0);expect(f.order).toEqual(["signup"]);
+ expect(f.billing.planStarts.get("card")??[]).toHaveLength(0);
+});
+it("puts the saved sign-up discount on the first charge, and keeps the referral for another month",async()=>{
+ const f=fixture();expect(await startPlan(f.s,start,undefined,f.billing.store,withSignup(f,{coupon:"school"}))).toMatchObject({ok:true});
+ expect(f.order).toEqual(["signup","charge"]);expect(f.requests[0].get("discounts[0][coupon]")).toBe("school");expect(f.requests[0].has("discounts[1][coupon]")).toBe(false);
+});
+it("sends nothing when free days appear after the discount was chosen, and the next press can start",async()=>{
+ const f=fixture(false,true);expect(await startPlan(f.s,start,undefined,f.billing.store,withSignup(f,{coupon:"school"}))).toEqual({ok:false,error:"signup_discount"});
+ expect(f.requests).toHaveLength(0);expect(f.billing.planStarts.get("card")?.at(-1)?.state).toBe("refused");
+ expect(await startPlan(f.s,start,undefined,f.billing.store,withSignup(f,null))).toMatchObject({ok:true});
+});
+it.each([{monthlyCents:7999,free:true},{monthlyCents:5999,free:false}])("sends nothing when the admitted terms are not the ones the admin read: %j",async expected=>{
+ const f=fixture();expect(await startPlan(f.s,{...start,expect:expected},undefined,f.billing.store,f.referrals)).toEqual({ok:false,error:"offer_changed"});
+ expect(f.requests).toHaveLength(0);expect(f.billing.planStarts.get("card")?.at(-1)?.state).toBe("refused");
+ expect(await startPlan(f.s,{...start,expect:{monthlyCents:7999,free:false}},undefined,f.billing.store,f.referrals)).toMatchObject({ok:true});
+});

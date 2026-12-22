@@ -1,6 +1,6 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { Database } from "@/lib/database";
+import type { Database, Json } from "@/lib/database";
 import { formatInZone } from "@/lib/family-time";
 import { loadFamilyZone } from "@/lib/family-time-server";
 import type { FamilyPlanOffer } from "@/lib/family-plan-words";
@@ -9,8 +9,9 @@ import { adminClient } from "@/lib/supabase-auth";
 
 const AGREED_CENTS = Math.round(PLANS.one.price * 100);
 
-export async function readFamilyPlanOffer(db: SupabaseClient<Database>, parent: string, child: string): Promise<FamilyPlanOffer | null> {
-  const { data, error } = await db.rpc("family_plan_offer_v2", { p_parent: parent, p_child: child, p_agreed_cents: AGREED_CENTS });
+type OfferAnswer = { data: Json | null; error: { message: string } | null };
+
+async function offerOf(db: SupabaseClient<Database>, parent: string, { data, error }: OfferAnswer): Promise<FamilyPlanOffer | null> {
   if (error) throw new Error(`Family plan offer: ${error.message}`);
   if (!data || typeof data !== "object" || Array.isArray(data)) return null;
   const { monthly_cents: cents, window, ends_at: endsAt } = data;
@@ -22,11 +23,27 @@ export async function readFamilyPlanOffer(db: SupabaseClient<Database>, parent: 
   return { monthly, window, endsAt, endsOn: formatInZone(endsAt, zone, { year: "numeric", month: "long", day: "numeric" }) };
 }
 
+export const readFamilyPlanOffer = async (db: SupabaseClient<Database>, parent: string, child: string) =>
+  offerOf(db, parent, await db.rpc("family_plan_offer_v2", { p_parent: parent, p_child: child, p_agreed_cents: AGREED_CENTS }));
+
+export const tellFamilyPlanOffer = async (db: SupabaseClient<Database>, parent: string, child: string) =>
+  offerOf(db, parent, await db.rpc("tell_family_plan_offer", { p_parent: parent, p_child: child, p_agreed_cents: AGREED_CENTS }));
+
 export async function loadFamilyPlanOffer(parent: string, child: string): Promise<FamilyPlanOffer | null> {
   const db = adminClient();
   if (!db) return null;
   try { return await readFamilyPlanOffer(db, parent, child); }
   catch { return null; }
+}
+
+export async function showFamilyPlanOffer(parent: string, child: string): Promise<FamilyPlanOffer | null> {
+  const db = adminClient();
+  if (!db) return null;
+  try { return await tellFamilyPlanOffer(db, parent, child); }
+  catch (e) {
+    console.error("[plan] offer not recorded", e instanceof Error ? e.message : "failed");
+    return null;
+  }
 }
 
 export async function recordCheckoutTerms(db: SupabaseClient<Database>, p: { cardId: string; sessionId: string; offer: FamilyPlanOffer }): Promise<boolean> {
@@ -42,6 +59,6 @@ export async function familyKeepsFreeMonth(db: SupabaseClient<Database>, parent:
   const { data, error } = await db.from("children").select("id").eq("parent_id", parent).order("created_at").order("id").limit(1).maybeSingle();
   if (error) throw new Error(`Free month child: ${error.message}`);
   if (!data) return false;
-  const offer = await readFamilyPlanOffer(db, parent, data.id);
+  const offer = await tellFamilyPlanOffer(db, parent, data.id);
   return offer?.window === "new" || offer?.window === "open";
 }

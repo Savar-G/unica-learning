@@ -113,7 +113,7 @@ export default async function ParentPage({ params, searchParams }: PageProps<"/a
         <div className="adm-card">
           <h3 id="free-month">Free month</h3>
           <FreeMonth parentId={p.id} state={freeMonth} />
-          <p className="adm-note">One 30-day free month per family. It starts with the first child&apos;s plan. You can take it back until a plan starts or a parent saves a card after we told them about it.</p>
+          <p className="adm-note">One 30-day free month per family. It starts with the first child&apos;s plan. You can take it back until a plan starts or a page or email tells the parent about it.</p>
         </div>
         <div className="adm-card">
           <h3 id="v2-workbooks">v2 workbooks</h3>

@@ -7,6 +7,7 @@ import { stripeReferrals, referralPages } from "@/lib/referral-stripe";
 import { reconcileReferralInvoice, recoverReferrals, referralStarts, type Referrals } from "@/lib/referrals";
 import { sendReferralRewards } from "@/lib/referral-email";
 import { familyKeepsFreeMonth } from "@/lib/family-plan-offer-server";
+import { signupDiscount } from "@/lib/signup-discount-server";
 import type { MailTransport } from "@/lib/email-delivery";
 
 export const REFERRAL_EVENTS: ReadonlySet<string> = new Set([
@@ -25,6 +26,11 @@ export function liveReferrals(client = stripe(), signal?: AbortSignal): Referral
 }
 export function liveReferralStarts(client: Stripe) {
   return {
+    async signupDiscount(input: Parameters<typeof signupDiscount>[2]) {
+      const db = adminClient();
+      if (!db) throw new Error("Sign-up discount unavailable");
+      return signupDiscount(db, client, input);
+    },
     async reserve(input: Parameters<ReturnType<typeof referralStarts>["reserve"]>[0]) {
       const services = liveReferrals(client);
       if (!services) throw new Error("Referral start unavailable");

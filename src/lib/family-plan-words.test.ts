@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import { cancelWords, cardTerms, familyPlanWords as w, paymentWords, type FamilyPlanOffer } from "@/lib/family-plan-words";
+import { adminStartCharge, cancelWords, cardTerms, familyPlanWords as w, firstPaymentWords, paymentWords, type FamilyPlanOffer } from "@/lib/family-plan-words";
 
 it("pins every text character for character", () => {
   expect([
@@ -34,12 +34,22 @@ const fresh: FamilyPlanOffer = { monthly: 79.99, window: "new" };
 const open: FamilyPlanOffer = { monthly: 59.99, window: "open", endsAt: "2026-12-10T18:00:00Z", endsOn: "December 10, 2026" };
 
 it.each([
-  [none, "Nothing is charged today. Your first payment is CAD 79.99, charged when we confirm your child's first workbook has arrived. After that, it's CAD 79.99 a month until you cancel. Each child after the first is CAD 59.99 a month. An eligible referral benefit gives 50% off one paid month. To stop before the plan starts, email contact@unicalearning.com and you pay nothing. After it starts, you can cancel in your account at any time."],
-  [fresh, "Nothing is charged today. Your family has one free month. It starts when we confirm your first workbook has arrived, and your first payment of CAD 79.99 is 30 days later. After that, it's CAD 79.99 a month until you cancel. Each child after the first is CAD 59.99 a month. An eligible referral benefit gives 50% off one paid month. To stop before the plan starts, email contact@unicalearning.com. After it starts, cancel in your account before your first payment and you pay nothing."],
-  [open, "Nothing is charged today. Your family's free month ends on December 10, 2026. If we confirm before then that your child's first workbook has arrived, your first payment of CAD 59.99 is on that date. If it arrives later, your first payment is when we confirm it. After that, it's CAD 59.99 a month until you cancel. An eligible referral benefit gives 50% off one paid month. To stop before the plan starts, email contact@unicalearning.com. After it starts, cancel in your account before your first payment and you pay nothing."],
+  [none, "Nothing is charged today. Your first payment is at most CAD 79.99, charged when we confirm your child's first workbook has arrived. After that, it's at most CAD 79.99 a month until you cancel. It can be less: each child after the first is CAD 59.99 a month, and an eligible referral benefit gives 50% off one paid month. To stop before the plan starts, email contact@unicalearning.com and you pay nothing. After it starts, you can cancel in your account at any time."],
+  [fresh, "Nothing is charged today. Your family has one free month. It starts when we confirm your family's first workbook has arrived. Your first payment is 30 days later and is at most CAD 79.99. After that, it's at most CAD 79.99 a month until you cancel. It can be less: each child after the first is CAD 59.99 a month, and an eligible referral benefit gives 50% off one paid month. To stop before the plan starts, email contact@unicalearning.com. After it starts, cancel in your account before your first payment and you pay nothing."],
+  [open, "Nothing is charged today. Your family's free month ends on December 10, 2026. If we confirm before then that your child's first workbook has arrived, your first payment is on that date. If it arrives later, your first payment is when we confirm it. Either way, it is at most CAD 59.99. After that, it's at most CAD 59.99 a month until you cancel. It can be less: an eligible referral benefit gives 50% off one paid month. To stop before the plan starts, email contact@unicalearning.com. After it starts, cancel in your account before your first payment and you pay nothing."],
 ])("pins what a parent reads before saving a card: %j", (offer, text) => {
   expect(cardTerms(offer)).toBe(text);
   expect(text.length).toBeLessThanOrEqual(1200);
+});
+
+it.each([none, fresh, open])("names the family's price only as the most it can pay, and says when it is less: %j", (offer) => {
+  const price = `CAD ${offer.monthly}`;
+  for (const text of [cardTerms(offer), paymentWords(offer)]) {
+    expect(text.replaceAll(`at most ${price}`, "")).not.toContain(price);
+    expect(text).toContain("It can be less:");
+  }
+  expect(firstPaymentWords(offer).replaceAll(`at most ${price}`, "")).not.toContain("CAD");
+  expect(adminStartCharge(offer)).toContain(`up to ${price}`);
 });
 
 it("says free month only to a family that has one", () => {
