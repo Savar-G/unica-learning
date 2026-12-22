@@ -28,6 +28,7 @@ export interface LiveReport {
   uncheckedSaid?: (Said | null)[];
   held?: { text: string; from: number }[];
   marks?: TalkMarks;
+  cuts?: string[];
   checking?: { spot: Spot; review: LiveCheck }[];
   fresh?: { helped: boolean; tried: boolean; right: boolean };
 }
@@ -73,9 +74,10 @@ export function readLiveReport(raw: unknown): LiveReport | null {
   const checking = Array.isArray(r.checking) ? r.checking.filter((x) => typeof x?.review?.sentence === "string" && placed(x)) : [];
   const held = Array.isArray(r.held) ? r.held.filter((x) => typeof x?.text === "string" && Number.isFinite(x.from)) : [];
   const marks = readMarks(r.marks);
+  const cuts = Array.isArray(r.cuts) ? r.cuts.filter((x) => typeof x === "string") : [];
   const timed = Array.isArray(r.uncheckedSaid) && r.uncheckedSaid.length === owed.length ? r.uncheckedSaid.map(readSaid) : null;
   const spots = Array.isArray(r.uncheckedAt) && r.uncheckedAt.length === owed.length && r.uncheckedAt.every((x) => Number.isSafeInteger(x) && x >= 0) ? r.uncheckedAt : null;
-  return { v: 1, model: r.model, voice: r.voice, checker: typeof r.checker === "string" ? r.checker : null, events, dropped: Number.isSafeInteger(r.dropped) ? r.dropped! : 0, ...(Number.isSafeInteger(r.sentences) ? { sentences: r.sentences! } : {}), ...(owed.length ? { unchecked: owed, ...(spots ? { uncheckedAt: spots } : {}), ...(timed ? { uncheckedSaid: timed } : {}) } : {}), ...(checking.length ? { checking } : {}), ...(held.length ? { held } : {}), ...(marks ? { marks } : {}), ...(r.fresh && typeof r.fresh === "object" ? { fresh: r.fresh } : {}) };
+  return { v: 1, model: r.model, voice: r.voice, checker: typeof r.checker === "string" ? r.checker : null, events, dropped: Number.isSafeInteger(r.dropped) ? r.dropped! : 0, ...(Number.isSafeInteger(r.sentences) ? { sentences: r.sentences! } : {}), ...(owed.length ? { unchecked: owed, ...(spots ? { uncheckedAt: spots } : {}), ...(timed ? { uncheckedSaid: timed } : {}) } : {}), ...(checking.length ? { checking } : {}), ...(held.length ? { held } : {}), ...(marks ? { marks } : {}), ...(cuts.length ? { cuts } : {}), ...(r.fresh && typeof r.fresh === "object" ? { fresh: r.fresh } : {}) };
 }
 
 const said = (turns: readonly TraceTurn[]) => turns.flatMap((t) => (t.kind === "maya" && t.output ? [t.output.say] : []));

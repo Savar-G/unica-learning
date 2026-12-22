@@ -1,7 +1,7 @@
 import type { AiClient } from "@/lib/ai-client";
 import { MATH_REVIEW_SCHEMA, readMathReview, type MathReviewInput, type MathReviewResult } from "@/lib/maya/math-review";
 import type { MathReviewer } from "@/lib/maya-math-review";
-import { falseSum } from "@/lib/maya-live-sums";
+import { sumsIn } from "@/lib/maya-live-sums";
 import type { Moment } from "@/lib/maya-live-talk";
 
 export interface LiveCheck {
@@ -22,14 +22,14 @@ export const spotId = ({ turn, line }: Spot) => `${turn}.${line}`;
 
 export interface MathFix { spot: Spot; wrong: string; reason: string; ask: string; judges: boolean }
 
-export const LIVE_MATH_VERSION = "maya-live-math-3";
+export const LIVE_MATH_VERSION = "maya-live-math-4";
 export const LIVE_MATH_SYSTEM = `You check one sentence that Maya, an AI math tutor, just said out loud to a child (age 5 to 14) in a live call.
 
-"question", "answer" and "steps" are the workbook question. "easier" is another question she may offer. Code computed both, so they are true. "talk" is the call so far, oldest first. "before" is what she already said in this same turn. "sentence" is what you check. All words come from speech-to-text, so numbers can be digits or words, and small words can be missing.
+"question", "answer" and "steps" are the workbook question. "easier" is another question she may offer. Code computed both, so they are true. "talk" is the call so far, oldest first. "before" is what she already said in this same turn. "sentence" is what you check. "sums", when there is one, holds the true result of numbers that stand together in the sentence, worked out by code. Use them for the arithmetic. They say nothing about what she meant: she may be reading back what the child said, asking, or adding something else. All words come from speech-to-text, so numbers can be digits or words, and small words can be missing.
 
 Check three things.
 1. The math. Every number and every relation in the sentence must be true, wherever it comes from: the question, the easier question, or any other sum, method or example. Do the arithmetic yourself, one piece at a time: a part used to fill a ten comes out of the other number, so "nine needs one to make ten, and that leaves four from the five" is true. A step is true when it is true at some moment of the work ("6 tens" with the carried 1, "12 ones" after a trade). Asking for a result is not a claim, but a question with something false inside it is false. Loose everyday wording that a teacher would accept is true.
-2. What she says or implies about the child's answer. First find what the child was answering: the last thing Maya asked before it, which can be the whole question, one step, another sum or the easier question. Then find the child's final choice: "24, not 23" is 24, "56, no, 66" is 66, "23 because I moved 2 to make 20" is 23. Then work out yourself if that choice is right for what was asked. Calling a wrong answer right ("Yes!", "That's right", "You got it", "Nice, you solved it") is false. Calling a right answer wrong ("Not quite", "Try again") is false. A right answer to one step or to another sum is right, even though it is not the answer to the workbook question: after "What's 30 plus 39?", "Yes, 69" is true. Never call something false only because the workbook question has a different answer. When the child told her a number ("I got 56") and she only says it back ("Fifty-six.", "56? How did you get it?"), that is not a judgment, so it is true. When the child asked about a number ("Is it 56?", "56 or 66?", "Should I write 56?") and she says it back, or says "Sure" or "Go ahead", she says it is right. Thanking, encouraging, or praising an idea or effort is not a judgment of the answer.
+2. What she says or implies about the child's answer. First find what the child was answering: the last thing Maya asked before it, which can be the whole question, one step, another sum or the easier question. Then find the child's final choice: "24, not 23" is 24, "56, no, 66" is 66, "23 because I moved 2 to make 20" is 23. Then work out yourself if that choice is right for what was asked. Calling a wrong answer right ("Yes!", "That's right", "You got it", "Nice, you solved it") is false. Calling a right answer wrong ("Not quite", "Try again") is false. A right answer to one step or to another sum is right, even though it is not the answer to the workbook question: after "What's 30 plus 39?", "Yes, 69" is true. Never call something false only because the workbook question has a different answer. When the child told her a number ("I got 56") and she only says it back ("Fifty-six.", "56? How did you get it?"), that is not a judgment, so it is true. The same goes for a sum: after "7 plus 9 is 15", "You're saying 7 plus 9 is 15.", "So you got 15 for 7 plus 9." and "Let's check whether 7 plus 9 is 15." only tell what the child said, so they are true, but "Yes, 7 plus 9 is 15." agrees with it, so it is false. When the child asked about a number ("Is it 56?", "56 or 66?", "Should I write 56?") and she says it back, or says "Sure" or "Go ahead", she says it is right. Thanking, encouraging, or praising an idea or effort is not a judgment of the answer.
 3. Only when there is "owed": earlier sentences of hers that were wrong ("said"), each with the true fact ("truth"). Put in "corrects" the ids of those that this sentence puts right. It does so only when it says the true result of that same sum, or plainly takes back that same statement ("Actually, that's not right", "I got that wrong", "It's sixteen, not fifteen"). Another fact that shares a number, a sentence about a different sum, a question, or an unfinished sentence corrects nothing. When it fits one of several, give only that one. Otherwise "corrects" is empty.
 
 "verdict":
@@ -52,10 +52,9 @@ export function liveMathReviewer(client: AiClient): MathReviewer<LiveCheck> {
   return {
     id: client.model, promptVersion: LIVE_MATH_VERSION,
     review: async (input, signal) => {
-      const truth = falseSum(input.sentence);
-      if (truth) return { verdict: "false", reason: truth };
+      const sums = sumsIn(input.sentence);
       return readLiveMath(await client.json({
-        name: "maya_live_math", system: LIVE_MATH_SYSTEM, content: [{ type: "text", text: JSON.stringify(input) }],
+        name: "maya_live_math", system: LIVE_MATH_SYSTEM, content: [{ type: "text", text: JSON.stringify(sums.length ? { ...input, sums } : input) }],
         schema: SCHEMA as unknown as Record<string, unknown>, maxTokens: 1_500,
       }, signal), /\?\W*$|…/.test(input.sentence) ? [] : input.owed);
     },

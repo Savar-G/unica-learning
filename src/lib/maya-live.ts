@@ -6,15 +6,16 @@ import { childTurnFacts, childAnswerOf, liveHelp, withHelp } from "@/lib/maya/se
 import { doneReply } from "@/lib/maya/teaching-reads";
 import { isTutorQuestion, stepFacts, tutorKind } from "@/lib/maya/tutor";
 import { againstReason, cleanAnswer, inQuestion, onTheWay, outsideHelp, toldHelp, ownTry, plainAnswer, sumText, trueStep, turnsBack } from "@/lib/maya-live-answer";
-import { knownValues, lastAsked, statesWhole } from "@/lib/maya-live-asked";
+import { askedWhole, knownValues, onlyWaits, statesWhole } from "@/lib/maya-live-asked";
 import { numbersIn, spokenDrawing } from "@/lib/maya-live-board";
 import { joinedLine, joinedTens } from "@/lib/maya-live-line";
 import { endOf, keepMarks, mayStart, talkBefore, type Said } from "@/lib/maya-live-talk";
 import { sameSpot, spotId, type LiveCheck, type MathFix, type Spot } from "@/lib/maya-live-math";
 import { MAX_LIVE_EVENTS, newLiveReport, type LiveEventKind, type LiveReport } from "@/lib/maya-live-report";
+import { answerText, ASKS_HELP, CLAIMS, JUDGES, NEUTRAL_CUT, ONE_MORE, PLAIN, PRAISES, stepLine } from "@/lib/maya-live-words";
 import { createTextSession, type FinishOptions, type SavedTextSession, type TextOutput, type TextSession, type TextSessionOptions } from "@/lib/maya-text";
 import type { TraceAttempt, TraceTurn } from "@/lib/maya-trace";
-import type { AnswerValue, OperationPackage, WorkedStep } from "@/lib/question-package";
+import type { OperationPackage } from "@/lib/question-package";
 
 export const LIVE_MODEL = "openai/gpt-live-1.1";
 export const LIVE_VOICE = "marin";
@@ -46,6 +47,7 @@ export interface LiveSession extends TextSession {
   changed(open?: readonly Said[]): { spot: Spot; review: LiveCheck }[];
   uncorrected(): MathFix[];
   unsafe(): void;
+  helped(): void;
   owes(lines: readonly OwedWords[], held?: readonly HeldLine[]): void;
   recover(): OwedWords[];
   close(cause: LiveEnd): TextOutput;
@@ -67,23 +69,6 @@ const SAID_IN_TWO = /\b(it's|it is|that's|i got|answer is) ((?:twen|thir|for|fif
 const HEARD_AFTER_MS = 900;
 const RECAP_TURNS = 6;
 const TALK_LINES = 8;
-const PLAIN = /^(?:(?:hi|hello|hey)(?: there| again)?|(?:(?:hi|hello|hey),? )?i'm maya(?:, (?:an|your) ai (?:math )?(?:tutor|helper))?|nice to meet you|take your time|no rush|there's no rush|(?:good)?bye(?: for now)?|see you (?:later|soon|next time)|what(?:'s| is) your first idea|what have you tried(?: so far)?|how did you (?:do|get|work out|figure out|find) (?:that|it)(?: out)?|i(?: didn't|'m sorry, i didn't) (?:hear|catch) (?:you|that))[.!?]*$/i;
-const JUDGES = /\b(?:right|correct|exactly|perfect|yes|yep|yeah|yup|nailed|got it|did it|solved|wrong|incorrect|not quite|almost|close|try again|no|well done|(?:good|nice|great) (?:job|work)|sure|go ahead|the answer)\b|that's it/i;
-const FIXED = "(?:caught|fixed|found|got|did|remembered|spotted|noticed|figured|worked|solved|checked|corrected|carried|moved|regrouped)";
-const OWN_WORK = "(?:it|that|(?:the|that|your|your own) (?:(?:carried|extra|missing|regrouped|little|small|1|one) )?(?:ten|one|tens|ones|mistake|slip|answer|carry))(?: out| over)?";
-const PRAISES = new RegExp(`^(?:(?:yes|yeah|yep|exactly|right|nice|great|good|and|oh)[,!]? )*(?:you (?:just |even )?${FIXED} ${OWN_WORK}(?:,? (?:and|then) (?:${FIXED} ${OWN_WORK}|got (?:\\d+|\\w+ty[ -]\\w+)))?(?: yourself| on your own| all by yourself)?|(?:yes|yeah|yep|exactly|perfect|nice|nicely|great|good|well done|that's (?:it|right|correct))(?:,? (?:right|correct|done|work|job|catch|recovery|thinking|spotted|fix|[\\d]+|\\w+ty[ -]\\w+)(?: (?:is )?(?:right|correct))?)?)[.!]*$`, "i");
-const FINAL = /\banswer\b/i;
-const ONE_MORE = /\b(?:one more|another one|(?:try|do|add|count) one)\b(?! (?:(?:more |quick |easy |last )?(?:try|time|question|problem|sum|thing)|(?:more )?(?:like this|on your own|by yourself|yourself|all by|alone|solo|for|with|together))\b)/i;
-const NEUTRAL_CUT = /^(?:hi|hello|hey|bye|what|how|who|where|when|why|tell me|take your|let's|i'm maya)\b/i;
-const ASKS_HELP = /\b(?:help|(?:do not|don't|dont) (?:get|know|understand)|confus\w*|makes no sense|show me|teach me|too hard|i can't|what do i do)\b/i;
-const answerText = (value: AnswerValue): string => {
-  const v = value as { type: string; value?: unknown };
-  return typeof v.value === "number" || typeof v.value === "string" ? String(v.value) : JSON.stringify(value);
-};
-const stepLine = (s: { id: string; text?: unknown } | WorkedStep): string => {
-  const { text } = s as { text?: unknown };
-  return typeof text === "string" ? text : JSON.stringify(s);
-};
 
 export function liveInstructions(session: Session): string {
   const pkg = session.package as OperationPackage;
@@ -164,7 +149,7 @@ export function liveSession(options: TextSessionOptions & { resume: SavedTextSes
   let newest = turns.findLast((t) => t.kind === "child")?.text ?? "";
   let childSaid = numbersIn(newest);
   const moments = new Map<string, string>();
-  const cuts = new Set<string>();
+  const cuts = new Set(report.cuts);
   const heardSentences = new Set(turns.flatMap((t) => (t.kind === "maya" && t.output ? t.output.say.map(words) : [])));
   const pkg = session.package as OperationPackage;
   const easy = pkg.easierExample;
@@ -269,7 +254,7 @@ export function liveSession(options: TextSessionOptions & { resume: SavedTextSes
   const cutJudgement = (text: string) => text.includes("…") && (numbersIn(text).length > 0 || JUDGES.test(text.replace(/[’]/g, "'")) || !neutralTalk(pkg.text, text) || (childSaid.length > 0 && !NEUTRAL_CUT.test(text)));
   const unreadCut = (text: string, spot: Spot) => {
     if (cuts.has(spotId(spot)) || !cutJudgement(text)) return;
-    cuts.add(spotId(spot));
+    report.cuts = [...cuts.add(spotId(spot))];
     log("unread_math", { text });
   };
   const rejudged = (since: number, open: readonly Said[]) => marks().maya.filter((x) => mayStart(x.from) >= since).flatMap(({ spot }) => {
@@ -316,6 +301,11 @@ export function liveSession(options: TextSessionOptions & { resume: SavedTextSes
       });
     }
     return found;
+  };
+  const takeBack = (fresh: NonNullable<LiveReport["fresh"]>) => {
+    fresh.right = false;
+    const event = report.events.findLastIndex((e) => e.kind === "fresh_right");
+    if (event >= 0) report.events.splice(event, 1);
   };
   const helpedBefore = (spot: Spot) => {
     const target = (easy.answer as { value?: unknown }).value;
@@ -365,15 +355,11 @@ export function liveSession(options: TextSessionOptions & { resume: SavedTextSes
         const target = (easy.answer as { value?: unknown }).value;
         const none = { notes: [], board: [], leaving };
         const again = fresh.right && goesOn && turnsBack(line) || fresh.right && goesOn && !(ownTry(line) && (!numbersIn(line).length || trueStep(line, Number(target)))) || fresh.right && toldHelp(line);
-        if (again) {
-          fresh.right = false;
-          const event = report.events.findLastIndex((e) => e.kind === "fresh_right");
-          if (event >= 0) report.events.splice(event, 1);
-        }
+        if (again) takeBack(fresh);
         fresh.tried ||= again || !ownTry(heard);
         if (typeof target !== "number" || fresh.right || (!childSaid.length && !again)) return none;
         const offered = turns.findLastIndex((t) => t.kind === "maya" && !!t.output?.say.some((x) => asksSum(easy.text, x)));
-        const asked = lastAsked(easy.text, turns.slice(0, -1), Math.max(0, offered));
+        const asked = askedWhole(easy.text, turns.slice(0, -1), Math.max(0, offered));
         const value = asking(easy.text) ? cleanAnswer(heard, easySum) : null;
         const alone = !fresh.tried && !fresh.helped;
         fresh.tried ||= value !== null || !trueStep(heard, target);
@@ -393,8 +379,8 @@ export function liveSession(options: TextSessionOptions & { resume: SavedTextSes
       const plain = childTurnFacts(session, null).filter((f) => !f.endsWith("not a value of this question."));
       const miss = read?.verdict === "wrong" && typeof read.value === "number" ? read.value : null;
       const way = miss === null ? null : inQuestion(pkgSum, miss) ?? plain.find((f) => f.includes(": right for")) ?? onTheWay(pkgSum, miss) ?? (known.has(miss) ? `${miss} is in the question or its steps` : null);
-      const asked = lastAsked(pkg.text, turns.slice(0, -1));
-      const held = miss !== null && !stated && !(aboutWhole && asked === "whole" && FINAL.test(heard)) && (!aboutWhole || !asked || way !== null);
+      const asked = askedWhole(pkg.text, turns.slice(0, -1));
+      const held = miss !== null && !stated && !(aboutWhole && asked && CLAIMS.test(heard)) && (!aboutWhole || !asked || way !== null);
       const answer = aboutWhole && !held ? read : null;
       const facts = [...new Set([...(aboutWhole && !held ? childTurnFacts(session, answer) : plain), ...turnFacts(session).filter((f) => !held || !f.wrong).filter((f) => aboutWhole || !f.wrong || before.solved !== "child").map((f) => (aboutWhole || !f.wrong ? f.text : `If you had asked for this question's own numbers and not another sum: ${f.text}`))])]
         .map((fact) => fact.replace(CODE_LABEL, "")).filter((fact) => !UNSURE_FACT.test(fact)).slice(0, 4);
@@ -441,7 +427,7 @@ export function liveSession(options: TextSessionOptions & { resume: SavedTextSes
       reply.push(text);
       report.sentences = (report.sentences ?? 0) + 1;
       turn.output!.say.push(text);
-      if (report.fresh) report.fresh.helped ||= !neutralTalk(easy.text, text) || ONE_MORE.test(text);
+      if (report.fresh) report.fresh.helped ||= (!report.fresh.right && childSaid.length > 0 && !onlyWaits(text)) || !neutralTalk(easy.text, text) || ONE_MORE.test(text);
       else if (session.solved === null && ONE_MORE.test(text)) session = withHelp(session, "hint");
       const help = report.fresh ? null : liveHelp(session, reply.join(" "));
       if (help) session = withHelp(session, help);
@@ -479,6 +465,13 @@ export function liveSession(options: TextSessionOptions & { resume: SavedTextSes
     changed: (open = []) => rejudged(marks().child.at(-1)?.from ?? Infinity, open),
     judges: (sentence) => judging(sentence).judges,
     unclear: (spot, reason) => ({ spot, wrong: "", reason, judges: false, ask: `The child changed their answer just as you spoke, so your words may have sounded like they were about the new one. They said: "${safe(newest)}" ${safe(reason)} In one short sentence, tell them if their newest answer is right. If it is not, say it is not right yet, without telling them the answer. Don't take back what you said before.` }),
+    helped() {
+      if (session.outcome) return;
+      session = withHelp(session, "hint");
+      if (!report.fresh) return;
+      if (report.fresh.right) takeBack(report.fresh);
+      report.fresh.helped = true;
+    },
     unsafe() {
       unsafe = true;
       log("unsafe");
@@ -498,8 +491,6 @@ export function liveSession(options: TextSessionOptions & { resume: SavedTextSes
     },
     recover() {
       for (const { spot } of marks().maya) { const { talk, before, other } = talkBefore(turns, spot, marks(), [], hide); moments.set(spotId(spot), JSON.stringify([talk, before, other])); }
-      const unread = report.events.flatMap((e) => (e.kind === "unread_math" ? [e.text] : []));
-      for (const { spot } of marks().maya) { const text = mayaLines(spot.turn)[spot.line]; const at = text ? unread.indexOf(safe(text)) : -1; if (at >= 0) { unread.splice(at, 1); cuts.add(spotId(spot)); } }
       let held = report.held ?? [];
       let since = Infinity;
       const release = (until: number) => {

@@ -82,7 +82,12 @@ export function liveVoice(options: { keys: LiveKeys; voice: string; instructions
     duplex.on("error", (event) => { ears?.modelFailed(event.recoverable !== true, code); code = undefined; });
     duplex.on("transcript_delta", (event) => { ears?.delta(event.text, times.at(event.startMs)); });
     const emit = duplex.emit.bind(duplex) as (event: string, ...rest: unknown[]) => boolean;
-    Object.assign(duplex, { emit: (event: string, ...rest: unknown[]) => event === "transcript_delta" && (hushed || !ears || ears.silent) ? false : emit(event, ...rest) });
+    Object.assign(duplex, { emit: (event: string, ...rest: unknown[]) => {
+      if (event !== "transcript_delta" || !(hushed || !ears || ears.silent)) return emit(event, ...rest);
+      const { text, startMs } = rest[0] as { text: string; startMs: number };
+      ears?.delta(text, times.at(startMs));
+      return false;
+    } });
     duplex.pushAudio = (frame: AudioFrame) => {
       ears?.childAudio(frame.data, frame.sampleRate);
       child.quiet((frame.samplesPerChannel * 1000) / frame.sampleRate);

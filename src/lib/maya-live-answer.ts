@@ -28,7 +28,8 @@ const TOLD_HELP = [
   "\\b(?:did|do|does|worked|solved|figured|wrote|found|counted|added) (?:it|that|this|them|all|some|part|the \\w+)\\b[^.?!]*\\bfor me\\b",
   `\\b(?:${FAMILY}|teachers?|tutor)(?:'s)? (?:and (?:i|me) )?(?:\\w+ ){0,3}(?:did|does|do it|do this|do that|worked|solved|figured|wrote|found|counted|added|helping|answer)\\b`, `\\b${FAMILY}(?:'s)? (?:\\w+ )?(?:taught|explained)\\b`, "\\b(?:teachers?|tutor) (?:\\w+ )?(?:taught|explained|went over|did) (?:(?:me|us) )?(?:this|that|it)\\b(?! way\\b)",
   `\\b(?:with|asked|from|had) (?:my |our |the )?(?:${FAMILY}|teachers?\\b|tutor\\b)`, "\\b(?:used|asked|with|from) (?:[\\w']+ ){0,3}(?:phone|app|tablet|ipad|computer|laptop|internet)\\b", "\\b(?:got|get|found|checked|did|saw|answer|typed|searched)\\b[^.?!]*\\b(?:phone|app|tablet|ipad|computer|laptop|internet|online)\\b",
-  "(?<!\\b(?:i|you|it|question|page|problem|workbook) (?:just )?)\\b(?:told|tells|said|says|showed|shows|gave|gives|helped|helps)\\b", "\\byou (?:just )?(?:told|showed|helped|gave)\\b",
+  "(?<!\\b(?:i|you|it|question|page|problem|workbook) (?:just )?)\\b(?:told|tells|telling|said|says|showed|shows|showing|gave|gives|giving|helped|helps)\\b", "\\byou (?:just )?(?:told|showed|helped|gave)\\b",
+  "\\b(?:got|had|used|with|from) (?:your|an?|some|the|that) (?:\\w+ )?(?:hints?|help)\\b", "\\bback of the (?:book|page|workbook)\\b", "\\b(?:was|were|is|it's|that's) written (?:on|in|at)\\b", "\\b(?:taught|teached) me\\b[^.?!]*\\b(?:this one|this question|this problem|the answer)\\b",
   "\\b(?:calculator|siri|alexa|chat ?gpt|gpt|gemini|google\\w*|website)\\b",
   "\\b(?:cheat\\w*|whispered|(?:got|had) (?:some |a little |a bit of )?help|(?:someone|somebody|another kid) (?:else )?(?:did|solved|wrote|worked)|already (?:written|filled|done)|(?:found|saw|got|read) (?:it|the answer) in|answer (?:was|is|'s) (?:in|on|written|already)|(?:used|asked|use|ask) (?:an? )?ai|(?:heard|seen|saw) (?:it|the answer)|copied|copy|copying|peek\\w*|looked|guess(?:ed|ing)|answer key|answer sheet|answers? (?:in|at|on|from) the|(?:in|at|from) the back|the answers)\\b",
 ];
@@ -57,29 +58,46 @@ export function sumText({ text, operation }: { text: string; operation: Operatio
   return sign ? `${operation.operands[0]} ${sign} ${operation.operands[1]} = ?` : text;
 }
 
-const RESULT = new RegExp(`(?:=|\\b(?:it's|that's|is|makes|make|made|equals|gives|got|get|was)\\b),? *(${NUMBER})\\b`, "gi");
-const TAKES = /\b(?:took|take|taking|moved?|gave|give|borrowed|split|broke|traded|carr(?:y|ied)|from)\b/i;
-const LESS = /\b(?:minus|subtract\w*|take away|took away)\b|[-−–]/i;
+const RESULT = new RegExp(`(?:=|\\b(?:it's|that's|is|makes|make|made|equals|gives|got|get|was)\\b),? *(${NUMBER})(?![\\p{L}\\d])`, "giu");
+const MOVES = /\b(?:took|take|taking|moved?|gave|give|borrowed|split|broke|traded)\b/i;
+const COUNTS = /\b(?:count(?:ed|ing)?|went up)\b/i;
+const LESS = /\b(?:minus|subtract(?:ed|ing)?|take away|took away)\b|(?<=\d) ?[-−–] ?(?=\d)| [-−–] /i;
 const TIMES = /\b(?:times|multipl\w+|groups of)\b|[×*]/i;
+const CARRIES = /\b(?:carr(?:y|ied)|regroup\w*)\b/i;
+const SMALL = 10;
 function holds(why: string, answer: number, question: string): boolean {
-  if (trueStep(why.replace(/^\w+ /, ""), answer)) return true;
+  const said = why.replace(/(?<=\p{L})-(?=\p{L})/gu, " ");
+  if (!numbersIn(said).length || trueStep(said.replace(/^\w+ /, ""), answer)) return true;
   const asked = sumOf(question.replace(/[?□_]+\s*$/, "0"));
-  const near = (n: number) => n === answer || onTheWay(question, n) !== null;
-  let from = 0;
-  return [...why.matchAll(RESULT)].every((x) => {
-    const before = why.slice(from, x.index);
-    from = x.index + x[0].length;
-    const n = numbersIn(x[1]).at(-1);
-    if (n === undefined) return true;
-    const used = numbersIn(before);
-    const [a, b] = used.slice(-2);
-    const adds = asked?.sign === "+" || asked?.sign === "-";
-    if (TIMES.test(before) && b !== undefined) return !adds && a * b === n;
-    if (LESS.test(before) && b !== undefined) return Math.abs(a - b) === n && (asked?.sign !== "+" || Math.max(a, b) >= Math.max(asked.a, asked.b));
-    if (TAKES.test(before) && used.length) return near(n) || [...used.slice(1), ...(asked ? [asked.a, asked.b] : [])].some((y) => Math.abs(y - used[0]) === n || y + used[0] === n);
-    if (b !== undefined) return a + b === n || used.reduce((sum, y) => sum + y, 0) === n;
-    return near(n) || (used.length === 1 && !!asked && [asked.a, asked.b].some((y) => y + a === n || y - a === n));
-  });
+  if (!asked) return false;
+  const sides = [asked.a, asked.b];
+  const known = new Set([...sides, answer]);
+  let last: number | null = null;
+  const comesTo = (text: string, n: number): boolean => {
+    const used = numbersIn(text).map(Math.abs);
+    const [a, b] = used;
+    const from = last === null ? sides : [last];
+    if (!used.length) return n === answer || known.has(n) || onTheWay(question, n) !== null;
+    if (used.some((x) => x > SMALL && !known.has(x) && !inQuestion(question, x) && onTheWay(question, x) === null)) return false;
+    const back = /\bfrom\b/i.test(text) && !COUNTS.test(text);
+    if (used.length === 1) {
+      if (TIMES.test(text)) return false;
+      const steps = [...(LESS.test(text) || !MOVES.test(text) ? [] : [1, -1]), ...(LESS.test(text) ? [-1] : MOVES.test(text) ? [] : [1])];
+      return from.some((x) => steps.some((sign) => x + sign * a === n));
+    }
+    if (TIMES.test(text)) return used.length === 2 && asked.sign !== "+" && asked.sign !== "-" && a * b === n;
+    if (LESS.test(text) || (MOVES.test(text) && back)) return used.length === 2 && ((back ? b - a : a - b) === n || (back && !LESS.test(text) && sides.some((x) => x !== b && x + a === n)));
+    return used.reduce((sum, x) => sum + x, 0) === n;
+  };
+  let at = 0;
+  for (const x of said.matchAll(RESULT)) {
+    const n = numbersIn(x[1]);
+    if (n.length !== 1 || !comesTo(said.slice(at, x.index), n[0])) return false;
+    known.add(last = n[0]);
+    at = x.index + x[0].length;
+  }
+  const rest = said.slice(at);
+  return (last !== null && comesTo(rest, answer)) || numbersIn(rest).every((n) => known.has(n) || inQuestion(question, n) !== null || (n === 1 && CARRIES.test(rest)));
 }
 export const againstReason = (text: string, question: string, answer: unknown) => typeof answer === "number" && !holds(REASON.exec(plainAnswer(text).trim())?.[1] ?? "", answer, question);
 

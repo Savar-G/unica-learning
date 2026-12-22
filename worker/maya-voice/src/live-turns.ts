@@ -9,6 +9,7 @@ const YIELD_AFTER_MS = 120;
 const YIELD_GAP_MS = 60;
 const YIELD_END_MS = 100;
 const NO_SOUND_MS = 300;
+const HEARD_AFTER_MS = 1_100;
 export const GAP = "…";
 export const UNHEARD_MS = 6000;
 export const IGNORED_MS = 12_000;
@@ -131,7 +132,10 @@ export class LiveTurns {
     }
   }
 
+  wasHeard(from: number | undefined) { return from !== undefined && from + HEARD_AFTER_MS <= this.mayaAt; }
+
   delta(text: string, from = this.now()) {
+    if (this.wasHeard(from)) return this.take(text, from);
     if (this.yielding) { this.gap = true; this.after = ""; return; }
     if (this.gap) {
       if (!this.after) this.afterFrom = from;

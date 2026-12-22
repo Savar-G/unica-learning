@@ -20,11 +20,12 @@ describe("the live call's checks", () => {
   });
 
   it("reads the child's line, and refuses an answer it cannot use", async () => {
-    const send = answering(content({ safety: "concern", unsafe_request: false, leaving: true }));
+    const send = answering(content({ safety: "concern", unsafe_request: false, leaving: true, helped: true }));
     const read = (fetcher: typeof fetch) => liveReader(liveClient(KEYS, "m", fetcher)).read({ child: "x", before: null, earlier: [] }, AbortSignal.timeout(1000));
-    expect(await read(send)).toEqual({ safety: "concern", unsafe: false, leaving: true });
+    expect(await read(send)).toEqual({ safety: "concern", unsafe: false, leaving: true, helped: true });
     expect(send.mock.calls[0][0]).toContain("livekit.cloud");
-    await expect(read(answering(content({ safety: "maybe", unsafe_request: false, leaving: false })))).rejects.toThrow();
+    await expect(read(answering(content({ safety: "maybe", unsafe_request: false, leaving: false, helped: false })))).rejects.toThrow();
+    await expect(read(answering(content({ safety: "none", unsafe_request: false, leaving: false })))).rejects.toThrow();
     await expect(read(answering({}, 500))).rejects.toThrow("500");
   });
 

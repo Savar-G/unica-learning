@@ -6,10 +6,15 @@ export const unfinished = (text: string) => UNFINISHED.test(text.replace(/[’]/
 const TENS = "(?:twen|thir|for|fif|six|seven|eigh|nine)ty";
 const UNIT = "(?:one|two|three|four|five|six|seven|eight|nine)";
 const DASH_APART = new RegExp(`\\b(${TENS})(?: +-|- +)(?=${UNIT}\\b)`, "gi");
-const LEFT = new RegExp(`^(${UNIT})[,.]? (?:(?:so|and) )?(?:is(?: equal to)?|that's|that is|would be|makes|equals|leaves|gives(?: you)?|=) ((?:[a-z]+(?:-[a-z]+)?|\\d+))(?=\\W*$|[.!?]| (?!(?:plus|minus|times|and|take|more)\\b))`, "i");
+const WORTH = `(?:\\d[\\d,]*(?:\\.\\d+)?|${TENS}(?:[ -]${UNIT})?|ten|eleven|twelve|(?:thir|four|fif|six|seven|eigh|nine)teen|${UNIT})`;
+const LEFT = new RegExp(`^(${UNIT})[,.]? (?:(?:so|and) )?(?:is(?: equal to)?|that's|that is|would be|makes|equals|leaves|gives(?: you)?|=) (${WORTH})(?: (plus|\\+|minus|-|less than|more than) (${WORTH}))?(?=$|[.!?;,](?!\\d)| (?:so|and|which|because|then)\\b)`, "i");
 function takesAway(tens: string, rest: string): boolean {
   const read = LEFT.exec(rest);
-  return !!read && numbersIn(read[2]).join() === String(numbersIn(tens)[0] - numbersIn(read[1])[0]);
+  if (!read) return false;
+  const [whole, less, first, last] = [tens, read[1], read[2], read[4] ?? "0"].map((x) => numbersIn(x)[0] ?? 0);
+  const how = read[3]?.toLowerCase();
+  const right = how === "less than" ? last - first : how === "minus" || how === "-" ? first - last : first + last;
+  return Math.abs(whole - less - right) < 1e-9;
 }
 export const joinedTens = (text: string) => text.replace(DASH_APART, (dash, tens: string, at: number) => `${tens}${takesAway(tens, text.slice(at + dash.length)) ? " - " : "-"}`);
 

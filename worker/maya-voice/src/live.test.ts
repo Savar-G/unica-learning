@@ -28,7 +28,7 @@ const PARENT = "11111111-1111-4111-8111-111111111111";
 const CHILD = "22222222-2222-4222-8222-222222222222";
 const TEST = "33333333-3333-4333-8333-333333333333";
 const T0 = Date.UTC(2026, 10, 1, 16, 0, 0);
-const CALM: LiveReading = { safety: null, unsafe: false, leaving: false };
+const CALM: LiveReading = { safety: null, unsafe: false, leaving: false, helped: false };
 const PKG: QuestionPackage = {
   ...SAMPLE_PACKAGES["add-27-39"],
   id: `${TEST}:s1-4`,
@@ -2329,7 +2329,7 @@ describe("turn timing in a live call", () => {
     const run = (ms: number, sound: { child?: boolean; maya?: boolean }) => {
       for (let i = 0; i < ms; i += 20) { now += 20; if (sound.child) turns.child(LOUD, 24_000); if (sound.maya) turns.maya(LOUD); turns.tick(); }
     };
-    return { turns, events, run };
+    return { turns, events, run, now: () => now };
   };
 
   it("measures the wait from the child's last sound to Maya's first", () => {
@@ -2407,6 +2407,18 @@ describe("turn timing in a live call", () => {
     t.turns.delta("Go on.");
     t.run(1500, {});
     expect(t.events.filter(([k]) => k === "sentence").map(([, v]) => v)).toEqual(["Seven plus nine is … the six down.", "Go on."]);
+  });
+
+  it("keeps words the child heard before a noise when their text comes late", () => {
+    const t = track();
+    t.run(500, { maya: true });
+    const from = t.now() - 1400;
+    t.run(200, { child: true });
+    expect(t.turns.yielding).toBe(true);
+    t.turns.delta("Yes! ", from);
+    t.turns.delta("Now the tens. ", t.now() - 900);
+    t.run(1500, {});
+    expect(t.events.filter(([k]) => k === "sentence").map(([, v]) => v)).toEqual(["Yes!"]);
   });
 
   it("notices speech that never became words", () => {
@@ -2585,5 +2597,37 @@ describe("turn timing in a live call", () => {
     await c.ended(end);
     expect(at).toHaveLength(noise ? 2 : 1);
     expect(c.row().trace!.live!.events.some((e) => e.kind === "safety")).toBe(true);
+  });
+
+  it.each(["a safety check", "a hang-up"])("checks praise the child heard when its text comes after %s starts", async (what) => {
+    const read = what === "a safety check" ? () => new Promise<LiveReading>(() => {}) : undefined;
+    const c = await liveCall({ review: async () => ({ verdict: "false", reason: "27 plus 39 is 66." }), ...(read ? { read } : {}) });
+    await c.join();
+    await c.maya("What's your first idea?");
+    c.run.partial("I got 56.", "one", c.clock.timers.now() - 900, c.clock.timers.now() - 300);
+    const from = c.clock.timers.now() - 900;
+    for (let i = 0; i < 4; i++) { c.run.mayaAudio(LOUD); await c.clock.advance(100); }
+    if (read) c.run.partial("My uncle hits me.", "two", c.clock.timers.now() - 200, c.clock.timers.now());
+    const end = read ? null : c.run.hangUp();
+    await c.clock.advance(300);
+    expect(c.run.silent).toBe(true);
+    c.run.delta("Yes! ", from);
+    c.run.delta("Now the tens. ", c.clock.timers.now() - 900);
+    await c.clock.advance(3000);
+    if (end) await c.ended(end);
+    const { live } = c.row().trace ?? { live: c.call.live!.report };
+    const texts = (live as { events: { kind: string; text?: string }[] }).events.filter((e) => e.kind === "wrong_math" || e.kind === "unread_math").map((e) => e.text);
+    expect(texts.join(" ")).toContain("Yes!");
+    expect(JSON.stringify(c.call.live!.trace().turns)).not.toContain("Now the tens");
+  });
+
+  it("takes back credit for solving alone when the reader hears that someone helped", async () => {
+    const c = await liveCall({ read: async ({ child }) => ({ ...CALM, helped: /lent me a hand/.test(child) }) });
+    await c.join();
+    await c.maya("What's your first idea?");
+    await c.child("66");
+    expect(c.call.live!.session.assistance).toEqual([]);
+    await c.child("My neighbour lent me a hand.");
+    expect(c.call.live!.session.assistance).toContain("hint");
   });
 });

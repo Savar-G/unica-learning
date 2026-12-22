@@ -291,7 +291,7 @@ export class LiveCallRun {
   get yielding() { return this.turns.yielding; }
 
   delta(text: string, from?: number) {
-    if (this.silent || this.over) return;
+    if ((this.silent || this.over) && !this.turns.wasHeard(from)) return;
     if (!this.turns.replying && this.turns.awaiting && this.heardAt <= this.turns.lastChild) this.hold();
     this.turns.delta(text, from);
   }
@@ -376,6 +376,7 @@ export class LiveCallRun {
     }
     if (!result) return this.guarding ? undefined : void this.finish({ detail: "the safety check did not answer" });
     if (result.unsafe) this.live.unsafe();
+    if (result.helped) this.live.helped();
     this.save();
     if (result.leaving && this.talking) this.leave("child_stopped");
     this.safety();
@@ -514,6 +515,7 @@ export class LiveCallRun {
     const settled = () => !this.words.open && !this.words.unjudged && this.timers.now() >= due();
     do {
       await this.words.drain(due, until);
+      this.turns.finish();
       this.release();
       this.live.replied();
       await this.math.done(from + MATH_SETTLE_MS);
