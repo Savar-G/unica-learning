@@ -166,7 +166,7 @@ export function stripeCustomerUrl(customer: string): string | null {
 
 export type StartPlanOutcome =
   | { ok: true; subscription: string; firstChargeAt: string; generation: number; monthlyPrice?: number }
-  | { ok: false; error: "no_card" | "already" | "not_delivered" | "unconfirmed" | "needs_team" | "restart_required" | "not_ended" | "wrong_mode" | "payment_refused" | "offer_changed" | "signup_discount" };
+  | { ok: false; error: "no_card" | "already" | "not_delivered" | "unconfirmed" | "needs_team" | "restart_required" | "not_ended" | "wrong_mode" | "payment_refused" | "offer_changed" | "signup_discount" | "not_agreed" | "not_saved" };
 
 const missing = (e: unknown) => e instanceof Stripe.errors.StripeError && e.statusCode === 404;
 
@@ -211,7 +211,7 @@ async function planCard(s: Stripe, customer: string, excluded: ReadonlySet<strin
   return undefined;
 }
 
-export async function startPlan(s: Stripe, p: { cardSetup: string; customer: string; price: number; deliveryConfirmed: boolean; purpose?: "initial" | "restart"; restartRevision?: string; excludedMethods?: readonly string[]; recoverOnly?: boolean; checkLegacyReportSave?: boolean; acceptance?: { id: string; paymentMethod: string }; expect?: { monthlyCents: number; free: boolean } }, now = new Date(), rows: CardRows | null = liveCardRows(), referrals?: StartReferral, again = true): Promise<StartPlanOutcome> {
+export async function startPlan(s: Stripe, p: { cardSetup: string; customer: string; price: number; deliveryConfirmed: boolean; purpose?: "initial" | "restart"; restartRevision?: string; excludedMethods?: readonly string[]; recoverOnly?: boolean; checkLegacyReportSave?: boolean; acceptance?: { id: string; paymentMethod: string }; expect?: { monthlyCents: number; free: boolean }; preview?: string }, now = new Date(), rows: CardRows | null = liveCardRows(), referrals?: StartReferral, again = true): Promise<StartPlanOutcome> {
   const purpose = p.purpose ?? "initial";
   if (purpose === "initial" && p.deliveryConfirmed !== true) return { ok: false, error: "not_delivered" };
   if (!rows) throw new Error("No card rows");
@@ -262,12 +262,15 @@ export async function startPlan(s: Stripe, p: { cardSetup: string; customer: str
   let held;
   try {
     const key = acceptance ? `report-plan-${acceptance.id}-${step.generation}` : `start-plan-${p.cardSetup}-${randomUUID()}`;
-    held = await rows.claimPlanStart(p.cardSetup, step.generation, key, card, claim, { purpose, monthlyCents: terms.monthlyCents, revision: p.restartRevision, expect: p.expect, paid: signup !== null });
+    held = await rows.claimPlanStart(p.cardSetup, step.generation, key, card, claim, { purpose, monthlyCents: terms.monthlyCents, revision: p.restartRevision, expect: p.expect, paid: signup !== null, notice: MAYA_NOTICE_VERSION, preview: p.preview });
   } catch (e) {
     if (e instanceof Error && /plan_start_offer_changed/.test(e.message)) return { ok: false, error: "offer_changed" };
     if (e instanceof Error && /plan_start_free_month/.test(e.message)) return { ok: false, error: "signup_discount" };
-    if (e instanceof Error && /family_start_pending|report_checkout_payment_method_changed|report_checkout_acceptance_required/.test(e.message)) return { ok: false, error: "unconfirmed" };
-    throw e;
+    if (e instanceof Error && /family_start_pending|report_checkout_payment_method_changed|report_checkout_acceptance_required|plan_start_agreed_earlier/.test(e.message)) return { ok: false, error: "unconfirmed" };
+    if (e instanceof Error && /plan_start_not_agreed/.test(e.message)) return { ok: false, error: "not_agreed" };
+    if (e instanceof Error && /family_plan_upgrade_required/.test(e.message)) throw e;
+    console.error("[stripe] plan start not claimed", e instanceof Error ? e.message : "failed");
+    return { ok: false, error: "not_saved" };
   }
   if (held.state === "started" || held.state === "other") {
     await settleAfterStart(s, rows, p.cardSetup, canWrite);

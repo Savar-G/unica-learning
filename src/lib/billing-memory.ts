@@ -47,11 +47,11 @@ export function memoryBilling({ children, invoices = {}, subscriptions = [], pay
   const created: CardUpdateRequest[] = [];
   const updates = new Map<string, MemoryCardRow>();
   const planStarts = new Map<string, PlanStart[]>();
-  const family = { freeMonth };
+  const family = { freeMonth, agreed: true };
   const familyWindows = new Map<string, { child: string; key: string; end: string | null; confirmed: boolean }>();
   const childPrices = new Map<string, { monthly: number; key: string; confirmed: boolean }>();
   const endedBy = new Map<string, string>();
-  const claims = new Map<string, { holder: string; at: number; sentBy: string | null }>();
+  const claims = new Map<string, { holder: string; at: number; sentBy: string | null; notice: string }>();
   const refuseStart = (cardId: string, generation: number, claim: string) => {
     const start = startOf(cardId, generation), held = claims.get(`${cardId}:${generation}`);
     if (start?.state !== "open" || held?.holder !== claim || (held.sentBy !== null && held.sentBy !== claim)) return false;
@@ -172,18 +172,20 @@ export function memoryBilling({ children, invoices = {}, subscriptions = [], pay
         const trialEnd = terms.purpose === "initial" && window.end && Date.parse(window.end) > Date.now() ? window.end : null;
         if (terms.expect && (monthlyCents > terms.expect.monthlyCents || (terms.expect.free && !trialEnd))) throw new Error("plan start admission: plan_start_offer_changed");
         if (terms.paid && trialEnd) throw new Error("plan start admission: plan_start_free_month");
+        if (!family.agreed) throw new Error("plan start admission: plan_start_not_agreed");
         familyWindows.set(child.parentId, window);
         childPrices.set(child.childId, { monthly: monthlyCents, key: prior?.confirmed ? prior.key : key, confirmed: prior?.confirmed ?? false });
         const start: PlanStart = { purpose: terms.purpose, monthlyCents, familyTerms: true, trialEnd, generation, key, card, at: Date.now(), state: "open", subscription: null, firstCharge: null, finished: null, email: "none", alert: null };
         planStarts.set(cardId, [...(planStarts.get(cardId) ?? []), start]);
-        claims.set(`${cardId}:${generation}`, { holder: claim, at: Date.now(), sentBy: null });
+        claims.set(`${cardId}:${generation}`, { holder: claim, at: Date.now(), sentBy: null, notice: terms.notice });
         return { ...start, claim: "held" };
       }
       if (!latest) throw new Error("plan_start_generation_gap");
       const held = claims.get(`${cardId}:${latest.generation}`);
       if (latest.state !== "open" || latest.generation !== generation || Date.now() - (held?.at ?? latest.at) < PLAN_ANSWER_MS) return { ...latest, claim: "busy" };
       if (held && held.sentBy === null) return { ...latest, claim: refuseStart(cardId, generation, held.holder) ? "withdrawn" : "busy" };
-      claims.set(`${cardId}:${generation}`, { holder: claim, at: Date.now(), sentBy: held?.sentBy ?? "earlier site" });
+      if (held?.notice !== terms.notice) throw new Error("plan start admission: plan_start_agreed_earlier");
+      claims.set(`${cardId}:${generation}`, { ...held, holder: claim, at: Date.now() });
       return { ...latest, claim: "held" };
     },
     async sendPlanStart(cardId, generation, claim) {

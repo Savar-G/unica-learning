@@ -14,6 +14,9 @@ export const MAYA_NOTICE_ARCHIVE: Readonly<Record<string, NoticeText>> = {
   ],
 };
 
+export const knownNotice = (version: unknown): string | null =>
+  typeof version === "string" && (version === MAYA_NOTICE_VERSION || Object.hasOwn(MAYA_NOTICE_ARCHIVE, version)) ? version : null;
+
 export function noticeShown(version: unknown): { version: string; text: NoticeText; earlier: boolean } {
   const earlier = typeof version === "string" && version !== MAYA_NOTICE_VERSION && Object.hasOwn(MAYA_NOTICE_ARCHIVE, version) ? version : null;
   return earlier ? { version: earlier, text: MAYA_NOTICE_ARCHIVE[earlier], earlier: true } : { version: MAYA_NOTICE_VERSION, text: MAYA_NOTICE, earlier: false };

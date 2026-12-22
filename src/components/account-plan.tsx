@@ -64,7 +64,7 @@ export interface PausePreview {
   token: string; weeks: number; remaining: number; year: number; late: boolean; targetNumber: number;
   charge: string; earliest: string | null; latest: string | null;
 }
-export interface RestartPreview { price: number; token: string; notice?: { id: string; version: string } | null }
+export interface RestartPreview { price: number; token: string; notice: { id: string; version: string } }
 const controlErrors: Record<string, string> = {
   allowance: "This pause exceeds the eight weeks available this calendar year. Choose fewer weeks.",
   not_delivered: "You can pause after the first workbook arrives.",
@@ -77,6 +77,7 @@ const controlErrors: Record<string, string> = {
   payment_refused: "Your payment did not go through. Please update your card. Then return here to restart the plan.",
   signup_discount: "Your St. Matthew's discount is not on this plan yet. Nothing was charged. Please email us and we will add it.",
   notice_changed: "The notice about how Maya works changed. Nothing was charged. Read the new notice, then confirm again. Questions? Email",
+  not_saved: "We could not save your agreement, so nothing was charged. Try again in a few minutes. Questions? Email",
   not_ended: "This plan has not ended. Reload the page to see its current state.",
 };
 
@@ -89,7 +90,7 @@ export function PlanControl({ cardId, name, mode, pending = false }: { cardId: s
   async function send(confirm: boolean): Promise<boolean> {
     setBusy(true); setError(null);
     try {
-      const response = await fetch(`/api/account/plan/${mode}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ card: cardId, weeks, action: confirm ? "confirm" : "preview", ...(confirm ? { token: preview?.token ?? restart?.token, notice: restart?.notice?.id } : {}) }) });
+      const response = await fetch(`/api/account/plan/${mode}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ card: cardId, weeks, action: confirm ? "confirm" : "preview", ...(confirm ? { token: preview?.token ?? restart?.token, notice: restart?.notice.id } : {}) }) });
       const body = await response.json();
       if (!response.ok || body.ok !== true) {
         const key = typeof body.error === "string" ? body.error : "failed";
@@ -100,6 +101,7 @@ export function PlanControl({ cardId, name, mode, pending = false }: { cardId: s
       }
       if (body.state === "applied" || body.state === "started") { setDone(mode); setPreview(null); setRestart(null); router.refresh(); return true; }
       if (mode === "pause") setPreview(body);
+      else if (typeof body.notice?.id !== "string" || typeof body.notice.version !== "string") { setError(controlErrors.not_saved); return false; }
       else setRestart({ price: body.price, token: body.token, notice: body.notice });
       return true;
     } catch { setError(controlErrors.pending); return false; }
@@ -135,7 +137,7 @@ export function PlanControlView({ name, mode, pending, open, busy, weeks, previe
             <p>{preview.remaining} weeks remain in {preview.year} after this pause.</p>
           </>}
           {mode === "restart" && <p>{restart ? `We charge no more than CAD ${restart.price.toFixed(2)} immediately. If a referral reward applies, this charge is CAD ${(Math.floor(Math.round(restart.price * 100) / 2) / 100).toFixed(2)}. Your regular price is CAD ${restart.price.toFixed(2)} a month until you cancel. ` : "Restart begins a paid plan immediately. Review the price before you confirm. "}A restart has no free month.</p>}
-          {mode === "restart" && restart?.notice && <PlanAgreement action="restart" version={restart.notice.version} />}
+          {mode === "restart" && restart && <PlanAgreement action="restart" version={restart.notice.version} />}
           <div className="acct-plan-buttons">
             <button type="button" className="btn" disabled={busy} onClick={() => send(!!(preview || restart))}>{busy ? "Please wait..." : preview || restart ? `Confirm ${mode}` : pending ? `Check ${mode}` : mode === "pause" ? "Review new dates" : "Review price"}</button>
             <button type="button" className="btn ghost" disabled={busy} onClick={close}>{pending ? "Close" : "Keep current plan"}</button>

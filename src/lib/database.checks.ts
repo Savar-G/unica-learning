@@ -536,6 +536,7 @@ export const DATABASE_CHECKS: readonly { table: string; name: string; definition
   {"table":"plan_control_operations","name":"plan_control_operations_state_check","definition":"CHECK ((state = ANY (ARRAY['open'::text, 'applied'::text, 'refused'::text])))"},
   {"table":"plan_control_operations","name":"plan_control_operations_token_check","definition":"CHECK (((char_length(token) >= 1) AND (char_length(token) <= 255)))"},
   {"table":"plan_control_operations","name":"plan_control_operations_weeks_check","definition":"CHECK (((weeks >= 0) AND (weeks <= 8)))"},
+  {"table":"plan_starts","name":"plan_starts_agreed","definition":"CHECK ((before_agreements OR ((notice_version IS NOT NULL) AND (notice_shown_at IS NOT NULL) AND (notice_agreed_at IS NOT NULL))))"},
   {"table":"plan_starts","name":"plan_starts_claim_whole","definition":"CHECK ((((claim IS NULL) = (claimed_at IS NULL)) AND ((sent_claim IS NULL) OR (claim IS NOT NULL))))"},
   {"table":"plan_starts","name":"plan_starts_email_attempts_check","definition":"CHECK ((email_attempts >= 0))"},
   {"table":"plan_starts","name":"plan_starts_email_error_check","definition":"CHECK ((char_length(email_error) <= 500))"},

@@ -3,17 +3,19 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { MAYA_NOTICE, MAYA_NOTICE_VERSION } from "@/lib/maya-notice";
 import { MAYA_NOTICE_ARCHIVE } from "@/lib/maya-notice-archive";
+import { safeNext } from "@/lib/sign-in-link";
 
 const PARENT = "11111111-1111-4111-8111-111111111111";
 const CHILD = "22222222-2222-4222-8222-222222222222";
 const BOOK = "33333333-3333-4333-8333-333333333333";
-const state = vi.hoisted(() => ({ agreement: "none" as "none" | "yes" | "fail" | "plan_start" | "carried_over", planOpen: true }));
+const state = vi.hoisted(() => ({ agreement: "none" as "none" | "yes" | "fail" | "plan_start" | "carried_over", planOpen: true, signedIn: true, waiting: [] as string[] | null, to: "" }));
 
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/plan-access", () => ({ familyPlanAccess: async () => ({ open: state.planOpen, reason: state.planOpen ? "open" : "ended" }) }));
-vi.mock("next/navigation", () => ({ usePathname: () => "/account/maya-notice", redirect: () => { throw new Error("redirect"); }, useRouter: () => ({}) }));
+vi.mock("next/navigation", () => ({ usePathname: () => "/account/maya-notice", redirect: (to: string) => { state.to = to; throw new Error("redirect"); }, useRouter: () => ({}) }));
 vi.mock("@/lib/supabase-auth", () => ({
-  parentId: async () => PARENT,
+  parentId: async () => (state.signedIn ? PARENT : null),
+  adminClient: () => ({ rpc: async () => (state.waiting ? { data: state.waiting, error: null } : { data: null, error: { message: "down" } }) }),
   sessionClient: async () => ({
     from: (table: string) => {
       const answer = () => {
@@ -33,7 +35,7 @@ const render = async (query: Record<string, string> = {}) => renderToStaticMarku
 const decline = (html: string) => html.match(/<form action="\/api\/desk\/open" method="post">(?:(?!<\/form>).)*name="maya" value="later"(?:(?!<\/form>).)*<\/form>/)?.[0] ?? null;
 
 describe("the Maya notice page", () => {
-  beforeEach(() => { state.agreement = "none"; state.planOpen = true; });
+  beforeEach(() => { state.agreement = "none"; state.planOpen = true; state.signedIn = true; state.waiting = []; });
 
   it("offers I agree and the way to open the desk without Maya, keeping where the parent was going", async () => {
     const html = await render({ child: CHILD, w: BOOK, p: "3", from: "qr" });
@@ -119,6 +121,29 @@ describe("the Maya notice page", () => {
       expect(html).not.toContain(MAYA_NOTICE[0].text.slice(0, 40));
     } finally { delete archive["2026-12-01"]; }
     expect(await render({ version: MAYA_NOTICE_VERSION })).toContain(">I agree</button>");
+  });
+
+  it("keeps the version a plan page named through sign-in, and nothing that is not a notice", async () => {
+    const archive = MAYA_NOTICE_ARCHIVE as Record<string, typeof MAYA_NOTICE>;
+    archive["2026-12-01"] = [{ title: "Old title", text: "Old text" }];
+    state.signedIn = false;
+    try {
+      for (const [version, next] of [["2026-12-01", "/account/maya-notice?version=2026-12-01"], [MAYA_NOTICE_VERSION, `/account/maya-notice?version=${MAYA_NOTICE_VERSION}`],
+        ["2020-01-01", "/account/maya-notice"], ["//evil.example", "/account/maya-notice"], ["constructor", "/account/maya-notice"], [undefined, "/account/maya-notice"]] as const) {
+        await expect(render(version ? { version } : {})).rejects.toThrow("redirect");
+        const url = new URL(state.to, "https://unica.test");
+        expect(url.pathname).toBe("/sign-in");
+        expect(safeNext(url.searchParams.get("next"))).toBe(next);
+      }
+    } finally { delete archive["2026-12-01"]; }
+  });
+
+  it("lets a carried-over parent agree when another child's plan waits for it, also when we cannot check", async () => {
+    state.agreement = "carried_over";
+    for (const waiting of [["card"], null]) {
+      state.waiting = waiting;
+      expect(await render()).toContain(">I agree</button>");
+    }
   });
 
   it("tells the carry-over step which notice is live", async () => {

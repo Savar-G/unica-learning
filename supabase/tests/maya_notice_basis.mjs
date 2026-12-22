@@ -85,14 +85,24 @@ async function check(db, peer, migration, order) {
   const before = await family();
   await agree(before.p, OLD);
 
+  const paid = await family(), card = randomUUID();
+  await db.query("insert into card_setups(id,parent_id,child_id,stripe_customer_id) values($1,$2,$3,'cus_paid')", [card, paid.p, paid.c]);
+  await db.query(`insert into plan_starts(card_setup_id,generation,parent_id,start_key,payment_method_id,purpose,monthly_cents,family_terms)
+    values($1,1,$2,$3,'pm','initial',7999,true)`, [card, paid.p, randomUUID()]);
+
   if (order === "voice first") await db.query(voiceNotice(migration));
   await db.query(migration(CHANGE));
   if (order === "voice last") await db.query(voiceNotice(migration));
   assert.equal((await scalar("(select count(*)::int from maya_notice_acceptances where basis='carried_over')")), 0, "the migration adds nobody");
+  assert.equal(await scalar("finish_plan_start($1,1,'started','sub_paid',now(),false)", [card]), true, "a start from before the migration still gets its answer");
+  assert.equal(await scalar("(select before_agreements from plan_starts where card_setup_id=$1)", [card]), true);
+  assert.equal(await row(paid), undefined, "a start from before the migration is no agreement");
+  await db.query("delete from parents where id=$1", [paid.p]);
   assert.equal((await row(before, OLD)).basis, "agreed", "every earlier row is a real agreement");
   assert.equal(await scalar("(select count(*)::int from maya_notice_withdrawals where parent_id=$1)", [traced.p]), 1, "the old trace becomes a mark");
   for (const f of ["accept_maya_notice(uuid,text,uuid,text,timestamptz,timestamptz)", "withdraw_maya_notice(uuid)", "carry_over_maya_notice(uuid[],text,boolean,integer)", "record_plan_checkout_notice(text,text)",
-    "preview_plan_restart(uuid,uuid,integer,text)", "agree_plan_restart(uuid,uuid,integer,text,uuid)"]) {
+    "preview_plan_restart(uuid,uuid,integer,text)", "cards_waiting_for_notice(uuid,text)",
+    "claim_agreed_plan_start(uuid,integer,text,text,text,integer,text,uuid,text,uuid,integer,boolean,boolean)"]) {
     assert.equal(await scalar(`has_function_privilege('service_role','${f}','execute')`), true);
     for (const role of ["anon", "authenticated"]) assert.equal(await scalar(`has_function_privilege('${role}','${f}','execute')`), false);
   }
@@ -229,7 +239,9 @@ async function scenarios(db, peer) {
     if (version) await scalar("record_plan_checkout_notice($1,$2)", [session, version]);
   };
   const saveCard = (f, session, at = new Date()) => db.query("update card_setups set card_saved_at=$2, card_saved_session=$3 where id=$1", [f.card, at, session]);
-  const admit = (f, purpose = "initial", generation = 1) => scalar("admit_family_plan_start($1,$2,$3,'pm',$4,7999,'')", [f.card, generation, randomUUID(), purpose]);
+  const claim = (f, { purpose = "initial", generation = 1, version = NOW, seen = null, holder = randomUUID() } = {}, on = db) =>
+    scalar("claim_agreed_plan_start($1,$2,$3,'pm',$4,7999,'',$5,$6,$7)", [f.card, generation, randomUUID(), purpose, holder, version, seen], on);
+  const starts = async (f) => (await db.query("select generation, state, notice_version from plan_starts where card_setup_id=$1 order by generation", [f.card])).rows;
   const finish = (f, state = "started", generation = 1) => scalar("finish_plan_start($1,$2,$3,$4,$5,false)",
     [f.card, generation, state, state === "refused" ? null : "sub_" + randomUUID(), state === "started" ? new Date() : null]);
   const rows = async (f) => (await db.query("select * from maya_notice_acceptances where parent_id=$1 order by notice_version", [f.p])).rows;
@@ -240,13 +252,24 @@ async function scenarios(db, peer) {
   const settings = async (f) => (await db.query("select * from maya_memory.settings where child_id=$1", [f.c])).rows[0];
   const carry = (apply = false, expect = null, live = NOW) => scalar("carry_over_maya_notice('{}'::uuid[],$1,$2,$3)", [live, apply, expect]);
   const preview = (f, version = NOW, generation = 2) => scalar("preview_plan_restart($1,$2,$3,$4)", [f.p, f.card, generation, version]);
-  const confirm = (f, id, version = NOW, generation = 2) => scalar("agree_plan_restart($1,$2,$3,$4,$5)", [f.p, f.card, generation, version, id]);
-  const started = async () => {
-    const f = await family();
+  const restart = async (f, generation = 2, version = NOW) => {
+    await claim(f, { purpose: "restart", generation, version, seen: await preview(f, version, generation) });
+    assert.equal(await finish(f, "started", generation), true);
+  };
+  const started = async (plan = null, at = "2 days") => {
+    const f = await family(plan);
     await saveCard(f, "cs_" + f.card);
-    await admit(f);
-    await finish(f);
+    await db.query("alter table plan_starts disable trigger bind_plan_start_agreement");
+    await db.query(`insert into plan_starts(card_setup_id,generation,parent_id,start_key,payment_method_id,purpose,monthly_cents,family_terms,state,started_at,finished_at,subscription_id,before_agreements)
+      values($1,1,$2,$3,'pm','initial',7999,true,'started',now() - $4::interval,now() - $4::interval,'sub_old',true)`, [f.card, f.p, randomUUID(), at]);
+    await db.query("alter table plan_starts enable trigger bind_plan_start_agreement");
     return f;
+  };
+  const sibling = async (f) => {
+    const kid = { p: f.p, c: randomUUID(), card: randomUUID() };
+    await db.query("insert into children(id,parent_id) values($1,$2)", [kid.c, f.p]);
+    await db.query("insert into card_setups(id,parent_id,child_id,stripe_customer_id) values($1,$2,$3,$4)", [kid.card, f.p, kid.c, "cus_" + kid.card]);
+    return kid;
   };
   const waits = async (work, waiter = db) => {
     work.catch(() => {});
@@ -255,6 +278,7 @@ async function scenarios(db, peer) {
     }
     assert.fail("expected the other connection to wait");
   };
+  const blockedOrDone = (work, waiter = db) => Promise.race([work.catch(() => {}), waits(work, waiter)]);
   const broken = async (code, run) => {
     await db.query(`create function break_agreement() returns trigger language plpgsql as $$ begin raise exception 'broken' using errcode = '${code}'; end $$;
       create trigger break_agreement before insert on maya_notice_acceptances for each row execute function break_agreement()`);
@@ -268,12 +292,12 @@ async function scenarios(db, peer) {
       await show(f, "cs_start", NOW);
       const clicked = new Date(Date.now() + 5);
       await saveCard(f, "cs_start", clicked);
+      const holder = randomUUID();
+      await claim(f, { holder });
       assert.deepEqual(await rows(f), []);
-      await admit(f);
-      assert.deepEqual(await rows(f), []);
-      await finish(f, "refused");
+      assert.equal(await scalar("refuse_plan_start($1,1,$2)", [f.card, holder]), true);
       assert.deepEqual(await rows(f), [], "a refused payment is no agreement");
-      await admit(f, "initial", 2);
+      await claim(f, { generation: 2 });
       await delay(10);
       await finish(f, "started", 2);
       const [row] = await rows(f);
@@ -283,128 +307,234 @@ async function scenarios(db, peer) {
       await db.query("update plan_starts set state='started' where card_setup_id=$1 and generation=2", [f.card]);
       assert.deepEqual(await rows(f), [row], "a repeat changes nothing");
     },
-    "only the payment page that saved the card counts": async () => {
-      const f = await family();
-      await show(f, "cs_winner", MEMORY);
-      await show(f, "cs_loser", NOW);
-      await saveCard(f, "cs_winner");
-      await admit(f);
-      await finish(f);
-      assert.deepEqual((await rows(f)).map((r) => r.notice_version), [MEMORY]);
-      const silent = await family();
-      await show(silent, "cs_silent", null);
-      await show(silent, "cs_late", NOW);
-      await saveCard(silent, "cs_silent");
-      await admit(silent);
-      await finish(silent);
-      assert.deepEqual(await rows(silent), []);
+    "no first plan starts without the parent's own agreement to the notice of today": async () => {
+      const ways = {
+        "a page from the earlier site": { page: null },
+        "a page with an earlier notice": { page: MEMORY },
+        "only the page that did not save the card names the notice": { page: null, other: NOW },
+        "the parent agreed to an earlier notice": { page: null, before: (f) => agree(f, MEMORY) },
+        "the family was only carried over": { page: null, before: async (f) => {
+          await db.query("insert into child_plan_states(child_id,parent_id,kind,read_at) values($1,$2,'paying',now())", [(await sibling(f)).c, f.p]);
+          assert.equal((await carry(true, 1)).added, 1);
+        } },
+        "the parent agreed and then turned Maya off": { page: null, before: async (f) => { await agree(f); await withdraw(f); } },
+        "a page with the notice of today": { page: NOW, open: true },
+        "I agree after a page from the earlier site": { page: null, before: agree, open: true },
+        "I agree after a page with an earlier notice": { page: MEMORY, before: agree, open: true },
+        "a sibling's plan agreed for the family": { page: null, open: true, before: async (f) => {
+          const kid = await sibling(f);
+          await show(kid, "cs_kid", NOW);
+          await saveCard(kid, "cs_kid");
+          await claim(kid);
+          await finish(kid);
+        } },
+      };
+      for (const [name, { page, other, before, open = false }] of Object.entries(ways)) {
+        const f = await family();
+        await show(f, "cs_way", page);
+        if (other) await show(f, "cs_other_way", other);
+        await saveCard(f, "cs_way");
+        await before?.(f);
+        const agreed = await rows(f);
+        assert.deepEqual(await scalar("cards_waiting_for_notice($1,$2)", [f.p, NOW]), open ? [] : [f.card], name);
+        if (open) {
+          assert.equal((await claim(f)).claim, "held", name);
+          assert.equal(await finish(f), true, name);
+          assert((await rows(f)).some((r) => r.notice_version === NOW && r.basis !== "carried_over"), name);
+          assert.deepEqual(await scalar("cards_waiting_for_notice($1,$2)", [f.p, NOW]), [], name);
+        } else {
+          await assert.rejects(claim(f), /plan_start_not_agreed/, name);
+          assert.deepEqual([await starts(f), await rows(f)], [[], agreed], name);
+          assert.equal(await scalar("(select count(*)::int from family_plan_windows where parent_id=$1 and not released and not confirmed)", [f.p]), 0, name);
+          await agree(f);
+          assert.equal((await claim(f)).claim, "held", `${name}: the parent can agree afterwards`);
+        }
+        await db.query("delete from parents where id=$1", [f.p]);
+      }
     },
-    "another plan found at Stripe, or a start with no page, is no agreement": async () => {
+    "the functions of the site before this one cannot create a start": async () => {
+      const f = await family();
+      await show(f, "cs_old_site", NOW);
+      await saveCard(f, "cs_old_site");
+      await assert.rejects(scalar("admit_family_plan_start($1,1,'k','pm','initial',7999,'')", [f.card]), /plan_start_not_agreed/);
+      await assert.rejects(scalar("claim_plan_start($1,1,'k','pm','initial',7999,'',$2)", [f.card, randomUUID()]), /plan_start_not_agreed/);
+      await claim(f);
+      await assert.rejects(db.query("update plan_starts set notice_version=null where card_setup_id=$1", [f.card]), { code: "23514" });
+      const paid = await started();
+      await assert.rejects(scalar("claim_plan_start($1,2,'r','pm','restart',7999,'',$2)", [paid.card, randomUUID()]), /plan_start_not_agreed/);
+      assert.deepEqual(await starts(paid), [{ generation: 1, state: "started", notice_version: null }]);
+    },
+    "another plan found at Stripe is no agreement": async () => {
       const f = await family();
       await show(f, "cs_other", NOW);
       await saveCard(f, "cs_other");
-      await admit(f);
-      await finish(f, "other");
-      assert.deepEqual(await rows(f), []);
-      assert.deepEqual(await rows(await started()), []);
+      await claim(f);
+      await assert.rejects(finish(f, "other"), /plan_start_unresolved/);
+      assert.deepEqual([await rows(f), (await starts(f))[0].state], [[], "open"]);
+    },
+    "only a saved card without a plan waits for the notice": async () => {
+      const waiting = async (f) => scalar("cards_waiting_for_notice($1,$2)", [f.p, NOW]);
+      const subscribed = await family("ended"), saved = await family("not_started");
+      for (const f of [subscribed, saved]) await saveCard(f, "cs_" + f.card);
+      assert.deepEqual([await waiting(await started()), await waiting(subscribed), await waiting(await family()), await waiting(saved)], [[], [], [], [saved.card]]);
     },
     "a withdrawal between the page and the start keeps Maya off": async () => {
       const f = await family();
       await show(f, "cs_withdrawn", NOW);
       await saveCard(f, "cs_withdrawn");
       await withdraw(f);
-      await admit(f);
+      await claim(f);
       await finish(f);
       assert.deepEqual(await rows(f), []);
     },
     "a restart shown before a withdrawal keeps Maya off, and one shown after it does not": async () => {
       const f = await started();
-      const id = await preview(f);
+      const seen = await preview(f);
       await withdraw(f);
-      assert.equal(await confirm(f, id), "agreed");
-      await admit(f, "restart", 2);
+      await claim(f, { purpose: "restart", generation: 2, seen });
       await finish(f, "started", 2);
       assert.deepEqual(await rows(f), []);
       await delay(5);
-      assert.equal(await confirm(f, await preview(f, NOW, 3), NOW, 3), "agreed");
-      await admit(f, "restart", 3);
-      await finish(f, "started", 3);
+      await restart(f, 3);
       assert.deepEqual((await rows(f)).map((r) => r.basis), ["plan_start"]);
     },
-    "a restart that timed out keeps the evidence, and the recovery saves it once": async () => {
-      const f = await started();
-      const id = await preview(f);
-      assert.equal(await confirm(f, id), "agreed");
-      const evidence = async () => (await db.query("select * from maya_notice_restarts where id=$1", [id])).rows[0];
-      const kept = await evidence();
-      assert.equal(await confirm(f, id), "agreed");
-      await admit(f, "restart", 2);
-      assert.deepEqual(await rows(f), [], "nothing counts before Stripe answers");
-      assert.equal(await confirm(f, null), "agreed", "a check of an open restart does not need the preview");
-      assert.deepEqual(await evidence(), kept);
-      await finish(f, "started", 2);
-      await finish(f, "started", 2);
-      const [row, ...more] = await rows(f);
-      assert.deepEqual(more, []);
-      assert.partialDeepStrictEqual(row, agreedStart);
-      assert.equal(+row.accepted_at, +kept.agreed_at);
-    },
-    "a restart is refused before Stripe when the parent did not see the current notice": async () => {
+    "a restart needs the screen of its own family, card, generation and notice": async () => {
       const f = await started(), other = await started();
-      const id = await preview(f, MEMORY);
-      assert.equal(await confirm(f, id), "stale");
-      assert.equal(await confirm(f, null), "stale");
-      assert.equal(await confirm(f, randomUUID()), "stale");
-      assert.equal(await confirm(f, id, MEMORY, 3), "stale");
-      assert.equal(await confirm(other, id, MEMORY), "stale");
+      const seen = await preview(f), older = await preview(f, MEMORY), next = await preview(f, NOW, 3), foreign = await preview(other);
+      for (const [name, asked] of Object.entries({ "no screen": {}, "an unknown screen": { seen: randomUUID() }, "an earlier notice": { seen: older },
+        "another generation": { seen: next }, "another family": { seen: foreign }, "the notice moved on": { seen, version: "2027-01-01" }, "no notice": { seen, version: null } })) {
+        await assert.rejects(claim(f, { purpose: "restart", generation: 2, ...asked }), /plan_start_not_agreed/, name);
+      }
       assert.equal(await preview({ p: other.p, card: f.card }), null);
-      assert.equal(await scalar("(select count(*)::int from maya_notice_restarts where agreed_at is not null)"), 0);
-      await admit(f, "restart", 2);
-      await finish(f, "started", 2);
-      assert.deepEqual(await rows(f), [], "a preview that nobody confirmed is no agreement");
+      assert.equal((await starts(f)).length, 1);
+      assert.equal((await claim(f, { purpose: "restart", generation: 2, seen })).claim, "held");
     },
-    "a failed agreement never hides a started plan, and a lock conflict tries the whole record again": async () => {
-      const f = await family();
-      await show(f, "cs_broken", NOW);
-      await saveCard(f, "cs_broken");
-      await admit(f);
-      const state = () => scalar("(select state from plan_starts where card_setup_id=$1)", [f.card]);
-      await broken("40P01", async () => { await assert.rejects(finish(f), { code: "40P01" }); });
-      assert.equal(await state(), "open");
-      await finish(f);
-      assert.equal((await rows(f)).length, 1);
-      const g = await family();
-      await show(g, "cs_broken_2", NOW);
-      await saveCard(g, "cs_broken_2");
-      await admit(g);
-      await broken("P0001", async () => { assert.equal(await finish(g), true); });
-      assert.deepEqual(await rows(g), []);
+    "two restarts at the same moment: one start, with the agreement it was made with": async () => {
+      const f = await started();
+      const [mine, yours] = [await preview(f), await preview(f)];
+      const holder = randomUUID();
+      await peer.query("begin");
+      const first = await claim(f, { purpose: "restart", generation: 2, seen: mine, holder }, peer);
+      const late = claim(f, { purpose: "restart", generation: 2, seen: yours });
+      await waits(late);
+      await peer.query("commit");
+      assert.deepEqual([first.claim, (await late).claim], ["held", "busy"]);
+      const shown = await scalar("(select shown_at from maya_notice_restarts where id=$1)", [mine]);
+      assert.deepEqual(await scalar("(select notice_shown_at from plan_starts where card_setup_id=$1 and generation=2)", [f.card]), shown);
+      await peer.query("begin");
+      assert.equal(await scalar("refuse_plan_start($1,2,$2)", [f.card, holder], peer), true);
+      const next = claim(f, { purpose: "restart", generation: 3, seen: yours });
+      await blockedOrDone(next);
+      await peer.query("commit");
+      await assert.rejects(next, /plan_start_not_agreed|plan_start_generation_gap/, "an agreement to start 2 never pays for start 3");
+      assert.deepEqual(await starts(f), [{ generation: 1, state: "started", notice_version: null }, { generation: 2, state: "refused", notice_version: NOW }]);
+      assert.deepEqual(await rows(f), []);
     },
-    "a carried-over family keeps its history whatever comes first": async () => {
-      const restart = async (f) => {
-        assert.equal(await confirm(f, await preview(f)), "agreed");
-        await admit(f, "restart", 2);
-        await finish(f, "started", 2);
-      };
-      const steps = { restart, agree, read };
-      const orders = [["restart", "read"], ["agree", "read"], ["read", "restart"], ["read", "agree"], ["restart", "agree", "read"],
-        ["agree", "restart", "read"], ["read", "agree", "restart"], ["read", "restart", "agree"]];
-      for (const before of [null, MEMORY]) {
-        for (const order of orders) {
-          const f = await started();
-          await db.query("insert into child_plan_states(child_id,parent_id,kind,read_at) values($1,$2,'paying',now())", [f.c, f.p]);
-          if (before) { await agree(f, before); await read(f, before); }
-          const earlier = await settings(f);
-          await carry(true, 1);
-          for (const step of order) await steps[step](f);
-          const memory = await read(f), name = `${before ?? "never"}: ${order.join(", ")}`;
-          assert.equal(memory.enabled, true, name);
-          const now = await settings(f);
-          assert.equal(now.cleared_at, null, `${name}: the history stays`);
-          if (before) assert.deepEqual(now.agreed_at, earlier.agreed_at, name);
+    "when the notice changes, an unsent start is withdrawn and a sent one only waits for its answer": async () => {
+      const make = { restart: started, initial: async () => {
+        const f = await family();
+        await show(f, "cs_moves", MEMORY);
+        await saveCard(f, "cs_moves");
+        return f;
+      } };
+      const idle = (f) => db.query("update plan_starts set claimed_at = claimed_at - interval '61 seconds' where card_setup_id=$1 and claimed_at is not null", [f.card]);
+      for (const [purpose, ready] of Object.entries(make)) {
+        for (const sent of [false, true]) {
+          const name = `${purpose}, ${sent ? "sent" : "not sent"}`, f = await ready(), holder = randomUUID();
+          const generation = purpose === "restart" ? 2 : 1;
+          const seen = purpose === "restart" ? await preview(f, MEMORY, generation) : null;
+          await claim(f, { purpose, generation, version: MEMORY, seen, holder });
+          if (sent) assert.equal(await scalar("send_plan_start($1,$2,$3)", [f.card, generation, holder]), true);
+          await idle(f);
+          const again = claim(f, { purpose, generation });
+          if (sent) {
+            await assert.rejects(again, /plan_start_agreed_earlier/, name);
+            assert.equal(await scalar("(select claim from plan_starts where card_setup_id=$1 and generation=$2)", [f.card, generation]), holder, `${name}: the first request can still settle it`);
+            assert.equal(await finish(f, "started", generation), true);
+            assert.deepEqual((await rows(f)).map((r) => r.notice_version), [MEMORY], `${name}: it counts for the notice the parent saw`);
+          } else {
+            assert.equal((await again).claim, "withdrawn", name);
+            await assert.rejects(claim(f, { purpose, generation: generation + 1 }), /plan_start_not_agreed/, name);
+            assert.equal((await starts(f)).at(-1).state, "refused");
+            if (purpose === "restart") await restart(f, generation + 1);
+            else {
+              await agree(f);
+              assert.equal((await claim(f, { generation: generation + 1 })).claim, "held");
+            }
+          }
           await db.query("delete from parents where id=$1", [f.p]);
         }
       }
+    },
+    "a start from before this change is settled, never sent again": async () => {
+      const f = await family();
+      await show(f, "cs_open", NOW);
+      await saveCard(f, "cs_open");
+      await claim(f);
+      await db.query("update plan_starts set claim=null, claimed_at=null, sent_claim=null, before_agreements=true, notice_version=null, notice_shown_at=null, notice_agreed_at=null, started_at = started_at - interval '2 minutes' where card_setup_id=$1", [f.card]);
+      await assert.rejects(claim(f), /plan_start_agreed_earlier/);
+      assert.equal(await finish(f), true);
+      assert.deepEqual(await rows(f), []);
+    },
+    "a plan is not recorded as started before its agreement is saved": async () => {
+      const f = await family();
+      await show(f, "cs_broken", NOW);
+      await saveCard(f, "cs_broken");
+      await claim(f);
+      for (const code of ["40P01", "P0001"]) {
+        await broken(code, async () => { await assert.rejects(finish(f), { code }); });
+        assert.deepEqual([(await starts(f))[0].state, await rows(f)], ["open", []]);
+      }
+      assert.equal(await finish(f), true);
+      assert.equal((await rows(f)).length, 1);
+    },
+    "memory that a parent agreed to survives the new notice in every order": async () => {
+      const kept = {
+        "never agreed": {}, "only an older notice": { version: OLD }, "memory on": { version: MEMORY }, "memory agreed, not read yet": { version: MEMORY, unread: true },
+        "a preference": { version: MEMORY, choice: "preference" }, "cleared": { version: MEMORY, choice: "clear" }, "turned off": { version: MEMORY, choice: "disable" },
+      };
+      const steps = {
+        restart, agree, read,
+        carry: async () => { const { to_add: due } = await carry(); await carry(true, due); },
+        start: async (f) => {
+          const kid = await sibling(f), session = "cs_" + kid.card;
+          await show(kid, session, NOW);
+          await saveCard(kid, session);
+          await claim(kid);
+          await finish(kid);
+        },
+      };
+      const orders = [["carry", "read"], ["read", "carry"]];
+      for (const real of ["restart", "start", "agree"]) {
+        orders.push([real, "carry", "read"], [real, "read", "carry"], ["carry", real, "read"], ["carry", "read", real], ["read", real, "carry"], ["read", "carry", real]);
+      }
+      const wrong = [];
+      for (const [name, { version, choice, unread }] of Object.entries(kept)) {
+        for (const order of orders) {
+          const f = await started("paying");
+          await db.query("update children set learning_styles = '{pictures}', learning_updated_at = now() - interval '1 day' where id=$1", [f.c]);
+          await db.query("insert into child_profiles(child_id,parent_id,profile) values($1,$2,$3)", [f.c, f.p, { assessment: {
+            completedAt: new Date(Date.now() - 86_400_000).toISOString(), profile: { behaviour: { unreliable: false }, standards: [{ code: "3.OA.1", total: 4, correct: 3 }] } } }]);
+          if (version) await agree(f, version);
+          if (version === MEMORY && !unread) {
+            const first = await read(f, MEMORY);
+            if (choice) await choose(f, first.revision, choice, MEMORY);
+          }
+          const before = await settings(f);
+          for (const step of order) await steps[step](f);
+          const now = await read(f), after = await settings(f);
+          const told = order.some((step) => ["restart", "start", "agree"].includes(step));
+          const expected = {
+            enabled: choice === "disable" ? false : version === MEMORY || told,
+            preference: before?.preference ?? "auto", cleared: before?.cleared_at ?? null,
+            history: choice === "disable" || (version !== MEMORY && !told) ? undefined : choice !== "clear",
+          };
+          const got = { enabled: now?.enabled, preference: after.preference, cleared: after.cleared_at, history: now?.enabled ? now.assessment !== null && now.styles !== null : undefined };
+          try { assert.deepEqual(got, expected); } catch { wrong.push(`${name}: ${order.join(", ")}: ${JSON.stringify(got)}`); }
+          await db.query("delete from parents where id=$1", [f.p]);
+        }
+      }
+      assert.deepEqual(wrong, []);
     },
     "memory waits for the parent, and a parent's own choice always wins": async () => {
       const kin = async (prepare = async () => {}) => {
@@ -441,6 +571,59 @@ async function scenarios(db, peer) {
       await peer.query("commit");
       assert.equal(await pending, "saved");
       assert.equal((await read(f)).enabled, true);
+    },
+    "after a withdrawal memory starts again only with a new agreement, and never with the old history": async () => {
+      const again = { restart, agree, start: async (f) => {
+        const kid = await sibling(f), session = "cs_" + kid.card;
+        await show(kid, session, NOW);
+        await saveCard(kid, session);
+        await claim(kid);
+        await finish(kid);
+      } };
+      for (const [name, step] of Object.entries(again)) {
+        for (const off of [false, true]) {
+          const f = await started("paying");
+          await agree(f, MEMORY);
+          if (off) await choose(f, (await read(f, MEMORY)).revision, "disable", MEMORY);
+          else await read(f, MEMORY);
+          await withdraw(f);
+          assert.equal((await carry(true, 0)).added, 0);
+          assert.equal((await read(f)).notice, false, name);
+          await delay(5);
+          const { at } = (await db.query("select clock_timestamp() as at")).rows[0];
+          await step(f);
+          assert.equal((await carry(true, 0)).added, 0);
+          assert.equal((await read(f)).enabled, !off, `${name}, off ${off}`);
+          assert((await settings(f)).cleared_at >= at, name);
+          await db.query("delete from parents where id=$1", [f.p]);
+        }
+      }
+    },
+    "an agreement to an earlier memory notice and a first read of the new one cannot miss each other": async () => {
+      for (const first of ["read", "agree"]) {
+        const f = await family("paying");
+        await carry(true, 1);
+        await peer.query("begin");
+        await (first === "read" ? read(f, NOW, peer) : scalar("accept_maya_notice($1,$2,$1)", [f.p, MEMORY], peer));
+        const second = first === "read" ? agree(f, MEMORY) : read(f);
+        await blockedOrDone(second);
+        await peer.query("commit");
+        await second;
+        assert.partialDeepStrictEqual(await settings(f), { enabled: true, waiting: false }, `${first} first`);
+        await db.query("delete from parents where id=$1", [f.p]);
+      }
+    },
+    "carry-over reads the clock after it waited for the plan": async () => {
+      const f = await family("paying");
+      await db.query("update child_plan_states set kind='ending', ends_at=clock_timestamp() + interval '700 milliseconds' where child_id=$1", [f.c]);
+      await peer.query("begin");
+      await peer.query("select 1 from child_plan_states where child_id=$1 for update", [f.c]);
+      const pending = carry(true, 1);
+      await waits(pending);
+      await delay(800);
+      await peer.query("commit");
+      assert.partialDeepStrictEqual(await pending, { to_add: 1, added: 0, skipped: 1 });
+      assert.deepEqual(await rows(f), []);
     },
     "carry-over checks the plan again under its locks and reports who was skipped": async () => {
       const ends = await family("paying"), stays = await family("paying");
@@ -503,6 +686,7 @@ async function scenarios(db, peer) {
   };
   const failures = [];
   for (const [name, run] of Object.entries(cases)) {
+    if (process.env.ONLY && !name.includes(process.env.ONLY)) continue;
     await db.query("delete from parents");
     try { await run(); } catch (error) {
       failures.push(`${name}: ${error.message.split("\n").slice(0, 6).join(" ")}`);

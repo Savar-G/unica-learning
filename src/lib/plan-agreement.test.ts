@@ -1,11 +1,14 @@
+import { createClient } from "@supabase/supabase-js";
 import Stripe from "stripe";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { PlanAgreement } from "@/components/plan-agreement";
+import type { Database } from "@/lib/database";
 import { cardTerms, type FamilyPlanOffer } from "@/lib/family-plan-words";
 import { MAYA_NOTICE_VERSION } from "@/lib/maya-notice";
 import { planAgreementMarkdown } from "@/lib/plan-agreement";
+import { cardsWaitingForNotice } from "@/lib/plan-agreement-server";
 import { reportCardCheckout, type ReportCardSetup } from "@/lib/stripe";
 
 vi.mock("server-only", () => ({}));
@@ -50,4 +53,16 @@ describe("the sentence next to a plan button", () => {
     expect(submit.length).toBeLessThanOrEqual(1200);
     expect(body.get("metadata[maya_notice]")).toBe(MAYA_NOTICE_VERSION);
   });
+});
+
+it("reads which saved cards wait for the current notice, and never takes a failed read for none", async () => {
+  const asked: unknown[] = [];
+  const read = (answer: Response) => cardsWaitingForNotice(createClient<Database>("https://synthetic.invalid", "synthetic", { auth: { persistSession: false, autoRefreshToken: false }, global: { fetch: async (_url, init) => {
+    asked.push(JSON.parse(String(init?.body)));
+    return answer;
+  } } }), PARENT);
+  expect([...await read(Response.json(["card"]))]).toEqual(["card"]);
+  expect(asked).toEqual([{ p_parent: PARENT, p_version: MAYA_NOTICE_VERSION }]);
+  await expect(read(Response.json({ message: "down" }, { status: 500 }))).rejects.toThrow("down");
+  await expect(read(Response.json(null))).rejects.toThrow("unknown answer");
 });

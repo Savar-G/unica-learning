@@ -449,18 +449,10 @@ describe("the card step of a v2 report", () => {
         expect(rpcCalls.indexOf("record_plan_checkout_notice")).toBeGreaterThan(rpcCalls.indexOf("record_plan_checkout_terms"));
       });
 
-      it("closes the payment page when it cannot be recorded", async () => {
-        noticeAnswers = [down, down];
+      it.each([["the call fails", down], ["the function is missing", { status: 404, body: { code: "PGRST202", message: "Could not find the function" } }]])("closes the payment page when %s", async (_, answer) => {
+        noticeAnswers = [answer, answer];
         expect(await started()).toEqual({ ok: false, error: "store_failed", status: 502 });
         expect(sessions.expire).toHaveBeenCalledWith("cs_live_fake");
-      });
-
-      it("still hands out the page on a database without the new function", async () => {
-        const log = vi.spyOn(console, "warn").mockImplementation(() => {});
-        noticeAnswers = [{ status: 404, body: { code: "PGRST202", message: "Could not find the function" } }];
-        expect(await started()).toMatchObject({ ok: true, state: "stripe" });
-        expect(noticeSaved).toHaveLength(1);
-        log.mockRestore();
       });
     });
 

@@ -157,46 +157,18 @@ describe("the notice text", () => {
   });
 });
 
-describe("the notice store on a database without the new columns", () => {
-  const old = { parent_id: PARENT, notice_version: MAYA_NOTICE_VERSION, accepted_by: PARENT, accepted_at: "2026-12-21T12:00:00+00:00" };
-  const missing = (body: Record<string, string>, status: number) => Response.json(body, { status });
-  function database(answer: (request: { path: string; select: string | null; body: unknown }) => Response) {
-    const seen: string[] = [];
-    const db = createClient<Database>("https://test.invalid", "test", { db: { retry: false }, global: { fetch: async (input, init) => {
-      const url = new URL(String(input)), select = url.searchParams.get("select");
-      seen.push(`${init?.method ?? "GET"} ${url.pathname.split("/").at(-1)}${select ? ` ${select}` : ""}`);
-      return answer({ path: url.pathname, select, body: init?.body ? JSON.parse(String(init.body)) : null });
-    } } });
-    return { store: noticeStore(db), seen };
-  }
-
-  it("reads an earlier agreement as one the parent made", async () => {
-    const { store } = database(({ select }) => select?.includes("basis")
-      ? missing({ code: "42703", message: "column maya_notice_acceptances.basis does not exist" }, 400) : Response.json([old]));
-    expect(await store.read(PARENT, MAYA_NOTICE_VERSION)).toMatchObject({ acceptedBy: PARENT, basis: "agreed" });
-  });
-
-  it.each([["42703", "column maya_notice_acceptances.parent_id does not exist", 400], ["42501", "permission denied: basis", 403], ["57014", "canceling statement", 500]])(
-    "does not mistake a real error for an old database: %s %s", async (code, message, status) => {
-      const { store, seen } = database(() => missing({ code, message }, status));
+describe("the notice store", () => {
+  it.each([["42703", "column maya_notice_acceptances.basis does not exist", 400], ["PGRST202", "Could not find the function", 404], ["57014", "canceling statement", 500]])(
+    "never reads or saves an agreement around a failing database: %s", async (code, message, status) => {
+      const seen: string[] = [];
+      const store = noticeStore(createClient<Database>("https://test.invalid", "test", { db: { retry: false }, global: { fetch: async (input, init) => {
+        seen.push(`${init?.method ?? "GET"} ${new URL(String(input)).pathname.split("/").at(-1)}`);
+        return Response.json({ code, message }, { status });
+      } } }));
       await expect(store.read(PARENT, MAYA_NOTICE_VERSION)).rejects.toThrow(message);
-      expect(seen).toHaveLength(1);
+      await expect(store.save({ parentId: PARENT, version: MAYA_NOTICE_VERSION, acceptedBy: PARENT })).rejects.toThrow(message);
+      expect(seen).toEqual(["GET maya_notice_acceptances", "POST accept_maya_notice"]);
     });
-
-  it("saves I agree the old way, once, and only when the new function is missing", async () => {
-    const written: unknown[] = [];
-    const { store } = database(({ path, body }) => {
-      if (path.endsWith("/rpc/accept_maya_notice")) return missing({ code: "PGRST202", message: "Could not find the function" }, 404);
-      written.push(body);
-      return written.length === 1 ? new Response(null, { status: 201 }) : missing({ code: "23505", message: "duplicate key" }, 409);
-    });
-    const row = { parentId: PARENT, version: MAYA_NOTICE_VERSION, acceptedBy: PARENT };
-    expect([await store.save(row), await store.save(row)]).toEqual(["saved", "saved"]);
-    expect(written[0]).toEqual({ parent_id: PARENT, notice_version: MAYA_NOTICE_VERSION, accepted_by: PARENT });
-    const broken = database(() => missing({ code: "XX000", message: "broken" }, 500));
-    await expect(broken.store.save(row)).rejects.toThrow("broken");
-    expect(broken.seen).toEqual(["POST accept_maya_notice"]);
-  });
 });
 
 describe("earlier notices", () => {

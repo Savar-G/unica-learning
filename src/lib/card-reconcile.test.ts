@@ -396,14 +396,14 @@ describe("a plan creation lands late (the review's second case)", () => {
     const f = family({ stripe: stripeFake({ plans: ["sub_live"] }) });
     expect(await f.start()).toEqual({ ok: false, error: "already" });
     expect(f.stripe.creates()).toEqual([]);
-    await f.b.store.claimPlanStart("card-1", 1, "key-old", "pm_old", "press-1", { purpose: "initial", monthlyCents: 7999 });
+    await f.b.store.claimPlanStart("card-1", 1, "key-old", "pm_old", "press-1", { purpose: "initial", monthlyCents: 7999, notice: "2026-12-22" });
     expect(await f.start()).toEqual({ ok: false, error: "already" });
     expect(record(f)).toMatchObject({ state: "open", subscription: null });
   });
 
   it("keeps the original request open during normal recovery and alerts the team after 24 hours", async () => {
     const f = family({ stripe: stripeFake({ plans: ["sub_live"] }) });
-    await f.b.store.claimPlanStart("card-1", 1, "key-old", "pm_old", "press-1", { purpose: "initial", monthlyCents: 7999 });
+    await f.b.store.claimPlanStart("card-1", 1, "key-old", "pm_old", "press-1", { purpose: "initial", monthlyCents: 7999, notice: "2026-12-22" });
     later(PLAN_ANSWER_MS + 1);
     expect(await checkCustomerCard("cus_1", f.seams, Date.now())).toMatchObject({ plan: "waiting", failure: null });
     expect(record(f)).toMatchObject({ state: "open", subscription: null });
@@ -493,7 +493,7 @@ describe("two presses, and a record that stays", () => {
 
   it("one generation holds one key: a second admission gets the first key and card, and a stale generation opens nothing", async () => {
     const f = family();
-    const terms = { purpose: "initial", monthlyCents: 7999 } as const;
+    const terms = { purpose: "initial", monthlyCents: 7999, notice: "2026-12-22" } as const;
     const { claim, ...first } = await f.b.store.claimPlanStart("card-1", 1, "key-a", "pm_a", "press-1", terms);
     expect(claim).toBe("held");
     expect(await f.b.store.claimPlanStart("card-1", 1, "key-b", "pm_b", "press-2", terms)).toMatchObject({ key: "key-a", card: "pm_a", generation: 1, claim: "busy" });
@@ -579,6 +579,39 @@ describe("a request settles only the start it claimed", () => {
     expect(record(f)).toMatchObject({ generation: 1, state: "refused" });
     expect(await f.start()).toMatchObject({ ok: true, generation: 2 });
     expect(made(f)).toEqual(["sub_made_1"]);
+  });
+});
+
+describe("the agreement a start is made with", () => {
+  const params = { cardSetup: "card-1", customer: "cus_1", price: 79.99, deliveryConfirmed: true };
+
+  it("sends nothing without the parent's agreement, and starts once the parent agreed", async () => {
+    const f = family();
+    f.b.family.agreed = false;
+    expect(await f.start()).toEqual({ ok: false, error: "not_agreed" });
+    expect([f.stripe.creates(), record(f)]).toEqual([[], undefined]);
+    f.b.family.agreed = true;
+    expect(await f.start()).toMatchObject({ ok: true, generation: 1 });
+  });
+
+  it("never sends a start again under another notice, and still records its plan when it lands", async () => {
+    const f = family({ stripe: stripeFake({ lose: (w) => w.kind === "create" }) });
+    const earlier = { ...f.b.store, claimPlanStart: (...[id, generation, key, card, claim, terms]: Parameters<typeof f.b.store.claimPlanStart>) =>
+      f.b.store.claimPlanStart(id, generation, key, card, claim, { ...terms, notice: "2026-12-01" }) };
+    expect(await startPlan(f.stripe.client, params, undefined, earlier)).toEqual({ ok: false, error: "unconfirmed" });
+    later(PLAN_ANSWER_MS + 1);
+    expect(await f.start()).toEqual({ ok: false, error: "unconfirmed" });
+    expect(f.stripe.creates()).toHaveLength(1);
+    f.stripe.land();
+    expect(await f.start()).toMatchObject({ ok: true, subscription: "sub_made_1", generation: 1 });
+  });
+
+  it.each(["Could not find the function public.claim_agreed_plan_start", "fetch failed"])("charges nothing when the agreement cannot be saved: %s", async (message) => {
+    const f = family(), log = vi.spyOn(console, "error").mockImplementation(() => {});
+    f.b.fail.admit = new Error(message);
+    expect(await f.start()).toEqual({ ok: false, error: "not_saved" });
+    expect([f.stripe.creates(), record(f)]).toEqual([[], undefined]);
+    log.mockRestore();
   });
 });
 
@@ -869,7 +902,9 @@ describe("a plan start with the row", () => {
   it("starts no plan without the row's store, or for a card setup that does not exist", async () => {
     const f = family({ children: [] });
     await expect(startPlan(f.stripe.client, { cardSetup: "card-1", customer: "cus_1", price: 79.99, deliveryConfirmed: true }, undefined, null)).rejects.toThrow("No card rows");
-    await expect(f.start()).rejects.toThrow("plan_start_no_card_setup");
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    expect(await f.start()).toEqual({ ok: false, error: "not_saved" });
+    log.mockRestore();
     expect(f.stripe.creates()).toEqual([]);
   });
 });
@@ -886,7 +921,7 @@ describe("the webhook's part", () => {
 
   it("leaves a row with no card alone, as it has no truth to enforce", async () => {
     const f = family({ stripe: stripeFake({ plans: ["sub_1"] }) });
-    await f.b.store.claimPlanStart("card-1", 1, "key-1", "pm_old", "press-1", { purpose: "initial", monthlyCents: 7999 });
+    await f.b.store.claimPlanStart("card-1", 1, "key-1", "pm_old", "press-1", { purpose: "initial", monthlyCents: 7999, notice: "2026-12-22" });
     expect(await f.b.store.refusePlanStart("card-1", 1, "press-1")).toBe(true);
     expect(await checkCustomerCard("cus_1", f.seams)).toMatchObject({ wrote: 0, plan: "none", failure: null });
     expect(f.stripe.writes()).toBe(0);

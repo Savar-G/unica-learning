@@ -94,15 +94,14 @@ $$;
 revoke all on function public.record_plan_checkout_notice(text, text) from public, anon, authenticated;
 grant execute on function public.record_plan_checkout_notice(text, text) to service_role;
 
--- What the restart screen said, and when the parent pressed Confirm restart. generation is the plan start it belongs to.
+-- What one restart screen said. It is good for one plan start: the generation it names.
 create table public.maya_notice_restarts (
   id uuid primary key default gen_random_uuid(),
   parent_id uuid not null references public.parents (id) on delete cascade,
   card_setup_id uuid not null references public.card_setups (id) on delete cascade,
   generation integer not null check (generation >= 1),
   notice_version text not null check (char_length(notice_version) between 1 and 40),
-  shown_at timestamptz not null default clock_timestamp(),
-  agreed_at timestamptz
+  shown_at timestamptz not null default clock_timestamp()
 );
 create index maya_notice_restarts_card_idx on public.maya_notice_restarts (card_setup_id, generation);
 create index maya_notice_restarts_parent_idx on public.maya_notice_restarts (parent_id);
@@ -118,7 +117,7 @@ declare preview uuid;
 begin
   perform 1 from public.parents where id = p_parent and deletion_requested_at is null for share;
   if not found or not exists (select 1 from public.card_setups where id = p_card and parent_id = p_parent) then return null; end if;
-  delete from public.maya_notice_restarts where card_setup_id = p_card and agreed_at is null and shown_at < now() - interval '1 day';
+  delete from public.maya_notice_restarts where card_setup_id = p_card and shown_at < now() - interval '1 day';
   insert into public.maya_notice_restarts (parent_id, card_setup_id, generation, notice_version)
     values (p_parent, p_card, p_generation, p_version) returning id into preview;
   return preview;
@@ -126,52 +125,108 @@ end $$;
 revoke all on function public.preview_plan_restart(uuid, uuid, integer, text) from public, anon, authenticated;
 grant execute on function public.preview_plan_restart(uuid, uuid, integer, text) to service_role;
 
--- Called before Stripe. 'stale': the parent did not see the current notice next to this restart, so nothing is charged.
--- A start that already exists keeps what was agreed for it.
-create function public.agree_plan_restart(p_parent uuid, p_card uuid, p_generation integer, p_version text, p_preview uuid default null) returns text
-language plpgsql security definer set search_path = '' as $$
-begin
-  perform 1 from public.parents where id = p_parent and deletion_requested_at is null for share;
-  if not found then return 'stale'; end if;
-  if exists (select 1 from public.plan_starts where card_setup_id = p_card and parent_id = p_parent and generation = p_generation) then return 'agreed'; end if;
-  update public.maya_notice_restarts set agreed_at = coalesce(agreed_at, clock_timestamp())
-    where id = p_preview and parent_id = p_parent and card_setup_id = p_card and generation = p_generation and notice_version = p_version;
-  return case when found then 'agreed' else 'stale' end;
-end $$;
-revoke all on function public.agree_plan_restart(uuid, uuid, integer, text, uuid) from public, anon, authenticated;
-grant execute on function public.agree_plan_restart(uuid, uuid, integer, text, uuid) to service_role;
+-- A parent's own agreement to this version that covers a first start: the payment page that saved the card, or an agreement
+-- by the parent for the family. A carried-over family did not agree.
+create function public.first_start_agreement(p_card uuid, p_version text) returns table (shown_at timestamptz, agreed_at timestamptz)
+language sql stable security definer set search_path = '' as $$
+  select x.shown_at, x.agreed_at from (
+    select n.shown_at, c.card_saved_at as agreed_at, 0 as rank from public.card_setups c
+      join public.plan_checkout_terms t on t.session_id = c.card_saved_session and t.card_setup_id = c.id
+      join public.maya_notice_checkouts n on n.session_id = t.session_id and n.notice_version = p_version
+      where c.id = p_card and c.card_saved_at is not null
+    union all
+    select a.accepted_at, a.accepted_at, 1 from public.card_setups c
+      join public.maya_notice_acceptances a on a.parent_id = c.parent_id and a.notice_version = p_version and a.basis <> 'carried_over'
+      where c.id = p_card
+  ) x order by x.rank limit 1;
+$$;
+revoke all on function public.first_start_agreement(uuid, text) from public, anon, authenticated, service_role;
 
--- The one place where choosing a plan becomes an agreement: the plan started. Every path that records a start comes here.
--- 'other' and 'refused' started nothing for the parent. The payment page that saved the card is the only one that counts.
--- A lock conflict sends the whole record back to be tried again. Any other error must not hide a plan that Stripe started.
+-- The saved cards whose first plan cannot start until the parent agrees to this version.
+create function public.cards_waiting_for_notice(p_parent uuid, p_version text) returns uuid[]
+language sql stable security definer set search_path = '' as $$
+  select coalesce(array_agg(c.id order by c.id), '{}') from public.card_setups c
+  where c.parent_id = p_parent and c.card_saved_at is not null
+    and not exists (select 1 from public.plan_starts s where s.card_setup_id = c.id and s.state in ('open', 'started', 'other'))
+    and not exists (select 1 from public.child_plan_states s where s.child_id = c.child_id and s.kind <> 'not_started')
+    and not exists (select 1 from public.first_start_agreement(c.id, p_version));
+$$;
+revoke all on function public.cards_waiting_for_notice(uuid, text) from public, anon, authenticated;
+grant execute on function public.cards_waiting_for_notice(uuid, text) to service_role;
+
+-- A plan start carries the agreement it was made with, from the statement that creates it. Starts made before this migration
+-- have none and are marked so. No other start can exist without one, so no plan can become started without one.
+set local lock_timeout = '5s';
+set local statement_timeout = '30s';
+alter table public.plan_starts
+  add column notice_version text,
+  add column notice_shown_at timestamptz,
+  add column notice_agreed_at timestamptz,
+  add column before_agreements boolean not null default true,
+  add constraint plan_starts_agreed check (before_agreements
+    or (notice_version is not null and notice_shown_at is not null and notice_agreed_at is not null));
+alter table public.plan_starts alter column before_agreements set default false;
+
+create function public.bind_plan_start_agreement() returns trigger
+language plpgsql security definer set search_path = '' as $$
+declare
+  version constant text := nullif(current_setting('unica.plan_start_notice', true), '');
+  preview constant uuid := nullif(current_setting('unica.plan_start_preview', true), '')::uuid;
+begin
+  new.before_agreements := false;
+  if new.purpose = 'restart' then
+    select r.shown_at, clock_timestamp() into new.notice_shown_at, new.notice_agreed_at from public.maya_notice_restarts r
+      where r.id = preview and r.parent_id = new.parent_id and r.card_setup_id = new.card_setup_id
+        and r.generation = new.generation and r.notice_version = version;
+  else
+    select a.shown_at, a.agreed_at into new.notice_shown_at, new.notice_agreed_at from public.first_start_agreement(new.card_setup_id, version) a;
+  end if;
+  if new.notice_agreed_at is null then raise exception 'plan_start_not_agreed' using errcode = '55000'; end if;
+  new.notice_version := version;
+  return new;
+end $$;
+revoke all on function public.bind_plan_start_agreement() from public, anon, authenticated, service_role;
+create trigger bind_plan_start_agreement before insert on public.plan_starts
+  for each row execute function public.bind_plan_start_agreement();
+
+-- The one way to claim a plan start from now on. p_notice is the notice the site shows today and p_preview the restart screen
+-- the parent confirmed. Without a matching agreement nothing is written and nothing may be charged. The functions of the site
+-- before this migration name no notice, so they can no longer create a start. A start that may already be at Stripe under
+-- another notice is not handed out again: only the answer from Stripe or the team settles it.
+create function public.claim_agreed_plan_start(p_card uuid, p_generation integer, p_key text, p_payment_method text, p_purpose text,
+  p_monthly_cents integer, p_revision text, p_claim uuid, p_notice text, p_preview uuid default null, p_max_cents integer default null,
+  p_free boolean default false, p_paid boolean default false)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare
+  answer jsonb;
+begin
+  perform set_config('unica.plan_start_notice', coalesce(p_notice, ''), true), set_config('unica.plan_start_preview', coalesce(p_preview::text, ''), true);
+  answer := public.claim_plan_start(p_card, p_generation, p_key, p_payment_method, p_purpose, p_monthly_cents, p_revision, p_claim,
+    p_max_cents, p_free, p_paid);
+  perform set_config('unica.plan_start_notice', '', true), set_config('unica.plan_start_preview', '', true);
+  if answer ->> 'claim' = 'held' and not exists (select 1 from public.plan_starts
+    where card_setup_id = p_card and generation = p_generation and notice_version = p_notice) then
+    raise exception 'plan_start_agreed_earlier' using errcode = '55000';
+  end if;
+  return answer;
+end $$;
+revoke all on function public.claim_agreed_plan_start(uuid, integer, text, text, text, integer, text, uuid, text, uuid, integer, boolean, boolean) from public, anon, authenticated;
+grant execute on function public.claim_agreed_plan_start(uuid, integer, text, text, text, integer, text, uuid, text, uuid, integer, boolean, boolean) to service_role;
+
+-- The one place where choosing a plan becomes the family's agreement: the plan started. Every path that records a start comes
+-- here. 'other' and 'refused' started nothing for the parent. If the agreement cannot be saved, the start stays open and the
+-- next check tries both again.
 create function public.count_plan_start_agreement() returns trigger
 language plpgsql security definer set search_path = '' as $$
-declare seen record;
 begin
-  if tg_op = 'UPDATE' and old.state = 'started' then return null; end if;
-  if new.purpose = 'restart' then
-    select notice_version, shown_at, agreed_at into seen from public.maya_notice_restarts
-      where card_setup_id = new.card_setup_id and parent_id = new.parent_id and generation = new.generation and agreed_at is not null
-      order by agreed_at desc, shown_at desc limit 1;
-  else
-    select n.notice_version, n.shown_at, c.card_saved_at as agreed_at into seen from public.card_setups c
-      join public.plan_checkout_terms t on t.session_id = c.card_saved_session and t.card_setup_id = c.id
-      join public.maya_notice_checkouts n on n.session_id = t.session_id
-      where c.id = new.card_setup_id and c.parent_id = new.parent_id and c.card_saved_at is not null;
-  end if;
-  if found then
-    perform public.accept_maya_notice(new.parent_id, seen.notice_version, new.parent_id, 'plan_start', seen.shown_at, seen.agreed_at);
+  if new.notice_version is not null then
+    perform public.accept_maya_notice(new.parent_id, new.notice_version, new.parent_id, 'plan_start', new.notice_shown_at, new.notice_agreed_at);
   end if;
   return null;
-exception
-  when serialization_failure or deadlock_detected or lock_not_available then raise;
-  when others then
-    raise warning 'The Maya agreement for plan start % % was not saved: %', new.card_setup_id, new.generation, sqlstate;
-    return null;
 end $$;
 revoke all on function public.count_plan_start_agreement() from public, anon, authenticated, service_role;
-create trigger count_plan_start_agreement after insert or update of state on public.plan_starts
-  for each row when (new.state = 'started') execute function public.count_plan_start_agreement();
+create trigger count_plan_start_agreement after update of state on public.plan_starts
+  for each row when (new.state = 'started' and old.state <> 'started') execute function public.count_plan_start_agreement();
 
 -- The operator step when a family asks us to turn Maya off. It leaves the mark even when there was no agreement to remove.
 create function public.withdraw_maya_notice(p_parent uuid) returns boolean
@@ -188,13 +243,14 @@ end $$;
 revoke all on function public.withdraw_maya_notice(uuid) from public, anon, authenticated;
 grant execute on function public.withdraw_maya_notice(uuid) to service_role;
 
--- One family that is on a plan now. A child or family waiting for deletion does not count.
+-- One family that is on a plan now, by the clock at the moment of the call: carry-over asks again after it waited for a lock.
+-- A child or family waiting for deletion does not count.
 create function public.maya_notice_plan_kinds(p_parent uuid) returns text[]
-language sql stable security definer set search_path = '' as $$
+language sql volatile security definer set search_path = '' as $$
   select coalesce(array_agg(distinct s.kind), '{}') from public.child_plan_states s
   join public.parents p on p.id = s.parent_id and p.deletion_requested_at is null
   where s.parent_id = p_parent
-    and (s.kind in ('free_month', 'paying', 'paused', 'payment_failed') or (s.kind = 'ending' and s.ends_at > now()))
+    and (s.kind in ('free_month', 'paying', 'paused', 'payment_failed') or (s.kind = 'ending' and s.ends_at > clock_timestamp()))
     and not exists (select 1 from public.child_deletions d where d.child_id = s.child_id)
     and not exists (select 1 from public.family_deletions d where d.parent_id = s.parent_id);
 $$;
@@ -280,31 +336,31 @@ end $$;
 revoke all on function public.carry_over_maya_notice(uuid[], text, boolean, integer) from public, anon, authenticated;
 grant execute on function public.carry_over_maya_notice(uuid[], text, boolean, integer) to service_role;
 
--- compat: a carried-over family keeps each child's choice, history and preference, also when a parent agrees before the first
--- read. Memory waits unless a parent once agreed to a notice that described it. Any other row behaves as before. The read now
--- holds the agreement row, so an agreement in progress and a first read cannot miss each other. The signature, permissions,
--- lock order and result stay the same, and the replaced parts do not overlap the change for the notice of 2026-12-22.
+-- compat: the one rule for memory when the notice changes. A child whose memory follows an earlier notice that is still in force
+-- keeps its choice, history and preference, whatever brought the new notice: I agree, a plan start, a restart or carry-over.
+-- A withdrawal empties settings.notice, so memory starts again after it, as before. A child without settings starts with memory
+-- on only if a parent agreed to a notice that describes memory, and waits otherwise. The family lock makes a first read and an
+-- agreement wait for each other. The signature, permissions and result stay the same, the lock order is parent, family lock,
+-- child, and the replaced parts do not overlap the change for the notice of 2026-12-22.
 do $migration$
 declare
   definition text := pg_get_functiondef('public.read_maya_memory(uuid,uuid,text,text,jsonb)'::regprocedure);
   edits constant text[] := array[
     $sql$accepted timestamptz;$sql$,
     $sql$accepted timestamptz;
-  carried boolean := false;
-  memory_on boolean := true;$sql$,
-    $sql$select accepted_at into accepted from public.maya_notice_acceptances$sql$,
-    $sql$select accepted_at, carried_at is not null into accepted, carried from public.maya_notice_acceptances$sql$,
-    $sql$and notice_version = p_notice for key share;$sql$,
-    $sql$and notice_version = p_notice for share;$sql$,
+  memory_on boolean;$sql$,
+    $sql$perform 1 from public.children where id = p_child and parent_id = p_parent and grade >= 3 for no key update;$sql$,
+    $sql$perform pg_advisory_xact_lock(hashtextextended('maya_notice:' || p_parent::text, 0));
+    perform 1 from public.children where id = p_child and parent_id = p_parent and grade >= 3 for no key update;$sql$,
     $sql$insert into maya_memory.settings as saved (child_id,parent_id,notice,version,enabled,agreed_at,preference)$sql$,
-    $sql$memory_on := not carried or exists (select 1 from public.maya_notice_acceptances a
+    $sql$memory_on := exists (select 1 from public.maya_notice_acceptances a
       where a.parent_id = p_parent and a.basis <> 'carried_over' and a.notice_version >= '2026-12-20');
     insert into maya_memory.settings as saved (child_id,parent_id,notice,version,enabled,waiting,agreed_at,preference)$sql$,
     $sql$values (p_child,p_parent,p_notice,p_version,true,accepted,'auto')$sql$,
     $sql$values (p_child,p_parent,p_notice,p_version,memory_on,not memory_on,accepted,'auto')$sql$,
     $sql$agreed_at = excluded.agreed_at, cleared_at = clock_timestamp(),$sql$,
-    $sql$agreed_at = case when carried and saved.notice is not null then saved.agreed_at else excluded.agreed_at end,
-      cleared_at = case when carried and saved.notice is not null then saved.cleared_at else clock_timestamp() end,$sql$
+    $sql$agreed_at = case when saved.notice is null then excluded.agreed_at else saved.agreed_at end,
+      cleared_at = case when saved.notice is null then clock_timestamp() else saved.cleared_at end,$sql$
   ];
 begin
   for i in 1 .. array_length(edits, 1) by 2 loop

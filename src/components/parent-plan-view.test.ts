@@ -1,5 +1,8 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it, vi } from "vitest";
-import { planCards } from "@/components/parent-plan-view";
+import { ParentPlanView, planCards } from "@/components/parent-plan-view";
+import { familyZone } from "@/lib/family-time";
 import type { FamilyBilling } from "@/lib/billing";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({}), usePathname: () => "/account/plan" }));
@@ -29,4 +32,14 @@ it("decides Cancel by the plan read, as the plan page did, unless that read fail
   expect(card.cancelBy).toEqual({ kind: "payment_failed" });
   expect(planCards([{ cardId: "a", childName: "Leah", plan: paying }], { state: "unavailable" })[0].plan).toEqual(paying);
   expect(planCards(null, null)).toEqual([]);
+});
+
+it("asks for the agreement only on a plan that has not started and waits for it", () => {
+  const ask = "Before we can start this plan, please read and agree to how Maya, our AI Teaching Assistant, works.";
+  const page = (kind: "not_started" | "ended", waits: boolean) => renderToStaticMarkup(createElement(ParentPlanView, {
+    plans: [{ cardId: "a", childName: "Leah", plan: { kind } }], zone: familyZone({ timeZone: null, postal: null }), controls: false, unagreed: new Set(waits ? ["a"] : ["b"]),
+  }));
+  expect(page("not_started", true).replace(/<[^>]+>/g, "")).toContain(ask);
+  expect(page("not_started", true)).toContain('href="/account/maya-notice"');
+  for (const html of [page("not_started", false), page("ended", true)]) expect(html.replace(/<[^>]+>/g, "")).not.toContain(ask);
 });

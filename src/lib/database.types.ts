@@ -4348,7 +4348,6 @@ export type Database = {
       }
       maya_notice_restarts: {
         Row: {
-          agreed_at: string | null
           card_setup_id: string
           generation: number
           id: string
@@ -4358,7 +4357,6 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
-          agreed_at?: string | null
           card_setup_id: string
           generation: number
           id?: string
@@ -4367,7 +4365,6 @@ export type Database = {
           shown_at?: string
         }
         Update: {
-          agreed_at?: string | null
           card_setup_id?: string
           generation?: number
           id?: string
@@ -5347,6 +5344,7 @@ export type Database = {
       }
       plan_starts: {
         Row: {
+          before_agreements: boolean
           card_setup_id: string
           claim: string | null
           claimed_at: string | null
@@ -5369,6 +5367,9 @@ export type Database = {
           first_charge_at: string | null
           generation: number
           monthly_cents: number | null
+          notice_agreed_at: string | null
+          notice_shown_at: string | null
+          notice_version: string | null
           parent_id: string
           payment_method_id: string
           purpose: string
@@ -5386,6 +5387,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          before_agreements?: boolean
           card_setup_id: string
           claim?: string | null
           claimed_at?: string | null
@@ -5408,6 +5410,9 @@ export type Database = {
           first_charge_at?: string | null
           generation: number
           monthly_cents?: number | null
+          notice_agreed_at?: string | null
+          notice_shown_at?: string | null
+          notice_version?: string | null
           parent_id: string
           payment_method_id: string
           purpose?: string
@@ -5424,6 +5429,7 @@ export type Database = {
           trial_end?: string | null
         }
         Update: {
+          before_agreements?: boolean
           card_setup_id?: string
           claim?: string | null
           claimed_at?: string | null
@@ -5446,6 +5452,9 @@ export type Database = {
           first_charge_at?: string | null
           generation?: number
           monthly_cents?: number | null
+          notice_agreed_at?: string | null
+          notice_shown_at?: string | null
+          notice_version?: string | null
           parent_id?: string
           payment_method_id?: string
           purpose?: string
@@ -12675,16 +12684,6 @@ export type Database = {
         Args: { p: string }
         Returns: undefined
       }
-      agree_plan_restart: {
-        Args: {
-          p_card: string
-          p_generation: number
-          p_parent: string
-          p_preview?: string
-          p_version: string
-        }
-        Returns: string
-      }
       ai_history_row_line: { Args: { j: Json }; Returns: string }
       ai_history_valid_row: { Args: { j: Json }; Returns: boolean }
       allocate_v2_workbook: { Args: { p_allocation: Json }; Returns: Json }
@@ -13137,6 +13136,10 @@ export type Database = {
           session_id: string
         }[]
       }
+      cards_waiting_for_notice: {
+        Args: { p_parent: string; p_version: string }
+        Returns: string[]
+      }
       carry_over_maya_notice: {
         Args: {
           p_apply?: boolean
@@ -13215,6 +13218,24 @@ export type Database = {
         }[]
       }
       child_delete_row_child: { Args: { r: Json; t: string }; Returns: string }
+      claim_agreed_plan_start: {
+        Args: {
+          p_card: string
+          p_claim: string
+          p_free?: boolean
+          p_generation: number
+          p_key: string
+          p_max_cents?: number
+          p_monthly_cents: number
+          p_notice: string
+          p_paid?: boolean
+          p_payment_method: string
+          p_preview?: string
+          p_purpose: string
+          p_revision: string
+        }
+        Returns: Json
+      }
       claim_card_update: {
         Args: {
           p_card: string

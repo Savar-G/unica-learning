@@ -28,6 +28,8 @@ const ERRORS: Record<StartPlanError, string> = {
   not_ended: "This child's plan is still running. It cannot be restarted yet.",
   offer_changed: "This family's price or free month changed after this page loaded. This press started no plan. Reload this page and read the new terms before you start a plan.",
   signup_discount: "This family signed up with the St. Matthew's discount: 50% off the first month. We can't add it to this plan yet, so this press started no plan and charged nothing. Ask the team to set up the discount in Stripe.",
+  not_agreed: "This parent has not agreed to the current notice about how Maya works. This press started no plan and charged nothing. Ask the parent to open Plan and billing in their account and agree. Then try again.",
+  not_saved: "We could not record this start, so this press started no plan and charged nothing. Try again in a few minutes.",
   placed_lower: "This child was placed below Level 3, and those workbooks aren't ready yet. This press started no plan. If an earlier press wasn't confirmed, check this child's plan in Stripe.",
 };
 

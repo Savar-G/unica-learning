@@ -25,7 +25,7 @@ it('states the late cutoff without assigning dates to the later workbook',async(
  expect(container.textContent).toContain('The next workbook keeps its mailing range.');expect(container.textContent).toContain('applies from workbook 3');
 });
 it('reviews immediate paid Restart and never adds a free month or delay',async()=>{
- f.fetch.mockResolvedValueOnce(Response.json({ok:true,state:'preview',price:49,token:'b'.repeat(64)})).mockResolvedValueOnce(Response.json({ok:true,state:'started',price:49}));
+ f.fetch.mockResolvedValueOnce(Response.json({ok:true,state:'preview',price:49,token:'b'.repeat(64),notice:{id:'n0',version:'2026-12-22'}})).mockResolvedValueOnce(Response.json({ok:true,state:'started',price:49}));
  await act(async()=>root.render(createElement(PlanControl,{cardId:'card',name:'Leah',mode:'restart'})));await click('Restart plan');await click('Review price');
  expect(container.textContent).toContain('We charge no more than CAD 49.00 immediately');expect(container.textContent).toContain('If a referral reward applies, this charge is CAD 24.50.');expect(container.textContent).toContain('Your regular price is CAD 49.00 a month');expect(container.textContent).toContain('A restart has no free month.');
  await click('Confirm restart');expect(f.refresh).toHaveBeenCalledTimes(1);expect(container.textContent).toContain('We will prepare');
@@ -41,7 +41,7 @@ it('checks a pending pause after a reload without sending a new confirmation',as
  await click('Check pause');expect(f.fetch).toHaveBeenCalledTimes(1);expect(JSON.parse(f.fetch.mock.calls[0][1].body).action).toBe('preview');expect(f.refresh).toHaveBeenCalledTimes(1);
 });
 it('shows Update card after a confirmed payment refusal and asks for a new price review',async()=>{
- f.fetch.mockResolvedValueOnce(Response.json({ok:true,state:'preview',price:49,token:'b'.repeat(64)}))
+ f.fetch.mockResolvedValueOnce(Response.json({ok:true,state:'preview',price:49,token:'b'.repeat(64),notice:{id:'n0',version:'2026-12-22'}}))
   .mockResolvedValueOnce(Response.json({ok:false,error:'payment_refused'},{status:409}));
  await act(async()=>root.render(createElement(PlanControl,{cardId:'card',name:'Leah',mode:'restart'})));
  await click('Restart plan');await click('Review price');await click('Confirm restart');
@@ -51,13 +51,13 @@ it('shows Update card after a confirmed payment refusal and asks for a new price
  expect(f.refresh).not.toHaveBeenCalled();
 });
 it('tells a parent whose St. Matthew\'s discount is missing that nothing was charged',async()=>{
- f.fetch.mockResolvedValueOnce(Response.json({ok:true,state:'preview',price:49,token:'b'.repeat(64)})).mockResolvedValueOnce(Response.json({ok:false,error:'signup_discount'},{status:409}));
+ f.fetch.mockResolvedValueOnce(Response.json({ok:true,state:'preview',price:49,token:'b'.repeat(64),notice:{id:'n0',version:'2026-12-22'}})).mockResolvedValueOnce(Response.json({ok:false,error:'signup_discount'},{status:409}));
  await act(async()=>root.render(createElement(PlanControl,{cardId:'card',name:'Leah',mode:'restart'})));
  await click('Restart plan');await click('Review price');await click('Confirm restart');
  expect(container.querySelector('[role="alert"]')?.textContent).toBe("Your St. Matthew's discount is not on this plan yet. Nothing was charged. Please email us and we will add it. contact@unicalearning.com.");
 });
 it('keeps the restart confirmation after the refresh turns the control into Pause',async()=>{
- f.fetch.mockResolvedValueOnce(Response.json({ok:true,state:'preview',price:49,token:'b'.repeat(64)})).mockResolvedValueOnce(Response.json({ok:true,state:'started',price:49}));
+ f.fetch.mockResolvedValueOnce(Response.json({ok:true,state:'preview',price:49,token:'b'.repeat(64),notice:{id:'n0',version:'2026-12-22'}})).mockResolvedValueOnce(Response.json({ok:true,state:'started',price:49}));
  await act(async()=>root.render(createElement(PlanControl,{cardId:'card',name:'Leah',mode:'restart'})));await click('Restart plan');await click('Review price');await click('Confirm restart');
  await act(async()=>root.render(createElement(PlanControl,{cardId:'card',name:'Leah',mode:'pause'})));
  expect(container.querySelector('[role="status"]')?.textContent).toBe('The paid plan has restarted. We will prepare the next workbook from the current learning profile.');
@@ -87,8 +87,18 @@ it('shows the price and the new notice again when the notice changed before Conf
  expect(container.querySelector('.plan-agree a:last-of-type')?.getAttribute('href')).toBe('/account/maya-notice?version=2026-12-22');
  expect(container.textContent).toContain('Confirm restart');
 });
-it('says nothing about an agreement that the server cannot keep',async()=>{
- f.fetch.mockResolvedValueOnce(Response.json({ok:true,state:'preview',price:79.99,token:'t',notice:null}));
- await act(async()=>root.render(createElement(PlanControl,{cardId:'card',name:'Leah',mode:'restart'})));await click('Restart plan');await click('Review price');
- expect(container.textContent).toContain('Confirm restart');expect(container.textContent).not.toContain('you agree');
+it('offers no Confirm restart without the agreement it would be made with',async()=>{
+ f.fetch.mockResolvedValueOnce(Response.json({ok:true,state:'preview',price:79.99,token:'t'})).mockResolvedValueOnce(Response.json({ok:false,error:'not_saved'},{status:409}));
+ await act(async()=>root.render(createElement(PlanControl,{cardId:'card',name:'Leah',mode:'restart'})));await click('Restart plan');
+ for(let tries=0;tries<2;tries++){
+  await click('Review price');
+  expect(container.textContent).not.toContain('Confirm restart');
+  expect(container.querySelector('[role="alert"]')?.textContent).toBe('We could not save your agreement, so nothing was charged. Try again in a few minutes. Questions? Email contact@unicalearning.com.');
+ }
+});
+it('asks for a new agreement from Check restart when the earlier restart never went out',async()=>{
+ f.fetch.mockResolvedValueOnce(restartQuote('n3','2026-12-22')).mockResolvedValueOnce(Response.json({ok:true,state:'started',price:79.99}));
+ await act(async()=>root.render(createElement(PlanControl,{cardId:'card',name:'Leah',mode:'restart',pending:true})));await click('Check restart');
+ expect(container.textContent).toContain('By restarting the plan, you agree to our terms');await click('Confirm restart');
+ expect(JSON.parse(String(f.fetch.mock.calls.at(-1)?.[1]?.body))).toMatchObject({action:'confirm',token:'t',notice:'n3'});
 });

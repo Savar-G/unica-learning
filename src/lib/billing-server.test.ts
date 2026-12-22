@@ -265,7 +265,7 @@ describe("the billing store", () => {
   const noStart = { start_generation: null, start_key: null, start_card: null, start_at: null, start_state: null, start_subscription: null, start_first_charge: null, start_finished_at: null, start_email: null, start_alert: null };
   const rowColumns = { card_id: "card-1", customer: "cus_1", session_id: "cs_test_1", payment_method_id: "pm_new", needs_repair: true, ...noStart };
   const startAnswer = { admitted: false, generation: 2, key: "key-1", card: "pm_first", at: new Date(1000).toISOString(), state: "started", subscription: "sub_1", first_charge: "2026-12-05T18:00:00+00:00", finished_at: new Date(2000).toISOString(), email: "pending", alert: null, claim: "busy" };
-  const terms = { purpose: "initial", monthlyCents: 7999 } as const;
+  const terms = { purpose: "initial", monthlyCents: 7999, notice: "2026-12-22" } as const;
   const planStart = { familyTerms: false, trialEnd: null, generation: 2, key: "key-1", card: "pm_first", at: 1000, state: "started", subscription: "sub_1", firstCharge: "2026-12-05T18:00:00.000Z", finished: 2000, email: "pending", alert: null };
 
   it("reads a row by card, by customer and for the sweep, with its newest plan start when there is one", async () => {
@@ -285,10 +285,10 @@ describe("the billing store", () => {
 
   it("admits a plan start with the generation, the key and the card, and reads the record that answers", async () => {
     const { store, sent } = rpcStore(() => Response.json(startAnswer));
-    const body = { p_card: "card-1", p_generation: 2, p_key: "key-2", p_payment_method: "pm_second", p_claim: "press-1", p_purpose: "initial", p_monthly_cents: 7999, p_revision: "" };
+    const body = { p_card: "card-1", p_generation: 2, p_key: "key-2", p_payment_method: "pm_second", p_claim: "press-1", p_purpose: "initial", p_monthly_cents: 7999, p_revision: "", p_notice: "2026-12-22" };
     expect(await store.claimPlanStart("card-1", 2, "key-2", "pm_second", "press-1", terms)).toEqual({ ...planStart, claim: "busy" });
-    await store.claimPlanStart("card-1", 2, "key-2", "pm_second", "press-1", { ...terms, expect: { monthlyCents: 5999, free: true }, paid: true });
-    expect(sent).toEqual([{ name: "claim_plan_start", body }, { name: "claim_plan_start", body: { ...body, p_max_cents: 5999, p_free: true, p_paid: true } }]);
+    await store.claimPlanStart("card-1", 2, "key-2", "pm_second", "press-1", { ...terms, expect: { monthlyCents: 5999, free: true }, paid: true, preview: "seen" });
+    expect(sent).toEqual([{ name: "claim_agreed_plan_start", body }, { name: "claim_agreed_plan_start", body: { ...body, p_preview: "seen", p_max_cents: 5999, p_free: true, p_paid: true } }]);
     for (const answer of [{ key: "key-1" }, { ...startAnswer, claim: undefined }, { ...startAnswer, claim: "maybe" }]) {
       await expect(rpcStore(() => Response.json(answer)).store.claimPlanStart("card-1", 1, "k", "pm", "press-1", terms)).rejects.toThrow("unreadable");
     }
@@ -312,7 +312,7 @@ describe("the billing store", () => {
     const { store, sent } = rpcStore(() => Response.json(family));
     expect(await store.claimPlanStart("card-1", 2, "key-2", "pm_second", "press-1", terms)).toMatchObject({ monthlyCents: 5999, familyTerms: true, trialEnd: "2026-12-05T18:00:00.000Z" });
     expect(await store.startTerms?.("card-1", 2)).toEqual({ purpose: "initial", monthlyCents: 5999, familyTerms: true, trialEnd: "2026-12-05T18:00:00.000Z" });
-    expect(sent.map(r => r.name)).toEqual(["claim_plan_start", "family_plan_start_terms"]);
+    expect(sent.map(r => r.name)).toEqual(["claim_agreed_plan_start", "family_plan_start_terms"]);
   });
 
   it("closes a record, notes its email and its alert, and lets an admin close it, each by generation", async () => {

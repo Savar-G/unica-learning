@@ -72,6 +72,8 @@ export interface StartTerms {
   revision?: string;
   expect?: { monthlyCents: number; free: boolean };
   paid?: boolean;
+  notice: string;
+  preview?: string;
 }
 
 export interface CardRow extends NewestCard {

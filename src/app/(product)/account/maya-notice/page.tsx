@@ -3,13 +3,15 @@ import { redirect } from "next/navigation";
 import { pageMetadata } from "@/lib/metadata";
 import { familyZone, formatInZone, oldestChildRegion } from "@/lib/family-time";
 import { SUPPORT_EMAIL, SUPPORT_HREF } from "@/lib/contact";
-import { noticeShown } from "@/lib/maya-notice-archive";
+import { knownNotice, noticeShown } from "@/lib/maya-notice-archive";
 import { MAYA_NOTICE_VERSION, mayaNotice, type NoticeAcceptance } from "@/lib/maya-notice";
 import { memoryAvailable } from "@/lib/maya-memory-settings";
 import { familyPlanAccess } from "@/lib/plan-access";
 import { notesPath } from "@/lib/parent-maya-notes";
 import { noticeStore } from "@/lib/maya-notice-store";
-import { parentId, sessionClient } from "@/lib/supabase-auth";
+import { noticeHref } from "@/lib/plan-agreement";
+import { cardsWaitingForNotice } from "@/lib/plan-agreement-server";
+import { adminClient, parentId, sessionClient } from "@/lib/supabase-auth";
 import { SupportPage } from "@/components/support-page";
 import { isUuid } from "@/lib/workbook-content";
 
@@ -27,11 +29,21 @@ const NoticeText = ({ parts }: { parts: ReturnType<typeof noticeShown>["text"] }
   </section>
 ));
 
+async function planWaitsForNotice(parent: string): Promise<boolean> {
+  const db = adminClient();
+  if (!db) return true;
+  return cardsWaitingForNotice(db, parent).then((cards) => cards.size > 0, (e) => {
+    console.error("[maya notice] plans waiting not read", e instanceof Error ? e.message : "unknown");
+    return true;
+  });
+}
+
 export default async function MayaNotice({ searchParams }: PageProps<"/account/maya-notice">) {
   const db = await sessionClient();
   const parent = await parentId(db);
-  if (!parent) redirect("/sign-in?next=/account/maya-notice");
   const { child, w, p, from, sheetHelp, saved, changed, error, version } = await searchParams;
+  const asked = knownNotice(version);
+  if (!parent) redirect(`/sign-in?next=${encodeURIComponent(asked ? noticeHref(asked) : "/account/maya-notice")}`);
   const shown = noticeShown(version);
   const going = {
     ...(isUuid(child) ? { child } : {}),
@@ -51,6 +63,7 @@ export default async function MayaNotice({ searchParams }: PageProps<"/account/m
     console.error("[maya notice] load failed", e instanceof Error ? e.message : "unknown");
   }
   const carriedOver = accepted?.basis === "carried_over";
+  const planWaits = carriedOver && await planWaitsForNotice(parent);
   const planOpen = carriedOver && (await familyPlanAccess({ parentId: parent })).open;
   const [{ data: family }, { data: kids }] = await Promise.all([
     db.from("parents").select("postal, time_zone").maybeSingle(),
@@ -100,7 +113,7 @@ export default async function MayaNotice({ searchParams }: PageProps<"/account/m
       <NoticeText parts={shown.text} />
       <p className="small acct-notice-more">To turn Maya off later, email us. A chat already open can continue until it ends, at most 10 minutes. The <Link href="/privacy">privacy policy</Link> names the companies and explains how long we keep each record. See also the <Link href="/terms">terms</Link>.</p>
       {memoryLinks}
-      {!accepted ? (
+      {!accepted || planWaits ? (
         <div className="acct-notice-actions">
           <form method="post" action="/api/account/maya-notice">
             {fields}
