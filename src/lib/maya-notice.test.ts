@@ -13,12 +13,12 @@ function supabaseStore(): NoticeStore {
   const db = createClient<Database>("https://test.invalid", "test", { global: { fetch: async (input, init) => {
     const url = new URL(String(input));
     if (init?.method === "POST") {
-      const row = JSON.parse(String(init.body)) as Record<string, string>;
-      if (rows.some((r) => r.parent_id === row.parent_id && r.notice_version === row.notice_version)) {
-        return Response.json({ code: "23505", message: "duplicate key" }, { status: 409 });
+      if (!url.pathname.endsWith("/rpc/accept_maya_notice")) return Response.json({ message: "unexpected write" }, { status: 400 });
+      const p = JSON.parse(String(init.body)) as Record<string, string>;
+      if (!rows.some((r) => r.parent_id === p.p_parent && r.notice_version === p.p_version)) {
+        rows.push({ parent_id: p.p_parent, notice_version: p.p_version, accepted_by: p.p_by, accepted_at: p.p_accepted_at ?? "2026-11-05T12:00:00+00:00", basis: p.p_basis ?? "agreed" });
       }
-      rows.push({ ...row, accepted_at: "2026-11-05T12:00:00+00:00" });
-      return new Response(null, { status: 201 });
+      return Response.json("saved");
     }
     const parent = url.searchParams.get("parent_id")?.replace("eq.", "");
     const version = url.searchParams.get("notice_version")?.replace("eq.", "");
@@ -34,7 +34,14 @@ describe.each([["memory", () => memoryNoticeStore()], ["supabase", supabaseStore
     expect(await notice.accepted(PARENT)).toBe(false);
     expect(await notice.accept(PARENT, PARENT, MAYA_NOTICE_VERSION)).toBe("saved");
     expect(await notice.accepted(PARENT)).toBe(true);
-    expect(await notice.acceptance(PARENT)).toMatchObject({ parentId: PARENT, acceptedBy: PARENT, version: MAYA_NOTICE_VERSION, acceptedAt: expect.any(String) });
+    expect(await notice.acceptance(PARENT)).toMatchObject({ parentId: PARENT, acceptedBy: PARENT, version: MAYA_NOTICE_VERSION, acceptedAt: expect.any(String), basis: "agreed" });
+  });
+
+  it("saves that a parent agreed by starting a plan, and when", async () => {
+    const notice = mayaNotice(makeStore());
+    const at = "2026-12-22T10:00:00.000Z";
+    expect(await notice.accept(PARENT, PARENT, MAYA_NOTICE_VERSION, { shownAt: at, at })).toBe("saved");
+    expect(await notice.acceptance(PARENT)).toMatchObject({ basis: "plan_start", acceptedAt: at });
   });
 
   it("keeps one family's agreement from covering another", async () => {
@@ -64,6 +71,26 @@ describe.each([["memory", () => memoryNoticeStore()], ["supabase", supabaseStore
     const first = await notice.acceptance(PARENT);
     expect(await notice.accept(PARENT, PARENT, MAYA_NOTICE_VERSION)).toBe("saved");
     expect(await notice.acceptance(PARENT)).toEqual(first);
+  });
+});
+
+describe("a family kept on Maya because of its plan", () => {
+  it("can use Maya and is not asked again, but is never stored as an agreement", async () => {
+    const store = memoryNoticeStore();
+    store.carryOver(PARENT, MAYA_NOTICE_VERSION);
+    const notice = mayaNotice(store);
+    expect(await notice.accepted(PARENT)).toBe(true);
+    expect(await noticeDue(PARENT, notice, async () => true)).toBe(false);
+    expect(await notice.acceptance(PARENT)).toMatchObject({ basis: "carried_over", acceptedBy: null });
+    await notice.accept(PARENT, PARENT, MAYA_NOTICE_VERSION);
+    expect(await notice.acceptance(PARENT)).toMatchObject({ basis: "agreed", acceptedBy: PARENT });
+  });
+
+  it("stays off after a withdrawal", async () => {
+    const store = memoryNoticeStore();
+    store.withdraw(PARENT);
+    store.carryOver(PARENT, MAYA_NOTICE_VERSION);
+    expect(await mayaNotice(store).accepted(PARENT)).toBe(false);
   });
 });
 

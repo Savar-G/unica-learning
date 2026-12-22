@@ -25,7 +25,7 @@ export async function POST(request: Request) {
   try {
     if (!notice) throw new Error("no secret key");
     const result = await notice.accept(parent, parent, form?.get("version"));
-    back.set(result === "saved" ? "saved" : "changed", "1");
+    back.set(result === "saved" ? "saved" : result === "old_version" ? "changed" : "error", "1");
   } catch (error) {
     console.error("[maya notice] save failed", error instanceof Error ? error.message : "unknown");
     back.set("error", "1");

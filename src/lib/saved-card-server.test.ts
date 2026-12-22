@@ -30,7 +30,7 @@ function fakeStripe(pages: { data: Stripe.Checkout.Session[]; has_more?: boolean
 describe("a Checkout Session as proof of a saved card", () => {
   it("is a finished setup whose SetupIntent succeeded, on the plan and price of its metadata, at its start", () => {
     expect(checkoutEvidence(session())).toEqual({
-      ref: "card-a", customer: "cus_1", savedFor: { plan: "one", price: 99 }, savedAt: "2026-10-15T18:00:00.000Z",
+      ref: "card-a", customer: "cus_1", openedAt: "2026-10-15T18:00:00.000Z", savedFor: { plan: "one", price: 99 }, savedAt: "2026-10-15T18:00:00.000Z",
       metadata: { ref: "card-a", plan: "one", price: "99", source: "report" }, session: "cs_1", setupIntent: "seti_1", paymentMethod: "pm_1",
     });
   });

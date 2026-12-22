@@ -29,7 +29,7 @@ async function setup() {
   const db = createClient<Database>("https://test.invalid", "test", { global: { fetch: async (input, init) => {
     const url = new URL(String(input)), table = url.pathname.split("/").pop()!;
     reads.push(table);
-    if (table === "maya_notice_acceptances") return Response.json(notice ? [{ parent_id: f.ids.parent, notice_version: MAYA_NOTICE_VERSION, accepted_by: f.ids.parent, accepted_at: "2026-11-06T12:00:00Z" }] : []);
+    if (table === "maya_notice_acceptances") return Response.json(notice ? [{ parent_id: f.ids.parent, notice_version: MAYA_NOTICE_VERSION, basis: "agreed", accepted_by: f.ids.parent, accepted_at: "2026-11-06T12:00:00Z" }] : []);
     if (table === "maya_chat_messages") return new Response(null, { status: 200, headers: { "content-range": "*/0" } });
     if (table === "workbook_pages") return Response.json(pageExists && [f.ids.workbook, OTHER].some(id => url.searchParams.get("workbook_id") === `eq.${id}`) && url.searchParams.get("page_number") === "eq.4" ? { id: "page-four" } : null);
     if (table === "recover_maya_chat_message") {

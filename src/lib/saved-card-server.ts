@@ -8,6 +8,7 @@ import type { CardEvidence, CardProvider, CardStore, CardWrite, SavedCards } fro
 import { CARD_UPDATE_SOURCE, keepSavedPlan, REPORT_SOURCE } from "@/lib/stripe";
 import { customerSubscriptions, refusedByStripe } from "@/lib/stripe-subscriptions";
 import { cardDecision, type CardDecide } from "@/lib/card-offer-server";
+import { checkoutAgreements } from "@/lib/plan-agreement-server";
 import { registerReportCheckout } from "@/lib/report-checkout-store";
 
 const CARD_COLUMNS = "id, plan, price, stripe_customer_id, card_saved_at";
@@ -33,6 +34,7 @@ export function checkoutEvidence(session: Stripe.Checkout.Session, savedAt = new
     customer,
     savedFor: option ? { plan: option.plan, price: Number.isFinite(price) && price > 0 ? price : option.price } : null,
     savedAt: savedAt.toISOString(),
+    openedAt: new Date(session.created * 1000).toISOString(),
     metadata,
     session: session.id,
     setupIntent: intent.id ?? null,
@@ -225,5 +227,5 @@ export function savedCards(db: SupabaseClient<Database>, client: Stripe | null):
       return legacy.record(evidence);
     },
   };
-  return { store, provider: stripeCardProvider(client) };
+  return { store, provider: stripeCardProvider(client), agree: checkoutAgreements(db) };
 }

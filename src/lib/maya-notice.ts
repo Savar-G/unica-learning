@@ -12,16 +12,23 @@ export const MAYA_NOTICE: readonly { title: string; text: string }[] = [
   { title: "Limits", text: "Chat and calls are for Grade 3 and up. Each child can send Maya up to 60 messages a day. A call lasts at most 10 minutes, and each child can talk with Maya for at most 30 minutes a week." },
 ];
 
+export const NOTICE_BASES = ["agreed", "plan_start", "carried_over"] as const;
+export type NoticeBasis = (typeof NOTICE_BASES)[number];
+
 export interface NoticeAcceptance {
   parentId: string;
   version: string;
-  acceptedBy: string;
+  acceptedBy: string | null;
   acceptedAt: string;
+  basis: NoticeBasis;
 }
+
+export interface PlanStartAgreement { shownAt: string; at: string }
+export type NoticeSave = "saved" | "withdrawn" | "unavailable";
 
 export interface NoticeStore {
   read(parentId: string, version: string): Promise<NoticeAcceptance | null>;
-  save(row: { parentId: string; version: string; acceptedBy: string }): Promise<void>;
+  save(row: { parentId: string; version: string; acceptedBy: string; planStart?: PlanStartAgreement }): Promise<NoticeSave>;
 }
 
 export const callNeedsNotice = (kind: string) => kind !== "admin_test";
@@ -30,10 +37,9 @@ export function mayaNotice(store: NoticeStore, version: string = MAYA_NOTICE_VER
   return {
     acceptance: (parentId: string) => store.read(parentId, version),
     accepted: async (parentId: string) => (await store.read(parentId, version)) !== null,
-    async accept(parentId: string, acceptedBy: string, seen: unknown): Promise<"saved" | "old_version"> {
+    async accept(parentId: string, acceptedBy: string, seen: unknown, planStart?: PlanStartAgreement): Promise<NoticeSave | "old_version"> {
       if (seen !== version) return "old_version";
-      await store.save({ parentId, version, acceptedBy });
-      return "saved";
+      return store.save({ parentId, version, acceptedBy, ...(planStart && { planStart }) });
     },
   };
 }

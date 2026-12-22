@@ -10,6 +10,7 @@ import type { FreeMonthWords } from "@/lib/parent-assessment";
 import type { NextStep, PlanOption } from "@/lib/report-view";
 import { CURRICULA } from "@/lib/signup";
 import type { PlanId, SavedPlanId } from "@/lib/site";
+import { PlanAgreement } from "@/components/plan-agreement";
 import { track } from "@/lib/track";
 import { joinReportWaitlist, postNextStep, reportStepSignInPath } from "@/components/report-next-request";
 import { getConsent, subscribeConsent, openConsentSettings } from "@/lib/consent";
@@ -203,6 +204,7 @@ export function ReportNextView({ step, childName, province, asked, start, words,
             </button>
           ))}
         </div>
+        <PlanAgreement action="start" className="rpt-small" />
         {words
           ? <p className="rpt-small"><span className="pd-go-long">{words.note}</span><span className="pd-go-short">{words.bar}</span></p>
           : <p className="rpt-small">You add your card and shipping address on a secure payment page. We use the address to ship your workbook.</p>}

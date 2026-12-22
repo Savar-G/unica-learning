@@ -455,6 +455,8 @@ export const DATABASE_CHECKS: readonly { table: string; name: string; definition
   {"table":"maya_minute_grants","name":"maya_minute_grants_check2","definition":"CHECK (((used_seconds IS NULL) = (settled_at IS NULL)))"},
   {"table":"maya_minute_grants","name":"maya_minute_grants_granted_seconds_check","definition":"CHECK (((granted_seconds >= 1) AND (granted_seconds <= 600)))"},
   {"table":"maya_minute_grants","name":"maya_minute_grants_kind_check","definition":"CHECK ((kind = ANY (ARRAY['child'::text, 'parent_demo'::text])))"},
+  {"table":"maya_notice_acceptances","name":"maya_notice_acceptances_accepted_by","definition":"CHECK (((basis = 'carried_over'::text) = (accepted_by IS NULL)))"},
+  {"table":"maya_notice_acceptances","name":"maya_notice_acceptances_basis_check","definition":"CHECK ((basis = ANY (ARRAY['agreed'::text, 'plan_start'::text, 'carried_over'::text])))"},
   {"table":"maya_notice_acceptances","name":"maya_notice_acceptances_notice_version_check","definition":"CHECK (((char_length(notice_version) >= 1) AND (char_length(notice_version) <= 40)))"},
   {"table":"maya_spend","name":"maya_spend_charge_check","definition":"CHECK ((charge = ANY (ARRAY['child'::text, 'global'::text])))"},
   {"table":"maya_spend","name":"maya_spend_check","definition":"CHECK (((charge <> 'child'::text) OR ((child_id IS NOT NULL) AND (week IS NOT NULL))))"},

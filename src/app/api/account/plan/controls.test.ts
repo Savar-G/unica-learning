@@ -1,10 +1,11 @@
 import { beforeEach, expect, it, vi } from "vitest";
-const f=vi.hoisted(()=>({parent:vi.fn(),access:vi.fn(),preview:vi.fn(),confirm:vi.fn(),restart:vi.fn(),context:vi.fn()}));
+const f=vi.hoisted(()=>({parent:vi.fn(),access:vi.fn(),preview:vi.fn(),confirm:vi.fn(),restart:vi.fn(),context:vi.fn(),rpc:vi.fn()}));
 vi.mock("server-only",()=>({}));
-vi.mock("@/lib/supabase-auth",()=>({sessionClient:async()=>({}),parentId:f.parent}));
+vi.mock("@/lib/supabase-auth",()=>({sessionClient:async()=>({}),parentId:f.parent,adminClient:()=>({rpc:f.rpc})}));
 vi.mock("@/lib/parent-dashboard-access",()=>({parentDashboardAccess:f.access,planManagementAccess:f.access}));
 vi.mock("@/lib/plan-controls-server",()=>({livePauses:()=>({store:{context:f.context}}),restartFamilyPlan:f.restart}));
 vi.mock("@/lib/plan-pause",async(original)=>({...await original<typeof import("@/lib/plan-pause")>(),previewPause:f.preview,confirmPause:f.confirm}));
+import {MAYA_NOTICE_VERSION} from "@/lib/maya-notice";
 import {setProductObserver} from "@/lib/product-monitoring";
 import {POST as pause} from "./pause/route";
 import {POST as restart} from "./restart/route";
@@ -55,4 +56,20 @@ it("answers a refused restart as a 409 and tells staff, with no family in the no
   expect(response.status).toBe(409);expect(await response.json()).toEqual({ok:false,error:"placed_lower"});
   expect(seen).toEqual([{code:"billing.lower_placement_hold",attributes:{reason:"restart_refused",cardId:card}}]);
  }finally{setProductObserver(null);}
+});
+it("shows the notice version with the restart price and saves the agreement only after a confirmed start",async()=>{
+ f.rpc.mockResolvedValue({data:"saved",error:null});
+ expect(await (await restart(request({card,action:"preview"}))).json()).toMatchObject({state:"preview",notice:MAYA_NOTICE_VERSION});
+ expect(f.rpc).not.toHaveBeenCalled();
+ f.restart.mockResolvedValue({ok:false,error:"payment_refused"});await restart(request({card,action:"confirm",token,notice:MAYA_NOTICE_VERSION}));
+ f.restart.mockResolvedValue({ok:true,state:"started",price:79.99});await restart(request({card,action:"confirm",token}));
+ await restart(request({card,action:"preview",notice:MAYA_NOTICE_VERSION}));expect(f.rpc).not.toHaveBeenCalled();
+ await restart(request({card,action:"confirm",token,notice:MAYA_NOTICE_VERSION}));
+ expect(f.rpc.mock.calls).toEqual([["accept_maya_notice",expect.objectContaining({p_parent:"parent",p_by:"parent",p_version:MAYA_NOTICE_VERSION,p_basis:"plan_start"})]]);
+});
+it("a started restart stays started when the agreement cannot be saved",async()=>{
+ const log=vi.spyOn(console,"error").mockImplementation(()=>{});
+ f.rpc.mockResolvedValue({data:null,error:{message:"down"}});f.restart.mockResolvedValue({ok:true,state:"started",price:79.99});
+ const response=await restart(request({card,action:"confirm",token,notice:MAYA_NOTICE_VERSION}));
+ expect(response.status).toBe(200);expect(f.restart).toHaveBeenCalledTimes(1);expect(f.rpc).toHaveBeenCalledTimes(2);log.mockRestore();
 });

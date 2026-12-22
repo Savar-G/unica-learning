@@ -1,14 +1,15 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { MAYA_NOTICE_VERSION } from "@/lib/maya-notice";
+import { MAYA_NOTICE, MAYA_NOTICE_VERSION } from "@/lib/maya-notice";
 
 const PARENT = "11111111-1111-4111-8111-111111111111";
 const CHILD = "22222222-2222-4222-8222-222222222222";
 const BOOK = "33333333-3333-4333-8333-333333333333";
-const state = vi.hoisted(() => ({ agreement: "none" as "none" | "yes" | "fail" }));
+const state = vi.hoisted(() => ({ agreement: "none" as "none" | "yes" | "fail" | "plan_start" | "carried_over", planOpen: true }));
 
 vi.mock("server-only", () => ({}));
+vi.mock("@/lib/plan-access", () => ({ familyPlanAccess: async () => ({ open: state.planOpen, reason: state.planOpen ? "open" : "ended" }) }));
 vi.mock("next/navigation", () => ({ usePathname: () => "/account/maya-notice", redirect: () => { throw new Error("redirect"); }, useRouter: () => ({}) }));
 vi.mock("@/lib/supabase-auth", () => ({
   parentId: async () => PARENT,
@@ -17,7 +18,7 @@ vi.mock("@/lib/supabase-auth", () => ({
       const answer = () => {
         if (table !== "maya_notice_acceptances") return { data: table === "children" ? [{ id: CHILD, first_name: "Mia", grade: 3 }, { id: BOOK, first_name: "Leo", grade: 2 }] : { postal: null, time_zone: "America/Vancouver" }, error: null };
         if (state.agreement === "fail") return { data: null, error: { message: "down" } };
-        return { data: state.agreement === "yes" ? { parent_id: PARENT, notice_version: MAYA_NOTICE_VERSION, accepted_by: PARENT, accepted_at: "2026-11-05T12:00:00Z" } : null, error: null };
+        return { data: state.agreement !== "none" ? { basis: state.agreement === "yes" ? "agreed" : state.agreement, parent_id: PARENT, notice_version: MAYA_NOTICE_VERSION, accepted_by: state.agreement === "carried_over" ? null : PARENT, accepted_at: "2026-11-05T12:00:00Z" } : null, error: null };
       };
       const query = { select: () => query, eq: () => query, order: () => query, maybeSingle: async () => answer(), then: (done: (value: unknown) => void) => done(answer()) };
       return query;
@@ -31,7 +32,7 @@ const render = async (query: Record<string, string> = {}) => renderToStaticMarku
 const decline = (html: string) => html.match(/<form action="\/api\/desk\/open" method="post">(?:(?!<\/form>).)*name="maya" value="later"(?:(?!<\/form>).)*<\/form>/)?.[0] ?? null;
 
 describe("the Maya notice page", () => {
-  beforeEach(() => { state.agreement = "none"; });
+  beforeEach(() => { state.agreement = "none"; state.planOpen = true; });
 
   it("offers I agree and the way to open the desk without Maya, keeping where the parent was going", async () => {
     const html = await render({ child: CHILD, w: BOOK, p: "3", from: "qr" });
@@ -64,6 +65,23 @@ describe("the Maya notice page", () => {
     expect(html).not.toContain(">I agree</button>");
     expect(html).toContain("Open the desk");
     expect(html).not.toContain('name="maya"');
+  });
+
+  it("says how a parent agreed by starting a plan", async () => {
+    state.agreement = "plan_start";
+    expect(await render()).toMatch(/You agreed on [A-Z][a-z]+ \d+, 2026, when you started your plan\./);
+  });
+
+  it.each([{}, { saved: "1" }])("never tells a carried-over family that they agreed (%j)", async (query) => {
+    state.agreement = "carried_over";
+    const html = (await render(query as Record<string, string>)).replace(/&#x27;/g, "'");
+    expect(html).toContain("Maya is on because your family is on a plan.");
+    expect(html).toContain("it is off until you turn it on");
+    expect(html).toContain('To turn Maya off, email <a href="mailto:');
+    expect(html).not.toMatch(/You agreed on|We saved your answer|must read this and agree|I agree<\/button>/);
+    for (const part of MAYA_NOTICE) expect(html).toContain(part.title.replace(/&#x27;/g, "'"));
+    state.planOpen = false;
+    expect(await render()).toContain("Maya is on only while your family is on a plan.");
   });
 
   it("confirms the saved answer and promises no access to chat", async () => {

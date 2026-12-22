@@ -135,7 +135,7 @@ describe("runChat: admission before any streamed word", () => {
     let lapsed: { text: string } | null = null;
     const db = createClient<Database>("https://test.invalid", "test", { global: { fetch: async (input, init) => {
       const url = new URL(String(input)), table = url.pathname.split("/").pop()!;
-      if (table === "maya_notice_acceptances") return Response.json([{ parent_id: f.ids.parent, notice_version: MAYA_NOTICE_VERSION, accepted_by: f.ids.parent, accepted_at: "2026-11-06T12:00:00Z" }]);
+      if (table === "maya_notice_acceptances") return Response.json([{ parent_id: f.ids.parent, notice_version: MAYA_NOTICE_VERSION, basis: "agreed", accepted_by: f.ids.parent, accepted_at: "2026-11-06T12:00:00Z" }]);
       if (table === "maya_chat_messages") return new Response(null, { status: 200, headers: { "content-range": "*/0" } });
       if (table === "workbook_pages") return Response.json({ id: "page-four" });
       if (table === "workbooks") return Response.json({ parent_id: f.ids.parent, child_id: f.ids.child, generator: "v1", printed_revision: null });

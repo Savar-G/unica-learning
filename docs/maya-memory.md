@@ -4,6 +4,12 @@ Memory starts automatically for children in Grade 3 and up once their parent agr
 
 The first authorized read initializes settings for that child. The migration leaves family records untouched. A parent can turn off memory for one child and still use Maya. Withdrawing the family agreement stops personalization and clears observations and preferences. Renewing it preserves a prior opt-out. Changes of notice version require a matching database migration and an update to the notice test.
 
+A parent also agrees by starting or restarting a plan next to the agreement sentence. `maya_notice_acceptances.basis` says how: `agreed`, `plan_start` or `carried_over`. A carried-over family was on a plan when the notice changed and no parent agreed, so `accepted_by` is empty. Its children keep their settings and history. Memory starts off unless a parent once agreed to a notice dated 20 December 2026 or later.
+
+To turn Maya off for a family, run `withdraw_maya_notice(parent)`. It removes the agreement and leaves a lasting mark, so a carry-over or a repeated Stripe message cannot turn Maya on again. A later agreement by the parent can.
+
+[The carry-over step](../scripts/carry-over-maya-notice.mjs) covers only the notice of 22 December 2026. Run it by hand after the migration. It prints counts and writes nothing until you add `--apply --expect <to_add>`. Name a file of parent IDs that asked us to turn Maya off with `--off-list`, or use `--off-none`. Repeating it adds nobody twice.
+
 ## How a session works
 
 1. After Maya authorizes the family and validates the question, [call setup](../src/lib/maya-call.ts) reads a snapshot alongside the existing wording history. A failed read or a 75 ms timeout leaves the usual session in place. No extra AI call or memory search runs during a turn.

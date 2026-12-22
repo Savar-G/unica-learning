@@ -1,6 +1,7 @@
 import Stripe from "stripe";
 import { describe, expect, it, vi } from "vitest";
 import { cardTerms } from "@/lib/family-plan-words";
+import { planAgreementMarkdown } from "@/lib/plan-agreement";
 import { keepSavedPlan, reportCardCustomer, reportCardCheckout, type ReportCardSetup } from "@/lib/stripe";
 
 vi.mock("server-only", () => ({}));
@@ -32,7 +33,7 @@ describe("shipping at card setup", () => {
     expect(checkout?.get("customer")).toBe("cus_shipping");
     expect(checkout?.get("custom_text[shipping_address][message]")).toContain("ship your workbook");
     expect(checkout?.get("mode")).toBe("setup");
-    expect(checkout?.get("custom_text[submit][message]")).toBe(cardTerms(setup.offer));
+    expect(checkout?.get("custom_text[submit][message]")).toBe(`${cardTerms(setup.offer)}\n\n${planAgreementMarkdown("start", setup.origin)}`);
     expect(requests.some((r) => /\/(subscriptions|payment_intents)$/.test(r.url))).toBe(false);
   });
 });

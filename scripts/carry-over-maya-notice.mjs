@@ -1,0 +1,34 @@
+import { readFileSync } from "node:fs";
+import { pathToFileURL } from "node:url";
+import { parseArgs } from "node:util";
+import { createClient } from "@supabase/supabase-js";
+
+const USAGE = "Usage: node scripts/carry-over-maya-notice.mjs (--off-list <file> | --off-none) [--apply --expect <to_add>]";
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+
+export function readArgs(argv, readList = (file) => readFileSync(file, "utf8")) {
+  const { values } = parseArgs({ args: argv, options: {
+    "off-list": { type: "string" }, "off-none": { type: "boolean" }, apply: { type: "boolean" }, expect: { type: "string" },
+  } });
+  if (Boolean(values["off-list"]) === Boolean(values["off-none"])) throw new Error(USAGE);
+  if (Boolean(values.apply) !== (values.expect !== undefined) || (values.expect !== undefined && !/^\d+$/.test(values.expect))) throw new Error(USAGE);
+  const off = values["off-list"] ? readList(values["off-list"]).split(/\s+/).filter(Boolean) : [];
+  if (values["off-list"] && !off.length) throw new Error("The list is empty. Use --off-none if no family asked.");
+  if (!off.every((id) => UUID.test(id))) throw new Error("The list must hold only parent IDs.");
+  return { p_off: off, p_apply: Boolean(values.apply), ...(values.apply && { p_expect: Number(values.expect) }) };
+}
+
+async function main() {
+  const args = readArgs(process.argv.slice(2));
+  const url = process.env.SUPABASE_URL ?? process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const key = process.env.SUPABASE_SECRET_KEY;
+  if (!url || !key) throw new Error("Set SUPABASE_URL and SUPABASE_SECRET_KEY.");
+  const { data, error } = await createClient(url, key, { auth: { persistSession: false } }).rpc("carry_over_maya_notice", args);
+  if (error) throw new Error(error.message);
+  console.log(args.p_apply ? "Applied." : "Counts only. Nothing was written.");
+  console.table(data);
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
+  main().catch((error) => { console.error(error instanceof Error ? error.message : "Carry-over failed."); process.exitCode = 1; });
+}

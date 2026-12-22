@@ -4246,20 +4246,23 @@ export type Database = {
       maya_notice_acceptances: {
         Row: {
           accepted_at: string
-          accepted_by: string
+          accepted_by: string | null
+          basis: string
           notice_version: string
           parent_id: string
         }
         ComputedFields: never
         Insert: {
           accepted_at?: string
-          accepted_by: string
+          accepted_by?: string | null
+          basis?: string
           notice_version: string
           parent_id: string
         }
         Update: {
           accepted_at?: string
-          accepted_by?: string
+          accepted_by?: string | null
+          basis?: string
           notice_version?: string
           parent_id?: string
         }
@@ -4268,6 +4271,30 @@ export type Database = {
             foreignKeyName: "maya_notice_acceptances_parent_id_fkey"
             columns: ["parent_id"]
             isOneToOne: false
+            referencedRelation: "parents"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      maya_notice_withdrawals: {
+        Row: {
+          parent_id: string
+          withdrawn_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          parent_id: string
+          withdrawn_at?: string
+        }
+        Update: {
+          parent_id?: string
+          withdrawn_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "maya_notice_withdrawals_parent_id_fkey"
+            columns: ["parent_id"]
+            isOneToOne: true
             referencedRelation: "parents"
             referencedColumns: ["id"]
           },
@@ -11706,6 +11733,17 @@ export type Database = {
         }
         Returns: boolean
       }
+      accept_maya_notice: {
+        Args: {
+          p_accepted_at?: string
+          p_basis?: string
+          p_by: string
+          p_parent: string
+          p_shown_at?: string
+          p_version: string
+        }
+        Returns: string
+      }
       acknowledge_scan_photo_notice: {
         Args: { p_parent: string }
         Returns: boolean
@@ -12963,6 +13001,10 @@ export type Database = {
           pending_plan_key: string
           session_id: string
         }[]
+      }
+      carry_over_maya_notice: {
+        Args: { p_apply?: boolean; p_expect?: number; p_off: string[] }
+        Returns: Json
       }
       change_answer: {
         Args: {
@@ -15378,6 +15420,7 @@ export type Database = {
         Returns: boolean
       }
       void_report_checkout: { Args: { p_child: string }; Returns: undefined }
+      withdraw_maya_notice: { Args: { p_parent: string }; Returns: boolean }
       workbook_book1_access: {
         Args: { p_child: string; p_parent: string }
         Returns: boolean

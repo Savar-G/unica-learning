@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { PlanAgreement } from "@/components/plan-agreement";
 import { SUPPORT_EMAIL, SUPPORT_HREF } from "@/lib/contact";
 
 export function UpdateCard({ cardId, name }: { cardId: string; name: string }) {
@@ -80,12 +81,12 @@ export function PlanControl({ cardId, name, mode, pending = false }: { cardId: s
   const router = useRouter();
   const [open, setOpen] = useState(false), [busy, setBusy] = useState(false);
   const [weeks, setWeeks] = useState(1), [preview, setPreview] = useState<PausePreview | null>(null);
-  const [restart, setRestart] = useState<{ price: number; token: string } | null>(null);
+  const [restart, setRestart] = useState<{ price: number; token: string; notice?: string } | null>(null);
   const [error, setError] = useState<string | null>(null), [done, setDone] = useState<"pause" | "restart" | null>(null);
   async function send(confirm: boolean) {
     setBusy(true); setError(null);
     try {
-      const response = await fetch(`/api/account/plan/${mode}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ card: cardId, weeks, action: confirm ? "confirm" : "preview", ...(confirm ? { token: preview?.token ?? restart?.token } : {}) }) });
+      const response = await fetch(`/api/account/plan/${mode}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ card: cardId, weeks, action: confirm ? "confirm" : "preview", ...(confirm ? { token: preview?.token ?? restart?.token, notice: restart?.notice } : {}) }) });
       const body = await response.json();
       if (!response.ok || body.ok !== true) {
         const key = typeof body.error === "string" ? body.error : "failed";
@@ -95,7 +96,7 @@ export function PlanControl({ cardId, name, mode, pending = false }: { cardId: s
       }
       if (body.state === "applied" || body.state === "started") { setDone(mode); setPreview(null); setRestart(null); router.refresh(); return; }
       if (mode === "pause") setPreview(body);
-      else setRestart({ price: body.price, token: body.token });
+      else setRestart({ price: body.price, token: body.token, notice: body.notice });
     } catch { setError(controlErrors.pending); }
     finally { setBusy(false); }
   }
@@ -106,7 +107,7 @@ export function PlanControl({ cardId, name, mode, pending = false }: { cardId: s
 
 export interface PlanControlViewProps {
   name: string; mode: "pause" | "restart"; pending: boolean; open: boolean; busy: boolean; weeks: number;
-  preview: PausePreview | null; restart: { price: number; token: string } | null; error: string | null; done: "pause" | "restart" | null;
+  preview: PausePreview | null; restart: { price: number; token: string; notice?: string } | null; error: string | null; done: "pause" | "restart" | null;
   onOpen: () => void; setWeeks: (weeks: number) => void; setPreview: (preview: PausePreview | null) => void;
   send: (confirm: boolean) => void; close: () => void; cardId: string;
 }
@@ -129,6 +130,7 @@ export function PlanControlView({ name, mode, pending, open, busy, weeks, previe
             <p>{preview.remaining} weeks remain in {preview.year} after this pause.</p>
           </>}
           {mode === "restart" && <p>{restart ? `We charge no more than CAD ${restart.price.toFixed(2)} immediately. If a referral reward applies, this charge is CAD ${(Math.floor(Math.round(restart.price * 100) / 2) / 100).toFixed(2)}. Your regular price is CAD ${restart.price.toFixed(2)} a month until you cancel. ` : "Restart begins a paid plan immediately. Review the price before you confirm. "}A restart has no free month.</p>}
+          {mode === "restart" && restart && <PlanAgreement action="restart" />}
           <div className="acct-plan-buttons">
             <button type="button" className="btn" disabled={busy} onClick={() => send(!!(preview || restart))}>{busy ? "Please wait..." : preview || restart ? `Confirm ${mode}` : pending ? `Check ${mode}` : mode === "pause" ? "Review new dates" : "Review price"}</button>
             <button type="button" className="btn ghost" disabled={busy} onClick={close}>{pending ? "Close" : "Keep current plan"}</button>

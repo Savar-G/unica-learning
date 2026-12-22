@@ -62,3 +62,11 @@ it('says the pause is saved after a confirmed pause',async()=>{
  await act(async()=>root.render(createElement(PlanControl,{cardId:'card',name:'Leah',mode:'pause'})));await click('Pause plan');await click('Review new dates');await click('Confirm pause');
  expect(container.querySelector('[role="status"]')?.textContent).toBe('The pause is saved. Your mailing and charge dates have changed.');
 });
+it('shows the agreement next to Confirm restart and sends back the notice version it came with',async()=>{
+ f.fetch.mockResolvedValueOnce(Response.json({ok:true,state:'preview',price:79.99,token:'t',notice:'shown-version'})).mockResolvedValueOnce(Response.json({ok:true,state:'started',price:79.99}));
+ await act(async()=>root.render(createElement(PlanControl,{cardId:'card',name:'Leah',mode:'restart'})));await click('Restart plan');
+ expect(container.textContent).not.toContain('you agree');await click('Review price');
+ expect(container.textContent).toContain('By restarting the plan, you agree to our terms and to how Maya, our AI Teaching Assistant, works.');
+ await click('Confirm restart');
+ expect(JSON.parse(String(f.fetch.mock.calls.at(-1)?.[1]?.body))).toMatchObject({action:'confirm',token:'t',notice:'shown-version'});
+});

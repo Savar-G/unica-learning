@@ -1,6 +1,9 @@
 import "server-only";
 import type { StartReferral } from "@/lib/referrals";
 import { cardTerms, type FamilyPlanOffer } from "@/lib/family-plan-words";
+import { MAYA_NOTICE_VERSION } from "@/lib/maya-notice";
+import { planAgreementMarkdown } from "@/lib/plan-agreement";
+import { NOTICE_METADATA } from "@/lib/plan-agreement-server";
 import { randomUUID } from "node:crypto";
 import Stripe from "stripe";
 import { gradeName } from "@/lib/assessment/grades";
@@ -66,7 +69,7 @@ async function checkoutUrl(s: Stripe, customer: string, p: CardSetup, metadata: 
     setup_intent_data: { description, metadata },
     custom_text: {
       shipping_address: { message: "We use this address to ship your workbook. Delivery within Canada is included." },
-      submit: { message: cardTerms(p.offer) },
+      submit: { message: `${cardTerms(p.offer)}\n\n${planAgreementMarkdown("start", p.origin)}` },
     },
     success_url: urls.success,
     cancel_url: urls.cancel,
@@ -145,6 +148,7 @@ export function reportCardCheckout(s: Stripe, customer: string, p: ReportCardSet
     ...reportMetadata(p),
     checkout_version: p.v2AttemptId ? "v2" : "v1",
     report_key: p.v2AttemptId ?? p.reportId ?? "",
+    [NOTICE_METADATA]: MAYA_NOTICE_VERSION,
     ...(p.v2AttemptId && { report_event_key: p.reportEventKey ?? "unavailable" }),
   };
   return checkoutUrl(s, customer, p, metadata, cardDescription(p), {

@@ -324,6 +324,8 @@ describe("a report's finished card setup (checkout.session.completed, UNI-360)",
     expect((await POST(signed(completed()))).status).toBe(500);
     expect(w.cards.rows[0].card_saved_at).toBeNull();
     delete w.cards.fail.record;
+    w.record.mockResolvedValueOnce({ state: "saved", plan: "one", agreementPending: true });
+    expect((await POST(signed(completed()))).status).toBe(500);
     w.record.mockResolvedValueOnce({ state: "unknown" });
     expect((await POST(signed(completed()))).status).toBe(500);
     w.retrieve.mockRejectedValueOnce(new Error("Stripe down"));

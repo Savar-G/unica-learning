@@ -2,8 +2,10 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { pageMetadata } from "@/lib/metadata";
 import { familyZone, formatInZone, oldestChildRegion } from "@/lib/family-time";
+import { SUPPORT_EMAIL, SUPPORT_HREF } from "@/lib/contact";
 import { MAYA_NOTICE, MAYA_NOTICE_VERSION, mayaNotice, type NoticeAcceptance } from "@/lib/maya-notice";
 import { memoryAvailable } from "@/lib/maya-memory-settings";
+import { familyPlanAccess } from "@/lib/plan-access";
 import { notesPath } from "@/lib/parent-maya-notes";
 import { noticeStore } from "@/lib/maya-notice-store";
 import { parentId, sessionClient } from "@/lib/supabase-auth";
@@ -39,6 +41,8 @@ export default async function MayaNotice({ searchParams }: PageProps<"/account/m
     readFailed = true;
     console.error("[maya notice] load failed", e instanceof Error ? e.message : "unknown");
   }
+  const carriedOver = accepted?.basis === "carried_over";
+  const planOpen = carriedOver && (await familyPlanAccess({ parentId: parent })).open;
   const [{ data: family }, { data: kids }] = await Promise.all([
     db.from("parents").select("postal, time_zone").maybeSingle(),
     db.from("children").select("id, first_name, grade, created_at, province, country, subdivision").eq("parent_id", parent).order("created_at").order("id"),
@@ -53,7 +57,7 @@ export default async function MayaNotice({ searchParams }: PageProps<"/account/m
     </form>
   );
 
-  if (saved === "1" && accepted) {
+  if (saved === "1" && accepted && !carriedOver) {
     return (
       <SupportPage label="Your account" title="Thank you. We saved your answer.">
         <p className="lead">This does not open chat with Maya by itself. Chat with Maya opens when your family&apos;s plan starts. You can read this notice again from your account.</p>
@@ -67,12 +71,13 @@ export default async function MayaNotice({ searchParams }: PageProps<"/account/m
   }
 
   return (
-    <SupportPage label="Your account" title="Before your child uses Maya.">
+    <SupportPage label="Your account" title={carriedOver ? "How Maya works." : "Before your child uses Maya."}>
       {error === "1" && <p role="alert" className="acct-alert">We could not save your answer. Try again in a moment.</p>}
       {changed === "1" && <p role="status" className="acct-alert">This notice changed. Please read it again.</p>}
       {readFailed && <p role="alert" className="acct-alert">We cannot check whether you agreed. You can still choose below, or try again in a moment.</p>}
-      {accepted && <p role="status" className="acct-alert acct-saved">You agreed on {formatInZone(Date.parse(accepted.acceptedAt), zone, { year: "numeric", month: "long", day: "numeric" })}.</p>}
-      <p className="lead">Maya is our AI Teaching Assistant. A parent or guardian must read this and agree before a child&apos;s first chat. One agreement covers all your children.</p>
+      {accepted && !carriedOver && <p role="status" className="acct-alert acct-saved">You agreed on {formatInZone(Date.parse(accepted.acceptedAt), zone, { year: "numeric", month: "long", day: "numeric" })}{accepted.basis === "plan_start" && ", when you started your plan"}.</p>}
+      {carriedOver && <p role="status" className="acct-alert acct-saved">{planOpen ? "Maya is on because your family is on a plan." : "Maya is on only while your family is on a plan."} We did not change any child&apos;s memory setting. If you never agreed to Maya&apos;s memory, it is off until you turn it on. To turn Maya off, email <a href={SUPPORT_HREF}>{SUPPORT_EMAIL}</a>.</p>}
+      <p className="lead">Maya is our AI Teaching Assistant. {carriedOver ? "This notice covers all your children." : <>A parent or guardian must read this and agree before a child&apos;s first chat. One agreement covers all your children.</>}</p>
       {MAYA_NOTICE.map((part) => (
         <section key={part.title}>
           <h2>{part.title}</h2>
