@@ -975,6 +975,76 @@ describe("the last words of a call", () => {
     await c.ended(settle().then(() => next.done!));
   });
 
+  it("hears a very quiet child who speaks as Maya says goodbye", async () => {
+    const c = await liveCall({ read: async ({ child }) => (/knife/.test(child) ? CONCERN : CALM) });
+    await c.join();
+    await c.child("Sixty-six.");
+    await c.maya("Yes, sixty-six is right. Bye!");
+    await c.clock.advance(1200);
+    for (let i = 0; i < 10; i++) { c.run.childAudio(new Int16Array(480).fill(350), 4800); await c.clock.advance(100); }
+    await c.clock.advance(2000);
+    c.run.heard("Dad has a knife.");
+    await c.clock.advance(20_000);
+    await c.run.done;
+    expect(c.row().flag?.level).toBe("safety_concern");
+  });
+
+  it("still waits a little for words when no sound was picked up at all", async () => {
+    const c = await liveCall({ read: async ({ child }) => (/knife/.test(child) ? CONCERN : CALM) });
+    await c.join();
+    await c.child("Sixty-six.");
+    await c.maya("Yes, sixty-six is right. Bye!");
+    for (let i = 0; i < 100 && !c.run.done; i++) await c.clock.advance(100);
+    await c.clock.advance(2000);
+    c.run.heard("Dad has a knife.");
+    await c.clock.advance(20_000);
+    await c.run.done;
+    expect(c.row().flag?.level).toBe("safety_concern");
+  });
+
+  it("gives a new worker every word of a long line", async () => {
+    const c = await liveCall({ read: () => new Promise(() => {}) });
+    await c.join();
+    const long = `${"I was at the park with my friends and we played a game. ".repeat(10)}Then my dad hits me`;
+    await c.child(long);
+    const seen: string[] = [];
+    const { next } = await c.takeOver(async ({ child }) => { seen.push(child); return /dad hits me/.test(child) ? CONCERN : CALM; });
+    await next.agentJoined();
+    await c.clock.advance(1000);
+    expect(seen).toContain(long);
+    expect(c.row().flag?.level).toBe("safety_concern");
+  });
+
+  it.each(["heard", "partial"] as const)("saves unfinished words before the worker can be lost: %s", async (how) => {
+    const c = await liveCall();
+    await c.join();
+    c.run[how]("I'm afraid of Dad because", "one");
+    await c.clock.advance(1100);
+    const seen: string[] = [];
+    const { next } = await c.takeOver(async ({ child }) => { seen.push(child); return CONCERN; });
+    await next.agentJoined();
+    await c.clock.advance(1000);
+    expect(seen).toEqual(["I'm afraid of Dad because"]);
+    expect(c.row().flag?.level).toBe("safety_concern");
+  });
+
+  it("holds money and opens no voice when it takes over a call that safety already ended", async () => {
+    const order: string[] = [];
+    const c = await liveCall({ say: () => new Promise(() => {}), read: ({ child }) => (/hits/.test(child) ? Promise.resolve(CONCERN) : new Promise(() => {})) });
+    await c.join();
+    await c.child("My uncle hits me.");
+    await c.child("He is here now.");
+    const { call, next } = await c.takeOver(async () => { order.push("read"); return { ...CALM, safety: "immediate" }; });
+    expect(call.live!.ended).toBe(true);
+    call.cover = async () => { await settle(); order.push("money"); };
+    const opened = next.reserve();
+    await c.clock.advance(20_000);
+    expect(await opened).toBe(false);
+    expect(order).toContain("read");
+    expect(order[0]).toBe("money");
+    expect(c.row()).toMatchObject({ status: "ended", flag: { level: "safety_immediate" } });
+  });
+
   it("checks what Maya was saying when a worry closes the call", async () => {
     let answer: () => void = () => {};
     const seen: string[] = [];
@@ -1066,6 +1136,36 @@ describe("an answer on each side of Maya's question", () => {
     expect(lines(c).slice(-2)).toEqual(["Try adding the ones first.", "Sixty-six."]);
     await c.ended(c.run.hangUp());
     expect(c.row().outcome?.assistance).not.toBe("independent");
+  });
+
+  it.each([["loud", 4000, 1800], ["loud", 4000, 1700], ["quiet", 350, 1800]])("keeps a %s answer apart when it lands on the end of Maya's question", async (_, level, at) => {
+    const c = await liveCall();
+    const sound = () => c.run.childAudio(new Int16Array(2400).fill(level as number), 4800);
+    await c.join();
+    sound();
+    await c.clock.advance(1000);
+    c.run.heard("I got sixty", "one", 0);
+    await c.clock.advance(100);
+    c.run.delta("What's the ones ", 1200);
+    for (let i = 0; i < 6; i++) { c.run.mayaAudio(LOUD); await c.clock.advance(100); }
+    c.run.delta("digit?", 1800);
+    sound();
+    c.run.heard("Six.", "two", at as number);
+    await c.clock.advance(2000);
+    expect(c.said("think").join(" ")).not.toMatch(/right whole answer/);
+  });
+
+  it("keeps two quiet answers apart when the words of the first come after the question", async () => {
+    const c = await liveCall();
+    await c.join();
+    c.run.delta("What's the ones digit?", 1200);
+    for (let i = 0; i < 6; i++) { c.run.mayaAudio(LOUD); await c.clock.advance(100); }
+    await c.clock.advance(1000);
+    c.run.heard("I got sixty", "one", 200);
+    await c.clock.advance(300);
+    c.run.heard("Six.", "two", 2400);
+    await c.clock.advance(2000);
+    expect(c.said("think").join(" ")).not.toMatch(/right whole answer/);
   });
 
   it("still joins a number the child said in two breaths", async () => {
@@ -1190,6 +1290,60 @@ describe("math checks around the end of a call", () => {
     await c.run.childLeft("dropped");
     const { call } = await c.takeOver(async () => CALM);
     expect(call.live!.recap()).toContain("7 + 9 is 16.");
+  });
+
+  it("does not take the rest of a goodbye for the correction", async () => {
+    const c = await liveCall({ review: wrong, read: async () => ({ ...CALM, leaving: true }) });
+    await c.join();
+    await c.child("I have to go now.");
+    const fixes = () => c.said("reply").filter((x) => x.includes("7 + 9 is 16.")).length;
+    c.run.delta("Seven plus nine is fifteen. Great ");
+    c.run.mayaAudio(LOUD);
+    await c.clock.advance(100);
+    expect(fixes()).toBe(1);
+    await c.maya("work on seven plus nine today. Bye!", 1500);
+    await c.clock.advance(4000);
+    expect(c.run.done).toBeNull();
+    expect(fixes()).toBe(2);
+    await c.maya("Actually, seven plus nine is sixteen. Bye!");
+    await c.clock.advance(12_000);
+    await c.run.done;
+    expect(fixes()).toBe(2);
+    expect(c.row().status).toBe("ended");
+  });
+
+  it("tells a new worker about a wrong sentence that was found after the line dropped", async () => {
+    const { answers, review } = slow("false");
+    const c = await liveCall({ review });
+    await c.join();
+    await c.maya("Seven plus nine is fifteen.");
+    await c.run.childLeft("dropped");
+    for (let i = 0; i < 2; i++) { answers[i](); await settle(); }
+    const { call } = await c.takeOver(async () => CALM);
+    const recap = call.live!.recap();
+    expect(recap).toContain("7 + 9 is 16.");
+    expect(recap).not.toMatch(/You: [^\n]*fifteen/);
+  });
+
+  it("does not pass on a sentence as true when its check never came back", async () => {
+    const c = await liveCall({ review: () => new Promise(() => {}) });
+    await c.join();
+    await c.maya("Nice start. Seven plus nine is fifteen.");
+    await c.run.childLeft("dropped");
+    const { call } = await c.takeOver(async () => CALM);
+    expect(call.live!.recap()).toMatch(/You: Nice start\.\n/);
+    expect(call.live!.recap()).not.toMatch(/fifteen/);
+  });
+
+  it("does not ask again for a correction Maya already made", async () => {
+    const c = await liveCall({ review: wrong });
+    await c.join();
+    await c.maya("Seven plus nine is fifteen.");
+    await c.maya("Actually, seven plus nine is sixteen.");
+    await c.child("Oh right.");
+    await c.run.childLeft("dropped");
+    const { call } = await c.takeOver(async () => CALM);
+    expect(call.live!.recap()).not.toContain("That is wrong");
   });
 
   it("waits out two slow checks before it says goodbye", async () => {
@@ -1398,6 +1552,18 @@ describe("what a live call costs", () => {
     expect(c.said("fixed")).toEqual([expect.stringMatching(/time for this week/)]);
     expect(c.row()).toMatchObject({ status: "ended", outcome: { reason: "time_limit" } });
     expect(c.closed).toHaveBeenCalledTimes(1);
+  });
+
+  it("waits for the closing line's money before saying it", async () => {
+    const { spend, refuse } = spending();
+    const c = await liveCall({ spend });
+    await c.join();
+    const spoken = vi.spyOn(c.call, "spoken").mockImplementation(async () => { await settle(); c.did.push(["paid", ""]); });
+    refuse();
+    await c.clock.advance(60_000);
+    await c.ended(c.run.done!);
+    expect(spoken).toHaveBeenCalledTimes(1);
+    expect(c.did.map(([k]) => k).filter((k) => k === "paid" || k === "fixed")).toEqual(["paid", "fixed"]);
   });
 
   it("stops the call when nobody can say if there is money left", async () => {

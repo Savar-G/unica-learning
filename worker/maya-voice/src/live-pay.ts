@@ -3,17 +3,19 @@ import type { Timers } from "./agent";
 
 const COVER_LIMIT_MS = 4_000;
 
+export async function within<T>(timers: Timers, ms: number, work: Promise<T> | undefined, late: T): Promise<T> {
+  let timer: unknown = null;
+  const out = new Promise<T>((resolve) => { timer = timers.set(ms, () => resolve(late)); });
+  try { return await Promise.race([work ?? Promise.resolve(late), out]); }
+  finally { timers.clear(timer); }
+}
+
 export class HeldMoney {
   private paying: unknown = null;
 
   constructor(private readonly timers: Timers, private readonly cover: () => Promise<void> | undefined) {}
 
-  async once() {
-    let timer: unknown = null;
-    const late = new Promise<void>((resolve) => { timer = this.timers.set(COVER_LIMIT_MS, resolve); });
-    await Promise.race([this.cover(), late]);
-    this.timers.clear(timer);
-  }
+  once() { return within(this.timers, COVER_LIMIT_MS, this.cover(), undefined); }
 
   keep() {
     if (this.paying !== null) return;

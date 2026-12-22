@@ -1,4 +1,4 @@
-import type { LiveSession } from "@/lib/maya-live";
+import { corrects, type LiveSession } from "@/lib/maya-live";
 import { runMathReview, type MathReviewer } from "@/lib/maya-math-review";
 import { monitorProduct } from "@/lib/product-monitoring";
 import type { Timers } from "./agent";
@@ -19,6 +19,7 @@ export interface SpokenMathHost {
   mayaAt(): number;
   childAt(): number;
   reply(text: string): void;
+  save(): void;
   onEvent?(kind: string, detail: Record<string, unknown>): void;
 }
 
@@ -27,8 +28,7 @@ export class SpokenMath {
   private readonly work = new Set<Promise<void>>();
   private readonly stopped = new AbortController();
   private readonly fixes: string[] = [];
-  private correcting: { text: string; at: number; again: boolean } | null = null;
-  private saying = false;
+  private correcting: { text: string; at: number; again: boolean; said: boolean } | null = null;
   private retry = false;
 
   constructor(private readonly host: SpokenMathHost) {}
@@ -49,10 +49,11 @@ export class SpokenMath {
       const fix = live.reviewed(text, result);
       onEvent?.("math", { verdict: result.verdict });
       if (!fix) return;
+      this.host.save();
       monitorProduct("maya.wrong_math", { callId, mode: "voice" });
       if (live.ended) return;
       this.fixes.push(fix);
-      if (!this.saying || !this.host.busy()) this.correct();
+      this.correct();
     })();
     this.work.add(work);
     void work.catch(() => {}).finally(() => this.work.delete(work));
@@ -60,30 +61,29 @@ export class SpokenMath {
 
   owed(): string {
     const text = this.fixes.splice(0).join(" ");
-    if (text) { this.correcting = { text, at: this.host.timers.now(), again: this.retry }; this.saying = true; }
+    if (text) this.correcting = { text, at: this.host.timers.now(), again: this.retry, said: false };
     this.retry = false;
     return text;
   }
 
+  spoke(sentence: string) { if (this.correcting && corrects(this.correcting.text, sentence)) this.correcting.said = true; }
+
   dropped() {
     const { correcting } = this;
     this.correcting = null;
-    this.saying = false;
-    if (correcting && this.host.mayaAt() <= correcting.at) this.fixes.unshift(correcting.text);
+    if (correcting && !correcting.said) this.fixes.unshift(correcting.text);
   }
 
   holding(): boolean {
-    const busy = this.host.busy();
     if (this.correcting !== null) {
-      const { text, at, again } = this.correcting;
-      if (this.host.mayaAt() <= at) {
-        if (this.host.timers.now() < Math.min(Math.max(at, this.host.childAt()) + CORRECTION_MS, at + CORRECTION_LIMIT_MS)) return true;
+      const { text, at, again, said } = this.correcting;
+      if (!said) {
+        if (this.host.timers.now() < Math.min(Math.max(at, this.host.childAt(), this.host.mayaAt()) + CORRECTION_MS, at + CORRECTION_LIMIT_MS)) return true;
         if (!again) { this.fixes.unshift(text); this.retry = true; }
       }
       this.correcting = null;
     }
-    if (busy) return false;
-    this.saying = false;
+    if (this.host.busy()) return false;
     this.correct();
     return this.correcting !== null;
   }

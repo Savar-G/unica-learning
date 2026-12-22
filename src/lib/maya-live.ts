@@ -29,7 +29,7 @@ export interface LiveSaid {
 export interface OwedWords { text: string; at: number }
 
 export interface LiveSession extends TextSession {
-  hear(text: string): LiveHeard;
+  hear(text: string, apart?: boolean): LiveHeard;
   say(sentence: string): LiveSaid;
   replied(): void;
   reviewed(sentence: string, result: MathReviewResult): string | null;
@@ -62,6 +62,13 @@ const FRAGMENT = /[,;:-]$/;
 const PLAIN = /^(?:(?:hi|hello|hey)(?: there| again)?|(?:(?:hi|hello|hey),? )?i'm maya(?:, (?:an|your) ai (?:math )?(?:tutor|helper))?|nice to meet you|take your time|no rush|there's no rush|no problem|sure|sure, go ahead|go ahead|(?:good)?bye(?: for now)?|see you (?:later|soon|next time)|what(?:'s| is) your first idea|what have you tried(?: so far)?|how did you (?:do|get|work out|figure out|find) (?:that|it)(?: out)?|i(?: didn't|'m sorry, i didn't) (?:hear|catch) (?:you|that))[.!?]*$/i;
 const JUDGES = /\b(?:right|correct|exactly|perfect|yes|yep|yeah|yup|nailed|got it|did it|solved|wrong|incorrect|not quite|almost|close|try again|no)\b|that's it/i;
 const ASKS_HELP = /\b(?:help|(?:do not|don't|dont) (?:get|know|understand)|confus\w*|makes no sense|show me|teach me|too hard|i can't|what do i do)\b/i;
+const TAKES_BACK = /^(?:(?:oh|hmm|and|but|so|well|wait|no)[,.]? )*(?:actually|sorry,|oops|correction|let me fix)|\b(?:my mistake|i (?:meant|misspoke|mixed|made a mistake|got that wrong))\b/i;
+export function corrects(fix: string, sentence: string): boolean {
+  const plain = sentence.replace(/[’]/g, "'").trim();
+  if (TAKES_BACK.test(plain)) return true;
+  const known = numbersIn(fix);
+  return STATES.test(plain) && new Set(numbersIn(plain).filter((n) => known.includes(n))).size >= 2;
+}
 const answerText = (value: AnswerValue): string => {
   const v = value as { type: string; value?: unknown };
   return typeof v.value === "number" || typeof v.value === "string" ? String(v.value) : JSON.stringify(value);
@@ -196,8 +203,8 @@ export function liveSession(options: TextSessionOptions & { resume: SavedTextSes
   };
   let lastLine: { text: string; at: number } | null = null;
   let answered = false;
-  const whole = (line: string, at: number): string => {
-    const text = lastLine && at - lastLine.at <= SPLIT_MS && (!answered || line.startsWith("-")) ? joinedLine(lastLine.text, line) ?? line : line;
+  const whole = (line: string, at: number, apart: boolean): string => {
+    const text = lastLine && at - lastLine.at <= SPLIT_MS && ((!answered && !apart) || line.startsWith("-")) ? joinedLine(lastLine.text, line) ?? line : line;
     lastLine = { text, at };
     answered = false;
     return text;
@@ -233,7 +240,7 @@ export function liveSession(options: TextSessionOptions & { resume: SavedTextSes
   };
   const fixFor = (sentence: string, reason: string) => {
     const theirs = session.solved !== "child" && (JUDGES.test(sentence.replace(/[’]/g, "'")) || numbersIn(sentence).every((n) => childSaid.includes(n)));
-    return `You just said "${safe(sentence)}" That is wrong: ${safe(reason)} Correct it out loud now in one short sentence, ${theirs ? "without telling them the answer. Then ask for their next step" : "with the right number"}.`;
+    return `You just said "${safe(sentence)}" That is wrong: ${safe(reason)} Correct it out loud now in one short sentence that starts with "Actually,", ${theirs ? "without telling them the answer. Then ask for their next step" : "with the right number"}.`;
   };
   const snapshot = (): SavedTextSession => structuredClone({ v: 1 as const, session, endedAt, turns, board, obligations, live: report });
   const archive = () => createTextSession({ ...options, resume: snapshot(), onSayPart: undefined, onSayEnd: undefined, onSayCancel: undefined, onGuidance: undefined });
@@ -243,14 +250,14 @@ export function liveSession(options: TextSessionOptions & { resume: SavedTextSes
       begin();
       return { ...none(), board: opening.splice(0) };
     },
-    hear(text) {
+    hear(text, apart = false) {
       replied();
       const line = text.trim();
       if (line && session.outcome) turns.push({ kind: "child", at: now(), text: line });
       if (!line || session.outcome) return { notes: [], board: [], leaving: false };
       begin();
       const at = now();
-      const heard = whole(line, at);
+      const heard = whole(line, at, apart);
       childSaid = numbersIn(heard);
       turns.push({ kind: "child", at, text: line });
       const leaving = (clearStop(heard) && words(heard) !== "stop") || (session.solved === "child" && doneReply(heard));
@@ -350,13 +357,13 @@ export function liveSession(options: TextSessionOptions & { resume: SavedTextSes
       delete report.uncheckedAt;
       if (!lines.length) return;
       const kept = lines.slice(-20);
-      report.unchecked = kept.map(({ text }) => hideName(text, childName).slice(0, 500));
+      report.unchecked = kept.map(({ text }) => hideName(text, childName));
       report.uncheckedAt = kept.map(({ at }) => at);
     },
     recover() {
       const spots = report.uncheckedAt ?? [];
       return (report.unchecked ?? []).map((text, i) => {
-        const said = turns.flatMap((t) => (t.kind === "child" ? [hideName(t.text, childName).slice(0, 500)] : []));
+        const said = turns.flatMap((t) => (t.kind === "child" ? [hideName(t.text, childName)] : []));
         const at = spots[i] ?? said.lastIndexOf(text);
         if (said[at] === text) return { text, at };
         this.hear(text);
@@ -364,15 +371,22 @@ export function liveSession(options: TextSessionOptions & { resume: SavedTextSes
       });
     },
     recap(fix = "") {
-      const wrong = (t: TraceTurn) => (t.kind === "maya" ? (t.attempts[0]?.math ?? []).filter((m) => m.verdict === "false") : []);
+      const checks = (t: TraceTurn) => (t.kind === "maya" ? t.attempts[0]?.math ?? [] : []);
+      const sure = (t: TraceTurn, line: string) => {
+        const read = checks(t).filter((m) => m.sentence === line);
+        return read.length ? read.every((m) => m.verdict === "true") : line.endsWith("?") || numbersIn(line).length === 0;
+      };
       const last = turns.flatMap((t) => {
         if (t.kind === "child") return [`Child: ${t.text}`];
-        const say = t.kind === "maya" ? (t.output?.say ?? []).filter((line) => !wrong(t).some((m) => m.sentence === line)) : [];
+        const say = t.kind === "maya" ? (t.output?.say ?? []).filter((line) => sure(t, line)) : [];
         return say.length ? [`You: ${say.join(" ")}`] : [];
       }).slice(-6);
       const lines = last.map(safe).join("\n").slice(-1200);
-      const latest = turns.findLast((t) => t.kind === "maya" && !!t.output?.say.length);
-      const owed = fix || (latest ? wrong(latest).map((m) => fixFor(m.sentence, m.reason)).join(" ") : "");
+      const spoken = turns.slice(-6).flatMap((t) => (t.kind === "maya" ? (t.output?.say ?? []).map((line) => ({ line, wrong: checks(t).find((m) => m.sentence === line && m.verdict === "false") })) : []));
+      const owed = fix || spoken.flatMap(({ line, wrong }, i) => {
+        const again = wrong ? fixFor(line, wrong.reason) : "";
+        return again && !spoken.slice(i + 1).some((x) => corrects(again, x.line)) ? [again] : [];
+      }).join(" ");
       return `The call dropped for a moment and you are both back. So far:\n${lines}\nSay you're back in a few words. ${owed ? `${owed} Then pick up where you stopped.` : "Then pick up where you stopped."}`;
     },
     close(cause) {

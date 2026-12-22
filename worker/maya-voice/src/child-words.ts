@@ -10,6 +10,7 @@ export const DRAIN_WAIT_MS = 8_000;
 const READ_WAIT_MS = 12_000;
 const EARLIER_LINES = 3;
 const STEP_MS = 100;
+export const KEEP_MS = 1_000;
 
 interface Saying { text: string; counted: string; worry: boolean; from: number }
 
@@ -33,6 +34,7 @@ export interface ChildWordsHost {
   line(line: ChildLine): void;
   judged(line: ChildLine, reading: LiveReading | null): Promise<void> | void;
   changed(): void;
+  keep(): void;
 }
 
 export class ChildWords {
@@ -74,6 +76,7 @@ export class ChildWords {
     saying.text = text.trim();
     this.clock(`saying ${id}`, ALARM_MS, () => { if (this.count(id)) this.commit(); });
     if (this.rest.text) this.clock("rest", REST_MS, () => this.commit());
+    if (!this.clocks.has("keep")) this.clock("keep", KEEP_MS, () => { if (this.open) this.host.keep(); });
     if (saying.worry || !this.sounds(`${this.rest.text} ${this.fresh(saying)}`)) return;
     saying.worry = true;
     this.host.changed();
@@ -91,6 +94,7 @@ export class ChildWords {
     if (!this.host.talking() || !unfinished(this.rest.text)) return this.commit();
     this.clock("rest", REST_MS, () => this.commit());
     this.host.changed();
+    this.host.keep();
   }
 
   flush() {

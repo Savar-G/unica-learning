@@ -1,5 +1,6 @@
 export const CHILD_LEVEL = 450;
 export const MAYA_LEVEL = 110;
+const FAINT_LEVEL = 110;
 export const REPLY_END_MS = 700;
 const ONSET_MS = 200;
 const HELD_MS = 300;
@@ -41,6 +42,7 @@ export class LiveTurns {
   private childAt = -Infinity;
   private childMs = 0;
   private speechAt = -Infinity;
+  private faintAt = -Infinity;
   private waiting = false;
   private over: number | null = null;
   private unheardMs = 0;
@@ -59,6 +61,7 @@ export class LiveTurns {
   get childSpeaking() { return this.now() - this.childAt < HELD_MS && this.childMs >= ONSET_MS; }
   get yielding() { return this.yields && this.now() - this.frameAt < NO_SOUND_MS; }
   get lastSpeech() { return this.speechAt; }
+  get lastFaint() { return this.faintAt; }
   get awaiting() { return this.waiting; }
   get replying() { return this.open; }
   get pending() { return this.words.trim() ? { from: this.wordsFrom, to: this.wordsTo, whole: ENDS.test(this.words.trim()) } : null; }
@@ -66,11 +69,15 @@ export class LiveTurns {
   get lastChild() { return this.childAt; }
   get lastMaya() { return this.mayaAt; }
 
-  sound(samples: Int16Array) { if (loud(samples, CHILD_LEVEL)) this.speechAt = this.now(); }
+  sound(samples: Int16Array) {
+    if (loud(samples, FAINT_LEVEL)) this.faintAt = this.now();
+    if (loud(samples, CHILD_LEVEL)) this.speechAt = this.now();
+  }
 
   child(samples: Int16Array, rate: number) {
     const talking = loud(samples, CHILD_LEVEL);
     this.giveWay(talking, (samples.length * 1000) / rate);
+    this.sound(samples);
     if (!talking) return;
     const now = this.now();
     if (now - this.childAt > HELD_MS) {
@@ -81,7 +88,6 @@ export class LiveTurns {
     this.childMs += (samples.length * 1000) / rate;
     this.unheardMs += (samples.length * 1000) / rate;
     this.childAt = now;
-    this.speechAt = now;
     if (this.childMs < ONSET_MS) return;
     this.waiting = true;
     if (before < ONSET_MS && this.over === null && this.childFrom - this.mayaAt < HELD_MS && this.childFrom > this.mayaFrom) this.over = this.childFrom;
