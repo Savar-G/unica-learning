@@ -122,6 +122,21 @@ async function check(db, peer, migration) {
   const matrix = promiseMatrix({ db, rpc, family, page, offer, set, admit, finish, today });
   for (const run of matrix.before) await run();
 
+  const { rows: untouched } = await db.query("select proname, prosrc from pg_proc where pronamespace = 'public'::regnamespace order by 1, 2");
+  const racing = await family();
+  await db.query("begin");
+  const raced = await admit(racing.cards[0]);
+  for (const [n, settle] of [[2, () => finish(racing.cards[0], raced)], [1, () => finish(midway.cards[0], uncertain)]]) {
+    const refused = peer.query(migration(FREE_MONTHS));
+    refused.catch(() => {});
+    if (n === 2) { await blocked(db, peer); await db.query("commit"); }
+    await assert.rejects(refused, new RegExp(`${n} plan starts are not settled yet`));
+    await peer.query("rollback");
+    assert.deepEqual((await db.query("select proname, prosrc from pg_proc where pronamespace = 'public'::regnamespace order by 1, 2")).rows, untouched, "a refused migration changes nothing");
+    assert.equal((await db.query("select to_regclass('public.family_free_months') made")).rows[0].made, null);
+    await settle();
+  }
+
   await db.query("begin");
   await save(openPage.cards[1]);
   const applying = peer.query(migration(FREE_MONTHS));
@@ -137,8 +152,7 @@ async function check(db, peer, migration) {
   const kept = await admit(saved.cards[0]);
   assert.equal(Date.parse(kept.trial_end) - Date.parse(kept.at), 30 * DAY);
   assert.equal((await admit(planned.cards[1])).trial_end, early.trial_end);
-  const replayed = await admit(midway.cards[0]);
-  assert.deepEqual([replayed.admitted, replayed.key, replayed.trial_end], [false, uncertain.key, uncertain.trial_end]);
+  assert.equal((await admit(midway.cards[1])).trial_end, uncertain.trial_end);
 
   assert.equal((await rpc("family_plan_offer", [looking.parent, looking.children[0], 7999])).window, "new");
   await save(looking.cards[0]);
@@ -290,6 +304,27 @@ async function check(db, peer, migration) {
       assert.equal(days(await admit(f.cards[2])), 30);
       assert.equal(await set(f.parent, false), "plan_started");
     },
+    "a start never goes out with less than a page promised after it was admitted": async () => {
+      const hold = (f, n, generation, claim) => rpc("claim_plan_start", [f.cards[n], generation, randomUUID(), "pm", "initial", 7999, "", claim, null, false, false]);
+      const send = (f, n, generation, claim) => rpc("send_plan_start", [f.cards[n], generation, claim]);
+      for (const started of [false, true]) for (const promise of ["earlier", "none"]) {
+        const f = await family(), claim = randomUUID(), next = randomUUID();
+        if (started) await finish(f.cards[0], await admit(f.cards[0]));
+        await opened(f, 1, "cs_between_" + f.cards[1], ago(HOUR));
+        assert.equal((await hold(f, 1, 1, claim)).trial_end, null);
+        if (promise === "none") {
+          assert.equal(await send(f, 1, 1, claim), true);
+          await complete(f, 1, "cs_between_" + f.cards[1]);
+          assert.equal(await send(f, 1, 1, claim), true, "a start that may be at Stripe is only repeated as it was");
+          continue;
+        }
+        await complete(f, 1, "cs_between_" + f.cards[1]);
+        assert.equal(await send(f, 1, 1, claim), false);
+        assert.equal(await rpc("refuse_plan_start", [f.cards[1], 1, claim]), true);
+        assert.equal(days(await hold(f, 1, 2, next)), 30);
+        assert.equal(await send(f, 1, 2, next), true);
+      }
+    },
     "a parent who was told keeps the month": async () => {
       const f = await family();
       await page(f, 0, "cs_told"); await complete(f, 0, "cs_told");
@@ -418,6 +453,9 @@ async function check(db, peer, migration) {
       assert.equal((await offer(waiting, 1)).window, "own");
       assert.equal(days(await admit(waiting.cards[1])), 30);
       assert.equal((await offer(late, 1)).window, "open");
+      await opened(late, 1, "cs_other_" + late.cards[1], ago(72 * HOUR));
+      await db.query("select keep_checkout_free_month($1, $2, $3, $4)", [late.parent, late.children[1], "cs_other_" + late.cards[1], ago(71 * HOUR)]);
+      assert.equal((await offer(late, 1)).window, "own", "the team can add a finished page that only Stripe knows about");
       await earlier(unrecorded, 1, "cs_u_" + unrecorded.cards[1]);
       assert.equal((await offer(unrecorded, 1)).window, "ended", "a sibling that had a plan before the start records");
     },
@@ -789,7 +827,7 @@ const CLOCK_READS = {
   "if offer->>'window' = 'new' then perform public.promise_family_free_month(p_parent, now()); end if;": "this call is the telling",
   "update public.family_free_months set revoked_at = now(), revoked_by = auth.uid()": "when a founder took it back",
   "update public.plan_starts set state = 'refused', finished_at = clock_timestamp()": "when the start ended",
-  "and started_at > clock_timestamp() - interval '23 hours';": "how long Stripe keeps a key",
+  "and started_at > clock_timestamp() - interval '23 hours'": "how long Stripe keeps a key",
   "update public.plan_starts set claim = p_claim, claimed_at = clock_timestamp()": "how long a request holds a start",
   "or coalesce(s.claimed_at, s.started_at) > clock_timestamp() - interval '60 seconds' then": "how long a request holds a start",
   "update public.plan_starts set claim = p_claim, claimed_at = clock_timestamp(), sent_claim = coalesce(sent_claim, gen_random_uuid())": "how long a request holds a start",
