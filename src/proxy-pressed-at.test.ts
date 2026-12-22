@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { NextRequest } from "next/server";
 import { unstable_doesMiddlewareMatch } from "next/experimental/testing/server";
+import ts from "typescript";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MAYA_NOTICE_VERSION, mayaNotice } from "@/lib/maya-notice";
 import { memoryNoticeStore } from "@/lib/maya-notice-memory";
@@ -115,11 +116,23 @@ it.each([["no", {}], ["an unreadable", { "x-unica-pressed-at": "soon" }]] as [st
   expect(f.restart.mock.calls[0][3]).toEqual({ notice: NOTICE, at: new Date(PRESSED) });
 });
 
+const CHOICES = new Set(["accept", "startPlan", "restartFamilyPlan", "confirmPause", "previewPause", "savePlanRestartPress"]);
+const CHOICE_SQL = new Set(["accept_maya_notice", "press_plan_restart", "claim_agreed_plan_start", "claim_plan_start"]);
+
+function takesChoice(path: string, text: string): boolean {
+  const visit = (node: ts.Node): boolean => {
+    if (ts.isStringLiteralLike(node)) return CHOICE_SQL.has(node.text) || (CHOICES.has(node.text) && ts.isElementAccessExpression(node.parent));
+    if (ts.isIdentifier(node)) return CHOICES.has(node.text) && !ts.isJsxAttribute(node.parent) && !(ts.isPropertyAssignment(node.parent) && node.parent.name === node);
+    return ts.forEachChild(node, (child) => visit(child) || undefined) ?? false;
+  };
+  return visit(ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true, path.endsWith("x") ? ts.ScriptKind.TSX : ts.ScriptKind.TS));
+}
+
 describe("every route that records a parent's choice, or starts, restarts or pauses a plan", () => {
   const files = (readdirSync("src/app", { recursive: true }) as string[])
     .filter((path) => /\.tsx?$/.test(path) && !/\.(test|fixture)\./.test(path))
     .map((path) => ({ path: `src/app/${path}`, text: readFileSync(`src/app/${path}`, "utf8") }));
-  const choices = files.filter(({ text }) => /\b(startPlan|restartFamilyPlan|confirmPause|savePlanRestartPress)\(|\bnotice\.accept\(|["'](accept_maya_notice|press_plan_restart|claim_agreed_plan_start)["']/.test(text));
+  const choices = files.filter(({ path, text }) => takesChoice(path, text));
 
   it("is known", () => {
     expect(choices.map(({ path }) => path).sort()).toEqual([
@@ -128,6 +141,29 @@ describe("every route that records a parent's choice, or starts, restarts or pau
       "src/app/api/account/plan/restart/route.ts",
       "src/app/api/admin/cards/[id]/start/route.ts",
     ]);
+  });
+
+  it.each([
+    "await serverMayaNotice()?.accept(parent, parent, version, new Date())",
+    "await store.accept(parent, parent, version, new Date())",
+    "await store.accept?.(parent, parent, version, new Date())",
+    "await store\n  .accept (parent, parent, version, new Date())",
+    'await store["accept"](parent, parent, version, new Date())',
+    "const { accept: save } = store; await save(parent, parent, version, new Date())",
+    "const { accept } = store; await accept(parent, parent, version, new Date())",
+    "await plans.startPlan(client, input)",
+    'import { startPlan as begin } from "@/lib/stripe"; await begin(client, input)',
+    "await plans?.restartFamilyPlan(parent, card, token, { notice, at: new Date() })",
+    "await pauses.confirmPause(parent, card, 2, token, Date.now(), seams)",
+    'await db.rpc("accept_maya_notice", input)',
+  ])("is recognised however it is written: %s", (text) => {
+    expect(takesChoice("route.ts", text)).toBe(true);
+  });
+
+  it.each([
+    'request.headers.get("accept")', 'fetch(url, { headers: { accept: "text/html" } })', "<input accept={types} />", "<p>If you accept cookies</p>",
+  ])("is not confused with other uses of the word: %s", (text) => {
+    expect(takesChoice("page.tsx", text)).toBe(false);
   });
 
   it.each(choices)("takes the time from the proxy as its first act: $path", ({ path, text }) => {
