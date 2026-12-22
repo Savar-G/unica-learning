@@ -1,4 +1,6 @@
 // @vitest-environment happy-dom
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
 import { setConsent } from "./consent";
 import { captureAssessmentSource, assessmentSourceHeader, readAssessmentSource } from "./assessment-acquisition";
@@ -122,4 +124,25 @@ it("preserves the original page across navigation and discards detail on consent
   setConsent("denied");
   expect(sessionStorage.length).toBe(0);
   stop();
+});
+
+it("counts every public page in the sitemap by name, in the browser and in the database", async () => {
+  vi.stubEnv("NEXT_PUBLIC_ALLOW_INDEX", "true");
+  vi.stubEnv("VERCEL_ENV", "production");
+  vi.resetModules();
+  const { default: sitemap } = await import("@/app/sitemap");
+  const pages = sitemap().map(({ url }) => new URL(url).pathname).filter((path) => !/^\/(?:blog|resources)\//.test(path));
+  vi.unstubAllEnvs();
+  expect(pages.length).toBeGreaterThan(10);
+  const migrations = join(process.cwd(), "supabase/migrations");
+  const latest = readdirSync(migrations).sort().map((file) => readFileSync(join(migrations, file), "utf8")).findLast((sql) => /landing[^;]*'\/compare'/.test(sql));
+  for (const path of pages) {
+    sessionStorage.clear();
+    history.replaceState({}, "", path + "?utm_source=google");
+    setConsent("granted");
+    captureAssessmentSource(path)();
+    const landing = readAssessmentSource(new Headers({ cookie: document.cookie, ...assessmentSourceHeader() }))?.landing;
+    expect(landing, path + " is counted as other. Add it to publicPages and the landing constraint.").not.toBe("other");
+    expect(latest, path + " is missing from the database constraint").toContain(`'${landing}'`);
+  }
 });
