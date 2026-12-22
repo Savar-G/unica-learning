@@ -59,7 +59,7 @@ const state = vi.hoisted(() => ({
   dashboard: null as ParentDashboard | null,
   report: null as (Omit<LoadedReport, "assessmentId"> & { assessmentId?: string }) | null,
   retake: null as Awaited<ReturnType<typeof import("@/lib/test-attempt-server").parentRetakeState>>,
-  offer: { monthly: 79.99, window: "new" } as import("@/lib/family-plan-words").FamilyPlanOffer | null,
+  offer: { monthly: 79.99, window: "none" } as import("@/lib/family-plan-words").FamilyPlanOffer | null,
   saved: false,
   checkout: null as { status: string; reportId?: string } | null,
   joined: false,
@@ -261,7 +261,7 @@ beforeEach(() => {
   state.dashboard = null;
   state.report = { view: { ...sampleReportView(), id: ID }, childId: CHILD };
   state.retake = null;
-  state.offer = { monthly: 79.99, window: "new" };
+  state.offer = { monthly: 79.99, window: "none" };
   state.saved = false;
   state.checkout = null;
   state.joined = false;
@@ -309,7 +309,7 @@ describe("a family the switch does not open to", () => {
     const out = await open();
     await expect(out).toMatchFileSnapshot("./report-bc.golden.html");
     expect(out).not.toContain("pd-");
-    expect(out).toContain("CAD 79.99 a month.");
+    expect(out).toContain("CAD 79.99 a month until you cancel.");
     expect(out).toContain("Start Leah&#x27;s plan");
     expect(out).toContain('aria-label="Family referrals"');
     expect(out.indexOf("Have a referral code?")).toBeLessThan(out.indexOf("Start Leah&#x27;s plan"));
@@ -431,7 +431,7 @@ describe("a family the switch opens to", () => {
       expect(side).toContain("Nothing is charged today.");
       expect(side).toContain("What happens next");
       expect(side).toContain("Tell us how Leah learns");
-      expect(side).toContain("Your first payment is taken after delivery of your first workbook is confirmed.");
+      expect(side).toContain("Your first payment is CAD 79.99, charged when we confirm your child&#x27;s first workbook has arrived.");
       expect(side).not.toMatch(/\b(?:free month|trial|she|her)\b/i);
     });
 
@@ -579,8 +579,8 @@ it.each([false, true])("renders current late sibling terms with saved card=%s", 
   state.offer = { monthly: 59.99, window: "ended" };
   state.saved = saved;
   const out = await open();
-  expect(out).toContain("CAD 59.99 a month.");
-  expect(out).toContain("A child who starts after that window is charged when their plan starts.");
+  expect(out).toContain("CAD 59.99 a month until you cancel.");
+  expect(out).toContain("Your first payment is CAD 59.99, charged when we confirm your child&#x27;s first workbook has arrived.");
   expect(out).not.toContain("79.99");
   expect(out).not.toContain("Your first month is free");
 });
@@ -1050,7 +1050,7 @@ describe("a v2 attempt id", () => {
     const out = await v2Report(status, region, place);
     expect(out).toContain('id="rpt-next"');
     expect(out).toContain("Start Kai&#x27;s plan");
-    expect(out).toContain("CAD 79.99 a month.");
+    expect(out).toContain("CAD 79.99 a month until you cancel.");
     expect(out).not.toContain("Join the waitlist");
     expect(out).not.toContain("rpt-first-pages");
     expect(planOffer).toHaveBeenCalledWith("p1", CHILD);

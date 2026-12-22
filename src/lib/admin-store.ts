@@ -409,7 +409,7 @@ export interface CardSetupRow {
   stuckPlanStart?: number | null;
   planKind?: string | null;
   firstWorkbook?: { id: string | null; delivered: boolean } | null;
-  familyWindow?: FamilyPlanOffer["window"] | null;
+  familyOffer?: FamilyPlanOffer | null;
 }
 
 async function withWorkbookEmails(a: AdminSession, cards: CardSetupRow[]): Promise<CardSetupRow[]> {
@@ -464,7 +464,7 @@ async function withStartChecks(a: AdminSession, cards: CardSetupRow[]): Promise<
   const books = await byIds<{ id: string; parent_id: string; child_id: string; number: number; status: string }>(open.map((c) => c.child_id), "first workbooks",
     (chunk) => a.db.from("workbooks").select("id, parent_id, child_id, number, status").in("child_id", chunk).eq("number", 1).neq("status", "voided")).catch(() => null);
   const receipts = workbookDeliveryStore(a.db);
-  type Checks = Pick<CardSetupRow, "firstWorkbook" | "familyWindow">;
+  type Checks = Pick<CardSetupRow, "firstWorkbook" | "familyOffer">;
   const checks = new Map(await Promise.all(open.map(async (c): Promise<[string, Checks]> => {
     if (!books) return [c.id, { firstWorkbook: null }];
     const mine = books.filter((b) => b.child_id === c.child_id && b.parent_id === c.parent_id)
@@ -472,8 +472,8 @@ async function withStartChecks(a: AdminSession, cards: CardSetupRow[]): Promise<
     const id = (mine.find((b) => b.status === "shipped") ?? mine[0])?.id ?? null;
     const delivered = await firstDelivery(receipts, mine, c.parent_id, c.child_id).then((r) => !!r, () => null);
     if (delivered === null) return [c.id, { firstWorkbook: null }];
-    const familyWindow = delivered ? (await loadFamilyPlanOffer(c.parent_id, c.child_id))?.window ?? null : null;
-    return [c.id, { firstWorkbook: { id, delivered }, familyWindow }];
+    const familyOffer = delivered ? await loadFamilyPlanOffer(c.parent_id, c.child_id) : null;
+    return [c.id, { firstWorkbook: { id, delivered }, familyOffer }];
   })));
   return cards.map((c) => ({ ...c, ...checks.get(c.id) }));
 }

@@ -94,8 +94,8 @@ function stripeFake({ customerDefault = "pm_old", newestMethod, plans = [] as st
   };
 }
 
-function family({ stripe = stripeFake(), children = [child] }: { stripe?: ReturnType<typeof stripeFake>; children?: MemoryBillingChild[] } = {}) {
-  const b = memoryBilling({ children });
+function family({ stripe = stripeFake(), children = [child], freeMonth = false }: { stripe?: ReturnType<typeof stripeFake>; children?: MemoryBillingChild[]; freeMonth?: boolean } = {}) {
+  const b = memoryBilling({ children, freeMonth });
   const announced: string[] = [];
   const alerts: number[] = [];
   const seams: CardCheckSeams = {
@@ -968,7 +968,7 @@ describe("initial billing for an accepted report", () => {
     const f = family({ stripe: stripeFake({ lose: (write) => write.kind === "create" }) });
     const start = (accepted: string) => startPlan(f.stripe.client, { ...terms, acceptance: { ...terms.acceptance, paymentMethod: accepted } }, undefined, f.b.store);
     expect(await start("pm_winner")).toEqual({ ok: false, error: "unconfirmed" });
-    record(f)!.trialEnd = null;
+    expect(record(f)?.trialEnd).toBeNull();
     const open = { ...record(f)! };
     expect(await start("pm_b")).toEqual({ ok: false, error: "unconfirmed" });
     expect(f.stripe.creates()).toEqual([{ kind: "create", card: "pm_winner", key: "report-plan-acceptance-1" }]);
@@ -979,7 +979,7 @@ describe("initial billing for an accepted report", () => {
   });
 
   it("does not start a trial on a superseded card when a later update changed the accepted method", async () => {
-    const f = family({ stripe: stripeFake({ lose: (write) => write.kind === "create" }) });
+    const f = family({ freeMonth: true, stripe: stripeFake({ lose: (write) => write.kind === "create" }) });
     const start = (accepted: string) => startPlan(f.stripe.client, { ...terms, acceptance: { ...terms.acceptance, paymentMethod: accepted } }, undefined, f.b.store);
     expect(await start("pm_winner")).toEqual({ ok: false, error: "unconfirmed" });
     expect(record(f)?.trialEnd).toBeTruthy();

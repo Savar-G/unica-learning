@@ -1,5 +1,5 @@
 import { PLANS } from "@/lib/site";
-import { familyPlanWords as w, familyWindowWords, type FamilyPlanOffer } from "@/lib/family-plan-words";
+import { familyPlanWords as w, firstPaymentWords, type FamilyPlanOffer } from "@/lib/family-plan-words";
 import type { StartState } from "@/lib/assessment";
 import type { ChildStage } from "@/lib/child-stage";
 import type { ChildView } from "@/lib/parent-view";
@@ -50,11 +50,11 @@ export interface FreeMonthWords {
   notSaved: string;
 }
 
-export const freeMonthWords = (name: string, offer: FamilyPlanOffer | null = { monthly: PLANS.one.price, window: "new" }): FreeMonthWords => ({
+export const freeMonthWords = (name: string, offer: FamilyPlanOffer | null = { monthly: PLANS.one.price, window: "none" }): FreeMonthWords => ({
   title: w.reportHeading(name),
   button: w.reportButton,
   note: "You add your card and shipping address on a secure payment page. Nothing is charged today.",
-  bar: `Nothing is charged today. ${familyWindowWords(offer)}`,
+  bar: `Nothing is charged today. ${firstPaymentWords(offer)}`,
   notSaved: `Your card is not saved yet, and nothing was charged. ${w.whenReady}`,
 });
 
@@ -63,10 +63,10 @@ export interface Step {
   detail: string;
 }
 
-export const whatHappensNext = (name: string, offer: FamilyPlanOffer | null = { monthly: PLANS.one.price, window: "new" }): Step[] => [
+export const whatHappensNext = (name: string, offer: FamilyPlanOffer | null = { monthly: PLANS.one.price, window: "none" }): Step[] => [
   { title: "We make Workbook 1", detail: `From this report, for ${name} only.` },
   { title: "We mail it to your home", detail: "Delivery within Canada is included." },
-  { title: w.arrivalHeading, detail: familyWindowWords(offer) },
+  { title: w.arrivalHeading, detail: firstPaymentWords(offer) },
 ];
 
 export interface TestWords {

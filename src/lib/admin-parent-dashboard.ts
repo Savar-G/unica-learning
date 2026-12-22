@@ -36,7 +36,7 @@ export const PARENT_PREVIEW_VIEWS = [
     scenario("report_pending", "Report being prepared", "test_running"), scenario("wait", "Next test not open", "active"),
   ] },
   { id: "report", label: "Assessment report / offer", scenarios: [
-    scenario("choose", "BC: start free month", "report_ready_bc"), scenario("checking", "BC: checking card", "report_ready_bc"),
+    scenario("choose", "BC: start plan", "report_ready_bc"), scenario("checking", "BC: checking card", "report_ready_bc"),
     scenario("unknown", "BC: card check unavailable", "report_ready_bc"), scenario("error", "BC: payment page failed", "report_ready_bc"),
     scenario("busy_card", "BC: opening card page", "report_ready_bc"),
     scenario("cancelled", "BC: card not saved", "report_ready_bc"), scenario("later", "BC: card link by email", "report_ready_bc"),

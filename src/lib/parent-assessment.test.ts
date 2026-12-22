@@ -5,7 +5,7 @@ import type { ChildView } from "@/lib/parent-view";
 import { nextStep } from "@/lib/report-view";
 import { sampleReportView } from "@/lib/sample-children";
 import { PLANS } from "@/lib/site";
-import { cardTerms } from "@/lib/stripe";
+import { cardTerms } from "@/lib/family-plan-words";
 
 vi.mock("server-only", () => ({}));
 
@@ -113,7 +113,7 @@ describe("older tests", () => {
 });
 
 describe("the plan start words", () => {
-  const terms = cardTerms(PLANS.one.price);
+  const terms = cardTerms({ monthly: PLANS.one.price, window: "none" });
   const words = freeMonthWords("Leah");
 
   it("names the plan without promising another free month", () => {
@@ -125,7 +125,7 @@ describe("the plan start words", () => {
     expect(terms.startsWith("Nothing is charged today.")).toBe(true);
     expect(words.note).toContain("Nothing is charged today.");
     expect(words.bar).toContain("Nothing is charged today.");
-    const firstPayment = "Your first payment is taken after delivery of your first workbook is confirmed.";
+    const firstPayment = "Your first payment is CAD 79.99, charged when we confirm your child's first workbook has arrived.";
     expect(terms).toContain(firstPayment);
     expect(words.bar).toContain(firstPayment);
     expect(whatHappensNext("Leah").some((s) => s.detail.includes(firstPayment))).toBe(true);
@@ -133,7 +133,7 @@ describe("the plan start words", () => {
   });
 
   it("gives the same price as the Stripe page, in the report's own sentence", () => {
-    const text = nextStep({ ...sampleReportView(), planOffer: { monthly: PLANS.one.price, window: "new" } }).text;
+    const text = nextStep({ ...sampleReportView(), planOffer: { monthly: PLANS.one.price, window: "none" } }).text;
     expect(terms).toContain(`CAD ${PLANS.one.price.toFixed(2)}`);
     expect(text).toContain(`CAD ${PLANS.one.price.toFixed(2)} a month`);
   });

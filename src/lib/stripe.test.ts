@@ -1,5 +1,6 @@
 import Stripe from "stripe";
 import { describe, expect, it, vi } from "vitest";
+import { cardTerms } from "@/lib/family-plan-words";
 import { keepSavedPlan, reportCardCustomer, reportCardCheckout, type ReportCardSetup } from "@/lib/stripe";
 
 vi.mock("server-only", () => ({}));
@@ -8,7 +9,7 @@ const setup: ReportCardSetup = {
   ref: "card-ref", name: "Test Parent", email: "parent@example.com", plan: "one", subject: "Math",
   grade: 3, price: 79.99, curriculum: "bc", postal: null, origin: "https://unica.test",
   parentId: "parent", childId: "child", assessmentId: "assessment", reportId: "report", v2AttemptId: null,
-  customerId: "cus_shipping", cancelPath: "/account/reports/report",
+  customerId: "cus_shipping", cancelPath: "/account/reports/report", offer: { monthly: 79.99, window: "none" },
 };
 
 describe("shipping at card setup", () => {
@@ -31,7 +32,7 @@ describe("shipping at card setup", () => {
     expect(checkout?.get("customer")).toBe("cus_shipping");
     expect(checkout?.get("custom_text[shipping_address][message]")).toContain("ship your workbook");
     expect(checkout?.get("mode")).toBe("setup");
-    expect(checkout?.get("custom_text[submit][message]")).toContain("Your first payment is taken after delivery of your first workbook is confirmed.");
+    expect(checkout?.get("custom_text[submit][message]")).toBe(cardTerms(setup.offer));
     expect(requests.some((r) => /\/(subscriptions|payment_intents)$/.test(r.url))).toBe(false);
   });
 });

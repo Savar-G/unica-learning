@@ -1,5 +1,7 @@
 import "server-only";
 import type Stripe from "stripe";
+import { readFamilyPlanOffer } from "@/lib/family-plan-offer-server";
+import type { FamilyPlanOffer } from "@/lib/family-plan-words";
 import { sendEmail } from "@/lib/email-delivery";
 import { parentPlan, type KnownPlan, type ParentPlan, type PlanSubscription } from "@/lib/parent-plan";
 import { cancelPlan, stripe, type CancelPlanOutcome } from "@/lib/stripe";
@@ -11,6 +13,7 @@ export interface ChildPlan {
   cardId: string;
   childName: string;
   plan: ParentPlan;
+  offer?: FamilyPlanOffer | null;
 }
 
 const READ = { timeout: 4000, maxNetworkRetries: 1 };
@@ -44,7 +47,7 @@ export async function customerPlan(s: Stripe, customer: string): Promise<KnownPl
 export async function familyPlans(parent: string): Promise<ChildPlan[] | null> {
   const db = adminClient();
   if (!db) return null;
-  const { data, error } = await db.from("card_setups").select("id, stripe_customer_id, child:children!inner(first_name, created_at)")
+  const { data, error } = await db.from("card_setups").select("id, stripe_customer_id, child:children!inner(id, first_name, created_at)")
     .eq("parent_id", parent).not("card_saved_at", "is", null);
   if (error) return null;
   const s = stripe();
@@ -53,7 +56,9 @@ export async function familyPlans(parent: string): Promise<ChildPlan[] | null> {
     const entry = { cardId: row.id, childName: row.child.first_name };
     if (!s || !row.stripe_customer_id) return { ...entry, plan: { kind: "unknown" } as const };
     try {
-      return { ...entry, plan: await customerPlan(s, row.stripe_customer_id) };
+      const plan = await customerPlan(s, row.stripe_customer_id);
+      if (plan.kind !== "not_started") return { ...entry, plan };
+      return { ...entry, plan, offer: await readFamilyPlanOffer(db, parent, row.child.id).catch(() => null) };
     } catch (e) {
       console.error("[plan] Stripe read failed", e instanceof Error ? e.message : "failed");
       return { ...entry, plan: { kind: "unknown" } as const };

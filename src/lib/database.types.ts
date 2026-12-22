@@ -3243,6 +3243,45 @@ export type Database = {
           },
         ]
       }
+      family_free_months: {
+        Row: {
+          granted_at: string
+          granted_by: string | null
+          parent_id: string
+          promised_at: string | null
+          revoked_at: string | null
+          revoked_by: string | null
+          source: string
+        }
+        ComputedFields: never
+        Insert: {
+          granted_at?: string
+          granted_by?: string | null
+          parent_id: string
+          promised_at?: string | null
+          revoked_at?: string | null
+          revoked_by?: string | null
+          source: string
+        }
+        Update: {
+          granted_at?: string
+          granted_by?: string | null
+          parent_id?: string
+          promised_at?: string | null
+          revoked_at?: string | null
+          revoked_by?: string | null
+          source?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "family_free_months_parent_id_fkey"
+            columns: ["parent_id"]
+            isOneToOne: true
+            referencedRelation: "parents"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       family_plan_windows: {
         Row: {
           confirmed: boolean
@@ -5039,6 +5078,42 @@ export type Database = {
             columns: ["operation_id"]
             isOneToOne: true
             referencedRelation: "plan_control_operations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      plan_checkout_terms: {
+        Row: {
+          card_setup_id: string
+          created_at: string
+          ends_at: string | null
+          monthly_cents: number
+          plan_window: string
+          session_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          card_setup_id: string
+          created_at?: string
+          ends_at?: string | null
+          monthly_cents: number
+          plan_window: string
+          session_id: string
+        }
+        Update: {
+          card_setup_id?: string
+          created_at?: string
+          ends_at?: string | null
+          monthly_cents?: number
+          plan_window?: string
+          session_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "plan_checkout_terms_card_setup_id_fkey"
+            columns: ["card_setup_id"]
+            isOneToOne: false
+            referencedRelation: "card_setups"
             referencedColumns: ["id"]
           },
         ]
@@ -11909,6 +11984,10 @@ export type Database = {
           test_family: boolean
         }[]
       }
+      admin_family_free_month: {
+        Args: { p_parent: string }
+        Returns: Json
+      }
       admin_health_v1: {
         Args: { p_with_tests?: boolean }
         Returns: {
@@ -12156,6 +12235,10 @@ export type Database = {
           p_topic: string
         }
         Returns: Json
+      }
+      admin_set_family_free_month: {
+        Args: { p_on: boolean; p_parent: string }
+        Returns: string
       }
       admin_set_maya_chat_family: {
         Args: { p_change: string; p_enabled: boolean; p_parent: string }
@@ -13531,7 +13614,15 @@ export type Database = {
         }[]
       }
       family_last_activity: { Args: { p: string }; Returns: string }
+      family_plan_begun: {
+        Args: { p_parent: string }
+        Returns: boolean
+      }
       family_plan_offer: {
+        Args: { p_agreed_cents: number; p_child: string; p_parent: string }
+        Returns: Json
+      }
+      family_plan_offer_v2: {
         Args: { p_agreed_cents: number; p_child: string; p_parent: string }
         Returns: Json
       }
@@ -13774,6 +13865,10 @@ export type Database = {
               used_before: number
             }[]
           }
+      has_family_free_month: {
+        Args: { p_parent: string }
+        Returns: boolean
+      }
       hold_next_book_snapshot: {
         Args: { p_book: string; p_delivery_audit: number }
         Returns: Json
@@ -14205,6 +14300,17 @@ export type Database = {
       record_maya_wordings: {
         Args: { p_child: string; p_heard: Json; p_max: number }
         Returns: number
+      }
+      record_plan_checkout_terms: {
+        Args: {
+          p_agreed_cents: number
+          p_card: string
+          p_ends_at?: string
+          p_monthly_cents: number
+          p_session: string
+          p_window: string
+        }
+        Returns: boolean
       }
       record_reminder_click: {
         Args: {

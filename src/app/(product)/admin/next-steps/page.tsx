@@ -19,7 +19,7 @@ export default async function NextStepsPage({ searchParams }: PageProps<"/admin/
   const view = await loadTestFamilies(admin);
   const now = new Date();
   const [{ cards, waitlist }, holds, baselines, checkIns, placedLower] = await Promise.all([listNextSteps(admin, offset, view.hidden), loadAdminScanHolds(admin, view), loadAdminBook1Baselines(admin, view), loadOnboardingCheckIns(admin, view, now.getTime()), loadPlacedLower(admin, view, now.getTime())]);
-  return <AdminFrame email={admin.email} title="Plans and delivery" lead="Start each free month after Book 1 arrives, and keep every saved card and the waitlist in view." testNote={view.show}>
+  return <AdminFrame email={admin.email} title="Plans and delivery" lead="Start each plan after Book 1 arrives, and keep every saved card and the waitlist in view." testNote={view.show}>
     <PlansView checkIns={checkIns} placedLower={placedLower} cards={cards.rows} waitlist={waitlist.rows} holds={holds} baselines={baselines} show={view.show} isTest={view.isTest} now={now} cardsMore={cards.more} waitMore={waitlist.more} />
     <More more={cards.more || waitlist.more} max={LIST_MAX} offset={offset} action="/admin/next-steps" />
   </AdminFrame>;

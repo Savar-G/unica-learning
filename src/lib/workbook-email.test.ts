@@ -188,13 +188,16 @@ describe("the plan start email's reminder words (PR #803 review)", () => {
   it("keeps the reminder condition and referral price terms for every window and free case", () => {
     const rendered = cases.map((c) => planStartEmail({ parentName: "Sam", childName: "Alex", grade: 3, price: 59.99, firstCharge: "December 15, 2026", marking: true, explain: true, ...c }));
     rendered.forEach(m => {
-      expect(m.text).toContain("we charge up to CAD 59.99 to your saved card");
+      expect(m.text).toContain("CAD 59.99");
       expect(m.text).toContain("Your regular price is CAD 59.99 a month until you cancel");
       expect(m.text).toContain("An eligible referral benefit gives 50% off one paid month");
       expect(m.text).toContain('To cancel, sign in and open https://unicalearning.com/account/plan, then press "Cancel plan".');
       expect(m.text).toContain("Good habits:");
     });
-    rendered.forEach((m, i) => expect(m.text.includes(" We will email you a reminder 7 days before the first charge.")).toBe(cases[i].reminder !== false));
+    rendered.forEach((m, i) => expect(m.text.includes(" We will email you a reminder 7 days before the first charge.")).toBe(cases[i].free !== false && cases[i].reminder !== false));
+    rendered.forEach((m, i) => expect(m.text).toContain(cases[i].free === false
+      ? "On December 15, 2026, we charged your saved card for your first payment, up to CAD 59.99."
+      : "On December 15, 2026, we charge up to CAD 59.99 to your saved card."));
   });
 });
 

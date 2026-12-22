@@ -3,10 +3,11 @@
 import Link from "next/link";
 import { useEffect, useRef } from "react";
 import { resultCopy, type CardResult } from "@/lib/booking-result";
+import type { FamilyPlanOffer } from "@/lib/family-plan-words";
 import { track } from "@/lib/track";
 import { SUPPORT_EMAIL, SUPPORT_HREF } from "@/lib/contact";
 
-export function BookingResult({ card, confirmationRef, path = "signup" }: { card: CardResult; confirmationRef: string | null; path?: "report" | "signup" }) {
+export function BookingResult({ card, confirmationRef, path = "signup", offer = null }: { offer?: FamilyPlanOffer | null; card: CardResult; confirmationRef: string | null; path?: "report" | "signup" }) {
   const fromReport = path === "report" && card !== null;
   const reported = useRef(false);
   useEffect(() => {
@@ -23,7 +24,7 @@ export function BookingResult({ card, confirmationRef, path = "signup" }: { card
       track("card_saved", fromReport ? { src: "report" } : {});
     }
   }, [card, confirmationRef, fromReport]);
-  const copy = resultCopy({ card, fromReport });
+  const copy = resultCopy({ card, fromReport, offer });
 
   return <>
     <h1>{copy.title}</h1>

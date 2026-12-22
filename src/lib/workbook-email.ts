@@ -1,4 +1,4 @@
-import { familyPlanWords as w } from "@/lib/family-plan-words";
+import { cancelWords, familyPlanWords as w, paymentWords, type FamilyPlanOffer } from "@/lib/family-plan-words";
 import { BOOKING_URL, safeBookingUrl, SUPPORT_EMAIL } from "@/lib/contact";
 import { emailButtonLinkHtml, emailDocument, emailFooterText, emailSignatureText } from "@/lib/email-brand";
 import { PLAN_REMINDER_PARENT } from "@/lib/plan-reminder";
@@ -66,7 +66,7 @@ function onboardingParagraph(s: string, video: string, booking = ""): string {
 }
 
 export type WelcomeTerms =
-  | { kind: "card_saved" }
+  | { kind: "card_saved"; offer?: FamilyPlanOffer | null }
   | { kind: "paid"; currency: "CAD" | "USD"; firstCents: number; monthlyCents: number; stMatthews?: boolean };
 
 const CARD_SAVED_TERMS: WelcomeTerms = { kind: "card_saved" };
@@ -76,7 +76,10 @@ const money = (cents: number, currency: string) => `${currency} ${cad(cents / 10
 const validCents = (n: number) => Number.isSafeInteger(n) && n > 0 && n <= 1_000_000;
 
 function welcomeBilling(terms: WelcomeTerms): string {
-  if (terms.kind === "card_saved") return `Nothing was charged when you added your card. ${w.firstPayment}`;
+  if (terms.kind === "card_saved") {
+    const offer = terms.offer ?? null;
+    return `Nothing was charged when you added your card. ${paymentWords(offer)}${offer ? ` ${cancelWords(offer)}` : ""}`;
+  }
   if (!validCents(terms.firstCents) || !validCents(terms.monthlyCents) || (terms.currency !== "CAD" && terms.currency !== "USD")) throw Error("Invalid welcome terms");
   return `Your card is saved. You weren't charged when you added it. Your first payment is ${money(terms.firstCents, terms.currency)}, charged when we confirm your first workbook has arrived. After that, it's ${money(terms.monthlyCents, terms.currency)} a month.${terms.stMatthews ? " Your first payment includes your 50% St. Matthew's discount." : ""}`;
 }
@@ -152,7 +155,9 @@ export function planStartEmail(p: { parentName: string; childName: string; grade
     `Reply to this email${booking ? `, or book a free 15-minute call if you would like help getting started: ${booking}` : " if you would like help getting started."}`,
     `Why 5 days? Two days off each week give ${p.childName} time to rest, or to look back at the week's pages, and come back ready to learn. A steady 5 days builds a habit. Working every day can wear kids out and make math feel like a chore, for ${p.childName} and for you.`,
     `If anything is broken, if anything does not work, or if you have feedback, email ${SUPPORT_EMAIL} or use https://unicalearning.com/account/feedback.`,
-    `Your plan: On ${p.firstCharge}, we charge up to CAD ${cad(p.price)} to your saved card. Your regular price is CAD ${cad(p.price)} a month until you cancel. An eligible referral benefit gives 50% off one paid month. Delivery is included.${p.reminder !== false ? ` ${PLAN_REMINDER_PARENT}` : ""}`,
+    p.free === false
+      ? `Your plan: On ${p.firstCharge}, we charged your saved card for your first payment, up to CAD ${cad(p.price)}. Your regular price is CAD ${cad(p.price)} a month until you cancel. ${w.referral} Delivery is included.`
+      : `Your plan: On ${p.firstCharge}, we charge up to CAD ${cad(p.price)} to your saved card. Your regular price is CAD ${cad(p.price)} a month until you cancel. ${w.referral} Delivery is included.${p.reminder !== false ? ` ${PLAN_REMINDER_PARENT}` : ""}`,
     `To cancel, sign in and open https://unicalearning.com/account/plan, then press "Cancel plan".${p.free !== false ? ` If you cancel before ${p.firstCharge}, you pay nothing.` : ""}`,
   ];
   const footer = { why: "You received this email about your Unica Learning program." };

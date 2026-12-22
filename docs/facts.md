@@ -113,7 +113,7 @@ Voice calls with Maya are not released to families. See "Never say" below. Do no
 
 Do not write "money-back guarantee".
 
-Do not promise a free month to every family (founder decision, 2026-12-22). A free month is only for families the founders choose. Families who saved a card under the earlier offer keep theirs, and only their own screens and emails may mention it. Billing has not changed yet: see "What billing does today" under "Never say".
+Do not promise a free month to every family (founder decision, 2026-12-22). A free month is only for families the founders choose. Families who saved a card under the earlier offer keep theirs, and only their own screens and emails may mention it. Billing follows the same rule: see "What billing does today" under "Never say".
 
 ## Cancel, pause and delete
 
@@ -177,9 +177,10 @@ The rows below describe the code. They are not claims for public copy.
 
 | Billing fact | Source | Checked |
 |---|---|---|
-| Billing still gives every new family's first plan start 30 free days. It is free for 30 days, and the 30 days start when the first workbook arrives and an admin starts the plan. The code has no way to choose which families get this. The first charge comes when the 30 days end. | `supabase/migrations/20261109041204_family_plan_history_admission.sql:68` (window) and `:74` (trial), `src/lib/stripe.ts:287`, `src/lib/site.ts:22` (TRIAL_DAYS) | 2026-12-22 |
-| The family has one free window. A sibling who starts inside it gets only the time that is left. A sibling who starts after it pays at once. | `supabase/migrations/20261109041204_family_plan_history_admission.sql:74`, D-306, D-324 | 2026-12-22 |
-| Stripe, not Unica, emails the parent 7 days before the first charge, and only when the plan starts with a free month or another delayed first charge (a trial end) with at least 7 days of free time left. | `src/lib/plan-reminder.ts:5` (`planReminderDue`), `src/lib/stripe.ts:287` (`trial_end`), D-222 | 2026-12-22 |
+| A family pays its first month when the first workbook arrives and an admin starts the plan. | `supabase/migrations/20261222190000_family_free_months.sql` (`guard_family_free_window`), `src/lib/stripe.ts:285` | 2026-12-22 |
+| A family with a free month record is free for 30 days, and the 30 days start when the first workbook arrives and an admin starts the plan. The first charge comes when the 30 days end. A family gets the record from an admin on its family page, or because it saved a card or started a plan under the earlier offer. | `supabase/migrations/20261222190000_family_free_months.sql` (`family_free_months`), `src/components/free-month.tsx`, `src/lib/site.ts:22` (TRIAL_DAYS) | 2026-12-22 |
+| A family with a free month has one free window. A sibling who starts inside it gets only the time that is left. A sibling who starts after it pays at once. | `supabase/migrations/20261109041204_family_plan_history_admission.sql:74`, D-306, D-324 | 2026-12-22 |
+| Stripe, not Unica, emails the parent 7 days before the first charge, and only when the plan starts with a free month or another delayed first charge (a trial end) with at least 7 days of free time left. | `src/lib/plan-reminder.ts:5` (`planReminderDue`), `src/lib/stripe.ts:285` (`trial_end`), D-222 | 2026-12-22 |
 
 ### Built in code but not released: do not advertise
 

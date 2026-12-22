@@ -4,6 +4,8 @@ import { pageMetadata } from "@/lib/metadata";
 import { BookingResult } from "@/components/booking-result";
 import type { CardResult } from "@/lib/booking-result";
 import { SupportPage } from "@/components/support-page";
+import type { FamilyPlanOffer } from "@/lib/family-plan-words";
+import { loadFamilyPlanOffer } from "@/lib/family-plan-offer-server";
 import { recordCardSaved } from "@/lib/next-step-server";
 import { checkoutEvidence } from "@/lib/saved-card-server";
 import { BRAND } from "@/lib/site";
@@ -24,6 +26,7 @@ export default async function ThankYou({ searchParams }: PageProps<"/thank-you">
   let path: "report" | "signup" = from === REPORT_SOURCE ? "report" : "signup";
   const client = stripe();
   let currentReport: string | null = null;
+  let offer: FamilyPlanOffer | null = null;
   if (client && typeof session_id === "string" && /^cs_(test_|live_)?[A-Za-z0-9]{10,200}$/.test(session_id)) {
     try {
       const session = await client.checkout.sessions.retrieve(session_id, { expand: ["setup_intent"] });
@@ -37,12 +40,14 @@ export default async function ThankYou({ searchParams }: PageProps<"/thank-you">
           : recorded.state === "unavailable" ? null
           : "pending";
         if (card === "saved") confirmationRef = evidence.ref;
+        const { parent_id: parent, child_id: child } = evidence.metadata;
+        if (card === "saved" && path === "report" && parent && child) offer = await loadFamilyPlanOffer(parent, child);
       }
     } catch {
     }
   }
   if (currentReport) redirect(reportPath(currentReport));
   return <SupportPage label="Your next step" title="">
-    <BookingResult card={card} confirmationRef={confirmationRef} path={path} />
+    <BookingResult card={card} confirmationRef={confirmationRef} path={path} offer={offer} />
   </SupportPage>;
 }

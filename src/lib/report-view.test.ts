@@ -39,7 +39,7 @@ function placementView(placement: Placement, province: Province, name: string): 
   return {
     id: "r-1",
     childName: name,
-    planOffer: { monthly: 79.99, window: "new" },
+    planOffer: { monthly: 79.99, window: "none" },
     province,
     completedAt: "2026-10-10T19:30:00Z",
     questions: 36,
@@ -257,9 +257,9 @@ describe("the next step", () => {
   it("BC families add a card, and see the math price and when the charge starts", () => {
     const step = nextStep(view(knowsUpTo(4)));
     expect(step).toMatchObject({ kind: "card", title: "Start Maya's plan" });
-    expect(step.text).toContain("CAD 79.99 a month.");
+    expect(step.text).toContain("CAD 79.99 a month until you cancel.");
     expect(step.text).not.toContain("reading");
-    expect(step.text).toContain("Your first payment is taken after delivery of your first workbook is confirmed.");
+    expect(step.text).toContain("Your first payment is CAD 79.99, charged when we confirm your child's first workbook has arrived.");
   });
   it("offers no free month and no money-back guarantee", () => {
     expect(nextStep(view(knowsUpTo(4))).text).not.toMatch(/money-back|free month/);

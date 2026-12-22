@@ -145,7 +145,7 @@ revoke all on function public.family_plan_offer_v2(uuid, uuid, integer) from pub
 grant execute on function public.family_plan_offer_v2(uuid, uuid, integer) to service_role;
 
 -- Written before a payment page is handed out. false: the offer is no longer the one the page shows, so the page is closed.
-create function public.record_plan_checkout_terms(p_card uuid, p_session text, p_agreed_cents integer, p_monthly_cents integer, p_window text, p_ends_at timestamptz)
+create function public.record_plan_checkout_terms(p_card uuid, p_session text, p_agreed_cents integer, p_monthly_cents integer, p_window text, p_ends_at timestamptz default null)
 returns boolean language plpgsql security definer set search_path = '' as $$
 declare
   c record;

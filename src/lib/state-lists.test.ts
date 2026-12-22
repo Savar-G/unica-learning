@@ -12,6 +12,7 @@ import { DATABASE_CHECKS } from "@/lib/database.checks";
 import { LEARNING_GOALS, MATH_FEELINGS, MATH_HELPS } from "@/lib/learning-style";
 import { LOG_KINDS, LOG_STATUSES } from "@/lib/email-log-kinds";
 import { SEND_KINDS, SEND_OUTCOMES } from "@/lib/email-send-kinds";
+import { FREE_MONTH_SOURCES, PLAN_WINDOWS } from "@/lib/family-plan-words";
 import { FLAG_LEVELS } from "@/lib/maya-call";
 import { AI_FEATURES } from "@/lib/ai-usage";
 import { AI_USAGE_CONTEXTS, AI_KEY_ALIASES } from "@/lib/ai-usage-context";
@@ -49,6 +50,8 @@ const LISTS: { name: string; list: readonly string[]; table: string; column: str
   { name: "FLAG_LEVELS", list: FLAG_LEVELS, table: "maya_calls", column: "flag" },
   { name: "FLAG_LEVELS", list: FLAG_LEVELS, table: "maya_call_alerts", column: "level" },
   { name: "ASSISTANCE", list: ASSISTANCE, table: "maya_calls", column: "assistance" },
+  { name: "FREE_MONTH_SOURCES", list: FREE_MONTH_SOURCES, table: "family_free_months", column: "source" },
+  { name: "PLAN_WINDOWS", list: PLAN_WINDOWS, table: "plan_checkout_terms", column: "plan_window" },
   { name: "FAMILY_BUCKETS", list: FAMILY_BUCKETS, table: "child_deleted_folders", column: "bucket" },
   { name: "LOG_KINDS", list: LOG_KINDS, table: "email_log", column: "kind" },
   { name: "LOG_STATUSES", list: LOG_STATUSES, table: "email_log", column: "status" },

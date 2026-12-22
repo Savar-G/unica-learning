@@ -6,7 +6,7 @@ import { referralStore } from "@/lib/referral-store";
 import { stripeReferrals, referralPages } from "@/lib/referral-stripe";
 import { reconcileReferralInvoice, recoverReferrals, referralStarts, type Referrals } from "@/lib/referrals";
 import { sendReferralRewards } from "@/lib/referral-email";
-import { oldOfferFreeMonth } from "@/lib/referral-free-month-server";
+import { familyKeepsFreeMonth } from "@/lib/family-plan-offer-server";
 import type { MailTransport } from "@/lib/email-delivery";
 
 export const REFERRAL_EVENTS: ReadonlySet<string> = new Set([
@@ -21,7 +21,7 @@ export function liveReferrals(client = stripe(), signal?: AbortSignal): Referral
   const mode = process.env.STRIPE_REFERRAL_MODE;
   const live = mode === "live" || (!mode && /^(?:sk|rk)_live_/.test(key));
   if (mode !== "live" && mode !== "test" && !/^(?:sk|rk)_(live|test)_/.test(key)) throw new Error("STRIPE_REFERRAL_MODE is required for an unknown key format");
-  return { store: referralStore(db), provider: stripeReferrals(client, live), freeMonth: oldOfferFreeMonth(db, client) };
+  return { store: referralStore(db), provider: stripeReferrals(client, live), freeMonth: parent => familyKeepsFreeMonth(db, parent) };
 }
 export function liveReferralStarts(client: Stripe) {
   return {

@@ -7,6 +7,7 @@ import { sendEmailOnce, sendEmailOnceInTime, type DeliveryOutcome, type EmailMes
 import { planReminderDue } from "@/lib/plan-reminder";
 import { SUPPORT_EMAIL } from "@/lib/contact";
 import { recoverSavedCard, type SavedCards } from "@/lib/saved-card";
+import { readFamilyPlanOffer } from "@/lib/family-plan-offer-server";
 import { savedCards } from "@/lib/saved-card-server";
 import { familyZone, formatInZone } from "@/lib/family-time";
 import { loadFamilyRegion } from "@/lib/family-time-server";
@@ -61,9 +62,10 @@ export async function sendWorkbookNotice(db: SupabaseClient<Database>, key: Work
     db.from("children").select("first_name").eq("id", card.child_id).eq("parent_id", card.parent_id).maybeSingle(),
   ]);
   if (parent.error || child.error || !parent.data || !child.data) throw Error("store_failed");
+  const offer = key.kind === "welcome" ? await readFamilyPlanOffer(db, card.parent_id, card.child_id).catch(() => null) : null;
   const message: EmailMessage = {
     sender: PARENT_NOTICE_SENDER, to: parent.data.email, replyTo: SUPPORT_EMAIL,
-    ...workbookEmail({ parentName: parent.data.name, childName: child.data.first_name, kind: key.kind, workbookNumber: key.workbookNumber, delivery: key.delivery }),
+    ...workbookEmail({ parentName: parent.data.name, childName: child.data.first_name, kind: key.kind, workbookNumber: key.workbookNumber, delivery: key.delivery, terms: { kind: "card_saved", offer } }),
   };
   return sendEmailOnce(workbookEmailLedger(db, message), key, message, { transport });
 }

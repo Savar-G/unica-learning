@@ -59,7 +59,7 @@ function stripeFake(family: MemoryFamily, { noCreate = false, refused = false, p
 }
 
 function world({ noCreate = false, refused = false, permissionRefused = false } = {}) {
-  const billing = memoryBilling({ children: [child] });
+  const billing = memoryBilling({ children: [child], freeMonth: true });
   const family = memoryFamily({ openPlanStart: () => billing.planStarts.get(CARD)?.at(-1)?.state === "open" });
   const stripe = stripeFake(family, { noCreate, refused, permissionRefused });
   h.rows = {

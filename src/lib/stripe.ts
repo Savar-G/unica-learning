@@ -1,6 +1,6 @@
 import "server-only";
 import type { StartReferral } from "@/lib/referrals";
-import { familyPlanWords as w } from "@/lib/family-plan-words";
+import { cardTerms, type FamilyPlanOffer } from "@/lib/family-plan-words";
 import { randomUUID } from "node:crypto";
 import Stripe from "stripe";
 import { gradeName } from "@/lib/assessment/grades";
@@ -44,11 +44,8 @@ export interface CardSetup {
   curriculum: string;
   postal: string | null;
   origin: string;
+  offer: FamilyPlanOffer;
 }
-
-// External (Stripe / Card Networks): setup-mode Checkout requires disclosing recurring charge amount, timing, and cancellation terms.
-export const cardTerms = (price: number) =>
-  `Nothing is charged today. ${w.firstPayment} ${w.ceiling(price)} ${w.siblingPrice} ${w.cancel}`;
 
 const cardMetadata = (p: CardSetup): Record<string, string> => ({
   ref: p.ref, plan: p.plan, subject: p.subject, grade: String(p.grade), price: String(p.price),
@@ -56,6 +53,7 @@ const cardMetadata = (p: CardSetup): Record<string, string> => ({
 });
 const cardDescription = (p: CardSetup) => `${p.subject}, ${gradeName(p.grade)}, ${priceWithOffer(p.price)} from the first workbook`;
 
+// External (Stripe / Card Networks): setup-mode Checkout requires disclosing recurring charge amount, timing, and cancellation terms.
 async function checkoutUrl(s: Stripe, customer: string, p: CardSetup, metadata: Record<string, string>, description: string, urls: { success: string; cancel: string }, options?: Stripe.RequestOptions) {
   return s.checkout.sessions.create({
     mode: "setup",
@@ -68,7 +66,7 @@ async function checkoutUrl(s: Stripe, customer: string, p: CardSetup, metadata: 
     setup_intent_data: { description, metadata },
     custom_text: {
       shipping_address: { message: "We use this address to ship your workbook. Delivery within Canada is included." },
-      submit: { message: cardTerms(p.price) },
+      submit: { message: cardTerms(p.offer) },
     },
     success_url: urls.success,
     cancel_url: urls.cancel,

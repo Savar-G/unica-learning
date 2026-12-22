@@ -1,6 +1,6 @@
 "use client";
 
-import { familyPlanWords as w } from "@/lib/family-plan-words";
+import { adminStartCharge, familyPlanWords as w } from "@/lib/family-plan-words";
 
 import { localDay, PACIFIC_ZONE } from "@/lib/family-time";
 
@@ -13,7 +13,7 @@ const ERRORS: Record<StartPlanError, string> = {
   already: "This child already has a plan in Stripe. Open it in Stripe to check.",
   report_acceptance_required: "Saved from a v2 report before final acceptance. The parent must confirm again.",
   no_card: "No saved card was found for this child.",
-  not_delivered: "Confirm that the first workbook has arrived at the family's home before starting the free month.",
+  not_delivered: "Confirm that the first workbook has arrived at the family's home before starting the plan.",
   delivery_receipt_required: DELIVERY_RECEIPT_TEXT,
   unconfirmed: "We could not confirm that Stripe started this plan. Do not start another one. Reload this page in 15 minutes, or check the family in Stripe.",
   needs_team: "This start needs the team: Stripe did not answer it, and after 24 hours we still find no plan. Do not start another one. Reload this page to see what to do.",
@@ -49,7 +49,7 @@ export const START_LOST = "The response was lost. Open the family in Stripe to c
 
 const STARTED_EVENT = "unica:admin-plan-started";
 
-export function StartPlan({ cardId, parentId, child, familyWindow = null }: { cardId: string; parentId: string; child: string; familyWindow?: FamilyPlanOffer["window"] | null }) {
+export function StartPlan({ cardId, parentId, child, familyOffer = null }: { cardId: string; parentId: string; child: string; familyOffer?: FamilyPlanOffer | null }) {
   const [windowStale, setWindowStale] = useState(false);
   useEffect(() => {
     const stale = (event: Event) => {
@@ -62,8 +62,7 @@ export function StartPlan({ cardId, parentId, child, familyWindow = null }: { ca
   const [done, setDone] = useState<StartedAnswer | null>(null);
   const [error, setError] = useState("");
   async function start() {
-    const windowWords = familyWindow === "new" && !windowStale ? "" : ` ${w.existingWindow} ${w.immediateCharge}`;
-    if (busy || !window.confirm(`${w.adminConfirm(child)} Confirm only after delivery.${windowWords}`)) return;
+    if (busy || !window.confirm(`${w.adminConfirm(child)} Confirm only after delivery. ${adminStartCharge(windowStale ? null : familyOffer)}`)) return;
     setBusy(true);
     setError("");
     try {

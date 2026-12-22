@@ -12,9 +12,8 @@ import { ComparePage } from "@/components/compare-page";
 import { CurriculumPage } from "@/components/curriculum-page";
 import { BLOG_POSTS } from "@/lib/blog";
 import { RESOURCES } from "@/lib/resources";
-import { familyWindowWords } from "@/lib/family-plan-words";
+import { cancelWords, cardTerms, paymentWords } from "@/lib/family-plan-words";
 import { priceWithOffer } from "@/lib/site";
-import { cardTerms } from "@/lib/stripe";
 import { WORKBOOK_DELAY_NOTICE } from "@/lib/workbook-delay";
 import { workbookEmail } from "@/lib/workbook-email";
 import TutorGuide from "@/content/blog/does-my-child-need-a-tutor";
@@ -61,7 +60,7 @@ describe("family pricing", () => {
   it("says when the first payment is and how to avoid it", () => {
     for (const text of [page, answer(/card/), ...summaries]) {
       expect(text).toContain("Your first payment is taken after delivery of your first workbook is confirmed.");
-      expect(text).toContain("Cancel in your account before a child's first charge and you pay nothing for that child.");
+      expect(text).toContain("To stop before the plan starts, email contact@unicalearning.com and you pay nothing. After it starts, you can cancel in your account at any time.");
     }
   });
 });
@@ -273,9 +272,9 @@ describe("no public or sign-up text promises a new family a free month (2026-12-
     ["FAQ", () => JSON.stringify(FAQ)],
     ["llms.txt", llmsTxt],
     ["pricing.md", pricingMarkdown],
-    ["card page terms", () => cardTerms(79.99)],
+    ["card page terms", () => cardTerms({ monthly: 79.99, window: "none" })],
     ["price label", () => priceWithOffer(79.99)],
-    ["new family plan terms", () => familyWindowWords({ monthly: 79.99, window: "new" }) + familyWindowWords(null)],
+    ["new family plan terms", () => paymentWords({ monthly: 79.99, window: "none" }) + paymentWords(null) + cancelWords(null)],
     ["workbook delay notice", () => WORKBOOK_DELAY_NOTICE],
     ["welcome email", () => workbookEmail({ parentName: "Jordan", childName: "Alex", kind: "welcome", workbookNumber: 0, delivery: null }).text],
     ...RESOURCES.map(({ meta, Body }): [string, () => string] => [`guide ${meta.slug}`, article(Body)]),

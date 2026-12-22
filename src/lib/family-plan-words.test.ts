@@ -1,19 +1,15 @@
 import { expect, it, vi } from "vitest";
-import { familyPlanWords as w } from "@/lib/family-plan-words";
+import { cancelWords, cardTerms, familyPlanWords as w, paymentWords, type FamilyPlanOffer } from "@/lib/family-plan-words";
 
-it("pins all 22 texts character for character (approved 2026-11-09; first payment line 2026-12-22)", () => {
+it("pins every text character for character", () => {
   expect([
-    w.siblingStop, w.adminAction, w.adminConfirm("Kai"), w.existingWindow, w.immediateCharge,
-    w.monthly(59.99), w.firstCharge("December 10, 2026"), w.emailUnconfirmed, w.reportButton,
-    w.reportHeading("Kai"), w.arrivalHeading, w.whenReady, w.arrival, w.firstPayment,
-    w.insideWindow, w.afterWindow, w.ceiling(79.99), w.siblingPrice, w.cancel,
-    w.emailSubject("Kai"), w.planStarted("Kai"), w.emailPreview,
+    w.siblingStop, w.adminAction, w.adminConfirm("Kai"), w.monthly(59.99), w.firstCharge("December 10, 2026"), w.emailUnconfirmed,
+    w.reportButton, w.reportHeading("Kai"), w.arrivalHeading, w.whenReady, w.arrival, w.firstPayment, w.siblingPrice,
+    w.cancel, w.cancelFree, w.referral, w.emailSubject("Kai"), w.planStarted("Kai"), w.emailPreview,
   ]).toEqual([
     "This child is a sibling. Their price (CAD 59.99) can start once the sibling update ships.",
     "Workbook delivered: start plan",
     "Has Kai's first workbook arrived at their home?",
-    "The family's existing free window applies.",
-    "If it has ended, Stripe charges the monthly price now.",
     "CAD 59.99 a month.",
     "First charge: December 10, 2026.",
     "We could not confirm the plan start email.",
@@ -23,15 +19,32 @@ it("pins all 22 texts character for character (approved 2026-11-09; first paymen
     "Start the plan when you are ready.",
     "Your plan starts when the first workbook arrives at your home.",
     "Your first payment is taken after delivery of your first workbook is confirmed.",
-    "A child who starts during that window is free until it ends.",
-    "A child who starts after that window is charged when their plan starts.",
-    "We charge no more than CAD 79.99 each month until you cancel.",
     "Each child after the first is CAD 59.99 a month.",
-    "Cancel in your account before a child's first charge and you pay nothing for that child.",
+    "To stop before the plan starts, email contact@unicalearning.com and you pay nothing. After it starts, you can cancel in your account at any time.",
+    "To stop before the plan starts, email contact@unicalearning.com. After it starts, cancel in your account before your first payment and you pay nothing.",
+    "An eligible referral benefit gives 50% off one paid month.",
     "Welcome to Unica Learning: Kai's plan",
     "Kai's plan has started.",
     "Your plan has started.",
   ]);
+});
+
+const none: FamilyPlanOffer = { monthly: 79.99, window: "none" };
+const fresh: FamilyPlanOffer = { monthly: 79.99, window: "new" };
+const open: FamilyPlanOffer = { monthly: 59.99, window: "open", endsAt: "2026-12-10T18:00:00Z", endsOn: "December 10, 2026" };
+
+it.each([
+  [none, "Nothing is charged today. Your first payment is CAD 79.99, charged when we confirm your child's first workbook has arrived. After that, it's CAD 79.99 a month until you cancel. Each child after the first is CAD 59.99 a month. An eligible referral benefit gives 50% off one paid month. To stop before the plan starts, email contact@unicalearning.com and you pay nothing. After it starts, you can cancel in your account at any time."],
+  [fresh, "Nothing is charged today. Your family has one free month. It starts when we confirm your first workbook has arrived, and your first payment of CAD 79.99 is 30 days later. After that, it's CAD 79.99 a month until you cancel. Each child after the first is CAD 59.99 a month. An eligible referral benefit gives 50% off one paid month. To stop before the plan starts, email contact@unicalearning.com. After it starts, cancel in your account before your first payment and you pay nothing."],
+  [open, "Nothing is charged today. Your family's free month ends on December 10, 2026. If we confirm before then that your child's first workbook has arrived, your first payment of CAD 59.99 is on that date. If it arrives later, your first payment is when we confirm it. After that, it's CAD 59.99 a month until you cancel. An eligible referral benefit gives 50% off one paid month. To stop before the plan starts, email contact@unicalearning.com. After it starts, cancel in your account before your first payment and you pay nothing."],
+])("pins what a parent reads before saving a card: %j", (offer, text) => {
+  expect(cardTerms(offer)).toBe(text);
+  expect(text.length).toBeLessThanOrEqual(1200);
+});
+
+it("says free month only to a family that has one", () => {
+  for (const offer of [none, { ...none, window: "ended" } as const, null]) expect(`${paymentWords(offer)} ${cancelWords(offer)}`).not.toMatch(/free/i);
+  for (const offer of [fresh, open]) expect(paymentWords(offer)).toContain("free month");
 });
 
 it("builds the approved sibling sentence from ADDITIONAL_CHILD_PRICE", async () => {

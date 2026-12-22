@@ -35,12 +35,13 @@ export interface MemoryCardRow {
   checkedAt: number | null;
 }
 
-export function memoryBilling({ children, invoices = {}, subscriptions = [], paymentMethods = {}, customerDefaults = {} }: {
+export function memoryBilling({ children, invoices = {}, subscriptions = [], paymentMethods = {}, customerDefaults = {}, freeMonth = false }: {
   children: MemoryBillingChild[];
   invoices?: Record<string, ProviderInvoice[]>;
   subscriptions?: MemorySubscription[];
   paymentMethods?: Record<string, MemoryPaymentMethod[]>;
   customerDefaults?: Record<string, string>;
+  freeMonth?: boolean;
 }) {
   const sessions = new Map<string, CardUpdateSession>();
   const created: CardUpdateRequest[] = [];
@@ -155,7 +156,7 @@ export function memoryBilling({ children, invoices = {}, subscriptions = [], pay
           let window = familyWindows.get(child.parentId);
           if (window && !window.confirmed) throw Error("family_start_pending");
           if (!window) {
-            window = { child: child.childId, key, end: terms.purpose === "initial" ? new Date(Date.now() + 30 * 86400000).toISOString() : null, confirmed: false };
+            window = { child: child.childId, key, end: freeMonth && terms.purpose === "initial" ? new Date(Date.now() + 30 * 86400000).toISOString() : null, confirmed: false };
             familyWindows.set(child.parentId, window);
           }
           const prior = childPrices.get(child.childId);
