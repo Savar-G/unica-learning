@@ -8,9 +8,10 @@ vi.mock("server-only", () => ({}));
 vi.mock("@/lib/learning-style", async (original) => ({ ...(await original<object>()), interestPickerOpen: () => true }));
 
 type Columns<T extends "children" | "parents"> = keyof Database["public"]["Tables"][T]["Row"];
-type Disclosure = RegExp | "internal" | "missing from the policy";
+type KnownGap = "former_names" | "math_help" | "next_pace_book" | "next_pace_choice" | "time_zone";
+type Disclosures<T extends "children" | "parents"> = { [C in Columns<T>]: C extends KnownGap ? "missing from the policy" : RegExp | "internal" };
 
-const CHILD: Record<Columns<"children">, Disclosure> = {
+const CHILD: Disclosures<"children"> = {
   id: "internal",
   parent_id: "internal",
   created_at: "internal",
@@ -32,7 +33,7 @@ const CHILD: Record<Columns<"children">, Disclosure> = {
   next_pace_choice: "missing from the policy",
 };
 
-const PARENT: Record<Columns<"parents">, Disclosure> = {
+const PARENT: Disclosures<"parents"> = {
   id: "internal",
   created_at: "internal",
   deletion_requested_at: "internal",

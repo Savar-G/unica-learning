@@ -135,7 +135,8 @@ it("counts every public page in the sitemap by name, in the browser and in the d
   vi.unstubAllEnvs();
   expect(pages.length).toBeGreaterThan(10);
   const migrations = join(process.cwd(), "supabase/migrations");
-  const latest = readdirSync(migrations).sort().map((file) => readFileSync(join(migrations, file), "utf8")).findLast((sql) => /landing[^;]*'\/compare'/.test(sql));
+  const latest = readdirSync(migrations).sort()
+    .flatMap((file) => [...readFileSync(join(migrations, file), "utf8").matchAll(/add constraint sources_landing_check\b[^;]*?\)\s*\)/gi)]).at(-1)?.[0];
   for (const path of pages) {
     sessionStorage.clear();
     history.replaceState({}, "", path + "?utm_source=google");

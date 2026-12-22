@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 import { checkGuides, checkInstructionFiles, checkUnreadDocs } from "./guide-links.mjs";
 
 test("agent instructions and linked skills must name runnable npm scripts", t => {
@@ -64,4 +66,15 @@ test("a doc needs a reader: a script, a test, or a link from the README", t => {
     "scripts/guard.test.mjs": '"docs/orphan.md"',
   });
   assert.deepEqual(checkUnreadDocs(root).map(v => v.file), ["docs/orphan.md"]);
+});
+
+test("the command that documentation-only CI runs fails on every doc rule", t => {
+  const cli = fileURLToPath(new URL("./guide-links.mjs", import.meta.url));
+  const run = (files) => spawnSync(process.execPath, [cli], { cwd: repo(t, files), encoding: "utf8" });
+  assert.equal(run({ "README.md": "[launch](docs/launch.md)", "docs/launch.md": "" }).status, 0);
+  for (const file of ["docs/orphan.md", "docs/AGENTS.md"]) {
+    const { status, stderr } = run({ [file]: "" });
+    assert.equal(status, 1, file);
+    assert.match(stderr, new RegExp(file));
+  }
 });

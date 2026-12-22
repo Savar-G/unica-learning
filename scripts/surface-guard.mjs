@@ -38,6 +38,20 @@ function walk(root, rel, match, out = []) {
 
 const parse = (file, text) => ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, file.endsWith("x") ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
 
+const PICKS_VALUE = new Set([ts.SyntaxKind.AmpersandAmpersandToken, ts.SyntaxKind.BarBarToken, ts.SyntaxKind.QuestionQuestionToken]);
+
+function jsxSlot(node) {
+  let at = node;
+  while (
+    ts.isParenthesizedExpression(at.parent)
+    || (ts.isConditionalExpression(at.parent) && at.parent.condition !== at)
+    || (ts.isBinaryExpression(at.parent) && PICKS_VALUE.has(at.parent.operatorToken.kind))
+  ) at = at.parent;
+  const slot = ts.isJsxExpression(at.parent) ? at.parent.parent : at.parent;
+  if (ts.isJsxAttribute(slot)) return COPY_ATTRIBUTES.has(slot.name.getText()) ? "copy" : "attribute";
+  return ts.isJsxElement(slot) || ts.isJsxFragment(slot) ? "copy" : null;
+}
+
 export function visibleCopy(file, text) {
   const out = [];
   const visit = (node) => {
@@ -45,8 +59,8 @@ export function visibleCopy(file, text) {
     if (ts.isJsxText(node) || node.kind === ts.SyntaxKind.TemplateHead || node.kind === ts.SyntaxKind.TemplateMiddle || node.kind === ts.SyntaxKind.TemplateTail) {
       value = node.text;
     } else if (ts.isStringLiteralLike(node) && !ts.isImportDeclaration(node.parent) && !ts.isLiteralTypeNode(node.parent)) {
-      const attribute = ts.isJsxAttribute(node.parent) ? node.parent.name.getText() : null;
-      if (attribute ? COPY_ATTRIBUTES.has(attribute) : /\s/.test(node.text.trim())) value = node.text;
+      const slot = jsxSlot(node);
+      if (slot === "copy" || (!ts.isJsxAttribute(node.parent) && /\s/.test(node.text.trim()))) value = node.text;
     }
     if (value?.trim()) out.push(value.trim().replace(/\s+/g, " "));
     ts.forEachChild(node, visit);
@@ -83,11 +97,16 @@ export function warmTokens(css) {
   return tokens;
 }
 
+function withoutVars(declaration) {
+  const next = declaration.replace(/\bvar\((?:[^()]|\([^()]*\))*\)/g, "");
+  return next === declaration ? next : withoutVars(next);
+}
+
 export function rawTokenHexes(css, tokens) {
   const hits = [];
   for (const declaration of css.replace(/\/\*[\s\S]*?\*\//g, "").split(/[;{}]/)) {
-    if (/^\s*--[\w-]+\s*:/.test(declaration) || /var\([^)]*#/.test(declaration)) continue;
-    for (const [hex] of declaration.matchAll(/#[0-9a-f]{3,8}\b/gi)) {
+    if (/^\s*--[\w-]+\s*:/.test(declaration)) continue;
+    for (const [hex] of withoutVars(declaration).matchAll(/#[0-9a-f]{3,8}\b/gi)) {
       const token = tokens.get(hex.toLowerCase());
       if (token) hits.push(`${hex} is var(${token})`);
     }
@@ -100,6 +119,10 @@ const checksOwnShape = (type) => type.kind === ts.SyntaxKind.UnknownKeyword
   || (ts.isLiteralTypeNode(type) && type.literal.kind === ts.SyntaxKind.NullKeyword)
   || (ts.isUnionTypeNode(type) && type.types.every(checksOwnShape))
   || (ts.isTypeLiteralNode(type) && type.members.every((member) => ts.isPropertySignature(member) && member.type && checksOwnShape(member.type)));
+
+const EQUALITY = new Set([
+  ts.SyntaxKind.EqualsEqualsEqualsToken, ts.SyntaxKind.ExclamationEqualsEqualsToken, ts.SyntaxKind.EqualsEqualsToken, ts.SyntaxKind.ExclamationEqualsToken,
+]);
 
 export function trustedReplies(file, text) {
   if (!text.includes(".json()")) return [];
@@ -114,7 +137,7 @@ export function trustedReplies(file, text) {
       ) at = at.parent;
       const { parent } = at;
       const type = ts.isAsExpression(parent) || ts.isVariableDeclaration(parent) ? parent.type : undefined;
-      const compared = ts.isPropertyAccessExpression(parent) && ts.isBinaryExpression(parent.parent);
+      const compared = ts.isPropertyAccessExpression(parent) && ts.isBinaryExpression(parent.parent) && EQUALITY.has(parent.parent.operatorToken.kind);
       const handedOn = (ts.isCallExpression(parent) && parent.arguments.includes(at)) || ts.isReturnStatement(parent) || ts.isArrowFunction(parent);
       if (type ? !checksOwnShape(type) : !compared && !handedOn) {
         hits.push(at.getText().replace(/\s+/g, " ").slice(0, 80));
@@ -128,7 +151,32 @@ export function trustedReplies(file, text) {
 
 const git = (root, ...args) => execFileSync("git", args, { cwd: root, encoding: "utf8", maxBuffer: 32 << 20, stdio: ["ignore", "pipe", "ignore"] });
 
-export const acceptsUnknownKeys = (text) => /\brequest\.json\(\)|\bJSON\.parse\(/.test(text) && !text.includes("findUnknownKeysDeep(");
+const HTTP_METHOD = /^(?:GET|POST|PUT|PATCH|DELETE)$/;
+
+function isRequestParameter(node) {
+  if (/^(?:Next)?Request\b/.test(node.type?.getText() ?? "")) return true;
+  if (node.parent.parameters[0] !== node) return false;
+  for (let at = node.parent; at; at = at.parent) {
+    if ((ts.isFunctionDeclaration(at) || ts.isVariableDeclaration(at)) && HTTP_METHOD.test(at.name?.getText() ?? "")) return true;
+  }
+  return false;
+}
+
+export function acceptsUnknownKeys(text) {
+  if (text.includes("findUnknownKeysDeep(")) return false;
+  if (/\bJSON\.parse\(/.test(text)) return true;
+  const requests = new Set(["request"]);
+  const readers = new Set();
+  const visit = (node) => {
+    if (ts.isParameter(node) && ts.isIdentifier(node.name) && isRequestParameter(node)) requests.add(node.name.text);
+    if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression) && node.expression.name.text === "json") {
+      readers.add(node.expression.expression.getText().replace(/\.clone\(\)$/, ""));
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(parse("route.ts", text));
+  return [...readers].some((name) => requests.has(name));
+}
 
 function changedFiles(root, base) {
   const tracked = git(root, "diff", "--no-renames", "--diff-filter=AM", "--name-only", "-z", base, "--", "src");

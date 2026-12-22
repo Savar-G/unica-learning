@@ -9,4 +9,5 @@ set content = jsonb_set(content, '{front,instruction}', '"Add the numbers."'),
     updated_at = clock_timestamp()
 where level_id = 'sample-level' and sheet_id = 'sample-sheet' and revision = 1
 returning sheet_id, revision;
+-- Commit only if that returned your sheet with the new revision. If it returned no row, nothing changed: roll back and reload.
 commit;

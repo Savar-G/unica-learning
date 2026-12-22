@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test from "node:test";
 import { findLockOrderViolation } from "./migration-guard.mjs";
-import { checkChangedSurfaces, checkCustomerCopy, checkIconPackages, rawTokenHexes, trustedReplies, warmTokens } from "./surface-guard.mjs";
+import { acceptsUnknownKeys, checkChangedSurfaces, checkCustomerCopy, checkIconPackages, rawTokenHexes, trustedReplies, warmTokens } from "./surface-guard.mjs";
 
 function repo(t, files) {
   const root = mkdtempSync(join(tmpdir(), "surface-guard-"));
@@ -29,13 +29,16 @@ test("customer copy cannot name providers, tickets, founders or unreleased voice
     "src/app/(site)/faq/page.tsx": page("Changed in UNI-412"),
     "src/app/(site)/our-story/page.tsx": page("Meet Savar and Cedric"),
     "src/components/hero.tsx": 'export const H = () => <img alt="Savar at a desk" src="/savar.png" />;\n',
+    "src/components/badge.tsx": 'export const B = () => <img title={"Stripe"} />;\n',
+    "src/components/label.tsx": 'export const L = ({ on }: { on: boolean }) => <p>{on ? "Stripe" : "Card"}</p>;\n',
+    "src/components/kind.tsx": 'export const K = ({ k }: { k: string }) => <p data-kind={"Stripe"}>{k === "Stripe" && "Card"}</p>;\n',
     "src/components/maya-card.tsx": "export const M = ({ n }: { n: string }) => <p>{`${n} can start a voice call today`}</p>;\n",
     "src/components/plan-start-stuck.tsx": page("Stripe may still answer"),
     "src/components/checkout.tsx": 'import { stripe } from "@/lib/Stripe";\nexport const C = () => <a className="Stripe" href="/Stripe">{stripe("Stripe")}</a>;\n',
     "src/app/(product)/admin/page.tsx": page("Open it in Stripe"),
   });
   assert.deepEqual(checkCustomerCopy(root).map((v) => v.file).sort(), [
-    "src/app/(site)/faq/page.tsx", "src/app/(site)/pricing/page.tsx", "src/components/hero.tsx", "src/components/maya-card.tsx",
+    "src/app/(site)/faq/page.tsx", "src/app/(site)/pricing/page.tsx", "src/components/badge.tsx", "src/components/hero.tsx", "src/components/label.tsx", "src/components/maya-card.tsx",
   ]);
 });
 
@@ -43,6 +46,8 @@ test("a hard-coded Warm colour names the token to use", () => {
   const tokens = warmTokens("[data-look] { --ink: #0c0c0e; --accent: #ff6a3d; --g1: #ffc93c; --sun: #ffc93c; }");
   assert.deepEqual(rawTokenHexes(".a { color: #0C0C0E; border: 1px solid #123456 }", tokens), ["#0C0C0E is var(--ink)"]);
   assert.deepEqual(rawTokenHexes(".a { --local: #0c0c0e; color: var(--ink, #0c0c0e) } /* #ff6a3d */", tokens), []);
+  assert.deepEqual(rawTokenHexes(".a { background: linear-gradient(#ff6a3d, var(--paper, #0c0c0e)) }", tokens), ["#ff6a3d is var(--accent)"]);
+  assert.deepEqual(rawTokenHexes(".a { color: var(--a, var(--b, #0c0c0e)); background: var(--c, linear-gradient(#ff6a3d, #0c0c0e)) }", tokens), []);
   assert.deepEqual(rawTokenHexes(".a { background: #ffc93c }", tokens), ["#ffc93c is var(--sun)"]);
 });
 
@@ -54,6 +59,8 @@ test("a reply counts as checked only when its type claims nothing", () => {
     "const a: Reply = await res.json();",
     "const a = await res.json();",
     "const a = await res.json().catch(() => null) as { ok?: boolean } | null;",
+    "const a = (await res.json()).amount + 1;",
+    "let a; a = (await res.json()).amount;",
   ]) assert.equal(trusted(line), 1, line);
   for (const line of [
     "const a: unknown = await res.json();",
@@ -97,6 +104,18 @@ test("changed files may keep old raw colours, casts and loose routes but not add
   });
   assert.deepEqual(rules(), ["new-route-rejects-unknown-keys:src/app/api/loose/route.ts"]);
   assert.deepEqual(checkChangedSurfaces(root, null), []);
+});
+
+test("a route's JSON body is found whatever the request is called", () => {
+  for (const text of [
+    "export async function POST(req: Request) { return save(await req.json()); }",
+    "export const PATCH = withParent(async (incoming) => save(await incoming.clone().json()));",
+    "async function read(r: NextRequest) { return r.json(); }",
+  ]) assert.equal(acceptsUnknownKeys(text), true, text);
+  for (const text of [
+    "export async function POST(req: Request) { const b = await req.json(); if (findUnknownKeysDeep(b, SHAPE).length) return bad(); }",
+    "export async function GET(req: Request) { const res = await fetch(URL); return Response.json(await res.json()); }",
+  ]) assert.equal(acceptsUnknownKeys(text), false, text);
 });
 
 test("an icon library cannot be added", (t) => {

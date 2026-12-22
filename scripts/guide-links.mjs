@@ -84,7 +84,8 @@ export function checkGuides(root) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
-  for (const { message } of checkGuides(process.cwd())) {
+  const root = process.cwd();
+  for (const { message } of [...checkGuides(root), ...checkInstructionFiles(root), ...checkUnreadDocs(root)]) {
     console.error(message);
     process.exitCode = 1;
   }
