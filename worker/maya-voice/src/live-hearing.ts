@@ -3,7 +3,7 @@ import { loud } from "./live-turns";
 
 const QUIET_KEPT_MS = 300;
 const MOST_HELD_MS = 30_000;
-const RESEND_MS = 10_000;
+const RESEND_MS = 16_000;
 const PUMP_MS = 20;
 const CATCH_UP = 3;
 const ITEM_GAP_MS = 800;
@@ -40,21 +40,18 @@ export class SpokenTimes {
   }
 }
 
-// External (GPT-Live, measured 2026-12-23): an open session sends sound every 100 ms, also when nobody speaks. Once it froze and sent nothing, with the connection still open.
+// External (GPT-Live, measured 2026-12-23): an open session sends sound every 100 ms, also when nobody speaks or the microphone is off. Once it froze and sent nothing, with the connection still open.
 const FROZEN_MS = 4_000;
 export const WATCH_MS = 500;
 
 export class LineWatch {
-  private fed = false;
   private quiet = 0;
   constructor(private readonly host: { open(): boolean; drop(): void }) {}
 
-  sent() { this.fed = true; }
   heard() { this.quiet = 0; }
   tick() {
     if (!this.host.open()) return this.heard();
-    if (this.fed) this.quiet += WATCH_MS;
-    this.fed = false;
+    this.quiet += WATCH_MS;
     if (this.quiet < FROZEN_MS) return;
     this.heard();
     this.host.drop();

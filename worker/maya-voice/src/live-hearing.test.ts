@@ -167,21 +167,20 @@ describe("when each word was said", () => {
     expect(times.at(500)).toBe(7000);
   });
 
-  it("drops a line only when it stays silent for 4 seconds while sound goes in", () => {
+  it("drops a line only when it stays silent for 4 seconds, also with no microphone", () => {
     let open = true, dropped = 0;
     const watch = new LineWatch({ open: () => open, drop: () => { dropped++; } });
-    const wait = (ms: number, sound: boolean) => { for (let i = 0; i < ms / WATCH_MS; i++) { if (sound) watch.sent(); watch.tick(); } };
-    wait(3500, true);
+    const wait = (ms: number) => { for (let i = 0; i < ms / WATCH_MS; i++) watch.tick(); };
+    wait(3500);
     watch.heard();
-    wait(3500, true);
-    wait(20_000, false);
+    wait(3500);
     expect(dropped).toBe(0);
     open = false;
-    wait(10_000, true);
+    wait(10_000);
     open = true;
-    wait(3500, true);
+    wait(3500);
     expect(dropped).toBe(0);
-    wait(500, true);
+    wait(500);
     expect(dropped).toBe(1);
   });
 

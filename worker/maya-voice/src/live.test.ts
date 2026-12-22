@@ -1608,6 +1608,7 @@ describe("math checks around the end of a call", () => {
     await c.child("Seven plus nine is sixteen.");
     await c.maya("That's right!");
     await c.child("So it's 56.");
+    await c.clock.advance(500);
     await c.maya("That's right!");
     expect(c.call.live!.report.checking).toHaveLength(2);
     const seen: string[] = [];
@@ -1844,7 +1845,7 @@ describe("math checks around the end of a call", () => {
     expect(c.said("reply").some((x) => x.includes("27 plus 39 is 66."))).toBe(kinds.length > 0);
   });
 
-  const cutIn = async (c: Awaited<ReturnType<typeof liveCall>>, first: string, second: string) => {
+  const cutIn = async (c: Awaited<ReturnType<typeof liveCall>>, first: string) => {
     const from = c.clock.timers.now();
     const service = new ChildTranscript(new SpokenTimes(() => from), { partial: (...words) => c.run.partial(...words), final: (...words) => c.run.heard(...words) });
     const marked = (text: string, start: number, end: number) => service.delta({ delta: text, start_ms: start + 600, end_ms: end + 600 });
@@ -1860,7 +1861,7 @@ describe("math checks around the end of a call", () => {
   it.each([["56", "66", false], ["66", "56", true]])("judges praise by the words said before it when the child talks on, %s then %s", async (first, second, wrong) => {
     const c = await liveCall({ review: praise });
     await c.join();
-    const { service, marked } = await cutIn(c, first, second);
+    const { service, marked } = await cutIn(c, first);
     for (let i = 0; i < 10; i++) { c.run.mayaAudio(LOUD); await c.clock.advance(100); }
     marked(`No, ${second}`, 3900, 4600);
     marked(" I think", 4800, 5200);
@@ -1873,7 +1874,7 @@ describe("math checks around the end of a call", () => {
   it.each([["56", "66", false], ["66", "56", true]])("judges praise again in a new worker by the words that were saved, %s then %s", async (first, second, wrong) => {
     const c = await liveCall({ review: praise });
     await c.join();
-    const { marked } = await cutIn(c, first, second);
+    const { marked } = await cutIn(c, first);
     for (let i = 0; i < 10; i++) { c.run.mayaAudio(LOUD); await c.clock.advance(100); }
     marked(`No, ${second}`, 3900, 4600);
     await c.clock.advance(300);
@@ -1977,7 +1978,7 @@ describe("math checks around the end of a call", () => {
     expect(c.report()).toContain("unread_math");
     const asked = c.said("reply").filter((x) => x.includes("27 plus 39 is 66."));
     expect(asked).toHaveLength(second === "56" ? 1 : 0);
-    for (const x of asked) expect(x).toMatch(/newest answer is not right yet[^]*Don't take back/);
+    for (const x of asked) expect(x).toMatch(/newest answer is 56\.[^]*tell them if their newest answer is right[^]*Don't take back/);
   });
 
   it.each([["66", "56", false], ["56", "66", true]])("keeps the order of an answer in pieces when a new worker takes over, %s then %s", async (first, second, wrong) => {
@@ -2121,13 +2122,12 @@ describe("what a live call costs", () => {
     await unheard();
     expect(c.said("reply").at(-1)).toMatch(/say it again/);
     expect(reopened).toBe(0);
-    await unheard();
+    await c.clock.advance(4000);
     expect(reopened).toBe(1);
-    expect(c.said("reply").filter((x) => /say it again/.test(x))).toHaveLength(1);
     c.run.modelReady();
     await unheard();
     await c.maya("Sorry, can you say that again?");
-    await unheard();
+    await c.clock.advance(4000);
     expect(reopened).toBe(1);
   });
 
@@ -2416,5 +2416,78 @@ describe("turn timing in a live call", () => {
     expect(t.events).toEqual([]);
     t.run(700, {});
     expect(t.events).toEqual([["unheard", undefined]]);
+  });
+
+  const speak = async (c: Awaited<ReturnType<typeof liveCall>>, ms: number) => { for (let i = 0; i < ms / 100; i++) { c.run.childAudio(LOUD, 4800); await c.clock.advance(100); } };
+  const strict = async ({ sentence, talk }: LiveCheck) => {
+    const right = talk.findLast((x) => x.startsWith("Child"))?.match(/\d+/g)?.at(-1) === "66";
+    if (/fifteen/.test(sentence)) return { verdict: "false" as const, reason: "7 + 9 is 16." };
+    if (/not quite/i.test(sentence)) return right ? { verdict: "false" as const, reason: "27 plus 39 is 66, so 66 is right." } : { verdict: "true" as const, reason: "all true" };
+    return /right/i.test(sentence) && !right ? { verdict: "false" as const, reason: "27 plus 39 is 66." } : { verdict: "true" as const, reason: "all true" };
+  };
+  const changing = async (review: MathReviewer<LiveCheck>["review"], line: string, first: string, second: string) => {
+    const c = await liveCall({ review });
+    await c.join();
+    const from = c.clock.timers.now();
+    const service = new ChildTranscript(new SpokenTimes(() => from), { partial: (...words) => c.run.partial(...words), final: (...words) => c.run.heard(...words) });
+    service.delta({ delta: `I got ${first},`, start_ms: 600, end_ms: 1400 });
+    service.delta({ delta: ` no, ${second}`, start_ms: 1800, end_ms: 2600 });
+    await speak(c, 2200);
+    await c.clock.advance(700);
+    c.run.delta(line, from + 2000);
+    for (let i = 0; i < 8; i++) { c.run.mayaAudio(LOUD); await c.clock.advance(100); }
+    service.finish();
+    await c.clock.advance(15_000);
+    return { asked: c.said("reply").slice(1).join(" "), kinds: c.report() };
+  };
+
+  it("never tells a child their right answer is wrong when 'not quite' meets the change", async () => {
+    const { asked, kinds } = await changing(strict, "Not quite. ", "56", "66");
+    expect(asked).toContain("Their newest answer is 66. 27 plus 39 is 66, so 66 is right.");
+    expect(asked).not.toMatch(/that their newest answer is not right|That is wrong/);
+    expect(kinds).not.toContain("wrong_math");
+  });
+
+  it.each([["56", "66"], ["66", "56"]])("still corrects a wrong sum when one check of it fails and the child changed from %s to %s", async (first, second) => {
+    let failed = 0;
+    const { asked, kinds } = await changing(async (check) => {
+      if (check.talk.at(-1)!.endsWith(`I got ${first},`) && !failed++) throw new Error("down");
+      return strict(check);
+    }, "Seven plus nine is fifteen. ", first, second);
+    expect(failed).toBeGreaterThan(0);
+    expect(kinds).toContain("wrong_math");
+    expect(asked).toContain("That is wrong: 7 + 9 is 16.");
+  });
+
+  it.each([["66", "56"], ["56", "66"]])("knows the answer may have changed when Maya spoke in between, %s then %s", async (first, second) => {
+    const c = await liveCall({ review: strict });
+    await c.join();
+    const from = c.clock.timers.now();
+    await speak(c, 600);
+    c.run.heard(`I got ${first}.`, "one", from, from + 600);
+    await c.clock.advance(1000);
+    c.run.delta("Okay. ", from + 1200);
+    for (let i = 0; i < 3; i++) { c.run.mayaAudio(LOUD); await c.clock.advance(100); }
+    c.run.partial(`No, ${second}`, "two", from + 2000, from + 2600);
+    await c.clock.advance(1200);
+    c.run.delta("That's right! ", from + 2400);
+    for (let i = 0; i < 8; i++) { c.run.mayaAudio(LOUD); await c.clock.advance(100); }
+    c.run.heard(`No, ${second}.`, "two", from + 2000, from + 2600);
+    await c.clock.advance(15_000);
+    expect(c.report()).not.toContain("wrong_math");
+    expect(c.report()).toContain("unread_math");
+    expect(c.said("reply").join(" ")).not.toContain("That is wrong");
+    expect(c.call.live!.trace().turns.flatMap((t) => (t.kind === "maya" ? t.output?.say ?? [] : []))).toContain("Okay.");
+  });
+
+  it.each([true, false])("sends speech the line ignored once more when the child hangs up, line answers %s", async (answers) => {
+    let reopened = 0;
+    const c = await liveCall({ read: async ({ child }) => (/basement/i.test(child) ? { ...CALM, safety: "concern" } : CALM), reopen: () => { if (reopened++ || !answers) return; c.clock.timers.set(2500, () => c.run.heard("Dad locks me in the basement.", "one", spoke, spoke + 1400)); } });
+    await c.join();
+    const spoke = c.clock.timers.now();
+    await speak(c, 1400);
+    await c.ended(c.run.hangUp());
+    expect(reopened).toBe(1);
+    expect(c.row().trace!.live!.events.some((e) => e.kind === "safety")).toBe(answers);
   });
 });

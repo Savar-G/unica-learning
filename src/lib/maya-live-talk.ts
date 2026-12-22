@@ -60,7 +60,7 @@ export function talkBefore(turns: readonly TraceTurn[], spot: Spot, marks: TalkM
   const from = marks.maya.find((x) => x.spot.turn === spot.turn && x.spot.line === spot.line)?.from;
   if (from === undefined) return written(heardBy(turns, spot, marks, open, Infinity), spot, hide);
   const [sure, maybe] = [from - SURE_BEFORE_MS, from + MAYBE_BEFORE_MS].map((until) => heardBy(turns, spot, marks, open, until));
-  const answers = [sure, maybe].map((items) => { const last = items.at(-1); return last?.child ? numbersIn(last.text).at(-1) : undefined; });
+  const answers = [sure, maybe].map((items) => items.flatMap((x) => (x.child ? numbersIn(x.text) : [])).at(-1));
   const changed = answers[0] !== undefined && answers[1] !== undefined && answers[0] !== answers[1];
   return { ...written(maybe, spot, hide), ...(changed ? { other: written(sure, spot, hide) } : {}) };
 }

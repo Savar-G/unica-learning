@@ -87,7 +87,6 @@ export function liveVoice(options: { keys: LiveKeys; voice: string; instructions
       ears?.childAudio(frame.data, frame.sampleRate);
       child.quiet((frame.samplesPerChannel * 1000) / frame.sampleRate);
       microphone.push(frame);
-      watch.sent();
     };
     const close = duplex.close.bind(duplex);
     duplex.close = async () => {

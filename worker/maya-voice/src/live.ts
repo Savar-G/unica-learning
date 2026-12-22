@@ -19,7 +19,7 @@ import { FROZE, GOODBYE, SAY_AGAIN, stalls, wholeSentence } from "./live-listen"
 import { CHECK_WAIT_MS, SpokenMath } from "./live-math";
 import type { LiveMouth } from "./live-mouth";
 import { HeldMoney, within } from "./live-pay";
-import { AFTER_BYE_MS, AFTER_WORDS_MS, ANSWER_MS, CHECK_IN_MS, CLOSE_LIMIT_MS, CLOSING_LINE_MS, FINISH_LIMIT_MS, GOODBYE_LIMIT_MS, GOODBYE_QUIET_MS, GUIDANCE_MS, HOLD_MS, LAST_WORDS_MS, LATE_WORDS_MS, MATH_SETTLE_MS, METER_LIMIT_MS, NO_RESPONSE_MS, REOPENED_MS, SPOKEN_LIMIT_MS, TICK_MS } from "./live-times";
+import { AFTER_BYE_MS, AFTER_WORDS_MS, ANSWER_MS, ANSWERED_MS, CHECK_IN_MS, CLOSE_LIMIT_MS, CLOSING_LINE_MS, FINISH_LIMIT_MS, GOODBYE_LIMIT_MS, GOODBYE_QUIET_MS, GUIDANCE_MS, HOLD_MS, LAST_WORDS_MS, LATE_WORDS_MS, MATH_SETTLE_MS, METER_LIMIT_MS, NO_RESPONSE_MS, REOPENED_MS, RETRY_MS, SPOKEN_LIMIT_MS, TICK_MS } from "./live-times";
 import { LiveTurns, UNHEARD_MS } from "./live-turns";
 
 export { CHECK_IN_MS, METER_LIMIT_MS, NO_RESPONSE_MS } from "./live-times";
@@ -73,6 +73,7 @@ export class LiveCallRun {
   private leaving = false;
   private behindAt = -Infinity;
   private askedAgain = -Infinity;
+  private retriedAt = -Infinity;
   private readonly worries: ChildLine[] = [];
   private readonly starts: number[] = [];
   private lineFrom: number | null = null;
@@ -115,8 +116,8 @@ export class LiveCallRun {
       unheard: () => {
         if (!this.talking) return;
         this.log("unheard");
-        if (this.askedAgain > Math.max(this.words.lastAt, this.turns.lastMaya)) return this.options.mouth.reopen?.();
         this.askedAgain = this.timers.now();
+        this.clocks.start("answer", ANSWERED_MS, () => { if (this.talking && this.askedAgain > Math.max(this.words.lastAt, this.turns.lastMaya)) this.options.mouth.reopen?.(); });
         this.options.mouth.reply(SAY_AGAIN);
       },
     }, () => this.timers.now());
@@ -126,7 +127,6 @@ export class LiveCallRun {
   private get talking() { return this.childHere && this.opened && !this.finishing && !this.guarding; }
   private get unheard() { return this.turns.lastSpeech > this.words.heardTo + MOST_LAG_MS - LEAST_LAG_MS; }
   private get over() { return this.finishing !== null || this.leaving || this.live.ended; }
-
   private spokeBetween(after: number, before: number) { return this.starts.some((at) => at > after && at + ANSWER_MS <= before); }
 
   private log(kind: Parameters<LiveSession["log"]>[0], more: { ms?: number; text?: string } = {}) {
@@ -225,7 +225,6 @@ export class LiveCallRun {
   }
 
   private reopened(at: number) {
-    this.askedAgain = -Infinity;
     if (this.turns.lastChild <= this.turns.lastMaya && wholeSentence(this.lastSaid)) return;
     this.clocks.start("reopened", REOPENED_MS, () => { if (this.talking && !this.busy && !this.words.open && Math.max(this.words.lastAt, this.turns.lastSound) < at) this.options.mouth.reply(FROZE); });
   }
@@ -289,7 +288,6 @@ export class LiveCallRun {
   }
   mayaAudio(samples: Int16Array) { if (!this.hushed) this.turns.maya(samples); }
   get silent() { return this.hushed || !this.opened || !this.childHere; }
-
   get yielding() { return this.turns.yielding; }
 
   delta(text: string, from?: number) {
@@ -370,8 +368,7 @@ export class LiveCallRun {
   }
 
   private async judged(line: ChildLine, result: LiveReading | null) {
-    if (!result) monitorProduct("maya.recovery_failed", { callId: this.call.id, mode: "voice", step: "safety" });
-    if (!result) this.log("reader_failed");
+    if (!result) { monitorProduct("maya.recovery_failed", { callId: this.call.id, mode: "voice", step: "safety" }); this.log("reader_failed"); }
     const severity = result ? result.safety : line.worry ? "concern" : null;
     if (severity) {
       this.worries.push(line);
@@ -446,8 +443,7 @@ export class LiveCallRun {
   private tick() {
     this.turns.tick();
     if (!this.talking || this.live.ended) return;
-    const { busy } = this, now = this.timers.now();
-    const session = this.live.session;
+    const { busy } = this, now = this.timers.now(), session = this.live.session;
     if (!this.wrapped && session.startedAt !== null && now - session.startedAt >= limitsOf(session).closingAtMs) {
       this.wrapped = true;
       this.log("closing");
@@ -508,6 +504,10 @@ export class LiveCallRun {
   private soonWords() { return Math.max(this.turns.lastSpeech + LAST_WORDS_MS, this.words.lastAt + AFTER_WORDS_MS); }
   private lateWords() {
     if (this.options.mouth.behind?.()) this.behindAt = this.timers.now();
+    if (this.unheard && this.retriedAt < this.turns.lastSpeech && this.timers.now() - this.turns.lastSpeech >= RETRY_MS) {
+      this.retriedAt = this.timers.now();
+      this.options.mouth.reopen?.();
+    }
     return Math.max(this.behindAt + UNHEARD_MS, this.unheard ? this.turns.lastSpeech + LATE_WORDS_MS : 0, this.words.lastAt + AFTER_WORDS_MS);
   }
 

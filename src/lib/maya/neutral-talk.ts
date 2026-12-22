@@ -4,12 +4,12 @@ const set = (text: string) => new Set(text.trim().split(/\s+/));
 const PLAIN = set(`
   a an the this that these those it it's its is are am was be been being do does did done doing have has had got get gets getting
   i i'm i'll i've i'd we we're we'll we've we'd you you're you'll you've you'd your yours me my mine our us let let's lets
-  hi hey hello there here here's there's welcome back maya ai math tutor helper friend today again now so well okay ok alright all hmm and or for of on in at to with about from
+  hi hey hello there here here's there's welcome maya ai math tutor helper friend today again now so well okay ok alright all hmm and or for of on in at to with about from
   what what's which who where when why how how'd how's if can could will would shall may might want wanna like love ready sure yes yeah yep no nope not don't isn't
   first idea ideas thought thoughts guess start started starting begin try tried trying go going think thinking tell telling show showing say saying said talk talking walk through explain share hear hearing listen listening
   question problem workbook page word words sum answer solve figure figured out work working worked together one's own mind head way far much many altogether total
   take time rush hurry worry problem fine good great nice glad happy fun cool awesome sorry rough hard tricky feeling feel sounds sound make makes making equal equals value
-  please thanks thank bye goodbye see later soon step thing something anything whenever quick new next last shot solo challenge little bit help since know need read reading loud aloud hint hints any some just it'd that'd come up notice look looking another stuck alone yourself by`);
+  please thanks thank bye goodbye see later soon step thing something anything whenever quick new next last shot solo challenge little bit help since know need read reading loud aloud hint hints any some just it'd that'd come notice look looking another stuck alone yourself by`);
 const OPERATIONS = [
   set("plus add adding adds added more"), set("minus subtract subtracting difference away less fewer"),
   set("times multiply multiplying multiplied product double"), set("divide dividing divided quotient half"),
@@ -17,9 +17,12 @@ const OPERATIONS = [
 
 const SHAPES: [RegExp, string][] = [
   [/\bone (?:(?:quick|last|more|new|easy|easier) )?(?:try|question|problem|sum)\b/g, "try"],
-  [/\b(?:try|do|want|for) one(?: more)?\b(?! (?:than|to|ten|and|plus|minus|times))/g, "try"],
+  [/\b(come|coming) up (?=with\b)/g, "$1 "],
+  [/\bwhat's up\b|\b(?:welcome|you're|we're|i'm|you are|we are) back\b/g, "hi"],
+  [/\b(?:go|going|get|getting) back (?=to (?:the|your|our|this|that) (?:question|problem|page|workbook|sum)\b)/g, "go "],
+  [/\b(?:try|do|want|for|here's) one(?: more)?(?=\s*(?:$|[.!?,:;…=-]|(?:on your own|by yourself|yourself|all by|alone|solo|before|if|now|today|together|with me|with us|for|like|just|real|quick|that|this|then|and then|and see|instead|when|okay|ok|so|where|together)\b))/g, "try"],
   [/\bone (?:quick|last|new|easy|easier) one\b/g, "try"],
-  [/\b(here's|try|do|want|for) (?:(?:a|another|this|that) )?(?:quick |new |easy |easier )?one\b(?! (?:more|than|ten|and|plus|minus|times|to (?!try\b|do\b)))/g, "$1"],
+  [/\b(here's|try|do|want|for) (?:(?:a|another|this|that) )?(?:quick |new |easy |easier )?one\b(?! (?:more|than|ten|and|plus|minus|times|from|after|up|back|in your head|on (?!your\b)|to (?!try\b|do\b)))/g, "$1"],
   [/\b(tell me|say|any|hear) more\b/g, "$1"],
   [/\b(what|which|your|that|the|two|these|those) numbers?\b/g, "$1"],
   [/\bput (.+) together\b/g, "$1"],

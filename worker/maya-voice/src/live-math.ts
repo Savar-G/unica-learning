@@ -53,12 +53,13 @@ export class SpokenMath {
     const work = (async () => {
       const { other, ...main } = review;
       const ask = (input: LiveCheck) => runMathReview(checker, input, MATH_LIMIT_MS, undefined, MATH_LIMIT_MS, this.stopped.signal);
-      const [first, earlier] = await Promise.all([ask(main), other && ask({ ...main, ...other })]);
+      const twice = async (input: LiveCheck) => { const result = await ask(input); return result.verdict === "unsure" && this.jobs.has(job) ? ask(input) : result; };
+      const [first, earlier] = await Promise.all(other ? [twice(main), twice({ ...main, ...other })] : [ask(main), null]);
       const wrong = first.verdict === "false";
       const second = earlier ?? (wrong && this.jobs.has(job) ? await ask(main) : null);
       if (!this.jobs.delete(job)) return;
-      const split = second !== null && (second.verdict === "false") !== wrong;
-      const result = split ? { verdict: "unsure" as const, reason: `${earlier ? "the child changed their answer as she spoke" : "a second check did not agree"}: ${wrong ? first.reason : second.reason}` } : first;
+      const split = earlier ? !wrong && earlier.verdict !== first.verdict || wrong && earlier.verdict === "true" : second !== null && second.verdict !== "false";
+      const result = split ? { verdict: "unsure" as const, reason: `${earlier ? "the child changed their answer as she spoke" : "a second check did not agree"}: ${wrong ? first.reason : second!.reason}` } : first;
       const fix = live.reviewed(spot, result);
       if (split && earlier && wrong && !live.ended) {
         this.waiting.push({ fix: live.unclear(spot, first.reason), asks: MOST_ASKS - 1, at: this.host.timers.now() });
