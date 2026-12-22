@@ -15151,6 +15151,7 @@ export type Database = {
         Args: { p_error?: string; p_metadata: Json }
         Returns: string
       }
+      reward_starts_to_settle: { Args: { p_card: string }; Returns: Json }
       route_workbook_run: {
         Args: { p_run: string; p_runner: string; p_stale_seconds: number }
         Returns: string

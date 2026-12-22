@@ -1,5 +1,5 @@
 import Stripe from "stripe";
-import { expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 vi.mock("server-only",()=>({}));
 import { startPlan } from "@/lib/stripe";
 import { memoryBilling } from "@/lib/billing-memory";
@@ -18,7 +18,7 @@ function fixture(paid=false,freeMonth=false) {
   throw Error("Unexpected provider path "+u.pathname);
  })});
  const reservation:ReferralReservation={id:"op",key:"durable",parent:"p",child:"c",customer:"cus",invoice:null,subscription:null,coupon:"half",product:"unica_math",cents:7999,state:"reserved",createdAt:0,startKey:"start",allowed:true,policy:"clear"};
- const referrals:StartReferral={async reserve(input){order.push("reserve");return {...reservation,startKey:input.key};}};
+ const referrals:StartReferral={async settle(){},async reserve(input){order.push("reserve");return {...reservation,startKey:input.key};}};
  return{billing,s,referrals,requests,order};
 }
 it("reserves and attaches the referral before an immediate paid Restart can charge",async()=>{
@@ -39,6 +39,32 @@ it("sends no immediate charge when durable referral admission fails",async()=>{
 });
 
 const start={cardSetup:"card",customer:"cus",price:79.99,deliveryConfirmed:true};
+describe("while an earlier start of the family still holds the referral reward",()=>{
+ const waiting=(state:ReferralReservation["state"],open:boolean)=>{
+  const f=fixture(),settled:string[]=[];let undecided=true;
+  const operation:ReferralReservation={id:"earlier",key:"k",parent:"p",child:"d",customer:"cus",invoice:null,subscription:null,coupon:"half",product:"unica_math",cents:5999,state,createdAt:0,startKey:"earlier",allowed:true,policy:"clear"};
+  const store={...f.billing.store,
+   claimPlanStart:async(...args:Parameters<typeof f.billing.store.claimPlanStart>)=>{if(undecided)throw Error("plan start admission: plan_start_reward_undecided");return f.billing.store.claimPlanStart(...args);},
+   cardRow:async(id:string)=>{settled.push(`row ${id}`);return id==="earlier card"?null:f.billing.store.cardRow(id);},
+   rewardStartsToSettle:async()=>[{card:"earlier card",purpose:"initial" as const,open,operation}]};
+  const referrals:StartReferral={...f.referrals,settle:async o=>{settled.push(o.id);undecided=false;}};
+  return{...f,store,referrals,settled,decide:()=>{undecided=false;}};
+ };
+ it("settles that start first, then starts at once",async()=>{
+  const f=waiting("reserved",false);expect(await startPlan(f.s,start,undefined,f.store,f.referrals)).toMatchObject({ok:true});
+  expect(f.settled).toEqual(["row card","earlier","row card"]);expect(f.requests).toHaveLength(1);
+ });
+ it("looks for the plan of a start that is still open, and does not read a payment that is already on record",async()=>{
+  const f=waiting("absent",true);expect(await startPlan(f.s,start,undefined,f.store,f.referrals)).toEqual({ok:false,error:"unavailable"});
+  expect(f.settled).toEqual(["row card","row earlier card"]);expect(f.requests).toHaveLength(0);expect(f.billing.planStarts.get("card")).toBeUndefined();
+ });
+ it("sends and saves nothing while Stripe cannot be read, and the next press can start",async()=>{
+  const f=waiting("applied",false),log=vi.spyOn(console,"error").mockImplementation(()=>{});
+  try{expect(await startPlan(f.s,start,undefined,f.store,{...f.referrals,settle:async()=>{throw Error("Stripe down");}})).toEqual({ok:false,error:"unavailable"});}finally{log.mockRestore();}
+  expect(f.requests).toHaveLength(0);expect(f.billing.planStarts.get("card")).toBeUndefined();
+  f.decide();expect(await startPlan(f.s,start,undefined,f.store,f.referrals)).toMatchObject({ok:true});
+ });
+});
 const withSignup=(f:ReturnType<typeof fixture>,answer:{coupon:string}|"missing"|null)=>({...f.referrals,signupDiscount:async({customer}:{customer:string})=>{expect(customer).toBe("cus");f.order.push("signup");return answer;}});
 it.each(["initial","restart"] as const)("charges nothing on a %s when the family's saved sign-up discount cannot be added",async purpose=>{
  const f=fixture(purpose==="restart");

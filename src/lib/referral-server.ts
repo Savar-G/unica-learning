@@ -4,7 +4,7 @@ import { adminClient } from "@/lib/supabase-auth";
 import { stripe, stripeWithin } from "@/lib/stripe";
 import { referralStore } from "@/lib/referral-store";
 import { stripeReferrals, referralPages } from "@/lib/referral-stripe";
-import { reconcileReferralInvoice, recoverReferrals, referralStarts, type Referrals } from "@/lib/referrals";
+import { reconcileReferralInvoice, recoverReferrals, referralStarts, type ReferralReservation, type Referrals } from "@/lib/referrals";
 import { sendReferralRewards } from "@/lib/referral-email";
 import { familyKeepsFreeMonth } from "@/lib/family-plan-offer-server";
 import { signupDiscount } from "@/lib/signup-discount-server";
@@ -35,6 +35,11 @@ export function liveReferralStarts(client: Stripe) {
       const services = liveReferrals(client);
       if (!services) throw new Error("Referral start unavailable");
       return referralStarts(services).reserve(input);
+    },
+    async settle(reservation: ReferralReservation) {
+      const services = liveReferrals(client);
+      if (!services) throw new Error("Referral start unavailable");
+      return referralStarts(services).settle(reservation);
     },
   };
 }

@@ -8,6 +8,7 @@ export interface ResultState {
   card: CardResult;
   fromReport: boolean;
   delay?: boolean;
+  awaitingWorkbook?: boolean;
   offer?: FamilyPlanOffer | null;
 }
 
@@ -19,7 +20,7 @@ export interface ResultCopy {
   next: { href: string; label: string };
 }
 
-export function resultCopy({ card, fromReport, delay, offer = null }: ResultState): ResultCopy {
+export function resultCopy({ card, fromReport, delay, awaitingWorkbook = false, offer = null }: ResultState): ResultCopy {
   const title = card === "saved" ? "Your card is saved."
     : card === "unconfirmed" ? "We could not check whether your card was added."
     : card === "pending" ? "We are still checking your card."
@@ -38,7 +39,7 @@ export function resultCopy({ card, fromReport, delay, offer = null }: ResultStat
   const next = fromReport ? { href: "/account", label: "Back to your account" }
     : card === "unconfirmed" ? { href: "/", label: "Back to home" }
     : START;
-  const notice = card === "saved" && fromReport ? workbookDelayNotice(delay) : null;
+  const notice = card === "saved" && fromReport && awaitingWorkbook ? workbookDelayNotice(delay) : null;
   return { title, lead, notice, support: card === "unconfirmed" || card === "pending" || card === "refused" || card === "not_added", next };
 }
 

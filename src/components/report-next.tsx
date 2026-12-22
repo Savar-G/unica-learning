@@ -185,12 +185,12 @@ export function ReportNextView({ step, childName, province, asked, start, words,
         <p>{step.familyTerms ?? step.text} To change the plan, email <a href={SUPPORT_HREF}>{SUPPORT_EMAIL}</a>.</p>
       </> : card === "later" ? <>
         <h3>We received your plan choice.</h3>
-        <p>We will email you a link to add your card. You have not been charged.</p>
+        <p>We will email you a link to add your card.</p>
       </> : <>
         <h3>{words?.title ?? step.title}</h3>
         <p>{step.text}</p>
         {go(<>
-        {start.cancelled && card === "choose" && <p className="rpt-next-note">{words?.notSaved ?? "Your card is not saved yet, and nothing was charged. Choose a plan when you are ready."}</p>}
+        {start.cancelled && card === "choose" && <p className="rpt-next-note">{words?.notSaved ?? "Your card is not saved yet. Choose a plan when you are ready."}</p>}
         {card === "checking" && <p className="rpt-next-note" role="status">Checking your card…</p>}
         {card === "unknown" && <div className="rpt-next-note" role="alert">
           <p>We could not check your card. Try again in a moment. {help}</p>

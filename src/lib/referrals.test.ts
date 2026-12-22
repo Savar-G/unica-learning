@@ -316,3 +316,15 @@ describe("a slow free-month read", () => {
     } finally { vi.useRealTimers(); }
   });
 });
+
+it.each([["a zero-dollar invoice", 0, "absent"], ["a discounted payment", 4000, "used"]] as const)("settles an earlier start from Stripe's answer: %s", async (_name, paidCents, state) => {
+  for (const known of [false, true]) {
+    const f = fixture(); await f.redeem();
+    const starts = referralStarts(f.services), held = await starts.reserve({ card: "card", customer: "cus-c", key: "first", cents: 7999 });
+    await starts.settle(held!);
+    expect(f.memory.snapshot().operations[0].state, "Stripe has no plan yet").toBe("reserved");
+    f.invoice("in-first", "c", { startKey: "first", renewal: false, paidCents, actualPayment: paidCents > 0, couponIds: ["half"] });
+    await starts.settle({ ...held!, invoice: known ? "in-first" : null });
+    expect(f.memory.snapshot().operations.map((o) => o.state)).toEqual([state]);
+  }
+});

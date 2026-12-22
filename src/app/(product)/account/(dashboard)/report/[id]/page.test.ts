@@ -428,7 +428,7 @@ describe("a family the switch opens to", () => {
       const side = rail(out);
       expect(side).toContain("Start Leah&#x27;s plan");
       expect(side).toContain("CAD 79.99 a month");
-      expect(side).toContain("Nothing is charged today.");
+      expect(side).toContain("Nothing is charged when you add your card.");
       expect(side).toContain("What happens next");
       expect(side).toContain("Tell us how Leah learns");
       expect(side).toContain("Your first payment is at most CAD 79.99, charged when we confirm your child&#x27;s first workbook has arrived.");

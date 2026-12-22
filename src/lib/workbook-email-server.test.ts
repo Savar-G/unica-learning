@@ -198,14 +198,23 @@ describe("the plan start email, one per generation (review round 5 of PR #593)",
   const key = (generation: number) => ({ cardId: "card-1", generation, price: 79.99, firstChargeAt: "2026-12-05T18:00:00.000Z", origin: "https://unica.test" });
 
   it.each([true, false])("reads the admitted sibling amount and first charge from its durable record (free=%s)", async free => {
-    const f = planFixture();
+    const f = planFixture(), clock = vi.spyOn(Date, "now").mockReturnValue(Date.parse(free ? "2026-12-01T18:00:00Z" : "2026-12-10T18:00:01Z"));
     Object.assign(f.records.get(1)!, { family_terms: true, monthly_cents: 5999, first_charge_at: "2026-12-10T18:00:00Z", trial_end: free ? "2026-12-10T18:00:00Z" : null });
-    expect((await sendPlanStartEmail(f.db, key(1), f.transport)).status).toBe("sent");
+    try { expect((await sendPlanStartEmail(f.db, key(1), f.transport)).status).toBe("sent"); } finally { clock.mockRestore(); }
     const text = f.messages[0].text;
     expect(text).toContain("CAD 59.99"); expect(text).toContain("December 10, 2026"); expect(text).not.toContain("79.99");
-    expect(text.includes("Nothing has been charged.")).toBe(free);
+    expect(text).not.toMatch(/nothing has been charged|we charged/i);
     expect(text.includes("you pay nothing")).toBe(free);
     if (!free) expect(text).not.toContain("reminder 7 days");
+  });
+
+  it.each([true, false])("promises no free cancellation and no later charge when the email of a free month goes out after its end (family terms=%s)", async (terms) => {
+    const f = planFixture(), clock = vi.spyOn(Date, "now").mockReturnValue(Date.parse("2026-12-11T18:00:00Z")), end = "2026-12-10T18:00:00Z";
+    Object.assign(f.records.get(1)!, terms ? { family_terms: true, monthly_cents: 5999, first_charge_at: end, trial_end: end } : { first_charge_at: end });
+    try { expect((await sendPlanStartEmail(f.db, key(1), f.transport)).status).toBe("sent"); } finally { clock.mockRestore(); }
+    const { text, html } = f.messages[0];
+    expect(text).toContain("was due on December 10, 2026.");
+    expect(text + html).not.toMatch(/nothing has been charged|you pay nothing|we charge up to|reminder 7 days/i);
   });
 
   it.each([[7 * 86400000 - 1, false], [7 * 86400000, true]])("includes the reminder promise at a remaining time of %i ms: %s", async (remaining, expected) => {

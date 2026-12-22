@@ -151,6 +151,16 @@ export async function recordReferralInvoice(invoice: ReferralInvoice, { store }:
 
 
 
+async function settleReferralStart(reservation: ReferralReservation, services: Referrals): Promise<void> {
+  let invoice: ReferralInvoice | null;
+  if (reservation.invoice) invoice = await services.provider.invoice(reservation.invoice);
+  else {
+    invoice = (await services.provider.startResult(reservation)).invoice;
+    if (invoice) accepted(await services.store.command({ action: "start_result", operation: reservation.id, invoice: invoice.id, subscription: invoice.subscription ?? "", result: "applied" }));
+  }
+  if (invoice) await recordReferralInvoice(invoice, services);
+}
+
 async function currentReservation(reservation: ReferralReservation, services: Referrals): Promise<ReferralReservation> {
   if (reservation.qualification) {
     const readOrder = await services.store.readOrder();
@@ -206,10 +216,12 @@ export async function reconcileReferralInvoice(id: string, services: Referrals):
 
 export interface StartReferral {
   reserve(input: { card: string; customer: string; key: string; cents: number }): Promise<ReferralReservation | null>;
+  settle(reservation: ReferralReservation): Promise<void>;
   signupDiscount?(input: { customer: string; purpose: "initial" | "restart" }): Promise<{ coupon: string } | "missing" | null>;
 }
 export function referralStarts(services: Referrals): StartReferral {
   return {
+    settle: (reservation) => settleReferralStart(reservation, services),
     async reserve(input) {
       const owner = await services.store.owner(input.customer);
       if (!owner?.child) throw new Error("Referral start owner missing");
@@ -254,13 +266,7 @@ export async function recoverReferrals(services: Referrals, inTime: () => boolea
     if (!inTime()) break;
     try {
       if (reservation.invoice) await reconcileReferralInvoice(reservation.invoice, services);
-      else {
-        const result = await services.provider.startResult(reservation);
-        if (result.invoice) {
-          accepted(await services.store.command({ action: "start_result", operation: reservation.id, invoice: result.invoice.id, subscription: result.invoice.subscription ?? "", result: "applied" }));
-          await recordReferralInvoice(result.invoice, services);
-        }
-      }
+      else await settleReferralStart(reservation, services);
       checked++;
     } catch (e) { failed++; notChecked("reservation", e); }
   }

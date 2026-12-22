@@ -512,8 +512,44 @@ begin
 end $$;
 revoke all on function public.use_closed_referral(uuid) from public, anon, authenticated, service_role;
 
+-- The earlier starts whose answer decides whether this child's payment gets the family's reward. While there is one, no start
+-- of this child may fix its price. A reward is used when a payment above zero carries its discount. A free month uses nothing:
+-- its zero-dollar invoice has no discount, and only a start that charges at once can hold a reward. A start holds one while it
+-- is open or while its first invoice is not known. A discount on a later month belongs to that month's invoice, so it does not
+-- hold up a sibling. A reward that this child can take at once does not wait for another one.
+create function public.undecided_reward_starts(p_parent uuid, p_child uuid) returns setof public.referral_operations
+language sql stable security definer set search_path = '' as $$
+  with rewards as (
+    select r.id, r.started_at is null or exists (select 1 from public.referral_entitlements e where e.reward_id = r.id
+        and e.child_id = p_child and e.used_at is null and not exists (select 1 from public.referral_operations o
+          where o.entitlement_id = e.id and o.state <> 'absent')) free,
+      exists (select 1 from public.referral_entitlements e where e.reward_id = r.id and e.used_at is not null) used
+    from public.referral_rewards r join public.referral_accounts a on a.id = r.account_id
+    where a.parent_id = p_parent and r.risk = 'clear'
+  )
+  select o.* from rewards r join public.referral_entitlements e on e.reward_id = r.id
+    join public.referral_operations o on o.entitlement_id = e.id
+    left join public.plan_starts s on s.start_key = o.start_key
+  where not r.used and o.start_key is not null and (o.state in ('reserved', 'applied') or s.state = 'open')
+    and not exists (select 1 from rewards where free)
+  order by o.created_at, o.id;
+$$;
+revoke all on function public.undecided_reward_starts(uuid, uuid) from public, anon, authenticated, service_role;
+
+create function public.reward_starts_to_settle(p_card uuid) returns jsonb
+language sql stable security definer set search_path = '' as $$
+  select coalesce(jsonb_agg(jsonb_build_object('card', s.card_setup_id, 'purpose', s.purpose, 'open', coalesce(s.state = 'open', false),
+    'operation', public.referral_operation_json(o))), '[]')
+  from public.card_setups c cross join lateral public.undecided_reward_starts(c.parent_id, c.child_id) o
+  left join public.plan_starts s on s.start_key = o.start_key
+  where c.id = p_card;
+$$;
+revoke all on function public.reward_starts_to_settle(uuid) from public, anon, authenticated, service_role;
+grant execute on function public.reward_starts_to_settle(uuid) to service_role;
+
 -- compat: the signature, permissions, locks and answers stay the same. A returned reward keeps its children until the next
--- payment takes it, and a closed operation still learns its invoice and a payment that succeeded.
+-- payment takes it, and a closed operation still learns its invoice and a payment that succeeded. A start of the current site
+-- never fixes a full price while the reward is undecided. A correction no longer counts the children of a returned reward.
 do $migration$
 declare
   definition text := pg_get_functiondef('public.referral_command(jsonb)'::regprocedure);
@@ -527,7 +563,11 @@ begin
       update public.referral_operations set invoice=coalesce(invoice,i) where id=o.id;
       if p_command->>'result'='used' then perform public.use_closed_referral(o.id); end if;
     end if;
-    if o.state in ('used','absent') then return jsonb_build_object('ok',true); end if;$sql$]
+    if o.state in ('used','absent') then return jsonb_build_object('ok',true); end if;$sql$],
+    [$sql$if cmd='start' then insert into public.referral_start_choices(start_key,parent_id,cents,customer) values$sql$, $sql$if cmd='start' and exists(select 1 from public.plan_starts where start_key=p_command->>'key' and claim is not null)
+        and exists(select 1 from public.undecided_reward_starts(p,child)) then return jsonb_build_object('ok',false,'error','unavailable'); end if;
+      if cmd='start' then insert into public.referral_start_choices(start_key,parent_id,cents,customer) values$sql$],
+    [$sql$where rr.source_id=a.id and re.used_at is null));$sql$, $sql$where rr.source_id=a.id and rr.started_at is not null and re.child_id is not null and re.used_at is null));$sql$]
   ] loop
     if (length(definition) - length(replace(definition, change[1], ''))) <> length(change[1]) then raise exception 'Expected one "%"', change[1]; end if;
     definition := replace(definition, change[1], change[2]);
@@ -619,7 +659,7 @@ grant execute on function public.send_plan_start(uuid, integer, uuid, boolean) t
 -- Every start of the current site. The step locks the parent, so one family's claims run one at a time. claim in the
 -- answer: 'held' (this request may send), 'busy' (another request holds it or it is settled) or 'withdrawn' (the last
 -- holder never sent it, so it is closed and the next generation is free). A price above p_max_cents, a free month that is
--- gone, or one that p_paid does not allow rolls the whole start back.
+-- gone, one that p_paid does not allow, or a charge while the family's reward is undecided rolls the whole start back.
 create function public.claim_plan_start(p_card uuid, p_generation integer, p_key text, p_payment_method text, p_purpose text, p_monthly_cents integer,
   p_revision text, p_claim uuid, p_max_cents integer default null, p_free boolean default false, p_paid boolean default false)
 returns jsonb language plpgsql security definer set search_path = '' as $$
@@ -634,6 +674,10 @@ begin
       raise exception 'plan_start_offer_changed' using errcode = '55000';
     end if;
     if p_paid and answer ->> 'trial_end' is not null then raise exception 'plan_start_free_month' using errcode = '55000'; end if;
+    if not p_paid and answer ->> 'trial_end' is null and exists (select 1 from public.card_setups c
+        cross join lateral public.undecided_reward_starts(c.parent_id, c.child_id) where c.id = p_card) then
+      raise exception 'plan_start_reward_undecided' using errcode = '55000';
+    end if;
     update public.plan_starts set claim = p_claim, claimed_at = clock_timestamp()
       where card_setup_id = p_card and generation = p_generation;
     return answer || jsonb_build_object('claim', 'held');
