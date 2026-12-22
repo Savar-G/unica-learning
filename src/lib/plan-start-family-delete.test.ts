@@ -64,9 +64,9 @@ function world({ noCreate = false, refused = false, permissionRefused = false } 
   const stripe = stripeFake(family, { noCreate, refused, permissionRefused });
   h.rows = {
     ...billing.store,
-    async admitPlanStart(...args: Parameters<typeof billing.store.admitPlanStart>) {
+    async claimPlanStart(...args: Parameters<typeof billing.store.claimPlanStart>) {
       if (family.fenced || family.deleteHold) throw new Error("family_unavailable");
-      return billing.store.admitPlanStart(...args);
+      return billing.store.claimPlanStart(...args);
     },
   };
   h.client = stripe.client;
@@ -227,7 +227,7 @@ it("a refused initial start closes its record and releases the route hold, so de
 
 it("keeps an open start when saving the refusal fails, but releases the route hold", async () => {
   const w = world({ refused: true });
-  h.rows = { ...w.billing.store, finishPlanStart: async () => { throw new Error("Synthetic save failure"); } };
+  h.rows = { ...w.billing.store, refusePlanStart: async () => { throw new Error("Synthetic save failure"); } };
   const response = await w.press();
   expect(w.billing.planStarts.get(CARD)?.at(-1)?.state).toBe("open");
   expect(w.family.holds).toBe(0);

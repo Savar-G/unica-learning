@@ -25,14 +25,14 @@ export const familyPlanWords = {
   emailPreview: "Your plan has started.",
 } as const;
 
-export const PLAN_WINDOWS = ["new", "none", "open", "ended"] as const;
+export const PLAN_WINDOWS = ["new", "own", "none", "open", "ended"] as const;
 export const FREE_MONTH_SOURCES = ["founder", "earlier_offer", "checkout"] as const;
 
 export type FamilyPlanOffer =
-  | { monthly: number; window: "new" | "none" | "ended" }
+  | { monthly: number; window: "new" | "own" | "none" | "ended" }
   | { monthly: number; window: "open"; endsAt: string; endsOn: string };
 
-export const hasFreeMonth = (offer: FamilyPlanOffer | null) => offer?.window === "new" || offer?.window === "open";
+export const hasFreeMonth = (offer: FamilyPlanOffer | null) => offer?.window === "new" || offer?.window === "own" || offer?.window === "open";
 
 export const offerTerms = (offer: FamilyPlanOffer) => ({ monthlyCents: Math.round(offer.monthly * 100), free: hasFreeMonth(offer) });
 
@@ -47,6 +47,7 @@ export function firstPaymentWords(offer: FamilyPlanOffer | null): string {
   const most = `at most CAD ${cad(offer.monthly)}`;
   switch (offer.window) {
     case "new": return `Your family has one free month. It starts when we confirm your family's first workbook has arrived. Your first payment is ${TRIAL_DAYS} days later and is ${most}.`;
+    case "own": return `Your child's first ${TRIAL_DAYS} days are free. They start when we confirm your child's first workbook has arrived. Your first payment is ${TRIAL_DAYS} days later and is ${most}.`;
     case "open": return `Your family's free month ends on ${offer.endsOn}. If we confirm before then that your child's first workbook has arrived, your first payment is on that date. If it arrives later, your first payment is when we confirm it. Either way, it is ${most}.`;
     case "none":
     case "ended": return `Your first payment is ${most}, charged when we confirm your child's first workbook has arrived.`;
@@ -69,6 +70,7 @@ export const cardTerms = (offer: FamilyPlanOffer) =>
 export function adminStartCharge(offer: FamilyPlanOffer | null): string {
   switch (offer?.window) {
     case "new": return `This starts the family's free month. Stripe charges up to CAD ${cad(offer.monthly)} in ${TRIAL_DAYS} days.`;
+    case "own": return `This child was promised ${TRIAL_DAYS} free days. This starts them. Stripe charges up to CAD ${cad(offer.monthly)} in ${TRIAL_DAYS} days.`;
     case "open": return `The family's free month is running. If it still is, Stripe charges up to CAD ${cad(offer.monthly)} on ${offer.endsOn}. If it has ended, Stripe charges it now.`;
     case "none":
     case "ended": return `This family has no free month to use. Stripe charges up to CAD ${cad(offer.monthly)} to the saved card now.`;

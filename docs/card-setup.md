@@ -54,3 +54,22 @@ Recovery (the report's check, the plan click, the sweep) tries every card Stripe
 ## What the team sees
 
 A refused card writes one alert per Checkout Session in `card_setup_alerts` (service-only). `/admin/health` counts open alerts as "Cards added after the report stopped offering a plan" (`card_refused` in `admin_health_v2`) and links to `/admin/card-alerts`, where an admin marks an alert resolved after contacting the family. That page shows every open alert, then up to 200 resolved in the last 30 days. Test families follow the "Show test families" switch. The pages do not poll.
+
+## Who may settle a plan start
+
+A plan start is one numbered generation in `plan_starts` with one Stripe idempotency key. These rules hold for a first plan, a sibling's plan and a restart, whoever pressed the button.
+
+1. `claim_plan_start` creates the generation and gives it to one request in one transaction, under the family's lock. The price and the free days are checked in the same transaction, so a start whose terms changed leaves nothing behind.
+2. Right before the only request that creates the subscription, `send_plan_start` marks the generation as sent. It answers no when another request holds the generation, when it is closed or when it is 23 hours old. On a no, nothing is sent.
+3. A generation that nobody sent is closed by its own request, or by the next claim after 60 seconds. The first request can then never send it.
+4. A generation that was sent becomes `started` only when Stripe holds a subscription with its exact key. Only the request that sent it, while it still holds it, may close it as `refused` on Stripe's answer. Another request may take it over after 60 seconds, but only to send the same key again.
+5. While a generation is open, there is no next one. When no answer ever comes, an admin ends it after 24 hours, after a look in Stripe. The family can then start again.
+
+| Path | What it may do |
+|---|---|
+| Admin start, first child or sibling; restart; "Check restart" | claim, send, refuse its own, take over after 60 seconds |
+| Webhook and daily check (`checkOpenStart`) | settle as `started` by the exact key, or alert the team after 24 hours |
+| Admin's "end this start" (`team_end_plan_start`) | end it after 24 hours |
+| The site before migration 20261222190000 | settle its own starts; it cannot refuse one that a newer request holds |
+
+`supabase/tests/family_free_month.mjs` tests the database side with two connections, and `src/lib/card-reconcile.test.ts` tests overlapping requests.

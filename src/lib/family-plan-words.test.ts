@@ -31,18 +31,20 @@ it("pins every text character for character", () => {
 
 const none: FamilyPlanOffer = { monthly: 79.99, window: "none" };
 const fresh: FamilyPlanOffer = { monthly: 79.99, window: "new" };
+const own: FamilyPlanOffer = { monthly: 59.99, window: "own" };
 const open: FamilyPlanOffer = { monthly: 59.99, window: "open", endsAt: "2026-12-10T18:00:00Z", endsOn: "December 10, 2026" };
 
 it.each([
   [none, "Nothing is charged today. Your first payment is at most CAD 79.99, charged when we confirm your child's first workbook has arrived. After that, it's at most CAD 79.99 a month until you cancel. It can be less: each child after the first is CAD 59.99 a month, and an eligible referral benefit gives 50% off one paid month. To stop before the plan starts, email contact@unicalearning.com and you pay nothing. After it starts, you can cancel in your account at any time."],
   [fresh, "Nothing is charged today. Your family has one free month. It starts when we confirm your family's first workbook has arrived. Your first payment is 30 days later and is at most CAD 79.99. After that, it's at most CAD 79.99 a month until you cancel. It can be less: each child after the first is CAD 59.99 a month, and an eligible referral benefit gives 50% off one paid month. To stop before the plan starts, email contact@unicalearning.com. After it starts, cancel in your account before your first payment and you pay nothing."],
+  [own, "Nothing is charged today. Your child's first 30 days are free. They start when we confirm your child's first workbook has arrived. Your first payment is 30 days later and is at most CAD 59.99. After that, it's at most CAD 59.99 a month until you cancel. It can be less: an eligible referral benefit gives 50% off one paid month. To stop before the plan starts, email contact@unicalearning.com. After it starts, cancel in your account before your first payment and you pay nothing."],
   [open, "Nothing is charged today. Your family's free month ends on December 10, 2026. If we confirm before then that your child's first workbook has arrived, your first payment is on that date. If it arrives later, your first payment is when we confirm it. Either way, it is at most CAD 59.99. After that, it's at most CAD 59.99 a month until you cancel. It can be less: an eligible referral benefit gives 50% off one paid month. To stop before the plan starts, email contact@unicalearning.com. After it starts, cancel in your account before your first payment and you pay nothing."],
 ])("pins what a parent reads before saving a card: %j", (offer, text) => {
   expect(cardTerms(offer)).toBe(text);
   expect(text.length).toBeLessThanOrEqual(1200);
 });
 
-it.each([none, fresh, open])("names the family's price only as the most it can pay, and says when it is less: %j", (offer) => {
+it.each([none, fresh, own, open])("names the family's price only as the most it can pay, and says when it is less: %j", (offer) => {
   const price = `CAD ${offer.monthly}`;
   for (const text of [cardTerms(offer), paymentWords(offer)]) {
     expect(text.replaceAll(`at most ${price}`, "")).not.toContain(price);
@@ -55,6 +57,8 @@ it.each([none, fresh, open])("names the family's price only as the most it can p
 it("says free month only to a family that has one", () => {
   for (const offer of [none, { ...none, window: "ended" } as const, null]) expect(`${paymentWords(offer)} ${cancelWords(offer)}`).not.toMatch(/free/i);
   for (const offer of [fresh, open]) expect(paymentWords(offer)).toContain("free month");
+  expect(paymentWords(own)).toContain("30 days are free");
+  expect(paymentWords(own)).not.toMatch(/family/);
 });
 
 it("builds the approved sibling sentence from ADDITIONAL_CHILD_PRICE", async () => {
