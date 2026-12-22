@@ -82,7 +82,7 @@ async function refer(db, f) {
   await command(db, { action: "apply", parent: f.parent, code: overview.code });
 }
 const NOTICE = "2026-12-20";
-const agree = (db, f, version = NOTICE) => db.query("select public.accept_maya_notice($1, $2, $1)", [f.parent, version]);
+const agree = (db, f, version = NOTICE) => db.query("select public.accept_maya_notice($1, $2, $1, 'agreed', clock_timestamp())", [f.parent, version]);
 const claimStart = (db, card, key, claim) => db.query("select public.claim_agreed_plan_start($1, 1, $2, 'pm', 'initial', 7999, '', $3, $4)", [card, key, claim, NOTICE]);
 const deletable = async (db, f) => (await db.query("select public.check_parent_family_deletion($1) answer", [f.parent])).rows[0].answer;
 
@@ -382,10 +382,11 @@ async function closeTogether(db, peer) {
   };
   for (const together of [false, true]) for (const first of Object.keys(CLOSE)) for (const second of Object.keys(CLOSE)) {
     const f = await newFamily(db, 3), [eldest, ...cards] = f.cards, children = f.children.slice(1), claims = cards.map(() => randomUUID()), keys = cards.map(() => randomUUID());
-    await db.query("select public.claim_plan_start($1, 1, $2, 'pm', 'initial', 7999, '', $3)", [eldest, randomUUID(), randomUUID()]);
+    await agree(db, f);
+    await claimStart(db, eldest, randomUUID(), randomUUID());
     await db.query("select public.finish_plan_start($1, 1, 'started', $2, now(), false)", [eldest, "sub_" + eldest]);
     await refer(db, f);
-    for (const [n, card] of cards.entries()) await db.query("select public.claim_plan_start($1, 1, $2, 'pm', 'initial', 7999, '', $3)", [card, keys[n], claims[n]]);
+    for (const [n, card] of cards.entries()) await claimStart(db, card, keys[n], claims[n]);
     for (const [n, card] of cards.entries()) {
       const { reservation } = await command(db, { action: "start", parent: f.parent, child: children[n], children, customer: "cus_" + card, key: keys[n], cents: 5999, coupon: "half", product: "unica_math" });
       assert.ok(reservation, "each start holds its part of the same reward");
