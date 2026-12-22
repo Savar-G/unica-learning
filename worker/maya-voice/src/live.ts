@@ -13,34 +13,17 @@ import { CONNECTION_RENEW_MS, RECONNECT_GRACE_MS, REJOIN_AFTER_LEAVE_MS } from "
 import { monitorProduct } from "@/lib/product-monitoring";
 import { realTimers, type CallUpdate, type Timers } from "./agent";
 import { Clocks } from "./clocks";
-import { ChildWords, type ChildLine } from "./child-words";
+import { ChildWords, saidBy, type ChildLine } from "./child-words";
 import { LEAST_LAG_MS, MOST_LAG_MS } from "./live-hearing";
 import { GOODBYE, stalls } from "./live-listen";
 import { CHECK_WAIT_MS, SpokenMath } from "./live-math";
 import type { LiveMouth } from "./live-mouth";
 import { HeldMoney, within } from "./live-pay";
+import { AFTER_BYE_MS, AFTER_WORDS_MS, ANSWER_MS, CHECK_IN_MS, CLOSE_LIMIT_MS, CLOSING_LINE_MS, FINISH_LIMIT_MS, GOODBYE_LIMIT_MS, GOODBYE_QUIET_MS, GUIDANCE_MS, HOLD_MS, LAST_WORDS_MS, LATE_WORDS_MS, MATH_SETTLE_MS, METER_LIMIT_MS, NO_RESPONSE_MS, REPLIES_KEPT, SPOKEN_LIMIT_MS, TICK_MS } from "./live-times";
 import { LiveTurns, UNHEARD_MS } from "./live-turns";
 
-export const CHECK_IN_MS = 30_000;
-export const NO_RESPONSE_MS = 60_000;
-export const GOODBYE_LIMIT_MS = 7_000;
-export const GOODBYE_QUIET_MS = 1_000;
-export const AFTER_BYE_MS = 3_500;
-export const MATH_SETTLE_MS = 15_000;
-export const LAST_WORDS_MS = 3_000;
-export const AFTER_WORDS_MS = 1_000;
-export const METER_LIMIT_MS = 8_000;
-const FINISH_LIMIT_MS = 25_000;
-export const LATE_WORDS_MS = 20_000;
-const REPLIES_KEPT = 12;
+export { CHECK_IN_MS, METER_LIMIT_MS, NO_RESPONSE_MS } from "./live-times";
 const PAUSED = { say: [SPEND_CLOSE.paused.line], detail: SPEND_CLOSE.paused.detail };
-export const HOLD_MS = 2_500;
-const TICK_MS = 100;
-const GUIDANCE_MS = 20_000;
-const CLOSING_LINE_MS = 10_000;
-const SPOKEN_LIMIT_MS = 1_000;
-const CLOSE_LIMIT_MS = 3_000;
-const ANSWER_MS = 400;
 
 export interface LiveCallOptions {
   mouth: LiveMouth;
@@ -87,6 +70,7 @@ export class LiveCallRun {
   private guarded: Promise<void> | null = null;
   private sealed = false;
   private gone = false;
+  private leaving = false;
   private readonly worries: ChildLine[] = [];
   private readonly starts: number[] = [];
   private recent: { spot: Spot; from: number }[] = [];
@@ -138,7 +122,7 @@ export class LiveCallRun {
   private get timers() { return this.options.timers ?? realTimers; }
   private get talking() { return this.childHere && this.opened && !this.finishing && !this.guarding; }
   private get unheard() { return this.turns.lastSpeech > this.words.heardTo + MOST_LAG_MS - LEAST_LAG_MS; }
-  private get over() { return this.finishing !== null || this.live.ended; }
+  private get over() { return this.finishing !== null || this.leaving || this.live.ended; }
 
   private spokeBetween(after: number, before: number) { return this.starts.some((at) => at > after && at + ANSWER_MS <= before); }
 
@@ -149,7 +133,8 @@ export class LiveCallRun {
 
   private save() {
     const { openTo } = this.words;
-    this.live.owes(this.words.unchecked, this.held.map((x) => ({ text: x.text, late: x.from >= openTo })));
+    const cut = this.recent.flatMap(({ spot, from }) => { const heard = this.words.before(from); return heard ? [{ spot, heard }] : []; });
+    this.live.owes(this.words.unchecked, this.held.map((x) => ({ text: x.text, late: x.from >= openTo, heard: this.words.before(x.from) })), cut);
     void this.call.save?.().then(() => {
       if (this.call.lost && !this.finishing) return void this.finish({ detail: "the call could not be saved" });
       if (!this.finishing) this.options.notify({ revision: this.call.revision, segment: this.segment, ended: false });
@@ -246,7 +231,7 @@ export class LiveCallRun {
   }
 
   async childJoined() {
-    if (this.finishing || this.childHere) return;
+    if (this.finishing || this.leaving || this.childHere) return;
     const generation = ++this.generation;
     this.childHere = true;
     this.clocks.stop("grace");
@@ -318,10 +303,10 @@ export class LiveCallRun {
     this.letOut(Infinity);
   }
 
-  private letOut(before: number) {
+  private letOut(before: number, heard = (at: number) => this.words.before(at)) {
     const held = this.held.filter((x) => x.from < before);
     this.held = this.held.filter((x) => x.from >= before);
-    for (const { text, from } of held) this.said(text, from);
+    for (const { text, from } of held) this.said(text, from, heard(from));
     if (held.length && !this.turns.replying) this.live.replied();
   }
 
@@ -342,11 +327,11 @@ export class LiveCallRun {
     this.words.heard(text, id, from, to);
   }
 
-  private line({ text, from, to }: ChildLine) {
+  private line({ text, from, to, steps }: ChildLine) {
     const here = this.talking;
     this.turns.transcript();
     if (!this.childOpen || (this.turns.pending?.from ?? from) < from) this.turns.finish();
-    this.letOut(to);
+    this.letOut(to, (at) => saidBy(steps, at));
     const apart = this.lineFrom === null || this.spokeBetween(this.lineFrom, from);
     this.lineFrom = from;
     this.heardAt = this.timers.now();
@@ -356,7 +341,8 @@ export class LiveCallRun {
     this.byeAt = null;
     if (this.going && this.going.cause !== "child_stopped") this.going = null;
     const heard = this.live.hear(text, apart);
-    this.math.again(this.live.recheck(this.recent.filter((x) => x.from >= to).map((x) => x.spot)));
+    const cut = this.recent.filter((x) => x.from > from && x.from < to).map((x) => ({ spot: x.spot, heard: saidBy(steps, x.from) }));
+    this.math.again(this.live.recheck(this.recent.filter((x) => x.from >= to).map((x) => x.spot), cut));
     if (here) {
       this.show(heard.board);
       if (heard.notes.length) this.options.mouth.think(heard.notes.join("\n").slice(0, 1400));
@@ -427,9 +413,9 @@ export class LiveCallRun {
     this.options.mouth.hush(on);
   }
 
-  private said(text: string, from: number) {
+  private said(text: string, from: number, heard = this.words.before(from)) {
     this.lastSaid = text;
-    const { board, review, spot } = this.live.say(text);
+    const { board, review, spot } = this.live.say(text, heard);
     if (this.live.ended) return;
     this.recent = [...this.recent, { spot, from }].slice(-REPLIES_KEPT);
     this.show(board);
@@ -585,15 +571,20 @@ export class LiveCallRun {
   async standDown() {
     if (this.finishing || this.childHere) return;
     await this.payOwed();
-    if (this.words.unjudged) await this.words.drain(() => this.lateWords());
+    const drain = async () => { if (this.words.unjudged || this.words.open || this.unheard) await this.words.drain(() => this.lateWords()); };
+    await drain();
+    if (this.childHere) return;
+    this.leaving = true;
+    const closing = this.options.mouth.close().catch(() => {});
+    await within(this.timers, CLOSE_LIMIT_MS, closing, undefined);
+    await drain();
     if (this.guarded) await this.guarded;
     if (this.finishing) return this.finishing;
-    if (this.childHere) return;
     this.clocks.stopAll();
     this.finishing = Promise.resolve();
     this.letGo();
     this.money.stop();
-    await this.options.mouth.close().catch(() => {});
+    await closing;
     await this.call.release?.();
   }
 }

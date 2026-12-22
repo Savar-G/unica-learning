@@ -1,0 +1,35 @@
+import { describe, expect, it } from "vitest";
+import { asksSum, neutralTalk } from "./neutral-talk";
+
+const Q = "27 + 39 = ?";
+describe("Maya's neutral words", () => {
+  it.each([
+    "We've got 27 plus 39.", "We've got twenty seven plus thirty nine.", "What do 27 and 39 make?", "What's your first idea for 27 plus 39?", "For 27 plus 39, what's your first idea?",
+    "Add 27 and 39.", "What is the sum of 27 and 39?", "Look at 27 plus 39.", "Wanna try 27 + 39?", "What do you get when you put 27 and 39 together?",
+  ])("asks the sum itself: %s", (line) => {
+    expect(asksSum(Q, line)).toBe(true);
+    expect(neutralTalk(Q, line)).toBe(true);
+  });
+  it.each([
+    "What do 27 and 39 make if we add on one more?", "What do you get if you multiply 27 and 39?", "What is 27 plus 39 minus 2?", "What is 27 plus 39 plus 1?", "What's the difference between 27 and 39?",
+    "What's half of 27 plus 39?", "What's 2 times 27 plus 39?", "What's 27 plus 39 take away 3?", "How much more is 39 than 27?", "What's 7 plus 39?", "What's 39 minus 27?",
+  ])("asks something else: %s", (line) => {
+    expect(asksSum(Q, line)).toBe(false);
+    expect(neutralTalk(Q, line)).toBe(false);
+  });
+  it.each([
+    "Let's add on one at a time.", "Try adding on one.", "Add on one more.", "Start with 27 and 39 and add on one at a time.", "Try adding from the right.", "Seven and nine is sixteen.", "Go up one at a time.", "Add them.",
+  ])("counts as a hint: %s", (line) => { expect(neutralTalk(Q, line)).toBe(false); });
+  it.each(["Hi there, I'm Maya, your AI tutor.", "What's your first idea?", "Want one quick try on your own?", "Here's another one.", "Do you want to try one more?", "Take your time.", "How did you get that?", "Tell me more.", "Let's do this one together."])("is not a hint: %s", (line) => {
+    expect(neutralTalk(Q, line)).toBe(true);
+  });
+  it("knows each kind of sum by its own words", () => {
+    expect(asksSum("52 - 28 = ?", "What would you try first for 52 minus 28?")).toBe(true);
+    expect(asksSum("52 - 28 = ?", "What's 52 plus 28?")).toBe(false);
+    expect(asksSum("52 - 28 = ?", "Take away 28 from 52.")).toBe(true);
+    expect(asksSum("6 × 7 = ?", "What's six times seven?")).toBe(true);
+    expect(asksSum("6 × 7 = ?", "What's six plus seven?")).toBe(false);
+    expect(asksSum("42 ÷ 7 = ?", "What's 42 divided by 7?")).toBe(true);
+    expect(asksSum("42 ÷ 7 = ?", "What's 42 minus 7?")).toBe(false);
+  });
+});

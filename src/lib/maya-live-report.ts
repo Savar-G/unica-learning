@@ -24,7 +24,8 @@ export interface LiveReport {
   sentences?: number;
   unchecked?: string[];
   uncheckedAt?: number[];
-  held?: { text: string; late: boolean }[];
+  held?: { text: string; late: boolean; heard?: string }[];
+  halves?: { spot: Spot; heard: string }[];
   checking?: { spot: Spot; review: LiveCheck }[];
   fresh?: { helped: boolean; tried: boolean; right: boolean };
 }
@@ -67,10 +68,12 @@ export function readLiveReport(raw: unknown): LiveReport | null {
   const events = r.events.filter((e): e is LiveEvent => typeof e === "object" && e !== null && Number.isFinite(e.at) && LIVE_EVENTS.includes(e.kind) &&
     (e.ms === undefined || Number.isFinite(e.ms)) && (e.text === undefined || typeof e.text === "string"));
   const owed = Array.isArray(r.unchecked) ? r.unchecked.filter((x): x is string => typeof x === "string" && x.trim() !== "") : [];
-  const checking = Array.isArray(r.checking) ? r.checking.filter((x) => typeof x?.review?.sentence === "string" && Number.isSafeInteger(x.spot?.turn) && Number.isSafeInteger(x.spot?.line)) : [];
-  const held = Array.isArray(r.held) ? r.held.filter((x) => typeof x?.text === "string") : [];
+  const placed = (x: { spot?: Partial<Spot> } | null) => Number.isSafeInteger(x?.spot?.turn) && Number.isSafeInteger(x?.spot?.line);
+  const checking = Array.isArray(r.checking) ? r.checking.filter((x) => typeof x?.review?.sentence === "string" && placed(x)) : [];
+  const held = Array.isArray(r.held) ? r.held.filter((x) => typeof x?.text === "string" && (x.heard === undefined || typeof x.heard === "string")) : [];
+  const halves = Array.isArray(r.halves) ? r.halves.filter((x) => typeof x?.heard === "string" && placed(x)) : [];
   const spots = Array.isArray(r.uncheckedAt) && r.uncheckedAt.length === owed.length && r.uncheckedAt.every((x) => Number.isSafeInteger(x) && x >= 0) ? r.uncheckedAt : null;
-  return { v: 1, model: r.model, voice: r.voice, checker: typeof r.checker === "string" ? r.checker : null, events, dropped: Number.isSafeInteger(r.dropped) ? r.dropped! : 0, ...(Number.isSafeInteger(r.sentences) ? { sentences: r.sentences! } : {}), ...(owed.length ? { unchecked: owed, ...(spots ? { uncheckedAt: spots } : {}) } : {}), ...(checking.length ? { checking } : {}), ...(held.length ? { held } : {}), ...(r.fresh && typeof r.fresh === "object" ? { fresh: r.fresh } : {}) };
+  return { v: 1, model: r.model, voice: r.voice, checker: typeof r.checker === "string" ? r.checker : null, events, dropped: Number.isSafeInteger(r.dropped) ? r.dropped! : 0, ...(Number.isSafeInteger(r.sentences) ? { sentences: r.sentences! } : {}), ...(owed.length ? { unchecked: owed, ...(spots ? { uncheckedAt: spots } : {}) } : {}), ...(checking.length ? { checking } : {}), ...(held.length ? { held } : {}), ...(halves.length ? { halves } : {}), ...(r.fresh && typeof r.fresh === "object" ? { fresh: r.fresh } : {}) };
 }
 
 const said = (turns: readonly TraceTurn[]) => turns.flatMap((t) => (t.kind === "maya" && t.output ? [t.output.say] : []));

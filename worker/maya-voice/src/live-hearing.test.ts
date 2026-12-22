@@ -50,6 +50,20 @@ describe("the child's sound while the line is not open", () => {
     expect(levels.toSorted((a, b) => levels.indexOf(a) - levels.indexOf(b))).toEqual(levels);
   });
 
+  it("keeps what was said just before a 20 second outage with a noisy room", () => {
+    const m = microphone();
+    m.open = true;
+    m.speak(LOUD, 1200);
+    m.speak(110, 400);
+    m.open = false;
+    m.speak(110, 19_600);
+    const before = m.frames.length;
+    m.mic.reopened(-1);
+    m.open = true;
+    m.pass(12_000);
+    expect(m.frames.slice(before).filter((x) => x.level === LOUD)).toHaveLength(60);
+  });
+
   it("sends the waiting sound at three times normal speed, then goes back to live", () => {
     const m = microphone();
     m.speak(LOUD, 3000);
@@ -117,14 +131,14 @@ describe("the child's sound while the line is not open", () => {
     expect(m.frames.filter((x) => x.level === 184)).toHaveLength(40);
   });
 
-  it("holds at most 20 seconds and lets go of silence first", () => {
+  it("holds at most 30 seconds and lets go of silence first", () => {
     const m = microphone();
-    m.speak(LOUD, 10_000);
+    m.speak(LOUD, 18_000);
     m.speak(0, 300);
-    m.speak(LOUD, 12_000);
+    m.speak(LOUD, 14_000);
     m.open = true;
-    m.pass(9000);
-    expect(m.frames).toHaveLength(1000);
+    m.pass(12_000);
+    expect(m.frames).toHaveLength(1500);
     expect(m.frames.every((x) => x.level === LOUD)).toBe(true);
   });
 });

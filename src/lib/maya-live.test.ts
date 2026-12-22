@@ -491,7 +491,7 @@ describe("the live lesson", () => {
     const { live, options } = await offered();
     if (hinted) live.say("Make a ten first.");
     const back = liveSession({ ...options, resume: JSON.parse(JSON.stringify(await live.saved())) });
-    expect(back.hear("23").notes.join(" ")).toMatch(/23 is right for/);
+    expect(back.hear("23").notes.join(" ")).toMatch(hinted ? /The answer to .* is 23\. Check what they said/ : /23 is right for/);
     expect(back.report.events.map((e) => e.kind).filter((k) => k === "fresh_right")).toEqual(kinds);
   });
 
@@ -673,5 +673,112 @@ describe("the live lesson", () => {
     const text = liveInstructions(s);
     expect(text).not.toMatch(/undefined|\[object|NaN/);
     expect(text).toContain(s.package!.text);
+  });
+
+  const kindsOf = (live: Awaited<ReturnType<typeof lesson>>["live"]) => live.report.events.map((e) => e.kind);
+
+  it.each([["What do 27 and 39 make if we add on one more?", "67"], ["What's 27 plus 39 minus 2?", "64"], ["What do you get if you multiply 27 and 39?", "1053"], ["How many more to get to 30?", "3"]])("does not judge the answer to another question: %s", async (question, answer) => {
+    const { live } = await lesson("add-27-39");
+    live.say("We've got 27 plus 39.");
+    live.replied();
+    live.hear("Hmm");
+    live.say(question);
+    live.replied();
+    const { notes } = live.hear(answer);
+    expect(kindsOf(live)).not.toContain("wrong_answer");
+    expect(notes.filter((x) => !x.includes("If you had asked for this question's own numbers")).join(" ")).not.toMatch(/not the answer|is wrong|not right/i);
+  });
+
+  it.each(["What do you get if you multiply 18 and 5?", "What is 18 plus 5 minus 2?", "What do 18 and 5 make with one more?"])("does not take another sum for the fresh one: %s", async (question) => {
+    const { live } = await lesson("add-27-39");
+    live.hear("66");
+    live.say("Yes, 66.");
+    live.say(question);
+    live.replied();
+    expect(live.hear("23").notes.join(" ")).not.toMatch(/23 is right/);
+    expect(kindsOf(live)).not.toContain("fresh_offered");
+  });
+
+  it.each(["What's 8 plus 5?", "How many more to get to 20?"])("does not say the fresh answer is right after %s", async (question) => {
+    const { live, fresh } = await offered();
+    live.hear("Hmm");
+    live.say(question);
+    live.replied();
+    expect(live.hear("23").notes.join(" ")).toMatch(/Check what they said, and what you asked/);
+    expect(fresh()).toEqual([]);
+  });
+
+  it.each(["Let's add on one at a time.", "Try adding on one.", "Add on one more.", "Start with 27 and 39 and add on one at a time."])("counts a counting hint as help: %s", async (hint) => {
+    const { live } = await lesson("add-27-39");
+    live.say(hint);
+    live.replied();
+    live.hear("66");
+    expect(live.session.assistance).toEqual(["hint"]);
+  });
+
+  it.each([["You used a ten so try getting to twenty first.", false], ["You added two to eighteen to make twenty.", false], ["You used a ten and can do the same by moving two from five.", false], ["Let's add on one at a time.", false], ["You caught the carried ten and fixed it.", true], ["Nice work.", true], ["You carried the ten.", true]])("weighs the words before the fresh offer: %s", async (line, alone) => {
+    const { live } = await lesson("add-27-39");
+    live.hear("66");
+    live.say(line as string);
+    live.say("Want to try 18 plus 5?");
+    live.replied();
+    live.hear("23");
+    expect(kindsOf(live).includes("fresh_right")).toBe(alone);
+  });
+
+  it.each(["Dad told me 66", "My mom says it's 66", "I used a calculator", "I copied it from the back", "Mummy gave me the answer", "My aunt helped me"])("does not credit the workbook answer after %s", async (line) => {
+    const { live } = await lesson("add-27-39");
+    live.say("What's your first idea?");
+    live.replied();
+    live.hear(line);
+    live.say("Go on.");
+    live.replied();
+    live.hear("66");
+    expect(live.session.assistance).toContain("hint");
+  });
+
+  it.each(["Mummy gave me the answer", "My aunt helped me", "I used the answers in the back", "You showed me how to do it", "I used the app", "My gran did it for me"])("does not credit the fresh answer after %s", async (line) => {
+    const { live, fresh } = await offered();
+    live.hear(line);
+    live.say("Go on.");
+    live.replied();
+    live.hear("23");
+    expect(fresh()).toEqual([]);
+  });
+
+  it.each(["or 22", "and a half", "Mom told me", "No, 22"])("takes the credit back when the child goes on with: %s", async (more) => {
+    const { live, fresh } = await offered();
+    live.hear("23");
+    expect(fresh()).toEqual(["fresh_right"]);
+    expect(live.hear(more).notes.join(" ")).toMatch(/Check what they said/);
+    expect(fresh()).toEqual([]);
+  });
+
+  it.each(["Bye!", "Yay!", "18 plus 2 is 20.", "Thank you!"])("keeps the credit when the child goes on with: %s", async (more) => {
+    const { live, fresh } = await offered();
+    live.hear("23");
+    live.hear(more);
+    expect(fresh()).toEqual(["fresh_right"]);
+  });
+
+  it("keeps a spoken take-away as it was said", async () => {
+    const { live } = await lesson("add-27-39");
+    live.hear("Sixty - six is fifty-four");
+    expect(live.say("Yes.").review?.talk.at(-1)).toBe("Child: Sixty - six is fifty-four");
+  });
+
+  it.each(["That works…", "Spot on…", "Absolutely…", "You bet…", "You're spot on…"])("records a cut-off judgement that was not checked: %s", async (line) => {
+    const { live } = await lesson("add-27-39");
+    live.hear("56");
+    live.say(line);
+    expect(kindsOf(live)).toContain("unread_math");
+  });
+
+  it("asks for no correction in the recap when it is told there is none to ask for", async () => {
+    const { live } = await lesson("add-27-39");
+    live.hear("56");
+    live.reviewed(live.say("That's right!").spot, { verdict: "false", reason: "27 plus 39 is 66." });
+    expect(live.recap()).toContain("27 plus 39 is 66.");
+    expect(live.recap("")).not.toContain("27 plus 39 is 66.");
   });
 });

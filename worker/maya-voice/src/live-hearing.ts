@@ -2,7 +2,7 @@
 import { loud } from "./live-turns";
 
 const QUIET_KEPT_MS = 300;
-const MOST_HELD_MS = 20_000;
+const MOST_HELD_MS = 30_000;
 const RESEND_MS = 10_000;
 const PUMP_MS = 20;
 const CATCH_UP = 3;

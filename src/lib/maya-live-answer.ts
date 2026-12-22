@@ -13,8 +13,22 @@ const WORK: Record<string, (a: number, b: number) => number> = { "+": (a, b) => 
 const REASON = /,? (?:because|cause|'cause|cuz|since) i (?:added|add|moved|move|took|take|made|make|did|counted|count|split|broke|carried|carry|know|knew|borrowed|traded) (.*)$/i;
 const TOLD = /\b(?:my|told|tell|said|says|guess\w*|mean|mom|dad|friend|he|she|they|you|cheat\w*|look\w*|calculator|no|not|wait|or|actually|wrong)\b|n't\b/i;
 
-const HELPED = /\b(?:told|tell me|says?|said|mom|mum|dad|brother|sister|friend|teacher|calculator|phone|google\w*|siri|alexa|chat ?gpt|internet|cheat\w*|looked|copied|answer key|guess\w*|half|halves|quarters?|thirds?|point)\b/i;
-export const spoilsTry = (text: string) => HELPED.test(text);
+const WAITS = new Set(`um uh er hmm mm oh ah so well ok okay alright yes yeah yep sure ready cool right let me see think thinking i i'm i'll it it's that that's this is the my a an and
+  try trying do doing give got get gives makes make made equals answer guess believe say maybe probably pretty quite wait hold on hang one second sec minute because 'cause cause cuz since
+  plus minus times divided by add added adding take took taking away subtract subtracted multiply multiplied count counted counting move moved carry carried borrow borrowed split broke
+  to from into up ten tens ones hundred then left over know go going hi hello maya please thanks thank you bye goodbye yay woohoo haha easy done finished did`.split(/\s+/));
+const TURNS_BACK = /\b(?:no|not|nope|or|wait|actually|mean|oops|sorry)\b|n't\b/i;
+const OUTSIDE = new RegExp([
+  "(?<!\\b(?:i|you|it|question|page|problem|workbook) (?:just )?)\\b(?:told|tells|said|says|showed|shows|gave|gives|helped|helps)\\b", "\\byou (?:just )?(?:told|showed|helped|gave)\\b",
+  "\\b(?:mom|mum|mam|dad|papa|pap|mama|momm|mumm|dadd|gran|nan|aunt|uncle|brother|sister|cousin|friend|teacher|sibling|babysitter|parent)\\w*\\b",
+  "\\b(?:calculator|phone|app|tablet|ipad|computer|laptop|google\\w*|siri|alexa|chat ?gpt|gpt|gemini|internet|online|website)\\b",
+  "\\b(?:cheat\\w*|whispered|got help|had help|(?:used|asked|use|ask) (?:an? )?ai|(?:heard|seen|saw) (?:it|the answer)|copied|copy|copying|peek\\w*|looked|guess(?:ed|ing)|answer key|answer sheet|answers? (?:in|at|on|from) the|(?:in|at|from) the back|the answers)\\b",
+].join("|"), "i");
+const spoken = (text: string) => text.toLowerCase().replace(/[’]/g, "'").replace(/[^\p{L}' ]+/gu, " ").split(/\s+/).map((w) => w.replace(/^'(?!cause)|'$/g, "")).filter(Boolean);
+
+export const ownTry = (text: string) => spoken(text).every((w) => WAITS.has(w) || numbersIn(w).length > 0) && !/\./.test(text.replace(/\.(?!\d)/g, ""));
+export const turnsBack = (text: string) => TURNS_BACK.test(text.replace(/[’]/g, "'"));
+export const outsideHelp = (text: string) => OUTSIDE.test(text.replace(/[’]/g, "'"));
 
 export const plainAnswer = (text: string) => text.replace(/[’]/g, "'").replace(/\bthe answer's\b/gi, "the answer is").replace(HEDGED, "$1$2$3").replace(HEDGED_AFTER, "$1");
 

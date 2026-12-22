@@ -9,20 +9,17 @@ const PLAIN = set(`
   first idea ideas thought thoughts guess start started starting begin try tried trying go going think thinking tell telling show showing say saying said talk talking walk through explain share hear hearing listen listening
   question problem workbook page word words sum answer solve figure figured out work working worked together one's own mind head way far much many altogether total
   take time rush hurry worry problem fine good great nice glad happy fun cool awesome sorry rough hard tricky feeling feel sounds sound make makes making equal equals value
-  please thanks thank bye goodbye see later soon step thing something anything whenever know need read reading loud aloud hint hints any some just it'd that'd come up notice looking stuck alone yourself by`);
-const OPERATIONS: [RegExp, Set<string>][] = [
-  [/\+|\b(?:plus|add|adds|added|sum)\b/i, set("plus add adding adds added")],
-  [/[-−–]\s*\d|\b(?:minus|subtract|difference|take away)\b/i, set("minus subtract subtracting difference away")],
-  [/[×x*]\s*\d|\b(?:times|multiply|multiplied|product)\b/i, set("times multiply multiplying multiplied by product")],
-  [/[÷/]\s*\d|\b(?:divide|divided|quotient)\b/i, set("divide dividing divided by quotient")],
+  please thanks thank bye goodbye see later soon step thing something anything whenever quick new next last shot solo challenge little bit help since know need read reading loud aloud hint hints any some just it'd that'd come up notice look looking another stuck alone yourself by`);
+const OPERATIONS = [
+  set("plus add adding adds added more"), set("minus subtract subtracting difference away less fewer"),
+  set("times multiply multiplying multiplied product double"), set("divide dividing divided quotient half"),
 ];
 
 const SHAPES: [RegExp, string][] = [
-  [/\ball right\b|\bright now\b|^(?:yes|yeah|yep|that's)?,? ?right[,.!]/g, "ok"],
-  [/\b(this|that) one\b/g, "$1"],
-  [/\blook at (?=\S*\d|\w+(?:-| )?\w* (?:plus|minus|times)|this|the (?:question|problem|page))/g, ""],
-  [/\b(?:question|page|grade) (?:\d+|one|two|three|four|five|six|seven|eight|nine|ten)\b/g, "question"],
-  [/\b(want|wanna|try|do|for|on) (?:to try )?(?:a |another )?(?:(?:quick|last|new|easy|more) )?one(?: (?:quick|last|more|new)(?: one)?)?\b/g, "$1"],
+  [/\bone (?:(?:quick|last|more|new|easy|easier) )?(?:try|question|problem|sum)\b/g, "try"],
+  [/\b(?:try|do|want|for) one(?: more)?\b(?! (?:than|to|ten|and|plus|minus|times))/g, "try"],
+  [/\bone (?:quick|last|new|easy|easier) one\b/g, "try"],
+  [/\b(?:this|that|quick|new|easy|easier|next|another) one\b/g, "that"],
   [/\b(tell me|say|any|hear) more\b/g, "$1"],
   [/\b(what|which|your|that|the|two|these|those) numbers?\b/g, "$1"],
   [/\bput (.+) together\b/g, "$1"],
@@ -30,35 +27,46 @@ const SHAPES: [RegExp, string][] = [
   [/\b(?:next step|what's next)\b/g, "step"],
 ];
 const plain = (text: string) => text.toLowerCase().replace(/[’‘]/g, "'");
+const shaped = (text: string) => SHAPES.reduce((x, [shape, to]) => x.replace(shape, to), plain(text));
 const numbersOf = (text: string): number[] => readNumbers(text, { operands: true }).values.flatMap((v) => (v.type === "number" ? [v.value] : []));
 const wordsOf = (text: string) => plain(text).replace(/[^\p{L}' ]+/gu, " ").split(/\s+/).map((w) => w.replace(/^'+|'+$/g, "")).filter(Boolean);
 
-const JOINS: [RegExp, RegExp][] = [
-  [/\+|\bplus\b/i, /\s*\+\s*|\s+plus\s+|(?<!\b(?:between|difference|product|quotient)\b.*)\s+and\s+|(?<=\badd(?:ing)?\b.*)\s+to\s+/g],
-  [/[-−–]\s*\d|\bminus\b/i, /\s*[-−–]\s*(?=\d)|\s+(?:minus|take away)\s+|(?<=\bdifference\b.*)\s+and\s+/g],
-  [/[×x*]\s*\d|\btimes\b/i, /\s*[×x*]\s*(?=\d)|\s+(?:times|multiplied by)\s+|(?<=\bproduct\b.*)\s+and\s+/g],
-  [/[÷/]\s*\d|\bdivided\b/i, /\s*[÷/]\s*(?=\d)|\s+divided by\s+|(?<=\bquotient\b.*)\s+and\s+/g],
-];
-const joins = (join: RegExp, text: string, [a, b]: number[]) => [...text.matchAll(join)].some((m) => {
-  const left = text.slice(0, m.index), right = text.slice(m.index + m[0].length);
-  const isNumber = (word: string | undefined) => !!word && numbersOf(word).length > 0;
-  return isNumber(left.split(/[\s-]+/).at(-1)) && isNumber(right.split(/[\s-]+/)[0]) && numbersOf(left).at(-1) === a && numbersOf(right)[0] === b;
-});
+const DIGIT_WORD = "(?:zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|(?:thir|four|fif|six|seven|eigh|nine)teen|(?:twen|thir|for|fif|six|seven|eigh|nine)ty|hundred|thousand)";
+const NUMBER = new RegExp(`\\d[\\d,]*(?:\\.\\d+)?|\\b${DIGIT_WORD}(?:(?:[ -]|(?<=hundred|thousand) and )${DIGIT_WORD})*\\b`, "g");
+const marked = (text: string) => text.replace(NUMBER, (x) => { const n = numbersOf(x); return n.length === 1 ? `<${n[0]}>` : "<?>"; });
 
-export function namesSum(question: string, sentence: string): boolean {
+const SUMS: [RegExp, string[]][] = [
+  [/\+|\bplus\b/i, ["add(?:ing)? A (?:and|to|with|plus) B", "sum of A and B", "A (?:\\+|plus|and) B"]],
+  [/>\s*[-−–]\s*<|\bminus\b/i, ["(?:subtract|take away|subtracting|taking away) B from A", "difference (?:between|of) A and B", "A (?:[-−–]|minus|take away|subtract) B"]],
+  [/>\s*[×x*]\s*<|\btimes\b/i, ["multiply(?:ing)? A (?:by|and) B", "product of A and B", "A (?:[×x*]|times|multiplied by) B"]],
+  [/>\s*[÷/]\s*<|\bdivided\b/i, ["divid(?:e|ing) A by B", "quotient of A and B", "A (?:[÷/]|divided by) B"]],
+];
+const SUM_WORD = /[+×*÷=<>]|[-−–/]\s*(?=<|$)/;
+
+function split(question: string, sentence: string): { sum: boolean; rest: string } | null {
   const asked = numbersOf(question);
-  const text = plain(sentence);
-  const join = JOINS.find(([sign]) => sign.test(question))?.[1];
-  if (join && asked.length === 2 && joins(join, plain(question), asked)) return joins(join, text, asked);
-  return asked.length > 0 && asked.every((n) => numbersOf(text).includes(n));
+  const forms = SUMS.find(([sign]) => sign.test(marked(plain(question))))?.[1];
+  if (!forms || asked.length !== 2) return null;
+  const text = marked(shaped(sentence));
+  const [a, b] = asked.map((n) => `<${String(n).replace(".", "\\.")}>`);
+  const spelled = forms.map((x) => x.replace("A", a).replace("B", b).replaceAll(" ", "\\s*"));
+  const rest = text.replace(new RegExp(spelled.join("|")), " ").replace(/=\s*(?:[?□_]+|(?=[.!]*$))/g, " ");
+  return { sum: new RegExp(spelled.join("|")).test(text), rest };
+}
+const changes = (text: string) => SUM_WORD.test(text) || wordsOf(text).some((w) => OPERATIONS.some((words) => words.has(w)));
+
+export function asksSum(question: string, sentence: string): boolean {
+  const read = split(question, sentence);
+  if (read) return read.sum && !changes(read.rest);
+  const asked = numbersOf(question);
+  return asked.length > 0 && asked.join() === numbersOf(shaped(sentence)).join();
 }
 
 export function neutralTalk(question: string, sentence: string): boolean {
-  const text = SHAPES.reduce((x, [shape, to]) => x.replace(shape, to), plain(sentence));
-  const asked = numbersOf(question);
-  const said = numbersOf(text);
-  if (said.length && (said.join() !== asked.join() || !namesSum(question, text))) return false;
+  const text = shaped(sentence);
+  const read = split(question, sentence);
+  const rest = read?.rest ?? text;
+  if (read ? changes(rest) || numbersOf(rest).length > 0 : numbersOf(text).length > 0 && numbersOf(text).join() !== numbersOf(question).join()) return false;
   const own = new Set(wordsOf(question));
-  const signs = OPERATIONS.flatMap(([sign, words]) => (sign.test(question) ? [...words] : []));
-  return wordsOf(text).every((w) => PLAIN.has(w) || own.has(w) || signs.includes(w) || numbersOf(w).length > 0);
+  return wordsOf(rest).every((w) => PLAIN.has(w) || own.has(w) || (!read && numbersOf(w).length > 0));
 }

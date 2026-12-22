@@ -24,7 +24,7 @@ export const PREJOIN_WAIT_MS = 10_000;
 const MIC_OPTIONS = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
 
 type LiveKit = typeof import("livekit-client");
-interface BuiltRoom { room: LkRoom; use(): void; readMaya(): void; watchJoin(): void; closed(): boolean }
+interface BuiltRoom { room: LkRoom; use(): void; readMaya(micOn?: true): void; watchJoin(): void; closed(): boolean }
 interface Prepared {
   callId: string;
   attempt: string;
@@ -229,6 +229,7 @@ export function useMayaVoiceRoom(options: MayaVoiceRoomOptions) {
       try { el.addEventListener("playing", () => { if (room.current === r) markOnce("remote_playback"); }, { once: true }); } catch {}
     };
     let newestSegment = -1;
+    let childHeard = false;
     let notification: Promise<void> | null = null;
     const refreshEnded = () => notification ??= Promise.resolve().then(onEnded);
     const isMaya = (p: { kind?: unknown } | undefined) => p?.kind === ParticipantKind.AGENT;
@@ -246,7 +247,8 @@ export function useMayaVoiceRoom(options: MayaVoiceRoomOptions) {
       setPhase("failed");
       void onUpdate();
     };
-    const readMaya = () => {
+    const readMaya = (micOn?: true) => {
+      childHeard ||= micOn === true;
       if (room.current !== r || terminal) return;
       const candidates = [...r.remoteParticipants.values()].filter((p) => isMaya(p) && segmentOf(p) >= newestSegment);
       const p = candidates.sort((a, b) => segmentOf(b) - segmentOf(a) || Number(b.identity === agent.current) - Number(a.identity === agent.current))[0];
@@ -262,7 +264,7 @@ export function useMayaVoiceRoom(options: MayaVoiceRoomOptions) {
       setFakeSpeech(p.attributes["maya.speech"] === "fake");
       const s = p.attributes["lk.agent.state"];
       setMaya(s === "listening" || s === "thinking" || s === "speaking" ? s : null);
-      if (liveSince.current === null && segmentOf(p) >= 0) {
+      if (childHeard && liveSince.current === null && segmentOf(p) >= 0) {
         liveSince.current = Date.now();
         markOnce("maya_live");
         setError(null);
@@ -309,8 +311,8 @@ export function useMayaVoiceRoom(options: MayaVoiceRoomOptions) {
       if (isMaya(p)) markOnce("agent_present");
       readMaya();
     });
-    r.on(RoomEvent.ParticipantDisconnected, readMaya);
-    r.on(RoomEvent.ParticipantAttributesChanged, readMaya);
+    r.on(RoomEvent.ParticipantDisconnected, () => readMaya());
+    r.on(RoomEvent.ParticipantAttributesChanged, () => readMaya());
     r.on(RoomEvent.DataReceived, (payload, participant, _kind, topic) => {
       if (room.current !== r || topic !== "maya.call" || !isMaya(participant) || !participant || participant.identity !== agent.current) return;
       let update: { ended?: boolean; error?: string; segment?: number } = {};
@@ -469,7 +471,7 @@ export function useMayaVoiceRoom(options: MayaVoiceRoomOptions) {
     await (audio ?? startAudio());
     if (!current()) { void b.room.disconnect(); return; }
     setPhase((c) => (c === "connecting" ? "waiting" : c));
-    b.readMaya();
+    b.readMaya(true);
     b.watchJoin();
   }, [mark]);
 
