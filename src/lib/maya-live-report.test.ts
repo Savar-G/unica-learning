@@ -38,6 +38,14 @@ describe("reports of spoken calls", () => {
     expect(readLiveReport({ ...live, checking: ["bad", null] })).not.toHaveProperty("checking");
   });
 
+  it("counts and shows a finished sentence that never reached a math check", () => {
+    const { live, ...rest } = call([]);
+    const stuck = { ...rest, live: { ...live, held: ["Seven plus nine is fifteen."] } };
+    expect(liveSummary([stuck]).counts.unread_math).toBe(1);
+    expect(liveView(stuck)?.moments).toEqual([expect.objectContaining({ kind: "unread_math", text: "Seven plus nine is fifteen." })]);
+    expect(readLiveReport({ ...live, held: [3, null] })).not.toHaveProperty("held");
+  });
+
   it("shows the moments of one call from its start", () => {
     expect(liveView(call([{ at: at(3), kind: "reply", ms: 900 }, { at: at(65), kind: "stuck" }]))?.moments).toEqual([{ at: 65_000, kind: "stuck" }]);
   });

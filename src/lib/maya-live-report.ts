@@ -24,6 +24,7 @@ export interface LiveReport {
   sentences?: number;
   unchecked?: string[];
   uncheckedAt?: number[];
+  held?: string[];
   checking?: { sentence: string; review: MathReviewInput }[];
 }
 
@@ -66,8 +67,9 @@ export function readLiveReport(raw: unknown): LiveReport | null {
     (e.ms === undefined || Number.isFinite(e.ms)) && (e.text === undefined || typeof e.text === "string"));
   const owed = Array.isArray(r.unchecked) ? r.unchecked.filter((x): x is string => typeof x === "string" && x.trim() !== "") : [];
   const checking = Array.isArray(r.checking) ? r.checking.filter((x) => typeof x?.sentence === "string" && typeof x.review === "object" && x.review !== null) : [];
+  const held = Array.isArray(r.held) ? r.held.filter((x) => typeof x === "string") : [];
   const spots = Array.isArray(r.uncheckedAt) && r.uncheckedAt.length === owed.length && r.uncheckedAt.every((x) => Number.isSafeInteger(x) && x >= 0) ? r.uncheckedAt : null;
-  return { v: 1, model: r.model, voice: r.voice, checker: typeof r.checker === "string" ? r.checker : null, events, dropped: Number.isSafeInteger(r.dropped) ? r.dropped! : 0, ...(Number.isSafeInteger(r.sentences) ? { sentences: r.sentences! } : {}), ...(owed.length ? { unchecked: owed, ...(spots ? { uncheckedAt: spots } : {}) } : {}), ...(checking.length ? { checking } : {}) };
+  return { v: 1, model: r.model, voice: r.voice, checker: typeof r.checker === "string" ? r.checker : null, events, dropped: Number.isSafeInteger(r.dropped) ? r.dropped! : 0, ...(Number.isSafeInteger(r.sentences) ? { sentences: r.sentences! } : {}), ...(owed.length ? { unchecked: owed, ...(spots ? { uncheckedAt: spots } : {}) } : {}), ...(checking.length ? { checking } : {}), ...(held.length ? { held } : {}) };
 }
 
 const said = (turns: readonly TraceTurn[]) => turns.flatMap((t) => (t.kind === "maya" && t.output ? [t.output.say] : []));
@@ -94,7 +96,7 @@ export function liveSummary(calls: readonly LiveCallTrace[]): LiveSummary {
       if (e.ms !== undefined && e.kind === "stop") stop.push(e.ms);
       if (e.ms !== undefined && e.kind === "heard") words.push(e.ms);
     }
-    counts.unread_math += report.checking?.length ?? 0;
+    counts.unread_math += (report.checking?.length ?? 0) + (report.held?.length ?? 0);
     const reason = call.outcome?.reason ?? "open";
     reasons[reason] = (reasons[reason] ?? 0) + 1;
     if (reason === "solved") total.solved++;
@@ -136,7 +138,7 @@ export function liveView(trace: LiveCallTrace, late: readonly string[] = []): Li
   const last = events.at(-1)?.at ?? from;
   const owed = [
     ...[...(report.unchecked ?? []), ...late].map((text): LiveEvent => ({ at: last, kind: "reader_failed", text })),
-    ...(report.checking ?? []).map(({ sentence }): LiveEvent => ({ at: last, kind: "unread_math", text: sentence })),
+    ...[...(report.checking ?? []).map((x) => x.sentence), ...(report.held ?? [])].map((text): LiveEvent => ({ at: last, kind: "unread_math", text })),
   ];
   return { model, voice, checker, dropped, summary: liveSummary([trace]), moments: [...events, ...owed].filter((e) => e.kind !== "reply" && e.kind !== "stop" && e.kind !== "heard" && e.kind !== "drawing").map((e) => ({ ...e, at: Math.max(0, e.at - from) })) };
 }

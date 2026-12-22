@@ -114,8 +114,9 @@ export class LiveCallRun {
       began: (from) => void this.starts.push(from),
       sentence: (text, from) => {
         this.math.spoke(text);
-        if (this.childOpen) this.held.push({ text, from });
-        else this.said(text);
+        if (!this.childOpen) return this.said(text);
+        this.held.push({ text, from });
+        this.save();
       },
       replyEnd: () => { this.live.replied(); this.quietFrom = this.timers.now(); this.save(); this.follow(); },
       replied: (ms) => {
@@ -153,7 +154,7 @@ export class LiveCallRun {
   }
 
   private save() {
-    this.live.owes(this.words.unchecked);
+    this.live.owes(this.words.unchecked, this.held.map((x) => x.text));
     void this.call.save?.().then(() => {
       if (this.call.lost && !this.finishing) return void this.finish({ detail: "the call could not be saved" });
       if (!this.finishing) this.options.notify({ revision: this.call.revision, segment: this.segment, ended: false });
@@ -179,8 +180,6 @@ export class LiveCallRun {
     this.words.reread(this.live.recover());
     this.math.recover();
   }
-
-  private readOld() { this.words.readOwed(); this.math.readOwed(); }
 
   async agentJoined() {
     this.recover();
@@ -209,7 +208,7 @@ export class LiveCallRun {
   private async charge() {
     if (this.live.ended) return this.guarding ? undefined : this.finish({ reason: "child_stopped" });
     const close = await within(this.timers, METER_LIMIT_MS, this.call.meter().catch(() => PAUSED), PAUSED);
-    if (!close) this.readOld();
+    if (!close) { this.words.readOwed(); this.math.readOwed(); }
     if (this.finishing || this.guarding) return;
     if (!close) return this.meter();
     this.guarding = true;
@@ -225,8 +224,9 @@ export class LiveCallRun {
 
   private async payOwed() {
     if (!this.words.owes && !this.math.owes) return;
-    await this.money.once();
-    this.readOld();
+    const paid = await this.money.once();
+    this.words.readOwed();
+    if (paid) this.math.readOwed();
   }
 
   private beat() {
@@ -351,7 +351,7 @@ export class LiveCallRun {
     this.turns.transcript();
     if (!this.childOpen || (this.turns.pending?.from ?? from) < from) this.turns.finish();
     this.letOut(from);
-    const apart = this.lineFrom !== null && this.spokeBetween(this.lineFrom, from);
+    const apart = this.lineFrom === null || this.spokeBetween(this.lineFrom, from);
     this.lineFrom = from;
     this.heardAt = this.timers.now();
     this.quietFrom = this.timers.now();
@@ -522,7 +522,7 @@ export class LiveCallRun {
     await this.payOwed();
     const from = this.timers.now();
     const until = from + FINISH_LIMIT_MS;
-    const due = () => Math.max(from + (this.gone || !this.childHere ? UNHEARD_MS : LAST_WORDS_MS), this.lateWords(), this.words.lastAt > from ? this.words.lastAt + UNHEARD_MS : 0);
+    const due = () => Math.max(from + UNHEARD_MS, this.lateWords(), this.words.lastAt > from ? this.words.lastAt + UNHEARD_MS : 0);
     const settled = () => !this.words.open && !this.words.unjudged && this.timers.now() >= due();
     do {
       await this.words.drain(due, until);

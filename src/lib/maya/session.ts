@@ -4457,6 +4457,7 @@ const COURTESY = /^(?:(?:hi|hello|hey)(?: there| again)?|take your time|no rush|
 
 const FILLER = /^(?:(?:so|well|okay|ok|alright|all right|hmm|and|now|sure|great|cool|nice|hi|hello|hey|yes|yeah|thanks)(?: there| again)?[,!.]* )+/i;
 const NOT_TOLD = /^(?:i|i'm|i'll|we|we're|we've|we'll|it|it's|that|that's|this|there|there's|here|here's|our|the|your|my|you've|you're|you (?:got|can do)|nice|good|great|glad|happy|welcome|ready|whenever|today|tell me|let me know|show me|say|talk me|walk me|no|yes|yeah|okay|ok|thanks|thank you|bye|see you|maya|how|what|why|where|which)\b/i;
+const NEUTRAL_ASK = /^(?:(?:can|could|will|would) you (?:tell|show|read|walk|talk|explain|share|say)\b|(?:any|got any|your|have any) (?:first )?(?:ideas?|thoughts?|guess(?:es)?)\b|(?:do |did |are |have )?you (?:want|ready|try|tried|have (?:an|any) idea)\b|(?:wanna|want to|ready|shall we|should we start)\b|why\b|(?:how|where) (?:did|do|would|are|far|have|'s|is) ?(?:you|it|that)?\b|how's\b|what(?:'s| is| was)? (?:your|the first thing you|on your)\b|what (?:do|did|have|are|were|would) you (?:think|get|got|do|try|tried|say|have|want|notice|see|like|got so far|thinking|trying|doing)\b|which (?:one|part|bit|way) (?:do|did|would|was|is)\b|(?:is|does|was) (?:that|this|it) (?:ok|okay|right|what you|make sense|sound|help)\b)/i;
 const RESTATES = new Set("let's lets we we're we'll are is what what's going to today your our the this that here here's it question problem says say one so now first together with do doing work working on look looking at try solve figure out and plus add adding minus subtract times multiply divided divide by sum difference of have got you can hi hey hello maya ready for want if when get gets getting could would will how much many altogether total all makes make equal equals value number numbers two those they these need find tell me know think answer put it's page".split(" "));
 
 const spokenNumbers = (text: string): number[] => readNumbers(text, { operands: true }).values.flatMap((v) => (v.type === "number" ? [v.value] : []));
@@ -4472,6 +4473,7 @@ function teachesLive(s: Session, sentence: string): boolean {
   const plain = sentence.trim().replace(/[’]/g, "'").replace(FILLER, "");
   if (!plain || COURTESY.test(sentence) || COURTESY.test(plain) || restates(s, sentence)) return false;
   if (TEACHES.test(sentence)) return true;
+  if (/\?["')\]]*$/.test(plain) && !NEUTRAL_ASK.test(plain.split(/[,;:.] |\u2014/).at(-1)!.replace(FILLER, ""))) return true;
   if (!/\?["')\]]*$/.test(plain) && !/^[\d\W]/.test(plain) && !NOT_TOLD.test(plain)) return true;
   const known = [s.package!.text, ...s.turns.flatMap((t) => (t.speaker === "child" ? [t.text] : []))].flatMap(spokenNumbers);
   return spokenNumbers(sentence.replace(/\b(?:page|question|number|grade)\s+\w+/gi, " ")).some((n) => n !== 1 && !known.includes(n));
@@ -4481,10 +4483,15 @@ function triedLive(s: Session): boolean {
   return s.turns.some((t) => t.speaker === "child" && (helpInWords(t.text) || saysStuck(t.text) || spokenNumbers(t.text).length > 0));
 }
 
+export function liveHelp(s: Session, text: string): Assistance | null {
+  if (!teachable(s) || (s.solved === "child" && s.lastResult === "right")) return null;
+  const kind = tutorHelpOf(s, sentencesOf(text), [], s.tutor!.drawn, false);
+  return kind !== "hint" || sentencesOf(text).some((x) => teachesLive(s, x) || (!s.thinking && triedLive(s) && !COURTESY.test(x))) ? kind : null;
+}
+
 function replyLive(s: Session, base: Session, text: string): void {
-  const kind = s.solved === "child" && s.lastResult === "right" ? null : tutorHelpOf(base, sentencesOf(text), [], s.tutor!.drawn, false);
-  const teaches = kind !== null && (kind !== "hint" || sentencesOf(text).some((x) => teachesLive(s, x) || (!base.thinking && triedLive(s) && !COURTESY.test(x))));
-  if (teaches) {
+  const kind = liveHelp(base, text);
+  if (kind) {
     if (!s.assistance.includes(kind)) s.assistance.push(kind);
     s.stuckStep ??= stepFacts(s.package!).find((st) => !s.done.includes(st.id))?.id ?? "result";
     s.tutor!.help += 1;

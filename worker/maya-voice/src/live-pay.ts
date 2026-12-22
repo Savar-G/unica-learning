@@ -15,7 +15,7 @@ export class HeldMoney {
 
   constructor(private readonly timers: Timers, private readonly cover: () => Promise<void> | undefined) {}
 
-  once() { return within(this.timers, COVER_LIMIT_MS, this.cover(), undefined); }
+  once() { return within(this.timers, COVER_LIMIT_MS, this.cover()?.then(() => true), false); }
 
   keep() {
     if (this.paying !== null) return;

@@ -1,4 +1,5 @@
 import { corrected, type LiveSession, type MathFix } from "@/lib/maya-live";
+import type { MathReviewInput } from "@/lib/maya";
 import { runMathReview, type MathReviewer } from "@/lib/maya-math-review";
 import { monitorProduct } from "@/lib/product-monitoring";
 import type { Timers } from "./agent";
@@ -27,7 +28,7 @@ export interface SpokenMathHost {
 interface Owed { fix: MathFix; asks: number }
 
 export class SpokenMath {
-  private readonly jobs = new Set<{ text: string }>();
+  private readonly jobs = new Set<{ text: string; review: MathReviewInput }>();
   private readonly work = new Set<Promise<void>>();
   private readonly stopped = new AbortController();
   private waiting: Owed[] = [];
@@ -42,7 +43,7 @@ export class SpokenMath {
   check(text: string, review: ReturnType<LiveSession["say"]>["review"]) {
     const { checker, live, onEvent, callId } = this.host;
     if (!review || !checker) return;
-    const job = { text };
+    const job = { text, review };
     this.jobs.add(job);
     live.checking(text, review);
     this.host.save();
@@ -52,7 +53,7 @@ export class SpokenMath {
       const second = first.verdict === "false" && this.jobs.has(job) ? await ask() : null;
       if (!this.jobs.delete(job)) return;
       const result = !second || second.verdict === "false" ? first : { verdict: "unsure" as const, reason: `a second check did not agree: ${first.reason}` };
-      const fix = live.reviewed(text, result);
+      const fix = live.reviewed(text, result, review);
       onEvent?.("math", { verdict: result.verdict });
       if (!fix) return;
       this.host.save();
@@ -109,7 +110,7 @@ export class SpokenMath {
 
   stop() {
     this.stopped.abort();
-    for (const { text } of this.jobs) this.host.live.reviewed(text, { verdict: "unsure", reason: "the call ended before the check answered" });
+    for (const { text, review } of this.jobs) this.host.live.reviewed(text, { verdict: "unsure", reason: "the call ended before the check answered" }, review);
     this.jobs.clear();
   }
 
