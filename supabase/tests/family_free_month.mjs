@@ -74,6 +74,11 @@ export async function installFamilyPlans(db, migration) {
     "20261113234609_family_referrals.sql", "20261114014837_referral_settlement.sql",
   ]) await db.query(migration(file));
   await section("20261207192154_report_checkout_acceptance.sql", /create table public\.report_checkout_sessions \([\s\S]*?\n\);/);
+  for (const [file, index] of [
+    ["20261010_add_parents_children.sql", /create index children_parent_id_idx [^;]*;/], ["20261011_add_report_card_waitlist.sql", /create index card_setups_parent_id_idx [^;]*;/],
+    ["20261104_add_child_plan_states.sql", /create index child_plan_states_parent_idx [^;]*;/],
+    ["20261207192154_report_checkout_acceptance.sql", /create index report_checkout_sessions_card_idx [^;]*;/],
+  ]) await section(file, index);
 }
 
 async function check(db, peer, migration) {

@@ -469,10 +469,13 @@ create trigger guard_start_referral before insert on public.referral_operations
   for each row when (new.start_key is not null) execute function public.guard_start_referral();
 
 -- A referral reward belongs to the family until a payment with it succeeds. When no child has used it and no payment or open
--- start holds it, it waits again for the family's next payment, whichever child makes it.
+-- start holds it, it waits again for the family's next payment, whichever child makes it. The lock makes two starts that close
+-- at the same moment take turns here, so the last one sees that the other has let go. Every path that lets go of a reward ends
+-- here, after its parent lock.
 create function public.return_unused_referral_reward(p_reward uuid) returns void
 language plpgsql security definer set search_path = '' as $$
 begin
+  perform 1 from public.referral_rewards where id = p_reward for no key update;
   update public.referral_rewards set started_at = null where id = p_reward and started_at is not null
     and not exists (select 1 from public.referral_entitlements e left join public.referral_operations o on o.entitlement_id = e.id
       where e.reward_id = p_reward and (e.used_at is not null or o.state <> 'absent'

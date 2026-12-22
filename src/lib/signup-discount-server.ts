@@ -37,7 +37,7 @@ export async function signupDiscount(db: SupabaseClient<Database>, s: Stripe, in
   if (account.data?.signup_start_key) {
     const start = await db.from("plan_starts").select("state").eq("start_key", account.data.signup_start_key).maybeSingle();
     if (start.error) throw new Error(`Sign-up discount start: ${start.error.message}`);
-    if (start.data?.state !== "open") return null;
+    if (!start.data || start.data.state === "started") return null;
   }
   const cards = await db.from("card_setups").select("stripe_customer_id").eq("parent_id", parent).not("stripe_customer_id", "is", null);
   if (cards.error) throw new Error(`Sign-up discount customers: ${cards.error.message}`);
