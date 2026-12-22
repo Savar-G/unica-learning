@@ -1,4 +1,4 @@
-import { cancelWords, familyPlanWords as w, paymentWords, type FamilyPlanOffer } from "@/lib/family-plan-words";
+import { cancelWords, familyPlanWords as w, NOT_CHARGED_ADDING, paymentWords, type FamilyPlanOffer } from "@/lib/family-plan-words";
 import { BOOKING_URL, safeBookingUrl, SUPPORT_EMAIL } from "@/lib/contact";
 import { emailButtonLinkHtml, emailDocument, emailFooterText, emailSignatureText } from "@/lib/email-brand";
 import { PLAN_REMINDER_PARENT } from "@/lib/plan-reminder";
@@ -78,7 +78,7 @@ const validCents = (n: number) => Number.isSafeInteger(n) && n > 0 && n <= 1_000
 function welcomeBilling(terms: WelcomeTerms): string {
   if (terms.kind === "card_saved") {
     const offer = terms.offer ?? null;
-    return `Nothing was charged when you added your card. ${paymentWords(offer)}${offer ? ` ${cancelWords(offer)}` : ""}`;
+    return `${NOT_CHARGED_ADDING} ${paymentWords(offer)}${offer ? ` ${cancelWords(offer)}` : ""}`;
   }
   if (!validCents(terms.firstCents) || !validCents(terms.monthlyCents) || (terms.currency !== "CAD" && terms.currency !== "USD")) throw Error("Invalid welcome terms");
   return `Your card is saved. You weren't charged when you added it. Your first payment is ${money(terms.firstCents, terms.currency)}, charged when we confirm your first workbook has arrived. After that, it's ${money(terms.monthlyCents, terms.currency)} a month.${terms.stMatthews ? " Your first payment includes your 50% St. Matthew's discount." : ""}`;

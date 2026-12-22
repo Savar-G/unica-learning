@@ -1,4 +1,4 @@
-import { paymentWords, type FamilyPlanOffer } from "@/lib/family-plan-words";
+import { NOT_CHARGED_ADDING, paymentWords, type FamilyPlanOffer } from "@/lib/family-plan-words";
 import { BRAND } from "@/lib/site";
 import { workbookDelayNotice } from "@/lib/workbook-delay";
 
@@ -27,13 +27,13 @@ export function resultCopy({ card, fromReport, delay, offer = null }: ResultStat
     : card === "not_added" ? "This card was not added."
     : card === "cancelled" ? "Your card was not added."
     : "Thank you for your interest.";
-  const lead = card === "saved" && fromReport ? `You have not been charged. ${paymentWords(offer)} Your child's report stays in your account.`
-    : card === "saved" ? `You have not been charged. ${paymentWords(offer)} Your child can take the free online math assessment now, on a laptop or tablet.`
+  const lead = card === "saved" && fromReport ? `${NOT_CHARGED_ADDING} ${paymentWords(offer)} Your child's report stays in your account.`
+    : card === "saved" ? `${NOT_CHARGED_ADDING} ${paymentWords(offer)} Your child can take the free online math assessment now, on a laptop or tablet.`
     : card === "unconfirmed" ? "If you finished adding your card, contact us before you try again. We can check for you."
-    : card === "pending" ? "Nothing was charged. We could not finish checking your card, so please do not add it again. Contact us and we can check for you."
+    : card === "pending" ? `${NOT_CHARGED_ADDING} We could not finish checking your card, so please do not add it again. Contact us and we can check for you.`
     : card === "refused" ? "This report does not offer a plan right now, so no plan was started. We removed your card and did not charge it. Contact us and we can help with the next step."
     : card === "not_added" ? "This report does not offer a plan right now, so we removed this card and did not charge it. The card you added before stays saved. Contact us and we can help with the next step."
-    : card === "cancelled" ? "Nothing was charged. Your child can take the free online math assessment first, on a laptop or tablet."
+    : card === "cancelled" ? "Your child can take the free online math assessment first, on a laptop or tablet."
     : `Thanks for visiting ${BRAND}. Your child can take the free online math assessment, on a laptop or tablet.`;
   const next = fromReport ? { href: "/account", label: "Back to your account" }
     : card === "unconfirmed" ? { href: "/", label: "Back to home" }

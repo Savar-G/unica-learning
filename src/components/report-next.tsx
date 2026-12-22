@@ -195,7 +195,7 @@ export function ReportNextView({ step, childName, province, asked, start, words,
           <p>We could not check your card. Try again in a moment. {help}</p>
           <button className="btn ghost" type="button" onClick={checkAgain}>Try again</button>
         </div>}
-        {card === "error" && <p className="rpt-next-note" role="alert">We could not open the payment page. Nothing was charged. Try again in a moment. {help}</p>}
+        {card === "error" && <p className="rpt-next-note" role="alert">We could not open the payment page. Try again in a moment. {help}</p>}
         <div className="rpt-plans">
           {step.plans.map((option, i) => (
             <button key={option.plan} className={`btn${i < step.plans.length - 1 ? " ghost" : ""}`} type="button" onClick={() => void choose(option)} disabled={busy !== null || card === "checking" || card === "unknown"} aria-busy={busy === option.plan}>

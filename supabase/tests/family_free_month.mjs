@@ -889,6 +889,8 @@ const CLOCK_READS = {
   "and started_at > clock_timestamp() - interval '23 hours' and claimed_at > clock_timestamp() - interval '30 seconds'": "how long Stripe keeps a key, and how long a request may take before it sends",
   "update public.plan_starts set claim = p_claim, claimed_at = clock_timestamp()": "how long a request holds a start",
   "or coalesce(s.claimed_at, s.started_at) > clock_timestamp() - interval '60 seconds' then": "how long a request holds a start",
+  "update public.referral_rewards set started_at = coalesce(started_at, clock_timestamp()) where id = reward;": "when a late payment used its reward",
+  "update public.referral_entitlements set used_at = coalesce(used_at, clock_timestamp())": "when a late payment used its reward",
   "update public.plan_starts set claim = p_claim, claimed_at = clock_timestamp(), sent_claim = coalesce(sent_claim, gen_random_uuid())": "how long a request holds a start",
 };
 function clockReads(sql) {
