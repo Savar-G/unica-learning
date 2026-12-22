@@ -27,8 +27,7 @@ value and says so in section 9.
 
 One type table serves every workbook page and every level (D-351, approved by Savar and Cedric on 2026-12-01 from the
 six approved Level 3 frames). **No workbook text uses a font, weight, size or ink outside this table.** A level does not
-scale it. A new level, topic or layout uses these roles; a new role comes only with founder approval
-([design review](../../docs/agents/design-review.md) section 3).
+scale it. A new level, topic or layout uses these roles; a new role comes only with founder approval.
 
 **One source.** The table lives in one file: `src/lib/workbook-v2/design/tokens.json`. The v2 renderer, its drawing file
 and its PDF and image checks read that file. The Typst source test checks that text style arguments come from roles.
@@ -354,7 +353,7 @@ the Try this first card from U19. On Days 5 and 10 the Friday 5 replaces the Mix
 6. No school grade, no scan or Teaching Assistant prompt on a day page, no answer key in the book.
 7. Use one page type per page. Apply its colour to chip fills and panels. Use the inks in section 2 for text.
 8. Every level uses this one design language. A new level, topic or page layout prints for a family only after the
-   founder design audit in `docs/agents/design-review.md` section 3 (D-347).
+   founder design audit (D-347).
 
 ## 9. Where the samples differ, and the value this file uses
 
@@ -420,4 +419,4 @@ Answer boxes are at least 56 px high at U1 to U9 and 48 px from U10. Calculation
 
 Every day page has a short, plain instruction. A page with calculation space prints, on its own line under the instruction, in the lead-in label role on the yellow `#FFD23F` highlight, "Show your work under questions 7 and 8." with the real question numbers (Savar, 2026-11-09); the instruction does not say it too, and those work spaces print no label. Keep its circle instruction. A review section is labelled "Review", at most once a page and never under a title that says Review; a reminder box under the "Remember" chip has no "Remember" label of its own. Adult guidance is only for Kindergarten. Use "Read how it works, then try it." for a new idea and "Test yourself." under "Challenge". The error card shows "SPOT THE ERROR", the worked answer, "Is it right?", Yes and No, then "If it's not right, fix it:" and an answer box. Do not print a person's work label.
 
-The cover has a plain title and three learning skills. It has no parent task or next-page notice. The help page names Maya and browser scanning. Do not print a My levels page. See `docs/workbook-feedback-479.md` for the shared schedule and permanent checks. Savar must approve the new U4 sample before merge.
+The cover has a plain title and three learning skills. It has no parent task or next-page notice. The help page names Maya and browser scanning. Do not print a My levels page. Savar must approve the new U4 sample before merge.

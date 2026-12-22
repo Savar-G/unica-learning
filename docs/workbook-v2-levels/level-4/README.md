@@ -1,6 +1,6 @@
 # Level 4 preparation and approvals
 
-Unica Level 4 has 20 topics, each with ten front-and-back sheets. The [reference level prep guide](../../reference-level-prep.md) describes how the reports are built.
+Unica Level 4 has 20 topics, each with ten front-and-back sheets.
 
 | File | Use in UNI-195 |
 | --- | --- |
