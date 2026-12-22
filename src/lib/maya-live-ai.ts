@@ -34,7 +34,7 @@ export function typedSchema(schema: unknown): unknown {
   return out;
 }
 
-export function liveClient(keys: LiveKeys, model: string = LIVE_CHECK_MODEL, send: typeof fetch = fetch): AiClient {
+export function liveClient(keys: LiveKeys, model: string = LIVE_CHECK_MODEL, send: typeof fetch = fetch, effort: "low" | "medium" = "low"): AiClient {
   return {
     model,
     async json(request, signal) {
@@ -44,7 +44,7 @@ export function liveClient(keys: LiveKeys, model: string = LIVE_CHECK_MODEL, sen
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${inferenceToken(keys)}` },
         body: JSON.stringify({
           model, messages: [{ role: "system", content: request.system }, { role: "user", content }],
-          reasoning_effort: "low", max_completion_tokens: request.maxTokens ?? 1500,
+          reasoning_effort: effort, max_completion_tokens: request.maxTokens ?? 1500,
           response_format: { type: "json_schema", json_schema: { name: request.name, strict: true, schema: typedSchema(request.schema) } },
         }),
       });
@@ -56,6 +56,8 @@ export function liveClient(keys: LiveKeys, model: string = LIVE_CHECK_MODEL, sen
     },
   };
 }
+
+export const liveMathClient = (keys: LiveKeys): AiClient => liveClient(keys, LIVE_CHECK_MODEL, fetch, "medium");
 
 export interface LiveReading {
   safety: Severity | null;

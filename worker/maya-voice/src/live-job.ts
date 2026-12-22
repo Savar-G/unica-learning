@@ -7,7 +7,7 @@ import { boardRpcTransport } from "@/lib/board-rpc";
 import { createBoardSpeech } from "@/lib/board-speech";
 import type { VoiceCall } from "@/lib/maya-call";
 import { liveInstructions, LIVE_VOICE } from "@/lib/maya-live";
-import { liveClient, liveReader } from "@/lib/maya-live-ai";
+import { liveClient, liveMathClient, liveReader } from "@/lib/maya-live-ai";
 import { liveNumbers } from "@/lib/maya-live-report";
 import { aiMathReviewer } from "@/lib/maya-math-review";
 import type { ProvidersResult, VoiceCallFacts } from "@/lib/maya-voice";
@@ -44,10 +44,10 @@ export async function runLiveCall({ ctx, call, providers, facts, identity, monit
   const board = createBoardSpeech({ sender, now: () => Date.now(), observe: (snapshot) => call.observeBoard(snapshot) });
   const checks = liveClient(keys);
   const run = new LiveCallRun(call, {
-    mouth, board, notify, reader: liveReader(checks), checker: aiMathReviewer(checks),
+    mouth, board, notify, reader: liveReader(checks), checker: aiMathReviewer(liveMathClient(keys)),
     onEvent: (kind, detail) => log("event", { callId: call.id, kind, ...detail }),
     closed: async () => {
-      if (call.live) log("report", { callId: call.id, ...liveNumbers(call.live.trace()) });
+      if (call.live) log("report", { callId: call.id, ...liveNumbers(call.live.trace()), seconds: Math.round(call.live.session.outcome?.seconds ?? 0) });
       await monitoring.flush();
       await ctx.shutdown("call ended");
     },

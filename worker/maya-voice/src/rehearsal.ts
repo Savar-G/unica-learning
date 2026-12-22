@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { execFile } from "node:child_process";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -5,20 +6,24 @@ import { join } from "node:path";
 import { ReadableStream, type ReadableStreamDefaultController } from "node:stream/web";
 import { promisify } from "node:util";
 import { initializeLogger, voice } from "@livekit/agents";
-import { AudioFrame } from "@livekit/rtc-node";
+import { AudioFrame, AudioSource, AudioStream, LocalAudioTrack, Room, RoomEvent, TrackPublishOptions, TrackSource } from "@livekit/rtc-node";
+import { AccessToken } from "livekit-server-sdk";
+import { createBoardReceiver } from "@/lib/board-protocol";
+import { BOARD_RPC, boardRpcHandler } from "@/lib/board-rpc";
 import { memoryWordingHistoryStore } from "@/lib/maya";
 import { mayaCalls } from "@/lib/maya-call";
 import { memoryCallStore, memoryConnectionLog } from "@/lib/maya-call-memory";
 import { learningEvents } from "@/lib/learning-events";
 import { memoryLearningEventStore } from "@/lib/learning-events-memory";
 import { liveInstructions, LIVE_VOICE } from "@/lib/maya-live";
-import { liveClient, liveReader } from "@/lib/maya-live-ai";
+import { liveClient, liveMathClient, liveReader } from "@/lib/maya-live-ai";
 import { liveNumbers, spread } from "@/lib/maya-live-report";
 import { aiMathReviewer } from "@/lib/maya-math-review";
 import { ruleMayaModel } from "@/lib/maya-model-fake";
 import { SAMPLE_PACKAGES } from "@/lib/maya-samples";
-import { voiceProviders } from "@/lib/maya-voice";
+import { ATTR, childIdentity, voiceProviders, voiceRoom } from "@/lib/maya-voice";
 import { LiveCallRun } from "./live";
+import { runLiveCall } from "./live-job";
 import { liveVoice } from "./live-mouth";
 import { makeProviders } from "./providers";
 
@@ -100,44 +105,33 @@ class Ear extends voice.AudioOutput {
   }
 }
 
-async function rehearse(plan: Rehearsal) {
+async function prepare(plan: Rehearsal) {
   const config = voiceProviders({ ...process.env, MAYA_STT: "inference", MAYA_TTS: "inference" });
   if (!config.ok || config.voice.provider !== "inference") throw new Error(config.ok ? "no inference voice" : config.problems.join("; "));
   const keys = { apiKey: config.voice.apiKey, apiSecret: config.voice.apiSecret };
-  const audio = await Promise.all(plan.lines.map((line) => spokenLine(line.text)));
   const store = memoryCallStore({ testFamilies: [PARENT] });
-  let id = 0;
   const calls = mayaCalls({
     store, connections: memoryConnectionLog(store, Date.now), alerts: { send: async () => {}, list: async () => [] }, history: memoryWordingHistoryStore(),
     events: learningEvents(memoryLearningEventStore({ children: [{ id: CHILD, parentId: PARENT }], tests: [] })), rebuild: async () => true, model: () => ({ ...ruleMayaModel(), output: 3 as const }), isTestFamily: async () => true,
-    clock: Date.now, newId: () => `00000000-0000-4000-8000-${String(++id).padStart(12, "0")}`, seed: () => 42,
+    clock: Date.now, newId: randomUUID, seed: () => 42,
   });
   const started = await calls.startVoice({ kind: "admin_test", parentId: PARENT, childId: CHILD, childName: "Leah", package: SAMPLE_PACKAGES[plan.question], confirmWorkbook: false, startedBy: "rehearsal" });
   if (!started.ok) throw new Error(started.error);
   const checks = liveClient(keys);
   const opened = await calls.openVoice(started.view.id, config.ids, "Leah", { voice: LIVE_VOICE, checker: checks.model });
   if (!opened.ok || !opened.call.live) throw new Error("the live call did not open");
-  const { tts } = await makeProviders({ speechToText: { provider: "fake" }, voice: config.voice });
-  const parts = liveVoice({ keys, voice: LIVE_VOICE, instructions: liveInstructions(opened.call.live.session), tts });
   const from = Date.now();
   const log: string[] = [];
   const note = (kind: string, text = "") => void log.push(`${((Date.now() - from) / 1000).toFixed(1).padStart(5)} ${kind}${text ? `: ${text}` : ""}`);
-  const mouth = { ...parts.mouth };
-  mouth.think = (text) => { note("  told", text.replaceAll("\n", " ")); parts.mouth.think(text); };
-  mouth.reply = (text) => { note("  asked", text); parts.mouth.reply(text); };
-  mouth.sayFixed = async (text) => { note("FIXED", text); await parts.mouth.sayFixed(text); note("fixed line done"); };
-  const run = new LiveCallRun(opened.call, { mouth, reader: liveReader(checks), checker: aiMathReviewer(checks), notify: () => {}, onEvent: (kind, detail) => note(`  * ${kind}`, Object.keys(detail).length ? JSON.stringify(detail) : "") });
-  parts.listen({
-    get silent() { return run.silent; },
-    get yielding() { return run.yielding; },
-    modelReady: () => { note("ready"); run.modelReady(); }, modelFailed: (fatal) => { note("model failed", String(fatal)); run.modelFailed(fatal); },
-    childAudio: (samples, rate) => run.childAudio(samples, rate), mayaAudio: (samples) => run.mayaAudio(samples),
-    delta: (text) => run.delta(text), partial: (text) => run.partial(text), heard: (text) => { note("CHILD heard", text); run.heard(text); },
-  });
-  const microphone = new Microphone();
-  const ear = new Ear();
-  parts.session.input.audio = microphone;
-  parts.session.output.audio = ear;
+  return { config: { ...config, voice: config.voice }, keys, store, call: opened.call, live: opened.call.live, checks, log, note };
+}
+
+interface Stage { ear: Pick<Ear, "speaking" | "lastLoud" | "nextSound">; send(frame: Int16Array): void; join(): Promise<void>; over(): boolean; finish(): Promise<void> }
+
+async function play(plan: Rehearsal, ready: Awaited<ReturnType<typeof prepare>>, stage: Stage) {
+  const { note, log, store } = ready;
+  const { ear } = stage;
+  const audio = await Promise.all(plan.lines.map((line) => spokenLine(line.text)));
   let line: Int16Array | null = null;
   let offset = 0;
   let sent = 0;
@@ -150,22 +144,20 @@ async function rehearse(plan: Rehearsal) {
         offset += FRAME;
         if (offset >= line.length) line = null;
       }
-      microphone.push(frame);
+      stage.send(frame);
       sent++;
     }
   }, 5);
   const heardAt: number[] = [];
-  const until = async (test: () => boolean, ms: number) => { const end = Date.now() + ms; while (!test() && !run.done && Date.now() < end) await wait(10); return test(); };
+  const until = async (test: () => boolean, ms: number) => { const end = Date.now() + ms; while (!test() && !stage.over() && Date.now() < end) await wait(10); return test(); };
   const quiet = () => Date.now() - ear.lastLoud > 1800;
   try {
-    await run.agentJoined();
-    await parts.session.start({ agent: parts.agent, record: false });
     let first = ear.nextSound();
-    await run.childJoined();
+    await stage.join();
     await Promise.race([first, wait(12_000)]);
     await until(quiet, 15_000);
     for (const [i, step] of plan.lines.entries()) {
-      if (run.done) break;
+      if (stage.over()) break;
       if (step.cutIn) await until(() => ear.speaking, 6000).then(() => wait(1200));
       note("CHILD says", step.text);
       offset = 0;
@@ -178,23 +170,112 @@ async function rehearse(plan: Rehearsal) {
       if (!plan.lines[i + 1]?.cutIn) await until(quiet, 20_000);
     }
     if (plan.ends) await until(() => false, 14_000);
-    const endedAlone = run.done !== null;
-    await run.finish({ reason: "child_stopped" });
+    const endedAlone = stage.over();
+    await stage.finish();
     const row = store.rows()[0];
     const said = (row.trace?.turns ?? []).flatMap((turn) => turn.kind === "child" ? [`Child: ${turn.text}`] : turn.kind === "maya" ? [`Maya: ${(turn.output?.say ?? []).join(" ")}`] : []);
-    return { name: plan.name, look: plan.look, endedAlone, passedEnd: endedAlone === plan.ends, outcome: row.outcome, heardAt: heardAt.map(Math.round), numbers: row.trace ? liveNumbers(row.trace) : null, said, log };
+    const maths = (row.trace?.turns ?? []).flatMap((turn) => turn.kind === "maya" ? turn.attempts.flatMap((a) => a.math ?? []) : []).filter((m) => m.verdict !== "true");
+    return { name: plan.name, look: plan.look, endedAlone, passedEnd: endedAlone === plan.ends, outcome: row.outcome, heardAt: heardAt.map(Math.round), numbers: row.trace ? liveNumbers(row.trace) : null, said, maths, log };
   } finally {
     clearInterval(pace);
-    await run.finish({ detail: "the rehearsal stopped" }).catch(() => {});
+    await stage.finish().catch(() => {});
   }
 }
 
-export async function rehearseAll(out: string, only?: string) {
+async function rehearse(plan: Rehearsal) {
+  const ready = await prepare(plan);
+  const { config, keys, checks, note } = ready;
+  const { tts } = await makeProviders({ speechToText: { provider: "fake" }, voice: config.voice });
+  const parts = liveVoice({ keys, voice: LIVE_VOICE, instructions: liveInstructions(ready.live.session), tts });
+  const mouth = { ...parts.mouth };
+  mouth.think = (text) => { note("  told", text.replaceAll("\n", " ")); parts.mouth.think(text); };
+  mouth.reply = (text) => { note("  asked", text); parts.mouth.reply(text); };
+  mouth.sayFixed = async (text) => { note("FIXED", text); await parts.mouth.sayFixed(text); note("fixed line done"); };
+  const run = new LiveCallRun(ready.call, { mouth, reader: liveReader(checks), checker: aiMathReviewer(liveMathClient(keys)), notify: () => {}, onEvent: (kind, detail) => note(`  * ${kind}`, Object.keys(detail).length ? JSON.stringify(detail) : "") });
+  parts.listen({
+    get silent() { return run.silent; },
+    get yielding() { return run.yielding; },
+    modelReady: () => { note("ready"); run.modelReady(); }, modelFailed: (fatal) => { note("model failed", String(fatal)); run.modelFailed(fatal); },
+    childAudio: (samples, rate) => run.childAudio(samples, rate), mayaAudio: (samples) => run.mayaAudio(samples),
+    delta: (text) => run.delta(text), partial: (text) => run.partial(text), heard: (text) => { note("CHILD heard", text); run.heard(text); },
+  });
+  const microphone = new Microphone();
+  const ear = new Ear();
+  parts.session.input.audio = microphone;
+  parts.session.output.audio = ear;
+  return play(plan, ready, {
+    ear, send: (frame) => microphone.push(frame), over: () => run.done !== null, finish: () => run.finish({ reason: "child_stopped" }),
+    join: async () => { await run.agentJoined(); await parts.session.start({ agent: parts.agent, record: false }); await run.childJoined(); },
+  });
+}
+
+class RoomEar {
+  lastLoud = -Infinity;
+  private waiters: ((at: number) => void)[] = [];
+  get speaking() { return Date.now() - this.lastLoud < 400; }
+  nextSound(): Promise<number> { return new Promise((done) => this.waiters.push(done)); }
+  hear(samples: Int16Array) {
+    if (!samples.some((v) => Math.abs(v) > 300)) return;
+    this.lastLoud = Date.now();
+    for (const done of this.waiters.splice(0)) done(this.lastLoud);
+  }
+}
+
+async function rehearseInRoom(plan: Rehearsal) {
+  const url = process.env.LIVEKIT_URL;
+  if (!url) throw new Error("LIVEKIT_URL is not set");
+  const ready = await prepare(plan);
+  const { call, config, keys, note, store } = ready;
+  const name = voiceRoom(call.id);
+  const identity = childIdentity(CHILD);
+  const token = (who: string, attributes?: Record<string, string>) => {
+    const made = new AccessToken(keys.apiKey, keys.apiSecret, { identity: who, ttl: 600, attributes });
+    made.addGrant({ room: name, roomJoin: true, canPublish: true, canSubscribe: true, canPublishData: true, canUpdateOwnMetadata: true });
+    return made.toJwt();
+  };
+  const [worker, child] = [new Room(), new Room()];
+  const ear = new RoomEar();
+  const source = new AudioSource(RATE, 1);
+  const receiver = createBoardReceiver({ sessionId: call.id, clock: Date.now });
+  const board = boardRpcHandler(receiver, { allowed: (who) => who === "maya-rehearsal", changed: () => note("board changed") });
+  let over = false;
+  const closing: (() => Promise<void>)[] = [];
+  child.on(RoomEvent.TrackSubscribed, (track) => void (async () => { for await (const frame of new AudioStream(track, RATE, 1)) ear.hear(frame.data); })().catch(() => {}));
+  child.on(RoomEvent.DataReceived, (data, _from, _kind, topic) => { if (topic === "maya.call" && JSON.parse(new TextDecoder().decode(data)).ended) note("the app heard the call end"); });
+  let job: Promise<void> = Promise.resolve();
+  const leave = async () => { over = true; await Promise.allSettled([worker.disconnect(), child.disconnect()]); };
+  try {
+    return await play(plan, ready, {
+      ear, over: () => over,
+      send: (frame) => { void source.captureFrame(new AudioFrame(frame, RATE, 1, frame.length)).catch(() => {}); },
+      join: async () => {
+        await worker.connect(url, await token("maya-rehearsal"), { autoSubscribe: true, dynacast: false });
+        const ctx = { room: worker, addShutdownCallback: (run: () => Promise<void>) => { closing.push(run); }, shutdown: () => { over = true; } };
+        const facts = { id: call.id, parentId: PARENT, childId: CHILD, mode: "voice" as const, status: "live" as const };
+        job = runLiveCall({ ctx: ctx as never, call, providers: config, facts, identity, monitoring: { flush: async () => {} }, cancelled: async () => false }).catch((error: Error) => { over = true; note("JOB FAILED", error.message); });
+        await child.connect(url, await token(identity, { [ATTR.call]: call.id, [ATTR.parent]: PARENT, [ATTR.child]: CHILD }), { autoSubscribe: true, dynacast: false });
+        child.localParticipant!.registerRpcMethod(BOARD_RPC, async (data) => board(data.callerIdentity, data.payload));
+        await child.localParticipant!.publishTrack(LocalAudioTrack.createAudioTrack("microphone", source), new TrackPublishOptions({ source: TrackSource.SOURCE_MICROPHONE }));
+        note("child joined the room");
+      },
+      finish: async () => {
+        if (!over) await child.localParticipant!.performRpc({ destinationIdentity: "maya-rehearsal", method: "maya.hang_up", payload: "" }).catch((error: Error) => note("hang up failed", error.message));
+        const end = Date.now() + 5000;
+        while (store.rows()[0].status !== "ended" && Date.now() < end) await wait(50);
+        for (const run of closing.splice(0)) await run().catch(() => {});
+        await leave();
+        await job;
+      },
+    });
+  } finally { await leave(); }
+}
+
+export async function rehearseAll(out: string, only?: string, inRoom = false) {
   initializeLogger({ pretty: false, level: "error" });
   const plans = REHEARSALS.filter((plan) => !only || plan.name === only);
-  const results = await Promise.all(plans.map((plan) => rehearse(plan).catch((error: Error) => ({ name: plan.name, error: error.message }))));
+  const results = await Promise.all(plans.map((plan) => (inRoom ? rehearseInRoom : rehearse)(plan).catch((error: Error) => ({ name: plan.name, error: error.message }))));
   await mkdir(out, { recursive: true });
-  await writeFile(join(out, "live-rehearsal.json"), JSON.stringify(results, null, 2));
+  await writeFile(join(out, inRoom ? "live-rehearsal-room.json" : "live-rehearsal.json"), JSON.stringify(results, null, 2));
   const waits = results.flatMap((r) => ("heardAt" in r ? r.heardAt : []));
   return { results, waits: spread(waits) };
 }

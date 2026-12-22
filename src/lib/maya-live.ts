@@ -105,7 +105,7 @@ Safety: If the child says anything about being hurt, unsafe, or wanting to hurt 
 }
 
 export function liveOpening(session: Session): string {
-  return `The child just joined. In two short friendly sentences, say hi, say you're Maya, an AI tutor, name the question "${session.package?.text ?? ""}" and ask for their first idea. No hint. Stop at once if they speak.`;
+  return `The child just joined. In two short friendly sentences, say hi, say you're Maya, an AI tutor, name the question "${(session.package?.text ?? "").replace(/\s*=\s*[?□_]+\s*$/, "")}" and ask for their first idea. No hint. Stop at once if they speak.`;
 }
 
 export function liveRecap(session: Session): string {
@@ -255,6 +255,7 @@ export function liveSession(options: TextSessionOptions & { resume: SavedTextSes
         heardSentences.add(key);
       }
       const review = /\d/.test(text) || numbersIn(text).length > 0 ? mathReviewInput(session, text, reply) : null;
+      if (review?.childAnswer?.verdict === "unknown") review.childAnswer = null;
       reply.push(text);
       turn.output!.say.push(text);
       if (session.solved === "child" && !fresh) {

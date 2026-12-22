@@ -4,7 +4,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 
-const { values } = parseArgs({ options: { "credits-checked": { type: "boolean" }, only: { type: "string" }, out: { type: "string", default: "traces/maya-live" } } });
+const { values } = parseArgs({ options: { "credits-checked": { type: "boolean" }, only: { type: "string" }, room: { type: "boolean" }, out: { type: "string", default: "traces/maya-live" } } });
 if (!values["credits-checked"]) throw Error("A rehearsal spends LiveKit credits. Check the balance, then pass --credits-checked.");
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, "../..");
@@ -16,7 +16,7 @@ try {
     alias: { "@": resolve(root, "src"), "server-only": resolve(root, "node_modules/server-only/empty.js") },
   });
   const { rehearseAll } = await import(pathToFileURL(join(dir, "rehearsal.mjs")).href);
-  const { results, waits } = await rehearseAll(resolve(root, values.out), values.only);
+  const { results, waits } = await rehearseAll(resolve(root, values.out), values.only, !!values.room);
   for (const { log, ...result } of results) {
     console.log(`\n== ${result.name}\n${(log ?? []).join("\n")}`);
     console.log(JSON.stringify(result, null, 1));

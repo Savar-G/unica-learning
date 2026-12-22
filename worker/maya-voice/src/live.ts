@@ -356,7 +356,10 @@ export class LiveCallRun {
     const { checker } = this.options;
     if (!review || !checker) return;
     this.track((async () => {
-      const result = await runMathReview(checker, review, MATH_LIMIT_MS, undefined, MATH_LIMIT_MS, this.checks.signal);
+      const check = () => runMathReview(checker, review, MATH_LIMIT_MS, undefined, MATH_LIMIT_MS, this.checks.signal);
+      const first = await check();
+      const second = first.verdict === "false" ? await check() : null;
+      const result = second?.verdict === "true" ? { verdict: "unsure" as const, reason: `two checks disagreed: ${first.reason}` } : first;
       if (this.checks.signal.aborted) return;
       const fix = this.live.reviewed(text, result);
       this.options.onEvent?.("math", { verdict: result.verdict });

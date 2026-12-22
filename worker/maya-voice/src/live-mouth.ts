@@ -1,4 +1,4 @@
-// External (LiveKit Agents 1.9.5): the duplex session buffers the microphone in 100 ms chunks and takes no speech_eagerness option, so both are set on the session it opens. Its adapter logs the words of a reply that had no sound, so words said while hushed are dropped before it.
+// External (LiveKit Agents 1.9.5): the duplex session buffers the microphone in 100 ms chunks and takes no speech_eagerness option, so both are set on the session it opens. It keeps every chunk until the line opens and then sends them at once, which GPT-Live refuses as too fast and answers late, so only the newest chunks wait. Its adapter logs the words of a reply that had no sound, so words said while hushed are dropped before it.
 import { TransformStream } from "node:stream/web";
 import { AudioByteStream, inference, voice, type tts } from "@livekit/agents";
 import type { AudioFrame } from "@livekit/rtc-node";
@@ -9,8 +9,17 @@ import type { LiveMouth } from "./live";
 const RATE = 24_000;
 const MIC_SAMPLES = 480;
 const EAGERNESS = "high";
+const WAITING_CHUNKS = 25;
 
 type Duplex = ReturnType<inference.DuplexModel["session"]>;
+
+interface Waiting { event: { type: string } }
+
+export function dropStaleAudio(waiting: Waiting[], keep = WAITING_CHUNKS): void {
+  const audio = waiting.filter((x) => x.event.type === "session.input_audio.append");
+  const stale = new Set(audio.slice(0, Math.max(0, audio.length - keep)));
+  if (stale.size) waiting.splice(0, waiting.length, ...waiting.filter((x) => !stale.has(x)));
+}
 
 export interface LiveEars {
   readonly silent: boolean;
@@ -53,6 +62,7 @@ export function liveVoice(options: { keys: LiveKeys; voice: string; instructions
     duplex.pushAudio = (frame: AudioFrame) => {
       ears?.childAudio(frame.data, frame.sampleRate);
       push(frame);
+      dropStaleAudio((duplex as unknown as { queued: Waiting[] }).queued);
     };
     const audio = duplex.audioStream.pipeThrough(new TransformStream({
       transform(value, out) {

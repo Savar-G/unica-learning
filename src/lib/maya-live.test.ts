@@ -36,6 +36,17 @@ describe("the live lesson", () => {
     expect(liveSummary([trace])).toMatchObject({ calls: 1, solved: 1, independent: 1, childTurns: 1, mayaTurns: 2 });
   });
 
+  it("does not hand the maths check a verdict the code does not have", async () => {
+    const { live } = await lesson("add-27-39");
+    live.hear("I got fifty-six");
+    live.hear("Seven plus nine is sixteen, so I wrote the");
+    live.hear("six");
+    expect(live.say("Right, write the 6 in the ones and carry the 1.").review?.childAnswer ?? null).toBeNull();
+    live.replied();
+    live.hear("The answer is 76");
+    expect(live.say("Yes, 76 is right.").review?.childAnswer?.verdict).toBe("wrong");
+  });
+
   it("tells the voice only what the code is sure of", async () => {
     const { live } = await lesson();
     expect(live.hear("Why is it 12?").notes.join(" ")).not.toMatch(/Code |confirm it warmly|childAnswer/);

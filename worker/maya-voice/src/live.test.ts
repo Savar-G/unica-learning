@@ -1,3 +1,4 @@
+import { inference, initializeLogger } from "@livekit/agents";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { templateSkills } from "@/lib/assessment";
 import { learningEvents } from "@/lib/learning-events";
@@ -14,6 +15,7 @@ import { setProductObserver } from "@/lib/product-monitoring";
 import type { QuestionPackage } from "@/lib/question-package";
 import type { CallUpdate, Timers } from "./agent";
 import { ALARM_MS, CHECK_IN_MS, LiveCallRun, NO_RESPONSE_MS } from "./live";
+import { dropStaleAudio } from "./live-mouth";
 import { LiveTurns } from "./live-turns";
 
 const PARENT = "11111111-1111-4111-8111-111111111111";
@@ -207,6 +209,17 @@ describe("a live call", () => {
     expect(c.run.done).toBeNull();
   });
 
+  it("does not have Maya take back a true sentence when a second check clears it", async () => {
+    let asked = 0;
+    const c = await liveCall({ review: async () => (++asked === 1 ? { verdict: "false", reason: "misread" } : { verdict: "true", reason: "all true" }) });
+    await c.join();
+    await c.maya("Seven plus nine is sixteen.");
+    expect(asked).toBe(2);
+    expect(c.said("reply").join(" ")).not.toMatch(/That is wrong/);
+    expect(c.report()).not.toContain("wrong_math");
+    expect(c.report()).toContain("unread_math");
+  });
+
   it("has Maya correct a wrong sentence out loud", async () => {
     const c = await liveCall({ review: async () => ({ verdict: "false", reason: "7 + 9 is 16." }) as never });
     await c.join();
@@ -327,5 +340,23 @@ describe("turn timing in a live call", () => {
     t.run(1200, { child: true });
     t.run(3200, {});
     expect(t.events).toEqual([["unheard", undefined]]);
+  });
+});
+
+describe("the child's sound while the line opens", () => {
+  it("keeps every command and only the newest sound", () => {
+    const audio = (n: number) => ({ event: { type: "session.input_audio.append", n } });
+    const start = { event: { type: "session.thinking.append" } };
+    const waiting = [audio(1), start, audio(2), audio(3)];
+    dropStaleAudio(waiting, 2);
+    expect(waiting).toEqual([start, audio(2), audio(3)]);
+  });
+
+  it("still finds the kit's waiting list", () => {
+    initializeLogger({ pretty: false, level: "silent" });
+    const duplex = new inference.DuplexModel({ apiKey: "key", apiSecret: "secret", baseURL: "http://127.0.0.1:9/v1", model: "openai/gpt-live-1.1" }).session();
+    duplex.on("error", () => {});
+    expect((duplex as unknown as { queued: unknown }).queued).toEqual([]);
+    void duplex.close();
   });
 });
