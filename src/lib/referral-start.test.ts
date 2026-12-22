@@ -52,6 +52,14 @@ it("does not say nothing was charged when the discount is missing and an earlier
  vi.useFakeTimers({now:Date.now()+120_000});
  try{expect(await startPlan(f.s,start,undefined,f.billing.store,withSignup(f,"missing"))).toEqual({ok:false,error:"unconfirmed"});}finally{vi.useRealTimers();}
 });
+it("does not say nothing was charged when another press starts a plan in the meantime, or the record cannot be read",async()=>{
+ const f=fixture(),other={...f.referrals,signupDiscount:async()=>{await startPlan(f.s,start,undefined,f.billing.store,f.referrals);return "missing" as const;}};
+ expect(await startPlan(f.s,start,undefined,f.billing.store,other)).toEqual({ok:false,error:"unconfirmed"});
+ const g=fixture();let reads=0;
+ const store={...g.billing.store,cardRow:async(id:string)=>{if(reads++)throw Error("Database down");return g.billing.store.cardRow(id);}};
+ expect(await startPlan(g.s,start,undefined,store,withSignup(g,"missing"))).toEqual({ok:false,error:"unconfirmed"});
+ expect(g.requests).toHaveLength(0);
+});
 it("puts the saved sign-up discount on the first charge, and keeps the referral for another month",async()=>{
  const f=fixture();expect(await startPlan(f.s,start,undefined,f.billing.store,withSignup(f,{coupon:"school"}))).toMatchObject({ok:true});
  expect(f.order).toEqual(["signup","charge"]);expect(f.requests[0].get("discounts[0][coupon]")).toBe("school");expect(f.requests[0].has("discounts[1][coupon]")).toBe(false);

@@ -117,10 +117,11 @@ alter table public.child_free_months enable row level security;
 revoke all on public.child_free_months from public, anon, authenticated, service_role;
 grant select on public.child_free_months to service_role;
 
+-- Starts are recorded in whole seconds, so a page opened in the same second as the first start counts as opened before it.
 create function public.child_free_month_owed(p_child uuid) returns boolean
 language sql stable security definer set search_path = '' as $$
   select exists (select 1 from public.child_free_months m left join public.family_first_starts f on f.parent_id = m.parent_id
-      where m.child_id = p_child and (m.shown = 'own' or f.parent_id is null or m.opened_at < f.started_at))
+      where m.child_id = p_child and (m.shown = 'own' or f.parent_id is null or date_trunc('second', m.opened_at) <= f.started_at))
     and not exists (select 1 from public.plan_starts s join public.card_setups c on c.id = s.card_setup_id
       where c.child_id = p_child and s.state in ('started', 'other'))
     and not exists (select 1 from public.child_plan_states where child_id = p_child and kind <> 'not_started');

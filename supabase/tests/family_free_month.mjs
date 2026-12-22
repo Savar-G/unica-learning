@@ -466,10 +466,21 @@ async function check(db, peer, migration) {
     "an earlier page keeps its promise on a card saved with no page on record": async () => {
       const f = await family();
       await begin(f, 0);
+      await age(f.parent, 1);
       await db.query("update card_setups set card_saved_at = $2 where id = $1", [f.cards[1], ago(0)]);
       assert.equal((await offer(f, 1)).window, "ended");
       await earlier(f, 1, "cs_v_" + f.cards[1], "2026-11-01T00:00:00Z");
       assert.equal((await offer(f, 1)).window, "own");
+    },
+    "a page opened in the same second as the first start keeps its promise": async () => {
+      for (const [opens, window] of [["10:00:00.900", "own"], ["10:00:01.000", "ended"]]) {
+        const f = await family();
+        await begin(f, 0);
+        await db.query("update family_first_starts set started_at = '2026-12-01T10:00:00Z' where parent_id = $1", [f.parent]);
+        await db.query("update plan_starts set first_charge_at = now() - interval '1 day' where parent_id = $1", [f.parent]);
+        await earlier(f, 1, "cs_z_" + f.cards[1], `2026-12-01T${opens}Z`);
+        assert.equal((await offer(f, 1)).window, window);
+      }
     },
     "a sibling's start that settles later gives the same answer": async () => {
       for (const [settle, window] of [["started", "ended"], ["refused", "new"]]) {
