@@ -44,60 +44,120 @@ language sql stable security definer set search_path = '' as $$
 $$;
 revoke all on function public.has_family_free_month(uuid) from public, anon, authenticated, service_role;
 
-create function public.promise_family_free_month(p_parent uuid) returns void
+create function public.promise_family_free_month(p_parent uuid, p_told_at timestamptz) returns void
 language sql security definer set search_path = '' as $$
-  insert into public.family_free_months as g (parent_id, source, promised_at) values (p_parent, 'checkout', now())
+  insert into public.family_free_months as g (parent_id, source, promised_at) values (p_parent, 'checkout', p_told_at)
   on conflict (parent_id) where revoked_at is null do update set promised_at = excluded.promised_at where g.promised_at is null;
 $$;
-revoke all on function public.promise_family_free_month(uuid) from public, anon, authenticated, service_role;
+revoke all on function public.promise_family_free_month(uuid, timestamptz) from public, anon, authenticated, service_role;
 
--- The promise one child's own finished payment page made: 30 free days from the day that child's plan starts. What a
--- sibling did in between never shortens it. The family's month in the table above is used up by the family's first plan.
+-- When the family's first plan started. It stays when that child is deleted. A plan older than our start records has only
+-- the time its state was first recorded, or '-infinity' when nothing dates it.
+create table public.family_first_starts (
+  parent_id uuid primary key references public.parents(id) on delete cascade,
+  started_at timestamptz not null
+);
+alter table public.family_first_starts enable row level security;
+revoke all on public.family_first_starts from public, anon, authenticated, service_role;
+grant select on public.family_first_starts to service_role;
+
+create function public.note_family_first_start(p_parent uuid, p_at timestamptz) returns void
+language sql security definer set search_path = '' as $$
+  insert into public.family_first_starts as f (parent_id, started_at) values (p_parent, coalesce(p_at, '-infinity'))
+  on conflict (parent_id) do update set started_at = excluded.started_at where excluded.started_at < f.started_at;
+$$;
+revoke all on function public.note_family_first_start(uuid, timestamptz) from public, anon, authenticated, service_role;
+
+create function public.note_started_plan() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  perform public.note_family_first_start(new.parent_id, new.started_at);
+  return new;
+end $$;
+revoke all on function public.note_started_plan() from public, anon, authenticated, service_role;
+create trigger note_started_plan after insert or update of state on public.plan_starts
+  for each row when (new.state in ('started', 'other')) execute function public.note_started_plan();
+
+create function public.note_plan_without_start() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  if not exists (select 1 from public.plan_starts s join public.card_setups c on c.id = s.card_setup_id
+      where c.child_id = new.child_id and s.state in ('open', 'started', 'other')) then
+    perform public.note_family_first_start(new.parent_id, least(new.event_at, new.next_charge_at - interval '720 hours'));
+  end if;
+  return new;
+end $$;
+revoke all on function public.note_plan_without_start() from public, anon, authenticated, service_role;
+create trigger note_plan_without_start after insert or update of kind on public.child_plan_states
+  for each row when (new.kind <> 'not_started') execute function public.note_plan_without_start();
+
+select public.note_family_first_start(parent_id, at) from (
+  select parent_id, started_at at from public.plan_starts where state in ('started', 'other')
+  union all
+  select s.parent_id, least(s.event_at, s.next_charge_at - interval '720 hours') from public.child_plan_states s
+    where s.kind <> 'not_started' and not exists (select 1 from public.plan_starts x join public.card_setups c on c.id = x.card_setup_id
+      where c.child_id = s.child_id and x.state in ('open', 'started', 'other'))
+  union all
+  select w.parent_id, w.started_at from public.family_plan_windows w
+    where w.confirmed and not w.released and not exists (select 1 from public.children c where c.id = w.first_child_id)
+) known;
+
+-- What one child's finished payment page told the parent, and when that page was opened. 'own': 30 free days from the day
+-- this child's plan starts, whatever a sibling does. 'family': the family's one free month, which gives this child 30 days
+-- only when the page was opened before the family's first plan started. A page opened later showed the shared window.
 create table public.child_free_months (
   child_id uuid primary key references public.children(id) on delete cascade,
   parent_id uuid not null references public.parents(id) on delete cascade,
   session_id text,
-  promised_at timestamptz not null default now()
+  shown text not null check (shown in ('own', 'family')),
+  opened_at timestamptz not null
 );
 create index child_free_months_parent_idx on public.child_free_months(parent_id);
 alter table public.child_free_months enable row level security;
 revoke all on public.child_free_months from public, anon, authenticated, service_role;
 grant select on public.child_free_months to service_role;
 
--- A page with no terms row came from the earlier site. It promised 30 days unless the family's first plan had already
--- started when it was opened, and a payment page stays open for at most 24 hours.
-create function public.earlier_page_promised(p_parent uuid, p_saved timestamptz) returns boolean
+-- Starts are recorded in whole seconds, so a page opened in the same second as the first start counts as opened before it.
+create function public.child_free_month_owed(p_child uuid) returns boolean
 language sql stable security definer set search_path = '' as $$
-  select not exists (select 1 from public.plan_starts where parent_id = p_parent and state in ('started', 'other')
-      and started_at < p_saved - interval '24 hours')
-    and not exists (select 1 from public.child_plan_states where parent_id = p_parent and kind <> 'not_started'
-      and event_at < p_saved - interval '24 hours');
+  select exists (select 1 from public.child_free_months m left join public.family_first_starts f on f.parent_id = m.parent_id
+      where m.child_id = p_child and (m.shown = 'own' or f.parent_id is null or date_trunc('second', m.opened_at) <= f.started_at))
+    and not exists (select 1 from public.plan_starts s join public.card_setups c on c.id = s.card_setup_id
+      where c.child_id = p_child and s.state in ('started', 'other'))
+    and not exists (select 1 from public.child_plan_states where child_id = p_child and kind <> 'not_started');
 $$;
-revoke all on function public.earlier_page_promised(uuid, timestamptz) from public, anon, authenticated, service_role;
+revoke all on function public.child_free_month_owed(uuid) from public, anon, authenticated, service_role;
 
--- A finished payment page that showed the free month promises it, also when another page saved the card first.
-create function public.keep_checkout_free_month(p_parent uuid, p_child uuid, p_session text) returns void
+-- A finished payment page keeps its promise, also when another page saved the card first. Only recorded times count: a page
+-- processed late gets the answer it would have got at once. A page with no terms row came from the earlier site. That site
+-- registered each page when it opened, and p_saved_at is the oldest time known for a page it did not register. Until its
+-- shared family window went live on 2026-11-09, its pages promised every child a free month of its own.
+create function public.keep_checkout_free_month(p_parent uuid, p_child uuid, p_session text, p_saved_at timestamptz) returns void
 language plpgsql security definer set search_path = '' as $$
 declare
   told text;
+  opened timestamptz;
 begin
-  select plan_window into told from public.plan_checkout_terms where session_id = p_session;
+  select plan_window, created_at into told, opened from public.plan_checkout_terms where session_id = p_session;
   if found then
     if told not in ('new', 'own') then return; end if;
-  elsif not public.earlier_page_promised(p_parent, now()) then
-    return;
+    told := 'own';
+  else
+    opened := least(p_saved_at, (select created_at from public.report_checkout_sessions where session_id = p_session));
+    told := case when opened < '2026-11-09 17:45:48+00' then 'own' else 'family' end;
   end if;
-  insert into public.child_free_months(child_id, parent_id, session_id) values (p_child, p_parent, p_session)
-  on conflict (child_id) do nothing;
-  perform public.promise_family_free_month(p_parent);
+  insert into public.child_free_months as m (child_id, parent_id, session_id, shown, opened_at) values (p_child, p_parent, p_session, told, opened)
+  on conflict (child_id) do update set session_id = excluded.session_id, shown = excluded.shown, opened_at = excluded.opened_at
+    where m.shown = 'family' and (excluded.shown = 'own' or excluded.opened_at < m.opened_at);
+  if public.child_free_month_owed(p_child) then perform public.promise_family_free_month(p_parent, opened); end if;
 end $$;
-revoke all on function public.keep_checkout_free_month(uuid, uuid, text) from public, anon, authenticated, service_role;
+revoke all on function public.keep_checkout_free_month(uuid, uuid, text, timestamptz) from public, anon, authenticated, service_role;
 
 create function public.keep_promised_free_month() returns trigger
 language plpgsql security definer set search_path = '' as $$
 begin
   if tg_op = 'UPDATE' and old.card_saved_at is not null then return new; end if;
-  perform public.keep_checkout_free_month(new.parent_id, new.child_id, new.card_saved_session);
+  perform public.keep_checkout_free_month(new.parent_id, new.child_id, new.card_saved_session, new.card_saved_at);
   return new;
 end $$;
 revoke all on function public.keep_promised_free_month() from public, anon, authenticated, service_role;
@@ -113,10 +173,8 @@ select parent_id, 'earlier_offer', now() from (
   union select parent_id from public.family_plan_windows where not released
 ) earlier
 where exists (select 1 from public.parents p where p.id = earlier.parent_id);
-insert into public.child_free_months(child_id, parent_id, session_id, promised_at)
-select c.child_id, c.parent_id, c.card_saved_session, c.card_saved_at from public.card_setups c
-where c.card_saved_at is not null and public.earlier_page_promised(c.parent_id, c.card_saved_at)
-  and not exists (select 1 from public.child_plan_states s where s.child_id = c.child_id and s.kind <> 'not_started');
+select public.keep_checkout_free_month(parent_id, child_id, card_saved_session, card_saved_at)
+from public.card_setups where card_saved_at is not null;
 
 -- compat: the signature, permissions, locks and every answer stay the same. An accepted page that does not write the card
 -- row, because another page saved the card first, now also keeps its promise. A refused page still promises nothing.
@@ -126,11 +184,11 @@ declare
   edits constant text[] := array[
     $sql$if v_saved is not null and v_saved_session is null then$sql$,
     $sql$if v_saved is not null and v_saved_session is null then
-    if p_offered then perform public.keep_checkout_free_month(v_parent, v_child, p_session); end if;$sql$,
+    if p_offered then perform public.keep_checkout_free_month(v_parent, v_child, p_session, p_saved_at); end if;$sql$,
     $sql$if v_saved is not null then
     return$sql$,
     $sql$if v_saved is not null then
-    perform public.keep_checkout_free_month(v_parent, v_child, p_session);
+    perform public.keep_checkout_free_month(v_parent, v_child, p_session, p_saved_at);
     return$sql$
   ];
 begin
@@ -170,14 +228,6 @@ end $$;
 revoke all on function public.guard_family_free_window() from public, anon, authenticated, service_role;
 create trigger guard_family_free_window before insert or update on public.family_plan_windows
   for each row execute function public.guard_family_free_window();
-
-create function public.child_free_month_owed(p_child uuid) returns boolean
-language sql stable security definer set search_path = '' as $$
-  select exists (select 1 from public.child_free_months where child_id = p_child)
-    and not exists (select 1 from public.plan_starts s join public.card_setups c on c.id = s.card_setup_id
-      where c.child_id = p_child and s.state in ('started', 'other'));
-$$;
-revoke all on function public.child_free_month_owed(uuid) from public, anon, authenticated, service_role;
 
 create function public.start_with_promised_free_month() returns trigger
 language plpgsql security definer set search_path = '' as $$
@@ -256,7 +306,7 @@ begin
   perform public.assert_family_writable(p_parent);
   perform pg_advisory_xact_lock(hashtextextended('family_free_month:' || p_parent::text, 0));
   offer := public.family_plan_offer_v2(p_parent, p_child, p_agreed_cents);
-  if offer->>'window' = 'new' then perform public.promise_family_free_month(p_parent); end if;
+  if offer->>'window' = 'new' then perform public.promise_family_free_month(p_parent, now()); end if;
   return offer;
 end $$;
 revoke all on function public.tell_family_plan_offer(uuid, uuid, integer) from public, anon, authenticated;
@@ -387,27 +437,62 @@ end $$;
 revoke all on function public.admit_family_plan_start(uuid, integer, text, text, text, integer, text) from public, anon, authenticated;
 grant execute on function public.admit_family_plan_start(uuid, integer, text, text, text, integer, text) to service_role;
 
--- Refused by the request that sent it, or withdrawn before anyone sent it. One statement checks and changes the row.
-create function public.refuse_plan_start(p_card uuid, p_generation integer, p_claim uuid) returns boolean
+-- A referral discount is reserved for one exact start, so only a start that is still open can reserve one.
+create function public.guard_start_referral() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  if not exists (select 1 from public.plan_starts where start_key = new.start_key and state = 'open') then
+    raise exception 'plan_start_not_open' using errcode = '55000';
+  end if;
+  return new;
+end $$;
+revoke all on function public.guard_start_referral() from public, anon, authenticated, service_role;
+create trigger guard_start_referral before insert on public.referral_operations
+  for each row when (new.start_key is not null) execute function public.guard_start_referral();
+
+-- A start that ends without a plan gives back everything it held in the same step, whoever ended it: the family window, the
+-- child's price and the referral discount. A discount with an invoice belongs to Stripe's answer and stays.
+create function public.release_plan_start(p_key text) returns void
+language plpgsql security definer set search_path = '' as $$
+declare
+  operation uuid;
+begin
+  update public.family_plan_windows set released = true where start_key = p_key and not confirmed and not released;
+  update public.child_plan_prices set released = true where start_key = p_key and not confirmed and not released;
+  update public.referral_operations set state = 'absent' where start_key = p_key and state = 'reserved' and invoice is null
+    returning id into operation;
+  if found then perform public.end_family_card_operation(operation); end if;
+end $$;
+revoke all on function public.release_plan_start(text) from public, anon, authenticated, service_role;
+
+create function public.release_ended_plan_start() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  perform public.release_plan_start(new.start_key);
+  return new;
+end $$;
+revoke all on function public.release_ended_plan_start() from public, anon, authenticated, service_role;
+create trigger release_ended_plan_start after update of state on public.plan_starts
+  for each row when (old.state = 'open' and new.state in ('refused', 'team_ended')) execute function public.release_ended_plan_start();
+select public.release_plan_start(start_key) from public.plan_starts where state in ('refused', 'team_ended');
+
+-- Refused by Stripe's answer to the request that sent it, or withdrawn before anyone sent it. p_final: the answer is the
+-- one Stripe keeps for this start's key, so it settles the start for every request that sent it.
+create function public.refuse_plan_start(p_card uuid, p_generation integer, p_claim uuid, p_final boolean default false) returns boolean
 language plpgsql security definer set search_path = '' as $$
 declare
   p uuid;
-  k text;
 begin
   select parent_id into p from public.plan_starts where card_setup_id = p_card and generation = p_generation;
   if not found then return false; end if;
   perform 1 from public.parents where id = p for share;
   update public.plan_starts set state = 'refused', finished_at = clock_timestamp()
     where card_setup_id = p_card and generation = p_generation and state = 'open' and claim = p_claim
-      and (sent_claim is null or sent_claim = p_claim)
-    returning start_key into k;
-  if not found then return false; end if;
-  update public.family_plan_windows set released = true where parent_id = p and start_key = k and not confirmed;
-  update public.child_plan_prices set released = true where parent_id = p and start_key = k and not confirmed;
-  return true;
+      and (sent_claim is null or sent_claim = p_claim or p_final);
+  return found;
 end $$;
-revoke all on function public.refuse_plan_start(uuid, integer, uuid) from public, anon, authenticated;
-grant execute on function public.refuse_plan_start(uuid, integer, uuid) to service_role;
+revoke all on function public.refuse_plan_start(uuid, integer, uuid, boolean) from public, anon, authenticated;
+grant execute on function public.refuse_plan_start(uuid, integer, uuid, boolean) to service_role;
 
 -- Written right before the only request that creates the subscription. false: this request no longer holds the start.
 create function public.send_plan_start(p_card uuid, p_generation integer, p_claim uuid) returns boolean
@@ -464,31 +549,15 @@ end $$;
 revoke all on function public.claim_plan_start(uuid, integer, text, text, text, integer, text, uuid, integer, boolean, boolean) from public, anon, authenticated;
 grant execute on function public.claim_plan_start(uuid, integer, text, text, text, integer, text, uuid, integer, boolean, boolean) to service_role;
 
--- compat: the signatures, permissions, locks and answers stay the same. The earlier site can no longer refuse a start that
--- a newer request holds, and a start the team ended gives back its unconfirmed family window and price as a refused one does.
+-- compat: the signature, permissions, locks and answers stay the same. The earlier site can no longer refuse a start that
+-- a newer request holds.
 do $migration$
 declare
-  edits constant text[] := array[
-    'public.finish_family_plan_start(uuid,integer,text,text,timestamptz,boolean)',
-    $sql$and generation=p_generation and state='open'$sql$,
-    $sql$and generation=p_generation and state='open' and (p_state<>'refused' or claim is null)$sql$,
-    'public.reconcile_family_plan_reservations(uuid)',
-    $sql$released=s.state='refused'$sql$,
-    $sql$released=s.state in ('refused','team_ended')$sql$,
-    'public.reconcile_family_plan_reservations(uuid)',
-    $sql$s.state in ('started','other','refused')$sql$,
-    $sql$s.state in ('started','other','refused','team_ended')$sql$
-  ];
-  expected constant integer[] := array[1, 2, 2];
-  definition text;
+  definition text := pg_get_functiondef('public.finish_family_plan_start(uuid,integer,text,text,timestamptz,boolean)'::regprocedure);
+  held constant text := $sql$and generation=p_generation and state='open'$sql$;
 begin
-  for i in 1 .. array_length(expected, 1) loop
-    definition := pg_get_functiondef(edits[i * 3 - 2]::regprocedure);
-    if (length(definition) - length(replace(definition, edits[i * 3 - 1], ''))) <> length(edits[i * 3 - 1]) * expected[i] then
-      raise exception 'Expected "%" in %', edits[i * 3 - 1], edits[i * 3 - 2];
-    end if;
-    execute replace(definition, edits[i * 3 - 1], edits[i * 3]);
-  end loop;
+  if (length(definition) - length(replace(definition, held, ''))) <> length(held) then raise exception 'Expected one "%"', held; end if;
+  execute replace(definition, held, held || $sql$ and (p_state<>'refused' or claim is null)$sql$);
 end
 $migration$;
 

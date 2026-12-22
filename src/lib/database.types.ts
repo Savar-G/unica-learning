@@ -2215,22 +2215,25 @@ export type Database = {
       child_free_months: {
         Row: {
           child_id: string
+          opened_at: string
           parent_id: string
-          promised_at: string
           session_id: string | null
+          shown: string
         }
         ComputedFields: never
         Insert: {
           child_id: string
+          opened_at: string
           parent_id: string
-          promised_at?: string
           session_id?: string | null
+          shown: string
         }
         Update: {
           child_id?: string
+          opened_at?: string
           parent_id?: string
-          promised_at?: string
           session_id?: string | null
+          shown?: string
         }
         Relationships: [
           {
@@ -3277,6 +3280,30 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "family_deletions"
             referencedColumns: ["parent_id"]
+          },
+        ]
+      }
+      family_first_starts: {
+        Row: {
+          parent_id: string
+          started_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          parent_id: string
+          started_at: string
+        }
+        Update: {
+          parent_id?: string
+          started_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "family_first_starts_parent_id_fkey"
+            columns: ["parent_id"]
+            isOneToOne: true
+            referencedRelation: "parents"
+            referencedColumns: ["id"]
           },
         ]
       }
@@ -14720,6 +14747,7 @@ export type Database = {
         Args: {
           p_card: string
           p_claim: string
+          p_final?: boolean
           p_generation: number
         }
         Returns: boolean

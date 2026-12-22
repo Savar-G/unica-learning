@@ -31,6 +31,7 @@ function stripeFake({ customerDefault = "pm_old", newestMethod, plans = [] as st
   const log: StripeWrite[] = [];
   const out: (() => void)[] = [];
   const byKey = new Map<string, string>();
+  const declined = new Set<string>();
   let count = 0;
   const makePlan = (card: string, key: string) => {
     const known = byKey.get(key);
@@ -41,6 +42,7 @@ function stripeFake({ customerDefault = "pm_old", newestMethod, plans = [] as st
     events.push({ type: "customer.subscription.created", customer: "cus_1" });
     return id;
   };
+  const declineAnswer = (replayed: boolean) => new Response(JSON.stringify({ error: { type: "card_error", code: "card_declined", message: "Synthetic decline" } }), { status: 402, headers: { "Content-Type": "application/json", ...(replayed ? { "Idempotent-Replayed": "true" } : {}) } });
   const planBody = (id: string) => ({ id, status: state.plans[id].status, default_payment_method: state.plans[id].default, metadata: state.plans[id].startKey ? { start_key: state.plans[id].startKey } : {}, trial_end: 1_900_000_000 });
   const client = new Stripe("sk_test_synthetic", { maxNetworkRetries: 0, httpClient: Stripe.createFetchHttpClient(async (input, init) => {
     const url = new URL(String(input));
@@ -66,7 +68,7 @@ function stripeFake({ customerDefault = "pm_old", newestMethod, plans = [] as st
       const card = body.get("default_payment_method")!;
       const key = new Headers(init?.headers).get("Idempotency-Key")!;
       write = { kind: "create", card, key };
-      land = () => json(planBody(makePlan(card, key)));
+      land = () => declined.has(key) ? declineAnswer(true) : json(planBody(makePlan(card, key)));
     } else if (url.pathname.startsWith("/v1/subscriptions/")) {
       const card = body.get("default_payment_method")!;
       write = { kind: "subscription", card, subscription: id };
@@ -77,7 +79,11 @@ function stripeFake({ customerDefault = "pm_old", newestMethod, plans = [] as st
       };
     } else throw new Error(`Unexpected POST ${url.pathname}`);
     log.push(write);
-    if (decline?.(write)) return json({ error: { type: "card_error", code: "card_declined", message: "Synthetic decline" } }, 402);
+    if (write.kind === "create" && declined.has(write.key)) return declineAnswer(true);
+    if (decline?.(write)) {
+      if (write.kind === "create") declined.add(write.key);
+      return declineAnswer(false);
+    }
     if (refuse?.(write)) return json({ error: { type: "invalid_request_error", message: "Synthetic refusal" } }, 400);
     if (lose?.(write)) {
       out.push(() => { land(); });
@@ -90,7 +96,7 @@ function stripeFake({ customerDefault = "pm_old", newestMethod, plans = [] as st
     writes: () => log.filter((w) => w.kind !== "create").length,
     creates: () => log.filter((w) => w.kind === "create"),
     land: () => { for (const write of out.splice(0)) write(); },
-    forgetKeys: () => byKey.clear(),
+    forgetKeys: () => { byKey.clear(); declined.clear(); },
   };
 }
 
@@ -539,14 +545,28 @@ describe("a request settles only the start it claimed", () => {
     expect([keys(f), made(f)]).toEqual([1, ["sub_made_1"]]);
   });
 
-  it("a request that sends another's start again never closes it, so a late first answer cannot become a second plan", async () => {
-    let press = 0;
+  it("a request that sends another's start again closes it once the card is declined, and the first request can then create nothing", async () => {
+    let press = 1;
     const f = family({ stripe: stripeFake({ lose: (w) => w.kind === "create" && press === 1, decline: (w) => w.kind === "create" && press === 2 }) });
-    press = 1;
     expect(await f.start()).toEqual({ ok: false, error: "unconfirmed" });
     later(PLAN_ANSWER_MS + 1);
     press = 2;
+    expect(await f.start()).toEqual({ ok: false, error: "payment_refused" });
+    expect(record(f)).toMatchObject({ generation: 1, state: "refused" });
+    f.stripe.land();
+    expect(made(f)).toEqual([]);
+    press = 3;
+    expect(await f.start()).toMatchObject({ ok: true, generation: 2 });
+    expect(made(f)).toEqual(["sub_made_1"]);
+  });
+
+  it("a request that sends another's start again never closes it on an answer Stripe does not keep, so a late first answer cannot become a second plan", async () => {
+    let press = 1;
+    const f = family({ stripe: stripeFake({ lose: (w) => w.kind === "create" && press === 1, refuse: (w) => w.kind === "create" && press === 2 }) });
     expect(await f.start()).toEqual({ ok: false, error: "unconfirmed" });
+    later(PLAN_ANSWER_MS + 1);
+    press = 2;
+    await expect(f.start()).rejects.toThrow("Synthetic refusal");
     expect(record(f)).toMatchObject({ generation: 1, state: "open" });
     f.stripe.land();
     press = 3;
@@ -704,7 +724,7 @@ describe("a creation that may land after 24 hours", () => {
     expect(record(down)?.state).toBe("open");
   });
 
-  it("after team closure, an uncertain family reservation still blocks a new admission", async () => {
+  it("after team closure the next press starts one plan", async () => {
     let lost = true;
     const f = family({ stripe: stripeFake({ lose: (w) => w.kind === "create" && lost }) });
     expect(await finishCardUpdate("p1", "cs_test_a", f.updates)).toBe("updated");
@@ -712,10 +732,9 @@ describe("a creation that may land after 24 hours", () => {
     later(PLAN_KEY_MS + 1);
     expect(await end(f)).toEqual({ ok: true });
     lost = false;
-    expect(await f.start()).toEqual({ ok: false, error: "unconfirmed" });
-    const creates = f.stripe.creates();
-    expect(creates).toHaveLength(1);
     expect(record(f)).toMatchObject({ generation: 1, state: "team_ended" });
+    expect(await f.start()).toMatchObject({ ok: true, generation: 2 });
+    expect([f.stripe.creates().length, Object.keys(f.stripe.state.plans)]).toEqual([2, ["sub_made_1"]]);
   });
 
   it("the team's alert goes through the delivery module once: a refused send goes again, and an unknown one does not", async () => {

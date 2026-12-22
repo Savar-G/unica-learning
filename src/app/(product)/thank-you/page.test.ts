@@ -16,6 +16,7 @@ vi.mock("@/lib/stripe", () => ({
 }));
 
 const { default: ThankYou } = await import("./page");
+const { recordCardSaved } = await import("@/lib/next-step-server");
 
 async function cardShown(state: RecordedCard | CardUnavailable) {
   recorded.value = state;
@@ -26,6 +27,11 @@ async function cardShown(state: RecordedCard | CardUnavailable) {
 describe("the thank-you page for a report's card", () => {
   it("says saved only when the site recorded the card", async () => {
     expect(await cardShown({ state: "saved", plan: "one" })).toMatchObject({ card: "saved", confirmationRef: "card-a", path: "report" });
+  });
+
+  it("records the time the payment page was opened, not the time this page is read", async () => {
+    await cardShown({ state: "saved", plan: "one" });
+    expect(vi.mocked(recordCardSaved).mock.lastCall?.[0]).toMatchObject({ savedAt: "1970-01-01T00:00:01.000Z" });
   });
 
   it("shows the pending state, never saved, when the record's result is unknown", async () => {

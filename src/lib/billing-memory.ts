@@ -52,17 +52,20 @@ export function memoryBilling({ children, invoices = {}, subscriptions = [], pay
   const childPrices = new Map<string, { monthly: number; key: string; confirmed: boolean }>();
   const endedBy = new Map<string, string>();
   const claims = new Map<string, { holder: string; at: number; sentBy: string | null; notice: string }>();
-  const refuseStart = (cardId: string, generation: number, claim: string) => {
-    const start = startOf(cardId, generation), held = claims.get(`${cardId}:${generation}`);
-    if (start?.state !== "open" || held?.holder !== claim || (held.sentBy !== null && held.sentBy !== claim)) return false;
+  const endStart = (cardId: string, start: PlanStart, state: "refused" | "team_ended") => {
     const child = children.find((c) => c.card?.id === cardId);
     if (child) {
       const window = familyWindows.get(child.parentId), price = childPrices.get(child.childId);
       if (window?.key === start.key && !window.confirmed) familyWindows.delete(child.parentId);
       if (price?.key === start.key && !price.confirmed) childPrices.delete(child.childId);
     }
-    Object.assign(start, { state: "refused", finished: Date.now() });
+    Object.assign(start, { state, finished: Date.now() });
     return true;
+  };
+  const refuseStart = (cardId: string, generation: number, claim: string, final = false) => {
+    const start = startOf(cardId, generation), held = claims.get(`${cardId}:${generation}`);
+    if (start?.state !== "open" || held?.holder !== claim || (held.sentBy !== null && held.sentBy !== claim && !final)) return false;
+    return endStart(cardId, start, "refused");
   };
   const newestStart = (cardId: string) => planStarts.get(cardId)?.at(-1) ?? null;
   const startOf = (cardId: string, generation: number) => planStarts.get(cardId)?.find((s) => s.generation === generation);
@@ -195,9 +198,9 @@ export function memoryBilling({ children, invoices = {}, subscriptions = [], pay
       held.sentBy ??= claim;
       return true;
     },
-    async refusePlanStart(cardId, generation, claim) {
+    async refusePlanStart(cardId, generation, claim, final) {
       begin("finish");
-      return refuseStart(cardId, generation, claim);
+      return refuseStart(cardId, generation, claim, final);
     },
     async finishPlanStart(cardId, generation, outcome) {
       begin("finish");
@@ -237,9 +240,8 @@ export function memoryBilling({ children, invoices = {}, subscriptions = [], pay
       begin("finish");
       const start = startOf(cardId, generation);
       if (start?.state !== "open" || Date.now() - start.at < PLAN_KEY_MS) return false;
-      Object.assign(start, { state: "team_ended", finished: Date.now() });
       endedBy.set(`${cardId}:${generation}`, admin);
-      return true;
+      return endStart(cardId, start, "team_ended");
     },
   };
 

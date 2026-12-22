@@ -36,11 +36,6 @@ export function liveReferralStarts(client: Stripe) {
       if (!services) throw new Error("Referral start unavailable");
       return referralStarts(services).reserve(input);
     },
-    async refused(reservation: Parameters<ReturnType<typeof referralStarts>["refused"]>[0]) {
-      const services = liveReferrals(client);
-      if (!services) throw new Error("Referral start unavailable");
-      await referralStarts(services).refused(reservation);
-    },
   };
 }
 
