@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 const refresh = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
-import { FreeMonth } from "@/components/free-month";
+import { FreeMonth } from "@/components/admin-free-month";
 import type { FreeMonthState } from "@/lib/admin-free-month";
 
 const none: FreeMonthState = { given: false, source: null, givenAt: null, givenBy: null, promised: false, takenBackAt: null, takenBackBy: null, planStarted: false };

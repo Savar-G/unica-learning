@@ -45,6 +45,7 @@ it("refuses another origin, another content type, a bad id and a body without a 
   expect((await send({ on: "yes" })).status).toBe(400);
   expect((await send({})).status).toBe(400);
   expect((await send("{")).status).toBe(400);
+  expect((await send({ on: true, family: "other" })).status).toBe(400);
   expect(h.calls).toEqual([]);
 });
 
