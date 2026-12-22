@@ -83,7 +83,7 @@ describe("the live lesson", () => {
     live.say("How did you get 56?");
     for (const part of ["Seven plus nine is sixteen. So I", "wrote the", "six"]) live.hear(part);
     expect(live.say("Nice.").review?.childAnswer?.verdict).not.toBe("wrong");
-    expect(live.say("Yeah,").review).toBeNull();
+    expect(live.say("Nice,").review).toBeNull();
     live.replied();
     live.hear("I got 56");
     expect(live.say("Nice.").review?.childAnswer?.verdict).toBe("wrong");
@@ -104,6 +104,28 @@ describe("the live lesson", () => {
     wait(8000);
     live.hear("six ones");
     expect(live.session.solved).toBeNull();
+  });
+
+  it.each([["Six.", null], ["-six.", "child"]] as const)("does not join an answer to Maya's question with the line before it: %s", async (second, solved) => {
+    const { live } = await lesson("add-27-39");
+    live.hear("I got sixty.");
+    live.say("What digit goes in the ones place?");
+    live.replied();
+    live.hear(second);
+    expect(live.session.solved).toBe(solved);
+  });
+
+  it.each(["Your answer checks out, how did you get 56?", "Correct,", "Good thinking, how did you get 56?"])("checks a verdict however it is put: %s", async (sentence) => {
+    const { live } = await lesson("add-27-39");
+    live.hear("I got fifty-six.");
+    expect(live.say(sentence).review).not.toBeNull();
+  });
+
+  it("notes any sentence nobody could check", async () => {
+    const { live } = await lesson("add-27-39");
+    live.say("You carried it properly.");
+    live.reviewed("You carried it properly.", { verdict: "unsure", reason: "cannot tell" });
+    expect(live.report.events.map((e) => e.kind)).toContain("unread_math");
   });
 
   it("checks every sentence that says something about the math", async () => {
@@ -130,6 +152,11 @@ describe("the live lesson", () => {
   it.each([
     ["a hint before the child's first word", ["Hi! Start with the ones."], "It's 66", false],
     ["a made-up sum before the child's first word", ["Hi! What does 7 and 9 make?"], "It's 66", false],
+    ["the question read out", ["Let's add 27 and 39. What's your first idea?"], "It's 66", true],
+    ["the question and some warmth", ["Hey there! I'm Maya, an AI tutor. We've got 27 plus 39 today. How would you start?"], "It's 66", true],
+    ["a way to do it", ["Try doubles."], "It's 66", false],
+    ["a way to do it, kindly", ["Hi there! So, maybe make it 30 plus 36."], "It's 66", false],
+    ["a way to do it as a question", ["Hi! Could you use a number line?"], "It's 66", false],
     ["only a greeting", ["Hi, I'm Maya.", "What's your first idea for 27 plus 39?"], "It's 66", true],
   ])("credits the child fairly after %s", async (_name, lines, answer, alone) => {
     const { live } = await lesson("add-27-39");

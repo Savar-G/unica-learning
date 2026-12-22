@@ -238,8 +238,15 @@ async function check(db, peer, migration) {
     assert.equal((await read(lateChild)).enabled, false);
     assert.equal(await save(withdrawn.revision, "disable"), 0);
     assert.equal((await read()).evidence, null);
-    await db.query(migration("20261222180000_maya_memory_notice.sql"));
-    await db.query(migration("20261222180000_maya_memory_notice.sql"));
+    const notice = migration("20261222180000_maya_memory_notice.sql");
+    const definition = () => scalar("pg_get_functiondef('read_maya_memory(uuid,uuid,text,text,jsonb)'::regprocedure)");
+    await db.query(notice);
+    const applied = await definition();
+    await db.query(applied.replace("where saved.notice is null or saved.notice < excluded.notice;", "where saved.notice is distinct from excluded.notice;"));
+    assert.notEqual(await definition(), applied);
+    await db.query(notice);
+    await db.query(notice);
+    assert.equal(await definition(), applied);
     const live = (child = c) => scalar("read_maya_memory($1,$2,'2026-12-22','v1')", [p, child]);
     const beforeRenewal = await read();
     assert.equal(beforeRenewal.enabled, true);

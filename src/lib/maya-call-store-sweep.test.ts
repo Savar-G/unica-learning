@@ -1,7 +1,7 @@
 import { createClient } from "@supabase/supabase-js";
 import { expect, it, vi } from "vitest";
 import type { Database } from "@/lib/database";
-import { sweepCallSource } from "@/lib/maya-call-store";
+import { mayaCallStore, sweepCallSource } from "@/lib/maya-call-store";
 vi.mock("server-only", () => ({}));
 
 function fixture(answer: unknown = []) {
@@ -12,7 +12,7 @@ function fixture(answer: unknown = []) {
     if (init?.body) bodies.push(JSON.parse(String(init.body)));
     return Response.json(answer);
   } } });
-  return { source: sweepCallSource(db), urls, bodies };
+  return { source: sweepCallSource(db), store: mayaCallStore(db), urls, bodies };
 }
 
 it("pages after the exact stored time, microseconds kept, so the last row of a page is not read again", async () => {
@@ -53,4 +53,14 @@ it("keeps the sweep's place in each list as the exact stored time and call id, w
   expect(await read.source.readPlace("live")).toEqual({ after: { at, id }, until });
   expect(read.urls[0].searchParams.get("kind")).toBe("eq.live");
   expect(await fixture(null).source.readPlace("unfinished")).toBeNull();
+});
+
+it("raises a flag only over a lower one, and leaves the call's revision alone", async () => {
+  const { store, urls, bodies } = fixture([{ id: "x" }]);
+  const at = "2026-12-22T05:21:55.106Z";
+  for (const level of ["unsafe_request", "safety_concern", "safety_immediate"] as const) expect(await store.raise("00000000-0000-4000-8000-0000000000aa", { level, at })).toBe(true);
+  expect(urls.map((u) => u.searchParams.get("or"))).toEqual(["(flag.is.null)", "(flag.is.null,flag.in.(unsafe_request))", "(flag.is.null,flag.in.(unsafe_request,safety_concern))"]);
+  expect(urls.every((u) => !u.searchParams.has("revision"))).toBe(true);
+  expect(bodies.at(-1)).toMatchObject({ flag: "safety_immediate", flagged_at: at });
+  expect(bodies.some((b) => "revision" in (b as object))).toBe(false);
 });

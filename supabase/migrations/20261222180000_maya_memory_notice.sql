@@ -10,24 +10,26 @@ set local statement_timeout = '30s';
 do $migration$
 declare
   definition text := pg_get_functiondef('public.read_maya_memory(uuid,uuid,text,text,jsonb)'::regprocedure);
-  version_check text := $sql$if p_notice is distinct from '2026-12-20' or p_version is null then return null; end if;$sql$;
-  new_version_check text := $sql$if p_notice is null or p_notice not in ('2026-12-20','2026-12-22') or p_version is null then return null; end if;$sql$;
-  renewal text := $sql$if settings.notice is distinct from p_notice then$sql$;
-  new_renewal text := $sql$if settings.notice > p_notice then return null; end if;
-  if settings.notice is distinct from p_notice then$sql$;
-  overwrite text := $sql$where saved.notice is distinct from excluded.notice;$sql$;
-  new_overwrite text := $sql$where saved.notice is null or saved.notice < excluded.notice;$sql$;
-  part text;
+  edits constant text[] := array[
+    $sql$if p_notice is distinct from '2026-12-20' or p_version is null then return null; end if;$sql$,
+    $sql$if p_notice is null or p_notice not in ('2026-12-20','2026-12-22') or p_version is null then return null; end if;$sql$,
+    $sql$if settings.notice is distinct from p_notice then$sql$,
+    $sql$if settings.notice > p_notice then return null; end if;
+  if settings.notice is distinct from p_notice then$sql$,
+    $sql$where saved.notice is distinct from excluded.notice;$sql$,
+    $sql$where saved.notice is null or saved.notice < excluded.notice;$sql$
+  ];
+  changed boolean := false;
 begin
-  if strpos(definition, new_version_check) > 0 then
-    return;
-  end if;
-  foreach part in array array[version_check, renewal, overwrite] loop
-    if (length(definition) - length(replace(definition, part, ''))) <> length(part) then
-      raise exception 'Expected one "%" in read_maya_memory', part;
+  for i in 1 .. array_length(edits, 1) by 2 loop
+    continue when strpos(definition, edits[i + 1]) > 0;
+    if (length(definition) - length(replace(definition, edits[i], ''))) <> length(edits[i]) then
+      raise exception 'Expected one "%" in read_maya_memory', edits[i];
     end if;
+    definition := replace(definition, edits[i], edits[i + 1]);
+    changed := true;
   end loop;
-  execute replace(replace(replace(definition, version_check, new_version_check), renewal, new_renewal), overwrite, new_overwrite);
+  if changed then execute definition; end if;
 end
 $migration$;
 

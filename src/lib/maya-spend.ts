@@ -285,10 +285,17 @@ export function callSpend(ledger: SpendLedger, seams: { clock: () => number; new
           const now = seams.clock();
           if (block && now < block.from + VOICE_BLOCK_MS - VOICE_RENEW_EARLY_MS) return "open";
           const micros = usdToMicros(VOICE_BLOCK_MS * perMs, ledger.config);
+          const settle = async (before: { id: string; from: number }) => {
+            try { await ledger.settleUsd(before.id, Math.max(0, now - before.from) * perMs); }
+            catch (e) { console.error("[maya spend] speech-to-text not settled", call.id, e instanceof Error ? e.message : String(e)); }
+          };
           const tail = async () => {
             try {
+              const before = block;
               const id = seams.newId();
-              if ((await ledger.reserve({ id, charge, callId: call.id, what: "speech_to_text", micros, force: true })).ok) block = { id, from: now };
+              if (!(await ledger.reserve({ id, charge, callId: call.id, what: "speech_to_text", micros, force: true })).ok) return;
+              block = { id, from: now };
+              if (before) await settle(before);
             } catch (e) {
               console.error("[maya spend] speech-to-text not counted", call.id, e instanceof Error ? e.message : String(e));
             }
@@ -298,21 +305,18 @@ export function callSpend(ledger: SpendLedger, seams: { clock: () => number; new
             const r = await ledger.reserve({ id, charge, callId: call.id, what: "speech_to_text", micros });
             if (!r.ok) {
               refused = r.state;
-              if (!block) await tail();
+              await tail();
               return refused;
             }
             const before = block;
             block = { id, from: now };
             coveredUntil = now + VOICE_BLOCK_MS;
-            if (before) {
-              try { await ledger.settleUsd(before.id, Math.max(0, now - before.from) * perMs); }
-              catch (e) { console.error("[maya spend] speech-to-text not settled", call.id, e instanceof Error ? e.message : String(e)); }
-            }
+            if (before) await settle(before);
             return "open";
           } catch (e) {
             console.error("[maya spend] speech-to-text not reserved", call.id, e instanceof Error ? e.message : String(e));
             refused = "paused";
-            if (!block) await tail();
+            await tail();
             return "paused";
           }
         }),

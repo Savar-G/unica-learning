@@ -1,5 +1,5 @@
 import { inkLog, type InkEvent } from "@/lib/board-history";
-import { INK_AFTER_END_MS, INK_SAVE_GAP_MS, type CallChange, type CallConnection, type CallRecord, type CallStore, type ConnectionLog } from "@/lib/maya-call";
+import { FLAG_LEVELS, INK_AFTER_END_MS, INK_SAVE_GAP_MS, type CallChange, type CallConnection, type CallRecord, type CallStore, type ConnectionLog } from "@/lib/maya-call";
 import type { SweepCallSource, SweepCursor, SweepKind, SweepPlace } from "@/lib/maya-call-sweep";
 
 interface MemoryCallStore extends CallStore, SweepCallSource {
@@ -41,6 +41,13 @@ export function memoryCallStore(options: { testFamilies: readonly string[]; cloc
       if (next.live && next.status === "ended" && next.learningEventId) throw new Error("maya call update: an ended call keeps its state only until its event is written");
       if (next.notePending && next.status !== "ended") throw new Error("maya call update: maya_calls_note_pending");
       rows.set(id, next);
+      wrote(id);
+      return true;
+    },
+    async raise(id, flag) {
+      const r = rows.get(id);
+      if (!r || (r.flag && FLAG_LEVELS.indexOf(r.flag.level) >= FLAG_LEVELS.indexOf(flag.level))) return false;
+      rows.set(id, { ...r, flag: copy(flag) });
       wrote(id);
       return true;
     },

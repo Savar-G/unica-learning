@@ -4452,13 +4452,27 @@ function heardLive(s: Session, base: Session, effects: Effect[]): void {
   effects.push({ kind: "board", batch: { transactionId, commands: final.commands as unknown as Command[] } });
 }
 
-const TEACHES = /\b(?:ones|tens|hundreds|thousands|column|place|carry|carried|regroup\w*|trad(?:e|ing)|borrow\w*|round(?:ed|ing)?|count(?:ing)? (?:up|on|back|by)|split|break|line (?:it|them) up|group(?:s|ing)?|start (?:with|by|from|at)|begin (?:with|by)|think (?:about|of)|look at|remember|notice|what if|hint|trick|instead|add(?:ing)?|subtract\w*|take away|multipl\w*|divid\w*|first step|check (?:your|the|it)|should|draw|array|strategy)\b/i;
+const TEACHES = /\b(?:ones|tens|hundreds|thousands|column|place|carry|carried|regroup\w*|trad(?:e|ing)|borrow\w*|round(?:ed|ing)?|count(?:ing)? (?:up|on|back|by)|split|break|line (?:it|them) up|group(?:s|ing)?|start (?:with|by|from|at)|begin (?:with|by)|think (?:about|of)|look at|remember|notice|what if|hint|trick|instead|add(?:ing)?|subtract\w*|take away|multipl\w*|divid\w*|first step|check (?:your|the|it)|should|draw|array|strategy|doubl(?:e|es|ing)|number line|fingers|blocks|friendly|swap|make (?:a )?ten|use (?!any|whatever|your)|using|try (?:the|a|some|with|making|using|adding|doing))\b/i;
 const COURTESY = /^(?:(?:hi|hello|hey)(?: there| again)?|take your time|no rush|no problem|sure|sure, go ahead|go ahead|thanks|thank you|(?:good)?bye(?: for now)?)[.!?]*$/i;
+
+const FILLER = /^(?:(?:so|well|okay|ok|alright|all right|hmm|and|now|sure|great|cool|nice|hi|hello|hey|yes|yeah|thanks)(?: there| again)?[,!.]* )+/i;
+const NOT_TOLD = /^(?:i|i'm|i'll|we|we're|we've|we'll|it|it's|that|that's|this|there|there's|here|here's|our|the|your|my|you've|you're|you (?:got|can do)|nice|good|great|glad|happy|welcome|ready|whenever|today|tell me|let me know|show me|say|talk me|walk me|no|yes|yeah|okay|ok|thanks|thank you|bye|see you|maya|how|what|why|where|which)\b/i;
+const RESTATES = new Set("let's lets we we're we'll are is what what's going to today your our the this that here here's it question problem says say one so now first together with do doing work working on look looking at try solve figure out and plus add adding minus subtract times multiply divided divide by sum difference of have got you can hi hey hello maya ready for want".split(" "));
 
 const spokenNumbers = (text: string): number[] => readNumbers(text, { operands: true }).values.flatMap((v) => (v.type === "number" ? [v.value] : []));
 
+function restates(s: Session, sentence: string): boolean {
+  const asked = spokenNumbers(s.package!.text);
+  const said = spokenNumbers(sentence);
+  const rest = sentence.toLowerCase().replace(/[’]/g, "'").replace(/[^a-z' ]+/g, " ").split(/\s+/).filter((w) => w && spokenNumbers(w).length === 0);
+  return asked.length > 0 && said.join() === asked.join() && rest.every((w) => RESTATES.has(w));
+}
+
 function teachesLive(s: Session, sentence: string): boolean {
+  const plain = sentence.trim().replace(/[’]/g, "'").replace(FILLER, "");
+  if (!plain || COURTESY.test(sentence) || COURTESY.test(plain) || restates(s, sentence)) return false;
   if (TEACHES.test(sentence)) return true;
+  if (!/\?["')\]]*$/.test(plain) && !/^[\d\W]/.test(plain) && !NOT_TOLD.test(plain)) return true;
   const known = [s.package!.text, ...s.turns.flatMap((t) => (t.speaker === "child" ? [t.text] : []))].flatMap(spokenNumbers);
   return spokenNumbers(sentence.replace(/\b(?:page|question|number|grade)\s+\w+/gi, " ")).some((n) => n !== 1 && !known.includes(n));
 }

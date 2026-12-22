@@ -1,5 +1,5 @@
 import type { LiveReader, LiveReading } from "@/lib/maya-live-ai";
-import { soundsUnsafe } from "@/lib/maya-live-safety";
+import { newlyUnsafe } from "@/lib/maya-live-safety";
 import type { Timers } from "./agent";
 import { joinedLine, unfinished } from "@/lib/maya-live-line";
 import { askReader, wordsAfter } from "./live-listen";
@@ -24,6 +24,7 @@ export interface ChildWordsHost {
   readonly reader: LiveReader | null;
   talking(): boolean;
   before(): string | null;
+  hide(text: string): string;
   line(line: ChildLine): void;
   judged(line: ChildLine, reading: LiveReading | null): Promise<void> | void;
   changed(): void;
@@ -83,7 +84,14 @@ export class ChildWords {
   }
 
   reread(texts: readonly string[]) {
-    for (const text of texts) this.check({ text, worry: soundsUnsafe(text), doubt: true }, null, this.past.filter((x) => x !== text).slice(-EARLIER_LINES));
+    const owed = texts.map((text) => {
+      const known = this.past.findLastIndex((x) => this.host.hide(x) === this.host.hide(text));
+      const earlier = this.past.slice(0, known < 0 ? undefined : known).slice(-EARLIER_LINES);
+      if (known < 0) this.past.push(text);
+      return { line: { text, worry: newlyUnsafe(earlier, text), doubt: true }, earlier };
+    });
+    for (const { line } of owed) this.lines.add(line);
+    for (const { line, earlier } of owed) this.check(line, null, earlier);
   }
 
   async drain(due: () => number) {
@@ -107,10 +115,7 @@ export class ChildWords {
 
   private fresh(saying: Saying) { return trimmed(saying.counted ? wordsAfter(saying.text, saying.counted) : saying.text); }
 
-  private sounds(text: string) {
-    const last = this.past.at(-1);
-    return soundsUnsafe(text) || (last !== undefined && !soundsUnsafe(last) && soundsUnsafe(`${last} ${text}`));
-  }
+  private sounds(text: string) { return newlyUnsafe(this.past.slice(-EARLIER_LINES), text); }
 
   private add(words: string, worry: boolean) {
     const text = joinedLine(this.rest.text, words)?.trim() ?? `${this.rest.text} ${words}`.trim();
@@ -145,7 +150,9 @@ export class ChildWords {
   private check(line: ChildLine, before: string | null, earlier: string[]) {
     this.lines.add(line);
     this.host.changed();
-    const ask = () => askReader(this.host.reader, { child: line.text, before, earlier }, this.host.timers);
+    const { hide, reader, timers } = this.host;
+    const input = { child: hide(line.text), before: before && hide(before), earlier: earlier.map(hide) };
+    const ask = () => askReader(reader, input, timers);
     const work = (async () => {
       let reading = await ask();
       if (!reading && this.lines.has(line)) {

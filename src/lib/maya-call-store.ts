@@ -2,7 +2,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Json } from "@/lib/database";
 import { readInkEvent, type InkEvent } from "@/lib/board-history";
-import { INK_AFTER_END_MS, INK_SAVE_GAP_MS, type CallChange, type CallRecord, type CallStore, type ConnectionLog } from "@/lib/maya-call";
+import { FLAG_LEVELS, INK_AFTER_END_MS, INK_SAVE_GAP_MS, type CallChange, type CallRecord, type CallStore, type ConnectionLog } from "@/lib/maya-call";
 import type { SweepCallSource, SweepCursor } from "@/lib/maya-call-sweep";
 import type { QuestionRef } from "@/lib/question-package";
 
@@ -144,6 +144,17 @@ export function mayaCallStore(admin: SupabaseClient<Database>): CallStore {
         .eq("revision", revision)
         .select("id");
       if (error) throw new Error(`maya call update: ${error.message}`);
+      return (data ?? []).length === 1;
+    },
+    async raise(id, flag) {
+      const lower = FLAG_LEVELS.slice(0, FLAG_LEVELS.indexOf(flag.level));
+      const { data, error } = await admin
+        .from("maya_calls")
+        .update({ flag: flag.level, flagged_at: flag.at, updated_at: new Date().toISOString() })
+        .eq("id", id)
+        .or(["flag.is.null", ...(lower.length ? [`flag.in.(${lower.join(",")})`] : [])].join(","))
+        .select("id");
+      if (error) throw new Error(`maya call flag: ${error.message}`);
       return (data ?? []).length === 1;
     },
     async pendingNotes(childId, limit) {

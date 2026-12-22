@@ -8,7 +8,6 @@ const YIELD_AFTER_MS = 120;
 const YIELD_GAP_MS = 60;
 const YIELD_END_MS = 100;
 const NO_SOUND_MS = 300;
-const WORDS_LAG_MS = 800;
 export const GAP = "…";
 export const UNHEARD_MS = 6000;
 
@@ -42,7 +41,6 @@ export class LiveTurns {
   private waiting = false;
   private over: number | null = null;
   private unheardMs = 0;
-  private owedMs = 0;
   private open = false;
   private talkMs = 0;
   private quietMs = 0;
@@ -56,7 +54,6 @@ export class LiveTurns {
   get mayaSpeaking() { return this.now() - this.mayaAt < HELD_MS; }
   get childSpeaking() { return this.now() - this.childAt < HELD_MS && this.childMs >= ONSET_MS; }
   get yielding() { return this.yields && this.now() - this.frameAt < NO_SOUND_MS; }
-  get unspoken() { return this.owedMs >= ONSET_MS && this.now() - this.speechAt < UNHEARD_MS; }
   get lastSpeech() { return this.speechAt; }
   get awaiting() { return this.waiting; }
   get replying() { return this.open; }
@@ -73,7 +70,6 @@ export class LiveTurns {
     const before = this.childMs;
     this.childMs += (samples.length * 1000) / rate;
     this.unheardMs += (samples.length * 1000) / rate;
-    this.owedMs += (samples.length * 1000) / rate;
     this.childAt = now;
     if (this.childMs < ONSET_MS) return;
     this.speechAt = now;
@@ -134,10 +130,7 @@ export class LiveTurns {
     if (/[\p{L}\p{N}]/u.test(text)) this.events.sentence(text);
   }
 
-  transcript() {
-    this.unheardMs = 0;
-    if (this.now() - this.childFrom >= WORDS_LAG_MS) this.owedMs = 0;
-  }
+  transcript() { this.unheardMs = 0; }
 
   leave() {
     this.yields = false;
