@@ -1,10 +1,11 @@
 import { isUuid } from "@/lib/assessment-store";
 import { restartFamilyPlan } from "@/lib/plan-controls-server";
 import { planControlFail as fail, planControlRequest } from "@/lib/plan-control-request";
+import { pressedAt } from "@/lib/pressed-at";
 import { monitorProduct } from "@/lib/product-monitoring";
 
 export async function POST(request: Request) {
-  const at = new Date();
+  const at = pressedAt(request);
   const parsed = await planControlRequest(request);
   if (parsed instanceof Response) return parsed;
   try {

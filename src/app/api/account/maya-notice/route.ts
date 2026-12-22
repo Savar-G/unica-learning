@@ -4,6 +4,7 @@ import { DESK_COOKIE, deskAccess } from "@/lib/desk";
 import { sameOrigin } from "@/lib/desk-server";
 import { MAYA_NOTICE_VERSION } from "@/lib/maya-notice";
 import { serverMayaNotice } from "@/lib/maya-notice-server";
+import { pressedAt } from "@/lib/pressed-at";
 import { parentId, sessionClient } from "@/lib/supabase-auth";
 import { isUuid } from "@/lib/workbook-content";
 
@@ -12,7 +13,7 @@ export function GET() {
 }
 
 export async function POST(request: Request) {
-  const at = new Date();
+  const at = pressedAt(request);
   const to = (path: string) => NextResponse.redirect(new URL(path, request.url), 303);
   if (!sameOrigin(request)) return new Response("Forbidden", { status: 403 });
   const parent = await parentId(await sessionClient());
