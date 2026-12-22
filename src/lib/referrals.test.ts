@@ -20,7 +20,6 @@ function fixture() {
     async coupon() { return { id: "half", product: "unica_math" }; },
     async apply(invoice, reservation) { if (!invoices.get(invoice.id)!.couponIds.includes("half")) { applied.push({ ...reservation }); invoices.get(invoice.id)!.couponIds = ["half"]; } if (fail.afterApply) throw Error("Response lost"); },
     async withdraw(invoice, reservation) { withdrawn.push(reservation); invoices.get(invoice.id)!.couponIds = []; },
-    async startResult(r) { const i = [...invoices.values()].find(i => i.startKey === r.startKey); return { invoice: i ?? null, absent: !i }; },
   };
   const services = { store: memory.store, provider };
   const invoice = (id: string, child: string, over: Partial<ReferralInvoice> = {}) => {

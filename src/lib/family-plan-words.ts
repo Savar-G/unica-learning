@@ -8,7 +8,7 @@ export const familyPlanWords = {
   adminAction: "Workbook delivered: start plan",
   adminConfirm: (child: string) => `Has ${child}'s first workbook arrived at their home?`,
   monthly: (price: number) => `CAD ${cad(price)} a month.`,
-  firstCharge: (date: string) => `First charge: ${date}.`,
+  firstCharge: (date: string) => `First payment due: ${date}.`,
   emailUnconfirmed: "We could not confirm the plan start email.",
   reportButton: "Start plan",
   reportHeading: (child: string) => `Start ${child}'s plan`,

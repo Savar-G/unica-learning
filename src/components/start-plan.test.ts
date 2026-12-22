@@ -76,13 +76,13 @@ const render = (access: "open" | "pending", confirmation = "sent") => renderToSt
 
 it("a start with access open shows the first charge and no warning", () => {
   const html = render("open");
-  expect(html).toContain("Started. First charge");
+  expect(html).toContain("Started. First payment due");
   expect(html).not.toContain("role=\"alert\"");
 });
 
 it("a start whose plan state write did not answer says access could not be confirmed, and promises no recovery", () => {
   const html = render("pending");
-  expect(html).toContain("Started. First charge");
+  expect(html).toContain("Started. First payment due");
   expect(html).toContain("The plan started in Stripe, but we could not confirm that this child can use Unica.");
   expect(html).toContain("Automatic checks will try again.");
   expect(html).toContain("Check this child&#x27;s plan state later today.");
@@ -103,7 +103,7 @@ it("shows the admitted sibling price with both pending warnings after a successf
   await act(async () => root.render(createElement(StartPlan, { parentId: "family", cardId: "card", child: "Sibling" })));
   await clickStart();
   expect(container.textContent).toContain("CAD 59.99 a month.");
-  expect(container.textContent).toContain("First charge");
+  expect(container.textContent).toContain("First payment due");
   expect(container.textContent).toContain("we could not confirm that this child can use Unica");
   expect(container.textContent).toContain("We could not confirm the plan start email.");
   expect(container.querySelectorAll('[role="alert"]')).toHaveLength(2);
