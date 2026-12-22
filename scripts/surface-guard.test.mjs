@@ -63,11 +63,12 @@ test("a reply counts as checked only when its type claims nothing", () => {
   ]) assert.equal(trusted(line), 0, line);
 });
 
-test("changed files may keep old raw colours and casts but not add any", (t) => {
+test("changed files may keep old raw colours, casts and loose routes but not add any", (t) => {
   const root = repo(t, {
     "src/ds/styles/warm.css": "[data-look] { --ink: #0c0c0e; }\n",
     "src/components/old.css": ".a { color: #0c0c0e }\n",
     "src/components/old.tsx": "export const f = async (r: Response) => { const a = await r.json() as A; return a; };\n",
+    "src/app/api/old/route.ts": "export const POST = async (request: Request) => Response.json(await request.json());\n",
   });
   const git = (...args) => execFileSync("git", ["-c", "user.name=Fixture", "-c", "user.email=test@example.invalid", ...args], { cwd: root, stdio: "pipe" });
   git("init", "-q");
@@ -86,6 +87,15 @@ test("changed files may keep old raw colours and casts but not add any", (t) => 
     "src/components/new.test.tsx": "export const g = async (r: Response) => { const b = await r.json() as B; return b; };\n",
   });
   assert.deepEqual(rules(), ["no-new-raw-token-hex:src/components/old.css", "no-new-unchecked-reply:src/components/new.tsx"]);
+  write(root, {
+    "src/components/old.css": "",
+    "src/components/new.tsx": "",
+    "src/app/api/old/route.ts": "export const POST = async (request: Request) => Response.json({ b: await request.json() });\n",
+    "src/app/api/loose/route.ts": "const body = JSON.parse(await request.text());\n",
+    "src/app/api/strict/route.ts": "const body = JSON.parse(raw); if (findUnknownKeysDeep(body, SHAPE).length) return bad();\n",
+    "src/app/api/read/route.ts": "export const GET = () => Response.json({ ok: true });\n",
+  });
+  assert.deepEqual(rules(), ["new-route-rejects-unknown-keys:src/app/api/loose/route.ts"]);
   assert.deepEqual(checkChangedSurfaces(root, null), []);
 });
 

@@ -128,6 +128,8 @@ export function trustedReplies(file, text) {
 
 const git = (root, ...args) => execFileSync("git", args, { cwd: root, encoding: "utf8", maxBuffer: 32 << 20, stdio: ["ignore", "pipe", "ignore"] });
 
+export const acceptsUnknownKeys = (text) => /\brequest\.json\(\)|\bJSON\.parse\(/.test(text) && !text.includes("findUnknownKeysDeep(");
+
 function changedFiles(root, base) {
   const tracked = git(root, "diff", "--no-renames", "--diff-filter=AM", "--name-only", "-z", base, "--", "src");
   const added = git(root, "ls-files", "-z", "--others", "--exclude-standard", "--", "src");
@@ -144,6 +146,10 @@ export function checkChangedSurfaces(root, base = baseRevision(root)) {
   const tokens = existsSync(warm) ? warmTokens(readFileSync(warm, "utf8")) : new Map();
   const violations = [];
   for (const file of changedFiles(root, base)) {
+    const isRoute = /^src\/app\/api\/.*\/route\.ts$/.test(file);
+    if (isRoute && !before(root, base, file) && acceptsUnknownKeys(readFileSync(join(root, file), "utf8"))) {
+      violations.push({ rule: "new-route-rejects-unknown-keys", file, message: `${file} reads a JSON body and ignores keys it does not know. Reject them with findUnknownKeysDeep from @/lib/input-validation.` });
+    }
     const isCss = file.endsWith(".css") && !TOKEN_FILES.has(file);
     const isClient = /^src\/(?:components|hooks)\/.*\.tsx?$/.test(file) && !/\.test\.tsx?$/.test(file);
     if (!isCss && !isClient) continue;
