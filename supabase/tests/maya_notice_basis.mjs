@@ -11,24 +11,25 @@ const VOICE = "20261222180000_maya_memory_notice.sql";
 const NOW = "2026-12-22", MEMORY = "2026-12-20", OLD = "2026-11-12";
 
 export default async function checkMayaNoticeBasis({ db: host, migration }) {
-  for (const order of ["voice first", "voice last", "every order of choices", "two children in every order"]) {
-    const database = "maya_notice_basis_test";
+  const run = async (name, test) => {
+    const database = "maya_notice_basis_" + name;
     const connect = () => new Client({ host: host.host, port: host.port, user: host.user, database });
     const db = connect(), peer = connect();
     await host.query(`create database ${database}`);
     try {
       await Promise.all([db.connect(), peer.connect()]);
-      if (order === "every order of choices") await choiceTable(db, migration);
-      else if (order === "two children in every order") await siblingTable(db, migration);
-      else {
-        await check(db, peer, migration, order);
-        await scenarios(db, peer);
-      }
+      await test(db, peer);
     } finally {
       await Promise.allSettled([db.end(), peer.end()]);
       await host.query(`drop database ${database} with (force)`);
     }
-  }
+  };
+  for (const order of ["voice first", "voice last"]) await run("test", async (db, peer) => {
+    await check(db, peer, migration, order);
+    await scenarios(db, peer);
+  });
+  const tables = await Promise.allSettled([run("choices", (db) => choiceTable(db, migration)), run("siblings", (db) => siblingTable(db, migration))]);
+  for (const table of tables) if (table.status === "rejected") throw table.reason;
 }
 
 const voiceNotice = (migration) => existsSync(new URL(`../migrations/${VOICE}`, import.meta.url)) ? migration(VOICE) : VOICE_NOTICE;
@@ -144,6 +145,7 @@ async function choiceTable(db, migration) {
   }
   await db.query(voiceNotice(migration));
   await db.query(migration(CHANGE));
+  await db.query("analyze; set enable_seqscan = off");
 
   const listed = [];
   for (const f of families) {
@@ -223,6 +225,7 @@ async function siblingTable(db, migration) {
   }
   await db.query(voiceNotice(migration));
   await db.query(migration(CHANGE));
+  await db.query("analyze; set enable_seqscan = off");
   for (const f of stories) {
     const { kids } = f, presses = [];
     if (f.agreed) {
