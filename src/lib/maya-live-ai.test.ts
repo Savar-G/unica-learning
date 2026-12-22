@@ -1,6 +1,7 @@
 import { createHmac } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
-import { inferenceToken, liveClient, liveReader, soundsUnsafe, typedSchema } from "./maya-live-ai";
+import { inferenceToken, liveClient, liveReader, typedSchema } from "./maya-live-ai";
+import { soundsUnsafe } from "./maya-live-safety";
 
 const KEYS = { apiKey: "key", apiSecret: "secret" };
 const decode = (part: string) => JSON.parse(Buffer.from(part, "base64url").toString());

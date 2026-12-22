@@ -8,7 +8,8 @@ const YIELD_AFTER_MS = 120;
 const YIELD_GAP_MS = 60;
 const YIELD_END_MS = 100;
 const NO_SOUND_MS = 300;
-const CUT_MS = 500;
+const WORDS_LAG_MS = 800;
+export const GAP = "…";
 export const UNHEARD_MS = 6000;
 
 export interface LiveTurnEvents {
@@ -37,6 +38,7 @@ export class LiveTurns {
   private childFrom = -Infinity;
   private childAt = -Infinity;
   private childMs = 0;
+  private speechAt = -Infinity;
   private waiting = false;
   private over: number | null = null;
   private unheardMs = 0;
@@ -46,14 +48,16 @@ export class LiveTurns {
   private quietMs = 0;
   private yields = false;
   private frameAt = -Infinity;
-  private cut = "";
-  private cutAt = -Infinity;
+  private gap = false;
+  private mark = false;
+  private after = "";
   constructor(private readonly events: LiveTurnEvents, private readonly now: () => number) {}
 
   get mayaSpeaking() { return this.now() - this.mayaAt < HELD_MS; }
   get childSpeaking() { return this.now() - this.childAt < HELD_MS && this.childMs >= ONSET_MS; }
   get yielding() { return this.yields && this.now() - this.frameAt < NO_SOUND_MS; }
-  get unspoken() { return this.owedMs >= ONSET_MS && this.now() - this.childAt < UNHEARD_MS; }
+  get unspoken() { return this.owedMs >= ONSET_MS && this.now() - this.speechAt < UNHEARD_MS; }
+  get lastSpeech() { return this.speechAt; }
   get awaiting() { return this.waiting; }
   get replying() { return this.open; }
   get lastSound() { return Math.max(this.mayaAt, this.childAt); }
@@ -72,6 +76,7 @@ export class LiveTurns {
     this.owedMs += (samples.length * 1000) / rate;
     this.childAt = now;
     if (this.childMs < ONSET_MS) return;
+    this.speechAt = now;
     this.waiting = true;
     if (before < ONSET_MS && this.over === null && this.childFrom - this.mayaAt < HELD_MS && this.childFrom > this.mayaFrom) this.over = this.childFrom;
   }
@@ -84,7 +89,7 @@ export class LiveTurns {
       if (this.quietMs >= YIELD_GAP_MS) this.talkMs = 0;
     }
     this.yields = this.yields ? this.quietMs < YIELD_END_MS : this.talkMs >= YIELD_AFTER_MS;
-    if (this.yields) this.cutAt = this.frameAt;
+    if (this.yields && this.open) this.gap = true;
   }
 
   maya(samples: Int16Array) {
@@ -93,10 +98,12 @@ export class LiveTurns {
     const fresh = now - this.mayaAt > HELD_MS;
     if (fresh) this.mayaFrom = now;
     this.mayaAt = now;
-    if (this.cut) {
-      const words = this.cut;
-      this.cut = "";
-      if (now - this.cutAt < CUT_MS) this.take(words);
+    if (this.gap) {
+      const words = this.after;
+      this.after = "";
+      this.gap = false;
+      this.mark = true;
+      if (words) this.take(words);
     }
     if (fresh && this.waiting && this.over === null && now - this.childAt >= OVERLAP_MS) {
       this.waiting = false;
@@ -106,15 +113,14 @@ export class LiveTurns {
   }
 
   delta(text: string) {
-    const now = this.now();
-    if (this.yielding) this.cutAt = now;
-    if (this.yielding || (this.cut && now - this.cutAt < CUT_MS)) { this.cut += text; return; }
-    this.cut = "";
+    if (this.yielding) { this.gap = true; this.after = ""; return; }
+    if (this.gap) { this.after += text; return; }
     this.take(text);
   }
 
   private take(text: string) {
-    this.words += text;
+    this.words += this.mark && (this.words.trim() || /^\s*\p{Ll}/u.test(text)) ? ` ${GAP} ${text.trimStart()}` : text;
+    this.mark = false;
     this.lastDelta = this.now();
     this.open = true;
     for (let m = COMPLETE.exec(this.words); m; m = COMPLETE.exec(this.words)) {
@@ -128,7 +134,10 @@ export class LiveTurns {
     if (/[\p{L}\p{N}]/u.test(text)) this.events.sentence(text);
   }
 
-  transcript() { this.unheardMs = 0; this.owedMs = 0; }
+  transcript() {
+    this.unheardMs = 0;
+    if (this.now() - this.childFrom >= WORDS_LAG_MS) this.owedMs = 0;
+  }
 
   leave() {
     this.yields = false;
@@ -138,7 +147,8 @@ export class LiveTurns {
   }
 
   finish() {
-    this.cut = "";
+    this.mark = false;
+    this.after = "";
     const rest = this.words.trim();
     this.words = "";
     if (rest) this.sentence(rest);

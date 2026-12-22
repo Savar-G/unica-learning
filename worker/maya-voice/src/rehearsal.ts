@@ -59,6 +59,8 @@ async function spokenLine(text: string): Promise<Int16Array> {
   } finally { await rm(dir, { recursive: true, force: true }); }
 }
 
+const AT_ONCE = 2;
+
 class Microphone extends voice.AudioInput {
   private controller!: ReadableStreamDefaultController<AudioFrame>;
   constructor() {
@@ -273,7 +275,9 @@ async function rehearseInRoom(plan: Rehearsal) {
 export async function rehearseAll(out: string, only?: string, inRoom = false) {
   initializeLogger({ pretty: false, level: "error" });
   const plans = REHEARSALS.filter((plan) => !only || plan.name === only);
-  const results = await Promise.all(plans.map((plan) => (inRoom ? rehearseInRoom : rehearse)(plan).catch((error: Error) => ({ name: plan.name, error: error.message }))));
+  const run = (plan: Rehearsal) => (inRoom ? rehearseInRoom : rehearse)(plan).catch((error: Error) => ({ name: plan.name, error: error.message }));
+  const results: Awaited<ReturnType<typeof run>>[] = [];
+  for (let i = 0; i < plans.length; i += AT_ONCE) results.push(...await Promise.all(plans.slice(i, i + AT_ONCE).map(run)));
   await mkdir(out, { recursive: true });
   await writeFile(join(out, inRoom ? "live-rehearsal-room.json" : "live-rehearsal.json"), JSON.stringify(results, null, 2));
   const waits = results.flatMap((r) => ("heardAt" in r ? r.heardAt : []));

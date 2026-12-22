@@ -1,0 +1,180 @@
+import type { LiveReader, LiveReading } from "@/lib/maya-live-ai";
+import { soundsUnsafe } from "@/lib/maya-live-safety";
+import type { Timers } from "./agent";
+import { joinedLine, unfinished } from "@/lib/maya-live-line";
+import { askReader, wordsAfter } from "./live-listen";
+
+export const REST_MS = 1_500;
+export const ALARM_MS = 4_000;
+export const DRAIN_WAIT_MS = 8_000;
+export const DRAIN_LIMIT_MS = 20_000;
+const EARLIER_LINES = 3;
+const STEP_MS = 100;
+
+interface Saying { text: string; counted: string; worry: boolean }
+
+export interface ChildLine {
+  readonly text: string;
+  readonly worry: boolean;
+  doubt: boolean;
+}
+
+export interface ChildWordsHost {
+  readonly timers: Timers;
+  readonly reader: LiveReader | null;
+  talking(): boolean;
+  before(): string | null;
+  line(line: ChildLine): void;
+  judged(line: ChildLine, reading: LiveReading | null): Promise<void> | void;
+  changed(): void;
+}
+
+export class ChildWords {
+  private readonly sayings = new Map<string, Saying>();
+  private rest = { text: "", worry: false };
+  private readonly lines = new Set<ChildLine>();
+  private readonly failed: string[] = [];
+  private readonly work = new Set<Promise<void>>();
+  private readonly clocks = new Map<string, unknown>();
+  private sealed = false;
+  private last = -Infinity;
+
+  constructor(private readonly host: ChildWordsHost, private readonly past: string[]) {}
+
+  get lastAt() { return this.last; }
+  get unjudged() { return this.lines.size > 0; }
+  get open() { return this.rest.text !== "" || [...this.sayings.values()].some((s) => this.fresh(s) !== ""); }
+  get worrying() { return this.rest.worry || [...this.sayings.values()].some((s) => s.worry) || [...this.lines].some((l) => l.worry || l.doubt); }
+  get unchecked(): string[] {
+    return [...this.failed, ...[...this.lines].map((l) => l.text), this.rest.text, ...[...this.sayings.values()].map((s) => this.fresh(s))].filter((text) => text !== "");
+  }
+
+  partial(text: string, id = "") {
+    if (this.sealed || !text.trim()) return;
+    this.last = this.host.timers.now();
+    for (const other of [...this.sayings.keys()]) if (other !== id && this.count(other)) this.commit();
+    const saying = this.sayings.get(id) ?? { text: "", counted: "", worry: false };
+    this.sayings.set(id, saying);
+    saying.text = text.trim();
+    this.clock(`saying ${id}`, ALARM_MS, () => { if (this.count(id)) this.commit(); });
+    if (this.rest.text) this.clock("rest", REST_MS, () => this.commit());
+    if (saying.worry || !this.sounds(`${this.rest.text} ${this.fresh(saying)}`)) return;
+    saying.worry = true;
+    this.host.changed();
+  }
+
+  heard(text: string, id = "") {
+    if (this.sealed || !text.trim()) return;
+    this.last = this.host.timers.now();
+    const saying = this.sayings.get(id);
+    this.sayings.delete(id);
+    this.stop(`saying ${id}`);
+    const words = trimmed(saying?.counted ? wordsAfter(text, saying.counted) : text) || (saying?.worry ? this.fresh(saying) : "");
+    if (!words) return;
+    this.add(words, saying?.worry ?? false);
+    if (!this.host.talking() || !unfinished(this.rest.text)) return this.commit();
+    this.clock("rest", REST_MS, () => this.commit());
+    this.host.changed();
+  }
+
+  flush() {
+    for (const id of this.sayings.keys()) this.count(id);
+    this.commit();
+  }
+
+  reread(texts: readonly string[]) {
+    for (const text of texts) this.check({ text, worry: soundsUnsafe(text), doubt: true }, null, this.past.filter((x) => x !== text).slice(-EARLIER_LINES));
+  }
+
+  async drain(due: () => number) {
+    const { timers } = this.host;
+    const from = timers.now();
+    const wait = () => Math.min(due(), from + DRAIN_WAIT_MS) - timers.now();
+    while (timers.now() - from < DRAIN_LIMIT_MS) {
+      for (let ms = wait(); ms > 0; ms = wait()) await this.sleep(Math.min(ms, STEP_MS));
+      this.flush();
+      if (this.work.size) { await Promise.race([...this.work, this.sleep(STEP_MS)]); continue; }
+      if (!this.open) return;
+    }
+    this.flush();
+    for (const line of [...this.lines]) await this.settle(line, null);
+  }
+
+  seal() {
+    this.sealed = true;
+    for (const name of [...this.clocks.keys()]) this.stop(name);
+  }
+
+  private fresh(saying: Saying) { return trimmed(saying.counted ? wordsAfter(saying.text, saying.counted) : saying.text); }
+
+  private sounds(text: string) {
+    const last = this.past.at(-1);
+    return soundsUnsafe(text) || (last !== undefined && !soundsUnsafe(last) && soundsUnsafe(`${last} ${text}`));
+  }
+
+  private add(words: string, worry: boolean) {
+    const text = joinedLine(this.rest.text, words)?.trim() ?? `${this.rest.text} ${words}`.trim();
+    this.rest = { text, worry: this.rest.worry || worry || this.sounds(text) };
+  }
+
+  private count(id: string): boolean {
+    this.stop(`saying ${id}`);
+    const saying = this.sayings.get(id);
+    const words = saying ? this.fresh(saying) : "";
+    if (!saying || !words) return false;
+    this.add(words, saying.worry);
+    saying.counted = saying.text;
+    saying.worry = false;
+    return true;
+  }
+
+  private commit() {
+    this.stop("rest");
+    const { text, worry } = this.rest;
+    this.rest = { text: "", worry: false };
+    if (!text) return;
+    const earlier = this.past.slice(-EARLIER_LINES);
+    const before = this.host.before();
+    const line: ChildLine = { text, worry: worry || this.sounds(text), doubt: false };
+    this.past.push(text);
+    this.lines.add(line);
+    this.host.line(line);
+    this.check(line, before, earlier);
+  }
+
+  private check(line: ChildLine, before: string | null, earlier: string[]) {
+    this.lines.add(line);
+    this.host.changed();
+    const ask = () => askReader(this.host.reader, { child: line.text, before, earlier }, this.host.timers);
+    const work = (async () => {
+      let reading = await ask();
+      if (!reading && this.lines.has(line)) {
+        line.doubt = true;
+        this.host.changed();
+        reading = await ask();
+      }
+      await this.settle(line, reading);
+    })();
+    this.work.add(work);
+    void work.catch(() => {}).finally(() => this.work.delete(work));
+  }
+
+  private async settle(line: ChildLine, reading: LiveReading | null) {
+    if (!this.lines.delete(line)) return;
+    if (!reading) this.failed.push(line.text);
+    await this.host.judged(line, reading);
+  }
+
+  private sleep(ms: number) { return new Promise<void>((resolve) => { this.host.timers.set(ms, resolve); }); }
+  private clock(name: string, ms: number, run: () => void) {
+    this.stop(name);
+    this.clocks.set(name, this.host.timers.set(ms, () => { this.clocks.delete(name); run(); }));
+  }
+  private stop(name: string) {
+    const held = this.clocks.get(name);
+    if (held !== undefined) this.host.timers.clear(held);
+    this.clocks.delete(name);
+  }
+}
+
+const trimmed = (text: string) => text.replace(/^[\s,.;]+/, "").trim();

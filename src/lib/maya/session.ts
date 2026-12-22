@@ -4452,9 +4452,24 @@ function heardLive(s: Session, base: Session, effects: Effect[]): void {
   effects.push({ kind: "board", batch: { transactionId, commands: final.commands as unknown as Command[] } });
 }
 
+const TEACHES = /\b(?:ones|tens|hundreds|thousands|column|place|carry|carried|regroup\w*|trad(?:e|ing)|borrow\w*|round(?:ed|ing)?|count(?:ing)? (?:up|on|back|by)|split|break|line (?:it|them) up|group(?:s|ing)?|start (?:with|by|from|at)|begin (?:with|by)|think (?:about|of)|look at|remember|notice|what if|hint|trick|instead|add(?:ing)?|subtract\w*|take away|multipl\w*|divid\w*|first step|check (?:your|the|it)|should|draw|array|strategy)\b/i;
+const COURTESY = /^(?:(?:hi|hello|hey)(?: there| again)?|take your time|no rush|no problem|sure|sure, go ahead|go ahead|thanks|thank you|(?:good)?bye(?: for now)?)[.!?]*$/i;
+
+const spokenNumbers = (text: string): number[] => readNumbers(text, { operands: true }).values.flatMap((v) => (v.type === "number" ? [v.value] : []));
+
+function teachesLive(s: Session, sentence: string): boolean {
+  if (TEACHES.test(sentence)) return true;
+  const known = [s.package!.text, ...s.turns.flatMap((t) => (t.speaker === "child" ? [t.text] : []))].flatMap(spokenNumbers);
+  return spokenNumbers(sentence.replace(/\b(?:page|question|number|grade)\s+\w+/gi, " ")).some((n) => n !== 1 && !known.includes(n));
+}
+
+function triedLive(s: Session): boolean {
+  return s.turns.some((t) => t.speaker === "child" && (helpInWords(t.text) || saysStuck(t.text) || spokenNumbers(t.text).length > 0));
+}
+
 function replyLive(s: Session, base: Session, text: string): void {
   const kind = s.solved === "child" && s.lastResult === "right" ? null : tutorHelpOf(base, sentencesOf(text), [], s.tutor!.drawn, false);
-  const teaches = kind !== null && (kind !== "hint" || (!base.thinking && s.turns.some((t) => t.speaker === "child")));
+  const teaches = kind !== null && (kind !== "hint" || sentencesOf(text).some((x) => teachesLive(s, x) || (!base.thinking && triedLive(s) && !COURTESY.test(x))));
   if (teaches) {
     if (!s.assistance.includes(kind)) s.assistance.push(kind);
     s.stuckStep ??= stepFacts(s.package!).find((st) => !s.done.includes(st.id))?.id ?? "result";

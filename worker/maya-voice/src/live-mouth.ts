@@ -25,12 +25,12 @@ export interface LiveEars {
   readonly silent: boolean;
   readonly yielding: boolean;
   modelReady(): void;
-  modelFailed(fatal: boolean): void;
+  modelFailed(fatal: boolean, code?: string): void;
   childAudio(samples: Int16Array, rate: number): void;
   mayaAudio(samples: Int16Array): void;
   delta(text: string): void;
-  partial(text: string): void;
-  heard(text: string): void;
+  partial(text: string, id?: string): void;
+  heard(text: string, id?: string): void;
 }
 
 export interface LiveVoiceParts { session: voice.AgentSession; agent: voice.Agent; mouth: LiveMouth; listen(ears: LiveEars): void }
@@ -44,17 +44,22 @@ export function liveVoice(options: { keys: LiveKeys; voice: string; instructions
   model.session = () => {
     const duplex = openSession();
     current = duplex;
+    let code: string | undefined;
     Object.assign(duplex, { bstream: new AudioByteStream(RATE, 1, MIC_SAMPLES) });
     duplex.on("openai_client_event_queued", (event) => {
       if (event.type === "session.start" && "session" in event) Object.assign(event.session as object, { speech_eagerness: EAGERNESS });
     });
-    duplex.on("openai_server_event_received", (event) => { if (event.type === "session.started") ears?.modelReady(); });
-    duplex.on("error", (event) => ears?.modelFailed(event.recoverable !== true));
+    duplex.on("openai_server_event_received", (event) => {
+      if (event.type === "session.started") ears?.modelReady();
+      const { error } = event as { error?: { code?: unknown; type?: unknown } };
+      if (event.type === "error") code = [error?.code, error?.type].find((x) => typeof x === "string") as string | undefined;
+    });
+    duplex.on("error", (event) => { ears?.modelFailed(event.recoverable !== true, code); code = undefined; });
     duplex.on("transcript_delta", (event) => { ears?.delta(event.text); });
     duplex.on("input_audio_transcription_completed", (event) => {
       if (!event.transcript.trim()) return;
-      if (event.isFinal) ears?.heard(event.transcript);
-      else ears?.partial(event.transcript);
+      if (event.isFinal) ears?.heard(event.transcript, event.itemId);
+      else ears?.partial(event.transcript, event.itemId);
     });
     const emit = duplex.emit.bind(duplex) as (event: string, ...rest: unknown[]) => boolean;
     Object.assign(duplex, { emit: (event: string, ...rest: unknown[]) => event === "transcript_delta" && (hushed || !ears || ears.silent) ? false : emit(event, ...rest) });

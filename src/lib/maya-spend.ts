@@ -294,16 +294,20 @@ export function callSpend(ledger: SpendLedger, seams: { clock: () => number; new
             }
           };
           try {
-            await close(now);
             const id = seams.newId();
             const r = await ledger.reserve({ id, charge, callId: call.id, what: "speech_to_text", micros });
             if (!r.ok) {
               refused = r.state;
-              await tail();
+              if (!block) await tail();
               return refused;
             }
+            const before = block;
             block = { id, from: now };
             coveredUntil = now + VOICE_BLOCK_MS;
+            if (before) {
+              try { await ledger.settleUsd(before.id, Math.max(0, now - before.from) * perMs); }
+              catch (e) { console.error("[maya spend] speech-to-text not settled", call.id, e instanceof Error ? e.message : String(e)); }
+            }
             return "open";
           } catch (e) {
             console.error("[maya spend] speech-to-text not reserved", call.id, e instanceof Error ? e.message : String(e));

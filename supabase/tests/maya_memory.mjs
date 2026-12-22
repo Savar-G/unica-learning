@@ -254,6 +254,15 @@ async function check(db, peer, migration) {
     assert.equal((await live()).revision, renewed.revision);
     assert.ok(Number(await scalar("save_maya_memory($1,$2,'2026-12-22','v1',$3,'preference','try')", [p, c, renewed.revision])) > 0);
     assert.equal((await live()).preference, "try");
+    const both = randomUUID();
+    await db.query("insert into children(id,parent_id) values($1,$2)", [both, p]);
+    await db.query("begin");
+    assert.equal((await live(both)).enabled, true);
+    const older = peer.query("select read_maya_memory($1,$2,'2026-12-20','v1') as memory", [p, both]);
+    await waitForBlock(db, peer);
+    await db.query("commit");
+    assert.equal((await older).rows[0].memory, null);
+    assert.equal(await scalar("(select notice from maya_memory.settings where child_id=$1)", [both]), "2026-12-22");
     assert.equal(await scalar("has_function_privilege('authenticated','read_maya_memory(uuid,uuid,text,text,jsonb)','execute')"), false);
     await db.query("begin");
     await db.query("delete from children where parent_id=$1", [p]);

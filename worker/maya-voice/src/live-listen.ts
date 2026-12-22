@@ -2,14 +2,12 @@ import type { LiveReader, LiveReading } from "@/lib/maya-live-ai";
 import type { Timers } from "./agent";
 
 export const READ_LIMIT_MS = 4_000;
-const UNFINISHED = /(?:\b(?:is|it's|its|it|the|a|an|and|or|plus|minus|times|equals|so|because|cause|to|of|i|i'm|um|uh|like|then|but|with|from|my|are|makes|got|get|wrote|write|said|have|was|that's|be)|[-+,…]|\.\.\.)$/i;
 const bare = (word: string) => word.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
 export const wordsAfter = (text: string, known: string): string => {
   const words = text.trim().split(/\s+/);
   const start = known.trim().split(/\s+/).map(bare);
   return start.every((word, i) => bare(words[i] ?? "") === word) ? words.slice(start.length).join(" ") : text;
 };
-export const unfinished = (text: string) => UNFINISHED.test(text.replace(/[’]/g, "'"));
 
 export const GOODBYE = /\b(?:bye|goodbye|see you|take care)\b/i;
 

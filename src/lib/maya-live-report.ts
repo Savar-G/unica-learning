@@ -21,6 +21,7 @@ export interface LiveReport {
   events: LiveEvent[];
   dropped: number;
   sentences?: number;
+  unchecked?: string[];
 }
 
 export const MAX_LIVE_EVENTS = 400;
@@ -60,7 +61,8 @@ export function readLiveReport(raw: unknown): LiveReport | null {
   if (r.v !== 1 || typeof r.model !== "string" || typeof r.voice !== "string" || !Array.isArray(r.events)) return null;
   const events = r.events.filter((e): e is LiveEvent => typeof e === "object" && e !== null && Number.isFinite(e.at) && LIVE_EVENTS.includes(e.kind) &&
     (e.ms === undefined || Number.isFinite(e.ms)) && (e.text === undefined || typeof e.text === "string"));
-  return { v: 1, model: r.model, voice: r.voice, checker: typeof r.checker === "string" ? r.checker : null, events, dropped: Number.isSafeInteger(r.dropped) ? r.dropped! : 0, ...(Number.isSafeInteger(r.sentences) ? { sentences: r.sentences! } : {}) };
+  const owed = Array.isArray(r.unchecked) ? r.unchecked.filter((x): x is string => typeof x === "string" && x.trim() !== "") : [];
+  return { v: 1, model: r.model, voice: r.voice, checker: typeof r.checker === "string" ? r.checker : null, events, dropped: Number.isSafeInteger(r.dropped) ? r.dropped! : 0, ...(Number.isSafeInteger(r.sentences) ? { sentences: r.sentences! } : {}), ...(owed.length ? { unchecked: owed } : {}) };
 }
 
 const said = (turns: readonly TraceTurn[]) => turns.flatMap((t) => (t.kind === "maya" && t.output ? [t.output.say] : []));
@@ -105,7 +107,8 @@ export interface LiveCallTrouble { id: string; score: number; kinds: LiveEventKi
 
 export function callsToRead(calls: readonly { id: string; live?: unknown }[], limit = 5): LiveCallTrouble[] {
   return calls.map(({ id, live }) => {
-    const kinds = (readLiveReport(live)?.events ?? []).map((e) => e.kind).filter((k) => TROUBLE[k] !== undefined);
+    const report = readLiveReport(live);
+    const kinds = [...(report?.events ?? []).map((e) => e.kind), ...(report?.unchecked ?? []).map(() => "reader_failed" as const)].filter((k) => TROUBLE[k] !== undefined);
     return { id, score: kinds.reduce((n, k) => n + TROUBLE[k]!, 0), kinds: [...new Set(kinds)].sort((a, b) => TROUBLE[b]! - TROUBLE[a]!) };
   }).filter((x) => x.score > 1).sort((a, b) => b.score - a.score).slice(0, limit);
 }
@@ -124,7 +127,9 @@ export function liveView(trace: LiveCallTrace): LiveView | null {
   if (!report) return null;
   const { model, voice, checker, dropped, events } = report;
   const from = trace.startedAt ? Date.parse(trace.startedAt) : events[0]?.at ?? 0;
-  return { model, voice, checker, dropped, summary: liveSummary([trace]), moments: events.filter((e) => e.kind !== "reply" && e.kind !== "stop" && e.kind !== "heard" && e.kind !== "drawing").map((e) => ({ ...e, at: Math.max(0, e.at - from) })) };
+  const last = events.at(-1)?.at ?? from;
+  const owed = (report.unchecked ?? []).map((text): LiveEvent => ({ at: last, kind: "reader_failed", text }));
+  return { model, voice, checker, dropped, summary: liveSummary([trace]), moments: [...events, ...owed].filter((e) => e.kind !== "reply" && e.kind !== "stop" && e.kind !== "heard" && e.kind !== "drawing").map((e) => ({ ...e, at: Math.max(0, e.at - from) })) };
 }
 
 export function liveNumbers(call: LiveCallTrace): Record<string, number> {
