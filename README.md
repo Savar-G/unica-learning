@@ -27,11 +27,11 @@ Visit [unicalearning.com](https://unicalearning.com) to get started. A parent cr
 
 ## Contributing
 
-This is a private application repository. Report problems and propose changes through the repository's GitHub issues and pull requests. Read [AGENTS.md](AGENTS.md) for project rules. If your agent does not load it automatically, point it there. The linked workflows are plain Markdown and work without a skill runner.
+This is a public repository. Never commit secrets, customer data or children's work. Report problems and propose changes through the repository's GitHub issues and pull requests. Read [AGENTS.md](AGENTS.md) for project rules. If your agent does not load it automatically, point it there.
 
 ### Local setup
 
-Use Node.js 22.23.2, the version used in CI, and npm. You also need access to this private repository. Some product flows require credentials for external services.
+Use Node.js 22.23.2, the version used in CI, and npm. Some product flows require credentials for external services.
 
 ```bash
 git clone https://github.com/Savar-G/unica-learning.git
@@ -81,7 +81,7 @@ Use `npm run check:plan` to see the local checks and GitHub scope. Before pushin
 npm run verify
 ```
 
-This runs `npm run check:fast`, `npm run test:changed` and `npm run check:coverage` in sequence and stops at the first failure. Coverage skips files outside its mapping. Follow the [verification guide](.agents/skills/verify/SKILL.md) for evidence specific to your change, including the [browser walkthrough](.agents/skills/qa/SKILL.md) for changes to user flows.
+This runs `npm run check:fast`, `npm run test:changed` and `npm run check:coverage` in sequence and stops at the first failure. Coverage skips files outside its mapping.
 
 These checks, the push hook and the app and voice test scripts share one queue across linked Git worktrees. Each run defaults to two workers. Direct Vitest calls and separate clones do not share this limit. GitHub keeps its own parallelism.
 
@@ -97,13 +97,12 @@ For a production-mode local run, use `npm run build` followed by `npm run start`
 
 ## Project documentation
 
-- [Design system and copy rules](DESIGN.md)
 - [Product and service conventions](AGENTS.md)
-- [Workbook generation](docs/workbook-v2.md)
-- [Maya tutor](src/lib/maya/index.ts) and [voice](worker/maya-voice/src/main.ts)
+- [Maya tutor](src/lib/maya/index.ts) and [voice](worker/maya-voice/src/main.ts): [how live calls work, how to go back to the old ones, and how to practise one](docs/maya-live.md)
 - [Parent dashboard](src/lib/parent-dashboard-server.ts)
+- [Report checkout launch steps](docs/report-checkout-cutover.md)
 - [Design decisions](.design/decisions.md)
 
 ## License and assets
 
-This repository has no stated project license. The self-hosted fonts have separate terms in [src/fonts/FFL-Fontshare.txt](src/fonts/FFL-Fontshare.txt), which restrict redistribution. Keep this repository private. Photo credits are in [.design/assets/stock/CREDITS.md](.design/assets/stock/CREDITS.md).
+This repository is public but has no project license, so no permission to reuse the code is given. Switzer and Zodiak (`src/fonts`, `src/og`) are under the ITF Free Font License in [src/fonts/FFL-Fontshare.txt](src/fonts/FFL-Fontshare.txt), which does not allow redistribution. Do not copy them from here. Get them from [Fontshare](https://www.fontshare.com). Photo credits are in [.design/assets/stock/CREDITS.md](.design/assets/stock/CREDITS.md).

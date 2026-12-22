@@ -1,6 +1,6 @@
 # Facts file: true claims about Unica Learning
 
-Every agent that writes customer-facing words reads this file first: the weekly blog routine, ad copy, social posts, outreach, emails, and any page copy. Use only claims from the tables below. `DESIGN.md` holds visual and copy judgment rules, `scripts/policy-guard.mjs` enforces automated bans, and this file is the list of claims we can prove.
+Every agent that writes customer-facing words reads this file first: the weekly blog routine, ad copy, social posts, outreach, emails, and any page copy. Use only claims from the tables below. `scripts/policy-guard.mjs` and `scripts/surface-guard.mjs` enforce automated bans, and this file is the list of claims we can prove.
 
 ## How to use this file
 
@@ -95,7 +95,7 @@ Do not say that a human teacher marks every page. Do not say a parent marks or r
 | Maya is an AI, not a person or a teacher, and she can make a mistake. Maya will say when she cannot teach a question yet. | `src/app/(site)/terms/page.tsx:27`, `src/lib/faq.ts:12`, `src/lib/faq.ts:13` | 2026-11-14 |
 | A parent reads a notice and agrees before a child's first chat with Maya. | `src/app/(site)/terms/page.tsx:28`, D-251 | 2026-11-14 |
 | Typed chat with Maya opens when the family's plan starts, for Grade 3 and up. A child can send up to 60 messages a day. unverified: flag state (`MAYA_CHAT_ENABLED`, and whether any real family has a started plan). | `src/app/(site)/terms/page.tsx:29` | 2026-11-14 |
-| The current family notice includes memory by default for each child in Grade 3 and up. Parents can manage it in Notes from Maya. The team can review progress on similar questions, and future workbooks can include review questions. A parent can clear memory or turn it off. | `src/components/parent-maya-memory.tsx`, `docs/maya-memory.md` | 2026-12-20 |
+| The current family notice includes memory by default for each child in Grade 3 and up. Parents can manage it in Notes from Maya. The team can review progress on similar questions, and future workbooks can include review questions. A parent can clear memory or turn it off. | `src/components/parent-maya-memory.tsx` | 2026-12-20 |
 | In a chat, our code checks each reply before the child sees it. In most calls Maya answers at once, so the math check and the safety check run while she talks. Wrong math is corrected out loud, and a safety concern stops her voice and plays a fixed message. Never write that every call reply is checked first. | `src/lib/maya-notice.ts`, `worker/maya-voice/src/live.ts` | 2026-12-22 |
 | Maya stops the math when a child writes something that suggests they may not be safe. | `src/app/(site)/terms/page.tsx:29` | 2026-11-14 |
 
@@ -144,8 +144,8 @@ Use the pricing page wording. Keep the full rules on `/terms#referrals`. Do not 
 | The signup collects the parent's name, email and password (or Google sign-in), and each child's first name, grade and curriculum. | `src/app/(site)/privacy/page.tsx:25` (D-082) | 2026-11-14 |
 | A child's drawings are stored privately. The parent and the authorized Unica team can see them after sign-in. | `src/app/(site)/privacy/page.tsx:35` (D-084) | 2026-11-14 |
 | A private photo of a finished workbook page loses its location and camera details. Unica does not keep the original camera file. The parent can delete the photo at any time. | `src/app/(site)/privacy/page.tsx:32` | 2026-11-14 |
-| When a family or child is deleted, v1 test copies keep no names, contact details, drawings, typed work, free text or link to the family. Saved v2 placement tests and answers are deleted without a copy. | `src/app/(site)/terms/page.tsx:32`, `docs/assessment-v2-claim.md`, D-119 | 2026-12-06 |
-| Unsaved v2 placement tests become eligible for deletion after seven days. A daily job removes them. A report email goes to the confirmed account address after a save, and the saved report remains available if the email does not arrive. | `docs/assessment-v2-claim.md` | 2026-12-06 |
+| When a family or child is deleted, v1 test copies keep no names, contact details, drawings, typed work, free text or link to the family. Saved v2 placement tests and answers are deleted without a copy. | `src/app/(site)/terms/page.tsx:32`, D-119 | 2026-12-06 |
+| Unsaved v2 placement tests become eligible for deletion after seven days. A daily job removes them. A report email goes to the confirmed account address after a save, and the saved report remains available if the email does not arrive. | `src/lib/assessment-v2-attempt/cleanup.ts` | 2026-12-06 |
 | Unica counts visits to public pages with no cookie and no IP address. | `src/app/(site)/privacy/page.tsx:59` | 2026-11-14 |
 | Unica does not send account names, email addresses or account identifiers to the AI that reviews a child's work. | `src/app/(site)/privacy/page.tsx:39` | 2026-11-14 |
 

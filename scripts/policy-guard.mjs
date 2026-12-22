@@ -4,7 +4,7 @@ import { join, posix } from "node:path";
 import ts from "typescript";
 
 const EXPECTED_PACKAGE_NAME = "unica-learning-landing-page";
-const ALLOWED_REPO_SKILLS = new Set(["qa", "reference-extract", "verify"]);
+const ALLOWED_REPO_SKILLS = new Set(["reference-extract"]);
 const ALLOWED_BROWSER_AUTOMATION = new Set([
   "src/lib/print-engine-chromium.ts",
   "scripts/workbook-sample-browser.ts",
