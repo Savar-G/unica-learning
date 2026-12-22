@@ -21,7 +21,7 @@ export default async function checkFamilyFreeMonth({ db: host, migration }) {
   }
 }
 
-async function install(db, migration) {
+export async function install(db, migration) {
   const section = async (file, pattern) => {
     const sql = migration(file).match(pattern)?.[0];
     assert(sql, "Missing free month fixture dependency in " + file);

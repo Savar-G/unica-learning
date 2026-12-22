@@ -2,9 +2,14 @@ import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { DESK_COOKIE, deskAccess } from "@/lib/desk";
 import { sameOrigin } from "@/lib/desk-server";
+import { MAYA_NOTICE_VERSION } from "@/lib/maya-notice";
 import { serverMayaNotice } from "@/lib/maya-notice-server";
 import { parentId, sessionClient } from "@/lib/supabase-auth";
 import { isUuid } from "@/lib/workbook-content";
+
+export function GET() {
+  return Response.json({ version: MAYA_NOTICE_VERSION, carriedOver: true }, { headers: { "Cache-Control": "no-store" } });
+}
 
 export async function POST(request: Request) {
   const to = (path: string) => NextResponse.redirect(new URL(path, request.url), 303);

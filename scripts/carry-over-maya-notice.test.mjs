@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { readArgs } from "./carry-over-maya-notice.mjs";
+import { liveNotice, readArgs } from "./carry-over-maya-notice.mjs";
 
 const ID = "11111111-1111-4111-8111-111111111111";
 const list = (text) => () => text;
@@ -21,4 +21,15 @@ test("refuses a run that leaves out the list, the choice or the number", () => {
 test("refuses an empty list or anything that is not a parent ID", () => {
   assert.throws(() => readArgs(["--off-list", "f"], list("\n")), /empty/);
   assert.throws(() => readArgs(["--off-list", "f"], list("Parent Name")), /only parent IDs/);
+});
+
+test("asks the live site which notice it uses, and stops when it cannot show a carried-over family", async () => {
+  const site = (body, status = 200) => async (url) => {
+    assert.equal(url, "https://unicalearning.com/api/account/maya-notice");
+    return new Response(body, { status });
+  };
+  assert.equal(await liveNotice(site('{"version":"2026-12-22","carriedOver":true}')), "2026-12-22");
+  for (const old of [site("", 405), site("", 404), site("<html>"), site('{"version":"2026-12-22"}'), site('{"carriedOver":true}'), site("", 500)]) {
+    await assert.rejects(liveNotice(old), /Release the agreement change first/);
+  }
 });

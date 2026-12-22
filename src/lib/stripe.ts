@@ -69,7 +69,7 @@ async function checkoutUrl(s: Stripe, customer: string, p: CardSetup, metadata: 
     setup_intent_data: { description, metadata },
     custom_text: {
       shipping_address: { message: "We use this address to ship your workbook. Delivery within Canada is included." },
-      submit: { message: `${cardTerms(p.offer)}\n\n${planAgreementMarkdown("start", p.origin)}` },
+      submit: { message: `${cardTerms(p.offer)}\n\n${planAgreementMarkdown("start", p.origin, MAYA_NOTICE_VERSION)}` },
     },
     success_url: urls.success,
     cancel_url: urls.cancel,

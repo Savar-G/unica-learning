@@ -4,11 +4,15 @@ Memory starts automatically for children in Grade 3 and up once their parent agr
 
 The first authorized read initializes settings for that child. The migration leaves family records untouched. A parent can turn off memory for one child and still use Maya. Withdrawing the family agreement stops personalization and clears observations and preferences. Renewing it preserves a prior opt-out. Changes of notice version require a matching database migration and an update to the notice test.
 
-A parent also agrees by starting or restarting a plan next to the agreement sentence. `maya_notice_acceptances.basis` says how: `agreed`, `plan_start` or `carried_over`. A carried-over family was on a plan when the notice changed and no parent agreed, so `accepted_by` is empty. Its children keep their settings and history. Memory starts off unless a parent once agreed to a notice dated 20 December 2026 or later.
+A parent also agrees by starting or restarting a plan next to the agreement sentence. The server keeps what the parent saw: `maya_notice_checkouts` for a payment page and `maya_notice_restarts` for a restart. Neither is an agreement. The database makes it one when `plan_starts` says that plan started, with the original times. A payment page that did not save the card, a refused payment and a start with no page count for nothing. A withdrawal after the parent saw the sentence wins.
 
-To turn Maya off for a family, run `withdraw_maya_notice(parent)`. It removes the agreement and leaves a lasting mark, so a carry-over or a repeated Stripe message cannot turn Maya on again. A later agreement by the parent can.
+`maya_notice_acceptances.basis` says how: `agreed`, `plan_start` or `carried_over`. A carried-over family was on a plan when the notice changed and no parent agreed, so `accepted_by` is empty. Its children keep their settings and history, also after a parent agrees. Memory waits (`maya_memory.settings.waiting`) unless a parent once agreed to a notice dated 20 December 2026 or later. That parent's next agreement starts it. A parent's own choice for a child ends the wait.
 
-[The carry-over step](../scripts/carry-over-maya-notice.mjs) covers only the notice of 22 December 2026. Run it by hand after the migration. It prints counts and writes nothing until you add `--apply --expect <to_add>`. Name a file of parent IDs that asked us to turn Maya off with `--off-list`, or use `--off-none`. Repeating it adds nobody twice.
+To turn Maya off for a family, run `withdraw_maya_notice(parent)`. It removes the agreement and leaves a lasting mark, so a carry-over or an older plan page cannot turn Maya on again. A later agreement by the parent can.
+
+[The carry-over step](../scripts/carry-over-maya-notice.mjs) covers only the notice of 22 December 2026. Run it by hand after the migration and both releases. It prints counts and writes nothing until you add `--apply --expect <to_add>`. Applying first asks the live site which notice it uses, and the database refuses any other version. It checks each family's plan again under locks and prints how many it skipped. Name a file of parent IDs that asked us to turn Maya off with `--off-list`, or use `--off-none`. Repeating it adds nobody twice. Nothing stops an older release from going live after the carry-over, so do not roll back past these releases.
+
+When the notice changes, move the old text to [the archive](../src/lib/maya-notice-archive.ts). An open payment page keeps its link to the version it named.
 
 ## How a session works
 

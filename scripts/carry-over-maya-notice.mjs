@@ -18,12 +18,22 @@ export function readArgs(argv, readList = (file) => readFileSync(file, "utf8")) 
   return { p_off: off, p_apply: Boolean(values.apply), ...(values.apply && { p_expect: Number(values.expect) }) };
 }
 
+const SITE = "https://unicalearning.com";
+
+export async function liveNotice(get = fetch) {
+  const response = await get(`${SITE}/api/account/maya-notice`, { cache: "no-store", signal: AbortSignal.timeout(10_000) });
+  const live = response.ok ? await response.json().catch(() => null) : null;
+  if (live?.carriedOver !== true || typeof live.version !== "string") throw new Error("The live site cannot show a carried-over family yet. Release the agreement change first.");
+  return live.version;
+}
+
 async function main() {
   const args = readArgs(process.argv.slice(2));
   const url = process.env.SUPABASE_URL ?? process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.SUPABASE_SECRET_KEY;
   if (!url || !key) throw new Error("Set SUPABASE_URL and SUPABASE_SECRET_KEY.");
-  const { data, error } = await createClient(url, key, { auth: { persistSession: false } }).rpc("carry_over_maya_notice", args);
+  const live = args.p_apply ? await liveNotice() : undefined;
+  const { data, error } = await createClient(url, key, { auth: { persistSession: false } }).rpc("carry_over_maya_notice", { ...args, p_live: live });
   if (error) throw new Error(error.message);
   console.log(args.p_apply ? "Applied." : "Counts only. Nothing was written.");
   console.table(data);

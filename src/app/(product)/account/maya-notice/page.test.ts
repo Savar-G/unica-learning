@@ -2,6 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { MAYA_NOTICE, MAYA_NOTICE_VERSION } from "@/lib/maya-notice";
+import { MAYA_NOTICE_ARCHIVE } from "@/lib/maya-notice-archive";
 
 const PARENT = "11111111-1111-4111-8111-111111111111";
 const CHILD = "22222222-2222-4222-8222-222222222222";
@@ -69,7 +70,7 @@ describe("the Maya notice page", () => {
 
   it("says how a parent agreed by starting a plan", async () => {
     state.agreement = "plan_start";
-    expect(await render()).toMatch(/You agreed on [A-Z][a-z]+ \d+, 2026, when you started your plan\./);
+    expect(await render()).toMatch(/You agreed on [A-Z][a-z]+ \d+, 2026, when you chose to start your plan\./);
   });
 
   it.each([{}, { saved: "1" }])("never tells a carried-over family that they agreed (%j)", async (query) => {
@@ -104,6 +105,27 @@ describe("the Maya notice page", () => {
       expect(html).toContain("Manage memory for Mia");
       expect(html).not.toContain("Manage memory for Leo");
     }
+  });
+
+  it("keeps showing the version that an older plan page named, without asking for anything", async () => {
+    const archive = MAYA_NOTICE_ARCHIVE as Record<string, typeof MAYA_NOTICE>;
+    archive["2026-12-01"] = [{ title: "Old title", text: "Old text" }];
+    try {
+      const html = await render({ version: "2026-12-01" });
+      expect(html).toContain("This is an earlier notice, from December 1, 2026.");
+      expect(html).toContain("Old text");
+      expect(html).toContain('href="/account/maya-notice"');
+      expect(html).not.toMatch(/I agree<\/button>|You agreed on/);
+      expect(html).not.toContain(MAYA_NOTICE[0].text.slice(0, 40));
+    } finally { delete archive["2026-12-01"]; }
+    expect(await render({ version: MAYA_NOTICE_VERSION })).toContain(">I agree</button>");
+  });
+
+  it("tells the carry-over step which notice is live", async () => {
+    const { GET } = await import("@/app/api/account/maya-notice/route");
+    const answer = GET();
+    expect(answer.headers.get("cache-control")).toBe("no-store");
+    expect(await answer.json()).toEqual({ version: MAYA_NOTICE_VERSION, carriedOver: true });
   });
 
   it("says what a withdrawal does to a chat already open", async () => {

@@ -17,6 +17,7 @@ import { stripePlanProvider, supabasePlanStore } from "@/lib/plan-state-server";
 import { endCardOperation, holdPlanStart } from "@/lib/family-deletion-store";
 import { supabaseCardRows } from "@/lib/card-reconcile-server";
 import { reportCheckoutBilling } from "@/lib/report-checkout-store";
+import { agreeToRestart, previewRestartNotice } from "@/lib/plan-agreement-server";
 import { startPlan, stripe } from "@/lib/stripe";
 import { adminClient } from "@/lib/supabase-auth";
 
@@ -96,7 +97,12 @@ export async function finishControl(db: SupabaseClient<Database>, id: string, st
   if (error) throw new Error(`plan control finish: ${error.message}`);
 }
 
-export async function restartFamilyPlan(parent: string, card: string, token?: string) {
+function noticeFailed(error: unknown): "failed" {
+  console.error("[plan] restart notice failed", error instanceof Error ? error.message : "failed");
+  return "failed";
+}
+
+export async function restartFamilyPlan(parent: string, card: string, token?: string, seenNotice?: string) {
   const db = adminClient();
   if (!db) return { ok: false as const, error: "unavailable" };
   const { data, error } = await db.from("card_setups").select("id,child_id,stripe_customer_id,card_saved_at,price,plan").eq("id", card).eq("parent_id", parent).maybeSingle();
@@ -126,7 +132,9 @@ export async function restartFamilyPlan(parent: string, card: string, token?: st
     if (context.blocked) return { ok: false as const, error: "pending" };
     const plans = await customerSubscriptions(client, data.stripe_customer_id, CARD_READ);
     if (plans.length === 0 || plans.some(p => planNotOver(p.status))) return { ok: false as const, error: "not_ended" };
-    return { ok: true as const, state: "preview" as const, price, token: expected };
+    const notice = await previewRestartNotice(db, { parent, card, generation }).catch(noticeFailed);
+    if (notice === "failed") return { ok: false as const, error: "unavailable" };
+    return { ok: true as const, state: "preview" as const, price, token: expected, notice };
   }
   if (token !== expected) return { ok: false as const, error: "stale" };
   if (context.blocked && !recovering) return { ok: false as const, error: "pending" };
@@ -148,6 +156,11 @@ export async function restartFamilyPlan(parent: string, card: string, token?: st
         await releaseLowerPlacementHold(db, () => client, identity);
       }
       return { ok: false as const, error: "placed_lower" };
+    }
+    if (!recovering) {
+      const agreed = await agreeToRestart(db, { parent, card, generation, notice: seenNotice }).catch(noticeFailed);
+      if (agreed === "failed") return { ok: false as const, error: "unavailable" };
+      if (agreed === "stale") return { ok: false as const, error: seenNotice ? "notice_changed" : "stale" };
     }
     const result = await startPlan(client, {
       cardSetup: card, customer: data.stripe_customer_id, price, deliveryConfirmed: false,

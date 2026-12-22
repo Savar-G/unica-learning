@@ -16,14 +16,13 @@ export interface CardEvidence {
   customer: string;
   savedFor: { plan: PlanId; price: number } | null;
   savedAt: string;
-  openedAt?: string;
   metadata: Record<string, string>;
   session: string;
   setupIntent: string | null;
   paymentMethod: string | null;
 }
 
-export type CardCheck = { state: "saved"; plan: SavedPlanId; agreementPending?: true } | { state: "absent" } | { state: "unknown" };
+export type CardCheck = { state: "saved"; plan: SavedPlanId } | { state: "absent" } | { state: "unknown" };
 
 export type CardStart = CardCheck | { state: "failed" } | { state: "chosen"; row: CardRecord };
 
@@ -65,7 +64,6 @@ export interface CardProvider {
 export interface SavedCards {
   store: CardStore;
   provider: CardProvider;
-  agree?(evidence: CardEvidence): Promise<"done" | "pending">;
 }
 
 export async function findSavedCard(row: { id: string; stripe_customer_id: string | null }, provider: CardProvider): Promise<StripeAnswer> {
@@ -117,8 +115,7 @@ export async function recordConfirmedCard(evidence: CardEvidence, cards: SavedCa
   }
   if (result.unverified) console.warn("[saved-card] a card the report does not offer, on a row saved before its session was kept; the team has an alert", evidence.ref);
   if (result.recorded) await cards.provider.keepPlan(evidence).catch(() => {});
-  const agreement = await cards.agree?.(evidence);
-  return { state: "saved", plan: result.plan, ...(agreement === "pending" && { agreementPending: true as const }) };
+  return { state: "saved", plan: result.plan };
 }
 
 export async function recordFoundCards(found: readonly CardEvidence[], cards: SavedCards): Promise<RecordedCard> {

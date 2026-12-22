@@ -2,6 +2,7 @@ import Stripe from "stripe";
 import {createClient} from "@supabase/supabase-js";
 import {beforeEach,describe,expect,it,vi} from "vitest";
 import type {Database} from "@/lib/database";
+import { MAYA_NOTICE_VERSION } from "@/lib/maya-notice";
 const f=vi.hoisted(()=>({db:null as unknown,client:null as unknown}));
 vi.mock("server-only",()=>({}));
 vi.mock("@/lib/referral-server",()=>({liveReferralStarts:()=>undefined}));
@@ -17,13 +18,14 @@ import {sweepCards,sweepPlanReads} from "@/lib/card-reconcile";
 import {liveCardChecks} from "@/lib/card-sweep-server";
 import {setProductObserver} from "@/lib/product-monitoring";
 import {stripePlanProvider,supabasePlanReads,supabasePlanStore} from "@/lib/plan-state-server";
-const card="11111111-1111-4111-8111-111111111111";
+const card="11111111-1111-4111-8111-111111111111",notice="33333333-3333-4333-8333-333333333333";
 function fixture({ paymentMethods = ["pm"], excludedMethods = [] as string[], explicitLegacy = false } = {}){
  let price=99,generation=0,state="none",revision="",blocked=false,cancelled=false;
  const pauses: unknown[] = [];
  let attempts: {child_id:string;status:string;completed_at:string;result:unknown}[]|'down' = [];
  const holds = new Set<string>();
  let changedCustomer: string | null = null;
+ let agreement: unknown = "agreed", noticeDown: { status: number; code: string } | null = null;
  let failCardRead = false;
  let afterBilling: (() => void) | undefined;
  let afterCreate: (() => void) | undefined;
@@ -53,6 +55,9 @@ function fixture({ paymentMethods = ["pm"], excludedMethods = [] as string[], ex
    rpcs.push({name,body});
    if(name==='report_checkout_billing'){afterBilling?.();return Response.json(billingRefused ? {status:'refused'} : {status:'legacy',explicit:explicitLegacy,excludedMethods});}
    if(name==='family_plan_price')return Response.json(Math.min(Number(body.p_agreed_cents),7999));
+   if((name==='preview_plan_restart'||name==='agree_plan_restart')&&noticeDown)return Response.json({code:noticeDown.code,message:'synthetic notice failure'},{status:noticeDown.status});
+   if(name==='preview_plan_restart')return Response.json(notice);
+   if(name==='agree_plan_restart')return Response.json(agreement);
    if(name==='take_plan_read_order')return Response.json(++takes);
    if(name==='save_child_plan_state'){if(saveFails)return Response.json({message:'database down'},{status:500});planRow={kind:body.p_kind,event_at:body.p_event_at,event_id:body.p_event_id};return Response.json('stored');}
    if(name==='plan_control_context')return Response.json({revision,blocked,cancelled,pauses,child:'child'});
@@ -91,7 +96,7 @@ function fixture({ paymentMethods = ["pm"], excludedMethods = [] as string[], ex
   throw Error('Unexpected database read '+u.pathname);
  }}});
  f.db=db;f.client=client;
- return {afterBilling:(fn:()=>void)=>{afterBilling=fn;},afterCreate:(fn:()=>void)=>{afterCreate=fn;},changeCustomer:()=>{changedCustomer="different";},failCardRead:()=>{failCardRead=true;},tests:(rows:typeof attempts)=>{attempts=rows;},db,client,pauses,holds,providerWrites,rpcs,plans,markLegacyV2:()=>{legacyV2Marked=true;},firstCharge:(at:string)=>{firstCharge=at;},startState:()=>state, startKey:()=>startKey,planState:()=>planRow,subscriptionReads:()=>subscriptionReads,failSave:()=>{saveFails=true;},saveWorks:()=>{saveFails=false;},loseCreate:()=>{loseCreate=true;},failRead:()=>{failRead=true;},refuseBilling:()=>{billingRefused=true;},cancel:()=>{cancelled=true;},price:(p:number)=>{price=p;},revision:(r:string)=>{revision=r;},block:()=>{blocked=true;},end:()=>{plans[1].status='canceled';}};
+ return {agreement:(answer:unknown)=>{agreement=answer;},noticeDown:(status:number,code:string)=>{noticeDown={status,code};},afterBilling:(fn:()=>void)=>{afterBilling=fn;},afterCreate:(fn:()=>void)=>{afterCreate=fn;},changeCustomer:()=>{changedCustomer="different";},failCardRead:()=>{failCardRead=true;},tests:(rows:typeof attempts)=>{attempts=rows;},db,client,pauses,holds,providerWrites,rpcs,plans,markLegacyV2:()=>{legacyV2Marked=true;},firstCharge:(at:string)=>{firstCharge=at;},startState:()=>state, startKey:()=>startKey,planState:()=>planRow,subscriptionReads:()=>subscriptionReads,failSave:()=>{saveFails=true;},saveWorks:()=>{saveFails=false;},loseCreate:()=>{loseCreate=true;},failRead:()=>{failRead=true;},refuseBilling:()=>{billingRefused=true;},cancel:()=>{cancelled=true;},price:(p:number)=>{price=p;},revision:(r:string)=>{revision=r;},block:()=>{blocked=true;},end:()=>{plans[1].status='canceled';}};
 }
 beforeEach(()=>vi.restoreAllMocks());
 it("reads the saved price and owner, starts without a trial and releases only the route hold",async()=>{
@@ -288,6 +293,65 @@ it("shows a free month cancelled after its pause as ending on the paused trial e
   expect(await adjustedPlan(plain.db,"parent",card,freeMonth)).toEqual({kind:"ending",endsOn:"2026-12-08T20:42:20+00:00",free:true});
   plain.block();expect(await adjustedPlan(plain.db,"parent",card,freeMonth)).toEqual({kind:"unknown"});
  } finally { clock.mockRestore(); }
+});
+
+describe("the agreement next to Confirm restart", () => {
+  const quote = async () => {
+    const q = await restartFamilyPlan("parent", card);
+    if (!q.ok || !("token" in q)) throw Error("missing quote");
+    return q;
+  };
+  const names = (b: ReturnType<typeof fixture>) => b.rpcs.map((r) => r.name).filter((n) => /plan_restart$|^admit_family|^finish_plan/.test(n));
+
+  it("is stored with the restart before Stripe is asked to charge", async () => {
+    const b = fixture(), q = await quote();
+    expect(q.notice).toEqual({ id: notice, version: MAYA_NOTICE_VERSION });
+    let before: string[] = [];
+    b.afterCreate(() => { before = names(b); });
+    expect(await restartFamilyPlan("parent", card, q.token, notice)).toMatchObject({ ok: true, state: "started" });
+    expect(before).toEqual(["preview_plan_restart", "agree_plan_restart", "admit_family_plan_start"]);
+    expect(b.rpcs.find((r) => r.name === "agree_plan_restart")?.body).toEqual({ p_parent: "parent", p_card: card, p_generation: 1, p_version: MAYA_NOTICE_VERSION, p_preview: notice });
+  });
+
+  it("charges nobody when the notice changed after the preview, or the page is too old to say what it showed", async () => {
+    const b = fixture(), q = await quote();
+    b.agreement("stale");
+    expect(await restartFamilyPlan("parent", card, q.token, notice)).toEqual({ ok: false, error: "notice_changed" });
+    expect(await restartFamilyPlan("parent", card, q.token)).toEqual({ ok: false, error: "stale" });
+    expect(b.providerWrites).toEqual([]);
+    expect(names(b)).not.toContain("admit_family_plan_start");
+    expect(b.holds.size).toBe(0);
+  });
+
+  it("charges nobody when the agreement cannot be stored, and shows no price it cannot keep", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const b = fixture(), q = await quote();
+    b.noticeDown(500, "XX000");
+    expect(await restartFamilyPlan("parent", card, q.token, notice)).toEqual({ ok: false, error: "unavailable" });
+    expect(await restartFamilyPlan("parent", card)).toEqual({ ok: false, error: "unavailable" });
+    b.agreement("surprise");
+    b.noticeDown(404, "PGRST202");
+    expect(await restartFamilyPlan("parent", card, q.token, notice)).toEqual({ ok: false, error: "unavailable" });
+    expect(b.providerWrites).toEqual([]);
+    log.mockRestore();
+  });
+
+  it("finishes a restart that timed out from Check restart, without asking for a second agreement", async () => {
+    const b = fixture(), q = await quote();
+    b.loseCreate();
+    expect(await restartFamilyPlan("parent", card, q.token, notice)).toEqual({ ok: false, error: "unconfirmed" });
+    b.plans.push({ ...b.plans[0], id: "new", status: "active", default_payment_method: "pm", metadata: { start_key: b.startKey() } });
+    expect(await restartFamilyPlan("parent", card)).toMatchObject({ ok: true, state: "started" });
+    expect(names(b)).toEqual(["preview_plan_restart", "agree_plan_restart", "admit_family_plan_start", "finish_plan_start"]);
+  });
+
+  it("restarts without the sentence on a database that has no place for it yet", async () => {
+    const b = fixture();
+    b.noticeDown(404, "PGRST202");
+    const q = await quote();
+    expect(q.notice).toBeNull();
+    expect(await restartFamilyPlan("parent", card, q.token)).toMatchObject({ ok: true, state: "started" });
+  });
 });
 
 it("releases the route hold when the provider read fails before admission",async()=>{

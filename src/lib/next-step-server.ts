@@ -24,6 +24,8 @@ import { sendQueuedWorkbookWelcome } from "@/lib/workbook-email-server";
 import { registerReportCheckout, ReportCheckoutRefused, reportCheckoutStatus } from "@/lib/report-checkout-store";
 import { recordReportCheckoutFailure, reportEventKey } from "@/lib/report-events-server";
 import { tellFamilyPlanOffer, recordCheckoutTerms } from "@/lib/family-plan-offer-server";
+import { MAYA_NOTICE_VERSION } from "@/lib/maya-notice";
+import { recordCheckoutNotice } from "@/lib/plan-agreement-server";
 import { v2Offer } from "@/lib/card-offer-server";
 import { newestLower } from "@/lib/lower-placement";
 
@@ -260,7 +262,11 @@ async function startCardHeld(parentId: string, reportId: string, plan: PlanId, s
       if (registered.status === "saved") return { ok: true, state: "saved", plan };
       return fail("not_found", 404);
     }
-    const told = await recordCheckoutTerms(admin, { cardId: row.id, sessionId: session.id, offer }).catch((e: unknown) => {
+    const told = await (async () => {
+      if (!await recordCheckoutTerms(admin, { cardId: row.id, sessionId: session.id, offer })) return false;
+      await recordCheckoutNotice(admin, session.id, MAYA_NOTICE_VERSION);
+      return true;
+    })().catch((e: unknown) => {
       console.error("[next-step] checkout terms not saved", row.id, e instanceof Error ? e.message : String(e));
       return false;
     });

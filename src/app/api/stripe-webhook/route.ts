@@ -82,10 +82,6 @@ async function checkoutCompleted(signed: Stripe.Event): Promise<Response> {
       console.error("[stripe-webhook] card record did not finish; Stripe sends it again", signed.id, sessionId);
       return new Response(null, { status: 500 });
     }
-    if (outcome === "agreement_pending") {
-      console.error("[stripe-webhook] card saved but the plan agreement is not; Stripe sends it again", signed.id, sessionId);
-      return new Response(null, { status: 500 });
-    }
     if (outcome === "missing") console.warn("[stripe-webhook] no card row for the checkout", signed.id, sessionId);
     if (outcome === "unavailable") console.warn("[stripe-webhook] the family or child is being deleted; card not recorded", signed.id, sessionId);
     if (outcome === "refused") console.warn("[stripe-webhook] card saved for a plan the report no longer offers", signed.id, sessionId);
