@@ -1,8 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { createTextSession } from "@/lib/maya-text";
 import { liveInstructions, liveReady, liveSession } from "@/lib/maya-live";
-import { joinedLine } from "@/lib/maya-live-line";
+import { againstReason } from "@/lib/maya-live-answer";
+import { joinedLine, joinedTens } from "@/lib/maya-live-line";
 import { liveSummary } from "@/lib/maya-live-report";
+import { teachingPackage } from "@/lib/maya-teaching";
+import { storedPlaceValue } from "@/lib/maya-teaching/place-value-samples";
+import { operationResult, workedSteps, type Operation, type QuestionPackage } from "@/lib/question-package";
 import { SAMPLE_PACKAGES } from "@/lib/maya-samples";
 import { learningEvent, SAFETY_GUIDANCE } from "@/lib/maya";
 import { checkTrace } from "@/lib/maya-trace";
@@ -1092,5 +1096,168 @@ describe("the live lesson", () => {
       live.changed();
     }
     expect(kindsOf(live).filter((x) => x === "unread_math")).toHaveLength(2);
+  });
+
+  const worked = (text: string, expression: string) => {
+    const [operation, easier]: Operation[] = [expression, "3 × 4 − 2"].map((x) => ({ kind: "evaluate", operands: [x] }));
+    return { ...SAMPLE_PACKAGES["add-27-39"], text, operation, steps: workedSteps(operation), answer: { value: operationResult(operation), accepted: [], unit: null }, wrongAnswers: [{ value: { type: "number", value: 999 }, cause: "O9", description: "A made-up mistake", step: null }], easierExample: { text: "3 × 4 − 2 = ?", operation: easier, answer: operationResult(easier), steps: workedSteps(easier) } } as QuestionPackage;
+  };
+  const LONGER = {
+    boxes: worked("Jin's shop has 5 boxes with 350 buttons in each. It sells 870 buttons. How many buttons are left?", "5 × 350 − 870"),
+    plant: worked("A plant is 30 cm tall and grows 4 cm each week. How tall is it after 3 weeks?", "30 + 4 × 3"),
+    place: teachingPackage(storedPlaceValue({ variant: "1.2", n0: 48942, place: "ten thousands" })),
+  };
+  const longer = async (name: keyof typeof LONGER) => {
+    const options = { callId: ID, package: LONGER[name], model, clock: () => 1, runner: "text" as const, tutor: true };
+    const live = liveSession({ ...options, resume: await createTextSession(options).saved(), checker: "checker" });
+    await live.start();
+    return live;
+  };
+
+  it.each([
+    ["boxes", "How many boxes?", "5"], ["boxes", "How many buttons in each?", "350"], ["boxes", "How many buttons in each?", "The answer is 350"], ["boxes", "How many did it sell?", "870"], ["boxes", "How many buttons in all the boxes?", "1750"],
+    ["plant", "How tall is it to start?", "30"], ["plant", "How tall is the plant at the start?", "It's 30"], ["place", "What number do we have?", "48942"], ["place", "Which digit is it?", "4"],
+  ] as const)("does not call a number of a longer question wrong: %s, %s %s", async (name, asked, said) => {
+    const live = await longer(name);
+    live.say(asked);
+    live.replied();
+    expect(live.hear(said).notes.join(" ")).not.toMatch(/is wrong|not right|not a value/);
+    expect(kindsOf(live)).not.toContain("wrong_answer");
+  });
+
+  it.each([["boxes", "890"], ["plant", "102"], ["place", "80"]] as const)("still calls a wrong whole answer to a longer question wrong: %s, %s", async (name, said) => {
+    const live = await longer(name);
+    live.say("What's the answer?");
+    live.replied();
+    live.hear(said);
+    expect(kindsOf(live)).toContain("wrong_answer");
+  });
+
+  it.each(["What number is next?", "Which number is next?", "What number do you get next?", "What's next?", "What do you get?", "And then?"])("does not call the next count wrong after: %s", async (asked) => {
+    const { live, fresh } = await offered();
+    live.hear("18 plus 3 is 21");
+    live.say(asked);
+    live.replied();
+    expect(live.hear("22").notes.join(" ")).not.toMatch(/is not right|is wrong/);
+    expect(fresh()).toEqual([]);
+    const first = (await lesson("add-27-39")).live;
+    first.hear("27 plus 36 is 63");
+    first.say(asked);
+    first.replied();
+    expect(first.hear("64").notes.join(" ")).not.toMatch(/is wrong|not right|not a value/);
+    expect(kindsOf(first)).not.toContain("wrong_answer");
+  });
+
+  it.each(["What is the answer to the first step?", "What's your answer for the ones?", "What do you get for the first part?", "What have you got so far?", "Where are you now?", "What's the first step?"])("does not call a right step wrong after: %s", async (asked) => {
+    const { live } = await lesson("add-27-39");
+    live.say(asked);
+    live.replied();
+    expect(live.hear("The answer is 16").notes.join(" ")).not.toMatch(/is wrong|not right|not a value/);
+    expect(kindsOf(live)).not.toContain("wrong_answer");
+  });
+
+  it.each([["What's your first idea?", "56"], ["What's the answer?", "56"], ["So, what is your final answer?", "The answer is 50"], ["What is 27 plus 39?", "It's 56"], ["How did you get that?", "27 plus 39 is 56"], ["What number is next?", "27 plus 39 is 56"]])("still calls a wrong whole answer wrong: %s %s", async (asked, said) => {
+    const { live } = await lesson("add-27-39");
+    if (!/idea/.test(asked)) { live.say("What's your first idea?"); live.replied(); live.hear("20 and 30 is 50"); }
+    live.say(asked);
+    live.replied();
+    live.hear(said);
+    expect(kindsOf(live)).toContain("wrong_answer");
+  });
+
+  it("tells Maya to check what she asked when it is not sure which question a number answers", async () => {
+    const { live } = await lesson("add-27-39");
+    live.hear("27 plus 36 is 63");
+    live.say("What number is next?");
+    live.replied();
+    const notes = live.hear("64").notes.join(" ");
+    expect(notes).toContain("They said 64. The answer to the whole question is 66. Check what you had asked before you judge what they said, and don't tell them the answer.");
+  });
+
+  it.each(["What number is next?", "Which number is next?", "What number do you get next?", "Try one.", "Do one.", "Now add one.", "Count one."])("counts it as a hint when the child is one count short: %s", async (hint) => {
+    const { live, fresh } = await offered();
+    live.hear("18 plus 4 is 22");
+    live.say(hint);
+    live.replied();
+    live.hear("23");
+    expect(fresh()).toEqual([]);
+  });
+
+  it.each(["Try one on your own.", "Take your time.", "What's your next step?", "Ready for the next question?"])("keeps fresh credit after: %s", async (line) => {
+    const { live, fresh } = await offered();
+    live.hear("yes");
+    live.say(line);
+    live.replied();
+    live.hear("23");
+    expect(fresh()).toEqual(["fresh_right"]);
+  });
+
+  it.each(["7 and 9 and got 2", "7 and 9 and got 63", "20 and 30 and made 60", "7 and 9 and made 40", "20 and 30 and got 10"])("counts a reason that does not hold as help: 66 because I added %s", async (why) => {
+    const { live } = await lesson("add-27-39");
+    live.hear(`66 because I added ${why}`);
+    expect(live.session.solved).toBe("child");
+    expect(live.session.assistance).toEqual(["hint"]);
+  });
+
+  it.each(["took 1 from 27 to make 40", "moved 1 to the 39 and made 40", "added 1 to 39 and made 40", "added 7 and 9 and got 16", "added 20 and 30 and got 50, and 7 and 9 and got 16", "added 27 and 39"])("keeps solving alone for a reason that holds: 66 because I %s", async (why) => {
+    const { live } = await lesson("add-27-39");
+    live.hear(`66 because I ${why}`);
+    expect(live.session.solved).toBe("child");
+    expect(live.session.assistance).toEqual([]);
+  });
+
+  it.each([["added 7 and 9 and it's 15", true], ["added 7 and 9, that's 17", true], ["multiplied 7 and 9 and got 63", true], ["took away 9 from 7 and got 2", true], ["added 7 and 9 and that's 16", false], ["did 30 plus 39 is 69 minus 3", false], ["know 27 and 40 is 67", false]])("reads if a reason holds for 27 + 39: %s", (why, against) => {
+    expect(againstReason(`66 because I ${why}`, "27 + 39 = ?", 66)).toBe(against);
+  });
+
+  it.each(["added 8 and 5 and got 3", "added 8 and 5 and got 40", "added 8 and 5 and got 23", "added 8 and 5 and made 20"])("gives no fresh credit for: 23 because I %s", async (why) => {
+    const { live, fresh } = await offered();
+    live.hear(`23 because I ${why}`);
+    expect(fresh()).toEqual([]);
+  });
+
+  it.each(["added 8 and 5 and got 13", "took 2 from the 5 and made 20", "moved 2 and made 20", "added 2 and got 20 and then 3 is 23", "counted up 5 from 18"])("keeps fresh credit for: 23 because I %s", async (why) => {
+    const { live, fresh } = await offered();
+    live.hear(`23 because I ${why}`);
+    expect(fresh()).toEqual(["fresh_right"]);
+  });
+
+  it.each(["My teacher just explained this one to me", "My tutor explained this one to me", "My tutor went over this with me", "I got the answer on my phone", "I used my mom's phone", "I looked it up online", "Someone else did it", "I had some help", "I found it in the book", "The answer was already written there", "I typed it in my tablet"])("takes back all credit for solving alone after: %s", async (line) => {
+    const { live } = await lesson("add-27-39");
+    live.hear("66");
+    live.say("How did you get that?");
+    live.replied();
+    live.hear(line);
+    expect(live.session.assistance).toContain("hint");
+    const { live: next, fresh } = await offered();
+    next.hear("23");
+    next.say("Great!");
+    next.replied();
+    next.hear(line);
+    expect(fresh()).toEqual([]);
+  });
+
+  it.each([
+    ["Twenty -four plus sixteen is forty", "Twenty-four plus sixteen is forty"], ["Thirty -nine plus twenty-one is sixty", "Thirty-nine plus twenty-one is sixty"], ["Sixty -six is fifty-four plus twelve", "Sixty-six is fifty-four plus twelve"],
+    ["Twenty -four, sixteen", "Twenty-four, sixteen"], ["Twenty -four is sixteen", "Twenty - four is sixteen"], ["Twenty -four, that's sixteen", "Twenty - four, that's sixteen"], ["Sixty -six is 54.", "Sixty - six is 54."],
+  ])("reads the dash in: %s", (line, read) => expect(joinedTens(line)).toBe(read));
+
+  it("keeps two cut-off judgements with the same words after the worker comes back", async () => {
+    const run = async (restart: boolean) => {
+      const { live, options } = await lesson("add-27-39");
+      let now = live;
+      const cut = (at: number, line: string) => {
+        now.hear("Hmm", true, { from: at, steps: [{ text: "Hmm", to: at + 300 }] });
+        now.say("Good…", at + 2500);
+        now.replied();
+        return () => { now.hear(line, true, { from: at + 1200, steps: [{ text: line, to: at + 1900 }] }); now.changed(); };
+      };
+      cut(0, "Is it 56?")();
+      const second = cut(10_000, "Is it 57?");
+      if (restart) { now = liveSession({ ...options, resume: await now.saved(), checker: "checker" }); now.recover(); }
+      second();
+      return kindsOf(now).filter((x) => x === "unread_math").length;
+    };
+    expect([await run(false), await run(true)]).toEqual([2, 2]);
   });
 });

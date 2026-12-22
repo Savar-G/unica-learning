@@ -64,6 +64,7 @@ export interface MicrophoneHost<T> {
   send(frame: T): void;
   sent(at: number, ms: number): void;
   now(): number;
+  heardTo?(): number;
   set(ms: number, run: () => void): unknown;
 }
 
@@ -97,10 +98,12 @@ export class Microphone<T extends { data: Int16Array; sampleRate: number }> {
   private hold(held: Held<T>) {
     if (!this.keeps(this.waiting, held)) return;
     this.waiting.push(held);
-    for (let total = this.waiting.reduce((sum, x) => sum + x.ms, 0); total > MOST_HELD_MS;) {
-      const [old] = this.waiting.splice(Math.max(0, this.waiting.findIndex((x) => !x.loud)), 1);
-      total -= old.ms;
-    }
+    this.trim(this.waiting, this.waiting.reduce((sum, x) => sum + x.ms, 0));
+  }
+
+  private trim(kept: Held<T>[], total: number): number {
+    while (total > MOST_HELD_MS) total -= kept.splice(Math.max(0, kept.findIndex((x) => !x.loud)), 1)[0].ms;
+    return total;
   }
 
   private keeps(kept: readonly Held<T>[], held: Held<T>) {
@@ -130,7 +133,10 @@ export class Microphone<T extends { data: Int16Array; sampleRate: number }> {
     this.host.send(held.frame);
     if (!this.keeps(this.gone, held)) return;
     this.gone.push(held);
-    for (this.goneMs += held.ms; this.goneMs > MOST_HELD_MS;) this.goneMs -= this.gone.shift()!.ms;
+    this.goneMs += held.ms;
+    const heardTo = this.host.heardTo?.() ?? -Infinity;
+    while (this.goneMs > MOST_HELD_MS && this.gone[0].at <= heardTo) this.goneMs -= this.gone.shift()!.ms;
+    this.goneMs = this.trim(this.gone, this.goneMs);
   }
 }
 

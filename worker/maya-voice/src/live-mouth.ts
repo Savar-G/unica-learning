@@ -57,7 +57,7 @@ export function liveVoice(options: { keys: LiveKeys; voice: string; instructions
     const line = duplex as unknown as Line;
     const child = new ChildTranscript(times, { partial: (...words) => ears?.partial(...words), final: (...words) => ears?.heard(...words) });
     const push = duplex.pushAudio.bind(duplex);
-    const microphone = new Microphone<AudioFrame>({ open: () => lineOpen(line), send: push, sent: (at, ms) => times.sent(at, ms), now: Date.now, set: (ms, run) => setTimeout(run, ms) });
+    const microphone = new Microphone<AudioFrame>({ open: () => lineOpen(line), send: push, sent: (at, ms) => times.sent(at, ms), now: Date.now, heardTo: () => child.heardTo, set: (ms, run) => setTimeout(run, ms) });
     behind = () => microphone.behind;
     const watch = new LineWatch({ open: () => lineOpen(line), drop: () => line.ws?.terminate() });
     const watching = setInterval(() => watch.tick(), WATCH_MS).unref();

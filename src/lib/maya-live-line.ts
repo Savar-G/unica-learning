@@ -6,9 +6,10 @@ export const unfinished = (text: string) => UNFINISHED.test(text.replace(/[’]/
 const TENS = "(?:twen|thir|for|fif|six|seven|eigh|nine)ty";
 const UNIT = "(?:one|two|three|four|five|six|seven|eight|nine)";
 const DASH_APART = new RegExp(`\\b(${TENS})(?: +-|- +)(?=${UNIT}\\b)`, "gi");
+const LEFT = new RegExp(`^(${UNIT})[,.]? (?:(?:so|and) )?(?:is(?: equal to)?|that's|that is|would be|makes|equals|leaves|gives(?: you)?|=) ((?:[a-z]+(?:-[a-z]+)?|\\d+))(?=\\W*$|[.!?]| (?!(?:plus|minus|times|and|take|more)\\b))`, "i");
 function takesAway(tens: string, rest: string): boolean {
-  const [unit, next] = numbersIn(rest.replace(DASH_APART, "$1-"));
-  return next === numbersIn(tens)[0] - unit;
+  const read = LEFT.exec(rest);
+  return !!read && numbersIn(read[2]).join() === String(numbersIn(tens)[0] - numbersIn(read[1])[0]);
 }
 export const joinedTens = (text: string) => text.replace(DASH_APART, (dash, tens: string, at: number) => `${tens}${takesAway(tens, text.slice(at + dash.length)) ? " - " : "-"}`);
 

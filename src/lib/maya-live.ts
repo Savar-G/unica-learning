@@ -6,6 +6,7 @@ import { childTurnFacts, childAnswerOf, liveHelp, withHelp } from "@/lib/maya/se
 import { doneReply } from "@/lib/maya/teaching-reads";
 import { isTutorQuestion, stepFacts, tutorKind } from "@/lib/maya/tutor";
 import { againstReason, cleanAnswer, inQuestion, onTheWay, outsideHelp, toldHelp, ownTry, plainAnswer, sumText, trueStep, turnsBack } from "@/lib/maya-live-answer";
+import { knownValues, lastAsked, statesWhole } from "@/lib/maya-live-asked";
 import { numbersIn, spokenDrawing } from "@/lib/maya-live-board";
 import { joinedLine, joinedTens } from "@/lib/maya-live-line";
 import { endOf, keepMarks, mayStart, talkBefore, type Said } from "@/lib/maya-live-talk";
@@ -72,7 +73,7 @@ const FIXED = "(?:caught|fixed|found|got|did|remembered|spotted|noticed|figured|
 const OWN_WORK = "(?:it|that|(?:the|that|your|your own) (?:(?:carried|extra|missing|regrouped|little|small|1|one) )?(?:ten|one|tens|ones|mistake|slip|answer|carry))(?: out| over)?";
 const PRAISES = new RegExp(`^(?:(?:yes|yeah|yep|exactly|right|nice|great|good|and|oh)[,!]? )*(?:you (?:just |even )?${FIXED} ${OWN_WORK}(?:,? (?:and|then) (?:${FIXED} ${OWN_WORK}|got (?:\\d+|\\w+ty[ -]\\w+)))?(?: yourself| on your own| all by yourself)?|(?:yes|yeah|yep|exactly|perfect|nice|nicely|great|good|well done|that's (?:it|right|correct))(?:,? (?:right|correct|done|work|job|catch|recovery|thinking|spotted|fix|[\\d]+|\\w+ty[ -]\\w+)(?: (?:is )?(?:right|correct))?)?)[.!]*$`, "i");
 const FINAL = /\banswer\b/i;
-const ONE_MORE = /\b(?:one more|another one)\b(?! (?:(?:quick |easy )?(?:try|time|question|problem|sum|thing)|like this)\b)/i;
+const ONE_MORE = /\b(?:one more|another one|(?:try|do|add|count) one)\b(?! (?:(?:more |quick |easy |last )?(?:try|time|question|problem|sum|thing)|(?:more )?(?:like this|on your own|by yourself|yourself|all by|alone|solo|for|with|together))\b)/i;
 const NEUTRAL_CUT = /^(?:hi|hello|hey|bye|what|how|who|where|when|why|tell me|take your|let's|i'm maya)\b/i;
 const ASKS_HELP = /\b(?:help|(?:do not|don't|dont) (?:get|know|understand)|confus\w*|makes no sense|show me|teach me|too hard|i can't|what do i do)\b/i;
 const answerText = (value: AnswerValue): string => {
@@ -168,6 +169,7 @@ export function liveSession(options: TextSessionOptions & { resume: SavedTextSes
   const pkg = session.package as OperationPackage;
   const easy = pkg.easierExample;
   const [pkgSum, easySum] = [sumText(pkg), sumText(easy)];
+  const known = knownValues(pkg);
 
   const now = () => Math.max(clock(), session.now ?? 0, turns.at(-1)?.at ?? 0);
   const apply = (event: SessionEvent): Effect[] => {
@@ -370,25 +372,31 @@ export function liveSession(options: TextSessionOptions & { resume: SavedTextSes
         }
         fresh.tried ||= again || !ownTry(heard);
         if (typeof target !== "number" || fresh.right || (!childSaid.length && !again)) return none;
+        const offered = turns.findLastIndex((t) => t.kind === "maya" && !!t.output?.say.some((x) => asksSum(easy.text, x)));
+        const asked = lastAsked(easy.text, turns.slice(0, -1), Math.max(0, offered));
         const value = asking(easy.text) ? cleanAnswer(heard, easySum) : null;
         const alone = !fresh.tried && !fresh.helped;
         fresh.tried ||= value !== null || !trueStep(heard, target);
-        const part = value !== null && value !== target && inQuestion(easySum, value) !== null;
+        const part = value !== null && value !== target && !statesWhole(plainAnswer(heard), easySum) && (!asked || inQuestion(easySum, value) !== null);
         if (value === null || part || (fresh.helped && value !== target)) return { ...none, notes: [`The answer to "${easy.text}" is ${target}. Check what they said, and what you asked, before you say if it is right.`] };
         fresh.right = value === target;
         if (alone) log(fresh.right ? "fresh_right" : "fresh_wrong");
         return { ...none, notes: [fresh.right ? `${target} is right for "${easy.text}" ${alone ? "They did it on their own. Say so" : "Say what they did well"}, then say a short warm goodbye.` : `${value} is not right for "${easy.text}" The answer is ${target}. Ask how they got it.`] };
       }
-      const aboutWhole = asking(pkg.text, true);
+      const stated = statesWhole(plainAnswer(heard), pkgSum);
+      const aboutWhole = stated || asking(pkg.text, true);
       const before = { solved: session.solved, done: [...session.done] };
       session.turn = null;
       apply({ type: "child_turn", at, text: plainAnswer(heard) });
       session.turns = session.turns.filter((t) => t.speaker !== "maya" || t.act !== "wait");
       const read = childAnswerOf(session, hide);
       const plain = childTurnFacts(session, null).filter((f) => !f.endsWith("not a value of this question."));
-      const way = read?.verdict === "wrong" && typeof read.value === "number" ? inQuestion(pkgSum, read.value) ?? (FINAL.test(heard) ? null : plain.find((f) => f.includes(": right for")) ?? onTheWay(pkgSum, read.value)) : null;
-      const answer = aboutWhole && !way ? read : null;
-      const facts = [...new Set([...(aboutWhole && !way ? childTurnFacts(session, answer) : plain), ...turnFacts(session).filter((f) => !way || !f.wrong).filter((f) => aboutWhole || !f.wrong || before.solved !== "child").map((f) => (aboutWhole || !f.wrong ? f.text : `If you had asked for this question's own numbers and not another sum: ${f.text}`))])]
+      const miss = read?.verdict === "wrong" && typeof read.value === "number" ? read.value : null;
+      const way = miss === null ? null : inQuestion(pkgSum, miss) ?? plain.find((f) => f.includes(": right for")) ?? onTheWay(pkgSum, miss) ?? (known.has(miss) ? `${miss} is in the question or its steps` : null);
+      const asked = lastAsked(pkg.text, turns.slice(0, -1));
+      const held = miss !== null && !stated && !(aboutWhole && asked === "whole" && FINAL.test(heard)) && (!aboutWhole || !asked || way !== null);
+      const answer = aboutWhole && !held ? read : null;
+      const facts = [...new Set([...(aboutWhole && !held ? childTurnFacts(session, answer) : plain), ...turnFacts(session).filter((f) => !held || !f.wrong).filter((f) => aboutWhole || !f.wrong || before.solved !== "child").map((f) => (aboutWhole || !f.wrong ? f.text : `If you had asked for this question's own numbers and not another sum: ${f.text}`))])]
         .map((fact) => fact.replace(CODE_LABEL, "")).filter((fact) => !UNSURE_FACT.test(fact)).slice(0, 4);
       const struggling = saysStuck(heard) || ASKS_HELP.test(heard.replace(/[’]/g, "'"));
       const effects = apply({ type: "live_heard", at });
@@ -396,7 +404,8 @@ export function liveSession(options: TextSessionOptions & { resume: SavedTextSes
       attach(drawn);
       const notes: string[] = [];
       if (answer?.verdict === "wrong") { log("wrong_answer"); stuck++; }
-      if (way && read) notes.push(`${read.value} is not the whole answer, but it can be a true step on the way (${way.replace(/^The child said /, "").replace(/\.$/, "")}). Don't call it wrong. If you can't tell how they got it, ask, then go on from there.`);
+      if (held && !way) notes.push(`They said ${miss}. The answer to the whole question is ${answerText(pkg.answer.value)}. Check what you had asked before you judge what they said, and don't tell them the answer.`);
+      if (held && way) notes.push(`${miss} is not the whole answer, but it can be a true step on the way (${way.replace(/^The child said /, "").replace(/\.$/, "")}). Don't call it wrong. If you can't tell how they got it, ask, then go on from there.`);
       if (facts.length) notes.push(`Checked facts about what they just said: ${facts.join(" ")}`);
       if (struggling) { log("stuck"); stuck++; }
       if (session.solved && !before.solved) {
@@ -489,7 +498,8 @@ export function liveSession(options: TextSessionOptions & { resume: SavedTextSes
     },
     recover() {
       for (const { spot } of marks().maya) { const { talk, before, other } = talkBefore(turns, spot, marks(), [], hide); moments.set(spotId(spot), JSON.stringify([talk, before, other])); }
-      for (const { spot } of marks().maya) { const text = mayaLines(spot.turn)[spot.line]; if (text && report.events.some((e) => e.kind === "unread_math" && e.text === safe(text))) cuts.add(spotId(spot)); }
+      const unread = report.events.flatMap((e) => (e.kind === "unread_math" ? [e.text] : []));
+      for (const { spot } of marks().maya) { const text = mayaLines(spot.turn)[spot.line]; const at = text ? unread.indexOf(safe(text)) : -1; if (at >= 0) { unread.splice(at, 1); cuts.add(spotId(spot)); } }
       let held = report.held ?? [];
       let since = Infinity;
       const release = (until: number) => {

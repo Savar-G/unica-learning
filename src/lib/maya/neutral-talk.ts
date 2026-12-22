@@ -9,7 +9,7 @@ const PLAIN = set(`
   first idea ideas thought thoughts guess start started starting begin try tried trying go going think thinking tell telling show showing say saying said talk talking walk through explain share hear hearing listen listening
   question problem workbook page word words sum answer solve figure figured out work working worked together one's own mind head way far much many altogether total
   take time rush hurry worry problem fine good great nice glad happy fun cool awesome sorry rough hard tricky feeling feel sounds sound make makes making equal equals value
-  please thanks thank bye goodbye see later soon step thing something anything whenever quick new next last shot solo challenge little bit help since know need read reading loud aloud hint hints any some just it'd that'd come notice look looking another stuck alone yourself by`);
+  please thanks thank bye goodbye see later soon step thing something anything whenever quick new final last shot solo challenge little bit help since know need read reading loud aloud hint hints any some just it'd that'd come notice look looking another stuck alone yourself by`);
 const OPERATIONS = [
   set("plus add adding adds added more"), set("minus subtract subtracting difference away less fewer"),
   set("times multiply multiplying multiplied product double"), set("divide dividing divided quotient half"),
@@ -28,6 +28,7 @@ const SHAPES: [RegExp, string][] = [
   [/\bput (.+) together\b/g, "$1"],
   [/\bfind the (sum|total|answer)\b/g, "$1"],
   [/\b(?:next step|what's next)\b/g, "step"],
+  [/\bnext (?=(?:time|question|problem|page)\b)/g, ""],
 ];
 const plain = (text: string) => text.toLowerCase().replace(/[’‘]/g, "'");
 const shaped = (text: string) => SHAPES.reduce((x, [shape, to]) => x.replace(shape, to), plain(text));

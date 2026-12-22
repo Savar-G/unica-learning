@@ -11,7 +11,7 @@ const ALONE = new RegExp(`^${FILL}${LEAD}${NUMBER}[.!]*$`, "i");
 const SUM = /^(.*?)\s*(\+|-|−|–|×|\*|÷|\/|\b(?:plus|minus|times|divided by)\b)\s*(.*?)\s*(?:=|\b(?:is|makes|equals|gives)\b)\s*(.*)$/i;
 const SIGNS: Record<string, string> = { plus: "+", minus: "-", "−": "-", "–": "-", times: "*", "×": "*", "divided by": "/", "÷": "/" };
 const WORK: Record<string, (a: number, b: number) => number> = { "+": (a, b) => a + b, "-": (a, b) => a - b, "*": (a, b) => a * b, "/": (a, b) => a / b };
-const REASON = /,? (?:because|cause|'cause|cuz|since) i (?:added|add|moved|move|took|take|made|make|did|counted|count|split|broke|carried|carry|know|knew|borrowed|traded) (.*)$/i;
+const REASON = /,? (?:because|cause|'cause|cuz|since) i ((?:added|add|moved|move|took|take|made|make|did|counted|count|split|broke|carried|carry|know|knew|borrowed|traded|multiplied|subtracted|divided) .*)$/i;
 const TOLD = /\b(?:my|told|tell|said|says|guess\w*|mean|mom|dad|friend|he|she|they|you|cheat\w*|look\w*|calculator|no|not|wait|or|actually|wrong)\b|n't\b/i;
 
 const WAITS = new Set(`um uh er hmm mm oh ah so well ok okay alright yes yeah yep sure ready cool right let me see think thinking i i'm i'll it it's that that's this is the my a an and
@@ -26,11 +26,11 @@ const PEOPLE = [
 ];
 const TOLD_HELP = [
   "\\b(?:did|do|does|worked|solved|figured|wrote|found|counted|added) (?:it|that|this|them|all|some|part|the \\w+)\\b[^.?!]*\\bfor me\\b",
-  `\\b(?:${FAMILY}|teachers?|tutor)(?:'s)? (?:and (?:i|me) )?(?:\\w+ ){0,3}(?:did|does|do it|do this|do that|worked|solved|figured|wrote|found|counted|added|helping|answer)\\b`, `\\b${FAMILY}(?:'s)? (?:\\w+ )?(?:taught|explained)\\b`,
-  `\\b(?:with|asked|from|had) (?:my |our |the )?(?:${FAMILY}|teachers?\\b|tutor\\b)`, "\\b(?:used|asked|with|from) (?:\\w+ )?(?:phone|app|tablet|ipad|computer|laptop|internet)\\b",
+  `\\b(?:${FAMILY}|teachers?|tutor)(?:'s)? (?:and (?:i|me) )?(?:\\w+ ){0,3}(?:did|does|do it|do this|do that|worked|solved|figured|wrote|found|counted|added|helping|answer)\\b`, `\\b${FAMILY}(?:'s)? (?:\\w+ )?(?:taught|explained)\\b`, "\\b(?:teachers?|tutor) (?:\\w+ )?(?:taught|explained|went over|did) (?:(?:me|us) )?(?:this|that|it)\\b(?! way\\b)",
+  `\\b(?:with|asked|from|had) (?:my |our |the )?(?:${FAMILY}|teachers?\\b|tutor\\b)`, "\\b(?:used|asked|with|from) (?:[\\w']+ ){0,3}(?:phone|app|tablet|ipad|computer|laptop|internet)\\b", "\\b(?:got|get|found|checked|did|saw|answer|typed|searched)\\b[^.?!]*\\b(?:phone|app|tablet|ipad|computer|laptop|internet|online)\\b",
   "(?<!\\b(?:i|you|it|question|page|problem|workbook) (?:just )?)\\b(?:told|tells|said|says|showed|shows|gave|gives|helped|helps)\\b", "\\byou (?:just )?(?:told|showed|helped|gave)\\b",
   "\\b(?:calculator|siri|alexa|chat ?gpt|gpt|gemini|google\\w*|website)\\b",
-  "\\b(?:cheat\\w*|whispered|got help|had help|(?:used|asked|use|ask) (?:an? )?ai|(?:heard|seen|saw) (?:it|the answer)|copied|copy|copying|peek\\w*|looked|guess(?:ed|ing)|answer key|answer sheet|answers? (?:in|at|on|from) the|(?:in|at|from) the back|the answers)\\b",
+  "\\b(?:cheat\\w*|whispered|(?:got|had) (?:some |a little |a bit of )?help|(?:someone|somebody|another kid) (?:else )?(?:did|solved|wrote|worked)|already (?:written|filled|done)|(?:found|saw|got|read) (?:it|the answer) in|answer (?:was|is|'s) (?:in|on|written|already)|(?:used|asked|use|ask) (?:an? )?ai|(?:heard|seen|saw) (?:it|the answer)|copied|copy|copying|peek\\w*|looked|guess(?:ed|ing)|answer key|answer sheet|answers? (?:in|at|on|from) the|(?:in|at|from) the back|the answers)\\b",
 ];
 const OUTSIDE = new RegExp([...TOLD_HELP, ...PEOPLE].join("|"), "i");
 const TOLD_ONLY = new RegExp(TOLD_HELP.join("|"), "i");
@@ -43,7 +43,7 @@ export const outsideHelp = (text: string) => OUTSIDE.test(text.replace(/[’]/g,
 
 export const plainAnswer = (text: string) => text.replace(/[’]/g, "'").replace(/\bthe answer's\b/gi, "the answer is").replace(HEDGED, "$1$2$3").replace(HEDGED_AFTER, "$1");
 
-function sumOf(text: string): { a: number; sign: string; b: number; c: number } | null {
+export function sumOf(text: string): { a: number; sign: string; b: number; c: number } | null {
   const parts = SUM.exec(text.replace(/[.!]+$/, ""));
   if (!parts) return null;
   const [a, b, c] = [parts[1], parts[3], parts[4]].map((x) => (new RegExp(`^${FILL}${NUMBER}$`, "i").test(x.trim()) ? numbersIn(x) : []));
@@ -57,17 +57,28 @@ export function sumText({ text, operation }: { text: string; operation: Operatio
   return sign ? `${operation.operands[0]} ${sign} ${operation.operands[1]} = ?` : text;
 }
 
-const RESULT = new RegExp(`(?:=|\\b(?:is|makes|make|made|equals|gives|got|get|was)\\b) *(${NUMBER})\\b`, "gi");
+const RESULT = new RegExp(`(?:=|\\b(?:it's|that's|is|makes|make|made|equals|gives|got|get|was)\\b),? *(${NUMBER})\\b`, "gi");
+const TAKES = /\b(?:took|take|taking|moved?|gave|give|borrowed|split|broke|traded|carr(?:y|ied)|from)\b/i;
+const LESS = /\b(?:minus|subtract\w*|take away|took away)\b|[-−–]/i;
+const TIMES = /\b(?:times|multipl\w+|groups of)\b|[×*]/i;
 function holds(why: string, answer: number, question: string): boolean {
+  if (trueStep(why.replace(/^\w+ /, ""), answer)) return true;
   const asked = sumOf(question.replace(/[?□_]+\s*$/, "0"));
+  const near = (n: number) => n === answer || onTheWay(question, n) !== null;
+  let from = 0;
   return [...why.matchAll(RESULT)].every((x) => {
+    const before = why.slice(from, x.index);
+    from = x.index + x[0].length;
     const n = numbersIn(x[1]).at(-1);
-    if (n === undefined || n === answer || trueStep(why, answer)) return true;
-    const before = numbersIn(why.slice(0, x.index));
-    const [a, b] = before.slice(-2);
-    if (b === undefined) return onTheWay(question, n) !== null;
-    if (asked && [asked.a, asked.b].every((y) => y === a || y === b)) return false;
-    return [a + b, a - b, b - a, a * b, a + b + (before.at(-3) ?? 0)].includes(n) || (/^ma[dk]e/i.test(x[0]) && onTheWay(question, n) !== null);
+    if (n === undefined) return true;
+    const used = numbersIn(before);
+    const [a, b] = used.slice(-2);
+    const adds = asked?.sign === "+" || asked?.sign === "-";
+    if (TIMES.test(before) && b !== undefined) return !adds && a * b === n;
+    if (LESS.test(before) && b !== undefined) return Math.abs(a - b) === n && (asked?.sign !== "+" || Math.max(a, b) >= Math.max(asked.a, asked.b));
+    if (TAKES.test(before) && used.length) return near(n) || [...used.slice(1), ...(asked ? [asked.a, asked.b] : [])].some((y) => Math.abs(y - used[0]) === n || y + used[0] === n);
+    if (b !== undefined) return a + b === n || used.reduce((sum, y) => sum + y, 0) === n;
+    return near(n) || (used.length === 1 && !!asked && [asked.a, asked.b].some((y) => y + a === n || y - a === n));
   });
 }
 export const againstReason = (text: string, question: string, answer: unknown) => typeof answer === "number" && !holds(REASON.exec(plainAnswer(text).trim())?.[1] ?? "", answer, question);

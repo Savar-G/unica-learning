@@ -76,7 +76,8 @@ export class SpokenMath {
 
   private async verdict(job: Job): Promise<{ result: MathReviewResult; unclear: string | null }> {
     const { other, ...main } = job.review;
-    let left = other ? 2 * TRIES_WITH_OTHER : TRIES;
+    const mixed = other && !this.host.live.judges(main.sentence);
+    let left = other ? (mixed ? 3 : 2) * TRIES_WITH_OTHER : TRIES;
     const ask = async (input: LiveCheck, tries: number): Promise<MathReviewResult> => {
       left--;
       const result = await runMathReview(this.host.checker!, input, MATH_LIMIT_MS, undefined, MATH_LIMIT_MS, this.stopped.signal);
@@ -89,10 +90,10 @@ export class SpokenMath {
       const second = await ask(main, 2);
       return { result: second.verdict === "false" ? first : unsure("a second check did not agree", second.reason), unclear: null };
     }
-    const [newest, earlier] = await Promise.all([ask(main, TRIES_WITH_OTHER), ask({ ...main, ...other }, TRIES_WITH_OTHER)]);
+    const [newest, earlier, alone] = await Promise.all([main, { ...main, ...other }, ...(mixed ? [{ ...main, talk: [], before: [] }] : [])].map((input) => ask(input, TRIES_WITH_OTHER)));
     if (newest.verdict === earlier.verdict) return { result: newest, unclear: null };
     const wrong = [newest, earlier].find((x) => x.verdict === "false");
-    if (wrong && !this.host.live.judges(main.sentence)) return { result: wrong, unclear: null };
+    if (wrong && alone?.verdict === "false") return { result: alone, unclear: null };
     return { result: unsure("the child changed their answer as she spoke", (wrong ?? newest).reason), unclear: newest.verdict === "false" ? newest.reason : null };
   }
 

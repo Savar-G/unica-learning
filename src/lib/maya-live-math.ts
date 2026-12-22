@@ -1,6 +1,7 @@
 import type { AiClient } from "@/lib/ai-client";
 import { MATH_REVIEW_SCHEMA, readMathReview, type MathReviewInput, type MathReviewResult } from "@/lib/maya/math-review";
 import type { MathReviewer } from "@/lib/maya-math-review";
+import { falseSum } from "@/lib/maya-live-sums";
 import type { Moment } from "@/lib/maya-live-talk";
 
 export interface LiveCheck {
@@ -21,7 +22,7 @@ export const spotId = ({ turn, line }: Spot) => `${turn}.${line}`;
 
 export interface MathFix { spot: Spot; wrong: string; reason: string; ask: string; judges: boolean }
 
-export const LIVE_MATH_VERSION = "maya-live-math-2";
+export const LIVE_MATH_VERSION = "maya-live-math-3";
 export const LIVE_MATH_SYSTEM = `You check one sentence that Maya, an AI math tutor, just said out loud to a child (age 5 to 14) in a live call.
 
 "question", "answer" and "steps" are the workbook question. "easier" is another question she may offer. Code computed both, so they are true. "talk" is the call so far, oldest first. "before" is what she already said in this same turn. "sentence" is what you check. All words come from speech-to-text, so numbers can be digits or words, and small words can be missing.
@@ -50,9 +51,13 @@ export function readLiveMath(raw: unknown, owed: LiveCheck["owed"] = []): MathRe
 export function liveMathReviewer(client: AiClient): MathReviewer<LiveCheck> {
   return {
     id: client.model, promptVersion: LIVE_MATH_VERSION,
-    review: async (input, signal) => readLiveMath(await client.json({
-      name: "maya_live_math", system: LIVE_MATH_SYSTEM, content: [{ type: "text", text: JSON.stringify(input) }],
-      schema: SCHEMA as unknown as Record<string, unknown>, maxTokens: 1_500,
-    }, signal), /\?\W*$|…/.test(input.sentence) ? [] : input.owed),
+    review: async (input, signal) => {
+      const truth = falseSum(input.sentence);
+      if (truth) return { verdict: "false", reason: truth };
+      return readLiveMath(await client.json({
+        name: "maya_live_math", system: LIVE_MATH_SYSTEM, content: [{ type: "text", text: JSON.stringify(input) }],
+        schema: SCHEMA as unknown as Record<string, unknown>, maxTokens: 1_500,
+      }, signal), /\?\W*$|…/.test(input.sentence) ? [] : input.owed);
+    },
   };
 }

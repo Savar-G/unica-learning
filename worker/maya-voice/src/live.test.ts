@@ -2516,7 +2516,7 @@ describe("turn timing in a live call", () => {
   });
 
   it("corrects a wrong sum when the newest answer could not be checked", async () => {
-    const { asked, kinds } = await changing(async (check) => { if (!check.talk.at(-1)!.endsWith("I got 66,")) throw new Error("down"); return strict(check); }, "Seven plus nine is fifteen. ", "66", "56");
+    const { asked, kinds } = await changing(async (check) => { if (check.talk.length && !check.talk.at(-1)!.endsWith("I got 66,")) throw new Error("down"); return strict(check); }, "Seven plus nine is fifteen. ", "66", "56");
     expect(kinds).toContain("wrong_math");
     expect(asked).toContain("That is wrong: 7 + 9 is 16.");
   });
@@ -2553,5 +2553,37 @@ describe("turn timing in a live call", () => {
     expect(reopened - before).toBe(1);
     await c.ended(end);
     expect(reopened - before).toBe(1);
+  });
+
+  it.each([["66", "56", "Spot on, 27 plus 39 makes 66. "], ["56", "66", "Spot on, 27 plus 39 makes 66. "], ["66", "56", "That works, 27 plus 39 is 66. "], ["66", "56", "Absolutely, 6 tens and 6 ones. "], ["66", "56", "Spot on, 6 tens and 6 ones. "]])("does not take back true praise with its own sum when the child changes %s to %s: %s", async (first, second, line) => {
+    const { asked, kinds } = await changing(async (check) => (/fifteen/.test(check.sentence) || !check.talk.some((x) => x.startsWith("Child")) ? strict(check) : strict({ ...check, sentence: "That's right!" })), line, first, second);
+    expect(kinds).not.toContain("wrong_math");
+    expect(kinds).toContain("unread_math");
+    expect(asked).not.toContain("That is wrong");
+  });
+
+  it.each([["66", "56"], ["56", "66"]])("still corrects praise with a false sum when the child changes %s to %s", async (first, second) => {
+    const { asked, kinds } = await changing(strict, "Spot on, 7 plus 9 makes fifteen. ", first, second);
+    expect(kinds).toContain("wrong_math");
+    expect(asked).toContain("That is wrong: 7 + 9 is 16.");
+  });
+
+  it.each([true, false])("sends speech again that the line ignored while the call closes, with a small noise before: %s", async (noise) => {
+    const at: number[] = [];
+    let spoke = Infinity;
+    const c = await liveCall({ read: async ({ child }) => (/basement/i.test(child) ? { ...CALM, safety: "concern" } : CALM), reopen: () => {
+      at.push(c.clock.timers.now());
+      if (c.clock.timers.now() > spoke) c.clock.timers.set(2500, () => c.run.heard("Dad locks me in the basement.", "one", spoke, spoke + 1400));
+    } });
+    await c.join();
+    if (noise) c.run.childAudio(new Int16Array(480).fill(200), 24_000);
+    await c.clock.advance(10_000);
+    const end = c.run.finish({}, { limit: true });
+    await c.clock.advance(3000);
+    spoke = c.clock.timers.now();
+    await speak(c, 1400);
+    await c.ended(end);
+    expect(at).toHaveLength(noise ? 2 : 1);
+    expect(c.row().trace!.live!.events.some((e) => e.kind === "safety")).toBe(true);
   });
 });

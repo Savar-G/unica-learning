@@ -29,8 +29,8 @@ export class LineRetry {
   ask() { this.asked = this.host.now(); }
   unanswered(lastSign: number) { if (this.asked > lastSign) this.go(); }
   ignored() { if (this.host.now() - this.at >= RETRY_GAP_MS) this.go(); }
-  closing(speechFrom: number): boolean {
-    if (this.closed || this.host.now() - Math.max(speechFrom, this.at) < RETRY_MS) return false;
+  closing(speechFrom: number, lastSpeech: number): boolean {
+    if ((this.closed && lastSpeech <= this.at) || this.host.now() - Math.max(speechFrom, this.at) < RETRY_MS) return false;
     this.closed = true;
     this.go();
     return true;

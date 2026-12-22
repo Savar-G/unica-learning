@@ -503,7 +503,7 @@ export class LiveCallRun {
 
   private soonWords() { return Math.max(this.turns.lastSpeech + LAST_WORDS_MS, this.words.lastAt + AFTER_WORDS_MS); }
   private lateWords() {
-    if (this.options.mouth.behind?.() || (this.unheard && this.retry.closing(this.turns.speechFrom))) this.behindAt = this.timers.now();
+    if (this.options.mouth.behind?.() || (this.unheard && this.retry.closing(this.turns.speechFrom, this.turns.lastSpeech))) this.behindAt = this.timers.now();
     return Math.max(this.behindAt + UNHEARD_MS, this.unheard ? this.turns.lastSpeech + LATE_WORDS_MS : 0, this.words.lastAt + AFTER_WORDS_MS);
   }
 

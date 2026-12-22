@@ -11,13 +11,13 @@ const RATE = 24_000;
 const LOUD = 4000;
 const frame = (level: number, ms = 20) => new AudioFrame(new Int16Array((RATE * ms) / 1000).fill(level), RATE, 1, (RATE * ms) / 1000);
 
-function microphone() {
+function microphone(heardTo = -Infinity) {
   let now = 0;
   let open = false;
   const due: { at: number; run: () => void }[] = [];
   const sent: { level: number; at: number; wall: number }[] = [];
   const mic = new Microphone<AudioFrame>({
-    open: () => open, send: (f) => void sent.push({ level: f.data[0], at: 0, wall: now }), sent: (at) => { sent.push({ level: -1, at, wall: now }); }, now: () => now,
+    open: () => open, send: (f) => void sent.push({ level: f.data[0], at: 0, wall: now }), sent: (at) => { sent.push({ level: -1, at, wall: now }); }, now: () => now, heardTo: () => heardTo,
     set: (ms, run) => due.push({ at: now + ms, run }),
   });
   const pass = (ms: number) => {
@@ -177,6 +177,33 @@ describe("when each word was said", () => {
     m.mic.reopened(-Infinity);
     m.pass(10_000);
     expect(m.frames.slice(before).filter((x) => x.level === LOUD)).toHaveLength(70);
+  });
+
+  it("still has quiet words after a minute of silence with small noises", () => {
+    const m = microphone();
+    m.open = true;
+    m.speak(200, 1400);
+    for (let i = 0; i < 96; i++) { m.speak(60, 20); m.speak(0, 500); }
+    const before = m.frames.length;
+    m.mic.reopened(-Infinity);
+    m.pass(12_000);
+    expect(m.frames.slice(before).filter((x) => x.level === 200)).toHaveLength(70);
+  });
+
+  it("drops sound the line already heard before anything it did not", () => {
+    const m = microphone(19_990);
+    m.open = true;
+    m.speak(LOUD, 20_000);
+    m.speak(LOUD + 1, 9000);
+    m.speak(0, 300);
+    m.speak(LOUD + 2, 9000);
+    const before = m.frames.length;
+    m.mic.reopened(19_990);
+    m.pass(12_000);
+    const levels = m.frames.slice(before).map((x) => x.level);
+    expect(levels.filter((x) => x === LOUD + 1)).toHaveLength(450);
+    expect(levels.filter((x) => x === 0)).toHaveLength(15);
+    expect(levels.filter((x) => x === LOUD + 2)).toHaveLength(450);
   });
 
   it("drops a line only when it stays silent for 4 seconds, also with no microphone", () => {
