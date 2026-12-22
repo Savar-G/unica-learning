@@ -1,6 +1,6 @@
 export const CHILD_LEVEL = 450;
 export const MAYA_LEVEL = 110;
-const FAINT_LEVEL = 110;
+const FAINT_LEVEL = 200;
 export const REPLY_END_MS = 700;
 const ONSET_MS = 200;
 const HELD_MS = 300;
@@ -13,7 +13,8 @@ export const GAP = "…";
 export const UNHEARD_MS = 6000;
 
 export interface LiveTurnEvents {
-  sentence(text: string, from: number, to: number): void;
+  began(from: number): void;
+  sentence(text: string, from: number): void;
   replyEnd(): void;
   replied(ms: number): void;
   stopped(ms: number): void;
@@ -28,13 +29,11 @@ const loud = (samples: Int16Array, level: number): boolean => {
   return power > count * level * level;
 };
 
-export const ENDS = /[.!?]["')\]]*$/;
 const COMPLETE = /^([\s\S]*?[.!?]["')\]]*)\s+(?=\S)/;
 
 export class LiveTurns {
   private words = "";
   private wordsFrom = 0;
-  private wordsTo = 0;
   private lastDelta = -Infinity;
   private mayaFrom = -Infinity;
   private mayaAt = -Infinity;
@@ -42,7 +41,6 @@ export class LiveTurns {
   private childAt = -Infinity;
   private childMs = 0;
   private speechAt = -Infinity;
-  private faintAt = -Infinity;
   private waiting = false;
   private over: number | null = null;
   private unheardMs = 0;
@@ -61,18 +59,14 @@ export class LiveTurns {
   get childSpeaking() { return this.now() - this.childAt < HELD_MS && this.childMs >= ONSET_MS; }
   get yielding() { return this.yields && this.now() - this.frameAt < NO_SOUND_MS; }
   get lastSpeech() { return this.speechAt; }
-  get lastFaint() { return this.faintAt; }
   get awaiting() { return this.waiting; }
   get replying() { return this.open; }
-  get pending() { return this.words.trim() ? { from: this.wordsFrom, to: this.wordsTo, whole: ENDS.test(this.words.trim()) } : null; }
+  get pending() { return this.words.trim() ? { from: this.wordsFrom } : null; }
   get lastSound() { return Math.max(this.mayaAt, this.childAt); }
   get lastChild() { return this.childAt; }
   get lastMaya() { return this.mayaAt; }
 
-  sound(samples: Int16Array) {
-    if (loud(samples, FAINT_LEVEL)) this.faintAt = this.now();
-    if (loud(samples, CHILD_LEVEL)) this.speechAt = this.now();
-  }
+  sound(samples: Int16Array) { if (loud(samples, FAINT_LEVEL)) this.speechAt = this.now(); }
 
   child(samples: Int16Array, rate: number) {
     const talking = loud(samples, CHILD_LEVEL);
@@ -135,23 +129,24 @@ export class LiveTurns {
   }
 
   private take(text: string, from: number) {
-    const before = this.wordsTo;
-    if (!this.words.trim()) this.wordsFrom = from;
+    const idle = !this.words.trim();
+    if (idle) this.wordsFrom = from;
     this.words += this.mark && (this.words.trim() || /^\s*\p{Ll}/u.test(text)) ? ` ${GAP} ${text.trimStart()}` : text;
     this.mark = false;
     this.lastDelta = this.now();
     this.open = true;
+    if (idle && this.words.trim()) this.events.began(from);
     for (let m = COMPLETE.exec(this.words); m; m = COMPLETE.exec(this.words)) {
       this.words = this.words.slice(m[0].length);
-      this.sentence(m[1], this.wordsFrom, Math.max(this.wordsFrom, before));
+      this.sentence(m[1], this.wordsFrom);
       this.wordsFrom = from;
+      this.events.began(from);
     }
-    this.wordsTo = from;
   }
 
-  private sentence(raw: string, from: number, to: number) {
+  private sentence(raw: string, from: number) {
     const text = raw.replace(/\[[^\]]*\]/g, " ").replace(/\s+/g, " ").trim();
-    if (/[\p{L}\p{N}]/u.test(text)) this.events.sentence(text, from, to);
+    if (/[\p{L}\p{N}]/u.test(text)) this.events.sentence(text, from);
   }
 
   transcript() { this.unheardMs = 0; }
@@ -168,7 +163,7 @@ export class LiveTurns {
     this.after = "";
     const rest = this.words.trim();
     this.words = "";
-    if (rest) this.sentence(rest, this.wordsFrom, this.wordsTo);
+    if (rest) this.sentence(rest, this.wordsFrom);
     if (!this.open) return;
     this.open = false;
     this.events.replyEnd();

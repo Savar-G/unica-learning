@@ -30,6 +30,14 @@ describe("reports of spoken calls", () => {
     for (const uncheckedAt of [[3], [3, -1], "3"]) expect(readLiveReport({ ...report, uncheckedAt })).not.toHaveProperty("uncheckedAt");
   });
 
+  it("counts a math check that was never answered, and shows its sentence", () => {
+    const { live, ...rest } = call([]);
+    const stuck = { ...rest, live: { ...live, checking: [{ sentence: "Seven plus nine is fifteen.", review: {} as never }] } };
+    expect(liveSummary([stuck]).counts.unread_math).toBe(1);
+    expect(liveView(stuck)?.moments).toEqual([expect.objectContaining({ kind: "unread_math", text: "Seven plus nine is fifteen." })]);
+    expect(readLiveReport({ ...live, checking: ["bad", null] })).not.toHaveProperty("checking");
+  });
+
   it("shows the moments of one call from its start", () => {
     expect(liveView(call([{ at: at(3), kind: "reply", ms: 900 }, { at: at(65), kind: "stuck" }]))?.moments).toEqual([{ at: 65_000, kind: "stuck" }]);
   });

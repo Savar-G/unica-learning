@@ -93,7 +93,7 @@ describe("the live lesson", () => {
     const { live } = await lesson("add-27-39");
     live.hear("I got fifty-six");
     for (const echo of ["Fifty six.", "56,", "So, fifty-six."]) expect(live.say(echo).review, echo).toBeNull();
-    const wrong = (sentence: string) => live.reviewed(sentence, { verdict: "false", reason: "The sum is 66." });
+    const wrong = (sentence: string) => live.reviewed(sentence, { verdict: "false", reason: "The sum is 66." })?.ask;
     expect(wrong("Nice work, that's right!")).toMatch(/without telling them the answer/);
     expect(wrong("7 plus 9 is 15.")).toMatch(/with the right number/);
   });
@@ -144,7 +144,7 @@ describe("the live lesson", () => {
   it("keeps the child's name out of a correction", async () => {
     const { live } = await lesson("add-27-39");
     live.say("Robin, 7 plus 9 is 15.");
-    const fix = live.reviewed("Robin, 7 plus 9 is 15.", { verdict: "false", reason: "Robin was told 15, but 7 + 9 is 16." });
+    const fix = live.reviewed("Robin, 7 plus 9 is 15.", { verdict: "false", reason: "Robin was told 15, but 7 + 9 is 16." })!.ask;
     expect(fix).toContain("7 + 9 is 16");
     expect(fix).not.toMatch(/Robin/);
   });
@@ -309,7 +309,7 @@ describe("the live lesson", () => {
     const { live } = await lesson();
     const said = live.say("12 minus 8 is 5.");
     expect(said.review?.sentence).toBe("12 minus 8 is 5.");
-    expect(live.reviewed("12 minus 8 is 5.", { verdict: "false", reason: "12 minus 8 is 4" })).toMatch(/Correct it out loud/);
+    expect(live.reviewed("12 minus 8 is 5.", { verdict: "false", reason: "12 minus 8 is 4" })?.ask).toMatch(/Correct it out loud/);
     expect(live.reviewed("12 minus 8 is 5.", { verdict: "true", reason: "all true" })).toBeNull();
     const trace = await live.finish({ reason: "child_stopped" });
     checked(trace);

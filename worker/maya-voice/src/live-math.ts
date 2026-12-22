@@ -1,4 +1,4 @@
-import { corrects, type LiveSession } from "@/lib/maya-live";
+import { corrected, type LiveSession, type MathFix } from "@/lib/maya-live";
 import { runMathReview, type MathReviewer } from "@/lib/maya-math-review";
 import { monitorProduct } from "@/lib/product-monitoring";
 import type { Timers } from "./agent";
@@ -7,6 +7,7 @@ export const MATH_LIMIT_MS = 9_000;
 export const CHECK_WAIT_MS = 2 * MATH_LIMIT_MS + 1_000;
 const CORRECTION_MS = 4_000;
 const CORRECTION_LIMIT_MS = 10_000;
+const MOST_ASKS = 2;
 
 export interface SpokenMathHost {
   readonly callId: string;
@@ -23,23 +24,28 @@ export interface SpokenMathHost {
   onEvent?(kind: string, detail: Record<string, unknown>): void;
 }
 
+interface Owed { fix: MathFix; asks: number }
+
 export class SpokenMath {
   private readonly jobs = new Set<{ text: string }>();
   private readonly work = new Set<Promise<void>>();
   private readonly stopped = new AbortController();
-  private readonly fixes: string[] = [];
-  private correcting: { text: string; at: number; again: boolean; said: boolean } | null = null;
-  private retry = false;
+  private waiting: Owed[] = [];
+  private asked: Owed[] = [];
+  private askedAt = -Infinity;
+  private old: NonNullable<LiveSession["report"]["checking"]> = [];
 
   constructor(private readonly host: SpokenMathHost) {}
 
-  get open() { return this.jobs.size > 0 || this.fixes.length > 0; }
+  get open() { return this.jobs.size > 0 || this.waiting.length > 0; }
 
   check(text: string, review: ReturnType<LiveSession["say"]>["review"]) {
     const { checker, live, onEvent, callId } = this.host;
     if (!review || !checker) return;
     const job = { text };
     this.jobs.add(job);
+    live.checking(text, review);
+    this.host.save();
     const work = (async () => {
       const ask = () => runMathReview(checker, review, MATH_LIMIT_MS, undefined, MATH_LIMIT_MS, this.stopped.signal);
       const first = await ask();
@@ -52,40 +58,46 @@ export class SpokenMath {
       this.host.save();
       monitorProduct("maya.wrong_math", { callId, mode: "voice" });
       if (live.ended) return;
-      this.fixes.push(fix);
+      this.owe([fix]);
       this.correct();
     })();
     this.work.add(work);
     void work.catch(() => {}).finally(() => this.work.delete(work));
   }
 
+  get owes() { return this.old.length > 0; }
+  recover() {
+    this.old = this.host.live.report.checking ?? [];
+    this.owe(this.host.live.uncorrected());
+  }
+  readOwed() { for (const { sentence, review } of this.old.splice(0)) this.check(sentence, review); }
+
+  private owe(fixes: readonly MathFix[]) { this.waiting.push(...fixes.map((fix) => ({ fix, asks: 0 }))); }
+
   owed(): string {
-    const text = this.fixes.splice(0).join(" ");
-    if (text) this.correcting = { text, at: this.host.timers.now(), again: this.retry, said: false };
-    this.retry = false;
-    return text;
+    this.asked = [...this.asked, ...this.waiting.splice(0)].map(({ fix, asks }) => ({ fix, asks: asks + 1 }));
+    this.askedAt = this.host.timers.now();
+    return this.asked.map(({ fix }) => fix.ask).join(" ");
   }
 
-  spoke(sentence: string) { if (this.correcting && corrects(this.correcting.text, sentence)) this.correcting.said = true; }
+  spoke(sentence: string) {
+    const done = corrected(this.asked.map(({ fix }) => fix), sentence);
+    this.asked = this.asked.filter(({ fix }) => !done.includes(fix));
+  }
 
   dropped() {
-    const { correcting } = this;
-    this.correcting = null;
-    if (correcting && !correcting.said) this.fixes.unshift(correcting.text);
+    this.owe(this.asked.splice(0).map(({ fix }) => fix));
   }
 
   holding(): boolean {
-    if (this.correcting !== null) {
-      const { text, at, again, said } = this.correcting;
-      if (!said) {
-        if (this.host.timers.now() < Math.min(Math.max(at, this.host.childAt(), this.host.mayaAt()) + CORRECTION_MS, at + CORRECTION_LIMIT_MS)) return true;
-        if (!again) { this.fixes.unshift(text); this.retry = true; }
-      }
-      this.correcting = null;
+    const { host } = this;
+    if (this.asked.length) {
+      if (host.timers.now() < Math.min(Math.max(this.askedAt, host.childAt(), host.mayaAt()) + CORRECTION_MS, this.askedAt + CORRECTION_LIMIT_MS)) return true;
+      this.waiting.unshift(...this.asked.splice(0).filter(({ asks }) => asks < MOST_ASKS));
     }
-    if (this.host.busy()) return false;
+    if (host.busy()) return false;
     this.correct();
-    return this.correcting !== null;
+    return this.asked.length > 0;
   }
 
   async done(until: number) {
@@ -103,7 +115,7 @@ export class SpokenMath {
 
   private correct() {
     const { host } = this;
-    if (!this.fixes.length || this.correcting !== null || !host.talking() || host.live.ended || host.muted()) return;
+    if (!this.waiting.length || this.asked.length || !host.talking() || host.live.ended || host.muted()) return;
     host.reply(this.owed());
   }
 }
