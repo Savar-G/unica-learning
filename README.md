@@ -27,11 +27,11 @@ Visit [unicalearning.com](https://unicalearning.com) to get started. A parent cr
 
 ## Contributing
 
-This is a private application repository. Report problems and propose changes through the repository's GitHub issues and pull requests. Read [AGENTS.md](AGENTS.md) for project rules. If your agent does not load it automatically, point it there. The linked workflows are plain Markdown and work without a skill runner.
+This is a public repository. Never commit secrets, customer data or children's work. Report problems and propose changes through the repository's GitHub issues and pull requests. Read [AGENTS.md](AGENTS.md) for project rules. If your agent does not load it automatically, point it there.
 
 ### Local setup
 
-Use Node.js 22.23.2, the version used in CI, and npm. You also need access to this private repository. Some product flows require credentials for external services.
+Use Node.js 22.23.2, the version used in CI, and npm. Some product flows require credentials for external services.
 
 ```bash
 git clone https://github.com/Savar-G/unica-learning.git
@@ -105,4 +105,4 @@ For a production-mode local run, use `npm run build` followed by `npm run start`
 
 ## License and assets
 
-This repository has no stated project license. The self-hosted fonts have separate terms in [src/fonts/FFL-Fontshare.txt](src/fonts/FFL-Fontshare.txt), which restrict redistribution. Keep this repository private. Photo credits are in [.design/assets/stock/CREDITS.md](.design/assets/stock/CREDITS.md).
+This repository is public but has no project license, so no permission to reuse the code is given. Switzer and Zodiak (`src/fonts`, `src/og`) are under the ITF Free Font License in [src/fonts/FFL-Fontshare.txt](src/fonts/FFL-Fontshare.txt), which does not allow redistribution. Do not copy them from here. Get them from [Fontshare](https://www.fontshare.com). Photo credits are in [.design/assets/stock/CREDITS.md](.design/assets/stock/CREDITS.md).
