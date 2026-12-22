@@ -222,6 +222,7 @@ async function check(db, app, stranded) {
   assert.deepEqual(wrong, []);
   await lateReservation(db);
   await released(db);
+  await rewardKept(db);
 }
 
 async function story(db, app, stripe, kind, referral, plan) {
@@ -291,6 +292,26 @@ async function released(db) {
     else await db.query("select public.team_end_plan_start($1, 1, $2)", [f.cards[0], randomUUID()]);
     const { rows: [held] } = await db.query("select (select state from referral_operations where start_key = $1) discount, (select released from family_plan_windows where start_key = $1) window_free, (select released from child_plan_prices where start_key = $1) price_free", [key]);
     assert.deepEqual(held, { discount: invoice ? "reserved" : "absent", window_free: true, price_free: true });
+  }
+}
+
+async function rewardKept(db) {
+  for (const [why, change] of Object.entries({
+    "it began before this start": "update referral_rewards set started_at = started_at - interval '2 days' where id = $1",
+    "a sibling used its part": "update referral_entitlements set used_at = now() where reward_id = $1 and child_id = $2",
+    "a sibling's payment holds its part": `insert into referral_operations(entitlement_id, parent_id, child_id, customer, invoice, coupon, product, cents, state)
+      select id, $3, $2, 'cus', 'in_' || id, 'half', 'unica_math', 7999, 'applied' from referral_entitlements where reward_id = $1 and child_id = $2`,
+  })) {
+    const f = await newFamily(db, 2), key = randomUUID(), claim = randomUUID();
+    await refer(db, f);
+    await db.query("select public.claim_plan_start($1, 1, $2, 'pm', 'initial', 7999, '', $3)", [f.cards[0], key, claim]);
+    await command(db, { action: "start", parent: f.parent, child: f.children[0], children: f.children, customer: "cus_" + f.cards[0], key, cents: 7999, coupon: "half", product: "unica_math" });
+    const { rows: [{ id }] } = await db.query("select distinct e.reward_id id from referral_entitlements e where e.child_id = any($1)", [f.children]);
+    const args = [id, f.children[1], f.parent];
+    await db.query(change, args.slice(0, 1 + Math.max(...change.match(/\$\d/g).map((n) => n[1] - 1))));
+    await db.query("select public.refuse_plan_start($1, 1, $2)", [f.cards[0], claim]);
+    const { rows: [left] } = await db.query("select started_at is not null started, (select count(*)::int from referral_entitlements where reward_id = r.id and child_id is not null) children from referral_rewards r where id = $1", [id]);
+    assert.deepEqual(left, { started: true, children: 2 }, why);
   }
 }
 

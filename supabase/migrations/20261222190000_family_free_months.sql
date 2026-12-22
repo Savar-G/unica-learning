@@ -14,6 +14,8 @@ begin
   end if;
 end
 $check$;
+set local lock_timeout = '5s';
+set local statement_timeout = '60s';
 
 -- One row for each time a family got the free month: who gave it, when a parent was first told, and who took it back.
 -- A family has the month while it has a row that nobody took back. A row a parent was told about cannot be taken back.
