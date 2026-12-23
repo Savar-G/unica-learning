@@ -7,7 +7,7 @@ import { boardRpcTransport } from "@/lib/board-rpc";
 import { createBoardSpeech } from "@/lib/board-speech";
 import type { VoiceCall } from "@/lib/maya-call";
 import { liveInstructions, LIVE_VOICE } from "@/lib/maya-live";
-import { liveClient, liveMathClient, liveReader } from "@/lib/maya-live-ai";
+import { liveReader } from "@/lib/maya-live-ai";
 import { liveNumbers } from "@/lib/maya-live-report";
 import { liveMathReviewer } from "@/lib/maya-live-math";
 import type { ProvidersResult, VoiceCallFacts } from "@/lib/maya-voice";
@@ -16,13 +16,14 @@ import type { CallUpdate } from "./agent";
 import { presenceOf, waitForChild } from "./child-wait";
 import { LiveCallRun } from "./live";
 import { liveVoice } from "./live-mouth";
+import { livekitService, type LiveService } from "./live-service";
 import { keepWordsOutOfLogs } from "./log-privacy";
 import { makeProviders } from "./providers";
 
 const CANCEL_POLL_MS = 5000;
 const log = (...a: unknown[]) => console.log("[maya live]", ...a);
 
-export async function runLiveCall({ ctx, call, providers, facts, identity, monitoring, cancelled }: {
+export async function runLiveCall({ ctx, call, providers, facts, identity, monitoring, cancelled, practice }: {
   ctx: JobContext;
   call: VoiceCall;
   providers: Extract<ProvidersResult, { ok: true }>;
@@ -30,13 +31,14 @@ export async function runLiveCall({ ctx, call, providers, facts, identity, monit
   identity: string;
   monitoring: { flush(): Promise<unknown> };
   cancelled(): Promise<boolean>;
+  practice?: LiveService;
 }): Promise<void> {
   if (!call.live || providers.voice.provider !== "inference") throw new Error("the live voice is not set up");
   keepWordsOutOfLogs();
   const { apiKey, apiSecret } = providers.voice;
-  const keys = { apiKey, apiSecret };
+  const service = practice ?? livekitService({ apiKey, apiSecret });
   const { tts } = await makeProviders({ speechToText: { provider: "fake" }, voice: providers.voice });
-  const { session, agent, mouth, listen } = liveVoice({ keys, voice: LIVE_VOICE, instructions: liveInstructions(call.live.session), tts });
+  const { session, agent, mouth, listen } = liveVoice({ model: service.voice(LIVE_VOICE), instructions: liveInstructions(call.live.session), tts });
   const local = ctx.room.localParticipant!;
   const encoder = new TextEncoder();
   const notify = (update: CallUpdate) => {
@@ -44,9 +46,8 @@ export async function runLiveCall({ ctx, call, providers, facts, identity, monit
   };
   const sender = createBoardSender({ sessionId: call.id, senderId: randomUUID(), snapshot: call.boardSnapshot, transport: boardRpcTransport(local, identity, randomUUID) });
   const board = createBoardSpeech({ sender, now: () => Date.now(), observe: (snapshot) => call.observeBoard(snapshot) });
-  const checks = liveClient(keys);
   const run = new LiveCallRun(call, {
-    mouth, board, notify, reader: liveReader(checks), checker: liveMathReviewer(liveMathClient(keys)),
+    mouth, board, notify, reader: liveReader(service.checks), checker: liveMathReviewer(service.math),
     onEvent: (kind, detail) => log("event", { callId: call.id, kind, ...detail }),
     closed: async () => {
       if (call.live) log("report", { callId: call.id, ...liveNumbers(call.live.trace()), seconds: Math.round(call.live.session.outcome?.seconds ?? 0) });

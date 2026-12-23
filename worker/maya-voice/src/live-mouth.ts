@@ -1,9 +1,8 @@
 // External (LiveKit Agents 1.9.5): the duplex session buffers the microphone in 100 ms chunks and takes no speech_eagerness option, so both are set on the session it opens. It sends every waiting chunk at once when the line opens, which GPT-Live refuses as too fast, so `Microphone` holds the sound and sends it at a steady pace. While it closes it drops the child's words, so they are read from the server's own events. Its adapter logs the words of a reply that had no sound, so words said while hushed are dropped before it.
 import { TransformStream } from "node:stream/web";
-import { AudioByteStream, inference, voice, type tts } from "@livekit/agents";
+import { AudioByteStream, voice, type tts } from "@livekit/agents";
+import type { GPTLiveModel } from "@livekit/agents/llm/openai_realtime/gpt_live_model";
 import type { AudioFrame } from "@livekit/rtc-node";
-import { LIVE_MODEL } from "@/lib/maya-live";
-import type { LiveKeys } from "@/lib/maya-live-ai";
 import { ChildTranscript, LineWatch, Microphone, SpokenTimes, type TranscriptDelta, WATCH_MS } from "./live-hearing";
 
 export interface LiveMouth {
@@ -22,7 +21,7 @@ const MIC_SAMPLES = 480;
 const EAGERNESS = "high";
 const SOCKET_OPEN = 1;
 
-type Duplex = ReturnType<inference.DuplexModel["session"]>;
+type Duplex = ReturnType<GPTLiveModel["session"]>;
 
 export interface Line { sessionStarted: boolean; connectionDraining: boolean; closing: boolean; ws?: { readyState: number; terminate(): void } }
 export const lineOpen = (line: Line) => line.sessionStarted && !line.connectionDraining && !line.closing && line.ws?.readyState === SOCKET_OPEN;
@@ -39,15 +38,15 @@ export interface LiveEars {
   closing(): Promise<void>;
 }
 
-export interface LiveVoiceParts { model: inference.DuplexModel; session: voice.AgentSession; agent: voice.Agent; mouth: LiveMouth; listen(ears: LiveEars): void }
+export interface LiveVoiceParts { model: GPTLiveModel; session: voice.AgentSession; agent: voice.Agent; mouth: LiveMouth; listen(ears: LiveEars): void }
 
-export function liveVoice(options: { keys: LiveKeys; voice: string; instructions: string; tts: tts.TTS }): LiveVoiceParts {
+export function liveVoice(options: { model: GPTLiveModel; instructions: string; tts: tts.TTS }): LiveVoiceParts {
   let ears: LiveEars | null = null;
   let current: Duplex | null = null;
   let hushed = true;
   let behind = () => false;
   const times = new SpokenTimes();
-  const model = new inference.DuplexModel({ ...options.keys, model: LIVE_MODEL, voice: options.voice, modelOptions: { delegation: "client" } });
+  const { model } = options;
   const openSession = model.session.bind(model);
   model.session = () => {
     const duplex = openSession();

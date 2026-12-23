@@ -34,16 +34,18 @@ export function typedSchema(schema: unknown): unknown {
   return out;
 }
 
-export function liveClient(keys: LiveKeys, model: string = LIVE_CHECK_MODEL, send: typeof fetch = fetch, effort: "low" | "medium" = "low"): AiClient {
+export interface ChatService { url: string; token(): string; modelName(model: string): string }
+
+export function chatClient(service: ChatService, model: string, send: typeof fetch = fetch, effort: "low" | "medium" = "low"): AiClient {
   return {
     model,
     async json(request, signal) {
       const content = request.content.map((x) => { if (x.type !== "text") throw new Error("the live check reads text only"); return x.text; }).join("");
-      const response = await send(`${GATEWAY}/chat/completions`, {
+      const response = await send(service.url, {
         method: "POST", redirect: "error", signal,
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${inferenceToken(keys)}` },
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${service.token()}` },
         body: JSON.stringify({
-          model, messages: [{ role: "system", content: request.system }, { role: "user", content }],
+          model: service.modelName(model), messages: [{ role: "system", content: request.system }, { role: "user", content }],
           reasoning_effort: effort, max_completion_tokens: request.maxTokens ?? 1500,
           response_format: { type: "json_schema", json_schema: { name: request.name, strict: true, schema: typedSchema(request.schema) } },
         }),
@@ -55,6 +57,10 @@ export function liveClient(keys: LiveKeys, model: string = LIVE_CHECK_MODEL, sen
       try { return JSON.parse(text); } catch { throw new Error("The live check's answer was not valid JSON."); }
     },
   };
+}
+
+export function liveClient(keys: LiveKeys, model: string = LIVE_CHECK_MODEL, send: typeof fetch = fetch, effort: "low" | "medium" = "low"): AiClient {
+  return chatClient({ url: `${GATEWAY}/chat/completions`, token: () => inferenceToken(keys), modelName: (name) => name }, model, send, effort);
 }
 
 export const liveMathClient = (keys: LiveKeys): AiClient => liveClient(keys, LIVE_CHECK_MODEL, fetch, "medium");

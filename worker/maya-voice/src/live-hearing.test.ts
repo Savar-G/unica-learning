@@ -6,6 +6,7 @@ import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { WebSocketServer, type WebSocket } from "ws";
 import { ChildTranscript, LineWatch, Microphone, SpokenTimes, WATCH_MS } from "./live-hearing";
 import { liveVoice, type LiveEars } from "./live-mouth";
+import { livekitService } from "./live-service";
 
 const RATE = 24_000;
 const LOUD = 4000;
@@ -340,7 +341,7 @@ describe("the voice kit with a pretend voice service", () => {
       partial: (text) => void words.push(text), heard: () => {}, closing: options.closing ?? (async () => {}),
     };
     const keys = { apiKey: "key", apiSecret: "secret", baseURL: `http://127.0.0.1:${(server.address() as AddressInfo).port}/v1` };
-    const parts = liveVoice({ keys, voice: "marin", instructions: "Listen.", tts: {} as tts.TTS });
+    const parts = liveVoice({ model: livekitService(keys).voice("marin"), instructions: "Listen.", tts: {} as tts.TTS });
     parts.listen(ears);
     const duplex = (parts.model as unknown as { session(): { pushAudio(f: AudioFrame): void; close(): Promise<void>; _configured: { set(): void } } }).session();
     duplex._configured.set();
