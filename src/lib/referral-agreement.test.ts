@@ -1,7 +1,7 @@
 import Stripe from "stripe";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
-import { reconcileReferralInvoice, recoverReferrals, referralStarts, type ReferralReservation } from "@/lib/referrals";
+import { reconcileReferralInvoice, recordFamilyPayments, recoverReferrals, referralStarts, refreshReferralHistory, type ReferralReservation } from "@/lib/referrals";
 import { memoryReferrals } from "@/lib/referrals-memory";
 import { REFERRAL_COUPON_ID, stripeReferrals } from "@/lib/referral-stripe";
 
@@ -18,13 +18,14 @@ async function world(...papers: Paper[]) {
   const page = (data: unknown[]) => ({ object: "list", data, has_more: false });
   const raw = (p: Paper) => ({ id: p.id, object: "invoice", customer: `cus-${p.child}`, livemode: false, status: p.status, subtotal: 7999, amount_paid: p.paid, amount_paid_off_stripe: p.outside ?? 0, status_transitions: { paid_at: p.at && START + p.at },
     billing_reason: p.start ? "subscription_create" : "subscription_cycle", discounts: p.half ? [{ id: `di_${p.id}`, source: { type: "coupon", coupon: REFERRAL_COUPON_ID } }] : [], parent: { subscription_details: { subscription: `sub_${p.child}`, metadata: { start_key: `start-${p.child}` } } } });
-  const answer = (method: string, url: URL): Answer => {
+  const answer = (method: string, url: URL, body: URLSearchParams): Answer => {
     const query = url.searchParams, [, , what, id, part] = url.pathname.split("/"), of = (prefix: string) => invoices.get(id.slice(prefix.length))!;
     const lied = lie.answer?.(url.pathname, query);
     if (lied !== undefined) return lied;
     if (part === "lines") return page([{ id: "il", pricing: { price_details: { price: "price" } }, parent: { subscription_item_details: { proration: false } }, discounts: [] }]);
     if (part === "void") { invoices.get(id)!.status = "void"; return raw(invoices.get(id)!); }
     if (what === "invoices" && id && method === "DELETE") { invoices.delete(id); return { id, object: "invoice", deleted: true }; }
+    if (what === "invoices" && id && method === "POST") invoices.get(id)!.half = body.has("discounts[0][coupon]");
     if (what === "invoices" && id) { const p = invoices.get(id), found = p ? raw(p) : null; return lie.direct ? lie.direct(found) : found; }
     if (what === "invoices") {
       const mine = [...invoices.values()].filter((p) => `cus-${p.child}` === query.get("customer")).map(raw), after = query.get("starting_after"), told = lie.list ? lie.list(mine, after) : mine;
@@ -43,7 +44,7 @@ async function world(...papers: Paper[]) {
     throw new Error(`Unexpected Stripe request ${url.pathname}`);
   };
   const client = new Stripe("sk_test_agreement", { maxNetworkRetries: 0, httpClient: Stripe.createFetchHttpClient(async (input, init) => {
-    const url = new URL(String(input)), told = answer(init?.method ?? "GET", url);
+    const url = new URL(String(input)), told = answer(init?.method ?? "GET", url, new URLSearchParams(String(init?.body ?? "")));
     return told ? Response.json(told) : Response.json({ error: { type: "invalid_request_error", code: "resource_missing", param: lie.param ?? (url.pathname === "/v1/invoices" ? "customer" : "id"), message: "No such object" } }, { status: 404 });
   }) });
   const provider = stripeReferrals(client, false), services = { store: memory.store, provider: { ...provider, coupon: async () => ({ id: REFERRAL_COUPON_ID, product: "unica_math" }) } }, starts = referralStarts(services);
@@ -256,6 +257,56 @@ describe("a revocation that came from a wrong answer", () => {
     await w.reconcile("late");
     expect(w.state()).toEqual({ rewards: good, operations: ["used"] });
     expect(await w.reserve("one", "again")).toBeNull();
+  });
+  it.each([["refund", { refunded: true }], ["lost dispute", { dispute: "lost" }]].flatMap(([name, over]) => [[name, "revocation", over], [name, "good answer", over]] as const))("stays after a %s when two passes overlap and the %s is saved first", async (_name, first, over) => {
+    const w = await world(early()), { store } = w.services, gate = () => { let open = () => {}; const opened = new Promise<void>((resolve) => { open = resolve; }); return { open, opened }; };
+    await w.reconcile("early");
+    const order = await store.readOrder(), read = gate(), save = gate();
+    const answered = recordFamilyPayments("family", { ...w.services, store: { ...store, command: async (c) => { if (c.action === "paid") { read.open(); await save.opened; } return store.command(c); } } });
+    await read.opened;
+    Object.assign(w.invoices.get("early")!, over);
+    const refund = () => recordFamilyPayments("family", w.services, "early", order);
+    if (first === "revocation") await refund();
+    save.open();
+    await answered;
+    if (first !== "revocation") await refund();
+    expect(w.state().rewards).toEqual(taken);
+    expect(vi.mocked(console.info).mock.calls.some(([what]) => what === "[referrals] Older answer ignored")).toBe(first === "revocation");
+    expect(await w.reserve("two")).toBeNull();
+    Object.assign(w.invoices.get("early")!, { refunded: false, dispute: undefined });
+    await w.reconcile("early");
+    expect(w.state().rewards).toEqual(good);
+  });
+  it("takes the read number before the first question to Stripe", async () => {
+    const w = await world(early()), seen: string[] = [], { store, provider } = w.services;
+    const traced = { store: { ...store, readOrder: () => { seen.push("number"); return store.readOrder(); } },
+      provider: Object.fromEntries(Object.entries(provider).map(([name, ask]) => [name, (...args: never[]) => { seen.push("Stripe"); return (ask as (...a: never[]) => unknown)(...args); }])) as unknown as typeof provider };
+    await reconcileReferralInvoice("early", traced);
+    const passes: (() => Promise<unknown>)[] = [() => reconcileReferralInvoice("early", traced), () => recoverReferrals(traced, () => true), () => refreshReferralHistory("family", traced), () => recordFamilyPayments("family", traced, "early")];
+    for (const pass of passes) { seen.length = 0; await pass(); expect(seen[0]).toBe("number"); }
+  });
+  it.each([["a draft", {}, true], ["open", { status: "open" }, true], ["void", { status: "void" }, false], ["paid", { status: "paid", paid: 7999, at: 200 }, false], ["unreadable", null, true]] as const)("reports an unpaid invoice that lost its discount to the wrong answer: %s", async (_name, over, told) => {
+    const w = await world(early(), late({ refunded: true }), { id: "month", child: "three", status: "draft", paid: 0, at: null });
+    await w.reconcile("early");
+    await w.reconcile("month");
+    expect(w.invoices.get("month")!.half).toBe(true);
+    w.invoices.get("late")!.at = 30;
+    await w.reconcile("late");
+    await w.reconcile("month");
+    expect(w.invoices.get("month")!.half).toBe(false);
+    expect(w.state().operations).toEqual(["absent"]);
+    right(w);
+    if (over) Object.assign(w.invoices.get("month")!, over);
+    const { store, provider } = w.services, command = store.command.bind(store), look = provider.look, down = vi.fn(async () => { throw new Error("down"); });
+    store.command = async (c) => { const reply = await command(c); provider.look = !over && reply.change === "restored" ? down : look; return reply; };
+    log.mockClear();
+    await w.reconcile("early");
+    expect(w.state().rewards).toEqual(good);
+    expect(down).toHaveBeenCalledTimes(over ? 0 : 1);
+    const lines = () => log.mock.calls.filter(([what]: unknown[]) => what === "[referrals] Unpaid invoice lost its discount");
+    expect(lines()).toEqual(told ? [["[referrals] Unpaid invoice lost its discount", expect.stringMatching(/family family, invoice month, reward reward-\d+/)]] : []);
+    await w.reconcile("early");
+    expect(lines()).toHaveLength(told ? 1 : 0);
   });
   it("is not undone by a wrong time in the list alone", async () => {
     const w = await world(early({ refunded: true }), late());

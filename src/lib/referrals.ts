@@ -35,7 +35,8 @@ export interface ReferralReply {
   preview?: { token: string; before: string | null; after: string; used: number; unused: number; paid: boolean };
   financial?: { needed: boolean; customers: string[] };
   token?: string | null; admitted?: boolean;
-  change?: "revoked" | "restored";
+  change?: "revoked" | "restored" | "late";
+  withdrawn?: { family: string; invoice: string; reward: string }[];
 }
 export interface ReferralKnown {
   first: string | null; firstPaidAt: number | null; firstPaymentAt: number | null; receipts: string[];
@@ -101,7 +102,15 @@ function confirmed(invoice: ReferralInvoice, known: ReferralKnown): ReferralInvo
   return invoice;
 }
 function noted({ change }: ReferralReply, invoice: ReferralListed, risk: ReferralInvoice["risk"]): void {
-  if (change) console.info(`[referrals] Rewards ${change}`, `${invoice.id} ${change === "restored" ? "is the family's first payment and is good" : risk === "revoke" ? "was refunded or its dispute was lost" : "shows a payment before the code was used"}`);
+  if (change === "late") console.info("[referrals] Older answer ignored", `${invoice.id} was read before a newer answer or a revocation was saved`);
+  else if (change) console.info(`[referrals] Rewards ${change}`, `${invoice.id} ${change === "restored" ? "is the family's first payment and is good" : risk === "revoke" ? "was refunded or its dispute was lost" : "shows a payment before the code was used"}`);
+}
+async function reportWithdrawn({ withdrawn = [] }: ReferralReply, provider: ReferralProvider): Promise<void> {
+  for (const { family, invoice, reward } of withdrawn) {
+    const now = await provider.look(invoice).catch(() => undefined);
+    if (now === null || (now && (final(now) || now.couponIds.length))) continue;
+    console.error("[referrals] Unpaid invoice lost its discount", `family ${family}, invoice ${invoice}, reward ${reward}: a wrong answer took the discount off, and the reward is back. Put the discount back while the invoice is a draft, or refund the difference`);
+  }
 }
 
 export const READS_AT_ONCE = 5;
@@ -170,8 +179,12 @@ export async function recordFamilyPayments(parent: string, { store, provider }: 
   };
   const detail = (invoice: ReferralListed) => details.get(invoice.id) ?? details.set(invoice.id, look(invoice)).get(invoice.id)!;
   const first = await decidingPayment(paid, detail, (ids) => store.earliest(parent, ids));
-  const record = async (invoice: ReferralListed, decides: boolean, risk: ReferralInvoice["risk"], settled = false) => noted(accepted(await store.command({ action: "paid", parent, customer: invoice.customer, invoice: invoice.id,
-    subscription: invoice.subscription ?? "", cents: invoice.paidCents, risk, paidAt: invoice.paidAt ?? 0, paid: decides, readOrder, ...(settled && { settled, firstPaymentAt: paid[0].paidAt ?? 0 }) })), invoice, risk);
+  const record = async (invoice: ReferralListed, decides: boolean, risk: ReferralInvoice["risk"], settled = false) => {
+    const reply = accepted(await store.command({ action: "paid", parent, customer: invoice.customer, invoice: invoice.id,
+      subscription: invoice.subscription ?? "", cents: invoice.paidCents, risk, paidAt: invoice.paidAt ?? 0, paid: decides, readOrder, ...(settled && { settled, firstPaymentAt: paid[0].paidAt ?? 0 }) }));
+    noted(reply, invoice, risk);
+    await reportWithdrawn(reply, provider);
+  };
   const unbound = known.operations.some((o) => o.state === "absent" && !o.invoice) ? released : [];
   const touched = [...new Set([...settling, ...unbound])].flatMap((id) => listed.get(id) ?? []);
   await readInTurns(touched.filter(positive), detail);

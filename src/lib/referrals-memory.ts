@@ -50,9 +50,9 @@ export function memoryReferrals(now: () => number = () => 1_800_000_000_000) {
         f!.from = source.id; f!.appliedAt = now(); reward(f!.id, f!.id, "incoming"); return { ok: true };
       }
       case "paid": {
-        const settled = !!c.settled && !!c.paid, late = [c.invoice!, f!.first?.id ?? c.invoice!].some(id => (riskOrders.get(id) ?? -1) > (c.readOrder ?? 0));
+        const settled = !!c.settled && !!c.paid, late = [c.invoice, f!.first?.id, ...rewards.filter(r => r.source === f!.id).map(r => r.revokedBy)].some(id => !!id && (riskOrders.get(id) ?? -1) > (c.readOrder ?? 0));
         if (settled && (payers.get(c.invoice!) ?? f!.id) !== f!.id) throw new Error("referral_invoice_scope");
-        if (settled && late) return { ok: true };
+        if (settled && late) return c.risk === "revoke" ? command({ ...c, action: "risk" }) : { ok: true, change: "late" };
         if (settled) { f!.first = null; f!.paidAt = c.firstPaymentAt!; }
         f!.hadPaid = true;
         f!.paidAt = Math.min(f!.paidAt ?? Infinity, c.paidAt!);
@@ -65,12 +65,14 @@ export function memoryReferrals(now: () => number = () => 1_800_000_000_000) {
         if (before) for (const r of mine.filter(r => r.risk !== "revoke")) { r.risk = "revoke"; r.revokedBy = c.invoice!; change = "revoked"; }
         if (settled && risks.get(c.invoice!) === "revoke") risks.set(c.invoice!, c.risk!);
         if (settled && !before && c.risk !== "revoke") for (const r of mine.filter(r => r.revokedBy)) { r.risk = c.risk!; r.revokedBy = null; change = "restored"; }
-        return { change, ...(c.risk ? command({ ...c, action: "risk" }) : { ok: true }) };
+        const withdrawn = change === "restored" ? operations.filter(o => o.state === "absent" && o.invoice && mine.some(r => r.id === o.reward)).map(o => ({ family: o.parent, invoice: o.invoice!, reward: o.reward })) : undefined;
+        return { change, withdrawn, ...(c.risk ? command({ ...c, action: "risk", ...(change === "revoked" && { readOrder: ++serial }) }) : { ok: true }) };
       }
       case "risk": {
         if (!f) return { ok: true };
-        if ((riskOrders.get(c.invoice!) ?? -1) > (c.readOrder ?? 0)) return { ok: true };
-        riskOrders.set(c.invoice!, c.readOrder ?? 0);
+        const order = c.risk === "revoke" ? ++serial : c.readOrder ?? 0;
+        if ((riskOrders.get(c.invoice!) ?? -1) > order) return { ok: true };
+        riskOrders.set(c.invoice!, order);
         payers.set(c.invoice!, f!.id);
         const risk = risks.get(c.invoice!) === "revoke" ? "revoke" : c.risk!;
         risks.set(c.invoice!, risk);

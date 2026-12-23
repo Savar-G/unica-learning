@@ -35,6 +35,7 @@ export default async function checkPlanStartRecovery({ db: host, migration }) {
     const app = await application();
     await check(db, app, stranded, lost);
     await corrected(db, peer);
+    await overlappingReads(db, peer, app);
     await everyInvoiceTable(db, app, migration);
     await closeTogether(db, peer);
   } finally {
@@ -72,7 +73,9 @@ async function newFamily(db, count = 1) {
   return { parent, children, cards };
 }
 
+const readOrder = async (db) => Number((await db.query("select public.referral_next_read() number")).rows[0].number);
 const command = async (db, value) => {
+  if (value.action === "paid") value = { readOrder: await readOrder(db), ...value };
   const { rows: [{ reply }] } = await db.query("select public.referral_command($1) reply", [JSON.stringify(value)]);
   assert.equal(reply.ok, true, JSON.stringify(reply));
   return reply;
@@ -119,9 +122,8 @@ async function loseBefore(db) {
   return lost;
 }
 
-let reads = 1_000_000;
 const HOUR_MS = 3_600_000, paidAt = (hours) => Math.floor(Date.now() / 1000) * 1000 + hours * HOUR_MS;
-const paid = (f, invoice, over = {}) => ({ action: "paid", parent: f.parent, customer: "cus_" + f.cards[0], invoice: invoice + f.parent, subscription: "sub", cents: 7999, paid: true, risk: "clear", paidAt: paidAt(1), readOrder: ++reads, ...over });
+const paid = (f, invoice, over = {}) => ({ action: "paid", parent: f.parent, customer: "cus_" + f.cards[0], invoice: invoice + f.parent, subscription: "sub", cents: 7999, paid: true, risk: "clear", paidAt: paidAt(1), ...over });
 const settled = (f, invoice, over = {}) => { const c = paid(f, invoice, over); return { settled: true, firstPaymentAt: c.paidAt, ...c }; };
 const rewards = async (db, f) => (await db.query("select r.kind || ' ' || r.risk risk from referral_rewards r join referral_accounts a on a.id = r.source_id where a.parent_id = $1 order by 1", [f.parent])).rows.map((r) => r.risk).join(", ");
 const GOOD = "earned clear, incoming clear", TAKEN = "earned revoke, incoming revoke";
@@ -147,7 +149,7 @@ async function staysTaken(db, f) {
 async function refusesChangedText(db, migration) {
   const texts = migration(FREE_MONTHS).split("pg_get_functiondef('public.referral_command(jsonb)'")[1].split("] loop")[0].split(/\n {4}\[/).slice(1).map((entry) => entry.match(/^\$sql\$([\s\S]*?)\$sql\$/)[1]);
   const { rows: [{ whole }] } = await db.query("select pg_get_functiondef('public.referral_command(jsonb)'::regprocedure) whole");
-  assert.equal(texts.length, 12);
+  assert.equal(texts.length, 13);
   await db.query("set check_function_bodies = off");
   for (const text of texts) for (const changed of ["", text + text]) {
     assert.equal(whole.split(text).length, 2, text);
@@ -222,9 +224,9 @@ async function corrected(db, peer) {
       await assert.rejects(command(db, right(f, theirs)), /referral_(invoice|customer)_scope/);
     }
     assert.equal(await rewards(db, f), "incoming clear");
-    const old = right(f);
+    const old = right(f, { readOrder: await readOrder(db) });
     await wrong(f);
-    await command(db, old);
+    assert.equal((await command(db, old)).change, "late");
     assert.equal(await rewards(db, f), TAKEN, "an older reading gives nothing back");
   }
   {
@@ -239,13 +241,22 @@ async function corrected(db, peer) {
     await command(db, right(f));
     assert.equal(await rewards(db, f), "earned clear", "a referral that the team added after a wrong reading is correctable, too");
   }
-  for (const first of ["the refund", "the right answer"]) for (const newer of ["the refund", "the right answer"]) {
+  for (const first of ["the refund", "the right answer"]) for (const newer of ["the refund", "the right answer"]) for (const before of ["taken", "good"]) {
     const { f } = await fresh();
-    await wrong(f);
-    const early = ++reads, late = ++reads, order = (what) => (what === newer ? late : early);
+    await (before === "taken" ? wrong(f) : command(db, right(f)));
+    const early = await readOrder(db), late = await readOrder(db), order = (what) => (what === newer ? late : early);
     const both = { "the refund": right(f, { risk: "revoke", readOrder: order("the refund") }), "the right answer": right(f, { readOrder: order("the right answer") }) };
     await together(db, peer, both[first], both[first === "the refund" ? "the right answer" : "the refund"]);
-    assert.equal(await rewards(db, f), newer === "the refund" ? TAKEN : GOOD, `${first} is saved first, ${newer} was read last`);
+    assert.equal(await rewards(db, f), TAKEN, `before: ${before}, ${first} is saved first, ${newer} has the higher number`);
+    assert.equal((await command(db, right(f))).change, "restored", "a read that begins after the refund was saved can correct it");
+    assert.equal(await rewards(db, f), GOOD);
+  }
+  {
+    const { f } = await fresh(), number = await readOrder(db), before = right(f, { readOrder: await readOrder(db) });
+    await command(db, paid(f, "in_other_product_", { paidAt: paidAt(-1), paid: false, readOrder: number }));
+    assert.equal(await rewards(db, f), "incoming revoke");
+    assert.equal((await command(db, before)).change, "late");
+    assert.equal(await rewards(db, f), "incoming revoke", "a payment before the code is a revocation, too");
   }
   const start = async (f, n) => {
     const key = randomUUID();
@@ -282,6 +293,76 @@ async function corrected(db, peer) {
       assert.equal(await holds(who), 1);
     }
   }
+  await db.query("delete from parents");
+}
+
+async function overlappingReads(db, peer, app) {
+  const paper = (f, over = {}) => ({ id: "in_first_" + f.parent, customer: "cus_" + f.cards[0], subscription: "sub", status: "paid", cents: 7999, paidCents: 7999, paidAt: paidAt(1), actualPayment: true, modeMatches: true, program: true, monthly: true, renewal: true, risk: "clear", couponIds: [], otherDiscount: false, ...over });
+  const gate = () => { let open; const opened = new Promise((resolve) => { open = resolve; }); return { open, opened }; };
+  const errors = [], quiet = console.error;
+  console.error = (...line) => errors.push(line.join(" "));
+  try {
+    for (const [what, over] of [["a refund", { risk: "revoke" }], ["a lost dispute", { risk: "revoke", disputeClosed: true }]]) for (const saved of ["the revocation", "the good answer"]) for (const before of ["good", "taken by a wrong answer"]) {
+      const f = await newFamily(db, 2), friend = await newFamily(db, 2), name = `${what}, ${saved} is saved first, before: ${before}`;
+      await refer(db, f, friend);
+      let stripe = paper(f);
+      const session = (client, { reads, saves } = {}) => {
+        const store = app.referralStore(supabase(client));
+        return { store: { ...store, command: async (c) => { if (c.action === "paid") await saves?.(); return store.command(c); } },
+          provider: { invoices: async (customer) => (customer === stripe.customer ? [stripe] : []), invoice: async () => { await reads?.(); return stripe; }, look: async () => stripe } };
+      };
+      const pass = (services) => app.reconcileReferralInvoice(stripe.id, services);
+      await pass(session(db));
+      if (before !== "good") { stripe = paper(f, { risk: "revoke" }); await pass(session(db)); stripe = paper(f); }
+      assert.equal(await rewards(db, f), before === "good" ? GOOD : TAKEN, name);
+
+      const numbered = gate(), refunded = gate(), read = gate(), refundRead = gate(), goodMaySave = gate(), refundMaySave = gate();
+      const refund = pass(session(db, { reads: () => { numbered.open(); return refunded.opened; }, saves: () => { refundRead.open(); return refundMaySave.opened; } }));
+      await numbered.opened;
+      const good = pass(session(peer, { saves: () => { read.open(); return goodMaySave.opened; } }));
+      await read.opened;
+      stripe = paper(f, over);
+      refunded.open();
+      await refundRead.opened;
+      for (const [open, done] of saved === "the revocation" ? [[refundMaySave, refund], [goodMaySave, good]] : [[goodMaySave, good], [refundMaySave, refund]]) { open.open(); await done; }
+      assert.equal(await rewards(db, f), TAKEN, name);
+      for (const who of [f, friend]) {
+        const { reservation } = await command(db, { action: "start", parent: who.parent, child: who.children[1], children: who.children, customer: "cus_" + who.cards[1], key: randomUUID(), paid: true, cents: 5999, coupon: "half", product: "unica_math" });
+        assert.equal(reservation ?? null, null, `${name}: a sibling pays CAD 59.99, not CAD 30.00`);
+      }
+      await pass(session(peer));
+      assert.equal(await rewards(db, f), TAKEN, `${name}: the next answer agrees`);
+      stripe = paper(f);
+      await pass(session(peer));
+      assert.equal(await rewards(db, f), GOOD, `${name}: a pass that starts later gives the rewards back`);
+    }
+    assert.deepEqual(errors, []);
+
+    const f = await newFamily(db, 2), friend = await newFamily(db, 2), draft = { id: "in_draft_" + friend.parent, status: "draft", couponIds: [] };
+    await refer(db, f, friend);
+    await command(db, settled(f, "in_early_"));
+    const month = { action: "reserve", parent: friend.parent, child: friend.children[0], children: friend.children, customer: "cus_" + friend.cards[0], invoice: draft.id, subscription: "sub", paid: true, cents: 5999, coupon: "half", product: "unica_math" };
+    const { reservation } = await command(db, month);
+    await command(db, { action: "finish", operation: reservation.id, result: "applied" });
+    await command(db, settled(f, "in_early_", { risk: "revoke" }));
+    await command(db, { action: "finish", operation: reservation.id, result: "detached" });
+    const { rows: [{ reward }] } = await db.query("select r.id reward from referral_rewards r join referral_accounts a on a.id = r.source_id where a.parent_id = $1 and r.kind = 'earned'", [f.parent]);
+    const back = await command(db, settled(f, "in_early_"));
+    assert.deepEqual(back, { ok: true, change: "restored", withdrawn: [{ family: friend.parent, invoice: draft.id, reward }] });
+    assert.equal((await command(db, settled(f, "in_early_"))).withdrawn, undefined, "it is told once");
+    await command(db, { action: "finish", parent: friend.parent, customer: month.customer, invoice: draft.id, coupon: "half", result: "used" });
+    assert.equal((await command(db, { ...month, invoice: "in_next_" + friend.parent })).reservation ?? null, null, "a discount that a person put back uses the reward");
+
+    const attempt = randomUUID(), theirs = "in_theirs_" + f.parent, [mine, other] = [await newFamily(db), await newFamily(db)];
+    await refer(db, mine);
+    await db.query("insert into assessment_v2_attempts(id, access_token_hash, grade, seed, rules_version, rules, ladder_versions, resume_until, parent_id, child_id) values ($1, repeat('b', 64), 4, 1, 'x', '{}', '[]', now(), $2, $3)", [attempt, other.parent, other.children[0]]);
+    await db.query("insert into assessment_metrics.sources(attempt_id, channel, evidence, landing) values ($1, 'google', 'tag', 'home')", [attempt]);
+    await db.query("insert into assessment_metrics.receipts(invoice, attempt_id, paid_at, net_cents) values ($2, $1, now(), 0)", [attempt, theirs]);
+    await command(db, settled(mine, "in_late_", { risk: "revoke" }));
+    await assert.rejects(command(db, { ...settled(mine, "x"), invoice: theirs }), /referral_invoice_scope/, "another family's assessment receipt");
+    assert.equal(await rewards(db, mine), TAKEN);
+    assert.equal((await command(db, { ...settled(other, "x"), invoice: theirs })).ok, true, "a family's own receipt is accepted");
+  } finally { console.error = quiet; }
   await db.query("delete from parents");
 }
 
