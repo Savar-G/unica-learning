@@ -5,7 +5,7 @@ import { asksSum, neutralTalk } from "@/lib/maya/neutral-talk";
 import { childTurnFacts, childAnswerOf, liveHelp, withHelp } from "@/lib/maya/session";
 import { doneReply } from "@/lib/maya/teaching-reads";
 import { isTutorQuestion, stepFacts } from "@/lib/maya/tutor";
-import { againstReason, bareAnswer, cleanAnswer, falseClaim, inQuestion, onlyExplains, onTheWay, outsideHelp, toldHelp, ownTry, plainAnswer, sumText, trueStep, turnsBack } from "@/lib/maya-live-answer";
+import { bareAnswer, changesAnswer, cleanAnswer, inQuestion, onTheWay, outsideHelp, toldHelp, ownTry, plainAnswer, sumText, trueStep, turnsBack } from "@/lib/maya-live-answer";
 import { childLines, givesHelp, heardTalk, helpedLate, lastAsked, knownValues, onlyWaits, statesWhole } from "@/lib/maya-live-asked";
 import { numbersIn, spokenDrawing } from "@/lib/maya-live-board";
 import { asSaid, isUnsure, joinedLine, joinedTens, spelled, unsureNumbers } from "@/lib/maya-live-line";
@@ -70,6 +70,7 @@ const SPLIT_MS = 6_000;
 const SAID_IN_TWO = /\b(it's|it is|that's|i got|answer is) ((?:twen|thir|for|fif|six|seven|eigh|nine)ty) [-\u2011] ((?:one|two|three|four|five|six|seven|eight|nine)[.!]*)$/i;
 const bothWays = (either: readonly number[]) => (either.length ? [`Speech-to-text writes a minus as a dash, so ${either.map((n) => `${n} in their words can also mean ${n - (n % 10)} minus ${n % 10}`).join(", and ")}. Work out which one fits before you judge what they said.`] : []);
 const RECAP_TURNS = 6;
+const PART_MORE = /\b(?:hal(?:f|ves)|quarters?|thirds?|point)\b/i;
 const TALK_LINES = 8;
 
 export function liveSession(options: TextSessionOptions & { resume: SavedTextSession; checker?: string | null; voice?: string }): LiveSession {
@@ -143,7 +144,6 @@ export function liveSession(options: TextSessionOptions & { resume: SavedTextSes
     const end = effects.find((e) => e.kind === "end");
     return { say: effects.flatMap((e) => (e.kind === "say" ? [e.text] : [])), board: draw(effects), ended: end?.kind === "end" ? end.outcome : null, safetyMessage: end?.kind === "end" ? end.safetyMessage : null };
   };
-  const badReason = (text: string, sum: string, answer: unknown, solved: boolean) => { const { value } = answer as { value?: unknown }; return falseClaim(text, sum, value) || (solved && againstReason(text, sum, value)); };
   const oneNumber = (text: string) => text.replace(SAID_IN_TWO, "$1 $2\u2011$3");
   let lastLine: { text: string; at: number } | null = null;
   let answered = false;
@@ -316,17 +316,18 @@ export function liveSession(options: TextSessionOptions & { resume: SavedTextSes
     turns.push({ kind: "child", at, text: line });
     const leaving = (clearStop(heard) && words(heard) !== "stop") || (session.solved === "child" && doneReply(heard));
     const [talk, started] = [false, true].map((partly) => heardTalk(turns.slice(0, -1), marks(), said, partly));
+    const allHeard = !said || marks().maya.every((x) => hearing(x, said.from) === "all");
     const asks = (question: string, first = false) => [talk, started].every((x) => asking(question, x, first));
-    const askedFor = (question: string, since = 0) => { const asked = lastAsked(question, talk, since); return asked === lastAsked(question, started, since) ? asked : null; };
+    const askedFor = (question: string, since = 0) => (allHeard ? lastAsked(question, talk, since) : null);
     const fresh = report.fresh && heardFresh(talk) ? report.fresh : undefined;
     const halfFresh = !fresh && !!report.fresh && typeof target === "number" && childSaid.length > 0 && !turnsBack(line) && heardFresh(started);
     if (report.fresh && !fresh && saysFresh(heard)) report.fresh.helped = true;
-    if ((session.solved === null || goesOn ? outsideHelp(heard) : toldHelp(heard)) || ((session.solved === null || (session.solved === "child" && !fresh && !(halfFresh && saysFresh(heard)))) && badReason(heard, pkgSum, pkg.answer.value, session.solved === "child"))) session = withHelp(session, "hint");
+    if (session.solved === null || goesOn ? outsideHelp(heard) : toldHelp(heard)) session = withHelp(session, "hint");
     if (fresh) {
       const none = { notes: [], board: [], leaving };
-      const again = fresh.right && goesOn && turnsBack(line) || fresh.right && goesOn && !(ownTry(line) && (!numbersIn(line).length || trueStep(line, Number(target)))) || fresh.right && (toldHelp(line) || badReason(heard, easySum, easy.answer, true));
+      const again = fresh.right && (toldHelp(line) || (goesOn && (turnsBack(line) || outsideHelp(line) || PART_MORE.test(line) || (numbersIn(line).length > 0 && changesAnswer(heard, easySum, target, { known: new Set(), step: false })))));
       if (again) takeBack(fresh);
-      fresh.tried ||= again || !ownTry(heard) || badReason(heard, easySum, easy.answer, false);
+      fresh.tried ||= again || !ownTry(heard);
       if (typeof target !== "number" || fresh.right || (!childSaid.length && !again)) return none;
       const asked = askedFor(easy.text, Math.max(0, offeredAt()));
       const value = asks(easy.text) ? cleanAnswer(heard, easySum) : null;
@@ -347,20 +348,23 @@ export function liveSession(options: TextSessionOptions & { resume: SavedTextSes
     const before = { solved: session.solved, done: [...session.done] };
     session.turn = null;
     const { solved, lastResult, wrote, writeAsked, paper, state, resume } = session;
-    const explains = solved === "child" && onlyExplains(heard, pkgSum, (pkg.answer.value as { value?: unknown }).value, known);
-    const stillSolved = () => { if (explains && session.solved === null) session = { ...session, solved, lastResult, wrote, writeAsked, paper, state, resume }; };
+    const right = (pkg.answer.value as { value?: unknown }).value;
+    const keeps = solved === "child" && !changesAnswer(heard, pkgSum, right, { known, step: !aboutWhole });
+    const stillSolved = () => { if (keeps && session.solved === null) session = { ...session, solved, lastResult, wrote, writeAsked, paper, state, resume }; };
     apply({ type: "child_turn", at, text: plainAnswer(heard) });
     stillSolved();
     session.turns = session.turns.filter((t) => t.speaker !== "maya" || t.act !== "wait");
-    const read = childAnswerOf(session, hide);
+    const judged = childAnswerOf(session, hide);
+    const read = judged?.verdict === "wrong" && judged.value === right ? null : judged;
     const plain = childTurnFacts(session, null).filter((f) => !f.endsWith("not a value of this question."));
     const miss = read?.verdict === "wrong" && typeof read.value === "number" ? read.value : null;
     const way = miss === null ? null : inQuestion(pkgSum, miss) ?? plain.find((f) => f.includes(": right for")) ?? onTheWay(pkgSum, miss) ?? (known.has(miss) ? `${miss} is in the question or its steps` : null);
     const asked = askedFor(pkg.text);
     const held = miss !== null && (either.length > 0 || (!stated && !(aboutWhole && asked && (asked === "whole" && claims || (sureMiss(miss) && way === null)))));
-    const answer = aboutWhole && !held && !(either.length && read?.verdict !== "right") ? read : null;
+    const sure = aboutWhole && !held && (allHeard || stated);
+    const answer = sure && !(either.length && read?.verdict !== "right") ? read : null;
     const unsure = either.length > 0 && read?.verdict !== "right";
-    const facts = unsure ? [] : [...new Set([...(aboutWhole && !held ? childTurnFacts(session, answer) : plain), ...turnFacts(session).filter((f) => !held || !f.wrong).filter((f) => aboutWhole || !f.wrong || before.solved !== "child").map((f) => (aboutWhole || !f.wrong ? f.text : `If you had asked for this question's own numbers and not another sum: ${f.text}`))])]
+    const facts = unsure ? [] : [...new Set([...(sure ? childTurnFacts(session, answer) : plain), ...turnFacts(session).filter((f) => (!held && (allHeard || stated)) || !f.wrong).filter((f) => aboutWhole || !f.wrong || before.solved !== "child").map((f) => (aboutWhole || !f.wrong ? f.text : `If you had asked for this question's own numbers and not another sum: ${f.text}`))])]
       .map((fact) => fact.replace(CODE_LABEL, "")).filter((fact) => !UNSURE_FACT.test(fact) && (bareAnswer(heard) || !NOT_THE_STEP.test(fact))).slice(0, 4);
     const struggling = saysStuck(heard) || ASKS_HELP.test(heard.replace(/[’]/g, "'"));
     const effects = apply({ type: "live_heard", at });
@@ -377,7 +381,6 @@ export function liveSession(options: TextSessionOptions & { resume: SavedTextSes
     if (session.solved && !before.solved) {
       log("right");
       rightFrom.whole = said?.from ?? -Infinity;
-      if (againstReason(heard, pkgSum, (pkg.answer.value as { value?: unknown }).value)) session = withHelp(session, "hint");
       notes.push(`They have the right whole answer now. ${aboutWhole ? "Tell them it is right." : "If you had asked for something else, first say that this is the answer to the whole question."} Ask about their reasoning only if a step was wrong or missing, then finish.`);
       stuck = 0;
     } else if (session.done.length > before.done.length) {

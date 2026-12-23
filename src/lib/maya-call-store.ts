@@ -252,6 +252,11 @@ export function sweepCallSource(admin: SupabaseClient<Database>): SweepCallSourc
       if (error) throw new Error(`maya unfinished calls: ${error.message}`);
       return (data ?? []).map(fromCallRow);
     },
+    async flaggedCalls(writtenFrom, limit) {
+      const { data, error } = await admin.from("maya_calls").select("id, kind, parent_id, child_id, flag, flagged_at").not("flag", "is", null).gte("updated_at", writtenFrom).order("flagged_at", { ascending: false }).limit(limit);
+      if (error) throw new Error(`maya flagged calls: ${error.message}`);
+      return (data ?? []).flatMap((r) => (r.flag && r.flagged_at ? [{ id: r.id, kind: r.kind, parentId: r.parent_id, childId: r.child_id, flag: { level: r.flag, at: r.flagged_at } }] : []));
+    },
     async readPlace(kind) {
       const { data, error } = await admin.from("maya_call_sweep_cursors").select("at, call_id, until_at").eq("kind", kind).maybeSingle();
       if (error) throw new Error(`maya sweep place: ${error.message}`);

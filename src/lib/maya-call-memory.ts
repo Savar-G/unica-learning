@@ -117,6 +117,12 @@ export function memoryCallStore(options: { testFamilies: readonly string[]; cloc
         .slice(0, limit)
         .map(copy);
     },
+    async flaggedCalls(writtenFrom, limit) {
+      return [...rows.values()]
+        .flatMap(({ id, kind, parentId, childId, flag }) => (flag && (written.get(id) ?? 0) >= Date.parse(writtenFrom) ? [copy({ id, kind, parentId, childId, flag })] : []))
+        .sort((a, b) => Date.parse(b.flag.at) - Date.parse(a.flag.at))
+        .slice(0, limit);
+    },
     async readPlace(kind) {
       return copy(places.get(kind) ?? null);
     },

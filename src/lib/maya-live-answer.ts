@@ -1,5 +1,4 @@
 import { numbersIn } from "@/lib/maya-live-board";
-import { readReason, SUMMED, type Reading } from "@/lib/maya-live-reason";
 import type { Operation } from "@/lib/question-package";
 
 export const NUMBER = "(?:[\\d,.]+|(?:(?:zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\\w+teen|\\w+ty|hundred|thousand|and)[ -]?)+)";
@@ -15,7 +14,6 @@ const WORK: Record<string, (a: number, b: number) => number> = { "+": (a, b) => 
 const DID = "(?:added|add|moved|move|took|take|made|make|did|counted|count|split|broke|used(?= (?:\\d|(?:one|two|three|four|five|six|seven|eight|nine|ten|\\w+teen|\\w+ty)\\b))|put|wrote|started|carried|carry|know|knew|borrowed|traded|multiplied|subtracted|divided)";
 const REASON = new RegExp(`,? (?:because|cause|'cause|cuz|since) i (${DID} .*)$`, "i");
 const WHY = /\b(?:because|cause|'cause|cuz|since)\b,? (.*)$/i;
-const STEPS = new RegExp(`(?:^|[.!,;] )(?:and |so |then |first )*i (${DID} .*)$`, "i");
 const TOLD = /\b(?:my|told|tell|said|says|guess\w*|mean|mom|dad|friend|he|she|they|you|cheat\w*|look\w*|calculator|no|not|wait|or|actually|wrong)\b|n't\b/i;
 
 const WAITS = new Set(`um uh er hmm mm oh ah so well ok okay alright yes yeah yep sure ready cool right let me see think thinking i i'm i'll it it's that that's this is the my a an and
@@ -63,35 +61,70 @@ export function sumText({ text, operation }: { text: string; operation: Operatio
 }
 
 const sumAsked = (question: string) => sumOf(question.replace(/[?□_]+\s*$/, "0"));
-const FINE: Reading = { holds: true, other: false };
-function reading(text: string, question: string, answer: unknown, strict: boolean): Reading {
-  const asked = sumAsked(question);
-  const said = plainAnswer(text).split(/(?<=[.!?])\s+/).filter((x) => numbersIn(x).length > 0 || SUMMED.test(x.toLowerCase())).join(" ");
-  const reasons = numbersIn(said).length > 1 || SUMMED.test(said.toLowerCase());
-  if (typeof answer !== "number" || !reasons) return FINE;
-  if (!asked) return { holds: numbersIn(said).every((n) => n === answer) && !SUMMED.test(said.toLowerCase()), other: false };
-  return readReason(said, asked, answer, (n) => onTheWay(question, n) !== null, strict);
-}
-export const falseClaim = (text: string, question: string, answer: unknown) => !reading(text, question, answer, false).holds;
-export const againstReason = (text: string, question: string, answer: unknown) => !reading(text, question, answer, true).holds;
-
 export const bareAnswer = (text: string) => ALONE.test(plainAnswer(text).trim());
-export function onlyExplains(text: string, question: string, answer: unknown, known: ReadonlySet<number>): boolean {
-  const said = numbersIn(text);
-  const last = said.at(-1);
-  if (last === undefined || (said.length < 2 && !STEPS.test(text)) || !(last === answer || known.has(last) || onTheWay(question, last))) return false;
-  return !turnsBack(text) && !reading(text, question, answer, true).other && !bareAnswer(text.replace(WHY, "").replace(/[\s,]+$/, ""));
+
+const DIGIT = "(?:zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|(?:thir|four|fif|six|seven|eigh|nine)teen|(?:twen|thir|for|fif|six|seven|eigh|nine)ty|hundred|thousand)";
+const SPOKEN = new RegExp(`\\d+(?:,\\d{3})*(?:\\.\\d+)?|\\b${DIGIT}(?:(?:[ -]|(?<=hundred|thousand) and )${DIGIT})*\\b`, "g");
+const N = "#\\d+(?:\\.\\d+)?(?!\\.?\\d)";
+const OP = "(?:plus|and|minus|take ?away|times|divided by)";
+const TERMS = `${N}(?:,? ${OP} (?:the |another )?${N})+`;
+const COMES_TO = "(?:,| and| so| then| together| altogether| which| that| it| i| would)*(?: (?:is|are|was|be|equals?|makes?|made|gives?|gave|got|get|comes to|came to)| (?:that|it)'s)(?: me)?";
+const SUMMED = new RegExp(`(?:(?<b>${N}) (?:away )?from (?<a>${N})|(?<terms>${TERMS}))${COMES_TO} (?<n>${N})`, "g");
+const FOR_SUM = new RegExp(`(?<n>${N}),? (?:when|by|from|for|if|because|cause|'cause|cuz|since)(?: (?:i|you|we|did|do|doing|add|added|adding|put|the|it's|of))* (?<terms>${TERMS})`, "g");
+const NEXT = "(?=$|\\s*[,.;!?]| (?:because|cause|'cause|cuz|since|so|and|but|then|now|i|it|that)\\b)";
+const SMALL = "(?:um+|uh+|hmm+|oh|so|well|ok|okay|yeah|and|then|now|maybe)";
+const CLAIMED = new RegExp(`\\b(?:it's|it is|it was|that's|that is|that was|it equals|equals|it makes|that makes|i got|i get|i have)(?: (?:now|just|still))? (${N})${NEXT}`, "g");
+const LONE = new RegExp(`(?<=^|[,.;!?])\\s*(?:${SMALL},? )*(${N})${NEXT}`, "g");
+const LISTED = new RegExp(`${N}(?:,? (?:and |then )?${N}){2,}`, "g");
+const ANSWERS = new RegExp(`\\banswer(?:'s| is| was| would be| should be| comes to| equals)?(?: (?:now|just|still|really))? (${N})(?! ${OP} #| (?:for|to|when|if|in)\\b)`, "g");
+const valueOf = (token: string) => Number(token.slice(1));
+
+function marked(text: string): string {
+  const said = plainAnswer(text).toLowerCase().replace(/[‘]/g, "'").replace(SPOKEN, (x) => { const found = numbersIn(x); return found.length ? found.map((n) => `#${n}`).join(" ") : x; });
+  return said.replace(/\+/g, " plus ").replace(/[×*]/g, " times ").replace(/[÷/]/g, " divided by ").replace(/=/g, " is ").replace(/[-−–‑](?=\s*#)/g, " minus ").replace(/\s+/g, " ").trim();
+}
+function valuesOf(terms: string, sign: string): { whole: number[]; parts: number[] } {
+  const used = [...terms.matchAll(new RegExp(N, "g"))].map((x) => valueOf(x[0]));
+  const ops = [...terms.matchAll(new RegExp(`(?<= )${OP}(?= )`, "g"))].map((x) => (x[0].startsWith("take") ? "-" : SIGNS[x[0]] ?? "and"));
+  const ways = ["+", sign].map((and) => used.slice(0, -1).map((_, from) => used.slice(from + 1).reduce((sum, n, i) => WORK[ops[from + i] === "and" ? and : ops[from + i]](sum, n), used[from])));
+  return { whole: ways.map((x) => x[0]), parts: ways.flat() };
+}
+
+function withoutSums(said: string, question: string, answer: number): { rest: string; wrong: boolean } {
+  const sign = sumAsked(question)?.sign ?? "+";
+  let wrong = false;
+  const summed = (...args: unknown[]) => {
+    const { a, b, terms, n } = args.at(-1) as Record<string, string | undefined>;
+    const { whole, parts } = terms ? valuesOf(terms, sign) : { whole: [valueOf(a!) - valueOf(b!)], parts: [valueOf(a!) - valueOf(b!)] };
+    wrong ||= whole.includes(answer) && !parts.includes(valueOf(n!));
+    return ";";
+  };
+  return { rest: said.replace(SUMMED, summed).replace(FOR_SUM, summed), wrong };
+}
+
+export function changesAnswer(text: string, question: string, answer: unknown, { known, step }: { known: ReadonlySet<number>; step: boolean }): boolean {
+  if (turnsBack(text) || !numbersIn(text).length) return true;
+  const last = numbersIn(text).at(-1)!;
+  if (typeof answer !== "number") return bareAnswer(text) || !(known.has(last) || onTheWay(question, last));
+  if (last === answer && !/\b(?:instead of|rather than) (?:the )?\S+$/i.test(plainAnswer(text).replace(/[.!\s]+$/, ""))) return false;
+  const said = marked(text);
+  if ([...said.matchAll(ANSWERS)].some((x) => valueOf(x[1]) !== answer)) return true;
+  const { rest, wrong } = withoutSums(said, question, answer);
+  if (wrong) return true;
+  const small = (n: number) => n < 10 && answer >= 10;
+  const bare = new RegExp(`^[\\s,.;]*(?:${SMALL},? )*(?:(?:it's|it is|that's|that is|i got|i get|it equals|equals) )?(${N})[\\s,.!]*$`).exec(rest.replace(WHY, ""));
+  if (bare) return valueOf(bare[1]) !== answer && !small(valueOf(bare[1])) && !(step && (known.has(valueOf(bare[1])) || onTheWay(question, valueOf(bare[1])) !== null));
+  const claims = [...rest.matchAll(CLAIMED), ...rest.replace(LISTED, ";").matchAll(LONE)].map((x) => valueOf(x[1]));
+  return claims.some((n) => n !== answer && !small(n) && !known.has(n) && onTheWay(question, n) === null);
 }
 
 export function cleanAnswer(text: string, question: string): number | null {
   const plain = plainAnswer(text).trim();
   const said = plain.replace(REASON, "");
-  const why = REASON.exec(plain)?.[1] ?? "";
   if (TOLD.test(plain.replace(/^i got\b/i, "")) || /[.!?]\s+\S/.test(plain) || plain.includes("?")) return null;
-  if (ALONE.test(said) && numbersIn(said).length === 1) return againstReason(why, question, numbersIn(said)[0]) ? null : numbersIn(said)[0];
-  const sum = sumOf(said);
-  const asked = sumAsked(question);
-  return sum && asked && sum.a === asked.a && sum.b === asked.b && sum.sign === asked.sign && !againstReason(why, question, sum.c) ? sum.c : null;
+  const [sum, asked] = [sumOf(said), sumAsked(question)];
+  const value = ALONE.test(said) && numbersIn(said).length === 1 ? numbersIn(said)[0] : sum && asked && sum.a === asked.a && sum.b === asked.b && sum.sign === asked.sign ? sum.c : null;
+  return value === null || withoutSums(marked(plain), question, value).wrong ? null : value;
 }
 
 export function trueStep(text: string, answer: number): boolean {

@@ -3,9 +3,9 @@ import { describe, expect, it, vi } from "vitest";
 import { learningEvents } from "@/lib/learning-events";
 import { memoryLearningEventStore } from "@/lib/learning-events-memory";
 import { memoryWordingHistoryStore, TIME_LIMITS } from "@/lib/maya";
-import { mayaCalls, type CallChange, type CallResult, type CallSeams } from "@/lib/maya-call";
+import { mayaCalls, type AlertStatus, type CallAlerts, type CallChange, type CallResult, type CallSeams } from "@/lib/maya-call";
 import { memoryCallStore, memoryConnectionLog } from "@/lib/maya-call-memory";
-import { abandonedAt, SWEEP_BATCH, SWEEP_GRACE_MS, SWEEP_PAGES, SWEEP_START_MS, SWEEP_TIME_LIMIT_MS, sweepAbandonedCalls, sweepSeams, type SweepResult } from "@/lib/maya-call-sweep";
+import { abandonedAt, ALERT_AGAIN_MS, SWEEP_BATCH, SWEEP_GRACE_MS, SWEEP_PAGES, SWEEP_START_MS, SWEEP_TIME_LIMIT_MS, sweepAbandonedCalls, sweepSeams, type SweepResult } from "@/lib/maya-call-sweep";
 import type { MayaModel } from "@/lib/maya-model";
 import { ruleMayaModel } from "@/lib/maya-model-fake";
 import { SAMPLE_PACKAGES } from "@/lib/maya-samples";
@@ -85,7 +85,7 @@ function setup() {
     seed: () => 42,
   };
   const calls = mayaCalls(seams);
-  const sweep = (options: { deadline?: number; dry?: boolean; timeLimitMs?: number; calls?: ReturnType<typeof mayaCalls> } = {}) =>
+  const sweep = (options: { deadline?: number; dry?: boolean; timeLimitMs?: number; calls?: ReturnType<typeof mayaCalls>; alerts?: CallAlerts } = {}) =>
     sweepAbandonedCalls({ calls: mayaCalls(sweepSeams(seams)), source: inner, clock, ...options });
   const chat = async () => ok(await calls.start({ kind: "chat", parentId: PARENT, childId: CHILD, childName: "Leah", package: PKG, startedBy: PARENT })).view;
   const row = (id: string) => inner.rows().find((r) => r.id === id)!;
@@ -96,6 +96,48 @@ function setup() {
 }
 
 const total = (rs: SweepResult[], key: Exclude<keyof SweepResult, "cut">) => rs.reduce((sum, r) => sum + r[key], 0);
+
+describe("alerts nobody sent", () => {
+  async function flagged(status: AlertStatus | null) {
+    const s = setup();
+    const view = await s.chat();
+    const flag = { level: "safety_concern" as const, at: new Date(T0).toISOString() };
+    await s.inner.raise(view.id, flag);
+    const state = { status };
+    const alerts = {
+      send: vi.fn(async () => { state.status = "sent"; return true; }),
+      list: vi.fn(async () => (state.status ? [{ level: flag.level, status: state.status, claimedAt: flag.at, error: null }] : [])),
+    };
+    return { ...s, alerts, owed: { id: view.id, kind: "chat", parentId: PARENT, childId: CHILD, flag } };
+  }
+
+  it.each([null, "refused", "unknown", "sending"] as const)("sends the alert of a flagged call once when its state is %s", async (status) => {
+    const s = await flagged(status);
+    await s.sweep({ alerts: s.alerts, dry: true });
+    expect(s.alerts.send).not.toHaveBeenCalled();
+    await s.sweep({ alerts: s.alerts });
+    await s.sweep({ alerts: s.alerts });
+    expect(s.alerts.send.mock.calls).toEqual([[s.owed]]);
+  });
+
+  it("leaves a sent alert, and a call nobody wrote to for a day", async () => {
+    const sent = await flagged("sent");
+    await sent.sweep({ alerts: sent.alerts });
+    expect(sent.alerts.send).not.toHaveBeenCalled();
+    const old = await flagged("unknown");
+    old.set(T0 + ALERT_AGAIN_MS + 1000);
+    await old.sweep({ alerts: old.alerts });
+    expect(old.alerts.send).not.toHaveBeenCalled();
+  });
+
+  it("still ends abandoned calls when the alerts cannot be read", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const s = await flagged("unknown");
+    s.set(T0 + DUE_MS);
+    s.alerts.list.mockRejectedValue(new Error("down"));
+    expect(await s.sweep({ alerts: s.alerts })).toMatchObject({ ended: 1 });
+  });
+});
 
 describe("the sweep of abandoned calls", () => {
   it("never touches a live chat before its own end plus the grace, however quiet the child is", async () => {

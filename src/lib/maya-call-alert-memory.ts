@@ -1,5 +1,5 @@
 import type { AlertKey, AlertLedger } from "@/lib/maya-call-alert";
-import { shownAlert, type AlertState, type FlagLevel } from "@/lib/maya-call";
+import { SENDING_MS, shownAlert, type AlertState, type FlagLevel } from "@/lib/maya-call";
 
 export interface MemoryAlertRow extends AlertState {
   callId: string;
@@ -19,7 +19,7 @@ export function memoryAlertLedger({ now = Date.now }: { now?: () => number } = {
       await tick();
       const held = rows.get(id(key));
       const at = now();
-      const free = !held || held.status === "refused";
+      const free = !held || held.status === "refused" || held.status === "unknown" || (held.status === "sending" && at - Date.parse(held.claimedAt) > SENDING_MS);
       if (!free) return null;
       rows.set(id(key), {
         callId: key.callId, parentId: key.parentId, level: key.level, status: "sending", claimedAt: new Date(at).toISOString(),

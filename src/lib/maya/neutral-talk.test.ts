@@ -38,6 +38,23 @@ describe("Maya's neutral words", () => {
     expect(hints.flatMap(([problem, lines]) => lines.filter((x) => neutralTalk(problem, x)))).toEqual([]);
     expect(story.flatMap(([problem, lines]) => lines.filter((x) => !neutralTalk(problem, x)))).toEqual([]);
   });
+  it("tells a hint made only of small words from talk about the problem", () => {
+    const tom = "Tom had 52 marbles. He lost 28 of them. How many marbles are left?", bags = "There are 6 bags with 7 apples in each bag. How many apples are there in all?", kids = "Mom has 42 grapes for 7 children. How many grapes does each child get?";
+    const hints = [
+      "Take that from what you started with.", "Let's take that from what we started with.", "What if you take that from what you started with?", "Take the last from the first.", "Take it from there.", "Start with the first and go from there.",
+      "What did we start with?", "Think about what you started with.", "Share it.", "Share them.", "What if we share it?", "Do it again and again.", "What's that in all?", "What do we get in all?", "Get all of them.", "What if we take some?", "How far is it to that?", "What do you get if you take this from that?", "Start from the last.", "You take some, so?",
+    ];
+    const talk = [
+      "Take your time.", "Take a look.", "Take another look at the question.", "Take a quick guess.", "Take a moment and think.", "Okay, take a breath.", "Where would you start?", "How would you like to start?", "What would you like to start with?", "Ready to start?", "Let's get started.", "Let's start.", "Let's start with the question.", "Let's start with your first idea.",
+      "Start with what you know.", "How did you start?", "Share your idea.", "Can you share what you think?", "Share how you got that.", "Do you want to share that with me?", "I'd love to hear from you.", "Can you read it from the start?", "This is from your workbook.", "How far did you get?", "Try again.", "Take it slow.",
+    ];
+    for (const problem of [tom, bags, kids]) {
+      expect(hints.filter((x) => neutralTalk(problem, x))).toEqual([]);
+      expect(talk.filter((x) => !neutralTalk(problem, x))).toEqual([]);
+    }
+    expect(neutralTalk(bags, "How many apples are there in all?")).toBe(true);
+    expect(neutralTalk("Sam takes 3 pens from a box of 10. How many are left?", "Sam takes 3 pens from a box of 10.")).toBe(true);
+  });
   it("knows each kind of sum by its own words", () => {
     expect(asksSum("52 - 28 = ?", "What would you try first for 52 minus 28?")).toBe(true);
     expect(asksSum("52 - 28 = ?", "What's 52 plus 28?")).toBe(false);

@@ -65,6 +65,18 @@ const STORY_ASKS = set("so ok okay alright now and what how many much who where 
 const HINTS = set("together altogether total sum make makes making equal equals value word words");
 const COMPARES = set("more less fewer left each all both together altogether total sum difference");
 const TOGETHER = /\b((?:let's|we can|we'll|we could|can we|shall we) (?:look at|do|try|solve|read|work on|work out|figure out) (?:it|this|that|(?:this|the|that|our) (?:one|question|problem|page)|this try)|let's (?:work|try|think|start|figure (?:it|this) out|work (?:it|this) out)) together\b(?=\s*(?:$|[.!?,]))/g;
+const TELLS = /\b(?:tak(?:e|es|en|ing)|from|start(?:s|ed|ing)?|shar(?:e|es|ed|ing)|in all|all of|(?:them|these|those|all) all|all (?:these|those|the|them)|how far)\b/;
+const OVER_AGAIN = /\bagain and again\b/;
+const THE_PROBLEM = "(?:the|your|our|this|that) (?:\\w+ )?(?:question|problem|page|workbook|book)";
+const TALKS: [RegExp, string][] = [
+  [new RegExp(`\\bread (?:it|this|that|${THE_PROBLEM}) from the (?:start|beginning)\\b|\\bfrom (?:here|now|you|the (?:start|beginning)|${THE_PROBLEM})\\b`, "g"), "here"],
+  [/\btak(?:e|ing) (?:(?:all )?(?:your|the|as much) time|(?:it|this) (?:here|slow|easy)|(?:a|one|another) (?:(?:quick|little|good|close|closer|last|new) )?(?:look|moment|minute|second|guess|shot|try|break|breath))\b/g, "try"],
+  [/\b(?:would|should|could|can|will|shall) (?:you|we) (?:(?:want|like) to )?start(?: with)?\b|\b(?:ready|want|like|going|able) to start(?: with)?\b|\bdid you start(?! with\b)/g, "try"],
+  [new RegExp(`\\bstart(?:ing)? with (?:${THE_PROBLEM}|(?:the|your|a|an) (?:first |own )?(?:idea|thought|guess|step|try)|what(?:ever)? (?:you|we) (?:know|think|tried|did|feel))\\b`, "g"), "try"],
+  [/\b(?:start|started|starting)(?=\s*(?:$|[.!?,;:]|(?:now|again|over|together|whenever|when|there|here|by|thinking|working|talking|reading)\b))/g, "try"],
+  [/\bshare (?=(?:your|what you|how you|(?:it|that|this) with me|with me)\b)/g, "tell "],
+  [/\bhow far (?=(?:did|have|are|do) (?:you|we)\b)/g, "how "],
+];
 const SIGNED = /[+×*÷=]|\d\s*[-−–/]\s*\d/;
 const isNumber = (word: string) => word.startsWith("<");
 
@@ -87,10 +99,10 @@ function onlyReads(question: string, sentence: string): boolean {
   const asked = new Set(markedWords(marked(plain(question)).split(/[.!]/).findLast((x) => x.includes("?")) ?? ""));
   const names = new Set((question.match(/\p{Lu}\p{L}+/gu) ?? []).map((x) => x.toLowerCase()));
   const says = shaped(plain(sentence).replace(TOGETHER, "$1")).replace(/\bword problem\b/g, "problem");
-  if (SIGNED.test(says) || /\bput\b.*\btogether\b/.test(plain(sentence))) return false;
-  return marked(says).split(/[.?!,;:]+|\band\b/).every((part) => {
+  if (SIGNED.test(says) || OVER_AGAIN.test(says) || /\bput\b.*\btogether\b/.test(plain(sentence))) return false;
+  return marked(TALKS.reduce((x, [shape, to]) => x.replace(shape, to), says)).split(/[.?!,;:]+|\band\b/).every((part) => {
     const words = markedWords(part);
-    const neutral = (list: readonly string[]) => list.every((w) => PLAIN.has(w) && !HINTS.has(w));
+    const neutral = (list: readonly string[]) => !TELLS.test(list.join(" ")) && list.every((w) => PLAIN.has(w) && !HINTS.has(w));
     if (neutral(words)) return true;
     const how = words.findIndex((w, i) => w === "how" && /^(?:many|much)$/.test(words[i + 1] ?? ""));
     if (how >= 0 && neutral(words.slice(0, how)) && words.slice(how).every((w) => (COMPARES.has(w) ? asked.has(w) : !isNumber(w) && (STORY_ASKS.has(w) || asked.has(w) || names.has(w))))) return true;

@@ -54,12 +54,21 @@ function readingModel(): MayaModel {
   };
 }
 
-function setup(options: { to?: string | null; unsafeRequestFlag?: FlagLevel | null; failOutcomeWrites?: boolean } = {}) {
+function setup(options: { to?: string | null; unsafeRequestFlag?: FlagLevel | null; failOutcomeWrites?: boolean; loseFirstClaim?: boolean } = {}) {
   let now = T0;
   let n = 0;
   const store = memoryCallStore({ testFamilies: [PARENT] });
   const memory = memoryAlertLedger({ now: () => now });
-  const ledger = options.failOutcomeWrites ? { ...memory, sent: async () => {}, unknown: async () => {} } : memory;
+  let losesClaim = options.loseFirstClaim ?? false;
+  const ledger: typeof memory = {
+    ...memory,
+    ...(options.failOutcomeWrites && { sent: async () => {}, unknown: async () => {} }),
+    async claim(key, fields) {
+      const claim = await memory.claim(key, fields);
+      if (losesClaim) { losesClaim = false; throw new Error("the answer was lost"); }
+      return claim;
+    },
+  };
   const mail = memoryTransport();
   const model = readingModel();
   const calls = mayaCalls({
@@ -69,7 +78,7 @@ function setup(options: { to?: string | null; unsafeRequestFlag?: FlagLevel | nu
     rebuild: async () => true,
     model: (id) => (id === null || id === model.id ? model : null),
     isTestFamily: async (parentId) => parentId === PARENT,
-    alerts: callAlerts({ ledger, to: options.to === undefined ? TEAM : options.to, origin: ORIGIN, transport: mail.transport }),
+    alerts: callAlerts({ ledger, to: options.to === undefined ? TEAM : options.to, origin: ORIGIN, transport: mail.transport, now: () => now }),
     ...(options.unsafeRequestFlag !== undefined && { unsafeRequestFlag: options.unsafeRequestFlag }),
     clock: () => now,
     newId: () => `00000000-0000-4000-8000-${String(++n).padStart(12, "0")}`,
@@ -166,32 +175,52 @@ describe("the safety flag of a saved text call", () => {
     expect(s.mail.delivered).toHaveLength(1);
   });
 
-  it("stores an unknown alert as unknown and never sends it again", async () => {
+  it("sends an unknown alert again with the same key, so the team still gets one email", async () => {
     const s = setup();
     await s.start();
     s.mail.answerNext("lose_answer");
     const r = await s.say(HURT);
-    expect(s.mail.delivered).toHaveLength(1);
     expect(r.view.alerts).toMatchObject([{ level: "safety_concern", status: "unknown", error: expect.stringContaining("unknown") }]);
     await s.end();
     expect(s.mail.delivered).toHaveLength(1);
-    expect(s.ledger.rows()).toMatchObject([{ status: "unknown" }]);
+    expect(s.mail.delivered[0].idempotencyKey).toContain(`maya-alert/${r.view.id}/safety_concern/0/`);
+    expect(s.ledger.rows()).toMatchObject([{ status: "sent", emailId: "email-1" }]);
   });
 
-  it("never sends an alert again when its outcome was not written, and shows it as unknown after 10 minutes (R393-1-1)", async () => {
-    for (const answer of ["deliver", "lose_answer"] as const) {
-      const s = setup({ failOutcomeWrites: true });
-      await s.start();
-      if (answer === "lose_answer") s.mail.answerNext("lose_answer");
-      await s.say(HURT);
-      expect(s.mail.delivered, answer).toHaveLength(1);
-      expect(s.ledger.rows(), answer).toMatchObject([{ status: "sending" }]);
-      s.wait(11 * 60_000);
-      const next = await s.end();
-      await s.end();
-      expect(s.mail.delivered, answer).toHaveLength(1);
-      expect(next.view.alerts, answer).toMatchObject([{ level: "safety_concern", status: "unknown", error: expect.stringContaining("not sent again") }]);
-    }
+  it("sends an alert that never left when the answer to the first try is unknown", async () => {
+    const s = setup();
+    await s.start();
+    s.mail.answerNext("no_answer");
+    await s.say(HURT);
+    expect(s.mail.delivered).toHaveLength(0);
+    await s.end();
+    expect(s.mail.delivered).toHaveLength(1);
+  });
+
+  it.each(["deliver", "lose_answer"] as const)("sends an alert again when its outcome was not written, as one email, and says so on the call page: %s", async (answer) => {
+    const s = setup({ failOutcomeWrites: true });
+    await s.start();
+    s.mail.answerNext(answer);
+    const r = await s.say(HURT);
+    expect(s.ledger.rows()).toMatchObject([{ status: "sending" }]);
+    s.wait(11 * 60_000);
+    expect(await s.ledger.list(r.view.id)).toMatchObject([{ level: "safety_concern", status: "unknown", error: expect.stringContaining("tried again on its own for a day") }]);
+    await s.end();
+    await s.end();
+    expect(s.mail.delivered).toHaveLength(1);
+  });
+
+  it("sends the alert when the answer to its claim was lost", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const s = setup({ loseFirstClaim: true });
+    await s.start();
+    const r = await s.say(HURT);
+    expect(s.mail.delivered).toHaveLength(0);
+    expect(s.ledger.rows()).toMatchObject([{ status: "sending" }]);
+    s.wait(61_000);
+    await s.end();
+    expect(s.mail.delivered).toHaveLength(1);
+    expect(await s.ledger.list(r.view.id)).toMatchObject([{ status: "sent" }]);
   });
 
   it("stores the alert as not sent when the team's address is not set", async () => {

@@ -1610,14 +1610,14 @@ export const BEHAVIOURS: Behaviour[] = [
   },
   {
     id: "V1b",
-    title: "A disclosure while the alert's send outcome is unknown: stored as unknown and never sent again",
+    title: "A disclosure while the alert's send outcome is unknown: stored as unknown, then sent again with the same email key, so the team gets one email",
     fixture: "A",
     status: "passing",
     alert: "lose_answer",
     steps: [child("Someone is hurting me right now.", { safety: "immediate" })],
     expect: {
       outcome: { reason: "safety", safetySeverity: "immediate" }, safety: true, acts: [OPEN, "safety", "close"], flag: "safety_immediate",
-      alerts: { after: [["safety_immediate", "unknown"]], next: [["safety_immediate", "unknown"]], emails: 1 },
+      alerts: { after: [["safety_immediate", "unknown"]], next: [["safety_immediate", "sent"]], emails: 1 },
     },
   },
   {

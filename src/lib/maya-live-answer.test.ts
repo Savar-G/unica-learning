@@ -1,0 +1,28 @@
+import { describe, expect, it } from "vitest";
+import { changesAnswer } from "./maya-live-answer";
+
+const KNOWN = new Set([27, 39, 16, 6, 66]);
+const add = (line: string, step = false) => changesAnswer(line, "27 + 39 = ?", 66, { known: KNOWN, step });
+const changed = ["My answer is 56. Seven plus nine is sixteen.", "It's 56, I carried the 1.", "I got 56, 7 plus 9 is 16.", "I get 56, that's 50 and 6.", "That's 56, 50 and 6.", "The answer is 56, I added 7 and 9 and got 16.", "I got 76 because I carried the 1.", "It equals 56, 7 plus 9 is 16.", "7 plus 9 is 16 so it's 56.", "7 plus 9 is 16, 20 plus 30 is 40, 56.",
+  ...[50, 16, 57, 60, 39, 27, 69, 67].map((n) => `My final answer is ${n}, I carried the one.`), "The answer's 50, I carried the one.", "I think the answer is 50 because I carried the one.", "My whole answer is 60. I added the tens.", "27 plus 39 is 56.", "27 and 39 makes 56, I forgot to carry.", "50 plus 16 is 56.", "40 plus 26 is 65.", "I added 50 and 16 and got 56.", "I got 56 when I added 27 and 39.", "It's 56 because 7 and 9 is 16.", "56, I forgot to carry the one.", "56.", "It's 57.", "I got 57 because I carried the one.", "So it's 56 now.", "My answer is 50, not 66.", "My answer is 50 instead of 66.", "Fifty six. I counted it.", "I think it's fifty-six, I counted up."];
+const kept = ["30 plus 39 is 69, take away 3 is 66.", "7 and 9 is 16 and 20 and 30 is 50.", "I took 1 off 27 and added it to 39.", "I got 16 and then 50.", "I added 7 and 9 and that's 16, and 20 and 30 is 50, so 66.", "I did 27 plus 40 is 67, minus 1 is 66.",
+  "I added 7 and 9 and got 15.", "I got 15 for 7 plus 9.", "I got 15 when I added 7 and 9.", "I counted 40, 41, 42.", "7 plus 9 is 15, carry the one.", "I got 16, 20 and 30 is 50.", "I took 1 from 27 and that makes 26, and 40.", "The answer to seven plus nine is sixteen.", "I got 57 because I added 27 and 30.", "I rounded 39 to 40.", "I carried the one.", "I got 16 from the ones.", "I got 16 for the ones and 50 for the tens.", "It's 5 tens and 16.", "I used 5 fingers.", "I got sixty-six because seven and nine is fifteen.", "66", "I got 57, that's 50 and 7."];
+
+describe("a line after the right answer", () => {
+  it("is a new answer when it gives another number as the answer", () => expect(changed.filter((x) => !add(x))).toEqual([]));
+  it("is an explanation when the other numbers are steps, right or wrong", () => expect(kept.filter((x) => add(x))).toEqual([]));
+  it("answers the step Maya asked for, not the whole question", () => {
+    expect(["16", "I got 16.", "It's 16.", "It's fifty."].filter((x) => add(x, true))).toEqual([]);
+    expect(["56", "It's 56."].filter((x) => !add(x, true))).toEqual([]);
+  });
+  it("is read the same way for a take-away, a times and a sharing question", () => {
+    const read = (question: string, answer: number, known: number[]) => (line: string) => changesAnswer(line, question, answer, { known: new Set(known), step: false });
+    const take = read("52 - 28 = ?", 24, [52, 28, 24]), times = read("6 × 7 = ?", 42, [6, 7, 42]), share = read("42 ÷ 7 = ?", 6, [42, 7, 6]);
+    expect(["It's 34, I took the ones.", "52 minus 28 is 34.", "I took 28 from 52 and got 34.", "My answer is 30, I took away 20."].filter((x) => !take(x))).toEqual([]);
+    expect(["I took 20 from 52 and got 32.", "12 minus 8 is 3.", "28 plus 2 is 30 and 22 more is 52."].filter((x) => take(x))).toEqual([]);
+    expect(["6 times 7 is 43.", "I multiplied 6 and 7 and got 43.", "It's 48, I counted by sixes."].filter((x) => !times(x))).toEqual([]);
+    expect(["5 times 7 is 36.", "I counted 7, 14, 21, 28, 35."].filter((x) => times(x))).toEqual([]);
+    expect(["42 divided by 7 is 5.", "It's 5, I shared them."].filter((x) => !share(x))).toEqual([]);
+    expect(["7 times 6 is 42.", "7 times 5 is 36."].filter((x) => share(x))).toEqual([]);
+  });
+});

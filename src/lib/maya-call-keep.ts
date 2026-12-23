@@ -25,11 +25,12 @@ export function safetyWrites({ after, clock, failed }: { after(ms: number, run: 
       return kept;
     },
     async untilStored(write) {
-      const from = clock();
+      const until = clock() + KEEP_TRYING_MS;
       for (let wait = FIRST_WAIT_MS; ; wait = Math.min(wait * 2, MOST_WAIT_MS)) {
+        const started = clock();
         try { if ((await answered(write)) !== false) return true; } catch { }
-        if (clock() - from + wait > KEEP_TRYING_MS) break;
-        await new Promise<void>((resolve) => { after(wait, resolve); });
+        if (started >= until) break;
+        await new Promise<void>((resolve) => { after(Math.min(wait, Math.max(0, until - clock())), resolve); });
       }
       failed();
       return false;

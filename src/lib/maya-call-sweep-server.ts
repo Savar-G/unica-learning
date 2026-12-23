@@ -12,7 +12,7 @@ export function sweepAbandonedCallsNow(admin: SupabaseClient<Database>, options:
   const seams = sweepSeams({ ...callSeams(admin, { origin: options.origin, transport: options.transport }), note: writeNoteAfterCall(admin, { codeOnly: true }) });
   const startedAt = options.startedAt ?? Date.now();
   return sweepAbandonedCalls({
-    calls: mayaCalls(seams), source: sweepCallSource(admin), clock: () => Date.now(), dry: options.dry,
+    calls: mayaCalls(seams), source: sweepCallSource(admin), alerts: seams.alerts, clock: () => Date.now(), dry: options.dry,
     deadline: startedAt + SWEEP_START_MS, timeLimitMs: Math.max(0, startedAt + SWEEP_TIME_LIMIT_MS - Date.now()),
   });
 }

@@ -16,8 +16,9 @@ export function memoryTransport() {
       const answer = answers.shift() ?? "deliver";
       if (answer === "refuse") return { status: "refused", error: "Resend answered 422: refused in the test" };
       if (answer === "no_answer") return { status: "unknown", error: unknownError("no answer in the test") };
-      const emailId = `email-${delivered.length + 1}`;
-      delivered.push({ ...message, emailId });
+      const again = message.idempotencyKey === undefined ? undefined : delivered.find((x) => x.idempotencyKey === message.idempotencyKey);
+      const emailId = again?.emailId ?? `email-${delivered.length + 1}`;
+      if (!again) delivered.push({ ...message, emailId });
       if (answer === "lose_answer") return { status: "unknown", error: unknownError("the answer was lost in the test") };
       return { status: "sent", emailId };
     },

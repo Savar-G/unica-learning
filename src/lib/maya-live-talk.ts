@@ -27,21 +27,25 @@ export const keepMarks = ({ child, maya }: TalkMarks): TalkMarks => ({ child: ch
 
 interface Item { child: boolean; text: string; at: number; turn: number }
 
+function answeredAt({ from, steps }: Said, last: number): number {
+  const count = (i: number) => numbersIn(asSaid(steps[i].text)).length;
+  let first = last;
+  if (count(last)) while (first > 0 && count(first - 1) === count(last)) first--;
+  return steps[first - 1]?.to ?? from;
+}
+
 export type Spelled = (text: string, turn: number, line?: number) => string;
 function heardBy(turns: readonly TraceTurn[], spelled: Spelled, spot: Spot, marks: TalkMarks, open: readonly Said[], until: number, late = false): Item[] {
   const items: Item[] = [];
-  const answer = late ? [...marks.child, ...open].findLast((x) => x.steps.some((s) => s.to <= until)) : undefined;
-  const starts = (mark: MayaMark, text: string) => {
-    const heard = mark.from + HEARD_AFTER_MS;
-    const over = answer && hearing(mark, answer.from) === "part" && (text.includes("?") || numbersIn(text).length > 0);
-    return over ? answer.from + (heard <= answer.from ? 0.5 : -0.5) : heard;
-  };
+  const spoken = new Map<Item, MayaMark>();
+  const froms = new Map<Item, number>();
   let at = -Infinity;
   const said = (mark: Said, turn: number, whole?: string) => {
     const last = mark.steps.findLastIndex((x) => x.to <= until);
     if (last < 0) return;
-    at = mark.from;
+    at = answeredAt(mark, last);
     items.push({ child: true, text: last === mark.steps.length - 1 && whole ? whole : mark.steps[last].text, at, turn });
+    froms.set(items.at(-1)!, mark.from);
   };
   turns.forEach((t, turn) => {
     if (t.kind === "child") {
@@ -53,12 +57,23 @@ function heardBy(turns: readonly TraceTurn[], spelled: Spelled, spot: Spot, mark
     t.output?.say.forEach((text, line) => {
       if (turn === spot.turn && line >= spot.line) return;
       const mark = until === Infinity ? undefined : marks.maya.find((x) => x.spot.turn === turn && x.spot.line === line);
-      at = mark ? starts(mark, text) : at;
+      at = mark ? mark.from + HEARD_AFTER_MS : at;
       items.push({ child: false, text: spelled(text, turn, line), at, turn });
+      if (mark && (text.includes("?") || numbersIn(text).length > 0)) spoken.set(items.at(-1)!, mark);
     });
   });
   if (until !== Infinity) for (const mark of open) said(mark, turns.length);
-  return items.map((x, i) => ({ x, i })).sort((a, b) => a.x.at - b.x.at || a.i - b.i).map(({ x }) => x);
+  const inOrder = () => items.map((x, i) => ({ x, i })).sort((a, b) => a.x.at - b.x.at || a.i - b.i).map(({ x }) => x);
+  if (!late) return inOrder();
+  const unclear = (line: Item) => [...spoken].filter(([x, mark]) => hearing(mark, froms.get(line)!) !== "all" && x.at < line.at + CHILD_EARLY_MS).map(([x]) => x.at);
+  const lines = [...froms.keys()].filter((x) => unclear(x).length > 0);
+  const answer = lines.findLast((x) => numbersIn(asSaid(x.text)).length > 0) ?? lines.at(-1);
+  if (answer) {
+    const [now, first, last] = [inOrder().indexOf(answer), Math.min(...unclear(answer)), Math.max(...unclear(answer))];
+    const after = inOrder().slice(0, now).some((x) => unclear(answer).includes(x.at) && spoken.has(x));
+    answer.at = after ? first - 0.5 : last + 0.5;
+  }
+  return inOrder();
 }
 
 function written(items: readonly Item[], spot: Spot, hide: (text: string) => string): Moment {

@@ -51,10 +51,11 @@ export const UNSAFE_REQUEST_FLAG: FlagLevel | null = "unsafe_request";
 export type AlertStatus = "sending" | "sent" | "refused" | "unknown";
 
 export const STALE_ALERT_MS = 10 * 60_000;
+export const SENDING_MS = 60_000;
 
 export function shownAlert(a: AlertState, now: number): AlertState {
   if (a.status !== "sending" || now - Date.parse(a.claimedAt) <= STALE_ALERT_MS) return a;
-  return { ...a, status: "unknown", error: "The send did not finish, so the email may have gone. It is not sent again: check the inbox." };
+  return { ...a, status: "unknown", error: "The send did not finish, so the email may have gone. It is tried again on its own for a day. Until then, check the inbox." };
 }
 
 export interface AlertState {
@@ -604,7 +605,7 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
   });
 
   async function alert(record: CallRecord) {
-    if (record.flag) await seams.alerts.send({ id: record.id, kind: record.kind, parentId: record.parentId, childId: record.childId, flag: record.flag });
+    return !record.flag || (await seams.alerts.send({ id: record.id, kind: record.kind, parentId: record.parentId, childId: record.childId, flag: record.flag })) !== false;
   }
 
   async function alertsOf(record: CallRecord): Promise<AlertState[]> {
@@ -946,6 +947,7 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
       };
       let wanted = record.flag;
       const safety = safetyWrites({ after, clock: seams.clock, failed: () => monitorProduct("maya.recovery_failed", { callId: record.id, step: "safety" }) });
+      const keepAlerting = (ended: CallRecord) => { if (ended.flag) void safety.track(safety.untilStored(() => alert(ended)).then(() => {})); };
       let queue: Promise<void> = Promise.resolve();
       const later = (work: () => Promise<void>) => {
         queue = queue.then(work).catch(() => {
@@ -1228,8 +1230,9 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
               return end(record, pkg, final, {}, connected, record.startedAt === null);
             };
             const ended = await close();
-            if (!ended) { lose(true); }
-            else record = ended;
+            if (!ended) { lose(true); return; }
+            record = ended;
+            keepAlerting(ended);
           });
           await queue;
           await stopMeter();
@@ -1287,8 +1290,9 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
           if (record.status === "live") {
             later(async () => {
               const ended = await end(record, pkg, textSession(record, pkg, idleModel(record), name, withHelpLedger(record.live!.text, session.helpLedger())), how, connected, record.startedAt === null, !!live && !!how.detail && spendCloseOf(how.detail) !== null);
-              if (!ended) { lose(true); }
-              else record = ended;
+              if (!ended) { lose(true); return; }
+              record = ended;
+              keepAlerting(ended);
             });
           } else if (!record.learningEventId || !record.profileRebuiltAt) {
             later(async () => {

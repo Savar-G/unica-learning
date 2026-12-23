@@ -142,7 +142,7 @@ export interface LiveView {
 }
 
 export function liveView(trace: LiveCallTrace, late: readonly string[] = []): LiveView | null {
-  const report = readLiveReport(trace.live);
+  const report = readLiveReport(trace.live) ?? (late.length ? newLiveReport("not saved", "", null) : null);
   if (!report) return null;
   const { model, voice, checker, dropped, events } = report;
   const from = trace.startedAt ? Date.parse(trace.startedAt) : events[0]?.at ?? 0;

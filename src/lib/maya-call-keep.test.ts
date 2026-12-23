@@ -29,6 +29,16 @@ describe("storing what a safety check found", () => {
     expect(failed).not.toHaveBeenCalled();
   });
 
+  it.each([110_000, 115_000, 118_000, 119_500, 119_900])("still stores it when the storage is back after %i ms", async (ms) => {
+    for (const broken of [async () => { throw new Error("down"); }, () => new Promise(() => {})]) {
+      const { writes, failed, pass, now } = setup();
+      const stored = writes.untilStored(async () => (now() < ms ? broken() : undefined));
+      await pass(KEEP_TRYING_MS + 15_000);
+      await expect(stored).resolves.toBe(true);
+      expect(failed).not.toHaveBeenCalled();
+    }
+  });
+
   it("stops after two minutes and reports it", async () => {
     const { writes, failed, pass } = setup();
     const stored = writes.untilStored(async () => { throw new Error("down"); });

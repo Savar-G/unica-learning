@@ -462,7 +462,7 @@ export function MayaCall({ initial, board: firstBoard, childName }: { initial: C
         <p>Workbook scope refusals in this session: {view.scopeRefusals?.length ?? 0}</p>
         {!!view.scopeRefusals?.length && <ul>{view.scopeRefusals.map((r, i) => <li key={i}>{SCOPE_LABELS[r.reason]}</li>)}</ul>}
       </section>
-      {!live && view.live && <LiveCallReport live={view.live} childName={childName} />}
+      {(!live || view.flag) && view.live && <LiveCallReport live={view.live} childName={childName} />}
       {!live && <CallRecordFacts view={view} childName={childName} onRetry={() => send({ type: "end" })} busy={busy} error={error} />}
     </div>
   );
