@@ -1100,23 +1100,11 @@ export function step(session: Session, event: SessionEvent): StepResult {
       }
       const back = s.package && s.lastResult === "right" ? takenBack(event.text, readOptionsFor(s.package)) : null;
       if (back && !(back.kept && (rightForQuestion(s.package!, back.kept) || answersAStep(s.package!, back.kept)))) {
-        s.lastResult = null;
-        if (s.solved === "child") s.solved = null;
-        s.wrote = false;
-        s.writeAsked = false;
-        s.paper = "unknown";
-        if (s.state === "CHECK" || s.state === "WRITE_CLOSE") moveTo(s, "GUIDE_TARGET");
-        if (s.resume === "CHECK" || s.resume === "WRITE_CLOSE") s.resume = "GUIDE_TARGET";
+        takeBackResult(s);
       }
       if (s.tutor && s.package && isTutorQuestion(s.package) && s.solved === "child" && answerAttempt(s) &&
           !heardAnswers({ ...s, solved: null, lastResult: null }).some((a) => a.step === "result" && a.verdict === "right")) {
-        s.lastResult = null;
-        s.solved = null;
-        s.wrote = false;
-        s.writeAsked = false;
-        s.paper = "unknown";
-        if (s.state === "CHECK" || s.state === "WRITE_CLOSE") moveTo(s, "GUIDE_TARGET");
-        if (s.resume === "CHECK" || s.resume === "WRITE_CLOSE") s.resume = "GUIDE_TARGET";
+        takeBackResult(s);
       }
       if (s.state === "OPEN" && s.opened) s.state = "ASSESS";
       rememberChildFirst(s);
@@ -4846,6 +4834,22 @@ function waitForChild(s: Session) {
   s.expect = "child";
   s.waitingSince = s.now;
   s.silence = "none";
+}
+
+function takeBackResult(s: Session) {
+  s.lastResult = null;
+  if (s.solved === "child") s.solved = null;
+  s.wrote = false;
+  s.writeAsked = false;
+  s.paper = "unknown";
+  if (s.state === "CHECK" || s.state === "WRITE_CLOSE") moveTo(s, "GUIDE_TARGET");
+  if (s.resume === "CHECK" || s.resume === "WRITE_CLOSE") s.resume = "GUIDE_TARGET";
+}
+
+export function withoutSolved(session: Session): Session {
+  const s = { ...session };
+  takeBackResult(s);
+  return s;
 }
 
 function moveTo(s: Session, state: SessionState) {

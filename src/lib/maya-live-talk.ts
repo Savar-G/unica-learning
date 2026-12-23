@@ -3,7 +3,7 @@ import { asSaid } from "@/lib/maya-live-line";
 import type { Spot } from "@/lib/maya-live-math";
 import type { TraceTurn } from "@/lib/maya-trace";
 
-export interface Step { text: string; to: number }
+export interface Step { text: string; to: number; from?: number }
 export interface Said { from: number; steps: Step[] }
 export interface MayaMark { spot: Spot; from: number; to?: number }
 export interface TalkMarks { child: (Said & { turn: number })[]; maya: MayaMark[] }
@@ -31,7 +31,7 @@ function answeredAt({ from, steps }: Said, last: number): number {
   const count = (i: number) => numbersIn(asSaid(steps[i].text)).length;
   let first = last;
   if (count(last)) while (first > 0 && count(first - 1) === count(last)) first--;
-  return steps[first - 1]?.to ?? from;
+  return (count(last) ? steps[first].from : undefined) ?? steps[first - 1]?.to ?? from;
 }
 
 export type Spelled = (text: string, turn: number, line?: number) => string;
@@ -100,7 +100,7 @@ export function talkBefore(turns: readonly TraceTurn[], spelled: Spelled, spot: 
   return { ...main, ...(JSON.stringify(main) === JSON.stringify(late) ? {} : { other: { ...late, order: true } }) };
 }
 
-const isSaid = (x: Partial<Said> | null | undefined): x is Said => Number.isFinite(x?.from) && Array.isArray(x?.steps) && x.steps.every((s) => typeof s?.text === "string" && Number.isFinite(s.to));
+const isSaid = (x: Partial<Said> | null | undefined): x is Said => Number.isFinite(x?.from) && Array.isArray(x?.steps) && x.steps.every((s) => typeof s?.text === "string" && Number.isFinite(s.to) && (s.from === undefined || Number.isFinite(s.from)));
 const placed = (x: { spot?: Partial<Spot> } | null) => Number.isSafeInteger(x?.spot?.turn) && Number.isSafeInteger(x?.spot?.line);
 export const readSaid = (raw: unknown): Said | null => (isSaid(raw as Said | null) ? (raw as Said) : null);
 export function readMarks(raw: unknown): TalkMarks | null {

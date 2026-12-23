@@ -78,6 +78,10 @@ export interface CallAlerts {
   list(callId: string): Promise<AlertState[]>;
 }
 
+export interface OwedAlerts extends CallAlerts {
+  unsent(calls: readonly AlertCall[]): Promise<{ call: AlertCall; triedAt: string | null }[]>;
+}
+
 export interface CallRecord {
   id: string;
   createdAt: string;

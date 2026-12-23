@@ -43,10 +43,12 @@ describe("Maya's neutral words", () => {
     const hints = [
       "Take that from what you started with.", "Let's take that from what we started with.", "What if you take that from what you started with?", "Take the last from the first.", "Take it from there.", "Start with the first and go from there.",
       "What did we start with?", "Think about what you started with.", "Share it.", "Share them.", "What if we share it?", "Do it again and again.", "What's that in all?", "What do we get in all?", "Get all of them.", "What if we take some?", "How far is it to that?", "What do you get if you take this from that?", "Start from the last.", "You take some, so?",
+      "Work out the last bit first.", "Can you start with the last bit?", "Try doing the last bit first.", "Do the last thing first.", "What about this bit?", "Start with the first thing.", "Share what you have first.", "Share what you have and see how many you get.", "Can you start with what you had at first?", "Would you like to start with the last bit?", "Think about what you had.", "Look at what we got at the start.",
     ];
     const talk = [
       "Take your time.", "Take a look.", "Take another look at the question.", "Take a quick guess.", "Take a moment and think.", "Okay, take a breath.", "Where would you start?", "How would you like to start?", "What would you like to start with?", "Ready to start?", "Let's get started.", "Let's start.", "Let's start with the question.", "Let's start with your first idea.",
       "Start with what you know.", "How did you start?", "Share your idea.", "Can you share what you think?", "Share how you got that.", "Do you want to share that with me?", "I'd love to hear from you.", "Can you read it from the start?", "This is from your workbook.", "How far did you get?", "Try again.", "Take it slow.",
+      "Can you start with your idea?", "Where do you want to start with this?", "Tell me what you have so far.", "Do you know what you have to do?", "Share what you know.", "Share what you're thinking.", "Want a little help?", "What would you try first?", "What's the first thing you notice?", "What's your next step?",
     ];
     for (const problem of [tom, bags, kids]) {
       expect(hints.filter((x) => neutralTalk(problem, x))).toEqual([]);

@@ -1449,7 +1449,7 @@ describe("an answer on each side of Maya's question", () => {
     expect(c.said("reply").join(" ")).not.toMatch(/the answer is \d/);
   });
 
-  it.each([["66", 220, 2200, 800], ["66", 1800, 1800, 200], ["16", 1800, 1800, 200]])("does not take %s for the answer to a question the child has not heard yet, level %d, %d ms late", async (text, level, lag, after) => {
+  it.each([["66", 220, 2200, 800, true], ["66", 1800, 1800, 200, true], ["16", 1800, 1800, 200, false]])("does not take %s for the answer to a question the child has not heard yet, level %d, %d ms late", async (text, level, lag, after, same) => {
     const c = await liveCall();
     const now = () => c.clock.timers.now();
     await c.join();
@@ -1468,7 +1468,7 @@ describe("an answer on each side of Maya's question", () => {
     }
     c.run.heard(text, "two", spoke, spoke + 600);
     await c.clock.advance(2000);
-    expect(c.report()).toContain("fresh_offered");
+    expect(c.report().includes("fresh_offered")).toBe(same);
     expect(c.report().filter((x) => /^fresh_(?:right|wrong)$/.test(x))).toEqual([]);
     expect(c.said("think").join(" ")).not.toMatch(/is not right for/);
   });
@@ -2046,6 +2046,57 @@ describe("math checks around the end of a call", () => {
     await c.clock.advance(3000);
     expect(c.report()).not.toContain("wrong_answer");
     expect(c.said("think").join(" ")).not.toMatch(/it is wrong|is not right|that is false/);
+  });
+
+  it.each([["16", 7600], ["16", 8000], ["66", 7600]])("reads a number said after a pause as the answer to what Maya asked in the pause, %s with \"Um\" arriving at %i ms", async (answer, umAt) => {
+    const orders: string[][] = [];
+    const c = await liveCall({ review: async ({ sentence, talk }) => {
+      if (!/right/.test(sentence)) return { verdict: "true" as const, reason: "all true" };
+      orders.push(talk);
+      const at = talk.findLastIndex((x) => /^Child.*\d/.test(x));
+      const truth = talk.slice(0, at).findLast((x) => x.includes("?"))?.includes("Double eight") ? "16" : "66";
+      return talk[at]?.includes(truth) ? { verdict: "true" as const, reason: "all true" } : { verdict: "false" as const, reason: truth === "16" ? "8 + 8 is 16." : "27 plus 39 is 66." };
+    } });
+    await c.join();
+    const from = c.clock.timers.now();
+    const service = new ChildTranscript(new SpokenTimes(() => from), { partial: (...words) => c.run.partial(...words), final: (...words) => c.run.heard(...words) });
+    const maya = [[1900, 3300, "What is 27 plus 39?"], [5700, 6100, "Double eight?"], [9500, 10_000, "That's right!"]] as const;
+    for (let at = 0; at < 14_000; at += 20) {
+      for (const [heard, , text] of maya) if (at === heard - 900) c.run.delta(text, from + at);
+      if (maya.some(([a, b]) => at >= a && at < b)) c.run.mayaAudio(LOUD);
+      c.run.childAudio((at >= 4980 && at < 5380) || (at >= 6180 && at < 6580) ? LOUD : new Int16Array(480), 24_000);
+      if (at === umAt) service.delta({ delta: "Um,", start_ms: 5400, end_ms: 5800 });
+      if (at === 8200) service.delta({ delta: ` ${answer}`, start_ms: 6600, end_ms: 7000 });
+      if (at === 9000) service.finish();
+      await c.clock.advance(20, 20);
+    }
+    expect(orders.length).toBeGreaterThan(0);
+    expect(orders[0]).toEqual(["Maya: What is 27 plus 39?", "Maya: Double eight?", `Child: Um, ${answer}`]);
+    expect(c.report()).not.toContain("wrong_math");
+    expect(c.report()).toContain("unread_math");
+    expect(c.said("reply").some((x) => /27 plus 39 is 66/.test(x))).toBe(false);
+  });
+
+  it("keeps Maya quiet through a child's short pause, and not after a short noise", async () => {
+    const c = await liveCall();
+    await c.join();
+    const heard = async (ms: number, child: boolean) => {
+      let sounded = 0;
+      for (let i = 0; i < ms; i += 20) {
+        c.run.childAudio(child ? LOUD : new Int16Array(480), 24_000);
+        if (c.run.mayaAudio(LOUD)) sounded += 20;
+        await c.clock.advance(20, 20);
+      }
+      return sounded;
+    };
+    expect(await heard(1000, false)).toBe(1000);
+    expect(await heard(160, true)).toBeLessThanOrEqual(120);
+    expect(await heard(400, false)).toBeGreaterThanOrEqual(300);
+    expect(await heard(400, true)).toBeLessThanOrEqual(200);
+    expect(await heard(440, false)).toBe(0);
+    expect(await heard(300, true)).toBe(0);
+    expect(await heard(480, false)).toBe(0);
+    expect(await heard(400, false)).toBeGreaterThanOrEqual(360);
   });
 
   const cutIn = async (c: Awaited<ReturnType<typeof liveCall>>, first: string) => {

@@ -287,7 +287,7 @@ export class LiveCallRun {
     else this.turns.sound(samples);
   }
   mayaAudio(samples: Int16Array, rate?: number, hushed = false) {
-    return this.turns.maya(samples, rate, hushed || this.silent || this.turns.yielding);
+    return this.turns.maya(samples, rate, hushed || this.silent || this.turns.listening);
   }
   get silent() { return this.hushed || !this.opened || !this.childHere; }
 
@@ -318,7 +318,7 @@ export class LiveCallRun {
     if (held.length && !this.turns.replying) this.live.replied();
   }
 
-  partial(text: string, id?: string, from?: number, to?: number) {
+  partial(text: string, id?: string, from?: number, to?: number, piece?: number) {
     if (!text.trim() || this.sealed) return;
     this.turns.transcript();
     if (this.talking) {
@@ -326,7 +326,7 @@ export class LiveCallRun {
       this.hold();
       this.clocks.start("held", HOLD_MS, () => this.release());
     }
-    this.words.partial(text, id, from, to);
+    this.words.partial(text, id, from, to, piece);
   }
 
   heard(text: string, id?: string, from?: number, to?: number) {

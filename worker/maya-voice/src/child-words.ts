@@ -74,7 +74,7 @@ export class ChildWords {
     return [...this.past.filter((_, i) => spots.some((at) => i <= at && i >= at - EARLIER_LINES)), ...loose.map((x) => x.steps.at(-1)!.text)];
   }
 
-  partial(text: string, id = "", from = this.host.timers.now(), to?: number) {
+  partial(text: string, id = "", from = this.host.timers.now(), to?: number, piece?: number) {
     if (this.sealed || !text.trim()) return;
     this.last = this.host.timers.now();
     this.end = Math.max(this.end, to ?? from);
@@ -83,7 +83,7 @@ export class ChildWords {
     this.sayings.set(id, saying);
     saying.text = text.trim();
     if (to !== undefined) saying.to = Math.max(saying.to, to);
-    if (saying.steps.at(-1)?.text !== saying.text) saying.steps.push({ text: saying.text, to: saying.to });
+    if (saying.steps.at(-1)?.text !== saying.text) saying.steps.push({ text: saying.text, to: saying.to, ...(piece === undefined ? {} : { from: piece }) });
     this.clocks.start(`saying ${id}`, ALARM_MS, () => { if (this.count(id)) this.commit(); });
     if (this.rest.text) this.clocks.start("rest", REST_MS, () => this.commit());
     if (!this.clocks.has("keep")) this.clocks.start("keep", KEEP_MS, () => { if (this.open) this.host.keep(); });
@@ -144,7 +144,7 @@ export class ChildWords {
 
   private fresh(saying: Saying) { return trimmed(saying.counted ? wordsAfter(saying.text, saying.counted) : saying.text); }
 
-  private freshSteps(saying: Saying): Step[] { return saying.steps.map(({ text, to }) => ({ text: trimmed(saying.counted ? wordsAfter(text, saying.counted) : text), to })).filter((x) => x.text !== ""); }
+  private freshSteps(saying: Saying): Step[] { return saying.steps.map((x) => ({ ...x, text: trimmed(saying.counted ? wordsAfter(x.text, saying.counted) : x.text) })).filter((x) => x.text !== ""); }
 
   private sounds(text: string) { return newlyUnsafe(this.past.slice(-EARLIER_LINES), text); }
 
@@ -155,7 +155,7 @@ export class ChildWords {
     const text = joined(words);
     this.rest = {
       text, worry: rest.worry || worry || this.sounds(text), from: rest.text ? rest.from : from, to: Math.max(rest.to, to),
-      steps: [...rest.steps, ...steps.map((x) => ({ text: joined(x.text), to: x.to })), { text, to: Math.max(rest.to, to) }],
+      steps: [...rest.steps, ...steps.map((x) => ({ ...x, text: joined(x.text) })), { text, to: Math.max(rest.to, to) }],
     };
   }
 

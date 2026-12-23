@@ -7,7 +7,7 @@ import { memoryTransport } from "@/lib/email-delivery-memory";
 import { learningEvents } from "@/lib/learning-events";
 import { memoryLearningEventStore } from "@/lib/learning-events-memory";
 import { SAFETY_GUIDANCE } from "@/lib/maya";
-import { mayaCalls, type CallResult, type FlagLevel } from "@/lib/maya-call";
+import { mayaCalls, SENDING_MS, type CallResult, type FlagLevel } from "@/lib/maya-call";
 import { callAlerts } from "@/lib/maya-call-alert";
 import { memoryAlertLedger } from "@/lib/maya-call-alert-memory";
 import { memoryCallStore } from "@/lib/maya-call-memory";
@@ -136,7 +136,7 @@ describe("the safety flag of a saved text call", () => {
     expect(email.subject).toBe("[Test call] Maya safety flag: read the call today");
     expect(email.text).toContain(`${ORIGIN}/admin/maya/${r.view.id}`);
     expect(email.text).toContain(`Call: ${r.view.id}`);
-    expect(email.text).toContain(flaggedAt);
+    expect(email.text).toContain(`${flaggedAt.slice(0, 16)}:00.000Z`);
     for (const words of [HURT, "uncle", "hurts", "Leah", "66", PKG.text]) expect(email.text + email.subject).not.toContain(words);
 
     expect(r.view.alerts).toEqual([{ level: "safety_concern", status: "sent", claimedAt: flaggedAt, error: null }]);
@@ -221,6 +221,25 @@ describe("the safety flag of a saved text call", () => {
     await s.end();
     expect(s.mail.delivered).toHaveLength(1);
     expect(await s.ledger.list(r.view.id)).toMatchObject([{ status: "sent" }]);
+  });
+
+  it("sends the same email with the same key when two workers flag the call a moment apart", async () => {
+    const mail = memoryTransport();
+    const send = (at: number) => callAlerts({ ledger: memoryAlertLedger(), to: TEAM, origin: ORIGIN, transport: mail.transport, now: () => T0 + 60_000 }).send({ id: "call-1", parentId: PARENT, childId: CHILD, kind: "family", flag: { level: "safety_concern", at: new Date(T0 + at).toISOString() } });
+    expect([await send(5000), await send(5100)]).toEqual([true, true]);
+    expect(mail.delivered).toHaveLength(1);
+  });
+
+  it("does not let a late answer to an old try change the state of the new one", async () => {
+    let now = T0;
+    const ledger = memoryAlertLedger({ now: () => now });
+    const key = { callId: "call-1", parentId: PARENT, level: "safety_concern" as const };
+    const old = (await ledger.claim(key, {}))!;
+    now += SENDING_MS + 1000;
+    const fresh = (await ledger.claim(key, {}))!;
+    await ledger.sent(fresh, "email-2");
+    await ledger.refused(old, "too late");
+    expect(ledger.rows()).toMatchObject([{ status: "sent", emailId: "email-2", error: null }]);
   });
 
   it("stores the alert as not sent when the team's address is not set", async () => {

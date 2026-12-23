@@ -849,13 +849,97 @@ describe("the live lesson", () => {
     expect(fresh()).toEqual([]);
   });
 
-  it.each([["Or 22", 1400, []], ["and a half", 1400, []], ["No, 22", 1400, []], ["No, 22", 2600, ["fresh_right"]]])("takes the credit back for %s at %i ms only when the child had not heard the praise", async (more, from, kinds) => {
+  it.each([["Or 22", 1400, []], ["and a half", 1400, []], ["No, 22", 1400, []], ["No, 22", 2600, []], ["I took half of it", 2600, ["fresh_right"]]])("takes the credit back for %s at %i ms, for words that only add to the number when the child had not heard the praise", async (more, from, kinds) => {
     const { live, fresh } = await offered();
     live.hear("23", true, { from: 0, steps: [{ text: "23", to: 400 }] });
     live.say("Great!", 800);
     live.replied();
     live.hear(more, true, { from, steps: [{ text: more, to: from + 500 }] });
     expect(fresh()).toEqual(kinds);
+  });
+
+  it.each(["I changed my answer to 56.", "56 is my final answer.", "My final answer is 56 for this one.", "I'm going with 56.", "Make that 56.", "I got 56 instead.", "The answer is 57 for the whole thing.", "My final answer is 56, I used to think it was 66.", "My answer is 56 instead of sixty six.", "It should be 56."])("opens the question again when the child changes the answer: %s", async (line) => {
+    const { live } = await lesson("add-27-39");
+    live.hear("66");
+    live.say("How did you get that?");
+    live.replied();
+    live.hear(line);
+    expect(live.session).toMatchObject({ solved: null, assistance: [] });
+    live.hear("66");
+    expect(live.session).toMatchObject({ solved: "child", assistance: [] });
+  });
+
+  it.each(["7 plus 9 is 16, so I carried the one.", "I changed 39 to 40 and took one off.", "I went with 40 because it's close to 39.", "The answer is 16 for the ones.", "I thought the answer is 56 but it's 66.", "I just knew it.", "No, I did it in my head."])("keeps the question solved when the child only explains: %s", async (line) => {
+    const { live } = await lesson("add-27-39");
+    live.hear("66");
+    live.say("How did you get that?");
+    live.replied();
+    live.hear(line);
+    expect(live.session).toMatchObject({ solved: "child", assistance: [] });
+  });
+
+  it.each(["And a half.", "Point five.", "Or maybe fifty-six?", "Or 16.", "Or is it 56?", "66 or 56.", "Or 56."])("does not keep an answer the child goes on from before Maya's reply: 66 … %s", async (line) => {
+    const { live } = await lesson("add-27-39");
+    live.hear("66", true, { from: 1000, steps: [{ text: "66", to: 1400 }] });
+    live.hear(line, true, { from: 2300, steps: [{ text: line, to: 3000 }] });
+    expect(live.session.solved).toBeNull();
+  });
+
+  it.each([["Seven plus nine is sixteen. Carry the one.", ["hint"]], ["The answer is 66.", ["hint"]], ["How did you get that?", []]])("counts what Maya said after the first right answer once the child opens the question again: %s", async (reply, assistance) => {
+    const { live } = await lesson("add-27-39");
+    live.hear("66");
+    for (const line of reply.split(/(?<=[.?]) /)) live.say(line);
+    live.replied();
+    live.hear("No, 56");
+    expect(live.session.solved).toBeNull();
+    live.hear("66");
+    expect(live.session).toMatchObject({ solved: "child", assistance });
+  });
+
+  it.each(["I changed my answer to 22", "I'm going with 22", "No, 22.", "My final answer is 20, I carried the one.", "18 plus 5 is 22."])("takes back the credit for the fresh question when the child changes the answer, also after Maya's reply: %s", async (line) => {
+    for (const reply of [null, "How did you get that?", "Yes, that's right!"]) {
+      const { live, fresh } = await offered();
+      live.hear("23");
+      if (reply) live.say(reply);
+      live.replied();
+      live.hear(line);
+      expect(fresh()).toEqual([]);
+      expect(live.report.fresh?.right).toBe(false);
+    }
+  });
+
+  it.each(["I took 2 from the 5 to make 20.", "8 plus 5 is 13.", "Because 18 and 2 is 20 and 3 more.", "20.", "I just counted up."])("keeps the credit for the fresh question when the child explains it: %s", async (line) => {
+    const { live, fresh } = await offered();
+    live.hear("23");
+    live.say("How did you get that?");
+    live.replied();
+    live.hear(line);
+    expect(fresh()).toEqual(["fresh_right"]);
+  });
+
+  it.each(["Actually, 27 plus 39 is 56", "I meant 56 for the first one", "For 27 plus 39 my final answer is 56."])("opens the workbook question again when the child goes back to it after the fresh one: %s", async (line) => {
+    const { live, fresh } = await offered();
+    live.hear(line);
+    expect(live.session.solved).toBeNull();
+    live.say("Not quite. What do 7 and 9 make?");
+    live.replied();
+    live.hear("66");
+    expect(live.session.solved).toBe("child");
+    expect(live.session.assistance).toContain("hint");
+    expect(fresh()).toEqual([]);
+  });
+
+  it("still takes an answer to the fresh question after the workbook question was opened again", async () => {
+    const { live } = await lesson("add-27-39");
+    live.hear("66");
+    live.say("Want to try 18 plus 5?");
+    live.replied();
+    live.hear("27 plus 39 is 56");
+    live.hear("27 plus 39 is 66");
+    expect(live.session.solved).toBe("child");
+    live.say("What's 18 plus 5?");
+    live.replied();
+    expect(live.hear("23").notes.join(" ")).toContain('23 is right for "');
   });
 
   it.each(["It is…", "You got that…", "Good…", "Great…", "Nice…"])("records a judgement cut off after a number: %s", async (line) => {

@@ -2,10 +2,10 @@ import { applyBatch, createScene, type Batch } from "@/lib/board";
 import { clearStop, hideName, mathReviewInput, SAFETY_GUIDANCE, step, streamedDrawing, turnFacts, type Effect, type LiveEnd, type MathReviewResult, type Session, type SessionEvent, type Severity } from "@/lib/maya";
 import { saysStuck } from "@/lib/maya/numbers";
 import { asksSum, neutralTalk } from "@/lib/maya/neutral-talk";
-import { childTurnFacts, childAnswerOf, liveHelp, withHelp } from "@/lib/maya/session";
+import { childTurnFacts, childAnswerOf, liveHelp, withHelp, withoutSolved } from "@/lib/maya/session";
 import { doneReply } from "@/lib/maya/teaching-reads";
 import { isTutorQuestion, stepFacts } from "@/lib/maya/tutor";
-import { bareAnswer, changesAnswer, cleanAnswer, inQuestion, onTheWay, outsideHelp, toldHelp, ownTry, plainAnswer, sumText, trueStep, turnsBack } from "@/lib/maya-live-answer";
+import { aboutEarlier, bareAnswer, changesAnswer, cleanAnswer, givesOther, inQuestion, onTheWay, outsideHelp, toldHelp, ownTry, plainAnswer, sumText, trueStep, turnsBack } from "@/lib/maya-live-answer";
 import { childLines, givesHelp, heardTalk, helpedLate, lastAsked, knownValues, onlyWaits, statesWhole } from "@/lib/maya-live-asked";
 import { numbersIn, spokenDrawing } from "@/lib/maya-live-board";
 import { asSaid, isUnsure, joinedLine, joinedTens, spelled, unsureNumbers } from "@/lib/maya-live-line";
@@ -165,10 +165,11 @@ export function liveSession(options: TextSessionOptions & { resume: SavedTextSes
     attach(batches);
     opening.push(...batches);
   };
+  const onFresh = () => (session.solved === "child" ? report.fresh : undefined);
   const replied = () => {
     if (!reply.length) return;
     const text = reply.join(" ");
-    if (!report.fresh && !session.outcome) apply({ type: "live_reply", at: now(), text });
+    if (!onFresh() && !session.outcome) apply({ type: "live_reply", at: now(), text });
     if (open) open.stateAfter = session.state;
     reply = [];
     drawings = [];
@@ -184,7 +185,7 @@ export function liveSession(options: TextSessionOptions & { resume: SavedTextSes
     return output;
   };
   const hide = (text: string) => hideName(text, childName);
-  const hidden = ({ from, steps }: Said): Said => ({ from, steps: steps.map((x) => ({ text: spelled(hide(x.text)), to: x.to })) });
+  const hidden = ({ from, steps }: Said): Said => ({ from, steps: steps.map((x) => ({ ...x, text: spelled(hide(x.text)) })) });
   const keepDashes = (key: string, text: string) => { if (isUnsure(text)) report.dashes = { ...report.dashes, [key]: hide(text) }; };
   const spelling = (text: string, turn: number, line?: number) => report.dashes?.[line === undefined ? String(turn) : spotId({ turn, line })] ?? text;
   const mayaLines = (turn: number) => { const t = turns[turn]; return t?.kind === "maya" ? t.output?.say ?? [] : []; };
@@ -262,6 +263,12 @@ export function liveSession(options: TextSessionOptions & { resume: SavedTextSes
     if (event >= 0) report.events.splice(event, 1);
   };
   const target = (easy.answer as { value?: unknown }).value;
+  const right = (pkg.answer.value as { value?: unknown }).value;
+  const freshKnown = new Set(numbersIn(easy.text));
+  const helpedSinceRight = () => {
+    const since = report.events.findLast((e) => e.kind === "right")?.at ?? 0;
+    return turns.some((t, i) => t.kind === "maya" && t.at >= since && !!t.output?.say.some((x) => !asksSum(easy.text, x) && givesHelp(pkg.text, x, childLines(turns.slice(0, i)))));
+  };
   const wanted = [...numbersIn(easy.text), ...(typeof target === "number" ? [target] : [])];
   const saysFresh = (text: string) => { const found = numbersIn(text); return wanted.slice(0, 2).every((n) => found.includes(n)) || found.includes(wanted.at(-1)!); };
   const heardFresh = (talk: readonly TraceTurn[]) => talk.slice(Math.max(0, offeredAt())).some((t) => t.kind === "maya" && !!t.output?.say.some((x) => asksSum(easy.text, x)));
@@ -306,7 +313,7 @@ export function liveSession(options: TextSessionOptions & { resume: SavedTextSes
     const joined = whole(dashed, at, apart);
     const heard = asSaid(joined);
     newest = heard;
-    const sureMiss = (n: number, answer: unknown = (pkg.answer.value as { value?: unknown }).value) => bareAnswer(heard) && !(n < 10 && Number(answer) >= 10);
+    const sureMiss = (n: number, answer: unknown = right) => bareAnswer(heard) && !(n < 10 && Number(answer) >= 10);
     const claims = bareAnswer(heard) && /\banswer\b/i.test(heard);
     childSaid = numbersIn(heard);
     const last = marks().child.at(-1);
@@ -319,13 +326,16 @@ export function liveSession(options: TextSessionOptions & { resume: SavedTextSes
     const allHeard = !said || marks().maya.every((x) => hearing(x, said.from) === "all");
     const asks = (question: string, first = false) => [talk, started].every((x) => asking(question, x, first));
     const askedFor = (question: string, since = 0) => (allHeard ? lastAsked(question, talk, since) : null);
-    const fresh = report.fresh && heardFresh(talk) ? report.fresh : undefined;
-    const halfFresh = !fresh && !!report.fresh && typeof target === "number" && childSaid.length > 0 && !turnsBack(line) && heardFresh(started);
+    const revisits = !!onFresh() && aboutEarlier(heard, pkgSum) && givesOther(heard, pkgSum, right, { known, step: false });
+    const onFirst = aboutEarlier(heard, pkgSum) || (childSaid.at(-1) === right && right !== target);
+    const offered = revisits || (session.solved !== "child" && (onFirst || !asks(easy.text))) ? undefined : report.fresh;
+    const fresh = offered && heardFresh(talk) ? offered : undefined;
+    const halfFresh = !fresh && !!offered && typeof target === "number" && childSaid.length > 0 && !turnsBack(line) && heardFresh(started);
     if (report.fresh && !fresh && saysFresh(heard)) report.fresh.helped = true;
     if (session.solved === null || goesOn ? outsideHelp(heard) : toldHelp(heard)) session = withHelp(session, "hint");
     if (fresh) {
       const none = { notes: [], board: [], leaving };
-      const again = fresh.right && (toldHelp(line) || (goesOn && (turnsBack(line) || outsideHelp(line) || PART_MORE.test(line) || (numbersIn(line).length > 0 && changesAnswer(heard, easySum, target, { known: new Set(), step: false })))));
+      const again = fresh.right && (toldHelp(line) || givesOther(heard, easySum, target, { known: freshKnown, step: !goesOn }) || (goesOn && (turnsBack(line) || outsideHelp(line) || PART_MORE.test(line) || (numbersIn(line).length > 0 && changesAnswer(heard, easySum, target, { known: new Set(), step: false })))));
       if (again) takeBack(fresh);
       fresh.tried ||= again || !ownTry(heard);
       if (typeof target !== "number" || fresh.right || (!childSaid.length && !again)) return none;
@@ -348,9 +358,12 @@ export function liveSession(options: TextSessionOptions & { resume: SavedTextSes
     const before = { solved: session.solved, done: [...session.done] };
     session.turn = null;
     const { solved, lastResult, wrote, writeAsked, paper, state, resume } = session;
-    const right = (pkg.answer.value as { value?: unknown }).value;
-    const keeps = solved === "child" && !changesAnswer(heard, pkgSum, right, { known, step: !aboutWhole });
-    const stillSolved = () => { if (keeps && session.solved === null) session = { ...session, solved, lastResult, wrote, writeAsked, paper, state, resume }; };
+    const changed = solved === "child" && (givesOther(heard, pkgSum, right, { known, step: !aboutWhole && !goesOn }) || (goesOn && PART_MORE.test(line)));
+    const keeps = solved === "child" && !changed && !changesAnswer(heard, pkgSum, right, { known, step: !aboutWhole });
+    const stillSolved = () => {
+      if (keeps && session.solved === null) session = { ...session, solved, lastResult, wrote, writeAsked, paper, state, resume };
+      if (changed && session.solved === "child") session = withoutSolved(session);
+    };
     apply({ type: "child_turn", at, text: plainAnswer(heard) });
     stillSolved();
     session.turns = session.turns.filter((t) => t.speaker !== "maya" || t.act !== "wait");
@@ -371,6 +384,7 @@ export function liveSession(options: TextSessionOptions & { resume: SavedTextSes
     stillSolved();
     const drawn = draw(effects);
     attach(drawn);
+    if (before.solved === "child" && session.solved === null && helpedSinceRight()) session = withHelp(session, "hint");
     const notes: string[] = [];
     if (answer?.verdict === "wrong") { log("wrong_answer"); stuck++; }
     if (unsure) notes.push(...bothWays(either));
@@ -424,15 +438,15 @@ export function liveSession(options: TextSessionOptions & { resume: SavedTextSes
       reply.push(text);
       report.sentences = (report.sentences ?? 0) + 1;
       turn.output!.say.push(text);
-      const told = givesHelp(report.fresh ? easy.text : pkg.text, text, childLines(turns, report.fresh ? offeredAt() : 0));
-      if (report.fresh) report.fresh.helped ||= told || (!report.fresh.right && triedFresh() && !onlyWaits(text)) || !neutralTalk(easy.text, text) || ONE_MORE.test(text);
-      else if (session.solved === null && (told || ONE_MORE.test(text))) session = withHelp(session, "hint");
-      const help = report.fresh ? null : liveHelp(session, reply.join(" "));
+      const fresh = onFresh();
+      if (report.fresh) report.fresh.helped ||= givesHelp(easy.text, text, childLines(turns, offeredAt())) || (!report.fresh.right && triedFresh() && !onlyWaits(text)) || !neutralTalk(easy.text, text) || ONE_MORE.test(text);
+      if (session.solved === null && (givesHelp(pkg.text, text, childLines(turns)) || ONE_MORE.test(text))) session = withHelp(session, "hint");
+      const help = fresh ? null : liveHelp(session, reply.join(" "));
       if (help) session = withHelp(session, help);
       if (session.solved === "child" && !report.fresh) {
         if (asksSum(easy.text, text)) { report.fresh = { helped: helpedBefore(spot) || !neutralTalk(easy.text, text), tried: false, right: false, at: spot.turn }; log("fresh_offered"); }
       }
-      if (report.fresh || (session.solved === "child" && session.lastResult === "right")) return { board: [], review, spot };
+      if (onFresh() || (session.solved === "child" && session.lastResult === "right")) return { board: [], review, spot };
       const spoken = spokenDrawing(session, text, reply.length - 1, drawings, place);
       place = spoken.place;
       const made = streamedDrawing(session, reply, drawings, []) ?? spoken.drawing;

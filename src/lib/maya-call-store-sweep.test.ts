@@ -87,9 +87,9 @@ it("keeps an old worker's words beside the call, without touching its revision o
 
 it("reads the flagged calls written lately, for alerts that are still owed", async () => {
   const row = { id: "00000000-0000-4000-8000-0000000000aa", kind: "chat", parent_id: "p", child_id: "c", flag: "safety_concern", flagged_at: "2026-12-22T05:21:55.106413+00:00" };
-  const { source, urls } = fixture([row, { ...row, flagged_at: null }]);
-  expect(await source.flaggedCalls("2026-12-21T06:00:00.000Z", 200)).toEqual([{ id: row.id, kind: "chat", parentId: "p", childId: "c", flag: { level: "safety_concern", at: row.flagged_at } }]);
+  const { source, urls } = fixture([row]);
+  expect(await source.flaggedCalls("2026-12-21T06:00:00.000Z", { at: row.flagged_at, id: row.id }, 100)).toEqual([{ id: row.id, kind: "chat", parentId: "p", childId: "c", flag: { level: "safety_concern", at: row.flagged_at } }]);
   expect(urls[0].pathname).toBe("/rest/v1/maya_calls");
-  expect(Object.fromEntries(urls[0].searchParams)).toMatchObject({ flag: "not.is.null", updated_at: "gte.2026-12-21T06:00:00.000Z", order: "flagged_at.desc", limit: "200" });
+  expect(Object.fromEntries(urls[0].searchParams)).toMatchObject({ flag: "not.is.null", flagged_at: "not.is.null", updated_at: "gte.2026-12-21T06:00:00.000Z", order: "flagged_at.asc,id.asc", limit: "100", or: `(flagged_at.gt.${row.flagged_at},and(flagged_at.eq.${row.flagged_at},id.gt.${row.id}))` });
   expect(urls[0].searchParams.get("select")).not.toMatch(/live|trace|words/);
 });

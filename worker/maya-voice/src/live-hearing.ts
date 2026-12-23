@@ -142,12 +142,13 @@ export class Microphone<T extends { data: Int16Array; sampleRate: number }> {
 
 export interface TranscriptDelta { delta?: string; start_ms?: number | null; end_ms?: number | null }
 type Heard = (text: string, id: string, from: number, to: number) => void;
+type Partly = (text: string, id: string, from: number, to: number, piece: number) => void;
 
 export class ChildTranscript {
   private item: { id: string; text: string; from: number; to: number; endMs: number | null; quiet: number } | null = null;
   private count = 0;
   private end = -Infinity;
-  constructor(private readonly times: SpokenTimes, private readonly host: { partial: Heard; final: Heard }) {}
+  constructor(private readonly times: SpokenTimes, private readonly host: { partial: Partly; final: Heard }) {}
 
   get heardTo() { return this.end; }
 
@@ -162,7 +163,7 @@ export class ChildTranscript {
     item.to = Math.max(item.to, end_ms == null ? from : this.times.at(end_ms) - MOST_LAG_MS);
     if (end_ms != null) item.endMs = Math.max(item.endMs ?? 0, end_ms);
     this.end = Math.max(this.end, item.to);
-    this.host.partial(item.text, item.id, item.from, item.to);
+    this.host.partial(item.text, item.id, item.from, item.to, from);
   }
 
   quiet(ms: number) {

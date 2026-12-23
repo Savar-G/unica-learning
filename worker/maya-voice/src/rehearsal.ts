@@ -200,7 +200,7 @@ async function rehearse(plan: Rehearsal) {
     get silent() { return run.silent; },
     modelReady: () => { note("ready"); run.modelReady(); }, modelFailed: (fatal) => { note("model failed", String(fatal)); run.modelFailed(fatal); },
     childAudio: (samples, rate) => run.childAudio(samples, rate), mayaAudio: (samples, rate, hushed) => run.mayaAudio(samples, rate, hushed),
-    delta: (text, from) => run.delta(text, from), partial: (text, id, from, to) => run.partial(text, id, from, to), heard: (text, id, from, to) => { note("CHILD heard", text); run.heard(text, id, from, to); },
+    delta: (text, from) => run.delta(text, from), partial: (...words) => run.partial(...words), heard: (text, id, from, to) => { note("CHILD heard", text); run.heard(text, id, from, to); },
     closing: () => run.closing(),
   });
   const microphone = new Microphone();

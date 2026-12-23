@@ -10,6 +10,7 @@ const OVERLAP_MS = 400;
 const YIELD_AFTER_MS = 120;
 const YIELD_GAP_MS = 60;
 const YIELD_END_MS = 100;
+const LISTEN_MS = 500;
 const NO_SOUND_MS = 300;
 const HEARD_FROM_MS = 850;
 const HEARD_TO_MS = 1_200;
@@ -67,6 +68,7 @@ export class LiveTurns {
   private talkMs = 0;
   private quietMs = 0;
   private yields = false;
+  private listens = false;
   private frameAt = -Infinity;
   private late: Piece[] = [];
   private dropped = false;
@@ -76,6 +78,7 @@ export class LiveTurns {
   get mayaSpeaking() { return this.now() - this.mayaAt < HELD_MS; }
   get childSpeaking() { return this.now() - this.childAt < HELD_MS && this.childMs >= ONSET_MS; }
   get yielding() { return this.yields && this.now() - this.frameAt < NO_SOUND_MS; }
+  get listening() { return this.yielding || (this.listens && this.now() - this.frameAt < NO_SOUND_MS); }
   get lastSpeech() { return this.speechAt; }
   get speechFrom() { return this.soundAt ?? this.speechAt; }
   get awaiting() { return this.waiting; }
@@ -113,6 +116,7 @@ export class LiveTurns {
     this.childAt = now;
     if (this.childMs < ONSET_MS) return;
     this.waiting = true;
+    this.listens = true;
     if (before < ONSET_MS && this.over === null && this.childFrom - this.mayaAt < HELD_MS && this.childFrom > this.mayaFrom) this.over = this.childFrom;
   }
 
@@ -124,6 +128,7 @@ export class LiveTurns {
       if (this.quietMs >= YIELD_GAP_MS) this.talkMs = 0;
     }
     this.yields = this.yields ? this.quietMs < YIELD_END_MS : this.talkMs >= YIELD_AFTER_MS;
+    if (this.quietMs >= LISTEN_MS) this.listens = false;
   }
 
   maya(samples: Int16Array, rate = MAYA_RATE, muted = false): boolean {
@@ -218,6 +223,7 @@ export class LiveTurns {
 
   leave() {
     this.yields = false;
+    this.listens = false;
     this.unheardMs = 0;
     this.waiting = false;
     this.finish();

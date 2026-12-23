@@ -66,15 +66,16 @@ const HINTS = set("together altogether total sum make makes making equal equals 
 const COMPARES = set("more less fewer left each all both together altogether total sum difference");
 const TOGETHER = /\b((?:let's|we can|we'll|we could|can we|shall we) (?:look at|do|try|solve|read|work on|work out|figure out) (?:it|this|that|(?:this|the|that|our) (?:one|question|problem|page)|this try)|let's (?:work|try|think|start|figure (?:it|this) out|work (?:it|this) out)) together\b(?=\s*(?:$|[.!?,]))/g;
 const TELLS = /\b(?:tak(?:e|es|en|ing)|from|start(?:s|ed|ing)?|shar(?:e|es|ed|ing)|in all|all of|(?:them|these|those|all) all|all (?:these|those|the|them)|how far)\b/;
+const ORDER = /\b(?:the|that|this|which|last|first|final|new|next) (?:little )?bit\b|\b(?:last|final)\b.*\bfirst\b|\bfirst\b.*\blast\b|\b(?:start\w*|begin|go|going|try|trying|do|doing|out|on|solve|at|get|make) (?:with )?(?:the|that|this) (?:last|final|first|new|little) (?:things?|words?|sum)\b|\bat (?:first|the (?:start|beginning))\b|\bwhat (?:you|we|i)(?:'ve| have| had| got)\b(?! (?:to|done|tried|so far|got so far|in mind|thought|been|for me)\b)/;
 const OVER_AGAIN = /\bagain and again\b/;
 const THE_PROBLEM = "(?:the|your|our|this|that) (?:\\w+ )?(?:question|problem|page|workbook|book)";
 const TALKS: [RegExp, string][] = [
   [new RegExp(`\\bread (?:it|this|that|${THE_PROBLEM}) from the (?:start|beginning)\\b|\\bfrom (?:here|now|you|the (?:start|beginning)|${THE_PROBLEM})\\b`, "g"), "here"],
   [/\btak(?:e|ing) (?:(?:all )?(?:your|the|as much) time|(?:it|this) (?:here|slow|easy)|(?:a|one|another) (?:(?:quick|little|good|close|closer|last|new) )?(?:look|moment|minute|second|guess|shot|try|break|breath))\b/g, "try"],
-  [/\b(?:would|should|could|can|will|shall) (?:you|we) (?:(?:want|like) to )?start(?: with)?\b|\b(?:ready|want|like|going|able) to start(?: with)?\b|\bdid you start(?! with\b)/g, "try"],
-  [new RegExp(`\\bstart(?:ing)? with (?:${THE_PROBLEM}|(?:the|your|a|an) (?:first |own )?(?:idea|thought|guess|step|try)|what(?:ever)? (?:you|we) (?:know|think|tried|did|feel))\\b`, "g"), "try"],
+  [/\b(?:(?:would|should|could|can|will|shall) (?:you|we) (?:(?:want|like) to )?|(?:ready|want|like|going|able) to |did you )start(?: with(?=\s*(?:$|[.!?,;:])))?(?! with\b)\b/g, "try"],
+  [new RegExp(`\\bstart(?:ing)? with (?:(?:it|this)(?=\\s*(?:$|[.!?,;:]))|${THE_PROBLEM}|(?:the|your|a|an) (?:first |own )?(?:idea|thought|guess|step|try)\\b|what(?:ever)? (?:you|we) (?:know|think|tried|did|feel)\\b)`, "g"), "try"],
   [/\b(?:start|started|starting)(?=\s*(?:$|[.!?,;:]|(?:now|again|over|together|whenever|when|there|here|by|thinking|working|talking|reading)\b))/g, "try"],
-  [/\bshare (?=(?:your|what you|how you|(?:it|that|this) with me|with me)\b)/g, "tell "],
+  [/\bshare (?=(?:your|what you(?:'re| are)? (?:think|thinking|thought|did|do|know|tried|try|found|see|notice|noticed|wrote|feel|came)|how you|(?:it|that|this) with me|with me)\b)/g, "tell "],
   [/\bhow far (?=(?:did|have|are|do) (?:you|we)\b)/g, "how "],
 ];
 const SIGNED = /[+×*÷=]|\d\s*[-−–/]\s*\d/;
@@ -102,7 +103,7 @@ function onlyReads(question: string, sentence: string): boolean {
   if (SIGNED.test(says) || OVER_AGAIN.test(says) || /\bput\b.*\btogether\b/.test(plain(sentence))) return false;
   return marked(TALKS.reduce((x, [shape, to]) => x.replace(shape, to), says)).split(/[.?!,;:]+|\band\b/).every((part) => {
     const words = markedWords(part);
-    const neutral = (list: readonly string[]) => !TELLS.test(list.join(" ")) && list.every((w) => PLAIN.has(w) && !HINTS.has(w));
+    const neutral = (list: readonly string[]) => !TELLS.test(list.join(" ")) && !ORDER.test(list.join(" ")) && list.every((w) => PLAIN.has(w) && !HINTS.has(w));
     if (neutral(words)) return true;
     const how = words.findIndex((w, i) => w === "how" && /^(?:many|much)$/.test(words[i + 1] ?? ""));
     if (how >= 0 && neutral(words.slice(0, how)) && words.slice(how).every((w) => (COMPARES.has(w) ? asked.has(w) : !isNumber(w) && (STORY_ASKS.has(w) || asked.has(w) || names.has(w))))) return true;

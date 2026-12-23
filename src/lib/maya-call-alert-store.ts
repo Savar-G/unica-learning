@@ -65,5 +65,10 @@ export function mayaAlertLedger(admin: SupabaseClient<Database>): AlertLedger<Al
       if (error) throw new Error(`maya alerts load: ${error.message}`);
       return (data ?? []).map((r) => alertState(r));
     },
+    async listOf(callIds) {
+      const { data, error } = await admin.from("maya_call_alerts").select("call_id, level, status, claimed_at, error").in("call_id", [...callIds]);
+      if (error) throw new Error(`maya alerts load: ${error.message}`);
+      return (data ?? []).map((r) => ({ ...alertState(r), callId: r.call_id }));
+    },
   };
 }

@@ -1,5 +1,5 @@
 import { limitsOf } from "@/lib/maya";
-import type { AlertCall, CallAlerts, CallRecord, CallSeams, MayaCalls } from "@/lib/maya-call";
+import type { AlertCall, CallRecord, CallSeams, MayaCalls, OwedAlerts } from "@/lib/maya-call";
 import { VOICE_CALL_STALE_MS } from "@/lib/maya-voice";
 
 export const SWEEP_GRACE_MS = 5 * 60_000;
@@ -10,7 +10,9 @@ export const SWEEP_START_MS = 25_000;
 export const SWEEP_TIME_LIMIT_MS = 45_000;
 export const SWEEP_PLACE_MS = 3_000;
 export const ALERT_AGAIN_MS = 23 * 60 * 60_000;
+export const ALERT_READ_MS = 5_000;
 export const ALERT_START_MS = 10_000;
+export const ALERT_PAGE = 100;
 
 export interface SweepCursor {
   at: string;
@@ -27,7 +29,7 @@ export interface SweepPlace {
 export interface SweepCallSource {
   liveCalls(createdBefore: string, after: SweepCursor | null, limit: number): Promise<CallRecord[]>;
   unfinishedCalls(endedFrom: string, writtenBefore: string, after: SweepCursor | null, limit: number): Promise<CallRecord[]>;
-  flaggedCalls(writtenFrom: string, limit: number): Promise<AlertCall[]>;
+  flaggedCalls(writtenFrom: string, after: SweepCursor | null, limit: number): Promise<AlertCall[]>;
   readPlace(kind: SweepKind): Promise<SweepPlace | null>;
   writePlace(kind: SweepKind, place: SweepPlace | null): Promise<void>;
 }
@@ -73,7 +75,7 @@ export interface SweepResult {
 export interface SweepOptions {
   calls: MayaCalls;
   source: SweepCallSource;
-  alerts?: CallAlerts;
+  alerts?: OwedAlerts;
   clock(): number;
   deadline?: number;
   timeLimitMs?: number;
@@ -107,19 +109,26 @@ export async function sweepAbandonedCalls(o: SweepOptions): Promise<SweepResult>
     return true;
   }
 
-  async function owedAlerts(alerts: CallAlerts): Promise<void> {
+  async function owedAlerts(alerts: OwedAlerts): Promise<void> {
+    const owed: Awaited<ReturnType<OwedAlerts["unsent"]>> = [];
+    const from = new Date(now - ALERT_AGAIN_MS).toISOString();
     try {
-      const flagged = await bounded(o.source.flaggedCalls(new Date(now - ALERT_AGAIN_MS).toISOString(), SWEEP_BATCH * SWEEP_PAGES));
-      if (flagged === LATE) return;
-      for (const call of flagged) {
-        if (o.clock() >= now + ALERT_START_MS) return;
-        const sent = await bounded(alerts.list(call.id));
-        if (sent === LATE) return;
-        if (sent.some((a) => a.level === call.flag.level && a.status === "sent")) continue;
-        if ((await bounded(Promise.resolve(alerts.send(call)))) === LATE) return;
+      for (let after: SweepCursor | null = null, more = true; more && o.clock() < now + ALERT_READ_MS;) {
+        const flagged: AlertCall[] | typeof LATE = await bounded(o.source.flaggedCalls(from, after, ALERT_PAGE));
+        const unsent = flagged === LATE ? LATE : await bounded(alerts.unsent(flagged));
+        if (flagged === LATE || unsent === LATE) return;
+        owed.push(...unsent);
+        more = flagged.length === ALERT_PAGE;
+        const last = flagged.at(-1);
+        if (last) after = { at: last.flag.at, id: last.id };
       }
     } catch (e) {
       console.error("[maya sweep] alerts not read", e instanceof Error ? e.message : String(e));
+    }
+    const triedAt = (x: (typeof owed)[number]) => (x.triedAt === null ? -Infinity : Date.parse(x.triedAt));
+    for (const { call } of owed.sort((a, b) => triedAt(a) - triedAt(b))) {
+      if (o.clock() >= now + ALERT_START_MS) return;
+      if ((await bounded(Promise.resolve(alerts.send(call)))) === LATE) return;
     }
   }
 
