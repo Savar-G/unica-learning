@@ -1,3 +1,4 @@
+import { asSaid } from "@/lib/maya-live-line";
 import type { LiveCheck, Spot } from "@/lib/maya-live-math";
 import { placed, readMarks, readSaid, type Said, type TalkMarks } from "@/lib/maya-live-talk";
 import type { MayaTrace, TraceTurn } from "@/lib/maya-trace";
@@ -29,8 +30,7 @@ export interface LiveReport {
   held?: { text: string; from: number }[];
   marks?: TalkMarks;
   cuts?: string[];
-  dashes?: Record<string, string[]>;
-  apart?: string[];
+  dashes?: Record<string, string>;
   checking?: { spot: Spot; review: LiveCheck }[];
   fresh?: { helped: boolean; tried: boolean; right: boolean };
 }
@@ -76,12 +76,11 @@ export function readLiveReport(raw: unknown): LiveReport | null {
   const checking = Array.isArray(r.checking) ? r.checking.filter((x) => typeof x?.review?.sentence === "string" && placed(x)) : [];
   const held = Array.isArray(r.held) ? r.held.filter((x) => typeof x?.text === "string" && Number.isFinite(x.from)) : [];
   const marks = readMarks(r.marks);
-  const dashes = Object.entries(typeof r.dashes === "object" && r.dashes !== null ? r.dashes : {}).filter(([, x]) => Array.isArray(x) && x.every((y) => typeof y === "string"));
-  const apart = Array.isArray(r.apart) ? r.apart.filter((x) => typeof x === "string" && /^[a-z]+-[a-z]+$/.test(x)) : [];
+  const dashes = Object.entries(typeof r.dashes === "object" && r.dashes !== null ? r.dashes : {}).filter(([, x]) => typeof x === "string");
   const cuts = Array.isArray(r.cuts) ? r.cuts.filter((x) => typeof x === "string") : [];
   const timed = Array.isArray(r.uncheckedSaid) && r.uncheckedSaid.length === owed.length ? r.uncheckedSaid.map(readSaid) : null;
   const spots = Array.isArray(r.uncheckedAt) && r.uncheckedAt.length === owed.length && r.uncheckedAt.every((x) => Number.isSafeInteger(x) && x >= 0) ? r.uncheckedAt : null;
-  return { v: 1, model: r.model, voice: r.voice, checker: typeof r.checker === "string" ? r.checker : null, events, dropped: Number.isSafeInteger(r.dropped) ? r.dropped! : 0, ...(Number.isSafeInteger(r.sentences) ? { sentences: r.sentences! } : {}), ...(owed.length ? { unchecked: owed, ...(spots ? { uncheckedAt: spots } : {}), ...(timed ? { uncheckedSaid: timed } : {}) } : {}), ...(checking.length ? { checking } : {}), ...(held.length ? { held } : {}), ...(marks ? { marks } : {}), ...(cuts.length ? { cuts } : {}), ...(apart.length ? { apart } : {}), ...(dashes.length ? { dashes: Object.fromEntries(dashes) } : {}), ...(r.fresh && typeof r.fresh === "object" ? { fresh: r.fresh } : {}) };
+  return { v: 1, model: r.model, voice: r.voice, checker: typeof r.checker === "string" ? r.checker : null, events, dropped: Number.isSafeInteger(r.dropped) ? r.dropped! : 0, ...(Number.isSafeInteger(r.sentences) ? { sentences: r.sentences! } : {}), ...(owed.length ? { unchecked: owed, ...(spots ? { uncheckedAt: spots } : {}), ...(timed ? { uncheckedSaid: timed } : {}) } : {}), ...(checking.length ? { checking } : {}), ...(held.length ? { held } : {}), ...(marks ? { marks } : {}), ...(cuts.length ? { cuts } : {}), ...(dashes.length ? { dashes: Object.fromEntries(dashes) } : {}), ...(r.fresh && typeof r.fresh === "object" ? { fresh: r.fresh } : {}) };
 }
 
 const said = (turns: readonly TraceTurn[]) => turns.flatMap((t) => (t.kind === "maya" && t.output ? [t.output.say] : []));
@@ -150,7 +149,7 @@ export function liveView(trace: LiveCallTrace, late: readonly string[] = []): Li
   const last = events.at(-1)?.at ?? from;
   const owed = [
     ...[...(report.unchecked ?? []), ...late].map((text): LiveEvent => ({ at: last, kind: "reader_failed", text })),
-    ...[...(report.checking ?? []).map((x) => x.review.sentence), ...(report.held ?? []).map((x) => x.text)].map((text): LiveEvent => ({ at: last, kind: "unread_math", text })),
+    ...[...(report.checking ?? []).map((x) => asSaid(x.review.sentence)), ...(report.held ?? []).map((x) => x.text)].map((text): LiveEvent => ({ at: last, kind: "unread_math", text })),
   ];
   return { model, voice, checker, dropped, summary: liveSummary([trace]), moments: [...events, ...owed].filter((e) => e.kind !== "reply" && e.kind !== "stop" && e.kind !== "heard" && e.kind !== "drawing").map((e) => ({ ...e, at: Math.max(0, e.at - from) })) };
 }

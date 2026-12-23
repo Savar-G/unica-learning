@@ -5,7 +5,7 @@ export const unfinished = (text: string) => UNFINISHED.test(text.replace(/[’]/
 
 const TENS = "(?:twen|thir|for|fif|six|seven|eigh|nine)ty";
 const UNIT = "(?:one|two|three|four|five|six|seven|eight|nine)";
-const DASH_APART = new RegExp(`\\b(${TENS})(?: +-|- +)(?=${UNIT}\\b)`, "gi");
+const DASH_APART = new RegExp(`\\b(${TENS})( +- *|- +)(?=${UNIT}\\b)`, "gi");
 const WORTH = `(?:\\d[\\d,]*(?:\\.\\d+)?|${TENS}(?:[ -]${UNIT})?|ten|eleven|twelve|(?:thir|four|fif|six|seven|eigh|nine)teen|${UNIT})`;
 const LEFT = new RegExp(`^(${UNIT})[,.]? (?:(?:so|and) )?(?:is(?: equal to)?|that's|that is|would be|makes|equals|leaves|gives(?: you)?|=) (${WORTH})(?: (plus|\\+|minus|-|less than|more than) (${WORTH}))?(?=$|[.!?;,](?!\\d)| (?:so|and|which|because|then)\\b)`, "i");
 function takesAway(tens: string, rest: string): boolean {
@@ -16,29 +16,28 @@ function takesAway(tens: string, rest: string): boolean {
   const right = how === "less than" ? last - first : how === "minus" || how === "-" ? first - last : first + last;
   return Math.abs(whole - less - right) < 1e-9;
 }
-export const joinedTens = (text: string) => text.replace(DASH_APART, (dash, tens: string, at: number) => `${tens}${takesAway(tens, text.slice(at + dash.length)) ? " - " : "-"}`);
+const UNSURE = "\u2011";
+const DASHES = new RegExp(`(\\w+)( ${UNSURE} |${UNSURE})(\\w+)`, "g");
+export const spelled = (raw: string) => raw.replace(DASH_APART, (all, tens: string, dash: string, at: number) => `${tens}${/^ +- +$/.test(dash) || takesAway(tens, raw.slice(at + all.length)) ? ` ${UNSURE} ` : UNSURE}`);
+export const asSaid = (text: string) => text.replaceAll(` ${UNSURE} `, " - ").replaceAll(UNSURE, "-");
+export const joinedTens = (raw: string) => asSaid(spelled(raw));
+export const isUnsure = (text: string) => text.includes(UNSURE);
+
+const numberAt = (x: RegExpMatchArray) => numbersIn(`${x[1]}-${x[3]}`)[0];
+export const unsureNumbers = (text: string): number[] => [...text.matchAll(DASHES)].map(numberAt);
 
 const MOST_DASHES = 4;
-const MOST_APART = 3;
-const APART = `(?<=\\b${TENS})(?: +-|-(?= )) *(?=${UNIT}\\b)`;
-export const heardApart = (raw: string): string[] => [...raw.matchAll(new RegExp(`\\b(${TENS})${APART}(${UNIT})\\b`, "gi"))].map((x) => `${x[1]}-${x[2]}`.toLowerCase());
-export const asMinus = (text: string, apart: readonly string[]): string => apart.reduce((all, x) => all.replace(new RegExp(`\\b${x}\\b`, "gi"), (found) => found.replace("-", " minus ")), text);
-
-export interface Reading { sentence: string; minus?: string[] }
-export function allReadings(sentence: string, others: readonly string[], talk: readonly string[], apart: readonly string[]): Reading[] {
-  const said = talk.join(" ").toLowerCase();
-  const near = apart.filter((x) => said.includes(x)).sort((a, b) => said.lastIndexOf(b) - said.lastIndexOf(a)).slice(0, MOST_APART);
-  const ways = near.length > 1 ? [...near.map((x) => [x]), near] : near.map((x) => [x]);
-  return [...others.map((x) => ({ sentence: x })), ...ways.map((minus) => ({ sentence, minus })), ...(near.length ? others.map((x) => ({ sentence: x, minus: near })) : [])];
-}
-
-export function otherReadings(raw: string): string[] {
-  const parts = raw.split(new RegExp(APART, "i"));
-  const count = parts.length - 1;
-  if (count < 1 || count > MOST_DASHES) return [];
-  const same = (text: string) => text.replace(/ - /g, " minus ");
-  const readings = Array.from({ length: 2 ** count }, (_, bits) => parts.reduce((text, part, i) => `${text}${(bits >> (i - 1)) & 1 ? " minus " : "-"}${part}`));
-  return readings.filter((x) => x !== same(joinedTens(raw)));
+export interface Words { sentence: string; talk: string[]; before: string[] }
+export function allReadings(said: Words, own: readonly number[] = []): Words[] {
+  const texts = [said.sentence, ...said.before.toReversed(), ...said.talk.toReversed()];
+  const found = texts.flatMap((text, i) => [...text.matchAll(DASHES)].map((x) => ({ i, at: x.index + x[1].length, dash: x[2], own: i > 0 && own.includes(numberAt(x)) })));
+  const open = [...found.filter((x) => !x.own), ...found.filter((x) => x.own)].slice(0, MOST_DASHES);
+  return Array.from({ length: 2 ** open.length }, (_, bits) => {
+    const [sentence, ...rest] = texts.map((text, i) => asSaid(open.filter((x, k) => x.i === i && (bits >> k) & 1).toSorted((a, b) => b.at - a.at)
+      .reduce((all, { at, dash }) => `${all.slice(0, at)}${dash === UNSURE ? " minus " : "-"}${all.slice(at + dash.length)}`, text)));
+    const before = rest.slice(0, said.before.length).toReversed();
+    return { sentence, before, talk: rest.slice(said.before.length).toReversed() };
+  });
 }
 
 const TENS_LAST = /\b(?:twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)\W*$/i;

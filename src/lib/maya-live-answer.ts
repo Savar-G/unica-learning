@@ -77,7 +77,6 @@ function holds(why: string, answer: number, question: string): boolean {
   const results = new Set<number>();
   let last: number | null = null;
   let chained = false;
-  let bare = false;
   const adds = asked.sign === "+" || asked.sign === "-";
   const near = (n: number) => n === answer || results.has(n) || onTheWay(question, n) !== null;
   const matched = (a: number, b: number) => (one.has(a) && two.has(b)) || (one.has(b) && two.has(a)) || results.has(a) || results.has(b);
@@ -96,11 +95,11 @@ function holds(why: string, answer: number, question: string): boolean {
     if (how === "less") return used.length === 2 && near(n) && (back ? b - a : a - b) === n;
     if (how === "move" && back) return used.length === 2 && near(n) && (b - a === n || [asked.a, asked.b].some((x) => x !== b && x + a === n));
     if (used.reduce((sum, x) => sum + x, 0) !== n) return false;
-    if (used.length === 2) return near(n) && (matched(a, b) || (n % 10 === 0 && [a, b].some((x) => x === asked.a || x === asked.b)));
+    if (used.length === 2) return near(n) && (matched(a, b) || (n % 10 === 0 && [a, b].some((x) => x >= 10 && (x === asked.a || x === asked.b))));
     const tens = [asked.a, asked.b].map((x) => Math.floor(x / 10));
     const known = (x: number) => one.has(x) || two.has(x) || results.has(x) || tens.includes(x) || x === 1 || x === 10;
-    const given = (x: number) => Number(one.has(x) || tens[0] === x) + Number(two.has(x) || tens[1] === x) + Number(results.has(x)) + Number(x === 1 || x === 10);
-    return used.every((x) => known(x) && used.filter((y) => y === x).length <= given(x)) && [n, n * 10].some(near) && (tens.every((x) => used.includes(x)) || used.some((x, i) => used.some((y, j) => i !== j && matched(x, y))));
+    const given = (x: number) => Number(one.has(x) || tens[0] === x) + Number(two.has(x) || tens[1] === x) + Number(results.has(x)) + Number((x === 1 || x === 10) && (asked.a % 10) + (asked.b % 10) >= 10);
+    return used.every((x) => known(x) && used.filter((y) => y === x).length <= given(x)) && [n, n * 10].some((x) => x === answer || x === answer - (answer % 10)) && (tens.every((x) => used.includes(x)) || used.some((x, i) => used.some((y, j) => i !== j && matched(x, y))));
   };
   let at = 0;
   for (const x of said.matchAll(RESULT)) {
@@ -109,8 +108,7 @@ function holds(why: string, answer: number, question: string): boolean {
     if (n.length !== 1 || !comesTo(step, n[0])) return false;
     const used = numbersIn(step);
     if (chained && last !== answer && used.length !== 1 && !used.includes(last!)) return false;
-    bare = !used.length && results.size > 0;
-    if (bare && n[0] !== answer && !/\b(?:tens|ones)\b/i.test(step)) return false;
+    if (!used.length && n[0] !== answer) return false;
     chained = used.length > 0 ? results.size > 0 && (used.length === 1 || used.some((u) => results.has(u))) : chained;
     results.add(last = n[0]);
     at = x.index + x[0].length;
@@ -121,8 +119,9 @@ function holds(why: string, answer: number, question: string): boolean {
   if (!left.length) return !wrongEnd;
   const written = [...rest.matchAll(WRITES)].map((x) => ({ carried: /^(?:carr|regroup)/i.test(x[1]), n: numbersIn(x[2])[0] }));
   const works = COUNTS.test(rest) || /\b(?:add(?:ed|ing)?|plus)\b|\+/i.test(rest) || HOW.some(([, words]) => words.test(rest));
+  if (chained && last !== answer && left.length !== 1 && !left.includes(last!)) return false;
   if (!written.length) return left.length === 1 && left[0] === answer && !works ? !wrongEnd : comesTo(rest, answer);
-  if (wrongEnd || bare) return false;
+  if (wrongEnd || written.length > 2 || new Set(written.map((x) => x.carried)).size < written.length) return false;
   const ones = last ?? (asked.sign === "+" ? (asked.a % 10) + (asked.b % 10) : 0);
   return written.length === left.length && ones >= 10 && written.every(({ carried, n }) => (carried ? n === Math.floor(ones / 10) || n === ones - (ones % 10) : n === ones % 10));
 }

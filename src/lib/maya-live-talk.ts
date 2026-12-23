@@ -1,4 +1,5 @@
 import { numbersIn } from "@/lib/maya-live-board";
+import { asSaid } from "@/lib/maya-live-line";
 import type { Spot } from "@/lib/maya-live-math";
 import type { TraceTurn } from "@/lib/maya-trace";
 
@@ -18,7 +19,8 @@ export const keepMarks = ({ child, maya }: TalkMarks): TalkMarks => ({ child: ch
 
 interface Item { child: boolean; text: string; at: number; turn: number }
 
-function heardBy(turns: readonly TraceTurn[], spot: Spot, marks: TalkMarks, open: readonly Said[], until: number): Item[] {
+export type Spelled = (text: string, turn: number, line?: number) => string;
+function heardBy(turns: readonly TraceTurn[], spelled: Spelled, spot: Spot, marks: TalkMarks, open: readonly Said[], until: number): Item[] {
   const items: Item[] = [];
   let at = -Infinity;
   const said = (mark: Said, turn: number, whole?: string) => {
@@ -30,14 +32,14 @@ function heardBy(turns: readonly TraceTurn[], spot: Spot, marks: TalkMarks, open
   turns.forEach((t, turn) => {
     if (t.kind === "child") {
       const mark = until === Infinity ? undefined : marks.child.find((x) => x.turn === turn);
-      if (mark) return said(mark, turn, t.text);
-      if (turn < spot.turn) items.push({ child: true, text: t.text, at, turn });
+      if (mark) return said(mark, turn, spelled(t.text, turn));
+      if (turn < spot.turn) items.push({ child: true, text: spelled(t.text, turn), at, turn });
     }
     if (t.kind !== "maya" || turn > spot.turn) return;
     t.output?.say.forEach((text, line) => {
       if (turn === spot.turn && line >= spot.line) return;
       at = marks.maya.find((x) => x.spot.turn === turn && x.spot.line === line)?.from ?? at;
-      items.push({ child: false, text, at, turn });
+      items.push({ child: false, text: spelled(text, turn, line), at, turn });
     });
   });
   if (until !== Infinity) for (const mark of open) said(mark, turns.length);
@@ -56,11 +58,11 @@ function written(items: readonly Item[], spot: Spot, hide: (text: string) => str
 }
 
 // External (GPT-Live, measured 2026-12-23): after the worker's shift, the end of a child's word is marked between 380 ms before and 20 ms after its real end, in steps of 200 ms.
-export function talkBefore(turns: readonly TraceTurn[], spot: Spot, marks: TalkMarks, open: readonly Said[], hide: (text: string) => string): Moment & { other?: Moment } {
+export function talkBefore(turns: readonly TraceTurn[], spelled: Spelled, spot: Spot, marks: TalkMarks, open: readonly Said[], hide: (text: string) => string): Moment & { other?: Moment } {
   const from = marks.maya.find((x) => x.spot.turn === spot.turn && x.spot.line === spot.line)?.from;
-  if (from === undefined) return written(heardBy(turns, spot, marks, open, Infinity), spot, hide);
-  const [sure, maybe] = [from - SURE_BEFORE_MS, from + MAYBE_BEFORE_MS].map((until) => heardBy(turns, spot, marks, open, until));
-  const answers = [sure, maybe].map((items) => items.flatMap((x) => (x.child ? numbersIn(x.text) : [])).at(-1));
+  if (from === undefined) return written(heardBy(turns, spelled, spot, marks, open, Infinity), spot, hide);
+  const [sure, maybe] = [from - SURE_BEFORE_MS, from + MAYBE_BEFORE_MS].map((until) => heardBy(turns, spelled, spot, marks, open, until));
+  const answers = [sure, maybe].map((items) => items.flatMap((x) => (x.child ? numbersIn(asSaid(x.text)) : [])).at(-1));
   const changed = answers[0] !== undefined && answers[1] !== undefined && answers[0] !== answers[1];
   return { ...written(maybe, spot, hide), ...(changed ? { other: written(sure, spot, hide) } : {}) };
 }

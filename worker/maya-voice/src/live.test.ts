@@ -7,6 +7,7 @@ import { limitsOf, memoryWordingHistoryStore, SAFETY_GUIDANCE } from "@/lib/maya
 import { mayaCalls, recordView, type CallSeams } from "@/lib/maya-call";
 import { memoryCallStore, memoryConnectionLog } from "@/lib/maya-call-memory";
 import type { LiveReader, LiveReading } from "@/lib/maya-live-ai";
+import { numbersIn } from "@/lib/maya-live-board";
 import type { LiveCheck } from "@/lib/maya-live-math";
 import type { MathReviewer } from "@/lib/maya-math-review";
 import { ruleMayaModel } from "@/lib/maya-model-fake";
@@ -2742,6 +2743,34 @@ describe("turn timing in a live call", () => {
     expect(c.report()).not.toContain("wrong_math");
     expect(c.report()).toContain("unread_math");
     expect(c.said("reply").join(" ")).not.toMatch(/You just said/);
+  });
+
+  const worth = (text: string) => {
+    const [first, ...rest] = text.split(/ (plus|minus) /i);
+    return rest.reduce((sum, x, i) => (i % 2 ? sum + (/plus/i.test(rest[i - 1]) ? 1 : -1) * numbersIn(x)[0] : sum), numbersIn(first)[0]);
+  };
+  const sums: MathReviewer<LiveCheck>["review"] = async ({ sentence, talk }) => {
+    const all = [...talk.map((x) => x.replace(/^\w+: /, "")), sentence];
+    const ask = all.findLast((x) => /^What is /i.test(x));
+    const said = talk.findLast((x) => x.startsWith("Child: "))?.slice(7);
+    const claims = [sentence, ...(/right/.test(sentence) && said ? [said] : [])].flatMap((x) => { const [left, right] = x.replace(/^Yes, /, "").split(" is "); return right && numbersIn(right).length && numbersIn(left).length ? [worth(left) === worth(right)] : []; });
+    const answered = ask && said && !/ is /.test(said) && /right|^Yes/.test(sentence) ? [worth(ask.replace(/^What is /i, "")) === worth(said)] : [];
+    return [...claims, ...answered].every(Boolean) ? { verdict: "true", reason: "all true" } : { verdict: "false", reason: "It is not." };
+  };
+  it.each([
+    ["What is twenty -four plus eight? ", "Twenty-four.", "That's right! ", false], ["What is twenty -four plus eight? ", "24", "That's right! ", false], ["What's your first idea? ", "Twenty -four plus eight is twenty-four.", "That's right! ", false],
+    ["What is twenty-four plus twenty -four? ", "40", "That's right! ", false], ["What is twenty -four plus twenty-four? ", "40", "That's right! ", false], ["What is twenty -four plus thirty -five plus twenty -six? ", "67", "That's right! ", false],
+    ["What is twenty -four plus thirty -five? ", "51", "Yes, twenty -four plus thirty-five is 51. ", false], ["What is twenty - four plus two? ", "26", "That's right! ", false],
+    ["What is twenty -four plus eight? ", "25", "That's right! ", true], ["What is twenty -four plus thirty -five? ", "52", "Yes, twenty -four plus thirty-five is 52. ", true],
+  ])("reads every unclear dash in the talk on its own: %s%s %s", async (question, line, praise, wrong) => {
+    const c = await liveCall({ review: sums });
+    await c.join();
+    await c.maya(question);
+    await c.child(line);
+    await c.maya(praise);
+    await c.clock.advance(4000);
+    expect(c.report().includes("wrong_math")).toBe(wrong);
+    if (!wrong) expect(c.report()).toContain("unread_math");
   });
 
   it("still corrects false praise when neither reading of a dash before it makes it true", async () => {

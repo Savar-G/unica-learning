@@ -1,5 +1,6 @@
 import type { LiveSession } from "@/lib/maya-live";
-import { asMinus, type Reading } from "@/lib/maya-live-line";
+import { numbersIn } from "@/lib/maya-live-board";
+import { allReadings, asSaid, type Words } from "@/lib/maya-live-line";
 import { sameSpot, spotId, type LiveCheck, type MathFix, type Spot } from "@/lib/maya-live-math";
 import type { MathReviewResult } from "@/lib/maya";
 import { runMathReview, type MathReviewer } from "@/lib/maya-math-review";
@@ -76,28 +77,34 @@ export class SpokenMath {
   }
 
   private async verdict(job: Job): Promise<{ result: MathReviewResult; unclear: string | null }> {
-    const { other, readings = [], ...main } = job.review;
-    const mixed = other && !this.host.live.judges(main.sentence);
+    const { other, ...main } = job.review;
+    const mixed = other && !this.host.live.judges(asSaid(main.sentence));
     const unsure = (why: string, reason: string) => ({ verdict: "unsure" as const, reason: `${why}: ${reason}` });
     let left = other ? (mixed ? 3 : 2) * TRIES_WITH_OTHER : TRIES;
+    const readings = (input: LiveCheck) => allReadings(input, numbersIn(input.question));
+    const read = (input: LiveCheck, words: Words) => runMathReview(this.host.checker!, { ...input, ...words }, MATH_LIMIT_MS, undefined, MATH_LIMIT_MS, this.stopped.signal);
     const ask = async (input: LiveCheck, tries: number): Promise<MathReviewResult> => {
       left--;
-      const read = ({ sentence, minus = [] }: Reading) => runMathReview(this.host.checker!, { ...input, sentence, talk: input.talk.map((x) => asMinus(x, minus)), before: input.before.map((x) => asMinus(x, minus)) }, MATH_LIMIT_MS, undefined, MATH_LIMIT_MS, this.stopped.signal);
-      const result = await read(input);
-      if (result.verdict === "false" && readings.length) {
-        const again = await Promise.all(readings.map(async (x) => { const first = await read(x); return first.verdict === "unsure" ? read(x) : first; }));
-        if (again.some((x) => x.verdict === "true")) return unsure("the dash can be read two ways", result.reason);
-        if (again.some((x) => x.verdict === "unsure")) return unsure("the dash can be read two ways, and one could not be checked", result.reason);
-      }
+      const result = await read(input, readings(input)[0]);
       return result.verdict === "unsure" && tries > 1 && left > 0 && this.jobs.has(job) ? ask(input, tries - 1) : result;
+    };
+    const unclearDash = async (input: LiveCheck): Promise<string | null> => {
+      const found = await Promise.all(readings(input).slice(1).map(async (x) => { const first = await read(input, x); return first.verdict === "unsure" ? read(input, x) : first; }));
+      if (found.some((x) => x.verdict === "true")) return "a dash can be read two ways";
+      return found.some((x) => x.verdict === "unsure") ? "a dash can be read two ways, and one could not be checked" : null;
     };
     if (!other) {
       const first = await ask(main, 2);
       if (first.verdict !== "false" || !this.jobs.has(job)) return { result: first, unclear: null };
-      const second = await ask(main, 2);
+      const [second, dash] = await Promise.all([ask(main, 2), unclearDash(main)]);
+      if (dash) return { result: unsure(dash, first.reason), unclear: null };
       return { result: second.verdict === "false" ? first : unsure("a second check did not agree", second.reason), unclear: null };
     }
-    const [newest, earlier, alone] = await Promise.all([main, { ...main, ...other }, ...(mixed ? [{ ...main, talk: [], before: [] }] : [])].map((input) => ask(input, TRIES_WITH_OTHER)));
+    const [newest, earlier, alone] = await Promise.all([main, { ...main, ...other }, ...(mixed ? [{ ...main, talk: [], before: [] }] : [])].map(async (input) => {
+      const result = await ask(input, TRIES_WITH_OTHER);
+      const dash = result.verdict === "false" ? await unclearDash(input) : null;
+      return dash ? unsure(dash, result.reason) : result;
+    }));
     if (newest.verdict === earlier.verdict) return { result: newest, unclear: null };
     const wrong = [newest, earlier].find((x) => x.verdict === "false");
     if (wrong && alone?.verdict === "false") return { result: alone, unclear: null };

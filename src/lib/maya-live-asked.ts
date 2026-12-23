@@ -2,7 +2,7 @@ import { ownTry, sumOf } from "@/lib/maya-live-answer";
 import { numbersIn } from "@/lib/maya-live-board";
 import { asksSum, neutralTalk } from "@/lib/maya/neutral-talk";
 import { stepFacts } from "@/lib/maya/tutor";
-import { endOf, type Said, type TalkMarks } from "@/lib/maya-live-talk";
+import type { Said, TalkMarks } from "@/lib/maya-live-talk";
 import type { TraceTurn } from "@/lib/maya-trace";
 import type { OperationPackage } from "@/lib/question-package";
 
@@ -28,32 +28,32 @@ export function lastAsked(question: string, turns: readonly TraceTurn[], since =
   return FIRST_ASK.test(ask) && talk.every((t) => t.kind !== "child" || HELLO.test(plain(t.text))) ? "first" : null;
 }
 
-const METHOD = /\b(?:carry|carried|carrying|add|adding|subtract|subtracting|take away|taking away|borrow|borrowing|regroup|regrouping|trade|trading|plus|minus|times|multiply|divide|ones|tens)\b/i;
-const ASKS_BACK = /^(?:(?:hmm+|good question|great question)[,.!]? )?(?:what (?!if\b|about\b)|which\b|where\b|(?:how|why) (?:did|do|would|can|could) you\b|(?:can|could) you (?:tell|show) me (?:more|what|how|why|which|where)\b)[^.!]*\?\W*$/i;
+const METHOD = /\b(?:add|count|t[ao]k(?=e|en|ing)|took|carr|borrow|split|broke|mov|subtract|multipl|divid|regroup|trad|put|wr[io]t|us)(?:e|es|ed|en|s|ies|ied|y|ing|ying)?\b|\b(?:plus|minus|times|ones|tens)\b|\bgo(?:es|ing)? (?:up|down|left|right|across|by)\b/i;
 const SMALL_TALK = /\b(?:hear me|your name|who are you|how are you|are you (?:a|an|real|there|ai)|bathroom|washroom|toilet|a break|stop now|leave now|all done)\b/i;
-const ASKS_IT = /^(?:(?:so|um|uh|but|and|okay|ok|wait|oh)[,.]? )*(?:do|does|did|should|shall|can|could|would|is|am|are|must|what|which|how|why|where) (?:i|it|that|this|we|the|you)\b/i;
-const JUDGES_IT = /^(?:(?:oh|ooh|well|hmm+|and|so)[,.!]? )*(?:yes|yeah|yep|yup|no|nope|not (?:quite|yet|exactly)|right|exactly|correct|perfect|absolutely|definitely|of course|totally|sure|go ahead|go for it|mm-?hmm|uh-?huh|you (?:do|did|don't|can|could|should|got it|nailed it|are|were)|(?:that|it)(?:'s| is| works| would| will| makes| sounds)|sounds (?:good|great|right)|(?:good|great|nice|smart|clever|lovely)(?: (?:idea|plan|start|thinking|work|job|call|move|step|way|choice|one))?(?=[.!,]|$))(?!\w)/i;
-const COMFORTS = /^(?:no (?:worries|problem|rush|hurry|pressure)|(?:that|it)(?:'s| is) (?:totally |perfectly |all )?(?:ok|okay|fine|right to|alright|normal|a (?:good|great) question)|you (?:can do|don't have to))\b/i;
-const WORKS = /\b(?:add|count|t[ao]ke|took|carr|borrow|split|broke|mov|subtract|multipl|divid|put|wr[io]te|us)(?:e|ed|ied|y|ing|ying)?\b/i;
-const patient = (asked: string) => HELLO.test(asked) || SMALL_TALK.test(asked) || (ownTry(asked) && !numbersIn(asked).length && !WORKS.test(asked));
-const methodAsked = (x: string) => METHOD.test(x) || (SMALL_TALK.test(x) ? x.split(/,|\bor\b/i).some((part) => !SMALL_TALK.test(part) && ASKS_IT.test(part.trim())) : x.includes("?") || ASKS_IT.test(x.trim()));
-export const lastChild = (turns: readonly TraceTurn[]) => turns.findLast((t) => t.kind === "child")?.text ?? "";
-export function answersChild(question: string, text: string, child: string, said = true): boolean {
-  const asked = plain(child);
-  if (onlyWaits(text) || (ASKS_BACK.test(plain(text)) && neutralTalk(question, text))) return false;
-  return (asked.match(/[^.?!]+[.?!]*/g) ?? []).some(methodAsked) || (said && !!asked && JUDGES_IT.test(plain(text)) && !COMFORTS.test(plain(text)) && !patient(asked));
+const ASKS_IT = /^(?:(?:um|uh|okay|ok|wait|oh) )*(?:do|does|did|should|shall|can|could|would|is|am|are|must|what|which|how|why|where) (?:i|it|that|this|we|the|you)\b/i;
+const chat = (question: string, part: string) => !METHOD.test(part) && !numbersIn(part).length && (HELLO.test(part) || SMALL_TALK.test(part) || (!ASKS_IT.test(part) && (ownTry(part) || neutralTalk(question, part))));
+const onlyChat = (question: string, child: string) => plain(child).split(/[.?!,…]+|\b(?:and|or|but|so)\b/i).every((part) => !part.trim() || chat(question, part.trim()));
+
+const ASKS_IDEA = new RegExp(`^${LEAD}(?:(?:good|great) question[,.!]? |hmm+[,.!]? )?(?:${[
+  "what(?:'s| is) your (?:first |next |own )?(?:idea|thought|guess|answer|step|plan)", "what (?:do|did|would) you (?:think|try|do|say)(?: (?:so far|first|next|now|then|instead))?", "what did you get", "what have you (?:tried|got|done)(?: so far)?",
+  "what are you thinking", "what made you (?:think|say|pick|choose) (?:that|so|it)", "how do you know", "how would you start", "why (?:do|did) you (?:think|say|pick|choose) (?:that|so|it)", "where are you now", "(?:can you )?tell me (?:more(?: about (?:that|it))?|what you(?:'re| are) thinking)",
+].join("|")})[?.!]*$`, "i");
+export function givesHelp(question: string, text: string, child: readonly string[]): boolean {
+  if (onlyWaits(text) || ASKS_IDEA.test(plain(text)) || (asksSum(question, text) && onlyTheSum(text))) return false;
+  return child.some((x) => !onlyChat(question, x));
 }
+export const childLines = (turns: readonly TraceTurn[], since = 0) => turns.slice(Math.max(0, since)).flatMap((t) => (t.kind === "child" ? [t.text] : []));
 
 const WAITS = new RegExp(`^${LEAD}(?:take your time|(?:there's )?no (?:rush|hurry)|i'm (?:listening|here)|how did you (?:get|do|work out|figure out|find) (?:that|it)(?: out)?|(?:can you )?tell me how you (?:got|did) (?:that|it)|i(?: didn't|'m sorry,? i didn't) (?:hear|catch) (?:you|that)|(?:can you )?say (?:that|it) again(?: for me)?)[?.!]*$`, "i");
 export const onlyWaits = (text: string) => WAITS.test(plain(text));
 
 export const HEARD_AFTER_MS = 900;
-export function helpedLate(question: string, turns: readonly TraceTurn[], marks: TalkMarks, said: Said, child: string): boolean {
-  const next = Math.min(...marks.child.filter((x) => x.from > said.from).map((x) => x.from));
+export function helpedLate(question: string, turns: readonly TraceTurn[], marks: TalkMarks, said: Said, child: string, { since = 0, until = Infinity } = {}): boolean {
   return marks.maya.some(({ spot, from }) => {
     const turn = turns[spot.turn];
     const text = turn?.kind === "maya" ? turn.output?.say[spot.line] : undefined;
-    return !!text && from + HEARD_AFTER_MS >= endOf(said) && from + HEARD_AFTER_MS <= next && answersChild(question, text, child);
+    const at = from + HEARD_AFTER_MS;
+    return !!text && spot.turn >= since && at >= said.from && at <= until && givesHelp(question, text, [child]);
   });
 }
 
