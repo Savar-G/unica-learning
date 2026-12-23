@@ -18,6 +18,12 @@ function takesAway(tens: string, rest: string): boolean {
 }
 export const joinedTens = (text: string) => text.replace(DASH_APART, (dash, tens: string, at: number) => `${tens}${takesAway(tens, text.slice(at + dash.length)) ? " - " : "-"}`);
 
+const EITHER_DASH = new RegExp(`\\b(${TENS})( - |-)(?=${UNIT}[,.]? (?:(?:so|and) )?(?:is(?: equal to)?|that's|that is|would be|makes|equals|leaves|gives(?: you)?|=) ${WORTH}\\b)`, "gi");
+export function otherDash(text: string): string | null {
+  const other = text.replace(EITHER_DASH, (_, tens: string, dash: string) => `${tens}${dash === "-" ? " minus " : "-"}`);
+  return other === text ? null : other;
+}
+
 const TENS_LAST = /\b(?:twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)\W*$/i;
 const UNIT_FIRST = /^-?(?:one|two|three|four|five|six|seven|eight|nine)\b/i;
 

@@ -2409,14 +2409,21 @@ describe("turn timing in a live call", () => {
     expect(t.events.filter(([k]) => k === "sentence").map(([, v]) => v)).toEqual(["Seven plus nine is … the six down.", "Go on."]);
   });
 
-  it("keeps words the child heard before a noise when their text comes late", () => {
+  it("keeps words the child heard before a noise when their text comes late, however short, and never words that were muted", () => {
     const t = track();
-    t.run(500, { maya: true });
-    const from = t.now() - 1400;
-    t.run(200, { child: true });
-    expect(t.turns.yielding).toBe(true);
+    const from = t.now() - 900;
+    t.run(200, { maya: true });
+    t.run(600, { child: true });
     t.turns.delta("Yes! ", from);
     t.turns.delta("Now the tens. ", t.now() - 900);
+    t.run(1500, {});
+    expect(t.events.filter(([k]) => k === "sentence").map(([, v]) => v)).toEqual(["Yes!"]);
+    const muted = t.now() - 900;
+    t.run(600, { child: true });
+    t.run(400, {});
+    t.run(600, { maya: true });
+    t.run(200, { child: true });
+    t.turns.delta("That's right! ", muted);
     t.run(1500, {});
     expect(t.events.filter(([k]) => k === "sentence").map(([, v]) => v)).toEqual(["Yes!"]);
   });
@@ -2629,5 +2636,51 @@ describe("turn timing in a live call", () => {
     expect(c.call.live!.session.assistance).toEqual([]);
     await c.child("My neighbour lent me a hand.");
     expect(c.call.live!.session.assistance).toContain("hint");
+  });
+
+  it.each(["Twenty -four is sixteen exactly. ", "Twenty -four is sixteen, plus eight. ", "Twenty -four is sixteen left. "])("does not correct a true sentence whose dash can be read two ways: %s", async (sentence) => {
+    const truth = /^twenty minus four is sixteen(?: exactly| left)?\.$|^twenty-four is sixteen, plus eight\.$/i;
+    const c = await liveCall({ review: async (input) => (truth.test(input.sentence) || /idea/.test(input.sentence) ? { verdict: "true", reason: "all true" } : { verdict: "false", reason: "It is not." }) });
+    await c.join();
+    await c.maya("What's your first idea? ");
+    await c.maya(sentence);
+    await c.clock.advance(3000);
+    expect(c.report()).not.toContain("wrong_math");
+    expect(c.report()).not.toContain("unread_math");
+  });
+
+  it("saves a whole sentence within a second of its last word, before Maya has stopped sounding", async () => {
+    const c = await liveCall();
+    await c.join();
+    for (const word of ["Seven plus nine ", "is ", "fifteen."]) { c.run.delta(word, c.clock.timers.now() - 900); c.run.mayaAudio(LOUD); await c.clock.advance(100); }
+    for (let i = 0; i < 11; i++) { c.run.mayaAudio(LOUD); await c.clock.advance(100); }
+    expect(c.row().live).toMatchObject({ text: { live: { held: [{ text: "Seven plus nine is fifteen." }] } } });
+  });
+
+  it("records a judgement the child heard when its text comes only as the voice closes", async () => {
+    const c = await liveCall({ review: async () => ({ verdict: "false", reason: "27 plus 39 is 66." }), onClose: (run) => run.delta("Yes! ", from) });
+    let from = 0;
+    await c.join();
+    await c.maya("What's your first idea?");
+    await c.child("I got 56.");
+    from = c.clock.timers.now() - 900;
+    for (let i = 0; i < 3; i++) { c.run.mayaAudio(LOUD); await c.clock.advance(100); }
+    await c.ended(c.run.hangUp());
+    const events = c.row().trace!.live!.events.filter((e) => e.kind === "wrong_math" || e.kind === "unread_math");
+    expect(events.map((e) => e.text).join(" ")).toContain("Yes!");
+  });
+
+  it("gives a check that starts late in a hang-up time to answer", async () => {
+    const c = await liveCall({ review: () => new Promise((resolve) => void c.clock.timers.set(200, () => resolve({ verdict: "false", reason: "27 plus 39 is 66." }))) });
+    await c.join();
+    await c.maya("What's your first idea?");
+    await c.child("I got 56.");
+    const from = c.clock.timers.now() - 900;
+    for (let i = 0; i < 3; i++) { c.run.mayaAudio(LOUD); await c.clock.advance(100); }
+    const end = c.run.hangUp();
+    await c.clock.advance(300);
+    c.run.delta("Yes! ", from);
+    await c.ended(end);
+    expect(c.row().trace!.live!.events.filter((e) => e.kind === "wrong_math").map((e) => e.text).join(" ")).toContain("Yes!");
   });
 });

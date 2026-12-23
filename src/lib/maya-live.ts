@@ -6,7 +6,7 @@ import { childTurnFacts, childAnswerOf, liveHelp, withHelp } from "@/lib/maya/se
 import { doneReply } from "@/lib/maya/teaching-reads";
 import { isTutorQuestion, stepFacts, tutorKind } from "@/lib/maya/tutor";
 import { againstReason, cleanAnswer, inQuestion, onTheWay, outsideHelp, toldHelp, ownTry, plainAnswer, sumText, trueStep, turnsBack } from "@/lib/maya-live-answer";
-import { askedWhole, knownValues, onlyWaits, statesWhole } from "@/lib/maya-live-asked";
+import { knownValues, lastAsked, onlyWaits, statesWhole } from "@/lib/maya-live-asked";
 import { numbersIn, spokenDrawing } from "@/lib/maya-live-board";
 import { joinedLine, joinedTens } from "@/lib/maya-live-line";
 import { endOf, keepMarks, mayStart, talkBefore, type Said } from "@/lib/maya-live-talk";
@@ -302,6 +302,7 @@ export function liveSession(options: TextSessionOptions & { resume: SavedTextSes
     }
     return found;
   };
+  const triedFresh = () => turns.slice(turns.findIndex((t) => t.kind === "maya" && !!t.output?.say.some((x) => asksSum(easy.text, x)))).some((t) => t.kind === "child" && numbersIn(t.text).length > 0);
   const takeBack = (fresh: NonNullable<LiveReport["fresh"]>) => {
     fresh.right = false;
     const event = report.events.findLastIndex((e) => e.kind === "fresh_right");
@@ -359,7 +360,7 @@ export function liveSession(options: TextSessionOptions & { resume: SavedTextSes
         fresh.tried ||= again || !ownTry(heard);
         if (typeof target !== "number" || fresh.right || (!childSaid.length && !again)) return none;
         const offered = turns.findLastIndex((t) => t.kind === "maya" && !!t.output?.say.some((x) => asksSum(easy.text, x)));
-        const asked = askedWhole(easy.text, turns.slice(0, -1), Math.max(0, offered));
+        const asked = lastAsked(easy.text, turns.slice(0, -1), Math.max(0, offered));
         const value = asking(easy.text) ? cleanAnswer(heard, easySum) : null;
         const alone = !fresh.tried && !fresh.helped;
         fresh.tried ||= value !== null || !trueStep(heard, target);
@@ -379,8 +380,8 @@ export function liveSession(options: TextSessionOptions & { resume: SavedTextSes
       const plain = childTurnFacts(session, null).filter((f) => !f.endsWith("not a value of this question."));
       const miss = read?.verdict === "wrong" && typeof read.value === "number" ? read.value : null;
       const way = miss === null ? null : inQuestion(pkgSum, miss) ?? plain.find((f) => f.includes(": right for")) ?? onTheWay(pkgSum, miss) ?? (known.has(miss) ? `${miss} is in the question or its steps` : null);
-      const asked = askedWhole(pkg.text, turns.slice(0, -1));
-      const held = miss !== null && !stated && !(aboutWhole && asked && CLAIMS.test(heard)) && (!aboutWhole || !asked || way !== null);
+      const asked = lastAsked(pkg.text, turns.slice(0, -1));
+      const held = miss !== null && !stated && !(aboutWhole && asked === "whole" && CLAIMS.test(heard)) && (!aboutWhole || !asked || way !== null);
       const answer = aboutWhole && !held ? read : null;
       const facts = [...new Set([...(aboutWhole && !held ? childTurnFacts(session, answer) : plain), ...turnFacts(session).filter((f) => !held || !f.wrong).filter((f) => aboutWhole || !f.wrong || before.solved !== "child").map((f) => (aboutWhole || !f.wrong ? f.text : `If you had asked for this question's own numbers and not another sum: ${f.text}`))])]
         .map((fact) => fact.replace(CODE_LABEL, "")).filter((fact) => !UNSURE_FACT.test(fact)).slice(0, 4);
@@ -396,7 +397,7 @@ export function liveSession(options: TextSessionOptions & { resume: SavedTextSes
       if (struggling) { log("stuck"); stuck++; }
       if (session.solved && !before.solved) {
         log("right");
-        if (againstReason(heard, pkgSum, read?.value)) session = withHelp(session, "hint");
+        if (againstReason(heard, pkgSum, (pkg.answer.value as { value?: unknown }).value)) session = withHelp(session, "hint");
         notes.push(`They have the right whole answer now. ${aboutWhole ? "Tell them it is right." : "If you had asked for something else, first say that this is the answer to the whole question."} Ask about their reasoning only if a step was wrong or missing, then finish.`);
         stuck = 0;
       } else if (session.done.length > before.done.length) {
@@ -427,7 +428,7 @@ export function liveSession(options: TextSessionOptions & { resume: SavedTextSes
       reply.push(text);
       report.sentences = (report.sentences ?? 0) + 1;
       turn.output!.say.push(text);
-      if (report.fresh) report.fresh.helped ||= (!report.fresh.right && childSaid.length > 0 && !onlyWaits(text)) || !neutralTalk(easy.text, text) || ONE_MORE.test(text);
+      if (report.fresh) report.fresh.helped ||= (!report.fresh.right && triedFresh() && !onlyWaits(text)) || !neutralTalk(easy.text, text) || ONE_MORE.test(text);
       else if (session.solved === null && ONE_MORE.test(text)) session = withHelp(session, "hint");
       const help = report.fresh ? null : liveHelp(session, reply.join(" "));
       if (help) session = withHelp(session, help);

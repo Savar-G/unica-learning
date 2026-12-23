@@ -1,4 +1,5 @@
 import type { LiveSession } from "@/lib/maya-live";
+import { otherDash } from "@/lib/maya-live-line";
 import { sameSpot, spotId, type LiveCheck, type MathFix, type Spot } from "@/lib/maya-live-math";
 import type { MathReviewResult } from "@/lib/maya";
 import { runMathReview, type MathReviewer } from "@/lib/maya-math-review";
@@ -80,7 +81,13 @@ export class SpokenMath {
     let left = other ? (mixed ? 3 : 2) * TRIES_WITH_OTHER : TRIES;
     const ask = async (input: LiveCheck, tries: number): Promise<MathReviewResult> => {
       left--;
-      const result = await runMathReview(this.host.checker!, input, MATH_LIMIT_MS, undefined, MATH_LIMIT_MS, this.stopped.signal);
+      const read = (sentence: string) => runMathReview(this.host.checker!, { ...input, sentence }, MATH_LIMIT_MS, undefined, MATH_LIMIT_MS, this.stopped.signal);
+      const result = await read(input.sentence);
+      const dash = result.verdict === "false" ? otherDash(input.sentence) : null;
+      if (dash) {
+        const again = await read(dash);
+        if (again.verdict === "true") return again;
+      }
       return result.verdict === "unsure" && tries > 1 && left > 0 && this.jobs.has(job) ? ask(input, tries - 1) : result;
     };
     const unsure = (why: string, reason: string) => ({ verdict: "unsure" as const, reason: `${why}: ${reason}` });

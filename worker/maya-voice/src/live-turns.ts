@@ -9,7 +9,11 @@ const YIELD_AFTER_MS = 120;
 const YIELD_GAP_MS = 60;
 const YIELD_END_MS = 100;
 const NO_SOUND_MS = 300;
-const HEARD_AFTER_MS = 1_100;
+const HEARD_FROM_MS = 900;
+const HEARD_TO_MS = 1_200;
+const HEARD_FOR_MS = 100;
+const SPANS_KEPT = 60;
+const MAYA_RATE = 24_000;
 export const GAP = "…";
 export const UNHEARD_MS = 6000;
 export const IGNORED_MS = 12_000;
@@ -52,6 +56,7 @@ export class LiveTurns {
   private ignoredFrom = 0;
   private soundAt: number | null = null;
   private open = false;
+  private spans: { from: number; to: number }[] = [];
   private talkMs = 0;
   private quietMs = 0;
   private yields = false;
@@ -70,6 +75,10 @@ export class LiveTurns {
   get awaiting() { return this.waiting; }
   get replying() { return this.open; }
   get pending() { return this.words.trim() ? { from: this.wordsFrom } : null; }
+  get unsaid() {
+    const text = this.words.trim();
+    return text ? [{ text: /[.!?]["')\]]*$/.test(text) ? text : `${text} ${GAP}`, from: this.wordsFrom }] : [];
+  }
   get lastSound() { return Math.max(this.mayaAt, this.childAt); }
   get lastChild() { return this.childAt; }
   get lastMaya() { return this.mayaAt; }
@@ -112,9 +121,10 @@ export class LiveTurns {
     if (this.yields && this.open) this.gap = true;
   }
 
-  maya(samples: Int16Array) {
+  maya(samples: Int16Array, rate = MAYA_RATE) {
     if (!loud(samples, MAYA_LEVEL)) return;
     const now = this.now();
+    this.sounded(now, now + (samples.length * 1000) / rate);
     const fresh = now - this.mayaAt > HELD_MS;
     if (fresh) this.mayaFrom = now;
     this.mayaAt = now;
@@ -132,7 +142,15 @@ export class LiveTurns {
     }
   }
 
-  wasHeard(from: number | undefined) { return from !== undefined && from + HEARD_AFTER_MS <= this.mayaAt; }
+  private sounded(from: number, to: number) {
+    const last = this.spans.at(-1);
+    if (last && from - last.to <= YIELD_END_MS) last.to = Math.max(last.to, to);
+    else this.spans = [...this.spans.slice(1 - SPANS_KEPT), { from, to }];
+  }
+
+  wasHeard(from: number | undefined) {
+    return from !== undefined && this.spans.some((x) => Math.min(x.to, from + HEARD_TO_MS) - Math.max(x.from, from + HEARD_FROM_MS) >= HEARD_FOR_MS);
+  }
 
   delta(text: string, from = this.now()) {
     if (this.wasHeard(from)) return this.take(text, from);

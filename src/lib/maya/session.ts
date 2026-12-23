@@ -4464,7 +4464,7 @@ function triedLive(s: Session): boolean {
 export function liveHelp(s: Session, text: string): Assistance | null {
   if (!teachable(s) || (s.solved === "child" && s.lastResult === "right")) return null;
   const kind = tutorHelpOf(s, sentencesOf(text), [], s.tutor!.drawn, false);
-  return kind !== "hint" || sentencesOf(text).some((x) => !neutralTalk(s.package!.text, x) || (!s.thinking && triedLive(s) && !COURTESY.test(x))) ? kind : null;
+  return kind !== "hint" || sentencesOf(text).some((x) => !neutralTalk(s.package!.text, x) || (triedLive(s) && !COURTESY.test(x))) ? kind : null;
 }
 
 function replyLive(s: Session, base: Session, text: string): void {

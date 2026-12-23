@@ -32,7 +32,7 @@ export interface LiveEars {
   modelReady(): void;
   modelFailed(fatal: boolean, code?: string): void;
   childAudio(samples: Int16Array, rate: number): void;
-  mayaAudio(samples: Int16Array): void;
+  mayaAudio(samples: Int16Array, rate?: number): void;
   delta(text: string, from?: number): void;
   partial(text: string, id?: string, from?: number, to?: number): void;
   heard(text: string, id?: string, from?: number, to?: number): void;
@@ -103,7 +103,7 @@ export function liveVoice(options: { keys: LiveKeys; voice: string; instructions
     const audio = duplex.audioStream.pipeThrough(new TransformStream({
       transform(value, out) {
         if (hushed || !ears || ears.silent || ears.yielding) value.frame.data.fill(0);
-        else ears.mayaAudio(value.frame.data);
+        else ears.mayaAudio(value.frame.data, value.frame.sampleRate);
         out.enqueue(value);
       },
     }));

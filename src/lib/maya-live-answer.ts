@@ -16,7 +16,7 @@ const TOLD = /\b(?:my|told|tell|said|says|guess\w*|mean|mom|dad|friend|he|she|th
 
 const WAITS = new Set(`um uh er hmm mm oh ah so well ok okay alright yes yeah yep sure ready cool right let me see think thinking i i'm i'll it it's that that's this is the my a an and
   try trying do doing give got get gives makes make made equals answer guess believe say maybe probably pretty quite wait hold on hang one second sec minute because 'cause cause cuz since
-  plus minus times divided by add added adding take took taking away subtract subtracted multiply multiplied count counted counting move moved carry carried borrow borrowed split broke
+  plus minus times divided by add added adding take took taking away subtract subtracted multiply multiplied count counted counting move moved carry carried borrow borrowed split broke wrote write put
   to from into up ten tens ones hundred then left over know go going hi hello maya please thanks thank you bye goodbye yay woohoo haha easy done finished did`.split(/\s+/));
 const TURNS_BACK = /\b(?:no|not|nope|or|wait|actually|mean|oops|sorry)\b|n't\b/i;
 const FAMILY = "(?:(?:step)?(?:mom|mum|dad|brother|sister|mother|father)|mommy|momma|mummy|mam|mama|daddy|dada|papa|pappy|gran|granny|grand(?:ma|pa|dad|mother|father|parent)|nan|nana|nanny|aunt|auntie|aunty|uncle|cousin|friend|sibling|babysitter|parent)s?\\b";
@@ -59,45 +59,55 @@ export function sumText({ text, operation }: { text: string; operation: Operatio
 }
 
 const RESULT = new RegExp(`(?:=|\\b(?:it's|that's|is|makes|make|made|equals|gives|got|get|was)\\b),? *(${NUMBER})(?![\\p{L}\\d])`, "giu");
-const MOVES = /\b(?:took|take|taking|moved?|gave|give|borrowed|split|broke|traded)\b/i;
-const COUNTS = /\b(?:count(?:ed|ing)?|went up)\b/i;
-const LESS = /\b(?:minus|subtract(?:ed|ing)?|take away|took away)\b|(?<=\d) ?[-−–] ?(?=\d)| [-−–] /i;
-const TIMES = /\b(?:times|multipl\w+|groups of)\b|[×*]/i;
-const CARRIES = /\b(?:carr(?:y|ied)|regroup\w*)\b/i;
+const HOW: [string, RegExp][] = [
+  ["divide", /\b(?:divided?|dividing|shared)\b|[÷/]/i], ["times", /\b(?:times|multipl\w+|groups of|doubled?)\b|[×*]/i],
+  ["less", /\b(?:minus|subtract(?:ed|ing)?|(?:take|took|taking)\b[^,]*\baway|less)\b|(?<=\d) ?[-−–] ?(?=\d)| [-−–] /i], ["move", /\b(?:took|take|taking|moved?|gave|give|borrowed|split|broke|traded)\b/i],
+];
+const COUNTS = /\bcount(?:ed|ing)?\b/i;
+const WRITES = /\b(?:carr(?:y|ied)|regroup\w*|wrote|write|put)\b/i;
+const ADDS = /\b(?:add(?:ed|ing)?|plus|count(?:ed|ing)?)\b|\+/i;
 const SMALL = 10;
+const digitsOf = (n: number) => String(n).split("").map(Number);
 function holds(why: string, answer: number, question: string): boolean {
   const said = why.replace(/(?<=\p{L})-(?=\p{L})/gu, " ");
   if (!numbersIn(said).length || trueStep(said.replace(/^\w+ /, ""), answer)) return true;
   const asked = sumOf(question.replace(/[?□_]+\s*$/, "0"));
   if (!asked) return false;
-  const sides = [asked.a, asked.b];
-  const known = new Set([...sides, answer]);
+  const [one, two] = [asked.a, asked.b].map((n) => new Set(partsOf(n)));
+  const results = new Set<number>();
   let last: number | null = null;
+  const adds = asked.sign === "+" || asked.sign === "-";
+  const near = (n: number) => n === answer || results.has(n) || onTheWay(question, n) !== null;
+  const matched = (a: number, b: number) => (one.has(a) && two.has(b)) || (one.has(b) && two.has(a)) || results.has(a) || results.has(b);
   const comesTo = (text: string, n: number): boolean => {
     const used = numbersIn(text).map(Math.abs);
     const [a, b] = used;
-    const from = last === null ? sides : [last];
-    if (!used.length) return n === answer || known.has(n) || onTheWay(question, n) !== null;
-    if (used.some((x) => x > SMALL && !known.has(x) && !inQuestion(question, x) && onTheWay(question, x) === null)) return false;
+    if (!used.length) return near(n);
+    if (used.some((x) => x > SMALL && !near(x))) return false;
+    const how = HOW.find(([, words]) => words.test(text))?.[0] ?? "add";
+    if (how === "divide" || how === "times") return !adds && used.length === 2 && (how === "times" ? asked.sign !== "/" && asked.sign !== "÷" && a * b === n : (asked.sign === "/" || asked.sign === "÷") && a / b === n);
     const back = /\bfrom\b/i.test(text) && !COUNTS.test(text);
     if (used.length === 1) {
-      if (TIMES.test(text)) return false;
-      const steps = [...(LESS.test(text) || !MOVES.test(text) ? [] : [1, -1]), ...(LESS.test(text) ? [-1] : MOVES.test(text) ? [] : [1])];
-      return from.some((x) => steps.some((sign) => x + sign * a === n));
+      const signs = how === "less" ? [-1] : how === "move" ? [1, -1] : [1];
+      return (last === null ? [asked.a, asked.b] : [last]).some((x) => signs.some((sign) => x + sign * a === n)) && near(n);
     }
-    if (TIMES.test(text)) return used.length === 2 && asked.sign !== "+" && asked.sign !== "-" && a * b === n;
-    if (LESS.test(text) || (MOVES.test(text) && back)) return used.length === 2 && ((back ? b - a : a - b) === n || (back && !LESS.test(text) && sides.some((x) => x !== b && x + a === n)));
-    return used.reduce((sum, x) => sum + x, 0) === n;
+    if (how === "less") return used.length === 2 && near(n) && (back ? b - a : a - b) === n;
+    if (how === "move" && back) return used.length === 2 && near(n) && (b - a === n || [asked.a, asked.b].some((x) => x !== b && x + a === n));
+    if (used.length === 2 && !matched(a, b) && !(n % 10 === 0 && [a, b].some((x) => x === asked.a || x === asked.b))) return false;
+    return used.reduce((sum, x) => sum + x, 0) === n && (used.length > 2 || near(n));
   };
   let at = 0;
   for (const x of said.matchAll(RESULT)) {
     const n = numbersIn(x[1]);
     if (n.length !== 1 || !comesTo(said.slice(at, x.index), n[0])) return false;
-    known.add(last = n[0]);
+    results.add(last = n[0]);
     at = x.index + x[0].length;
   }
   const rest = said.slice(at);
-  return (last !== null && comesTo(rest, answer)) || numbersIn(rest).every((n) => known.has(n) || inQuestion(question, n) !== null || (n === 1 && CARRIES.test(rest)));
+  const left = numbersIn(rest);
+  if (!left.length || comesTo(rest, answer)) return true;
+  const written = WRITES.test(rest) && !ADDS.test(rest) && !HOW.some(([, words]) => words.test(rest));
+  return written && left.every((n) => n === 1 || [...results, answer].some((x) => digitsOf(x).includes(n)));
 }
 export const againstReason = (text: string, question: string, answer: unknown) => typeof answer === "number" && !holds(REASON.exec(plainAnswer(text).trim())?.[1] ?? "", answer, question);
 

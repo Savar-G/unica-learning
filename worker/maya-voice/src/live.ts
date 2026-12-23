@@ -13,10 +13,10 @@ import { CONNECTION_RENEW_MS, RECONNECT_GRACE_MS, REJOIN_AFTER_LEAVE_MS } from "
 import { monitorProduct } from "@/lib/product-monitoring";
 import { realTimers, type CallUpdate, type Timers } from "./agent";
 import { Clocks } from "./clocks";
-import { ChildWords, type ChildLine } from "./child-words";
+import { ChildWords, KEEP_MS, type ChildLine } from "./child-words";
 import { LEAST_LAG_MS, MOST_LAG_MS } from "./live-hearing";
 import { FROZE, GOODBYE, LineRetry, SAY_AGAIN, stalls, wholeSentence } from "./live-listen";
-import { CHECK_WAIT_MS, SpokenMath } from "./live-math";
+import { CHECK_WAIT_MS, MATH_LIMIT_MS, SpokenMath } from "./live-math";
 import type { LiveMouth } from "./live-mouth";
 import { HeldMoney, within } from "./live-pay";
 import { AFTER_BYE_MS, AFTER_WORDS_MS, ANSWER_MS, ANSWERED_MS, CHECK_IN_MS, CLOSE_LIMIT_MS, CLOSING_LINE_MS, FINISH_LIMIT_MS, GOODBYE_LIMIT_MS, GOODBYE_QUIET_MS, GUIDANCE_MS, HOLD_MS, LAST_WORDS_MS, LATE_WORDS_MS, MATH_SETTLE_MS, METER_LIMIT_MS, NO_RESPONSE_MS, REOPENED_MS, SPOKEN_LIMIT_MS, TICK_MS } from "./live-times";
@@ -135,7 +135,7 @@ export class LiveCallRun {
   }
 
   private save() {
-    this.live.owes(this.words.unchecked, this.held);
+    this.live.owes(this.words.unchecked, [...this.held, ...this.turns.unsaid]);
     void this.call.save?.().then(() => {
       if (this.call.lost && !this.finishing) return void this.finish({ detail: "the call could not be saved" });
       if (!this.finishing) this.options.notify({ revision: this.call.revision, segment: this.segment, ended: false });
@@ -286,7 +286,7 @@ export class LiveCallRun {
     if (this.childHere && this.opened) this.turns.child(samples, rate);
     else this.turns.sound(samples);
   }
-  mayaAudio(samples: Int16Array) { if (!this.hushed) this.turns.maya(samples); }
+  mayaAudio(samples: Int16Array, rate?: number) { if (!this.hushed) this.turns.maya(samples, rate); }
   get silent() { return this.hushed || !this.opened || !this.childHere; }
   get yielding() { return this.turns.yielding; }
 
@@ -294,6 +294,7 @@ export class LiveCallRun {
     if ((this.silent || this.over) && !this.turns.wasHeard(from)) return;
     if (!this.turns.replying && this.turns.awaiting && this.heardAt <= this.turns.lastChild) this.hold();
     this.turns.delta(text, from);
+    if (!this.clocks.has("words")) this.clocks.start("words", KEEP_MS, () => { if (this.turns.unsaid.length) this.save(); });
   }
 
   private hold() {
@@ -302,6 +303,7 @@ export class LiveCallRun {
     this.clocks.start("held", HOLD_MS, () => this.release());
   }
 
+  private settleWords() { this.turns.finish(); this.release(); }
   private release() {
     this.clocks.stop("held");
     this.childOpen = false;
@@ -392,8 +394,7 @@ export class LiveCallRun {
     this.guarding = true;
     this.quiet();
     this.money.keep();
-    this.turns.finish();
-    this.release();
+    this.settleWords();
     const out = this.live.guard(severity);
     this.save();
     this.guarded = this.childHere && !this.gone ? this.fixed(out.say.join(" "), GUIDANCE_MS) : Promise.resolve();
@@ -515,10 +516,9 @@ export class LiveCallRun {
     const settled = () => !this.words.open && !this.words.unjudged && this.timers.now() >= due();
     do {
       await this.words.drain(due, until);
-      this.turns.finish();
-      this.release();
+      this.settleWords();
       this.live.replied();
-      await this.math.done(from + MATH_SETTLE_MS);
+      await this.math.done(Math.max(from + MATH_SETTLE_MS, this.timers.now() + MATH_LIMIT_MS));
       if (this.guarded) await this.guarded;
     } while (!settled() && this.timers.now() < until);
     this.deaf = true;
@@ -546,6 +546,7 @@ export class LiveCallRun {
       const closing = this.options.mouth.close().catch(() => {});
       await within(this.timers, CLOSE_LIMIT_MS, closing, undefined);
       if (this.words.open || this.words.unjudged) await this.words.drain(() => 0, this.timers.now());
+      this.settleWords();
       this.math.stop();
       if (more.cause && !this.live.ended) this.live.close(more.cause);
       this.sealed = true;
