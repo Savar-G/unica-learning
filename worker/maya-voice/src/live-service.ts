@@ -1,13 +1,14 @@
 import { inference } from "@livekit/agents";
 import type { GPTLiveModel } from "@livekit/agents/llm/openai_realtime/gpt_live_model";
-import type { AiClient } from "@/lib/ai-client";
 import { LIVE_MODEL } from "@/lib/maya-live";
 import { liveClient, liveMathClient, type LiveKeys } from "@/lib/maya-live-ai";
 
+type Checks = ReturnType<typeof liveClient>;
+
 export interface LiveService {
   voice(name: string): GPTLiveModel;
-  checks: AiClient;
-  math: AiClient;
+  checks: Checks;
+  math: Checks;
 }
 
 export const livekitService = (keys: LiveKeys & { baseURL?: string }): LiveService => ({
