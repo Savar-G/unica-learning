@@ -24,6 +24,7 @@ async function world() {
   const provider: ReferralProvider = {
     async invoices(customer) { if (out.customer === customer) throw new Error("Stripe cannot be read"); return [...invoices.values()].filter((i) => i.customer === customer).map(copy); },
     async invoice(id) { return copy(invoices.get(id)!); },
+    async look(id) { const i = invoices.get(id); return i ? copy(i) : null; },
     async coupon() { return { id: "half", product: "unica_math" }; },
     async apply() {},
   };

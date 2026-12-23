@@ -30,10 +30,11 @@ async function family(payments: number, kind: Kind = "card") {
   const answer = (path: string, query: URLSearchParams) => {
     const [, , what, id, part] = path.split("/"), n = Number(id?.split("_")[1]);
     if (part === "lines") return page([{ id: `il_${n}`, pricing: { price_details: { price: "price_7999" } }, parent: { subscription_item_details: { proration: false } }, discounts: [] }]);
-    if (what === "invoices" && id) return invoice(n);
+    const asked = query.toString().includes("amount_paid_off_stripe"), whole = (i: ReturnType<typeof invoice>) => ({ ...i, ...(asked && { amount_paid_off_stripe: kind === "outside Stripe" ? i.amount_paid : 0 }) });
+    if (what === "invoices" && id) return whole(invoice(n));
     if (what === "invoices") {
       const mine = all.filter((i) => i.customer === query.get("customer")), from = mine.findIndex((i) => i.id === query.get("starting_after")) + 1;
-      return { ...page(mine.slice(from, from + 100)), has_more: mine.length > from + 100 };
+      return { ...page(mine.slice(from, from + 100).map(whole)), has_more: mine.length > from + 100 };
     }
     if (what === "customers" && id) return { id, livemode: false, discount: null };
     if (what === "customers") return page([...KIDS, "friend"].map((k) => ({ id: `cus-${k}`, livemode: false, metadata: { parent_id: k === "friend" ? "friend" : "family" } })));
@@ -106,8 +107,10 @@ describe("Stripe reads for a family with three children", () => {
   });
   it.each(["outside Stripe", "another product"] as const)("handles 150 payments made %s, where none can decide, well inside the limit", async (kind) => {
     const w = await family(150, kind), notice = await w.paid(149);
-    if (process.env.MATRIX) console.log(kind, JSON.stringify(notice));
-    expect(notice.seconds).toBeLessThan(20);
+    const recovery = await w.recover();
+    if (process.env.MATRIX) console.log(kind, JSON.stringify({ notice, recovery }));
+    expect(recovery.result).toMatchObject({ failed: 0 });
+    for (const { seconds } of [notice, recovery]) expect(seconds).toBeLessThan(20);
     expect(w.risks()).toEqual(["incoming clear"]);
     expect(w.flight.most).toBeLessThanOrEqual(READS_AT_ONCE);
   });
