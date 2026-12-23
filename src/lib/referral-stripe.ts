@@ -8,12 +8,12 @@ export const REFERRAL_COUPON_ID = "unica-referral-half-v1";
 const idOf = (x: string | { id: string } | null | undefined) => typeof x === "string" ? x : x?.id ?? null;
 
 export async function referralPages<T extends { id: string }>(load: (after?: string) => Promise<{ data: T[]; has_more: boolean }>): Promise<T[]> {
-  const all: T[] = []; let after: string | undefined;
+  const all = new Map<string, T>(); let after: string | undefined;
   for (let page = 0; page < 100; page++) {
     const next = await load(after);
     if (typeof next.has_more !== "boolean" || !Array.isArray(next.data) || (next.has_more && next.data.length === 0)) throw new Error("Referral provider page unreadable");
-    all.push(...next.data);
-    if (!next.has_more) return all;
+    for (const item of next.data) all.set(item.id, item);
+    if (!next.has_more) return [...all.values()];
     const cursor = next.data.at(-1)!.id;
     if (cursor === after) throw new Error("Referral provider cursor repeated");
     after = cursor;
@@ -22,7 +22,7 @@ export async function referralPages<T extends { id: string }>(load: (after?: str
   throw new Error("Referral provider list incomplete");
 }
 
-const missing = (e: unknown, param?: string) => e instanceof Stripe.errors.StripeInvalidRequestError && e.code === "resource_missing" && (!param || e.param === param);
+const missing = (e: unknown, ...params: string[]) => e instanceof Stripe.errors.StripeInvalidRequestError && e.code === "resource_missing" && (!params.length || params.includes(e.param ?? ""));
 
 function readOnce() {
   const reads = new Map<string, Promise<unknown>>();
@@ -111,7 +111,7 @@ export function stripeReferrals(s: Stripe, live: boolean): ReferralProvider {
   const retrieve = (id: string) => s.invoices.retrieve(id, { expand: ["discounts", "amount_paid_off_stripe"] }, CARD_READ);
   async function invoice(id: string) { return snapshot(await retrieve(id)); }
   async function look(id: string) {
-    const raw = await retrieve(id).catch((e: unknown) => { if (missing(e)) return null; throw e; });
+    const raw = await retrieve(id).catch((e: unknown) => { if (missing(e, "id", "invoice")) return null; throw e; });
     return raw && list(raw, readOnce());
   }
   async function invoices(customer: string) {
@@ -124,7 +124,7 @@ export function stripeReferrals(s: Stripe, live: boolean): ReferralProvider {
       if (!missing(e, "customer")) throw e;
       if (begun) throw incomplete("Stripe stopped knowing a customer between two pages");
       // External (Stripe API): a deleted customer can still be retrieved, so only one that never existed under this key is missing here too.
-      const known = await s.customers.retrieve(customer, {}, CARD_READ).then(() => true, (again: unknown) => { if (missing(again)) return false; throw again; });
+      const known = await s.customers.retrieve(customer, {}, CARD_READ).then(() => true, (again: unknown) => { if (missing(again, "id", "customer")) return false; throw again; });
       if (known) throw new Error("Referral customer invoices unreadable");
       console.info("[referrals] customer not in Stripe, read as no invoices");
       return [];

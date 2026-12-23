@@ -566,6 +566,7 @@ export const DATABASE_CHECKS: readonly { table: string; name: string; definition
   {"table":"referral_operations","name":"referral_operations_state_check","definition":"CHECK ((state = ANY (ARRAY['reserved'::text, 'applied'::text, 'used'::text, 'absent'::text])))"},
   {"table":"referral_rewards","name":"referral_rewards_email_state_check","definition":"CHECK ((email_state = ANY (ARRAY['sending'::text, 'sent'::text, 'unknown'::text])))"},
   {"table":"referral_rewards","name":"referral_rewards_kind_check","definition":"CHECK ((kind = ANY (ARRAY['incoming'::text, 'earned'::text])))"},
+  {"table":"referral_rewards","name":"referral_rewards_revoked_invoice_check","definition":"CHECK (((revoked_invoice IS NULL) OR (risk = 'revoke'::text)))"},
   {"table":"referral_rewards","name":"referral_rewards_risk_check","definition":"CHECK ((risk = ANY (ARRAY['clear'::text, 'hold'::text, 'revoke'::text])))"},
   {"table":"report_call_bookings","name":"report_call_bookings_booking_hash_check","definition":"CHECK ((octet_length(booking_hash) = 32))"},
   {"table":"report_checkout_acceptance","name":"report_checkout_acceptance_check","definition":"CHECK (((voided_at IS NULL) OR (finalized_at IS NULL)))"},

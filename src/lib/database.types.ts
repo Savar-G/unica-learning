@@ -5876,6 +5876,7 @@ export type Database = {
           id: string
           kind: string
           position: number
+          revoked_invoice: string | null
           risk: string
           risk_revision: number
           source_id: string
@@ -5893,6 +5894,7 @@ export type Database = {
           id?: string
           kind: string
           position?: never
+          revoked_invoice?: string | null
           risk?: string
           risk_revision?: number
           source_id: string
@@ -5909,6 +5911,7 @@ export type Database = {
           id?: string
           kind?: string
           position?: never
+          revoked_invoice?: string | null
           risk?: string
           risk_revision?: number
           source_id?: string
@@ -12795,6 +12798,7 @@ export type Database = {
           subscriptions: number
         }[]
       }
+      assessment_receipt_invoices: { Args: { p_parent: string }; Returns: string[] }
       assessment_revenue_due: {
         Args: { p_parent: string }
         Returns: {
