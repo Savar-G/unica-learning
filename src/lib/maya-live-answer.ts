@@ -11,12 +11,14 @@ const ALONE = new RegExp(`^${FILL}${LEAD}${NUMBER}[.!]*$`, "i");
 const SUM = /^(.*?)\s*(\+|-|−|–|×|\*|÷|\/|\b(?:plus|minus|times|divided by)\b)\s*(.*?)\s*(?:=|\b(?:is|makes|equals|gives)\b)\s*(.*)$/i;
 const SIGNS: Record<string, string> = { plus: "+", minus: "-", "−": "-", "–": "-", times: "*", "×": "*", "divided by": "/", "÷": "/" };
 const WORK: Record<string, (a: number, b: number) => number> = { "+": (a, b) => a + b, "-": (a, b) => a - b, "*": (a, b) => a * b, "/": (a, b) => a / b };
-const REASON = /,? (?:because|cause|'cause|cuz|since) i ((?:added|add|moved|move|took|take|made|make|did|counted|count|split|broke|carried|carry|know|knew|borrowed|traded|multiplied|subtracted|divided) .*)$/i;
+const REASON = /,? (?:because|cause|'cause|cuz|since) i ((?:added|add|moved|move|took|take|made|make|did|counted|count|split|broke|used(?= (?:\d|(?:one|two|three|four|five|six|seven|eight|nine|ten|\w+teen|\w+ty)\b))|put|wrote|started|carried|carry|know|knew|borrowed|traded|multiplied|subtracted|divided) .*)$/i;
+const WHY = /\b(?:because|cause|'cause|cuz|since)\b,? (.*)$/i;
+const STEPS = /(?:^|[.!,;] )(?:and |so |then |first )*i ((?:added|moved|took|made|did|counted|split|broke|used|put|carried|borrowed|traded|multiplied|subtracted|divided) .*)$/i;
 const TOLD = /\b(?:my|told|tell|said|says|guess\w*|mean|mom|dad|friend|he|she|they|you|cheat\w*|look\w*|calculator|no|not|wait|or|actually|wrong)\b|n't\b/i;
 
 const WAITS = new Set(`um uh er hmm mm oh ah so well ok okay alright yes yeah yep sure ready cool right let me see think thinking i i'm i'll it it's that that's this is the my a an and
   try trying do doing give got get gives makes make made equals answer guess believe say maybe probably pretty quite wait hold on hang one second sec minute because 'cause cause cuz since
-  plus minus times divided by add added adding take took taking away subtract subtracted multiply multiplied count counted counting move moved carry carried borrow borrowed split broke wrote write put
+  plus minus times divided by add added adding take took taking away subtract subtracted multiply multiplied count counted counting move moved carry carried borrow borrowed split broke wrote write put used use
   to from into up ten tens ones hundred then left over know go going hi hello maya please thanks thank you bye goodbye yay woohoo haha easy done finished did`.split(/\s+/));
 const TURNS_BACK = /\b(?:no|not|nope|or|wait|actually|mean|oops|sorry)\b|n't\b/i;
 const FAMILY = "(?:(?:step)?(?:mom|mum|dad|brother|sister|mother|father)|mommy|momma|mummy|mam|mama|daddy|dada|papa|pappy|gran|granny|grand(?:ma|pa|dad|mother|father|parent)|nan|nana|nanny|aunt|auntie|aunty|uncle|cousin|friend|sibling|babysitter|parent)s?\\b";
@@ -64,18 +66,17 @@ const HOW: [string, RegExp][] = [
   ["less", /\b(?:minus|subtract(?:ed|ing)?|(?:take|took|taking)\b[^,]*\baway|less)\b|(?<=\d) ?[-−–] ?(?=\d)| [-−–] /i], ["move", /\b(?:took|take|taking|moved?|gave|give|borrowed|split|broke|traded)\b/i],
 ];
 const COUNTS = /\bcount(?:ed|ing)?\b/i;
-const WRITES = /\b(?:carr(?:y|ied)|regroup\w*|wrote|write|put)\b/i;
-const ADDS = /\b(?:add(?:ed|ing)?|plus|count(?:ed|ing)?)\b|\+/i;
+const WRITES = new RegExp(`\\b(carr(?:y|ied)|regroup(?:ed)?|wrote|write|put)(?: down)?(?: (?:the|a|an))? (${NUMBER})(?![\\p{L}\\d])`, "giu");
 const SMALL = 10;
-const digitsOf = (n: number) => String(n).split("").map(Number);
 function holds(why: string, answer: number, question: string): boolean {
   const said = why.replace(/(?<=\p{L})-(?=\p{L})/gu, " ");
-  if (!numbersIn(said).length || trueStep(said.replace(/^\w+ /, ""), answer)) return true;
+  if (!numbersIn(said).length) return true;
   const asked = sumOf(question.replace(/[?□_]+\s*$/, "0"));
   if (!asked) return false;
   const [one, two] = [asked.a, asked.b].map((n) => new Set(partsOf(n)));
   const results = new Set<number>();
   let last: number | null = null;
+  let chained = false;
   const adds = asked.sign === "+" || asked.sign === "-";
   const near = (n: number) => n === answer || results.has(n) || onTheWay(question, n) !== null;
   const matched = (a: number, b: number) => (one.has(a) && two.has(b)) || (one.has(b) && two.has(a)) || results.has(a) || results.has(b);
@@ -99,17 +100,23 @@ function holds(why: string, answer: number, question: string): boolean {
   let at = 0;
   for (const x of said.matchAll(RESULT)) {
     const n = numbersIn(x[1]);
-    if (n.length !== 1 || !comesTo(said.slice(at, x.index), n[0])) return false;
+    const step = said.slice(at, x.index);
+    if (n.length !== 1 || !comesTo(step, n[0])) return false;
+    const used = numbersIn(step);
+    chained = results.size > 0 && used.length > 0 && (used.length === 1 || used.some((u) => results.has(u)));
     results.add(last = n[0]);
     at = x.index + x[0].length;
   }
   const rest = said.slice(at);
   const left = numbersIn(rest);
-  if (!left.length || comesTo(rest, answer)) return true;
-  const written = WRITES.test(rest) && !ADDS.test(rest) && !HOW.some(([, words]) => words.test(rest));
-  return written && left.every((n) => n === 1 || [...results, answer].some((x) => digitsOf(x).includes(n)));
+  if (!left.length) return !chained || last === answer;
+  if (left.length === 1 && left[0] === answer) return true;
+  const written = [...rest.matchAll(WRITES)].map((x) => ({ carried: /^(?:carr|regroup)/i.test(x[1]), n: numbersIn(x[2])[0] }));
+  if (!written.length) return comesTo(rest, answer);
+  const ones = last ?? (asked.sign === "+" ? (asked.a % 10) + (asked.b % 10) : 0);
+  return written.length === left.length && ones >= 10 && written.every(({ carried, n }) => (carried ? n === Math.floor(ones / 10) || n === ones - (ones % 10) : n === ones % 10));
 }
-export const againstReason = (text: string, question: string, answer: unknown) => typeof answer === "number" && !holds(REASON.exec(plainAnswer(text).trim())?.[1] ?? "", answer, question);
+export const againstReason = (text: string, question: string, answer: unknown) => typeof answer === "number" && !holds((WHY.exec(plainAnswer(text).trim()) ?? STEPS.exec(plainAnswer(text).trim()))?.[1] ?? "", answer, question);
 
 export function cleanAnswer(text: string, question: string): number | null {
   const plain = plainAnswer(text).trim();

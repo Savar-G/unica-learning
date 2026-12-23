@@ -256,7 +256,7 @@ describe("the voice kit with a pretend voice service", () => {
     const words: string[] = [];
     let ready = 0;
     const ears: LiveEars = {
-      silent: false, yielding: false, modelReady: () => { ready++; }, modelFailed: () => {}, childAudio: () => {}, mayaAudio: () => {}, delta: () => {},
+      silent: false, modelReady: () => { ready++; }, modelFailed: () => {}, childAudio: () => {}, mayaAudio: () => true, delta: () => {},
       partial: (text) => void words.push(text), heard: () => {}, closing: options.closing ?? (async () => {}),
     };
     const keys = { apiKey: "key", apiSecret: "secret", baseURL: `http://127.0.0.1:${(server.address() as AddressInfo).port}/v1` };

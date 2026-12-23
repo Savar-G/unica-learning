@@ -1,5 +1,4 @@
 import type { LiveSession } from "@/lib/maya-live";
-import { otherDash } from "@/lib/maya-live-line";
 import { sameSpot, spotId, type LiveCheck, type MathFix, type Spot } from "@/lib/maya-live-math";
 import type { MathReviewResult } from "@/lib/maya";
 import { runMathReview, type MathReviewer } from "@/lib/maya-math-review";
@@ -76,21 +75,21 @@ export class SpokenMath {
   }
 
   private async verdict(job: Job): Promise<{ result: MathReviewResult; unclear: string | null }> {
-    const { other, ...main } = job.review;
+    const { other, readings = [], ...main } = job.review;
     const mixed = other && !this.host.live.judges(main.sentence);
+    const unsure = (why: string, reason: string) => ({ verdict: "unsure" as const, reason: `${why}: ${reason}` });
     let left = other ? (mixed ? 3 : 2) * TRIES_WITH_OTHER : TRIES;
     const ask = async (input: LiveCheck, tries: number): Promise<MathReviewResult> => {
       left--;
       const read = (sentence: string) => runMathReview(this.host.checker!, { ...input, sentence }, MATH_LIMIT_MS, undefined, MATH_LIMIT_MS, this.stopped.signal);
       const result = await read(input.sentence);
-      const dash = result.verdict === "false" ? otherDash(input.sentence) : null;
-      if (dash) {
-        const again = await read(dash);
-        if (again.verdict === "true") return again;
+      if (result.verdict === "false" && readings.length) {
+        const again = await Promise.all(readings.map(read));
+        if (again.some((x) => x.verdict === "true")) return unsure("the dash can be read two ways", result.reason);
+        if (again.some((x) => x.verdict === "unsure")) return unsure("the dash can be read two ways, and one could not be checked", result.reason);
       }
       return result.verdict === "unsure" && tries > 1 && left > 0 && this.jobs.has(job) ? ask(input, tries - 1) : result;
     };
-    const unsure = (why: string, reason: string) => ({ verdict: "unsure" as const, reason: `${why}: ${reason}` });
     if (!other) {
       const first = await ask(main, 2);
       if (first.verdict !== "false" || !this.jobs.has(job)) return { result: first, unclear: null };

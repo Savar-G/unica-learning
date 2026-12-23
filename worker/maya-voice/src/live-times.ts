@@ -17,5 +17,5 @@ export const TICK_MS = 100;
 export const GUIDANCE_MS = 20_000;
 export const CLOSING_LINE_MS = 10_000;
 export const SPOKEN_LIMIT_MS = 1_000;
-export const CLOSE_LIMIT_MS = 5_500;
+export const CLOSE_LIMIT_MS = 8_000;
 export const ANSWER_MS = 400;

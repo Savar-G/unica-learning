@@ -14,6 +14,7 @@ export interface LiveCheck {
   sentence: string;
   owed?: { id: string; said: string; truth: string }[];
   other?: Moment;
+  readings?: string[];
 }
 
 export interface Spot { turn: number; line: number }

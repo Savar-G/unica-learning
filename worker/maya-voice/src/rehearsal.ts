@@ -198,9 +198,8 @@ async function rehearse(plan: Rehearsal) {
   const run = new LiveCallRun(ready.call, { mouth, reader: liveReader(checks), checker: liveMathReviewer(liveMathClient(keys)), notify: () => {}, onEvent: (kind, detail) => note(`  * ${kind}`, Object.keys(detail).length ? JSON.stringify(detail) : "") });
   parts.listen({
     get silent() { return run.silent; },
-    get yielding() { return run.yielding; },
     modelReady: () => { note("ready"); run.modelReady(); }, modelFailed: (fatal) => { note("model failed", String(fatal)); run.modelFailed(fatal); },
-    childAudio: (samples, rate) => run.childAudio(samples, rate), mayaAudio: (samples) => run.mayaAudio(samples),
+    childAudio: (samples, rate) => run.childAudio(samples, rate), mayaAudio: (samples, rate, hushed) => run.mayaAudio(samples, rate, hushed),
     delta: (text, from) => run.delta(text, from), partial: (text, id, from, to) => run.partial(text, id, from, to), heard: (text, id, from, to) => { note("CHILD heard", text); run.heard(text, id, from, to); },
     closing: () => run.closing(),
   });

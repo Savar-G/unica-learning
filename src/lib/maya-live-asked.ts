@@ -1,6 +1,6 @@
 import { sumOf } from "@/lib/maya-live-answer";
 import { numbersIn } from "@/lib/maya-live-board";
-import { asksSum } from "@/lib/maya/neutral-talk";
+import { asksSum, neutralTalk } from "@/lib/maya/neutral-talk";
 import { stepFacts } from "@/lib/maya/tutor";
 import type { TraceTurn } from "@/lib/maya-trace";
 import type { OperationPackage } from "@/lib/question-package";
@@ -11,7 +11,10 @@ const FIRST_ASK = /\bwhat(?:'s| is| was) your (?:(?:first|own|best) )?(?:idea|th
 const TRIED = /\bwhat have you tried so far\b/i;
 const PART_ASK = /\b(?:next|steps?|start|begin|parts?|now|where|left|far)\b/i;
 const HELLO = /^(?:\W*(?:hi|hello|hey|there|maya|yes|yeah|yep|ok|okay|good|fine|great|ready|i'm|sure|thanks|thank you)\b)*\W*$/i;
+const WHOLE_WORDS = new Set(`what what's is are does do did you get got for to make makes equal equals the answer total sum can could tell me want wanna like would so ok okay alright great nice well right now then and
+  plus minus times divided by add subtract multiply try solve on your own yourself this one new last quick more question problem`.split(/\s+/));
 const plain = (text: string) => text.trim().replace(/[’]/g, "'");
+const onlyTheSum = (text: string) => text.toLowerCase().replace(/[^\p{L}' ]+/gu, " ").split(/\s+/).every((w) => !w || WHOLE_WORDS.has(w) || numbersIn(w).length > 0);
 
 export type Asked = "whole" | "first" | null;
 
@@ -19,10 +22,16 @@ export function lastAsked(question: string, turns: readonly TraceTurn[], since =
   const talk = turns.slice(since);
   const say = talk.flatMap((t) => (t.kind === "maya" && t.output?.say.length ? [t.output.say] : [])).at(-1) ?? [];
   const ask = plain(say.findLast((x) => x.includes("?")) ?? say.at(-1) ?? "");
-  if (FINAL_ASK.test(ask)) return "whole";
+  if (FINAL_ASK.test(ask) || (asksSum(question, ask) && onlyTheSum(ask))) return "whole";
   if (PART_ASK.test(ask) && !TRIED.test(ask)) return null;
-  if (asksSum(question, ask)) return "whole";
   return FIRST_ASK.test(ask) && talk.every((t) => t.kind !== "child" || HELLO.test(plain(t.text))) ? "first" : null;
+}
+
+const SMALL_TALK = /\b(?:hear me|your name|who are you|how are you|are you (?:a|an|real|there|ai)|bathroom|washroom|toilet|a break|stop now|leave now|all done)\b/i;
+const ASKS = /\?|^(?:(?:so|um|uh|but|and|okay|ok|wait|oh)[,.]? )*(?:do|does|did|should|shall|can|could|would|is|am|are|must|what|which|how|why|where) (?:i|it|that|this|we|the|you)\b/i;
+export function answersChild(question: string, text: string, turns: readonly TraceTurn[]): boolean {
+  const asked = plain(turns.findLast((t) => t.kind === "child")?.text ?? "");
+  return ASKS.test(asked) && !SMALL_TALK.test(asked) && !onlyWaits(text) && !(/\?\W*$/.test(text) && neutralTalk(question, text));
 }
 
 const WAITS = new RegExp(`^${LEAD}(?:take your time|(?:there's )?no (?:rush|hurry)|i'm (?:listening|here)|how did you (?:get|do|work out|figure out|find) (?:that|it)(?: out)?|(?:can you )?tell me how you (?:got|did) (?:that|it)|i(?: didn't|'m sorry,? i didn't) (?:hear|catch) (?:you|that)|(?:can you )?say (?:that|it) again(?: for me)?)[?.!]*$`, "i");

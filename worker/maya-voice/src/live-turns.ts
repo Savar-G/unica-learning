@@ -9,9 +9,11 @@ const YIELD_AFTER_MS = 120;
 const YIELD_GAP_MS = 60;
 const YIELD_END_MS = 100;
 const NO_SOUND_MS = 300;
-const HEARD_FROM_MS = 900;
+const SOUNDS_AFTER_MS = 900;
+const HEARD_FROM_MS = 850;
 const HEARD_TO_MS = 1_200;
 const HEARD_FOR_MS = 100;
+const CUT_MS = 60;
 const SPANS_KEPT = 60;
 const MAYA_RATE = 24_000;
 export const GAP = "…";
@@ -37,6 +39,8 @@ export const loud = (samples: Int16Array, level: number): boolean => {
   return power > count * level * level;
 };
 
+interface Piece { text: string; at: number; mark: number; sure: boolean }
+
 const COMPLETE = /^([\s\S]*?[.!?]["')\]]*)\s+(?=\S)/;
 
 export class LiveTurns {
@@ -56,15 +60,14 @@ export class LiveTurns {
   private ignoredFrom = 0;
   private soundAt: number | null = null;
   private open = false;
-  private spans: { from: number; to: number }[] = [];
+  private spans: { from: number; to: number; muted: boolean }[] = [];
   private talkMs = 0;
   private quietMs = 0;
   private yields = false;
   private frameAt = -Infinity;
-  private gap = false;
-  private mark = false;
-  private after = "";
-  private afterFrom = 0;
+  private late: Piece[] = [];
+  private dropped = false;
+  private lastMark = Infinity;
   constructor(private readonly events: LiveTurnEvents, private readonly now: () => number) {}
 
   get mayaSpeaking() { return this.now() - this.mayaAt < HELD_MS; }
@@ -74,7 +77,7 @@ export class LiveTurns {
   get speechFrom() { return this.soundAt ?? this.speechAt; }
   get awaiting() { return this.waiting; }
   get replying() { return this.open; }
-  get pending() { return this.words.trim() ? { from: this.wordsFrom } : null; }
+  get pending() { const from = this.words.trim() ? this.wordsFrom : this.late[0]?.at; return from === undefined ? null : { from }; }
   get unsaid() {
     const text = this.words.trim();
     return text ? [{ text: /[.!?]["')\]]*$/.test(text) ? text : `${text} ${GAP}`, from: this.wordsFrom }] : [];
@@ -118,23 +121,20 @@ export class LiveTurns {
       if (this.quietMs >= YIELD_GAP_MS) this.talkMs = 0;
     }
     this.yields = this.yields ? this.quietMs < YIELD_END_MS : this.talkMs >= YIELD_AFTER_MS;
-    if (this.yields && this.open) this.gap = true;
   }
 
-  maya(samples: Int16Array, rate = MAYA_RATE) {
-    if (!loud(samples, MAYA_LEVEL)) return;
+  maya(samples: Int16Array, rate = MAYA_RATE, muted = false): boolean {
+    if (loud(samples, MAYA_LEVEL)) this.spoke((samples.length * 1000) / rate, muted);
+    return !muted;
+  }
+
+  private spoke(ms: number, muted: boolean) {
     const now = this.now();
-    this.sounded(now, now + (samples.length * 1000) / rate);
+    this.sounded(now, now + ms, muted);
+    if (muted) return;
     const fresh = now - this.mayaAt > HELD_MS;
     if (fresh) this.mayaFrom = now;
     this.mayaAt = now;
-    if (this.gap) {
-      const words = this.after;
-      this.after = "";
-      this.gap = false;
-      this.mark = true;
-      if (words) this.take(words, this.afterFrom);
-    }
     if (fresh && this.waiting && this.over === null && now - this.childAt >= OVERLAP_MS) {
       this.waiting = false;
       this.unheardMs = 0;
@@ -142,32 +142,48 @@ export class LiveTurns {
     }
   }
 
-  private sounded(from: number, to: number) {
+  private sounded(from: number, to: number, muted: boolean) {
     const last = this.spans.at(-1);
-    if (last && from - last.to <= YIELD_END_MS) last.to = Math.max(last.to, to);
-    else this.spans = [...this.spans.slice(1 - SPANS_KEPT), { from, to }];
+    if (last?.muted === muted && from - last.to <= YIELD_END_MS) last.to = Math.max(last.to, to);
+    else this.spans = [...this.spans.slice(1 - SPANS_KEPT), { from, to, muted }];
   }
 
   wasHeard(from: number | undefined) {
-    return from !== undefined && this.spans.some((x) => Math.min(x.to, from + HEARD_TO_MS) - Math.max(x.from, from + HEARD_FROM_MS) >= HEARD_FOR_MS);
+    if (from === undefined) return false;
+    const heard = this.played(false, from + HEARD_FROM_MS, from + HEARD_TO_MS);
+    return heard >= HEARD_FOR_MS && heard >= this.mutedFor(from);
   }
 
-  delta(text: string, from = this.now()) {
-    if (this.wasHeard(from)) return this.take(text, from);
-    if (this.yielding) { this.gap = true; this.after = ""; return; }
-    if (this.gap) {
-      if (!this.after) this.afterFrom = from;
-      this.after += text;
-      return;
+  private played(muted: boolean, from: number, to: number) {
+    return this.spans.reduce((ms, x) => ms + (x.muted === muted ? Math.max(0, Math.min(x.to, to) - Math.max(x.from, from)) : 0), 0);
+  }
+  private mutedFor(mark: number) { return this.played(true, mark + HEARD_FROM_MS, mark + HEARD_TO_MS); }
+
+  delta(text: string, from?: number) {
+    const now = this.now();
+    const piece = { text, at: from ?? now, mark: from ?? now - SOUNDS_AFTER_MS, sure: !this.yielding && !this.late.length };
+    if (piece.sure && now < piece.mark + HEARD_TO_MS && !this.mutedFor(piece.mark)) return this.take(piece);
+    this.late.push(piece);
+    this.settleLate();
+  }
+
+  private settleLate(closing = false) {
+    for (let piece = this.late[0]; piece; piece = this.late[0]) {
+      const heard = this.wasHeard(piece.mark);
+      if (this.now() < piece.mark + HEARD_TO_MS && !(closing && heard)) return;
+      this.late.shift();
+      if (heard || (piece.sure && !this.mutedFor(piece.mark))) this.take(piece);
+      else this.dropped = true;
     }
-    this.take(text, from);
   }
 
-  private take(text: string, from: number) {
+  private take({ text, at: from, mark }: Piece) {
+    const cut = this.dropped || this.played(true, this.lastMark + SOUNDS_AFTER_MS, mark + SOUNDS_AFTER_MS) >= CUT_MS;
+    this.dropped = false;
+    this.lastMark = mark;
     const idle = !this.words.trim();
     if (idle) this.wordsFrom = from;
-    this.words += this.mark && (this.words.trim() || /^\s*\p{Ll}/u.test(text)) ? ` ${GAP} ${text.trimStart()}` : text;
-    this.mark = false;
+    this.words += cut && (this.words.trim() || /^\s*\p{Ll}/u.test(text)) ? ` ${GAP} ${text.trimStart()}` : text;
     this.lastDelta = this.now();
     this.open = true;
     if (idle && this.words.trim()) this.events.began(from);
@@ -198,8 +214,7 @@ export class LiveTurns {
   }
 
   finish() {
-    this.mark = false;
-    this.after = "";
+    this.settleLate(true);
     const rest = this.words.trim();
     this.words = "";
     if (rest) this.sentence(rest, this.wordsFrom);
@@ -215,7 +230,8 @@ export class LiveTurns {
       this.over = null;
       this.events.stopped(ms);
     }
-    if (this.open && now - this.mayaAt >= REPLY_END_MS && now - this.lastDelta >= REPLY_END_MS) this.finish();
+    this.settleLate();
+    if (this.open && !this.late.length && now - this.mayaAt >= REPLY_END_MS && now - this.lastDelta >= REPLY_END_MS) this.finish();
     if (this.ignoredMs >= SPEECH_MS && now - this.ignoredFrom >= IGNORED_MS && !this.mayaSpeaking) {
       this.ignoredMs = 0;
       this.events.ignored?.();

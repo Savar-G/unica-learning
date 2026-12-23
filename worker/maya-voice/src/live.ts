@@ -286,9 +286,10 @@ export class LiveCallRun {
     if (this.childHere && this.opened) this.turns.child(samples, rate);
     else this.turns.sound(samples);
   }
-  mayaAudio(samples: Int16Array, rate?: number) { if (!this.hushed) this.turns.maya(samples, rate); }
+  mayaAudio(samples: Int16Array, rate?: number, hushed = false) {
+    return this.turns.maya(samples, rate, hushed || this.silent || this.turns.yielding);
+  }
   get silent() { return this.hushed || !this.opened || !this.childHere; }
-  get yielding() { return this.turns.yielding; }
 
   delta(text: string, from?: number) {
     if ((this.silent || this.over) && !this.turns.wasHeard(from)) return;

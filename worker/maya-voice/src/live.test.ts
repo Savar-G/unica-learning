@@ -2326,8 +2326,8 @@ describe("turn timing in a live call", () => {
     const events: [string, unknown][] = [];
     const push = (kind: string) => (value?: unknown) => void events.push([kind, value]);
     const turns = new LiveTurns({ began: () => {}, sentence: push("sentence"), replyEnd: push("end"), replied: push("replied"), stopped: push("stopped"), unheard: push("unheard") }, () => now);
-    const run = (ms: number, sound: { child?: boolean; maya?: boolean }) => {
-      for (let i = 0; i < ms; i += 20) { now += 20; if (sound.child) turns.child(LOUD, 24_000); if (sound.maya) turns.maya(LOUD); turns.tick(); }
+    const run = (ms: number, sound: { child?: boolean; maya?: boolean; room?: boolean }) => {
+      for (let i = 0; i < ms; i += 20) { now += 20; if (sound.child) turns.child(LOUD, 24_000); if (sound.room && !sound.child) turns.child(new Int16Array(480), 24_000); if (sound.maya) turns.maya(LOUD, 24_000, !!sound.room && turns.yielding); turns.tick(); }
     };
     return { turns, events, run, now: () => now };
   };
@@ -2401,7 +2401,8 @@ describe("turn timing in a live call", () => {
     t.turns.delta("Seven plus nine is ");
     t.run(200, { child: true });
     t.turns.delta("sixteen, so write ");
-    for (let i = 0; i < 10; i++) t.turns.child(new Int16Array(480), 24_000);
+    for (let i = 0; i < 10; i++) { t.turns.child(new Int16Array(480), 24_000); t.run(20, {}); }
+    t.run(200, {});
     t.turns.delta("the six down. ");
     t.run(300, { maya: true });
     t.turns.delta("Go on.");
@@ -2426,6 +2427,61 @@ describe("turn timing in a live call", () => {
     t.turns.delta("That's right! ", muted);
     t.run(1500, {});
     expect(t.events.filter(([k]) => k === "sentence").map(([, v]) => v)).toEqual(["Yes!"]);
+  });
+
+  it("keeps a short word that sounds a little before its time", () => {
+    const t = track();
+    const from = t.now() - 790;
+    t.run(200, { maya: true });
+    t.run(600, { child: true });
+    t.turns.delta("Yes! ", from);
+    t.run(1500, {});
+    expect(t.events.filter(([k]) => k === "sentence").map(([, v]) => v)).toEqual(["Yes!"]);
+  });
+
+  it("leaves out a muted question whose text comes after the noise, also next to words that were heard", () => {
+    const t = track();
+    t.turns.delta("What's 27 plus 39? ", t.now() - 900);
+    t.run(1200, { maya: true });
+    const muted = t.now() - 900;
+    t.run(200, { child: true });
+    t.run(700, { child: true, maya: true, room: true });
+    t.run(300, { room: true });
+    t.turns.delta("What's seven plus nine? ", muted + 200);
+    t.run(300, { maya: true });
+    t.turns.delta("Take your time. ", t.now() - 900);
+    t.run(300, { maya: true });
+    t.run(1500, {});
+    expect(t.events.filter(([k]) => k === "sentence").map(([, v]) => v)).toEqual(["What's 27 plus 39?", "Take your time."]);
+  });
+
+  it("keeps a whole sentence whole when a noise comes after it and its text comes late", () => {
+    const t = track();
+    const from = t.now() - 900;
+    t.run(1600, { maya: true });
+    t.turns.delta("Seven plus nine ", from);
+    t.run(200, { room: true });
+    t.run(300, { child: true, room: true });
+    t.run(100, { room: true });
+    t.turns.delta("is fifteen. ", from + 800);
+    t.turns.delta("Let's try again. ", t.now() - 900);
+    t.run(900, { maya: true });
+    t.run(1500, {});
+    expect(t.events.filter(([k]) => k === "sentence").map(([, v]) => v)).toEqual(["Seven plus nine is fifteen.", "Let's try again."]);
+  });
+
+  it("marks where words were muted in the middle of a sentence", () => {
+    const t = track();
+    t.turns.delta("Seven plus nine is ", t.now() - 900);
+    t.run(800, { maya: true });
+    const muted = t.now() - 900;
+    t.run(600, { child: true, maya: true, room: true });
+    t.run(200, { maya: true, room: true });
+    t.turns.delta("fifteen, so ", muted + 200);
+    t.turns.delta("write six. ", t.now() - 1000);
+    t.run(600, { maya: true });
+    t.run(1500, {});
+    expect(t.events.filter(([k]) => k === "sentence").map(([, v]) => v)).toEqual(["Seven plus nine is … write six."]);
   });
 
   it("notices speech that never became words", () => {
@@ -2638,15 +2694,25 @@ describe("turn timing in a live call", () => {
     expect(c.call.live!.session.assistance).toContain("hint");
   });
 
-  it.each(["Twenty -four is sixteen exactly. ", "Twenty -four is sixteen, plus eight. ", "Twenty -four is sixteen left. "])("does not correct a true sentence whose dash can be read two ways: %s", async (sentence) => {
-    const truth = /^twenty minus four is sixteen(?: exactly| left)?\.$|^twenty-four is sixteen, plus eight\.$/i;
+  it.each(["Twenty -four is sixteen exactly. ", "Twenty -four is sixteen, plus eight. ", "Twenty -four is sixteen left. ", "Twenty -four gives us sixteen. ", "Twenty -four is just sixteen. ", "Twenty -four comes to sixteen. "])("does not correct a true sentence whose dash can be read two ways: %s", async (sentence) => {
+    const truth = /^twenty minus four (?:is (?:just )?|gives us |comes to )sixteen(?: exactly| left)?\.$|^twenty-four is sixteen, plus eight\.$/i;
     const c = await liveCall({ review: async (input) => (truth.test(input.sentence) || /idea/.test(input.sentence) ? { verdict: "true", reason: "all true" } : { verdict: "false", reason: "It is not." }) });
     await c.join();
     await c.maya("What's your first idea? ");
     await c.maya(sentence);
     await c.clock.advance(3000);
     expect(c.report()).not.toContain("wrong_math");
-    expect(c.report()).not.toContain("unread_math");
+    expect(c.report()).toContain("unread_math");
+    expect(c.said("reply").join(" ")).not.toMatch(/You just said/);
+  });
+
+  it("never clears a wrong sentence by reading a plain hyphen as minus", async () => {
+    const c = await liveCall({ review: async (input) => (/minus|idea/.test(input.sentence) ? { verdict: "true", reason: "all true" } : { verdict: "false", reason: "24 is 2 tens and 4 ones." }) });
+    await c.join();
+    await c.maya("What's your first idea? ");
+    await c.maya("Twenty-four is sixteen ones. ");
+    await c.clock.advance(3000);
+    expect(c.report()).toContain("wrong_math");
   });
 
   it("saves a whole sentence within a second of its last word, before Maya has stopped sounding", async () => {

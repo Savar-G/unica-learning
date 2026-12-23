@@ -28,11 +28,10 @@ export const lineOpen = (line: Line) => line.sessionStarted && !line.connectionD
 
 export interface LiveEars {
   readonly silent: boolean;
-  readonly yielding: boolean;
   modelReady(): void;
   modelFailed(fatal: boolean, code?: string): void;
   childAudio(samples: Int16Array, rate: number): void;
-  mayaAudio(samples: Int16Array, rate?: number): void;
+  mayaAudio(samples: Int16Array, rate?: number, hushed?: boolean): boolean;
   delta(text: string, from?: number): void;
   partial(text: string, id?: string, from?: number, to?: number): void;
   heard(text: string, id?: string, from?: number, to?: number): void;
@@ -102,8 +101,7 @@ export function liveVoice(options: { keys: LiveKeys; voice: string; instructions
     };
     const audio = duplex.audioStream.pipeThrough(new TransformStream({
       transform(value, out) {
-        if (hushed || !ears || ears.silent || ears.yielding) value.frame.data.fill(0);
-        else ears.mayaAudio(value.frame.data, value.frame.sampleRate);
+        if (!ears?.mayaAudio(value.frame.data, value.frame.sampleRate, hushed)) value.frame.data.fill(0);
         out.enqueue(value);
       },
     }));

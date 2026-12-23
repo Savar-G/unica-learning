@@ -6,9 +6,9 @@ import { childTurnFacts, childAnswerOf, liveHelp, withHelp } from "@/lib/maya/se
 import { doneReply } from "@/lib/maya/teaching-reads";
 import { isTutorQuestion, stepFacts, tutorKind } from "@/lib/maya/tutor";
 import { againstReason, cleanAnswer, inQuestion, onTheWay, outsideHelp, toldHelp, ownTry, plainAnswer, sumText, trueStep, turnsBack } from "@/lib/maya-live-answer";
-import { knownValues, lastAsked, onlyWaits, statesWhole } from "@/lib/maya-live-asked";
+import { answersChild, lastAsked, knownValues, onlyWaits, statesWhole } from "@/lib/maya-live-asked";
 import { numbersIn, spokenDrawing } from "@/lib/maya-live-board";
-import { joinedLine, joinedTens } from "@/lib/maya-live-line";
+import { joinedLine, joinedTens, otherReadings } from "@/lib/maya-live-line";
 import { endOf, keepMarks, mayStart, talkBefore, type Said } from "@/lib/maya-live-talk";
 import { sameSpot, spotId, type LiveCheck, type MathFix, type Spot } from "@/lib/maya-live-math";
 import { MAX_LIVE_EVENTS, newLiveReport, type LiveEventKind, type LiveReport } from "@/lib/maya-live-report";
@@ -149,6 +149,7 @@ export function liveSession(options: TextSessionOptions & { resume: SavedTextSes
   let newest = turns.findLast((t) => t.kind === "child")?.text ?? "";
   let childSaid = numbersIn(newest);
   const moments = new Map<string, string>();
+  const dashes = new Map((report.checking ?? []).map((x) => [spotId(x.spot), x.review.readings ?? []]));
   const cuts = new Set(report.cuts);
   const heardSentences = new Set(turns.flatMap((t) => (t.kind === "maya" && t.output ? t.output.say.map(words) : [])));
   const pkg = session.package as OperationPackage;
@@ -244,8 +245,9 @@ export function liveSession(options: TextSessionOptions & { resume: SavedTextSes
     const { talk, before, other } = talkBefore(turns, spot, marks(), open, hide);
     const owed = openFixes(spot).map((x) => ({ id: spotId(x.spot), said: hide(x.wrong), truth: hide(x.reason) }));
     moments.set(spotId(spot), JSON.stringify([talk, before, other]));
+    const readings = dashes.get(spotId(spot)) ?? [];
     return {
-      question: facts.question, answer: facts.answer, steps: facts.steps,
+      ...(readings.length ? { readings: readings.map(hide) } : {}), question: facts.question, answer: facts.answer, steps: facts.steps,
       easier: example && { question: example.question, answer: example.answer, steps: example.steps },
       talk: talk.slice(-TALK_LINES), before, sentence: hide(sentence),
       ...(owed.length ? { owed } : {}), ...(other ? { other: { ...other, talk: other.talk.slice(-TALK_LINES) } } : {}),
@@ -364,7 +366,7 @@ export function liveSession(options: TextSessionOptions & { resume: SavedTextSes
         const value = asking(easy.text) ? cleanAnswer(heard, easySum) : null;
         const alone = !fresh.tried && !fresh.helped;
         fresh.tried ||= value !== null || !trueStep(heard, target);
-        const part = value !== null && value !== target && !statesWhole(plainAnswer(heard), easySum) && (!asked || inQuestion(easySum, value) !== null);
+        const part = value !== null && value !== target && !statesWhole(plainAnswer(heard), easySum) && !(asked && (asked === "whole" && CLAIMS.test(heard) || onTheWay(easySum, value) === null));
         if (value === null || part || (fresh.helped && value !== target)) return { ...none, notes: [`The answer to "${easy.text}" is ${target}. Check what they said, and what you asked, before you say if it is right.`] };
         fresh.right = value === target;
         if (alone) log(fresh.right ? "fresh_right" : "fresh_wrong");
@@ -381,7 +383,7 @@ export function liveSession(options: TextSessionOptions & { resume: SavedTextSes
       const miss = read?.verdict === "wrong" && typeof read.value === "number" ? read.value : null;
       const way = miss === null ? null : inQuestion(pkgSum, miss) ?? plain.find((f) => f.includes(": right for")) ?? onTheWay(pkgSum, miss) ?? (known.has(miss) ? `${miss} is in the question or its steps` : null);
       const asked = lastAsked(pkg.text, turns.slice(0, -1));
-      const held = miss !== null && !stated && !(aboutWhole && asked === "whole" && CLAIMS.test(heard)) && (!aboutWhole || !asked || way !== null);
+      const held = miss !== null && !stated && !(aboutWhole && asked && (asked === "whole" && CLAIMS.test(heard) || way === null));
       const answer = aboutWhole && !held ? read : null;
       const facts = [...new Set([...(aboutWhole && !held ? childTurnFacts(session, answer) : plain), ...turnFacts(session).filter((f) => !held || !f.wrong).filter((f) => aboutWhole || !f.wrong || before.solved !== "child").map((f) => (aboutWhole || !f.wrong ? f.text : `If you had asked for this question's own numbers and not another sum: ${f.text}`))])]
         .map((fact) => fact.replace(CODE_LABEL, "")).filter((fact) => !UNSURE_FACT.test(fact)).slice(0, 4);
@@ -424,12 +426,14 @@ export function liveSession(options: TextSessionOptions & { resume: SavedTextSes
       Object.assign(spot, { turn: turns.indexOf(turn), line: turn.output!.say.length });
       unreadCut(text, spot);
       if (from !== undefined) report.marks = keepMarks({ child: marks().child, maya: [...marks().maya, { spot, from }] });
+      dashes.set(spotId(spot), otherReadings(sentence.trim()));
       const review = checkable(text) ? checkOf(text, spot, open) : null;
       reply.push(text);
       report.sentences = (report.sentences ?? 0) + 1;
       turn.output!.say.push(text);
-      if (report.fresh) report.fresh.helped ||= (!report.fresh.right && triedFresh() && !onlyWaits(text)) || !neutralTalk(easy.text, text) || ONE_MORE.test(text);
-      else if (session.solved === null && ONE_MORE.test(text)) session = withHelp(session, "hint");
+      const told = answersChild(report.fresh ? easy.text : pkg.text, text, turns);
+      if (report.fresh) report.fresh.helped ||= told || (!report.fresh.right && triedFresh() && !onlyWaits(text)) || !neutralTalk(easy.text, text) || ONE_MORE.test(text);
+      else if (session.solved === null && (told || ONE_MORE.test(text))) session = withHelp(session, "hint");
       const help = report.fresh ? null : liveHelp(session, reply.join(" "));
       if (help) session = withHelp(session, help);
       if (session.solved === "child" && !report.fresh) {
