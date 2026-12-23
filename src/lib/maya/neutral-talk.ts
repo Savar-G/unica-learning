@@ -8,7 +8,7 @@ const PLAIN = set(`
   what what's which who where when why how how'd how's if can could will would shall may might want wanna like love ready sure yes yeah yep no nope not don't isn't
   first idea ideas thought thoughts guess start started starting begin try tried trying go going think thinking tell telling show showing say saying said talk talking walk through explain share hear hearing listen listening
   question problem workbook page word words sum answer solve figure figured out work working worked together one's own mind head way far much many altogether total
-  take time rush hurry worry problem fine good great nice glad happy fun cool awesome sorry rough hard tricky feeling feel sounds sound make makes making equal equals value
+  take time rush hurry worry problem fine good great nice meet glad happy fun cool awesome sorry rough hard tricky feeling feel sounds sound make makes making equal equals value
   please thanks thank bye goodbye see later soon step thing something anything whenever quick new final last shot solo challenge little bit help since know need read reading loud aloud hint hints any some just it'd that'd come notice look looking another stuck alone yourself by`);
 const OPERATIONS = [
   set("plus add adding adds added more"), set("minus subtract subtracting difference away less fewer"),
@@ -59,6 +59,17 @@ function split(question: string, sentence: string): { sum: boolean; rest: string
 }
 const changes = (text: string) => SUM_WORD.test(text) || wordsOf(text).some((w) => OPERATIONS.some((words) => words.has(w)));
 
+const READS = set(`so ok okay alright now here here's the a an and is are our we we've we're have has let's look looking at today this question problem says it's its hi hello hey i'm maya your ai math tutor what how many much who where when there does do did left ready i you got for first of on in to`);
+const TELLS_HOW = /\b(?:sum of|the sum|the total|in total|altogether|in all|all together|combined?|difference|(?:put|join)\b.*\btogether)\b/;
+const SIGNED = /[+×*÷=]|\d\s*[-−–/]\s*\d/;
+function tellsHow(question: string, sentence: string): boolean {
+  const own = new Set(wordsOf(question));
+  const how = TELLS_HOW.exec(plain(sentence))?.[0];
+  if (how && !plain(question).includes(how)) return true;
+  if (!numbersOf(sentence).length) return false;
+  return SIGNED.test(plain(sentence)) || !wordsOf(sentence).every((w) => READS.has(w) || own.has(w) || numbersOf(w).length > 0);
+}
+
 export function asksSum(question: string, sentence: string): boolean {
   const read = split(question, sentence);
   if (read) return read.sum && neutralTalk(question, sentence);
@@ -71,6 +82,7 @@ export function neutralTalk(question: string, sentence: string): boolean {
   const read = split(question, sentence);
   const rest = read?.rest ?? text;
   if (read ? changes(rest) || numbersOf(rest).length > 0 : numbersOf(text).length > 0 && numbersOf(text).join() !== numbersOf(question).join()) return false;
+  if (!read && tellsHow(question, sentence)) return false;
   const own = new Set(wordsOf(question));
   return wordsOf(rest).every((w) => PLAIN.has(w) || own.has(w) || (!read && numbersOf(w).length > 0));
 }

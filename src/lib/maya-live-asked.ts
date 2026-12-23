@@ -23,23 +23,24 @@ export function lastAsked(question: string, turns: readonly TraceTurn[], since =
   const talk = turns.slice(since);
   const say = talk.flatMap((t) => (t.kind === "maya" && t.output?.say.length ? [t.output.say] : [])).at(-1) ?? [];
   const ask = plain(say.findLast((x) => x.includes("?")) ?? say.at(-1) ?? "");
+  const sinceAsk = talk.slice(talk.findLastIndex((t) => t.kind === "maya" && !!t.output?.say.length) + 1);
+  if (childLines(sinceAsk).some((x) => !onlyChat(x))) return null;
   if (FINAL_ASK.test(ask) || (asksSum(question, ask) && onlyTheSum(ask))) return "whole";
   if (PART_ASK.test(ask) && !TRIED.test(ask)) return null;
   return FIRST_ASK.test(ask) && talk.every((t) => t.kind !== "child" || HELLO.test(plain(t.text))) ? "first" : null;
 }
 
-const METHOD = /\b(?:add|count|t[ao]k(?=e|en|ing)|took|carr|borrow|split|broke|mov|subtract|multipl|divid|regroup|trad|put|wr[io]t|us)(?:e|es|ed|en|s|ies|ied|y|ing|ying)?\b|\b(?:plus|minus|times|ones|tens|left|right|side|columns?|top|bottom|up|down)\b/i;
-const SMALL_TALK = /\b(?:hear me|your name|who are you|how are you|are you (?:a|an|real|there|ai)|bathroom|washroom|toilet|a break|stop now|leave now|all done|say (?:that|it) again|didn't hear|what did you say)\b/i;
+const LEAVES = "(?:stop|leave|go|finish|be done|take a break|have a break)(?: now| please| home)?";
+const SMALL_TALK = `(?:can|could|do) you (?:even )?hear me(?: now| okay)?|(?:what's|what is) your name|who are you|how are you(?: doing| today)?|are you (?:a |an )?(?:real|robot|ai|person|human|computer|teacher|there|still there)(?: person| human| teacher)?|(?:can|may|could) (?:i|we) (?:please )?(?:go to the (?:bathroom|washroom|toilet)|${LEAVES})|i (?:need|have|want|wanna) (?:to )?(?:go to )?(?:the )?(?:bathroom|washroom|toilet|a break|${LEAVES})|(?:can|could) you say (?:that|it) again|say (?:that|it) again|i (?:didn't|can't|couldn't) hear you|what did you say|i'm all done|all done`;
 const MOMENT = "(?:sec|second|minute|moment)";
-const CHAT = new RegExp(`^(?:(?:hi|hello|hey|there|maya|yes|yeah|yep|no|nope|ok|okay|sure|alright|cool|good|fine|great|ready|i'm|i am|thanks|thank you|please|bye|goodbye|um+|uh+|er+|hmm+|mm+|oh|ah|so|well|wait|hold on|hang on|(?:just )?one ${MOMENT}|(?:give me |just )?a ${MOMENT}|let me (?:think|see|try)|thinking|i think|i guess|let's (?:go|start|do (?:it|this)|try(?: it| this)?)|i(?:'ll| can| will| want to| wanna) (?:do|try) (?:it|this)|i got this|i don't know|i dunno|(?:i'm )?not sure|no idea|i'm stuck|(?:this|it|that)(?: is|'s) (?:easy|hard|fun))(?:[\\s,]+|$))*$`, "i");
-const chat = (part: string) => CHAT.test(part) || (SMALL_TALK.test(part) && !METHOD.test(part) && !numbersIn(part).length);
-const onlyChat = (child: string) => plain(child).split(/[.?!,…]+|\b(?:and|or|but|so)\b/i).every((part) => chat(part.trim()));
+const CHAT = new RegExp(`^(?:(?:hi|hello|hey|there|maya|and|or|but|yes|yeah|yep|no|nope|ok|okay|sure|alright|cool|good|fine|great|ready|i'm|i am|thanks|thank you|please|bye|goodbye|um+|uh+|er+|hmm+|mm+|oh|ah|so|well|wait|hold on|hang on|(?:just )?one ${MOMENT}|(?:give me |just )?a ${MOMENT}|let me (?:think|see|try)|thinking|i think|i guess|let's (?:go|start|do (?:it|this)|try(?: it| this)?)|i(?:'ll| can| will| want to| wanna) (?:do|try) (?:it|this)|i got this|i don't know|i dunno|(?:i'm )?not sure|no idea|i'm stuck|(?:this|it|that)(?: is|'s) (?:easy|hard|fun)|${SMALL_TALK})(?:[\\s,]+|$))*$`, "i");
+const onlyChat = (child: string) => plain(child).split(/[.?!,…]+/).every((part) => CHAT.test(part.trim()));
 
 const ASKS_IDEA = new RegExp(`^${LEAD}(?:(?:good|great) question[,.!]? |hmm+[,.!]? )?(?:${[
   "what(?:'s| is) your (?:first |next |own )?(?:idea|thought|guess|answer|step|plan)", "what (?:do|did|would) you (?:think|try|do|say)(?: (?:so far|first|next|now|then|instead))?", "what did you get", "what have you (?:tried|got|done)(?: so far)?",
   "what are you thinking", "what made you (?:think|say|pick|choose) (?:that|so|it)", "how do you know", "how would you start", "why (?:do|did) you (?:think|say|pick|choose) (?:that|so|it)", "where are you now", "(?:can you )?tell me (?:more(?: about (?:that|it))?|what you(?:'re| are) thinking)",
 ].join("|")})[?.!]*$`, "i");
-const CONFIRMS = /\b(?:great|nice|good|right|perfect|yes|yeah|yep|exactly|cool|awesome|well)\b/i;
+const CONFIRMS = /\b(?:great|nice|good|right|alright|perfect|yes|yeah|yep|yup|exactly|correct|sure|ok|okay|cool|awesome|well|uh-huh|mhm)\b/i;
 export function givesHelp(question: string, text: string, child: readonly string[]): boolean {
   if (child.every(onlyChat)) return false;
   if (CONFIRMS.test(plain(text).replace(/\b(?:good|great) question\b/i, ""))) return true;

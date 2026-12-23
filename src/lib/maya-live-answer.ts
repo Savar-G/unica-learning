@@ -66,7 +66,7 @@ const HOW: [string, RegExp][] = [
   ["less", /\b(?:minus|subtract(?:ed|ing)?|(?:take|took|taking)\b[^,]*\baway|less)\b|(?<=\d) ?[-−–] ?(?=\d)| [-−–] /i], ["move", /\b(?:took|take|taking|moved?|gave|give|borrowed|split|broke|traded)\b/i],
 ];
 const COUNTS = /\bcount(?:ed|ing)?\b/i;
-const WRITES = new RegExp(`\\b(carr(?:y|ied)|regroup(?:ed)?|wrote|write|put)(?: down)?(?: (?:the|a|an))? (${NUMBER})(?![\\p{L}\\d])`, "giu");
+const WRITES = new RegExp(`\\b(carr(?:y|ied)|regroup(?:ed)?|wrote|write|put)(?: down)?(?: (?:the|a|an))? (${NUMBER})(?![\\p{L}\\d])(?: (tens?|ones?|hundreds?)\\b)?(?:(?: (?:down|over|up|to|in|into|onto|on|for|under|above|with|the|my))* (tens?|ones?|hundreds?|units?)\\b)?`, "giu");
 const SMALL = 10;
 function holds(why: string, answer: number, question: string): boolean {
   const said = why.replace(/(?<=\p{L})-(?=\p{L})/gu, " ");
@@ -76,8 +76,13 @@ function holds(why: string, answer: number, question: string): boolean {
   const [one, two] = [asked.a, asked.b].map((n) => new Set(partsOf(n)));
   const [oneA, oneB] = [asked.a % 10, asked.b % 10];
   const ones = asked.sign === "+" ? oneA + oneB : asked.sign === "×" || asked.sign === "*" ? oneA * oneB : 0;
-  const digits = (text: string) => [...text.matchAll(WRITES)].map((x) => ({ carried: /^(?:carr|regroup)/i.test(x[1]), n: numbersIn(x[2])[0] }));
-  const digit = ({ carried, n }: { carried: boolean; n: number }) => ones >= 10 && (carried ? [Math.floor(ones / 10), ones - (ones % 10)] : [ones % 10, answer]).includes(n);
+  const digits = (text: string) => [...text.matchAll(WRITES)].map((x) => ({ carried: /^(?:carr|regroup)/i.test(x[1]), n: numbersIn(x[2])[0], places: [x[3], x[4]].filter(Boolean).map((y) => y.toLowerCase().replace(/s$/, "")) }));
+  const digit = ({ carried, n, places }: { carried: boolean; n: number; places: string[] }) => {
+    const [tens, rest] = [Math.floor(ones / 10), ones % 10];
+    if (ones < 10) return false;
+    if (carried) return (n === tens && places.every((x) => x === "ten")) || (n === tens * 10 && !places.length);
+    return (n === rest && places.every((x) => x === "one" || x === "unit")) || (n === answer && !places.length);
+  };
   if (!digits(said).every(digit)) return false;
   const results = new Set<number>();
   let last: number | null = null;
@@ -97,8 +102,12 @@ function holds(why: string, answer: number, question: string): boolean {
       const signs = how === "less" ? [-1] : how === "move" ? [1, -1] : [1];
       return (last === null ? [asked.a, asked.b] : [last]).some((x) => signs.some((sign) => x + sign * a === n)) && near(n);
     }
+    if (how === "less" || how === "move" && back) {
+      const whole = back ? b : a;
+      if (asked.sign === "+" && ![asked.a, asked.b, ...results].includes(whole)) return false;
+    }
     if (how === "less") return used.length === 2 && near(n) && (back ? b - a : a - b) === n;
-    if (how === "move" && back) return used.length === 2 && near(n) && (b - a === n || (a < b && [asked.a, asked.b].includes(b) && asked.a + asked.b - b + a === n));
+    if (how === "move" && back) return used.length === 2 && near(n) && (b - a === n || ((n > Math.max(asked.a, asked.b) || /\b(?:to|gave|give|put)\b/i.test(text)) && a < b && [asked.a, asked.b].includes(b) && asked.a + asked.b - b + a === n));
     if (used.reduce((sum, x) => sum + x, 0) !== n) return false;
     if (used.length === 2) return near(n) && (matched(a, b) || (n % 10 === 0 && [a, b].some((x) => x >= 10 && (x === asked.a || x === asked.b))));
     const tens = [asked.a, asked.b].map((x) => Math.floor(x / 10));
@@ -128,6 +137,10 @@ function holds(why: string, answer: number, question: string): boolean {
   if (!written.length) return left.length === 1 && left[0] === answer && !works ? !wrongEnd : comesTo(rest, answer);
   if (wrongEnd || written.length > 2 || new Set(written.map((x) => x.carried)).size < written.length) return false;
   return written.length === left.length;
+}
+export function falseSum(text: string): boolean {
+  const sum = sumOf(plainAnswer(text).replace(new RegExp(`^${FILL}(?:because|cause|'cause|cuz|since),? `, "i"), ""));
+  return sum !== null && WORK[sum.sign === "×" ? "*" : sum.sign === "÷" ? "/" : sum.sign](sum.a, sum.b) !== sum.c;
 }
 export const againstReason = (text: string, question: string, answer: unknown) => typeof answer === "number" && !holds((WHY.exec(plainAnswer(text).trim()) ?? STEPS.exec(plainAnswer(text).trim()))?.[1] ?? "", answer, question);
 

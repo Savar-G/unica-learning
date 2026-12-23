@@ -20,7 +20,7 @@ describe("Maya's neutral words", () => {
   it.each([
     "Let's add on one at a time.", "Try adding on one.", "Add on one more.", "Start with 27 and 39 and add on one at a time.", "Try adding from the right.", "Seven and nine is sixteen.", "Go up one at a time.", "Add them.",
   ])("counts as a hint: %s", (line) => { expect(neutralTalk(Q, line)).toBe(false); });
-  it.each(["Hi there, I'm Maya, your AI tutor.", "What's your first idea?", "Want one quick try on your own?", "Here's another one.", "Do you want to try one more?", "Take your time.", "How did you get that?", "Tell me more.", "Let's do this one together."])("is not a hint: %s", (line) => {
+  it.each(["Hi there, I'm Maya, your AI tutor.", "What's your first idea?", "Want one quick try on your own?", "Here's another one.", "Do you want to try one more?", "Take your time.", "How did you get that?", "Tell me more.", "Let's do this one together.", "Hi, nice to meet you!", "It's good to meet you."])("is not a hint: %s", (line) => {
     expect(neutralTalk(Q, line)).toBe(true);
   });
   it("knows each kind of sum by its own words", () => {
@@ -31,5 +31,13 @@ describe("Maya's neutral words", () => {
     expect(asksSum("6 × 7 = ?", "What's six plus seven?")).toBe(false);
     expect(asksSum("42 ÷ 7 = ?", "What's 42 divided by 7?")).toBe(true);
     expect(asksSum("42 ÷ 7 = ?", "What's 42 minus 7?")).toBe(false);
+  });
+  it.each(["Find the sum of 27 and 39.", "What do you get if you put 27 and 39 together?", "What's 27 + 39?", "What is 27 plus 39?", "Add 27 and 39.", "Is it 27 - 39?", "What's the total?", "How many are there altogether?", "What is the difference between 27 and 39?"])("counts as a hint for a word problem that does not say it: %s", (line) => {
+    const story = "Leah has 27 stickers. Sam gives her 39 more. How many stickers does Leah have now?";
+    expect(neutralTalk(story, line)).toBe(false);
+    expect(asksSum(story, line)).toBe(false);
+  });
+  it.each(["Leah has 27 stickers and Sam gives her 39 more.", "So, Leah has 27 stickers, and Sam gives her 39 more. How many now?", "How many stickers does Leah have now?", "What's your first idea?"])("only reads a word problem out: %s", (line) => {
+    expect(neutralTalk("Leah has 27 stickers. Sam gives her 39 more. How many stickers does Leah have now?", line)).toBe(true);
   });
 });

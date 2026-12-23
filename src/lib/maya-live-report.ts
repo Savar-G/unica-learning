@@ -32,7 +32,7 @@ export interface LiveReport {
   cuts?: string[];
   dashes?: Record<string, string>;
   checking?: { spot: Spot; review: LiveCheck }[];
-  fresh?: { helped: boolean; tried: boolean; right: boolean };
+  fresh?: { helped: boolean; tried: boolean; right: boolean; at?: number };
 }
 
 export const MAX_LIVE_EVENTS = 400;
