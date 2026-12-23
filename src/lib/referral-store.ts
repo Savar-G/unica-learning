@@ -41,14 +41,16 @@ export function referralStore(db: SupabaseClient<Database>): ReferralStore {
       return (await everyRow("Referral customers", (from, to) => db.from("referral_customers").select("customer").eq("account_id", account.id).order("customer").range(from, to))).map((c) => c.customer);
     },
     async known(by) {
-      const accounts = db.from("referral_accounts").select("id,parent_id,first_invoice,first_paid_at");
+      const accounts = db.from("referral_accounts").select("id,parent_id,first_invoice,first_paid_at,first_payment_at");
       const { data: account, error } = await ("parent" in by ? accounts.eq("parent_id", by.parent) : accounts.eq("first_invoice", by.first)).maybeSingle();
       if (error) throw new Error("Referral account unreadable");
-      if (!account) return { first: null, firstPaidAt: null, risks: new Map(), operations: [] };
+      if (!account) return { first: null, firstPaidAt: null, firstPaymentAt: null, receipts: [], risks: new Map(), operations: [] };
       const { id, parent_id: parent } = account;
       const risks = await everyRow("Referral payments", (from, to) => db.from("referral_invoice_risk").select("invoice,risk").eq("account_id", id).order("invoice").range(from, to));
       const operations = parent ? await everyRow("Referral operations", (from, to) => db.from("referral_operations").select("invoice,start_key,state").eq("parent_id", parent).order("id").range(from, to)) : [];
-      return { first: account.first_invoice, firstPaidAt: account.first_paid_at, risks: new Map(risks.map((r) => [r.invoice, r.risk as ReferralInvoice["risk"]])),
+      const receipts = "parent" in by ? await db.rpc("assessment_receipt_invoices", { p_parent: by.parent }) : { data: [], error: null };
+      if (receipts.error || !receipts.data) throw new Error("Referral receipts unreadable");
+      return { first: account.first_invoice, firstPaidAt: account.first_paid_at, firstPaymentAt: account.first_payment_at, receipts: receipts.data, risks: new Map(risks.map((r) => [r.invoice, r.risk as ReferralInvoice["risk"]])),
         operations: operations.map((o) => ({ invoice: o.invoice, startKey: o.start_key, state: o.state as ReferralReservation["state"] })) };
     },
     async earliest(parent, invoices) {

@@ -427,6 +427,10 @@ alter table public.plan_starts
 -- The one start of a family that has its St. Matthew's discount. Empty until a start is about to be sent with it.
 alter table public.referral_accounts add column signup_start_key text;
 
+-- The invoice whose reading took the reward back. Only such a reward can come back, so one that a person took back stays so.
+alter table public.referral_rewards add column revoked_invoice text,
+  add constraint referral_rewards_revoked_invoice_check check (revoked_invoice is null or risk = 'revoke');
+
 -- The admission of the site before this migration, unchanged, under the name that only the functions below call.
 do $migration$
 declare
@@ -547,9 +551,20 @@ $$;
 revoke all on function public.reward_starts_to_settle(uuid) from public, anon, authenticated, service_role;
 grant execute on function public.reward_starts_to_settle(uuid) to service_role;
 
+-- The assessment receipts of one family are payments that its referral must know, too. Only their Stripe ids leave the schema.
+create function public.assessment_receipt_invoices(p_parent uuid) returns text[]
+language sql stable security definer set search_path = '' as $$
+  select coalesce(array_agg(r.invoice order by r.invoice), '{}') from assessment_metrics.receipts r
+    join public.assessment_v2_attempts a on a.id = r.attempt_id where a.parent_id = p_parent;
+$$;
+revoke all on function public.assessment_receipt_invoices(uuid) from public, anon, authenticated;
+grant execute on function public.assessment_receipt_invoices(uuid) to service_role;
+
 -- compat: the signature, permissions, locks and answers stay the same. A returned reward keeps its children until the next
 -- payment takes it, and a closed operation still learns its invoice and a payment that succeeded. A start of the current site
 -- never fixes a full price while the reward is undecided. A correction no longer counts the children of a returned reward.
+-- "settled" says that the payment comes from a complete answer that agrees with itself. It replaces the first payment on
+-- record, unless a newer reading is there, and gives back what an earlier reading took. Without it nothing is given back.
 do $migration$
 declare
   definition text := pg_get_functiondef('public.referral_command(jsonb)'::regprocedure);
@@ -567,7 +582,33 @@ begin
     [$sql$if cmd='start' then insert into public.referral_start_choices(start_key,parent_id,cents,customer) values$sql$, $sql$if cmd='start' and exists(select 1 from public.plan_starts where start_key=p_command->>'key' and claim is not null)
         and exists(select 1 from public.undecided_reward_starts(p,child)) then return jsonb_build_object('ok',false,'error','unavailable'); end if;
       if cmd='start' then insert into public.referral_start_choices(start_key,parent_id,cents,customer) values$sql$],
-    [$sql$where rr.source_id=a.id and re.used_at is null));$sql$, $sql$where rr.source_id=a.id and rr.started_at is not null and re.child_id is not null and re.used_at is null));$sql$]
+    [$sql$where rr.source_id=a.id and re.used_at is null));$sql$, $sql$where rr.source_id=a.id and rr.started_at is not null and re.child_id is not null and re.used_at is null));$sql$],
+    [$sql$stamp bigint := $sql$, $sql$change text; settled boolean := cmd='paid' and (p_command->>'paid')::boolean and coalesce((p_command->>'settled')::boolean,false);
+  stamp bigint := $sql$],
+    [$sql$raise exception 'referral_paid_receipt'; end if;$sql$, $sql$raise exception 'referral_paid_receipt'; end if;
+    if settled then
+      if exists(select 1 from public.referral_invoice_risk where invoice=i and account_id<>a.id)
+        or exists(select 1 from public.referral_operations where invoice=i and parent_id is distinct from p) then raise exception 'referral_invoice_scope'; end if;
+      if exists(select 1 from public.referral_invoice_risk where invoice in (i,a.first_invoice) and read_order>(p_command->>'readOrder')::bigint) then return jsonb_build_object('ok',true); end if;
+      update public.referral_accounts set first_payment_at=(p_command->>'firstPaymentAt')::bigint,first_invoice=null,first_paid_at=null where id=a.id;
+    end if;$sql$],
+    [$sql$set risk='revoke',risk_revision=risk_revision+1 where source_id=a.id and risk<>'revoke';$sql$, $sql$set risk='revoke',revoked_invoice=i,risk_revision=risk_revision+1 where source_id=a.id and risk<>'revoke';
+      if found then change:='revoked'; end if;$sql$],
+    [$sql$perform public.referral_command(p_command || jsonb_build_object('action','risk'));$sql$, $sql$if settled and p_command->>'risk'<>'revoke' then
+      update public.referral_invoice_risk set risk=p_command->>'risk' where invoice=i and risk='revoke';
+      update public.referral_rewards set risk=p_command->>'risk',revoked_invoice=null,risk_revision=risk_revision+1 where source_id=a.id and revoked_invoice is not null
+        and (a.first_payment_at<a.applied_at and not exists(select 1 from public.referral_operations ro where ro.invoice=a.first_invoice and ro.parent_id=p)) is not true;
+      if found then change:='restored'; end if;
+    end if;
+    return jsonb_strip_nulls(jsonb_build_object('change',change) || public.referral_command(p_command || jsonb_build_object('action','risk')));$sql$],
+    [$sql$select risk into risk_value from public.referral_invoice_risk where invoice=i;$sql$, $sql$select risk into risk_value from public.referral_invoice_risk where invoice=i;
+      if risk_value='revoke' and exists(select 1 from public.referral_rewards where source_id=a.id and risk<>'revoke') then change:='revoked'; end if;$sql$],
+    [$sql$risk=case when risk='revoke' then 'revoke' else risk_value end where source_id=a.id;$sql$, $sql$risk=case when risk='revoke' then 'revoke' else risk_value end,
+        revoked_invoice=case when risk<>'revoke' and risk_value='revoke' then i else revoked_invoice end where source_id=a.id;
+      if change is not null then return jsonb_build_object('ok',true,'change',change); end if;$sql$],
+    [$sql$insert into public.referral_rewards(account_id,source_id,kind,risk) values(correction.after_id,a.id,'earned',coalesce((select risk from public.referral_invoice_risk where invoice=a.first_invoice),'clear'))$sql$,
+      $sql$insert into public.referral_rewards(account_id,source_id,kind,risk,revoked_invoice)
+        select correction.after_id,a.id,'earned',coalesce(max(risk),'clear'),max(invoice) filter(where risk='revoke') from public.referral_invoice_risk where invoice=a.first_invoice$sql$]
   ] loop
     if (length(definition) - length(replace(definition, change[1], ''))) <> length(change[1]) then raise exception 'Expected one "%"', change[1]; end if;
     definition := replace(definition, change[1], change[2]);

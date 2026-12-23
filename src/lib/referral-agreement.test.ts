@@ -14,13 +14,13 @@ async function world(...papers: Paper[]) {
   memory.addFamily("friend", "U-FRIEND1", ["friend"]);
   memory.addFamily("family", "U-FAMILY1", KIDS);
   await memory.store.command({ action: "apply", parent: "family", code: "U-FRIEND1" });
-  const lie: { list?: (raw: Record<string, unknown>[], after: string | null) => Record<string, unknown>[] | null; direct?: (raw: Answer) => Answer; answer?: (path: string) => Answer | undefined } = {};
+  const lie: { list?: (raw: Record<string, unknown>[], after: string | null) => Record<string, unknown>[] | null; direct?: (raw: Answer) => Answer; answer?: (path: string, query: URLSearchParams) => Answer | undefined; param?: string } = {};
   const page = (data: unknown[]) => ({ object: "list", data, has_more: false });
   const raw = (p: Paper) => ({ id: p.id, object: "invoice", customer: `cus-${p.child}`, livemode: false, status: p.status, subtotal: 7999, amount_paid: p.paid, amount_paid_off_stripe: p.outside ?? 0, status_transitions: { paid_at: p.at && START + p.at },
     billing_reason: p.start ? "subscription_create" : "subscription_cycle", discounts: p.half ? [{ id: `di_${p.id}`, source: { type: "coupon", coupon: REFERRAL_COUPON_ID } }] : [], parent: { subscription_details: { subscription: `sub_${p.child}`, metadata: { start_key: `start-${p.child}` } } } });
   const answer = (method: string, url: URL): Answer => {
     const query = url.searchParams, [, , what, id, part] = url.pathname.split("/"), of = (prefix: string) => invoices.get(id.slice(prefix.length))!;
-    const lied = lie.answer?.(url.pathname);
+    const lied = lie.answer?.(url.pathname, query);
     if (lied !== undefined) return lied;
     if (part === "lines") return page([{ id: "il", pricing: { price_details: { price: "price" } }, parent: { subscription_item_details: { proration: false } }, discounts: [] }]);
     if (part === "void") { invoices.get(id)!.status = "void"; return raw(invoices.get(id)!); }
@@ -44,7 +44,7 @@ async function world(...papers: Paper[]) {
   };
   const client = new Stripe("sk_test_agreement", { maxNetworkRetries: 0, httpClient: Stripe.createFetchHttpClient(async (input, init) => {
     const url = new URL(String(input)), told = answer(init?.method ?? "GET", url);
-    return told ? Response.json(told) : Response.json({ error: { type: "invalid_request_error", code: "resource_missing", param: url.pathname === "/v1/invoices" ? "customer" : "id", message: "No such object" } }, { status: 404 });
+    return told ? Response.json(told) : Response.json({ error: { type: "invalid_request_error", code: "resource_missing", param: lie.param ?? (url.pathname === "/v1/invoices" ? "customer" : "id"), message: "No such object" } }, { status: 404 });
   }) });
   const provider = stripeReferrals(client, false), services = { store: memory.store, provider: { ...provider, coupon: async () => ({ id: REFERRAL_COUPON_ID, product: "unica_math" }) } }, starts = referralStarts(services);
   const reserve = (child: string, key = `start-${child}`) => starts.reserve({ card: child, customer: `cus-${child}`, key, cents: 7999 });
@@ -192,4 +192,115 @@ it("changes nothing when Stripe stops knowing the customer after the first page"
   Object.assign(w.lie, { more: true, list: (raw: Record<string, unknown>[], after: string | null) => after ? null : raw.slice(1) });
   w.lie.answer = (path) => path === "/v1/customers/cus-one" ? null : undefined;
   await expect(w.services.provider.invoices("cus-one")).rejects.toThrow("history incomplete");
+});
+
+describe("a revocation that came from a wrong answer", () => {
+  const taken = ["earned revoke", "incoming revoke"], good = ["earned clear", "incoming clear"], page = (data: unknown[]) => ({ object: "list", data, has_more: false });
+  const bare = (id: string) => (path: string) => path === `/v1/invoices/${id}/lines` ? page([{ id: "il", pricing: null, parent: null, discounts: [] }]) : undefined;
+  type World = Awaited<ReturnType<typeof world>>;
+  const unlisted = async (w: World) => {
+    w.lie.list = change("early", { status: "open", amount_paid: 0, status_transitions: { paid_at: null } });
+    await expect(w.reconcile("early")).rejects.toThrow("history incomplete");
+    await w.reconcile("late");
+  };
+  const WRONG: Record<string, (w: World) => Promise<void>> = {
+    "the list shows the first invoice as open": unlisted,
+    "the list shows the first invoice as paid with nothing": async (w) => { w.lie.list = change("early", { amount_paid: 0 }); await w.reconcile("late"); },
+    "the list leaves out the first invoice's plan": async (w) => { w.lie.list = change("early", { parent: null }); await w.reconcile("late"); },
+    "the first invoice's lines have no price": async (w) => { w.lie.answer = bare("early"); await w.reconcile("late"); },
+    "a later refunded payment has an earlier time": async (w) => { await w.reconcile("early"); w.invoices.get("late")!.at = 30; await w.reconcile("late"); },
+    "the first payment on record is shown without a price": async (w) => { await w.reconcile("early"); w.lie.answer = bare("early"); await w.reconcile("late"); },
+  };
+  const REPAIR: Record<string, (w: World) => Promise<unknown>> = { "the payment's notice": (w) => w.reconcile("early"), "the refund's notice": (w) => w.reconcile("late"), recovery: async (w) => expect(await recoverReferrals(w.services, () => true)).toMatchObject({ failed: 0 }) };
+  const right = (w: World) => { w.lie.list = w.lie.answer = undefined; w.invoices.get("late")!.at = 120; };
+
+  it.each(Object.keys(WRONG).flatMap((wrong) => Object.keys(REPAIR).map((repair) => [wrong, repair])))("is undone once when %s, and then %s brings the right answer", async (wrong, repair) => {
+    const info = vi.mocked(console.info), w = await world(early(), late({ refunded: true }));
+    await WRONG[wrong](w);
+    expect(w.state().rewards).toEqual(taken);
+    expect(info).toHaveBeenCalledWith("[referrals] Rewards revoked", expect.stringContaining("late was refunded"));
+    right(w);
+    await REPAIR[repair](w);
+    expect(w.state().rewards).toEqual(good);
+    expect(info).toHaveBeenCalledWith("[referrals] Rewards restored", expect.stringContaining("early is the family's first payment"));
+    const told = info.mock.calls.filter(([what]) => String(what).startsWith("[referrals] Rewards")).length, rewards = w.memory.snapshot().rewards;
+    for (const again of Object.values(REPAIR)) await again(w);
+    expect(w.memory.snapshot().rewards).toEqual(rewards);
+    expect(info.mock.calls.filter(([what]) => String(what).startsWith("[referrals] Rewards"))).toHaveLength(told);
+  });
+  it.each([["refunded", { refunded: true }], ["lost in a dispute", { dispute: "lost" }]])("does not protect a first payment that is really %s afterwards", async (_name, over) => {
+    const w = await world(early(), late({ refunded: true }));
+    await unlisted(w);
+    right(w);
+    await w.reconcile("early");
+    Object.assign(w.invoices.get("early")!, over);
+    await w.reconcile("early");
+    expect(w.state().rewards).toEqual(taken);
+    for (const again of Object.values(REPAIR)) await again(w);
+    expect(w.state().rewards).toEqual(taken);
+  });
+  it("comes back on hold while the first payment is disputed", async () => {
+    const w = await world(early({ dispute: "needs_response" }), late({ refunded: true }));
+    await unlisted(w);
+    right(w);
+    await w.reconcile("late");
+    expect(w.state().rewards).toEqual(["earned hold", "incoming hold"]);
+  });
+  it("leaves a used discount used", async () => {
+    const w = await world(early({ start: true, half: true, paid: 4000 }), late({ refunded: true }));
+    await w.held("one", "early", "used");
+    w.invoices.get("late")!.at = 30;
+    await w.reconcile("late");
+    expect(w.state()).toEqual({ rewards: taken, operations: ["used"] });
+    right(w);
+    await w.reconcile("late");
+    expect(w.state()).toEqual({ rewards: good, operations: ["used"] });
+    expect(await w.reserve("one", "again")).toBeNull();
+  });
+  it("is not undone by a wrong time in the list alone", async () => {
+    const w = await world(early({ refunded: true }), late());
+    await w.reconcile("early");
+    expect(w.state().rewards).toEqual(taken);
+    w.lie.list = change("early", { status_transitions: { paid_at: START + 900 } });
+    await w.nothingChanges(() => w.reconcile("late"));
+  });
+});
+
+describe("the details of every payment that settles something are complete", () => {
+  const empty = { object: "list", data: [], has_more: false };
+  it("counts a payment that Stripe lists twice only once", async () => {
+    const w = await world(early()), part = { id: "inpay_part", invoice: "early", status: "paid", amount_paid: 4000, payment: { type: "payment_intent", payment_intent: "pi_early" } };
+    w.lie.answer = (path) => path === "/v1/invoice_payments" ? { ...empty, data: [part, part] } : undefined;
+    await w.nothingChanges(() => w.reconcile("early"));
+  });
+  it.each([["payments", true], ["lines", true], ["payments", false]])("settles no discount of a later invoice whose %s are empty (discount shown: %s)", async (what, half) => {
+    const w = await world(early(), late({ start: true, half, paid: half ? 4000 : 7999 }));
+    await w.reconcile("early");
+    await w.held("two", "late", "applied");
+    w.lie.answer = (path, query) => (what === "lines" ? path === "/v1/invoices/late/lines" : path === "/v1/invoice_payments" && query.get("invoice") === "late") ? empty : undefined;
+    await w.nothingChanges(() => w.reconcile("early"));
+    w.lie.answer = undefined;
+    await w.reconcile("early");
+    expect(w.state().operations).toEqual([half ? "used" : "absent"]);
+  });
+  it("keeps both holds after a won dispute while the list leaves out the disputed payment", async () => {
+    const w = await world(early({ dispute: "needs_response" }), late()), { store } = w.services, command = store.command.bind(store);
+    store.command = async (c) => { const reply = await command(c); return reply.due && c.action === "due" ? { ...reply, due: { ...reply.due, riskInvoices: ["early"] } } : reply; };
+    await w.reconcile("early");
+    w.invoices.get("early")!.dispute = "won";
+    w.lie.list = without("early");
+    expect((await recoverReferrals(w.services, () => true)).failed).toBeGreaterThan(0);
+    expect(w.state().rewards).toEqual(["earned hold", "incoming hold"]);
+    w.lie.list = undefined;
+    expect(await recoverReferrals(w.services, () => true)).toMatchObject({ failed: 0 });
+    expect(w.state().rewards).toEqual(["earned clear", "incoming clear"]);
+  });
+  it("keeps the discount when Stripe says that a price is missing, not the invoice", async () => {
+    const w = await world(early({ start: true, half: true, status: "draft", paid: 0, at: null }));
+    await w.held("one", "early", "applied");
+    w.plans.set("one", "canceled");
+    w.invoices.delete("early");
+    w.lie.param = "price";
+    await w.nothingChanges(() => w.reserve("one", "again"), "No such object");
+  });
 });

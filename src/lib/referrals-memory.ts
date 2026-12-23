@@ -5,7 +5,7 @@ interface Family {
   complete: boolean; blocked: boolean; hadPaid: boolean; paidAt: number | null; first: { id: string; at: number; actual: boolean } | null;
   from: string | null; appliedAt: number; attempts: number[];
 }
-interface Reward { id: string; parent: string; source: string; kind: "incoming" | "earned"; risk: "clear" | "hold" | "revoke"; order: number; started: boolean; children: Map<string, "unused" | "used">; email: string | null }
+interface Reward { id: string; parent: string; source: string; kind: "incoming" | "earned"; risk: "clear" | "hold" | "revoke"; revokedBy: string | null; order: number; started: boolean; children: Map<string, "unused" | "used">; email: string | null }
 interface Operation extends ReferralReservation { reward: string }
 
 export function memoryReferrals(now: () => number = () => 1_800_000_000_000) {
@@ -17,7 +17,7 @@ export function memoryReferrals(now: () => number = () => 1_800_000_000_000) {
   let serial = 0, queue = Promise.resolve();
   const family = (id: string) => { const f = families.get(id); if (!f) throw new Error("Family missing"); return f; };
   const reward = (parent: string, source: string, kind: Reward["kind"]) => {
-    const r: Reward = { id: `reward-${++serial}`, parent, source, kind, risk: "clear", order: serial, started: false, children: new Map(), email: null };
+    const r: Reward = { id: `reward-${++serial}`, parent, source, kind, risk: "clear", revokedBy: null, order: serial, started: false, children: new Map(), email: null };
     rewards.push(r); return r;
   };
   const overview = (f: Family) => ({ code: f.code, shareUrl: "", rewardsEarned: rewards.filter(r => r.parent === f.id && r.kind === "earned").length,
@@ -50,15 +50,22 @@ export function memoryReferrals(now: () => number = () => 1_800_000_000_000) {
         f!.from = source.id; f!.appliedAt = now(); reward(f!.id, f!.id, "incoming"); return { ok: true };
       }
       case "paid": {
+        const settled = !!c.settled && !!c.paid, late = [c.invoice!, f!.first?.id ?? c.invoice!].some(id => (riskOrders.get(id) ?? -1) > (c.readOrder ?? 0));
+        if (settled && (payers.get(c.invoice!) ?? f!.id) !== f!.id) throw new Error("referral_invoice_scope");
+        if (settled && late) return { ok: true };
+        if (settled) { f!.first = null; f!.paidAt = c.firstPaymentAt!; }
         f!.hadPaid = true;
         f!.paidAt = Math.min(f!.paidAt ?? Infinity, c.paidAt!);
         if (c.paid && (!f!.first || c.paidAt! < f!.first.at || (c.paidAt === f!.first.at && c.invoice! < f!.first.id))) {
           f!.first = { id: c.invoice!, at: c.paidAt!, actual: !!c.paid };
         }
         if (f!.from && f!.first?.actual && f!.paidAt! >= f!.appliedAt && !rewards.some(r => r.source === f!.id && r.kind === "earned")) reward(f!.from, f!.id, "earned");
-        if (f!.from && f!.paidAt! < f!.appliedAt) for (const r of rewards.filter(r => r.source === f!.id)) r.risk = "revoke";
-        if (c.risk) command({ ...c, action: "risk" });
-        return { ok: true };
+        const mine = rewards.filter(r => r.source === f!.id), before = !!f!.from && f!.paidAt! < f!.appliedAt;
+        let change: ReferralReply["change"];
+        if (before) for (const r of mine.filter(r => r.risk !== "revoke")) { r.risk = "revoke"; r.revokedBy = c.invoice!; change = "revoked"; }
+        if (settled && risks.get(c.invoice!) === "revoke") risks.set(c.invoice!, c.risk!);
+        if (settled && !before && c.risk !== "revoke") for (const r of mine.filter(r => r.revokedBy)) { r.risk = c.risk!; r.revokedBy = null; change = "restored"; }
+        return { change, ...(c.risk ? command({ ...c, action: "risk" }) : { ok: true }) };
       }
       case "risk": {
         if (!f) return { ok: true };
@@ -67,8 +74,9 @@ export function memoryReferrals(now: () => number = () => 1_800_000_000_000) {
         payers.set(c.invoice!, f!.id);
         const risk = risks.get(c.invoice!) === "revoke" ? "revoke" : c.risk!;
         risks.set(c.invoice!, risk);
-        if (f!.first?.id === c.invoice) for (const r of rewards.filter(r => r.source === f!.id)) r.risk = r.risk === "revoke" ? "revoke" : risk;
-        return { ok: true };
+        const changed = f!.first?.id === c.invoice ? rewards.filter(r => r.source === f!.id && r.risk !== "revoke") : [];
+        for (const r of changed) { r.risk = risk; if (risk === "revoke") r.revokedBy = c.invoice!; }
+        return { ok: true, ...(changed.length && risk === "revoke" && { change: "revoked" as const }) };
       }
       case "reserve": case "start": {
         const existing = operations.find(o => c.action === "start" ? o.startKey === c.key : o.invoice === c.invoice);
@@ -144,7 +152,7 @@ export function memoryReferrals(now: () => number = () => 1_800_000_000_000) {
     async readOrder() { return ++serial; },
     async known(by) {
       const f = "parent" in by ? family(by.parent) : [...families.values()].find(f => f.first?.id === by.first);
-      return { first: f?.first?.id ?? null, firstPaidAt: f?.first?.at ?? null, risks: new Map([...payers].filter(([, payer]) => payer === f?.id).map(([invoice]) => [invoice, risks.get(invoice)!])),
+      return { first: f?.first?.id ?? null, firstPaidAt: f?.first?.at ?? null, firstPaymentAt: f?.paidAt ?? null, receipts: [], risks: new Map([...payers].filter(([, payer]) => payer === f?.id).map(([invoice]) => [invoice, risks.get(invoice)!])),
         operations: operations.filter(o => o.parent === f?.id).map(o => ({ invoice: o.invoice, startKey: o.startKey, state: o.state })) };
     },
     async earliest(_parent, invoices) { return invoices.toSorted((a, b) => (a < b ? -1 : 1))[0]; },
