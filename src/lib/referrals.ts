@@ -41,6 +41,8 @@ export interface ReferralStore {
   owner(customer: string): Promise<ReferralOwner | null>;
   customers(parent: string): Promise<string[]>;
   readOrder(): Promise<number>;
+  payments(parent: string): Promise<string[]>;
+  earliest(parent: string, invoices: string[]): Promise<string>;
 }
 function parentError(reply: ReferralReply): ReferralError {
   return reply.error === "email_pending" ? "unavailable" : reply.error ?? "unavailable";
@@ -52,13 +54,15 @@ export interface ReferralInvoice {
   actualPayment: boolean; modeMatches: boolean; program: boolean; monthly: boolean; renewal: boolean;
   risk: "clear" | "hold" | "revoke"; couponIds: string[]; otherDiscount: boolean;
 }
+export type ReferralListed = Pick<ReferralInvoice, "id" | "customer" | "subscription" | "startKey" | "status" | "cents" | "paidCents" | "paidAt" | "modeMatches" | "renewal" | "couponIds">
+  & { detail?(): Promise<ReferralInvoice> };
 export interface ReferralProvider {
   familyCustomers?(parent: string): Promise<string[]>;
   retire?(reservation: ReferralReservation): Promise<"used" | "absent" | "pending">;
   enrolled?(customer: string): Promise<boolean>;
   startAllowed?(customer: string): Promise<boolean>;
   withdraw?(invoice: ReferralInvoice, reservation: ReferralReservation): Promise<"committed" | void>;
-  invoices(customer: string): Promise<ReferralInvoice[]>;
+  invoices(customer: string): Promise<ReferralListed[]>;
   invoice(id: string): Promise<ReferralInvoice>;
   coupon(): Promise<{ id: string; product: string }>;
   apply(invoice: ReferralInvoice, reservation: ReferralReservation): Promise<void>;
@@ -73,29 +77,71 @@ function accepted(reply: ReferralReply): ReferralReply {
   return reply;
 }
 
-const RISK_ORDER = { clear: 0, hold: 1, revoke: 2 };
+const positive = (invoice: ReferralListed) => invoice.status === "paid" && invoice.paidCents > 0;
+const closed = (invoice: ReferralListed) => invoice.status === "void" || (invoice.status === "paid" && invoice.paidCents === 0);
+const qualifies = (invoice: ReferralInvoice) => invoice.actualPayment && invoice.program && invoice.monthly && !!invoice.subscription;
 
-export async function recordFamilyPayments(parent: string, { store, provider }: Referrals, seen: string | null = null): Promise<{ customers: string[]; paid: boolean }> {
-  const readOrder = await store.readOrder();
+export const READS_AT_ONCE = 5;
+export async function readInTurns<T, R>(items: readonly T[], read: (item: T) => Promise<R>): Promise<R[]> {
+  const all: R[] = [];
+  for (let at = 0; at < items.length; at += READS_AT_ONCE) all.push(...await Promise.all(items.slice(at, at + READS_AT_ONCE).map(read)));
+  return all;
+}
+
+async function decidingPayment(paid: ReferralListed[], detail: (invoice: ReferralListed) => Promise<ReferralInvoice>, earliest: (ids: string[]) => Promise<string>): Promise<ReferralInvoice | null> {
+  for (let at = 0, end = 1; at < paid.length; at = end, end += READS_AT_ONCE) {
+    while (end < paid.length && paid[end].paidAt === paid[end - 1].paidAt) end++;
+    const able = (await readInTurns(paid.slice(at, end).filter((i) => i.subscription), detail)).filter(qualifies);
+    const tied = able.filter((i) => i.paidAt === able[0].paidAt);
+    if (tied.length < 2) { if (tied.length) return tied[0]; continue; }
+    const id = await earliest(tied.map((i) => i.id));
+    return tied.find((i) => i.id === id) ?? null;
+  }
+  return null;
+}
+
+async function bindStart(invoice: ReferralListed, parent: string, store: ReferralStore): Promise<void> {
+  if (!invoice.startKey || invoice.renewal || !(invoice.couponIds.length || closed(invoice) || positive(invoice))) return;
+  accepted(await store.command({ action: "start_result", parent, customer: invoice.customer, key: invoice.startKey, invoice: invoice.id, subscription: invoice.subscription ?? "", result: closed(invoice) ? "absent" : "applied" }));
+}
+
+export async function recordFamilyPayments(parent: string, { store, provider }: Referrals, seen: ReferralInvoice | string | null = null, order?: number): Promise<{ customers: string[]; invoices: ReferralListed[] }> {
+  const readOrder = order ?? await store.readOrder();
   const bound = async (customers?: string[]) => {
     const { financial } = accepted(await store.command({ action: "deletion_history", parent, customers }));
     if (!financial) throw new Error("Referral history unreadable");
     return financial.customers;
   };
   const customers = [...new Set([...await bound(), ...await (provider.familyCustomers?.(parent) ?? Promise.resolve([]))])].sort();
-  const invoices = (await Promise.all(customers.map((customer) => provider.invoices(customer)))).flat();
+  const read = typeof seen === "string" ? null : seen, seenId = read?.id ?? (typeof seen === "string" ? seen : null);
+  const recorded = [...await store.payments(parent), ...(seenId ? [seenId] : [])];
+  const invoices = (await readInTurns(customers, (customer) => provider.invoices(customer))).flat();
   if (invoices.some((i) => !i.modeMatches)) throw new Error("Referral provider mode mismatch");
-  const missed = (await bound(customers)).some((customer) => !customers.includes(customer)) || (seen && !invoices.some((i) => i.id === seen));
-  if (missed) throw new Error("Referral history incomplete");
-  invoices.sort((a, b) => (a.paidAt ?? 0) - (b.paidAt ?? 0) || RISK_ORDER[a.risk] - RISK_ORDER[b.risk] || (a.id < b.id ? -1 : 1));
-  for (const invoice of invoices) await recordInvoice(invoice, store, readOrder);
-  return { customers, paid: invoices.some(positive) };
+  const listed = new Set(invoices.map((i) => i.id));
+  if ((await bound(customers)).some((customer) => !customers.includes(customer)) || recorded.some((id) => !listed.has(id))) throw new Error("Referral history incomplete");
+
+  const paid = invoices.filter(positive).sort((a, b) => (a.paidAt ?? 0) - (b.paidAt ?? 0));
+  const detail = (invoice: ReferralListed) => invoice.id === read?.id ? Promise.resolve(read) : invoice.detail?.() ?? provider.invoice(invoice.id);
+  const first = await decidingPayment(paid, detail, (ids) => store.earliest(parent, ids));
+  const record = async (invoice: ReferralListed, decides: boolean, risk: ReferralInvoice["risk"]) => accepted(await store.command({ action: "paid", parent, customer: invoice.customer, invoice: invoice.id,
+    subscription: invoice.subscription ?? "", cents: invoice.paidCents, risk, paidAt: invoice.paidAt ?? 0, paid: decides, readOrder }));
+  const touched = invoices.filter((i) => i.couponIds.length || i.startKey || i.id === seenId);
+  for (const invoice of touched) await bindStart(invoice, parent, store);
+  if (paid[0] && paid[0].id !== first?.id) await record(paid[0], false, "clear");
+  if (first) await record(first, true, first.risk);
+  if (read && read.id !== first?.id) await record(read, qualifies(read), read.risk);
+  for (const invoice of touched) {
+    if (closed(invoice)) accepted(await store.command({ action: "finish", invoice: invoice.id, result: "absent" }));
+    else if (positive(invoice)) accepted(await store.command({ action: "finish", parent, customer: invoice.customer, invoice: invoice.id, ...(invoice.couponIds.length ? { coupon: invoice.couponIds[0], result: "used" } : { result: "absent" }) }));
+  }
+  return { customers, invoices };
 }
 
-export async function refreshReferralHistory(parent: string, services: Referrals): Promise<void> {
+export async function refreshReferralHistory(parent: string, services: Referrals, seen: ReferralInvoice | null = null, order?: number): Promise<ReferralListed[]> {
   await services.store.customers(parent);
-  const { customers, paid } = await recordFamilyPayments(parent, services);
-  accepted(await services.store.command({ action: "history", parent, customers, paid, complete: true }));
+  const { customers, invoices } = await recordFamilyPayments(parent, services, seen, order);
+  accepted(await services.store.command({ action: "history", parent, customers, paid: invoices.some(positive), complete: true }));
+  return invoices;
 }
 
 export const FREE_MONTH_READ_MS = 2500;
@@ -130,37 +176,13 @@ export async function applyReferral(parent: string, input: unknown, services: Re
   } catch { return { ok: false, error: "unavailable" }; }
 }
 
-const positive = (invoice: ReferralInvoice) => invoice.status === "paid" && invoice.paidCents > 0;
-
 export async function recordReferralInvoice(invoice: ReferralInvoice, services: Referrals, order?: number): Promise<void> {
   if (!invoice.modeMatches) throw new Error("Referral provider mode mismatch");
-  const owner = positive(invoice) ? await services.store.owner(invoice.customer) : null;
-  if (owner) await recordFamilyPayments(owner.parent, services, invoice.id);
-  else await recordInvoice(invoice, services.store, order ?? await services.store.readOrder());
-}
-
-async function recordInvoice(invoice: ReferralInvoice, store: ReferralStore, readOrder: number): Promise<void> {
-  const owner = await store.owner(invoice.customer);
-  const release = invoice.status === "void" || (invoice.status === "paid" && (invoice.paidCents === 0 || !invoice.couponIds.length));
-  if (owner && invoice.startKey && !invoice.renewal && (invoice.couponIds.length || release)) accepted(await store.command({ action: "start_result", ...owner, key: invoice.startKey, invoice: invoice.id, subscription: invoice.subscription ?? "", result: release ? "absent" : "applied" }));
-  if (invoice.status === "void" || (invoice.status === "paid" && invoice.paidCents === 0)) {
-    accepted(await store.command({ action: "finish", invoice: invoice.id, result: "absent" }));
-    return;
-  }
-  if (!owner) {
-    accepted(await store.command({ action: "risk", invoice: invoice.id, risk: invoice.risk, readOrder }));
-    return;
-  }
-  if (invoice.status === "paid" && invoice.paidCents > 0) {
-    accepted(await store.command({ action: "paid", ...owner, invoice: invoice.id, subscription: invoice.subscription ?? "", cents: invoice.paidCents, risk: invoice.risk,
-      paidAt: invoice.paidAt ?? 0, paid: invoice.actualPayment && invoice.program && invoice.monthly && !!invoice.subscription, readOrder }));
-  }
-  accepted(await store.command({ action: "risk", ...owner, invoice: invoice.id, risk: invoice.risk, readOrder }));
-  if (invoice.status === "paid" && invoice.paidCents > 0 && invoice.couponIds.length) {
-    accepted(await store.command({ action: "finish", ...owner, invoice: invoice.id, coupon: invoice.couponIds[0], result: "used" }));
-  } else if (invoice.status === "paid" && invoice.paidCents > 0) {
-    accepted(await store.command({ action: "finish", ...owner, invoice: invoice.id, result: "absent" }));
-  }
+  const { store } = services, owner = await store.owner(invoice.customer);
+  if (owner && positive(invoice)) { await recordFamilyPayments(owner.parent, services, invoice, order); return; }
+  if (owner) await bindStart(invoice, owner.parent, store);
+  if (closed(invoice)) accepted(await store.command({ action: "finish", invoice: invoice.id, result: "absent" }));
+  else if (!owner) accepted(await store.command({ action: "risk", invoice: invoice.id, risk: invoice.risk, readOrder: order ?? await store.readOrder() }));
 }
 
 async function checkQualification(id: string, services: Referrals): Promise<void> {
@@ -200,7 +222,7 @@ export async function reconcileReferralInvoice(id: string, services: Referrals):
   const invoice = await services.provider.invoice(id);
   if (!invoice.modeMatches) throw new Error("Referral provider mode mismatch");
   const ownerForHistory = positive(invoice) ? await services.store.owner(invoice.customer) : null;
-  if (ownerForHistory) await refreshReferralHistory(ownerForHistory.parent, services);
+  if (ownerForHistory) await refreshReferralHistory(ownerForHistory.parent, services, invoice, order);
   else await recordReferralInvoice(invoice, services, order);
   if (!["draft", "open", "uncollectible"].includes(invoice.status) || invoice.cents <= 0 || !invoice.program || !invoice.monthly || !invoice.renewal || !invoice.subscription) return;
   const owner = await services.store.owner(invoice.customer);
@@ -258,6 +280,8 @@ function notChecked(what: string, e: unknown) {
   console.error(`[referrals] ${what} not checked`, code ?? (type ? `${type} ${statusCode ?? ""}`.trim() : message ?? "failed"));
 }
 
+const awaitsDiscount = (invoice: ReferralListed) => invoice.renewal && invoice.cents > 0 && (invoice.status === "draft" || (["open", "uncollectible"].includes(invoice.status) && invoice.couponIds.length > 0));
+
 export async function recoverReferrals(services: Referrals, inTime: () => boolean): Promise<{ checked: number; failed: number }> {
   const due = accepted(await services.store.command({ action: "due", limit: 8 })).due;
   if (!due) throw new Error("Referral recovery read failed");
@@ -282,8 +306,8 @@ export async function recoverReferrals(services: Referrals, inTime: () => boolea
     try {
       accepted(await services.store.command({ action: "overview", parent: owner.parent }));
       accepted(await services.store.command({ action: "tried", customer: owner.customer }));
-      const invoices = await services.provider.invoices(owner.customer);
-      for (const invoice of invoices) {
+      const invoices = await refreshReferralHistory(owner.parent, services);
+      for (const invoice of invoices.filter((i) => i.customer === owner.customer && awaitsDiscount(i))) {
         if (!inTime()) throw new Error("Referral recovery time limit");
         await reconcileReferralInvoice(invoice.id, services);
       }

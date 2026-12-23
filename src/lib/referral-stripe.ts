@@ -1,6 +1,6 @@
 import "server-only";
 import Stripe from "stripe";
-import type { ReferralInvoice, ReferralProvider } from "@/lib/referrals";
+import { readInTurns, type ReferralInvoice, type ReferralListed, type ReferralProvider } from "@/lib/referrals";
 import { PLAN_PRODUCT } from "@/lib/subscription-plan";
 import { CARD_READ, CARD_WRITE, customerSubscriptions } from "@/lib/stripe-subscriptions";
 
@@ -18,7 +18,18 @@ export async function referralPages<T extends { id: string }>(load: (after?: str
     if (cursor === after) throw new Error("Referral provider cursor repeated");
     after = cursor;
   }
+  console.error("[referrals] a Stripe list has over 10,000 entries, so it cannot be read in full");
   throw new Error("Referral provider list incomplete");
+}
+
+const missing = (e: unknown, param?: string) => e instanceof Stripe.errors.StripeInvalidRequestError && e.code === "resource_missing" && (!param || e.param === param);
+
+function readOnce() {
+  const reads = new Map<string, Promise<unknown>>();
+  return <T>(id: string, read: () => Promise<T>): Promise<T> => {
+    if (!reads.has(id)) reads.set(id, read());
+    return reads.get(id) as Promise<T>;
+  };
 }
 
 export async function invoiceCollection(s: Stripe, raw: Stripe.Invoice, customer: string, checkMode: (live: boolean) => void) {
@@ -59,33 +70,37 @@ export async function invoiceCollection(s: Stripe, raw: Stripe.Invoice, customer
 
 export function stripeReferrals(s: Stripe, live: boolean): ReferralProvider {
   const checkMode = (mode: boolean) => { if (mode !== live) throw new Error("Referral provider mode mismatch"); };
-  async function snapshot(raw: Stripe.Invoice): Promise<ReferralInvoice> {
+  async function list(raw: Stripe.Invoice, once: ReturnType<typeof readOnce>): Promise<ReferralListed> {
     checkMode(raw.livemode);
-    const customer = idOf(raw.customer);
+    const customer = idOf(raw.customer), from = raw.parent?.subscription_details, subscription = idOf(from?.subscription);
     if (!customer) throw new Error("Referral invoice customer missing");
-    const subscription = idOf(raw.parent?.subscription_details?.subscription);
-    const plan = subscription ? await s.subscriptions.retrieve(subscription, {}, CARD_READ) : null;
+    if (raw.discounts.some(d => typeof d === "string")) throw new Error("Referral discounts not expanded");
+    if (!["draft", "open", "paid", "void", "uncollectible"].includes(raw.status ?? "")) throw new Error("Referral invoice status unreadable");
+    const startKey = raw.billing_reason === "subscription_create" && subscription
+      ? from?.metadata?.start_key ?? (await once(subscription, () => s.subscriptions.retrieve(subscription, {}, CARD_READ))).metadata.start_key ?? null : null;
+    return { id: raw.id, customer, subscription, startKey, status: raw.status as ReferralInvoice["status"], cents: raw.subtotal, paidCents: raw.amount_paid,
+      paidAt: raw.status_transitions.paid_at ? raw.status_transitions.paid_at * 1000 : null, modeMatches: true, renewal: raw.billing_reason === "subscription_cycle",
+      couponIds: raw.discounts.flatMap(d => typeof d !== "string" && !d.deleted && d.source.type === "coupon" && idOf(d.source.coupon) === REFERRAL_COUPON_ID ? [REFERRAL_COUPON_ID] : []),
+      detail: () => snapshot(raw, once) };
+  }
+  async function snapshot(raw: Stripe.Invoice, once = readOnce()): Promise<ReferralInvoice> {
+    const { detail: _detail, ...listed } = await list(raw, once), { customer, subscription, couponIds } = listed;
+    const plan = subscription ? await once(subscription, () => s.subscriptions.retrieve(subscription, {}, CARD_READ)) : null;
     if (plan) { checkMode(plan.livemode); if (idOf(plan.customer) !== customer) throw new Error("Referral subscription owner mismatch"); }
     const lines = await referralPages(after => s.invoices.listLineItems(raw.id, { limit: 100, ...(after ? { starting_after: after } : {}) }, CARD_READ));
     const priceIds = [...new Set(lines.map(l => l.pricing?.price_details?.price).filter((id): id is string => !!id))];
-    const prices = await Promise.all(priceIds.map(id => s.prices.retrieve(id, {}, CARD_READ)));
+    const prices = await Promise.all(priceIds.map(id => once(id, () => s.prices.retrieve(id, {}, CARD_READ))));
     for (const p of prices) checkMode(p.livemode);
     const program = prices.length > 0 && prices.every(p => idOf(p.product) === PLAN_PRODUCT.id) && lines.every(l => !!l.pricing?.price_details?.price);
     const monthly = prices.every(p => p.recurring?.interval === "month" && p.recurring.interval_count === 1) && lines.every(l => !l.parent?.subscription_item_details?.proration);
-    const { actualPayment, risk } = await invoiceCollection(s, raw, customer, checkMode);
-    const customerRow = await s.customers.retrieve(customer, {}, CARD_READ);
+    const { actualPayment, risk } = subscription && program && monthly ? await invoiceCollection(s, raw, customer, checkMode) : { actualPayment: false, risk: "clear" as const };
+    const customerRow = await once(customer, () => s.customers.retrieve(customer, {}, CARD_READ));
     if (!customerRow.deleted) checkMode(customerRow.livemode);
     const discounts = raw.discounts;
     const invoiceDiscountIds = new Set(discounts.map(d => typeof d === "string" ? d : d.id));
     const inheritedDiscount = (!customerRow.deleted && !!customerRow.discount && !invoiceDiscountIds.has(customerRow.discount.id)) || !!plan?.discounts?.some(d => !invoiceDiscountIds.has(typeof d === "string" ? d : d.id));
     const itemDiscount = lines.some(l => l.discounts.some(d => !invoiceDiscountIds.has(typeof d === "string" ? d : d.id)));
-    const couponIds = discounts.flatMap(d => typeof d !== "string" && !d.deleted && d.source.type === "coupon" ? [idOf(d.source.coupon)].filter((x): x is string => !!x) : []);
-    if (discounts.some(d => typeof d === "string")) throw new Error("Referral discounts not expanded");
-    if (!["draft", "open", "paid", "void", "uncollectible"].includes(raw.status ?? "")) throw new Error("Referral invoice status unreadable");
-    return { id: raw.id, customer, subscription, startKey: raw.billing_reason === "subscription_create" ? plan?.metadata.start_key ?? null : null, status: raw.status as ReferralInvoice["status"], cents: raw.subtotal,
-      paidCents: raw.amount_paid, paidAt: raw.status_transitions.paid_at ? raw.status_transitions.paid_at * 1000 : null,
-      actualPayment, modeMatches: true, program, monthly, renewal: raw.billing_reason === "subscription_cycle",
-      risk, couponIds: couponIds.filter(id => id === REFERRAL_COUPON_ID), otherDiscount: inheritedDiscount || itemDiscount || discounts.length > couponIds.filter(id => id === REFERRAL_COUPON_ID).length };
+    return { ...listed, actualPayment, program, monthly, risk, otherDiscount: inheritedDiscount || itemDiscount || discounts.length > couponIds.length };
   }
   async function invoice(id: string) { return snapshot(await s.invoices.retrieve(id, { expand: ["discounts"] }, CARD_READ)); }
   return {
@@ -100,7 +115,7 @@ export function stripeReferrals(s: Stripe, live: boolean): ReferralProvider {
       let current: ReferralInvoice;
       try { current = await invoice(reservation.invoice); }
       catch (e) {
-        if (e instanceof Stripe.errors.StripeInvalidRequestError && e.code === "resource_missing") return "absent";
+        if (missing(e)) return "absent";
         throw e;
       }
       if (current.customer !== reservation.customer || current.subscription !== reservation.subscription) throw new Error("Referral retirement owner mismatch");
@@ -152,26 +167,23 @@ export function stripeReferrals(s: Stripe, live: boolean): ReferralProvider {
       await s.invoices.update(raw.id, { discounts: retained.length ? retained.map(d => ({ discount: typeof d === "string" ? d : d.id })) : "" }, { ...CARD_WRITE, idempotencyKey: reservation.key + "-withdraw" });
     },
     async invoices(customer) {
-      const raw = await referralPages(after => s.invoices.list({ customer, limit: 100, expand: ["data.discounts"], ...(after ? { starting_after: after } : {}) }, CARD_READ)).catch((e: unknown) => {
-        // External (Stripe API): a deleted customer still lists its invoices, so a missing one never existed under this key.
-        if (e instanceof Stripe.errors.StripeInvalidRequestError && e.code === "resource_missing" && e.param === "customer") {
-          console.info("[referrals] customer not in Stripe, read as no invoices");
-          return [];
-        }
-        throw e;
+      const raw = await referralPages(after => s.invoices.list({ customer, limit: 100, expand: ["data.discounts"], ...(after ? { starting_after: after } : {}) }, CARD_READ)).catch(async (e: unknown) => {
+        if (!missing(e, "customer")) throw e;
+        // External (Stripe API): a deleted customer can still be retrieved, so only one that never existed under this key is missing here too.
+        const known = await s.customers.retrieve(customer, {}, CARD_READ).then(() => true, (again: unknown) => { if (missing(again)) return false; throw again; });
+        if (known) throw new Error("Referral customer invoices unreadable");
+        console.info("[referrals] customer not in Stripe, read as no invoices");
+        return [];
       });
-      const invoices: ReferralInvoice[] = [];
-      for (const item of raw) {
-        if (idOf(item.customer) !== customer) throw new Error("Referral invoice ownership mismatch");
-        invoices.push(await snapshot(item));
-      }
-      return invoices;
+      if (raw.some(item => idOf(item.customer) !== customer)) throw new Error("Referral invoice ownership mismatch");
+      const once = readOnce();
+      return readInTurns(raw, item => list(item, once));
     },
     async coupon() {
       let coupon: Stripe.Coupon;
       try { coupon = await s.coupons.retrieve(REFERRAL_COUPON_ID, { expand: ["applies_to"] }, CARD_READ); }
       catch (e) {
-        if (!(e instanceof Stripe.errors.StripeInvalidRequestError) || e.code !== "resource_missing") throw e;
+        if (!missing(e)) throw e;
         coupon = await s.coupons.create({ id: REFERRAL_COUPON_ID, name: "Family referral: one paid month", percent_off: 50, duration: "once", applies_to: { products: [PLAN_PRODUCT.id] }, expand: ["applies_to"] }, { ...CARD_WRITE, idempotencyKey: "referral-coupon-half-v1" });
       }
       checkMode(coupon.livemode);
