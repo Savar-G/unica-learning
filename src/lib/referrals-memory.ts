@@ -142,9 +142,10 @@ export function memoryReferrals(now: () => number = () => 1_800_000_000_000) {
     async customers(parent) { return [...family(parent).customers.keys()]; },
     async owner(customer) { for (const f of families.values()) { const child = f.customers.get(customer); if (f.customers.has(customer)) return { parent: f.id, child: child ?? null, customer }; } return null; },
     async readOrder() { return ++serial; },
-    async payments(parent) {
-      const first = family(parent).first?.id, gone = new Set(operations.filter(o => o.parent === parent && o.state === "absent").map(o => o.invoice));
-      return [...payers].filter(([invoice, payer]) => payer === parent && (invoice === first || !gone.has(invoice))).map(([invoice]) => invoice);
+    async known(by) {
+      const f = "parent" in by ? family(by.parent) : [...families.values()].find(f => f.first?.id === by.first);
+      return { first: f?.first?.id ?? null, firstPaidAt: f?.first?.at ?? null, risks: new Map([...payers].filter(([, payer]) => payer === f?.id).map(([invoice]) => [invoice, risks.get(invoice)!])),
+        operations: operations.filter(o => o.parent === f?.id).map(o => ({ invoice: o.invoice, startKey: o.startKey, state: o.state })) };
     },
     async earliest(_parent, invoices) { return invoices.toSorted((a, b) => (a < b ? -1 : 1))[0]; },
   };

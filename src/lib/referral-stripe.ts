@@ -1,6 +1,6 @@
 import "server-only";
 import Stripe from "stripe";
-import { readInTurns, type ReferralInvoice, type ReferralListed, type ReferralProvider } from "@/lib/referrals";
+import { incomplete, readInTurns, type ReferralInvoice, type ReferralListed, type ReferralProvider } from "@/lib/referrals";
 import { PLAN_PRODUCT } from "@/lib/subscription-plan";
 import { CARD_READ, CARD_WRITE, customerSubscriptions } from "@/lib/stripe-subscriptions";
 
@@ -33,9 +33,9 @@ function readOnce() {
 }
 
 export async function invoiceCollection(s: Stripe, raw: Stripe.Invoice, customer: string, checkMode: (live: boolean) => void) {
-  if (raw.status !== "paid" || raw.amount_paid <= 0) return { actualPayment: false, risk: "clear" as const, netCents: 0 };
+  if (raw.status !== "paid" || raw.amount_paid <= 0) return { actualPayment: false, risk: "clear" as const, netCents: 0, accounted: true, disputeClosed: false };
   const payments = await referralPages(after => s.invoicePayments.list({ invoice: raw.id, limit: 100, ...(after ? { starting_after: after } : {}) }, CARD_READ));
-  let actualCents = 0, refunded = 0, attributedRefundCents = 0, hasHold = false, lost = false;
+  let actualCents = 0, refunded = 0, attributedRefundCents = 0, recordedCents = 0, hasHold = false, lost = false, disputeClosed = false, disputeHidden = false;
   for (const payment of payments.filter(p => p.status === "paid" && (p.amount_paid ?? 0) > 0)) {
     let charge: Stripe.Charge | null = null;
     if (payment.payment.type === "payment_intent") {
@@ -48,7 +48,7 @@ export async function invoiceCollection(s: Stripe, raw: Stripe.Invoice, customer
     } else if (payment.payment.type === "charge") {
       const chargeId = idOf(payment.payment.charge);
       if (chargeId) charge = await s.charges.retrieve(chargeId, {}, CARD_READ);
-    }
+    } else if (payment.payment.type === "payment_record") recordedCents += payment.amount_paid ?? 0;
     if (!charge) continue;
     checkMode(charge.livemode);
     if (idOf(charge.customer) !== customer || !charge.paid || charge.status !== "succeeded" || !charge.captured || charge.amount_captured <= 0) continue;
@@ -57,15 +57,18 @@ export async function invoiceCollection(s: Stripe, raw: Stripe.Invoice, customer
     attributedRefundCents += Math.round((applied / charge.amount_captured) * charge.amount_refunded);
     refunded += Math.min(payment.amount_paid ?? 0, charge.amount_refunded);
     const disputes = await referralPages(after => s.disputes.list({ charge: charge.id, limit: 100, ...(after ? { starting_after: after } : {}) }, CARD_READ));
+    if (charge.disputed && !disputes.length) disputeHidden = true;
     for (const dispute of disputes) {
       checkMode(dispute.livemode);
       if (dispute.status === "lost") lost = true;
-      else if (dispute.status !== "won" && dispute.status !== "warning_closed") hasHold = true;
+      else if (dispute.status === "won" || dispute.status === "warning_closed") disputeClosed = true;
+      else hasHold = true;
     }
   }
   const risk: ReferralInvoice["risk"] = lost || (actualCents > 0 && refunded >= actualCents) ? "revoke" : hasHold ? "hold" : "clear";
   const netCents = lost || hasHold ? 0 : Math.max(0, Math.min(raw.amount_paid, actualCents) - attributedRefundCents);
-  return { actualPayment: actualCents > 0, risk, netCents };
+  const accounted = !disputeHidden && actualCents + Math.max(recordedCents, raw.amount_paid_off_stripe ?? 0) >= raw.amount_paid;
+  return { actualPayment: actualCents > 0, risk, netCents, accounted, disputeClosed };
 }
 
 export function stripeReferrals(s: Stripe, live: boolean): ReferralProvider {
@@ -88,23 +91,52 @@ export function stripeReferrals(s: Stripe, live: boolean): ReferralProvider {
     const plan = subscription ? await once(subscription, () => s.subscriptions.retrieve(subscription, {}, CARD_READ)) : null;
     if (plan) { checkMode(plan.livemode); if (idOf(plan.customer) !== customer) throw new Error("Referral subscription owner mismatch"); }
     const lines = await referralPages(after => s.invoices.listLineItems(raw.id, { limit: 100, ...(after ? { starting_after: after } : {}) }, CARD_READ));
+    if (!lines.length && (raw.subtotal > 0 || raw.amount_paid > 0)) throw incomplete(`${raw.id} has money and no lines`);
     const priceIds = [...new Set(lines.map(l => l.pricing?.price_details?.price).filter((id): id is string => !!id))];
     const prices = await Promise.all(priceIds.map(id => once(id, () => s.prices.retrieve(id, {}, CARD_READ))));
     for (const p of prices) checkMode(p.livemode);
     const program = prices.length > 0 && prices.every(p => idOf(p.product) === PLAN_PRODUCT.id) && lines.every(l => !!l.pricing?.price_details?.price);
     const monthly = prices.every(p => p.recurring?.interval === "month" && p.recurring.interval_count === 1) && lines.every(l => !l.parent?.subscription_item_details?.proration);
-    const { actualPayment, risk } = subscription && program && monthly ? await invoiceCollection(s, raw, customer, checkMode) : { actualPayment: false, risk: "clear" as const };
+    const { actualPayment, risk, accounted, disputeClosed } = subscription && program && monthly ? await invoiceCollection(s, raw, customer, checkMode) : { actualPayment: false, risk: "clear" as const, accounted: true, disputeClosed: false };
+    if (!accounted) throw incomplete(`${raw.id} is paid, and its payments or disputes do not add up`);
     const customerRow = await once(customer, () => s.customers.retrieve(customer, {}, CARD_READ));
     if (!customerRow.deleted) checkMode(customerRow.livemode);
     const discounts = raw.discounts;
     const invoiceDiscountIds = new Set(discounts.map(d => typeof d === "string" ? d : d.id));
     const inheritedDiscount = (!customerRow.deleted && !!customerRow.discount && !invoiceDiscountIds.has(customerRow.discount.id)) || !!plan?.discounts?.some(d => !invoiceDiscountIds.has(typeof d === "string" ? d : d.id));
     const itemDiscount = lines.some(l => l.discounts.some(d => !invoiceDiscountIds.has(typeof d === "string" ? d : d.id)));
-    return { ...listed, actualPayment, program, monthly, risk, otherDiscount: inheritedDiscount || itemDiscount || discounts.length > couponIds.length };
+    return { ...listed, actualPayment, program, monthly, risk, disputeClosed, otherDiscount: inheritedDiscount || itemDiscount || discounts.length > couponIds.length };
   }
-  async function invoice(id: string) { return snapshot(await s.invoices.retrieve(id, { expand: ["discounts"] }, CARD_READ)); }
+  // External (Stripe API): the amount paid outside Stripe is only in an answer that was asked to include it.
+  const retrieve = (id: string) => s.invoices.retrieve(id, { expand: ["discounts", "amount_paid_off_stripe"] }, CARD_READ);
+  async function invoice(id: string) { return snapshot(await retrieve(id)); }
+  async function look(id: string) {
+    const raw = await retrieve(id).catch((e: unknown) => { if (missing(e)) return null; throw e; });
+    return raw && list(raw, readOnce());
+  }
+  async function invoices(customer: string) {
+    let begun = false;
+    const raw = await referralPages(async after => {
+      const page = await s.invoices.list({ customer, limit: 100, expand: ["data.discounts", "data.amount_paid_off_stripe"], ...(after ? { starting_after: after } : {}) }, CARD_READ);
+      begun = true;
+      return page;
+    }).catch(async (e: unknown) => {
+      if (!missing(e, "customer")) throw e;
+      if (begun) throw incomplete("Stripe stopped knowing a customer between two pages");
+      // External (Stripe API): a deleted customer can still be retrieved, so only one that never existed under this key is missing here too.
+      const known = await s.customers.retrieve(customer, {}, CARD_READ).then(() => true, (again: unknown) => { if (missing(again)) return false; throw again; });
+      if (known) throw new Error("Referral customer invoices unreadable");
+      console.info("[referrals] customer not in Stripe, read as no invoices");
+      return [];
+    });
+    if (raw.some(item => idOf(item.customer) !== customer)) throw new Error("Referral invoice ownership mismatch");
+    const once = readOnce();
+    return readInTurns(raw, item => list(item, once));
+  }
   return {
     invoice,
+    look,
+    invoices,
     async familyCustomers(parent) {
       const all = await referralPages(after => s.customers.list({ limit: 100, ...(after ? { starting_after: after } : {}) }, CARD_READ));
       for (const c of all) checkMode(c.livemode);
@@ -112,23 +144,22 @@ export function stripeReferrals(s: Stripe, live: boolean): ReferralProvider {
     },
     async retire(reservation) {
       if (!reservation.invoice) return "pending";
-      let current: ReferralInvoice;
-      try { current = await invoice(reservation.invoice); }
-      catch (e) {
-        if (missing(e)) return "absent";
-        throw e;
-      }
-      if (current.customer !== reservation.customer || current.subscription !== reservation.subscription) throw new Error("Referral retirement owner mismatch");
-      if (current.status === "paid") return current.paidCents > 0 && current.couponIds.includes(reservation.coupon) ? "used" : "absent";
-      if (current.status === "void") return "absent";
-      if (!current.subscription || !current.program || !current.monthly || current.otherDiscount || current.cents !== reservation.cents) throw new Error("Referral retirement invoice mismatch");
-      const plan = await s.subscriptions.retrieve(current.subscription, {}, CARD_READ);
+      const found = await look(reservation.invoice);
+      if (found && (found.customer !== reservation.customer || found.subscription !== reservation.subscription)) throw new Error("Referral retirement owner mismatch");
+      if (found?.status === "paid" || found?.status === "void") return "closed";
+      if (!reservation.subscription) return "pending";
+      const plan = await s.subscriptions.retrieve(reservation.subscription, {}, CARD_READ);
       checkMode(plan.livemode);
-      if (idOf(plan.customer) !== reservation.customer || !["canceled","incomplete_expired"].includes(plan.status)) return "pending";
-      if (current.status === "draft") await s.invoices.del(current.id, {}, { ...CARD_WRITE, idempotencyKey: reservation.key + "-retire-draft" });
-      else if (current.status === "open" || current.status === "uncollectible") await s.invoices.voidInvoice(current.id, {}, { ...CARD_WRITE, idempotencyKey: reservation.key + "-retire" });
-      else return "pending";
-      return "absent";
+      const ended = idOf(plan.customer) === reservation.customer && ["canceled","incomplete_expired"].includes(plan.status);
+      if (!found) {
+        if (!ended || (await invoices(reservation.customer)).some(i => i.id === reservation.invoice)) throw incomplete(`${reservation.invoice} is recorded, and Stripe leaves it out`);
+        return "absent";
+      }
+      const current = await found.detail!();
+      if (!current.program || !current.monthly || current.otherDiscount || current.cents !== reservation.cents) throw new Error("Referral retirement invoice mismatch");
+      if (!ended) return "pending";
+      if (current.status === "draft") return (await s.invoices.del(current.id, {}, { ...CARD_WRITE, idempotencyKey: reservation.key + "-retire-draft" })).deleted ? "absent" : "pending";
+      return (await s.invoices.voidInvoice(current.id, {}, { ...CARD_WRITE, idempotencyKey: reservation.key + "-retire" })).status === "void" ? "absent" : "pending";
     },
     async enrolled(customer) {
       const subscriptions = await customerSubscriptions(s, customer, CARD_READ);
@@ -165,19 +196,6 @@ export function stripeReferrals(s: Stripe, live: boolean): ReferralProvider {
       }
       if (raw.status !== "draft") return;
       await s.invoices.update(raw.id, { discounts: retained.length ? retained.map(d => ({ discount: typeof d === "string" ? d : d.id })) : "" }, { ...CARD_WRITE, idempotencyKey: reservation.key + "-withdraw" });
-    },
-    async invoices(customer) {
-      const raw = await referralPages(after => s.invoices.list({ customer, limit: 100, expand: ["data.discounts"], ...(after ? { starting_after: after } : {}) }, CARD_READ)).catch(async (e: unknown) => {
-        if (!missing(e, "customer")) throw e;
-        // External (Stripe API): a deleted customer can still be retrieved, so only one that never existed under this key is missing here too.
-        const known = await s.customers.retrieve(customer, {}, CARD_READ).then(() => true, (again: unknown) => { if (missing(again)) return false; throw again; });
-        if (known) throw new Error("Referral customer invoices unreadable");
-        console.info("[referrals] customer not in Stripe, read as no invoices");
-        return [];
-      });
-      if (raw.some(item => idOf(item.customer) !== customer)) throw new Error("Referral invoice ownership mismatch");
-      const once = readOnce();
-      return readInTurns(raw, item => list(item, once));
     },
     async coupon() {
       let coupon: Stripe.Coupon;

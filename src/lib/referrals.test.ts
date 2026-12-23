@@ -17,6 +17,7 @@ function fixture() {
   const provider: ReferralProvider = {
     async invoices(customer) { if (fail.history) throw Error("History unreadable"); return [...invoices.values()].filter(i => i.customer === customer).map(i => ({ ...i, couponIds: [...i.couponIds] })); },
     async invoice(id) { const i = invoices.get(id); if (!i) throw Error("Missing invoice"); return { ...i, modeMatches: !fail.mode, couponIds: [...i.couponIds] }; },
+    async look(id) { const i = invoices.get(id); return i ? { ...i, couponIds: [...i.couponIds] } : null; },
     async coupon() { return { id: "half", product: "unica_math" }; },
     async apply(invoice, reservation) { if (!invoices.get(invoice.id)!.couponIds.includes("half")) { applied.push({ ...reservation }); invoices.get(invoice.id)!.couponIds = ["half"]; } if (fail.afterApply) throw Error("Response lost"); },
     async withdraw(invoice, reservation) { withdrawn.push(reservation); invoices.get(invoice.id)!.couponIds = []; },
@@ -218,7 +219,7 @@ describe("referral public commands", () => {
     const f=fixture();await f.redeem();const paid=await f.earn();f.invoice("benefit","a",draft);await reconcileReferralInvoice("benefit",f.services);
     paid.risk=risk;await recordReferralInvoice(paid,f.services);await reconcileReferralInvoice("benefit",f.services);
     expect(f.withdrawn).toHaveLength(1);expect(f.invoices.get("benefit")!.couponIds).toEqual([]);
-    if(risk==="hold"){paid.risk="clear";await recordReferralInvoice(paid,f.services);await reconcileReferralInvoice("benefit",f.services);expect(f.invoices.get("benefit")!.couponIds).toEqual(["half"]);}
+    if(risk==="hold"){paid.risk="clear";paid.disputeClosed=true;await recordReferralInvoice(paid,f.services);await reconcileReferralInvoice("benefit",f.services);expect(f.invoices.get("benefit")!.couponIds).toEqual(["half"]);}
   });
   it("keeps used discounts and rejects reordered risk revival",async()=>{
     const f=fixture();await f.redeem();const paid=await f.earn();f.invoice("used","a",draft);await reconcileReferralInvoice("used",f.services);

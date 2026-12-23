@@ -147,7 +147,8 @@ function supabase(db) {
       const where = [];
       let columns = "*", tail = "";
       const read = (one) => answer(async () => {
-        const { rows } = await db.query(`select ${columns} from public.${table}${where.length ? " where " + where.map(([c, , many], i) => many ? `${c} = any($${i + 1})` : `${c} = $${i + 1}`).join(" and ") : ""}${tail}`, where.map(([, v]) => v));
+        const { rows, fields } = await db.query(`select ${columns} from public.${table}${where.length ? " where " + where.map(([c, , many], i) => many ? `${c} = any($${i + 1})` : `${c} = $${i + 1}`).join(" and ") : ""}${tail}`, where.map(([, v]) => v));
+        for (const { name } of fields.filter((f) => f.dataTypeID === 20)) for (const row of rows) row[name] &&= Number(row[name]);
         return one ? rows[0] ?? null : rows;
       });
       const query = {
@@ -205,13 +206,14 @@ function fakeStripe(Stripe) {
 
 function referralServices(app, data, stripe) {
   const invoice = (plan) => ({ id: "in_" + plan.id, customer: plan.customer, subscription: plan.id, startKey: plan.metadata.start_key, status: "paid", cents: plan.cents, paidCents: plan.credit ? 0 : plan.coupon ? Math.floor(plan.cents / 2) : plan.cents,
-    paidAt: plan.paidAt ?? Date.now() + 60_000, actualPayment: !plan.credit, modeMatches: true, program: true, monthly: true, renewal: !!plan.renewal, risk: plan.risk ?? "clear", couponIds: plan.coupon ? [plan.coupon] : [], otherDiscount: false });
+    paidAt: plan.paidAt ??= Date.now() + 60_000, actualPayment: !plan.credit, modeMatches: true, program: true, monthly: true, renewal: !!plan.renewal, risk: plan.risk ?? "clear", couponIds: plan.coupon ? [plan.coupon] : [], otherDiscount: false });
   const started = (test) => stripe.plans.filter((p) => p.metadata.start_key && test(p));
   const real = app.stripeReferrals(stripe.client, false);
   return { store: app.referralStore(data), provider: {
     retire: real.retire, enrolled: real.enrolled, startAllowed: real.startAllowed,
     coupon: async () => ({ id: "half", product: "unica_math" }),
     invoice: async (id) => invoice(started((p) => "in_" + p.id === id)[0]),
+    look: async (id) => started((p) => "in_" + p.id === id).map(invoice)[0] ?? null,
     invoices: async (customer) => started((p) => p.customer === customer).map(invoice),
   } };
 }
@@ -403,12 +405,13 @@ async function everyOrder(db, app) {
         assert.ok(reservation, name);
         assert.equal((await db.query("select public.send_plan_start($1, $2, $3) sent", [card, generation, claim])).rows[0].sent, true);
         await db.query("update plan_starts set started_at = started_at - interval '25 hours' where start_key = $1", [key]);
-        const listed = services.provider.invoices, single = services.provider.invoice;
+        const listed = services.provider.invoices, single = services.provider.invoice, look = services.provider.look, paidAt = Date.now() + 60_000;
         const receipt = async (status) => {
-          const paper = { id: "in_" + key, customer: "cus_" + card, subscription: "sub_" + card + generation, startKey: key, cents: 7999, paidAt: Date.now() + 60_000, actualPayment: invoice.paidCents > 0, modeMatches: true, program: true, monthly: true, renewal: false, risk: "clear", otherDiscount: false,
+          const paper = { id: "in_" + key, customer: "cus_" + card, subscription: "sub_" + card + generation, startKey: key, cents: 7999, paidAt, actualPayment: invoice.paidCents > 0, modeMatches: true, program: true, monthly: true, renewal: false, risk: "clear", otherDiscount: false,
             status: status ?? invoice.status, paidCents: status ? 0 : invoice.paidCents, couponIds: invoice.couponIds };
           services.provider.invoices = async (customer) => [...await listed(customer), ...(customer === paper.customer ? [paper] : [])];
           services.provider.invoice = async (id) => id === paper.id ? paper : single(id);
+          services.provider.look = async (id) => id === paper.id ? paper : look(id);
           await app.recordReferralInvoice(paper, services);
         };
         for (const step of order.split(", ")) {
@@ -670,7 +673,7 @@ async function tiedPayments(db, app) {
       const reply = await store.command(c);
       for (const { risk } of (await db.query("select r.risk from referral_rewards r join referral_accounts a on a.id = r.source_id where a.parent_id = $1 and r.kind = 'earned'", [f.parent])).rows) seen.add(risk);
       return reply;
-    } }, provider: { invoices: async (customer) => invoices.filter((i) => i.customer === customer), invoice: async (id) => invoices.find((i) => i.id === id) } };
+    } }, provider: { invoices: async (customer) => invoices.filter((i) => i.customer === customer), invoice: async (id) => invoices.find((i) => i.id === id), look: async (id) => invoices.find((i) => i.id === id) ?? null } };
     for (const id of ids) await app.reconcileReferralInvoice(id, services);
     const { rows: [{ first_invoice }] } = await db.query("select first_invoice from referral_accounts where parent_id = $1", [f.parent]);
     if (first_invoice !== first || [...seen].join() !== want) wrong.push(`${ids.join(", ")}: ${first} comes first, ${refunded} is refunded, the database chose ${first_invoice} and the earned reward was ${[...seen].join(", then ")}`);
@@ -685,7 +688,7 @@ async function recordedPayments(db, app) {
   const f = await newFamily(db, 2), store = app.referralStore(supabase(db)), left = { out: false }, paidAt = Date.now() + 60_000;
   await refer(db, f);
   const invoices = ["in_early", "in_late"].map((id, i) => ({ id, customer: "cus_" + f.cards[i], subscription: "sub_" + id, status: "paid", cents: 7999, paidCents: 7999, paidAt: paidAt + i * 1000, actualPayment: true, modeMatches: true, program: true, monthly: true, renewal: true, risk: "clear", couponIds: [], otherDiscount: false }));
-  const services = { store, provider: { invoices: async (customer) => invoices.filter((i) => i.customer === customer && !(left.out && i.id === "in_early")), invoice: async (id) => invoices.find((i) => i.id === id), coupon: async () => ({ id: "half", product: "unica_math" }) } };
+  const services = { store, provider: { invoices: async (customer) => invoices.filter((i) => i.customer === customer && !(left.out && i.id === "in_early")), invoice: async (id) => invoices.find((i) => i.id === id), look: async (id) => invoices.find((i) => i.id === id) ?? null, coupon: async () => ({ id: "half", product: "unica_math" }) } };
   const risks = async () => (await db.query("select r.kind || ' ' || r.risk risk from referral_rewards r join referral_accounts a on a.id = r.source_id where a.parent_id = $1 order by 1", [f.parent])).rows.map((r) => r.risk).join(", ");
   await app.reconcileReferralInvoice("in_early", services);
   invoices[1].risk = "revoke";
@@ -699,6 +702,22 @@ async function recordedPayments(db, app) {
   await app.reconcileReferralInvoice("in_late", services);
   assert.equal(await risks(), "earned clear, incoming clear", "a deleted draft that an earlier version put on record does not stop the family");
   await db.query("delete from parents");
+
+  for (const result of ["applied", "used"]) {
+    const f = await newFamily(db, 2);
+    await refer(db, f);
+    const discounted = { ...invoices[0], id: "in_discounted", customer: "cus_" + f.cards[0], paidCents: 4000, couponIds: ["half"], risk: "clear" }, refunded = { ...invoices[1], customer: "cus_" + f.cards[1], risk: "revoke" };
+    const { reservation } = await command(db, { action: "reserve", parent: f.parent, child: f.children[0], customer: discounted.customer, invoice: discounted.id, paid: true, cents: 7999, coupon: "half", product: "unica_math" });
+    await command(db, { action: "finish", operation: reservation.id, result });
+    const papers = [refunded], services = { store, provider: { invoices: async (customer) => papers.filter((i) => i.customer === customer), invoice: async (id) => papers.find((i) => i.id === id), look: async (id) => papers.find((i) => i.id === id) ?? null, coupon: async () => ({ id: "half", product: "unica_math" }) } };
+    const now = async () => (await db.query("select r.kind || ' ' || r.risk || ' ' || o.state state from referral_rewards r join referral_accounts a on a.id = r.source_id join referral_operations o on o.parent_id = a.parent_id where a.parent_id = $1 order by 1", [f.parent])).rows.map((r) => r.state).join(", ");
+    await assert.rejects(app.reconcileReferralInvoice(refunded.id, services), /history incomplete/, `the invoice of a discount that is ${result} is missing from Stripe's list`);
+    assert.equal(await now(), `incoming clear ${result}`);
+    papers.push(discounted);
+    await app.reconcileReferralInvoice(refunded.id, services);
+    assert.equal(await now(), "earned clear used, incoming clear used");
+    await db.query("delete from parents");
+  }
 }
 
 async function earliestPaymentDecides(db, app) {

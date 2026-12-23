@@ -25,7 +25,7 @@ function fixture() {
     }
     if(path==="/v1/customers/cus_1"&&state.noCustomer)return Response.json({error:{type:"invalid_request_error",code:"resource_missing",param:"id",message:"Missing customer"}},{status:404});
     if(path==="/v1/customers/cus_1")return Response.json({id:"cus_1",livemode:state.mode,discount:null});
-    if(path==="/v1/invoices/in_1")return Response.json(raw());
+    if(path==="/v1/invoices/in_1")return Response.json({...raw(),...(url.searchParams.toString().includes("amount_paid_off_stripe")?{amount_paid_off_stripe:state.manual?state.paid:0}:{})});
     if(path==="/v1/invoices"&&state.listError)return Response.json({error:{type:"invalid_request_error",message:"Refused",...state.listError}},{status:400});
     if(path==="/v1/invoices")return Response.json({data:[raw()],has_more:false});
     if(path==="/v1/subscriptions/sub_1")return Response.json({id:"sub_1",livemode:state.mode,customer:"cus_1",metadata:{start_key:"start-1"},status:state.planStatus});
