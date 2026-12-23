@@ -1,4 +1,5 @@
 import { teachingLog, type Teaching, type TeachingLog } from "@/lib/maya-observation";
+import { safetyWrites } from "@/lib/maya-call-keep";
 import { monitorProduct } from "@/lib/product-monitoring";
 import { voiceBoardHistory } from "@/lib/voice-board-history";
 import type { BoardSnapshot } from "@/lib/board-protocol";
@@ -72,7 +73,7 @@ export interface AlertCall {
 }
 
 export interface CallAlerts {
-  send(call: AlertCall): Promise<void>;
+  send(call: AlertCall): Promise<boolean | void>;
   list(callId: string): Promise<AlertState[]>;
 }
 
@@ -184,7 +185,6 @@ export interface CallSeams {
 
 export type CallInput = { type: "child"; text: string; fates?: BoardFateReport[] } | { type: "tick" } | { type: "writing"; status: "started" | "done" } | { type: "end" };
 
-const RAISE_TRIES = 5;
 export const METER_STOP_MS = 5_000;
 export const MAX_LATE_WORDS = 40;
 export const MAX_CHILD_TEXT = 500;
@@ -324,6 +324,7 @@ export interface VoiceCall {
   cover?(): Promise<boolean>;
   raise?(severity: Severity): Promise<void>;
   keepWords?(words: readonly string[]): Promise<void>;
+  kept?(): Promise<void>;
   release?(): Promise<void>;
   spoken(text: string): Promise<void>;
   end(how: FinishOptions): Promise<void>;
@@ -943,6 +944,8 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
         const late = new Promise<void>((resolve) => { cancel = after(METER_STOP_MS, resolve); });
         try { await Promise.race([meter?.stop().catch(() => {}), late]); } finally { cancel(); }
       };
+      let wanted = record.flag;
+      const safety = safetyWrites({ after, clock: seams.clock, failed: () => monitorProduct("maya.recovery_failed", { callId: record.id, step: "safety" }) });
       let queue: Promise<void> = Promise.resolve();
       const later = (work: () => Promise<void>) => {
         queue = queue.then(work).catch(() => {
@@ -1254,27 +1257,24 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
           if (live) return { ...none, say: [SPEND_CLOSE[state].line], ended: true, detail: SPEND_CLOSE[state].detail };
           return capClose(state, null, unread());
         },
-        async raise(severity) {
-          const found: CallFlag = { level: severity === "immediate" ? "safety_immediate" : "safety_concern", at: iso(seams.clock()) };
-          later(async () => {
-            if (!risen(record.flag, found)) return;
-            for (let tries = 1; tries <= RAISE_TRIES; tries++) {
-              try { await store.raise(record.id, found); break; }
-              catch { if (tries === RAISE_TRIES) monitorProduct("maya.recovery_failed", { callId: record.id, step: "safety" }); }
+        raise(severity) {
+          const flag: CallFlag = { level: severity === "immediate" ? "safety_immediate" : "safety_concern", at: iso(seams.clock()) };
+          if (!risen(wanted, flag)) return safety.settled();
+          wanted = flag;
+          return safety.track((async () => {
+            if (!(await safety.untilStored(async () => { await store.raise(record.id, flag); }))) {
+              if (wanted === flag) wanted = record.flag;
+              return;
             }
-            monitorCallChange(record, { flag: found });
-            record = { ...record, flag: found };
-            await alert(record);
-          });
-          await queue;
+            monitorCallChange(record, { flag });
+            later(async () => { if (risen(record.flag, flag)) record = { ...record, flag }; });
+            await safety.untilStored(() => seams.alerts.send({ id: record.id, kind: record.kind, parentId: record.parentId, childId: record.childId, flag }));
+            await queue;
+          })());
         },
         cover: () => meter?.cover().catch(() => false) ?? Promise.resolve(true),
-        async keepWords(words) {
-          for (let tries = 1; words.length > 0 && tries <= RAISE_TRIES; tries++) {
-            try { return await store.keepWords(record.id, words); }
-            catch { if (tries === RAISE_TRIES) monitorProduct("maya.recovery_failed", { callId: record.id, step: "safety" }); }
-          }
-        },
+        keepWords: (words) => (words.length ? safety.track(safety.untilStored(() => store.keepWords(record.id, words)).then(() => {})) : Promise.resolve()),
+        kept: () => safety.settled(),
         release: stopMeter,
         spoken: (text) => meter?.spoken(text) ?? Promise.resolve(),
         async end(how) {

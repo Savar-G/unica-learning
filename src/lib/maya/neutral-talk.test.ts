@@ -23,6 +23,21 @@ describe("Maya's neutral words", () => {
   it.each(["Hi there, I'm Maya, your AI tutor.", "What's your first idea?", "Want one quick try on your own?", "Here's another one.", "Do you want to try one more?", "Take your time.", "How did you get that?", "Tell me more.", "Let's do this one together.", "Hi, nice to meet you!", "It's good to meet you."])("is not a hint: %s", (line) => {
     expect(neutralTalk(Q, line)).toBe(true);
   });
+  it("tells the story of a word problem from a hint about it", () => {
+    const mia = "Mia has 27 apples and gets 39 more. How many apples does she have now?", tom = "Tom had 52 marbles. He lost 28 of them. How many marbles are left?", ana = "Ana has 27 red beads and 39 blue beads. How many beads does she have altogether?";
+    const hints: [string, string[]][] = [
+      [mia, ["Think about the word more.", "She has more now.", "It's more, so the answer is more.", "What's that together?", "What are the numbers together?", "Let's work out what she has together.", "More?", "Does she have more now?", "Mia has 39.", "How many more?", "27 and 39.", "27 more.", "Get them all together.", "Put them together.", "Let's do 27 apples and 39 apples.", "Is it more or less?", "How many apples is 27 and 39?", "Let's look at it all together.", "The answer is more than 39."]],
+      [tom, ["He lost some, so take them away.", "How many more?", "Think about the word lost.", "He has less now.", "So it is less.", "He lost them.", "Tom lost 52."]],
+      [ana, ["How many beads together?", "What's the total?", "So altogether.", "27 beads and 39 beads."]],
+    ];
+    const story: [string, string[]][] = [
+      [mia, ["How many apples does Mia have now?", "Mia has 27 apples.", "So Mia has 27 apples and gets 39 more.", "Let's look at this problem together.", "Let's do this one together.", "How many now?", "Okay, the problem says Mia has twenty-seven apples and gets thirty-nine more."]],
+      [tom, ["Tom had 52 marbles.", "He lost 28 of them.", "So how many are left?"]],
+      [ana, ["How many beads does she have altogether?", "Ana has 27 red beads and 39 blue beads.", "How many altogether?"]],
+    ];
+    expect(hints.flatMap(([problem, lines]) => lines.filter((x) => neutralTalk(problem, x)))).toEqual([]);
+    expect(story.flatMap(([problem, lines]) => lines.filter((x) => !neutralTalk(problem, x)))).toEqual([]);
+  });
   it("knows each kind of sum by its own words", () => {
     expect(asksSum("52 - 28 = ?", "What would you try first for 52 minus 28?")).toBe(true);
     expect(asksSum("52 - 28 = ?", "What's 52 plus 28?")).toBe(false);

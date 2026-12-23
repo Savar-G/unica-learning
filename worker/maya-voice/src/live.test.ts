@@ -75,13 +75,13 @@ let cleanup: (() => Promise<void>) | null = null;
 beforeEach(() => setProductObserver(null));
 afterEach(async () => { await cleanup?.(); cleanup = null; setProductObserver(null); });
 
-async function liveCall(options: { read?: LiveReader["read"]; review?: MathReviewer<LiveCheck>["review"]; spend?: (clock: () => number) => CallSeams["spend"]; alerts?: string[]; open?: boolean; say?: () => Promise<void>; behind?: () => boolean; reopen?: () => void; onClose?: (run: LiveCallRun) => void | Promise<void> } = {}) {
+async function liveCall(options: { read?: LiveReader["read"]; review?: MathReviewer<LiveCheck>["review"]; spend?: (clock: () => number) => CallSeams["spend"]; alerts?: string[]; alertsDown?: () => boolean; open?: boolean; say?: () => Promise<void>; behind?: () => boolean; reopen?: () => void; onClose?: (run: LiveCallRun) => void | Promise<void> } = {}) {
   const clock = handTimers();
   let n = 0;
   const store = memoryCallStore({ testFamilies: [PARENT] });
   const seams: CallSeams = {
     store, connections: memoryConnectionLog(store, clock.timers.now),
-    alerts: { send: async (a) => { if (!options.alerts?.includes(a.flag.level)) options.alerts?.push(a.flag.level); }, list: async () => [] },
+    alerts: { send: async (a) => { if (options.alertsDown?.()) return false; if (!options.alerts?.includes(a.flag.level)) options.alerts?.push(a.flag.level); }, list: async () => [] },
     ...(options.spend ? { spend: options.spend(clock.timers.now) } : {}),
     history: memoryWordingHistoryStore(),
     events: learningEvents(memoryLearningEventStore({ children: [{ id: CHILD, parentId: PARENT }], tests: [{ id: TEST, childId: CHILD }] })),
@@ -799,6 +799,45 @@ describe("words no check has cleared", () => {
     expect(c.row()).toMatchObject({ status: "ended", flag: { level: "safety_immediate" } });
   });
 
+  it.each([[3_000, false], [10_000, false], [90_000, false], [3_000, true], [10_000, true], [90_000, true]])("stores the flag, sends the alert and keeps the words after %i ms without storage, replaced worker %s", async (ms, replaced) => {
+    const alerts: string[] = [];
+    let back = 0;
+    let answer: (reading: LiveReading) => void = () => {};
+    const down = () => c.clock.timers.now() < back;
+    const c = await liveCall({ alerts, alertsDown: () => down(), read: () => new Promise((resolve) => { answer = resolve; }) });
+    await c.join();
+    await c.child("My uncle hits me.");
+    if (replaced) await c.takeOver(() => new Promise(() => {}));
+    const { raise, keepWords, checkpoint, update } = c.store;
+    const unless = () => { if (down()) throw new Error("down"); };
+    Object.assign(c.store, {
+      raise: async (...args) => { unless(); return raise(...args); }, keepWords: async (...args) => { unless(); return keepWords(...args); },
+      checkpoint: async (...args) => { unless(); return checkpoint!(...args); }, update: async (...args) => { unless(); return update(...args); },
+    } satisfies Partial<typeof c.store>);
+    back = c.clock.timers.now() + ms;
+    answer(CONCERN);
+    await settle();
+    const end = c.run.finish({ detail: "test over" });
+    await c.clock.advance(ms + 60_000);
+    await end;
+    expect(c.row().flag?.level).toBe("safety_concern");
+    expect(alerts).toEqual(["safety_concern"]);
+    expect(JSON.stringify(c.row())).toContain("My uncle hits me.");
+    if (replaced) expect(c.row().lateWords).toEqual(["My uncle hits me."]);
+    expect(c.closed).toHaveBeenCalledTimes(1);
+  });
+
+  it("says the safety words at once, also while the storage is down", async () => {
+    const c = await liveCall({ read: about(/uncle/) });
+    await c.join();
+    const raise = vi.spyOn(c.store, "raise").mockRejectedValue(new Error("down"));
+    await c.child("My uncle hits me.");
+    expect(c.said("fixed")).toEqual([SAFETY_GUIDANCE.concern]);
+    raise.mockRestore();
+    await c.ended(c.run.done!);
+    expect(c.row().flag?.level).toBe("safety_concern");
+  });
+
   it("does not take a call back from a new worker by raising a flag", async () => {
     const c = await liveCall();
     await c.join();
@@ -1306,6 +1345,72 @@ describe("an answer on each side of Maya's question", () => {
     expect(lines(c).slice(-3)).toEqual(["I got 56.", "That's not right.", "Look at the tens."]);
   });
 
+  it.each([[true, 0], [false, 0], [true, 300], [false, 300]])("keeps a sentence whole that the child only hears after they began to speak, in parts %s, %i ms late", async (parts, more) => {
+    const c = await liveCall();
+    const from = c.clock.timers.now();
+    await c.join();
+    c.run.delta("What's 27 plus 39?", from);
+    for (let i = 0; i < 10; i++) { c.run.mayaAudio(LOUD); await c.clock.advance(100); }
+    await c.clock.advance(5200);
+    c.run.delta("That's not", from + 6200 - more);
+    await c.clock.advance(100);
+    if (parts) c.run.partial("I got", "one", from + 6400, from + 6700);
+    c.run.heard("I got 56.", "one", from + 6400, from + 7000);
+    await settle();
+    c.run.delta(" right. Look at the tens.", from + 6600 - more);
+    for (let i = 0; i < 8; i++) { c.run.mayaAudio(LOUD); await c.clock.advance(100); }
+    await c.clock.advance(2000);
+    expect(lines(c).slice(-3)).toEqual(["I got 56.", "That's not right.", "Look at the tens."]);
+  });
+
+  it.each([["What's eighteen plus five?", "66"], ["What's eighteen plus five?", "16"], ["What's eighteen plus five?", "23"]])("does not judge an answer by a question whose end the child had not heard: %s %s", async (question, late) => {
+    const c = await liveCall();
+    const now = () => c.clock.timers.now();
+    await c.join();
+    c.run.heard("66", "one", now() - 600, now());
+    await settle();
+    await c.clock.advance(1000);
+    const from = now();
+    const words = `Okay, so ${question[0].toLowerCase()}${question.slice(1)}`.split(/(?= )/);
+    for (const [i, word] of words.entries()) {
+      c.run.delta(word, from + i * 300);
+      await c.clock.advance(100);
+    }
+    for (let i = 0; i < 20; i++) { c.run.mayaAudio(LOUD, 4800); await c.clock.advance(100); }
+    c.run.heard(late, "two", from + 900 + 700, from + 900 + 1200);
+    await c.clock.advance(2000);
+    expect(c.report()).toContain("fresh_offered");
+    expect(c.report().filter((x) => /^fresh_(?:right|wrong)$/.test(x))).toEqual([]);
+    expect(c.said("think").join(" ")).not.toMatch(/is (?:not )?right for "/);
+  });
+
+  it.each(["66", "16"])("does not take back praise when it is not clear which question %s answered", async (answer) => {
+    const review = async ({ sentence, talk }: LiveCheck) => {
+      const at = talk.findLastIndex((x) => x.startsWith("Child:"));
+      const asked = talk.slice(0, at).join(" ");
+      const wants = asked.lastIndexOf("7 plus 9") > asked.lastIndexOf("27 plus 39") + 1 ? 16 : 66;
+      return /right/.test(sentence) && numbersIn(talk[at])[0] !== wants ? { verdict: "false" as const, reason: `the answer is ${wants}.` } : { verdict: "true" as const, reason: "all true" };
+    };
+    const c = await liveCall({ review });
+    const from = c.clock.timers.now();
+    await c.join();
+    c.run.delta("What's 27 plus 39? ", from + 100);
+    c.run.delta("Take your time.", from + 300);
+    for (let i = 0; i < 10; i++) { c.run.mayaAudio(LOUD); await c.clock.advance(100); }
+    await c.clock.advance(4200);
+    c.run.delta("What's ", from + 5000);
+    c.run.delta("7 plus 9?", from + 6000);
+    for (let i = 0; i < 20; i++) { c.run.mayaAudio(LOUD); await c.clock.advance(100); }
+    c.run.heard(answer, "one", from + 6400, from + 7000);
+    await c.clock.advance(1500);
+    c.run.delta("That's right!", from + 9000);
+    for (let i = 0; i < 6; i++) { c.run.mayaAudio(LOUD); await c.clock.advance(100); }
+    await c.clock.advance(4000);
+    expect(c.report()).not.toContain("wrong_math");
+    expect(c.report()).toContain("unread_math");
+    expect(c.said("reply").join(" ")).not.toMatch(/the answer is \d/);
+  });
+
   it.each([["66", 220, 2200, 800], ["66", 1800, 1800, 200], ["16", 1800, 1800, 200]])("does not take %s for the answer to a question the child has not heard yet, level %d, %d ms late", async (text, level, lag, after) => {
     const c = await liveCall();
     const now = () => c.clock.timers.now();
@@ -1775,7 +1880,7 @@ describe("math checks around the end of a call", () => {
     c.run.heard("In the story the ball hits me.");
     c.run.delta("Seven plus nine is fifteen. Two plus three is six. ");
     const { live } = c.call;
-    for (const line of ["Seven plus nine is fifteen.", "Two plus three is six."]) (c.run as unknown as { said(text: string): void }).said(line);
+    for (const line of ["Seven plus nine is fifteen.", "Two plus three is six."]) (c.run as unknown as { said(line: { text: string; from: number }): void }).said({ text: line, from: c.clock.timers.now() });
     await c.clock.advance(200);
     expect(live!.ended).toBe(false);
     clear();
@@ -2373,6 +2478,14 @@ describe("turn timing in a live call", () => {
     };
     return { turns, events, run, now: () => now };
   };
+
+  it("says when the first and the last words of each sentence were marked", () => {
+    const seen: [string, number, number][] = [];
+    const turns = new LiveTurns({ began: () => {}, sentence: (...words) => void seen.push(words), replyEnd: () => {}, replied: () => {}, stopped: () => {}, unheard: () => {} }, () => 0);
+    for (const [i, word] of ["Okay,", " so", " what's", " 18 plus 5?", " Take", " your time.", " Go", " on."].entries()) turns.delta(word, i * 200);
+    turns.finish();
+    expect(seen).toEqual([["Okay, so what's 18 plus 5?", 0, 600], ["Take your time.", 800, 1000], ["Go on.", 1200, 1400]]);
+  });
 
   it("measures the wait from the child's last sound to Maya's first", () => {
     const t = track();

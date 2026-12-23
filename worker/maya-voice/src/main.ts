@@ -10,6 +10,7 @@ import { createClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database";
 import { callSeams } from "@/lib/maya-call-seams";
 import { mayaCalls } from "@/lib/maya-call";
+import { KEEP_TRYING_MS } from "@/lib/maya-call-keep";
 import { voiceOpening } from "./opening";
 import { mayaCallStore } from "@/lib/maya-call-store";
 import { asksWordTimings, callKeyterms, callOfRoom, childIdentity, turnSilences, VOICE_AGENT_NAME, voiceEngine, voiceProviders, type TurnSilence, type VoiceCallFacts } from "@/lib/maya-voice";
@@ -30,6 +31,8 @@ import { monitorProduct } from "@/lib/product-monitoring";
 const log = (...a: unknown[]) => console.log("[maya voice]", ...a);
 
 const CANCEL_POLL_MS = 5000;
+// External (LiveKit Agents 1.9.5): a stopping job is killed after 60 s unless told otherwise. A safety flag may need two minutes to reach a storage that is down.
+const SHUTDOWN_MS = KEEP_TRYING_MS + 120_000;
 
 function database() {
   const url = process.env.SUPABASE_URL?.trim();
@@ -214,5 +217,5 @@ export default defineAgent({
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1] && process.argv.length > 2) {
   const limit = Number(process.env.MAYA_VOICE_LOAD_LIMIT);
-  cli.runApp(new ServerOptions({ agent: fileURLToPath(import.meta.url), agentName: VOICE_AGENT_NAME, ...(limit > 0 && limit <= 1 ? { loadThreshold: limit } : {}) }));
+  cli.runApp(new ServerOptions({ agent: fileURLToPath(import.meta.url), agentName: VOICE_AGENT_NAME, shutdownProcessTimeout: SHUTDOWN_MS, ...(limit > 0 && limit <= 1 ? { loadThreshold: limit } : {}) }));
 }

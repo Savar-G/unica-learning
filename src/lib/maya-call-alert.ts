@@ -61,8 +61,10 @@ export function callAlerts({ ledger, to, origin, transport }: { ledger: AlertLed
         const outcome = await sendEmailOnce(ledger, key, { sender: { to: "savar" }, to: to ?? "", ...safetyAlertEmail(call, origin), log: { kind: "maya_safety_alert", parentId: call.parentId, childId: call.childId } }, { transport: to ? transport : noAddress });
         if (outcome.status === "sent") console.info("[maya alert] sent", call.id, call.flag.level);
         else if (outcome.status !== "busy") console.error("[maya alert] not sent", call.id, call.flag.level, outcome.status, outcome.error);
+        return true;
       } catch (e) {
         console.error("[maya alert] claim failed", call.id, call.flag.level, e instanceof Error ? e.message : String(e));
+        return false;
       }
     },
     list: (callId) => ledger.list(callId),

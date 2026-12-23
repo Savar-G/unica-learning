@@ -62,23 +62,39 @@ const changes = (text: string) => SUM_WORD.test(text) || wordsOf(text).some((w) 
 
 const LEADS = set("so ok okay alright now here here's and it says hi hello hey the question problem is");
 const STORY_ASKS = set("so ok okay alright now and what how many much who where when there does do did are is left you we have has the a");
-const TELLS_HOW = /\b(?:sums?|totals?|in all|all together|altogether|combin\w*|join\w*|differences?)\b|\b(?:put|get|make|they have|many|much)\b.*\btogether\b/;
+const HINTS = set("together altogether total sum make makes making equal equals value word words");
+const COMPARES = set("more less fewer left each all both together altogether total sum difference");
+const TOGETHER = /\b((?:let's|we can|we'll|we could|can we|shall we) (?:look at|do|try|solve|read|work on|work out|figure out) (?:it|this|that|(?:this|the|that|our) (?:one|question|problem|page)|this try)|let's (?:work|try|think|start|figure (?:it|this) out|work (?:it|this) out)) together\b(?=\s*(?:$|[.!?,]))/g;
 const SIGNED = /[+×*÷=]|\d\s*[-−–/]\s*\d/;
-function inOrder(words: readonly string[], story: readonly string[]): boolean {
+const isNumber = (word: string) => word.startsWith("<");
+
+function readsOut(words: readonly string[], story: readonly string[]): boolean {
   let at = 0;
-  for (const w of words) { at = story.indexOf(w, at) + 1; if (!at) return false; }
-  return true;
+  let skipped = 0;
+  for (const [i, w] of words.entries()) {
+    const found = story.indexOf(w, at);
+    if (found < 0) return false;
+    if (i && found > at) {
+      if (isNumber(w) || isNumber(words[i - 1]) || (i > 1 && story.slice(at, found).some(isNumber))) return false;
+      skipped += found - at;
+    }
+    at = found + 1;
+  }
+  return words.some(isNumber) ? words.some((w) => !isNumber(w)) : words.length > 2 && skipped < 2;
 }
-function tellsHow(question: string, sentence: string): boolean {
+function onlyReads(question: string, sentence: string): boolean {
   const story = markedWords(marked(plain(question)));
-  const how = TELLS_HOW.exec(plain(sentence))?.[0];
-  if (how && !plain(question).includes(how)) return true;
-  if (!numbersOf(sentence).length) return false;
-  return SIGNED.test(plain(sentence)) || !marked(plain(sentence)).split(/[.?!,;:]+|\band\b/).every((part) => {
+  const asked = new Set(markedWords(marked(plain(question)).split(/[.!]/).findLast((x) => x.includes("?")) ?? ""));
+  const names = new Set((question.match(/\p{Lu}\p{L}+/gu) ?? []).map((x) => x.toLowerCase()));
+  const says = shaped(plain(sentence).replace(TOGETHER, "$1")).replace(/\bword problem\b/g, "problem");
+  if (SIGNED.test(says) || /\bput\b.*\btogether\b/.test(plain(sentence))) return false;
+  return marked(says).split(/[.?!,;:]+|\band\b/).every((part) => {
     const words = markedWords(part);
-    if (!part.includes("<")) return words.every((w) => STORY_ASKS.has(w) || LEADS.has(w) || story.includes(w));
-    const told = words.slice(words.findIndex((w) => !LEADS.has(w)));
-    return told.some((w) => !w.startsWith("<")) && inOrder(told, story);
+    const neutral = (list: readonly string[]) => list.every((w) => PLAIN.has(w) && !HINTS.has(w));
+    if (neutral(words)) return true;
+    const how = words.findIndex((w, i) => w === "how" && /^(?:many|much)$/.test(words[i + 1] ?? ""));
+    if (how >= 0 && neutral(words.slice(0, how)) && words.slice(how).every((w) => (COMPARES.has(w) ? asked.has(w) : !isNumber(w) && (STORY_ASKS.has(w) || asked.has(w) || names.has(w))))) return true;
+    return readsOut(words, story) || readsOut(words.slice(words.findIndex((w) => !LEADS.has(w))), story);
   });
 }
 
@@ -90,11 +106,9 @@ export function asksSum(question: string, sentence: string): boolean {
 }
 
 export function neutralTalk(question: string, sentence: string): boolean {
-  const text = shaped(sentence);
   const read = split(question, sentence);
-  const rest = read?.rest ?? text;
-  if (read ? changes(rest) || numbersOf(rest).length > 0 : numbersOf(text).length > 0 && numbersOf(text).join() !== numbersOf(question).join()) return false;
-  if (!read && tellsHow(question, sentence)) return false;
+  if (!read) return onlyReads(question, sentence);
+  if (changes(read.rest) || numbersOf(read.rest).length > 0) return false;
   const own = new Set(wordsOf(question));
-  return wordsOf(rest).every((w) => PLAIN.has(w) || own.has(w) || (!read && numbersOf(w).length > 0));
+  return wordsOf(read.rest).every((w) => PLAIN.has(w) || own.has(w));
 }

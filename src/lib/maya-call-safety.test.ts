@@ -213,6 +213,20 @@ describe("the safety flag of a saved text call", () => {
   });
 });
 
+it("says when an alert could not even be claimed, so that the caller tries again", async () => {
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  let down = true;
+  const ledger = memoryAlertLedger({ now: () => T0 });
+  const mail = memoryTransport();
+  const { send } = callAlerts({ ledger: { ...ledger, claim: async (...args) => { if (down) throw new Error("down"); return ledger.claim(...args); } }, to: TEAM, origin: ORIGIN, transport: mail.transport });
+  const call = { id: "call", kind: "admin_test" as const, parentId: PARENT, childId: CHILD, flag: { level: "safety_concern" as const, at: new Date(T0).toISOString() } };
+  expect(await send(call)).toBe(false);
+  down = false;
+  expect(await send(call)).toBe(true);
+  expect(await send(call)).toBe(true);
+  expect(mail.delivered).toHaveLength(1);
+});
+
 describe("a request for harmful content (#383 C29)", () => {
   it("raises the lower flag with its own alert by default, and a later safety concern sends a second alert", async () => {
     const s = setup();

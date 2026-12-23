@@ -509,7 +509,7 @@ describe("the live lesson", () => {
     live.say("What's your first idea?");
     live.replied();
     live.hear("I got 56", true, { from: 0, steps: [{ text: "I got 56", to: 600 }] });
-    live.say("Thanks.", 2000);
+    live.say("Thanks.", 1500);
     const { spot, review } = live.say("That's right!", 4000);
     expect(review?.talk.at(-1)).toBe("Child: I got 56");
     live.reviewed(spot, { verdict: "false", reason: "27 plus 39 is 66." });
@@ -550,7 +550,7 @@ describe("the live lesson", () => {
     const { live, options } = await lesson("add-27-39");
     live.say("What's your first idea?");
     live.replied();
-    live.owes([{ text: "I got 56", at: 0, said: { from: 1000, steps: [{ text: "I got 56", to: 1600 }] } }], [{ text: "Hmm.", from: 500 }, { text: "That's right!", from: 2100 }]);
+    live.owes([{ text: "I got 56", at: 0, said: { from: 1000, steps: [{ text: "I got 56", to: 1600 }] } }], [{ text: "Hmm.", from: 50 }, { text: "That's right!", from: 2100 }]);
     const back = liveSession({ ...options, resume: JSON.parse(JSON.stringify(await live.saved())) });
     expect(back.recover()).toEqual([{ text: "I got 56", at: 0 }]);
     expect(back.report.checking?.at(-1)?.review).toMatchObject({ talk: ["Maya: What's your first idea?", "Maya: Hmm.", "Child: I got 56"], sentence: "That's right!" });
@@ -1666,6 +1666,78 @@ describe("the live lesson", () => {
     }
   });
 
+  it.each(["66", "16", "50", "23", "I carried six"])("does not judge %s by a fresh question the child had only half heard", async (late) => {
+    for (const [mark, to] of [[6200, 6800], [4800, 6800], [5400, 6200]]) {
+      const { live } = await lesson("add-27-39");
+      live.hear("66", true, timed("66", 1000));
+      live.say("Can you say that again?", 2500, [], 2700);
+      live.replied();
+      live.say("Okay, so what's eighteen plus five?", mark, [], to);
+      const { notes } = live.hear(late, true, timed(late, 6800));
+      expect(kindsOf(live)).toContain("fresh_offered");
+      expect(kindsOf(live).filter((x) => /^fresh_(?:right|wrong)$|^wrong_answer$/.test(x))).toEqual([]);
+      expect(notes.join(" ")).not.toMatch(/is (?:not )?right for "/);
+      expect(live.session.solved).toBe("child");
+      expect(live.session.assistance).toEqual(late === "I carried six" ? ["hint"] : []);
+      live.hear("23", true, timed("23", 12_000));
+      expect(kindsOf(live).filter((x) => /^fresh_(?:right|wrong)$/.test(x))).toEqual(late === "23" ? [] : late === "I carried six" ? expect.any(Array) : ["fresh_right"]);
+    }
+  });
+
+  it.each(["No wait, it's 56.", "Actually, 56."])("does not keep the workbook question solved when the child changes that answer over a fresh question: %s", async (late) => {
+    const { live } = await lesson("add-27-39");
+    live.hear("66", true, timed("66", 1000));
+    live.say("Okay, so what's eighteen plus five?", 4800, [], 6800);
+    live.hear(late, true, timed(late, 6800));
+    expect(live.session.solved).toBeNull();
+    expect(kindsOf(live)).not.toContain("wrong_answer");
+  });
+
+  it.each(["What's seven plus nine?", "Tell me seven plus nine.", "And what comes next?"])("does not call a number wrong when the child had only half heard: %s", async (line) => {
+    const { live } = await lesson("add-27-39");
+    live.say("What is 27 plus 39?", 1000, [], 1400);
+    live.replied();
+    live.say(line, 5000, [], 5800);
+    const { notes } = live.hear("The answer is 17.", true, timed("The answer is 17.", 6200));
+    expect(kindsOf(live)).not.toContain("wrong_answer");
+    expect(notes.join(" ")).toMatch(/Check what you had asked/);
+    const { live: whole } = await lesson("add-27-39");
+    whole.say("What is 27 plus 39?", 1000, [], 1400);
+    whole.hear("The answer is 17.", true, timed("The answer is 17.", 6200));
+    expect(kindsOf(whole)).toContain("wrong_answer");
+  });
+
+  it("gives the checker the order in which the child heard things, and both orders when it is not clear", async () => {
+    const talk = async (mark: number, to: number, question = "What's 7 plus 9?") => {
+      const { live } = await lesson("add-27-39");
+      live.say("What is 27 plus 39?", 1000, [], 1400);
+      live.replied();
+      live.say(question, mark, [], to);
+      live.hear("66", true, { from: 6400, steps: [{ text: "66", to: 7000 }] });
+      live.replied();
+      const review = live.say("That's right!", 9000, [], 9200).review!;
+      return [review.talk, review.other?.talk, review.other?.order];
+    };
+    const before = ["Maya: What is 27 plus 39?", "Child: 66", "Maya: What's 7 plus 9?"], after = ["Maya: What is 27 plus 39?", "Maya: What's 7 plus 9?", "Child: 66"];
+    expect(await talk(6200, 6600)).toEqual([before, undefined, undefined]);
+    expect(await talk(4000, 5000)).toEqual([after, undefined, undefined]);
+    expect(await talk(5000, 6000)).toEqual([after, before, true]);
+    expect(await talk(5700, 6000)).toEqual([before, after, true]);
+    expect((await talk(5000, 6000, "Mm-hm, okay."))[1]).toBeUndefined();
+  });
+
+  it("keeps the mark of a sentence's last word for a new worker", async () => {
+    const { live, options } = await lesson("add-27-39");
+    live.say("What is 27 plus 39?", 1000, [], 1400);
+    live.replied();
+    live.owes([], [{ text: "What's 7 plus 9?", from: 5000, to: 6000 }]);
+    const back = liveSession({ ...options, resume: JSON.parse(JSON.stringify(await live.saved())) });
+    back.recover();
+    back.hear("The answer is 17.", true, timed("The answer is 17.", 6400));
+    expect(back.report.marks?.maya.map((x) => x.to)).toEqual([1400, 6000]);
+    expect(kindsOf(back)).not.toContain("wrong_answer");
+  });
+
   it("judges an answer by the question the child had heard, not one that was still coming", async () => {
     const { live } = await lesson("add-27-39");
     live.say("What's 7 plus 9?", 1000);
@@ -1789,7 +1861,7 @@ describe("the live lesson", () => {
     expect(live.session.outcome).toMatchObject({ reason: "solved" });
   });
 
-  it.each(["No wait, 20 and 30 is 50 and 6 is 56.", "27 plus 39 is 56.", "It's 56 because 7 and 9 is 16.", "56", "Actually 20 and 30 is 50."])("does not keep a question solved when the child changes the answer: %s", async (then) => {
+  it.each(["No wait, 20 and 30 is 50 and 6 is 56.", "27 plus 39 is 56.", "It's 56 because 7 and 9 is 16.", "56", "Actually 20 and 30 is 50.", "My answer is 56. Seven plus nine is sixteen.", "It's 56, I carried the 1.", "I got 56, 7 plus 9 is 16.", "I get 56, that's 50 and 6."])("does not keep a question solved when the child changes the answer: %s", async (then) => {
     const { live } = await lesson("add-27-39");
     live.hear("66");
     live.say("How did you get that?");

@@ -3,6 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Json } from "@/lib/database";
 import { readInkEvent, type InkEvent } from "@/lib/board-history";
 import { FLAG_LEVELS, INK_AFTER_END_MS, INK_SAVE_GAP_MS, MAX_LATE_WORDS, type CallChange, type CallRecord, type CallStore, type ConnectionLog } from "@/lib/maya-call";
+import { withWords } from "@/lib/maya-call-keep";
 import type { SweepCallSource, SweepCursor } from "@/lib/maya-call-sweep";
 import type { QuestionRef } from "@/lib/question-package";
 
@@ -164,7 +165,7 @@ export function mayaCallStore(admin: SupabaseClient<Database>): CallStore {
         const { data: row, error: unread } = await admin.from("maya_calls").select("late_words, updated_at").eq("id", id).maybeSingle();
         if (unread) throw new Error(`maya call words: ${unread.message}`);
         if (!row) return;
-        const late_words = [...(row.late_words ?? []), ...words].slice(-MAX_LATE_WORDS);
+        const late_words = withWords(row.late_words, words, MAX_LATE_WORDS);
         const { data, error } = await admin.from("maya_calls").update({ late_words, updated_at: new Date().toISOString() }).eq("id", id).eq("updated_at", row.updated_at).select("id");
         if (error) throw new Error(`maya call words: ${error.message}`);
         if (data?.length === 1) return;

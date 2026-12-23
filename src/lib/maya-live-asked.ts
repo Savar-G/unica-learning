@@ -3,7 +3,7 @@ import { numbersIn } from "@/lib/maya-live-board";
 import { asksSum } from "@/lib/maya/neutral-talk";
 import { stepFacts } from "@/lib/maya/tutor";
 import { spotId } from "@/lib/maya-live-math";
-import type { Said, TalkMarks } from "@/lib/maya-live-talk";
+import { HEARD_AFTER_MS, hearing, type Said, type TalkMarks } from "@/lib/maya-live-talk";
 import type { TraceTurn } from "@/lib/maya-trace";
 import type { OperationPackage } from "@/lib/question-package";
 
@@ -52,9 +52,8 @@ export const childLines = (turns: readonly TraceTurn[], since = 0) => turns.slic
 const WAITS = new RegExp(`^${LEAD}(?:take your time|(?:there's )?no (?:rush|hurry)|i'm (?:listening|here)|how did you (?:get|do|work out|figure out|find) (?:that|it)(?: out)?|(?:can you )?tell me how you (?:got|did) (?:that|it)|i(?: didn't|'m sorry,? i didn't) (?:hear|catch) (?:you|that)|(?:can you )?say (?:that|it) again(?: for me)?)[?.!]*$`, "i");
 export const onlyWaits = (text: string) => WAITS.test(plain(text));
 
-export const HEARD_AFTER_MS = 900;
-export function heardTalk(turns: readonly TraceTurn[], marks: TalkMarks, said: Said | undefined): TraceTurn[] {
-  const later = new Set(said ? marks.maya.filter((x) => x.from + HEARD_AFTER_MS > said.from).map((x) => spotId(x.spot)) : []);
+export function heardTalk(turns: readonly TraceTurn[], marks: TalkMarks, said: Said | undefined, partly = false): TraceTurn[] {
+  const later = new Set(said ? marks.maya.filter((x) => { const heard = hearing(x, said.from); return heard === "none" || (heard === "part" && !partly); }).map((x) => spotId(x.spot)) : []);
   return turns.map((t, turn) => (t.kind === "maya" && t.output ? { ...t, output: { ...t.output, say: t.output.say.filter((_, line) => !later.has(spotId({ turn, line }))) } } : t));
 }
 export function helpedLate(question: string, turns: readonly TraceTurn[], marks: TalkMarks, said: Said, child: string, { since = 0, until = Infinity, tried = false } = {}): boolean {

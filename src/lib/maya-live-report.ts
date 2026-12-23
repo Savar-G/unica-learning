@@ -27,7 +27,7 @@ export interface LiveReport {
   unchecked?: string[];
   uncheckedAt?: number[];
   uncheckedSaid?: (Said | null)[];
-  held?: { text: string; from: number }[];
+  held?: { text: string; from: number; to?: number }[];
   marks?: TalkMarks;
   cuts?: string[];
   dashes?: Record<string, string>;

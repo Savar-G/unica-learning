@@ -3,7 +3,7 @@ import type { BoardSpeech } from "@/lib/board-speech";
 import { limitsOf, type LiveEnd, type Severity } from "@/lib/maya";
 import type { VoiceCall } from "@/lib/maya-call";
 import type { LiveReader, LiveReading } from "@/lib/maya-live-ai";
-import { liveOpening, type LiveSession } from "@/lib/maya-live";
+import { liveOpening, type HeldLine, type LiveSession } from "@/lib/maya-live";
 import type { LiveCheck } from "@/lib/maya-live-math";
 import { needsReading } from "@/lib/maya-live-safety";
 import type { MathReviewer } from "@/lib/maya-math-review";
@@ -62,7 +62,7 @@ export class LiveCallRun {
   private boardOn = false;
   private childOpen = false;
   private heardAt = -Infinity;
-  private held: { text: string; from: number }[] = [];
+  private held: HeldLine[] = [];
   private readonly math: SpokenMath;
   private readonly words: ChildWords;
   private alarmed = false;
@@ -101,9 +101,9 @@ export class LiveCallRun {
     this.quietFrom = this.timers.now();
     this.turns = new LiveTurns({
       began: (from) => void this.starts.push(from),
-      sentence: (text, from) => {
-        if (!this.childOpen) return this.said(text, from);
-        this.held.push({ text, from });
+      sentence: (text, from, to) => {
+        if (!this.childOpen) return this.said({ text, from, to });
+        this.held.push({ text, from, to });
         this.save();
       },
       replyEnd: () => { this.live.replied(); this.quietFrom = this.timers.now(); this.save(); this.follow(); },
@@ -314,7 +314,7 @@ export class LiveCallRun {
   private letOut(before: number) {
     const held = this.held.filter((x) => x.from < before);
     this.held = this.held.filter((x) => x.from >= before);
-    for (const { text, from } of held) this.said(text, from);
+    for (const line of held) this.said(line);
     if (held.length && !this.turns.replying) this.live.replied();
   }
 
@@ -386,11 +386,10 @@ export class LiveCallRun {
   }
 
   private async guard(severity: Severity) {
-    const raised = this.call.raise?.(severity);
+    void this.call.raise?.(severity);
     if (this.sealed || this.live.ended) {
       this.log("safety", { text: severity });
-      this.save();
-      return void await raised;
+      return this.save();
     }
     this.guarding = true;
     this.quiet();
@@ -419,9 +418,9 @@ export class LiveCallRun {
     this.options.mouth.hush(on);
   }
 
-  private said(text: string, from: number) {
+  private said({ text, from, to }: HeldLine) {
     this.lastSaid = text;
-    const { board, review, spot } = this.live.say(text, from, this.words.loose);
+    const { board, review, spot } = this.live.say(text, from, this.words.loose, to);
     if (this.live.ended) return;
     this.show(board);
     if (GOODBYE.test(text)) this.byeAt = this.timers.now();
@@ -531,8 +530,7 @@ export class LiveCallRun {
     if (!this.call.lost) return;
     if (!this.worries.length && !needsReading(this.words.unchecked.map((x) => x.text))) return;
     const left = this.words.inContext(this.worries).map((text) => this.live.hide(text));
-    await this.call.raise?.("concern");
-    await this.call.keepWords?.(left);
+    await Promise.all([this.call.raise?.("concern"), this.call.keepWords?.(left)]);
   }
 
   finish(how: FinishOptions, more: FinishMore = {}): Promise<void> {
@@ -566,9 +564,10 @@ export class LiveCallRun {
         failed ||= this.call.lost;
       } catch { failed = true; }
       this.money.stop();
-      await this.handOver();
+      const safe = this.handOver();
       if (!this.call.replaced) this.options.notify({ revision: this.call.revision, segment: this.segment, ended: !failed, ...(failed ? { error: "technical_issue" as const } : {}) });
-      await closing;
+      await Promise.all([closing, safe]);
+      await this.call.kept?.();
       await this.options.closed?.();
     });
     return this.finishing;
@@ -595,5 +594,6 @@ export class LiveCallRun {
     this.money.stop();
     await closing;
     await this.call.release?.();
+    await this.call.kept?.();
   }
 }

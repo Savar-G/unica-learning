@@ -1,3 +1,5 @@
+import { HEARD_AFTER_MS } from "@/lib/maya-live-talk";
+
 export const CHILD_LEVEL = 450;
 export const MAYA_LEVEL = 110;
 const FAINT_LEVEL = 100;
@@ -9,7 +11,6 @@ const YIELD_AFTER_MS = 120;
 const YIELD_GAP_MS = 60;
 const YIELD_END_MS = 100;
 const NO_SOUND_MS = 300;
-const SOUNDS_AFTER_MS = 900;
 const HEARD_FROM_MS = 850;
 const HEARD_TO_MS = 1_200;
 const HEARD_FOR_MS = 100;
@@ -23,7 +24,7 @@ const SPEECH_MS = 800;
 
 export interface LiveTurnEvents {
   began(from: number): void;
-  sentence(text: string, from: number): void;
+  sentence(text: string, from: number, to: number): void;
   replyEnd(): void;
   replied(ms: number): void;
   stopped(ms: number): void;
@@ -46,6 +47,8 @@ const COMPLETE = /^([\s\S]*?[.!?]["')\]]*)\s+(?=\S)/;
 export class LiveTurns {
   private words = "";
   private wordsFrom = 0;
+  private wordsHeard = 0;
+  private wordsTo = 0;
   private lastDelta = -Infinity;
   private mayaFrom = -Infinity;
   private mayaAt = -Infinity;
@@ -77,10 +80,10 @@ export class LiveTurns {
   get speechFrom() { return this.soundAt ?? this.speechAt; }
   get awaiting() { return this.waiting; }
   get replying() { return this.open; }
-  get pending() { const from = this.words.trim() ? this.wordsFrom : this.late[0]?.at; return from === undefined ? null : { from }; }
+  private get startsAt() { return this.words.trim() ? this.wordsHeard : this.late[0] && this.late[0].mark + HEARD_AFTER_MS; }
   get unsaid() {
     const text = this.words.trim();
-    return text ? [{ text: /[.!?]["')\]]*$/.test(text) ? text : `${text} ${GAP}`, from: this.wordsFrom }] : [];
+    return text ? [{ text: /[.!?]["')\]]*$/.test(text) ? text : `${text} ${GAP}`, from: this.wordsFrom, to: this.wordsTo }] : [];
   }
   get lastSound() { return Math.max(this.mayaAt, this.childAt); }
   get lastChild() { return this.childAt; }
@@ -161,7 +164,7 @@ export class LiveTurns {
 
   delta(text: string, from?: number) {
     const now = this.now();
-    const piece = { text, at: from ?? now, mark: from ?? now - SOUNDS_AFTER_MS, sure: !this.yielding && !this.late.length };
+    const piece = { text, at: from ?? now, mark: from ?? now - HEARD_AFTER_MS, sure: !this.yielding && !this.late.length };
     if (piece.sure && now < piece.mark + HEARD_TO_MS && !this.mutedFor(piece.mark)) return this.take(piece);
     this.late.push(piece);
     this.settleLate();
@@ -178,28 +181,33 @@ export class LiveTurns {
   }
 
   private take({ text, at: from, mark }: Piece) {
-    const cut = this.dropped || this.played(true, this.lastMark + SOUNDS_AFTER_MS, mark + SOUNDS_AFTER_MS) >= CUT_MS;
+    const cut = this.dropped || this.played(true, this.lastMark + HEARD_AFTER_MS, mark + HEARD_AFTER_MS) >= CUT_MS;
     this.dropped = false;
     this.lastMark = mark;
     const torn = this.wasHeard(mark) && this.mutedFor(mark) >= HEARD_FOR_MS;
     const before = this.words.trim();
     const idle = !before;
-    if (idle) this.wordsFrom = from;
+    if (idle) { this.wordsFrom = from; this.wordsHeard = mark + HEARD_AFTER_MS; }
+    let known = this.words.length;
+    const last = this.wordsTo;
+    this.wordsTo = from;
     this.words += torn || (cut && ((before && !/[.!?]["')\]]*$/.test(before)) || /^\s*\p{Ll}/u.test(text))) ? ` ${GAP} ${text.trimStart()}` : text;
     this.lastDelta = this.now();
     this.open = true;
     if (idle && this.words.trim()) this.events.began(from);
     for (let m = COMPLETE.exec(this.words); m; m = COMPLETE.exec(this.words)) {
       this.words = this.words.slice(m[0].length);
-      this.sentence(m[1], this.wordsFrom);
+      this.sentence(m[1], this.wordsFrom, m[1].trimEnd().length > known ? from : last);
+      known -= m[0].length;
       this.wordsFrom = from;
+      this.wordsHeard = mark + HEARD_AFTER_MS;
       this.events.began(from);
     }
   }
 
-  private sentence(raw: string, from: number) {
+  private sentence(raw: string, from: number, to: number) {
     const text = raw.replace(/\[[^\]]*\]/g, " ").replace(/\s+/g, " ").trim();
-    if (/[\p{L}\p{N}]/u.test(text)) this.events.sentence(text, from);
+    if (/[\p{L}\p{N}]/u.test(text)) this.events.sentence(text, from, to);
   }
 
   transcript() {
@@ -216,15 +224,15 @@ export class LiveTurns {
   }
 
   cutIn(from = Infinity, idle = true) {
-    const { pending } = this;
-    if (pending ? pending.from < from : idle) this.finish();
+    const { startsAt } = this;
+    if (startsAt === undefined ? idle : startsAt < from) this.finish();
   }
 
   finish() {
     this.settleLate(true);
     const rest = this.words.trim();
     this.words = "";
-    if (rest) this.sentence(rest, this.wordsFrom);
+    if (rest) this.sentence(rest, this.wordsFrom, this.wordsTo);
     if (!this.open) return;
     this.open = false;
     this.events.replyEnd();

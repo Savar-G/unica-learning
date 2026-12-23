@@ -5,28 +5,42 @@ import type { TraceTurn } from "@/lib/maya-trace";
 
 export interface Step { text: string; to: number }
 export interface Said { from: number; steps: Step[] }
-export interface TalkMarks { child: (Said & { turn: number })[]; maya: { spot: Spot; from: number }[] }
+export interface MayaMark { spot: Spot; from: number; to?: number }
+export interface TalkMarks { child: (Said & { turn: number })[]; maya: MayaMark[] }
 export interface Moment { talk: string[]; before: string[] }
+export type OtherMoment = Moment & { order?: true };
 
 const SURE_BEFORE_MS = 400;
 const MAYBE_BEFORE_MS = 200;
+// External (GPT-Live, measured 2026-12-23): Maya's words are marked about 900 ms before they are heard. A child's first word is marked up to 380 ms before it really starts.
+export const HEARD_AFTER_MS = 900;
+export const CHILD_EARLY_MS = 400;
 const CHILD_KEPT = 8;
 const MAYA_KEPT = 12;
 
 export const endOf = (said: Said | undefined) => said?.steps.at(-1)?.to ?? said?.from ?? Infinity;
 export const mayStart = (from: number) => from + MAYBE_BEFORE_MS;
+export type Hearing = "all" | "part" | "none";
+export const hearing = ({ from, to = from }: Pick<MayaMark, "from" | "to">, childFrom: number): Hearing =>
+  to + HEARD_AFTER_MS <= childFrom ? "all" : from + HEARD_AFTER_MS < childFrom + CHILD_EARLY_MS ? "part" : "none";
 export const keepMarks = ({ child, maya }: TalkMarks): TalkMarks => ({ child: child.slice(-CHILD_KEPT), maya: maya.slice(-MAYA_KEPT) });
 
 interface Item { child: boolean; text: string; at: number; turn: number }
 
 export type Spelled = (text: string, turn: number, line?: number) => string;
-function heardBy(turns: readonly TraceTurn[], spelled: Spelled, spot: Spot, marks: TalkMarks, open: readonly Said[], until: number): Item[] {
+function heardBy(turns: readonly TraceTurn[], spelled: Spelled, spot: Spot, marks: TalkMarks, open: readonly Said[], until: number, late = false): Item[] {
   const items: Item[] = [];
+  const answer = late ? [...marks.child, ...open].findLast((x) => x.steps.some((s) => s.to <= until)) : undefined;
+  const starts = (mark: MayaMark, text: string) => {
+    const heard = mark.from + HEARD_AFTER_MS;
+    const over = answer && hearing(mark, answer.from) === "part" && (text.includes("?") || numbersIn(text).length > 0);
+    return over ? answer.from + (heard <= answer.from ? 0.5 : -0.5) : heard;
+  };
   let at = -Infinity;
   const said = (mark: Said, turn: number, whole?: string) => {
     const last = mark.steps.findLastIndex((x) => x.to <= until);
     if (last < 0) return;
-    at = mark.steps[last].to;
+    at = mark.from;
     items.push({ child: true, text: last === mark.steps.length - 1 && whole ? whole : mark.steps[last].text, at, turn });
   };
   turns.forEach((t, turn) => {
@@ -38,7 +52,8 @@ function heardBy(turns: readonly TraceTurn[], spelled: Spelled, spot: Spot, mark
     if (t.kind !== "maya" || turn > spot.turn) return;
     t.output?.say.forEach((text, line) => {
       if (turn === spot.turn && line >= spot.line) return;
-      at = marks.maya.find((x) => x.spot.turn === turn && x.spot.line === line)?.from ?? at;
+      const mark = until === Infinity ? undefined : marks.maya.find((x) => x.spot.turn === turn && x.spot.line === line);
+      at = mark ? starts(mark, text) : at;
       items.push({ child: false, text: spelled(text, turn, line), at, turn });
     });
   });
@@ -58,13 +73,16 @@ function written(items: readonly Item[], spot: Spot, hide: (text: string) => str
 }
 
 // External (GPT-Live, measured 2026-12-23): after the worker's shift, the end of a child's word is marked between 380 ms before and 20 ms after its real end, in steps of 200 ms.
-export function talkBefore(turns: readonly TraceTurn[], spelled: Spelled, spot: Spot, marks: TalkMarks, open: readonly Said[], hide: (text: string) => string): Moment & { other?: Moment } {
+export function talkBefore(turns: readonly TraceTurn[], spelled: Spelled, spot: Spot, marks: TalkMarks, open: readonly Said[], hide: (text: string) => string): Moment & { other?: OtherMoment } {
   const from = marks.maya.find((x) => x.spot.turn === spot.turn && x.spot.line === spot.line)?.from;
   if (from === undefined) return written(heardBy(turns, spelled, spot, marks, open, Infinity), spot, hide);
-  const [sure, maybe] = [from - SURE_BEFORE_MS, from + MAYBE_BEFORE_MS].map((until) => heardBy(turns, spelled, spot, marks, open, until));
+  const at = (until: number, late = false) => heardBy(turns, spelled, spot, marks, open, from + until, late);
+  const [sure, maybe] = [at(-SURE_BEFORE_MS), at(MAYBE_BEFORE_MS)];
   const answers = [sure, maybe].map((items) => items.flatMap((x) => (x.child ? numbersIn(asSaid(x.text)) : [])).at(-1));
   const changed = answers[0] !== undefined && answers[1] !== undefined && answers[0] !== answers[1];
-  return { ...written(maybe, spot, hide), ...(changed ? { other: written(sure, spot, hide) } : {}) };
+  const [main, late] = [maybe, at(MAYBE_BEFORE_MS, true)].map((items) => written(items, spot, hide));
+  if (changed) return { ...main, other: written(at(-SURE_BEFORE_MS, true), spot, hide) };
+  return { ...main, ...(JSON.stringify(main) === JSON.stringify(late) ? {} : { other: { ...late, order: true } }) };
 }
 
 const isSaid = (x: Partial<Said> | null | undefined): x is Said => Number.isFinite(x?.from) && Array.isArray(x?.steps) && x.steps.every((s) => typeof s?.text === "string" && Number.isFinite(s.to));
@@ -73,6 +91,6 @@ export const readSaid = (raw: unknown): Said | null => (isSaid(raw as Said | nul
 export function readMarks(raw: unknown): TalkMarks | null {
   const { child, maya } = (typeof raw === "object" && raw !== null ? raw : {}) as Partial<TalkMarks>;
   if (!Array.isArray(child) || !Array.isArray(maya)) return null;
-  return { child: child.filter((x) => isSaid(x) && Number.isSafeInteger(x.turn)), maya: maya.filter((x) => placed(x) && Number.isFinite(x.from)) };
+  return { child: child.filter((x) => isSaid(x) && Number.isSafeInteger(x.turn)), maya: maya.filter((x) => placed(x) && Number.isFinite(x.from)).map(({ to, ...x }) => ({ ...x, ...(Number.isFinite(to) ? { to } : {}) })) };
 }
 export { placed };

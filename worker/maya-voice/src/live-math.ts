@@ -77,10 +77,11 @@ export class SpokenMath {
   }
 
   private async verdict(job: Job): Promise<{ result: MathReviewResult; unclear: string | null }> {
-    const { other, ...main } = job.review;
-    const mixed = other && !this.host.live.judges(asSaid(main.sentence));
+    const { other: moment, ...main } = job.review;
+    const { order, ...other } = moment ?? {};
+    const mixed = moment && !this.host.live.judges(asSaid(main.sentence));
     const unsure = (why: string, reason: string) => ({ verdict: "unsure" as const, reason: `${why}: ${reason}` });
-    let left = other ? (mixed ? 3 : 2) * TRIES_WITH_OTHER : TRIES;
+    let left = moment ? (mixed ? 3 : 2) * TRIES_WITH_OTHER : TRIES;
     const readings = (input: LiveCheck) => allReadings(input, numbersIn(input.question));
     const read = (input: LiveCheck, words: Words) => runMathReview(this.host.checker!, { ...input, ...words }, MATH_LIMIT_MS, undefined, MATH_LIMIT_MS, this.stopped.signal);
     const ask = async (input: LiveCheck, tries: number): Promise<MathReviewResult> => {
@@ -93,7 +94,7 @@ export class SpokenMath {
       if (found.some((x) => x.verdict === "true")) return "a dash can be read two ways";
       return found.some((x) => x.verdict === "unsure") ? "a dash can be read two ways, and one could not be checked" : null;
     };
-    if (!other) {
+    if (!moment) {
       const first = await ask(main, 2);
       if (first.verdict !== "false" || !this.jobs.has(job)) return { result: first, unclear: null };
       const [second, dash] = await Promise.all([ask(main, 2), unclearDash(main)]);
@@ -108,6 +109,7 @@ export class SpokenMath {
     if (newest.verdict === earlier.verdict) return { result: newest, unclear: null };
     const wrong = [newest, earlier].find((x) => x.verdict === "false");
     if (wrong && alone?.verdict === "false") return { result: alone, unclear: null };
+    if (order) return { result: unsure("the child may have answered before she had finished asking", (wrong ?? newest).reason), unclear: null };
     return { result: unsure("the child changed their answer as she spoke", (wrong ?? newest).reason), unclear: newest.verdict === "false" ? newest.reason : null };
   }
 
