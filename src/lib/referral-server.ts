@@ -4,7 +4,7 @@ import { adminClient } from "@/lib/supabase-auth";
 import { stripe, stripeWithin } from "@/lib/stripe";
 import { referralStore } from "@/lib/referral-store";
 import { stripeReferrals, referralPages } from "@/lib/referral-stripe";
-import { reconcileReferralInvoice, recoverReferrals, referralStarts, type ReferralReservation, type Referrals } from "@/lib/referrals";
+import { readInTurns, reconcileReferralInvoice, recoverReferrals, referralStarts, type ReferralReservation, type Referrals } from "@/lib/referrals";
 import { sendReferralRewards } from "@/lib/referral-email";
 import { familyKeepsFreeMonth } from "@/lib/family-plan-offer-server";
 import { signupDiscount } from "@/lib/signup-discount-server";
@@ -44,6 +44,16 @@ export function liveReferralStarts(client: Stripe) {
   };
 }
 
+// External (Stripe API): modern API versions removed charge.invoice, requiring lookup via invoicePayments.list, which filters by payment intent but not by charge.
+async function chargeInvoices(s: Stripe, services: Referrals, charge: Stripe.Charge, customer: string): Promise<string[]> {
+  const intent = idOf(charge.payment_intent);
+  const payments = (by: Stripe.InvoicePaymentListParams) => referralPages(after => s.invoicePayments.list({ ...by, limit: 100, ...(after ? { starting_after: after } : {}) }));
+  if (intent) return [...new Set((await payments({ payment: { type: "payment_intent", payment_intent: intent } })).map(p => idOf(p.invoice)).filter(id => id !== null))];
+  const invoices = await services.provider.invoices(customer);
+  const paid = await readInTurns(invoices, async ({ id }) => (await payments({ invoice: id })).some(p => p.payment.type === "charge" && idOf(p.payment.charge) === charge.id));
+  return invoices.filter((_, n) => paid[n]).map(i => i.id);
+}
+
 export async function handleReferralEvent(event: Stripe.Event): Promise<void> {
   if (!REFERRAL_EVENTS.has(event.type)) return;
   const endAt = Date.now() + 40_000;
@@ -63,17 +73,11 @@ export async function handleReferralEvent(event: Stripe.Event): Promise<void> {
   const customer = idOf(charge.customer);
   if (!customer) return;
   if (!await services.store.owner(customer)) return;
-  // External (Stripe API): modern API versions removed charge.invoice, requiring lookup via invoicePayments.list.
-  const invoices = await services.provider.invoices(customer);
-  const intent = idOf(charge.payment_intent);
-  for (const invoice of invoices) {
-    const payments = await referralPages(after => s.invoicePayments.list({ invoice: invoice.id, limit: 100, ...(after ? { starting_after: after } : {}) }));
-    if (payments.some(p => p.payment.type === "charge" ? idOf(p.payment.charge) === charge.id : p.payment.type === "payment_intent" && idOf(p.payment.payment_intent) === intent)) {
-      await reconcileReferralInvoice(invoice.id, services);
-      const recovery = await recoverReferrals(services, () => !signal.aborted && Date.now() < endAt);
-      if (recovery.failed) throw new Error("Referral risk recovery incomplete");
-    }
-  }
+  const invoices = await chargeInvoices(s, services, charge, customer);
+  if (!invoices.length) return;
+  for (const invoice of invoices) await reconcileReferralInvoice(invoice, services);
+  const recovery = await recoverReferrals(services, () => !signal.aborted && Date.now() < endAt - 15_000);
+  if (recovery.failed) throw new Error("Referral risk recovery incomplete");
 }
 
 export async function recoverReferralsNow(startedAt: number, origin: string, transport: MailTransport) {

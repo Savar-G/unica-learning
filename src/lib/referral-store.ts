@@ -36,6 +36,30 @@ export function referralStore(db: SupabaseClient<Database>): ReferralStore {
       }
       throw new Error("Referral customer list incomplete");
     },
+    async payments(parent) {
+      const account = await db.from("referral_accounts").select("id,first_invoice").eq("parent_id", parent).maybeSingle();
+      if (account.error) throw new Error("Referral account unreadable");
+      if (!account.data) return [];
+      const released = await db.from("referral_operations").select("invoice").eq("parent_id", parent).eq("state", "absent");
+      if (released.error) throw new Error(`Referral operations: ${released.error.code}`);
+      const gone = new Set(released.data.map((o) => o.invoice)), first = account.data.first_invoice, payments = first ? [first] : [];
+      for (let page = 0; page < 100; page++) {
+        const { data, error } = await db.from("referral_invoice_risk").select("invoice").eq("account_id", account.data.id).order("invoice").range(page * 100, page * 100 + 99);
+        if (error) throw new Error(`Referral payments: ${error.code}`);
+        payments.push(...data.map((r) => r.invoice).filter((invoice) => invoice !== first && !gone.has(invoice)));
+        if (data.length < 100) return payments;
+      }
+      throw new Error("Referral payment list incomplete");
+    },
+    async earliest(parent, invoices) {
+      for (const invoice of invoices) {
+        const kept = await this.command({ action: "risk", parent, invoice, risk: "clear", readOrder: 0 });
+        if (!kept.ok) throw new Error("Referral payment order unavailable");
+      }
+      const { data, error } = await db.from("referral_invoice_risk").select("invoice").in("invoice", invoices).order("invoice").limit(1).single();
+      if (error) throw new Error(`Referral payment order: ${error.code}`);
+      return data.invoice;
+    },
     async readOrder() {
       const { data, error } = await db.rpc("referral_next_read");
       if (error || typeof data !== "number" || !Number.isSafeInteger(data)) throw new Error("Referral read order unavailable");

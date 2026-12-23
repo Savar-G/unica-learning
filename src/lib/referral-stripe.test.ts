@@ -4,7 +4,7 @@ vi.mock("server-only", () => ({}));
 import { referralPages, stripeReferrals, REFERRAL_COUPON_ID } from "@/lib/referral-stripe";
 
 function fixture() {
-  const state = { reason:"subscription_cycle",planStatus:"active",status:"draft",amount:5999,paid:0,mode:false,manual:false,refund:0,dispute:"",discounts:[] as unknown[],itemDiscount:false,auto:true,metadata:{} as Record<string,string>,couponPercent:50,couponExists:true,listError:null as Record<string,string>|null };
+  const state = { reason:"subscription_cycle",planStatus:"active",status:"draft",amount:5999,paid:0,mode:false,manual:false,refund:0,dispute:"",discounts:[] as unknown[],itemDiscount:false,auto:true,metadata:{} as Record<string,string>,couponPercent:50,couponExists:true,listError:null as Record<string,string>|null,noCustomer:false };
   const writes: {path:string;body:URLSearchParams;key:string|null}[]=[];
   const coupon=(expanded:boolean)=>({id:REFERRAL_COUPON_ID,livemode:state.mode,valid:true,percent_off:state.couponPercent,amount_off:null,duration:"once",redeem_by:null,max_redemptions:null,...(expanded?{applies_to:{products:["unica_math"]}}:{})});
   const raw=()=>({id:"in_1",customer:"cus_1",parent:{subscription_details:{subscription:"sub_1"}},livemode:state.mode,status:state.status,subtotal:state.amount,amount_paid:state.paid,status_transitions:{paid_at:state.paid?1800000000:null},billing_reason:state.reason,discounts:state.discounts,auto_advance:state.auto,metadata:state.metadata});
@@ -23,6 +23,7 @@ function fixture() {
       }
       if(path.endsWith("/void")){state.status="void";return Response.json(raw());}
     }
+    if(path==="/v1/customers/cus_1"&&state.noCustomer)return Response.json({error:{type:"invalid_request_error",code:"resource_missing",param:"id",message:"Missing customer"}},{status:404});
     if(path==="/v1/customers/cus_1")return Response.json({id:"cus_1",livemode:state.mode,discount:null});
     if(path==="/v1/invoices/in_1")return Response.json(raw());
     if(path==="/v1/invoices"&&state.listError)return Response.json({error:{type:"invalid_request_error",message:"Refused",...state.listError}},{status:400});
@@ -50,10 +51,16 @@ describe("Stripe referral adapter uses current provider objects",()=>{
  it("reads a customer Stripe does not have as no invoices, and still throws on any other refusal",async()=>{
   const f=fixture();expect(await f.provider.invoices("cus_1")).toHaveLength(1);
   const log=vi.spyOn(console,"info").mockImplementation(()=>{});
-  f.state.listError={code:"resource_missing",param:"customer"};expect(await f.provider.invoices("cus_1")).toEqual([]);
+  f.state.listError={code:"resource_missing",param:"customer"};await expect(f.provider.invoices("cus_1")).rejects.toThrow("invoices unreadable");
+  f.state.noCustomer=true;expect(await f.provider.invoices("cus_1")).toEqual([]);
   expect(log.mock.calls).toEqual([["[referrals] customer not in Stripe, read as no invoices"]]);log.mockRestore();
   f.state.listError={code:"resource_missing",param:"starting_after"};await expect(f.provider.invoices("cus_1")).rejects.toThrow("Refused");
   f.state.listError={code:"parameter_invalid_empty",param:"customer"};await expect(f.provider.invoices("cus_1")).rejects.toThrow("Refused");
+ });
+ it("reports a list that is too long to read in full",async()=>{
+  const log=vi.spyOn(console,"error").mockImplementation(()=>{});let n=0;
+  await expect(referralPages(async()=>({data:[{id:String(++n)}],has_more:true}))).rejects.toThrow("list incomplete");
+  expect(log.mock.calls).toEqual([["[referrals] a Stripe list has over 10,000 entries, so it cannot be read in full"]]);log.mockRestore();
  });
  it("expands the product restriction on the first coupon creation",async()=>{
   const f=fixture();f.state.couponExists=false;expect(await f.provider.coupon()).toEqual({id:REFERRAL_COUPON_ID,product:"unica_math"});

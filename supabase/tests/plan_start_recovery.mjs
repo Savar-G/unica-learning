@@ -14,7 +14,7 @@ export default async function checkPlanStartRecovery({ db: host, migration }) {
   const database = "plan_start_recovery_test";
   const connect = () => new Client({ host: host.host, port: host.port, user: host.user, database });
   const db = connect(), peer = connect();
-  await host.query(`create database ${database}`);
+  await host.query(`create database ${database} template template0 encoding 'UTF8' locale_provider icu icu_locale 'en-US'`);
   try {
     await Promise.all([db.connect(), peer.connect()]);
     await installFamilyPlans(db, migration);
@@ -147,13 +147,14 @@ function supabase(db) {
       const where = [];
       let columns = "*", tail = "";
       const read = (one) => answer(async () => {
-        const { rows } = await db.query(`select ${columns} from public.${table}${where.length ? " where " + where.map(([c], i) => `${c} = $${i + 1}`).join(" and ") : ""}${tail}`, where.map(([, v]) => v));
+        const { rows } = await db.query(`select ${columns} from public.${table}${where.length ? " where " + where.map(([c, , many], i) => many ? `${c} = any($${i + 1})` : `${c} = $${i + 1}`).join(" and ") : ""}${tail}`, where.map(([, v]) => v));
         return one ? rows[0] ?? null : rows;
       });
       const query = {
         select(c) { columns = c; return query; }, eq(c, v) { where.push([c, v]); return query; },
+        in(c, v) { where.push([c, v, true]); return query; }, limit(n) { tail += ` limit ${n}`; return query; },
         order(c) { tail += ` order by ${c}`; return query; }, range(a, b) { tail += ` limit ${b - a + 1} offset ${a}`; return read(false); },
-        maybeSingle: () => read(true), single: () => read(true),
+        maybeSingle: () => read(true), single: () => read(true), then: (done, failed) => read(false).then(done, failed),
       };
       return query;
     },
@@ -266,6 +267,8 @@ async function check(db, app, stranded, lost) {
   await usedAfterSiblingTookIt(db);
   await siblingWaits(db, app);
   await earliestPaymentDecides(db, app);
+  await tiedPayments(db, app);
+  await recordedPayments(db, app);
   await undecidedWhenReserved(db);
   await correctionCounts(db);
   await promisedAgain(db, app, stripe);
@@ -400,11 +403,12 @@ async function everyOrder(db, app) {
         assert.ok(reservation, name);
         assert.equal((await db.query("select public.send_plan_start($1, $2, $3) sent", [card, generation, claim])).rows[0].sent, true);
         await db.query("update plan_starts set started_at = started_at - interval '25 hours' where start_key = $1", [key]);
-        const listed = services.provider.invoices;
+        const listed = services.provider.invoices, single = services.provider.invoice;
         const receipt = async (status) => {
           const paper = { id: "in_" + key, customer: "cus_" + card, subscription: "sub_" + card + generation, startKey: key, cents: 7999, paidAt: Date.now() + 60_000, actualPayment: invoice.paidCents > 0, modeMatches: true, program: true, monthly: true, renewal: false, risk: "clear", otherDiscount: false,
             status: status ?? invoice.status, paidCents: status ? 0 : invoice.paidCents, couponIds: invoice.couponIds };
           services.provider.invoices = async (customer) => [...await listed(customer), ...(customer === paper.customer ? [paper] : [])];
+          services.provider.invoice = async (id) => id === paper.id ? paper : single(id);
           await app.recordReferralInvoice(paper, services);
         };
         for (const step of order.split(", ")) {
@@ -651,6 +655,51 @@ async function siblingWaits(db, app) {
 
 const PAYMENTS = ["renewal", "first restart", "second restart"];
 const READ_FIRST = ["a sibling starts", "recovery runs", "the webhook of the refund arrives", "Stripe cannot be read, then a sibling starts"];
+
+async function tiedPayments(db, app) {
+  const letters = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz", random = (n) => Math.floor(Math.random() * n), wrong = [], cases = 120;
+  let otherwise = 0;
+  for (let n = 0; n < cases; n++) {
+    const f = await newFamily(db, 3), store = app.referralStore(supabase(db)), start = "in_1" + letters[random(62)], ids = Array.from({ length: 2 + random(2) }, () => start + Array.from({ length: 6 }, () => letters[random(62)]).join(""));
+    await refer(db, f);
+    const refunded = ids[random(ids.length)], paidAt = Math.floor(Date.now() / 1000) * 1000 + 60_000;
+    const invoices = ids.map((id, i) => ({ id, customer: "cus_" + f.cards[i], subscription: "sub_" + id, status: "paid", cents: 7999, paidCents: 7999, paidAt, actualPayment: true, modeMatches: true, program: true, monthly: true, renewal: true, risk: id === refunded ? "revoke" : "clear", couponIds: [], otherDiscount: false }));
+    const { rows: [{ first }] } = await db.query("select min(id) first from unnest($1::text[]) id", [ids]), want = first === refunded ? "revoke" : "clear", seen = new Set();
+    if (ids.toSorted()[0] !== first) otherwise++;
+    const services = { store: { ...store, command: async (c) => {
+      const reply = await store.command(c);
+      for (const { risk } of (await db.query("select r.risk from referral_rewards r join referral_accounts a on a.id = r.source_id where a.parent_id = $1 and r.kind = 'earned'", [f.parent])).rows) seen.add(risk);
+      return reply;
+    } }, provider: { invoices: async (customer) => invoices.filter((i) => i.customer === customer), invoice: async (id) => invoices.find((i) => i.id === id) } };
+    for (const id of ids) await app.reconcileReferralInvoice(id, services);
+    const { rows: [{ first_invoice }] } = await db.query("select first_invoice from referral_accounts where parent_id = $1", [f.parent]);
+    if (first_invoice !== first || [...seen].join() !== want) wrong.push(`${ids.join(", ")}: ${first} comes first, ${refunded} is refunded, the database chose ${first_invoice} and the earned reward was ${[...seen].join(", then ")}`);
+    await db.query("delete from parents");
+  }
+  if (process.env.MATRIX) console.log(`payments in the same second: ${cases} cases, ${otherwise} where the database and JavaScript order them differently, ${wrong.length} wrong`);
+  assert(otherwise > 0, "no case had an order of its own in the database");
+  assert.deepEqual(wrong, []);
+}
+
+async function recordedPayments(db, app) {
+  const f = await newFamily(db, 2), store = app.referralStore(supabase(db)), left = { out: false }, paidAt = Date.now() + 60_000;
+  await refer(db, f);
+  const invoices = ["in_early", "in_late"].map((id, i) => ({ id, customer: "cus_" + f.cards[i], subscription: "sub_" + id, status: "paid", cents: 7999, paidCents: 7999, paidAt: paidAt + i * 1000, actualPayment: true, modeMatches: true, program: true, monthly: true, renewal: true, risk: "clear", couponIds: [], otherDiscount: false }));
+  const services = { store, provider: { invoices: async (customer) => invoices.filter((i) => i.customer === customer && !(left.out && i.id === "in_early")), invoice: async (id) => invoices.find((i) => i.id === id), coupon: async () => ({ id: "half", product: "unica_math" }) } };
+  const risks = async () => (await db.query("select r.kind || ' ' || r.risk risk from referral_rewards r join referral_accounts a on a.id = r.source_id where a.parent_id = $1 order by 1", [f.parent])).rows.map((r) => r.risk).join(", ");
+  await app.reconcileReferralInvoice("in_early", services);
+  invoices[1].risk = "revoke";
+  left.out = true;
+  await assert.rejects(app.reconcileReferralInvoice("in_late", services), /history incomplete/, "a payment on record is missing from Stripe's list");
+  assert.equal(await risks(), "earned clear, incoming clear");
+  left.out = false;
+  const { reservation } = await command(db, { action: "reserve", parent: f.parent, child: f.children[1], customer: "cus_" + f.cards[1], invoice: "in_deleted_draft", paid: true, cents: 7999, coupon: "half", product: "unica_math" });
+  await command(db, { action: "risk", parent: f.parent, invoice: "in_deleted_draft", risk: "clear", readOrder: 1 });
+  await command(db, { action: "finish", operation: reservation.id, result: "absent" });
+  await app.reconcileReferralInvoice("in_late", services);
+  assert.equal(await risks(), "earned clear, incoming clear", "a deleted draft that an earlier version put on record does not stop the family");
+  await db.query("delete from parents");
+}
 
 async function earliestPaymentDecides(db, app) {
   const wrong = [], quiet = console.error, orders = PAYMENTS.flatMap((a) => PAYMENTS.filter((b) => b !== a).map((b) => [a, b, PAYMENTS.find((c) => c !== a && c !== b)]));

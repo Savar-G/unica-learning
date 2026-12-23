@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 import { applyReferral, reconcileReferralInvoice, recoverReferrals, referralStarts, type ReferralInvoice, type ReferralProvider } from "@/lib/referrals";
 import { memoryReferrals } from "@/lib/referrals-memory";
@@ -94,4 +94,40 @@ it("judges a referral from the family's earliest payment in every order of payme
   const wrong: string[] = [];
   for (let seed = 1; seed <= 4000; seed++) await story(seed).catch((e: Error) => { wrong.push(e.message); });
   expect(wrong.length, `${wrong.length} of 4000 are wrong. ${wrong[0]}`).toBe(0);
+});
+
+describe("a referral with one clear and one refunded payment", () => {
+  const paid = (id: string, customer: string, second: number, risk: ReferralInvoice["risk"]): ReferralInvoice => ({ id, customer, subscription: `sub-${id}`, status: "paid", cents: 7999, paidCents: 7999,
+    paidAt: START + second * 1000, actualPayment: true, modeMatches: true, program: true, monthly: true, renewal: true, risk, couponIds: [], otherDiscount: false });
+  async function family(invoices: ReferralInvoice[]) {
+    const w = await world(), listed = w.services.provider.invoices, seen: string[] = [], glitch = { customer: "" }, command = w.services.store.command.bind(w.services.store);
+    w.invoices.clear();
+    for (const invoice of invoices) w.invoices.set(invoice.id, invoice);
+    w.services.provider.invoices = async (customer) => glitch.customer === customer ? [] : listed(customer);
+    w.services.store.command = async (c) => { const reply = await command(c); seen.push(...w.rewards().map((r) => `${r.kind} ${r.risk}`)); return reply; };
+    return { ...w, seen, glitch };
+  }
+  const risks = (w: { rewards(): { kind: string; risk: string }[] }) => w.rewards().map((r) => `${r.kind} ${r.risk}`).sort();
+
+  it.each(["the first payment's webhook", "the refund's webhook", "recovery", "a sibling's start"])("changes nothing on %s while Stripe leaves the first payment out of its list", async (caller) => {
+    const w = await family([paid("early", "cus-child-1", 1, "clear"), paid("late", "cus-child-2", 2, "revoke")]);
+    if (caller !== "the first payment's webhook") await w.services.store.command({ action: "paid", parent: "family", customer: "cus-child-1", invoice: "early", subscription: "sub-early", cents: 7999, risk: "clear", paidAt: START + 1000, paid: true, readOrder: 1 });
+    const before = risks(w);
+    w.glitch.customer = "cus-child-1";
+    const held = { id: "none", key: "none", parent: "family", child: "child-4", customer: "cus-child-4", invoice: null, subscription: null, coupon: "half", product: "unica_math", cents: 7999, allowed: true, policy: "clear", state: "reserved", startKey: "none", createdAt: 0 } as const;
+    if (caller === "recovery") expect((await recoverReferrals(w.services, () => true)).failed).toBeGreaterThan(0);
+    else await expect(caller === "a sibling's start" ? referralStarts(w.services).settle(held) : reconcileReferralInvoice(caller.startsWith("the first") ? "early" : "late", w.services)).rejects.toThrow("history incomplete");
+    expect(risks(w)).toEqual(before);
+    w.glitch.customer = "";
+    await reconcileReferralInvoice("late", w.services);
+    expect(risks(w)).toEqual(["earned clear", "incoming clear"]);
+  });
+
+  it.each([["in_A", "in_b"], ["in_b", "in_A"]])("lets %s and %s, paid in the same second, decide in the database's order at every moment", async (clear, refunded) => {
+    const w = await family([paid(clear, "cus-child-1", 1, "clear"), paid(refunded, "cus-child-2", 1, "revoke")]), gone = refunded < clear;
+    await reconcileReferralInvoice(clear, w.services);
+    await reconcileReferralInvoice(refunded, w.services);
+    expect(risks(w)).toEqual(gone ? ["earned revoke", "incoming revoke"] : ["earned clear", "incoming clear"]);
+    expect(w.seen).not.toContain(gone ? "earned clear" : "earned revoke");
+  });
 });

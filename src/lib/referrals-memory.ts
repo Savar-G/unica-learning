@@ -11,7 +11,7 @@ interface Operation extends ReferralReservation { reward: string }
 export function memoryReferrals(now: () => number = () => 1_800_000_000_000) {
   const families = new Map<string, Family>(), rewards: Reward[] = [], operations: Operation[] = [];
   const startChoices = new Map<string, string | null>();
-  const riskOrders = new Map<string, number>(), risks = new Map<string, "clear" | "hold" | "revoke">();
+  const riskOrders = new Map<string, number>(), payers = new Map<string, string>(), risks = new Map<string, "clear" | "hold" | "revoke">();
   const previews = new Map<string, { parent: string; from: string | null; to: string; reason: string; actor: string }>();
   const audits: { actor: string; reason: string; parent: string }[] = [];
   let serial = 0, queue = Promise.resolve();
@@ -64,6 +64,7 @@ export function memoryReferrals(now: () => number = () => 1_800_000_000_000) {
         if (!f) return { ok: true };
         if ((riskOrders.get(c.invoice!) ?? -1) > (c.readOrder ?? 0)) return { ok: true };
         riskOrders.set(c.invoice!, c.readOrder ?? 0);
+        payers.set(c.invoice!, f!.id);
         const risk = risks.get(c.invoice!) === "revoke" ? "revoke" : c.risk!;
         risks.set(c.invoice!, risk);
         if (f!.first?.id === c.invoice) for (const r of rewards.filter(r => r.source === f!.id)) r.risk = r.risk === "revoke" ? "revoke" : risk;
@@ -141,6 +142,11 @@ export function memoryReferrals(now: () => number = () => 1_800_000_000_000) {
     async customers(parent) { return [...family(parent).customers.keys()]; },
     async owner(customer) { for (const f of families.values()) { const child = f.customers.get(customer); if (f.customers.has(customer)) return { parent: f.id, child: child ?? null, customer }; } return null; },
     async readOrder() { return ++serial; },
+    async payments(parent) {
+      const first = family(parent).first?.id, gone = new Set(operations.filter(o => o.parent === parent && o.state === "absent").map(o => o.invoice));
+      return [...payers].filter(([invoice, payer]) => payer === parent && (invoice === first || !gone.has(invoice))).map(([invoice]) => invoice);
+    },
+    async earliest(_parent, invoices) { return invoices.toSorted((a, b) => (a < b ? -1 : 1))[0]; },
   };
   return { store,
     addFamily(id: string, code: string, children: string[] = []) { families.set(id, { id, code, enrolled: new Set(children), customers: new Map(children.map(child => [`cus-${child}`, child])), deleted: false, complete: true, blocked: false, hadPaid: false, paidAt: null, first: null, from: null, appliedAt: 0, attempts: [] }); },
