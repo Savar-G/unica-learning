@@ -61,14 +61,13 @@ export interface LiveSession extends TextSession {
 
 const CODE_LABEL = / \(childAnswer "[^"]*"\)/g;
 const NOT_THE_STEP = /\bis not right for the step\b/;
-const SAYS_WRONG = /\b(?:false|wrong|not (?:right|true|a value))\b/;
 const UNSURE_FACT = /\bCode (?:did|does) not\b|\bcannot tell\b|confirm it warmly/;
 
 export const liveReady = (session: Pick<Session, "tutor" | "package">): boolean => !!session.tutor && !!session.package && isTutorQuestion(session.package);
 
 const words = (text: string) => text.toLowerCase().replace(/[’]/g, "'").replace(/[^\p{L}\p{N}' ]+/gu, " ").replace(/\s+/g, " ").trim();
 const SPLIT_MS = 6_000;
-const SAID_IN_TWO = /\b(it's|it is|that's|i got|answer is) ((?:twen|thir|for|fif|six|seven|eigh|nine)ty) - ((?:one|two|three|four|five|six|seven|eight|nine)[.!]*)$/i;
+const SAID_IN_TWO = /\b(it's|it is|that's|i got|answer is) ((?:twen|thir|for|fif|six|seven|eigh|nine)ty) [-\u2011] ((?:one|two|three|four|five|six|seven|eight|nine)[.!]*)$/i;
 const RECAP_TURNS = 6;
 const TALK_LINES = 8;
 
@@ -143,7 +142,7 @@ export function liveSession(options: TextSessionOptions & { resume: SavedTextSes
     const end = effects.find((e) => e.kind === "end");
     return { say: effects.flatMap((e) => (e.kind === "say" ? [e.text] : [])), board: draw(effects), ended: end?.kind === "end" ? end.outcome : null, safetyMessage: end?.kind === "end" ? end.safetyMessage : null };
   };
-  const oneNumber = (text: string) => { const said = asSaid(text); return SAID_IN_TWO.test(said) ? said.replace(SAID_IN_TWO, "$1 $2-$3") : text; };
+  const oneNumber = (text: string) => text.replace(SAID_IN_TWO, "$1 $2\u2011$3");
   let lastLine: { text: string; at: number } | null = null;
   let answered = false;
   const rightFrom = { whole: -Infinity, fresh: -Infinity };
@@ -287,7 +286,7 @@ export function liveSession(options: TextSessionOptions & { resume: SavedTextSes
     const { fresh } = report;
     if (whole === wasRight.whole && helpedLate(pkg.text, turns, marks(), said, newest, { until: whole ? rightFrom.whole : Infinity })) session = withHelp(session, "hint");
     if (!fresh || said.from < rightFrom.whole || fresh.right !== wasRight.fresh) return;
-    if (!helpedLate(easy.text, turns, marks(), said, newest, { since: offeredAt(), until: fresh.right ? rightFrom.fresh : Infinity })) return;
+    if (!helpedLate(easy.text, turns, marks(), said, newest, { since: offeredAt(), until: fresh.right ? rightFrom.fresh : Infinity, tried: numbersIn(newest).length > 0 })) return;
     fresh.helped = true;
     if (fresh.right) takeBack(fresh);
   };
@@ -326,7 +325,7 @@ export function liveSession(options: TextSessionOptions & { resume: SavedTextSes
       const alone = !fresh.tried && !fresh.helped;
       fresh.tried ||= value !== null || !trueStep(heard, target);
       const part = value !== null && value !== target && !statesWhole(plainAnswer(heard), easySum) && !(asked && (asked === "whole" && claims || (sureMiss(value, target) && onTheWay(easySum, value) === null)));
-      if (value === null || part || (fresh.helped && value !== target)) return { ...none, notes: [`The answer to "${easy.text}" is ${target}. Check what they said, and what you asked, before you say if it is right.`] };
+      if (value === null || part || (value !== target && unsureNumbers(joined).length) || (fresh.helped && value !== target)) return { ...none, notes: [`The answer to "${easy.text}" is ${target}. Check what they said, and what you asked, before you say if it is right.`] };
       fresh.right = value === target;
       if (fresh.right) rightFrom.fresh = said?.from ?? -Infinity;
       if (alone) log(fresh.right ? "fresh_right" : "fresh_wrong");
@@ -334,8 +333,7 @@ export function liveSession(options: TextSessionOptions & { resume: SavedTextSes
     }
     const stated = statesWhole(plainAnswer(heard), pkgSum);
     const aboutWhole = stated || asking(pkg.text, true);
-    const own = numbersIn(pkg.text);
-    const either = bareAnswer(heard) || stated ? [] : unsureNumbers(joined).filter((n) => !own.includes(n));
+    const either = unsureNumbers(joined);
     const before = { solved: session.solved, done: [...session.done] };
     session.turn = null;
     apply({ type: "child_turn", at, text: plainAnswer(heard) });
@@ -345,17 +343,18 @@ export function liveSession(options: TextSessionOptions & { resume: SavedTextSes
     const miss = read?.verdict === "wrong" && typeof read.value === "number" ? read.value : null;
     const way = miss === null ? null : inQuestion(pkgSum, miss) ?? plain.find((f) => f.includes(": right for")) ?? onTheWay(pkgSum, miss) ?? (known.has(miss) ? `${miss} is in the question or its steps` : null);
     const asked = lastAsked(pkg.text, turns.slice(0, -1));
-    const held = miss !== null && !stated && !(!either.length && aboutWhole && asked && (asked === "whole" && claims || (sureMiss(miss) && way === null)));
-    const answer = aboutWhole && !held && !(either.length && read?.verdict === "wrong") ? read : null;
-    const facts = [...new Set([...(aboutWhole && !held ? childTurnFacts(session, answer) : plain), ...turnFacts(session).filter((f) => !held || !f.wrong).filter((f) => aboutWhole || !f.wrong || before.solved !== "child").map((f) => (aboutWhole || !f.wrong ? f.text : `If you had asked for this question's own numbers and not another sum: ${f.text}`))])]
-      .map((fact) => fact.replace(CODE_LABEL, "")).filter((fact) => !UNSURE_FACT.test(fact) && (bareAnswer(heard) || !NOT_THE_STEP.test(fact)) && !(either.length && SAYS_WRONG.test(fact))).slice(0, 4);
+    const held = miss !== null && (either.length > 0 || (!stated && !(aboutWhole && asked && (asked === "whole" && claims || (sureMiss(miss) && way === null)))));
+    const answer = aboutWhole && !held && !(either.length && read?.verdict !== "right") ? read : null;
+    const unsure = either.length > 0 && read?.verdict !== "right";
+    const facts = unsure ? [] : [...new Set([...(aboutWhole && !held ? childTurnFacts(session, answer) : plain), ...turnFacts(session).filter((f) => !held || !f.wrong).filter((f) => aboutWhole || !f.wrong || before.solved !== "child").map((f) => (aboutWhole || !f.wrong ? f.text : `If you had asked for this question's own numbers and not another sum: ${f.text}`))])]
+      .map((fact) => fact.replace(CODE_LABEL, "")).filter((fact) => !UNSURE_FACT.test(fact) && (bareAnswer(heard) || !NOT_THE_STEP.test(fact))).slice(0, 4);
     const struggling = saysStuck(heard) || ASKS_HELP.test(heard.replace(/[’]/g, "'"));
     const effects = apply({ type: "live_heard", at });
     const drawn = draw(effects);
     attach(drawn);
     const notes: string[] = [];
     if (answer?.verdict === "wrong") { log("wrong_answer"); stuck++; }
-    if (either.length) notes.push(`Speech-to-text writes a minus as a dash, so ${either.map((n) => `${n} in their words can also mean ${n - (n % 10)} minus ${n % 10}`).join(", and ")}. Work out which one fits before you judge what they said.`);
+    if (unsure) notes.push(`Speech-to-text writes a minus as a dash, so ${either.map((n) => `${n} in their words can also mean ${n - (n % 10)} minus ${n % 10}`).join(", and ")}. Work out which one fits before you judge what they said.`);
     if (held && !way) notes.push(`They said ${miss}. The answer to the whole question is ${answerText(pkg.answer.value)}. Check what you had asked before you judge what they said, and don't tell them the answer.`);
     if (held && way) notes.push(`${miss} is not the whole answer, but it can be a true step on the way (${way.replace(/^The child said /, "").replace(/\.$/, "")}). Don't call it wrong. If you can't tell how they got it, ask, then go on from there.`);
     if (facts.length) notes.push(`Checked facts about what they just said: ${facts.join(" ")}`);

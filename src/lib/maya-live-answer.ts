@@ -74,6 +74,11 @@ function holds(why: string, answer: number, question: string): boolean {
   const asked = sumOf(question.replace(/[?□_]+\s*$/, "0"));
   if (!asked) return false;
   const [one, two] = [asked.a, asked.b].map((n) => new Set(partsOf(n)));
+  const [oneA, oneB] = [asked.a % 10, asked.b % 10];
+  const ones = asked.sign === "+" ? oneA + oneB : asked.sign === "×" || asked.sign === "*" ? oneA * oneB : 0;
+  const digits = (text: string) => [...text.matchAll(WRITES)].map((x) => ({ carried: /^(?:carr|regroup)/i.test(x[1]), n: numbersIn(x[2])[0] }));
+  const digit = ({ carried, n }: { carried: boolean; n: number }) => ones >= 10 && (carried ? [Math.floor(ones / 10), ones - (ones % 10)] : [ones % 10, answer]).includes(n);
+  if (!digits(said).every(digit)) return false;
   const results = new Set<number>();
   let last: number | null = null;
   let chained = false;
@@ -93,7 +98,7 @@ function holds(why: string, answer: number, question: string): boolean {
       return (last === null ? [asked.a, asked.b] : [last]).some((x) => signs.some((sign) => x + sign * a === n)) && near(n);
     }
     if (how === "less") return used.length === 2 && near(n) && (back ? b - a : a - b) === n;
-    if (how === "move" && back) return used.length === 2 && near(n) && (b - a === n || [asked.a, asked.b].some((x) => x !== b && x + a === n));
+    if (how === "move" && back) return used.length === 2 && near(n) && (b - a === n || (a < b && [asked.a, asked.b].includes(b) && asked.a + asked.b - b + a === n));
     if (used.reduce((sum, x) => sum + x, 0) !== n) return false;
     if (used.length === 2) return near(n) && (matched(a, b) || (n % 10 === 0 && [a, b].some((x) => x >= 10 && (x === asked.a || x === asked.b))));
     const tens = [asked.a, asked.b].map((x) => Math.floor(x / 10));
@@ -117,13 +122,12 @@ function holds(why: string, answer: number, question: string): boolean {
   const left = numbersIn(rest);
   const wrongEnd = chained && last !== answer;
   if (!left.length) return !wrongEnd;
-  const written = [...rest.matchAll(WRITES)].map((x) => ({ carried: /^(?:carr|regroup)/i.test(x[1]), n: numbersIn(x[2])[0] }));
+  const written = digits(rest);
   const works = COUNTS.test(rest) || /\b(?:add(?:ed|ing)?|plus)\b|\+/i.test(rest) || HOW.some(([, words]) => words.test(rest));
   if (chained && last !== answer && left.length !== 1 && !left.includes(last!)) return false;
   if (!written.length) return left.length === 1 && left[0] === answer && !works ? !wrongEnd : comesTo(rest, answer);
   if (wrongEnd || written.length > 2 || new Set(written.map((x) => x.carried)).size < written.length) return false;
-  const ones = last ?? (asked.sign === "+" ? (asked.a % 10) + (asked.b % 10) : 0);
-  return written.length === left.length && ones >= 10 && written.every(({ carried, n }) => (carried ? n === Math.floor(ones / 10) || n === ones - (ones % 10) : n === ones % 10));
+  return written.length === left.length;
 }
 export const againstReason = (text: string, question: string, answer: unknown) => typeof answer === "number" && !holds((WHY.exec(plainAnswer(text).trim()) ?? STEPS.exec(plainAnswer(text).trim()))?.[1] ?? "", answer, question);
 

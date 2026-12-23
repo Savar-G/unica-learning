@@ -9,6 +9,8 @@ const WORTH: Record<string, number> = { one: 1, ten: 10, hundred: 100 };
 const SPOKEN = { "+": "plus", "-": "minus", "×": "times" } as const;
 
 const LISTED = new RegExp(`\\b${PART},? $`, "i");
+const PART_BEFORE = /(?:\b(?:plus|minus|times|take away|with)|[-+−×])(?: (?:the|a|an|your|my|that|this))? $|\b(?:carr\w+|extra|left ?over|regroup\w*|another)\b[^.?!:;]*$/i;
+const PART_AFTER = /^,? (?:(?:plus|minus|times|take away|with)\b|[-+−×]|and (?:the|a|an|your|my|that|this|one|another)\b(?!(?:'s)? (?:is|makes|gives|equals)\b))|^[^.?!:;]{0,40}\b(?:carr\w+|extra|left ?over|regroup\w*|another)\b/i;
 
 interface Part { n: number; unit: string | null }
 const saidAs = ({ n, unit }: Part) => `${Number(n.toFixed(9))}${unit ? ` ${unit}${n === 1 ? "" : "s"}` : ""}`;
@@ -23,7 +25,7 @@ function partOf(text: string): Part | null {
 export function sumsIn(sentence: string): string[] {
   return [...new Set([...sentence.matchAll(CHAIN)].flatMap(({ 0: chain, index }) => {
     const signs = [...chain.matchAll(new RegExp(` (${SIGN}) `, "gi"))].map((x) => signOf(x[1]));
-    if (LISTED.test(sentence.slice(0, index)) && / and /i.test(chain)) return [];
+    if (LISTED.test(sentence.slice(0, index)) && / and /i.test(chain) || PART_BEFORE.test(sentence.slice(0, index)) || PART_AFTER.test(sentence.slice(index + chain.length))) return [];
     const parts = chain.split(new RegExp(` ${SIGN} `, "i")).map(partOf);
     if (parts.some((x) => !x) || (signs.includes("×") && signs.length > 1)) return [];
     const known = parts.map((x) => x!);

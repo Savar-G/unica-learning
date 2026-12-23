@@ -2752,7 +2752,7 @@ describe("turn timing in a live call", () => {
   const sums: MathReviewer<LiveCheck>["review"] = async ({ sentence, talk }) => {
     const all = [...talk.map((x) => x.replace(/^\w+: /, "")), sentence];
     const ask = all.findLast((x) => /^What is /i.test(x));
-    const said = talk.findLast((x) => x.startsWith("Child: "))?.slice(7);
+    const said = talk.findLast((x) => x.startsWith("Child: "))?.slice(7).replace(", it's ", " is ");
     const claims = [sentence, ...(/right/.test(sentence) && said ? [said] : [])].flatMap((x) => { const [left, right] = x.replace(/^Yes, /, "").split(" is "); return right && numbersIn(right).length && numbersIn(left).length ? [worth(left) === worth(right)] : []; });
     const answered = ask && said && !/ is /.test(said) && /right|^Yes/.test(sentence) ? [worth(ask.replace(/^What is /i, "")) === worth(said)] : [];
     return [...claims, ...answered].every(Boolean) ? { verdict: "true", reason: "all true" } : { verdict: "false", reason: "It is not." };
@@ -2761,6 +2761,7 @@ describe("turn timing in a live call", () => {
     ["What is twenty -four plus eight? ", "Twenty-four.", "That's right! ", false], ["What is twenty -four plus eight? ", "24", "That's right! ", false], ["What's your first idea? ", "Twenty -four plus eight is twenty-four.", "That's right! ", false],
     ["What is twenty-four plus twenty -four? ", "40", "That's right! ", false], ["What is twenty -four plus twenty-four? ", "40", "That's right! ", false], ["What is twenty -four plus thirty -five plus twenty -six? ", "67", "That's right! ", false],
     ["What is twenty -four plus thirty -five? ", "51", "Yes, twenty -four plus thirty-five is 51. ", false], ["What is twenty - four plus two? ", "26", "That's right! ", false],
+    ["What's your first idea? ", "Thirty -five plus eight, it's thirty - three.", "That's right! ", false], ["What is seven plus nine? ", "It's twenty - four.", "That's right! ", false],
     ["What is twenty -four plus eight? ", "25", "That's right! ", true], ["What is twenty -four plus thirty -five? ", "52", "Yes, twenty -four plus thirty-five is 52. ", true],
   ])("reads every unclear dash in the talk on its own: %s%s %s", async (question, line, praise, wrong) => {
     const c = await liveCall({ review: sums });
