@@ -322,7 +322,7 @@ export class LiveCallRun {
     if (!text.trim() || this.sealed) return;
     this.turns.transcript();
     if (this.talking) {
-      if (!this.childOpen) this.turns.finish();
+      if (!this.childOpen) this.turns.cutIn(from);
       this.hold();
       this.clocks.start("held", HOLD_MS, () => this.release());
     }
@@ -338,7 +338,7 @@ export class LiveCallRun {
   private line({ text, from, to, steps }: ChildLine) {
     const here = this.talking;
     this.turns.transcript();
-    if (!this.childOpen || (this.turns.pending?.from ?? from) < from) this.turns.finish();
+    this.turns.cutIn(from, !this.childOpen);
     this.letOut(to);
     const apart = this.lineFrom === null || this.spokeBetween(this.lineFrom, from);
     this.lineFrom = from;

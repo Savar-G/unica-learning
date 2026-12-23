@@ -6,8 +6,7 @@ const PART = `${NUM}(?: (?:ones?|tens?|hundreds?))?\\b`;
 const SIGN = "(?:and|plus|\\+|minus|-|−|take away|times|×)";
 const CHAIN = `${PART}(?: ${SIGN} ${PART})+`;
 const WHOLE_SUM = new RegExp(`^(.*?)(?<![\\d.,/-])\\b(${CHAIN}) (?:is|are|makes?|equals?|gives?|gets?|=) (?:(?:you|us) )?${PART}(?![\\d/]|\\.\\d)(.*)$`, "i");
-const NUMERIC = /[\d+−×÷/=]|(?<!\p{L})-|\b(?:zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\w+teen|(?:twen|thir|for|fif|six|seven|eigh|nine)ty|hundreds?|thousands?|plus|minus|times|take away)\b/iu;
-const ONLY_PART = /\b(?:carr\w+|extra|left ?over|regroup\w*|borrow\w*|trad\w+|another|more|less|with|from|half|halves|thirds?|quarters?|fourths?|negative|point|percent|divided?|dividing|difference|between|product|average|multipl\w+|subtract\w*|shar\w+|compar\w+|double|twice|each|groups?|of)\b|[÷/%]/i;
+const FILLER = /^(?:absolutely|actually|ah|alright|also|and|awesome|because|but|correct|exactly|excellent|fantastic|good|great|hmm|it's|job|know|lovely|nice|nicely|now|oh|ok|okay|perfect|remember|right|said|saying|say|see|since|so|super|sure|that|that's|then|together|we|well|wonderful|work|wow|yeah|yep|yes|you|you're)$/;
 const WORTH: Record<string, number> = { one: 1, ten: 10, hundred: 100 };
 const SPOKEN = { "+": "plus", "-": "minus", "×": "times" } as const;
 
@@ -33,13 +32,15 @@ function sumOfChain(chain: string): string | null {
   return `${known.map((x, i) => `${i ? ` ${SPOKEN[signs[i - 1]]} ` : ""}${saidAs(x)}`).join("")} is ${saidAs({ n: total, unit: units.size > 1 ? null : known[0].unit })}`;
 }
 
+const onlyFiller = (text: string) => text.toLowerCase().replace(/[’]/g, "'").split(/[^\p{L}\p{N}'+−×÷/=-]+/u).every((w) => !w || FILLER.test(w));
+
 export function sumsIn(sentence: string): string[] {
-  if (ONLY_PART.test(sentence)) return [];
   const found: string[] = [];
   for (const clause of sentence.split(/[!?;:]|[.,](?!\d)/)) {
     const [, lead, chain, tail] = WHOLE_SUM.exec(clause.trim()) ?? [];
-    if (chain && !NUMERIC.test(lead) && !NUMERIC.test(tail)) { const sum = sumOfChain(chain); if (sum) found.push(sum); }
-    else if (NUMERIC.test(clause) && !found.length) return [];
+    const sum = chain ? sumOfChain(chain) : null;
+    if (!onlyFiller(sum ? `${lead} ${tail}` : clause)) return [];
+    if (sum) found.push(sum);
   }
   return [...new Set(found)];
 }

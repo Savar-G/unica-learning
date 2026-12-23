@@ -215,6 +215,11 @@ export class LiveTurns {
     this.finish();
   }
 
+  cutIn(from = Infinity, idle = true) {
+    const { pending } = this;
+    if (pending ? pending.from < from : idle) this.finish();
+  }
+
   finish() {
     this.settleLate(true);
     const rest = this.words.trim();

@@ -1,7 +1,8 @@
-import { sumOf } from "@/lib/maya-live-answer";
+import { bareAnswer, sumOf } from "@/lib/maya-live-answer";
 import { numbersIn } from "@/lib/maya-live-board";
 import { asksSum } from "@/lib/maya/neutral-talk";
 import { stepFacts } from "@/lib/maya/tutor";
+import { spotId } from "@/lib/maya-live-math";
 import type { Said, TalkMarks } from "@/lib/maya-live-talk";
 import type { TraceTurn } from "@/lib/maya-trace";
 import type { OperationPackage } from "@/lib/question-package";
@@ -24,7 +25,7 @@ export function lastAsked(question: string, turns: readonly TraceTurn[], since =
   const say = talk.flatMap((t) => (t.kind === "maya" && t.output?.say.length ? [t.output.say] : [])).at(-1) ?? [];
   const ask = plain(say.findLast((x) => x.includes("?")) ?? say.at(-1) ?? "");
   const sinceAsk = talk.slice(talk.findLastIndex((t) => t.kind === "maya" && !!t.output?.say.length) + 1);
-  if (childLines(sinceAsk).some((x) => !onlyChat(x))) return null;
+  if (childLines(sinceAsk).some((x) => !onlyChat(x)) || childLines(talk).some((x) => !onlyChat(x) && !bareAnswer(x))) return null;
   if (FINAL_ASK.test(ask) || (asksSum(question, ask) && onlyTheSum(ask))) return "whole";
   if (PART_ASK.test(ask) && !TRIED.test(ask)) return null;
   return FIRST_ASK.test(ask) && talk.every((t) => t.kind !== "child" || HELLO.test(plain(t.text))) ? "first" : null;
@@ -34,7 +35,7 @@ const LEAVES = "(?:stop|leave|go|finish|be done|take a break|have a break)(?: no
 const SMALL_TALK = `(?:can|could|do) you (?:even )?hear me(?: now| okay)?|(?:what's|what is) your name|who are you|how are you(?: doing| today)?|are you (?:a |an )?(?:real|robot|ai|person|human|computer|teacher|there|still there)(?: person| human| teacher)?|(?:can|may|could) (?:i|we) (?:please )?(?:go to the (?:bathroom|washroom|toilet)|${LEAVES})|i (?:need|have|want|wanna) (?:to )?(?:go to )?(?:the )?(?:bathroom|washroom|toilet|a break|${LEAVES})|(?:can|could) you say (?:that|it) again|say (?:that|it) again|i (?:didn't|can't|couldn't) hear you|what did you say|i'm all done|all done`;
 const MOMENT = "(?:sec|second|minute|moment)";
 const CHAT = new RegExp(`^(?:(?:hi|hello|hey|there|maya|and|or|but|yes|yeah|yep|no|nope|ok|okay|sure|alright|cool|good|fine|great|ready|i'm|i am|thanks|thank you|please|bye|goodbye|um+|uh+|er+|hmm+|mm+|oh|ah|so|well|wait|hold on|hang on|(?:just )?one ${MOMENT}|(?:give me |just )?a ${MOMENT}|let me (?:think|see|try)|thinking|i think|i guess|let's (?:go|start|do (?:it|this)|try(?: it| this)?)|i(?:'ll| can| will| want to| wanna) (?:do|try) (?:it|this)|i got this|i don't know|i dunno|(?:i'm )?not sure|no idea|i'm stuck|(?:this|it|that)(?: is|'s) (?:easy|hard|fun)|${SMALL_TALK})(?:[\\s,]+|$))*$`, "i");
-const onlyChat = (child: string) => plain(child).split(/[.?!,…]+/).every((part) => CHAT.test(part.trim()));
+export const onlyChat = (child: string) => plain(child).split(/[.?!,…]+/).every((part) => CHAT.test(part.trim()));
 
 const ASKS_IDEA = new RegExp(`^${LEAD}(?:(?:good|great) question[,.!]? |hmm+[,.!]? )?(?:${[
   "what(?:'s| is) your (?:first |next |own )?(?:idea|thought|guess|answer|step|plan)", "what (?:do|did|would) you (?:think|try|do|say)(?: (?:so far|first|next|now|then|instead))?", "what did you get", "what have you (?:tried|got|done)(?: so far)?",
@@ -52,6 +53,10 @@ const WAITS = new RegExp(`^${LEAD}(?:take your time|(?:there's )?no (?:rush|hurr
 export const onlyWaits = (text: string) => WAITS.test(plain(text));
 
 export const HEARD_AFTER_MS = 900;
+export function heardTalk(turns: readonly TraceTurn[], marks: TalkMarks, said: Said | undefined): TraceTurn[] {
+  const later = new Set(said ? marks.maya.filter((x) => x.from + HEARD_AFTER_MS > said.from).map((x) => spotId(x.spot)) : []);
+  return turns.map((t, turn) => (t.kind === "maya" && t.output ? { ...t, output: { ...t.output, say: t.output.say.filter((_, line) => !later.has(spotId({ turn, line }))) } } : t));
+}
 export function helpedLate(question: string, turns: readonly TraceTurn[], marks: TalkMarks, said: Said, child: string, { since = 0, until = Infinity, tried = false } = {}): boolean {
   return marks.maya.some(({ spot, from }) => {
     const turn = turns[spot.turn];

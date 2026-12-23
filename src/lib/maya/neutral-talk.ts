@@ -33,6 +33,7 @@ const SHAPES: [RegExp, string][] = [
 const plain = (text: string) => text.toLowerCase().replace(/[’‘]/g, "'");
 const shaped = (text: string) => SHAPES.reduce((x, [shape, to]) => x.replace(shape, to), plain(text));
 const numbersOf = (text: string): number[] => readNumbers(text, { operands: true }).values.flatMap((v) => (v.type === "number" ? [v.value] : []));
+const markedWords = (text: string) => text.replace(/[^\p{L}\d<>.' ]+/gu, " ").split(/\s+/).map((w) => w.replace(/^['.]+|['.]+$/g, "")).filter(Boolean);
 const wordsOf = (text: string) => plain(text).replace(/[^\p{L}' ]+/gu, " ").split(/\s+/).map((w) => w.replace(/^'+|'+$/g, "")).filter(Boolean);
 
 const DIGIT_WORD = "(?:zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|(?:thir|four|fif|six|seven|eigh|nine)teen|(?:twen|thir|for|fif|six|seven|eigh|nine)ty|hundred|thousand)";
@@ -59,15 +60,26 @@ function split(question: string, sentence: string): { sum: boolean; rest: string
 }
 const changes = (text: string) => SUM_WORD.test(text) || wordsOf(text).some((w) => OPERATIONS.some((words) => words.has(w)));
 
-const READS = set(`so ok okay alright now here here's the a an and is are our we we've we're have has let's look looking at today this question problem says it's its hi hello hey i'm maya your ai math tutor what how many much who where when there does do did left ready i you got for first of on in to`);
-const TELLS_HOW = /\b(?:sum of|the sum|the total|in total|altogether|in all|all together|combined?|difference|(?:put|join)\b.*\btogether)\b/;
+const LEADS = set("so ok okay alright now here here's and it says hi hello hey the question problem is");
+const STORY_ASKS = set("so ok okay alright now and what how many much who where when there does do did are is left you we have has the a");
+const TELLS_HOW = /\b(?:sums?|totals?|in all|all together|altogether|combin\w*|join\w*|differences?)\b|\b(?:put|get|make|they have|many|much)\b.*\btogether\b/;
 const SIGNED = /[+×*÷=]|\d\s*[-−–/]\s*\d/;
+function inOrder(words: readonly string[], story: readonly string[]): boolean {
+  let at = 0;
+  for (const w of words) { at = story.indexOf(w, at) + 1; if (!at) return false; }
+  return true;
+}
 function tellsHow(question: string, sentence: string): boolean {
-  const own = new Set(wordsOf(question));
+  const story = markedWords(marked(plain(question)));
   const how = TELLS_HOW.exec(plain(sentence))?.[0];
   if (how && !plain(question).includes(how)) return true;
   if (!numbersOf(sentence).length) return false;
-  return SIGNED.test(plain(sentence)) || !wordsOf(sentence).every((w) => READS.has(w) || own.has(w) || numbersOf(w).length > 0);
+  return SIGNED.test(plain(sentence)) || !marked(plain(sentence)).split(/[.?!,;:]+|\band\b/).every((part) => {
+    const words = markedWords(part);
+    if (!part.includes("<")) return words.every((w) => STORY_ASKS.has(w) || LEADS.has(w) || story.includes(w));
+    const told = words.slice(words.findIndex((w) => !LEADS.has(w)));
+    return told.some((w) => !w.startsWith("<")) && inOrder(told, story);
+  });
 }
 
 export function asksSum(question: string, sentence: string): boolean {

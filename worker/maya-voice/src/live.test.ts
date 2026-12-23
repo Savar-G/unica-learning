@@ -1289,6 +1289,47 @@ describe("an answer on each side of Maya's question", () => {
     expect(c.said("think").join(" ")).not.toMatch(/right whole answer/);
   });
 
+  it.each([true, false])("keeps Maya's sentence whole when the child's words before it come late, in parts %s", async (parts) => {
+    const c = await liveCall();
+    await c.join();
+    c.run.delta("What's 27 plus 39?", 0);
+    for (let i = 0; i < 10; i++) { c.run.mayaAudio(LOUD); await c.clock.advance(100); }
+    await c.clock.advance(1500);
+    c.run.delta("That's not", 3200);
+    for (let i = 0; i < 3; i++) { c.run.mayaAudio(LOUD); await c.clock.advance(100); }
+    if (parts) c.run.partial("I got", "one", 2100, 2500);
+    c.run.heard("I got 56.", "one", 2100, 2900);
+    await settle();
+    c.run.delta(" right. Look at the tens.", 3400);
+    for (let i = 0; i < 8; i++) { c.run.mayaAudio(LOUD); await c.clock.advance(100); }
+    await c.clock.advance(2000);
+    expect(lines(c).slice(-3)).toEqual(["I got 56.", "That's not right.", "Look at the tens."]);
+  });
+
+  it.each([["66", 220, 2200, 800], ["66", 1800, 1800, 200], ["16", 1800, 1800, 200]])("does not take %s for the answer to a question the child has not heard yet, level %d, %d ms late", async (text, level, lag, after) => {
+    const c = await liveCall();
+    const now = () => c.clock.timers.now();
+    await c.join();
+    c.run.heard("66", "one", now() - 600, now());
+    await settle();
+    await c.clock.advance(1000);
+    c.run.delta("Can you say that again?", now() - 900);
+    for (let i = 0; i < 10; i++) { c.run.mayaAudio(LOUD, 4800); await c.clock.advance(100); }
+    await c.clock.advance(1400);
+    const spoke = now();
+    for (let ms = 0; ms < 600 + lag; ms += 100) {
+      if (ms < 600) c.run.childAudio(new Int16Array(480).fill(level), 4800);
+      if (ms === 1100) c.run.delta("What's 18 plus 5?", spoke + after);
+      if (ms >= 1100) c.run.mayaAudio(LOUD, 4800);
+      await c.clock.advance(100);
+    }
+    c.run.heard(text, "two", spoke, spoke + 600);
+    await c.clock.advance(2000);
+    expect(c.report()).toContain("fresh_offered");
+    expect(c.report().filter((x) => /^fresh_(?:right|wrong)$/.test(x))).toEqual([]);
+    expect(c.said("think").join(" ")).not.toMatch(/is not right for/);
+  });
+
   it("keeps a new worker's first answer apart from the half it recovered", async () => {
     const c = await liveCall({ read: () => new Promise(() => {}) });
     await c.join();

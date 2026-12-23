@@ -32,12 +32,14 @@ describe("Maya's neutral words", () => {
     expect(asksSum("42 ÷ 7 = ?", "What's 42 divided by 7?")).toBe(true);
     expect(asksSum("42 ÷ 7 = ?", "What's 42 minus 7?")).toBe(false);
   });
-  it.each(["Find the sum of 27 and 39.", "What do you get if you put 27 and 39 together?", "What's 27 + 39?", "What is 27 plus 39?", "Add 27 and 39.", "Is it 27 - 39?", "What's the total?", "How many are there altogether?", "What is the difference between 27 and 39?"])("counts as a hint for a word problem that does not say it: %s", (line) => {
+  it.each(["Find the sum of 27 and 39.", "What do you get if you put 27 and 39 together?", "What's 27 + 39?", "What is 27 plus 39?", "Add 27 and 39.", "Is it 27 - 39?", "What's the total?", "How many are there altogether?", "What is the difference between 27 and 39?",
+    "We need a sum.", "Let's make a sum.", "We need to work out a total.", "What's our total?", "What's your total?", "What is 27 and 39?", "How much is 27 and 39?", "What is twenty-seven and thirty-nine?", "So, 27 and 39.", "The question is 27, 39.", "How much is 27 stickers and 39 stickers?", "How many do they make together?", "Are 27 and 39 the numbers?",
+  ])("counts as a hint for a word problem that does not say it: %s", (line) => {
     const story = "Leah has 27 stickers. Sam gives her 39 more. How many stickers does Leah have now?";
     expect(neutralTalk(story, line)).toBe(false);
     expect(asksSum(story, line)).toBe(false);
   });
-  it.each(["Leah has 27 stickers and Sam gives her 39 more.", "So, Leah has 27 stickers, and Sam gives her 39 more. How many now?", "How many stickers does Leah have now?", "What's your first idea?"])("only reads a word problem out: %s", (line) => {
+  it.each(["Leah has 27 stickers and Sam gives her 39 more.", "So, Leah has 27 stickers, and Sam gives her 39 more. How many now?", "How many stickers does Leah have now?", "What's your first idea?", "Okay, Leah has twenty-seven stickers. Sam gives her thirty-nine more.", "Let's look at this problem together."])("only reads a word problem out: %s", (line) => {
     expect(neutralTalk("Leah has 27 stickers. Sam gives her 39 more. How many stickers does Leah have now?", line)).toBe(true);
   });
 });

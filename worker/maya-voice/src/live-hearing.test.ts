@@ -296,7 +296,7 @@ describe("the voice kit with a pretend voice service", () => {
     const s = await service();
     await s.until(() => s.ready === 1);
     const beat = setInterval(() => s.sockets[0].send(JSON.stringify({ type: "session.output_audio.delta", delta: "" })), 100);
-    const talk = async (ms: number, level: number) => { for (let i = 0; i < ms / 20; i++) { s.duplex.pushAudio(frame(level)); await new Promise((r) => setTimeout(r, 20)); } };
+    const talk = async (ms: number, level: number) => { const start = Date.now(); for (let i = 1; i <= ms / 20; i++) { s.duplex.pushAudio(frame(level)); await new Promise((r) => setTimeout(r, Math.max(0, start + i * 20 - Date.now()))); } };
     await talk(5000, 0);
     expect(s.ready).toBe(1);
     clearInterval(beat);
