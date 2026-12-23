@@ -2099,6 +2099,102 @@ describe("math checks around the end of a call", () => {
     expect(await heard(400, false)).toBeGreaterThanOrEqual(360);
   });
 
+  const wrongSum = async ({ sentence, owed }: LiveCheck) => /is fifteen/.test(sentence) ? { verdict: "false" as const, reason: "7 + 9 is 16." } : { verdict: "true" as const, reason: "all true", ...(owed?.length && /sixteen/i.test(sentence) ? { corrects: [owed[0].id] } : {}) };
+
+  it.each([840, 900, 960, 1040])("does not take a correction the child never heard as said, with her words arriving after %i ms", async (lag) => {
+    const c = await liveCall({ review: wrongSum });
+    await c.join();
+    const from = c.clock.timers.now();
+    const asked = () => c.said("reply").filter((x) => /is fifteen/.test(x)).length;
+    let played = 0;
+    for (let at = 0; at < 6400; at += 20) {
+      if (at === 1000 + lag) c.run.delta("Seven plus nine is fifteen.", from + 1000);
+      if (at === 4000 + lag) c.run.delta("Sixteen.", from + 4000);
+      if (at >= 1900 && at < 3300) c.run.mayaAudio(LOUD);
+      if (at >= 4900 && at < 5140 && c.run.mayaAudio(LOUD)) played += 20;
+      c.run.childAudio(at >= 4200 && at < 4660 ? LOUD : new Int16Array(480), 24_000);
+      await c.clock.advance(20, 20);
+    }
+    expect(played).toBe(0);
+    expect(asked()).toBe(1);
+    await c.clock.advance(8000);
+    expect(asked()).toBeGreaterThan(1);
+  });
+
+  it("does not take a correction as made when its last word was muted after her words arrived", async () => {
+    const c = await liveCall({ review: wrongSum });
+    await c.join();
+    const from = c.clock.timers.now();
+    for (let at = 0; at < 6400; at += 20) {
+      if (at === 1840) c.run.delta("Seven plus nine is fifteen.", from + 1000);
+      if (at === 4840) c.run.delta("Sixteen.", from + 4000);
+      if ((at >= 1900 && at < 3300) || (at >= 4900 && at < 5240)) c.run.mayaAudio(LOUD);
+      c.run.childAudio(at >= 4840 && at < 5300 ? LOUD : new Int16Array(480), 24_000);
+      await c.clock.advance(20, 20);
+    }
+    await c.clock.advance(8000);
+    expect(c.said("reply").filter((x) => /is fifteen/.test(x)).length).toBeGreaterThan(1);
+  });
+
+  it("corrects a mistake that background noise kept the child from hearing about", async () => {
+    const c = await liveCall({ review: wrongSum });
+    await c.join();
+    const from = c.clock.timers.now();
+    const asked = () => c.said("reply").filter((x) => /is fifteen/.test(x)).length;
+    let seen = 0, sayAt = Infinity, heard = 0;
+    for (let at = 0; at < 30_000; at += 20) {
+      if (at === 1900) c.run.delta("Seven plus nine is fifteen.", from + 1000);
+      if (at >= 1900 && at < 3300) c.run.mayaAudio(LOUD);
+      if (asked() > seen) { seen = asked(); sayAt = at + 600; }
+      if (at === sayAt) c.run.delta("Actually, seven plus nine is sixteen.", from + at - 900);
+      if (at >= sayAt && at < sayAt + 1200 && c.run.mayaAudio(LOUD)) heard += 20;
+      c.run.childAudio((at >= 3400 && at < 3800) || (at > 3800 && at < 25_000 && at % 400 === 0) ? LOUD : new Int16Array(480), 24_000);
+      await c.clock.advance(20, 20);
+    }
+    expect(heard).toBeGreaterThanOrEqual(1100);
+    expect(seen).toBeLessThanOrEqual(2);
+  });
+
+  it("asks for a correction again when the child's voice covered it, and stops after four", async () => {
+    const c = await liveCall({ review: wrongSum });
+    await c.join();
+    const from = c.clock.timers.now();
+    const asked = () => c.said("reply").filter((x) => /is fifteen/.test(x)).length;
+    let seen = 0, sayAt = Infinity;
+    for (let at = 0; at < 90_000; at += 20) {
+      if (at === 1900) c.run.delta("Seven plus nine is fifteen.", from + 1000);
+      if (at >= 1900 && at < 3300) c.run.mayaAudio(LOUD);
+      if (asked() > seen) { seen = asked(); sayAt = at + 600; }
+      if (at >= sayAt && at < sayAt + 1200) c.run.mayaAudio(LOUD);
+      c.run.childAudio(at >= sayAt && at < sayAt + 1000 ? LOUD : new Int16Array(480), 24_000);
+      await c.clock.advance(20, 20);
+    }
+    expect(seen).toBe(4);
+  });
+
+  it.each([[{ end_ms: 7000 }], [{}], [{ start_ms: 6400 }]])("does not take back true praise for a new answer that came without times, %j", async (times) => {
+    const c = await liveCall({ review: async ({ sentence, talk }) => {
+      if (!/right/.test(sentence)) return { verdict: "true" as const, reason: "all true" };
+      return talk.findLast((x) => /^Child.*\d/.test(x))?.includes("66") ? { verdict: "true" as const, reason: "all true" } : { verdict: "false" as const, reason: "27 plus 39 is 66." };
+    } });
+    await c.join();
+    const from = c.clock.timers.now();
+    const service = new ChildTranscript(new SpokenTimes(() => c.clock.timers.now()), { partial: (...words) => c.run.partial(...words), final: (...words) => c.run.heard(...words) });
+    for (let at = 0; at < 16_000; at += 20) {
+      if (at === 1000) c.run.delta("What is 27 plus 39?", from + 100);
+      if (at === 8300) c.run.delta("That's right!", from + 7400);
+      if ((at >= 1000 && at < 2400) || (at >= 8300 && at < 8800)) c.run.mayaAudio(LOUD);
+      c.run.childAudio((at >= 3000 && at < 3600) || (at >= 5800 && at < 6400) ? LOUD : new Int16Array(480), 24_000);
+      if (at === 4400) service.delta({ delta: "56", start_ms: 3600, end_ms: 4200 });
+      if (at === 5400) service.finish();
+      if (at === 8600) service.delta({ delta: "No, 66", ...times });
+      if (at === 9600) service.finish();
+      await c.clock.advance(20, 20);
+    }
+    expect(c.report()).not.toContain("wrong_math");
+    expect(c.said("reply").some((x) => /27 plus 39 is 66/.test(x))).toBe(false);
+  });
+
   const cutIn = async (c: Awaited<ReturnType<typeof liveCall>>, first: string) => {
     const from = c.clock.timers.now();
     const service = new ChildTranscript(new SpokenTimes(() => from), { partial: (...words) => c.run.partial(...words), final: (...words) => c.run.heard(...words) });

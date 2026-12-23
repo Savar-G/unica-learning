@@ -254,8 +254,8 @@ export function sweepCallSource(admin: SupabaseClient<Database>): SweepCallSourc
     },
     async flaggedCalls(writtenFrom, after, limit) {
       let q = admin.from("maya_calls").select("id, kind, parent_id, child_id, flag, flagged_at").not("flag", "is", null).not("flagged_at", "is", null).gte("updated_at", writtenFrom);
-      if (after) q = q.or(afterFilter("flagged_at", after));
-      const { data, error } = await q.order("flagged_at", { ascending: true }).order("id", { ascending: true }).limit(limit);
+      if (after) q = q.gt("id", after);
+      const { data, error } = await q.order("id", { ascending: true }).limit(limit);
       if (error) throw new Error(`maya flagged calls: ${error.message}`);
       return (data ?? []).flatMap((r) => (r.flag && r.flagged_at ? [{ id: r.id, kind: r.kind, parentId: r.parent_id, childId: r.child_id, flag: { level: r.flag, at: r.flagged_at } }] : []));
     },

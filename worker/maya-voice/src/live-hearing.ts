@@ -142,10 +142,10 @@ export class Microphone<T extends { data: Int16Array; sampleRate: number }> {
 
 export interface TranscriptDelta { delta?: string; start_ms?: number | null; end_ms?: number | null }
 type Heard = (text: string, id: string, from: number, to: number) => void;
-type Partly = (text: string, id: string, from: number, to: number, piece: number) => void;
+type Partly = (text: string, id: string, from: number, to: number, piece?: number, early?: number) => void;
 
 export class ChildTranscript {
-  private item: { id: string; text: string; from: number; to: number; endMs: number | null; quiet: number } | null = null;
+  private item: { id: string; text: string; from: number; to: number; known: number; endMs: number | null; quiet: number } | null = null;
   private count = 0;
   private end = -Infinity;
   constructor(private readonly times: SpokenTimes, private readonly host: { partial: Partly; final: Heard }) {}
@@ -155,15 +155,20 @@ export class ChildTranscript {
   delta({ delta, start_ms, end_ms }: TranscriptDelta) {
     if (!delta) return;
     if (this.item?.endMs != null && start_ms != null && start_ms - this.item.endMs > ITEM_GAP_MS) this.finish();
-    const from = this.times.at(start_ms) - MOST_LAG_MS;
-    this.item ??= { id: `heard-${++this.count}`, text: "", from, to: from, endMs: null, quiet: 0 };
+    const [start, end] = [start_ms, end_ms].map((ms) => (ms == null ? null : this.times.at(ms) - MOST_LAG_MS));
+    const marked = end ?? start;
+    const from = start ?? marked ?? this.times.at(null) - MOST_LAG_MS;
+    const first = this.times.at(0) - MOST_LAG_MS;
+    this.item ??= { id: `heard-${++this.count}`, text: "", from, to: from, known: Math.max(this.end, first), endMs: null, quiet: 0 };
     const { item } = this;
     item.text += delta;
     item.quiet = 0;
-    item.to = Math.max(item.to, end_ms == null ? from : this.times.at(end_ms) - MOST_LAG_MS);
+    item.known = Math.max(item.known, marked ?? first);
+    item.to = marked === null ? Math.max(item.known, from) : item.known;
+    item.from = Math.min(item.from, from, item.to);
     if (end_ms != null) item.endMs = Math.max(item.endMs ?? 0, end_ms);
-    this.end = Math.max(this.end, item.to);
-    this.host.partial(item.text, item.id, item.from, item.to, from);
+    if (marked !== null) this.end = Math.max(this.end, marked);
+    this.host.partial(item.text, item.id, item.from, item.to, start ?? undefined, marked === null ? item.known : undefined);
   }
 
   quiet(ms: number) {

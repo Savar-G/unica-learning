@@ -122,6 +122,29 @@ describe("the child's sound while the line is not open", () => {
     expect(m.frames.slice(before).filter((x) => x.level === LOUD + 1)).toHaveLength(41);
   });
 
+  it.each([
+    ["all its times", [{ delta: "Hi Maya", start_ms: 600, end_ms: 1200 }]],
+    ["no start", [{ delta: "Hi Maya", end_ms: 1200 }]],
+    ["no times", [{ delta: "Hi Maya" }]],
+    ["a full stop with no times", [{ delta: "Hi Maya", start_ms: 600, end_ms: 1200 }, { delta: "." }]],
+  ])("sends the next words again after a break when the first words came with %s", (_what, deltas) => {
+    const m = microphone();
+    m.open = true;
+    m.speak(LOUD, 600);
+    m.speak(0, 400);
+    m.speak(LOUD + 1, 1000);
+    let now = 0;
+    const child = new ChildTranscript(new SpokenTimes(() => now), { partial: () => {}, final: () => {} });
+    now = 2600;
+    for (const x of deltas) child.delta(x);
+    m.open = false;
+    const before = m.frames.length;
+    m.mic.reopened(child.heardTo);
+    m.open = true;
+    m.pass(2000);
+    expect(m.frames.slice(before).filter((x) => x.level === LOUD + 1)).toHaveLength(50);
+  });
+
   it("never throws away a very quiet voice as silence", () => {
     const m = microphone();
     m.speak(0, 500);

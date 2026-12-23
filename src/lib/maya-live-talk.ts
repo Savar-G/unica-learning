@@ -3,7 +3,7 @@ import { asSaid } from "@/lib/maya-live-line";
 import type { Spot } from "@/lib/maya-live-math";
 import type { TraceTurn } from "@/lib/maya-trace";
 
-export interface Step { text: string; to: number; from?: number }
+export interface Step { text: string; to: number; from?: number; early?: number }
 export interface Said { from: number; steps: Step[] }
 export interface MayaMark { spot: Spot; from: number; to?: number }
 export interface TalkMarks { child: (Said & { turn: number })[]; maya: MayaMark[] }
@@ -19,6 +19,7 @@ const CHILD_KEPT = 8;
 const MAYA_KEPT = 12;
 
 export const endOf = (said: Said | undefined) => said?.steps.at(-1)?.to ?? said?.from ?? Infinity;
+export const earliest = ({ from, steps }: Said) => Math.min(from, ...steps.map((x) => x.early ?? from));
 export const mayStart = (from: number) => from + MAYBE_BEFORE_MS;
 export type Hearing = "all" | "part" | "none";
 export const hearing = ({ from, to = from }: Pick<MayaMark, "from" | "to">, childFrom: number): Hearing =>
@@ -35,13 +36,13 @@ function answeredAt({ from, steps }: Said, last: number): number {
 }
 
 export type Spelled = (text: string, turn: number, line?: number) => string;
-function heardBy(turns: readonly TraceTurn[], spelled: Spelled, spot: Spot, marks: TalkMarks, open: readonly Said[], until: number, late = false): Item[] {
+function heardBy(turns: readonly TraceTurn[], spelled: Spelled, spot: Spot, marks: TalkMarks, open: readonly Said[], until: number, late = false, maybe = false): Item[] {
   const items: Item[] = [];
   const spoken = new Map<Item, MayaMark>();
   const froms = new Map<Item, number>();
   let at = -Infinity;
   const said = (mark: Said, turn: number, whole?: string) => {
-    const last = mark.steps.findLastIndex((x) => x.to <= until);
+    const last = mark.steps.findLastIndex((x) => (maybe ? x.early ?? x.to : x.to) <= until);
     if (last < 0) return;
     at = answeredAt(mark, last);
     items.push({ child: true, text: last === mark.steps.length - 1 && whole ? whole : mark.steps[last].text, at, turn });
@@ -91,7 +92,7 @@ function written(items: readonly Item[], spot: Spot, hide: (text: string) => str
 export function talkBefore(turns: readonly TraceTurn[], spelled: Spelled, spot: Spot, marks: TalkMarks, open: readonly Said[], hide: (text: string) => string): Moment & { other?: OtherMoment } {
   const from = marks.maya.find((x) => x.spot.turn === spot.turn && x.spot.line === spot.line)?.from;
   if (from === undefined) return written(heardBy(turns, spelled, spot, marks, open, Infinity), spot, hide);
-  const at = (until: number, late = false) => heardBy(turns, spelled, spot, marks, open, from + until, late);
+  const at = (until: number, late = false) => heardBy(turns, spelled, spot, marks, open, from + until, late, until === MAYBE_BEFORE_MS);
   const [sure, maybe] = [at(-SURE_BEFORE_MS), at(MAYBE_BEFORE_MS)];
   const answers = [sure, maybe].map((items) => items.flatMap((x) => (x.child ? numbersIn(asSaid(x.text)) : [])).at(-1));
   const changed = answers[0] !== undefined && answers[1] !== undefined && answers[0] !== answers[1];
@@ -100,7 +101,7 @@ export function talkBefore(turns: readonly TraceTurn[], spelled: Spelled, spot: 
   return { ...main, ...(JSON.stringify(main) === JSON.stringify(late) ? {} : { other: { ...late, order: true } }) };
 }
 
-const isSaid = (x: Partial<Said> | null | undefined): x is Said => Number.isFinite(x?.from) && Array.isArray(x?.steps) && x.steps.every((s) => typeof s?.text === "string" && Number.isFinite(s.to) && (s.from === undefined || Number.isFinite(s.from)));
+const isSaid = (x: Partial<Said> | null | undefined): x is Said => Number.isFinite(x?.from) && Array.isArray(x?.steps) && x.steps.every((s) => typeof s?.text === "string" && Number.isFinite(s.to) && [s.from, s.early].every((at) => at === undefined || Number.isFinite(at)));
 const placed = (x: { spot?: Partial<Spot> } | null) => Number.isSafeInteger(x?.spot?.turn) && Number.isSafeInteger(x?.spot?.line);
 export const readSaid = (raw: unknown): Said | null => (isSaid(raw as Said | null) ? (raw as Said) : null);
 export function readMarks(raw: unknown): TalkMarks | null {

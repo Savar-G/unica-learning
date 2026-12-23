@@ -5,14 +5,14 @@ import { asksSum, neutralTalk } from "@/lib/maya/neutral-talk";
 import { childTurnFacts, childAnswerOf, liveHelp, withHelp, withoutSolved } from "@/lib/maya/session";
 import { doneReply } from "@/lib/maya/teaching-reads";
 import { isTutorQuestion, stepFacts } from "@/lib/maya/tutor";
-import { aboutEarlier, bareAnswer, changesAnswer, cleanAnswer, givesOther, inQuestion, onTheWay, outsideHelp, toldHelp, ownTry, plainAnswer, sumText, trueStep, turnsBack } from "@/lib/maya-live-answer";
+import { aboutEarlier, bareAnswer, changesAnswer, cleanAnswer, givesOther, goesBack, inQuestion, onTheWay, outsideHelp, toldHelp, ownTry, plainAnswer, sumText, trueStep, turnsBack } from "@/lib/maya-live-answer";
 import { childLines, givesHelp, heardTalk, helpedLate, lastAsked, knownValues, onlyWaits, statesWhole } from "@/lib/maya-live-asked";
 import { numbersIn, spokenDrawing } from "@/lib/maya-live-board";
-import { asSaid, isUnsure, joinedLine, joinedTens, spelled, unsureNumbers } from "@/lib/maya-live-line";
-import { endOf, hearing, keepMarks, mayStart, talkBefore, type Said } from "@/lib/maya-live-talk";
+import { asSaid, isUnsure, joinedLine, joinedTens, oneNumber, spelled, unsureNumbers } from "@/lib/maya-live-line";
+import { earliest, endOf, hearing, keepMarks, mayStart, talkBefore, type Said } from "@/lib/maya-live-talk";
 import { sameSpot, spotId, type LiveCheck, type MathFix, type Spot } from "@/lib/maya-live-math";
 import { MAX_LIVE_EVENTS, newLiveReport, type LiveEventKind, type LiveReport } from "@/lib/maya-live-report";
-import { answerText, ASKS_HELP, JUDGES, NEUTRAL_CUT, ONE_MORE, PLAIN, PRAISES } from "@/lib/maya-live-words";
+import { answerText, ASKS_HELP, askWhy, bothWays, CODE_LABEL, GUESSED, JUDGES, NEUTRAL_CUT, NOT_THE_STEP, ONE_MORE, PART_MORE, PLAIN, PRAISES, UNSURE_FACT, words } from "@/lib/maya-live-words";
 import { createTextSession, type FinishOptions, type SavedTextSession, type TextOutput, type TextSession, type TextSessionOptions } from "@/lib/maya-text";
 import type { TraceAttempt, TraceTurn } from "@/lib/maya-trace";
 import type { OperationPackage } from "@/lib/question-package";
@@ -59,18 +59,11 @@ export interface LiveSession extends TextSession {
   readonly report: LiveReport;
 }
 
-const CODE_LABEL = / \(childAnswer "[^"]*"\)/g;
-const NOT_THE_STEP = /\bis not right for the step\b/;
-const UNSURE_FACT = /\bCode (?:did|does) not\b|\bcannot tell\b|confirm it warmly/;
 
 export const liveReady = (session: Pick<Session, "tutor" | "package">): boolean => !!session.tutor && !!session.package && isTutorQuestion(session.package);
 
-const words = (text: string) => text.toLowerCase().replace(/[’]/g, "'").replace(/[^\p{L}\p{N}' ]+/gu, " ").replace(/\s+/g, " ").trim();
 const SPLIT_MS = 6_000;
-const SAID_IN_TWO = /\b(it's|it is|that's|i got|answer is) ((?:twen|thir|for|fif|six|seven|eigh|nine)ty) [-\u2011] ((?:one|two|three|four|five|six|seven|eight|nine)[.!]*)$/i;
-const bothWays = (either: readonly number[]) => (either.length ? [`Speech-to-text writes a minus as a dash, so ${either.map((n) => `${n} in their words can also mean ${n - (n % 10)} minus ${n % 10}`).join(", and ")}. Work out which one fits before you judge what they said.`] : []);
 const RECAP_TURNS = 6;
-const PART_MORE = /\b(?:hal(?:f|ves)|quarters?|thirds?|point)\b/i;
 const TALK_LINES = 8;
 
 export function liveSession(options: TextSessionOptions & { resume: SavedTextSession; checker?: string | null; voice?: string }): LiveSession {
@@ -144,9 +137,10 @@ export function liveSession(options: TextSessionOptions & { resume: SavedTextSes
     const end = effects.find((e) => e.kind === "end");
     return { say: effects.flatMap((e) => (e.kind === "say" ? [e.text] : [])), board: draw(effects), ended: end?.kind === "end" ? end.outcome : null, safetyMessage: end?.kind === "end" ? end.safetyMessage : null };
   };
-  const oneNumber = (text: string) => text.replace(SAID_IN_TWO, "$1 $2\u2011$3");
   let lastLine: { text: string; at: number } | null = null;
+  let ongoing: { text: string; at: number } | null = null;
   let answered = false;
+  let guessed: "whole" | "fresh" | null = null;
   const rightFrom = { whole: -Infinity, fresh: -Infinity };
   const whole = (line: string, at: number, apart: boolean): string => {
     const joined = lastLine && at - lastLine.at <= SPLIT_MS && !apart ? joinedLine(lastLine.text, line) : null;
@@ -326,7 +320,9 @@ export function liveSession(options: TextSessionOptions & { resume: SavedTextSes
     const allHeard = !said || marks().maya.every((x) => hearing(x, said.from) === "all");
     const asks = (question: string, first = false) => [talk, started].every((x) => asking(question, x, first));
     const askedFor = (question: string, since = 0) => (allHeard ? lastAsked(question, talk, since) : null);
-    const revisits = !!onFresh() && aboutEarlier(heard, pkgSum) && givesOther(heard, pkgSum, right, { known, step: false });
+    const lead = goesOn && ongoing && at - ongoing.at <= SPLIT_MS ? ongoing.text : "";
+    ongoing = { text: `${lead} ${heard}`.trim(), at };
+    const revisits = !!onFresh() && goesBack(heard, lead, pkgSum, right, known);
     const onFirst = aboutEarlier(heard, pkgSum) || (childSaid.at(-1) === right && right !== target);
     const offered = revisits || (session.solved !== "child" && (onFirst || !asks(easy.text))) ? undefined : report.fresh;
     const fresh = offered && heardFresh(talk) ? offered : undefined;
@@ -345,6 +341,7 @@ export function liveSession(options: TextSessionOptions & { resume: SavedTextSes
       fresh.tried ||= value !== null || !trueStep(heard, target);
       const part = value !== null && value !== target && !statesWhole(plainAnswer(heard), easySum) && !(asked && (asked === "whole" && claims || (sureMiss(value, target) && onTheWay(easySum, value) === null)));
       const either = value === target ? [] : unsureNumbers(joined);
+      if (value === null && guessed !== "fresh" && childSaid.at(-1) === target && GUESSED.test(heard)) { guessed = "fresh"; return { ...none, notes: [askWhy(target)] }; }
       if (value === null || part || either.length || (fresh.helped && value !== target)) return { ...none, notes: [`The answer to "${easy.text}" is ${target}. Check what they said, and what you asked, before you say if it is right.`, ...bothWays(either)] };
       fresh.right = value === target;
       if (fresh.right) rightFrom.fresh = said?.from ?? -Infinity;
@@ -358,7 +355,7 @@ export function liveSession(options: TextSessionOptions & { resume: SavedTextSes
     const before = { solved: session.solved, done: [...session.done] };
     session.turn = null;
     const { solved, lastResult, wrote, writeAsked, paper, state, resume } = session;
-    const changed = solved === "child" && (givesOther(heard, pkgSum, right, { known, step: !aboutWhole && !goesOn }) || (goesOn && PART_MORE.test(line)));
+    const changed = solved === "child" && (revisits || givesOther(heard, pkgSum, right, { known, step: !aboutWhole && !goesOn }) || (goesOn && PART_MORE.test(line)));
     const keeps = solved === "child" && !changed && !changesAnswer(heard, pkgSum, right, { known, step: !aboutWhole });
     const stillSolved = () => {
       if (keeps && session.solved === null) session = { ...session, solved, lastResult, wrote, writeAsked, paper, state, resume };
@@ -390,7 +387,9 @@ export function liveSession(options: TextSessionOptions & { resume: SavedTextSes
     if (unsure) notes.push(...bothWays(either));
     if (held && !way) notes.push(`They said ${miss}. The answer to the whole question is ${answerText(pkg.answer.value)}. Check what you had asked before you judge what they said, and don't tell them the answer.`);
     if (held && way) notes.push(`${miss} is not the whole answer, but it can be a true step on the way (${way.replace(/^The child said /, "").replace(/\.$/, "")}). Don't call it wrong. If you can't tell how they got it, ask, then go on from there.`);
-    if (facts.length) notes.push(`Checked facts about what they just said: ${facts.join(" ")}`);
+    const guess = typeof right === "number" && before.solved === null && session.solved === null && !guessed && !unsure && childSaid.at(-1) === right && GUESSED.test(heard);
+    if (guess) { guessed = "whole"; notes.push(askWhy(right)); }
+    if (facts.length && !guess) notes.push(`Checked facts about what they just said: ${facts.join(" ")}`);
     if (struggling) { log("stuck"); stuck++; }
     if (session.solved && !before.solved) {
       log("right");
@@ -474,7 +473,7 @@ export function liveSession(options: TextSessionOptions & { resume: SavedTextSes
       log("wrong_math", { text: `${sentence} (${result.reason})` });
       return fixFor(spot, sentence, result.reason);
     },
-    changed: (open = []) => rejudged(marks().child.at(-1)?.from ?? Infinity, open),
+    changed: (open = []) => { const last = marks().child.at(-1); return rejudged(last ? earliest(last) : Infinity, open); },
     judges: (sentence) => judging(sentence).judges,
     unclear: (spot, reason) => ({ spot, wrong: "", reason, judges: false, ask: `The child changed their answer just as you spoke, so your words may have sounded like they were about the new one. They said: "${safe(newest)}" ${safe(reason)} In one short sentence, tell them if their newest answer is right. If it is not, say it is not right yet, without telling them the answer. Don't take back what you said before.` }),
     helped() {
@@ -521,7 +520,7 @@ export function liveSession(options: TextSessionOptions & { resume: SavedTextSes
         const time = times[i] ?? undefined;
         release(endOf(time));
         this.hear(text, true, time);
-        since = Math.min(since, time?.from ?? Infinity);
+        since = Math.min(since, time ? earliest(time) : Infinity);
         return { text, at: said.length };
       });
       release(Infinity);

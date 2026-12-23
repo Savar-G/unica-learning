@@ -74,7 +74,7 @@ export class ChildWords {
     return [...this.past.filter((_, i) => spots.some((at) => i <= at && i >= at - EARLIER_LINES)), ...loose.map((x) => x.steps.at(-1)!.text)];
   }
 
-  partial(text: string, id = "", from = this.host.timers.now(), to?: number, piece?: number) {
+  partial(text: string, id = "", from = this.host.timers.now(), to?: number, piece?: number, early?: number) {
     if (this.sealed || !text.trim()) return;
     this.last = this.host.timers.now();
     this.end = Math.max(this.end, to ?? from);
@@ -82,8 +82,9 @@ export class ChildWords {
     const saying = this.sayings.get(id) ?? { text: "", counted: "", worry: false, from, to: from, steps: [] };
     this.sayings.set(id, saying);
     saying.text = text.trim();
-    if (to !== undefined) saying.to = Math.max(saying.to, to);
-    if (saying.steps.at(-1)?.text !== saying.text) saying.steps.push({ text: saying.text, to: saying.to, ...(piece === undefined ? {} : { from: piece }) });
+    saying.from = Math.min(saying.from, from);
+    if (to !== undefined) saying.to = Math.max(saying.from, to);
+    if (saying.steps.at(-1)?.text !== saying.text) saying.steps.push({ text: saying.text, to: saying.to, ...(piece === undefined ? {} : { from: piece }), ...(early === undefined ? {} : { early }) });
     this.clocks.start(`saying ${id}`, ALARM_MS, () => { if (this.count(id)) this.commit(); });
     if (this.rest.text) this.clocks.start("rest", REST_MS, () => this.commit());
     if (!this.clocks.has("keep")) this.clocks.start("keep", KEEP_MS, () => { if (this.open) this.host.keep(); });

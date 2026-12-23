@@ -69,6 +69,7 @@ export class LiveTurns {
   private quietMs = 0;
   private yields = false;
   private listens = false;
+  private talkedAt = -Infinity;
   private frameAt = -Infinity;
   private late: Piece[] = [];
   private dropped = false;
@@ -79,6 +80,7 @@ export class LiveTurns {
   get childSpeaking() { return this.now() - this.childAt < HELD_MS && this.childMs >= ONSET_MS; }
   get yielding() { return this.yields && this.now() - this.frameAt < NO_SOUND_MS; }
   get listening() { return this.yielding || (this.listens && this.now() - this.frameAt < NO_SOUND_MS); }
+  private get childSounds() { return this.listening || (this.talkMs > 0 && this.now() - this.frameAt < NO_SOUND_MS); }
   get lastSpeech() { return this.speechAt; }
   get speechFrom() { return this.soundAt ?? this.speechAt; }
   get awaiting() { return this.waiting; }
@@ -116,7 +118,7 @@ export class LiveTurns {
     this.childAt = now;
     if (this.childMs < ONSET_MS) return;
     this.waiting = true;
-    this.listens = true;
+    this.listens = this.frameAt - this.talkedAt < LISTEN_MS;
     if (before < ONSET_MS && this.over === null && this.childFrom - this.mayaAt < HELD_MS && this.childFrom > this.mayaFrom) this.over = this.childFrom;
   }
 
@@ -128,7 +130,8 @@ export class LiveTurns {
       if (this.quietMs >= YIELD_GAP_MS) this.talkMs = 0;
     }
     this.yields = this.yields ? this.quietMs < YIELD_END_MS : this.talkMs >= YIELD_AFTER_MS;
-    if (this.quietMs >= LISTEN_MS) this.listens = false;
+    if (this.yields && talking) this.talkedAt = this.frameAt;
+    if (this.frameAt - this.talkedAt >= LISTEN_MS && !this.talkMs) this.listens = false;
   }
 
   maya(samples: Int16Array, rate = MAYA_RATE, muted = false): boolean {
@@ -165,12 +168,14 @@ export class LiveTurns {
   private played(muted: boolean, from: number, to: number) {
     return this.spans.reduce((ms, x) => ms + (x.muted === muted ? Math.max(0, Math.min(x.to, to) - Math.max(x.from, from)) : 0), 0);
   }
+  lost(mark: number | undefined) { return mark !== undefined && this.mutedFor(mark) >= HEARD_FOR_MS; }
+  mutedSince(at: number) { return this.played(true, at, Infinity); }
   private mutedFor(mark: number) { return this.played(true, mark + HEARD_FROM_MS, mark + HEARD_TO_MS); }
 
   delta(text: string, from?: number) {
     const now = this.now();
-    const piece = { text, at: from ?? now, mark: from ?? now - HEARD_AFTER_MS, sure: !this.yielding && !this.late.length };
-    if (piece.sure && now < piece.mark + HEARD_TO_MS && !this.mutedFor(piece.mark)) return this.take(piece);
+    const piece = { text, at: from ?? now, mark: from ?? now - HEARD_AFTER_MS, sure: !this.yielding && this.late.every((x) => x.sure) };
+    if (piece.sure && !this.late.length && !this.childSounds && now < piece.mark + HEARD_TO_MS && !this.mutedFor(piece.mark)) return this.take(piece);
     this.late.push(piece);
     this.settleLate();
   }

@@ -14,6 +14,8 @@ export const CHECK_WAIT_MS = TRIES * MATH_LIMIT_MS + 1_000;
 const CORRECTION_MS = 4_000;
 const CORRECTION_LIMIT_MS = 10_000;
 const MOST_ASKS = 2;
+const MOST_TRIES = 4;
+const DROWNED_MS = 100;
 const LATE_WORDS_MS = 10_000;
 
 export interface SpokenMathHost {
@@ -27,13 +29,18 @@ export interface SpokenMathHost {
   mayaAt(): number;
   childAt(): number;
   unheard(): boolean;
+  drowning(): boolean;
+  mutedSince(at: number): number;
+  lost(mark: number | undefined): boolean;
   reply(text: string): void;
   save(): void;
   onEvent?(kind: string, detail: Record<string, unknown>): void;
 }
 
 interface Job { spot: Spot; review: LiveCheck }
-interface Owed { fix: MathFix; asks: number; at: number }
+interface Owed { fix: MathFix; asks: number; tries: number; at: number }
+
+const lastMark = (live: LiveSession, spot: Spot) => { const mark = live.report.marks?.maya.find((x) => sameSpot(x.spot, spot)); return mark?.to ?? mark?.from; };
 
 export class SpokenMath {
   private readonly jobs = new Set<Job>();
@@ -56,11 +63,13 @@ export class SpokenMath {
     live.checking(spot, review);
     this.host.save();
     const work = (async () => {
-      const { result, unclear } = await this.verdict(job);
+      const { result: read, unclear } = await this.verdict(job);
       if (!this.jobs.delete(job)) return;
+      const { corrects, ...rest } = read;
+      const result: MathReviewResult = corrects && !this.host.lost(lastMark(live, spot)) ? read : rest;
       const fix = live.reviewed(spot, result);
       if (unclear !== null && !live.ended) {
-        this.waiting.push({ fix: live.unclear(spot, unclear), asks: MOST_ASKS - 1, at: this.host.timers.now() });
+        this.waiting.push({ fix: live.unclear(spot, unclear), asks: MOST_ASKS - 1, tries: 0, at: this.host.timers.now() });
         this.correct();
       }
       this.corrected(result.corrects);
@@ -130,7 +139,7 @@ export class SpokenMath {
   }
   readOwed() { for (const { spot, review } of this.old.splice(0)) this.check(spot, review); }
 
-  private owe(fixes: readonly MathFix[]) { this.waiting.push(...fixes.map((fix) => ({ fix, asks: 0, at: this.host.timers.now() }))); }
+  private owe(fixes: readonly MathFix[]) { this.waiting.push(...fixes.map((fix) => ({ fix, asks: 0, tries: 0, at: this.host.timers.now() }))); }
 
   private get ready() {
     const { host } = this;
@@ -141,7 +150,7 @@ export class SpokenMath {
   owed(): string {
     const { ready } = this;
     if (!ready.length && !this.asked.length) return "";
-    this.asked = [...this.asked, ...ready].map((x) => ({ ...x, asks: x.asks + 1 }));
+    this.asked = [...this.asked, ...ready].map((x) => ({ ...x, asks: x.asks + 1, tries: x.tries + 1 }));
     this.waiting = this.waiting.filter((x) => !ready.includes(x));
     this.askedAt = this.host.timers.now();
     return this.asked.map(({ fix }) => fix.ask).join(" ");
@@ -162,7 +171,8 @@ export class SpokenMath {
     if (this.asked.length) {
       if ([...this.jobs].some((x) => x.review.owed?.length)) return true;
       if (host.timers.now() < Math.min(Math.max(this.askedAt, host.childAt(), host.mayaAt()) + CORRECTION_MS, this.askedAt + CORRECTION_LIMIT_MS)) return true;
-      this.waiting.unshift(...this.asked.splice(0).filter(({ asks }) => asks < MOST_ASKS));
+      const drowned = host.mutedSince(this.askedAt) >= DROWNED_MS;
+      this.waiting.unshift(...this.asked.splice(0).map((x) => (drowned ? { ...x, asks: x.asks - 1 } : x)).filter(({ asks, tries }) => asks < MOST_ASKS && tries < MOST_TRIES));
     }
     if (host.busy()) return false;
     this.correct();
@@ -184,7 +194,7 @@ export class SpokenMath {
 
   private correct() {
     const { host } = this;
-    if (!this.waiting.length || this.asked.length || !host.talking() || host.live.ended || host.muted()) return;
+    if (!this.waiting.length || this.asked.length || !host.talking() || host.live.ended || host.muted() || host.drowning()) return;
     if (this.ready.length) host.reply(this.owed());
   }
 }

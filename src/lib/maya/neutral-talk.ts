@@ -101,7 +101,10 @@ function onlyReads(question: string, sentence: string): boolean {
   const names = new Set((question.match(/\p{Lu}\p{L}+/gu) ?? []).map((x) => x.toLowerCase()));
   const says = shaped(plain(sentence).replace(TOGETHER, "$1")).replace(/\bword problem\b/g, "problem");
   if (SIGNED.test(says) || OVER_AGAIN.test(says) || /\bput\b.*\btogether\b/.test(plain(sentence))) return false;
-  return marked(TALKS.reduce((x, [shape, to]) => x.replace(shape, to), says)).split(/[.?!,;:]+|\band\b/).every((part) => {
+  const talk = marked(TALKS.reduce((x, [shape, to]) => x.replace(shape, to), says));
+  const ordered = (x: string) => { const list = markedWords(x); return ORDER.test(list.join(" ")) && !readsOut(list, story); };
+  if (talk.split(/[.?!;:]+/).some((x) => x.includes(",") && ordered(x) && !x.split(",").some(ordered))) return false;
+  return talk.split(/[.?!,;:]+|\band\b/).every((part) => {
     const words = markedWords(part);
     const neutral = (list: readonly string[]) => !TELLS.test(list.join(" ")) && !ORDER.test(list.join(" ")) && list.every((w) => PLAIN.has(w) && !HINTS.has(w));
     if (neutral(words)) return true;

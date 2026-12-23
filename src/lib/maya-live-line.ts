@@ -48,3 +48,6 @@ export function joinedLine(before: string, next: string): string | null {
   if (TENS_LAST.test(before) && UNIT_FIRST.test(line)) return `${before.replace(/\W+$/, "")}${line.startsWith("-") || /-\W*$/.test(before) ? " -" : "-"}${line.replace(/^-/, "")}`;
   return line.startsWith("-") || unfinished(before.trim()) ? `${before.trim()} ${line}` : null;
 }
+
+const SAID_IN_TWO = /\b(it's|it is|that's|i got|answer is) ((?:twen|thir|for|fif|six|seven|eigh|nine)ty) [-\u2011] ((?:one|two|three|four|five|six|seven|eight|nine)[.!]*)$/i;
+export const oneNumber = (text: string) => text.replace(SAID_IN_TWO, "$1 $2\u2011$3");

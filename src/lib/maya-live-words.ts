@@ -9,6 +9,15 @@ export const ONE_MORE = /\b(?:one more|another one|(?:try|do|add|count) one)\b(?
 export const NEUTRAL_CUT = /^(?:hi|hello|hey|bye|what|how|who|where|when|why|tell me|take your|let's|i'm maya)\b/i;
 export const ASKS_HELP = /\b(?:help|(?:do not|don't|dont) (?:get|know|understand)|confus\w*|makes no sense|show me|teach me|too hard|i can't|what do i do)\b/i;
 
+export const CODE_LABEL = / \(childAnswer "[^"]*"\)/g;
+export const NOT_THE_STEP = /\bis not right for the step\b/;
+export const UNSURE_FACT = /\bCode (?:did|does) not\b|\bcannot tell\b|confirm it warmly/;
+export const words = (text: string) => text.toLowerCase().replace(/[’]/g, "'").replace(/[^\p{L}\p{N}' ]+/gu, " ").replace(/\s+/g, " ").trim();
+export const bothWays = (either: readonly number[]) => (either.length ? [`Speech-to-text writes a minus as a dash, so ${either.map((n) => `${n} in their words can also mean ${n - (n % 10)} minus ${n % 10}`).join(", and ")}. Work out which one fits before you judge what they said.`] : []);
+export const PART_MORE = /\b(?:hal(?:f|ves)|quarters?|thirds?|point)\b/i;
+export const GUESSED = /\?|\b(?:is|was|would|could|might|may) (?:it|that)\b|\b(?:it|that) (?:might|could|may)\b|\b(?:maybe|perhaps|possibly|guess\w*)\b/i;
+export const askWhy = (n: number) => `They are asking if it is ${n}, or guessing. Don't say yet if it is right, so no yes, no praise and no answer. Ask in a friendly way what makes them think so, and let them decide.`;
+
 export const answerText = (value: AnswerValue): string => {
   const v = value as { type: string; value?: unknown };
   return typeof v.value === "number" || typeof v.value === "string" ? String(v.value) : JSON.stringify(value);

@@ -33,7 +33,7 @@ export interface LiveEars {
   childAudio(samples: Int16Array, rate: number): void;
   mayaAudio(samples: Int16Array, rate?: number, hushed?: boolean): boolean;
   delta(text: string, from?: number): void;
-  partial(text: string, id?: string, from?: number, to?: number, piece?: number): void;
+  partial(text: string, id?: string, from?: number, to?: number, piece?: number, early?: number): void;
   heard(text: string, id?: string, from?: number, to?: number): void;
   closing(): Promise<void>;
 }

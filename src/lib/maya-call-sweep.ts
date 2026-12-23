@@ -11,8 +11,10 @@ export const SWEEP_TIME_LIMIT_MS = 45_000;
 export const SWEEP_PLACE_MS = 3_000;
 export const ALERT_AGAIN_MS = 23 * 60 * 60_000;
 export const ALERT_READ_MS = 5_000;
-export const ALERT_START_MS = 10_000;
+export const ALERT_READ_LIMIT_MS = 10_000;
+export const ALERT_SEND_MS = 5_000;
 export const ALERT_PAGE = 100;
+const SWEEP_EVERY_MS = 15 * 60_000;
 
 export interface SweepCursor {
   at: string;
@@ -29,7 +31,7 @@ export interface SweepPlace {
 export interface SweepCallSource {
   liveCalls(createdBefore: string, after: SweepCursor | null, limit: number): Promise<CallRecord[]>;
   unfinishedCalls(endedFrom: string, writtenBefore: string, after: SweepCursor | null, limit: number): Promise<CallRecord[]>;
-  flaggedCalls(writtenFrom: string, after: SweepCursor | null, limit: number): Promise<AlertCall[]>;
+  flaggedCalls(writtenFrom: string, after: string | null, limit: number): Promise<AlertCall[]>;
   readPlace(kind: SweepKind): Promise<SweepPlace | null>;
   writePlace(kind: SweepKind, place: SweepPlace | null): Promise<void>;
 }
@@ -85,6 +87,19 @@ export interface SweepOptions {
 
 const LATE = Symbol("late");
 
+async function inTime<T>(step: Promise<T>, ms: number): Promise<T> {
+  let wait: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, reject) => (wait = setTimeout(() => reject(new Error("no answer in time")), ms)));
+  try {
+    return await Promise.race([step, late]);
+  } finally {
+    clearTimeout(wait);
+  }
+}
+
+const GOLDEN = (Math.sqrt(5) - 1) / 2;
+const startId = (now: number) => `${Math.floor(((Math.floor(now / SWEEP_EVERY_MS) * GOLDEN) % 1) * 2 ** 32).toString(16).padStart(8, "0")}-0000-0000-0000-000000000000`;
+
 export async function sweepAbandonedCalls(o: SweepOptions): Promise<SweepResult> {
   const now = o.clock();
   const result: SweepResult = { due: 0, ended: 0, retried: 0, conflicts: 0, failed: 0, left: 0, cut: false };
@@ -112,35 +127,29 @@ export async function sweepAbandonedCalls(o: SweepOptions): Promise<SweepResult>
   async function owedAlerts(alerts: OwedAlerts): Promise<void> {
     const owed: Awaited<ReturnType<OwedAlerts["unsent"]>> = [];
     const from = new Date(now - ALERT_AGAIN_MS).toISOString();
+    const start = startId(now);
+    const left = () => now + (owed.length ? ALERT_READ_MS : ALERT_READ_LIMIT_MS) - o.clock();
     try {
-      for (let after: SweepCursor | null = null, more = true; more && o.clock() < now + ALERT_READ_MS;) {
-        const flagged: AlertCall[] | typeof LATE = await bounded(o.source.flaggedCalls(from, after, ALERT_PAGE));
-        const unsent = flagged === LATE ? LATE : await bounded(alerts.unsent(flagged));
-        if (flagged === LATE || unsent === LATE) return;
-        owed.push(...unsent);
-        more = flagged.length === ALERT_PAGE;
+      for (let after: string | null = start, again = false; left() > 0;) {
+        const flagged: AlertCall[] = await inTime(o.source.flaggedCalls(from, after, ALERT_PAGE), left());
+        owed.push(...(await inTime(alerts.unsent(again ? flagged.filter((x) => x.id <= start) : flagged), Math.max(1, left()))));
         const last = flagged.at(-1);
-        if (last) after = { at: last.flag.at, id: last.id };
+        if (last && flagged.length === ALERT_PAGE && !(again && last.id > start)) after = last.id;
+        else if (again) break;
+        else [after, again] = [null, true];
       }
     } catch (e) {
       console.error("[maya sweep] alerts not read", e instanceof Error ? e.message : String(e));
     }
-    const triedAt = (x: (typeof owed)[number]) => (x.triedAt === null ? -Infinity : Date.parse(x.triedAt));
-    for (const { call } of owed.sort((a, b) => triedAt(a) - triedAt(b))) {
-      if (o.clock() >= now + ALERT_START_MS) return;
+    const triedAt = (x: (typeof owed)[number]) => (x.triedAt === null ? 0 : Date.parse(x.triedAt));
+    const until = o.clock() + ALERT_SEND_MS;
+    for (const [i, { call }] of owed.sort((a, b) => triedAt(a) - triedAt(b) || Date.parse(a.call.flag.at) - Date.parse(b.call.flag.at)).entries()) {
+      if (i && o.clock() >= until) return;
       if ((await bounded(Promise.resolve(alerts.send(call)))) === LATE) return;
     }
   }
 
-  async function placeStep<T>(step: Promise<T>): Promise<T | typeof LATE> {
-    let wait: ReturnType<typeof setTimeout> | undefined;
-    const late = new Promise<never>((_, reject) => (wait = setTimeout(() => reject(new Error("no answer in time")), o.placeTimeoutMs ?? SWEEP_PLACE_MS)));
-    try {
-      return await bounded(Promise.race([step, late]));
-    } finally {
-      clearTimeout(wait);
-    }
-  }
+  const placeStep = <T>(step: Promise<T>) => bounded(inTime(step, o.placeTimeoutMs ?? SWEEP_PLACE_MS));
 
   async function pages(kind: SweepKind, newest: string, read: (after: SweepCursor | null) => Promise<CallRecord[]>, cursorOf: (r: CallRecord) => SweepCursor, isDue: (r: CallRecord) => boolean, counted: "ended" | "retried"): Promise<boolean> {
     let stored: SweepPlace | null = null;

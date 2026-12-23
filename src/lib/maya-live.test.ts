@@ -401,7 +401,7 @@ describe("the live lesson", () => {
     const { live, fresh } = await offered();
     const { notes } = live.hear(said);
     expect(fresh()).toEqual(kinds);
-    if (!kinds.length) expect(notes).toEqual([expect.stringMatching(/is 23\. Check what they said/)]);
+    if (!kinds.length) expect(notes).toEqual([expect.stringMatching(/is 23\. Check what they said|asking if it is 23/)]);
   });
 
   it("does not credit a fresh answer that came after one that was not clear", async () => {
@@ -927,6 +927,64 @@ describe("the live lesson", () => {
     expect(live.session.solved).toBe("child");
     expect(live.session.assistance).toContain("hint");
     expect(fresh()).toEqual([]);
+  });
+
+  it.each(["It's definitely 22.", "I got 22 this time.", "It's 22, not 23."])("takes back the credit for the fresh question for another answer in any words, before and after praise: %s", async (line) => {
+    for (const praise of [false, true]) {
+      const { live, fresh } = await offered();
+      live.hear("23", true, { from: 0, steps: [{ text: "23", to: 400 }] });
+      if (praise) { live.say("Great!", 800); live.replied(); }
+      live.hear(line, true, { from: 2600, steps: [{ text: line, to: 3400 }] });
+      expect(fresh()).toEqual([]);
+    }
+  });
+
+  it.each([["I changed my first answer to 56."], ["For the first one", "I meant 56"], ["27 plus 39", "is 56."], ["For the first one", "um", "I meant 56"]])("opens the workbook question again when the child goes back to it, also in pieces: %s %s %s", async (...pieces) => {
+    const { live } = await offered();
+    pieces.filter(Boolean).forEach((text, i) => live.hear(text, true, { from: 1000 + i * 1400, steps: [{ text, to: 1800 + i * 1400 }] }));
+    expect(live.session.solved).toBeNull();
+  });
+
+  it("does not take the fresh answer for the workbook answer when the child first names the other one", async () => {
+    const { live, fresh } = await offered();
+    live.hear("The first one was easy", true, { from: 1000, steps: [{ text: "The first one was easy", to: 1800 }] });
+    live.hear("and this one is 23", true, { from: 2400, steps: [{ text: "and this one is 23", to: 3400 }] });
+    expect(live.session.solved).toBe("child");
+    expect(live.report.fresh?.right || fresh().length === 0).toBe(true);
+  });
+
+  it.each(["Dad just read out the answer.", "My brother yelled out the answer.", "She read me the answer."])("counts help the child tells of after Maya's reply, also when the reader misses it: %s", async (line) => {
+    const { live } = await lesson("add-27-39");
+    live.hear("66");
+    live.say("How did you get that?");
+    live.replied();
+    live.hear(line);
+    expect(live.session.assistance).toContain("hint");
+    const again = await offered();
+    again.live.hear("23");
+    again.live.say("How did you get that?");
+    again.live.replied();
+    again.live.hear(line);
+    expect(again.fresh()).toEqual([]);
+  });
+
+  it.each(["Is it 66?", "66?", "Maybe 66?", "Would it be 66?", "It's 66, right?", "I guess it might be 66"])("asks the child why when they only guess the right answer, and tells it as a fact the next time: %s", async (line) => {
+    const { live } = await lesson("add-27-39");
+    const first = live.hear(line).notes.join(" ");
+    expect(live.session.solved).toBeNull();
+    expect(first).toMatch(/Don't say yet if it is right.*Ask in a friendly way what makes them think so/);
+    expect(first).not.toContain("66 is the right final answer");
+    live.say("What makes you think so?");
+    live.replied();
+    expect(live.hear(line).notes.join(" ")).toContain("66 is the right final answer");
+    live.hear("66");
+    expect(live.session.solved).toBe("child");
+  });
+
+  it("asks the child why when they only guess the answer to the fresh question", async () => {
+    const { live } = await offered();
+    expect(live.hear("Is it 23?").notes.join(" ")).toMatch(/They are asking if it is 23.*Don't say yet if it is right/);
+    expect(live.hear("Is it 23?").notes.join(" ")).toMatch(/is 23\. Check what they said/);
   });
 
   it("still takes an answer to the fresh question after the workbook question was opened again", async () => {

@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import { learningEvents } from "@/lib/learning-events";
@@ -182,8 +183,50 @@ describe("alerts nobody sent", () => {
     const s = await many(ALERT_PAGE + 1);
     const { unsent } = s.alerts;
     let pages = 0;
-    await s.sweep({ alerts: { ...s.alerts, unsent: async (calls) => { if (pages++) throw new Error("down"); return unsent(calls); } } });
+    await s.sweep({ alerts: { ...s.alerts, unsent: async (calls) => { if (calls.length && pages++) throw new Error("down"); return unsent(calls); } } });
     expect(s.sends).toEqual([s.ids[0]]);
+  });
+});
+
+describe("alerts behind many flagged calls and slow reads", () => {
+  function crowd(count: number, unsent: readonly number[], onRead: (page: number) => number) {
+    const s = setup();
+    const flagged = Array.from({ length: count }, (_, i): AlertCall => ({
+      id: `${createHash("sha256").update(String(i)).digest("hex").slice(0, 8)}-0000-4000-8000-${String(i).padStart(12, "0")}`,
+      kind: "chat", parentId: PARENT, childId: CHILD, flag: { level: "safety_concern", at: new Date(T0 + i * 1000).toISOString() },
+    }));
+    const owed = new Set(unsent.map((i) => flagged[i].id));
+    let page = 0;
+    const alerts: OwedAlerts = {
+      list: async () => [],
+      unsent: async (calls) => { s.advance(1300); return calls.filter((x) => owed.has(x.id)).map((call) => ({ call, triedAt: null })); },
+      send: async ({ id }) => owed.delete(id),
+    };
+    const source = { ...s.inner, flaggedCalls: async (_from: string, after: string | null, limit: number) => {
+      s.advance(onRead(++page));
+      return flagged.toSorted((a, b) => (a.id < b.id ? -1 : 1)).filter((x) => after === null || x.id > after).slice(0, limit);
+    } };
+    s.set(T0 + count * 1000);
+    return { ...s, owed, run: () => { page = 0; return sweepAbandonedCalls({ calls: mayaCalls(sweepSeams(s.seams)), source, alerts, clock: s.now }); } };
+  }
+
+  it("finds one owed alert in 201 when every read takes 1.3 seconds", async () => {
+    const s = crowd(201, [200], () => 1300);
+    await s.run();
+    expect([...s.owed]).toEqual([]);
+  });
+
+  it("finds each owed alert in a few hours when one run can read only a part of the list", async () => {
+    const s = crowd(1500, [0, 300, 749, 1100, 1499], () => 1300);
+    for (let i = 0; i < 16; i++) { await s.run(); s.advance(15 * 60_000); }
+    expect([...s.owed]).toEqual([]);
+  });
+
+  it("sends what it has when a later read fails after more than ten seconds", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const s = crowd(201, Array.from({ length: 201 }, (_, i) => i), (page) => { if (page === 1) return 0; s.advance(10_001); throw new Error("down"); });
+    await s.run();
+    expect(s.owed.size).toBeLessThan(201);
   });
 });
 

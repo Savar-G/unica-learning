@@ -29,6 +29,7 @@ const PEOPLE = [
 const TOLD_HELP = [
   "\\b(?:did|do|does|worked|solved|figured|wrote|found|counted|added) (?:it|that|this|them|all|some|part|the \\w+)\\b[^.?!]*\\bfor me\\b",
   `\\b(?:${FAMILY}|teachers?|tutor)(?:'s)? (?:and (?:i|me) )?(?:\\w+ ){0,3}(?:did|does|do it|do this|do that|worked|solved|figured|wrote|found|counted|added|helping|answer)\\b`, `\\b${FAMILY}(?:'s)? (?:\\w+ )?(?:taught|explained)\\b`, "\\b(?:teachers?|tutor) (?:\\w+ )?(?:taught|explained|went over|did) (?:(?:me|us) )?(?:this|that|it)\\b(?! way\\b)",
+  `\\b(?:${FAMILY}|teachers?\\b|tutor\\b)(?:'s)? (?:\\w+ ){0,6}answers?\\b`, "(?<!\\b(?:i|you|just|we) )\\b(?:read|yelled|shouted|called|blurted|sent) (?:me |us |it |out |over )*(?:out )?(?:the |his |her |their )?answer\\b",
   `\\b(?:with|asked|from|had) (?:my |our |the )?(?:${FAMILY}|teachers?\\b|tutor\\b)`, "\\b(?:used|asked|with|from) (?:[\\w']+ ){0,3}(?:phone|app|tablet|ipad|computer|laptop|internet)\\b", "\\b(?:got|get|found|checked|did|saw|answer|typed|searched)\\b[^.?!]*\\b(?:phone|app|tablet|ipad|computer|laptop|internet|online)\\b",
   "(?<!\\b(?:i|you|it|question|page|problem|workbook) (?:just )?)\\b(?:told|tells|telling|said|says|showed|shows|showing|gave|gives|giving|helped|helps)\\b", "\\byou (?:just )?(?:told|showed|helped|gave)\\b",
   "\\b(?:got|had|used|with|from) (?:your|an?|some|the|that) (?:\\w+ )?(?:hints?|help)\\b", "\\bback of the (?:book|page|workbook)\\b", "\\b(?:was|were|is|it's|that's) written (?:on|in|at)\\b", "\\b(?:taught|teached) me\\b[^.?!]*\\b(?:this one|this question|this problem|the answer)\\b",
@@ -76,14 +77,14 @@ const SMALL = "(?:um+|uh+|hmm+|oh|so|well|ok|okay|yeah|and|then|now|maybe)";
 const CLAIMED = new RegExp(`\\b(?:it's|it is|it was|that's|that is|that was|it equals|equals|it makes|that makes|i got|i get|i have|make it|chang\\w* (?:it|that|this) to|(?:should|must|could|might|has to|have to) be|(?:comes|came|come) (?:out )?to|went with|ends? up (?:as|with|at)|i(?:'ll|'d)? say|i(?:'m|'ll| will)? (?:choose|choosing|pick|picking|put|putting|wrote|write|writing)(?: down)?)(?: (?:now|just|still|really))? (${N})${NEXT}`, "g");
 const LONE = new RegExp(`(?<=^|[,.;!?])\\s*(?:${SMALL},? )*(${N})${NEXT}`, "g");
 const LISTED = new RegExp(`${N}(?:,? (?:and |then )?${N}){2,}`, "g");
-const EARLIER_ONE = "(?:(?:the|my|that|your) )?(?:very )?(?:first|last|other|workbook|bigger|big|earlier|previous|old|real) (?:one|#1|question|problem|sum|page)";
+const EARLIER_ONE = "(?:(?:the|my|that|your) )?(?:very )?(?:(?:first|last|other|workbook|bigger|big|earlier|previous|old|real) (?:one|#1|question|problem|sum|page)|(?:first|other|workbook|earlier|previous|old) answer)";
 const THIS_ONE = new RegExp(` ?\\b(?:for|on|in|to) (?:${EARLIER_ONE}|th(?:is|at) (?:#1|question|problem|sum))(?!\\w|\\.\\d)`, "g");
 const WHOLE_OF = `(?:the (?:whole|entire|question|problem|sum|end|workbook|page)\\b|this(?= ?(?:$|[.,!?]))|it\\b|all\\b|total\\b|everything\\b|sure\\b|real\\b|now\\b)`;
 const OF_A_PART = `(?! ${OP} #| (?:when|if|at first|before|earlier|first)\\b| (?:for|to|in) (?!${WHOLE_OF}))`;
 const GIVES = [
   `\\banswer(?:'s| is| was| would be| should be| comes to| equals)?(?: (?:now|just|still|really))? (${N})`,
   `(${N}) (?:is|as) (?:my|the) (?:(?!wrong|first|old|other|incorrect)\\w+ ){0,2}answer\\b`,
-  `\\b(?:chang|switch)\\w* (?:(?:my|the) )?(?:(?:final |whole )?answer |mind )?(?:from ${N} )?to (?:an? )?(${N})`,
+  `\\b(?:chang|switch)\\w* (?:(?:my|the) )?(?:(?:final |whole |first |last |old |other |earlier )?answer |mind )?(?:from ${N} )?to (?:an? )?(${N})`,
   `\\b(?:go|going|stick|sticking|stay|staying) with (?:the )?(${N})`,
   `\\bmake (?:that|my answer|the answer) (?:an? )?(${N})`,
   `\\b(?:got|get|it's|it is|that's|say|said) (${N}) instead\\b(?! of)`,
@@ -95,6 +96,13 @@ const BACK_AGAIN = /\b(?:no|wait|actually|but|now|i mean|sorry|oops)\b/;
 const TURNED = "(?:no+|nope|nah|or|and|wait|hold on|actually|oops|whoops|sorry|i mean|i meant|i think|i guess|maybe|perhaps|probably|is it|was it|it's|it is|it was|that's|should be|could it be|make (?:that|it)|(?:the|my) answer is|i got|um+|uh+|oh|so|well|hmm+|ok|okay)";
 const TURNED_TO = new RegExp(`^[\\s,.;]*(?:${TURNED}[,.]* )+(${N})[\\s,.!?]*$`);
 const EITHER = new RegExp(`(${N}),? or (?:(?:maybe|is it|was it|it's|perhaps|even) )*(${N})`, "g");
+const DENIED = new RegExp(`,? ?\\b(?:not|isn't|wasn't|ain't) (?:really |actually |the |a )?(${N})`, "g");
+const PART_FIRST = /\b(?:for|in|on|with) (?:just )?(?:the |my )?(?:ones|tens|units|hundreds|first (?:part|step|bit)|second (?:part|step|bit))\b[^.;!?]*$/;
+const OLD_ONE = /\b(?:thought|(?<!\bi )said|was|were|had|first|if|used to|before|earlier|instead of|rather than|from|wrote|page|number|question|problem|grade|room|level|line|step)\b[^,.;!?]*$/;
+const AGE = new RegExp(`\\b(?:i'm|i am|he's|she's|they're|(?:${FAMILY}) (?:is|was|has)) $|#\\d+:$`);
+const WORKING = new RegExp(`\\b(?:${DID}|went|jumped|got to|rounded|need|needed|left)\\b`);
+const DONE_AGAIN = /\b(?:again|re-?(?:did|do|counted|checked|added|worked)|check(?:ed)?|mistakes?|messed up|wrong|instead|chang\w*|switch\w*|fix\w*)\b/;
+const AFTER_IT = new Set("this that now again altogether total in instead because cause cuz since i it is so and but then for on all when if at or not really actually sorry maya please right too there here finally you to".split(" "));
 const valueOf = (token: string) => Number(token.slice(1));
 
 function marked(text: string): string {
@@ -127,6 +135,13 @@ export const aboutEarlier = (text: string, question: string) => {
   return new RegExp(`\\b${EARLIER_ONE}\\b`, "i").test(text) || (!!asked && said.includes(asked.a) && said.includes(asked.b));
 };
 
+const THIS_NEW = /\b(?:this|new|second|next|easy) (?:one|question|problem|sum)\b|\b(?:and|but) this\b/i;
+export function goesBack(text: string, lead: string, question: string, answer: unknown, known: ReadonlySet<number>): boolean {
+  const other = (x: string) => givesOther(x, question, answer, { known, step: false });
+  if (aboutEarlier(text, question) && other(text)) return true;
+  return lead !== "" && !THIS_NEW.test(text) && aboutEarlier(lead, question) && numbersIn(lead.replace(/\bone\b/gi, "")).every((n) => numbersIn(question).includes(n)) && other(`${lead} ${text}`);
+}
+
 export function changesAnswer(text: string, question: string, answer: unknown, around: Around): boolean {
   if (turnsBack(text) || !numbersIn(text).length) return true;
   const last = numbersIn(text).at(-1)!;
@@ -135,14 +150,16 @@ export function changesAnswer(text: string, question: string, answer: unknown, a
 }
 
 export function givesOther(text: string, question: string, answer: unknown, { known, step }: Around): boolean {
-  const said = marked(text).replace(THIS_ONE, "");
+  const all = marked(text).replace(THIS_ONE, "");
+  const said = all.replace(DENIED, "");
+  if (typeof answer === "number" && [...all.matchAll(DENIED)].some((x) => valueOf(x[1]) === answer)) return true;
   const last = [...said.matchAll(new RegExp(N, "g"))].map((x) => valueOf(x[0])).at(-1);
   if (typeof answer !== "number" || last === undefined) return false;
   if ([...said.matchAll(EITHER)].some((x) => { const [a, b] = [valueOf(x[1]), valueOf(x[2])]; return a !== b && (a === answer || b === answer); })) return true;
-  const given = GIVES.flatMap((x) => [...said.matchAll(x)]).filter((x) => valueOf(x[1]) !== answer);
+  const given = GIVES.flatMap((x) => [...said.matchAll(x)]).filter((x) => valueOf(x[1]) !== answer && !(PART_FIRST.test(said.slice(0, x.index)) && onTheWay(question, valueOf(x[1])) !== null));
   if (last === answer) return given.some((x) => { const after = said.slice(x.index + x[0].length); return !NOT_NOW.test(said.slice(0, x.index)) && NO_LONGER.test(after) && !BACK_AGAIN.test(after); });
   if (given.length) return true;
-  const turned = turnsBack(text) ? TURNED_TO.exec(said.replace(new RegExp(`\\bnot ${N}`, "g"), "")) : null;
+  const turned = turnsBack(text) ? TURNED_TO.exec(said) : null;
   if (turned && valueOf(turned[1]) !== answer && !(step && known.has(valueOf(turned[1])))) return true;
   const { rest, wrong } = withoutSums(said, question, answer);
   if (wrong) return true;
@@ -150,7 +167,12 @@ export function givesOther(text: string, question: string, answer: unknown, { kn
   const bare = new RegExp(`^[\\s,.;]*(?:${SMALL},? )*(?:(?:it's|it is|that's|that is|i got|i get|it equals|equals) )?(${N})[\\s,.!]*$`).exec(rest.replace(WHY, ""));
   if (bare) return valueOf(bare[1]) !== answer && !small(valueOf(bare[1])) && !(step && (known.has(valueOf(bare[1])) || onTheWay(question, valueOf(bare[1])) !== null));
   const claims = [...rest.matchAll(CLAIMED), ...rest.replace(LISTED, ";").matchAll(LONE)].map((x) => valueOf(x[1]));
-  return claims.some((n) => n !== answer && !small(n) && !known.has(n) && onTheWay(question, n) === null);
+  const other = (n: number) => n !== answer && !small(n) && !known.has(n) && onTheWay(question, n) === null;
+  if (claims.some(other)) return true;
+  const loose = [...rest.matchAll(new RegExp(N, "g"))].at(-1);
+  if (!loose || !other(valueOf(loose[0])) || OLD_ONE.test(rest.slice(0, loose.index)) || AGE.test(rest.slice(0, loose.index)) || (WORKING.test(rest) && !DONE_AGAIN.test(rest))) return false;
+  const next = /^ ([\p{L}']+)/u.exec(rest.slice(loose.index + loose[0].length))?.[1];
+  return !next || AFTER_IT.has(next) || question.toLowerCase().includes(next);
 }
 
 export function cleanAnswer(text: string, question: string): number | null {

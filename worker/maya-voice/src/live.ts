@@ -95,7 +95,7 @@ export class LiveCallRun {
     }, call.live.trace().turns.flatMap((t) => (t.kind === "child" ? [t.text] : [])));
     this.math = new SpokenMath({
       callId: call.id, timers, checker: options.checker, live: call.live, onEvent: options.onEvent,
-      talking: () => this.talking, muted: () => this.words.worrying, busy: () => this.busy, mayaAt: () => this.turns.lastMaya, childAt: () => this.turns.lastChild, unheard: () => this.unheard || this.words.open, reply: (text) => options.mouth.reply(text), save: () => this.save(),
+      talking: () => this.talking, muted: () => this.words.worrying, busy: () => this.busy, mayaAt: () => this.turns.lastMaya, childAt: () => this.turns.lastChild, unheard: () => this.unheard || this.words.open, drowning: () => this.turns.listening, mutedSince: (at) => this.turns.mutedSince(at), lost: (mark) => this.turns.lost(mark), reply: (text) => options.mouth.reply(text), save: () => this.save(),
     });
     this.money = new HeldMoney(timers, () => call.cover?.());
     this.quietFrom = this.timers.now();
@@ -318,7 +318,7 @@ export class LiveCallRun {
     if (held.length && !this.turns.replying) this.live.replied();
   }
 
-  partial(text: string, id?: string, from?: number, to?: number, piece?: number) {
+  partial(text: string, id?: string, from?: number, to?: number, piece?: number, early?: number) {
     if (!text.trim() || this.sealed) return;
     this.turns.transcript();
     if (this.talking) {
@@ -326,7 +326,7 @@ export class LiveCallRun {
       this.hold();
       this.clocks.start("held", HOLD_MS, () => this.release());
     }
-    this.words.partial(text, id, from, to, piece);
+    this.words.partial(text, id, from, to, piece, early);
   }
 
   heard(text: string, id?: string, from?: number, to?: number) {

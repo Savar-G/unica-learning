@@ -119,8 +119,8 @@ export function memoryCallStore(options: { testFamilies: readonly string[]; cloc
     },
     async flaggedCalls(writtenFrom, after, limit) {
       return [...rows.values()]
-        .flatMap(({ id, kind, parentId, childId, flag }) => (flag && (written.get(id) ?? 0) >= Date.parse(writtenFrom) && afterCursor(flag.at, id, after) ? [copy({ id, kind, parentId, childId, flag })] : []))
-        .sort((a, b) => Date.parse(a.flag.at) - Date.parse(b.flag.at) || a.id.localeCompare(b.id))
+        .flatMap(({ id, kind, parentId, childId, flag }) => (flag && (written.get(id) ?? 0) >= Date.parse(writtenFrom) && (after === null || id > after) ? [copy({ id, kind, parentId, childId, flag })] : []))
+        .sort((a, b) => (a.id < b.id ? -1 : 1))
         .slice(0, limit);
     },
     async readPlace(kind) {
