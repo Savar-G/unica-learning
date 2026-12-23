@@ -565,6 +565,8 @@ grant execute on function public.assessment_receipt_invoices(uuid) to service_ro
 -- never fixes a full price while the reward is undecided. A correction no longer counts the children of a returned reward.
 -- "settled" says that the payment comes from a complete answer that agrees with itself. It replaces the first payment on
 -- record, unless a newer reading is there, and gives back what an earlier reading took. Without it nothing is given back.
+-- A revocation takes its read number when it is saved, not when its read began. So only a read that began after that can give
+-- the reward back, and of two reads that overlap, the one that saw the refund counts, whichever is saved first.
 do $migration$
 declare
   definition text := pg_get_functiondef('public.referral_command(jsonb)'::regprocedure);
@@ -588,19 +590,27 @@ begin
     [$sql$raise exception 'referral_paid_receipt'; end if;$sql$, $sql$raise exception 'referral_paid_receipt'; end if;
     if settled then
       if exists(select 1 from public.referral_invoice_risk where invoice=i and account_id<>a.id)
-        or exists(select 1 from public.referral_operations where invoice=i and parent_id is distinct from p) then raise exception 'referral_invoice_scope'; end if;
-      if exists(select 1 from public.referral_invoice_risk where invoice in (i,a.first_invoice) and read_order>(p_command->>'readOrder')::bigint) then return jsonb_build_object('ok',true); end if;
+        or exists(select 1 from public.referral_operations where invoice=i and parent_id is distinct from p)
+        or exists(select 1 from assessment_metrics.receipts ar join public.assessment_v2_attempts t on t.id=ar.attempt_id where ar.invoice=i and t.parent_id<>p) then raise exception 'referral_invoice_scope'; end if;
+      if exists(select 1 from public.referral_invoice_risk where read_order>(p_command->>'readOrder')::bigint
+        and (invoice in (i,a.first_invoice) or invoice in (select revoked_invoice from public.referral_rewards where source_id=a.id))) then
+        return case when p_command->>'risk'='revoke' then public.referral_command(p_command || jsonb_build_object('action','risk')) else jsonb_build_object('ok',true,'change','late') end;
+      end if;
       update public.referral_accounts set first_payment_at=(p_command->>'firstPaymentAt')::bigint,first_invoice=null,first_paid_at=null where id=a.id;
     end if;$sql$],
     [$sql$set risk='revoke',risk_revision=risk_revision+1 where source_id=a.id and risk<>'revoke';$sql$, $sql$set risk='revoke',revoked_invoice=i,risk_revision=risk_revision+1 where source_id=a.id and risk<>'revoke';
-      if found then change:='revoked'; end if;$sql$],
+      if found then change:='revoked'; p_command:=p_command || jsonb_build_object('readOrder',nextval('public.referral_read_order')); end if;$sql$],
     [$sql$perform public.referral_command(p_command || jsonb_build_object('action','risk'));$sql$, $sql$if settled and p_command->>'risk'<>'revoke' then
       update public.referral_invoice_risk set risk=p_command->>'risk' where invoice=i and risk='revoke';
       update public.referral_rewards set risk=p_command->>'risk',revoked_invoice=null,risk_revision=risk_revision+1 where source_id=a.id and revoked_invoice is not null
         and (a.first_payment_at<a.applied_at and not exists(select 1 from public.referral_operations ro where ro.invoice=a.first_invoice and ro.parent_id=p)) is not true;
       if found then change:='restored'; end if;
     end if;
-    return jsonb_strip_nulls(jsonb_build_object('change',change) || public.referral_command(p_command || jsonb_build_object('action','risk')));$sql$],
+    return jsonb_strip_nulls(jsonb_build_object('change',change,'withdrawn',case when change='restored' then (select jsonb_agg(jsonb_build_object('family',ro.parent_id,'invoice',ro.invoice,'reward',rr.id))
+      from public.referral_operations ro join public.referral_entitlements re on re.id=ro.entitlement_id join public.referral_rewards rr on rr.id=re.reward_id
+      where rr.source_id=a.id and ro.state='absent' and ro.invoice is not null) end) || public.referral_command(p_command || jsonb_build_object('action','risk')));$sql$],
+    [$sql$values(i,a.id,(p_command->>'readOrder')::bigint,p_command->>'risk')$sql$,
+      $sql$values(i,a.id,case when p_command->>'risk'='revoke' then nextval('public.referral_read_order') else (p_command->>'readOrder')::bigint end,p_command->>'risk')$sql$],
     [$sql$select risk into risk_value from public.referral_invoice_risk where invoice=i;$sql$, $sql$select risk into risk_value from public.referral_invoice_risk where invoice=i;
       if risk_value='revoke' and exists(select 1 from public.referral_rewards where source_id=a.id and risk<>'revoke') then change:='revoked'; end if;$sql$],
     [$sql$risk=case when risk='revoke' then 'revoke' else risk_value end where source_id=a.id;$sql$, $sql$risk=case when risk='revoke' then 'revoke' else risk_value end,
