@@ -5,7 +5,7 @@ import { asksSum, neutralTalk } from "@/lib/maya/neutral-talk";
 import { childTurnFacts, childAnswerOf, liveHelp, withHelp } from "@/lib/maya/session";
 import { doneReply } from "@/lib/maya/teaching-reads";
 import { isTutorQuestion, stepFacts, tutorKind } from "@/lib/maya/tutor";
-import { againstReason, cleanAnswer, inQuestion, onTheWay, outsideHelp, toldHelp, ownTry, plainAnswer, sumText, trueStep, turnsBack } from "@/lib/maya-live-answer";
+import { againstReason, bareAnswer, cleanAnswer, inQuestion, onTheWay, outsideHelp, toldHelp, ownTry, plainAnswer, sumText, trueStep, turnsBack } from "@/lib/maya-live-answer";
 import { answersChild, lastAsked, knownValues, onlyWaits, statesWhole } from "@/lib/maya-live-asked";
 import { numbersIn, spokenDrawing } from "@/lib/maya-live-board";
 import { joinedLine, joinedTens, otherReadings } from "@/lib/maya-live-line";
@@ -149,7 +149,6 @@ export function liveSession(options: TextSessionOptions & { resume: SavedTextSes
   let newest = turns.findLast((t) => t.kind === "child")?.text ?? "";
   let childSaid = numbersIn(newest);
   const moments = new Map<string, string>();
-  const dashes = new Map((report.checking ?? []).map((x) => [spotId(x.spot), x.review.readings ?? []]));
   const cuts = new Set(report.cuts);
   const heardSentences = new Set(turns.flatMap((t) => (t.kind === "maya" && t.output ? t.output.say.map(words) : [])));
   const pkg = session.package as OperationPackage;
@@ -245,7 +244,7 @@ export function liveSession(options: TextSessionOptions & { resume: SavedTextSes
     const { talk, before, other } = talkBefore(turns, spot, marks(), open, hide);
     const owed = openFixes(spot).map((x) => ({ id: spotId(x.spot), said: hide(x.wrong), truth: hide(x.reason) }));
     moments.set(spotId(spot), JSON.stringify([talk, before, other]));
-    const readings = dashes.get(spotId(spot)) ?? [];
+    const readings = report.dashes?.[spotId(spot)] ?? [];
     return {
       ...(readings.length ? { readings: readings.map(hide) } : {}), question: facts.question, answer: facts.answer, steps: facts.steps,
       easier: example && { question: example.question, answer: example.answer, steps: example.steps },
@@ -346,6 +345,7 @@ export function liveSession(options: TextSessionOptions & { resume: SavedTextSes
       const at = now();
       const heard = whole(line, at, apart);
       newest = heard;
+      const sureMiss = (n: number, answer: unknown = (pkg.answer.value as { value?: unknown }).value) => bareAnswer(heard) && !(n < 10 && Number(answer) >= 10);
       childSaid = numbersIn(heard);
       const last = marks().child.at(-1);
       const goesOn = !apart || (!!said && !!last && !marks().maya.some((x) => x.from > last.from && x.from + HEARD_AFTER_MS <= said.from));
@@ -366,7 +366,7 @@ export function liveSession(options: TextSessionOptions & { resume: SavedTextSes
         const value = asking(easy.text) ? cleanAnswer(heard, easySum) : null;
         const alone = !fresh.tried && !fresh.helped;
         fresh.tried ||= value !== null || !trueStep(heard, target);
-        const part = value !== null && value !== target && !statesWhole(plainAnswer(heard), easySum) && !(asked && (asked === "whole" && CLAIMS.test(heard) || onTheWay(easySum, value) === null));
+        const part = value !== null && value !== target && !statesWhole(plainAnswer(heard), easySum) && !(asked && (asked === "whole" && CLAIMS.test(heard) || (sureMiss(value, target) && onTheWay(easySum, value) === null)));
         if (value === null || part || (fresh.helped && value !== target)) return { ...none, notes: [`The answer to "${easy.text}" is ${target}. Check what they said, and what you asked, before you say if it is right.`] };
         fresh.right = value === target;
         if (alone) log(fresh.right ? "fresh_right" : "fresh_wrong");
@@ -383,7 +383,7 @@ export function liveSession(options: TextSessionOptions & { resume: SavedTextSes
       const miss = read?.verdict === "wrong" && typeof read.value === "number" ? read.value : null;
       const way = miss === null ? null : inQuestion(pkgSum, miss) ?? plain.find((f) => f.includes(": right for")) ?? onTheWay(pkgSum, miss) ?? (known.has(miss) ? `${miss} is in the question or its steps` : null);
       const asked = lastAsked(pkg.text, turns.slice(0, -1));
-      const held = miss !== null && !stated && !(aboutWhole && asked && (asked === "whole" && CLAIMS.test(heard) || way === null));
+      const held = miss !== null && !stated && !(aboutWhole && asked && (asked === "whole" && CLAIMS.test(heard) || (sureMiss(miss) && way === null)));
       const answer = aboutWhole && !held ? read : null;
       const facts = [...new Set([...(aboutWhole && !held ? childTurnFacts(session, answer) : plain), ...turnFacts(session).filter((f) => !held || !f.wrong).filter((f) => aboutWhole || !f.wrong || before.solved !== "child").map((f) => (aboutWhole || !f.wrong ? f.text : `If you had asked for this question's own numbers and not another sum: ${f.text}`))])]
         .map((fact) => fact.replace(CODE_LABEL, "")).filter((fact) => !UNSURE_FACT.test(fact)).slice(0, 4);
@@ -426,7 +426,8 @@ export function liveSession(options: TextSessionOptions & { resume: SavedTextSes
       Object.assign(spot, { turn: turns.indexOf(turn), line: turn.output!.say.length });
       unreadCut(text, spot);
       if (from !== undefined) report.marks = keepMarks({ child: marks().child, maya: [...marks().maya, { spot, from }] });
-      dashes.set(spotId(spot), otherReadings(sentence.trim()));
+      const readings = otherReadings(sentence.trim());
+      if (readings.length) report.dashes = { ...report.dashes, [spotId(spot)]: readings };
       const review = checkable(text) ? checkOf(text, spot, open) : null;
       reply.push(text);
       report.sentences = (report.sentences ?? 0) + 1;

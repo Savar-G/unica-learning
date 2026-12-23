@@ -94,8 +94,11 @@ function holds(why: string, answer: number, question: string): boolean {
     }
     if (how === "less") return used.length === 2 && near(n) && (back ? b - a : a - b) === n;
     if (how === "move" && back) return used.length === 2 && near(n) && (b - a === n || [asked.a, asked.b].some((x) => x !== b && x + a === n));
-    if (used.length === 2 && !matched(a, b) && !(n % 10 === 0 && [a, b].some((x) => x === asked.a || x === asked.b))) return false;
-    return used.reduce((sum, x) => sum + x, 0) === n && (used.length > 2 || near(n));
+    if (used.reduce((sum, x) => sum + x, 0) !== n) return false;
+    if (used.length === 2) return near(n) && (matched(a, b) || (n % 10 === 0 && [a, b].some((x) => x === asked.a || x === asked.b)));
+    const tens = [asked.a, asked.b].map((x) => Math.floor(x / 10));
+    const known = (x: number) => one.has(x) || two.has(x) || results.has(x) || tens.includes(x) || x === 1 || x === 10;
+    return used.every(known) && [n, n * 10].some(near) && (tens.every((x) => used.includes(x)) || used.some((x, i) => used.some((y, j) => i !== j && matched(x, y))));
   };
   let at = 0;
   for (const x of said.matchAll(RESULT)) {
@@ -103,20 +106,25 @@ function holds(why: string, answer: number, question: string): boolean {
     const step = said.slice(at, x.index);
     if (n.length !== 1 || !comesTo(step, n[0])) return false;
     const used = numbersIn(step);
-    chained = results.size > 0 && used.length > 0 && (used.length === 1 || used.some((u) => results.has(u)));
+    if (!used.length && chained && last !== answer) return false;
+    chained = used.length > 0 ? results.size > 0 && (used.length === 1 || used.some((u) => results.has(u))) : chained;
     results.add(last = n[0]);
     at = x.index + x[0].length;
   }
   const rest = said.slice(at);
   const left = numbersIn(rest);
-  if (!left.length) return !chained || last === answer;
-  if (left.length === 1 && left[0] === answer) return true;
+  const wrongEnd = chained && last !== answer;
+  if (!left.length) return !wrongEnd;
   const written = [...rest.matchAll(WRITES)].map((x) => ({ carried: /^(?:carr|regroup)/i.test(x[1]), n: numbersIn(x[2])[0] }));
-  if (!written.length) return comesTo(rest, answer);
+  const works = COUNTS.test(rest) || /\b(?:add(?:ed|ing)?|plus)\b|\+/i.test(rest) || HOW.some(([, words]) => words.test(rest));
+  if (!written.length) return left.length === 1 && left[0] === answer && !works ? !wrongEnd : comesTo(rest, answer);
+  if (wrongEnd) return false;
   const ones = last ?? (asked.sign === "+" ? (asked.a % 10) + (asked.b % 10) : 0);
   return written.length === left.length && ones >= 10 && written.every(({ carried, n }) => (carried ? n === Math.floor(ones / 10) || n === ones - (ones % 10) : n === ones % 10));
 }
 export const againstReason = (text: string, question: string, answer: unknown) => typeof answer === "number" && !holds((WHY.exec(plainAnswer(text).trim()) ?? STEPS.exec(plainAnswer(text).trim()))?.[1] ?? "", answer, question);
+
+export const bareAnswer = (text: string) => ALONE.test(plainAnswer(text).trim());
 
 export function cleanAnswer(text: string, question: string): number | null {
   const plain = plainAnswer(text).trim();

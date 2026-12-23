@@ -84,7 +84,7 @@ export class SpokenMath {
       const read = (sentence: string) => runMathReview(this.host.checker!, { ...input, sentence }, MATH_LIMIT_MS, undefined, MATH_LIMIT_MS, this.stopped.signal);
       const result = await read(input.sentence);
       if (result.verdict === "false" && readings.length) {
-        const again = await Promise.all(readings.map(read));
+        const again = await Promise.all(readings.map(async (x) => { const first = await read(x); return first.verdict === "unsure" ? read(x) : first; }));
         if (again.some((x) => x.verdict === "true")) return unsure("the dash can be read two ways", result.reason);
         if (again.some((x) => x.verdict === "unsure")) return unsure("the dash can be read two ways, and one could not be checked", result.reason);
       }

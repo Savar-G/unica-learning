@@ -2470,6 +2470,32 @@ describe("turn timing in a live call", () => {
     expect(t.events.filter(([k]) => k === "sentence").map(([, v]) => v)).toEqual(["Seven plus nine is fifteen.", "Let's try again."]);
   });
 
+  it("keeps a short word the child heard just before Maya was muted, as one nobody can judge", () => {
+    const t = track();
+    const mark = t.now();
+    t.run(800, { room: true });
+    t.run(80, { maya: true, room: true });
+    t.run(120, { child: true, maya: true, room: true });
+    t.run(40, { child: true, maya: true, room: true });
+    t.turns.delta("Yes! ", mark);
+    t.run(500, { child: true, maya: true, room: true });
+    t.run(1500, { room: true });
+    expect(t.events.filter(([k]) => k === "sentence").map(([, v]) => v)).toEqual(["… Yes!"]);
+  });
+
+  it("does not mark a whole sentence as cut because the one before it was muted", () => {
+    const t = track();
+    const said = (text: string, ms: number, sound: Parameters<typeof t.run>[1]) => { t.turns.delta(text, t.now() - 940); t.run(ms, { room: true, ...sound }); };
+    said("Okay. ", 300, { maya: true });
+    t.run(140, { child: true, room: true });
+    said("Good! ", 200, { child: true, maya: true });
+    t.run(200, { room: true });
+    said("Seven plus nine ", 600, { maya: true });
+    said("is fifteen. ", 600, { maya: true });
+    t.run(1500, { room: true });
+    expect(t.events.filter(([k]) => k === "sentence").map(([, v]) => v)).toEqual(["Okay.", "Seven plus nine is fifteen."]);
+  });
+
   it("marks where words were muted in the middle of a sentence", () => {
     const t = track();
     t.turns.delta("Seven plus nine is ", t.now() - 900);
@@ -2704,6 +2730,20 @@ describe("turn timing in a live call", () => {
     expect(c.report()).not.toContain("wrong_math");
     expect(c.report()).toContain("unread_math");
     expect(c.said("reply").join(" ")).not.toMatch(/You just said/);
+  });
+
+  it("asks once more when one of the other readings could not be checked", async () => {
+    let failed = 0;
+    const c = await liveCall({ review: async (input) => {
+      if (/idea/.test(input.sentence)) return { verdict: "true", reason: "all true" };
+      if (/minus/.test(input.sentence) && !failed++) throw new Error("down");
+      return { verdict: "false", reason: "7 plus 9 is 16." };
+    } });
+    await c.join();
+    await c.maya("What's your first idea? ");
+    await c.maya("Let's try twenty -four next, but first, seven plus nine is fifteen. ");
+    await c.clock.advance(5000);
+    expect(c.report()).toContain("wrong_math");
   });
 
   it("never clears a wrong sentence by reading a plain hyphen as minus", async () => {

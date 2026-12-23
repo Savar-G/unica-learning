@@ -18,7 +18,7 @@ function takesAway(tens: string, rest: string): boolean {
 }
 export const joinedTens = (text: string) => text.replace(DASH_APART, (dash, tens: string, at: number) => `${tens}${takesAway(tens, text.slice(at + dash.length)) ? " - " : "-"}`);
 
-const MOST_DASHES = 3;
+const MOST_DASHES = 4;
 export function otherReadings(raw: string): string[] {
   const parts = raw.split(new RegExp(`(?<=\\b${TENS})(?: +-|-(?= )) *(?=${UNIT}\\b)`, "i"));
   const count = parts.length - 1;

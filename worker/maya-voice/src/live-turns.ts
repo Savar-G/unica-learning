@@ -151,7 +151,7 @@ export class LiveTurns {
   wasHeard(from: number | undefined) {
     if (from === undefined) return false;
     const heard = this.played(false, from + HEARD_FROM_MS, from + HEARD_TO_MS);
-    return heard >= HEARD_FOR_MS && heard >= this.mutedFor(from);
+    return heard >= HEARD_FOR_MS;
   }
 
   private played(muted: boolean, from: number, to: number) {
@@ -181,9 +181,11 @@ export class LiveTurns {
     const cut = this.dropped || this.played(true, this.lastMark + SOUNDS_AFTER_MS, mark + SOUNDS_AFTER_MS) >= CUT_MS;
     this.dropped = false;
     this.lastMark = mark;
-    const idle = !this.words.trim();
+    const torn = this.wasHeard(mark) && this.mutedFor(mark) >= HEARD_FOR_MS;
+    const before = this.words.trim();
+    const idle = !before;
     if (idle) this.wordsFrom = from;
-    this.words += cut && (this.words.trim() || /^\s*\p{Ll}/u.test(text)) ? ` ${GAP} ${text.trimStart()}` : text;
+    this.words += torn || (cut && ((before && !/[.!?]["')\]]*$/.test(before)) || /^\s*\p{Ll}/u.test(text))) ? ` ${GAP} ${text.trimStart()}` : text;
     this.lastDelta = this.now();
     this.open = true;
     if (idle && this.words.trim()) this.events.began(from);

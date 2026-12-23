@@ -27,11 +27,14 @@ export function lastAsked(question: string, turns: readonly TraceTurn[], since =
   return FIRST_ASK.test(ask) && talk.every((t) => t.kind !== "child" || HELLO.test(plain(t.text))) ? "first" : null;
 }
 
+const METHOD = /\b(?:carry|carried|carrying|add|adding|subtract|subtracting|take away|taking away|borrow|borrowing|regroup|regrouping|trade|trading|plus|minus|times|multiply|divide|ones|tens)\b/i;
+const ASKS_BACK = /^(?:(?:hmm+|good question|great question)[,.!]? )?(?:what|how|which|where|why|can you|could you|do you|would you)\b[^.!]*\?\W*$/i;
 const SMALL_TALK = /\b(?:hear me|your name|who are you|how are you|are you (?:a|an|real|there|ai)|bathroom|washroom|toilet|a break|stop now|leave now|all done)\b/i;
 const ASKS = /\?|^(?:(?:so|um|uh|but|and|okay|ok|wait|oh)[,.]? )*(?:do|does|did|should|shall|can|could|would|is|am|are|must|what|which|how|why|where) (?:i|it|that|this|we|the|you)\b/i;
 export function answersChild(question: string, text: string, turns: readonly TraceTurn[]): boolean {
   const asked = plain(turns.findLast((t) => t.kind === "child")?.text ?? "");
-  return ASKS.test(asked) && !SMALL_TALK.test(asked) && !onlyWaits(text) && !(/\?\W*$/.test(text) && neutralTalk(question, text));
+  if (onlyWaits(text) || (ASKS_BACK.test(plain(text)) && neutralTalk(question, text))) return false;
+  return (asked.match(/[^.?!]+[.?!]*/g) ?? []).some((x) => !SMALL_TALK.test(x) && (ASKS.test(x.trim()) || METHOD.test(x)));
 }
 
 const WAITS = new RegExp(`^${LEAD}(?:take your time|(?:there's )?no (?:rush|hurry)|i'm (?:listening|here)|how did you (?:get|do|work out|figure out|find) (?:that|it)(?: out)?|(?:can you )?tell me how you (?:got|did) (?:that|it)|i(?: didn't|'m sorry,? i didn't) (?:hear|catch) (?:you|that)|(?:can you )?say (?:that|it) again(?: for me)?)[?.!]*$`, "i");
