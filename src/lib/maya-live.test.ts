@@ -1283,7 +1283,7 @@ describe("the live lesson", () => {
     expect(first.session.assistance).toContain("hint");
   });
 
-  it.each([["Do I carry?", "Yes."], ["Do I subtract?", "No."], ["Do I add the ones first?", "Yes."], ["Should I carry a one?", "Sure."], ["Do I add or take away?", "Put the numbers together."], ["so do I start with the ones", "Yeah, go ahead."], ["Do I carry?", "Yes, what's next?"], ["Do I carry?", "Yes, can you tell me your answer?"], ["Do I subtract?", "No, what's your first idea?"], ["I carry, right", "Yes."], ["I should carry.", "Yes."], ["Can you hear me? Do I carry?", "Yes."], ["Do I add or take away?", "Put the numbers together, okay?"], ["Do I carry?", "… Yes!"]])("counts an answer to a question about the method as help: %s %s", async (question, answer) => {
+  it.each([["Do I carry?", "Yes."], ["Do I subtract?", "No."], ["Do I add the ones first?", "Yes."], ["Should I carry a one?", "Sure."], ["Do I add or take away?", "Put the numbers together."], ["so do I start with the ones", "Yeah, go ahead."], ["Do I carry?", "Yes, what's next?"], ["Do I carry?", "Yes, can you tell me your answer?"], ["Do I subtract?", "No, what's your first idea?"], ["I carry, right", "Yes."], ["I should carry.", "Yes."], ["Can you hear me? Do I carry?", "Yes."], ["Do I add or take away?", "Put the numbers together, okay?"], ["Do I carry?", "… Yes!"], ["Do I carry?", "Why don't you do that?"], ["Do I carry?", "How about we do that?"], ["Do I carry?", "Can you do that for me?"], ["Do I carry?", "What if you do?"], ["Do I carry or am I all done?", "Yes."], ["Can you hear me, do I carry?", "Yes."], ["Can you hear me, is it the left side?", "Yes."], ["I should start on the right", "Yes."], ["I should put them together", "Yes!"], ["I should count on", "Exactly."], ["I counted on", "Yes."], ["I added", "Yes."], ["I started on the left", "Not quite."], ["I should count on", "Great idea!"]])("counts an answer to a question about the method as help: %s %s", async (question, answer) => {
     const { live, fresh } = await offered();
     live.hear(question);
     live.say(answer);
@@ -1298,7 +1298,7 @@ describe("the live lesson", () => {
     expect(first.session.assistance).toContain("hint");
   });
 
-  it.each([["Do I carry?", "What do you think?"], ["Can you hear me?", "Yes, I can hear you."], ["What's your name?", "I'm Maya."]])("keeps credit when Maya gives nothing away: %s %s", async (question, answer) => {
+  it.each([["Do I carry?", "What do you think?"], ["Can you hear me?", "Yes, I can hear you."], ["What's your name?", "I'm Maya."], ["Do I carry?", "Why do you think that?"], ["Let me think", "Sure, take your time."], ["Can you hear me, Maya?", "Yes, I can hear you."], ["Hi Maya", "Great!"], ["I'm ready", "Great!"]])("keeps credit when Maya gives nothing away: %s %s", async (question, answer) => {
     const { live } = await lesson("add-27-39");
     live.hear(question);
     live.say(answer);
@@ -1316,7 +1316,7 @@ describe("the live lesson", () => {
     expect(fresh()).toEqual(["fresh_right"]);
   });
 
-  it.each(["7 and 9 and got 2", "7 and 9 and got 63", "20 and 30 and made 60", "7 and 9 and made 40", "20 and 30 and got 10", "twenty-seven and thirty-nine and got twelve", "7 and 9 and got 16 and then added 20 and got 50", "5 to 27"].map((x) => `added ${x}`).concat("subtracted 39 from 27 and got 12", "took 7 from 9 and got 16", "took 9 from 7 and got 2", "counted on 12", "subtracted 27 from 39", "added 27 and 27", "added 27 and 27 and got 54", "multiplied 27 by 39", "divided 7 by 9 and got 16", "divided 27 by 39 and got 66", "added 7 and 9 and got 16 and then added 20", "added 7 and 9 and got 16 and then subtracted 5", "used 7 and 9 and got 15", "added 27 and 3 and got 30 and then added 39 and got 69", "added 20 and 30 and got 50 and then I added 20 and got 70", "added 2 and 3 and 4 and got 9"))("counts a reason that does not hold as help: 66 because I %s", async (why) => {
+  it.each(["7 and 9 and got 2", "7 and 9 and got 63", "20 and 30 and made 60", "7 and 9 and made 40", "20 and 30 and got 10", "twenty-seven and thirty-nine and got twelve", "7 and 9 and got 16 and then added 20 and got 50", "5 to 27", "20 and 30 and 20 and got 70", "27 and 3 and got 30 and then I added 39 and got 69 and then I added 7 and 9 and got 16"].map((x) => `added ${x}`).concat("subtracted 39 from 27 and got 12", "took 7 from 9 and got 16", "took 9 from 7 and got 2", "counted on 12", "subtracted 27 from 39", "added 27 and 27", "added 27 and 27 and got 54", "multiplied 27 by 39", "divided 7 by 9 and got 16", "divided 27 by 39 and got 66", "added 7 and 9 and got 16 and then added 20", "added 7 and 9 and got 16 and then subtracted 5", "used 7 and 9 and got 15", "added 27 and 3 and got 30 and then added 39 and got 69", "added 20 and 30 and got 50 and then I added 20 and got 70", "added 2 and 3 and 4 and got 9"))("counts a reason that does not hold as help: 66 because I %s", async (why) => {
     const { live } = await lesson("add-27-39");
     live.hear(`66 because I ${why}`);
     expect(live.session.solved).toBe("child");
@@ -1334,7 +1334,7 @@ describe("the live lesson", () => {
     expect(againstReason(`66 because I ${why}`, "27 + 39 = ?", 66)).toBe(against);
   });
 
-  it.each(["added 8 and 5 and got 3", "added 8 and 5 and got 40", "added 8 and 5 and got 23", "added 8 and 5 and made 20", "took 8 from 5 and got 13", "added 8 and 5 and got 13 and then added 1 and got 23", "added 4 to 18", "added 4", "subtracted 5 from 18", "added 18 and 8", "multiplied 18 by 5", "added 5 and 5", "divided 8 by 5 and got 13", "divided 18 by 5 and got 23", "took 5 away and got 23", "added 8 and 5 and got 13 and then took away 10", "did 8 times 5 is 40", "did 8 minus 5 is 3", "did 2 plus 2 is 4", "added 18 and 2 and got 20 and then added 5 and got 25", "added 8 and 5 and got 13 and then added 5 and got 18", "added 8 and 5 and got 13 and carried 3", "added 8 and 5 and got 13 and wrote 1 and carried 3", "added 8 and 5 and got 13 and wrote 2 and carried 1", "added 5 and 5 and 5 and got 15", "added 8 and 5 and got 13 and then added 5 and got 18 and then I got 23", "added 8 and 5 and got 13 and then added 5 and got 18 and wrote 8", "added 8 and 5 and got 13 and then added 5 and got 18 and carried 1", "added 18 and 2 and got 20 and then added 5 and got 25 and wrote 5 and carried 2", "subtracted 23", "added 8 and 5 and got 13 and then I added 23", "added 8 and 5 and got 13 and carried 23"])("gives no fresh credit for: 23 because I %s", async (why) => {
+  it.each(["added 8 and 5 and got 3", "added 8 and 5 and got 40", "added 8 and 5 and got 23", "added 8 and 5 and made 20", "took 8 from 5 and got 13", "added 8 and 5 and got 13 and then added 1 and got 23", "added 4 to 18", "added 4", "subtracted 5 from 18", "added 18 and 8", "multiplied 18 by 5", "added 5 and 5", "divided 8 by 5 and got 13", "divided 18 by 5 and got 23", "took 5 away and got 23", "added 8 and 5 and got 13 and then took away 10", "did 8 times 5 is 40", "did 8 minus 5 is 3", "did 2 plus 2 is 4", "added 18 and 2 and got 20 and then added 5 and got 25", "added 8 and 5 and got 13 and then added 5 and got 18", "added 8 and 5 and got 13 and carried 3", "added 8 and 5 and got 13 and wrote 1 and carried 3", "added 8 and 5 and got 13 and wrote 2 and carried 1", "added 8 and 5 and 5 and got 18", "added 8 and 5 and got 13 and then I got 20 and carried 2", "added 8 and 5 and got 13 and then I got 18 and wrote 8", "added 8 and 5 and got 13 and then added 5 and got 18 and then added 8 and 5 and got 13 and carried 1", "added 5 and 5 and 5 and got 15", "added 8 and 5 and got 13 and then added 5 and got 18 and then I got 23", "added 8 and 5 and got 13 and then added 5 and got 18 and wrote 8", "added 8 and 5 and got 13 and then added 5 and got 18 and carried 1", "added 18 and 2 and got 20 and then added 5 and got 25 and wrote 5 and carried 2", "subtracted 23", "added 8 and 5 and got 13 and then I added 23", "added 8 and 5 and got 13 and carried 23"])("gives no fresh credit for: 23 because I %s", async (why) => {
     const { live, fresh } = await offered();
     live.hear(`23 because I ${why}`);
     expect(fresh()).toEqual([]);
@@ -1383,12 +1383,84 @@ describe("the live lesson", () => {
     const { live, options } = await lesson("add-27-39");
     live.say("What's your first idea?", 1000);
     const first = live.say("Twenty -four is just sixteen.", 5000);
-    expect(first.review?.readings).toEqual(["Twenty minus four is just sixteen."]);
+    expect(first.review?.readings).toEqual([{ sentence: "Twenty minus four is just sixteen." }]);
     live.hear("I got 56", true, { from: 2000, steps: [{ text: "I got 56", to: 2600 }] });
-    expect(live.changed().map((x) => x.review.readings)).toEqual([["Twenty minus four is just sixteen."]]);
+    expect(live.changed().map((x) => x.review.readings)).toEqual([[{ sentence: "Twenty minus four is just sixteen." }]]);
     const back = liveSession({ ...options, resume: JSON.parse(JSON.stringify(await live.saved())) });
     back.hear("no wait", true, { from: 2700, steps: [{ text: "no wait", to: 3000 }] });
-    expect(back.changed().map((x) => x.review.readings)).toEqual([["Twenty minus four is just sixteen."]]);
+    expect(back.changed().map((x) => x.review.readings)).toEqual([[{ sentence: "Twenty minus four is just sixteen." }]]);
+  });
+
+  const timed = (text: string, from: number) => ({ from, steps: [{ text, to: from + 800 }] });
+  it.each([["Do I carry?", "Yes!", true], ["Do I carry?", "What do you think?", false], ["Can you hear me?", "Yes!", false]])("counts Maya's answer to a question whose words came after it: %s %s", async (line, answer, helped) => {
+    const { live } = await lesson("add-27-39");
+    live.say("What's your first idea?", -3000);
+    live.replied();
+    live.say(answer, 1000);
+    live.hear(line, true, timed(line, 0));
+    live.hear("66", true, timed("66", 5000));
+    expect(live.session.assistance).toEqual(helped ? ["hint"] : []);
+    const { live: later, fresh } = await offered();
+    later.say(answer, 1000);
+    later.hear(line, true, timed(line, 0));
+    later.hear("23", true, timed("23", 5000));
+    if (helped) expect(fresh()).toEqual([]);
+  });
+
+  it("takes credit back when that question arrives after the right answer, and not for a question asked later", async () => {
+    const { live } = await lesson("add-27-39");
+    live.say("Yes!", 1000);
+    live.hear("66", true, timed("66", 5000));
+    expect(live.session.assistance).toEqual([]);
+    live.hear("Do I carry?", true, timed("Do I carry?", 0));
+    expect(live.session.assistance).toEqual(["hint"]);
+    const { live: after } = await lesson("add-27-39");
+    after.hear("66", true, timed("66", 0));
+    after.say("Yes!", 3000);
+    after.hear("Did I need to carry?", true, timed("Did I need to carry?", 2000));
+    expect(after.session.assistance).toEqual([]);
+  });
+
+  it.each(["I don't know the answer yet, I got 5 tens first.", "My answer for the tens before carrying is 50.", "I got 5 tens first, but that's not the answer.", "The answer isn't 50"])("never calls a step wrong because the child says the word answer: %s", async (heard) => {
+    const { live } = await lesson("add-27-39");
+    live.say("What is 27 plus 39?");
+    live.replied();
+    expect(live.hear(heard).notes.join(" ")).not.toMatch(/it is wrong|is not right for/);
+    expect(kindsOf(live)).not.toContain("wrong_answer");
+  });
+
+  it.each(["The answer is 50", "My final answer is 50.", "I think the answer is 50", "the whole answer is 50"])("still counts a plain wrong answer: %s", async (heard) => {
+    const { live } = await lesson("add-27-39");
+    live.say("What is 27 plus 39?");
+    live.replied();
+    live.hear(heard);
+    expect(kindsOf(live)).toContain("wrong_answer");
+  });
+
+  it("does not tell Maya that a true sum is wrong for the first step", async () => {
+    const { live } = await lesson("add-27-39");
+    live.say("What have you tried so far?");
+    live.replied();
+    expect(live.hear("I added 20 and 30 and got 50").notes.join(" ")).not.toMatch(/not right for the step/);
+  });
+
+  it("keeps both readings of a dash heard earlier in the talk, and after the worker comes back", async () => {
+    const { live, options } = await lesson("add-27-39");
+    live.say("What is twenty -four plus two?", 1000);
+    live.replied();
+    live.hear("18", true, timed("18", 4000));
+    const minus = [{ sentence: "That's right!", minus: ["twenty-four"] }];
+    expect(live.say("That's right!", 6000).review?.readings).toEqual(minus);
+    const back = liveSession({ ...options, resume: JSON.parse(JSON.stringify(await live.saved())) });
+    expect(back.say("That's right!", 6500).review?.readings).toEqual(minus);
+    const { live: child } = await lesson("add-27-39");
+    child.hear("Twenty -four is just sixteen.");
+    expect(child.say("That's right!").review?.readings).toEqual(minus);
+    const { live: open } = await lesson("add-27-39");
+    expect(open.say("That's right!", 6000, [timed("Twenty -four is just sixteen.", 1000)]).review?.readings).toEqual(minus);
+    const { live: plain } = await lesson("add-27-39");
+    plain.hear("Twenty-four is just sixteen.");
+    expect(plain.say("That's right!").review?.readings).toBeUndefined();
   });
 
   it("keeps two cut-off judgements with the same words after the worker comes back", async () => {

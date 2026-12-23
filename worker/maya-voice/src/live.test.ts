@@ -2732,6 +2732,28 @@ describe("turn timing in a live call", () => {
     expect(c.said("reply").join(" ")).not.toMatch(/You just said/);
   });
 
+  it.each([["What is twenty -four plus two? ", "18"], ["What's your first idea? ", "Twenty -four is just sixteen."]])("does not take back true praise when a dash before it can be read two ways: %s %s", async (question, line) => {
+    const c = await liveCall({ review: async ({ sentence, talk }) => (/right/.test(sentence) && !talk.some((x) => /twenty minus four/i.test(x)) ? { verdict: "false", reason: "It is not." } : { verdict: "true", reason: "all true" }) });
+    await c.join();
+    await c.maya(question);
+    await c.child(line);
+    await c.maya("That's right! ");
+    await c.clock.advance(3000);
+    expect(c.report()).not.toContain("wrong_math");
+    expect(c.report()).toContain("unread_math");
+    expect(c.said("reply").join(" ")).not.toMatch(/You just said/);
+  });
+
+  it("still corrects false praise when neither reading of a dash before it makes it true", async () => {
+    const c = await liveCall({ review: async ({ sentence }) => (/right/.test(sentence) ? { verdict: "false", reason: "It is not." } : { verdict: "true", reason: "all true" }) });
+    await c.join();
+    await c.maya("What is twenty -four plus two? ");
+    await c.child("19");
+    await c.maya("That's right! ");
+    await c.clock.advance(3000);
+    expect(c.report()).toContain("wrong_math");
+  });
+
   it("asks once more when one of the other readings could not be checked", async () => {
     let failed = 0;
     const c = await liveCall({ review: async (input) => {

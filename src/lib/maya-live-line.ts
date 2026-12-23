@@ -19,8 +19,21 @@ function takesAway(tens: string, rest: string): boolean {
 export const joinedTens = (text: string) => text.replace(DASH_APART, (dash, tens: string, at: number) => `${tens}${takesAway(tens, text.slice(at + dash.length)) ? " - " : "-"}`);
 
 const MOST_DASHES = 4;
+const MOST_APART = 3;
+const APART = `(?<=\\b${TENS})(?: +-|-(?= )) *(?=${UNIT}\\b)`;
+export const heardApart = (raw: string): string[] => [...raw.matchAll(new RegExp(`\\b(${TENS})${APART}(${UNIT})\\b`, "gi"))].map((x) => `${x[1]}-${x[2]}`.toLowerCase());
+export const asMinus = (text: string, apart: readonly string[]): string => apart.reduce((all, x) => all.replace(new RegExp(`\\b${x}\\b`, "gi"), (found) => found.replace("-", " minus ")), text);
+
+export interface Reading { sentence: string; minus?: string[] }
+export function allReadings(sentence: string, others: readonly string[], talk: readonly string[], apart: readonly string[]): Reading[] {
+  const said = talk.join(" ").toLowerCase();
+  const near = apart.filter((x) => said.includes(x)).sort((a, b) => said.lastIndexOf(b) - said.lastIndexOf(a)).slice(0, MOST_APART);
+  const ways = near.length > 1 ? [...near.map((x) => [x]), near] : near.map((x) => [x]);
+  return [...others.map((x) => ({ sentence: x })), ...ways.map((minus) => ({ sentence, minus })), ...(near.length ? others.map((x) => ({ sentence: x, minus: near })) : [])];
+}
+
 export function otherReadings(raw: string): string[] {
-  const parts = raw.split(new RegExp(`(?<=\\b${TENS})(?: +-|-(?= )) *(?=${UNIT}\\b)`, "i"));
+  const parts = raw.split(new RegExp(APART, "i"));
   const count = parts.length - 1;
   if (count < 1 || count > MOST_DASHES) return [];
   const same = (text: string) => text.replace(/ - /g, " minus ");

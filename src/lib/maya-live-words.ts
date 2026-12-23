@@ -7,7 +7,6 @@ const OWN_WORK = "(?:it|that|(?:the|that|your|your own) (?:(?:carried|extra|miss
 export const PRAISES = new RegExp(`^(?:(?:yes|yeah|yep|exactly|right|nice|great|good|and|oh)[,!]? )*(?:you (?:just |even )?${FIXED} ${OWN_WORK}(?:,? (?:and|then) (?:${FIXED} ${OWN_WORK}|got (?:\\d+|\\w+ty[ -]\\w+)))?(?: yourself| on your own| all by yourself)?|(?:yes|yeah|yep|exactly|perfect|nice|nicely|great|good|well done|that's (?:it|right|correct))(?:,? (?:right|correct|done|work|job|catch|recovery|thinking|spotted|fix|[\\d]+|\\w+ty[ -]\\w+)(?: (?:is )?(?:right|correct))?)?)[.!]*$`, "i");
 export const ONE_MORE = /\b(?:one more|another one|(?:try|do|add|count) one)\b(?! (?:(?:more |quick |easy |last )?(?:try|time|question|problem|sum|thing)|(?:more )?(?:like this|on your own|by yourself|yourself|all by|alone|solo|for|with|together))\b)/i;
 export const NEUTRAL_CUT = /^(?:hi|hello|hey|bye|what|how|who|where|when|why|tell me|take your|let's|i'm maya)\b/i;
-export const CLAIMS = /\banswer\b(?!.*\bso far\b)/i;
 export const ASKS_HELP = /\b(?:help|(?:do not|don't|dont) (?:get|know|understand)|confus\w*|makes no sense|show me|teach me|too hard|i can't|what do i do)\b/i;
 
 export const answerText = (value: AnswerValue): string => {

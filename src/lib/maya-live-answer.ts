@@ -6,7 +6,7 @@ const FILL = "(?:(?:um+|uh+|hmm+|oh|so|well|okay|ok|yeah|and)[,.]? )*";
 const HEDGE = "(?:i think|i guess|i believe|i'd say|maybe|probably|i'm (?:pretty |quite )?sure)";
 const HEDGED = new RegExp(`(^|[.!?] )(${FILL})${HEDGE},? (?:that )?((?:(?:it's|it is|that's|the answer is) )?${NUMBER})(?=$|[.!,]| because\\b| cause\\b)`, "gi");
 const HEDGED_AFTER = new RegExp(`^(${FILL}(?:(?:it's|it is|that's|the answer is) )?${NUMBER}),? ${HEDGE}(?=[.!]?$)`, "i");
-const LEAD = "(?:(?:it's|it is|that's|that is|i got|i get|(?:the|my) answer is|that makes|it makes|it equals|equals) )?";
+const LEAD = "(?:(?:it's|it is|that's|that is|i got|i get|(?:the|my) (?:final |whole )?answer is|that makes|it makes|it equals|equals) )?";
 const ALONE = new RegExp(`^${FILL}${LEAD}${NUMBER}[.!]*$`, "i");
 const SUM = /^(.*?)\s*(\+|-|−|–|×|\*|÷|\/|\b(?:plus|minus|times|divided by)\b)\s*(.*?)\s*(?:=|\b(?:is|makes|equals|gives)\b)\s*(.*)$/i;
 const SIGNS: Record<string, string> = { plus: "+", minus: "-", "−": "-", "–": "-", times: "*", "×": "*", "divided by": "/", "÷": "/" };
@@ -77,6 +77,7 @@ function holds(why: string, answer: number, question: string): boolean {
   const results = new Set<number>();
   let last: number | null = null;
   let chained = false;
+  let bare = false;
   const adds = asked.sign === "+" || asked.sign === "-";
   const near = (n: number) => n === answer || results.has(n) || onTheWay(question, n) !== null;
   const matched = (a: number, b: number) => (one.has(a) && two.has(b)) || (one.has(b) && two.has(a)) || results.has(a) || results.has(b);
@@ -98,7 +99,8 @@ function holds(why: string, answer: number, question: string): boolean {
     if (used.length === 2) return near(n) && (matched(a, b) || (n % 10 === 0 && [a, b].some((x) => x === asked.a || x === asked.b)));
     const tens = [asked.a, asked.b].map((x) => Math.floor(x / 10));
     const known = (x: number) => one.has(x) || two.has(x) || results.has(x) || tens.includes(x) || x === 1 || x === 10;
-    return used.every(known) && [n, n * 10].some(near) && (tens.every((x) => used.includes(x)) || used.some((x, i) => used.some((y, j) => i !== j && matched(x, y))));
+    const given = (x: number) => Number(one.has(x) || tens[0] === x) + Number(two.has(x) || tens[1] === x) + Number(results.has(x)) + Number(x === 1 || x === 10);
+    return used.every((x) => known(x) && used.filter((y) => y === x).length <= given(x)) && [n, n * 10].some(near) && (tens.every((x) => used.includes(x)) || used.some((x, i) => used.some((y, j) => i !== j && matched(x, y))));
   };
   let at = 0;
   for (const x of said.matchAll(RESULT)) {
@@ -106,7 +108,9 @@ function holds(why: string, answer: number, question: string): boolean {
     const step = said.slice(at, x.index);
     if (n.length !== 1 || !comesTo(step, n[0])) return false;
     const used = numbersIn(step);
-    if (!used.length && chained && last !== answer) return false;
+    if (chained && last !== answer && used.length !== 1 && !used.includes(last!)) return false;
+    bare = !used.length && results.size > 0;
+    if (bare && n[0] !== answer && !/\b(?:tens|ones)\b/i.test(step)) return false;
     chained = used.length > 0 ? results.size > 0 && (used.length === 1 || used.some((u) => results.has(u))) : chained;
     results.add(last = n[0]);
     at = x.index + x[0].length;
@@ -118,7 +122,7 @@ function holds(why: string, answer: number, question: string): boolean {
   const written = [...rest.matchAll(WRITES)].map((x) => ({ carried: /^(?:carr|regroup)/i.test(x[1]), n: numbersIn(x[2])[0] }));
   const works = COUNTS.test(rest) || /\b(?:add(?:ed|ing)?|plus)\b|\+/i.test(rest) || HOW.some(([, words]) => words.test(rest));
   if (!written.length) return left.length === 1 && left[0] === answer && !works ? !wrongEnd : comesTo(rest, answer);
-  if (wrongEnd) return false;
+  if (wrongEnd || bare) return false;
   const ones = last ?? (asked.sign === "+" ? (asked.a % 10) + (asked.b % 10) : 0);
   return written.length === left.length && ones >= 10 && written.every(({ carried, n }) => (carried ? n === Math.floor(ones / 10) || n === ones - (ones % 10) : n === ones % 10));
 }

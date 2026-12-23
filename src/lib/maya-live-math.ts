@@ -1,6 +1,7 @@
 import type { AiClient } from "@/lib/ai-client";
 import { MATH_REVIEW_SCHEMA, readMathReview, type MathReviewInput, type MathReviewResult } from "@/lib/maya/math-review";
 import type { MathReviewer } from "@/lib/maya-math-review";
+import type { Reading } from "@/lib/maya-live-line";
 import { sumsIn } from "@/lib/maya-live-sums";
 import type { Moment } from "@/lib/maya-live-talk";
 
@@ -14,7 +15,7 @@ export interface LiveCheck {
   sentence: string;
   owed?: { id: string; said: string; truth: string }[];
   other?: Moment;
-  readings?: string[];
+  readings?: Reading[];
 }
 
 export interface Spot { turn: number; line: number }

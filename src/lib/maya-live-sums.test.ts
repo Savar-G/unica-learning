@@ -11,7 +11,7 @@ describe("sums Maya says out loud", () => {
     ["Lovely, 20 and 30 is 60.", ["20 plus 30 is 50"]], ["Fifty and sixteen is seventy-six.", ["50 plus 16 is 66"]], ["Absolutely, 5 tens and 6 ones is 66.", ["5 tens plus 6 ones is 56"]], ["2 tens and 3 tens is 6 tens.", ["2 tens plus 3 tens is 5 tens"]],
     ["So 1 and 2 and 3 makes 7!", ["1 plus 2 plus 3 is 6"]], ["52 minus 28 is 34.", ["52 minus 28 is 24"]], ["Six times seven equals 48.", ["6 times 7 is 42"]], ["9 take away 5 gives you 3.", ["9 minus 5 is 4"]], ["1,200 plus 300 is 1,600.", ["1200 plus 300 is 1500"]], ["0.5 plus 0.25 is 0.75.", ["0.5 plus 0.25 is 0.75"]],
     ["You're saying 7 plus 9 is 15.", ["7 plus 9 is 16"]], ["8 plus 5 is 13, and 10 plus 10 is 20.", ["8 plus 5 is 13", "10 plus 10 is 20"]],
-    ["5 times 7 plus 9 is 44.", []], ["7 and 9 and 1 ten.", []], ["What's your first idea?", []],
+    ["5 times 7 plus 9 is 44.", []], ["7 and 9 and 1 ten.", []], ["What's your first idea?", []], ["Twenty, thirty and ten make sixty.", []], ["That is 13, 10 plus 10 is 20.", ["10 plus 10 is 20"]],
   ])("works out the numbers in: %s", (line, sums) => expect(sumsIn(line)).toEqual(sums));
 
   it("only ever says true sums, in digits or words", () => {
