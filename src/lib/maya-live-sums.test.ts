@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { LIVE_MATH_SYSTEM, liveMathReviewer, type LiveCheck } from "@/lib/maya-live-math";
-import { sumsIn } from "@/lib/maya-live-sums";
+import { standsAlone, sumsIn } from "@/lib/maya-live-sums";
 
 const WORDS = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen"];
 const TENS = ["", "", "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"];
@@ -16,6 +16,9 @@ describe("sums Maya says out loud", () => {
     ].map((x): [string, string[]] => [x, []]),
     ["8 plus 5 is 13, and then 10 plus 10 is 20.", ["8 plus 5 is 13", "10 plus 10 is 20"]], ["Nice, one plus two plus three is six.", ["1 plus 2 plus 3 is 6"]], ["5 times 7 plus 9 is 44.", []], ["7 and 9 and 1 ten.", []], ["What's your first idea?", []], ["Twenty, thirty and ten make sixty.", []], ["That is 13, 10 plus 10 is 20.", []], ["Yes, you're right, 27 plus 39 is 66!", ["27 plus 39 is 66"]], ["Nice work! So 7 plus 9 makes 16.", ["7 plus 9 is 16"]],
   ])("works out the numbers in: %s", (line, sums) => expect(sumsIn(line)).toEqual(sums));
+
+  it.each(["Seven plus nine is fifteen.", "So 7 plus 9 is 15.", "Now add the tens, 20 plus 30 is 60.", "First, 7 and 9 makes 15."])("knows a plain sum, wrong whatever the child said: %s", (line) => expect(standsAlone(line)).toBe(true));
+  it.each(["Spot on, 60 and 6.", "Nice, 60 plus 6.", "Absolutely, 6 tens and 6 ones.", "That's right, 7 plus 9 is 16.", "You said 7 plus 9 is 15.", "Yes, exactly!", "It's 66.", "7 plus 9 is 16, I love that.", "What is 7 plus 9?"])("knows a line that can answer the child: %s", (line) => expect(standsAlone(line)).toBe(false));
 
   it("only ever says true sums, in digits or words", () => {
     for (let a = 1; a < 100; a += 3) for (let b = 1; b < 100; b += 2) {

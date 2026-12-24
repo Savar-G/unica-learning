@@ -169,9 +169,9 @@ export class ChildTranscript {
 
   delta({ delta, start_ms, end_ms }: TranscriptDelta) {
     if (!delta) return;
-    if (this.item?.endMs != null && start_ms != null && start_ms - this.item.endMs > ITEM_GAP_MS) this.finish();
     const end = end_ms == null ? null : this.times.ended(end_ms - MOST_LAG_MS);
     const start = start_ms == null ? null : Math.max(this.times.at(start_ms - MOST_LAG_MS), end === null ? -Infinity : end - end_ms! + start_ms);
+    if (this.item?.endMs != null && start !== null && Math.max(start_ms! - this.item.endMs, start - this.item.to) > ITEM_GAP_MS) this.finish();
     const marked = end ?? start;
     const from = start ?? marked ?? this.times.at(null) - MOST_LAG_MS;
     const first = this.times.at(0) - MOST_LAG_MS;

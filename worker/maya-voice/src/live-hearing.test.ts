@@ -213,6 +213,24 @@ describe("when each word was said", () => {
     expect(to).toBeLessThanOrEqual(6620);
   });
 
+  it("keeps things said 9 seconds apart as two lines when they are sent again without the silence", () => {
+    let now = 0;
+    const times = new SpokenTimes(() => now);
+    now = 20_000;
+    times.open();
+    const kept = [...Array.from({ length: 45 }, (_, i) => 6000 + i * 20), ...Array.from({ length: 30 }, (_, i) => 15_600 + i * 20)];
+    for (const [i, at] of kept.entries()) { if (i % 3 === 0) now += 20; times.sent(at, 20); }
+    const lines: [string, number, number][] = [];
+    const child = new ChildTranscript(times, { partial: () => {}, final: (text, _id, from, to) => void lines.push([text.trim(), from, to]) });
+    child.delta({ delta: " No,", start_ms: 700, end_ms: 900 });
+    child.delta({ delta: " 66.", start_ms: 900, end_ms: 1100 });
+    child.delta({ delta: " Bye", start_ms: 1600, end_ms: 1800 });
+    child.delta({ delta: " Maya!", start_ms: 1800, end_ms: 2000 });
+    child.finish();
+    expect(lines.map(([text]) => text)).toEqual(["No, 66.", "Bye Maya!"]);
+    expect(lines[1][1] - lines[0][2]).toBeGreaterThan(8000);
+  });
+
   it("puts words with no times that were sent again no later than the sound they came from", () => {
     const early: (number | undefined)[] = [];
     const child = new ChildTranscript(sentAgain(), { partial: (_text, _id, _from, _to, _piece, first) => void early.push(first), final: () => {} });

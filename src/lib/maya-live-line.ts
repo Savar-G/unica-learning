@@ -51,3 +51,4 @@ export function joinedLine(before: string, next: string): string | null {
 
 const SAID_IN_TWO = /\b(it's|it is|that's|i got|answer is) ((?:twen|thir|for|fif|six|seven|eigh|nine)ty) [-\u2011] ((?:one|two|three|four|five|six|seven|eight|nine)[.!]*)$/i;
 export const oneNumber = (text: string) => text.replace(SAID_IN_TWO, "$1 $2\u2011$3");
+export const twoHalves = (before: string, next: string): string | null => (TENS_LAST.test(before) && UNIT_FIRST.test(next.trim()) ? oneNumber(spelled(joinedLine(before, next)!)) : null);

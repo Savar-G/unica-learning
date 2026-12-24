@@ -50,7 +50,7 @@ export class LiveCallRun {
   private generation = 0;
   private hushed = true;
   private guarding = false;
-  private going: { cause: LiveEnd; at: number; asked: number | null } | null = null;
+  private going: { cause: LiveEnd; from: number; at: number; asked: number | null } | null = null;
   private byeAt: number | null = null;
   private quietFrom: number;
   private checkedIn = false;
@@ -436,7 +436,7 @@ export class LiveCallRun {
 
   private leave(cause: LiveEnd) {
     if (this.going || this.over || this.guarding) return;
-    this.going = { cause, at: this.timers.now(), asked: null };
+    this.going = { cause, from: this.timers.now(), at: this.timers.now(), asked: null };
   }
 
   private goodbye(cause: LiveEnd) { void this.finish({ reason: "child_stopped" }, { cause }); }
@@ -450,8 +450,8 @@ export class LiveCallRun {
       this.log("closing");
       this.options.mouth.think("The call ends in about a minute. Finish this thought, start nothing new, and say a kind goodbye.");
     }
-    if (this.math.holding()) return;
-    const checking = (from: number) => (this.math.open || this.words.unjudged) && now - from < CHECK_WAIT_MS;
+    if (this.math.holding(!!this.going)) return void (this.going &&= { ...this.going, at: now, asked: null });
+    const checking = (from: number) => (this.math.open || this.words.unjudged) && now - Math.max(from, this.retry.broke()) < CHECK_WAIT_MS;
     if (this.going) {
       const { going } = this;
       if (this.byeAt !== null && !busy && now - this.turns.lastSound >= GOODBYE_QUIET_MS && !checking(Math.max(this.turns.lastSound, this.byeAt))) return this.goodbye(going.cause);
@@ -460,7 +460,7 @@ export class LiveCallRun {
         this.options.mouth.reply("Say one short warm goodbye now, with the word bye and no question.");
       }
       const late = now - going.at - GOODBYE_LIMIT_MS;
-      if (late >= 0 && !this.turns.mayaSpeaking && (!busy || late >= CHECK_WAIT_MS) && !checking(going.at + GOODBYE_LIMIT_MS)) this.goodbye(going.cause);
+      if (late >= 0 && !this.turns.mayaSpeaking && (!busy || late >= CHECK_WAIT_MS) && !checking(going.from + GOODBYE_LIMIT_MS)) this.goodbye(going.cause);
       return;
     }
     if (this.byeAt !== null && session.solved !== null && !busy && now - Math.max(this.turns.lastSound, this.byeAt) >= AFTER_BYE_MS && !checking(Math.max(this.turns.lastSound, this.byeAt) + AFTER_BYE_MS)) return this.goodbye("maya_closed");

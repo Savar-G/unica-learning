@@ -12,7 +12,7 @@ const YIELD_GAP_MS = 60;
 const YIELD_END_MS = 100;
 const LISTEN_MS = 500;
 const NOISE_MS = 3_000;
-const NOISE_END_MS = 5_000;
+const NOISE_END_MS = 2_500;
 const NO_SOUND_MS = 300;
 const HEARD_FROM_MS = 850;
 const HEARD_TO_MS = 1_200;
@@ -275,6 +275,7 @@ export class LiveTurns {
 
   tick(brokenAt = -Infinity) {
     const now = this.now();
+    if (now - brokenAt < NOISE_END_MS) this.wordlessMs = 0;
     if (this.over !== null && now - this.mayaAt >= HELD_MS) {
       const ms = Math.max(0, this.mayaAt - this.over);
       this.over = null;

@@ -21,7 +21,7 @@ import { memorySpendStore } from "@/lib/maya-spend-memory";
 import { ALARM_MS, REST_MS } from "./child-words";
 import { CHECK_IN_MS, LiveCallRun, METER_LIMIT_MS, NO_RESPONSE_MS } from "./live";
 import { ChildTranscript, SpokenTimes } from "./live-hearing";
-import { READ_LIMIT_MS } from "./live-listen";
+import { LineRetry, READ_LIMIT_MS } from "./live-listen";
 import { LiveTurns } from "./live-turns";
 import { keepWordsOutOfLogs } from "./log-privacy";
 
@@ -2393,13 +2393,137 @@ describe("math checks around the end of a call", () => {
     expect(asked()).toBe(0);
     line.down = false;
     for (const times of [1, 2, 3]) {
-      await c.clock.advance(300);
+      await c.clock.advance(2800);
+      expect(asked()).toBe(times - 1);
+      await c.clock.advance(500);
       expect(asked()).toBe(times);
       line.down = true;
       await c.clock.advance(9000);
       expect(asked()).toBe(times);
       line.down = false;
     }
+  });
+
+  type Span = [number, number];
+  interface Scene { until: number; maya?: [number, string][]; words?: [number, string, number, number][]; breaks?: Span[]; sounds?: Span[]; soft?: number; each?: (at: number) => void | Promise<void> }
+  const play = async (c: Awaited<ReturnType<typeof liveCall>>, { until, maya = [], words = [], breaks = [], sounds = [], soft, each }: Scene) => {
+    const from = c.clock.timers.now();
+    const within = (at: number, spans: readonly Span[]) => spans.some(([a, b]) => at >= a && at < b);
+    for (let at = 0; at < until && !c.run.done; at += 20) {
+      Object.assign(line, { down: within(at, breaks), behind: within(at, breaks.map(([, b]): Span => [b, b + 1000])) });
+      for (const [when, text] of maya) if (when === at) c.run.delta(text, from + when - 900);
+      if (within(at, maya.map(([when, text]): Span => [when, when + text.split(" ").length * 300]))) c.run.mayaAudio(LOUD);
+      words.forEach(([when, text, a, b], i) => { if (when === at) c.run.heard(text, `w${i}`, from + a, from + b); });
+      c.run.childAudio(within(at, sounds) ? LOUD : new Int16Array(480).fill(at === soft ? 200 : 0), 24_000);
+      await each?.(at);
+      await c.clock.advance(20, 20);
+    }
+    Object.assign(line, { down: false, behind: false });
+  };
+  const byLastAnswer = async ({ sentence, talk }: LiveCheck) => {
+    if (/fifteen/.test(sentence)) return { verdict: "false" as const, reason: "7 + 9 is 16." };
+    const last = talk.filter((x) => x.startsWith("Child")).flatMap((x) => numbersIn(x)).at(-1);
+    return last === undefined || last === 66 || /\?|rush/.test(sentence) ? { verdict: "true" as const, reason: "all true" } : { verdict: "false" as const, reason: "27 plus 39 is 66." };
+  };
+  const goes: LiveReader["read"] = async ({ child }) => (/bye|have to go/i.test(child) ? { ...CALM, leaving: true } : CALM);
+  const ASK: [number, string] = [1000, "What is 27 plus 39?"];
+
+  it.each<[string, Span[], Scene["words"]]>([
+    ["2.6 seconds", [[5400, 8000]], [[4700, "I got sixty", 3000, 3300], [10_200, "six.", 3320, 3600]]],
+    ["11.8 seconds", [[5400, 17_200]], [[4700, "I got sixty", 3000, 3300], [19_400, "six.", 3320, 3600]]],
+    ["two breaks", [[5400, 8000], [9200, 12_000]], [[4700, "I got sixty", 3000, 3300], [14_000, "six.", 3320, 3600]]],
+  ])("does not take back true praise when the line broke inside a number, %s", async (_name, breaks, words) => {
+    const c = await liveCall({ review: byLastAnswer, down: () => line.down, behind: () => line.behind });
+    await c.join();
+    await play(c, { until: 40_000, maya: [ASK, [5000, "That's right!"]], words, breaks, sounds: [[3000, 3600]] });
+    expect(c.said("reply").join(" ")).not.toContain("27 plus 39 is 66.");
+    expect(c.report()).not.toContain("wrong_math");
+    expect(c.call.live!.session.solved).toBe("child");
+  });
+
+  it("does not take back true praise when the line broke between \"No\" and the new answer", async () => {
+    const c = await liveCall({ review: byLastAnswer, down: () => line.down, behind: () => line.behind });
+    await c.join();
+    await play(c, { until: 40_000, maya: [ASK, [7200, "That's right!"]], words: [[4400, "I got 56.", 3000, 3600], [7400, "No,", 5600, 5900], [12_400, "66.", 5920, 6400]], breaks: [[7600, 10_200]], sounds: [[3000, 3600], [5600, 6400]] });
+    expect(c.said("reply").join(" ")).not.toContain("27 plus 39 is 66.");
+    expect(c.report()).not.toContain("wrong_math");
+  });
+
+  it.each<[string, Span[], number]>([
+    ["Spot on, 60 and 6.", [], 8700], ["Nice, 60 plus 6.", [], 8700], ["Absolutely, 6 tens and 6 ones.", [], 8700], ["Spot on, 6 tens and 6 ones.", [[8000, 9000]], 11_500],
+  ])("waits for the child's late words before it takes back praise with numbers: %s", async (sentence, breaks, late) => {
+    const c = await liveCall({ review: byLastAnswer, down: () => line.down, behind: () => line.behind });
+    await c.join();
+    await play(c, { until: 30_000, maya: [ASK, [7600, sentence]], words: [[4400, "I got 56.", 3000, 3600], [late, "No, 66.", 6000, 6600]], breaks, sounds: [[3000, 3600], [6000, 6600]] });
+    expect(c.said("reply").join(" ")).not.toContain("27 plus 39 is 66.");
+  });
+
+  it.each<[string, string, string, Span, number | undefined]>([
+    ["the child and Maya both say bye", "Bye Maya!", "Seven plus nine is fifteen. Bye!", [4300, 26_000], undefined],
+    ["the answer is right and Maya says bye", "I got 66.", "Seven plus nine is fifteen. Bye!", [4300, 26_000], undefined],
+    ["the child leaves without a bye", "I have to go now.", "Seven plus nine is fifteen.", [4300, 26_000], undefined],
+    ["one soft sound comes just before a 9 second break", "I got 56, bye!", "That's right! Bye!", [4300, 13_300], 3400],
+  ])("still corrects a mistake when the line breaks around a goodbye: %s", async (_name, child, maya, broken, soft) => {
+    const slowly: MathReviewer<LiveCheck>["review"] = async (check) => { await new Promise<void>((r) => { c.clock.timers.set(700, r); }); return byLastAnswer(check); };
+    const c: Awaited<ReturnType<typeof liveCall>> = await liveCall({ review: slowly, read: goes, down: () => line.down, behind: () => line.behind });
+    await c.join();
+    const asked = () => c.said("reply").filter((x) => /That is wrong/.test(x)).length;
+    let during = 0;
+    await play(c, { until: 150_000, maya: [ASK, [3000, maya]], words: [[2600, child, 1000, 1600]], breaks: [broken], sounds: [[1000, 1600]], soft, each: (at) => { if (at < broken[1]) during = asked(); } });
+    expect(during).toBe(0);
+    expect(asked()).toBeGreaterThan(0);
+    expect(c.run.done).toBeTruthy();
+  });
+
+  it("still corrects a mistake when the line breaks in the goodbye after a long quiet", async () => {
+    const c = await liveCall({ review: byLastAnswer, down: () => line.down, behind: () => line.behind });
+    await c.join();
+    const asked = () => c.said("reply").filter((x) => /That is wrong/.test(x)).length;
+    const maya: [number, string][] = [ASK], breaks: Span[] = [];
+    await play(c, { until: 300_000, maya, breaks, each: (at) => {
+      if (breaks.length || !c.said("reply").some((x) => /goodbye/.test(x))) return;
+      maya.push([at + 600, "Seven plus nine is fifteen. Bye!"]);
+      breaks.push([at + 1900, at + 24_000]);
+    } });
+    expect(breaks).toHaveLength(1);
+    expect(asked()).toBeGreaterThan(0);
+    expect(c.run.done).toBeTruthy();
+  });
+
+  it("asks for the correction again when the line broke right after it was asked, also after a goodbye", async () => {
+    const c = await liveCall({ review: byLastAnswer, read: goes, down: () => line.down, behind: () => line.behind });
+    await c.join();
+    const asked = () => c.said("reply").filter((x) => /That is wrong/.test(x)).length;
+    const breaks: Span[] = [];
+    await play(c, { until: 150_000, maya: [ASK, [3000, "Seven plus nine is fifteen. Bye!"]], words: [[2600, "Bye Maya!", 1000, 1600]], breaks, sounds: [[1000, 1600]], each: (at) => { if (!breaks.length && asked()) breaks.push([at, at + 20_000]); } });
+    expect(asked()).toBe(2);
+    expect(c.run.done).toBeTruthy();
+  });
+
+  it("does not ask for a correction while the line is down when a danger phrase is cleared", async () => {
+    const c = await liveCall({ review: byLastAnswer, down: () => line.down, behind: () => line.behind, read: async () => { await new Promise<void>((r) => { c.clock.timers.set(3000, r); }); return CALM; } });
+    await c.join();
+    const asked = () => c.said("reply").filter((x) => /That is wrong/.test(x)).length;
+    let during = -1;
+    await play(c, { until: 20_000, maya: [[1600, "Seven plus nine is fifteen."]], words: [[3200, "In the story the ball hits me.", 200, 900]], breaks: [[3300, 9000]], sounds: [[200, 900]], each: (at) => { if (at === 8900) during = asked(); } });
+    expect(c.said("reply").some((x) => /^Answer the last thing/.test(x))).toBe(true);
+    expect(during).toBe(0);
+    expect(asked()).toBeGreaterThan(0);
+  });
+
+  it("does not ask for a correction while the line is down when the child comes back", async () => {
+    const c = await liveCall({ review: byLastAnswer, down: () => line.down, behind: () => line.behind });
+    await c.join();
+    const asked = () => c.said("reply").filter((x) => /That is wrong/.test(x)).length;
+    let during = -1;
+    await play(c, { until: 20_000, maya: [[1000, "Seven plus nine is fifteen."]], breaks: [[2400, 9000]], each: async (at) => {
+      if (at === 3000) void c.run.childLeft("dropped");
+      if (at === 4000) await c.run.childJoined();
+      if (at === 8900) during = asked();
+    } });
+    expect(c.said("reply").some((x) => /The call dropped/.test(x))).toBe(true);
+    expect(during).toBe(0);
+    expect(asked()).toBeGreaterThan(0);
   });
 
   it.each([["56", "66", false], ["66", "56", true]])("judges it the same in a new worker, %s then %s", async (first, second, wrong) => {
@@ -2859,6 +2983,40 @@ describe("turn timing in a live call", () => {
     };
     return { turns, events, run, now: () => now };
   };
+
+  it("stops muting Maya for noise, but still hears a child who talks 4.5 seconds later", () => {
+    const t = track();
+    t.run(2700, { child: true });
+    t.run(4500, { room: true });
+    t.run(400, { child: true });
+    expect(t.turns.listening).toBe(true);
+    t.run(1000, { child: true });
+    expect(t.turns.listening).toBe(true);
+  });
+
+  it("does not call sound noise while the line is down, because its words can't arrive", () => {
+    const t = track();
+    for (let i = 0; i < 40; i++) { t.run(100, { child: true }); t.turns.tick(t.now()); }
+    expect(t.turns.listening).toBe(true);
+    t.run(2000, { child: true });
+    expect(t.turns.listening).toBe(true);
+    t.run(1500, { child: true });
+    expect(t.turns.listening).toBe(false);
+  });
+
+  it.each([[true, 0], [false, 1]])("opens the line again after \"say it again\" only when the sound is not already being sent again, %s", (behind, times) => {
+    let now = 1000, reopened = 0;
+    const sending = { on: false };
+    const retry = new LineRetry({ now: () => now, reopen: () => { reopened++; }, down: () => false, behind: () => sending.on });
+    retry.ask();
+    now = 6000;
+    sending.on = behind;
+    retry.broke();
+    sending.on = false;
+    now = 9000;
+    retry.unanswered(500);
+    expect(reopened).toBe(times);
+  });
 
   it("says when the first and the last words of each sentence were marked", () => {
     const seen: [string, number, number][] = [];

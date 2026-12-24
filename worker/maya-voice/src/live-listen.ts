@@ -33,7 +33,7 @@ export class LineRetry {
   }
 
   ask() { this.asked = this.host.now(); }
-  unanswered(lastSign: number) { if (this.asked > lastSign) this.go(); }
+  unanswered(lastSign: number) { if (this.asked > Math.max(lastSign, this.broke())) this.go(); }
   ignored() { if (this.host.now() - this.at >= RETRY_GAP_MS) this.go(); }
   closing(speechFrom: number, lastTalk: number) {
     if ((this.closed && lastTalk <= this.at) || this.host.now() - Math.max(speechFrom, this.at) < RETRY_MS) return;

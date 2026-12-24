@@ -34,6 +34,14 @@ function sumOfChain(chain: string): string | null {
 
 const onlyFiller = (text: string) => text.toLowerCase().replace(/[’]/g, "'").split(/[^\p{L}\p{N}'+−×÷/=-]+/u).every((w) => !w || FILLER.test(w));
 
+const LINK = /^(?:so|then|now|next|and|but|or|ok|okay|well|first|remember|because|since|when|if|in|on|for|with|from|to|the|add|adding|take|taking|put|write|start|look|see|let's|we)\b/i;
+const AGREES = /\b(?:that|that's|this|it|it's|you|your|you're|you've|absolutely|spot on|nice\w*|great|good|awesome|excellent|fantastic|lovely|wonderful|super|brilliant|bingo|indeed|totally|definitely|true|agree\w*|love|like|wow)\b/i;
+
+export const standsAlone = (sentence: string): boolean => {
+  const clauses = sentence.replace(/[’]/g, "'").split(/[!?;:—–]|[.,](?!\d)/).map((x) => x.trim()).filter(Boolean);
+  return !AGREES.test(sentence) && clauses.some((x) => WHOLE_SUM.test(x)) && clauses.every((x) => WHOLE_SUM.test(x) || LINK.test(x));
+};
+
 export function sumsIn(sentence: string): string[] {
   const found: string[] = [];
   for (const clause of sentence.split(/[!?;:]|[.,](?!\d)/)) {

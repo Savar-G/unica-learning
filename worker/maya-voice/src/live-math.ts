@@ -15,8 +15,10 @@ const CORRECTION_MS = 4_000;
 const CORRECTION_LIMIT_MS = 10_000;
 const MOST_ASKS = 2;
 const MOST_TRIES = 4;
+const TRIES_AT_GOODBYE = 2;
 const DROWNED_MS = 100;
 const LATE_WORDS_MS = 10_000;
+const SETTLE_MS = 3_000;
 
 export interface SpokenMathHost {
   readonly callId: string;
@@ -142,8 +144,10 @@ export class SpokenMath {
 
   private owe(fixes: readonly MathFix[]) { this.waiting.push(...fixes.map((fix) => ({ fix, asks: 0, tries: 0, at: this.host.timers.now() }))); }
 
+  private get settling() { return this.host.timers.now() - this.host.brokenAt() < SETTLE_MS; }
   private get ready() {
     const { host } = this;
+    if (this.settling) return [];
     if (!host.unheard()) return this.waiting;
     const brokenAt = host.brokenAt();
     return this.waiting.filter(({ fix, asks, at }) => !fix.judges || (asks > 0 && this.askedAt > brokenAt) || host.timers.now() - Math.max(at, brokenAt) >= LATE_WORDS_MS);
@@ -151,7 +155,7 @@ export class SpokenMath {
 
   owed(): string {
     const { ready } = this;
-    if (!ready.length && !this.asked.length) return "";
+    if (this.settling || (!ready.length && !this.asked.length)) return "";
     this.asked = [...this.asked, ...ready].map((x) => ({ ...x, asks: x.asks + 1, tries: x.tries + 1 }));
     this.waiting = this.waiting.filter((x) => !ready.includes(x));
     this.askedAt = this.host.timers.now();
@@ -168,13 +172,13 @@ export class SpokenMath {
     this.owe(this.asked.splice(0).map(({ fix }) => fix));
   }
 
-  holding(): boolean {
+  holding(leaving = false): boolean {
     const { host } = this;
     if (this.asked.length) {
       if ([...this.jobs].some((x) => x.review.owed?.length)) return true;
       if (host.timers.now() < Math.min(Math.max(this.askedAt, host.childAt(), host.mayaAt()) + CORRECTION_MS, this.askedAt + CORRECTION_LIMIT_MS)) return true;
       const drowned = host.mutedSince(this.askedAt) >= DROWNED_MS || host.brokenAt() >= this.askedAt;
-      this.waiting.unshift(...this.asked.splice(0).map((x) => (drowned ? { ...x, asks: x.asks - 1 } : x)).filter(({ asks, tries }) => asks < MOST_ASKS && tries < MOST_TRIES));
+      this.waiting.unshift(...this.asked.splice(0).map((x) => (drowned ? { ...x, asks: x.asks - 1 } : x)).filter(({ asks, tries }) => asks < MOST_ASKS && tries < (leaving ? TRIES_AT_GOODBYE : MOST_TRIES)));
     }
     if (host.busy()) return false;
     this.correct();
@@ -196,7 +200,7 @@ export class SpokenMath {
 
   private correct() {
     const { host } = this;
-    if (!this.waiting.length || this.asked.length || !host.talking() || host.live.ended || host.muted() || host.drowning() || host.brokenAt() >= host.timers.now()) return;
+    if (!this.waiting.length || this.asked.length || !host.talking() || host.live.ended || host.muted() || host.drowning()) return;
     if (this.ready.length) host.reply(this.owed());
   }
 }

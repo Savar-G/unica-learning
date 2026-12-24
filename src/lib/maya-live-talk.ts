@@ -1,5 +1,5 @@
 import { numbersIn } from "@/lib/maya-live-board";
-import { asSaid } from "@/lib/maya-live-line";
+import { asSaid, twoHalves } from "@/lib/maya-live-line";
 import type { Spot } from "@/lib/maya-live-math";
 import type { TraceTurn } from "@/lib/maya-trace";
 
@@ -28,6 +28,12 @@ export const hearing = ({ from, to = from }: Pick<MayaMark, "from" | "to">, chil
 export const keepMarks = ({ child, maya }: TalkMarks): TalkMarks => ({ child: child.slice(-CHILD_KEPT), maya: maya.slice(-MAYA_KEPT) });
 
 interface Item { child: boolean; text: string; at: number; turn: number }
+
+const inOneBreath = (items: readonly Item[]): Item[] => items.reduce<Item[]>((all, x) => {
+  const last = all.at(-1);
+  const joined = last?.child && x.child && x.at - last.at <= ONE_NUMBER_MS + CHILD_EARLY_MS ? twoHalves(last.text, x.text) : null;
+  return joined ? [...all.slice(0, -1), { ...last!, text: joined }] : [...all, x];
+}, []);
 
 function answeredAt({ from, steps }: Said, last: number): number {
   const count = (i: number) => numbersIn(asSaid(steps[i].text)).length;
@@ -73,7 +79,7 @@ function heardBy(turns: readonly TraceTurn[], spelled: Spelled, spot: Spot, mark
   });
   if (until !== Infinity) for (const mark of open) said(mark, turns.length);
   const inOrder = () => items.map((x, i) => ({ x, i })).sort((a, b) => a.x.at - b.x.at || a.i - b.i).map(({ x }) => x);
-  if (!late) return inOrder();
+  if (!late) return inOneBreath(inOrder());
   const unclear = (line: Item) => [...spoken].filter(([x, mark]) => hearing(mark, froms.get(line)!) !== "all" && x.at < line.at + CHILD_EARLY_MS).map(([x]) => x.at);
   const lines = [...froms.keys()].filter((x) => unclear(x).length > 0);
   const answer = lines.findLast((x) => numbersIn(asSaid(x.text)).length > 0) ?? lines.at(-1);
@@ -82,7 +88,7 @@ function heardBy(turns: readonly TraceTurn[], spelled: Spelled, spot: Spot, mark
     const after = inOrder().slice(0, now).some((x) => unclear(answer).includes(x.at) && spoken.has(x));
     answer.at = after ? first - 0.5 : last + 0.5;
   }
-  return inOrder();
+  return inOneBreath(inOrder());
 }
 
 function written(items: readonly Item[], spot: Spot, hide: (text: string) => string): Moment {

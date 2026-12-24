@@ -3,7 +3,7 @@ import { numbersIn } from "@/lib/maya-live-board";
 import { asksSum } from "@/lib/maya/neutral-talk";
 import { stepFacts } from "@/lib/maya/tutor";
 import { spotId } from "@/lib/maya-live-math";
-import { HEARD_AFTER_MS, hearing, type Said, type TalkMarks } from "@/lib/maya-live-talk";
+import { endOf, HEARD_AFTER_MS, hearing, type Said, type TalkMarks } from "@/lib/maya-live-talk";
 import type { TraceTurn } from "@/lib/maya-trace";
 import type { OperationPackage } from "@/lib/question-package";
 
@@ -64,7 +64,7 @@ export function saidJustBefore(turns: readonly TraceTurn[], marks: TalkMarks, wi
     const [mark, after] = [i, turns.indexOf(next)].map((at) => marks.child.find((x) => x.turn === at));
     if (turn.kind === "maya" && !after) break;
     if (turn.kind !== "child") continue;
-    if (next.at - turn.at > within || (after && next !== now && (!mark || marks.maya.some((x) => x.from > mark.from && hearing(x, after.from) === "all")))) break;
+    if ((mark && after ? after.from - endOf(mark) : next.at - turn.at) > within || (after && next !== now && (!mark || marks.maya.some((x) => x.from > mark.from && hearing(x, after.from) === "all")))) break;
     said.unshift(turn.text);
     next = turn;
   }
