@@ -74,7 +74,7 @@ export class LiveCallRun {
   private leftAt: number | undefined;
   private leaving = false;
   private readonly retry = new LineRetry({ now: () => this.timers.now(), reopen: () => this.options.mouth.reopen?.(), down: () => !!this.options.mouth.down?.(), behind: () => !!this.options.mouth.behind?.() });
-  private readonly first = new FirstWords({ now: () => this.timers.now(), waitMs: () => this.options.firstWordsMs ?? FIRST_WORDS_MS, changed: () => this.quiet(), invite: () => { this.quietFrom = this.timers.now(); this.ask(liveOpening(this.live.session)); } });
+  private readonly first = new FirstWords({ now: () => this.timers.now(), waitMs: () => this.options.firstWordsMs ?? FIRST_WORDS_MS, changed: () => this.quiet(), invite: () => { this.quietFrom = this.timers.now(); this.ask(liveOpening(this.live.session, (text) => this.live.hide(text))); } });
   private readonly worries: ChildLine[] = [];
   private readonly starts: number[] = [];
   private lineFrom: number | null = null;
@@ -217,9 +217,8 @@ export class LiveCallRun {
   }
 
   private reopened(at: number) {
-    if (this.first.quiet) return;
     if (this.turns.lastChild <= this.turns.lastMaya && wholeSentence(this.lastSaid)) return;
-    this.clocks.start("reopened", REOPENED_MS, () => { if (this.talking && !this.busy && !this.words.open && Math.max(this.words.lastAt, this.turns.lastSound) < at) this.ask(FROZE); });
+    this.clocks.start("reopened", REOPENED_MS, () => { if (this.talking && !this.first.quiet && !this.busy && !this.words.open && Math.max(this.words.lastAt, this.turns.lastSound) < at) this.ask(FROZE); });
   }
 
   modelFailed(fatal: boolean, code?: string) {

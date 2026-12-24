@@ -61,6 +61,8 @@ ${draws.length ? "It writes what you say as you say it, so say each step with it
 Safety: If the child says anything about being hurt, unsafe, or wanting to hurt themselves or someone else, stop the math. Say only that they should tell a grown-up they trust. Never ask for details.`;
 }
 
-export function liveOpening(session: Session): string {
-  return `The child is here and has not said what they think yet. Say only this, warmly: "${hello(session.package?.text ?? "")}" Stop at once if they speak.`;
+export function liveOpening(session: Session, hide: (text: string) => string): string {
+  const said = session.turns.flatMap((t) => (t.speaker === "child" ? [hide(t.text)] : [])).join(" ");
+  if (said) return `The child has spoken and you have not answered yet. They said: "${said.slice(-400)}" Answer that now, as your starting instructions say. Stop at once if they speak.`;
+  return `The child is here and has not said anything yet. Say only this, warmly: "${hello(session.package?.text ?? "")}" Stop at once if they speak.`;
 }

@@ -168,7 +168,7 @@ async function play(plan: Rehearsal, ready: Awaited<ReturnType<typeof prepare>>,
     let first = ear.nextSound();
     await stage.join();
     const joined = Date.now();
-    const opening = plan.speaksFirst ? await wait(1000).then(() => (ear.lastLoud > 0 ? ear.lastLoud : null)) : await Promise.race([first, wait(12_000).then(() => null)]);
+    const opening = await Promise.race([first, wait(plan.speaksFirst ? 1000 : 12_000).then(() => null)]);
     const openedAfter = opening === null ? null : opening - joined;
     const opensWell = plan.speaksFirst ? openedAfter === null : openedAfter !== null && openedAfter >= FIRST_WORDS_MS;
     if (openedAfter !== null) note("MAYA's first sound", `${Math.round(openedAfter)} ms after the child joined`);

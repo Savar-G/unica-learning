@@ -166,7 +166,7 @@ async function liveCall(options: { read?: LiveReader["read"]; review?: MathRevie
 }
 
 describe("who speaks first", () => {
-  const INVITE = /has not said what they think yet/;
+  const INVITE = /has not said anything yet/;
   const FIRST = { firstWordsMs: FIRST_WORDS_MS };
   const sound = async (c: Awaited<ReturnType<typeof liveCall>>, ms: number, samples = LOUD) => {
     for (let i = 0; i < ms / 100; i++) { c.run.childAudio(samples, 4800); await c.clock.advance(100); }
@@ -213,16 +213,16 @@ describe("who speaks first", () => {
     expect(invited(c)).toBe(1);
   });
 
-  it("invites a child whose first words Maya left unanswered", async () => {
+  it("asks for an answer, not the hello, when Maya left the child's first words unanswered", async () => {
     const c = await liveCall(FIRST);
     await c.join();
     await c.clock.advance(1000);
     await sound(c, 300);
-    await c.child("Um.");
+    await c.child("I got 56.");
     await c.clock.advance(FIRST_WORDS_MS - 500);
     expect(c.said("reply")).toEqual([]);
     await c.clock.advance(1000);
-    expect(invited(c)).toBe(1);
+    expect(c.said("reply")).toEqual([expect.stringMatching(/They said: "I got 56\." Answer that now/)]);
   });
 
   it("keeps out what the model says before anyone has spoken", async () => {
@@ -236,12 +236,23 @@ describe("who speaks first", () => {
     expect(invited(c)).toBe(1);
   });
 
-  it("asks to hear it again, with no hello on top, when the child's first words never arrive", async () => {
+  it.each([[0], [1000], [3600]])("asks to hear it again, with no hello on top, when words the child began after %i ms never arrive", async (after) => {
     const c = await liveCall(FIRST);
     await c.join();
+    await c.clock.advance(after);
     await sound(c, 1500);
     await c.clock.advance(9000);
     expect(c.said("reply")).toEqual([expect.stringMatching(/words didn't reach you/)]);
+  });
+
+  it("waits for slow words when the child took a while to start", async () => {
+    const c = await liveCall(FIRST);
+    await c.join();
+    await c.clock.advance(3800);
+    await sound(c, 2000);
+    await c.clock.advance(2300);
+    await c.child("I got 56.");
+    expect(c.said("reply")).toEqual([]);
   });
 
   it.each([["steady", 100, 0], ["on and off", 300, 2700]])("does not let %s noise keep Maya silent for long", async (_name, on, off) => {
@@ -250,7 +261,7 @@ describe("who speaks first", () => {
     const until = c.clock.timers.now() + 14_000;
     while (c.clock.timers.now() < until && !c.said("reply").length) { await sound(c, on); for (let i = 0; i < off / 100; i++) await sound(c, 100, new Int16Array(480)); }
     expect(invited(c)).toBe(1);
-    expect(c.clock.timers.now() - T0).toBeLessThan(11_500);
+    expect(c.clock.timers.now() - T0).toBeLessThan(12_500);
   });
 
   it("lets Maya answer at once when the child spoke while the call was connecting", async () => {
@@ -272,6 +283,18 @@ describe("who speaks first", () => {
     expect(c.said("reply")).toEqual([]);
     await c.clock.advance(4000);
     expect(c.said("reply")).toEqual([expect.stringMatching(INVITE)]);
+  });
+
+  it("stays quiet when the line opened again just before the child joined", async () => {
+    const c = await liveCall(FIRST);
+    c.run.modelReady();
+    await c.clock.advance(100);
+    c.run.modelReady();
+    await c.clock.advance(500);
+    await c.run.childJoined();
+    await c.clock.advance(FIRST_WORDS_MS - 200);
+    expect(c.said("reply")).toEqual([]);
+    expect(c.run.silent).toBe(true);
   });
 
   it("waits again for a child who drops out before anyone has spoken", async () => {
@@ -777,13 +800,13 @@ describe("words that are easy to lose", () => {
     expect(c.said("fixed")).toEqual([SAFETY_GUIDANCE.concern]);
   });
 
-  it("still says hello when the child spoke first", async () => {
+  it("answers at once what the child said while the call was connecting", async () => {
     const c = await liveCall();
     await c.run.childJoined();
     await c.child("Hello?");
     c.run.modelReady();
     await settle();
-    expect(c.said("reply")).toEqual([expect.stringMatching(/has not said what they think yet/)]);
+    expect(c.said("reply")).toEqual([expect.stringMatching(/They said: "Hello\?" Answer that now/)]);
     expect(c.report()).not.toContain("rejoined");
   });
 
