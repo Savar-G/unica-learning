@@ -152,6 +152,7 @@ export interface CallStore {
   raise(id: string, flag: CallFlag): Promise<boolean>;
   keepWords(id: string, words: readonly string[]): Promise<void>;
   checkpoint?(id: string, revision: number, live: NonNullable<CallRecord["live"]>): Promise<boolean>;
+  stands?(id: string, revision: number): Promise<boolean>;
   pendingNotes(childId: string, limit: number): Promise<CallRecord[]>;
   clearNote(id: string): Promise<boolean>;
   appendInk(id: string, owner: InkOwner, from: number, events: readonly InkEvent[]): Promise<InkAppend>;
@@ -624,7 +625,7 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
   function textSession(record: Pick<CallRecord, "id" | "parentId" | "childId"> & { kind: CallKind; teaching?: Teaching }, pkg: QuestionPackage, model: MayaModel, childName: string | null, saved?: SavedTextSession, seed?: number, history?: WordingHistory, limitMs?: number, grade?: number, confirmWorkbook?: boolean, onGuidance?: (output: TextOutput) => void, sayHooks?: Pick<TextSessionOptions, "onSayPart" | "onSayCancel" | "onSayEnd" | "onRepairStart" | "modelRepair" | "onPreparation" | "withModelAttempt" | "persist">, spend?: SpendCall, preparing?: Pick<TextSessionOptions, "spend" | "prepareModel" | "prepareHandleId">): TextSession {
     return createTextSession({
       onGuidance, ...sayHooks, ...preparing, teaching: record.teaching,
-      callId: record.id, channel: record.kind === "chat" ? "chat" : undefined, package: pkg,
+      callId: record.id, channel: record.kind === "chat" ? "chat" : undefined, foldSaves: record.kind === "chat", package: pkg,
       model: { ...model, propose: async (...args) => {
         try { return await model.propose(...args); }
         catch (error) {
@@ -1389,6 +1390,7 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
         onSayPart: (sentence: string, index: number, board: Batch[]) => say.part(sentence, index, board.length ? board : undefined),
         persist: async () => {
           if (!await checkpoint(record.id, record.revision, { package: pkg, text: await session.saved() })) return false;
+          if (store.stands) return store.stands(record.id, record.revision);
           const owner = await store.get(record.id);
           return owner?.revision === record.revision && owner.status === "live";
         },

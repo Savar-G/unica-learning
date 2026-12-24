@@ -307,6 +307,7 @@ export interface TextSessionOptions {
   onError?: (error: unknown, where: { turn: number; source: "model" | "repair" | "review" } | "session") => void;
   onGuidance?: (output: TextOutput) => void;
   resume?: SavedTextSession;
+  foldSaves?: boolean;
 }
 
 export interface SavedTextSession {
@@ -551,12 +552,14 @@ export function createTextSession(options: TextSessionOptions): TextSession {
     return Math.max(Number.isFinite(at) ? at : 0, log.at(-1)?.at ?? 0, folded.session.now ?? 0);
   };
   let partSaves = 0;
-  function compact() {
-    if (!partSaves && (log.length >= 64 || logBytes >= 65536)) {
-      checkpoint = saveTextCheckpoint(folded);
-      log.length = 0; logBytes = 0;
-    }
+  function fold() {
+    checkpoint = saveTextCheckpoint(folded);
+    log.length = 0; logBytes = 0;
   }
+  function compact() {
+    if (!partSaves && (log.length >= 64 || logBytes >= 65536)) fold();
+  }
+  const atRest = () => !partSaves && !folded.request && !folded.candidate && !folded.parts && !folded.pendingPart && !folded.streamHold && !folded.streamDelivery && !folded.streamBoard?.length;
   function append(e: TextLogEvent) {
     const entry = structuredClone(e);
     log.push(entry);
@@ -1146,6 +1149,9 @@ export function createTextSession(options: TextSessionOptions): TextSession {
       return trace();
     },
     trace,
-    saved: async () => structuredClone({ ...(resume?.live ? { live: resume.live } : {}), ...(preparations.length ? { preparations: preparationRecords() } : {}), v: 6 as const, initial, checkpoint, nextRequestId, log, session: folded.session, turns: folded.turns, board: folded.board, endedAt: folded.endedAt, approved: folded.approved, obligations: folded.obligations, childState: folded.childState }),
+    saved: async () => {
+      if (options.foldSaves && log.length && atRest()) fold();
+      return structuredClone({ ...(resume?.live ? { live: resume.live } : {}), ...(preparations.length ? { preparations: preparationRecords() } : {}), v: 6 as const, initial, checkpoint, nextRequestId, log, session: folded.session, turns: folded.turns, board: folded.board, endedAt: folded.endedAt, approved: folded.approved, obligations: folded.obligations, childState: folded.childState });
+    },
   };
 }

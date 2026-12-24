@@ -65,6 +65,10 @@ export function memoryCallStore(options: { testFamilies: readonly string[]; cloc
       wrote(id);
       return true;
     },
+    async stands(id, revision) {
+      const r = rows.get(id);
+      return r?.revision === revision && r.status === "live";
+    },
     async pendingNotes(childId, limit) {
       return [...rows.values()]
         .filter((r) => r.childId === childId && r.status === "ended" && r.notePending !== null)

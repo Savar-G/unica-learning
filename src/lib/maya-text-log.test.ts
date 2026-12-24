@@ -48,6 +48,40 @@ describe("R424-16: independent oracle rejects all five invalid cases", () => {
 
 describeSeedBatches([1, 101, 201, 301, 401]);
 
+describe("a chat that folds its saved log", () => {
+  it.each([1, 41, 81])("tells the same story as a chat that does not, 40 seeds from %i", async (first) => {
+    const counts = new Map<string, number>();
+    for (let seed = first; seed < first + 40; seed++) {
+      try { expect(await seedRun(seed, counts, true)).toEqual(await seedRun(seed, new Map())); } catch (error) { throw new Error(`seed ${seed}`, { cause: error }); }
+    }
+    for (const key of ["empty_log", "save_resume", "provider_failure", "R424-13", "R424-14", "R424-15", "R424-17", "repair_partial_terminal"]) expect(counts.get(key), key).toBeGreaterThan(0);
+  }, 60000);
+  it.each([7, 8])("keeps the history limit and the safety answer at the limit, seed %i", async (seed) => { await historyLimitSeed(seed, new Map(), true); }, 60000);
+  it("opens a chat saved with its log, folds it at the next save, and leaves an open request in the log", async () => {
+    const base = ruleMayaModel(), entered = Promise.withResolvers<void>(), late = Promise.withResolvers<unknown>();
+    const model = { ...base, propose: async (...args: Parameters<typeof base.propose>) => {
+      if (args[0].childTurn === "66.") { entered.resolve(); return late.promise; }
+      return base.propose(...args);
+    } };
+    const options = { callId: "folds", package: pkg, model, clock: () => T0 };
+    const before = createTextSession(options);
+    await before.start(); await before.child("56.");
+    const old = json(await before.saved());
+    expect(old.log!.length).toBeGreaterThan(0);
+    const after = createTextSession({ ...options, foldSaves: true, resume: old });
+    const saved = json(await after.saved());
+    expect(saved.log).toEqual([]);
+    expect(folded(saved)).toEqual(folded(old));
+    expect(createTextSession({ ...options, resume: saved }).trace()).toEqual(before.trace());
+    const answer = after.child("66.");
+    await entered.promise;
+    expect((await after.saved()).log!.map((e) => e.kind)).toEqual(["input", "request"]);
+    late.resolve(accept); await answer;
+    expect((await after.saved()).log).toEqual([]);
+    expect(after.session.solved).toBe("child");
+  });
+});
+
 describe("reported public-interface reproductions", () => {
   it.each(["concern", "immediate"] as const)("returns %s safety guidance without waiting for a provider after the history limit", async (severity) => {
     const base = ruleMayaModel();

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { TokenVerifier } from "livekit-server-sdk";
 import { ATTR, checkJoiner, voiceRoom, VOICE_AGENT_NAME, VOICE_TOKEN_TTL_SECONDS, type VoiceCallFacts } from "@/lib/maya-voice";
-import { mintVoiceToken } from "@/lib/maya-voice-token";
+import { earlyDispatch, mintVoiceToken } from "@/lib/maya-voice-token";
 
 vi.mock("server-only", () => ({}));
 
@@ -119,6 +119,19 @@ describe("the early dispatch of Maya's worker", () => {
     if (!r.ok) throw new Error(r.error);
     const claims = await verifier.verify(r.ticket.token);
     expect(claims.roomConfig?.agents?.[0]?.agentName).toBe("maya-voice");
+  });
+
+  it("asks which workers are already on their way only for a call that is not new", async () => {
+    const sent: string[] = [];
+    const client = (there: string[]) => ({ listDispatch: async () => { sent.push("list"); return there.map((agentName) => ({ agentName })) as never; }, createDispatch: async (_: string, name: string) => { sent.push(name); return {} as never; } });
+    await earlyDispatch(project, Date.now(), client([]))("room", "{}");
+    expect(sent.splice(0)).toEqual(["maya-voice"]);
+    await earlyDispatch(project, undefined, client([]))("room", "{}");
+    expect(sent.splice(0)).toEqual(["list", "maya-voice"]);
+    await earlyDispatch(project, undefined, client(["maya-voice"]))("room", "{}");
+    expect(sent.splice(0)).toEqual(["list"]);
+    await earlyDispatch(project, Date.now() - 1100, client(["maya-voice"]))("room", "{}");
+    expect(sent.splice(0)).toEqual(["list"]);
   });
 
   it("sends no worker for a refused ticket", async () => {

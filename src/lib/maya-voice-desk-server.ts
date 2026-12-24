@@ -21,13 +21,13 @@ import { workbookStore } from "@/lib/workbook-store";
 
 type DB = SupabaseClient<Database>;
 
-export async function voiceGate(db: DB, parent: string, grade: number | null | undefined, child: string, env: Readonly<Record<string, string | undefined>> = process.env): Promise<"open" | "too_young" | "closed"> {
+export async function voiceGate(db: DB, parent: string, grade: number | null | undefined, child: string, env: Readonly<Record<string, string | undefined>> = process.env, chat: () => ReturnType<typeof chatGate> = () => chatGate(db, parent, grade, child)): Promise<"open" | "too_young" | "closed"> {
   if (!livekitProject(env)) return "closed";
   if (!chatServesGrade(grade)) return "too_young";
   const { data, error } = await db.from("test_accounts").select("parent_id").eq("parent_id", parent).maybeSingle();
   if (error) throw Error(`voice test family check: ${error.message}`);
   if (!voiceSwitchOpen({ test: !!data }, env)) return "closed";
-  return (await chatGate(db, parent, grade, child)) === "open" ? "open" : "closed";
+  return (await chat()) === "open" ? "open" : "closed";
 }
 
 const USAGE_ROWS = 2000;
@@ -74,6 +74,11 @@ export function serverVoiceDeps(ctx: ChatContext): VoiceDeps {
   return { calls, store: mayaCallStore(db), books: workbookStore(db), v2: supabaseV2ItemReader(db), notice: mayaNotice(noticeStore(db)), project: livekitProject(process.env), usedSeconds: () => readVoiceUsedSeconds(db, parent, child, zone), now: Date.now };
 }
 
+function early<T>(work: Promise<T>): Promise<T> {
+  work.catch(() => undefined);
+  return work;
+}
+
 export async function runVoice(ctx: ChatContext, action: VoiceAction, deps: VoiceDeps = serverVoiceDeps(ctx)): Promise<DeskVoiceReply> {
   const { parent, child, name, zone } = ctx;
   const owned = (r: CallRecord | null): r is CallRecord => !!r && r.kind === "family" && r.mode === "voice" && r.parentId === parent && r.childId === child;
@@ -83,32 +88,33 @@ export async function runVoice(ctx: ChatContext, action: VoiceAction, deps: Voic
       return null;
     }
   };
-  const reply = async (r: CallRecord | null, more: { ticket?: DeskVoiceReply["ticket"]; error?: string } = {}): Promise<DeskVoiceReply> => {
+  const reply = async (r: CallRecord | null, more: { ticket?: DeskVoiceReply["ticket"]; error?: string; used?: number } = {}): Promise<DeskVoiceReply> => {
     const view = r && recordView(r);
-    return { call: view ? deskVoiceCall(view, name) : null, ...(more.ticket ? { ticket: more.ticket } : {}), usage: await usage(), ...(more.error ? { error: more.error } : {}) };
+    return { call: view ? deskVoiceCall(view, name) : null, ...(more.ticket ? { ticket: more.ticket } : {}), usage: more.used === undefined ? await usage() : voiceUsage(more.used, deps.now(), zone), ...(more.error ? { error: more.error } : {}) };
   };
-  const ticket = async (r: CallRecord) => {
+  const ticket = async (r: CallRecord, agreed: Promise<boolean>, madeAt?: number) => {
     if (!deps.project) return { error: "unavailable" } as const;
-    const minted = await mintVoiceToken({ call: { id: r.id, parentId: r.parentId, childId: r.childId, kind: r.kind, mode: r.mode, status: r.status }, notice: deps.notice, parentId: parent, childId: child, project: deps.project, name, now: deps.now() });
+    const minted = await mintVoiceToken({ call: { id: r.id, parentId: r.parentId, childId: r.childId, kind: r.kind, mode: r.mode, status: r.status }, notice: { accepted: () => agreed }, parentId: parent, childId: child, project: deps.project, name, now: deps.now(), madeAt });
     return minted.ok ? { ticket: minted.ticket } : { error: minted.error };
   };
-  const admit = async (r: CallRecord): Promise<"busy" | "unavailable" | null> => {
+  const admit = async (r: CallRecord, week: Promise<number>): Promise<{ refused: "busy" | "unavailable" } | { used: number }> => {
     let used: number;
-    try { used = await deps.usedSeconds(); } catch {
+    try { used = await week; } catch {
       monitorProduct("maya.recovery_failed", { callId: r.id, mode: "voice", step: "usage" });
       if (r.startedAt === null) await end(r).catch(() => undefined);
-      return "unavailable";
+      return { refused: "unavailable" };
     }
-    if (used <= VOICE_WEEK_SECONDS) return null;
+    if (used <= VOICE_WEEK_SECONDS) return { used };
     if (r.startedAt === null) await end(r).catch(() => undefined);
-    return "busy";
+    return { refused: "busy" };
   };
   const answer = async (r: CallRecord): Promise<DeskVoiceReply> => {
     if (r.status !== "live") return reply(r);
-    const refused = await admit(r);
-    if (refused) return reply((await deps.store.get(r.id)) ?? r, { error: refused });
-    const t = await ticket(r);
-    return "ticket" in t ? reply(r, { ticket: t.ticket }) : reply(r, { error: t.error });
+    const week = early(deps.usedSeconds()), agreed = early(deps.notice.accepted(parent));
+    const admitted = await admit(r, week);
+    if ("refused" in admitted) return reply((await deps.store.get(r.id)) ?? r, { error: admitted.refused });
+    const t = await ticket(r, agreed);
+    return "ticket" in t ? reply(r, { ticket: t.ticket, used: admitted.used }) : reply(r, { error: t.error });
   };
   const end = (r: CallRecord) => deps.calls.input(r.id, r.revision, { type: "end" }, name);
 
@@ -141,16 +147,18 @@ export async function runVoice(ctx: ChatContext, action: VoiceAction, deps: Voic
     if (JSON.stringify(record.question) !== JSON.stringify(ref)) return reply(null, { error: "conflict" });
     return answer(record);
   }
-  if (!await deps.notice.accepted(parent)) return reply(null, { error: "notice_required" });
-  const book = await deps.books.workbook(ref.workbookId);
+  const agreed = early(deps.notice.accepted(parent)), shelf = early(deps.books.workbook(ref.workbookId)), asked = early(deps.books.question(ref)), week = early(deps.usedSeconds());
+  if (!await agreed) return reply(null, { error: "notice_required" });
+  const book = await shelf;
   if (!book || book.childId !== child || book.parentId !== parent || book.status !== "shipped") return reply(null, { error: "not_found" });
-  const question = await deps.books.question(ref);
+  const question = await asked;
   if (question.status !== "found") return reply(null, { error: "invalid_question" });
   const v2 = await resolveV2Question(deps.v2, { parent, child, workbook: ref.workbookId, page: ref.page, question: ref.question }, question.package);
   if (v2.kind === "refused") return reply(null, { error: "invalid_question" });
   if (v2.kind === "v2" && !mayaTeaches(question.package)) return reply(null, { error: "invalid_question" });
-  const limitMs = voiceCallLimitMs(voiceWeekLeft(await deps.usedSeconds()));
+  const limitMs = voiceCallLimitMs(voiceWeekLeft(await week));
   if (limitMs === null) return reply(null, { error: "voice_week_used" });
+  const madeAt = Date.now();
   let started: Awaited<ReturnType<MayaCalls["startVoice"]>>;
   try {
     started = await deps.calls.startVoice({ id: action.id, kind: "family", parentId: parent, childId: child, childName: name, grade: ctx.grade, startedBy: parent, package: question.package, limitMs });
@@ -161,12 +169,13 @@ export async function runVoice(ctx: ChatContext, action: VoiceAction, deps: Voic
     throw e;
   }
   if (!started.ok) return reply(null, { error: started.error === "not_test_family" ? "unavailable" : started.error });
+  const nowUsed = early(deps.usedSeconds()), stillAgreed = early(deps.notice.accepted(parent));
   const made = await deps.store.get(started.view.id);
   if (!made) return reply(null, { error: "unavailable" });
-  const refused = await admit(made);
-  if (refused) return reply((await deps.store.get(made.id)) ?? made, { error: refused });
-  const t = await ticket(made);
-  if ("ticket" in t) return reply(made, { ticket: t.ticket });
+  const admitted = await admit(made, nowUsed);
+  if ("refused" in admitted) return reply((await deps.store.get(made.id)) ?? made, { error: admitted.refused });
+  const t = await ticket(made, stillAgreed, madeAt);
+  if ("ticket" in t) return reply(made, { ticket: t.ticket, used: admitted.used });
   await end(made).catch(() => undefined);
   return reply(await deps.store.get(made.id), { error: t.error });
 }

@@ -163,12 +163,12 @@ export async function runChat(ctx: ChatContext, action: ChatAction, options: { s
   const owned = (r: CallRecord | null): r is CallRecord => !!r && r.kind === "chat" && r.parentId === parent && r.childId === child;
   const shipped = async (r: CallRecord) => r.question.source === "workbook" && await familyWorkbookIsShipped(parent, child, r.question.workbookId, workbookReader);
   let childPending = false;
-  const recoverChild = async () => {
+  const recoverChild = async (): Promise<boolean> => {
     const { data, error } = await db.rpc("recover_maya_chat_message", { p_parent: parent, p_child: child });
     if (error) throw Error(error.message);
     const recovered = data as { status: string; id?: string; callId?: string; revision?: number; text?: unknown; fates?: unknown };
     childPending = recovered.status !== "none";
-    if (recovered.status !== "accepted" || !recovered.callId || recovered.revision === undefined) return;
+    if (recovered.status !== "accepted" || !recovered.callId || recovered.revision === undefined) return recovered.status !== "none";
     const input = admittedChild(recovered);
     const original = await store.get(recovered.callId);
     if (!owned(original)) throw Error("Chat recovery is no longer available");
@@ -176,24 +176,27 @@ export async function runChat(ctx: ChatContext, action: ChatAction, options: { s
       const ended = await calls.input(recovered.callId, recovered.revision, { type: "end" }, name);
       if (!ended.ok) throw Error(`Chat recovery: ${ended.error}`);
       childPending = false;
-      return;
+      return true;
     }
     const result = await calls.input(recovered.callId, recovered.revision, input, name);
     if (!result.ok) throw Error(`Chat recovery: ${result.error}`);
     const saved = await store.get(recovered.callId);
     if (saved?.status === "live" && (await usage()).left === 0) await calls.input(saved.id, saved.revision, { type: "end" }, name);
     childPending = false;
+    return true;
   };
-  const reply = async (r: CallRecord | null, error?: string, admission?: ChatReply["admission"]): Promise<ChatReply> => {
+  const claimed = async (r: CallRecord): Promise<boolean> => {
+    const { data, error } = await db.from("maya_chat_messages").select("id").eq("call_id", r.id).eq("claim_revision", r.revision).limit(1);
+    if (error) throw Error(error.message);
+    return !!data?.length;
+  };
+  const reply = async (r: CallRecord | null, error?: string, admission?: ChatReply["admission"], used?: ChatUsage): Promise<ChatReply> => {
     const view = r && recordView(r);
     const chat = view ? childChatView(view, name) : null;
-    if (chat && r?.status === "live") {
-      const { data, error } = await db.from("maya_chat_messages").select("id").eq("call_id", r.id).eq("claim_revision", r.revision).limit(1);
-      if (error) throw Error(error.message);
-      chat.pending = childPending || !!data?.length;
-    }
+    const [now, waiting] = await Promise.all([used ?? usage(), chat && r?.status === "live" ? claimed(r) : false]);
+    if (chat && r?.status === "live") chat.pending = childPending || waiting;
     if (chat && r?.live) chat.hint = Math.min(3, r.live.text.session.highestHint ?? 0);
-    return { usage: await usage(), chat, ...(error ? { error } : {}), ...(admission ? { admission } : {}) };
+    return { usage: now, chat, ...(error ? { error } : {}), ...(admission ? { admission } : {}) };
   };
   let record = await store.get(action.id);
   if (record && !owned(record)) return reply(null, "not_found", "refused");
@@ -219,10 +222,11 @@ export async function runChat(ctx: ChatContext, action: ChatAction, options: { s
   }
   if (!owned(record)) return reply(null, "not_found", "refused");
   if (action.type !== "end" && !await shipped(record)) return reply(null, "not_found", "refused");
-  await recoverChild();
-  record = await store.get(action.id);
-  if (!owned(record)) return reply(null, "not_found", "refused");
-  if (action.type !== "end" && !await shipped(record)) return reply(null, "not_found", "refused");
+  if (await recoverChild() || action.type === "read") {
+    record = await store.get(action.id);
+    if (!owned(record)) return reply(null, "not_found", "refused");
+    if (action.type !== "end" && !await shipped(record)) return reply(null, "not_found", "refused");
+  }
   if (action.type === "read") return reply(record);
   if (action.type === "child") {
     const fates = action.fates === undefined ? [] : readFateReports(action.fates);
@@ -241,12 +245,13 @@ export async function runChat(ctx: ChatContext, action: ChatAction, options: { s
       return reply(await store.get(record.id), claim.status, claim.admitted ? "accepted" : "refused");
     }
     const result = await calls.input(record.id, claim.revision, admittedChild(claim), name, options.say);
-    record = await store.get(record.id);
-    if (result.ok && record?.status === "live" && (await usage()).left === 0) {
+    const [saved, used] = await Promise.all([store.get(record.id), usage()]);
+    record = saved;
+    if (result.ok && record?.status === "live" && used.left === 0) {
       await calls.input(record.id, record.revision, { type: "end" }, name);
       record = await store.get(record.id);
     }
-    return reply(record, result.ok ? undefined : result.error, "accepted");
+    return reply(record, result.ok ? undefined : result.error, "accepted", used);
   }
   if (childPending) return reply(record, "busy");
   const { data: pending, error: pendingError } = await db.from("maya_chat_messages").select("id").eq("call_id", record.id).eq("claim_revision", record.revision).limit(1);

@@ -98,6 +98,16 @@ describe("the voice gate", () => {
     expect(await voiceGate(fakeDb(), "parent", 4, "child", open)).toBe("closed");
   });
 
+  it("does not read the plan a second time when the desk has just found chat open, and still needs its own switch", async () => {
+    const chat = vi.fn(async () => "open" as const), db = fakeDb({ plans });
+    expect(await voiceGate(db, "parent", 4, "child", open, chat)).toBe("open");
+    expect(db.requests.map((r) => r.pathname.split("/").pop())).toEqual(["test_accounts"]);
+    expect(await voiceGate(fakeDb({ plans }), "parent", 4, "child", open, async () => "closed")).toBe("closed");
+    expect(await voiceGate(fakeDb({ plans }), "parent", 4, "child", LIVEKIT, chat)).toBe("closed");
+    expect(await voiceGate(fakeDb({ plans }), "parent", 2, "child", open, chat)).toBe("too_young");
+    expect(chat).toHaveBeenCalledTimes(1);
+  });
+
   it("is stopped for another family by MAYA_CHAT_ENABLED=off, even with the voice switch on", async () => {
     vi.stubEnv("MAYA_CHAT_ENABLED", "off");
     expect(await voiceGate(fakeDb({ plans }), "parent", 4, "child", open)).toBe("closed");
@@ -233,6 +243,83 @@ describe("a desk voice request", () => {
     const s = setup({ accepted: false });
     expect(await s.run(start())).toMatchObject({ call: null, error: "notice_required" });
     expect(s.store.rows()).toHaveLength(0);
+  });
+
+  it("asks everything it needs at once, and gives the first refusal in the same order as before", async () => {
+    const s = setup();
+    const waiting: string[] = [], go = Promise.withResolvers<void>();
+    const slow = <T,>(name: string, work: () => Promise<T>) => async () => { waiting.push(name); await go.promise; return work(); };
+    const { notice, books, usedSeconds } = s.deps;
+    s.deps.notice = { accepted: slow("notice", () => notice.accepted()) };
+    s.deps.books = { workbook: slow("book", books.workbook), question: slow("question", books.question) } as never;
+    s.deps.usedSeconds = slow("week", usedSeconds);
+    const running = s.run(start());
+    await vi.waitFor(() => expect(waiting).toHaveLength(4));
+    expect(waiting.sort()).toEqual(["book", "notice", "question", "week"]);
+    go.resolve();
+    expect((await running).ticket).toBeTruthy();
+    expect(waiting.filter((x) => x === "week")).toHaveLength(2);
+    expect(waiting.filter((x) => x === "notice")).toHaveLength(2);
+
+    const down = async () => { throw Error("down"); };
+    const refused = setup({ accepted: false });
+    refused.deps.books = { workbook: down, question: down } as never;
+    expect(await refused.run(start())).toMatchObject({ call: null, error: "notice_required" });
+    const lost = setup({ book: null });
+    lost.deps.books.question = down as never;
+    expect(await lost.run(start())).toMatchObject({ call: null, error: "not_found" });
+    const broken = setup();
+    broken.deps.usedSeconds = down;
+    await expect(broken.run(start())).rejects.toThrow("down");
+    for (const x of [refused, lost, broken]) expect(x.store.rows()).toHaveLength(0);
+  });
+
+  it("gives no ticket when the parent's agreement cannot be read again after the call was made", async () => {
+    const s = setup();
+    const reads = [true, false];
+    s.deps.notice = { accepted: async () => reads.shift()! };
+    const r = await s.run(start());
+    expect(r).toMatchObject({ error: "notice_required", call: { status: "ended" } });
+    expect(r.ticket).toBeUndefined();
+  });
+
+  it("asks LiveKit which workers are on their way only when the call was already there", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+    const asked: string[] = [];
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL) => { asked.push(String(input instanceof Request ? input.url : input).split("/").pop()!); return Response.json(asked.at(-1) === "ListDispatch" ? { agentDispatches: [] } : { id: "d", agentName: "maya-voice", room: voiceRoom(ID) }); });
+    try {
+      const s = setup();
+      expect((await s.run(start())).ticket).toBeTruthy();
+      expect(asked.splice(0)).toEqual(["CreateDispatch"]);
+      expect((await s.run({ type: "token", id: ID })).ticket).toBeTruthy();
+      expect(asked.splice(0)).toEqual(["ListDispatch", "CreateDispatch"]);
+      expect((await s.run(start())).ticket).toBeTruthy();
+      expect(asked.splice(0)).toEqual(["ListDispatch", "CreateDispatch"]);
+    } finally { vi.unstubAllGlobals(); }
+  });
+
+  it("sends one worker when a slow start is overtaken by a second request for the same call (round 34)", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+    const sentTo: string[] = [];
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
+      const list = String(input instanceof Request ? input.url : input).endsWith("ListDispatch");
+      if (!list) sentTo.push(voiceRoom(ID));
+      const one = { id: "d", agentName: "maya-voice", room: voiceRoom(ID) };
+      return Response.json(list ? { agentDispatches: sentTo.length ? [one] : [] } : one);
+    });
+    try {
+      const s = setup();
+      const from = Date.now(), slow = Promise.withResolvers<number>(), reads = [Promise.resolve(0), slow.promise];
+      s.deps.usedSeconds = () => reads.shift() ?? Promise.resolve(0);
+      const first = s.run(start());
+      await vi.waitFor(() => expect(reads).toHaveLength(0));
+      expect((await s.run({ type: "token", id: ID })).ticket).toBeTruthy();
+      expect(sentTo).toHaveLength(1);
+      vi.spyOn(Date, "now").mockImplementation(() => from + 3000);
+      slow.resolve(0);
+      expect((await first).ticket).toBeTruthy();
+      expect(sentTo).toHaveLength(1);
+    } finally { vi.unstubAllGlobals(); }
   });
 
   it("needs a shipped workbook of this child, and a question that is found", async () => {
