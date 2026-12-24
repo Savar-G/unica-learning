@@ -59,14 +59,14 @@ function stripeFake(family: MemoryFamily, { noCreate = false, refused = false, p
 }
 
 function world({ noCreate = false, refused = false, permissionRefused = false } = {}) {
-  const billing = memoryBilling({ children: [child] });
+  const billing = memoryBilling({ children: [child], freeMonth: true });
   const family = memoryFamily({ openPlanStart: () => billing.planStarts.get(CARD)?.at(-1)?.state === "open" });
   const stripe = stripeFake(family, { noCreate, refused, permissionRefused });
   h.rows = {
     ...billing.store,
-    async admitPlanStart(...args: Parameters<typeof billing.store.admitPlanStart>) {
+    async claimPlanStart(...args: Parameters<typeof billing.store.claimPlanStart>) {
       if (family.fenced || family.deleteHold) throw new Error("family_unavailable");
-      return billing.store.admitPlanStart(...args);
+      return billing.store.claimPlanStart(...args);
     },
   };
   h.client = stripe.client;
@@ -96,6 +96,7 @@ function world({ noCreate = false, refused = false, permissionRefused = false } 
     },
     rpc: async (name: string) => {
     if (name === "report_checkout_billing") return { data: { status: "legacy" }, error: null };
+    if (name === "family_plan_offer_v2" || name === "family_signup_promo") return { data: null, error: null };
     if (name === "begin_family_card_operation") {
       if (family.fenced) return { error: { code: "55000" } };
       family.holds = 1;
@@ -106,7 +107,7 @@ function world({ noCreate = false, refused = false, permissionRefused = false } 
   } };
   const select = { select: () => select, eq: () => select, maybeSingle: async () => ({ data: { id: CARD, child_id: "c1", parent_id: PARENT, card_saved_at: "2026-10-01", stripe_customer_id: "cus_1", price: 79.99, plan: "one" }, error: null }) };
   h.session = { db: { rpc: () => select } };
-  const press = () => POST(new Request(`https://example.test/api/admin/cards/${CARD}/start`, { method: "POST", headers: { origin: "https://example.test", "content-type": "application/json" }, body: JSON.stringify({ deliveryConfirmed: true }) }), { params: Promise.resolve({ id: CARD }) } as never);
+  const press = () => POST(new Request(`https://example.test/api/admin/cards/${CARD}/start`, { method: "POST", headers: { origin: "https://example.test", "content-type": "application/json" }, body: JSON.stringify({ deliveryConfirmed: true, offer: null }) }), { params: Promise.resolve({ id: CARD }) } as never);
   const remove = () => requestFamilyDelete(PARENT, { code: "123456", confirm: DELETE_WORD }, async () => "ok", { store: memoryDeleteStore(family), plans: memoryPlans(family) });
   const seams: CardCheckSeams = {
     rows: billing.store, stripe: stripeCards(stripe.client), canWrite: () => true,
@@ -226,7 +227,7 @@ it("a refused initial start closes its record and releases the route hold, so de
 
 it("keeps an open start when saving the refusal fails, but releases the route hold", async () => {
   const w = world({ refused: true });
-  h.rows = { ...w.billing.store, finishPlanStart: async () => { throw new Error("Synthetic save failure"); } };
+  h.rows = { ...w.billing.store, refusePlanStart: async () => { throw new Error("Synthetic save failure"); } };
   const response = await w.press();
   expect(w.billing.planStarts.get(CARD)?.at(-1)?.state).toBe("open");
   expect(w.family.holds).toBe(0);

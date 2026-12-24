@@ -22,7 +22,7 @@ import {
   type ReportedStrand,
   type StrandStatus,
 } from "@/lib/assessment";
-import { familyPlanWords as w, familyWindowWords, type FamilyPlanOffer } from "@/lib/family-plan-words";
+import { familyPlanWords as w, paymentWords, siblingWords, type FamilyPlanOffer } from "@/lib/family-plan-words";
 import type { ReportSrc } from "@/lib/next-step";
 import { levelName, workbookStartNotes } from "@/lib/report-level-copy";
 import type { BookOne } from "@/lib/report-book-one";
@@ -337,13 +337,13 @@ export interface NextStep {
 }
 
 export function cardStep(name: string, offer: FamilyPlanOffer | null): NextStep {
-  const familyTerms = [offer ? w.monthly(offer.monthly) : "", familyWindowWords(offer), w.siblingPrice].filter(Boolean).join(" ");
+  const familyTerms = [paymentWords(offer), siblingWords(offer)].filter(Boolean).join(" ");
   return {
     kind: "card",
     title: w.reportHeading(name),
     text: familyTerms,
     familyTerms,
-    plans: offer ? [{ plan: "one", subject: "Math", price: offer.monthly, label: w.monthly(offer.monthly) }] : [],
+    plans: offer ? [{ plan: "one", subject: "Math", price: offer.monthly, label: `Up to ${w.monthly(offer.monthly)}` }] : [],
     email: { label: `Choose a plan for ${name}`, step: "plan" },
   };
 }

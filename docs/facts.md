@@ -8,7 +8,7 @@ Every agent that writes customer-facing words reads this file first: the weekly 
 - Each row has a source (a file and line, or a decision number) and the date a person last checked it against the code. A claim that is older than the code it cites must be checked again before use.
 - A row marked `unverified: flag state` rests on a feature switch whose production value no agent could read (switches live in Vercel and in the database, and agents have no way to read their values). Do not use such a claim in an ad, an email or outreach until the user or the Platform lead confirms the switch.
 - To use a new claim, add it here first, with its source. Add the source in the same pull request as the copy.
-- Money is in Canadian dollars (CAD). The test `src/lib/facts.test.ts` checks the prices, the free month, the pause limit and the contact details in this file against the code, so a price change in `src/lib/site.ts` fails the test until this file matches.
+- Money is in Canadian dollars (CAD). The test `src/lib/facts.test.ts` checks the prices, the billing free window, the pause limit and the contact details in this file against the code, so a price change in `src/lib/site.ts` fails the test until this file matches.
 
 Checked date for every row: 2026-11-14.
 
@@ -100,28 +100,27 @@ Do not say that a human teacher marks every page. Do not say a parent marks or r
 
 Voice calls with Maya are not released to families. See "Never say" below. Do not write that a child "calls" Maya in new copy.
 
-## Price and the free month
+## Price and when a family pays
 
 | Claim you may use | Source | Checked |
 |---|---|---|
 | Math is CAD 79.99 a month for the first child. | `src/lib/site.ts:9` (PLANS), `src/lib/subscription-plan.ts` | 2026-11-14 |
 | Each additional child is CAD 59.99 a month. | `src/lib/site.ts:13`, D-306, D-324 | 2026-11-14 |
-| Delivery is included in every plan. Prices are in Canadian dollars. | `src/app/(site)/pricing/page.tsx:20`, `src/app/(site)/terms/page.tsx:20` | 2026-11-14 |
-| The first month is free for 30 days. The 30 days start when the first workbook arrives at the family's home. This is the family's one free window: a sibling who starts inside it shares its end date (fewer than 30 days), and a sibling who starts after it pays at once. | `src/lib/site.ts:18` (TRIAL_DAYS), `src/app/(site)/pricing/page.tsx:45`, D-144 | 2026-11-14 |
-| On day 30 of the family's free window, Unica charges the monthly price for each child on a plan (a sibling who joined after the window is charged at once). Charges then repeat each month until the parent cancels. | `src/app/(site)/pricing/page.tsx:46`, `src/app/(site)/terms/page.tsx:37` | 2026-11-14 |
-| Unica emails the parent 7 days before the first charge, with a link to manage or cancel the plan, when the plan starts with at least 7 days of free time left. | `src/app/(site)/terms/page.tsx:37`, `src/lib/plan-reminder.ts:2`, D-222 | 2026-11-14 |
-| Nothing is charged when the parent adds a card. A card is added after the report, only if the family wants to continue. | `src/app/(site)/pricing/page.tsx:45`, `src/lib/faq.ts:24` | 2026-11-14 |
-| A sibling who starts inside the family's free window gets only the time that is left in it. A sibling who starts after the window pays at once. | `src/lib/subscription-plan.ts:1` (Family admission, D-306), D-324 | 2026-11-14 |
+| Delivery is included in every plan. Prices are in Canadian dollars. | `src/app/(site)/pricing/page.tsx:23`, `src/app/(site)/terms/page.tsx:21` | 2026-12-22 |
+| The first payment is taken after delivery of the first workbook is confirmed. The monthly price then repeats for each enrolled child until the parent cancels. | `src/lib/family-plan-words.ts:17` (`firstPayment`), `src/app/api/admin/cards/[id]/start/route.ts:40` (no plan starts without a delivery record), `src/app/(site)/terms/page.tsx:38` | 2026-12-22 |
+| Nothing is charged when the parent adds a card. A card is added after the report, only if the family wants to continue. | `src/app/(site)/pricing/page.tsx:44`, `src/lib/faq.ts:26` | 2026-12-22 |
 | Unica Learning costs less than a typical learning centre. BC learning centre pages list about CAD 170 to 220 per subject a month. | `src/lib/faq.ts:8` (D-114) | 2026-11-14 |
 
-Do not write "money-back guarantee". The free month replaced it (`src/lib/site.ts:18`).
+Do not write "money-back guarantee".
+
+Do not promise a free month to every family (founder decision, 2026-12-22). A free month is only for families the founders choose. Families who saved a card under the earlier offer keep theirs, and only their own screens and emails may mention it. Billing follows the same rule: see "What billing does today" under "Never say".
 
 ## Cancel, pause and delete
 
 | Claim you may use | Source | Checked |
 |---|---|---|
-| A parent can cancel at any time. The parent signs in and uses the Cancel plan button on the plan page, uses the link in the reminder email, or emails contact@unicalearning.com. | `src/app/(site)/terms/page.tsx:45`, D-222 | 2026-11-14 |
-| If a parent cancels during the free first month, the parent pays nothing. A cancellation takes effect at the end of the month the family is in. | `src/app/(site)/terms/page.tsx:45`, D-222 | 2026-11-14 |
+| A parent can cancel at any time. The parent signs in and uses the Cancel plan button on the plan page, uses the link in the reminder email if the family gets one, or emails contact@unicalearning.com. | `src/app/(site)/terms/page.tsx:46`, D-222 | 2026-12-22 |
+| If a parent cancels before the first charge, the parent pays nothing. A cancellation takes effect at the end of the month the family is in. | `src/app/(site)/terms/page.tsx:46`, D-222 | 2026-12-22 |
 | After the first workbook arrives, a parent can pause one child from the account for up to 8 weeks a year. The next book starts where the child left off. | `src/lib/plan-pause.ts:14`, `src/lib/faq.ts:20`, D-247 | 2026-11-14 |
 | A parent can delete one child or the whole family from the account. Deleting stops the plans at once. There is no refund for time already paid. | `src/app/(site)/terms/page.tsx:32`, D-247 | 2026-11-14 |
 | A parent can ask Unica to delete the family's data at any time. | `src/lib/faq.ts:24`, `src/app/(site)/terms/page.tsx:34` | 2026-11-14 |
@@ -130,7 +129,7 @@ Do not write "money-back guarantee". The free month replaced it (`src/lib/site.t
 
 | Claim you may use | Source | Checked |
 |---|---|---|
-| A family can share its permanent referral code or link. A family that has never paid enters the code before its first payment. It keeps its free month and gets 50% off one paid month for each enrolled child. After that family's first successful nonzero subscription payment, the referring family gets the same benefit. Separate referrals give separate discounted months. Rewards never expire. unverified: flag state (the Stripe webhook events and key permissions that referral payments need must be confirmed live before release). The pricing page and the FAQ already publish this claim. | `src/app/(site)/pricing/page.tsx:28`, `src/lib/faq.ts:5`, `src/app/(site)/terms/page.tsx:39` | 2026-11-14 |
+| A family can share its permanent referral code or link. A family that has never paid enters the code before its first payment. It gets 50% off one paid month for each enrolled child. After that family's first successful nonzero subscription payment, the referring family gets the same benefit. Separate referrals give separate discounted months. Rewards never expire. unverified: flag state (the Stripe webhook events and key permissions that referral payments need must be confirmed live before release). The pricing page and the FAQ already publish this claim. | `src/app/(site)/pricing/page.tsx:50`, `src/lib/faq.ts:6`, `src/app/(site)/terms/page.tsx:41` | 2026-12-22 |
 
 Use the pricing page wording. Keep the full rules on `/terms#referrals`. Do not use referrals in an ad or in outreach until the payment path is confirmed live.
 
@@ -172,6 +171,20 @@ Name no provider outside `/privacy`. Write "our payment provider" and "an AI ser
 - Do not write "money-back guarantee" (`scripts/policy-guard.mjs`). Do not promise a delivery time. Do not call the plan "workbooks" in marketing copy.
 - Write in plain language. Name no ticket, decision number, file path or flag in customer words.
 
+### What billing does today (do not advertise)
+
+The rows below describe the code. They are not claims for public copy.
+
+| Billing fact | Source | Checked |
+|---|---|---|
+| A family pays its first month when the first workbook arrives and an admin starts the plan. | `supabase/migrations/20261222190000_family_free_months.sql` (`guard_family_free_window`), `src/lib/stripe.ts` (`startPlan`) | 2026-12-22 |
+| A family with a free month record is free for 30 days, and the 30 days start when the first workbook arrives and an admin starts the plan. The first charge comes when the 30 days end. A family gets the record from an admin on its family page, or because it saved a card or started a plan under the earlier offer. Before any parent page, payment page or email names the free month, the database records that this family was told. From then on, nobody can take it back. | `supabase/migrations/20261222190000_family_free_months.sql` (`family_free_months`), `src/components/admin-free-month.tsx`, `src/lib/site.ts:22` (TRIAL_DAYS) | 2026-12-22 |
+| A family with a free month has one free window. A sibling who starts inside it gets only the time that is left. A sibling who starts after it pays at once. The family's first plan uses up the month, free or paid, and deleting a child does not bring it back. | `supabase/migrations/20261109041204_family_plan_history_admission.sql:74`, D-306, D-324 | 2026-12-22 |
+| A child whose own finished payment page promised 30 free days gets 30 days from the day that child's plan starts, whatever a sibling did in between. For a page from the site before 2026-12-22, the page counts as that promise when it was opened before the family's first plan started. A page opened later showed the family's shared free window, and the child gets only what is left of it. The time the page was opened decides, not the time we processed it. The promise is used once and never covers a restart. | `supabase/migrations/20261222190000_family_free_months.sql` (`keep_checkout_free_month`, `child_free_month_owed`, `start_with_promised_free_month`) | 2026-12-22 |
+| Before the plan starts, every price a parent reads is the most the family can pay ("at most CAD 79.99"), with the reasons it can be less: the sibling price and a referral benefit. | `src/lib/family-plan-words.ts` (`paymentWords`), `src/components/start-plan.tsx` | 2026-12-22 |
+| A family that signed up with the St. Matthew's code gets 50% off its first paid month. The discount is a Stripe coupon that a person must create (`unica-st-matthews-half-v1`). Until it exists, and for a first plan that starts with a free month, the start is refused and nothing is charged. | `src/lib/signup-discount-server.ts`, `src/components/signup-pause.tsx` | 2026-12-22 |
+| Stripe, not Unica, emails the parent 7 days before the first charge, and only when the plan starts with a free month or another delayed first charge (a trial end) with at least 7 days of free time left. | `src/lib/plan-reminder.ts:5` (`planReminderDue`), `src/lib/stripe.ts` (`trial_end`), D-222 | 2026-12-22 |
+
 ### Built in code but not released: do not advertise
 
 Each row below has a feature that exists in the repo and is off, held for approval, or only partly open. Do not write about it as if families have it.
@@ -187,7 +200,7 @@ Each row below has a feature that exists in the repo and is off, held for approv
 | Fix mistakes with Maya after a marked page | Stays disabled until S9 and #337 are released. | #337 |
 | Reading program | Planned for later. Math only today. | `src/lib/faq.ts:17` |
 | Workbooks for curricula outside BC | Waitlist only. | `src/lib/faq.ts:18` |
-| A first-month discount stacked with the free month for a referred family beyond what the pricing page says | The rules are in the terms. Do not paraphrase them. | `src/app/(site)/terms/page.tsx:39` |
+| A first-month discount for a referred family beyond what the pricing page says | The rules are in the terms. Do not paraphrase them. | `src/app/(site)/terms/page.tsx:41` |
 
 ## Open conflicts to settle
 

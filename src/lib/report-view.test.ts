@@ -39,7 +39,7 @@ function placementView(placement: Placement, province: Province, name: string): 
   return {
     id: "r-1",
     childName: name,
-    planOffer: { monthly: 79.99, window: "new" },
+    planOffer: { monthly: 79.99, window: "none" },
     province,
     completedAt: "2026-10-10T19:30:00Z",
     questions: 36,
@@ -257,12 +257,12 @@ describe("the next step", () => {
   it("BC families add a card, and see the math price and when the charge starts", () => {
     const step = nextStep(view(knowsUpTo(4)));
     expect(step).toMatchObject({ kind: "card", title: "Start Maya's plan" });
-    expect(step.text).toContain("CAD 79.99 a month.");
+    expect(step.text).toContain("CAD 79.99 a month until you cancel.");
     expect(step.text).not.toContain("reading");
-    expect(step.text).toContain("Your family gets one free month. It starts when your first workbook arrives.");
+    expect(step.text).toContain("Your first payment is at most CAD 79.99, charged when we confirm your child's first workbook has arrived.");
   });
-  it("offers the first month free in place of the money-back guarantee (D-139)", () => {
-    expect(nextStep(view(knowsUpTo(4))).text).not.toMatch(/money-back/);
+  it("offers no free month and no money-back guarantee", () => {
+    expect(nextStep(view(knowsUpTo(4))).text).not.toMatch(/money-back|free month/);
   });
   it("a family in another tagged province joins the waitlist for that curriculum", () => {
     expect(nextStep(view(knowsUpTo(4), { province: "ON" }))).toMatchObject({ kind: "waitlist", title: "Books for the Ontario curriculum are coming" });
@@ -272,7 +272,7 @@ describe("the next step", () => {
   });
   it("BC families get the one plan, math at CAD 79.99, the price of the site's plan", () => {
     expect(nextStep(view(knowsUpTo(4))).plans).toEqual([
-      { plan: "one", subject: "Math", price: 79.99, label: "CAD 79.99 a month." },
+      { plan: "one", subject: "Math", price: 79.99, label: "Up to CAD 79.99 a month." },
     ]);
   });
   it("waitlist families get no plans to choose", () => {

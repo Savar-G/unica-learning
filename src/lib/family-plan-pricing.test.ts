@@ -5,18 +5,21 @@ import { startPlan } from "@/lib/stripe";
 import { stripePauses } from "@/lib/plan-pause-stripe";
 import { customerPlan } from "@/lib/parent-plan-server";
 import { pauseQuote } from "@/lib/plan-pause";
+import { cardTerms } from "@/lib/family-plan-words";
+import { TRIAL_DAYS } from "@/lib/site";
 import { planPrice } from "@/lib/subscription-plan";
 
 vi.mock("server-only", () => ({}));
 const START = new Date("2026-11-10T18:00:00Z");
 const END = "2026-12-10T18:00:00.000Z";
-function fixture(count = 3) {
+function fixture(count = 3, freeMonth = true) {
   const children: MemoryBillingChild[] = Array.from({ length: count }, (_, i) => i + 1).map(n => ({ parentId: "family", childId: `child-${n}`, firstName: `Child ${n}`, card: { id: `card-${n}`, customer: `cus_${n}`, saved: true } }));
-  const billing = memoryBilling({ children });
+  const billing = memoryBilling({ children, freeMonth });
   const writes: URLSearchParams[] = [], priceWrites: URLSearchParams[] = [];
   const plans: Record<string, Record<string, unknown>[]> = {};
   const prices = new Map<string, { id: string; unit_amount: number; lookup_key: string; currency: string; product: string; recurring: { interval: string; interval_count: number; usage_type: string } }>();
-  let lose = false, refuse = false, providerCreated: number | null = null;
+  const byKey = new Map<string, Record<string, unknown>>();
+  let lose = false, loseAnswer = false, refuse = false, providerCreated: number | null = null;
   const client = new Stripe("sk_test_family_terms", { maxNetworkRetries: 0, httpClient: Stripe.createFetchHttpClient(async (input, init) => {
     const u = new URL(String(input)), method = init?.method ?? "GET", b = new URLSearchParams(String(init?.body ?? ""));
     const json = (value: unknown, status = 200) => Response.json(value, { status });
@@ -30,12 +33,18 @@ function fixture(count = 3) {
     if (u.pathname.startsWith("/v1/customers/")) return json({ id: u.pathname.split("/").at(-1), invoice_settings: { default_payment_method: { id: "pm_card", type: "card" } } });
     if (u.pathname === "/v1/subscriptions" && method === "GET") return json({ data: plans[u.searchParams.get("customer")!] ?? [], has_more: false });
     if (u.pathname === "/v1/subscriptions" && method === "POST") {
+      const key = new Headers(init?.headers).get("Idempotency-Key") ?? "";
+      const same = byKey.get(key);
+      if (same) return json(same);
       writes.push(b);
       if (lose) throw Error("Synthetic lost create");
       if (refuse) return json({ error: { type: "card_error", code: "card_declined", message: "Synthetic refusal" } }, 402);
       const trial = Number(b.get("trial_end")) || (b.has("trial_period_days") ? Date.now() / 1000 + 30 * 86400 : null);
       const p = { id: `sub_${writes.length}`, status: trial ? "trialing" : "active", created: providerCreated ?? Math.floor(Date.now() / 1000), customer: b.get("customer"), trial_end: trial, default_payment_method: "pm_card", cancel_at_period_end: false, collection_method: "charge_automatically", schedule: null, metadata: Object.fromEntries([...b.entries()].filter(([k]) => k.startsWith("metadata[")).map(([k, v]) => [k.slice(9, -1), v])), items: { data: [{ quantity: 1, price: { currency: "cad", unit_amount: Number(b.get("items[0][price]")?.replace("price_", "")), recurring: { interval: "month", interval_count: 1, usage_type: "licensed" } } }] } };
-      (plans[String(p.customer)] ??= []).push(p); return json(p);
+      (plans[String(p.customer)] ??= []).push(p);
+      byKey.set(key, p);
+      if (loseAnswer) { loseAnswer = false; throw Error("Synthetic lost answer"); }
+      return json(p);
     }
     if (u.pathname.startsWith("/v1/subscriptions/") && method === "POST") {
       const p = Object.values(plans).flat().find(p => p.id === u.pathname.split("/").at(-1))!;
@@ -46,10 +55,51 @@ function fixture(count = 3) {
   }) });
   const start = (n: number, purpose: "initial" | "restart" = "initial", price = 79.99) => startPlan(client, { cardSetup: `card-${n}`, customer: `cus_${n}`, price, deliveryConfirmed: true, purpose }, new Date(), billing.store);
   const amounts = () => writes.map(b => Number(b.get("items[0][price]")?.replace("price_", "") ?? b.get("items[0][price_data][unit_amount]")));
-  return { client, start, writes, priceWrites, amounts, plans, billing, createdAt: (at: string) => { providerCreated = Date.parse(at) / 1000; }, lose: () => { lose = true; }, refuse: () => { refuse = true; } };
+  return { client, start, writes, priceWrites, amounts, plans, billing, createdAt: (at: string) => { providerCreated = Date.parse(at) / 1000; }, lose: () => { lose = true; }, loseAnswer: () => { loseAnswer = true; }, refuse: () => { refuse = true; } };
 }
 beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(START); });
 afterEach(() => vi.useRealTimers());
+describe("a family with no free month", () => {
+  it.each([1, 3])("charges each of %i children when their plan starts, with no trial", async count => {
+    const f = fixture(count, false);
+    for (let n = 1; n <= count; n++) expect(await f.start(n)).toMatchObject({ ok: true, firstChargeAt: START.toISOString(), monthlyPrice: n === 1 ? 79.99 : 59.99 });
+    expect(f.amounts()).toEqual([7999, ...Array(count - 1).fill(5999)]);
+    for (const b of f.writes) {
+      expect(b.has("trial_end")).toBe(false); expect(b.has("trial_period_days")).toBe(false);
+      expect(b.get("payment_behavior")).toBe("error_if_incomplete");
+    }
+    expect(await customerPlan(f.client, "cus_1")).toMatchObject({ kind: "paying", monthly: 79.99, firstCharge: START.toISOString() });
+  });
+  it("charges once when Stripe's answer is lost and the start is pressed again", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const f = fixture(1, false); f.loseAnswer();
+    expect(await f.start(1)).toEqual({ ok: false, error: "unconfirmed" });
+    expect(await f.start(1)).toMatchObject({ ok: true, firstChargeAt: START.toISOString() });
+    expect(f.plans.cus_1).toHaveLength(1);
+    expect(f.writes).toHaveLength(1);
+    expect(f.billing.planStarts.get("card-1")).toHaveLength(1);
+  });
+  it("charges once when the same start is pressed twice at once", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const f = fixture(1, false);
+    await Promise.all([f.start(1), f.start(1)]);
+    expect(f.plans.cus_1).toHaveLength(1);
+  });
+  it.each([
+    [{ monthly: 79.99, window: "none" } as const, false, "Your first payment is at most CAD 79.99, charged when we confirm your child's first workbook has arrived."],
+    [{ monthly: 79.99, window: "new" } as const, true, "Your first payment is 30 days later and is at most CAD 79.99."],
+  ])("charges what the parent read before saving the card: %j", async (offer, freeMonth, sentence) => {
+    expect(cardTerms(offer)).toContain(sentence);
+    const f = fixture(1, freeMonth); await f.start(1);
+    expect(f.amounts()).toEqual([Math.round(offer.monthly * 100)]);
+    expect(f.writes[0].get("trial_end")).toBe(freeMonth ? String(START.getTime() / 1000 + TRIAL_DAYS * 86_400) : null);
+  });
+  it("charges a sibling on the date the parent read", async () => {
+    const f = fixture(2); await f.start(1);
+    expect(cardTerms({ monthly: 59.99, window: "open", endsAt: END, endsOn: "December 10, 2026" })).toContain("your first payment is on that date. If it arrives later, your first payment is when we confirm it. Either way, it is at most CAD 59.99.");
+    expect(await f.start(2)).toMatchObject({ firstChargeAt: END, monthlyPrice: 59.99 });
+  });
+});
 describe("family pricing through startPlan", () => {
   it.each([2, 3, 12])("starts %i children with one full price and one shared window", async count => {
     const f = fixture(count);

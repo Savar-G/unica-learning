@@ -184,18 +184,18 @@ export function ReportNextView({ step, childName, province, asked, start, words,
         <p>{step.familyTerms ?? step.text} To change the plan, email <a href={SUPPORT_HREF}>{SUPPORT_EMAIL}</a>.</p>
       </> : card === "later" ? <>
         <h3>We received your plan choice.</h3>
-        <p>We will email you a link to add your card. You have not been charged.</p>
+        <p>We will email you a link to add your card.</p>
       </> : <>
         <h3>{words?.title ?? step.title}</h3>
         <p>{step.text}</p>
         {go(<>
-        {start.cancelled && card === "choose" && <p className="rpt-next-note">{words?.notSaved ?? "Your card is not saved yet, and nothing was charged. Choose a plan when you are ready."}</p>}
+        {start.cancelled && card === "choose" && <p className="rpt-next-note">{words?.notSaved ?? "Your card is not saved yet. Choose a plan when you are ready."}</p>}
         {card === "checking" && <p className="rpt-next-note" role="status">Checking your card…</p>}
         {card === "unknown" && <div className="rpt-next-note" role="alert">
           <p>We could not check your card. Try again in a moment. {help}</p>
           <button className="btn ghost" type="button" onClick={checkAgain}>Try again</button>
         </div>}
-        {card === "error" && <p className="rpt-next-note" role="alert">We could not open the payment page. Nothing was charged. Try again in a moment. {help}</p>}
+        {card === "error" && <p className="rpt-next-note" role="alert">We could not open the payment page. Try again in a moment. {help}</p>}
         <div className="rpt-plans">
           {step.plans.map((option, i) => (
             <button key={option.plan} className={`btn${i < step.plans.length - 1 ? " ghost" : ""}`} type="button" onClick={() => void choose(option)} disabled={busy !== null || card === "checking" || card === "unknown"} aria-busy={busy === option.plan}>

@@ -5,7 +5,7 @@ import { PARENT_NOT_YOURS, PARENT_NOTE, PARENT_YOURS } from "@/lib/parent";
 import { SITE_URL } from "@/lib/metadata";
 import { resourcePath, RESOURCES } from "@/lib/resources";
 import { blogPath, BLOG_POSTS } from "@/lib/blog";
-import { ASSESSMENT_ELIGIBILITY, BRAND, PLANS, TRIAL_DAYS } from "@/lib/site";
+import { ASSESSMENT_ELIGIBILITY, BRAND, PLANS } from "@/lib/site";
 import { SUPPORT_EMAIL } from "@/lib/contact";
 
 const url = (path: string) => `${SITE_URL}${path}`;
@@ -16,10 +16,8 @@ const familyTerms = `- ${familyPricing.rates}
   - 2 children cost CAD ${familyMonthly(2)}
   - 3 children cost CAD ${familyMonthly(3)}
 - ${familyPricing.budgetQuestion} ${familyPricing.budgetAnswer}
-- ${familyPricing.freeMonth}
-- ${familyPricing.example}
-- ${familyPricing.lateStart}
-- ${familyPricing.reminder}`;
+- ${familyPricing.payment}
+- ${familyPricing.cancel}`;
 
 export function pricingMarkdown(): string {
   return `# Pricing - ${BRAND}
@@ -33,7 +31,6 @@ ${familyTerms}
 ## Terms
 - The online math assessment is free and comes before any plan or card. Families across Canada and the United States can take the free online math assessment. Check whether your child’s grade is open at ${url("/start")}
 - After the report, BC-curriculum families can choose the plan and add a card. ${workbookWaitlist} Nothing is charged when the card is added.
-- On day ${TRIAL_DAYS}, we charge the monthly price for each enrolled child, then monthly until you cancel. Cancel before day ${TRIAL_DAYS} and you pay nothing.
 - Cancel anytime. Once the first workbook arrives, you can pause from your account for up to 8 weeks a year, or contact us to arrange a pause.
 
 More: ${url("/pricing")}
@@ -46,7 +43,7 @@ export function llmsTxt(): string {
   const posts = BLOG_POSTS.map(({ meta }) => `- [${meta.title}](${url(blogPath(meta.slug))}): ${meta.published}`).join("\n");
   return `# ${BRAND}
 
-> A personalized math learning program for children in Grades 3 to 12 in Canada. Each child gets paper workbooks made for them and adapted after every book. Math starts at CAD ${familyMonthly(1)} a month for one child after the family’s free first month, delivery included.
+> A personalized math learning program for children in Grades 3 to 12 in Canada. Each child gets paper workbooks made for them and adapted after every book. Math starts at CAD ${familyMonthly(1)} a month for one child, delivery included.
 
 ${BRAND} is made in Vancouver, BC. ${ASSESSMENT_ELIGIBILITY} The assessment finds each child's math level and gaps. ${assessmentSteps.start} ${assessmentSteps.report} BC-curriculum families can choose a plan after the report. ${workbookWaitlist} A child on the program works on paper workbooks on their own for 15-30 minutes a day, 5 days a week. The parent scans finished pages with a phone on the Unica website and sees progress on the parent dashboard there; there is nothing to install. Children in Grade 3 and up can call Maya, the Teaching Assistant, for help. Each book is matched to the child's level and gaps; province-specific curriculum alignment is expanding.
 
@@ -76,7 +73,7 @@ ${familyTerms}
 - Details: ${url("/pricing.md")}
 
 ## Pages
-- [Math program pricing](${url("/pricing")}): monthly prices, sibling discount, free first month, payment timing and cancellation
+- [Math program pricing](${url("/pricing")}): monthly prices, sibling discount, payment timing and cancellation
 - [How the free assessment works](${url("/math-assessment")}): what it checks, how to start and what the report includes
 - [Free Grade 5 math placement test for Ontario families](${url("/math-assessment/ontario-grade-5")}): see report requirements and try a fractions, decimals and percents check at home.
 - [Free math assessment for US families](${url("/math-assessment/us")}): use the free report for school or homeschool. Workbook delivery is limited to Canada.

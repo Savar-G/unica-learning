@@ -23,6 +23,7 @@ import { beginCardOperation, endCardOperation } from "@/lib/family-deletion-stor
 import { sendQueuedWorkbookWelcome } from "@/lib/workbook-email-server";
 import { registerReportCheckout, ReportCheckoutRefused, reportCheckoutStatus } from "@/lib/report-checkout-store";
 import { recordReportCheckoutFailure, reportEventKey } from "@/lib/report-events-server";
+import { tellFamilyPlanOffer, recordCheckoutTerms } from "@/lib/family-plan-offer-server";
 import { v2Offer } from "@/lib/card-offer-server";
 import { newestLower } from "@/lib/lower-placement";
 
@@ -193,6 +194,12 @@ async function startCardHeld(parentId: string, reportId: string, plan: PlanId, s
     return fail("store_failed", 502);
   }
   const { row } = chosen;
+  const offer = await tellFamilyPlanOffer(admin, parentId, report.child_id).catch(() => null);
+  if (!offer) {
+    planFailed();
+    console.error("[next-step] plan offer unread", row.id);
+    return fail("store_failed", 502);
+  }
   const key = await eventKey;
 
   const setup: ReportCardSetup = {
@@ -213,6 +220,7 @@ async function startCardHeld(parentId: string, reportId: string, plan: PlanId, s
     ...(key && { reportEventKey: key }),
     customerId: row.stripe_customer_id,
     origin,
+    offer,
     cancelPath: `${reportPath(report.id)}?card=cancelled#rpt-next`,
   };
   const alert = (reason: string) => after(() => alertSavar(cardAlert(setup, report, option, src, reason, origin), { kind: "card_link_alert", parentId, childId: report.child_id }));
@@ -251,6 +259,15 @@ async function startCardHeld(parentId: string, reportId: string, plan: PlanId, s
       if (registered.status === "redirect") return { ok: true, state: "redirect", reportUrl: reportPath(registered.reportId) };
       if (registered.status === "saved") return { ok: true, state: "saved", plan };
       return fail("not_found", 404);
+    }
+    const told = await recordCheckoutTerms(admin, { cardId: row.id, sessionId: session.id, offer }).catch((e: unknown) => {
+      console.error("[next-step] checkout terms not saved", row.id, e instanceof Error ? e.message : String(e));
+      return false;
+    });
+    if (!told) {
+      if (!await closeUnissued(s, session.id)) throw new Error("Checkout page without saved terms was not confirmed closed");
+      planFailed();
+      return fail("store_failed", 502);
     }
     return { ok: true, state: "stripe", cardUrl: session.url };
   } catch (e) {

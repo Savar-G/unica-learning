@@ -9,6 +9,10 @@ let db: SupabaseClient;
 let statusAnswers: (Record<string, unknown> | Error)[] = [];
 let registerAnswer: { status: number; body: unknown } | null = null;
 let rpcCalls: string[] = [];
+let planOfferAnswer: unknown;
+let termsAnswer: { status: number; body: unknown };
+let termsSaved: unknown[];
+let checkoutOffer: unknown;
 let checkoutEventKey: string | null;
 let checkoutSetupKey: string | undefined;
 const stripeFake = vi.hoisted(() => ({ client: null as unknown }));
@@ -21,6 +25,7 @@ vi.mock("@/lib/stripe", async (original) => {
     reportCardCheckout: (...args: Parameters<typeof actual.reportCardCheckout>) => {
       if (!stripeFake.client) return actual.reportCardCheckout(...args);
       checkoutSetupKey = args[2].reportEventKey;
+      checkoutOffer = args[2].offer;
       return Promise.resolve({ id: "cs_live_fake", url: "https://checkout.test/c" });
     },
   };
@@ -80,6 +85,11 @@ function fakeSupabase() {
           return json({ status: "eligible" });
         }
         if (url.pathname.endsWith("/rpc/report_event_key_for")) return json(checkoutEventKey);
+        if (url.pathname.endsWith("/rpc/tell_family_plan_offer")) return json(planOfferAnswer);
+        if (url.pathname.endsWith("/rpc/record_plan_checkout_terms")) {
+          termsSaved.push(JSON.parse(String(init?.body)));
+          return Response.json(termsAnswer.body, { status: termsAnswer.status });
+        }
         if (url.pathname.startsWith("/rest/v1/rpc/")) return json(null);
         if (url.pathname === "/rest/v1/reports") return json(v1Report ? [v1Report] : []);
         if (url.pathname === "/rest/v1/assessment_v2_attempts" && !url.searchParams.has("id")) return json(newestAttempt ? [newestAttempt] : []);
@@ -133,6 +143,10 @@ beforeEach(() => {
   registerAnswer = null;
   rpcCalls = [];
   checkoutEventKey = null;
+  planOfferAnswer = { monthly_cents: 7999, window: "none", ends_at: null };
+  termsAnswer = { status: 200, body: true };
+  termsSaved = [];
+  checkoutOffer = undefined;
   checkoutSetupKey = undefined;
   stripeFake.client = null;
   familyPostal = "V6B 1A1";
@@ -391,6 +405,30 @@ describe("the card step of a v2 report", () => {
       expect(rpcCalls.filter((name) => ["report_checkout_status", "report_event_key_for", "register_report_checkout"].includes(name)))
         .toEqual(["report_checkout_status", "report_event_key_for", "register_report_checkout"]);
       expect(afterResponse).toEqual([]);
+    });
+
+    it("saves the terms the payment page shows before giving its URL", async () => {
+      v2("placed", BC);
+      registerAnswer = { status: 200, body: { status: "eligible" } };
+      expect(await started()).toEqual({ ok: true, state: "stripe", cardUrl: "https://checkout.test/c" });
+      expect(checkoutOffer).toEqual({ monthly: 79.99, window: "none" });
+      expect(termsSaved).toEqual([{ p_card: "card-1", p_session: "cs_live_fake", p_agreed_cents: 7999, p_monthly_cents: 7999, p_window: "none" }]);
+    });
+
+    it.each([["the family's terms changed", { status: 200, body: false }], ["the save failed", { status: 500, body: { message: "Synthetic failure" } }]])("closes the payment page when %s", async (_, answer) => {
+      v2("placed", BC);
+      registerAnswer = { status: 200, body: { status: "eligible" } };
+      termsAnswer = answer;
+      expect(await started()).toEqual({ ok: false, error: "store_failed", status: 502 });
+      expect(sessions.expire).toHaveBeenCalledWith("cs_live_fake");
+      expect(rpcCalls).toContain("end_family_card_operation");
+    });
+
+    it.each([null, { monthly_cents: 7999, window: "unknown", ends_at: null }])("opens no payment page when the family's terms are unknown: %j", async (answer) => {
+      v2("placed", BC);
+      planOfferAnswer = answer;
+      expect(await started()).toEqual({ ok: false, error: "store_failed", status: 502 });
+      expect(checkoutOffer).toBeUndefined();
     });
 
     it("records attribution diagnostics after a registration refusal without changing the response", async () => {
