@@ -5,6 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { START_LOST, START_REFUSED, StartPlan, StartedPlan } from "@/components/start-plan";
 import { StartPlan as MainStartPlan } from "@/components/__fixtures__/start-plan-main-724f38b4";
+import type { FamilyPlanOffer } from "@/lib/family-plan-words";
 import type { StartPlanError } from "@/lib/plan-start-errors";
 
 const fetcher = vi.fn();
@@ -24,7 +25,7 @@ const messages = {
   already: "This child already has a plan in Stripe. Open it in Stripe to check.",
   report_acceptance_required: "Saved from a v2 report before final acceptance. The parent must confirm again.",
   no_card: "No saved card was found for this child.",
-  not_delivered: "Confirm that the first workbook has arrived at the family's home before starting the free month.",
+  not_delivered: "Confirm that the first workbook has arrived at the family's home before starting the plan.",
   delivery_receipt_required: "Open this child's workbook 1 and confirm its delivery. Then return here to start the plan.",
   delivery_confirmation_required: "The delivery confirmation was not sent correctly. Reload this page and confirm delivery again.",
   invalid: "The start request could not be read. Reload this page and try again.",
@@ -37,6 +38,9 @@ const messages = {
   family_unavailable: "This family is being deleted. A plan cannot be started.",
   payment_refused: "Stripe refused the saved card. Ask the parent to update it in the Account tab before trying again.",
   not_ended: "This child's plan is still running. It cannot be restarted yet.",
+  offer_changed: "This family's price or free month changed after this page loaded. Reload this page and read the new terms before you start a plan.",
+  signup_discount: "This family signed up with the St. Matthew's discount: 50% off the first month. We can't add it to this plan yet, so this press started no plan. Ask the team to set up the discount in Stripe.",
+  not_agreed: "This parent has not agreed to the current notice about how Maya works. This press started no plan. Ask the parent to open Plan and billing in their account and agree. Then try again.",
   placed_lower: "This child was placed below Level 3, and those workbooks aren't ready yet. This press started no plan. If an earlier press wasn't confirmed, check this child's plan in Stripe.",
 } satisfies Record<StartPlanError, string>;
 it("gives every route error its own message", () => {
@@ -47,6 +51,7 @@ it.each(Object.entries(messages))("shows a specific sentence for the route's %s 
   await act(async () => root.render(createElement(StartPlan, { parentId: "family", cardId: "card", child: "Leah" })));
   await act(async () => container.querySelector("button")!.click());
   expect(container.querySelector('[role="alert"]')?.textContent).toBe(message);
+  expect(message).not.toMatch(/nothing|not (been )?charged/i);
 });
 it("does not display an unknown provider message", async () => {
   fetcher.mockResolvedValue(Response.json({ ok: false, error: "Raw provider failure sk_test_secret" }, { status: 502 }));
@@ -72,13 +77,13 @@ const render = (access: "open" | "pending", confirmation = "sent") => renderToSt
 
 it("a start with access open shows the first charge and no warning", () => {
   const html = render("open");
-  expect(html).toContain("Started. First charge");
+  expect(html).toContain("Started. First payment due");
   expect(html).not.toContain("role=\"alert\"");
 });
 
 it("a start whose plan state write did not answer says access could not be confirmed, and promises no recovery", () => {
   const html = render("pending");
-  expect(html).toContain("Started. First charge");
+  expect(html).toContain("Started. First payment due");
   expect(html).toContain("The plan started in Stripe, but we could not confirm that this child can use Unica.");
   expect(html).toContain("Automatic checks will try again.");
   expect(html).toContain("Check this child&#x27;s plan state later today.");
@@ -99,18 +104,18 @@ it("shows the admitted sibling price with both pending warnings after a successf
   await act(async () => root.render(createElement(StartPlan, { parentId: "family", cardId: "card", child: "Sibling" })));
   await clickStart();
   expect(container.textContent).toContain("CAD 59.99 a month.");
-  expect(container.textContent).toContain("First charge");
+  expect(container.textContent).toContain("First payment due");
   expect(container.textContent).toContain("we could not confirm that this child can use Unica");
   expect(container.textContent).toContain("We could not confirm the plan start email.");
   expect(container.querySelectorAll('[role="alert"]')).toHaveLength(2);
 });
 
-it("a refused request (403) says nothing reached Stripe and the admin can press again", async () => {
+it("a refused request (403) says it did not reach Stripe and the admin can press again", async () => {
   fetcher.mockResolvedValue(new Response("Forbidden", { status: 403 }));
   await act(async () => root.render(createElement(StartPlan, { parentId: "family", cardId: "card", child: "Leah" })));
   await clickStart();
   expect(container.querySelector('[role="alert"]')?.textContent).toBe(START_REFUSED);
-  expect(START_REFUSED).toContain("Nothing started.");
+  expect(START_REFUSED).not.toMatch(/nothing/i);
   expect(container.textContent).not.toContain("The response was lost.");
   expect(container.querySelector("button")?.disabled).toBe(false);
 });
@@ -122,6 +127,7 @@ it("a 409 for a missing delivery receipt gives the receipt message", async () =>
 });
 it.each([
   ["no answer", () => Promise.reject(new TypeError("Failed to fetch"))],
+  ["an unreadable 409", () => Promise.resolve(new Response("{\"ok\":false,", { status: 409 }))],
   ["an unreadable 504", () => Promise.resolve(new Response("<html>timeout</html>", { status: 504 }))],
 ])("a real lost answer (%s) gives the lost message", async (_, answer) => {
   fetcher.mockImplementation(answer);
@@ -131,24 +137,24 @@ it.each([
   expect(START_LOST).toBe("The response was lost. Open the family in Stripe to check before trying again.");
 });
 
-const confirmText = async (familyWindow?: "new" | "open" | "ended" | "unknown" | null) => {
+const confirmText = async (familyOffer?: FamilyPlanOffer | null) => {
   const ask = vi.fn(() => false);
   vi.stubGlobal("confirm", ask);
-  await act(async () => root.render(createElement(StartPlan, { parentId: "family", cardId: "card", child: "Leah", familyWindow })));
+  await act(async () => root.render(createElement(StartPlan, { parentId: "family", cardId: "card", child: "Leah", familyOffer })));
   await clickStart();
   expect(fetcher).not.toHaveBeenCalled();
   return String((ask.mock.calls[0] as unknown[])[0]);
 };
-it("a family's first child (no free window yet) does not see the existing free window sentence", async () => {
-  const text = await confirmText("new");
-  expect(text).toBe("Has Leah's first workbook arrived at their home? Confirm only after delivery.");
-  expect(text).not.toContain("existing free window");
-});
-it.each(["open", "ended"] as const)("a sibling whose family has a free window (%s) sees the approved window sentences", async (familyWindow) => {
-  expect(await confirmText(familyWindow)).toBe("Has Leah's first workbook arrived at their home? Confirm only after delivery. The family's existing free window applies. If it has ended, Stripe charges the monthly price now.");
-});
-it.each(["unknown", null] as const)("an unknown window (%s) keeps the approved window sentences", async (familyWindow) => {
-  expect(await confirmText(familyWindow)).toContain("The family's existing free window applies.");
+const ASK = "Has Leah's first workbook arrived at their home? Confirm only after delivery.";
+it.each([
+  [{ monthly: 79.99, window: "none" }, "This family has no free month to use. Stripe charges up to CAD 79.99 to the saved card now."],
+  [{ monthly: 59.99, window: "ended" }, "This family has no free month to use. Stripe charges up to CAD 59.99 to the saved card now."],
+  [{ monthly: 79.99, window: "new" }, "This starts the family's free month. Stripe charges up to CAD 79.99 in 30 days."],
+  [{ monthly: 59.99, window: "own" }, "This child was promised 30 free days. This starts them. Stripe charges up to CAD 59.99 in 30 days."],
+  [{ monthly: 59.99, window: "open", endsAt: "2026-12-10T18:00:00Z", endsOn: "December 10, 2026" }, "The family's free month is running. If it still is, Stripe charges up to CAD 59.99 on December 10, 2026. If it has ended, Stripe charges it now."],
+  [null, "If the family's free month is running, nothing is charged now. If not, Stripe charges the monthly price to the saved card now."],
+] as [FamilyPlanOffer | null, string][])("the confirm says what Stripe will charge: %j", async (offer, charge) => {
+  expect(await confirmText(offer)).toBe(`${ASK} ${charge}`);
 });
 
 it("a 429 with no JSON says nothing reached Stripe", async () => {
@@ -158,29 +164,37 @@ it("a 429 with no JSON says nothing reached Stripe", async () => {
   expect(container.querySelector('[role="alert"]')?.textContent).toBe(START_REFUSED);
 });
 
-it("after one start on the page, a sibling's confirm keeps the window sentences", async () => {
+it("after one start on the page, a sibling needs the new terms before a start", async () => {
   fetcher.mockResolvedValue(Response.json({ ok: true, firstChargeAt: "2026-12-10T00:00:00Z", access: "open", confirmation: "sent", monthlyPrice: 59.99 }));
   await act(async () => root.render(createElement("div", null,
-    createElement(StartPlan, { parentId: "family", cardId: "card-a", child: "Asha", familyWindow: "new" }),
-    createElement(StartPlan, { parentId: "family", cardId: "card-b", child: "Ben", familyWindow: "new" }))));
+    createElement(StartPlan, { parentId: "family", cardId: "card-a", child: "Asha", familyOffer: { monthly: 79.99, window: "new" } }),
+    createElement(StartPlan, { parentId: "family", cardId: "card-b", child: "Ben", familyOffer: { monthly: 79.99, window: "new" } }))));
   const confirm = vi.fn<(message?: string) => boolean>(() => true); vi.stubGlobal("confirm", confirm);
   await act(async () => container.querySelectorAll("button")[0].click());
-  fetcher.mockResolvedValue(Response.json({ ok: false, error: "family_plan_upgrade_required" }, { status: 409 }));
   const ben = [...container.querySelectorAll("button")].find((b) => b.textContent === "Workbook delivered: start plan")!;
   await act(async () => ben.click());
-  expect(confirm.mock.calls[0][0]).not.toContain("existing free window");
-  expect(confirm.mock.calls[1][0]).toContain("The family's existing free window applies.");
+  expect(confirm).toHaveBeenCalledTimes(1);
+  expect(confirm.mock.calls[0][0]).toContain("This starts the family's free month.");
+  expect(fetcher).toHaveBeenCalledTimes(1);
+  expect(container.querySelector('[role="alert"]')?.textContent).toBe(messages.offer_changed);
+});
+
+it.each([{ monthly: 79.99, window: "new" }, null] as (FamilyPlanOffer | null)[])("sends the offer the admin read: %j", async (familyOffer) => {
+  fetcher.mockResolvedValue(Response.json({ ok: false, error: "offer_changed" }, { status: 409 }));
+  await act(async () => root.render(createElement(StartPlan, { parentId: "family", cardId: "card", child: "Leah", familyOffer })));
+  await clickStart();
+  expect(JSON.parse(fetcher.mock.calls[0][1].body)).toEqual({ deliveryConfirmed: true, offer: familyOffer });
 });
 
 it("keeps an unrelated family's new free window after another family starts", async () => {
   fetcher.mockResolvedValue(Response.json({ ok: true, firstChargeAt: "2026-12-10T00:00:00Z", access: "open", confirmation: "sent" }));
   await act(async () => root.render(createElement("div", null,
-    createElement(StartPlan, { parentId: "family-a", cardId: "card-a", child: "Asha", familyWindow: "new" }),
-    createElement(StartPlan, { parentId: "family-b", cardId: "card-b", child: "Ben", familyWindow: "new" }))));
+    createElement(StartPlan, { parentId: "family-a", cardId: "card-a", child: "Asha", familyOffer: { monthly: 79.99, window: "new" } }),
+    createElement(StartPlan, { parentId: "family-b", cardId: "card-b", child: "Ben", familyOffer: { monthly: 79.99, window: "new" } }))));
   const confirm = vi.fn<(message?: string) => boolean>(() => true); vi.stubGlobal("confirm", confirm);
   await act(async () => container.querySelectorAll("button")[0].click());
   confirm.mockReturnValue(false);
   await act(async () => container.querySelector("button")!.click());
-  expect(confirm.mock.calls[1][0]).toBe("Has Ben's first workbook arrived at their home? Confirm only after delivery.");
+  expect(confirm.mock.calls[1][0]).toContain("This starts the family's free month.");
   expect(fetcher).toHaveBeenCalledTimes(1);
 });

@@ -1,5 +1,5 @@
 import Stripe from "stripe";
-import { CardWriteRefused, PLAN_KEY_MS, type CardRow, type CardState, type PlanStart } from "@/lib/card-reconcile";
+import { CardWriteRefused, PLAN_ANSWER_MS, PLAN_KEY_MS, PLAN_RETRY_MS, type CardRow, type CardState, type PlanStart } from "@/lib/card-reconcile";
 import { RUNNING_PLAN } from "@/lib/parent-plan";
 import type { BillingProvider, BillingStore, CardUpdateRequest, CardUpdateSession, ProviderInvoice } from "@/lib/billing";
 
@@ -23,7 +23,7 @@ export interface MemoryPaymentMethod {
   type: string;
 }
 
-type Operation = "family" | "card" | "invoices" | "create" | "read" | "state" | "setDefault" | "record" | "settle" | "rows" | "note" | "admit" | "finish" | "planEmail" | "alert";
+type Operation = "family" | "card" | "invoices" | "create" | "read" | "state" | "setDefault" | "record" | "settle" | "rows" | "note" | "admit" | "send" | "finish" | "planEmail" | "alert";
 
 export interface MemoryCardRow {
   sessionId: string | null;
@@ -35,23 +35,41 @@ export interface MemoryCardRow {
   checkedAt: number | null;
 }
 
-export function memoryBilling({ children, invoices = {}, subscriptions = [], paymentMethods = {}, customerDefaults = {} }: {
+export function memoryBilling({ children, invoices = {}, subscriptions = [], paymentMethods = {}, customerDefaults = {}, freeMonth = false }: {
   children: MemoryBillingChild[];
   invoices?: Record<string, ProviderInvoice[]>;
   subscriptions?: MemorySubscription[];
   paymentMethods?: Record<string, MemoryPaymentMethod[]>;
   customerDefaults?: Record<string, string>;
+  freeMonth?: boolean;
 }) {
   const sessions = new Map<string, CardUpdateSession>();
   const created: CardUpdateRequest[] = [];
   const updates = new Map<string, MemoryCardRow>();
   const planStarts = new Map<string, PlanStart[]>();
+  const family = { freeMonth, agreed: true };
   const familyWindows = new Map<string, { child: string; key: string; end: string | null; confirmed: boolean }>();
   const childPrices = new Map<string, { monthly: number; key: string; confirmed: boolean }>();
   const endedBy = new Map<string, string>();
+  const claims = new Map<string, { holder: string; at: number; sentBy: string | null; notice: string }>();
+  const endStart = (cardId: string, start: PlanStart, state: "refused" | "team_ended") => {
+    const child = children.find((c) => c.card?.id === cardId);
+    if (child) {
+      const window = familyWindows.get(child.parentId), price = childPrices.get(child.childId);
+      if (window?.key === start.key && !window.confirmed) familyWindows.delete(child.parentId);
+      if (price?.key === start.key && !price.confirmed) childPrices.delete(child.childId);
+    }
+    Object.assign(start, { state, finished: Date.now() });
+    return true;
+  };
+  const refuseStart = (cardId: string, generation: number, claim: string, final = false) => {
+    const start = startOf(cardId, generation), held = claims.get(`${cardId}:${generation}`);
+    if (start?.state !== "open" || held?.holder !== claim || (held.sentBy !== null && held.sentBy !== claim && !final)) return false;
+    return endStart(cardId, start, "refused");
+  };
   const newestStart = (cardId: string) => planStarts.get(cardId)?.at(-1) ?? null;
   const startOf = (cardId: string, generation: number) => planStarts.get(cardId)?.find((s) => s.generation === generation);
-  const calls: Record<Operation, number> = { family: 0, card: 0, invoices: 0, create: 0, read: 0, state: 0, setDefault: 0, record: 0, settle: 0, rows: 0, note: 0, admit: 0, finish: 0, planEmail: 0, alert: 0 };
+  const calls: Record<Operation, number> = { family: 0, card: 0, invoices: 0, create: 0, read: 0, state: 0, setDefault: 0, record: 0, settle: 0, rows: 0, note: 0, admit: 0, send: 0, finish: 0, planEmail: 0, alert: 0 };
   const refuseOnSubscription = new Set<string>();
   const detached = new Set<string>();
   const failDetach = new Map<string, "error" | "refused" | "raced">();
@@ -142,34 +160,49 @@ export function memoryBilling({ children, invoices = {}, subscriptions = [], pay
       const row = rowOfCard(cardId);
       if (row) row.checkedAt = Date.now();
     },
-    async admitPlanStart(cardId, generation, key, card, terms) {
+    async claimPlanStart(cardId, generation, key, card, claim, terms) {
       begin("admit");
       const child = children.find((c) => c.card?.id === cardId);
       if (!child) throw new Error("plan_start_no_card_setup");
       if (!updates.has(child.childId)) updates.set(child.childId, newRow());
       const latest = newestStart(cardId);
       if ((latest?.generation ?? 0) === generation - 1 && latest?.state !== "open") {
-        let frozen = terms;
-        let trialEnd: string | null | undefined;
-        if (terms) {
-          let window = familyWindows.get(child.parentId);
-          if (window && !window.confirmed) throw Error("family_start_pending");
-          if (!window) {
-            window = { child: child.childId, key, end: terms.purpose === "initial" ? new Date(Date.now() + 30 * 86400000).toISOString() : null, confirmed: false };
-            familyWindows.set(child.parentId, window);
-          }
-          const prior = childPrices.get(child.childId);
-          const monthly = Math.min(terms.monthlyCents, prior?.monthly ?? (window.child === child.childId ? 7999 : 5999));
-          childPrices.set(child.childId, { monthly, key: prior?.confirmed ? prior.key : key, confirmed: prior?.confirmed ?? false });
-          frozen = { ...terms, monthlyCents: monthly };
-          trialEnd = terms.purpose === "initial" && window.end && Date.parse(window.end) > Date.now() ? window.end : null;
-        }
-        const start: PlanStart = { ...frozen, ...(terms ? { familyTerms: true, trialEnd } : {}), generation, key, card, at: Date.now(), state: "open", subscription: null, firstCharge: null, finished: null, email: "none", alert: null };
+        const known = familyWindows.get(child.parentId);
+        if (known && !known.confirmed) throw Error("family_start_pending");
+        const window = known ?? { child: child.childId, key, end: family.freeMonth && terms.purpose === "initial" ? new Date(Date.now() + 30 * 86400000).toISOString() : null, confirmed: false };
+        const prior = childPrices.get(child.childId);
+        const monthlyCents = Math.min(terms.monthlyCents, prior?.monthly ?? (window.child === child.childId ? 7999 : 5999));
+        const trialEnd = terms.purpose === "initial" && window.end && Date.parse(window.end) > Date.now() ? window.end : null;
+        if (terms.expect && (monthlyCents > terms.expect.monthlyCents || (terms.expect.free && !trialEnd))) throw new Error("plan start admission: plan_start_offer_changed");
+        if (terms.paid && trialEnd) throw new Error("plan start admission: plan_start_free_month");
+        if (!family.agreed) throw new Error("plan start admission: plan_start_not_agreed");
+        familyWindows.set(child.parentId, window);
+        childPrices.set(child.childId, { monthly: monthlyCents, key: prior?.confirmed ? prior.key : key, confirmed: prior?.confirmed ?? false });
+        const start: PlanStart = { purpose: terms.purpose, monthlyCents, familyTerms: true, trialEnd, generation, key, card, at: Date.now(), state: "open", subscription: null, firstCharge: null, finished: null, email: "none", alert: null };
         planStarts.set(cardId, [...(planStarts.get(cardId) ?? []), start]);
-        return { ...start };
+        claims.set(`${cardId}:${generation}`, { holder: claim, at: Date.now(), sentBy: null, notice: terms.notice });
+        return { ...start, claim: "held" };
       }
       if (!latest) throw new Error("plan_start_generation_gap");
-      return { ...latest };
+      const held = claims.get(`${cardId}:${latest.generation}`);
+      if (latest.state !== "open" || latest.generation !== generation || Date.now() - (held?.at ?? latest.at) < PLAN_ANSWER_MS) return { ...latest, claim: "busy" };
+      if (held && held.sentBy === null) return { ...latest, claim: refuseStart(cardId, generation, held.holder) ? "withdrawn" : "busy" };
+      if (held?.notice !== terms.notice) throw new Error("plan start admission: plan_start_agreed_earlier");
+      claims.set(`${cardId}:${generation}`, { ...held, holder: claim, at: Date.now() });
+      return { ...latest, claim: "held" };
+    },
+    async sendPlanStart(cardId, generation, claim) {
+      begin("send");
+      const start = startOf(cardId, generation), held = claims.get(`${cardId}:${generation}`);
+      if (start?.state !== "open" || held?.holder !== claim || Date.now() - start.at >= PLAN_RETRY_MS) return false;
+      const window = familyWindows.get(children.find((c) => c.card?.id === cardId)?.parentId ?? "");
+      if (window?.key === start.key && !window.confirmed && window.end && Date.parse(window.end) <= held.at + 30 * 86400000 - 30_000) return false;
+      held.sentBy ??= claim;
+      return true;
+    },
+    async refusePlanStart(cardId, generation, claim, final) {
+      begin("finish");
+      return refuseStart(cardId, generation, claim, final);
     },
     async finishPlanStart(cardId, generation, outcome) {
       begin("finish");
@@ -178,20 +211,18 @@ export function memoryBilling({ children, invoices = {}, subscriptions = [], pay
       const child = children.find(c => c.card?.id === cardId);
       if (child) {
         const window = familyWindows.get(child.parentId), price = childPrices.get(child.childId);
-        if (outcome.state === "refused") {
-          if (window?.key === start.key && !window.confirmed) familyWindows.delete(child.parentId);
-          if (price?.key === start.key && !price.confirmed) childPrices.delete(child.childId);
-        } else {
-          if (window?.key === start.key) window.confirmed = true;
-          if (price) price.confirmed = true;
-        }
+        if (window?.key === start.key) window.confirmed = true;
+        if (price) price.confirmed = true;
       }
       Object.assign(start, {
         state: outcome.state, finished: Date.now(),
-        subscription: outcome.state === "refused" ? null : outcome.subscription,
+        subscription: outcome.subscription,
         firstCharge: outcome.state === "started" ? outcome.firstCharge : null,
         email: outcome.state === "started" && outcome.email ? "pending" : "none",
       });
+    },
+    async rewardStartsToSettle() {
+      return [];
     },
     async notePlanEmail(cardId, generation, state) {
       begin("planEmail");
@@ -214,9 +245,8 @@ export function memoryBilling({ children, invoices = {}, subscriptions = [], pay
       begin("finish");
       const start = startOf(cardId, generation);
       if (start?.state !== "open" || Date.now() - start.at < PLAN_KEY_MS) return false;
-      Object.assign(start, { state: "team_ended", finished: Date.now() });
       endedBy.set(`${cardId}:${generation}`, admin);
-      return true;
+      return endStart(cardId, start, "team_ended");
     },
   };
 
@@ -339,6 +369,8 @@ export function memoryBilling({ children, invoices = {}, subscriptions = [], pay
     failDetach,
     updates,
     planStarts,
+    claims,
+    family,
     endedBy,
     complete(id: string, paymentMethod: string, type = "card") {
       const session = sessions.get(id);

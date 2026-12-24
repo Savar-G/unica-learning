@@ -42,7 +42,6 @@ export {
   INTERRUPTS,
   MAIN_STATES,
   PAUSES,
-  SAFETY_GUIDANCE,
   TEACHABLE_KINDS,
   TIME_LIMITS,
   CLOSING_LEAD_MS,
@@ -70,6 +69,7 @@ export {
   type TranscriptTurn,
   type Understanding,
 } from "./session";
+export { SAFETY_GUIDANCE } from "./safety-guidance";
 export {
   ACTS,
   PART_LIMITS,

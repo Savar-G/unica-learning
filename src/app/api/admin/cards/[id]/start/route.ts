@@ -9,16 +9,20 @@ import { auditStartedPlanPlacement, releaseLowerPlacementHold } from "@/lib/plan
 import { applyPlanStart } from "@/lib/plan-state";
 import { livePlanStates } from "@/lib/plan-state-server";
 import { startPlan, stripe } from "@/lib/stripe";
+import { offerTerms, sameOffer } from "@/lib/family-plan-words";
+import { readFamilyPlanOffer } from "@/lib/family-plan-offer-server";
 import { planPrice } from "@/lib/subscription-plan";
 import type { StartPlanError } from "@/lib/plan-start-errors";
 import { firstDelivery } from "@/lib/workbook-delivery";
 import { workbookDeliveryStore } from "@/lib/workbook-delivery-store";
+import { pressedAt } from "@/lib/pressed-at";
 import { sendPlanStartEmail } from "@/lib/workbook-email-server";
 import { workbookStore } from "@/lib/workbook-store";
 
 const fail = (error: StartPlanError, status: number) => Response.json({ ok: false, error }, { status });
 
 export async function POST(request: Request, ctx: RouteContext<"/api/admin/cards/[id]/start">) {
+  const startedAt = +pressedAt(request);
   const admin = await adminSession();
   if (!admin) return new Response("Not found", { status: 404 });
   if (request.headers.get("origin") !== new URL(request.url).origin) return new Response("Forbidden", { status: 403 });
@@ -56,12 +60,14 @@ export async function POST(request: Request, ctx: RouteContext<"/api/admin/cards
       const legacy = await legacyReportCardStatus(s, card.stripe_customer_id);
       if (legacy !== "allowed") return fail(legacy, 409);
     }
+    const offer = await readFamilyPlanOffer(service, card.parent_id, card.child_id).catch(() => "unread" as const);
+    if (offer === "unread") return fail("unavailable", 503);
+    if (!("offer" in body) || !sameOffer(body.offer, offer)) return fail("offer_changed", 409);
     const hold = await holdPlanStart(service, card.parent_id, card.id);
     if (hold === "fenced") return fail("family_unavailable", 409);
     let releaseHold = true;
     try {
       const price = planPrice(Number(card.price), card.plan);
-      const startedAt = Date.now();
       const billingMethod = acceptance.status === "final" ? { acceptance }
         : acceptance.excludedMethods ? { excludedMethods: acceptance.excludedMethods } : {};
       const latest = await lowerPlacement(service, card.child_id).catch(() => "unread" as const);
@@ -74,7 +80,7 @@ export async function POST(request: Request, ctx: RouteContext<"/api/admin/cards
         }
         return latest === "unread" ? fail("unavailable", 503) : fail("placed_lower", 409);
       }
-      const result = await startPlan(s, { cardSetup: card.id, customer: card.stripe_customer_id, price, deliveryConfirmed: true, ...billingMethod }, undefined, undefined, liveReferralStarts(s));
+      const result = await startPlan(s, { cardSetup: card.id, customer: card.stripe_customer_id, price, deliveryConfirmed: true, ...billingMethod, ...(offer && { expect: offerTerms(offer) }) }, undefined, undefined, liveReferralStarts(s));
       if (!result.ok) return Response.json(result, { status: 409 });
       const placementAudit = auditStartedPlanPlacement(service, card.child_id, card.id);
       // External (HTTP / Supabase client): race against a 300 ms timer in case the underlying transport ignores AbortSignal.

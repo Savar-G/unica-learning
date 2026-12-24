@@ -5,7 +5,11 @@ import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNod
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Button } from "@/ds";
-import { LEGACY_TOP_LEVEL, UNKNOWN_RESPONSE, UNKNOWN_WAIT_MS, breakDue, spokenChoices, type AnsweredQuestion, type HelpAnswer, type PublicQuestion, type TestStep } from "@/lib/assessment";
+import type { AnsweredQuestion, HelpAnswer, PublicQuestion, TestStep } from "@/lib/assessment";
+import { breakDue } from "@/lib/assessment/break-due";
+import { UNKNOWN_RESPONSE, UNKNOWN_WAIT_MS } from "@/lib/assessment/constants";
+import { LEGACY_TOP_LEVEL } from "@/lib/assessment/grades";
+import { spokenChoices } from "@/lib/assessment/read-aloud";
 import { ANSWER_MAX, type FinishResult, type StartResult, type StepResult, type TestError, type WorkPayload } from "@/lib/test-api";
 import { answerRecorder, mergeEvents, type AnswerEvents } from "@/lib/answer-events";
 import { deviceOf, type BreakEvent, type BreakResume, type ContextResult, type TestDevice } from "@/lib/test-context";

@@ -4,6 +4,7 @@ const state = vi.hoisted(() => ({ admin: true, start: vi.fn(), stripe: vi.fn(), 
 const service = {
   async rpc(name: string) {
     if (name === "report_checkout_billing") return { data: { status: "legacy" }, error: null };
+    if (name === "family_plan_offer_v2") return { data: null, error: null };
     if (name === "record_customer_plan_actor") return { data: null, error: null };
     throw new Error(`Unexpected rpc ${name}`);
   },
@@ -49,36 +50,36 @@ describe("the admin delivery confirmation route", () => {
   });
   it("requires an admin and the site's origin", async () => {
     state.admin = false;
-    expect((await POST(request({ deliveryConfirmed: true }), ctx)).status).toBe(404);
+    expect((await POST(request({ offer: null, deliveryConfirmed: true }), ctx)).status).toBe(404);
     state.admin = true;
-    const foreign = request({ deliveryConfirmed: true });
+    const foreign = request({ offer: null, deliveryConfirmed: true });
     foreign.headers.set("origin", "https://other.test");
     expect((await POST(foreign, ctx)).status).toBe(403);
     expect(state.start).not.toHaveBeenCalled();
   });
   it("starts only the stored customer's plan after delivery confirmation", async () => {
-    expect((await POST(request({ deliveryConfirmed: true, customer: "cus_forged", price: 1 }), ctx)).status).toBe(200);
+    expect((await POST(request({ offer: null, deliveryConfirmed: true, customer: "cus_forged", price: 1 }), ctx)).status).toBe(200);
     expect(state.start).toHaveBeenCalledWith(legacyStripe, { cardSetup: id, customer: "cus_real", price: 79.99, deliveryConfirmed: true }, undefined, undefined, { reserve: "referral-reservation-seam" });
   });
   it("sends the confirmation with the plan's price and Stripe's first charge date", async () => {
-    const response = await POST(request({ deliveryConfirmed: true }), ctx);
+    const response = await POST(request({ offer: null, deliveryConfirmed: true }), ctx);
     expect(await response.json()).toMatchObject({ ok: true, firstChargeAt: "2026-12-05T00:00:00Z", confirmation: "sent" });
     expect(state.confirm).toHaveBeenCalledWith(service, { cardId: id, generation: 1, price: 79.99, firstChargeAt: "2026-12-05T00:00:00Z", origin: "https://unica.test" });
   });
   it("sends no confirmation when the plan did not start", async () => {
     state.start.mockResolvedValue({ ok: false, error: "already" });
-    expect((await POST(request({ deliveryConfirmed: true }), ctx)).status).toBe(409);
+    expect((await POST(request({ offer: null, deliveryConfirmed: true }), ctx)).status).toBe(409);
     expect(state.confirm).not.toHaveBeenCalled();
   });
   it("still answers that the plan started when the confirmation fails, and says so", async () => {
     state.confirm.mockRejectedValue(Error("store_failed"));
-    const response = await POST(request({ deliveryConfirmed: true }), ctx);
+    const response = await POST(request({ offer: null, deliveryConfirmed: true }), ctx);
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({ ok: true, confirmation: "not_sent" });
   });
   it("still requires a saved card", async () => {
     state.read.mockResolvedValue({ data: { id, card_saved_at: null }, error: null });
-    expect((await POST(request({ deliveryConfirmed: true }), ctx)).status).toBe(409);
+    expect((await POST(request({ offer: null, deliveryConfirmed: true }), ctx)).status).toBe(409);
     expect(state.start).not.toHaveBeenCalled();
   });
 });

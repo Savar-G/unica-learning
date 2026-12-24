@@ -76,7 +76,7 @@ export function CurriculumPage() {
 
           <Rise className="curp-end">
             <h2>Find out which level your child starts at.</h2>
-            <p>The math assessment and report are free. The first month of workbooks is free too.</p>
+            <p>The math assessment and report are free. Choose a plan after you read it.</p>
             <div>
               <StartLink src="curriculum">{START_LABEL} <span className="arr">→</span></StartLink>
               <StartNote />

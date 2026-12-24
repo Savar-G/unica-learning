@@ -20,10 +20,12 @@ import { storedQuestion } from "@/lib/workbook-content";
 import { ParentWorkbooks } from "@/components/parent-workbooks";
 import type { HistoryState } from "@/components/scan-history";
 import { WorkbookDaysView } from "@/components/workbook-days";
-import { HISTORY_LABELS, type HistoryPage, type HistoryStatus } from "@/lib/scan-history";
+import type { HistoryPage } from "@/lib/scan-history";
+import { HISTORY_LABELS, type HistoryStatus } from "@/lib/scan-history-line";
 import type { ScheduleRow } from "@/lib/parent-schedule";
 import { bookDays, mainBook, type ReadySchedule } from "@/lib/workbook-days";
 import { ParentProgress } from "@/components/parent-progress";
+import { MAYA_NOTICE_VERSION } from "@/lib/maya-notice";
 import { ParentNotesList, ParentSessionView } from "@/components/parent-maya-notes";
 import { AccountBilling } from "@/components/account-billing";
 import { ParentAccountSettings } from "@/components/parent-account-settings";
@@ -260,7 +262,7 @@ function planControl(name: string, state: string, cardId: string) {
   const preview = state === "pause_review" || state === "pause_late";
   const props: PlanControlViewProps = { name, mode: restart ? "restart" : "pause", pending, open: true, busy: false, weeks: 2,
     preview: preview ? { token: "sample-token", weeks: 2, remaining: 6, year: 2026, late: state === "pause_late", targetNumber: 5, charge: "December 10, 2026", earliest: state === "pause_late" ? null : "December 10", latest: state === "pause_late" ? null : "December 15" } : null,
-    restart: state === "restart_review" ? { price: PLANS.one.price, token: "sample-token" } : null,
+    restart: state === "restart_review" ? { price: PLANS.one.price, token: "sample-token", notice: { id: "sample-notice", version: MAYA_NOTICE_VERSION } } : null,
     error: pending ? "We cannot confirm this change yet. Check again before you make another change or delete the account." : state === "restart_declined" ? "Your payment did not go through. Please update your card. Then return here to restart the plan." : null,
     done: state === "pause_saved" ? "pause" : state === "restart_started" ? "restart" : null, onOpen: noAction, setWeeks: noAction, setPreview: noAction, send: noAction, close: noAction, cardId };
   return <PlanControlView {...props} />;
@@ -320,13 +322,13 @@ function previewContent(selection: PreviewSelection, child: ChildView | undefine
     }
     case "report": {
       const base = baseReport();
-      const view = { ...base, planOffer: { monthly: PLANS.one.price, window: "new" as const }, id: "sample-report", childName: child.firstName, province: child.stage === "report_ready_waitlist" ? "ON" as const : "BC" as const,
+      const view = { ...base, planOffer: { monthly: PLANS.one.price, window: "none" as const }, id: "sample-report", childName: child.firstName, province: child.stage === "report_ready_waitlist" ? "ON" as const : "BC" as const,
         completedAt: "2026-11-04T20:00:00Z", timeZone: zone, findings: child.stage === "report_ready_waitlist" ? null : base.findings, model: { ...base.model, ...(state === "unreliable" ? { reliability: { veryFast: 18, answers: 20 } } : {}), callToAction: child.stage === "report_ready_waitlist" ? "waitlist" as const : "card" as const } };
       const start = { saved: state === "saved" ? "one" as const : null, joined: state === "joined", cancelled: state === "cancelled" };
       const card: CardState = ["checking", "unknown", "error", "later", "saved"].includes(state) ? state as CardState : "choose";
       const next = { src: "account" as const, asked: false, start };
       return <ParentReport view={view} child={child} next={next} newTest={state === "unreliable" ? { state: { kind: "open" }, href: `/account/start/${child.id}`, label: "Start a new test" } : null} learning={null} alerts={alerts} tracked={false} src="account"
-        nextActions={<ReportNextView reportId={view.id} step={nextStep(view)} words={view.model.callToAction === "card" ? freeMonthWords(child.firstName) : undefined} childName={child.firstName} province={view.province} {...next} card={card} wait={state === "joined" ? "joined" : state === "waitlist_error" ? "error" : "join"} busy={state === "busy_card" ? "one" : state === "busy_waitlist" ? "waitlist" : null} announce="" savedPlan={start.saved} choose={noAction} join={noAction} checkAgain={noAction} pinned />} />;
+        nextActions={<ReportNextView reportId={view.id} step={nextStep(view)} words={view.model.callToAction === "card" ? freeMonthWords(child.firstName, view.planOffer) : undefined} childName={child.firstName} province={view.province} {...next} card={card} wait={state === "joined" ? "joined" : state === "waitlist_error" ? "error" : "join"} busy={state === "busy_card" ? "one" : state === "busy_waitlist" ? "waitlist" : null} announce="" savedPlan={start.saved} choose={noAction} join={noAction} checkAgain={noAction} pinned />} />;
     }
     case "overview": {
       const pinSet = state !== "no_pin";

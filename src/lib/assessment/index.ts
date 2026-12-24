@@ -1,4 +1,5 @@
 export * from "./attempt";
+export { breakDue } from "./break-due";
 export * from "./certainty";
 export { areaLevels, type AreaAnswer, type AreaBasis, type AreaLabel, type AreaLevel, type AreaLevelInput } from "./area-level";
 export * from "./constants";
@@ -45,7 +46,6 @@ export type { TaggedTemplate } from "./bank/kit";
 export {
   adaptiveAnsweredAll,
   allAnswered,
-  breakDue,
   changeAnswer,
   createSession,
   everyQuestion,
