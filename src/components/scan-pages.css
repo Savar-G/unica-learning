@@ -267,7 +267,8 @@ span.scan-pair-ph { cursor: default; }
 .scan-all { margin: 0; }
 
 html.scan-capturing, html.scan-capturing body { overflow: hidden; }
-html.scan-capturing :is(.pd-top, .pd-side, .pd-bar, .support-root > .nav, .support-footer, .support-page > :not(.scan-pages)) { display: none !important; }
+html.scan-capturing :is(.pd-phone-head, .pd-top-links, .pd-topbar, .pd-side, .pd-bar, .support-root > .nav, .support-footer, .support-page > :not(.scan-pages)) { display: none !important; }
+html.scan-capturing .pd-page { container-type: normal; }
 html.scan-capturing .scan-pages.is-capture .scan-cam {
   position: fixed; z-index: 1000; inset: 0; min-height: 0; height: 100dvh; overflow-y: auto; border-radius: 0;
   padding: max(14px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(18px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
