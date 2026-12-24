@@ -132,9 +132,11 @@ describe("runChat: admission before any streamed word", () => {
     };
     const model = process();
     local.books = f.books;
+    const asked: string[] = [];
     let lapsed: { text: string } | null = null;
     const db = createClient<Database>("https://test.invalid", "test", { global: { fetch: async (input, init) => {
       const url = new URL(String(input)), table = url.pathname.split("/").pop()!;
+      asked.push(table);
       if (table === "maya_notice_acceptances") return Response.json([{ parent_id: f.ids.parent, notice_version: MAYA_NOTICE_VERSION, accepted_by: f.ids.parent, accepted_at: "2026-11-06T12:00:00Z" }]);
       if (table === "maya_chat_messages") return new Response(null, { status: 200, headers: { "content-range": "*/0" } });
       if (table === "workbook_pages") return Response.json({ id: "page-four" });
@@ -156,7 +158,8 @@ describe("runChat: admission before any streamed word", () => {
     const ctx = { db, parent: f.ids.parent, child: f.ids.child, name: "Iris", grade: 4, zone: "America/Vancouver" as const };
     const started = await runChat(ctx, { type: "start", id: ID, question: { source: "workbook", workbookId: f.ids.workbook, page: 4, question: 3 } });
     if (!started.chat) throw Error(`no chat: ${started.error}`);
-    return { f, ctx, model, process, lapse: (text: string) => { lapsed = { text }; }, revision: started.chat.revision, hold: () => { hold = true; }, release: () => { hold = false; held?.(); } };
+    asked.length = 0;
+    return { f, ctx, asked, model, process, lapse: (text: string) => { lapsed = { text }; }, revision: started.chat.revision, hold: () => { hold = true; }, release: () => { hold = false; held?.(); } };
   }
 
   it.each([
@@ -167,7 +170,7 @@ describe("runChat: admission before any streamed word", () => {
     ["ON", MAYA_CHAT_STREAM_NOT_BEFORE + 1, false],
   ])("server flag %s at %s controls writes after admission", async (flag, now, enabled) => {
     const s = await setup(() => null, flag, now);
-    const part = vi.fn();
+    const part = vi.fn(), written = vi.spyOn(s.f.store, "checkpoint");
     s.hold();
     const work = runChat(s.ctx, { type: "child", id: ID, messageId: MSG, revision: s.revision, text: "Is it 56?", MAYA_CHAT_STREAMING_ENABLED: "on", streamChat: true } as Parameters<typeof runChat>[1], { say: { part } });
     try {
@@ -177,8 +180,8 @@ describe("runChat: admission before any streamed word", () => {
     const r = await work;
     expect(r.admission).toBe("accepted");
     expect(part.mock.calls.length > 0).toBe(enabled);
-    const saved = (await s.f.store.get(ID))!;
-    expect(saved.live?.text.log?.some(e => e.kind === "part_pending")).toBe(enabled);
+    expect(written.mock.calls.some(([, , live]) => live.text.log?.some(e => e.kind === "part_pending"))).toBe(enabled);
+    expect((await s.f.store.get(ID))!.live?.text.log).toEqual([]);
   });
 
   it.each([
@@ -220,6 +223,42 @@ describe("runChat: admission before any streamed word", () => {
     expect(r.admission).toBe("accepted");
     const maya = r.chat!.transcript.filter((t) => t.speaker === "maya").at(-1)!.text;
     expect(parts.join(" ")).toBe(maya);
+  });
+
+  it("reads the saved chat three times for one message (before, inside and after the turn), and checks its place without reading it again", async () => {
+    const s = await setup(() => null);
+    const reads = vi.spyOn(s.f.store, "get"), stands = vi.spyOn(s.f.store, "stands"), changes = vi.spyOn(s.f.store, "update");
+    s.hold();
+    const parts: string[] = [];
+    const running = runChat(s.ctx, { type: "child", id: ID, messageId: MSG, revision: s.revision, text: "Is it 56?" }, { say: { part: (t, i) => { parts[i] = t; } } });
+    await vi.waitFor(() => expect(parts.length).toBeGreaterThan(0), { timeout: 2000, interval: 5 });
+    s.release();
+    const r = await running;
+    expect(r).toMatchObject({ admission: "accepted", chat: { ended: false } });
+    expect(reads).toHaveBeenCalledTimes(3);
+    expect(stands.mock.calls.length).toBeGreaterThan(0);
+    expect(changes.mock.calls.length).toBeGreaterThan(0);
+    expect(s.asked.filter((x) => x === "maya_chat_messages")).toHaveLength(2);
+  });
+
+  it("stops the words at once when the chat was closed or taken over while Maya was answering", async () => {
+    const s = await setup(() => null);
+    const stands = vi.spyOn(s.f.store, "stands").mockResolvedValue(false), part = vi.fn();
+    s.hold();
+    const running = runChat(s.ctx, { type: "child", id: ID, messageId: MSG, revision: s.revision, text: "Is it 56?" }, { say: { part } });
+    await vi.waitFor(() => expect(stands).toHaveBeenCalled(), { timeout: 2000, interval: 5 });
+    s.release();
+    const r = await running;
+    expect(part).not.toHaveBeenCalled();
+    expect(r.admission).toBe("accepted");
+  });
+
+  it("reads the chat again after an earlier message was finished first, so the answer never comes from an old copy", async () => {
+    const s = await setup(() => null);
+    s.lapse("Is it 56?");
+    const r = await runChat(s.ctx, { type: "read", id: ID });
+    expect(r.chat!.transcript.filter((t) => t.speaker === "child" && t.text === "Is it 56?")).toHaveLength(1);
+    expect(r.chat!.revision).toBe((await s.f.store.get(ID))!.revision);
   });
 
   it("a request after the first process went away recovers the admitted message from its saved parts: same words, no model call, the claim done", async () => {

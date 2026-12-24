@@ -31,6 +31,7 @@ To go back to the old calls, set `MAYA_VOICE_ENGINE=classic` on the worker and r
 
 ## What keeps a call fast
 
+- **Tap to ticket:** the server asks for the notice, the workbook, the question and the week's time at once, and checks the plan once. The time and the notice are read again after the call is saved, as before. LiveKit is asked which workers are on their way only when the call was already there.
 - **Start:** Maya is asked to speak as soon as the child is in the room. The connection row is saved and the board connects at the same time. If either fails, the call still ends.
 - **Words on the screen:** the worker sends the child's page only the lines that changed, on the call's own line (`src/lib/maya-voice-lines.ts`). Each message carries a checksum of all lines. If the page's lines do not match it, or the text is too long for one message, the page reads the saved call instead. The page also reads the call when nothing has arrived for 30 seconds.
 - **Saving:** the call is saved as before, but saves asked for while one is running become one save with the newest words.

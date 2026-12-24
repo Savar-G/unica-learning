@@ -93,3 +93,19 @@ it("reads the flagged calls written lately, for alerts that are still owed", asy
   expect(Object.fromEntries(urls[0].searchParams)).toMatchObject({ flag: "not.is.null", flagged_at: "not.is.null", updated_at: "gte.2026-12-21T06:00:00.000Z", order: "id.asc", limit: "100", id: "gt.5f000000-0000-0000-0000-000000000000" });
   expect(urls[0].searchParams.get("select")).not.toMatch(/live|trace|words/);
 });
+
+it("checks a chat's place in one small read, without its saved lesson", async () => {
+  const id = "00000000-0000-4000-8000-0000000000aa";
+  const at = (row: unknown) => fixture(row === null ? [] : [row]);
+  const live = at({ revision: 4, status: "live" });
+  expect(await live.store.stands!(id, 4)).toBe(true);
+  expect(live.urls).toHaveLength(1);
+  expect(live.urls[0].searchParams.get("select")).toBe("revision,status");
+  expect(live.urls[0].searchParams.get("id")).toBe(`eq.${id}`);
+  expect(await at({ revision: 5, status: "live" }).store.stands!(id, 4)).toBe(false);
+  expect(await at({ revision: 4, status: "ended" }).store.stands!(id, 4)).toBe(false);
+  expect(await at(null).store.stands!(id, 4)).toBe(false);
+  const bad = at(null);
+  expect(await bad.store.stands!("not-an-id", 4)).toBe(false);
+  expect(bad.urls).toHaveLength(0);
+});

@@ -210,6 +210,12 @@ export function mayaCallStore(admin: SupabaseClient<Database>): CallStore {
       if (error) throw new Error(`maya call checkpoint: ${error.message}`);
       return (data ?? []).length === 1;
     },
+    async stands(id, revision) {
+      if (!UUID.test(id)) return false;
+      const { data, error } = await admin.from("maya_calls").select("revision, status").eq("id", id.toLowerCase()).maybeSingle();
+      if (error) throw new Error(`maya call check: ${error.message}`);
+      return data?.revision === revision && data.status === "live";
+    },
     async clearNote(id) {
       if (!UUID.test(id)) return false;
       const { data, error } = await admin

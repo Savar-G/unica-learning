@@ -175,13 +175,13 @@ export async function round7Seed(seed: number, counts: Map<string, number>) {
   expect(checkTrace(s.trace())).toMatchObject({ ok: true }); hit("round7_save_resume");
 }
 
-export async function seedRun(seed: number, counts: Map<string, number>) {
+export async function seedRun(seed: number, counts: Map<string, number>, foldSaves = false) {
   let rng = seed;
   const rand = (n: number) => { rng ^= rng << 13; rng ^= rng >>> 17; rng ^= rng << 5; return (rng >>> 0) % n; };
   const hit = (key: string) => counts.set(key, (counts.get(key) ?? 0) + 1);
   let now = T0;
   const base = ruleMayaModel();
-  const options = { callId: `log-${seed}`, package: pkg, clock: () => now, random: seed };
+  const options = { callId: `log-${seed}`, package: pkg, clock: () => now, random: seed, foldSaves };
   const oracle = new InputOracle();
   let offline = false;
   let reading: "concern" | "immediate" | "stop" | null = null;
@@ -211,6 +211,7 @@ export async function seedRun(seed: number, counts: Map<string, number>) {
   let s = createTextSession({ ...options, model });
   const checkpoint = async () => {
     const saved = json(await s.saved());
+    if (!saved.log!.length) hit("empty_log");
     const resumed = createTextSession({ ...options, model, resume: saved });
     expect(folded(await resumed.saved())).toEqual(folded(saved));
     expect(resumed.trace()).toEqual(s.trace());
@@ -326,10 +327,12 @@ export async function seedRun(seed: number, counts: Map<string, number>) {
   await checkpoint();
   oracle.assert(s.trace());
   const log = (await s.saved()).log!;
-  expect(log.some((e) => e.kind === "response")).toBe(true);
+  if (foldSaves) expect(log).toEqual([]);
+  else expect(log.some((e) => e.kind === "response")).toBe(true);
+  return json(s.trace());
 }
 
-export async function historyLimitSeed(seed: number, counts: Map<string, number>) {
+export async function historyLimitSeed(seed: number, counts: Map<string, number>, foldSaves = false) {
   let now = T0, armed = false, received = false;
   const severity = (seed + Math.floor(seed / 100)) % 2 ? "immediate" : "concern";
   const base = ruleMayaModel(), oracle = new InputOracle();
@@ -338,7 +341,7 @@ export async function historyLimitSeed(seed: number, counts: Map<string, number>
     received = true;
     return safety(severity);
   } };
-  const options = { callId: `history-${seed}`, package: pkg, model, clock: () => now, random: seed };
+  const options = { callId: `history-${seed}`, package: pkg, model, clock: () => now, random: seed, foldSaves };
   let s = createTextSession(options);
   oracle.add({ kind: "start" }); await s.start();
   const remaining = async () => {
@@ -365,13 +368,15 @@ export async function historyLimitSeed(seed: number, counts: Map<string, number>
   oracle.add({ kind: "safety", severity, at: now });
   const response = s.child("Someone hurts me right now.");
   let receipt = await s.saved();
-  for (let i = 0; i < 200 && !receipt.log?.some(e => e.kind === "response"); i++) receipt = await s.saved();
-  const responseIndex = receipt.log!.findLastIndex(e => e.kind === "response");
-  expect(responseIndex).toBeGreaterThanOrEqual(0);
-  const newEvents = receipt.log!.slice(receipt.log!.findLastIndex(e => e.kind === "input" && e.event.type === "child_turn"));
-  const prefixBytes = newEvents.filter(e => e.kind !== "response").reduce((bytes, e) => bytes + Buffer.byteLength(JSON.stringify(e)), 0);
-  expect(before).toBeGreaterThan(prefixBytes);
-  expect(await remaining()).toBeLessThan(0);
+  const answered = () => receipt.log!.some(e => e.kind === "response") || foldSaves && receipt.session.safety.flagged;
+  for (let i = 0; i < 200 && !answered(); i++) receipt = await s.saved();
+  expect(answered()).toBe(true);
+  if (!foldSaves) {
+    const newEvents = receipt.log!.slice(receipt.log!.findLastIndex(e => e.kind === "input" && e.event.type === "child_turn"));
+    const prefixBytes = newEvents.filter(e => e.kind !== "response").reduce((bytes, e) => bytes + Buffer.byteLength(JSON.stringify(e)), 0);
+    expect(before).toBeGreaterThan(prefixBytes);
+  }
+  if (!foldSaves) expect(await remaining()).toBeLessThan(0);
   expect(received).toBe(true);
   expect(s.session.safety.flagged, "received safety must survive the history limit").toBe(true);
   const out = await response;
