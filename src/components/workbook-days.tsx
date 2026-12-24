@@ -1,10 +1,11 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { browserClient } from "@/lib/supabase-browser";
-import { historyLine, type HistoryPage } from "@/lib/scan-history";
+import type { HistoryPage } from "@/lib/scan-history";
+import { historyLine } from "@/lib/scan-history-line";
 import { extraPracticePages, pageList, type DayRow } from "@/lib/workbook-days";
-import type { HistoryState } from "@/components/scan-history";
+import type { HistoryListing, HistoryState } from "@/components/scan-history";
 import { ParentIcon } from "@/components/parent-icons";
 import { StatusTag, type StatusTone } from "@/components/parent-ui";
 import "./workbook-days.css";
@@ -17,11 +18,12 @@ type Props = { parent: string; child: string; book: string; weeks: [DayRow[], Da
 
 function useBookPages(parent: string, child: string, book: string, open: boolean, active: boolean): { state: HistoryState; pages: HistoryPage[] } {
   const [loaded, setLoaded] = useState<{ state: HistoryState; pages: HistoryPage[] }>({ state: open ? "loading" : "unavailable", pages: [] });
+  const known = useRef<string | null>(null);
   useEffect(() => {
     if (!open || !active) return;
     let live = true, running = false;
     const controller = new AbortController();
-    const close = () => { live = false; controller.abort(); setLoaded({ state: "unavailable", pages: [] }); };
+    const close = () => { live = false; known.current = null; controller.abort(); setLoaded({ state: "unavailable", pages: [] }); };
     const auth = browserClient().auth.onAuthStateChange((_event, session) => { if (session?.user.id !== parent) close(); });
     const load = async () => {
       if (!live || running) return;
@@ -29,24 +31,27 @@ function useBookPages(parent: string, child: string, book: string, open: boolean
       try {
         const pages: HistoryPage[] = [];
         const cursors = new Set<string>();
-        let after: string | null = null;
+        let after: string | null = null, version: string | null = null;
         for (;;) {
-          const query = new URLSearchParams({ child, status: "all", workbook: book }); if (after) query.set("after", after);
+          const query = new URLSearchParams({ child, status: "all", workbook: book, all: "1" });
+          if (after) query.set("after", after); else if (known.current) query.set("known", known.current);
           const response = await fetch(`/api/account/scans/history?${query}`, { cache: "no-store", signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15_000)]) });
           if (!live) return;
           if ([401, 403, 404].includes(response.status)) { close(); return; }
           if (!response.ok) throw new Error("unavailable");
-          const data: { pages: HistoryPage[]; after: string | null } = await response.json();
-          if (!live) return;
+          const data: HistoryListing = await response.json();
+          if (!live || (query.has("known") && data.unchanged)) return;
           if (data.pages.some(page => page.childId !== child || page.workbookId !== book)) { close(); return; }
+          if (!after) version = data.version ?? null;
           pages.push(...data.pages);
           after = data.after;
           if (!after) break;
           if (cursors.has(after)) throw new Error("cursor repeated");
           cursors.add(after);
         }
+        known.current = version;
         setLoaded({ state: "ready", pages });
-      } catch { if (live) setLoaded({ state: "failed", pages: [] }); }
+      } catch { if (live) { known.current = null; setLoaded({ state: "failed", pages: [] }); } }
       finally { running = false; }
     };
     void load();

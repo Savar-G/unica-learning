@@ -7,6 +7,7 @@ import { snapPrint } from "@/lib/scan-answer-snap";
 import type { QuestionPackage } from "@/lib/question-package";
 import { cropRegions } from "@/lib/scan-crop-regions";
 import { outlinePhotoCodes, readQr, type FoundQr } from "@/lib/scan-qr-outline";
+import { boxMean, fitGrids, halved, pageGrid, summed } from "@/lib/scan-page-grid";
 import { applyTransform, perspectiveTransform, toGrey, warpBox, type Raster, type SheetShape, type Transform } from "@/lib/scan-raster";
 import { QR_ZOOM_PASSES } from "@/lib/scan-qr-windows";
 import { isScanLayout, scanLayoutPixels } from "@/lib/workbook-print-layout";
@@ -143,7 +144,7 @@ const dot = (a: Point, b: Point) => a.x * b.x + a.y * b.y;
 
 const INK_RATIO = 0.72;
 
-function inkMask(r: Raster): Uint8Array {
+function inkMask(r: Raster, below = 256): Uint8Array {
   const { width: w, height: h } = r;
   const grey = toGrey(r);
   const sums = new Float64Array((w + 1) * (h + 1));
@@ -159,6 +160,7 @@ function inkMask(r: Raster): Uint8Array {
   for (let y = 0; y < h; y++) {
     const y0 = Math.max(0, y - radius), y1 = Math.min(h, y + radius + 1);
     for (let x = 0; x < w; x++) {
+      if (grey[y * w + x] >= below) continue;
       const x0 = Math.max(0, x - radius), x1 = Math.min(w, x + radius + 1);
       const total = sums[y1 * (w + 1) + x1] - sums[y0 * (w + 1) + x1] - sums[y1 * (w + 1) + x0] + sums[y0 * (w + 1) + x0];
       const mean = total / ((x1 - x0) * (y1 - y0));
@@ -166,18 +168,6 @@ function inkMask(r: Raster): Uint8Array {
     }
   }
   return mask;
-}
-
-function summed(mask: Uint8Array, w: number, h: number): Uint32Array {
-  const sums = new Uint32Array((w + 1) * (h + 1));
-  for (let y = 0; y < h; y++) {
-    let row = 0;
-    for (let x = 0; x < w; x++) {
-      row += mask[y * w + x];
-      sums[(y + 1) * (w + 1) + x + 1] = sums[y * (w + 1) + x + 1] + row;
-    }
-  }
-  return sums;
 }
 
 interface MarkShape {
@@ -365,16 +355,15 @@ function preparedPrinted(printed: Raster): PreparedPrinted {
   return prepared;
 }
 
+function printedInkPixels(printed: Raster): Uint8Array {
+  const covered = halved(inkMask(printed, DARK_PRINT), printed), ink = new Uint8Array(covered.length);
+  for (let i = 0; i < ink.length; i++) if (covered[i] >= 0.3) ink[i] = 1;
+  return ink;
+}
+
 function printedPixels(printed: Raster): PreparedPrinted {
-  const mask = inkMask(printed), grey = toGrey(printed);
-  for (let i = 0; i < mask.length; i++) if (grey[i] >= DARK_PRINT) mask[i] = 0;
-  const sums = summed(mask, printed.width, printed.height);
-  const width = Math.floor(printed.width / 2), height = Math.floor(printed.height / 2);
-  const ink = new Uint8Array(width * height);
-  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
-    if (boxMean(sums, printed.width, printed.height, x * 2, y * 2, x * 2 + 2, y * 2 + 2) >= 0.3) ink[y * width + x] = 1;
-  }
-  return { ink, greySums: summed(grey, printed.width, printed.height), width, height, source: { width: printed.width, height: printed.height }, qr: null, qrGrid: null };
+  return { ink: printedInkPixels(printed), greySums: summed(toGrey(printed), printed.width, printed.height),
+    width: Math.floor(printed.width / 2), height: Math.floor(printed.height / 2), source: { width: printed.width, height: printed.height }, qr: null, qrGrid: null };
 }
 
 function preparedPhoto(photo: Raster): PreparedPhoto {
@@ -404,34 +393,6 @@ function printedInk(prepared: PreparedPrinted, skip: readonly Box[], step = FIT_
     if (n >= CELL_MIN_INK) cells.push({ x, y });
   }
   return { ...prepared, cells };
-}
-
-function boxMean(sums: Uint32Array, w: number, h: number, x0f: number, y0f: number, x1f: number, y1f: number): number {
-  const x0 = Math.max(0, Math.min(w - 1, Math.floor(x0f))), x1 = Math.max(x0 + 1, Math.min(w, Math.ceil(x1f)));
-  const y0 = Math.max(0, Math.min(h - 1, Math.floor(y0f))), y1 = Math.max(y0 + 1, Math.min(h, Math.ceil(y1f)));
-  return (sums[y1 * (w + 1) + x1] + sums[y0 * (w + 1) + x0] - sums[y0 * (w + 1) + x1] - sums[y1 * (w + 1) + x0]) / ((x1 - x0) * (y1 - y0));
-}
-
-function fitGrids(printed: Pick<PreparedPrinted, "width" | "height" | "greySums" | "source">, photoSums: Uint32Array, photo: { width: number; height: number }, t: Transform, shape?: SheetShape, perspectiveSampling = false): { a: Float32Array; b: Float32Array } {
-  const { width, height, greySums, source } = printed;
-  const pageWidth = width * 2, pageHeight = height * 2;
-  const scale = (distance(applyTransform(t, { x: 0, y: 0 }), applyTransform(t, { x: pageWidth, y: 0 }))
-    + distance(applyTransform(t, { x: 0, y: pageHeight }), applyTransform(t, { x: pageWidth, y: pageHeight }))) / (2 * pageWidth);
-  const halfPage = Math.max(1, 0.5 / Math.max(scale, 1e-6));
-  const halfPhoto = Math.max(0.5, halfPage * scale);
-  const a = new Float32Array(width * height), b = new Float32Array(width * height);
-  for (let y = 0; y < height; y++) {
-    const py = y * 2 + 1;
-    for (let x = 0; x < width; x++) {
-      const px = x * 2 + 1, at = shape ? shape(px, py) : { x: px, y: py }, w = t[6] * at.x + t[7] * at.y + t[8];
-      const u = (t[0] * at.x + t[1] * at.y + t[2]) / w, v = (t[3] * at.x + t[4] * at.y + t[5]) / w;
-      const halfX = perspectiveSampling ? Math.max(1, 0.75 * Math.abs(w) / Math.hypot(t[0] - u * t[6], t[3] - v * t[6])) : halfPage;
-      const halfY = perspectiveSampling ? Math.max(1, 0.75 * Math.abs(w) / Math.hypot(t[1] - u * t[7], t[4] - v * t[7])) : halfPage;
-      a[y * width + x] = boxMean(greySums, source.width, source.height, px - halfX, py - halfY, px + halfX, py + halfY);
-      b[y * width + x] = boxMean(photoSums, photo.width, photo.height, u - halfPhoto, v - halfPhoto, u + halfPhoto, v + halfPhoto);
-    }
-  }
-  return { a, b };
 }
 
 type ShapedCell = { x: number; y: number; sumA: number; spreadA: number };
@@ -489,10 +450,13 @@ function shineFold(b: Float32Array, ink: Uint8Array, width: number, height: numb
 
 const folded = (v: number, paper?: number) => (paper === undefined || v <= paper ? v : 2 * paper - v);
 
-function cellMatch(c: ShapedCell, a: Float32Array, b: Float32Array, width: number, height: number, paper?: number): number {
+const NEAREST_SHIFTS = Array.from({ length: (2 * FIT_SHIFT + 1) ** 2 }, (_, i) =>
+  ({ dx: (i % (2 * FIT_SHIFT + 1)) - FIT_SHIFT, dy: Math.floor(i / (2 * FIT_SHIFT + 1)) - FIT_SHIFT }))
+  .sort((a, b) => Math.hypot(a.dx, a.dy) - Math.hypot(b.dx, b.dy));
+
+function cellMatches(c: ShapedCell, a: Float32Array, b: Float32Array, width: number, height: number, paper?: number): boolean {
   const n = FIT_CELL * FIT_CELL;
-  let best = -1;
-  for (let dy = -FIT_SHIFT; dy <= FIT_SHIFT; dy++) for (let dx = -FIT_SHIFT; dx <= FIT_SHIFT; dx++) {
+  for (const { dx, dy } of NEAREST_SHIFTS) {
     if (c.y + dy < 0 || c.x + dx < 0 || c.y + dy + FIT_CELL > height || c.x + dx + FIT_CELL > width) continue;
     let sumB = 0, sumBB = 0, sumAB = 0;
     for (let j = 0; j < FIT_CELL; j++) for (let i = 0; i < FIT_CELL; i++) {
@@ -500,16 +464,15 @@ function cellMatch(c: ShapedCell, a: Float32Array, b: Float32Array, width: numbe
       sumB += q; sumBB += q * q; sumAB += p * q;
     }
     const spreadB = n * sumBB - sumB * sumB;
-    const r = spreadB > 0 ? (n * sumAB - c.sumA * sumB) / Math.sqrt(c.spreadA * spreadB) : -1;
-    if (r > best) best = r;
+    if (spreadB > 0 && (n * sumAB - c.sumA * sumB) / Math.sqrt(c.spreadA * spreadB) >= CELL_MATCH) return true;
   }
-  return best;
+  return false;
 }
 
 function cellShows(c: ShapedCell, a: Float32Array, b: Float32Array, ink: Uint8Array | null, width: number, height: number): boolean {
-  if (cellMatch(c, a, b, width, height) >= CELL_MATCH) return true;
+  if (cellMatches(c, a, b, width, height)) return true;
   const paper = ink ? shineFold(b, ink, width, height, { x0: c.x, y0: c.y, x1: c.x + FIT_CELL, y1: c.y + FIT_CELL }) : null;
-  return paper !== null && cellMatch(c, a, b, width, height, paper) >= CELL_MATCH;
+  return paper !== null && cellMatches(c, a, b, width, height, paper);
 }
 
 const EDGE = 8;
@@ -831,7 +794,7 @@ function nearTwin(printed: PrintedInk, a: Float32Array): ((b: Float32Array) => b
 export function prepareLookAlike(printed: Raster, writing: readonly Box[], layout?: PagePrintContract["layout"]) {
   const self = preparedPrinted(printed);
   const { inked } = sheetPrint(self, writing, layout);
-  const { b: grid } = fitGrids(self, self.greySums, self.source, SAME_PLACE);
+  const grid = pageGrid(printed);
   return { grid, matches: nearTwin(inked, grid) };
 }
 
@@ -840,26 +803,29 @@ export function sheetChecker(o: { photo: Raster; printed: Raster; transform: Tra
   const shape = o.sheet ? sheetShape(o.sheet, self.source) : undefined;
   const { width, height } = self;
   const { skip, inked } = sheetPrint(self, o.writing ?? [], o.layout);
-  const twin = nearTwin(inked, fitGrids(self, self.greySums, self.source, SAME_PLACE).a);
-  let grids: { a: Float32Array; b: Float32Array; contrast: (x: number, y: number) => number } | null = null;
+  const twin = nearTwin(inked, pageGrid(o.printed));
+  let grids: { a: Float32Array; b: Float32Array; contrast: (x: number, y: number) => number; open: { x: number; y: number }[] } | null = null;
   return (others) => {
     let tooUnclear = false, closestReadable = -Infinity;
     const out: SheetCheck = { verdict: "this-page", twins: 0, spots: 0, closest: -Infinity, faint: 0, unclear: 0 };
     for (const raster of others) {
       if (!twin || raster === o.printed || raster.width !== o.printed.width || raster.height !== o.printed.height) continue;
-      const held = printedCache.get(raster);
-      const otherGrey = held?.greySums ?? summed(toGrey(raster), raster.width, raster.height);
-      if (!twin(fitGrids(self, otherGrey, self.source, SAME_PLACE).b)) continue;
-      const other = held ?? printedPixels(raster);
+      if (!twin(pageGrid(raster))) continue;
+      const otherInk = printedCache.get(raster)?.ink ?? printedInkPixels(raster);
       out.twins++;
-      if (!grids) { const g = fitGrids(self, greySums, o.photo, o.transform, shape); grids = { ...g, contrast: contrastTiles(g.a, g.b, width, height) }; }
-      const { a, b, contrast } = grids;
-      const theirs = fitGrids(other, greySums, o.photo, o.transform, shape).a;
+      if (!grids) {
+        const g = fitGrids(self, greySums, o.photo, o.transform, shape), open: { x: number; y: number }[] = [];
+        for (let y = 0; y + FIT_CELL <= height; y += FIT_CELL) for (let x = 0; x + FIT_CELL <= width; x += FIT_CELL) {
+          if (!skip.some((s) => overlaps(s, { x: x * 2, y: y * 2, width: FIT_CELL * 2, height: FIT_CELL * 2 }))) open.push({ x, y });
+        }
+        grids = { ...g, contrast: contrastTiles(g.a, g.b, width, height), open };
+      }
+      const { a, b, contrast, open } = grids;
+      const theirs = pageGrid(raster, o.transform);
       const cells: { x: number; y: number; apart: number }[] = [];
-      for (let y = 0; y + FIT_CELL <= height; y += FIT_CELL) for (let x = 0; x + FIT_CELL <= width; x += FIT_CELL) {
-        if (skip.some((s) => overlaps(s, { x: x * 2, y: y * 2, width: FIT_CELL * 2, height: FIT_CELL * 2 }))) continue;
+      for (const { x, y } of open) {
         let differ = 0;
-        for (let j = 0; j < FIT_CELL; j++) for (let i = 0; i < FIT_CELL; i++) differ += self.ink[(y + j) * width + x + i] ^ other.ink[(y + j) * width + x + i];
+        for (let j = 0; j < FIT_CELL; j++) for (let i = 0; i < FIT_CELL; i++) differ += self.ink[(y + j) * width + x + i] ^ otherInk[(y + j) * width + x + i];
         if (differ < CELL_MIN_INK) continue;
         const apart = Math.max(cellApart(a, theirs, width, height, x, y), cellApart(theirs, a, width, height, x, y));
         if (apart >= SPOT_APART * FIT_CELL * FIT_CELL) cells.push({ x, y, apart });

@@ -472,8 +472,6 @@ export function testStep(session: Session): TestStep {
   };
 }
 
-export const breakDue = (step: TestStep): boolean => step.status === "question" && step.number === step.breakAfter + 1;
-
 function scoredPart(session: Session) {
   const questions = questionsOnRoute(session);
   const done = session.answers.length >= questions.length && (!session.adaptive || (session.adaptive.complete && session.adaptive.sufficientEvidence));
