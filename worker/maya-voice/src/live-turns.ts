@@ -56,6 +56,7 @@ export class LiveTurns {
   private childFrom = -Infinity;
   private childAt = -Infinity;
   private childMs = 0;
+  private loudAt = -Infinity;
   private speechAt = -Infinity;
   private waiting = false;
   private over: number | null = null;
@@ -66,6 +67,8 @@ export class LiveTurns {
   private open = false;
   private spans: { from: number; to: number; muted: boolean }[] = [];
   private talkMs = 0;
+  private talkFrom = -Infinity;
+  private talkCounted = 0;
   private quietMs = 0;
   private yields = false;
   private listens = false;
@@ -101,31 +104,37 @@ export class LiveTurns {
   }
 
   child(samples: Int16Array, rate: number) {
-    const talking = loud(samples, CHILD_LEVEL);
-    this.giveWay(talking, (samples.length * 1000) / rate);
+    const talking = loud(samples, CHILD_LEVEL), ms = (samples.length * 1000) / rate;
+    this.giveWay(talking, ms);
     this.sound(samples);
     if (!talking) return;
     const now = this.now();
-    if (now - this.childAt > HELD_MS) {
-      this.childFrom = now;
+    this.loudAt = now;
+    this.unheardMs += ms;
+    if (!this.ignoredMs) this.ignoredFrom = now;
+    this.ignoredMs += ms;
+    if (!this.yields) return;
+    if (this.talkFrom - this.childAt > HELD_MS) {
+      this.childFrom = this.talkFrom;
       this.childMs = 0;
     }
     const before = this.childMs;
-    this.childMs += (samples.length * 1000) / rate;
-    this.unheardMs += (samples.length * 1000) / rate;
-    if (!this.ignoredMs) this.ignoredFrom = now;
-    this.ignoredMs += (samples.length * 1000) / rate;
+    this.childMs += this.talkMs - this.talkCounted;
+    this.talkCounted = this.talkMs;
     this.childAt = now;
     if (this.childMs < ONSET_MS) return;
     this.waiting = true;
-    this.listens = this.frameAt - this.talkedAt < LISTEN_MS;
+    this.listens = true;
     if (before < ONSET_MS && this.over === null && this.childFrom - this.mayaAt < HELD_MS && this.childFrom > this.mayaFrom) this.over = this.childFrom;
   }
 
   private giveWay(talking: boolean, ms: number) {
     this.frameAt = this.now();
-    if (talking) { this.talkMs += ms; this.quietMs = 0; }
-    else {
+    if (talking) {
+      if (!this.talkMs) { this.talkFrom = this.frameAt; this.talkCounted = 0; }
+      this.talkMs += ms;
+      this.quietMs = 0;
+    } else {
       this.quietMs += ms;
       if (this.quietMs >= YIELD_GAP_MS) this.talkMs = 0;
     }
@@ -262,7 +271,7 @@ export class LiveTurns {
       this.ignoredMs = 0;
       this.events.ignored?.();
     }
-    if (this.unheardMs >= SPEECH_MS && now - this.childAt >= UNHEARD_MS && !this.mayaSpeaking) {
+    if (this.unheardMs >= SPEECH_MS && now - this.loudAt >= UNHEARD_MS && !this.mayaSpeaking) {
       this.unheardMs = 0;
       this.waiting = false;
       this.events.unheard();

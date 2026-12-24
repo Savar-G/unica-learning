@@ -79,12 +79,12 @@ export function liveVoice(options: { keys: LiveKeys; voice: string; instructions
       if (event.type === "error") code = [error?.code, error?.type].find((x) => typeof x === "string") as string | undefined;
     });
     duplex.on("error", (event) => { ears?.modelFailed(event.recoverable !== true, code); code = undefined; });
-    duplex.on("transcript_delta", (event) => { ears?.delta(event.text, times.at(event.startMs)); });
+    duplex.on("transcript_delta", (event) => { ears?.delta(event.text, times.heard(event.startMs)); });
     const emit = duplex.emit.bind(duplex) as (event: string, ...rest: unknown[]) => boolean;
     Object.assign(duplex, { emit: (event: string, ...rest: unknown[]) => {
       if (event !== "transcript_delta" || !(hushed || !ears || ears.silent)) return emit(event, ...rest);
       const { text, startMs } = rest[0] as { text: string; startMs: number };
-      ears?.delta(text, times.at(startMs));
+      ears?.delta(text, times.heard(startMs));
       return false;
     } });
     duplex.pushAudio = (frame: AudioFrame) => {

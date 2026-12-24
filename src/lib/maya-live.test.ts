@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createTextSession } from "@/lib/maya-text";
-import { liveInstructions, liveReady, liveSession } from "@/lib/maya-live";
+import { liveInstructions, liveReady, liveSession, type LiveSession } from "@/lib/maya-live";
 import { allReadings, asSaid, joinedLine, joinedTens, spelled } from "@/lib/maya-live-line";
 import type { LiveCheck } from "@/lib/maya-live-math";
 import { liveSummary } from "@/lib/maya-live-report";
@@ -523,6 +523,22 @@ describe("the live lesson", () => {
     checked(await live.finish({ reason: "child_stopped" }));
   });
 
+  it.each([
+    [["Is it twenty", "Is it twenty four"], 200, "What makes you think 24?", false],
+    [["I got sixty", "I got sixty six"], 400, "Yes, that's right!", false],
+    [["I got 5", "I got 56"], 200, "Not quite.", false],
+    [["I got sixty", "I got sixty six"], 1400, "Yes, that's right!", true],
+    [["I got 56", "I got 56, no, 66"], 400, "Yes, that's right!", true],
+  ])("reads a number said in one breath as one number: %j, %i ms apart", async (steps, apart, sentence, doubted) => {
+    const { live } = await lesson("add-27-39");
+    live.say("What's your first idea?", 0);
+    live.replied();
+    live.hear(steps[1], true, { from: 3000, steps: [{ text: steps[0], to: 3600, from: 3000 }, { text: steps[1], to: 3600 + apart, from: 3600 }] });
+    const { review } = live.say(sentence, Math.max(4000, 3700 + apart));
+    expect(review?.talk.at(-1)).toBe(`Child: ${steps[1]}`);
+    expect(!!review?.other).toBe(doubted);
+  });
+
   it("keeps the verdicts of two sentences with the same words apart", async () => {
     const { live } = await lesson("add-27-39");
     live.hear("7 plus 9 is 16");
@@ -869,7 +885,7 @@ describe("the live lesson", () => {
     expect(live.session).toMatchObject({ solved: "child", assistance: [] });
   });
 
-  it.each(["7 plus 9 is 16, so I carried the one.", "I changed 39 to 40 and took one off.", "I went with 40 because it's close to 39.", "The answer is 16 for the ones.", "I thought the answer is 56 but it's 66.", "I just knew it.", "No, I did it in my head."])("keeps the question solved when the child only explains: %s", async (line) => {
+  it.each(["7 plus 9 is 16, so I carried the one.", "I changed 39 to 40 and took one off.", "I went with 40 because it's close to 39.", "The answer is 16 for the ones.", "I thought the answer is 56 but it's 66.", "I just knew it.", "No, I did it in my head.", "40 plus 26.", "It's like 40 and 26.", "My dad yelled at me to hurry up.", "My mom yelled out that dinner is ready.", "He yelled one more time.", "I whispered it to myself.", "I just yelled 66.", "She read 27 plus 39 to me."])("keeps the question solved when the child only explains: %s", async (line) => {
     const { live } = await lesson("add-27-39");
     live.hear("66");
     live.say("How did you get that?");
@@ -917,7 +933,7 @@ describe("the live lesson", () => {
     expect(fresh()).toEqual(["fresh_right"]);
   });
 
-  it.each(["Actually, 27 plus 39 is 56", "I meant 56 for the first one", "For 27 plus 39 my final answer is 56."])("opens the workbook question again when the child goes back to it after the fresh one: %s", async (line) => {
+  it.each(["Actually, 27 plus 39 is 56", "I meant 56 for the first one", "For 27 plus 39 my final answer is 56.", "No, the first one is 56.", "The first one's 56.", "The first question should be 56.", "Wait, the other one equals 57.", "I got 57 for the first one.", "I want to change the first one to 56.", "Wait, is the first one 56?", "The first one isn't 66.", "The first one was wrong, it's 56.", "For the first one it's 50."])("opens the workbook question again when the child goes back to it after the fresh one: %s", async (line) => {
     const { live, fresh } = await offered();
     live.hear(line);
     expect(live.session.solved).toBeNull();
@@ -929,7 +945,7 @@ describe("the live lesson", () => {
     expect(fresh()).toEqual([]);
   });
 
-  it.each(["It's definitely 22.", "I got 22 this time.", "It's 22, not 23."])("takes back the credit for the fresh question for another answer in any words, before and after praise: %s", async (line) => {
+  it.each(["It's definitely 22.", "I got 22 this time.", "It's 22, not 23.", "It's 22 instead of 23.", "The whole thing is 20.", "The total is 20.", "It's 20 altogether."])("takes back the credit for the fresh question for another answer in any words, before and after praise: %s", async (line) => {
     for (const praise of [false, true]) {
       const { live, fresh } = await offered();
       live.hear("23", true, { from: 0, steps: [{ text: "23", to: 400 }] });
@@ -939,10 +955,27 @@ describe("the live lesson", () => {
     }
   });
 
-  it.each([["I changed my first answer to 56."], ["For the first one", "I meant 56"], ["27 plus 39", "is 56."], ["For the first one", "um", "I meant 56"]])("opens the workbook question again when the child goes back to it, also in pieces: %s %s %s", async (...pieces) => {
+  const pieces = [["I changed my first answer to 56."], ["For the first one", "I meant 56"], ["27 plus 39", "is 56."], ["For the first one", "um", "I meant 56"], ["23", "For the first one", "I meant 56"], ["23", "27 plus 39", "is 56."], ["The first one", "is 56."], ["23", "No, the first one", "is 56"], ["I meant 56", "for the first one"], ["27 plus", "39 is 56"]];
+  const inPieces = (live: LiveSession, said: string[], first = 0) => said.forEach((text, i) => live.hear(text, true, { from: 1000 + (first + i) * 1400, steps: [{ text, to: 1800 + (first + i) * 1400 }] }));
+
+  it.each(pieces.map((x) => [x]))("opens the workbook question again when the child goes back to it, also in pieces: %j", async (said) => {
     const { live } = await offered();
-    pieces.filter(Boolean).forEach((text, i) => live.hear(text, true, { from: 1000 + i * 1400, steps: [{ text, to: 1800 + i * 1400 }] }));
+    inPieces(live, said);
     expect(live.session.solved).toBeNull();
+  });
+
+  it.each(pieces.filter((x) => x.length > 1).map((x) => [x]))("opens it again also when a new worker hears the last piece: %j", async (said) => {
+    const { live, options } = await offered();
+    inPieces(live, said.slice(0, -1));
+    const next = liveSession({ ...options, resume: JSON.parse(JSON.stringify(await live.saved())) });
+    inPieces(next, said.slice(-1), said.length - 1);
+    expect(next.session.solved).toBeNull();
+  });
+
+  it.each([[["The first one was easy, 23."]], [["This one is like the first one, 23."]], [["23, same as the first one."]], [["The first one is 66", "and this one is 23"]], [["For the first one", "I got 66", "23"]], [["The first one is 66.", "23"]], [["For the first one I got 16 for the ones", "and then 50 for the tens"]], [["In the first one I got 16 and then 50."]]])("keeps the workbook answer when the child only says it again before the fresh one: %j", async (said) => {
+    const { live } = await offered();
+    inPieces(live, said);
+    expect(live.session.solved).toBe("child");
   });
 
   it("does not take the fresh answer for the workbook answer when the child first names the other one", async () => {
@@ -953,7 +986,7 @@ describe("the live lesson", () => {
     expect(live.report.fresh?.right || fresh().length === 0).toBe(true);
   });
 
-  it.each(["Dad just read out the answer.", "My brother yelled out the answer.", "She read me the answer."])("counts help the child tells of after Maya's reply, also when the reader misses it: %s", async (line) => {
+  it.each(["Dad just read out the answer.", "My brother yelled out the answer.", "She read me the answer.", "She just read out the answer.", "My dad just yelled 66.", "My sister shouted out sixty-six.", "He blurted it out.", "She called out 23."])("counts help the child tells of after Maya's reply, also when the reader misses it: %s", async (line) => {
     const { live } = await lesson("add-27-39");
     live.hear("66");
     live.say("How did you get that?");

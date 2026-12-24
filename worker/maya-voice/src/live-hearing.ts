@@ -1,4 +1,4 @@
-// External (LiveKit Agents 1.9.5, GPT-Live, measured 2026-12-23): the session accepts sound at three times normal speed. Its clock runs with the sound it was sent, or with real time when that is ahead. It marks the end of the child's words 420 to 620 ms after the sound ended, and 220 ms after when the child talks over Maya. It marks Maya's words about 900 ms before they are heard.
+// External (LiveKit Agents 1.9.5, GPT-Live, measured 2026-12-23): the session accepts sound at three times normal speed. Its clock runs with the sound it was sent, or with real time when that is ahead. It marks the end of the child's words 420 to 620 ms after the sound ended, and 220 ms after when the child talks over Maya. It marks Maya's words about 900 ms before they are heard. All of this holds for sound sent again after a break too: the marks count the sound as it was sent.
 import { loud } from "./live-turns";
 
 const QUIET_KEPT_MS = 300;
@@ -10,33 +10,48 @@ const NO_SOUND_LEVEL = 50;
 export const MOST_LAG_MS = 600;
 export const LEAST_LAG_MS = 100;
 
+interface Spot { ms: number; at: number }
+const DRIFT_MS = 50;
+const EDGE_MS = 40;
+const timeAt = (map: readonly Spot[], ms: number): number => {
+  const spot = map.findLast((x) => x.ms <= ms) ?? map[0];
+  return spot.at + ms - spot.ms;
+};
+const mark = (map: Spot[], ms: number, at: number) => {
+  const last = map.at(-1)!;
+  if (Math.abs(last.at + ms - last.ms - at) >= DRIFT_MS) map.push({ ms, at });
+};
+
 export class SpokenTimes {
   private started: number;
-  private position = 0;
-  private map: { ms: number; at: number }[];
+  private position: number | null = null;
+  private map: Spot[];
+  private clock: Spot[];
   constructor(private readonly now: () => number = Date.now) {
     this.started = now();
     this.map = [{ ms: 0, at: this.started }];
+    this.clock = [{ ms: 0, at: this.started }];
   }
 
   open() {
     this.started = this.now();
-    this.position = 0;
+    this.position = null;
     this.map = [{ ms: 0, at: this.started }];
+    this.clock = [{ ms: 0, at: this.started }];
   }
 
   sent(at: number, ms: number) {
-    const from = Math.max(this.position, this.now() - this.started);
+    const now = this.now();
+    const from = Math.max(this.position ?? 0, now - this.started);
+    if (this.position === null) this.map = [{ ms: from, at }];
     this.position = from + ms;
-    const last = this.map.at(-1)!;
-    if (Math.abs(last.at + from - last.ms - at) >= 50) this.map.push({ ms: from, at });
+    mark(this.map, from, at);
+    mark(this.clock, from, now);
   }
 
-  at(ms: number | null | undefined): number {
-    if (ms === null || ms === undefined) return this.now();
-    const spot = this.map.findLast((x) => x.ms <= ms) ?? this.map[0];
-    return spot.at + ms - spot.ms;
-  }
+  at(ms: number | null | undefined): number { return ms === null || ms === undefined ? this.now() : timeAt(this.map, ms); }
+  ended(ms: number): number { return this.at(ms - EDGE_MS) + EDGE_MS; }
+  heard(ms: number | null | undefined): number { return ms === null || ms === undefined ? this.now() : timeAt(this.clock, ms); }
 }
 
 // External (GPT-Live, measured 2026-12-23): an open session sends sound every 100 ms, also when nobody speaks or the microphone is off. Once it froze and sent nothing, with the connection still open.
@@ -155,7 +170,8 @@ export class ChildTranscript {
   delta({ delta, start_ms, end_ms }: TranscriptDelta) {
     if (!delta) return;
     if (this.item?.endMs != null && start_ms != null && start_ms - this.item.endMs > ITEM_GAP_MS) this.finish();
-    const [start, end] = [start_ms, end_ms].map((ms) => (ms == null ? null : this.times.at(ms) - MOST_LAG_MS));
+    const end = end_ms == null ? null : this.times.ended(end_ms - MOST_LAG_MS);
+    const start = start_ms == null ? null : Math.max(this.times.at(start_ms - MOST_LAG_MS), end === null ? -Infinity : end - end_ms! + start_ms);
     const marked = end ?? start;
     const from = start ?? marked ?? this.times.at(null) - MOST_LAG_MS;
     const first = this.times.at(0) - MOST_LAG_MS;

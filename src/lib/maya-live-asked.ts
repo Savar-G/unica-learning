@@ -56,6 +56,20 @@ export function heardTalk(turns: readonly TraceTurn[], marks: TalkMarks, said: S
   const later = new Set(said ? marks.maya.filter((x) => { const heard = hearing(x, said.from); return heard === "none" || (heard === "part" && !partly); }).map((x) => spotId(x.spot)) : []);
   return turns.map((t, turn) => (t.kind === "maya" && t.output ? { ...t, output: { ...t.output, say: t.output.say.filter((_, line) => !later.has(spotId({ turn, line }))) } } : t));
 }
+export function saidJustBefore(turns: readonly TraceTurn[], marks: TalkMarks, within: number): string[] {
+  const said: string[] = [];
+  const now = turns.at(-1);
+  for (let i = turns.length - 2, next = now; i >= 0 && next; i--) {
+    const turn = turns[i];
+    const [mark, after] = [i, turns.indexOf(next)].map((at) => marks.child.find((x) => x.turn === at));
+    if (turn.kind === "maya" && !after) break;
+    if (turn.kind !== "child") continue;
+    if (next.at - turn.at > within || (after && next !== now && (!mark || marks.maya.some((x) => x.from > mark.from && hearing(x, after.from) === "all")))) break;
+    said.unshift(turn.text);
+    next = turn;
+  }
+  return said;
+}
 export function helpedLate(question: string, turns: readonly TraceTurn[], marks: TalkMarks, said: Said, child: string, { since = 0, until = Infinity, tried = false } = {}): boolean {
   return marks.maya.some(({ spot, from }) => {
     const turn = turns[spot.turn];

@@ -6,7 +6,7 @@ import { childTurnFacts, childAnswerOf, liveHelp, withHelp, withoutSolved } from
 import { doneReply } from "@/lib/maya/teaching-reads";
 import { isTutorQuestion, stepFacts } from "@/lib/maya/tutor";
 import { aboutEarlier, bareAnswer, changesAnswer, cleanAnswer, givesOther, goesBack, inQuestion, onTheWay, outsideHelp, toldHelp, ownTry, plainAnswer, sumText, trueStep, turnsBack } from "@/lib/maya-live-answer";
-import { childLines, givesHelp, heardTalk, helpedLate, lastAsked, knownValues, onlyWaits, statesWhole } from "@/lib/maya-live-asked";
+import { childLines, givesHelp, heardTalk, helpedLate, lastAsked, knownValues, onlyWaits, saidJustBefore, statesWhole } from "@/lib/maya-live-asked";
 import { numbersIn, spokenDrawing } from "@/lib/maya-live-board";
 import { asSaid, isUnsure, joinedLine, joinedTens, oneNumber, spelled, unsureNumbers } from "@/lib/maya-live-line";
 import { earliest, endOf, hearing, keepMarks, mayStart, talkBefore, type Said } from "@/lib/maya-live-talk";
@@ -138,7 +138,6 @@ export function liveSession(options: TextSessionOptions & { resume: SavedTextSes
     return { say: effects.flatMap((e) => (e.kind === "say" ? [e.text] : [])), board: draw(effects), ended: end?.kind === "end" ? end.outcome : null, safetyMessage: end?.kind === "end" ? end.safetyMessage : null };
   };
   let lastLine: { text: string; at: number } | null = null;
-  let ongoing: { text: string; at: number } | null = null;
   let answered = false;
   let guessed: "whole" | "fresh" | null = null;
   const rightFrom = { whole: -Infinity, fresh: -Infinity };
@@ -320,9 +319,7 @@ export function liveSession(options: TextSessionOptions & { resume: SavedTextSes
     const allHeard = !said || marks().maya.every((x) => hearing(x, said.from) === "all");
     const asks = (question: string, first = false) => [talk, started].every((x) => asking(question, x, first));
     const askedFor = (question: string, since = 0) => (allHeard ? lastAsked(question, talk, since) : null);
-    const lead = goesOn && ongoing && at - ongoing.at <= SPLIT_MS ? ongoing.text : "";
-    ongoing = { text: `${lead} ${heard}`.trim(), at };
-    const revisits = !!onFresh() && goesBack(heard, lead, pkgSum, right, known);
+    const revisits = !!onFresh() && goesBack(heard, goesOn ? saidJustBefore(turns, marks(), SPLIT_MS) : [], pkgSum, right, known, target);
     const onFirst = aboutEarlier(heard, pkgSum) || (childSaid.at(-1) === right && right !== target);
     const offered = revisits || (session.solved !== "child" && (onFirst || !asks(easy.text))) ? undefined : report.fresh;
     const fresh = offered && heardFresh(talk) ? offered : undefined;

@@ -2155,6 +2155,35 @@ describe("math checks around the end of a call", () => {
     expect(seen).toBeLessThanOrEqual(2);
   });
 
+  const taps: [number, number][] = [[20, 200], [20, 240], [20, 280], [60, 200], [100, 240]];
+
+  it.each(taps)("corrects a mistake before a goodbye ends the call while taps of %i ms come every %i ms", async (long, every) => {
+    const c = await liveCall({ review: wrongSum, read: async ({ child }) => (/bye/i.test(child) ? { ...CALM, leaving: true } : CALM) });
+    await c.join();
+    const from = c.clock.timers.now();
+    const asked = () => c.said("reply").filter((x) => /is fifteen/.test(x)).length;
+    for (let at = 0; at < 30_000; at += 20) {
+      if (at === 1900) c.run.delta("Seven plus nine is fifteen.", from + 1000);
+      if (at >= 1900 && at < 3300) c.run.mayaAudio(LOUD);
+      if (at === 4600) c.run.heard("Bye Maya!", "bye", from + 3400, from + 3920);
+      c.run.childAudio((at >= 3400 && at < 3920) || (at > 4000 && at % every < long) ? LOUD : new Int16Array(480), 24_000);
+      await c.clock.advance(20, 20);
+    }
+    expect(asked()).toBeGreaterThan(0);
+  });
+
+  it.each(taps)("checks in on a quiet child while taps of %i ms come every %i ms", async (long, every) => {
+    const c = await liveCall();
+    await c.join();
+    await c.maya("What is 27 plus 39?");
+    for (let at = 0; at < CHECK_IN_MS + 2000; at += 20) {
+      c.run.childAudio(at % every < long ? LOUD : new Int16Array(480), 24_000);
+      await c.clock.advance(20, 20);
+    }
+    expect(c.said("reply").filter((x) => /no rush/.test(x))).toHaveLength(1);
+    expect(c.said("reply").some((x) => /say it again|didn't catch/i.test(x))).toBe(false);
+  });
+
   it("asks for a correction again when the child's voice covered it, and stops after four", async () => {
     const c = await liveCall({ review: wrongSum });
     await c.join();
@@ -2230,6 +2259,54 @@ describe("math checks around the end of a call", () => {
     await c.clock.advance(300);
     marked(" because I", 4800, 5400);
     await c.clock.advance(1200);
+    const { call, next, replies } = await c.takeOver(async () => CALM, praise);
+    await next.agentJoined();
+    await c.clock.advance(1000);
+    await next.childJoined();
+    next.modelReady();
+    await c.clock.advance(3000);
+    expect(replies.some((x) => x.includes("27 plus 39 is 66."))).toBe(wrong);
+    expect(call.live!.uncorrected()).toHaveLength(wrong ? 1 : 0);
+    await c.ended(next.hangUp());
+  });
+
+  const brokenLine = async (c: Awaited<ReturnType<typeof liveCall>>, first: string, second: string) => {
+    const from = c.clock.timers.now();
+    const times = new SpokenTimes(() => c.clock.timers.now());
+    const service = new ChildTranscript(times, { partial: (...words) => c.run.partial(...words), final: (...words) => c.run.heard(...words) });
+    const talks = (at: number) => (at >= 3000 && at < 3600) || (at >= 6000 && at < 6600);
+    const again = Array.from({ length: 30 }, (_, i) => from + 6000 + i * 20);
+    for (let at = 0; at < 13_000; at += 20) {
+      if (at === 10_200) { service.finish(); times.open(); }
+      if (at < 8700 || (at > 10_200 && !again.length)) times.sent(from + at, 20);
+      else if (at > 10_200) for (const said of again.splice(0, 3)) times.sent(said, 20);
+      if (at === 1000) c.run.delta("What is 27 plus 39?", from + 100);
+      if (at === 4400) service.delta({ delta: first, start_ms: 3600, end_ms: 4200 });
+      if (at === 5400) service.finish();
+      if (at === 8000) c.run.delta("That's right!", from + 7200);
+      if ((at >= 1000 && at < 2400) || (at >= 8100 && at < 8600)) c.run.mayaAudio(LOUD);
+      c.run.childAudio(talks(at) ? LOUD : new Int16Array(480), 24_000);
+      if (at === 11_300) service.delta({ delta: `No, ${second}`, start_ms: 600, end_ms: 1140 });
+      if (at === 12_200) service.finish();
+      await c.clock.advance(20, 20);
+    }
+  };
+
+  it.each([["56", "66", false], ["66", "56", true]])("judges praise by words said before it that came after the line broke, %s then %s", async (first, second, wrong) => {
+    const c = await liveCall({ review: praise });
+    await c.join();
+    await brokenLine(c, first, second);
+    await c.clock.advance(12_000);
+    expect(c.report().filter((x) => x === "wrong_math")).toEqual(wrong ? ["wrong_math"] : []);
+    expect(c.said("reply").some((x) => x.includes("27 plus 39 is 66."))).toBe(wrong);
+  });
+
+  it.each([["56", "66", false], ["66", "56", true]])("judges it the same in a new worker, %s then %s", async (first, second, wrong) => {
+    let checks = true;
+    const c = await liveCall({ review: async (check) => { if (!checks || /right/.test(check.sentence)) throw new Error("down"); return praise(check); } });
+    await c.join();
+    await brokenLine(c, first, second);
+    checks = false;
     const { call, next, replies } = await c.takeOver(async () => CALM, praise);
     await next.agentJoined();
     await c.clock.advance(1000);

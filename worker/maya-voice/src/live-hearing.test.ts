@@ -190,6 +190,44 @@ describe("when each word was said", () => {
     expect(times.at(500)).toBe(7000);
   });
 
+  function sentAgain() {
+    let now = 0;
+    const times = new SpokenTimes(() => now);
+    times.open();
+    now = 10_200;
+    times.open();
+    for (let at = 6000; at < 6600; at += 20) { if (at % 60 === 0) now += 20; times.sent(at, 20); }
+    for (let i = 0; i < 200; i++) { now += 20; times.sent(now, 20); }
+    return times;
+  }
+
+  it.each([420, 500, 600, 620])("keeps the time of words that were sent again after a break, marked %i ms after they ended", (lag) => {
+    const partial: number[][] = [];
+    const child = new ChildTranscript(sentAgain(), { partial: (_text, _id, from, to) => void partial.push([from, to]), final: () => {} });
+    child.delta({ delta: "No,", start_ms: 220 + lag, end_ms: 420 + lag });
+    child.delta({ delta: " 66", start_ms: 420 + lag, end_ms: 620 + lag });
+    const [from, to] = partial.at(-1)!;
+    expect(from).toBeGreaterThanOrEqual(5600);
+    expect(from).toBeLessThanOrEqual(6400);
+    expect(to).toBeGreaterThanOrEqual(6400);
+    expect(to).toBeLessThanOrEqual(6620);
+  });
+
+  it("puts words with no times that were sent again no later than the sound they came from", () => {
+    const early: (number | undefined)[] = [];
+    const child = new ChildTranscript(sentAgain(), { partial: (_text, _id, _from, _to, _piece, first) => void early.push(first), final: () => {} });
+    child.delta({ delta: "No, 66" });
+    expect(early).toEqual([expect.any(Number)]);
+    expect(early[0]).toBeLessThanOrEqual(6600);
+  });
+
+  it("puts what Maya says while words are sent again at the time she says it", () => {
+    const times = sentAgain();
+    expect(Math.abs(times.heard(320) - 10_300)).toBeLessThanOrEqual(60);
+    expect(Math.abs(times.heard(620) - 10_400)).toBeLessThanOrEqual(60);
+    expect(Math.abs(times.heard(1620) - 11_400)).toBeLessThanOrEqual(60);
+  });
+
   it.each([["silence", 0, 18_600], ["more speech", LOUD + 1, 7200]])("still has the first words after a line ignored them and %s", (_what, level, ms) => {
     const m = microphone();
     m.open = true;
@@ -277,9 +315,10 @@ describe("the voice kit with a pretend voice service", () => {
       });
     });
     const words: string[] = [];
+    const maya: number[] = [];
     let ready = 0;
     const ears: LiveEars = {
-      silent: false, modelReady: () => { ready++; }, modelFailed: () => {}, childAudio: () => {}, mayaAudio: () => true, delta: () => {},
+      silent: false, modelReady: () => { ready++; }, modelFailed: () => {}, childAudio: () => {}, mayaAudio: () => true, delta: (_text, from) => void maya.push(from!),
       partial: (text) => void words.push(text), heard: () => {}, closing: options.closing ?? (async () => {}),
     };
     const keys = { apiKey: "key", apiSecret: "secret", baseURL: `http://127.0.0.1:${(server.address() as AddressInfo).port}/v1` };
@@ -290,7 +329,7 @@ describe("the voice kit with a pretend voice service", () => {
     const loud = () => audio.reduce((ms, x) => ms + (Math.abs(x[0]) > 1000 ? (x.length * 1000) / RATE : 0), 0);
     const speak = async (level: number, ms: number) => { for (let i = 0; i < ms / 20; i++) { duplex.pushAudio(frame(level)); await new Promise((r) => setTimeout(r, 5)); } };
     const until = async (yes: () => boolean) => { for (let i = 0; i < 300 && !yes(); i++) await new Promise((r) => setTimeout(r, 10)); };
-    return { duplex, words, sockets, loud, speak, until, get ready() { return ready; } };
+    return { duplex, words, maya, sockets, loud, speak, until, get ready() { return ready; } };
   }
 
   it("sends what a child said while the line was opening", async () => {
@@ -330,6 +369,22 @@ describe("the voice kit with a pretend voice service", () => {
     expect(s.loud()).toBe(800);
     await s.duplex.close();
   }, 20_000);
+
+  it("times Maya's answer to words sent again by when she gives it", async () => {
+    const s = await service();
+    await s.until(() => s.ready === 1);
+    await s.speak(LOUD, 1000);
+    await s.until(() => s.loud() >= 1000);
+    s.sockets[0].terminate();
+    await s.until(() => s.ready === 2);
+    const opened = Date.now();
+    await s.until(() => s.loud() >= 2000);
+    s.sockets[1].send(JSON.stringify({ type: "session.output_transcript.delta", delta: "Yeah.", start_ms: 600, end_ms: 800 }));
+    await s.until(() => s.maya.length > 0);
+    expect(s.maya).toHaveLength(1);
+    expect(s.maya[0]).toBeGreaterThan(opened);
+    await s.duplex.close();
+  });
 
   it("still hears words that arrive while the kit closes", async () => {
     let heardOut: () => void = () => {};

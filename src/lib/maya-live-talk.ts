@@ -15,6 +15,7 @@ const MAYBE_BEFORE_MS = 200;
 // External (GPT-Live, measured 2026-12-23): Maya's words are marked about 900 ms before they are heard. A child's first word is marked up to 380 ms before it really starts.
 export const HEARD_AFTER_MS = 900;
 export const CHILD_EARLY_MS = 400;
+const ONE_NUMBER_MS = 600;
 const CHILD_KEPT = 8;
 const MAYA_KEPT = 12;
 
@@ -35,6 +36,12 @@ function answeredAt({ from, steps }: Said, last: number): number {
   return (count(last) ? steps[first].from : undefined) ?? steps[first - 1]?.to ?? from;
 }
 
+function growing(steps: readonly Step[], i: number): boolean {
+  if (i + 1 >= steps.length || steps[i + 1].to - steps[i].to > ONE_NUMBER_MS) return false;
+  const [now, next] = [steps[i], steps[i + 1]].map((x) => numbersIn(asSaid(x.text)));
+  return now.length > 0 && now.length === next.length && now.at(-1) !== next.at(-1);
+}
+
 export type Spelled = (text: string, turn: number, line?: number) => string;
 function heardBy(turns: readonly TraceTurn[], spelled: Spelled, spot: Spot, marks: TalkMarks, open: readonly Said[], until: number, late = false, maybe = false): Item[] {
   const items: Item[] = [];
@@ -42,8 +49,9 @@ function heardBy(turns: readonly TraceTurn[], spelled: Spelled, spot: Spot, mark
   const froms = new Map<Item, number>();
   let at = -Infinity;
   const said = (mark: Said, turn: number, whole?: string) => {
-    const last = mark.steps.findLastIndex((x) => (maybe ? x.early ?? x.to : x.to) <= until);
+    let last = mark.steps.findLastIndex((x) => (maybe ? x.early ?? x.to : x.to) <= until);
     if (last < 0) return;
+    while (growing(mark.steps, last)) last++;
     at = answeredAt(mark, last);
     items.push({ child: true, text: last === mark.steps.length - 1 && whole ? whole : mark.steps[last].text, at, turn });
     froms.set(items.at(-1)!, mark.from);
