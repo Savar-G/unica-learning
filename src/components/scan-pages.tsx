@@ -6,7 +6,7 @@ import Image from "next/image";
 import { browserClient } from "@/lib/supabase-browser";
 import { PHOTO_ENCODING, prepareScanPhoto, scanThumbnail, SMALLER_ENCODING } from "@/lib/scan-photo-browser";
 import { addingCount, buildStack, replacementVerdict, photoCheckPending, scanPollDelay, scanWorkPending, duplicateNote, refusalCopy, roomNote, sendLabel, spreadNote, waitingNote, type DayPage, type StackPhoto, type StackTile, type StackUpload, type UploadRefusal } from "@/lib/scan-stack";
-import { dayStrip, pageScore, scoreLine, todaysPages, type StripState, type StripTile } from "@/lib/scan-day-strip";
+import { dayStrip, markState, pageScore, scoreLine, todaysPages, type StripState, type StripTile } from "@/lib/scan-day-strip";
 import { readRetakeCause, retakeEventStatus } from "@/lib/scan-retake-cause";
 import { retakeGuidance } from "@/lib/scan-refusal-copy";
 import { PHOTO_PROBLEM_TEXT, type PhotoCheckView, type PhotoProblem } from "@/lib/scan-photo-check-text";
@@ -65,6 +65,7 @@ const ICONS = {
   camera: <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><path d="M4 8.5A2.5 2.5 0 0 1 6.5 6h1.8l1.4-2h4.6l1.4 2h1.8A2.5 2.5 0 0 1 20 8.5v8A2.5 2.5 0 0 1 17.5 19h-11A2.5 2.5 0 0 1 4 16.5z" /><circle cx="12" cy="12.5" r="3.5" /></svg>,
   check: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 13l4.5 4.5L19 7" /></svg>,
   anyOrder: <svg viewBox="0 0 48 48" fill="none" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="24" cy="24" r="14" fill="#e7f6ee" stroke="#16A06A" /><path d="M17.5 24.5l4.5 4.5 9-10" stroke="#16A06A" /></svg>,
+  pencil: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 19l1-4.5L15.5 5 19 8.5 9.5 18z" /></svg>,
   clock: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5" /><path d="M12 7.5V12l3 2" /></svg>,
 };
 
@@ -104,10 +105,12 @@ const flagStore = (key: string) => ({
 });
 
 const STRIP_FACE: Record<StripState, { glyph: ReactNode; word: string }> = {
-  marked: { glyph: ICONS.check, word: "Marked" }, marking: { glyph: "⋯", word: "Marking" }, sent: { glyph: "↑", word: "Sent" },
+  marked: { glyph: ICONS.check, word: "Marked" }, marking: { glyph: "⋯", word: "Marking" }, team: { glyph: ICONS.clock, word: "Team check" }, unfinished: { glyph: ICONS.pencil, word: "Unfinished" }, sent: { glyph: "↑", word: "Sent" },
   ready: { glyph: ICONS.clock, word: "Ready" }, checking: { glyph: <span className="scan-spin" />, word: "Checking" }, saved: { glyph: "•", word: "Saved" },
   retake: { glyph: "!", word: "Retake" }, todo: { glyph: null, word: "To scan" },
 };
+
+const SENT_TITLES = { marked: "This page is marked.", marking: "Sent for marking.", team: "Our team is checking some answers.", unfinished: "This page looks unfinished." } as const;
 
 function sentWords(sent: number, started: number) {
   const pages = sent === 1 ? "1 page" : `${sent} pages`;
@@ -636,11 +639,12 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
   }, [openPhoto]);
   const thumbOf = (t: StackTile) => thumbs[t.photoId ?? t.uploadKey ?? ""];
   const phone = mode === "phone";
-  const strip = useMemo(() => dayStrip({ photos, pages: listing?.pages ?? [], tiles, marking }), [photos, listing, tiles, marking]);
+  const withTeam = useMemo(() => new Set((listing?.reviewOffers ?? []).filter((o) => o.requested).map((o) => o.photo_id)), [listing]);
+  const strip = useMemo(() => dayStrip({ photos, pages: listing?.pages ?? [], tiles, marking, withTeam }), [photos, listing, tiles, marking, withTeam]);
   const stripAt = `${child}|${strip?.workbookId ?? ""}|${strip?.day ?? ""}`;
   const [dayBack, setDayBack] = useState({ at: stripAt, n: 0 });
   const back = dayBack.at === stripAt ? dayBack.n : 0;
-  const shownStrip = useMemo(() => (back ? dayStrip({ photos, pages: listing?.pages ?? [], tiles, marking, back }) : strip), [back, strip, photos, listing, tiles, marking]);
+  const shownStrip = useMemo(() => (back ? dayStrip({ photos, pages: listing?.pages ?? [], tiles, marking, back, withTeam }) : strip), [back, strip, photos, listing, tiles, marking, withTeam]);
   const stepDay = (by: number) => setDayBack({ at: stripAt, n: Math.max(0, back + by) });
   const today = todaysPages(photos, now(), timeZone);
 
@@ -687,13 +691,19 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
   }, [listing, undone, unholdOnServer]);
   useEffect(() => {
     if (!auto || capturing) return;
-    const fresh = [...stack.readyIds, ...siblingPages].filter((id) => !held.current.has(id) && !undone.has(id));
+    const fresh = [...stack.readyIds, ...siblingPages].filter((id) => !held.current.has(id) && !undone.has(id) && !problems[id]);
     if (!fresh.length) return;
     const at = Date.now();
     for (const id of fresh) { held.current.add(id); heldAt.current.set(id, at); }
     setBatch((b) => [...b, ...fresh.filter((id) => !b.includes(id))]);
     holdOnServer(fresh, holdSeconds(undoMs));
-  }, [auto, capturing, stack.readyIds, siblingPages, undone, undoMs, holdOnServer]);
+  }, [auto, capturing, stack.readyIds, siblingPages, undone, undoMs, holdOnServer, problems]);
+  useEffect(() => {
+    const stopped = batch.filter((id) => problems[id]);
+    if (!stopped.length) return;
+    setBatch((b) => b.filter((id) => !problems[id]));
+    releaseHolds(stopped);
+  }, [batch, problems, releaseHolds]);
   const batchRef = useRef<string[]>([]);
   useEffect(() => { batchRef.current = batch; });
   const wasCapturing = useRef(false);
@@ -908,10 +918,12 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
   const note = waitingNote(stack);
   const room = roomNote(stack);
   const problemTiles = tiles.filter((t) => t.status === "ready" && t.photoId && problems[t.photoId]);
-  const fixes = [...stack.addingTiles.filter((t) => t.retake).reverse(), ...stack.refused, ...problemTiles];
+  const fixes = [...stack.addingTiles.filter((t) => t.retake).reverse(), ...stack.refused.filter((t) => !t.photoId || !withTeam.has(t.photoId)), ...problemTiles];
   const fix = fixes.length ? fixes[retakeAt % fixes.length] : null;
   const tipFor = (t: StackTile) => t.status === "refused" ? retakeGuidance(readRetakeCause(t.retakeCause)) : undefined;
   const fixTip = fix ? tipFor(fix) : undefined;
+  const offers = listing?.reviewOffers ?? [];
+  const fixOffer = fix?.photoId ? offers.find((o) => o.photo_id === fix.photoId && !o.requested && !o.placed) : undefined;
   const manual = stack.readyIds.filter((id) => !auto || (!batch.includes(id) && (undone.has(id) || Boolean(problems[id]) || tried.has(id))));
   const plain = manual.filter((id) => !problems[id]);
 
@@ -938,6 +950,8 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
     return <button type="button" className={className} onClick={() => open(input, retakeKey(t))}>{t.uploadKey ? input === "camera" ? "Retake" : "Choose another photo" : retake}</button>;
   };
 
+  const openPageId = openTile ? photos.find((p) => p.id === openTile.photoId)?.pageId : undefined;
+  const openState = openTile?.status === "sent" && marking ? markState(photos.find((p) => p.id === openTile.photoId)?.marks) : null;
   const sheetTip = openTile && tipFor(openTile);
   const sheetImage = openTile ? (fullImage && fullImage.id === openTile.photoId ? fullImage.url : thumbOf(openTile)) : undefined;
   const tileSheet = openTile && <Sheet label={openTile.title} opener={sheet?.kind === "tile" ? sheet.opener : undefined} onClose={() => setSheet(null)}>
@@ -959,8 +973,12 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
       <h2>{openTile.hint === "room" ? "There is no room for this photo yet." : "This photo is waiting its turn."}</h2>
       <p>{roomNote(stack) ?? "It keeps its place and goes on its own."}</p>
     </> : <>
-      <h2>{openTile.status === "ready" ? (checkProblem?.photo === openTile.photoId ? "Check this photo." : "We can read this page.") : openTile.status === "sent" ? "Sent for marking." : openTile.status === "unavailable" ? "We cannot check pages of this printing yet." : openTile.status === "saved" ? "Photo saved." : "We are checking this page."}</h2>
+      <h2>{openTile.status === "ready" ? (checkProblem?.photo === openTile.photoId ? "Check this photo." : "We can read this page.") : openTile.status === "sent" ? SENT_TITLES[openState ?? "marking"] : openTile.status === "unavailable" ? "We cannot check pages of this printing yet." : openTile.status === "saved" ? "Photo saved." : "We are checking this page."}</h2>
       {openTile.status === "unavailable" && <p>The photo stays here.</p>}
+      {openState === "unfinished" && <>
+        <p>Some answers look empty. Scan the page again when it is finished.</p>
+        {phone && <button type="button" className="btn" onClick={() => { setSheet(null); scan("camera", `strip:${openTile.pageId ?? openPageId}`); }}>Scan it again</button>}
+      </>}
       {openTile.status === "sent" && (marking && openTile.photoId ? <Link className="btn ghost" href={`/account/scan/results/${openTile.photoId}`}>View page results</Link> : <p>Marking is not ready yet. The page waits here.</p>)}
       {openTile.status === "ready" && openTile.photoId && manual.includes(openTile.photoId) && !problems[openTile.photoId] && <button type="button" className="btn" disabled={sending} onClick={() => { const id = openTile.photoId!; setSheet(null); void send([id]); }}>Send for marking</button>}
     </>}
@@ -1000,6 +1018,8 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
     <p className="small">Photos are private and kept for 90 days. <button type="button" className="scan-link" onClick={() => setSheet({ kind: "notice", then: null })}>More about photos</button></p>
     <button type="button" className="btn" data-first-focus onClick={() => setSheet(null)}>Close</button>
   </Sheet>;
+
+  const howTo = <button type="button" className="scan-link" onClick={() => setSheet({ kind: "add" })}>How to scan</button>;
 
   const childPicker = childrenList.length > 1 && !capturing && <label className="scan-child"><span>Showing:</span>
     <span className="scan-child-pick">
@@ -1127,7 +1147,7 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
     {offline}
     {focusLine}
     {noBook && <p className="scan-empty">No workbook to scan yet. Pages show here when {name}&apos;s first workbook arrives.</p>}
-    <ScanManualReview offers={listing?.reviewOffers ?? []} refresh={load} getViewVersion={() => epoch.current} />
+    <ScanManualReview offers={offers.filter((o) => o !== fixOffer)} refresh={load} getViewVersion={() => epoch.current} />
     {loadFailed && <p role="alert" className="acct-alert">We could not refresh the photos. <button type="button" className="scan-link" onClick={() => void load().catch(() => {})}>Retry</button></p>}
     {fix && <ScanRetakeCard tile={fix} thumb={thumbOf(fix)}
       remaining={fixes.filter((t) => t.status !== "checking").length} next={fixes.length > 1 ? { position: (retakeAt % fixes.length) + 1, total: fixes.length, onClick: () => setRetakeAt((n) => n + 1) } : undefined}
@@ -1137,6 +1157,7 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
         ? <div className="scan-check-actions">{phone && <button type="button" className="btn" onClick={() => open("camera", fix.photoId)}>Take again</button>}
           <button type="button" className="btn ghost" disabled={sending} onClick={() => { const id = fix.photoId!; setProblems((p) => { const { [id]: _gone, ...rest } = p; void _gone; return rest; }); void send([id]); }}>Send anyway</button></div>
         : fixAction(fix) ?? (!phone && <p className="small">Take it again with your phone. The page waits there.</p>)}
+      {fixOffer && <ScanManualReview inCard offers={[fixOffer]} refresh={load} getViewVersion={() => epoch.current} />}
     </ScanRetakeCard>}
 
     {shownStrip && <section className="scan-strip" aria-label={`${shownStrip.day} pages`}>
@@ -1148,9 +1169,10 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
         </div>
         <p className="scan-strip-count">{shownStrip.countText}</p>
       </div>
+      {shownStrip.back === 0 && shownStrip.marking > 0 && !queued && <p className="scan-strip-wait" role="status">You can close this page. The marks will be here when you come back.</p>}
       <ul className="scan-strip-tiles">{shownStrip.tiles.map(stripTile)}</ul>
       {shownStrip.nextDay && <p className="small">Next: {shownStrip.nextDay}. Scan its pages when they are finished. Any order is fine.</p>}
-      {!shownStrip.complete && shownStrip.back === 0 && <p className="small">Any order is fine.</p>}
+      {(phone || (!shownStrip.complete && shownStrip.back === 0)) && <p className="small scan-strip-foot">{!shownStrip.complete && shownStrip.back === 0 && <span>Any order is fine.</span>}{phone && howTo}</p>}
     </section>}
     {unkeptNote && <p className="scan-spread-note" role="status">{unkeptNote}</p>}
     {elsewhereNote}
@@ -1183,7 +1205,7 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
         {phone && <button type="button" className={`btn${dockRetake ? " ghost" : ""}`} data-capture-opener="dock" disabled={!child} onClick={() => scan()}>{dockRetake ? null : ICONS.camera}Scan pages</button>}
         {checks && plain.length > 0 && <button type="button" className={`btn${phone ? " ghost" : ""}`} disabled={sending} onClick={() => void send(plain)}>{sending ? "Sending..." : sendLabel(plain.length)}</button>}
       </div>
-      {phone && <button type="button" className="scan-link" onClick={() => setSheet({ kind: "add" })}>How to scan</button>}
+      {phone && !shownStrip && howTo}
     </div>}
     {tileSheet}
     {notice}

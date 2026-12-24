@@ -2,11 +2,13 @@
 import { act, createElement, StrictMode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { ScanPageResults } from "./scan-page-results";
+import { RESULTS_REFRESH_LIMIT, RESULTS_REFRESH_MS, ScanPageResults } from "./scan-page-results";
 import type { ResultsQuestion, ScanResultsPageData } from "@/lib/scan-page-results";
 
 const auth = vi.hoisted(() => ({ callbacks: [] as ((event: string, session: { user: { id: string } } | null) => void)[] }));
 vi.mock("@/lib/supabase-browser", () => ({ browserClient: () => ({ auth: { onAuthStateChange(callback: typeof auth.callbacks[number]) { auth.callbacks.push(callback); return { data: { subscription: { unsubscribe() {} } } }; } } }) }));
+const router = vi.hoisted(() => ({ refresh: vi.fn() }));
+vi.mock("next/navigation", () => ({ useRouter: () => router }));
 vi.mock("next/image", () => ({ default: ({ unoptimized, ...props }: { unoptimized?: boolean }) => { void unoptimized; return createElement("img", props); } }));
 vi.mock("next/link", () => ({ default: ({ href, children }: { href: string; children: string }) => createElement("a", { href }, children) }));
 
@@ -131,13 +133,41 @@ it("newly ineligible questions immediately hide a previously loaded explanation"
   await show({ ...data, questions: data.questions.map(question => ({ ...question, explainable: false })) });
   expect(host.querySelector(".spr-steps")).toBeNull(); expect(host.textContent).toContain("An explanation is not available");
 });
+it("puts the score and the next step before the photo, folds right answers away, and opens a question from its row", async () => {
+  await show();
+  const cards = [...host.querySelectorAll(".spr-cols > *")].map(card => card.className);
+  expect(cards[0]).toContain("spr-answers"); expect(cards[1]).toContain("spr-photo-card");
+  const rights = host.querySelector<HTMLDetailsElement>(".spr-rights")!;
+  expect(rights.open).toBe(false); expect(rights.querySelector("summary")?.textContent).toBe("1 right answer");
+  await act(async () => host.querySelectorAll<HTMLButtonElement>("button.spr-row")[1].click());
+  expect(host.textContent).toContain("2 of 2"); expect(host.textContent).toContain("18 − 9");
+});
+it("keeps asking for marks while some are missing, never over an open question, and stops when marked", async () => {
+  vi.useFakeTimers(); router.refresh.mockClear();
+  try {
+    const waiting = { ...data, questions: [question, { ...question, number: 8, itemId: "wait", kind: "pending" as const, readAnswer: null }] };
+    await show(waiting); expect(host.textContent).toContain("You can close this page.");
+    await act(async () => { vi.advanceTimersByTime(RESULTS_REFRESH_MS * 2); }); expect(router.refresh).toHaveBeenCalledTimes(2);
+    await click("Go through it together →");
+    await act(async () => { vi.advanceTimersByTime(RESULTS_REFRESH_MS * 3); }); expect(router.refresh).toHaveBeenCalledTimes(2);
+    await click("‹ Back to page results");
+    await act(async () => { vi.advanceTimersByTime(RESULTS_REFRESH_MS * (RESULTS_REFRESH_LIMIT + 20)); }); expect(router.refresh).toHaveBeenCalledTimes(RESULTS_REFRESH_LIMIT);
+    await show(); router.refresh.mockClear();
+    await act(async () => { vi.advanceTimersByTime(RESULTS_REFRESH_MS * 3); }); expect(router.refresh).not.toHaveBeenCalled();
+  } finally { vi.useRealTimers(); }
+});
+it("says one line, not a row per question, when nothing on the page is marked", async () => {
+  await show({ ...data, questions: data.questions.map(item => ({ ...item, kind: "pending" as const, readAnswer: null })) });
+  expect(host.textContent).toContain("Your page is not marked yet."); expect(host.querySelectorAll(".spr-answers .pd-row")).toHaveLength(0);
+});
 it("lists every question with what we read and a soft status tag, never the correct answer, in the Answers card", async () => {
   await show({ ...data, questions: [question, { ...question, number: 2, itemId: "blank", readAnswer: " " }, { ...question, number: 1, itemId: "right", kind: "right" },
     { ...question, number: 3, itemId: "team", kind: "team", readAnswer: "4?" }, { ...question, number: 4, itemId: "wait", kind: "pending", readAnswer: null }, { ...question, number: 5, itemId: "plain", kind: "unscored", readAnswer: null }] });
   const rows = [...host.querySelectorAll(".spr-answers .pd-row")].map(row => [row.querySelector(".pd-row-title")?.textContent, row.querySelector(".pd-row-meta")?.textContent ?? null, row.querySelector(".pd-tag")?.textContent, row.querySelector(".pd-tag")?.getAttribute("data-tone")]);
   expect(rows).toEqual([
-    ["Question 7", "We read: 8", "Wrong", "attention"], ["Question 2", null, "No answer", "attention"], ["Question 1", "We read: 8", "Right", "good"],
+    ["Question 7", "We read: 8", "Wrong", "attention"], ["Question 2", null, "No answer", "attention"],
     ["Question 3", "We read: 4? · Our team is checking this one.", "Checking", "learning"], ["Question 4", null, "Not marked yet", "neutral"], ["Question 5", null, "Not scored", "neutral"],
+    ["Question 1", "We read: 8", "Right", "good"],
   ]);
   expect(host.querySelector(".spr-answers")?.textContent).not.toContain("Answer 9");
   expect(host.querySelector(".rpt-chip")).toBeNull();

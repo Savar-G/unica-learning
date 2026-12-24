@@ -689,7 +689,45 @@ it("ends on today's marks: a score per page linking to its results, and the day'
   expect(host.querySelector('a[href="/account/scan/results/a"]')).not.toBeNull();
   expect(button("Page 10, marked")).toBeDefined();
   expect(button("Page 12, marking")).toBeDefined();
-  expect(text()).toContain("2 of 4 pages marked");
+  expect(text()).toContain("3 of 4 pages scanned · 2 marked");
+  expect(text()).toContain("You can close this page.");
+});
+
+it("offers to scan an unfinished page again, and names a page our team is checking", async () => {
+  markingOn = true;
+  const sentAt = new Date().toISOString();
+  seed("a", "p10", { sentAt, marks: { right: 0, scored: 0, total: 8, toPractise: 0, waiting: 8, complete: false, unfinished: true, automaticPending: 8 } });
+  seed("b", "p11", { sentAt, marks: { right: 5, scored: 6, total: 8, toPractise: 1, waiting: 2, complete: false, automaticPending: 0 } });
+  await render();
+  expect(text()).not.toContain("You can close this page.");
+  await act(async () => button("Page 11, our team is checking some answers")!.click()); await settle();
+  expect(document.querySelector(".scan-sheet h2")?.textContent).toBe("Our team is checking some answers.");
+  expect(button("Scan it again")).toBeUndefined();
+  await act(async () => button("Close")!.click());
+  await act(async () => button("Page 10, looks unfinished, scan it again when it's done")!.click()); await settle();
+  const taken = vi.spyOn(host.querySelector<HTMLInputElement>("input[capture]")!, "click").mockImplementation(() => {});
+  await act(async () => button("Scan it again")!.click());
+  expect(taken).toHaveBeenCalledTimes(1);
+});
+
+it("puts the team offer inside the retake card for the same page, and drops the retake once it is sent", async () => {
+  seed("candidate", "p11", { check: "refused", reason: "corner-covered" });
+  const backend = global.fetch;
+  let requested = false;
+  vi.stubGlobal("fetch", async (path: string, init?: RequestInit) => {
+    if (path === "/api/account/scans/candidate/team-review") { requested = true; return Response.json({ status: "received" }); }
+    const response = await backend(path, init);
+    if (!path.startsWith("/api/account/scans?child=")) return response;
+    return Response.json({ ...await response.json(), reviewOffers: [{ photo_id: "candidate", page_number: 11, requested, placed: false }] });
+  });
+  await render();
+  expect(host.querySelectorAll(".scan-need")).toHaveLength(1);
+  expect(host.querySelector(".scan-need")?.textContent).toContain("Send it to our team");
+  await act(async () => button("Send it to our team")!.click()); await settle();
+  expect(host.querySelectorAll(".scan-need")).toHaveLength(1);
+  expect(text()).toContain("We received your photo of page 11.");
+  expect(text()).not.toContain("needs another photo");
+  expect(button("Retake page 11")).toBeUndefined();
 });
 
 it("offers Send by hand when the automatic send fails, so a page is never stuck unsent (#915)", async () => {
