@@ -2233,19 +2233,19 @@ describe("math checks around the end of a call", () => {
     expect(reopens).toBeLessThanOrEqual(2);
   });
 
-  it("stays quiet through a long story whose words keep arriving", async () => {
+  it("stays quiet through a long story whose first words take 2.8 seconds to arrive", async () => {
     const c = await liveCall();
     await c.join();
     await c.maya("What is 27 plus 39?");
-    const let_through: number[] = [];
+    const letThrough: number[] = [];
     let story = "";
     for (let at = 0; at < 12_000; at += 20) {
-      if (at % 1000 === 980) c.run.partial(story += " and then", "story");
+      if (at >= 2800 && at % 200 === 0) c.run.partial(story += " and then", "story");
       c.run.childAudio(LOUD, 24_000);
-      if (at > 200 && c.run.mayaAudio(LOUD)) let_through.push(at);
+      if (at > 200 && c.run.mayaAudio(LOUD)) letThrough.push(at);
       await c.clock.advance(20, 20);
     }
-    expect(let_through).toEqual([]);
+    expect(letThrough).toEqual([]);
   });
 
   it("asks for a correction again when the child's voice covered it, and stops after four", async () => {
