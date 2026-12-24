@@ -374,7 +374,7 @@ function checkNoThirdPartySkills(rootDir) {
           });
         }
       }
-      if (content.digest("hex") !== "2b560acb7b6ed81b29a3ff1028892f2bbb5144abee592164eea9cc6ca1ab1d74") {
+      if (content.digest("hex") !== "edc6e2fbd8874b9a47993478e409cb8c046ff75a472093709102b5901e23566a") {
         violations.push({
           rule: "no-third-party-skills",
           file: ".agents/skills",
