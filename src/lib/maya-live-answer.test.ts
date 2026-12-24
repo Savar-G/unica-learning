@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { changesAnswer, givesOther } from "./maya-live-answer";
+import { changesAnswer, endClaim, givesOther } from "./maya-live-answer";
 
 const KNOWN = new Set([27, 39, 16, 6, 66]);
 const add = (line: string, step = false) => changesAnswer(line, "27 + 39 = ?", 66, { known: KNOWN, step });
@@ -36,5 +36,25 @@ describe("a line after the right answer", () => {
     expect(["5 times 7 is 36.", "I counted 7, 14, 21, 28, 35."].filter((x) => times(x))).toEqual([]);
     expect(["42 divided by 7 is 5.", "It's 5, I shared them."].filter((x) => !share(x))).toEqual([]);
     expect(["7 times 6 is 42.", "7 times 5 is 36."].filter((x) => share(x))).toEqual([]);
+  });
+});
+
+describe("a line that ends on the right whole answer", () => {
+  const ends = (line: string, question = "52 - 28 = ?", answer = 24) => endClaim(line, question, answer);
+  it.each(["The tens are four now, so it's 24.", "4 tens and 12 ones, so 24", "Oh, so it should be 24", "I think it's 24 now", "I took one ten and got twenty-four", "I changed it to 24", "Now I get 24", "Because the tens are four, it's 24",
+    "It's two tens and four ones, that's twenty four!", "I got 34 and then I got 24.", "52 take away 28, so it's 24.", "I took 20 and then 8 and then it makes 24."])("gives the answer: %s", (line) => expect(ends(line)).toBe("It's 24."));
+  it.each(["The tens are four now, so it's 34.", "The tens are four now, so it's not 24", "Is it 34 or 24?", "My brother says it's 24", "My mom did it, so it's 24", "I looked at the back, so it's 24", "I thought it was 24 but it's 34", "so it's 34, not 24", "24 minus ten is 34",
+    "24 or something", "Page 24", "I'm on question 24", "I did page 23, so it's 24", "I got 24 wrong last time", "On the last one I took a ten, so it's 24", "Maybe I take a ten, so it's 24", "I don't know, so it's 24", "I need help, so it's 24", "52 minus 28 is 34, so it's 24",
+    "The tens are four now, so it's 24 and ten more is 34", "Everyone has 24", "so it's minus 24", "The tens are four now, so is it 24?", "At first I had a ten, so it's 24", "24, 25, 26"])("does not: %s", (line) => expect(ends(line)).toBeNull());
+  it("never counts a number that is also in the question or on the way to the answer", () => {
+    expect(ends("Twelve minus eight is four, so it's 4", "52 - 48 = ?", 4)).toBeNull();
+    expect(ends("I took the ones away, so it's 20", "40 - 20 = ?", 20)).toBeNull();
+    expect(ends("I counted by sixes, so it's 42", "6 × 7 = ?", 42)).toBe("It's 42.");
+    expect(ends("so it's 24", "52 - 28 = ?", "24" as never)).toBeNull();
+  });
+  it("stays quick on a very long line", () => {
+    const from = Date.now();
+    expect(ends(`${"so it's four and then I got ten, ".repeat(400)}so it's 34`)).toBeNull();
+    expect(Date.now() - from).toBeLessThan(1000);
   });
 });
