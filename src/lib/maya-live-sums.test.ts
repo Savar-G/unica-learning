@@ -31,7 +31,7 @@ describe("sums Maya says out loud", () => {
   it("hands the sums to the checker, which decides what Maya meant", async () => {
     const json = vi.fn(async (_request: { content: { text: string }[] }) => ({ verdict: "true", reason: "all true", corrects: [] }));
     const reviewer = liveMathReviewer({ model: "m", json } as never);
-    for (const sentence of ["You're saying 7 plus 9 is 15.", "Let's look at the ones."]) await expect(reviewer.review({ sentence } as LiveCheck, new AbortController().signal)).resolves.toMatchObject({ verdict: "true" });
+    for (const sentence of ["You're saying 7 plus 9 is 15.", "Let's look at the ones."]) await expect(reviewer.review({ sentence, talk: [] as string[] } as LiveCheck, new AbortController().signal)).resolves.toMatchObject({ verdict: "true" });
     expect(json.mock.calls.map(([x]) => JSON.parse(x.content[0].text).sums)).toEqual([["7 plus 9 is 16"], undefined]);
     expect(LIVE_MATH_SYSTEM).toContain('"sums"');
   });
