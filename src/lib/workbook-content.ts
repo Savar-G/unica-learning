@@ -5,6 +5,7 @@ import {
   type QuestionPackage,
   type WorkbookQuestionRef,
 } from "@/lib/question-package";
+import { isUuid } from "@/lib/uuid";
 import { upgradedFractionPackage } from "@/lib/workbook-v2-publish/fraction-copy";
 import {
   isPrintedRevision,
@@ -22,6 +23,7 @@ import {
   type TeachingContext,
 } from "@/lib/workbook-print-contract";
 
+export { isUuid };
 export const WORKBOOK_FILES_BUCKET = "workbook-pages";
 
 export interface WorkbookFile {
@@ -156,13 +158,11 @@ export interface WorkbookStore {
   pageByToken(token: string): Promise<{ workbook: WorkbookSummary; page: number } | null>;
 }
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const QR_TOKEN = /^[A-Za-z0-9_-]{16,64}$/;
 const FILE_NAME = /^[A-Za-z0-9._-]{1,100}$/;
 
 const MAX_QUESTIONS = 1000;
 
-export const isUuid = (v: unknown): v is string => typeof v === "string" && UUID.test(v);
 export const isQrToken = (v: unknown): v is string => typeof v === "string" && QR_TOKEN.test(v);
 const isWhole = (v: unknown, min: number, max = Number.MAX_SAFE_INTEGER): v is number => Number.isInteger(v) && (v as number) >= min && (v as number) <= max;
 const isText = (v: unknown, max: number): v is string => typeof v === "string" && v.trim() !== "" && v.length <= max;

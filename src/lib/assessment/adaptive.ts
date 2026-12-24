@@ -1,6 +1,6 @@
 import { placeV2Workbook, workbookStartFromPrerequisites } from "@/lib/workbook-v2-from-v1-assessment";
 import { ALL_TEMPLATES, difficultyOf } from "./bank";
-import { atLeast, bandFor, REPORTED_STRAND, STRAND_MINIMUM_QUESTIONS, WORKING_LEVEL_PERCENT } from "./constants";
+import { ADAPTIVE_QUESTION_LIMIT, atLeast, bandFor, REPORTED_STRAND, STRAND_MINIMUM_QUESTIONS, WORKING_LEVEL_PERCENT } from "./constants";
 import { LEGACY_TOP_LEVEL, TOP_LEVEL, UP_ROUTE_TOP } from "./grades";
 import { leftOutOfScore, paceOf } from "./rushing";
 import { rngFor } from "./rng";
@@ -13,11 +13,9 @@ export const ADAPTIVE_BREAK_AFTER = 12;
 export const ADAPTIVE_SECOND_BREAK_AFTER = 36;
 const ABOVE_GRADE_COVERAGE_LIMIT = BLOCK_SIZE;
 export const SEARCH_QUESTION_LIMIT = 36;
-export const ADAPTIVE_QUESTION_LIMIT = 72;
 export const LEVEL_EVIDENCE_MINIMUM = 12;
 const SECOND_LOOK_MINIMUM = LEVEL_EVIDENCE_MINIMUM + BLOCK_SIZE;
-export { UNKNOWN_RESPONSE } from "./constants";
-export const UNKNOWN_WAIT_MS = 15_000;
+export { ADAPTIVE_QUESTION_LIMIT, UNKNOWN_RESPONSE, UNKNOWN_WAIT_MS } from "./constants";
 
 export const adaptiveQuestions = (a: AdaptiveTest): Question[] => a.blocks.flatMap(b => b.questions);
 export function assessmentQuestionsOnly(a: AdaptiveTest): number {

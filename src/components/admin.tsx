@@ -1,7 +1,8 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { AdminEyebrow } from "@/components/admin-shell";
-import { gradeLabel, helpLikely } from "@/lib/assessment";
+import { helpLikely } from "@/lib/assessment/flags";
+import { gradeLabel } from "@/lib/assessment/grades";
 import {
   ADMIN_PATH,
   GRADES,

@@ -9,6 +9,7 @@ import StartScreen from "../start/[child]/page";
 import type { ParentNote } from "@/lib/parent-maya-notes";
 import type { ChildView } from "@/lib/parent-view";
 import * as preview from "@/lib/progress-preview";
+import { curriculumFor } from "@/lib/workbook-curriculum";
 import * as progressServer from "@/lib/progress-preview-server";
 import { sampleReportWithBook } from "@/lib/sample-book-one";
 
@@ -214,7 +215,7 @@ it("R425M-3: account and a younger child's start use the oldest sibling's provin
 
 it.each([false, true])("shows the goal sentence and its link on Parent home only when enabled: %s", async (enabled) => {
   family.report = true;
-  vi.spyOn(preview, "progressPreview").mockImplementation(preview.createProgressPreview(enabled));
+  vi.spyOn(preview, "progressPreview").mockImplementation(preview.createProgressPreview(enabled ? () => curriculumFor("bc") : null));
   const out = renderToStaticMarkup(await Account({ params: Promise.resolve({}), searchParams: Promise.resolve({}) }));
   expect(out).toContain('class="acct-kids"');
   if (enabled) {
@@ -237,7 +238,7 @@ it("keeps the v2 placement and report link on Parent home with the goal panel hi
 it("shows no goal sentence once the child has a shipped workbook, and reads only the shown child's report on the dashboard", async () => {
   family.report = true;
   const loadProgress = vi.spyOn(progressServer, "homeProgress");
-  vi.spyOn(preview, "progressPreview").mockImplementation(preview.createProgressPreview(true));
+  vi.spyOn(preview, "progressPreview").mockImplementation(preview.createProgressPreview(() => curriculumFor("bc")));
   mayaNotice.books = [{ id: "w1", childId: "c1", number: 1, status: "shipped" }];
   let out: string;
   try {

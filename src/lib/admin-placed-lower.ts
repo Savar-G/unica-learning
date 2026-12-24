@@ -1,5 +1,6 @@
 import type { KnownPlan } from "@/lib/parent-plan";
-import { isUuid, type OpenWorkbookStatus, type WorkbookStatus } from "@/lib/workbook-content";
+import { isUuid } from "@/lib/uuid";
+import type { OpenWorkbookStatus, WorkbookStatus } from "@/lib/workbook-content";
 import { stampMicros } from "@/lib/admin-curriculum";
 
 const FOLLOW_UP = "Level follow-up: ";
