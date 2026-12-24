@@ -245,6 +245,16 @@ describe("who speaks first", () => {
     expect(c.said("reply")).toEqual([expect.stringMatching(/words didn't reach you/)]);
   });
 
+  it("asks to hear it again when a phrase with a pause in it never arrives", async () => {
+    const c = await liveCall(FIRST);
+    await c.join();
+    await sound(c, 1400);
+    await c.clock.advance(1000);
+    await sound(c, 1400);
+    await c.clock.advance(7500);
+    expect(c.said("reply")).toEqual([expect.stringMatching(/words didn't reach you/)]);
+  });
+
   it("waits for slow words when the child took a while to start", async () => {
     const c = await liveCall(FIRST);
     await c.join();
@@ -274,12 +284,12 @@ describe("who speaks first", () => {
     expect(invited(c)).toBe(1);
   });
 
-  it("stays quiet when the line opens again before anyone has spoken", async () => {
+  it.each([[500], [1100]])("stays quiet when the line opens again after %i ms and nobody has spoken", async (after) => {
     const c = await liveCall(FIRST);
     await c.join();
-    await c.clock.advance(500);
+    await c.clock.advance(after);
     c.run.modelReady();
-    await c.clock.advance(3200);
+    await c.clock.advance(FIRST_WORDS_MS - after - 300);
     expect(c.said("reply")).toEqual([]);
     await c.clock.advance(4000);
     expect(c.said("reply")).toEqual([expect.stringMatching(INVITE)]);

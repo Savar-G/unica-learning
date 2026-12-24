@@ -217,6 +217,7 @@ export class LiveCallRun {
   }
 
   private reopened(at: number) {
+    if (this.first.quiet) return;
     if (this.turns.lastChild <= this.turns.lastMaya && wholeSentence(this.lastSaid)) return;
     this.clocks.start("reopened", REOPENED_MS, () => { if (this.talking && !this.first.quiet && !this.busy && !this.words.open && Math.max(this.words.lastAt, this.turns.lastSound) < at) this.ask(FROZE); });
   }
