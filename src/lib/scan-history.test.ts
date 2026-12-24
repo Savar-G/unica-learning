@@ -1,7 +1,8 @@
 import { expect, it, vi } from "vitest";
 import { createClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database";
-import { DEFERRAL_FRESH_MS, historyCosts, historyLine, historyPage, readScanHistory, type HistoryRecord, type HistoryStore } from "./scan-history";
+import { DEFERRAL_FRESH_MS, historyCosts, historyPage, readScanHistory, type HistoryRecord, type HistoryStore } from "./scan-history";
+import { historyLine } from "./scan-history-line";
 import { scanHistoryStore } from "./scan-history-reader";
 vi.mock("server-only", () => ({}));
 const P = "11111111-1111-4111-8111-111111111111", C = "22222222-2222-4222-8222-222222222222", W = "33333333-3333-4333-8333-333333333333";

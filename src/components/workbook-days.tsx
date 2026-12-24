@@ -2,7 +2,8 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { browserClient } from "@/lib/supabase-browser";
-import { historyLine, type HistoryPage } from "@/lib/scan-history";
+import type { HistoryPage } from "@/lib/scan-history";
+import { historyLine } from "@/lib/scan-history-line";
 import { extraPracticePages, pageList, type DayRow } from "@/lib/workbook-days";
 import type { HistoryState } from "@/components/scan-history";
 import { ParentIcon } from "@/components/parent-icons";

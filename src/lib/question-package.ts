@@ -1,5 +1,5 @@
 import type { ComparisonOperation, ComparisonStep } from "./question-package-comparison";
-import { BC_SKILL_MAP } from "@/lib/assessment";
+import { BC_SKILL_MAP } from "@/lib/assessment/bc-skill-map";
 import { decimalRational } from "@/lib/question-package-columns";
 import { defaultItem, itemProblem, type ItemContext, type ItemProblem } from "@/lib/question-package-items";
 import { amountOf, amountValueProblem, conversionProblem, dimensionName, sameSize, unknownUnit } from "@/lib/question-package-measures";

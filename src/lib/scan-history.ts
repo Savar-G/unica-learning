@@ -1,7 +1,7 @@
+import { HISTORY_LABELS, type HistoryStatus } from "@/lib/scan-history-line";
 import { markingPageView, type EffectiveMark } from "@/lib/scan-marking";
 
-export type HistoryStatus = "never-scanned" | "pending" | "unfinished" | "review" | "failed" | "blank" | "unscored" | "ready";
-export const HISTORY_LABELS: Record<HistoryStatus, string> = { "never-scanned": "No photo yet", pending: "Not marked yet", unfinished: "Looks unfinished: scan it when it's done", review: "Our team is checking", failed: "Could not mark", blank: "All answers blank", unscored: "Not scored", ready: "Results ready" };
+export { HISTORY_LABELS, type HistoryStatus };
 export interface HistoryPhoto { id: string; state: string; expiresAt: string; sentAt: string | null; at: string }
 export interface HistoryJob { photo: string; state: string; blocked: string | null; dispatches: number;
   lastDispatch?: { cleanFailure: string | null; settledAt: string | null } | null }
@@ -16,15 +16,6 @@ export interface HistoryBudget { period: string; cap: number; reported: number; 
 export interface HistoryPage extends Omit<HistoryRecord, "marks" | "photos" | "jobs" | "spend"> {
   status: HistoryStatus; label: string; photo: string | null; photoAvailable: boolean; failedJob: boolean;
   counts: ReturnType<typeof markingPageView>["counts"]; right: number; blank: number; wrong: number;
-}
-export function historyLine(p: HistoryPage): string {
-  const n = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
-  const parts = [p.status === "never-scanned" ? "No saved results"
-    : p.status === "review" && p.counts.teamChecks > 0 ? n(p.counts.teamChecks, "answer for our team to check", "answers for our team to check") : p.label];
-  if (p.status === "ready") parts.push(`${p.right} of ${p.counts.scored} right`);
-  if (p.blank > 0 && p.status !== "blank") parts.push(`${p.blank} left blank`);
-  if (p.counts.unscored > 0) parts.push(`${p.counts.unscored} not scored`);
-  return parts.join(" · ");
 }
 export const completedPage = (p: HistoryPage) => ["ready", "blank", "unscored"].includes(p.status);
 export const DEFERRAL_FRESH_MS = 20 * 60_000;

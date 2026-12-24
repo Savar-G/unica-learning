@@ -3,7 +3,8 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { browserClient } from "@/lib/supabase-browser";
-import { historyLine, type HistoryPage } from "@/lib/scan-history";
+import type { HistoryPage } from "@/lib/scan-history";
+import { historyLine } from "@/lib/scan-history-line";
 import "./scan-pages.css";
 
 export interface HistoryListing { pages: HistoryPage[]; counts: Record<string, number>; after: string | null }
