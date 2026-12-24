@@ -100,12 +100,11 @@ declined, with evidence>
 
 ## 5. Stop
 
-- **Approved:** both reviewers approve the same head commit, and you have no
-  concern of your own. Any later change to the diff, including a CI or bot fix,
-  needs another round. A rebase or base merge that leaves the diff unchanged
-  does not.
-- **Not approved:** round 5 ends without both approvals, or a reviewer keeps an
-  item open after you have disputed it twice. Make no more edits. Show the user
+- **Approved:** both reviewers approve the same head commit. Any later change to
+  the diff, including a CI or bot fix, needs another round. A rebase or base
+  merge that leaves the diff unchanged does not.
+- **Not approved:** a sixth round would be needed, or a reviewer keeps an item
+  open after you have disputed it twice. Make no more edits. Show the user
   both sides in 2-3 lines each and let them decide.
 
 Unless both approve, do not merge or carry on with a workflow that called this
