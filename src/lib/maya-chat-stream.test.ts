@@ -253,6 +253,17 @@ describe("runChat: admission before any streamed word", () => {
     expect(r.admission).toBe("accepted");
   });
 
+  it("shows a reloaded page the newest saved chat, when a message was answered while the page was asking (round 34)", async () => {
+    const s = await setup(() => null);
+    const old = (await s.f.store.get(ID))!, get = s.f.store.get.bind(s.f.store);
+    await runChat(s.ctx, { type: "child", id: ID, messageId: MSG, revision: s.revision, text: "Is it 56?" });
+    let first = true;
+    vi.spyOn(s.f.store, "get").mockImplementation(async (id) => { if (first) { first = false; return old; } return get(id); });
+    const r = await runChat(s.ctx, { type: "read", id: ID });
+    expect(r.chat!.transcript.some((t) => t.speaker === "child" && t.text === "Is it 56?")).toBe(true);
+    expect(r.chat!.revision).toBe((await get(ID))!.revision);
+  });
+
   it("reads the chat again after an earlier message was finished first, so the answer never comes from an old copy", async () => {
     const s = await setup(() => null);
     s.lapse("Is it 56?");

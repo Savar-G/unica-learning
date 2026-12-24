@@ -222,7 +222,7 @@ export async function runChat(ctx: ChatContext, action: ChatAction, options: { s
   }
   if (!owned(record)) return reply(null, "not_found", "refused");
   if (action.type !== "end" && !await shipped(record)) return reply(null, "not_found", "refused");
-  if (await recoverChild()) {
+  if (await recoverChild() || action.type === "read") {
     record = await store.get(action.id);
     if (!owned(record)) return reply(null, "not_found", "refused");
     if (action.type !== "end" && !await shipped(record)) return reply(null, "not_found", "refused");

@@ -92,9 +92,9 @@ export async function runVoice(ctx: ChatContext, action: VoiceAction, deps: Voic
     const view = r && recordView(r);
     return { call: view ? deskVoiceCall(view, name) : null, ...(more.ticket ? { ticket: more.ticket } : {}), usage: more.used === undefined ? await usage() : voiceUsage(more.used, deps.now(), zone), ...(more.error ? { error: more.error } : {}) };
   };
-  const ticket = async (r: CallRecord, agreed: Promise<boolean>, fresh = false) => {
+  const ticket = async (r: CallRecord, agreed: Promise<boolean>, madeAt?: number) => {
     if (!deps.project) return { error: "unavailable" } as const;
-    const minted = await mintVoiceToken({ call: { id: r.id, parentId: r.parentId, childId: r.childId, kind: r.kind, mode: r.mode, status: r.status }, notice: { accepted: () => agreed }, parentId: parent, childId: child, project: deps.project, name, now: deps.now(), fresh });
+    const minted = await mintVoiceToken({ call: { id: r.id, parentId: r.parentId, childId: r.childId, kind: r.kind, mode: r.mode, status: r.status }, notice: { accepted: () => agreed }, parentId: parent, childId: child, project: deps.project, name, now: deps.now(), madeAt });
     return minted.ok ? { ticket: minted.ticket } : { error: minted.error };
   };
   const admit = async (r: CallRecord, week: Promise<number>): Promise<{ refused: "busy" | "unavailable" } | { used: number }> => {
@@ -158,6 +158,7 @@ export async function runVoice(ctx: ChatContext, action: VoiceAction, deps: Voic
   if (v2.kind === "v2" && !mayaTeaches(question.package)) return reply(null, { error: "invalid_question" });
   const limitMs = voiceCallLimitMs(voiceWeekLeft(await week));
   if (limitMs === null) return reply(null, { error: "voice_week_used" });
+  const madeAt = Date.now();
   let started: Awaited<ReturnType<MayaCalls["startVoice"]>>;
   try {
     started = await deps.calls.startVoice({ id: action.id, kind: "family", parentId: parent, childId: child, childName: name, grade: ctx.grade, startedBy: parent, package: question.package, limitMs });
@@ -173,7 +174,7 @@ export async function runVoice(ctx: ChatContext, action: VoiceAction, deps: Voic
   if (!made) return reply(null, { error: "unavailable" });
   const admitted = await admit(made, nowUsed);
   if ("refused" in admitted) return reply((await deps.store.get(made.id)) ?? made, { error: admitted.refused });
-  const t = await ticket(made, stillAgreed, true);
+  const t = await ticket(made, stillAgreed, madeAt);
   if ("ticket" in t) return reply(made, { ticket: t.ticket, used: admitted.used });
   await end(made).catch(() => undefined);
   return reply(await deps.store.get(made.id), { error: t.error });

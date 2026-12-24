@@ -298,6 +298,30 @@ describe("a desk voice request", () => {
     } finally { vi.unstubAllGlobals(); }
   });
 
+  it("sends one worker when a slow start is overtaken by a second request for the same call (round 34)", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+    const sentTo: string[] = [];
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
+      const list = String(input instanceof Request ? input.url : input).endsWith("ListDispatch");
+      if (!list) sentTo.push(voiceRoom(ID));
+      const one = { id: "d", agentName: "maya-voice", room: voiceRoom(ID) };
+      return Response.json(list ? { agentDispatches: sentTo.length ? [one] : [] } : one);
+    });
+    try {
+      const s = setup();
+      const from = Date.now(), slow = Promise.withResolvers<number>(), reads = [Promise.resolve(0), slow.promise];
+      s.deps.usedSeconds = () => reads.shift() ?? Promise.resolve(0);
+      const first = s.run(start());
+      await vi.waitFor(() => expect(reads).toHaveLength(0));
+      expect((await s.run({ type: "token", id: ID })).ticket).toBeTruthy();
+      expect(sentTo).toHaveLength(1);
+      vi.spyOn(Date, "now").mockImplementation(() => from + 3000);
+      slow.resolve(0);
+      expect((await first).ticket).toBeTruthy();
+      expect(sentTo).toHaveLength(1);
+    } finally { vi.unstubAllGlobals(); }
+  });
+
   it("needs a shipped workbook of this child, and a question that is found", async () => {
     for (const book of [null, { childId: "someone-else", parentId: PARENT, status: "shipped" }, { childId: CHILD, parentId: "another-family", status: "shipped" }, { childId: CHILD, parentId: PARENT, status: "draft" }]) {
       const s = setup({ book });

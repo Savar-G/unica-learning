@@ -124,11 +124,13 @@ describe("the early dispatch of Maya's worker", () => {
   it("asks which workers are already on their way only for a call that is not new", async () => {
     const sent: string[] = [];
     const client = (there: string[]) => ({ listDispatch: async () => { sent.push("list"); return there.map((agentName) => ({ agentName })) as never; }, createDispatch: async (_: string, name: string) => { sent.push(name); return {} as never; } });
-    await earlyDispatch(project, true, client([]))("room", "{}");
+    await earlyDispatch(project, Date.now(), client([]))("room", "{}");
     expect(sent.splice(0)).toEqual(["maya-voice"]);
-    await earlyDispatch(project, false, client([]))("room", "{}");
+    await earlyDispatch(project, undefined, client([]))("room", "{}");
     expect(sent.splice(0)).toEqual(["list", "maya-voice"]);
-    await earlyDispatch(project, false, client(["maya-voice"]))("room", "{}");
+    await earlyDispatch(project, undefined, client(["maya-voice"]))("room", "{}");
+    expect(sent.splice(0)).toEqual(["list"]);
+    await earlyDispatch(project, Date.now() - 1100, client(["maya-voice"]))("room", "{}");
     expect(sent.splice(0)).toEqual(["list"]);
   });
 

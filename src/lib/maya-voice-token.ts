@@ -15,7 +15,7 @@ export async function mintVoiceToken(input: {
   project: { url: string; apiKey: string; apiSecret: string };
   name?: string | null;
   now?: number;
-  fresh?: boolean;
+  madeAt?: number;
   dispatch?: ((room: string, metadata: string) => Promise<void>) | null;
 }): Promise<MintResult> {
   const { call } = input;
@@ -36,7 +36,7 @@ export async function mintVoiceToken(input: {
     agents: [new RoomAgentDispatch({ agentName: VOICE_AGENT_NAME, metadata: JSON.stringify({ callId: call.id }) })],
   });
   // External (LiveKit): token-embedded agent dispatch triggers only when join creates the room, so keeping it beside early dispatch never spawns duplicate workers.
-  const dispatch = input.dispatch === undefined ? (process.env.NODE_ENV === "test" ? null : earlyDispatch(input.project, input.fresh)) : input.dispatch;
+  const dispatch = input.dispatch === undefined ? (process.env.NODE_ENV === "test" ? null : earlyDispatch(input.project, input.madeAt)) : input.dispatch;
   if (dispatch) {
     try { await Promise.race([dispatch(voiceRoom(call.id), JSON.stringify({ callId: call.id })), new Promise((_, no) => setTimeout(() => no(new Error("timeout")), EARLY_DISPATCH_LIMIT_MS))]); }
     catch (e) { console.warn("[maya voice] early dispatch failed", call.id, e instanceof Error ? e.message : "unknown"); }
@@ -47,10 +47,11 @@ export async function mintVoiceToken(input: {
 }
 
 export const EARLY_DISPATCH_LIMIT_MS = 1500;
+const ALONE_MS = 1000;
 
-export function earlyDispatch(project: { url: string; apiKey: string; apiSecret: string }, fresh = false, client: Pick<AgentDispatchClient, "listDispatch" | "createDispatch"> = new AgentDispatchClient(project.url.replace(/^ws/, "http"), project.apiKey, project.apiSecret)) {
+export function earlyDispatch(project: { url: string; apiKey: string; apiSecret: string }, madeAt = -Infinity, client: Pick<AgentDispatchClient, "listDispatch" | "createDispatch"> = new AgentDispatchClient(project.url.replace(/^ws/, "http"), project.apiKey, project.apiSecret)) {
   return async (room: string, metadata: string) => {
-    if (!fresh && (await client.listDispatch(room).catch(() => [])).some(d => d.agentName === VOICE_AGENT_NAME)) return;
+    if (Date.now() - madeAt > ALONE_MS && (await client.listDispatch(room).catch(() => [])).some(d => d.agentName === VOICE_AGENT_NAME)) return;
     await client.createDispatch(room, VOICE_AGENT_NAME, { metadata });
   };
 }
