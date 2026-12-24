@@ -6,6 +6,8 @@ import { livekitProject } from "@/lib/maya-voice";
 import { mintVoiceToken } from "@/lib/maya-voice-token";
 import { adminWorkbookReader } from "@/lib/maya-workbook-server";
 import { v2QuestionText } from "@/lib/maya-workbook-v2";
+import { v2TeachingPackage } from "@/lib/maya-v2-teaching";
+import { serverMethodSources } from "@/lib/maya-v2-teaching-server";
 
 export const maxDuration = 60;
 const headers = { "cache-control": "no-store" };
@@ -24,7 +26,8 @@ export async function POST(request: Request) {
     if (body.mode === "voice" && !project) return Response.json({ ok: false, error: "voice_unavailable" }, { status: 503, headers });
     const calls = serverMayaCalls(new URL(request.url).origin, true);
     if (!calls) return Response.json({ ok: false, error: "unavailable" }, { status: 503, headers });
-    const input = { kind: "admin_test" as const, ...selected, confirmWorkbook: true, startedBy: admin.userId };
+    const pkg = await v2TeachingPackage(selected.package, selected.v2, serverMethodSources(admin.db));
+    const input = { kind: "admin_test" as const, ...selected, package: pkg, confirmWorkbook: true, startedBy: admin.userId };
     const result = body.mode === "voice" ? await calls.startVoice(input) : await calls.start(input);
     if (!result.ok) return Response.json(result, { status: 409, headers });
     if (project) {
