@@ -205,8 +205,8 @@ describe("when each word was said", () => {
   it.each([420, 500, 600, 620])("keeps the time of words that were sent again after a break, marked %i ms after they ended", (lag) => {
     const partial: number[][] = [];
     const child = new ChildTranscript(sentAgain(), { partial: (_text, _id, from, to) => void partial.push([from, to]), final: () => {} });
-    child.delta({ delta: "No,", start_ms: 220 + lag, end_ms: 420 + lag });
-    child.delta({ delta: " 66", start_ms: 420 + lag, end_ms: 620 + lag });
+    child.delta({ delta: "No,", start_ms: 200 + lag, end_ms: 400 + lag });
+    child.delta({ delta: " 66", start_ms: 400 + lag, end_ms: 600 + lag });
     const [from, to] = partial.at(-1)!;
     expect(from).toBeGreaterThanOrEqual(5600);
     expect(from).toBeLessThanOrEqual(6400);
@@ -240,11 +240,41 @@ describe("when each word was said", () => {
     expect(early[0]).toBeLessThanOrEqual(6600);
   });
 
+  it.each([0, 400, 2200, 45_000])("starts the clock at the first sound when the microphone comes on %i ms after the line opens", (late) => {
+    let now = 1_000_000;
+    const times = new SpokenTimes(() => now);
+    times.open();
+    now += late;
+    const first = now;
+    for (let i = 0; i < 100; i++) { times.sent(now, 20); now += 20; }
+    expect(Math.abs(times.at(1500) - (first + 1500))).toBeLessThanOrEqual(60);
+    expect(Math.abs(times.heard(1500) - (first + 1500))).toBeLessThanOrEqual(60);
+    const lines: number[][] = [];
+    const child = new ChildTranscript(times, { partial: () => {}, final: (_text, _id, from, to) => void lines.push([from, to]) });
+    child.delta({ delta: " Hi", start_ms: 1000, end_ms: 1200 });
+    child.delta({ delta: " Maya!", start_ms: 1200, end_ms: 1400 });
+    child.finish();
+    expect(lines[0][0]).toBeGreaterThanOrEqual(first + 300);
+    expect(lines[0][1]).toBeLessThanOrEqual(first + 1000);
+    expect(child.heardTo).toBeGreaterThanOrEqual(first + 700);
+  });
+
+  it("knows how far it has heard the child when the microphone came on late, so those words are not sent again", () => {
+    let now = 0;
+    const times = new SpokenTimes(() => now);
+    times.open();
+    now = 3000;
+    times.sent(3000, 1200);
+    const child = new ChildTranscript(times, { partial: () => {}, final: () => {} });
+    child.delta({ delta: " I got 56.", start_ms: 1100, end_ms: 1700 });
+    expect(child.heardTo).toBeGreaterThan(3900);
+  });
+
   it("puts what Maya says while words are sent again at the time she says it", () => {
     const times = sentAgain();
-    expect(Math.abs(times.heard(320) - 10_300)).toBeLessThanOrEqual(60);
-    expect(Math.abs(times.heard(620) - 10_400)).toBeLessThanOrEqual(60);
-    expect(Math.abs(times.heard(1620) - 11_400)).toBeLessThanOrEqual(60);
+    expect(Math.abs(times.heard(300) - 10_300)).toBeLessThanOrEqual(60);
+    expect(Math.abs(times.heard(600) - 10_400)).toBeLessThanOrEqual(60);
+    expect(Math.abs(times.heard(1600) - 11_400)).toBeLessThanOrEqual(60);
   });
 
   it.each([["silence", 0, 18_600], ["more speech", LOUD + 1, 7200]])("still has the first words after a line ignored them and %s", (_what, level, ms) => {

@@ -13,13 +13,14 @@ import { monitorProduct } from "@/lib/product-monitoring";
 import { realTimers, type CallUpdate, type Timers } from "./agent";
 import { Clocks } from "./clocks";
 import { ChildWords, KEEP_MS, type ChildLine } from "./child-words";
+import { FirstWords } from "./live-first";
 import { Captions, Drawings } from "./live-screen";
 import { LEAST_LAG_MS, MOST_LAG_MS } from "./live-hearing";
 import { FROZE, GOODBYE, LineRetry, SAY_AGAIN, stalls, wholeSentence } from "./live-listen";
 import { CHECK_WAIT_MS, MATH_LIMIT_MS, SpokenMath } from "./live-math";
 import type { LiveMouth } from "./live-mouth";
 import { HeldMoney, within } from "./live-pay";
-import { AFTER_BYE_MS, AFTER_WORDS_MS, ANSWER_MS, ANSWERED_MS, CHECK_IN_MS, CLOSE_LIMIT_MS, CLOSING_LINE_MS, FINISH_LIMIT_MS, GOODBYE_LIMIT_MS, GOODBYE_QUIET_MS, GUIDANCE_MS, HOLD_MS, LAST_WORDS_MS, LATE_WORDS_MS, MATH_SETTLE_MS, METER_LIMIT_MS, NO_RESPONSE_MS, REOPENED_MS, SPOKEN_LIMIT_MS, TICK_MS } from "./live-times";
+import { AFTER_BYE_MS, AFTER_WORDS_MS, ANSWER_MS, ANSWERED_MS, CHECK_IN_MS, CLOSE_LIMIT_MS, CLOSING_LINE_MS, FINISH_LIMIT_MS, FIRST_WORDS_MS, GOODBYE_LIMIT_MS, GOODBYE_QUIET_MS, GUIDANCE_MS, HOLD_MS, LAST_WORDS_MS, LATE_WORDS_MS, MATH_SETTLE_MS, METER_LIMIT_MS, NO_RESPONSE_MS, REOPENED_MS, SPOKEN_LIMIT_MS, TICK_MS } from "./live-times";
 import { LiveTurns, UNHEARD_MS } from "./live-turns";
 
 export { CHECK_IN_MS, METER_LIMIT_MS, NO_RESPONSE_MS } from "./live-times";
@@ -33,6 +34,7 @@ export interface LiveCallOptions {
   notify(update: CallUpdate): void;
   closed?(): Promise<void>;
   timers?: Timers;
+  firstWordsMs?: number;
   onEvent?(kind: string, detail: Record<string, unknown>): void;
 }
 
@@ -72,6 +74,7 @@ export class LiveCallRun {
   private leftAt: number | undefined;
   private leaving = false;
   private readonly retry = new LineRetry({ now: () => this.timers.now(), reopen: () => this.options.mouth.reopen?.(), down: () => !!this.options.mouth.down?.(), behind: () => !!this.options.mouth.behind?.() });
+  private readonly first = new FirstWords({ now: () => this.timers.now(), waitMs: () => this.options.firstWordsMs ?? FIRST_WORDS_MS, changed: () => this.quiet(), invite: () => { this.quietFrom = this.timers.now(); this.ask(liveOpening(this.live.session)); } });
   private readonly worries: ChildLine[] = [];
   private readonly starts: number[] = [];
   private lineFrom: number | null = null;
@@ -101,7 +104,7 @@ export class LiveCallRun {
     this.captions = new Captions((more) => options.notify({ revision: call.revision, segment: this.segment, ended: false, ...more }));
     this.quietFrom = this.timers.now();
     this.turns = new LiveTurns({
-      began: (from) => void this.starts.push(from),
+      began: (from) => { this.starts.push(from); this.first.done(); },
       sentence: (text, from, to) => {
         if (!this.childOpen) return this.said({ text, from, to });
         this.held.push({ text, from, to });
@@ -118,7 +121,7 @@ export class LiveCallRun {
         this.log("unheard");
         this.retry.ask();
         this.clocks.start("answer", ANSWERED_MS, () => { if (this.talking) this.retry.unanswered(Math.max(this.words.lastAt, this.turns.lastMaya)); });
-        this.options.mouth.reply(SAY_AGAIN);
+        this.ask(SAY_AGAIN);
       },
       ignored: () => { if (this.talking) this.retry.ignored(); },
     }, () => this.timers.now());
@@ -214,8 +217,9 @@ export class LiveCallRun {
   }
 
   private reopened(at: number) {
+    if (this.first.quiet) return;
     if (this.turns.lastChild <= this.turns.lastMaya && wholeSentence(this.lastSaid)) return;
-    this.clocks.start("reopened", REOPENED_MS, () => { if (this.talking && !this.busy && !this.words.open && Math.max(this.words.lastAt, this.turns.lastSound) < at) this.options.mouth.reply(FROZE); });
+    this.clocks.start("reopened", REOPENED_MS, () => { if (this.talking && !this.busy && !this.words.open && Math.max(this.words.lastAt, this.turns.lastSound) < at) this.ask(FROZE); });
   }
 
   modelFailed(fatal: boolean, code?: string) {
@@ -244,22 +248,27 @@ export class LiveCallRun {
   private open() {
     if (this.opened || !this.ready || !this.childHere || this.over || this.guarding || this.words.unjudged || this.words.worrying) return;
     this.opened = true;
-    this.quiet();
     this.quietFrom = this.timers.now();
     const session = this.live.session;
-    if (session.turns.some((t) => t.speaker === "maya")) {
+    const rejoins = session.turns.some((t) => t.speaker === "maya");
+    this.first.open(rejoins);
+    if (rejoins) {
       this.log("rejoined");
       this.options.mouth.reply(this.live.recap(this.math.owed()));
-      this.limit();
-      return;
+      return this.limit();
     }
     void (async () => {
       const out = await this.live.start();
       this.drawings.show(out.board);
-      this.options.mouth.reply(liveOpening(session));
+      this.first.started(session.turns.length > 0);
       this.limit();
       this.save();
     })();
+  }
+
+  private ask(text: string) {
+    this.first.done();
+    this.options.mouth.reply(text);
   }
 
   private limit() {
@@ -269,8 +278,12 @@ export class LiveCallRun {
 
   childAudio(samples: Int16Array, rate: number) {
     if (this.deaf) return;
-    if (this.childHere && this.opened) this.turns.child(samples, rate);
-    else this.turns.sound(samples);
+    if (!this.childHere || !this.opened) {
+      this.first.early(samples, rate);
+      return this.turns.sound(samples);
+    }
+    this.turns.child(samples, rate);
+    if (this.turns.childSpeaking) this.first.heard();
   }
   mayaAudio(samples: Int16Array, rate?: number, hushed = false) {
     return this.turns.maya(samples, rate, hushed || this.silent || this.turns.listening);
@@ -307,6 +320,7 @@ export class LiveCallRun {
   partial(text: string, id?: string, from?: number, to?: number, piece?: number, early?: number) {
     if (!text.trim() || this.sealed) return;
     this.turns.transcript();
+    this.first.heard();
     if (this.talking) {
       if (!this.childOpen) this.turns.cutIn(from);
       this.hold();
@@ -324,22 +338,19 @@ export class LiveCallRun {
   private line({ text, from, to, steps }: ChildLine) {
     const here = this.talking;
     this.turns.transcript();
+    this.first.heard();
     this.turns.cutIn(from, !this.childOpen);
     this.letOut(to);
     const apart = this.lineFrom === null || this.spokeBetween(this.lineFrom, from);
     this.lineFrom = from;
-    this.heardAt = this.timers.now();
-    this.quietFrom = this.timers.now();
-    this.checkedIn = false;
-    this.followed = false;
+    this.heardAt = this.quietFrom = this.timers.now();
+    this.checkedIn = this.followed = false;
     this.byeAt = null;
     if (this.going && this.going.cause !== "child_stopped") this.going = null;
     const heard = this.live.hear(text, apart, { from, steps });
     this.math.again(this.live.changed(this.words.loose));
     if (here || !this.childHere) this.drawings.show(heard.board);
-    if (here) {
-      if (heard.notes.length) this.options.mouth.think(heard.notes.join("\n").slice(0, 1400));
-    }
+    if (here && heard.notes.length) this.options.mouth.think(heard.notes.join("\n").slice(0, 1400));
     this.save();
     if (here && heard.leaving) this.leave("child_stopped");
     this.release();
@@ -350,9 +361,7 @@ export class LiveCallRun {
     if (on && !this.alarmed) this.save();
     this.alarmed = on;
     this.quiet();
-    if (cleared && this.talking) {
-      this.options.mouth.reply(`${this.math.owed()} Answer the last thing the child said, kindly and briefly.`.trim());
-    }
+    if (cleared && this.talking) this.ask(`${this.math.owed()} Answer the last thing the child said, kindly and briefly.`.trim());
     this.open();
   }
 
@@ -398,7 +407,7 @@ export class LiveCallRun {
   }
 
   private quiet() {
-    const on = !this.opened || this.guarding || this.finishing !== null || this.words.worrying;
+    const on = !this.opened || this.first.quiet || this.guarding || this.finishing !== null || this.words.worrying;
     if (on === this.hushed) return;
     this.hushed = on;
     this.options.mouth.hush(on);
@@ -444,7 +453,7 @@ export class LiveCallRun {
       if (this.byeAt !== null && !busy && now - this.turns.lastSound >= GOODBYE_QUIET_MS && !checking(Math.max(this.turns.lastSound, this.byeAt))) return this.goodbye(going.cause);
       if (going.asked === null && !busy && now - going.at >= 1_500) {
         going.asked = now;
-        this.options.mouth.reply("Say one short warm goodbye now, with the word bye and no question.");
+        this.ask("Say one short warm goodbye now, with the word bye and no question.");
       }
       const late = now - going.at - GOODBYE_LIMIT_MS;
       if (late >= 0 && !this.turns.mayaSpeaking && (!busy || late >= CHECK_WAIT_MS) && !checking(going.from + GOODBYE_LIMIT_MS)) this.goodbye(going.cause);
@@ -453,6 +462,7 @@ export class LiveCallRun {
     if (this.byeAt !== null && session.solved !== null && !busy && now - Math.max(this.turns.lastSound, this.byeAt) >= AFTER_BYE_MS && !checking(Math.max(this.turns.lastSound, this.byeAt) + AFTER_BYE_MS)) return this.goodbye("maya_closed");
     if (busy) return;
     const quiet = now - Math.max(this.quietFrom, this.turns.lastSound);
+    if (this.first.waiting) return this.words.open || this.words.worrying ? undefined : this.first.wait(quiet, this.heardAt === -Infinity, this.turns.unclear);
     if (!this.checkedIn && quiet >= CHECK_IN_MS) {
       this.checkedIn = true;
       this.quietFrom = now;
@@ -469,6 +479,7 @@ export class LiveCallRun {
     const generation = ++this.generation;
     this.childHere = false;
     this.opened = false;
+    this.first.left();
     this.drawings.off();
     this.quiet();
     this.turns.leave();
