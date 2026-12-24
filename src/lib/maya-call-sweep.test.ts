@@ -258,6 +258,30 @@ describe("alerts behind many flagged calls and slow reads", () => {
     expect(s.row(view.id).status).toBe("ended");
   });
 
+  it("ends every due call when the email of the first one never answers", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    for (const kind of ["live", "unfinished"]) {
+      const s = setup();
+      const ids = [];
+      for (let i = 0; i < 3; i++) {
+        const { id } = await s.chat();
+        ids.push(id);
+        await s.inner.raise(id, { level: "safety_concern", at: new Date(T0).toISOString() });
+      }
+      const sends: string[] = [];
+      const seams: CallSeams = { ...s.seams, alerts: { list: async () => [], send: ({ id }) => { sends.push(id); return new Promise<never>(() => {}); } } };
+      s.set(T0 + DUE_MS + 10_000);
+      if (kind === "unfinished") {
+        s.faults.event = 3;
+        await s.sweep();
+        s.advance(SWEEP_GRACE_MS + 1000);
+      }
+      const result = await sweepAbandonedCalls({ calls: mayaCalls(sweepSeams(seams, 40)), source: s.inner, clock: s.now, timeLimitMs: 1500 });
+      expect(result).toMatchObject({ due: 3, cut: false, [kind === "live" ? "ended" : "retried"]: 3 });
+      expect(sends).toHaveLength(1);
+    }
+  });
+
   it("ends abandoned calls while the alerts are still being read", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     const s = crowd(3, [0], () => 0);

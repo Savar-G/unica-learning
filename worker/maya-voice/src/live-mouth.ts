@@ -12,6 +12,7 @@ export interface LiveMouth {
   hush(on: boolean): void;
   sayFixed(text: string): Promise<void>;
   behind?(): boolean;
+  down?(): boolean;
   reopen?(): void;
   close(): Promise<void>;
 }
@@ -119,6 +120,7 @@ export function liveVoice(options: { keys: LiveKeys; voice: string; instructions
       hush: (on) => { hushed = on; },
       sayFixed: async (text) => { await session.say(text, { allowInterruptions: false, addToChatCtx: false }).waitForPlayout(); },
       behind: () => behind(),
+      down: () => { const line = current as unknown as Line | null; return !!line && !line.closing && !lineOpen(line); },
       reopen: () => { const line = current as unknown as Line | null; if (line && lineOpen(line)) line.ws?.terminate(); },
       close: async () => { await session.close(); },
     },

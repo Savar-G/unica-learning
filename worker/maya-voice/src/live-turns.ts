@@ -11,6 +11,8 @@ const YIELD_AFTER_MS = 120;
 const YIELD_GAP_MS = 60;
 const YIELD_END_MS = 100;
 const LISTEN_MS = 500;
+const NOISE_MS = 2_000;
+const NOISE_END_MS = 5_000;
 const NO_SOUND_MS = 300;
 const HEARD_FROM_MS = 850;
 const HEARD_TO_MS = 1_200;
@@ -70,9 +72,11 @@ export class LiveTurns {
   private talkFrom = -Infinity;
   private talkCounted = 0;
   private quietMs = 0;
+  private restMs = 0;
   private yields = false;
   private listens = false;
   private talkedAt = -Infinity;
+  private wordlessMs = 0;
   private frameAt = -Infinity;
   private late: Piece[] = [];
   private dropped = false;
@@ -81,8 +85,10 @@ export class LiveTurns {
 
   get mayaSpeaking() { return this.now() - this.mayaAt < HELD_MS; }
   get childSpeaking() { return this.now() - this.childAt < HELD_MS && this.childMs >= ONSET_MS; }
-  get yielding() { return this.yields && this.now() - this.frameAt < NO_SOUND_MS; }
-  get listening() { return this.yielding || (this.listens && this.now() - this.frameAt < NO_SOUND_MS); }
+  private get noise() { return this.wordlessMs >= NOISE_MS; }
+  private get hears() { return !this.noise && this.now() - this.frameAt < NO_SOUND_MS; }
+  get yielding() { return this.yields && this.hears; }
+  get listening() { return (this.yields || this.listens) && this.hears; }
   private get childSounds() { return this.listening || (this.talkMs > 0 && this.now() - this.frameAt < NO_SOUND_MS); }
   get lastSpeech() { return this.speechAt; }
   get speechFrom() { return this.soundAt ?? this.speechAt; }
@@ -113,7 +119,7 @@ export class LiveTurns {
     this.unheardMs += ms;
     if (!this.ignoredMs) this.ignoredFrom = now;
     this.ignoredMs += ms;
-    if (!this.yields) return;
+    if (this.talkMs < YIELD_AFTER_MS || this.noise) return;
     if (this.talkFrom - this.childAt > HELD_MS) {
       this.childFrom = this.talkFrom;
       this.childMs = 0;
@@ -129,6 +135,7 @@ export class LiveTurns {
   }
 
   private giveWay(talking: boolean, ms: number) {
+    if (this.now() - this.frameAt >= NO_SOUND_MS) { this.yields = this.listens = false; this.talkMs = 0; }
     this.frameAt = this.now();
     if (talking) {
       if (!this.talkMs) { this.talkFrom = this.frameAt; this.talkCounted = 0; }
@@ -138,8 +145,15 @@ export class LiveTurns {
       this.quietMs += ms;
       if (this.quietMs >= YIELD_GAP_MS) this.talkMs = 0;
     }
-    this.yields = this.yields ? this.quietMs < YIELD_END_MS : this.talkMs >= YIELD_AFTER_MS;
-    if (this.yields && talking) this.talkedAt = this.frameAt;
+    const talks = this.talkMs >= YIELD_AFTER_MS;
+    this.restMs = talks && talking ? 0 : this.restMs + ms;
+    if (this.frameAt - this.talkedAt >= NOISE_END_MS) this.wordlessMs = 0;
+    if (!this.restMs) {
+      this.talkedAt = this.frameAt;
+      this.wordlessMs += this.talkMs - ms < YIELD_AFTER_MS ? this.talkMs : ms;
+    }
+    this.yields = talks || (this.yields && this.restMs < YIELD_END_MS);
+    if (this.noise) this.waiting = false;
     if (this.frameAt - this.talkedAt >= LISTEN_MS && !this.talkMs) this.listens = false;
   }
 
@@ -230,6 +244,7 @@ export class LiveTurns {
   }
 
   transcript() {
+    this.wordlessMs = 0;
     this.unheardMs = 0;
     this.ignoredMs = 0;
     this.soundAt = null;
@@ -258,7 +273,7 @@ export class LiveTurns {
     this.events.replyEnd();
   }
 
-  tick() {
+  tick(brokenAt = -Infinity) {
     const now = this.now();
     if (this.over !== null && now - this.mayaAt >= HELD_MS) {
       const ms = Math.max(0, this.mayaAt - this.over);
@@ -267,11 +282,11 @@ export class LiveTurns {
     }
     this.settleLate();
     if (this.open && !this.late.length && now - this.mayaAt >= REPLY_END_MS && now - this.lastDelta >= REPLY_END_MS) this.finish();
-    if (this.ignoredMs >= SPEECH_MS && now - this.ignoredFrom >= IGNORED_MS && !this.mayaSpeaking) {
+    if (this.ignoredMs >= SPEECH_MS && now - Math.max(this.ignoredFrom, brokenAt) >= IGNORED_MS && !this.mayaSpeaking) {
       this.ignoredMs = 0;
       this.events.ignored?.();
     }
-    if (this.unheardMs >= SPEECH_MS && now - this.loudAt >= UNHEARD_MS && !this.mayaSpeaking) {
+    if (this.unheardMs >= SPEECH_MS && now - Math.max(this.loudAt, brokenAt) >= UNHEARD_MS && !this.mayaSpeaking) {
       this.unheardMs = 0;
       this.waiting = false;
       this.events.unheard();

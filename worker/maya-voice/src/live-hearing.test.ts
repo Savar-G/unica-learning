@@ -329,7 +329,7 @@ describe("the voice kit with a pretend voice service", () => {
     const loud = () => audio.reduce((ms, x) => ms + (Math.abs(x[0]) > 1000 ? (x.length * 1000) / RATE : 0), 0);
     const speak = async (level: number, ms: number) => { for (let i = 0; i < ms / 20; i++) { duplex.pushAudio(frame(level)); await new Promise((r) => setTimeout(r, 5)); } };
     const until = async (yes: () => boolean) => { for (let i = 0; i < 300 && !yes(); i++) await new Promise((r) => setTimeout(r, 10)); };
-    return { duplex, words, maya, sockets, loud, speak, until, get ready() { return ready; } };
+    return { duplex, mouth: parts.mouth, words, maya, sockets, loud, speak, until, get ready() { return ready; } };
   }
 
   it("sends what a child said while the line was opening", async () => {
@@ -385,6 +385,27 @@ describe("the voice kit with a pretend voice service", () => {
     expect(s.maya[0]).toBeGreaterThan(opened);
     await s.duplex.close();
   });
+
+  it("says the line is down until the sound of a break is sent again", async () => {
+    const s = await service({ startAfter: 300 });
+    expect(s.mouth.down!()).toBe(true);
+    await s.until(() => s.ready === 1);
+    await s.until(() => !s.mouth.down!());
+    expect(s.mouth.down!()).toBe(false);
+    await s.speak(LOUD, 600);
+    await s.until(() => s.loud() >= 600);
+    s.sockets[0].terminate();
+    await s.until(() => s.mouth.down!());
+    const steady: number[] = [];
+    while (s.loud() < 1200) {
+      if (!s.mouth.down!() && !s.mouth.behind!()) steady.push(s.loud());
+      await new Promise((r) => setTimeout(r, 5));
+    }
+    await s.until(() => !s.mouth.down!() && !s.mouth.behind!());
+    expect(s.ready).toBe(2);
+    expect(steady.filter((ms) => ms < 1100)).toEqual([]);
+    await s.duplex.close();
+  }, 20_000);
 
   it("still hears words that arrive while the kit closes", async () => {
     let heardOut: () => void = () => {};

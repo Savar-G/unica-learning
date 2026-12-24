@@ -24,16 +24,22 @@ export class LineRetry {
   private at = -Infinity;
   private asked = -Infinity;
   private closed = false;
-  constructor(private readonly host: { now(): number; reopen(): void }) {}
+  private brokenAt = -Infinity;
+  constructor(private readonly host: { now(): number; reopen(): void; down(): boolean; behind(): boolean }) {}
+
+  broke(down = true): number {
+    if (this.host.behind() || (down && this.host.down())) this.brokenAt = this.host.now();
+    return this.brokenAt;
+  }
 
   ask() { this.asked = this.host.now(); }
   unanswered(lastSign: number) { if (this.asked > lastSign) this.go(); }
   ignored() { if (this.host.now() - this.at >= RETRY_GAP_MS) this.go(); }
-  closing(speechFrom: number, lastSpeech: number): boolean {
-    if ((this.closed && lastSpeech <= this.at) || this.host.now() - Math.max(speechFrom, this.at) < RETRY_MS) return false;
+  closing(speechFrom: number, lastTalk: number) {
+    if ((this.closed && lastTalk <= this.at) || this.host.now() - Math.max(speechFrom, this.at) < RETRY_MS) return;
     this.closed = true;
+    this.brokenAt = this.host.now();
     this.go();
-    return true;
   }
   private go() {
     this.at = this.host.now();

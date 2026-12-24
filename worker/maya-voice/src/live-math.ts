@@ -29,6 +29,7 @@ export interface SpokenMathHost {
   mayaAt(): number;
   childAt(): number;
   unheard(): boolean;
+  brokenAt(): number;
   drowning(): boolean;
   mutedSince(at: number): number;
   lost(mark: number | undefined): boolean;
@@ -144,7 +145,8 @@ export class SpokenMath {
   private get ready() {
     const { host } = this;
     if (!host.unheard()) return this.waiting;
-    return this.waiting.filter(({ fix, asks, at }) => !fix.judges || asks > 0 || host.timers.now() - at >= LATE_WORDS_MS);
+    const brokenAt = host.brokenAt();
+    return this.waiting.filter(({ fix, asks, at }) => !fix.judges || (asks > 0 && this.askedAt > brokenAt) || host.timers.now() - Math.max(at, brokenAt) >= LATE_WORDS_MS);
   }
 
   owed(): string {
@@ -171,7 +173,7 @@ export class SpokenMath {
     if (this.asked.length) {
       if ([...this.jobs].some((x) => x.review.owed?.length)) return true;
       if (host.timers.now() < Math.min(Math.max(this.askedAt, host.childAt(), host.mayaAt()) + CORRECTION_MS, this.askedAt + CORRECTION_LIMIT_MS)) return true;
-      const drowned = host.mutedSince(this.askedAt) >= DROWNED_MS;
+      const drowned = host.mutedSince(this.askedAt) >= DROWNED_MS || host.brokenAt() >= this.askedAt;
       this.waiting.unshift(...this.asked.splice(0).map((x) => (drowned ? { ...x, asks: x.asks - 1 } : x)).filter(({ asks, tries }) => asks < MOST_ASKS && tries < MOST_TRIES));
     }
     if (host.busy()) return false;
@@ -194,7 +196,7 @@ export class SpokenMath {
 
   private correct() {
     const { host } = this;
-    if (!this.waiting.length || this.asked.length || !host.talking() || host.live.ended || host.muted() || host.drowning()) return;
+    if (!this.waiting.length || this.asked.length || !host.talking() || host.live.ended || host.muted() || host.drowning() || host.brokenAt() >= host.timers.now()) return;
     if (this.ready.length) host.reply(this.owed());
   }
 }

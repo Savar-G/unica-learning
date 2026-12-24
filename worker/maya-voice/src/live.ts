@@ -71,8 +71,7 @@ export class LiveCallRun {
   private sealed = false;
   private gone = false;
   private leaving = false;
-  private behindAt = -Infinity;
-  private readonly retry = new LineRetry({ now: () => this.timers.now(), reopen: () => this.options.mouth.reopen?.() });
+  private readonly retry = new LineRetry({ now: () => this.timers.now(), reopen: () => this.options.mouth.reopen?.(), down: () => !!this.options.mouth.down?.(), behind: () => !!this.options.mouth.behind?.() });
   private readonly worries: ChildLine[] = [];
   private readonly starts: number[] = [];
   private lineFrom: number | null = null;
@@ -95,7 +94,7 @@ export class LiveCallRun {
     }, call.live.trace().turns.flatMap((t) => (t.kind === "child" ? [t.text] : [])));
     this.math = new SpokenMath({
       callId: call.id, timers, checker: options.checker, live: call.live, onEvent: options.onEvent,
-      talking: () => this.talking, muted: () => this.words.worrying, busy: () => this.busy, mayaAt: () => this.turns.lastMaya, childAt: () => this.turns.lastChild, unheard: () => this.unheard || this.words.open, drowning: () => this.turns.listening, mutedSince: (at) => this.turns.mutedSince(at), lost: (mark) => this.turns.lost(mark), reply: (text) => options.mouth.reply(text), save: () => this.save(),
+      talking: () => this.talking, muted: () => this.words.worrying, busy: () => this.busy, mayaAt: () => this.turns.lastMaya, childAt: () => this.turns.lastChild, unheard: () => this.unheard || this.words.open, brokenAt: () => this.retry.broke(), drowning: () => this.turns.listening, mutedSince: (at) => this.turns.mutedSince(at), lost: (mark) => this.turns.lost(mark), reply: (text) => options.mouth.reply(text), save: () => this.save(),
     });
     this.money = new HeldMoney(timers, () => call.cover?.());
     this.quietFrom = this.timers.now();
@@ -443,7 +442,7 @@ export class LiveCallRun {
   private goodbye(cause: LiveEnd) { void this.finish({ reason: "child_stopped" }, { cause }); }
 
   private tick() {
-    this.turns.tick();
+    this.turns.tick(this.retry.broke());
     if (!this.talking || this.live.ended) return;
     const { busy } = this, now = this.timers.now(), session = this.live.session;
     if (!this.wrapped && session.startedAt !== null && now - session.startedAt >= limitsOf(session).closingAtMs) {
@@ -505,8 +504,8 @@ export class LiveCallRun {
 
   private soonWords() { return Math.max(this.turns.lastSpeech + LAST_WORDS_MS, this.words.lastAt + AFTER_WORDS_MS); }
   private lateWords() {
-    if (this.options.mouth.behind?.() || (this.unheard && this.retry.closing(this.turns.speechFrom, this.turns.lastSpeech))) this.behindAt = this.timers.now();
-    return Math.max(this.behindAt + UNHEARD_MS, this.unheard ? this.turns.lastSpeech + LATE_WORDS_MS : 0, this.words.lastAt + AFTER_WORDS_MS);
+    if (this.unheard) this.retry.closing(this.turns.speechFrom, this.turns.lastChild);
+    return Math.max(this.retry.broke(this.unheard) + UNHEARD_MS, this.unheard ? this.turns.lastSpeech + LATE_WORDS_MS : 0, this.words.lastAt + AFTER_WORDS_MS);
   }
 
   private async lastWords() {

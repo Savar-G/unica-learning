@@ -48,9 +48,22 @@ export function unfinished(record: Pick<CallRecord, "status" | "live" | "learnin
   return record.status === "ended" && (record.live !== null || record.notePending !== null || (record.learningEventId !== null && record.profileRebuiltAt === null));
 }
 
-export function sweepSeams(seams: CallSeams): CallSeams {
+export function sweepSeams(seams: CallSeams, sendTimeoutMs = ALERT_SEND_MS): CallSeams {
+  let slow = false;
   return {
     ...seams,
+    alerts: {
+      ...seams.alerts,
+      send: async (call) => {
+        if (slow) return false;
+        try {
+          return await inTime(Promise.resolve(seams.alerts.send(call)), sendTimeoutMs);
+        } catch {
+          slow = true;
+          return false;
+        }
+      },
+    },
     model: (id) => {
       const m = seams.model(id);
       return m && {
