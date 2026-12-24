@@ -526,6 +526,7 @@ describe("the live lesson", () => {
   it.each([
     [["Is it twenty", "Is it twenty four"], 200, "What makes you think 24?", false],
     [["I got sixty", "I got sixty six"], 400, "Yes, that's right!", false],
+    [["I got sixty", "I got sixty six."], 800, "Tell me what you did to get sixty six.", false],
     [["I got 5", "I got 56"], 200, "Not quite.", false],
     [["I got sixty", "I got sixty six"], 1400, "Yes, that's right!", true],
     [["I got 56", "I got 56, no, 66"], 400, "Yes, that's right!", true],

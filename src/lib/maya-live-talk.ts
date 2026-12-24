@@ -15,7 +15,7 @@ const MAYBE_BEFORE_MS = 200;
 // External (GPT-Live, measured 2026-12-23): Maya's words are marked about 900 ms before they are heard. A child's first word is marked up to 380 ms before it really starts.
 export const HEARD_AFTER_MS = 900;
 export const CHILD_EARLY_MS = 400;
-const ONE_NUMBER_MS = 600;
+const ONE_NUMBER_MS = 1_000;
 const CHILD_KEPT = 8;
 const MAYA_KEPT = 12;
 

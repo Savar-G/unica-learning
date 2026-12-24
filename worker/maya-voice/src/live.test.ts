@@ -2233,6 +2233,19 @@ describe("math checks around the end of a call", () => {
     expect(reopens).toBeLessThanOrEqual(2);
   });
 
+  it("does not time words that come back when the last sound is sent again while a call closes", async () => {
+    const c = await liveCall();
+    await c.join();
+    c.run.childAudio(LOUD.slice(), 960);
+    await c.clock.advance(900);
+    c.run.heard("I have to go", "go");
+    const work = c.run.hangUp();
+    await c.clock.advance(9000);
+    c.run.heard("to go", "again");
+    await c.ended(work);
+    expect(c.row().trace!.live!.events.filter((e) => e.kind === "heard").map((e) => e.ms)).toEqual([900]);
+  });
+
   it("stays quiet through a long story whose first words take 2.8 seconds to arrive", async () => {
     const c = await liveCall();
     await c.join();

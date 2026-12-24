@@ -330,7 +330,7 @@ export class LiveCallRun {
 
   heard(text: string, id?: string, from?: number, to?: number) {
     if (!text.trim() || this.sealed) return;
-    if (!this.turns.childSpeaking && this.turns.lastChild > 0) this.log("heard", { ms: this.timers.now() - this.turns.lastChild });
+    if (!this.finishing && !this.turns.childSpeaking && this.turns.lastChild > 0) this.log("heard", { ms: this.timers.now() - this.turns.lastChild });
     this.words.heard(text, id, from, to);
   }
 
