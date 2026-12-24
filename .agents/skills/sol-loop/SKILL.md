@@ -19,10 +19,10 @@ Keep fixes as small as possible and push back on scope creep.
 - The latest GPT Astra at high effort.
 - The latest Gemini Neon at high effort.
 
-Use both every round, unless the user names others. In T3 Code, find them with
-`orchestrator_capabilities` and start each review as a new `delegate_task`
-(`role: "review"`, `mode: "async"`). Outside T3, use any route that runs these
-exact models.
+Start both at the same time in every round, and leave the code untouched until
+both reply. In T3 Code, find them with `orchestrator_capabilities` and start
+each review as a new `delegate_task` (`role: "review"`, `mode: "async"`).
+Outside T3, use any route that runs these exact models.
 
 If one cannot run, or fails twice, stop and tell the user which one. Do not
 swap in another model. A timeout, error, or missing reply is not approval.
@@ -35,13 +35,9 @@ Commit on the working branch, never the default branch, and note the head SHA.
 Find the base: `git merge-base HEAD origin/<base-branch>` after `git fetch
 origin`.
 
-If the user asked for no commits, review the uncommitted diff and leave it
-untouched while the reviewers run.
-
 ## 2. Round 1: two blind reviews
 
-Send both reviewers this brief at the same time. Do not tell either one what
-the other found. Do not edit the code until both reply.
+Send both reviewers this brief. Do not tell either one what the other found.
 
 ```
 Review only. Do not edit, commit, push, comment on PRs, or start subagents.
@@ -80,8 +76,6 @@ and bare "add a test" asks are nits no matter how they are labeled.
 - **Agree:** make the smallest fix and prove it works. Prefer deleting or
   narrowing code over adding helpers, caches, or options. Keep a permanent test
   only if it clears the repo's testing bar.
-- **Simplify:** make the edit only if behavior stays the same and the code ends
-  up smaller or clearer. Otherwise reject it with the reason.
 - **Disagree:** reply with evidence (`file:line`, test, or output).
 - **Nit or out of scope:** decline in one line and note it as a follow-up.
 
@@ -90,27 +84,32 @@ fixes made the diff meaningfully bigger, stop and ask the user.
 
 ## 4. Rounds 2 to 5
 
-Start another round while either reviewer has an open blocker, should, or
-simplify item, or when code changed after an approval. Edits to only docs,
-comments, or formatting do not need a new round.
+Start another round unless both reviewers approve the current head, or a stop
+rule applies.
 
-Send both reviewers, including one that already approved:
+Send both reviewers, including one that already approved, the round 1 brief with
+the new head SHA. Replace its two numbered questions with this:
 
-- the round 1 brief with the new head SHA
-- every finding from both reviewers, marked `fixed`, `disagree` or `declined`,
-  with evidence
-- the diff since the last round
-
-Ask them to check only open items and changed code, mark each open ID
-`resolved` or `still open: <reason>`, and give a new verdict.
+```
+Check only the open items and the code changed since <last head SHA>. Look for
+bugs and simplifications there. Mark each open ID `resolved` or `still open:
+<reason>`, then give a new verdict.
+Findings so far: <every ID from both reviewers, marked fixed, disagree or
+declined, with evidence>
+```
 
 ## 5. Stop
 
-- **Approved:** both reviewers approve the same final commit, and you have no
-  concern of your own.
-- **Not approved:** round 5 ends with an item open, or an item is still disputed
-  after two replies. Show the user both sides in 2-3 lines each and let them
-  decide. Reaching the cap is not approval.
+- **Approved:** both reviewers approve the same head commit, and you have no
+  concern of your own. Any later change to the diff, including a CI or bot fix,
+  needs another round. A rebase or base merge that leaves the diff unchanged
+  does not.
+- **Not approved:** round 5 ends without both approvals, or a reviewer keeps an
+  item open after you have disputed it twice. Make no more edits. Show the user
+  both sides in 2-3 lines each and let them decide.
+
+Unless both approve, do not merge or carry on with a workflow that called this
+skill, such as `full-send`, until the user decides.
 
 Do not push during the loop, unless a reviewer on another machine needs the
 commit and the user already asked for a PR. Push after approval only if asked.
@@ -118,7 +117,9 @@ Approval here is not permission to merge.
 
 On a PR, add above the model blurb:
 
-`Reviewed with sol-loop: <N> rounds with <Astra name> and <Neon name>. Verdict: <both approved | not approved: open items>. Confirmed findings: Astra only <n>, Neon only <n>, both <n>.`
+`Reviewed with sol-loop: <N> rounds with <Astra name> and <Neon name>. Verdict: <both approved | not approved: reason>. Confirmed findings: Astra only <n>, Neon only <n>, both <n>.`
+
+Confirmed means you agreed and fixed it. Count a merged duplicate once, as both.
 
 Summarize: rounds, models, diff size before and after, what changed, declined
 findings, and whether you pushed.
