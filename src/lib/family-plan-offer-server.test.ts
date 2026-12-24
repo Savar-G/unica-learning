@@ -54,7 +54,7 @@ it("keeps a failed database read unavailable", async () => {
 });
 
 it("keeps the read that records nothing out of everything a parent sees", () => {
-  const files = readdirSync("src", { recursive: true, encoding: "utf8" }).filter(file => /\.tsx?$/.test(file) && !/\.(test|fixture)\.tsx?$/.test(file));
+  const files = readdirSync("src", { recursive: true, encoding: "utf8" }).map(file => file.replaceAll("\\", "/")).filter(file => /\.tsx?$/.test(file) && !/\.(test|fixture)\.tsx?$/.test(file));
   const readers = files.filter(file => /\b(loadFamilyPlanOffer|readFamilyPlanOffer)\b/.test(readFileSync(`src/${file}`, "utf8")));
   expect(readers.sort()).toEqual(["app/api/admin/cards/[id]/start/route.ts", "lib/admin-store.ts", "lib/family-plan-offer-server.ts", "lib/signup-discount-server.ts"]);
 });
