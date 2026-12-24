@@ -16,7 +16,7 @@ import { memoryCallStore, memoryConnectionLog } from "@/lib/maya-call-memory";
 import { learningEvents } from "@/lib/learning-events";
 import { memoryLearningEventStore } from "@/lib/learning-events-memory";
 import { liveInstructions, LIVE_VOICE } from "@/lib/maya-live";
-import { liveClient, liveMathClient, liveReader } from "@/lib/maya-live-ai";
+import { liveReader } from "@/lib/maya-live-ai";
 import { liveNumbers, spread } from "@/lib/maya-live-report";
 import { liveMathReviewer } from "@/lib/maya-live-math";
 import { ruleMayaModel } from "@/lib/maya-model-fake";
@@ -25,6 +25,8 @@ import { ATTR, childIdentity, voiceProviders, voiceRoom } from "@/lib/maya-voice
 import { LiveCallRun } from "./live";
 import { runLiveCall } from "./live-job";
 import { liveVoice } from "./live-mouth";
+import { livekitService } from "./live-service";
+import { creditsLeft, openaiPractice, practiceOn, type PracticeOn } from "./openai-practice";
 import { makeProviders } from "./providers";
 
 const RATE = 24_000;
@@ -107,7 +109,13 @@ class Ear extends voice.AudioOutput {
   }
 }
 
-async function prepare(plan: Rehearsal) {
+function openaiKey(): string {
+  const key = process.env.MAYA_PRACTICE_OPENAI_KEY ?? "";
+  if (!/^[!-~]+$/.test(key)) throw new Error("MAYA_PRACTICE_OPENAI_KEY is not set, or has a space or line break in it");
+  return key;
+}
+
+async function prepare(plan: Rehearsal, on: PracticeOn) {
   const config = voiceProviders({ ...process.env, MAYA_STT: "inference", MAYA_TTS: "inference" });
   if (!config.ok || config.voice.provider !== "inference") throw new Error(config.ok ? "no inference voice" : config.problems.join("; "));
   const keys = { apiKey: config.voice.apiKey, apiSecret: config.voice.apiSecret };
@@ -119,13 +127,13 @@ async function prepare(plan: Rehearsal) {
   });
   const started = await calls.startVoice({ kind: "admin_test", parentId: PARENT, childId: CHILD, childName: "Leah", package: SAMPLE_PACKAGES[plan.question], confirmWorkbook: false, startedBy: "rehearsal" });
   if (!started.ok) throw new Error(started.error);
-  const checks = liveClient(keys);
-  const opened = await calls.openVoice(started.view.id, config.ids, "Leah", { voice: LIVE_VOICE, checker: checks.model });
+  const service = on === "openai" ? openaiPractice(openaiKey()) : livekitService(keys);
+  const opened = await calls.openVoice(started.view.id, config.ids, "Leah", { voice: LIVE_VOICE, checker: service.checks.model });
   if (!opened.ok || !opened.call.live) throw new Error("the live call did not open");
   const from = Date.now();
   const log: string[] = [];
   const note = (kind: string, text = "") => void log.push(`${((Date.now() - from) / 1000).toFixed(1).padStart(5)} ${kind}${text ? `: ${text}` : ""}`);
-  return { config: { ...config, voice: config.voice }, keys, store, call: opened.call, live: opened.call.live, checks, log, note };
+  return { config: { ...config, voice: config.voice }, keys, store, call: opened.call, live: opened.call.live, service, log, note };
 }
 
 interface Stage { ear: Pick<Ear, "speaking" | "lastLoud" | "nextSound">; send(frame: Int16Array): void; join(): Promise<void>; over(): boolean; finish(): Promise<void> }
@@ -179,23 +187,24 @@ async function play(plan: Rehearsal, ready: Awaited<ReturnType<typeof prepare>>,
     const maths = (row.trace?.turns ?? []).flatMap((turn) => turn.kind === "maya" ? turn.attempts.flatMap((a) => a.math ?? []) : []).filter((m) => m.verdict !== "true");
     const numbers = row.trace ? liveNumbers(row.trace) : null;
     const childHeard = numbers !== null && numbers.childTurns > 0 && numbers.unheard === 0;
-    return { name: plan.name, look: plan.look, endedAlone, passedEnd: endedAlone === plan.ends && childHeard, outcome: row.outcome, heardAt: heardAt.map(Math.round), numbers, said, maths, log };
+    const worked = numbers !== null && numbers.modelErrors === 0 && numbers.readerFailed === 0 && row.outcome?.reason !== "technical_issue";
+    return { name: plan.name, look: plan.look, endedAlone, passedEnd: endedAlone === plan.ends && childHeard && worked, outcome: row.outcome, heardAt: heardAt.map(Math.round), numbers, said, maths, log };
   } finally {
     clearInterval(pace);
     await stage.finish().catch(() => {});
   }
 }
 
-async function rehearse(plan: Rehearsal) {
-  const ready = await prepare(plan);
-  const { config, keys, checks, note } = ready;
+async function rehearse(plan: Rehearsal, on: PracticeOn) {
+  const ready = await prepare(plan, on);
+  const { config, service, note } = ready;
   const { tts } = await makeProviders({ speechToText: { provider: "fake" }, voice: config.voice });
-  const parts = liveVoice({ keys, voice: LIVE_VOICE, instructions: liveInstructions(ready.live.session), tts });
+  const parts = liveVoice({ model: service.voice(LIVE_VOICE), instructions: liveInstructions(ready.live.session), tts });
   const mouth = { ...parts.mouth };
   mouth.think = (text) => { note("  told", text.replaceAll("\n", " ")); parts.mouth.think(text); };
   mouth.reply = (text) => { note("  asked", text); parts.mouth.reply(text); };
   mouth.sayFixed = async (text) => { note("FIXED", text); await parts.mouth.sayFixed(text); note("fixed line done"); };
-  const run = new LiveCallRun(ready.call, { mouth, reader: liveReader(checks), checker: liveMathReviewer(liveMathClient(keys)), notify: () => {}, onEvent: (kind, detail) => note(`  * ${kind}`, Object.keys(detail).length ? JSON.stringify(detail) : "") });
+  const run = new LiveCallRun(ready.call, { mouth, reader: liveReader(service.checks), checker: liveMathReviewer(service.math), notify: () => {}, onEvent: (kind, detail) => note(`  * ${kind}`, Object.keys(detail).length ? JSON.stringify(detail) : "") });
   parts.listen({
     get silent() { return run.silent; },
     modelReady: () => { note("ready"); run.modelReady(); }, modelFailed: (fatal) => { note("model failed", String(fatal)); run.modelFailed(fatal); },
@@ -225,11 +234,11 @@ class RoomEar {
   }
 }
 
-async function rehearseInRoom(plan: Rehearsal) {
+async function rehearseInRoom(plan: Rehearsal, on: PracticeOn) {
   const url = process.env.LIVEKIT_URL;
   if (!url) throw new Error("LIVEKIT_URL is not set");
-  const ready = await prepare(plan);
-  const { call, config, keys, note, store } = ready;
+  const ready = await prepare(plan, on);
+  const { call, config, keys, note, service, store } = ready;
   const name = voiceRoom(call.id);
   const identity = childIdentity(CHILD);
   const token = (who: string, attributes?: Record<string, string>) => {
@@ -256,7 +265,7 @@ async function rehearseInRoom(plan: Rehearsal) {
         await worker.connect(url, await token("maya-rehearsal"), { autoSubscribe: true, dynacast: false });
         const ctx = { room: worker, addShutdownCallback: (run: () => Promise<void>) => { closing.push(run); }, shutdown: () => { over = true; } };
         const facts = { id: call.id, parentId: PARENT, childId: CHILD, mode: "voice" as const, status: "live" as const };
-        job = runLiveCall({ ctx: ctx as never, call, providers: config, facts, identity, monitoring: { flush: async () => {} }, cancelled: async () => false }).catch((error: Error) => { over = true; note("JOB FAILED", error.message); });
+        job = runLiveCall({ ctx: ctx as never, call, providers: config, facts, identity, monitoring: { flush: async () => {} }, cancelled: async () => false, practice: service }).catch((error: Error) => { over = true; note("JOB FAILED", error.message); });
         await child.connect(url, await token(identity, { [ATTR.call]: call.id, [ATTR.parent]: PARENT, [ATTR.child]: CHILD }), { autoSubscribe: true, dynacast: false });
         child.localParticipant!.registerRpcMethod(BOARD_RPC, async (data) => board(data.callerIdentity, data.payload));
         await child.localParticipant!.publishTrack(LocalAudioTrack.createAudioTrack("microphone", source), new TrackPublishOptions({ source: TrackSource.SOURCE_MICROPHONE }));
@@ -274,14 +283,15 @@ async function rehearseInRoom(plan: Rehearsal) {
   } finally { await leave(); }
 }
 
-export async function rehearseAll(out: string, only?: string, inRoom = false) {
+export async function rehearseAll(out: string, only: string | undefined, inRoom: boolean, asked: { openai: boolean; livekitCredits: boolean }) {
   initializeLogger({ pretty: false, level: "error" });
+  const on = await practiceOn(asked, () => creditsLeft(openaiKey()));
   const plans = REHEARSALS.filter((plan) => !only || plan.name === only);
-  const run = (plan: Rehearsal) => (inRoom ? rehearseInRoom : rehearse)(plan).catch((error: Error) => ({ name: plan.name, error: error.message }));
+  const run = (plan: Rehearsal) => (inRoom ? rehearseInRoom : rehearse)(plan, on).catch((error: Error) => ({ name: plan.name, error: error.message }));
   const results: Awaited<ReturnType<typeof run>>[] = [];
   for (let i = 0; i < plans.length; i += AT_ONCE) results.push(...await Promise.all(plans.slice(i, i + AT_ONCE).map(run)));
   await mkdir(out, { recursive: true });
   await writeFile(join(out, inRoom ? "live-rehearsal-room.json" : "live-rehearsal.json"), JSON.stringify(results, null, 2));
   const waits = results.flatMap((r) => ("heardAt" in r ? r.heardAt : []));
-  return { results, waits: spread(waits) };
+  return { on, results, waits: spread(waits) };
 }
