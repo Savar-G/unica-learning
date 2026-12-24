@@ -80,31 +80,34 @@ export default defineAgent({
       return ctx.shutdown("providers not set up");
     }
     const db = database();
-    const record = await mayaCallStore(db).get(callId);
+    const store = mayaCallStore(db);
+    const record = await store.get(callId);
     if (!record || record.mode !== "voice" || record.status !== "live") {
       log("no live voice call", callId);
       return ctx.shutdown("no live voice call");
     }
     const facts: VoiceCallFacts = { id: record.id, parentId: record.parentId, childId: record.childId, mode: record.mode, status: record.status };
 
-    await ctx.connect();
+    const childName = db.from("children").select("first_name").eq("id", record.childId).eq("parent_id", record.parentId).maybeSingle()
+      .then(({ data }) => data?.first_name?.trim() || null, () => null) as Promise<string | null>;
     const identity = childIdentity(record.childId);
     let childAt = Date.now();
     const marks: Record<string, number> = {};
     const mark = (name: string) => { marks[name] = Date.now() - childAt; };
     const calls = mayaCalls(callSeams(db));
-    const childName = await db.from("children").select("first_name").eq("id", record.childId).eq("parent_id", record.parentId).maybeSingle()
-      .then(({ data }) => data?.first_name?.trim() || null, () => null);
     const canTalkLive = voiceEngine(process.env, providers.voice) === "live" && !!record.live && liveReady(record.live.text.session);
-    const opened = canTalkLive
-      ? await calls.openVoice(callId, { speechToText: LIVE_MODEL, voice: `${LIVE_MODEL}/${LIVE_VOICE}` }, childName, { voice: LIVE_VOICE, checker: LIVE_CHECK_MODEL })
-      : await calls.openVoice(callId, providers.ids, childName);
+    const [opened] = await Promise.all([
+      canTalkLive
+        ? calls.openVoice(callId, { speechToText: LIVE_MODEL, voice: `${LIVE_MODEL}/${LIVE_VOICE}` }, childName, { voice: LIVE_VOICE, checker: LIVE_CHECK_MODEL }, record)
+        : calls.openVoice(callId, providers.ids, childName, undefined, record),
+      ctx.connect(),
+    ]);
     if (!opened.ok) {
       log("the call could not be opened", callId, opened.error);
       return ctx.shutdown("call not opened");
     }
     mark("opened");
-    if (opened.call.live) return runLiveCall({ ctx, call: opened.call, providers, facts, identity, monitoring, cancelled: () => mayaCallStore(db).get(callId).then((now) => !!now && now.status !== "live") });
+    if (opened.call.live) return runLiveCall({ ctx, call: opened.call, providers, facts, identity, monitoring, cancelled: () => store.get(callId).then((now) => !!now && now.status !== "live") });
     const openingText = voiceOpening(opened.call.session);
     const made = await makeProviders(providers, { keyterms: callKeyterms(opened.call.session.package) });
     mark("providers");
@@ -186,7 +189,7 @@ export default defineAgent({
     let poll: ReturnType<typeof setInterval> | null = null;
     const cancelled = new Promise<"cancelled">((resolve) => {
       poll = setInterval(() => {
-        void mayaCallStore(db).get(callId).then((now) => { if (now && now.status !== "live") resolve("cancelled"); }, () => {});
+        void store.get(callId).then((now) => { if (now && now.status !== "live") resolve("cancelled"); }, () => {});
       }, CANCEL_POLL_MS);
     });
     const outcome = await Promise.race([waitForChild(ctx.room, facts, { log: message => log(message, callId) }), cancelled]);

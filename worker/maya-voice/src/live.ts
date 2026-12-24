@@ -1,4 +1,3 @@
-import type { Batch } from "@/lib/board";
 import type { BoardSpeech } from "@/lib/board-speech";
 import { limitsOf, type LiveEnd, type Severity } from "@/lib/maya";
 import type { VoiceCall } from "@/lib/maya-call";
@@ -14,6 +13,7 @@ import { monitorProduct } from "@/lib/product-monitoring";
 import { realTimers, type CallUpdate, type Timers } from "./agent";
 import { Clocks } from "./clocks";
 import { ChildWords, KEEP_MS, type ChildLine } from "./child-words";
+import { Captions, Drawings } from "./live-screen";
 import { LEAST_LAG_MS, MOST_LAG_MS } from "./live-hearing";
 import { FROZE, GOODBYE, LineRetry, SAY_AGAIN, stalls, wholeSentence } from "./live-listen";
 import { CHECK_WAIT_MS, MATH_LIMIT_MS, SpokenMath } from "./live-math";
@@ -57,9 +57,8 @@ export class LiveCallRun {
   private followed = false;
   private wrapped = false;
   private lastSaid: string | null = null;
-  private utterance = 0;
-  private drawing: Promise<void> = Promise.resolve();
-  private boardOn = false;
+  private readonly drawings: Drawings;
+  private readonly captions: Captions;
   private childOpen = false;
   private heardAt = -Infinity;
   private held: HeldLine[] = [];
@@ -97,6 +96,8 @@ export class LiveCallRun {
       talking: () => this.talking, muted: () => this.words.worrying, busy: () => this.busy, mayaAt: () => this.turns.lastMaya, childAt: () => this.turns.lastChild, unheard: () => this.unheard || this.words.open, brokenAt: () => this.retry.broke(), drowning: () => this.turns.listening, mutedSince: (at) => this.turns.mutedSince(at), lost: (mark) => this.turns.lost(mark), reply: (text) => options.mouth.reply(text), save: () => this.save(),
     });
     this.money = new HeldMoney(timers, () => call.cover?.());
+    this.drawings = new Drawings({ callId: call.id, segment: this.segment, board: options.board, over: () => this.finishing !== null, refused: (ids) => call.boardRefused?.(ids) });
+    this.captions = new Captions((more) => options.notify({ revision: call.revision, segment: this.segment, ended: false, ...more }));
     this.quietFrom = this.timers.now();
     this.turns = new LiveTurns({
       began: (from) => void this.starts.push(from),
@@ -135,23 +136,11 @@ export class LiveCallRun {
 
   private save() {
     this.live.owes(this.words.unchecked, [...this.held, ...this.turns.unsaid]);
+    const lines = this.call.lines?.() ?? [];
     void this.call.save?.().then(() => {
       if (this.call.lost && !this.finishing) return void this.finish({ detail: "the call could not be saved" });
-      if (!this.finishing) this.options.notify({ revision: this.call.revision, segment: this.segment, ended: false });
+      if (!this.finishing) this.captions.tell(lines);
     }, () => {});
-  }
-
-  private show(batches: readonly Batch[]) {
-    const board = this.options.board;
-    if (!board || !batches.length) return;
-    this.drawing = this.drawing.then(async () => {
-      if (!this.boardOn || this.finishing) return;
-      const id = `live-${this.segment}-${++this.utterance}`;
-      const staged = await board.stage(id, batches.map((batch) => ({ batch, word: 1 })));
-      if (staged.refused.length) this.call.boardRefused?.(staged.refused.map((x) => x.batchId));
-      const scope = board.capture(id);
-      if (scope) await board.show(scope);
-    }).catch(() => { monitorProduct("maya.recovery_failed", { callId: this.call.id, mode: "voice", step: "stream" }); });
   }
 
   private recover() {
@@ -164,7 +153,7 @@ export class LiveCallRun {
   async agentJoined() {
     this.recover();
     this.joined = true;
-    await this.call.connection("agent_left");
+    void this.call.connection("agent_left");
     await this.call.connection("agent_joined");
     if (this.call.lost) return this.finish({ detail: "the connection could not be saved" });
     const renew = () => this.clocks.start("lease", CONNECTION_RENEW_MS, () => void (async () => {
@@ -239,14 +228,11 @@ export class LiveCallRun {
     if (this.finishing || this.leaving || this.childHere) return;
     const generation = ++this.generation;
     this.childHere = true;
+    this.captions.restart();
     this.clocks.stop("grace");
-    const row = this.call.connection("child_joined");
-    if (this.options.board) {
-      try {
-        await this.options.board.connect();
-        this.boardOn = true;
-      } catch { if (generation === this.generation && this.childHere) return this.finish({ detail: "the board could not connect" }); }
-    }
+    const row = this.call.connection("child_joined"), board = this.drawings.connect();
+    if (!this.live.ended && !this.call.lost) this.open();
+    if (!(await board) && generation === this.generation && this.childHere) return this.finish({ detail: "the board could not connect" });
     await row;
     if (generation !== this.generation || this.finishing) return;
     if (this.call.lost) return this.finish({ detail: "the connection could not be saved" });
@@ -268,7 +254,7 @@ export class LiveCallRun {
     }
     void (async () => {
       const out = await this.live.start();
-      this.show(out.board);
+      this.drawings.show(out.board);
       this.options.mouth.reply(liveOpening(session));
       this.limit();
       this.save();
@@ -350,7 +336,7 @@ export class LiveCallRun {
     const heard = this.live.hear(text, apart, { from, steps });
     this.math.again(this.live.changed(this.words.loose));
     if (here) {
-      this.show(heard.board);
+      this.drawings.show(heard.board);
       if (heard.notes.length) this.options.mouth.think(heard.notes.join("\n").slice(0, 1400));
     }
     this.save();
@@ -421,7 +407,7 @@ export class LiveCallRun {
     this.lastSaid = text;
     const { board, review, spot } = this.live.say(text, from, this.words.loose, to);
     if (this.live.ended) return;
-    this.show(board);
+    this.drawings.show(board);
     if (GOODBYE.test(text)) this.byeAt = this.timers.now();
     this.math.check(spot, review);
   }
@@ -444,7 +430,7 @@ export class LiveCallRun {
   private tick() {
     this.turns.tick(this.retry.broke());
     if (!this.talking || this.live.ended) return;
-    const { busy } = this, now = this.timers.now(), session = this.live.session;
+    const { busy } = this, now = this.timers.now(), session = this.live.peek;
     if (!this.wrapped && session.startedAt !== null && now - session.startedAt >= limitsOf(session).closingAtMs) {
       this.wrapped = true;
       this.log("closing");
@@ -481,7 +467,7 @@ export class LiveCallRun {
     const generation = ++this.generation;
     this.childHere = false;
     this.opened = false;
-    this.boardOn = false;
+    this.drawings.off();
     this.quiet();
     this.turns.leave();
     this.math.dropped();
@@ -552,11 +538,8 @@ export class LiveCallRun {
       this.live.owes(this.words.unchecked);
       let failed = this.call.lost;
       try {
-        await this.drawing;
-        if (this.childHere) {
-          try { await this.options.board?.settled(); } catch { }
-          await this.call.connection("child_left");
-        }
+        await within(this.timers, CLOSE_LIMIT_MS, this.drawings.settled(this.childHere), undefined);
+        if (this.childHere) await this.call.connection("child_left");
         await this.call.connection("agent_left");
         if (more.limit && !this.live.ended) await this.call.limit();
         else await this.call.end(how);

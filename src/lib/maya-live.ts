@@ -58,8 +58,8 @@ export interface LiveSession extends TextSession {
   hide(text: string): string;
   log(kind: LiveEventKind, more?: { ms?: number; text?: string }): void;
   readonly report: LiveReport;
+  readonly turns: readonly TraceTurn[]; readonly peek: Readonly<Session>;
 }
-
 
 export const liveReady = (session: Pick<Session, "tutor" | "package">): boolean => !!session.tutor && !!session.package && isTutorQuestion(session.package);
 
@@ -559,7 +559,7 @@ export function liveSession(options: TextSessionOptions & { resume: SavedTextSes
     },
     log,
     hide: safe,
-    get report() { return structuredClone(report); },
+    get report() { return structuredClone(report); }, get turns() { return turns; }, get peek() { return session; },
     prepare: () => false,
     cancelPending() {},
     async child(text) { this.hear(text); return none(); },

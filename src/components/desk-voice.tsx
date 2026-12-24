@@ -11,6 +11,7 @@ import {
   type VoiceFlow,
 } from "@/lib/desk-voice-screen";
 import type { DeskVoiceCall, DeskVoiceReply, VoiceTicket, VoiceUsage } from "@/lib/maya-voice-desk";
+import { withNewLines, type NewLines } from "@/lib/maya-voice-lines";
 import { voiceStartTrace } from "@/lib/maya-voice-start-trace";
 
 const MAYA_TEXT: Record<Exclude<MayaState, null>, string> = { listening: "Maya is listening", thinking: "Maya is thinking", speaking: "Maya is speaking" };
@@ -47,7 +48,9 @@ async function post(body: VoiceRequest, keepalive = false): Promise<DeskVoiceRep
 export function useDeskVoice(initial: { usage: VoiceUsage } | null, at: { book: string; page: number; question: number | null; child?: string }) {
   const [usage, setUsage] = useState<VoiceUsage | null>(initial?.usage ?? null);
   const [flow, setFlow] = useState<VoiceFlow>("idle");
-  const [call, setCall] = useState<DeskVoiceCall | null>(null);
+  const [call, showCall] = useState<DeskVoiceCall | null>(null);
+  const held = useRef<DeskVoiceCall | null>(null);
+  const setCall = useCallback((next: DeskVoiceCall | null) => { held.current = next; showCall(next); }, []);
   const [callId, setCallId] = useState("");
   const [startError, setStartError] = useState<string | null>(null);
   const [hungUp, setHungUp] = useState(false);
@@ -72,9 +75,17 @@ export function useDeskVoice(initial: { usage: VoiceUsage } | null, at: { book: 
     const r = await post({ type: "read", id });
     if (!r || live.current.id !== id) return;
     if (r.usage) setUsage(r.usage);
-    const next = r.call;
-    if (next && next.id === id) setCall((prev) => (prev && (prev.ended || prev.revision > next.revision) ? prev : next));
-  }, []);
+    const next = r.call, prev = held.current;
+    if (next && next.id === id && !(prev && (prev.ended || prev.revision > next.revision))) setCall(next);
+  }, [setCall]);
+
+  const onLines = (more: NewLines, revision: number): boolean => {
+    const prev = held.current;
+    if (!prev || prev.ended || prev.id !== live.current.id) return false;
+    const transcript = withNewLines(prev.transcript, more);
+    if (transcript) setCall({ ...prev, transcript, started: true, revision: Math.max(prev.revision, revision) });
+    return transcript !== null;
+  };
 
   const room = useMayaVoiceRoom({
     callId,
@@ -87,6 +98,7 @@ export function useDeskVoice(initial: { usage: VoiceUsage } | null, at: { book: 
       return r.ticket;
     },
     onUpdate: read,
+    onLines,
     async onEnded() {
       for (const ms of [300, 1200, 3000]) {
         await wait(ms);

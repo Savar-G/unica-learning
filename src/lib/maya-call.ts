@@ -21,7 +21,9 @@ import { createTextSession, readFateReports, withHelpLedger, type BoardFateRepor
 import { liveReady, liveSession, LIVE_USD_PER_MINUTE, type LiveSession } from "@/lib/maya-live";
 import { liveNumbers, liveView, type LiveView } from "@/lib/maya-live-report";
 import { needsReading } from "@/lib/maya-live-safety";
+import { showName } from "@/lib/maya-chat";
 import { packageHash, type MayaTrace } from "@/lib/maya-trace";
+import type { SpokenLine } from "@/lib/maya-voice-lines";
 import { type QuestionPackage, type QuestionRef } from "@/lib/question-package";
 import { teachingPackage } from "@/lib/maya-teaching";
 import { connectedSeconds, VOICE_CALL_STALE_MS, type ConnectionEvent, type ConnectionKind } from "@/lib/maya-voice";
@@ -201,11 +203,7 @@ export const INK_AFTER_END_MS = 5 * 60_000;
 export interface InkAppend { status: "saved" | "busy" | "closed" | "gap" | "not_found"; held: number }
 export interface InkOwner { parentId: string; childId: string }
 
-export interface TranscriptLine {
-  speaker: "maya" | "child" | "note";
-  text: string;
-  second: number;
-}
+export type TranscriptLine = SpokenLine;
 
 export interface FreeTalkLine {
   second: number;
@@ -303,6 +301,7 @@ export interface VoiceSay {
 export interface VoiceCall {
   readonly live?: LiveSession;
   save?(): Promise<void>;
+  lines?(): SpokenLine[];
   readonly id: string;
   readonly session: TextSession["session"];
   readonly ended: boolean;
@@ -343,7 +342,7 @@ export interface TextSay { part(sentence: string, index: number, board?: Batch[]
 export interface MayaCalls {
   start(input: StartInput): Promise<CallResult>;
   startVoice(input: StartInput): Promise<CallResult>;
-  openVoice(id: string, providers: { speechToText: string; voice: string }, childName: string | null, live?: { voice: string; checker: string | null }): Promise<OpenVoiceResult>;
+  openVoice(id: string, providers: { speechToText: string; voice: string }, childName: string | null | Promise<string | null>, live?: { voice: string; checker: string | null }, seen?: CallRecord): Promise<OpenVoiceResult>;
   input(id: string, revision: number, input: CallInput, childName: string | null, say?: TextSay): Promise<CallResult>;
   appendInk(id: string, owner: InkOwner, from: unknown, events: unknown): Promise<{ ok: true; held: number } | { ok: false; error: "invalid_input" | "not_found" | "not_this_desk" | "busy" | "closed" | "gap"; held: number }>;
   readInk(id: string, owner: InkOwner): Promise<{ ok: true; events: InkEvent[] } | { ok: false; error: "not_found" | "not_this_desk" }>;
@@ -355,7 +354,7 @@ export const FAKE_MODEL_ID = "fake";
 
 const batchesOf = (board: readonly { transactionId: string; commands: readonly unknown[]; after?: readonly string[] }[]): Batch[] => board.map((b) => ({ transactionId: b.transactionId, commands: b.commands, ...(b.after?.length ? { after: [...b.after] } : {}) }));
 
-function transcriptOf(trace: MayaTrace): TranscriptLine[] {
+function transcriptOf(trace: { readonly turns: LiveSession["turns"] }): TranscriptLine[] {
   const start = trace.turns.find((t) => t.kind === "start")?.at ?? trace.turns[0]?.at ?? 0;
   const second = (at: number) => Math.max(0, Math.round((at - start) / 1000));
   const lines: TranscriptLine[] = [];
@@ -886,10 +885,10 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
       return result(made.record, made.session.trace(), null);
     },
 
-    async openVoice(id, providers, childName, liveWith) {
+    async openVoice(id, providers, childName, liveWith, seen) {
       const log = seams.connections;
       if (!log) return { ok: false, error: "unavailable" };
-      const found = await store.get(id);
+      const found = seen ?? await store.get(id);
       if (!found) return { ok: false, error: "not_found" };
       if (found.mode !== "voice") return { ok: false, error: "not_voice" };
       if (found.status !== "live" || !found.live) return { ok: false, error: "ended" };
@@ -902,9 +901,9 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
       if (!asked) return { ok: false, error: "model_unavailable" };
       const model = watched(asked, (state) => { refusals++; lastRefusal = state; });
       const restored = structuredClone(found.live.text);
-      const name = savedName(restored) ?? childName?.trim() ?? null;
+      const name = savedName(restored) ?? (await childName)?.trim() ?? null;
       const claim: CallChange = { speechToText: providers.speechToText, voice: providers.voice, live: { ...found.live, text: restored } };
-      if (!(await store.update(found.id, found.revision, claim))) return { ok: false, error: "conflict" };
+      if (!(await store.update(found.id, found.revision, claim))) return seen ? this.openVoice(id, providers, childName, liveWith) : { ok: false, error: "conflict" };
       let record: CallRecord = { ...found, ...claim, revision: found.revision + 1 };
       const pkg = found.live.package;
       const meter: VoiceMeter | null = seams.spend ? seams.spend.voice(voiceSpend, talksLive ? LIVE_USD_PER_MINUTE : undefined) : null;
@@ -963,21 +962,31 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
         const events = await log.read(record.id);
         return { connectedSeconds: connectedSeconds(events, Math.max(endedAt, seams.clock(), ...events.map((e) => e.at))) };
       };
-      const persist = (out: TextOutput) =>
-        later(async () => {
-          if (lost || record.status === "ended") return;
-          const pendingVoice: VoiceTurn | undefined = out.ended ? { say: [...out.say], newBatches: 0, safetyMessage: out.safetyMessage, ended: true } : undefined;
-          const change: CallChange = { live: { package: pkg, text: await session.saved(), ...(pendingVoice ? { pendingVoice } : {}), ...(acknowledged.length ? { acknowledged: [...acknowledged] } : {}) }, startedAt: session.trace().startedAt };
-          const saved = await put(change) ? { ...record, ...change, revision: record.revision + 1 } : null;
-          if (!saved) {
-            lose(true);
-            console.error("[maya voice] the call changed elsewhere; this worker stops writing", record.id);
-            return;
-          }
-          monitorCallChange(record, change);
-          record = saved;
-        });
-      const flush = () => { if (live) persist({ say: [], board: [], ended: live.session.outcome, safetyMessage: null }); };
+      const startedAt = (): string | null => {
+        if (!live) return session.trace().startedAt;
+        const { startedAt: from } = live.peek;
+        return from === null ? null : iso(from);
+      };
+      const write = async (out: Pick<TextOutput, "say" | "ended" | "safetyMessage">) => {
+        if (lost || record.status === "ended") return;
+        const pendingVoice: VoiceTurn | undefined = out.ended ? { say: [...out.say], newBatches: 0, safetyMessage: out.safetyMessage, ended: true } : undefined;
+        const change: CallChange = { live: { package: pkg, text: await session.saved(), ...(pendingVoice ? { pendingVoice } : {}), ...(acknowledged.length ? { acknowledged: [...acknowledged] } : {}) }, startedAt: startedAt() };
+        const saved = await put(change) ? { ...record, ...change, revision: record.revision + 1 } : null;
+        if (!saved) {
+          lose(true);
+          console.error("[maya voice] the call changed elsewhere; this worker stops writing", record.id);
+          return;
+        }
+        monitorCallChange(record, change);
+        record = saved;
+      };
+      const persist = (out: TextOutput) => later(() => write(out));
+      let waiting = false;
+      const flush = () => {
+        if (!live || waiting) return;
+        waiting = true;
+        later(() => { waiting = false; return write({ say: [], ended: live.peek.outcome, safetyMessage: null }); });
+      };
       const none: VoiceTurn = { say: [], newBatches: 0, safetyMessage: null, ended: false };
       const inactive = () => lost || record.status === "ended";
       const voiceTurn = (out: TextOutput, before: number): VoiceTurn => {
@@ -1161,7 +1170,10 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
         return said;
       };
       const call: VoiceCall = {
-        ...(live ? { live, save: () => { flush(); return queue; } } : {}),
+        ...(live ? {
+          live, save: () => { flush(); return queue; },
+          lines: () => transcriptOf(live).flatMap((line) => (line.speaker === "note" ? [] : [{ ...line, text: showName(line.text, name) }])),
+        } : {}),
         id: record.id,
         get session() {
           return session.session;

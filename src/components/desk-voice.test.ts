@@ -3,6 +3,7 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { voiceStartMarks, voiceStartTrace } from "@/lib/maya-voice-start-trace";
+import { newLines, type SpokenLine } from "@/lib/maya-voice-lines";
 import { useDeskVoice, VoiceBoard, VoiceControls, VoiceLimit, VoiceTranscript } from "./desk-voice";
 import type { DeskVoiceCall, DeskVoiceReply, VoiceUsage } from "@/lib/maya-voice-desk";
 
@@ -296,4 +297,80 @@ it("asks the server to end a call whose start got no answer, then lets the child
   expect(host.textContent).toContain("The call did not start. Try again in a moment.");
   expect(f.button("Call Maya")).toBeDefined();
   expect(calls).toBe(0);
+});
+
+const said = (text: string, second = 1, speaker: SpokenLine["speaker"] = "maya"): SpokenLine => ({ speaker, text, second });
+const reads = () => sent.filter((b) => b.type === "read").length;
+const tell = (update: object, from = worker()) => act(async () => { rooms[0].emit("DataReceived", new TextEncoder().encode(JSON.stringify({ segment: 1, ended: false, ...update })), from, undefined, "maya.call"); await new Promise((r) => setTimeout(r, 0)); });
+async function onCall() {
+  const f = await mount();
+  await f.click("Call Maya");
+  await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+  await f.click("Start the call");
+  await join(rooms[0]);
+  expect(host.textContent).toContain("On the call");
+  sent.length = 0;
+  return f;
+}
+
+it("shows the words Maya's worker sends at once, without asking the website for the call", async () => {
+  await onCall();
+  const lines = [said("Hi Leah, what have you tried?"), said("I got 56.", 4, "child"), said("How did you add the ones?", 6)];
+  await tell({ revision: 5, more: newLines([], lines.slice(0, 1)) });
+  await tell({ revision: 6, more: newLines(lines.slice(0, 1), lines) });
+  expect(host.textContent).toContain("Hi Leah, what have you tried?");
+  expect(host.textContent).toContain("I got 56.");
+  expect(host.textContent).toContain("How did you add the ones?");
+  await tell({ revision: 7, more: newLines(lines, [...lines.slice(0, 2), said("How did you add?", 6)]) });
+  expect(host.textContent).not.toContain("the ones?");
+  expect(reads()).toBe(0);
+});
+
+it("reads the call when the words do not fit what the page holds, or came without words, and keeps newer words over an older read", async () => {
+  await onCall();
+  const lines = [said("Hi Leah."), said("Um.", 3, "child"), said("Take your time.", 5)];
+  answer = () => ({ call: call({ started: true, revision: 9, transcript: lines }), usage: USAGE });
+  await tell({ revision: 9, more: newLines(lines.slice(0, 2), lines) });
+  expect(reads()).toBe(1);
+  expect(host.textContent).toContain("Take your time.");
+  const next = [...lines, said("What is seven plus nine?", 9)];
+  await tell({ revision: 10, more: newLines(lines, next) });
+  expect(reads()).toBe(1);
+  await tell({ revision: 11 });
+  expect(reads()).toBe(2);
+  expect(host.textContent).toContain("What is seven plus nine?");
+  await tell({ revision: 12, more: { from: 0, lines: [{ speaker: "note", text: "secret", second: 1 }], sum: 1 } });
+  expect(reads()).toBe(3);
+  expect(host.textContent).not.toContain("secret");
+});
+
+it("takes no words from a worker that no longer has the call", async () => {
+  await onCall();
+  await tell({ revision: 5, more: newLines([], [said("From another worker.")]) }, { ...worker(), identity: "maya-0" });
+  await tell({ revision: 5, segment: 0, more: newLines([], [said("From an older worker.")]) });
+  expect(host.textContent).not.toContain("From an");
+});
+
+it("stops asking the website every few seconds while words arrive, and asks again when they stop", async () => {
+  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
+  try {
+    await onCall();
+    const pass = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+    await pass(8_000);
+    expect(reads()).toBe(1);
+    let lines: SpokenLine[] = [];
+    answer = () => ({ call: call({ started: true, revision: 50, transcript: lines }), usage: USAGE });
+    for (let i = 0; i < 6; i++) {
+      const next = [...lines, said(`Line ${i}.`, i)];
+      await tell({ revision: 10 + i, more: newLines(lines, next) });
+      lines = next;
+      await pass(10_000);
+    }
+    expect(host.textContent).toContain("Line 5.");
+    expect(reads()).toBe(1);
+    await pass(32_000);
+    expect(reads()).toBe(2);
+    await pass(16_000);
+    expect(reads()).toBe(2);
+  } finally { vi.useRealTimers(); }
 });
