@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import type { FreeMonthState } from "@/lib/admin-free-month";
-import { when } from "@/lib/admin-view";
+import { when } from "@/lib/admin-when";
 
 const REFUSED: Record<string, string> = {
   plan_started: "This family's plan has started, so the free month can't change.",

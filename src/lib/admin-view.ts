@@ -1,4 +1,5 @@
 import { ATTEMPT_STATUSES, UNKNOWN_RESPONSE } from "@/lib/assessment";
+import { when } from "@/lib/admin-when";
 import { partsInZone, PACIFIC_ZONE } from "@/lib/family-time";
 import {
   BANKS,
@@ -46,7 +47,7 @@ export const STATUSES: readonly AssessmentStatus[] = ATTEMPT_STATUSES;
 export const STATUS_TEXT: Record<AssessmentStatus, string> = { in_progress: "In progress", completed: "Completed", expired: "Expired" };
 
 export const levelText = (level: number | null) => (level === null ? "Retake" : level === 0 ? "K" : String(level));
-export { GRADES };
+export { GRADES, when };
 export const PROVINCES = Object.keys(CURRICULA) as Province[];
 
 export interface AdminFilters {
@@ -318,21 +319,6 @@ export function contextFacts(c: TestContextRecord): [string, string][] {
     ["Screen (CSS pixels)", d ? `${d.screenWidth} × ${d.screenHeight}` : "-"],
     ["Browser", d ? DEVICE_WORDS[d.browser] : "-"],
   ];
-}
-
-const PACIFIC: Intl.DateTimeFormatOptions = {
-  year: "numeric",
-  month: "2-digit",
-  day: "2-digit",
-  hour: "2-digit",
-  minute: "2-digit",
-  hourCycle: "h23",
-};
-
-export function when(iso: string | null): string {
-  if (!iso) return "-";
-  const part = partsInZone(iso, PACIFIC_ZONE, PACIFIC);
-  return `${part.year}-${part.month}-${part.day} ${part.hour}:${part.minute}`;
 }
 
 const PACIFIC_SECONDS: Intl.DateTimeFormatOptions = {
