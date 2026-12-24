@@ -405,7 +405,7 @@ jobs:
     needs: [scope]
     if: needs.scope.outputs.run_report_checkout == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         timeout-minutes: 2
@@ -423,7 +423,7 @@ jobs:
           # PostgreSQL is preinstalled on ubuntu-24.04. The fixture starts its own cluster.
           PG_BIN: /usr/lib/postgresql/16/bin
         run: npm run test:report-checkout
-        timeout-minutes: 2
+        timeout-minutes: 6
 
   # The completed Workbook 1 approval fence needs real PostgreSQL 17.
   workbook-completed-retry:

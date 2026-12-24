@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { readdirSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { setTimeout as delay } from "node:timers/promises";
 import { createRequire, Module } from "node:module";
 import { fileURLToPath } from "node:url";
@@ -91,7 +91,7 @@ async function refer(db, f, friend) {
   await command(db, { action: "apply", parent: f.parent, code: overview.code });
   return friend;
 }
-const NOTICE = "2026-12-20";
+const NOTICE = readFileSync(root + "src/lib/maya-notice.ts", "utf8").match(/^export const MAYA_NOTICE_VERSION = "([^"]+)";/m)[1];
 const agree = (db, f, version = NOTICE) => db.query("select public.accept_maya_notice($1, $2, $1, 'agreed', clock_timestamp())", [f.parent, version]);
 const claimStart = (db, card, key, claim, generation = 1) => db.query("select public.claim_agreed_plan_start($1, $2, $3, 'pm', 'initial', 7999, '', $4, $5)", [card, generation, key, claim, NOTICE]);
 const claimRestart = async (db, f, card, key, claim, generation) => {
