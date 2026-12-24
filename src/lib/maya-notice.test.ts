@@ -1,7 +1,9 @@
+import { readdirSync, readFileSync } from "node:fs";
 import { createClient } from "@supabase/supabase-js";
 import { describe, expect, it, vi } from "vitest";
 import type { Database } from "@/lib/database";
 import { MAYA_NOTICE, MAYA_NOTICE_VERSION, callNeedsNotice, mayaNotice, noticeDue, type NoticeStore } from "@/lib/maya-notice";
+import { MAYA_NOTICE_ARCHIVE, noticeShown } from "@/lib/maya-notice-archive";
 import { memoryNoticeStore } from "@/lib/maya-notice-memory";
 import { noticeStore } from "@/lib/maya-notice-store";
 
@@ -13,12 +15,13 @@ function supabaseStore(): NoticeStore {
   const db = createClient<Database>("https://test.invalid", "test", { global: { fetch: async (input, init) => {
     const url = new URL(String(input));
     if (init?.method === "POST") {
-      const row = JSON.parse(String(init.body)) as Record<string, string>;
-      if (rows.some((r) => r.parent_id === row.parent_id && r.notice_version === row.notice_version)) {
-        return Response.json({ code: "23505", message: "duplicate key" }, { status: 409 });
-      }
-      rows.push({ ...row, accepted_at: "2026-11-05T12:00:00+00:00" });
-      return new Response(null, { status: 201 });
+      if (!url.pathname.endsWith("/rpc/accept_maya_notice")) return Response.json({ message: "unexpected write" }, { status: 400 });
+      const p = JSON.parse(String(init.body)) as Record<string, string>;
+      const saved = rows.find((r) => r.parent_id === p.p_parent && r.notice_version === p.p_version);
+      const next = { parent_id: p.p_parent, notice_version: p.p_version, accepted_by: p.p_by, accepted_at: p.p_accepted_at, basis: p.p_basis };
+      if (!saved) rows.push(next);
+      else if (Date.parse(saved.accepted_at) < Date.parse(next.accepted_at)) Object.assign(saved, next);
+      return Response.json("saved");
     }
     const parent = url.searchParams.get("parent_id")?.replace("eq.", "");
     const version = url.searchParams.get("notice_version")?.replace("eq.", "");
@@ -32,38 +35,55 @@ describe.each([["memory", () => memoryNoticeStore()], ["supabase", supabaseStore
     const store = makeStore();
     const notice = mayaNotice(store);
     expect(await notice.accepted(PARENT)).toBe(false);
-    expect(await notice.accept(PARENT, PARENT, MAYA_NOTICE_VERSION)).toBe("saved");
+    expect(await notice.accept(PARENT, PARENT, MAYA_NOTICE_VERSION, new Date())).toBe("saved");
     expect(await notice.accepted(PARENT)).toBe(true);
-    expect(await notice.acceptance(PARENT)).toMatchObject({ parentId: PARENT, acceptedBy: PARENT, version: MAYA_NOTICE_VERSION, acceptedAt: expect.any(String) });
+    expect(await notice.acceptance(PARENT)).toMatchObject({ parentId: PARENT, acceptedBy: PARENT, version: MAYA_NOTICE_VERSION, acceptedAt: expect.any(String), basis: "agreed" });
   });
 
   it("keeps one family's agreement from covering another", async () => {
     const notice = mayaNotice(makeStore());
-    await notice.accept(PARENT, PARENT, MAYA_NOTICE_VERSION);
+    await notice.accept(PARENT, PARENT, MAYA_NOTICE_VERSION, new Date());
     expect(await notice.accepted(OTHER)).toBe(false);
   });
 
   it("asks again when the notice changes: an older agreement does not cover a new version", async () => {
     const store = makeStore();
-    await mayaNotice(store, "v1").accept(PARENT, PARENT, "v1");
+    await mayaNotice(store, "v1").accept(PARENT, PARENT, "v1", new Date());
     expect(await mayaNotice(store, "v1").accepted(PARENT)).toBe(true);
     expect(await mayaNotice(store, "v2").accepted(PARENT)).toBe(false);
   });
 
   it("saves nothing from a screen that shows an older version or none", async () => {
     const notice = mayaNotice(makeStore(), "v2");
-    expect(await notice.accept(PARENT, PARENT, "v1")).toBe("old_version");
-    expect(await notice.accept(PARENT, PARENT, null)).toBe("old_version");
+    expect(await notice.accept(PARENT, PARENT, "v1", new Date())).toBe("old_version");
+    expect(await notice.accept(PARENT, PARENT, null, new Date())).toBe("old_version");
     expect(await notice.accepted(PARENT)).toBe(false);
   });
 
-  it("keeps the first agreement when a parent agrees twice", async () => {
-    const store = makeStore();
+  it("keeps the time of the latest press, whatever order the presses arrive in", async () => {
+    const store = makeStore(), notice = mayaNotice(store), last = new Date(Date.now() - 1000);
+    for (const at of [new Date(+last - 5000), last, new Date(+last - 3000)]) expect(await notice.accept(PARENT, PARENT, MAYA_NOTICE_VERSION, at)).toBe("saved");
+    expect(Date.parse((await notice.acceptance(PARENT))!.acceptedAt)).toBe(+last);
+  });
+});
+
+describe("a family kept on Maya because of its plan", () => {
+  it("can use Maya and is not asked again, but is never stored as an agreement", async () => {
+    const store = memoryNoticeStore();
+    store.carryOver(PARENT, MAYA_NOTICE_VERSION);
     const notice = mayaNotice(store);
-    await notice.accept(PARENT, PARENT, MAYA_NOTICE_VERSION);
-    const first = await notice.acceptance(PARENT);
-    expect(await notice.accept(PARENT, PARENT, MAYA_NOTICE_VERSION)).toBe("saved");
-    expect(await notice.acceptance(PARENT)).toEqual(first);
+    expect(await notice.accepted(PARENT)).toBe(true);
+    expect(await noticeDue(PARENT, notice, async () => true)).toBe(false);
+    expect(await notice.acceptance(PARENT)).toMatchObject({ basis: "carried_over", acceptedBy: null });
+    await notice.accept(PARENT, PARENT, MAYA_NOTICE_VERSION, new Date());
+    expect(await notice.acceptance(PARENT)).toMatchObject({ basis: "agreed", acceptedBy: PARENT });
+  });
+
+  it("stays off after a withdrawal", async () => {
+    const store = memoryNoticeStore();
+    store.withdraw(PARENT);
+    store.carryOver(PARENT, MAYA_NOTICE_VERSION);
+    expect(await mayaNotice(store).accepted(PARENT)).toBe(false);
   });
 });
 
@@ -87,7 +107,7 @@ describe("when a family sees the notice", () => {
 
   it("does not ask the plan check for a family that agreed", async () => {
     const notice = mayaNotice(memoryNoticeStore());
-    await notice.accept(PARENT, PARENT, MAYA_NOTICE_VERSION);
+    await notice.accept(PARENT, PARENT, MAYA_NOTICE_VERSION, new Date());
     const check = open(true);
     expect(await noticeDue(PARENT, notice, check)).toBe(false);
     expect(check).not.toHaveBeenCalled();
@@ -132,5 +152,40 @@ describe("the notice text", () => {
     expect(text).toMatch(/up to 10 chats or calls across your family\. A recap can come late/);
     expect(text).toMatch(/stores our records/);
     expect(text).toMatch(/sends our email/);
+  });
+});
+
+describe("the notice store", () => {
+  it.each([["42703", "column maya_notice_acceptances.basis does not exist", 400], ["PGRST202", "Could not find the function", 404], ["57014", "canceling statement", 500]])(
+    "never reads or saves an agreement around a failing database: %s", async (code, message, status) => {
+      const seen: string[] = [];
+      const store = noticeStore(createClient<Database>("https://test.invalid", "test", { db: { retry: false }, global: { fetch: async (input, init) => {
+        seen.push(`${init?.method ?? "GET"} ${new URL(String(input)).pathname.split("/").at(-1)}`);
+        return Response.json({ code, message }, { status });
+      } } }));
+      await expect(store.read(PARENT, MAYA_NOTICE_VERSION)).rejects.toThrow(message);
+      await expect(store.save({ parentId: PARENT, version: MAYA_NOTICE_VERSION, acceptedBy: PARENT, acceptedAt: new Date() })).rejects.toThrow(message);
+      expect(seen).toEqual(["GET maya_notice_acceptances", "POST accept_maya_notice"]);
+    });
+});
+
+describe("earlier notices", () => {
+  const migrations = new URL("../../supabase/migrations/", import.meta.url);
+  const inMemoryRule = new Set(readdirSync(migrations).filter((f) => f >= "20261220").flatMap((f) =>
+    [...readFileSync(new URL(f, migrations), "utf8").matchAll(/p_notice (?:is distinct from|not in) \(?((?:'\d{4}-\d\d-\d\d',?)+)/g)].flatMap((m) => m[1].match(/\d{4}-\d\d-\d\d/g) ?? [])));
+
+  it("keeps the exact text of every version that a plan page could have named", () => {
+    expect([...inMemoryRule]).toContain("2026-12-20");
+    for (const version of inMemoryRule) {
+      if (version < MAYA_NOTICE_VERSION) expect(Object.keys(MAYA_NOTICE_ARCHIVE)).toContain(version);
+    }
+    const current = MAYA_NOTICE_ARCHIVE[MAYA_NOTICE_VERSION];
+    if (current) expect(current).toEqual(MAYA_NOTICE);
+  });
+
+  it("shows an earlier version by name, and the current one for anything else", () => {
+    for (const other of [undefined, MAYA_NOTICE_VERSION, "2020-01-01", "constructor", ["2026-12-20"]]) {
+      expect(noticeShown(other)).toEqual({ version: MAYA_NOTICE_VERSION, text: MAYA_NOTICE, earlier: false });
+    }
   });
 });

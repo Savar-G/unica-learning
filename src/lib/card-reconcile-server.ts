@@ -133,9 +133,10 @@ export function supabaseCardRows(db: SupabaseClient<Database>): CardRows {
       if (error) throw new Error(`card row note: ${error.message}`);
     },
     async claimPlanStart(cardId, generation, key, card, claim, terms) {
-      const { data, error } = await db.rpc("claim_plan_start", {
+      const { data, error } = await db.rpc("claim_agreed_plan_start", {
         p_card: cardId, p_generation: generation, p_key: key, p_payment_method: card, p_claim: claim,
         p_purpose: terms.purpose, p_monthly_cents: terms.monthlyCents, p_revision: terms.revision ?? "",
+        p_notice: terms.notice, ...(terms.preview && { p_preview: terms.preview }),
         ...(terms.expect && { p_max_cents: terms.expect.monthlyCents, p_free: terms.expect.free }), ...(terms.paid && { p_paid: true }),
       });
       if (error) throw new Error(`plan start admission: ${error.message}`);

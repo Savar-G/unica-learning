@@ -94,6 +94,6 @@
 .pd-shell[data-look="warm"] .prp-report .rpt .rpt-help-warning h2 { margin: 0 0 4px; font: var(--parent-item-weight) 16px/1.35 var(--sans); letter-spacing: -0.01em; }
 
 @media (max-width: 1279px), (max-height: 619px) {
-  .pd-main .prp .pd-split:has(.pd-go) { padding-bottom: calc(160px + env(safe-area-inset-bottom) + var(--ck-space, 0px)); }
+  .pd-main .prp .pd-split:has(.pd-go) { padding-bottom: calc(204px + env(safe-area-inset-bottom) + var(--ck-space, 0px)); }
   .pd-main .prp .pd-split:has(.pd-go .rpt-next-note) { padding-bottom: calc(320px + env(safe-area-inset-bottom) + var(--ck-space, 0px)); }
 }

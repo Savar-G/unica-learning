@@ -40,6 +40,7 @@ const messages = {
   not_ended: "This child's plan is still running. It cannot be restarted yet.",
   offer_changed: "This family's price or free month changed after this page loaded. Reload this page and read the new terms before you start a plan.",
   signup_discount: "This family signed up with the St. Matthew's discount: 50% off the first month. We can't add it to this plan yet, so this press started no plan. Ask the team to set up the discount in Stripe.",
+  not_agreed: "This parent has not agreed to the current notice about how Maya works. This press started no plan. Ask the parent to open Plan and billing in their account and agree. Then try again.",
   placed_lower: "This child was placed below Level 3, and those workbooks aren't ready yet. This press started no plan. If an earlier press wasn't confirmed, check this child's plan in Stripe.",
 } satisfies Record<StartPlanError, string>;
 it("gives every route error its own message", () => {
@@ -126,6 +127,7 @@ it("a 409 for a missing delivery receipt gives the receipt message", async () =>
 });
 it.each([
   ["no answer", () => Promise.reject(new TypeError("Failed to fetch"))],
+  ["an unreadable 409", () => Promise.resolve(new Response("{\"ok\":false,", { status: 409 }))],
   ["an unreadable 504", () => Promise.resolve(new Response("<html>timeout</html>", { status: 504 }))],
 ])("a real lost answer (%s) gives the lost message", async (_, answer) => {
   fetcher.mockImplementation(answer);

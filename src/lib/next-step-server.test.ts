@@ -1,3 +1,4 @@
+import { MAYA_NOTICE_VERSION } from "@/lib/maya-notice";
 import { storedPlacementFixture } from "./assessment-v2-attempt/stored-placement.fixtures";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -12,6 +13,8 @@ let rpcCalls: string[] = [];
 let planOfferAnswer: unknown;
 let termsAnswer: { status: number; body: unknown };
 let termsSaved: unknown[];
+let noticeAnswers: { status: number; body: unknown }[];
+let noticeSaved: unknown[];
 let checkoutOffer: unknown;
 let checkoutEventKey: string | null;
 let checkoutSetupKey: string | undefined;
@@ -90,6 +93,11 @@ function fakeSupabase() {
           termsSaved.push(JSON.parse(String(init?.body)));
           return Response.json(termsAnswer.body, { status: termsAnswer.status });
         }
+        if (url.pathname.endsWith("/rpc/record_plan_checkout_notice")) {
+          noticeSaved.push(JSON.parse(String(init?.body)));
+          const answer = noticeAnswers.shift();
+          return answer ? Response.json(answer.body, { status: answer.status }) : json(null);
+        }
         if (url.pathname.startsWith("/rest/v1/rpc/")) return json(null);
         if (url.pathname === "/rest/v1/reports") return json(v1Report ? [v1Report] : []);
         if (url.pathname === "/rest/v1/assessment_v2_attempts" && !url.searchParams.has("id")) return json(newestAttempt ? [newestAttempt] : []);
@@ -146,6 +154,8 @@ beforeEach(() => {
   planOfferAnswer = { monthly_cents: 7999, window: "none", ends_at: null };
   termsAnswer = { status: 200, body: true };
   termsSaved = [];
+  noticeAnswers = [];
+  noticeSaved = [];
   checkoutOffer = undefined;
   checkoutSetupKey = undefined;
   stripeFake.client = null;
@@ -422,6 +432,28 @@ describe("the card step of a v2 report", () => {
       expect(await started()).toEqual({ ok: false, error: "store_failed", status: 502 });
       expect(sessions.expire).toHaveBeenCalledWith("cs_live_fake");
       expect(rpcCalls).toContain("end_family_card_operation");
+    });
+
+    describe("the Maya notice next to the payment button", () => {
+      const down = { status: 500, body: { message: "Synthetic failure" } };
+      const shown = { p_session: "cs_live_fake", p_version: MAYA_NOTICE_VERSION };
+      beforeEach(() => {
+        v2("placed", BC);
+        registerAnswer = { status: 200, body: { status: "eligible" } };
+      });
+
+      it("is recorded after the terms and before the page is handed out, with one retry", async () => {
+        noticeAnswers = [down];
+        expect(await started()).toMatchObject({ ok: true, state: "stripe" });
+        expect(noticeSaved).toEqual([shown, shown]);
+        expect(rpcCalls.indexOf("record_plan_checkout_notice")).toBeGreaterThan(rpcCalls.indexOf("record_plan_checkout_terms"));
+      });
+
+      it.each([["the call fails", down], ["the function is missing", { status: 404, body: { code: "PGRST202", message: "Could not find the function" } }]])("closes the payment page when %s", async (_, answer) => {
+        noticeAnswers = [answer, answer];
+        expect(await started()).toEqual({ ok: false, error: "store_failed", status: 502 });
+        expect(sessions.expire).toHaveBeenCalledWith("cs_live_fake");
+      });
     });
 
     it.each([null, { monthly_cents: 7999, window: "unknown", ends_at: null }])("opens no payment page when the family's terms are unknown: %j", async (answer) => {

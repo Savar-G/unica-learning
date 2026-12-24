@@ -1,3 +1,4 @@
+import { NOTICE_BASES } from "@/lib/maya-notice";
 import { describe, expect, it } from "vitest";
 import { CUSTOMER_ACTIVITY_KINDS, ACTIVITY_PAGES } from "@/lib/customer-activity";
 import { AD_STEPS } from "@/lib/ad-visit-steps";
@@ -47,6 +48,7 @@ const LISTS: { name: string; list: readonly string[]; table: string; column: str
   { name: "REFERRAL_EMAIL_STATES", list: REFERRAL_EMAIL_STATES, table: "referral_rewards", column: "email_state" },
   { name: "AD_STEPS", list: AD_STEPS, table: "ad_visit_steps", column: "step" },
   { name: "DELIVERY_TYPES", list: DELIVERY_TYPES, table: "email_events", column: "type" },
+  { name: "NOTICE_BASES", list: NOTICE_BASES, table: "maya_notice_acceptances", column: "basis" },
   { name: "FLAG_LEVELS", list: FLAG_LEVELS, table: "maya_calls", column: "flag" },
   { name: "FLAG_LEVELS", list: FLAG_LEVELS, table: "maya_call_alerts", column: "level" },
   { name: "ASSISTANCE", list: ASSISTANCE, table: "maya_calls", column: "assistance" },

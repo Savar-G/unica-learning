@@ -4313,20 +4313,26 @@ export type Database = {
       maya_notice_acceptances: {
         Row: {
           accepted_at: string
-          accepted_by: string
+          accepted_by: string | null
+          basis: string
+          carried_at: string | null
           notice_version: string
           parent_id: string
         }
         ComputedFields: never
         Insert: {
-          accepted_at?: string
-          accepted_by: string
+          accepted_at: string
+          accepted_by?: string | null
+          basis?: string
+          carried_at?: string | null
           notice_version: string
           parent_id: string
         }
         Update: {
           accepted_at?: string
-          accepted_by?: string
+          accepted_by?: string | null
+          basis?: string
+          carried_at?: string | null
           notice_version?: string
           parent_id?: string
         }
@@ -4335,6 +4341,103 @@ export type Database = {
             foreignKeyName: "maya_notice_acceptances_parent_id_fkey"
             columns: ["parent_id"]
             isOneToOne: false
+            referencedRelation: "parents"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      maya_notice_checkouts: {
+        Row: {
+          notice_version: string
+          session_id: string
+          shown_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          notice_version: string
+          session_id: string
+          shown_at?: string
+        }
+        Update: {
+          notice_version?: string
+          session_id?: string
+          shown_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "maya_notice_checkouts_session_id_fkey"
+            columns: ["session_id"]
+            isOneToOne: true
+            referencedRelation: "plan_checkout_terms"
+            referencedColumns: ["session_id"]
+          },
+        ]
+      }
+      maya_notice_restarts: {
+        Row: {
+          card_setup_id: string
+          generation: number
+          id: string
+          notice_version: string
+          parent_id: string
+          pressed_at: string | null
+          shown_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          card_setup_id: string
+          generation: number
+          id?: string
+          notice_version: string
+          parent_id: string
+          pressed_at?: string | null
+          shown_at?: string
+        }
+        Update: {
+          card_setup_id?: string
+          generation?: number
+          id?: string
+          notice_version?: string
+          parent_id?: string
+          pressed_at?: string | null
+          shown_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "maya_notice_restarts_card_setup_id_fkey"
+            columns: ["card_setup_id"]
+            isOneToOne: false
+            referencedRelation: "card_setups"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "maya_notice_restarts_parent_id_fkey"
+            columns: ["parent_id"]
+            isOneToOne: false
+            referencedRelation: "parents"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      maya_notice_withdrawals: {
+        Row: {
+          parent_id: string
+          withdrawn_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          parent_id: string
+          withdrawn_at?: string
+        }
+        Update: {
+          parent_id?: string
+          withdrawn_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "maya_notice_withdrawals_parent_id_fkey"
+            columns: ["parent_id"]
+            isOneToOne: true
             referencedRelation: "parents"
             referencedColumns: ["id"]
           },
@@ -5271,6 +5374,7 @@ export type Database = {
       }
       plan_starts: {
         Row: {
+          before_agreements: boolean
           card_setup_id: string
           claim: string | null
           claimed_at: string | null
@@ -5293,6 +5397,9 @@ export type Database = {
           first_charge_at: string | null
           generation: number
           monthly_cents: number | null
+          notice_agreed_at: string | null
+          notice_shown_at: string | null
+          notice_version: string | null
           parent_id: string
           payment_method_id: string
           purpose: string
@@ -5310,6 +5417,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          before_agreements?: boolean
           card_setup_id: string
           claim?: string | null
           claimed_at?: string | null
@@ -5332,6 +5440,9 @@ export type Database = {
           first_charge_at?: string | null
           generation: number
           monthly_cents?: number | null
+          notice_agreed_at?: string | null
+          notice_shown_at?: string | null
+          notice_version?: string | null
           parent_id: string
           payment_method_id: string
           purpose?: string
@@ -5348,6 +5459,7 @@ export type Database = {
           trial_end?: string | null
         }
         Update: {
+          before_agreements?: boolean
           card_setup_id?: string
           claim?: string | null
           claimed_at?: string | null
@@ -5370,6 +5482,9 @@ export type Database = {
           first_charge_at?: string | null
           generation?: number
           monthly_cents?: number | null
+          notice_agreed_at?: string | null
+          notice_shown_at?: string | null
+          notice_version?: string | null
           parent_id?: string
           payment_method_id?: string
           purpose?: string
@@ -11788,6 +11903,16 @@ export type Database = {
         }
         Returns: boolean
       }
+      accept_maya_notice: {
+        Args: {
+          p_accepted_at: string
+          p_basis: string
+          p_by: string
+          p_parent: string
+          p_version: string
+        }
+        Returns: string
+      }
       acknowledge_scan_photo_notice: {
         Args: { p_parent: string }
         Returns: boolean
@@ -13047,6 +13172,19 @@ export type Database = {
           session_id: string
         }[]
       }
+      cards_waiting_for_notice: {
+        Args: { p_parent: string; p_version: string }
+        Returns: string[]
+      }
+      carry_over_maya_notice: {
+        Args: {
+          p_apply?: boolean
+          p_expect?: number
+          p_live?: string
+          p_off: Json
+        }
+        Returns: Json
+      }
       change_answer: {
         Args: {
           p_answer_changes: Json
@@ -13116,6 +13254,24 @@ export type Database = {
         }[]
       }
       child_delete_row_child: { Args: { r: Json; t: string }; Returns: string }
+      claim_agreed_plan_start: {
+        Args: {
+          p_card: string
+          p_claim: string
+          p_free?: boolean
+          p_generation: number
+          p_key: string
+          p_max_cents?: number
+          p_monthly_cents: number
+          p_notice: string
+          p_paid?: boolean
+          p_payment_method: string
+          p_preview?: string
+          p_purpose: string
+          p_revision: string
+        }
+        Returns: Json
+      }
       claim_card_update: {
         Args: {
           p_card: string
@@ -14091,6 +14247,7 @@ export type Database = {
             }
             Returns: number
           }
+      maya_notice_plan_kinds: { Args: { p_parent: string }; Returns: string[] }
       maya_spend_used: {
         Args: { p_child: string; p_month: string; p_week: string }
         Returns: {
@@ -14267,6 +14424,19 @@ export type Database = {
         Args: { p_card: string; p_generation: number }
         Returns: Json
       }
+      press_plan_restart: {
+        Args: { p_parent: string; p_pressed_at: string; p_preview: string }
+        Returns: boolean
+      }
+      preview_plan_restart: {
+        Args: {
+          p_card: string
+          p_generation: number
+          p_parent: string
+          p_version: string
+        }
+        Returns: string
+      }
       propose_workbook_scan_inactivity: {
         Args: {
           p_activity: string
@@ -14400,6 +14570,10 @@ export type Database = {
       record_maya_wordings: {
         Args: { p_child: string; p_heard: Json; p_max: number }
         Returns: number
+      }
+      record_plan_checkout_notice: {
+        Args: { p_session: string; p_version: string }
+        Returns: undefined
       }
       record_plan_checkout_terms: {
         Args: {
@@ -15501,6 +15675,10 @@ export type Database = {
         Returns: boolean
       }
       void_report_checkout: { Args: { p_child: string }; Returns: undefined }
+      withdraw_maya_notice: {
+        Args: { p_asked?: string; p_parent: string }
+        Returns: boolean
+      }
       workbook_book1_access: {
         Args: { p_child: string; p_parent: string }
         Returns: boolean

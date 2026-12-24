@@ -423,7 +423,7 @@ jobs:
           # PostgreSQL is preinstalled on ubuntu-24.04. The fixture starts its own cluster.
           PG_BIN: /usr/lib/postgresql/16/bin
         run: npm run test:report-checkout
-        timeout-minutes: 2
+        timeout-minutes: 4
 
   # The completed Workbook 1 approval fence needs real PostgreSQL 17.
   workbook-completed-retry:

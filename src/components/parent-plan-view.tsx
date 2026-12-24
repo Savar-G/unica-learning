@@ -38,6 +38,8 @@ function PlanSummary({ plan, offer, zone, cardUpdate, reasonInNote }: { plan: Pa
   );
 }
 
+const NoticeAsk = () => <p role="status" className="acct-alert">Before we can start this plan, please read and agree to <Link href="/account/maya-notice" prefetch={false}>how Maya, our AI Teaching Assistant, works</Link>.</p>;
+
 type Waiting = "pause" | "restart" | "cancel";
 interface PlanCard extends PlanRow {
   cancelBy: ParentPlan;
@@ -59,7 +61,7 @@ export function planCards(plans: Awaited<ReturnType<typeof familyPlans>>, stored
   return cards;
 }
 
-export function ParentPlanView({ plans, stored, zone, controls, pending, control, cancellation, note, closed, notice, billing }: {
+export function ParentPlanView({ plans, stored, zone, controls, pending, unagreed, control, cancellation, note, closed, notice, billing }: {
   plans: Awaited<ReturnType<typeof familyPlans>>; zone: FamilyZone; controls: boolean;
   stored?: FamilyBilling | null;
   note?: ReactNode;
@@ -69,6 +71,7 @@ export function ParentPlanView({ plans, stored, zone, controls, pending, control
   control?: (row: PlanRow) => ReactNode;
   cancellation?: (row: PlanRow) => ReactNode;
   pending?: ReadonlyMap<string, Waiting | null>;
+  unagreed?: ReadonlySet<string>;
 }) {
   const cards = planCards(plans, controls ? stored : null, pending);
   return (
@@ -82,6 +85,7 @@ export function ParentPlanView({ plans, stored, zone, controls, pending, control
           {cards.map(({ cardId, childName, plan, offer, cancelBy, waiting }) => (
             <ParentCard key={cardId} title={`${childName}'s plan`} action={TERMS} labelledBy={`pb-plan-${cardId}`} className="pb-plan">
               <PlanSummary plan={plan} offer={offer} zone={zone} cardUpdate={controls && plan.kind !== "unknown" ? "here" : undefined} reasonInNote={noteGivesCardReason(closed, childName)} />
+              {plan.kind === "not_started" && unagreed?.has(cardId) && <NoticeAsk />}
               <div className="pb-acts">
                 {!control && (waiting === "pause" || waiting === "restart") && <PlanControl cardId={cardId} name={childName} mode={waiting} pending />}
                 {waiting === "cancel" && <p role="status">Cancellation is not confirmed. Please email <Email />.</p>}

@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { readdirSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { setTimeout as delay } from "node:timers/promises";
 import { createRequire, Module } from "node:module";
 import { fileURLToPath } from "node:url";
 import { Client } from "pg";
 import { FREE_MONTHS, installFamilyPlans } from "./family_free_month.mjs";
+import { CHANGE as NOTICES, installMayaNotices } from "./maya_notice_basis.mjs";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const require = createRequire(import.meta.url);
@@ -31,6 +32,8 @@ export default async function checkPlanStartRecovery({ db: host, migration }) {
     const stranded = await strandBefore(db), lost = await loseBefore(db), takenBefore = await takeBefore(db);
     await refusesChangedText(db, migration);
     await db.query(migration(FREE_MONTHS));
+    await installMayaNotices(db, migration);
+    await db.query(migration(NOTICES));
     await staysTaken(db, takenBefore);
     const app = await application();
     await check(db, app, stranded, lost);
@@ -52,7 +55,8 @@ async function application() {
     export { supabaseCardRows } from "@/lib/card-reconcile-server";
     export { referralStarts, recoverReferrals, recordReferralInvoice, reconcileReferralInvoice } from "@/lib/referrals";
     export { referralStore } from "@/lib/referral-store";
-    export { stripeReferrals } from "@/lib/referral-stripe";`;
+    export { stripeReferrals } from "@/lib/referral-stripe";
+    export { MAYA_NOTICE_VERSION } from "@/lib/maya-notice";`;
   const built = await build({
     stdin: { contents: source, resolveDir: root, loader: "ts" }, tsconfig: root + "tsconfig.json",
     bundle: true, platform: "node", format: "cjs", packages: "external", write: false, logLevel: "error", alias: { "server-only": "data:text/javascript," },
@@ -87,6 +91,14 @@ async function refer(db, f, friend) {
   await command(db, { action: "apply", parent: f.parent, code: overview.code });
   return friend;
 }
+const NOTICE = readFileSync(root + "src/lib/maya-notice.ts", "utf8").match(/^export const MAYA_NOTICE_VERSION = "([^"]+)";/m)[1];
+const agree = (db, f, version = NOTICE) => db.query("select public.accept_maya_notice($1, $2, $1, 'agreed', clock_timestamp())", [f.parent, version]);
+const claimStart = (db, card, key, claim, generation = 1) => db.query("select public.claim_agreed_plan_start($1, $2, $3, 'pm', 'initial', 7999, '', $4, $5)", [card, generation, key, claim, NOTICE]);
+const claimRestart = async (db, f, card, key, claim, generation) => {
+  const { rows: [{ seen }] } = await db.query("select public.preview_plan_restart($1, $2, $3, $4) seen", [f.parent, card, generation, NOTICE]);
+  await db.query("select public.press_plan_restart($1, $2, clock_timestamp())", [f.parent, seen]);
+  await db.query("select public.claim_agreed_plan_start($1, $2, $3, 'pm', 'restart', 7999, '', $4, $5, $6)", [card, generation, key, claim, NOTICE, seen]);
+};
 const deletable = async (db, f) => (await db.query("select public.check_parent_family_deletion($1) answer", [f.parent])).rows[0].answer;
 
 async function strandBefore(db) {
@@ -260,7 +272,8 @@ async function corrected(db, peer) {
   }
   const start = async (f, n) => {
     const key = randomUUID();
-    await db.query("select public.claim_plan_start($1, 1, $2, 'pm', 'initial', 7999, '', $3)", [f.cards[n], key, randomUUID()]);
+    await agree(db, f);
+    await claimStart(db, f.cards[n], key, randomUUID());
     return { action: "start", parent: f.parent, child: f.children[n], customer: "cus_" + f.cards[n], key, paid: true, cents: 7999, coupon: "half", product: "unica_math" };
   };
   const holds = async (f) => (await db.query("select count(*)::int n from referral_operations where parent_id = $1 and state <> 'absent'", [f.parent])).rows[0].n;
@@ -412,6 +425,7 @@ async function lostComesBack(db, app, stripe, lost) {
   for (const [name, f] of Object.entries(lost)) {
     const began = async () => (await db.query("select r.started_at is not null began from referral_rewards r join referral_accounts a on a.id = r.account_id where a.parent_id = $1", [f.parent])).rows[0].began;
     if (await began() !== !f.coupon) wrong.push(`${name}: after the migration the reward ${await began() ? "is still held" : "is free"}`);
+    await agree(db, f, app.MAYA_NOTICE_VERSION);
     const answer = await app.startPlan(stripe.client, { cardSetup: f.cards[2], customer: "cus_" + f.cards[2], price: 79.99, deliveryConfirmed: true, purpose: "initial" }, new Date(), app.supabaseCardRows(data), app.referralStarts(referralServices(app, data, stripe))).catch((e) => ({ ok: false, error: e.message }));
     const plan = stripe.plans.find((p) => p.customer === "cus_" + f.cards[2]);
     if (!answer.ok || (plan.coupon ?? undefined) !== f.coupon) wrong.push(`${name}: the sibling pays ${plan?.cents} with ${plan?.coupon ?? "no"} discount ${answer.error ?? ""}`);
@@ -574,9 +588,12 @@ async function story(db, app, stripe, kind, referral, plan) {
   const data = supabase(db), rows = app.supabaseCardRows(data), services = referralServices(app, data, stripe);
   const n = kind === "sibling" ? 1 : 0, other = n + 1;
   const f = await newFamily(db, other + (referral === "a sibling uses it" ? 1 : 0)), customer = "cus_" + f.cards[n];
+  await agree(db, f, app.MAYA_NOTICE_VERSION);
   const press = async (child = n, purpose = kind === "restart" ? "restart" : "initial") => {
+    const once = () => pressStart(db, app, { stripe, rows, services, f, child, purpose });
     try {
-      return await app.startPlan(stripe.client, { cardSetup: f.cards[child], customer: "cus_" + f.cards[child], price: 79.99, deliveryConfirmed: true, purpose }, new Date(), rows, app.referralStarts(services));
+      const first = await once();
+      return first.error === "not_agreed" ? await once() : first;
     } catch (e) {
       return { ok: false, error: "refused", detail: e.message };
     }
@@ -629,7 +646,8 @@ async function released(db) {
     const f = await newFamily(db);
     await refer(db, f);
     const key = randomUUID(), claim = randomUUID();
-    await db.query("select public.claim_plan_start($1, 1, $2, 'pm', 'initial', 7999, '', $3)", [f.cards[0], key, claim]);
+    await agree(db, f);
+    await claimStart(db, f.cards[0], key, claim);
     await command(db, { action: "start", parent: f.parent, child: f.children[0], customer: "cus_" + f.cards[0], key, cents: 7999, coupon: "half", product: "unica_math" });
     await db.query("update referral_operations set invoice = $2 where start_key = $1", [key, invoice && `${invoice}_${end}`]);
     await db.query("update plan_starts set started_at = started_at - interval '25 hours' where start_key = $1", [key]);
@@ -650,7 +668,8 @@ async function rewardAfterRefusal(db) {
   })) {
     const f = await newFamily(db, 2), key = randomUUID(), claim = randomUUID();
     await refer(db, f);
-    await db.query("select public.claim_plan_start($1, 1, $2, 'pm', 'initial', 7999, '', $3)", [f.cards[0], key, claim]);
+    await agree(db, f);
+    await claimStart(db, f.cards[0], key, claim);
     await command(db, { action: "start", parent: f.parent, child: f.children[0], children: f.children, customer: "cus_" + f.cards[0], key, cents: 7999, coupon: "half", product: "unica_math" });
     const { rows: [{ id }] } = await db.query("select distinct e.reward_id id from referral_entitlements e where e.child_id = any($1)", [f.children]);
     const args = [id, f.children[1], f.parent];
@@ -688,13 +707,14 @@ async function everyOrder(db, app) {
         const name = `${kind}, ${paper}, the start ${end}${removed ? ", no sibling had a part and the child is deleted" : ""}, order: ${order}`;
         const stripe = fakeStripe(app.Stripe), data = supabase(db), rows = app.supabaseCardRows(data), services = referralServices(app, data, stripe);
         const n = kind === "sibling" ? 1 : 0, generation = kind === "restart" ? 2 : 1, f = await newFamily(db, n + 3), card = f.cards[n], key = randomUUID(), claim = randomUUID();
+        await agree(db, f);
         const press = (child) => app.startPlan(stripe.client, { cardSetup: f.cards[child], customer: "cus_" + f.cards[child], price: 79.99, deliveryConfirmed: true, purpose: "initial" }, new Date(), rows, app.referralStarts(services));
         if (kind !== "first child") {
           assert.equal((await press(0)).ok, true, "the earlier start");
           if (kind === "restart") stripe.plans[0].status = "canceled";
         }
         await refer(db, f);
-        await db.query("select public.claim_plan_start($1, $2, $3, 'pm', $4, 7999, '', $5)", [card, generation, key, kind === "restart" ? "restart" : "initial", claim]);
+        await (kind === "restart" ? claimRestart(db, f, card, key, claim, generation) : claimStart(db, card, key, claim));
         const { reservation } = await command(db, { action: "start", parent: f.parent, child: f.children[n], children: removed ? [f.children[n]] : [f.children[n], f.children[n + 1]], customer: "cus_" + card, key, cents: 7999, coupon: "half", product: "unica_math" });
         assert.ok(reservation, name);
         assert.equal((await db.query("select public.send_plan_start($1, $2, $3) sent", [card, generation, claim])).rows[0].sent, true);
@@ -738,11 +758,12 @@ async function everyOrder(db, app) {
 async function usedAfterSiblingTookIt(db) {
   for (const again of ["no", "after the sibling", "with the same part"]) {
     const all = await newFamily(db, 3), f = { parent: all.parent, children: all.children.slice(1), cards: all.cards.slice(1) }, keys = [randomUUID(), randomUUID(), randomUUID()], claims = keys.map(() => randomUUID());
-    await db.query("select public.claim_plan_start($1, 1, $2, 'pm', 'initial', 7999, '', $3)", [all.cards[0], randomUUID(), randomUUID()]);
+    await agree(db, all);
+    await claimStart(db, all.cards[0], randomUUID(), randomUUID());
     await db.query("select public.finish_plan_start($1, 1, 'started', $2, now(), false)", [all.cards[0], "sub_0"]);
     await refer(db, all);
     const start = async (attempt, child, generation) => {
-      await db.query("select public.claim_plan_start($1, $2, $3, 'pm', 'initial', 7999, '', $4)", [f.cards[child], generation, keys[attempt], claims[attempt]]);
+      await claimStart(db, f.cards[child], keys[attempt], claims[attempt], generation);
       return (await command(db, { action: "start", parent: f.parent, child: f.children[child], children: f.children, customer: "cus_" + f.cards[child], key: keys[attempt], cents: 7999, coupon: "half", product: "unica_math" })).reservation;
     };
     const samePart = again === "with the same part";
@@ -765,9 +786,17 @@ async function usedAfterSiblingTookIt(db) {
   await db.query("delete from parents");
 }
 
+async function pressStart(db, app, { stripe, rows, services, f, child, purpose }) {
+  const { rows: [next] } = await db.query("select coalesce(max(generation) filter (where state = 'open'), max(generation) + 1, 1) generation from plan_starts where card_setup_id = $1", [f.cards[child]]);
+  const { rows: [seen] } = await db.query("select public.preview_plan_restart($1, $2, $3, $4) id", [f.parent, f.cards[child], next.generation, app.MAYA_NOTICE_VERSION]);
+  if (purpose === "restart") await db.query("select public.press_plan_restart($1, $2, clock_timestamp())", [f.parent, seen.id]);
+  return app.startPlan(stripe.client, { cardSetup: f.cards[child], customer: "cus_" + f.cards[child], price: 79.99, deliveryConfirmed: true, purpose, ...(purpose === "restart" && { preview: seen.id }) }, new Date(), rows, app.referralStarts(services));
+}
+
 async function undecidedWhenReserved(db) {
   const f = await newFamily(db, 3), friend = await newFamily(db), keys = f.cards.map(() => randomUUID());
-  const claim = (n) => db.query("select public.claim_plan_start($1, 1, $2, 'pm', 'initial', 7999, '', $3)", [f.cards[n], keys[n], randomUUID()]);
+  await agree(db, f);
+  const claim = (n) => claimStart(db, f.cards[n], keys[n], randomUUID());
   const reserve = async (n) => (await db.query("select public.referral_command($1) reply", [JSON.stringify({ action: "start", parent: f.parent, child: f.children[n], customer: "cus_" + f.cards[n], key: keys[n], cents: 7999, coupon: "half", product: "unica_math" })])).rows[0].reply;
   await claim(0);
   await db.query("select public.finish_plan_start($1, 1, 'started', 'sub_0', now(), false)", [f.cards[0]]);
@@ -792,7 +821,8 @@ async function correctionCounts(db) {
   await refer(db, f);
   const { overview } = await command(db, { action: "overview", parent: other.parent });
   const unused = async () => (await command(db, { action: "preview", parent: f.parent, actor, code: overview.code, reason: "Synthetic" })).preview.unused;
-  await db.query("select public.claim_plan_start($1, 1, $2, 'pm', 'initial', 7999, '', $3)", [f.cards[0], key, holder]);
+  await agree(db, f);
+  await claimStart(db, f.cards[0], key, holder);
   await command(db, { action: "start", parent: f.parent, child: f.children[0], children: f.children, customer: "cus_" + f.cards[0], key, cents: 7999, coupon: "half", product: "unica_math" });
   assert.equal(await unused(), 2, "an open start holds a part for each child");
   await db.query("select public.refuse_plan_start($1, 1, $2)", [f.cards[0], holder]);
@@ -816,7 +846,8 @@ async function siblingWaits(db, app) {
     const stripe = fakeStripe(app.Stripe), data = supabase(db), rows = app.supabaseCardRows(data), services = referralServices(app, data, stripe), n = kind === "sibling" ? 1 : 0;
     const f = await newFamily(db, n + 3), asked = { count: 0, fails: 0 }, read = services.provider.invoices;
     services.provider.invoices = async (customer) => { asked.count++; if (asked.fails-- > 0) throw new Error("Synthetic Stripe outage"); return read(customer); };
-    const press = (child, purpose = "initial") => app.startPlan(stripe.client, { cardSetup: f.cards[child], customer: "cus_" + f.cards[child], price: 79.99, deliveryConfirmed: true, purpose }, new Date(), rows, app.referralStarts(services)).catch((e) => ({ ok: false, error: e.message }));
+    await agree(db, f, app.MAYA_NOTICE_VERSION);
+    const press = (child, purpose = "initial") => pressStart(db, app, { stripe, rows, services, f, child, purpose }).catch((e) => ({ ok: false, error: e.message }));
     if (kind !== "first child") {
       assert.equal((await press(0)).ok, true, "the earlier start");
       if (kind === "restart") stripe.plans[0].status = "canceled";
@@ -1022,7 +1053,9 @@ async function earliestPaymentDecides(db, app) {
     let outage = false;
     services.provider.invoices = async (customer) => { if (outage) throw new Error("Synthetic Stripe outage"); return read(customer); };
     const f = await newFamily(db, 4), friend = await newFamily(db, 1);
-    const press = (family, child, purpose) => app.startPlan(stripe.client, { cardSetup: family.cards[child], customer: "cus_" + family.cards[child], price: 79.99, deliveryConfirmed: true, purpose }, new Date(), rows, app.referralStarts(services)).catch((e) => ({ ok: false, error: e.message }));
+    await agree(db, f, app.MAYA_NOTICE_VERSION);
+    await agree(db, friend, app.MAYA_NOTICE_VERSION);
+    const press = (family, child, purpose) => pressStart(db, app, { stripe, rows, services, f: family, child, purpose }).catch((e) => ({ ok: false, error: e.message }));
     const pays = (family, child) => stripe.plans.findLast((p) => p.customer === "cus_" + family.cards[child])?.coupon ?? "full price";
     for (const child of [0, 1, 2]) {
       assert.equal((await press(f, child, "initial")).ok, true);
@@ -1077,10 +1110,11 @@ async function closeTogether(db, peer) {
   };
   for (const together of [false, true]) for (const first of Object.keys(CLOSE)) for (const second of Object.keys(CLOSE)) {
     const f = await newFamily(db, 3), [eldest, ...cards] = f.cards, children = f.children.slice(1), claims = cards.map(() => randomUUID()), keys = cards.map(() => randomUUID());
-    await db.query("select public.claim_plan_start($1, 1, $2, 'pm', 'initial', 7999, '', $3)", [eldest, randomUUID(), randomUUID()]);
+    await agree(db, f);
+    await claimStart(db, eldest, randomUUID(), randomUUID());
     await db.query("select public.finish_plan_start($1, 1, 'started', $2, now(), false)", [eldest, "sub_" + eldest]);
     await refer(db, f);
-    for (const [n, card] of cards.entries()) await db.query("select public.claim_plan_start($1, 1, $2, 'pm', 'initial', 7999, '', $3)", [card, keys[n], claims[n]]);
+    for (const [n, card] of cards.entries()) await claimStart(db, card, keys[n], claims[n]);
     for (const [n, card] of cards.entries()) {
       const { reservation } = await command(db, { action: "start", parent: f.parent, child: children[n], children, customer: "cus_" + card, key: keys[n], cents: 5999, coupon: "half", product: "unica_math" });
       assert.ok(reservation, "each start holds its part of the same reward");
@@ -1115,6 +1149,7 @@ async function promisedAgain(db, app, stripe) {
       const promise = () => db.query("select public.keep_checkout_free_month($1, $2, $3, '2026-11-01T00:00:00Z')", [f.parent, f.children[1], "cs_" + f.cards[1]]);
       const made = () => stripe.plans.filter((p) => p.customer === customer);
       const free = (plan) => plan.trial_end && plan.trial_end - Date.now() / 1000 > 720 * HOUR - 60;
+      await agree(db, f, app.MAYA_NOTICE_VERSION);
       assert.equal((await press(0)).ok, true);
       if (promised === "before the first request") await promise();
       stripe.next = first;
@@ -1143,7 +1178,8 @@ async function lateReservation(db) {
   const f = await newFamily(db);
   await refer(db, f);
   const key = randomUUID(), claim = randomUUID();
-  await db.query("select public.claim_plan_start($1, 1, $2, 'pm', 'initial', 7999, '', $3)", [f.cards[0], key, claim]);
+  await agree(db, f);
+  await claimStart(db, f.cards[0], key, claim);
   await db.query("select public.refuse_plan_start($1, 1, $2)", [f.cards[0], claim]);
   await assert.rejects(command(db, { action: "start", parent: f.parent, child: f.children[0], customer: "cus_" + f.cards[0], key, cents: 7999, coupon: "half", product: "unica_math" }), /plan_start_not_open/);
   assert.equal(await deletable(db, f), "ready");

@@ -15,12 +15,14 @@ import { planPrice } from "@/lib/subscription-plan";
 import type { StartPlanError } from "@/lib/plan-start-errors";
 import { firstDelivery } from "@/lib/workbook-delivery";
 import { workbookDeliveryStore } from "@/lib/workbook-delivery-store";
+import { pressedAt } from "@/lib/pressed-at";
 import { sendPlanStartEmail } from "@/lib/workbook-email-server";
 import { workbookStore } from "@/lib/workbook-store";
 
 const fail = (error: StartPlanError, status: number) => Response.json({ ok: false, error }, { status });
 
 export async function POST(request: Request, ctx: RouteContext<"/api/admin/cards/[id]/start">) {
+  const startedAt = +pressedAt(request);
   const admin = await adminSession();
   if (!admin) return new Response("Not found", { status: 404 });
   if (request.headers.get("origin") !== new URL(request.url).origin) return new Response("Forbidden", { status: 403 });
@@ -66,7 +68,6 @@ export async function POST(request: Request, ctx: RouteContext<"/api/admin/cards
     let releaseHold = true;
     try {
       const price = planPrice(Number(card.price), card.plan);
-      const startedAt = Date.now();
       const billingMethod = acceptance.status === "final" ? { acceptance }
         : acceptance.excludedMethods ? { excludedMethods: acceptance.excludedMethods } : {};
       const latest = await lowerPlacement(service, card.child_id).catch(() => "unread" as const);
