@@ -693,6 +693,30 @@ it("ends on today's marks: a score per page linking to its results, and the day'
   expect(text()).toContain("You can close this page.");
 });
 
+it("checks two photos at once, never three and never the same one twice, and a failed check does not stop the other", async () => {
+  for (const [id, page] of [["a", "p10"], ["b", "p11"], ["c", "p12"], ["d", "p13"]] as const) seed(id, page, { check: "checking" });
+  const server = global.fetch, asks: string[] = [], open = new Map<string, () => void>();
+  let most = 0;
+  vi.stubGlobal("fetch", async (path: string, init?: RequestInit) => {
+    const id = /scans\/([^/]+)\/preview$/.exec(path)?.[1];
+    if (!id || init?.method !== "POST") return server(path, init);
+    asks.push(id);
+    await new Promise<void>((resolve) => { open.set(id, resolve); most = Math.max(most, open.size); });
+    open.delete(id);
+    return id === "a" ? Response.json({ error: "unavailable" }, { status: 503 }) : server(path, init);
+  });
+  await render();
+  expect(asks).toEqual(["a", "b"]);
+  const release = async (id: string) => { await act(async () => open.get(id)!()); await settle(); };
+  await release("a");
+  expect(asks).toEqual(["a", "b", "c"]);
+  await release("b");
+  expect(asks).toEqual(["a", "b", "c", "d"]);
+  await release("c"); await release("d");
+  expect(asks).toEqual(["a", "b", "c", "d"]);
+  expect(most).toBe(2);
+});
+
 it("offers to scan an unfinished page again, and names a page our team is checking", async () => {
   markingOn = true;
   const sentAt = new Date().toISOString();

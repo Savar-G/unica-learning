@@ -53,6 +53,8 @@ async function api(path: string, init?: RequestInit, timeout = REQUEST_TIMEOUT_M
 const holdSeconds = (ms: number) => Math.min(600, Math.max(1, Math.ceil(ms / 1000)));
 const CAPTURE_HOLD_SECONDS = 600;
 export const CAPTURE_RENEW_MS = 270_000;
+// External (Supabase begin_scan_calibration): answers "busy" when a family already has 2 active uploads, checks and marking jobs.
+const CHECKS_AT_ONCE = 2;
 const codeOf = (error: unknown) => (error instanceof Error ? error.message : "unavailable");
 function noteScanning() {
   try { document.cookie = `${SCANNING_COOKIE}=1; Max-Age=${SCANNING_SECONDS}; Path=/; SameSite=Lax${location.protocol === "https:" ? "; Secure" : ""}`; } catch {}
@@ -159,7 +161,7 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
   const running = useRef(new Set<string>());
   const naps = useRef(new Set<() => void>());
   const pumpRef = useRef<() => void>(() => {});
-  const checking = useRef(false);
+  const checking = useRef({ workers: 0, ids: new Set<string>() });
   const asked = useRef(new Map<string, number>());
   const busyAsked = useRef(new Map<string, number>());
   const savedAsked = useRef(new Set<string>());
@@ -231,7 +233,7 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
     listFlight.current = null; setFailedChecks(new Set());
     for (const url of urls.current.values()) URL.revokeObjectURL(url);
     urls.current.clear(); fetching.current.clear(); asked.current.clear(); savedAsked.current.clear();
-    running.current.clear(); wakeAll(); checking.current = false; replacing.current = null;
+    running.current.clear(); wakeAll(); checking.current = { workers: 0, ids: new Set() }; replacing.current = null;
     setThumbs({}); setUnavailable(new Set()); putUploads([]); setListing(null); setSheet(null); setSending(false); setMessage(null); setLoadFailed(false);
     held.current.clear(); heldAt.current.clear(); siblingIds.current.clear(); setSiblingPages([]); dueAsked.current = false; filedOf.current.clear(); setBatch([]); setProblems({}); setTried(new Set()); setShots([]); setAnnounce(""); setLanded({}); setElsewhere([]); setCapturing(false); setRetakeAt(0);
   }, [putUploads, wakeAll]);
@@ -355,17 +357,21 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
     void (async () => { for (let i = 0; i < wanted.length; i += 2) { if (version !== epoch.current) return; await Promise.all(wanted.slice(i, i + 2).map(one)); } })();
   }, [listing, keepUrl]);
 
-  const runChecks = useCallback(async () => {
-    if (checking.current || !listing?.checks || !navigator.onLine || document.visibilityState !== "visible") return;
-    checking.current = true;
+  const checkPhotos = useCallback(async (pool: { workers: number; ids: Set<string> }) => {
+    if (!listing) return;
     const version = epoch.current;
+    let mine: string | null = null;
+    const letGo = () => { if (mine) pool.ids.delete(mine); mine = null; };
+    pool.workers++;
     try {
       for (;;) {
+        letGo();
         const now = Date.now();
-        const next = listing.photos.filter((p) => p.state === "saved" && (p.check === "checking" || (photoCheckPending(p) && !p.photoCheck)) && !failedChecks.has(p.id) && !unavailable.has(p.id) && now - (asked.current.get(p.id) ?? 0) > CHECK_ASK_MS)
+        const next = listing.photos.filter((p) => p.state === "saved" && !pool.ids.has(p.id) && (p.check === "checking" || (photoCheckPending(p) && !p.photoCheck)) && !failedChecks.has(p.id) && !unavailable.has(p.id) && now - (asked.current.get(p.id) ?? 0) > CHECK_ASK_MS)
           .sort((a, b) => a.createdAt.localeCompare(b.createdAt))[0];
         if (!next || version !== epoch.current) return;
         asked.current.set(next.id, now);
+        mine = next.id; pool.ids.add(next.id);
         const answer = await api(`/api/account/scans/${next.id}/preview`, { method: "POST", headers: { "Content-Type": "application/json" } }).catch(() => null);
         if (version !== epoch.current) return;
         if (!answer?.preview?.status) { setFailedChecks((s) => new Set(s).add(next.id)); return; }
@@ -381,9 +387,13 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
         }
         if (status !== "unavailable") return;
       }
-    } finally { if (version === epoch.current) checking.current = false; }
+    } finally { letGo(); pool.workers--; }
   }, [listing, unavailable, failedChecks, load]);
-  useEffect(() => { void runChecks(); }, [runChecks]);
+  const runChecks = useCallback(() => {
+    if (!listing?.checks || !navigator.onLine || document.visibilityState !== "visible") return;
+    for (let free = CHECKS_AT_ONCE - checking.current.workers; free > 0; free--) void checkPhotos(checking.current);
+  }, [listing, checkPhotos]);
+  useEffect(() => { runChecks(); }, [runChecks]);
 
   const photos = useMemo(() => (listing?.photos ?? []).map((p) => (failedChecks.has(p.id) ? { ...p, checkFailed: true } : unavailable.has(p.id) && p.check === "checking" ? { ...p, check: "unavailable" as const } : p)), [listing, unavailable, failedChecks]);
 
