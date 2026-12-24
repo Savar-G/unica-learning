@@ -7,7 +7,7 @@ import type { HistoryPage } from "@/lib/scan-history";
 import { historyLine } from "@/lib/scan-history-line";
 import "./scan-pages.css";
 
-export interface HistoryListing { pages: HistoryPage[]; counts: Record<string, number>; after: string | null }
+export interface HistoryListing { pages: HistoryPage[]; counts: Record<string, number>; after: string | null; version?: string | null; unchanged?: boolean }
 export type HistoryState = "loading" | "ready" | "failed" | "unavailable";
 type Scope = { parent: string; child: string; books?: readonly string[] };
 type HistoryPosition = { index: number; after: string | null };
@@ -28,7 +28,7 @@ function HistoryRequest({ parent, child, books, status, position, onStatus, onPo
   const { index, after } = position;
   const [listing, setListing] = useState<HistoryListing | null>(null), [state, setState] = useState<HistoryState>("loading");
   useEffect(() => {
-    let live = true, running = false;
+    let live = true, running = false, known: string | null = null;
     const controller = new AbortController();
     const close = () => { live = false; controller.abort(); setListing(null); setState("unavailable"); };
     const auth = browserClient().auth.onAuthStateChange((_event, session) => { if (session?.user.id !== parent) close(); });
@@ -38,15 +38,15 @@ function HistoryRequest({ parent, child, books, status, position, onStatus, onPo
       if (!live || running) return;
       running = true;
       try {
-        const response = await fetch(`/api/account/scans/history?${query}`, { cache: "no-store", signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15_000)]) });
+        const response = await fetch(`/api/account/scans/history?${query}${known ? `&known=${known}` : ""}`, { cache: "no-store", signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15_000)]) });
         if (!live) return;
         if ([401, 403, 404].includes(response.status)) { close(); return; }
         if (!response.ok) throw new Error("unavailable");
         const data: HistoryListing = await response.json();
-        if (!live) return;
+        if (!live || (known && data.unchanged)) return;
         if (data.pages.some(page => page.childId !== child || (books && page.workbookId !== books[index]))) { close(); return; }
-        setListing(data); setState("ready");
-      } catch { if (live) { setListing(null); setState("failed"); } }
+        known = data.version ?? null; setListing(data); setState("ready");
+      } catch { if (live) { known = null; setListing(null); setState("failed"); } }
       finally { running = false; }
     };
     void load();

@@ -12,6 +12,8 @@ export interface HistoryRecord {
 }
 export interface HistoryFilter { child?: string; workbook?: string; status?: "all" | "review" | "failed"; after?: string;
   scannedOnly?: boolean }
+export const HISTORY_LIST_PAGES = 25;
+export const WHOLE_BOOK_PAGES = 500;
 export interface HistoryBudget { period: string; cap: number; reported: number; held: number; unknown: number; reserved: number }
 export interface HistoryPage extends Omit<HistoryRecord, "marks" | "photos" | "jobs" | "spend"> {
   status: HistoryStatus; label: string; photo: string | null; photoAvailable: boolean; failedJob: boolean;
@@ -57,9 +59,9 @@ export function historyCosts(records: readonly HistoryRecord[], pages: readonly 
     accepted, perAccepted: accepted > 0 && !unknown.length ? reported / accepted : null, split: [...split.values()].sort((a, b) => `${a.date}:${a.model}:${a.outcome}`.localeCompare(`${b.date}:${b.model}:${b.outcome}`)) };
 }
 export interface HistoryStore { read(filter: HistoryFilter): Promise<{ pages: HistoryRecord[]; budget: HistoryBudget | null; admin?: boolean } | null> }
-export async function readScanHistory(store: HistoryStore, filter: HistoryFilter, now: number, limit = 25, skipChildren: ReadonlySet<string> = new Set(),
+export async function readScanHistory(store: HistoryStore, filter: HistoryFilter, now: number, limit = HISTORY_LIST_PAGES, skipChildren: ReadonlySet<string> = new Set(),
   uncounted: ReadonlySet<string> = new Set()) {
-  if (!Number.isInteger(limit) || limit < 1 || limit > 100) throw new Error("history_limit");
+  if (!Number.isInteger(limit) || limit < 1 || limit > WHOLE_BOOK_PAGES) throw new Error("history_limit");
   const { scannedOnly, ...storeFilter } = filter;
   const ordered = Boolean(filter.child || filter.workbook);
   let matches: { r: HistoryRecord; p: HistoryPage }[] = [];
