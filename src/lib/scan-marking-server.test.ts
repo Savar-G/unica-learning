@@ -52,6 +52,7 @@ const db = createClient<Database>("https://marking-launch.example.test", "synthe
       expect(url.searchParams.get(field)).toBe(`eq.${parent}`);
       return Response.json((isTest ? state.test : state.admin) ? [{ [field]: state.wrongParent ? "other-family" : parent }] : []);
     }
+    if (url.pathname.endsWith("/scan_limits")) return Response.json([{ active_jobs: 2 }]);
     if (url.pathname.endsWith("/scan_photos")) {
       if (!state.photo) return Response.json([]);
       expect(url.searchParams.get("parent_id")).toBe(`eq.${parent}`);
@@ -151,7 +152,7 @@ it("refuses unlisted direct work and already-sent recovery work without dispatch
   ]);
   expect(direct).toBe("off");
   expect(recovery).toEqual({ status: "processed", results: ["off"] });
-  expect(state.queries.map(q => q.pathname)).toEqual(["/rest/v1/rpc/recover_scan_marking_oldest", "/rest/v1/rpc/recover_scan_marking_oldest"]);
+  expect(state.queries.map(q => q.pathname)).toEqual(["/rest/v1/scan_limits", "/rest/v1/rpc/recover_scan_marking_oldest", "/rest/v1/rpc/recover_scan_marking_oldest"]);
   expect(state.commands).toEqual([]); expect(profile.calls).toBe(0);
 });
 

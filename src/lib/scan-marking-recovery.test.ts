@@ -234,3 +234,21 @@ it.each(["pending", "finished"] as const)("stops after a rate-limited photo retu
   expect(log).toHaveBeenLastCalledWith("[scan-marking-recovery]", expect.stringContaining('"retry_after_s":60'));
   log.mockRestore();
 });
+
+it("marks several families' photos at once when the limit allows, each photo once", async () => {
+  photos(12);
+  let running = 0, most = 0;
+  const counting = async (...args: Parameters<typeof mark>) => { most = Math.max(most, ++running); try { return await mark(...args); } finally { running--; } };
+  const run = await recoverScanMarking(db, env, open, { ...deps(), limit: async () => 6, mark: counting as never });
+  expect(run.results).toEqual(Array(12).fill("finished"));
+  expect([...claims.marked.values()]).toEqual(Array(12).fill(1));
+  expect(claims.charges).toBe(12);
+  expect(most).toBe(4);
+});
+
+it("a list read that fails while others are marking waits for them, then ends the run", async () => {
+  photos(3);
+  const failing = async (...args: Parameters<typeof mark>) => { list.failNext = true; return mark(...args); };
+  await expect(recoverScanMarking(db, env, open, { ...deps(), limit: async () => 6, mark: failing as never })).rejects.toThrow("marking_recovery");
+  expect(claims.leased.size).toBe(0);
+});

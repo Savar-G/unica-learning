@@ -73,6 +73,16 @@ const shownBox = (m: ReturnType<typeof setup>, number: number) => {
 const cropRaster = async (m: ReturnType<typeof setup>, part: string, t: string) => greyRaster(m.objects.get(scanPartPath(PARENT, PHOTO, t, part))!);
 
 describe("making the crops", () => {
+  it("uses the photo it was handed instead of downloading it, with the same result", async () => {
+    const [downloaded, handed] = [setup(), setup()];
+    const download = vi.spyOn(handed.store, "photoBytes");
+    const first = await runScanCrops(downloaded.store, ref, token(1));
+    expect(await runScanCrops(handed.store, ref, token(1), { photoBytes })).toEqual(first);
+    expect(first.status).toBe("ready");
+    expect(download).not.toHaveBeenCalled();
+    expect(handed.objects).toEqual(downloaded.objects);
+  });
+
   it("keeps 10, 25 and 40 px overruns through a printed line in shadow and stops before neighbouring ink", async () => {
     const printed = blankPage(W, H), size = { width: 1500, height: 1900 };
     for (const mark of SCAN_MARKS) drawMark(printed, mark, POINTS[mark]);

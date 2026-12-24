@@ -39,36 +39,42 @@ export function applyTransform(t: Transform, p: Point): Point {
   return { x: (t[0] * p.x + t[1] * p.y + t[2]) / w, y: (t[3] * p.x + t[4] * p.y + t[5]) / w };
 }
 
+const greyCache = new WeakMap<Uint8Array, Uint8Array>();
+
 export function toGrey(r: Raster): Uint8Array {
-  if (r.channels === 1) return r.data;
+  const { data } = r;
+  if (r.channels === 1) return data;
+  const held = greyCache.get(data);
+  if (held) return held;
   const out = new Uint8Array(r.width * r.height);
-  for (let i = 0, j = 0; i < out.length; i++, j += 3) out[i] = (77 * r.data[j] + 150 * r.data[j + 1] + 29 * r.data[j + 2]) >> 8;
+  for (let i = 0, j = 0; i < out.length; i++, j += 3) out[i] = (77 * data[j] + 150 * data[j + 1] + 29 * data[j + 2]) >> 8;
+  greyCache.set(data, out);
   return out;
 }
 
 export function warpBox(photo: Raster, t: Transform, box: Box, out: { width: number; height: number }, shape?: SheetShape): Raster {
   const { channels, width: w, height: h, data } = photo;
   const result = new Uint8Array(out.width * out.height * channels);
-  const sx = box.width / out.width, sy = box.height / out.height;
-  for (let oy = 0; oy < out.height; oy++) {
+  const sx = box.width / out.width, sy = box.height / out.height, stride = w * channels;
+  const [t0, t1, t2, t3, t4, t5, t6, t7, t8] = t;
+  for (let oy = 0, at = 0; oy < out.height; oy++) {
     const by = box.y + (oy + 0.5) * sy;
-    for (let ox = 0; ox < out.width; ox++) {
-      const bx = box.x + (ox + 0.5) * sx;
-      const { x: px, y: py } = shape ? shape(bx, by) : { x: bx, y: by };
-      const d = t[6] * px + t[7] * py + t[8];
-      const u = (t[0] * px + t[1] * py + t[2]) / d - 0.5;
-      const v = (t[3] * px + t[4] * py + t[5]) / d - 0.5;
-      const at = (oy * out.width + ox) * channels;
-      if (u < 0 || v < 0 || u >= w - 1 || v >= h - 1) {
-        result.fill(255, at, at + channels);
+    for (let ox = 0; ox < out.width; ox++, at += channels) {
+      let px = box.x + (ox + 0.5) * sx, py = by;
+      if (shape) { const p = shape(px, py); px = p.x; py = p.y; }
+      const d = t6 * px + t7 * py + t8;
+      const u = (t0 * px + t1 * py + t2) / d - 0.5;
+      const v = (t3 * px + t4 * py + t5) / d - 0.5;
+      if (!(u >= 0 && v >= 0 && u < w - 1 && v < h - 1)) {
+        for (let c = 0; c < channels; c++) result[at + c] = 255;
         continue;
       }
-      const x0 = Math.floor(u), y0 = Math.floor(v), fx = u - x0, fy = v - y0;
+      const x0 = u | 0, y0 = v | 0, fx = u - x0, fy = v - y0, gx = 1 - fx, gy = 1 - fy;
       const i = (y0 * w + x0) * channels;
-      for (let c = 0; c < channels; c++) {
-        const top = data[i + c] * (1 - fx) + data[i + channels + c] * fx;
-        const bottom = data[i + w * channels + c] * (1 - fx) + data[i + w * channels + channels + c] * fx;
-        result[at + c] = Math.round(top * (1 - fy) + bottom * fy);
+      for (let c = i, to = at; c < i + channels; c++, to++) {
+        const top = data[c] * gx + data[c + channels] * fx;
+        const bottom = data[c + stride] * gx + data[c + stride + channels] * fx;
+        result[to] = (top * gy + bottom * fy + 0.5) | 0;
       }
     }
   }
