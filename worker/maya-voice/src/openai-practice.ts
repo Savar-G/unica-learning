@@ -5,7 +5,6 @@ import { chatClient, LIVE_CHECK_MODEL, type ChatService } from "@/lib/maya-live-
 import type { LiveService } from "./live-service";
 
 const OPENAI = "https://api.openai.com/v1";
-const USED_UP = new Set(["credit_balance_exhausted", "insufficient_quota"]);
 const ownName = (model: string) => model.replace(/^openai\//, "");
 
 export function openaiPractice(apiKey: string, options: { baseURL?: string; send?: typeof fetch } = {}): LiveService {
@@ -18,16 +17,15 @@ export function openaiPractice(apiKey: string, options: { baseURL?: string; send
   };
 }
 
-export async function creditsLeft(apiKey: string, options: { baseURL?: string; send?: typeof fetch } = {}): Promise<boolean> {
-  const { baseURL = OPENAI, send = fetch } = options;
-  const response = await send(`${baseURL}/chat/completions`, {
+export async function creditsLeft(apiKey: string, send: typeof fetch = fetch): Promise<boolean> {
+  const response = await send(`${OPENAI}/chat/completions`, {
     method: "POST", redirect: "error", signal: AbortSignal.timeout(20_000),
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
     body: JSON.stringify({ model: ownName(LIVE_CHECK_MODEL), messages: [{ role: "user", content: "Say ok." }], reasoning_effort: "low", max_completion_tokens: 200 }),
   });
   if (response.ok) return true;
-  const { error } = await response.json().catch(() => ({})) as { error?: { code?: string; type?: string } };
-  if (response.status === 429 && USED_UP.has(error?.code ?? error?.type ?? "")) return false;
+  const { error } = await response.json().catch(() => ({})) as { error?: { code?: string } };
+  if (response.status === 429 && error?.code === "credit_balance_exhausted") return false;
   throw new Error(`OpenAI answered ${response.status}${error?.code ? ` (${error.code})` : ""}.`);
 }
 

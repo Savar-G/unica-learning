@@ -9,7 +9,7 @@ import { liveVoice } from "./live-mouth";
 import { creditsLeft, openaiPractice, practiceOn } from "./openai-practice";
 
 const answering = (body: unknown, status = 200) => vi.fn<typeof fetch>(async () => new Response(JSON.stringify(body), { status }));
-const refusing = (code: string, status = 429) => creditsLeft("sk-test", { send: answering({ error: { code, type: "insufficient_quota" } }, status) });
+const refusing = (code: string, status = 429) => creditsLeft("sk-test", answering({ error: { code, type: "insufficient_quota" } }, status));
 
 describe("practice calls on the OpenAI credits", () => {
   it("opens the voice line straight to OpenAI with its own key and model name", async () => {
@@ -45,9 +45,10 @@ describe("practice calls on the OpenAI credits", () => {
   });
 
   it("knows used-up credits from every other refusal", async () => {
-    expect(await creditsLeft("sk-test", { send: answering({}) })).toBe(true);
+    expect(await creditsLeft("sk-test", answering({}))).toBe(true);
     expect(await refusing("credit_balance_exhausted")).toBe(false);
     await expect(refusing("rate_limit_exceeded")).rejects.toThrow("429 (rate_limit_exceeded)");
+    await expect(refusing("insufficient_quota")).rejects.toThrow("429 (insufficient_quota)");
     await expect(refusing("project_spend_limit_exceeded")).rejects.toThrow("project_spend_limit_exceeded");
     await expect(refusing("invalid_api_key", 401)).rejects.toThrow("401 (invalid_api_key)");
   });

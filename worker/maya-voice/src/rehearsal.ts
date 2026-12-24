@@ -110,8 +110,8 @@ class Ear extends voice.AudioOutput {
 }
 
 function openaiKey(): string {
-  const key = process.env.MAYA_PRACTICE_OPENAI_KEY;
-  if (!key) throw new Error("MAYA_PRACTICE_OPENAI_KEY is not set");
+  const key = process.env.MAYA_PRACTICE_OPENAI_KEY ?? "";
+  if (!/^[!-~]+$/.test(key)) throw new Error("MAYA_PRACTICE_OPENAI_KEY is not set, or has a space or line break in it");
   return key;
 }
 
@@ -187,7 +187,7 @@ async function play(plan: Rehearsal, ready: Awaited<ReturnType<typeof prepare>>,
     const maths = (row.trace?.turns ?? []).flatMap((turn) => turn.kind === "maya" ? turn.attempts.flatMap((a) => a.math ?? []) : []).filter((m) => m.verdict !== "true");
     const numbers = row.trace ? liveNumbers(row.trace) : null;
     const childHeard = numbers !== null && numbers.childTurns > 0 && numbers.unheard === 0;
-    return { name: plan.name, look: plan.look, endedAlone, passedEnd: endedAlone === plan.ends && childHeard, outcome: row.outcome, heardAt: heardAt.map(Math.round), numbers, said, maths, log };
+    return { name: plan.name, look: plan.look, endedAlone, passedEnd: endedAlone === plan.ends && childHeard && row.outcome?.reason !== "technical_issue", outcome: row.outcome, heardAt: heardAt.map(Math.round), numbers, said, maths, log };
   } finally {
     clearInterval(pace);
     await stage.finish().catch(() => {});
