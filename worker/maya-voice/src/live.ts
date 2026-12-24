@@ -69,6 +69,7 @@ export class LiveCallRun {
   private guarded: Promise<void> | null = null;
   private sealed = false;
   private gone = false;
+  private leftAt: number | undefined;
   private leaving = false;
   private readonly retry = new LineRetry({ now: () => this.timers.now(), reopen: () => this.options.mouth.reopen?.(), down: () => !!this.options.mouth.down?.(), behind: () => !!this.options.mouth.behind?.() });
   private readonly worries: ChildLine[] = [];
@@ -335,8 +336,8 @@ export class LiveCallRun {
     if (this.going && this.going.cause !== "child_stopped") this.going = null;
     const heard = this.live.hear(text, apart, { from, steps });
     this.math.again(this.live.changed(this.words.loose));
+    if (here || !this.childHere) this.drawings.show(heard.board);
     if (here) {
-      this.drawings.show(heard.board);
       if (heard.notes.length) this.options.mouth.think(heard.notes.join("\n").slice(0, 1400));
     }
     this.save();
@@ -461,6 +462,7 @@ export class LiveCallRun {
   }
 
   async childLeft(how: "hang_up" | "dropped") {
+    if (this.finishing) this.leftAt ??= this.timers.now();
     if (this.finishing || !this.childHere) return;
     this.words.flush();
     this.release();
@@ -480,8 +482,13 @@ export class LiveCallRun {
       void this.finish(how === "hang_up" ? { reason: "child_stopped" } : { detail: "the child's connection dropped and did not come back" }));
   }
 
-  hangUp() { this.gone = true; return this.finish({ reason: "child_stopped" }); }
-  workerShutdown() { this.gone = true; return this.finish({ detail: "the voice worker stopped" }); }
+  private quit(how: FinishOptions) {
+    this.gone = true;
+    this.leftAt ??= this.timers.now();
+    return this.finish(how);
+  }
+  hangUp() { return this.quit({ reason: "child_stopped" }); }
+  workerShutdown() { return this.quit({ detail: "the voice worker stopped" }); }
   async closing() {
     if (!this.joined) return this.finishing ? this.heardOut : undefined;
     void this.workerShutdown();
@@ -539,7 +546,7 @@ export class LiveCallRun {
       let failed = this.call.lost;
       try {
         await within(this.timers, CLOSE_LIMIT_MS, this.drawings.settled(this.childHere), undefined);
-        if (this.childHere) await this.call.connection("child_left");
+        if (this.childHere) await this.call.connection("child_left", this.leftAt);
         await this.call.connection("agent_left");
         if (more.limit && !this.live.ended) await this.call.limit();
         else await this.call.end(how);
