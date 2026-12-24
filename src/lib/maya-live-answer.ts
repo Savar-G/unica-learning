@@ -1,4 +1,5 @@
 import { numbersIn } from "@/lib/maya-live-board";
+import { ASKS_HELP, GUESSED } from "@/lib/maya-live-words";
 import type { Operation } from "@/lib/question-package";
 
 export const NUMBER = "(?:[\\d,.]+|(?:(?:zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\\w+teen|\\w+ty|hundred|thousand|and)[ -]?)+)";
@@ -243,6 +244,18 @@ export function cleanAnswer(text: string, question: string): number | null {
   const [sum, asked] = [sumOf(said), sumAsked(question)];
   const value = ALONE.test(said) && numbersIn(said).length === 1 ? numbersIn(said)[0] : sum && asked && sum.a === asked.a && sum.b === asked.b && sum.sign === asked.sign ? sum.c : null;
   return value === null || withoutSums(marked(plain), question, value).wrong ? null : value;
+}
+
+const ENDS_IN = "(?:it's|it is|that's|that is|(?:it|that) (?:makes|equals|comes to|should be|must be|has to be)|(?:the|my) (?:final |whole )?answer is|i (?:got|get|have)|i changed (?:it|my answer) to)";
+const LAST_CLAIM = new RegExp(`^(?:.*\\w[,.;!]*\\s+(?:so|and|then),? (?:(?:${SMALL}|i think),? )*(?:(?:${ENDS_IN}|got) )|.*\\w[,.;!]*\\s+so,? |.*\\w[,.;!]+\\s+(?:(?:${SMALL}|i think),? )*${ENDS_IN} |(?:(?:${SMALL}|i think),? )*${ENDS_IN} )(?:(?:now|just) )?(${NUMBER})(?: (?:now|then))?[.!]*$`, "i");
+const NOT_THIS = new RegExp(`\\b(?:${EARLIER_ONE}\\b|(?:page|question|problem|number|grade|room|level|line|step) (?:\\d|${DIGIT}\\b))`, "i");
+export function endClaim(text: string, question: string, answer: unknown): string | null {
+  const plain = plainAnswer(text).trim();
+  const found = LAST_CLAIM.exec(plain);
+  const values = found ? numbersIn(found[1]) : [];
+  if (!found || typeof answer !== "number" || answer < 10 || values.length !== 1 || values[0] !== answer || onTheWay(question, answer) !== null) return null;
+  if (plain.includes("?") || turnsBack(plain) || outsideHelp(plain) || GUESSED.test(plain) || ASKS_HELP.test(plain) || LONG_AGO.test(plain.toLowerCase()) || NOT_THIS.test(plain)) return null;
+  return withoutSums(marked(plain), question, answer).wrong ? null : `It's ${answer}.`;
 }
 
 export function trueStep(text: string, answer: number): boolean {

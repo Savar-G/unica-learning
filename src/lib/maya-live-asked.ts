@@ -1,5 +1,6 @@
-import { bareAnswer, sumOf } from "@/lib/maya-live-answer";
+import { bareAnswer, endClaim, plainAnswer, sumOf } from "@/lib/maya-live-answer";
 import { numbersIn } from "@/lib/maya-live-board";
+import { step, type Session } from "@/lib/maya";
 import { asksSum } from "@/lib/maya/neutral-talk";
 import { stepFacts } from "@/lib/maya/tutor";
 import { spotId } from "@/lib/maya-live-math";
@@ -77,6 +78,13 @@ export function helpedLate(question: string, turns: readonly TraceTurn[], marks:
     const at = from + HEARD_AFTER_MS;
     return !!text && spot.turn >= since && at >= said.from && at <= until && ((tried && !onlyWaits(text)) || givesHelp(question, text, [child]));
   });
+}
+
+export function readable(session: Session, at: number, heard: string, question: string, answer: unknown): string {
+  const [text, claim] = [plainAnswer(heard), endClaim(heard, question, answer)];
+  if (!claim) return text;
+  const read = step(session, { type: "child_turn", at, text }).session;
+  return step(read, { type: "live_heard", at }).session.solved === "child" ? text : claim;
 }
 
 export function knownValues(pkg: OperationPackage): Set<number> {

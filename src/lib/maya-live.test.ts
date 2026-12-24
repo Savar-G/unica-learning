@@ -44,6 +44,35 @@ describe("the live lesson", () => {
     expect(liveSummary([trace])).toMatchObject({ calls: 1, solved: 1, independent: 1, childTurns: 1, mayaTurns: 2 });
   });
 
+  it.each(["The tens are four now, so it's 24.", "4 tens and 12 ones, so 24.", "Because the tens are four, it's 24.", "I carried the one and got 24.", "Oh, so it should be 24."])("credits an answer that ends an explanation after a mistake: %s", async (line) => {
+    const { live } = await lesson();
+    live.say("What's your first idea?");
+    live.replied();
+    live.hear("I got 34");
+    live.say("How did you handle that trade, between the tens and ones?");
+    live.replied();
+    expect(live.hear(line, true).notes.join(" ")).toMatch(/right whole answer/);
+    live.say("Yes, that's it. 24.");
+    live.close("maya_closed");
+    const trace = await live.finish();
+    checked(trace);
+    expect(trace.outcome).toMatchObject({ reason: "solved" });
+    expect(live.session.assistance).not.toContain("answer_given");
+    expect(live.trace().turns.filter((t) => t.kind === "child").map((t) => t.text)).toEqual(["I got 34", line]);
+    expect(live.trace().live?.events.map((e) => e.kind)).toContain("right");
+  });
+
+  it.each(["The tens are four now, so it's 34.", "My brother says the tens are four, so it's 24.", "The tens are four now, so it's not 24.", "The tens are four now, so is it 24?"])("does not credit: %s", async (line) => {
+    const { live } = await lesson();
+    live.say("What's your first idea?");
+    live.replied();
+    live.hear("I got 34");
+    live.say("How did you handle that trade, between the tens and ones?");
+    live.replied();
+    live.hear(line, true);
+    expect(live.session.solved === "child" && !live.session.assistance.includes("hint")).toBe(false);
+  });
+
   it("gives the math check the talk before the sentence, and no verdict of its own", async () => {
     const { live } = await lesson("add-27-39");
     live.say("Hi Robin!");
