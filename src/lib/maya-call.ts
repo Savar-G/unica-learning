@@ -22,7 +22,7 @@ import { liveReady, liveSession, LIVE_USD_PER_MINUTE, type LiveSession } from "@
 import { liveNumbers, liveView, type LiveView } from "@/lib/maya-live-report";
 import { needsReading } from "@/lib/maya-live-safety";
 import { showName } from "@/lib/maya-chat";
-import { packageHash, type MayaTrace } from "@/lib/maya-trace";
+import { packageHash, spokenRedactor, type MayaTrace } from "@/lib/maya-trace";
 import type { SpokenLine } from "@/lib/maya-voice-lines";
 import { type QuestionPackage, type QuestionRef } from "@/lib/question-package";
 import { teachingPackage } from "@/lib/maya-teaching";
@@ -323,7 +323,7 @@ export interface VoiceCall {
   tick(): Promise<VoiceTurn>;
   writing(status: "started" | "done"): Promise<VoiceTurn>;
   limit(): Promise<void>;
-  connection(kind: ConnectionKind): Promise<void>;
+  connection(kind: ConnectionKind, when?: number): Promise<void>;
   meter(): Promise<VoiceTurn | null>;
   cover?(): Promise<boolean>;
   raise?(severity: Severity): Promise<void>;
@@ -958,8 +958,11 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
           monitorProduct("maya.recovery_failed", { callId: record.id, step: "voice" });
         });
       };
+      const redacted = spokenRedactor();
+      let leftAt: number | null = null;
       const connected = async (endedAt: number): Promise<CallChange> => {
         const events = await log.read(record.id);
+        if (leftAt !== null) events.push({ kind: "child_left", at: Math.max(leftAt, ...events.filter((e) => e.kind === "child_joined").map((e) => e.at)) });
         return { connectedSeconds: connectedSeconds(events, Math.max(endedAt, seams.clock(), ...events.map((e) => e.at))) };
       };
       const startedAt = (): string | null => {
@@ -1172,7 +1175,7 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
       const call: VoiceCall = {
         ...(live ? {
           live, save: () => { flush(); return queue; },
-          lines: () => transcriptOf(live).flatMap((line) => (line.speaker === "note" ? [] : [{ ...line, text: showName(line.text, name) }])),
+          lines: () => transcriptOf({ turns: live.turns.map(redacted) }).flatMap((line) => (line.speaker === "note" ? [] : [{ ...line, text: showName(line.text, name) }])),
         } : {}),
         id: record.id,
         get session() {
@@ -1253,7 +1256,8 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
           await queue;
           await stopMeter();
         },
-        async connection(kind) {
+        async connection(kind, when) {
+          if (kind === "child_left" && when !== undefined) leftAt = when;
           const event: ConnectionEvent = { kind, at: seams.clock() };
           later(async () => {
             if (lost) return;

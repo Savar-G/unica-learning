@@ -344,6 +344,20 @@ it("reads the call when the words do not fit what the page holds, or came withou
   expect(host.textContent).not.toContain("secret");
 });
 
+it("does not go back to older words that arrive after a newer read", async () => {
+  await onCall();
+  const old = [said("Hi Leah.")], lines = [...old, said("I got 66.", 3, "child")];
+  answer = () => ({ call: call({ started: true, revision: 9, transcript: lines }), usage: USAGE });
+  await tell({ revision: 9 });
+  expect(reads()).toBe(1);
+  await tell({ revision: 8, more: newLines([], old) });
+  expect(host.textContent).toContain("I got 66.");
+  const next = [...lines, said("Yes, 66.", 6)];
+  await tell({ revision: 10, more: newLines(lines, next) });
+  expect(host.textContent).toContain("Yes, 66.");
+  expect(reads()).toBe(1);
+});
+
 it("takes no words from a worker that no longer has the call", async () => {
   await onCall();
   await tell({ revision: 5, more: newLines([], [said("From another worker.")]) }, { ...worker(), identity: "maya-0" });

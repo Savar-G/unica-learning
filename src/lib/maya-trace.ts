@@ -675,6 +675,17 @@ function questionPhrases(trace: MayaTrace, childName: string | null): string[] {
 const redactDeep = (x: unknown, name: string | null): unknown =>
   typeof x === "string" ? redactText(x, name) : Array.isArray(x) ? x.map((v) => redactDeep(v, name)) : isObject(x) ? Object.fromEntries(Object.entries(x).map(([k, v]) => [k, redactDeep(v, name)])) : x;
 
+export function spokenRedactor(): (turn: TraceTurn) => TraceTurn {
+  const done = new Map<string, string>();
+  const clean = (text: string) => {
+    if (!done.has(text)) done.set(text, redactText(text));
+    return done.get(text)!;
+  };
+  return (t) => (t.kind === "child" ? { ...t, text: clean(t.text) }
+    : t.kind === "technical" ? { ...t, detail: clean(t.detail) }
+      : t.kind === "maya" && t.output ? { ...t, output: { ...t.output, say: t.output.say.map(clean) } } : t);
+}
+
 export function redactTrace(trace: MayaTrace, childName: string | null): MayaTrace {
   const keep = questionPhrases(trace, childName);
   const turns = trace.turns.map((t): TraceTurn => {

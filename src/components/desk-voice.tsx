@@ -82,6 +82,7 @@ export function useDeskVoice(initial: { usage: VoiceUsage } | null, at: { book: 
   const onLines = (more: NewLines, revision: number): boolean => {
     const prev = held.current;
     if (!prev || prev.ended || prev.id !== live.current.id) return false;
+    if (revision < prev.revision) return true;
     const transcript = withNewLines(prev.transcript, more);
     if (transcript) setCall({ ...prev, transcript, started: true, revision: Math.max(prev.revision, revision) });
     return transcript !== null;

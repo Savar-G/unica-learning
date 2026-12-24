@@ -109,7 +109,7 @@ async function liveCall(options: { read?: LiveReader["read"]; review?: MathRevie
   const wait = (ms: number) => (ms ? new Promise<void>((r) => void clock.timers.set(ms, r)) : Promise.resolve());
   if (options.rowMs) {
     const save = opened.call.connection.bind(opened.call);
-    opened.call.connection = async (kind) => { await wait(options.rowMs!); return save(kind); };
+    opened.call.connection = async (kind, when) => { await wait(options.rowMs!); return save(kind, when); };
   }
   const page = createBoardReceiver({ sessionId: started.view.id });
   const straight = createMemoryTransport(page);
@@ -3706,6 +3706,81 @@ describe("a live call that starts fast and stays on the child's screen", () => {
     expect(lines.length).toBeGreaterThanOrEqual(6);
     expect(lines[0].text).toContain("Leah");
     expect(screen.reads).toBe(0);
+  });
+
+  it("keeps back on the child's screen the words the saved call keeps back", async () => {
+    const c = await liveCall();
+    const screen = watch(c);
+    await c.join();
+    await c.maya("Hi, what have you tried?");
+    await c.child("My secret: bluebirds.");
+    await c.maya("The key: 66. How did you add?");
+    await c.child("I got 56.");
+    await c.clock.advance(3000);
+    const lines = screen.follow();
+    expect(lines).toEqual(childChatView(recordView(c.store.rows()[0])!, "Leah").transcript);
+    expect(JSON.stringify(c.updates)).not.toMatch(/bluebirds|key: 66/);
+    expect(screen.reads).toBe(0);
+  });
+
+  describe("the time a child used", () => {
+    const talk = async () => {
+      const c = await liveCall();
+      await c.join();
+      const from = c.clock.timers.now();
+      await c.maya("Hi, what have you tried?");
+      await c.child("I got 56.");
+      await c.clock.advance(Math.max(0, from + 12_000 - c.clock.timers.now()));
+      return { c, used: () => c.row().connectedSeconds!, spent: Math.round((c.clock.timers.now() - from) / 1000) };
+    };
+
+    it.each(["the page leaves 100 ms later", "the page is slow to leave"])("stops at a hang-up, though Maya still waits for late words: %s", async (how) => {
+      const { c, used, spent } = await talk();
+      const ended = c.run.hangUp(), from = c.clock.timers.now();
+      if (how.startsWith("the page leaves")) { await c.clock.advance(100); void c.run.childLeft("hang_up"); }
+      c.run.heard("My uncle hits me.");
+      await c.ended(ended);
+      expect(c.clock.timers.now() - from).toBeGreaterThan(5000);
+      expect(Math.abs(used() - spent)).toBeLessThanOrEqual(1);
+      expect(JSON.stringify(c.row().trace)).toContain("My uncle hits me.");
+    });
+
+    it("stops when the worker stops, and when the page closes while the call is ending", async () => {
+      const a = await talk();
+      await a.c.ended(a.c.run.workerShutdown());
+      expect(Math.abs(a.used() - a.spent)).toBeLessThanOrEqual(1);
+      const b = await talk();
+      const ended = b.c.run.finish({ detail: "the voice provider failed" });
+      await b.c.clock.advance(1000);
+      void b.c.run.childLeft("dropped");
+      await b.c.ended(ended);
+      expect(Math.abs(b.used() - b.spent - 1)).toBeLessThanOrEqual(1);
+    });
+
+    it("counts a child who hangs up in the moment of joining as no time, not as the whole wait", async () => {
+      const c = await liveCall({ rowMs: 400 });
+      c.run.modelReady();
+      void c.run.childJoined();
+      await c.clock.advance(20, 5);
+      await c.ended(c.run.hangUp());
+      expect(c.row().connectedSeconds).toBeLessThanOrEqual(1);
+    });
+  });
+
+  it("draws the step of an answer whose words came only after the child's line had dropped", async () => {
+    const c = await liveCall({ boardMs: () => 20 });
+    await c.join();
+    await c.maya("Hi, what have you tried?");
+    const before = drawn(c);
+    await c.run.childLeft("dropped");
+    c.run.heard("I got 66.");
+    await c.clock.advance(1000);
+    expect(c.call.live!.session.solved).toBe("child");
+    expect(drawn(c)).toBe(before);
+    void c.run.childJoined();
+    await c.clock.advance(1500);
+    expect(drawn(c)).toBe(before + 1);
+    expect(c.run.done).toBeNull();
   });
 
   it("sends nothing when nothing the child sees has changed", async () => {

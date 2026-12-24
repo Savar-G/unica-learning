@@ -32,13 +32,13 @@ To go back to the old calls, set `MAYA_VOICE_ENGINE=classic` on the worker and r
 ## What keeps a call fast
 
 - **Start:** Maya is asked to speak as soon as the child is in the room. The connection row is saved and the board connects at the same time. If either fails, the call still ends.
-- **Words on the screen:** the worker sends the child's page only the lines that changed, on the call's own line (`src/lib/maya-voice-lines.ts`). Each message carries a checksum of all lines. If the page's lines do not match it, or the text is too long for one message, the page reads the saved call instead. The page also reads the call when nothing has arrived for 30 seconds.
+- **Words on the screen:** the worker sends the child's page only the lines that changed, on the call's own line (`src/lib/maya-voice-lines.ts`). The lines are cleaned the same way as the saved call. Each message carries a checksum of all lines. If the page's lines do not match it, or the text is too long for one message, the page reads the saved call instead. The page also reads the call when nothing has arrived for 30 seconds.
 - **Saving:** the call is saved as before, but saves asked for while one is running become one save with the newest words.
 - **Board:** a board message is one trip to the page instead of two. A page opened before this change still gets the old two steps. Drawings made while the child is away are drawn when the child is back, and the board connects again after a dropped line.
 
 ## What we record
 
-Our database keeps the call as text, with a report of timed events in `trace.live`. No audio is saved. LiveKit recording and session insights stay off, and the voice kit's logs leave out spoken words.
+Our database keeps the call as text, with a report of timed events in `trace.live`. A child's weekly time stops at the hang-up, though the worker still listens for late words. No audio is saved. LiveKit recording and session insights stay off, and the voice kit's logs leave out spoken words.
 
 - **Admin, Maya calls:** 30 days of speed, math, teaching and problem numbers, how late the child's words reach the safety check, and the calls to read first.
 - **Admin, one call:** speed, each moment worth reading, the text and the board replay.
