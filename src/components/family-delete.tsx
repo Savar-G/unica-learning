@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { FamilyTime as When } from "@/components/family-time";
 import { SUPPORT_EMAIL, SUPPORT_HREF } from "@/lib/contact";
-import { DESK_HOME } from "@/lib/desk";
+import { DESK_HOME } from "@/lib/desk-guard";
 import { DELETE_CODE_LENGTH, DELETE_WORD, FAMILY_DELETED_PATH, FAMILY_DELETED_STATUS, validDeleteCode, type FamilyDeleteResult } from "@/lib/family-delete";
 import type { DeleteCodeResult } from "@/lib/family-delete-code";
 import type { RetryTime } from "@/lib/family-time";

@@ -1,6 +1,9 @@
 import { FieldReader } from "../bank/fields";
 import { plainCopy } from "../bank/plain";
 import type { ResultConfig } from "../results/sheet-results";
+import { MOST_PAGES_A_DAY } from "./most-pages-a-day";
+
+export { MOST_PAGES_A_DAY };
 
 export const DEFAULT_DAYS = 10;
 export const DEFAULT_ITEMS_PER_BOOK = 2000;
@@ -128,5 +131,3 @@ export function readTestMarking(raw: unknown): { ok: true; marking: TestMarkingC
     },
   };
 }
-
-export const MOST_PAGES_A_DAY = 20;

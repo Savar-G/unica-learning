@@ -19,7 +19,6 @@ import {
   type StoredTest,
 } from "@/lib/assessment";
 import type { ReportView } from "@/lib/report-view";
-import { bookOne } from "@/lib/report-book-one-v1";
 import { familyZone } from "@/lib/family-time";
 import type { ReviewPiece } from "@/lib/work-review";
 
@@ -177,7 +176,7 @@ async function findingsOf(reader: ReportReader, row: ReportRecord, model: Report
     if (!profile) return { findings: null, book: null };
     const grade = model.level.grade;
     const book = !model.workbookStart && model.callToAction === "card" && row.assessment && isGrade(grade)
-      ? bookOne({ profile, grade, assessmentId, completedAt: row.assessment.completedAt, minutes: row.minutes, howWeHelp: model.howWeHelp })
+      ? (await import("@/lib/report-book-one-v1")).bookOne({ profile, grade, assessmentId, completedAt: row.assessment.completedAt, minutes: row.minutes, howWeHelp: model.howWeHelp })
       : null;
     return { findings: reportFindings(profile), book };
   } catch (e) {

@@ -1,4 +1,4 @@
-import { RESPONSE_MAX } from "@/lib/assessment";
+import { RESPONSE_MAX } from "@/lib/assessment/constants";
 import { QUESTION_TIME_CAP_MS } from "@/lib/test-api";
 
 export interface AnswerChange {
