@@ -1,4 +1,4 @@
-import { familyPlanWords as w } from "@/lib/family-plan-words";
+import { familyPlanWords as w, paymentWords, type FamilyPlanOffer } from "@/lib/family-plan-words";
 import Link from "next/link";
 import { SUPPORT_EMAIL, SUPPORT_HREF } from "@/lib/contact";
 import { formatInZone, type FamilyZone } from "@/lib/family-time";
@@ -11,9 +11,9 @@ const Email = () => <a href={SUPPORT_HREF}>{SUPPORT_EMAIL}</a>;
 export const planDay = (at: string | null, zone: FamilyZone) => (at ? formatInZone(at, zone, { year: "numeric", month: "long", day: "numeric" }) : null);
 const money = (monthly: number | null) => (monthly === null ? "the monthly price" : `CAD ${cad(monthly)}`);
 
-export function PlanText({ plan, zone, cardUpdate, reasonInNote = false }: { plan: ParentPlan; zone: FamilyZone; cardUpdate?: "here" | "link"; reasonInNote?: boolean }) {
+export function PlanText({ plan, zone, cardUpdate, reasonInNote = false, offer = null }: { plan: ParentPlan; offer?: FamilyPlanOffer | null; zone: FamilyZone; cardUpdate?: "here" | "link"; reasonInNote?: boolean }) {
   switch (plan.kind) {
-    case "not_started": return <p>Your card is saved, and nothing has been charged. {w.arrival} To stop before then, email <Email />.</p>;
+    case "not_started": return <p>Your card is saved. {w.arrival} {paymentWords(offer)} To stop before the plan starts, email <Email />.</p>;
     case "free_month": return <p>Free first month. On {planDay(plan.firstCharge, zone)}, we charge up to {money(plan.monthly)}. Your regular price is {money(plan.monthly)} a month until you cancel. An eligible referral benefit gives 50% off one paid month.</p>;
     case "paying": return <p>{money(plan.monthly)} a month.{plan.firstCharge ? ` ${w.firstCharge(planDay(plan.firstCharge, zone) ?? "")}` : ""}{plan.nextCharge ? ` Next charge: ${planDay(plan.nextCharge, zone)}.` : ""}</p>;
     case "paused": return <p>Paused.{plan.resumesOn ? ` We will try to resume your plan and charge up to ${money(plan.monthly)} on ${planDay(plan.resumesOn, zone)}. An eligible referral benefit gives 50% off one paid month.` : " No resume date is confirmed."}</p>;

@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { PlanAgreement } from "@/components/plan-agreement";
 import { SUPPORT_EMAIL, SUPPORT_HREF } from "@/lib/contact";
 
 export function UpdateCard({ cardId, name }: { cardId: string; name: string }) {
@@ -63,6 +64,7 @@ export interface PausePreview {
   token: string; weeks: number; remaining: number; year: number; late: boolean; targetNumber: number;
   charge: string; earliest: string | null; latest: string | null;
 }
+export interface RestartPreview { price: number; token: string; notice: { id: string; version: string } }
 const controlErrors: Record<string, string> = {
   allowance: "This pause exceeds the eight weeks available this calendar year. Choose fewer weeks.",
   not_delivered: "You can pause after the first workbook arrives.",
@@ -73,6 +75,8 @@ const controlErrors: Record<string, string> = {
   needs_team: "We cannot confirm this change yet. Please email us before you make another change.",
   no_card: "Please update your card. Then return here to restart the plan.",
   payment_refused: "Your payment did not go through. Please update your card. Then return here to restart the plan.",
+  signup_discount: "Your St. Matthew's discount is not on this plan yet. Please email us and we will add it.",
+  notice_changed: "The notice about how Maya works changed. Read the new notice, then confirm again. Questions? Email",
   not_ended: "This plan has not ended. Reload the page to see its current state.",
 };
 
@@ -80,23 +84,27 @@ export function PlanControl({ cardId, name, mode, pending = false }: { cardId: s
   const router = useRouter();
   const [open, setOpen] = useState(false), [busy, setBusy] = useState(false);
   const [weeks, setWeeks] = useState(1), [preview, setPreview] = useState<PausePreview | null>(null);
-  const [restart, setRestart] = useState<{ price: number; token: string } | null>(null);
+  const [restart, setRestart] = useState<RestartPreview | null>(null);
   const [error, setError] = useState<string | null>(null), [done, setDone] = useState<"pause" | "restart" | null>(null);
-  async function send(confirm: boolean) {
+  async function send(confirm: boolean): Promise<string | null> {
     setBusy(true); setError(null);
     try {
-      const response = await fetch(`/api/account/plan/${mode}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ card: cardId, weeks, action: confirm ? "confirm" : "preview", ...(confirm ? { token: preview?.token ?? restart?.token } : {}) }) });
+      const response = await fetch(`/api/account/plan/${mode}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ card: cardId, weeks, action: confirm ? "confirm" : "preview", ...(confirm ? { token: preview?.token ?? restart?.token, notice: restart?.notice.id } : {}) }) });
       const body = await response.json();
       if (!response.ok || body.ok !== true) {
         const key = typeof body.error === "string" ? body.error : "failed";
         setError(controlErrors[key] ?? "We could not complete this change. Try again, or email us.");
-        if (key === "stale" || key === "payment_refused") { setPreview(null); setRestart(null); }
-        return;
+        if (key === "stale" || key === "payment_refused" || key === "not_agreed") { setPreview(null); setRestart(null); }
+        const again = key === "not_agreed" ? await send(false) : null;
+        if (again) setError(again === restart?.notice.version ? controlErrors.stale : controlErrors.notice_changed);
+        return null;
       }
-      if (body.state === "applied" || body.state === "started") { setDone(mode); setPreview(null); setRestart(null); router.refresh(); return; }
+      if (body.state === "applied" || body.state === "started") { setDone(mode); setPreview(null); setRestart(null); router.refresh(); return null; }
       if (mode === "pause") setPreview(body);
-      else setRestart({ price: body.price, token: body.token });
-    } catch { setError(controlErrors.pending); }
+      else if (typeof body.notice?.id !== "string" || typeof body.notice.version !== "string") { setError(controlErrors.unconfirmed); return null; }
+      else setRestart({ price: body.price, token: body.token, notice: body.notice });
+      return mode === "restart" ? body.notice.version : null;
+    } catch { setError(controlErrors.pending); return null; }
     finally { setBusy(false); }
   }
   const close = () => { setOpen(false); setPreview(null); setRestart(null); setError(null); };
@@ -106,7 +114,7 @@ export function PlanControl({ cardId, name, mode, pending = false }: { cardId: s
 
 export interface PlanControlViewProps {
   name: string; mode: "pause" | "restart"; pending: boolean; open: boolean; busy: boolean; weeks: number;
-  preview: PausePreview | null; restart: { price: number; token: string } | null; error: string | null; done: "pause" | "restart" | null;
+  preview: PausePreview | null; restart: RestartPreview | null; error: string | null; done: "pause" | "restart" | null;
   onOpen: () => void; setWeeks: (weeks: number) => void; setPreview: (preview: PausePreview | null) => void;
   send: (confirm: boolean) => void; close: () => void; cardId: string;
 }
@@ -128,7 +136,8 @@ export function PlanControlView({ name, mode, pending, open, busy, weeks, previe
             {preview.late && <p>The next workbook keeps its mailing range. The pause applies from workbook {preview.targetNumber}. We will show that mailing range after the next workbook ships.</p>}
             <p>{preview.remaining} weeks remain in {preview.year} after this pause.</p>
           </>}
-          {mode === "restart" && <p>{restart ? `We charge no more than CAD ${restart.price.toFixed(2)} immediately. If a referral reward applies, this charge is CAD ${(Math.floor(Math.round(restart.price * 100) / 2) / 100).toFixed(2)}. Your regular price is CAD ${restart.price.toFixed(2)} a month until you cancel. ` : "Restart begins a paid plan immediately. Review the price before you confirm. "}There is no second free month.</p>}
+          {mode === "restart" && <p>{restart ? `We charge no more than CAD ${restart.price.toFixed(2)} immediately. If a referral reward applies, this charge is CAD ${(Math.floor(Math.round(restart.price * 100) / 2) / 100).toFixed(2)}. Your regular price is CAD ${restart.price.toFixed(2)} a month until you cancel. ` : "Restart begins a paid plan immediately. Review the price before you confirm. "}A restart has no free month.</p>}
+          {mode === "restart" && restart && <PlanAgreement action="restart" version={restart.notice.version} />}
           <div className="acct-plan-buttons">
             <button type="button" className="btn" disabled={busy} onClick={() => send(!!(preview || restart))}>{busy ? "Please wait..." : preview || restart ? `Confirm ${mode}` : pending ? `Check ${mode}` : mode === "pause" ? "Review new dates" : "Review price"}</button>
             <button type="button" className="btn ghost" disabled={busy} onClick={close}>{pending ? "Close" : "Keep current plan"}</button>

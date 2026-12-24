@@ -2,11 +2,18 @@ import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { DESK_COOKIE, deskAccess } from "@/lib/desk";
 import { sameOrigin } from "@/lib/desk-server";
+import { MAYA_NOTICE_VERSION } from "@/lib/maya-notice";
 import { serverMayaNotice } from "@/lib/maya-notice-server";
+import { pressedAt } from "@/lib/pressed-at";
 import { parentId, sessionClient } from "@/lib/supabase-auth";
 import { isUuid } from "@/lib/workbook-content";
 
+export function GET() {
+  return Response.json({ version: MAYA_NOTICE_VERSION, carriedOver: true }, { headers: { "Cache-Control": "no-store" } });
+}
+
 export async function POST(request: Request) {
+  const at = pressedAt(request);
   const to = (path: string) => NextResponse.redirect(new URL(path, request.url), 303);
   if (!sameOrigin(request)) return new Response("Forbidden", { status: 403 });
   const parent = await parentId(await sessionClient());
@@ -24,8 +31,8 @@ export async function POST(request: Request) {
   const notice = serverMayaNotice();
   try {
     if (!notice) throw new Error("no secret key");
-    const result = await notice.accept(parent, parent, form?.get("version"));
-    back.set(result === "saved" ? "saved" : "changed", "1");
+    const result = form?.get("parent") === parent ? await notice.accept(parent, parent, form.get("version"), at) : null;
+    back.set(result === "saved" ? "saved" : result === "old_version" ? "changed" : "error", "1");
   } catch (error) {
     console.error("[maya notice] save failed", error instanceof Error ? error.message : "unknown");
     back.set("error", "1");

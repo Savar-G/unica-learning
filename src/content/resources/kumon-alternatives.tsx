@@ -88,7 +88,7 @@ export default function Body() {
 
       <Section title={familyPricing.budgetQuestion} id="two-children">
         <p>{familyPricing.budgetAnswer} For example, a child in Grade 3 and a sibling in Grade 6 each get their own math practice at home. For one child, the regular price is CAD {familyMonthly(1)} a month.</p>
-        <p>{familyPricing.freeMonth} The plan renews monthly until you cancel. <Link href="/pricing#two-children">See how sibling pricing works</Link>.</p>
+        <p>{familyPricing.payment} <Link href="/pricing#two-children">See how sibling pricing works</Link>.</p>
       </Section>
 
       <Section title="How does the next workbook change?" id="workbooks">

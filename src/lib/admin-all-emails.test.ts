@@ -37,7 +37,7 @@ describe("workbook emails", () => {
   it("lists each sent or tried workbook email in the family, with its stored subject, and leaves out a skipped one", () => {
     const [f] = buildFamilies(r, NOW);
     expect(f.emails.map((e) => [e.id, e.kind, e.status, e.subject])).toEqual([
-      [workbookEmailId("w4"), "plan_start", "failed", "Welcome to Unica Learning: how AARAV's free month works"],
+      [workbookEmailId("w4"), "plan_start", "failed", "Welcome to Unica Learning: AARAV's plan"],
       [workbookEmailId("w2"), "workbook_dispatch", "sent", "AARAV's workbook is on its way"],
       [workbookEmailId("w1"), "workbook_welcome", "sent", "Your first workbook with Unica Learning"],
     ]);

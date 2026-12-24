@@ -278,7 +278,7 @@ function checkSchemaAndCopy(rootDir, stripComments) {
         violations.push({
           rule: "no-banned-copy-phrases",
           file,
-          message: `${file} uses banned phrase "money-back guarantee" (replaced by "First month free", D-144).`,
+          message: `${file} uses banned phrase "money-back guarantee" (D-139).`,
         });
       }
       if (GRADE_ZERO_RE.test(stripped)) {

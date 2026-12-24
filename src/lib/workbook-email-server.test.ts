@@ -12,6 +12,7 @@ type Row = { id: string; status: string; claim_token: string; delivery: unknown;
 function fixture() {
   const rows = new Map<string, Row>();
   let claimError = false, outcomeError = false, saved = true;
+  let offer: unknown = null;
   const requests: URL[] = [];
   const db = createClient<Database>("https://fixture.invalid", "sb_secret_synthetic", {
     auth: { persistSession: false, autoRefreshToken: false },
@@ -21,6 +22,7 @@ function fixture() {
       if (url.pathname.endsWith("/card_setups")) return json([{ parent_id: "parent-1", child_id: "child-1", card_saved_at: saved ? "2026-11-01T00:00:00Z" : null }]);
       if (url.pathname.endsWith("/parents")) return json([{ name: "Priya", email: "real-parent@example.com" }]);
       if (url.pathname.endsWith("/children")) return json([{ first_name: "Asha" }]);
+      if (url.pathname.endsWith("_family_plan_offer") || url.pathname.endsWith("/family_plan_offer_v2")) return offer ? json(offer) : json({ message: "Not recorded" }, 403);
       if (url.pathname.endsWith("/rpc/claim_workbook_email")) {
         if (claimError) return json({ message: "Claim failed" }, 503);
         const p = JSON.parse(String(init?.body));
@@ -44,7 +46,7 @@ function fixture() {
   const messages: EmailMessage[] = [];
   let result: SendResult = { status: "sent", emailId: "provider-1" };
   const transport: MailTransport = { async send(m) { messages.push(m); return result; } };
-  return { db, rows, messages, requests, transport, failClaim: () => { claimError = true; }, failOutcome: () => { outcomeError = true; }, noCard: () => { saved = false; }, refuse: () => { result = { status: "refused", error: "Refused" }; }, unknown: () => { result = { status: "unknown", error: "Lost response" }; } };
+  return { db, rows, messages, requests, transport, offer: (next: unknown) => { offer = next; }, failClaim: () => { claimError = true; }, failOutcome: () => { outcomeError = true; }, noCard: () => { saved = false; }, refuse: () => { result = { status: "refused", error: "Refused" }; }, unknown: () => { result = { status: "unknown", error: "Lost response" }; } };
 }
 
 describe("workbook email delivery through its public server interface", () => {
@@ -73,6 +75,21 @@ describe("workbook email delivery through its public server interface", () => {
     expect(f.messages[0].text).toContain("Your tracking number is A123.");
     expect(f.messages[0].sender).toEqual({ to: "parent", from: "results-founders" });
     expect(f.requests.find((u) => u.pathname.endsWith("/children"))?.searchParams.get("parent_id")).toBe("eq.parent-1");
+  });
+  it("puts a free month on record before the welcome email that names it, and names none when the record fails", async () => {
+    for (const recorded of [true, false]) {
+      const f = fixture();
+      f.offer(recorded ? { monthly_cents: 7999, window: "new", ends_at: null } : null);
+      await sendWorkbookNotice(f.db, { ...notice, kind: "welcome", workbookNumber: 0, delivery: null }, f.transport);
+      const paths = f.requests.map((u) => u.pathname);
+      const told = paths.indexOf("/rest/v1/rpc/tell_family_plan_offer");
+      expect(told).toBeGreaterThan(-1);
+      expect(told).toBeLessThan(paths.indexOf("/rest/v1/rpc/claim_workbook_email"));
+      expect(paths).not.toContain("/rest/v1/rpc/family_plan_offer_v2");
+      expect(f.messages).toHaveLength(1);
+      if (recorded) expect(f.messages[0].text).toContain("Your family has one free month.");
+      else expect(f.messages[0].text).not.toMatch(/free month/i);
+    }
   });
   it("gives each workbook a distinct notice", async () => {
     const f = fixture();
@@ -181,14 +198,23 @@ describe("the plan start email, one per generation (review round 5 of PR #593)",
   const key = (generation: number) => ({ cardId: "card-1", generation, price: 79.99, firstChargeAt: "2026-12-05T18:00:00.000Z", origin: "https://unica.test" });
 
   it.each([true, false])("reads the admitted sibling amount and first charge from its durable record (free=%s)", async free => {
-    const f = planFixture();
+    const f = planFixture(), clock = vi.spyOn(Date, "now").mockReturnValue(Date.parse(free ? "2026-12-01T18:00:00Z" : "2026-12-10T18:00:01Z"));
     Object.assign(f.records.get(1)!, { family_terms: true, monthly_cents: 5999, first_charge_at: "2026-12-10T18:00:00Z", trial_end: free ? "2026-12-10T18:00:00Z" : null });
-    expect((await sendPlanStartEmail(f.db, key(1), f.transport)).status).toBe("sent");
+    try { expect((await sendPlanStartEmail(f.db, key(1), f.transport)).status).toBe("sent"); } finally { clock.mockRestore(); }
     const text = f.messages[0].text;
     expect(text).toContain("CAD 59.99"); expect(text).toContain("December 10, 2026"); expect(text).not.toContain("79.99");
-    expect(text.includes("Nothing has been charged.")).toBe(free);
+    expect(text).not.toMatch(/nothing has been charged|we charged/i);
     expect(text.includes("you pay nothing")).toBe(free);
     if (!free) expect(text).not.toContain("reminder 7 days");
+  });
+
+  it.each([true, false])("promises no free cancellation and no later charge when the email of a free month goes out after its end (family terms=%s)", async (terms) => {
+    const f = planFixture(), clock = vi.spyOn(Date, "now").mockReturnValue(Date.parse("2026-12-11T18:00:00Z")), end = "2026-12-10T18:00:00Z";
+    Object.assign(f.records.get(1)!, terms ? { family_terms: true, monthly_cents: 5999, first_charge_at: end, trial_end: end } : { first_charge_at: end });
+    try { expect((await sendPlanStartEmail(f.db, key(1), f.transport)).status).toBe("sent"); } finally { clock.mockRestore(); }
+    const { text, html } = f.messages[0];
+    expect(text).toContain("was due on December 10, 2026.");
+    expect(text + html).not.toMatch(/nothing has been charged|you pay nothing|we charge up to|reminder 7 days/i);
   });
 
   it.each([[7 * 86400000 - 1, false], [7 * 86400000, true]])("includes the reminder promise at a remaining time of %i ms: %s", async (remaining, expected) => {

@@ -8,7 +8,7 @@ import { PlanText, planDay as day } from "@/components/plan-text";
 import { ReferralCard } from "@/components/referral-card";
 import { canUpdateCard, type FamilyBilling } from "@/lib/billing";
 import { SUPPORT_EMAIL, SUPPORT_HREF } from "@/lib/contact";
-import { familyPlanWords as w } from "@/lib/family-plan-words";
+import { familyPlanWords as w, type FamilyPlanOffer } from "@/lib/family-plan-words";
 import type { FamilyZone } from "@/lib/family-time";
 import type { ClosedPlan } from "@/lib/plan-access";
 import { canCancel, type ParentPlan } from "@/lib/parent-plan";
@@ -27,8 +27,8 @@ export function CardNote({ card, retryCard }: { card: unknown; retryCard?: strin
   return null;
 }
 
-function PlanSummary({ plan, zone, cardUpdate, reasonInNote }: { plan: ParentPlan; zone: FamilyZone; cardUpdate?: "here"; reasonInNote: boolean }) {
-  if (plan.kind !== "paying" || plan.monthly === null) return <PlanText plan={plan} zone={zone} cardUpdate={cardUpdate} reasonInNote={reasonInNote} />;
+function PlanSummary({ plan, offer, zone, cardUpdate, reasonInNote }: { plan: ParentPlan; offer?: FamilyPlanOffer | null; zone: FamilyZone; cardUpdate?: "here"; reasonInNote: boolean }) {
+  if (plan.kind !== "paying" || plan.monthly === null) return <PlanText plan={plan} offer={offer} zone={zone} cardUpdate={cardUpdate} reasonInNote={reasonInNote} />;
   const next = plan.nextCharge ? day(plan.nextCharge, zone) : null;
   return (
     <>
@@ -37,6 +37,8 @@ function PlanSummary({ plan, zone, cardUpdate, reasonInNote }: { plan: ParentPla
     </>
   );
 }
+
+const NoticeAsk = () => <p role="status" className="acct-alert">Before we can start this plan, please read and agree to <Link href="/account/maya-notice" prefetch={false}>how Maya, our AI Teaching Assistant, works</Link>.</p>;
 
 type Waiting = "pause" | "restart" | "cancel";
 interface PlanCard extends PlanRow {
@@ -47,10 +49,10 @@ interface PlanCard extends PlanRow {
 export function planCards(plans: Awaited<ReturnType<typeof familyPlans>>, stored: FamilyBilling | null | undefined, pending?: ReadonlyMap<string, Waiting | null>): PlanCard[] {
   const rows = stored?.state === "loaded" ? stored.plans : [];
   const storedOf = (cardId: string) => rows.find(row => row.cardId === cardId && row.plan);
-  const cards: PlanCard[] = (plans ?? []).map(({ cardId, childName, plan: live }) => {
+  const cards: PlanCard[] = (plans ?? []).map(({ cardId, childName, plan: live, offer }) => {
     const row = storedOf(cardId);
     const plan = row?.plan ?? live;
-    return { cardId, childName, plan, cancelBy: live.kind === "unknown" ? plan : live, waiting: row?.pending ?? pending?.get(cardId) };
+    return { cardId, childName, plan, offer, cancelBy: live.kind === "unknown" ? plan : live, waiting: row?.pending ?? pending?.get(cardId) };
   });
   for (const { cardId, firstName, plan, pending: waiting } of rows) {
     if (!cardId || !plan || cards.some(card => card.cardId === cardId)) continue;
@@ -59,7 +61,7 @@ export function planCards(plans: Awaited<ReturnType<typeof familyPlans>>, stored
   return cards;
 }
 
-export function ParentPlanView({ plans, stored, zone, controls, pending, control, cancellation, note, closed, notice, billing }: {
+export function ParentPlanView({ plans, stored, zone, controls, pending, unagreed, control, cancellation, note, closed, notice, billing }: {
   plans: Awaited<ReturnType<typeof familyPlans>>; zone: FamilyZone; controls: boolean;
   stored?: FamilyBilling | null;
   note?: ReactNode;
@@ -69,6 +71,7 @@ export function ParentPlanView({ plans, stored, zone, controls, pending, control
   control?: (row: PlanRow) => ReactNode;
   cancellation?: (row: PlanRow) => ReactNode;
   pending?: ReadonlyMap<string, Waiting | null>;
+  unagreed?: ReadonlySet<string>;
 }) {
   const cards = planCards(plans, controls ? stored : null, pending);
   return (
@@ -79,9 +82,10 @@ export function ParentPlanView({ plans, stored, zone, controls, pending, control
       <div className="pb-top">
         <div className="pb-plans">
           {plans?.length === 0 && cards.length === 0 && <ParentCard title="Your plan" action={TERMS} labelledBy="pb-plan-none"><p>You do not have a saved card or a plan. Nothing will be charged.</p></ParentCard>}
-          {cards.map(({ cardId, childName, plan, cancelBy, waiting }) => (
+          {cards.map(({ cardId, childName, plan, offer, cancelBy, waiting }) => (
             <ParentCard key={cardId} title={`${childName}'s plan`} action={TERMS} labelledBy={`pb-plan-${cardId}`} className="pb-plan">
-              <PlanSummary plan={plan} zone={zone} cardUpdate={controls && plan.kind !== "unknown" ? "here" : undefined} reasonInNote={noteGivesCardReason(closed, childName)} />
+              <PlanSummary plan={plan} offer={offer} zone={zone} cardUpdate={controls && plan.kind !== "unknown" ? "here" : undefined} reasonInNote={noteGivesCardReason(closed, childName)} />
+              {plan.kind === "not_started" && unagreed?.has(cardId) && <NoticeAsk />}
               <div className="pb-acts">
                 {!control && (waiting === "pause" || waiting === "restart") && <PlanControl cardId={cardId} name={childName} mode={waiting} pending />}
                 {waiting === "cancel" && <p role="status">Cancellation is not confirmed. Please email <Email />.</p>}

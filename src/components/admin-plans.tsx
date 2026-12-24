@@ -29,7 +29,7 @@ const STATE_TONE: Record<PlanState, Tone> = {
 };
 
 const EMAIL_STATUS: Record<string, string> = { failed: "not sent", unknown: "delivery uncertain" };
-const emailName = (r: WorkbookEmailRecord) => r.kind === "welcome" ? "Welcome email" : r.kind === "plan_start" ? "Free month confirmation"
+const emailName = (r: WorkbookEmailRecord) => r.kind === "welcome" ? "Welcome email" : r.kind === "plan_start" ? "Plan start email"
   : `Workbook ${r.workbook_number} ${r.kind === "ready" ? "ready" : "delivery"} email`;
 
 function Face({ parentId, name, test }: { parentId: string; name: string; test: boolean }) {
@@ -41,7 +41,7 @@ function Price({ c }: { c: PlanCard }) {
 }
 
 const NEED_TITLE: Record<NeedReason, { title: string; hint: string; chip: string; tone: Tone }> = {
-  start_due: { title: "Free months to start", hint: "Book 1 has arrived at the family's home and no plan has started.", chip: "Start the free month", tone: "warn" },
+  start_due: { title: "Plans to start", hint: "Book 1 has arrived at the family's home and no plan has started.", chip: "Start the plan", tone: "warn" },
   start_stuck: { title: "Plan starts to check", hint: "Stripe did not answer these starts. Check the family in Stripe before you close one.", chip: "Start not answered", tone: "bad" },
   email: { title: "Workbook emails to check", hint: "An email was not sent, or its delivery is uncertain.", chip: "Email to check", tone: "warn" },
 };
@@ -137,8 +137,8 @@ function CardsList({ cards, needs, tag }: { cards: PlanCard[]; needs: Set<string
         <td className="adm-nowrap">{c.card_saved_at ? when(c.card_saved_at) : <Chip tone="warn">Not saved</Chip>}</td>
         <td className="adm-pl-plan"><Chip tone={STATE_TONE[state]}>{PLAN_STATE_TEXT[state]}</Chip>
           <span className="adm-sub"><Price c={c} /></span>
-          {c.planFirstCharge && <span className="adm-sub">First charge {when(c.planFirstCharge)}</span>}
-          {state === "check" && <span className="adm-sub">{c.planStarted === true ? "Plan started." : "Check the plan in Stripe before starting a free month."}</span>}
+          {c.planFirstCharge && <span className="adm-sub">First payment due {when(c.planFirstCharge)}</span>}
+          {state === "check" && <span className="adm-sub">{c.planStarted === true ? "Plan started." : "Check the plan in Stripe before you start one."}</span>}
           {!here && c.planStarted === false && c.card_saved_at && c.stripe_customer_id && <div className="adm-pl-cell-act"><PlanStartAction card={c} /></div>}
         </td>
         <td className="adm-pl-wb">{here ? <a href={`#${cardAnchor(c.id)}`}>In Needs you above</a> : <CardEmails card={c} />}</td>
@@ -189,10 +189,10 @@ export function PlansView({ cards, waitlist, holds, baselines, checkIns = { rows
   const countUnread = cardChecksUnread || holds.unavailable || baselines.unavailable || checkIns.unavailable || placedLower.unavailable;
   return <div className="adm-pl">
     <section aria-labelledby="pl-you">
-      <GroupHead id="pl-you" title="Needs you" count={countUnread ? undefined : total} hint="Start each free month only after Book 1 has arrived at the family's home." />
+      <GroupHead id="pl-you" title="Needs you" count={countUnread ? undefined : total} hint="Start each plan only after Book 1 has arrived at the family's home." />
       {!any && !countUnread && <div className="adm-pl-calm">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5" /></svg>
-        <p><b>Nothing waits for us.</b> A free month to start, a plan start Stripe did not answer, a book on hold, a Book 1 record to save or an email to check shows here.</p>
+        <p><b>Nothing waits for us.</b> A plan to start, a plan start Stripe did not answer, a book on hold, a Book 1 record to save or an email to check shows here.</p>
       </div>}
       <PlacedLowerList load={placedLower} isTest={tag} />
       <OnboardingCheckIns load={checkIns} isTest={tag} />
@@ -222,7 +222,7 @@ export function PlansView({ cards, waitlist, holds, baselines, checkIns = { rows
     <details className="adm-pl-how">
       <summary>How a plan starts</summary>
       <p>For the shipping address, use &quot;Open in Stripe&quot; on the child&apos;s card and check Shipping details on the customer. If no shipping address is saved, ask the parent for it before mailing the workbook. A billing address is not a confirmed shipping address.</p>
-      <p>A saved card is not a payment. Open the child&apos;s workbook 1 and save its delivery confirmation. Then press &quot;Workbook delivered: start plan&quot;. The family&apos;s one 30-day free window begins with its first child&apos;s plan start. A sibling who starts inside it has the same trial end. A sibling who starts after it pays immediately. Adding a card, printing a workbook, and sending tracking details do not start it. Stripe charges the monthly price on day 30, then every month. {PLAN_REMINDER_ADMIN}, with a link to manage or cancel the plan. Home shows who is paying.</p>
+      <p>A saved card is not a payment. Open the child&apos;s workbook 1 and save its delivery confirmation. Then press &quot;Workbook delivered: start plan&quot;. Stripe charges the saved card at once, unless the family has a free month. A family has one only if a founder gave it on the family&apos;s page, or if the family saved a card under the earlier free-month offer. That free month begins with the first child&apos;s plan start and lasts 30 days. A sibling who starts inside it has the same first charge date. A sibling who starts after it pays at once. Adding a card, printing a workbook, and sending tracking details do not start a plan. Stripe then charges the monthly price every month. {PLAN_REMINDER_ADMIN}, with a link to manage or cancel the plan. Home shows who is paying.</p>
     </details>
   </div>;
 }

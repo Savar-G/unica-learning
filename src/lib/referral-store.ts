@@ -1,7 +1,18 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Json } from "@/lib/database";
-import type { ReferralCommand, ReferralReply, ReferralStore } from "@/lib/referrals";
+import type { ReferralCommand, ReferralInvoice, ReferralReply, ReferralReservation, ReferralStore } from "@/lib/referrals";
+
+async function everyRow<T>(what: string, load: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: { code: string } | null }>): Promise<T[]> {
+  const rows: T[] = [];
+  for (let page = 0; page < 100; page++) {
+    const { data, error } = await load(page * 100, page * 100 + 99);
+    if (error || !data) throw new Error(`${what}: ${error?.code ?? "unreadable"}`);
+    rows.push(...data);
+    if (data.length < 100) return rows;
+  }
+  throw new Error(`${what}: list incomplete`);
+}
 
 export function referralStore(db: SupabaseClient<Database>): ReferralStore {
   return {
@@ -25,16 +36,31 @@ export function referralStore(db: SupabaseClient<Database>): ReferralStore {
     async customers(parent) {
       const bound = await this.command({ action: "overview", parent });
       if (!bound.ok) throw new Error("Referral family unavailable");
-      const customers: string[] = [];
-      for (let page = 0; page < 100; page++) {
-        const { data: account, error: accountError } = await db.from("referral_accounts").select("id").eq("parent_id", parent).single();
-        if (accountError) throw new Error("Referral account unreadable");
-        const { data, error } = await db.from("referral_customers").select("customer").eq("account_id", account.id).order("customer").range(page * 100, page * 100 + 99);
-        if (error) throw new Error(`Referral customers: ${error.code}`);
-        customers.push(...data.map(c => c.customer));
-        if (data.length < 100) return customers;
+      const { data: account, error } = await db.from("referral_accounts").select("id").eq("parent_id", parent).single();
+      if (error) throw new Error("Referral account unreadable");
+      return (await everyRow("Referral customers", (from, to) => db.from("referral_customers").select("customer").eq("account_id", account.id).order("customer").range(from, to))).map((c) => c.customer);
+    },
+    async known(by) {
+      const accounts = db.from("referral_accounts").select("id,parent_id,first_invoice,first_paid_at,first_payment_at");
+      const { data: account, error } = await ("parent" in by ? accounts.eq("parent_id", by.parent) : accounts.eq("first_invoice", by.first)).maybeSingle();
+      if (error) throw new Error("Referral account unreadable");
+      if (!account) return { first: null, firstPaidAt: null, firstPaymentAt: null, receipts: [], risks: new Map(), operations: [] };
+      const { id, parent_id: parent } = account;
+      const risks = await everyRow("Referral payments", (from, to) => db.from("referral_invoice_risk").select("invoice,risk").eq("account_id", id).order("invoice").range(from, to));
+      const operations = parent ? await everyRow("Referral operations", (from, to) => db.from("referral_operations").select("invoice,start_key,state").eq("parent_id", parent).order("id").range(from, to)) : [];
+      const receipts = "parent" in by ? await db.rpc("assessment_receipt_invoices", { p_parent: by.parent }) : { data: [], error: null };
+      if (receipts.error || !receipts.data) throw new Error("Referral receipts unreadable");
+      return { first: account.first_invoice, firstPaidAt: account.first_paid_at, firstPaymentAt: account.first_payment_at, receipts: receipts.data, risks: new Map(risks.map((r) => [r.invoice, r.risk as ReferralInvoice["risk"]])),
+        operations: operations.map((o) => ({ invoice: o.invoice, startKey: o.start_key, state: o.state as ReferralReservation["state"] })) };
+    },
+    async earliest(parent, invoices) {
+      for (const invoice of invoices) {
+        const kept = await this.command({ action: "risk", parent, invoice, risk: "clear", readOrder: 0 });
+        if (!kept.ok) throw new Error("Referral payment order unavailable");
       }
-      throw new Error("Referral customer list incomplete");
+      const { data, error } = await db.from("referral_invoice_risk").select("invoice").in("invoice", invoices).order("invoice").limit(1).single();
+      if (error) throw new Error(`Referral payment order: ${error.code}`);
+      return data.invoice;
     },
     async readOrder() {
       const { data, error } = await db.rpc("referral_next_read");

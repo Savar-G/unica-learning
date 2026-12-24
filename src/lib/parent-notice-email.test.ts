@@ -68,11 +68,11 @@ const CASES: Case[] = [
     why: PROGRAM,
   },
   {
-    name: "E16b welcome, old free-month offer (the default)",
+    name: "E16b welcome, card saved (the default)",
     email: (parentName) => workbookEmail({ parentName, childName: "Alex", kind: "welcome", workbookNumber: 0, delivery: null }),
     subject: "Your first workbook with Unica Learning",
     preview: "We'll email you when Alex's workbook is on its way.",
-    paragraphs: welcome("Nothing was charged when you added your card. Your family gets one free month. It starts when your first workbook arrives."),
+    paragraphs: welcome("Nothing was charged when you added your card. Your first payment is taken after delivery of your first workbook is confirmed."),
     button: ["See your plan", `${ACCOUNT}/plan`],
     why: PROGRAM,
   },

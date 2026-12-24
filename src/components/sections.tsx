@@ -45,7 +45,7 @@ export function Nav() {
   return <NavBar brand={BRAND} links={[{ label: "How it works", href: "#how" }, { label: "What's included", href: "/whats-included" }, { label: "Curriculum", href: "/curriculum" }, { label: "Pricing", href: "#price" }, { label: "FAQ", href: "#faq" }]} cta={<StartLink className="btn sm" src="nav">Free assessment</StartLink>} />;
 }
 
-const HERO_FACTS = ["No card needed", "First month free", "Cancel anytime"];
+const HERO_FACTS = ["No card needed", "Delivery included", "Cancel anytime"];
 
 export function Hero() {
   return (
@@ -102,10 +102,9 @@ export function Feel() {
 }
 
 export const PROMISE: [IconName, string, string][] = [
-  ["shield", "First month free", "Your first month of workbooks is free. Cancel before day 30 and you pay nothing. We email you 7 days before the first charge."],
+  ["shield", "Cancel anytime", "No contract. You pay month to month, and you can cancel from your account before the next charge."],
   ["calendar", "Fits your family's schedule", "Kids are busy. Take a week or a month off, and pick up where your child left off."],
   ["test", "Free assessment, nothing to pay today", "Your child takes the free online math assessment before you choose a plan. Adding a card charges nothing."],
-  ["undo", "Cancel anytime", "No contract. Stop whenever you want."],
 ];
 
 const HOME_PROMISE = PROMISE.slice(0, 2);
@@ -157,7 +156,6 @@ export function Pricing() {
           name={PLANS.one.name}
           note={PLANS.one.note}
           price={PLANS.one.price}
-          offer={{ price: "Free", note: "your first month!", then: `Then CAD ${cad(PLANS.one.price)} a month.` }}
           priceNote={
             <span className="plan-family">
               <svg viewBox="0 0 34 34" aria-hidden="true">
@@ -306,7 +304,7 @@ export function Footer({ children }: { children?: ReactNode }) {
           <div className="foot-fine">
             <span>© 2026 {BRAND}</span>
             <span>Made in Vancouver, BC</span>
-            <span>First month free</span>
+            <span>Delivery included</span>
             <span>Cancel anytime</span>
             <CookieSettingsButton />
           </div>

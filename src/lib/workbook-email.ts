@@ -1,4 +1,4 @@
-import { familyPlanWords as w } from "@/lib/family-plan-words";
+import { cancelWords, familyPlanWords as w, NOT_CHARGED_ADDING, paymentWords, type FamilyPlanOffer } from "@/lib/family-plan-words";
 import { BOOKING_URL, safeBookingUrl, SUPPORT_EMAIL } from "@/lib/contact";
 import { emailButtonLinkHtml, emailDocument, emailFooterText, emailSignatureText } from "@/lib/email-brand";
 import { PLAN_REMINDER_PARENT } from "@/lib/plan-reminder";
@@ -66,17 +66,20 @@ function onboardingParagraph(s: string, video: string, booking = ""): string {
 }
 
 export type WelcomeTerms =
-  | { kind: "free_month" }
+  | { kind: "card_saved"; offer?: FamilyPlanOffer | null }
   | { kind: "paid"; currency: "CAD" | "USD"; firstCents: number; monthlyCents: number; stMatthews?: boolean };
 
-export const OLD_OFFER_TERMS: WelcomeTerms = { kind: "free_month" };
+const CARD_SAVED_TERMS: WelcomeTerms = { kind: "card_saved" };
 
 const ACCOUNT_URL = "https://unicalearning.com/account";
 const money = (cents: number, currency: string) => `${currency} ${cad(cents / 100)}`;
 const validCents = (n: number) => Number.isSafeInteger(n) && n > 0 && n <= 1_000_000;
 
 function welcomeBilling(terms: WelcomeTerms): string {
-  if (terms.kind === "free_month") return `Nothing was charged when you added your card. ${w.freeMonth}`;
+  if (terms.kind === "card_saved") {
+    const offer = terms.offer ?? null;
+    return `${NOT_CHARGED_ADDING} ${paymentWords(offer)}${offer ? ` ${cancelWords(offer)}` : ""}`;
+  }
   if (!validCents(terms.firstCents) || !validCents(terms.monthlyCents) || (terms.currency !== "CAD" && terms.currency !== "USD")) throw Error("Invalid welcome terms");
   return `Your card is saved. You weren't charged when you added it. Your first payment is ${money(terms.firstCents, terms.currency)}, charged when we confirm your first workbook has arrived. After that, it's ${money(terms.monthlyCents, terms.currency)} a month.${terms.stMatthews ? " Your first payment includes your 50% St. Matthew's discount." : ""}`;
 }
@@ -93,7 +96,7 @@ export function workbookEmail(p: { parentName: string | null; childName: string;
       parentName: p.parentName,
       paragraphs: [
         `Thank you for choosing Unica Learning for ${child}. We're preparing ${child}'s first workbook, and we'll email you again when it's on its way.`,
-        welcomeBilling(p.terms ?? OLD_OFFER_TERMS),
+        welcomeBilling(p.terms ?? CARD_SAVED_TERMS),
       ],
       action: { label: "See your plan", url: `${ACCOUNT_URL}/plan` },
       why,
@@ -143,7 +146,7 @@ export function planStartEmail(p: { parentName: string; childName: string; grade
   ];
   const paragraphs = [
     `Hi ${p.parentName},`,
-    ...(p.sharedWindow ? [`Thanks for joining Unica Learning. ${w.planStarted(p.childName)}`, ...(p.free ? ["Nothing has been charged."] : [])] : [`Thanks for joining Unica Learning. ${p.childName}'s first workbook has arrived, so your free first month has started. Nothing has been charged.`]),
+    ...(p.sharedWindow ? [`Thanks for joining Unica Learning. ${w.planStarted(p.childName)}`] : [`Thanks for joining Unica Learning. ${p.childName}'s first workbook has arrived, so your free first month has started.`]),
     `${GETTING_STARTED_VIDEO_LABEL}: ${video}`,
     "As a parent, here are your responsibilities:",
     steps.join("\n"),
@@ -152,7 +155,9 @@ export function planStartEmail(p: { parentName: string; childName: string; grade
     `Reply to this email${booking ? `, or book a free 15-minute call if you would like help getting started: ${booking}` : " if you would like help getting started."}`,
     `Why 5 days? Two days off each week give ${p.childName} time to rest, or to look back at the week's pages, and come back ready to learn. A steady 5 days builds a habit. Working every day can wear kids out and make math feel like a chore, for ${p.childName} and for you.`,
     `If anything is broken, if anything does not work, or if you have feedback, email ${SUPPORT_EMAIL} or use https://unicalearning.com/account/feedback.`,
-    `Your plan: On ${p.firstCharge}, we charge up to CAD ${cad(p.price)} to your saved card. Your regular price is CAD ${cad(p.price)} a month until you cancel. An eligible referral benefit gives 50% off one paid month. Delivery is included.${p.reminder !== false ? ` ${PLAN_REMINDER_PARENT}` : ""}`,
+    p.free === false
+      ? `Your plan: Your first payment, up to CAD ${cad(p.price)}, was due on ${p.firstCharge}. Your regular price is CAD ${cad(p.price)} a month until you cancel. ${w.referral} Delivery is included.`
+      : `Your plan: On ${p.firstCharge}, we charge up to CAD ${cad(p.price)} to your saved card. Your regular price is CAD ${cad(p.price)} a month until you cancel. ${w.referral} Delivery is included.${p.reminder !== false ? ` ${PLAN_REMINDER_PARENT}` : ""}`,
     `To cancel, sign in and open https://unicalearning.com/account/plan, then press "Cancel plan".${p.free !== false ? ` If you cancel before ${p.firstCharge}, you pay nothing.` : ""}`,
   ];
   const footer = { why: "You received this email about your Unica Learning program." };

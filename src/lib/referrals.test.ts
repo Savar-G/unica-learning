@@ -17,10 +17,10 @@ function fixture() {
   const provider: ReferralProvider = {
     async invoices(customer) { if (fail.history) throw Error("History unreadable"); return [...invoices.values()].filter(i => i.customer === customer).map(i => ({ ...i, couponIds: [...i.couponIds] })); },
     async invoice(id) { const i = invoices.get(id); if (!i) throw Error("Missing invoice"); return { ...i, modeMatches: !fail.mode, couponIds: [...i.couponIds] }; },
+    async look(id) { const i = invoices.get(id); return i ? { ...i, couponIds: [...i.couponIds] } : null; },
     async coupon() { return { id: "half", product: "unica_math" }; },
     async apply(invoice, reservation) { if (!invoices.get(invoice.id)!.couponIds.includes("half")) { applied.push({ ...reservation }); invoices.get(invoice.id)!.couponIds = ["half"]; } if (fail.afterApply) throw Error("Response lost"); },
     async withdraw(invoice, reservation) { withdrawn.push(reservation); invoices.get(invoice.id)!.couponIds = []; },
-    async startResult(r) { const i = [...invoices.values()].find(i => i.startKey === r.startKey); return { invoice: i ?? null, absent: !i }; },
   };
   const services = { store: memory.store, provider };
   const invoice = (id: string, child: string, over: Partial<ReferralInvoice> = {}) => {
@@ -219,7 +219,7 @@ describe("referral public commands", () => {
     const f=fixture();await f.redeem();const paid=await f.earn();f.invoice("benefit","a",draft);await reconcileReferralInvoice("benefit",f.services);
     paid.risk=risk;await recordReferralInvoice(paid,f.services);await reconcileReferralInvoice("benefit",f.services);
     expect(f.withdrawn).toHaveLength(1);expect(f.invoices.get("benefit")!.couponIds).toEqual([]);
-    if(risk==="hold"){paid.risk="clear";await recordReferralInvoice(paid,f.services);await reconcileReferralInvoice("benefit",f.services);expect(f.invoices.get("benefit")!.couponIds).toEqual(["half"]);}
+    if(risk==="hold"){paid.risk="clear";paid.disputeClosed=true;await recordReferralInvoice(paid,f.services);await reconcileReferralInvoice("benefit",f.services);expect(f.invoices.get("benefit")!.couponIds).toEqual(["half"]);}
   });
   it("keeps used discounts and rejects reordered risk revival",async()=>{
     const f=fixture();await f.redeem();const paid=await f.earn();f.invoice("used","a",draft);await reconcileReferralInvoice("used",f.services);
@@ -315,4 +315,16 @@ describe("a slow free-month read", () => {
       expect(await pending).toMatchObject({ ok: true, overview: { code: "U-NEWNEW1", keepsFreeMonth: false } });
     } finally { vi.useRealTimers(); }
   });
+});
+
+it.each([["a zero-dollar invoice", 0, "absent"], ["a discounted payment", 4000, "used"]] as const)("settles an earlier start from Stripe's answer: %s", async (_name, paidCents, state) => {
+  for (const known of [false, true]) {
+    const f = fixture(); await f.redeem();
+    const starts = referralStarts(f.services), held = await starts.reserve({ card: "card", customer: "cus-c", key: "first", cents: 7999 });
+    await starts.settle(held!);
+    expect(f.memory.snapshot().operations[0].state, "Stripe has no plan yet").toBe("reserved");
+    f.invoice("in-first", "c", { startKey: "first", renewal: false, paidCents, actualPayment: paidCents > 0, couponIds: ["half"] });
+    await starts.settle({ ...held!, invoice: known ? "in-first" : null });
+    expect(f.memory.snapshot().operations.map((o) => o.state)).toEqual([state]);
+  }
 });

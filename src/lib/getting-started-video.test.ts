@@ -52,7 +52,7 @@ describe("the approved getting-started video", () => {
         expect(email.text).not.toContain("dispatch.invalid");
         expect(email.text.includes("Set up Maya")).toBe(grade >= 3);
         expect(email.text).toContain("Your regular price is CAD 59.99 a month until you cancel.");
-        expect(email.text.includes("We will email you a reminder 7 days before the first charge.")).toBe(reminder);
+        expect(email.text.includes("We will email you a reminder 7 days before the first charge.")).toBe(free && reminder);
         expect(email.text.includes("you pay nothing.")).toBe(free);
         expect(email.text).toContain('then press "Cancel plan"');
         expect(email.text).toContain("contact@unicalearning.com");
@@ -62,23 +62,27 @@ describe("the approved getting-started video", () => {
     }
   });
 
-  it("preserves every other email byte across 216 variants from main fb98903a", () => {
+  it("preserves every other email byte for a delayed first charge, across 144 variants from main fb98903a", () => {
     vi.stubEnv("ONBOARDING_WALKTHROUGH_URL", "");
     try {
       const messages = [];
-      for (const grade of [2, 3, 9]) for (const sharedWindow of [undefined, true]) for (const free of [undefined, true, false]) for (const reminder of [undefined, true, false]) for (const marking of [false, true]) for (const explain of [false, true]) {
+      for (const grade of [2, 3, 9]) for (const sharedWindow of [undefined, true]) for (const free of [undefined, true]) for (const reminder of [undefined, true, false]) for (const marking of [false, true]) for (const explain of [false, true]) {
         const email = planStartEmail({ parentName: "Sam", childName: "Alex", grade, sharedWindow, free, reminder, marking, explain, price: 59.99, firstCharge: "December 15, 2026" });
+        const removed = "Nothing has been charged.", started = "so your free first month has started.", ownParagraph = sharedWindow && free;
+        expect(email.text + email.html).not.toContain(removed);
         messages.push({
           ...email,
-          text: email.text.replace(`${GETTING_STARTED_VIDEO_LABEL}: ${GETTING_STARTED_VIDEO_URL}\n\n`, ""),
-          html: email.html.replace(`<p style="margin:0 0 16px">${emailButtonLinkHtml(GETTING_STARTED_VIDEO_LABEL, GETTING_STARTED_VIDEO_URL)}</p>`, "")
+          text: email.text.replace(`${GETTING_STARTED_VIDEO_LABEL}: ${GETTING_STARTED_VIDEO_URL}\n\n`, ownParagraph ? `${removed}\n\n` : "")
+            .replace(started, `${started} ${removed}`),
+          html: email.html.replace(`<p style="margin:0 0 16px">${emailButtonLinkHtml(GETTING_STARTED_VIDEO_LABEL, GETTING_STARTED_VIDEO_URL)}</p>`, ownParagraph ? `<p style="margin:0 0 16px">${removed}</p>` : "")
+            .replace(started, `${started} ${removed}`)
             .replace(MSO_HEAD, "").replace(' xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office"', "")
             .replace(/<!--\[if mso\]><span aria-hidden="true" style="font-size:9px;color:#ff6a3d">&#9632;<\/span><!\[endif\]--><!--\[if !mso\]><!-->(<span[^>]*><\/span>)<!--<!\[endif\]-->/, "$1")
             .replace("padding:24px 0 0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:13px", "padding:24px 0 0;font-size:13px"),
         });
       }
-      expect(messages).toHaveLength(216);
-      expect(createHash("sha256").update(JSON.stringify(messages)).digest("hex")).toBe("351c08319c21cd414c831758ca25d904a3b9cf048bb2d1477702c99f392002a6");
+      expect(messages).toHaveLength(144);
+      expect(createHash("sha256").update(JSON.stringify(messages)).digest("hex")).toBe("5ba3ad75ccf0f856b79e74c9e671c9879e54f0f3c63bd2fa5aaf6c9d6fdf9cd0");
     } finally {
       vi.unstubAllEnvs();
     }

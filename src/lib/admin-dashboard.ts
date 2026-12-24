@@ -128,7 +128,7 @@ const EMAIL_KIND_INFO: { readonly [K in EmailKind]: Omit<EmailKindInfo, "kind"> 
   child_delete_code: { label: "Child delete code", subject: "Your code to delete one child from Unica Learning", to: "Parent", trigger: "Parent asked to delete one child (no copy kept)" },
   waitlist_note: { label: "Waitlist email", subject: "You're on the list for ... workbooks", to: "Parent", trigger: "Parent outside BC joined the waitlist from the report" },
   scan_link: { label: "Scan pages link", subject: "Take pictures of {child}'s workbook pages", to: "Parent", trigger: "Parent pressed \"Email me the link\" on Scan pages" },
-  plan_start: { label: "Plan start email", subject: "Welcome to Unica Learning: how {child}'s free month works", to: "Parent", trigger: "You started the plan after the first workbook arrived" },
+  plan_start: { label: "Plan start email", subject: "Welcome to Unica Learning: {child}'s plan", to: "Parent", trigger: "You started the plan after the first workbook arrived" },
   referral_reward: { label: "Referral reward email", subject: "You earned a referral reward", to: "Parent", trigger: "A family the parent referred paid its first month" },
   assessment_v2_resume_link: { label: "Finish-later test link", subject: "Finish the math test later", to: "Parent", trigger: "A visitor pressed \"Email me a link to finish later\" in the new test (no copy or address kept)" },
   assessment_v2_report: { label: "Placement report email", subject: "{child}'s placement report", to: "Parent", trigger: "A parent saved the placement report to their account" },

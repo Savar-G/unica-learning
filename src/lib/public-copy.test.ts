@@ -5,13 +5,25 @@ import { SITE_DESCRIPTION } from "@/lib/metadata";
 import { homeJsonLd } from "@/lib/structured-data";
 import { PARENT_LEAD, PARENT_NOT_YOURS, PARENT_NOTE, PARENT_TITLE, PARENT_YOURS } from "@/lib/parent";
 import { renderToStaticMarkup } from "react-dom/server";
-import { Hero } from "@/components/sections";
+import { createElement, type ComponentType } from "react";
+import { Footer, Hero, Pricing as HomePricing, PromiseCards } from "@/components/sections";
+import { How } from "@/components/how-it-works";
+import { ComparePage } from "@/components/compare-page";
+import { CurriculumPage } from "@/components/curriculum-page";
+import { BLOG_POSTS } from "@/lib/blog";
+import { RESOURCES } from "@/lib/resources";
+import { cancelWords, cardTerms, paymentWords } from "@/lib/family-plan-words";
+import { priceWithOffer } from "@/lib/site";
+import { WORKBOOK_DELAY_NOTICE } from "@/lib/workbook-delay";
+import { workbookEmail } from "@/lib/workbook-email";
 import TutorGuide from "@/content/blog/does-my-child-need-a-tutor";
 import Assessment from "@/app/(site)/math-assessment/page";
 import KumonGuide from "@/content/resources/kumon-alternatives";
-import Pricing from "@/app/(site)/pricing/page";
+import Pricing, { metadata as pricingMetadata } from "@/app/(site)/pricing/page";
 import Terms from "@/app/(site)/terms/page";
 import Privacy from "@/app/(site)/privacy/page";
+
+vi.mock("server-only", () => ({}));
 
 const answer = (question: RegExp) => {
   const item = FAQ.find((f) => question.test(f.question));
@@ -45,15 +57,10 @@ describe("family pricing", () => {
     expect(main).toContain('id="two-children"');
   });
 
-  it("keeps the original charge date for siblings and qualifies the reminder", () => {
-    const faq = [answer(/separate free month/), answer(/card/)].join(" ");
-    for (const text of [page, faq, ...summaries]) {
-      expect(text).toMatch(/first workbook arrives at your home and lasts 30 days/);
-      expect(text).toMatch(/14 days after.*both children.*16 (?:free )?days left/i);
-      expect(text).toMatch(/regular total due on day 30 is CAD 139\.98 for both children before discounts/i);
-      expect(text).toMatch(/does not start a new free month/i);
-      expect(text).toMatch(/after the free month.*immediately/i);
-      expect(text).toMatch(/at least 7 (?:free )?days left.*7 days before the first charge/i);
+  it("says when the first payment is and how to avoid it", () => {
+    for (const text of [page, answer(/card/), ...summaries]) {
+      expect(text).toContain("Your first payment is taken after delivery of your first workbook is confirmed.");
+      expect(text).toContain("To stop before the plan starts, email contact@unicalearning.com and you pay nothing. After it starts, you can cancel in your account at any time.");
     }
   });
 });
@@ -105,7 +112,7 @@ describe("the FAQ describes the online math assessment", () => {
     expect(a).toMatch(/You do not need a card for the assessment\./);
     expect(a).toMatch(/After the report, BC-curriculum families can choose a plan and add a card\./);
     expect(a).toMatch(/If your report offers a workbook waitlist, you can join without a card\./);
-    expect(a).toMatch(/first workbook arrives at your home/);
+    expect(a).toMatch(/after delivery of your first workbook is confirmed/);
     expect(a).not.toMatch(/when you sign up/);
   });
 
@@ -245,4 +252,40 @@ it("helps parents compare four needs and inspect a sample before the provider li
     expect(intro).toContain(text);
   }
   for (const url of ["/pricing#two-children", "/sample-report", "/math-assessment"]) expect(intro).toContain(`href="${url}"`);
+});
+
+describe("no public or sign-up text promises a new family a free month (2026-12-22)", () => {
+  const FREE_MONTH = /free[- ](?:first[- ])?month|(?:first|one) month (?:is |of workbooks is )?free|free first|free window|free for \d+ days|\bday 30\b|free trial/i;
+  const EARLIER_OFFER = "Families who saved a card under our earlier free-month offer keep that free month as offered when they saved the card.";
+  const plain = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/&#x27;|&apos;/g, "'").replace(/\s+/g, " ");
+  const article = (Body: ComponentType) => () => renderToStaticMarkup(createElement(Body));
+
+  it.each<[string, () => string]>([
+    ["home hero", () => renderToStaticMarkup(createElement(Hero))],
+    ["home plan card", () => renderToStaticMarkup(createElement(HomePricing))],
+    ["promise cards", () => renderToStaticMarkup(createElement(PromiseCards))],
+    ["footer", () => renderToStaticMarkup(createElement(Footer))],
+    ["how it works", () => renderToStaticMarkup(createElement(How))],
+    ["pricing page", () => renderToStaticMarkup(Pricing()) + JSON.stringify(pricingMetadata)],
+    ["compare page", () => renderToStaticMarkup(createElement(ComparePage))],
+    ["curriculum page", () => renderToStaticMarkup(createElement(CurriculumPage))],
+    ["FAQ", () => JSON.stringify(FAQ)],
+    ["llms.txt", llmsTxt],
+    ["pricing.md", pricingMarkdown],
+    ["card page terms", () => cardTerms({ monthly: 79.99, window: "none" })],
+    ["price label", () => priceWithOffer(79.99)],
+    ["new family plan terms", () => paymentWords({ monthly: 79.99, window: "none" }) + paymentWords(null) + cancelWords(null)],
+    ["workbook delay notice", () => WORKBOOK_DELAY_NOTICE],
+    ["welcome email", () => workbookEmail({ parentName: "Jordan", childName: "Alex", kind: "welcome", workbookNumber: 0, delivery: null }).text],
+    ...RESOURCES.map(({ meta, Body }): [string, () => string] => [`guide ${meta.slug}`, article(Body)]),
+    ...BLOG_POSTS.map(({ meta, Body }): [string, () => string] => [`post ${meta.slug}`, article(Body)]),
+  ])("%s", (_, text) => {
+    expect(plain(text())).not.toMatch(FREE_MONTH);
+  });
+
+  it("the terms mention it only for families who saved a card under the earlier offer", () => {
+    const terms = plain(renderToStaticMarkup(Terms()));
+    expect(terms).toContain(EARLIER_OFFER);
+    expect(terms.replace(EARLIER_OFFER, "")).not.toMatch(FREE_MONTH);
+  });
 });

@@ -1,5 +1,5 @@
 import { TeacherSummary } from "@/components/teacher-summary";
-import { loadFamilyPlanOffer } from "@/lib/family-plan-offer-server";
+import { showFamilyPlanOffer } from "@/lib/family-plan-offer-server";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { headers } from "next/headers";
@@ -100,7 +100,7 @@ export default async function ReportPage({ params, searchParams }: PageProps<"/a
     />;
     return reportFrame(shell, reportTitle, <ReportCard view={report.view} readOnly nextSlot={nextSlot} />);
   }
-  const view = { ...report.view, planOffer: offersPlan ? await loadFamilyPlanOffer(parent, childId) : null };
+  const view = { ...report.view, planOffer: offersPlan ? await showFamilyPlanOffer(parent, childId) : null };
 
   const shown = (await parentDashboard())?.children.find((c) => c.id === childId) ?? null;
   const [start, learning, newTest, pages] = await Promise.all([
@@ -252,7 +252,7 @@ async function v2CardStep(db: Awaited<ReturnType<typeof sessionClient>>, parent:
   }
   const admin = adminClient();
   if (!admin) return null;
-  const details = () => Promise.all([nextStepStart(db, report.childId), loadFamilyPlanOffer(parent, report.childId)]);
+  const details = () => Promise.all([nextStepStart(db, report.childId), showFamilyPlanOffer(parent, report.childId)]);
   const checkout = reportCheckoutStatus(admin, parent, report.attemptId).catch(() => "failed" as const);
   const prefetched = opensCardPage(report.purchase) ? details() : null;
   void prefetched?.catch(() => undefined);
