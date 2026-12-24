@@ -2,10 +2,10 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { Fragment, useEffect, useReducer, useRef, useState, type CSSProperties } from "react";
 import { browserClient } from "@/lib/supabase-browser";
 import { useScanContext } from "@/lib/use-scan-context";
+import { useRefreshWhile } from "@/hooks/use-refresh-while";
 import { boxInCrop, initialTogetherState, questionCrop, resultsExplanationResponse, resultsPending, reviewLine, togetherState,
   type QuestionExplanation, type ResultsPhoto as ResultsPhotoData, type ResultsQuestion, type ScanResultsPageData } from "@/lib/scan-page-results";
 import type { Box } from "@/lib/workbook-print-contract";
@@ -131,18 +131,8 @@ export function ScanPageResults({ data, photo, parent, photoAction = null }: { d
     if (initialFocus.current) { initialFocus.current = false; return; }
     heading.current?.focus();
   }, [state.screen, state.index]);
-  const router = useRouter();
   const waiting = resultsPending(data) && state.screen === "results" && !ended;
-  const refreshes = useRef(0);
-  useEffect(() => {
-    if (!waiting) return;
-    const timer = setInterval(() => {
-      if (document.visibilityState !== "visible" || !navigator.onLine) return;
-      if (++refreshes.current > RESULTS_REFRESH_LIMIT) { clearInterval(timer); return; }
-      router.refresh();
-    }, RESULTS_REFRESH_MS);
-    return () => clearInterval(timer);
-  }, [waiting, router]);
+  useRefreshWhile(waiting, RESULTS_REFRESH_MS, RESULTS_REFRESH_LIMIT);
   const scored = data.questions.filter(question => question.kind === "right" || question.kind === "review");
   const right = scored.filter(question => question.kind === "right").length;
   const rest = data.questions.filter(question => question.kind !== "review" && question.kind !== "right");
