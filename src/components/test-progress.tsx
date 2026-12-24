@@ -1,4 +1,4 @@
-import { ADAPTIVE_QUESTION_LIMIT } from "@/lib/assessment/adaptive";
+import { ADAPTIVE_QUESTION_LIMIT } from "@/lib/assessment/constants";
 import "./test-base.css";
 import "./test-parts.css";
 

@@ -15,6 +15,7 @@ import { inventedSnapshotFile } from "@/lib/workbook-v2/testing/sample";
 import type { ParentDashboard } from "@/lib/parent-dashboard-server";
 import type { ChildView } from "@/lib/parent-view";
 import * as preview from "@/lib/progress-preview";
+import { curriculumFor } from "@/lib/workbook-curriculum";
 import { sampleReportWithBook } from "@/lib/sample-book-one";
 import { sampleReportView } from "@/lib/sample-children";
 import type { LoadedReport } from "@/lib/report-loading";
@@ -281,7 +282,7 @@ beforeEach(() => {
 
 describe.each([false, true])("report goal panel enabled: %s", (enabled) => {
   beforeEach(() => {
-    vi.spyOn(preview, "progressPreview").mockImplementation(preview.createProgressPreview(enabled));
+    vi.spyOn(preview, "progressPreview").mockImplementation(preview.createProgressPreview(enabled ? () => curriculumFor("bc") : null));
     state.report = { view: { ...sampleReportWithBook(), id: ID }, childId: CHILD, assessmentId: ID };
   });
 
@@ -390,7 +391,7 @@ describe("a family the switch opens to", () => {
     beforeEach(() => family());
 
     it("has no goal panel or link to it when the parent dashboard is open", async () => {
-      vi.spyOn(preview, "progressPreview").mockImplementation(preview.createProgressPreview(false));
+      vi.spyOn(preview, "progressPreview").mockImplementation(preview.createProgressPreview(null));
       state.report = { view: { ...sampleReportWithBook(), id: ID }, childId: CHILD, assessmentId: ID };
       const out = await open();
       expect(main(out)).toContain('id="rpt-book-one"');

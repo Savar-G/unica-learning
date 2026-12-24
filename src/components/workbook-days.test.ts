@@ -138,3 +138,47 @@ it("says once, above the weeks, how many pages our team is checking, and nothing
   await show({ checking: 0 });
   expect(host.querySelector(".wd-check")).toBeNull();
 });
+
+it("asks for the whole book at once, then only whether anything changed, and keeps what it shows when nothing did", async () => {
+  vi.useFakeTimers();
+  const asked: URLSearchParams[] = [], replies: unknown[] = [
+    { pages: [result(3)], counts: {}, after: null, version: "one" }, { unchanged: true }, { unchanged: true },
+    { pages: [result(3, { right: 2, wrong: 1 })], counts: {}, after: null, version: "two" }, { unchanged: true }];
+  vi.stubGlobal("fetch", async (path: string) => { asked.push(new URL(path, "http://synthetic.local").searchParams); return Response.json(replies.shift()); });
+  const refresh = () => act(async () => { await vi.advanceTimersByTimeAsync(15_000); });
+  await show();
+  expect(asked[0].get("all")).toBe("1"); expect(asked[0].has("known")).toBe(false);
+  await refresh();
+  expect(asked[1].get("known")).toBe("one"); expect(host.textContent).toContain("3 of 3 right");
+  await toggle(1, false); await toggle(1, true);
+  expect(asked[2].get("known")).toBe("one"); expect(host.textContent).toContain("3 of 3 right");
+  await refresh();
+  expect(asked[3].get("known")).toBe("one"); expect(host.textContent).toContain("2 of 3 right");
+  await refresh();
+  expect(asked[4].get("known")).toBe("two"); expect(host.textContent).toContain("2 of 3 right");
+});
+
+it("reads the whole book again after a failed refresh, and after a reply without a version", async () => {
+  vi.useFakeTimers();
+  const asked: URLSearchParams[] = [], replies = [
+    Response.json({ pages: [result(3)], counts: {}, after: null, version: "one" }), new Response("{}", { status: 503 }),
+    Response.json({ pages: [result(3)], counts: {}, after: null, version: null }), Response.json({ pages: [], counts: {}, after: null })];
+  vi.stubGlobal("fetch", async (path: string) => { asked.push(new URL(path, "http://synthetic.local").searchParams); return replies.shift()!; });
+  const refresh = () => act(async () => { await vi.advanceTimersByTimeAsync(15_000); });
+  await show(); await refresh();
+  expect(host.querySelector('[role="alert"]')).not.toBeNull();
+  await refresh();
+  expect(host.textContent).toContain("Page 3: Results ready");
+  await refresh();
+  expect(asked.map(query => query.get("known"))).toEqual([null, "one", null, null]);
+});
+
+it("keeps the version of the first reply when a very large book takes more than one", async () => {
+  vi.useFakeTimers();
+  const asked: URLSearchParams[] = [], replies: unknown[] = [
+    { pages: [result(3)], counts: {}, after: "cursor", version: "first" }, { pages: [result(5)], counts: {}, after: null, version: "second" }, { unchanged: true }];
+  vi.stubGlobal("fetch", async (path: string) => { asked.push(new URL(path, "http://synthetic.local").searchParams); return Response.json(replies.shift()); });
+  await show(); await act(async () => { await vi.advanceTimersByTimeAsync(15_000); });
+  expect(asked.map(query => [query.get("after"), query.get("known")])).toEqual([[null, null], ["cursor", null], [null, "first"]]);
+  expect(host.textContent).toContain("Page 5: Results ready");
+});

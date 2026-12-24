@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type FormEvent, type ReactNode } from "react";
-import { DESK_HOME, type LeaveResult, type QuestionCrop, type TapArea } from "@/lib/desk";
+import type { LeaveResult, QuestionCrop, TapArea } from "@/lib/desk";
+import { DESK_HOME } from "@/lib/desk-guard";
 import type { QuestionBoard } from "@/lib/desk-board";
 import type { ForgotPinResult } from "@/lib/parent-pin-server";
 import { recordActivity } from "@/lib/customer-activity-client";

@@ -1,4 +1,4 @@
-import { isUuid } from "@/lib/workbook-content";
+import { isUuid } from "@/lib/uuid";
 import { addDays, localDateTime, localDay, partsInZone, type FamilyZone } from "@/lib/family-time";
 import type { WorkbookScanProgress } from "@/lib/workbook-scan-progress";
 

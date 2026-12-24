@@ -9,7 +9,7 @@ import { sampleReportView } from "@/lib/sample-children";
 import { curriculumFor } from "@/lib/workbook-curriculum";
 
 const BC = curriculumFor("bc")!;
-const progressPreview = createProgressPreview(true);
+const progressPreview = createProgressPreview(() => BC);
 const firstLevel = (g: number) => BC.levels.find((l) => l.schoolGrade === g)!.number;
 const book = (level: number): BookOne => ({
   level, pagesADay: { min: 8, max: 8 }, days: 10, minutes: 25, main: [], review: [], warmUp: [],
@@ -36,7 +36,7 @@ describe("goalGrade", () => {
 });
 
 it("returns null with the goal panel off, even for a report that would have a preview", () => {
-  expect(createProgressPreview(false)(sampleReportWithBook())).toBeNull();
+  expect(createProgressPreview(null)(sampleReportWithBook())).toBeNull();
 });
 
 describe("progressPreview with the panel enabled", () => {
