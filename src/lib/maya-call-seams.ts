@@ -13,7 +13,7 @@ import type { Database } from "@/lib/database";
 import type { MailTransport } from "@/lib/email-delivery";
 import { learningEvents } from "@/lib/learning-events";
 import { learningEventStore } from "@/lib/learning-events-store";
-import { mayaCalls, FAKE_MODEL_ID, type CallSeams, type CallModelOptions, type MayaCalls, type SpendCall } from "@/lib/maya-call";
+import { mayaCalls, FAKE_MODEL_ID, type CallSeams, type OwedAlerts, type CallModelOptions, type MayaCalls, type SpendCall } from "@/lib/maya-call";
 import { callAlerts } from "@/lib/maya-call-alert";
 import { mayaAlertLedger } from "@/lib/maya-call-alert-store";
 import { writeNoteAfterCall } from "@/lib/maya-call-note-server";
@@ -82,7 +82,7 @@ async function rebuild(db: SupabaseClient<Database>, env: Env, ledger: SpendLedg
   }
 }
 
-export function callSeams(db: SupabaseClient<Database>, options: { env?: Env; origin?: string; rebuild?: CallSeams["rebuild"]; transport?: MailTransport } = {}): CallSeams {
+export function callSeams(db: SupabaseClient<Database>, options: { env?: Env; origin?: string; rebuild?: CallSeams["rebuild"]; transport?: MailTransport } = {}): CallSeams & { alerts: OwedAlerts } {
   const env = options.env ?? process.env;
   const ledger = mayaSpendLedger(db, { env });
   const meter = (call: SpendCall | undefined, how?: CallModelOptions) => (call ? { ledger, call, newId: () => randomUUID(), ...how } : undefined);

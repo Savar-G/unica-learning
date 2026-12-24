@@ -145,6 +145,18 @@ describe("the speech-to-text meter", () => {
     expect(stt(t)).toHaveLength(2);
   });
 
+  it("holds the next block before it lets go of the last one", async () => {
+    const t = setup();
+    const held: number[] = [];
+    const settle = t.ledger.settleUsd.bind(t.ledger);
+    t.ledger.settleUsd = async (id, usd) => { held.push(stt(t).filter((r) => !r.settled).length); return settle(id, usd); };
+    const meter = callSpend(t.ledger, { clock: t.clock, newId: t.newId }).voice(call);
+    await meter.ensure();
+    t.advance(VOICE_BLOCK_MS - VOICE_RENEW_EARLY_MS);
+    expect(await meter.ensure()).toBe("open");
+    expect(held).toEqual([2]);
+  });
+
   it("counts the voice when asked, past the cap", async () => {
     const t = setup();
     t.store.spent({ charge: "child", parentId: P, childId: C, week: WEEK, month: MONTH }, WEEK_MICROS);

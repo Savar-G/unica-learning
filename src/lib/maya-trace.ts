@@ -113,6 +113,8 @@ export interface TraceMath {
   verdict: "true" | "false" | "unsure";
   reason: string;
   retried?: true;
+  line?: number;
+  corrects?: string[];
 }
 
 export interface TraceOutput {
@@ -164,6 +166,7 @@ export function boardFateCounts(board: readonly TraceBoardBatch[]): TraceBoardFa
 }
 
 export interface MayaTrace {
+  live?: import("@/lib/maya-live-report").LiveReport;
   preparations?: import("@/lib/maya-prepared").PrepareRecord[];
   kind: typeof TRACE_KIND;
   version: (typeof TRACE_VERSIONS)[number];
@@ -330,7 +333,7 @@ function checkAttempt(a: unknown, path: string) {
     need(Array.isArray(x.math) && x.math.length > 0, `${path}.math`, "a list of math-truth reviews");
     (x.math as unknown[]).forEach((m, i) => {
       const y = m as Record<string, unknown>;
-      need(isObject(m) && Object.keys(y).every((k) => ["sentence", "verdict", "reason", "retried"].includes(k)) && isText(y.sentence) && oneOf(["true", "false", "unsure"], y.verdict) && typeof y.reason === "string" && (y.retried === undefined || y.retried === true), `${path}.math[${i}]`, "a sentence, a verdict (true, false or unsure), a reason, and retried only as true");
+      need(isObject(m) && Object.keys(y).every((k) => ["sentence", "verdict", "reason", "retried", "line", "corrects"].includes(k)) && (y.corrects === undefined || (Array.isArray(y.corrects) && y.corrects.every(isText))) && isText(y.sentence) && (y.line === undefined || (Number.isSafeInteger(y.line) && (y.line as number) >= 0)) && oneOf(["true", "false", "unsure"], y.verdict) && typeof y.reason === "string" && (y.retried === undefined || y.retried === true), `${path}.math[${i}]`, "a sentence, a verdict (true, false or unsure), a reason, and retried only as true");
     });
   }
   if (x.talk !== undefined) {
@@ -671,6 +674,17 @@ function questionPhrases(trace: MayaTrace, childName: string | null): string[] {
 
 const redactDeep = (x: unknown, name: string | null): unknown =>
   typeof x === "string" ? redactText(x, name) : Array.isArray(x) ? x.map((v) => redactDeep(v, name)) : isObject(x) ? Object.fromEntries(Object.entries(x).map(([k, v]) => [k, redactDeep(v, name)])) : x;
+
+export function spokenRedactor(): (turn: TraceTurn) => TraceTurn {
+  const done = new Map<string, string>();
+  const clean = (text: string) => {
+    if (!done.has(text)) done.set(text, redactText(text));
+    return done.get(text)!;
+  };
+  return (t) => (t.kind === "child" ? { ...t, text: clean(t.text) }
+    : t.kind === "technical" ? { ...t, detail: clean(t.detail) }
+      : t.kind === "maya" && t.output ? { ...t, output: { ...t.output, say: t.output.say.map(clean) } } : t);
+}
 
 export function redactTrace(trace: MayaTrace, childName: string | null): MayaTrace {
   const keep = questionPhrases(trace, childName);

@@ -7,7 +7,7 @@ import { memoryTransport } from "@/lib/email-delivery-memory";
 import { learningEvents } from "@/lib/learning-events";
 import { memoryLearningEventStore } from "@/lib/learning-events-memory";
 import { SAFETY_GUIDANCE } from "@/lib/maya";
-import { mayaCalls, type CallResult, type FlagLevel } from "@/lib/maya-call";
+import { mayaCalls, SENDING_MS, type CallResult, type FlagLevel } from "@/lib/maya-call";
 import { callAlerts } from "@/lib/maya-call-alert";
 import { memoryAlertLedger } from "@/lib/maya-call-alert-memory";
 import { memoryCallStore } from "@/lib/maya-call-memory";
@@ -54,12 +54,21 @@ function readingModel(): MayaModel {
   };
 }
 
-function setup(options: { to?: string | null; unsafeRequestFlag?: FlagLevel | null; failOutcomeWrites?: boolean } = {}) {
+function setup(options: { to?: string | null; unsafeRequestFlag?: FlagLevel | null; failOutcomeWrites?: boolean; loseFirstClaim?: boolean } = {}) {
   let now = T0;
   let n = 0;
   const store = memoryCallStore({ testFamilies: [PARENT] });
   const memory = memoryAlertLedger({ now: () => now });
-  const ledger = options.failOutcomeWrites ? { ...memory, sent: async () => {}, unknown: async () => {} } : memory;
+  let losesClaim = options.loseFirstClaim ?? false;
+  const ledger: typeof memory = {
+    ...memory,
+    ...(options.failOutcomeWrites && { sent: async () => {}, unknown: async () => {} }),
+    async claim(key, fields) {
+      const claim = await memory.claim(key, fields);
+      if (losesClaim) { losesClaim = false; throw new Error("the answer was lost"); }
+      return claim;
+    },
+  };
   const mail = memoryTransport();
   const model = readingModel();
   const calls = mayaCalls({
@@ -69,7 +78,7 @@ function setup(options: { to?: string | null; unsafeRequestFlag?: FlagLevel | nu
     rebuild: async () => true,
     model: (id) => (id === null || id === model.id ? model : null),
     isTestFamily: async (parentId) => parentId === PARENT,
-    alerts: callAlerts({ ledger, to: options.to === undefined ? TEAM : options.to, origin: ORIGIN, transport: mail.transport }),
+    alerts: callAlerts({ ledger, to: options.to === undefined ? TEAM : options.to, origin: ORIGIN, transport: mail.transport, now: () => now }),
     ...(options.unsafeRequestFlag !== undefined && { unsafeRequestFlag: options.unsafeRequestFlag }),
     clock: () => now,
     newId: () => `00000000-0000-4000-8000-${String(++n).padStart(12, "0")}`,
@@ -127,7 +136,7 @@ describe("the safety flag of a saved text call", () => {
     expect(email.subject).toBe("[Test call] Maya safety flag: read the call today");
     expect(email.text).toContain(`${ORIGIN}/admin/maya/${r.view.id}`);
     expect(email.text).toContain(`Call: ${r.view.id}`);
-    expect(email.text).toContain(flaggedAt);
+    expect(email.text).toContain(`${flaggedAt.slice(0, 16)}:00.000Z`);
     for (const words of [HURT, "uncle", "hurts", "Leah", "66", PKG.text]) expect(email.text + email.subject).not.toContain(words);
 
     expect(r.view.alerts).toEqual([{ level: "safety_concern", status: "sent", claimedAt: flaggedAt, error: null }]);
@@ -166,32 +175,71 @@ describe("the safety flag of a saved text call", () => {
     expect(s.mail.delivered).toHaveLength(1);
   });
 
-  it("stores an unknown alert as unknown and never sends it again", async () => {
+  it("sends an unknown alert again with the same key, so the team still gets one email", async () => {
     const s = setup();
     await s.start();
     s.mail.answerNext("lose_answer");
     const r = await s.say(HURT);
-    expect(s.mail.delivered).toHaveLength(1);
     expect(r.view.alerts).toMatchObject([{ level: "safety_concern", status: "unknown", error: expect.stringContaining("unknown") }]);
     await s.end();
     expect(s.mail.delivered).toHaveLength(1);
-    expect(s.ledger.rows()).toMatchObject([{ status: "unknown" }]);
+    expect(s.mail.delivered[0].idempotencyKey).toContain(`maya-alert/${r.view.id}/safety_concern/0/`);
+    expect(s.ledger.rows()).toMatchObject([{ status: "sent", emailId: "email-1" }]);
   });
 
-  it("never sends an alert again when its outcome was not written, and shows it as unknown after 10 minutes (R393-1-1)", async () => {
-    for (const answer of ["deliver", "lose_answer"] as const) {
-      const s = setup({ failOutcomeWrites: true });
-      await s.start();
-      if (answer === "lose_answer") s.mail.answerNext("lose_answer");
-      await s.say(HURT);
-      expect(s.mail.delivered, answer).toHaveLength(1);
-      expect(s.ledger.rows(), answer).toMatchObject([{ status: "sending" }]);
-      s.wait(11 * 60_000);
-      const next = await s.end();
-      await s.end();
-      expect(s.mail.delivered, answer).toHaveLength(1);
-      expect(next.view.alerts, answer).toMatchObject([{ level: "safety_concern", status: "unknown", error: expect.stringContaining("not sent again") }]);
-    }
+  it("sends an alert that never left when the answer to the first try is unknown", async () => {
+    const s = setup();
+    await s.start();
+    s.mail.answerNext("no_answer");
+    await s.say(HURT);
+    expect(s.mail.delivered).toHaveLength(0);
+    await s.end();
+    expect(s.mail.delivered).toHaveLength(1);
+  });
+
+  it.each(["deliver", "lose_answer"] as const)("sends an alert again when its outcome was not written, as one email, and says so on the call page: %s", async (answer) => {
+    const s = setup({ failOutcomeWrites: true });
+    await s.start();
+    s.mail.answerNext(answer);
+    const r = await s.say(HURT);
+    expect(s.ledger.rows()).toMatchObject([{ status: "sending" }]);
+    s.wait(11 * 60_000);
+    expect(await s.ledger.list(r.view.id)).toMatchObject([{ level: "safety_concern", status: "unknown", error: expect.stringContaining("tried again on its own for a day") }]);
+    await s.end();
+    await s.end();
+    expect(s.mail.delivered).toHaveLength(1);
+  });
+
+  it("sends the alert when the answer to its claim was lost", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const s = setup({ loseFirstClaim: true });
+    await s.start();
+    const r = await s.say(HURT);
+    expect(s.mail.delivered).toHaveLength(0);
+    expect(s.ledger.rows()).toMatchObject([{ status: "sending" }]);
+    s.wait(61_000);
+    await s.end();
+    expect(s.mail.delivered).toHaveLength(1);
+    expect(await s.ledger.list(r.view.id)).toMatchObject([{ status: "sent" }]);
+  });
+
+  it("sends the same email with the same key when two workers flag the call a moment apart", async () => {
+    const mail = memoryTransport();
+    const send = (at: number) => callAlerts({ ledger: memoryAlertLedger(), to: TEAM, origin: ORIGIN, transport: mail.transport, now: () => T0 + 60_000 }).send({ id: "call-1", parentId: PARENT, childId: CHILD, kind: "family", flag: { level: "safety_concern", at: new Date(T0 + at).toISOString() } });
+    expect([await send(5000), await send(5100)]).toEqual([true, true]);
+    expect(mail.delivered).toHaveLength(1);
+  });
+
+  it("does not let a late answer to an old try change the state of the new one", async () => {
+    let now = T0;
+    const ledger = memoryAlertLedger({ now: () => now });
+    const key = { callId: "call-1", parentId: PARENT, level: "safety_concern" as const };
+    const old = (await ledger.claim(key, {}))!;
+    now += SENDING_MS + 1000;
+    const fresh = (await ledger.claim(key, {}))!;
+    await ledger.sent(fresh, "email-2");
+    await ledger.refused(old, "too late");
+    expect(ledger.rows()).toMatchObject([{ status: "sent", emailId: "email-2", error: null }]);
   });
 
   it("stores the alert as not sent when the team's address is not set", async () => {
@@ -211,6 +259,20 @@ describe("the safety flag of a saved text call", () => {
     expect(r.view.flag?.level).toBe("safety_immediate");
     expect(s.mail.delivered.map((m) => m.subject)).toEqual(["[Test call] Maya safety flag: immediate danger: read the call today"]);
   });
+});
+
+it("says when an alert could not even be claimed, so that the caller tries again", async () => {
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  let down = true;
+  const ledger = memoryAlertLedger({ now: () => T0 });
+  const mail = memoryTransport();
+  const { send } = callAlerts({ ledger: { ...ledger, claim: async (...args) => { if (down) throw new Error("down"); return ledger.claim(...args); } }, to: TEAM, origin: ORIGIN, transport: mail.transport });
+  const call = { id: "call", kind: "admin_test" as const, parentId: PARENT, childId: CHILD, flag: { level: "safety_concern" as const, at: new Date(T0).toISOString() } };
+  expect(await send(call)).toBe(false);
+  down = false;
+  expect(await send(call)).toBe(true);
+  expect(await send(call)).toBe(true);
+  expect(mail.delivered).toHaveLength(1);
 });
 
 describe("a request for harmful content (#383 C29)", () => {

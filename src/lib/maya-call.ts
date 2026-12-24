@@ -1,4 +1,5 @@
 import { teachingLog, type Teaching, type TeachingLog } from "@/lib/maya-observation";
+import { safetyWrites } from "@/lib/maya-call-keep";
 import { monitorProduct } from "@/lib/product-monitoring";
 import { voiceBoardHistory } from "@/lib/voice-board-history";
 import type { BoardSnapshot } from "@/lib/board-protocol";
@@ -17,7 +18,12 @@ import type { TalkReviewer } from "@/lib/maya-talk-review";
 import type { MathReviewer } from "@/lib/maya-math-review";
 import { snapshotFates } from "@/lib/board-fate";
 import { createTextSession, readFateReports, withHelpLedger, type BoardFateReport, type FinishOptions, type SavedTextSession, type TextOutput, type TextSession, type TextSessionOptions } from "@/lib/maya-text";
-import { packageHash, type MayaTrace } from "@/lib/maya-trace";
+import { liveReady, liveSession, LIVE_USD_PER_MINUTE, type LiveSession } from "@/lib/maya-live";
+import { liveNumbers, liveView, type LiveView } from "@/lib/maya-live-report";
+import { needsReading } from "@/lib/maya-live-safety";
+import { showName } from "@/lib/maya-chat";
+import { packageHash, spokenRedactor, type MayaTrace } from "@/lib/maya-trace";
+import type { SpokenLine } from "@/lib/maya-voice-lines";
 import { type QuestionPackage, type QuestionRef } from "@/lib/question-package";
 import { teachingPackage } from "@/lib/maya-teaching";
 import { connectedSeconds, VOICE_CALL_STALE_MS, type ConnectionEvent, type ConnectionKind } from "@/lib/maya-voice";
@@ -47,10 +53,11 @@ export const UNSAFE_REQUEST_FLAG: FlagLevel | null = "unsafe_request";
 export type AlertStatus = "sending" | "sent" | "refused" | "unknown";
 
 export const STALE_ALERT_MS = 10 * 60_000;
+export const SENDING_MS = 60_000;
 
 export function shownAlert(a: AlertState, now: number): AlertState {
   if (a.status !== "sending" || now - Date.parse(a.claimedAt) <= STALE_ALERT_MS) return a;
-  return { ...a, status: "unknown", error: "The send did not finish, so the email may have gone. It is not sent again: check the inbox." };
+  return { ...a, status: "unknown", error: "The send did not finish, so the email may have gone. It is tried again on its own for a day. Until then, check the inbox." };
 }
 
 export interface AlertState {
@@ -69,8 +76,12 @@ export interface AlertCall {
 }
 
 export interface CallAlerts {
-  send(call: AlertCall): Promise<void>;
+  send(call: AlertCall): Promise<boolean | void>;
   list(callId: string): Promise<AlertState[]>;
+}
+
+export interface OwedAlerts extends CallAlerts {
+  unsent(calls: readonly AlertCall[]): Promise<{ call: AlertCall; triedAt: string | null }[]>;
 }
 
 export interface CallRecord {
@@ -107,6 +118,7 @@ export interface CallRecord {
   voice: string | null;
   connectedSeconds: number | null;
   flag: CallFlag | null;
+  lateWords?: string[];
 }
 
 export type CallChange = Partial<Pick<CallRecord, "status" | "startedAt" | "endedAt" | "outcome" | "counts" | "live" | "trace" | "boardHistory" | "learningEventId" | "profileRebuiltAt" | "speechToText" | "voice" | "connectedSeconds" | "flag" | "notePending">>;
@@ -137,6 +149,8 @@ export interface CallStore {
   insert(record: CallRecord): Promise<void>;
   get(id: string): Promise<CallRecord | null>;
   update(id: string, revision: number, change: CallChange): Promise<boolean>;
+  raise(id: string, flag: CallFlag): Promise<boolean>;
+  keepWords(id: string, words: readonly string[]): Promise<void>;
   checkpoint?(id: string, revision: number, live: NonNullable<CallRecord["live"]>): Promise<boolean>;
   pendingNotes(childId: string, limit: number): Promise<CallRecord[]>;
   clearNote(id: string): Promise<boolean>;
@@ -167,6 +181,7 @@ export interface CallSeams {
   canCallVoice?(parentId: string, childId: string): Promise<boolean>;
   note?(ended: { call: CallRecord; package: QuestionPackage; event: NewLearningEvent | null }): Promise<NoteStep>;
   noteMs?: number;
+  after?(ms: number, run: () => void): () => void;
   connections?: ConnectionLog;
   alerts: CallAlerts;
   unsafeRequestFlag?: FlagLevel | null;
@@ -177,6 +192,8 @@ export interface CallSeams {
 
 export type CallInput = { type: "child"; text: string; fates?: BoardFateReport[] } | { type: "tick" } | { type: "writing"; status: "started" | "done" } | { type: "end" };
 
+export const METER_STOP_MS = 5_000;
+export const MAX_LATE_WORDS = 40;
 export const MAX_CHILD_TEXT = 500;
 export const MAX_INK_EVENTS = 200;
 export const MAX_INK_TEXT = 1_000_000;
@@ -186,11 +203,7 @@ export const INK_AFTER_END_MS = 5 * 60_000;
 export interface InkAppend { status: "saved" | "busy" | "closed" | "gap" | "not_found"; held: number }
 export interface InkOwner { parentId: string; childId: string }
 
-export interface TranscriptLine {
-  speaker: "maya" | "child" | "note";
-  text: string;
-  second: number;
-}
+export type TranscriptLine = SpokenLine;
 
 export interface FreeTalkLine {
   second: number;
@@ -228,6 +241,7 @@ export interface CallView {
   technicalNotes: string[];
   outcome: Outcome | null;
   counts: CallRecord["counts"];
+  live: LiveView | null;
   learningEventId: string | null;
   profileRebuiltAt: string | null;
   notePending: boolean;
@@ -258,6 +272,7 @@ export interface VoiceTurn {
   newBatches: number;
   safetyMessage: string | null;
   ended: boolean;
+  detail?: string;
   priority?: boolean;
   guidance?: string;
   time?: { modelMs: number; repairMs: number; reviewMs: number };
@@ -284,6 +299,9 @@ export interface VoiceSay {
 }
 
 export interface VoiceCall {
+  readonly live?: LiveSession;
+  save?(): Promise<void>;
+  lines?(): SpokenLine[];
   readonly id: string;
   readonly session: TextSession["session"];
   readonly ended: boolean;
@@ -305,21 +323,26 @@ export interface VoiceCall {
   tick(): Promise<VoiceTurn>;
   writing(status: "started" | "done"): Promise<VoiceTurn>;
   limit(): Promise<void>;
-  connection(kind: ConnectionKind): Promise<void>;
+  connection(kind: ConnectionKind, when?: number): Promise<void>;
   meter(): Promise<VoiceTurn | null>;
+  cover?(): Promise<boolean>;
+  raise?(severity: Severity): Promise<void>;
+  keepWords?(words: readonly string[]): Promise<void>;
+  kept?(): Promise<void>;
+  release?(): Promise<void>;
   spoken(text: string): Promise<void>;
   end(how: FinishOptions): Promise<void>;
   settled(): Promise<void>;
 }
 
-export type OpenVoiceResult = { ok: true; call: VoiceCall } | { ok: false; error: "not_found" | "not_voice" | "ended" | "conflict" | "model_unavailable" | "unavailable" };
+export type OpenVoiceResult = { ok: true; call: VoiceCall } | { ok: false; error: "not_found" | "not_voice" | "ended" | "conflict" | "model_unavailable" | "unavailable" | "not_live" };
 
 export interface TextSay { part(sentence: string, index: number, board?: Batch[]): void }
 
 export interface MayaCalls {
   start(input: StartInput): Promise<CallResult>;
   startVoice(input: StartInput): Promise<CallResult>;
-  openVoice(id: string, providers: { speechToText: string; voice: string }, childName: string | null): Promise<OpenVoiceResult>;
+  openVoice(id: string, providers: { speechToText: string; voice: string }, childName: string | null | Promise<string | null>, live?: { voice: string; checker: string | null }, seen?: CallRecord): Promise<OpenVoiceResult>;
   input(id: string, revision: number, input: CallInput, childName: string | null, say?: TextSay): Promise<CallResult>;
   appendInk(id: string, owner: InkOwner, from: unknown, events: unknown): Promise<{ ok: true; held: number } | { ok: false; error: "invalid_input" | "not_found" | "not_this_desk" | "busy" | "closed" | "gap"; held: number }>;
   readInk(id: string, owner: InkOwner): Promise<{ ok: true; events: InkEvent[] } | { ok: false; error: "not_found" | "not_this_desk" }>;
@@ -331,7 +354,7 @@ export const FAKE_MODEL_ID = "fake";
 
 const batchesOf = (board: readonly { transactionId: string; commands: readonly unknown[]; after?: readonly string[] }[]): Batch[] => board.map((b) => ({ transactionId: b.transactionId, commands: b.commands, ...(b.after?.length ? { after: [...b.after] } : {}) }));
 
-function transcriptOf(trace: MayaTrace): TranscriptLine[] {
+function transcriptOf(trace: { readonly turns: LiveSession["turns"] }): TranscriptLine[] {
   const start = trace.turns.find((t) => t.kind === "start")?.at ?? trace.turns[0]?.at ?? 0;
   const second = (at: number) => Math.max(0, Math.round((at - start) / 1000));
   const lines: TranscriptLine[] = [];
@@ -422,6 +445,7 @@ export function callView(record: CallRecord, trace: MayaTrace, alerts: AlertStat
     technicalNotes: trace.turns.flatMap((t) => t.kind === "technical" ? [t.detail] : []),
     outcome: record.outcome ?? trace.outcome,
     counts: record.counts,
+    live: liveView(trace, record.lateWords),
     learningEventId: record.learningEventId,
     profileRebuiltAt: record.profileRebuiltAt,
     notePending: record.notePending !== null,
@@ -440,8 +464,11 @@ function flagOf(session: TextSession, unsafe: FlagLevel | null): CallFlag | null
   }
   if (unsafe) {
     const asked = session.trace().turns.find((t) => t.kind === "maya" && t.attempts.some((a) => readsUnsafe(a.proposal)));
-    if (asked) flags.push({ level: unsafe, at: iso(asked.at) });
+    const at = asked?.at ?? session.trace().live?.events.find((e) => e.kind === "unsafe")?.at;
+    if (at !== undefined) flags.push({ level: unsafe, at: iso(at) });
   }
+  const trace = session.trace();
+  if (needsReading(trace.live?.unchecked ?? [])) flags.push({ level: "safety_concern", at: iso(trace.turns.at(-1)?.at ?? session.session.now ?? 0) });
   return flags.reduce<CallFlag | null>((top, f) => (rank(f) > rank(top) ? f : top), null);
 }
 
@@ -486,6 +513,7 @@ const idleModel = (record: CallRecord): MayaModel => ({
 
 export function mayaCalls(seams: CallSeams): MayaCalls {
   const { store } = seams;
+  const after = seams.after ?? ((ms, run) => { const timer = setTimeout(run, ms); return () => clearTimeout(timer); });
   const unsafe = seams.unsafeRequestFlag === undefined ? UNSAFE_REQUEST_FLAG : seams.unsafeRequestFlag;
 
   const spendCall = (r: Pick<CallRecord, "id" | "kind" | "parentId" | "childId">): SpendCall => ({ id: r.id, kind: r.kind, parentId: r.parentId, childId: r.childId });
@@ -580,7 +608,7 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
   });
 
   async function alert(record: CallRecord) {
-    if (record.flag) await seams.alerts.send({ id: record.id, kind: record.kind, parentId: record.parentId, childId: record.childId, flag: record.flag });
+    return !record.flag || (await seams.alerts.send({ id: record.id, kind: record.kind, parentId: record.parentId, childId: record.childId, flag: record.flag })) !== false;
   }
 
   async function alertsOf(record: CallRecord): Promise<AlertState[]> {
@@ -710,11 +738,15 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
     const trace = await session.finish(how);
     const outcome = capped && trace.outcome?.reason === "technical_issue" ? { ...trace.outcome, reason: "time_limit" as const } : trace.outcome;
     const endedAt = trace.endedAt ?? iso(seams.clock());
-    const flag = risen(record.flag, flagOf(session, unsafe));
-    const teaching = !noEvent && !flag && record.kind !== "admin_test" ? teachingLog(session.session, trace, record.mode === "voice") : null;
+    const live = !!trace.live;
+    const found = flagOf(session, unsafe);
+    const stored = live ? (await store.get(record.id))?.flag ?? null : record.flag;
+    const flag = risen(stored, risen(record.flag, found) ?? record.flag);
+    if (live && flag) await store.raise(record.id, flag);
+    const teaching = !noEvent && !flag && !stored && record.kind !== "admin_test" ? teachingLog(session.session, trace, record.mode === "voice") : null;
     const change: CallChange = {
       ...(extra ? await extra(Date.parse(endedAt)) : {}),
-      ...(flag && { flag }),
+      ...(flag && !live && { flag }),
       status: "ended",
       live: { package: pkg, text: await session.saved(), ...(teaching ? { teaching } : {}), ...(noEvent ? { cancelled: true as const } : {}) },
       notePending: seams.note && !noNote ? { package: pkg, event: noEvent ? null : learningEvent(session.session, { parentId: record.parentId, childId: record.childId }) } : null,
@@ -726,8 +758,9 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
       endedAt,
     };
     if (!(await store.update(record.id, record.revision, change))) return null;
-    monitorCallChange(record, change);
-    const ended = { ...record, ...change, revision: record.revision + 1 };
+    monitorCallChange(record, { ...change, ...(flag && { flag }) });
+    if (trace.live) monitorProduct("maya.live_report", { callId: record.id, ...liveNumbers(trace) });
+    const ended = { ...record, ...change, flag: flag ?? change.flag ?? stored, revision: record.revision + 1 };
     await alert(ended);
     return afterEnd(ended, session, noEvent, true);
   }
@@ -852,34 +885,39 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
       return result(made.record, made.session.trace(), null);
     },
 
-    async openVoice(id, providers, childName) {
+    async openVoice(id, providers, childName, liveWith, seen) {
       const log = seams.connections;
       if (!log) return { ok: false, error: "unavailable" };
-      const found = await store.get(id);
+      const found = seen ?? await store.get(id);
       if (!found) return { ok: false, error: "not_found" };
       if (found.mode !== "voice") return { ok: false, error: "not_voice" };
       if (found.status !== "live" || !found.live) return { ok: false, error: "ended" };
       let refusals = 0;
       let lastRefusal: Exclude<SpendState, "open"> = "week_used";
       const voiceSpend: SpendCall = { ...spendCall(found), budgetKey: seams.newId() };
-      const asked = found.live.text.session.outcome ? idleModel(found) : seams.model(found.model, voiceSpend);
+      const talksLive = !!liveWith && liveReady(found.live.text.session);
+      if (liveWith && !talksLive) return { ok: false, error: "not_live" };
+      const asked = talksLive || found.live.text.session.outcome ? idleModel(found) : seams.model(found.model, voiceSpend);
       if (!asked) return { ok: false, error: "model_unavailable" };
       const model = watched(asked, (state) => { refusals++; lastRefusal = state; });
       const restored = structuredClone(found.live.text);
-      const name = savedName(restored) ?? childName?.trim() ?? null;
+      const name = savedName(restored) ?? (await childName)?.trim() ?? null;
       const claim: CallChange = { speechToText: providers.speechToText, voice: providers.voice, live: { ...found.live, text: restored } };
-      if (!(await store.update(found.id, found.revision, claim))) return { ok: false, error: "conflict" };
+      if (!(await store.update(found.id, found.revision, claim))) return seen ? this.openVoice(id, providers, childName, liveWith) : { ok: false, error: "conflict" };
       let record: CallRecord = { ...found, ...claim, revision: found.revision + 1 };
       const pkg = found.live.package;
-      const meter: VoiceMeter | null = seams.spend ? seams.spend.voice(voiceSpend) : null;
-      const budget: CallBudget | null = seams.spend ? seams.spend.budget(voiceSpend) : null;
+      const meter: VoiceMeter | null = seams.spend ? seams.spend.voice(voiceSpend, talksLive ? LIVE_USD_PER_MINUTE : undefined) : null;
+      const budget: CallBudget | null = seams.spend && !talksLive ? seams.spend.budget(voiceSpend) : null;
       void budget?.open();
       const prepareHandleId = createHandleDiagnosticIds(voiceSpend.budgetKey ?? record.id);
       let hearGuidance: ((turn: VoiceTurn) => void) | null = null;
       let hearPreparation: ((record: PrepareRecord) => void) | null = null;
       let told = 0;
       let listener: VoiceSay | null = null;
-      const session = textSession(record, pkg, model, name, restored, undefined, undefined, undefined, undefined, undefined, (out) => {
+      const live = talksLive ? liveSession({
+        callId: record.id, package: pkg, model, clock: seams.clock, childName: name, runner: "text", tutor: true, resume: restored, voice: liveWith!.voice, checker: liveWith!.checker,
+      }) : null;
+      const session = live ?? textSession(record, pkg, model, name, restored, undefined, undefined, undefined, undefined, undefined, (out) => {
         persist(out);
         const from = told;
         told = session.trace().turns.length;
@@ -904,6 +942,15 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
       let replaced = false;
       const stopBudget = () => { session.cancelPending(); return budget?.stop(); };
       const lose = (confirmed = false) => { lost = true; if (confirmed) replaced = true; void stopBudget(); };
+      const put = (change: CallChange): Promise<boolean> => store.update(record.id, record.revision, change);
+      const stopMeter = async (): Promise<void> => {
+        let cancel = () => {};
+        const late = new Promise<void>((resolve) => { cancel = after(METER_STOP_MS, resolve); });
+        try { await Promise.race([meter?.stop().catch(() => {}), late]); } finally { cancel(); }
+      };
+      let wanted = record.flag;
+      const safety = safetyWrites({ after, clock: seams.clock, failed: () => monitorProduct("maya.recovery_failed", { callId: record.id, step: "safety" }) });
+      const keepAlerting = (ended: CallRecord) => { if (ended.flag) void safety.track(safety.untilStored(() => alert(ended)).then(() => {})); };
       let queue: Promise<void> = Promise.resolve();
       const later = (work: () => Promise<void>) => {
         queue = queue.then(work).catch(() => {
@@ -911,24 +958,38 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
           monitorProduct("maya.recovery_failed", { callId: record.id, step: "voice" });
         });
       };
+      const redacted = spokenRedactor();
+      let leftAt: number | null = null;
       const connected = async (endedAt: number): Promise<CallChange> => {
         const events = await log.read(record.id);
+        if (leftAt !== null) events.push({ kind: "child_left", at: Math.max(leftAt, ...events.filter((e) => e.kind === "child_joined").map((e) => e.at)) });
         return { connectedSeconds: connectedSeconds(events, Math.max(endedAt, seams.clock(), ...events.map((e) => e.at))) };
       };
-      const persist = (out: TextOutput) =>
-        later(async () => {
-          if (lost || record.status === "ended") return;
-          const pendingVoice: VoiceTurn | undefined = out.ended ? { say: [...out.say], newBatches: 0, safetyMessage: out.safetyMessage, ended: true } : undefined;
-          const change: CallChange = { live: { package: pkg, text: await session.saved(), ...(pendingVoice ? { pendingVoice } : {}), ...(acknowledged.length ? { acknowledged: [...acknowledged] } : {}) }, startedAt: session.trace().startedAt };
-          const saved = await store.update(record.id, record.revision, change) ? { ...record, ...change, revision: record.revision + 1 } : null;
-          if (!saved) {
-            lose(true);
-            console.error("[maya voice] the call changed elsewhere; this worker stops writing", record.id);
-            return;
-          }
-          monitorCallChange(record, change);
-          record = saved;
-        });
+      const startedAt = (): string | null => {
+        if (!live) return session.trace().startedAt;
+        const { startedAt: from } = live.peek;
+        return from === null ? null : iso(from);
+      };
+      const write = async (out: Pick<TextOutput, "say" | "ended" | "safetyMessage">) => {
+        if (lost || record.status === "ended") return;
+        const pendingVoice: VoiceTurn | undefined = out.ended ? { say: [...out.say], newBatches: 0, safetyMessage: out.safetyMessage, ended: true } : undefined;
+        const change: CallChange = { live: { package: pkg, text: await session.saved(), ...(pendingVoice ? { pendingVoice } : {}), ...(acknowledged.length ? { acknowledged: [...acknowledged] } : {}) }, startedAt: startedAt() };
+        const saved = await put(change) ? { ...record, ...change, revision: record.revision + 1 } : null;
+        if (!saved) {
+          lose(true);
+          console.error("[maya voice] the call changed elsewhere; this worker stops writing", record.id);
+          return;
+        }
+        monitorCallChange(record, change);
+        record = saved;
+      };
+      const persist = (out: TextOutput) => later(() => write(out));
+      let waiting = false;
+      const flush = () => {
+        if (!live || waiting) return;
+        waiting = true;
+        later(() => { waiting = false; return write({ say: [], ended: live.peek.outcome, safetyMessage: null }); });
+      };
       const none: VoiceTurn = { say: [], newBatches: 0, safetyMessage: null, ended: false };
       const inactive = () => lost || record.status === "ended";
       const voiceTurn = (out: TextOutput, before: number): VoiceTurn => {
@@ -1112,6 +1173,10 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
         return said;
       };
       const call: VoiceCall = {
+        ...(live ? {
+          live, save: () => { flush(); return queue; },
+          lines: () => transcriptOf({ turns: live.turns.map(redacted) }).flatMap((line) => (line.speaker === "note" ? [] : [{ ...line, text: showName(line.text, name) }])),
+        } : {}),
         id: record.id,
         get session() {
           return session.session;
@@ -1144,7 +1209,7 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
           later(async () => {
             if (lost || record.status !== "live" || !record.live) return;
             const change: CallChange = { live: { ...record.live, acknowledged: [...acknowledged] } };
-            if (!(await store.update(record.id, record.revision, change))) { lose(true); return; }
+            if (!(await put(change))) { lose(true); return; }
             record = { ...record, ...change, revision: record.revision + 1 };
             saved = true;
           });
@@ -1158,7 +1223,7 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
             if (lost || record.status === "ended") return;
             const boardHistory = voiceBoardHistory(copy, record.live?.text.session.startedAt ?? seams.clock(), seams.clock(), record.boardHistory);
             const change: CallChange = { boardHistory };
-            if (!(await store.update(record.id, record.revision, change))) { lose(true); return; }
+            if (!(await put(change))) { lose(true); return; }
             record = { ...record, ...change, revision: record.revision + 1 };
           });
           await queue;
@@ -1173,19 +1238,26 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
         tick: () => turn(() => session.tick(), undefined, undefined, 2),
         writing: (status) => turn(() => session.writing(status), undefined, undefined, 2),
         async limit() {
+          live?.replied();
+          flush();
           void stopBudget();
           later(async () => {
             if (lost || record.status === "ended" || !record.live) return;
-            const final = textSession(record, pkg, idleModel(record), name, withHelpLedger(record.live.text, session.helpLedger()));
-            await final.tick();
-            const ended = await end(record, pkg, final, {}, connected, record.startedAt === null);
-            if (!ended) { lose(true); }
-            else record = ended;
+            const close = async () => {
+              const final = textSession(record, pkg, idleModel(record), name, withHelpLedger(record.live!.text, session.helpLedger()));
+              await final.tick();
+              return end(record, pkg, final, {}, connected, record.startedAt === null);
+            };
+            const ended = await close();
+            if (!ended) { lose(true); return; }
+            record = ended;
+            keepAlerting(ended);
           });
           await queue;
-          await meter?.stop();
+          await stopMeter();
         },
-        async connection(kind) {
+        async connection(kind, when) {
+          if (kind === "child_left" && when !== undefined) leftAt = when;
           const event: ConnectionEvent = { kind, at: seams.clock() };
           later(async () => {
             if (lost) return;
@@ -1205,20 +1277,42 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
           if (!meter || inactive() || session.ended) return null;
           const state = await meter.ensure();
           if (state === "open" || inactive() || session.ended) return null;
+          if (live) return { ...none, say: [SPEND_CLOSE[state].line], ended: true, detail: SPEND_CLOSE[state].detail };
           return capClose(state, null, unread());
         },
+        raise(severity) {
+          const flag: CallFlag = { level: severity === "immediate" ? "safety_immediate" : "safety_concern", at: iso(seams.clock()) };
+          if (!risen(wanted, flag)) return safety.settled();
+          wanted = flag;
+          return safety.track((async () => {
+            if (!(await safety.untilStored(async () => { await store.raise(record.id, flag); }))) {
+              if (wanted === flag) wanted = record.flag;
+              return;
+            }
+            monitorCallChange(record, { flag });
+            later(async () => { if (risen(record.flag, flag)) record = { ...record, flag }; });
+            await safety.untilStored(() => seams.alerts.send({ id: record.id, kind: record.kind, parentId: record.parentId, childId: record.childId, flag }));
+            await queue;
+          })());
+        },
+        cover: () => meter?.cover().catch(() => false) ?? Promise.resolve(true),
+        keepWords: (words) => (words.length ? safety.track(safety.untilStored(() => store.keepWords(record.id, words)).then(() => {})) : Promise.resolve()),
+        kept: () => safety.settled(),
+        release: stopMeter,
         spoken: (text) => meter?.spoken(text) ?? Promise.resolve(),
         async end(how) {
+          live?.replied();
+          flush();
           const settledBudget = stopBudget();
           await queue;
-          await meter?.stop();
+          await stopMeter();
           if (lost) { await settledBudget; return; }
           if (record.status === "live") {
             later(async () => {
-              const final = textSession(record, pkg, idleModel(record), name, withHelpLedger(record.live!.text, session.helpLedger()));
-              const ended = await end(record, pkg, final, how, connected, record.startedAt === null);
-              if (!ended) { lose(true); }
-              else record = ended;
+              const ended = await end(record, pkg, textSession(record, pkg, idleModel(record), name, withHelpLedger(record.live!.text, session.helpLedger())), how, connected, record.startedAt === null, !!live && !!how.detail && spendCloseOf(how.detail) !== null);
+              if (!ended) { lose(true); return; }
+              record = ended;
+              keepAlerting(ended);
             });
           } else if (!record.learningEventId || !record.profileRebuiltAt) {
             later(async () => {

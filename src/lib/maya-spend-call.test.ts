@@ -639,7 +639,6 @@ describe("a voice call's budget block (latency plan V1, 2026-11-13)", () => {
     const w = watched(t);
     const call = await familyVoice(w.calls);
     const reserve = t.spendStore.reserve.bind(t.spendStore);
-    const settle = t.spendStore.settle.bind(t.spendStore);
     let releaseModel!: () => void;
     let releaseStt!: () => void;
     let modelEntered!: () => void;
@@ -651,14 +650,8 @@ describe("a voice call's budget block (latency plan V1, 2026-11-13)", () => {
     vi.spyOn(t.spendStore, "reserve").mockImplementation(async (input) => {
       const result = await reserve(input);
       if (input.what === "model" && !input.force) { modelEntered(); await modelHeld; }
+      if (input.what === "speech_to_text") { sttEntered(); await sttHeld; }
       return result;
-    });
-    vi.spyOn(t.spendStore, "settle").mockImplementation(async (id, micros) => {
-      if (t.spendStore.rows().some((row) => row.id === id && row.what === "speech_to_text")) {
-        sttEntered();
-        await sttHeld;
-      }
-      return settle(id, micros);
     });
     for (let i = 0; i < 3; i++) {
       const id = t.seams.newId();

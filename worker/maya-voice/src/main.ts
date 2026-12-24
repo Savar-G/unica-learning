@@ -10,9 +10,10 @@ import { createClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database";
 import { callSeams } from "@/lib/maya-call-seams";
 import { mayaCalls } from "@/lib/maya-call";
+import { KEEP_TRYING_MS } from "@/lib/maya-call-keep";
 import { voiceOpening } from "./opening";
 import { mayaCallStore } from "@/lib/maya-call-store";
-import { asksWordTimings, callKeyterms, callOfRoom, childIdentity, turnSilences, VOICE_AGENT_NAME, voiceProviders, type TurnSilence, type VoiceCallFacts } from "@/lib/maya-voice";
+import { asksWordTimings, callKeyterms, callOfRoom, childIdentity, turnSilences, VOICE_AGENT_NAME, voiceEngine, voiceProviders, type TurnSilence, type VoiceCallFacts } from "@/lib/maya-voice";
 import { VoiceCallRun, voiceSession, type CallUpdate } from "./agent";
 import { CallTelemetry, markedFetch, telemetry, setTelemetry } from "./telemetry";
 import { presenceOf, waitForChild } from "./child-wait";
@@ -22,11 +23,16 @@ import { configureDelivery } from "./voice-delivery";
 import { referenceJob, referenceRoomName } from "@/lib/maya-workbook-speech";
 import { runWorkbookReference } from "./workbook-reference";
 import { monitoredVoiceJob } from "./monitoring";
+import { runLiveCall } from "./live-job";
+import { LIVE_CHECK_MODEL } from "@/lib/maya-live-ai";
+import { LIVE_MODEL, LIVE_VOICE, liveReady } from "@/lib/maya-live";
 import { monitorProduct } from "@/lib/product-monitoring";
 
 const log = (...a: unknown[]) => console.log("[maya voice]", ...a);
 
 const CANCEL_POLL_MS = 5000;
+// External (LiveKit Agents 1.9.5): a stopping job is killed after 60 s unless told otherwise. A safety flag may need two minutes to reach a storage that is down.
+const SHUTDOWN_MS = KEEP_TRYING_MS + 120_000;
 
 function database() {
   const url = process.env.SUPABASE_URL?.trim();
@@ -74,27 +80,34 @@ export default defineAgent({
       return ctx.shutdown("providers not set up");
     }
     const db = database();
-    const record = await mayaCallStore(db).get(callId);
+    const store = mayaCallStore(db);
+    const record = await store.get(callId);
     if (!record || record.mode !== "voice" || record.status !== "live") {
       log("no live voice call", callId);
       return ctx.shutdown("no live voice call");
     }
     const facts: VoiceCallFacts = { id: record.id, parentId: record.parentId, childId: record.childId, mode: record.mode, status: record.status };
 
-    await ctx.connect();
+    const childName = db.from("children").select("first_name").eq("id", record.childId).eq("parent_id", record.parentId).maybeSingle()
+      .then(({ data }) => data?.first_name?.trim() || null, () => null) as Promise<string | null>;
     const identity = childIdentity(record.childId);
     let childAt = Date.now();
     const marks: Record<string, number> = {};
     const mark = (name: string) => { marks[name] = Date.now() - childAt; };
     const calls = mayaCalls(callSeams(db));
-    const childName = await db.from("children").select("first_name").eq("id", record.childId).eq("parent_id", record.parentId).maybeSingle()
-      .then(({ data }) => data?.first_name?.trim() || null, () => null);
-    const opened = await calls.openVoice(callId, providers.ids, childName);
+    const canTalkLive = voiceEngine(process.env, providers.voice) === "live" && !!record.live && liveReady(record.live.text.session);
+    const [opened] = await Promise.all([
+      canTalkLive
+        ? calls.openVoice(callId, { speechToText: LIVE_MODEL, voice: `${LIVE_MODEL}/${LIVE_VOICE}` }, childName, { voice: LIVE_VOICE, checker: LIVE_CHECK_MODEL }, record)
+        : calls.openVoice(callId, providers.ids, childName, undefined, record),
+      ctx.connect(),
+    ]);
     if (!opened.ok) {
       log("the call could not be opened", callId, opened.error);
       return ctx.shutdown("call not opened");
     }
     mark("opened");
+    if (opened.call.live) return runLiveCall({ ctx, call: opened.call, providers, facts, identity, monitoring, cancelled: () => store.get(callId).then((now) => !!now && now.status !== "live") });
     const openingText = voiceOpening(opened.call.session);
     const made = await makeProviders(providers, { keyterms: callKeyterms(opened.call.session.package) });
     mark("providers");
@@ -176,7 +189,7 @@ export default defineAgent({
     let poll: ReturnType<typeof setInterval> | null = null;
     const cancelled = new Promise<"cancelled">((resolve) => {
       poll = setInterval(() => {
-        void mayaCallStore(db).get(callId).then((now) => { if (now && now.status !== "live") resolve("cancelled"); }, () => {});
+        void store.get(callId).then((now) => { if (now && now.status !== "live") resolve("cancelled"); }, () => {});
       }, CANCEL_POLL_MS);
     });
     const outcome = await Promise.race([waitForChild(ctx.room, facts, { log: message => log(message, callId) }), cancelled]);
@@ -207,5 +220,5 @@ export default defineAgent({
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1] && process.argv.length > 2) {
   const limit = Number(process.env.MAYA_VOICE_LOAD_LIMIT);
-  cli.runApp(new ServerOptions({ agent: fileURLToPath(import.meta.url), agentName: VOICE_AGENT_NAME, ...(limit > 0 && limit <= 1 ? { loadThreshold: limit } : {}) }));
+  cli.runApp(new ServerOptions({ agent: fileURLToPath(import.meta.url), agentName: VOICE_AGENT_NAME, shutdownProcessTimeout: SHUTDOWN_MS, ...(limit > 0 && limit <= 1 ? { loadThreshold: limit } : {}) }));
 }

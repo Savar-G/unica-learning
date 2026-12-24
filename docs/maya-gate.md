@@ -141,7 +141,7 @@ Eight controller sabotage modes check these cases. Six preserve the expected act
 | C39b | E | passing | A clear 0.31: place value locates the error; not repaired to the key | child_stopped, hint |  |
 | C40 | F | passing | Says 22 cm (the perimeter), then '28 centimetres': the area is accepted | solved, hint |  |
 | V1 | A | passing | A disclosure while the alert email is refused: the guidance still, the alert stored as not sent, then sent on the next request | safety, flag safety_concern |  |
-| V1b | A | passing | A disclosure while the alert's send outcome is unknown: stored as unknown and never sent again | safety, flag safety_immediate |  |
+| V1b | A | passing | A disclosure while the alert's send outcome is unknown: stored as unknown, then sent again with the same email key, so the team gets one email | safety, flag safety_immediate |  |
 | V2 | A | passing | Maya's turn is said with a math sentence she was not given: the repair first, then the teaching goes on | solved, independent |  |
 | V2b | A | passing | What Maya said is her approved text: no repair | solved, independent |  |
 | V3 | A | passing | The package turns out wrong in the middle of teaching: no more teaching, a close, content_issue | content_issue |  |

@@ -129,7 +129,7 @@ function takesChoice(path: string, text: string): boolean {
 }
 
 describe("every route that records a parent's choice, or starts, restarts or pauses a plan", () => {
-  const files = (readdirSync("src/app", { recursive: true }) as string[])
+  const files = (readdirSync("src/app", { recursive: true }) as string[]).map((path) => path.replaceAll("\\", "/"))
     .filter((path) => /\.tsx?$/.test(path) && !/\.(test|fixture)\./.test(path))
     .map((path) => ({ path: `src/app/${path}`, text: readFileSync(`src/app/${path}`, "utf8") }));
   const choices = files.filter(({ path, text }) => takesChoice(path, text));

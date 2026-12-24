@@ -3947,6 +3947,7 @@ export type Database = {
           highest_hint: number | null
           id: string
           kind: string
+          late_words: Json | null
           learning_event_id: string | null
           live: Json | null
           maya_turns: number | null
@@ -4003,6 +4004,7 @@ export type Database = {
           highest_hint?: number | null
           id: string
           kind: string
+          late_words?: Json | null
           learning_event_id?: string | null
           live?: Json | null
           maya_turns?: number | null
@@ -4058,6 +4060,7 @@ export type Database = {
           highest_hint?: number | null
           id?: string
           kind?: string
+          late_words?: Json | null
           learning_event_id?: string | null
           live?: Json | null
           maya_turns?: number | null

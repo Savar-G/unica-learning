@@ -1,0 +1,21 @@
+// External (LiveKit Agents 1.9.5, GPT-Live): closing the session can take 5 s, and it still sends the child's last words while it closes.
+export const CHECK_IN_MS = 30_000;
+export const NO_RESPONSE_MS = 60_000;
+export const GOODBYE_LIMIT_MS = 7_000;
+export const GOODBYE_QUIET_MS = 1_000;
+export const AFTER_BYE_MS = 3_500;
+export const MATH_SETTLE_MS = 15_000;
+export const LAST_WORDS_MS = 3_000;
+export const AFTER_WORDS_MS = 1_000;
+export const METER_LIMIT_MS = 8_000;
+export const FINISH_LIMIT_MS = 25_000;
+export const LATE_WORDS_MS = 20_000;
+export const ANSWERED_MS = 4_000;
+export const REOPENED_MS = 3_000;
+export const HOLD_MS = 2_500;
+export const TICK_MS = 100;
+export const GUIDANCE_MS = 20_000;
+export const CLOSING_LINE_MS = 10_000;
+export const SPOKEN_LIMIT_MS = 1_000;
+export const CLOSE_LIMIT_MS = 8_000;
+export const ANSWER_MS = 400;

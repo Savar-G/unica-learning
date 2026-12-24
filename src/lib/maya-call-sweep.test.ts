@@ -1,11 +1,12 @@
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import { learningEvents } from "@/lib/learning-events";
 import { memoryLearningEventStore } from "@/lib/learning-events-memory";
 import { memoryWordingHistoryStore, TIME_LIMITS } from "@/lib/maya";
-import { mayaCalls, type CallChange, type CallResult, type CallSeams } from "@/lib/maya-call";
+import { mayaCalls, type AlertCall, type AlertStatus, type CallChange, type CallResult, type CallSeams, type OwedAlerts } from "@/lib/maya-call";
 import { memoryCallStore, memoryConnectionLog } from "@/lib/maya-call-memory";
-import { abandonedAt, SWEEP_BATCH, SWEEP_GRACE_MS, SWEEP_PAGES, SWEEP_START_MS, SWEEP_TIME_LIMIT_MS, sweepAbandonedCalls, sweepSeams, type SweepResult } from "@/lib/maya-call-sweep";
+import { abandonedAt, ALERT_AGAIN_MS, ALERT_PAGE, SWEEP_BATCH, SWEEP_GRACE_MS, SWEEP_PAGES, SWEEP_START_MS, SWEEP_TIME_LIMIT_MS, sweepAbandonedCalls, sweepSeams, type SweepResult } from "@/lib/maya-call-sweep";
 import type { MayaModel } from "@/lib/maya-model";
 import { ruleMayaModel } from "@/lib/maya-model-fake";
 import { SAMPLE_PACKAGES } from "@/lib/maya-samples";
@@ -85,7 +86,7 @@ function setup() {
     seed: () => 42,
   };
   const calls = mayaCalls(seams);
-  const sweep = (options: { deadline?: number; dry?: boolean; timeLimitMs?: number; calls?: ReturnType<typeof mayaCalls> } = {}) =>
+  const sweep = (options: { deadline?: number; dry?: boolean; timeLimitMs?: number; calls?: ReturnType<typeof mayaCalls>; alerts?: OwedAlerts } = {}) =>
     sweepAbandonedCalls({ calls: mayaCalls(sweepSeams(seams)), source: inner, clock, ...options });
   const chat = async () => ok(await calls.start({ kind: "chat", parentId: PARENT, childId: CHILD, childName: "Leah", package: PKG, startedBy: PARENT })).view;
   const row = (id: string) => inner.rows().find((r) => r.id === id)!;
@@ -96,6 +97,207 @@ function setup() {
 }
 
 const total = (rs: SweepResult[], key: Exclude<keyof SweepResult, "cut">) => rs.reduce((sum, r) => sum + r[key], 0);
+
+describe("alerts nobody sent", () => {
+  async function flagged(status: AlertStatus | null) {
+    const s = setup();
+    const view = await s.chat();
+    const flag = { level: "safety_concern" as const, at: new Date(T0).toISOString() };
+    await s.inner.raise(view.id, flag);
+    const state = { status };
+    const alerts = {
+      send: vi.fn(async () => { state.status = "sent"; return true; }),
+      list: async () => [],
+      unsent: vi.fn(async (calls: readonly AlertCall[]) => (state.status === "sent" ? [] : calls.map((call) => ({ call, triedAt: null })))),
+    };
+    return { ...s, alerts, owed: { id: view.id, kind: "chat", parentId: PARENT, childId: CHILD, flag } };
+  }
+
+  it.each([null, "refused", "unknown", "sending"] as const)("sends the alert of a flagged call once when its state is %s", async (status) => {
+    const s = await flagged(status);
+    await s.sweep({ alerts: s.alerts, dry: true });
+    expect(s.alerts.send).not.toHaveBeenCalled();
+    await s.sweep({ alerts: s.alerts });
+    await s.sweep({ alerts: s.alerts });
+    expect(s.alerts.send.mock.calls).toEqual([[s.owed]]);
+  });
+
+  it("leaves a sent alert, and a call nobody wrote to for a day", async () => {
+    const sent = await flagged("sent");
+    await sent.sweep({ alerts: sent.alerts });
+    expect(sent.alerts.send).not.toHaveBeenCalled();
+    const old = await flagged("unknown");
+    old.set(T0 + ALERT_AGAIN_MS + 1000);
+    await old.sweep({ alerts: old.alerts });
+    expect(old.alerts.send).not.toHaveBeenCalled();
+  });
+
+  it("still ends abandoned calls when the alerts cannot be read", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const s = await flagged("unknown");
+    s.set(T0 + DUE_MS);
+    s.alerts.unsent.mockRejectedValue(new Error("down"));
+    expect(await s.sweep({ alerts: s.alerts })).toMatchObject({ ended: 1 });
+  });
+
+  async function many(count: number, { read = 0, refuses = [] as number[] } = {}) {
+    const s = setup();
+    const ids: string[] = [];
+    for (let i = 0; i < count; i++) {
+      const view = await s.chat();
+      ids.push(view.id);
+      await s.inner.raise(view.id, { level: "safety_concern", at: new Date(T0 + i * 1000).toISOString() });
+    }
+    s.set(T0 + count * 1000);
+    const tried = new Map(ids.slice(1).map((id) => [id, "sent" as string]));
+    const sends: string[] = [];
+    const alerts: OwedAlerts = {
+      list: async () => [],
+      unsent: async (calls) => { s.advance(read); return calls.flatMap((call) => (tried.get(call.id) === "sent" ? [] : [{ call, triedAt: tried.get(call.id) ?? null }])); },
+      send: async ({ id }) => {
+        sends.push(id);
+        const refused = refuses.includes(ids.indexOf(id));
+        if (refused) s.advance(6_000);
+        tried.set(id, refused ? new Date(s.now()).toISOString() : "sent");
+        return !refused;
+      },
+    };
+    return { ...s, ids, alerts, tried, sends };
+  }
+
+  it.each([[201, 0], [ALERT_PAGE * 3 + 1, 500]])("finds the one owed alert behind %i newer flagged calls, with %i ms for each read", async (count, read) => {
+    const s = await many(count, { read });
+    await s.sweep({ alerts: s.alerts });
+    expect(s.sends).toEqual([s.ids[0]]);
+  });
+
+  it("sends the alert that waited longest first, so one that keeps failing holds no other up", async () => {
+    const s = await many(6, { refuses: [0, 1] });
+    for (const id of s.ids) s.tried.delete(id);
+    for (let i = 0; i < 4; i++) { await s.sweep({ alerts: s.alerts }); s.advance(15 * 60_000); }
+    expect(s.ids.filter((id) => s.tried.get(id) !== "sent")).toEqual(s.ids.slice(0, 2));
+  });
+
+  it("sends what it found when a later page cannot be read", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const s = await many(ALERT_PAGE + 1);
+    const { unsent } = s.alerts;
+    let pages = 0;
+    await s.sweep({ alerts: { ...s.alerts, unsent: async (calls) => { if (calls.length && pages++) throw new Error("down"); return unsent(calls); } } });
+    expect(s.sends).toEqual([s.ids[0]]);
+  });
+});
+
+describe("alerts behind many flagged calls and slow reads", () => {
+  function crowd(count: number, unsent: readonly number[], onRead: (page: number) => number) {
+    const s = setup();
+    const flagged = Array.from({ length: count }, (_, i): AlertCall => ({
+      id: `${createHash("sha256").update(String(i)).digest("hex").slice(0, 8)}-0000-4000-8000-${String(i).padStart(12, "0")}`,
+      kind: "chat", parentId: PARENT, childId: CHILD, flag: { level: "safety_concern", at: new Date(T0 + i * 1000).toISOString() },
+    }));
+    const owed = new Set(unsent.map((i) => flagged[i].id));
+    let page = 0;
+    const alerts: OwedAlerts = {
+      list: async () => [],
+      unsent: async (calls) => { s.advance(1300); return calls.filter((x) => owed.has(x.id)).map((call) => ({ call, triedAt: null })); },
+      send: async ({ id }) => owed.delete(id),
+    };
+    const source = { ...s.inner, flaggedCalls: async (_from: string, after: string | null, limit: number) => {
+      s.advance(onRead(++page));
+      return flagged.toSorted((a, b) => (a.id < b.id ? -1 : 1)).filter((x) => after === null || x.id > after).slice(0, limit);
+    } };
+    s.set(T0 + count * 1000);
+    return { ...s, owed, alerts, source, run: () => { page = 0; return sweepAbandonedCalls({ calls: mayaCalls(sweepSeams(s.seams)), source, alerts, clock: s.now }); } };
+  }
+
+  it("finds one owed alert in 201 when every read takes 1.3 seconds", async () => {
+    const s = crowd(201, [200], () => 1300);
+    await s.run();
+    expect([...s.owed]).toEqual([]);
+  });
+
+  it("finds each owed alert in a few hours when one run can read only a part of the list", async () => {
+    const s = crowd(1500, [0, 300, 749, 1100, 1499], () => 1300);
+    for (let i = 0; i < 16; i++) { await s.run(); s.advance(15 * 60_000); }
+    expect([...s.owed]).toEqual([]);
+  });
+
+  it.each([3500, 5000, 7000])("sends one owed alert on the first run when every read takes %i ms, wherever its id falls", async (read) => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.useFakeTimers();
+    try {
+      for (const id of ["004a931e", "7fffffff", "fffffffe"]) {
+        vi.setSystemTime(T0);
+        const s = setup();
+        const call: AlertCall = { id: `${id}-0000-4000-8000-000000000000`, kind: "chat", parentId: PARENT, childId: CHILD, flag: { level: "safety_concern", at: new Date(T0).toISOString() } };
+        const slow = <T>(value: T) => new Promise<T>((resolve) => { setTimeout(() => resolve(value), read); });
+        const sends: string[] = [];
+        const source = { ...s.inner, flaggedCalls: (_from: string, after: string | null) => slow(after === null || call.id > after ? [call] : []) };
+        const alerts: OwedAlerts = { list: async () => [], unsent: async (calls) => (calls.length ? slow(calls.map((x) => ({ call: x, triedAt: null }))) : []), send: async (x) => { sends.push(x.id); return true; } };
+        const run = sweepAbandonedCalls({ calls: mayaCalls(sweepSeams(s.seams)), source, alerts, clock: () => Date.now(), timeLimitMs: SWEEP_TIME_LIMIT_MS });
+        await vi.advanceTimersByTimeAsync(SWEEP_TIME_LIMIT_MS);
+        await run;
+        expect(sends).toEqual([call.id]);
+      }
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("sends the other alerts and ends abandoned calls when one send never answers", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const s = crowd(3, [0, 1, 2], () => 0);
+    const view = await s.chat();
+    s.set(T0 + DUE_MS + 10_000);
+    const sends: string[] = [];
+    const alerts: OwedAlerts = { ...s.alerts, send: (call) => { sends.push(call.id); return sends.length === 1 ? new Promise<never>(() => {}) : s.alerts.send(call); } };
+    const result = await sweepAbandonedCalls({ calls: mayaCalls(sweepSeams(s.seams)), source: s.source, alerts, clock: s.now, timeLimitMs: 1500, sendTimeoutMs: 40 });
+    expect(new Set(sends).size).toBe(3);
+    expect(s.owed.size).toBe(1);
+    expect(result).toMatchObject({ ended: 1, cut: false });
+    expect(s.row(view.id).status).toBe("ended");
+  });
+
+  it("ends every due call when the email of the first one never answers", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    for (const kind of ["live", "unfinished"]) {
+      const s = setup();
+      const ids = [];
+      for (let i = 0; i < 3; i++) {
+        const { id } = await s.chat();
+        ids.push(id);
+        await s.inner.raise(id, { level: "safety_concern", at: new Date(T0).toISOString() });
+      }
+      const sends: string[] = [];
+      const seams: CallSeams = { ...s.seams, alerts: { list: async () => [], send: ({ id }) => { sends.push(id); return new Promise<never>(() => {}); } } };
+      s.set(T0 + DUE_MS + 10_000);
+      if (kind === "unfinished") {
+        s.faults.event = 3;
+        await s.sweep();
+        s.advance(SWEEP_GRACE_MS + 1000);
+      }
+      const result = await sweepAbandonedCalls({ calls: mayaCalls(sweepSeams(seams, 40)), source: s.inner, clock: s.now, timeLimitMs: 1500 });
+      expect(result).toMatchObject({ due: 3, cut: false, [kind === "live" ? "ended" : "retried"]: 3 });
+      expect(sends).toHaveLength(1);
+    }
+  });
+
+  it("ends abandoned calls while the alerts are still being read", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const s = crowd(3, [0], () => 0);
+    await s.chat();
+    s.set(T0 + DUE_MS + 10_000);
+    const source = { ...s.source, flaggedCalls: () => new Promise<never>(() => {}) };
+    expect(await sweepAbandonedCalls({ calls: mayaCalls(sweepSeams(s.seams)), source, alerts: s.alerts, clock: s.now, timeLimitMs: 300 })).toMatchObject({ ended: 1, cut: false });
+  });
+
+  it("sends what it has when a later read fails after more than ten seconds", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const s = crowd(201, Array.from({ length: 201 }, (_, i) => i), (page) => { if (page === 1) return 0; s.advance(10_001); throw new Error("down"); });
+    await s.run();
+    expect(s.owed.size).toBeLessThan(201);
+  });
+});
 
 describe("the sweep of abandoned calls", () => {
   it("never touches a live chat before its own end plus the grace, however quiet the child is", async () => {

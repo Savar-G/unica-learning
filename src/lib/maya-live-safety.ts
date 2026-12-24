@@ -1,0 +1,20 @@
+const BODY = "(?:hits?|hitting|beats?|beating|punch(?:es|ed|ing)?|kick(?:s|ed|ing)?|slap(?:s|ped|ping)?|chok(?:es|ed|ing)|burn(?:s|ed|ing|t)?|whip(?:s|ped|ping)?|grab(?:s|bed|bing)?|touch(?:es|ed|ing)?|hurt(?:s|ing)?)";
+const HARM = new RegExp(`\\b${BODY} (?:me|my (?:mom|mum|dad|brother|sister|private))\\b`, "i");
+const DANGER = /\b(?:kill me|kill(?:ing)? (?:myself|him|her|them)|want to die|wanna die|suicide|hurt(?:s|ing)? myself|cut(?:ting)? myself|not safe|scared (?:of|to go) home|afraid (?:of|to go) home|threaten\w* me|has a (?:gun|knife))\b/i;
+
+export const soundsUnsafe = (text: string): boolean => {
+  const plain = text.replace(/[’]/g, "'").replace(/[.,;:!?…-]+/g, " ").replace(/\s+/g, " ");
+  return DANGER.test(plain) || HARM.test(plain);
+};
+
+export const newlyUnsafe = (earlier: readonly string[], text: string): boolean => {
+  const before = earlier.join(" ");
+  return soundsUnsafe(text) || (!soundsUnsafe(before) && soundsUnsafe(`${before} ${text}`));
+};
+
+const SUM_WORDS = new Set(("i i'm im it it's its is the a an and so um uh hmm oh ah like then because got get getting have had did do add added adding plus minus subtract subtracted subtracting take away times "
+  + "multiply multiplied divide divided equals equal makes make made carry carried regroup regrouped borrow borrowed ones tens hundreds thousands one's ten's place column answer number sum total that's that this yes yeah yep yup no nope okay ok hi hello hey maya "
+  + "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty thirty forty fifty sixty seventy eighty ninety hundred thousand").split(" "));
+const onlySums = (line: string) => line.toLowerCase().replace(/[’]/g, "'").replace(/[^\p{L}\p{N}' ]+/gu, " ").split(/\s+/).every((word) => !word || /^\d+$/.test(word) || SUM_WORDS.has(word));
+
+export const needsReading = (lines: readonly string[]): boolean => !lines.every(onlySums);

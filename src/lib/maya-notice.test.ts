@@ -127,10 +127,16 @@ describe("the notice text", () => {
   const text = MAYA_NOTICE.map((p) => `${p.title} ${p.text}`).join(" ");
 
   it("covers automatic memory for the family and how to opt out in the current notice", () => {
-    expect(MAYA_NOTICE_VERSION).toBe("2026-12-20");
+    expect(MAYA_NOTICE_VERSION).toBe("2026-12-22");
     expect(text).toContain("Memory is on by default");
     expect(text).toContain("Notes from Maya");
     expect(text).toContain("turn it off");
+  });
+
+  it("is a version Maya's memory accepts in the database", () => {
+    const dir = "supabase/migrations";
+    const newest = readdirSync(dir).filter((f) => f.includes("maya_memory")).sort().at(-1)!;
+    expect(readFileSync(`${dir}/${newest}`, "utf8")).toContain(`'${MAYA_NOTICE_VERSION}'`);
   });
 
   it("names no company: names stay in the privacy disclosure", () => {
@@ -139,7 +145,7 @@ describe("the notice text", () => {
 
   it("says Maya is an AI, what we keep, that no audio is saved, and the limits (D-336)", () => {
     expect(text).toMatch(/Maya is an AI, not a person/);
-    expect(text).toMatch(/We keep each chat, a note about it and a learning record/);
+    expect(text).toMatch(/We keep each chat or call as text, a note about it and a learning record/);
     expect(text).toMatch(/We do not save any audio/);
     expect(text).toMatch(/60 messages a day/);
     expect(text).toMatch(/Chat and calls are for Grade 3 and up/);
@@ -147,8 +153,8 @@ describe("the notice text", () => {
   });
 
   it("says the chat can go to the AI after it ends, that other details can remain, and the recap's limit", () => {
-    expect(text).toMatch(/After a chat ends, we can also send the chat to the AI company/);
-    expect(text).toMatch(/other personal details your child typed can remain/);
+    expect(text).toMatch(/After a chat or call ends, we can also send its text to the AI company/);
+    expect(text).toMatch(/other personal details your child typed or said can remain/);
     expect(text).toMatch(/up to 10 chats or calls across your family\. A recap can come late/);
     expect(text).toMatch(/stores our records/);
     expect(text).toMatch(/sends our email/);

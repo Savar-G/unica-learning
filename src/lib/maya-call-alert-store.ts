@@ -2,7 +2,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database";
 import type { AlertKey, AlertLedger } from "@/lib/maya-call-alert";
-import { shownAlert, type AlertState } from "@/lib/maya-call";
+import { SENDING_MS, shownAlert, type AlertState } from "@/lib/maya-call";
 
 type Row = Database["public"]["Tables"]["maya_call_alerts"]["Row"];
 type Update = Database["public"]["Tables"]["maya_call_alerts"]["Update"];
@@ -43,7 +43,7 @@ export function mayaAlertLedger(admin: SupabaseClient<Database>): AlertLedger<Al
         .update({ status: "sending", claimed_at: claimedAt, updated_at: claimedAt })
         .eq("call_id", key.callId)
         .eq("level", key.level)
-        .eq("status", "refused")
+        .or(`status.in.(refused,unknown),and(status.eq.sending,claimed_at.lt.${new Date(Date.parse(claimedAt) - SENDING_MS).toISOString()})`)
         .select("id");
       if (error) throw new Error(`maya alert claim: ${error.message}`);
       return data?.length ? { id: data[0].id, claimedAt } : null;
@@ -64,6 +64,11 @@ export function mayaAlertLedger(admin: SupabaseClient<Database>): AlertLedger<Al
       const { data, error } = await admin.from("maya_call_alerts").select("level, status, claimed_at, error").eq("call_id", callId).order("created_at");
       if (error) throw new Error(`maya alerts load: ${error.message}`);
       return (data ?? []).map((r) => alertState(r));
+    },
+    async listOf(callIds) {
+      const { data, error } = await admin.from("maya_call_alerts").select("call_id, level, status, claimed_at, error").in("call_id", [...callIds]);
+      if (error) throw new Error(`maya alerts load: ${error.message}`);
+      return (data ?? []).map((r) => ({ ...alertState(r), callId: r.call_id }));
     },
   };
 }

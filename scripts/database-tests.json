@@ -15,5 +15,6 @@
   "finish_once.mjs": "checkout",
   "family_free_month.mjs": "checkout",
   "plan_start_recovery.mjs": "checkout",
-  "maya_notice_basis.mjs": "checkout"
+  "maya_notice_basis.mjs": "checkout",
+  "maya_call_late_words.mjs": "checkout"
 }

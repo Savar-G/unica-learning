@@ -144,7 +144,7 @@ async function work(config: Config) {
     if (mode.endsWith("sweep")) {
       const source: SweepCallSource = {
         async liveCalls(_before, after) { const row = await load(); return !after && row?.status === "live" ? [row] : []; },
-        async unfinishedCalls() { return []; }, readPlace: async () => null, writePlace: async () => {},
+        async unfinishedCalls() { return []; }, async flaggedCalls() { return []; }, readPlace: async () => null, writePlace: async () => {},
       };
       const swept = await sweepAbandonedCalls({ calls: mayaCalls(sweepSeams(seams)), source, clock: () => now, timeLimitMs: 10_000 });
       assert.equal(swept.ended, 1); assert.equal(swept.failed, 0); assert.equal(swept.cut, false);

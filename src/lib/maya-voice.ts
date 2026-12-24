@@ -259,6 +259,11 @@ export function providerId(p: SpeechToTextConfig | VoiceConfig): string {
   return "voice" in p ? `inference/${p.model}/${p.voice}` : `inference/${p.model}`;
 }
 
+export type VoiceEngine = "live" | "classic";
+export function voiceEngine(env: Readonly<Record<string, string | undefined>>, voice: VoiceConfig): VoiceEngine {
+  return value(env, "MAYA_VOICE_ENGINE").toLowerCase() === "classic" || voice.provider !== "inference" ? "classic" : "live";
+}
+
 export function asksWordTimings(v: VoiceConfig): boolean {
   return v.provider === "inworld" || (v.provider === "inference" && Object.keys(v.modelOptions).length > 0);
 }
