@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { ListRow, ParentCard, ParentPage, StatusTag } from "@/components/parent-ui";
 import type { ParentWorkbookAnswers } from "@/lib/parent-workbook-answers";
-import { workbookAnswersPath } from "@/lib/parent-workbook-answers";
+import { answerDays, workbookAnswersPath } from "@/lib/parent-workbook-answers";
 import { workbooksPath } from "@/lib/parent-shell";
 import "./parent-workbooks.css";
 
@@ -22,12 +22,8 @@ function answerText(question: Question): string {
 const questionTag = (question: Question) => question.kind === "example" ? <StatusTag tone="neutral">Example answers</StatusTag>
   : question.kind === "open" ? <StatusTag tone="neutral">Open</StatusTag> : null;
 
-export function answerDays(pages: readonly Page[]): string[] {
-  return [...new Set(pages.map(page => page.dayLabel).filter((day): day is string => Boolean(day)))];
-}
-
 export function ParentWorkbookAnswerKey({ answerKey, day = null }: { answerKey: ParentWorkbookAnswers; day?: string | null }) {
-  const days = answerDays(answerKey.pages);
+  const days = answerKey.days ?? answerDays(answerKey.pages);
   const chosen = day && days.includes(day) ? day : null;
   const pages = chosen ? answerKey.pages.filter(page => page.dayLabel === chosen) : answerKey.pages;
   const path = workbookAnswersPath(answerKey.childId, answerKey.workbookId);
