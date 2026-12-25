@@ -1,6 +1,7 @@
-import { readFileSync, writeFileSync } from "node:fs";
+import { writeFileSync } from "node:fs";
+import full from "libphonenumber-js/metadata.max.json";
 
-const { version, country_calling_codes, countries } = JSON.parse(readFileSync("node_modules/libphonenumber-js/metadata.max.json", "utf8"));
+const { version, country_calling_codes, countries } = full;
 const codes = country_calling_codes["1"];
 const metadata = { version, country_calling_codes: { 1: codes }, countries: Object.fromEntries(codes.map((code) => [code, countries[code]])), nonGeographic: {} };
 const target = "src/lib/phone-metadata.json";
