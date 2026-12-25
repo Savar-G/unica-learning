@@ -4,11 +4,11 @@ interface Size { width: number; height: number }
 
 export function summed(mask: Uint8Array, w: number, h: number): Uint32Array {
   const sums = new Uint32Array((w + 1) * (h + 1));
-  for (let y = 0; y < h; y++) {
+  for (let y = 0, from = 0, to = w + 2; y < h; y++, to++) {
     let row = 0;
-    for (let x = 0; x < w; x++) {
-      row += mask[y * w + x];
-      sums[(y + 1) * (w + 1) + x + 1] = sums[y * (w + 1) + x + 1] + row;
+    for (let x = 0; x < w; x++, from++, to++) {
+      row += mask[from];
+      sums[to] = sums[to - w - 1] + row;
     }
   }
   return sums;
@@ -30,22 +30,60 @@ function sampleReach({ width, height }: Size, t: Transform) {
   return { halfPage, halfPhoto: Math.max(0.5, halfPage * scale) };
 }
 
-export function fitGrids(printed: Size & { greySums: Uint32Array; source: Size }, photoSums: Uint32Array, photo: Size, t: Transform, shape?: SheetShape, perspectiveSampling = false): { a: Float32Array; b: Float32Array } {
+export function fitGrids(printed: Size & { greySums: Uint32Array; source: Size }, photoSums: Uint32Array, photo: Size, t: Transform, shape?: SheetShape, perspectiveSampling = false, only?: { left: number; top: number; right: number; bottom: number }): { a: Float32Array; b: Float32Array } {
   const { width, height, greySums, source } = printed;
   const { halfPage, halfPhoto } = sampleReach(printed, t);
-  const a = new Float32Array(width * height), b = new Float32Array(width * height);
-  for (let y = 0; y < height; y++) {
+  const evenly = perspectiveSampling ? null : printedGridAt(printed, halfPage);
+  const a = evenly ?? new Float32Array(width * height), b = new Float32Array(width * height);
+  const [t0, t1, t2, t3, t4, t5, t6, t7, t8] = t;
+  const W = photo.width, H = photo.height, row = W + 1;
+  const left0 = Math.max(0, only?.left ?? 0), right0 = Math.min(width, only?.right ?? width), bottom0 = Math.min(height, only?.bottom ?? height);
+  for (let y = Math.max(0, only?.top ?? 0); y < bottom0; y++) {
     const py = y * 2 + 1;
-    for (let x = 0; x < width; x++) {
-      const px = x * 2 + 1, at = shape ? shape(px, py) : { x: px, y: py }, w = t[6] * at.x + t[7] * at.y + t[8];
-      const u = (t[0] * at.x + t[1] * at.y + t[2]) / w, v = (t[3] * at.x + t[4] * at.y + t[5]) / w;
-      const halfX = perspectiveSampling ? Math.max(1, 0.75 * Math.abs(w) / Math.hypot(t[0] - u * t[6], t[3] - v * t[6])) : halfPage;
-      const halfY = perspectiveSampling ? Math.max(1, 0.75 * Math.abs(w) / Math.hypot(t[1] - u * t[7], t[4] - v * t[7])) : halfPage;
-      a[y * width + x] = boxMean(greySums, source.width, source.height, px - halfX, py - halfY, px + halfX, py + halfY);
-      b[y * width + x] = boxMean(photoSums, photo.width, photo.height, u - halfPhoto, v - halfPhoto, u + halfPhoto, v + halfPhoto);
+    for (let x = left0, to = y * width + left0; x < right0; x++, to++) {
+      const px = x * 2 + 1;
+      let sx = px, sy = py;
+      if (shape) { const p = shape(px, py); sx = p.x; sy = p.y; }
+      const w = t6 * sx + t7 * sy + t8;
+      const u = (t0 * sx + t1 * sy + t2) / w, v = (t3 * sx + t4 * sy + t5) / w;
+      if (!evenly) {
+        const halfX = Math.max(1, 0.75 * Math.abs(w) / Math.hypot(t0 - u * t6, t3 - v * t6));
+        const halfY = Math.max(1, 0.75 * Math.abs(w) / Math.hypot(t1 - u * t7, t4 - v * t7));
+        a[to] = boxMean(greySums, source.width, source.height, px - halfX, py - halfY, px + halfX, py + halfY);
+      }
+      const left = u - halfPhoto, top = v - halfPhoto, right = u + halfPhoto, bottom = v + halfPhoto;
+      if (left >= 0 && top >= 0 && right <= W && bottom <= H) {
+        const x0 = left | 0, y0 = top | 0, x1 = Math.ceil(right), y1 = Math.ceil(bottom), above = y0 * row, below = y1 * row;
+        b[to] = (photoSums[below + x1] + photoSums[above + x0] - photoSums[above + x1] - photoSums[below + x0]) / ((x1 - x0) * (y1 - y0));
+      } else b[to] = boxMean(photoSums, W, H, left, top, right, bottom);
     }
   }
   return { a, b };
+}
+
+const printedGrids = new WeakMap<Uint32Array, Map<number, Float32Array>>();
+
+function printedGridAt({ width, height, greySums, source }: Size & { greySums: Uint32Array; source: Size }, half: number): Float32Array {
+  const grids = printedGrids.get(greySums) ?? new Map<number, Float32Array>();
+  printedGrids.set(greySums, grids);
+  const held = grids.get(half);
+  if (held) return held;
+  const out = new Float32Array(width * height), row = source.width + 1;
+  const x0 = new Int32Array(width), x1 = new Int32Array(width);
+  for (let x = 0; x < width; x++) {
+    x0[x] = Math.max(0, Math.min(source.width - 1, Math.floor(x * 2 + 1 - half)));
+    x1[x] = Math.max(x0[x] + 1, Math.min(source.width, Math.ceil(x * 2 + 1 + half)));
+  }
+  for (let y = 0, to = 0; y < height; y++) {
+    const y0 = Math.max(0, Math.min(source.height - 1, Math.floor(y * 2 + 1 - half))), y1 = Math.max(y0 + 1, Math.min(source.height, Math.ceil(y * 2 + 1 + half)));
+    const above = y0 * row, below = y1 * row;
+    for (let x = 0; x < width; x++, to++) {
+      const l = x0[x], r = x1[x];
+      out[to] = (greySums[below + r] + greySums[above + l] - greySums[above + r] - greySums[below + l]) / ((r - l) * (y1 - y0));
+    }
+  }
+  grids.set(half, out);
+  return out;
 }
 
 const SUMS_LIMIT = 0xffffffff;
