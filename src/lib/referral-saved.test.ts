@@ -127,7 +127,7 @@ describe("the referral card without a wait for Stripe", () => {
     } finally { logged.mockRestore(); }
   });
 
-  it("checks a new customer who paid after the empty history refresh while the offer was loading", async () => {
+  it.each([true, false])("checks a new customer who paid after the empty history refresh while the offer was loading (final lookup succeeds=%s)", async (readable) => {
     const f = fixture(), offer = Promise.withResolvers<boolean>();
     f.services.freeMonth = () => offer.promise;
     const { store } = f.services, command = store.command.bind(store);
@@ -137,6 +137,7 @@ describe("the referral card without a wait for Stripe", () => {
         f.memory.addChild("fresh", "new");
         await command({ action: "history", parent: "fresh", customers: ["cus-new"], complete: true });
         f.invoice("new-payment", "new");
+        if (!readable) vi.spyOn(store, "saved").mockRejectedValueOnce(Error("Final lookup failed"));
         offer.resolve(false);
       }
       return reply;
