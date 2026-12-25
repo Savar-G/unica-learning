@@ -28,19 +28,23 @@ export function scanProgressAccess(db: SupabaseClient<Database>, release: ScanRe
     if (plan.reason === "read_failed") throw new Error("scan_maintenance_plan_gate_read");
     return planOpen(plan);
   }
-  async function allowedAmong<T extends PlanKey>(rows: readonly T[]): Promise<T[]> {
+  async function allowedAmong<T extends PlanKey>(rows: readonly T[], limit = rows.length): Promise<T[]> {
     if (!rows.length) return [];
-    const listed = (row: T) => release.parents.includes(row.parentId.toLowerCase());
-    const families = release.mode === "families" ? rows.filter(row => !listed(row)) : [];
-    const [markers, plans] = await Promise.all([
-      db.from("test_accounts").select("parent_id").in("parent_id", rows.map(row => row.parentId)),
-      childrenPlanAccess(families, { db }),
-    ]);
+    const markers = await db.from("test_accounts").select("parent_id").in("parent_id", rows.map(row => row.parentId));
     if (markers.error) throw new Error("scan_maintenance_test_gate_read");
-    if (!plans) throw new Error("scan_maintenance_plan_gate_read");
     const marked = new Set(markers.data.map(row => row.parent_id));
-    const open = new Set(families.filter((_, i) => planOpen(plans[i])));
-    return rows.filter(row => listed(row) ? marked.has(row.parentId) : open.has(row) && !marked.has(row.parentId));
+    const open = new Set<T>(), families: T[] = [];
+    for (const row of rows) {
+      const listed = release.parents.includes(row.parentId.toLowerCase());
+      if (marked.has(row.parentId)) {
+        if (listed) open.add(row);
+        if (open.size === limit) break;
+      } else if (!listed && release.mode === "families") families.push(row);
+    }
+    const plans = await childrenPlanAccess(families, { db });
+    if (!plans) throw new Error("scan_maintenance_plan_gate_read");
+    families.forEach((row, i) => { if (planOpen(plans[i])) open.add(row); });
+    return rows.filter(row => open.has(row)).slice(0, limit);
   }
   return { allowed, allowedAmong };
 }

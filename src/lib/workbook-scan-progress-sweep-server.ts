@@ -37,9 +37,9 @@ export function createWorkbookScanProgressSweep(db: SupabaseClient<Database>, op
     if (permissionReadFailed) throw new Error("scan_maintenance_test_gate_read");
     try { return !!child && await access.allowed(parent, child); } catch (error) { permissionReadFailed = true; throw error; }
   }
-  async function allowedAmong(rows: readonly ScanRecoveryBook[]): Promise<ScanRecoveryBook[]> {
+  async function allowedAmong(rows: readonly ScanRecoveryBook[], limit: number): Promise<ScanRecoveryBook[]> {
     if (permissionReadFailed) throw new Error("scan_maintenance_test_gate_read");
-    try { return await access.allowedAmong(rows); } catch (error) { permissionReadFailed = true; throw error; }
+    try { return await access.allowedAmong(rows, limit); } catch (error) { permissionReadFailed = true; throw error; }
   }
   return {
     async run(time: { now(): number; endAt: number }) {
@@ -49,15 +49,13 @@ export function createWorkbookScanProgressSweep(db: SupabaseClient<Database>, op
       const result = await runWorkbookScanMaintenance({
         books: async (kind, limit) => {
           if (release.mode === "test-only") return testDeliveries(limit);
-          const selected = [];
+          const selected: ScanRecoveryBook[] = [];
           let after: string | null = null;
           do {
             if (options.signal?.aborted || time.now() >= time.endAt) throw new Error("scan_maintenance_selection_timeout");
             const rows = await listWorkbookScanRecoveryBooks(db, kind, PAGE, after);
-            for (const row of await allowedAmong(rows)) {
-              selected.push(row);
-              if (selected.length === limit) return selected;
-            }
+            selected.push(...await allowedAmong(rows, limit - selected.length));
+            if (selected.length === limit) return selected;
             after = rows.length === PAGE ? rows[rows.length - 1].workbookId : null;
           } while (after);
           return selected;

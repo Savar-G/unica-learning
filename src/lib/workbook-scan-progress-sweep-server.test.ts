@@ -110,6 +110,24 @@ describe("scan progress sweep selection", () => {
     expect(f.state.writes).toEqual([id(1, 1)]);
   });
 
+  it("fills the last slot on the next page without asking for plans of test accounts or later books", async () => {
+    const f = setup([...ended(96), "listed_test", "listed_test", "listed_test", "listed_test", "unlisted_test", "listed_test", "paying"], { due: range(0, 103) });
+    f.state.fail = call => call.name === "child_plan_states" && f.count("child_plan_states") > 1;
+    expect(await f.run()).toMatchObject({ selectedBooks: 5 });
+    expect(f.state.writes).toEqual([96, 97, 98, 99, 101].map(i => id(1, i)));
+    expect(f.count("child_plan_states")).toBe(1);
+  });
+
+  it("requires an earlier family's plan even when five test books could fill the batch", async () => {
+    const f = setup(["paying", "listed_test", "listed_test", "listed_test", "listed_test", "listed_test"], { due: range(0, 6) });
+    f.state.fail = call => call.name === "child_plan_states";
+    await expect(f.run()).rejects.toThrow("scan_maintenance_plan_gate_read");
+    expect(f.state.writes).toEqual([]);
+    f.state.fail = null;
+    await f.run();
+    expect(f.state.writes).toEqual(range(0, 5).map(i => id(1, i)));
+  });
+
   it.each(["test_accounts", "child_plan_states"])("stops the whole run when a later %s batch fails, then reaches every book on the next run", async table => {
     const f = setup(["paying", ...ended(150), "paying"], { due: range(0, 152) });
     f.state.fail = call => call.name === table && call.url.includes("in.") && f.count(table) === 2;
