@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { existsSync, lstatSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, posix } from "node:path";
 import ts from "typescript";
+import { checkSkillPointers } from "./skill-pointers.mjs";
 
 const EXPECTED_PACKAGE_NAME = "unica-learning-landing-page";
 const ALLOWED_REPO_SKILLS = new Set(["reference-extract"]);
@@ -374,7 +375,7 @@ function checkNoThirdPartySkills(rootDir) {
           });
         }
       }
-      if (content.digest("hex") !== "90b9cf164c4d12a6af4a43a3baa874b4a3e1d68ac81e4bfeca607f96be3e735e") {
+      if (content.digest("hex") !== "9bfffd523749bc2fa7806b0537fc00fca2fda97298ca36c82017f3f5684a8ff0") {
         violations.push({
           rule: "no-third-party-skills",
           file: ".agents/skills",
@@ -389,22 +390,16 @@ function checkNoThirdPartySkills(rootDir) {
       });
     }
   }
-  for (const dir of [".agents/skills", ".claude/skills"]) {
-    const full = join(rootDir, dir);
-    if (!existsSync(full)) continue;
-    for (const entry of readdirSync(full, { withFileTypes: true })) {
-      if (entry.name.startsWith(".")) continue;
-      if (dir === ".agents/skills" && approved.has(entry.name)) continue;
-      if (!ALLOWED_REPO_SKILLS.has(entry.name)) {
-        violations.push({
-          rule: "no-third-party-skills",
-          file: `${dir}/${entry.name}`,
-          message: `${dir}/${entry.name} is not an approved repo skill.`,
-        });
-      }
-    }
+  const installed = join(rootDir, ".agents/skills");
+  for (const name of existsSync(installed) ? readdirSync(installed) : []) {
+    if (name.startsWith(".") || approved.has(name) || ALLOWED_REPO_SKILLS.has(name)) continue;
+    violations.push({
+      rule: "no-third-party-skills",
+      file: `.agents/skills/${name}`,
+      message: `.agents/skills/${name} is not an approved repo skill.`,
+    });
   }
-  return violations;
+  return [...violations, ...checkSkillPointers(rootDir)];
 }
 
 export function checkPolicy(rootDir, baseline, { pageRoutes, stripComments }) {

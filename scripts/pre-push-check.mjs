@@ -20,7 +20,7 @@ export function isDeleteOnlyPush(stdinText) {
   });
 }
 
-function binPath(rootDir, name) {
+export function binPath(rootDir, name) {
   const ext = process.platform === "win32" ? ".cmd" : "";
   const local = resolve(rootDir, "node_modules", ".bin", `${name}${ext}`);
   return existsSync(local) ? local : name;
