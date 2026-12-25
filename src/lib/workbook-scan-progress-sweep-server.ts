@@ -8,7 +8,9 @@ import { workbookScanClockRequestsForBooks, workbookScanClockStore, workbookScan
 import { runWorkbookScanMaintenance } from "@/lib/workbook-scan-maintenance";
 import { workbookScanProgressStore } from "@/lib/workbook-scan-progress-store";
 import { readWorkbookScanReminderDue, workbookScanInactivityStore,
-  listWorkbookScanRecoveryBooks } from "@/lib/workbook-scan-progress-sweep-store";
+  listWorkbookScanRecoveryBooks, type ScanRecoveryBook } from "@/lib/workbook-scan-progress-sweep-store";
+
+const PAGE = 100;
 
 export function createWorkbookScanProgressSweep(db: SupabaseClient<Database>, options: {
   env: ScanMaintenanceEnvironment; signal?: AbortSignal;
@@ -31,13 +33,13 @@ export function createWorkbookScanProgressSweep(db: SupabaseClient<Database>, op
     return data.map(r => ({ workbookId: r.workbook_id, parentId: r.parent_id, childId: r.child_id,
       number: r.number, deliveryAuditId: r.audit_id }));
   }
-  async function testParent(parent: string): Promise<boolean> {
-    if (permissionReadFailed) throw new Error("scan_maintenance_test_gate_read");
-    try { return await access.testParent(parent); } catch (error) { permissionReadFailed = true; throw error; }
-  }
   async function allowed(parent: string, child?: string): Promise<boolean> {
     if (permissionReadFailed) throw new Error("scan_maintenance_test_gate_read");
     try { return !!child && await access.allowed(parent, child); } catch (error) { permissionReadFailed = true; throw error; }
+  }
+  async function allowedAmong(rows: readonly ScanRecoveryBook[], limit: number): Promise<ScanRecoveryBook[]> {
+    if (permissionReadFailed) throw new Error("scan_maintenance_test_gate_read");
+    try { return await access.allowedAmong(rows, limit); } catch (error) { permissionReadFailed = true; throw error; }
   }
   return {
     async run(time: { now(): number; endAt: number }) {
@@ -47,16 +49,14 @@ export function createWorkbookScanProgressSweep(db: SupabaseClient<Database>, op
       const result = await runWorkbookScanMaintenance({
         books: async (kind, limit) => {
           if (release.mode === "test-only") return testDeliveries(limit);
-          const selected = [];
+          const selected: ScanRecoveryBook[] = [];
           let after: string | null = null;
           do {
             if (options.signal?.aborted || time.now() >= time.endAt) throw new Error("scan_maintenance_selection_timeout");
-            const rows = await listWorkbookScanRecoveryBooks(db, kind, limit, after);
-            for (const row of rows) {
-              if (kind === "reminder-due" ? await testParent(row.parentId) : await allowed(row.parentId, row.childId)) selected.push(row);
-              if (selected.length === limit) return selected;
-            }
-            after = rows.length === limit ? rows[rows.length - 1].workbookId : null;
+            const rows = await listWorkbookScanRecoveryBooks(db, kind, PAGE, after);
+            selected.push(...await allowedAmong(rows, limit - selected.length));
+            if (selected.length === limit) return selected;
+            after = rows.length === PAGE ? rows[rows.length - 1].workbookId : null;
           } while (after);
           return selected;
         }, allowed,
