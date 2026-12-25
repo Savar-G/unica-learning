@@ -264,6 +264,8 @@ span.scan-pair-ph { cursor: default; }
 .scan-shot-flag .scan-spin { width: 11px; height: 11px; border-color: rgba(255, 255, 255, .4); border-top-color: #fff; }
 .scan-shots li.is-added .scan-shot-flag { background: var(--ink); }
 .scan-shots li.is-stuck .scan-shot-ph { opacity: .6; }
+.scan-shots li.is-retake .scan-shot-ph { outline: 2px solid var(--accent); outline-offset: 1px; }
+.scan-shots li.is-retake .scan-shot-flag { background: var(--scan-accent-ink); font: var(--parent-status-weight) 14px/1 var(--sans); }
 .scan-shot-note { font-size: 13px; line-height: 1.3; color: var(--ink); }
 .scan-cam .scan-shot-fix { justify-self: start; min-height: 44px; font-size: 14px; }
 .scan-cam-foot { margin-top: auto; display: grid; gap: 4px; padding-top: 6px; }
