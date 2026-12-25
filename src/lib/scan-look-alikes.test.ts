@@ -22,7 +22,7 @@ it("reads pages concurrently up to the worker bound and keeps deterministic matc
     size: { width, height },
     writing: [],
   }));
-  const twinIds = new Set(["page-0", "page-2", "page-5"]);
+  const twinIds = new Set(["page-0", "page-2", "page-5", "page-9"]);
   let inFlight = 0;
   let maxInFlight = 0;
   const resolvers = new Map<string, () => void>();
@@ -51,9 +51,9 @@ it("reads pages concurrently up to the worker bound and keeps deterministic matc
   const lists = await run;
   expect(maxInFlight).toBe(8);
   expect([...lists.keys()]).toEqual(pages.map((p) => p.id));
-  expect(lists.get("page-0")).toEqual(["page-2", "page-5"]);
-  expect(lists.get("page-2")).toEqual(["page-0", "page-5"]);
-  expect(lists.get("page-5")).toEqual(["page-0", "page-2"]);
+  expect(lists.get("page-0")).toEqual(["page-2", "page-5", "page-9"]);
+  expect(lists.get("page-2")).toEqual(["page-0", "page-5", "page-9"]);
+  expect(lists.get("page-5")).toEqual(["page-0", "page-2", "page-9"]);
   expect(lists.get("page-1")).toEqual([]);
 });
 

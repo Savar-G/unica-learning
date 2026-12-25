@@ -25,7 +25,7 @@ export async function findLookAlikes(
   pages: readonly { id: string; size: { width: number; height: number }; writing: readonly Box[]; layout?: PagePrintContract["layout"] }[],
   read: (id: string) => Promise<Uint8Array>,
   checkBudget: () => void = () => {},
-): Promise<Map<string, string[] | null>> {
+): Promise<Map<string, string[]>> {
   const preparedList = new Array<ReturnType<typeof prepareLookAlike> | undefined>(pages.length);
   let gridBytes = 0;
   let nextIndex = 0;
@@ -72,16 +72,15 @@ export async function findLookAlikes(
     const print = preparedList[i];
     if (print) prepared.set(pages[i].id, print);
   }
-  const result = new Map<string, string[] | null>();
+  const result = new Map<string, string[]>();
   for (const [id, source] of prepared) {
     const matches: string[] = [];
     for (const [other, page] of prepared) {
       checkBudget();
       if (other === id || !source.matches?.(page.grid)) continue;
       matches.push(other);
-      if (matches.length > 2) break;
     }
-    result.set(id, matches.length > 2 ? null : matches);
+    result.set(id, matches);
   }
   return result;
 }
@@ -96,7 +95,7 @@ export function selectLookAlikePaths(
   if (list) {
     const own = candidates.filter((p) => p.workbook_id === source.workbook_id);
     const ids = new Set(list.look_alike_ids);
-    if (ids.size <= 2 && ids.size === list.look_alike_ids.length
+    if (ids.size === list.look_alike_ids.length
       && own.filter((p) => ids.has(p.id)).length === ids.size
       && list.comparison_key === lookAlikeKey([source, ...own], source, contract, writing)) {
       return candidates.flatMap((p) => p.image_path && (p.workbook_id !== source.workbook_id || ids.has(p.id)) ? [p.image_path] : []);
