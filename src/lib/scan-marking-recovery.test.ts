@@ -27,6 +27,7 @@ const db = createClient<Database>("https://marking-recovery.example.test", "synt
       if (list.failNext) { list.failNext = false; return Response.json({ message: "read failed" }, { status: 503 }); }
       return Response.json(nextWaiting());
     }
+    if (url.pathname.endsWith("/scan_limits")) return Response.json([{ active_jobs: 1 }]);
     throw Error(`Unexpected request: ${url.pathname}`);
   } },
 });
