@@ -2,6 +2,10 @@
 -- A row is one waiting email for one child. Pages sent while it waits join it: it covers every photo of the child with
 -- sent_at >= sent_from. ready_at is when the marks were first seen as ready; the email goes one minute later unless the
 -- parent opens the marks first. Additive: nothing reads or writes the table until MARKS_READY_EMAIL is "on".
+begin;
+set local lock_timeout = '5s';
+set local statement_timeout = '30s';
+
 create table public.marks_ready_notices (
   id uuid primary key default gen_random_uuid(),
   parent_id uuid not null references public.parents (id) on delete cascade,
@@ -29,3 +33,5 @@ create trigger fence_family_write before insert on public.marks_ready_notices
   for each row execute function public.fence_family_write();
 create trigger fence_child_delete_write before insert on public.marks_ready_notices
   for each row execute function public.fence_child_delete_write();
+
+commit;
