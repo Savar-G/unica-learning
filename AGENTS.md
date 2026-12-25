@@ -10,9 +10,8 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 # Unica Learning
 
-- Open a pull request when done, without asking. Merge to `main` only when the user asks; "full send" asks. Changes users see need approval first; asking for one is approval.
-- Batch approved merges: each merge to `main` starts a Vercel build. Merge the ready branches into one batch branch, then merge its one pull request with a merge commit; GitHub marks the others merged.
-- Answer status questions in under 50 words. Write for a non-coder: say what a PR, test, flag or file does, not its name or number.
+- Open a PR when done, unasked. Merge to `main` only when the user asks; "full send" asks. Batch merges in one PR. Changes users see need approval first; asking for one is approval.
+- Answer status questions in <50 words. Write for a non-coder: say what a PR, test, flag or file does, not its name or number.
 - Settled questions stay settled. Private details go in `.env.local`: this repo is public.
 - Production safety: never mutate real families, never enable production feature switches without approval, never type payment card data, never leave prod admin pages open polling. A local app talks to the production Supabase project unless `.env.local` overrides it.
 - `supabase/migrations` cannot rebuild the database: never run `supabase db reset` or `supabase db push`. Apply a migration only when the user asks, with Supabase MCP `apply_migration`, before the app that needs it deploys. Check `list_migrations` before and after.
