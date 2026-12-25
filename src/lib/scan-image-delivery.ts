@@ -11,7 +11,7 @@ const readPhoto = (session: Session, id: string) =>
   session.db.from("scan_photos").select("id,parent_id,child_id,state,created_at,expires_at,sent_at").eq("id", id).maybeSingle();
 
 export async function deliverScanFile(session: Session, id: string, path: (photo: NonNullable<PhotoRow>) => string | null | Promise<string | null>,
-  allowed: (photo: PhotoRow) => boolean | null | Promise<boolean | null> = active) {
+  allowed: (photo: PhotoRow) => boolean | null | Promise<boolean | null> = active, shrink?: (photo: Blob) => Promise<Uint8Array<ArrayBuffer>>) {
   const { data: photo } = await readPhoto(session, id);
   if (!photo || !await allowed(photo)) return scanJson({ error: "refused" }, 404);
   const family = await session.admin.from("parents").select("deletion_requested_at").eq("id", photo.parent_id).maybeSingle();
@@ -20,6 +20,10 @@ export async function deliverScanFile(session: Session, id: string, path: (photo
   if (!file) return scanJson({ error: "refused" }, 404);
   const downloaded = await session.admin.storage.from(SCAN_BUCKET).download(file);
   if (downloaded.error) return scanJson({ error: "unavailable" }, 404);
+  const small = await shrink?.(downloaded.data).catch((error: unknown) => {
+    console.error("[scan photo] small picture failed, sending the full one", error instanceof Error ? error.message : "failed");
+    return null;
+  });
   const [current, auth, currentFamily, sessionActive] = await Promise.all([
     readPhoto(session, id),
     session.db.auth.getUser(),
@@ -27,5 +31,5 @@ export async function deliverScanFile(session: Session, id: string, path: (photo
     session.active(),
   ]);
   if (!await allowed(current.data) || auth.error || !sessionActive || auth.data.user?.id !== session.parent || !currentFamily.data || currentFamily.data.deletion_requested_at) return scanJson({ error: "refused" }, 404);
-  return new Response(downloaded.data, { headers: { ...SCAN_HEADERS, "Content-Type": "image/jpeg", "Content-Security-Policy": "default-src 'none'" } });
+  return new Response(small ?? downloaded.data, { headers: { ...SCAN_HEADERS, "Content-Type": "image/jpeg", "Content-Security-Policy": "default-src 'none'", ...(small ? { "X-Scan-Size": "thumb" } : {}) } });
 }
