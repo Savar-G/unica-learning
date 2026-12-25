@@ -2,7 +2,7 @@ import "server-only";
 import { createHash } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { answersAddUp, reportShowsPlacement } from "@/lib/area-level-check";
-import { BC_SKILL_MAP, REPORTED_STRAND, profileSkillResults, reportCallsUnreliable, restoreSession, testAreaAnswers, type AreaAnswer, type Grade } from "@/lib/assessment";
+import { BC_SKILL_MAP, REPORTED_STRAND, isGrade, profileSkillResults, reportCallsUnreliable, restoreSession, testAreaAnswers, type AreaAnswer, type Grade } from "@/lib/assessment";
 import type { Database } from "@/lib/database";
 import { LEARNING_COLUMNS } from "@/lib/learning-style";
 import { chatFamilyGate } from "@/lib/maya-chat";
@@ -94,6 +94,19 @@ export function parentViewReader(session: SupabaseClient<Database>, parent: stri
       const { data, error } = await admin.from("child_plan_states").select("child_id, kind").eq("parent_id", parent);
       if (error) throw new Error(`plans read: ${error.message}`);
       return data.map((p) => ({ childId: p.child_id, kind: p.kind }));
+    },
+    async workingLevel({ id, childId }) {
+      if (!admin) throw new Error("test result read: no secret key");
+      const [test, report] = await Promise.all([
+        admin.from("assessments").select("id").eq("id", id).eq("parent_id", parent).eq("child_id", childId).eq("status", "completed").maybeSingle(),
+        session.from("reports").select("level:model->level").eq("assessment_id", id).eq("child_id", childId).maybeSingle(),
+      ]);
+      if (test.error) throw new Error(`assessment read: ${test.error.message}`);
+      if (report.error) throw new Error(`report read: ${report.error.message}`);
+      if (!test.data || !report.data) return null;
+      const { level } = report.data;
+      if (level == null) throw new Error("report read: missing level");
+      return isGrade(level.working) ? level.working : null;
     },
     async testResult(assessmentId) {
       if (!admin) throw new Error("test result read: no secret key");

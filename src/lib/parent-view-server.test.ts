@@ -227,6 +227,37 @@ describe("the Supabase reader of the Overview (#560)", () => {
   }
   const select = (requests: URL[], table: string) => requests.find((u) => u.pathname.endsWith(`/${table}`))!.searchParams;
 
+  describe("the working level for Progress", () => {
+    const test = { id: TEST, childId: CHILD };
+    it("checks the completed assessment with the admin client and reads only the level through the parent's session", async () => {
+      const r = overviewReader({ reports: [{ level: { working: 0 } }] });
+      expect(await r.reader.workingLevel(test)).toBe(0);
+      expect(r.admin).toHaveLength(1);
+      expect(Object.fromEntries(select(r.admin, "assessments"))).toEqual({
+        select: "id", id: `eq.${TEST}`, parent_id: `eq.${PARENT}`, child_id: `eq.${CHILD}`, status: "eq.completed",
+      });
+      expect(r.session).toHaveLength(1);
+      expect(Object.fromEntries(select(r.session, "reports"))).toEqual({
+        select: "level:model->level", assessment_id: `eq.${TEST}`, child_id: `eq.${CHILD}`,
+      });
+    });
+    it("returns no level for an unowned assessment or a report the session cannot see", async () => {
+      expect(await overviewReader({ assessments: [], reports: [{ level: { working: 3 } }] }).reader.workingLevel(test)).toBeNull();
+      expect(await overviewReader({ reports: [] }).reader.workingLevel(test)).toBeNull();
+    });
+    it.each([null, undefined, "3", 2.5, -1, 13])("does not use %s as a working level", async (working) => {
+      expect(await overviewReader({ reports: [{ level: { working } }] }).reader.workingLevel(test)).toBeNull();
+    });
+    it("still fails when a visible report is missing its level object", async () => {
+      await expect(overviewReader({ reports: [{ level: null }] }).reader.workingLevel(test)).rejects.toThrow("missing level");
+    });
+    it("propagates read errors instead of treating the level as absent", async () => {
+      await expect(parentViewReader(client([]), PARENT, null, {}).workingLevel(test)).rejects.toThrow("no secret key");
+      await expect(reader("assessments").reader.workingLevel(test)).rejects.toThrow("assessment read: boom");
+      await expect(reader("reports").reader.workingLevel(test)).rejects.toThrow("report read: boom");
+    });
+  });
+
   it("replays the stored test with the assessment core and keeps the stored report's level", async () => {
     const session = take();
     const r = overviewReader(scored(session));

@@ -79,6 +79,7 @@ export interface ParentViewReader {
   plans(): Promise<PlanRecord[]>;
   switches(): Promise<TabSwitches & { scanPlanChildren?: ReadonlySet<string>; mayaPlanChildren?: ReadonlySet<string> }>;
   family(): Promise<{ timeZone: string | null; postal: string | null }>;
+  workingLevel(test: Pick<TestRecord, "id" | "childId">): Promise<Level | null>;
   testResult(assessmentId: string): Promise<TestResultRecord | null>;
   savedScans(): Promise<SavedScanRecord[]>;
   workbookPages(workbookId: string): Promise<WorkbookPageRecord[]>;
@@ -517,9 +518,9 @@ export async function readProgress(reader: ParentViewReader, childId: string, no
   const own = tests.filter((t) => t.childId === child.id && t.status === "completed" && t.completedAt !== null);
   const latest = own.reduce<TestRecord | null>((best, t) => (!best || t.completedAt! > best.completedAt! ? t : best), null);
   const first = own.reduce<TestRecord | null>((best, t) => (!best || t.completedAt! < best.completedAt! ? t : best), null);
-  const { level } = latest && reports.some((r) => r.assessmentId === latest.id)
-    ? await testLevel(reader, latest, child.schoolGrade, zone)
-    : { level: null };
+  const workingLevel = latest && reports.some((r) => r.childId === child.id && r.assessmentId === latest.id)
+    ? await reader.workingLevel(latest)
+    : null;
   const book = workbooks.filter((w) => w.childId === child.id).sort((a, b) => b.number - a.number)[0];
   const read = await readSkillStates(reader, child, book, marking.skillMarks);
   if (!read) throw new Error("progress: skill inputs unavailable");
@@ -532,7 +533,7 @@ export async function readProgress(reader: ParentViewReader, childId: string, no
   });
   const days = await readBookDays(reader, child, now, zone, { workbooks, deliveries, corrections, scans });
   const areas = skillMapView({
-    firstName: child.firstName, schoolGrade: child.schoolGrade, workingLevel: level?.working ?? null, tests: read.tests,
+    firstName: child.firstName, schoolGrade: child.schoolGrade, workingLevel, tests: read.tests,
     workbookStandards: read.workbookStandards, workbookNumber: book?.number ?? null, marks: marking.skillMarks, day: (at) => localDay(at, zone),
   });
   return {
