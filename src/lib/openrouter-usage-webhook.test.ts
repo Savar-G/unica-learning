@@ -111,6 +111,17 @@ describe("authenticated bounded delivery", () => {
     for (const [request, status] of cases) expect((await receiveProviderUsage(request, { secret, workspaceId: "workspace-1", write })).status).toBe(status);
     expect(write).not.toHaveBeenCalled();
   });
+  it("logs why a payload was refused, and never what was in it", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const refused = span([attr("PRIVATE_KEY", "PRIVATE_PROMPT"), attr(`${prefix}usage`, "PRIVATE_COST")]);
+    const options = { secret, workspaceId: "workspace-1", write: vi.fn() };
+    expect((await receiveProviderUsage(req(payload([span(), refused])), options)).status).toBe(400);
+    expect((await receiveProviderUsage(req("PRIVATE_PROMPT"), options)).status).toBe(400);
+    expect(log.mock.calls).toEqual([
+      [`[openrouter-usage] bad_value spans=2 key=${prefix}usage`],
+      ["[openrouter-usage] payload_shape spans=0"],
+    ]);
+  });
   it("bounds a stalled request stream", async () => {
     vi.useFakeTimers();
     const request = new Request("http://local", { method: "POST", headers: { authorization: `Bearer ${secret}`, "content-type": "application/json" }, body: new ReadableStream({ start() {} }), duplex: "half" } as RequestInit);

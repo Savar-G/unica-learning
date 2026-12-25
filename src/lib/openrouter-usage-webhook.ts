@@ -17,30 +17,42 @@ export interface ProviderReceipt {
   output_tokens: number | null;
 }
 
+type Reason =
+  | "workspace_not_set" | "secret_not_set" | "content_type" | "content_encoding"
+  | "body_missing" | "body_size" | "body_timeout" | "body_unreadable" | "bad_utf8" | "bad_json" | "test_not_empty"
+  | "payload_shape" | "resource_shape" | "scope_shape" | "span_shape" | "attribute_shape"
+  | "service_name" | "too_many_spans" | "duplicate_key" | "value_type" | "bad_value" | "values_disagree"
+  | "no_usage" | "missing_id" | "bad_id" | "missing_model" | "bad_model" | "other_workspace" | "bad_start_time"
+  | "write_timeout" | "write_failed" | "all_spans_skipped" | "unexpected";
+
+class Refused extends Error {
+  constructor(readonly reason: Reason, readonly allowlistedKey?: string) { super(reason); }
+}
+
 type Obj = Record<string, unknown>;
-const object = (v: unknown): Obj => {
-  if (!v || typeof v !== "object" || Array.isArray(v)) throw new Error("invalid");
+const object = (v: unknown, reason: Reason, key?: string): Obj => {
+  if (!v || typeof v !== "object" || Array.isArray(v)) throw new Refused(reason, key);
   return v as Obj;
 };
-const list = (v: unknown): unknown[] => {
-  if (!Array.isArray(v)) throw new Error("invalid");
+const list = (v: unknown, reason: Reason): unknown[] => {
+  if (!Array.isArray(v)) throw new Refused(reason);
   return v;
 };
 
 function attributes(v: unknown, allowed: readonly string[]): Map<string, unknown> {
   const result = new Map<string, unknown>();
-  for (const item of list(v ?? [])) {
-    const a = object(item);
+  for (const item of list(v ?? [], "attribute_shape")) {
+    const a = object(item, "attribute_shape");
     if (typeof a.key !== "string" || !allowed.includes(a.key)) continue;
-    if (result.has(a.key)) throw new Error("invalid");
-    const value = object(a.value);
+    if (result.has(a.key)) throw new Refused("duplicate_key", a.key);
+    const value = object(a.value, "value_type", a.key);
     const keys = Object.keys(value);
-    if (keys.length !== 1 || !["stringValue", "intValue", "doubleValue"].includes(keys[0])) throw new Error("invalid");
+    if (keys.length !== 1 || !["stringValue", "intValue", "doubleValue"].includes(keys[0])) throw new Refused("value_type", a.key);
     const kind = keys[0], scalar = value[kind];
-    if (kind === "stringValue" && typeof scalar !== "string") throw new Error("invalid");
-    if (kind === "doubleValue" && (typeof scalar !== "number" || !Number.isFinite(scalar))) throw new Error("invalid");
+    if (kind === "stringValue" && typeof scalar !== "string") throw new Refused("value_type", a.key);
+    if (kind === "doubleValue" && (typeof scalar !== "number" || !Number.isFinite(scalar))) throw new Refused("value_type", a.key);
     if (kind === "intValue" && !(typeof scalar === "string" && /^-?\d+$/.test(scalar)) &&
-      !(typeof scalar === "number" && Number.isSafeInteger(scalar))) throw new Error("invalid");
+      !(typeof scalar === "number" && Number.isSafeInteger(scalar))) throw new Refused("value_type", a.key);
     result.set(a.key, scalar);
   }
   return result;
@@ -53,67 +65,68 @@ const allowed = [
   "gen_ai.usage.prompt_tokens", "gen_ai.usage.completion_tokens",
   `${prefix}workspace_id`, `${prefix}api_key_id`, `${prefix}api_key.id`, `${prefix}usage`,
 ];
-const identity = (v: unknown): string => {
+const identity = (v: unknown, key?: string): string => {
   const s = typeof v === "number" && Number.isSafeInteger(v) && v >= 0 ? String(v) : v;
-  if (typeof s !== "string" || !/^[a-zA-Z0-9_-]{1,128}$/.test(s)) throw new Error("invalid");
+  if (typeof s !== "string" || !/^[a-zA-Z0-9_-]{1,128}$/.test(s)) throw new Refused("bad_value", key);
   return s;
 };
-const number = (v: unknown): number | null => {
+const number = (v: unknown, key?: string): number | null => {
   if (v === undefined) return null;
-  if (typeof v !== "number" && !(typeof v === "string" && /^\d+(?:\.\d+)?(?:[eE][+-]?\d+)?$/.test(v))) throw new Error("invalid");
+  if (typeof v !== "number" && !(typeof v === "string" && /^\d+(?:\.\d+)?(?:[eE][+-]?\d+)?$/.test(v))) throw new Refused("bad_value", key);
   const n = Number(v);
-  if (!Number.isFinite(n) || n < 0 || n >= 1_000_000) throw new Error("invalid");
-  if (n === 0 && typeof v === "string" && /[1-9]/.test(v.split(/[eE]/)[0])) throw new Error("invalid");
+  if (!Number.isFinite(n) || n < 0 || n >= 1_000_000) throw new Refused("bad_value", key);
+  if (n === 0 && typeof v === "string" && /[1-9]/.test(v.split(/[eE]/)[0])) throw new Refused("bad_value", key);
   return n;
 };
-const tokens = (v: unknown): number | null => {
+const tokens = (v: unknown, key?: string): number | null => {
   if (v === undefined) return null;
-  if (typeof v !== "number" && !(typeof v === "string" && /^\d+$/.test(v))) throw new Error("invalid");
+  if (typeof v !== "number" && !(typeof v === "string" && /^\d+$/.test(v))) throw new Refused("bad_value", key);
   const n = Number(v);
-  if (!Number.isSafeInteger(n) || n < 0 || n > 2_147_483_647) throw new Error("invalid");
+  if (!Number.isSafeInteger(n) || n < 0 || n > 2_147_483_647) throw new Refused("bad_value", key);
   return n;
 };
-function same<T>(a: T | null, b: T | null): T | null {
-  if (a !== null && b !== null && a !== b) throw new Error("invalid");
+function same<T>(a: T | null, b: T | null, key: string): T | null {
+  if (a !== null && b !== null && a !== b) throw new Refused("values_disagree", key);
   return a ?? b;
 }
 
 // External (OpenRouter OTLP Broadcast): mixes generation spans with provider attempt/timing spans and arbitrary parentSpanId values, so identify billable generations by gen_ai.response.id and usage totals.
-export function parseProviderReceipts(payload: unknown, workspaceId: string): ProviderReceipt[] {
+export function parseProviderReceipts(payload: unknown, workspaceId: string, seen: { spans?: number } = {}): ProviderReceipt[] {
   const workspace = identity(workspaceId);
   const receipts: ProviderReceipt[] = [];
-  let count = 0;
-  for (const resource of list(object(payload).resourceSpans)) {
-    const r = object(resource);
-    const service = attributes(object(r.resource).attributes, ["service.name"]).get("service.name");
-    if (service !== "openrouter") throw new Error("invalid");
-    for (const scope of list(r.scopeSpans)) {
-      for (const span of list(object(scope).spans)) {
-        if (++count > WEBHOOK_MAX_SPANS) throw new Error("invalid");
-        const s = object(span);
+  seen.spans = 0;
+  for (const resource of list(object(payload, "payload_shape").resourceSpans, "payload_shape")) {
+    const r = object(resource, "resource_shape");
+    const service = attributes(object(r.resource, "resource_shape").attributes, ["service.name"]).get("service.name");
+    if (service !== "openrouter") throw new Refused("service_name");
+    for (const scope of list(r.scopeSpans, "scope_shape")) {
+      for (const span of list(object(scope, "scope_shape").spans, "scope_shape")) {
+        if (++seen.spans > WEBHOOK_MAX_SPANS) throw new Refused("too_many_spans");
+        const s = object(span, "span_shape");
         const a = attributes(s.attributes, allowed);
         const id = a.get("gen_ai.response.id");
         const hasCost = a.has("gen_ai.usage.total_cost") || a.has(`${prefix}usage`);
         if (id === undefined && !hasCost) continue;
         if (!hasCost && !["gen_ai.usage.input_tokens", "gen_ai.usage.output_tokens",
-          "gen_ai.usage.prompt_tokens", "gen_ai.usage.completion_tokens"].some((key) => a.has(key))) throw new Error("invalid");
-        if (typeof id !== "string" || !/^gen-[a-zA-Z0-9_-]{1,196}$/.test(id)) throw new Error("invalid");
+          "gen_ai.usage.prompt_tokens", "gen_ai.usage.completion_tokens"].some((key) => a.has(key))) throw new Refused("no_usage");
+        if (typeof id !== "string" || !/^gen-[a-zA-Z0-9_-]{1,196}$/.test(id)) throw new Refused(id === undefined ? "missing_id" : "bad_id");
         const model = a.get("gen_ai.response.model") ?? a.get("gen_ai.request.model");
-        if (typeof model !== "string" || !/^[a-zA-Z0-9][a-zA-Z0-9_./:@+~-]{0,199}$/.test(model)) throw new Error("invalid");
+        if (typeof model !== "string" || !/^[a-zA-Z0-9][a-zA-Z0-9_./:@+~-]{0,199}$/.test(model)) throw new Refused(model === undefined ? "missing_model" : "bad_model");
         const suppliedWorkspace = a.get(`${prefix}workspace_id`);
-        if (suppliedWorkspace !== undefined && identity(suppliedWorkspace) !== workspace) throw new Error("invalid");
+        if (suppliedWorkspace !== undefined && identity(suppliedWorkspace, `${prefix}workspace_id`) !== workspace) throw new Refused("other_workspace");
         const nano = s.startTimeUnixNano;
-        if (typeof nano !== "string" || !/^\d{1,20}$/.test(nano)) throw new Error("invalid");
+        if (typeof nano !== "string" || !/^\d{1,20}$/.test(nano)) throw new Refused("bad_start_time");
         const ms = Number(BigInt(nano) / BigInt(1_000_000));
-        if (ms < Date.UTC(2020, 0, 1) || ms >= Date.UTC(2100, 0, 1)) throw new Error("invalid");
-        const keyA = a.get(`${prefix}api_key_id`), keyB = a.get(`${prefix}api_key.id`);
+        if (ms < Date.UTC(2020, 0, 1) || ms >= Date.UTC(2100, 0, 1)) throw new Refused("bad_start_time");
+        const checked = <T>(check: (v: unknown, key: string) => T, key: string) => check(a.get(key), key);
+        const optionalIdentity = (v: unknown, key: string) => v === undefined ? null : identity(v, key);
         receipts.push({
           workspace_id: workspace, generation_id: id, occurred_at: new Date(ms).toISOString(), model,
-          api_key_id: same(keyA === undefined ? null : identity(keyA), keyB === undefined ? null : identity(keyB)),
-          cost_usd: same(number(a.get("gen_ai.usage.total_cost")), number(a.get(`${prefix}usage`))),
-          input_cost_usd: number(a.get("gen_ai.usage.input_cost")), output_cost_usd: number(a.get("gen_ai.usage.output_cost")),
-          input_tokens: same(tokens(a.get("gen_ai.usage.input_tokens")), tokens(a.get("gen_ai.usage.prompt_tokens"))),
-          output_tokens: same(tokens(a.get("gen_ai.usage.output_tokens")), tokens(a.get("gen_ai.usage.completion_tokens"))),
+          api_key_id: same(checked(optionalIdentity, `${prefix}api_key_id`), checked(optionalIdentity, `${prefix}api_key.id`), `${prefix}api_key_id`),
+          cost_usd: same(checked(number, "gen_ai.usage.total_cost"), checked(number, `${prefix}usage`), "gen_ai.usage.total_cost"),
+          input_cost_usd: checked(number, "gen_ai.usage.input_cost"), output_cost_usd: checked(number, "gen_ai.usage.output_cost"),
+          input_tokens: same(checked(tokens, "gen_ai.usage.input_tokens"), checked(tokens, "gen_ai.usage.prompt_tokens"), "gen_ai.usage.input_tokens"),
+          output_tokens: same(checked(tokens, "gen_ai.usage.output_tokens"), checked(tokens, "gen_ai.usage.completion_tokens"), "gen_ai.usage.output_tokens"),
         });
       }
     }
@@ -130,8 +143,8 @@ export function webhookAuthorized(header: string | null, secret: string): boolea
 
 async function boundedBody(request: Request, signal: AbortSignal): Promise<string> {
   const length = request.headers.get("content-length");
-  if (length !== null && (!/^\d+$/.test(length) || Number(length) > WEBHOOK_MAX_BYTES)) throw new Error("invalid");
-  if (!request.body) throw new Error("invalid");
+  if (length !== null && (!/^\d+$/.test(length) || Number(length) > WEBHOOK_MAX_BYTES)) throw new Refused("body_size");
+  if (!request.body) throw new Refused("body_missing");
   const reader = request.body.getReader();
   const abort = () => { void reader.cancel().catch(() => {}); };
   signal.addEventListener("abort", abort, { once: true });
@@ -144,10 +157,13 @@ async function boundedBody(request: Request, signal: AbortSignal): Promise<strin
       signal.throwIfAborted();
       if (done) break;
       bytes += value.byteLength;
-      if (bytes > WEBHOOK_MAX_BYTES) throw new Error("invalid");
+      if (bytes > WEBHOOK_MAX_BYTES) throw new Refused("body_size");
       chunks.push(value);
     }
-    return new TextDecoder("utf-8", { fatal: true }).decode(Buffer.concat(chunks));
+    try { return new TextDecoder("utf-8", { fatal: true }).decode(Buffer.concat(chunks)); } catch { throw new Refused("bad_utf8"); }
+  } catch (error) {
+    if (error instanceof Refused) throw error;
+    throw new Refused(signal.aborted ? "body_timeout" : "body_unreadable");
   } finally {
     signal.removeEventListener("abort", abort);
     void reader.cancel().catch(() => {});
@@ -163,24 +179,36 @@ export interface WebhookOptions {
 
 export async function receiveProviderUsage(request: Request, options: WebhookOptions): Promise<Response> {
   const response = (status: number) => new Response(null, { status, headers: { "cache-control": "no-store" } });
-  if (!options.secret || !options.workspaceId) return response(503);
+  const seen: { spans?: number } = {};
+  const logged = (status: number, reason: Reason, allowlistedKey?: string) => {
+    console.error(`[openrouter-usage] ${reason}${seen.spans === undefined ? "" : ` spans=${seen.spans}`}${allowlistedKey ? ` key=${allowlistedKey}` : ""}`);
+    return response(status);
+  };
+  if (!options.workspaceId) return logged(503, "workspace_not_set");
+  if (!options.secret) return logged(503, "secret_not_set");
+  // External (public internet): anyone can cause a 401, so it is never logged.
   if (!webhookAuthorized(request.headers.get("authorization"), options.secret)) return response(401);
-  if (request.headers.get("content-type")?.split(";")[0].trim().toLowerCase() !== "application/json" || request.headers.has("content-encoding")) return response(415);
+  if (request.headers.get("content-type")?.split(";")[0].trim().toLowerCase() !== "application/json") return logged(415, "content_type");
+  if (request.headers.has("content-encoding")) return logged(415, "content_encoding");
   const signal = AbortSignal.timeout(WEBHOOK_TIMEOUT_MS);
   let rows: ProviderReceipt[];
   try {
-    const body: unknown = JSON.parse(await boundedBody(request, signal));
+    const text = await boundedBody(request, signal);
+    let body: unknown;
+    try { body = JSON.parse(text); } catch { throw new Refused("bad_json"); }
     // External (OpenRouter): webhook Test Connection sends an empty OTLP export that must authenticate and succeed.
     if (request.headers.get("x-test-connection") === "true") {
-      const o = object(body);
-      if (Object.keys(o).some((k) => k !== "resourceSpans") || (o.resourceSpans !== undefined && list(o.resourceSpans).length !== 0)) return response(400);
+      const o = object(body, "payload_shape");
+      if (Object.keys(o).some((k) => k !== "resourceSpans") || (o.resourceSpans !== undefined && list(o.resourceSpans, "payload_shape").length !== 0)) throw new Refused("test_not_empty");
       return response(204);
     }
-    rows = parseProviderReceipts(body, options.workspaceId);
-  } catch { return response(400); }
-  if (!rows.length) return response(204);
+    rows = parseProviderReceipts(body, options.workspaceId, seen);
+  } catch (error) {
+    return error instanceof Refused ? logged(400, error.reason, error.allowlistedKey) : logged(400, "unexpected");
+  }
+  if (!rows.length) return logged(204, "all_spans_skipped");
   try {
     await options.write(rows, signal);
     return response(204);
-  } catch { return response(503); }
+  } catch { return logged(503, signal.aborted ? "write_timeout" : "write_failed"); }
 }
