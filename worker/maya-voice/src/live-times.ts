@@ -1,4 +1,5 @@
-// External (LiveKit Agents 1.9.5, GPT-Live): closing the session can take 5 s, and it still sends the child's last words while it closes.
+// External (LiveKit Agents 1.9.5, GPT-Live): closing the session can take 5 s, and it still sends the child's last words while it closes. Its voice starts about a second after it is asked, so a child who says nothing hears Maya about five seconds in.
+export const FIRST_WORDS_MS = 4_000;
 export const CHECK_IN_MS = 30_000;
 export const NO_RESPONSE_MS = 60_000;
 export const GOODBYE_LIMIT_MS = 7_000;

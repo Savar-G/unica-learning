@@ -1,4 +1,4 @@
-// External (LiveKit Agents 1.9.5, GPT-Live, measured 2026-12-23): the session accepts sound at three times normal speed. Its clock runs with the sound it was sent, or with real time when that is ahead. It marks the end of the child's words 420 to 620 ms after the sound ended, and 220 ms after when the child talks over Maya. It marks Maya's words about 900 ms before they are heard. All of this holds for sound sent again after a break too: the marks count the sound as it was sent.
+// External (LiveKit Agents 1.9.5, GPT-Live, measured 2026-12-23): the session accepts sound at three times normal speed. Its clock starts with the first sound it is sent, not when the line opens (measured 2026-12-24 with a microphone that came on 2 and 3 seconds later). Then it runs with the sound it was sent, or with real time when that is ahead. It marks the end of the child's words 420 to 620 ms after the sound ended, and 220 ms after when the child talks over Maya. It marks Maya's words about 900 ms before they are heard. All of this holds for sound sent again after a break too: the marks count the sound as it was sent.
 import { loud } from "./live-turns";
 
 const QUIET_KEPT_MS = 300;
@@ -42,8 +42,12 @@ export class SpokenTimes {
 
   sent(at: number, ms: number) {
     const now = this.now();
+    if (this.position === null) {
+      this.started = now;
+      this.map = [{ ms: 0, at }];
+      this.clock = [{ ms: 0, at: now }];
+    }
     const from = Math.max(this.position ?? 0, now - this.started);
-    if (this.position === null) this.map = [{ ms: from, at }];
     this.position = from + ms;
     mark(this.map, from, at);
     mark(this.clock, from, now);

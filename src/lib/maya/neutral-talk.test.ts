@@ -18,9 +18,9 @@ describe("Maya's neutral words", () => {
     expect(neutralTalk(Q, line)).toBe(false);
   });
   it.each([
-    "Let's add on one at a time.", "Try adding on one.", "Add on one more.", "Start with 27 and 39 and add on one at a time.", "Try adding from the right.", "Seven and nine is sixteen.", "Go up one at a time.", "Add them.",
+    "Let's add on one at a time.", "Try adding on one.", "Add on one more.", "How would you start this one ten?", "Start with 27 and 39 and add on one at a time.", "Try adding from the right.", "Seven and nine is sixteen.", "Go up one at a time.", "Add them.",
   ])("counts as a hint: %s", (line) => { expect(neutralTalk(Q, line)).toBe(false); });
-  it.each(["Hi there, I'm Maya, your AI tutor.", "What's your first idea?", "Want one quick try on your own?", "Here's another one.", "Do you want to try one more?", "Take your time.", "How did you get that?", "Tell me more.", "Let's do this one together.", "Hi, nice to meet you!", "It's good to meet you."])("is not a hint: %s", (line) => {
+  it.each(["Hi there, I'm Maya, your AI tutor.", "What's your first idea?", "Want one quick try on your own?", "Here's another one.", "Do you want to try one more?", "Take your time.", "How did you get that?", "Tell me more.", "Let's do this one together.", "Hi, nice to meet you!", "It's good to meet you.", "How would you start 27 plus 39?", "How would you start this one?", "How would you start this question?"])("is not a hint: %s", (line) => {
     expect(neutralTalk(Q, line)).toBe(true);
   });
   it("tells the story of a word problem from a hint about it", () => {

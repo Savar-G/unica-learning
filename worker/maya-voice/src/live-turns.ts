@@ -4,7 +4,7 @@ export const CHILD_LEVEL = 450;
 export const MAYA_LEVEL = 110;
 const FAINT_LEVEL = 100;
 export const REPLY_END_MS = 700;
-const ONSET_MS = 200;
+export const ONSET_MS = 200;
 const HELD_MS = 300;
 const OVERLAP_MS = 400;
 const YIELD_AFTER_MS = 120;
@@ -12,7 +12,7 @@ const YIELD_GAP_MS = 60;
 const YIELD_END_MS = 100;
 const LISTEN_MS = 500;
 const NOISE_MS = 3_000;
-const NOISE_END_MS = 2_500;
+export const NOISE_END_MS = 2_500;
 const NO_SOUND_MS = 300;
 const HEARD_FROM_MS = 850;
 const HEARD_TO_MS = 1_200;
@@ -85,6 +85,7 @@ export class LiveTurns {
 
   get mayaSpeaking() { return this.now() - this.mayaAt < HELD_MS; }
   get childSpeaking() { return this.now() - this.childAt < HELD_MS && this.childMs >= ONSET_MS; }
+  get unclear() { return !this.noise && this.unheardMs >= SPEECH_MS && this.now() - this.loudAt < UNHEARD_MS; }
   private get noise() { return this.wordlessMs >= NOISE_MS; }
   private get hears() { return !this.noise && this.now() - this.frameAt < NO_SOUND_MS; }
   get yielding() { return this.yields && this.hears; }
