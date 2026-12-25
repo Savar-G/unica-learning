@@ -3,6 +3,7 @@ import { deepFreeze, shareLadder } from "@/lib/assessment-v2/run-cache";
 import { checkedLevel, ladderLevelOf, type QuestionAnswer, type ReadLevel } from "./ladder-level";
 import { levelNumber, topicCodeParts } from "./level-names";
 import { keysOf, sharedKeys } from "./own-questions";
+import { readSavedLadder } from "./saved-ladder";
 import { readSnapshotGroup } from "./snapshot-read";
 import type { BankStore, LevelListing, SnapshotMeta } from "./types";
 
@@ -146,7 +147,7 @@ export async function readLadderAtVersions(store: BankStore, versions: readonly 
   }
   let pending = cache.get(key);
   if (!pending) {
-    pending = readLevels(store, versions).then(sealed);
+    pending = readSavedLadder(key, () => readLevels(store, versions)).then(sealed);
     if (cache.size >= MAX_LADDERS) cache.delete(cache.keys().next().value!);
     cache.set(key, pending);
   }
