@@ -579,7 +579,7 @@ jobs:
   parent-journey:
     name: Parent journey (pilot)
     needs: [scope]
-    if: github.event_name != 'pull_request' && (needs.scope.outputs.mode == 'full' || needs.scope.outputs.mode == 'verified')
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-24.04
     timeout-minutes: 6
     services:

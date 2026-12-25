@@ -496,7 +496,7 @@ test("the parent-journey pilot is advisory, runs for main and by hand but not fo
   const workflow = readWorkflow();
   const job = getJobBlock(workflow, "parent-journey");
   assert.ok(job, "parent-journey job must exist");
-  assert.ok(job.includes("\n    if: github.event_name != 'pull_request' && (needs.scope.outputs.mode == 'full' || needs.scope.outputs.mode == 'verified')\n"));
+  assert.match(job, /\n {4}if: github\.event_name != 'pull_request'\n/);
   assert.match(job, /timeout-minutes: 6\n/);
   assert.match(job, /runs-on: ubuntu-24\.04\n/);
   assert.doesNotMatch(getJobBlock(workflow, "test"), /parent-journey/);
