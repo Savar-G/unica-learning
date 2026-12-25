@@ -8,7 +8,9 @@ import { workbookScanClockRequestsForBooks, workbookScanClockStore, workbookScan
 import { runWorkbookScanMaintenance } from "@/lib/workbook-scan-maintenance";
 import { workbookScanProgressStore } from "@/lib/workbook-scan-progress-store";
 import { readWorkbookScanReminderDue, workbookScanInactivityStore,
-  listWorkbookScanRecoveryBooks } from "@/lib/workbook-scan-progress-sweep-store";
+  listWorkbookScanRecoveryBooks, type ScanRecoveryBook } from "@/lib/workbook-scan-progress-sweep-store";
+
+const PAGE = 100;
 
 export function createWorkbookScanProgressSweep(db: SupabaseClient<Database>, options: {
   env: ScanMaintenanceEnvironment; signal?: AbortSignal;
@@ -39,6 +41,10 @@ export function createWorkbookScanProgressSweep(db: SupabaseClient<Database>, op
     if (permissionReadFailed) throw new Error("scan_maintenance_test_gate_read");
     try { return !!child && await access.allowed(parent, child); } catch (error) { permissionReadFailed = true; throw error; }
   }
+  async function allowedAmong(rows: readonly ScanRecoveryBook[]): Promise<ScanRecoveryBook[]> {
+    if (permissionReadFailed) throw new Error("scan_maintenance_test_gate_read");
+    try { return await access.allowedAmong(rows); } catch (error) { permissionReadFailed = true; throw error; }
+  }
   return {
     async run(time: { now(): number; endAt: number }) {
       if (permissionReadFailed) throw new Error("scan_maintenance_test_gate_read");
@@ -51,12 +57,13 @@ export function createWorkbookScanProgressSweep(db: SupabaseClient<Database>, op
           let after: string | null = null;
           do {
             if (options.signal?.aborted || time.now() >= time.endAt) throw new Error("scan_maintenance_selection_timeout");
-            const rows = await listWorkbookScanRecoveryBooks(db, kind, limit, after);
+            const rows = await listWorkbookScanRecoveryBooks(db, kind, PAGE, after);
+            const open = kind === "reminder-due" ? null : new Set(await allowedAmong(rows));
             for (const row of rows) {
-              if (kind === "reminder-due" ? await testParent(row.parentId) : await allowed(row.parentId, row.childId)) selected.push(row);
+              if (open ? open.has(row) : await testParent(row.parentId)) selected.push(row);
               if (selected.length === limit) return selected;
             }
-            after = rows.length === limit ? rows[rows.length - 1].workbookId : null;
+            after = rows.length === PAGE ? rows[rows.length - 1].workbookId : null;
           } while (after);
           return selected;
         }, allowed,

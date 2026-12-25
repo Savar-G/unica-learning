@@ -1,11 +1,14 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database";
-import { childPlanAccess } from "@/lib/plan-access";
+import { childPlanAccess, childrenPlanAccess, type PlanAccess } from "@/lib/plan-access";
+import type { PlanKey } from "@/lib/plan-state";
 import { isUuid } from "@/lib/workbook-content";
 
 export { scanMaintenanceRelease } from "@/lib/workbook-scan-release";
 import type { ScanRelease } from "@/lib/workbook-scan-release";
+
+const planOpen = (plan: PlanAccess) => plan.open === true && (plan.reason === "open" || plan.reason === "ending_until_end");
 
 export function scanProgressAccess(db: SupabaseClient<Database>, release: ScanRelease) {
   async function testParent(parentId: string): Promise<boolean> {
@@ -23,7 +26,21 @@ export function scanProgressAccess(db: SupabaseClient<Database>, release: ScanRe
     if (marker.data) return false;
     const plan = await childPlanAccess({ parentId, childId }, { db });
     if (plan.reason === "read_failed") throw new Error("scan_maintenance_plan_gate_read");
-    return plan.open === true && (plan.reason === "open" || plan.reason === "ending_until_end");
+    return planOpen(plan);
   }
-  return { allowed, testParent };
+  async function allowedAmong<T extends PlanKey>(rows: readonly T[]): Promise<T[]> {
+    if (!rows.length) return [];
+    const listed = (row: T) => release.parents.includes(row.parentId.toLowerCase());
+    const families = release.mode === "families" ? rows.filter(row => !listed(row)) : [];
+    const [markers, plans] = await Promise.all([
+      db.from("test_accounts").select("parent_id").in("parent_id", [...new Set(rows.map(row => row.parentId))]),
+      childrenPlanAccess(families, { db }),
+    ]);
+    if (markers.error) throw new Error("scan_maintenance_test_gate_read");
+    if (!plans) throw new Error("scan_maintenance_plan_gate_read");
+    const marked = new Set(markers.data.map(row => row.parent_id));
+    const open = new Set(families.filter((_, i) => planOpen(plans[i])));
+    return rows.filter(row => listed(row) ? marked.has(row.parentId) : open.has(row) && !marked.has(row.parentId));
+  }
+  return { allowed, allowedAmong, testParent };
 }

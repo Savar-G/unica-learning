@@ -2,7 +2,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database";
 import type { ParentPlan } from "@/lib/parent-plan";
-import { planFromColumns, type PlanColumns } from "@/lib/plan-state";
+import { planFromColumns, type PlanColumns, type PlanKey } from "@/lib/plan-state";
 import { adminClient } from "@/lib/supabase-auth";
 
 export type PlanAccessReason = "open" | "ending_until_end" | "no_plan" | "ended" | "payment_failed" | "paused" | "unknown" | "read_failed";
@@ -52,6 +52,24 @@ export async function childPlanRead(input: { parentId: string; childId: string }
     return { access, resumesOn: access.reason === "paused" && plan?.kind === "paused" ? plan.resumesOn : null };
   } catch {
     return { access: READ_FAILED, resumesOn: null };
+  }
+}
+
+export async function childrenPlanAccess(children: readonly PlanKey[], deps: PlanAccessDeps = {}): Promise<PlanAccess[] | null> {
+  if (children.length === 0) return [];
+  try {
+    const db = clientOf(deps);
+    if (!db) return null;
+    const { data, error } = await db.from("child_plan_states").select(`child_id, parent_id, ${COLUMNS}`).in("child_id", [...new Set(children.map((c) => c.childId))]);
+    if (error) return null;
+    const now = deps.now?.() ?? Date.now();
+    const rows = new Map(data.map((row) => [row.child_id, row]));
+    return children.map(({ parentId, childId }) => {
+      const row = rows.get(childId);
+      return row?.parent_id === parentId ? ruleOfRow(row, now) : { open: false, reason: "no_plan" };
+    });
+  } catch {
+    return null;
   }
 }
 
