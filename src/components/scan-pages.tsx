@@ -121,7 +121,7 @@ function sentWords(sent: number, started: number) {
   return `${pages} sent for marking. Marks show here when they are ready.`;
 }
 
-export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "phone", focus = null, initial, undoMs = UNDO_MS, duplicateMs = DUPLICATE_NOTE_MS, captureRenewMs = CAPTURE_RENEW_MS, now = Date.now, timeZone = PACIFIC_ZONE, allPages = [] }: {
+export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "phone", focus = null, initial, undoMs = UNDO_MS, duplicateMs = DUPLICATE_NOTE_MS, captureRenewMs = CAPTURE_RENEW_MS, now = Date.now, timeZone = PACIFIC_ZONE, allPages = [], emailsMarks = false }: {
   childrenList: { id: string; first_name: string }[];
   initial?: { listing: ScanListing | null; loadFailed?: boolean };
   parent: string;
@@ -134,6 +134,7 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
   now?: () => number;
   timeZone?: FamilyZone;
   allPages?: readonly string[];
+  emailsMarks?: boolean;
 }) {
   const [child, setChild] = useState(focus?.childId ?? childrenList[0]?.id ?? "");
   useEffect(() => { if (child) recordActivity("scanner_opened", "scanner", child); }, [child]);
@@ -1179,7 +1180,7 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
         </div>
         <p className="scan-strip-count">{shownStrip.countText}</p>
       </div>
-      {shownStrip.back === 0 && shownStrip.marking > 0 && !queued && <p className="scan-strip-wait" role="status">You can close this page. The marks will be here when you come back.</p>}
+      {shownStrip.back === 0 && shownStrip.marking > 0 && !queued && <p className="scan-strip-wait" role="status">You can close this page. {emailsMarks ? "If you do, we email you when the marks are ready." : "The marks will be here when you come back."}</p>}
       <ul className="scan-strip-tiles">{shownStrip.tiles.map(stripTile)}</ul>
       {shownStrip.nextDay && <p className="small">Next: {shownStrip.nextDay}. Scan its pages when they are finished. Any order is fine.</p>}
       {(phone || (!shownStrip.complete && shownStrip.back === 0)) && <p className="small scan-strip-foot">{!shownStrip.complete && shownStrip.back === 0 && <span>Any order is fine.</span>}{phone && howTo}</p>}

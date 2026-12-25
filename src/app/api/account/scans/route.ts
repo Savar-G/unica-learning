@@ -8,6 +8,7 @@ import { readScanStack } from "@/lib/scan-stack-server";
 import { after } from "next/server";
 import { sendDuePhotos } from "@/lib/scan-send";
 import { markSentPhotos, sendMarkingStart } from "@/lib/scan-send-marking";
+import { marksReadyEmailOn, marksSeen } from "@/lib/marks-ready-server";
 
 async function sendDue(session: Awaited<ReturnType<typeof scanSession>>, startedAt: number) {
   try {
@@ -52,6 +53,7 @@ export async function GET(request: Request) {
     const placed = new Set(reviewOffers.filter((offer) => offer.placed).map((offer) => offer.photo_id));
     const photos = placed.size ? stack.photos.map((photo) => placed.has(photo.id) && !photo.sentAt
       ? { ...photo, check: "none", reason: null, photoCheckRequired: false } : photo) : stack.photos;
+    if (marksReadyEmailOn()) productAfter(after, () => marksSeen(session.admin, session.parent, { child }), "scan.recovery_failed", { step: "notice" });
     return scanJson({ checks, marking, ...stack, photos, ...(reviews ? { reviewOffers } : {}) });
   } catch { monitorProduct("dashboard.request_failed", { step: "stack" }); return scanJson({ error: "unavailable" }, 503); }
 }
