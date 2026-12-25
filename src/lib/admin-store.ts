@@ -18,7 +18,7 @@ import { sessionClient } from "@/lib/supabase-auth";
 import type { AssessmentStatus } from "@/lib/test-api";
 import type { LogKind, LogStatus } from "@/lib/email-log-kinds";
 import { signWork } from "@/lib/work-store";
-import { PLAN_KEY_MS } from "@/lib/card-reconcile";
+import { CARD_WATCH_MS, PLAN_KEY_MS } from "@/lib/card-reconcile";
 import { findSavedCard } from "@/lib/saved-card";
 import { stripeCardProvider } from "@/lib/saved-card-server";
 import { stripe } from "@/lib/stripe";
@@ -1158,7 +1158,7 @@ export async function dashboardRows(a: AdminSession): Promise<DashboardRows> {
     allRows<RawChild>(a.db.rpc("admin_children").select(CHILD_COLUMNS).order("id"), "children"),
     allRows<DashTestRow>(a.db.rpc("admin_assessments").select(DASH_TEST_COLUMNS).order("id"), "tests"),
     allRows<RawReport>(a.db.rpc("admin_reports").select(DASH_REPORT_COLUMNS).order("id"), "reports"),
-    cardRows.then(async (rows) => (await confirmCardsInStripe(rows), rows)),
+    cardRows.then(async (rows) => (await confirmCardsInStripe(rows.filter((c) => Date.parse(c.updated_at) > Date.now() - CARD_WATCH_MS)), rows)),
     allRows<RawWaitlist>(a.db.rpc("admin_waitlist_joins").select(DASH_WAITLIST_COLUMNS).order("id"), "waitlist"),
     allRows<RawEmail>(a.db.from("email_log").select(DASH_EMAIL_COLUMNS).order("id"), "email log"),
     cardSubscriptions(cardRows),
