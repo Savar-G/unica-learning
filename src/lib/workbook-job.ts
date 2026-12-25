@@ -40,6 +40,7 @@ import { draftReviewProblems } from "@/lib/workbook-print-rules";
 import { instructionsEmpty, type WorkbookInstructions } from "@/lib/workbook-instructions";
 import { skillUnits } from "@/lib/workbook-teaching-frame";
 import type { WorkbookPlan, PlanInput } from "@/lib/workbook-plan";
+import { guardedFitCheck } from "@/lib/workbook-fit";
 import type { SolveLog, Solver, SolveVerdict } from "@/lib/workbook-solve-check";
 import { openQuestionGateRun, type QuestionGateChecker, type StoredQuestionGate } from "@/lib/workbook-run-gates";
 import { checkRenderedPages, pageGateMark, type PageGateChecker, type StoredPageGate } from "@/lib/workbook-page-gates";
@@ -249,13 +250,9 @@ export async function runWorkbookJob(runId: string, deps: WorkbookJobDeps, o: { 
   const stoppable: WorkbookJobDeps = {
     ...deps,
     engine: { print: (job) => deps.engine.print({ ...job, signal: stop.signal }) },
-    fit: (parentId) => {
-      const fit = deps.fit(parentId, stop.signal);
-      return { fits: async (page, book) => {
-        if (lost) throw new Stopped("the run was taken up by another call");
-        return fit.fits(page, book);
-      } };
-    },
+    fit: (parentId) => guardedFitCheck(deps.fit(parentId, stop.signal), () => {
+      if (lost) throw new Stopped("the run was taken up by another call");
+    }),
   };
   let pending: Promise<void> = Promise.resolve();
   const progress = (p: Parameters<WorkbookRunStore["progress"]>[2]) => {

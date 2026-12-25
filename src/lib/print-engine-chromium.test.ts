@@ -1,13 +1,15 @@
+import type { ChildProcess } from "node:child_process";
 import { mkdir, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import jsQR from "jsqr";
 import sharp from "sharp";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it, vi } from "vitest";
 import { renderMonthlySummary } from "@/lib/monthly-summary";
 import type { MonthlySummaryView } from "@/lib/parent-view";
 import { browserStartPlan, chromiumPrintEngine, findChromium, sharedChromiumPrintEngine, startBrowser, stoppableStart } from "@/lib/print-engine-chromium";
-import { renderWorkbook, type PrintEngine, type WorkbookDraft } from "@/lib/workbook-render";
+import { fakePrintEngine } from "@/lib/print-engine-fake";
+import { renderWorkbook, type PrintEngine, type PrintJob, type WorkbookDraft } from "@/lib/workbook-render";
 import { sampleDraft } from "@/lib/workbook-sample";
 import { fixedTemplate } from "@/lib/workbook-template-fixed";
 import { fixedTemplateFonts } from "@/lib/workbook-template-fonts";
@@ -217,6 +219,109 @@ describe.skipIf(!chromium)("renderWorkbook with Chromium", () => {
       problems: [1, 2, 3, 4].map((q) => ({ page: 2, question: q, reason: `question ${q} has no answer space` })),
     });
   });
+});
+
+describe.skipIf(!chromium)("trial prints with Chromium", () => {
+  const jobs = async (change: (html: string) => string = (html) => html): Promise<PrintJob[]> => {
+    const template = fixedTemplate(await fixedTemplateFonts());
+    const engine = fakePrintEngine();
+    for (const page of draft().pages) {
+      await renderWorkbook({ draft: { ...draft(), pages: [page] }, parentId: PARENT, template, engine });
+    }
+    return engine.jobs.map((job) => ({ ...job, html: change(job.html) }));
+  };
+  const watched = () => {
+    const browsers: ChildProcess[] = [];
+    const trials = chromiumPrintEngine({ trials: { onBrowser: (process) => browsers.push(process!) } }).trials!();
+    const stillOpen = () => browsers.filter((b) => b.exitCode === null && b.signalCode === null).length;
+    return { browsers, trials, stillOpen };
+  };
+  const seen = (out: Awaited<ReturnType<PrintEngine["print"]>>) => ({ measured: out.measured, pdfPages: out.pdfPages, images: out.images.map(({ width, height, qrText }) => ({ width, height, qrText })) });
+
+  it("measures each page as today's print does, in one browser, and reuses the result of a page it has seen", async () => {
+    const pages = await jobs();
+    const wanted = await Promise.all(pages.map(async (job) => seen(await sharedEngine.print(job))));
+    const { browsers, trials, stillOpen } = watched();
+    try {
+      const outs = await Promise.all([...pages, ...pages].map((job) => trials.print(job)));
+      expect(outs.map(seen)).toEqual([...wanted, ...wanted]);
+      expect(pages.map((_, i) => outs[i] === outs[i + pages.length])).toEqual(pages.map(() => true));
+      expect((await Promise.all(pages.map((job) => trials.printInked(job)))).map(seen)).toEqual(wanted);
+      expect(browsers).toHaveLength(1);
+      await trials.close();
+      expect(stillOpen()).toBe(0);
+    } finally { await trials.close(); }
+  }, 60_000);
+
+  it.each([
+    ["white text", ".sum{color:#fff}"],
+    ["covered text", `.sum{position:relative}.sum::after{content:"";position:absolute;inset:0;background:#eee}`],
+    ["an operand covered by another line, which brings its own ink", ".sum>div:nth-child(2){position:relative;top:-60px;background:#fff}"],
+  ])("does not see %s in a trial, and sees it in the ink check of a kept page", async (_name, css) => {
+    const [, job] = await jobs((html) => html.replace("<body>", `<body><style>${css}</style>`));
+    const printed = (out: Awaited<ReturnType<PrintEngine["print"]>>) => out.measured.find((m) => m.name === "question-1-content")!.textPrinted;
+    const trials = chromiumPrintEngine().trials!();
+    try {
+      expect(printed(await sharedEngine.print(job))).toBe(false);
+      expect(printed(await trials.print(job))).toBe(true);
+      expect(printed(await trials.printInked(job))).toBe(false);
+    } finally { await trials.close(); }
+  }, 60_000);
+
+  it("starts one more browser when its browser dies, then goes back to today's print", async () => {
+    const pages = await jobs();
+    const wanted = await Promise.all(pages.map(async (job) => seen(await sharedEngine.print(job))));
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const { browsers, trials, stillOpen } = watched();
+    try {
+      expect(seen(await trials.print(pages[0]))).toEqual(wanted[0]);
+      browsers.at(-1)!.kill("SIGKILL");
+      expect(seen(await trials.print(pages[1]))).toEqual(wanted[1]);
+      expect(browsers).toHaveLength(2);
+      browsers.at(-1)!.kill("SIGKILL");
+      const full = await trials.print(pages[2]);
+      expect(seen(full)).toEqual(wanted[2]);
+      expect(full.pdf.length).toBeGreaterThan(0);
+      expect(browsers).toHaveLength(2);
+      await trials.close();
+      expect(stillOpen()).toBe(0);
+    } finally { await trials.close(); warn.mockRestore(); }
+  }, 60_000);
+
+  it("closes its browser when the job stops, and starts none after it", async () => {
+    const [job] = await jobs();
+    const hung = createServer(() => undefined);
+    await new Promise<void>((done) => hung.listen(0, "127.0.0.1", done));
+    const stop = new AbortController();
+    const { browsers, trials, stillOpen } = watched();
+    try {
+      await trials.print({ ...job, signal: stop.signal });
+      const waiting = trials.print({ ...job, html: job.html.replace("<body>", `<body><img src="http://127.0.0.1:${(hung.address() as AddressInfo).port}/">`), signal: stop.signal });
+      setTimeout(() => stop.abort(new Error("stopped")), 200);
+      await expect(waiting).rejects.toThrow();
+      await expect(trials.print({ ...job, signal: stop.signal })).rejects.toThrow("stopped");
+      expect(browsers).toHaveLength(1);
+      expect(stillOpen()).toBe(0);
+    } finally { await trials.close(); hung.closeAllConnections(); hung.close(); }
+  }, 60_000);
+
+  it.each([
+    ["picture", (at: string) => `<img style="position:absolute" src="${at}">`],
+    ["font", (at: string) => `<style>@font-face{font-family:Slow;src:url(${at})}</style><p style="position:absolute;font-family:Slow">a</p>`],
+  ])("gives a page whose %s never loads two short tries, then leaves it to today's print", async (_name, html) => {
+    const [job] = await jobs();
+    let asked = 0;
+    const slow = createServer((_req, res) => { if (++asked > 2) res.end("x"); });
+    await new Promise<void>((done) => slow.listen(0, "127.0.0.1", done));
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const trials = chromiumPrintEngine({ trials: { timeoutMs: 5_000 } }).trials!();
+    try {
+      const out = await trials.print({ ...job, html: job.html.replace("<body>", `<body>${html(`http://127.0.0.1:${(slow.address() as AddressInfo).port}/`)}`) });
+      expect(out.pdf.length).toBeGreaterThan(0);
+      expect(asked).toBe(3);
+      expect(warn).toHaveBeenCalledTimes(2);
+    } finally { await trials.close(); slow.closeAllConnections(); slow.close(); warn.mockRestore(); }
+  }, 60_000);
 });
 
 describe.skipIf(!chromium)("the monthly summary with Chromium", () => {

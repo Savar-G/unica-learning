@@ -84,7 +84,6 @@ async function measure(tests, changed, signal) {
 }
 
 async function checkCoverage(changed, signal) {
-  if (!changed.size) return console.log("No protected executable files changed.");
   mkdirSync(".vitest-local", { recursive: true });
   for (const [tests, entries] of coverageGroups(changed)) {
     await measure(tests, new Map(entries), signal);
@@ -92,5 +91,6 @@ async function checkCoverage(changed, signal) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
-  await withLocalBudget(localBudgetDir(process.cwd()), signal => checkCoverage(changes(), signal));
+  if (changes().size) await withLocalBudget(localBudgetDir(process.cwd()), signal => checkCoverage(changes(), signal));
+  else console.log("No protected executable files changed.");
 }

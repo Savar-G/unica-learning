@@ -29,6 +29,7 @@ import {
   type RunSolve,
   type WorkbookJobSource,
 } from "@/lib/workbook-job";
+import { guardedFitCheck } from "@/lib/workbook-fit";
 import { withWorkbookMayaOperation } from "@/lib/workbook-maya-operation";
 import { renderedPages, renderWorkbook, type DraftPage, type PrintEngine, type WorkbookTemplate } from "@/lib/workbook-render";
 import type { SolveLog, Solver, SolveVerdict } from "@/lib/workbook-solve-check";
@@ -210,7 +211,8 @@ export async function runFirstPagesJob(id: string, deps: FirstPagesJobDeps): Pro
     if (inputs.parentId !== set.parentId) return await end("unavailable", "The child belongs to another family.");
     if (inputs.workbooks.length > 0) return await end("unavailable", "The child already has a workbook: first pages are for Workbook 1 only.");
     const target: FrameTarget = { childId: set.childId, parentId: set.parentId, number: 1, workbookId: set.workbookId };
-    const frameDeps = { source: deps.source, fit: deps.fit, build: deps.build ?? null, itemPolicy: deps.itemPolicy, ai: deps.ai, solver: deps.solver };
+    const fit = (parentId: string) => guardedFitCheck(deps.fit(parentId, stop.signal), () => { if (lost) lose(); });
+    const frameDeps = { source: deps.source, fit, build: deps.build ?? null, itemPolicy: deps.itemPolicy, ai: deps.ai, solver: deps.solver };
     let frame = set.frame;
     if (!frame) {
       frame = await makeRunFrame(target, frameDeps, inputs.name, inputs);
@@ -272,9 +274,8 @@ export async function runFirstPagesJob(id: string, deps: FirstPagesJobDeps): Pro
         if (lost || !(await store.savePage(id, lease, page))) lose();
       },
     };
-    const fit = deps.fit(set.parentId, stop.signal);
     const written = await generateWorkbookPages(input, {
-      ai: guardedAi, solver: guardedSolver, fit: { fits: async (page, book) => (lost ? lose() : fit.fits(page, book)) },
+      ai: guardedAi, solver: guardedSolver, fit: fit(set.parentId),
       store: { save: async () => ({ status: "refused", reason: "first pages store no draft" }), draft: async () => null },
       qrToken: deps.qrToken, pages: pageStore, attempts, calls, concurrency: deps.concurrency ?? FIRST_DAY_PAGES,
       timeLimitMs: deps.timeLimitMs, now: deps.now,
