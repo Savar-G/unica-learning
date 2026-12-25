@@ -1,5 +1,6 @@
 import { createHash, createHmac } from "node:crypto";
-import { REFERENCE_BUCKET, type ReferenceStore } from "./import";
+import type { ReferenceStore } from "./import";
+import { REFERENCE_BUCKET } from "./storage-names";
 import { sha256Hex } from "./read-file";
 
 export type ReferencePhotoStore = Pick<ReferenceStore, "objectSha256" | "uploadObject">;

@@ -1,7 +1,7 @@
 import { SUPABASE_URL } from "@/lib/supabase-public";
 import { randomUUID } from "node:crypto";
 import { appendFileSync, mkdirSync } from "node:fs";
-import { dirname, resolve } from "node:path";
+import { dirname } from "node:path";
 import { AI_KEY_ALIASES, AI_USAGE_CONTEXTS, usageContext, type AiKeyAlias, type AiUsageContext } from "@/lib/ai-usage-context";
 export const AI_FEATURES = [
   "workbook", "solve_check", "workbook_gate", "maya", "maya_review", "maya_note", "maya_speech", "child_profile",
@@ -142,7 +142,7 @@ export function recordAiUsage(tag: AiUsageTag | null | undefined, reading: AiUsa
     if (!row) return;
     if (sink === supabaseSink && !process.env.VITEST && !process.env.VERCEL) {
       try {
-        const path = resolve( process.env.AI_USAGE_RECEIPT_FILE?.trim() || ".ai-usage/receipts.jsonl");
+        const path = process.env.AI_USAGE_RECEIPT_FILE?.trim() || ".ai-usage/receipts.jsonl";
         mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
         appendFileSync(path, `${JSON.stringify(row)}\n`, { mode: 0o600 });
       } catch { console.error("[ai-usage] local receipt write failed"); }
