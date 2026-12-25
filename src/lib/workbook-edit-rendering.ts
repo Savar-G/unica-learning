@@ -10,6 +10,8 @@ import { renderedPages, renderWorkbook, type PrintEngine, type WorkbookTemplate 
 import { WORKBOOK_FILES_BUCKET } from "@/lib/workbook-content";
 import { workbookFiles } from "@/lib/workbook-store";
 
+const DOWNLOADS_AT_ONCE = 8;
+
 export function workbookEditRendering(db: SupabaseClient<Database>, template: WorkbookTemplate, engine: PrintEngine) {
   const files = workbookFiles(db);
   return {
@@ -25,11 +27,17 @@ export function workbookEditRendering(db: SupabaseClient<Database>, template: Wo
     },
     async assemble(snapshot: EditSnapshot, pages: DraftRendering["pages"]) {
       const pdf = await PDFDocument.create();
-      for (const page of pages) {
-        const source = await db.storage.from(WORKBOOK_FILES_BUCKET).download(page.image.path);
-        if (source.error) throw new Error(source.error.message);
-        const image = await pdf.embedPng(await source.data.arrayBuffer());
-        pdf.addPage([612, 792]).drawImage(image, { x: 0, y: 0, width: 612, height: 792 });
+      for (let i = 0; i < pages.length; i += DOWNLOADS_AT_ONCE) {
+        const batch = pages.slice(i, i + DOWNLOADS_AT_ONCE);
+        const downloads = await Promise.allSettled(batch.map(async page =>
+          db.storage.from(WORKBOOK_FILES_BUCKET).download(page.image.path)));
+        for (const download of downloads) {
+          if (download.status === "rejected") throw download.reason;
+          const source = download.value;
+          if (source.error) throw new Error(source.error.message);
+          const image = await pdf.embedPng(await source.data.arrayBuffer());
+          pdf.addPage([612, 792]).drawImage(image, { x: 0, y: 0, width: 612, height: 792 });
+        }
       }
       const pdfPath = `${snapshot.parentId}/${snapshot.draft.id}/workbook-${randomBytes(12).toString("hex")}.pdf`;
       const bytes = await pdf.save();

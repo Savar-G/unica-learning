@@ -1,4 +1,11 @@
 import { beforeAll, describe, expect, it, vi } from "vitest";
+import { createClient } from "@supabase/supabase-js";
+import { PDFDocument } from "pdf-lib";
+import sharp from "sharp";
+import type { Database } from "@/lib/database";
+import { fakePrintEngine } from "@/lib/print-engine-fake";
+import { workbookEditRendering } from "@/lib/workbook-edit-rendering";
+import { workbookTemplate } from "@/lib/workbook-template";
 import { curriculumFor } from "@/lib/workbook-curriculum";
 import { generateWorkbook, type GeneratedWorkbook, type GenerateInput, type GeneratedQuestion } from "@/lib/workbook-generator";
 import { planLevel, planWorkbook } from "@/lib/workbook-plan";
@@ -41,6 +48,66 @@ function setup(status:"draft"|"approved"|"printed"|"shipped"|"voided"="draft", n
   const send=()=>{ const r=review.send(review.snapshot().revision,deps.runner); if(r.status!=="queued") throw new Error(r.reason); return r.id; };
   return {review,deps,renderPage,assemble,remove,pages,comment,send};
 }
+describe("edit PDF assembly", () => {
+  function assembly(fetch: typeof globalThis.fetch) {
+    const db = createClient<Database>("https://fixture.invalid", "synthetic", {
+      auth: { persistSession: false, autoRefreshToken: false }, global: { fetch },
+    });
+    const snapshot = setup().review.snapshot();
+    const pages = snapshot.rendering!.pages.slice(0, 17).reverse();
+    const rendering = workbookEditRendering(db, workbookTemplate(), fakePrintEngine());
+    return { pages, assemble: () => rendering.assemble(snapshot, pages) };
+  }
+
+  it("downloads at most eight images at once and embeds them in input order even when the first arrives last", async () => {
+    const images = new Map<string, Uint8Array<ArrayBuffer>>();
+    const completed: string[] = [];
+    const uploaded: Uint8Array[] = [];
+    let active = 0, peak = 0;
+    const { pages, assemble } = assembly(async (input, init) => {
+      if (init?.method === "POST") {
+        uploaded.push(new Uint8Array(await new Response(init.body).arrayBuffer()));
+        return Response.json({ Key: "workbook.pdf" });
+      }
+      const path = new URL(String(input)).pathname.split("/").at(-1)!;
+      peak = Math.max(peak, ++active);
+      if (path === pages[0].image.path) await new Promise<void>(resolve => setImmediate(resolve));
+      else await Promise.resolve();
+      active--;
+      completed.push(path);
+      return new Response(images.get(path));
+    });
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      const serial = await PDFDocument.create();
+      for (const page of pages) {
+        const png = await sharp({ create: { width: 3, height: 3, channels: 3, background: { r: page.number, g: 0, b: 0 } } }).png().toBuffer();
+        images.set(page.image.path, Uint8Array.from(png));
+        const image = await serial.embedPng(png);
+        serial.addPage([612, 792]).drawImage(image, { x: 0, y: 0, width: 612, height: 792 });
+      }
+      await assemble();
+      expect(peak).toBe(8);
+      expect(completed.indexOf(pages[0].image.path)).toBe(7);
+      expect(uploaded).toEqual([await serial.save()]);
+    } finally { vi.useRealTimers(); }
+  });
+
+  it("waits for outstanding downloads on error and never requests the next batch or uploads a partial PDF", async () => {
+    let reads = 0, active = 0, writes = 0;
+    const { assemble } = assembly(async (_input, init) => {
+      if (init?.method !== "GET") writes++;
+      const n = ++reads;
+      active++;
+      if (n !== 1) await new Promise<void>(resolve => setImmediate(resolve));
+      active--;
+      return Response.json({ message: `missing image ${n}` }, { status: 404 });
+    });
+    await expect(assemble()).rejects.toThrow("missing image 1");
+    expect({ reads, active, writes }).toEqual({ reads: 8, active: 0, writes: 0 });
+  });
+});
+
 describe("workbook comment batches",()=>{
   it("keeps cover comments in layout review without a model call or revision", async () => {
     const s=setup(), cover=original.pages.find(p=>p.content?.kind==="cover")!;
