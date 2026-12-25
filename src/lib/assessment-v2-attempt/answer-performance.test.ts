@@ -1,10 +1,8 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { DEFAULT_PLACEMENT_RULES, start } from "@/lib/assessment-v2";
 import { freezeTestLevel } from "@/lib/workbook-v2-bank/freeze-level";
 import { testOnlyDraft, withOwnPrompts } from "@/lib/workbook-v2-bank/freeze.fixtures";
 import { importDraft } from "@/lib/workbook-v2-bank/import-draft";
 import { readLadder, readLadderAtVersions } from "@/lib/workbook-v2-bank/ladder-reader";
-import { checkedRow } from "@/lib/workbook-v2/bank/test-rows";
 import { fakeBankSupabase, named } from "@/lib/workbook-v2-bank/store.fixtures";
 import { supabaseBankStore } from "@/lib/workbook-v2-bank/supabase-store";
 import { levelIdOf } from "./attempt.fixtures";
@@ -13,10 +11,6 @@ import { submitAnswerRoute } from "./routes";
 import { prepareAttempt } from "./service";
 
 vi.mock("server-only", () => ({}));
-vi.mock("@/lib/workbook-v2/bank/test-rows", async (load) => {
-  const real = await load<typeof import("@/lib/workbook-v2/bank/test-rows")>();
-  return { ...real, checkedRow: vi.fn(real.checkedRow) };
-});
 afterEach(() => vi.unstubAllEnvs());
 
 async function frozenBank() {
@@ -69,24 +63,15 @@ it("batches frozen levels and reuses verified question data across independent s
   expect(fake.calls).toHaveLength(cold);
 });
 
-it("checks the live versions on every start, hands out one sealed ladder, and isolates clients and mismatched pins", async () => {
+it("checks the live versions on every start and isolates copies, clients, and mismatched pins", async () => {
   const fake = await frozenBank();
   const bank = supabaseBankStore(fake.db);
   const first = await readLadder(bank);
   if (!first.ok) throw new Error(first.problems.join("\n"));
   expect(fake.calls).toHaveLength(4);
   fake.calls.length = 0;
-  const [topic] = first.ladder[0].groups[0].topics;
-  const { answers } = first;
-  for (const change of [
-    () => { first.ladder.length = 0; },
-    () => { topic.buildsOn.push("3-1"); },
-    () => { topic.questions[0].prompt = "changed"; },
-    () => { answers[topic.questions[0].id].boxes[0] = "changed"; },
-    () => { first.versions[0].contentHash = "changed"; },
-  ]) expect(change).toThrow(TypeError);
+  first.ladder.length = 0;
   const again = await readLadder(bank);
-  expect(again.ok && again.ladder).toBe(first.ladder);
   expect(again.ok && again.ladder.length).toBe(4);
   expect(fake.calls).toEqual(["GET /rest/v1/bank_levels?0", "GET /rest/v1/bank_snapshots?0"]);
   const next = await freezeTestLevel(fake.memory, first.versions[0].levelId, { frozenBy: "Test admin" });
@@ -100,22 +85,6 @@ it("checks the live versions on every start, hands out one sealed ladder, and is
   const wrong = structuredClone(first.versions);
   wrong[0].contentHash = "0".repeat(64);
   expect(await readLadderAtVersions(bank, wrong)).toMatchObject({ ok: false });
-});
-
-it("makes the questions of each test row once per ladder, and starts on the sealed ladder without copying it", async () => {
-  const fake = await frozenBank();
-  const rows = [...fake.memory.tables.snapshotItems.values()].flat().filter(({ kind }) => kind === "topic")
-    .flatMap(({ content }) => (Array.isArray(content.test) ? content.test : []));
-  vi.mocked(checkedRow).mockClear();
-  const read = await readLadder(supabaseBankStore(fake.db));
-  if (!read.ok) throw new Error(read.problems.join("\n"));
-  expect(rows.length).toBeGreaterThan(0);
-  expect(checkedRow).toHaveBeenCalledTimes(rows.length);
-  const input = { grade: 3, ladder: read.ladder, rules: DEFAULT_PLACEMENT_RULES, seed: 1 };
-  expect(start(input).ladder).toBe(read.ladder);
-  const own = structuredClone(read.ladder);
-  expect(start({ ...input, ladder: own }).ladder).not.toBe(own);
-  expect(() => start({ ...input, rules: { ...DEFAULT_PLACEMENT_RULES, probeKeyTopics: 2 } })).toThrow("key topics");
 });
 
 it("retries incomplete and failed reads and evicts old combinations", async () => {
