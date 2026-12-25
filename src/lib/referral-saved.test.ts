@@ -127,6 +127,25 @@ describe("the referral card without a wait for Stripe", () => {
     } finally { logged.mockRestore(); }
   });
 
+  it("checks a new customer who paid after the empty history refresh while the offer was loading", async () => {
+    const f = fixture(), offer = Promise.withResolvers<boolean>();
+    f.services.freeMonth = () => offer.promise;
+    const { store } = f.services, command = store.command.bind(store);
+    vi.spyOn(store, "command").mockImplementation(async (request) => {
+      const reply = await command(request);
+      if (request.action === "history" && !request.customers?.length) {
+        f.memory.addChild("fresh", "new");
+        await command({ action: "history", parent: "fresh", customers: ["cus-new"], complete: true });
+        f.invoice("new-payment", "new");
+        offer.resolve(false);
+      }
+      return reply;
+    });
+    const { answer, finish } = f.get("fresh");
+    expect(await answer).toMatchObject({ ok: true, overview: { canApply: false } });
+    await finish();
+  });
+
   it("waits for Stripe while a reward is on an invoice that could be paid", async () => {
     const f = fixture();
     await earnReward(f);

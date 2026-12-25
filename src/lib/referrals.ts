@@ -220,17 +220,17 @@ function withinFreeMonthRead(read: Promise<boolean>): Promise<boolean> {
   return Promise.race([read, late]).finally(() => clearTimeout(timer));
 }
 
-async function provenOverview(parent: string, { store }: Referrals, keepsFreeMonth: Promise<boolean>): Promise<ReferralOverview | null> {
+async function provenOverview(parent: string, { store }: Referrals, keepsFreeMonth: Promise<boolean>): Promise<ReferralOverview | "customer-added" | null> {
   const saved = await store.saved(parent);
   if (saved.unsettled || !(saved.codeClosed || saved.noCustomer)) return null;
   await keepsFreeMonth;
   const { ok, overview } = await store.command({ action: "overview", parent });
   if (!ok || !overview) return null;
-  const canApply = !saved.codeClosed && !overview.appliedCode && !overview.benefitApplied;
-  if (!canApply || overview.canApply) return { ...overview, canApply };
+  if (saved.codeClosed || overview.appliedCode || overview.benefitApplied) return { ...overview, canApply: false };
   const latest = await store.saved(parent);
+  if (!latest.codeClosed && !latest.noCustomer) return "customer-added";
   if (latest.unsettled) return null;
-  if (!latest.codeClosed) return latest.noCustomer ? { ...overview, canApply: true } : null;
+  if (!latest.codeClosed) return { ...overview, canApply: true };
   const fresh = await store.command({ action: "overview", parent });
   return fresh.ok && fresh.overview ? { ...fresh.overview, canApply: false } : null;
 }
@@ -241,9 +241,10 @@ export async function referralOverview(parent: string, services: Referrals, orig
     const refresh = refreshReferralHistory(parent, services);
     refresh.catch(() => {});
     let overview = later ? await provenOverview(parent, services, keepsFreeMonth).catch(() => null) : null;
-    if (overview) later!(() => refresh.then(() => {}, (e) => notChecked("family history", e)));
+    if (overview && overview !== "customer-added") later!(() => refresh.then(() => {}, (e) => notChecked("family history", e)));
     else {
-      await refresh;
+      const invoices = await refresh;
+      if (overview === "customer-added" && !invoices.some(positive)) await refreshReferralHistory(parent, services);
       const reply = await services.store.command({ action: "overview", parent });
       if (!reply.ok || !reply.overview) return { ok: false, error: parentError(reply) };
       overview = reply.overview;
