@@ -56,6 +56,11 @@ function answerOf(row: unknown, position: number): AttemptV2AnswerRow {
   };
 }
 
+function answerRowsOf(value: unknown): unknown[] {
+  if (!Array.isArray(value)) throw new InvalidAttemptData("answer page");
+  return value;
+}
+
 const fail = (what: string, error: { message: string }): never => {
   throw new Error(`assessment v2 ${what}: ${error.message}`);
 };
@@ -95,19 +100,24 @@ export function supabaseAssessmentV2Store(db: AssessmentV2Db): AssessmentV2Store
       return text(data, "id");
     },
     async readAttempt(id) {
-      const { data, error } = await db.from(ATTEMPTS).select(ATTEMPT_COLUMNS).eq("id", id).maybeSingle();
+      // External (PostgREST): one select is one database snapshot, so a completed attempt always comes with its last answer.
+      const { data, error } = await db.from(ATTEMPTS).select(`${ATTEMPT_COLUMNS}, ${ANSWERS}(${ANSWER_COLUMNS})`).eq("id", id)
+        .order("position", { referencedTable: ANSWERS, ascending: false }).limit(ANSWER_PAGE_ROWS, { referencedTable: ANSWERS }).maybeSingle();
       if (error) fail("read attempt", error);
       if (data === null) return null;
       const attempt = attemptOf(data);
-      const answers: AttemptV2AnswerRow[] = [];
-      for (let from = 0; ; from += ANSWER_PAGE_ROWS) {
-        const page = await db.from(ANSWERS).select(ANSWER_COLUMNS).eq("attempt_id", id).order("position").range(from, from + ANSWER_PAGE_ROWS - 1);
-        if (page.error) fail("read answers", page.error);
-        if (!Array.isArray(page.data)) throw new InvalidAttemptData("answer page");
-        for (const row of page.data) answers.push(answerOf(row, answers.length));
-        if (page.data.length < ANSWER_PAGE_ROWS) break;
+      const rows = answerRowsOf(isRec(data) ? data[ANSWERS] : null);
+      // External (PostgREST): max-rows silently caps embedded rows too. Newest first, the first position tells how many there are.
+      const total = isRec(rows[0]) ? int(rows[0], "position") + 1 : 0;
+      while (rows.length < total) {
+        const older = await db.from(ANSWERS).select(ANSWER_COLUMNS).eq("attempt_id", id).lt("position", total - rows.length)
+          .order("position", { ascending: false }).limit(ANSWER_PAGE_ROWS);
+        if (older.error) fail("read answers", older.error);
+        const page = answerRowsOf(older.data);
+        if (!page.length) throw new InvalidAttemptData("answer page");
+        rows.push(...page);
       }
-      return { attempt, answers };
+      return { attempt, answers: rows.reverse().map(answerOf) };
     },
     async insertAnswer(attemptId, answer, times) {
       const { data, error } = await db.rpc("assessment_v2_insert_answer", {

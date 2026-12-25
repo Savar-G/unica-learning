@@ -113,7 +113,7 @@ function storedNumberEquals(row: Rec, col: string, filter: string): boolean | un
 
 function matches(row: Rec, params: URLSearchParams): boolean {
   for (const [col, filter] of params) {
-    if (["select", "order", "offset", "limit", "columns"].includes(col)) continue;
+    if (["select", "order", "offset", "limit", "columns"].includes(col) || col.startsWith("assessment_v2_answers.")) continue;
     const value = valueAt(row, col);
     if (isJsonPath(col)) {
       if (!filter.startsWith("eq.")) return false;
@@ -149,6 +149,20 @@ function pick(row: Rec, select: string | null): Rec {
   if (!select || select === "*") return Object.fromEntries(Object.keys(row).map((c) => selected(row, c)));
   return Object.fromEntries(select.split(",").map((c) => c.trim()).map((c) => selected(row, c)));
 }
+
+function paged(rows: Rec[], params: URLSearchParams, embed = ""): Rec[] {
+  let out = rows;
+  const order = params.get(`${embed}order`);
+  if (order) {
+    const [col, dir] = order.split(".");
+    const cmp = (a: unknown, b: unknown) => (typeof a === "number" && typeof b === "number" ? a - b : String(a).localeCompare(String(b)));
+    out = [...out].sort((a, b) => cmp(a[col], b[col]) * (dir === "desc" ? -1 : 1));
+  }
+  const offset = Number(params.get(`${embed}offset`) ?? 0);
+  return out.slice(offset, offset + Math.min(Number(params.get(`${embed}limit`) ?? 1000), 1000));
+}
+
+const EMBEDDED_ANSWERS = /,assessment_v2_answers\(([^)]*)\)/;
 
 const expiredUnclaimed = (attempts: Rec[], cutoff: string) =>
   attempts.filter((a) => a.parent_id === null && Date.parse(String(a.started_at)) <= Date.parse(cutoff))
@@ -343,16 +357,12 @@ export function fakeAttemptsDb(): FakeAttemptsDb {
       return represent ? reply(hit.map((row) => pick(row, select))) : json(204, null);
     }
     if (method !== "GET") throw new Error(`${method} is not modelled`);
-    let out = rows.filter((row) => matches(row, url.searchParams));
-    const order = url.searchParams.get("order");
-    if (order) {
-      const [col, dir] = order.split(".");
-      const cmp = (a: unknown, b: unknown) => (typeof a === "number" && typeof b === "number" ? a - b : String(a).localeCompare(String(b)));
-      out = [...out].sort((a, b) => cmp(a[col], b[col]) * (dir === "desc" ? -1 : 1));
-    }
-    const offset = Number(url.searchParams.get("offset") ?? 0);
-    out = out.slice(offset, offset + Math.min(Number(url.searchParams.get("limit") ?? 1000), 1000));
-    return reply(out.map((row) => JSON.parse(JSON.stringify(pick(row, select)))));
+    const embedded = table === "assessment_v2_attempts" ? EMBEDDED_ANSWERS.exec(select ?? "") : null;
+    const own = embedded ? select!.replace(EMBEDDED_ANSWERS, "") : select;
+    const answersOf = (row: Rec) => paged(answers.filter((a) => a.attempt_id === row.id), url.searchParams, "assessment_v2_answers.");
+    return reply(paged(rows.filter((row) => matches(row, url.searchParams)), url.searchParams).map((row) => JSON.parse(JSON.stringify({
+      ...pick(row, own), ...(embedded && { assessment_v2_answers: answersOf(row).map((a) => pick(a, embedded[1])) }),
+    }))));
   };
   const db = createClient("https://fixture.invalid", "synthetic-key", { auth: { persistSession: false }, global: { fetch } });
   const deleteParent = (parentId: string) => {
