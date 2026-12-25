@@ -29,6 +29,7 @@ import {
   type RunSolve,
   type WorkbookJobSource,
 } from "@/lib/workbook-job";
+import { guardedFitCheck } from "@/lib/workbook-fit";
 import { withWorkbookMayaOperation } from "@/lib/workbook-maya-operation";
 import { renderedPages, renderWorkbook, type DraftPage, type PrintEngine, type WorkbookTemplate } from "@/lib/workbook-render";
 import type { SolveLog, Solver, SolveVerdict } from "@/lib/workbook-solve-check";
@@ -272,9 +273,8 @@ export async function runFirstPagesJob(id: string, deps: FirstPagesJobDeps): Pro
         if (lost || !(await store.savePage(id, lease, page))) lose();
       },
     };
-    const fit = deps.fit(set.parentId, stop.signal);
     const written = await generateWorkbookPages(input, {
-      ai: guardedAi, solver: guardedSolver, fit: { fits: async (page, book) => (lost ? lose() : fit.fits(page, book)) },
+      ai: guardedAi, solver: guardedSolver, fit: guardedFitCheck(deps.fit(set.parentId, stop.signal), () => { if (lost) lose(); }),
       store: { save: async () => ({ status: "refused", reason: "first pages store no draft" }), draft: async () => null },
       qrToken: deps.qrToken, pages: pageStore, attempts, calls, concurrency: deps.concurrency ?? FIRST_DAY_PAGES,
       timeLimitMs: deps.timeLimitMs, now: deps.now,

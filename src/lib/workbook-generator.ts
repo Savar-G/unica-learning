@@ -447,6 +447,13 @@ export interface FitBook {
 
 export interface FitCheck {
   fits(page: DraftPage, book: FitBook): Promise<FitResult>;
+  trials?(): FitTrials;
+}
+
+export interface FitTrials {
+  fits(page: DraftPage, book: FitBook): Promise<FitResult>;
+  fitsInked(page: DraftPage, book: FitBook): Promise<FitResult>;
+  close(): Promise<void>;
 }
 
 export type DraftSave = { status: "saved"; draftId: string } | { status: "refused"; reason: string };
@@ -2869,6 +2876,34 @@ async function repairFinalRows(input: GenerateInput, w: PageWork, work: PageWork
   return questions;
 }
 
+const sameFit = (a: FitResult, b: FitResult) => JSON.stringify(a) === JSON.stringify(b);
+
+async function trialBudget(input: GenerateInput, fitCheck: FitCheck, trials: FitTrials, work: PageWork[]): Promise<boolean> {
+  const open = work.filter(w => !w.page.capacityChecked);
+  const book: FitBook = { id: input.workbookId, childId: input.childId, number: input.number, levels: [input.plan.level], profileBuild: input.profileBuild };
+  const unsure: { page: DraftPage; fit: FitResult }[] = [];
+  try {
+    if (await fitWorkBudget(input, trials, work)) return false;
+    for (const w of open) {
+      const page = budgetPage(input, w);
+      const fit = await trials.fits(page, book);
+      if (!sameFit(fit, await trials.fitsInked(page, book))) unsure.push({ page, fit });
+    }
+  } finally {
+    await trials.close();
+  }
+  for (const { page, fit } of unsure) if (!sameFit(fit, await fitCheck.fits(page, book))) return false;
+  return true;
+}
+
+async function budgetWork(input: GenerateInput, fitCheck: FitCheck): Promise<ReturnType<typeof layOut> & { problem: string | null }> {
+  const laid = layOut(input);
+  if (!fitCheck.trials || input.itemPolicy !== "approved-v1" || !input.book) return { ...laid, problem: await fitWorkBudget(input, fitCheck, laid.work) };
+  const again = structuredClone(laid);
+  if (await trialBudget(input, fitCheck, fitCheck.trials(), laid.work)) return { ...laid, problem: null };
+  return { ...again, problem: await fitWorkBudget(input, fitCheck, again.work) };
+}
+
 export class CapacityProblem extends Error {}
 
 function requiredTimeExtras(input: GenerateInput, work: PageWork[]): void {
@@ -2889,8 +2924,7 @@ function requiredTimeExtras(input: GenerateInput, work: PageWork[]): void {
 }
 
 export async function prepareWorkbookCapacity(input: GenerateInput, fitCheck: FitCheck): Promise<WorkbookPlan> {
-  const { work } = layOut(input);
-  const problem = await fitWorkBudget(input, fitCheck, work);
+  const { work, problem } = await budgetWork(input, fitCheck);
   if (problem) throw new CapacityProblem(problem);
   requiredTimeExtras(input, work);
   const withPanelAttempts = (w: PageWork) => {
@@ -2924,8 +2958,7 @@ async function generate(input: GenerateInput, deps: GenerateDeps, only: Readonly
   if (input.plan.days.length === 0) return { status: "refused", reason: "the plan has no days" };
 
   if (input.itemPolicy === "approved-v1") input = { ...input, plan: workbookCapacityPlan(input.curriculum, input.plan) };
-  const { work, backCover, total } = layOut(input);
-  const capacityProblem = await fitWorkBudget(input, deps.fit, work);
+  const { work, backCover, total, problem: capacityProblem } = await budgetWork(input, deps.fit);
   if (capacityProblem) return { status: "refused", reason: capacityProblem };
   requiredTimeExtras(input, work);
   const byNumber = new Map(work.map((w) => [w.number, w]));
