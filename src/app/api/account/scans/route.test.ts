@@ -15,7 +15,7 @@ vi.mock("@/lib/scan-marking-access", async (importOriginal) => {
 vi.mock("@/lib/scan-marking-server", () => ({ markingAccess: async () => false }));
 const due = vi.hoisted(() => ({ asked: [] as unknown[], sent: [] as { parent: string; byChild: { child: string; sent: string[] }[] }[], order: [] as string[] }));
 vi.mock("@/lib/scan-send", () => ({ sendDuePhotos: async (_db: unknown, o: unknown) => { due.asked.push(o); due.order.push("due"); return due.sent; } }));
-vi.mock("@/lib/scan-send-marking", () => ({ SEND_MARKING_MAX_PHOTOS: 6, sendMarkingStart: async (_db: unknown, _p: string, _c: string, sent: string[]) => sent, markSentPhotos: async () => ({}) }));
+vi.mock("@/lib/scan-send-marking", () => ({ sendMarkingStart: async (_db: unknown, _p: string, _c: string, sent: string[]) => sent, markSentPhotos: async () => ({}) }));
 const later = vi.hoisted(() => [] as (() => unknown)[]);
 vi.mock("next/server", () => ({ after: (task: () => unknown) => { later.push(task); } }));
 vi.mock("@/lib/scan-stack-server", () => ({ readScanStack: async (_db: unknown, _parent: string, _child: string, checks: boolean) => { due.order.push("stack"); return { photos: [], pages: [], echoed: checks }; } }));

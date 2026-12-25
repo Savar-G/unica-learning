@@ -113,7 +113,7 @@ export async function PUT(request: Request, { params }: RouteContext<"/api/accou
     monitorProduct("scan.upload_committed", { photoId: id, count: 1 });
     if (replaces) await cleanupScanPhoto(admin, parent, replaces.id);
     if (Date.now() - received < UPLOAD_CHECK_BUDGET_MS) productAfter(after, async () => {
-      try { if (await scanChecksAccess(admin, parent, process.env, { photo: id })) await runScanCrops(scanCropStore(admin), { parent, photo: id }, randomUUID()); }
+      try { if (await scanChecksAccess(admin, parent, process.env, { photo: id })) await runScanCrops(scanCropStore(admin), { parent, photo: id }, randomUUID(), { photoBytes: page.bytes }); }
       catch { monitorProduct("scan.check_failed", { photoId: id }); }
     }, "scan.check_failed", { photoId: id });
     const photo = await scanView(admin, parent, id);
@@ -226,7 +226,7 @@ async function spreadPhoto(admin: SupabaseClient<Database>, parent: string, chil
     if (Date.now() - received < UPLOAD_CHECK_BUDGET_MS) productAfter(after, async () => {
       try {
         if (!await scanChecksAccess(admin, parent, process.env, { photo: id })) return;
-        if ((await runScanCrops(scanCropStore(admin), { parent, photo: id }, randomUUID())).status === "ready") await startPhotoCheck(admin, parent, id, (run) => run());
+        if ((await runScanCrops(scanCropStore(admin), { parent, photo: id }, randomUUID(), { photoBytes: page.bytes })).status === "ready") await startPhotoCheck(admin, parent, id, (run) => run());
       } catch { monitorProduct("scan.check_failed", { photoId: id }); }
     }, "scan.check_failed", { photoId: id });
     return { id, state: "saved" };

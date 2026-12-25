@@ -123,7 +123,7 @@ export interface ScanCropStore {
   finish(o: PhotoRef & { token: string; state: "ready" | "refused"; result: ScanCalibrationResult; bytes: number }): Promise<FinishAnswer>;
 }
 
-const UPLOADS_AT_ONCE = 4;
+const UPLOADS_AT_ONCE = 8;
 
 const LEASE_MARGIN_MS = 2_000;
 const OTHERS_AT_ONCE = 4;
@@ -189,11 +189,14 @@ async function sheetVerdict(store: ScanCropStore, ask: ReturnType<typeof sheetCh
 const encode = (r: Raster, quality: number) => sharp(Buffer.from(r.data), { raw: { width: r.width, height: r.height, channels: r.channels } }).jpeg({ quality }).toBuffer();
 
 export async function readScanPreview(store: ScanCropStore, ref: PhotoRef): Promise<ScanPreview> {
-  const frame = await store.frame(ref);
+  const [frame, stored] = await Promise.all([store.frame(ref), store.calibration(ref)]);
+  return previewOf(frame, stored);
+}
+
+function previewOf(frame: ScanFrame | null, stored: StoredScanCalibration | null): ScanPreview {
   if (!frame || !frame.photo.active) return { status: "unavailable", reason: "photo-ended" };
   const contract = printContractForPhoto(frame.book, frame.page, frame.photo);
   if (contract.status !== "available") return { status: "unavailable", reason: contract.reason };
-  const stored = await store.calibration(ref);
   if (!stored) return { status: "not-started" };
   if (stored.revision !== frame.photo.printedRevision) return { status: "unavailable", reason: "other-revision" };
   if (stored.state === "running") return { status: "busy" };
@@ -215,7 +218,7 @@ export async function readScanPreview(store: ScanCropStore, ref: PhotoRef): Prom
   };
 }
 
-export async function runScanCrops(store: ScanCropStore, ref: PhotoRef, token: string, o: { sheetCheckMs?: number; manualPlacement?: boolean } = {}): Promise<ScanPreview> {
+export async function runScanCrops(store: ScanCropStore, ref: PhotoRef, token: string, o: { sheetCheckMs?: number; manualPlacement?: boolean; photoBytes?: Uint8Array } = {}): Promise<ScanPreview> {
   const started = Date.now(), deadline = started + (o.sheetCheckMs ?? SHEET_CHECK_MS);
   const begin = await store.begin({ ...ref, token });
   if (begin.status === "unavailable") return { status: "unavailable", reason: begin.reason };
@@ -242,25 +245,28 @@ export async function runScanCrops(store: ScanCropStore, ref: PhotoRef, token: s
     return { status: "refused", reason: "check-timeout", retryInMs };
   };
 
-  const finished = async (state: "ready" | "refused", result: ScanCalibrationResult, bytes: number): Promise<ScanPreview> => {
-    if (state === "refused" && previous) await store.clearLease({ ...ref, token: previous });
-    const answer = await store.finish({ ...ref, token, state, result, bytes });
-    if (answer === "terminal" || answer === "unknown") { await store.clearAll(ref); return { status: "unavailable", reason: "photo-ended" }; }
-    if (answer === "stale") return readScanPreview(store, ref);
-    if (answer !== state) throw new Error(`scan crops: finish answered ${answer}`);
-    return readScanPreview(store, ref);
-  };
-
   const frame = await beforeDeadline(() => store.frame(ref), deadline);
   if (frame === CHECK_TIMEOUT) return timedOut();
   if (!frame || !frame.photo.active) return { status: "unavailable", reason: "photo-ended" };
   const contract = printContractForPhoto(frame.book, frame.page, frame.photo);
   if (contract.status !== "available") return { status: "unavailable", reason: contract.reason };
 
+  const finished = async (state: "ready" | "refused", result: ScanCalibrationResult, bytes: number): Promise<ScanPreview> => {
+    if (state === "refused" && previous) await store.clearLease({ ...ref, token: previous });
+    const answer = await store.finish({ ...ref, token, state, result, bytes });
+    if (answer === "terminal" || answer === "unknown") { await store.clearAll(ref); return { status: "unavailable", reason: "photo-ended" }; }
+    if (answer === "stale") return readScanPreview(store, ref);
+    if (answer !== state) throw new Error(`scan crops: finish answered ${answer}`);
+    return previewOf(frame, { state, token, revision: frame.photo.printedRevision!, result });
+  };
+
+  const firstOthers = frame.page.others.length ? fetchOthers(store, frame.page.others, 0) : undefined;
   const input = await beforeDeadline(async () => {
+    const photo = (o.photoBytes ? Promise.resolve(o.photoBytes) : store.photoBytes(ref)).then((bytes) => decode(bytes, 3));
+    photo.catch(() => undefined);
     const printedBytes = frame.page.imagePath ? await store.printedBytes(frame.page.imagePath) : null;
     if (!printedBytes || await sha256Hex(printedBytes) !== contract.contract.fingerprints.image) return null;
-    return Promise.all([store.photoBytes(ref).then((bytes) => decode(bytes, 3)), decode(printedBytes, 1)]);
+    return Promise.all([photo, decode(printedBytes, 1)]);
   }, deadline);
   if (input === CHECK_TIMEOUT) return timedOut();
   if (!input) return finished("refused", { reason: "printed-page-changed" }, 0);
@@ -269,7 +275,6 @@ export async function runScanCrops(store: ScanCropStore, ref: PhotoRef, token: s
   const { layout } = contract.contract;
   const v2 = layout !== undefined;
   const writing = sheetWriting(frame.page.questions, contract.contract);
-  const firstOthers = frame.page.others.length ? fetchOthers(store, frame.page.others, 0) : undefined;
   const result = calibratePhoto({ photo, printed, contract, pageLink: pageUrl(frame.page.qrToken), writing, manualPlacement: o.manualPlacement });
   if (Date.now() >= deadline) return timedOut();
   if (result.status === "unavailable") return { status: "unavailable", reason: result.reason };
@@ -355,23 +360,25 @@ export async function runScanCrops(store: ScanCropStore, ref: PhotoRef, token: s
   if (Date.now() >= deadline) return timedOut();
   if (previous) await store.clearLease({ ...ref, token: previous });
   const straight = calibration && !review ? straightenedPage(photo, calibration, contract.contract) : photo;
-  const uploads = [
-    { part: STRAIGHT_PART, raster: straight, quality: 78 },
-    ...(calibration ? crops.map((c) => ({ part: cropPart(c.number), raster: renderAnswerCrop(photo, calibration, contract.contract, c.box, c.display), quality: 85 })) : []),
+  const parts = [
+    { part: STRAIGHT_PART, quality: 78, render: () => straight },
+    ...(calibration ? crops.map((c) => ({ part: cropPart(c.number), quality: 85, render: () => renderAnswerCrop(photo, calibration, contract.contract, c.box, c.display) })) : []),
   ];
-  let bytes = 0;
-  for (let i = 0; i < uploads.length; i += UPLOADS_AT_ONCE) {
-    const stored = await Promise.all(uploads.slice(i, i + UPLOADS_AT_ONCE).map(async (u) => {
-      const data = await encode(u.raster, u.quality);
+  let bytes = 0, next = 0, fenced = false;
+  const rasters = new Map<string, { width: number; height: number }>();
+  await Promise.all(Array.from({ length: UPLOADS_AT_ONCE }, async () => {
+    for (let u = parts[next++]; u && !fenced; u = parts[next++]) {
+      const raster = u.render();
+      rasters.set(u.part, { width: raster.width, height: raster.height });
+      const data = await encode(raster, u.quality);
       bytes += data.length;
-      return store.put({ ...ref, token, part: u.part, bytes: data });
-    }));
-    if (stored.includes(false)) return finished("ready", {}, 1);
-  }
-  const rasters = new Map(uploads.map((u) => [u.part, u.raster]));
+      if (!await store.put({ ...ref, token, part: u.part, bytes: data })) fenced = true;
+    }
+  }));
+  if (fenced) return finished("ready", {}, 1);
   return finished("ready", {
     sheetCheck: SHEET_CHECK_VERSION, ...(calibration && !review ? { calibration } : {}), ...(review ? { review } : {}),
-    parts: uploads.map((u) => u.part), straight: { width: straight.width, height: straight.height }, notSupported: planned.notSupported,
+    parts: parts.map((u) => u.part), straight: { width: straight.width, height: straight.height }, notSupported: planned.notSupported,
     ...(review || held.size ? { details: { ...result.details, ...(covered.length ? { covered } : {}) } } : {}),
     ...(held.size ? { held: Array.from(held, ([number, issue]) => ({ number, issue })).sort((a, b) => a.number - b.number) } : {}),
     ...(snaps.length ? { snaps } : {}),

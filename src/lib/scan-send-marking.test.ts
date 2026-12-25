@@ -3,8 +3,9 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { setProductObserver } from "@/lib/product-monitoring";
 import type { Database } from "@/lib/database";
 import {
-  familySlotFree, markSentPhotos, sendMarkingStart, SEND_MARKING_SLOT_WAITS_MS, SEND_MARKING_LIMIT_MS, SEND_MARKING_MARGIN_MS, SEND_MARKING_MAX_PHOTOS, SEND_MARKING_LEASE_MS,
+  familySlotFree, markSentPhotos, sendMarkingStart, SEND_MARKING_SLOT_WAITS_MS, SEND_MARKING_LIMIT_MS, SEND_MARKING_MARGIN_MS, SEND_MARKING_BUSY_TRIES, SEND_MARKING_LEASE_MS,
 } from "./scan-send-marking";
+import type { ProcessMarkingOptions } from "./scan-marking-server";
 
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/supabase-auth", () => ({ adminClient: () => null }));
@@ -22,6 +23,7 @@ const db = createClient<Database>("https://send-marking.example.test", "syntheti
     const url = new URL(String(input)); state.requests.push(url.pathname);
     if (url.pathname.endsWith("/test_accounts")) return Response.json(state.test ? [{ parent_id: parent }] : []);
     if (url.pathname.endsWith("/admin_users")) return Response.json([]);
+    if (url.pathname.endsWith("/scan_limits")) return Response.json([{ active_jobs: 2 }]);
     if (url.pathname.endsWith("/children")) return Response.json([{ id: child }]);
     const table = url.pathname.split("/").pop() as keyof typeof SLOT;
     if (table in SLOT && url.searchParams.has("lease_until")) {
@@ -75,7 +77,7 @@ it("off and test-only with a real family read nothing but the slot and the gate"
   for (const env of [{ SCAN_MARKING_ENABLED: "off" }, { SCAN_MARKING_ENABLED: "test-only" }]) {
     state.requests = []; state.slotQueries = [];
     await markSentPhotos(parent, [photo(1)], 0, { env, plan, db: () => db, now: clock().now });
-    const others = state.requests.filter((p) => !p.endsWith("/test_accounts") && !p.endsWith("/admin_users"));
+    const others = state.requests.filter((p) => !p.endsWith("/test_accounts") && !p.endsWith("/admin_users") && !p.endsWith("/scan_limits"));
     expect(others).toHaveLength(state.slotQueries.length);
   }
 });
@@ -106,13 +108,13 @@ it("families mode with a running plan starts marking; a failed rule read starts 
   expect(await sendMarkingStart(db, parent, child, [], env, plan)).toEqual([]);
 });
 
-it(`caps the photos marking starts on at ${SEND_MARKING_MAX_PHOTOS}`, async () => {
+it("starts marking on every photo sent, however many", async () => {
   state.test = true;
-  const ids = Array.from({ length: 9 }, (_, n) => photo(n + 1));
-  expect(await sendMarkingStart(db, parent, child, ids, { SCAN_MARKING_ENABLED: "test-only" }, plan)).toEqual(ids.slice(0, SEND_MARKING_MAX_PHOTOS));
+  const ids = Array.from({ length: 30 }, (_, n) => photo(n + 1));
+  expect(await sendMarkingStart(db, parent, child, ids, { SCAN_MARKING_ENABLED: "test-only" }, plan)).toEqual(ids);
 });
 
-it("runs photos one at a time; one photo's error does not stop the others", async () => {
+it.each([[1, 1], [2, 1], [3, 2], [6, 4], [20, 4]])("a family limit of %i marks %i at once; one photo's error does not stop the others", async (limit, atOnce) => {
   let running = 0, most = 0;
   const seen: string[] = [];
   const mark = vi.fn(async (_db: unknown, _parent: string, id: string) => {
@@ -122,10 +124,46 @@ it("runs photos one at a time; one photo's error does not stop the others", asyn
     if (id === photo(2)) throw Error("synthetic failure");
     return "finished" as const;
   });
-  const results = await markSentPhotos(parent, [photo(1), photo(2), photo(3)], 0, { db: () => db, mark, slot: free, now: clock().now });
-  expect(results).toEqual({ [photo(1)]: "finished", [photo(2)]: "error", [photo(3)]: "finished" });
-  expect(seen).toEqual([photo(1), photo(2), photo(3)]);
+  const ids = Array.from({ length: 12 }, (_, n) => photo(n + 1));
+  const results = await markSentPhotos(parent, ids, 0, { db: () => db, mark, slot: free, limit: async () => limit, now: clock().now });
+  expect(results).toEqual(Object.fromEntries(ids.map((id) => [id, id === photo(2) ? "error" : "finished"])));
+  expect(seen).toEqual(ids);
+  expect(most).toBe(atOnce);
+});
+
+it("counts its own photos toward the family limit", async () => {
+  const own: number[] = [];
+  const slot = async (_db: unknown, _parent: string, _at: string, limit?: number, mine: readonly string[] = []) => { expect(limit).toBe(6); own.push(mine.length); return true; };
+  const mark = async () => { await new Promise((r) => setTimeout(r, 1)); return "finished" as const; };
+  await markSentPhotos(parent, [photo(1), photo(2), photo(3), photo(4)], 0, { db: () => db, mark, slot, limit: async () => 6, now: clock().now });
+  expect(own).toEqual([0, 1, 2, 3]);
+});
+
+it("marks one at a time after a rate limit, and still tries every photo", async () => {
+  let running = 0, most = 0, calls = 0;
+  const mark = vi.fn(async (_db: unknown, _parent: string, _id: string, _env: unknown, _plan: unknown, options?: ProcessMarkingOptions) => {
+    running++;
+    if (++calls === 1) options!.onRateLimit!(60_000);
+    if (calls > 4) most = Math.max(most, running);
+    await new Promise((r) => setTimeout(r, 1));
+    running--;
+    return "finished" as const;
+  });
+  const ids = Array.from({ length: 9 }, (_, n) => photo(n + 1));
+  const results = await markSentPhotos(parent, ids, 0, { db: () => db, mark: mark as never, slot: free, limit: async () => 6, now: clock().now });
+  expect(Object.values(results)).toEqual(Array(9).fill("finished"));
   expect(most).toBe(1);
+});
+
+it("rebuilds the child's results once, after the last photo; a failed rebuild is reported and keeps the marks", async () => {
+  const observer = vi.fn(); setProductObserver(observer);
+  const order: string[] = [];
+  const mark = async (_db: unknown, _parent: string, id: string, _env: unknown, _plan: unknown, options?: ProcessMarkingOptions) => { order.push(id); options!.deferRebuild!(child); return "finished" as const; };
+  const rebuild = async (c: string) => { order.push(c); throw Error("synthetic"); };
+  const results = await markSentPhotos(parent, [photo(1), photo(2)], 0, { db: () => db, mark: mark as never, slot: free, rebuild, now: clock().now });
+  expect(order).toEqual([photo(1), photo(2), child]);
+  expect(results).toEqual({ [photo(1)]: "finished", [photo(2)]: "finished" });
+  expect(observer).toHaveBeenCalledExactlyOnceWith({ code: "scan.recovery_failed", attributes: { step: "profile" } });
 });
 
 it("starts a photo only while a whole lease plus the margin fits before the time limit; the rest wait for the cron", async () => {
@@ -169,12 +207,17 @@ it("a slot that never frees stops at the start rule's deadline with no call to t
   expect(t.now() + SEND_MARKING_SLOT_WAITS_MS.at(-1)!).toBeGreaterThan(105_000);
 });
 
-it("never calls the lane twice for a photo in one run, even when its claim answers busy", async () => {
-  const calls: string[] = [];
-  const mark = vi.fn(async (_db: unknown, _parent: string, id: string) => { calls.push(id); return id === photo(1) ? "busy" as const : "finished" as const; });
-  const results = await markSentPhotos(parent, [photo(1), photo(2)], 0, { db: () => db, mark, slot: free, now: clock().now, sleep: async () => {} });
-  expect(results).toEqual({ [photo(1)]: "busy", [photo(2)]: "finished" });
-  expect(calls).toEqual([photo(1), photo(2)]);
+it("puts a photo whose claim answers busy at the back of the queue, and gives up after a few tries", async () => {
+  const calls: string[] = [], waits: number[] = [];
+  const mark = vi.fn(async (_db: unknown, _parent: string, id: string) => {
+    calls.push(id);
+    return id === photo(1) || (id === photo(2) && calls.filter((c) => c === id).length < 2) ? "busy" as const : "finished" as const;
+  });
+  const results = await markSentPhotos(parent, [photo(1), photo(2), photo(3)], 0, { db: () => db, mark, slot: free, now: clock().now, sleep: async (ms) => { waits.push(ms); } });
+  expect(results).toEqual({ [photo(1)]: "busy", [photo(2)]: "finished", [photo(3)]: "finished" });
+  expect(calls).toEqual([photo(1), photo(2), photo(3), photo(1), photo(2), photo(1)]);
+  expect(calls.filter((c) => c === photo(1))).toHaveLength(SEND_MARKING_BUSY_TRIES);
+  expect(waits).toEqual([2_000, 2_000, 4_000]);
 });
 
 it("reads the slot as the claim counts it: an upload, a photo check or a marking job with a live lease takes it", async () => {
@@ -184,7 +227,13 @@ it("reads the slot as the claim counts it: an upload, a photo check or a marking
   for (const holder of ["upload", "check", "job"]) {
     state.taken = [holder];
     expect(await familySlotFree(db, parent, at)).toBe(false);
+    expect(await familySlotFree(db, parent, at, 2)).toBe(true);
+    expect(await familySlotFree(db, parent, at, 2, [photo(1)])).toBe(false);
+    expect(state.slotQueries.at(-1)!.searchParams.get("photo_id") ?? state.slotQueries.map((q) => q.searchParams.get("photo_id")).find(Boolean)).toBe(`not.in.(${photo(1)})`);
   }
+  state.taken = ["upload", "check", "job"];
+  expect(await familySlotFree(db, parent, at, 3)).toBe(false);
+  expect(await familySlotFree(db, parent, at, 4)).toBe(true);
   state.taken = []; state.slotDown = true;
   expect(observer).not.toHaveBeenCalled();
   expect(await familySlotFree(db, parent, at)).toBe(false);

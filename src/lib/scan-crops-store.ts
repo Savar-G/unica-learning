@@ -21,6 +21,22 @@ export function scanCropStore(db: SupabaseClient<Database>): ScanCropStore {
       if (removed.error) throw new Error("scan crops: clear");
     }
   };
+  interface OtherPage { id: string; workbook_id: string; page_type: string; image_path: string | null; image_width: number | null; image_height: number | null }
+  const childPages = async (parent: string, child: string, page: string): Promise<OtherPage[]> => {
+    const books = await db.from("workbooks").select("id").eq("parent_id", parent).eq("child_id", child).not("printed_revision", "is", null);
+    if (books.error) throw new Error("scan crops: books");
+    const ids = (books.data ?? []).map((b) => b.id), pages: OtherPage[] = [];
+    if (!ids.length) return pages;
+    for (let after: string | null = null; ;) {
+      const rows = db.from("workbook_pages").select("id,workbook_id,page_type,image_path,image_width,image_height").eq("parent_id", parent).in("workbook_id", ids)
+        .neq("id", page).not("image_path", "is", null);
+      const read: { data: OtherPage[] | null; error: unknown } = await (after ? rows.gt("id", after) : rows).order("id").limit(OTHER_PAGES_READ);
+      if (read.error) throw new Error("scan crops: other pages");
+      if (!read.data?.length) return pages;
+      pages.push(...read.data);
+      after = read.data[read.data.length - 1].id;
+    }
+  };
   return {
     async begin({ parent, photo, token }) {
       const { data, error } = await db.rpc("begin_scan_calibration", { p_parent: parent, p_id: photo, p_token: token, p_lease_seconds: SCAN_LEASE_MS / 1000 });
@@ -44,12 +60,14 @@ export function scanCropStore(db: SupabaseClient<Database>): ScanCropStore {
       return data === true;
     },
     async frame({ parent, photo }) {
-      const row = await db.from("scan_photos").select("id,state,created_at,expires_at,printed_revision,page_id,workbook_id,sent_at").eq("id", photo).eq("parent_id", parent).maybeSingle();
+      const row = await db.from("scan_photos").select("id,state,created_at,expires_at,printed_revision,page_id,workbook_id,child_id,sent_at").eq("id", photo).eq("parent_id", parent).maybeSingle();
       if (row.error) throw new Error("scan crops: photo");
       if (!row.data) return null;
       const p = row.data;
       const active = scanPhotoIsActive(p, Date.now());
       if (!p.page_id || !p.workbook_id) return { photo: { id: p.id, printedRevision: p.printed_revision, active, sent: Boolean(p.sent_at) }, book: { printedRevision: null }, page: { printContract: null, imagePath: null, qrToken: null, questions: [], others: [] } };
+      const pages = childPages(parent, p.child_id, p.page_id);
+      pages.catch(() => undefined);
       const [book, page, questions, list] = await Promise.all([
         db.from("workbooks").select("printed_revision,child_id,generator").eq("id", p.workbook_id).eq("parent_id", parent).maybeSingle(),
         db.from("workbook_pages").select("id,workbook_id,page_number,page_type,image_path,image_width,image_height,print_contract,qr_token").eq("id", p.page_id).eq("workbook_id", p.workbook_id).eq("parent_id", parent).maybeSingle(),
@@ -59,23 +77,8 @@ export function scanCropStore(db: SupabaseClient<Database>): ScanCropStore {
       ]);
       if (book.error || page.error || questions.error) throw new Error("scan crops: page");
       const pg = page.data;
-      const candidates: { id: string; workbook_id: string; image_path: string | null }[] = [];
-      if (pg && book.data) {
-        const books = await db.from("workbooks").select("id").eq("parent_id", parent).eq("child_id", book.data.child_id).not("printed_revision", "is", null);
-        if (books.error) throw new Error("scan crops: books");
-        const ids = (books.data ?? []).map((b) => b.id);
-        if (ids.length) {
-          for (let after: string | null = null; ;) {
-            const rows = db.from("workbook_pages").select("id,workbook_id,image_path,image_width,image_height").eq("parent_id", parent).in("workbook_id", ids)
-              .eq("page_type", pg.page_type).neq("id", p.page_id).not("image_path", "is", null);
-            const kin: { data: { id: string; workbook_id: string; image_path: string | null; image_width: number | null; image_height: number | null }[] | null; error: unknown } = await (after ? rows.gt("id", after) : rows).order("id").limit(OTHER_PAGES_READ);
-            if (kin.error) throw new Error("scan crops: other pages");
-            if (!kin.data?.length) break;
-            for (const k of kin.data) if (k.image_path && k.image_width === pg.image_width && k.image_height === pg.image_height) candidates.push(k);
-            after = kin.data[kin.data.length - 1].id;
-          }
-        }
-      }
+      const kin = !pg || !book.data ? [] : await (book.data.child_id === p.child_id ? pages : childPages(parent, book.data.child_id, p.page_id));
+      const candidates = kin.filter((k) => pg && k.image_path && k.page_type === pg.page_type && k.image_width === pg.image_width && k.image_height === pg.image_height);
       const image = pg?.image_width && pg.image_height ? { width: pg.image_width, height: pg.image_height } : null;
       const contract = pg ? storedScanPrintContract(pg.print_contract, { workbookId: p.workbook_id, page: pg.page_number, image }, book.data?.generator) : null;
       const cropQuestions = (questions.data ?? []).flatMap((q) => {

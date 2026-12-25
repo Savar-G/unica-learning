@@ -6,7 +6,7 @@ import { diagnoseRetake, diagnoseUnreadablePhoto } from "@/lib/scan-retake-diagn
 import { snapPrint } from "@/lib/scan-answer-snap";
 import type { QuestionPackage } from "@/lib/question-package";
 import { cropRegions } from "@/lib/scan-crop-regions";
-import { outlinePhotoCodes, readQr, type FoundQr } from "@/lib/scan-qr-outline";
+import { outlinePhotoCodes, readFoundQr, readQr, type FoundQr } from "@/lib/scan-qr-outline";
 import { boxMean, fitGrids, halved, pageGrid, summed } from "@/lib/scan-page-grid";
 import { applyTransform, perspectiveTransform, toGrey, warpBox, type Raster, type SheetShape, type Transform } from "@/lib/scan-raster";
 import { QR_ZOOM_PASSES } from "@/lib/scan-qr-windows";
@@ -144,27 +144,20 @@ const dot = (a: Point, b: Point) => a.x * b.x + a.y * b.y;
 
 const INK_RATIO = 0.72;
 
-function inkMask(r: Raster, below = 256): Uint8Array {
+function inkMask(r: Raster, sums: Uint32Array, below = 256): Uint8Array {
   const { width: w, height: h } = r;
   const grey = toGrey(r);
-  const sums = new Float64Array((w + 1) * (h + 1));
-  for (let y = 0; y < h; y++) {
-    let row = 0;
-    for (let x = 0; x < w; x++) {
-      row += grey[y * w + x];
-      sums[(y + 1) * (w + 1) + x + 1] = sums[y * (w + 1) + x + 1] + row;
-    }
-  }
   const radius = Math.max(8, Math.round(Math.max(w, h) / 56));
   const mask = new Uint8Array(w * h);
-  for (let y = 0; y < h; y++) {
-    const y0 = Math.max(0, y - radius), y1 = Math.min(h, y + radius + 1);
-    for (let x = 0; x < w; x++) {
-      if (grey[y * w + x] >= below) continue;
-      const x0 = Math.max(0, x - radius), x1 = Math.min(w, x + radius + 1);
-      const total = sums[y1 * (w + 1) + x1] - sums[y0 * (w + 1) + x1] - sums[y1 * (w + 1) + x0] + sums[y0 * (w + 1) + x0];
+  for (let y = 0, at = 0; y < h; y++) {
+    const y0 = Math.max(0, y - radius), y1 = Math.min(h, y + radius + 1), above = y0 * (w + 1), under = y1 * (w + 1);
+    for (let x = 0; x < w; x++, at++) {
+      const v = grey[at];
+      if (v >= below) continue;
+      const x0 = x > radius ? x - radius : 0, x1 = x + radius + 1 < w ? x + radius + 1 : w;
+      const total = sums[under + x1] - sums[above + x1] - sums[under + x0] + sums[above + x0];
       const mean = total / ((x1 - x0) * (y1 - y0));
-      if (grey[y * w + x] < mean * INK_RATIO) mask[y * w + x] = 1;
+      if (v < mean * INK_RATIO) mask[at] = 1;
     }
   }
   return mask;
@@ -340,39 +333,49 @@ const DARK_PRINT = 120;
 
 interface PreparedPrinted { ink: Uint8Array; greySums: Uint32Array; width: number; height: number; source: { width: number; height: number }; qr: FoundQr | null; qrGrid: QrGrid | null }
 interface PrintedInk extends Omit<PreparedPrinted, "qr"> { cells: { x: number; y: number }[] }
-interface PreparedPhoto { greySums: Uint32Array; shapes: MarkShape[]; quads: MarkShape[][] }
+interface PhotoMarks { shapes: MarkShape[]; quads: MarkShape[][] }
 
 const printedCache = new WeakMap<Raster, PreparedPrinted>();
-const photoCache = new WeakMap<Raster, PreparedPhoto>();
+const photoSumsCache = new WeakMap<Raster, Uint32Array>();
+const photoMarksCache = new WeakMap<Raster, PhotoMarks>();
 
 function preparedPrinted(printed: Raster): PreparedPrinted {
   const held = printedCache.get(printed);
   if (held) return held;
   const prepared = printedPixels(printed);
-  prepared.qr = readQr(printed);
+  prepared.qr = readFoundQr(printed, prepared.greySums) ?? readQr(printed);
   if (prepared.qr) prepared.qrGrid = printedGrid(printed, prepared.qr);
   printedCache.set(printed, prepared);
   return prepared;
 }
 
-function printedInkPixels(printed: Raster): Uint8Array {
-  const covered = halved(inkMask(printed, DARK_PRINT), printed), ink = new Uint8Array(covered.length);
+function printedInkPixels(printed: Raster, sums = summed(toGrey(printed), printed.width, printed.height)): Uint8Array {
+  const covered = halved(inkMask(printed, sums, DARK_PRINT), printed), ink = new Uint8Array(covered.length);
   for (let i = 0; i < ink.length; i++) if (covered[i] >= 0.3) ink[i] = 1;
   return ink;
 }
 
 function printedPixels(printed: Raster): PreparedPrinted {
-  return { ink: printedInkPixels(printed), greySums: summed(toGrey(printed), printed.width, printed.height),
+  const greySums = summed(toGrey(printed), printed.width, printed.height);
+  return { ink: printedInkPixels(printed, greySums), greySums,
     width: Math.floor(printed.width / 2), height: Math.floor(printed.height / 2), source: { width: printed.width, height: printed.height }, qr: null, qrGrid: null };
 }
 
-function preparedPhoto(photo: Raster): PreparedPhoto {
-  const held = photoCache.get(photo);
+function photoSums(photo: Raster): Uint32Array {
+  const held = photoSumsCache.get(photo);
   if (held) return held;
-  const shapes = findShapes(inkMask(photo), photo.width, photo.height);
-  const prepared = { greySums: summed(toGrey(photo), photo.width, photo.height), shapes, quads: markQuads(shapes, photo) };
-  photoCache.set(photo, prepared);
-  return prepared;
+  const sums = summed(toGrey(photo), photo.width, photo.height);
+  photoSumsCache.set(photo, sums);
+  return sums;
+}
+
+function photoMarks(photo: Raster): PhotoMarks {
+  const held = photoMarksCache.get(photo);
+  if (held) return held;
+  const shapes = findShapes(inkMask(photo, photoSums(photo)), photo.width, photo.height);
+  const marks = { shapes, quads: markQuads(shapes, photo) };
+  photoMarksCache.set(photo, marks);
+  return marks;
 }
 
 const overlaps = (a: Box, b: Box) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
@@ -799,7 +802,7 @@ export function prepareLookAlike(printed: Raster, writing: readonly Box[], layou
 }
 
 export function sheetChecker(o: { photo: Raster; printed: Raster; transform: Transform; writing?: readonly Box[]; sheet?: { bend?: Bend; mesh?: Mesh }; layout?: PagePrintContract["layout"] }): (others: readonly Raster[]) => SheetCheck {
-  const self = preparedPrinted(o.printed), { greySums } = preparedPhoto(o.photo);
+  const self = preparedPrinted(o.printed), greySums = photoSums(o.photo);
   const shape = o.sheet ? sheetShape(o.sheet, self.source) : undefined;
   const { width, height } = self;
   const { skip, inked } = sheetPrint(self, o.writing ?? [], o.layout);
@@ -1051,6 +1054,10 @@ function* zoomedPhotoCodes(photo: Raster): Generator<FoundQr> {
 }
 
 function photoQr(photo: Raster, link: string): FoundQr | null {
+  if (!wholeQrCache.has(photo)) {
+    const found = readFoundQr(photo, photoSums(photo));
+    if (found?.link === link) wholeQrCache.set(photo, found);
+  }
   const whole = wholePhotoQr(photo);
   if (whole?.link === link) return whole;
   const cache = photoQrCache.get(photo) ?? { found: new Map<string, FoundQr>(), remaining: zoomedPhotoCodes(photo) };
@@ -1109,7 +1116,9 @@ function placedByQr(photo: Raster, printed: Raster, printedQr: FoundQr, ink: Pri
   let wholePrintPatches = false;
   for (const [round, reach] of QR_PLACE_ROUNDS.entries()) {
     const fit = (from: Point[], to: Point[]) => round < 2 ? fitLinear(from, to, "similarity") : round < 3 ? fitLinear(from, to, "affine") : fitTransform(from, to);
-    const { a, b } = fitGrids(ink, greySums, photo, t);
+    const around = reach / 2 + (MESH_COARSE_PATCH + MESH_REACH) * MESH_COARSE;
+    const { a, b } = fitGrids(ink, greySums, photo, t, undefined, false, reach === Infinity ? undefined
+      : { left: Math.floor(middle.x / 2 - around), right: Math.ceil(middle.x / 2 + around), top: Math.floor(middle.y / 2 - around), bottom: Math.ceil(middle.y / 2 + around) });
     const sa = shrink(a, width, height, MESH_COARSE), sb = shrink(b, width, height, MESH_COARSE);
     const nodes: { i: number; j: number; x: number; y: number }[] = [];
     for (let j = 0; j < rows; j++) for (let i = 0; i < columns; i++) {
@@ -1277,11 +1286,11 @@ export function calibratePhoto(o: { photo: Raster; printed: Raster; contract: Ph
   const details: ScanCalibrationDetails = { qrRead: 0 };
   if (!printedQr || printedQr.link !== o.pageLink || (layout && !printedQr.corners.every(({ x, y }) =>
     x >= layout.qr.x && x <= layout.qr.x + layout.qr.width && y >= layout.qr.y && y <= layout.qr.y + layout.qr.height))) return { status: "refused", reason: "qr-mismatch", details };
-  const { greySums, quads, shapes } = preparedPhoto(photo);
-  details.markCandidates = shapes.length;
+  const greySums = photoSums(photo), markless = layout !== null && layout.marks.length === 0;
+  const { quads, shapes } = markless ? { quads: [], shapes: [] } : photoMarks(photo);
+  if (!markless) details.markCandidates = shapes.length;
   const ink = printedInk(prepared, [...(o.writing ?? []), boundsOf(printedQr.corners), ...(layout?.marks ?? markPrint(prepared.source))]);
   const stored = SCAN_MARKS.map((m) => contract.marks.points[m]);
-  const markless = layout !== null && layout.marks.length === 0;
   let refusal: CalibrationRefusal = markless ? "page-mismatch" : quads.length === 0 ? "marks-missing" : "marks-inconsistent";
   const followers: { order: MarkShape[]; t: Transform; turns: 0 | 1 | 2 | 3; fit: number; mesh?: Mesh; next: number | null }[] = [];
   for (const bent of [false, true]) for (const quad of followers.length || markless ? [] : quads) {
@@ -1352,7 +1361,7 @@ export function boxDistance(a: Box, b: Box): number {
 
 export function answerPlacement(o: { photo: Raster; printed: Raster; calibration: Calibration; writing: readonly Box[]; layout?: PagePrintContract["layout"] }) {
   const { photo, printed, calibration, writing } = o;
-  const prepared = preparedPrinted(printed), { greySums } = preparedPhoto(photo);
+  const prepared = preparedPrinted(printed), greySums = photoSums(photo);
   const photoGrey = toGrey(photo);
   const { width, height, source } = prepared;
   const ink = printedInk(prepared, [...writing.map((b) => ({ x: b.x - 3, y: b.y - 3, width: b.width + 6, height: b.height + 6 })),

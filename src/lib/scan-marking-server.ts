@@ -127,6 +127,24 @@ export interface RecoveryDeps {
   now?: () => number;
   mark?: typeof processScanMarking;
   rebuild?: (child: string) => Promise<void>;
+  limit?: typeof familyJobLimit;
+}
+export const MARKING_AT_ONCE = 4;
+export async function familyJobLimit(db: SupabaseClient<Database>): Promise<number> {
+  try {
+    const row = await db.from("scan_limits").select("active_jobs").maybeSingle();
+    return row.error || !row.data ? 1 : row.data.active_jobs;
+  } catch { return 1; }
+}
+export const markingAtOnce = (limit: number) => Math.min(MARKING_AT_ONCE, Math.max(1, limit - 1));
+export async function rebuildMarkedChildren(db: SupabaseClient<Database>, children: Iterable<string>, timeLeftMs: () => number, rebuild = (child: string) => rebuildChildNow(db, child)): Promise<number> {
+  let pending = 0;
+  for (const child of children) {
+    if (timeLeftMs() < RECOVERY_REBUILD_MARGIN_MS) { pending++; continue; }
+    try { await rebuild(child); }
+    catch { monitorProduct("scan.recovery_failed", { step: "profile" }); pending++; }
+  }
+  return pending;
 }
 export async function recoverScanMarking(db: SupabaseClient<Database>, env: Env = process.env, plan: ChildPlanAccess = childPlanAccess, deps: RecoveryDeps = {}) {
   if (markingMode(env) === "off") return { status: "off" };
@@ -140,30 +158,41 @@ export async function recoverScanMarking(db: SupabaseClient<Database>, env: Env 
   options.onNoClient = () => { noClient = true; };
   let rateLimited: number | null | undefined;
   options.onRateLimit = (retryAfterMs) => { rateLimited = retryAfterMs; };
-  let restarted = false;
-  while (!noClient && rateLimited === undefined && seen.size < RECOVERY_MAX_PHOTOS && now() - startedAt < RECOVERY_START_MS) {
-    const rows = await db.rpc("recover_scan_marking_oldest", { p_limit: 1 });
-    if (rows.error) throw new Error("marking_recovery");
-    const value: unknown = rows.data;
-    if (!Array.isArray(value)) throw new Error("marking_recovery_shape");
-    if (!value.length) {
-      if (restarted) break;
-      restarted = true;
-      continue;
+  let restarted = false, wrapped = false;
+  const next = async (): Promise<{ parent: string; photo: string } | null> => {
+    while (!wrapped && !noClient && rateLimited === undefined && seen.size < RECOVERY_MAX_PHOTOS && now() - startedAt < RECOVERY_START_MS) {
+      const rows = await db.rpc("recover_scan_marking_oldest", { p_limit: 1 });
+      if (rows.error) throw new Error("marking_recovery");
+      const value: unknown = rows.data;
+      if (!Array.isArray(value)) throw new Error("marking_recovery_shape");
+      if (!value.length) {
+        if (restarted) { wrapped = true; break; }
+        restarted = true;
+        continue;
+      }
+      const ref: unknown = value[0];
+      if (!ref || typeof ref !== "object" || !("parent" in ref) || !("photo" in ref) || typeof ref.parent !== "string" || typeof ref.photo !== "string") throw new Error("marking_recovery_shape");
+      if (seen.has(ref.photo)) { wrapped = true; break; }
+      seen.add(ref.photo);
+      return { parent: ref.parent, photo: ref.photo };
     }
-    const ref: unknown = value[0];
-    if (!ref || typeof ref !== "object" || !("parent" in ref) || !("photo" in ref) || typeof ref.parent !== "string" || typeof ref.photo !== "string") throw new Error("marking_recovery_shape");
-    if (seen.has(ref.photo)) break;
-    seen.add(ref.photo);
-    try { results.push(await mark(db, ref.parent, ref.photo, env, plan, options)); }
-    catch { monitorProduct("scan.recovery_failed", { photoId: ref.photo, step: "marking" }); results.push("error"); }
-  }
-  let profilesPending = 0;
-  for (const child of children) {
-    if (startedAt + RECOVERY_DB_LIMIT_MS - now() < RECOVERY_REBUILD_MARGIN_MS) { profilesPending++; continue; }
-    try { await (deps.rebuild ?? ((c: string) => rebuildChildNow(db, c)))(child); }
-    catch { monitorProduct("scan.recovery_failed", { step: "profile" }); profilesPending++; }
-  }
+    return null;
+  };
+  let turn: Promise<unknown> = Promise.resolve();
+  const take = () => {
+    const taken = turn.then(next);
+    turn = taken.catch(() => { wrapped = true; });
+    return taken;
+  };
+  const worker = async () => {
+    for (let ref = await take(); ref; ref = await take()) {
+      try { results.push(await mark(db, ref.parent, ref.photo, env, plan, options)); }
+      catch { monitorProduct("scan.recovery_failed", { photoId: ref.photo, step: "marking" }); results.push("error"); }
+    }
+  };
+  const workers = await Promise.allSettled(Array.from({ length: markingAtOnce(await (deps.limit ?? familyJobLimit)(db)) }, worker));
+  for (const w of workers) if (w.status === "rejected") throw w.reason;
+  const profilesPending = await rebuildMarkedChildren(db, children, () => startedAt + RECOVERY_DB_LIMIT_MS - now(), deps.rebuild);
   const counts: Record<string, number> = {};
   for (const r of results) counts[r] = (counts[r] ?? 0) + 1;
   if (profilesPending) counts.profile_pending = profilesPending;
