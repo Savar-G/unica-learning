@@ -56,7 +56,7 @@ export interface Snapshot { id: string; level: SnapshotLevel; sheets: ReadonlyMa
 export type TemplateLibrary = ReadonlyMap<string, PageTemplate>;
 const frozenLibrary = (templates: TemplateLibrary): TemplateLibrary =>
   templates === TEMPLATES ? templates : new Map([...templates].map(([id, template]) => [id, deepFrozen(ownCopy(template))]));
-interface Libraries { shapes: ShapeLibrary; templates: TemplateLibrary; stories: StoryBank | null | undefined; sealedProofSides: boolean; climbRead?: Map<string, boolean> }
+interface Libraries { shapes: ShapeLibrary; templates: TemplateLibrary; stories: StoryBank | null | undefined; sealedProofSides: boolean; climbRead?: Map<string, boolean>; limitsRead?: Map<string, ReturnType<Shape["readLimits"]>> }
 
 export type SnapshotResult = { ok: true; snapshot: Snapshot; hash: string } | { ok: false; problems: string[] };
 
@@ -76,7 +76,7 @@ function ofShape<T>(at: string, step: () => T): T {
   }
 }
 
-function readRow(r: FieldReader, place: string, raw: unknown, index: number, { shapes, stories }: Libraries): SnapshotRow | null {
+function readRow(r: FieldReader, place: string, raw: unknown, index: number, { shapes, stories, limitsRead }: Libraries): SnapshotRow | null {
   const at = `${place}, ${nameOf("row", raw, index)}`;
   const fields = r.object(at, raw, ["id", "shape", "items", "limits"]);
   if (!fields) return null;
@@ -91,7 +91,9 @@ function readRow(r: FieldReader, place: string, raw: unknown, index: number, { s
     r.problem(at, `there is no shape ${JSON.stringify(fields.shape)}`);
     return null;
   }
-  const limits = ofShape(at, () => shape.readLimits(fields.limits));
+  const key = limitsRead && JSON.stringify([fields.shape, fields.limits]);
+  const limits = (key && limitsRead.get(key)) || ofShape(at, () => shape.readLimits(fields.limits));
+  if (key) limitsRead.set(key, limits);
   if (!limits.ok) {
     r.problem(at, limits.problem);
     return null;
@@ -504,7 +506,8 @@ export function validateSnapshot(given: unknown, shapes: ShapeLibrary = SHAPES, 
   const frozen = frozenLibrary(templates), library = contentRulesFor(level) ? sourceLibrary(frozen) : frozen;
   const rawSheets = r.list(place, fields, "sheets", { allowEmpty: allowEmptySheets });
   const topics = level ? r.list(place, fields, "topics").map((t, i) => readTopic(r, t, i, level.name, shapes, allowEmptySheets)).filter((t) => t !== null) : [];
-  const sheets = rawSheets.map((s, i) => readSheet(r, s, i, { shapes, templates: library, stories, sealedProofSides, climbRead })).filter((s) => s !== null);
+  const libraries: Libraries = { shapes, templates: library, stories, sealedProofSides, climbRead, limitsRead: new Map() };
+  const sheets = rawSheets.map((s, i) => readSheet(r, s, i, libraries)).filter((s) => s !== null);
   r.unique("topic id", topics.map((t) => t.id));
   r.unique("topic code", topics.map((t) => t.code));
   r.unique("sheet id", sheets.map((s) => s.id));
