@@ -76,12 +76,10 @@ function defaultRunStep({ cmd, args, cwd, signal }) {
 }
 
 export function runPrePushChecks({ budgetDir, stdin, ...options } = {}) {
-  return withLocalBudget(budgetDir, signal => {
-    const run = () => runPipelines({ ...options, signal });
-    return budgetDir && !options.runStep && !options.checks
-      ? verifiedRun({ root: options.rootDir, stdin, run })
-      : run();
-  });
+  const run = () => withLocalBudget(budgetDir, signal => runPipelines({ ...options, signal }));
+  return budgetDir && !options.runStep && !options.checks
+    ? verifiedRun({ root: options.rootDir, stdin, run })
+    : run();
 }
 
 async function runPipelines({

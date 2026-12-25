@@ -1,10 +1,13 @@
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
+import { verifiedRun } from "./check-receipt.mjs";
+import { withLocalBudget } from "./local-budget.mjs";
 import { runPrePushChecks } from "./pre-push-check.mjs";
 
 function temporary(t) {
@@ -57,6 +60,36 @@ test("a separate process queues behind the owner and an interrupted owner frees 
   owner.kill("SIGKILL");
   assert.match(String((await output)[0]), /acquired/);
   assert.equal((await done)[0], 0);
+});
+
+test("commands with nothing to run finish while another worktree holds the budget", { timeout: 60000 }, async t => {
+  const root = temporary(t);
+  const git = (...args) => execFileSync("git", args, { cwd: root, encoding: "utf8", stdio: "pipe" }).trim();
+  git("init", "-q", "-b", "main");
+  mkdirSync(join(root, "node_modules"));
+  writeFileSync(join(root, "node_modules/.package-lock.json"), "{}");
+  writeFileSync(join(root, ".gitignore"), "node_modules\n");
+  git("add", ".");
+  git("-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-qm", "base");
+  git("update-ref", "refs/remotes/origin/main", "HEAD");
+  await verifiedRun({ root, run: async () => ({ ok: true }), env: {} });
+
+  const env = { ...process.env };
+  for (const name of ["CI", "GITHUB_ACTIONS", "MIGRATION_BASE", "EVENT_BEFORE", "NODE_OPTIONS", "COVERAGE_BASE"]) delete env[name];
+  const node = args => spawnSync(process.execPath, args, { cwd: root, env, encoding: "utf8", timeout: 20000 });
+  const script = name => fileURLToPath(new URL(name, import.meta.url));
+  const push = `import { runPrePushChecks } from ${JSON.stringify(new URL("./pre-push-check.mjs", import.meta.url).href)};
+    const [rootDir, budgetDir, stdin] = process.argv.slice(1);
+    console.log(await runPrePushChecks({ rootDir, budgetDir, stdin }));`;
+  const head = git("rev-parse", "HEAD");
+  await withLocalBudget(join(root, ".git"), () => {
+    const coverage = node([script("./changed-coverage.mjs")]);
+    assert.equal(coverage.stdout.trim(), "No protected executable files changed.", coverage.stderr);
+    const tests = node([script("./change-plan.mjs"), "--run"]);
+    assert.equal(tests.status, 0, tests.stderr);
+    const reused = node(["--input-type=module", "-e", push, root, join(root, ".git"), `refs/heads/main ${head} refs/heads/main ${"0".repeat(40)}\n`]);
+    assert.equal(reused.stdout.trim(), "null", reused.stderr);
+  });
 });
 
 test("stopping the wrapper drains both checks before releasing the queue", {

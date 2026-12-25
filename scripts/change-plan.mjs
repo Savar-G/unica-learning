@@ -78,6 +78,15 @@ async function nodeCheck(args, signal) {
   if (code !== 0) throw Error(output || "Check failed with exit code " + code);
 }
 
+async function runAll(planned, signal) {
+  try {
+    for (const args of planned) await nodeCheck(args, signal);
+  } catch (error) {
+    if (!signal.aborted) throw error;
+    process.exitCode = 1;
+  }
+}
+
 export async function runChanged({ files }, args, run, list = relatedTests) {
   const { scope, extraTests } = planFor(files);
   const vitest = ["node_modules/vitest/vitest.mjs", "run", "--sequence.shuffle"];
@@ -98,7 +107,7 @@ export async function runChanged({ files }, args, run, list = relatedTests) {
   if (scope.mode === "affected" && !scope.runPrUnit && scope.runLintAndTypes) await run(["scripts/repo-guard.mjs"]);
 }
 
-async function main(signal) {
+async function main() {
   let diff;
   try {
     diff = changes();
@@ -111,9 +120,11 @@ async function main(signal) {
   console.log(diff.branch, "vs", diff.base.slice(0, 9), "(" + count + (count === 1 ? " file)" : " files)"), "GitHub", hosted.mode, hosted.reason);
   if (process.argv[2] === "--run") {
     try {
-      await runChanged(diff, process.argv.slice(3), args => nodeCheck(args, signal));
+      const planned = [];
+      await runChanged(diff, process.argv.slice(3), args => { planned.push(args); });
+      if (planned.length) await withLocalBudget(localBudgetDir(process.cwd()), signal => runAll(planned, signal));
     } catch (error) {
-      if (!signal?.aborted) console.error(error.message);
+      console.error(error.message);
       process.exitCode = 1;
     }
   } else {
@@ -122,6 +133,5 @@ async function main(signal) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
-  if (process.argv[2] === "--run") await withLocalBudget(localBudgetDir(process.cwd()), main);
-  else await main();
+  await main();
 }
