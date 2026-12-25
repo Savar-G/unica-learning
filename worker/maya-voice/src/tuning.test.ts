@@ -17,7 +17,7 @@ import type { MayaModel } from "@/lib/maya-model";
 import { SAMPLE_PACKAGES } from "@/lib/maya-samples";
 import { asksForNumber, GREETING_ID, GREETING_TEXT, turnSilences, VOICE_TUNING_DEFAULTS, voiceProviders, type TurnSilence } from "@/lib/maya-voice";
 import type { QuestionPackage } from "@/lib/question-package";
-import { childOpens, OpeningWait } from "./opening";
+import { OpeningWait } from "./opening";
 import { spokenMath } from "@/lib/maya-voice-spoken";
 import type { VoiceCall } from "@/lib/maya-call";
 import { VoiceCallRun, voiceSession, type Timers } from "./agent";
@@ -175,7 +175,6 @@ async function voiceCall(options: { greeting?: boolean; numberContinueMs?: numbe
     ...(options.greeting ? GREETED : {}),
     ...(options.numberContinueMs !== undefined ? { numberContinueMs: options.numberContinueMs } : {}),
     ...(options.patience ? { patience: options.patience } : {}),
-    childOpens: childOpens(opened.call.session),
   });
   await run.agentJoined();
   await session.start({ agent: run.agent });
@@ -416,6 +415,26 @@ describe("a call where the child may speak first", () => {
     expect(heard(c.said())).not.toContain("Hi, I'm Maya");
   });
 
+  it("shows the question when the child says um while the start is still saving", async () => {
+    const start = heldStart();
+    const speech = new ProbeSTT();
+    const c = await voiceCall({ childFirst: true, speech, beforeJoin: start.hold });
+    await pause();
+    speech.send(stt.SpeechEventType.START_OF_SPEECH);
+    await waitFor(() => c.session.userState === "speaking", "the child's sound");
+    start.release();
+    await waitFor(() => c.call.session.startedAt !== null, "the start");
+    await pause();
+    const shown = () => c.receiver.snapshot().events.flatMap((e) => (e.kind === "batch" ? [e.batchId] : []));
+    expect(shown()).toEqual([`${c.id}-b1`]);
+    speech.says("Um...");
+    await waitFor(() => c.call.session.turns.length === 1, "the child's um");
+    await settle(c);
+    await c.clock.advance(PAUSES.firstWordsMs);
+    await waitFor(() => heard(c.said()) === HELLO, "the hello");
+    expect(shown()).toEqual([`${c.id}-b1`]);
+  });
+
   it("starts once and says one hello to a child who drops and rejoins before the start is saved", async () => {
     const start = heldStart();
     const c = await voiceCall({ childFirst: true, beforeJoin: start.hold });
@@ -467,7 +486,7 @@ describe("a call where the child may speak first", () => {
     const session = voiceSession(made, { endpointingMs: 20, aecWarmupDuration: 0 });
     session.input.audio = new SilentMicrophone();
     session.output.audio = new Speaker();
-    const run = new VoiceCallRun(session, opened.call, { timers: c.clock.timers, notify: () => {}, childOpens: childOpens(opened.call.session) });
+    const run = new VoiceCallRun(session, opened.call, { timers: c.clock.timers, notify: () => {} });
     await run.agentJoined();
     await session.start({ agent: run.agent });
     await run.childJoined();

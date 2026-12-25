@@ -12,7 +12,7 @@ import { detectorVad, HeardSignals, PrepareSignal, silentFinal } from "./heard-s
 import { voiceDisconnectReason } from "@/lib/maya-voice-close-reason";
 import { telemetry, type CloseEntry, type CloseProbe, type UtteranceKind, type UtteranceOwner } from "./telemetry";
 import { withRequestContext } from "@/lib/maya-request-trace";
-import { OpeningWait } from "./opening";
+import { childOpens, OpeningWait } from "./opening";
 import { boardAudio, countedSynthesis, type SilentSpeech } from "./speech-audio";
 import { VOICE_METER_TICK_MS } from "@/lib/maya-spend";
 import { monitorProduct } from "@/lib/product-monitoring";
@@ -325,7 +325,6 @@ export class VoiceCallRun {
       ackLimitMs?: number;
       measureTurn?(sample: VoiceTurnSample): void;
       greeting?: string;
-      childOpens?: boolean;
       patience?: { normal: TurnSilence; number: TurnSilence; set(limits: TurnSilence): void };
       numberContinueMs?: number;
       dropSilentPeakDbfs?: number | null;
@@ -434,39 +433,25 @@ export class VoiceCallRun {
 
   private openQuietly() {
     this.openedQuietly = true;
-    void this.stageBoard({}, false).catch(() => {});
-    const scope = this.boardScope;
     const generation = this.generation;
     this.agent.openedQuietly((async () => {
       const turn = await this.call.start({ quiet: true });
       if (this.call.lost) return void this.finish({ detail: "the call could not be saved" });
       if (turn.say.length) return await this.sayFirst(null, [turn]);
-      await this.openingBoard(scope, turn);
+      await this.showOpening(turn);
       await this.after(turn, null, () => false);
     })().catch(() => { if (generation === this.generation && this.childHere) void this.finish({ detail: "the opening could not be saved" }); }));
   }
 
-  private async openingBoard(scope: SpeechScope | null, turn: VoiceTurn) {
-    const board = this.options.board;
-    const batches = (turn.boardCues ?? []).map(c => c.batch);
-    if (!board || !batches.length) return;
-    const generation = this.generation;
-    if (scope) {
-      const done = await board.showWith(scope, batches);
-      if (done.refused.length) {
-        console.warn("[maya voice] board batch refused", this.call.id, done.refused);
-        this.call.boardRefused?.(done.refused.map(r => r.batchId));
-      }
-      if (done.shown) return;
-    }
-    if (generation !== this.generation || !this.childHere || this.finishing) { this.owedBatches.push(...batches); return; }
-    if (this.boardScope === scope && this.session.userState !== "speaking") {
-      await this.stageBoard({ boardCues: batches.map(batch => ({ batch, word: 1 })) });
-      const own = this.boardScope;
-      if (own) await board.show(own);
-      return;
-    }
-    this.owedBatches.push(...batches);
+  private async showOpening(turn: VoiceTurn) {
+    if (this.finishing || !this.childHere || this.boardScope) { this.owedBatches.push(...(turn.boardCues ?? []).map(c => c.batch)); return; }
+    const staging = this.stageBoard(turn);
+    const scope = this.boardScope;
+    this.boardScope = null;
+    try {
+      await staging;
+      if (scope) await this.options.board?.show(scope);
+    } finally { this.boardScope ??= scope; }
   }
 
   private greetingOver(): Promise<void> { return this.greeted ?? Promise.resolve(); }
@@ -1006,7 +991,7 @@ export class VoiceCallRun {
     if (this.graceTimer !== null) this.timers.clear(this.graceTimer);
     this.graceTimer = null;
     this.openingWait.joined();
-    const opens = !this.openedQuietly && !!this.options.childOpens && this.call.session.startedAt === null && !this.call.pendingFinal && !this.guidanceOwed && !this.finalOwed;
+    const opens = !this.openedQuietly && childOpens(this.call.session) && !this.call.pendingFinal && !this.guidanceOwed && !this.finalOwed;
     const connectingScope = this.boardScope;
     const row = this.call.connection("child_joined");
     try {

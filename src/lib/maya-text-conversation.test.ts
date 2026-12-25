@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { openingLine, MODEL_OUTPUT_SCHEMA } from "@/lib/maya";
+import { helloLine, isHelloLine, openingLine, MODEL_OUTPUT_SCHEMA, TIME_LIMITS } from "@/lib/maya";
+import { spokenQuestion } from "@/lib/maya/spoken-question";
 import { conversationalFake, reply } from "@/lib/maya-model-fake";
 import { SAMPLE_PACKAGES } from "@/lib/maya-samples";
 import { createTextSession } from "@/lib/maya-text";
@@ -118,7 +119,7 @@ describe("a quiet start, where the child speaks first", () => {
     await valid(session);
   });
 
-  it.each(["Um...", "Let me think.", "Okay, so"])("stays quiet for %j and still owes the hello", async (text) => {
+  it.each(["Um...", "Let me think.", "Okay, so", "Maya, let me think.", "Hi, wait"])("stays quiet for %j and still owes the hello", async (text) => {
     const { session, model } = call(() => { throw new Error("no model"); });
     await session.start({ quiet: true });
     expect((await session.child(text)).say).toEqual([]);
@@ -141,6 +142,21 @@ describe("a quiet start, where the child speaks first", () => {
     const { session } = call(() => { throw new Error("no model"); }, { package: story });
     await session.start({ quiet: true });
     expect((await session.tick()).say).toEqual(["Hi, I'm Maya, your AI tutor. How would you start this question?"]);
+    await valid(session);
+  });
+
+  it("says a times or divide sum in the hello, and the saved call accepts it", () => {
+    for (const sum of ["3 × -4", "12 ÷ -3"]) expect(isHelloLine(spokenQuestion(helloLine(sum)))).toBe(true);
+  });
+
+  it("does not say hello once the call is closing", async () => {
+    let now = T0;
+    const { session } = call(() => { throw new Error("no model"); }, { clock: () => now });
+    await session.start({ quiet: true });
+    now += TIME_LIMITS.closingAtMs;
+    const out = await session.child("Hi");
+    expect(out.say.join(" ")).not.toContain("I'm Maya");
+    expect(session.session.helloDue).toBeUndefined();
     await valid(session);
   });
 

@@ -3570,7 +3570,7 @@ function openerIn(text: string): "greeting" | "filler" | null {
   const words = text.toLowerCase().replace(/[’]/g, "'").replace(/\?/g, " ");
   const rest = words.replace(GREETING_WORDS, " ");
   if (!fillerTurn(`${rest}.`)) return null;
-  return rest === words ? "filler" : "greeting";
+  return rest === words || /\b(?:think|wait|hold|hang|sec|min|mom)/.test(rest) ? "filler" : "greeting";
 }
 
 function sayHello(s: Session, effects: Effect[], act: "open" | "wait") {
@@ -4880,6 +4880,7 @@ export function withoutSolved(session: Session): Session {
 }
 
 function moveTo(s: Session, state: SessionState) {
+  delete s.helloDue;
   s.state = state;
   s.resume = null;
 }
