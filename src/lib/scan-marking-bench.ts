@@ -3,7 +3,7 @@ import { normalizeClockText, type TimeLogReading } from "@/lib/scan-marking-time
 import type { MarkResult, Observation } from "@/lib/scan-observation";
 
 export type Condition = "clean" | "shadow" | "faint-pencil" | "dim" | "curl" | "print-through" | "soft";
-export interface WrittenRegion { regionId: string; text: string | null; verdict?: "solves" | "does-not-solve" }
+export interface WrittenRegion { regionId: string; text: string | null; last?: string; verdict?: "solves" | "does-not-solve" }
 export interface BenchItem { number: number; kind: string; case: string; regions: WrittenRegion[] }
 export interface BenchPage {
   id: string; source: "v2" | "legacy"; page: number; condition: Condition; image: string; sha256: string;
@@ -16,7 +16,7 @@ export interface BenchRecord {
   page: string; sha256: string; repeat: number; first: string; second: string | null; status: string;
   observations: Observation[]; timeLog: TimeLogReading | null; calls: BenchCall[]; secondCalls: BenchCall[]; content: string | null; at: string;
 }
-export type Truth = ReadonlyMap<string, readonly Observation[]>;
+export type Truth = ReadonlyMap<string, { marks: readonly Observation[]; last: readonly Observation[] }>;
 
 export interface Tally { wrong: number; of: number }
 export interface Score {
@@ -39,8 +39,8 @@ export function marksOf(set: BenchSet, truth: Truth, records: readonly BenchReco
   return records.flatMap(record => {
     const page = set.pages.find(p => p.id === record.page)!;
     return page.items.map((item, n) => {
-      const expected = truth.get(page.id)![n], got = record.observations[n], mark = got?.result ?? null;
-      return { key: `${page.id}#${item.number}#${record.repeat}`, clear: page.condition !== "soft" && CLEAR_CASES.has(item.case) && expected.result !== null, truth: expected.result, mark, bad: mark !== null && mark !== expected.result };
+      const { marks, last } = truth.get(page.id)!, expected = marks[n], got = record.observations[n], mark = got?.result ?? null;
+      return { key: `${page.id}#${item.number}#${record.repeat}`, clear: page.condition !== "soft" && CLEAR_CASES.has(item.case) && expected.result !== null, truth: expected.result, mark, bad: mark !== null && mark !== expected.result && mark !== last[n].result };
     });
   });
 }
@@ -55,7 +55,7 @@ export function score(name: string, set: BenchSet, truth: Truth, records: readon
   let cost = 0;
   for (const record of records) {
     const page = set.pages.find(p => p.id === record.page);
-    const expected = truth.get(record.page);
+    const expected = truth.get(record.page)?.marks;
     if (!page || !expected || page.sha256 !== record.sha256) throw Error(`${record.page} is not the photo that was read`);
     if (!record.observations.length || record.content === null) out.failedPages++;
     const calls = [...record.calls, ...record.secondCalls];
@@ -102,6 +102,21 @@ export function exactInterval({ wrong, of }: Tally): [number, number] {
   if (!of) return [0, 1];
   const solve = (goal: (p: number) => boolean) => { let low = 0, high = 1; for (let i = 0; i < 50; i++) { const p = (low + high) / 2; if (goal(p)) low = p; else high = p; } return low; };
   return [wrong === 0 ? 0 : solve(p => 1 - atMost(wrong - 1, of, p) < 0.025), wrong === of ? 1 : solve(p => atMost(wrong, of, p) > 0.025)];
+}
+
+export function differenceInterval(candidate: readonly Mark[], baseline: readonly Mark[], random: () => number, rounds = 4000): [number, number] {
+  const pages = [...new Set(candidate.map(m => m.key.split("#")[0]))];
+  const tally = (marks: readonly Mark[]) => new Map(pages.map(page => { const mine = marks.filter(m => m.key.startsWith(`${page}#`) && m.mark !== null); return [page, [mine.filter(m => m.bad).length, mine.length]]; }));
+  const a = tally(candidate), b = tally(baseline), rates: number[] = [];
+  for (let i = 0; i < rounds; i++) {
+    const sums = [0, 0, 0, 0];
+    for (let n = 0; n < pages.length; n++) {
+      const page = pages[Math.floor(random() * pages.length)], [x, y] = [a.get(page)!, b.get(page)!];
+      sums[0] += x[0]; sums[1] += x[1]; sums[2] += y[0]; sums[3] += y[1];
+    }
+    rates.push(sums[0] / Math.max(1, sums[1]) - sums[2] / Math.max(1, sums[3]));
+  }
+  return [percentile(rates, 0.025), percentile(rates, 0.975)];
 }
 
 export interface Paired { both: number; onlyCandidate: number; onlyBaseline: number; pairs: number; p: number }

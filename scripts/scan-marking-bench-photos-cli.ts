@@ -24,8 +24,8 @@ import { memory, PARENT, scanConformanceRequest } from "@/lib/workbook-v2-publis
 import fixtures from "@/lib/scan-marking-comparison.test-fixtures.json";
 
 // External (NIST): EMNIST ByClass is United States government data written by census staff and high school students, with no names attached.
-const [out, emnist, typst] = process.argv.slice(2).map(p => resolve(p));
-if (!out || !emnist || !typst) throw Error("usage: scan-marking-bench.mjs photos OUT EMNIST_FOLDER TYPST_PROGRAM");
+const [out, emnist, typst] = process.argv.slice(2, 5).map(p => resolve(p)), only = process.argv[5];
+if (!out || !emnist || !typst) throw Error("usage: scan-marking-bench.mjs photos OUT EMNIST_FOLDER TYPST_PROGRAM [screen|confirm|again]");
 
 const SCALE = 2, WIDTH = 1275, HEIGHT = 1650;
 const LETTERS = "abcdefghijklmnopqrstuvwxyz";
@@ -152,7 +152,7 @@ function writeAnswer(page: Page, bank: Bank, own: Glyphs, r: Rng, part: AnswerPa
     const at = r();
     writeText(page, own, r, wrong, inside, { size: 48, at, stacked });
     writeText(page, own, r, right, inside, { size: 48, at, stacked });
-    return { regionId: part.name, text: null };
+    return { regionId: part.name, text: null, last: right };
   }
   const text = kind === "wrong" || (kind === "messy" && r() < 0.35) ? wrong : right;
   const over = kind !== "messy" && box.width < 200 && r() < 0.06;
@@ -423,8 +423,9 @@ async function legacyPage(id: string, bank: Bank, condition: Condition, seed: nu
   return { id, source: "legacy", page: seed % 1000 + 1, condition, image: `${id}.jpg`, sha256: sha256(straight), questions, items };
 }
 
-async function makeSet(name: "screen" | "confirm", pages: readonly number[], legacy: number, seed: number): Promise<void> {
-  const r = rng(seed), bank = banks[name], order = shuffled(r, pages), made: BenchPage[] = [];
+async function makeSet(name: "screen" | "confirm" | "again", pages: readonly number[], legacy: number, seed: number): Promise<void> {
+  if (only && only !== name) return;
+  const r = rng(seed), bank = banks[name === "screen" ? "screen" : "confirm"], order = shuffled(r, pages), made: BenchPage[] = [];
   for (const [n, number] of order.entries()) {
     const id = `${name}-${String(n + 1).padStart(2, "0")}`, condition = conditionAt(n, order.length);
     let page: BenchPage | null = null, refused = 0;
@@ -439,6 +440,8 @@ async function makeSet(name: "screen" | "confirm", pages: readonly number[], leg
 }
 const both = (id: string) => [front.get(id)!, front.get(id)! + 1];
 await makeSet("screen", [...["times-facts", "add-and-take-away", "remainders-and-counts", "column-multiplication"].flatMap(both), front.get("times-facts-2")! + 1, front.get("division-facts")! + 1, front.get("times-facts-3")!, front.get("place-values-2")!, front.get("story-problems")!], 3, 11);
-await makeSet("confirm", [...["add-and-take-away-3", "division-facts-3", "remainders-and-counts-3", "column-multiplication-3", "times-facts-4", "add-and-take-away-4", "division-facts-4", "division-brackets-4", "remainders-and-counts-4",
+const confirming = [...["add-and-take-away-3", "division-facts-3", "remainders-and-counts-3", "column-multiplication-3", "times-facts-4", "add-and-take-away-4", "division-facts-4", "division-brackets-4", "remainders-and-counts-4",
   "times-facts-5", "add-and-take-away-5", "column-multiplication-5", "equal-groups-5", "story-problems-5", "times-facts-6", "add-and-take-away-6", "division-facts-6", "division-brackets-6", "remainders-and-counts-6", "times-facts-7", "add-and-take-away-7", "division-facts-7", "column-multiplication-7"].flatMap(both),
-front.get("place-values-2")! + 1, front.get("times-facts-3")! + 1], 8, 29);
+front.get("place-values-2")! + 1, front.get("times-facts-3")! + 1];
+await makeSet("confirm", confirming, 8, 29);
+await makeSet("again", confirming, 8, 53);

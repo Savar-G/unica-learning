@@ -115,13 +115,15 @@ export async function readPage(book: BenchBook, page: BenchPage, image: Uint8Arr
   return { status, observations, timeLog };
 }
 
-export async function truthOf(book: BenchBook, page: BenchPage, image: Uint8Array): Promise<Observation[]> {
-  const { observations, timeLog, status } = await readPage(book, page, image, replayClient("oracle", JSON.stringify(oracleOutput(page))));
+export async function truthOf(book: BenchBook, page: BenchPage, image: Uint8Array): Promise<{ marks: Observation[]; last: Observation[] }> {
+  const perfect = (p: BenchPage) => readPage(book, p, image, replayClient("oracle", JSON.stringify(oracleOutput(p))));
+  const { observations, timeLog, status } = await perfect(page);
   if (observations.length !== page.items.length) throw Error(`${page.id}: ${observations.length} answers were marked, ${page.items.length} were written (${status})`);
   page.items.forEach((item, n) => {
-    const got = observations[n], leftToPerson = item.regions.some(r => r.text === null) || got.regions.some(r => r.issue === "method-form");
+    const got = observations[n], leftToPerson = item.regions.some(r => r.text === null) || got.regions.some(r => r.issue === "method-form" || r.issue === "alignment");
     if (!leftToPerson && got.result === null) throw Error(`${page.id} question ${item.number}: ${JSON.stringify(item)} has no mark: ${JSON.stringify(got.regions)}`);
   });
   if (page.time && (!timeLog || (timeLog as TimeLogReading).state !== (page.time.start === "" ? "blank" : "read"))) throw Error(`${page.id}: the time box truth ${JSON.stringify(page.time)} is not read`);
-  return observations;
+  const last = page.items.map(item => ({ ...item, regions: item.regions.map(r => ({ ...r, text: r.last ?? r.text })) }));
+  return { marks: observations, last: (await perfect({ ...page, items: last })).observations };
 }

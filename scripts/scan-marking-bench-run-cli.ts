@@ -12,7 +12,7 @@ const { values: o } = parseArgs({ options: {
   photos: { type: "string" }, set: { type: "string" }, results: { type: "string" }, first: { type: "string" }, second: { type: "string" }, repeats: { type: "string", default: "1" },
   cap: { type: "string" }, "key-file": { type: "string" }, "dry-run": { type: "boolean", default: false }, "retry-failed": { type: "boolean", default: false }, at: { type: "string", default: "4" }, pages: { type: "string" },
 } });
-if (!o.photos || !o.set || !o.results || !o.first) throw Error("usage: scan-marking-bench.mjs run --photos DIR --set screen|confirm --results FILE.jsonl --first NAME[,NAME] [--second NAME] [--repeats N] --cap USD --key-file FILE | --dry-run");
+if (!o.photos || !o.set || !o.results || !o.first) throw Error("usage: scan-marking-bench.mjs run --photos DIR --set screen|confirm|again --results FILE.jsonl --first NAME[,NAME] [--second NAME] [--repeats N] --cap USD --key-file FILE | --dry-run");
 const folder = resolve(o.photos), results = resolve(o.results), dry = o["dry-run"];
 const set: BenchSet = JSON.parse(await readFile(join(folder, `${o.set}.json`), "utf8"));
 const payload: BenchBook["payload"] = JSON.parse(await readFile(join(folder, set.workbook), "utf8")), rows = rowsOf(payload, PARENT);
