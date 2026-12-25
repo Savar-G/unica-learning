@@ -49,7 +49,7 @@
    "keeps the edge cases of the whole read: another family's report, test and copy": "PR run 47617981377",
    "lists a team email about no family in the whole read, and in a family read only when asked for by id": "PR run 47617981377",
    "filters every database read by the family or by id, and asks Stripe only about the family's cards": "PR run 47617981377",
-   "the whole read still lists every subscription and checks every unsaved card": "PR run 47617981377",
+   "the whole read lists every subscription and checks only unsaved cards tried in the last 7 days; a family read checks them all": "PR run 47617981377",
    "shows the plan welcome, actual send time and delivery in the whole and family reads": "PR run 47617981377",
    "keeps %s truthful on the plan email detail page": "PR run 47617981377"
   },
