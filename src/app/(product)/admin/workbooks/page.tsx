@@ -6,7 +6,7 @@ import { pageMetadata } from "@/lib/metadata";
 import { workbookRunner } from "@/lib/workbook-ai";
 import { AdminFrame } from "@/components/admin-frame";
 import { ProductionBoard } from "@/components/admin-production";
-import { WorkerLine } from "@/components/admin-workbook-runs";
+import { WorkerLine } from "@/components/admin-run-status";
 
 export const metadata = pageMetadata({ path: "/admin/workbooks", title: "Admin: production", description: "Admin area.", index: false });
 
