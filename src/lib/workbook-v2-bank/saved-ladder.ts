@@ -37,12 +37,7 @@ export async function readSavedLadder(pins: string, build: () => Promise<LadderR
     const found = await unstable_cache(fill.bind(null), ["placement-ladder", sha256(id)])();
     return missed ? make() : opened(id, found);
   };
-  const lookup = look().catch(() => null);
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const late = new Promise<null>((resolve) => { timer = setTimeout(resolve, LOOKUP_MS, null); });
-  const found = await Promise.race([lookup, late]);
-  clearTimeout(timer);
-  if (found) return found;
-  const made = make();
-  return Promise.race([made, lookup.then((read) => read ?? made)]);
+  const late = new Promise<void>((resolve) => { timer = setTimeout(resolve, LOOKUP_MS); });
+  return Promise.race([look().catch(make), late.then(make)]).finally(() => clearTimeout(timer));
 }

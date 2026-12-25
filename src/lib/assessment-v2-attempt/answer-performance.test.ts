@@ -113,7 +113,8 @@ it("makes the questions of each test row once per ladder, and starts on the seal
   expect(checkedRow).toHaveBeenCalledTimes(rows.length);
   const input = { grade: 3, ladder: read.ladder, rules: DEFAULT_PLACEMENT_RULES, seed: 1 };
   expect(start(input).ladder).toBe(read.ladder);
-  expect(start({ ...input, ladder: structuredClone(read.ladder) }).ladder).not.toBe(read.ladder);
+  const own = structuredClone(read.ladder);
+  expect(start({ ...input, ladder: own }).ladder).not.toBe(own);
   expect(() => start({ ...input, rules: { ...DEFAULT_PLACEMENT_RULES, probeKeyTopics: 2 } })).toThrow("key topics");
 });
 
