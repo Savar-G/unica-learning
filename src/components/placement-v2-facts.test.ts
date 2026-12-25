@@ -187,6 +187,20 @@ describe("a preview on a slow connection", () => {
     expect(mostInFlight).toBe(1);
   });
 
+  it.each([[1501, 1000], [1000, 1501]])("waits for confirmation after answers taking %i and %i ms", async (first, second) => {
+    net.delay = 800;
+    await open();
+    await answer(0, first);
+    await tick(800);
+    await answer(1, second);
+    await tick(799);
+    expect(showing()).toBe(shownAs(1));
+    expect(padOpen()).toBe(false);
+    await tick(1);
+    expect(showing()).toBe(shownAs(2));
+    expect(saved()).toEqual(rights(2));
+  });
+
   it("never opens a preview on a quick link's first stalled save, even after 19 seconds", async () => {
     net.delay = 40;
     await open();
@@ -217,24 +231,26 @@ describe("a preview on a slow connection", () => {
   it("does not queue a second answer when a slow link goes offline through the deadline", async () => {
     net.delay = 800;
     await open();
-    await answer(0);
+    await tick(112_000 - serverMs());
+    await answer(0, 0);
     await tick(800);
-    await tick(115_000 - serverMs());
+    await answer(1);
+    await tick(800);
     net.state = "hang";
-    await answer(1, 0);
+    await answer(2, 400);
     await tick(FACTS_SHOW_NEXT_MS);
-    expect(showing()).toBe(shownAs(2));
-    await answer(2, 500);
+    expect(showing()).toBe(shownAs(3));
+    await answer(3, 500);
     expect(box()).toBe("");
     await tick(FACTS_RECOVERY_LIMIT_MS);
-    expect(answersSent()).toHaveLength(2);
-    expect(saved()).toEqual(rights(1));
+    expect(answersSent()).toHaveLength(3);
+    expect(saved()).toEqual(rights(2));
     expect(text()).toContain("Try again");
     net.state = "up";
     await click(/Try again/);
     await tick(800);
     expect(text()).toContain("Warm-up done.");
-    expect(answersSent()).toHaveLength(2);
+    expect(answersSent()).toHaveLength(3);
   });
 
   it("keeps the submitted answer for retry when a previewed save fails", async () => {

@@ -25,6 +25,7 @@ type Budget = { controller: AbortController; expiresAt: number; timer: ReturnTyp
 export const FACTS_READ_BACKOFF_MS = 250;
 export const FACTS_RECOVERY_LIMIT_MS = 20_000;
 export const FACTS_SHOW_NEXT_MS = 200;
+const PREVIEW_ANSWER_LIMIT_MS = 1500;
 const FACTS_READ_LIMIT = 2;
 const PAD_FADE_MS = 180;
 const answerNotices = {
@@ -139,7 +140,7 @@ export function PlacementFacts({ attempt, mode, onPlacement, onClosed, now = mon
   const [busy, setBusy] = useState<FactsBusy>(null);
   const [continueFailed, setContinueFailed] = useState(false);
   const [previewing, setPreviewing] = useState(false);
-  const lastSaveSlow = useRef(false);
+  const previousQuickAnswerSavedSlowly = useRef(false);
   const inFlight = useRef(false);
   const opened = useRef(false);
   const alive = useRef(false);
@@ -208,7 +209,7 @@ export function PlacementFacts({ attempt, mode, onPlacement, onClosed, now = mon
       const spent = spendBudget(auto);
       const clock = (sentAt: number, view: FactsStepV2View | null) => clockAt(now(), reportedDeadline(sentAt, view));
       let previewAt: number | undefined;
-      const preview = lastSaveSlow.current && followingId ? () => {
+      const preview = previousQuickAnswerSavedSlowly.current && followingId ? () => {
         if (!alive.current || navigator.onLine === false) return;
         previewAt = now();
         setPreviewing(true);
@@ -218,7 +219,7 @@ export function PlacementFacts({ attempt, mode, onPlacement, onClosed, now = mon
       const { reply, next, sentAt } = result;
       const receivedAt = now();
       setPreviewing(false);
-      lastSaveSlow.current = !!followingId && next.kind === "current" && next.fact.id === followingId && receivedAt - sentAt >= FACTS_SHOW_NEXT_MS;
+      previousQuickAnswerSavedSlowly.current = !!followingId && next.kind === "current" && next.fact.id === followingId && receivedAt - sentAt >= FACTS_SHOW_NEXT_MS;
       const shown = timingRef.current;
       const deadline = next.kind === "current" || next.kind === "retry-answer" ? Math.min(shown?.deadline ?? Infinity, reportedDeadline(sentAt, next.view)) : null;
       spent.carry = next.kind === "current" && deadline !== null && receivedAt >= deadline;
@@ -329,11 +330,12 @@ export function PlacementFacts({ attempt, mode, onPlacement, onClosed, now = mon
   }, [deadline, editable, factKey, now]);
   const submit = useCallback(() => {
     if (!editable || !value || !running || !timing || now() >= timing.deadline) return;
+    const browserMs = Math.round(now() - timing.shownAt);
     void run({
       kind: "answer",
       position: running.view.position,
-      answer: { factId: running.fact.id, response: value, answerToken: running.view.answerToken, browserMs: Math.round(now() - timing.shownAt) },
-    }, false, running.view.facts[1]?.id);
+      answer: { factId: running.fact.id, response: value, answerToken: running.view.answerToken, browserMs },
+    }, false, browserMs <= PREVIEW_ANSWER_LIMIT_MS ? running.view.facts[1]?.id : undefined);
   }, [editable, now, run, running, timing, value]);
   const keysRef = useAnswerKeys(press, submit, null);
   const seconds = stopped?.seconds ?? frozen?.seconds ?? timed?.seconds ?? null;
