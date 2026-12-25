@@ -2,7 +2,7 @@
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { drawFacts, endFacts, factsView, startFacts, submitFact, type FactsSession } from "@/lib/assessment-v2/facts";
+import { drawFacts, factsView, startFacts, submitFact, type FactsSession } from "@/lib/assessment-v2/facts";
 import { FACTS_RECOVERY_LIMIT_MS, FACTS_SHOW_NEXT_MS, PlacementFacts } from "./placement-v2-facts";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -13,8 +13,8 @@ const SEED = 7;
 const drawn = drawFacts(GRADE, SEED, 200);
 const right = (position: number) => String(drawn[position].answer);
 
-type Sent = { path: string; method: string; at: number; body: { factId: string; response: string; browserMs: number; answerToken: string } | null };
-type Net = { delay: number; state: "up" | "down" | "hang"; loseReplies: boolean };
+type Sent = { path: string; method: string; body: { factId: string; response: string; browserMs: number; answerToken: string } | null };
+type Net = { delay: number; state: "up" | "hang" };
 
 let session: FactsSession;
 let startedAt: number;
@@ -42,26 +42,23 @@ function serve({ path, method, body }: Sent): [number, unknown] {
     if (!saved.ok) return [409, { error: { answered: "already_answered", ended: "step_ended", full: "step_full" }[saved.reason as string] ?? "not_current_fact" }];
     if (body.answerToken !== tokenAt(session.answers.length)) return [409, { error: "not_current_fact" }];
     session = saved.session;
-  } else if (path.endsWith("/end")) session = endFacts(session, serverMs());
-  else if (method === "POST" && startedAt < 0) startedAt = performance.now();
+  } else if (method === "POST" && startedAt < 0) startedAt = performance.now();
   return [200, viewNow()];
 }
 
 const wait = (ms: number) => ms > 0 && new Promise((resolve) => setTimeout(resolve, ms));
 
 async function network(url: string, init: RequestInit): Promise<Response> {
-  const call: Sent = { path: url, method: init.method ?? "GET", at: performance.now(), body: init.body ? JSON.parse(String(init.body)) : null };
+  const call: Sent = { path: url, method: init.method ?? "GET", body: init.body ? JSON.parse(String(init.body)) : null };
   sent.push(call);
   inFlight += 1;
   mostInFlight = Math.max(mostInFlight, inFlight);
   const aborted = new Promise<never>((_, reject) => init.signal?.addEventListener("abort", () => reject(new DOMException("Aborted", "AbortError"))));
   aborted.catch(() => {});
   try {
-    if (net.state === "down") throw new TypeError("offline");
     if (net.state === "hang") return await aborted;
     await Promise.race([wait(net.delay / 2), aborted]);
     const [status, body] = serve(call);
-    if (net.loseReplies) throw new TypeError("connection reset");
     await Promise.race([wait(net.delay / 2), aborted]);
     return new Response(JSON.stringify(body), { status });
   } finally {
@@ -103,20 +100,15 @@ const saved = () => session.answers.map(({ response }) => response);
 const rights = (count: number) => Array.from({ length: count }, (_, i) => right(i));
 const answersSent = () => sent.filter(({ path }) => path.endsWith("/answers"));
 
-const open = async (mode: "start" | "resume" = "start") => {
-  await act(async () => root.render(createElement(PlacementFacts, { attempt: { attemptId: ID, token: "t".repeat(43) }, mode, onPlacement, onClosed })));
+const open = async () => {
+  await act(async () => root.render(createElement(PlacementFacts, { attempt: { attemptId: ID, token: "t".repeat(43) }, mode: "start", onPlacement, onClosed })));
   await tick(net.delay);
 };
-const close = async () => {
-  await act(async () => root.unmount());
-  root = createRoot(host);
-};
-
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
   session = startFacts({ grade: GRADE, seed: SEED });
   startedAt = -1;
-  net = { delay: 0, state: "up", loseReplies: false };
+  net = { delay: 0, state: "up" };
   sent = [];
   inFlight = 0;
   mostInFlight = 0;
@@ -130,7 +122,7 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
-  await close();
+  await act(async () => root.unmount());
   host.remove();
   vi.useRealTimers();
   vi.unstubAllGlobals();
