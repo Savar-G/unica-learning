@@ -19,8 +19,12 @@ vi.mock("next/headers", () => ({ headers: async () => new Headers() }));
 const chats = vi.hoisted(() => ({ value: new Map<string, import("@/lib/maya-chat").ChatUsage>() }));
 vi.mock("@/lib/maya-chat-server", () => ({ parentChatUsage: async () => chats.value }));
 vi.mock("@/lib/parent-pin-server", () => ({ pinIsSet: async () => false }));
-const mayaNotice = vi.hoisted(() => ({ due: false, books: new Map<string, { number: number }>() }));
-vi.mock("@/lib/account-workbooks", () => ({ currentWorkbooks: async () => mayaNotice.books }));
+const mayaNotice = vi.hoisted(() => ({ due: false, books: [] as { id: string; childId: string; number: number; status: string }[] }));
+vi.mock("@/lib/account-workbooks", () => ({
+  currentWorkbooks: async (_db: unknown, ids: readonly string[]) => new Map(mayaNotice.books
+    .filter((book) => ids.includes(book.childId) && book.status === "shipped")
+    .map((book) => [book.childId, { number: book.number }])),
+}));
 vi.mock("@/lib/maya-notice-server", () => ({ mayaNoticeDueForFamily: async () => mayaNotice.due }));
 const planNote = vi.hoisted(() => ({ closed: null as null | { reason: string; child: string | null } }));
 vi.mock("@/components/plan-closed-note", () => ({
@@ -239,12 +243,12 @@ it("shows no goal sentence once the child has a shipped workbook, and reads only
   family.report = true;
   const loadProgress = vi.spyOn(progressServer, "homeProgress");
   vi.spyOn(preview, "progressPreview").mockImplementation(preview.createProgressPreview(() => curriculumFor("bc")));
-  mayaNotice.books.set("c1", { number: 11 });
+  mayaNotice.books = [{ id: "w1", childId: "c1", number: 11, status: "shipped" }];
   let out: string;
   try {
     out = renderToStaticMarkup(createElement("div", null, await Account({ params: Promise.resolve({}), searchParams: Promise.resolve({}) })));
   } finally {
-    mayaNotice.books.clear();
+    mayaNotice.books = [];
   }
   expect(loadProgress.mock.lastCall?.[2]).toEqual([]);
   expect(out).toContain("<b>Workbook 11</b>");
@@ -405,7 +409,7 @@ describe("a family the switch opens to", () => {
     try {
       mayaNotice.due = true;
       expect(await render()).not.toContain(card);
-      mayaNotice.books.set("c1", { number: 1 });
+      mayaNotice.books = [{ id: "w1", childId: "c1", number: 1, status: "shipped" }];
       expect(await render()).toContain(card);
       mayaNotice.due = false;
       expect(await render()).not.toContain(card);
@@ -416,7 +420,7 @@ describe("a family the switch opens to", () => {
       expect(await render()).toContain(card);
     } finally {
       mayaNotice.due = false;
-      mayaNotice.books.clear();
+      mayaNotice.books = [];
       dashboard.value = null;
     }
   });
@@ -694,7 +698,7 @@ describe("a family the switch opens to", () => {
     it("never renders empty: with no week, workbook, scan prompt or skills it keeps the old rows (test, desk, Maya, scan link)", async () => {
       scanning.enabled = true;
       chats.value.set("c1", { used: 7, left: 53, backAt: "midnight on November 9", resetsAt: Date.parse("2026-11-09T07:00:00Z") });
-      mayaNotice.books.set("c1", { number: 1 });
+      mayaNotice.books = [{ id: "w1", childId: "c1", number: 1, status: "shipped" }];
       try {
         const out = await render({ ...full(), week: null, workbook: null, scanPrompt: null, skills: null }, ["overview", "workbooks", "assessment", "account"]);
         expect(out).toMatch(/<div class="pd-topbar-acts"><form class="pd-desk-form" action="\/api\/desk\/open" method="post">/);
@@ -704,7 +708,7 @@ describe("a family the switch opens to", () => {
         expect(out).toContain("Asha used 7 of 60 chat messages today.");
         expect(out).toContain('href="/account/scan"');
         expect(out).not.toContain('class="ph-week"');
-      } finally { mayaNotice.books.clear(); }
+      } finally { mayaNotice.books = []; }
     });
 
     it("says the next workbook is on its way in a banner above the week, and again when it is the only thing to say", async () => {
@@ -787,7 +791,7 @@ it("shows a v2 retake on Parent home after a workbook has shipped", async () => 
   family.reportVersion = 2;
   family.retakeReport = true;
   start.state = { kind: "start", retake: true };
-  mayaNotice.books.set("c1", { number: 1 });
+  mayaNotice.books = [{ id: "w1", childId: "c1", number: 1, status: "shipped" }];
   try {
     const page = await Account({ params: Promise.resolve({}), searchParams: Promise.resolve({}) });
     const out = renderToStaticMarkup(createElement("div", null, page));
@@ -800,6 +804,6 @@ it("shows a v2 retake on Parent home after a workbook has shipped", async () => 
     expect(html).toContain('href="/account/test/c1"');
     expect(html).toContain("The next test is open. It has new questions.");
   } finally {
-    mayaNotice.books.clear();
+    mayaNotice.books = [];
   }
 });
