@@ -404,12 +404,32 @@ jobs:
       - name: Fast lint (Oxlint)
         run: npx oxlint src worker/maya-voice/src scripts/workbook-worker.ts scripts/retention-worker.ts
         timeout-minutes: 2
-      # Full runs (main pushes, workflow_dispatch and code PRs) also run ESLint
-      # to enforce the 4 ESLint-only rules not yet implemented in Oxlint.
+      - name: Fingerprint ESLint rules and Next.js route names
+        id: lint-key
+        if: needs.scope.outputs.mode == 'full' || needs.scope.outputs.mode == 'verified'
+        env:
+          RULES: ${{ hashFiles('package.json', 'package-lock.json', 'eslint.config.*', 'scripts/comment-lint-plugin.mjs', 'tsconfig*.json') }}
+        run: |
+          routes=$(git ls-files -z -- app pages src/app src/pages | sha256sum | cut -d' ' -f1)
+          echo "prefix=eslint-v1-$(node -v)-$RULES-$routes-" >> "$GITHUB_OUTPUT"
+      - name: Restore ESLint results
+        id: lint-cache
+        if: steps.lint-key.outcome == 'success'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ${{ runner.temp }}/eslint.cache
+          key: ${{ steps.lint-key.outputs.prefix }}${{ github.sha }}
+          restore-keys: ${{ steps.lint-key.outputs.prefix }}
       - name: Full lint (ESLint)
         if: needs.scope.outputs.mode == 'full' || needs.scope.outputs.mode == 'verified'
-        run: npx eslint src scripts/workbook-worker.ts scripts/retention-worker.ts
+        run: npx eslint src scripts/workbook-worker.ts scripts/retention-worker.ts --cache --cache-strategy content --cache-location "$RUNNER_TEMP/eslint.cache"
         timeout-minutes: 4
+      - name: Save ESLint results from main
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.lint-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ${{ runner.temp }}/eslint.cache
+          key: ${{ steps.lint-key.outputs.prefix }}${{ github.sha }}
       - name: App type check
         run: npm run typecheck
         timeout-minutes: 4
