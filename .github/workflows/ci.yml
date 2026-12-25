@@ -43,6 +43,7 @@ jobs:
     outputs:
       mode: ${{ steps.classify.outputs.mode }}
       unit_files: ${{ steps.plan.outputs.expected }}
+      unit_shards: ${{ steps.plan.outputs.shards }}
       unit_timings: ${{ steps.plan.outputs.timings }}
       source_tree: ${{ steps.source.outputs.tree }}
       verified_run: ${{ steps.proof.outputs.run }}
@@ -114,13 +115,22 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: ${{ runner.temp }}/main-unit-times.json
-          key: unit-times-v2-${{ github.run_id }}
-          restore-keys: unit-times-v2-
+          key: unit-times-v3-${{ github.run_id }}
+          restore-keys: unit-times-v3-
+      - name: Check for competing runs
+        id: capacity
+        if: steps.classify.outputs.mode == 'full'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          active=$(timeout 3s gh api "repos/$GITHUB_REPOSITORY/actions/runs?status=in_progress&per_page=1" --jq '.total_count' || echo unknown)
+          echo "active=$active" >> "$GITHUB_OUTPUT"
       - name: Inventory tracked unit files and freeze weights for all workers
         id: plan
         if: steps.classify.outputs.mode == 'full'
         env:
           RESTORED: ${{ steps.prior.outputs.cache-matched-key }}
+          ACTIVE_RUNS: ${{ steps.capacity.outputs.active }}
         run: node .github/scripts/unit-receipts.mjs plan
       - name: Stored shape fingerprints are unchanged
         env:
@@ -131,11 +141,10 @@ jobs:
           EVENT_BEFORE: ${{ github.event_name == 'push' && github.event.before || '' }}
         run: node scripts/golden-baseline-base.mjs
 
-  # Full 8-shard unit suite for code PRs, main pushes and manual runs.
   # Shard 1 is pinned to hold src/lib/workbook-book1-recovery.test.ts (#472), which loads pinned planners from Git
-  # commits, so only shard 1 needs full history (`fetch-depth: 0`); shards 2–8 use a shallow checkout.
+  # commits, so only shard 1 needs full history (`fetch-depth: 0`).
   unit:
-    name: unit (${{ matrix.shard }}/8)
+    name: unit (${{ matrix.shard }}/${{ strategy.job-total }})
     outputs:
       shard_1: ${{ steps.suite.outputs.shard_1 }}
       shard_2: ${{ steps.suite.outputs.shard_2 }}
@@ -145,6 +154,10 @@ jobs:
       shard_6: ${{ steps.suite.outputs.shard_6 }}
       shard_7: ${{ steps.suite.outputs.shard_7 }}
       shard_8: ${{ steps.suite.outputs.shard_8 }}
+      shard_9: ${{ steps.suite.outputs.shard_9 }}
+      shard_10: ${{ steps.suite.outputs.shard_10 }}
+      shard_11: ${{ steps.suite.outputs.shard_11 }}
+      shard_12: ${{ steps.suite.outputs.shard_12 }}
     needs: [scope]
     if: needs.scope.outputs.mode == 'full'
     runs-on: ubuntu-24.04
@@ -152,7 +165,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+        shard: ${{ fromJSON(needs.scope.outputs.unit_shards) }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         timeout-minutes: 4
@@ -182,7 +195,7 @@ jobs:
         env:
           UNIT_TIMINGS: ${{ needs.scope.outputs.unit_timings }}
           UNIT_SHARD: ${{ matrix.shard }}
-        run: npm test -- --config .github/scripts/vitest-ci.config.mjs --reporter=default --reporter=./.github/scripts/unit-receipts.mjs --exclude='src/lib/workbook-v2/**' --shard=${{ matrix.shard }}/8 --maxWorkers=4
+        run: npm test -- --config .github/scripts/vitest-ci.config.mjs --reporter=default --reporter=./.github/scripts/unit-receipts.mjs --exclude='src/lib/workbook-v2/**' --shard=${{ matrix.shard }}/${{ strategy.job-total }} --maxWorkers=4
         timeout-minutes: 10
 
   # Fast affected unit tests on scoped pull requests.
@@ -662,6 +675,7 @@ jobs:
         if: success() && needs.scope.outputs.mode == 'full'
         env:
           EXPECTED: ${{ needs.scope.outputs.unit_files }}
+          UNIT_SHARDS: ${{ needs.scope.outputs.unit_shards }}
           RECEIPTS: ${{ toJSON(needs.unit.outputs) }}
         run: node .github/scripts/unit-receipts.mjs verify
       - name: Save full main timings
@@ -669,7 +683,7 @@ jobs:
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: ${{ runner.temp }}/main-unit-times.json
-          key: unit-times-v2-${{ github.run_id }}
+          key: unit-times-v3-${{ github.run_id }}
       # The jobs API records the evaluated step name and conclusion for this exact attempt.
       - name: Full suite v1 ${{ github.event.pull_request.number }} ${{ needs.scope.outputs.base_sha }} ${{ github.event.pull_request.head.sha }} ${{ needs.scope.outputs.source_tree }}
         if: success() && github.event_name == 'pull_request' && needs.scope.outputs.mode == 'full' && needs.staged-build.result == 'success'
