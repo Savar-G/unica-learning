@@ -22,7 +22,7 @@ export { mergeSecondLook } from "@/lib/scan-marking-second-look";
 
 export const MARKING_PROMPT_VERSION = "whole-page-scalar-readings-v13";
 export const MARKING_V2_PROMPT_VERSION = "whole-page-v2-readings-v4";
-export const MARKING_MODEL = "anthropic/claude-sonnet-5.5";
+export const MARKING_MODEL = "openai/gpt-6.1-terra";
 export const MARKING_ESCALATION_MODEL = "anthropic/claude-opus-5.5";
 export const MARKING_ESCALATION_PROMPT_VERSION = `${MARKING_PROMPT_VERSION}+second-look-v2`;
 export const TWO_WAYS_METHOD_MARKS = true;

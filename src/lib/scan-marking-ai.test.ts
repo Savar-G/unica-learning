@@ -1,25 +1,22 @@
 import { describe, expect, it } from "vitest";
-import { MARKING_CHEAPER_MODEL, MARKING_CLAUDE_ENDPOINTS, markingAiClient, markingClientReady } from "@/lib/scan-marking-ai";
+import { MARKING_CLAUDE_ENDPOINTS, markingAiClient, markingClientReady, markingEscalationClient } from "@/lib/scan-marking-ai";
 import { MARKING_MODEL } from "@/lib/scan-marking";
 import { OPENROUTER_URL } from "@/lib/ai-openrouter";
 
 const request = { name: "readings", system: "Read only", content: [{ type: "text" as const, text: "local aliases" }, { type: "image" as const, mediaType: "image/jpeg" as const, data: new Uint8Array([1]) }], schema: {}, effort: "low" as const, maxTokens: 4096 };
-it("uses Terra only when the model setting names it, and then only on Azure", async () => {
-  const env = { SCAN_MARKING_OPENROUTER_API_KEY: "synthetic", SCAN_MARKING_MODEL: MARKING_CHEAPER_MODEL };
+it.each([undefined, "  ", "openai/gpt-6.1-terra"])("pins Terra to Azure for a marking setting of %s", async (setting) => {
+  const env = { SCAN_MARKING_OPENROUTER_API_KEY: "synthetic", SCAN_MARKING_MODEL: setting };
   let body: Record<string, unknown> | null = null;
   const fake: typeof fetch = async (_url, init) => {
     body = JSON.parse(String(init?.body));
     return Response.json({ choices: [{ finish_reason: "stop", message: { content: "{}" } }] });
   };
-  await markingAiClient({ SCAN_MARKING_OPENROUTER_API_KEY: "synthetic" }, fake)(async () => {})!.client.json(request, new AbortController().signal);
-  expect(body).toMatchObject({ model: MARKING_MODEL });
   await markingAiClient(env, fake)(async () => {})!.client.json(request, new AbortController().signal);
-  expect(body).toMatchObject({ model: "openai/gpt-6.1-terra", provider: { only: ["azure"], order: ["azure"], allow_fallbacks: false, require_parameters: true }, reasoning: { effort: "low", exclude: true } });
-  const provider = { only: ["azure"], order: ["azure"], allow_fallbacks: false as const, require_parameters: true as const, zdr: true as const };
-  const ai = markingAiClient(env, fake, { model: "openai/gpt-6.1-terra", provider, maxRetries: 0 })(async () => {});
-  expect(ai).not.toBeNull();
-  await ai!.client.json(request, new AbortController().signal);
-  expect(body).toMatchObject({ model: "openai/gpt-6.1-terra", provider, max_tokens: 4096, reasoning: { effort: "low", exclude: true } });
+  expect(body).toMatchObject({
+    model: "openai/gpt-6.1-terra", max_tokens: 4096, reasoning: { effort: "low", exclude: true },
+    provider: { only: ["azure"], order: ["azure"], allow_fallbacks: false, require_parameters: true, zdr: true, data_collection: "deny" },
+    response_format: { type: "json_schema", json_schema: { strict: true } },
+  });
 });
 it("the real AiClient adapter reserves before each fetch, uses the marking override and records transport cost", async () => {
   const order: string[] = [], bodies: Record<string, unknown>[] = [], costs: (number | null)[] = [];
@@ -106,16 +103,21 @@ describe("#868: the transport names a clean provider failure", () => {
   });
 });
 
-it("sends production marking to Anthropic or Azure global only, never to Google", async () => {
+it("keeps the Sonnet rollback and optional Opus second look on Anthropic or Azure global", async () => {
   const bodies: Record<string, unknown>[] = [];
   const fake: typeof fetch = async (_url, init) => {
     bodies.push(JSON.parse(String(init?.body)));
     return Response.json({ choices: [{ finish_reason: "stop", message: { content: '{"readings":[]}' } }] });
   };
-  for (const model of [MARKING_MODEL, "anthropic/claude-haiku-5.5"]) {
+  for (const model of ["anthropic/claude-sonnet-5.5", "anthropic/claude-haiku-5.5"]) {
     const t = markingAiClient({ SCAN_MARKING_OPENROUTER_API_KEY: "synthetic", SCAN_MARKING_MODEL: model }, fake)(async () => {});
     await t!.client.json(request, new AbortController().signal);
   }
+  const env = { SCAN_MARKING_OPENROUTER_API_KEY: "synthetic" };
+  expect(markingEscalationClient(env, fake)).toBeUndefined();
+  const second = markingEscalationClient({ ...env, SCAN_MARKING_ESCALATION: "on" }, fake);
+  await second!(async () => {})!.client.json(request, new AbortController().signal);
+  expect(bodies.map(b => b.model)).toEqual(["anthropic/claude-sonnet-5.5", "anthropic/claude-haiku-5.5", "anthropic/claude-opus-5.5"]);
   expect(MARKING_CLAUDE_ENDPOINTS).toEqual(["anthropic", "azure/global"]);
   for (const b of bodies) {
     expect(b.provider).toEqual({ only: ["anthropic", "azure/global"], order: ["anthropic", "azure/global"], allow_fallbacks: false, require_parameters: true, ignore: ["google-vertex", "google-ai-studio"] });
