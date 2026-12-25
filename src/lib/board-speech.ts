@@ -158,31 +158,6 @@ export function createBoardSpeech(options: { sender: BoardSender; now(): number;
         await options.observe?.(sender.snapshot());
       });
     },
-    showWith(scope: SpeechScope, batches: readonly Batch[]): Promise<{ shown: boolean; refused: StageRefusal[] }> {
-      if (!owns(scope)) return Promise.resolve({ shown: false, refused: [] });
-      const copy = structuredClone([...batches]);
-      return serial(async () => {
-        const a = active;
-        if (!owns(scope) || !a || a.generation !== scope.generation) return { shown: false, refused: [] };
-        const refused: StageRefusal[] = [];
-        let last: Batch | null = null;
-        for (const [index, batch] of copy.entries()) {
-          if (!owns(scope)) break;
-          deliveryScope = scope;
-          const result = await sender.send(batch, { scope });
-          if (!result.ok && result.code === "refused") {
-            refused.push({ batchId: batch.transactionId, code: result.refusal?.code ?? null });
-            for (const rest of copy.slice(index + 1)) refused.push({ batchId: rest.transactionId, code: null });
-            break;
-          }
-          check(result);
-          last = batch;
-        }
-        if (last && owns(scope)) check(await sender.release(last.transactionId, scope));
-        await options.observe?.(sender.snapshot());
-        return { shown: true, refused };
-      });
-    },
     sent(scope: SpeechScope): Promise<void> {
       return sending && sending.scope.utteranceId === scope.utteranceId && sending.scope.generation === scope.generation ? sending.done : Promise.resolve();
     },

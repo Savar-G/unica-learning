@@ -204,17 +204,17 @@ function receiveReading(s: TextFold, reading: unknown, at: number, gate?: unknow
   }
   takeEffects(s, r.effects, at);
 }
-function takeEffects(s: TextFold, effects: Effect[], at: number, attempts: TraceAttempt[] = [], stateBefore = s.session.state) {
+function takeEffects(s: TextFold, effects: Effect[], at: number, attempts: TraceAttempt[] = [], stateBefore = s.session.state, openedQuietly = false) {
   for (const e of effects) {
     if (e.kind === "cancel_output") s.output.cancelled = true;
   }
   const says = effects.filter((e) => e.kind === "say");
   const batches = effects.flatMap((e) => e.kind === "board" ? [e.batch] : []);
   const ties = Object.fromEntries(effects.flatMap((e) => (e.kind === "board" && e.sentence !== undefined ? [[e.batch.transactionId, e.sentence] as const] : [])));
-  if (says.length || attempts.length) {
-    const act = says.at(-1)?.act ?? (attempts.at(-1)?.proposal as { act?: Act } | null)?.act ?? "close";
+  if (says.length || attempts.length || openedQuietly) {
+    const act = says.at(-1)?.act ?? (openedQuietly ? "open" : undefined) ?? (attempts.at(-1)?.proposal as { act?: Act } | null)?.act ?? "close";
     const entry: Extract<TraceTurn, { kind: "maya" }> = { kind: "maya", at, state: stateBefore, stateAfter: s.session.state, finalMisses: s.session.finalMisses ?? 0, attempts: attempts.length ? attempts : [{ source: "controller", proposal: null, refusal: null }], output: null };
-    if (says.length || (attempts.length && !attempts.at(-1)?.refusal && !attempts.at(-1)?.error)) {
+    if (says.length || openedQuietly || (attempts.length && !attempts.at(-1)?.refusal && !attempts.at(-1)?.error)) {
       const kinds: TraceObligation["kind"][] = act === "open" ? ["opening_due"] : act === "repair" ? ["repair_due"] : act === "safety" ? ["safety_due"] : act === "close" ? ["child_turn_pending", "content_problem"] : s.session.turn === null ? ["child_turn_pending"] : [];
       const ids = s.obligations.filter((o) => o.status === "pending" && kinds.includes(o.kind) && !s.pending.some((p) => p.obligations.includes(o.id))).map((o) => o.id);
       s.pending.push({ entry, act, say: says.map((e) => e.text), batches, ...(Object.keys(ties).length ? { ties } : {}), obligations: ids, control: s.controls.length - 1 });
@@ -263,7 +263,7 @@ function applyInput(s: TextFold, event: SessionEvent, error?: TraceError, record
   if (start) { start.status = "served"; start.servedBy = s.turns.length - 1; if (s.session.package) owe(s, "opening_due", at); }
   if (event.type === "maya_said" && cancelled && s.session.state === "REPAIR_MAYA" && !due(s, "repair_due").length) owe(s, "repair_due", at, { text: event.text });
   syncSafety(s, at);
-  takeEffects(s, r.effects, at, [], before);
+  takeEffects(s, r.effects, at, [], before, event.type === "start" && s.session.helloDue === true);
 }
 function flushDeferred(s: TextFold) {
   if (s.request || s.candidate || s.attempts.length) return;

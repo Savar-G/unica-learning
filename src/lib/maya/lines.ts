@@ -816,6 +816,15 @@ export function openingLine(pkg: OperationPackage, workbook?: { page: number; nu
   return template.replace("{page}", String(workbook?.page ?? "")).replace("{number}", String(workbook?.number ?? "")).replace("{question}", expr);
 }
 
+const SHORT_QUESTION = 24;
+
+export function helloLine(question: string): string {
+  const sum = question.replace(/\s*=\s*[?□_]+\s*$/, "").trim();
+  return `Hi, I'm Maya, your AI tutor. How would you start ${sum && sum.length <= SHORT_QUESTION && /^[\d\s.,+×÷*/()−–-]+$/.test(sum) ? sum : "this question"}?`;
+}
+
+export const isHelloLine = (text: string): boolean => /^Hi, I'm Maya, your AI tutor\. How would you start [\w\s.,+×÷*/()−–-]{1,80}\?$/.test(text);
+
 export const OPENING_LINES = {
   plain: "Hi there! I'm Maya, your AI math helper. We're doing {question} today. What part is confusing, or where do you need help?",
   workbook: "Hi there! I'm Maya, your AI math helper. We're doing page {page}, number {number} today: {question}. What part is confusing, or where do you need help?",

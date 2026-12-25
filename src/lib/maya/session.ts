@@ -27,7 +27,8 @@ import { talkMath } from "./claims";
 import { closeExpressionContainsAnswer } from "./backup-close";
 import { mathClaimIn, outsideConfirmation, scopeReason, scopeValue, type ScopeReading, type ScopeReason, type ScopeRefusal } from "./scope";
 import { speechWords, saidAsApproved } from "./speech";
-import { compensations, findOffer, normalSlots, openingLine, packageLines, stepEquation, workbookOpening, WORKBOOK_OPENING, fixedOffers, areaOffers, spokenOffer, heldOffers, heldSentences, LINE_IDS, type LineOffer } from "./lines";
+import { compensations, findOffer, helloLine, normalSlots, openingLine, packageLines, stepEquation, workbookOpening, WORKBOOK_OPENING, fixedOffers, areaOffers, spokenOffer, heldOffers, heldSentences, LINE_IDS, type LineOffer } from "./lines";
+import { spokenQuestion } from "./spoken-question";
 import { freeTalkProblem, hardFeeling, CALM_PHRASES, replyFor, workProblem, FALLBACK_GROUP, FEELING_SMALLTALK, NEUTRAL_SMALLTALK, PHRASE_ACTS, PHRASE_GROUPS, PHRASES, type PhraseGroup } from "./phrases";
 import { SAFETY_GUIDANCE } from "./safety-guidance";
 import { chooseWording, heardInCall, nameNow, newVariety, withName, type Variety, type WordingHistory } from "./variety";
@@ -66,7 +67,7 @@ export function limitsOf(s: Pick<Session, "limits">): { closingAtMs: number; end
   return s.limits ?? TIME_LIMITS;
 }
 
-export const PAUSES = { thinkCheckMs: 15_000, writeCheckMs: 30_000, noResponseMs: 30_000 } as const;
+export const PAUSES = { firstWordsMs: 4_000, thinkCheckMs: 15_000, writeCheckMs: 30_000, noResponseMs: 30_000 } as const;
 
 export const TEACHABLE_KINDS: readonly OperationKind[] = [
   "add", "subtract", "multiply", "divide", "decimal-add", "decimal-subtract", "decimal-multiply", "fraction-add", "fraction-subtract",
@@ -96,7 +97,7 @@ export type Understanding = "evidence_observed" | "uncertain";
 export type Problem = "target" | "example";
 
 export type SessionEvent =
-  | { type: "start"; at: number }
+  | { type: "start"; at: number; quiet?: true }
   | { type: "child_turn"; at: number; text: string; final?: boolean; uncertain?: boolean; alternatives?: string[] }
   | { type: "proposal"; at: number; proposal: unknown; talkReviews?: TalkReview[]; mathReviews?: MathReview[]; fallback?: boolean; sent?: string[]; drawMode?: "derive"; continuation?: boolean; streamed?: { drawings: TiedDrawing[] } }
   | { type: "streamed_board"; at: number; batch: { transactionId: string; commands: readonly unknown[]; after?: readonly string[] }; keys: string[] }
@@ -249,6 +250,7 @@ export interface Session {
   turn: ChildTurn | null;
   stopRequested: boolean;
   opened: boolean;
+  helloDue?: true;
   clarified: boolean;
   noStart: boolean;
   exampleShown: number;
@@ -1067,7 +1069,7 @@ export function step(session: Session, event: SessionEvent): StepResult {
         effects.push({ kind: "say", act: "close", text });
         s.turns.push({ at: event.at, speaker: "maya", text, state: "CLOSE", act: "close" });
         end(s, "child_stopped", effects, false);
-      } else if (s.conversational) openConversation(s, effects);
+      } else if (s.conversational) openConversation(s, effects, event.quiet === true);
       break;
     case "child_turn": {
       if (typeof event.text !== "string") return refuse(session, "invalid_event", "A child turn needs its text.");
@@ -1109,8 +1111,16 @@ export function step(session: Session, event: SessionEvent): StepResult {
       }
       s.expect = "maya";
       s.silence = "none";
+      const opener = s.helloDue ? openerIn(event.text) : null;
+      if (opener !== "filler") delete s.helloDue;
       const askedLast = /\?\s*$/.test(lastSaid(s)) && /^(?:okay|ok|ok so|so|well|alright|sure|yes|yeah)[.!]*$/i.test(event.text.trim());
-      if (s.conversational && s.package && fillerTurn(event.text) && !askedLast && s.turn.text === event.text && isTeaching(s.state) && !s.safety.flagged && !s.stopRequested) {
+      if (opener) {
+        s.turn = null;
+        delete s.mathClaim;
+        delete s.scopeDue;
+        if (opener === "greeting") sayHello(s, effects, "wait");
+        else waitForChild(s);
+      } else if (s.conversational && s.package && fillerTurn(event.text) && !askedLast && s.turn.text === event.text && isTeaching(s.state) && !s.safety.flagged && !s.stopRequested) {
         s.thinking = (s.thinking ?? 0) + 1;
         s.turn = null;
         delete s.mathClaim;
@@ -1128,7 +1138,8 @@ export function step(session: Session, event: SessionEvent): StepResult {
       break;
     }
     case "tick":
-      if (s.expect === "child" && s.waitingSince !== null) {
+      if (s.helloDue && s.expect === "child") sayHello(s, effects, "open");
+      else if (s.expect === "child" && s.waitingSince !== null) {
         const quiet = event.at - s.waitingSince;
         const checkAfter = s.state === "WAIT_WRITE" ? PAUSES.writeCheckMs : PAUSES.thinkCheckMs;
         if (s.silence === "none" && quiet >= checkAfter) {
@@ -3553,11 +3564,31 @@ function outputProblem(raw: unknown): string | null {
   return proposalProblem({ ...rest, version: PROPOSAL_VERSION, parts: [] });
 }
 
-function openConversation(s: Session, effects: Effect[]) {
+const GREETING_WORDS = /\b(?:maya|hi+|hello+|hey+|hiya|good (?:morning|afternoon|evening)|there|(?:are|is) (?:you|any(?:one|body)|some(?:one|body)) (?:there|here)|can you hear me|what (?:do|should) (?:i|we) do(?: now| here| first)?)\b/g;
+
+function openerIn(text: string): "greeting" | "filler" | null {
+  const words = text.toLowerCase().replace(/[’]/g, "'").replace(/\?/g, " ");
+  const rest = words.replace(GREETING_WORDS, " ");
+  if (!fillerTurn(`${rest}.`)) return null;
+  return rest === words || /\b(?:think|wait|hold|hang|sec|min|mom)/.test(rest) ? "filler" : "greeting";
+}
+
+function sayHello(s: Session, effects: Effect[], act: "open" | "wait") {
+  const text = spokenQuestion(helloLine(s.package!.text));
+  delete s.helloDue;
+  effects.push({ kind: "say", act, text });
+  s.turns.push({ at: s.now!, speaker: "maya", text, state: s.state, act });
+  waitForChild(s);
+}
+
+function openConversation(s: Session, effects: Effect[], quiet: boolean) {
   const pkg = s.package!;
-  const text = openingLine(pkg, s.confirmWorkbook && pkg.ref.source === "workbook" ? { page: pkg.ref.page, number: pkg.ref.question } : undefined);
-  effects.push({ kind: "say", act: "open", text });
-  s.turns.push({ at: s.now!, speaker: "maya", text, state: "OPEN", act: "open" });
+  if (quiet) s.helloDue = true;
+  else {
+    const text = openingLine(pkg, s.confirmWorkbook && pkg.ref.source === "workbook" ? { page: pkg.ref.page, number: pkg.ref.question } : undefined);
+    effects.push({ kind: "say", act: "open", text });
+    s.turns.push({ at: s.now!, speaker: "maya", text, state: "OPEN", act: "open" });
+  }
   const columns = s.noBoard ? null : columnsOf(s, "target");
   if (columns) {
     s.batches += 1;
@@ -4849,6 +4880,7 @@ export function withoutSolved(session: Session): Session {
 }
 
 function moveTo(s: Session, state: SessionState) {
+  delete s.helloDue;
   s.state = state;
   s.resume = null;
 }

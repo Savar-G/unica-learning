@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { openingLine, MODEL_OUTPUT_SCHEMA } from "@/lib/maya";
+import { helloLine, isHelloLine, openingLine, MODEL_OUTPUT_SCHEMA, TIME_LIMITS } from "@/lib/maya";
+import { spokenQuestion } from "@/lib/maya/spoken-question";
 import { conversationalFake, reply } from "@/lib/maya-model-fake";
 import { SAMPLE_PACKAGES } from "@/lib/maya-samples";
 import { createTextSession } from "@/lib/maya-text";
@@ -66,13 +67,105 @@ describe("the opening seam (D-341, agreed with the voice lead)", () => {
     const first = trace.turns.find((t) => t.kind === "maya");
     expect(first).toMatchObject({ kind: "maya", output: { act: "open", say: [openingLine(PKG)] } });
   });
-  it("start({ openingSpoken: true }) returns the board but no say; the trace keeps the line", async () => {
-    const { session } = call(() => { throw new Error("no model"); });
-    const out = await session.start({ openingSpoken: true });
+});
+
+describe("a quiet start, where the child speaks first", () => {
+  const HELLO = "Hi, I'm Maya, your AI tutor. How would you start 52 minus 28?";
+  const valid = async (session: ReturnType<typeof call>["session"]) => {
+    expect(checkTrace(session.trace())).toMatchObject({ ok: true });
+    const trace = await session.finish({ reason: "child_stopped" });
+    expect(checkTrace(trace)).toMatchObject({ ok: true });
+    return trace.turns.flatMap((t) => (t.kind === "maya" && t.output ? t.output.say : t.kind === "child" ? [`child: ${t.text}`] : []));
+  };
+
+  it("shows the question and says nothing", async () => {
+    const { session, model } = call(() => { throw new Error("no model"); });
+    const out = await session.start({ quiet: true });
     expect(out.say).toEqual([]);
     expect(out.board).toHaveLength(1);
-    const trace = await session.finish({ reason: "child_stopped" });
-    expect(trace.turns.find((t) => t.kind === "maya")).toMatchObject({ output: { say: [openingLine(PKG)] } });
+    expect(session.session).toMatchObject({ expect: "child", startedAt: expect.any(Number), helloDue: true });
+    expect(model.briefs).toHaveLength(0);
+    expect(await valid(session)).toEqual([]);
+  });
+
+  it("says one short hello at the first tick, and not again", async () => {
+    const { session, model } = call(() => { throw new Error("no model"); });
+    await session.start({ quiet: true });
+    expect((await session.tick()).say).toEqual([HELLO]);
+    expect(session.session.expect).toBe("child");
+    expect((await session.tick()).say).toEqual([]);
+    expect(model.briefs).toHaveLength(0);
+    expect(await valid(session)).toEqual([HELLO]);
+  });
+
+  it.each(["Hi Maya!", "Maya?", "Hello?", "Hey, are you there?", "Um, okay, what do I do?", "Can you hear me?", "Good morning."])("answers %j with the hello and no model", async (text) => {
+    const { session, model } = call(() => { throw new Error("no model"); });
+    await session.start({ quiet: true });
+    expect((await session.child(text)).say).toEqual([HELLO]);
+    expect(session.session.turn).toBeNull();
+    expect((await session.tick()).say).toEqual([]);
+    expect(model.briefs).toHaveLength(0);
+    expect(await valid(session)).toEqual([`child: ${text}`, HELLO]);
+  });
+
+  it.each(["I don't know how to do this", "Hi, is it 24?", "Can you help me with the ones?", "Hi Maya, I'm stuck."])("answers %j itself, with no hello before or after", async (text) => {
+    const { session, model } = call(() => reply("Let's start with the ones. What do you see there?", "guide", { step: "ones" }));
+    await session.start({ quiet: true });
+    const out = await session.child(text);
+    expect(out.say.length).toBeGreaterThan(0);
+    expect(out.say.join(" ")).not.toContain("I'm Maya");
+    expect(model.briefs[0].childTurn).toBe(text);
+    expect((await session.tick()).say).toEqual([]);
+    await valid(session);
+  });
+
+  it.each(["Um...", "Let me think.", "Okay, so", "Maya, let me think.", "Hi, wait"])("stays quiet for %j and still owes the hello", async (text) => {
+    const { session, model } = call(() => { throw new Error("no model"); });
+    await session.start({ quiet: true });
+    expect((await session.child(text)).say).toEqual([]);
+    expect(session.session).toMatchObject({ expect: "child", turn: null, helloDue: true });
+    expect((await session.tick()).say).toEqual([HELLO]);
+    expect(model.briefs).toHaveLength(0);
+    expect(await valid(session)).toEqual([`child: ${text}`, HELLO]);
+  });
+
+  it("greets a second hi like any other call, after the hello", async () => {
+    const { session, model } = call(() => reply("Hi! Let's start with the ones. What do you see there?", "guide", { step: "ones" }));
+    await session.start({ quiet: true });
+    await session.child("Hi");
+    expect((await session.child("Hi Maya")).say).not.toEqual([HELLO]);
+    expect(model.briefs).toHaveLength(1);
+  });
+
+  it("does not name a long question or a story's sum", async () => {
+    const story = { ...PKG, text: "Ava has 52 stickers. She gives 28 to Ben. How many are left?" };
+    const { session } = call(() => { throw new Error("no model"); }, { package: story });
+    await session.start({ quiet: true });
+    expect((await session.tick()).say).toEqual(["Hi, I'm Maya, your AI tutor. How would you start this question?"]);
+    await valid(session);
+  });
+
+  it("says a times or divide sum in the hello, and the saved call accepts it", () => {
+    for (const sum of ["3 × -4", "12 ÷ -3"]) expect(isHelloLine(spokenQuestion(helloLine(sum)))).toBe(true);
+  });
+
+  it("does not say hello once the call is closing", async () => {
+    let now = T0;
+    const { session } = call(() => { throw new Error("no model"); }, { clock: () => now });
+    await session.start({ quiet: true });
+    now += TIME_LIMITS.closingAtMs;
+    const out = await session.child("Hi");
+    expect(out.say.join(" ")).not.toContain("I'm Maya");
+    expect(session.session.helloDue).toBeUndefined();
+    await valid(session);
+  });
+
+  it("still owes the hello after the call is saved and opened again", async () => {
+    const first = call(() => { throw new Error("no model"); });
+    await first.session.start({ quiet: true });
+    const again = call(() => { throw new Error("no model"); }, { resume: await first.session.saved() });
+    expect((await again.session.tick()).say).toEqual([HELLO]);
+    expect(await valid(again.session)).toEqual([HELLO]);
   });
 });
 

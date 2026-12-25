@@ -347,7 +347,7 @@ export interface TextOutput {
 }
 
 export interface TextSession {
-  start(options?: { openingSpoken?: boolean }): Promise<TextOutput>;
+  start(options?: { quiet?: boolean }): Promise<TextOutput>;
   prepare(hypothesis: PrepareHypothesis | string): boolean;
   cancelPending(): void;
   child(text: string, options?: { uncertain?: boolean; alternatives?: string[] }): Promise<TextOutput>;
@@ -427,7 +427,6 @@ export function createTextSession(options: TextSessionOptions): TextSession {
   const talkHedge = voice ? VOICE_REVIEW_HEDGE_MS : REVIEW_HEDGE_MS;
   const mathHedge = voice ? VOICE_MATH_REVIEW_HEDGE_MS : MATH_REVIEW_HEDGE_MS;
   const earlyLimit = (ms: number) => reviewLimit(ms + VOICE_EARLY_REVIEW_EXTRA_MS);
-  let quietOpening = false;
   let scheduled = 0;
   let prepareCount = 0;
   let preparationStopped = false;
@@ -1056,7 +1055,6 @@ export function createTextSession(options: TextSessionOptions): TextSession {
     return settled;
   }
   function sayParts(out: TextOutput, streamedSentences: readonly string[] = []) {
-    if (quietOpening) { quietOpening = false; return; }
     if (options.persist) return;
     if (!options.onSayPart && !options.onSayEnd) return;
     const queue = [...streamedSentences];
@@ -1109,10 +1107,9 @@ export function createTextSession(options: TextSessionOptions): TextSession {
   }
   return {
     start: async (opts = {}) => {
-      quietOpening = opts.openingSpoken === true;
-      const out = await receive({ type: "start", at: now() });
+      const out = await receive({ type: "start", at: now(), ...(opts.quiet ? { quiet: true as const } : {}) });
       prepareNext();
-      return opts.openingSpoken ? { ...out, say: [] } : out;
+      return out;
     },
     prepare,
     cancelPending: () => { preparationStopped = true; generation++; active?.abort(); clearPrepares("ended"); },
