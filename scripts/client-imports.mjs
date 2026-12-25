@@ -17,7 +17,6 @@ export const STAFF_ONLY = [
   "src/components/admin-maya.tsx",
   "src/components/admin-parent-dashboard.tsx",
   "src/components/admin-parent-preview.tsx",
-  "src/components/prepare-workbook.tsx",
   "src/components/workbook-comment-reviewer.tsx",
 ];
 

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Empty, SectionHead, Tiles, type Tile } from "@/components/admin-blocks";
-import { ADMIN_PATH } from "@/lib/admin-view";
+import { ADMIN_PATH } from "@/lib/admin-paths";
 import { callsToRead, LIVE_GOALS, liveSummary, type LiveCallTrace, type LiveEventKind, type LiveSummary, type LiveView } from "@/lib/maya-live-report";
 
 const KIND_TEXT: Record<LiveEventKind, string> = {

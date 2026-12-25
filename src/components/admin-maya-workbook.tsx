@@ -4,7 +4,7 @@ import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import type { Workbook } from "@/lib/workbook-content";
 import type { WorkbookQuestionRef } from "@/lib/question-package";
-import { ADMIN_PATH } from "@/lib/admin-view";
+import { ADMIN_PATH } from "@/lib/admin-paths";
 import { MayaReferenceMicrophone } from "@/components/admin-maya-reference";
 import { WORKBOOK_NOT_PRINTED } from "@/lib/maya-workbook-question";
 import "./admin-maya.css";
