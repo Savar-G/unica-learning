@@ -1,6 +1,7 @@
 import { createClient } from "@supabase/supabase-js";
 import { createHash } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
+import type { Database } from "@/lib/database";
 import { firstObservation, type ExpectedItem } from "@/lib/scan-observation";
 import { parentViewReader } from "@/lib/parent-view-server";
 
@@ -18,7 +19,7 @@ const mark = (result: "right" | "wrong" | "blank") => ({ id: "row", expected, ob
 function reader(items: ReturnType<typeof mark>[], questionId = "item", secondTries: { result: string }[] = [], marking: { revision: number; status: { revision: number; profile_revision: number } | null } = { revision: 1, status: { revision: 1, profile_revision: 1 } }, revisions: number[] = [], pages: { id: string; day_label: string | null }[] = [{ id: page, day_label: "Day 3" }], standardOf: (workbook: string) => string | Promise<string> = () => "2.4") {
   const requests: string[] = [];
   const selects: string[] = [];
-  const db = createClient<never>("https://fixture.invalid", "key", { auth: { persistSession: false }, global: { fetch: async (input, init) => {
+  const db = createClient<Database>("https://fixture.invalid", "key", { auth: { persistSession: false }, global: { fetch: async (input, init) => {
     const url = new URL(String(input)), table = url.pathname.replace("/rest/v1/", "");
     requests.push(table);
     if (url.searchParams.has("select")) selects.push(`${table}?${url.searchParams.get("select")}`);
@@ -31,12 +32,12 @@ function reader(items: ReturnType<typeof mark>[], questionId = "item", secondTri
     if (table === "child_profiles") return Response.json([{ build_token: "token", assessment_id: "test-1" }]);
     if (table === "scan_marking_revisions") return Response.json(marking.status ? [marking.status] : []);
     if (table === "workbook_questions") return Response.json([{ page_id: page, question_number: 1, qid: questionId, standard: await standardOf(url.searchParams.get("workbook_id")!.slice(3)) }], { headers: { "Content-Range": "0-0/1" } });
-    if (table === "workbook_pages") return Response.json(pages);
+    if (table === "workbook_pages") return pageRows(pages.map((p) => ({ ...p, workbook_id: book })));
     if (table === "skill_state_history") return Response.json([]);
     if (table === "workbook_second_tries") return Response.json(secondTries);
     throw new Error(`Unexpected ${table}`);
-  } } }) as never;
-  return { value: parentViewReader(db, parent, db, {}), requests, selects };
+  } } });
+  return { value: parentViewReader(db, parent, db, {}), requests, selects, db };
 }
 
 describe("stored overview marks", () => {
@@ -71,6 +72,7 @@ describe("stored overview marks", () => {
     const none = reader([]);
     expect((await none.value.overviewProgress(child))?.marks).toEqual([]);
     expect(none.requests).not.toContain("workbook_questions");
+    expect(none.requests).not.toContain("workbook_pages");
     const one = reader([mark("right")]);
     expect((await one.value.overviewProgress(child))?.skillMarks).toEqual([{ standard: "2.4", right: true, review: false, at: expect.any(String) }]);
     expect([...new Set(one.selects.filter((q) => q.startsWith("workbook_questions?")))]).toEqual(["workbook_questions?page_id,question_number,qid:package->>id,standard:package->skill->>standard"]);
@@ -108,5 +110,101 @@ describe("stored overview marks", () => {
   });
   it("refuses duplicate effective originals instead of counting twice", async () => {
     await expect(reader([mark("right"), { ...mark("wrong"), id: "second" }]).value.overviewProgress(child)).rejects.toThrow("duplicate original result");
+  });
+});
+
+type Page = { id: string; workbook_id: string; day_label: string | null };
+const pageRows = (pages: Page[], count = pages.length) => Response.json(pages, { headers: { "Content-Range": `*/${count}` } });
+const dayPage = (i: number, workbook = `book-${i}`): Page => ({
+  id: `00000000-0000-4000-8000-${String(i).padStart(12, "0")}`, workbook_id: workbook, day_label: "Day 4",
+});
+
+async function days(pages: Page[], respond: (query: URLSearchParams) => Response) {
+  const admin = reader(pages.map(({ id: pageId, workbook_id: workbookId }, i) => {
+    const item = mark("wrong");
+    const identity = { ...expected.identity, workbookId, pageId, itemId: `item-${i}`, printedRevision: "old" };
+    return { ...item, id: `row-${i}`, expected: { ...expected, identity }, observation: { ...item.observation, identity } };
+  }));
+  const requests: URL[] = [];
+  const session = createClient<Database>("https://fixture.invalid", "key", { auth: { persistSession: false }, global: { fetch: async (input) => {
+    const url = new URL(String(input));
+    if (url.pathname.endsWith("/children")) return Response.json([{ id: child }]);
+    if (url.pathname.endsWith("/workbooks")) return Response.json([{ id: book, printed_revision: revision }]);
+    requests.push(url);
+    return respond(url.searchParams);
+  } } });
+  const result = await parentViewReader(session, parent, admin.db, {}).overviewProgress(child);
+  expect(result?.marks).toEqual([]);
+  expect(admin.requests).not.toContain("workbook_pages");
+  for (const url of requests) {
+    expect(url.pathname).toBe("/rest/v1/workbook_pages");
+    expect(url.searchParams.get("parent_id")).toBe(`eq.${parent}`);
+  }
+  return { requests, days: result?.helpMarks.map((m) => m.day) };
+}
+
+describe("overview day labels", () => {
+  it("reads distinct marked pages together for help even when originals are excluded, matching both IDs", async () => {
+    const a = dayPage(1, book), b = dayPage(2), c = dayPage(3);
+    const result = await days([a, a, b, c], () => pageRows([a, { ...b, workbook_id: book }]));
+    expect(result.days).toEqual([`${book}:4`, `${book}:4`, null, null]);
+    expect(result.requests.map((u) => u.searchParams.get("id"))).toEqual([`in.(${a.id},${b.id},${c.id})`]);
+  });
+
+  it("bounds page filters across many sparse books and keeps a dense book to one read", async () => {
+    const sparse = Array.from({ length: 65 }, (_, i) => dayPage(i));
+    const dense = Array.from({ length: 80 }, (_, i) => dayPage(i + 100, book));
+    const all = [...sparse, ...dense];
+    const result = await days(all, (q) => pageRows(q.get("workbook_id") === `eq.${book}` ? dense : sparse.filter((p) => q.get("id")?.includes(p.id))));
+    expect(result.days).toEqual(all.map((p) => `${p.workbook_id}:4`));
+    expect(result.requests).toHaveLength(3);
+    expect(result.requests.every((u) => u.href.length < 3000)).toBe(true);
+  });
+
+  it("follows a low row cap without losing later books", async () => {
+    const pages = [dayPage(1), dayPage(2), dayPage(3)];
+    const result = await days(pages, (q) => {
+      const offset = Number(q.get("offset"));
+      return pageRows(pages.slice(offset, offset + 1), pages.length);
+    });
+    expect(result.days).toEqual(pages.map((p) => `${p.workbook_id}:4`));
+    expect(result.requests.map((u) => u.searchParams.get("offset"))).toEqual(["0", "1", "2"]);
+  });
+
+  it.each(["transient", "persistent"])("keeps one book's normal retry budget after a %s disconnect", async (fault) => {
+    vi.useFakeTimers();
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const a = dayPage(1);
+      let attempts = 0;
+      const pending = days([a], () => {
+        if (++attempts === 1 || fault === "persistent") throw new TypeError("disconnected");
+        return pageRows([a]);
+      });
+      await vi.advanceTimersByTimeAsync(15_000);
+      const result = await pending;
+      expect(result.days).toEqual([fault === "persistent" ? null : `${a.workbook_id}:4`]);
+      expect(result.requests).toHaveLength(fault === "persistent" ? 4 : 2);
+      expect(result.requests[0].searchParams.get("id")).toBe(`in.(${a.id})`);
+    } finally { log.mockRestore(); vi.useRealTimers(); }
+  });
+
+  it.each(["disconnect", "truncation"])("isolates book failures after a combined %s", async (fault) => {
+    vi.useFakeTimers();
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const a = dayPage(1), b = dayPage(2);
+      const pending = days([a, b], (q) => {
+        if (q.get("workbook_id") === `eq.${a.workbook_id}`) return pageRows([a]);
+        if (q.has("id") && fault === "truncation") return pageRows([], 2);
+        throw new TypeError("disconnected");
+      });
+      await vi.advanceTimersByTimeAsync(15_000);
+      const result = await pending;
+      expect(result.days).toEqual([`${a.workbook_id}:4`, null]);
+      expect(result.requests.filter((u) => u.searchParams.has("id"))).toHaveLength(1);
+      expect(result.requests).toHaveLength(6);
+      expect(log).toHaveBeenCalledWith("[parent-view] page day labels read failed");
+    } finally { log.mockRestore(); vi.useRealTimers(); }
   });
 });
