@@ -2,8 +2,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { buildStack, type StackPhoto } from "@/lib/scan-stack";
 
 vi.mock("server-only", () => ({}));
-import type { SupabaseClient } from "@supabase/supabase-js";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database";
+import { setProductObserver, type ProductEvent } from "@/lib/product-monitoring";
 import { pageMarks, readScanStack, stackCheck } from "@/lib/scan-stack-server";
 
 const REVISION = "a".repeat(28);
@@ -61,6 +62,46 @@ describe("the stack before the first photo (#915 day strip)", () => {
     expect(read.photos).toEqual([]);
     expect(read.pages.map((p) => [p.pageNumber, p.day, p.pageOfDay, p.pagesInDay])).toEqual([[3, "Day 1", 1, 2], [4, "Day 1", 2, 2]]);
     expect(await readScanStack(fake([]), "parent", "child", true)).toEqual({ photos: [], pages: [] });
+  });
+});
+
+describe("the stack's marks read", () => {
+  const book = "44444444-4444-4444-8444-444444444444", sheet = "55555555-5555-4555-8555-555555555555", at = "2026-11-15T10:00:00Z";
+  const read = async (state: { refuse?: boolean; failMarks?: boolean }) => {
+    const no = { eligible: false, reason: "no-teaching-context" }, identity = { workbookId: book, pageId: sheet, printedRevision: REVISION, itemId: "q1" };
+    const actions: string[] = [], events: ProductEvent[] = [];
+    const rows: Record<string, unknown[]> = {
+      scan_photos: [{ id: "photo", page_id: sheet, workbook_id: book, state: "saved", created_at: at, expires_at: "2027-01-01T00:00:00Z", printed_revision: REVISION, sent_at: at, photo_check: null }],
+      workbooks: [{ id: book, number: 1 }],
+      workbook_pages: [{ id: sheet, workbook_id: book, page_number: 23, day_label: "Day 4", page_type: "practice" }],
+      scan_calibrations: [{ photo_id: "photo", state: "ready", printed_revision: REVISION, sheetCheck: 2 }],
+      scan_marking_jobs: [],
+      scan_marking_items: [{ id: "item", evidence_at: at, model: null, prompt: null, original_event: null, event_id: null,
+        expected: { identity, number: 1, method: "code", scoredRegions: ["a"], mastery: no, teaching: null },
+        observation: { version: 1, identity, evidence: null, readAnswerText: "7", regions: [], certainty: "certain", state: "parent-checked", method: "parent",
+          result: "right", teaching: null, mastery: no, help: "none", actor: "parent", resultVersion: 2 } }],
+    };
+    const db = createClient<Database>("https://stack.example.test", "synthetic", { auth: { persistSession: false, autoRefreshToken: false }, global: { fetch: async (input, init) => {
+      const table = new URL(String(input)).pathname.split("/").at(-1)!;
+      if (table === "scan_marking_command") { actions.push(JSON.parse(String(init?.body)).p_action); return Response.json(state.refuse ? null : 7); }
+      if (table === "scan_marking_items" && state.failMarks) return new Response("busy", { status: 503 });
+      return Response.json(rows[table], { headers: { "content-range": `0-0/${rows[table].length}` } });
+    } } });
+    setProductObserver((event) => { events.push(event); });
+    const stack = await readScanStack(db, "parent", "child", true, Date.parse("2026-11-15T10:01:00Z"));
+    return { photo: stack.photos[0], actions, events };
+  };
+  afterEach(() => setProductObserver(null));
+  it("shows the marks of its own pages without reading the child's whole history", async () => {
+    const got = await read({});
+    expect(got.photo.marks).toMatchObject({ right: 1, scored: 1, total: 1, complete: true });
+    expect(got.actions).toEqual(["revision"]);
+    expect(got.events).toEqual([]);
+  });
+  it.each([{ refuse: true }, { failMarks: true }])("keeps the photo, shows no marks and reports it when the marks are refused or fail: %j", async (state) => {
+    const got = await read(state);
+    expect(got.photo).toMatchObject({ id: "photo", marks: null });
+    expect(got.events).toEqual([{ code: "dashboard.request_failed", attributes: { step: "marking" } }]);
   });
 });
 

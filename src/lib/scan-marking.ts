@@ -92,8 +92,9 @@ export interface MarkingStore {
   finish(ref: MarkingRef, token: string): Promise<boolean>;
   pause(ref: MarkingRef, token: string, status: MarkingStatus): Promise<void>;
   publish(parent: string, child: string): Promise<number>;
-  effective(parent: string, child: string): Promise<EffectiveMark[]>;
+  effective(parent: string, child: string, pages?: readonly ShownPage[]): Promise<EffectiveMark[]>;
 }
+export interface ShownPage { workbookId: string | null; pageId: string | null; printedRevision: string | null }
 export interface MarkingFailure {
   kind: ScanCleanFailure;
   retryAfterMs: number | null;
@@ -399,7 +400,7 @@ export async function runScanMarking(store: MarkingStore, ref: MarkingRef, token
   await store.publish(frame.parentId, frame.childId);
   if (!await store.finish(ref, token)) return "terminal";
   try {
-    const marks = (await store.effective(frame.parentId, frame.childId)).filter((m) => m.expected.identity.workbookId === frame.workbookId && m.expected.identity.pageId === frame.pageId && m.expected.identity.printedRevision === frame.printedRevision);
+    const marks = (await store.effective(frame.parentId, frame.childId, [frame])).filter((m) => m.expected.identity.workbookId === frame.workbookId && m.expected.identity.pageId === frame.pageId && m.expected.identity.printedRevision === frame.printedRevision);
     const view = markingPageView(marks);
     monitorProduct(view.completion.status === "complete" ? "scan.marking_complete" : "scan.marking_team_pending",
       { photoId: ref.photo, total: view.completion.total, scored: view.counts.scored, pending: view.counts.pending + view.counts.teamChecks });
