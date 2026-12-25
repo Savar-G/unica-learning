@@ -43,7 +43,9 @@ let duplicateMs: number, holdFailures: number, captureRenewMs: number;
 
 const buttons = () => [...document.querySelectorAll("button")];
 const button = (text: string) => buttons().find((b) => b.textContent === text || b.getAttribute("aria-label") === text);
-const settle = async () => { for (let i = 0; i < 30; i++) await act(async () => { await new Promise((r) => setTimeout(r, 0)); }); };
+// External (Windows): an idle timer wakes every 15.6 ms, so setTimeout(0) takes 15 ms there and 1 ms elsewhere; a busy event loop keeps it at 1 ms.
+const tick = async () => { const end = performance.now() + 1; do await new Promise((r) => setImmediate(r)); while (performance.now() < end); };
+const settle = async () => { for (let i = 0; i < 30; i++) await act(tick); };
 const render = async (emailsMarks?: boolean) => { await act(async () => root.render(createElement(ScanPages, { childrenList: kids, parent: "parent", noticeAcknowledged: acknowledged, undoMs, allPages, duplicateMs, captureRenewMs, emailsMarks }))); await settle(); };
 const dispatchFiles = async (input: "camera" | "library", ...names: string[]) => {
   const el = host.querySelector<HTMLInputElement>(input === "camera" ? "input[capture]" : "input[multiple]")!;

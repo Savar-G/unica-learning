@@ -39,11 +39,43 @@ test("only one push of the verified clean checkout can reuse its recent success"
   assert.equal(await check(push, unexpected), null);
   assert.ok((await check(push)).ok);
   await check();
-  assert.ok((await check(push, undefined, 1000000)).ok);
+  assert.ok((await check(push, undefined, 3600101)).ok);
   await check();
   assert.ok((await check(push.replace(/ [a-f0-9]{40} /, " " + "1".repeat(40) + " "))).ok);
   await check();
   assert.ok((await check(push + push)).ok);
+});
+
+test("checks that passed before a commit count for pushing the same files", async t => {
+  const { root, git, check, write, moveBase } = fixture(t);
+  const unexpected = () => assert.fail("duplicated verification");
+  const push = () => `refs/heads/main ${git("rev-parse", "HEAD")} refs/heads/main ${"0".repeat(40)}\n`;
+  const commit = () => { git("add", "."); git("commit", "-qm", "change"); };
+  write("code", "two");
+  write("added", "new file");
+  await check();
+  assert.equal(git("status", "--porcelain"), "M code\n?? added");
+  commit();
+  assert.equal(await check(push(), unexpected), null);
+
+  write("code", "three");
+  await check();
+  write("code", "four");
+  commit();
+  assert.ok((await check(push())).ok);
+
+  write("code", "five");
+  write("left-out", "not committed");
+  await check();
+  git("commit", "-qam", "part");
+  assert.ok((await check(push())).ok);
+
+  rmSync(join(root, "left-out"));
+  write("code", "six");
+  await check();
+  commit();
+  moveBase();
+  assert.ok((await check(push())).ok);
 });
 
 test("dirty, failed, changed during validation, reinstalled and updated base all repeat checks", async t => {

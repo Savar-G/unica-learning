@@ -42,7 +42,7 @@ export async function runFirstPagesWith(admin: SupabaseClient<Database>, id: str
     ...(live?.solve ? { solveCost: live.solve.cost } : {}),
     aiCalls: () => calls.splice(0, calls.length),
     template,
-    fit: (parentId, signal) => renderFitCheck({ template, engine: { print: (job) => engine.print({ ...job, signal }) }, parentId, fullness: true }),
+    fit: (parentId, signal) => renderFitCheck({ template, engine, parentId, fullness: true, signal }),
     engine,
     newId: randomUUID,
     qrToken: () => randomBytes(16).toString("base64url"),
