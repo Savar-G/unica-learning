@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
-import { readdirSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import test from "node:test";
 import { checkClientImports, STAFF_ONLY } from "./client-imports.mjs";
+import { runtimeImports, shortest } from "./placement-imports.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 
@@ -23,6 +24,9 @@ test("no family page sends the question bank, the curriculum or the tutor's inst
     .map(entry => join(entry.parentPath, entry.name).slice(root.length).replaceAll("\\", "/"));
   assert.deepEqual(checkClientImports(root, files), []);
   assert.deepEqual(STAFF_ONLY.filter(file => !files.includes(file)), []);
+  const { known, edges } = runtimeImports(files, file => readFileSync(join(root, file), "utf8"));
+  assert.deepEqual([...known].filter(file => file.endsWith("/page.tsx") && shortest([file], edges, (_, to) => to === "src/components/workbook-comment-reviewer.tsx")),
+    ["src/app/(product)/admin/workbooks/runs/[id]/page.tsx"], "only the draft page may load the comment reviewer, which brings the whole curriculum");
 });
 
 test("a client component that takes a small helper through the bank's barrel fails with the shortest path", () => {

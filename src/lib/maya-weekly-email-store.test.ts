@@ -91,6 +91,22 @@ describe("the weekly Maya email store under the 1,000-row limit", () => {
     expect(tables).toEqual(["maya_calls"]);
   });
 
+  it("stops after the test-family check when only test families had calls", async () => {
+    const tables: string[] = [];
+    const db = fakeDb({ maya_call_notes: [noteRow("call-1", "p1", "c1", pdt(2, 15))], parents: [parent("p1")], children: [child("c1", "p1")], test_accounts: [{ parent_id: "p1" }] }, table => { tables.push(table); });
+    expect(await mayaWeeklyStore(db).load(NOW)).toEqual({ parents: [], children: [], calls: [], notes: [], log: [] });
+    expect(tables.sort()).toEqual(["maya_calls", "maya_chat_families", "test_accounts"]);
+  });
+
+  it.each(["test_accounts", "maya_chat_families"])("fails the run when the %s read fails, instead of finding no families", async (failed) => {
+    const db = createClient<Database>("https://fixture.invalid", "synthetic-key", { auth: { persistSession: false }, global: { fetch: async (input) => {
+      const table = new URL(String(input)).pathname.split("/").pop();
+      if (table === failed) return Response.json({ message: "read refused" }, { status: 400 });
+      return Response.json(table === "maya_calls" ? [{ id: "call-1", parent_id: "p1", child_id: "c1", ended_at: new Date(pdt(2, 15)).toISOString(), kind: "family" }] : table === "test_accounts" ? [{ parent_id: "p1" }] : []);
+    } } });
+    await expect(mayaWeeklyStore(db).load(NOW)).rejects.toThrow("maya weekly load: read refused");
+  });
+
   it("reads only recent call coverage, the current slot and unsubscribe state, while keeping audit rows", async () => {
     const log: Row[] = Array.from({ length: 1200 }, (_, i) => ({ id: `old-${i}`, parent_id: "p1", kind: "maya_weekly", week_start: dayBefore(i), status: "sent", attempts: 1, call_ids: [`old-call-${i}`] }));
     log.push(

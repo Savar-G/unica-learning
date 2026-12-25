@@ -100,7 +100,9 @@ declined, with evidence>
 
 ## 5. Stop
 
-- **Approved:** both reviewers approve the same head commit. Any later change to
+- **Approved:** both reviewers approve the same head commit. A reviewer whose
+  only open items are nits or out of scope by section 3 counts as approving, so
+  decline them and stop. Any later change to
   the diff, including a CI or bot fix, needs another round. A rebase or base
   merge that leaves the diff unchanged does not.
 - **Not approved:** a sixth round would be needed, or a reviewer keeps an item

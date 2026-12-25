@@ -18,7 +18,7 @@ import type { Outcome } from "@/lib/maya";
 import type { CallInput, CallView } from "@/lib/maya-call";
 import { ALERT_TEXT, FLAG_TEXT, alertNote, modelName, noAlertNote, safetyText } from "@/lib/maya-flag-text";
 import type { CallListRow, DemoChild } from "@/lib/maya-call-server";
-import { ADMIN_PATH, adminChildProfilePath, adminTestPath } from "@/lib/admin-view";
+import { ADMIN_PATH, adminChildProfilePath, adminTestPath } from "@/lib/admin-paths";
 import { Empty } from "@/components/admin-blocks";
 import { LiveCallReport } from "@/components/admin-maya-live";
 import "./admin-maya.css";

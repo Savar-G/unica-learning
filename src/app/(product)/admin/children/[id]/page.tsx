@@ -14,7 +14,7 @@ import { AdminFrame } from "@/components/admin-frame";
 import { RecordFacts } from "@/components/admin-records";
 import { ChildHead, LearnsCard, WorkbookList } from "@/components/admin-child-page";
 import { SectionHead } from "@/components/admin-family-page";
-import { ChildRunsTable, WorkerLine } from "@/components/admin-workbook-runs";
+import { ChildRunsTable, WorkerLine } from "@/components/admin-run-status";
 import { adminClient } from "@/lib/supabase-auth";
 import { PrepareWorkbook } from "@/components/prepare-workbook";
 import { AdminFirstPages } from "@/components/admin-first-pages";

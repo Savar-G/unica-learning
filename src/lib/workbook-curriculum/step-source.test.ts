@@ -115,7 +115,7 @@ describe("staged progression import", () => {
     expect(auditTemplates(original)).toEqual(originalExpected);
   });
   it("checks the staged source without a write and rejects the uncorrected original", () => {
-    const digest = () => createHash("sha256").update(readFileSync("src/lib/workbook-curriculum/bc.ts")).digest("hex");
+    const digest = () => createHash("sha256").update(readFileSync("src/lib/workbook-curriculum/bc.ts")).update(readFileSync("src/lib/workbook-curriculum/bc-contexts.ts")).digest("hex");
     const before = digest();
     const run = spawnSync(process.execPath, ["scripts/import-curriculum.mjs", "--check"], { encoding: "utf8" });
     expect(run.status, run.stderr).toBe(0); expect(digest()).toBe(before);

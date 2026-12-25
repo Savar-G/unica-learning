@@ -15,7 +15,7 @@ const expected: ExpectedItem = {
 const event = { occurredAt: "2026-10-04T18:00:00Z", key: `marking:${createHash("sha256").update(`${book}:${revision}:${page}:item`).digest("hex")}`, parentId: parent, childId: child, source: "marking", question: { source: "workbook", workbookId: book, page: 1, question: 1 }, skill: { standard: "2.4", skills: [] } };
 const mark = (result: "right" | "wrong" | "blank") => ({ id: "row", expected, observation: { ...firstObservation(expected, "photo"), state: "parent-checked", method: "parent", actor: "admin", result, resultVersion: 2 }, original_event: event, event_id: "event", evidence_at: "2026-11-01T00:00:00Z", model: null, prompt: null });
 
-function reader(items: ReturnType<typeof mark>[], questionId = "item", secondTries: { result: string }[] = [], marking: { revision: number; status: { revision: number; profile_revision: number } | null } = { revision: 1, status: { revision: 1, profile_revision: 1 } }, revisions: number[] = [], pages: { id: string; day_label: string | null }[] = [{ id: page, day_label: "Day 3" }]) {
+function reader(items: ReturnType<typeof mark>[], questionId = "item", secondTries: { result: string }[] = [], marking: { revision: number; status: { revision: number; profile_revision: number } | null } = { revision: 1, status: { revision: 1, profile_revision: 1 } }, revisions: number[] = [], pages: { id: string; day_label: string | null }[] = [{ id: page, day_label: "Day 3" }], standardOf: (workbook: string) => string | Promise<string> = () => "2.4") {
   const requests: string[] = [];
   const selects: string[] = [];
   const db = createClient<never>("https://fixture.invalid", "key", { auth: { persistSession: false }, global: { fetch: async (input, init) => {
@@ -27,10 +27,10 @@ function reader(items: ReturnType<typeof mark>[], questionId = "item", secondTri
       return Response.json(body.p_action === "revision" ? revisions.shift() ?? marking.revision : body.p_data.after ? [] : items);
     }
     if (table === "children") return Response.json([{ id: child }]);
-    if (table === "workbooks") return Response.json([{ id: book, printed_revision: revision }]);
+    if (table === "workbooks") return Response.json([book, "book-2"].map((id) => ({ id, printed_revision: revision })));
     if (table === "child_profiles") return Response.json([{ build_token: "token", assessment_id: "test-1" }]);
     if (table === "scan_marking_revisions") return Response.json(marking.status ? [marking.status] : []);
-    if (table === "workbook_questions") return Response.json(url.searchParams.has("id") ? [] : [{ id: "question-row", page_id: page, question_number: 1, qid: questionId, standard: "2.4" }]);
+    if (table === "workbook_questions") return Response.json([{ page_id: page, question_number: 1, qid: questionId, standard: await standardOf(url.searchParams.get("workbook_id")!.slice(3)) }], { headers: { "Content-Range": "0-0/1" } });
     if (table === "workbook_pages") return Response.json(pages);
     if (table === "skill_state_history") return Response.json([]);
     if (table === "workbook_second_tries") return Response.json(secondTries);
@@ -73,7 +73,21 @@ describe("stored overview marks", () => {
     expect(none.requests).not.toContain("workbook_questions");
     const one = reader([mark("right")]);
     expect((await one.value.overviewProgress(child))?.skillMarks).toEqual([{ standard: "2.4", right: true, review: false, at: expect.any(String) }]);
-    expect([...new Set(one.selects.filter((q) => q.startsWith("workbook_questions?")))]).toEqual(["workbook_questions?id,page_id,question_number,qid:package->>id,standard:package->skill->>standard"]);
+    expect([...new Set(one.selects.filter((q) => q.startsWith("workbook_questions?")))]).toEqual(["workbook_questions?page_id,question_number,qid:package->>id,standard:package->skill->>standard"]);
+  });
+  it("reads every marked book's questions together, and gives each mark its own book's skill", async () => {
+    const other = mark("wrong"), identity = { ...expected.identity, workbookId: "book-2" };
+    Object.assign(other, { id: "row-2", expected: { ...expected, identity }, observation: { ...other.observation, identity }, original_event: { ...event, key: `marking:${createHash("sha256").update(`book-2:${revision}:${page}:item`).digest("hex")}`, question: { ...event.question, workbookId: "book-2" }, skill: { standard: "3.1", skills: [] } } });
+    const asked: string[] = [];
+    let release = () => {};
+    const bothAsked = new Promise<void>((resolve) => { release = resolve; });
+    const r = reader([mark("right"), other], "item", [], undefined, [], undefined, async (workbook) => {
+      if (asked.push(workbook) === 2) release();
+      await bothAsked;
+      return workbook === book ? "2.4" : "3.1";
+    });
+    expect((await r.value.overviewProgress(child))?.marks).toEqual([{ area: "number", level: 2, correct: true }, { area: "number", level: 3, correct: false }]);
+    expect(asked).toEqual([book, "book-2"]);
   });
   it("uses the effective correction for the original and leaves second tries outside the score", async () => {
     const r = reader([mark("wrong")], "item", [{ result: "right" }]);

@@ -27,21 +27,7 @@ import type { AssessmentStatus } from "@/lib/test-api";
 import type { AnswerChange, AnswerEvents } from "@/lib/answer-events";
 import type { TestDevice } from "@/lib/test-context";
 
-export const ADMIN_PATH = "/admin";
-export const ADMIN_TESTS_PATH = `${ADMIN_PATH}/tests`;
-export const adminTestPath = (id: string) => `${ADMIN_PATH}/assessments/${id}`;
-export const adminParentPath = (id: string) => `${ADMIN_PATH}/parents/${id}`;
-export const adminWorkbookPath = (id: string) => `${ADMIN_PATH}/workbooks/${id}`;
-export const ADMIN_WORKBOOKS_PATH = `${ADMIN_PATH}/workbooks`;
-export const ADMIN_CURRICULUM_PATH = `${ADMIN_PATH}/curriculum`;
-export const adminWorkbookRunPath = (id: string) => `${ADMIN_PATH}/workbooks/runs/${id}`;
-export const workbookPdfPath = (id: string) => `/api/admin/workbooks/${id}/pdf`;
-export const workbookCoverPath = (id: string) => `/api/admin/workbooks/${id}/cover`;
-export const draftPdfPath = (runId: string) => `/api/admin/workbooks/runs/${runId}/pdf`;
-export const adminProfilePath = (id: string) => `${adminTestPath(id)}/profile`;
-export const adminChildProfilePath = (childId: string) => `${ADMIN_PATH}/children/${childId}/profile`;
-export const adminReportPath = (id: string) => `${ADMIN_PATH}/reports/${id}`;
-export const adminEmailPath = (id: string, demo = false) => `${ADMIN_PATH}/emails/${encodeURIComponent(id)}${demo ? "?demo=1" : ""}`;
+export * from "@/lib/admin-paths";
 
 export const STATUSES: readonly AssessmentStatus[] = ATTEMPT_STATUSES;
 export const STATUS_TEXT: Record<AssessmentStatus, string> = { in_progress: "In progress", completed: "Completed", expired: "Expired" };

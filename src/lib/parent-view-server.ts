@@ -18,26 +18,19 @@ import { scanMarkingReader, markingCommand } from "@/lib/scan-marking-reader";
 import { effectiveHelpMarks, effectiveSkillMarks } from "@/lib/scan-marking";
 import { itemKey, markingEvent } from "@/lib/scan-observation";
 import { scanReleased } from "@/lib/scan-pages-access";
+import { readCountedPages } from "@/lib/supabase-counted-pages";
 import { workbookStandardsFor } from "@/lib/workbook-store";
 import { withAnswers } from "@/lib/test-attempt";
 import { attemptStore } from "@/lib/test-attempt-server";
 import { adminClient, parentId, sessionClient } from "@/lib/supabase-auth";
 
 async function markedQuestions(admin: SupabaseClient<Database>, parent: string, workbooks: readonly string[]): Promise<Map<string, string>> {
-  const questions = new Map<string, string>();
-  for (const book of workbooks) {
-    for (let after: string | null = null; ;) {
-      let query = admin.from("workbook_questions").select("id, page_id, question_number, qid:package->>id, standard:package->skill->>standard")
-        .eq("parent_id", parent).eq("workbook_id", book).order("id").limit(1000);
-      if (after !== null) query = query.gt("id", after);
-      const rows = await query;
-      if (rows.error) throw new Error("overview questions read failed");
-      if (!rows.data.length) break;
-      for (const row of rows.data) if (row.qid && row.standard) questions.set(`${book}:${row.page_id}:${row.question_number}:${row.qid}`, row.standard);
-      after = rows.data[rows.data.length - 1].id;
-    }
-  }
-  return questions;
+  const books = await Promise.all(workbooks.map((book) => readCountedPages((from, to) => admin.from("workbook_questions")
+    .select("page_id, question_number, qid:package->>id, standard:package->skill->>standard", { count: "exact" })
+    .eq("parent_id", parent).eq("workbook_id", book).order("id").range(from, to))))
+    .catch((cause) => { throw new Error("overview questions read failed", { cause }); });
+  return new Map(books.flatMap((rows, i) => rows.flatMap((row) => row.qid && row.standard
+    ? [[`${workbooks[i]}:${row.page_id}:${row.question_number}:${row.qid}`, row.standard] as const] : [])));
 }
 
 export function parentViewReader(session: SupabaseClient<Database>, parent: string, admin: SupabaseClient<Database> | null, env: Readonly<Record<string, string | undefined>> = process.env): ParentViewReader {

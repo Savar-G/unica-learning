@@ -15,3 +15,4 @@ The render function's deployment carries this file and the packages' own licence
 | Geist and Geist Mono (`src/ds/fonts`) | Embedded in the workbook PDF and page images | SIL Open Font License 1.1 (https://github.com/vercel/geist-font/blob/main/OFL.txt) |
 | Geist and Geist Mono, v1.9.2 (`src/lib/workbook-v2/render/fonts`) | Embedded in the PDF and page images of the v2 workbook engine | SIL Open Font License 1.1 (`src/lib/workbook-v2/render/fonts/OFL.txt`) |
 | Typst (installed by `npm run typst:install`, not in the repository) | Draws the pages of the v2 workbook engine | Apache 2.0 (https://github.com/typst/typst/blob/main/LICENSE) |
+| T3 Code's agent instructions and tool descriptions (`scripts/agent-eval/system.md`, `mock-tools.json`) | Replay an agent's working conditions in the agent eval; not shipped | MIT (https://github.com/pingdotgg/t3code/blob/main/LICENSE) |

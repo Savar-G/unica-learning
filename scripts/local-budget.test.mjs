@@ -7,7 +7,7 @@ import { join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { verifiedRun } from "./check-receipt.mjs";
-import { withLocalBudget } from "./local-budget.mjs";
+import { waitingLine, withLocalBudget } from "./local-budget.mjs";
 import { runPrePushChecks } from "./pre-push-check.mjs";
 
 function temporary(t) {
@@ -90,6 +90,14 @@ test("commands with nothing to run finish while another worktree holds the budge
     const reused = node(["--input-type=module", "-e", push, root, join(root, ".git"), `refs/heads/main ${head} refs/heads/main ${"0".repeat(40)}\n`]);
     assert.equal(reused.stdout.trim(), "null", reused.stderr);
   });
+});
+
+test("the waiting line names the worktree that holds the lock and for how long", t => {
+  const dir = temporary(t);
+  const file = join(dir, "local-checks-owner.json");
+  assert.match(waitingLine(file), /in another worktree\. .*do not start a second one/);
+  writeFileSync(file, JSON.stringify({ dir: "scan-fix", since: 1_000 }));
+  assert.match(waitingLine(file, 181_000), /in scan-fix \(running for 3 min\)/);
 });
 
 test("stopping the wrapper drains both checks before releasing the queue", {

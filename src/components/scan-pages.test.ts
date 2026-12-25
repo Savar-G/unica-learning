@@ -43,7 +43,9 @@ let duplicateMs: number, holdFailures: number, captureRenewMs: number;
 
 const buttons = () => [...document.querySelectorAll("button")];
 const button = (text: string) => buttons().find((b) => b.textContent === text || b.getAttribute("aria-label") === text);
-const settle = async () => { for (let i = 0; i < 30; i++) await act(async () => { await new Promise((r) => setTimeout(r, 0)); }); };
+// External (Windows): an idle timer wakes every 15.6 ms, so setTimeout(0) takes 15 ms there and 1 ms elsewhere; a busy event loop keeps it at 1 ms.
+const tick = async () => { const end = performance.now() + 1; do await new Promise((r) => setImmediate(r)); while (performance.now() < end); };
+const settle = async () => { for (let i = 0; i < 30; i++) await act(tick); };
 const render = async (emailsMarks?: boolean) => { await act(async () => root.render(createElement(ScanPages, { childrenList: kids, parent: "parent", noticeAcknowledged: acknowledged, undoMs, allPages, duplicateMs, captureRenewMs, emailsMarks }))); await settle(); };
 const dispatchFiles = async (input: "camera" | "library", ...names: string[]) => {
   const el = host.querySelector<HTMLInputElement>(input === "camera" ? "input[capture]" : "input[multiple]")!;
@@ -262,12 +264,12 @@ it("steps through the pages that need another photo while a page that passed is 
 });
 
 it("Undo keeps the pages here, unsent, and each can still be sent from its page", async () => {
-  undoMs = 200;
+  undoMs = 1_500;
   await render();
   await choose("library", "p10.jpg", "p11.jpg");
   expect(text()).toContain("2 pages send for marking in a moment");
   await act(async () => button("Undo")!.click());
-  await act(async () => { await new Promise((r) => setTimeout(r, 300)); }); await settle();
+  await act(async () => { await new Promise((r) => setTimeout(r, undoMs + 100)); }); await settle();
   expect(calls).not.toContain("POST /api/account/scans/send");
   expect(text()).toContain("Not sent. The pages wait here.");
   expect(button("Send 2 pages for marking")).toBeDefined();
@@ -1324,17 +1326,19 @@ it("keeps the Undo's hold on the server, lets it go on Undo, and asks for due pa
 });
 
 it("gives each page its own Undo wait: a newer page does not hold back an older one (#3)", async () => {
-  undoMs = 400;
+  const sent = () => [...photos.values()].filter((p) => p.sentAt).map((p) => p.pageId).sort();
+  const untilSent = (count: number) => vi.waitFor(async () => { await act(async () => {}); expect(sent()).toHaveLength(count); }, { timeout: 8_000, interval: 20 });
+  undoMs = 2_000;
   await render();
   await choose("library", "p10.jpg");
-  await act(async () => { await new Promise((r) => setTimeout(r, 250)); }); await settle();
+  await act(async () => { await new Promise((r) => setTimeout(r, 1_000)); });
   await choose("library", "p11.jpg");
-  await act(async () => { await new Promise((r) => setTimeout(r, 250)); }); await settle();
-  expect([...photos.values()].filter((p) => p.sentAt).map((p) => p.pageId)).toEqual(["p10"]);
+  await untilSent(1);
+  expect(sent()).toEqual(["p10"]);
   expect(text()).toContain("1 page sends for marking in a moment");
-  await act(async () => { await new Promise((r) => setTimeout(r, 400)); }); await settle();
-  expect([...photos.values()].filter((p) => p.sentAt).map((p) => p.pageId).sort()).toEqual(["p10", "p11"]);
-});
+  await untilSent(2);
+  expect(sent()).toEqual(["p10", "p11"]);
+}, 15_000);
 
 it("asks before the page closes while a photo is still queued on the phone, and not after (#3)", async () => {
   let open!: () => void;

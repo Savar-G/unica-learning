@@ -498,6 +498,21 @@ describe("the Home (#560, #1003)", () => {
         expect(view?.week?.some((d) => d.state === "today" || d.state === "today_done")).toBe(false);
       });
     });
+    it("starts the other Home reads while the marks are still loading", async () => {
+      const { parent: family, reads } = memoryParentViewReaders({ children: [leah, omar], ...delivered, workbooks: [{ ...delivered.workbooks[0], shippedAt: "2026-10-28T20:00:00Z" }], pages, switches });
+      const reader = family("parent-1");
+      const pauseWeeks = vi.fn(async () => 0);
+      let finishMarks = () => {};
+      const marks = new Promise<null>((done) => { finishMarks = () => done(null); });
+      const view = readOverview({ ...reader, pauseWeeks, overviewProgress: () => marks }, "child-1", NOW);
+      await vi.waitFor(() => expect(reads).toMatchObject({ pages: 1, planTopics: 1, questions: 1, skillTests: 1, history: 1, mistakes: 1 }));
+      expect(pauseWeeks).toHaveBeenCalledTimes(1);
+      finishMarks();
+      expect((await view)?.skills).toBeNull();
+    });
+    it("a failed page read fails the whole overview", async () => {
+      await expect(read({ fail: ["pages"] })).rejects.toThrow("pages read failed");
+    });
     it("reads the delivery day in the family's time zone", async () => {
       const view = await read({ deliveries: [{ ...own, workbookId: "wb-1", deliveredAt: "2026-11-03T02:00:00Z" }] });
       expect(view?.workbook?.today?.day).toBe(3);

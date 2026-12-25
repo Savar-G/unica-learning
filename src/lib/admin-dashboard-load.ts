@@ -14,10 +14,11 @@ export interface DashboardLoad {
   demo: boolean;
 }
 
-export async function loadDashboard(raw: Record<string, string | string[] | undefined>, { withTests, families, sendIds }: {
+export async function loadDashboard(raw: Record<string, string | string[] | undefined>, { withTests, families, sendIds, progress: wantsProgress }: {
   withTests?: boolean;
   families?: (admin: AdminSession, query: Record<string, string>) => Promise<string[]>;
   sendIds?: string[];
+  progress?: boolean;
 } = {}): Promise<DashboardLoad> {
   await connection();
   const query = Object.fromEntries(Object.entries(raw).flatMap(([k, v]) => (typeof v === "string" && v ? [[k, v]] : []))) as Record<string, string>;
@@ -31,6 +32,6 @@ export async function loadDashboard(raw: Record<string, string | string[] | unde
   const admin = await requireAdmin();
   const rows = families ? await familyDashboardRows(admin, await families(admin, query), { sendIds }) : await dashboardRows(admin);
   const d = buildDashboard(rows, pickRange(query.range), now, options);
-  const progress = await progressRows(admin, progressTestIds(d.families, PROGRESS_MAX));
+  const progress = wantsProgress || query.family ? await progressRows(admin, progressTestIds(d.families, PROGRESS_MAX)) : new Map();
   return { who: admin.email, d, progress: progressSnapshot(progress, now), query, demo };
 }

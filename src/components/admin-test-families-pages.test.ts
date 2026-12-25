@@ -101,6 +101,13 @@ describe("marking: the waiting answers (finding 1)", () => {
     expect(html).toContain("Real waiting child");
     expect(text(html)).toContain("1 answer is waiting for our team to mark");
   });
+
+  it("a refused page list is not found even when the waiting answers fail first", async () => {
+    const db = fakeDb((name, req) => name === "admin_scan_team_queue_v2" ? {} : name === "scan_marking_command" ? null : familyTables(name, req) ?? []);
+    vi.spyOn(store, "requireAdmin").mockResolvedValue(admin(db));
+    vi.spyOn(auth, "adminClient").mockReturnValue(db as never);
+    await expect(AdminScans({ searchParams: Promise.resolve({}) })).rejects.toThrow("404");
+  });
 });
 
 describe("marking: the scanned pages' counts and costs (finding 2)", () => {

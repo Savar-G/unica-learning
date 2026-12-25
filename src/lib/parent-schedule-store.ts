@@ -46,10 +46,14 @@ export function parentScheduleStore(session: SupabaseClient<Database>, service: 
     },
     async revision(parent, child, book, revision) {
       scope(parent);
-      const draft = checked(await service.from("workbook_drafts").select("parent_id,child_id,number,draft,schema_version").abortSignal(signal)
-        .eq("parent_id", parent).eq("child_id", child).eq("id", book).maybeSingle());
+      const [draftRow, savedRow] = await Promise.all([
+        service.from("workbook_drafts").select("parent_id,child_id,number,draft,schema_version").abortSignal(signal)
+          .eq("parent_id", parent).eq("child_id", child).eq("id", book).maybeSingle(),
+        service.from("workbook_draft_revisions").select("content,rendering").abortSignal(signal).eq("draft_id", book).eq("revision", revision).maybeSingle(),
+      ]);
+      const draft = checked(draftRow);
       if (!draft || ![1, 2].includes(draft.schema_version)) return null;
-      const saved = checked(await service.from("workbook_draft_revisions").select("content,rendering").abortSignal(signal).eq("draft_id", book).eq("revision", revision).maybeSingle());
+      const saved = checked(savedRow);
       if (!saved || (!saved.content && revision !== 1)) return null;
       return { parentId: draft.parent_id, childId: draft.child_id, number: draft.number, draft: saved.content ?? draft.draft, rendering: saved.rendering };
     },

@@ -19,7 +19,7 @@ import { interestPath, INTEREST_QUESTION, LEARNING_COLUMNS, learningPath } from 
 import { pinIsSet } from "@/lib/parent-pin-server";
 import { workbookStore } from "@/lib/workbook-store";
 import type { WorkbookSummary } from "@/lib/workbook-content";
-import { SaveTimeZone, SendLink, SignOut, StartTest, TrackOnce } from "@/components/account";
+import { SendLink, SignOut, StartTest, TrackOnce } from "@/components/account";
 import { AddChild } from "@/components/account-add-child";
 import { familyRegion } from "@/lib/child-region";
 import { planManagementAccess } from "@/lib/parent-dashboard-access";
@@ -32,6 +32,7 @@ import { ParentDashboardHome } from "@/components/parent-dashboard-home";
 import { dashboardOverview, parentDashboard } from "@/lib/parent-dashboard-server";
 import { openingPath } from "@/lib/parent-assessment";
 import { pickChild, signInPath } from "@/lib/parent-shell";
+import { SaveTimeZone } from "@/components/save-time-zone";
 import { SupportPage } from "@/components/support-page";
 import { scanPagesAccess } from "@/lib/scan-pages-access";
 import { latestParentMayaNotes } from "@/lib/parent-maya-notes";

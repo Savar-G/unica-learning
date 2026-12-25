@@ -8,7 +8,7 @@ import { ADMIN_WORKBOOKS_PATH, adminParentPath, adminWorkbookPath, adminWorkbook
 import { Chip, TestTag, type Tone } from "@/components/admin";
 import { childPath } from "@/components/admin-records";
 import { RunRefresh } from "@/components/admin-run-refresh";
-import { waitingLine } from "@/components/admin-workbook-runs";
+import { waitingLine } from "@/components/admin-run-status";
 import { PrepareWorkbook } from "@/components/prepare-workbook";
 import "./admin-production.css";
 
