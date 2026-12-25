@@ -47,22 +47,27 @@ type PrintedSchedule = Exclude<ScheduleView, { kind: "ready" }> | {
   pages: SchedulePage[]; saved: NonNullable<ReturnType<typeof savedScheduleV1>>;
 };
 
+const started = <T>(read: Promise<T>): Promise<T> => { read.catch(() => {}); return read; };
 const eligible = (b: ScheduleBook) => b.status === "printed" || b.status === "shipped";
 
 async function readPrintedSchedule(store: PrintedScheduleStore, parent: string, request: ScheduleRequest, shippedOnly = false): Promise<PrintedSchedule> {
   let child: ScheduleChild | null = null;
   try {
+    const early = request.child && request.book ? {
+      books: started(store.books(parent, request.child)),
+      approvals: started(store.approvals(parent, request.child, request.book)),
+    } : null;
     const children = (await store.children(parent)).filter(c => c.parentId === parent);
     const explicitChild = request.child != null, explicitBook = request.book != null;
     child = children.find(c => c.id === (request.child ?? request.remembered)) ?? (explicitChild ? null : children[0] ?? null);
     if (explicitChild && !child) return { kind: "not-found" };
     if (!child) return explicitBook ? { kind: "not-found" } : { kind: "waiting", child: null };
-    const books = (await store.books(parent, child.id)).filter(b => b.parentId === parent && b.childId === child!.id);
+    const books = (await (early?.books ?? store.books(parent, child.id))).filter(b => b.parentId === parent && b.childId === child!.id);
     const book = explicitBook ? books.find(b => b.id === request.book) : books.filter(eligible).sort((a, b) => b.number - a.number || a.id.localeCompare(b.id))[0];
     if (explicitBook && !book) return { kind: "not-found" };
     if (!book || !eligible(book) || (shippedOnly && book.status !== "shipped")) return { kind: "waiting", child };
     if (!isPrintedRevision(book.printedRevision) || !book.pdfPath || !/^[a-f0-9]{64}$/.test(book.pdfSha256 ?? "") || !book.manifest) return { kind: "unavailable", child };
-    const approvals = (await store.approvals(parent, child.id, book.id)).filter(a => a.parentId === parent && a.childId === child!.id
+    const approvals = (await (early?.approvals ?? store.approvals(parent, child.id, book.id))).filter(a => a.parentId === parent && a.childId === child!.id
       && a.workbookId === book.id && a.draftId === book.id && a.number === book.number && a.printedRevision === book.printedRevision);
     const revisions = new Set(approvals.map(a => a.revision));
     const revision = approvals[0]?.revision;
@@ -103,10 +108,10 @@ export async function readSchedule(store: ScheduleStore, parent: string, request
   if (plan.kind !== "ready") return plan;
   const { child, book, pages, saved } = plan;
   try {
-    let receipts: ScheduleReceipt[] | null;
-    try { receipts = await store.receipts(parent, child.id, book.id, book.printedRevision); } catch { receipts = null; }
-    let marks: EffectiveMark[] | null;
-    try { marks = await store.marks(parent, child.id, book.id, book.printedRevision); } catch { marks = null; }
+    const [receipts, marks] = await Promise.all([
+      store.receipts(parent, child.id, book.id, book.printedRevision).catch(() => null),
+      store.marks(parent, child.id, book.id, book.printedRevision).catch(() => null),
+    ]);
     const byPage = new Map<string, EffectiveMark[]>();
     for (const m of marks ?? []) {
       const id = m.expected.identity;

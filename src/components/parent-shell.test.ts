@@ -14,7 +14,6 @@ vi.mock("next/link", () => ({
   default: ({ children, href, prefetch, ...props }: { children: ReactNode; href: string; prefetch?: boolean }) =>
     createElement("a", { ...props, href, "data-prefetch": String(prefetch) }, children),
 }));
-vi.mock("@/components/account", () => ({ SaveTimeZone: () => null }));
 
 import { ParentShell } from "@/components/parent-shell";
 import { ParentHome } from "@/components/parent-home";

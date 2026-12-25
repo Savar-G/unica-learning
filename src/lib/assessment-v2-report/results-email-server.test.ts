@@ -61,10 +61,10 @@ function fixture({ status = "placed", rushed = false, liveLevels, retained }: {
       topicStates: [],
       levels: status === "clear" ? [{ levelId: "six", passed: true, by: "probe" }] : [], answers: [] },
   };
-  const answers = rushed ? Array.from({ length: 15 }, (_, position) => ({
+  const assessment_v2_answers = rushed ? Array.from({ length: 15 }, (_, position) => ({
     position, level_id: "six", topic_id: "6-4", question_id: String(position), boxes: ["0"], right: false,
     time_ms: 100, away_count: 0, away_ms: 0, answered_at: time,
-  })) : [];
+  })).reverse() : [];
   const db = createClient<Database>("https://fixture.invalid", "fixture", {
     auth: { persistSession: false },
     db: { retry: false },
@@ -111,9 +111,7 @@ function fixture({ status = "placed", rushed = false, liveLevels, retained }: {
         case "/rest/v1/rpc/report_retake_status":
           return Response.json({ latest: state.latest, available: true, seen: false, openId: null });
         case "/rest/v1/assessment_v2_attempts":
-          return Response.json([state.unknownResult ? { ...attempt, result: { ...attempt.result, status: "unknown" } } : attempt]);
-        case "/rest/v1/assessment_v2_answers":
-          return Response.json(answers);
+          return Response.json([{ ...attempt, assessment_v2_answers, ...(state.unknownResult && { result: { ...attempt.result, status: "unknown" } }) }]);
         case "/rest/v1/parents":
           return Response.json([{ name: state.name, email: "parent@example.test", deletion_requested_at: null, time_zone: "America/Vancouver", created_at: time }]);
         case "/rest/v1/children":

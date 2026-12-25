@@ -86,22 +86,24 @@ export default async function AdminScanPage({ params, searchParams }: { params: 
   const row = await admin.db.from("scan_photos").select("parent_id,state").eq("id", id).maybeSingle();
   const db = adminClient();
   if (row.error || !row.data || !db) notFound();
-  const result = await readScanMarking(db, row.data.parent_id, id);
-  if (!result) notFound();
   const after = (await searchParams).after ?? "0";
   if (!/^\d{1,15}$/.test(after)) notFound();
   const { parent_id: parent, state } = row.data;
   const rejected = state === "rejected";
-  const [checkRow, rejection, pageCheck] = await Promise.all([
+  const others = Promise.all([
     db.from("scan_photos").select("photo_check").eq("id", id).eq("parent_id", parent).maybeSingle(),
     rejected
       ? db.from("scan_photos").select("reject_reason").eq("id", id).eq("parent_id", parent).maybeSingle()
       : null,
     admin.db.from("scan_calibrations").select("result").eq("photo_id", id).eq("parent_id", parent).maybeSingle(),
+    scanMarkChanges(markingCommand(db), parent, id, Number(after)),
   ]);
+  others.catch(() => {});
+  const result = await readScanMarking(db, parent, id);
+  if (!result) notFound();
+  const [checkRow, rejection, pageCheck, history] = await others;
   const rejectReason = rejection?.data?.reject_reason;
   const photoCheck = checkRow.error || !checkRow.data ? null : readPhotoCheck(checkRow.data.photo_check);
-  const history = await scanMarkChanges(markingCommand(db), row.data.parent_id, id, Number(after));
   const waiting = result.marks.filter(waitsForTeam);
   const rows = waiting.length ? await db.from("scan_marking_items").select("id,item_id,workbook_id,page_id,printed_revision,owner_photo").eq("parent_id", row.data.parent_id)
     .in("item_id", waiting.map((m) => m.expected.identity.itemId)) : { data: [], error: null };
