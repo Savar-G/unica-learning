@@ -59,7 +59,7 @@ async function markedQuestions(admin: SupabaseClient<Database>, parent: string, 
         ? table.select(QUESTION_COLUMNS, { count: "exact" }).eq("workbook_id", single)
         : table.select(`workbook_id, ${QUESTION_COLUMNS}`, { count: "exact" }).in("workbook_id", books);
       if (pages.length < QUESTION_FILTER_IDS) query.in("page_id", pages);
-      return query.eq("parent_id", parent).order("id").range(from, to).abortSignal(controller.signal).retry(false);
+      return query.eq("parent_id", parent).order("id").range(from, to).abortSignal(controller.signal);
     });
     for (const row of rows) {
       const book = single ?? ("workbook_id" in row ? row.workbook_id : null);

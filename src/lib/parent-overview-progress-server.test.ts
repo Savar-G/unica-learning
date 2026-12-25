@@ -27,23 +27,28 @@ function pageMark(i: number, workbookId: string, pageId: string) {
 const question = { page_id: page, question_number: 1, qid: "item", standard: "2.4" };
 const counted = (rows: unknown[], total = rows.length) => Response.json(rows, { headers: { "Content-Range": `*/${total}` } });
 
-function reader(items: ReturnType<typeof mark>[], questionId = "item", secondTries: { result: string }[] = [], marking: { revision: number; status: { revision: number; profile_revision: number } | null } = { revision: 1, status: { revision: 1, profile_revision: 1 } }, revisions: number[] = [], pages: { id: string; day_label: string | null }[] = [{ id: page, day_label: "Day 3" }]) {
+function reader(items: ReturnType<typeof mark>[], {
+  questionId = "item", secondTries = [], revisions = [], pages = [{ id: page, day_label: "Day 3" }], retry,
+}: {
+  questionId?: string; secondTries?: { result: string }[]; revisions?: number[];
+  pages?: { id: string; day_label: string | null }[]; retry?: boolean;
+} = {}) {
   const requests: string[] = [];
   const selects: string[] = [];
   const books = [book, "book-2"];
   const questions = vi.fn<(url: URL) => Promise<Response>>(async () => counted([{ ...question, qid: questionId }]));
-  const db = createClient<never>("https://fixture.invalid", "key", { auth: { persistSession: false }, global: { fetch: async (input, init) => {
+  const db = createClient<never>("https://fixture.invalid", "key", { auth: { persistSession: false }, db: { retry }, global: { fetch: async (input, init) => {
     const url = new URL(String(input)), table = url.pathname.replace("/rest/v1/", "");
     requests.push(table);
     if (url.searchParams.has("select")) selects.push(`${table}?${url.searchParams.get("select")}`);
     if (table === "rpc/scan_marking_command") {
       const body = JSON.parse(String(init?.body));
-      return Response.json(body.p_action === "revision" ? revisions.shift() ?? marking.revision : body.p_data.after ? [] : items);
+      return Response.json(body.p_action === "revision" ? revisions.shift() ?? 1 : body.p_data.after ? [] : items);
     }
     if (table === "children") return Response.json([{ id: child }]);
     if (table === "workbooks") return Response.json(books.map((id) => ({ id, printed_revision: revision })));
     if (table === "child_profiles") return Response.json([{ build_token: "token", assessment_id: "test-1" }]);
-    if (table === "scan_marking_revisions") return Response.json(marking.status ? [marking.status] : []);
+    if (table === "scan_marking_revisions") return Response.json([{ revision: 1, profile_revision: 1 }]);
     if (table === "workbook_questions") return questions(url);
     if (table === "workbook_pages") return Response.json(pages);
     if (table === "skill_state_history") return Response.json([]);
@@ -55,10 +60,10 @@ function reader(items: ReturnType<typeof mark>[], questionId = "item", secondTri
 
 describe("stored overview marks", () => {
   it("reads again when the marking revision moves between the reads, and gives up after three tries", async () => {
-    const moved = reader([mark("right")], "item", [], undefined, [1, 2]);
+    const moved = reader([mark("right")], { revisions: [1, 2] });
     expect((await moved.value.overviewProgress(child))?.marks).toEqual([{ area: "number", level: 2, correct: true }]);
     expect(moved.requests.filter((t) => t === "rpc/scan_marking_command" ).length).toBeGreaterThan(3);
-    await expect(reader([], "item", [], undefined, [1, 2, 3, 4, 5, 6]).value.overviewProgress(child)).rejects.toThrow("overview progress changed");
+    await expect(reader([], { revisions: [1, 2, 3, 4, 5, 6] }).value.overviewProgress(child)).rejects.toThrow("overview progress changed");
   });
   it("dates each mark by its original event, so a correction or a re-saved result stays in its month", async () => {
     const changed = { ...mark("right"), evidence_at: "2026-11-02T18:00:00Z" };
@@ -73,7 +78,7 @@ describe("stored overview marks", () => {
   });
   it("names each mark's workbook day from its page's Day label, and none for a page with no day (#990)", async () => {
     expect((await reader([mark("wrong")]).value.overviewProgress(child))?.helpMarks[0].day).toBe(`${book}:3`);
-    const cover = await reader([mark("wrong")], "item", [], undefined, [], [{ id: page, day_label: null }]).value.overviewProgress(child);
+    const cover = await reader([mark("wrong")], { pages: [{ id: page, day_label: null }] }).value.overviewProgress(child);
     expect(cover?.helpMarks[0].day).toBeNull();
     expect(cover?.skillMarks[0]).not.toHaveProperty("day");
   });
@@ -158,8 +163,20 @@ describe("stored overview marks", () => {
     expect((await r.value.overviewProgress(child))?.marks).toHaveLength(2);
     expect(r.questions.mock.calls.map(([url]) => url.searchParams.get("offset"))).toEqual(["0", "2", "4"]);
   });
-  it.each(["error", "disconnect", "truncated", "changed count", "missing count"])("rejects the whole overview on a later question read failure (%s)", async (failure) => {
+  it("recovers from a dropped question request with the client's default retries", async () => {
     const r = reader([mark("right")]);
+    r.questions.mockRejectedValueOnce(new TypeError("connection dropped"));
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const [progress] = await Promise.all([r.value.overviewProgress(child), vi.runAllTimersAsync()]);
+      expect(progress?.marks).toEqual([{ area: "number", level: 2, correct: true }]);
+      expect(r.questions).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  it.each(["error", "disconnect", "truncated", "changed count", "missing count"])("rejects the whole overview on a later question read failure (%s)", async (failure) => {
+    const r = reader([mark("right")], { retry: false });
     r.questions.mockResolvedValueOnce(counted([question], 2)).mockImplementationOnce(async () => {
       if (failure === "disconnect") throw new TypeError("connection dropped");
       if (failure === "error") return Response.json({ message: "read failed" }, { status: 500 });
@@ -171,14 +188,14 @@ describe("stored overview marks", () => {
     expect(r.requests).not.toContain("workbook_pages");
   });
   it("uses the effective correction for the original and leaves second tries outside the score", async () => {
-    const r = reader([mark("wrong")], "item", [{ result: "right" }]);
+    const r = reader([mark("wrong")], { secondTries: [{ result: "right" }] });
     expect((await r.value.overviewProgress(child))?.marks).toEqual([{ area: "number", level: 2, correct: false }]);
     const corrected = reader([mark("right")]);
     expect((await corrected.value.overviewProgress(child))?.marks).toEqual([{ area: "number", level: 2, correct: true }]);
     expect(corrected.requests).not.toContain("workbook_second_tries");
   });
   it("requires the stored question identity and the current printed revision", async () => {
-    expect((await reader([mark("right")], "another-item").value.overviewProgress(child))?.marks).toEqual([]);
+    expect((await reader([mark("right")], { questionId: "another-item" }).value.overviewProgress(child))?.marks).toEqual([]);
     const stale = mark("right");
     stale.expected = { ...expected, identity: { ...expected.identity, printedRevision: "old" } };
     stale.observation = { ...stale.observation, identity: stale.expected.identity };
