@@ -554,7 +554,7 @@ describe.skipIf(skipTypstTests(process.env.WORKBOOK_V2_REQUIRE_TYPST === "1"))("
     const image = Buffer.from(photo.image_url.url.split(",")[1], "base64");
     expect(await sharp(image).metadata()).toMatchObject({ width: IMAGE.width, height: IMAGE.height, format: "jpeg" });
     expect(request.metadata.every(alias => Object.keys(alias).sort().join() === "box,item,kind,reach,region")).toBe(true);
-    expect(read.calls).toEqual(["frame", "claim", "admit", "settle", "extract", "apply", "outbox", "finish", "revision", "marks"]);
+    expect(read.calls).toEqual(["frame", "claim", "admit", "settle", "extract", "apply", "outbox", "finish", "revision", "marks", "revision"]);
     for (const value of [payload.workbook.id, payload.workbook.childId, PARENT, payload.itemAnswers[0].itemId, "acceptedForms", "workedSteps"])
       expect(JSON.stringify(request.metadata)).not.toContain(value);
     expect(request.metadata.filter(alias => alias.kind === "time")).toEqual(payload.pages[0].printContract.captures![0].fields.map(({ box, reach }, i) => ({
