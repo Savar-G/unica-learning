@@ -67,9 +67,6 @@ jobs:
           # Depth 2 fetches the commit and its parents: on pull_request HEAD^1 is the base and HEAD^2 the PR head, on a
           # push HEAD^1 is the commit before.
           fetch-depth: 2
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
-        with:
-          node-version: '22.23.2'
       - id: source
         if: github.event_name == 'pull_request'
         run: echo "tree=$(git rev-parse 'HEAD^{tree}')" >> "$GITHUB_OUTPUT"
@@ -83,6 +80,10 @@ jobs:
         run: node scripts/guide-links.mjs
       - id: initial-scope
         run: node .github/scripts/pr-scope.mjs >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        if: steps.initial-scope.outputs.run_changed_unit == 'true'
+        with:
+          node-version: '22.23.2'
       - name: Measure affected test workload
         id: workload
         if: steps.initial-scope.outputs.run_changed_unit == 'true'
