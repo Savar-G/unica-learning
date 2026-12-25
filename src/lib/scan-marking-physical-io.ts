@@ -1,7 +1,7 @@
 import { scanContentBounds } from "@/lib/scan-answer-reach";
 import { constants } from "node:fs";
 import { lstat, mkdir, open, readdir, realpath } from "node:fs/promises";
-import { basename, resolve } from "node:path";
+import { basename, resolve, sep } from "node:path";
 import { randomUUID } from "node:crypto";
 import sharp from "sharp";
 import ts from "typescript";
@@ -20,6 +20,7 @@ import { durableJson, fileJournal, loadComparisonAssets, rpcEvaluationBudget } f
 
 export const SOURCE_FILES = ["scripts/scan-marking-physical.mjs", "scripts/scan-marking-physical-cli.ts", "src/lib/scan-marking-physical.ts", "src/lib/scan-marking.ts", "src/lib/scan-marking-ai.ts", "src/lib/scan-marking-comparison.ts", "src/lib/scan-marking-comparison-run.ts", "scripts/scan-marking-comparison-cli.ts", "src/lib/scan-calibration.ts", "src/lib/scan-photo-image.ts", "src/lib/scan-marking-regions.ts", "src/lib/workbook-v2/contract.ts", "src/lib/scan-observation.ts", "src/lib/workbook-print-contract.ts", "src/lib/ai-openrouter.ts", "src/lib/ai-client.ts", "data/scan-marking-models.json", "data/scan-marking-physical-reviewed-evidence-20261107.json", "data/scan-marking-physical-reviewed-evidence-20261114.json", "supabase/migrations/20261107_scan_marking_physical_evaluation.sql", "package-lock.json"];
 export async function regularBytes(path: string, max = 25 * 1024 * 1024): Promise<Buffer> {
+  if (process.platform === "win32" && (await lstat(path)).isSymbolicLink()) throw Error("unsafe-or-oversized-file");
   const file = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW);
   try { const stat = await file.stat(); if (!stat.isFile() || stat.size > max || stat.size < 1) throw Error("unsafe-or-oversized-file"); return await file.readFile(); }
   finally { await file.close(); }
@@ -151,7 +152,7 @@ async function sourceHashes(root: string) {
   const hashes = new Map<string, string>();
   const visit = async (path: string): Promise<void> => {
     if (hashes.has(path)) return;
-    if (!path.startsWith(resolve(root) + "/")) throw Error("source-outside-checkout");
+    if (!path.startsWith(resolve(root) + sep)) throw Error("source-outside-checkout");
     const bytes = await regularBytes(path, 8 * 1024 * 1024);
     const contentHash = hashBytes(bytes);
     hashes.set(path, contentHash);
@@ -173,7 +174,7 @@ async function sourceHashes(root: string) {
       if (!spec.startsWith(".") && !spec.startsWith("@/")) continue;
       const base = spec.startsWith("@/") ? resolve(root, "src", spec.slice(2)) : resolve(path, "..", spec);
       let found = false;
-      for (const candidate of /\.(json|[cm]?tsx?)$/.test(base) ? [base] : [base + ".ts", base + ".tsx", base + "/index.ts"]) {
+      for (const candidate of /\.(json|[cm]?tsx?)$/.test(base) ? [base] : [base + ".ts", base + ".tsx", resolve(base, "index.ts")]) {
         try { await lstat(candidate); } catch { continue; }
         await visit(candidate); found = true; break;
       }
@@ -181,7 +182,7 @@ async function sourceHashes(root: string) {
     }
   };
   for (const file of SOURCE_FILES) await visit(resolve(root, file));
-  return Object.fromEntries([...hashes].map(([p, hash]) => [p.slice(resolve(root).length + 1), hash]).sort(([a], [b]) => a.localeCompare(b)));
+  return Object.fromEntries([...hashes].map(([p, hash]) => [p.slice(resolve(root).length + 1).replaceAll(sep, "/"), hash]).sort(([a], [b]) => a.localeCompare(b)));
 }
 export async function prepareFixedSet(source: string, out: string): Promise<ComparisonManifest> {
   const folder = await directory(source), bytes = await regularBytes(resolve(folder, "manifest.json"));

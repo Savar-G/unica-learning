@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process";
+import { readFileSync, writeFileSync } from "node:fs";
 import { constants } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { gitCommonDir } from "./worktree-deps.mjs";
 
@@ -8,24 +9,37 @@ export function localBudgetDir(root) {
   return process.env.GITHUB_ACTIONS === "true" ? null : gitCommonDir(root);
 }
 
+export function waitingLine(ownerFile, now = Date.now()) {
+  let owner = "another worktree";
+  try {
+    const { dir, since } = JSON.parse(readFileSync(ownerFile, "utf8"));
+    owner = `${dir} (running for ${Math.max(1, Math.round((now - since) / 60_000))} min)`;
+  } catch { }
+  return `Waiting for local checks in ${owner}. This command starts by itself when they finish: leave it running and do not start a second one.`;
+}
+
 // External (SQLite): SQLite releases its BEGIN IMMEDIATE lock automatically on process crash.
 export async function withLocalBudget(dir, work) {
   if (!dir) return work();
   const { DatabaseSync } = await import("node:sqlite");
   const db = new DatabaseSync(join(dir, "local-checks.sqlite"));
+  const ownerFile = join(dir, "local-checks-owner.json");
   try {
-    let waiting = false;
+    let nextLine = 0;
     for (;;) {
       try {
         db.exec("BEGIN IMMEDIATE");
         break;
       } catch (error) {
         if (error.errcode !== 5) throw error;
-        if (!waiting) console.error("Waiting for local checks in another worktree. Press Ctrl+C to cancel.");
-        waiting = true;
+        if (Date.now() >= nextLine) {
+          console.error(waitingLine(ownerFile));
+          nextLine = Date.now() + 60_000;
+        }
         await delay(250);
       }
     }
+    writeFileSync(ownerFile, JSON.stringify({ dir: basename(process.cwd()), since: Date.now() }));
     const controller = new AbortController();
     const stop = signal => controller.abort(signal);
     const signals = ["SIGINT", "SIGTERM", "SIGHUP"];
