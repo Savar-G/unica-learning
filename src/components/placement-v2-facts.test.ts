@@ -361,6 +361,39 @@ describe("a warm-up whose answers cannot be saved", () => {
     expect(saved()).toEqual(rights(2));
     expect(answersSent().map(({ body }) => body?.factId)).toEqual([drawn[0].id, drawn[1].id]);
   });
+
+  it("counts an answer once when the first copy reaches the server after the second", async () => {
+    await open();
+    vi.mocked(fetch).mockImplementationOnce(async (url, init) => {
+      const late: Sent = { path: String(url), method: "POST", at: performance.now(), body: JSON.parse(String(init!.body)) };
+      sent.push(late);
+      setTimeout(() => serve(late), 1500);
+      throw new TypeError("offline");
+    });
+    await answer(0);
+    expect(alert()).toBe(STILL_SAVING);
+    expect(saved()).toEqual([]);
+    await answer(1);
+    await tick(400);
+    expect(saved()).toEqual(rights(2));
+    await answer(2);
+    await tick(2000);
+    expect(saved()).toEqual(rights(3));
+    expect(alert()).toBeNull();
+    expect(answersSent().map(({ body }) => body?.factId)).toEqual([drawn[0].id, ...drawn.slice(0, 3).map(({ id }) => id)]);
+  });
+
+  it("keeps the answer and the child's place when the server is busy and refuses it", async () => {
+    await open();
+    vi.mocked(fetch).mockImplementationOnce(async () => new Response(JSON.stringify({ error: "busy" }), { status: 503 }));
+    await answer(0);
+    expect(alert()).toBe(STILL_SAVING);
+    expect(showing()).toBe(shownAs(1));
+    await answer(1);
+    await tick(1000);
+    expect(alert()).toBeNull();
+    expect(saved()).toEqual(rights(2));
+  });
 });
 
 describe("a warm-up that ends with answers still waiting", () => {
