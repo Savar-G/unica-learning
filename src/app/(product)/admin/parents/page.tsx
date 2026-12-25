@@ -12,7 +12,7 @@ export const metadata = pageMetadata({ path: PATH, title: "Admin: families", des
 
 export default async function ParentsPage({ searchParams }: PageProps<"/admin/parents">) {
   const query = await searchParams;
-  const { who, d, progress } = await loadDashboard(query);
+  const { who, d, progress } = await loadDashboard(query, { progress: true });
   const view = query.view === "list" ? "list" : "board";
   const q = typeof query.q === "string" ? query.q.trim() : "";
   const found = d.families.filter((f) => familyMatches(f, q));
