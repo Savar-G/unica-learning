@@ -90,6 +90,12 @@ it("opens the camera flow on the child in view in the dashboard", async () => {
   expect(await render()).toContain("camera flow: Leo, Iris");
 });
 
+it("opens on the child a marks email names, and ignores a child who is not theirs", async () => {
+  state.remembered = "c1";
+  expect(await render({ c: "c2" })).toContain("camera flow: Leo, Iris");
+  expect(await render({ c: "someone-else" })).toContain("camera flow: Iris, Leo");
+});
+
 it("asks a desktop for a phone, with a QR code of the page's address only and the email button", async () => {
   state.ua = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36";
   state.remembered = "c2";

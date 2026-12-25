@@ -12,12 +12,13 @@ import { ScanAway } from "@/components/scan-away";
 import { pageMetadata, SITE_URL } from "@/lib/metadata";
 import { parentDashboard } from "@/lib/parent-dashboard-server";
 import { pickChild } from "@/lib/parent-shell";
-import { CONTINUE_HERE, continueHerePath, scanPageUrl, scanScreen, scanSignInPath } from "@/lib/scan-tab";
+import { CONTINUE_HERE, SCAN_CHILD, continueHerePath, scanPageUrl, scanScreen, scanSignInPath } from "@/lib/scan-tab";
 import { dayPages } from "@/lib/scan-stack";
 import { isUuid } from "@/lib/workbook-content";
 import { loadFamilyZone } from "@/lib/family-time-server";
 import { PACIFIC_ZONE } from "@/lib/family-time";
 import { parentId, sessionClient } from "@/lib/supabase-auth";
+import { marksReadyEmailOn } from "@/lib/marks-ready-server";
 import { workbooksHistoryShown, workbooksPage } from "@/lib/workbooks-page-server";
 
 export const metadata = pageMetadata({ path: "/account/scan", title: "Scan pages", description: "Save a finished workbook page.", index: false });
@@ -61,7 +62,7 @@ export default async function ScanPage({ searchParams }: PageProps<"/account/sca
   const list = family.filter((_, i) => opens[i]);
   const found = query.w || query.p ? await focusedPage(db, query.w, query.p).catch(() => null) : null;
   const focus = list.some((k) => k.id === found?.childId) ? found : null;
-  const inView = list.find((k) => k.id === focus?.childId) ?? pickChild(list, null, dashboard?.remembered ?? null);
+  const inView = list.find((k) => k.id === (focus?.childId ?? query[SCAN_CHILD])) ?? pickChild(list, null, dashboard?.remembered ?? null);
   const ordered = inView ? [inView, ...list.filter((k) => k.id !== inView.id)] : list;
   const allPages = (await Promise.all(ordered.map(async (k) =>
     workbooksHistoryShown(await workbooksPage(db, parent, admin, k.id, { dashboard: Boolean(dashboard) }).catch(() => null)) ? k.id : null))).filter((id): id is string => id !== null);
@@ -72,14 +73,14 @@ export default async function ScanPage({ searchParams }: PageProps<"/account/sca
     : <SupportPage label="Your account" title="Scan pages">{back}{children}</SupportPage>;
 
   if (screen === "camera") {
-    return frame(<ScanPages timeZone={timeZone} childrenList={ordered} parent={parent} noticeAcknowledged={Boolean(notice.data)} focus={focus} allPages={allPages} />);
+    return frame(<ScanPages timeZone={timeZone} childrenList={ordered} parent={parent} noticeAcknowledged={Boolean(notice.data)} focus={focus} allPages={allPages} emailsMarks={marksReadyEmailOn()} />);
   }
 
   const url = scanPageUrl(origin(h));
   const qr = await QRCode.toString(url, { type: "svg", margin: 0, errorCorrectionLevel: "M", color: { dark: "#2b2622", light: "#ffffff" } });
   const pages = inView ? `${inView.first_name}'s finished pages` : "each finished page";
   const here = continueHerePath(focus);
-  const stack = inView && <ScanPages timeZone={timeZone} mode="desktop" childrenList={ordered} parent={parent} noticeAcknowledged={Boolean(notice.data)} allPages={allPages} />;
+  const stack = inView && <ScanPages timeZone={timeZone} mode="desktop" childrenList={ordered} parent={parent} noticeAcknowledged={Boolean(notice.data)} allPages={allPages} emailsMarks={marksReadyEmailOn()} />;
   return frame(<ScanAway qr={qr} pages={pages} childId={inView?.id ?? null} here={here} stack={stack} dashboard={Boolean(dashboard)} />,
     dashboard ? <Link className="btn ghost sm" href={here}>Upload photos</Link> : undefined);
 }

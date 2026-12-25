@@ -379,6 +379,7 @@ export const DATABASE_CHECKS: readonly { table: string; name: string; definition
   {"table":"learning_events","name":"learning_events_transfer_evidence_check","definition":"CHECK (((question_source <> 'transfer'::text) OR ((evidence_kind IS NOT NULL) AND (evidence_id IS NOT NULL) AND (evidence_kind = 'call'::text))))"},
   {"table":"learning_events","name":"learning_events_workbook_page_check","definition":"CHECK (((workbook_page >= 1) AND (workbook_page <= 9999)))"},
   {"table":"learning_events","name":"learning_events_workbook_question_check","definition":"CHECK (((workbook_question >= 1) AND (workbook_question <= 9999)))"},
+  {"table":"marks_ready_notices","name":"marks_ready_notices_email_state_check","definition":"CHECK ((email_state = ANY (ARRAY['pending'::text, 'sending'::text, 'sent'::text, 'unknown'::text, 'skipped'::text])))"},
   {"table":"maya_call_alerts","name":"maya_call_alerts_check","definition":"CHECK (((status <> 'sent'::text) OR (email_id IS NOT NULL)))"},
   {"table":"maya_call_alerts","name":"maya_call_alerts_email_id_check","definition":"CHECK (((char_length(email_id) >= 1) AND (char_length(email_id) <= 100)))"},
   {"table":"maya_call_alerts","name":"maya_call_alerts_error_check","definition":"CHECK ((char_length(error) <= 500))"},
