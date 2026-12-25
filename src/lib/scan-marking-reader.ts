@@ -61,8 +61,8 @@ export function scanMarkingReader(db: SupabaseClient<Database>) {
     const read = async (part: typeof wanted) => {
       for (let after: string | null = null; ;) {
         const query = db.from("scan_marking_items").select("id,expected,observation,original_event,event_id,evidence_at,model,prompt", { count: "exact" })
-          .eq("parent_id", parent).eq("child_id", child).in("workbook_id", [...new Set(part.map((p) => p.workbookId))])
-          .in("printed_revision", [...new Set(part.map((p) => p.printedRevision))]).in("page_id", [...new Set(part.map((p) => p.pageId))]);
+          .eq("parent_id", parent).eq("child_id", child).in("workbook_id", part.map((p) => p.workbookId))
+          .in("printed_revision", part.map((p) => p.printedRevision)).in("page_id", part.map((p) => p.pageId));
         const page: { data: MarkRow[] | null; count: number | null; error: unknown } = await (after ? query.gt("id", after) : query).order("id").limit(MARKS_PER_READ).retry(false);
         reads++;
         if (page.error || !page.data || page.count === null || (!page.data.length && page.count > 0)) throw new Error("marking_store");
