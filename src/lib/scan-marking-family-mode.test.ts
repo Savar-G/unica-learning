@@ -4,6 +4,7 @@ import type { Database } from "@/lib/database";
 import { scanChecksAccess, scanChecksDecision } from "./scan-marking-access";
 import { markingAccess, markingDecision, processScanMarking, recoverScanMarking, scanMarkingServerReadiness, type ChildPlanAccess, type ChildPlanReason } from "./scan-marking-server";
 
+vi.mock("@supabase/supabase-js", async (original) => (await import("@/lib/testing/no-read-retries")).noReadRetries(original as never));
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/supabase-auth", () => ({ adminClient: () => null }));
 const profile = vi.hoisted(() => ({ calls: 0 }));

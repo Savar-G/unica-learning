@@ -5,6 +5,7 @@ import { expectedItems, firstObservation } from "@/lib/scan-observation";
 import { setProductObserver, type ProductEvent } from "@/lib/product-monitoring";
 import { markingAccess, processScanMarking, publishMarkChange, readScanMarking, recoverScanMarking, scanMarkingServerReadiness } from "./scan-marking-server";
 
+vi.mock("@supabase/supabase-js", async (original) => (await import("@/lib/testing/no-read-retries")).noReadRetries(original as never));
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/supabase-auth", () => ({ adminClient: () => null }));
 const profile = vi.hoisted(() => ({ failed: false, calls: 0 }));

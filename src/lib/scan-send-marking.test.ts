@@ -7,6 +7,7 @@ import {
 } from "./scan-send-marking";
 import type { ProcessMarkingOptions } from "./scan-marking-server";
 
+vi.mock("@supabase/supabase-js", async (original) => (await import("@/lib/testing/no-read-retries")).noReadRetries(original as never));
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/supabase-auth", () => ({ adminClient: () => null }));
 const ai = vi.hoisted(() => ({ transports: 0 }));

@@ -8,6 +8,7 @@ import * as image from "@/app/api/account/scans/[id]/image/route";
 import * as notice from "@/app/api/account/scans/notice/route";
 import ScanPage from "@/app/(product)/account/(dashboard)/scan/page";
 
+vi.mock("@supabase/supabase-js", async (original) => (await import("@/lib/testing/no-read-retries")).noReadRetries(original as never));
 vi.mock("server-only", () => ({}));
 vi.mock("@/components/scan-pages", () => ({ ScanPages: () => null }));
 const requestAuth = vi.hoisted(() => ({ db: null as SupabaseClient<Database> | null, signedIn: true, claimsMatch: true }));
