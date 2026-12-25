@@ -492,11 +492,11 @@ test("the assessment launch bars run as their own job, on one machine with every
   assert.equal(pkg.scripts["assessment:bars"], "node scripts/assessment-bars.mjs");
 });
 
-test("the parent-journey pilot is advisory, full-run only, and keeps small failure-only evidence for three days", () => {
+test("the parent-journey pilot is advisory, runs for main and by hand but not for pull requests, and keeps small failure-only evidence for three days", () => {
   const workflow = readWorkflow();
   const job = getJobBlock(workflow, "parent-journey");
   assert.ok(job, "parent-journey job must exist");
-  assert.match(job, /if: needs\.scope\.outputs\.mode == 'full'\n/);
+  assert.match(job, /\n {4}if: github\.event_name != 'pull_request'\n/);
   assert.match(job, /timeout-minutes: 6\n/);
   assert.match(job, /runs-on: ubuntu-24\.04\n/);
   assert.doesNotMatch(getJobBlock(workflow, "test"), /parent-journey/);
