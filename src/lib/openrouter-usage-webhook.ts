@@ -23,7 +23,7 @@ type Reason =
   | "payload_shape" | "resource_shape" | "scope_shape" | "span_shape" | "attribute_shape"
   | "service_name" | "too_many_spans" | "duplicate_key" | "value_type" | "bad_value" | "values_disagree"
   | "no_usage" | "missing_id" | "bad_id" | "missing_model" | "bad_model" | "other_workspace" | "bad_start_time"
-  | "write_timeout" | "write_failed" | "all_spans_skipped" | "unexpected";
+  | "write_timeout" | "write_failed" | "unexpected";
 
 class Refused extends Error {
   constructor(readonly reason: Reason, readonly allowlistedKey?: string) { super(reason); }
@@ -206,7 +206,7 @@ export async function receiveProviderUsage(request: Request, options: WebhookOpt
   } catch (error) {
     return error instanceof Refused ? logged(400, error.reason, error.allowlistedKey) : logged(400, "unexpected");
   }
-  if (!rows.length) return logged(204, "all_spans_skipped");
+  if (!rows.length) return response(204);
   try {
     await options.write(rows, signal);
     return response(204);
