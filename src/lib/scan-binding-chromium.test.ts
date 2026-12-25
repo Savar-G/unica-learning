@@ -22,10 +22,11 @@ describe.skipIf(!chromium)("binding a photo to its printed page", () => {
   const THREE = () => 3, EIGHT = () => 8;
 
   function twoCopies(small: Raster, large: Raster) {
-    const size = { width: 2600, height: 1900 };
+    const scale = 0.65;
+    const size = { width: 2600 * scale, height: 1900 * scale };
     const onto = { ...size, channels: 1 as const, data: new Uint8Array(size.width * size.height).fill(96) };
-    photographed(small, size, uprightCorners({ width: 800, height: 1900 }, PAGE_SIZE, 420), { onto });
-    const at = uprightCorners({ width: 1500, height: 1900 }, PAGE_SIZE, 60).map((c) => ({ x: c.x + 1000, y: c.y }));
+    photographed(small, size, uprightCorners({ width: 800 * scale, height: size.height }, PAGE_SIZE, 420 * scale), { onto });
+    const at = uprightCorners({ width: 1500 * scale, height: size.height }, PAGE_SIZE, 60 * scale).map((c) => ({ x: c.x + 1000 * scale, y: c.y }));
     photographed(large, size, at, { onto });
     return photoJpeg(onto);
   }
@@ -46,6 +47,7 @@ describe.skipIf(!chromium)("binding a photo to its printed page", () => {
     m.photos.set(id, { parent: PARENT, state: "saved", createdAt: now, expiresAt: now + 86_400_000, bytes, storedBytes: 1, frame: { printedRevision: REVISION, book: { printedRevision: REVISION }, page: { printContract: page.contract, imagePath: "printed.png", qrToken: page.token, questions: page.questions, others: [] } } });
     const preview = await runScanCrops(m.store, { parent: PARENT, photo: id }, "00000000-0000-4000-8000-000000000001");
     expect(preview).toEqual({ status: "refused", reason: "ambiguous-page" });
+    expect(m.calibrations.get(id)?.result?.details?.qrRead).toBe(0);
     expect(m.filesOf(id)).toEqual([]);
   });
 
