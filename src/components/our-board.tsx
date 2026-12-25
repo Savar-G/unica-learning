@@ -116,7 +116,7 @@ export interface OurBoardProps {
   at: { book: string; page: number; question: number | null };
   chat?: { id: string; batches: readonly Batch[]; carry?: { book: string; page: number; question: number | null } };
   onChange?: (history: BoardHistory) => void;
-  restore?: BoardHistory | null;
+  restore?: BoardHistory | null | (() => BoardHistory | null);
   label: string;
   caption: ReactNode;
   still: boolean;
@@ -157,7 +157,9 @@ const NOTES: Record<SessionNote, string> = {
 function LiveBoard({ question, chat, onChange, restore, label, caption, still, draftKey, store }: OurBoardProps & { draftKey: string; store: DraftStore | null }) {
   const [restored] = useState(() => {
     const draft = store ? loadDraft(store, draftKey) : null;
-    return chat ? startingChatBoard(restore ?? null, draft) : draft;
+    if (!chat) return draft;
+    const saved = typeof restore === "function" ? restore() : restore;
+    return startingChatBoard(saved ?? null, draft);
   });
   const [session] = useState(() =>
     createBoardSession({
