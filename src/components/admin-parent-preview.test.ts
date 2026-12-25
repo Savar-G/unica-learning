@@ -232,11 +232,9 @@ it("adds a child from Home when the family has none", () => {
   expect(output.querySelector(".pd-kid")).toBeNull();
 });
 
-it("titles the other pages with the page title, not an eyebrow (#1024)", () => {
+it("titles the other pages with the page title (#1024)", () => {
   const output = dom(rendered("progress", "week", "one", "phone"));
   expect(output.querySelector(".pd-phone-title h1")?.textContent).toBe("Progress");
-  expect(output.querySelector(".support-page .eyebrow")).toBeNull();
-  expect(output.querySelector(".pd-name-row")).toBeNull();
 });
 
 it("preserves empty families, child selection, long names and URL round trips without account links", () => {

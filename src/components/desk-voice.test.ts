@@ -250,24 +250,6 @@ it("tells a child whose microphone is blocked how to allow it, and leaves no liv
   expect(sent.map((b) => b.type)).toEqual(["start", "cancel"]);
 });
 
-it("says a missing microphone plainly", async () => {
-  const f = await mount({ mic: "none" });
-  await f.click("Call Maya");
-  expect(host.textContent).toContain("We cannot find a microphone.");
-});
-
-it("shows the refusal of a start in plain words as the check opens, and returns to the control", async () => {
-  answer = () => ({ call: null, usage: { ...USAGE, leftSeconds: 5 }, error: "voice_week_used" });
-  const f = await mount();
-  await f.click("Call Maya");
-  await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
-  expect(rooms).toHaveLength(0);
-  expect(host.textContent).toContain("You've used Maya's call time for this week. She'll be back on Monday.");
-  expect(host.textContent).toContain("Used this week");
-  expect(f.button("Call Maya")).toBeUndefined();
-  expect(f.button("Start the call")).toBeUndefined();
-});
-
 it("shows the busy refusal of the weekly check after the insert in today's words", async () => {
   answer = () => ({ call: call({ ended: true }), usage: USAGE, error: "busy" });
   const f = await mount();

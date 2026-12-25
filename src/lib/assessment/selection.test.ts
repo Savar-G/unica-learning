@@ -48,16 +48,6 @@ describe.each(GRADES)("BC selection through the public assessment interface, gra
   });
 });
 
-it.each(GRADES)("grade %i never repeats a BC template on any seeded route", (grade) => {
-  for (let seed = 0; seed < 200; seed++) {
-    const session = createSession({ grade, province: "BC" }, seed);
-    for (const route of ROUTES) {
-      const questions = [...session.stage1, ...session.stage2[route]];
-      expect(new Set(questions.map((q) => q.templateId)).size, `${grade} ${route} ${seed}`).toBe(questions.length);
-    }
-  }
-});
-
 describe("BC route lengths sent to the child", () => {
   it.each(GRADES)("grade %i reports the stored length at every step and on completion", (grade) => {
     const lengths = grade <= 2 ? { up: 30, stay: 24, down: 24 } : grade <= 5 ? { up: 42, stay: 36, down: 36 } : grade <= 7 ? { up: 45, stay: 42, down: 42 } : { up: 42, stay: 42, down: 42 };

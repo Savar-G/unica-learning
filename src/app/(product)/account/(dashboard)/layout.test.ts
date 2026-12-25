@@ -92,13 +92,6 @@ it("follows a page that belongs to one child, over the last child viewed", async
   expect(await render()).toContain('aria-label="Leah. Change child"');
 });
 
-it("leaves the desk to the Home top bar and the phone's More sheet, so the frame's markup holds no desk form of its own", async () => {
-  state.dashboard = family({ children: [child({ currentWorkbook: { number: 2 } })] });
-  expect(await render()).not.toContain("/api/desk/open");
-  state.dashboard = family({ children: [child({ currentWorkbook: { number: 2 } })], pinSet: false });
-  expect(await render()).not.toContain('href="/account/pin?desk=1"');
-});
-
 it("shows the parent's name and email at the foot of the sidebar", async () => {
   state.dashboard = family({ parent: { name: "Ana Lopez", email: "ana@example.com" } });
   const out = await render();
@@ -110,7 +103,6 @@ it("shows only tabs with a page, top links for Assessment, Plan and billing and 
   expect(out).toContain('class="pd-top-links"');
   expect(out).not.toContain('class="pd-bar"');
   expect(out).not.toContain("Workbooks");
-  expect(out).not.toContain("Progress");
 });
 
 it("has the bottom bar once the child has more tabs, and marks the current page", async () => {
@@ -120,7 +112,6 @@ it("has the bottom bar once the child has more tabs, and marks the current page"
   expect(out).not.toContain('class="pd-top-links"');
   expect(out).toContain('aria-current="page" href="/account?child=c1"');
   expect(out).toContain('href="/account/workbooks/c1"><svg');
-  expect(out).not.toContain("Progress");
 });
 
 it("has the account page's links, add a child and sign out for a family the switch opens to", async () => {

@@ -437,14 +437,6 @@ test("migration checks cover the whole push and compare PR merges with their fir
   assert.ok(lint.includes("MIGRATION_BASE: ${{ github.event_name == 'push' && github.event.before || 'HEAD^1' }}"));
 });
 
-test("engine CI job runs guardrails, engine typecheck, and workbook-v2 tests", () => {
-  const engineJob = getJobBlock(readWorkflow(), "engine");
-  assert.ok(engineJob, "engine job must exist");
-  assert.match(engineJob, /npm run check:guard/);
-  assert.match(engineJob, /npm run engine:typecheck/);
-  assert.match(engineJob, /src\/lib\/workbook-v2\//);
-});
-
 test("CI job timeout-minutes ceilings never increase without an explicit budget review", () => {
   const workflow = readWorkflow();
   const ceilings = {

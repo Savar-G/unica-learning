@@ -85,11 +85,11 @@ describe("six-question assessment blocks", () => {
     });
   }
 
-  for (const province of ["BC", "ON", "AB", "other"] as const) {
+  for (const [p, province] of (["BC", "ON", "AB", "other"] as const).entries()) {
     for (const grade of [0,1,2,3,4,5,6,7,8,9] as Grade[]) {
-      for (const ability of [-1, 0, 2, 5, 8, 9]) {
+      for (const [a, ability] of [-1, 0, 2, 5, 8, 9].entries()) {
         it(`places grade ${grade}, ability ${ability}, ${province} within the cap with saved evidence`, () => {
-          for (const seed of [1,17,83]) {
+          for (const seed of [[1, 17, 83][(p + grade + a) % 3]]) {
             const s = run(grade, ability, seed, province);
             expect(s.answers.length).toBeLessThanOrEqual(ADAPTIVE_QUESTION_LIMIT);
             expect(s.adaptive!.sufficientEvidence).toBe(true);

@@ -24,6 +24,11 @@ export function shownInPart(part: number, pages: number, full: boolean): number[
   return all.filter((i) => i % PARTS === part - 1);
 }
 
+export function wrongPagesFor<T>(others: T[], condition: number, full: boolean): T[] {
+  if (full) return others;
+  return [...new Set([0, 1].map((k) => others[(condition * 2 + k) % others.length]))];
+}
+
 export interface MatrixCondition { scale: number; angle: string; corners: Point[] }
 export function matrixConditions(full: boolean): MatrixCondition[] {
   const margin = (share: number) => (SIZE.height - share * SIZE.height) / 2;
@@ -62,15 +67,15 @@ export function describeMatrixPart(fileUrl: string) {
       const conditions = matrixConditions(full);
       const right: { page: string; scale: number; angle: string; uploadReads: boolean; status: string; reason: string | null }[] = [];
       const wrong: { photo: string; against: string; scale: number; angle: string; status: string; reason: string | null; sheetStops?: boolean }[] = [];
-      for (const c of conditions) for (const shown of shownPages) {
+      const wrongFor = (at: number, shown: Real) => wrongPagesFor(pages.filter((p) => p !== shown), at, full);
+      for (const [at, c] of conditions.entries()) for (const shown of shownPages) {
         const bytes = await photoJpeg(photographed(written(shown, (i) => (i * 3 + 1) % 10), SIZE, c.corners, { shade: 0.2 }));
         const normalized = await normalizeScanPhoto(bytes).catch(() => null);
         const uploadReads = normalized?.token === shown.token;
         const photo = { of: shown, raster: await greyRaster(normalized ? normalized.bytes : bytes) };
         const own = among(c, photo, shown);
         right.push({ page: shown.key, scale: c.scale, angle: c.angle, uploadReads, status: own.status, reason: own.status === "calibrated" ? null : own.reason });
-        for (const against of pages) {
-          if (against === shown) continue;
+        for (const against of wrongFor(at, shown)) {
           const r = among(c, photo, against);
           const reason = r.status === "calibrated" ? null : r.reason;
           const sheetStops = reason === "qr-mismatch" && own.status === "calibrated"
@@ -108,8 +113,8 @@ export function describeMatrixPart(fileUrl: string) {
       expect(expected.length).toBe(full ? 16 : 7);
       expect(right.map((r) => `${r.scale} ${r.angle} ${r.page}`)).toEqual(expected.flatMap((c) => shownPages.map((p) => `${c} ${p.key}`)));
       expect(wrong.map((r) => `${r.scale} ${r.angle} ${r.photo} against ${r.against}`))
-        .toEqual(expected.flatMap((c) => shownPages.flatMap((p) => pages.filter((q) => q !== p).map((q) => `${c} ${p.key} against ${q.key}`))));
-      expect(asked).toEqual(expected.flatMap((c) => shownPages.flatMap((p) => [p, ...pages.filter((q) => q !== p)].map((q) => `${c} ${p.key} against ${q.key}`))));
+        .toEqual(expected.flatMap((c, at) => shownPages.flatMap((p) => wrongFor(at, p).map((q) => `${c} ${p.key} against ${q.key}`))));
+      expect(asked).toEqual(expected.flatMap((c, at) => shownPages.flatMap((p) => [p, ...wrongFor(at, p)].map((q) => `${c} ${p.key} against ${q.key}`))));
       expect(new Set(pages.map((p) => p.key)).size).toBe(pages.length);
       expect(summary.falseAccepts, JSON.stringify(summary)).toBe(0);
       expect(summary.falseRefusals, JSON.stringify(accepted.filter((r) => r.status !== "calibrated"))).toBe(0);

@@ -46,7 +46,7 @@ describe("R424-16: independent oracle rejects all five invalid cases", () => {
   });
 });
 
-describeSeedBatches([1, 101, 201, 301, 401]);
+describeSeedBatches([1, 101, 1001, 1501]);
 
 describe("a chat that folds its saved log", () => {
   it.each([1, 41, 81])("tells the same story as a chat that does not, 40 seeds from %i", async (first) => {

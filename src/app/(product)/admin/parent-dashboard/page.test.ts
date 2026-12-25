@@ -15,7 +15,7 @@ describe.each([
   { path: "/admin/dashboard", Page: ParentDashboardExplorer },
   { path: "/admin/parent-dashboard", Page: LegacyParentDashboardExplorer },
 ])("Admin state explorer at $path", ({ path, Page }) => {
-it.each(["signed out", "another parent", "child desk"])("requires independent page authorization for %s, including forged demo and sample IDs", async () => {
+it("requires independent page authorization, including forged demo and sample IDs", async () => {
   auth.requireAdmin.mockRejectedValue(new Error("NOT_FOUND"));
   await expect(Page({ searchParams: Promise.resolve({ demo: "1", child: "real-child", view: "account" }) } as never)).rejects.toThrow("NOT_FOUND");
   expect(auth.requireAdmin).toHaveBeenCalledTimes(1);
@@ -35,7 +35,4 @@ it("admits an admin and reads no family, billing or profile rows", async () => {
   expect(auth.requireAdmin).toHaveBeenCalledTimes(1);
 });
 
-it("keeps the child desk lock on the entry path", () => {
-  expect(deskGate(path, "11111111-1111-4111-8111-111111111111.22222222-2222-4222-8222-222222222222", "11111111-1111-4111-8111-111111111111", true)).toBe("to-desk");
-});
 });

@@ -9,6 +9,8 @@ import { freezeTestLevel } from "@/lib/workbook-v2-bank/freeze-level";
 import { importDraft } from "@/lib/workbook-v2-bank/import-draft";
 import { reportQuestions } from "@/lib/assessment-v2-report/findings";
 
+vi.mock("@/lib/workbook-v2/checks/images", async (original) =>
+  (await import("@/lib/workbook-v2/testing/skip-image-checks")).skipImageChecks(original));
 vi.mock("server-only", () => ({}));
 
 const { assessmentV2Access } = await import("./access-server");

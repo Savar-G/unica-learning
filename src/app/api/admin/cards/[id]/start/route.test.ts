@@ -13,7 +13,6 @@ vi.mock("@/lib/family-deletion-store", () => ({ holdPlanStart: f.hold, endCardOp
 const planStates = vi.hoisted(() => ({ value: null as unknown }));
 vi.mock("@/lib/plan-state-server", () => ({ livePlanStates: () => planStates.value }));
 import { POST } from "./route";
-import { POST as mainPOST } from "./main-724f38b4.fixture";
 import { sweepPlanReads } from "@/lib/card-reconcile";
 import { setProductObserver } from "@/lib/product-monitoring";
 import { planAccessRule } from "@/lib/plan-access";
@@ -329,12 +328,6 @@ describe("the start opens access with no webhook", () => {
   });
 });
 
-it("main maps the legacy sibling refusal to its existing generic failure", async () => {
-  f.start.mockRejectedValue(new Error("plan start admission: family_plan_upgrade_required"));
-  const response = await mainPOST(request(), context);
-  expect(response.status).toBe(502);
-  expect(await response.json()).toEqual({ ok: false, error: "failed" });
-});
 it("PR B returns a typed sibling stop for the admin card", async () => {
   f.start.mockRejectedValue(new Error("plan start admission: family_plan_upgrade_required"));
   const response = await POST(request(), context);

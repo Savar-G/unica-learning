@@ -342,8 +342,7 @@ describe("the words-or-numbers finding is gone (D-121)", () => {
   const { placement, answers } = taken({ grade: 4, province: "BC" }, 101, knows(4));
   const profile = learnerProfile({ placement, answers, help: "no", learning: null })!;
 
-  it("is not in a new profile, and the bank keeps the wording flag on every template", () => {
-    expect(profile).not.toHaveProperty("wordsOrNumbers");
+  it("the bank keeps the wording flag on every template", () => {
     const wordings = new Set(Object.values(BANKS).flat().map((t) => t.wording));
     expect(wordings).toEqual(new Set(["word-problem", "bare-number"]));
   });

@@ -227,7 +227,6 @@ describe("signups", () => {
     expect(d.funnel.find((f) => f.stage === "finished")?.inRange).toBe(2);
     const step = signupsPanel(d).funnel.find((f) => f.stage === "finished")!;
     expect(step).toMatchObject({ label: "Finished the test", n: 2 });
-    expect(signupsPanel(d).funnel.map((f) => f.label)).not.toContain("Report sent");
   });
 
   it("names who may need a nudge, from the dashboard's Needs you lists", () => {

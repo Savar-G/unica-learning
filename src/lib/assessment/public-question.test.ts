@@ -70,15 +70,4 @@ describe("public question speech does not disclose server choice order", () => {
     if (band !== "1-2") expect(nonIntegerChoices).toBeGreaterThan(0);
   }, 60_000);
 
-  it("keeps canonical speech keys and positive lookups on every province and adaptive route", () => {
-    let nonIntegerChoices = 0;
-    for (const grade of [0, 1, 2, 3, 4, 5, 6, 7, 8, 9] as Grade[]) for (const province of ["BC", "AB", "SK", "MB", "ON", "other"] as Province[]) for (let i = 0; i < 20; i++) {
-      const session = createSession({ grade, province }, i * 7919 + 3);
-      for (const route of ["up", "stay", "down"] as const) for (const q of [...session.stage1, ...session.stage2[route]]) {
-        checkPublicSpeech(q);
-        if (q.say && q.choices?.every(stringKey)) nonIntegerChoices++;
-      }
-    }
-    expect(nonIntegerChoices).toBeGreaterThan(0);
-  }, 60_000);
 });

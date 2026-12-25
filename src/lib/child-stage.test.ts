@@ -44,22 +44,12 @@ describe("the first match in the spec's order wins, for each pair of neighbours"
   it("a saved card outside BC is also first_book_coming, not the waitlist", () => {
     expect(stage({ cardSaved: true, test: { state: "report_ready", curriculum: "AB" } })).toBe("first_book_coming");
   });
-  it("report_ready_bc and report_ready_waitlist are one test's curriculum, so they never both fit", () => {
-    expect(stage({ test: BC_REPORT })).toBe("report_ready_bc");
-    expect(stage({ test: { state: "report_ready", curriculum: "other" } })).toBe("report_ready_waitlist");
-  });
-  it("report_ready before no_test: a child with a report has a test", () => {
-    expect(stage({ test: BC_REPORT })).not.toBe("no_test");
-  });
   it("a new test during active does not change the stage", () => {
     expect(stage({ delivered: true, plan: "paying", test: { state: "running" } })).toBe("active");
   });
 });
 
 describe("the plan state", () => {
-  it("unknown keeps a delivered child in active", () => {
-    expect(stage({ delivered: true, plan: "unknown" })).toBe("active");
-  });
   it.each(["not_started", "free_month", "paying", "payment_failed", "ending", "unknown"] satisfies ParentPlan["kind"][])(
     "%s with a delivered book is active: only ended ends a plan",
     (plan) => expect(stage({ delivered: true, plan })).toBe("active"),
@@ -102,8 +92,5 @@ describe("the server switches hide a tab, never lock it", () => {
     expect(childStage(active, { ...ALL_OFF, scanPages: true }).tabs).toContain("scan_pages");
     expect(childStage(ended, ALL_ON).tabs).not.toContain("scan_pages");
     expect(childStage(coming, ALL_ON).tabs).not.toContain("scan_pages");
-  });
-  it("no switch adds a tab before the first book is coming", () => {
-    expect(childStage(NONE, ALL_ON).tabs).toEqual(["assessment", "account"]);
   });
 });

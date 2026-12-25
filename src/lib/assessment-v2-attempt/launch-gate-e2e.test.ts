@@ -22,6 +22,8 @@ import { memoryWorkbookStartStore, type MemoryWorkbookStartStore } from "@/lib/w
 import type { WorkbookStartStore } from "@/lib/workbook-v2-publish/workbook-start";
 import { createPlacementFunnel, PLACEMENT_FUNNEL_EVENTS, placementFunnel, type FunnelChannel } from "./funnel";
 
+vi.mock("@/lib/workbook-v2/checks/images", async (original) =>
+  (await import("@/lib/workbook-v2/testing/skip-image-checks")).skipImageChecks(original));
 vi.mock("server-only", () => ({}));
 
 const page = vi.hoisted(() => ({

@@ -9,6 +9,8 @@ import { makeBook, type ChildBook, type MakeBookDeps } from "./make-book";
 import { memoryFiles, memoryPublishStore } from "./memory-store";
 import { CHILD, PARENT, STORE_OPTIONS, deps, drawnPages } from "./publish.fixtures";
 
+vi.mock("@/lib/workbook-v2/checks/images", async (original) =>
+  (await import("@/lib/workbook-v2/testing/skip-image-checks")).skipImageChecks(original));
 vi.mock("server-only", () => ({}));
 
 type Mark = Awaited<ReturnType<MarkSource["marks"]>>[number];

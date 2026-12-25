@@ -9,6 +9,9 @@ import { goalMonthsOf, projectionMonths, reportPath } from "./path";
 import { buildReportPlanning, type ReportPlanningInput, type ReportPlanningStore } from "./planning";
 import { planWorkbook1, previewBookId, previewQrText, type ReportStart, type Workbook1Plan } from "./workbook-plan";
 
+vi.mock("@/lib/workbook-v2/checks/images", async (original) =>
+  (await import("@/lib/workbook-v2/testing/skip-image-checks")).skipImageChecks(original));
+
 const CHILD = "30000000-0000-4000-8000-000000000001";
 const TOPICS = Array.from({ length: 20 }, (_, i) => i + 1);
 const topicRef = (level: string, topic: number) => ({ levelId: `level-${level}`, topicId: `${level}-${topic}` });

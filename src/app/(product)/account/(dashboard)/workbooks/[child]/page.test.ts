@@ -137,11 +137,6 @@ it("refuses a foreign or missing child before the schedule or history access", a
   for (const child of ["foreign", "missing"]) await expect(page(child)).rejects.toThrow("not-found");
   expect(fake.days).not.toHaveBeenCalled(); expect(fake.access).not.toHaveBeenCalled();
 });
-it("preserves sign-in and dashboard access", async () => {
-  fake.parent = null; await expect(page()).rejects.toThrow("redirect:/sign-in");
-  fake.parent = "parent"; fake.dashboard = false; await expect(page()).rejects.toThrow("not-found");
-  expect(fake.days).not.toHaveBeenCalled();
-});
 
 const own = { parentId: "parent", childId: "child" };
 const render = async (extra: Partial<MemoryParentViewTables> = {}, child = "child") => {
@@ -167,6 +162,7 @@ it("keeps sign-in, dashboard and family checks before the extracted view", async
   await expect(render()).rejects.toThrow("redirect:/sign-in");
   fake.parent = "parent"; fake.dashboard = false;
   await expect(render()).rejects.toThrow("not-found");
+  expect(fake.days).not.toHaveBeenCalled();
   fake.dashboard = true;
   await expect(render({}, "another-family-child")).rejects.toThrow("not-found");
   await expect(render({ cards: [] })).rejects.toThrow("not-found");

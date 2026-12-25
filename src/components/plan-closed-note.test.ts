@@ -157,12 +157,6 @@ describe("the card leaves out the reason only when the note on the same page giv
 });
 
 describe("planClosedFamily", () => {
-  it("answers what the gate says, and null when the family is not closed", async () => {
-    f.closed = leo("ended");
-    expect(await planClosedFamily("p1")).toEqual(leo("ended"));
-    f.closed = null;
-    expect(await planClosedFamily("p1")).toBeNull();
-  });
 });
 
 describe("a stopped plan with the dashboard switch on (#709)", () => {

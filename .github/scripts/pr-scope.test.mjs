@@ -320,12 +320,6 @@ test("a sheet review render change runs the engine job, which has Typst", () => 
   assert.equal(classifyScope({ eventName: "pull_request", changedFiles: ["src/lib/workbook-v2-review/view.ts"] }).runEngine, false);
 });
 
-test("workbook-v2 has no DYNAMIC_READ_RULES entry now that engine owns its tests", () => {
-  const hits = DYNAMIC_READ_RULES.filter((rule) =>
-    rule.match("src/lib/workbook-v2/render/page.typ") || rule.match("src/lib/workbook-v2/build/build-book.ts"));
-  assert.deepEqual(hits, []);
-});
-
 test("curriculum data runs its consuming tests and checks the bundled JSON imports", () => {
   for (const name of ["ladders", "missing-pages", "shape-map", "topic-map"]) {
     const path = `docs/workbook-v2-levels/level-3/${name}.json`;

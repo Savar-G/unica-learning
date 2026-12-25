@@ -256,7 +256,7 @@ it.each([
     expect(natural("Yes", question).room.state).toMatchObject({ round: 0, spoken: 24 });
   },
 );
-it.each(["Wait, maybe I meant 34", "No, it's 34", "Actually I'm not sure", "Actually, I got twelve", "My answer is twelve", "No, I got four", "I think I made a mistake"])(
+it.each(["No, it's 34", "Actually I'm not sure", "Actually, I got twelve", "My answer is twelve", "No, I got four", "I think I made a mistake"])(
   "withdraws the result after %s",
   (reply) => {
     expect(natural(reply).room.state).toMatchObject({

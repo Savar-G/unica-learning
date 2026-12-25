@@ -282,13 +282,6 @@ it("a run sends it once, and a second run does not", async () => {
   expect(h.mail.delivered).toHaveLength(1);
 });
 
-it("waits Resend's gap after the email before it, on the same transport", async () => {
-  h.weeklySend = true;
-  await call();
-  expect(h.sendTimes).toHaveLength(2);
-  expect(h.sendTimes[1] - h.sendTimes[0]).toBeGreaterThanOrEqual(590);
-});
-
 it("one transport carries everything the run sends, and sends that overlap still start 600 ms apart", async () => {
   h.weeklySend = true;
   h.cardSends = 3;

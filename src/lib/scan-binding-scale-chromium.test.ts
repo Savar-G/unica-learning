@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { Raster } from "@/lib/scan-calibration";
 import { drawDigit } from "@/lib/scan-synthetic";
 import { calibrate, chromium, photoOf, SIZE } from "@/lib/scan-binding-chromium-harness";
-import { describeMatrixPart, matrixBooks, matrixConditions, partOfFile, PARTS, shownInPart } from "@/lib/scan-binding-scale-matrix";
+import { describeMatrixPart, matrixBooks, matrixConditions, partOfFile, PARTS, shownInPart, wrongPagesFor } from "@/lib/scan-binding-scale-matrix";
 
 const ctx = describeMatrixPart(import.meta.url);
 
@@ -38,7 +38,9 @@ describe("the plan of the page matrix", () => {
     }
     expect([1, 2, 3].map((part) => shownInPart(part, 6, false))).toEqual([[0, 3], [1, 4], [2, 5]]);
     expect(matrixConditions(false).length * shown(6, false).length).toBe(42);
-    expect(matrixConditions(false).length * shown(6, false).length * 5).toBe(210);
+    const others = [1, 2, 3, 4, 5], met = matrixConditions(false).flatMap((_, at) => wrongPagesFor(others, at, false));
+    for (const other of others) expect(met.filter((p) => p === other).length, `page ${other}`).toBeGreaterThanOrEqual(2);
+    expect(wrongPagesFor(others, 3, true)).toEqual(others);
   });
 });
 

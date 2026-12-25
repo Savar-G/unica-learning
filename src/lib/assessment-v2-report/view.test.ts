@@ -10,6 +10,8 @@ import type { ReportPlanningStore } from "./planning";
 import grade3Source from "../../../docs/workbook-v2-levels/level-3/topic-map.json";
 import grade4Source from "../../../docs/workbook-v2-levels/level-4/topic-map.json";
 
+vi.mock("@/lib/workbook-v2/checks/images", async (original) =>
+  (await import("@/lib/workbook-v2/testing/skip-image-checks")).skipImageChecks(original));
 vi.mock("server-only", () => ({}));
 afterEach(() => vi.unstubAllEnvs());
 

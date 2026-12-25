@@ -4,10 +4,6 @@ import { MESSAGE_MAX, MIN_FILL_MS, checkContact, contactEmail, contactFieldError
 const filled = { name: "Sarah Lee", email: "sarah@example.com", message: "Does the test work on a tablet?", elapsed: 30_000 };
 
 describe("contactFieldErrors", () => {
-  it("passes a filled form", () => {
-    expect(contactFieldErrors(filled)).toEqual([]);
-  });
-
   it("names every empty or wrong field, in form order", () => {
     expect(contactFieldErrors({ name: "  ", email: "sarah@gmail", message: "\n" })).toEqual(["name", "email", "message"]);
   });

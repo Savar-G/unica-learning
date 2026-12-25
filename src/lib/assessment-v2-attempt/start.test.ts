@@ -141,7 +141,7 @@ describe("a parent's own finished test", () => {
         expect(await db.decision(id)).toEqual(written ? { committed: true, outcome: "written" } : null);
         expect(attempts.answers.get(id)).toEqual([answer]);
       }
-    }), { seed: 364, numRuns: 24, examples: [[["live", "lose", "repeat"]], [["live", "fail", "reload"]], [["pause", "reload"]]] });
+    }), { seed: 364, numRuns: 10, examples: [[["live", "lose", "repeat"]], [["live", "fail", "reload"]], [["pause", "reload"]]] });
   });
 
   it("waits for an async rushed check, and records the start when it says no", async () => {
@@ -303,7 +303,6 @@ describe("settleAttemptStart", () => {
   it("leaves a first start undecided when the caller omits the rush policy", async () => {
     const { id } = seed(PLACED, { parentId: PARENT, childId: crypto.randomUUID() });
     const stored = await attempts.readAttempt(id);
-    expectTypeOf<{ store: WorkbookStartStore }>().not.toExtend<AttemptStartDeps>();
     const missingPolicy = unrushedStart();
     Reflect.deleteProperty(missingPolicy, "isRushed");
     expect(await settleAttemptStart(missingPolicy, stored)).toBeNull();

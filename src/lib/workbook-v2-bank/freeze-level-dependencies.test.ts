@@ -1,6 +1,6 @@
 import { freezeContract, quickRenderer, type Rec, recs, freshTag, levelOf } from "./freeze-contract.fixtures";
 import { randomUUID } from "node:crypto";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { freezeReadiness } from "./bank-check";
 import { freezeLevel } from "./freeze-level";
 import { approveAll, fullLevelDraft, QUICK_FREEZE, sheetIdOf, STORY_AT } from "./freeze.fixtures";
@@ -10,6 +10,9 @@ import { acceptedInputsOf, legacySnapshotSheetInputs, SHEET_SNAPSHOT_ID, sheetIn
 import { frozenSnapshot } from "./snapshot-items";
 import { sheetList } from "@/lib/workbook-v2-review/view";
 import type { BankStore, ReviewDecision } from "./types";
+
+vi.mock("@/lib/workbook-v2/checks/images", async (original) =>
+  (await import("@/lib/workbook-v2/testing/skip-image-checks")).skipImageChecks(original));
 
 const storyId = (tag: string) => sheetIdOf(tag, STORY_AT.topic, STORY_AT.sheet);
 const secondStoryId = (tag: string) => sheetIdOf(tag, STORY_AT.topic, STORY_AT.sheet + 1);
