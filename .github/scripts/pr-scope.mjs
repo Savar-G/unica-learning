@@ -23,6 +23,7 @@ export const DYNAMIC_READ_RULES = [
   { match: (f) => /^src\/lib\/workbook-v2-publish\/bug-fixtures\/.*\.json$/.test(f), tests: ["src/lib/workbook-v2-publish/bug-fixture.test.ts"] },
 ];
 
+const GOOD_TESTS = "docs/ci/good-tests.json";
 const ALWAYS_FULL_PATTERNS = [
   /^package(-lock)?\.json$/,
   /^vitest\.config\./,
@@ -138,13 +139,13 @@ export function classifyScope({ eventName, changedFiles }) {
 
   const runFamilyZones = files.some((f) => FAMILY_ZONES_PATTERN.test(f));
   const runVoiceWorker = files.some((f) => VOICE_WORKER_PATTERN.test(f));
-  const runLintAndTypes = files.some((f) => CODE_LINT_PATTERN.test(f) || SKILL_POLICY_PATTERN.test(f) || curriculumData.test(f));
+  const runLintAndTypes = files.some((f) => f === GOOD_TESTS || CODE_LINT_PATTERN.test(f) || SKILL_POLICY_PATTERN.test(f) || curriculumData.test(f));
   const runAssessmentBars = files.some((f) => ASSESSMENT_BARS_PATTERN.test(f));
   const runEngine = files.some((f) => f.startsWith(ENGINE_PREFIX) || f.startsWith("src/lib/workbook-v2-publish/bug-fixtures/") || WORKBOOK_SCAN_INPUT.test(f)
     || f.startsWith("src/lib/workbook-v2-cover/")
     || /^src\/lib\/workbook-v2-publish\/(bug-fixture|equation-notation|linear-working|question-starts)\.test\.ts$/.test(f)
     || /^src\/lib\/workbook-v2-review\/render-cache(?:\.test)?\.ts$/.test(f));
-  const runChangedUnit = files.some((f) => f.startsWith("src/") || (f.startsWith("docs/") && f.endsWith(".json")));
+  const runChangedUnit = files.some((f) => f.startsWith("src/") || (f.startsWith("docs/") && f.endsWith(".json") && f !== GOOD_TESTS));
   const hasWorkerOnly = files.some((f) => f.startsWith("worker/"));
 
   const allSkippable = files.every((f) => SKIPPABLE_DOC_PATTERNS.some((re) => re.test(f)));

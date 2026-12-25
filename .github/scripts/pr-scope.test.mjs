@@ -72,6 +72,11 @@ test("dynamically-read docs trigger their exact consumer tests instead of skippi
   assert.deepEqual(gate.extraTests, ["src/lib/maya-gate/gate.test.ts"]);
   assert.equal(gate.runPrUnit, true);
 
+  const protectedTests = classifyScope({ eventName: "pull_request", changedFiles: ["docs/ci/good-tests.json"] });
+  assert.equal(protectedTests.mode, "affected");
+  assert.equal(protectedTests.runLintAndTypes, true);
+  assert.equal(protectedTests.runPrUnit, false);
+
   const agents = classifyScope({ eventName: "pull_request", changedFiles: ["AGENTS.md"] });
   assert.equal(agents.mode, "affected");
   assert.deepEqual(agents.extraTests, []);
