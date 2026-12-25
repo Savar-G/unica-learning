@@ -111,6 +111,14 @@ it("keeps playing without IntersectionObserver", () => {
   expect(host.querySelector(".wi-wires")?.hasAttribute("data-paused")).toBe(false);
 });
 
+it("respects reduced motion when media queries only expose matches", () => {
+  vi.stubGlobal("matchMedia", () => ({ matches: true }));
+  mount();
+  tick(0);
+  expect(step()).toBe("sc r2 on");
+  expect(host.querySelector(".wi-wires")?.hasAttribute("data-paused")).toBe(true);
+});
+
 it("does not freeze SVG pulses if the browser cannot resume them", () => {
   mount();
   const svg = host.querySelector<SVGSVGElement>(".wi-wires")!;

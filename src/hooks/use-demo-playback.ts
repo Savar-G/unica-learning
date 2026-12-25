@@ -19,11 +19,11 @@ export function useDemoPlayback(ref: RefObject<Element | null>) {
         }, { rootMargin: "300px 0px" })
       : null;
     observer?.observe(element);
-    motion.addEventListener("change", update);
+    motion.addEventListener?.("change", update);
     update();
     return () => {
       observer?.disconnect();
-      motion.removeEventListener("change", update);
+      motion.removeEventListener?.("change", update);
     };
   }, [ref]);
   return playback;
