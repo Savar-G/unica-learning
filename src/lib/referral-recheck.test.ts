@@ -148,8 +148,9 @@ describe("how often recovery reads a family from Stripe", () => {
     vi.setSystemTime(START + 3 * RUN_MS);
     expect((await f.run()).read).toEqual([]);
   });
-  it("reads a family again when a change came while it was checked, and ignores older changes and other customers", async () => {
+  it.each([0, 999])("includes the whole first second of the Stripe overlap when a check ends %i ms into a second", async (offset) => {
     const f = fixture();
+    vi.setSystemTime(START + offset);
     await f.run();
     f.changes.push({ customer: "cus-other", at: START + 1 }, { customer: "cus-child", at: START - 5 * MINUTE_MS - 1 });
     vi.setSystemTime(START + RUN_MS);

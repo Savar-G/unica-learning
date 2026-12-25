@@ -398,7 +398,10 @@ function idleReader(customers: string[], { store, provider }: Referrals) {
     const since = Date.now() - IDLE_RECHECK_MS, idle = await store.idle(customers, since);
     if (!idle.size) return idle;
     for (const { customer, at } of await (changes ??= provider.changes(since - CHECK_TAKES_MS))) {
-      for (const c of customer ? [customer] : customers) if (at >= (idle.get(c) ?? Infinity) - CHECK_TAKES_MS) idle.delete(c);
+      for (const c of customer ? [customer] : customers) {
+        const checkedAt = idle.get(c);
+        if (checkedAt !== undefined && at >= Math.floor(checkedAt / 1000) * 1000 - CHECK_TAKES_MS) idle.delete(c);
+      }
     }
     return idle;
   };
