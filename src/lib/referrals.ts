@@ -388,7 +388,7 @@ function notChecked(what: string, e: unknown) {
 const awaitsDiscount = (invoice: ReferralListed) => invoice.renewal && invoice.cents > 0 && (invoice.status === "draft" || (["open", "uncollectible"].includes(invoice.status) && invoice.couponIds.length > 0));
 
 const CUSTOMERS_AT_ONCE = 8;
-const IDLE_RECHECK_MS = 12 * 3_600_000;
+const IDLE_RECHECK_MS = 3 * 3_600_000;
 const CHECK_TAKES_MS = 5 * 60_000;
 
 function idleReader(customers: string[], { store, provider }: Referrals) {

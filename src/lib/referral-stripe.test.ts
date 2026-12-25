@@ -67,6 +67,7 @@ describe("Stripe referral adapter uses current provider objects",()=>{
   page={...page,has_more:true};await expect(changes()).rejects.toThrow("incomplete");
   page={data:[]};await expect(changes()).rejects.toThrow("incomplete");
   page={has_more:false};await expect(changes()).rejects.toThrow("incomplete");
+  page={data:[{...event("charge.refunded",{customer:"cus_1"}),created:null}],has_more:false};await expect(changes()).rejects.toThrow("incomplete");
   page={data:[event("invoice.paid",{customer:"cus_1"},true)],has_more:false};await expect(changes()).rejects.toThrow("mode mismatch");
   status=403;page={error:{type:"invalid_request_error",message:"The provided key does not have the required permissions"}};await expect(changes()).rejects.toThrow("required permissions");
  });

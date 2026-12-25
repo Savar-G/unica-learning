@@ -146,6 +146,7 @@ export function stripeReferrals(s: Stripe, live: boolean): ReferralProvider {
       if (page.has_more !== false || !Array.isArray(page.data)) throw new Error("Referral events incomplete");
       return page.data.map(e => {
         checkMode(e.livemode);
+        if (!Number.isSafeInteger(e.created) || e.created <= 0) throw new Error("Referral events incomplete");
         return { customer: idOf((e.data.object as Stripe.Invoice | Stripe.Charge | Partial<Stripe.Dispute & { customer: string }>).customer), at: e.created * 1000 };
       });
     },

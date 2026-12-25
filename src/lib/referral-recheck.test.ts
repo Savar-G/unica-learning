@@ -6,7 +6,7 @@ import { referralStore } from "@/lib/referral-store";
 import { applyReferral, reconcileReferralInvoice, recoverReferrals, type ReferralChange, type ReferralCommand, type ReferralInvoice, type ReferralProvider, type Referrals } from "@/lib/referrals";
 import { memoryReferrals } from "@/lib/referrals-memory";
 
-const START = 1_800_000_000_000, RUN_MS = 15 * 60_000, HALF_DAY_MS = 12 * 3_600_000, MINUTE_MS = 60_000;
+const START = 1_800_000_000_000, RUN_MS = 15 * 60_000, RECHECK_MS = 3 * 3_600_000, MINUTE_MS = 60_000;
 beforeEach(() => { vi.useFakeTimers({ now: START }); });
 afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });
 
@@ -46,13 +46,13 @@ const earnReward = async (f: Fixture) => { await redeem(f); await reconcileRefer
 const renew = async (f: Fixture) => { await earnReward(f); const renewal = f.invoice("renewal", "child", draft); await reconcileReferralInvoice(renewal.id, f.services).catch(() => {}); return renewal; };
 
 describe("how often recovery reads a family from Stripe", () => {
-  it("reads a family with nothing waiting once in 12 hours when Stripe lists no change", async () => {
+  it("reads a family with nothing waiting once in 3 hours when Stripe lists no change", async () => {
     const f = fixture();
     expect((await f.run()).read).toEqual(["cus-child"]);
     f.invoice("missed", "child");
-    vi.setSystemTime(START + HALF_DAY_MS);
+    vi.setSystemTime(START + RECHECK_MS);
     expect(await f.run()).toEqual({ result: { checked: 0, failed: 0 }, read: [], tried: [], checked: [] });
-    vi.setSystemTime(START + HALF_DAY_MS + 1);
+    vi.setSystemTime(START + RECHECK_MS + 1);
     expect(await f.run()).toMatchObject({ result: { checked: 1, failed: 0 }, read: ["cus-child"] });
     expect(f.memory.snapshot().families[0].hadPaid).toBe(true);
     expect((await f.run()).read).toEqual([]);
@@ -107,7 +107,7 @@ describe("how often recovery reads a family from Stripe", () => {
   it("reads a family on every run until a check succeeds", async () => {
     const f = fixture(), logged = vi.spyOn(console, "error").mockImplementation(() => {});
     await f.run();
-    vi.setSystemTime(START + HALF_DAY_MS + 1);
+    vi.setSystemTime(START + RECHECK_MS + 1);
     f.stripe.down = true;
     for (let n = 0; n < 3; n++) expect(await f.run()).toMatchObject({ result: { failed: 1 }, read: ["cus-child"], checked: [] });
     f.stripe.down = false;
@@ -145,7 +145,7 @@ describe("how often recovery reads a family from Stripe", () => {
     f.changes.push({ customer: "cus-other", at: START + 1 }, { customer: "cus-child", at: START - 5 * MINUTE_MS - 1 });
     vi.setSystemTime(START + RUN_MS);
     expect((await f.run()).read).toEqual([]);
-    expect(f.askedSince).toEqual([START + RUN_MS - HALF_DAY_MS - 5 * MINUTE_MS]);
+    expect(f.askedSince).toEqual([START + RUN_MS - RECHECK_MS - 5 * MINUTE_MS]);
     f.changes.push({ customer: "cus-child", at: START - 5 * MINUTE_MS });
     expect((await f.run()).read).toEqual(["cus-child"]);
   });
@@ -164,7 +164,7 @@ describe("how often recovery reads a family from Stripe", () => {
     const f = fixture();
     f.memory.addFamily("other", "U-OTHER01", ["other"]);
     await f.run();
-    vi.setSystemTime(START + HALF_DAY_MS + 1);
+    vi.setSystemTime(START + RECHECK_MS + 1);
     const idle = vi.spyOn(f.services.store, "idle");
     expect((await f.run()).read).toEqual(["cus-child", "cus-other"]);
     expect([idle.mock.calls.length, f.askedSince.length]).toEqual([1, 0]);
