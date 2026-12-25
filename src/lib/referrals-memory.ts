@@ -149,6 +149,7 @@ export function memoryReferrals(now: () => number = () => 1_800_000_000_000) {
     command(c) {
       const result = queue.then(() => command(c)); queue = result.then(() => {}, () => {}); return result;
     },
+    async saved(parent) { const f = family(parent); return { codeClosed: f.hadPaid || !!f.from, noCustomer: !f.customers.size, unsettled: operations.some(o => o.parent === parent && o.state !== "used") }; },
     async customers(parent) { return [...family(parent).customers.keys()]; },
     async owner(customer) { for (const f of families.values()) { const child = f.customers.get(customer); if (f.customers.has(customer)) return { parent: f.id, child: child ?? null, customer }; } return null; },
     async readOrder() { return ++serial; },

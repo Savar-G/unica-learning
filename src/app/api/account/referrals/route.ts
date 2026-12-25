@@ -1,4 +1,5 @@
 import { cookies } from "next/headers";
+import { after } from "next/server";
 import { DESK_COOKIE, deskAccess } from "@/lib/desk";
 import { sameOrigin } from "@/lib/desk-server";
 import { parentId, sessionClient } from "@/lib/supabase-auth";
@@ -19,7 +20,7 @@ export async function GET(request: Request) {
   if (user.error) return reply({ ok: false, error: user.error }, user.error === "signed_out" ? 401 : 423);
   try {
     const services = liveReferrals();
-    return reply(services ? await referralOverview(user.parent, services, linkOrigin(request)) : { ok: false, error: "unavailable" });
+    return reply(services ? await referralOverview(user.parent, services, linkOrigin(request), after) : { ok: false, error: "unavailable" });
   } catch { return reply({ ok: false, error: "unavailable" }); }
 }
 export async function POST(request: Request) {

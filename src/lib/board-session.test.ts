@@ -208,10 +208,16 @@ describe("a stroke in progress, and every way out of holding the board", () => {
     expect(a.notes).not.toContain("not_added");
   });
 
-  it("a kept stroke the board cannot take back stays kept, never cleared", async () => {
+  it("a kept stroke the board cannot take back stays kept, never cleared, and pen moves reuse the list of kept strokes", async () => {
     const b = browser({ lease: true });
     const a = await b.first("a", { hears: (k) => k !== "ask" });
-    expect(a.session.penDown([0.4, 0.5], false, 800, 0)).toBe(true);
+    const draw = (x: number) => {
+      expect(a.session.penDown([x, 0.5], false, 800, 0)).toBe(true);
+      const { kept } = a.session.view();
+      a.session.penMove([[x, 0.6]], 0);
+      expect(a.session.view().kept).toBe(kept);
+    };
+    draw(0.4);
     const c = await b.open("c");
     const taking = c.tab.takeOver();
     await b.timers.advance(HAND_OVER_MS + 1000);
@@ -225,6 +231,7 @@ describe("a stroke in progress, and every way out of holding the board", () => {
     await back;
     expect(a.session.view().kept).toHaveLength(1);
     expect(a.notes).toContain("not_added");
+    draw(0.6);
   });
 
   it("only the pointer that started a stroke feeds it, lifts it or cancels it; a second finger draws nothing (R370-5-2)", async () => {
