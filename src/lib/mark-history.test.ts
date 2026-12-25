@@ -79,6 +79,14 @@ describe("full scan mark history", () => {
     expect(f.pages).toHaveLength(0);
   });
 
+  it("reads the entire history even when the server cap requires over a thousand requests", async () => {
+    const rows = history(1001), f = fixture(rows, 1);
+    const items = await f.read();
+    expect(items).toEqual(rows.map(mark));
+    expect(f.pages.length).toBeGreaterThan(1000);
+    expect(f.state.peak).toBeLessThanOrEqual(4);
+  });
+
   it("matches the original reader with sparse ranges, exact boundaries, a low cap and out-of-order completion", async () => {
     const rows = [row(uuid(0)), ...history(133), row(uuid(0, "40000000")), row(uuid(1, "40000000")),
       row(uuid(0, "80000000")), row(uuid(0, "c0000000")), row("ffffffff-ffff-ffff-ffff-ffffffffffff")];

@@ -8,8 +8,6 @@ import { isUuid } from "@/lib/uuid";
 // External (PostgREST): the effective RPC returns one jsonb value with SQL LIMIT 100, independent of the table row cap.
 const RPC_LIMIT = 100;
 const PAGE = 1000;
-const MAX_ROWS = 100_000;
-const MAX_PAGES = 1000;
 const ZERO = "00000000-0000-0000-0000-000000000000";
 const BOUNDS = [
   "40000000-0000-0000-0000-000000000000",
@@ -35,9 +33,8 @@ export async function readMarkHistory(db: SupabaseClient<Database>, parent: stri
   const before = revision ?? await version();
   if (typeof before !== "number" || !Number.isSafeInteger(before) || before < 0) throw new Error("marking_revision_shape");
   const controller = new AbortController();
-  let requests = 0, loaded = 0;
   function table() {
-    if (++requests > MAX_PAGES || controller.signal.aborted) throw new Error("marking_store");
+    if (controller.signal.aborted) throw new Error("marking_store");
     return db.from("scan_marking_items");
   }
   async function page(after: string, through?: string) {
@@ -48,9 +45,7 @@ export async function readMarkHistory(db: SupabaseClient<Database>, parent: stri
     const { data, error, count } = await query.order("id").limit(PAGE).abortSignal(controller.signal).retry(false);
     if (error) throw new Error("marking_store");
     if (!Array.isArray(data) || data.length > PAGE || count === null || !Number.isSafeInteger(count) ||
-        count < data.length || count > MAX_ROWS || (count > 0 && !data.length)) throw new Error("marking_shape");
-    loaded += data.length;
-    if (loaded > MAX_ROWS) throw new Error("marking_shape");
+        count < data.length || (count > 0 && !data.length)) throw new Error("marking_shape");
     const items = [];
     for (const row of data) {
       if (!row || row.parent_id !== parent || row.child_id !== child || !isUuid(row.id) || row.id !== row.id.toLowerCase() ||
@@ -64,15 +59,19 @@ export async function readMarkHistory(db: SupabaseClient<Database>, parent: stri
   try {
     const first = await page(ZERO);
     const rows = first.items, total = first.count, size = rows.length;
-    if (total < RPC_LIMIT || Math.ceil(total / size) > MAX_PAGES) throw new Error("marking_shape");
+    if (total < RPC_LIMIT) throw new Error("marking_shape");
     if (size < total) {
-      const bounds = total - size <= size ? [undefined] : BOUNDS;
+      let remaining = total - size;
+      const bounds = remaining <= size ? [undefined] : BOUNDS;
       const tails = await Promise.all(bounds.map(async (through, index) => {
         const lower = bounds[index - 1] ?? ZERO;
         let after = first.after > lower ? first.after : lower;
         const tail: typeof rows = [];
         while (!through || after < through) {
           const next = await page(after, through);
+          if (next.count > total) throw new Error("marking_shape");
+          remaining -= next.items.length;
+          if (remaining < 0) return null;
           tail.push(...next.items);
           if (next.count === next.items.length) break;
           after = next.after;
@@ -80,6 +79,7 @@ export async function readMarkHistory(db: SupabaseClient<Database>, parent: stri
         return tail;
       }));
       for (const tail of tails) {
+        if (!tail) return null;
         for (const row of tail) rows.push(row);
       }
       if (rows.length !== total) return null;
