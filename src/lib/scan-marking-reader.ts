@@ -2,7 +2,10 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Json } from "@/lib/database";
 import { observationProblem, type Observation } from "@/lib/scan-observation";
-import type { EffectiveMark, MarkingStore } from "@/lib/scan-marking";
+import type { EffectiveMark, MarkingStore, ShownPage } from "@/lib/scan-marking";
+
+const PAGES_PER_READ = 60;
+const MARKS_PER_READ = 1000;
 
 const record = (v: unknown): Record<string, unknown> => {
   if (v === null || typeof v !== "object" || Array.isArray(v)) throw new Error("marking_shape");
@@ -27,6 +30,7 @@ export function mark(v: unknown): EffectiveMark {
     originalEvent: r.original_event === null ? null : record(r.original_event) as unknown as EffectiveMark["originalEvent"], eventId: r.event_id === null ? null : str(r.event_id),
     at: str(r.evidence_at), model: r.model === null ? null : str(r.model), prompt: r.prompt === null ? null : str(r.prompt) };
 }
+type MarkRow = Pick<Database["public"]["Tables"]["scan_marking_items"]["Row"], "id" | "expected" | "observation" | "original_event" | "event_id" | "evidence_at" | "model" | "prompt">;
 export type MarkingCommand = (action: string, parent: string | null, photo: string | null, token: string | null, data?: Json) => Promise<unknown>;
 export function markingCommand(db: SupabaseClient<Database>): MarkingCommand {
   return async (action, parent, photo, token, data = {}) => {
@@ -46,8 +50,31 @@ export function scanMarkingReader(db: SupabaseClient<Database>) {
       after = str(record(page[page.length - 1]).id);
     }
   }
+  async function open(parent: string, child: string) {
+    if (typeof await command("revision", parent, null, null, { child }) !== "number") throw new Error("marking_shape");
+  }
+  async function shown(parent: string, child: string, pages: readonly ShownPage[]) {
+    const wanted = pages.flatMap(({ workbookId, printedRevision, pageId }) => workbookId && printedRevision && pageId ? [{ workbookId, printedRevision, pageId }] : []);
+    const parts = Array.from({ length: Math.ceil(wanted.length / PAGES_PER_READ) }, (_, i) => wanted.slice(i * PAGES_PER_READ, (i + 1) * PAGES_PER_READ));
+    const marks = new Map<string, EffectiveMark>();
+    const read = async (part: typeof wanted) => {
+      for (let after: string | null = null; ;) {
+        const query = db.from("scan_marking_items").select("id,expected,observation,original_event,event_id,evidence_at,model,prompt", { count: "exact" })
+          .eq("parent_id", parent).eq("child_id", child).in("workbook_id", part.map((p) => p.workbookId))
+          .in("printed_revision", part.map((p) => p.printedRevision)).in("page_id", part.map((p) => p.pageId));
+        const page: { data: MarkRow[] | null; count: number | null; error: unknown } = await (after ? query.gt("id", after) : query).order("id").limit(MARKS_PER_READ).retry(false);
+        if (page.error || !page.data || page.count === null || (!page.data.length && page.count > 0)) throw new Error("marking_store");
+        for (const row of page.data) marks.set(row.id, mark(row));
+        if (page.data.length >= page.count) return;
+        after = page.data[page.data.length - 1].id;
+      }
+    };
+    await Promise.all([open(parent, child), ...parts.map(read)]);
+    if (parts.length) await open(parent, child);
+    return [...marks.values()];
+  }
   return {
     rows,
-    effective: (async (parent, child) => (await rows(parent, child, "effective")).map((r) => r.mark)) satisfies MarkingStore["effective"],
+    effective: (async (parent: string, child: string, pages?: readonly ShownPage[]) => pages ? shown(parent, child, pages) : (await rows(parent, child, "effective")).map((r) => r.mark)) satisfies MarkingStore["effective"],
   };
 }

@@ -1088,8 +1088,9 @@ describe("fraction and mixed-number scan responses", () => {
   });
   it("finishes a fraction page with one event, one crop and no extra attempt on retake", async () => {
     const f = numericFrame({ type: "fraction", numerator: 1, denominator: 9 }, "'1/9'"), retake = structuredClone(f); retake.photo = "fraction-retake";
-    const s = new Store(f, retake), requests: AiJsonRequest[] = [];
+    const s = new Store(f, retake), requests: AiJsonRequest[] = [], effective = vi.spyOn(s, "effective");
     expect(await run(s, f.photo, client(output(["2/18"]), requests))).toBe("finished");
+    expect(effective.mock.calls).toEqual([[P, C, [f]]]);
     expect(markingPageView(await s.effective(P, C)).completion.status).toBe("complete"); expect(s.events).toHaveLength(1);
     const data = (requests[0].content[0] as { text: string }).text;
     expect(JSON.parse(data).items[0].kind).toBe("fraction"); expect(data).not.toContain("1/9");

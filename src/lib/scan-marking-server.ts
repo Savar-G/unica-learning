@@ -105,7 +105,7 @@ export async function readScanMarking(db: SupabaseClient<Database>, parent: stri
   const row = await db.from("scan_photos").select("id,child_id,workbook_id,page_id,printed_revision,state,expires_at").eq("id", photo).eq("parent_id", parent).maybeSingle();
   if (row.error || !row.data) return null;
   const p = row.data;
-  const marks = (await scanMarkingStore(db).effective(parent, p.child_id)).filter((m) => m.expected.identity.workbookId === p.workbook_id && m.expected.identity.pageId === p.page_id && m.expected.identity.printedRevision === p.printed_revision);
+  const marks = (await scanMarkingStore(db).effective(parent, p.child_id, [{ workbookId: p.workbook_id, pageId: p.page_id, printedRevision: p.printed_revision }])).filter((m) => m.expected.identity.workbookId === p.workbook_id && m.expected.identity.pageId === p.page_id && m.expected.identity.printedRevision === p.printed_revision);
   const detail = await markingCommand(db)("detail", parent, photo, null);
   const held = detail && typeof detail === "object" && "job" in detail && detail.job && typeof detail.job === "object" && "blocked_reason" in detail.job ? detail.job.blocked_reason : null;
   const view = markingPageView(marks);
