@@ -60,7 +60,7 @@ export function DashboardDemo() {
             <div className="bar"><i /><i /><i /><span>unicalearning.com/account</span></div>
             <div className="wi-dsh-body" style={{ height: 560 }}>
               <div className="wi-dsh-main" ref={main} style={{ left: Math.round(248 * S) }}>
-                <img loading="lazy" src={`${ASSETS}/dash-main.jpg`} alt="The parent dashboard on the website, with sample data" style={{ width: Math.round(1192 * S), aspectRatio: "1192 / 3200" }} />
+                <img loading="lazy" src={`${ASSETS}/dash-main.webp`} alt="The parent dashboard on the website, with sample data" style={{ width: Math.round(1192 * S), aspectRatio: "1192 / 3200" }} />
               </div>
               <nav className="wi-dsh-side" style={{ width: Math.round(248 * S) }} aria-label="Dashboard menu">
                 <img loading="lazy" src={`${ASSETS}/dash-side.png`} alt="" style={{ width: Math.round(248 * S), aspectRatio: "248 / 900" }} />

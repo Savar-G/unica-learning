@@ -42,7 +42,7 @@ describe("public Maya copy", () => {
   it("does not render unrelated hidden images on the home page", () => {
     for (const page of [Home]) {
       const html = renderToStaticMarkup(createElement(page));
-      expect(html).not.toMatch(/app-marked\.png|dash-main\.jpg|dash-side\.png|dash\.jpg|app-callnotes\.png|Companion calls|call notes|Numbers on this page are made up|Every scan updates your dashboard/i);
+      expect(html).not.toMatch(/app-marked\.png|dash-main\.webp|dash-side\.png|dash\.jpg|app-callnotes\.png|Companion calls|call notes|Numbers on this page are made up|Every scan updates your dashboard/i);
     }
   });
 });
