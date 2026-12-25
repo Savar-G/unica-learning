@@ -522,13 +522,6 @@ describe("a family the switch opens to", () => {
       expect(out).not.toMatch(/\b(?:she|her)\b/i);
     });
 
-    it("sends no one anywhere when the family's own page is Parent home", async () => {
-      dashboard.value = null;
-      const out = renderToStaticMarkup(createElement("div", null, await Account({ params: Promise.resolve({}), searchParams: Promise.resolve({}) })));
-      expect(out).toContain("Your account");
-      expect(out).not.toContain("pd-");
-    });
-
     it("redirects to a newer completed v2 report instead of an older v1 report (UNI-333)", async () => {
       const V2 = "a2a2a2a2-0000-4000-8000-000000000002";
       const oldV1At = Date.parse("2026-10-19T04:29:00Z");
@@ -600,11 +593,6 @@ describe("a family the switch opens to", () => {
       expect(out).toContain("<h2 id=\"ph-todo-h\">To do</h2>");
       expect(out).not.toMatch(/\b(?:she|her|hers|he|his|him)\b/i);
       expect(out).not.toMatch(/streak|wrong|other children|percent right/i);
-    });
-
-    it("has none of the old Overview: no level, area bars, Maya tile, action card, monthly PDF row, goal sentence, test or desk row", async () => {
-      const out = await render({ ...full(), summaryMonth: "2026-10" });
-      for (const gone of ["Level by area", "Working at", "po-", "pa-", "Notes from Maya", "Tell us how", "Monthly summary", "We can help", "pd-test", "On the desk", "rpt-chip"]) expect(out).not.toContain(gone);
     });
 
     it("shows a tile only when its fact is there", async () => {

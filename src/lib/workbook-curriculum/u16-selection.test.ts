@@ -47,4 +47,4 @@ it("keeps the practice page's own step when capacity replaces a long question", 
   const own = page.questions.filter(q => q.place === "practice-row" && q.itemPlan?.template?.skill === "5.1-place-value-million" && q.itemPlan.template.step === 3);
   expect(own.length, JSON.stringify({ questions: page.questions.map(q => [q.place, q.itemPlan?.template?.skill, q.itemPlan?.template?.step, q.package?.text]), issues: result.draft.quality?.issues })).toBeGreaterThanOrEqual(3);
   expect(result.draft.quality?.issues.filter(i => i.kind === "step")).toEqual([]);
-}, 30_000);
+});

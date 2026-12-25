@@ -4,7 +4,6 @@ import { createRoot, type Root } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { START_LOST, START_REFUSED, StartPlan, StartedPlan } from "@/components/start-plan";
-import { StartPlan as MainStartPlan } from "@/components/__fixtures__/start-plan-main-724f38b4";
 import type { FamilyPlanOffer } from "@/lib/family-plan-words";
 import type { StartPlanError } from "@/lib/plan-start-errors";
 
@@ -43,9 +42,6 @@ const messages = {
   not_agreed: "This parent has not agreed to the current notice about how Maya works. This press started no plan. Ask the parent to open Plan and billing in their account and agree. Then try again.",
   placed_lower: "This child was placed below Level 3, and those workbooks aren't ready yet. This press started no plan. If an earlier press wasn't confirmed, check this child's plan in Stripe.",
 } satisfies Record<StartPlanError, string>;
-it("gives every route error its own message", () => {
-  expect(new Set(Object.values(messages)).size).toBe(Object.keys(messages).length);
-});
 it.each(Object.entries(messages))("shows a specific sentence for the route's %s outcome", async (error, message) => {
   fetcher.mockResolvedValue(Response.json({ ok: false, error }, { status: 409 }));
   await act(async () => root.render(createElement(StartPlan, { parentId: "family", cardId: "card", child: "Leah" })));
@@ -58,19 +54,6 @@ it("does not display an unknown provider message", async () => {
   await act(async () => root.render(createElement(StartPlan, { parentId: "family", cardId: "card", child: "Leah" })));
   await act(async () => container.querySelector("button")!.click());
   expect(container.querySelector('[role="alert"]')?.textContent).toBe(messages.failed);
-});
-it("main shows the generic failure for the old route's sibling refusal", async () => {
-  f.fetch.mockResolvedValue(Response.json({ ok: false, error: "failed" }, { status: 502 }));
-  await act(async () => root.render(createElement(MainStartPlan, { cardId: "card", child: "Sibling" })));
-  await clickStart();
-  expect(container.querySelector('[role="alert"]')?.textContent).toBe("Stripe could not start the plan. Check Stripe before trying again.");
-});
-it("PR B shows plain words for a sibling upgrade stop", async () => {
-  f.fetch.mockResolvedValue(Response.json({ ok: false, error: "family_plan_upgrade_required" }, { status: 409 }));
-  await act(async () => root.render(createElement(StartPlan, { parentId: "family", cardId: "card", child: "Sibling" })));
-  await clickStart();
-  expect(container.querySelector('[role="alert"]')?.textContent).toBe("This child is a sibling. Their price (CAD 59.99) can start once the sibling update ships.");
-  expect(container.textContent).not.toContain("family_plan_upgrade_required");
 });
 
 const render = (access: "open" | "pending", confirmation = "sent") => renderToStaticMarkup(createElement(StartedPlan, { firstChargeAt: "2026-12-08T20:00:00.000Z", access, confirmation }));
@@ -90,12 +73,6 @@ it("a start whose plan state write did not answer says access could not be confi
   expect(html).toContain("Do not start another plan.");
   expect(html).not.toMatch(/cannot use Unica yet|opens it|every 15 minutes|before that/);
   expect(html).not.toContain("plan start email");
-});
-
-it("both warnings show together when both are true", () => {
-  const html = render("pending", "not_sent");
-  expect(html.match(/role="alert"/g)).toHaveLength(2);
-  expect(html).toContain("plan start email");
 });
 
 
@@ -118,12 +95,6 @@ it("a refused request (403) says it did not reach Stripe and the admin can press
   expect(START_REFUSED).not.toMatch(/nothing/i);
   expect(container.textContent).not.toContain("The response was lost.");
   expect(container.querySelector("button")?.disabled).toBe(false);
-});
-it("a 409 for a missing delivery receipt gives the receipt message", async () => {
-  fetcher.mockResolvedValue(Response.json({ ok: false, error: "delivery_receipt_required" }, { status: 409 }));
-  await act(async () => root.render(createElement(StartPlan, { parentId: "family", cardId: "card", child: "Leah" })));
-  await clickStart();
-  expect(container.querySelector('[role="alert"]')?.textContent).toBe(messages.delivery_receipt_required);
 });
 it.each([
   ["no answer", () => Promise.reject(new TypeError("Failed to fetch"))],

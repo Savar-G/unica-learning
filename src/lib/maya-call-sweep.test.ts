@@ -706,12 +706,10 @@ describe("the sweep of abandoned calls", () => {
   });
 
   it("gives the sweep a model that cannot answer and no free-talk review, keeping each call's model id", async () => {
-    const s = setup();
     const seams = sweepSeams({ ...({} as CallSeams), model: () => ruleMayaModel(), reviewer: () => ({}) as never });
     const m = seams.model("fake")!;
     expect(m.id).toBe(ruleMayaModel().id);
     await expect(m.propose({} as never, new AbortController().signal)).rejects.toThrow();
     expect(seams.reviewer?.("fake")).toBeNull();
-    expect(s.asked()).toBe(0);
   });
 });

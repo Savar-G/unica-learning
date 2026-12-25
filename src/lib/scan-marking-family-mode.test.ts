@@ -23,6 +23,7 @@ const families = { SCAN_MARKING_ENABLED: "families" };
 const state = { test: false, admin: false, photoFails: false, queries: [] as string[], commands: [] as string[], recoverCalls: 0,
   recovered: [] as { parent: string; photo: string }[][], recoverAlways: null as { parent: string; photo: string }[] | null };
 const db = createClient<Database>("https://marking-families.example.test", "synthetic-service-key", {
+  db: { retry: false },
   auth: { persistSession: false, autoRefreshToken: false },
   global: { fetch: async (input, init) => {
     const url = new URL(String(input)); state.queries.push(url.pathname);

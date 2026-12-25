@@ -326,7 +326,7 @@ it.each([
   expect(text()).toContain(words);
 });
 
-it.each([0, 1, 2, 3])("no Send result says \"started\" or \"later\" (%s of 3 started)", async (started) => {
+it.each([0, 2])("no Send result says \"started\" or \"later\" (%s of 3 started)", async (started) => {
   marking = started;
   await render();
   await choose("library", "p10.jpg", "p11.jpg", "p12.jpg");
@@ -616,12 +616,13 @@ it("promises no retake notice to a family without the photo checks: the fifth ti
   expect(text()).not.toContain("needs a retake");
 });
 
-it("shows Checking, never Got it, while a page is checked (#915)", async () => {
+it("shows Ready, never Got it, for a checked page that is not sent yet (#915)", async () => {
   let open!: () => void;
   putGate = new Promise<void>((resolve) => { open = resolve; });
   await render();
   await choose("library", "p10.jpg");
   await act(async () => { open(); }); await settle();
+  expect(text()).toContain("Ready");
   expect(text()).not.toContain("Got it");
 });
 

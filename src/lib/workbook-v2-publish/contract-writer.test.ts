@@ -371,7 +371,7 @@ describe.skipIf(skipTypstTests(process.env.WORKBOOK_V2_REQUIRE_TYPST === "1"))("
     ({ payload: published } = writeBook(result, approved));
     drawnPages.push(result.pages[0].model, result.pages[1].model);
     printed = result.pages[0].image;
-  }, 30_000);
+  });
 
   const one = "1 -1,-2 1,0 3,2", wrong = "1 -1,-1 1,1 3,3";
   const rising = "1 -3,-3 0,0 3,3 2,2.85", falling = "2 -3,3 0,0 3,-3 2,-2.85";
@@ -441,7 +441,7 @@ describe.skipIf(skipTypstTests(process.env.WORKBOOK_V2_REQUIRE_TYPST === "1"))("
       if (!actual[0]) expect(marked.rows[0].observation.result).toBeNull();
       if (crop) expect(marked.requests[0].metadata.filter(a => a.kind === "drawing").map(a => a.item)).toEqual(["i1"]);
     }
-  }, 30_000);
+  });
 
   it("never lets a right box hide a missing line, or a right line hide a wrong box", async () => {
     const marked = await run(["", pair], ["", pair], { boxes: [undefined, "(1, 1)"] });
@@ -492,7 +492,7 @@ describe.skipIf(skipTypstTests(process.env.WORKBOOK_V2_REQUIRE_TYPST === "1"))("
     if (published.status !== "published") throw new Error(JSON.stringify(published));
     payload = store.tables.books[0].payload;
     expect([payload.pages.length, payload.itemAnswers.length]).toEqual([108, 1166]);
-  }, 90_000);
+  });
 
   const fromStorage = (i: number) => {
     const page = payload.pages[i];
@@ -534,7 +534,7 @@ describe.skipIf(skipTypstTests(process.env.WORKBOOK_V2_REQUIRE_TYPST === "1"))("
     const { result, calibration, crop } = await cropFrame(0, fixture.bytes);
     if (result.status !== "ready" || !calibration) throw Error(JSON.stringify(result));
     await fixture.verify(calibration, crop);
-  }, 30_000);
+  });
 
   it("passes the straightened Typst front through the marking store with its measured answer and time fields", async () => {
     const bytes = photoOf(0);
@@ -560,7 +560,7 @@ describe.skipIf(skipTypstTests(process.env.WORKBOOK_V2_REQUIRE_TYPST === "1"))("
     expect(request.metadata.filter(alias => alias.kind === "time")).toEqual(payload.pages[0].printContract.captures![0].fields.map(({ box, reach }, i) => ({
       box, reach, item: "c1", region: `c1-${i + 1}`, kind: "time",
     })));
-  }, 30_000);
+  });
 
   it("stores the layout identity, answer rectangles and captures of the rendered page", () => {
     for (const [i, { model }] of real.pages.entries()) {
@@ -607,7 +607,7 @@ describe.skipIf(skipTypstTests(process.env.WORKBOOK_V2_REQUIRE_TYPST === "1"))("
     if (preview.status !== "ready") throw new Error(JSON.stringify(preview));
     const crop = preview.crops.find((c) => c.number === question.number);
     expect(crop?.width).toBeGreaterThan(Math.ceil(box.width + 2 * cropMargin(box)) + 4);
-  }, 30_000);
+  });
 
   it.each(["facts-", "stories-"])("crops each %s answer with its whole reach and no ink of another question (ruling 1)", async (kind) => {
     const i = real.pages.findIndex((p) => p.model.template.startsWith(kind));
@@ -660,7 +660,7 @@ describe.skipIf(skipTypstTests(process.env.WORKBOOK_V2_REQUIRE_TYPST === "1"))("
         expect(crosses, `${q.number} (${item}, cut ${JSON.stringify(cut)}) crosses ${r.role} of ${r.item} at ${JSON.stringify(o)}`).toBe(false);
       }
     }
-  }, 60_000);
+  });
 
   it("places a front and a back page with no marks by the QR code and the printed ink", async () => {
     for (const i of [0, 1]) {
@@ -677,7 +677,7 @@ describe.skipIf(skipTypstTests(process.env.WORKBOOK_V2_REQUIRE_TYPST === "1"))("
       const found = photoPoint(result.calibration, IMAGE, expected);
       expect(Math.hypot(found.x - expected.x, found.y - expected.y)).toBeLessThan(4);
     }
-  }, 30_000);
+  });
 
   it("decodes the QR token of every page in the printed book", async () => {
     const decoded: string[] = [];
@@ -689,7 +689,7 @@ describe.skipIf(skipTypstTests(process.env.WORKBOOK_V2_REQUIRE_TYPST === "1"))("
       }
     }
     expect(decoded).toEqual(tokens);
-  }, 90_000);
+  });
 
   it("keeps both identified pages in a spread with outer QR codes about 1.8 page widths apart", async () => {
     const gap = 64;
@@ -706,7 +706,7 @@ describe.skipIf(skipTypstTests(process.env.WORKBOOK_V2_REQUIRE_TYPST === "1"))("
       expect(await normalizeScanPhoto(page.bytes, undefined, contractFor)).toMatchObject({ token: tokens[j + 1], spread: null });
       expect((await calibrate(j + 1, page.bytes)).status).toBe("calibrated");
     }
-  }, 30_000);
+  });
 
   it("rejects unsupported explicit layout metadata during storage reads, upload and calibration", async () => {
     const page = payload.pages[0];
@@ -726,7 +726,7 @@ describe.skipIf(skipTypstTests(process.env.WORKBOOK_V2_REQUIRE_TYPST === "1"))("
     const { result: preview, calibration, straight } = await cropFrame(0, bytes);
     expect(preview).toMatchObject({ status: "refused", reason: "retake" });
     expect([calibration?.calibration, straight]).toEqual([undefined, undefined]);
-  }, 30_000);
+  });
 
   it("keeps visible answers with all marks hidden and checks a near twin with the same readable QR", async () => {
     const { model, image } = real.pages[0];
@@ -752,5 +752,5 @@ describe.skipIf(skipTypstTests(process.env.WORKBOOK_V2_REQUIRE_TYPST === "1"))("
     const wrong = await checkCrops(0, other, { twin: other });
     expect(wrong).toMatchObject({ status: "ready", crops: expect.any(Array) });
     if (wrong.status === "ready") expect(wrong.crops.some((c) => c.number === 1)).toBe(false);
-  }, 30_000);
+  });
 });

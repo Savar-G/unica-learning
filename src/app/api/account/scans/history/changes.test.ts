@@ -168,7 +168,7 @@ it("never says unchanged when the answer would differ, over random photo, job an
     last = truth;
   }
   expect(unchanged).toBeGreaterThan(20); expect(unchanged).toBeLessThan(300);
-}, 60_000);
+});
 
 it("shows a change that lands between the check and the read, and still reads again next time", async () => {
   beforeHistory = () => { observationOf(first().scan_marking_items[0], 3, "parent-checked", "wrong"); revision++; };

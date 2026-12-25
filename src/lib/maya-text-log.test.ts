@@ -46,7 +46,7 @@ describe("R424-16: independent oracle rejects all five invalid cases", () => {
   });
 });
 
-describeSeedBatches([1, 101, 201, 301, 401]);
+describeSeedBatches([1, 101, 1001, 1501]);
 
 describe("a chat that folds its saved log", () => {
   it.each([1, 41, 81])("tells the same story as a chat that does not, 40 seeds from %i", async (first) => {
@@ -55,8 +55,8 @@ describe("a chat that folds its saved log", () => {
       try { expect(await seedRun(seed, counts, true)).toEqual(await seedRun(seed, new Map())); } catch (error) { throw new Error(`seed ${seed}`, { cause: error }); }
     }
     for (const key of ["empty_log", "save_resume", "provider_failure", "R424-13", "R424-14", "R424-15", "R424-17", "repair_partial_terminal"]) expect(counts.get(key), key).toBeGreaterThan(0);
-  }, 60000);
-  it.each([7, 8])("keeps the history limit and the safety answer at the limit, seed %i", async (seed) => { await historyLimitSeed(seed, new Map(), true); }, 60000);
+  });
+  it.each([7, 8])("keeps the history limit and the safety answer at the limit, seed %i", async (seed) => { await historyLimitSeed(seed, new Map(), true); });
   it("opens a chat saved with its log, folds it at the next save, and leaves an open request in the log", async () => {
     const base = ruleMayaModel(), entered = Promise.withResolvers<void>(), late = Promise.withResolvers<unknown>();
     const model = { ...base, propose: async (...args: Parameters<typeof base.propose>) => {

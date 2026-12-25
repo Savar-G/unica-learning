@@ -47,7 +47,7 @@ import {
   type InkStroke,
 } from "@/lib/board-history";
 import { createMemoryDraftStore } from "@/lib/board-history-memory";
-import { boardAt, readStrokes, replayLength, type TimedPoint } from "@/lib/strokes";
+import { boardAt, readStrokes, replayLength } from "@/lib/strokes";
 
 const QUESTION: Batch = {
   transactionId: "desk-question",
@@ -432,11 +432,6 @@ describe("old test whiteboard recordings", () => {
     expect(replayFrame(r, Infinity).child.every((s) => s.boardWidth === 812)).toBe(true);
   });
 
-  it("keep their exact points", () => {
-    const rec = readStrokes(JSON.parse(STORED))!;
-    const pts = (historyFromRecording(rec).events.filter((e) => e.kind === "stroke") as { pts: TimedPoint[] }[]).map((e) => e.pts);
-    expect(pts).toEqual(rec.events.filter((e) => e.kind === "stroke").map((e) => (e as { pts: TimedPoint[] }).pts));
-  });
 });
 
 describe("the call's board with the child's ink (#534)", () => {

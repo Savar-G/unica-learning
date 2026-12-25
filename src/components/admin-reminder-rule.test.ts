@@ -17,10 +17,6 @@ it("states the reminder condition on the admin page", async () => {
  expect(html).toContain("If at least 7 days remain when the plan starts, Stripe emails the parent a reminder 7 days before the first charge");
 });
 
-it("states the same rule on the dashboard's free trial stage, with no day 30 for a late sibling", () => {
- expect(STAGE_ACTION.trial).toBe("In the free first month. If at least 7 days remain when the plan starts, Stripe emails the parent a reminder 7 days before the first charge.");
-});
-
 it("keeps both stage lines after the merge with main: main's start action and this branch's reminder rule", () => {
  expect(STAGE_ACTION.card_saved).toBe("After you confirm the first workbook has arrived at the family's home, press \"Workbook delivered: start plan\" under Plans and delivery.");
  expect(STAGE_ACTION.trial).toBe("In the free first month. If at least 7 days remain when the plan starts, Stripe emails the parent a reminder 7 days before the first charge.");

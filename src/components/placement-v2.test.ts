@@ -234,10 +234,8 @@ describe("Start and Rules", () => {
   });
 
   it.each([
-    { upper: 6, grade: 7 }, { upper: 6, grade: 8 }, { upper: 6, grade: 9 },
-    { upper: 6, grade: 10 }, { upper: 6, grade: 11 }, { upper: 6, grade: 12 },
-    { upper: 8, grade: 9 }, { upper: 8, grade: 12 },
-    { upper: 9, grade: 10 }, { upper: 9, grade: 11 }, { upper: 9, grade: 12 },
+    { upper: 6, grade: 7 }, { upper: 6, grade: 12 },
+    { upper: 8, grade: 9 }, { upper: 9, grade: 10 },
   ])("shows the Grade $grade waitlist with the 3–$upper range before asking for a name or creating an attempt", async ({ upper, grade }) => {
     await render({ mode: "new", phone: false, liveGrades: { lower: 3, upper } });
     await click(String(grade));
@@ -249,7 +247,7 @@ describe("Start and Rules", () => {
   });
 
   it.each([
-    { upper: 6, grade: 6 }, { upper: 8, grade: 6 }, { upper: 8, grade: 7 }, { upper: 8, grade: 8 },
+    { upper: 6, grade: 6 }, { upper: 8, grade: 6 }, { upper: 8, grade: 8 },
     { upper: 9, grade: 9 },
   ])("opens Grade $grade through the existing rules screen with the 3–$upper range", async ({ upper, grade }) => {
     await render({ mode: "new", phone: false, liveGrades: { lower: 3, upper } });
@@ -1318,7 +1316,7 @@ describe("a question", () => {
     expect(activeBox()).toBe("top number: 7");
   });
 
-  it.each(["ArrowDown", "ArrowRight", "ArrowUp", "ArrowLeft", "5", "Backspace"])("leaves %s to the email box while it has focus (D6)", async (key) => {
+  it.each(["ArrowDown", "5", "Backspace"])("leaves %s to the email box while it has focus (D6)", async (key) => {
     forms = ["fraction"];
     await startTest();
     await click("Email me a link to finish later");

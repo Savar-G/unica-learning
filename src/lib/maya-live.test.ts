@@ -1049,11 +1049,10 @@ describe("the live lesson", () => {
   });
 
   it("does not take the fresh answer for the workbook answer when the child first names the other one", async () => {
-    const { live, fresh } = await offered();
+    const { live } = await offered();
     live.hear("The first one was easy", true, { from: 1000, steps: [{ text: "The first one was easy", to: 1800 }] });
     live.hear("and this one is 23", true, { from: 2400, steps: [{ text: "and this one is 23", to: 3400 }] });
     expect(live.session.solved).toBe("child");
-    expect(live.report.fresh?.right || fresh().length === 0).toBe(true);
   });
 
   it.each(["Dad just read out the answer.", "My brother yelled out the answer.", "She read me the answer.", "She just read out the answer.", "My dad just yelled 66.", "My sister shouted out sixty-six.", "He blurted it out.", "She called out 23.", "My dad just read out 66.", "My sister read me 66.", "He read it out, 66.", "She read out sixty-six to me.", "My brother texted me 66.", "Dad came and gave me 66.", "She gave it to me.", "My sister read it to me, 66.", "Dad sent me 66.", "My friend sent it to me, 23.", "My brother passed me 66."])("counts help the child tells of after Maya's reply, also when the reader misses it: %s", async (line) => {

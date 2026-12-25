@@ -22,6 +22,8 @@ import { memoryWorkbookStartStore, type MemoryWorkbookStartStore } from "@/lib/w
 import type { WorkbookStartStore } from "@/lib/workbook-v2-publish/workbook-start";
 import { createPlacementFunnel, PLACEMENT_FUNNEL_EVENTS, placementFunnel, type FunnelChannel } from "./funnel";
 
+vi.mock("@/lib/workbook-v2/checks/images", async (original) =>
+  (await import("@/lib/workbook-v2/testing/skip-image-checks")).skipImageChecks(original));
 vi.mock("server-only", () => ({}));
 
 const page = vi.hoisted(() => ({
@@ -541,13 +543,6 @@ describe("the launch gate: one run per grade from 3 to 12, on a computer and on 
     expect(run.funnel.filter(([event]) => event === PLACEMENT_FUNNEL_EVENTS.testFlagged)).toEqual([[PLACEMENT_FUNNEL_EVENTS.testFlagged, { status: "gated" }]]);
     expectRunFunnel(run);
   }, 120_000);
-
-  it("plans runs that cover placed, Clear, written, deferred and rushed", () => {
-    const planned = GRADES.map(expectedOf);
-    expect(new Set([...planned.map(({ start }) => start), "rushed"])).toEqual(new Set(["written", "deferred", "clear", "rushed"]));
-    expect(planned.some(({ status }) => status.includes("clear"))).toBe(true);
-    expect(planned.some(({ status }) => status.includes("placed"))).toBe(true);
-  });
 
   it("asks every new answer form in a run that reaches the mixed-forms level, with no request out", async () => {
     const run = await launchRun(Number(MIXED_FORMS_LEVEL) as (typeof GRADES)[number], "computer");

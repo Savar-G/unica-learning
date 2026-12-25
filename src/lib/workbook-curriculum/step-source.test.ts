@@ -113,7 +113,7 @@ describe("staged progression import", () => {
     const originalReport = JSON.parse(readFileSync("data/curriculum/template-audit.original.json", "utf8"));
     const originalExpected = { ...originalReport }; delete originalExpected.importProblems;
     expect(auditTemplates(original)).toEqual(originalExpected);
-  }, 30000);
+  });
   it("checks the staged source without a write and rejects the uncorrected original", () => {
     const digest = () => createHash("sha256").update(readFileSync("src/lib/workbook-curriculum/bc.ts")).update(readFileSync("src/lib/workbook-curriculum/bc-contexts.ts")).digest("hex");
     const before = digest();
@@ -121,5 +121,5 @@ describe("staged progression import", () => {
     expect(run.status, run.stderr).toBe(0); expect(digest()).toBe(before);
     const rejected = spawnSync(process.execPath, ["scripts/import-curriculum.mjs", ".design/workbooks/samples/curriculum-skeleton.xlsx", "data/curriculum/step-progressions-k9.original.json"], { encoding: "utf8" });
     expect(rejected.status).toBe(1); expect(rejected.stderr).toContain("nothing was written"); expect(digest()).toBe(before);
-  }, 30000);
+  });
 });

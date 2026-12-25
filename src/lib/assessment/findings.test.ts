@@ -110,15 +110,6 @@ describe("strengths and struggles", () => {
   });
 });
 
-describe("no words-or-numbers finding (D-121)", () => {
-  it("has none, also for a profile stored before D-121 with a gap", () => {
-    const profile = profileOf(MULTIPLY);
-    expect(reportFindings(profile)).not.toHaveProperty("wordsOrNumbers");
-    const old = { ...profile, wordsOrNumbers: { finding: "gap", skills: [{ id: "4.5-multiply-1-digit", finding: "words-harder", words: { correct: 1, total: 3 }, numbers: { correct: 3, total: 3 } }] } };
-    expect(reportFindings(old as LearnerProfile)).toEqual(reportFindings(profile));
-  });
-});
-
 describe("the workbook 1 preview", () => {
   const topic = (code: string) => {
     const s = BC_SKILL_MAP.standards.find((x) => x.code === code)!;

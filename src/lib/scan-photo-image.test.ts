@@ -89,7 +89,7 @@ describe("scan photo normalization", () => {
     expect(outlinePhotoCodes({ ...size, channels: 3, data: rgb }).next().value?.link).toBe(link);
     expect((await normalizeScanPhoto(bytes)).token).toBe(token);
     await expect(normalizeScanPhoto(await capture(`https://unicalearning.com:8443/tutor/p/${token}`))).rejects.toThrow("qr");
-  }, 25_000);
+  });
 
   it("keeps looking when the first code it reads is not a page link, and finds the page's own small code low on the left", async () => {
     const sheet = blankPage(1275, 1650);

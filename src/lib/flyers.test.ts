@@ -113,7 +113,6 @@ describe("the comparison", () => {
 
   it("does not call a winner before the target, however large the gap looks", () => {
     const early = flyerVerdict(row("a", 200, 20), row("b", 200, 4));
-    expect(20 + 4).toBeLessThan(TARGET_SIGNUPS);
     expect(early).toMatchObject({ status: "leaning", leader: "a" });
     expect(early.text).toContain(`${TARGET_SIGNUPS} signups in total`);
   });

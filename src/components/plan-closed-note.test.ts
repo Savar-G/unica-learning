@@ -9,7 +9,7 @@ vi.mock("@/lib/scan-pages-access", () => ({ markedFamily: async () => f.marked }
 vi.mock("@/lib/supabase-auth", () => ({ adminClient: () => ({}) }));
 import { ParentPlanView } from "@/components/parent-plan-view";
 import type { ParentPlan } from "@/lib/parent-plan";
-import { PlanClosedNote, closedNoteFor, planClosedFamily, type ClosedPlan } from "./plan-closed-note";
+import { PlanClosedNote, closedNoteFor, type ClosedPlan } from "./plan-closed-note";
 import { noteGivesCardReason } from "./plan-closed-card";
 
 const words = (closed: ClosedPlan, on: "home" | "plan" | "account") => renderToStaticMarkup(createElement(PlanClosedNote, { closed, on }));
@@ -153,15 +153,6 @@ describe("the card leaves out the reason only when the note on the same page giv
   });
   it("a view with no closed prop, as the admin preview renders it, keeps the sentence", () => {
     expect(text(renderToStaticMarkup(createElement(ParentPlanView, { zone, controls: true, pending: new Map(), plans: [{ cardId: CARD, childName: "Leo", plan: failed }] })))).toContain(SENTENCE);
-  });
-});
-
-describe("planClosedFamily", () => {
-  it("answers what the gate says, and null when the family is not closed", async () => {
-    f.closed = leo("ended");
-    expect(await planClosedFamily("p1")).toEqual(leo("ended"));
-    f.closed = null;
-    expect(await planClosedFamily("p1")).toBeNull();
   });
 });
 

@@ -148,5 +148,5 @@ describe("placement P0 to P9",()=>{
       expect(page.questions.every(q=>q.package?.skill.standard==="3.3")).toBe(true);
       expect(page.questions.every(q=>q.check.status==="checked")).toBe(true);
     }
-  },60000);
+  });
 });

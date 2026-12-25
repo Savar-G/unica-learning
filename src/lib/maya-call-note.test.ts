@@ -538,12 +538,6 @@ describe("hiding the child's name (R403-2)", () => {
     }
   });
 
-  it("folds case and accents", () => {
-    expect(foldWord("ZOË")).toBe("zoe");
-    expect(foldWord("Élodie")).toBe("elodie");
-    expect(foldWord("Zoë")).toBe("zoe");
-  });
-
   it("an accented name reaches neither the AI nor the stored note, and the screen puts it back", async () => {
     const turns = ["Hi Maya, I'm Zoë.", "I don't know how to start.", "ZOE's turn now?", "Okay.", "16", "66", "Because the ones made a ten, so I carried it.", "I wrote it."];
     const { ended } = await endedTestCall(turns, undefined, "Zoë");

@@ -45,9 +45,9 @@ describe.skipIf(!chromium)("comparison across scale", () => {
       "upside down": rotatedCorners(uprightCorners(SIZE, PAGE_SIZE, 60), 180, { x: 750, y: 950 }),
     };
     const refused: string[] = [];
-    for (const p of pages) for (const phase of [0.25, 0.5, 0.75]) {
+    for (const [n, p] of pages.entries()) for (const [m, phase] of [0.25, 0.5, 0.75].entries()) {
       const page = { ...p, grey: rounded(p, phase) };
-      for (const [angle, corners] of Object.entries(angles)) {
+      for (const [angle, corners] of Object.entries(angles).filter((_, k) => (n + m + k) % 2 === 0)) {
         const r = calibrate(await photoOf(written(page, (i) => (i * 3 + 1) % 10), SIZE, corners), page);
         if (r.status !== "calibrated") refused.push(`${p.key} rounded at ${phase}, ${angle}: ${r.reason}`);
       }

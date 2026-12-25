@@ -169,14 +169,14 @@ describe("the voice repair's own time (VOICE_REPAIR_BUDGET_MS)", () => {
     expect(checkTrace(trace)).toMatchObject({ ok: true });
     expect(attempts(trace).find((a) => a.source === "repair")).toMatchObject({ error: { code: "timeout" } });
     expect(trace.counts).toMatchObject({ repairs: 1, fallbacks: 1, fillers: 1 });
-  }, 15_000);
+  });
 
   it("the same repair in chat still has its 6 s: it is said", async () => {
     const c = call(false, async (n) => { if (n === 0) return FIRST; await sleep(4_600); return GOOD; });
     await c.session.start();
     const out = await c.session.child(CHILD);
     expect(out.say.join(" ")).toBe(GOOD);
-  }, 15_000);
+  });
 
   it("counts the repair's review in the 4 s on a voice turn: a review that ends past the cap gives code's line", async () => {
     const asked: string[] = [];
@@ -201,7 +201,7 @@ describe("the voice repair's own time (VOICE_REPAIR_BUDGET_MS)", () => {
     const chat = call(false, async (n) => { if (n === 0) return FIRST; chatTurns.n++; await sleep(2_000); return REVIEWED; }, { math: slow(chatTurns) });
     await chat.session.start();
     expect((await chat.session.child(CHILD)).say.join(" ")).toBe(REVIEWED);
-  }, 30_000);
+  });
 });
 
 describe("through a voice call (openVoice): the worker's `repairing` hook", () => {

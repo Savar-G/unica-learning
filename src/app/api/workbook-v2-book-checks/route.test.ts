@@ -31,7 +31,7 @@ it("is off in production unless the switch is on", async () => {
   expect((await call(FAKE)).status).toBe(404);
   vi.stubEnv("WORKBOOK_V2_TEST_PUBLISH", "on");
   expect((await call(FAKE)).status).toBe(200);
-}, 60_000);
+});
 
 it.each([
   ["no JSON", "not json"],
@@ -54,7 +54,7 @@ it("checks the 120-page book and answers with the time of each check, which add 
   expect(record.totalMs).toBe(sourceMs + layoutMs + levelMs);
   expect(record.underBudget).toBe(true);
   expect(typst.open).not.toHaveBeenCalled();
-}, 60_000);
+});
 
 it("answers 413 for a body of more than 1,024 bytes, before it draws", async () => {
   expect((await call(JSON.stringify({ renderer: "fake", pad: "x".repeat(2000) }))).status).toBe(413);

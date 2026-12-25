@@ -202,6 +202,6 @@ export function fakeBookSupabase(): FakeBookSupabase {
     }
     return Response.json(rows, { headers: { "Content-Range": `*/${select(all[table], url.searchParams, true).length}` } });
   };
-  fake.db = createClient<Database>("https://fixture.invalid", "synthetic-key", { auth: { persistSession: false }, global: { fetch } });
+  fake.db = createClient<Database>("https://fixture.invalid", "synthetic-key", { auth: { persistSession: false }, db: { retry: false }, global: { fetch } });
   return fake;
 }

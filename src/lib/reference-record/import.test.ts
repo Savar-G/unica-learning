@@ -1745,7 +1745,7 @@ describe("importReferenceRecords", () => {
       [`eq.${ref}`, `eq.${contentPath(ref, "jpg", newImg)}`, "eq.machine_read"],
     ]);
     for (const { params } of updates) expect(params.get("updated_at")).toMatch(/^eq\.2/);
-  }, 60_000);
+  });
 
   describe("with replace", () => {
     const WRITE_CALL_RE = /^(insertRow|uploadObject|updateRow):/;

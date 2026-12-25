@@ -6,6 +6,18 @@ vi.mock("./workbook-curriculum", async importOriginal => {
   const real = await importOriginal<typeof import("./workbook-curriculum")>();
   return { ...real, curriculumVersion: (key: string) => cv.newer ?? real.curriculumVersion(key) };
 });
+vi.mock("./workbook-next-book-snapshot", async importOriginal => {
+  const real = await importOriginal<typeof import("./workbook-next-book-snapshot")>();
+  const plans = new Map<string, ReturnType<typeof real.planNextBookFromSnapshot>>();
+  const plan: typeof real.planNextBookFromSnapshot = (input, options) => {
+    if (options) return real.planNextBookFromSnapshot(input, options);
+    const key = JSON.stringify([cv.newer, input]);
+    const result = plans.get(key) ?? real.planNextBookFromSnapshot(input);
+    plans.set(key, result);
+    return structuredClone(result);
+  };
+  return { ...real, planNextBookFromSnapshot: plan };
+});
 import { baselineOf, CUTOFF, frozenOf, jobBook, mark, PARENT, CHILD, printedItems, shippedBook } from "./workbook-book1.fixture";
 import { approvedWorkbook } from "./workbook-ship";
 import { book2Planning, type Book1Baseline } from "./workbook-book1-baseline";
@@ -105,7 +117,8 @@ describe("the next-book planner wiring", () => {
     }
     expect(plan.consumed.map(c => c.key)).toEqual(expect.arrayContaining(area.map(keyOf)));
     expect(plan.held.some(h => h.key === null && typeof h.skill === "string" && typeof h.step === "number")).toBe(true);
-    const direct = planNextBookFromSnapshot({ sources: frozen.sources, snapshot: r.seen[0] });
+    const real = await vi.importActual<typeof import("./workbook-next-book-snapshot")>("./workbook-next-book-snapshot");
+    const direct = real.planNextBookFromSnapshot({ sources: frozen.sources, snapshot: r.seen[0] });
     if (!direct.ok) throw Error(direct.reason);
     expect(plan.planHash).toBe(direct.planHash);
     expect(plan.planInput).toEqual(JSON.parse(JSON.stringify(direct.planningInput)));

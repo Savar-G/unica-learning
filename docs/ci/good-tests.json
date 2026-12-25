@@ -1,0 +1,722 @@
+{
+ "about": "Good tests protected after the 25 November to 25 December 2026 review. Each title lists an example GitHub Actions PR run or the machine where a local agent saw the failure. A source edit followed the failure. Where the test also changed, the evidence is weaker. The list is conservative and does not prove that each test found a distinct defect.",
+ "files": {
+  ".github/scripts/pr-scope.test.mjs": {
+   "each shared module imported directly by the voice project selects the worker": "PR run 51418418560"
+  },
+  ".github/scripts/unit-shards.test.mjs": {
+   "recorded timings follow test renames and deletions": "PR run 49015212621"
+  },
+  "src/app/(product)/account/(dashboard)/report/[id]/page.test.ts": {
+   "gates the full report for an ordinary parent (%o)": "PR run with test edits 50012957890",
+   "defers on claim and gated report load, then admits one preview after the parent sees the result": "PR run with test edits 50018888131"
+  },
+  "src/app/(site)/chat-wording.test.ts": {
+   "shows the approved chat and memory wording and date on %s": "PR run with test edits 50431214635"
+  },
+  "src/app/api/account/children/[id]/pace/route.test.ts": {
+   "stores the choice and the book it is for on the parent's own child, and answers the pages a day": "PR run with test edits 49163661816",
+   "names the book after the newest one that is planned, and refuses a choice for a book planned since": "PR run with test edits 49163661816",
+   "adds two at the edge of the level's range, and has no choice before a v2 book": "PR run with test edits 49163661816",
+   "fails when the family is being deleted or the server has no key": "PR run with test edits 49163661816"
+  },
+  "src/app/api/workbook-v2-book-checks/route.test.ts": {
+   "is off in production unless the switch is on": "PR run 49207008334",
+   "checks the 120-page book and answers with the time of each check, which add up to the total": "PR run 49207008334"
+  },
+  "src/app/api/workbook-v2-publish/route.test.ts": {
+   "answers 429 while this instance builds a book": "PR run with test edits 49949640324",
+   "bundles the pinned Typst with every route that builds a v2 book only, keeps the Chromium files, and the build stages it first": "PR run with test edits 47581831370"
+  },
+  "src/components/placement-v2.test.ts": {
+   "uses one 20-second budget for the failed submit and both recovery reads": "Windows",
+   "ends a hung submit at 20 seconds and leaves the next read to the retry button": "Windows",
+   "reports an unconfirmed answer when the save drops and recovery reads a timed stop": "Windows",
+   "bounds stop polling when the server keeps returning a running view": "Windows",
+   "checks for a stop without resending a locked answer when the timer expires": "Windows",
+   "follows server progress found by a stop read without showing a false answer error": "Windows",
+   "keeps End warm-up available when a read shows the dropped end was not applied": "Windows",
+   "never says End failed when its reply is lost near cutoff and a later read finds %s": "Windows",
+   "checks an answer whose reply comes after the pad closed instead of offering to send it again": "Windows"
+  },
+  "src/components/scan-pages.test.ts": {
+   "Undo keeps the pages here, unsent, and each can still be sent from its page": "Windows",
+   "gives each page its own Undo wait: a newer page does not hold back an older one (#3)": "Windows",
+   "shows a duplicate as information that clears itself, outside the pages that need another photo (#4)": "PR run 46313893776"
+  },
+  "src/lib/admin-family-rows.test.ts": {
+   "gives family %s what the whole read gives it": "PR run 47617981377",
+   "keeps the edge cases of the whole read: another family's report, test and copy": "PR run 47617981377",
+   "lists a team email about no family in the whole read, and in a family read only when asked for by id": "PR run 47617981377",
+   "filters every database read by the family or by id, and asks Stripe only about the family's cards": "PR run 47617981377",
+   "the whole read still lists every subscription and checks every unsaved card": "PR run 47617981377",
+   "shows the plan welcome, actual send time and delivery in the whole and family reads": "PR run 47617981377",
+   "keeps %s truthful on the plan email detail page": "PR run 47617981377"
+  },
+  "src/lib/admin-production.test.ts": {
+   "shows dates in Pacific time, as today, yesterday or a date": "Windows",
+   "offers the v2 Book 1 for review after v1 Books 1 and 2 are voided, with their runs as earlier tries": "Windows",
+   "keeps a child whose books are all voided at No workbook yet: no earlier run comes back for review": "Windows",
+   "keeps the open Book 1 current when only Book 2 is voided": "Windows"
+  },
+  "src/lib/admin-templates.test.ts": {
+   "lists each template of the real bank once, linked to a standard the skill map has": "PR run with test edits 45910418514"
+  },
+  "src/lib/assessment-acquisition.test.ts": {
+   "drops untrusted fields, missing consent and blocked storage": "Mac",
+   "keeps assistant tags out of the ad funnel unless the visit also carries paid evidence": "Mac"
+  },
+  "src/lib/assessment-v2-attempt/answer-performance.test.ts": {
+   "checks the live versions on every start and isolates copies, clients, and mismatched pins": "Windows"
+  },
+  "src/lib/assessment-v2-attempt/attempt.test.ts": {
+   "keeps the pinned ladder and rules when a level is frozen again mid-attempt, in every store": "PR run with test edits 50469030641"
+  },
+  "src/lib/assessment-v2-attempt/live-levels.test.ts": {
+   "places Grade $grade within the live band and reports the boundary": "PR run with test edits 47754838472"
+  },
+  "src/lib/assessment-v2-attempt/stored-placement.test.ts": {
+   "checks the level, topic and position before replaying a stored verdict": "Mac"
+  },
+  "src/lib/assessment-v2-report/card-view.test.ts": {
+   "uses every grade from the start through the school-grade flag": "PR run with test edits 50328399759",
+   "counts only the remaining topics from a partial grade": "PR run with test edits 50328399759",
+   "offers the plan in the same words as any other report (measured %s, start %s, Grade %s)": "PR run with test edits 50047006899"
+  },
+  "src/lib/assessment-v2-report/planning.test.ts": {
+   "plans 4, 5 and 1 sheets on Level 2's last topic and passes the whole-book checks": "PR run 49201560220",
+   "estimates a floor start through the whole gap to the goal, within the pace rule": "PR run with test edits 50328399759"
+  },
+  "src/lib/assessment-v2-report/preview-render.test.ts": {
+   "takes the first front of each topic from a whole checked book with the publisher's questions": "PR run 49201560220"
+  },
+  "src/lib/assessment-v2-report/view.test.ts": {
+   "separates the bounded floor from a retained start on the signed-in fallback": "PR run with test edits 49012363646"
+  },
+  "src/lib/assessment-v2/placement.test.ts": {
+   "refuses an answer that names another %s than the question served": "Windows",
+   "refuses a saved state whose answer names another %s than the question served": "Windows",
+   "gives each result its own copy, so changing one changes no later result": "Windows",
+   "asks no untested topic, keeps holes below the start, and walks the start down over untested topics only": "Windows",
+   "keeps a two-topic gap as holes when its key topic fails a second, fresh check, and searches on above it": "Windows",
+   "keeps the lower gap topics that failed their own check when the key topic passes its second check": "Windows",
+   "makes a gap of three topics the start, without checking the next key topic": "Windows",
+   "makes a hole the start when the list of holes has no room for it": "Windows",
+   "checks the first key topic of the level above after a level's last key topic; its probe then reuses that verdict": "Windows",
+   "has no next key topic after the top level's last key topic, so a gap there is the start": "Windows",
+   "makes a gap the start when the untested topics below it bring it to three topics": "Windows",
+   "stops at a hole, then walks the start down over untested topics but not into the level below": "Windows",
+   "keeps every hole": "Windows",
+   "refuses a link to %s": "Windows",
+   "refuses more than two links on one topic": "Windows",
+   "makes a builds-on topic in a lower level a gap when it misses one question and a fresh check": "Windows",
+   "asks a builds-on topic once and moves on when it is right": "Windows",
+   "is no gap when the fresh check after one miss is mastered": "Windows",
+   "asks nothing about a builds-on topic already mastered in a check or answered right in a probe": "Windows",
+   "does not ask a builds-on topic that is already a hole, and keeps it once, as a hole": "Windows",
+   "asks a topic linked twice only once": "Windows",
+   "asks no builds-on topic when two holes fill the list": "Windows",
+   "stops asking once a hole and a failed builds-on topic fill the list, and lists holes first": "Windows",
+   "lists failed builds-on topics lowest first, whatever the order of the links": "Windows",
+   "skips a builds-on topic that is not tested": "Windows",
+   "can be turned off, and then asks no builds-on topic": "Windows",
+   "asks nothing on a Clear and keeps its holes": "Windows",
+   "descent: going down always finishes, then the net stops step 3 at once": "Windows",
+   "climb: the net stops a two-level jump at question 40; the start is topic 1 of the skipped level": "Windows",
+   "climb-known-key: the net stops the re-climb; the start is topic 1 of the next level, and the hole stays": "Windows",
+   "stopped in the start probe's check: the start level stays, and nothing goes down": "Windows",
+   "stopped in the confirm rule %s: the start moves down to the topic not confirmed": "Windows"
+  },
+  "src/lib/family-time.test.ts": {
+   "reuses the day formatter across scans but respects changes to the effective zone": "Mac with test edits"
+  },
+  "src/lib/maya-call-safety.test.ts": {
+   "comes before the math turn: flags the call, gives the guidance, and sends one alert with no child words": "Windows"
+  },
+  "src/lib/maya-call-store-sweep.test.ts": {
+   "reads the flagged calls written lately, for alerts that are still owed": "Windows"
+  },
+  "src/lib/maya-call-sweep.test.ts": {
+   "sends the alert of a flagged call once when its state is %s": "Windows",
+   "sends what it found when a later page cannot be read": "Windows"
+  },
+  "src/lib/maya-live-answer.test.ts": {
+   "is a new answer in any words, when the number could be a whole answer": "Windows",
+   "is not a new answer when the number is a step, a denied number or about something else": "Windows",
+   "is a new answer when it gives another number as the answer": "Windows"
+  },
+  "src/lib/maya-live.test.ts": {
+   "reads the fresh answer %s as %j": "Windows",
+   "puts late words before the praise they came before, and checks it again": "Windows",
+   "reads a number said in one breath as one number: %j, %i ms apart": "Windows",
+   "puts held words back in the order they were said": "Windows",
+   "counts one try alone for each new question, and repeats by sentence": "Windows",
+   "opens the workbook question again when the child goes back to it, also in pieces: %j": "Windows",
+   "keeps the workbook answer when the child only says it again before the fresh one: %j": "Windows",
+   "keeps the credit for the fresh question when the child only explains it: %s": "Windows",
+   "asks the child why when they only guess the right answer, and tells it as a fact the next time: %s": "Windows",
+   "still calls a wrong whole answer wrong: %s %s": "Windows",
+   "keeps solving alone, whatever the child's own reason is: 66 because I %s": "Windows",
+   "does not take words said before the child heard the fresh question as its answer: %s": "Windows",
+   "does not judge %s by a fresh question the child had only half heard": "Windows",
+   "gives the checker the order in which the child heard things, and both orders when it is not clear": "Windows",
+   "keeps solving alone when what came before the answer is true, or not about the math: %s": "Windows"
+  },
+  "src/lib/maya-weekly-email-store.test.ts": {
+   "skips notes and family reads when no calls ended in the window": "Mac"
+  },
+  "src/lib/maya-workbook-v2.test.ts": {
+   "resolves typed, spoken and tapped references on the desk and the bench to the printed answer row": "PR run 50646158775",
+   "confirms a word problem with its whole printed prompt, and the call opens on it": "PR run 50646158775",
+   "confirms a question with several answer areas, then holds it with the approved lines before any session": "PR run 50646158775",
+   "holds a one-answer question Maya cannot teach yet, and never says its answer": "PR run 50646158775",
+   "holds a checked question Maya cannot teach yet (a fraction product) before any session, and never says its answer": "PR run 50646158775",
+   "refuses a missing, stale, foreign or damaged answer row with the words of a missing question": "PR run 50646158775",
+   "refuses a package copy that code did not write": "PR run 50646158775",
+   "refuses a book of another family, an unshipped desk book and an unprinted bench book": "PR run 50646158775",
+   "is checked against the key it was read for": "PR run 50646158775"
+  },
+  "src/lib/maya/neutral-talk.test.ts": {
+   "tells a hint made only of small words from talk about the problem": "Windows"
+  },
+  "src/lib/plan-access-emails.test.ts": {
+   "%s": "PR run 47930333412"
+  },
+  "src/lib/plan-start-family-delete.test.ts": {
+   "a start that answered unconfirmed lets go of the card hold, and the record then refuses the family's deletion": "PR run 47617981377",
+   "admission refuses a concurrent start before a Stripe create when cleanup released its hold and deletion won": "PR run 51127655152",
+   "stays refused while the record stays open, however old it is, until an admin closes it": "PR run 47617981377",
+   "a refused initial start closes its record and releases the route hold, so deletion can proceed": "PR run 47617981377",
+   "keeps an open start when saving the refusal fails, but releases the route hold": "PR run 47617981377",
+   "does not describe a Stripe permission error as a refused card, and still releases the route hold": "PR run 47617981377"
+  },
+  "src/lib/print-engine-chromium.test.ts": {
+   "checks each piece of text alone on a sheet with a text shadow: it prints, and a covered operand still fails": "Mac"
+  },
+  "src/lib/reference-kit/example-answers.test.ts": {
+   "checks a shown answer of an expression with more than one value wherever code can compute each value": "Mac",
+   "compares answer and remainder steps with the computed answer of a part": "Mac"
+  },
+  "src/lib/reference-kit/extract.test.ts": {
+   "stops extract and compare, names the file and changes nothing when the notes of a reader have wrong links": "Mac",
+   "stops each command, names the file and changes nothing when a note is damaged": "Mac"
+  },
+  "src/lib/reference-kit/printed-line.test.ts": {
+   "passes a line that says the same, and every line or expression that the parser does not take": "Mac"
+  },
+  "src/lib/reference-kit/unproved-answers.test.ts": {
+   "checks the answers of a question that is stored as notation by its printed line": "Mac"
+  },
+  "src/lib/reference-level-prep/cli.test.ts": {
+   "passes a private folder when the checkout holds none of its text": "Mac",
+   "detects copied private section instructions when --records is given": "Mac"
+  },
+  "src/lib/reference-level-prep/shape-map.test.ts": {
+   "describes every B2 shape, and nothing else": "PR run 50599800033"
+  },
+  "src/lib/reference-method/workflow.test.ts": {
+   "does not wait for a pipe in the place of the lock": "Mac"
+  },
+  "src/lib/reference-record/import-photos.test.ts": {
+   "stops with a plain message when a row insert fails after its photo upload, and a second run finishes the work": "Mac"
+  },
+  "src/lib/scan-binding-chromium.test.ts": {
+   "heavy glare on one spot that tells the pages apart refuses as too faint to read": "PR run with test edits 49177006915"
+  },
+  "src/lib/scan-crops-store.test.ts": {
+   "builds and stores a list from published v2 rows and resolves it with answer and time-capture boxes": "PR run with test edits 49949640324"
+  },
+  "src/lib/scan-marking-comparison.test.ts": {
+   "saves live evidence and isolates one unavailable model while accepting another price refresh": "Windows",
+   "uses exclusive durable files across concurrent spawn-then-use callers": "Windows"
+  },
+  "src/lib/scan-marking-physical.test.ts": {
+   "counts absent phone pages and rejects unsafe photo maps and symlinks": "Windows",
+   "pins both models on one prompt and settings without admitting the set as fixed40": "Windows",
+   "stops %s before preflight or any budget access": "Windows",
+   "keeps refused and missing photos out of dispatch and in the full report": "Windows",
+   "saves raw HTTP before settlement and refuses another execution": "Windows",
+   "makes %s failure fatal and preserves unsettled holds": "Windows",
+   "retains a clean 429 hold, waits 15 minutes and retries the pair only once": "Windows",
+   "stops a changed dispatch plan before a second reservation": "Windows",
+   "replays saved HTTP without inference and rejects a copied or edited result": "Windows",
+   "leaves the prepared folder usable after a refused credit check": "Windows",
+   "asks for the ledger before the execution marker, so a missing ledger key leaves the folder usable": "Windows",
+   "seals the plan from the reviewed evidence that the price ledger has enabled": "Windows",
+   "passes the ledger's price check with the reviewed evidence, and a refused check leaves the folder usable": "Windows",
+   "reopens a prepared folder only before a run has started": "Windows",
+   "refuses a paid run at USD 1.07 before any ledger access or model request, and prints the three amounts": "Windows",
+   "refuses a paid run when the credits read fails, and prints that remaining is unknown": "Windows",
+   "reads credits once, before the first reservation, and sends one request at a time": "Windows",
+   "stops before the credits read when the estimate is over the run stop": "Windows",
+   "fake-runs both sets on both models, with a v8 row next to the saved v7 row": "Windows",
+   "runs the fixed set after Robin in one serial queue, under one credit check, and replays both": "Windows",
+   "stops the run when the bound fixed set changes": "Windows",
+   "runs one model on iPhone photos and never reports the two-phone bar as met": "Windows",
+   "dispatches a paid one-phone run only to the production pair after its price refresh": "Windows"
+  },
+  "src/lib/scan-marking-selection.test.ts": {
+   "fetches only selected pinned endpoint evidence": "Windows"
+  },
+  "src/lib/scan-marking-server.test.ts": {
+   "reads expired-photo history while marking is off, without image access or family admission": "Windows with test edits"
+  },
+  "src/lib/scan-marking.test.ts": {
+   "reads the two time fields in the answer request and leaves answer effects independent": "Mac",
+   "marks a quotient and a remainder in two areas": "Mac",
+   "reads an area reported blank with no text and no issue as blank, as v1 does": "Mac"
+  },
+  "src/lib/state-lists.test.ts": {
+   "$name equals the check on $table, column $column": "PR run 47617981377",
+   "covers every enum-like database check (no new unregistered SQL enum checks)": "PR run 47617981377, Mac"
+  },
+  "src/lib/trial-delivery-route.test.ts": {
+   "starts only the stored customer's plan after delivery confirmation": "PR run 47617981377",
+   "sends the confirmation with the plan's price and Stripe's first charge date": "PR run 47617981377",
+   "sends no confirmation when the plan did not start": "PR run 47617981377",
+   "still answers that the plan started when the confirmation fails, and says so": "PR run 47617981377"
+  },
+  "src/lib/workbook-consistency-review.test.ts": {
+   "retains both Friday sets through the real template fit check": "Mac"
+  },
+  "src/lib/workbook-progress-history.test.ts": {
+   "reads a book shorter than 7 days whose snapshot day is its last day, and refuses another snapshot day": "Windows"
+  },
+  "src/lib/workbook-scan-clock-store.test.ts": {
+   "runs recovery through the real client and sends the saved delivery identity and canonical deadline": "Mac"
+  },
+  "src/lib/workbook-store.test.ts": {
+   "reads all 2,012 questions of a workbook over three responses": "Mac",
+   "counts all 2,012 questions in the page index": "Mac"
+  },
+  "src/lib/workbook-template-chromium.test.ts": {
+   "moves a stacked sum to a wider row when its answer box will not fit the legacy column": "Mac",
+   "puts a Challenge card's choices at the right of its question, with no label for its reason lines": "Mac",
+   "prints a comparison's answer box between its two numbers": "Mac",
+   "puts the box of a long word answer on its own row at the right, in line with the page's other boxes": "Mac"
+  },
+  "src/lib/workbook-v2-bank/freeze-level-dependencies.test.ts": {
+   "leaves out an unused word problem that shares its scenarios with a used one, and keeps only the limits of the slots in use": "Windows",
+   "keeps every page approval when a word problem or scenario that no sheet draws on changes": "Windows",
+   "counts a page approval recorded with the hash from before UNI-404 while the level gives that hash, and not after a word problem changes": "Windows"
+  },
+  "src/lib/workbook-v2-bank/story-uses.test.ts": {
+   "changes for every sheet that draws on a changed question, scenario or region pack, and for no other sheet": "Windows",
+   "covers a scenario's limit for a slot of a question the sheet names, and not a limit that only an unused question reads": "Windows"
+  },
+  "src/lib/workbook-v2-publish/approved-composition.test.ts": {
+   "saves the physical order and exact named keys with distinct QR tokens via %s": "PR run with test edits 49020244683",
+   "recovers the exact bytes and QR tokens on a cold retry with the same approval": "PR run with test edits 49949640324"
+  },
+  "src/lib/workbook-v2-publish/approved-repeats.test.ts": {
+   "uses exact grants for %s questions and refuses every ungranted seen choice": "PR run 49964384764",
+   "refuses ungranted B when only a required A has a grant": "PR run 49964384764",
+   "refuses reuse with a different %s before allocation": "PR run with test edits 49752097981",
+   "still refuses pins that are not a legal ordered run": "PR run with test edits 49207008334",
+   "retains exact repeat grants in a saved bug fixture round trip": "PR run with test edits 49207008334",
+   "uses the same saved bytes on cold retry and refuses resealed changes and withdrawn authority": "PR run with test edits 49207008334",
+   "keeps ordinary requests strict and rejects reused or stale grants before reservation": "PR run with test edits 49752097981"
+  },
+  "src/lib/workbook-v2-publish/approved-request.test.ts": {
+   "keeps a staged input when the authorized binding port is unavailable": "PR run with test edits 49949640324",
+   "rejects another approval with the same request key (published: %s)": "PR run with test edits 49949640324",
+   "refuses to create a first-book reservation for a child with earlier books": "PR run with test edits 49949640324",
+   "refuses to allocate again if the reservation disappears during cold resume": "PR run with test edits 49949640324",
+   "refuses tampered saved bytes and an issue decision replaced on retry": "PR run with test edits 49949640324",
+   "rebuilds a missing input only from the reserved approval and release": "PR run with test edits 49949640324"
+  },
+  "src/lib/workbook-v2-publish/bug-fixture.test.ts": {
+   "is written for an invented book, as one file that reproduces the failure": "PR run with test edits 49207008334, Mac",
+   "reproduces %s": "PR run with test edits 49207008334",
+   "keeps the checks of a whole book, so that a fixture reproduces a failure of a whole book only": "PR run with test edits 49207008334",
+   "extracts word-problem flow text for both page-text and no-page-text expectations": "PR run with test edits 49207008334",
+   "writes nothing when the fixture passes today, when the file exists, or for a bad name or input": "PR run with test edits 49207008334",
+   "writes a failing fixture of an invented book in one command, and refuses a real family's book in a repository with nothing written": "PR run with test edits 49207008334",
+   "is refused when it is not complete or has invalid expected replay data": "PR run with test edits 49207008334"
+  },
+  "src/lib/workbook-v2-publish/contract-writer.test.ts": {
+   "gives each question a box inside the image, its answer areas as regions, and a copied package that Maya and parent answer keys read": "PR run with test edits 49207008334",
+   "writes one answer row for each printed question, with its exact answer, unit and worked steps": "PR run with test edits 49207008334",
+   "stores the layout identity, answer rectangles and captures of the rendered page": "Mac with test edits"
+  },
+  "src/lib/workbook-v2-publish/job.test.ts": {
+   "uses written answers for the child's repeat and keeps siblings out of the history": "PR run with test edits 49201560220",
+   "uses the family postal code %s to choose the published region and story text": "PR run with test edits 49207008334",
+   "keeps the request region when the family has no postal value": "PR run with test edits 49207008334",
+   "requires the known family pack in %s writer mode": "PR run with test edits 49207008334, Windows",
+   "uses the snapshot default for an unknown family and needs no pack for math in %s mode": "PR run with test edits 49207008334",
+   "replays an already saved %s input with its pinned region": "PR run with test edits 49207008334",
+   "stops a new book before writing if issued history has %s damage": "PR run with test edits 49207008334",
+   "stops publication before any write when a %s history read fails": "Windows",
+   "checks frozen legacy evidence with %s": "PR run with test edits 49207008334, Windows",
+   "drains history when a page fails %s the legacy input download": "Windows",
+   "keeps a stale compact reservation pending when disjoint legacy evidence is missing, then recovers the same key": "Windows",
+   "keeps division exposure from %s to %s while checking the printed form": "PR run with test edits 49207008334, Windows",
+   "resumes a pending %s reservation and a committed retry in %s writer mode": "Windows",
+   "returns a published legacy repeat without reasons and refuses the same missing reason for a pending key": "Windows",
+   "refuses truncated JSON on a pending legacy reservation and resumes after restoration": "Windows",
+   "reserves nothing when the repeat check refuses the questions of the next book (P1)": "PR run with test edits 49964384764",
+   "gives the next workbook number of the child and records each count, byte and time": "PR run with test edits 49207008334"
+  },
+  "src/lib/workbook-v2-publish/linear-working.test.ts": {
+   "$template excludes working ink from the published answer crops": "PR run with test edits 50470201861"
+  },
+  "src/lib/workbook-v2-publish/publish-store.test.ts": {
+   "reads all pages for %i issued books in %i ms of synthetic time": "PR run with test edits 49201560220",
+   "lets the v2 group through, a test family or a real family on the v2 list (UNI-408), and nobody else": "Windows",
+   "marks every answer kind and layout from a published full-size book": "PR run 47577578781"
+  },
+  "src/lib/workbook-v2-publish/replay.test.ts": {
+   "pins the child-scoped repeat input and its under-box layout, images and PDF": "PR run 49783694934, Mac"
+  },
+  "src/lib/workbook-v2-publish/stored-book.test.ts": {
+   "refuses an instruction over 80 characters and a template this code does not have when a book is published": "PR run 49207008334"
+  },
+  "src/lib/workbook-v2-publish/stored-level-five.test.ts": {
+   "plans the stored Level 5 book from %s (%s) with its printed pages": "PR run with test edits 49783694934"
+  },
+  "src/lib/workbook-v2-publish/two-book-cohort-parts.test.ts": {
+   "publishes a Workbook 2 that opens a topic on a page with two operations and no stored Solution": "PR run with test edits 50328399759"
+  },
+  "src/lib/workbook-v2-publish/two-book-cohort.cases.ts": {
+   "child %i from %s, %s": "PR run 49964384764"
+  },
+  "src/lib/workbook-v2-publish/workbook-start.test.ts": {
+   "keeps a level with an open start live until the child passes it, so the next book still has a live snapshot": "Windows"
+  },
+  "src/lib/workbook-v2-results/server.test.ts": {
+   "loads and runs the marking rebuild without loading book replay": "PR run 49020244683"
+  },
+  "src/lib/workbook-v2-review/actions.test.ts": {
+   "keeps the hash with an approval, and the freeze check stops counting it once a word problem changes": "PR run 49207008334"
+  },
+  "src/lib/workbook-v2-review/load.test.ts": {
+   "draws a sheet on its first open and reads it from the cache on the next": "PR run 49207008334"
+  },
+  "src/lib/workbook-v2-review/render-cache.test.ts": {
+   "draws again only the sheet whose revision changed": "PR run 49207008334",
+   "says why when the renderer cannot open, stores nothing, and draws when it can": "PR run 49207008334",
+   "draws the pages of each synthetic sheet as PNG images": "PR run with test edits 47581831370"
+  },
+  "src/lib/workbook-v2-review/render-plan.test.ts": {
+   "plans both pages of %s for 3 seeds, at the page the freeze gives it": "PR run 49207008334"
+  },
+  "src/lib/workbook-v2/assemble/level-test-practice.test.ts": {
+   "builds the practice of a child who studied the whole level, evened with a practice-only sheet, through the three checks": "PR run 49752097981",
+   "builds the practice of a mid-level starter, repeats first, an odd count evened with a practice-only sheet, through the three checks": "PR run 49752097981"
+  },
+  "src/lib/workbook-v2/assemble/test-booklet-book.test.ts": {
+   "evens an odd review with one practice-only sheet, the mastered sheet nearest the end of the level, and builds it (UNI-328)": "PR run 49752097981"
+  },
+  "src/lib/workbook-v2/assemble/workbook-plan.test.ts": {
+   "plans the midpoint pace for each Workbook 1 config, 10 days each, with no level named": "PR run with test edits 50328399759, Windows",
+   "has the pace and the mastery line of each level from 1 to 12, Calc 1 and Calc 2 as data": "PR run with test edits 50328399759",
+   "gives two children the same sheets, attempts, day starts and cover facts, and other numbers": "PR run with test edits 49201560220",
+   "plans %i pages a day from %s as days of %j sheets, with the cover facts of each day": "PR run with test edits 49201560220",
+   "S6: a sheet that fails 3 times keeps coming back with new numbers via planWorkbook history, with a nudge to Maya after the third fail and nothing printed": "PR run with test edits 49201560220"
+  },
+  "src/lib/workbook-v2/build/build-book.test.ts": {
+   "uses the last eligible numbers across sheets, then the least recent number after exhaustion": "PR run with test edits 49201560220",
+   "repeats an exhausted fact row of %i with a legal swap or a different order": "PR run with test edits 49201560220",
+   "uses the only unused fact on the next sheet before reusing any": "PR run with test edits 49201560220",
+   "uses the ordered run with an unseen fact even if its other fact is more recent": "PR run with test edits 49201560220",
+   "gives the pages, the answers and the record of what made them": "Mac",
+   "has no notice, and a book with a repeat is built and names its rows": "PR run with test edits 49207008334",
+   "puts a time log on the front of a figure sheet when it starts a day, and ignores inherited startsDay": "PR run with test edits 49207008334",
+   "%s": "PR run with test edits 49207008334",
+   "a front page that starts a day whose time log disappears, or one that does not start a day that gains one": "Mac",
+   "a typesetter that puts a rectangle in another place": "Mac",
+   "a typesetter that prints another number": "PR run with test edits 49207008334, Mac",
+   "build a whole planned book with its pages a day to the same bytes as with no options": "PR run with test edits 49752097981",
+   "stop a whole book whose days do not have the pages a day set for it, and never give it as built": "PR run with test edits 49752097981",
+   "stop a book with ink in an answer area, with a finding that names the check, sheet, page and slot": "PR run with test edits 49207008334",
+   "scores whole assignments across ordered rows and across ordered and mixed rows": "PR run with test edits 49201560220",
+   "finds the all-unseen ten-row assignment through whole-book build and checks (case %i)": "PR run with test edits 49201560220",
+   "proves the 40-item ordered and mixed assignment with %s": "PR run with test edits 49201560220",
+   "changes the prior legal run before using age and keeps it when there is no other run": "PR run with test edits 49201560220",
+   "uses the latest issued book %s to score current-sheet facts": "PR run with test edits 49201560220",
+   "keeps advancing current-sheet exposure after the largest saved rank": "PR run with test edits 49201560220",
+   "compares exact age distances and sums in both the planner and checker": "PR run with test edits 49201560220",
+   "give the row that can take another table that table when two rows can take only one table": "PR run with test edits 49201560220",
+   "give a repeat of a row in order the run with the fewest seen questions, also when they were seen in a newer book": "PR run with test edits 49201560220",
+   "keep a sheet or a side all different before they avoid a seen question or the front's questions": "PR run with test edits 49201560220",
+   "allow the back run to take a front fact that still prints swapped (selection 2: %s)": "PR run with test edits 49201560220",
+   "keep the 3s on a back that can be all different, as the 5s would repeat the front three times more": "PR run with test edits 49201560220",
+   "keep the 3s on a back that must repeat, as the 5s would repeat the back and the sheet more": "PR run with test edits 49201560220",
+   "keep the 3s after a last attempt of the 2s, with the history of real books": "PR run with test edits 49201560220",
+   "give the back the 5s when the front's 5 × 4 of the last attempt prints as 4 × 5, with the history of real books": "PR run with test edits 49201560220",
+   "avoid duplicating the unswapped front when the back run blocks its swap": "PR run with test edits 49201560220",
+   "finds the uniquely %s question in a 505-item skip-count space": "PR run with test edits 49752097981",
+   "fills every story with the default scenario and the default region when the book names none": "PR run with test edits 49207008334",
+   "takes another approved scenario and another region pack when the book names them": "PR run with test edits 49207008334",
+   "fills every kind from a second complete scenario set supplied as data": "PR run with test edits 49207008334",
+   "prints a question of one region only in that region": "PR run with test edits 49207008334",
+   "reads no region, scenario or word problems that an object inherits": "PR run with test edits 49207008334",
+   "prints the half as one piece of math, and the answer is the half with its unit and worked steps": "PR run with test edits 49207008334",
+   "takes the phrasings and the questions that the child has not read first, and is built when the child has read all": "PR run with test edits 49207008334",
+   "chooses the phrasing from the seed: the same for one child and attempt, both for many children": "PR run with test edits 49207008334",
+   "moves the entire paired quotient reach below the instruction and still rejects ink inside it": "PR run with test edits 49752097981",
+   "rejects a moved single row beneath a worked example": "PR run with test edits 49752097981",
+   "fits a drawn sheet and rejects a moved middle row": "PR run with test edits 49752097981",
+   "builds Book 1, takes invented marks, builds Book 2 from the position with every check, and replays Book 1 to the same bytes": "PR run with test edits 49752097981, Mac",
+   "builds a story whose number is typed notation, and the layout check compares the filled number": "PR run with test edits 49207008334",
+   "keeps the authored sign order in a fraction review with harder questions at the end": "PR run with test edits 49207008334"
+  },
+  "src/lib/workbook-v2/build/check-bank.test.ts": {
+   "has no problem, and each row is drawn at each place of both sides, together and alone": "Mac",
+   "draws the note under its own rows, and leaves it out of the drawing of a question at every place": "Mac",
+   "have every digit in each place of a stack that a shape with no list can fill, on both sides": "Mac",
+   "that do not fit name every row that prints them": "Mac",
+   "draws each combination at each place of both sides, together and alone, and measures its text with every digit": "Mac",
+   "refuses a phrasing that its place cannot hold, with the sheet, the side, the row, the combination and the place": "Mac",
+   "finds the ink of carry places, carry boxes and a worked pair, each fill under its own border and rule": "Mac",
+   "ink that a drawing puts past the slot of a question is found in the page and in the question that is drawn alone": "Mac"
+  },
+  "src/lib/workbook-v2/build/command-line.test.ts": {
+   "reports legacy layout findings and fails the command when full-page coverage is required": "Mac",
+   "writes the book, and a second fresh process on a computer with other settings writes the same bytes": "PR run 49207008334, Mac",
+   "says which rows of a good book repeat a question": "PR run 49207008334"
+  },
+  "src/lib/workbook-v2/checks/blank.test.ts": {
+   "a border that is thicker, or a text that leaves its place, is found": "Mac",
+   "keeps the ink of a place beside another one, to the pixel": "Mac",
+   "is in the middle of a pixel, at the start of the sign": "Mac",
+   "hides a line less than a pixel wide in that pixel, and nothing as wide as a stroke of a digit": "Mac"
+  },
+  "src/lib/workbook-v2/checks/book-checks.test.ts": {
+   "stops a word problem whose page asks another question than the frozen phrasing filled for its question and numbers": "Mac",
+   "stops a page that prints another template than the plan of its side, though the page breaks no page rule": "PR run with test edits 49752097981, Mac",
+   "stops an example sheet of stacks drawn with the wider answer boxes of another template under its own id": "Mac",
+   "stops two facts of example-facts-2x7-open read out of order on the %s: question 1 on the right, question 2 on the left": "PR run with test edits 49752097981",
+   "stops a page of %s (side %i) with its two facts in one wide column": "PR run with test edits 49752097981",
+   "judges a page by the template library that the planner read: a supplied fact grid with its right column 4 points to the left": "PR run 49949640324",
+   "stops the worked example of the front of example-facts-2x7-open printed 60 points low while the back keeps its place": "PR run with test edits 49752097981, Mac",
+   "stops the worked example of example-facts-2x7-open and its label moved 60 points down in place on the page model": "PR run with test edits 49752097981, Mac",
+   "prints working and labelled answers for a multi-equation example": "PR run with test edits 49752097981",
+   "finds the worked example of each side of every example template only in its planned place": "PR run with test edits 49752097981, Mac",
+   "is 58 sheets: 3 repeats first, the last day with one more sheet, and passes all three checks at under 55 ms of processor time a page": "PR run 47577578781, Mac",
+   "passes all three checks at under 90 ms of processor time a page with the page images of Typst": "Mac"
+  },
+  "src/lib/workbook-v2/checks/images.test.ts": {
+   "refuses one text that prints lighter than its role while another text of the role prints its grey": "Mac",
+   "passes a panel with its words on it": "PR run 49201560220",
+   "%s stops the book": "PR run 49201560220"
+  },
+  "src/lib/workbook-v2/checks/page-rules.test.ts": {
+   "breaks no rule on any page of the example book of divisions, with full sides": "Mac",
+   "breaks no rule": "PR run with test edits 49207008334",
+   "a note that %s is a problem": "PR run with test edits 49207008334",
+   "refuses a round corner on any other part of the page": "PR run with test edits 49207008334"
+  },
+  "src/lib/workbook-v2/checks/pdf.test.ts": {
+   "draws exactly the model": "Mac",
+   "may move a letter as far as the kerning of its fonts": "Mac",
+   "keeps the size of a text from before a state that it saves": "Mac",
+   "starts each colour space with black, for the lines and for the paint apart": "Mac",
+   "has letters as wide as the fonts of Typst make them, and no wider": "Mac",
+   "passes the note panel and the worked example box with their round corners": "PR run with test edits 49207008334",
+   "%s: the book stops": "PR run with test edits 49207008334",
+   "stops the book for a corner whose control points do not draw a quarter of a circle": "PR run with test edits 49207008334",
+   "stops the book for a corner whose tangents are swapped": "PR run with test edits 49207008334",
+   "passes a straight stroke exactly when the rectangle it paints is inside the box": "Mac"
+  },
+  "src/lib/workbook-v2/checks/place-value.test.ts": {
+   "a digit stands in its place up to 2% of a place from its middle, in any line and on any page that is moved": "Mac"
+  },
+  "src/lib/workbook-v2/checks/printed-answers.test.ts": {
+   "reads a unitless comparison from the printed prose and detects a changed comparison": "PR run with test edits 49207008334",
+   "refuses %s": "PR run with test edits 50470201861"
+  },
+  "src/lib/workbook-v2/layout/book-equation.test.ts": {
+   "admits full two- and three-number LCM prompts on a one-column sheet": "PR run with test edits 49949640324"
+  },
+  "src/lib/workbook-v2/layout/build-pages.test.ts": {
+   "plans a day-start division review with both the title and instruction on two lines": "PR run with test edits 49207008334",
+   "print the far anchors of scan layout 3 where its contract says: unit code, Time rule and page number, away from the code": "PR run with test edits 49207008334",
+   "of a repeated sheet print the attempt after the page number, and the first attempt prints as before": "PR run with test edits 49207008334",
+   "prints no level in the footer of a Level 5 book, on first and repeat attempts (Intro-final)": "PR run with test edits 49752097981",
+   "prints no panel on a side with no note": "PR run with test edits 49201560220",
+   "prints one grey panel with round corners, the bold lead and the words, and moves the rows below it down": "PR run with test edits 49201560220",
+   "stands between the last row and the QR code when it names no row, and moves nothing": "PR run with test edits 49207008334",
+   "has answer areas of five digit places in the two columns of the other template, mirrored between the sides": "PR run with test edits 49207008334",
+   "keeps the frozen page geometry outside the stack digit pitch: %s": "PR run with test edits 49207008334",
+   "have as many places as the print rules allow": "PR run with test edits 50614440634, Mac",
+   "use the practice area for %i facts per side": "PR run with test edits 49752097981",
+   "put the facts of a short side of %s (%i facts) in both columns, below any worked example": "PR run with test edits 48248694354",
+   "stop a page with a question that has no place, and name it": "PR run with test edits 49207008334",
+   "puts the number on the line of the first line of the text, the text across the place, the work below it and the unit right of the area": "Mac",
+   "lays out %i fraction conversions in reading order with %i places available, bottoms from %i": "PR run with test edits 49752097981",
+   "keeps a long expression from a saved fraction row in its original template": "PR run with test edits 49752097981",
+   "is on the front of every template, on the line of the heading at the right of the content, apart from every other rectangle": "PR run with test edits 50599800033",
+   "never shows a question of the page or its answer: a row that allows only that question prints the box alone": "PR run with test edits 49207008334",
+   "captions a worked example with the method of its side, and with \"Solution\" without one": "PR run with test edits 49207008334, Mac",
+   "prints the carry of each step in its box: white with the carry it makes, then grey with the carry it adds, and names the place of each line": "PR run with test edits 49207008334, Mac",
+   "prints a carry place over the tens of each stack of the first row only, and the label after the first one": "Mac",
+   "is refused by the level check when the caption is not the method of the side, or a carry place is over no tens": "PR run with test edits 49207008334",
+   "is refused by the level check when the working or the carry places are not those of the worked question of the side": "PR run with test edits 49207008334",
+   "reads the method of a side only for a side with a worked example, on one line": "Mac",
+   "prints its words on one line at the top, then the two stacks with \"=\" between them, in a taller panel after the last row": "PR run with test edits 49207008334, Mac",
+   "is checked by the level check: each ink of the pair where its side puts it": "PR run with test edits 49207008334"
+  },
+  "src/lib/workbook-v2/layout/column-practice.test.ts": {
+   "checks the finished row positions and rejects a two-point shift": "PR run 49207008334"
+  },
+  "src/lib/workbook-v2/layout/full-width-math.test.ts": {
+   "spreads full and partial sides with separate writing space and one scan reach per answer": "PR run with test edits 49207008334",
+   "keeps the worked panel above six rows and aligns the visible equals signs four points from the outline": "PR run with test edits 49752097981",
+   "fits balanced written work above the footer": "PR run with test edits 49752097981",
+   "checks printed grouped and mixed expressions at their widest on the %s layout": "PR run with test edits 49752097981",
+   "admits a 13-character key and excludes working from every answer reach": "PR run with test edits 49207008334",
+   "prints the visible four-point gap and reads the answers back": "PR run with test edits 49207008334"
+  },
+  "src/lib/workbook-v2/layout/mixed-working.test.ts": {
+   "retains the authored question order and places neighboring stacks together": "PR run with test edits 49752097981",
+   "fits six alternated stacks and equations in print": "PR run with test edits 49752097981"
+  },
+  "src/lib/workbook-v2/layout/polynomial-working.test.ts": {
+   "admits longer keys with four full-width rows and separate working": "PR run with test edits 49752097981",
+   "draws superscripts and stacked division with the visible gap and correct keys": "PR run with test edits 49752097981"
+  },
+  "src/lib/workbook-v2/layout/story-pair-working.test.ts": {
+   "makes both quantities independently scannable and excludes the working": "PR run with test edits 49752097981"
+  },
+  "src/lib/workbook-v2/layout/story-unit.test.ts": {
+   "stands right of the box: the widest unit of the side moves every box, its reach and the end of its work left by the same": "Mac"
+  },
+  "src/lib/workbook-v2/layout/system-working.test.ts": {
+   "keeps the recall first and puts unscored boxes above the labelled answers": "PR run with test edits 49752097981",
+   "fits a three-variable elimination frame in each of the three review slots": "PR run with test edits 49752097981",
+   "renders the guides, example, and recall through the strict bank check": "PR run with test edits 49752097981",
+   "marks separate variables and keeps every reach above the working area": "PR run with test edits 49752097981",
+   "draws the variable labels at the optical gap and reads back the system": "PR run with test edits 49752097981",
+   "checks three bracketed equations and honours the printed variable names": "PR run with test edits 49752097981"
+  },
+  "src/lib/workbook-v2/layout/templates.test.ts": {
+   "%s holds the same number of questions on both sides, and the back respects the spine zone": "PR run 50464490835",
+   "can be filled and passes the page rules on both sides": "PR run 50486968104, Mac",
+   "with each count of questions on both sides, has each question in its planned place and passes the page rules": "PR run 50486968104, Mac",
+   "is drawn by Typst with every rectangle where the model puts it, and passes the fit and ink layers": "PR run 50636720281, Mac"
+  },
+  "src/lib/workbook-v2/notation.test.ts": {
+   "never prints a part that a power or a fraction on the line takes as one unit with a sign of its own between its pieces": "PR run with test edits 47563839971",
+   "draws a sheet of every notation that passes the three fit and ink layers and the PDF check, with the same bytes twice": "PR run with test edits 49163336216, Mac",
+   "keeps a minimum ink gap between the sign and bar in printed stacked fractions": "PR run 50636720281",
+   "draws every sign, letter and function, tall brackets and nested nodes with the characters of their nodes in the PDF": "PR run 50636720281, Mac",
+   "refuses a PDF whose notation misses a number, a digit or a root sign, or draws another digit": "PR run 50636720281, Mac",
+   "refuses a PDF whose bars, the pieces of a tall sign or an exponent are out of their places": "PR run 50636720281",
+   "refuses a PDF whose marks are out of their order from left to right, or whose bar is too thin": "PR run 50636720281",
+   "finds every sign inside the box round its ink and on its side of each bar in the role %s": "PR run 50636720281",
+   "refuses a PDF whose bar is too thick or touches its marks, whose root index stands low, or whose text beside a power stands in its exponent": "PR run 50636720281",
+   "reads %s from the PDF": "PR run with test edits 49163336216",
+   "checks notation at the start, in the middle and at the end of the lines of a story 20 to 120 points wide in the role %s": "PR run 50636720281",
+   "refuses a tall bar or bracket with a piece missing or a piece of another sign, and an exponent dropped part of the way down a tall base": "PR run 50636720281",
+   "takes an exponent that Typst raises by its shift only, over a text-like base whose top is higher than the drop of a tall base": "PR run 50636720281"
+  },
+  "src/lib/workbook-v2/render/cross-level-style.test.ts": {
+   "prints the same numbering, Solution panel, fonts, header and footer from Level 3 through Level 8": "PR run with test edits 49752097981"
+  },
+  "src/lib/workbook-v2/render/typst.test.ts": {
+   "holds no position, size or colour of its own": "PR run 50464490835",
+   "takes the font, weight, size, ink and line spacing of each text from its role, and sets none of its own": "PR run with test edits 50610059335, Mac",
+   "prints both stack templates at the approved digit pitch in the PDF": "Mac",
+   "refuses zero tracking through buildBook even when the division facts still fit": "PR run 49207008334, Mac",
+   "pass every drawn check with a note and a worked example drawn by the real program": "PR run 49201560220, Mac",
+   "fit the step lines of the widest worked stack in the wide example box": "Mac",
+   "have ink on the lines of each answer area, and none inside an answer area, a reach, a work area or the edges": "Mac",
+   "prints ink for every character that may be printed, in each pinned font": "Mac",
+   "draws any text that may be printed where it reports it, with no move of a letter but the kerning of its fonts": "Mac",
+   "on one line is measured, and what does not fit is named and is not made to fit": "Mac",
+   "in a flow wraps between tokens and after hyphens and nowhere else, and what does not fit is named": "Mac",
+   "in a flow that fits passes the checks of the image and the PDF": "Mac",
+   "does not leak process.env or TYPST_FONT_PATHS to Typst": "Mac"
+  },
+  "src/lib/workbook-v2/shapes/column-count.test.ts": {
+   "asks for a question that the seed alone picks, and changes no limits": "Windows"
+  },
+  "src/lib/workbook-v2/shapes/decimal-stack.test.ts": {
+   "aligns decimal points without inserting printed zeros": "PR run 49207008334"
+  },
+  "src/lib/workbook-v2/shapes/division.test.ts": {
+   "has a sheet for each template that no other example book has and that takes a division": "PR run 48249750665, Mac",
+   "has the widest question that a template takes, in each way that it is wide: %s, %s side": "PR run 48249750665",
+   "passes the independent shape checks, including counts, limits, steps and the fingerprint": "PR run 49201560220"
+  },
+  "src/lib/workbook-v2/shapes/facts.test.ts": {
+   "is looked at in each small space": "PR run with test edits 50599800033",
+   "has an equal chance, because it is the one at the place that the seed picks: %s, %s": "PR run 50636720281"
+  },
+  "src/lib/workbook-v2/shapes/fraction-rewrite-three.test.ts": {
+   "gives each numerator a markable answer box and a separate reach": "PR run with test edits 49752097981"
+  },
+  "src/lib/workbook-v2/shapes/level-three-facts.test.ts": {
+   "prints a row of two-digit products inline without changing the column work": "Windows with test edits"
+  },
+  "src/lib/workbook-v2/shapes/shapes.test.ts": {
+   "have one registration file and one fingerprint file each, with the name of the shape": "PR run 47577578781",
+   "ask for a written answer: no face, answer kind or rectangle is a choice to tick, circle or call true": "PR run 47577578781, Mac",
+   "are checked with the limits of every row of the example books": "Mac",
+   "is built with examples of division, place values and exponential equations": "PR run 50610959622, Mac"
+  },
+  "src/lib/workbook-v2/shapes/signed-expression.test.ts": {
+   "passes the shape harness": "PR run 49201560220, Mac"
+  },
+  "src/lib/workbook-v2/testing/fake-typesetter.test.ts": {
+   "puts the lines of a middle flow in the middle of its height, and the fit check passes the note": "PR run 49201560220"
+  },
+  "src/lib/workbook-v2/testing/golden.test.ts": {
+   "match pinned Typst output with the committed accepted list, and require cedric for a visible heading change": "PR run 46245987326, Mac"
+  },
+  "src/lib/workbook-v2/testing/registered-shapes.test.ts": {
+   "$id passes every check on at least 1,000 seeds": "PR run 50642117964"
+  },
+  "src/lib/workbook-v2/testing/shape-fingerprints.test.ts": {
+   "writes one file for each shape with its versions sorted": "Mac",
+   "adds what is missing, and changes no stored fingerprint": "PR run 50642117964"
+  },
+  "src/lib/workbook-v2/testing/shape-harness.test.ts": {
+   "accepts the two example shapes": "PR run 49201560220",
+   "%s: %s": "PR run 49201560220",
+   "a shape %s": "PR run with test edits 48249750665",
+   "counts the questions of every form for the end of the search": "PR run 49201560220",
+   "fills a template that only smaller limits of a shape fit": "PR run 49201560220",
+   "of a shape with two questions passes, and other seeds fill the number": "PR run 49201560220"
+  },
+  "src/lib/workbook-v2/themes/rational-story.test.ts": {
+   "checks fraction, repeating operand and decimal stories from the printed tokens and marks exact quantities": "PR run with test edits 49752097981",
+   "draws and checks finished three-story pages": "PR run with test edits 49752097981"
+  },
+  "src/lib/workbook-v2/type-roles.test.ts": {
+   "in the workbook design file is the table of the token file, row for row, with the print grey of each ink": "PR run with test edits 50636720281",
+   "has a pinned font file for each role that the renderer draws, and pins no other file": "PR run with test edits 50636720281"
+  },
+  "worker/maya-voice/src/live-hearing.test.ts": {
+   "keeps the time of words that were sent again after a break, marked %i ms after they ended": "Windows",
+   "puts words with no times that were sent again no later than the sound they came from": "Windows",
+   "puts what Maya says while words are sent again at the time she says it": "Windows",
+   "times Maya's answer to words sent again by when she gives it": "Windows"
+  },
+  "worker/maya-voice/src/live.test.ts": {
+   "keeps a reply that began before the child's words arrived after them, in whole sentences": "Windows",
+   "stores the flag, sends the alert and keeps the words after %i ms without storage, replaced worker %s": "Windows",
+   "keeps a sentence whole that the child only hears after they began to speak, in parts %s, %i ms late": "Windows",
+   "does not take %s for the answer to a question the child has not heard yet, level %d, %d ms late": "Windows",
+   "does not take the rest of a goodbye for the correction": "Windows",
+   "says both corrections that were found while Maya was quiet": "Windows",
+   "checks praise again when the words it answered arrive after it": "Windows",
+   "reads a number said after a pause as the answer to what Maya asked in the pause, %s with \"Um\" arriving at %i ms": "Windows",
+   "keeps Maya quiet through a child's short pause, and not after a short noise": "Windows",
+   "does not take a correction the child never heard as said, with her words arriving after %i ms": "Windows",
+   "does not take a correction as made when its last word was muted after her words arrived": "Windows",
+   "judges praise again in a new worker by the words that were saved, %s then %s": "Windows",
+   "judges praise by words said before it that came after the line broke, %s then %s": "Windows",
+   "asks for a correction once the line is back, and again when the line broke before it was said": "Windows",
+   "judges it the same in a new worker, %s then %s": "Windows",
+   "keeps the order of an answer in pieces when a new worker takes over, %s then %s": "Windows",
+   "says when the first and the last words of each sentence were marked": "Windows"
+  },
+  "worker/maya-voice/src/packaging.test.ts": {
+   "are at the versions the root lockfile installs, in the worker's own lockfile too": "PR run 47953111817, Mac",
+   "are exactly what scripts/voice-lockfile.mjs makes from the root lockfile (npm run voice:lock)": "PR run 47953111817"
+  }
+ }
+}

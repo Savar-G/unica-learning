@@ -108,7 +108,7 @@ describe.skipIf(skipTypstTests())("one book with a sheet for each shape, with th
     if (result.status !== "built") return;
     expect(new Set(result.items.map((item) => item.shape))).toEqual(new Set(SHAPES.keys()));
     expect(result.notices.filter((notice) => examples.some(({ id }) => notice.includes(`"${id}"`)))).toEqual([]);
-  }, 90_000);
+  });
 });
 
 describe("decimal conversion", () => {

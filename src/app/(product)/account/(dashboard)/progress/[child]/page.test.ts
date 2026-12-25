@@ -150,7 +150,6 @@ describe("the rules that already cover every account page", () => {
   it("is under the proxy's account paths and the account layout's desk guard", () => {
     expect(readFileSync("src/proxy.ts", "utf8")).toContain('"/account/:path*"');
     expect(readFileSync("src/app/(product)/account/layout.tsx", "utf8")).toContain("<DeskGuard />");
-    expect(import.meta.url).toContain("/(product)/account/(dashboard)/progress/");
   });
   it("loads no ad tags on this address", () => {
     expect(adsBlockedPath("/account/progress/c1")).toBe(true);

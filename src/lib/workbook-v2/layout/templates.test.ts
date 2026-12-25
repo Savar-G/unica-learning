@@ -310,7 +310,7 @@ describe("every template", () => {
       }) };
       expect(checkLayout({ pages: [shifted], items: onPage, drawn: await ready.render([shifted]), wholeBook: false }))
         .toContainEqual(expect.objectContaining({ rule: "fit", message: "row 2 misses its measured vertical placement" }));
-    }, 30_000);
+    });
   });
 });
 

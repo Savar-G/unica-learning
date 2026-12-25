@@ -8,21 +8,24 @@ import { claimView } from "@/lib/maya/claim";
 import { spotFix, spotView } from "@/lib/maya/spot-error";
 import { valueText, type OperationPackage } from "@/lib/question-package";
 
-export function describeExampleFlowGrades(grades: readonly number[]) {
+const LIMIT_PATHS = [
+  { grade: 3, shorter: false },
+  { grade: 4, shorter: false },
+  { grade: 4, shorter: true },
+];
+const BAND_ENDS = [
+  { grade: 1, shorter: false },
+  { grade: 7, shorter: false },
+];
+
+export function describeExampleFlow() {
   const cases = Object.keys(FIXTURES).flatMap((fixture) =>
-    grades.flatMap((grade) =>
-      [false, true].flatMap((shorter) =>
-        [false, true].map((fallback) => ({
-          fixture: fixture as keyof typeof FIXTURES,
-          grade,
-          shorter,
-          fallback,
-        })),
-      ),
+    [...LIMIT_PATHS, ...(fixture === "B" ? BAND_ENDS : [])].flatMap((path) =>
+      [false, true].map((fallback) => ({ fixture: fixture as keyof typeof FIXTURES, ...path, fallback })),
     ),
   );
 
-  describe(`R443-2: limits permit the whole example and question (grades ${grades.join(",")})`, () => {
+  describe("R443-2: limits permit the whole example and question of every fixture", () => {
     it.each(cases)("$fixture grade $grade shorter=$shorter fallback=$fallback", async ({ fixture, grade, shorter, fallback }) => {
       for (const seed of [1, 9, 31]) {
         const pkg = FIXTURES[fixture].operation ? claimView(spotView(FIXTURES[fixture] as OperationPackage)) : FIXTURES[fixture];

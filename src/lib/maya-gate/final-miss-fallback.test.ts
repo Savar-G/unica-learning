@@ -36,7 +36,7 @@ describe("committed final misses with the model down", () => {
     expect(text.session.assistance).not.toContain("answer_given");
     if (policy === "example") expect(text.session.assistance).toContain("worked_example");
     expect(text.session.outcome?.reason).toBe("maya_closed");
-  }, 60_000);
+  });
 });
 
 for (const [id, work, wrong] of cases.slice(0, 2)) {
@@ -58,7 +58,7 @@ for (const [id, work, wrong] of cases.slice(0, 2)) {
     expect(text.session.assistance).toContain("worked_example");
     expect(text.session.assistance).not.toContain("answer_given");
     expect(text.session.outcome?.reason).toBe("maya_closed");
-  }, 60_000);
+  });
 }
 
 it.each(["I think it's 5.", "Is it 5?", "Help, 5.", "My mom said 5.", "I copied 5."])("does not count a noncommitted final answer: %s", async (said) => {
@@ -85,5 +85,5 @@ describe("unresolved speech is never a committed miss with the model down", () =
       expect(text.session.finalMisses).toBe(0);
     }
     expect(text.session.solved).toBeNull();
-  }, 60_000);
+  });
 });

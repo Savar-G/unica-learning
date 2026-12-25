@@ -235,14 +235,14 @@ describe("the math review's time limit on a chat turn", () => {
     expect(out.say.join(" ")).toBe(REVIEWED);
     const trace = await c.session.finish({ reason: "child_stopped" });
     expect(trace.counts).toMatchObject({ fallbacks: 0, repairs: 0 });
-  }, 20_000);
+  });
 
   it("stays 4 s on a voice turn: the same review times out, and the sentence is not said", async () => {
     const c = tutorSession({ voice: true, mathMs: () => 4_500 });
     await c.session.start();
     const out = await c.session.child("I don't get 2 minus 8");
     expect(out.say.join(" ")).not.toContain("You're right that 2 is too small");
-  }, 30_000);
+  });
 });
 
 describe("a voice repair keeps REVIEW_FLOOR_MS for its reviews inside the 4 s budget (review of #1099, P2)", () => {
@@ -291,7 +291,7 @@ describe("a tutor help request with no answer is no confirm (2026-11-15)", () =>
     await c.session.start();
     const out = await c.session.child("what do I do with the 20?");
     expect(out.say.join(" ")).toBe(TEACH);
-  }, 20_000);
+  });
 
   it("unclear with a help request and an answer still confirms first", async () => {
     const answers = [{ value: { type: "number", value: 20 }, step: "result", problem: "target", verdict: "wrong" }];
@@ -299,12 +299,12 @@ describe("a tutor help request with no answer is no confirm (2026-11-15)", () =>
     await c.session.start();
     const out = await c.session.child("is it 20? I need help");
     expect(out.say.join(" ")).not.toBe(TEACH);
-  }, 20_000);
+  });
 
   it("unclear with no help request still confirms first", async () => {
     const c = tutorSession({ voice: false, mathMs: () => 0, says: () => TEACH, reading: { unclear: true } });
     await c.session.start();
     const out = await c.session.child("the 20");
     expect(out.say.join(" ")).not.toBe(TEACH);
-  }, 20_000);
+  });
 });

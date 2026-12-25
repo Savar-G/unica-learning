@@ -338,22 +338,8 @@ describe("a stored profile reads with the rules of today (#242)", () => {
   });
 });
 
-describe("the words-or-numbers finding is gone (D-121)", () => {
-  const { placement, answers } = taken({ grade: 4, province: "BC" }, 101, knows(4));
-  const profile = learnerProfile({ placement, answers, help: "no", learning: null })!;
-
-  it("is not in a new profile, and the bank keeps the wording flag on every template", () => {
-    expect(profile).not.toHaveProperty("wordsOrNumbers");
-    const wordings = new Set(Object.values(BANKS).flat().map((t) => t.wording));
-    expect(wordings).toEqual(new Set(["word-problem", "bare-number"]));
-  });
-
-  it("is dropped when a profile stored before D-121 is read back: the rest of the profile reads as before", () => {
-    const old = { ...JSON.parse(JSON.stringify(profile)), wordsOrNumbers: { finding: "gap", skills: [{ id: "4.5-multiply-1-digit", finding: "words-harder", words: { correct: 1, total: 3 }, numbers: { correct: 3, total: 3 } }] } };
-    const read = storedProfile(old)!;
-    expect(read).not.toHaveProperty("wordsOrNumbers");
-    expect(read).toEqual(profile);
-    expect(old).toHaveProperty("wordsOrNumbers");
-  });
+it("the bank keeps the wording flag on every template", () => {
+  const wordings = new Set(Object.values(BANKS).flat().map((t) => t.wording));
+  expect(wordings).toEqual(new Set(["word-problem", "bare-number"]));
 });
 

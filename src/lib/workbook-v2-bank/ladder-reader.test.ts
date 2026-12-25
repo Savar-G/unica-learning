@@ -1,4 +1,4 @@
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import { answer, DEFAULT_PLACEMENT_RULES, next, result, start, type Ladder, type PlacementState, type ServedQuestion } from "@/lib/assessment-v2";
 import { fakeRenderer } from "@/lib/workbook-v2/testing/fake-renderer";
 import { freezeLevel } from "./freeze-level";
@@ -11,6 +11,9 @@ import { fakeBankSupabase, named } from "./store.fixtures";
 import { supabaseBankStore } from "./supabase-store";
 import { testReport, withTestedFlags } from "./test-topics";
 import type { BankStore } from "./types";
+
+vi.mock("@/lib/workbook-v2/checks/images", async (original) =>
+  (await import("@/lib/workbook-v2/testing/skip-image-checks")).skipImageChecks(original));
 
 type Rec = Record<string, unknown>;
 const recs = (value: unknown) => value as Rec[];

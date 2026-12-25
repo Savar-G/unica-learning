@@ -111,7 +111,7 @@ describe("calibratePhoto and its crops", () => {
       const found = result.calibration.marks[m];
       expect(Math.hypot(found.x - truth.x, found.y - truth.y), m).toBeLessThan(6);
     }
-  }, 40_000);
+  });
 
   it("a control: a map shifted by half a box reads the wrong digits, so this check can fail", async () => {
     const photo = await stored(photographed(written, SIZE, square(SIZE, 60)));
@@ -123,14 +123,14 @@ describe("calibratePhoto and its crops", () => {
     moved[2] += 134 * scale;
     const shifted = digitsRead(photo, { ...c, transform: moved });
     expect(shifted.filter((d, i) => d === wanted[i]).length).toBeLessThan(wanted.length / 2);
-  }, 20_000);
+  });
 
   it("a control: the printed page with no answers reads no digit in any crop", async () => {
     const photo = await stored(photographed(printed, SIZE, square(SIZE, 60)));
     const result = calibratePhoto({ photo, printed, contract: available, pageLink: LINK });
     if (result.status !== "calibrated") throw new Error("refused");
     expect(digitsRead(photo, result.calibration).filter((d) => d !== null)).toEqual([]);
-  }, 20_000);
+  });
 
   it("the straightened page puts the marks where the contract printed them, whatever the photo's angle", async () => {
     const corners = [{ x: 300, y: 80 }, { x: 1380, y: 240 }, { x: 1180, y: 1800 }, { x: 60, y: 1560 }];
@@ -146,7 +146,7 @@ describe("calibratePhoto and its crops", () => {
       expect(at(14, 2), `${m} arm`).toBeLessThan(110);
       expect(at(14, -8), `${m} outside`).toBeGreaterThan(180);
     }
-  }, 20_000);
+  });
 });
 
 describe("refusals", () => {
@@ -167,7 +167,7 @@ describe("refusals", () => {
     }
     const photo = await stored(photographed(r, SIZE, square(SIZE, 60)));
     expect(calibratePhoto({ photo, printed, contract: available, pageLink: LINK })).toMatchObject({ status: "calibrated", calibration: { hiddenMarks: [...SCAN_MARKS] } });
-  }, 20_000);
+  });
 
   it("refuses a blank photo", () => {
     const photo = { width: 800, height: 1000, channels: 1 as const, data: new Uint8Array(800000).fill(240) };
@@ -190,7 +190,7 @@ describe("refusals", () => {
     if (result.status !== "calibrated") throw new Error(`refused: ${JSON.stringify(result)}`);
     expect(result.calibration.pageFit).toBeGreaterThanOrEqual(0.975);
     expect(digitsRead(photo, result.calibration)).toEqual(wanted);
-  }, 40_000);
+  });
 
   it("holds a bowed photo of another page (#912)", async () => {
     const other = page();
@@ -199,7 +199,7 @@ describe("refusals", () => {
     drawQr(other, QR_BOX, LINK);
     const photo = await stored(bowed(photographed(other, SIZE, square(SIZE, 60)), 14));
     expect(calibratePhoto({ photo, printed, contract: available, pageLink: LINK })).toMatchObject({ status: "review", reason: "page-mismatch" });
-  }, 20_000);
+  });
 
   it("keeps partial mark-fit evidence when the QR cannot place the print", async () => {
     const other = page();
@@ -213,7 +213,7 @@ describe("refusals", () => {
     const { examined, visible } = result.details.pageFit;
     expect(examined).toBeGreaterThan(0);
     expect(examined).toBeLessThan(visible);
-  }, 20_000);
+  });
 
   it("holds a photo when two ways up fit alike: the marks alone cannot say which way is up", async () => {
     const even = page();
@@ -222,7 +222,7 @@ describe("refusals", () => {
     drawQr(even, QR_BOX, LINK);
     const photo = await stored(photographed(even, SIZE, square(SIZE, 60)));
     expect(calibratePhoto({ photo, printed: even, contract: available, pageLink: LINK })).toMatchObject({ status: "review", reason: "orientation-unclear" });
-  }, 20_000);
+  });
 });
 
 describe("a small QR code that the upload reads zoomed (#912)", () => {
@@ -249,18 +249,18 @@ describe("a small QR code that the upload reads zoomed (#912)", () => {
     for (let i = 0; i < photo.data.length; i++) { rgba[4 * i] = rgba[4 * i + 1] = rgba[4 * i + 2] = photo.data[i]; rgba[4 * i + 3] = 255; }
     expect(jsQR(rgba, photo.width, photo.height, { inversionAttempts: "attemptBoth" })).toBeNull();
     expect(calibratePhoto({ photo, printed: smallPrinted(), contract: available, pageLink: LINK }).status).toBe("calibrated");
-  }, 40_000);
+  });
 
   it("still refuses the same small code with another page's link", async () => {
     const other = "https://unicalearning.com/tutor/p/test-page-token-0002";
     const { photo } = await softPhoto(smallQrPage(SMALL_QR, other), 1, 60);
     expect(calibratePhoto({ photo, printed: smallPrinted(), contract: available, pageLink: LINK })).toMatchObject({ status: "refused", reason: "qr-mismatch", details: { qrRead: 1, placement: 1, qrCorners: expect.any(Array) } });
-  }, 40_000);
+  });
 
   it("holds this page for review when its code moved", async () => {
     const { photo } = await softPhoto(smallQrPage({ ...SMALL_QR, x: SMALL_QR.x + SMALL_QR.width }, LINK), 1, 60);
     expect(calibratePhoto({ photo, printed: smallPrinted(), contract: available, pageLink: LINK })).toMatchObject({ status: "review", reason: "qr-mismatch", details: { qrRead: 2, placement: 1, qrCorners: expect.any(Array) } });
-  }, 40_000);
+  });
 });
 
 describe("a photo and its printed revision", () => {
@@ -283,13 +283,13 @@ describe("a photo and its printed revision", () => {
     expect(calibrationForPhoto({ ...result.calibration, version: 3 }, { printedRevision: REVISION })).toBeNull();
     expect(calibrationForPhoto(result.calibration, { printedRevision: NEW })).toBeNull();
     expect(calibrationForPhoto(result.calibration, { printedRevision: null })).toBeNull();
-  }, 20_000);
+  });
 
   it("a legacy book has no contract, so no calibration", async () => {
     const photo = await stored(photographed(written, SIZE, square(SIZE, 60)));
     const legacy = printContractForPhoto({ printedRevision: null }, { printContract: null }, { printedRevision: "2026-11-01 10:00:00+00" });
     expect(calibratePhoto({ photo, printed, contract: legacy, pageLink: LINK })).toEqual({ status: "unavailable", reason: "no-contract" });
-  }, 20_000);
+  });
 });
 
 describe("answerPlacement at the shift limit", () => {
@@ -432,18 +432,18 @@ describe("a sheet held up, cut by the photo's edge, or in shadow (#912)", () => 
     expect(answersRead(photo, result.calibration)).toEqual(wanted);
     const straight = straightenedPage(photo, result.calibration, contract);
     expect(straight.data[Math.round(H * 0.073) * W + Math.round(W * 0.1)]).toBeLessThan(110);
-  }, 60_000);
+  });
 
   it.each([45, 70])("holds other print for review held the same way, curled by %i pixels", async (amount) => {
     const photo = await stored(curled(photographed(otherPage(), SIZE, square(SIZE, 60)), amount));
     expect(calibrate(photo)).toMatchObject({ status: "review", reason: "page-mismatch" });
-  }, 60_000);
+  });
 
   it("this page upside down and curled is read upside down or refused: the way up stays unambiguous", async () => {
     const photo = await stored(curled(photographed(textWritten, SIZE, rotated(square(SIZE, 60), 180, { x: 750, y: 950 })), 45));
     const result = calibrate(photo);
     if (result.status === "calibrated") expect(result.calibration.quarterTurns).toBe(2);
-  }, 60_000);
+  });
 
   const cornerCut = async (sheet: Raster) => {
     const big = { width: 1500, height: 2000 };
@@ -464,11 +464,11 @@ describe("a sheet held up, cut by the photo's edge, or in shadow (#912)", () => 
     expect(result.calibration.quarterTurns).toBe(0);
     expect(answersRead(photo, result.calibration)).toEqual(wanted);
     for (const { box } of ANSWERS) expect(cropInPhoto(result.calibration, contract, box)).toBe(true);
-  }, 60_000);
+  });
 
   it("holds the cut photo carrying this page's code over other print for review", async () => {
     expect((await calibrate(await cornerCut(otherPage()))).status).toBe("review");
-  }, 60_000);
+  });
 
   it.each(SCAN_MARKS)("a photo with mark %s hidden in a shadow is placed by its code and print, and every crop reads its own answer (#912)", async (m) => {
     const sheet = { ...textWritten, data: new Uint8Array(textWritten.data) };
@@ -479,7 +479,7 @@ describe("a sheet held up, cut by the photo's edge, or in shadow (#912)", () => 
     if (result.status !== "calibrated") throw new Error(`refused: ${JSON.stringify(result)}`);
     expect(result.calibration).toMatchObject({ placedBy: "qr", missingMarks: [], hiddenMarks: [m] });
     expect(answersRead(photo, result.calibration)).toEqual(wanted);
-  }, 60_000);
+  });
 
   const blHidden = () => {
     const sheet = { ...textWritten, data: new Uint8Array(textWritten.data) };
@@ -498,7 +498,7 @@ describe("a sheet held up, cut by the photo's edge, or in shadow (#912)", () => 
     if (result.status !== "calibrated") throw new Error(result.reason);
     const place = answerPlacement({ photo, printed: textPrinted, calibration: result.calibration, writing: ANSWERS.map((a) => a.box) });
     expect(place(nearBl.box, true).issue).toBeDefined();
-  }, 60_000);
+  });
 
   it("accepts a real shadow over the hidden corner and its answers, and the crops beside it read their own digits (#966 review)", async () => {
     const photo = await stored(shadowed(photographed(blHidden(), SIZE, square(SIZE, 60), { shade: 0.2 }), { x: 0, y: 1250 }, { x: 640, y: SIZE.height }, 0.45, 10));
@@ -506,7 +506,7 @@ describe("a sheet held up, cut by the photo's edge, or in shadow (#912)", () => 
     if (result.status !== "calibrated") throw new Error(`refused: ${JSON.stringify(result)}`);
     expect(result.calibration).toMatchObject({ placedBy: "qr", hiddenMarks: ["bl"] });
     expect(answersRead(photo, result.calibration)).toEqual(wanted);
-  }, 60_000);
+  });
 
   it.each([45, 70])("a curled sheet with its hidden corner on the curled edge (%i) holds misaligned questions (#966 review)", async (amount) => {
     const photo = await stored(curled(photographed(blHidden(), SIZE, square(SIZE, 60), { shade: 0.2 }), amount, { edge: "left" }));
@@ -515,7 +515,7 @@ describe("a sheet held up, cut by the photo's edge, or in shadow (#912)", () => 
     const place = answerPlacement({ photo, printed: textPrinted, calibration: result.calibration, writing: ANSWERS.map((a) => a.box) });
     const placed = place(nearBl.box, true);
     if (!placed.issue) expect(readDigit(brightened(cropBox(photo, result.calibration, contract, placed.box)), cropCut(placed.box), placed.box)).toBe(nearBl.digit);
-  }, 60_000);
+  });
 
   it("the same cut photo with a mark in view covered is placed by the code, two own marks found, every crop its own answer", async () => {
     const sheet = textWritten;
@@ -526,14 +526,14 @@ describe("a sheet held up, cut by the photo's edge, or in shadow (#912)", () => 
     if (result.status !== "calibrated") throw new Error(`refused: ${JSON.stringify(result)}`);
     expect(result.calibration).toMatchObject({ placedBy: "qr", missingMarks: ["tl"], hiddenMarks: ["bl"] });
     expect(answersRead(photo, result.calibration)).toEqual(wanted);
-  }, 60_000);
+  });
 
   it("places a cut photo with only one visible mark", async () => {
     const sheet = textPage(true);
     fill(sheet, POINTS.bl.x - 4, POINTS.bl.y - 34, 38, 38, 248);
     fill(sheet, POINTS.br.x - 34, POINTS.br.y - 34, 38, 38, 248);
     expect(calibrate(await cornerCut(sheet))).toMatchObject({ status: "calibrated", calibration: { missingMarks: ["tl"], hiddenMarks: ["br", "bl"] } });
-  }, 60_000);
+  });
 
   it("requires a near-edge mark whose inward arms are fully in the photo", async () => {
     const sheet = textPage(true);
@@ -547,7 +547,7 @@ describe("a sheet held up, cut by the photo's edge, or in shadow (#912)", () => 
       { x: 75, y: 0, width: SIZE.width - 75, height: SIZE.height }));
     const result = calibrate(control);
     expect(result.status).toBe("calibrated");
-  }, 60_000);
+  });
 
   it("a question the photo's edge cuts is not cropped, and the others still read their own answers", async () => {
     const full = photographed(textWritten, SIZE, square(SIZE, 60), { shade: 0.2 });
@@ -562,7 +562,7 @@ describe("a sheet held up, cut by the photo's edge, or in shadow (#912)", () => 
     ANSWERS.forEach(({ box, digit }, i) => {
       if (inPhoto[i]) expect(readDigit(brightened(cropBox(photo, result.calibration, contract, box)), cropCut(box), box), `answer ${i + 1}`).toBe(digit);
     });
-  }, 60_000);
+  });
 
   const SHADOWS = [
     { name: "over a third of the page, across its text", from: { x: 1500, y: 260 }, to: { x: 0, y: 1000 } },
@@ -579,12 +579,12 @@ describe("a sheet held up, cut by the photo's edge, or in shadow (#912)", () => 
       if (result.status !== "calibrated") throw new Error(`darkness ${darkness}: ${JSON.stringify(result)}`);
       expect(answersRead(photo, result.calibration), `darkness ${darkness}`).toEqual(wanted);
     }
-  }, 60_000);
+  });
 
   it.each(SHADOWS)("holds other print for review with a shadow $name", async ({ from, to }) => {
     const photo = await stored(shadowed(photographed(otherPage(), SIZE, square(SIZE, 60)), from, to, 0.5, 8));
     expect(calibrate(photo)).toMatchObject({ status: "review", reason: "page-mismatch" });
-  }, 60_000);
+  });
 
   const QR_LEFT: Box = { x: 90, y: 1440, width: 170, height: 170 };
   const PAPER = 205, SHINE = 252, BEND = 640;
@@ -635,12 +635,12 @@ describe("a sheet held up, cut by the photo's edge, or in shadow (#912)", () => 
     if (result.status !== "calibrated") throw new Error(`refused: ${JSON.stringify(result)}`);
     expect(result.calibration).toMatchObject({ placedBy: "qr", missingMarks: [], hiddenMarks: ["tr", "br"] });
     expect(answersRead(photo, result.calibration)).toEqual(wanted);
-  }, 60_000);
+  });
 
   it.each([false, true])("holds a coil-bound page when the other sheet prevents a print fit (toner shining: %s)", async (shine) => {
     const photo = await stored(photographed(coilPage({ shine, cover: true }), SIZE, square(SIZE, 60)));
     expect(calibrateCoil(photo).status).toBe("review");
-  }, 60_000);
+  });
 
   it("a page held up in shadow with a corner cut off still calibrates, and every crop holds its own answer", async () => {
     const big = { width: 1500, height: 2000 };
@@ -650,7 +650,7 @@ describe("a sheet held up, cut by the photo's edge, or in shadow (#912)", () => 
     if (result.status !== "calibrated") throw new Error(`refused: ${JSON.stringify(result)}`);
     expect(result.calibration.placedBy).toBe("qr");
     expect(answersRead(photo, result.calibration)).toEqual(wanted);
-  }, 60_000);
+  });
 });
 
 describe("a page of scan layout 3, which prints no marks (UNI-181)", () => {
@@ -764,7 +764,7 @@ describe("a page of scan layout 3, which prints no marks (UNI-181)", () => {
       return Math.hypot(found.x - truth.x, found.y - truth.y);
     }));
     expect(Math.max(...errors)).toBeLessThanOrEqual(4);
-  }, 40_000);
+  });
 
   const families = [
     { name: "single arithmetic box", columns: [236], names: ["answer"] },
@@ -859,7 +859,7 @@ describe("a page of scan layout 3, which prints no marks (UNI-181)", () => {
       }));
       expect(Math.max(...deviations), `crop corners at ${degrees} degrees`).toBeLessThanOrEqual(4);
     }
-  }, 40_000);
+  });
 
   describe("the paper-edge placement still refuses evidence that does not hold", () => {
     const writing = boxes.map((a) => a.box);
@@ -873,7 +873,7 @@ describe("a page of scan layout 3, which prints no marks (UNI-181)", () => {
       const result = await at40(writtenV3);
       if (result.status !== "calibrated") throw new Error(`refused: ${JSON.stringify(result)}`);
       expect(seedOf(result)).toBe("paper-edges");
-    }, 40_000);
+    });
 
     it("refuses when the far top-right anchor is covered", async () => {
       const sheet = copy(writtenV3);
@@ -883,7 +883,7 @@ describe("a page of scan layout 3, which prints no marks (UNI-181)", () => {
       const result = await at40(sheet);
       expect(result.status).not.toBe("calibrated");
       expect(seedOf(result)).toBeUndefined();
-    }, 40_000);
+    });
 
     it("refuses another page's code on the same sheet", async () => {
       const sheet = copy(writtenV3);
@@ -891,7 +891,7 @@ describe("a page of scan layout 3, which prints no marks (UNI-181)", () => {
       const result = await at40(sheet);
       expect(result.status).not.toBe("calibrated");
       expect(seedOf(result)).toBeUndefined();
-    }, 40_000);
+    });
   });
 
   const steepCorners = [{ x: 420, y: 1040 }, { x: 1080, y: 1040 }, { x: 1465, y: 1710 }, { x: 35, y: 1710 }];
@@ -910,7 +910,7 @@ describe("a page of scan layout 3, which prints no marks (UNI-181)", () => {
   it.each(Object.entries(diagnosisCases))("diagnoses a refused synthetic %s photo", async (cause, takePhoto) => {
     const result = calibratePhoto({ photo: await takePhoto(), printed: printedV3, contract: ready, pageLink: LINK, writing: boxes.map((a) => a.box) });
     expect(result).toMatchObject({ status: "refused", reason: "retake", details: { retakeCause: cause } });
-  }, 40_000);
+  });
 
   it("keeps the generic retake when a steep synthetic photo also has a strong shadow", async () => {
     const pageSize = { width: W, height: H };
@@ -922,18 +922,18 @@ describe("a page of scan layout 3, which prints no marks (UNI-181)", () => {
     expect(result).toMatchObject({ status: "refused", reason: "retake", details: { retakeCause: "unknown" } });
     if (result.status !== "refused") throw new Error("Expected a refused photo");
     expect(retakeGuidance(result.details.retakeCause)).toBeUndefined();
-  }, 40_000);
+  });
 
   it.each(["dark", "blur"] as const)("keeps the %s diagnosis if the unreadable code fails at intake", async (cause) => {
     const bytes = await photoJpeg(await diagnosisCases[cause]());
     await expect(normalizeScanPhoto(bytes)).rejects.toMatchObject({ message: "qr", cause });
-  }, 40_000);
+  });
 
   it("refuses for a retake, never marks, when the page is too small to read its code or confirm its anchors", async () => {
     const photo = await stored(photographed(writtenV3, SIZE, square(SIZE, 500, { x: 620, y: 880 }), { shade: 0.3 }));
     const result = calibratePhoto({ photo, printed: printedV3, contract: ready, pageLink: LINK, writing: boxes.map((a) => a.box) });
     expect(result).toMatchObject({ status: "refused", reason: "retake", details: { retakeCause: "unknown" } });
-  }, 40_000);
+  });
 
   it("a control: the printed page with no answers reads no digit, and another page's code is refused", async () => {
     const photo = await stored(photographed(printedV3, SIZE, square(SIZE, 60)));
@@ -944,5 +944,5 @@ describe("a page of scan layout 3, which prints no marks (UNI-181)", () => {
     drawQr(other, qr, "https://unicalearning.com/tutor/p/test-page-token-0002");
     const wrong = await stored(photographed(other, SIZE, square(SIZE, 60)));
     expect(calibratePhoto({ photo: wrong, printed: printedV3, contract: ready, pageLink: LINK }).status).not.toBe("calibrated");
-  }, 40_000);
+  });
 });

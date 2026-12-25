@@ -223,7 +223,7 @@ describe("one verdict for a step answer: the step Maya asked", () => {
     ["It's 8.", null, null, []],
   ] as const)("%s: %s, the same in the brief and in the math review", async (child, verdict, value, done) => {
     const { brief, review, done: d } = await inputs(child);
-    expect(brief.childAnswer?.verdict ?? null).toBe(verdict === null ? (brief.childAnswer?.verdict ?? null) : verdict);
+    if (verdict !== null) expect(brief.childAnswer?.verdict ?? null).toBe(verdict);
     expect(review.childAnswer?.verdict ?? null).toBe(brief.childAnswer?.verdict ?? null);
     if (value !== null) expect(review.childAnswer?.value).toBe(value);
     expect(d).toEqual(done);

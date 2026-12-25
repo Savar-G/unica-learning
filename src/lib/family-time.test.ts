@@ -300,9 +300,6 @@ describe("runtime time-zone data", () => {
     }
   });
 
-  it("reports stale time-zone data in this test runtime", () => {
-    warnIfTimeZoneDataIsOld();
-  });
 });
 
 

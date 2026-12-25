@@ -97,5 +97,5 @@ describe("the complete generated error card",()=>{
         return out;
       }}});
     expect(result.status==="failed" ? result.problems : []).toEqual([]);
-  },60_000);
+  });
 });

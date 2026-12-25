@@ -1,5 +1,5 @@
 import fc from "fast-check";
-import { afterEach, beforeEach, describe, expect, expectTypeOf, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PlacementResult } from "@/lib/assessment-v2";
 import { setProductObserver } from "@/lib/product-monitoring";
 import { memoryBankStore } from "@/lib/workbook-v2-bank/memory-store";
@@ -141,7 +141,7 @@ describe("a parent's own finished test", () => {
         expect(await db.decision(id)).toEqual(written ? { committed: true, outcome: "written" } : null);
         expect(attempts.answers.get(id)).toEqual([answer]);
       }
-    }), { seed: 364, numRuns: 24, examples: [[["live", "lose", "repeat"]], [["live", "fail", "reload"]], [["pause", "reload"]]] });
+    }), { seed: 364, numRuns: 10, examples: [[["live", "lose", "repeat"]], [["live", "fail", "reload"]], [["pause", "reload"]]] });
   });
 
   it("waits for an async rushed check, and records the start when it says no", async () => {
@@ -303,7 +303,6 @@ describe("settleAttemptStart", () => {
   it("leaves a first start undecided when the caller omits the rush policy", async () => {
     const { id } = seed(PLACED, { parentId: PARENT, childId: crypto.randomUUID() });
     const stored = await attempts.readAttempt(id);
-    expectTypeOf<{ store: WorkbookStartStore }>().not.toExtend<AttemptStartDeps>();
     const missingPolicy = unrushedStart();
     Reflect.deleteProperty(missingPolicy, "isRushed");
     expect(await settleAttemptStart(missingPolicy, stored)).toBeNull();

@@ -6,11 +6,10 @@ vi.mock("@/lib/scan-marking-server", () => ({ markingAccess: async () => true, r
 import { PATCH } from "./route";
 beforeEach(() => { Object.assign(fake, { changes: 0, sessions: 0 }); });
 
-it.each(["right", "wrong", "blank"])("refuses a parent's %s mark change with 403 and records nothing (2026-11-14)", async (result) => {
+it("refuses a parent's mark change with 403 and records nothing (2026-11-14)", async () => {
   const response = await PATCH();
   expect(response.status).toBe(403);
   expect(await response.json()).toEqual({ error: "refused" });
   expect(response.headers.get("Cache-Control")).toBe("private, no-store");
   expect(fake.changes).toBe(0);
-  void result;
 });

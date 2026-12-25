@@ -4,7 +4,7 @@ import { scenarioModel } from "@/lib/maya-gate/gate";
 import { FIXTURES } from "@/lib/maya-gate/fixtures";
 import { gateWordCount } from "@/lib/maya-gate/word-count";
 import { withoutNulls, type Proposal } from "@/lib/maya";
-import { describeExampleFlowGrades } from "@/lib/maya/example-flow-harness";
+import { describeExampleFlow } from "@/lib/maya/example-flow-harness";
 
 vi.mock("server-only", () => ({}));
 
@@ -46,4 +46,4 @@ describe("R443-2: limits permit the whole example and question", () => {
   });
 });
 
-describeExampleFlowGrades([1, 2]);
+describeExampleFlow();

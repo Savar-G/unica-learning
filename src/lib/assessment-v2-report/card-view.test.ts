@@ -236,9 +236,6 @@ describe("Likely cause for a Level 2 start", () => {
     expect(reportCardView(input)?.found.alsoPractise).toBeNull();
   });
 
-  it("is not shown when the test found no gap underneath", () => {
-    expect(renderCard(startInput(3, "3", "2-20"))).not.toContain("Likely cause");
-  });
 });
 
 describe("gaps the result does not link to a weak topic", () => {

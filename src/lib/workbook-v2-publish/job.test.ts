@@ -23,6 +23,8 @@ import { v2Files, v2PublishStore } from "./supabase-store";
 import type { Allocation, AllocationCandidate, PacedPublishRequest, PaceHistory, PublishPayload, ReadPracticeDay, V2File, V2PublishStore } from "./types";
 
 const repeatFault = vi.hoisted(() => ({ rule: null as string | null }));
+vi.mock("@/lib/workbook-v2/checks/images", async (original) =>
+  (await import("@/lib/workbook-v2/testing/skip-image-checks")).skipImageChecks(original));
 vi.mock("@/lib/workbook-v2/checks/repeat-rule", async (actual) => {
   const real = await actual<typeof import("@/lib/workbook-v2/checks/repeat-rule")>();
   return { ...real, repeatFindings: (...args: Parameters<typeof real.repeatFindings>) => [...real.repeatFindings(...args),

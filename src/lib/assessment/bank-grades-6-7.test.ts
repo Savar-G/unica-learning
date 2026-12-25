@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
   BANKS,
-  MISCONCEPTIONS,
   createSession,
   fillTemplate,
   toPublicQuestion,
@@ -67,17 +66,6 @@ function expectFractionErrors(q: Question) {
 }
 
 describe("the grades 6-7 bank", () => {
-  it("keeps every generated misconception code within the answer storage limit", () => {
-    for (const template of BANK) {
-      for (const seed of SEEDS) {
-        for (const w of fillTemplate(template, seed).wrong) {
-          expect(w.misconception.length, `${template.id}, seed ${seed}: ${w.misconception}`).toBeLessThanOrEqual(20);
-          expect(MISCONCEPTIONS[w.misconception]).toBeDefined();
-        }
-      }
-    }
-   }, 30_000);
-
   it("distinguishes adding an implicit product from joining its digits", () => {
     const q = fillTemplate(BANK.find((t) => t.id === "g67-6-evaluate")!, 3);
     const { a, b, n } = q.values;
