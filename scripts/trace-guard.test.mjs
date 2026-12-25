@@ -19,17 +19,15 @@ function check(t, traces) {
 
 const many = (count, folder) => Array.from({ length: count }, (_, i) => `${folder}/file-${i}.ts`);
 
-test("finds a function, and the shared startup file, that would deploy the whole project", t => {
+test("finds a function that would deploy too many project files, counting the shared startup files once", t => {
   const { checked, found } = check(t, {
-    "instrumentation.js": many(MAX_PROJECT_FILES + 1, "../../src"),
-    "app/api/small/route.js": ["../../../../../src/og/font.ttf"],
-    "app/api/large/route.js": many(MAX_PROJECT_FILES + 9, "../../../../../docs"),
+    "instrumentation.js": many(200, "../../src"),
+    "app/api/same/route.js": many(200, "../../../../../src"),
+    "app/api/full/route.js": many(MAX_PROJECT_FILES - 200, "../../../../../docs"),
+    "app/api/over/route.js": many(MAX_PROJECT_FILES - 199, "../../../../../docs"),
   });
-  assert.equal(checked, 3);
-  assert.deepEqual(found, [
-    { name: "app/api/large/route.js", count: MAX_PROJECT_FILES + 9 },
-    { name: "instrumentation.js", count: MAX_PROJECT_FILES + 1 },
-  ]);
+  assert.equal(checked, 4);
+  assert.deepEqual(found, [{ name: "app/api/over/route.js", count: MAX_PROJECT_FILES + 1 }]);
 });
 
 test("does not count installed packages or built output", t => {

@@ -6,15 +6,20 @@ export const MAX_PROJECT_FILES = 300;
 
 const posix = path => path.replaceAll("\\", "/");
 
-export function oversizedTraces(root, max = MAX_PROJECT_FILES) {
+export function oversizedTraces(root) {
   const server = join(root, ".next", "server");
   const traces = readdirSync(server, { recursive: true }).map(posix).filter(name => name.endsWith(".nft.json"));
   if (!traces.length) throw Error(`No function traces in ${server}. Run a production build first.`);
-  const found = traces.flatMap(name => {
+  const projectFiles = name => {
     const trace = join(server, name);
-    const files = JSON.parse(readFileSync(trace, "utf8")).files.map(file => posix(relative(root, resolve(dirname(trace), file))));
-    const project = files.filter(file => !/^(?:\.\.|node_modules|\.next)(?:\/|$)/.test(file));
-    return project.length > max ? [{ name: name.replace(/\.nft\.json$/, ""), count: project.length }] : [];
+    return JSON.parse(readFileSync(trace, "utf8")).files.map(file => posix(relative(root, resolve(dirname(trace), file))))
+      .filter(file => !/^(?:\.\.|node_modules|\.next)(?:\/|$)/.test(file));
+  };
+  // External (Next.js): every function also carries the files of the startup trace.
+  const startup = traces.filter(name => name === "instrumentation.js.nft.json").flatMap(projectFiles);
+  const found = traces.flatMap(name => {
+    const count = new Set([...startup, ...projectFiles(name)]).size;
+    return count > MAX_PROJECT_FILES ? [{ name: name.replace(/\.nft\.json$/, ""), count }] : [];
   });
   return { checked: traces.length, found: found.sort((a, b) => b.count - a.count) };
 }
