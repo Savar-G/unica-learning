@@ -28,7 +28,8 @@ async function main() {
     });
     if (values.apply) await storeLookAlikeRows(db, rows);
     const counts = [0, 1, 2].map((n) => rows.filter((row) => row.look_alike_ids.length === n).length);
-    console.log(`Book ${i + 1}: ${values.apply ? "stored" : "would store"} ${rows.length}/${pages} lists (0, 1, 2 matches: ${counts.join(", ")}). ${pages - rows.length} pages keep full comparison.`);
+    const longest = Math.max(0, ...rows.map((row) => row.look_alike_ids.length));
+    console.log(`Book ${i + 1}: ${values.apply ? "stored" : "would store"} ${rows.length}/${pages} lists (0, 1, 2, 3+ matches: ${counts.join(", ")}, ${rows.length - counts.reduce((sum, n) => sum + n, 0)}; longest ${longest}). ${pages - rows.length} pages keep full comparison.`);
   }
 }
 

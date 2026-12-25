@@ -40,4 +40,5 @@ export async function installFirstBook(db, migration) {
   await db.query(`create trigger lock_printed_workbook before insert or update on public.workbook_pages
     for each row execute function public.lock_printed_workbook()`);
   await db.query(migration("20261213072607_scan_page_look_alikes.sql"));
+  await db.query(migration("20261225193000_scan_page_look_alikes_any_length.sql"));
 }
