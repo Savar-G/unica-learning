@@ -94,7 +94,8 @@ export function createBoardSession(o: SessionOptions): BoardSession {
   let role: SessionView["role"] = o.noStore ? "holder" : "opening";
   let tab: SessionTab | null = null;
   let live: Live | null = null;
-  let kept: KeptStroke[] = [];
+  let kept: readonly KeptStroke[] = [];
+  let viewedKept = kept;
   let saved = history;
   let clock: { origin: number; base: number } | null = null;
   let view: SessionView = { history, role, live: null, kept: [] };
@@ -104,7 +105,9 @@ export function createBoardSession(o: SessionOptions): BoardSession {
   if (!o.restored) clock = { origin: o.clock(), base: o.still ? mayaWritingEnds(history) : 1 };
 
   const emit = () => {
-    view = { history, role, live: live && { erase: live.erase, capture: live.capture, pointer: live.pointer }, kept: kept.map((k) => k.stroke) };
+    const keptInk = kept === viewedKept ? view.kept : kept.map((k) => k.stroke);
+    viewedKept = kept;
+    view = { history, role, live: live && { erase: live.erase, capture: live.capture, pointer: live.pointer }, kept: keptInk };
     for (const fn of listeners) fn();
   };
   const say = (note: SessionNote) => notes.forEach((fn) => fn(note));

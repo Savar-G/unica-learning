@@ -227,6 +227,41 @@ describe("a stroke in progress, and every way out of holding the board", () => {
     expect(a.notes).toContain("not_added");
   });
 
+  it("a pen move reuses the kept lines; losing the board and taking it back refresh them", async () => {
+    const b = browser({ lease: true });
+    const a = await b.first("a", { hears: (k) => k !== "ask" });
+    const moving = (x: number) => {
+      a.session.penDown([x, 0.5], false, 800);
+      const { kept, history } = a.session.view();
+      for (const point of line(x)) {
+        a.session.penMove([point]);
+        expect(a.session.view().kept).toBe(kept);
+        expect(a.session.view().history).toBe(history);
+      }
+    };
+    moving(0.4);
+    const none = a.session.view().kept;
+    const c = await b.open("c");
+    const taking = c.tab.takeOver();
+    await b.timers.advance(HAND_OVER_MS + 1000);
+    await taking;
+    a.session.penUp();
+    expect(none).toHaveLength(0);
+    expect(a.session.view().kept.map((s) => s.pts[0][0])).toEqual([0.4]);
+    (a.session.view().kept[0] as { page: number }).page = 3;
+    const back = a.tab.takeOver();
+    await b.timers.advance(1000);
+    await back;
+    c.tab.close();
+    moving(0.6);
+    expect(a.session.view().kept).toHaveLength(1);
+    a.session.penUp();
+    (a.session.view().kept[0] as { page: number }).page = 1;
+    a.session.tabChanged("holder", loadDraft(b.store, KEY));
+    expect(a.session.view().kept).toHaveLength(0);
+    expect(childStrokes(a.session.view().history).map((s) => s.pts[0][0])).toEqual([0.6, 0.4]);
+  });
+
   it("only the pointer that started a stroke feeds it, lifts it or cancels it; a second finger draws nothing (R370-5-2)", async () => {
     const b = browser();
     const a = await b.first();
