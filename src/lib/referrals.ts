@@ -438,7 +438,8 @@ export async function recoverReferrals(services: Referrals, inTime: () => boolea
         idle = await readIdle().catch((e: unknown) => { notChecked("last checks", e); return new Map<string, number>(); });
         stale = false;
       }
-      if (idle.has(owner.customer)) {
+      const age = Date.now() - (idle.get(owner.customer) ?? -Infinity);
+      if (age >= 0 && age < IDLE_RECHECK_MS) {
         if (othersWait) accepted(await services.store.command({ action: "tried", customer: owner.customer }));
         continue;
       }

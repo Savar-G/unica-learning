@@ -50,12 +50,21 @@ describe("how often recovery reads a family from Stripe", () => {
     const f = fixture();
     expect((await f.run()).read).toEqual(["cus-child"]);
     f.invoice("missed", "child");
-    vi.setSystemTime(START + RECHECK_MS);
+    vi.setSystemTime(START + RECHECK_MS - 1);
     expect(await f.run()).toEqual({ result: { checked: 0, failed: 0 }, read: [], tried: [], checked: [] });
-    vi.setSystemTime(START + RECHECK_MS + 1);
+    vi.setSystemTime(START + RECHECK_MS);
     expect(await f.run()).toMatchObject({ result: { checked: 1, failed: 0 }, read: ["cus-child"] });
     expect(f.memory.snapshot().families[0].hadPaid).toBe(true);
     expect((await f.run()).read).toEqual([]);
+  });
+  it("checks a payment if the last check expires while Stripe lists events", async () => {
+    const f = fixture();
+    await f.run();
+    f.invoice("missed", "child");
+    vi.setSystemTime(START + RECHECK_MS - 500);
+    f.services.provider.changes = async () => { vi.setSystemTime(Date.now() + 1000); return []; };
+    expect((await f.run()).read).toEqual(["cus-child"]);
+    expect(f.memory.snapshot().families[0].hadPaid).toBe(true);
   });
   it("reads a family that used a code on every run until its payment is on record", async () => {
     const f = fixture();
