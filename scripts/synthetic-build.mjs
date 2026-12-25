@@ -15,7 +15,7 @@ const server = createServer((request, response) => {
 try {
   await once(server, "listening");
   const build = spawn("npm", ["run", "build"], {
-    env: { ...process.env, NEXT_BUILD_SKIP_TYPECHECK: "1", NEXT_FONT_GOOGLE_MOCKED_RESPONSES: resolve("scripts/synthetic-fonts.cjs") },
+    env: { ...process.env, NEXT_FONT_GOOGLE_MOCKED_RESPONSES: resolve("scripts/synthetic-fonts.cjs") },
     stdio: "inherit",
   });
   const [status] = await once(build, "exit");
