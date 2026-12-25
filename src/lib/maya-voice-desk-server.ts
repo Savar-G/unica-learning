@@ -1,6 +1,6 @@
 import "server-only";
 import { resolveV2Question, supabaseV2ItemReader, type V2ItemReader } from "@/lib/maya-workbook-v2";
-import { mayaTeaches } from "@/lib/maya-workbook-question";
+import { familyWorkbookIsShipped, mayaTeaches, type FamilyWorkbookReader } from "@/lib/maya-workbook-question";
 import { monitorProduct } from "@/lib/product-monitoring";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database";
@@ -16,7 +16,6 @@ import { livekitProject } from "@/lib/maya-voice";
 import { deskVoiceCall, VOICE_WEEK_SECONDS, voiceCallLimitMs, voiceSwitchOpen, voiceUsage, voiceUsedSeconds, voiceWeekLeft, type DeskVoiceReply, type VoiceAction, type VoiceUsage } from "@/lib/maya-voice-desk";
 import { mintVoiceToken } from "@/lib/maya-voice-token";
 import { adminClient } from "@/lib/supabase-auth";
-import type { WorkbookStore } from "@/lib/workbook-content";
 import { workbookStore } from "@/lib/workbook-store";
 
 type DB = SupabaseClient<Database>;
@@ -60,7 +59,7 @@ export async function deskVoice(session: DB, parent: string, child: { id: string
 export interface VoiceDeps {
   calls: MayaCalls;
   store: Pick<CallStore, "get">;
-  books: Pick<WorkbookStore, "workbook" | "question">;
+  books: FamilyWorkbookReader["books"];
   v2: V2ItemReader;
   notice: Pick<MayaNotice, "accepted">;
   project: ReturnType<typeof livekitProject>;
@@ -147,10 +146,11 @@ export async function runVoice(ctx: ChatContext, action: VoiceAction, deps: Voic
     if (JSON.stringify(record.question) !== JSON.stringify(ref)) return reply(null, { error: "conflict" });
     return answer(record);
   }
-  const agreed = early(deps.notice.accepted(parent)), shelf = early(deps.books.workbook(ref.workbookId)), asked = early(deps.books.question(ref)), week = early(deps.usedSeconds());
+  const agreed = early(deps.notice.accepted(parent));
+  const shipped = early(familyWorkbookIsShipped(parent, child, ref.workbookId.toLowerCase(), deps));
+  const asked = early(deps.books.question(ref)), week = early(deps.usedSeconds());
   if (!await agreed) return reply(null, { error: "notice_required" });
-  const book = await shelf;
-  if (!book || book.childId !== child || book.parentId !== parent || book.status !== "shipped") return reply(null, { error: "not_found" });
+  if (!await shipped) return reply(null, { error: "not_found" });
   const question = await asked;
   if (question.status !== "found") return reply(null, { error: "invalid_question" });
   const v2 = await resolveV2Question(deps.v2, { parent, child, workbook: ref.workbookId, page: ref.page, question: ref.question }, question.package);

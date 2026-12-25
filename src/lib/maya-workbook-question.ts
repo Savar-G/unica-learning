@@ -20,7 +20,7 @@ export function parseWorkbookReference(text: unknown): { page: number; question:
 }
 
 export interface FamilyWorkbookReader {
-  books: Pick<WorkbookStore, "childWorkbooks" | "question">;
+  books: Pick<WorkbookStore, "shipment" | "question">;
   pageExists(workbookId: string, page: number): Promise<boolean>;
   v2: V2ItemReader;
 }
@@ -28,9 +28,10 @@ export type FamilyWorkbookSelection = { ok: true; ref: WorkbookQuestionRef; pack
   { ok: false; error: "not_found" | "invalid_question" | "reference_again" | "held"; say: string };
 
 
-export async function familyWorkbookIsShipped(parent: string, child: string, workbook: string, reader: FamilyWorkbookReader): Promise<boolean> {
+export async function familyWorkbookIsShipped(parent: string, child: string, workbook: string, reader: Pick<FamilyWorkbookReader, "books">): Promise<boolean> {
   if (![parent, child, workbook].every(isUuid)) return false;
-  return (await reader.books.childWorkbooks(child)).some(b => b.id === workbook && b.parentId === parent && b.childId === child && b.status === "shipped");
+  const book = await reader.books.shipment({ workbookId: workbook, parentId: parent, childId: child });
+  return book?.workbookId === workbook && book.parentId === parent && book.childId === child && book.status === "shipped";
 }
 
 export function mayaTeaches(pkg: QuestionPackage): boolean {

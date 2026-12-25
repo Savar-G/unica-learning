@@ -90,6 +90,7 @@ describe("#677 family chat workbook selection through runChat", () => {
   it("resolves a typed reference, confirms the stored question, and teaches only after that opening", async () => {
     const f = await setup();
     const fullBook = vi.spyOn(f.books, "workbook"), question = vi.spyOn(f.books, "question");
+    const shelf = vi.spyOn(f.books, "childWorkbooks"), shipment = vi.spyOn(f.books, "shipment");
     const r = await f.start();
     expect(r.error).toBeUndefined();
     expect(r.chat?.transcript.filter(t => t.speaker === "maya").map(t => t.text)).toEqual(["Hi, I'm Maya, an AI helper. Let's do page 4, number 3: 27 + 39."]);
@@ -97,6 +98,9 @@ describe("#677 family chat workbook selection through runChat", () => {
     expect(f.store.rows()[0].question).toEqual({ source: "workbook", workbookId: f.ids.workbook, page: 4, question: 3 });
     expect(question).toHaveBeenCalledTimes(1);
     expect(fullBook).not.toHaveBeenCalled();
+    expect(shelf).not.toHaveBeenCalled();
+    expect(shipment).toHaveBeenCalledTimes(3);
+    expect(shipment).toHaveBeenCalledWith({ workbookId: f.ids.workbook, parentId: f.ids.parent, childId: f.ids.child });
   });
 
   it.each(["guessed book", "sibling", "other family", "draft", "approved", "printed", "missing page", "invalid reference", "competing references", "notice"])("refuses %s before reading a question package", async reason => {
@@ -155,6 +159,14 @@ describe("#677 family chat workbook selection through runChat", () => {
     const before = f.store.rows()[0];
     expect(await runChat(f.ctx, { type: "child", id: ID, revision: before.revision, messageId: OTHER, text: "66" })).toMatchObject({ chat: null, error: "not_found", admission: "refused" });
     expect(f.store.rows()[0]).toEqual(before);
+  });
+
+  it("does not start a chat if the final shipment check fails after selection", async () => {
+    const f = await setup();
+    const read = f.books.shipment;
+    vi.spyOn(f.books, "shipment").mockImplementationOnce(read).mockImplementationOnce(read).mockRejectedValueOnce(Error("shipment unavailable"));
+    await expect(f.start()).rejects.toThrow("shipment unavailable");
+    expect(f.store.rows()).toEqual([]);
   });
 
   it("keeps a call ID on its original question and refuses a stale turn or another desk", async () => {
