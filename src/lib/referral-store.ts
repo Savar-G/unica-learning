@@ -83,5 +83,14 @@ export function referralStore(db: SupabaseClient<Database>): ReferralStore {
       if (error || typeof data !== "number" || !Number.isSafeInteger(data)) throw new Error("Referral read order unavailable");
       return data;
     },
+    async idle(customers, checkedSince) {
+      const { data, error } = await db.from("referral_customers").select(`customer,family:referral_accounts!inner(referrer,first_invoice,
+        got:referral_rewards!referral_rewards_account_id_fkey(started_at,referral_entitlements(used_at,referral_operations(state))),
+        gave:referral_rewards!referral_rewards_source_id_fkey(started_at,referral_entitlements(used_at,referral_operations(state))))`)
+        .in("customer", customers).gte("checked_at", new Date(checkedSince).toISOString());
+      if (error) throw new Error(`Referral last checks: ${error.code}`);
+      return new Set(data.filter(({ family }) => !(family.referrer && !family.first_invoice) && ![...family.got, ...family.gave].some((reward) => !reward.started_at
+        || reward.referral_entitlements.some((e) => !e.used_at || e.referral_operations.some((o) => o.state === "reserved" || o.state === "applied")))).map((c) => c.customer));
+    },
   };
 }

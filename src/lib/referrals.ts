@@ -52,6 +52,7 @@ export interface ReferralStore {
   readOrder(): Promise<number>;
   known(by: { parent: string } | { first: string }): Promise<ReferralKnown>;
   earliest(parent: string, invoices: string[]): Promise<string>;
+  idle(customers: string[], checkedSince: number): Promise<Set<string>>;
 }
 function parentError(reply: ReferralReply): ReferralError {
   return reply.error === "email_pending" ? "unavailable" : reply.error ?? "unavailable";
@@ -384,8 +385,11 @@ function notChecked(what: string, e: unknown) {
 
 const awaitsDiscount = (invoice: ReferralListed) => invoice.renewal && invoice.cents > 0 && (invoice.status === "draft" || (["open", "uncollectible"].includes(invoice.status) && invoice.couponIds.length > 0));
 
+const CUSTOMERS_AT_ONCE = 8;
+const IDLE_RECHECK_MS = 12 * 3_600_000;
+
 export async function recoverReferrals(services: Referrals, inTime: () => boolean): Promise<{ checked: number; failed: number }> {
-  const due = accepted(await services.store.command({ action: "due", limit: 8 })).due;
+  const due = accepted(await services.store.command({ action: "due", limit: CUSTOMERS_AT_ONCE })).due;
   if (!due) throw new Error("Referral recovery read failed");
   let checked = 0, failed = 0;
   const families = new Map<string, ReturnType<typeof recordFamilyPayments>>();
@@ -408,9 +412,18 @@ export async function recoverReferrals(services: Referrals, inTime: () => boolea
       checked++;
     } catch (e) { failed++; notChecked("reservation", e); }
   }
+  const readIdle = () => services.store.idle(due.customers.map((c) => c.customer), Date.now() - IDLE_RECHECK_MS).catch((e: unknown) => { notChecked("last checks", e); return new Set<string>(); });
+  const othersWait = due.customers.length >= CUSTOMERS_AT_ONCE;
+  let idle: Set<string> | null = null;
   for (const owner of due.customers) {
     if (!inTime()) break;
     try {
+      idle ??= await readIdle();
+      if (idle.has(owner.customer)) {
+        if (othersWait) accepted(await services.store.command({ action: "tried", customer: owner.customer }));
+        continue;
+      }
+      idle = null;
       accepted(await services.store.command({ action: "overview", parent: owner.parent }));
       accepted(await services.store.command({ action: "tried", customer: owner.customer }));
       const { customers, invoices } = await family(owner.parent);
