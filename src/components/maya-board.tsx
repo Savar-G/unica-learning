@@ -3,7 +3,7 @@
 import { useEffect, useId, useMemo, useState, type ReactNode } from "react";
 import type { Ink } from "@/lib/board";
 import type { ReplayFrame } from "@/lib/board-history";
-import { eraserLine, inkLayers, inkOutline, type InkLayer } from "@/lib/child-ink-svg";
+import { createInkPathCache, inkLayers, type InkLayer } from "@/lib/child-ink-svg";
 import { BATCH_GAP_MS, frameAt, pathData, reveal, SVG_UNITS, timeline, type PlayStep } from "@/lib/board-svg";
 import "./maya-board.css";
 
@@ -35,9 +35,10 @@ export function MayaBoard({ steps, viewBox, label, instant = false, shown = 0, f
 
   const strokes = savedFrame?.maya ?? frameAt(t, instant || offset === Infinity ? Infinity : Math.max(elapsed, offset));
   const maskId = useId();
+  const finishedPath = useMemo(() => createInkPathCache(), []);
   const child = (savedFrame?.child ?? []).map((s, i) => ({
     key: i, erase: s.erase, width: s.w / s.boardWidth,
-    d: s.erase ? eraserLine(s.pts) : inkOutline(s.pts, s.w / s.boardWidth, true),
+    d: finishedPath(s),
   }));
   const layer = (ink: InkLayer<(typeof child)[number]>, depth = 0): ReactNode => {
     if (!("under" in ink)) return ink.ink.map((s) => <path key={s.key} d={s.d} fill="var(--ink, #111)" />);
