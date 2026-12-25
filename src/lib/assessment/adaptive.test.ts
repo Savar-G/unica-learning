@@ -20,8 +20,9 @@ function run(grade: Grade, ability: number, seed: number, province: Province = "
       const q = nextQuestion(s)!;
       s = submitAnswer(s, { questionId: q.id, response: q.level <= ability ? q.answer : UNKNOWN_RESPONSE, timeMs: 20_000 });
     }
-    const saved = savedCopy({ ...storedTest(s), adaptive: { ...s.adaptive!, pool: [] } });
-    s = restoreSession({ ...saved, adaptive: { ...saved.adaptive, pool } }, s.answers);
+    const stored = storedTest(s);
+    const saved = savedCopy({ ...stored, adaptive: { ...stored.adaptive!, pool: [] } });
+    s = restoreSession({ ...saved, adaptive: { ...saved.adaptive, pool: stored.adaptive!.pool } }, s.answers);
   }
   throw new Error("Assessment did not stop");
 }
