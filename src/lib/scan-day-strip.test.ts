@@ -16,19 +16,43 @@ it("shows the newest book's first day, every page to scan, before the first phot
   const s = strip([])!;
   expect(s.day).toBe("Day 1");
   expect(s.tiles.map((t) => t.label)).toEqual(["Page 3, still to scan", "Page 4, still to scan", "Page 5, still to scan"]);
-  expect(s.countText).toBe("0 of 3 pages marked");
+  expect(s.countText).toBe("0 of 3 pages scanned");
   expect(dayStrip({ photos: [], pages: [], tiles: [], marking: true })).toBeNull();
 });
 
-it("gives each page its own state, and counts only marked pages", () => {
+it("gives each page its own state, and counts scanned and marked pages apart", () => {
   const s = strip([
     photo("p3", { sentAt: "2026-11-14T10:01:00Z", marks: full }),
     photo("p4", { sentAt: "2026-11-14T10:01:00Z", marks: { ...full, complete: false, scored: 0, right: 0 } }),
     photo("p5", { check: "refused", reason: "marks-missing" }),
   ])!;
   expect(s.tiles.map((t) => t.state)).toEqual(["marked", "marking", "retake"]);
-  expect(s.countText).toBe("1 of 3 pages marked");
+  expect(s.countText).toBe("2 of 3 pages scanned · 1 marked");
   expect(s.complete).toBe(false);
+});
+
+it("does not say marking when a page looks unfinished or only waits for our team", () => {
+  const sentAt = "2026-11-14T10:01:00Z";
+  const s = strip([
+    photo("p3", { sentAt, marks: full }),
+    photo("p4", { sentAt, marks: { ...full, complete: false, scored: 6, waiting: 2, automaticPending: 0 } }),
+    photo("p5", { sentAt, marks: { ...full, complete: false, scored: 0, right: 0, waiting: 8, automaticPending: 8, unfinished: true } }),
+  ])!;
+  expect(s.tiles.map((t) => t.state)).toEqual(["marked", "team", "unfinished"]);
+  expect([s.countText, s.marking, s.complete]).toEqual(["2 of 3 pages scanned · 1 marked", 0, false]);
+});
+
+it("lets a day finish while our team still checks a page, since the parent has nothing left to do", () => {
+  const sentAt = "2026-11-14T10:01:00Z";
+  const s = strip([photo("p3", { sentAt, marks: full }), photo("p4", { sentAt, marks: full }), photo("p5", { sentAt, marks: { ...full, complete: false, scored: 6, waiting: 2, automaticPending: 0 } })])!;
+  expect([s.complete, s.nextDay, s.countText]).toEqual([true, "Day 2", "3 of 3 pages scanned · 2 marked"]);
+});
+
+it("shows a refused photo as with our team once the parent sent it there", () => {
+  const photos = [photo("p3", { check: "refused", reason: "faint" })];
+  const stack = buildStack({ photos, uploads: [], pages, checks: true });
+  const at = (withTeam?: Set<string>) => dayStrip({ photos, pages, tiles: stack.refused, marking: true, withTeam })!.tiles[0].state;
+  expect([at(), at(new Set(["ph-p3"]))]).toEqual(["retake", "team"]);
 });
 
 it("follows the latest page scanned in book order, in any order, and names the next day once a day is done", () => {
@@ -51,13 +75,16 @@ it("counts scanned pages when marking is not open", () => {
 it("words a page's score and the day's score", () => {
   expect(pageScore(full)).toBe("7 of 8 · 1 to practise");
   expect(pageScore({ ...full, right: 8, toPractise: 0 })).toBe("8 of 8");
-  expect(pageScore({ ...full, complete: false, scored: 5, right: 4, waiting: 3 })).toBe("4 of 5 so far · 3 being checked");
+  expect(pageScore({ ...full, complete: false, scored: 5, right: 4, waiting: 3 })).toBe("4 of 5 so far · 3 still marking");
+  expect(pageScore({ ...full, complete: false, scored: 5, right: 4, waiting: 3, automaticPending: 0 })).toBe("4 of 5 so far · our team is checking 3 answers");
+  expect(pageScore({ ...full, complete: false, scored: 0, right: 0, waiting: 1, automaticPending: 0 })).toBe("Our team is checking 1 answer");
   expect(pageScore(null)).toBe("Marking…");
   expect(pageScore({ ...full, complete: false, scored: 0, right: 0, toPractise: 0, waiting: 8, unfinished: true })).toBe("Looks unfinished: scan it when it's done");
   const now = Date.parse("2026-11-14T12:00:00Z");
   const today = todaysPages([photo("p3", { sentAt: "2026-11-14T11:00:00Z", marks: full }), photo("p4", { sentAt: "2026-11-14T11:00:00Z", marks: { ...full, right: 10, scored: 11, total: 11, complete: true } }), photo("p5", { sentAt: "2026-11-01T11:00:00Z", marks: full })], now);
   expect(today.pages).toHaveLength(2);
   expect(scoreLine("Danyal", today)).toBe("Danyal got 17 of 19 right on today's pages");
+  expect(scoreLine("Danyal", { right: 4, scored: 5, marking: 0, team: 1 })).toBe("Danyal got 4 of 5 right on today's pages · our team is checking 1 page");
   expect(scoreLine("Danyal", { right: 0, scored: 0, marking: 1 })).toBeNull();
   expect(retakeLine(3)).toBe("3 pages need another photo");
 });

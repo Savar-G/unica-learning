@@ -1,7 +1,7 @@
 import { localDay, PACIFIC_ZONE, type FamilyZone } from "@/lib/family-time";
 import type { DayPage, PageMarks, StackPhoto, StackTile } from "@/lib/scan-stack";
 
-export type StripState = "marked" | "marking" | "sent" | "ready" | "checking" | "saved" | "retake" | "todo";
+export type StripState = "marked" | "marking" | "team" | "unfinished" | "sent" | "ready" | "checking" | "saved" | "retake" | "todo";
 
 export interface StripTile {
   pageId: string;
@@ -19,6 +19,7 @@ export interface DayStrip {
   day: string;
   tiles: StripTile[];
   done: number;
+  marking: number;
   total: number;
   countText: string;
   complete: boolean;
@@ -29,21 +30,27 @@ export interface DayStrip {
 }
 
 const STATE_WORDS: Record<StripState, string> = {
-  marked: "marked", marking: "marking", sent: "sent for marking", ready: "ready, not sent yet", checking: "checking",
+  marked: "marked", marking: "marking", team: "our team is checking some answers", unfinished: "looks unfinished, scan it again when it's done", sent: "sent for marking", ready: "ready, not sent yet", checking: "checking",
   saved: "saved", retake: "needs another photo", todo: "still to scan",
 };
 export const stripWords = (state: StripState) => STATE_WORDS[state];
 
-function stateOf(tile: StackTile | undefined, photo: StackPhoto | undefined, marking: boolean): StripState {
+export function markState(marks: PageMarks | null | undefined): "marked" | "marking" | "team" | "unfinished" {
+  if (marks?.complete) return "marked";
+  if (marks?.unfinished) return "unfinished";
+  return marks && marks.waiting > 0 && marks.automaticPending === 0 ? "team" : "marking";
+}
+
+function stateOf(tile: StackTile | undefined, photo: StackPhoto | undefined, marking: boolean, withTeam?: ReadonlySet<string>): StripState {
   if (!tile) return "todo";
-  if (tile.status === "sent") return !marking ? "sent" : photo?.marks?.complete ? "marked" : "marking";
-  if (tile.status === "refused") return "retake";
+  if (tile.status === "sent") return marking ? markState(photo?.marks) : "sent";
+  if (tile.status === "refused") return tile.photoId && withTeam?.has(tile.photoId) ? "team" : "retake";
   if (tile.status === "ready") return "ready";
   if (tile.status === "saved" || tile.status === "unavailable") return "saved";
   return "checking";
 }
 
-export function dayStrip(o: { photos: readonly StackPhoto[]; pages: readonly DayPage[]; tiles: readonly StackTile[]; marking: boolean; back?: number }): DayStrip | null {
+export function dayStrip(o: { photos: readonly StackPhoto[]; pages: readonly DayPage[]; tiles: readonly StackTile[]; marking: boolean; back?: number; withTeam?: ReadonlySet<string> }): DayStrip | null {
   if (!o.pages.length) return null;
   const order = new Map(o.pages.map((p, i) => [p.id, i]));
   const known = o.photos.filter((p) => order.has(p.pageId));
@@ -67,47 +74,55 @@ export function dayStrip(o: { photos: readonly StackPhoto[]; pages: readonly Day
   const tiles = inBook.filter((p) => p.day === anchor.day).map((p): StripTile => {
     const photo = photoOf.get(p.id);
     const tile = o.tiles.find((t) => t.retake && t.pageId === p.id) ?? (photo ? tileOf.get(photo.id) : undefined);
-    const state = stateOf(tile, photo, o.marking);
+    const state = stateOf(tile, photo, o.marking, o.withTeam);
     return { pageId: p.id, pageNumber: p.pageNumber, name: p.name, state, tileKey: tile?.key ?? null, photoId: photo?.id ?? null, marks: photo?.marks ?? null, label: tile?.retake && state === "checking" ? `Checking page ${p.pageNumber}…` : `Page ${p.pageNumber}, ${STATE_WORDS[state]}` };
   });
-  const done = tiles.filter((t) => (o.marking ? t.state === "marked" : t.state !== "todo" && t.state !== "retake")).length;
-  const complete = done === tiles.length;
+  const scannedStates = (state: StripState) => state !== "todo" && state !== "retake" && state !== "unfinished";
+  const settled = (state: StripState) => (o.marking ? state === "marked" || state === "team" : scannedStates(state));
+  const scanned = tiles.filter((t) => scannedStates(t.state)).length;
+  const done = o.marking ? tiles.filter((t) => t.state === "marked").length : scanned;
+  const complete = tiles.every((t) => settled(t.state));
+  const pagesOf = (n: number, word: string) => `${n} of ${tiles.length} ${tiles.length === 1 ? "page" : "pages"} ${word}`;
   const next = back ? null : days[currentAt + 1] ?? null;
   return {
-    workbookId: newestBook, day: anchor.day, tiles, done, total: tiles.length,
-    countText: `${done} of ${tiles.length} ${tiles.length === 1 ? "page" : "pages"} ${o.marking ? "marked" : "scanned"}`,
+    workbookId: newestBook, day: anchor.day, tiles, done, marking: tiles.filter((t) => t.state === "marking").length, total: tiles.length,
+    countText: !o.marking || !done ? pagesOf(scanned, "scanned") : done === scanned ? pagesOf(done, "marked") : `${pagesOf(scanned, "scanned")} · ${done} marked`,
     back, hasPrevious: currentAt - back > 0,
     complete, nextDay: complete ? next : null, allDone: !back && complete && !next && inBook.every((p) => {
       const photo = photoOf.get(p.id);
-      const state = stateOf(photo ? tileOf.get(photo.id) : undefined, photo, o.marking);
-      return o.marking ? state === "marked" : state !== "todo" && state !== "retake";
+      return settled(stateOf(photo ? tileOf.get(photo.id) : undefined, photo, o.marking, o.withTeam));
     }),
   };
 }
 
 export function pageScore(marks: PageMarks | null | undefined): string {
   if (marks?.unfinished) return "Looks unfinished: scan it when it's done";
+  const team = marks && markState(marks) === "team" ? `our team is checking ${marks.waiting === 1 ? "1 answer" : `${marks.waiting} answers`}` : null;
+  if (team && !marks!.scored) return `${team[0].toUpperCase()}${team.slice(1)}`;
   if (!marks || (!marks.scored && !marks.complete)) return "Marking…";
   const practise = marks.toPractise ? ` · ${marks.toPractise} to practise` : "";
   if (marks.complete) return `${marks.right} of ${marks.total}${practise}`;
-  return `${marks.right} of ${marks.scored} so far · ${marks.waiting} being checked`;
+  return `${marks.right} of ${marks.scored} so far · ${team ?? `${marks.waiting} still marking`}`;
 }
 
-export function todaysPages(photos: readonly StackPhoto[], now: number, timeZone: FamilyZone = PACIFIC_ZONE): { pages: StackPhoto[]; right: number; scored: number; marking: number } {
+export function todaysPages(photos: readonly StackPhoto[], now: number, timeZone: FamilyZone = PACIFIC_ZONE): { pages: StackPhoto[]; right: number; scored: number; marking: number; team: number } {
   const today = localDay(now, timeZone);
   const pages = photos.filter((p) => p.sentAt && localDay(p.sentAt, timeZone) === today).sort((a, b) => a.book - b.book || a.pageNumber - b.pageNumber);
-  let right = 0, scored = 0, marking = 0;
+  let right = 0, scored = 0, marking = 0, team = 0;
   for (const p of pages) {
     if (p.marks) { right += p.marks.right; scored += p.marks.scored; }
-    if (!p.marks?.complete) marking++;
+    const state = markState(p.marks);
+    if (state === "marking") marking++;
+    if (state === "team") team++;
   }
-  return { pages, right, scored, marking };
+  return { pages, right, scored, marking, team };
 }
 
-export function scoreLine(name: string, today: { right: number; scored: number; marking: number }): string | null {
+export function scoreLine(name: string, today: { right: number; scored: number; marking: number; team?: number }): string | null {
   if (!today.scored) return null;
   const still = today.marking ? ` · ${today.marking === 1 ? "1 page" : `${today.marking} pages`} still marking` : "";
-  return `${name} got ${today.right} of ${today.scored} right on today's pages${still}`;
+  const team = today.team ? ` · our team is checking ${today.team === 1 ? "1 page" : `${today.team} pages`}` : "";
+  return `${name} got ${today.right} of ${today.scored} right on today's pages${still}${team}`;
 }
 
 export const retakeLine = (n: number) => (n === 1 ? "1 page needs another photo" : `${n} pages need another photo`);

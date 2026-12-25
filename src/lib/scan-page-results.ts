@@ -69,10 +69,19 @@ export function boxInCrop(box: Box, crop: Box): Box {
 
 export function reviewLine(questions: ResultsQuestion[]): string {
   const numbers = questions.filter(question => question.kind === "review").map(question => question.number);
-  if (!numbers.length) return "No answers to go over right now.";
+  if (!numbers.length) {
+    const count = (kind: ResultKind) => questions.filter(question => question.kind === kind).length;
+    const team = count("team");
+    if (team) return `Our team is checking ${team === 1 ? "1 answer" : `${team} answers`}. There is nothing you need to do.`;
+    if (!questions.length || count("pending")) return "";
+    return !count("right") ? "" : count("right") === questions.length ? "Every answer is right." : "Every marked answer is right.";
+  }
   const list = numbers.length < 2 ? `${numbers[0]}` : `${numbers.slice(0, -1).join(", ")} and ${numbers.at(-1)}`;
   return `${numbers.length} to go over: ${numbers.length === 1 ? "question" : "questions"} ${list}`;
 }
+
+export const resultsPending = (data: Pick<ScanResultsPageData, "questions" | "budgetHeld" | "unfinished">): boolean =>
+  !data.budgetHeld && !data.unfinished && (!data.questions.length || data.questions.some(question => question.kind === "pending"));
 
 export type ExplanationStatus = "loading" | "ready" | "busy" | "retry" | "cap" | "stale" | "unavailable" | "closed";
 export interface QuestionExplanation { status: ExplanationStatus; explanation?: Explanation }
