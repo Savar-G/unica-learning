@@ -294,6 +294,18 @@ export function columnSpace(given: ColumnRules): { count: number; at(index: numb
   return { count: countOf(places.whole), at: (index) => questionAt(places, index) };
 }
 
+export function columnSpaces<L extends object>(rulesOf: (limits: L) => ColumnRules): (limits: L) => ReturnType<typeof columnSpace> {
+  const spaces = new WeakMap<L, { text: string; space: ReturnType<typeof columnSpace> }>();
+  return (limits) => {
+    const text = JSON.stringify(limits);
+    const known = spaces.get(limits);
+    if (known?.text === text) return known.space;
+    const space = columnSpace(rulesOf(limits));
+    spaces.set(limits, { text, space });
+    return space;
+  };
+}
+
 export function chooseQuestion(given: ColumnRules, choose: (count: number) => number): ColumnQuestion {
   const space = columnSpace(given);
   return space.at(choose(space.count));
