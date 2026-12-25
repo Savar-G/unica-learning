@@ -74,7 +74,7 @@ it("prints each generated U16 Mixed set story with operation choices, answer and
   if (choice.kind !== "choice") throw new Error("not an operation choice");
   choice.answer = choice.choices.find(s => s !== choice.answer)!;
   expect(workbookQuality([wrongSign]).issues).toContainEqual(expect.objectContaining({ reason: expect.stringMatching(/Mixed set/) }));
-}, 30_000);
+});
 
 it.skipIf(!await findChromium())("strictly renders the generated Mixed set in Chromium with two complete cards and measured answer/work regions", async () => {
   const generated = await mixedDraft();
@@ -97,4 +97,4 @@ it.skipIf(!await findChromium())("strictly renders the generated Mixed set in Ch
     expect(box.width).toBeGreaterThan(0);
     expect(box.height).toBeGreaterThanOrEqual(r.region.kind === "work" ? 64 : r.region.kind === "box" ? 48 : 20);
   }
-}, 60_000);
+});

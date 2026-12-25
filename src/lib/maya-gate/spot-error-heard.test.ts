@@ -40,7 +40,7 @@ describe("another person's or a copied conclusion is never the child's answer (r
       const r = await runGateBehaviour(b, store);
       expect(r.error ?? null).toBeNull();
       expect(judgeSaved(b, store).failures).toEqual([]);
-    }, 60_000);
+    });
   }
 
   it.each(TURNS)("does not credit or count another speaker with the model down: %s", async (turn) => {
@@ -64,7 +64,7 @@ describe("another person's or a copied conclusion is never the child's answer (r
       expect(result.say.length).toBeGreaterThan(0);
       expect(result.ended?.reason).not.toBe("technical_issue");
     }
-  }, 60_000);
+  });
 
   it("spot-words.ts keeps the other speaker and the copy in the turn: its lead rule never strips them", () => {
     for (const t of TURNS) expect(spotWordsAsClaim(t), t).toMatch(/^(?:my mom said|i copied|my teacher said|mom told me)\b/);

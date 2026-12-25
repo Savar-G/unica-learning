@@ -24,6 +24,10 @@ concurrency:
   group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+env:
+  # External (actions/cache): a stalled npm cache download is dropped after this many minutes and the job installs without it.
+  SEGMENT_DOWNLOAD_TIMEOUT_MINS: '1'
+
 jobs:
   scope:
     name: Change scope
@@ -47,7 +51,6 @@ jobs:
       run_engine: ${{ steps.classify.outputs.run_engine }}
       run_staged_build: ${{ steps.classify.outputs.run_staged_build }}
       run_lint_and_types: ${{ steps.classify.outputs.run_lint_and_types }}
-      run_maya_behaviour: ${{ steps.classify.outputs.run_maya_behaviour }}
       run_family_zones: ${{ steps.classify.outputs.run_family_zones }}
       run_report_checkout: ${{ steps.classify.outputs.run_report_checkout }}
       run_voice_worker: ${{ steps.classify.outputs.run_voice_worker }}
@@ -108,8 +111,8 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: ${{ runner.temp }}/main-unit-times.json
-          key: unit-times-v1-${{ github.run_id }}
-          restore-keys: unit-times-v1-
+          key: unit-times-v2-${{ github.run_id }}
+          restore-keys: unit-times-v2-
       - name: Inventory tracked unit files and freeze weights for all workers
         id: plan
         if: steps.classify.outputs.mode == 'full'
@@ -171,12 +174,12 @@ jobs:
       - name: Unpack Chromium
         run: node -e 'import("@sparticuz/chromium").then(async (m) => console.log(await m.default.executablePath()))'
         timeout-minutes: 2
-      # The workbook engine tests, timed Maya files, and the files of the Chromium scale matrix run in dedicated jobs.
+      # The workbook engine tests run in their own job.
       - id: suite
         env:
           UNIT_TIMINGS: ${{ needs.scope.outputs.unit_timings }}
           UNIT_SHARD: ${{ matrix.shard }}
-        run: npm test -- --config .github/scripts/vitest-ci.config.mjs --reporter=default --reporter=./.github/scripts/unit-receipts.mjs --exclude='src/lib/maya-gate/{gate,word-count-grade-1,word-count-grade-4}.test.ts' --exclude='src/lib/scan-binding-scale*-chromium.test.ts' --exclude='src/lib/workbook-v2/**' --testTimeout=60000 --shard=${{ matrix.shard }}/8
+        run: npm test -- --config .github/scripts/vitest-ci.config.mjs --reporter=default --reporter=./.github/scripts/unit-receipts.mjs --exclude='src/lib/workbook-v2/**' --shard=${{ matrix.shard }}/8
         timeout-minutes: 10
 
   # Fast affected unit tests on scoped pull requests.
@@ -206,7 +209,7 @@ jobs:
         if: needs.scope.outputs.run_changed_unit == 'true'
         env:
           BASE_SHA: ${{ needs.scope.outputs.base_sha }}
-        run: npm test -- --config .github/scripts/vitest-ci.config.mjs --changed="$BASE_SHA" --exclude='src/lib/maya-gate/{gate,word-count-grade-1,word-count-grade-4}.test.ts' --exclude='src/lib/workbook-v2/**' --testTimeout=60000 --passWithNoTests
+        run: npm test -- --config .github/scripts/vitest-ci.config.mjs --changed="$BASE_SHA" --exclude='src/lib/workbook-v2/**' --passWithNoTests
         timeout-minutes: 10
       - name: Run dynamically-referenced consumer tests
         if: needs.scope.outputs.extra_tests != ''
@@ -214,13 +217,13 @@ jobs:
           EXTRA_TESTS: ${{ needs.scope.outputs.extra_tests }}
         run: |
           read -r -a files <<< "$EXTRA_TESTS"
-          npm test -- "${files[@]}" --testTimeout=60000
+          npm test -- "${files[@]}"
         timeout-minutes: 8
 
-  # Workbook v2 engine tests on four runners, with no browser, database, or network after install.
+  # Workbook v2 engine tests on three runners, with no browser, database, or network after install.
   # Runs on every full run and on every PR that changes files under src/lib/workbook-v2/.
   engine:
-    name: Workbook engine (${{ matrix.shard }}/4)
+    name: Workbook engine (${{ matrix.shard }}/3)
     needs: [scope]
     if: needs.scope.outputs.run_engine == 'true'
     runs-on: ubuntu-24.04
@@ -228,7 +231,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3]
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         timeout-minutes: 4
@@ -256,7 +259,7 @@ jobs:
       - name: Engine tests
         id: engine_tests
         env:
-          ENGINE_SHARD: ${{ matrix.shard }}/4
+          ENGINE_SHARD: ${{ matrix.shard }}/3
         run: |
           start_ms=$(node -e 'process.stdout.write(String(Date.now()))')
           set +e
@@ -266,7 +269,7 @@ jobs:
           end_ms=$(node -e 'process.stdout.write(String(Date.now()))')
           echo "duration_ms=$((end_ms - start_ms))" >> "$GITHUB_OUTPUT"
           exit "$status"
-        timeout-minutes: 4
+        timeout-minutes: 6
       - name: Report engine test time
         if: ${{ always() }}
         env:
@@ -301,65 +304,12 @@ jobs:
         run: npx vitest run src/lib/workbook-v2-cover/cover-plan.test.ts
         timeout-minutes: 4
 
-  maya-behaviour:
-    name: Maya behaviour and word limits
+  # Every SQL check: family windows and concurrent quota probes, the checkout migration on its own Unix-socket cluster,
+  # and the completed Workbook 1 approval fence, which needs real PostgreSQL 17.
+  sql:
+    name: SQL checks
     needs: [scope]
-    if: needs.scope.outputs.run_maya_behaviour == 'true'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 8
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
-        timeout-minutes: 4
-        with:
-          persist-credentials: false
-          fetch-depth: 1
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
-        timeout-minutes: 4
-        with:
-          node-version: '22.23.2'
-          cache: npm
-      - run: npm ci --no-audit --no-fund
-        timeout-minutes: 5
-      # Public ubuntu-24.04 runners have 4 vCPUs; running all three independent files with --maxWorkers=3 gives each
-      # file its own CPU core while retaining every behaviour, all three seeds and the same 60 s test timeout.
-      - name: Maya behaviour gate and Grade 1 / Grade 4 word limits
-        run: npm test -- src/lib/maya-gate/gate.test.ts src/lib/maya-gate/word-count-grade-1.test.ts src/lib/maya-gate/word-count-grade-4.test.ts --testTimeout=60000 --maxWorkers=3
-        timeout-minutes: 6
-
-  # The scan page matrix (src/lib/scan-binding-scale-matrix.ts). Each file holds a third of the photos and mostly uses one
-  # core, so the three share one machine. `.github/scripts/engine-ci.test.mjs` checks that this list is every file of the
-  # matrix. On a scoped pull request `pr-unit` runs the files that a change touches instead.
-  scan-binding-scale:
-    name: Chromium scan binding scale
-    needs: [scope]
-    if: needs.scope.outputs.mode == 'full'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 14
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
-        timeout-minutes: 4
-        with:
-          persist-credentials: false
-          fetch-depth: 1
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
-        timeout-minutes: 4
-        with:
-          node-version: '22.23.2'
-          cache: npm
-      - run: npm ci --no-audit --no-fund
-        timeout-minutes: 5
-      # As in `unit`: unpack once, before the three workers would race to write /tmp/chromium.
-      - name: Unpack Chromium
-        run: node -e 'import("@sparticuz/chromium").then(async (m) => console.log(await m.default.executablePath()))'
-        timeout-minutes: 2
-      - run: npm test -- src/lib/scan-binding-scale-chromium.test.ts src/lib/scan-binding-scale-2-chromium.test.ts src/lib/scan-binding-scale-3-chromium.test.ts --maxWorkers=3
-        timeout-minutes: 12
-
-  # SQL comparison of family windows and concurrent quota probes.
-  family-zones:
-    name: Family zones SQL
-    needs: [scope]
-    if: needs.scope.outputs.run_family_zones == 'true'
+    if: needs.scope.outputs.run_family_zones == 'true' || needs.scope.outputs.run_report_checkout == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 8
     # Supabase uses PostgreSQL 17. This database contains synthetic rows only.
@@ -389,8 +339,10 @@ jobs:
       - run: npm ci --no-audit --no-fund
         timeout-minutes: 5
       - run: node scripts/generate-family-zones.mjs --check
+        if: needs.scope.outputs.run_family_zones == 'true'
         timeout-minutes: 1
       - name: Compare family windows and run concurrent quota probes
+        if: needs.scope.outputs.run_family_zones == 'true'
         run: npm run test:family-zones
         timeout-minutes: 5
         env:
@@ -398,46 +350,15 @@ jobs:
           PGDATABASE: postgres
           PGUSER: postgres
           PGPASSWORD: maya-ci-only
-
-  # Run the checkout migration and its selected dependencies on a disposable Unix-socket cluster.
-  report-checkout:
-    name: Report checkout SQL
-    needs: [scope]
-    if: needs.scope.outputs.run_report_checkout == 'true'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
-        timeout-minutes: 2
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
-        timeout-minutes: 2
-        with:
-          node-version: '22.23.2'
-          cache: npm
-      - run: npm ci --ignore-scripts --no-audit --no-fund
-        timeout-minutes: 3
       - name: Run checkout and registered database tests
+        if: needs.scope.outputs.run_report_checkout == 'true'
         env:
           # PostgreSQL is preinstalled on ubuntu-24.04. The fixture starts its own cluster.
           PG_BIN: /usr/lib/postgresql/16/bin
         run: npm run test:report-checkout
         timeout-minutes: 4
-
-  # The completed Workbook 1 approval fence needs real PostgreSQL 17.
-  workbook-completed-retry:
-    name: Workbook publish authority SQL
-    needs: [scope]
-    if: needs.scope.outputs.mode == 'full'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
-        timeout-minutes: 2
-        with:
-          persist-credentials: false
       - name: Run workbook publish authority SQL fixtures
+        if: needs.scope.outputs.mode == 'full'
         timeout-minutes: 3
         run: |
           docker run --rm --network none --user postgres \
@@ -499,10 +420,13 @@ jobs:
         timeout-minutes: 2
 
   # The root tsconfig.json excludes worker/, so the Maya voice worker's own type check and tests run here.
-  voice-worker:
-    name: Voice worker
+  # The Assessment v2 launch bars (UNI-311) follow: 2,400,000 simulated placement tests through the real engine on the
+  # 12-level simulation ladder (UNI-331), the three fixed answer sequences and the random-child rule check, with one
+  # worker thread a core. They fail when any bar fails for any seed.
+  voice-and-bars:
+    name: Voice worker and launch bars
     needs: [scope]
-    if: needs.scope.outputs.run_voice_worker == 'true'
+    if: needs.scope.outputs.run_voice_worker == 'true' || needs.scope.outputs.run_assessment_bars == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 8
     steps:
@@ -519,44 +443,23 @@ jobs:
       - run: npm ci --no-audit --no-fund
         timeout-minutes: 5
       - name: Architectural guardrails
+        if: needs.scope.outputs.run_voice_worker == 'true'
         run: npm run check:guard
         timeout-minutes: 1
       - name: Voice worker lint (Oxlint)
+        if: needs.scope.outputs.run_voice_worker == 'true'
         run: npx oxlint worker/maya-voice/src
         timeout-minutes: 2
       - name: Voice worker type check
+        if: needs.scope.outputs.run_voice_worker == 'true'
         run: npm run voice:typecheck
         timeout-minutes: 3
       - name: Voice worker tests
+        if: needs.scope.outputs.run_voice_worker == 'true'
         run: npm run voice:test
         timeout-minutes: 5
-
-  # The Assessment v2 launch bars (UNI-311): 2,400,000 simulated placement tests through the
-  # real engine on the 12-level simulation ladder (UNI-331: the real groups, tested flags and builds-on links of every
-  # level in src/lib/assessment-v2-sim/real-ladder.json, invented structure elsewhere), the three fixed answer sequences
-  # and the random-child rule check. Runs on every full run and on PRs that change src/lib/assessment-v2/ or its
-  # simulation (real-ladder.json included), on its own machine beside the other jobs, with one worker thread a core. It
-  # fails when any bar fails for any seed.
-  assessment-bars:
-    name: Assessment launch bars
-    needs: [scope]
-    if: needs.scope.outputs.run_assessment_bars == 'true'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 8
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
-        timeout-minutes: 4
-        with:
-          persist-credentials: false
-          fetch-depth: 1
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
-        timeout-minutes: 4
-        with:
-          node-version: '22.23.2'
-          cache: npm
-      - run: npm ci --no-audit --no-fund
-        timeout-minutes: 5
       - name: Simulate the placement test and check every launch bar
+        if: needs.scope.outputs.run_assessment_bars == 'true'
         run: npm run assessment:bars
         timeout-minutes: 4
 
@@ -652,7 +555,7 @@ jobs:
 
   # The required check. Keep this name exactly `test`: Vercel's Deployment Check and branch rules use it.
   test:
-    needs: [scope, staged-build, unit, pr-unit, engine, scan-binding-scale, maya-behaviour, family-zones, report-checkout, workbook-completed-retry, lint-and-types, voice-worker, assessment-bars]
+    needs: [scope, staged-build, unit, pr-unit, engine, sql, lint-and-types, voice-and-bars]
     if: ${{ always() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 3
@@ -670,31 +573,29 @@ jobs:
           RUN_PR_UNIT: ${{ needs.scope.outputs.run_pr_unit }}
           RUN_ENGINE: ${{ needs.scope.outputs.run_engine }}
           RUN_LINT: ${{ needs.scope.outputs.run_lint_and_types }}
-          RUN_MAYA: ${{ needs.scope.outputs.run_maya_behaviour }}
           RUN_ZONES: ${{ needs.scope.outputs.run_family_zones }}
           RUN_VOICE: ${{ needs.scope.outputs.run_voice_worker }}
           RUN_BARS: ${{ needs.scope.outputs.run_assessment_bars }}
           UNIT_RESULT: ${{ needs.unit.result }}
-          SCAN_BINDING_RESULT: ${{ needs.scan-binding-scale.result }}
           PR_UNIT_RESULT: ${{ needs.pr-unit.result }}
           ENGINE_RESULT: ${{ needs.engine.result }}
-          MAYA_RESULT: ${{ needs.maya-behaviour.result }}
-          ZONES_RESULT: ${{ needs.family-zones.result }}
+          SQL_RESULT: ${{ needs.sql.result }}
           RUN_REPORT_CHECKOUT: ${{ needs.scope.outputs.run_report_checkout }}
-          REPORT_CHECKOUT_RESULT: ${{ needs.report-checkout.result }}
-          WORKBOOK_COMPLETED_RETRY_RESULT: ${{ needs.workbook-completed-retry.result }}
           LINT_RESULT: ${{ needs.lint-and-types.result }}
-          VOICE_RESULT: ${{ needs.voice-worker.result }}
-          BARS_RESULT: ${{ needs.assessment-bars.result }}
+          VOICE_AND_BARS_RESULT: ${{ needs.voice-and-bars.result }}
         run: |
           echo "scope=$SCOPE_RESULT mode=$MODE ($REASON)"
-          echo "unit=$UNIT_RESULT pr-unit=$PR_UNIT_RESULT engine=$ENGINE_RESULT scan-binding=$SCAN_BINDING_RESULT maya=$MAYA_RESULT zones=$ZONES_RESULT report-checkout=$REPORT_CHECKOUT_RESULT workbook-completed-retry=$WORKBOOK_COMPLETED_RETRY_RESULT lint=$LINT_RESULT voice=$VOICE_RESULT bars=$BARS_RESULT"
+          echo "unit=$UNIT_RESULT pr-unit=$PR_UNIT_RESULT engine=$ENGINE_RESULT sql=$SQL_RESULT lint=$LINT_RESULT voice-and-bars=$VOICE_AND_BARS_RESULT"
           test "$SCOPE_RESULT" = "success"
           if [[ "$EVENT" == push && "$MODE" != verified ]]; then
             [[ "$MODE" == full && "$RUN_BUILD" == true ]] || exit 1
           fi
           case "$MODE" in
-            full|affected|skip) ;;
+            full)
+              # `sql` and `voice-and-bars` skip the checks whose flag is off, and a full run may skip none.
+              for needed in "$RUN_ZONES" "$RUN_REPORT_CHECKOUT" "$RUN_VOICE" "$RUN_BARS"; do [[ "$needed" == true ]] || exit 1; done
+              ;;
+            affected|skip) ;;
             verified)
               [[ "$EVENT" == push && "$REF" == refs/heads/main && "$VERIFIED_RUN" =~ ^[1-9][0-9]*$ ]] || exit 1
               [[ "$RUN_LINT" == true && "$LINT_RESULT" == success ]] || exit 1
@@ -728,18 +629,15 @@ jobs:
           }
           # In full mode every job must succeed and in skip mode none may run, whatever the flags say.
           flag() { case "$MODE" in full) echo true ;; skip) echo false ;; *) echo "$1" ;; esac; }
+          # A job that holds two kinds of check runs when either is needed. Any other value stays invalid.
+          either() { case "$1/$2" in true/true|true/false|false/true) echo true ;; false/false) echo false ;; *) echo "invalid $1/$2" ;; esac; }
           check_job "staged-build" "$RUN_BUILD" "$BUILD_RESULT"
           check_job "unit" "$([ "$MODE" = "full" ] && echo true || echo false)" "$UNIT_RESULT"
-          check_job "scan-binding-scale" "$([ "$MODE" = "full" ] && echo true || echo false)" "$SCAN_BINDING_RESULT"
           check_job "pr-unit" "$([ "$MODE" = "affected" ] && echo "$RUN_PR_UNIT" || echo false)" "$PR_UNIT_RESULT"
           check_job "engine" "$(flag "$RUN_ENGINE")" "$ENGINE_RESULT"
-          check_job "maya-behaviour" "$(flag "$RUN_MAYA")" "$MAYA_RESULT"
-          check_job "family-zones" "$(flag "$RUN_ZONES")" "$ZONES_RESULT"
-          check_job "report-checkout" "$(flag "$RUN_REPORT_CHECKOUT")" "$REPORT_CHECKOUT_RESULT"
-          check_job "workbook-completed-retry" "$(flag false)" "$WORKBOOK_COMPLETED_RETRY_RESULT"
+          check_job "sql" "$(flag "$(either "$RUN_ZONES" "$RUN_REPORT_CHECKOUT")")" "$SQL_RESULT"
           check_job "lint-and-types" "$(flag "$RUN_LINT")" "$LINT_RESULT"
-          check_job "voice-worker" "$(flag "$RUN_VOICE")" "$VOICE_RESULT"
-          check_job "assessment-bars" "$(flag "$RUN_BARS")" "$BARS_RESULT"
+          check_job "voice-and-bars" "$(flag "$(either "$RUN_VOICE" "$RUN_BARS")")" "$VOICE_AND_BARS_RESULT"
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         if: success() && needs.scope.outputs.mode == 'full'
         with:
@@ -756,7 +654,7 @@ jobs:
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: ${{ runner.temp }}/main-unit-times.json
-          key: unit-times-v1-${{ github.run_id }}
+          key: unit-times-v2-${{ github.run_id }}
       # The jobs API records the evaluated step name and conclusion for this exact attempt.
       - name: Full suite v1 ${{ github.event.pull_request.number }} ${{ needs.scope.outputs.base_sha }} ${{ github.event.pull_request.head.sha }} ${{ needs.scope.outputs.source_tree }}
         if: success() && github.event_name == 'pull_request' && needs.scope.outputs.mode == 'full' && needs.staged-build.result == 'success'

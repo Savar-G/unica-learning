@@ -15,6 +15,7 @@ export const DYNAMIC_READ_RULES = [
   { match: (f) => /^docs\/workbook-v2-levels\/[^/]+\/topic-map\.json$/.test(f), tests: ["src/lib/report-wording/wording.test.ts"] },
   { match: (f) => f === "docs/facts.md", tests: ["src/lib/facts.test.ts"] },
   { match: (f) => f === "docs/maya-practice-lines.md", tests: ["src/lib/maya/session-regressions.test.ts"] },
+  { match: (f) => f === "docs/maya-gate.md", tests: ["src/lib/maya-gate/gate.test.ts"] },
   { match: (f) => f === "docs/maya-practice.md", tests: ["src/lib/maya-practice/practice.test.ts"] },
   { match: (f) => /^docs\/workbook-gate-set.*\.json$/.test(f), tests: ["src/lib/workbook-gates.test.ts"] },
   { match: (f) => f.startsWith(".design/research/"), tests: ["src/lib/assessment/bank-coverage.test.ts", "src/lib/assessment/skill-map.test.ts"] },
@@ -61,7 +62,6 @@ const SKIPPABLE_DOC_PATTERNS = [
 
 const SKILL_POLICY_PATTERN = /^(?:\.(?:agents|claude)\/skills(?:\/|$)|skills-lock\.json$)/;
 const CODE_LINT_PATTERN = /^(?:(src\/|scripts\/).*\.[cm]?[jt]sx?|docs\/feature-map\.md|AGENTS\.md)$/;
-const MAYA_BEHAVIOUR_PATTERN = /^(src\/lib\/(maya|number-words|question-package)|docs\/maya-gate\.md)/;
 const FAMILY_ZONES_PATTERN = /^(supabase\/|src\/lib\/(family-time|canada-postal-zones|supported-time-zones)|scripts\/generate-family-zones)/;
 export const VOICE_WORKER_PATTERN = /^(worker\/|src\/lib\/(maya|board[./-]|assessment\/index\.ts$|(?:learning-events(?:-memory)?|ai-usage|product-monitoring(?:-delivery)?|sentry-options)\.ts$))/;
 const ASSESSMENT_BARS_PATTERN = /^src\/lib\/assessment-v2(-sim)?\//;
@@ -76,7 +76,6 @@ function fullScope(reason) {
     extraTests: [],
     runEngine: true,
     runLintAndTypes: true,
-    runMayaBehaviour: true,
     runFamilyZones: true,
     runReportCheckout: true,
     runVoiceWorker: true,
@@ -95,7 +94,6 @@ function measureAffectedScope(scope, baseSha) {
   const args = [
     "node_modules/vitest/vitest.mjs", "list", "--filesOnly", "--maxWorkers=2",
     "--config", ".github/scripts/vitest-ci.config.mjs",
-    "--exclude=src/lib/maya-gate/{gate,word-count-grade-1,word-count-grade-4}.test.ts",
     "--exclude=src/lib/workbook-v2/**",
   ];
   const list = (extraArgs) => execFileSync(process.execPath, [...args, ...extraArgs], {
@@ -138,7 +136,6 @@ export function classifyScope({ eventName, changedFiles }) {
   }
   const extraTests = [...extraTestsSet].sort();
 
-  const runMayaBehaviour = files.some((f) => MAYA_BEHAVIOUR_PATTERN.test(f));
   const runFamilyZones = files.some((f) => FAMILY_ZONES_PATTERN.test(f));
   const runVoiceWorker = files.some((f) => VOICE_WORKER_PATTERN.test(f));
   const runLintAndTypes = files.some((f) => CODE_LINT_PATTERN.test(f) || SKILL_POLICY_PATTERN.test(f) || curriculumData.test(f));
@@ -151,7 +148,7 @@ export function classifyScope({ eventName, changedFiles }) {
   const hasWorkerOnly = files.some((f) => f.startsWith("worker/"));
 
   const allSkippable = files.every((f) => SKIPPABLE_DOC_PATTERNS.some((re) => re.test(f)));
-  if (allSkippable && !runChangedUnit && extraTests.length === 0 && !runEngine && !runMayaBehaviour && !runFamilyZones && !runVoiceWorker && !runLintAndTypes) {
+  if (allSkippable && !runChangedUnit && extraTests.length === 0 && !runEngine && !runFamilyZones && !runVoiceWorker && !runLintAndTypes) {
     return {
       mode: "skip",
       reason: "docs-or-design-only",
@@ -160,7 +157,6 @@ export function classifyScope({ eventName, changedFiles }) {
       extraTests: [],
       runEngine: false,
       runLintAndTypes: false,
-      runMayaBehaviour: false,
       runFamilyZones: false,
       runReportCheckout: false,
       runVoiceWorker: false,
@@ -191,7 +187,6 @@ export function classifyScope({ eventName, changedFiles }) {
     extraTests,
     runEngine,
     runLintAndTypes,
-    runMayaBehaviour,
     runFamilyZones,
     runReportCheckout: files.some(f => /^src\/lib\/(?:assessment-v2(?:-attempt)?\/|assessment\/(?:constants|rng|facts)\.ts$|workbook-v2-publish\/workbook-start|workbook-v2-bank\/)/.test(f)),
     runVoiceWorker,
@@ -220,7 +215,7 @@ export function pushScope(scope, eventName, ref, verified) {
   if (eventName !== "push" || ref !== "refs/heads/main" || !/^[1-9][0-9]*$/.test(verified)) return scope;
   return {
     ...fullScope("verified-pr-" + verified), mode: "verified",
-    runEngine: false, runMayaBehaviour: false, runFamilyZones: false,
+    runEngine: false, runFamilyZones: false,
     runReportCheckout: false, runVoiceWorker: false, runAssessmentBars: false,
   };
 }
@@ -257,7 +252,6 @@ function main() {
     `extra_tests=${result.extraTests.join(" ")}`,
     `run_engine=${result.runEngine}`,
     `run_lint_and_types=${result.runLintAndTypes}`,
-    `run_maya_behaviour=${result.runMayaBehaviour}`,
     `run_family_zones=${result.runFamilyZones}`,
     `run_report_checkout=${result.runReportCheckout}`,
     `run_voice_worker=${result.runVoiceWorker}`,

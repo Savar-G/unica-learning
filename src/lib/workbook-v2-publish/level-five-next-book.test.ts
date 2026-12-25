@@ -79,13 +79,13 @@ describe("Level 5 Workbook 2 after missed sheets", () => {
     expect(payload.workbook.number).toBe(2);
     expect(payload.sheets[0]).toMatchObject({ sheetId, attempt: 2 });
     expect(levelFivePageMeasurements(pages.find(page => page.sheetId === sheetId && page.side === "front")!).solution).toBe(true);
-  }, 60_000);
+  });
 
   it.each(REPEATED_OPENERS)("starts Workbook 1 with %s under a Solution when the child starts there", async (sheetId) => {
     const { first, firstPages } = await makeBooks([], { start: sheetId });
     expect(first[0]).toBe(sheetId);
     expect(levelFivePageMeasurements(firstPages[0])).toMatchObject({ solution: true });
-  }, 60_000);
+  });
 
   it.each([
     ["five-long-division", 4, "five-opening"], ["five-mixed-division", 4, "five-multiply"], ["five-whole-stories", 6, "five-opening"],
@@ -95,7 +95,7 @@ describe("Level 5 Workbook 2 after missed sheets", () => {
     expect(first).not.toContain(sheetId);
     expect(payload.sheets[0]).toMatchObject({ sheetId, attempt: 1 });
     expect(levelFivePageMeasurements(pages.find(page => page.sheetId === sheetId && page.side === "front")!).solution).toBe(true);
-  }, 60_000);
+  });
 
   it("gives the repeats of each topic one Solution when two topics come back", async () => {
     const missed = ["five-divide", "five-long-division", "five-rewrite-pair", "five-fraction-stories"];
@@ -103,14 +103,14 @@ describe("Level 5 Workbook 2 after missed sheets", () => {
     expect(payload.sheets.slice(0, 4).map(s => s.sheetId)).toEqual(missed);
     const solved = (sheetId: string) => levelFivePageMeasurements(pages.find(page => page.sheetId === sheetId && page.side === "front")!).solution;
     expect(missed.map(solved)).toEqual([true, false, true, false]);
-  }, 60_000);
+  });
 
   it.each([["5-1", "5-1"], ["5-3", null], ["5-5", "5-4"], ["5-16", null]])("opens with the repeated stories of %s", async (code, from) => {
     const sheetId = storySheetOf(code);
     const { payload, pages } = await secondBook([sheetId], { snapshot: levelFiveStoriesSnapshot(), start: `five-topic-${code}-opener` });
     expect(payload.sheets[0]).toMatchObject({ sheetId, attempt: 2 });
     expect(solutionOf(pages, sheetId)).toContain(from ? STORY_THINGS[from] : code === "5-3" ? "You walk 3/5 km." : "You run 4 km.");
-  }, 60_000);
+  });
 
   it.each([
     ["half of its answers are right", { mark: (place: number) => place % 2 ? "right" as const : "wrong" as const }],
@@ -119,14 +119,14 @@ describe("Level 5 Workbook 2 after missed sheets", () => {
     const { payload, pages } = await secondBook(["five-divide"], setup);
     expect(payload.sheets[0]).toMatchObject({ sheetId: "five-divide", attempt: 2 });
     expect(solutionOf(pages, "five-divide")).toMatch(/^Solution/);
-  }, 60_000);
+  });
 
   it.each([["5-3", "You walk 5/6 km."], ["5-16", "One lap of a track is 2/3 km."]])("changes the numbers of the story of %s when a later page asks its sum", async (code, result) => {
     const sheetId = storySheetOf(code);
     const { payload, pages } = await secondBook([sheetId, BARE_SUMS], { snapshot: levelFiveStoriesSnapshot({ codes: [code], bare: true }) });
     expect(payload.sheets.slice(0, 2).map(sheet => sheet.sheetId)).toEqual([sheetId, BARE_SUMS]);
     expect(solutionOf(pages, sheetId)).toContain(result);
-  }, 60_000);
+  });
 
   it("reserves no book when no approved story is left for a Solution", async () => {
     const sheetId = storySheetOf("5-5");
@@ -134,5 +134,5 @@ describe("Level 5 Workbook 2 after missed sheets", () => {
     expect(second).toMatchObject({ status: "refused", reason: "plan", problems: [`Sheet "${sheetId}" opens topic 5-5 again, and no approved story in a new situation has the operation and the kind of numbers of its front questions.`] });
     expect(store.tables.allocations.map(({ workbookNumber }) => workbookNumber)).toEqual([1]);
     expect(store.tables.books).toHaveLength(1);
-  }, 60_000);
+  });
 });

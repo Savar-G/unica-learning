@@ -214,7 +214,7 @@ describe.each(CASES)("signed-in parent start over $name", ({ make }) => {
     expect((await store.readAttempt(id))!.attempt.status).toBe("completed");
     expect(family.attemptIds()).toEqual([id]);
     expect(onCompleted.mock.calls).toEqual(Array.from({ length: 3 }, () => [{ attemptId: id, childId, parentId: parent }]));
-  }, 60_000);
+  });
 
   it.each([
     ["a v2 workbook", true, (f: Family, p: string, c: string) => f.addWorkbook(p, c, "v2")],

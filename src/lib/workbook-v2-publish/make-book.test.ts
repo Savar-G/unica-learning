@@ -330,7 +330,7 @@ describe("the book", () => {
     if (typeof saved === "string") throw new Error(saved);
     expect(saved.checks).toMatchObject({ book: "whole", pagesPerDay: DEFAULT_NEXT_BOOK_POLICY.levelConfig("3")!.pagesPerDay });
     expect(saved.book).toMatchObject({ scenario: "space" });
-  }, 60_000);
+  });
 
   it("keeps the full build input in the private workbook bucket under <parent>/<workbook>/, which family deletion empties", async () => {
     const result = ok(await makeBook(setup({ policy: SHORT }), CHILD));
@@ -395,7 +395,7 @@ describe("the book", () => {
     const again = ok(await makeBook(setup({ policy, store, seed: "b" }), CHILD));
     expect(again).toMatchObject({ status: "existing", workbookIds: first.workbookIds });
     expect(w.store.tables.books).toHaveLength(2);
-  }, 60_000);
+  });
 
   it.each([["more", 11], ["fewer", 7]] as const)("uses the parent's saved %s request for the next book", async (choice, pages) => {
     const d = setup({ policy: SHORT });

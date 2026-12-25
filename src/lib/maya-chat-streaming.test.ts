@@ -364,5 +364,5 @@ describe("#1107: a streaming chat keeps chat's own timing; voice keeps voice's",
     const spoken = (await voice.s.child("Is it 36?")).say.join(" ");
     expect(spoken.startsWith(FIRST)).toBe(true);
     expect(spoken).not.toContain(NEXT);
-  }, 20_000);
+  });
 });

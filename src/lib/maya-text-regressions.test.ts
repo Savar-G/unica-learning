@@ -329,7 +329,7 @@ describe("text adapter regressions", () => {
       process.stdout.write(JSON.stringify({ finding: "R424-22", partials: 1000, durationMs: now - T0, resumeMs: ms, bytes, logCount: saved.log!.length }) + "\n");
       expect(ms).toBeLessThan(200); expect(saved.log!.length).toBeLessThanOrEqual(128); expect(bytes).toBeLessThan(500000);
       expect(out.say).toEqual([]); expect(checkTrace(resumed.trace())).toMatchObject({ ok: true });
-    }, 60000);
+    });
   });
 });
 

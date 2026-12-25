@@ -35,7 +35,6 @@ test("push to main and workflow_dispatch always run full suite including engine"
     assert.equal(scope.mode, "full");
     assert.equal(scope.runEngine, true);
     assert.equal(scope.runLintAndTypes, true);
-    assert.equal(scope.runMayaBehaviour, true);
     assert.equal(scope.runFamilyZones, true);
     assert.equal(scope.runVoiceWorker, true);
   }
@@ -56,7 +55,6 @@ test("docs-only and design-only PRs skip when no dynamic-read file is touched", 
   assert.equal(scope.runEngine, false);
   assert.equal(scope.runPrUnit, false);
   assert.equal(scope.runLintAndTypes, false);
-  assert.equal(scope.runMayaBehaviour, false);
   assert.equal(scope.runFamilyZones, false);
   assert.equal(scope.runVoiceWorker, false);
 });
@@ -71,8 +69,8 @@ test("dynamically-read docs trigger their exact consumer tests instead of skippi
 
   const gate = classifyScope({ eventName: "pull_request", changedFiles: ["docs/maya-gate.md"] });
   assert.equal(gate.mode, "affected");
-  assert.equal(gate.runMayaBehaviour, true);
-  assert.equal(gate.runPrUnit, false);
+  assert.deepEqual(gate.extraTests, ["src/lib/maya-gate/gate.test.ts"]);
+  assert.equal(gate.runPrUnit, true);
 
   const agents = classifyScope({ eventName: "pull_request", changedFiles: ["AGENTS.md"] });
   assert.equal(agents.mode, "affected");
@@ -109,7 +107,6 @@ test("scoped feature PR runs affected unit + lint-and-types without engine or un
   assert.equal(scope.runPrUnit, true);
   assert.equal(scope.runChangedUnit, true);
   assert.equal(scope.runLintAndTypes, true);
-  assert.equal(scope.runMayaBehaviour, false);
   assert.equal(scope.runFamilyZones, false);
   assert.equal(scope.runVoiceWorker, false);
   assert.equal(scope.needsFullHistory, false);
@@ -125,7 +122,6 @@ test("worker-only PR runs voice-worker without engine, unit, or lint-and-types",
   assert.equal(scope.runPrUnit, false);
   assert.equal(scope.runLintAndTypes, false);
   assert.equal(scope.runVoiceWorker, true);
-  assert.equal(scope.runMayaBehaviour, false);
 });
 
 test("placement engine and simulation PRs run the assessment launch bars; full runs always do; others do not", () => {
@@ -154,14 +150,12 @@ test("a new export of the real ladder (UNI-331) or a change to its exporter runs
 test("scoped Maya and family-time PRs enable their targeted suites", () => {
   const maya = classifyScope({ eventName: "pull_request", changedFiles: ["src/lib/maya/claim.ts"] });
   assert.equal(maya.mode, "affected");
-  assert.equal(maya.runMayaBehaviour, true);
   assert.equal(maya.runVoiceWorker, true);
   assert.equal(maya.runFamilyZones, false);
 
   const tz = classifyScope({ eventName: "pull_request", changedFiles: ["src/lib/family-time.ts"] });
   assert.equal(tz.mode, "affected");
   assert.equal(tz.runFamilyZones, true);
-  assert.equal(tz.runMayaBehaviour, false);
 
   const plan = classifyScope({ eventName: "pull_request", changedFiles: ["src/lib/workbook-plan.ts"] });
   assert.equal(plan.mode, "affected");
@@ -242,7 +236,7 @@ test("individual and bulk skill edits always run the repo allowlist", () => {
   }
 });
 
-test("an engine-only PR runs the engine job and no full suite, Maya, zones or voice job", () => {
+test("an engine-only PR runs the engine job and no full suite, zones or voice job", () => {
   for (const changedFiles of [
     ["src/lib/workbook-v2/build/build-book.ts"],
     ["src/lib/workbook-v2/build/build-book.ts", "docs/workbook-v2-engine.md"],
@@ -255,7 +249,6 @@ test("an engine-only PR runs the engine job and no full suite, Maya, zones or vo
     assert.equal(scope.runEngine, true, JSON.stringify(changedFiles));
     assert.equal(scope.runChangedUnit, true, JSON.stringify(changedFiles));
     assert.deepEqual(scope.extraTests, [], JSON.stringify(changedFiles));
-    assert.equal(scope.runMayaBehaviour, false, JSON.stringify(changedFiles));
     assert.equal(scope.runFamilyZones, false, JSON.stringify(changedFiles));
     assert.equal(scope.runVoiceWorker, false, JSON.stringify(changedFiles));
     assert.equal(scope.needsFullHistory, false, JSON.stringify(changedFiles));
@@ -287,7 +280,6 @@ test("an app PR with engine files runs both affected unit tests and engine job",
   assert.equal(mixed.runPrUnit, true);
   assert.equal(mixed.runChangedUnit, true);
   assert.equal(mixed.runLintAndTypes, true);
-  assert.equal(mixed.runMayaBehaviour, false);
   assert.equal(mixed.runFamilyZones, false);
   assert.equal(mixed.runVoiceWorker, false);
 

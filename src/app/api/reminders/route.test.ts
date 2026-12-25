@@ -291,7 +291,7 @@ it("one transport carries everything the run sends, and sends that overlap still
   expect(h.sendTimes).toHaveLength(7);
   const times = [...h.sendTimes].sort((a, b) => a - b);
   expect(Math.min(...times.slice(1).map((at, i) => at - times[i]))).toBeGreaterThanOrEqual(590);
-}, 15_000);
+});
 
 it("a failed monthly run hides nothing else, and sends nothing", async () => {
   h.loadFails = true;
@@ -387,4 +387,4 @@ it("sends the team digest after every parent email of the run, on the same trans
   const runs = h.digestRuns;
   expect(await (await call()).json()).toMatchObject({ ok: true, teamDigest: { status: "off" } });
   expect(h.digestRuns).toBe(runs);
-}, 15_000);
+});

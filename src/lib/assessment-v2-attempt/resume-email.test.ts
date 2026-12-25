@@ -348,7 +348,7 @@ describe.each(CASES)("resume and the finish-later email over $name", ({ make }) 
     expect(await ask({})).toMatchObject({ ok: false, code: "not_in_progress", status: 409 });
     expect(mail.delivered).toEqual([]);
     expect(dump()).not.toMatch(/family\.example/);
-  }, 60_000);
+  });
 });
 
 describe("cross-device resume (resume-client)", () => {

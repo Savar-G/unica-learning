@@ -5,18 +5,9 @@ import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { gzipSync, gunzipSync } from "node:zlib";
 
-const dedicated = new Set([
-  "src/lib/maya-gate/gate.test.ts",
-  "src/lib/maya-gate/word-count-grade-1.test.ts",
-  "src/lib/maya-gate/word-count-grade-4.test.ts",
-  "src/lib/scan-binding-scale-chromium.test.ts",
-  "src/lib/scan-binding-scale-2-chromium.test.ts",
-  "src/lib/scan-binding-scale-3-chromium.test.ts",
-]);
-
 export function trackedUnits() {
   const paths = execFileSync("git", ["ls-files", "-z", "--", "src"], { encoding: "utf8", maxBuffer: 16 * 1024 * 1024 });
-  return paths.split("\0").filter(file => file.endsWith(".test.ts") && !file.startsWith("src/lib/workbook-v2/") && !dedicated.has(file));
+  return paths.split("\0").filter(file => file.endsWith(".test.ts") && !file.startsWith("src/lib/workbook-v2/"));
 }
 
 export function digest(files) {

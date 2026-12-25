@@ -45,12 +45,12 @@ describe("the real-book set", () => {
     const [r] = await bookSet(book, [{ id: "photo-01", kind: "shadow", bytes: await photoOf(TOKEN) }]);
     expect(r).toMatchObject({ id: "photo-01", photo: "photo-01", kind: "shadow", page: 3, status: "ready", reason: null });
     expect(r.straight?.length).toBeGreaterThan(1000);
-  }, 60_000);
+  });
 
   it("refuses a book whose page image is not the page it is filed under", async () => {
     const swapped = { ...book, pages: [{ ...book.pages[0], printed: book.pages[1].printed }, book.pages[1]] };
     await expect(bookSet(swapped, [])).rejects.toThrow("page 3: its printed image shows another page's code");
-  }, 60_000);
+  });
 
   it("refuses a photo the upload cannot read, a code that is not this book's, and a page with no print contract, as the app would", async () => {
     const blank = new Uint8Array(await photoJpeg(blankPage(800, 1000)));
@@ -65,7 +65,7 @@ describe("the real-book set", () => {
       ["photo-03", "refused", "no-contract", 4],
     ]);
     expect(results.every((r) => r.straight === null)).toBe(true);
-  }, 60_000);
+  });
 
   it("reads only the five labels", () => {
     expect(["clear", " Shadow ", "GLARE", "blurry", "faint"].map(photoKind)).toEqual(["clear", "shadow", "glare", "blurry", "faint"]);

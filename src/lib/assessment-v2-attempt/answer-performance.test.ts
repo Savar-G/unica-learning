@@ -61,7 +61,7 @@ it("batches frozen levels and reuses verified question data across independent s
   }
   expect(cold).toBe(2);
   expect(fake.calls).toHaveLength(cold);
-}, 60_000);
+});
 
 it("checks the live versions on every start and isolates copies, clients, and mismatched pins", async () => {
   const fake = await frozenBank();

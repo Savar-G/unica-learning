@@ -47,7 +47,7 @@ import {
   type InkStroke,
 } from "@/lib/board-history";
 import { createMemoryDraftStore } from "@/lib/board-history-memory";
-import { boardAt, readStrokes, replayLength, type TimedPoint } from "@/lib/strokes";
+import { boardAt, readStrokes, replayLength } from "@/lib/strokes";
 
 const QUESTION: Batch = {
   transactionId: "desk-question",

@@ -228,7 +228,7 @@ it("converges after a lost write or reply at either side of the last answer and 
       }
     }
   }
-}, 60_000);
+});
 
 it("keeps the pinned ladder and rules when a level is frozen again mid-attempt, in every store", async () => {
   const open = await Promise.all(CASES.map(async (storeCase) => {
@@ -315,7 +315,7 @@ it("scores a live remainder box against pinned one-box division and retries the 
     expect(await post(finalId, boxes)).toEqual(reply);
   }
   expect((await store.readAttempt(started.attemptId))!.answers).toEqual(completed.answers);
-}, 30_000);
+});
 
 describe.each(CASES)("attempt tracer over $name", (storeCase) => {
   let store: AssessmentV2Store;
@@ -362,7 +362,7 @@ describe.each(CASES)("attempt tracer over $name", (storeCase) => {
     if (last.status !== "completed") throw new Error("not completed");
     expect(last.result.answers).toHaveLength(views.length);
     expect(attemptRow(started.attemptId)).toMatchObject({ status: "completed", result: last.result });
-  }, 60_000);
+  });
 
   it("stores team-only flags that never change the result and never appear in a response", async () => {
     const fast = await startAnonymousAttempt({ grade: 4, ...deps() });
@@ -414,7 +414,7 @@ describe.each(CASES)("attempt tracer over $name", (storeCase) => {
     expect(await answerQ(open.view.question.question.id)).toMatchObject({ ok: false, code: "expired", status: 410 });
     expect(attemptRow(id).status).toBe("expired");
     expect(await readAttempt({ attemptId: id, token: "token-1", ...deps() })).toMatchObject({ ok: true, view: { status: "expired", answeredCount: 1 } });
-  }, 60_000);
+  });
 
   it("never expires an attempt whose window an answer moved after it was read", async () => {
     const started = await startAnonymousAttempt({ grade: 4, ...deps() });
@@ -823,7 +823,7 @@ describe.each(CASES)("attempt tracer over $name", (storeCase) => {
       expect(await answerAgain(saved.answers[0]), retry).toMatchObject({ ok: false, code: "already_answered", status: 409 });
       expect((await store.readAttempt(started.attemptId))!.answers, retry).toEqual(saved.answers);
     }
-  }, 60_000);
+  });
 
   it("R4-2: a POST for the last question is a retry only with the same boxes as normalised and stored; another answer is already_answered and the stored one stays", async () => {
     for (const phase of ["busy", "completed"] as const) {
@@ -849,7 +849,7 @@ describe.each(CASES)("attempt tracer over $name", (storeCase) => {
         expect((await store.readAttempt(started.attemptId))!.answers, phase).toEqual(saved.answers);
       }
     }
-  }, 60_000);
+  });
 
   it("R5: after a busy finish, an answer to another question never finishes the test; a retry on a finished test never needs the bank", async () => {
     const started = await startAnonymousAttempt({ grade: 4, ...deps() });
@@ -870,7 +870,7 @@ describe.each(CASES)("attempt tracer over $name", (storeCase) => {
     expect(await readAttempt({ ...caller, bankStore: down })).toEqual(finished);
     expect(await repeat(down)).toEqual(finished);
     expect((await store.readAttempt(started.attemptId))!.answers).toEqual(saved.answers);
-  }, 60_000);
+  });
 
   it("F1: a completion that adopts a facts step stored meanwhile takes the server's time again, never before that step's start", async () => {
     const started = await startAnonymousAttempt({ grade: 4, ...deps() });
@@ -891,7 +891,7 @@ describe.each(CASES)("attempt tracer over $name", (storeCase) => {
     expect(row.facts).toMatchObject({ startedAt: iso(state.clock), revision: 0 });
     expect(row.completedAt).toBe(iso(state.clock));
     expect(row.result!.facts).toMatchObject({ elapsedMs: 0, endedBy: "early" });
-  }, 60_000);
+  });
 
   it("F3: an early end and an answer race in all three orders; the step stops, its answers before the stop", async () => {
     const [f0, f1] = drawFacts(4, 7, 2);
@@ -1009,7 +1009,7 @@ describe.each(CASES)("attempt tracer over $name", (storeCase) => {
     expect(await submitFactAnswer({ ...at(late, FACTS_MS + 1000), factId: f0.id, response: "" })).toMatchObject({ ok: true, facts: { status: "ended" } });
     expect((await factsOf(late.attemptId))!.session.endedMs).toBe(FACTS_MS);
     expect(await readFactsStep(at(late, FACTS_MS - 20_000))).toMatchObject({ ok: true, facts: { status: "ended", elapsedMs: FACTS_MS, endedBy: "time", answered: 0, position: 1 } });
-  }, 60_000);
+  });
 
   it("F4: an expired read holds a fact answer stored just before the expiry, frozen where the attempt timed out", async () => {
     const [f0, f1] = drawFacts(4, 7, 2);
@@ -1067,7 +1067,7 @@ describe.each(CASES)("attempt tracer over $name", (storeCase) => {
     expect(await placeToEnd(placed.attemptId, placed.token, store)).toMatchObject({ ok: true, view: { status: "completed" } });
     expect(state.clock).toBeLessThan(stepStart + FACTS_MS);
     expect((await store.readAttempt(placed.attemptId))!.attempt.result!.facts).toMatchObject({ elapsedMs: FACTS_MS, endedBy: "time" });
-  }, 60_000);
+  });
 
   it("F5: refuses another attempt's fact id at the same position for all 4 operations", async () => {
     const theirs = drawFacts(4, 7, 4);
@@ -1115,7 +1115,7 @@ describe.each(CASES)("attempt tracer over $name", (storeCase) => {
       expect(keysUnder(reply.result.facts).filter((k) => ["answer", "answers", "response", "seed", "rules", "rulesVersion"].includes(k))).toEqual([]);
     }
     expect((await store.readAttempt(caller.attemptId))!.attempt.result!.facts!.answers).toHaveLength(6);
-  }, 60_000);
+  });
 
   it("F7: checks the caller, then the payload, then the attempt; a refused caller writes nothing", async () => {
     const [f0] = drawFacts(4, 7, 1);
@@ -1181,7 +1181,7 @@ describe.each(CASES)("attempt tracer over $name", (storeCase) => {
     expect(finished).toMatchObject({ ok: true, view: { status: "completed", result: { facts: null } } });
     expect((await store.readAttempt(started.attemptId))!.attempt.result!.facts).toBeNull();
     expect(reports).toEqual([[started.attemptId]]);
-  }, 60_000);
+  });
 
   it("R1 and R2: a column the writer cannot make reads as damaged in the store, and the placement still finishes without it", async () => {
     const answered = (session: FactsSession, atMs: number) => {
@@ -1228,7 +1228,7 @@ describe.each(CASES)("attempt tracer over $name", (storeCase) => {
     } };
     const finished = await placeToEnd(started.attemptId, started.token, far);
     expect(finished).toMatchObject({ ok: true, view: { status: "completed", completedAt: iso(state.clock) } });
-  }, 60_000);
+  });
 
   it("R2-2: a revision stored as 1.0 guards every write and the completion as 1 (a jsonb number), never busy", async () => {
     const started = await startAnonymousAttempt({ grade: 4, ...deps() });
@@ -1256,7 +1256,7 @@ describe.each(CASES)("attempt tracer over $name", (storeCase) => {
       const guards = sent.map((params) => [params.get("facts->revision"), params.has("facts->>revision")]);
       expect(guards.filter(([revision]) => revision !== null)).toEqual([["eq.1", false], ["eq.2", false]]);
     }
-  }, 60_000);
+  });
 
   it.runIf(storeCase.name.startsWith("supabase"))("R3-1: a revision Postgres keeps as 1.00000000000000001 is damaged, never busy; 1.000 still guards as 1", async () => {
     const [f0, f1] = drawFacts(4, 7, 2);
@@ -1285,7 +1285,7 @@ describe.each(CASES)("attempt tracer over $name", (storeCase) => {
       setFacts(open.attemptId, textAt(revision));
       expect((await store.readAttempt(open.attemptId))!.attempt.facts, revision).toEqual({ damaged: true });
     }
-  }, 60_000);
+  });
 
   it("R3-3: a stored facts result outside the writer's bounds reads as facts: null, never a throw; the placement result stays", async () => {
     const [f0] = drawFacts(4, 7, 1);
@@ -1375,7 +1375,7 @@ describe.each(CASES)("attempt tracer over $name", (storeCase) => {
       expect(await startFactsStep(caller), name).toMatchObject({ ok: false, code: "attempt_finished" });
     }
     expect(handled).toBe(true);
-  }, 60_000);
+  });
 
   it.runIf(storeCase.name.startsWith("supabase"))("F9: a JSON null in the facts column is damaged, never no step, and the placement still finishes", async () => {
     const attempt = await bare();
@@ -1386,7 +1386,7 @@ describe.each(CASES)("attempt tracer over $name", (storeCase) => {
     if (!started.ok) throw new Error(started.message);
     setFacts(started.attemptId, JSONB_NULL);
     expect(await placeToEnd(started.attemptId, started.token, store)).toMatchObject({ ok: true, view: { status: "completed", result: { facts: null } } });
-  }, 60_000);
+  });
 
   it("F1: a completion is never dated before a facts answer or stop it holds, stored by a server with a later clock, on its first write or a retry", async () => {
     const [f0] = drawFacts(4, 7, 1);
@@ -1491,7 +1491,7 @@ describe.each(CASES)("attempt tracer over $name", (storeCase) => {
     expect(second).toMatchObject({ ok: true, view: { status: "completed", result: { facts: null } } });
     expect(await first).toEqual(second);
     expect(reports).toEqual([started.attemptId]);
-  }, 60_000);
+  });
 
   it("F10: the service takes exactly the answers the pure grammar takes", async () => {
     const [f0] = drawFacts(4, 7, 1);
@@ -1578,7 +1578,7 @@ describe.each(CASES)("attempt tracer over $name", (storeCase) => {
     }
     expect(await page("absent", OWNER)).toEqual({ kind: "expired" });
     expect(await page("absent", OTHER)).toEqual({ kind: "tab", attemptId });
-  }, 60_000);
+  });
 });
 
 describe("facts column decoded by replay", () => {

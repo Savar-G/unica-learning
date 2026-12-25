@@ -136,5 +136,5 @@ describe.skipIf(skipTypstTests(process.env.WORKBOOK_V2_REQUIRE_TYPST === "1"))("
       expect(drawn.pages).toHaveLength(6);
       for (const png of cache.files.values()) expect([...png.subarray(1, 4)]).toEqual([0x50, 0x4e, 0x47]);
     }
-  }, 60_000);
+  });
 });

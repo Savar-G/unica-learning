@@ -84,7 +84,7 @@ describe.skipIf(!chromium)("the workbook templates in Chromium", () => {
     const spotGap = spot.y - bottom(Array.from({ length: 8 }, (_, i) => i + 1));
     expect(Math.abs(reviewGap - spotGap)).toBeLessThanOrEqual(2);
     expect(measured.filter(m => /^question-\d+$/.test(m.name))).toHaveLength(9);
-  }, 30_000);
+  });
 
   it.each(["box", "choice"])("aligns a U19 Try this first %s with its question's first line", async kind => {
     const draft = book("U19", 1);
@@ -106,7 +106,7 @@ describe.skipIf(!chromium)("the workbook templates in Chromium", () => {
     if (kind === "choice") expect(Math.abs(answer.firstLine!.baseline - text.baseline)).toBeLessThanOrEqual(3);
     else expect(Math.abs(answer.y - text.y)).toBeLessThanOrEqual(4);
     expect(Math.abs(measured.find(m => m.name === "number-1")!.firstLine!.baseline - text.baseline)).toBeLessThanOrEqual(3);
-  }, 30_000);
+  });
 
   it("keeps one number style on U19 pages combining review and Challenge cards", async () => {
     const draft = book("U19", 1);
@@ -120,7 +120,7 @@ describe.skipIf(!chromium)("the workbook templates in Chromium", () => {
     const fonts = measured.filter(m => /^number-[12]$/.test(m.name)).map(m => m.font);
     expect(fonts).toHaveLength(2);
     expect(fonts[0]).toBe(fonts[1]);
-  }, 30_000);
+  });
 
   it.each(["U4", "U16"])("prints one whole-page Extra label and generated required minutes in %s", async level => {
     const draft = book(level, 1);
@@ -144,7 +144,7 @@ describe.skipIf(!chromium)("the workbook templates in Chromium", () => {
     expect(badges.length).toBe(selected.filter(p => p.content?.kind === "day").length);
     expect(badges.every(m => m.name === "chipbadge-extra-page" && m.visible && m.text === "Extra page: optional" && m.width > 30 && m.height >= 15)).toBe(true);
     expect(printed.flatMap(p => p.measured).some(m => m.name.startsWith("slot-required-time-"))).toBe(true);
-  }, 60_000);
+  });
 
   it.each(["U4", "U16"].flatMap(level => ["example", "split block", "none"].map(kind => [level, kind])))("keeps Extra scope clear in %s with %s optional", async (level, kind) => {
     const draft = book(level, 1);
@@ -172,7 +172,7 @@ describe.skipIf(!chromium)("the workbook templates in Chromium", () => {
     const optional = page.content.blocks[at].items;
     for (const q of page.questions) expect(inside(measured.find(m => m.name === `question-${q.number}`)!)).toBe(optional.includes(q.number));
     if (kind === "split block") expect(inside(measured.find(m => m.name === `review-${at}`)!)).toBe(true);
-  }, 60_000);
+  });
 
   it.each([["U2", 1, false], ["U6", 2, false], ["U12", 3, false], ["U22", 4, false], ["U12", 5, true]] as const)(
     "lay out one page of each type of a %s book (test book: %s) within its content area",
@@ -219,7 +219,7 @@ describe.skipIf(!chromium)("the workbook templates in Chromium", () => {
     expect(planText).toContain("then choose Scan pages");
     await mkdir("/tmp/ui-review/479-layout",{recursive:true});
     for (const [i,p] of pages.entries()) await writeFile(`/tmp/ui-review/479-layout/p${p.number}.png`,printed[0].images[i].png);
-  }, 60_000);
+  });
 
   it("fails a box over its own text: the Fix it cards before R371-4 let the sum run under the box", async () => {
     const draft = book("U12", 8);
@@ -230,7 +230,7 @@ describe.skipIf(!chromium)("the workbook templates in Chromium", () => {
       slot: "fix-it", reason: expect.stringMatching(/answer box covers its own text$/),
     }));
     expect((await renderWorkbook({ draft: { ...draft, pages: [warm] }, parentId: PARENT, template, engine })).status).toBe("rendered");
-  }, 60_000);
+  });
 
   it("fits the longest title code writes on one line on every day page type, and fails a title too long for one (D-201)", async () => {
     const titles = [...Object.values(SKILL_TITLES), ...Object.values(UNIT_TITLES), "Patterns and equations", "Fractions and decimals", "Shapes and measuring", "Number stories to 1000", "Review and Friday 5", "Show what you know", "Level U30 test"];
@@ -264,7 +264,7 @@ describe.skipIf(!chromium)("the workbook templates in Chromium", () => {
     const reason: DraftPage = { ...page, questions: [{ number: q.number, package: { ...built.package!, ref: q.package.ref } }, ...page.questions.slice(1)] };
     const result = await renderWorkbook({ draft: { ...draft, pages: [reason] }, parentId: PARENT, template, engine });
     expect(result.status === "failed" ? result.problems.filter((x) => x.question === q.number) : []).toEqual([]);
-  }, 60_000);
+  });
 
   it("fits a parent-led page of six relation cards whose choices are words (#380)", async () => {
     const { buildQuestion } = await import("@/lib/workbook-generator-items");
@@ -280,7 +280,7 @@ describe.skipIf(!chromium)("the workbook templates in Chromium", () => {
     });
     const result = await renderWorkbook({ draft: { ...draft, pages: [{ ...page, questions }] }, parentId: PARENT, template, engine });
     expect(result.status === "failed" ? result.problems : []).toEqual([]);
-  }, 60_000);
+  });
 
   it("fills the level test and Show what you know pages to the bottom of their content area", async () => {
     for (const [level, n] of [["U2", 5], ["U12", 6], ["U24", 7]] as const) {
@@ -308,7 +308,7 @@ describe.skipIf(!chromium)("the workbook templates in Chromium", () => {
     const long = { ...cover, content: { ...content, title: ["Fractions, measuring", "and time and much more besides"] as [string, string] } };
     const result = await renderWorkbook({ draft: { ...draft, pages: [long] }, parentId: PARENT, template, engine });
     expect(result.status === "failed" && result.problems).toEqual([{ page: 1, question: null, slot: "cover-title", reason: "the cover-title does not fit its space" }]);
-  }, 60_000);
+  });
 
   it.each([20, 40, 60])("fits the cover's Made for line in two lines at U18 with a %s-character name", async (n) => {
     const child = "Alexandra Maximiliano Wilhelmina Bartholomew Montgomery Fitz".slice(0, n);
@@ -319,7 +319,7 @@ describe.skipIf(!chromium)("the workbook templates in Chromium", () => {
       engine: { print: async job => { const out = await engine.print(job); line = out.measured.find(m => m.name === "slot-made-for")?.text ?? ""; return out; } } });
     expect(result.status === "failed" ? result.problems : []).toEqual([]);
     expect(line).toBe(`Made for ${child} · Level U18${n === 20 ? " · Decimals to thousandths and moving shapes" : ""}`);
-  }, 60_000);
+  });
 
   it.each([["U8", 1], ["U8", 2], ["U9", 1], ["U9", 2]] as const)("prints a %s workbook %s warm-up page with a circle and a tick question: the warm-up sentence alone, a cue on each", async (level, number) => {
     const draft = sampleBook({ level, workbookId: `55555555-5555-4555-8555-00000000008${number}`, childId: CHILD, child: "Mateo", number }).draft;
@@ -352,7 +352,7 @@ describe.skipIf(!chromium)("the workbook templates in Chromium", () => {
     const text = (n: number) => measured.find(m => m.name === `question-${n}`)?.text ?? "";
     expect(text(next)).toContain("Circle one");
     expect(text(next + 1)).toContain("Tick one");
-  }, 60_000);
+  });
 
   it("fails a page given more questions than fit, naming the slot and the question pushed out, and shows it on a proof", async () => {
     const draft = book("U12", 6);
@@ -437,7 +437,7 @@ describe.skipIf(!chromium)("answer box positions in Chromium (#1212)", () => {
       await mkdir(process.env.RENDER_OUT, { recursive: true });
       await writeFile(`${process.env.RENDER_OUT}/long-numbers.png`, result.files[1].bytes);
     }
-  }, 60_000);
+  });
 
   it("moves a stacked sum to a wider row when its answer box will not fit the legacy column", async () => {
     const page = pages(16, false)["long-numbers"];
@@ -456,7 +456,7 @@ describe.skipIf(!chromium)("answer box positions in Chromium (#1212)", () => {
     expect(nextRow.y).toBeGreaterThanOrEqual(bottom(firstColumn));
     expect(box.width).toBe(135);
     expect(right(box)).toBeLessThanOrEqual(right(nextRow));
-  }, 60_000);
+  });
 
   it.each([[6, true], [12, true]])("puts a Challenge card's answer box at its bottom right (U%i, measured layout %s)", async (level, consistent) => {
     const page = pages(level, consistent).challenge;
@@ -468,7 +468,7 @@ describe.skipIf(!chromium)("answer box positions in Chromium (#1212)", () => {
       edge(bottom(card) - bottom(box), `question ${q.number} bottom`);
       expect(box.y - card.y, `question ${q.number} is below the question`).toBeGreaterThan(60);
     }
-  }, 60_000);
+  });
 
   it("puts a Challenge card's choices at the right of its question, with no label for its reason lines", async () => {
     const page = pages(12, true)["challenge-yes-no"];
@@ -482,7 +482,7 @@ describe.skipIf(!chromium)("answer box positions in Chromium (#1212)", () => {
     }
     expect(m.get("question-1-content").text).toMatch(/How do you know\?$/);
     expect(printedLabels(m.byName, /how do you know/i)).toEqual([]);
-  }, 60_000);
+  });
 
   it.each([12, 6])("puts every answer box of a Show what you know page at the bottom right of its card, in line and one size (U%i)", async (level) => {
     const page = pages(level, true)["show-what-you-know"];
@@ -500,7 +500,7 @@ describe.skipIf(!chromium)("answer box positions in Chromium (#1212)", () => {
     for (const { q, box } of standard) { expect(box.width, `question ${q} width`).toBeCloseTo(standard[0].box.width, 0); expect(box.height).toBeCloseTo(standard[0].box.height, 0); }
     expect(boxes.find(({ q }) => q === 3)!.box.width).toBeGreaterThan(standard[0].box.width);
     expect(printedLabels(m.byName, /show your work/i)).toEqual([]);
-  }, 60_000);
+  });
 
   it("prints a comparison's answer box between its two numbers", async () => {
     const page = pages(12, true)["quick-check"];
@@ -512,14 +512,14 @@ describe.skipIf(!chromium)("answer box positions in Chromium (#1212)", () => {
       expect(box.x).toBeGreaterThan(content.x + 100);
       expect(right(box)).toBeLessThan(right(content) - 20);
     }
-  }, 60_000);
+  });
 
   it.each([[6, 56], [12, 48]])("prints a comparison's box at the level's box height (U%i: %i px)", async (level, height) => {
     const page = pages(level, true)["quick-check"];
     const m = await measure(page, level);
     expect(m.fit).toEqual([]);
     for (const n of [2, 4]) expect(m.get(`question-${n}-answer`).height).toBeGreaterThanOrEqual(height - 0.5);
-  }, 60_000);
+  });
 
   it("puts a long word answer's box at the bottom right of a card with work space", async () => {
     const page = structuredClone(pages(12, true).challenge);
@@ -529,7 +529,7 @@ describe.skipIf(!chromium)("answer box positions in Chromium (#1212)", () => {
     const card = m.get("question-1"), box = m.get("question-1-answer");
     edge(right(card) - right(box));
     edge(bottom(card) - bottom(box));
-  }, 60_000);
+  });
 
   it.each([6, 12])("keeps a long word answer's box and its work space inside a half-width test card (U%i)", async (level) => {
     const page = structuredClone(pages(level, true)["show-what-you-know"]);
@@ -543,14 +543,14 @@ describe.skipIf(!chromium)("answer box positions in Chromium (#1212)", () => {
     const work = [...m.byName.values()].find((x) => x.name === "region-1-work")!;
     expect(work.width).toBeGreaterThanOrEqual(120);
     expect(right(work)).toBeLessThanOrEqual(box.x);
-  }, 60_000);
+  });
 
   it("puts the box of a long word answer on its own row at the right, in line with the page's other boxes", async () => {
     const page = pages(12, true)["mixed-answers"];
     const m = await measure(page, 12);
     expect(m.fit).toEqual([]);
     expect(Math.abs(right(m.get("question-2-answer")) - right(m.get("question-4-answer")))).toBeLessThan(1.5);
-  }, 60_000);
+  });
   it.each([["show-what-you-know", true], ["show-what-you-know", false], ["challenge", true]] as const)("prints long lettered options below the stem of a %s card (measured layout: %s)", async (type, consistentLayout) => {
     const draft = book("U12", 5);
     const found = draft.pages.find((p) => p.type === type && p.content?.kind === "day")!;

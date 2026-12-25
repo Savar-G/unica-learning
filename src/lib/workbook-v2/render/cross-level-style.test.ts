@@ -66,5 +66,5 @@ describe.skipIf(skipTypstTests())("the shared worksheet style", () => {
     for (const { level, signature } of otherLevels) {
       expect(signature, `Level ${level} shared print style`).toEqual(reference.signature);
     }
-  }, 30_000);
+  });
 });

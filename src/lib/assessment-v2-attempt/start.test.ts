@@ -1,5 +1,5 @@
 import fc from "fast-check";
-import { afterEach, beforeEach, describe, expect, expectTypeOf, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PlacementResult } from "@/lib/assessment-v2";
 import { setProductObserver } from "@/lib/product-monitoring";
 import { memoryBankStore } from "@/lib/workbook-v2-bank/memory-store";

@@ -99,7 +99,7 @@ it("allocates all 2,000 items at the level limit and refuses the next full book 
   expect(history.lastAttempts).toHaveLength(50);
   expect(await store.history(SECOND_CHILD, PARENT)).toMatchObject({ history: { exposures: [], lastAttempts: [] } });
   expect(fake.calls.filter((call) => call === "GET /rest/v1/workbook_item_answers")).toHaveLength(2);
-}, 30_000);
+});
 
 it("publishes a third full book from a compact saved history after two 1,306-item books", async () => {
   const { store, files } = memory();
@@ -126,7 +126,7 @@ it("publishes a third full book from a compact saved history after two 1,306-ite
   expect(expected.size).toBeGreaterThan(0);
   expect(expected.size).toBe(2 * 1306);
   expect(saved.book.history?.exposures).toEqual([...expected.values()]);
-}, 30_000);
+});
 
 it("retains the uniquely oldest eligible fact after 201 prior books", async () => {
   const { store, files } = memory();
@@ -168,4 +168,4 @@ it("retains the uniquely oldest eligible fact after 201 prior books", async () =
     { shape: "fact.add", key: '{"a":3,"b":1}', rank: 3 },
     { shape: "fact.add", key: '{"a":3,"b":2}', rank: 203 },
   ]);
-}, 15_000);
+});

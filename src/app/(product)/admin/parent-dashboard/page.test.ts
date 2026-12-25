@@ -3,7 +3,6 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import LegacyParentDashboardExplorer from "./page";
 import ParentDashboardExplorer from "../dashboard/page";
-import { deskGate } from "@/lib/desk";
 
 const auth = vi.hoisted(() => ({ requireAdmin: vi.fn() }));
 vi.mock("@/lib/admin-store", () => ({ requireAdmin: auth.requireAdmin }));
@@ -14,7 +13,7 @@ afterEach(() => { vi.resetAllMocks(); vi.unstubAllEnvs(); });
 describe.each([
   { path: "/admin/dashboard", Page: ParentDashboardExplorer },
   { path: "/admin/parent-dashboard", Page: LegacyParentDashboardExplorer },
-])("Admin state explorer at $path", ({ path, Page }) => {
+])("Admin state explorer at $path", ({ Page }) => {
 it("requires independent page authorization, including forged demo and sample IDs", async () => {
   auth.requireAdmin.mockRejectedValue(new Error("NOT_FOUND"));
   await expect(Page({ searchParams: Promise.resolve({ demo: "1", child: "real-child", view: "account" }) } as never)).rejects.toThrow("NOT_FOUND");

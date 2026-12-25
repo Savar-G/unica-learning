@@ -36,7 +36,7 @@ describe.skipIf(!chromium)("binding a photo to its printed page", () => {
     if (result.status !== "calibrated") throw new Error(`refused: ${result.reason}`);
     const reads = page.plan.crops.map((c: CropItem) => readDigit(cropBox(photo, result.calibration, page.contract, c.box), cropCut(c.box), c.box));
     expect(reads).toEqual(page.plan.crops.map(() => 3));
-  }, 30_000);
+  });
 
   it("the job cannot file two copies when neither code is readable", async () => {
     const bytes = await twoCopies(written(page, THREE), coverQr(written(page, EIGHT), page));
@@ -47,7 +47,7 @@ describe.skipIf(!chromium)("binding a photo to its printed page", () => {
     const preview = await runScanCrops(m.store, { parent: PARENT, photo: id }, "00000000-0000-4000-8000-000000000001");
     expect(preview).toEqual({ status: "refused", reason: "ambiguous-page" });
     expect(m.filesOf(id)).toEqual([]);
-  }, 60_000);
+  });
 
   it("takes a page lying on the rest of the book, whose sheet below shows its marks beside the page's own (#912)", async () => {
     const below = pages.find((p) => p !== page)!;
@@ -61,23 +61,23 @@ describe.skipIf(!chromium)("binding a photo to its printed page", () => {
     if (result.status !== "calibrated") throw new Error(`refused: ${result.reason}`);
     const reads = page.plan.crops.map((c: CropItem) => readDigit(cropBox(photo, result.calibration, page.contract, c.box), cropCut(c.box), c.box));
     expect(reads).toEqual(page.plan.crops.map(() => 3));
-  }, 60_000);
+  });
 
   it("holds two copies with the same QR code for team review", async () => {
     const photo = await greyRaster(await twoCopies(written(page, THREE), written(page, EIGHT)));
     expect(calibrate(photo, page)).toMatchObject({ status: "review", reason: "ambiguous-page", details: { qrRead: 2 } });
-  }, 60_000);
+  });
 
   it("refuses a page whose QR code is covered: its identity cannot be read inside the rectangle", async () => {
     const photo = await photoOf(coverQr(written(page, THREE), page));
     expect(calibrate(photo, page)).toMatchObject({ status: "refused", reason: "qr-mismatch", details: { qrRead: 0 } });
-  }, 30_000);
+  });
 
   it("refuses the right page with another page's QR code printed in its place", async () => {
     const photo = await photoOf(written(page, THREE));
     const result = calibratePhoto({ photo, printed: page.grey, contract: available(page), pageLink: pageUrl("another-page-token-000"), writing: page.writing });
     expect(result).toMatchObject({ status: "refused", reason: "qr-mismatch", details: { qrRead: 0 } });
-  }, 30_000);
+  });
 
   it("a mirror has no automatic marks, and a poor-light or upside-down page can only be placed right way up", async () => {
     const r = written(page, THREE);
@@ -89,7 +89,7 @@ describe.skipIf(!chromium)("binding a photo to its printed page", () => {
     const dark: Raster = { ...r, data: r.data.map((v, i) => Math.round(v * (0.15 + (0.5 * (i % r.width)) / r.width))) };
     const dim = calibrate(await greyRaster(await photoJpeg(dark)), page);
     if (dim.status === "calibrated") expect(dim.calibration.quarterTurns).toBe(0);
-  }, 60_000);
+  });
 
   it("holds a QR code moved away from where the page printed it", async () => {
     const moved = written(page, THREE);
@@ -99,7 +99,7 @@ describe.skipIf(!chromium)("binding a photo to its printed page", () => {
     for (let y = 0; y < box.height; y++) for (let x = 0; x < box.width; x++) moved.data[(y + 200) * moved.width + x + 600] = pixels[Math.round(box.y + y) * moved.width + Math.round(box.x + x)];
     coverQr(moved, page);
     expect(calibrate(await photoOf(moved), page)).toMatchObject({ status: "review" });
-  }, 30_000);
+  });
 });
 
 describe.skipIf(!chromium)("one sheet, this page: a near twin's print anywhere on the sheet refuses it (#456)", () => {
@@ -152,14 +152,14 @@ describe.skipIf(!chromium)("one sheet, this page: a near twin's print anywhere o
       const r = calibrateAmong(photo, p, others);
       expect(r.status, `${p.key}: ${r.status === "refused" ? r.reason : ""}`).toBe("calibrated");
     }
-  }, 60_000);
+  });
 
   it("keeps page 5 with a pasted page 8 code from automatic marking", async () => {
     const { token, bytes } = await uploaded(pastedQr());
     expect(token).toBe(p8.token);
     const { preview } = await job(bytes, p8, "00000000-0000-4000-8000-0000000000c1");
     expect(preview).toMatchObject({ status: "ready", crops: [], original: true });
-  }, 60_000);
+  });
 
   it.each([0.5, 0.25, 0.1, 0.05])("the job holds the pasted code under glare that keeps %f of the print's contrast", async (gain) => {
     const { token, bytes } = await uploaded(glared(pastedQr(), gain, { x0: 80, y0: 75, x1: 1000, y1: 1460 }, { x0: 200, y0: 1490, x1: 650, y1: 1570 }));
@@ -167,12 +167,12 @@ describe.skipIf(!chromium)("one sheet, this page: a near twin's print anywhere o
     const { m, preview } = await job(bytes, p8, "00000000-0000-4000-8000-0000000000c1");
     expect(preview).toMatchObject({ status: "ready", crops: [] });
     expect(m.filesOf("00000000-0000-4000-8000-0000000000c1")).toHaveLength(1);
-  }, 60_000);
+  });
 
   it("heavy glare on the entire right page keeps the photo for review", async () => {
     const { bytes } = await uploaded(glared(written(p5, () => 3), 0.1, { x0: 80, y0: 75, x1: 1000, y1: 1460 }));
     expect((await job(bytes, p5, "00000000-0000-4000-8000-0000000000c2")).preview).toMatchObject({ status: "ready", crops: [], original: true });
-  }, 60_000);
+  });
 
   it("a right page with mild glare over everything still passes: the spots that tell the pages apart can be read", async () => {
     for (const p of [p5, p8]) {
@@ -180,20 +180,20 @@ describe.skipIf(!chromium)("one sheet, this page: a near twin's print anywhere o
       const r = calibrateAmong(photo, p, others);
       expect(r.status, `${p.key}: ${r.status === "refused" ? r.reason : ""}`).toBe("calibrated");
     }
-  }, 60_000);
+  });
 
   it("heavy glare on a line both pages print the same still passes", async () => {
     const { photo } = await uploaded(glared(written(p5, () => 3), 0.1, { x0: 80, y0: 150, x1: 1000, y1: 280 }));
     const r = calibrateAmong(photo, p5, others);
     expect(r.status, r.status === "refused" ? r.reason : "").toBe("calibrated");
-  }, 60_000);
+  });
 
   it("heavy glare on one spot that tells the pages apart refuses as too faint to read", async () => {
     const { photo, bytes } = await uploaded(glared(written(p5, () => 3), 0.1, { x0: 80, y0: 95, x1: 500, y1: 140 }));
     expect(calibrateAmong(photo, p5, others)).toEqual({ status: "refused", reason: "faint" });
     const { preview } = await job(bytes, p5, "00000000-0000-4000-8000-0000000000c5");
     expect(preview).toMatchObject({ status: "ready", original: true, crops: [] });
-  }, 60_000);
+  });
 
   it("the job files page 5 by its code and withholds the crops of page 8 over it", async () => {
     const { token, bytes } = await uploaded(overlapping());
@@ -213,7 +213,7 @@ describe.skipIf(!chromium)("one sheet, this page: a near twin's print anywhere o
     const { preview } = await job(bytes, p5, "00000000-0000-4000-8000-0000000000c4");
     expect(preview.status).toBe("ready");
     if (preview.status === "ready") expect(preview.crops.every((crop) => crop.number > 2)).toBe(true);
-  }, 60_000);
+  });
 
   it("writing that runs past the answer boxes does not refuse a right page among its near twins", async () => {
     for (const p of [p5, p8]) for (const over of [2, 5, 10]) {
@@ -231,7 +231,7 @@ describe.skipIf(!chromium)("one sheet, this page: a near twin's print anywhere o
     const { photo } = await uploaded(r);
     const a = calibrateAmong(photo, p5, others);
     expect(a.status, a.status === "refused" ? a.reason : "").toBe("calibrated");
-  }, 60_000);
+  });
 
   it("the job with no time left stores nothing and can be retried immediately", async () => {
     const { bytes } = await uploaded(written(p5, () => 3));
@@ -242,5 +242,5 @@ describe.skipIf(!chromium)("one sheet, this page: a near twin's print anywhere o
     expect(m.filesOf(id)).toEqual([]);
     expect(await readScanPreview(m.store, ref)).toEqual({ status: "not-started" });
     expect((await runScanCrops(m.store, ref, "00000000-0000-4000-8000-000000000003")).status).toBe("ready");
-  }, 60_000);
+  });
 });

@@ -97,7 +97,7 @@ describe.skipIf(!chromium)("renderWorkbook with Chromium", () => {
       for (const f of result.files) await writeFile(`${process.env.RENDER_OUT}/${f.path.split("/").pop()}`, f.bytes);
       await writeFile(`${process.env.RENDER_OUT}/boxes.json`, JSON.stringify(result.workbook.pages.map((p) => ({ page: p.number, boxes: p.questions.map((q) => q.box) })), null, 2));
     }
-  }, 60_000);
+  });
 
   it("ends a print in progress when its signal aborts, and refuses a print after it", async () => {
     const engine = chromiumPrintEngine();
@@ -114,7 +114,7 @@ describe.skipIf(!chromium)("renderWorkbook with Chromium", () => {
     const stoppedMs = Date.now() - started;
     expect(stoppedMs).toBeLessThan(Math.max(wholeMs, 1000));
     await expect(engine.print({ html: "", sheets: 0, page: { width: 1, height: 1 }, scale: 1, signal: stop.signal })).rejects.toThrow();
-  }, 60_000);
+  });
 
   it("fails a page with more questions than fit, naming what was pushed off it, and a question whose numbers do not fit its box", async () => {
     const book = draft();
@@ -133,7 +133,7 @@ describe.skipIf(!chromium)("renderWorkbook with Chromium", () => {
         { page: 3, question: 3, reason: "question 3 does not fit its space" },
       ],
     });
-  }, 60_000);
+  });
 
   it("fails a hidden page number, a hidden question and a blank QR code", async () => {
     const hide = `style="visibility:hidden" `;
@@ -150,7 +150,7 @@ describe.skipIf(!chromium)("renderWorkbook with Chromium", () => {
         { page: 3, question: null, reason: "the QR code does not read as the page's link" },
       ],
     });
-  }, 60_000);
+  });
 
   it("fails a question whose text and numbers are hidden while its box shows, and a page number that leaves no ink", async () => {
     const style: Record<number, string> = {
@@ -164,7 +164,7 @@ describe.skipIf(!chromium)("renderWorkbook with Chromium", () => {
       status: "failed",
       problems: [{ page: 1, question: null, reason: "the page number is not printed" }, ...notPrinted(2), ...notPrinted(3)],
     });
-  }, 60_000);
+  });
 
   const unreadable: [string, string][] = [
     ["too small", `.sum{font-size:3px}`],
@@ -180,7 +180,7 @@ describe.skipIf(!chromium)("renderWorkbook with Chromium", () => {
       status: "failed",
       problems: [1, 2, 3, 4].map((q) => ({ page: 2, question: q, reason: `question ${q}'s content is not printed` })),
     });
-  }, 60_000);
+  });
 
   it("fails an operand covered by another line of the same question, which brings its own ink to the same place", async () => {
     const css = `[data-sheet="1"] .sum>div:nth-child(2){position:relative;top:-60px;background:#fff}`;
@@ -189,7 +189,7 @@ describe.skipIf(!chromium)("renderWorkbook with Chromium", () => {
       status: "failed",
       problems: [1, 2, 3, 4].map((q) => ({ page: 2, question: q, reason: `question ${q}'s content is not printed` })),
     });
-  }, 60_000);
+  });
 
   it("checks each piece of text alone on a sheet with a text shadow: it prints, and a covered operand still fails", async () => {
     const shadow = `[data-sheet="1"] h1{text-shadow:0 0 40px #000}`;
@@ -200,7 +200,7 @@ describe.skipIf(!chromium)("renderWorkbook with Chromium", () => {
       status: "failed",
       problems: [1, 2, 3, 4].map((q) => ({ page: 2, question: q, reason: `question ${q}'s content is not printed` })),
     });
-  }, 60_000);
+  });
 
   it("prints content set tighter than its font's line box, and a word problem at line-height 1.2", async () => {
     const book = draft();
@@ -208,7 +208,7 @@ describe.skipIf(!chromium)("renderWorkbook with Chromium", () => {
     q.package = { ...q.package, text: "Mia has 12 bags of 3 apples. How many apples does she have?", operation: { kind: "multiply", operands: [12, 3] } };
     const result = await render(book, (_page, html) => `<style>.sum{line-height:54px}.text{line-height:1.2}</style>${html}`);
     expect(result.status).toBe("rendered");
-  }, 60_000);
+  });
 
   it("fails a question with no answer space", async () => {
     const result = await render(draft(), (page, html) => (page === 2 ? `<style>[data-sheet="1"] .rule{display:none}</style>${html}` : html));
@@ -216,7 +216,7 @@ describe.skipIf(!chromium)("renderWorkbook with Chromium", () => {
       status: "failed",
       problems: [1, 2, 3, 4].map((q) => ({ page: 2, question: q, reason: `question ${q} has no answer space` })),
     });
-  }, 60_000);
+  });
 });
 
 describe.skipIf(!chromium)("the monthly summary with Chromium", () => {
@@ -244,7 +244,7 @@ describe.skipIf(!chromium)("the monthly summary with Chromium", () => {
       await writeFile(`${process.env.RENDER_OUT}/monthly-summary.pdf`, out.pdf);
       await writeFile(`${process.env.RENDER_OUT}/monthly-summary.png`, out.png);
     }
-  }, 60_000);
+  });
 
   const most = (firstName: string): MonthlySummaryView => ({
     ...view,
@@ -262,7 +262,7 @@ describe.skipIf(!chromium)("the monthly summary with Chromium", () => {
     expect(firstName).toHaveLength(60);
     const out = await renderMonthlySummary({ view: most(firstName), engine: sharedEngine, fonts: await fixedTemplateFonts() });
     expect(out.status).toBe("rendered");
-  }, 60_000);
+  });
 
   it("prints a crafted name as text: it runs no script and loads nothing", async () => {
     const asked: string[] = [];
@@ -277,12 +277,12 @@ describe.skipIf(!chromium)("the monthly summary with Chromium", () => {
     } finally {
       server.close();
     }
-  }, 60_000);
+  });
 
   it("fails a summary too long for one page", async () => {
     const long = { ...view, mailed: Array.from({ length: 40 }, (_, i) => ({ number: i + 1, shippedOn: "2026-10-14" })) };
     expect(await renderMonthlySummary({ view: long, engine: sharedEngine, fonts: await fixedTemplateFonts() })).toEqual({ status: "failed", reason: "the summary does not fit on one page" });
-  }, 60_000);
+  });
 });
 
 describe("a stop while Chromium starts", () => {

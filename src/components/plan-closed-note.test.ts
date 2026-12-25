@@ -9,7 +9,7 @@ vi.mock("@/lib/scan-pages-access", () => ({ markedFamily: async () => f.marked }
 vi.mock("@/lib/supabase-auth", () => ({ adminClient: () => ({}) }));
 import { ParentPlanView } from "@/components/parent-plan-view";
 import type { ParentPlan } from "@/lib/parent-plan";
-import { PlanClosedNote, closedNoteFor, planClosedFamily, type ClosedPlan } from "./plan-closed-note";
+import { PlanClosedNote, closedNoteFor, type ClosedPlan } from "./plan-closed-note";
 import { noteGivesCardReason } from "./plan-closed-card";
 
 const words = (closed: ClosedPlan, on: "home" | "plan" | "account") => renderToStaticMarkup(createElement(PlanClosedNote, { closed, on }));

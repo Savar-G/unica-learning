@@ -90,12 +90,12 @@ describe("six wide column stacks", () => {
     expect(findings).toEqual(expect.arrayContaining(["slot-3", "slot-4"].map(slot => expect.objectContaining({
       check: "level", rule: "page-template", slot,
     }))));
-  }, 30_000);
+  });
 
   it.skipIf(skipTypstTests(process.env.WORKBOOK_V2_REQUIRE_TYPST === "1"))("prints the widest stacks and passes full-page coverage", async () => {
     const report = await checkBank(snapshot, await openRenderer(testAssets()), { seeds: 1, requireFullPage: true });
     expect(report.problems).toEqual([]);
     expect(report.coverageFindings).toEqual([]);
     expect(report.checked.pages).toBeGreaterThan(0);
-  }, 60_000);
+  });
 });

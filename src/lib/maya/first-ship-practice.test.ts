@@ -802,7 +802,7 @@ describe("example collision", () => {
       expect(output.ended, turns.join(" / ")).not.toBeNull();
       expect(output.ended?.reason, turns.join(" / ")).not.toBe("technical_issue");
     }
-  }, 30000);
+  });
 
   it("has a fallback when the model reads no start before an unsafe example", async () => {
     const operation = { kind: "subtract" as const, operands: [52, 48] as [number, number] };

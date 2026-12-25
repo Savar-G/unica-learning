@@ -128,5 +128,5 @@ describe("a saved report that placed the child at a level, before and after Leve
     expect(after.main).toBe(before.main);
     expect(after.backup).toBe(before.backup);
     expect(after.report).toEqual(before.report);
-  }, 60_000);
+  });
 });

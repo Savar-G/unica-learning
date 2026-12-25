@@ -59,5 +59,5 @@ describe("three-fraction rewrites", () => {
     expect(report.problems).toEqual([]);
     expect(report.coverageFindings).toEqual([]);
     expect(report.checked.pages).toBeGreaterThan(0);
-  }, 60_000);
+  });
 });

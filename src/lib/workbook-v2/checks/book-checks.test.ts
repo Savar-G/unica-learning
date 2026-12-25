@@ -703,7 +703,7 @@ describe("a full-size book of 120 pages", () => {
     expect(findings.map(formatFinding)).toEqual([]);
     console.info(`120-page book, fake typesetter: ${JSON.stringify({ ...ms, totalMs, cpuRuns })} ms`);
     expectWithinBudget(input, cpuMs, MS_A_PAGE.fake);
-  }, 60_000);
+  });
 
   it.skipIf(skipTypstTests())("passes all three checks at under 90 ms of processor time a page with the page images of Typst", async () => {
     const { input } = await fullSizeCheckInput(await openRenderer(testAssets()));

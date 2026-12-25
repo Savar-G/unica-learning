@@ -68,6 +68,6 @@ describe("public question speech does not disclose server choice order", () => {
       if (q.say && q.choices?.every(stringKey)) nonIntegerChoices++;
     }
     if (band !== "1-2") expect(nonIntegerChoices).toBeGreaterThan(0);
-  }, 60_000);
+  });
 
 });
