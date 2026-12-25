@@ -106,8 +106,18 @@ export class Microphone<T extends { data: Int16Array; sampleRate: number }> {
     const again = [...this.gone.filter((x) => x.at > heardTo), ...this.waiting];
     this.gone = [];
     this.goneMs = 0;
-    this.waiting = [];
-    for (const held of again) this.hold(held);
+    if (again.every(({ loud, ms }) => loud && Number.isSafeInteger(ms) && ms > 0 && ms <= MOST_HELD_MS)) {
+      let remaining = MOST_HELD_MS;
+      let first = again.length;
+      while (first > 0 && again[first - 1].ms <= remaining) {
+        first--;
+        remaining -= again[first].ms;
+      }
+      this.waiting = again.slice(first);
+    } else {
+      this.waiting = [];
+      for (const held of again) this.hold(held);
+    }
     this.pump();
   }
 
