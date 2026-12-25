@@ -85,6 +85,24 @@ describe("the referral card without a wait for Stripe", () => {
     expect((await f.whileStripeHangs("fresh")).shown).toMatchObject({ ok: true, overview: { canApply: !paid } });
   });
 
+  it("shows a code applied between the overview and the eligibility recheck", async () => {
+    const f = fixture();
+    const { store } = f.services;
+    await store.command({ action: "history", parent: "fresh", customers: [], complete: false });
+    const command = store.command.bind(store);
+    vi.spyOn(store, "command").mockImplementation(async (request) => {
+      const reply = await command(request);
+      if (request.action === "overview" && !reply.overview?.appliedCode) {
+        await command({ action: "history", parent: "fresh", customers: [], complete: true });
+        await command({ action: "apply", parent: "fresh", code: "U-FRIEND1" });
+      }
+      return reply;
+    });
+    expect((await f.whileStripeHangs("fresh")).shown).toMatchObject({
+      ok: true, overview: { canApply: false, appliedCode: "U-FRIEND1", benefitApplied: true },
+    });
+  });
+
   it("waits for Stripe while a family with a customer and no payment on record could have paid", async () => {
     const f = fixture();
     expect((await f.whileStripeHangs()).shown).toBe("waits");

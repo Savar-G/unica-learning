@@ -228,8 +228,10 @@ async function provenOverview(parent: string, { store }: Referrals): Promise<Ref
   const canApply = !saved.codeClosed && !overview.appliedCode && !overview.benefitApplied;
   if (!canApply || overview.canApply) return { ...overview, canApply };
   const latest = await store.saved(parent);
-  if (latest.unsettled || (!latest.codeClosed && !latest.noCustomer)) return null;
-  return { ...overview, canApply: !latest.codeClosed };
+  if (latest.unsettled) return null;
+  if (!latest.codeClosed) return latest.noCustomer ? { ...overview, canApply: true } : null;
+  const fresh = await store.command({ action: "overview", parent });
+  return fresh.ok && fresh.overview ? { ...fresh.overview, canApply: false } : null;
 }
 
 export async function referralOverview(parent: string, services: Referrals, origin: string, later?: (work: () => Promise<void>) => void): Promise<ReferralResult> {
