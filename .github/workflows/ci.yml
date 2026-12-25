@@ -575,11 +575,11 @@ jobs:
 
   # UNI-412 pilot: one Grade 4 parent journey in Chromium against a production build of this commit, a PostgreSQL 17
   # service with every migration, PostgREST, and a loopback Auth stand-in and mail sink (scripts/parent-journey/).
-  # Synthetic data only; no hosted service is called. Advisory while its timings are measured: `test` does not need it.
+  # Synthetic data only; no hosted service is called. Advisory: `test` does not need it. It runs on main and by hand, not on pull requests.
   parent-journey:
     name: Parent journey (pilot)
     needs: [scope]
-    if: needs.scope.outputs.mode == 'full'
+    if: github.event_name != 'pull_request' && (needs.scope.outputs.mode == 'full' || needs.scope.outputs.mode == 'verified')
     runs-on: ubuntu-24.04
     timeout-minutes: 6
     services:
