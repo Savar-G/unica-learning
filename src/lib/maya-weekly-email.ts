@@ -68,30 +68,55 @@ export interface DueWeekly {
   retry: { logId: string; attempts: number } | null;
 }
 
+function weeklyWindow(now: number, zone: FamilyZone) {
+  const today = localDay(now, zone);
+  const monday = weekStartFor(today);
+  return {
+    weekStart: addDays(monday, -7),
+    callsBefore: localDateTime(monday, zone),
+    release: localDateTime(monday, zone, SEND_HOUR),
+    expires: localDateTime(addDays(monday, LATE_DAYS), zone),
+    waitForNotes: today < addDays(monday, LATE_DAYS - 1),
+  };
+}
+
 export function dueWeeklyEmails(state: WeeklyState, now: number): DueWeekly[] {
   const off = new Set(state.log.filter((e) => e.kind === "maya_unsubscribe").map((e) => e.parentId));
+  const logsByParent = Map.groupBy(state.log.filter((e) => e.kind === "maya_weekly"), (e) => e.parentId);
+  const childrenByParent = Map.groupBy(state.children, (c) => c.parentId);
+  const callsByParent = Map.groupBy(state.calls, (c) => c.parentId);
+  const notesByCall = Map.groupBy(state.notes, (n) => n.callId);
+  const hasNote = (call: WeeklyCall) => notesByCall.get(call.callId)?.some((n) => n.parentId === call.parentId && n.childId === call.childId);
+  const windows = new Map<FamilyZone, ReturnType<typeof weeklyWindow>>();
+  const lookback = now - LOOKBACK_DAYS * 86_400_000;
+  const noteKinds: readonly string[] = NOTE_CALL_KINDS;
   const due: DueWeekly[] = [];
   for (const parent of state.parents) {
     if (parent.test || off.has(parent.id) || !canGetEmail(parent.email)) continue;
-    const zone = familyZone({ ...parent, ...oldestChildRegion(state.children.filter((c) => c.parentId === parent.id)) });
-    const today = localDay(now, zone);
-    const monday = weekStartFor(today);
-    const weekStart = addDays(monday, -7);
-    const release = localDateTime(monday, zone, SEND_HOUR);
-    const expires = localDateTime(addDays(monday, LATE_DAYS), zone);
-    if (now < release || now >= expires) continue;
-    const logs = state.log.filter((e) => e.kind === "maya_weekly" && e.parentId === parent.id);
+    const zone = familyZone({ ...parent, ...oldestChildRegion(childrenByParent.get(parent.id) ?? []) });
+    let window = windows.get(zone);
+    if (!window) {
+      window = weeklyWindow(now, zone);
+      windows.set(zone, window);
+    }
+    if (now < window.release || now >= window.expires) continue;
+    const { weekStart } = window;
+    const logs = logsByParent.get(parent.id) ?? [];
     const logged = logs.find((e) => e.weekStart === weekStart);
     if (logged && (logged.status !== "failed" || logged.attempts >= MAX_SEND_ATTEMPTS)) continue;
     const covered = new Set(logs.filter((e) => e.status === "sent" || e.status === "claimed").flatMap((e) => e.callIds ?? []));
-    const calls = [...new Map(state.calls.filter((c) => c.parentId === parent.id
-      && (NOTE_CALL_KINDS as readonly string[]).includes(c.kind) && !c.noTalk && !covered.has(c.callId)
-      && Date.parse(c.endedAt) >= now - LOOKBACK_DAYS * 86_400_000
-      && Date.parse(c.endedAt) < localDateTime(monday, zone)).map((c) => [c.callId, c])).values()];
-    if (!calls.length) continue;
-    const incomplete = calls.some((c) => c.notePending || !state.notes.some((n) => n.callId === c.callId && n.parentId === c.parentId && n.childId === c.childId));
-    if (incomplete && today < addDays(monday, LATE_DAYS - 1)) continue;
-    const callIds = calls.sort((a, b) => Date.parse(b.endedAt) - Date.parse(a.endedAt) || a.callId.localeCompare(b.callId)).map((c) => c.callId);
+    const eligible = new Map<string, { call: WeeklyCall; endedAt: number }>();
+    for (const call of callsByParent.get(parent.id) ?? []) {
+      if (!noteKinds.includes(call.kind) || call.noTalk || covered.has(call.callId)) continue;
+      const endedAt = Date.parse(call.endedAt);
+      if (endedAt >= lookback && endedAt < window.callsBefore) eligible.set(call.callId, { call, endedAt });
+    }
+    if (!eligible.size) continue;
+    const calls = [...eligible.values()];
+    if (window.waitForNotes && calls.some(({ call }) => call.notePending || !hasNote(call))) continue;
+    const callIds = calls
+      .sort((a, b) => b.endedAt - a.endedAt || a.call.callId.localeCompare(b.call.callId))
+      .map(({ call }) => call.callId);
     due.push({ parentId: parent.id, weekStart, zone, callIds, retry: logged ? { logId: logged.id, attempts: logged.attempts } : null });
   }
   return due.sort((a, b) => a.weekStart.localeCompare(b.weekStart) || a.parentId.localeCompare(b.parentId));
