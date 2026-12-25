@@ -188,7 +188,8 @@ describe("how often recovery reads a family from Stripe", () => {
 });
 
 describe("which families the database calls idle", () => {
-  const used = { started_at: "2026-12-01T00:00:00Z", referral_entitlements: [{ used_at: "2026-12-02T00:00:00Z", referral_operations: [{ state: "absent" }, { state: "used" }] }] };
+  const used = { started_at: "2026-12-01T00:00:00Z", referral_entitlements: [{ child_id: "child", used_at: "2026-12-02T00:00:00Z", referral_operations: [{ state: "absent" }, { state: "used" }] }] };
+  const detached = { child_id: null, used_at: null, referral_operations: [] };
   const idle = async (family: object, status = 200) => {
     const asked: URLSearchParams[] = [];
     const answer = async (input: RequestInfo | URL) => { asked.push(new URL(String(input)).searchParams); return Response.json(status === 200 ? [{ customer: "cus", checked_at: "2026-12-10T00:00:00.5+00:00", family: { referrer: null, first_invoice: null, moved: [], got: [], gave: [], ...family } }] : family, { status }); };
@@ -202,12 +203,14 @@ describe("which families the database calls idle", () => {
   it.each<[string, object]>([
     ["no referral", {}],
     ["a code and a first payment", { referrer: "account", first_invoice: "in", got: [used], gave: [used, used] }],
-    ["a reward that started without a child left", { got: [{ started_at: used.started_at, referral_entitlements: [] }] }],
+    ["a reward whose only child was deleted", { got: [{ ...used, referral_entitlements: [detached] }] }],
+    ["a returned reward whose replacement was used", { gave: [{ ...used, referral_entitlements: [detached, ...used.referral_entitlements] }] }],
     ["a reward that moved away before its last check", { moved: [{ applied_at: "2026-12-09T23:59:59Z" }, { applied_at: null }] }],
   ])("counts a family with %s", async (_name, family) => { expect((await idle(family)).idle).toEqual([["cus", "2026-12-10T00:00:00.500Z"]]); });
   const waiting: [string, object][] = [
+    ["reserved for a deleted child", { ...used, referral_entitlements: [{ ...detached, referral_operations: [{ state: "reserved" }] }] }],
     ["not started", { started_at: null, referral_entitlements: [] }],
-    ["unused for one child", { ...used, referral_entitlements: [...used.referral_entitlements, { used_at: null, referral_operations: [] }] }],
+    ["unused for one child", { ...used, referral_entitlements: [...used.referral_entitlements, { child_id: "other", used_at: null, referral_operations: [] }] }],
     ...["reserved", "applied"].map((state): [string, object] => [`used, with another discount ${state}`, { ...used, referral_entitlements: [{ ...used.referral_entitlements[0], referral_operations: [{ state }] }] }]),
   ];
   it.each([["a code and no payment", { referrer: "account" }], ["a reward that moved away since its last check", { moved: [{ applied_at: null }, { applied_at: "2026-12-10T00:00:01Z" }] }], ...waiting.flatMap(([name, reward]): [string, object][] => [[`an earned reward ${name}`, { got: [used, reward] }], [`a given reward ${name}`, { gave: [used, reward] }]])])("leaves out a family with %s", async (_name, family) => {
