@@ -48,7 +48,9 @@ test("manual runs, reruns, ambiguous history and API failures always fall back t
     {GITHUB_REF:"refs/heads/topic"}, {EVENT_BEFORE:head}, {GITHUB_SHA:tree}, { GH_TOKEN:"" }]) {
     assert.equal(await checkPush({...env, ...override}, read, offline), null);
   }
-  assert.equal(await checkPush(env, () => [sha,base+" "+head,tree].join("\n"), offline), null);
+  for (const parents of ["", head + " " + base, base + " " + head + " " + tree]) {
+    assert.equal(await checkPush(env, () => [sha,parents,tree].join("\n"), offline), null);
+  }
   assert.equal(calls, 0);
   assert.equal(await checkPush(env, read, offline), null);
   assert.equal(calls, 1);
@@ -88,4 +90,6 @@ test("the push verifier connects the checked out tree to GitHub's PR, run and jo
   };
   assert.equal(await checkPush(env, () => [sha, base, tree].join("\n"), request), 98);
   assert.equal(await checkPush(env, () => [sha, base, head].join("\n"), request), null);
+  assert.equal(await checkPush(env, () => [sha, base + " " + head, tree].join("\n"), request), 98);
+  assert.equal(await checkPush(env, () => [sha, base + " " + sha, tree].join("\n"), request), null);
 });
