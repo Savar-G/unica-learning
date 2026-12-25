@@ -163,6 +163,24 @@ describe("stored overview marks", () => {
     expect((await r.value.overviewProgress(child))?.marks).toHaveLength(2);
     expect(r.questions.mock.calls.map(([url]) => url.searchParams.get("offset"))).toEqual(["0", "2", "4"]);
   });
+  it("splits four 14-page books into two shorter pagination chains under a 73-row cap", async () => {
+    const books = [uuid(10), uuid(11), uuid(12), uuid(13)];
+    const items = Array.from({ length: 56 }, (_, i) => pageMark(i, books[Math.floor(i / 14)], uuid(100 + i)));
+    const r = reader(items);
+    r.books.push(...books);
+    const rows = items.flatMap(({ expected: { identity } }) => Array.from({ length: 10 }, (_, i) => ({
+      ...question, workbook_id: identity.workbookId, page_id: identity.pageId, question_number: i + 1,
+    })));
+    r.questions.mockImplementation(async ({ searchParams }) => {
+      const pages = new Set(searchParams.get("page_id")!.slice(4, -1).split(","));
+      const matched = rows.filter(row => pages.has(row.page_id));
+      const offset = Number(searchParams.get("offset"));
+      return counted(matched.slice(offset, offset + 73), matched.length);
+    });
+    expect((await r.value.overviewProgress(child))?.marks).toHaveLength(items.length);
+    const offsets = r.questions.mock.calls.map(([url]) => Number(url.searchParams.get("offset")));
+    expect(offsets.sort((a, b) => a - b)).toEqual([0, 0, 73, 73, 146, 146, 219, 219]);
+  });
   it("recovers from a dropped question request with the client's default retries", async () => {
     const r = reader([mark("right")]);
     r.questions.mockRejectedValueOnce(new TypeError("connection dropped"));

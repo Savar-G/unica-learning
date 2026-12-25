@@ -27,6 +27,7 @@ import { isUuid } from "@/lib/uuid";
 
 // External (PostgREST): both IN lists travel in the URL. 80 UUIDs at 39 bytes each (including %2C) keep it under 4 KB.
 const QUESTION_FILTER_IDS = 80;
+const MULTI_BOOK_PAGES = 40;
 const QUESTION_CONCURRENCY = 40;
 const QUESTION_COLUMNS = "page_id, question_number, qid:package->>id, standard:package->skill->>standard";
 
@@ -41,7 +42,8 @@ async function markedQuestions(admin: SupabaseClient<Database>, parent: string, 
   const batches: { books: string[]; pages: string[] }[] = [];
   for (const [book, pages] of pagesByBook) {
     let batch = batches.at(-1);
-    if (!batch || batch.books.length + batch.pages.length + 1 + pages.size > QUESTION_FILTER_IDS) {
+    if (!batch || batch.pages.length + pages.size > MULTI_BOOK_PAGES ||
+        batch.books.length + batch.pages.length + 1 + pages.size > QUESTION_FILTER_IDS) {
       batch = { books: [], pages: [] };
       batches.push(batch);
     }
