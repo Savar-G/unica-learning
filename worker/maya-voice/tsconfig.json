@@ -2,6 +2,7 @@
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
     "target": "ES2022",
+    "incremental": true,
     "lib": ["dom", "esnext"],
     "types": ["node"],
     "paths": { "@/*": ["../../src/*"] }
