@@ -60,7 +60,7 @@ export async function childrenPlanAccess(children: readonly PlanKey[], deps: Pla
   try {
     const db = clientOf(deps);
     if (!db) return null;
-    const { data, error } = await db.from("child_plan_states").select(`child_id, parent_id, ${COLUMNS}`).in("child_id", [...new Set(children.map((c) => c.childId))]);
+    const { data, error } = await db.from("child_plan_states").select(`child_id, parent_id, ${COLUMNS}`).in("child_id", children.map((c) => c.childId));
     if (error) return null;
     const now = deps.now?.() ?? Date.now();
     const rows = new Map(data.map((row) => [row.child_id, row]));

@@ -27,7 +27,6 @@ describe("scan progress release access", () => {
     const access = fixture(null, [id(1), id(2)]);
     expect(await access.allowed(id(1), id(3))).toBe(true);
     expect(await access.allowed(id(2), id(3))).toBe(false);
-    expect(await access.testParent(id(2))).toBe(false);
     expect(await fixture("paying", []).allowed(id(1), id(3))).toBe(false);
   });
   it.each(["", "family", "on", "Families", "families "])("fails closed for malformed mode %j", mode => {

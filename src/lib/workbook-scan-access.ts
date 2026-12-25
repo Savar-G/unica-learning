@@ -33,7 +33,7 @@ export function scanProgressAccess(db: SupabaseClient<Database>, release: ScanRe
     const listed = (row: T) => release.parents.includes(row.parentId.toLowerCase());
     const families = release.mode === "families" ? rows.filter(row => !listed(row)) : [];
     const [markers, plans] = await Promise.all([
-      db.from("test_accounts").select("parent_id").in("parent_id", [...new Set(rows.map(row => row.parentId))]),
+      db.from("test_accounts").select("parent_id").in("parent_id", rows.map(row => row.parentId)),
       childrenPlanAccess(families, { db }),
     ]);
     if (markers.error) throw new Error("scan_maintenance_test_gate_read");
@@ -42,5 +42,5 @@ export function scanProgressAccess(db: SupabaseClient<Database>, release: ScanRe
     const open = new Set(families.filter((_, i) => planOpen(plans[i])));
     return rows.filter(row => listed(row) ? marked.has(row.parentId) : open.has(row) && !marked.has(row.parentId));
   }
-  return { allowed, allowedAmong, testParent };
+  return { allowed, allowedAmong };
 }
