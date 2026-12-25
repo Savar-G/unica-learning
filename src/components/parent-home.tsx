@@ -32,7 +32,7 @@ const dayLabel = (day: string) => formatCalendarDate(day, { month: "short", day:
 
 export function HomeBanner({ overview }: { overview: OverviewView }) {
   const banner = homeBanner(overview);
-  return banner && <Banner tone={banner.tone} action={banner.action}>{banner.text}</Banner>;
+  return banner && <Banner tone={banner.tone} action={banner.action} prefetch={false}>{banner.text}</Banner>;
 }
 
 function homeBanner({ child, resultPreparing, resultLate, onTheWay, week, workbook }: OverviewView): { tone: BannerTone; text: ReactNode; action: CardAction | null } | null {
@@ -101,23 +101,23 @@ function WeekCard({ overview }: { overview: OverviewView }) {
   const todayText = today && <>{today.label === "Today" || today.label === "Friday" ? `${today.label}: Day ${today.day}` : today.label}{today.title ? `, ${lowerFirst(today.title)}` : ""}.</>;
   const button = scanPrompt ? "Scan pages" : todayOpen && today && scans ? "Scan today's pages" : null;
   return (
-    <ParentCard title={scanPrompt && workbook ? `Workbook ${workbook.number}` : "This week"} action={books ? { label: "Open workbook", href: workbooksPath(child.id) } : null} className="ph-week-card" labelledBy="ph-week-h">
+    <ParentCard title={scanPrompt && workbook ? `Workbook ${workbook.number}` : "This week"} prefetch={false} action={books ? { label: "Open workbook", href: workbooksPath(child.id) } : null} className="ph-week-card" labelledBy="ph-week-h">
       {week && <DayCircles week={week} />}
       <p className="ph-sum">
         {scanPrompt ? <><b>Scan the first pages when they&apos;re done.</b> {scanPrompt.pages > 0 && <>Day {scanPrompt.day} has {scanPrompt.pages} pages. </>}Any order is fine.</>
-          : todayOpen && todayText ? <>{books ? <Link className="ph-today" href={workbooksDayPath(child.id, today!.day)}>{todayText}</Link> : <b>{todayText}</b>}{weekLine && <> <span className="ph-line">{weekLine.lead} {weekLine.text}</span></>}</>
+          : todayOpen && todayText ? <>{books ? <Link className="ph-today" href={workbooksDayPath(child.id, today!.day)} prefetch={false}>{todayText}</Link> : <b>{todayText}</b>}{weekLine && <> <span className="ph-line">{weekLine.lead} {weekLine.text}</span></>}</>
           : weekLine ? <span className="ph-line"><b>{weekLine.lead}</b> {weekLine.text}</span>
           : workbook ? <><b>Workbook {workbook.number}:</b> {workbook.doneDays} of {workbook.totalDays} days done.</>
           : null}
       </p>
-      {button && <div className="ph-acts"><Link className="btn sm" href="/account/scan">{button}</Link></div>}
+      {button && <div className="ph-acts"><Link className="btn sm" href="/account/scan" prefetch={false}>{button}</Link></div>}
     </ParentCard>
   );
 }
 
 function skillRow(item: SkillItemView, lead: "dot-attention" | "dot-learning", href: string | undefined) {
   const meta = lead === "dot-learning" ? `Learning.${item.sentence ? ` ${item.sentence}` : ""}` : item.sentence;
-  return <ListRow key={item.code} lead={lead} title={item.name} meta={meta} href={href} />;
+  return <ListRow key={item.code} lead={lead} title={item.name} meta={meta} prefetch={false} href={href} />;
 }
 
 function NeedsHelpCard({ overview }: { overview: OverviewView }) {
@@ -128,7 +128,7 @@ function NeedsHelpCard({ overview }: { overview: OverviewView }) {
   if (!help.length && !learning.length) return null;
   const href = child.tabs.includes("progress") ? progressPath(child.id) : undefined;
   return (
-    <ParentCard title="Needs help with" action={href ? { label: "See progress", href } : null} labelledBy="ph-help-h">
+    <ParentCard title="Needs help with" prefetch={false} action={href ? { label: "See progress", href } : null} labelledBy="ph-help-h">
       <ListRows>
         {help.map((item) => skillRow(item, "dot-attention", href))}
         {learning.map((item) => skillRow(item, "dot-learning", href))}
@@ -148,9 +148,9 @@ function TodoCard({ overview, pinSet, learning }: { overview: OverviewView; pinS
   const today = workbook?.today ?? null;
   const scanToday = !scanPrompt && scans && today && week?.some((d) => d.state === "today");
   const rows: ReactNode[] = [];
-  if (scanToday) rows.push(<ListRow key="scan" lead="check" title={`Scan Day ${today.day} when ${name} finishes`} meta="Take a photo of each page with your phone." status={<StatusTag tone="attention">Today</StatusTag>} href="/account/scan" />);
-  if (learning && !child.readOnly) rows.push(<ListRow key="learning" lead="check" title={`Tell us how ${name} learns`} meta={`A few short questions about how ${name} likes to learn.`} status={<StatusTag tone="neutral">Optional</StatusTag>} href={learning.href} />);
-  if (pinSet === false) rows.push(<ListRow key="pin" lead="check" title="Set your PIN" meta={`${name} needs your PIN to leave the desk.`} status={<StatusTag tone="attention">To do</StatusTag>} href="/account/pin" />);
+  if (scanToday) rows.push(<ListRow key="scan" lead="check" title={`Scan Day ${today.day} when ${name} finishes`} meta="Take a photo of each page with your phone." status={<StatusTag tone="attention">Today</StatusTag>} prefetch={false} href="/account/scan" />);
+  if (learning && !child.readOnly) rows.push(<ListRow key="learning" lead="check" title={`Tell us how ${name} learns`} meta={`A few short questions about how ${name} likes to learn.`} status={<StatusTag tone="neutral">Optional</StatusTag>} prefetch={false} href={learning.href} />);
+  if (pinSet === false) rows.push(<ListRow key="pin" lead="check" title="Set your PIN" meta={`${name} needs your PIN to leave the desk.`} status={<StatusTag tone="attention">To do</StatusTag>} prefetch={false} href="/account/pin" />);
   if (pinSet === true) rows.push(<ListRow key="pin" lead="done" leadLabel="Done" title="Set your PIN" meta="Leaving the desk needs your PIN." />);
   if (!rows.length) return null;
   return <ParentCard title={!week && !workbook ? "While you wait" : "To do"} labelledBy="ph-todo-h"><ListRows>{rows}</ListRows></ParentCard>;
@@ -161,7 +161,7 @@ function HighlightsCard({ overview }: { overview: OverviewView }) {
   if (!highlights.length) return null;
   const href = child.tabs.includes("progress") ? progressPath(child.id) : undefined;
   return (
-    <ParentCard title="Highlights" action={href ? { label: "See progress", href } : null} className="ph-hl" labelledBy="ph-hl-h">
+    <ParentCard title="Highlights" prefetch={false} action={href ? { label: "See progress", href } : null} className="ph-hl" labelledBy="ph-hl-h">
       <ListRows>{highlights.map((text) => <ListRow key={text} title={text} />)}</ListRows>
     </ParentCard>
   );
@@ -206,7 +206,7 @@ export function HomeNoChild({ now, zone, parentName, notices }: { now: number; z
       <div className="ph-grid">
         <ParentCard title="Add your first child" labelledBy="ph-add-h">
           <p className="ph-sum">Add a child in Settings to start. Their workbooks, scans and progress show up here.</p>
-          <div className="ph-acts"><Link className="btn sm" href={ACCOUNT_PATH}>Add a child <span aria-hidden="true">→</span></Link></div>
+          <div className="ph-acts"><Link className="btn sm" href={ACCOUNT_PATH} prefetch={false}>Add a child <span aria-hidden="true">→</span></Link></div>
         </ParentCard>
       </div>
     </ParentPage>

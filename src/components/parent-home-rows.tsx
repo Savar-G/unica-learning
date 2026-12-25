@@ -9,7 +9,7 @@ export function MayaNoticeCard() {
     <div className="acct-card acct-notice">
       <h2>Before your child uses Maya.</h2>
       <p>Please read a short notice and agree. A child cannot do this for you.</p>
-      <Link className="btn" href="/account/maya-notice">Read the notice</Link>
+      <Link className="btn" href="/account/maya-notice" prefetch={false}>Read the notice</Link>
     </div>
   );
 }
