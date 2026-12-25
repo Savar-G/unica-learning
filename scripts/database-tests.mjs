@@ -6,7 +6,8 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 const registry = "scripts/database-tests.json";
 const directory = "supabase/tests/";
 const read = (root, file) => readFileSync(join(root, file), "utf8");
-const valid = (file, fixture) => /^[a-zA-Z0-9_-]+\.(sql|[cm]js)$/.test(file) && ["first-book", "checkout"].includes(fixture);
+const valid = (file, fixture) => /^[a-zA-Z0-9_-]+\.(sql|[cm]js)$/.test(file)
+  && (["first-book", "checkout"].includes(fixture) || (fixture === "isolated" && !file.endsWith(".sql")));
 
 export function checkDatabaseTests(root, base) {
   if (!base) return [];
@@ -24,19 +25,33 @@ export function checkDatabaseTests(root, base) {
     if (prior.has(file) && !Object.hasOwn(old, name) && !Object.hasOwn(tests, name)) continue;
     if (!files.has(name) || !valid(name, tests[name])) {
       violations.push({ rule: "database-test", file,
-        message: file + " must exist and be registered in " + registry + " with the checkout or first-book fixture." });
+        message: file + " must exist and be registered in " + registry + " with the checkout, first-book or isolated fixture." });
     }
   }
   return violations;
 }
 
-export async function runDatabaseTests({ checkout, firstBook, migration, checkoutRace, only }) {
+export async function runFixtureGroups(tests, run) {
+  const groups = new Map();
+  for (const [name, fixture] of Object.entries(tests)) {
+    if (!valid(name, fixture)) throw Error("Invalid database test registration for " + name);
+    const key = fixture === "isolated" ? name : fixture;
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(name);
+  }
+  const results = await Promise.allSettled([...groups.values()].map(async names => {
+    for (const name of names) await run(name, tests[name]);
+  }));
+  const errors = results.filter(result => result.status === "rejected").map(result => result.reason);
+  if (errors.length === 1) throw errors[0];
+  if (errors.length) throw new AggregateError(errors, "Database checks failed");
+}
+
+export async function runDatabaseTests({ checkout, firstBook, connect, migration, checkoutRace, only }) {
   const root = fileURLToPath(new URL("../", import.meta.url));
   const tests = JSON.parse(read(root, registry));
-  for (const name of only === undefined ? Object.keys(tests) : [only]) {
-    const fixture = tests[name];
-    if (!valid(name, fixture)) throw Error("Invalid database test registration for " + name);
-    const db = fixture === "first-book" ? firstBook : checkout;
+  await runFixtureGroups(only === undefined ? tests : { [only]: tests[only] }, async (name, fixture) => {
+    const db = fixture === "isolated" ? await connect() : fixture === "first-book" ? firstBook : checkout;
     const file = directory + name;
     if (name.endsWith(".sql")) {
       const results = await db.query(read(root, file));
@@ -46,5 +61,5 @@ export async function runDatabaseTests({ checkout, firstBook, migration, checkou
       await run({ db, migration, race: fixture === "checkout" ? checkoutRace : undefined });
     }
     console.log("PASS " + file);
-  }
+  });
 }
