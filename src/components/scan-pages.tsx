@@ -341,11 +341,11 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
     for (const p of wanted) fetching.current.add(p.id);
     const one = async (p: StackPhoto) => {
       try {
-        const response = await fetch(`/api/account/scans/${p.id}/image`, { cache: "no-store" });
+        const response = await fetch(`/api/account/scans/${p.id}/image?size=thumb`, { cache: "no-store" });
         if (!response.ok) return;
         const blob = await response.blob();
         // External (Mobile browsers): decoding 30 full-resolution camera photos simultaneously exceeds mobile RAM limits, so downscale to thumbnails.
-        const small = await scanThumbnail(blob);
+        const small = response.headers.get("X-Scan-Size") === "thumb" ? blob : await scanThumbnail(blob);
         if (version === epoch.current) keepUrl(p.id, URL.createObjectURL(small ?? blob));
       } catch {} finally { fetching.current.delete(p.id); }
     };

@@ -2,7 +2,7 @@
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
-const context = vi.hoisted(() => ({ auth: null as null | ((_event: string, session: { user: { id: string } } | null) => void), prepare: null as null | (() => Promise<Blob>), code: null as null | "read" | "unread", encodings: [] as number[] }));
+const context = vi.hoisted(() => ({ auth: null as null | ((_event: string, session: { user: { id: string } } | null) => void), prepare: null as null | (() => Promise<Blob>), code: null as null | "read" | "unread", encodings: [] as number[], shrunk: [] as Blob[], small: true }));
 vi.mock("@/lib/supabase-browser", () => ({
   browserClient: () => ({ auth: { onAuthStateChange: (callback: typeof context.auth) => {
     context.auth = callback;
@@ -12,7 +12,7 @@ vi.mock("@/lib/supabase-browser", () => ({
 vi.mock("next/image", () => ({ default: ({ unoptimized, ...props }: Record<string, unknown>) => { void unoptimized; return createElement("img", props); } }));
 vi.mock("@/lib/scan-photo-browser", () => ({
   prepareScanPhoto: async (file: File, encoding?: { maxSide: number }) => { context.encodings.push(encoding?.maxSide ?? 0); return context.prepare ? context.prepare() : new Blob([file.name]); },
-  phoneCodeCheck: async () => context.code ?? null, scanThumbnail: async () => null,
+  phoneCodeCheck: async () => context.code ?? null, scanThumbnail: async (photo: Blob) => { context.shrunk.push(photo); return null; },
   PHOTO_ENCODING: { maxSide: 2800, qualities: [0.9] }, SMALLER_ENCODING: { maxSide: 2000, qualities: [0.75] },
 }));
 import { CAPTURE_CLASS, CAPTURE_ENTRY, PICK_RETURN_MS, ScanPages } from "./scan-pages";
@@ -58,7 +58,7 @@ const text = () => document.body.textContent ?? "";
 
 beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
-  marking = null; putGate = null; undoMs = 60_000; filedTo = null; markingOn = false; earlierPages = []; allPages = ["child"]; holds = []; context.encodings = []; duplicateMs = 60_000; holdFailures = 0; captureRenewMs = 270_000;
+  marking = null; putGate = null; undoMs = 60_000; filedTo = null; markingOn = false; earlierPages = []; allPages = ["child"]; holds = []; context.encodings = []; context.shrunk = []; context.small = true; duplicateMs = 60_000; holdFailures = 0; captureRenewMs = 270_000;
   try { localStorage.setItem("unica.scan-tips.v1:parent", "seen"); localStorage.removeItem("unica.scan-undone.v1:parent"); } catch {}
   context.auth = null; context.prepare = null; context.code = null; checks = true; acknowledged = true; photos = new Map(); uploading = 0; mostAtOnce = 0; full = false; calls.length = 0;
   admitted = []; loseAdmissions = 0; saveFailures = 0; expired = new Set();
@@ -96,7 +96,8 @@ beforeEach(() => {
       if (photos.has(id)) return Response.json({ error: photos.get(id)!.state }, { status: 409 });
       released.push(id); return Response.json({ state: "released" });
     }
-    if (path.endsWith("/image")) return new Response(new Blob(["private photo"]));
+    if (path.endsWith("/image?size=thumb") && context.small) return new Response(new Blob(["small photo"]), { headers: { "X-Scan-Size": "thumb" } });
+    if (path.endsWith("/image") || path.endsWith("/image?size=thumb")) return new Response(new Blob(["private photo"]));
     if (path.endsWith("/preview") && id) {
       const p = photos.get(id)!;
       p.check = p.two ? "refused" : "ready"; p.reason = p.two ? "ambiguous-page" : null;
@@ -471,6 +472,29 @@ it("retries a failed save of a photo left pending on the next refresh, and not i
     expect(photos.get("left")?.state).toBe("saved");
     expect(photos.get("left")?.check).toBe("ready");
   } finally { vi.useRealTimers(); }
+});
+
+it("lists photos with small pictures and loads the full photo only for the open page", async () => {
+  vi.spyOn(URL, "createObjectURL").mockImplementation((blob) => `blob:${(blob as Blob).size === "small photo".length ? "small" : "full"}`);
+  seed("sent", "p10", { sentAt: "2026-11-05T08:00:00Z" }); seed("ready", "p11");
+  const server = global.fetch; let showFull!: () => void; const held = new Promise<void>((resolve) => { showFull = resolve; });
+  vi.stubGlobal("fetch", async (path: string, init?: RequestInit) => { const response = await server(path, init); if (path.endsWith("/image")) await held; return response; });
+  await render();
+  const pictures = () => calls.filter((c) => c.includes("/image")).sort();
+  expect(pictures()).toEqual(["GET /api/account/scans/ready/image?size=thumb", "GET /api/account/scans/sent/image?size=thumb"]);
+  expect(context.shrunk).toEqual([]);
+  await act(async () => button("Page 10, sent for marking")!.click());
+  const shown = () => document.querySelector<HTMLImageElement>(".scan-sheet-ph img")?.getAttribute("src");
+  expect(shown()).toBe("blob:small");
+  showFull(); await settle();
+  expect(shown()).toBe("blob:full");
+  expect(pictures().filter((c) => !c.endsWith("size=thumb"))).toEqual(["GET /api/account/scans/sent/image"]);
+});
+
+it("shrinks the photo on the phone when the server sends the full one", async () => {
+  context.small = false; seed("ready", "p11");
+  await render();
+  expect(await Promise.all(context.shrunk.map((b) => b.text()))).toEqual(["private photo"]);
 });
 
 it("shows and deletes a sent photo when the only open page is one ready photo", async () => {
