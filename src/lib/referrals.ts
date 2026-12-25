@@ -43,8 +43,10 @@ export interface ReferralKnown {
   risks: Map<string, ReferralInvoice["risk"]>;
   operations: Pick<ReferralReservation, "invoice" | "startKey" | "state">[];
 }
+export interface ReferralSaved { codeClosed: boolean; noCustomer: boolean; unsettled: boolean }
 export interface ReferralStore {
   command(command: ReferralCommand): Promise<ReferralReply>;
+  saved(parent: string): Promise<ReferralSaved>;
   owner(customer: string): Promise<ReferralOwner | null>;
   customers(parent: string): Promise<string[]>;
   readOrder(): Promise<number>;
@@ -218,13 +220,28 @@ function withinFreeMonthRead(read: Promise<boolean>): Promise<boolean> {
   return Promise.race([read, late]).finally(() => clearTimeout(timer));
 }
 
-export async function referralOverview(parent: string, services: Referrals, origin: string): Promise<ReferralResult> {
+async function provenOverview(parent: string, { store }: Referrals): Promise<ReferralOverview | null> {
+  const saved = await store.saved(parent);
+  if (saved.unsettled || !(saved.codeClosed || saved.noCustomer)) return null;
+  const { ok, overview } = await store.command({ action: "overview", parent });
+  if (!ok || !overview) return null;
+  return { ...overview, canApply: !saved.codeClosed && !overview.appliedCode && !overview.benefitApplied };
+}
+
+export async function referralOverview(parent: string, services: Referrals, origin: string, later?: (work: () => Promise<void>) => void): Promise<ReferralResult> {
   try {
     const keepsFreeMonth = withinFreeMonthRead(Promise.resolve().then(() => services.freeMonth?.(parent)).then(keeps => keeps === true, () => false));
-    await refreshReferralHistory(parent, services);
-    const reply = await services.store.command({ action: "overview", parent });
-    if (!reply.ok || !reply.overview) return { ok: false, error: parentError(reply) };
-    return { ok: true, overview: { ...reply.overview, shareUrl: new URL(`/start?referral=${reply.overview.code}`, origin).href, keepsFreeMonth: await keepsFreeMonth } };
+    const refresh = refreshReferralHistory(parent, services);
+    refresh.catch(() => {});
+    let overview = later ? await provenOverview(parent, services).catch(() => null) : null;
+    if (overview) later!(() => refresh.then(() => {}, (e) => notChecked("family history", e)));
+    else {
+      await refresh;
+      const reply = await services.store.command({ action: "overview", parent });
+      if (!reply.ok || !reply.overview) return { ok: false, error: parentError(reply) };
+      overview = reply.overview;
+    }
+    return { ok: true, overview: { ...overview, shareUrl: new URL(`/start?referral=${overview.code}`, origin).href, keepsFreeMonth: await keepsFreeMonth } };
   } catch { return { ok: false, error: "unavailable" }; }
 }
 
