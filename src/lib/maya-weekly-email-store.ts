@@ -63,8 +63,7 @@ export function mayaWeeklyStore(admin: SupabaseClient<Database>): WeeklyStore {
         }),
       ]);
       const testIds = new Set(tests.map((t) => t.parent_id)), rehearsalIds = new Set(rehearsals.map((r) => r.parent_id));
-      const noNotes = (parentId: string) => getsNoParentNotes({ test: testIds.has(parentId), rehearsal: rehearsalIds.has(parentId) });
-      const callRows = allCallRows.filter((c) => !noNotes(c.parent_id));
+      const callRows = allCallRows.filter((c) => !getsNoParentNotes({ test: testIds.has(c.parent_id), rehearsal: rehearsalIds.has(c.parent_id) }));
       if (!callRows.length) return { parents: [], children: [], calls: [], notes: [], log: [] };
       const noteRows = await allPages<NoteRow>((after) => {
         const query = admin.from("maya_call_notes").select("*").gte("call_ended_at", since).order("call_ended_at").order("call_id").limit(PAGE);
@@ -107,7 +106,7 @@ export function mayaWeeklyStore(admin: SupabaseClient<Database>): WeeklyStore {
       }
       const weekly = [...new Map([...coverage, ...current].map((e) => [e.id, e])).values()];
       return {
-        parents: parents.map((p) => ({ id: p.id, name: p.name, email: p.email, postal: p.postal, timeZone: p.time_zone, test: noNotes(p.id) })),
+        parents: parents.map((p) => ({ id: p.id, name: p.name, email: p.email, postal: p.postal, timeZone: p.time_zone })),
         children: children.map((c) => ({ id: c.id, parentId: c.parent_id, firstName: c.first_name, province: c.province, country: c.country, subdivision: c.subdivision, created_at: c.created_at })),
         calls,
         notes,
