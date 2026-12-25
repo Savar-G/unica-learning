@@ -92,6 +92,7 @@ const LISTS: { name: string; list: readonly string[]; table: string; column: str
   { name: "SNAPSHOT_ITEM_KINDS", list: SNAPSHOT_ITEM_KINDS, table: "bank_snapshot_items", column: "kind" },
   { name: "SNAPSHOT_SCOPES", list: SNAPSHOT_SCOPES, table: "bank_snapshots", column: "scope" },
   { name: "SHEET_HELP_EMAIL_STATES", list: SHEET_HELP_EMAIL_STATES, table: "sheet_help_notices", column: "email_state" },
+  { name: "SHEET_HELP_EMAIL_STATES", list: SHEET_HELP_EMAIL_STATES, table: "marks_ready_notices", column: "email_state" },
   { name: "SHEET_RESULTS", list: SHEET_RESULTS, table: "child_sheet_results", column: "result" },
   { name: "LEVEL_TEST_STATES", list: LEVEL_TEST_STATES, table: "child_bank_state", column: "level_test_state" },
   { name: "PAGES_REQUESTS", list: PAGES_REQUESTS, table: "child_bank_state", column: "pages_request" },
