@@ -56,7 +56,6 @@ async function readPrintedSchedule(store: PrintedScheduleStore, parent: string, 
     const early = request.child && request.book ? {
       books: started(store.books(parent, request.child)),
       approvals: started(store.approvals(parent, request.child, request.book)),
-      pages: started(store.pages(parent, request.child, request.book)),
     } : null;
     const children = (await store.children(parent)).filter(c => c.parentId === parent);
     const explicitChild = request.child != null, explicitBook = request.book != null;
@@ -73,7 +72,7 @@ async function readPrintedSchedule(store: PrintedScheduleStore, parent: string, 
     const revisions = new Set(approvals.map(a => a.revision));
     const revision = approvals[0]?.revision;
     if (revisions.size !== 1 || !Number.isInteger(revision) || revision < 1) return { kind: "unavailable", child };
-    const [source, pages] = await Promise.all([store.revision(parent, child.id, book.id, revision), early?.pages ?? store.pages(parent, child.id, book.id)]);
+    const [source, pages] = await Promise.all([store.revision(parent, child.id, book.id, revision), store.pages(parent, child.id, book.id)]);
     if (!source || source.parentId !== parent || source.childId !== child.id || source.number !== book.number
       || source.draft.childId !== child.id || source.draft.number !== book.number || source.draft.id !== book.id
       || source.rendering?.pdfPath !== book.pdfPath || source.rendering?.pdfSha256 !== book.pdfSha256) return { kind: "unavailable", child };
