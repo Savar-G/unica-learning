@@ -277,6 +277,88 @@ describe("the draft: a reload restores the board", () => {
 describe("the save's safety net: it writes only over what this tab last loaded or saved", () => {
   const key = boardDraftKey("book-1", 3, 7);
 
+  function savedLine() {
+    const store = createMemoryDraftStore();
+    const initial = withPen();
+    const base = ok(drawStroke(initial, stroke(0.1, 0.3, 2100)));
+    expect(saveDraft(store, key, initial, null, 1000).status).toBe("saved");
+    expect(saveDraft(store, key, base, initial, 1100).status).toBe("saved");
+    return { store, base, next: ok(drawStroke(base, stroke(0.2, 0.3, 2200))) };
+  }
+
+  it("saves consecutive lines without parsing the entire unchanged draft again", () => {
+    const { store, base, next } = savedLine();
+    const parse = vi.spyOn(JSON, "parse");
+    try {
+      const result = saveDraft(store, key, next, base, 1200.6);
+      expect(result.status === "saved" && result.history).toBe(next);
+      expect(parse).not.toHaveBeenCalledWith(encodeHistory(base));
+      expect(store.read(key)).toBe(`1201@${encodeHistory(next)}`);
+    } finally {
+      parse.mockRestore();
+    }
+    expect(loadDraft(store, key)).toEqual(next);
+  });
+
+  it("reloads the stored copy if an earlier point was edited in place", () => {
+    const { store, base, next } = savedLine();
+    const saved = structuredClone(base);
+    childStrokes(base)[0].pts[1][0] = 0.9;
+    expect(saveDraft(store, key, next, base, 1200)).toEqual({ status: "reload", history: saved });
+    expect(store.read(key)).toBe(`1100@${encodeHistory(saved)}`);
+  });
+
+  it("keeps an edit to the outgoing history even when the previous save still matches", () => {
+    const { store, base, next } = savedLine();
+    const edited = structuredClone(next);
+    childStrokes(edited)[0].pts[1][0] = 0.9;
+    expect(saveDraft(store, key, edited, base, 1200).status).toBe("saved");
+    expect(store.read(key)).toBe(`1200@${encodeHistory(edited)}`);
+  });
+
+  it("reloads a different tab's work even with the same revision and timestamp", () => {
+    const { store, base, next } = savedLine();
+    const other = structuredClone(base);
+    childStrokes(other)[0].pts[1][0] = 0.8;
+    store.write(key, `1100@${encodeHistory(other)}`);
+    expect(saveDraft(store, key, next, base, 1200)).toEqual({ status: "reload", history: other });
+    expect(loadDraft(store, key)).toEqual(other);
+  });
+
+  it.each(["early", "backwards", "missing page", "zero width"])("treats a saved invalid line as unreadable on the next save (%s)", (problem) => {
+    const { store, base, next } = savedLine();
+    const line = next.events.at(-1);
+    if (line?.kind !== "stroke") throw Error("expected a stroke");
+    if (problem === "early") line.pts[0][2] = 2119;
+    if (problem === "backwards") line.pts[1][2] = 2199;
+    if (problem === "missing page") line.page = 2;
+    if (problem === "zero width") line.w = 0;
+    expect(saveDraft(store, key, next, base, 1200).status).toBe("saved");
+    expect(loadDraft(store, key)).toBeNull();
+    line.w = 4;
+    expect(saveDraft(store, key, base, next, 1300)).toEqual({ status: "saved", history: base });
+    expect(loadDraft(store, key)).toEqual(base);
+  });
+
+  it("compares the decoded draft after an extra field was written with a line", () => {
+    const { store, base, next } = savedLine();
+    const clean = structuredClone(next);
+    Object.assign(next.events.at(-1)!, { extra: true });
+    expect(saveDraft(store, key, next, base, 1200).status).toBe("saved");
+    expect(saveDraft(store, key, base, next, 1300)).toEqual({ status: "reload", history: clean });
+  });
+
+  it("still checks for a quota failure and reads back any replacement made during a write", () => {
+    const { store, base, next } = savedLine();
+    const write = store.write;
+    store.write = () => false;
+    expect(saveDraft(store, key, next, base, 1200)).toEqual({ status: "failed" });
+    expect(loadDraft(store, key)).toEqual(base);
+    const other = withPen();
+    store.write = () => write(key, `1201@${encodeHistory(other)}`);
+    expect(saveDraft(store, key, next, base, 1200)).toEqual({ status: "reload", history: other });
+  });
+
   it("writes nothing over a board it did not load, and returns the stored board to show", () => {
     const store = createMemoryDraftStore();
     const start = withPen();
