@@ -289,6 +289,7 @@ export class VoiceCallRun {
   private replayingFinal = false;
   private utterance = 0;
   private boardScope: SpeechScope | null = null;
+  private openingScope: SpeechScope | null = null;
   private boardAudio: CuePlaybackOutput | null = null;
   private childStoppedAt: number | null = null;
   private speechEndSeenAt: number | null = null;
@@ -349,7 +350,7 @@ export class VoiceCallRun {
         this.openingWait.sound();
         this.speechEndSeenAt = null;
         if (this.pace) this.cutAck(this.pace);
-        if (this.boardScope) this.stopBoard(this.boardScope);
+        if (this.boardScope && this.boardScope !== this.openingScope) this.stopBoard(this.boardScope);
       } else if (ev.oldState === "speaking") {
         this.openingWait.soundEnded();
         this.childStoppedAt = this.timers.now();
@@ -446,12 +447,9 @@ export class VoiceCallRun {
   private async showOpening(turn: VoiceTurn) {
     if (this.finishing || !this.childHere || this.boardScope) { this.owedBatches.push(...(turn.boardCues ?? []).map(c => c.batch)); return; }
     const staging = this.stageBoard(turn);
-    const scope = this.boardScope;
-    this.boardScope = null;
-    try {
-      await staging;
-      if (scope) await this.options.board?.show(scope);
-    } finally { this.boardScope ??= scope; }
+    const scope = this.openingScope = this.boardScope;
+    await staging;
+    if (scope) await this.options.board?.show(scope);
   }
 
   private greetingOver(): Promise<void> { return this.greeted ?? Promise.resolve(); }

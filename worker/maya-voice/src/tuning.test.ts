@@ -435,6 +435,27 @@ describe("a call where the child may speak first", () => {
     expect(shown()).toEqual([`${c.id}-b1`]);
   });
 
+  it("keeps the call when the child drops and rejoins while the question is on its way", async () => {
+    let observed = 0;
+    let arrive = () => {};
+    const c = await voiceCall({ childFirst: true, beforeJoin: (call) => {
+      const observe = call.observeBoard.bind(call);
+      vi.spyOn(call, "observeBoard").mockImplementation(async (snapshot) => {
+        const saved = observe(snapshot);
+        if (++observed === 2) await new Promise<void>((resolve) => { arrive = resolve; });
+        return saved;
+      });
+    } });
+    await waitFor(() => observed === 2, "the question on its way");
+    await c.run.childLeft("dropped");
+    await c.run.childJoined();
+    arrive();
+    await pause();
+    expect(c.run.done).toBeNull();
+    await c.clock.advance(PAUSES.firstWordsMs);
+    await waitFor(() => heard(c.said()) === HELLO, "the hello");
+  });
+
   it("starts once and says one hello to a child who drops and rejoins before the start is saved", async () => {
     const start = heldStart();
     const c = await voiceCall({ childFirst: true, beforeJoin: start.hold });
