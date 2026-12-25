@@ -11,7 +11,6 @@ vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(address.child ? { child: address.child } : {}),
 }));
 vi.mock("next/link", () => ({ default: ({ children, href, ...props }: { children: unknown; href: string }) => createElement("a", { ...props, href }, children as never) }));
-vi.mock("@/components/save-time-zone", () => ({ SaveTimeZone: () => null }));
 
 import { ParentShell } from "@/components/parent-shell";
 
