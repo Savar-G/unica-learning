@@ -1066,10 +1066,10 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
   }
 
   if (captureShown) {
-    type Shot = { key: string; n: number; state: "busy" | "added" | "stuck"; thumb?: string; note?: string; tile?: StackTile };
+    type Shot = { key: string; n: number; state: "busy" | "added" | "stuck" | "retake"; thumb?: string; note?: string; tile?: StackTile };
     const shotOf = (key: string, n: number): Shot => {
-      const failed = stack.refused.find((t) => t.uploadKey === key);
-      if (failed) return SENDING_PROBLEMS.includes(failed.refusal ?? "") ? { key, n, state: "stuck", thumb: thumbs[key], note: failed.reason ?? undefined, tile: failed } : { key, n, state: "added", thumb: thumbs[key] };
+      const failed = stack.refused.find((t) => t.uploadKey === key || (t.photoId !== null && t.photoId === landed[key]));
+      if (failed) return { key, n, state: SENDING_PROBLEMS.includes(failed.refusal ?? "") ? "stuck" : "retake", thumb: (landed[key] && thumbs[landed[key]]) || thumbs[key], note: failed.reason ?? undefined, tile: failed };
       if (landed[key]) return { key, n, state: "added", thumb: thumbs[landed[key]] || thumbs[key] };
       const sending = stack.addingTiles.find((t) => t.uploadKey === key);
       if (sending) return sending.hint === "offline" ? { key, n, state: "stuck", thumb: thumbs[key], note: sending.reason ?? undefined, tile: sending } : { key, n, state: "busy", thumb: thumbs[key] };
@@ -1078,7 +1078,7 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
     };
     const list = shots.map((k, i) => shotOf(k, i + 1));
     const head = strip ? `${strip.day} · ${strip.tiles.filter((t) => t.state !== "todo").length} of ${strip.tiles.length}` : list.length === 1 ? "1 photo" : `${list.length} photos`;
-    const shotLabel = (s: Shot) => `Photo ${s.n}, ${s.state === "busy" ? "sending" : s.state === "added" ? "added" : (s.note ?? "not sent").toLowerCase()}`;
+    const shotLabel = (s: Shot) => `Photo ${s.n}, ${s.state === "busy" ? "sending" : s.state === "added" ? "added" : s.state === "retake" ? `needs another photo${s.note ? `, ${s.note.toLowerCase()}` : ""}` : (s.note ?? "not sent").toLowerCase()}`;
     return <div className="scan-pages is-capture">
       {inputs}
       <div className="scan-cam scan-tray" role="region" aria-label="Scan pages">
@@ -1091,17 +1091,17 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
         {elsewhereNote}
         <div className="scan-tray-msg">
           <b>{list.length ? (list.length === 1 ? "1 photo taken" : `${list.length} photos taken`) : "Take a photo of the first page."}</b>
-          <span>{list.length ? "Take the next page, or tap Done when you've finished." : "Fill the photo with the page, with all four corners in view."}</span>
+          <span>{list.some((s) => s.state === "retake") ? "Retake the marked photo now, or after you tap Done." : list.length ? "Take the next page, or tap Done when you've finished." : "Fill the photo with the page, with all four corners in view."}</span>
         </div>
         <p className="sr-only" aria-live="polite">{announce}</p>
         {list.length > 0 && <ol className="scan-shots" aria-label="Photos taken">
           {list.map((s) => <li key={s.key} className={`is-${s.state}`}>
             <span className="scan-shot-ph" role="img" aria-label={shotLabel(s)}>
               {s.thumb ? <Image unoptimized width={240} height={320} src={s.thumb} alt="" /> : <span className="scan-ph-empty" />}
-              {s.state !== "stuck" && <span className="scan-shot-flag" aria-hidden="true">{s.state === "added" ? ICONS.check : <span className="scan-spin" />}</span>}
+              {s.state !== "stuck" && <span className="scan-shot-flag" aria-hidden="true">{s.state === "added" ? ICONS.check : s.state === "retake" ? "!" : <span className="scan-spin" />}</span>}
             </span>
-            {s.state === "stuck" && <span className="scan-shot-note">{s.note}</span>}
-            {s.state === "stuck" && s.tile?.refusal && fixAction(s.tile, { className: "scan-link scan-shot-fix" })}
+            {(s.state === "stuck" || s.state === "retake") && <span className="scan-shot-note">{s.note}</span>}
+            {(s.state === "stuck" || s.state === "retake") && s.tile?.refusal && fixAction(s.tile, { className: "scan-link scan-shot-fix", retake: "Retake" })}
           </li>)}
         </ol>}
         <div className="scan-cam-foot">

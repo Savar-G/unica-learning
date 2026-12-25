@@ -1114,9 +1114,9 @@ it("shows the photos taken as a calm tray: a count, a thumbnail each, sending th
   expect(button("Choose from Photos")?.hasAttribute("aria-label")).toBe(false);
 });
 
-it("shows no verdict while capturing, even when a check has already refused a photo (#915, 2026-11-14)", async () => {
+it("marks a photo a check has already refused while capturing, with Retake on it, and leaves the good ones alone", async () => {
   await render();
-  vi.spyOn(host.querySelector<HTMLInputElement>("input[capture]")!, "click").mockImplementation(() => {});
+  const taken = vi.spyOn(host.querySelector<HTMLInputElement>("input[capture]")!, "click").mockImplementation(() => {});
   await act(async () => button("Scan pages")!.click());
   await choose("camera", "two-p12.jpg");
   await choose("camera", "junk.jpg");
@@ -1125,12 +1125,16 @@ it("shows no verdict while capturing, even when a check has already refused a ph
   expect([...photos.values()].find((p) => p.pageId === "p12")?.check).toBe("refused");
   const tray = host.querySelector(".scan-tray")!.textContent ?? "";
   expect(tray).toContain("3 photos taken");
-  expect(tray).not.toMatch(/retake|another photo|looks good|code not read|more than one page/i);
+  expect(tray).toContain("Retake the marked photo now, or after you tap Done.");
   expect(tray).not.toContain(refusalCopy("ambiguous-page").action);
-  expect(tray).not.toContain("!");
-  expect(buttons().some((b) => /retake|another photo/i.test(b.textContent ?? ""))).toBe(false);
-  expect([...host.querySelectorAll(".scan-shots [role=img]")].map((e) => e.getAttribute("aria-label"))).toEqual(["Photo 1, added", "Photo 2, added", "Photo 3, added"]);
+  expect(host.querySelector(".scan-need")).toBeNull();
+  const labels = [...host.querySelectorAll(".scan-shots [role=img]")].map((e) => e.getAttribute("aria-label"));
+  expect(labels[0]).toMatch(/^Photo 1, needs another photo/); expect(labels[1]).toMatch(/^Photo 2, needs another photo/); expect(labels[2]).toBe("Photo 3, added");
   expect(host.querySelector(".sr-only[aria-live]")?.textContent).toBe("Photo 3 added");
+  const before = taken.mock.calls.length;
+  await act(async () => host.querySelector<HTMLButtonElement>(".scan-shots li.is-retake .scan-shot-fix")!.click());
+  expect(taken).toHaveBeenCalledTimes(before + 1);
+  expect(button("Done")).toBeDefined();
 });
 
 it("after Done, puts the refused page in the retake card at the top and starts the Undo for the page that passed (#915, 2026-11-14)", async () => {
