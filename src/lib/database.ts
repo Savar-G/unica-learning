@@ -80,6 +80,7 @@ type ColumnTypes = KnownColumns<{
   work_reviews: { kind: StoredReview["kind"]; confidence: StoredReview["confidence"] };
   scan_calibrations: { state: ScanCalibrationState; result: ScanCalibrationResult | null };
   sheet_help_notices: { email_state: SheetHelpEmailState };
+  marks_ready_notices: { email_state: SheetHelpEmailState };
   scan_photos: { state: ScanPhotoState; reject_reason: ScanRejectReason | null };
   scan_marking_jobs: { state: ScanJobState; blocked_reason: ScanBlockedReason | null };
   workbooks: { status: WorkbookStatus; print_manifest: ScanManifest | null; generator: WorkbookGenerator; font_hashes: Record<string, string> | null };

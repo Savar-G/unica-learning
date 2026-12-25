@@ -12,7 +12,7 @@ import { ScanAway } from "@/components/scan-away";
 import { pageMetadata, SITE_URL } from "@/lib/metadata";
 import { parentDashboard } from "@/lib/parent-dashboard-server";
 import { pickChild } from "@/lib/parent-shell";
-import { CONTINUE_HERE, continueHerePath, scanPageUrl, scanScreen, scanSignInPath } from "@/lib/scan-tab";
+import { CONTINUE_HERE, SCAN_CHILD, continueHerePath, scanPageUrl, scanScreen, scanSignInPath } from "@/lib/scan-tab";
 import { dayPages } from "@/lib/scan-stack";
 import { isUuid } from "@/lib/workbook-content";
 import { loadFamilyZone } from "@/lib/family-time-server";
@@ -61,7 +61,7 @@ export default async function ScanPage({ searchParams }: PageProps<"/account/sca
   const list = family.filter((_, i) => opens[i]);
   const found = query.w || query.p ? await focusedPage(db, query.w, query.p).catch(() => null) : null;
   const focus = list.some((k) => k.id === found?.childId) ? found : null;
-  const inView = list.find((k) => k.id === focus?.childId) ?? pickChild(list, null, dashboard?.remembered ?? null);
+  const inView = list.find((k) => k.id === (focus?.childId ?? query[SCAN_CHILD])) ?? pickChild(list, null, dashboard?.remembered ?? null);
   const ordered = inView ? [inView, ...list.filter((k) => k.id !== inView.id)] : list;
   const allPages = (await Promise.all(ordered.map(async (k) =>
     workbooksHistoryShown(await workbooksPage(db, parent, admin, k.id, { dashboard: Boolean(dashboard) }).catch(() => null)) ? k.id : null))).filter((id): id is string => id !== null);

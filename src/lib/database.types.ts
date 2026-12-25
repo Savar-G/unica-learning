@@ -3665,6 +3665,61 @@ export type Database = {
           },
         ]
       }
+      marks_ready_notices: {
+        Row: {
+          child_id: string
+          created_at: string
+          email_due_at: string
+          email_first_attempt_at: string | null
+          email_state: string
+          id: string
+          parent_id: string
+          provider_email_id: string | null
+          ready_at: string | null
+          sent_from: string
+        }
+        ComputedFields: never
+        Insert: {
+          child_id: string
+          created_at?: string
+          email_due_at?: string
+          email_first_attempt_at?: string | null
+          email_state?: string
+          id?: string
+          parent_id: string
+          provider_email_id?: string | null
+          ready_at?: string | null
+          sent_from: string
+        }
+        Update: {
+          child_id?: string
+          created_at?: string
+          email_due_at?: string
+          email_first_attempt_at?: string | null
+          email_state?: string
+          id?: string
+          parent_id?: string
+          provider_email_id?: string | null
+          ready_at?: string | null
+          sent_from?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "marks_ready_notices_child_id_parent_id_fkey"
+            columns: ["child_id", "parent_id"]
+            isOneToOne: false
+            referencedRelation: "children"
+            referencedColumns: ["id", "parent_id"]
+          },
+          {
+            foreignKeyName: "marks_ready_notices_parent_id_fkey"
+            columns: ["parent_id"]
+            isOneToOne: false
+            referencedRelation: "parents"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       maya_call_alerts: {
         Row: {
           call_id: string
