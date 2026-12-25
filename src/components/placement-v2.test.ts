@@ -13,7 +13,8 @@ import { OPEN_FAILED, PlacementTestV2, SAVE_FAILED, TAB_NOT_KEPT, type Placement
 import { CLAIM_FAILED } from "@/components/placement-v2-parent";
 import { MAX_CHILDREN } from "@/lib/account";
 import { PlacementFlaggedOnce } from "@/components/placement-funnel-flagged";
-import { FACTS_READ_BACKOFF_MS, FACTS_RECOVERY_LIMIT_MS } from "./placement-v2-facts";
+import { FACTS_READ_BACKOFF_MS, FACTS_RECOVERY_LIMIT_MS, FACTS_RETRY_STEP_MS } from "./placement-v2-facts";
+import { STILL_SAVING } from "./placement-v2-facts-recovery";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -397,7 +398,7 @@ describe("the facts warm-up", () => {
     },
   );
 
-  it("keeps the pad locked on a slow save and uses each new reply's answer token", async () => {
+  it("shows the next fact at once on a slow save and sends its answer with the reply's token", async () => {
     let release = () => {};
     factsReplies.push(
       () => json(runningFacts()),
@@ -412,24 +413,21 @@ describe("the facts warm-up", () => {
     expect(factsCalls()[1]).toMatchObject({ url: `${FACTS_URL}/answers`, method: "POST", auth: `Bearer ${TOKEN}`, body: {
       factId: facts[0].id, response: "8", browserMs: 500, answerToken: "answer-token-0",
     } });
-    await press("9", "Delete");
-    await click(/Submit/);
-    await keydown("3");
-    await keydown("Enter");
-    await tick(4000);
-    expect(pad()).toBeTruthy();
-    expect(enabledPadButtons()).toEqual([]);
-    expect(fact()?.textContent).toBe("2 + 6 =8");
-    expect(factsCalls()).toHaveLength(2);
-    await act(async () => release());
     expect(fact()?.textContent).toBe("3 × 7 =");
-    await press("2", "1");
+    expect(submit().disabled).toBe(true);
+    await keydown("Enter");
+    await press("9", "Delete", "2", "1");
     await tick(200);
     await click(/Submit/);
+    expect(fact()?.textContent).toBe("3 + 8 =");
+    await tick(3800);
+    expect(factsCalls()).toHaveLength(2);
+    await act(async () => release());
+    expect(fact()?.textContent).toBe("3 + 8 =");
     expect(factsCalls()[2].body).toEqual({ factId: facts[1].id, response: "21", browserMs: 200, answerToken: "answer-token-1" });
   });
 
-  it("locks the submitted value after a dropped save until the same answer is retried", async () => {
+  it("sends the same answer again by itself after a dropped save, and never lets it change", async () => {
     factsReplies.push(
       () => json(runningFacts()),
       () => Promise.reject(new TypeError("offline")),
@@ -441,17 +439,16 @@ describe("the facts warm-up", () => {
     await tick(500);
     await click(/Submit/);
     expect(factsCalls().map(({ method }) => method)).toEqual(["POST", "POST", "GET"]);
-    expect(fact()?.textContent).toBe("2 + 6 =8");
-    expect(enabledPadButtons()).toEqual([]);
+    expect(alertShown()).toBe(STILL_SAVING);
+    expect(fact()?.textContent).toBe("3 × 7 =");
     await press("Delete", "9");
     await keydown("Backspace");
-    await keydown("9");
     await keydown("Enter");
-    expect(fact()?.textContent).toBe("2 + 6 =8");
+    await tick(FACTS_RETRY_STEP_MS - 1);
     expect(factsCalls()).toHaveLength(3);
-    await tick(700);
-    await click("Try again →");
+    await tick(1);
     expect(factsCalls()[3]).toEqual(expect.objectContaining({ method: "POST", body: factsCalls()[1].body }));
+    expect(alertShown()).toBeNull();
     expect(fact()?.textContent).toBe("3 × 7 =");
     expect(enabledPadButtons()).toContain(button("9"));
   });
@@ -567,7 +564,7 @@ describe("the facts warm-up", () => {
     await startWarmup();
     await press("2", "1");
     await click(/Submit/);
-    await click("Try again →");
+    await tick(FACTS_RETRY_STEP_MS);
     expect(factsCalls().map(({ method }) => method)).toEqual(["POST", "POST", "GET", "POST", "GET"]);
     expect(factsCalls()[3].body).toEqual(factsCalls()[1].body);
     expect(prompt()).toBe("Warm-up done.");
@@ -680,7 +677,7 @@ describe("the facts warm-up", () => {
     await startWarmup();
     await press("8");
     await click(/Submit/);
-    expect(button("Try again →").disabled).toBe(false);
+    expect(alertShown()).toBe(STILL_SAVING);
     await tick(1000);
     expect(factsCalls().map(({ method }) => method)).toEqual(["POST", "POST", "GET", "GET"]);
     expect(prompt()).toBe("Warm-up done.");
@@ -696,7 +693,7 @@ describe("the facts warm-up", () => {
     await startWarmup();
     await press("8");
     await click(/Submit/);
-    expect(alertShown()).toBe("We couldn't check if your answer was saved. Try again, or go to Question 1.");
+    expect(alertShown()).toBe(STILL_SAVING);
     await tick(1000);
     await tick(FACTS_READ_BACKOFF_MS);
     expect(factsCalls().map(({ method }) => method)).toEqual(["POST", "POST", "GET", "GET", "GET"]);
@@ -869,21 +866,24 @@ describe("the facts warm-up", () => {
   });
 
   it.each([
-    ["a failed read", offline, "We couldn't check if your answer was saved. Try again, or go to Question 1."],
-    ["an unsaved answer", () => json(runningFacts(0, FACTS_LIMIT - 5000)), "We couldn't check if your answer was saved. Try again, or go to Question 1."],
-  ])("keeps the clock running after %s before cutoff and checks for the stop when it comes", async (_, recovery, shown) => {
-    factsReplies.push(() => json(runningFacts(0, FACTS_LIMIT - 5000)), offline, recovery, () => json(stoppedFacts));
+    ["a failed read", ["POST", "POST", "GET", "GET", "GET", "GET"], [offline, offline, offline, offline]],
+    ["an unsaved answer", ["POST", "POST", "GET", "POST", "GET", "POST", "GET", "GET"],
+      [0, 1000, 3000].flatMap((later) => [offline, () => json(runningFacts(0, FACTS_LIMIT - 5000 + later))])],
+  ])("keeps the clock running after %s before cutoff and checks for the stop when it comes", async (_, methods, failed) => {
+    factsReplies.push(() => json(runningFacts(0, FACTS_LIMIT - 5000)), ...failed, () => json(stoppedFacts));
     await startWarmup();
     await press("8");
     await click(/Submit/);
-    expect(alertShown()).toBe(shown);
-    expect(liveButtons()).toEqual(["Try again →", "Go to Question 1 →"]);
+    expect(alertShown()).toBe(STILL_SAVING);
+    expect(liveButtons()).toContain("End warm-up");
     expect(timer()?.textContent).toBe("Warm-up · 0:05");
     await tick(1000);
     expect(timer()?.textContent).toBe("Warm-up · 0:04");
-    expect(factsCalls()).toHaveLength(3);
-    await tick(4000);
-    expect(factsCalls().map(({ method }) => method)).toEqual(["POST", "POST", "GET", "GET"]);
+    await tick(2000);
+    await tick(1999);
+    expect(alertShown()).toBe(STILL_SAVING);
+    await tick(1);
+    expect(factsCalls().map(({ method }) => method)).toEqual(methods);
     expect(prompt()).toBe("Warm-up done.");
     expect(timer()?.textContent).toBe("Warm-up · 0:00");
     expect(text()).toContain("We couldn't check if your last answer was saved.");
