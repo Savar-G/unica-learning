@@ -1,7 +1,7 @@
 import Stripe from "stripe";
 import { describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
-import { referralPages, stripeReferrals, REFERRAL_COUPON_ID } from "@/lib/referral-stripe";
+import { referralPages, stripeReferrals, REFERRAL_COUPON_ID, REFERRAL_EVENTS } from "@/lib/referral-stripe";
 
 function fixture() {
   const state = { reason:"subscription_cycle",planStatus:"active",status:"draft",amount:5999,paid:0,mode:false,manual:false,refund:0,dispute:"",discounts:[] as unknown[],itemDiscount:false,auto:true,metadata:{} as Record<string,string>,couponPercent:50,couponExists:true,listError:null as Record<string,string>|null,noCustomer:false };
@@ -56,6 +56,19 @@ describe("Stripe referral adapter uses current provider objects",()=>{
   expect(log.mock.calls).toEqual([["[referrals] customer not in Stripe, read as no invoices"]]);log.mockRestore();
   f.state.listError={code:"resource_missing",param:"starting_after"};await expect(f.provider.invoices("cus_1")).rejects.toThrow("Refused");
   f.state.listError={code:"parameter_invalid_empty",param:"customer"};await expect(f.provider.invoices("cus_1")).rejects.toThrow("Refused");
+ });
+ it("lists the customers with a payment, refund or dispute event, and refuses a list that is not complete",async()=>{
+  let page:Record<string,unknown>={},status=200;const asked:URLSearchParams[]=[];
+  const client=new Stripe("sk_test_referral",{maxNetworkRetries:0,httpClient:Stripe.createFetchHttpClient(async input=>{asked.push(new URL(String(input)).searchParams);return Response.json(page,{status});})});
+  const event=(type:string,object:object,livemode=false)=>({id:"evt",type,created:1_800_000_000,livemode,data:{object}}),changes=()=>stripeReferrals(client,false).changes!(1_799_999_000_999);
+  page={data:[event("invoice.paid",{customer:"cus_1"}),event("charge.refunded",{customer:{id:"cus_2"}}),event("charge.dispute.created",{charge:"ch_1"})],has_more:false};
+  expect(await changes()).toEqual(["cus_1","cus_2",null].map(customer=>({customer,at:1_800_000_000_000})));
+  expect([asked[0].get("created[gte]"),asked[0].get("limit"),[...asked[0]].filter(([k])=>k.startsWith("types")).map(([,v])=>v)]).toEqual(["1799999000","100",[...REFERRAL_EVENTS]]);
+  page={...page,has_more:true};await expect(changes()).rejects.toThrow("incomplete");
+  page={data:[]};await expect(changes()).rejects.toThrow("incomplete");
+  page={has_more:false};await expect(changes()).rejects.toThrow("incomplete");
+  page={data:[event("invoice.paid",{customer:"cus_1"},true)],has_more:false};await expect(changes()).rejects.toThrow("mode mismatch");
+  status=403;page={error:{type:"invalid_request_error",message:"The provided key does not have the required permissions"}};await expect(changes()).rejects.toThrow("required permissions");
  });
  it("reports a list that is too long to read in full",async()=>{
   const log=vi.spyOn(console,"error").mockImplementation(()=>{});let n=0;

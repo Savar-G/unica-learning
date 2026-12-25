@@ -164,7 +164,7 @@ export function memoryReferrals(now: () => number = () => 1_800_000_000_000) {
     async idle(customers, checkedSince) {
       const waits = (f: Family) => (!!f.from && !f.first) || rewards.some(r => (r.parent === f.id || r.source === f.id) && (!r.started || [...r.children.values()].includes("unused")
         || operations.some(o => o.reward === r.id && (o.state === "reserved" || o.state === "applied"))));
-      return new Set(customers.filter(c => (checked.get(c) ?? -Infinity) >= checkedSince && ![...families.values()].some(f => f.customers.has(c) && waits(f))));
+      return new Map(customers.flatMap(c => { const at = checked.get(c) ?? -Infinity; return at >= checkedSince && ![...families.values()].some(f => f.customers.has(c) && waits(f)) ? [[c, at] as const] : []; }));
     },
   };
   return { store,
