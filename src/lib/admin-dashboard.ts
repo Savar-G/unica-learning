@@ -298,7 +298,7 @@ export function teamEmails(rows: DashboardRows): EmailEvent[] {
   return (rows.sends ?? []).filter((s) => s.parent_id === null).map((s) => sendEvent(s, null, null, deliveryOf.get(sendEmailId(s.id)) ?? null)).sort(newestFirst);
 }
 
-function byParent<T extends { parent_id: string }>(rows: readonly T[]): (parentId: string) => T[] {
+function byParent<T extends { parent_id: string | null }>(rows: readonly T[]): (parentId: string) => T[] {
   const groups = Map.groupBy(rows, (row) => row.parent_id);
   return (parentId) => groups.get(parentId) ?? [];
 }
@@ -312,7 +312,7 @@ export function buildFamilies(rows: DashboardRows, now = new Date()): Family[] {
   const deliveryOf = deliveriesByEmail(rows.deliveries);
   const childrenOf = byParent(rows.children), testsOf = byParent(rows.tests), cardsOf = byParent(rows.cards), waitsOf = byParent(rows.waitlist);
   const logsOf = byParent(rows.emails), reportsOf = byParent(rows.reports);
-  const sendsOf = byParent((rows.sends ?? []).filter((s): s is RawSend & { parent_id: string } => s.parent_id !== null));
+  const sendsOf = byParent(rows.sends ?? []);
   const workbookEmailsOf = byParent(rows.workbookEmails ?? []), planStartEmailsOf = byParent(rows.planStartEmails ?? []);
   const subsOf = new Map<string, RawSubscription[]>();
   for (const s of rows.subscriptions) if (!NEVER_STARTED.has(s.status)) subsOf.set(s.customer, [...(subsOf.get(s.customer) ?? []), s]);
