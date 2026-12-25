@@ -1,4 +1,5 @@
 import { NEXT_STEP_ANCHOR } from "@/lib/report-anchors";
+import { reportPath } from "@/lib/report-path";
 import {
   FACT_SPEED_FROM_GRADE,
   FACTS_QUICK_MS,
@@ -32,6 +33,7 @@ import { PLANS, cad, type PlanId } from "@/lib/site";
 import { UNIT_TITLES } from "@/lib/workbook-unit-titles";
 
 export { howWeHelp, levelName } from "@/lib/report-level-copy";
+export { reportPath };
 
 export interface ReportView {
   id: string;
@@ -49,8 +51,6 @@ export interface ReportView {
 }
 
 export const workResult = (correct: boolean) => (correct ? "Right answer" : "Not right");
-
-export const reportPath = (id: string) => `/account/report/${id}`;
 
 export const retakeSentence = (name: string) => `${name} answered many questions very quickly, so please have ${name} take the test again.`;
 
