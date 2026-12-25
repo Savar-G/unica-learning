@@ -220,9 +220,10 @@ function withinFreeMonthRead(read: Promise<boolean>): Promise<boolean> {
   return Promise.race([read, late]).finally(() => clearTimeout(timer));
 }
 
-async function provenOverview(parent: string, { store }: Referrals): Promise<ReferralOverview | null> {
+async function provenOverview(parent: string, { store }: Referrals, keepsFreeMonth: Promise<boolean>): Promise<ReferralOverview | null> {
   const saved = await store.saved(parent);
   if (saved.unsettled || !(saved.codeClosed || saved.noCustomer)) return null;
+  await keepsFreeMonth;
   const { ok, overview } = await store.command({ action: "overview", parent });
   if (!ok || !overview) return null;
   const canApply = !saved.codeClosed && !overview.appliedCode && !overview.benefitApplied;
@@ -239,7 +240,7 @@ export async function referralOverview(parent: string, services: Referrals, orig
     const keepsFreeMonth = withinFreeMonthRead(Promise.resolve().then(() => services.freeMonth?.(parent)).then(keeps => keeps === true, () => false));
     const refresh = refreshReferralHistory(parent, services);
     refresh.catch(() => {});
-    let overview = later ? await provenOverview(parent, services).catch(() => null) : null;
+    let overview = later ? await provenOverview(parent, services, keepsFreeMonth).catch(() => null) : null;
     if (overview) later!(() => refresh.then(() => {}, (e) => notChecked("family history", e)));
     else {
       await refresh;

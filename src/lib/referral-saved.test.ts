@@ -112,6 +112,21 @@ describe("the referral card without a wait for Stripe", () => {
     expect(result).toMatchObject({ ok: true, overview: { canApply: false } });
   });
 
+  it("shows a code confirmed in another tab while the free-month read stalls", async () => {
+    const f = fixture(), offer = Promise.withResolvers<boolean>();
+    f.services.freeMonth = () => offer.promise;
+    f.stripe.down = true;
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const { answer, finish } = f.get("fresh");
+      const otherTab = { store: f.services.store, provider: fixture().services.provider };
+      expect(await applyReferral("fresh", "U-FRIEND1", otherTab, origin)).toMatchObject({ ok: true });
+      offer.reject(Error("Offer unavailable"));
+      expect(await answer).toMatchObject({ ok: true, overview: { canApply: false, appliedCode: "U-FRIEND1", benefitApplied: true } });
+      await finish();
+    } finally { logged.mockRestore(); }
+  });
+
   it("waits for Stripe while a reward is on an invoice that could be paid", async () => {
     const f = fixture();
     await earnReward(f);
