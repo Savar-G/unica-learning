@@ -37,7 +37,7 @@ export function matrixConditions(full: boolean): MatrixCondition[] {
   ]);
 }
 
-const PART_LIMIT = 420_000;
+const PART_LIMIT = 540_000;
 
 export function describeMatrixPart(fileUrl: string) {
   const part = partOfFile(fileURLToPath(fileUrl).split(/[\\/]/).at(-1)!)!;
