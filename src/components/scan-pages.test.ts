@@ -46,7 +46,7 @@ const button = (text: string) => buttons().find((b) => b.textContent === text ||
 // External (Windows): an idle timer wakes every 15.6 ms, so setTimeout(0) takes 15 ms there and 1 ms elsewhere; a busy event loop keeps it at 1 ms.
 const tick = async () => { const end = performance.now() + 1; do await new Promise((r) => setImmediate(r)); while (performance.now() < end); };
 const settle = async () => { for (let i = 0; i < 30; i++) await act(tick); };
-const render = async () => { await act(async () => root.render(createElement(ScanPages, { childrenList: kids, parent: "parent", noticeAcknowledged: acknowledged, undoMs, allPages, duplicateMs, captureRenewMs }))); await settle(); };
+const render = async (emailsMarks?: boolean) => { await act(async () => root.render(createElement(ScanPages, { childrenList: kids, parent: "parent", noticeAcknowledged: acknowledged, undoMs, allPages, duplicateMs, captureRenewMs, emailsMarks }))); await settle(); };
 const dispatchFiles = async (input: "camera" | "library", ...names: string[]) => {
   const el = host.querySelector<HTMLInputElement>(input === "camera" ? "input[capture]" : "input[multiple]")!;
   Object.defineProperty(el, "files", { configurable: true, value: names.map((n) => new File(["x"], n, { type: "image/jpeg" })) });
@@ -692,7 +692,9 @@ it("ends on today's marks: a score per page linking to its results, and the day'
   expect(button("Page 10, marked")).toBeDefined();
   expect(button("Page 12, marking")).toBeDefined();
   expect(text()).toContain("3 of 4 pages scanned · 2 marked");
-  expect(text()).toContain("You can close this page.");
+  expect(text()).toContain("You can close this page. The marks will be here when you come back.");
+  await render(true);
+  expect(text()).toContain("You can close this page. If you do, we email you when the marks are ready.");
 });
 
 it("checks two photos at once, never three and never the same one twice, and a failed check does not stop the other", async () => {

@@ -5,6 +5,7 @@ import type { Database } from "@/lib/database";
 import { adminClient } from "@/lib/supabase-auth";
 import { childPlanAccess, markingDecision, type ChildPlanAccess } from "@/lib/scan-marking-access";
 import { familyJobLimit, markingAtOnce, processScanMarking, rebuildMarkedChildren, type ProcessMarkingOptions } from "@/lib/scan-marking-server";
+import { deliverMarksReady } from "@/lib/marks-ready-server";
 
 type Env = Readonly<Record<string, string | undefined>>;
 
@@ -49,6 +50,7 @@ export interface SendMarkingDeps {
   slot?: typeof familySlotFree;
   limit?: typeof familyJobLimit;
   rebuild?: (child: string) => Promise<void>;
+  announce?: typeof deliverMarksReady;
   now?: () => number;
   sleep?: (ms: number) => Promise<void>;
 }
@@ -108,5 +110,6 @@ export async function markSentPhotos(parent: string, photos: readonly string[], 
   const counts: Record<string, number> = {};
   for (const r of Object.values(results)) counts[r] = (counts[r] ?? 0) + 1;
   console.info("[scan-send-marking]", JSON.stringify({ ...counts, atOnce: markingAtOnce(limit), firstMs, allMs }));
+  await (deps.announce ?? deliverMarksReady)(() => end - now(), { parent, sleep });
   return results;
 }
