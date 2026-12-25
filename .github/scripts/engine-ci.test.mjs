@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -10,6 +10,16 @@ import { classifyScope } from "./pr-scope.mjs";
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const WORKFLOW_PATH = path.join(ROOT, ".github/workflows/ci.yml");
 const SUMMARY_SCRIPT = path.join(ROOT, ".github/scripts/engine-summary.mjs");
+const BASH = process.platform === "win32"
+  ? path.join(path.dirname(execFileSync("git", ["var", "GIT_SHELL_PATH"], { encoding: "utf8" }).trim()), "bash.exe")
+  : "bash";
+
+function runBash(script, env) {
+  const result = spawnSync(BASH, ["-e", "-c", script], { env: { PATH: process.env.PATH, ...env }, encoding: "utf8" });
+  if (result.error) throw result.error;
+  assert.ok(result.status === 0 || result.status === 1, result.stderr || `Unexpected shell exit ${result.status}`);
+  return result.status;
+}
 
 function readWorkflow() {
   return readFileSync(WORKFLOW_PATH, "utf8");
@@ -140,10 +150,7 @@ test("the required test job shell fails when engine is required and does not suc
   const skip = { MODE: "skip", ...off, ...skipped };
   const push = { EVENT: "push", REF: "refs/heads/main" };
   const verified = { ...skip, ...push, MODE: "verified", VERIFIED_RUN: "123", RUN_LINT: "true", LINT_RESULT: "success" };
-  const passes = (env) => spawnSync("bash", ["-e", "-c", script], {
-    env: { PATH: process.env.PATH, SCOPE_RESULT: "success", ...env },
-    encoding: "utf8",
-  }).status === 0;
+  const passes = (env) => runBash(script, { SCOPE_RESULT: "success", ...env }) === 0;
   const refuses = (env, override) => assert.equal(passes({ ...env, ...override }), false, `${env.MODE} ${JSON.stringify(override)}`);
 
   for (const env of [affected, full, skip, verified]) {
@@ -232,20 +239,15 @@ test("engine summary reports seconds and 15 s budget, and never fails on slow or
         '[[ $(type -t npm) == function ]] || exit 99',
         testStepScript,
       ].join("\n");
-      const result = spawnSync("bash", ["-e", "-c", script], {
-        env: { PATH: process.env.PATH, GITHUB_OUTPUT: outFile, ENGINE_SHARD: "1/2", MARKER: marker, NPM_EXIT: String(exitCode) },
-        encoding: "utf8",
-      });
+      const status = runBash(script, { GITHUB_OUTPUT: outFile, ENGINE_SHARD: "1/2", MARKER: marker, NPM_EXIT: String(exitCode) });
       assert.equal(readFileSync(marker, "utf8"), "test -- src/lib/workbook-v2/ --shard=1/2");
-      return result;
+      return status;
     };
 
-    const passRes = runWithFakeNpm(0, outPass);
-    assert.equal(passRes.status, 0);
+    assert.equal(runWithFakeNpm(0, outPass), 0);
     assert.match(readFileSync(outPass, "utf8"), /^duration_ms=\d+$/m);
 
-    const failRes = runWithFakeNpm(1, outFail);
-    assert.equal(failRes.status, 1);
+    assert.equal(runWithFakeNpm(1, outFail), 1);
     assert.match(readFileSync(outFail, "utf8"), /^duration_ms=\d+$/m);
   } finally {
     rmSync(dir, { recursive: true, force: true });

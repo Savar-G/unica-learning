@@ -630,17 +630,29 @@ jobs:
                 ;;
             esac
           }
-          # In full mode every job must succeed and in skip mode none may run, whatever the flags say.
-          flag() { case "$MODE" in full) echo true ;; skip) echo false ;; *) echo "$1" ;; esac; }
-          # A job that holds two kinds of check runs when either is needed. Any other value stays invalid.
-          either() { case "$1/$2" in true/true|true/false|false/true) echo true ;; false/false) echo false ;; *) echo "invalid $1/$2" ;; esac; }
+          check_scoped() {
+            local name="$1" result="$2" needed=false flag
+            shift 2
+            for flag in "$@"; do
+              case "$flag" in
+                true) needed=true ;;
+                false) ;;
+                *) echo "FAIL: invalid flag '$flag' for $name" >&2; exit 1 ;;
+              esac
+            done
+            case "$MODE" in full) needed=true ;; skip) needed=false ;; esac
+            check_job "$name" "$needed" "$result"
+          }
+          run_unit=false
+          if [[ "$MODE" == full ]]; then run_unit=true; fi
+          if [[ "$MODE" != affected ]]; then RUN_PR_UNIT=false; fi
           check_job "staged-build" "$RUN_BUILD" "$BUILD_RESULT"
-          check_job "unit" "$([ "$MODE" = "full" ] && echo true || echo false)" "$UNIT_RESULT"
-          check_job "pr-unit" "$([ "$MODE" = "affected" ] && echo "$RUN_PR_UNIT" || echo false)" "$PR_UNIT_RESULT"
-          check_job "engine" "$(flag "$RUN_ENGINE")" "$ENGINE_RESULT"
-          check_job "sql" "$(flag "$(either "$RUN_ZONES" "$RUN_REPORT_CHECKOUT")")" "$SQL_RESULT"
-          check_job "lint-and-types" "$(flag "$RUN_LINT")" "$LINT_RESULT"
-          check_job "voice-and-bars" "$(flag "$(either "$RUN_VOICE" "$RUN_BARS")")" "$VOICE_AND_BARS_RESULT"
+          check_job "unit" "$run_unit" "$UNIT_RESULT"
+          check_job "pr-unit" "$RUN_PR_UNIT" "$PR_UNIT_RESULT"
+          check_scoped "engine" "$ENGINE_RESULT" "$RUN_ENGINE"
+          check_scoped "sql" "$SQL_RESULT" "$RUN_ZONES" "$RUN_REPORT_CHECKOUT"
+          check_scoped "lint-and-types" "$LINT_RESULT" "$RUN_LINT"
+          check_scoped "voice-and-bars" "$VOICE_AND_BARS_RESULT" "$RUN_VOICE" "$RUN_BARS"
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         if: success() && needs.scope.outputs.mode == 'full'
         with:
