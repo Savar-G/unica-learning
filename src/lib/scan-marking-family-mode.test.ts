@@ -42,6 +42,7 @@ const db = createClient<Database>("https://marking-families.example.test", "synt
       const id = url.searchParams.get("id")?.replace(/^eq\./, ""), owner = url.searchParams.get("parent_id")?.replace(/^eq\./, "");
       return Response.json(owner === parent && (id === running || id === stopped) ? [{ id }] : []);
     }
+    if (url.pathname.endsWith("/scan_limits")) return Response.json([{ active_jobs: 1 }]);
     if (url.pathname.endsWith("/rpc/recover_scan_marking_oldest")) { state.recoverCalls++; return Response.json(state.recoverAlways ?? state.recovered.shift() ?? []); }
     if (url.pathname.endsWith("/rpc/scan_marking_command")) {
       const body = JSON.parse(String(init?.body)); state.commands.push(body.p_action);

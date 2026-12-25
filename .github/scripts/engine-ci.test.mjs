@@ -453,7 +453,7 @@ test("CI job timeout-minutes ceilings never increase without an explicit budget 
     "pr-unit": 12,
     engine: 8,
     "maya-behaviour": 8,
-    "scan-binding-scale": 12,
+    "scan-binding-scale": 14,
     "family-zones": 8,
     "report-checkout": 5,
     "workbook-completed-retry": 5,

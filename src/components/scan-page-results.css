@@ -9,11 +9,21 @@
 .spr-photo img { display: block; }
 .spr-overview { margin: 0; }
 .spr-overview .spr-photo { border: 1px solid var(--line); border-radius: 10px; }
-.spr-overview figcaption { padding: 12px 0 0; font-size: 13px; color: var(--ink-2); }
-.spr-marker, .spr-tick { position: absolute; transform: translate(-50%, -50%); display: grid; place-items: center; }
-.spr .spr-marker { width: 44px; height: 44px; min-height: 44px; border: 0; padding: 0; background: transparent; cursor: pointer; }
-.spr-marker span { display: grid; place-items: center; border-radius: 50%; background: var(--spr-tint); color: #985200; border: 1px solid var(--spr-amber); width: 24px; height: 24px; font-size: 11px; font-weight: var(--parent-status-weight); box-shadow: 0 0 0 2px white; }
-.spr-tick { color: var(--spr-green); background: white; border-radius: 50%; font-weight: var(--parent-status-weight); font-size: 18px; width: 23px; height: 23px; }
+.spr .spr-summary { margin: 0; font-size: 15px; line-height: 1.5; color: var(--ink-2); }
+.spr-marker, .spr-tick, .spr-box { position: absolute; box-sizing: border-box; }
+.spr .spr-marker { transform: translate(-50%, -50%); min-width: 44px; min-height: 44px; border: 0; padding: 0; background: transparent; cursor: pointer; }
+.spr-box { border: 1.5px solid var(--spr-green); border-radius: 5px; pointer-events: none; }
+.spr-box.is-review { border-color: var(--spr-amber); }
+.spr-box > span { position: absolute; top: -14px; right: -12px; display: grid; place-items: center; box-sizing: border-box; min-width: 18px; height: 18px; padding: 0 3px; border-radius: 9px; background: var(--spr-green); color: #fff; box-shadow: 0 0 0 1.5px #fff; font-size: 11px; line-height: 1; font-weight: var(--parent-status-weight); }
+.spr-box.is-review > span { background: var(--spr-tint); color: #985200; border: 1px solid var(--spr-amber); }
+.spr button.spr-row { width: 100%; border-width: 1px 0 0; background: none; font: inherit; text-align: left; cursor: pointer; }
+.spr-row:hover .pd-row-title { text-decoration: underline; text-underline-offset: 3px; }
+.spr-rights { border-top: 1px solid var(--line-soft); }
+.spr-answers :is(.spr-summary, .spr-line) + .spr-rights { margin-top: 12px; }
+.spr-rights summary { display: flex; align-items: center; min-height: 48px; font-size: 14px; color: var(--ink-2); cursor: pointer; }
+.spr-rights summary::before { content: "›"; width: 20px; font-size: 18px; line-height: 1; }
+.spr-rights[open] summary::before { transform: rotate(90deg); transform-origin: 30% 55%; }
+.spr-rights summary::-webkit-details-marker { display: none; }
 .spr-outline { position: absolute; border: 2px solid var(--spr-amber); border-radius: 6px; pointer-events: none; box-sizing: border-box; }
 .spr .spr-primary { display: flex; width: 100%; align-items: center; justify-content: center; gap: 12px; background: var(--btn); color: #fff; border: 0; border-radius: 6px; min-height: 48px; padding: 12px 16px; margin: 20px 0 0; font: inherit; font-size: 14px; font-weight: 500; cursor: pointer; }
 .spr .spr-secondary { background: white; color: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: 12px 16px; min-height: 46px; font: inherit; font-size: 14px; font-weight: 500; cursor: pointer; }
@@ -51,14 +61,17 @@
 .pd-page .spr { max-width: none; margin: 0; }
 .pd-page .spr:not(:has(.spr-cols)) { width: 100%; max-width: 720px; }
 .spr-cols { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 16px; align-items: start; }
+.spr-photo-card { order: -1; }
 .spr .spr-line { margin: 12px 0 0; font-size: 14px; line-height: 1.5; color: var(--ink-2); }
-.spr-answers .pd-rows { margin-top: 8px; }
+.spr-answers .pd-rows { margin-top: 16px; }
+.spr-answers .spr-rights .pd-rows { margin-top: 0; }
 .spr-answers .spr-score + .pd-rows, .spr-answers .spr-context + .pd-rows { margin-top: 4px; }
 .pd-page .spr-foot { display: flex; flex-wrap: wrap; gap: 8px; }
 .pd-page .spr-foot .btn { margin: 0; }
-@container (max-width: 859px) { .spr-cols { grid-template-columns: minmax(0, 1fr); gap: 12px; } }
+@container (max-width: 859px) { .spr-cols { grid-template-columns: minmax(0, 1fr); gap: 12px; } .spr-photo-card { order: 0; } }
 @media (max-width: 899px) {
   .spr-cols { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .spr-photo-card { order: 0; }
   .spr .pd-box-action { display: inline-flex; align-items: center; min-height: 44px; margin: -13px 0; }
   .pd-page .spr-foot .btn.sm { min-height: 44px; }
 }

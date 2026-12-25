@@ -249,3 +249,12 @@ it("names every Parent App class so no site-wide stylesheet already styles it", 
     expect([...classes(file)].filter(c => /^p[dh]-|^ph$/.test(c) && site.has(c)), file).toEqual([]);
   }
 });
+
+it("hides every bar of the parent shell while the scan screen takes photos, so nothing covers Done", async () => {
+  await go("/account/scan");
+  const rule = /html\.scan-capturing :is\((.+)\) \{ display: none/.exec(readFileSync("src/components/scan-pages.css", "utf8"))![1];
+  const bars = [...host.querySelector(".pd-shell")!.children, ...host.querySelector(".pd-main")!.children].filter(e => !e.matches(".pd-main"));
+  expect(bars.map(e => e.classList[0])).toContain("pd-phone-head");
+  for (const bar of bars) expect([...bar.classList].some(c => rule.split(", ").includes(`.${c}`)), bar.className).toBe(true);
+  expect(rule.split(", ")).toContain(".pd-topbar");
+});
