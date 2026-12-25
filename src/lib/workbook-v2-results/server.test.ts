@@ -88,10 +88,15 @@ async function history({ lateFail = false, savedReason = null, neverMarked = fal
     if (item.sheetId === UNSCANNED && item.attempt === 2 && item.itemId.endsWith("/front/1")) return "blank";
     return item.sheetId !== MASTERED && item.itemId.includes("/front/") && item.questionNumber <= 2 ? "wrong" : "right";
   };
-  const observations = neverMarked ? [] : rows.map((item, i) => effectiveRow(item, String(i + 1).padStart(5, "0"), firstTry(item)));
+  const markId = (i: number) => `00000000-0000-0000-0000-${String(i).padStart(12, "0")}`;
+  const observations = neverMarked ? [] : rows.map((item, i) => effectiveRow(item, markId(i + 1), firstTry(item)));
   const siblingMark = effectiveRow(seedRows(sibling, sibling.books[0]).items[0], "00001", "wrong");
   let childVersion = neverMarked ? 0 : 1;
   let copies: ReturnType<typeof effectiveRow>[] = [];
+  fake.markingItems = () => [...observations, ...copies].map(row => ({
+    ...row, parent_id: parentId, child_id: childId, result_version: row.observation.resultVersion,
+    "observation->>state": row.observation.state,
+  }));
   fake.markingCommand = ({ p_action, p_parent, p_data }) => {
     expect(p_parent).toEqual(parentId);
     if (p_action === "revision") return childVersion;
@@ -107,7 +112,7 @@ async function history({ lateFail = false, savedReason = null, neverMarked = fal
     if (!graded) return issued;
     const items = seedRows(family, book).items;
     for (const [index, item] of items.entries()) {
-      observations.push(effectiveRow(item, String(observations.length + 1).padStart(5, "0"), index < items.length - 3 ? "right" : "wrong"));
+      observations.push(effectiveRow(item, markId(observations.length + 1), index < items.length - 3 ? "right" : "wrong"));
     }
     childVersion++;
     return issued;
@@ -127,10 +132,10 @@ async function history({ lateFail = false, savedReason = null, neverMarked = fal
     const wrong = observations.find((row) => row.observation.result === "wrong")!;
     const pending = rows.find((item) => item.sheetId === REPEATED && item.attempt === 3 && item.shape === "needs-team")!;
     copies = [
-      { ...wrong, id: "90001" },
-      effectiveRow({ ...pending, printedRevision: "0".repeat(28) }, "90002", "wrong"),
-      effectiveRow({ ...pending, pageId: "different-page" }, "90003", "wrong"),
-      effectiveRow({ ...pending, attempt: 4 }, "90004", "wrong"),
+      { ...wrong, id: markId(90001) },
+      effectiveRow({ ...pending, printedRevision: "0".repeat(28) }, markId(90002), "wrong"),
+      effectiveRow({ ...pending, pageId: "different-page" }, markId(90003), "wrong"),
+      effectiveRow({ ...pending, attempt: 4 }, markId(90004), "wrong"),
     ];
   };
   if (!neverMarked) await rebuild();

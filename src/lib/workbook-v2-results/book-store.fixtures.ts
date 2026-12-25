@@ -70,6 +70,7 @@ function select(rows: Row[], params: URLSearchParams, counted = false): Row[] {
   const keep = (r: Row) => [...params].every(([k, v]) => {
     if (["select", "order", "limit", "offset", "on_conflict"].includes(k)) return true;
     if (v.startsWith("eq.")) return String(r[k]) === v.slice(3);
+    if (v.startsWith("lte.")) return String(r[k]) <= v.slice(4);
     if (v.startsWith("gt.")) {
       const bound = v.slice(3);
       return typeof r[k] === "number" ? Number(r[k]) > Number(bound) : String(r[k]) > bound;
@@ -95,6 +96,7 @@ export interface FakeBookSupabase {
   allocations?: Row[];
   bookMetadata?: Record<string, Row>;
   files?: Map<string, string>;
+  markingItems?: () => Row[];
   markingCommand?: (args: { p_action: string; p_parent: string; p_data: { child: string; after?: string | null } }) => unknown;
   onRequest?: (method: string, path: string, params: URLSearchParams) => Response | void | Promise<Response | void>;
 }
@@ -130,6 +132,7 @@ export function fakeBookSupabase(): FakeBookSupabase {
         id: rowId(r), child_id: childId, workbook_id: r.workbookId, page_id: pageId(r.workbookId, r.pageNumber), status: "accepted",
         printed_revision: (t.books.get(childId) ?? []).find((b) => b.workbookId === r.workbookId)?.printedRevision,
       })),
+      scan_marking_items: fake.markingItems?.() ?? [],
       scan_marking_revisions: [...t.resultsRevision].map(([childId, revision]) => ({
         child_id: childId, parent_id: t.children.get(childId), sheet_results_revision: revision,
       })),
@@ -192,6 +195,9 @@ export function fakeBookSupabase(): FakeBookSupabase {
     }
     const table = path.replace("/rest/v1/", "");
     const all = tables();
+    if (method === "HEAD" && table === "scan_marking_items") {
+      return new Response(null, { headers: { "Content-Range": `*/${select(all[table], url.searchParams, true).length}` } });
+    }
     if (method !== "GET" || !(table in all)) throw new Error(`${method} ${path} is not modelled`);
     const selected = url.searchParams.get("select");
     const columns = selected && selected !== "*" ? selected.split(",") : null;
