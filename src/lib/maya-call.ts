@@ -318,7 +318,7 @@ export interface VoiceCall {
   acknowledge(id: string): Promise<boolean>;
   observeBoard(snapshot: BoardSnapshot): Promise<void>;
   boardRefused?(batchIds: readonly string[]): void;
-  start(options?: { openingSpoken?: boolean }): Promise<VoiceTurn>;
+  start(options?: { quiet?: boolean }): Promise<VoiceTurn>;
   prepare(input: { text: string; reason: "interim" }): boolean;
   child(text: string, options?: { uncertain?: boolean; alternatives?: string[] }, say?: VoiceSay): Promise<VoiceTurn>;
   tick(): Promise<VoiceTurn>;

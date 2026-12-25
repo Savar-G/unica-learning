@@ -12,12 +12,13 @@ import { detectorVad, HeardSignals, PrepareSignal, silentFinal } from "./heard-s
 import { voiceDisconnectReason } from "@/lib/maya-voice-close-reason";
 import { telemetry, type CloseEntry, type CloseProbe, type UtteranceKind, type UtteranceOwner } from "./telemetry";
 import { withRequestContext } from "@/lib/maya-request-trace";
+import { OpeningWait } from "./opening";
 import { boardAudio, countedSynthesis, type SilentSpeech } from "./speech-audio";
 import { VOICE_METER_TICK_MS } from "@/lib/maya-spend";
 import { monitorProduct } from "@/lib/product-monitoring";
 import type { NewLines } from "@/lib/maya-voice-lines";
 import { limitsOf, sentencesOf } from "@/lib/maya";
-import { asksForNumber, CONNECTION_RENEW_MS, childTurnFrom, endsInOpenNumber, GREETING_ID, GREETING_TEXT, nextTickAt, openingAsksForNumber, RECONNECT_GRACE_MS, REJOIN_AFTER_LEAVE_MS, type Heard, type TurnSilence, type VoiceTuning } from "@/lib/maya-voice";
+import { asksForNumber, CONNECTION_RENEW_MS, childTurnFrom, endsInOpenNumber, GREETING_ID, GREETING_TEXT, nextTickAt, RECONNECT_GRACE_MS, REJOIN_AFTER_LEAVE_MS, type Heard, type TurnSilence, type VoiceTuning } from "@/lib/maya-voice";
 import { ACK_HOLD_LIMIT_MS, ACK_LIMIT_MS, ACK_NOT_STREAMED_MS, ACK_PHRASES, nextAcknowledgement } from "@/lib/maya-voice-ack";
 import { finalMark, heardMarks, TurnClock, type AckSkip, type FinalMark, type TurnOutcome, type VoiceTurnSample } from "./turn-timing";
 
@@ -165,7 +166,7 @@ export class MayaVoiceAgent extends voice.Agent {
   utteranceOwner: (() => UtteranceOwner) | null = null;
   onSilent: ((speech: SilentSpeech) => void) | null = null;
   private starting: Promise<unknown> | null = null;
-  openedByWorker(starting: Promise<unknown>) {
+  openedQuietly(starting: Promise<unknown>) {
     this.opened = true;
     this.starting = starting;
   }
@@ -298,7 +299,8 @@ export class VoiceCallRun {
   private finalOwed: VoiceTurn | null = null;
   private greeted: Promise<void> | null = null;
   private greetStarted = false;
-  private openingSaid = false;
+  private openedQuietly = false;
+  private readonly openingWait = new OpeningWait(() => this.timers.now());
   private acksRefused = false;
   private owedBatches: Batch[] = [];
   private wordCount = 0;
@@ -323,8 +325,7 @@ export class VoiceCallRun {
       ackLimitMs?: number;
       measureTurn?(sample: VoiceTurnSample): void;
       greeting?: string;
-      opening?: string;
-      openingMark?: (name: string) => void;
+      childOpens?: boolean;
       patience?: { normal: TurnSilence; number: TurnSilence; set(limits: TurnSilence): void };
       numberContinueMs?: number;
       dropSilentPeakDbfs?: number | null;
@@ -346,10 +347,12 @@ export class VoiceCallRun {
     session.on(voice.AgentSessionEventTypes.UserInputTranscribed, ev => { if (ev.transcript.trim()) this.wordsHeard(); });
     session.on(voice.AgentSessionEventTypes.UserStateChanged, ev => {
       if (ev.newState === "speaking") {
+        this.openingWait.sound();
         this.speechEndSeenAt = null;
         if (this.pace) this.cutAck(this.pace);
         if (this.boardScope) this.stopBoard(this.boardScope);
       } else if (ev.oldState === "speaking") {
+        this.openingWait.soundEnded();
         this.childStoppedAt = this.timers.now();
         this.speechEndSeenAt = ev.createdAt;
       }
@@ -402,6 +405,7 @@ export class VoiceCallRun {
 
   private wordsHeard() {
     this.wordCount++;
+    this.openingWait.words();
     this.wordWaiter?.();
   }
 
@@ -428,24 +432,18 @@ export class VoiceCallRun {
     this.setPatience(!turn.ended && asksForNumber(turn.say.join(" "), this.call.session.state));
   }
 
-  private openNow(text: string): voice.SpeechHandle {
-    this.openingSaid = true;
+  private openQuietly() {
+    this.openedQuietly = true;
     void this.stageBoard({}, false).catch(() => {});
-    const openingScope = this.boardScope;
-    this.agent.ungatedNext = true;
-    this.options.openingMark?.("say");
-    const speech = this.sayAs(text, { addToChatCtx: true }, { turnId: null, kind: "opening" });
+    const scope = this.boardScope;
     const generation = this.generation;
-    void speech.waitForPlayout().catch(() => {}).then(() => this.options.openingMark?.(`playout:${speech.interrupted ? "interrupted" : "whole"}`));
-    const starting = (async () => {
-      const turn = await this.call.start({ openingSpoken: true });
+    this.agent.openedQuietly((async () => {
+      const turn = await this.call.start({ quiet: true });
       if (this.call.lost) return void this.finish({ detail: "the call could not be saved" });
-      await this.openingBoard(openingScope, turn);
-      await this.after({ ...turn, say: [] }, speech, () => false);
-      if (!this.call.lost && !this.pace) this.setPatience(!turn.ended && openingAsksForNumber(text));
-    })().catch(() => { if (generation === this.generation && this.childHere) void this.finish({ detail: "the opening could not be saved" }); });
-    this.agent.openedByWorker(starting);
-    return speech;
+      if (turn.say.length) return await this.sayFirst(null, [turn]);
+      await this.openingBoard(scope, turn);
+      await this.after(turn, null, () => false);
+    })().catch(() => { if (generation === this.generation && this.childHere) void this.finish({ detail: "the opening could not be saved" }); }));
   }
 
   private async openingBoard(scope: SpeechScope | null, turn: VoiceTurn) {
@@ -1007,8 +1005,8 @@ export class VoiceCallRun {
     this.childHere = true;
     if (this.graceTimer !== null) this.timers.clear(this.graceTimer);
     this.graceTimer = null;
-    const opens = !this.openingSaid && !!this.options.opening && this.call.session.startedAt === null && !this.call.pendingFinal && !this.guidanceOwed && !this.finalOwed;
-    let said: voice.SpeechHandle | null = null;
+    this.openingWait.joined();
+    const opens = !this.openedQuietly && !!this.options.childOpens && this.call.session.startedAt === null && !this.call.pendingFinal && !this.guidanceOwed && !this.finalOwed;
     const connectingScope = this.boardScope;
     const row = this.call.connection("child_joined");
     try {
@@ -1016,11 +1014,11 @@ export class VoiceCallRun {
         if (connectingScope) await this.options.board.reconnect(connectingScope);
         else {
           const connecting = this.options.board.connect();
-          if (opens) said = this.openNow(this.options.opening!);
+          if (opens) this.openQuietly();
           await connecting;
         }
         if (this.boardScope === connectingScope) this.boardScope = null;
-      } else if (opens) said = this.openNow(this.options.opening!);
+      } else if (opens) this.openQuietly();
     }
     catch { if (generation === this.generation && this.childHere) return this.finish({ detail: "the board reconnect failed" }); return; }
     void row.then(() => { if (this.call.lost && !this.finishing) void this.finish({ detail: "the connection could not be saved" }); }, () => {});
@@ -1047,8 +1045,8 @@ export class VoiceCallRun {
         const speech = final.say.length ? this.sayAs(final.say.join(" "), { addToChatCtx: true }, { turnId: null, kind: "answer" }) : null;
         await this.after(final, speech, () => false);
       } catch { await this.finish({ detail: "the saved final speech failed" }); }
-    } else if (this.call.session.startedAt === null || said) {
-      const opening = said ?? this.session.generateReply() as voice.SpeechHandle | undefined;
+    } else if (this.call.session.startedAt === null && !this.openedQuietly) {
+      const opening = this.session.generateReply() as voice.SpeechHandle | undefined;
       void Promise.resolve(opening?.waitForPlayout()).catch(() => {}).then(() => {
         if (generation !== this.generation || !this.childHere || this.finishing || opening?.interrupted) return;
         return this.greet(generation);
@@ -1097,7 +1095,8 @@ export class VoiceCallRun {
     if (started !== null && this.timers.now() >= started + limitsOf(this.call.session).endAtMs) return this.finish({}, true);
     if (!this.childHere || this.call.ended) return;
     const busy = this.session.agentState === "speaking" || this.session.agentState === "thinking" || this.session.userState === "speaking" || this.call.working;
-    if (busy) { this.tickTimer = this.timers.set(1000, () => void this.tick()); return; }
+    const waitMs = busy ? 1000 : this.call.session.helloDue ? this.openingWait.leftMs() : 0;
+    if (waitMs > 0) { this.tickTimer = this.timers.set(waitMs, () => void this.tick()); return; }
     this.lastTickAt = this.timers.now();
     const generation = this.generation;
     const repliesBefore = this.replies;

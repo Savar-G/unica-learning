@@ -92,7 +92,7 @@ export {
   type Talk,
   type Warm,
 } from "./proposal";
-export { allLineTexts, heldSentences, openingLine, LINE_IDS, LINES_VERSION, TEMPLATES, type LineChoice, type LineId, type LineOffer, type Slots, type TemplateKey } from "./lines";
+export { allLineTexts, heldSentences, helloLine, isHelloLine, openingLine, LINE_IDS, LINES_VERSION, TEMPLATES, type LineChoice, type LineId, type LineOffer, type Slots, type TemplateKey } from "./lines";
 export { spokenQuestion } from "./spoken-question";
 export { talkMath } from "./claims";
 export { deriveDrawings, legacyDraw, problemFacts, READ_REASONS, sentenceCueWord, type BoardRead, type DrawRequest, type ReadReason, type TiedDrawing } from "./board-ties";

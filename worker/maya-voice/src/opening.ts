@@ -1,7 +1,28 @@
-import { openingLine, type Session } from "@/lib/maya";
+import { PAUSES, type Session } from "@/lib/maya";
 
-export function voiceOpening(session: Session): string | null {
-  const pkg = session.package;
-  if (!pkg || session.startedAt !== null || session.conversational !== true) return null;
-  return openingLine(pkg, session.confirmWorkbook && pkg.ref.source === "workbook" ? { page: pkg.ref.page, number: pkg.ref.question } : undefined);
+const NOISE_MS = 6_000;
+const NOISE_PAUSE_MS = 2_500;
+
+export const childOpens = (session: Session): boolean => !!session.package && session.startedAt === null && session.conversational === true;
+
+export class OpeningWait {
+  private quietAt = 0;
+  private noiseAt: number | null = null;
+  constructor(private readonly now: () => number) {}
+
+  joined() {
+    this.quietAt = this.now();
+    this.noiseAt = null;
+  }
+
+  sound() { this.noiseAt ??= this.now(); }
+
+  soundEnded() { this.quietAt = this.now(); }
+
+  words() { this.joined(); }
+
+  leftMs() {
+    const noisy = this.noiseAt !== null && this.quietAt - this.noiseAt >= NOISE_MS;
+    return Math.max(0, this.quietAt + (noisy ? NOISE_PAUSE_MS : PAUSES.firstWordsMs) - this.now());
+  }
 }

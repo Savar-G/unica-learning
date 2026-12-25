@@ -9,15 +9,15 @@ import { createBoardSpeech } from "@/lib/board-speech";
 import { templateSkills } from "@/lib/assessment";
 import { learningEvents } from "@/lib/learning-events";
 import { memoryLearningEventStore } from "@/lib/learning-events-memory";
-import { memoryWordingHistoryStore, openingLine } from "@/lib/maya";
+import { memoryWordingHistoryStore, PAUSES } from "@/lib/maya";
 import { mayaCalls, type CallSeams } from "@/lib/maya-call";
 import { memoryCallStore, memoryConnectionLog } from "@/lib/maya-call-memory";
 import { ruleConversationalModel, ruleMayaModel } from "@/lib/maya-model-fake";
 import type { MayaModel } from "@/lib/maya-model";
 import { SAMPLE_PACKAGES } from "@/lib/maya-samples";
-import { asksForNumber, GREETING_ID, GREETING_TEXT, openingAsksForNumber, turnSilences, VOICE_TUNING_DEFAULTS, voiceProviders, type TurnSilence } from "@/lib/maya-voice";
+import { asksForNumber, GREETING_ID, GREETING_TEXT, turnSilences, VOICE_TUNING_DEFAULTS, voiceProviders, type TurnSilence } from "@/lib/maya-voice";
 import type { QuestionPackage } from "@/lib/question-package";
-import { voiceOpening } from "./opening";
+import { childOpens, OpeningWait } from "./opening";
 import { spokenMath } from "@/lib/maya-voice-spoken";
 import type { VoiceCall } from "@/lib/maya-call";
 import { VoiceCallRun, voiceSession, type Timers } from "./agent";
@@ -137,7 +137,7 @@ const GREETED = { greeting: GREETING_TEXT } as const;
 const heard = (said: readonly string[]) => said.join(" ");
 const times = (text: string, part: string) => text.split(part).length - 1;
 
-async function voiceCall(options: { greeting?: boolean; numberContinueMs?: number; patience?: { normal: TurnSilence; number: TurnSilence; set(limits: TurnSilence): void }; speech?: ProbeSTT; opening?: boolean; workerOpening?: boolean | string; model?: MayaModel; beforeJoin?(call: VoiceCall): void } = {}) {
+async function voiceCall(options: { greeting?: boolean; numberContinueMs?: number; patience?: { normal: TurnSilence; number: TurnSilence; set(limits: TurnSilence): void }; speech?: ProbeSTT; childFirst?: boolean; model?: MayaModel; beforeJoin?(call: VoiceCall): void } = {}) {
   const clock = handClock();
   let n = 0;
   const store = memoryCallStore({ testFamilies: [PARENT] });
@@ -148,7 +148,7 @@ async function voiceCall(options: { greeting?: boolean; numberContinueMs?: numbe
     history: memoryWordingHistoryStore(),
     events: learningEvents(memoryLearningEventStore({ children: [{ id: CHILD, parentId: PARENT }], tests: [{ id: TEST, childId: CHILD }] })),
     rebuild: vi.fn(async () => true),
-    model: (id) => (id === null || id === "fake" ? options.model ?? (options.workerOpening ? ruleConversationalModel() : ruleMayaModel()) : null),
+    model: (id) => (id === null || id === "fake" ? options.model ?? (options.childFirst ? ruleConversationalModel() : ruleMayaModel()) : null),
     isTestFamily: async (p) => p === PARENT,
     clock: () => Date.now(),
     newId: () => `00000000-0000-4000-8000-${String(++n).padStart(12, "0")}`,
@@ -170,13 +170,12 @@ async function voiceCall(options: { greeting?: boolean; numberContinueMs?: numbe
   const sender = createBoardSender({ sessionId: started.view.id, senderId: "worker", transport: createMemoryTransport(receiver) });
   const board = createBoardSpeech({ sender, now: () => Date.now(), observe: (snapshot) => opened.call.observeBoard(snapshot) });
   const stage = vi.spyOn(board, "stage");
-  const workerOpening = typeof options.workerOpening === "string" ? options.workerOpening : options.workerOpening ? voiceOpening(opened.call.session) : null;
   const run = new VoiceCallRun(session, opened.call, {
     board, timers: clock.timers, notify: () => {},
     ...(options.greeting ? GREETED : {}),
     ...(options.numberContinueMs !== undefined ? { numberContinueMs: options.numberContinueMs } : {}),
     ...(options.patience ? { patience: options.patience } : {}),
-    ...(workerOpening ? { opening: workerOpening } : {}),
+    childOpens: childOpens(opened.call.session),
   });
   await run.agentJoined();
   await session.start({ agent: run.agent });
@@ -187,8 +186,8 @@ async function voiceCall(options: { greeting?: boolean; numberContinueMs?: numbe
   const said = () => (providers.tts as FakeTTS).spoken;
   options.beforeJoin?.(opened.call);
   await run.childJoined();
-  if (options.opening !== false) await waitFor(() => heard(said()).length > (options.greeting ? GREETING_TEXT.length : 0) && session.agentState === "listening", "the opening");
-  return { clock, said, session, run, stage, board, receiver, calls, call: opened.call, store, id: started.view.id, providers, workerOpening };
+  if (!options.childFirst) await waitFor(() => heard(said()).length > (options.greeting ? GREETING_TEXT.length : 0) && session.agentState === "listening", "the opening");
+  return { clock, said, session, run, stage, board, receiver, calls, call: opened.call, store, id: started.view.id, providers };
 }
 
 describe("the turn and interruption settings of a session", () => {
@@ -279,7 +278,9 @@ describe("the greeting", () => {
   });
 });
 
-describe("the worker's own opening (the opening's speed, Savar 2026-11-13)", () => {
+const HELLO = spokenMath("Hi, I'm Maya, your AI tutor. How would you start 27 plus 39?");
+
+describe("a call where the child may speak first", () => {
   const heldStart = (fail = false) => {
     let release!: () => void;
     const gate = new Promise<void>((resolve) => { release = resolve; });
@@ -296,96 +297,225 @@ describe("the worker's own opening (the opening's speed, Savar 2026-11-13)", () 
     };
     return { hold, release: () => release(), started };
   };
-
-  it("is the first words in the voice, said once, and the start's own words are not said again", async () => {
-    const start = heldStart();
-    const c = await voiceCall({ workerOpening: true, opening: false, beforeJoin: start.hold });
-    expect(c.workerOpening).toBe(openingLine(PKG as Parameters<typeof openingLine>[0]));
-    const opening = spokenMath(c.workerOpening!);
-    await waitFor(() => heard(c.said()).length >= opening.length, "the opening");
-    expect(heard(c.said())).toBe(opening);
-    expect(c.call.session.startedAt).toBeNull();
-    start.release();
-    await waitFor(() => c.call.session.startedAt !== null && c.session.agentState === "listening", "the start");
+  const quietCall = async (options: Parameters<typeof voiceCall>[0] = {}) => {
+    const speech = new ProbeSTT();
+    const c = await voiceCall({ childFirst: true, speech, ...options });
+    await waitFor(() => c.call.session.startedAt !== null, "the start");
     await c.call.settled();
     await c.board.settled();
     await pause();
-    expect(heard(c.said())).toBe(opening);
-    expect(times(heard(c.said()), opening)).toBe(1);
-    expect(start.started).toEqual([[]]);
-    const view = (await c.calls.view(c.id))!;
-    expect(view.transcript.find((l) => l.speaker === "maya")?.text).toBe(c.workerOpening);
-    expect(c.call.session.batches).toBe(1);
-    const shown = c.receiver.snapshot().events.flatMap((e) => (e.kind === "batch" ? [e.batchId] : []));
-    expect(shown).toEqual([`${c.id}-b1`]);
-    expect(c.receiver.staged()).toEqual([]);
-    expect(c.stage).toHaveBeenCalledTimes(1);
-  });
-
-  it("does not cut the opening's audio to show the question's batch", async () => {
-    const start = heldStart();
-    const c = await voiceCall({ workerOpening: true, opening: false, beforeJoin: start.hold });
-    const opening = spokenMath(c.workerOpening!);
-    start.release();
-    await waitFor(() => c.call.session.startedAt !== null && c.session.agentState === "listening", "the start");
-    await c.board.settled();
+    return { ...c, speech };
+  };
+  const settle = async (c: { call: VoiceCall; session: voice.AgentSession }) => {
+    await waitFor(() => c.session.agentState === "listening" && !c.call.working, "the call to settle");
+    await c.call.settled();
     await pause();
-    expect(heard(c.said())).toBe(opening);
-    expect(c.receiver.snapshot().events.filter((e) => e.kind === "batch")).toHaveLength(1);
-    expect(c.receiver.snapshot().events.some((e) => e.kind === "cancelled")).toBe(false);
+  };
+
+  it("shows the question at once and makes no sound", async () => {
+    const c = await quietCall();
+    expect(c.said()).toEqual([]);
+    expect(c.session.agentState).toBe("listening");
+    expect(c.receiver.snapshot().events.flatMap((e) => (e.kind === "batch" ? [e.batchId] : []))).toEqual([`${c.id}-b1`]);
+    expect(c.receiver.staged()).toEqual([]);
+    expect((await c.calls.view(c.id))!.transcript).toEqual([]);
   });
 
-  it("is followed by the greeting", async () => {
-    const c = await voiceCall({ workerOpening: true, greeting: true, opening: false });
-    const opening = spokenMath(c.workerOpening!);
-    await waitFor(() => heard(c.said()).includes(GREETING_TEXT), "the greeting");
-    expect(heard(c.said()).startsWith(opening)).toBe(true);
-    expect(heard(c.said())).toBe(`${opening} ${GREETING_TEXT}`);
+  it("says the short hello once when the child stays quiet", async () => {
+    const c = await quietCall();
+    await c.clock.advance(PAUSES.firstWordsMs - 1_000);
+    await pause();
+    expect(c.said()).toEqual([]);
+    await c.clock.advance(1_000);
+    await waitFor(() => heard(c.said()) === HELLO, "the hello");
+    await settle(c);
+    expect((await c.calls.view(c.id))!.transcript.filter((l) => l.speaker !== "note").map((l) => [l.speaker, l.text])).toEqual([["maya", "Hi, I'm Maya, your AI tutor. How would you start 27 plus 39?"]]);
+    await c.clock.advance(PAUSES.firstWordsMs + 1_000);
+    await pause();
+    expect(heard(c.said())).toBe(HELLO);
+  });
+
+  it("answers a hi with the short hello, and does not say it again", async () => {
+    const c = await quietCall();
+    c.speech.says("Hi Maya!");
+    await waitFor(() => heard(c.said()) === HELLO, "the hello");
+    await settle(c);
+    await c.clock.advance(PAUSES.firstWordsMs + 1_000);
+    await pause();
+    expect(times(heard(c.said()), HELLO)).toBe(1);
+  });
+
+  it("lets a child who says um go on, and says the hello only after the quiet", async () => {
+    const c = await quietCall();
+    c.speech.says("Um...");
+    await waitFor(() => c.call.session.turns.length === 1, "the child's um");
+    await settle(c);
+    expect(c.said()).toEqual([]);
+    await c.clock.advance(PAUSES.firstWordsMs - 500);
+    await pause();
+    expect(c.said()).toEqual([]);
+    await c.clock.advance(500);
+    await waitFor(() => heard(c.said()) === HELLO, "the hello");
+  });
+
+  it("answers the math with no hello", async () => {
+    const c = await quietCall();
+    c.speech.says("I got 56.");
+    await waitFor(() => c.said().length > 0, "the answer");
+    await settle(c);
+    await c.clock.advance(PAUSES.firstWordsMs + 1_000);
+    await pause();
+    expect(heard(c.said())).not.toContain("Hi, I'm Maya");
+    expect((await c.calls.view(c.id))!.transcript[0]).toMatchObject({ speaker: "child", text: "I got 56." });
+  });
+
+  it("starts the wait again when the child makes a sound", async () => {
+    const c = await quietCall();
+    await c.clock.advance(3_000);
+    c.speech.send(stt.SpeechEventType.START_OF_SPEECH);
+    await waitFor(() => c.session.userState === "speaking", "the child's sound");
+    await c.clock.advance(2_000);
+    await pause();
+    expect(c.said()).toEqual([]);
+    c.speech.send(stt.SpeechEventType.END_OF_SPEECH);
+    await waitFor(() => c.session.userState !== "speaking", "the end of the sound");
+    await c.clock.advance(1_000);
+    await c.clock.advance(PAUSES.firstWordsMs - 1_500);
+    await pause();
+    expect(c.said()).toEqual([]);
+    await c.clock.advance(500);
+    await waitFor(() => heard(c.said()) === HELLO, "the hello");
+  });
+
+  it("waits for the rest when the child's words come slowly", async () => {
+    const c = await quietCall();
+    await c.clock.advance(3_500);
+    c.speech.send(stt.SpeechEventType.INTERIM_TRANSCRIPT, "So I think");
+    await pause();
+    await c.clock.advance(3_000);
+    await c.clock.advance(500);
+    await pause();
+    expect(c.said()).toEqual([]);
   });
 
   it("makes a child turn that comes while the start is still saving wait for the start, and then answers it", async () => {
     const start = heldStart();
-    const c = await voiceCall({ workerOpening: true, opening: false, beforeJoin: start.hold });
-    const opening = spokenMath(c.workerOpening!);
-    await waitFor(() => heard(c.said()) === opening && c.session.agentState === "listening", "the opening");
+    const speech = new ProbeSTT();
+    const c = await voiceCall({ childFirst: true, speech, beforeJoin: start.hold });
     const asked = vi.spyOn(c.call, "child");
-    c.providers.fakeSpeech!.say("I got 56.");
+    await pause();
+    speech.says("I got 56.");
     await pause();
     await pause();
     expect(asked).not.toHaveBeenCalled();
-    expect(heard(c.said())).toBe(opening);
+    expect(c.said()).toEqual([]);
     start.release();
     await waitFor(() => asked.mock.calls.length === 1, "the turn after the start");
     expect(asked.mock.calls[0][0]).toBe("I got 56.");
-    await waitFor(() => heard(c.said()).length > opening.length && c.session.agentState === "listening", "the answer");
-    expect(c.call.session.startedAt).not.toBeNull();
+    await waitFor(() => c.said().length > 0 && c.session.agentState === "listening", "the answer");
+    expect(heard(c.said())).not.toContain("Hi, I'm Maya");
   });
 
-  it("is not said twice to a child who drops and rejoins before the start is saved", async () => {
+  it("starts once and says one hello to a child who drops and rejoins before the start is saved", async () => {
     const start = heldStart();
-    const c = await voiceCall({ workerOpening: true, opening: false, beforeJoin: start.hold });
-    const opening = spokenMath(c.workerOpening!);
-    await waitFor(() => heard(c.said()) === opening && c.session.agentState === "listening", "the opening");
+    const c = await voiceCall({ childFirst: true, beforeJoin: start.hold });
     await c.run.childLeft("dropped");
     await c.run.childJoined();
     start.release();
     await waitFor(() => c.call.session.startedAt !== null, "the start");
     await c.call.settled();
     await pause();
-    expect(times(heard(c.said()), opening)).toBe(1);
-    expect(heard(c.said())).toBe(opening);
-    expect(start.started).toHaveLength(1);
+    expect(c.said()).toEqual([]);
+    await c.clock.advance(PAUSES.firstWordsMs);
+    await waitFor(() => heard(c.said()) === HELLO, "the hello");
+    await settle(c);
+    expect(times(heard(c.said()), HELLO)).toBe(1);
+    expect(start.started).toEqual([[]]);
+  });
+
+  it("waits again for a child who drops and rejoins before the hello", async () => {
+    const c = await quietCall();
+    await c.clock.advance(3_000);
+    await c.run.childLeft("dropped");
+    await c.clock.advance(3_000);
+    expect(c.said()).toEqual([]);
+    await c.run.childJoined();
+    await c.clock.advance(PAUSES.firstWordsMs - 1_000);
+    await pause();
+    expect(c.said()).toEqual([]);
+    await c.clock.advance(1_000);
+    await waitFor(() => heard(c.said()) === HELLO, "the hello");
+  });
+
+  it("says the closing words when the call has to close as it starts", async () => {
+    const line = "That is all our time for this week.";
+    const c = await voiceCall({ childFirst: true, beforeJoin: (call) => {
+      vi.spyOn(call, "start").mockResolvedValue({ say: [line], newBatches: 0, safetyMessage: null, ended: true });
+    } });
+    await waitFor(() => c.run.done !== null, "the end");
+    await c.run.done;
+    expect(heard(c.said())).toBe(line);
+  });
+
+  it("leaves the hello to the worker that takes the call over", async () => {
+    const c = await quietCall();
+    const opened = await c.calls.openVoice(c.id, { speechToText: "fake", voice: "fake" }, null);
+    if (!opened.ok) throw new Error(opened.error);
+    const config = voiceProviders({});
+    if (!config.ok) throw new Error("fake providers");
+    const made = await makeProviders(config, { fakeMsPerChar: 1 });
+    const session = voiceSession(made, { endpointingMs: 20, aecWarmupDuration: 0 });
+    session.input.audio = new SilentMicrophone();
+    session.output.audio = new Speaker();
+    const run = new VoiceCallRun(session, opened.call, { timers: c.clock.timers, notify: () => {}, childOpens: childOpens(opened.call.session) });
+    await run.agentJoined();
+    await session.start({ agent: run.agent });
+    await run.childJoined();
+    await pause();
+    const said = () => heard((made.tts as FakeTTS).spoken);
+    expect(said()).toBe("");
+    await c.clock.advance(PAUSES.firstWordsMs);
+    await waitFor(() => said() === HELLO, "the hello");
+    await run.finish({ detail: "test over" });
   });
 
   it("ends the call with a technical outcome when the start fails", async () => {
     const start = heldStart(true);
-    const c = await voiceCall({ workerOpening: true, opening: false, beforeJoin: start.hold });
+    const c = await voiceCall({ childFirst: true, beforeJoin: start.hold });
     start.release();
     await waitFor(() => c.run.done !== null, "the end");
     await c.run.done;
     const record = (await c.store.get(c.id))!;
     expect(record.status).toBe("ended");
     expect(record.outcome?.reason).toBe("technical_issue");
+  });
+});
+
+describe("the wait before the hello", () => {
+  const wait = () => {
+    let at = 0;
+    const w = new OpeningWait(() => at);
+    w.joined();
+    return { w, to: (ms: number) => { at = ms; } };
+  };
+
+  it("is four seconds of quiet, counted again after each sound and each word", () => {
+    const { w, to } = wait();
+    expect(w.leftMs()).toBe(4_000);
+    to(3_000); w.sound(); to(3_500); w.soundEnded();
+    expect(w.leftMs()).toBe(4_000);
+    to(5_000); w.words(); to(6_000);
+    expect(w.leftMs()).toBe(3_000);
+    to(9_000);
+    expect(w.leftMs()).toBe(0);
+  });
+
+  it("is a shorter pause once noise has gone on for six seconds without a word", () => {
+    const { w, to } = wait();
+    to(1_000); w.sound(); to(7_000); w.soundEnded();
+    expect(w.leftMs()).toBe(2_500);
+    w.words();
+    expect(w.leftMs()).toBe(4_000);
   });
 });
 
@@ -424,40 +554,23 @@ describe("the speech-to-text's silence limit while Maya asks for a number", () =
     expect(log.sets.at(-1)).toEqual(asks ? number : normal);
   });
 
-  it("stay normal after the worker's own opening, which asks for no number, and for the child's first turn", async () => {
+  it("stay normal while the child may speak first, after the hello, and for the child's first turn", async () => {
     const log = patienceLog();
     const speech = new ProbeSTT();
-    const c = await voiceCall({ patience: log.patience, speech, workerOpening: true, opening: false });
-    expect(c.workerOpening!.trim().endsWith("What part is confusing, or where do you need help?")).toBe(true);
-    await waitFor(() => c.call.session.startedAt !== null && c.session.agentState === "listening" && c.said().length > 0, "the opening");
+    const c = await voiceCall({ patience: log.patience, speech, childFirst: true });
+    await waitFor(() => c.call.session.startedAt !== null, "the start");
     await c.call.settled();
     await pause();
-    expect(openingAsksForNumber(c.workerOpening!)).toBe(false);
     expect(log.sets).toEqual([]);
     speech.says("Hi Maya.");
-    await waitFor(() => c.session.agentState === "listening" && c.said().length > 1, "the answer");
+    await waitFor(() => heard(c.said()) === HELLO && c.session.agentState === "listening", "the hello");
     await c.call.settled();
     await pause();
-    const last = c.call.session.turns.filter((t) => t.speaker === "maya").at(-1)!.text;
-    expect(log.sets).toEqual(asksForNumber(last, c.call.session.state) ? [number] : []);
-  });
-
-  it("are the number limits after a worker's opening that asks for a number, and normal again at the child's turn", async () => {
-    const log = patienceLog();
-    const speech = new ProbeSTT();
-    const opening = "Hi Leah, I'm Maya. What is 27 plus 39?";
-    const c = await voiceCall({ patience: log.patience, speech, workerOpening: opening, opening: false });
-    await waitFor(() => c.call.session.startedAt !== null && log.sets.length >= 1, "the opening's limits");
-    expect(c.call.session.state).toBe("OPEN");
-    expect(openingAsksForNumber(opening)).toBe(true);
-    expect(log.sets).toEqual([number]);
-    speech.says("I got 56.");
-    await waitFor(() => log.sets.length >= 2, "the turn");
-    expect(log.sets[1]).toEqual(normal);
+    expect(log.sets).toEqual([]);
   });
 
   it("is untouched when the route has no live update", async () => {
-    const c = await voiceCall({ opening: true });
+    const c = await voiceCall({});
     c.providers.fakeSpeech!.say("I got 56.");
     await waitFor(() => c.session.agentState === "listening" && c.said().length > 1, "the answer");
     expect(c.said().length).toBeGreaterThan(1);

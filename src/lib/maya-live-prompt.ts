@@ -1,13 +1,7 @@
-import type { Session } from "@/lib/maya";
+import { helloLine, type Session } from "@/lib/maya";
 import { stepFacts, tutorKind } from "@/lib/maya/tutor";
 import { answerText, stepLine } from "@/lib/maya-live-words";
 import type { OperationPackage } from "@/lib/question-package";
-
-const SHORT_QUESTION = 24;
-function hello(question: string): string {
-  const sum = question.replace(/\s*=\s*[?□_]+\s*$/, "").trim();
-  return `Hi, I'm Maya, your AI tutor. How would you start ${sum && sum.length <= SHORT_QUESTION && /^[\d\s.,+×÷*/()−–-]+$/.test(sum) ? sum : "this question"}?`;
-}
 
 export function liveInstructions(session: Session): string {
   const pkg = session.package as OperationPackage;
@@ -31,7 +25,7 @@ Silence: When you ask something, give them time. Silence alone is not a reason t
 
 Delegation policy: Handle the lesson yourself. Never delegate. Never mention notes, facts, checking or anyone helping you.
 
-Starting: The child goes first. Make no sound until you hear them or you're asked to speak. If all they say is hi, or they ask what to do, say only this: "${hello(pkg.text)}" If they start with the math, skip the hello and answer that.
+Starting: The child goes first. Make no sound until you hear them or you're asked to speak. If all they say is hi, or they ask what to do, say only this: "${helloLine(pkg.text)}" If they start with the math, skip the hello and answer that.
 
 The question: ${pkg.text}
 The answer is ${answerText(pkg.answer.value)}. Keep it private until they reach it or ask to see it worked out.
@@ -64,5 +58,5 @@ Safety: If the child says anything about being hurt, unsafe, or wanting to hurt 
 export function liveOpening(session: Session, hide: (text: string) => string): string {
   const said = session.turns.flatMap((t) => (t.speaker === "child" ? [hide(t.text)] : [])).join(" ");
   if (said) return `The child has spoken and you have not answered yet. They said: "${said.slice(-400)}" Answer that now, as your starting instructions say. Stop at once if they speak.`;
-  return `The child is here and has not said anything yet. Say only this, warmly: "${hello(session.package?.text ?? "")}" Stop at once if they speak.`;
+  return `The child is here and has not said anything yet. Say only this, warmly: "${helloLine(session.package?.text ?? "")}" Stop at once if they speak.`;
 }
