@@ -300,9 +300,6 @@
    "keeps every page approval when a word problem or scenario that no sheet draws on changes": "Windows",
    "counts a page approval recorded with the hash from before UNI-404 while the level gives that hash, and not after a word problem changes": "Windows"
   },
-  "src/lib/workbook-v2-bank/freeze-level.test.ts": {
-   "refuses until each edited item is approved at its new revision, then freezes content only and builds the same book from the stored snapshot": "Windows"
-  },
   "src/lib/workbook-v2-bank/story-uses.test.ts": {
    "changes for every sheet that draws on a changed question, scenario or region pack, and for no other sheet": "Windows",
    "covers a scenario's limit for a slot of a question the sheet names, and not a limit that only an unused question reads": "Windows"
