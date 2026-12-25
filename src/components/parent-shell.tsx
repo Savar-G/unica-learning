@@ -3,8 +3,8 @@
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type ReactNode, type Ref, type RefObject } from "react";
-import { SaveTimeZone } from "@/components/account";
 import { ParentIcon } from "@/components/parent-icons";
+import { SaveTimeZone } from "@/components/save-time-zone";
 import type { ChildView } from "@/lib/parent-view";
 import { ACCOUNT_PATH, activeTab, addressChild, childDetail, childSwitchPath, lastChildCookie, navGroups, phoneLabel, phoneNav, pickChild, tabLinks, type NavTab, type TabLink } from "@/lib/parent-shell";
 import { feedbackLink } from "@/lib/feedback";
