@@ -155,7 +155,7 @@ async function main() {
   const rootDir = resolve(dirname(fileURLToPath(import.meta.url)), "..");
   const summary = await runPrePushChecks({ rootDir, budgetDir: localBudgetDir(rootDir), stdin: stdinText });
   if (!summary) {
-    console.log("[pre-push] Reusing recent check:fast success for this clean commit.");
+    console.log("[pre-push] Reusing recent check:fast success for these files.");
     return;
   }
 
