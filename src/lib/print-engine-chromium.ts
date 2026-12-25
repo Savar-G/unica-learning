@@ -1,8 +1,10 @@
+import type { ChildProcess } from "node:child_process";
+import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import jsQR from "jsqr";
 import puppeteer from "puppeteer-core";
 import sharp from "sharp";
-import type { MeasuredElement, PrintEngine } from "@/lib/workbook-render";
+import type { MeasuredElement, PrintEngine, PrintJob, PrintOutput, TrialPrintEngine } from "@/lib/workbook-render";
 
 const MAC_BROWSERS = [
   "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
@@ -146,6 +148,12 @@ function inkSets(pieces: ReadonlyMap<number, readonly Rect[]>, alone: boolean): 
   return sets;
 }
 
+function clearInkSet(pieces: ReadonlyMap<number, readonly Rect[]>, alone: boolean): number[][] {
+  if (alone) return inkSets(pieces, true);
+  const clear = [...pieces].filter(([node, lines]) => [...pieces].every(([other, rects]) => other === node || !lines.some((a) => rects.some((b) => overlap(a, b, 1)))));
+  return clear.length ? [clear.map(([node]) => node)] : [];
+}
+
 type Grey = { data: Uint8Array; width: number; height: number };
 
 async function grey(png: Uint8Array): Promise<Grey> {
@@ -240,14 +248,26 @@ export function stoppableStart<T extends { close(): Promise<void> }>(start: () =
   });
 }
 
-async function printWithPage(page: Awaited<ReturnType<Awaited<ReturnType<typeof puppeteer.launch>>["newPage"]>>, job: Parameters<PrintEngine["print"]>[0], timeoutMs: number) {
+type Browser = Awaited<ReturnType<typeof puppeteer.launch>>;
+type BrowserPage = Awaited<ReturnType<Browser["newPage"]>>;
+
+async function loadJob(page: BrowserPage, job: PrintJob, timeoutMs: number) {
   await page.setViewport({ width: job.page.width, height: job.page.height, deviceScaleFactor: job.scale });
   await page.emulateMediaType("print");
   await page.setContent(job.html, { waitUntil: "load", timeout: timeoutMs });
+}
+
+async function measureSheets(page: BrowserPage, job: PrintJob) {
   await page.evaluate("document.fonts.ready.then(() => true)");
   const found = await page.evaluate(MEASURE) as (Omit<MeasuredElement, "textPrinted"> & { runs: Run[] })[];
   const tops = await page.evaluate(SHEET_TOPS) as number[];
   if (tops.length !== job.sheets) throw new Error(`print engine: ${tops.length} sheets for ${job.sheets}`);
+  return { found, tops };
+}
+
+async function printWithPage(page: BrowserPage, job: PrintJob, timeoutMs: number, setsToHide = inkSets): Promise<PrintOutput> {
+  await loadJob(page, job, timeoutMs);
+  const { found, tops } = await measureSheets(page, job);
   const shoot = (top: number) => page.screenshot({
     type: "png", captureBeyondViewport: true, clip: { x: 0, y: top, width: job.page.width, height: job.page.height },
   });
@@ -281,7 +301,7 @@ async function printWithPage(page: Awaited<ReturnType<Awaited<ReturnType<typeof 
       .map(([node, rs]) => [node, [...rs.values()]]));
     if (!pieces.size) continue;
     const withText = await grey(images[i].png);
-    for (const set of inkSets(pieces, spreads[i])) {
+    for (const set of setsToHide(pieces, spreads[i])) {
       await hide.evaluate((el, css) => { el.textContent = css; }, `${set.map((n) => `[data-ink="${n}"]`).join(",")}{opacity:0!important}`);
       const withoutText = await grey(await shoot(top));
       for (const node of set) {
@@ -293,8 +313,133 @@ async function printWithPage(page: Awaited<ReturnType<Awaited<ReturnType<typeof 
   return { pdf, pdfPages: pdfPageCount(pdf), images, measured };
 }
 
-export function chromiumPrintEngine(): PrintEngine {
+async function stopBrowser(browser: Browser): Promise<void> {
+  const proc = browser.process();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    await Promise.race([
+      browser.close().catch(() => undefined),
+      new Promise<void>((resolve) => { timer = setTimeout(resolve, 3_000); }),
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
+    if (proc && proc.exitCode === null) {
+      try { proc.kill("SIGKILL"); } catch { }
+    }
+  }
+}
+
+const TRIAL_FAILURES = 2;
+const TRIALS_PER_BROWSER = 400;
+const TRIAL_TIMEOUT_MS = 30_000;
+
+const QR_LINKS = `[...document.querySelectorAll("[data-sheet]")].map((s) => s.querySelector('[data-measure="qr"]')?.getAttribute("data-qr-link") ?? null)`;
+
+type TrialTab = { browser: Browser; page: BrowserPage };
+
+interface TrialOptions {
+  timeoutMs?: number;
+  onBrowser?(process: ChildProcess | null): void;
+}
+
+async function measureTrial(page: BrowserPage, job: PrintJob, timeoutMs: number): Promise<PrintOutput> {
+  await loadJob(page, job, timeoutMs);
+  const { found } = await measureSheets(page, job);
+  const links = await page.evaluate(QR_LINKS) as (string | null)[];
+  const everyLine = new Set(found.flatMap((m) => m.runs.map(lineKey)));
   return {
+    pdf: new Uint8Array(), pdfPages: job.sheets,
+    images: links.map((qrText) => ({ png: new Uint8Array(), width: Math.round(job.page.width * job.scale), height: Math.round(job.page.height * job.scale), qrText })),
+    measured: found.map(({ runs, ...m }) => ({ ...m, textPrinted: textPrinted(runs, everyLine) })),
+  };
+}
+
+async function inTime<T>(page: BrowserPage, timeoutMs: number, work: () => Promise<T>): Promise<T> {
+  let give!: (e: Error) => void;
+  const stopped = new Promise<never>((_, reject) => { give = reject; });
+  const timer = setTimeout(() => give(new Error(`print engine: a trial page took over ${timeoutMs} ms`)), timeoutMs);
+  page.on("error", give);
+  try {
+    return await Promise.race([work(), stopped]);
+  } finally {
+    clearTimeout(timer);
+    page.off("error", give);
+  }
+}
+
+function trialPrintEngine(print: PrintEngine["print"], { timeoutMs = TRIAL_TIMEOUT_MS, onBrowser }: TrialOptions): TrialPrintEngine {
+  let tab: TrialTab | null = null;
+  let failures = 0;
+  let used = 0;
+  let turn: Promise<unknown> = Promise.resolve();
+  const known = new Map<string, PrintOutput>();
+
+  const close = async () => {
+    const was = tab;
+    tab = null;
+    if (was) await stopBrowser(was.browser);
+  };
+
+  const start = async (signal?: AbortSignal): Promise<TrialTab> => {
+    const chromium = await findChromium();
+    if (!chromium) throw new Error("print engine: no Chromium here; set CHROMIUM_PATH");
+    const browser = await stoppableStart(() => puppeteer.launch({ ...chromium, headless: true, timeout: timeoutMs, signal }), signal);
+    onBrowser?.(browser.process());
+    try {
+      return { browser, page: await browser.newPage() };
+    } catch (e) {
+      await stopBrowser(browser);
+      throw e;
+    }
+  };
+
+  const inTab = async (job: PrintJob, work: (page: BrowserPage) => Promise<PrintOutput>): Promise<PrintOutput> => {
+    while (failures < TRIAL_FAILURES) {
+      try {
+        if (used >= TRIALS_PER_BROWSER) await close();
+        if (!tab) {
+          tab = await start(job.signal);
+          used = 0;
+        }
+        used++;
+        const { page } = tab;
+        return await inTime(page, timeoutMs, () => work(page));
+      } catch (e) {
+        await close();
+        if (job.signal?.aborted) throw e;
+        failures++;
+        console.warn(`print engine: a trial page failed (${failures} of ${TRIAL_FAILURES}): ${e instanceof Error ? e.message.split("\n")[0] : String(e)}`);
+      }
+    }
+    return print(job);
+  };
+
+  const inTurn = (job: PrintJob, work: () => Promise<PrintOutput>) => {
+    const mine = turn.then(() => {
+      job.signal?.throwIfAborted();
+      return work();
+    });
+    turn = mine.catch(() => undefined);
+    return mine;
+  };
+
+  return {
+    close,
+    print: (job) => inTurn(job, async () => {
+      const key = createHash("sha256").update(job.html).digest("hex");
+      return known.get(key) ?? await inTab(job, async (page) => {
+        const output = await measureTrial(page, job, timeoutMs);
+        known.set(key, output);
+        return output;
+      });
+    }),
+    printInked: (job) => inTurn(job, () => inTab(job, (page) => printWithPage(page, job, timeoutMs, clearInkSet))),
+  };
+}
+
+export function chromiumPrintEngine(o: { trials?: TrialOptions } = {}): PrintEngine {
+  const engine: PrintEngine = {
+    trials: () => trialPrintEngine((job) => engine.print(job), o.trials ?? {}),
     async print(job) {
       job.signal?.throwIfAborted();
       const chromium = await findChromium();
@@ -314,11 +459,11 @@ export function chromiumPrintEngine(): PrintEngine {
       }
     },
   };
+  return engine;
 }
 
 // External (@sparticuz/chromium / Puppeteer): createBrowserContext() disconnects --single-process headless shell on Linux, so reuse tabs in the default context.
 export function sharedChromiumPrintEngine(): PrintEngine & { close(): Promise<void> } {
-  type Browser = Awaited<ReturnType<typeof puppeteer.launch>>;
   let browserPromise: Promise<Browser> | null = null;
   let closed = false;
 
@@ -328,20 +473,7 @@ export function sharedChromiumPrintEngine(): PrintEngine & { close(): Promise<vo
     browserPromise = null;
     if (!current) return;
     const browser = await current.catch(() => null);
-    if (!browser) return;
-    const proc = browser.process();
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    try {
-      await Promise.race([
-        browser.close().catch(() => undefined),
-        new Promise<void>((resolve) => { timer = setTimeout(resolve, 3_000); }),
-      ]);
-    } finally {
-      if (timer) clearTimeout(timer);
-      if (proc && proc.exitCode === null) {
-        try { proc.kill("SIGKILL"); } catch { }
-      }
-    }
+    if (browser) await stopBrowser(browser);
   };
 
   const getBrowser = async (timeoutMs: number, waitsMs: number[]): Promise<Browser> => {

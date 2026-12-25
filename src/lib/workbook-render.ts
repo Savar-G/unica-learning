@@ -97,6 +97,13 @@ export interface PrintOutput {
 
 export interface PrintEngine {
   print(job: PrintJob): Promise<PrintOutput>;
+  trials?(): TrialPrintEngine;
+}
+
+export interface TrialPrintEngine {
+  print(job: PrintJob): Promise<PrintOutput>;
+  printInked(job: PrintJob): Promise<PrintOutput>;
+  close(): Promise<void>;
 }
 
 export type RenderResult =
