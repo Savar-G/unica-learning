@@ -170,3 +170,14 @@ it("reads only frozen plan topics without receipts or marks, and requires a ship
   expect(receipts).not.toHaveBeenCalled();
   expect(marks).not.toHaveBeenCalled();
 });
+
+it.each(["books", "approvals", "pages"] as const)("starts %s for a named book before the family check ends, and a failed read never changes the answer that check gives", async early => {
+  const store = memoryScheduleStore(fixture()), named = { child: "c1", book: "b1" };
+  let reads = 0, readsFirst = 0;
+  store[early] = () => { reads++; return Promise.reject<never>(new Error("Read failed")); };
+  store.children = async () => { readsFirst = reads; return []; };
+  expect(await readSchedule(store, "p1", named)).toEqual({ kind: "not-found" });
+  expect(readsFirst).toBe(1);
+  store.children = async () => { throw new Error("Schedule family unavailable"); };
+  expect(await readSchedule(store, "p1", named)).toEqual({ kind: "unavailable", child: null });
+});
