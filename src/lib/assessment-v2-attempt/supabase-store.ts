@@ -45,7 +45,7 @@ function attemptOf(row: unknown): AttemptV2Row {
 }
 
 function answerOf(row: unknown, position: number): AttemptV2AnswerRow {
-  if (!isRec(row) || row.position !== position || typeof row.right !== "boolean"
+  if (!isRec(row) || int(row, "position") !== position || typeof row.right !== "boolean"
     || !Array.isArray(row.boxes) || !row.boxes.length || !row.boxes.every(box => typeof box === "string")) {
     throw new InvalidAttemptData("answer");
   }
@@ -106,18 +106,19 @@ export function supabaseAssessmentV2Store(db: AssessmentV2Db): AssessmentV2Store
       if (error) fail("read attempt", error);
       if (data === null) return null;
       const attempt = attemptOf(data);
-      const rows = answerRowsOf(isRec(data) ? data[ANSWERS] : null);
+      const answers: AttemptV2AnswerRow[] = [];
+      let page = answerRowsOf(isRec(data) ? data[ANSWERS] : null);
       // External (PostgREST): max-rows silently caps embedded rows too. Newest first, the first position tells how many there are.
-      const total = isRec(rows[0]) ? int(rows[0], "position") + 1 : 0;
-      while (rows.length < total) {
-        const older = await db.from(ANSWERS).select(ANSWER_COLUMNS).eq("attempt_id", id).lt("position", total - rows.length)
+      const total = isRec(page[0]) ? int(page[0], "position") + 1 : 0;
+      for (;;) {
+        for (const row of page) answers.push(answerOf(row, total - 1 - answers.length));
+        if (answers.length >= total) return { attempt, answers: answers.reverse() };
+        const older = await db.from(ANSWERS).select(ANSWER_COLUMNS).eq("attempt_id", id).lt("position", total - answers.length)
           .order("position", { ascending: false }).limit(ANSWER_PAGE_ROWS);
         if (older.error) fail("read answers", older.error);
-        const page = answerRowsOf(older.data);
+        page = answerRowsOf(older.data);
         if (!page.length) throw new InvalidAttemptData("answer page");
-        rows.push(...page);
       }
-      return { attempt, answers: rows.reverse().map(answerOf) };
     },
     async insertAnswer(attemptId, answer, times) {
       const { data, error } = await db.rpc("assessment_v2_insert_answer", {

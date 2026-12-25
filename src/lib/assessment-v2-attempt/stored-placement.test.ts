@@ -85,6 +85,12 @@ describe("stored attempts", () => {
     await expect(fixture({}, () => rows).store.readAttempt(id)).rejects.toThrow(/assessment v2/);
   });
 
+  it("rejects a gap in the positions without asking for older answers", async () => {
+    const page = vi.fn((before: number) => [answer(5), answer(0)].filter(row => row.position < before));
+    await expect(fixture({}, page).store.readAttempt(id)).rejects.toThrow(/assessment v2/);
+    expect(page).toHaveBeenCalledTimes(1);
+  });
+
   it("checks the level, topic and position before replaying a stored verdict", async () => {
     const { store } = fixture({ rules: { ...rules, probeKeyTopics: 1, probeFailWrong: 1, safetyNetQuestions: 1 } });
     const saved = await store.readAttempt(id);
