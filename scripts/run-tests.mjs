@@ -3,6 +3,7 @@ import { localBudgetDir, runCheckProcess, withLocalBudget } from "./local-budget
 import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { parseCLI } from "vitest/node";
 
 const CHROMIUM_TEST_RE = /\b(findChromium|sharedChromiumPrintEngine|describeMatrixPart)\b/;
 const SKIP_DIRS = new Set(["node_modules", ".next", "dist", "out", "build"]);
@@ -29,8 +30,9 @@ export function findChromiumTestFiles(rootDir) {
 }
 
 export function runsWholeSuite(args) {
-  return (args[0] === "--run" || args[0] === "--unit")
-    && args.slice(1).every(arg => arg.startsWith("-") && !/^--(?:all|changed|shard)(?:=|$)/.test(arg));
+  if (args[0] !== "--run" && args[0] !== "--unit") return false;
+  const { filter, options } = parseCLI(["vitest", "run", ...args.slice(1)]);
+  return !filter.length && !options.all && !options.changed && !options.shard && !options.config;
 }
 
 async function main(signal) {

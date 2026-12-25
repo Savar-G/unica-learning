@@ -13,7 +13,7 @@ test("the renderer CLI keeps its measured CI shard weight", () => {
 });
 
 test("only an unfiltered local run counts as the whole suite", () => {
-  for (const args of [["--run"], ["--unit"], ["--run", "--maxWorkers=2"]]) assert.equal(runsWholeSuite(args), true, args.join(" "));
+  for (const args of [["--run"], ["--unit"], ["--run", "--maxWorkers=2"], ["--run", "--maxWorkers", "2"], ["--run", "--reporter", "dot"]]) assert.equal(runsWholeSuite(args), true, args.join(" "));
   for (const args of [
     ["--run", "--all"], ["--run", "src/lib/blog.test.ts"], ["--unit", "src/lib/assessment-v2/"], ["--run", "--changed=origin/main"],
     ["--run", "--config", "worker/maya-voice/vitest.config.mts"], ["--chromium"],
