@@ -18,7 +18,6 @@ import {
   type BoardHistory,
   type Change,
   type InkStroke,
-  type KeptStroke,
 } from "@/lib/board-history";
 import type { Batch } from "@/lib/board";
 import type { BoardTab, TabRole } from "@/lib/board-tab";
@@ -94,20 +93,17 @@ export function createBoardSession(o: SessionOptions): BoardSession {
   let role: SessionView["role"] = o.noStore ? "holder" : "opening";
   let tab: SessionTab | null = null;
   let live: Live | null = null;
-  let kept: readonly KeptStroke[] = [];
-  let viewedKept = kept;
+  let kept: readonly InkStroke[] = [];
   let saved = history;
   let clock: { origin: number; base: number } | null = null;
-  let view: SessionView = { history, role, live: null, kept: [] };
+  let view: SessionView = { history, role, live: null, kept };
   const listeners = new Set<() => void>();
   const notes = new Set<(note: SessionNote) => void>();
 
   if (!o.restored) clock = { origin: o.clock(), base: o.still ? mayaWritingEnds(history) : 1 };
 
   const emit = () => {
-    const keptInk = kept === viewedKept ? view.kept : kept.map((k) => k.stroke);
-    viewedKept = kept;
-    view = { history, role, live: live && { erase: live.erase, capture: live.capture, pointer: live.pointer }, kept: keptInk };
+    view = { history, role, live: live && { erase: live.erase, capture: live.capture, pointer: live.pointer }, kept };
     for (const fn of listeners) fn();
   };
   const say = (note: SessionNote) => notes.forEach((fn) => fn(note));
@@ -155,8 +151,8 @@ export function createBoardSession(o: SessionOptions): BoardSession {
   });
 
   const keep = (strokes: readonly InkStroke[]) => {
-    const have = new Set(kept.map((k) => key(k.stroke)));
-    kept = [...kept, ...strokes.filter((s) => !have.has(key(s))).map(keptStroke)];
+    const have = new Set(kept.map(key));
+    kept = [...kept, ...strokes.filter((s) => !have.has(key(s)))];
   };
 
   const unsaved = (): InkStroke[] => {
@@ -355,9 +351,9 @@ export function createBoardSession(o: SessionOptions): BoardSession {
       role = "holder";
       if (stored && takes(stored)) adopt(stored);
       const on = new Set(childStrokes(history).map(key));
-      const back = restoreKept(history, kept.filter((k) => !on.has(key(k.stroke))), now());
+      const back = restoreKept(history, kept.filter((s) => !on.has(key(s))).map(keptStroke), now());
       history = back.history;
-      kept = back.refused;
+      kept = back.refused.map((k) => k.stroke);
       if (kept.length > 0) say("not_added");
       persist();
       passPen();
