@@ -13,7 +13,7 @@ import { OPEN_FAILED, PlacementTestV2, SAVE_FAILED, TAB_NOT_KEPT, type Placement
 import { CLAIM_FAILED } from "@/components/placement-v2-parent";
 import { MAX_CHILDREN } from "@/lib/account";
 import { PlacementFlaggedOnce } from "@/components/placement-funnel-flagged";
-import { FACTS_READ_BACKOFF_MS, FACTS_RECOVERY_LIMIT_MS, FACTS_SHOW_NEXT_MS } from "./placement-v2-facts";
+import { FACTS_READ_BACKOFF_MS, FACTS_RECOVERY_LIMIT_MS } from "./placement-v2-facts";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -416,7 +416,7 @@ describe("the facts warm-up", () => {
     await click(/Submit/);
     await keydown("3");
     await keydown("Enter");
-    await tick(FACTS_SHOW_NEXT_MS - 1);
+    await tick(4000);
     expect(pad()).toBeTruthy();
     expect(enabledPadButtons()).toEqual([]);
     expect(fact()?.textContent).toBe("2 + 6 =8");

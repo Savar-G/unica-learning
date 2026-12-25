@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useRef, useState } from "react";
-import type { FactsStepV2View, RunningFactsV2View } from "@/lib/assessment-v2-attempt/facts-step";
+import type { FactsStepV2View } from "@/lib/assessment-v2-attempt/facts-step";
 import { markFactsContinued } from "@/lib/assessment-v2-attempt/resume-client";
 import {
   endFacts, readAttemptView, readFacts, startFacts, submitFact, type AttemptRef, type V2Reply,
@@ -19,9 +19,7 @@ type ReadFacts = { kind: "read"; pending: PendingFacts | null };
 type FactsAction = "start" | "resume" | PendingFacts | ReadFacts;
 type Damaged = { kind: "damaged"; frozen: { seconds: number; remainingMs: number } | null };
 type Screen = FactsRecovery | { kind: "opening" } | Damaged;
-type Fact = RunningFactsV2View["facts"][number];
-type Timing = { factKey: string; position: number; answerToken: string; following: Fact | undefined; seconds: number; shownAt: number; deadline: number; checkAt: number };
-type Ahead = { factKey: string; position: number; fact: Fact; shownAt: number; typed: { response: string; browserMs: number; at: number } | null };
+type Timing = { factKey: string; position: number; seconds: number; shownAt: number; deadline: number; checkAt: number };
 type Budget = { controller: AbortController; expiresAt: number; timer: ReturnType<typeof setTimeout>; carry: boolean };
 
 export const FACTS_READ_BACKOFF_MS = 250;
@@ -37,7 +35,7 @@ const monotonicNow = () => performance.now();
 const digits = { decimal: false, minus: false };
 
 const reportedDeadline = (sentAt: number, view: FactsStepV2View | null) => view?.status === "running" ? sentAt + view.remainingMs : Infinity;
-const factKeyOf = (position: number, fact: Fact) => `${position}:${fact.id}`;
+const factKeyOf = ({ view, fact }: Extract<FactsRecovery, { kind: "current" | "retry-answer" }>) => `${view.position}:${view.answerToken}:${fact.id}`;
 const timedKinds = new Set<Screen["kind"]>(["current", "retry-answer", "retry-read"]);
 
 const closed = (failure: string): ClosedStage | null => {
@@ -64,9 +62,9 @@ const pause = (ms: number, signal: AbortSignal) => new Promise<void>((resolve) =
   signal.addEventListener("abort", done);
 });
 
-interface FactsRequest { now: () => number; budget: Budget; clock: (sentAt: number, view: FactsStepV2View | null) => FactsClock; live: () => boolean; showNext?: ReturnType<typeof setTimeout> }
+interface FactsRequest { now: () => number; budget: Budget; clock: (sentAt: number, view: FactsStepV2View | null) => FactsClock; live: () => boolean; preview?: () => void }
 
-async function requestFacts(attempt: AttemptRef, action: FactsAction, { now, budget, clock, live, showNext }: FactsRequest) {
+async function requestFacts(attempt: AttemptRef, action: FactsAction, { now, budget, clock, live, preview }: FactsRequest) {
   const { signal } = budget.controller;
   const sample = async (request: () => Promise<V2Reply<FactsStepV2View>>) => {
     const sentAt = now();
@@ -94,11 +92,12 @@ async function requestFacts(attempt: AttemptRef, action: FactsAction, { now, bud
   }
   const opening = typeof action === "string" || action.kind === "read";
 
+  const timer = preview && setTimeout(preview, FACTS_SHOW_NEXT_MS);
   const write = await sample(() => {
     if (opening) return startFacts(attempt, signal);
     return action.kind === "answer" ? submitFact(attempt, action.answer, signal) : endFacts(attempt, signal);
   });
-  clearTimeout(showNext);
+  clearTimeout(timer);
   if (!write) return null;
   const { reply, sentAt } = write;
   if (reply.ok || closed(reply.error) || reply.error === "facts_damaged") {
@@ -139,32 +138,20 @@ export function PlacementFacts({ attempt, mode, onPlacement, onClosed, now = mon
   const [padMounted, setPadMounted] = useState(false);
   const [busy, setBusy] = useState<FactsBusy>(null);
   const [continueFailed, setContinueFailed] = useState(false);
-  const [ahead, setAhead] = useState<Ahead | null>(null);
+  const [previewing, setPreviewing] = useState(false);
+  const lastSaveSlow = useRef(false);
   const inFlight = useRef(false);
   const opened = useRef(false);
   const alive = useRef(false);
   const budget = useRef<Budget | null>(null);
   const gone = useRef<AbortController | null>(null);
   const timingRef = useRef<Timing | null>(null);
-  const aheadRef = useRef<Ahead | null>(null);
 
   const clockAt = useCallback((at: number, reported = Infinity): FactsClock => {
     const shown = timingRef.current;
     const deadline = Math.min(shown?.deadline ?? Infinity, reported);
     return { closed: at >= deadline, stopFrom: shown && at >= shown.checkAt ? shown.position : null };
   }, []);
-
-  const keepAhead = useCallback((next: Ahead | null) => {
-    aheadRef.current = next;
-    setAhead(next);
-  }, []);
-
-  const lookAhead = useCallback(() => {
-    const shown = timingRef.current;
-    if (!shown?.following) return;
-    const position = shown.position + 1;
-    keepAhead({ factKey: factKeyOf(position, shown.following), position, fact: shown.following, shownAt: now(), typed: null });
-  }, [keepAhead, now]);
 
   const spendBudget = useCallback((auto: boolean) => {
     const carried = budget.current;
@@ -194,9 +181,8 @@ export function PlacementFacts({ attempt, mode, onPlacement, onClosed, now = mon
     setScreen({ kind: "retry-read", pending, closed: true });
   }, []);
 
-  const run = useCallback(async function send(action: FactsAction | "continue" | "leave", auto = false, answeredAt?: number): Promise<void> {
+  const run = useCallback(async (action: FactsAction | "continue" | "leave", auto = false, followingId?: string) => {
     if (inFlight.current) return;
-    let waiting: { action: PendingFacts; at: number } | null = null;
     inFlight.current = true;
     const opensQuestion = action === "continue" || action === "leave";
     setBusy(opensQuestion ? "continue" : "check");
@@ -221,11 +207,18 @@ export function PlacementFacts({ attempt, mode, onPlacement, onClosed, now = mon
 
       const spent = spendBudget(auto);
       const clock = (sentAt: number, view: FactsStepV2View | null) => clockAt(now(), reportedDeadline(sentAt, view));
-      const showNext = answeredAt === undefined ? undefined : setTimeout(lookAhead, Math.max(0, answeredAt + FACTS_SHOW_NEXT_MS - now()));
-      const result = await requestFacts(attempt, action, { now, budget: spent, clock, live: () => alive.current, showNext });
+      let previewAt: number | undefined;
+      const preview = lastSaveSlow.current && followingId ? () => {
+        if (!alive.current || navigator.onLine === false) return;
+        previewAt = now();
+        setPreviewing(true);
+      } : undefined;
+      const result = await requestFacts(attempt, action, { now, budget: spent, clock, live: () => alive.current, preview });
       if (!result) return;
       const { reply, next, sentAt } = result;
       const receivedAt = now();
+      setPreviewing(false);
+      lastSaveSlow.current = !!followingId && next.kind === "current" && next.fact.id === followingId && receivedAt - sentAt >= FACTS_SHOW_NEXT_MS;
       const shown = timingRef.current;
       const deadline = next.kind === "current" || next.kind === "retry-answer" ? Math.min(shown?.deadline ?? Infinity, reportedDeadline(sentAt, next.view)) : null;
       spent.carry = next.kind === "current" && deadline !== null && receivedAt >= deadline;
@@ -239,39 +232,27 @@ export function PlacementFacts({ attempt, mode, onPlacement, onClosed, now = mon
           return setScreen({ kind: "damaged", frozen });
         }
       }
-      const front = aheadRef.current;
-      const unsettled = next.kind === "retry-answer" || next.kind === "retry-read" || (next.kind === "current" && !!next.pending);
-      if (!unsettled || !front?.typed) keepAhead(null);
-      const lost = next.kind === "stopped" && !next.notice && !!front?.typed && (next.view.position ?? 0) <= front.position;
-      setScreen(lost ? { ...next, notice: "answer-not-saved" } : next);
+      setScreen(next);
       if (deadline === null || (next.kind !== "current" && next.kind !== "retry-answer")) return;
 
-      const { position, answerToken } = next.view;
-      const factKey = factKeyOf(position, next.fact);
-      const kept = !unsettled && front?.factKey === factKey ? front : null;
+      const factKey = factKeyOf(next);
+      const firstShownAt = next.fact.id === followingId ? previewAt : undefined;
       const nextTiming = {
         factKey,
-        position,
-        answerToken,
-        following: next.view.facts[1],
+        position: next.view.position,
         seconds: next.view.seconds,
-        shownAt: shown?.factKey === factKey ? shown.shownAt : kept?.shownAt ?? receivedAt,
+        shownAt: shown?.factKey === factKey ? shown.shownAt : firstShownAt ?? receivedAt,
         deadline,
         checkAt: Math.min(shown?.checkAt ?? Infinity, receivedAt + next.view.remainingMs),
       };
       timingRef.current = nextTiming;
       setTiming(nextTiming);
       if (receivedAt < deadline) setPadMounted(true);
-      if (kept?.typed) {
-        const { at, ...typed } = kept.typed;
-        waiting = { action: { kind: "answer", position, answer: { factId: next.fact.id, answerToken, ...typed } }, at };
-      }
     } finally {
       inFlight.current = false;
       if (alive.current) setBusy(null);
     }
-    if (waiting) return send(waiting.action, true, waiting.at);
-  }, [attempt, clockAt, keepAhead, lookAhead, now, onClosed, onPlacement, spendBudget]);
+  }, [attempt, clockAt, now, onClosed, onPlacement, spendBudget]);
 
   // External (React StrictMode): detaches and re-attaches ref callbacks in one commit, so abort in-flight requests only on true unmount.
   const life = useCallback((node: HTMLDivElement | null) => {
@@ -335,30 +316,25 @@ export function PlacementFacts({ attempt, mode, onPlacement, onClosed, now = mon
     return () => clearTimeout(timer);
   }, [leaving]);
 
-  const front = onFact ? ahead : null;
-  const fact = front?.fact ?? running?.fact;
-  const factKey = front?.factKey ?? (running ? factKeyOf(running.view.position, running.fact) : "");
-  const value = pendingAnswer?.answer.response ?? (factKey === draft.factKey ? draft.value : "");
-  const editable = onFact && !pendingAnswer && !leaving && (front ? !front.typed : !busy);
-  const locked = useCallback(() => {
-    const next = aheadRef.current;
-    return !editable || deadline === undefined || now() >= deadline || (inFlight.current && (next?.factKey !== factKey || !!next.typed));
-  }, [deadline, editable, factKey, now]);
+  const fact = previewing ? running?.view.facts[1] : running?.fact;
+  const factKey = running ? factKeyOf(running) : "";
+  const value = previewing ? "" : pendingAnswer?.answer.response ?? (factKey === draft.factKey ? draft.value : "");
+  const editable = screen.kind === "current" && !pendingAnswer && !leaving && !busy;
   const press = useCallback((key: PadKey) => {
-    if (locked()) return;
+    if (!editable || deadline === undefined || inFlight.current || now() >= deadline) return;
     setDraft((draft) => {
       const value = draft.factKey === factKey ? draft.value : "";
       return { factKey, value: value.length < 3 || key === "del" ? applyPadKey(value, key, digits) : value };
     });
-  }, [factKey, locked]);
+  }, [deadline, editable, factKey, now]);
   const submit = useCallback(() => {
-    const shown = inFlight.current ? aheadRef.current : timingRef.current;
-    if (locked() || !value || !fact || shown?.factKey !== factKey) return;
-    const at = now();
-    const typed = { response: value, browserMs: Math.round(at - shown.shownAt) };
-    if ("typed" in shown) return keepAhead({ ...shown, typed: { ...typed, at } });
-    void run({ kind: "answer", position: shown.position, answer: { factId: fact.id, answerToken: shown.answerToken, ...typed } }, false, at);
-  }, [fact, factKey, keepAhead, locked, now, run, value]);
+    if (!editable || !value || !running || !timing || now() >= timing.deadline) return;
+    void run({
+      kind: "answer",
+      position: running.view.position,
+      answer: { factId: running.fact.id, response: value, answerToken: running.view.answerToken, browserMs: Math.round(now() - timing.shownAt) },
+    }, false, running.view.facts[1]?.id);
+  }, [editable, now, run, running, timing, value]);
   const keysRef = useAnswerKeys(press, submit, null);
   const seconds = stopped?.seconds ?? frozen?.seconds ?? timed?.seconds ?? null;
 
@@ -402,7 +378,7 @@ export function PlacementFacts({ attempt, mode, onPlacement, onClosed, now = mon
             <>
               <span className="pv2-eyebrow">Quick facts</span>
               <p className="pv2-facts-prompt">Answer as many as you can. Steady is better than fast.</p>
-              <div className="pv2-answer pv2-fact" key={factKey} data-part="fact-prompt" tabIndex={-1} ref={focusOnShow}>
+              <div className="pv2-answer pv2-fact" key={fact.id} data-part="fact-prompt" tabIndex={-1} ref={focusOnShow}>
                 <span>{fact.a} {fact.op === "-" ? "−" : fact.op} {fact.b} =</span>
                 <span className="pv2-box pv2-fact-box is-on" role="status" aria-label="Your answer">{value}</span>
               </div>
