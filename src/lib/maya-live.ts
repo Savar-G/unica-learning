@@ -9,7 +9,7 @@ import { aboutEarlier, bareAnswer, changesAnswer, changesNew, cleanAnswer, gives
 import { childLines, givesHelp, heardTalk, helpedLate, lastAsked, knownValues, onlyWaits, readable, saidJustBefore, statesWhole } from "@/lib/maya-live-asked";
 import { numbersIn, spokenDrawing } from "@/lib/maya-live-board";
 import { asSaid, isUnsure, joinedLine, joinedTens, oneNumber, spelled, unsureNumbers } from "@/lib/maya-live-line";
-import { earliest, endOf, hearing, keepMarks, mayStart, talkBefore, type Said } from "@/lib/maya-live-talk";
+import { earliest, endOf, hearing, keepMarks, mayStart, recoverMoments, talkBefore, type Said } from "@/lib/maya-live-talk";
 import { sameSpot, spotId, type LiveCheck, type MathFix, type Spot } from "@/lib/maya-live-math";
 import { standsAlone } from "@/lib/maya-live-sums";
 import { MAX_LIVE_EVENTS, newLiveReport, type LiveEventKind, type LiveReport } from "@/lib/maya-live-report";
@@ -502,7 +502,7 @@ export function liveSession(options: TextSessionOptions & { resume: SavedTextSes
       report.uncheckedSaid = lines.map(({ said }) => (said ? hidden(said) : null));
     },
     recover() {
-      for (const { spot } of marks().maya) { const { talk, before, other } = talkOf(spot); moments.set(spotId(spot), JSON.stringify([talk, before, other])); }
+      recoverMoments(moments, turns, spelling, marks(), hide);
       let held = report.held ?? [];
       let since = Infinity;
       const release = (until: number) => {
