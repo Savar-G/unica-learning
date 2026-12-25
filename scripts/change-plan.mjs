@@ -1,10 +1,11 @@
 import { testsFor } from "./changed-coverage.mjs";
+import { relatedTests } from "./related-tests.mjs";
 import { localBudgetDir, runCheckProcess, withLocalBudget } from "./local-budget.mjs";
 import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { loadTimings, weightOf } from "../.github/scripts/unit-shards.mjs";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { join, posix, relative, resolve } from "node:path";
+import { join, posix, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { classifyScope, DYNAMIC_READ_RULES, hostedScope, VOICE_WORKER_PATTERN } from "../.github/scripts/pr-scope.mjs";
 
@@ -72,19 +73,12 @@ export function focusedTests(files, related, hints = {}) {
     || a.ms - b.ms || a.file.localeCompare(b.file)).slice(0, 12).map(item => item.file);
 }
 
-async function nodeCheck(args, signal, capture = false) {
-  const { code, output } = await runCheckProcess(process.execPath, args, { signal, capture });
+async function nodeCheck(args, signal) {
+  const { code, output } = await runCheckProcess(process.execPath, args, { signal });
   if (code !== 0) throw Error(output || "Check failed with exit code " + code);
-  return output;
 }
 
-async function listRelated(base, signal) {
-  const output = await nodeCheck(["node_modules/vitest/vitest.mjs", "list", "--filesOnly", "--changed=" + base], signal, "stdout");
-  return output.split(/\r?\n/).map(file => relative(process.cwd(), file).replaceAll("\\", "/"))
-    .filter(f => f.startsWith("src/") && f.endsWith(".test.ts"));
-}
-
-export async function runChanged({ base, files }, args, run, list = listRelated) {
+export async function runChanged({ files }, args, run, list = relatedTests) {
   const { scope, extraTests } = planFor(files);
   const vitest = ["node_modules/vitest/vitest.mjs", "run", "--sequence.shuffle"];
   if (scope.mode === "skip") await run(["scripts/guide-links.mjs"]);
@@ -92,7 +86,7 @@ export async function runChanged({ base, files }, args, run, list = listRelated)
     .map(f => f.replace(/(?:\.test)?\.mjs$/, ".test.mjs")).filter(f => existsSync(f));
   if (tooling.length) await run(["--test", "--test-concurrency=2", ...new Set(tooling)]);
   if (files.some(f => f.startsWith("src/") || (f.startsWith("docs/") && f.endsWith(".json")))) {
-    const related = (await list(base)).filter(f => !extraTests.includes(f));
+    const related = (await list(files)).filter(f => !extraTests.includes(f));
     const selected = focusedTests(files, related);
     if (selected.length < related.length) console.log(`Running ${selected.length} of ${related.length} related files locally. GitHub runs the full suite.`);
     if (selected.length) await run([...vitest, ...selected, ...args]);
@@ -117,7 +111,7 @@ async function main(signal) {
   console.log(diff.branch, "vs", diff.base.slice(0, 9), "(" + count + (count === 1 ? " file)" : " files)"), "GitHub", hosted.mode, hosted.reason);
   if (process.argv[2] === "--run") {
     try {
-      await runChanged(diff, process.argv.slice(3), args => nodeCheck(args, signal), base => listRelated(base, signal));
+      await runChanged(diff, process.argv.slice(3), args => nodeCheck(args, signal));
     } catch (error) {
       if (!signal?.aborted) console.error(error.message);
       process.exitCode = 1;

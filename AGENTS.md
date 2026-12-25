@@ -13,6 +13,6 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 - Never merge to `main` unless the user asks. A change to what users see or do needs their explicit approval first.
 - Production safety: never mutate real families, never enable production feature switches without approval, never type payment card data, never leave prod admin pages open polling. A local app talks to the production Supabase project unless `.env.local` overrides it.
 - `supabase/migrations` cannot rebuild the database: never run `supabase db reset` or `supabase db push`. Apply a migration only when the user asks, with Supabase MCP `apply_migration`, before the app that needs it deploys. Check `list_migrations` before and after.
-- Install with `npm run worktree:deps`. Run `npm run verify` before pushing. GitHub runs the full suite and build.
+- Install with `npm run worktree:deps`. Run `npm run verify` before pushing. GitHub runs the full suite and build. Check app types with `npm run typecheck`: `npx tsc` runs out of memory.
 - Run at most 3-4 worktree subagents at once.
 - IDs: Vercel `unica-learning-landing-page` (`--scope unica-learning`); Supabase `cdjobwsyzndtltzfpyqa` (Keychain `supabase-pagewise`); Linear team `UNI`; PostHog `650128` (not `250953`).

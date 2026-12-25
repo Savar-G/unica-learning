@@ -36,10 +36,7 @@ function extractExcludes(line) {
 }
 
 function scaleTargets(scaleJob) {
-  const listed = scaleJob.match(/\n {6}matrix:\n {8}file: \[([^\]]*)\]\n/);
-  assert.ok(listed, "scan-binding-scale must list its files in matrix.file");
-  const line = scaleJob.split("\n").find((l) => l.includes("npm test --"));
-  return listed[1].split(",").map((f) => line.match(/npm test -- (\S+?\$\{\{ matrix\.file \}\}\S*)/)[1].replace("${{ matrix.file }}", f.trim()));
+  return scaleJob.split("\n").find((l) => l.includes("npm test --")).match(/src\/lib\/\S+\.test\.ts/g);
 }
 
 function matchesAny(file, patterns) {
@@ -123,18 +120,21 @@ test("every engine test file is owned by exactly one job in full mode and in aff
   }
 });
 
-test("every file of the scan matrix runs on its own runner in full mode and only in pr-unit in affected mode", () => {
+test("the scan matrix files share one runner, one worker each, in full mode and only in pr-unit in affected mode", () => {
   const workflow = readWorkflow();
   const scaleJob = getJobBlock(workflow, "scan-binding-scale");
   const onDisk = walkTests(path.join(ROOT, "src/lib")).filter((f) => f.includes("/scan-binding-scale"));
   assert.equal(onDisk.length, 3);
   assert.deepEqual(scaleTargets(scaleJob).sort(), onDisk);
   assert.match(scaleJob, /\n {4}if: needs\.scope\.outputs\.mode == 'full'\n/);
-  assert.match(scaleJob, /\n {6}fail-fast: false\n/);
   assert.equal((scaleJob.match(/^\s*(?:- )?if:/gm) ?? []).length, 1);
   assert.deepEqual(
     scaleJob.split("\n").map((l) => l.trim().replace(/^- /, "")).filter((l) => /^run:/.test(l)),
-    ["run: npm ci --no-audit --no-fund", "run: npm test -- src/lib/${{ matrix.file }}.test.ts --maxWorkers=1"],
+    [
+      "run: npm ci --no-audit --no-fund",
+      `run: node -e 'import("@sparticuz/chromium").then(async (m) => console.log(await m.default.executablePath()))'`,
+      `run: npm test -- ${scaleTargets(scaleJob).join(" ")} --maxWorkers=3`,
+    ],
   );
   for (const weaker of ["continue-on-error", "--retry", "--passWithNoTests", "--testTimeout", "--bail", "exclude:", "|| true"]) {
     assert.equal(scaleJob.includes(weaker), false, `scan-binding-scale must not use ${weaker}`);
@@ -453,7 +453,7 @@ test("CI job timeout-minutes ceilings never increase without an explicit budget 
     "pr-unit": 12,
     engine: 8,
     "maya-behaviour": 8,
-    "scan-binding-scale": 12,
+    "scan-binding-scale": 14,
     "family-zones": 8,
     "report-checkout": 5,
     "workbook-completed-retry": 5,
@@ -492,11 +492,11 @@ test("the assessment launch bars run as their own job, on one machine with every
   assert.equal(pkg.scripts["assessment:bars"], "node scripts/assessment-bars.mjs");
 });
 
-test("the parent-journey pilot is advisory, full-run only, and keeps small failure-only evidence for three days", () => {
+test("the parent-journey pilot is advisory, runs for main and by hand but not for pull requests, and keeps small failure-only evidence for three days", () => {
   const workflow = readWorkflow();
   const job = getJobBlock(workflow, "parent-journey");
   assert.ok(job, "parent-journey job must exist");
-  assert.match(job, /if: needs\.scope\.outputs\.mode == 'full'\n/);
+  assert.match(job, /\n {4}if: github\.event_name != 'pull_request'\n/);
   assert.match(job, /timeout-minutes: 6\n/);
   assert.match(job, /runs-on: ubuntu-24\.04\n/);
   assert.doesNotMatch(getJobBlock(workflow, "test"), /parent-journey/);

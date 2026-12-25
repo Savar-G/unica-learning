@@ -22,6 +22,7 @@ const SHAPES: [RegExp, string][] = [
   [/\b(?:go|going|get|getting) back (?=to (?:the|your|our|this|that) (?:question|problem|page|workbook|sum)\b)/g, "go "],
   [/\b(?:try|do|want|for|here's) one(?: more)?(?=\s*(?:$|[.!?,:;…=-]|(?:on your own|by yourself|yourself|all by|alone|solo|before|if|now|today|together|with me|with us|for|like|just|real|quick|that|this|then|and then|and see|instead|when|okay|ok|so|where|together)\b))/g, "try"],
   [/\bone (?:quick|last|new|easy|easier) one\b/g, "try"],
+  [/\b(how would you (?:start|begin)) (?:this|that) one\b(?=\s*(?:$|[.!?]))/g, "$1"],
   [/\b(here's|try|do|want|for) (?:(?:a|another|this|that) )?(?:quick |new |easy |easier )?one\b(?! (?:more|than|ten|and|plus|minus|times|from|after|up|back|in your head|on (?!your\b)|to (?!try\b|do\b)))/g, "$1"],
   [/\b(tell me|say|any|hear) more\b/g, "$1"],
   [/\b(what|which|your|that|the|two|these|those) numbers?\b/g, "$1"],

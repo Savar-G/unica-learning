@@ -27,7 +27,6 @@ import {
   livekitProject,
   nextTickAt,
   normalizeTranscript,
-  openingAsksForNumber,
   asksWordTimings,
   INFERENCE_TTS_MODELS,
   requiredMarkers,
@@ -232,6 +231,13 @@ describe("ticks", () => {
     expect(nextTickAt({ ...waiting, silence: "checked" }, { speechEndedAt: null, lastTickAt: null })).toBe(T + 10_000 + PAUSES.noResponseMs);
   });
 
+  it("says the hello after a few quiet seconds, and tries again until it is said", () => {
+    const quiet = base({ expect: "child", waitingSince: T + 1_000, silence: "none", state: "OPEN", helloDue: true });
+    expect(nextTickAt(quiet, { speechEndedAt: null, lastTickAt: null })).toBe(T + 1_000 + PAUSES.firstWordsMs);
+    expect(nextTickAt(quiet, { speechEndedAt: T + 2_000, lastTickAt: T + 2_000 })).toBe(T + 2_000 + PAUSES.firstWordsMs);
+    expect(nextTickAt(quiet, { speechEndedAt: null, lastTickAt: T + 9_000 })).toBe(T + 10_000);
+  });
+
   it("closes at 9 minutes and ends at 10, each once", () => {
     const talking = base({ expect: "maya", waitingSince: null });
     expect(nextTickAt(talking, { speechEndedAt: null, lastTickAt: null })).toBe(T + TIME_LIMITS.closingAtMs);
@@ -317,11 +323,8 @@ describe("a number question raises the limits for one turn only", () => {
     expect(normalizeTranscript(" ... ")).toBe("");
   });
 
-  it("reads the worker's own opening by its words only, and today's opening asks for no number", () => {
-    expect(asksForNumber("Hi Leah, I'm Maya. What is 27 + 39?", "OPEN")).toBe(false);
-    expect(openingAsksForNumber("Hi Leah, I'm Maya. What is 27 + 39?")).toBe(true);
-    expect(openingAsksForNumber("Hi Leah, I'm Maya, an AI math helper. Today we have 27 + 39. Where do you want to start?")).toBe(false);
-    expect(openingAsksForNumber("Hi there! I'm Maya, your AI math helper. We're doing 27 plus 39 today. What part is confusing, or where do you need help?")).toBe(false);
+  it("does not take the short hello for a question about a number", () => {
+    for (const state of ["OPEN", "ASSESS"] as const) expect(asksForNumber("Hi, I'm Maya, your AI tutor. How would you start 27 plus 39?", state)).toBe(false);
   });
 });
 

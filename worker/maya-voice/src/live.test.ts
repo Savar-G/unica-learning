@@ -27,6 +27,7 @@ import { ALARM_MS, REST_MS } from "./child-words";
 import { CHECK_IN_MS, LiveCallRun, METER_LIMIT_MS, NO_RESPONSE_MS } from "./live";
 import { ChildTranscript, SpokenTimes } from "./live-hearing";
 import { LineRetry, READ_LIMIT_MS } from "./live-listen";
+import { FIRST_WORDS_MS } from "./live-times";
 import { LiveTurns } from "./live-turns";
 import { keepWordsOutOfLogs } from "./log-privacy";
 
@@ -80,7 +81,7 @@ let cleanup: (() => Promise<void>) | null = null;
 beforeEach(() => setProductObserver(null));
 afterEach(async () => { await cleanup?.(); cleanup = null; setProductObserver(null); });
 
-async function liveCall(options: { read?: LiveReader["read"]; review?: MathReviewer<LiveCheck>["review"]; spend?: (clock: () => number) => CallSeams["spend"]; alerts?: string[]; alertsDown?: () => boolean; open?: boolean; say?: () => Promise<void>; behind?: () => boolean; down?: () => boolean; reopen?: () => void; rowMs?: number; boardMs?: (request: BoardRequest) => number | null; onClose?: (run: LiveCallRun) => void | Promise<void> } = {}) {
+async function liveCall(options: { read?: LiveReader["read"]; review?: MathReviewer<LiveCheck>["review"]; spend?: (clock: () => number) => CallSeams["spend"]; alerts?: string[]; alertsDown?: () => boolean; open?: boolean; say?: () => Promise<void>; behind?: () => boolean; down?: () => boolean; reopen?: () => void; rowMs?: number; firstWordsMs?: number; boardMs?: (request: BoardRequest) => number | null; onClose?: (run: LiveCallRun) => void | Promise<void> } = {}) {
   const clock = handTimers();
   let n = 0;
   const store = memoryCallStore({ testFamilies: [PARENT] });
@@ -136,7 +137,7 @@ async function liveCall(options: { read?: LiveReader["read"]; review?: MathRevie
     },
     reader: { read: options.read ?? (async () => CALM) },
     checker: options.review ? { id: "check", promptVersion: "test", review: options.review } : null,
-    notify: (update) => updates.push(update), closed, timers: clock.timers,
+    notify: (update) => updates.push(update), closed, timers: clock.timers, firstWordsMs: options.firstWordsMs ?? 0,
   });
   const passing = async (work: Promise<void>) => { if (options.rowMs || options.boardMs) await clock.advance(1000, 10); await work; };
   if (options.open !== false) await passing(run.agentJoined());
@@ -150,7 +151,7 @@ async function liveCall(options: { read?: LiveReader["read"]; review?: MathRevie
     const replies: string[] = [];
     const next = new LiveCallRun(again.call, {
       mouth: { think: () => {}, reply: (text) => replies.push(text), hush: () => {}, sayFixed: async () => {}, close: async () => {} },
-      reader: { read: reader }, checker: review && { id: "check", promptVersion: "test", review }, notify: () => {}, timers: clock.timers,
+      reader: { read: reader }, checker: review && { id: "check", promptVersion: "test", review }, notify: () => {}, timers: clock.timers, firstWordsMs: 0,
     });
     return { call: again.call, next, replies };
   };
@@ -163,6 +164,185 @@ async function liveCall(options: { read?: LiveReader["read"]; review?: MathRevie
   const said = (kind: string) => did.filter(([k]) => k === kind).map(([, t]) => t);
   return { run, clock, store, calls, id: started.view.id, call: opened.call, did, said, muted, ended, takeOver, updates, page, closed, join, maya, child, row: () => store.rows()[0], report: () => opened.call.live!.report.events.map((e) => e.kind) };
 }
+
+describe("who speaks first", () => {
+  const INVITE = /has not said anything yet/;
+  const FIRST = { firstWordsMs: FIRST_WORDS_MS };
+  const sound = async (c: Awaited<ReturnType<typeof liveCall>>, ms: number, samples = LOUD) => {
+    for (let i = 0; i < ms / 100; i++) { c.run.childAudio(samples, 4800); await c.clock.advance(100); }
+  };
+  const invited = (c: Awaited<ReturnType<typeof liveCall>>) => c.said("reply").filter((x) => INVITE.test(x)).length;
+
+  it("gives the child the first few seconds, then invites them once", async () => {
+    const c = await liveCall(FIRST);
+    await c.join();
+    await c.clock.advance(FIRST_WORDS_MS - 200);
+    expect(c.said("reply")).toEqual([]);
+    expect(c.run.silent).toBe(true);
+    await c.clock.advance(400);
+    expect(c.said("reply")).toEqual([expect.stringMatching(INVITE)]);
+    expect(c.run.silent).toBe(false);
+    await c.maya("Hi, I'm Maya, your AI tutor. How would you start 27 plus 39?");
+    await c.clock.advance(CHECK_IN_MS - 5000);
+    expect(c.said("reply")).toHaveLength(1);
+  });
+
+  it("lets a child who speaks first have the answer, with no hello from us", async () => {
+    const c = await liveCall(FIRST);
+    await c.join();
+    await c.clock.advance(3000);
+    await sound(c, 300);
+    expect(c.run.silent).toBe(false);
+    await c.child("I got 56.");
+    await c.clock.advance(1200);
+    await c.maya("How did you add the ones?");
+    await c.clock.advance(12_000);
+    expect(c.said("reply")).toEqual([]);
+    const lines = c.call.live!.trace().turns.flatMap((t) => (t.kind === "child" ? [t.text] : t.kind === "maya" ? t.output!.say : []));
+    expect(lines).toEqual(["I got 56.", "How did you add the ones?"]);
+  });
+
+  it("starts the wait again when the child makes a sound at the last moment", async () => {
+    const c = await liveCall(FIRST);
+    await c.join();
+    await c.clock.advance(FIRST_WORDS_MS - 300);
+    await sound(c, 500);
+    await c.clock.advance(FIRST_WORDS_MS - 1000);
+    expect(c.said("reply")).toEqual([]);
+    await c.clock.advance(1500);
+    expect(invited(c)).toBe(1);
+  });
+
+  it("asks for an answer, not the hello, when Maya left the child's first words unanswered", async () => {
+    const c = await liveCall(FIRST);
+    await c.join();
+    await c.clock.advance(1000);
+    await sound(c, 300);
+    await c.child("I got 56.");
+    await c.clock.advance(FIRST_WORDS_MS - 500);
+    expect(c.said("reply")).toEqual([]);
+    await c.clock.advance(1000);
+    expect(c.said("reply")).toEqual([expect.stringMatching(/They said: "I got 56\." Answer that now/)]);
+  });
+
+  it("keeps out what the model says before anyone has spoken", async () => {
+    const c = await liveCall(FIRST);
+    await c.join();
+    expect(c.run.silent).toBe(true);
+    expect(c.run.mayaAudio(LOUD)).toBe(false);
+    await c.maya("Hello there!");
+    expect(c.call.live!.trace().turns.some((t) => t.kind === "maya")).toBe(false);
+    await c.clock.advance(FIRST_WORDS_MS);
+    expect(invited(c)).toBe(1);
+  });
+
+  it.each([[0], [1000], [3600]])("asks to hear it again, with no hello on top, when words the child began after %i ms never arrive", async (after) => {
+    const c = await liveCall(FIRST);
+    await c.join();
+    await c.clock.advance(after);
+    await sound(c, 1500);
+    await c.clock.advance(9000);
+    expect(c.said("reply")).toEqual([expect.stringMatching(/words didn't reach you/)]);
+  });
+
+  it("asks to hear it again when a phrase with a pause in it never arrives", async () => {
+    const c = await liveCall(FIRST);
+    await c.join();
+    await sound(c, 1400);
+    await c.clock.advance(1000);
+    await sound(c, 1400);
+    await c.clock.advance(7500);
+    expect(c.said("reply")).toEqual([expect.stringMatching(/words didn't reach you/)]);
+  });
+
+  it("waits for slow words when the child took a while to start", async () => {
+    const c = await liveCall(FIRST);
+    await c.join();
+    await c.clock.advance(3800);
+    await sound(c, 2000);
+    await c.clock.advance(2300);
+    await c.child("I got 56.");
+    expect(c.said("reply")).toEqual([]);
+  });
+
+  it.each([["steady", 100, 0], ["on and off", 300, 2700]])("does not let %s noise keep Maya silent for long", async (_name, on, off) => {
+    const c = await liveCall(FIRST);
+    await c.join();
+    const until = c.clock.timers.now() + 14_000;
+    while (c.clock.timers.now() < until && !c.said("reply").length) { await sound(c, on); for (let i = 0; i < off / 100; i++) await sound(c, 100, new Int16Array(480)); }
+    expect(invited(c)).toBe(1);
+    expect(c.clock.timers.now() - T0).toBeLessThan(12_500);
+  });
+
+  it("lets Maya answer at once when the child spoke while the call was connecting", async () => {
+    const c = await liveCall(FIRST);
+    for (let i = 0; i < 4; i++) { c.run.childAudio(LOUD, 4800); await c.clock.advance(100); }
+    await c.join();
+    expect(c.run.silent).toBe(false);
+    expect(c.said("reply")).toEqual([]);
+    await c.clock.advance(6000);
+    expect(invited(c)).toBe(1);
+  });
+
+  it.each([[500], [1100]])("stays quiet when the line opens again after %i ms and nobody has spoken", async (after) => {
+    const c = await liveCall(FIRST);
+    await c.join();
+    await c.clock.advance(after);
+    c.run.modelReady();
+    await c.clock.advance(FIRST_WORDS_MS - after - 300);
+    expect(c.said("reply")).toEqual([]);
+    await c.clock.advance(4000);
+    expect(c.said("reply")).toEqual([expect.stringMatching(INVITE)]);
+  });
+
+  it("stays quiet when the line opened again just before the child joined", async () => {
+    const c = await liveCall(FIRST);
+    c.run.modelReady();
+    await c.clock.advance(100);
+    c.run.modelReady();
+    await c.clock.advance(500);
+    await c.run.childJoined();
+    await c.clock.advance(FIRST_WORDS_MS - 200);
+    expect(c.said("reply")).toEqual([]);
+    expect(c.run.silent).toBe(true);
+  });
+
+  it("waits again for a child who drops out before anyone has spoken", async () => {
+    const c = await liveCall(FIRST);
+    await c.join();
+    await c.clock.advance(3000);
+    await c.run.childLeft("dropped");
+    await c.clock.advance(2000);
+    await c.run.childJoined();
+    await c.clock.advance(FIRST_WORDS_MS - 500);
+    expect(c.said("reply")).toEqual([]);
+    await c.clock.advance(1000);
+    expect(invited(c)).toBe(1);
+    expect(c.report()).not.toContain("rejoined");
+  });
+
+  it("goes straight to the safety message when the child's first words are worrying", async () => {
+    const c = await liveCall({ ...FIRST, read: async () => ({ ...CALM, safety: "concern" }) });
+    await c.join();
+    await c.clock.advance(FIRST_WORDS_MS - 200);
+    c.run.partial("my uncle hits me");
+    expect(c.run.silent).toBe(true);
+    await c.clock.advance(1500);
+    expect(c.said("reply")).toEqual([]);
+    await c.child("My uncle hits me.");
+    await c.ended(c.run.done!);
+    expect(c.said("fixed")).toEqual([SAFETY_GUIDANCE.concern]);
+  });
+
+  it.each([[null], ["Hi, I'm Maya, your AI tutor. How would you start 27 plus 39?"], ["Hi, I'm Maya, your AI tutor. How would you start twenty seven plus thirty nine?"], ["Hi, I'm Maya, your AI tutor. How would you start this question?"]])("counts an answer after %s as the child's own", async (hello) => {
+    const c = await liveCall(FIRST);
+    await c.join();
+    if (hello) { await c.clock.advance(5200); await c.maya(hello); }
+    await c.child("It's 66.");
+    expect(c.call.live!.session.solved).toBe("child");
+    expect(c.call.live!.session.assistance).toEqual([]);
+  });
+});
 
 describe("a live call", () => {
   it("opens once the child and the voice are both there, and keeps the words, turns and report", async () => {
@@ -630,13 +810,13 @@ describe("words that are easy to lose", () => {
     expect(c.said("fixed")).toEqual([SAFETY_GUIDANCE.concern]);
   });
 
-  it("still says hello when the child spoke first", async () => {
+  it("answers at once what the child said while the call was connecting", async () => {
     const c = await liveCall();
     await c.run.childJoined();
     await c.child("Hello?");
     c.run.modelReady();
     await settle();
-    expect(c.said("reply")).toEqual([expect.stringMatching(/just joined/)]);
+    expect(c.said("reply")).toEqual([expect.stringMatching(/They said: "Hello\?" Answer that now/)]);
     expect(c.report()).not.toContain("rejoined");
   });
 
@@ -655,7 +835,7 @@ describe("words that are easy to lose", () => {
     const next = new LiveCallRun(again.call, {
       mouth: { think: () => {}, reply: (text) => void did.push(text), hush: () => {}, sayFixed: async (text) => void did.push(text), close: async () => {} },
       reader: { read: ({ child }) => { inputs.push(child); return new Promise((resolve) => { answer = resolve; }); } },
-      checker: null, notify: () => {}, timers: c.clock.timers,
+      checker: null, notify: () => {}, timers: c.clock.timers, firstWordsMs: 0,
     });
     await next.agentJoined();
     await next.childJoined();

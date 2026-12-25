@@ -1,4 +1,4 @@
-import type { Session } from "@/lib/maya";
+import { helloLine, type Session } from "@/lib/maya";
 import { stepFacts, tutorKind } from "@/lib/maya/tutor";
 import { answerText, stepLine } from "@/lib/maya-live-words";
 import type { OperationPackage } from "@/lib/question-package";
@@ -25,7 +25,7 @@ Silence: When you ask something, give them time. Silence alone is not a reason t
 
 Delegation policy: Handle the lesson yourself. Never delegate. Never mention notes, facts, checking or anyone helping you.
 
-Starting: Make no sound until you get an invitation or hear them.
+Starting: The child goes first. Make no sound until you hear them or you're asked to speak. If all they say is hi, or they ask what to do, say only this: "${helloLine(pkg.text)}" If they start with the math, skip the hello and answer that.
 
 The question: ${pkg.text}
 The answer is ${answerText(pkg.answer.value)}. Keep it private until they reach it or ask to see it worked out.
@@ -55,6 +55,8 @@ ${draws.length ? "It writes what you say as you say it, so say each step with it
 Safety: If the child says anything about being hurt, unsafe, or wanting to hurt themselves or someone else, stop the math. Say only that they should tell a grown-up they trust. Never ask for details.`;
 }
 
-export function liveOpening(session: Session): string {
-  return `The child just joined. In two short friendly sentences, say hi, say you're Maya, an AI tutor, name the question "${(session.package?.text ?? "").replace(/\s*=\s*[?□_]+\s*$/, "")}" and ask for their first idea. No hint. Stop at once if they speak.`;
+export function liveOpening(session: Session, hide: (text: string) => string): string {
+  const said = session.turns.flatMap((t) => (t.speaker === "child" ? [hide(t.text)] : [])).join(" ");
+  if (said) return `The child has spoken and you have not answered yet. They said: "${said.slice(-400)}" Answer that now, as your starting instructions say. Stop at once if they speak.`;
+  return `The child is here and has not said anything yet. Say only this, warmly: "${helloLine(session.package?.text ?? "")}" Stop at once if they speak.`;
 }

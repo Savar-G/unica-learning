@@ -45,7 +45,7 @@ export async function withLocalBudget(dir, work) {
 export function runCheckProcess(command, args, { signal, capture = false, ...options } = {}) {
   if (signal?.aborted) return Promise.resolve({ code: 1, output: "Cancelled" });
   const group = Boolean(signal) && process.platform !== "win32";
-  const stdio = capture ? ["ignore", "pipe", capture === "stdout" ? "inherit" : "pipe"] : "inherit";
+  const stdio = capture ? ["ignore", "pipe", "pipe"] : "inherit";
   const child = spawn(command, args, { ...options, detached: group, stdio });
   let output = "", timer, forced = false;
   child.stdout?.setEncoding("utf8").on("data", chunk => { output += chunk; });

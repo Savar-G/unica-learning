@@ -326,19 +326,15 @@ jobs:
         run: npm test -- src/lib/maya-gate/gate.test.ts src/lib/maya-gate/word-count-grade-1.test.ts src/lib/maya-gate/word-count-grade-4.test.ts --testTimeout=60000 --maxWorkers=3
         timeout-minutes: 6
 
-  # The scan page matrix (src/lib/scan-binding-scale-matrix.ts), one test file a machine. Each file holds a third of the
-  # photos. `.github/scripts/engine-ci.test.mjs` checks that this list is every file of the matrix. The job's result is
-  # `success` only when all three pass. On a scoped pull request `pr-unit` runs the files that a change touches instead.
+  # The scan page matrix (src/lib/scan-binding-scale-matrix.ts). Each file holds a third of the photos and mostly uses one
+  # core, so the three share one machine. `.github/scripts/engine-ci.test.mjs` checks that this list is every file of the
+  # matrix. On a scoped pull request `pr-unit` runs the files that a change touches instead.
   scan-binding-scale:
-    name: Chromium scan binding scale (${{ matrix.file }})
+    name: Chromium scan binding scale
     needs: [scope]
     if: needs.scope.outputs.mode == 'full'
     runs-on: ubuntu-24.04
-    timeout-minutes: 12
-    strategy:
-      fail-fast: false
-      matrix:
-        file: [scan-binding-scale-chromium, scan-binding-scale-2-chromium, scan-binding-scale-3-chromium]
+    timeout-minutes: 14
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         timeout-minutes: 4
@@ -352,8 +348,12 @@ jobs:
           cache: npm
       - run: npm ci --no-audit --no-fund
         timeout-minutes: 5
-      - run: npm test -- src/lib/${{ matrix.file }}.test.ts --maxWorkers=1
-        timeout-minutes: 9
+      # As in `unit`: unpack once, before the three workers would race to write /tmp/chromium.
+      - name: Unpack Chromium
+        run: node -e 'import("@sparticuz/chromium").then(async (m) => console.log(await m.default.executablePath()))'
+        timeout-minutes: 2
+      - run: npm test -- src/lib/scan-binding-scale-chromium.test.ts src/lib/scan-binding-scale-2-chromium.test.ts src/lib/scan-binding-scale-3-chromium.test.ts --maxWorkers=3
+        timeout-minutes: 12
 
   # SQL comparison of family windows and concurrent quota probes.
   family-zones:
@@ -575,11 +575,11 @@ jobs:
 
   # UNI-412 pilot: one Grade 4 parent journey in Chromium against a production build of this commit, a PostgreSQL 17
   # service with every migration, PostgREST, and a loopback Auth stand-in and mail sink (scripts/parent-journey/).
-  # Synthetic data only; no hosted service is called. Advisory while its timings are measured: `test` does not need it.
+  # Synthetic data only; no hosted service is called. Advisory: `test` does not need it. It runs on main and by hand, not on pull requests.
   parent-journey:
     name: Parent journey (pilot)
     needs: [scope]
-    if: needs.scope.outputs.mode == 'full'
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-24.04
     timeout-minutes: 6
     services:

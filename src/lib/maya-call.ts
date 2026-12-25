@@ -318,7 +318,7 @@ export interface VoiceCall {
   acknowledge(id: string): Promise<boolean>;
   observeBoard(snapshot: BoardSnapshot): Promise<void>;
   boardRefused?(batchIds: readonly string[]): void;
-  start(options?: { openingSpoken?: boolean }): Promise<VoiceTurn>;
+  start(options?: { quiet?: boolean }): Promise<VoiceTurn>;
   prepare(input: { text: string; reason: "interim" }): boolean;
   child(text: string, options?: { uncertain?: boolean; alternatives?: string[] }, say?: VoiceSay): Promise<VoiceTurn>;
   tick(): Promise<VoiceTurn>;
@@ -1014,7 +1014,7 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
             ends.set(id, tie === undefined ? word : start + sentenceCueWord(said, tie));
           }
         }
-        const boardCues = out.board.map(batch => ({ batch, word: ends.get(batch.transactionId) ?? speechWords(out.say.join(" ")).length }));
+        const boardCues = out.board.map(batch => ({ batch, word: Math.max(1, ends.get(batch.transactionId) ?? speechWords(out.say.join(" ")).length) }));
         const state = session.session;
         const closing = state.startedAt !== null && state.now !== null && state.now - state.startedAt >= limitsOf(state).closingAtMs;
         const priority = state.safety.flagged || state.state === "TIME_CLOSE" || state.outcome?.reason === "time_limit" || closing;
@@ -1236,7 +1236,7 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
         },
         start: (options) => turn(() => session.start(options)),
         child: (text, options, say) => turn(() => session.child(text.trim().slice(0, MAX_CHILD_TEXT), options), text.trim().slice(0, MAX_CHILD_TEXT), say),
-        tick: () => turn(() => session.tick(), undefined, undefined, 2),
+        tick: () => turn(() => session.tick(), undefined, undefined, session.session.helloDue ? 1 : 2),
         writing: (status) => turn(() => session.writing(status), undefined, undefined, 2),
         async limit() {
           live?.replied();

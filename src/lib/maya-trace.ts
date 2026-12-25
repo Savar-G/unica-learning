@@ -1,7 +1,7 @@
 import { SCOPE_REASONS } from "@/lib/maya/scope";
 import { createHash } from "node:crypto";
 import { ACK_PHRASES } from "@/lib/maya-voice-ack";
-import { ACTS, READ_REASONS, sentencesOf, SAFETY_GUIDANCE, ASSISTANCE, heldSentences, INTERRUPTS, MAIN_STATES, NEVER_SAY_IDS, PATIENT_LINES, PHRASES, type Act, type Outcome, type RefusalCode, type SessionState, type BoardRead, type TalkCheck } from "@/lib/maya";
+import { ACTS, READ_REASONS, sentencesOf, SAFETY_GUIDANCE, ASSISTANCE, heldSentences, INTERRUPTS, isHelloLine, MAIN_STATES, NEVER_SAY_IDS, PATIENT_LINES, PHRASES, type Act, type Outcome, type RefusalCode, type SessionState, type BoardRead, type TalkCheck } from "@/lib/maya";
 
 export interface TraceRefusal {
   code: RefusalCode | "board_refused";
@@ -419,7 +419,9 @@ function checkTurn(t: unknown, path: string, version: number): Record<string, un
           Array.isArray(o?.board) && o.board.length <= 1;
         const patient = o?.act === "wait" && Array.isArray(o?.say) && o.say.length === 1 && Array.isArray(o?.board) && o.board.length === 0 &&
           PATIENT_LINES.some((line) => [line, line.replace(/,? ?\{name\}/g, "")].includes((o.say as unknown[])[0] as string));
-        need(attempts.length === 1 && attempts[0].proposal === null && attempts[0].refusal === null && attempts[0].error === undefined && Array.isArray(o?.say) && o.say.length === 1 && (opening || patient || (exact.includes(o.say[0] as string) && Array.isArray(o?.board) && o.board.length === 0)), path, "controller output is exact safety guidance, the exact held lines, the code opening or a patient line only");
+        const quiet = o?.act === "open" && Array.isArray(o?.say) && o.say.length === 0 && Array.isArray(o?.board) && o.board.length <= 1;
+        const hello = ["open", "wait"].includes(o?.act as string) && Array.isArray(o?.say) && o.say.length === 1 && isHelloLine(String(o.say[0])) && Array.isArray(o?.board) && o.board.length === 0;
+        need(attempts.length === 1 && attempts[0].proposal === null && attempts[0].refusal === null && attempts[0].error === undefined && Array.isArray(o?.say) && (quiet || hello || opening || patient || (o.say.length === 1 && exact.includes(o.say[0] as string) && Array.isArray(o?.board) && o.board.length === 0)), path, "controller output is exact safety guidance, the exact held lines, the code opening, the short hello, a silent start or a patient line only");
       }
       if (attempts.length === 1 && attempts[0]?.source === "fallback") {
         const o = x.output as { act?: unknown; say?: unknown } | null;
