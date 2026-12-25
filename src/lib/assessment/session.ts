@@ -25,12 +25,14 @@ export { fillTemplate, fromRemovedRound, levelFor, sameQuestion, scoredAgainst }
 import type {
   AdaptiveTest,
   Answer,
+  AssignedBlocks,
   ChildProfile,
   Level,
   LevelResult,
   Placement,
   PublicQuestion,
   Question,
+  QuestionSession,
   ReportedStrand,
   Route,
   Session,
@@ -263,31 +265,31 @@ export function createSession(profile: ChildProfile, seed: number, options: Sess
   };
 }
 
-const thirdStage = (test: StoredTest, stage3Route: Stage3Route | null | undefined): Question[] =>
+const thirdStage = (test: StoredTest<AssignedBlocks>, stage3Route: Stage3Route | null | undefined): Question[] =>
   stage3Route === "up" || stage3Route === "down" ? test.stage3?.[stage3Route] ?? [] : [];
 
-export const givenQuestions = (test: StoredTest, route: Route | null, stage3Route?: Stage3Route | null): Question[] =>
+export const givenQuestions = (test: StoredTest<AssignedBlocks>, route: Route | null, stage3Route?: Stage3Route | null): Question[] =>
   test.adaptive ? adaptiveQuestions(test.adaptive) : route ? [...test.stage1, ...test.stage2[route], ...thirdStage(test, stage3Route)] : test.stage1;
 
 export const everyQuestion = (test: StoredTest): Question[] => test.adaptive ? test.adaptive.pool : [
   ...test.stage1, ...test.stage2.up, ...test.stage2.stay, ...test.stage2.down, ...(test.stage3?.up ?? []), ...(test.stage3?.down ?? []),
 ];
 
-const questionsOnRoute = (session: Session): Question[] => givenQuestions(session, session.route, session.stage3Route);
+const questionsOnRoute = (session: QuestionSession): Question[] => givenQuestions(session, session.route, session.stage3Route);
 
-export function stage3Due(session: Session): boolean {
+export function stage3Due(session: QuestionSession): boolean {
   const { route } = session;
   if (!route || route === "stay" || session.stage3Route != null || !session.stage3?.[route]?.length) return false;
   return session.answers.length >= session.stage1.length + session.stage2[route].length;
 }
 
-export function nextQuestion(session: Session): Question | null {
+export function nextQuestion(session: QuestionSession): Question | null {
   return questionsOnRoute(session)[session.answers.length] ?? null;
 }
 
-export const allAnswered = (session: Session): boolean => session.adaptive ? adaptiveAnsweredAll(session.adaptive, session.answers.length) : session.route !== null && session.answers.length >= questionsOnRoute(session).length;
+export const allAnswered = (session: QuestionSession): boolean => session.adaptive ? adaptiveAnsweredAll(session.adaptive, session.answers.length) : session.route !== null && session.answers.length >= questionsOnRoute(session).length;
 
-export const adaptiveAnsweredAll = (adaptive: AdaptiveTest, answered: number): boolean => adaptive.complete && answered >= adaptiveQuestions(adaptive).length;
+export const adaptiveAnsweredAll = (adaptive: AssignedBlocks, answered: number): boolean => adaptive.complete && answered >= adaptiveQuestions(adaptive).length;
 
 const MINUS = /[−–]/g;
 const NUMBER = /^[-+]?(\d{1,3}(,\d{3})+|\d+)?(\.\d+)?$/;
@@ -329,14 +331,14 @@ function marked(q: Question, response: string, timeMs: number): Answer {
   };
 }
 
-export function submitAnswer(session: Session, submission: Submission): Session {
+export function submitAnswer<A extends AssignedBlocks>(session: Session<A>, submission: Submission): Session<A> {
   const q = nextQuestion(session);
   if (!q) throw new Error("No question takes an answer now: the test is complete, or stage 1 waits on its lock");
   if (submission.questionId !== q.id) throw new Error(`Expected an answer to ${q.id}, got ${submission.questionId}`);
   return { ...session, answers: [...session.answers, marked(q, submission.response, submission.timeMs)] };
 }
 
-export function lockStage1(session: Session): Session {
+export function lockStage1<A extends AssignedBlocks>(session: Session<A>): Session<A> {
   if (session.route) throw new Error("Stage 1 is already locked");
   if (session.answers.length < session.stage1.length) throw new Error("Stage 1 locks only once every stage 1 question is answered");
   const stage1 = session.answers.slice(0, session.stage1.length);
@@ -376,7 +378,7 @@ export interface OpenSection {
   answered: SectionAnswer[];
 }
 
-export function openSection(session: Session): OpenSection {
+export function openSection(session: QuestionSession): OpenSection {
   const questions = questionsOnRoute(session);
   if (session.adaptive) {
     const index = session.adaptive.locked;
@@ -407,7 +409,7 @@ export function storedTest(session: Session): StoredTest {
   return { profile, seed, stage1, stage2, ...(stage3 && { stage3 }), ...(adaptive && { adaptive }) };
 }
 
-export function restoreSession(stored: StoredTest, submissions: readonly Submission[], route: Route | null = null, stage3Route: Stage3Route | null = null): Session {
+export function restoreSession<A extends AssignedBlocks = AdaptiveTest>(stored: StoredTest<A>, submissions: readonly Submission[], route: Route | null = null, stage3Route: Stage3Route | null = null): Session<A> {
   if (stored.adaptive) {
     const questions = adaptiveQuestions(stored.adaptive);
     if (submissions.length > questions.length) throw new Error("Answers exceed stored blocks");
@@ -418,7 +420,7 @@ export function restoreSession(stored: StoredTest, submissions: readonly Submiss
     return { ...stored, route: "stay", answers };
   }
   const { profile, seed, stage1, stage2, stage3 } = stored;
-  let session: Session = { profile, seed, stage1, stage2, ...(stage3 && { stage3 }), route: null, stage3Route, answers: [] };
+  let session: Session<A> = { profile, seed, stage1, stage2, ...(stage3 && { stage3 }), route: null, stage3Route, answers: [] };
   for (const [i, { questionId, response, timeMs }] of submissions.entries()) {
     if (i === session.stage1.length) session = route ? { ...session, route } : lockStage1(session);
     session = submitAnswer(session, { questionId, response, timeMs });
@@ -430,12 +432,12 @@ export function restoreSession(stored: StoredTest, submissions: readonly Submiss
   return session;
 }
 
-export function testLength(test: StoredTest, route: Route | null, stage3Route?: Stage3Route | null): number {
+export function testLength(test: StoredTest<AssignedBlocks>, route: Route | null, stage3Route?: Stage3Route | null): number {
   if (test.adaptive) return adaptiveQuestions(test.adaptive).length;
   return route ? givenQuestions(test, route, stage3Route).length : bandFor(test.profile.grade).length;
 }
 
-export function testStep(session: Session): TestStep {
+export function testStep(session: QuestionSession): TestStep {
   if (session.adaptive) {
     const a = session.adaptive;
     const total = adaptiveQuestions(a).length;
