@@ -156,9 +156,6 @@ describe("the card leaves out the reason only when the note on the same page giv
   });
 });
 
-describe("planClosedFamily", () => {
-});
-
 describe("a stopped plan with the dashboard switch on (#709)", () => {
   const open = (closed: ClosedPlan, on: "home" | "plan" | "account") => text(renderToStaticMarkup(createElement(PlanClosedNote, { closed, on, dashboardOpen: true })));
   it("says Scan pages and Maya are closed, and never names the dashboard, on each page", () => {

@@ -405,6 +405,6 @@ export function describeSeedBatches(starts: readonly number[]) {
       }
       for (const key of ["R424-25", "save_resume", "provider_failure", "partial_tick", "R424-13", "R424-14", "R424-15", "R424-17", "escalation", "safety_content_partial", "repair_partial_terminal", "R424-16-causal", "R424-18", "R424-19", "R424-20", "R424-21", "round7_save_resume"]) expect(counts.get(key), key).toBeGreaterThan(0);
       process.stdout.write(JSON.stringify({ first, seeds: 100, counts: Object.fromEntries(counts) }) + "\n");
-    }, 60000);
+    });
   });
 }

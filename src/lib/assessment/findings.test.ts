@@ -110,9 +110,6 @@ describe("strengths and struggles", () => {
   });
 });
 
-describe("no words-or-numbers finding (D-121)", () => {
-});
-
 describe("the workbook 1 preview", () => {
   const topic = (code: string) => {
     const s = BC_SKILL_MAP.standards.find((x) => x.code === code)!;
