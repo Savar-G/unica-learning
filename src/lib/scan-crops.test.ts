@@ -508,7 +508,16 @@ describe("comparing with the child's other pages", () => {
         id: p.id, size: { width: W, height: H }, writing: p === source ? writing : [],
       })), async (id) => bytes.get(id)!);
       const publishMs = performance.now() - started;
-      expect(lists.get(candidates[0].id)).toBeNull();
+      const [repeated] = candidates, twins = candidates.filter((_, i) => i !== 0 && i !== 47 && i % 6 === 0);
+      const others = [source, ...candidates.slice(1)], longList = lists.get(repeated.id)!;
+      expect(longList).toEqual(twins.map((p) => p.id));
+      const selectLong = (look_alike_ids: string[]) => selectLookAlikePaths(others, repeated, contract, [], {
+        comparison_key: lookAlikeKey(pages, repeated, contract, []), look_alike_ids,
+      });
+      expect(selectLong(longList)).toEqual(twins.map((p) => p.image_path));
+      for (const untrusted of [longList[0], repeated.id, token(999)]) {
+        expect(selectLong([...longList, untrusted])).toEqual(others.map((p) => p.image_path));
+      }
       const ids = lists.get(source.id);
       if (!ids) throw new Error("Expected a short list for the source page");
       expect(ids).toEqual([candidates[47].id]);

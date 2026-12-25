@@ -66,7 +66,7 @@ const tables: Record<string, Row[]> = {
   admin_children: [child(11, A), child(12, B), child(13, C)],
   admin_assessments: [test(21, A, 11, 2), test(22, B, 12, 3), test(23, C, 13, 3)],
   admin_reports: [report(41, 21, B, 11), report(42, 22, B, 12)],
-  admin_card_setups: [card(CARD_A1, A, 11, "cus_a", at(4)), card(CARD_A2, A, 11, "cus_a", null), card(id(33), B, 12, "cus_b", null)],
+  admin_card_setups: [card(CARD_A1, A, 11, "cus_a", at(4)), card(CARD_A2, A, 11, "cus_a", null), { ...card(id(33), B, 12, "cus_b", null), created_at: at(-20) }, { ...card(id(34), C, 13, "cus_c", null), created_at: at(-20), updated_at: at(-20) }],
   admin_waitlist_joins: [{ id: id(51), created_at: at(2), parent_id: A, child_id: id(11), province: "bc" }],
   email_log: [email(61, A, 12, 22, "continue"), email(62, A, null, null, "unsubscribe"), email(63, B, 12, null, "start")],
   email_copies: [
@@ -131,6 +131,7 @@ const familyOf = (rows: Awaited<ReturnType<typeof dashboardRows>>, p: string) =>
 };
 
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"], now });
   vi.clearAllMocks();
   vi.stubEnv("STRIPE_SECRET_KEY", "sk_test_fake");
   fake.subscriptionLists = [];
@@ -138,7 +139,7 @@ beforeEach(() => {
   fake.metadata = {};
 });
 
-afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
+afterEach(() => { vi.useRealTimers(); vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 
 it.each([[A], [B], [C], [A, B]])("gives family %s what the whole read gives it", async (...families) => {
   const whole = await dashboardRows(server().admin);
@@ -186,10 +187,13 @@ it.each(["v2_attempt_id", "checkout_version"] as const)("leaves a Stripe-only v2
   expect(card?.saved_in_stripe_only).toBeUndefined();
 });
 
-it("the whole read still lists every subscription and checks every unsaved card", async () => {
+it("the whole read lists every subscription and checks only unsaved cards tried in the last 7 days; a family read checks them all", async () => {
   await dashboardRows(server().admin);
   expect(fake.subscriptionLists).toEqual([null]);
   expect(fake.cardChecks.sort()).toEqual([CARD_A2, id(33)].sort());
+  fake.cardChecks = [];
+  await familyDashboardRows(server().admin, [A, B, C]);
+  expect(fake.cardChecks.sort()).toEqual([CARD_A2, id(33), id(34)].sort());
 });
 
 it("finds the family of an email page's email, or none", async () => {
