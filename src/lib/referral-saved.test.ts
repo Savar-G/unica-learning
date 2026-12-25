@@ -73,6 +73,18 @@ describe("the referral card without a wait for Stripe", () => {
     expect(await referralOverview(parent, f.services, origin)).toEqual(shown);
   });
 
+  it.each([true, false])("distinguishes a newly recorded payment from incomplete history while Stripe is slow (paid=%s)", async (paid) => {
+    const f = fixture();
+    const { store } = f.services;
+    const saved = store.saved.bind(store);
+    vi.spyOn(store, "saved").mockImplementationOnce(async (parent) => {
+      const before = await saved(parent);
+      await store.command({ action: "history", parent, customers: [], paid, complete: paid });
+      return before;
+    });
+    expect((await f.whileStripeHangs("fresh")).shown).toMatchObject({ ok: true, overview: { canApply: !paid } });
+  });
+
   it("waits for Stripe while a family with a customer and no payment on record could have paid", async () => {
     const f = fixture();
     expect((await f.whileStripeHangs()).shown).toBe("waits");
