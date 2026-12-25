@@ -533,7 +533,7 @@ export function buildDashboard(rows: DashboardRows, range: RangeKey, now: Date, 
   const inPrev = (iso: string) => prev.has(dayOf(iso)) && new Date(iso).getTime() <= prevEnd;
 
   const tally = (pick: Pick) => {
-    const times = counted.flatMap(pick).filter((iso) => typeof iso === "string" && iso !== "");
+    const times = counted.flatMap(pick).filter((iso): iso is string => !!iso);
     const byDay = Map.groupBy(times, dayOf);
     return {
       value: all ? times.length : times.filter(inCur).length,
