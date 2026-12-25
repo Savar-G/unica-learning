@@ -118,7 +118,7 @@ export function drawStroke(h: BoardHistory, stroke: InkStroke): Change {
   if (pts.length === 0 || pts.length > MAX_POINTS) return invalid;
   const taken = h.events.findLast((e) => e.kind === "pen");
   if (taken?.kind === "pen" && Math.round(pts[0][2]) < taken.t) return withMaya;
-  const pages = boardScene(h);
+  const pages = stroke.page === 1 ? createScene() : boardScene(h);
   if (!Number.isInteger(stroke.page) || stroke.page < 1) return invalid;
   try {
     addChildInk(pages, { page: stroke.page, stroke: { erase: stroke.erase, w: stroke.w, pts: [] }, boardWidth: stroke.boardWidth });
