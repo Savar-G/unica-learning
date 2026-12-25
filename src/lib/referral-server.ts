@@ -3,17 +3,14 @@ import type Stripe from "stripe";
 import { adminClient } from "@/lib/supabase-auth";
 import { stripe, stripeWithin } from "@/lib/stripe";
 import { referralStore } from "@/lib/referral-store";
-import { stripeReferrals, referralPages } from "@/lib/referral-stripe";
+import { REFERRAL_EVENTS, stripeReferrals, referralPages } from "@/lib/referral-stripe";
 import { readInTurns, reconcileReferralInvoice, recoverReferrals, referralStarts, type ReferralReservation, type Referrals } from "@/lib/referrals";
 import { sendReferralRewards } from "@/lib/referral-email";
 import { familyKeepsFreeMonth } from "@/lib/family-plan-offer-server";
 import { signupDiscount } from "@/lib/signup-discount-server";
 import type { MailTransport } from "@/lib/email-delivery";
 
-export const REFERRAL_EVENTS: ReadonlySet<string> = new Set([
-  "invoice.created", "invoice.updated", "invoice.finalized", "invoice.paid", "invoice.payment_succeeded", "invoice.payment_failed", "invoice.voided", "invoice.marked_uncollectible",
-  "charge.refunded", "charge.dispute.created", "charge.dispute.updated", "charge.dispute.closed", "charge.dispute.funds_reinstated", "charge.dispute.funds_withdrawn",
-]);
+export { REFERRAL_EVENTS };
 const idOf = (x: string | { id: string } | null | undefined) => typeof x === "string" ? x : x?.id ?? null;
 export function liveReferrals(client = stripe(), signal?: AbortSignal): Referrals | null {
   const db = adminClient(signal);

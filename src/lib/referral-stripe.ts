@@ -5,6 +5,10 @@ import { PLAN_PRODUCT } from "@/lib/subscription-plan";
 import { CARD_READ, CARD_WRITE, customerSubscriptions } from "@/lib/stripe-subscriptions";
 
 export const REFERRAL_COUPON_ID = "unica-referral-half-v1";
+export const REFERRAL_EVENTS: ReadonlySet<string> = new Set([
+  "invoice.created", "invoice.updated", "invoice.finalized", "invoice.paid", "invoice.payment_succeeded", "invoice.payment_failed", "invoice.voided", "invoice.marked_uncollectible",
+  "charge.refunded", "charge.dispute.created", "charge.dispute.updated", "charge.dispute.closed", "charge.dispute.funds_reinstated", "charge.dispute.funds_withdrawn",
+]);
 const idOf = (x: string | { id: string } | null | undefined) => typeof x === "string" ? x : x?.id ?? null;
 
 export async function referralPages<T extends { id: string }>(load: (after?: string) => Promise<{ data: T[]; has_more: boolean }>): Promise<T[]> {
@@ -137,6 +141,15 @@ export function stripeReferrals(s: Stripe, live: boolean): ReferralProvider {
     invoice,
     look,
     invoices,
+    async changes(since) {
+      const page = await s.events.list({ types: [...REFERRAL_EVENTS], created: { gte: Math.floor(since / 1000) }, limit: 100 }, CARD_READ);
+      if (page.has_more !== false || !Array.isArray(page.data)) throw new Error("Referral events incomplete");
+      return page.data.map(e => {
+        checkMode(e.livemode);
+        if (!Number.isSafeInteger(e.created) || e.created <= 0) throw new Error("Referral events incomplete");
+        return { customer: idOf((e.data.object as Stripe.Invoice | Stripe.Charge | Partial<Stripe.Dispute & { customer: string }>).customer), at: e.created * 1000 };
+      });
+    },
     async familyCustomers(parent) {
       const all = await referralPages(after => s.customers.list({ limit: 100, ...(after ? { starting_after: after } : {}) }, CARD_READ));
       for (const c of all) checkMode(c.livemode);
