@@ -1,10 +1,19 @@
 import { beforeAll, describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 vi.mock("next/headers", () => ({ cookies: async () => ({ getAll: () => [], set: () => {} }) }));
-const cv = vi.hoisted(() => ({ newer: null as string | null }));
+const cv = vi.hoisted(() => ({ newer: null as string | null, plans: new Map<string, unknown>() }));
 vi.mock("./workbook-curriculum", async importOriginal => {
   const real = await importOriginal<typeof import("./workbook-curriculum")>();
   return { ...real, curriculumVersion: (key: string) => cv.newer ?? real.curriculumVersion(key) };
+});
+vi.mock("./workbook-next-book-snapshot", async importOriginal => {
+  const real = await importOriginal<typeof import("./workbook-next-book-snapshot")>();
+  const plan: typeof real.planNextBookFromSnapshot = input => {
+    const key = JSON.stringify([cv.newer, input]);
+    if (!cv.plans.has(key)) cv.plans.set(key, real.planNextBookFromSnapshot(input));
+    return structuredClone(cv.plans.get(key)) as ReturnType<typeof real.planNextBookFromSnapshot>;
+  };
+  return { ...real, planNextBookFromSnapshot: plan };
 });
 import { baselineOf, CUTOFF, frozenOf, jobBook, mark, PARENT, CHILD, printedItems, shippedBook } from "./workbook-book1.fixture";
 import { approvedWorkbook } from "./workbook-ship";
@@ -105,7 +114,8 @@ describe("the next-book planner wiring", () => {
     }
     expect(plan.consumed.map(c => c.key)).toEqual(expect.arrayContaining(area.map(keyOf)));
     expect(plan.held.some(h => h.key === null && typeof h.skill === "string" && typeof h.step === "number")).toBe(true);
-    const direct = planNextBookFromSnapshot({ sources: frozen.sources, snapshot: r.seen[0] });
+    const real = await vi.importActual<typeof import("./workbook-next-book-snapshot")>("./workbook-next-book-snapshot");
+    const direct = real.planNextBookFromSnapshot({ sources: frozen.sources, snapshot: r.seen[0] });
     if (!direct.ok) throw Error(direct.reason);
     expect(plan.planHash).toBe(direct.planHash);
     expect(plan.planInput).toEqual(JSON.parse(JSON.stringify(direct.planningInput)));
