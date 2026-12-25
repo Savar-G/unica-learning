@@ -348,6 +348,10 @@ jobs:
           cache: npm
       - run: npm ci --no-audit --no-fund
         timeout-minutes: 5
+      # As in `unit`: unpack once, before the three workers would race to write /tmp/chromium.
+      - name: Unpack Chromium
+        run: node -e 'import("@sparticuz/chromium").then(async (m) => console.log(await m.default.executablePath()))'
+        timeout-minutes: 2
       - run: npm test -- src/lib/scan-binding-scale-chromium.test.ts src/lib/scan-binding-scale-2-chromium.test.ts src/lib/scan-binding-scale-3-chromium.test.ts --maxWorkers=3
         timeout-minutes: 10
 

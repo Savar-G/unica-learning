@@ -130,7 +130,11 @@ test("the scan matrix files share one runner, one worker each, in full mode and 
   assert.equal((scaleJob.match(/^\s*(?:- )?if:/gm) ?? []).length, 1);
   assert.deepEqual(
     scaleJob.split("\n").map((l) => l.trim().replace(/^- /, "")).filter((l) => /^run:/.test(l)),
-    ["run: npm ci --no-audit --no-fund", `run: npm test -- ${scaleTargets(scaleJob).join(" ")} --maxWorkers=3`],
+    [
+      "run: npm ci --no-audit --no-fund",
+      `run: node -e 'import("@sparticuz/chromium").then(async (m) => console.log(await m.default.executablePath()))'`,
+      `run: npm test -- ${scaleTargets(scaleJob).join(" ")} --maxWorkers=3`,
+    ],
   );
   for (const weaker of ["continue-on-error", "--retry", "--passWithNoTests", "--testTimeout", "--bail", "exclude:", "|| true"]) {
     assert.equal(scaleJob.includes(weaker), false, `scan-binding-scale must not use ${weaker}`);
