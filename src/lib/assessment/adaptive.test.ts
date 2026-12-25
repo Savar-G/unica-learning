@@ -6,9 +6,12 @@ import { ALL_TEMPLATES } from "./bank";
 
 const LEGACY_BANK = ALL_TEMPLATES.filter(t => t.grades.BC <= 9);
 
+const savedCopy = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
+
 function run(grade: Grade, ability: number, seed: number, province: Province = "BC"): Session {
   const created = createAdaptiveSession({ grade, province }, seed, LEGACY_BANK);
-  let s: Session = { ...created, adaptive: { ...created.adaptive!, version: 1 } };
+  const pool = savedCopy(created.adaptive!.pool);
+  let s: Session = { ...created, adaptive: { ...created.adaptive!, version: 1, pool } };
   for (let i = 0; i < 100; i++) {
     const step = testStep(s);
     if (step.status === "complete") return s;
@@ -17,7 +20,8 @@ function run(grade: Grade, ability: number, seed: number, province: Province = "
       const q = nextQuestion(s)!;
       s = submitAnswer(s, { questionId: q.id, response: q.level <= ability ? q.answer : UNKNOWN_RESPONSE, timeMs: 20_000 });
     }
-    s = restoreSession(JSON.parse(JSON.stringify(storedTest(s))), s.answers);
+    const saved = savedCopy({ ...storedTest(s), adaptive: { ...s.adaptive!, pool: [] } });
+    s = restoreSession({ ...saved, adaptive: { ...saved.adaptive, pool } }, s.answers);
   }
   throw new Error("Assessment did not stop");
 }
