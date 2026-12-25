@@ -1,5 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
 import { describe, expect, it } from "vitest";
+import { deskView } from "@/lib/desk";
 import { QUESTION_PACKAGE_VERSION, type Item } from "@/lib/question-package";
 import { workbookLevelsText, type WorkbookInput, type WorkbookRendering, type WorkbookStore } from "@/lib/workbook-content";
 import {
@@ -119,6 +120,7 @@ function select(rows: Row[], params: URLSearchParams, counted = false, maxRows =
 }
 
 function supabase(tables: Tables = { workbooks: [], workbook_pages: [], workbook_questions: [] }, maxRows = MAX_ROWS) {
+  const reads: URL[] = [];
   const db = createClient("https://fixture.invalid", "synthetic-key", { auth: { persistSession: false }, global: { fetch: async (input, init) => {
     const url = new URL(String(input));
     const method = init?.method ?? "GET";
@@ -130,13 +132,17 @@ function supabase(tables: Tables = { workbooks: [], workbook_pages: [], workbook
     }
     const table = url.pathname.replace("/rest/v1/", "") as keyof Tables;
     if (method !== "GET" || !(table in tables)) throw new Error(`unexpected ${method} ${url.pathname}`);
+    reads.push(url);
     const rows = select(tables[table], url.searchParams, false, maxRows);
+    if (table === "workbook_pages" && url.searchParams.get("select") === "page_number,questions:workbook_questions(count)") {
+      for (const page of rows) page.questions = [{ count: tables.workbook_questions.filter(q => q.page_id === page.id).length }];
+    }
     if (new Headers(init?.headers).get("accept") === "application/vnd.pgrst.object+json") {
       return rows.length ? Response.json(rows[0]) : Response.json({ code: "PGRST116", message: "no rows" }, { status: 406 });
     }
     return Response.json(rows, { headers: { "Content-Range": `*/${select(tables[table], url.searchParams, true).length}` } });
   } } });
-  return { store: workbookStore(db), tables };
+  return { store: workbookStore(db), tables, reads };
 }
 
 const stores: [string, () => WorkbookStore][] = [
@@ -518,6 +524,48 @@ describe("the Supabase workbook store reading a book of more than 1000 questions
   it("counts all 2,012 questions in the page index", async () => {
     const index = await (await bigBook()).pageIndex(WORKBOOK);
     expect(index.map((p) => p.questions)).toEqual([671, 671, 670]);
+  });
+});
+
+describe("the Supabase workbook page index", () => {
+  it("opens the first practice page on the desk without downloading other pages' questions", async () => {
+    const { store, tables, reads } = supabase();
+    await store.write(sample());
+    tables.workbooks[0].status = "shipped";
+    const view = await deskView(store, { parentId: PARENT, childId: CHILD }, { receipt: async () => ({
+      workbookId: WORKBOOK, parentId: PARENT, childId: CHILD, number: 1, deliveredAt: NOW,
+      localTime: "2026-10-29T11:00", timeZone: "America/Vancouver", recordedAt: NOW, actorId: PARENT, auditId: 1,
+    }) }, Date.parse(NOW));
+    expect(view).toMatchObject({ status: "ready", pages: [1, 2, 3], page: { number: 2 } });
+    expect(reads.map(url => url.pathname.split("/").at(-1))).toEqual(["workbooks", "workbook_pages", "workbook_pages", "workbook_questions"]);
+    expect(Object.fromEntries(reads[1].searchParams)).toMatchObject({
+      select: "page_number,questions:workbook_questions(count)", workbook_id: `eq.${WORKBOOK}`, order: "page_number.asc",
+    });
+    expect(reads[3].searchParams.get("page_id")).toBe(`eq.${tables.workbook_pages[1].id}`);
+  });
+
+  function indexWithResponse(respond: () => Response) {
+    const db = createClient("https://fixture.invalid", "synthetic-key", { auth: { persistSession: false }, global: { fetch: async () => respond() } });
+    return workbookStore(db).pageIndex(WORKBOOK);
+  }
+
+  it.each([
+    undefined, null, [], [null], [{}], [{ count: "0" }], [{ count: -1 }], [{ count: 0.5 }],
+    [{ count: Number.MAX_SAFE_INTEGER + 1 }], [{ count: 1 }, { count: 2 }],
+  ].map(questions => ({ questions })))("rejects an invalid question aggregate $questions", async ({ questions }) => {
+    await expect(indexWithResponse(() => Response.json([{ page_number: 1, questions }], { headers: { "Content-Range": "0-0/1" } })))
+      .rejects.toThrow("workbook page index load: invalid question count");
+  });
+
+  it("rejects a truncated page index", async () => {
+    const rows = [{ page_number: 1, questions: [{ count: 0 }] }];
+    await expect(indexWithResponse(() => Response.json(rows.splice(0), { headers: { "Content-Range": "*/2" } })))
+      .rejects.toThrow("workbook page index load: incomplete row read");
+  });
+
+  it("propagates a failed page read", async () => {
+    await expect(indexWithResponse(() => Response.json({ message: "permission denied" }, { status: 403 })))
+      .rejects.toThrow("workbook page index load: permission denied");
   });
 });
 
