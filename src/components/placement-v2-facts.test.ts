@@ -3,8 +3,7 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { drawFacts, endFacts, factsView, startFacts, submitFact, type FactsSession } from "@/lib/assessment-v2/facts";
-import { FACTS_RECOVERY_LIMIT_MS, PlacementFacts } from "./placement-v2-facts";
-import { END_UNCHECKED, FACTS_AHEAD_LIMIT, STILL_SAVING, WAIT_FOR_SAVING } from "./placement-v2-facts-recovery";
+import { FACTS_RECOVERY_LIMIT_MS, FACTS_SHOW_NEXT_MS, PlacementFacts } from "./placement-v2-facts";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -86,6 +85,7 @@ const click = async (label: RegExp) => {
   await tick(0);
 };
 const prompt = () => host.querySelector<HTMLElement>('[data-part="fact-prompt"]');
+const UNCHECKED = "We couldn't check if your answer was saved. Try again, or go to Question 1.";
 const box = () => prompt()?.lastElementChild?.textContent;
 const alert = () => host.querySelector('[role="alert"]')?.textContent ?? null;
 const padOpen = () => buttons().some((b) => b.textContent === "7" && !b.disabled);
@@ -143,27 +143,41 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-describe("the facts warm-up on a real network", () => {
-  it("shows the next fact at once and sends the answers in order, one at a time, each with the last reply's token", async () => {
-    net.delay = 1400;
+describe("a warm-up whose replies come in time", () => {
+  it.each([0, 40, FACTS_SHOW_NEXT_MS - 2])("shows the next fact only when the reply comes, as it always did, at %i ms", async (delay) => {
+    net.delay = delay;
     await open();
-    for (let i = 0; i < 6; i++) await answer(i, i === 0 ? 1000 : 900);
-    expect(saved().length).toBeLessThan(5);
-    expect(showing()).toBe(shownAs(6));
-    await tick(20_000);
-    expect(saved()).toEqual(rights(6));
-    expect(mostInFlight).toBe(1);
-    expect(answersSent().map(({ body }) => body?.answerToken)).toEqual(Array.from({ length: 6 }, (_, i) => tokenAt(i)));
-    expect(answersSent().map(({ body }) => body?.browserMs)).toEqual([1000, 900, 900, 900, 900, 900]);
-    expect(sent).toHaveLength(7);
-    expect(alert()).toBeNull();
+    for (let i = 0; i < 4; i++) {
+      await answer(i);
+      if (delay > 0) {
+        await tick(delay - 1);
+        expect(showing()).toBe(shownAs(i));
+        expect(box()).toBe(right(i));
+        expect(padOpen()).toBe(false);
+        await tick(1);
+      }
+      expect(showing()).toBe(shownAs(i + 1));
+      expect(padOpen()).toBe(true);
+    }
+    expect(saved()).toEqual(rights(4));
+    expect(session.answers.slice(1).map(({ atMs }, i) => atMs - session.answers[i].atMs)).toEqual([1000 + delay, 1000 + delay, 1000 + delay]);
+    expect(answersSent().map(({ body }) => body?.browserMs)).toEqual([1000, 1000, 1000, 1000]);
+    expect(sent).toHaveLength(5);
   });
+});
 
-  it("moves focus to the new fact at once, and a late reply neither moves focus, clears typing nor speaks", async () => {
+describe("a warm-up whose replies are late", () => {
+  it("shows the next fact after 200 ms and not before, takes focus once, and a late reply changes nothing the child sees", async () => {
     net.delay = 800;
     await open();
     await answer(0);
+    await tick(FACTS_SHOW_NEXT_MS - 1);
+    expect(showing()).toBe(shownAs(0));
+    expect(padOpen()).toBe(false);
+    await tick(1);
     const second = prompt();
+    expect(showing()).toBe(shownAs(1));
+    expect(padOpen()).toBe(true);
     expect(document.activeElement).toBe(second);
     await key(right(1)[0]);
     await tick(800);
@@ -173,252 +187,257 @@ describe("the facts warm-up on a real network", () => {
     expect(box()).toBe(right(1)[0]);
     expect(alert()).toBeNull();
     expect(host.querySelector('p[role="status"]')).toBeNull();
+    await typeIn(right(1).slice(1));
+    await key("Enter");
+    expect(answersSent().map(({ body }) => body?.browserMs)).toEqual([1000, 800]);
   });
 
-  it("scores the child's own pace, the same on a fast and a slow link", async () => {
+  it("gives a child on any slow link the same recorded pace", async () => {
     const paces: number[][] = [];
-    for (const delay of [40, 400, 900]) {
+    for (const delay of [FACTS_SHOW_NEXT_MS, 400, 900]) {
       session = startFacts({ grade: GRADE, seed: SEED });
       startedAt = -1;
       net.delay = delay;
       await open();
-      for (let i = 0; i < 5; i++) await answer(i);
+      for (let i = 0; i < 5; i++) {
+        await answer(i);
+        await tick(FACTS_SHOW_NEXT_MS);
+      }
       await tick(5000);
       paces.push(session.answers.slice(1).map(({ atMs }, i) => atMs - session.answers[i].atMs));
       await close();
     }
-    expect(paces).toEqual([[1000, 1000, 1000, 1000], [1000, 1000, 1000, 1000], [1000, 1000, 1000, 1000]]);
+    expect(paces).toEqual(Array(3).fill(Array(4).fill(1000 + FACTS_SHOW_NEXT_MS)));
+  });
+
+  it("holds one answer behind the one on its way, then sends it with the new token", async () => {
+    net.delay = 3000;
+    await open();
+    await answer(0);
+    await tick(FACTS_SHOW_NEXT_MS);
+    await answer(1, 500);
+    await tick(1000);
+    expect(showing()).toBe(shownAs(1));
+    expect(box()).toBe(right(1));
+    expect(padOpen()).toBe(false);
+    expect(answersSent()).toHaveLength(1);
+    await tick(1310);
+    expect(answersSent()).toHaveLength(2);
+    expect(showing()).toBe(shownAs(2));
+    await answer(2, 200);
+    await tick(20_000);
+    expect(saved()).toEqual(rights(3));
+    expect(mostInFlight).toBe(1);
+    expect(answersSent().map(({ body }) => body?.answerToken)).toEqual([tokenAt(0), tokenAt(1), tokenAt(2)]);
+    expect(answersSent().slice(0, 2).map(({ body }) => body?.browserMs)).toEqual([1000, 500]);
+    expect(sent).toHaveLength(4);
   });
 
   it("takes one answer from a double tap on Submit and from repeated Enter keys", async () => {
-    net.delay = 300;
+    net.delay = 900;
     await open();
-    await typeIn(right(0));
-    await act(async () => {
-      const submit = button(/Submit/)!;
-      submit.click();
-      submit.click();
-    });
-    for (let i = 0; i < 5; i++) await key("Enter");
-    expect(showing()).toBe(shownAs(1));
-    await typeIn(right(1));
-    await act(async () => {
-      for (let i = 0; i < 3; i++) document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
-    });
+    const twice = async (position: number) => {
+      await typeIn(right(position));
+      await act(async () => {
+        const submit = button(/Submit/)!;
+        submit.click();
+        submit.click();
+        for (let i = 0; i < 3; i++) document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+      });
+    };
+    await twice(0);
+    await tick(FACTS_SHOW_NEXT_MS);
+    await twice(1);
+    await key("5");
+    await key("Enter");
+    await tick(710);
     expect(showing()).toBe(shownAs(2));
-    await tick(3000);
+    expect(box()).toBe("");
+    await tick(5000);
     expect(saved()).toEqual(rights(2));
     expect(answersSent()).toHaveLength(2);
   });
 
-  it("holds at most five unsaved answers, then waits on the last one as it always did", async () => {
+  it("shows the answer it took when more keys come in the same moment", async () => {
+    net.delay = 900;
     await open();
-    net.state = "hang";
-    for (let i = 0; i < FACTS_AHEAD_LIMIT; i++) await answer(i);
-    expect(showing()).toBe(shownAs(FACTS_AHEAD_LIMIT - 1));
-    expect(box()).toBe(right(FACTS_AHEAD_LIMIT - 1));
-    expect(padOpen()).toBe(false);
+    await typeIn(right(0));
     await act(async () => {
-      for (let i = 0; i < 3; i++) document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+      for (const name of ["Enter", "Backspace", "5"]) document.body.dispatchEvent(new KeyboardEvent("keydown", { key: name, bubbles: true, cancelable: true }));
     });
-    expect(answersSent()).toHaveLength(1);
-    await tick(FACTS_RECOVERY_LIMIT_MS);
-    net.state = "up";
-    await click(/Try again/);
-    expect(saved()).toEqual(rights(FACTS_AHEAD_LIMIT));
-    expect(showing()).toBe(shownAs(FACTS_AHEAD_LIMIT));
-    expect(padOpen()).toBe(true);
+    expect(box()).toBe(right(0));
+    await tick(FACTS_SHOW_NEXT_MS);
+    await typeIn(right(1));
+    await act(async () => {
+      for (const name of ["Enter", "Backspace", "5", "Enter"]) document.body.dispatchEvent(new KeyboardEvent("keydown", { key: name, bubbles: true, cancelable: true }));
+    });
+    expect(box()).toBe(right(1));
+    await tick(5000);
+    expect(saved()).toEqual(rights(2));
   });
 
-  it("does not take a second copy of the same press while the last fact waits for its reply", async () => {
-    net.delay = 5000;
+  it("takes an Enter pressed in the moment the reply arrives, once and for the right fact", async () => {
+    net.delay = 800;
     await open();
-    for (let i = 0; i < FACTS_AHEAD_LIMIT - 1; i++) await answer(i, 500);
-    await typeIn(right(FACTS_AHEAD_LIMIT - 1));
+    await answer(0);
+    await tick(FACTS_SHOW_NEXT_MS);
+    await typeIn(right(1));
     await act(async () => {
-      const submit = button(/Submit/)!;
-      submit.click();
-      submit.click();
+      await vi.advanceTimersByTimeAsync(800 - FACTS_SHOW_NEXT_MS);
+      for (let i = 0; i < 2; i++) document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
     });
-    await tick(40_000);
-    expect(saved()).toEqual(rights(FACTS_AHEAD_LIMIT));
+    await tick(5000);
+    expect(saved()).toEqual(rights(2));
+    expect(answersSent().map(({ body }) => body?.factId)).toEqual([drawn[0].id, drawn[1].id]);
   });
 });
 
 describe("a warm-up whose answers cannot be saved", () => {
-  it("tells the child at once, keeps them going through five seconds offline, and saves everything in order", async () => {
-    await open();
-    await answer(0);
-    net.state = "down";
-    await answer(1);
-    expect(alert()).toBe(STILL_SAVING);
-    const notice = host.querySelector('[role="alert"]');
-    expect(showing()).toBe(shownAs(2));
-    expect(document.activeElement).toBe(prompt());
-    expect(button(/End warm-up/)?.disabled).toBe(false);
-    for (let i = 2; i < 5; i++) await answer(i, 1200);
-    expect(host.querySelector('[role="alert"]')).toBe(notice);
-    await tick(1400);
-    net.state = "up";
-    const front = prompt();
-    await tick(2000);
-    expect(alert()).toBeNull();
-    expect(prompt()).toBe(front);
-    expect(document.activeElement).toBe(front);
-    expect(saved()).toEqual(rights(5));
-    await answer(5);
-    await tick(0);
-    expect(saved()).toEqual(rights(6));
-  });
-
-  it("stops the child 20 seconds after the first unsaved answer, and Try again saves the answers after 30 seconds offline", async () => {
+  it("stops the child on the same screen as always when a save fails at once, and never flashes the next fact", async () => {
     await open();
     net.state = "down";
     await answer(0);
-    const answeredAt = performance.now();
-    for (let i = 1; i < 4; i++) await answer(i, 3000);
-    await tick(FACTS_RECOVERY_LIMIT_MS - 9000 - 1);
-    expect(performance.now() - answeredAt).toBe(FACTS_RECOVERY_LIMIT_MS - 1);
-    expect(alert()).toBe(STILL_SAVING);
-    expect(padOpen()).toBe(true);
-    await tick(1);
-    expect(alert()).toBe("We couldn't check if your answers were saved. Try again, or go to Question 1.");
-    expect(padOpen()).toBe(false);
-    const requests = sent.length;
-    expect(requests).toBeLessThanOrEqual(12);
-    expect(sent.at(-1)!.at - answeredAt).toBeLessThan(FACTS_RECOVERY_LIMIT_MS);
-    await tick(10_000);
-    expect(sent).toHaveLength(requests);
-    await click(/Try again/);
-    expect(alert()).toBe("We couldn't check if your answers were saved. Try again, or go to Question 1.");
-    expect(padOpen()).toBe(false);
-    net.state = "up";
-    net.delay = 500;
-    await click(/Try again/);
-    expect(text()).toContain("Checking…");
-    await tick(3000);
-    expect(saved()).toEqual(rights(4));
-    expect(alert()).toBeNull();
-    expect(showing()).toBe(shownAs(4));
-    expect(padOpen()).toBe(true);
-  });
-
-  it("asks the child to wait, not to keep going, once five answers are unsaved, and goes on when they are saved", async () => {
-    await open();
-    net.state = "down";
-    for (let i = 0; i < FACTS_AHEAD_LIMIT; i++) {
-      await answer(i);
-      expect(alert()).toBe(i < FACTS_AHEAD_LIMIT - 1 ? STILL_SAVING : WAIT_FOR_SAVING);
-    }
-    expect(padOpen()).toBe(false);
-    net.state = "up";
+    expect(alert()).toBe(UNCHECKED);
     await tick(5000);
-    expect(alert()).toBeNull();
-    expect(saved()).toEqual(rights(FACTS_AHEAD_LIMIT));
-    expect(showing()).toBe(shownAs(FACTS_AHEAD_LIMIT));
-    expect(document.activeElement).toBe(prompt());
-    expect(padOpen()).toBe(true);
+    expect(prompt()).toBeNull();
+    expect(padOpen()).toBe(false);
+    expect(sent).toHaveLength(3);
+    net.state = "up";
+    await click(/Try again/);
+    expect(showing()).toBe(shownAs(0));
+    await click(/Try again/);
+    expect(saved()).toEqual(rights(1));
+    expect(showing()).toBe(shownAs(1));
   });
 
-  it("stops the child at 20 seconds when the server never replies, as it did for one answer", async () => {
+  it("does not show the next fact while it checks on a refused save", async () => {
+    await open();
+    const busy = async () => new Response(JSON.stringify({ error: "busy" }), { status: 503 });
+    vi.mocked(fetch).mockImplementationOnce(busy).mockImplementationOnce(busy);
+    await answer(0);
+    await tick(FACTS_SHOW_NEXT_MS + 10);
+    expect(showing()).toBe(shownAs(0));
+    await tick(100);
+    expect(alert()).toBe(UNCHECKED);
+    await click(/Try again/);
+    expect(saved()).toEqual(rights(1));
+  });
+
+  it("stops the child after 20 seconds of no reply, keeps the answer typed behind it, and Try again saves both once and in order", async () => {
     await open();
     net.state = "hang";
     await answer(0);
+    await tick(FACTS_SHOW_NEXT_MS);
     await answer(1);
-    await tick(FACTS_RECOVERY_LIMIT_MS - 1001);
+    await tick(FACTS_RECOVERY_LIMIT_MS - 1000 - FACTS_SHOW_NEXT_MS - 1);
     expect(alert()).toBeNull();
     await tick(1);
-    expect(alert()).toBe("We couldn't check if your answers were saved. Try again, or go to Question 1.");
-  });
-
-  it("gives up for good at the end of the time and still opens Question 1", async () => {
-    await open();
-    await tick(90_000);
-    net.state = "down";
-    await answer(0);
-    await answer(1);
-    await tick(40_000);
-    expect(alert()).toBe("We couldn't check if your answers were saved. Try again, or go to Question 1.");
-    expect(sent.length).toBeLessThan(20);
-    const requests = sent.length;
-    await tick(120_000);
-    expect(sent).toHaveLength(requests);
+    expect(alert()).toBe(UNCHECKED);
+    expect(prompt()).toBeNull();
     net.state = "up";
-    await click(/Go to Question 1/);
-    expect(onClosed).toHaveBeenCalledOnce();
+    net.delay = 100;
+    await click(/Try again/);
+    await tick(100);
+    expect(showing()).toBe(shownAs(0));
+    expect(box()).toBe(right(0));
+    await click(/Try again/);
+    await tick(1000);
+    expect(saved()).toEqual(rights(2));
+    expect(answersSent().map(({ body }) => body?.factId)).toEqual([drawn[0].id, drawn[0].id, drawn[1].id]);
+    expect(alert()).toBeNull();
+    expect(showing()).toBe(shownAs(2));
+    expect(padOpen()).toBe(true);
   });
 
-  it("sends an answer once when its reply was lost after the server saved it", async () => {
+  it("gives back what the child had half typed, and times that fact from when it shows again", async () => {
+    await open();
+    net.state = "hang";
+    await answer(0);
+    await tick(FACTS_SHOW_NEXT_MS);
+    await key("1");
+    await tick(FACTS_RECOVERY_LIMIT_MS);
+    net.state = "up";
+    await click(/Try again/);
+    await click(/Try again/);
+    expect(showing()).toBe(shownAs(1));
+    expect(box()).toBe("1");
+    await key("Backspace");
+    await answer(1, 700);
+    await tick(0);
+    expect(saved()).toEqual(rights(2));
+    expect(answersSent().at(-1)?.body?.browserMs).toBe(700);
+  });
+
+  it("sends each answer once when the first reply was lost after the server saved it", async () => {
+    net.delay = 1000;
     await open();
     net.loseReplies = true;
     await answer(0);
-    expect(saved()).toEqual(rights(1));
-    expect(alert()).toBe(STILL_SAVING);
+    await tick(FACTS_SHOW_NEXT_MS);
+    await answer(1, 100);
+    await tick(200);
     net.loseReplies = false;
-    await answer(1);
-    await tick(3000);
+    await tick(5000);
     expect(alert()).toBeNull();
     expect(saved()).toEqual(rights(2));
     expect(answersSent().map(({ body }) => body?.factId)).toEqual([drawn[0].id, drawn[1].id]);
   });
 
-  it("counts an answer once when the first copy reaches the server after the second", async () => {
+  it("counts an answer once when its first copy reaches the server after the second", async () => {
     await open();
     vi.mocked(fetch).mockImplementationOnce(async (url, init) => {
       const late: Sent = { path: String(url), method: "POST", at: performance.now(), body: JSON.parse(String(init!.body)) };
       sent.push(late);
       setTimeout(() => serve(late), 1500);
+      await wait(600);
       throw new TypeError("offline");
     });
     await answer(0);
-    expect(alert()).toBe(STILL_SAVING);
-    expect(saved()).toEqual([]);
-    await answer(1);
+    await tick(FACTS_SHOW_NEXT_MS);
+    await answer(1, 100);
     await tick(400);
+    expect(saved()).toEqual([]);
+    await click(/Try again/);
+    await tick(3000);
     expect(saved()).toEqual(rights(2));
-    await answer(2);
-    await tick(2000);
-    expect(saved()).toEqual(rights(3));
-    expect(alert()).toBeNull();
-    expect(answersSent().map(({ body }) => body?.factId)).toEqual([drawn[0].id, ...drawn.slice(0, 3).map(({ id }) => id)]);
-  });
-
-  it("keeps the answer and the child's place when the server is busy and refuses it", async () => {
-    await open();
-    vi.mocked(fetch).mockImplementationOnce(async () => new Response(JSON.stringify({ error: "busy" }), { status: 503 }));
-    await answer(0);
-    expect(alert()).toBe(STILL_SAVING);
-    expect(showing()).toBe(shownAs(1));
-    await answer(1);
-    await tick(1000);
-    expect(alert()).toBeNull();
-    expect(saved()).toEqual(rights(2));
+    expect(showing()).toBe(shownAs(2));
   });
 });
 
-describe("a warm-up that ends with answers still waiting", () => {
-  it.each([
-    [1, "Your last answer wasn't saved."],
-    [2, "Your last 2 answers weren't saved."],
-  ])("saves the answers typed before zero that reach the server inside its late margin, and says %i was not saved", async (unsaved, line) => {
-    net.delay = 1500;
-    await open();
-    await tick(116_000 - serverMs());
-    for (let i = 0; i < 3 + unsaved; i++) await answer(i, unsaved === 1 ? 600 : 500);
-    expect(serverMs()).toBeLessThan(120_000);
-    await tick(10_000);
-    expect(session.answers.at(-1)!.atMs).toBeGreaterThan(120_000);
-    expect(saved()).toEqual(rights(3));
-    expect(text()).toContain("Warm-up done.");
-    expect(host.querySelector('.pv2-question-note[role="status"]')?.textContent).toBe(line);
-  });
-
-  it("takes nothing after zero", async () => {
+describe("a warm-up that ends with an answer still waiting", () => {
+  it("saves both answers when the first reply comes before the server's time is up", async () => {
     net.delay = 1000;
     await open();
-    await tick(118_000);
+    await tick(118_200 - serverMs());
     await answer(0, 0);
-    await tick(1000);
+    await tick(FACTS_SHOW_NEXT_MS);
+    await answer(1, 400);
+    await tick(10_000);
+    expect(saved()).toEqual(rights(2));
+    expect(text()).toContain("Warm-up done.");
+    expect(text()).not.toMatch(/saved/);
+  });
+
+  it("says the last answer was not saved when the first reply says the time is up", async () => {
+    await open();
+    net.delay = 3000;
+    await tick(118_700 - serverMs());
+    await answer(0, 0);
+    await tick(FACTS_SHOW_NEXT_MS);
+    await answer(1, 100);
+    await tick(10_000);
+    expect(saved()).toEqual(rights(1));
+    expect(text()).toContain("Warm-up done.");
+    expect(host.querySelector('.pv2-question-note[role="status"]')?.textContent).toBe("Your last answer wasn't saved.");
+  });
+
+  it("shows no new fact and takes no key after zero", async () => {
+    await open();
+    net.delay = 1000;
+    await tick(119_900 - serverMs());
+    await answer(0, 0);
+    await tick(FACTS_SHOW_NEXT_MS + 50);
+    expect(prompt()).toBeNull();
     await typeIn(right(1));
     await key("Enter");
     await tick(5000);
@@ -427,42 +446,14 @@ describe("a warm-up that ends with answers still waiting", () => {
     expect(text()).not.toMatch(/saved/);
   });
 
-  it("saves the waiting answers before it ends the warm-up early", async () => {
-    net.delay = 1500;
-    await open();
-    for (let i = 0; i < 3; i++) await answer(i, 500);
-    await click(/End warm-up/);
-    expect(padOpen()).toBe(false);
-    expect(button(/End warm-up/)?.disabled).toBe(true);
-    await tick(10_000);
-    expect(saved()).toEqual(rights(3));
-    expect(session.endedMs).not.toBeNull();
-    expect(sent.map(({ path }) => path.split("/facts")[1])).toEqual(["", "/answers", "/answers", "/answers", "/end"]);
-    expect(text()).toContain("Warm-up done.");
-    expect(text()).not.toMatch(/saved/);
-  });
-
-  it("does not end the warm-up over answers it could not save", async () => {
-    await open();
-    net.state = "down";
-    await answer(0);
-    await answer(1);
-    await click(/End warm-up/);
-    expect(alert()).toBe("We couldn't check if your answers were saved. Try again, or go to Question 1.");
-    expect(sent.some(({ path }) => path.endsWith("/end"))).toBe(false);
-    net.state = "up";
-    await click(/Try again/);
-    expect(saved()).toEqual(rights(2));
-    expect(session.endedMs).toBeNull();
-    expect(text()).not.toContain(END_UNCHECKED);
-  });
-
   it("waits for the server when the list has no next fact, and stops there", async () => {
     session = { ...session, rules: { ...session.rules, maxAnswers: 2 } };
     net.delay = 600;
     await open();
     await answer(0);
+    await tick(600);
     await answer(1);
+    await tick(400);
     expect(showing()).toBe(shownAs(1));
     expect(box()).toBe(right(1));
     expect(padOpen()).toBe(false);
@@ -477,42 +468,63 @@ describe("a warm-up the server knows better", () => {
   it("jumps to the server's fact when another tab has answered further, keeping that tab's answers", async () => {
     net.delay = 1000;
     await open();
-    answerOnServer("1");
-    answerOnServer("2");
-    answerOnServer("3");
+    for (const response of ["1", "2", "3"]) answerOnServer(response);
     await answer(0, 100);
+    await tick(FACTS_SHOW_NEXT_MS);
     await answer(1, 100);
     await tick(5000);
     expect(saved()).toEqual(["1", "2", "3"]);
     expect(showing()).toBe(shownAs(3));
+    expect(box()).toBe("");
     await answer(3);
     await tick(1000);
     expect(saved()).toEqual(["1", "2", "3", right(3)]);
   });
 
-  it("keeps the child where they are when the other tab is behind them, and sends only what is missing", async () => {
+  it("does not send an Enter pressed in the moment the reply moves to another fact", async () => {
+    net.delay = 1000;
+    await open();
+    for (const response of ["1", "2", "3"]) answerOnServer(response);
+    await answer(0, 100);
+    await tick(FACTS_SHOW_NEXT_MS);
+    await typeIn(right(1));
+    await act(async () => {
+      for (let left = 5000; left > 0 && sent.length < 3; left -= 1) await vi.advanceTimersByTimeAsync(1);
+      await vi.advanceTimersByTimeAsync(1000);
+      document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+    });
+    expect(showing()).toBe(shownAs(3));
+    expect(box()).toBe("");
+    await tick(3000);
+    expect(answersSent()).toHaveLength(1);
+    expect(saved()).toEqual(["1", "2", "3"]);
+  });
+
+  it("does not say an answer was lost when another tab gave it and ended the warm-up", async () => {
     net.delay = 1000;
     await open();
     answerOnServer("1");
-    for (let i = 0; i < 3; i++) await answer(i, 100);
-    const front = prompt();
+    answerOnServer("2");
+    session = endFacts(session, serverMs());
+    await answer(0, 100);
+    await tick(FACTS_SHOW_NEXT_MS);
+    await answer(1, 100);
     await tick(5000);
-    expect(saved()).toEqual(["1", right(1), right(2)]);
-    expect(prompt()).toBe(front);
-    expect(showing()).toBe(shownAs(3));
+    expect(saved()).toEqual(["1", "2"]);
+    expect(text()).toContain("Warm-up done.");
+    expect(text()).not.toMatch(/saved/);
   });
 
-  it("shows the server's fact and drops the waiting answers when the next fact is not the one it listed", async () => {
+  it("shows the server's fact and drops the waiting answer when the next fact is not the one it listed", async () => {
     await open();
     net.delay = 1000;
-    const replyWith = vi.mocked(fetch);
     const other = { id: "f1-9x9", a: 9, op: "×", b: 9 };
-    replyWith.mockImplementationOnce(async (url, init) => {
-      const reply = await network(String(url), init!);
-      const view = await reply.json();
+    vi.mocked(fetch).mockImplementationOnce(async (url, init) => {
+      const view = await (await network(String(url), init!)).json();
       return new Response(JSON.stringify({ ...view, facts: [other, ...view.facts.slice(1)] }));
     });
     await answer(0, 100);
+    await tick(FACTS_SHOW_NEXT_MS);
     await answer(1, 100);
     await tick(2000);
     expect(showing()).toBe("9 × 9 =");
@@ -521,58 +533,22 @@ describe("a warm-up the server knows better", () => {
     expect(answersSent()).toHaveLength(1);
   });
 
-  it("asks the fact again instead of sending in a loop when a reply says the answer was not taken", async () => {
-    await open();
-    net.delay = 100;
-    vi.mocked(fetch).mockImplementation(async (url, init) => {
-      const call = { path: String(url), method: init?.method ?? "GET", at: performance.now(), body: null };
-      sent.push(call);
-      await wait(100);
-      return new Response(JSON.stringify(viewNow()));
-    });
-    await answer(0);
-    await tick(3000);
-    expect(answersSent()).toHaveLength(1);
-    expect(showing()).toBe(shownAs(0));
-    expect(padOpen()).toBe(true);
-  });
-
-  it("says how many answers were not saved when another tab ended the warm-up", async () => {
-    net.delay = 1000;
-    await open();
-    await tick(1000);
-    session = endFacts(session, serverMs());
-    await answer(0, 100);
-    await answer(1, 100);
-    await tick(5000);
-    expect(text()).toContain("Warm-up done.");
-    expect(text()).toContain("Your last 2 answers weren't saved.");
-  });
-
   it("sends nothing more after the page is left, and a reload asks again from the first unsaved fact", async () => {
     net.delay = 1000;
     await open();
-    for (let i = 0; i < 3; i++) await answer(i, 100);
+    await answer(0, 100);
+    await tick(FACTS_SHOW_NEXT_MS);
+    await answer(1, 100);
     await close();
     const requests = sent.length;
     await tick(60_000);
     expect(sent).toHaveLength(requests);
     const count = session.answers.length;
-    expect(count).toBeLessThan(3);
+    expect(count).toBeLessThan(2);
     await open("resume");
     expect(showing()).toBe(shownAs(count));
     await answer(count, 100);
     await tick(1000);
     expect(saved()).toEqual(rights(count + 1));
-  });
-
-  it("stops trying again when the page is left while offline", async () => {
-    await open();
-    net.state = "down";
-    await answer(0);
-    await close();
-    const requests = sent.length;
-    await tick(60_000);
-    expect(sent).toHaveLength(requests);
   });
 });

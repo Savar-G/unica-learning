@@ -2,10 +2,7 @@ import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { MAX_FACT_ANSWERS } from "@/lib/assessment-v2/facts";
 import type { FactsStepV2View, RunningFactsV2View } from "@/lib/assessment-v2-attempt/facts-step";
-import {
-  FACTS_AHEAD_LIMIT, failureLine, nextToSend, OPEN_CLOCK, recoverFacts, shownFact, stoppedLine, unsavedAnswers,
-  type FactsBusy, type FactsClock, type PendingFacts,
-} from "./placement-v2-facts-recovery";
+import { failureLine, OPEN_CLOCK, recoverFacts, type FactsBusy, type FactsClock, type PendingFacts } from "./placement-v2-facts-recovery";
 
 const position = fc.nat(MAX_FACT_ANSWERS);
 const answerPosition = fc.nat(MAX_FACT_ANSWERS - 1);
@@ -170,7 +167,7 @@ describe("recoverFacts", () => {
   });
 
   it("offers Question 1 beside Try again on every failure, and asks for no press while one is in flight", () => {
-    const busy = fc.constantFrom<FactsBusy>(null, "save", "check", "continue");
+    const busy = fc.constantFrom<FactsBusy>(null, "check", "continue");
     fc.assert(fc.property(pairs, clocks, reads, busy, ([view, pending], clock, read, inFlight) => {
       const recovery = recoverFacts(view, pending, clock, read);
       const line = failureLine(recovery.kind === "poll" ? null : recovery, inFlight);
@@ -183,53 +180,5 @@ describe("recoverFacts", () => {
     }), { numRuns: 1000 });
     expect(failureLine("continue", null)).toEqual({ text: "Something went wrong opening the placement questions. Try again.", alert: true });
     expect(failureLine("continue", "continue")).toEqual({ text: "Opening Question 1…", alert: false });
-  });
-});
-
-describe("the answers still waiting to be saved", () => {
-  const listed = (from: number, count = 10) => ({ ...runningAt(from, 1000, from), facts: Array.from({ length: count }, (_, i) => factAt(from + i)) });
-  const waiting = (from: number, count: number) => Array.from({ length: count }, (_, i) => ({
-    position: from + i, waitingSince: 0, answer: { factId: factAt(from + i).id, response: String(i), browserMs: 0 },
-  }));
-  const from = fc.nat(500);
-  const size = fc.nat(FACTS_AHEAD_LIMIT);
-
-  it("drops exactly the answers the server has moved past, and all of them when it skips ahead or lists other facts", () => {
-    fc.assert(fc.property(from, size, fc.nat(10), (start, count, moved) => {
-      const queue = waiting(start, count);
-      const view = listed(start + moved);
-      expect(unsavedAnswers(view, queue)).toEqual(queue.slice(moved));
-      expect(unsavedAnswers({ ...view, facts: [{ ...view.facts[0], id: "other" }, ...view.facts.slice(1)] }, queue)).toEqual([]);
-      if (start > 0) expect(unsavedAnswers(listed(start - 1), queue)).toEqual([]);
-    }));
-  });
-
-  it("counts every answer an ended warm-up did not reach", () => {
-    const ended = (position: number | null) => ({ status: "ended", endedBy: "time", seconds: 120, elapsedMs: 120_000, answered: 0, position }) as const;
-    const queue = waiting(4, 3);
-    expect([null, 4, 5, 6, 7].map((position) => unsavedAnswers(ended(position), queue).length)).toEqual([3, 3, 2, 1, 0]);
-    expect(stoppedLine("answer-not-saved", 1)).toBe("Your last answer wasn't saved.");
-    expect(stoppedLine("answer-not-saved", 3)).toBe("Your last 3 answers weren't saved.");
-    expect(stoppedLine("answer-unconfirmed", 1)).toBe("We couldn't check if your last answer was saved.");
-    expect(stoppedLine("answer-unconfirmed", 3)).toBe("We couldn't check if your last 3 answers were saved.");
-  });
-
-  it("sends the first waiting answer with the server's token and shows the fact after the last one", () => {
-    fc.assert(fc.property(from, size, fc.integer({ min: 1, max: 10 }), (start, count, facts) => {
-      const ahead = { view: listed(start, facts), queue: waiting(start, Math.min(count, facts)) };
-      const send = nextToSend(ahead);
-      expect(send).toEqual(ahead.queue.length === 0 ? null : {
-        kind: "answer", position: start, answer: { factId: factAt(start).id, response: "0", browserMs: 0, answerToken: tokenAt(start) },
-      });
-      const room = ahead.queue.length < FACTS_AHEAD_LIMIT && ahead.queue.length < facts;
-      const at = room ? ahead.queue.length : ahead.queue.length - 1;
-      expect(shownFact(ahead)).toEqual({ fact: factAt(start + at), position: start + at, waiting: room ? null : String(at) });
-    }));
-  });
-
-  it("speaks of answers when more than one is waiting", () => {
-    const failed = { kind: "retry-read", pending: answerAt(0, 1), closed: false } as const;
-    expect(failureLine(failed, null, 1)?.text).toBe("We couldn't check if your answer was saved. Try again, or go to Question 1.");
-    expect(failureLine(failed, null, 2)?.text).toBe("We couldn't check if your answers were saved. Try again, or go to Question 1.");
   });
 });
