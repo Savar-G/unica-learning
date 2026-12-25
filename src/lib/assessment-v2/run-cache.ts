@@ -9,7 +9,6 @@ interface Prepared {
 }
 
 const ladders = new WeakMap<Ladder, Prepared>();
-const shared = new WeakSet<Ladder>();
 const sealedRules = new WeakSet<PlacementRules>();
 
 function prepare(ladder: Ladder): Prepared {
@@ -19,19 +18,13 @@ function prepare(ladder: Ladder): Prepared {
   return { topics, line };
 }
 
-export function deepFreeze<T>(value: T): T {
+function deepFreeze<T>(value: T): T {
   if (value && typeof value === "object" && !Object.isFrozen(value)) {
     for (const child of Object.values(value)) deepFreeze(child);
     Object.freeze(value);
   }
   return value;
 }
-
-export function shareLadder(ladder: Ladder): void {
-  shared.add(deepFreeze(ladder));
-}
-
-export const frozenOrCopy = (ladder: Ladder): Ladder => (shared.has(ladder) ? ladder : structuredClone(ladder));
 
 export const sealedLadder = (ladder: Ladder) => ladders.has(ladder);
 

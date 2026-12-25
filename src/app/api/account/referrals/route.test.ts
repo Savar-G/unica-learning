@@ -7,6 +7,7 @@ vi.mock("@/lib/desk-server",()=>({sameOrigin:(r:Request)=>r.headers.get("origin"
 vi.mock("@/lib/referral-server",()=>({liveReferrals:()=>f.services}));
 vi.mock("@/lib/referrals",()=>({referralOverview:f.overview,applyReferral:f.apply}));
 vi.mock("@/lib/account-server",()=>({linkOrigin:()=>"https://unica.test"}));
+import{after}from"next/server";
 import{GET,POST}from"./route";
 const request=(body:unknown={code:"U-SOURCE1"},origin="https://unica.test")=>new Request("https://unica.test/api/account/referrals",{method:"POST",headers:{origin,"content-type":"application/json"},body:JSON.stringify(body)});
 beforeEach(()=>{vi.clearAllMocks();f.parent="parent";f.desk=false;f.services={};f.overview.mockResolvedValue({ok:false,error:"unavailable"});f.apply.mockResolvedValue({ok:false,error:"invalid"});});
@@ -20,5 +21,9 @@ it("requires same-origin JSON writes and bounded input",async()=>{
 it("uses no-store on failures and passes only the signed-in family to admission",async()=>{
  const result=await POST(request());expect(result.headers.get("cache-control")).toBe("no-store");expect(await result.json()).toEqual({ok:false,error:"invalid"});expect(f.apply).toHaveBeenCalledWith("parent","U-SOURCE1",f.services,"https://unica.test");
  const read=await GET(request());expect(read.status).toBe(503);expect(read.headers.get("cache-control")).toBe("no-store");
+});
+it("lets only the read, never the write, finish its Stripe check after the answer",async()=>{
+ await GET(request());expect(f.overview).toHaveBeenCalledWith("parent",f.services,"https://unica.test",after);
+ await POST(request());expect(f.apply.mock.calls[0]).toHaveLength(4);
 });
 it("keeps retryable store failures non-successful",async()=>{f.apply.mockRejectedValue(Error("Private diagnostic"));const result=await POST(request());expect(result.status).toBe(503);expect(await result.text()).not.toContain("Private diagnostic");});
