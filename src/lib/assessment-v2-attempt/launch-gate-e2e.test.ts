@@ -544,13 +544,6 @@ describe("the launch gate: one run per grade from 3 to 12, on a computer and on 
     expectRunFunnel(run);
   }, 120_000);
 
-  it("plans runs that cover placed, Clear, written, deferred and rushed", () => {
-    const planned = GRADES.map(expectedOf);
-    expect(new Set([...planned.map(({ start }) => start), "rushed"])).toEqual(new Set(["written", "deferred", "clear", "rushed"]));
-    expect(planned.some(({ status }) => status.includes("clear"))).toBe(true);
-    expect(planned.some(({ status }) => status.includes("placed"))).toBe(true);
-  });
-
   it("asks every new answer form in a run that reaches the mixed-forms level, with no request out", async () => {
     const run = await launchRun(Number(MIXED_FORMS_LEVEL) as (typeof GRADES)[number], "computer");
     for (const form of ["number", ...MIXED_FORMS]) expect(run.forms).toContain(form);

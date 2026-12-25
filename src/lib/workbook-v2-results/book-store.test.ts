@@ -1,9 +1,8 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { bookItemOf, fakeBookSupabase, itemIdOf, memorySeeder, seedRows, type BookSeeder, type SeedFamily } from "./book-store.fixtures";
 import { memoryBookStore } from "./memory-store";
 import { BOOK_PAGE_ROWS, supabaseBookStore, writeAnswer } from "./supabase-store";
 import type { BookStore, SheetResultWrite } from "./types";
-vi.mock("@supabase/supabase-js", async (original) => (await import("@/lib/testing/no-read-retries")).noReadRetries(original as never));
 
 const REV = "0123456789abcdef0123456789ab";
 function bigFamily(): SeedFamily {

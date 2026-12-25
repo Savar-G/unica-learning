@@ -7,7 +7,6 @@ import {
 } from "./scan-send-marking";
 import type { ProcessMarkingOptions } from "./scan-marking-server";
 
-vi.mock("@supabase/supabase-js", async (original) => (await import("@/lib/testing/no-read-retries")).noReadRetries(original as never));
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/supabase-auth", () => ({ adminClient: () => null }));
 const ai = vi.hoisted(() => ({ transports: 0 }));
@@ -19,6 +18,7 @@ const photo = (n: number) => `44444444-4444-4444-8444-${String(n).padStart(12, "
 const state = { test: false, workbookReadFailed: false, plan: { open: true, reason: "open" }, requests: [] as string[], commands: [] as string[], taken: [] as string[], slotDown: false, slotQueries: [] as URL[] };
 const SLOT = { scan_photos: "upload", scan_calibrations: "check", scan_marking_jobs: "job" } as const;
 const db = createClient<Database>("https://send-marking.example.test", "synthetic-service-key", {
+  db: { retry: false },
   auth: { persistSession: false, autoRefreshToken: false },
   global: { fetch: async (input, init) => {
     const url = new URL(String(input)); state.requests.push(url.pathname);

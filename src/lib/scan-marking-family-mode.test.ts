@@ -4,7 +4,6 @@ import type { Database } from "@/lib/database";
 import { scanChecksAccess, scanChecksDecision } from "./scan-marking-access";
 import { markingAccess, markingDecision, processScanMarking, recoverScanMarking, scanMarkingServerReadiness, type ChildPlanAccess, type ChildPlanReason } from "./scan-marking-server";
 
-vi.mock("@supabase/supabase-js", async (original) => (await import("@/lib/testing/no-read-retries")).noReadRetries(original as never));
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/supabase-auth", () => ({ adminClient: () => null }));
 const profile = vi.hoisted(() => ({ calls: 0 }));
@@ -24,6 +23,7 @@ const families = { SCAN_MARKING_ENABLED: "families" };
 const state = { test: false, admin: false, photoFails: false, queries: [] as string[], commands: [] as string[], recoverCalls: 0,
   recovered: [] as { parent: string; photo: string }[][], recoverAlways: null as { parent: string; photo: string }[] | null };
 const db = createClient<Database>("https://marking-families.example.test", "synthetic-service-key", {
+  db: { retry: false },
   auth: { persistSession: false, autoRefreshToken: false },
   global: { fetch: async (input, init) => {
     const url = new URL(String(input)); state.queries.push(url.pathname);

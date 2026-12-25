@@ -278,7 +278,7 @@ describe("the desk lock", () => {
   });
 
   it("sends every account page back to the desk while the desk is open", () => {
-    for (const path of ["/account", "/account/pin", "/account/report/abc", "/admin", "/start", "/sign-in", "/sign-in/reset"]) {
+    for (const path of ["/account", "/account/pin", "/account/report/abc", "/admin", "/admin/dashboard", "/admin/parent-dashboard", "/start", "/sign-in", "/sign-in/reset"]) {
       expect(deskGate(path, lock, PARENT), path).toBe("to-desk");
     }
     expect(DESK_HOME).toBe("/tutor");

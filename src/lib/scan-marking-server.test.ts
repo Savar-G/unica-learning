@@ -5,7 +5,6 @@ import { expectedItems, firstObservation } from "@/lib/scan-observation";
 import { setProductObserver, type ProductEvent } from "@/lib/product-monitoring";
 import { markingAccess, processScanMarking, publishMarkChange, readScanMarking, recoverScanMarking, scanMarkingServerReadiness } from "./scan-marking-server";
 
-vi.mock("@supabase/supabase-js", async (original) => (await import("@/lib/testing/no-read-retries")).noReadRetries(original as never));
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/supabase-auth", () => ({ adminClient: () => null }));
 const profile = vi.hoisted(() => ({ failed: false, calls: 0 }));
@@ -44,6 +43,7 @@ const eventRow = { id: "event-1", idempotency_key: outboxEvent.key, parent_id: p
   skill_standard: "2.4", skills: ["2.4-add-within-100"], result: "wrong", stuck_step: null, mistake: null, hints: 0, time_ms: null, occurred_at: outboxEvent.occurredAt,
   evidence_kind: null, evidence_id: null };
 const db = createClient<Database>("https://marking-launch.example.test", "synthetic-service-key", {
+  db: { retry: false },
   auth: { persistSession: false, autoRefreshToken: false },
   global: { fetch: async (input, init) => {
     const url = new URL(String(input)); state.queries.push(url);

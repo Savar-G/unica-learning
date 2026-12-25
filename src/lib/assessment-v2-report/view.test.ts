@@ -10,7 +10,6 @@ import type { ReportPlanningStore } from "./planning";
 import grade3Source from "../../../docs/workbook-v2-levels/level-3/topic-map.json";
 import grade4Source from "../../../docs/workbook-v2-levels/level-4/topic-map.json";
 
-vi.mock("@supabase/supabase-js", async (original) => (await import("@/lib/testing/no-read-retries")).noReadRetries(original as never));
 vi.mock("@/lib/workbook-v2/checks/images", async (original) =>
   (await import("@/lib/workbook-v2/testing/skip-image-checks")).skipImageChecks(original));
 vi.mock("server-only", () => ({}));
@@ -1249,6 +1248,7 @@ describe("buildV2ReportFromStore", () => {
 
 describe("supabaseTopicTitles", () => {
   const reader = (reply: (url: URL) => Response, urls: URL[] = []) => supabaseTopicTitles(createClient("https://fixture.invalid", "synthetic-key", {
+    db: { retry: false },
     auth: { persistSession: false },
     global: { fetch: async (input: string | URL | Request) => { const url = new URL(input instanceof Request ? input.url : String(input)); urls.push(url); return reply(url); } },
   }));
@@ -1299,7 +1299,7 @@ describe("supabaseV2ChildReader", () => {
 
 describe("loadV2ReportView", () => {
   const ATTEMPT = "33333333-3333-4333-8333-333333333333";
-  const clientAnswering = (reply: () => Response) => createClient<import("@/lib/database").Database>("https://fixture.invalid", "synthetic-key", { auth: { persistSession: false }, global: { fetch: async () => reply() } });
+  const clientAnswering = (reply: () => Response) => createClient<import("@/lib/database").Database>("https://fixture.invalid", "synthetic-key", { db: { retry: false }, auth: { persistSession: false }, global: { fetch: async () => reply() } });
 
   it.each([
     ["a database error", () => Response.json({ code: "57014", message: "canceling statement due to statement timeout" }, { status: 500 })],

@@ -1,17 +1,20 @@
 import { beforeAll, describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 vi.mock("next/headers", () => ({ cookies: async () => ({ getAll: () => [], set: () => {} }) }));
-const cv = vi.hoisted(() => ({ newer: null as string | null, plans: new Map<string, unknown>() }));
+const cv = vi.hoisted(() => ({ newer: null as string | null }));
 vi.mock("./workbook-curriculum", async importOriginal => {
   const real = await importOriginal<typeof import("./workbook-curriculum")>();
   return { ...real, curriculumVersion: (key: string) => cv.newer ?? real.curriculumVersion(key) };
 });
 vi.mock("./workbook-next-book-snapshot", async importOriginal => {
   const real = await importOriginal<typeof import("./workbook-next-book-snapshot")>();
-  const plan: typeof real.planNextBookFromSnapshot = input => {
+  const plans = new Map<string, ReturnType<typeof real.planNextBookFromSnapshot>>();
+  const plan: typeof real.planNextBookFromSnapshot = (input, options) => {
+    if (options) return real.planNextBookFromSnapshot(input, options);
     const key = JSON.stringify([cv.newer, input]);
-    if (!cv.plans.has(key)) cv.plans.set(key, real.planNextBookFromSnapshot(input));
-    return structuredClone(cv.plans.get(key)) as ReturnType<typeof real.planNextBookFromSnapshot>;
+    const result = plans.get(key) ?? real.planNextBookFromSnapshot(input);
+    plans.set(key, result);
+    return structuredClone(result);
   };
   return { ...real, planNextBookFromSnapshot: plan };
 });
