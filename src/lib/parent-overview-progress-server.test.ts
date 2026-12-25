@@ -1,12 +1,13 @@
 import { createClient } from "@supabase/supabase-js";
 import { createHash } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
-import { firstObservation, type ExpectedItem } from "@/lib/scan-observation";
+import { firstObservation, itemKey, type ExpectedItem } from "@/lib/scan-observation";
 import { parentViewReader } from "@/lib/parent-view-server";
 
 vi.mock("server-only", () => ({}));
 
-const parent = "parent", child = "child", book = "book", page = "page", revision = "print";
+const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+const parent = uuid(1), child = "child", book = uuid(2), page = uuid(3), revision = "print";
 const expected: ExpectedItem = {
   identity: { workbookId: book, printedRevision: revision, pageId: page, itemId: "item" },
   number: 1, method: "parent", scoredRegions: [], mastery: { eligible: true, reason: null },
@@ -15,9 +16,22 @@ const expected: ExpectedItem = {
 const event = { occurredAt: "2026-10-04T18:00:00Z", key: `marking:${createHash("sha256").update(`${book}:${revision}:${page}:item`).digest("hex")}`, parentId: parent, childId: child, source: "marking", question: { source: "workbook", workbookId: book, page: 1, question: 1 }, skill: { standard: "2.4", skills: [] } };
 const mark = (result: "right" | "wrong" | "blank") => ({ id: "row", expected, observation: { ...firstObservation(expected, "photo"), state: "parent-checked", method: "parent", actor: "admin", result, resultVersion: 2 }, original_event: event, event_id: "event", evidence_at: "2026-11-01T00:00:00Z", model: null, prompt: null });
 
-function reader(items: ReturnType<typeof mark>[], questionId = "item", secondTries: { result: string }[] = [], marking: { revision: number; status: { revision: number; profile_revision: number } | null } = { revision: 1, status: { revision: 1, profile_revision: 1 } }, revisions: number[] = [], pages: { id: string; day_label: string | null }[] = [{ id: page, day_label: "Day 3" }], standardOf: (workbook: string) => string | Promise<string> = () => "2.4") {
+function pageMark(i: number, workbookId: string, pageId: string) {
+  const row = mark("right");
+  const identity = { ...expected.identity, workbookId, pageId };
+  const key = `marking:${createHash("sha256").update(itemKey(identity)).digest("hex")}`;
+  return { ...row, id: uuid(i), expected: { ...expected, identity }, observation: { ...row.observation, identity },
+    original_event: { ...event, key, question: { ...event.question, workbookId } } };
+}
+
+const question = { page_id: page, question_number: 1, qid: "item", standard: "2.4" };
+const counted = (rows: unknown[], total = rows.length) => Response.json(rows, { headers: { "Content-Range": `*/${total}` } });
+
+function reader(items: ReturnType<typeof mark>[], questionId = "item", secondTries: { result: string }[] = [], marking: { revision: number; status: { revision: number; profile_revision: number } | null } = { revision: 1, status: { revision: 1, profile_revision: 1 } }, revisions: number[] = [], pages: { id: string; day_label: string | null }[] = [{ id: page, day_label: "Day 3" }]) {
   const requests: string[] = [];
   const selects: string[] = [];
+  const books = [book, "book-2"];
+  const questions = vi.fn<(url: URL) => Promise<Response>>(async () => counted([{ ...question, qid: questionId }]));
   const db = createClient<never>("https://fixture.invalid", "key", { auth: { persistSession: false }, global: { fetch: async (input, init) => {
     const url = new URL(String(input)), table = url.pathname.replace("/rest/v1/", "");
     requests.push(table);
@@ -27,16 +41,16 @@ function reader(items: ReturnType<typeof mark>[], questionId = "item", secondTri
       return Response.json(body.p_action === "revision" ? revisions.shift() ?? marking.revision : body.p_data.after ? [] : items);
     }
     if (table === "children") return Response.json([{ id: child }]);
-    if (table === "workbooks") return Response.json([book, "book-2"].map((id) => ({ id, printed_revision: revision })));
+    if (table === "workbooks") return Response.json(books.map((id) => ({ id, printed_revision: revision })));
     if (table === "child_profiles") return Response.json([{ build_token: "token", assessment_id: "test-1" }]);
     if (table === "scan_marking_revisions") return Response.json(marking.status ? [marking.status] : []);
-    if (table === "workbook_questions") return Response.json([{ page_id: page, question_number: 1, qid: questionId, standard: await standardOf(url.searchParams.get("workbook_id")!.slice(3)) }], { headers: { "Content-Range": "0-0/1" } });
+    if (table === "workbook_questions") return questions(url);
     if (table === "workbook_pages") return Response.json(pages);
     if (table === "skill_state_history") return Response.json([]);
     if (table === "workbook_second_tries") return Response.json(secondTries);
     throw new Error(`Unexpected ${table}`);
   } } }) as never;
-  return { value: parentViewReader(db, parent, db, {}), requests, selects };
+  return { value: parentViewReader(db, parent, db, {}), requests, selects, books, questions };
 }
 
 describe("stored overview marks", () => {
@@ -75,19 +89,86 @@ describe("stored overview marks", () => {
     expect((await one.value.overviewProgress(child))?.skillMarks).toEqual([{ standard: "2.4", right: true, review: false, at: expect.any(String) }]);
     expect([...new Set(one.selects.filter((q) => q.startsWith("workbook_questions?")))]).toEqual(["workbook_questions?page_id,question_number,qid:package->>id,standard:package->skill->>standard"]);
   });
-  it("reads every marked book's questions together, and gives each mark its own book's skill", async () => {
-    const other = mark("wrong"), identity = { ...expected.identity, workbookId: "book-2" };
-    Object.assign(other, { id: "row-2", expected: { ...expected, identity }, observation: { ...other.observation, identity }, original_event: { ...event, key: `marking:${createHash("sha256").update(`book-2:${revision}:${page}:item`).digest("hex")}`, question: { ...event.question, workbookId: "book-2" }, skill: { standard: "3.1", skills: [] } } });
-    const asked: string[] = [];
+  it("keeps the book in the key even when two originals share a page and item ID", async () => {
+    const other = pageMark(2, "book-2", page);
+    other.observation.result = "wrong";
+    other.original_event.skill = { standard: "3.1", skills: [] };
+    const r = reader([pageMark(1, book, page), other]);
+    r.questions.mockResolvedValueOnce(counted([{ ...question, workbook_id: "book-2", standard: "3.1" }, { ...question, workbook_id: book }]));
+    expect((await r.value.overviewProgress(child))?.marks).toEqual([{ area: "number", level: 2, correct: true }, { area: "number", level: 3, correct: false }]);
+    expect(r.questions).toHaveBeenCalledOnce();
+    expect(Object.fromEntries(r.questions.mock.calls[0][0].searchParams)).toMatchObject({
+      parent_id: `eq.${parent}`, workbook_id: `in.(${book},book-2)`, page_id: `in.(${page})`, order: "id.asc",
+      select: "workbook_id,page_id,question_number,qid:package->>id,standard:package->skill->>standard",
+    });
+  });
+  it("only asks for publishable originals in shipped books at the current revision", async () => {
+    const stale = pageMark(2, book, uuid(20)), unshipped = pageMark(3, "draft", uuid(30));
+    stale.expected.identity.printedRevision = "old";
+    const ineligible = pageMark(4, book, uuid(40)), missing = pageMark(5, book, uuid(50));
+    ineligible.expected.mastery = { eligible: false, reason: "not-scorable" };
+    missing.event_id = "";
+    const r = reader([pageMark(1, book, page), stale, unshipped, ineligible, missing, pageMark(6, book, "x".repeat(5000))]);
+    expect((await r.value.overviewProgress(child))?.marks).toHaveLength(1);
+    expect(r.questions).toHaveBeenCalledOnce();
+    expect(Object.fromEntries(r.questions.mock.calls[0][0].searchParams)).toMatchObject({
+      parent_id: `eq.${parent}`, workbook_id: `eq.${book}`, page_id: `in.(${page})`,
+    });
+  });
+  it("keeps an oversized book in a single counted read without a long page filter", async () => {
+    const items = Array.from({ length: 90 }, (_, i) => pageMark(i, book, uuid(100 + i)));
+    const r = reader(items);
+    r.questions.mockResolvedValueOnce(counted(items.map(({ expected }) => ({ ...question, page_id: expected.identity.pageId }))));
+    expect((await r.value.overviewProgress(child))?.marks).toHaveLength(items.length);
+    expect(r.questions).toHaveBeenCalledOnce();
+    const [url] = r.questions.mock.calls[0];
+    expect(url.searchParams.has("page_id")).toBe(false);
+    expect(Object.fromEntries(url.searchParams)).toMatchObject({ parent_id: `eq.${parent}`, workbook_id: `eq.${book}` });
+  });
+  it("starts independent batches together and bounds both ID lists even with one page per book", async () => {
+    const items = Array.from({ length: 96 }, (_, i) => pageMark(i, uuid(100 + i), uuid(200 + i)));
+    const r = reader(items);
+    r.books.push(...items.map(({ expected }) => expected.identity.workbookId));
     let release = () => {};
     const bothAsked = new Promise<void>((resolve) => { release = resolve; });
-    const r = reader([mark("right"), other], "item", [], undefined, [], undefined, async (workbook) => {
-      if (asked.push(workbook) === 2) release();
+    r.questions.mockImplementation(async (url) => {
+      if (r.questions.mock.calls.length === 2) release();
       await bothAsked;
-      return workbook === book ? "2.4" : "3.1";
+      const pages = url.searchParams.get("page_id")!.slice(4, -1).split(",");
+      const books = url.searchParams.get("workbook_id")!.slice(4, -1).split(",");
+      return counted(pages.map((page_id, i) => ({ ...question, page_id, workbook_id: books[i] })));
     });
-    expect((await r.value.overviewProgress(child))?.marks).toEqual([{ area: "number", level: 2, correct: true }, { area: "number", level: 3, correct: false }]);
-    expect(asked).toEqual([book, "book-2"]);
+    expect((await r.value.overviewProgress(child))?.marks).toHaveLength(items.length);
+    expect(r.questions).toHaveBeenCalledTimes(3);
+    for (const [url] of r.questions.mock.calls) {
+      expect(url.href.length).toBeLessThan(4000);
+      expect(url.searchParams.get("parent_id")).toBe(`eq.${parent}`);
+    }
+  });
+  it("reads the last question past a low server cap and skips rows from the wrong book or question", async () => {
+    const other = uuid(4);
+    const r = reader([pageMark(1, book, page), pageMark(2, "book-2", other)]);
+    const rows = [{ ...question, workbook_id: book }, { ...question, workbook_id: book, page_id: other },
+      { ...question, workbook_id: "book-2", page_id: other, question_number: 2, standard: "3.1" },
+      { ...question, workbook_id: "book-2", page_id: other, qid: null }, { ...question, workbook_id: "book-2", page_id: other }];
+    r.questions.mockImplementation(async ({ searchParams }) => {
+      const offset = Number(searchParams.get("offset"));
+      return counted(rows.slice(offset, offset + 2), rows.length);
+    });
+    expect((await r.value.overviewProgress(child))?.marks).toHaveLength(2);
+    expect(r.questions.mock.calls.map(([url]) => url.searchParams.get("offset"))).toEqual(["0", "2", "4"]);
+  });
+  it.each(["error", "disconnect", "truncated", "changed count", "missing count"])("rejects the whole overview on a later question read failure (%s)", async (failure) => {
+    const r = reader([mark("right")]);
+    r.questions.mockResolvedValueOnce(counted([question], 2)).mockImplementationOnce(async () => {
+      if (failure === "disconnect") throw new TypeError("connection dropped");
+      if (failure === "error") return Response.json({ message: "read failed" }, { status: 500 });
+      if (failure === "missing count") return Response.json([question]);
+      return failure === "truncated" ? counted([], 2) : counted([question], 3);
+    });
+    await expect(r.value.overviewProgress(child)).rejects.toThrow("overview questions read failed");
+    expect(r.questions).toHaveBeenCalledTimes(2);
+    expect(r.requests).not.toContain("workbook_pages");
   });
   it("uses the effective correction for the original and leaves second tries outside the score", async () => {
     const r = reader([mark("wrong")], "item", [{ result: "right" }]);

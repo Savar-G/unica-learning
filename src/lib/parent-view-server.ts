@@ -16,21 +16,66 @@ import { pinIsSet } from "@/lib/parent-pin-server";
 import { familyOpenPlanChildren } from "@/lib/plan-access";
 import { scanMarkingReader, markingCommand } from "@/lib/scan-marking-reader";
 import { effectiveHelpMarks, effectiveSkillMarks } from "@/lib/scan-marking";
-import { itemKey, markingEvent } from "@/lib/scan-observation";
+import { itemKey, markingEvent, type ItemIdentity } from "@/lib/scan-observation";
 import { scanReleased } from "@/lib/scan-pages-access";
 import { readCountedPages } from "@/lib/supabase-counted-pages";
 import { workbookStandardsFor } from "@/lib/workbook-store";
 import { withAnswers } from "@/lib/test-attempt";
 import { attemptStore } from "@/lib/test-attempt-server";
 import { adminClient, parentId, sessionClient } from "@/lib/supabase-auth";
+import { isUuid } from "@/lib/uuid";
 
-async function markedQuestions(admin: SupabaseClient<Database>, parent: string, workbooks: readonly string[]): Promise<Map<string, string>> {
-  const books = await Promise.all(workbooks.map((book) => readCountedPages((from, to) => admin.from("workbook_questions")
-    .select("page_id, question_number, qid:package->>id, standard:package->skill->>standard", { count: "exact" })
-    .eq("parent_id", parent).eq("workbook_id", book).order("id").range(from, to))))
-    .catch((cause) => { throw new Error("overview questions read failed", { cause }); });
-  return new Map(books.flatMap((rows, i) => rows.flatMap((row) => row.qid && row.standard
-    ? [[`${workbooks[i]}:${row.page_id}:${row.question_number}:${row.qid}`, row.standard] as const] : [])));
+// External (PostgREST): both IN lists travel in the URL. 80 UUIDs at 39 bytes each (including %2C) keep it under 4 KB.
+const QUESTION_FILTER_IDS = 80;
+const QUESTION_CONCURRENCY = 40;
+const QUESTION_COLUMNS = "page_id, question_number, qid:package->>id, standard:package->skill->>standard";
+
+async function markedQuestions(admin: SupabaseClient<Database>, parent: string, originals: readonly ItemIdentity[]): Promise<Map<string, string>> {
+  const pagesByBook = new Map<string, Set<string>>();
+  for (const { workbookId, pageId } of originals) {
+    if (!isUuid(pageId)) continue;
+    const pages = pagesByBook.get(workbookId) ?? new Set<string>();
+    pages.add(pageId);
+    pagesByBook.set(workbookId, pages);
+  }
+  const batches: { books: string[]; pages: string[] }[] = [];
+  for (const [book, pages] of pagesByBook) {
+    let batch = batches.at(-1);
+    if (!batch || batch.books.length + batch.pages.length + 1 + pages.size > QUESTION_FILTER_IDS) {
+      batch = { books: [], pages: [] };
+      batches.push(batch);
+    }
+    batch.books.push(book);
+    batch.pages.push(...pages);
+  }
+
+  const questions = new Map<string, string>();
+  const controller = new AbortController();
+  async function readBatch({ books, pages }: typeof batches[number]) {
+    const single = books.length === 1 ? books[0] : null;
+    const rows = await readCountedPages((from, to) => {
+      const table = admin.from("workbook_questions");
+      const query = single
+        ? table.select(QUESTION_COLUMNS, { count: "exact" }).eq("workbook_id", single)
+        : table.select(`workbook_id, ${QUESTION_COLUMNS}`, { count: "exact" }).in("workbook_id", books);
+      if (pages.length < QUESTION_FILTER_IDS) query.in("page_id", pages);
+      return query.eq("parent_id", parent).order("id").range(from, to).abortSignal(controller.signal).retry(false);
+    });
+    for (const row of rows) {
+      const book = single ?? ("workbook_id" in row ? row.workbook_id : null);
+      if (typeof book !== "string" || !pagesByBook.get(book)?.has(row.page_id) || !row.qid || !row.standard) continue;
+      questions.set(`${book}:${row.page_id}:${row.question_number}:${row.qid}`, row.standard);
+    }
+  }
+  try {
+    for (let i = 0; i < batches.length; i += QUESTION_CONCURRENCY) {
+      await Promise.all(batches.slice(i, i + QUESTION_CONCURRENCY).map(readBatch));
+    }
+  } catch (cause) {
+    controller.abort();
+    throw new Error("overview questions read failed", { cause });
+  }
+  return questions;
 }
 
 export function parentViewReader(session: SupabaseClient<Database>, parent: string, admin: SupabaseClient<Database> | null, env: Readonly<Record<string, string | undefined>> = process.env): ParentViewReader {
@@ -181,7 +226,7 @@ export function parentViewReader(session: SupabaseClient<Database>, parent: stri
           const counts = shipped.has(id.workbookId) && shipped.get(id.workbookId) === id.printedRevision && item.originalEvent && item.eventId && decision.publish;
           return counts ? [{ item, event: item.originalEvent!, right: decision.result === "right" }] : [];
         });
-        const questions = await markedQuestions(admin, parent, [...new Set(originals.map(({ item }) => item.expected.identity.workbookId))]);
+        const questions = await markedQuestions(admin, parent, originals.map(({ item }) => item.expected.identity));
         const standards = new Map(BC_SKILL_MAP.standards.map((standard) => [standard.code, standard]));
         const seen = new Set<string>();
         const marks: AreaAnswer[] = [];
