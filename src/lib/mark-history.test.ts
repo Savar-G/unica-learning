@@ -187,6 +187,23 @@ describe("full scan mark history", () => {
     await expect(f.read()).rejects.toThrow("marking_store");
   });
 
+  it.each(["revision", "access", "drop", "persistent changes"] as const)(
+    "bounds the pending-change retry for v2 results (%s)", async reason => {
+      const rows = history(120), f = fixture(rows, 100);
+      rows[0] = row(uuid(1), true);
+      f.state.intercept = async params => {
+        if (!params.has("observation->>state")) return undefined;
+        if (reason === "drop") throw new TypeError("connection lost");
+        rows[0].result_version++;
+        rows[0].observation.resultVersion++;
+        if (reason === "revision") f.state.revisions.push(2);
+        if (reason === "access") f.state.access = false;
+        return undefined;
+      };
+      await expect(scanMarkSource(f.db).marks(parent, child)).rejects.toThrow("marking_store");
+      expect(f.actions.filter(action => action === "effective")).toHaveLength(reason === "persistent changes" ? 2 : 1);
+    });
+
   it.each(["empty", "missing count", "oversized", "repeated", "bad id", "foreign parent", "foreign child", "invalid observation", "identity"] as const)(
     "refuses a malformed later page (%s)", async kind => {
       const rows = history(120), f = fixture(rows, 100);

@@ -17,7 +17,7 @@ export function scanMarkSource(db: SupabaseClient<Database>): MarkSource {
       return value;
     },
     async marks(parentId, childId) {
-      const items = await readMarkHistory(db, parentId, childId);
+      const items = await readMarkHistory(db, parentId, childId, { retryPending: true });
       if (!items) throw new Error("marking_store");
       return childMarksFrom(items);
     },

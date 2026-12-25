@@ -178,7 +178,7 @@ export function parentViewReader(session: SupabaseClient<Database>, parent: stri
         const revision = await command("revision", parent, null, null, { child: childId });
         if (typeof revision !== "number") throw new Error("overview marking revision unavailable");
         const [items, books] = await Promise.all([
-          readMarkHistory(admin, parent, childId, revision),
+          readMarkHistory(admin, parent, childId, { revision }),
           session.from("workbooks").select("id, printed_revision").eq("child_id", childId).eq("status", "shipped"),
         ]);
         if (books.error) throw new Error("overview progress read failed");

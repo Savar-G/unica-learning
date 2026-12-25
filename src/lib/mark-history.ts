@@ -16,7 +16,10 @@ const BOUNDS = [
   undefined,
 ];
 
-export async function readMarkHistory(db: SupabaseClient<Database>, parent: string, child: string, revision?: number): Promise<EffectiveMark[] | null> {
+export async function readMarkHistory(
+  db: SupabaseClient<Database>, parent: string, child: string,
+  options: { revision?: number; retryPending?: boolean } = {},
+): Promise<EffectiveMark[] | null> {
   const command = markingCommand(db);
   const probe = await command("effective", parent, null, null, { child, after: null });
   if (!Array.isArray(probe) || probe.length > RPC_LIMIT) throw new Error("marking_shape");
@@ -30,8 +33,12 @@ export async function readMarkHistory(db: SupabaseClient<Database>, parent: stri
   if (small.length < RPC_LIMIT) return small;
 
   const version = () => command("revision", parent, null, null, { child });
-  const before = revision ?? await version();
+  const before = options.revision ?? await version();
   if (typeof before !== "number" || !Number.isSafeInteger(before) || before < 0) throw new Error("marking_revision_shape");
+  const pendingChanged = async () => {
+    if (!options.retryPending || await version() !== before) return null;
+    return readMarkHistory(db, parent, child, { revision: before });
+  };
   const controller = new AbortController();
   function table() {
     if (controller.signal.aborted) throw new Error("marking_store");
@@ -79,10 +86,10 @@ export async function readMarkHistory(db: SupabaseClient<Database>, parent: stri
         return tail;
       }));
       for (const tail of tails) {
-        if (!tail) return null;
+        if (!tail) return pendingChanged();
         for (const row of tail) rows.push(row);
       }
-      if (rows.length !== total) return null;
+      if (rows.length !== total) return pendingChanged();
 
       // External (scan_marking_automatic_command): exhausted attempts increment only the pending item's result_version.
       const pending = rows.filter(({ item }) => item.observation.state === "pending");
@@ -92,9 +99,9 @@ export async function readMarkHistory(db: SupabaseClient<Database>, parent: stri
           .order("id").range(offset, offset + size - 1).abortSignal(controller.signal).retry(false);
         if (error) throw new Error("marking_store");
         if (count === null || !Number.isSafeInteger(count) || !Array.isArray(data)) throw new Error("marking_shape");
-        if (count !== pending.length) return null;
+        if (count !== pending.length) return pendingChanged();
         if (data.length !== Math.min(size, pending.length - offset)) throw new Error("marking_shape");
-        if (data.some((row, i) => row.id !== pending[offset + i].id || row.result_version !== pending[offset + i].item.observation.resultVersion)) return null;
+        if (data.some((row, i) => row.id !== pending[offset + i].id || row.result_version !== pending[offset + i].item.observation.resultVersion)) return pendingChanged();
       }
     }
 
@@ -105,7 +112,8 @@ export async function readMarkHistory(db: SupabaseClient<Database>, parent: stri
         .eq("parent_id", parent).eq("child_id", child).gt("id", ZERO).abortSignal(controller.signal).retry(false),
     ]);
     if (final && (final.error || !Number.isSafeInteger(final.count))) throw new Error("marking_store");
-    if (after !== before || (final && final.count !== total)) return null;
+    if (after !== before) return null;
+    if (final && final.count !== total) return pendingChanged();
     return rows.map(({ item }) => item);
   } finally {
     controller.abort();

@@ -37,7 +37,7 @@ export function childProfileStore(admin: SupabaseClient<Database>): ChildProfile
       for (let attempt = 0; attempt < 3; attempt++) {
         const revision = await command("revision", parent, null, null, { child: childId });
         if (typeof revision !== "number") throw new Error("marking_profile_revision");
-        const items = await readMarkHistory(admin, parent, childId, revision);
+        const items = await readMarkHistory(admin, parent, childId, { revision });
         if (!items) continue;
         if (await command("revision", parent, null, null, { child: childId }) === revision) return { revision, items };
       }
