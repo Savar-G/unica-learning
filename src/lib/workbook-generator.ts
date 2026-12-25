@@ -2879,12 +2879,11 @@ async function repairFinalRows(input: GenerateInput, w: PageWork, work: PageWork
 const sameFit = (a: FitResult, b: FitResult) => JSON.stringify(a) === JSON.stringify(b);
 
 async function trialBudget(input: GenerateInput, fitCheck: FitCheck, trials: FitTrials, work: PageWork[]): Promise<boolean> {
-  const searched = work.every(w => w.page.capacityChecked) ? [] : work;
   const book: FitBook = { id: input.workbookId, childId: input.childId, number: input.number, levels: [input.plan.level], profileBuild: input.profileBuild };
   const unsure: { page: DraftPage; fit: FitResult }[] = [];
   try {
     if (await fitWorkBudget(input, trials, work)) return false;
-    for (const w of searched) {
+    for (const w of work) {
       const page = budgetPage(input, w);
       const fit = await trials.fits(page, book);
       if (!sameFit(fit, await trials.fitsInked(page, book))) unsure.push({ page, fit });
@@ -2898,7 +2897,7 @@ async function trialBudget(input: GenerateInput, fitCheck: FitCheck, trials: Fit
 
 async function budgetWork(input: GenerateInput, fitCheck: FitCheck): Promise<ReturnType<typeof layOut> & { problem: string | null }> {
   const laid = layOut(input);
-  if (!fitCheck.trials || input.itemPolicy !== "approved-v1" || !input.book) return { ...laid, problem: await fitWorkBudget(input, fitCheck, laid.work) };
+  if (!fitCheck.trials || input.itemPolicy !== "approved-v1" || !input.book || laid.work.every(w => w.page.capacityChecked)) return { ...laid, problem: await fitWorkBudget(input, fitCheck, laid.work) };
   const again = structuredClone(laid);
   if (await trialBudget(input, fitCheck, fitCheck.trials(), laid.work)) return { ...laid, problem: null };
   return { ...again, problem: await fitWorkBudget(input, fitCheck, again.work) };

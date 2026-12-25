@@ -394,7 +394,6 @@ function trialPrintEngine(print: PrintEngine["print"], { timeoutMs = TRIAL_TIMEO
   };
 
   const inTab = async (job: PrintJob, work: (page: BrowserPage) => Promise<PrintOutput>): Promise<PrintOutput> => {
-    job.signal?.throwIfAborted();
     while (failures < TRIAL_FAILURES) {
       try {
         if (used >= TRIALS_PER_BROWSER) await close();
@@ -415,15 +414,18 @@ function trialPrintEngine(print: PrintEngine["print"], { timeoutMs = TRIAL_TIMEO
     return print(job);
   };
 
-  const inTurn = (work: () => Promise<PrintOutput>) => {
-    const mine = turn.then(work);
+  const inTurn = (job: PrintJob, work: () => Promise<PrintOutput>) => {
+    const mine = turn.then(() => {
+      job.signal?.throwIfAborted();
+      return work();
+    });
     turn = mine.catch(() => undefined);
     return mine;
   };
 
   return {
     close,
-    print: (job) => inTurn(async () => {
+    print: (job) => inTurn(job, async () => {
       const key = createHash("sha256").update(job.html).digest("hex");
       return known.get(key) ?? await inTab(job, async (page) => {
         const output = await measureTrial(page, job, timeoutMs);
@@ -431,7 +433,7 @@ function trialPrintEngine(print: PrintEngine["print"], { timeoutMs = TRIAL_TIMEO
         return output;
       });
     }),
-    printInked: (job) => inTurn(() => inTab(job, (page) => printWithPage(page, job, timeoutMs, clearInkSet))),
+    printInked: (job) => inTurn(job, () => inTab(job, (page) => printWithPage(page, job, timeoutMs, clearInkSet))),
   };
 }
 

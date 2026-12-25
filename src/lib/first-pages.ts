@@ -211,7 +211,8 @@ export async function runFirstPagesJob(id: string, deps: FirstPagesJobDeps): Pro
     if (inputs.parentId !== set.parentId) return await end("unavailable", "The child belongs to another family.");
     if (inputs.workbooks.length > 0) return await end("unavailable", "The child already has a workbook: first pages are for Workbook 1 only.");
     const target: FrameTarget = { childId: set.childId, parentId: set.parentId, number: 1, workbookId: set.workbookId };
-    const frameDeps = { source: deps.source, fit: deps.fit, build: deps.build ?? null, itemPolicy: deps.itemPolicy, ai: deps.ai, solver: deps.solver };
+    const fit = (parentId: string) => guardedFitCheck(deps.fit(parentId, stop.signal), () => { if (lost) lose(); });
+    const frameDeps = { source: deps.source, fit, build: deps.build ?? null, itemPolicy: deps.itemPolicy, ai: deps.ai, solver: deps.solver };
     let frame = set.frame;
     if (!frame) {
       frame = await makeRunFrame(target, frameDeps, inputs.name, inputs);
@@ -274,7 +275,7 @@ export async function runFirstPagesJob(id: string, deps: FirstPagesJobDeps): Pro
       },
     };
     const written = await generateWorkbookPages(input, {
-      ai: guardedAi, solver: guardedSolver, fit: guardedFitCheck(deps.fit(set.parentId, stop.signal), () => { if (lost) lose(); }),
+      ai: guardedAi, solver: guardedSolver, fit: fit(set.parentId),
       store: { save: async () => ({ status: "refused", reason: "first pages store no draft" }), draft: async () => null },
       qrToken: deps.qrToken, pages: pageStore, attempts, calls, concurrency: deps.concurrency ?? FIRST_DAY_PAGES,
       timeLimitMs: deps.timeLimitMs, now: deps.now,

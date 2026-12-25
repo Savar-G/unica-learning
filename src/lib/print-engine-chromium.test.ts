@@ -8,6 +8,7 @@ import { afterAll, describe, expect, it, vi } from "vitest";
 import { renderMonthlySummary } from "@/lib/monthly-summary";
 import type { MonthlySummaryView } from "@/lib/parent-view";
 import { browserStartPlan, chromiumPrintEngine, findChromium, sharedChromiumPrintEngine, startBrowser, stoppableStart } from "@/lib/print-engine-chromium";
+import { fakePrintEngine } from "@/lib/print-engine-fake";
 import { renderWorkbook, type PrintEngine, type PrintJob, type WorkbookDraft } from "@/lib/workbook-render";
 import { sampleDraft } from "@/lib/workbook-sample";
 import { fixedTemplate } from "@/lib/workbook-template-fixed";
@@ -223,11 +224,11 @@ describe.skipIf(!chromium)("renderWorkbook with Chromium", () => {
 describe.skipIf(!chromium)("trial prints with Chromium", () => {
   const jobs = async (change: (html: string) => string = (html) => html): Promise<PrintJob[]> => {
     const template = fixedTemplate(await fixedTemplateFonts());
-    const out: PrintJob[] = [];
+    const engine = fakePrintEngine();
     for (const page of draft().pages) {
-      await renderWorkbook({ draft: { ...draft(), pages: [page] }, parentId: PARENT, template, engine: { print: (job) => { out.push({ ...job, html: change(job.html) }); return sharedEngine.print(job); } } });
+      await renderWorkbook({ draft: { ...draft(), pages: [page] }, parentId: PARENT, template, engine });
     }
-    return out;
+    return engine.jobs.map((job) => ({ ...job, html: change(job.html) }));
   };
   const watched = () => {
     const browsers: ChildProcess[] = [];
@@ -298,7 +299,7 @@ describe.skipIf(!chromium)("trial prints with Chromium", () => {
       const waiting = trials.print({ ...job, html: job.html.replace("<body>", `<body><img src="http://127.0.0.1:${(hung.address() as AddressInfo).port}/">`), signal: stop.signal });
       setTimeout(() => stop.abort(new Error("stopped")), 200);
       await expect(waiting).rejects.toThrow();
-      await expect(trials.print({ ...job, html: `${job.html} `, signal: stop.signal })).rejects.toThrow("stopped");
+      await expect(trials.print({ ...job, signal: stop.signal })).rejects.toThrow("stopped");
       expect(browsers).toHaveLength(1);
       expect(stillOpen()).toBe(0);
     } finally { await trials.close(); hung.closeAllConnections(); hung.close(); }
