@@ -6,10 +6,13 @@ import { markingFailure } from "@/lib/scan-marking-failure";
 import models from "../../data/scan-marking-models.json";
 import evaluationModels from "../../data/scan-marking-evaluation-models.json";
 
+export const MARKING_CHEAPER_MODEL = "openai/gpt-6.1-terra";
+const cheaperRoute = { model: MARKING_CHEAPER_MODEL, endpoint: "azure" };
+
 type MarkingEnv = Readonly<Record<string, string | undefined>>;
 function pinnedMarkingModel(env: MarkingEnv, route?: { model: string }) {
   const model = route?.model ?? (env.SCAN_MARKING_MODEL?.trim() || MARKING_MODEL);
-  return [...models, ...(route ? evaluationModels : [])].find((m) => m.model === model) ?? null;
+  return [...models, cheaperRoute, ...(route ? evaluationModels : [])].find((m) => m.model === model) ?? null;
 }
 
 export function markingClientReady(env: MarkingEnv = process.env): boolean {
