@@ -57,14 +57,12 @@ export function scanMarkingReader(db: SupabaseClient<Database>) {
     const wanted = pages.flatMap(({ workbookId, printedRevision, pageId }) => workbookId && printedRevision && pageId ? [{ workbookId, printedRevision, pageId }] : []);
     const parts = Array.from({ length: Math.ceil(wanted.length / PAGES_PER_READ) }, (_, i) => wanted.slice(i * PAGES_PER_READ, (i + 1) * PAGES_PER_READ));
     const marks = new Map<string, EffectiveMark>();
-    let reads = 0;
     const read = async (part: typeof wanted) => {
       for (let after: string | null = null; ;) {
         const query = db.from("scan_marking_items").select("id,expected,observation,original_event,event_id,evidence_at,model,prompt", { count: "exact" })
           .eq("parent_id", parent).eq("child_id", child).in("workbook_id", part.map((p) => p.workbookId))
           .in("printed_revision", part.map((p) => p.printedRevision)).in("page_id", part.map((p) => p.pageId));
         const page: { data: MarkRow[] | null; count: number | null; error: unknown } = await (after ? query.gt("id", after) : query).order("id").limit(MARKS_PER_READ).retry(false);
-        reads++;
         if (page.error || !page.data || page.count === null || (!page.data.length && page.count > 0)) throw new Error("marking_store");
         for (const row of page.data) marks.set(row.id, mark(row));
         if (page.data.length >= page.count) return;
@@ -72,7 +70,7 @@ export function scanMarkingReader(db: SupabaseClient<Database>) {
       }
     };
     await Promise.all([open(parent, child), ...parts.map(read)]);
-    if (reads > 1) await open(parent, child);
+    if (parts.length) await open(parent, child);
     return [...marks.values()];
   }
   return {

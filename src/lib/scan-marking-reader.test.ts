@@ -48,13 +48,13 @@ function database(rows: Row[], { cap = 1000, checks: answers = [5], fail }: { ca
 }
 
 describe("reading the marks of the shown pages only", () => {
-  it("asks once, and leaves out other books, prints, families and children", async () => {
+  it("reads marks once, rechecks access and leaves out other books, prints, families and children", async () => {
     const shown = page(1, 1);
     const db = database([row(1, shown, 1), row(2, shown, 2), row(3, page(1, 2), 1), row(4, page(2, 1), 1), row(5, page(1, 1, "older"), 1),
       row(6, shown, 3, { parent_id: OTHER }), row(7, shown, 4, { child_id: OTHER })]);
     expect((await db.effective([shown])).map((m) => m.expected.identity.itemId)).toEqual(["q1", "q2"]);
     expect(db.reads).toHaveLength(1);
-    expect(db.checks).toHaveLength(1);
+    expect(db.checks).toHaveLength(2);
   });
 
   it.each([1000, 73])("reads all 1,100 marks of 50 shown pages when the server sends at most %i rows", async (cap) => {
@@ -80,8 +80,8 @@ describe("reading the marks of the shown pages only", () => {
     await expect(db.effective([page(1, 1)])).rejects.toThrow("marking_");
   });
 
-  it.each([null, "refused"])("refuses when a deletion (%s) lands between two reads of one answer", async (answer) => {
-    const pages = Array.from({ length: 70 }, (_, i) => page(1, i));
+  it.each([[1, null], [1, "refused"], [70, null], [70, "refused"]] as const)("withholds marks for %i pages when the final access check returns %s", async (length, answer) => {
+    const pages = Array.from({ length }, (_, i) => page(1, i));
     const db = database(pages.map((p, i) => row(i, p, 1)), { checks: [5, answer] });
     await expect(db.effective(pages)).rejects.toThrow("marking_");
     expect(db.checks).toHaveLength(2);

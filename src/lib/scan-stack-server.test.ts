@@ -67,9 +67,10 @@ describe("the stack before the first photo (#915 day strip)", () => {
 
 describe("the stack's marks read", () => {
   const book = "44444444-4444-4444-8444-444444444444", sheet = "55555555-5555-4555-8555-555555555555", at = "2026-11-15T10:00:00Z";
-  const read = async (state: { refuse?: boolean; failMarks?: boolean }) => {
+  const read = async (state: { refuse?: boolean; failMarks?: boolean; refuseAfterRead?: boolean }) => {
     const no = { eligible: false, reason: "no-teaching-context" }, identity = { workbookId: book, pageId: sheet, printedRevision: REVISION, itemId: "q1" };
     const actions: string[] = [], events: ProductEvent[] = [];
+    let marksRead = false;
     const rows: Record<string, unknown[]> = {
       scan_photos: [{ id: "photo", page_id: sheet, workbook_id: book, state: "saved", created_at: at, expires_at: "2027-01-01T00:00:00Z", printed_revision: REVISION, sent_at: at, photo_check: null }],
       workbooks: [{ id: book, number: 1 }],
@@ -83,7 +84,11 @@ describe("the stack's marks read", () => {
     };
     const db = createClient<Database>("https://stack.example.test", "synthetic", { auth: { persistSession: false, autoRefreshToken: false }, global: { fetch: async (input, init) => {
       const table = new URL(String(input)).pathname.split("/").at(-1)!;
-      if (table === "scan_marking_command") { actions.push(JSON.parse(String(init?.body)).p_action); return Response.json(state.refuse ? null : 7); }
+      if (table === "scan_marking_command") {
+        actions.push(JSON.parse(String(init?.body)).p_action);
+        return Response.json(state.refuse || (marksRead && state.refuseAfterRead) ? null : 7);
+      }
+      if (table === "scan_marking_items") marksRead = true;
       if (table === "scan_marking_items" && state.failMarks) return new Response("busy", { status: 503 });
       return Response.json(rows[table], { headers: { "content-range": `0-0/${rows[table].length}` } });
     } } });
@@ -95,10 +100,10 @@ describe("the stack's marks read", () => {
   it("shows the marks of its own pages without reading the child's whole history", async () => {
     const got = await read({});
     expect(got.photo.marks).toMatchObject({ right: 1, scored: 1, total: 1, complete: true });
-    expect(got.actions).toEqual(["revision"]);
+    expect(got.actions).toEqual(["revision", "revision"]);
     expect(got.events).toEqual([]);
   });
-  it.each([{ refuse: true }, { failMarks: true }])("keeps the photo, shows no marks and reports it when the marks are refused or fail: %j", async (state) => {
+  it.each([{ refuse: true }, { failMarks: true }, { refuseAfterRead: true }])("keeps the photo, shows no marks and reports it when the marks are refused or fail: %j", async (state) => {
     const got = await read(state);
     expect(got.photo).toMatchObject({ id: "photo", marks: null });
     expect(got.events).toEqual([{ code: "dashboard.request_failed", attributes: { step: "marking" } }]);
