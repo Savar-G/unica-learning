@@ -1,5 +1,5 @@
 import type { V2TokenReportLoad } from "@/lib/assessment-v2-report/server";
-import { attemptTokenOf, isAttemptId, parseJsonBody, readBody, v2Closed, v2Error, v2Json } from "./http";
+import { attemptTokenOf, isAttemptId, readJsonBody, v2Closed, v2Error, v2Json } from "./http";
 import { cleanRegion, regionColumns } from "./regions";
 import type { V2Gate } from "./routes";
 
@@ -12,9 +12,7 @@ export async function previewReportRoute(
   if (!(await gate()).open) return v2Closed();
   const notFound = () => v2Json({ error: "not_found", message: "No test was found." }, 404);
   if (!isAttemptId(id)) return notFound();
-  const raw = await readBody(request);
-  if (raw === null) return v2Json({ error: "bad_request", message: "The request is too big." }, 413);
-  const body = parseJsonBody(raw);
+  const body = await readJsonBody(request);
   if (!body.ok) return v2Error(body);
   const extra = Object.keys(body.value).filter((key) => key !== "region");
   const nested = body.value.region;

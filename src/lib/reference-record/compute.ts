@@ -102,7 +102,6 @@ function computeArith(expr: ArithExpr): ComputedSingleAnswer | null {
       if (nums.length !== 2) return null;
       const [dividend, divisor] = nums;
       if (divisor === 0) return null;
-      if (!Number.isInteger(dividend) || !Number.isInteger(divisor)) return null;
       if (dividend < 0 || divisor < 0) return null;
       const quotient = Math.floor(dividend / divisor);
       const remainder = dividend - quotient * divisor;
@@ -198,7 +197,6 @@ function solveMissing(
   const filled: ArithExpr = { kind: "arith", op: expr.op, operands: filledOps };
   const verified = computeArith(filled);
   if (!verified || verified.value !== String(target)) return null;
-  if (expr.op === "div" && (verified.remainder !== 0 || verified.quotient !== target)) return null;
   return {
     answer: { kind: "single", value: String(solved) },
     filled,

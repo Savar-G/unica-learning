@@ -55,14 +55,7 @@ interface AgentHooks {
   prepare?(text: string): boolean;
 }
 
-export interface PrepareHint {
-  text: string;
-  reason: "interim";
-}
-
 export type PreparingCall = VoiceCall;
-
-export type { FinalMark } from "./turn-timing";
 
 export class MayaVoiceAgent extends voice.Agent {
   private seen = 0;

@@ -22,7 +22,6 @@ const STRANDS = {
 };
 const IMPORTANCE = { Core: "core", Standard: "standard", Minor: "minor" };
 const LEADS = { "Parent-led": "parent-led", "Parent-supported": "parent-supported", "Child-led": "child-led" };
-const ARITHMETIC = { "Verified by code": "checked", "No arithmetic (picture or judgement)": "none" };
 
 const problems = [];
 

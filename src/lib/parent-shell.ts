@@ -18,9 +18,9 @@ export function cardUpdateReturn(session: unknown): string | null {
 
 export type CardNotice = "updated" | "unchanged" | "unconfirmed" | "failed";
 
-const homePath = (childId: string) => `/account?child=${encodeURIComponent(childId)}`;
+export const childSwitchPath = (childId: string) => `/account?child=${encodeURIComponent(childId)}`;
 
-export const signInPath = (childId: string | null) => (childId ? `/sign-in?next=${encodeURIComponent(homePath(childId))}` : "/sign-in");
+export const signInPath = (childId: string | null) => (childId ? `/sign-in?next=${encodeURIComponent(childSwitchPath(childId))}` : "/sign-in");
 
 export const workbooksPath = (childId: string) => `/account/workbooks/${encodeURIComponent(childId)}`;
 
@@ -51,12 +51,12 @@ const NAV_ORDER: readonly NavTab[] = ["overview", "workbooks", "scan_pages", "pr
 type ShellChild = Pick<ChildView, "id" | "tabs" | "reportIds" | "opensOn">;
 
 const TAB_PAGE: Record<NavTab, (child: ShellChild) => string | null> = {
-  overview: (c) => homePath(c.id),
+  overview: (c) => childSwitchPath(c.id),
   progress: (c) => progressPath(c.id),
   workbooks: (c) => workbooksPath(c.id),
   scan_pages: () => "/account/scan",
   maya: (c) => `/account/notes/${c.id}`,
-  assessment: (c) => (c.reportIds[0] && c.opensOn !== "continue_or_wait" ? `/account/report/${c.reportIds[0]}` : homePath(c.id)),
+  assessment: (c) => (c.reportIds[0] && c.opensOn !== "continue_or_wait" ? `/account/report/${c.reportIds[0]}` : childSwitchPath(c.id)),
   plan: () => PLAN_PATH,
   settings: () => ACCOUNT_PATH,
 };
@@ -126,8 +126,6 @@ export function activeTab(pathname: string, links: readonly TabLink[]): NavTab |
     : null;
   return tab && has(tab) ? tab : null;
 }
-
-export const childSwitchPath = (child: string) => homePath(child);
 
 export type PhoneNav = { kind: "top"; links: TabLink[] } | { kind: "bar"; bar: TabLink[]; more: TabLink[] };
 

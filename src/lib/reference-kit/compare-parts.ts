@@ -261,8 +261,6 @@ export function compareExpr(
   if (checkSentinels(path, a, b, diffs, counts)) return;
   if (isEmptyField(a) && isEmptyField(b)) return;
   if (
-    isEmptyField(a) ||
-    isEmptyField(b) ||
     !a ||
     !b ||
     typeof a === "string" ||

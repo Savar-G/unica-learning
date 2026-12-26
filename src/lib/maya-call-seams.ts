@@ -13,7 +13,7 @@ import type { Database } from "@/lib/database";
 import type { MailTransport } from "@/lib/email-delivery";
 import { learningEvents } from "@/lib/learning-events";
 import { learningEventStore } from "@/lib/learning-events-store";
-import { mayaCalls, FAKE_MODEL_ID, type CallSeams, type OwedAlerts, type CallModelOptions, type MayaCalls, type SpendCall } from "@/lib/maya-call";
+import { FAKE_MODEL_ID, type CallSeams, type OwedAlerts, type CallModelOptions, type SpendCall } from "@/lib/maya-call";
 import { callAlerts } from "@/lib/maya-call-alert";
 import { mayaAlertLedger } from "@/lib/maya-call-alert-store";
 import { writeNoteAfterCall } from "@/lib/maya-call-note-server";
@@ -103,5 +103,3 @@ export function callSeams(db: SupabaseClient<Database>, options: { env?: Env; or
     seed: () => randomInt(0, 2 ** 32),
   };
 }
-
-export const callsOn = (db: SupabaseClient<Database>, options?: Parameters<typeof callSeams>[1]): MayaCalls => mayaCalls(callSeams(db, options));

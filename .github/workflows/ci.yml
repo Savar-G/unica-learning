@@ -199,7 +199,6 @@ jobs:
         run: npm test -- --config .github/scripts/vitest-ci.config.mjs --reporter=default --reporter=./.github/scripts/unit-receipts.mjs --exclude='src/lib/workbook-v2/**' --shard=${{ matrix.shard }}/${{ strategy.job-total }} --maxWorkers=4
         timeout-minutes: 10
 
-  # Fast affected unit tests on scoped pull requests.
   pr-unit:
     name: unit (affected)
     needs: [scope]

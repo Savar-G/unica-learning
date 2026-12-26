@@ -2,7 +2,6 @@ import { isInside, orderLimit, rangeLimit, setLimit, step, wholeAnswer, type Lim
 
 export const r = (min: number, max: number) => ({ min, max });
 const span = (min: number, max: number) => Array.from({ length: max - min + 1 }, (_, i) => min + i);
-export const q = (text: string): Rows => text.split(" ");
 export const each = (texts: string): Rows[] => texts.split(" ").map((text) => [text]);
 
 interface FactKind {
