@@ -6,7 +6,7 @@ export const meta: BlogMeta = {
   slug: "sylvan-learning-cost-bc",
   title: "Sylvan Learning cost per month in BC: Surrey, Vancouver, Victoria",
   description:
-    "Sylvan Learning cost in BC: centres list $55 to $75 a session, so 2 sessions a week is about $430 to $650 a month. Prices at each BC centre, December 2026.",
+    "Sylvan Learning cost in BC: centres list $55 to $75 a session, so 2 sessions a week is about $477 to $650 a month. Prices at each BC centre, December 2026.",
   category: "Comparing options",
   lead: "Most BC Sylvan centres print their prices. Here is what each one lists per session, and what that adds up to in a month and a year.",
   published: "2026-12-26",
@@ -156,8 +156,9 @@ export default function Body() {
           says its rates are set by that centre.<Cite n={1} /><Cite n={2} />
         </p>
         <p>
-          The price also leaves out costs that do not show on the bill. Each session happens at the centre, so count the drive
-          or the bus, twice or more a week, and the time you wait. If two of your children would go, ask if the centre has a
+          The price also leaves out costs that do not show on the bill. If your child goes to a centre, count the drive or the
+          bus, twice or more a week, and the time you wait. Sylvan also offers online tutoring across BC, so ask if the online
+          rate is the same.<Cite n={7} /> If two of your children would go, ask if the centre has a
           family rate. The BC price lists do not show one.
         </p>
       </Section>
@@ -188,7 +189,7 @@ export default function Body() {
 
       <Section title="How does Sylvan compare with other options in BC?" id="compare">
         <p>
-          Sylvan charges for each session with a teacher at the centre, so the total adds up quickly at 2 or more sessions a week. Sylvan says it
+          Sylvan charges for each session with a teacher, so the total adds up quickly at 2 or more sessions a week. Sylvan says it
           uses certified teachers, trained in the Sylvan method, and covers kindergarten to grade 12.<Cite n={9} /> BC centres
           such as Surrey &amp; Newton list math, reading and writing.<Cite n={8} />
         </p>
