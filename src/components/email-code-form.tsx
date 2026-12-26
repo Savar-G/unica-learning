@@ -7,8 +7,6 @@ import { isValidEmail } from "@/lib/input-validation";
 import { browserClient } from "@/lib/supabase-browser";
 import { track } from "@/lib/track";
 
-export const isSendableEmail = (email: string) => isValidEmail(email);
-
 export type CodeNote = null | "sent_again" | "wait" | "bad" | "expired" | "too_many" | "check_failed" | "send_failed";
 
 export function codeNoteText(note: Exclude<CodeNote, null>): ReactNode {
@@ -67,7 +65,7 @@ export function EmailCodeForm({ email, onEmail, onVerified, allowNewAccount = fa
   const [busy, setBusy] = useState(false);
   const lastSent = useRef(0);
   const cleanEmail = email.trim().toLowerCase();
-  const canSend = !busy && (!requireValidEmail || isSendableEmail(cleanEmail));
+  const canSend = !busy && (!requireValidEmail || isValidEmail(cleanEmail));
   const codeInput = useRef<HTMLInputElement>(null);
   const focusCode = useCallback((node: HTMLInputElement | null) => { codeInput.current = node; node?.focus(); }, []);
   const emailInput = useRef<HTMLInputElement>(null);
@@ -77,7 +75,7 @@ export function EmailCodeForm({ email, onEmail, onVerified, allowNewAccount = fa
   const send = async (again: boolean) => {
     if (busy) return;
     setNote(null);
-    if (!isSendableEmail(cleanEmail)) {
+    if (!isValidEmail(cleanEmail)) {
       setEmailBad(true);
       emailInput.current?.focus();
       return;

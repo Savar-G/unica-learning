@@ -1,5 +1,5 @@
 import type { EmailMessage, SendResult } from "@/lib/email-delivery";
-import { attemptTokenOf, isAttemptId, parseJsonBody, readBody, v2Closed, v2Error, v2Json } from "./http";
+import { attemptTokenOf, isAttemptId, readJsonBody, v2Closed, v2Error, v2Json } from "./http";
 import { sendResumeLinkEmail } from "./resume-email";
 import type { V2Deps, V2Gate } from "./routes";
 
@@ -12,9 +12,7 @@ export async function resumeLinkRoute(
 ): Promise<Response> {
   if (!(await gate()).open) return v2Closed();
   if (!isAttemptId(id)) return v2Json({ error: "not_found", message: "No test was found." }, 404);
-  const raw = await readBody(request);
-  if (raw === null) return v2Json({ error: "bad_request", message: "The request is too big." }, 413);
-  const body = parseJsonBody(raw);
+  const body = await readJsonBody(request);
   if (!body.ok) return v2Error(body);
   const extra = Object.keys(body.value).filter((key) => key !== "email");
   if (extra.length > 0) return v2Json({ error: "bad_request", message: `Unknown field: ${extra.join(", ")}.` }, 400);

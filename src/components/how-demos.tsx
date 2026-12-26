@@ -5,6 +5,7 @@ import { Phone } from "@/vendor/stageshow/phone";
 import { Roll } from "@/vendor/stageshow/motion/Roll";
 import { Check } from "@/vendor/stageshow/parts/Check";
 import { Stage } from "@/vendor/stageshow/stage";
+import { MarkedPage } from "./whats-included-parts";
 import "./how-demos.css";
 
 const LOOK = {
@@ -142,30 +143,6 @@ export function TeachingDemo() {
 type P = { scene: "camera" | "marked"; found: boolean; flash: boolean; marks: boolean };
 const CAMERA: P = { scene: "camera", found: false, flash: false, marks: false };
 
-const SUMS: [number, number, number, boolean][] = [
-  [84, 59, 25, true], [60, 25, 45, false], [55, 37, 18, true],
-  [73, 26, 47, true], [92, 48, 44, true], [81, 46, 35, true],
-  [94, 67, 27, true], [52, 19, 33, true], [43, 18, 25, true],
-];
-
-function SumsPage({ marks }: { marks: boolean }) {
-  return (
-    <div className="us-page">
-      <div className="us-page-h">Subtracting 2-digit numbers</div>
-      <div className="us-grid">
-        {SUMS.map(([a, b, c, ok], i) => (
-          <div className="us-q" key={i}>
-            <span>{a}</span>
-            <span>− {b}</span>
-            <span className="us-a">{c}</span>
-            <i className="us-mk" data-ok={ok || undefined} data-on={marks || undefined} style={{ transitionDelay: marks ? `${i * 90}ms` : "0ms" }}>{ok ? "✓" : "✗"}</i>
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-}
-
 const scanScript = async (a: Act<P>) => {
   await a.wait(900);
   a.mark("found");
@@ -206,7 +183,7 @@ export function ScanDemo() {
       {(s) => (
         <Phone width={300} className="us-phone" dark={s.scene === "camera"} wallpaper={s.scene === "camera" ? "#1d1b19" : "#fafaf9"}>
           <div className="us-camera" data-on={s.scene === "camera" || undefined} data-found={s.found || undefined}>
-            <div className="us-cam-page"><SumsPage marks={false} /></div>
+            <div className="us-cam-page"><MarkedPage width={293} /></div>
             <i className="us-corner tl" /><i className="us-corner tr" /><i className="us-corner bl" /><i className="us-corner br" />
             <span className="us-found">Page found</span>
           </div>
@@ -214,12 +191,12 @@ export function ScanDemo() {
           <div className="us-marked" data-on={s.scene === "marked" || undefined}>
             <div className="us-nav">
               <span className="us-back">‹</span>
-              <span>Day 4 · page 1</span>
+              <span>Day 1 · page 2</span>
               <span className="us-next" data-target="next">Next</span>
             </div>
             <span className="us-eyebrow">Marked</span>
-            <div className="us-score"><b>8 of 9</b> right</div>
-            <SumsPage marks={s.marks} />
+            <div className="us-score"><b>6 of 8</b> right</div>
+            <div className="us-sheet" data-on={s.marks || undefined}><MarkedPage width={360} marks /></div>
           </div>
         </Phone>
       )}

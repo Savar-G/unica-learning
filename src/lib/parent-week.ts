@@ -88,10 +88,6 @@ export function weekCircles(today: string, start: string | null, doneDays: Reado
   return workbookWeek(today, start, doneDays, options).circles;
 }
 
-export function weekProgress(today: string, start: string | null, doneDays: ReadonlySet<number>, options?: WeekOptions): WeekProgress | null {
-  return workbookWeek(today, start, doneDays, options).progress;
-}
-
 export function earliestOpenDay(start: string, today: string, pages: ReadonlyMap<number, readonly string[]>, saved: ReadonlySet<string>, { days = WORKBOOK_DAYS, ended = false }: { days?: number; ended?: boolean } = {}): number | null {
   if (ended) return null;
   const reached = workbookDay(start, today, days);

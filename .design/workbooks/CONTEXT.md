@@ -2,11 +2,15 @@
 
 What a Unica workbook is, what the generator reads, when it runs, and the rules it follows. The look of every page is in
 [`DESIGN.md`](DESIGN.md) beside this file. Product spec: #296 (generator), #297 (Maya), #295 (platform). Decisions:
-D-186 to D-192 in `.design/decisions.md`.
+D-186 to D-192, and the later ones cited below, in `.design/decisions.md`.
+
+**Scope:** this file describes the U1 to U30 generator (`src/lib/workbook-plan.ts`, `src/lib/workbook-generator.ts`).
+The v2 engine (`src/lib/workbook-v2`) has its own levels and book rules, and makes books only for families in the v2
+group (`src/lib/workbook-v2-family.ts`).
 
 ## Sources, in the order they win (D-192)
 
-1. **Savar's decisions** (D-186 to D-192).
+1. **Savar's decisions** (D-186 to D-192, and later ones).
 2. **The curriculum skeleton**, the source of truth for every rule (levels, skills, pages, the day, mastery, tests,
    placement): [`samples/curriculum-skeleton.xlsx`](samples/curriculum-skeleton.xlsx), round 2, updated by Cedric on
    2026-10-30. When this file and the skeleton disagree, the skeleton wins and this file is out of date.
@@ -40,8 +44,8 @@ public curriculum page `/curriculum`.
 | U19 to U24 | Upper | 6 | Child-led | about 30 min | 40 to 45 min |
 | U25 to U30 | Upper | 6 | Child-led | about 30 min | 45 to 50 min |
 
-  These are planning estimates. Issue #479 caps generated days at 30 minutes; a generated day is about 30 minutes, and the
-  How it works page says "about 30 minutes" from the book's own estimate (D-229, Savar confirmed 2026-11-03). Real
+  These are planning estimates. A generated day stays under 35 minutes by the book's estimate and pages fill to about 33
+  (D-232, which replaced the 30-minute limit of #479 and D-229). The How it works page states that estimate. Real
   children have not been timed.
 - **Size of a book:** at 8 a day, cover + plan + 80 day pages = 82, padded to **84 (the maximum)**; at 6 a
   day, 62 padded to 64.
@@ -56,28 +60,31 @@ public curriculum page `/curriculum`.
   U6, ... Grade 9 = U28 to U30. Written "Level U12", "Levels U1-U9", or "U12" where space is tight.
 - **Never show a school grade** to a child, on any printed page or on the desk. The parent dashboard and report may show it (D-243). Parents may be told once that U1 to U30 cover K to Grade 9,
   and a rough grade range per group of levels on the website.
-- **Layers:** level, unit (one BC standard, e.g. `3.3`), skill (skill-map id, e.g. `3.3-add-within-1000`), step (3 to 5
-  small increases in difficulty inside a skill). The BC skill id is the stable key. Position codes (U12.3.2.4 = level
+- **Layers:** level, unit (one BC standard, e.g. `3.3`), skill (skill-map id, e.g. `3.3-add-within-1000`), step (small
+  increases in difficulty inside a skill, 2 to 4 for most skills). The BC skill id is the stable key. Position codes (U12.3.2.4 = level
   U12, unit 3, skill 2, step 4) are for the builder, page data and reviewers, never for a child or parent, and change
   when a unit moves.
 - **541 skills** (K 59, Grade 1 55, Grade 2 55, Grade 3 44, Grade 4 43, Grade 5 48, Grade 6 56, Grade 7 61, Grade 8
   71, Grade 9 49). Each skill has: importance (Core, Standard, Minor), difficulty (1 to 3), **delivery** (new-step,
   warm-up, activity, parent-checked), **response type** (write-number, circle, match, colour-or-shade, draw,
   number-line, fill-table, show-work, write-words, hands-on), and **scorable** (whether the app can mark it from a
-  scan). These decide the page layout and what marking must handle. Steps are drafted only for Grade 3 (U10 to U12),
+  scan). These decide the page layout and what marking must handle. Every skill has steps in code (`src/lib/workbook-curriculum/bc.ts`),
   each with a representation, expected mistakes and a spot-the-error item.
 - **The child's curriculum decides the content.** Every level, unit and skill belongs to a curriculum. Today only BC
   exists and only BC families can buy. The generator takes the curriculum as an input and refuses one it has no map
   for; other provinces come later as their own maps, never mixed into BC's.
-- **Placement from the free assessment:** the start level is the lowest level that holds a BC standard the assessment
-  did not find secure, at or below the child's working grade. Units in that level already secure go straight to the
-  Review slot; the first workbook starts at the first non-secure unit. Where the assessment has no questions for a unit
+- **Placement from the free assessment (D-233, `src/lib/workbook-placement.ts`):** the first workbook starts at the
+  child's measured working level. It starts lower, at the lowest clearly weak unit, when there are two or more clear gaps
+  or one at least two grades below; a single clear gap below takes the support slot for the first two books instead. A
+  start above the school grade needs a trusted result. With no measured working level, the start is the lowest level that
+  holds a standard the assessment did not find secure. An admin can set the start level. Units in the level that are
+  clearly secure go to review; a unit secure on only 1 to 3 answers is still taught. Where the assessment has no questions for a unit
   (about half the skills in K to Grade 2 and Grades 7 to 8), the first workbook's Review slot carries a 4-item check for
   that unit before it counts as secure.
 - **Kindergarten:** the assessment does not serve K yet. A K child starts at U1; the first workbook carries a 2-page
   parent-led "Already know it?" check per unit, and units it passes move to review.
-- **Ceiling:** never above U27 (D-153); U28 to U30 only by passing the U27 level test. Grade 8 placement needs the
-  assessment widened to Grade 8 (not built).
+- **Ceiling:** never above U27 (D-153); U28 to U30 only by passing the U27 level test. The assessment
+  now has Grade 8 and Grade 9 questions (D-158).
 
 ## 3. When the generator runs (D-188, D-189)
 
@@ -85,7 +92,7 @@ Every run makes a **draft**. A team member reviews it in admin, fixes or redoes 
 (#296). Nothing prints without approval.
 
 1. **First workbook:** drafted automatically when the parent saves a card after the free assessment report; an admin
-   button "Prepare first workbook" also works for any child with a finished test. Built from the assessment, the
+   button "Prepare next workbook" also works for any child with a finished test. Built from the assessment, the
    placement rule above and the child profile.
 2. **Every next workbook:** drafted automatically from a **snapshot when the required printed Day 7 pages are scanned (D-213)** of the current cycle (about 70
    to 75% through), so it ships before the current one runs out. It reads:
@@ -101,6 +108,9 @@ Every run makes a **draft**. A team member reviews it in admin, fixes or redoes 
 ## 4. What goes into one workbook
 
 ### 4.1 Units and steps
+- **In code today** the planner starts at most one new step a day, Days 1 to 9 (Days 1 to 6 in a test workbook), picked from the
+  next 3 ready skills, with no unit B (`progression` "steps", the default in `src/lib/workbook-plan.ts`). The two rules
+  below are the `progression` "units" path, which the generator does not use.
 - **Two units in parallel:** a main unit (A) and a second unit (B) from the same level, about 2 pages of A to 1 of B
   each day. A step in B never depends on a step of A in the same workbook, so a step failed early in A does not block
   the fortnight. The builder pairs the next A unit with the next independent B unit (the Levels tab lists each level's
@@ -142,8 +152,9 @@ Every run makes a **draft**. A team member reviews it in admin, fixes or redoes 
   other single wrong answer. Both count in the step's percentage; only conceptual errors trigger "go back a step" and
   the focused page; careless errors trigger Fix it only.
 - **Time:** U1 to U12 no timed pages and no time anywhere; U13 to U15 time recorded and shown to the parent as a band;
-  U16 and up the fact warm-up asks the child to beat their own last count, and a time band (Fluent, Getting there, Needs
-  more practice: up to and beyond 1.5 times the target) is reported next to the score. Never a gate.
+  U16 and up a time band (Fluent, Getting there, Needs
+  more practice: up to and beyond 1.5 times the target) is reported next to the score. The warm-up prints no timing or
+  counting words (Savar, 2026-11-09). Never a gate.
 
 ### 4.6 Fix it
 - Carries over between workbooks only. Workbook 1 has none. From workbook 2: new questions with fresh numbers on the
@@ -161,8 +172,8 @@ Every run makes a **draft**. A team member reviews it in admin, fixes or redoes 
   practice page (pages a day unchanged): one longer multi-step real task with room to plan (budgets, phone plans,
   recipe scaling, map scales, sports stats, BC contexts such as ferry fares or ski passes). Every level test has at least
   one context question.
-- **Flexible strategies:** worked examples solved two ways ("Method 1", "Method 2"); one "Solve it two ways" item a day;
-  one mental-math warm-up item with "How did you work it out?". Question templates get **strategy tags** (making 10,
+- **Flexible strategies:** worked examples solved two ways ("Method 1", "Method 2"); one "Solve it two ways" item a day.
+  No separate mental-math item (#479). Question templates get **strategy tags** (making 10,
   place-value split, compensation, doubles, factor pairs) so every strategy recurs (not built yet).
 
 ### 4.8 Special days
@@ -195,7 +206,8 @@ Every run makes a **draft**. A team member reviews it in admin, fixes or redoes 
 ### 4.11 Keeping children going
 - **Levels:** show the level map in the browser account. Do not print a My levels page (#479).
 - **Certificate:** mailed with the first workbook of a new level, with the level's title.
-- **Cover:** a plain title and three skills under "In this workbook, <name> will learn to:" (#479).
+- **Cover:** a plain title, one sentence about the child's book under "Made from <name>'s assessment" (or "last
+  workbook"), and up to three topics under "From <name>'s plan".
 - **Plan page:** a tick box per day.
 
 ## 5. The day
@@ -204,7 +216,7 @@ The parts of a day, in order (skeleton, "A normal day"), and the levels they app
 
 | Part | What it is | When |
 |---|---|---|
-| Warm-up | 2 to 3 minutes of fact practice from the grade's fluency unit; never timed below U16, from U16 "beat your own count"; one mental-math item with "How did you work it out?" | Every day from **U8** |
+| Warm-up | 2 to 3 minutes of fact practice from the grade's fluency unit; no timing or counting words (Savar, 2026-11-09) and no separate mental-math item (#479) | Every day from **U8** |
 | Fix it | Section 4.6 | Page 1 of Days 1 to 5, from workbook 2 |
 | Try first | One problem of the new idea before it is taught; not marked for mastery | U19 and up, on a day that starts a new step |
 | New idea | The worked example in the step's representation, solved two ways ("Method 1", "Method 2"), then one spot-the-error item | Only on a day a new step starts |
@@ -220,13 +232,13 @@ practice 2, word problems, unit B, remember these + mixed set, challenge).
 
 ## 6. Items and answers (what marking and Maya read)
 
-- **Every answer goes in a box** (at least 56 px tall at U1 to U9 and 48 px from U10). Work space is a plain empty box ("SHOW YOUR
-  WORK"), never dots. No answer key in the book (the app shows solutions after marking).
-- **Choices are tick boxes**, never pills: 20 px squares in a light grey strip with a printed "Tick one ☑" example. The
+- **Every answer goes in a box** (at least 56 px tall at U1 to U9 and 48 px from U10). Work space is plain white space with no
+  border, never dots; a line under the instruction names its questions ("Show your work under questions 7 and 8."). No answer key in the book (the app shows solutions after marking).
+- **Choices are tick boxes**, never pills: 20 px squares (26 px at U1 to U9) in a light grey strip with a printed "Tick one ☑" example. The
   instruction always names the choices ("Tick yes or no.", "Tick prime, composite or neither.").
 - **Mixed set item:** the story, then "1 Tick the operation:" (+ or −; or +, −, × or ÷ by level), then "2 Write the
   answer:" with an answer box and a "Show your work" box.
-- **Solve it two ways:** one item a day on a practice page; heading "Solve it two ways"; two boxes labelled "Method 1"
+- **Solve it two ways:** one item a day on a practice page (U4 to U9: the Number stories page, D-226); heading "Use 2 ways"; two boxes labelled "Method 1"
   and "Method 2", then the answer box.
 - **Response types the item schema must cover:** the skeleton's list (write-number, circle, match, colour-or-shade,
   draw, number-line, fill-table, show-work, write-words, hands-on) plus: several boxes for one item (tens and ones,
@@ -273,8 +285,8 @@ practice 2, word problems, unit B, remember these + mixed set, challenge).
 | Level test day | Notes: Day 10 "Show what you know" in every book; skeleton: Day 7 of the test workbook | Both (D-190) |
 | Binding | Open in the log | Saddle stitch, blank pages at the end (D-191) |
 | Two-ways labels | Samples: "WAY 1", "WAY 2" | "Method 1", "Method 2" (skeleton) |
-| Back cover | Log (Oct 28): level map online only | Skeleton: printed level map on the back cover |
-| Cover parent line | Log (Oct 28): dropped | Skeleton: one sentence for the parent |
+| Back cover | Log (Oct 28): level map online only | No printed level map and no back cover (#479); the map is in the browser account |
+| Cover parent line | Log (Oct 28): dropped | No parent line (#479) |
 | Plan page tick boxes | Samples: none | Skeleton: a tick box per day |
 | Writing line spacing | Notes and log: 34 px apart | Skeleton: at least 36 px below the prompt |
 | Challenge count | Samples: 4 cards on page 8 | 3 a day (D-228, Savar confirmed 2026-11-03; Cedric's section 8), was 1 to 2 (skeleton) |
@@ -290,12 +302,14 @@ practice 2, word problems, unit B, remember these + mixed set, challenge).
 3. **Parent-led days (U1 to U3, kept; Savar 2026-10-30):** no sample shows one. The skeleton's rules: icon instructions plus a short
    line, answers by circling, matching, colouring, drawing a line or writing one numeral, 6 to 10 items a page, large
    boxes.
-4. **Friday 5, Show what you know, the level test, the back cover and the certificate:** no sample page; the generator
+4. **Friday 5, Show what you know, the level test and the certificate:** no sample page; the generator
    builds them from the skeleton's rules and DESIGN.md, and Savar reviews them in the generated books.
 5. **Markings (decided, D-193):** scanning is a "Scan pages" section of the web app on the parent's phone, not a native
-   app. The AI marks each numbered item; the parent confirms the items it is unsure of; after a scan the parent picks
-   "Fix mistakes with Maya" or "Just show results". Layout-dependent work starts after Savar approves U4, U14 and U26 samples (D-207, spec #368). S1 private photo storage does not need that approval. Until
-   it ships, book 2 has no markings to read.
+   app. The AI marks each numbered item; the team checks the items it is unsure of, and a parent can still change a mark
+   (D-301, D-303, which replaced the parent's check). After a scan the parent sees "Fix mistakes with Maya" (not open yet)
+   and "Just show results". Marking is built; `SCAN_MARKING_ENABLED` decides which families have it (D-300). Sample approval
+   gates opening scanning to families, not the build (D-235, which changed D-207). The next book is planned from these marks
+   for test families only (`NEXT_BOOK_REAL_FAMILIES` in `src/lib/next-book-planner.ts` is false).
 6. **Pages vs minutes:** decide from real children's timing (skeleton open question 1).
 7. **First Peoples context:** who writes or checks the one-per-level context, never AI alone.
 8. **Mrs. Pedersen** (Holy Cross math head) offered to review the context and strategy pages: when?
@@ -308,12 +322,12 @@ practice 2, word problems, unit B, remember these + mixed set, challenge).
 |---|---|---|
 | Workbook store (#299) | merged | none (pages, questions, boxes, tokens) |
 | Answer checker (#306, #307) | merged | multi-box items, tick-one and tick-plus-number items, written reasons marked "not checked by code", the skeleton's response types |
-| Child profile (#303) and AI findings (#304) | merged / in review | read calls and Maya's set problems as mastery evidence; careless versus conceptual errors |
-| Two-week planner G4 (#308, PR #356) | in review, **to rework** | the day parts and level gates in section 5; at most 8 new steps; units A and B at 2:1; Fix it on page 1 of Days 1 to 5; Friday 5 on Days 5 and 10 replacing the Mixed set; Show what you know on Day 10; the test workbook rules (4.9); review share by level (4.3); spaced intervals (4.4); pages a day 4 to 6, 8 or 6 |
-| Renderer G5 (#309, PR #352) | in review | real templates in #310 from `DESIGN.md`; footer with page ID, page number and QR; back cover; padding at the end to a multiple of 4 |
-| Level, unit, skill and step data | not in code | the skeleton's Levels and Units & skills tabs become code (with importance, difficulty, delivery, response type, scorable, pages); steps for every grade (only Grade 3 drafted) |
-| Item templates and tags | not in code | number ranges per step, strategy tags, context templates |
-| Placement | partly | the start-level rule (section 2); the Kindergarten "Already know it?" check; the 4-item checks for thin evidence |
+| Child profile (#303) and AI findings (#304) | merged | read calls and Maya's set problems as mastery evidence; careless versus conceptual errors |
+| Two-week planner G4 (#308) | merged (`src/lib/workbook-plan.ts`), with the day parts, level gates, Fix it, Friday 5, test workbook, review share, spaced intervals and pages a day of sections 4 and 5 | the generator uses one new step a day, not units A and B (4.1) |
+| Renderer G5 (#309) | merged (`src/lib/workbook-render.ts`, templates in `src/lib/workbook-template.ts`) | none |
+| Level, unit, skill and step data | in code (`src/lib/workbook-curriculum/bc.ts`), with steps for every grade | none |
+| Item templates and tags | in code: number ranges and question templates per step, context templates (`src/lib/workbook-curriculum/bc-contexts.ts`) | strategy tags |
+| Placement | in code (`src/lib/workbook-placement.ts`), with the "Already know it?" and 4-item checks in the planner | none |
 
 ## Scan decisions, 2026-11-02
 

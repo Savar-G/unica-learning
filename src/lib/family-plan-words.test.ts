@@ -4,7 +4,7 @@ import { adminStartCharge, cancelWords, cardTerms, familyPlanWords as w, firstPa
 it("pins every text character for character", () => {
   expect([
     w.siblingStop, w.adminAction, w.adminConfirm("Kai"), w.monthly(59.99), w.firstCharge("December 10, 2026"), w.emailUnconfirmed,
-    w.reportButton, w.reportHeading("Kai"), w.arrivalHeading, w.whenReady, w.arrival, w.firstPayment, w.siblingPrice,
+    w.reportButton, w.reportHeading("Kai"), w.whenReady, w.arrival, w.firstPayment, w.siblingPrice,
     w.cancel, w.cancelFree, w.referral, w.emailSubject("Kai"), w.planStarted("Kai"), w.emailPreview,
   ]).toEqual([
     "This child is a sibling. Their price (CAD 59.99) can start once the sibling update ships.",
@@ -15,7 +15,6 @@ it("pins every text character for character", () => {
     "We could not confirm the plan start email.",
     "Start plan",
     "Start Kai's plan",
-    "The plan starts when it arrives",
     "Start the plan when you are ready.",
     "Your plan starts when the first workbook arrives at your home.",
     "Your first payment is taken after delivery of your first workbook is confirmed.",

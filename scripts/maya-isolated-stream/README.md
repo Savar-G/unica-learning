@@ -2,6 +2,8 @@
 
 This local test uses fake responses and synthetic records. It does not need the production 12-hour wait. It does not open a family writer.
 
+This test does not start on current code. Startup needs every imported `src/` file to match the source pin below and `callSeams.streamChat` to be `false`. Those files have changed since, and `streamChat` now follows `MAYA_CHAT_STREAMING_ENABLED`. Use a checkout whose `src/` files match the pin.
+
 Run from this worktree with the repository dependencies installed:
 
 ```sh

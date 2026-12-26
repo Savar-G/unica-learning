@@ -71,7 +71,6 @@ export function buildCliInvocation(opts: {
   family: ReaderFamily;
   model?: string;
   photoDir: string;
-  photoFile?: string;
   prompt: string;
   codexLastMessagePath?: string;
 }): CliInvocation {

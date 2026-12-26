@@ -2,11 +2,10 @@
 
 import { ReferralCard, type ReferralEntryHandle } from "@/components/referral-card";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { Province } from "@/lib/assessment";
 import { BOOKING_URL, SUPPORT_EMAIL, SUPPORT_HREF, safeBookingUrl } from "@/lib/contact";
 import { CARD_CHECK_ROUTE, CARD_ROUTE, type CardCheckResult, type CardResult, type ReportSrc } from "@/lib/next-step";
-import type { FreeMonthWords } from "@/lib/parent-assessment";
 import type { NextStep, PlanOption } from "@/lib/report-view";
 import { CURRICULA } from "@/lib/signup";
 import type { PlanId, SavedPlanId } from "@/lib/site";
@@ -32,14 +31,13 @@ export interface ReportNextActionsProps {
   src: ReportSrc;
   asked: boolean;
   start: NextStepStart;
-  words?: FreeMonthWords;
-  pinned?: boolean;
 }
 
-export function ReportNextActions({ reportId, step, childName, province, src, asked, start, words, pinned = false }: ReportNextActionsProps) {
+type NextFlow = Pick<ReportNextActionsProps, "reportId" | "province" | "src" | "start"> & { step: Pick<NextStep, "kind"> };
+
+export function useReportNext({ reportId, step, province, src, start }: NextFlow) {
   const [card, setCard] = useState<CardState>(start.saved ? "saved" : "checking");
   const [checkAttempt, setCheckAttempt] = useState(0);
-  const [savedPlan, setSavedPlan] = useState<SavedPlanId | null>(start.saved);
   const [wait, setWait] = useState<WaitState>(start.joined ? "joined" : "join");
   const [busy, setBusy] = useState<PlanId | "waitlist" | null>(null);
   const [announce, setAnnounce] = useState("");
@@ -71,7 +69,6 @@ export function ReportNextActions({ reportId, step, childName, province, src, as
           return;
         }
         if (result?.state === "saved") {
-          setSavedPlan(result.plan);
           setCard("saved");
           setAnnounce("Your card is saved.");
         } else setCard(result?.state === "absent" ? "choose" : "unknown");
@@ -105,29 +102,29 @@ export function ReportNextActions({ reportId, step, childName, province, src, as
     return () => window.removeEventListener("pageshow", onShow);
   }, [step.kind, start.saved]);
 
-  const choose = async (option: PlanOption) => {
-    if (sending.current || card === "checking" || card === "unknown") return;
+  const choose = async (option: PlanOption): Promise<boolean> => {
+    if (sending.current || card === "checking" || card === "unknown") return true;
     sending.current = true;
     setBusy(option.plan);
-    if (referral.current && !await referral.current.confirm()) { sending.current = false; setBusy(null); return; }
+    if (referral.current && !await referral.current.confirm()) { sending.current = false; setBusy(null); return false; }
     const { status, result } = await postNextStep<CardResult>(CARD_ROUTE, { report: reportId, plan: option.plan, src });
-    if (status === 401) return signInAgain();
+    if (status === 401) { signInAgain(); return true; }
     if (result?.ok && result.state === "redirect") {
       window.location.assign(result.reportUrl);
-      return;
+      return true;
     }
     const state = result?.ok ? result.state : "error";
     // External (Browsers): page navigation cancels fetch requests, so dispatch via navigator.sendBeacon to survive teardown.
     track("card_start", { plan: option.plan, price: option.price, src, status: state }, { beacon: state === "stripe" });
     if (result?.ok && result.state === "stripe") {
       window.location.assign(result.cardUrl);
-      return;
+      return true;
     }
-    if (result?.ok && result.state === "saved") setSavedPlan(result.plan);
     setCard(state === "stripe" ? "error" : state);
     setAnnounce(state === "later" ? "We received your plan choice." : state === "saved" ? "Your card is saved." : "");
     setBusy(null);
     sending.current = false;
+    return true;
   };
 
   const join = async () => {
@@ -143,17 +140,22 @@ export function ReportNextActions({ reportId, step, childName, province, src, as
     sending.current = false;
   };
 
-  return <><div>{step.kind === "card" && <ReferralCard entryOnly ref={referral} />}</div><ReportNextView reportId={reportId} step={step} childName={childName} province={province} src={src} asked={asked} start={start} words={words} pinned={pinned}
-    card={card} wait={wait} busy={busy} announce={announce} savedPlan={savedPlan} choose={choose} join={join} checkAgain={checkAgain} /></>;
+  return { referral, flow: { card, wait, busy, announce, choose, join, checkAgain } };
 }
 
-export function ReportNextView({ step, childName, province, asked, start, words, pinned = false, card, wait, busy, announce, choose, join, checkAgain }: ReportNextActionsProps & {
-  card: CardState; wait: WaitState; busy: PlanId | "waitlist" | null; announce: string; savedPlan: SavedPlanId | null;
+export function ReportNextActions(props: ReportNextActionsProps) {
+  const { referral, flow } = useReportNext(props);
+  return <><div>{props.step.kind === "card" && <ReferralCard entryOnly ref={referral} />}</div><ReportNextView {...props} {...flow} /></>;
+}
+
+export type ReportNextFlow = ReturnType<typeof useReportNext>["flow"];
+
+export function ReportNextView({ step, childName, province, asked, start, card, wait, busy, announce, choose, join, checkAgain }: ReportNextActionsProps & {
+  card: CardState; wait: WaitState; busy: PlanId | "waitlist" | null; announce: string;
   choose: (option: PlanOption) => void; join: () => void; checkAgain: () => void;
 }) {
   const help = <>If this keeps happening, email <a href={SUPPORT_HREF}>{SUPPORT_EMAIL}</a>.</>;
   const spinner = (label: string) => <span className="spin" role="img" aria-label={label} />;
-  const go = (action: ReactNode) => (pinned ? <div className="pd-go">{action}</div> : action);
 
   if (step.kind === "waitlist") {
     const books = province === "other" ? "books for more provinces" : `books for the ${CURRICULA[province]} curriculum`;
@@ -162,16 +164,13 @@ export function ReportNextView({ step, childName, province, asked, start, words,
         {wait === "joined" ? <>
           <h3>You are on the waitlist.</h3>
           <p>We will email you when {books} are ready. {childName}&apos;s report stays in your account.</p>
-          {pinned && <div className="pd-go pd-go-status"><p>You are on the waitlist.</p></div>}
         </> : <>
           <h3>{step.title}</h3>
           <p>{step.text}</p>
-          {go(<>
-            {wait === "error" && <p className="rpt-next-note" role="alert">We could not add you to the waitlist. Try again in a moment. {help}</p>}
-            <button className="btn" type="button" onClick={() => void join()} disabled={busy !== null} aria-busy={busy === "waitlist"}>
-              {busy === "waitlist" ? spinner("Joining the waitlist") : <>Join the waitlist <span className="arr">→</span></>}
-            </button>
-          </>)}
+          {wait === "error" && <p className="rpt-next-note" role="alert">We could not add you to the waitlist. Try again in a moment. {help}</p>}
+          <button className="btn" type="button" onClick={() => void join()} disabled={busy !== null} aria-busy={busy === "waitlist"}>
+            {busy === "waitlist" ? spinner("Joining the waitlist") : <>Join the waitlist <span className="arr">→</span></>}
+          </button>
         </>}
         <p className="sr-only" role="status">{announce}</p>
       </div>
@@ -187,10 +186,9 @@ export function ReportNextView({ step, childName, province, asked, start, words,
         <h3>We received your plan choice.</h3>
         <p>We will email you a link to add your card.</p>
       </> : <>
-        <h3>{words?.title ?? step.title}</h3>
+        <h3>{step.title}</h3>
         <p>{step.text}</p>
-        {go(<>
-        {start.cancelled && card === "choose" && <p className="rpt-next-note">{words?.notSaved ?? "Your card is not saved yet. Choose a plan when you are ready."}</p>}
+        {start.cancelled && card === "choose" && <p className="rpt-next-note">Your card is not saved yet. Choose a plan when you are ready.</p>}
         {card === "checking" && <p className="rpt-next-note" role="status">Checking your card…</p>}
         {card === "unknown" && <div className="rpt-next-note" role="alert">
           <p>We could not check your card. Try again in a moment. {help}</p>
@@ -200,15 +198,12 @@ export function ReportNextView({ step, childName, province, asked, start, words,
         <div className="rpt-plans">
           {step.plans.map((option, i) => (
             <button key={option.plan} className={`btn${i < step.plans.length - 1 ? " ghost" : ""}`} type="button" onClick={() => void choose(option)} disabled={busy !== null || card === "checking" || card === "unknown"} aria-busy={busy === option.plan}>
-              {busy === option.plan ? spinner("Opening the payment page") : words ? <>{words.button} <span className="arr">→</span></> : option.label}
+              {busy === option.plan ? spinner("Opening the payment page") : option.label}
             </button>
           ))}
         </div>
         <PlanAgreement action="start" className="rpt-small" />
-        {words
-          ? <p className="rpt-small"><span className="pd-go-long">{words.note}</span><span className="pd-go-short">{words.bar}</span></p>
-          : <p className="rpt-small">You add your card and shipping address on a secure payment page. We use the address to ship your workbook.</p>}
-        </>)}
+        <p className="rpt-small">You add your card and shipping address on a secure payment page. We use the address to ship your workbook.</p>
       </>}
       <p className="sr-only" role="status">{announce}</p>
     </div>

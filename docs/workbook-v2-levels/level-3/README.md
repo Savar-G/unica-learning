@@ -13,7 +13,7 @@ These files hold only Unica's own words: topic codes and working titles, page an
 | `ladders.md` | The page of the ladder | `build-reports` |
 | `missing-pages.json` / `.md` | The steps with no worked method, the missing openers, and the sides with no photo, each with the action to fill it | `build-reports` |
 | `worked-examples.json` | Approved Unica worked-example IDs and confirmed prior-review skips | review decisions |
-| `shape-map.json` / `.md` | Each verified source item checked against the B2 shapes and faces of today | `build-reports` |
+| `shape-map.json` / `.md` | Each verified source item checked against the shapes and faces the code had when `build-reports` last ran | `build-reports` |
 | `approvals.json` | Approved titles, standards tags, ladder decisions, and the resolution for each missing method and opener | LV3b |
 
 ## What stays private

@@ -368,27 +368,6 @@ export async function getChildProfile(a: AdminSession, id: string): Promise<Chil
   return child ? { child, stored, events } : null;
 }
 
-export interface ParentListRow extends ParentRow {
-  children: ChildRow[];
-  tests: { total: number; completed: number };
-}
-
-export async function listParents(a: AdminSession, offset = 0): Promise<Page<ParentListRow>> {
-  const { rows, more } = page(must<ParentRow[]>(await a.db.rpc("admin_parents").select(PARENT_COLUMNS).order("created_at", { ascending: false }).order("id", { ascending: false }).range(offset, offset + LIST_MAX), "parents"));
-  const ids = rows.map((p) => p.id);
-  const [children, tests] = await Promise.all([
-    byIds<ChildRow>(ids, "children", (chunk) => a.db.rpc("admin_children").select(CHILD_COLUMNS).in("parent_id", chunk).order("created_at")),
-    byIds<{ parent_id: string; status: AssessmentStatus }>(ids, "tests", (chunk) => a.db.rpc("admin_assessments").select("id, parent_id, status").in("parent_id", chunk)),
-  ]);
-  return {
-    more,
-    rows: rows.map((p) => {
-      const mine = tests.filter((t) => t.parent_id === p.id);
-      return { ...p, children: children.filter((c) => c.parent_id === p.id), tests: { total: mine.length, completed: mine.filter((t) => t.status === "completed").length } };
-    }),
-  };
-}
-
 export interface CardSetupRow {
   id: string;
   created_at: string;

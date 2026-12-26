@@ -17,7 +17,7 @@ it.each([
   expect(step.text).toContain(paymentWords(offer));
   expect(step.text).toContain(words);
   for (const card of ["choose", "saved"] as const) {
-    const html = renderToStaticMarkup(createElement(ReportNextView, { step, card, reportId: "report", childName: "Kai", province: "BC", src: "account", asked: false, start: { saved: card === "saved" ? "one" : null, joined: false, cancelled: false }, wait: "join", busy: null, announce: "", savedPlan: "one", choose: () => {}, join: () => {}, checkAgain: () => {} }));
+    const html = renderToStaticMarkup(createElement(ReportNextView, { step, card, reportId: "report", childName: "Kai", province: "BC", src: "account", asked: false, start: { saved: card === "saved" ? "one" : null, joined: false, cancelled: false }, wait: "join", busy: null, announce: "", choose: () => {}, join: () => {}, checkAgain: () => {} }));
     expect(html).toContain("CAD 59.99 a month");
     expect(html).not.toContain("79.99");
     expect(html).toContain(words);
