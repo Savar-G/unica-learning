@@ -2,12 +2,12 @@
 
 import { getImageProps } from "next/image";
 import { useState, type AnimationEvent, type CSSProperties } from "react";
-import { ASSETS, Mark } from "./whats-included-parts";
+import { BOOK, Mark } from "./whats-included-parts";
 import { Fit } from "./fit";
 
 const BOOKS = {
-  leah: { name: "Leah", level: "Grade 3", title: "Carrying and borrowing", pages: ["leah-01-cover", "leah-02-plan", "leah-03-d1p1", "leah-04-d1p2", "leah-05-d1p3", "leah-06-d1p4", "leah-07-d1p5", "leah-08-d1p6", "leah-09-d1p7", "leah-10-d1p8"] },
-  mateo: { name: "Mateo", level: "Grade 6", title: "Factors and multiples", pages: ["mateo-01-cover", "mateo-02-plan", "mateo-03-d1p1", "mateo-04-d1p2", "mateo-05-d1p3", "mateo-06-d1p4", "mateo-07-d1p5", "mateo-08-d1p6", "mateo-09-d1p7", "mateo-10-d1p8"] },
+  leah: { name: "Leah", level: "Grade 3", title: "Adding and subtracting", pages: ["leah-cover", "leah-plan", "leah-page-1", "leah-page-2", "leah-page-3", "leah-page-4", "leah-page-5", "leah-page-6", "leah-page-7", "leah-page-8"] },
+  mateo: { name: "Mateo", level: "Grade 6", title: "Fractions", pages: ["mateo-cover", "mateo-plan", "mateo-page-1", "mateo-page-2", "mateo-page-3", "mateo-page-4", "mateo-page-5", "mateo-page-6", "mateo-page-7", "mateo-page-8"] },
 } as const;
 type BookKey = keyof typeof BOOKS;
 
@@ -15,7 +15,7 @@ const LEAVES = 5;
 const HALF = 220;
 
 function pageImage(page: string) {
-  const { props } = getImageProps({ src: `${ASSETS}/wb/${page}.jpg`, width: 440, height: 570, alt: "" });
+  const { props } = getImageProps({ src: `${BOOK}/${page}.webp`, width: 440, height: 570, alt: "" });
   return `url("${props.src}")`;
 }
 

@@ -60,7 +60,7 @@ function Fork() {
       <div className="pz-forks">
         {(["a", "b"] as const).map((id, i) => (
           <Rise key={id} d={i * 0.08} className="pz-row">
-            <div className="pz-thumb"><PageDeck id={id} name={SAMPLE_CHILDREN[id].name} pages={PAGES[id].map((alt, n) => <SheetImage key={n} src={`/samples/${FILES[id][n]}-v2.webp`} alt={alt} />)} /></div>
+            <div className="pz-thumb"><PageDeck id={id} name={SAMPLE_CHILDREN[id].name} pages={PAGES[id].map((alt, n) => <SheetImage key={n} src={`/samples/${FILES[id][n]}.webp`} alt={alt} />)} /></div>
             <div>
               <Who child={SAMPLE_CHILDREN[id]} />
               <Lines child={SAMPLE_CHILDREN[id]} />
@@ -73,25 +73,25 @@ function Fork() {
 }
 
 const FILES = {
-  a: ["leah-stories", "leah-new-idea", "leah-practice", "leah-review"],
-  b: ["kai-new-idea", "kai-practice", "kai-stories", "kai-step-up"],
+  a: ["leah-borrowing", "leah-across-zero", "leah-across-zero-practice", "leah-add-subtract"],
+  b: ["kai-multiplying", "kai-multiplying-practice", "kai-division", "kai-long-division"],
 } as const;
 
 const PAGES: Record<"a" | "b", string[]> = {
   a: [
-    "A word-problems page from Leah's workbook: three take-away stories, 403 − 168, 605 − 278 and 302 − 145, with space to show her work.",
-    "A new-idea page from Leah's workbook: a worked subtraction, 403 − 168 = 235, with the trades marked, and a spot-the-error box.",
-    "A practice page from Leah's workbook: one worked subtraction across a zero, one half done, and two for her to finish.",
-    "A review page from Leah's workbook: three quick questions from earlier days and a mixed story where she picks add or take away.",
+    "A page from Leah's workbook on subtracting two-digit numbers with borrowing: a worked example, 63 − 45 = 18, then six questions.",
+    "A page from Leah's workbook on borrowing across a zero: a worked example, 403 − 168 = 235, then six questions.",
+    "A practice page from Leah's workbook: eight questions on borrowing across a zero, like 503 − 174 and 700 − 278.",
+    "A mixed page from Leah's workbook: eight two-digit questions, where she looks at the sign and adds or subtracts.",
   ],
   b: [
-    "A new-idea page from Kai's workbook: equal groups and a 3 by 6 dot array show what multiplication means.",
-    "A practice page from Kai's workbook: one worked dot array, then three arrays to turn into multiplication facts.",
-    "A word-problems page from Kai's workbook: rows of seats, packs of pencils, and 20 marbles shared between 4 friends.",
-    "A step-up page from Kai's workbook: a missing factor, 28 cookies shared by 4, and the fact family of 3, 8 and 24.",
+    "A page from Kai's workbook on two-digit multiplication: a worked example, 45 × 5 = 225, with the carrying shown, then six questions.",
+    "A practice page from Kai's workbook: eight two-digit multiplications, like 65 × 3 and 94 × 8.",
+    "A page from Kai's workbook that introduces division: a worked example, then seven missing numbers, like 3 times what makes 15.",
+    "A long division page from Kai's workbook: six questions, like 32 ÷ 2 and 68 ÷ 4, with space to work below each one.",
   ],
 };
 
 function SheetImage({ src, alt }: { src: string; alt: string }) {
-  return <Image className="pz-sheet" src={src} alt={alt} width={900} height={1620} sizes="(max-width: 699px) 92vw, 644px" />;
+  return <Image className="pz-sheet" src={src} alt={alt} width={900} height={1165} sizes="(max-width: 699px) 92vw, 644px" />;
 }

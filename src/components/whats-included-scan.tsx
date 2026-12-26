@@ -33,9 +33,9 @@ export function ScanPhone() {
     <div className="wi-ui" aria-hidden="true">
       <div className={`sc c3${on(0)}`}>
         {STATUS}
-        <div className="bar2">{ICON_X}<span>Day 1 · page 1 of 8</span>{ICON_FLASH}</div>
+        <div className="bar2">{ICON_X}<span>Day 1 · page 2 of 8</span>{ICON_FLASH}</div>
         <div className="vf">
-          <div className="pg"><MarkedPage width={206} name /></div>
+          <div className="pg"><MarkedPage width={206} /></div>
           <i className="br a" /><i className="br b" /><i className="br c" /><i className="br d" />
         </div>
         <div className="pill"><span className="p1">Hold still. Almost straight…</span><span className="p2">Got it</span></div>
@@ -44,21 +44,21 @@ export function ScanPhone() {
       </div>
       <div className={`sc m2${on(1)}`}>
         {STATUS}
-        <div className="bar2 mid"><span>Day 1 · page 1</span></div>
+        <div className="bar2 mid"><span>Day 1 · page 2</span></div>
         <div className="pgw"><MarkedPage width={214} /></div>
         <div className="sweep" />
-        <div className="pill">Marking page 1…</div>
+        <div className="pill">Marking page 2…</div>
       </div>
       <div className={`sc r2${on(2)}`}>
         {STATUS}
-        <div className="bar2">{ICON_BACK}<span>Day 1 · page 1</span><span className="nx">Next</span></div>
+        <div className="bar2">{ICON_BACK}<span>Day 1 · page 2</span><span className="nx">Next</span></div>
         <div className="kk">MARKED</div>
-        <div className="big">28 of 30<small>right</small></div>
+        <div className="big">6 of 8<small>right</small></div>
         <div className="line">Two slips, both the same: she took the smaller digit from the bigger one.</div>
         <div className="panel"><MarkedPage width={150} marks /></div>
         <div className="nt">
-          <h4><i>19</i>20 − 8 · Leah wrote 18</h4>
-          <p>She took 0 from 8 instead of trading a ten. The right answer is 12.</p>
+          <h4><i>2</i>60 − 25 · Leah wrote 45</h4>
+          <p>She took 0 from 5 instead of borrowing a ten. The right answer is 35.</p>
           <div className="bt"><span>See the steps</span><span className="d">Ask Maya</span></div>
         </div>
         <div className="tabs"><span>Today</span><b>{ICON_CAM}</b><span>Progress</span><span>Stuck?</span></div>

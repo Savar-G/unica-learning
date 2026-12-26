@@ -13,7 +13,7 @@ import { WorkbookReader } from "./whats-included-book";
 import { ScanPhone } from "./whats-included-scan";
 import { DashboardDemo } from "./whats-included-dash";
 import { SourceWires } from "./whats-included-wires";
-import { ASSETS, MarkedPage, NextCover, PageTwo, TAG_LABEL, type Change } from "./whats-included-parts";
+import { ASSETS, BOOK, ChangeList, FacingPage, MarkedPage, NextCover, TAG_LABEL, type Change } from "./whats-included-parts";
 import "@/ds/styles/guidance.css";
 import "./whats-included.css";
 
@@ -46,10 +46,10 @@ function ScanPhoto() {
     <Fit w={CROP.w} h={CROP.h} className="wi-ov-fit">
       <div className="wi-ov">
         <div className="wi-ov-in" style={{ transform: `translate(${-CROP.x}px, ${-CROP.y}px)` }}>
-          <img loading="lazy" className="wi-ov-bg" src={`${ASSETS}/scan-base.jpg`} alt="A parent holds a phone over an open Unica workbook. Scan pages, on our website, finds page 1, marks it, and shows 28 of 30 right." />
+          <img loading="lazy" className="wi-ov-bg" src={`${ASSETS}/scan-base.jpg`} alt="A parent holds a phone over an open Unica workbook. Scan pages, on our website, finds page 2, marks it, and shows 6 of 8 right." />
           <div className="wi-ov-paper" style={{ WebkitMaskImage: mask, maskImage: mask }}>
-            <div className="wi-warp" style={{ width: 541, height: 700, transform: warpTransform(541, 700, PAGE_L) }}><MarkedPage width={541} name className="flat" /></div>
-            <div className="wi-warp" style={{ width: 541, height: 700, transform: warpTransform(541, 700, PAGE_R) }}><PageTwo width={541} className="flat" /></div>
+            <div className="wi-warp" style={{ width: 541, height: 700, transform: warpTransform(541, 700, PAGE_L) }}><MarkedPage width={541} className="flat" /></div>
+            <div className="wi-warp" style={{ width: 541, height: 700, transform: warpTransform(541, 700, PAGE_R) }}><FacingPage width={541} className="flat" /></div>
           </div>
           <div className="wi-warp wi-ov-screen" style={{ width: 282, height: 564, transform: warpTransform(282, 564, SCREEN) }}><ScanPhone /></div>
           <div className="wi-warp wi-ov-glare" style={{ width: 282, height: 564, transform: warpTransform(282, 564, SCREEN) }} />
@@ -76,14 +76,14 @@ const SOURCES: { title: string; sub: string; thumb: React.ReactNode; showed: str
     title: "From her first assessment", sub: "And the monthly re-check",
     thumb: <div className="th-lv"><small>Working level</small><b>Grade 2</b><div className="sc">{["K", "1", "2", "3", "4", "5"].map((g) => <i key={g} className={g === "2" ? "on" : g === "3" ? "sch" : ""}>{g}</i>)}</div><em>School grade: 3</em></div>,
     showed: "Her working level, and the skills still to come at that level.",
-    changes: ["new", "rev"], labels: ["multiplying by 10", "unit fractions"],
+    changes: ["new", "rev"], labels: ["3-digit subtraction with two borrows", "adding and subtracting 2-digit numbers"],
   },
 ];
 const COVER_CHANGES: Change[] = [
   { tag: "more", label: "more", text: "Subtracting across a zero", from: [1, 2] },
-  { tag: "new", label: "new", text: "Multiplying by 10", from: [3] },
+  { tag: "new", label: "new", text: "3-digit subtraction, two borrows", from: [3] },
   { tag: "less", label: "less", text: "Carrying, now strong", from: [1] },
-  { tag: "rev", label: "rev", text: "Unit fractions", from: [3] },
+  { tag: "rev", label: "rev", text: "Adding and subtracting 2-digit numbers", from: [3] },
 ];
 
 function Sources() {
@@ -103,7 +103,8 @@ function Sources() {
         ))}
       </ol>
       <div className="wi-cvw">
-        <NextCover changes={COVER_CHANGES} zoom={1.12} />
+        <NextCover width={280} alt="Leah's next workbook cover: Level 2, Book 4, Adding and subtracting, made from her last workbook" />
+        <ChangeList title="Made from Leah's Workbook 03" changes={COVER_CHANGES} />
         <p className="wi-cvn">It arrives before this workbook runs out. You can pause it from your account.</p>
       </div>
     </div>
@@ -125,8 +126,8 @@ const CARDS = [
     tone: "t2", title: "Workbook", text: "Made from the free assessment. Mailed home, two a month.",
     im: (
       <div className="ct-books">
-        <img loading="lazy" className="back" src={`${ASSETS}/wb/leah-02-plan.jpg`} alt="" />
-        <img loading="lazy" className="front" src={`${ASSETS}/wb/leah-01-cover.jpg`} alt="" />
+        <img loading="lazy" className="back" src={`${BOOK}/leah-plan.webp`} alt="" />
+        <img loading="lazy" className="front" src={`${BOOK}/leah-cover.webp`} alt="" />
       </div>
     ),
   },
@@ -145,8 +146,8 @@ const CARDS = [
     tone: "t6", title: "Next workbook", text: "Built on everything before it. Arrives before this one ends.",
     im: (
       <div className="ct-next">
-        <img loading="lazy" className="prev" src={`${ASSETS}/wb/leah-01-cover.jpg`} alt="" />
-        <div className="cur"><NextCover zoom={0.4} /></div>
+        <img loading="lazy" className="prev" src={`${BOOK}/leah-cover.webp`} alt="" />
+        <div className="cur"><NextCover width={120} /></div>
       </div>
     ),
   },

@@ -39,7 +39,7 @@ export const SAMPLE_CHILDREN: Record<SampleChildId, SampleChild> = {
     she: "she",
     level: "Struggles with borrowing, so taking away big numbers is hard for her.",
     learnsWith: "Stories and real-life problems.",
-    nextBook: "Borrowing, one step at a time: worked examples, practice, then story problems.",
+    nextBook: "Borrowing, one step at a time: worked examples, then practice.",
   },
   b: {
     id: "b",
@@ -47,7 +47,7 @@ export const SAMPLE_CHILDREN: Record<SampleChildId, SampleChild> = {
     she: "he",
     level: "Has mastered all Grade\u00a03 math and is ready for Grade\u00a04.",
     learnsWith: "Pictures and diagrams.",
-    nextBook: "Grade\u00a04 multiplication and sharing, with dot arrays and equal groups.",
+    nextBook: "Grade\u00a04 multiplication and division: worked examples, then practice.",
   },
 };
 
