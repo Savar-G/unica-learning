@@ -1,5 +1,5 @@
 import { RETAKE_DAYS, type StartState } from "@/lib/assessment";
-import { reportPath } from "@/lib/report-view";
+import { reportPath } from "@/lib/report-path";
 import { attemptPath } from "./test-client";
 
 const DAY_MS = 24 * 60 * 60_000;
