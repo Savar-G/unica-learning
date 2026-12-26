@@ -508,6 +508,12 @@ function operandQuestion(text: string, values: readonly SayToken[], operands: re
 }
 
 export const AFFIRM_WORDS = /\b(?:yes|yep|yeah|right|correct|exactly|perfect|done|you got|got it|that'?s it)\b|\b(?:nice|good|great|well)\s+(?:work|job|thinking|done)\b/i;
+const DENIED = /(?:\b(?:is|are|was|were)(?:n't| not)|\bthat's not)\s+(?:quite\s+)?(?:right|correct)\b/gi;
+const DENIES_MIXED = /^(\d+) (?:and )?(\d+)\/(\d+) (?:isn't|is not) (?:quite )?(?:right|correct)(?: yet)?[.!]?$/i;
+const deniesWrongMixed = (text: string, wrong: readonly SayValue[]): boolean => {
+  const said = DENIES_MIXED.exec(text)?.slice(1).map(Number);
+  return !!said && said[2] !== 0 && within(fractionValue(said[0] * said[2] + said[1], said[2]), wrong);
+};
 const AFFIRM_START = /^(?:yes|yep|yeah|right|correct|exactly|perfect|that'?s it|you got)\b(?!,?\s+let'?s\b)/i;
 export const NEGATE_WORDS = /\b(?:not quite|not yet|wrong|incorrect|try again|that'?s not|not right)\b|^no\b/i;
 export const PRAISE_WORDS = /\b(?:good|great|nice|well|awesome|smart|brilliant|wow|cool|lovely|super)\b/i;
@@ -600,13 +606,14 @@ export function checkSentence(sentence: string, rules: SayRules, index = 0): Say
   if (rules.answerPlaces?.length && rules.answerPlaces.every(([d, p]) => places.some(([n, q]) => n === d && q === p))) {
     return no("reveals_answer", `"${sentence}" says the answer as its places: the child has not found it yet.`);
   }
-  if ((rules.stance === "wrong" && AFFIRM_WORDS.test(text)) || (rules.stance === "none" && index === 0 && AFFIRM_START.test(text.trim()))) {
+  if ((rules.stance === "wrong" && AFFIRM_WORDS.test(text.replace(DENIED, " "))) || (rules.stance === "none" && index === 0 && AFFIRM_START.test(text.trim()))) {
     return no("wrong_stance", "The child's answer is not right this turn: do not call it right or the step done.");
   }
   if ((rules.stance === "wrong" || rules.stance === "none") && movesTo(text, rules.laterPlaces ?? [])) {
     return no("wrong_stance", "The step is not done yet: stay on it, do not move to the next one.");
   }
   if (rules.stance === "right" && NEGATE_WORDS.test(text.trim())) return no("wrong_stance", "The child's answer is right this turn: do not say it is wrong.");
+  if (rules.stance === "wrong" && deniesWrongMixed(text.trim(), rules.wrong)) return { ok: true, sentences: [sentence] };
   for (const t of sayNumbers(text)) {
     if (within(t, rules.answer)) return no("reveals_answer", `"${t.text}" is the answer: the child has not found it yet.`);
     if (within(t, rules.forbidden) && !(within(t, rules.shown) && !claims)) return no("reveals_step", `"${t.text}" is the value of a step the child has not done: never say it.`);

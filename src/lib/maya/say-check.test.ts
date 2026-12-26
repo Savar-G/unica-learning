@@ -62,6 +62,25 @@ describe("sentences", () => {
 });
 
 describe("checkSay", () => {
+  describe("telling a child that a wrong answer is not right", () => {
+    const wrong = [fractionValue(281, 17), fractionValue(9, 17)];
+    const r = rules({ stance: "wrong", allowed: valuesOf("7 9 12/17 14/17 16 9/17"), shown: [], forbidden: [numberValue(16)], answer: [fractionValue(298, 17), fractionValue(9, 17)], wrong });
+    it.each(["16 and 9/17 isn't right yet.", "16 9/17 is not right.", "16 and 9/17 isn’t quite right.", "That's not right yet.", "That isn't correct."])("says so: %s", (text) => {
+      expect(checkSentence(text, r)).toMatchObject({ ok: true });
+    });
+    it.each(["16 and 9/17 is right.", "That isn't right, but 16 is right.", "Yes, 16 and 9/17 isn't right."])("still blocks praise: %s", (text) => {
+      expect(checkSentence(text, r)).toMatchObject({ ok: false, reason: "wrong_stance" });
+    });
+    it.each(["17 and 9/17 isn't right.", "16 isn't right.", "9/17 isn't right.", "16 and 9/17 isn't right, it is 17 and 9/17."])("still hides the open steps and the answer: %s", (text) => {
+      expect(checkSentence(text, r).ok).toBe(false);
+    });
+    it("covers a plain fraction too", () => {
+      const plain = rules({ stance: "wrong", allowed: valuesOf("3/4 1/8 4/12"), shown: [], forbidden: [fractionValue(6, 8)], answer: [fractionValue(7, 8)], wrong: [fractionValue(4, 12)] });
+      expect(checkSentence("4/12 isn't right yet.", plain)).toMatchObject({ ok: true });
+      expect(checkSentence("4/12 is right.", plain).ok).toBe(false);
+      expect(checkSentence("7/8 isn't right.", plain).ok).toBe(false);
+    });
+  });
   it("checks an open result across sentences, including a confirmation of a heard number", () => {
     const r = rules({ allowed: valuesOf("12 7 5"), shown: [], forbidden: [], answer: [], wrong: [], mustAsk: numberValue(5), confirming: numberValue(5),
       openSteps: [{ operands: valuesOf("12 7"), result: numberValue(5), place: "tens", current: true }] });
