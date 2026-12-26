@@ -85,7 +85,7 @@ export function PlacementReportCard({ view, notice, previewPages, reading, repor
   const call = next.call && <p className="report-v2-call">{next.call.ask} <a className="report-v2-screen-call" href={reportCallHref ?? next.call.href}>{next.call.label}</a>
     {booking && <span className="report-v2-print-only">{next.call.label} <a href={booking}>{booking.slice("https://".length)}</a></span>}
   </p>;
-  const waitlistCard = waitlist && next.startLabel && <ReportPlanWaitlist key={waitlist.reportId} state={waitlist}
+  const waitlistCard = waitlist && <ReportPlanWaitlist key={waitlist.reportId} state={waitlist}
     id={next.id} title={next.title} heading={next.heading}
     label={fixedWording("next.waitlistJoin")} joinedTitle={fixedWording("next.waitlistJoined")}
     joinedMessage={fillWording("next.waitlistAvailability", { child: waitlist.childName })

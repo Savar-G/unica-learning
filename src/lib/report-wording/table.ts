@@ -188,7 +188,7 @@ export const WORDING = {
 
   "next.band": entry("Next step", "next", REPORT, "v11"),
   "next.head": entry("Ready to start [child]'s learning program?", "next", WAITLIST, "v11"),
-  "next.start": entry("Start [child]'s Plan", "next", WAITLIST, "spec", "Also the small button in the top bar when the plan is available."),
+  "next.start": entry("Start [child]'s Plan", "next", STARTING, "spec", "Also the small button in the top bar when the plan is available."),
   "next.waitlistJoin": entry("Join the waitlist", "next", WAITLIST, "new", "The button when the plan is not on sale yet. It goes away once the family joins."),
   "next.waitlistJoined": entry("You’re on the waitlist.", "next", WAITLIST, "spec"),
   "next.waitlistAvailability": entry("We'll email you when [child]'s workbooks are ready to order. You won't pay anything until then.", "next", WAITLIST, "new"),

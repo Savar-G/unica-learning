@@ -112,7 +112,7 @@ function pageRequired(state: ReportState): WordingKey[] {
   if (state.status === "clear") {
     keys.push("where.label", "where.clearLevel", "where.clearLine");
     if (state.clearWaitlist) {
-      keys.push("where.goalLabel", "where.goal", "where.goalTimingPace", "next.head", "next.start", "next.waitlistJoin", "next.waitlistJoined", "next.waitlistAvailability",
+      keys.push("where.goalLabel", "where.goal", "where.goalTimingPace", "next.head", "next.waitlistJoin", "next.waitlistJoined", "next.waitlistAvailability",
         "next.callAsk", "next.callLink", "included.title", "included.workbooks", "included.marking", "included.maya", "included.dashboard");
     } else keys.push("next.clearHead", "next.clearButton");
     if (has(state)) keys.push("next.dashboard");
@@ -141,7 +141,7 @@ function pageForbidden(state: ReportState): WordingKey[] {
   if (state.rush !== "seenAnyway") keys.push("where.caution", "where.retakeLink");
   if (state.status === "clear") keys.push(...of("reach."), "where.startLabel", "where.level", "found.causeChecked");
   else keys.push("where.label", "where.clearLevel", "where.clearLine", "next.clearHead", "next.clearButton");
-  if (state.clearWaitlist) keys.push("next.clearHead");
+  if (state.clearWaitlist) keys.push("next.clearHead", "next.start");
   else if (!starting(state)) {
     keys.push(...of("included."), "next.head", "next.start", "next.waitlistJoin", "next.waitlistJoined", "next.waitlistAvailability", "next.callAsk", "next.callLink",
       "reach.workbookStart", "reach.workbookStill");
