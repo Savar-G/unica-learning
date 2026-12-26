@@ -96,7 +96,7 @@ function world({ noCreate = false, refused = false, permissionRefused = false } 
     },
     rpc: async (name: string) => {
     if (name === "report_checkout_billing") return { data: { status: "legacy" }, error: null };
-    if (name === "family_plan_offer_v2" || name === "family_signup_promo") return { data: null, error: null };
+    if (name === "family_plan_offer_v3" || name === "family_signup_promo") return { data: null, error: null };
     if (name === "begin_family_card_operation") {
       if (family.fenced) return { error: { code: "55000" } };
       family.holds = 1;

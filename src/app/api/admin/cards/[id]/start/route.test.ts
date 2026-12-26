@@ -19,7 +19,7 @@ import { planAccessRule } from "@/lib/plan-access";
 import { readChildPlan } from "@/lib/plan-state";
 import { memoryPlanStates } from "@/lib/plan-state-memory";
 const service = {
-  service: true, rpc: (name: string, args: unknown) => name === "report_checkout_billing" ? f.billing(args) : name === "family_plan_offer_v2" ? f.offer(args) : f.activity(name, args),
+  service: true, rpc: (name: string, args: unknown) => name === "report_checkout_billing" ? f.billing(args) : name === "family_plan_offer_v3" ? f.offer(args) : f.activity(name, args),
   from(table: string) {
     let deleting = false;
     const where: Record<string, string> = {};

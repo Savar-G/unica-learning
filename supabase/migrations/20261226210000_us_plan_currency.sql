@@ -44,6 +44,7 @@ revoke all on function public.keep_checkout_currency() from public, anon, authen
 create trigger keep_checkout_currency before update on public.card_setups
   for each row execute function public.keep_checkout_currency();
 
+-- compat: the arguments and the integer answer stay the same. A child in Canada gets the same price as before.
 create or replace function public.family_plan_price(p_parent uuid,p_card uuid,p_agreed_cents integer) returns integer
 language sql stable security definer set search_path='' as $$
   select least(p_agreed_cents,
@@ -60,51 +61,8 @@ language sql stable security definer set search_path='' as $$
   from public.card_setups c where c.id=p_card and c.parent_id=p_parent;
 $$;
 
-create or replace function public.family_plan_offer(p_parent uuid,p_child uuid,p_agreed_cents integer) returns jsonb
-language sql stable security definer set search_path='' as $$
-  with history as (
-    select c.child_id,s.started_at,
-      case when s.purpose='initial' then coalesce(s.first_charge_at,s.started_at+interval '720 hours') end ends_at,
-      s.state in ('started','other') confirmed
-    from public.plan_starts s join public.card_setups c on c.id=s.card_setup_id
-    where s.parent_id=p_parent and s.state in ('open','started','other')
-    union all
-    select s.child_id,s.event_at,null,true from public.child_plan_states s
-    where s.parent_id=p_parent and s.kind<>'not_started'
-      and not exists(select 1 from public.plan_starts x join public.card_setups c on c.id=x.card_setup_id
-        where x.parent_id=p_parent and c.child_id=s.child_id and x.state in ('open','started','other'))
-  ), first_history as (
-    select * from history order by started_at,child_id limit 1
-  ), windows as (
-    select w.first_child_id child_id,w.started_at,
-      case when s.state='started' and s.purpose='initial' and s.first_charge_at is not null
-        and not exists(select 1 from public.plan_starts x join public.card_setups k on k.id=x.card_setup_id
-          where x.parent_id=p_parent and x.family_terms and k.child_id<>w.first_child_id and x.state in ('open','started','other'))
-        then s.first_charge_at else w.ends_at end ends_at,
-      w.confirmed or coalesce(s.state in ('started','other'),false) confirmed,0 priority
-    from public.family_plan_windows w
-    left join (public.plan_starts s join public.card_setups c on c.id=s.card_setup_id)
-      on s.parent_id=w.parent_id and s.start_key=w.start_key and c.child_id=w.first_child_id
-    where w.parent_id=p_parent and not w.released and coalesce(s.state<>'refused',true)
-    union all select child_id,started_at,ends_at,confirmed,1 from first_history
-  ), chosen as (
-    select * from windows order by priority limit 1
-  )
-  select jsonb_build_object('monthly_cents',least(p_agreed_cents,
-    coalesce((select round(price*100)::integer from public.card_setups where parent_id=p_parent and child_id=p_child
-      and currency=public.child_plan_currency(p_child)),p_agreed_cents),
-    coalesce((select monthly_cents from public.child_plan_prices where parent_id=p_parent and child_id=p_child and not released),p_agreed_cents),
-    coalesce((select min(s.monthly_cents) from public.plan_starts s join public.card_setups c on c.id=s.card_setup_id
-      where s.parent_id=p_parent and c.child_id=p_child and s.state in ('open','started','other')),p_agreed_cents),
-    public.plan_list_cents(public.child_plan_currency(p_child),exists(select 1 from chosen where child_id<>p_child))),
-    'window',case when not exists(select 1 from chosen) then 'new'
-      when not (select confirmed from chosen) then 'unknown'
-      when (select ends_at from chosen)>now() then 'open' else 'ended' end,
-    'currency',public.child_plan_currency(p_child))
-  where p_agreed_cents>0 and exists(select 1 from public.children where id=p_child and parent_id=p_parent);
-$$;
-
-create or replace function public.family_plan_offer_v2(p_parent uuid, p_child uuid, p_agreed_cents integer) returns jsonb
+-- The live site keeps reading family_plan_offer_v2. This version adds the currency.
+create function public.family_plan_offer_v3(p_parent uuid, p_child uuid, p_agreed_cents integer) returns jsonb
 language sql stable security definer set search_path = '' as $$
   with history as (
     select c.child_id, s.started_at,
@@ -155,7 +113,23 @@ language sql stable security definer set search_path = '' as $$
   from answer
   where p_agreed_cents > 0 and exists (select 1 from public.children where id = p_child and parent_id = p_parent);
 $$;
+revoke all on function public.family_plan_offer_v3(uuid, uuid, integer) from public, anon, authenticated;
+grant execute on function public.family_plan_offer_v3(uuid, uuid, integer) to service_role;
 
+-- compat: the arguments, locks and permissions stay the same. The answer gains "currency", which offerOf on origin/main ignores.
+create or replace function public.tell_family_plan_offer(p_parent uuid, p_child uuid, p_agreed_cents integer) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+  offer jsonb;
+begin
+  perform public.assert_family_writable(p_parent);
+  perform pg_advisory_xact_lock(hashtextextended('family_free_month:' || p_parent::text, 0));
+  offer := public.family_plan_offer_v3(p_parent, p_child, p_agreed_cents);
+  if offer->>'window' = 'new' then perform public.promise_family_free_month(p_parent, now()); end if;
+  return offer;
+end $$;
+
+-- compat: the arguments and the boolean answer stay the same. The currency comes from the offer, not from the caller.
 create or replace function public.record_plan_checkout_terms(p_card uuid, p_session text, p_agreed_cents integer, p_monthly_cents integer, p_window text, p_ends_at timestamptz default null)
 returns boolean language plpgsql security definer set search_path = '' as $$
 declare
@@ -246,6 +220,7 @@ returns boolean language sql set search_path = '' as $$
   );
 $$;
 
+-- compat: the answer gains "currency" for each child. The cost page on origin/main reads only the fields it names.
 create or replace function public.admin_child_unit_cost_families()
 returns jsonb language plpgsql stable security definer set search_path = '' as $$
 begin
@@ -274,7 +249,8 @@ begin
   ), '[]'::jsonb);
 end $$;
 
-create or replace function public.admin_ai_usage(p_from timestamptz, p_to timestamptz, p_with_tests boolean default false, p_cad_per_usd numeric default 1.40, p_day_starts timestamptz[] default null)
+-- The live site keeps reading admin_ai_usage. This version counts US prices in Canadian dollars.
+create function public.admin_ai_usage_v2(p_from timestamptz, p_to timestamptz, p_with_tests boolean default false, p_cad_per_usd numeric default 1.40, p_day_starts timestamptz[] default null)
 returns jsonb language plpgsql stable security definer set search_path = '' as $$
 declare cut_marking timestamptz; cut_explain timestamptz; result jsonb;
 begin
@@ -419,5 +395,7 @@ begin
   ) into result;
   return result;
 end $$;
+revoke all on function public.admin_ai_usage_v2(timestamptz, timestamptz, boolean, numeric, timestamptz[]) from public, anon;
+grant execute on function public.admin_ai_usage_v2(timestamptz, timestamptz, boolean, numeric, timestamptz[]) to authenticated, service_role;
 
 commit;

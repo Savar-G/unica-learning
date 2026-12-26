@@ -49,7 +49,7 @@ async function check(db, migration) {
   const quote = (f, n, currency, price) => db.query("update card_setups set currency = $2, price = $3 where id = $1", [f.cards[n], currency, price]);
   const move = (f, n, country) => db.query("update children set country = $2 where id = $1", [f.children[n], country]);
   const save = (f, n, session, price) => db.query("update card_setups set card_saved_at = now(), card_saved_session = $2, price = $3 where id = $1", [f.cards[n], session, price]);
-  const offer = (f, n, agreed) => rpc("family_plan_offer_v2", [f.parent, f.children[n], agreed]);
+  const offer = (f, n, agreed) => rpc("family_plan_offer_v3", [f.parent, f.children[n], agreed]);
   const open = async (f, n, session, agreed) => {
     const o = await offer(f, n, agreed);
     assert.equal(await rpc("record_plan_checkout_terms", [f.cards[n], session, agreed, o.monthly_cents, o.window, o.ends_at]), true);
@@ -67,8 +67,8 @@ async function check(db, migration) {
   const us = await family("US", "US");
   assert.equal((await offer(us, 0, 5599)).currency, "USD");
   assert.equal((await offer(us, 0, 7999)).monthly_cents, 5599, "a Canadian price is never offered in US dollars");
-  assert.equal((await rpc("family_plan_offer", [us.parent, us.children[0], 7999])).monthly_cents, 5599);
-  assert.equal((await rpc("family_plan_offer", [us.parent, us.children[0], 7999])).currency, "USD");
+  assert.equal((await rpc("tell_family_plan_offer", [us.parent, us.children[0], 7999])).currency, "USD");
+  assert.equal(await rpc("record_plan_checkout_terms", [us.cards[0], "cs_old_site", 7999, 7999, "none", null]), false, "the site before this change cannot open a US page at the Canadian price");
   await quote(us, 0, "USD", 55.99);
   await open(us, 0, "cs_us", 7999);
   await save(us, 0, "cs_us", 55.99);
@@ -136,10 +136,14 @@ async function check(db, migration) {
     await db.query("insert into child_plan_states(child_id, parent_id, kind, monthly_cents, event_at, event_id, read_at) values ($1, $2, 'paying', $3, now(), 'evt', now())", [mixed.children[n], mixed.parent, cents]);
   }
   await db.query("insert into ai_usage_events(created_at, feature, provider, model, cost_usd, calls, parent_id, usage_context, key_alias, cost_basis) values (now(), 'other', 'openrouter', 'model', 1, 1, $1, 'production', 'unknown', 'provider')", [mixed.parent]);
-  const usage = await rpc("admin_ai_usage", [new Date(Date.now() - 3600e3), new Date(Date.now() + 3600e3), true, 1.4, null]);
+  const usage = await rpc("admin_ai_usage_v2", [new Date(Date.now() - 3600e3), new Date(Date.now() + 3600e3), true, 1.4, null]);
   assert.equal(usage.families.find(f => f.parent_id === mixed.parent).revenue_cents, 7999 + 5599, "US prices count in Canadian dollars");
 
   await assert.rejects(db.query("update card_setups set currency = 'EUR' where id = $1", [canada.cards[0]]), /card_setups_currency_check/);
+  const { rows: [access] } = await db.query(`select has_function_privilege('service_role', 'family_plan_offer_v3(uuid,uuid,integer)', 'execute') service,
+    has_function_privilege('authenticated', 'family_plan_offer_v3(uuid,uuid,integer)', 'execute') parents,
+    has_function_privilege('anon', 'admin_ai_usage_v2(timestamptz,timestamptz,boolean,numeric,timestamptz[])', 'execute') visitors`);
+  assert.deepEqual(access, { service: true, parents: false, visitors: false });
   for (const name of ["child_plan_currency(uuid)", "plan_list_cents(text,boolean)", "keep_checkout_currency()"]) {
     const { rows } = await db.query("select count(*)::integer n from pg_proc p, aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a where p.oid = ('public.' || $1)::regprocedure and a.grantee <> p.proowner", [name]);
     assert.equal(rows[0].n, 0, name + " is closed");

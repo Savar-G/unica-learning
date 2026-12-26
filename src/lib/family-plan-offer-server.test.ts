@@ -12,7 +12,7 @@ const answers = (reply: (path: string, body: Record<string, unknown>) => unknown
 
 it.each(["new", "own", "none", "ended"] as const)("loads the %s family offer for the owned child before a card exists", async window => {
   f.db = answers((path, body) => {
-    expect(path).toBe("/rest/v1/rpc/family_plan_offer_v2");
+    expect(path).toBe("/rest/v1/rpc/family_plan_offer_v3");
     expect(body).toEqual({ p_parent: "parent", p_child: "child", p_agreed_cents: 7999 });
     return { monthly_cents: 5999, window, ends_at: null };
   });
@@ -20,7 +20,7 @@ it.each(["new", "own", "none", "ended"] as const)("loads the %s family offer for
 });
 
 it("names the free month's end on the family's own date", async () => {
-  f.db = answers(path => path.endsWith("family_plan_offer_v2") ? { monthly_cents: 5999, window: "open", ends_at: "2026-12-11T04:00:00Z" } : []);
+  f.db = answers(path => path.endsWith("family_plan_offer_v3") ? { monthly_cents: 5999, window: "open", ends_at: "2026-12-11T04:00:00Z" } : []);
   expect(await loadFamilyPlanOffer("parent", "child")).toEqual({ monthly: 59.99, window: "open", endsAt: "2026-12-11T04:00:00Z", endsOn: "December 10, 2026" });
 });
 

@@ -24,7 +24,7 @@ async function offerOf(db: SupabaseClient<Database>, parent: string, { data, err
 }
 
 export const readFamilyPlanOffer = async (db: SupabaseClient<Database>, parent: string, child: string) =>
-  offerOf(db, parent, await db.rpc("family_plan_offer_v2", { p_parent: parent, p_child: child, p_agreed_cents: AGREED_CENTS }));
+  offerOf(db, parent, await db.rpc("family_plan_offer_v3", { p_parent: parent, p_child: child, p_agreed_cents: AGREED_CENTS }));
 
 export const tellFamilyPlanOffer = async (db: SupabaseClient<Database>, parent: string, child: string) =>
   offerOf(db, parent, await db.rpc("tell_family_plan_offer", { p_parent: parent, p_child: child, p_agreed_cents: AGREED_CENTS }));

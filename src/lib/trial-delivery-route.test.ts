@@ -4,7 +4,7 @@ const state = vi.hoisted(() => ({ admin: true, start: vi.fn(), stripe: vi.fn(), 
 const service = {
   async rpc(name: string) {
     if (name === "report_checkout_billing") return { data: { status: "legacy" }, error: null };
-    if (name === "family_plan_offer_v2") return { data: null, error: null };
+    if (name === "family_plan_offer_v3") return { data: null, error: null };
     if (name === "record_customer_plan_actor") return { data: null, error: null };
     throw new Error(`Unexpected rpc ${name}`);
   },

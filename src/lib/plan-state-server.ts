@@ -47,8 +47,9 @@ export function supabasePlanStore(db: SupabaseClient<Database>): PlanStateStore 
       if (plan.kind === "unknown") throw new Error("Plan state row does not fit its kind");
       if ("monthly" in plan && plan.monthly !== null) {
         const card = await db.from("card_setups").select("currency").eq("child_id", childId).eq("parent_id", parentId).maybeSingle();
-        if (card.error || !isPlanCurrency(card.data?.currency)) throw new Error("Plan currency read failed");
-        if (card.data.currency !== "CAD") plan.currency = card.data.currency;
+        const currency = card.data?.currency ?? "CAD";
+        if (card.error || !isPlanCurrency(currency)) throw new Error("Plan currency read failed");
+        if (currency !== "CAD") plan.currency = currency;
       }
       return { plan, eventAt: data.event_at, eventId: data.event_id };
     },

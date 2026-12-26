@@ -6,7 +6,7 @@ import { AI_PRODUCTS } from "@/lib/ai-product-keys";
 
 export async function readAiUsage(a: AdminSession, period: Pick<Period, "from" | "to" | "days">, withTests: boolean, usdToCad: number): Promise<UsageView> {
   const dayStarts = period.days.map((d) => new Date(localDateTime(d, PACIFIC_ZONE)).toISOString());
-  const { data, error } = await a.db.rpc("admin_ai_usage", { p_from: period.from.toISOString(), p_to: period.to.toISOString(), p_with_tests: withTests, p_cad_per_usd: usdToCad, p_day_starts: dayStarts });
+  const { data, error } = await a.db.rpc("admin_ai_usage_v2", { p_from: period.from.toISOString(), p_to: period.to.toISOString(), p_with_tests: withTests, p_cad_per_usd: usdToCad, p_day_starts: dayStarts });
   if (error) throw new Error(`AI usage: ${error.message}`);
   if (!data || typeof data !== "object" || !("totals" in data)) throw new Error("AI usage: no totals returned");
   const totals = data.totals;

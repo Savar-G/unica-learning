@@ -22,7 +22,7 @@ function fixture() {
       if (url.pathname.endsWith("/card_setups")) return json([{ parent_id: "parent-1", child_id: "child-1", currency: "CAD", card_saved_at: saved ? "2026-11-01T00:00:00Z" : null }]);
       if (url.pathname.endsWith("/parents")) return json([{ name: "Priya", email: "real-parent@example.com" }]);
       if (url.pathname.endsWith("/children")) return json([{ first_name: "Asha" }]);
-      if (url.pathname.endsWith("_family_plan_offer") || url.pathname.endsWith("/family_plan_offer_v2")) return offer ? json(offer) : json({ message: "Not recorded" }, 403);
+      if (url.pathname.endsWith("_family_plan_offer") || url.pathname.endsWith("/family_plan_offer_v3")) return offer ? json(offer) : json({ message: "Not recorded" }, 403);
       if (url.pathname.endsWith("/rpc/claim_workbook_email")) {
         if (claimError) return json({ message: "Claim failed" }, 503);
         const p = JSON.parse(String(init?.body));
@@ -85,7 +85,7 @@ describe("workbook email delivery through its public server interface", () => {
       const told = paths.indexOf("/rest/v1/rpc/tell_family_plan_offer");
       expect(told).toBeGreaterThan(-1);
       expect(told).toBeLessThan(paths.indexOf("/rest/v1/rpc/claim_workbook_email"));
-      expect(paths).not.toContain("/rest/v1/rpc/family_plan_offer_v2");
+      expect(paths).not.toContain("/rest/v1/rpc/family_plan_offer_v3");
       expect(f.messages).toHaveLength(1);
       if (recorded) expect(f.messages[0].text).toContain("Your family has one free month.");
       else expect(f.messages[0].text).not.toMatch(/free month/i);

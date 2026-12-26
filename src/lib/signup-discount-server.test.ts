@@ -12,7 +12,7 @@ function world({ promo = "STMATTHEWS" as string | null, window = "none", paid = 
     const url = new URL(String(input));
     if (failing && url.pathname.endsWith(failing)) return Response.json({ message: "down" }, { status: 503 });
     if (url.pathname.endsWith("/family_signup_promo")) return Response.json(promo);
-    if (url.pathname.endsWith("/family_plan_offer_v2")) return Response.json({ monthly_cents: 7999, window, ends_at: window === "open" ? "2027-01-10T00:00:00Z" : null });
+    if (url.pathname.endsWith("/family_plan_offer_v3")) return Response.json({ monthly_cents: 7999, window, ends_at: window === "open" ? "2027-01-10T00:00:00Z" : null });
     if (url.pathname.endsWith("/referral_accounts")) return Response.json(hadPaid === null && !usedBy ? [] : [{ had_paid: hadPaid === true, signup_start_key: usedBy && "start" }]);
     if (url.pathname.endsWith("/plan_starts")) return Response.json(usedBy === "deleted" ? [] : [{ state: usedBy }]);
     if (url.pathname.endsWith("/card_setups")) return Response.json(url.searchParams.has("parent_id") ? [{ stripe_customer_id: "cus" }, { stripe_customer_id: "cus_sibling" }] : [{ parent_id: "parent", child_id: "child" }]);

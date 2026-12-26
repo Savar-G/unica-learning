@@ -12006,6 +12006,16 @@ export type Database = {
         }
         Returns: Json
       }
+      admin_ai_usage_v2: {
+        Args: {
+          p_cad_per_usd?: number
+          p_day_starts?: string[]
+          p_from: string
+          p_to: string
+          p_with_tests?: boolean
+        }
+        Returns: Json
+      }
       admin_assessment_v2_attempts: {
         Args: {
           p_from: string
@@ -13943,6 +13953,10 @@ export type Database = {
         Returns: Json
       }
       family_plan_offer_v2: {
+        Args: { p_agreed_cents: number; p_child: string; p_parent: string }
+        Returns: Json
+      }
+      family_plan_offer_v3: {
         Args: { p_agreed_cents: number; p_child: string; p_parent: string }
         Returns: Json
       }
