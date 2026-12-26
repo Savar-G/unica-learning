@@ -642,6 +642,7 @@ function sheetMesh(printed: PrintedInk, a: Float32Array, b: Float32Array, shaped
 
 const SAME_PLACE: Transform = [1, 0, 0, 0, 1, 0, 0, 0, 1];
 const NEAR_TWIN_FIT = 0.75;
+const WHITE_CELL_SAMPLE_SIZE = 16;
 const SPOT_APART = 800;
 const READABLE = 64;
 const SHEET_MARGIN = 0.12;
@@ -781,15 +782,35 @@ function sheetPrint(self: PreparedPrinted, writing: readonly Box[], layout?: Pag
   return { skip, inked: printedInk(self, skip) };
 }
 
-function nearTwin(printed: PrintedInk, a: Float32Array): ((b: Float32Array) => boolean) | null {
+function whiteAtEveryShift(c: ShapedCell, b: Float32Array, width: number, height: number): boolean {
+  const left = Math.max(0, c.x - FIT_SHIFT), right = Math.min(width, c.x + FIT_CELL + FIT_SHIFT);
+  const top = Math.max(0, c.y - FIT_SHIFT), bottom = Math.min(height, c.y + FIT_CELL + FIT_SHIFT);
+  for (let y = top; y < bottom; y++) {
+    const end = y * width + right;
+    for (let i = y * width + left; i < end; i++) if (b[i] !== 255) return false;
+  }
+  return true;
+}
+
+function nearTwin(printed: PrintedInk, a: Float32Array, mode: "index" | "scan"): ((b: Float32Array) => boolean) | null {
   const { width, height, source, cells } = printed;
   const shaped = shapedCells(a, width, cells);
   const view = visibleCells(shaped, source, SAME_PLACE);
   if (shaped.length === 0 || view.length < shaped.length * MIN_VISIBLE) return null;
   const allowed = Math.floor(view.length * (1 - NEAR_TWIN_FIT));
+  const sampleStep = Math.ceil(view.length / WHITE_CELL_SAMPLE_SIZE);
+  const sample = mode === "index" ? view.filter((_, i) => i % sampleStep === 0) : null;
   return (b) => {
     let missed = 0;
-    for (const c of view) if (!cellShows(c, a, b, null, width, height) && ++missed > allowed) return false;
+    let pending = view;
+    if (sample?.some((c) => whiteAtEveryShift(c, b, width, height))) {
+      pending = [];
+      for (const c of view) {
+        if (!whiteAtEveryShift(c, b, width, height)) pending.push(c);
+        else if (++missed > allowed) return false;
+      }
+    }
+    for (const c of pending) if (!cellShows(c, a, b, null, width, height) && ++missed > allowed) return false;
     return 1 - missed / view.length >= NEAR_TWIN_FIT;
   };
 }
@@ -798,7 +819,7 @@ export function prepareLookAlike(printed: Raster, writing: readonly Box[], layou
   const self = preparedPrinted(printed);
   const { inked } = sheetPrint(self, writing, layout);
   const grid = pageGrid(printed);
-  return { grid, matches: nearTwin(inked, grid) };
+  return { grid, matches: nearTwin(inked, grid, "index") };
 }
 
 export function sheetChecker(o: { photo: Raster; printed: Raster; transform: Transform; writing?: readonly Box[]; sheet?: { bend?: Bend; mesh?: Mesh }; layout?: PagePrintContract["layout"] }): (others: readonly Raster[]) => SheetCheck {
@@ -806,7 +827,7 @@ export function sheetChecker(o: { photo: Raster; printed: Raster; transform: Tra
   const shape = o.sheet ? sheetShape(o.sheet, self.source) : undefined;
   const { width, height } = self;
   const { skip, inked } = sheetPrint(self, o.writing ?? [], o.layout);
-  const twin = nearTwin(inked, pageGrid(o.printed));
+  const twin = nearTwin(inked, pageGrid(o.printed), "scan");
   let grids: { a: Float32Array; b: Float32Array; contrast: (x: number, y: number) => number; open: { x: number; y: number }[] } | null = null;
   return (others) => {
     let tooUnclear = false, closestReadable = -Infinity;
