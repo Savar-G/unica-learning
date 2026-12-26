@@ -2,7 +2,6 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it, vi } from "vitest";
 import { ReportNextView } from "@/components/report-next";
-import { freeMonthWords } from "@/lib/parent-assessment";
 import type { WaitlistResult } from "@/lib/next-step";
 import { waitlistAnswer } from "@/components/report-next-request";
 vi.mock("server-only", () => ({}));
@@ -25,12 +24,11 @@ it.each([
 });
 
 it.each(["later", "choose", "unknown", "error", "saved"] as const)("never says that nothing was charged or will be charged today: %s", (card) => {
-  for (const words of [undefined, freeMonthWords("Asha", null)]) for (const cancelled of [true, false]) {
+  for (const cancelled of [true, false]) {
     const html = renderToStaticMarkup(createElement(ReportNextView, {
       reportId: "r", step: { kind: "card", title: "Title", text: "Text", plans: [{ plan: "one", label: "Choose", price: 79.99 }] }, childName: "Asha", province: "BC", src: "report", asked: false,
-      start: { cancelled, saved: false }, words, card, wait: "ask", busy: null, announce: "", savedPlan: null, choose() {}, join() {}, checkAgain() {},
+      start: { cancelled, saved: false }, card, wait: "ask", busy: null, announce: "", savedPlan: null, choose() {}, join() {}, checkAgain() {},
     } as unknown as Parameters<typeof ReportNextView>[0]));
     expect(html).not.toMatch(/not been charged|nothing was charged|charged today/i);
-    if (words && card === "choose") expect(html).toContain("Nothing is charged when you add your card.");
   }
 });

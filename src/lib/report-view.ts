@@ -52,6 +52,8 @@ export const workResult = (correct: boolean) => (correct ? "Right answer" : "Not
 
 export const reportPath = (id: string) => `/account/report/${id}`;
 
+export const fullReportPath = (id: string) => `${reportPath(id)}?view=full`;
+
 export const retakeSentence = (name: string) => `${name} answered many questions very quickly, so please have ${name} take the test again.`;
 
 export const levelSentence = (v: ReportView) => {

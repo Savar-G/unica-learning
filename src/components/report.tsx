@@ -189,7 +189,7 @@ export function ReportLevelPreview({ view }: { view: ReportView }) {
   );
 }
 
-function ReportContext({ view, newTest }: { view: ReportView; newTest: NewTestOffer | null }) {
+export function ReportContext({ view, newTest }: { view: ReportView; newTest: NewTestOffer | null }) {
   const { fsa } = view.model;
   const comparison = comparisonView(view);
   const reliability = reliabilityNote(view, newTest?.state);
@@ -380,7 +380,7 @@ function ReportWhere({ view }: { view: ReportView }) {
   );
 }
 
-function ReportBookOne({ view }: { view: ReportView }) {
+export function ReportBookOne({ view }: { view: ReportView }) {
   const book = bookOneView(view);
   if (!book) return null;
   const part = (kind: string, label: string, p: { title: string; grade: string; items: string[]; why?: string | null }) => (
@@ -486,7 +486,7 @@ function ReportNumberFacts({ view }: { view: ReportView }) {
   );
 }
 
-function ReportWork({ view }: { view: ReportView }) {
+export function ReportWork({ view }: { view: ReportView }) {
   const work = view.model.work ?? [];
   if (work.length === 0) return null;
   const name = view.childName;
@@ -518,7 +518,7 @@ function ReportWork({ view }: { view: ReportView }) {
   );
 }
 
-function ReportHelp({ view }: { view: ReportView }) {
+export function ReportHelp({ view }: { view: ReportView }) {
   const help = howWeHelp(view);
   return (
     <Row id="rpt-help" title="How we help">

@@ -1,5 +1,3 @@
-import { PLANS } from "@/lib/site";
-import { ADDING_CHARGES_NOTHING, familyPlanWords as w, firstPaymentWords, type FamilyPlanOffer } from "@/lib/family-plan-words";
 import type { StartState } from "@/lib/assessment";
 import type { ChildStage } from "@/lib/child-stage";
 import type { ChildView } from "@/lib/parent-view";
@@ -42,32 +40,10 @@ export function otherTests(child: Pick<ChildView, "finishedTests">, reportId: st
   return child.finishedTests.map((t) => ({ href: reportPath(t.reportId), date: date(t.finishedAt), current: t.reportId === reportId }));
 }
 
-export interface FreeMonthWords {
-  title: string;
-  button: string;
-  note: string;
-  bar: string;
-  notSaved: string;
-}
-
-export const freeMonthWords = (name: string, offer: FamilyPlanOffer | null = { monthly: PLANS.one.price, window: "none" }): FreeMonthWords => ({
-  title: w.reportHeading(name),
-  button: w.reportButton,
-  note: `You add your card and shipping address on a secure payment page. ${ADDING_CHARGES_NOTHING}`,
-  bar: `${ADDING_CHARGES_NOTHING} ${firstPaymentWords(offer)}`,
-  notSaved: `Your card is not saved yet. ${w.whenReady}`,
-});
-
 export interface Step {
   title: string;
   detail: string;
 }
-
-export const whatHappensNext = (name: string, offer: FamilyPlanOffer | null = { monthly: PLANS.one.price, window: "none" }): Step[] => [
-  { title: "We make Workbook 1", detail: `From this report, for ${name} only.` },
-  { title: "We mail it to your home", detail: "Delivery within Canada is included." },
-  { title: w.arrivalHeading, detail: firstPaymentWords(offer) },
-];
 
 export interface TestWords {
   sub: string | null;

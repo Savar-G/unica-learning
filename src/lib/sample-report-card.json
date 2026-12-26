@@ -1,0 +1,360 @@
+{
+ "state": {
+  "status": "placed",
+  "fit": "behind",
+  "start": "new",
+  "rush": "none"
+ },
+ "emailHeadline": "Level 3 is the right place for CHILDNAME to start.",
+ "emailComparison": "Level 3 matches Grade 3. CHILDNAME is in Grade 4 at school.",
+ "emailPlacementDetails": [],
+ "title": "CHILDNAME's math report",
+ "help": "Help",
+ "schoolGrade": "School grade: Grade 4, British Columbia",
+ "date": "Results from: November 4, 2026",
+ "scale": {
+  "level": 3,
+  "levelLabel": "Level 3",
+  "grade": 4,
+  "gradeLabel": "Grade 4",
+  "passed": false
+ },
+ "placement": {
+  "title": "Where CHILDNAME is",
+  "label": "Starts at",
+  "level": "Level 3",
+  "subline": "Grade 3 work",
+  "clearLine": null,
+  "goalLabel": "Goal",
+  "goal": "Grade 4",
+  "timing": "At their own pace"
+ },
+ "found": {
+  "strong": [
+   {
+    "id": "2-3",
+    "levelId": "two",
+    "grade": "Grade 2",
+    "title": "Adding two-digit numbers",
+    "right": 2,
+    "asked": 2,
+    "caption": "2 of 2 right",
+    "note": null,
+    "questions": []
+   },
+   {
+    "id": "2-6",
+    "levelId": "two",
+    "grade": "Grade 2",
+    "title": "Subtracting two-digit numbers",
+    "right": 2,
+    "asked": 2,
+    "caption": "2 of 2 right",
+    "note": null,
+    "questions": []
+   },
+   {
+    "id": "3-1",
+    "levelId": "three",
+    "grade": "Grade 3",
+    "title": "Multiplying by 2, 5 and 10",
+    "right": 2,
+    "asked": 2,
+    "caption": "2 of 2 right",
+    "note": null,
+    "questions": []
+   }
+  ],
+  "work": [
+   {
+    "id": "3-3",
+    "levelId": "three",
+    "grade": "Grade 3",
+    "title": "Multiplying by 3 and 4",
+    "right": 1,
+    "asked": 2,
+    "caption": "1 of 2 right",
+    "note": null,
+    "questions": []
+   },
+   {
+    "id": "3-6",
+    "levelId": "three",
+    "grade": "Grade 3",
+    "title": "Multiplying by 6 and 7",
+    "right": 1,
+    "asked": 3,
+    "caption": "1 of 3 right",
+    "note": null,
+    "questions": []
+   }
+  ],
+  "full": [
+   {
+    "id": "2-3",
+    "levelId": "two",
+    "grade": "Grade 2",
+    "title": "Adding two-digit numbers",
+    "right": 2,
+    "asked": 2,
+    "caption": "2 of 2 right",
+    "note": null,
+    "questions": []
+   },
+   {
+    "id": "2-6",
+    "levelId": "two",
+    "grade": "Grade 2",
+    "title": "Subtracting two-digit numbers",
+    "right": 2,
+    "asked": 2,
+    "caption": "2 of 2 right",
+    "note": null,
+    "questions": []
+   },
+   {
+    "id": "3-1",
+    "levelId": "three",
+    "grade": "Grade 3",
+    "title": "Multiplying by 2, 5 and 10",
+    "right": 2,
+    "asked": 2,
+    "caption": "2 of 2 right",
+    "note": null,
+    "questions": []
+   },
+   {
+    "id": "3-3",
+    "levelId": "three",
+    "grade": "Grade 3",
+    "title": "Multiplying by 3 and 4",
+    "right": 1,
+    "asked": 2,
+    "caption": "1 of 2 right",
+    "note": null,
+    "questions": []
+   },
+   {
+    "id": "3-6",
+    "levelId": "three",
+    "grade": "Grade 3",
+    "title": "Multiplying by 6 and 7",
+    "right": 1,
+    "asked": 3,
+    "caption": "1 of 3 right",
+    "note": null,
+    "questions": []
+   }
+  ],
+  "later": {},
+  "title": "What the test found",
+  "strongTitle": "CHILDNAME's strengths",
+  "workTitle": "What CHILDNAME needs to work on",
+  "emptyWork": "Nothing the test checked needs work.",
+  "cause": "Likely cause: multiplying by 3 and 4.",
+  "causeHasGap": true,
+  "alsoPractise": null
+ },
+ "reach": {
+  "title": "Where CHILDNAME can get to",
+  "heading": "CHILDNAME's road to Grade 4: 2 topics.",
+  "catchUp": null,
+  "child": "CHILDNAME",
+  "steps": [
+   {
+    "name": "Multiplying by 6 and 7",
+    "grade": "Grade 3",
+    "topics": [
+     {
+      "code": "3-6",
+      "title": "Multiplying by 6 and 7",
+      "levelId": "three",
+      "levelName": "3",
+      "index": 6,
+      "total": 20
+     },
+     {
+      "code": "3-12",
+      "title": "Dividing by 6 and 7"
+     }
+    ],
+    "size": 2,
+    "topicCount": "2 topics",
+    "label": "Grade 3 · 2 topics"
+   }
+  ],
+  "startMarker": "CHILDNAME starts here",
+  "schoolGrade": {
+   "grade": "Grade 4",
+   "label": "CHILDNAME's school grade"
+  },
+  "continuation": [],
+  "goalMarker": "Goal",
+  "afterGoal": "Then keep going through Grade 5, at CHILDNAME's own pace.",
+  "start": "Workbook 1 starts with multiplying by 6 and 7, topic 6 of 20 in Grade 3.",
+  "topicGroups": [
+   {
+    "label": "Step 1: Multiplying by 6 and 7",
+    "topics": [
+     {
+      "code": "3-6",
+      "title": "Multiplying by 6 and 7",
+      "levelId": "three",
+      "levelName": "3",
+      "index": 6,
+      "total": 20
+     },
+     {
+      "code": "3-12",
+      "title": "Dividing by 6 and 7"
+     }
+    ]
+   }
+  ],
+  "seeEvery": "See every topic",
+  "nextLevel": null,
+  "curriculum": "See the full curriculum →"
+ },
+ "next": {
+  "id": "rpt-next",
+  "title": "Next step",
+  "heading": "Ready to start CHILDNAME's learning program?",
+  "startLabel": "Start CHILDNAME's Plan",
+  "plan": {
+   "label": "Start CHILDNAME's Plan",
+   "href": "/account/report/sample-report?step=plan#rpt-next"
+  },
+  "call": {
+   "ask": "Want to go over the results or ask about the program?",
+   "label": "Book a free call with our founders.",
+   "href": "https://cal.com/unicalearning/15min"
+  },
+  "clearCall": null,
+  "dashboard": null
+ },
+ "included": {
+  "title": "What's included every month",
+  "sampleLevel": "3",
+  "previewLabel": "See what CHILDNAME's workbook will look like →",
+  "close": "Close",
+  "previous": "← Back",
+  "next": "Next →",
+  "items": [
+   {
+    "id": "workbook",
+    "title": "Printed workbooks",
+    "description": "A new one every 2 weeks, mailed home."
+   },
+   {
+    "id": "marking",
+    "title": "Marking from a photo",
+    "description": "Snap a photo and every answer gets marked, with a worked solution for any mistake."
+   },
+   {
+    "id": "maya",
+    "title": "Maya, the AI Teaching Assistant",
+    "description": "Talks CHILDNAME through the steps by voice, shown on screen."
+   },
+   {
+    "id": "dashboard",
+    "title": "Your parent dashboard",
+    "description": "See CHILDNAME's progress over time, page by page."
+   }
+  ]
+ },
+ "full": {
+  "title": "CHILDNAME's full results",
+  "lead": "Every question CHILDNAME answered, by level and topic.",
+  "open": "View CHILDNAME's full results",
+  "hide": "Hide full results",
+  "prompt": "Question",
+  "yourAnswer": "CHILDNAME's answer",
+  "resultLabel": "Result",
+  "answer": "Answer",
+  "right": "Right",
+  "incorrect": "Incorrect",
+  "adapts": "Each check adapts to CHILDNAME.",
+  "groups": [
+   {
+    "id": "two",
+    "title": "Level 2 · Grade 2 work",
+    "rows": [
+     {
+      "id": "2-3",
+      "levelId": "two",
+      "grade": "Grade 2",
+      "title": "Adding two-digit numbers",
+      "right": 2,
+      "asked": 2,
+      "caption": "2 of 2 right",
+      "note": null,
+      "questions": []
+     },
+     {
+      "id": "2-6",
+      "levelId": "two",
+      "grade": "Grade 2",
+      "title": "Subtracting two-digit numbers",
+      "right": 2,
+      "asked": 2,
+      "caption": "2 of 2 right",
+      "note": null,
+      "questions": []
+     }
+    ]
+   },
+   {
+    "id": "three",
+    "title": "Level 3 · Grade 3 work",
+    "rows": [
+     {
+      "id": "3-1",
+      "levelId": "three",
+      "grade": "Grade 3",
+      "title": "Multiplying by 2, 5 and 10",
+      "right": 2,
+      "asked": 2,
+      "caption": "2 of 2 right",
+      "note": null,
+      "questions": []
+     },
+     {
+      "id": "3-3",
+      "levelId": "three",
+      "grade": "Grade 3",
+      "title": "Multiplying by 3 and 4",
+      "right": 1,
+      "asked": 2,
+      "caption": "1 of 2 right",
+      "note": null,
+      "questions": []
+     },
+     {
+      "id": "3-6",
+      "levelId": "three",
+      "grade": "Grade 3",
+      "title": "Multiplying by 6 and 7",
+      "right": 1,
+      "asked": 3,
+      "caption": "1 of 3 right",
+      "note": null,
+      "questions": []
+     }
+    ]
+   }
+  ],
+  "laterGroups": [],
+  "laterNote": "The test asked these while it looked for CHILDNAME's starting point. They come later in the plan, so CHILDNAME isn't expected to know them yet."
+ },
+ "question": {
+  "seeMultiplication": "See questions for multiplication facts",
+  "seeOne": "See the question",
+  "seeMany": "See the questions",
+  "label": "Question",
+  "wrote": "CHILDNAME wrote",
+  "answer": "Answer",
+  "right": "Right",
+  "incorrect": "Incorrect"
+ },
+ "footer": "© 2026 Unica Learning · unicalearning.com"
+}
