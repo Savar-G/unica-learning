@@ -19,8 +19,11 @@ import { interestPath, INTEREST_QUESTION, LEARNING_COLUMNS, learningPath } from 
 import { pinIsSet } from "@/lib/parent-pin-server";
 import { workbookStore } from "@/lib/workbook-store";
 import type { WorkbookSummary } from "@/lib/workbook-content";
-import { SendLink, SignOut, StartTest, TrackOnce } from "@/components/account";
+import { SendLink } from "@/components/account";
 import { AddChild } from "@/components/account-add-child";
+import { SignOut } from "@/components/sign-out";
+import { StartTest } from "@/components/start-test";
+import { TrackOnce } from "@/components/track-once";
 import { familyRegion } from "@/lib/child-region";
 import { planManagementAccess } from "@/lib/parent-dashboard-access";
 import { parentChatUsage } from "@/lib/maya-chat-server";
