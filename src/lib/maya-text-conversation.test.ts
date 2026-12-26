@@ -4,6 +4,7 @@ import { spokenQuestion } from "@/lib/maya/spoken-question";
 import { conversationalFake, reply } from "@/lib/maya-model-fake";
 import { SAMPLE_PACKAGES } from "@/lib/maya-samples";
 import { createTextSession } from "@/lib/maya-text";
+import { fakeMathReviewer } from "@/lib/maya-math-review";
 import { fakeTalkReviewer } from "@/lib/maya-talk-review";
 import { checkTrace } from "@/lib/maya-trace";
 import { openRouterJsonOutput } from "@/lib/ai-openrouter-schema";
@@ -17,7 +18,7 @@ function call(answer: (brief: TurnBrief, n: number) => unknown, more: Partial<Pa
   let now = T0;
   const model = conversationalFake({ answer });
   const reviewer = fakeTalkReviewer();
-  const session = createTextSession({ callId: "conv-1", package: PKG, model, clock: () => (now += 500), random: 3, childName: "Ava", reviewer, ...more });
+  const session = createTextSession({ mathReviewer: fakeMathReviewer(), callId: "conv-1", package: PKG, model, clock: () => (now += 500), random: 3, childName: "Ava", reviewer, ...more });
   return { session, model, reviewer };
 }
 
@@ -220,7 +221,7 @@ describe("the review, the time budget and the hooks", () => {
     let now = T0;
     const model = conversationalFake({ answer: () => reply("I have a dog too!", "redirect", { reading: { offTopic: true } }) });
     const reviewer = fakeTalkReviewer(() => ({ verdict: "fail", rules: ["untrue_self"], reason: "Maya has no dog." }));
-    const session = createTextSession({ callId: "conv-2", package: PKG, model, clock: () => (now += 500), reviewer });
+    const session = createTextSession({ mathReviewer: fakeMathReviewer(), callId: "conv-2", package: PKG, model, clock: () => (now += 500), reviewer });
     await session.start();
     const out = await session.child("I have a dog.");
     expect(out.say.join(" ")).not.toContain("I have a dog too");

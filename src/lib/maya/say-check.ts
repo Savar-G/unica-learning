@@ -42,6 +42,15 @@ export interface SayRules {
   laterPlaces?: readonly string[];
   columnSteps?: readonly { operands: readonly [number, number]; op: "minus" | "plus"; place: string; current: boolean; done: boolean }[];
   heardColumn?: { operands: readonly [number, number]; op: "minus" | "plus" } | null;
+  childDid?: ChildDid;
+  equalForms?: readonly string[];
+}
+
+export interface ChildDid {
+  said: readonly SayValue[];
+  neverAdded: boolean;
+  neverSubtracted: boolean;
+  nothingYet?: boolean;
 }
 
 export type SayVerdict =
@@ -508,8 +517,14 @@ function operandQuestion(text: string, values: readonly SayToken[], operands: re
 }
 
 export const AFFIRM_WORDS = /\b(?:yes|yep|yeah|right|correct|exactly|perfect|done|you got|got it|that'?s it)\b|\b(?:nice|good|great|well)\s+(?:work|job|thinking|done)\b/i;
+const DENIED = /(?:\b(?:is|are|was|were)(?:n't| not)|\bthat's not)\s+(?:quite\s+)?(?:right|correct)\b/gi;
+const DENIES_MIXED = /^(\d+) (?:and )?(\d+)\/(\d+) (?:isn't|is not) (?:quite )?(?:right|correct)(?: yet)?[.!]?$/i;
+const deniesWrongMixed = (text: string, wrong: readonly SayValue[]): boolean => {
+  const said = DENIES_MIXED.exec(text)?.slice(1).map(Number);
+  return !!said && said[2] !== 0 && within(fractionValue(said[0] * said[2] + said[1], said[2]), wrong);
+};
 const AFFIRM_START = /^(?:yes|yep|yeah|right|correct|exactly|perfect|that'?s it|you got)\b(?!,?\s+let'?s\b)/i;
-export const NEGATE_WORDS = /\b(?:not quite|not yet|wrong|incorrect|try again|that'?s not|not right)\b|^no\b/i;
+export const NEGATE_WORDS = /\b(?:not quite|not yet|wrong|incorrect|try again|that'?s not|(?:not|isn't|aren't|wasn't|weren't) (?:quite )?(?:right|correct))\b|^no\b/i;
 export const PRAISE_WORDS = /\b(?:good|great|nice|well|awesome|smart|brilliant|wow|cool|lovely|super)\b/i;
 
 function movesTo(text: string, places: readonly string[]): boolean {
@@ -548,6 +563,64 @@ export function columnSentenceTruth(sentence: string, rules: Pick<SayRules, "col
     heard.operands[1] === Number(contrast[3]) && matches(contrast[5], contrast[6], contrast[7], contrast[4], true);
 }
 
+const SIDE = String.raw`(?:(\d+)\s+(?:and\s+)?(?=\d+\s*\/))?(\d+)(?:\s*\/\s*(\d+))?(?:\s+wholes?)?`;
+const SIDE_START = String.raw`(?<![\d/:+×÷*=−-]\s*|\d[.,]\s*|\d\s+and\s+|\b(?:plus|minus|times|by|of|over|away|point|negative|from|add|subtract)\s+)`;
+const SIDE_END = String.raw`(?=\s*(?:$|[!?;:]|[.,](?!\d)|\b(?:so|because|since|but|and\s+(?!\d)|here|now|too|yet|right|as\s+well)\b))`;
+const RELATIONS: readonly [string, (d: number) => boolean][] = [
+  [String.raw`(?:bigger|greater|larger|more)\s+than`, (d) => d > 0],
+  [String.raw`(?:smaller|less|fewer|lower)\s+than`, (d) => d < 0],
+  [String.raw`(?:(?:exactly\s+)?the\s+same(?:\s+(?:amount|number|size|value))?\s+as|equal\s+to)`, (d) => d === 0],
+  [String.raw`(?:too\s+small|not\s+(?:big|large)\s+enough)\s+to\s+(?:take|subtract)(?:\s+away)?`, (d) => d < 0],
+  [String.raw`(?:big|large)\s+enough\s+to\s+(?:take|subtract)(?:\s+away)?`, (d) => d >= 0],
+];
+const COMPARED = RELATIONS.map(([words, holds]) => ({ holds, re: new RegExp(`${SIDE_START}\\b${SIDE}\\s+(is|are|isn't|aren't|is\\s+not|are\\s+not)\\s+${words}\\s+${SIDE}${SIDE_END}`, "gi") }));
+const SAME_FRACTION = new RegExp(`${SIDE_START}\\b${SIDE}\\s*(?:is|equals|=)\\s*${SIDE}${SIDE_END}`, "gi");
+const SUPPOSED = /\b(?:if|whether|do you think|is it true|why|when)\b/i;
+
+function sideValue(whole: string | undefined, top: string, bottom: string | undefined): [number, number] | null {
+  const d = bottom === undefined ? 1 : Number(bottom);
+  const n = Number(top) + (whole === undefined ? 0 : Number(whole) * d);
+  return d === 0 || !Number.isSafeInteger(n) || !Number.isSafeInteger(d) ? null : [n, d];
+}
+
+export function falseComparison(sentence: string): string | null {
+  let text = sentence.replace(/[’]/g, "'").replace(/[−–]/g, "-").replace(/(\d),(?=\d{3}\b)/g, "$1").replace(/\b(?:one|a) whole\b/gi, "1 whole");
+  for (const t of [...literalValues(text)].reverse()) if (/^\d+(?:\/\d+)?$/.test(t.key) && !/\d/.test(t.text)) text = text.slice(0, t.at) + t.key + text.slice(t.end);
+  const compare = (m: RegExpMatchArray, right: number): number | null => {
+    const a = sideValue(m[1], m[2], m[3]);
+    const b = sideValue(m[right], m[right + 1], m[right + 2]);
+    return a && b ? a[0] * b[1] - b[0] * a[1] : null;
+  };
+  for (const { re, holds } of COMPARED) for (const m of text.matchAll(re)) {
+    if (SUPPOSED.test(text.slice(0, m.index))) continue;
+    const d = compare(m, 5);
+    if (d !== null && holds(d) === /not|n't/i.test(m[4])) return m[0];
+  }
+  for (const m of text.matchAll(SAME_FRACTION)) {
+    if (m[3] === undefined || m[6] === undefined || SUPPOSED.test(text.slice(0, m.index))) continue;
+    if (compare(m, 4) !== 0) return m[0];
+  }
+  return null;
+}
+
+const CHILD_SAID = /\byou(?:'ve| have)?\s+(?:just\s+|already\s+|also\s+)?(?:said|got|wrote|answered)\s+(?:that\s+|the\s+)?/gi;
+const CHILD_SUBTRACTED = /\byou(?:'ve| have)?\s+(?:just\s+|already\s+)?(?:subtracted\b|(?:took|taken)\b[^.?!,;]*\b(?:away|from)\b)/i;
+const CHILD_WORKED = /\byou(?:'ve| have)?\s+(?:(?:just|already|also)\s+)?(?:changed|turned|converted|made|added|subtracted|multiplied|divided|regrouped|traded|borrowed|carried|solved|simplified|matched|found|finished|worked\s+(?:out|it))\b/i;
+const CHILD_ADDED = /\byou(?:'ve| have)?\s+(?:just\s+|already\s+)?added\b/i;
+
+export function falseDeed(sentence: string, did: ChildDid): string | null {
+  const text = sentence.replace(/[’]/g, "'").replace(/[−–]/g, "-");
+  for (const m of text.matchAll(CHILD_SAID)) {
+    const first = sayNumbers(text.slice(m.index + m[0].length))[0];
+    if (first?.at === 0 && first.q && !within(first, did.said)) return `the child never said ${first.text}`;
+  }
+  if (did.neverSubtracted && CHILD_SUBTRACTED.test(text)) return "the child did not take anything away";
+  if (did.neverAdded && CHILD_ADDED.test(text)) return "the child did not add";
+  const worked = did.nothingYet && !/\?\s*$/.test(text) ? CHILD_WORKED.exec(text) : null;
+  if (worked && !SUPPOSED.test(text.slice(0, worked.index))) return "the child has not done any of the work yet";
+  return null;
+}
+
 export function checkSentence(sentence: string, rules: SayRules, index = 0): SayVerdict {
   const no = (reason: SayReason, detail: string): SayVerdict => ({ ok: false, reason, detail, sentence: index });
   const text = sentence.replace(/[’]/g, "'");
@@ -565,6 +638,10 @@ export function checkSentence(sentence: string, rules: SayRules, index = 0): Say
   }
   if (rules.noBoard && /\b(?:board|look|watch|see|show me|follow along)\b/i.test(text)) return no("board_words", "The child cannot see the board: use spoken words only.");
   if (columnSentenceTruth(text, rules) === false) return no("false_equation", `"${sentence}" misstates the heard operation or the column step.`);
+  const compared = falseComparison(text);
+  if (compared) return no("false_equation", `"${compared}" is not true.`);
+  const deed = rules.childDid ? falseDeed(text, rules.childDid) : null;
+  if (deed) return no("false_equation", `"${sentence}" is not true: ${deed}.`);
   const question = /\?\s*$/.test(text);
   const equations = equationsOf(text);
   for (const e of equations) {
@@ -600,14 +677,16 @@ export function checkSentence(sentence: string, rules: SayRules, index = 0): Say
   if (rules.answerPlaces?.length && rules.answerPlaces.every(([d, p]) => places.some(([n, q]) => n === d && q === p))) {
     return no("reveals_answer", `"${sentence}" says the answer as its places: the child has not found it yet.`);
   }
-  if ((rules.stance === "wrong" && AFFIRM_WORDS.test(text)) || (rules.stance === "none" && index === 0 && AFFIRM_START.test(text.trim()))) {
+  if ((rules.stance === "wrong" && AFFIRM_WORDS.test(text.replace(DENIED, " "))) || (rules.stance === "none" && index === 0 && AFFIRM_START.test(text.trim()))) {
     return no("wrong_stance", "The child's answer is not right this turn: do not call it right or the step done.");
   }
   if ((rules.stance === "wrong" || rules.stance === "none") && movesTo(text, rules.laterPlaces ?? [])) {
     return no("wrong_stance", "The step is not done yet: stay on it, do not move to the next one.");
   }
   if (rules.stance === "right" && NEGATE_WORDS.test(text.trim())) return no("wrong_stance", "The child's answer is right this turn: do not say it is wrong.");
+  if (rules.stance === "wrong" && deniesWrongMixed(text.trim(), rules.wrong)) return { ok: true, sentences: [sentence] };
   for (const t of sayNumbers(text)) {
+    if (rules.equalForms?.includes(t.key)) continue;
     if (within(t, rules.answer)) return no("reveals_answer", `"${t.text}" is the answer: the child has not found it yet.`);
     if (within(t, rules.forbidden) && !(within(t, rules.shown) && !claims)) return no("reveals_step", `"${t.text}" is the value of a step the child has not done: never say it.`);
     if (!within(t, rules.allowed) && !within(t, rules.shown)) return no("number_not_allowed", `"${t.text}" is not a number of this question or this turn: use only the numbers in the brief.`);
@@ -654,7 +733,7 @@ export function checkSay(say: string, rules: SayRules): SayVerdict {
   return { ok: true, sentences };
 }
 
-export function trimSay(say: string, wordLimit: number): string {
+export function trimSay(say: string, wordLimit: number, curly = true): string {
   const sentences = sentencesOf(say);
   const kept: string[] = [];
   let words = 0;
@@ -668,7 +747,7 @@ export function trimSay(say: string, wordLimit: number): string {
   const question = sentences.at(-1)!;
   const q = wordsIn(question).length;
   if (kept.length < sentences.length && /\?\s*$/.test(question) && q <= SENTENCE_WORDS && wordsIn(kept[0]).length + q <= wordLimit) {
-    const correction = sentences.slice(1, -1).find((x) => /\b(?:not|isn't|aren't|no)\b|n't\b/i.test(x));
+    const correction = sentences.slice(1, -1).find((x) => /\b(?:not|isn't|aren't|no)\b|n't\b/i.test(curly ? x.replace(/[’]/g, "'") : x));
     const n = correction ? wordsIn(correction).length : 0;
     return [kept[0], ...(correction && wordsIn(kept[0]).length + n + q <= wordLimit && n <= SENTENCE_WORDS ? [correction] : []), question].join(" ");
   }
