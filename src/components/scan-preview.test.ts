@@ -83,6 +83,78 @@ it("keeps the photo's message when an image route refuses, and can try again", a
   expect(host.querySelectorAll("img")).toHaveLength(3);
 });
 
+function delayImages() {
+  const backend = fetch;
+  const requests: (PromiseWithResolvers<Response> & { signal: RequestInit["signal"] })[] = [];
+  vi.stubGlobal("fetch", (path: string, init?: RequestInit) => {
+    if (path.endsWith("/preview")) return backend(path, init);
+    const request = Promise.withResolvers<Response>();
+    requests.push({ ...request, signal: init?.signal });
+    return request.promise;
+  });
+  return requests;
+}
+
+it("drops partial images on the first failure and ignores late responses and bodies through retry", async () => {
+  answers = [{ ...READY, crops: [...READY.crops, { ...READY.crops[0], part: "crop-6", number: 6 }] }];
+  const requests = delayImages();
+  await show();
+  const [page, failed, slowResponse, slowBody] = requests;
+  const body = Promise.withResolvers<Blob>();
+  const streaming = new Response();
+  const reading = vi.spyOn(streaming, "blob").mockReturnValue(body.promise);
+  await act(async () => { page.resolve(new Response("page")); slowBody.resolve(streaming); });
+  expect(reading).toHaveBeenCalledOnce();
+  expect(host.querySelector("img")?.getAttribute("src")).toBe("blob:1");
+  await act(async () => failed.reject(new TypeError("disconnected")));
+  expect(host.querySelector("[role=alert]")?.textContent).toContain("Your photo is still here");
+  expect(URL.revokeObjectURL).toHaveBeenCalledExactlyOnceWith("blob:1");
+  expect(slowResponse.signal?.aborted).toBe(true);
+  expect(slowBody.signal?.aborted).toBe(true);
+  await act(async () => body.resolve(new Blob(["old"])));
+  expect(URL.createObjectURL).toHaveBeenCalledTimes(1);
+
+  await act(async () => host.querySelector("button")!.click());
+  const retry = requests.slice(4);
+  expect(retry).toHaveLength(3);
+  expect(retry.every((r) => r.signal?.aborted === false)).toBe(true);
+  await act(async () => retry.forEach((r) => r.resolve(new Response("new"))));
+  const stale = new Response("old");
+  const read = vi.spyOn(stale, "blob");
+  await act(async () => slowResponse.resolve(stale));
+  expect(read).not.toHaveBeenCalled();
+  expect(URL.createObjectURL).toHaveBeenCalledTimes(4);
+  expect(URL.revokeObjectURL).toHaveBeenCalledExactlyOnceWith("blob:1");
+  expect(host.querySelectorAll("img")).toHaveLength(3);
+});
+
+it.each(["close", "pagehide", "replace"])("cancels pending images on %s and ignores a late failure", async (action) => {
+  const requests = delayImages();
+  await show();
+  const first = requests.slice();
+  vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+  await act(async () => { document.dispatchEvent(new Event("visibilitychange")); });
+  expect(first.every((r) => r.signal?.aborted === false)).toBe(true);
+  await act(async () => first[0].resolve(new Response("page")));
+  await act(async () => {
+    if (action === "close") root.render(null);
+    if (action === "replace") root.render(createElement(ScanPreview, { photo: "photo-2" }));
+    if (action === "pagehide") window.dispatchEvent(Object.assign(new Event("pagehide"), { persisted: true }));
+  });
+  expect(first.every((r) => r.signal?.aborted)).toBe(true);
+  expect(URL.revokeObjectURL).toHaveBeenCalledExactlyOnceWith("blob:1");
+  await act(async () => requests.slice(first.length).forEach((r) => r.resolve(new Response("new"))));
+  await act(async () => {
+    if (action === "pagehide") window.dispatchEvent(Object.assign(new Event("pageshow"), { persisted: true }));
+    first[1].reject(new TypeError("late failure"));
+    first[2].resolve(new Response("late image"));
+  });
+  expect(host.querySelector("[role=alert]")).toBeNull();
+  expect(host.querySelectorAll("img")).toHaveLength(action === "replace" ? 3 : 0);
+  expect(URL.revokeObjectURL).toHaveBeenCalledExactlyOnceWith("blob:1");
+  expect(URL.createObjectURL).toHaveBeenCalledTimes(action === "replace" ? 4 : 1);
+});
+
 it("after running out of time, offers Try again only when the job's lease has run out", async () => {
   answers = [{ status: "refused", reason: "check-timeout", retryInMs: 60 }];
   await show();
@@ -139,6 +211,22 @@ const photoCheckFetch = (answerAt: number | null, view: unknown) => {
   return gets;
 };
 const at = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+
+it("still reports the photo check when an image fails", async () => {
+  vi.useFakeTimers({ now: 0, toFake: ["setTimeout", "clearTimeout", "Date"] });
+  try {
+    const gets = photoCheckFetch(null, { state: "done", problem: "blurry" });
+    const requests = delayImages();
+    const onProblem = vi.fn();
+    await act(async () => root.render(createElement(ScanPreview, { photo: "photo-1", onProblem })));
+    await act(async () => requests[0].resolve(new Response(null, { status: 404 })));
+    expect(requests[1].signal?.aborted).toBe(true);
+    await at(1000);
+    expect(gets).toEqual([1000]);
+    expect(onProblem).toHaveBeenLastCalledWith("photo-1", "blurry");
+    expect(host.querySelector("[role=alert]")?.textContent).toContain("Your photo is still here");
+  } finally { vi.useRealTimers(); }
+});
 
 it("a photo check answer that comes after the 6 s deadline is not shown, and the wait ends at the deadline", async () => {
   vi.useFakeTimers({ now: 0, toFake: ["setTimeout", "clearTimeout", "Date"] });
