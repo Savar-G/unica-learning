@@ -1,4 +1,4 @@
-import { assessmentSteps, workbookWaitlist } from "@/lib/assessment-start-copy";
+import { assessmentSteps, planAvailability, workbookWaitlist } from "@/lib/assessment-start-copy";
 import { familyMonthly, familyPricing } from "@/lib/family-pricing";
 import { BRAND, PLANS } from "@/lib/site";
 
@@ -16,14 +16,14 @@ export const FAQ = [
   ["Is there any screen time?", "Daily workbook practice is on paper. The free math assessment is online, on a laptop or tablet. You scan finished pages with your phone on our website, and see progress in your account. Children in Grade 3 and up can call Maya, the Unica Teaching Assistant, for help."],
   ["Why do you mail the books instead of sending a PDF?", "So you have nothing to print or keep track of. No printer, no ink, no loose pages: each book arrives at your door ready to start, and the next one comes before it runs out. Delivery is included. Your child works on paper; you scan the finished pages and follow their progress."],
   ["Who is it for?", "Children in Grades 3 to 12. For now, the program is for math. Reading is planned for later."],
-  ["How does the free assessment work?", `${assessmentSteps.start} Your child takes the free math assessment online, on a laptop or tablet, alone and in one sitting. The questions adapt to how your child does. ${assessmentSteps.report} It shows their math level and gaps. We email it to you, and it stays in your account. The assessment is open across Canada and the United States. BC-curriculum families can choose a plan after the report. ${workbookWaitlist}`],
+  ["How does the free assessment work?", `${assessmentSteps.start} Your child takes the free math assessment online, on a laptop or tablet, alone and in one sitting. The questions adapt to how your child does. ${assessmentSteps.report} It shows their math level and gaps. We email you a link to it, and it stays in your account. The assessment is open across Canada and the United States. ${planAvailability} ${workbookWaitlist}`],
   ["What do the books cover?", "Numbers, math facts, fractions and decimals, measurement and word problems. The free math assessment shows where your child starts, which can be behind, at or ahead of their grade."],
-  ["Does it follow our school curriculum?", `Workbooks follow the British Columbia curriculum today. Each book is matched to your child's level and gaps, not just their grade. The free assessment is available across Canada and the United States. After the report, BC-curriculum families can choose a plan. ${workbookWaitlist} We are expanding province-specific curriculum alignment.`],
+  ["Does it follow our school curriculum?", `Workbooks follow the British Columbia curriculum today. Each book is matched to your child's level and gaps, not just their grade. The free assessment is available across Canada and the United States. ${planAvailability} ${workbookWaitlist} We are expanding province-specific curriculum alignment.`],
   ["Can we take a break?", "Yes. Once your first workbook arrives, you can pause from your account for up to 8 weeks a year, or contact us to arrange a pause. Workbooks pause only when you ask. The next book starts where your child left off."],
   ["What if we miss a few days?", "The next book picks up where your child is. Nothing is lost."],
-  ["What if we forget to send photos?", "We send a reminder. Until new pages arrive, the next book reviews what your child last worked on."],
+  ["What if we forget to send photos?", "You can still scan them later. Until new pages arrive, the next book reviews what your child last worked on."],
   ["What happens to my child's work?", "We use it to plan your child's next book and show their progress. We do not sell it, and you can ask us to delete it at any time."],
-  ["Why do you ask for my card?", `You do not need a card for the assessment. After the report, BC-curriculum families can choose a plan and add a card. ${workbookWaitlist} The card lets your first workbook ship as soon as it is ready. We charge nothing when you add the card. ${familyPricing.payment} ${familyPricing.cancel}`],
+  ["Why do you ask for my card?", `You do not need a card for the assessment. After the report, families in Canada can choose a plan and add a card. ${workbookWaitlist} The card lets your first workbook ship as soon as it is ready. We charge nothing when you add the card. ${familyPricing.payment} ${familyPricing.cancel}`],
   ["Can we cancel?", "Yes, anytime. Cancel in your account or contact us. If you cancel before your first charge, you pay nothing."],
   ["Where do you deliver?", "We deliver workbooks across Canada. Delivery is included in every plan."],
 ].map(([question, answer]) => ({ question, answer }));

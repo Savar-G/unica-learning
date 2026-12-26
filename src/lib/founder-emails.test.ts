@@ -15,7 +15,7 @@ describe("the founders' emails", () => {
     expect(welcome.subject).toBe("Welcome to Unica Learning");
     expect(welcome.text).toContain([
       "Thanks for signing up. Asha can take the free math test on a laptop or tablet, alone and in one sitting.",
-      "It takes about 20 minutes. You'll get Asha's report by email within minutes of finishing.",
+      "It takes about 20 minutes. We'll email you a link to Asha's report within minutes of finishing.",
       "Start Asha's test: https://unicalearning.com/account/start/c1",
       SIGNED,
     ].join("\n\n"));

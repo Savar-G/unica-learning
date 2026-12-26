@@ -1,4 +1,4 @@
-import { workbookWaitlist } from "@/lib/assessment-start-copy";
+import { planAvailability, workbookWaitlist } from "@/lib/assessment-start-copy";
 import Link from "next/link";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
@@ -45,11 +45,11 @@ export default async function Start({ searchParams }: PageProps<"/start">) {
       title: "Your child takes the test",
       text: phone ? "Later, on a laptop or tablet. We email you the link to open there." : "On this laptop or tablet, alone, in one sitting.",
     },
-    { title: "You get the report", text: "We email a summary. Sign in to see your child's math level and the gaps to work on." },
+    { title: "You get the report", text: "We email you a link. Sign in to see your child's math level and the gaps to work on." },
   ];
   return (
     <SupportPage label="Free math assessment" title="Start the free assessment." wide>
-      <p className="lead">The free math assessment is open to families across Canada and the United States. After the report, BC-curriculum families can choose a plan. {workbookWaitlist}</p>
+      <p className="lead">The free math assessment is open to families across Canada and the United States. {planAvailability} {workbookWaitlist}</p>
       <ol className="start-steps" aria-label="How it works">
         {steps.map((s, i) => (
           <li key={s.title}>
