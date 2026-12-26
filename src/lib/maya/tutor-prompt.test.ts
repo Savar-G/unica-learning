@@ -6,7 +6,7 @@ import { SAMPLE_PACKAGES } from "@/lib/maya-samples";
 
 describe("the tutor prompt's first sentence", () => {
   it("asks for a first sentence code can check alone, and raises the version", () => {
-    expect(TUTOR_PROMPT_VERSION).toBe("maya-tutor-13");
+    expect(TUTOR_PROMPT_VERSION).toBe("maya-tutor-14");
     expect(TUTOR_PROMPT).toContain('when your "kind" is "math" or "help", open the message with one short sentence that code can check on its own');
     expect(TUTOR_PROMPT).toContain("This sentence never comes before safety or the AI disclosure");
     expect(TUTOR_PROMPT).toContain('when your "kind" is "offtopic", "stop", "safety" or "other", or the child asks about you, do not use this rule');
