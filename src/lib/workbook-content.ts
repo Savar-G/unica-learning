@@ -6,7 +6,7 @@ import {
   type WorkbookQuestionRef,
 } from "@/lib/question-package";
 import { isUuid } from "@/lib/uuid";
-import { upgradedFractionPackage } from "@/lib/workbook-v2-publish/fraction-copy";
+import { upgradedPackage } from "@/lib/workbook-v2-publish/upgrade";
 import {
   isPrintedRevision,
   isSha256,
@@ -320,7 +320,7 @@ export function storedContent(stored: StoredQuestion | Pick<StoredQuestion, "sch
   if (ref.source !== "workbook" || ref.workbookId !== at.workbookId || ref.page !== at.page || ref.question !== at.question) {
     return unavailable(`the stored package ${refText(ref, at.workbookId)}`);
   }
-  const upgraded = check.status === "not-checked" ? upgradedFractionPackage(check.package) : null;
+  const upgraded = check.status === "not-checked" ? upgradedPackage(check.package) : null;
   return { status: "found", package: upgraded ?? check.package };
 }
 
