@@ -76,6 +76,8 @@ export const multipleAnswers = (step: WorkedStep): AnswerValue[] =>
 
 export function multipleScope(step: WorkedStep, pkg: Pick<OperationPackage, "operation">): ["add" | "multiply" | "divide", number[]][] {
   if (step.kind !== "shared-multiple" || pkg.operation.kind !== "common-multiple") return [];
-  return [step.small, step.big].flatMap((n) => Array.from({ length: step.value / n }, (_, i) => i + 1)
-    .flatMap((k): ["add" | "multiply" | "divide", number[]][] => [["multiply", [n, k]], ["divide", [n * k, n]], ...(k * n < step.value ? [["add", [n * k, n]] as ["add", number[]]] : [])]));
+  const { small, big } = step;
+  const tried: ["add" | "multiply" | "divide", number[]][] = [["multiply", [small, big]], ["add", [small, big]], ["divide", [big, small]]];
+  return [...tried, ...[small, big].flatMap((n) => Array.from({ length: (small * big) / n }, (_, i) => i + 1)
+    .flatMap((k): ["add" | "multiply" | "divide", number[]][] => [["multiply", [n, k]], ["divide", [n * k, n]], ...(k * n < small * big ? [["add", [n * k, n]] as ["add", number[]]] : [])]))];
 }

@@ -168,6 +168,7 @@ export const multiplesKind: TutorKind = {
       "LCM means lowest common multiple. The book's way: list the multiples of both numbers. The first number in both lists is the LCM.",
       `Multiples of ${small}: ${list(multiplesTo(small, lcm))}. Multiples of ${big}: ${list(multiplesTo(big, lcm))}.`,
       ...(lcm === big ? [`${big} is its own first multiple, and it is a multiple of ${small} too.`] : [`A quick way: count by ${big}s and stop at the first multiple of ${small}.`]),
+      "A list of multiples from the child is work, not an answer. Never point to the shared number in it: ask which number is in both lists.",
       "Let the child find the numbers in the lists. Say one new multiple at a time, never the whole list to the end.",
     ];
   },

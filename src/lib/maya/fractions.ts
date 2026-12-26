@@ -30,6 +30,7 @@ export const isFractionQuestion = (pkg: OperationPackage) => FRACTION_KINDS.incl
 export const readOptionsFor = (pkg: OperationPackage | null): ReadOptions => ({
   fractions: pkg !== null && isFractionQuestion(pkg),
   ...(pkg !== null && pkg.operation.kind === "time-add" ? { times: true } : {}),
+  ...(pkg !== null && pkg.operation.kind === "common-multiple" ? { multiples: pkg.operation.operands } : {}),
   known: pkg === null ? [] : knownNumbers(pkg),
   carries: pkg === null ? [] : [...pkg.steps, ...(evaluateSteps(pkg) ?? [])].flatMap((st) => ("carryOut" in st && st.carryOut > 0 ? [st.carryOut] : [])),
 });

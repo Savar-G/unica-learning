@@ -33,7 +33,7 @@ import { freeTalkProblem, hardFeeling, CALM_PHRASES, replyFor, workProblem, FALL
 import { SAFETY_GUIDANCE } from "./safety-guidance";
 import { chooseWording, heardInCall, nameNow, newVariety, withName, type Variety, type WordingHistory } from "./variety";
 import { neutralTalk } from "./neutral-talk";
-import { kindOf, writtenFractions, claimWordsOnly, committedText, confirmWordsOnly, echoedClaim, echoesShown, falseEquationResults, nextStepQuestion, numberSentences, onlyNextStepQuestions, plainNumber, stepTurnBody, withoutNextStepQuestions, wholeSum, wholeTurn, wholeValue, wholeYes, retainedText, readAnswer, showsDoubt, readNumbers, additionSetup, saysDone, saysGuess, saysStuck, saysYes, saysWritten, takenBack, unreadableAnswer, valuesIn, withoutExplanations, type AnswerRead, type ReadOptions } from "./numbers";
+import { kindOf, writtenFractions, claimWordsOnly, committedText, confirmWordsOnly, echoedClaim, echoesShown, falseEquationResults, nextStepQuestion, numberSentences, onlyNextStepQuestions, plainNumber, stepTurnBody, withoutNextStepQuestions, wholeSum, wholeTurn, wholeValue, wholeYes, retainedText, readAnswer, countsMultiples, showsDoubt, readNumbers, additionSetup, saysDone, saysGuess, saysStuck, saysYes, saysWritten, takenBack, unreadableAnswer, valuesIn, withoutExplanations, type AnswerRead, type ReadOptions } from "./numbers";
 import { isEqualForm, readOptionsFor, rightForQuestion, simplestWords, teachSteps, untaughtSteps } from "./fractions";
 import { patternOf, patternRows } from "./pattern";
 import { frameOwed, topicQuestion } from "./topic-frame";
@@ -709,7 +709,7 @@ function gate(s: Session, reading: Reading): Allowed | null {
       : { acts: s.offeredOtherInput ? ["close"] : ["offer_other_input", "close"], code: "confirm_first", reason: "Two word confirmations did not settle the answer: offer another input or close." };
   }
   const helpOnly = !!s.tutor && reading.help !== undefined && !reading.answers?.length;
-  if (s.opened && (s.turn?.uncertain || (reading.unclear && s.solved === null && !helpOnly))) {
+  if (s.opened && (s.turn?.uncertain || (reading.unclear && s.solved === null && !helpOnly && !listsMultiples(s)))) {
     if (s.turn && s.package && outsideConfirmation(s.package, s.turn.text, s.exampleIntroduced === true || s.exampleShown > 0)) {
       return { acts: ["clarify"], code: "confirm_first", reason: "This turn contains outside arithmetic. Read the stored question instead of confirming any number from the turn." };
     }
@@ -1043,7 +1043,7 @@ export function step(session: Session, event: SessionEvent): StepResult {
   } else if (s.turn && !s.scopeDue && priority.shorter && !s.replies?.length && !s.tutor) s.replies = ["shorter.prompt"];
   const said = isObject(raw) && isObject(raw.reading) ? raw.reading : {};
   const helpOnly = !!s.tutor && (said.help === "more" || said.help === "show") && (said.answers === undefined || (Array.isArray(said.answers) && said.answers.length === 0));
-  if (priority.unclear && s.turn && s.solved === null && !helpOnly) {
+  if (priority.unclear && s.turn && s.solved === null && !helpOnly && !listsMultiples(s)) {
     s.turn.uncertain = true;
     if (s.teaching && s.teaching.turns.at(-1)?.turn === s.turns.filter(t => t.speaker === "child").length) s.teaching.turns.pop();
   }
@@ -1914,7 +1914,7 @@ function readOptionsIn(s: Session): ReadOptions {
 
 function notClear(s: Session, reading: Reading): boolean {
   if (!s.turn) return false;
-  if (s.turn.uncertain || reading.unclear || claimUnclear(claimTurn(s))) return true;
+  if (s.turn.uncertain || (reading.unclear && !listsMultiples(s)) || claimUnclear(claimTurn(s))) return true;
   if (comparisonOf(s.package)) {
     if (comparisonConfirm(s)) return true;
     if (comparisonEligible(s) && (comparisonWord(s)?.committed || comparisonSemantic(s, s.package!.steps.find(st => st.id === s.ladder.step)))) return false;
@@ -1925,6 +1925,8 @@ function notClear(s: Session, reading: Reading): boolean {
   const read = readAnswer(s.turn.text, readOptionsIn(s));
   return read.choice || (read.final !== null && (!read.sure || hedgedTurn(s)));
 }
+
+const listsMultiples = (s: Session): boolean => !!s.turn && countsMultiples(s.turn.text, readOptionsFor(s.package).multiples);
 
 function hedgedTurn(s: Session): boolean {
   if (!s.turn) return false;
@@ -3242,7 +3244,7 @@ const FORM_BLOCKERS: readonly Blocker[] = ["hedge", "asks_value", "echo"];
 
 function formHeld(s: Session, reading: Reading): AnswerValue | null {
   const pkg = s.package;
-  if (!pkg || !s.turn || s.solved !== null || reading.help || reading.stop || reading.safety) return null;
+  if (!pkg || !s.turn || s.solved !== null || reading.help || reading.stop || reading.safety || listsMultiples(s)) return null;
   const text = s.turn.text;
   if (asksForHelp(text) || saysStuck(text) || saysGuess(text) || claimJudgedWrong(s) || doubtCheckDue(s, s.ladder.step) !== null) return null;
   if (new RegExp(`\\b(?:${OWN_PLACES})\\b`, "i").test(text)) return null;

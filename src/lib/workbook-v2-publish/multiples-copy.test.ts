@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { allLineTexts, createSession, heldReason, lineOffers, plainLanguageProblem, step, valuesIn, type LineOffer, type Session, type SessionEvent } from "@/lib/maya";
+import { allLineTexts, createSession, heldReason, lineOffers, plainLanguageProblem, readOptionsFor, step, valuesIn, type LineOffer, type Session, type SessionEvent } from "@/lib/maya";
+import { countsMultiples, readAnswer } from "@/lib/maya/numbers";
+import { scopeReason } from "@/lib/maya/scope";
 import { isTutorQuestion } from "@/lib/maya/tutor";
 import { mayaCalls } from "@/lib/maya-call";
 import { ruleConversationalModel } from "@/lib/maya-model-fake";
@@ -63,6 +65,23 @@ describe("lowest common multiple in a v2 workbook", () => {
     expect(upgradedMultiplesPackage(pkg)).toBeNull();
     expect(checkQuestionPackage(pkg).status).toBe("not-checked");
     expect(heldReason(teachingPackage(pkg))).not.toBeNull();
+  });
+
+  it("takes the child's own work on the two numbers, and nothing else, as part of the question", () => {
+    const pkg = upgradedMultiplesPackage(line(6, 15)) as OperationPackage;
+    for (const text of ["6 x 15", "15 x 6", "6 + 15", "15 + 15", "15 x 2", "6 x 5", "60 + 15", "15 ÷ 6", "18 ÷ 6"]) expect(scopeReason(pkg, text, false), text).toBeNull();
+    for (const text of ["7 x 8", "100 + 200"]) expect(scopeReason(pkg, text, false), text).toBe("changed_problem");
+  });
+
+  it("hears a list of multiples as work, not as an answer", () => {
+    const heard = (a: number, b: number, text: string) => readAnswer(text, readOptionsFor(upgradedMultiplesPackage(line(a, b)) as OperationPackage)).final;
+    for (const text of ["15, 30", "15 and 30 and 45", "6, 12, 18, and then 24", "the multiples of 6 are 6, 12, 18", "fifteen thirty forty five"]) {
+      expect(countsMultiples(text, [6, 15]), text).toBe(true);
+      expect(heard(6, 15, text), text).toBeNull();
+    }
+    for (const text of ["30", "15, 30, so it's 30", "30 because 6 times 5 is 30"]) expect(heard(6, 15, text), text).toEqual(number(30));
+    expect(heard(6, 8, "8, 16")).toEqual(number(16));
+    expect(heard(6, 8, "8, 16, 24")).toBeNull();
   });
 
   it("says the question in words", () => {
