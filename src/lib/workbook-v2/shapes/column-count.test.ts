@@ -1,5 +1,5 @@
 import fc from "fast-check";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { planBook } from "../build/build-book";
 import rawBook from "../fixtures/book-add-sub.json";
 import rawSnapshot from "../fixtures/snapshot-add-sub.json";
@@ -8,7 +8,7 @@ import { ADD_WIDE, addColumnEnds, addColumnFeatures, addColumnRegistration } fro
 import { SUB_WIDE, subColumnEnds, subColumnFeatures, subColumnRegistration } from "../testing/registrations/sub-column";
 import { hasFeatures, type Limits, type Rows, type ShapeRegistration } from "../testing/shape-registration";
 import { addColumn, addColumnRules, type AddColumnLimits } from "./add-column";
-import { chooseQuestion, placeOfQuestion, scoreRange, widestQuestion, type ColumnQuestion, type ColumnRules } from "./column-count";
+import { chooseQuestion, columnSpaces, placeOfQuestion, scoreRange, widestQuestion, type ColumnQuestion, type ColumnRules } from "./column-count";
 import type { Shape } from "./shape";
 import { subColumn, subColumnRules, type SubColumnLimits } from "./sub-column";
 
@@ -160,6 +160,17 @@ describe.each(both)("the count of %s", (_id, subject) => {
     const seeds = Array.from({ length: 20 }, (_, i) => seedFrom("place", i));
     expect(seeds.map((seed) => shape.generate(wide, seed).question)).toEqual(seeds.map((seed) => chooseQuestion(subject.rules(wide), (count) => pick(seed, count))));
   });
+});
+
+it("works out the questions of one limits object once, and again when the limits change", () => {
+  const limits = { max: 9999 };
+  const rulesOf = vi.fn(({ max }: typeof limits) => add.rules({ ...ADD_WIDE, a: r(1, max) }));
+  const spaceOf = columnSpaces(rulesOf);
+  const space = spaceOf(limits);
+  expect(spaceOf(limits)).toBe(space);
+  expect(rulesOf).toHaveBeenCalledTimes(1);
+  limits.max = 20;
+  expect(spaceOf(limits).count).toBeLessThan(space.count);
 });
 
 describe("the difficulty", () => {
