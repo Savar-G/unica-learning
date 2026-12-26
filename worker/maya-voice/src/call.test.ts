@@ -10,7 +10,7 @@ import { createBoardSpeech, type CueMeasurement } from "@/lib/board-speech";
 import { templateSkills } from "@/lib/assessment";
 import { learningEvents } from "@/lib/learning-events";
 import { memoryLearningEventStore } from "@/lib/learning-events-memory";
-import { memoryWordingHistoryStore, openingLine, PAUSES, TIME_LIMITS } from "@/lib/maya";
+import { memoryWordingHistoryStore, PAUSES, TIME_LIMITS } from "@/lib/maya";
 import { mayaCalls, type CallSeams } from "@/lib/maya-call";
 import { memoryCallStore, memoryConnectionLog } from "@/lib/maya-call-memory";
 import type { MayaModel } from "@/lib/maya-model";
@@ -212,10 +212,12 @@ describe("a voice call through LiveKit with the fake providers", () => {
     const c = await voiceCall({ model });
     await c.clock.advance(2);
     await c.run.childJoined();
-    await waitFor(() => c.said().length === 1, "Maya's opening");
-    expect(c.said()[0]).toMatch(/\bAI\b/);
+    await waitFor(() => c.call.session.startedAt !== null, "the quiet start");
+    await c.call.settled();
+    expect(c.said()).toEqual([]);
 
     await c.clock.advance(5);
+    await waitFor(() => c.said().length > 0 && c.session.agentState === "listening", "Maya's hello");
     const reply = await c.childSays("I got 56.");
     expect(reply).not.toMatch(/66/);
     await c.clock.advance(5);
@@ -227,7 +229,7 @@ describe("a voice call through LiveKit with the fake providers", () => {
     const live = (await c.calls.view(c.id))!;
     expect(live.transcript.filter((l) => l.speaker === "child").map((l) => l.text)).toEqual(["I got 56.", "I got sixty six", "No, I said 66."]);
     const stored = live.transcript.filter((l) => l.speaker === "maya").map((l) => l.text.replaceAll("{name}", "Leah"));
-    expect(stored[0]).toBe(openingLine(PKG as Parameters<typeof openingLine>[0]));
+    expect(stored[0]).toBe("Hi, I'm Maya, your AI tutor. How would you start 27 plus 39?");
     expect(stored.some((l) => l.includes("27 + 39"))).toBe(true);
     expect(c.said().join(" ")).toBe(spokenMath(stored.join(" ")));
 

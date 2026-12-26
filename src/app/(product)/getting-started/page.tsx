@@ -8,7 +8,7 @@ export const metadata = pageMetadata({ path: GETTING_STARTED_VIDEO_PATH, title: 
 
 export default function GettingStarted() {
   return (
-    <SupportPage label="For parents" title="Getting started" wide>
+    <SupportPage title="Getting started" wide>
       <p className="lead">How to get set up, what each day looks like, and what happens next. About 3 minutes.</p>
       <video
         controls

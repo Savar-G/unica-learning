@@ -135,7 +135,7 @@ export function customerLine(f: Family, books: readonly Book[] | null): string {
     const end = f.subscriptions.find((s) => s.status === "trialing")?.trialEnd;
     return end ? `Free month. First charge ${formatInZone(end, PACIFIC_ZONE, { month: "short", day: "numeric" })}.` : "In the free month.";
   }
-  if (f.stage === "paying") return f.subscription ? `Paying CAD ${f.subscription.monthly.toFixed(2)} a month.` : "Paying.";
+  if (f.stage === "paying") return f.subscription ? `Paying ${f.subscription.monthlyText} a month.` : "Paying.";
   const mine = (books ?? []).filter((b) => b.parentId === f.id);
   if (!books || mine.length === 0) return "Card saved. No plan started yet.";
   const first = [...mine].sort((a, b) => BOOK_ORDER.indexOf(a.stage) - BOOK_ORDER.indexOf(b.stage))[0];
@@ -295,7 +295,7 @@ export function markingPanel(items: readonly WaitingAnswer[], realTotal: number,
     for (const k of keys) m.set(k, (m.get(k) ?? 0) + 1);
     return [...m].sort((a, b) => b[1] - a[1]);
   };
-  const names = new Map(real.map((i) => [`${i.child}:${i.book}`, { childId: i.child, label: `${i.childName || "A child"} · Book ${i.book}` }]));
+  const names = new Map(real.map((i) => [`${i.child}:${i.book}`, { childId: i.child, label: `${i.childName || "A child"}, Book ${i.book}` }]));
   const count = Math.max(realTotal, real.length);
   return {
     count,
@@ -309,5 +309,13 @@ export function markingPanel(items: readonly WaitingAnswer[], realTotal: number,
 export function sinceYesterday(d: Pick<Dashboard, "activity" | "now">, max = TIMELINE_MAX): Activity[] {
   const from = shiftDay(dayKey(d.now), -1);
   const now = Date.parse(d.now);
-  return d.activity.filter((a) => a.kind !== "email" && dayKey(a.at) >= from && Date.parse(a.at) <= now).slice(0, max).reverse();
+  const limit = Math.trunc(max);
+  if (!limit) return [];
+  const events: Activity[] = [];
+  for (const a of d.activity) {
+    if (a && a.kind !== "email" && dayKey(a.at) >= from && Date.parse(a.at) <= now) events.push(a);
+    if (events.length === limit) break;
+  }
+  if (limit < 0) events.length = Math.max(0, events.length + limit);
+  return events.reverse();
 }

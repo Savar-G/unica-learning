@@ -68,7 +68,7 @@ vi.mock("@/lib/scan-photo-server", () => ({
 }));
 vi.mock("@/components/scan-pages", () => ({
   ScanPages: ({ childrenList, mode = "phone", focus, allPages = [] }: { childrenList: { first_name: string }[]; mode?: string; focus?: { label: string } | null; allPages?: string[] }) =>
-    createElement("p", { "data-history": allPages.join(",") }, `${mode === "desktop" ? "pages from the phone" : "camera flow"}: ${childrenList.map((c) => c.first_name).join(", ")}${focus ? ` · ${focus.label}` : ""}`),
+    createElement("p", { "data-history": allPages.join(",") }, `${mode === "desktop" ? "pages from the phone" : "camera flow"}: ${childrenList.map((c) => c.first_name).join(", ")}${focus ? `, ${focus.label}` : ""}`),
 }));
 
 const render = async (query: Record<string, string> = {}) =>
@@ -88,6 +88,12 @@ it("opens the camera flow on a phone and on a tablet", async () => {
 it("opens the camera flow on the child in view in the dashboard", async () => {
   state.remembered = "c2";
   expect(await render()).toContain("camera flow: Leo, Iris");
+});
+
+it("opens on the child a marks email names, and ignores a child who is not theirs", async () => {
+  state.remembered = "c1";
+  expect(await render({ c: "c2" })).toContain("camera flow: Leo, Iris");
+  expect(await render({ c: "someone-else" })).toContain("camera flow: Iris, Leo");
 });
 
 it("asks a desktop for a phone, with a QR code of the page's address only and the email button", async () => {
@@ -132,7 +138,7 @@ it("keeps the scan gate: a family scanning is not released to gets the 404 on ev
 });
 
 it("opens Scan pages on the page a QR code named, for that page's child", async () => {
-  expect(await render({ w: BOOK, p: "12" })).toContain("camera flow: Leo, Iris · Page 12 · Day 4");
+  expect(await render({ w: BOOK, p: "12" })).toContain("camera flow: Leo, Iris, Page 12, Day 4");
   expect(await render({ w: "not-an-id", p: "12" })).toContain("camera flow: Iris, Leo<");
 });
 
@@ -143,7 +149,7 @@ it("keeps the page a QR code named when an iPad that reports a Mac continues on 
   const href = /href="([^"]*here=1[^"]*)"/.exec(out)![1].replaceAll("&amp;", "&");
   const query = Object.fromEntries(new URL(href, "http://localhost:3000").searchParams);
   expect(query).toEqual({ w: BOOK, p: "12", here: "1" });
-  expect(await render(query)).toContain("camera flow: Leo, Iris · Page 12 · Day 4");
+  expect(await render(query)).toContain("camera flow: Leo, Iris, Page 12, Day 4");
 });
 
 it("carries no page on Take the pictures on this device when the address names none", async () => {
@@ -162,4 +168,24 @@ it("links See all pages only for a child whose Workbooks page shows the history,
   state.ua = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36";
   state.dashboard = true;
   expect(await render()).toContain('data-history="c1">pages from the phone: Iris, Leo');
+});
+
+it("renders inside the parent page in the dashboard, with Upload photos up top and the QR in its own card", async () => {
+  state.ua = IPAD_AS_MAC;
+  const out = await render();
+  expect(out).toContain('<header class="pd-topbar"><div class="pd-topbar-title"><h1>Scan pages</h1></div><div class="pd-topbar-acts"><a class="btn ghost sm" href="/account/scan?here=1">Upload photos</a>');
+  expect(out).toContain('<h2 id="scan-away-h">Please take a picture with your phone</h2>');
+  expect(out).not.toContain("From your phone</h2>");
+  expect(out).not.toContain("support-page");
+  state.dashboard = false;
+  const outside = await render();
+  expect(outside).not.toContain("pd-topbar");
+  expect(outside).toContain("<h2>Please take a picture with your phone</h2>");
+  expect(outside).toContain("<h2>From your phone</h2>");
+});
+
+it("keeps the camera flow inside the parent page in the dashboard and inside the support page outside it", async () => {
+  expect(await render()).toMatch(/<main id="main" class="pd-page pd-scan">[^]*camera flow/);
+  state.dashboard = false;
+  expect(await render()).toMatch(/class="support-page"[^]*camera flow/);
 });

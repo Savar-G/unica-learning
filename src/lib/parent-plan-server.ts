@@ -1,7 +1,10 @@
 import "server-only";
 import type Stripe from "stripe";
+import { tellFamilyPlanOffer } from "@/lib/family-plan-offer-server";
+import type { FamilyPlanOffer } from "@/lib/family-plan-words";
 import { sendEmail } from "@/lib/email-delivery";
 import { parentPlan, type KnownPlan, type ParentPlan, type PlanSubscription } from "@/lib/parent-plan";
+import { isPlanCurrency } from "@/lib/site";
 import { cancelPlan, stripe, type CancelPlanOutcome } from "@/lib/stripe";
 import { customerSubscriptions } from "@/lib/stripe-subscriptions";
 import { adminClient } from "@/lib/supabase-auth";
@@ -11,15 +14,17 @@ export interface ChildPlan {
   cardId: string;
   childName: string;
   plan: ParentPlan;
+  offer?: FamilyPlanOffer | null;
 }
 
 const READ = { timeout: 4000, maxNetworkRetries: 1 };
 
 function planSubscription(s: Stripe.Subscription): PlanSubscription {
-  const item = s.items.data[0];
+  const item = s.items.data[0], currency = item?.price.currency?.toUpperCase();
   return {
     status: s.status, cancelAtPeriodEnd: s.cancel_at_period_end, trialEnd: s.trial_end, created: s.created,
     periodEnd: item?.current_period_end ?? null, cents: item?.price.unit_amount ?? null, endedAt: s.ended_at,
+    ...(isPlanCurrency(currency) && { currency }),
     ...((s.metadata?.start_reason === "family_window_ended" || s.metadata?.start_reason === "paid_restart") && Number.isFinite(s.created) ? { firstCharge: s.created } : {}),
   };
 }
@@ -44,7 +49,7 @@ export async function customerPlan(s: Stripe, customer: string): Promise<KnownPl
 export async function familyPlans(parent: string): Promise<ChildPlan[] | null> {
   const db = adminClient();
   if (!db) return null;
-  const { data, error } = await db.from("card_setups").select("id, stripe_customer_id, child:children!inner(first_name, created_at)")
+  const { data, error } = await db.from("card_setups").select("id, stripe_customer_id, child:children!inner(id, first_name, created_at)")
     .eq("parent_id", parent).not("card_saved_at", "is", null);
   if (error) return null;
   const s = stripe();
@@ -53,7 +58,9 @@ export async function familyPlans(parent: string): Promise<ChildPlan[] | null> {
     const entry = { cardId: row.id, childName: row.child.first_name };
     if (!s || !row.stripe_customer_id) return { ...entry, plan: { kind: "unknown" } as const };
     try {
-      return { ...entry, plan: await customerPlan(s, row.stripe_customer_id) };
+      const plan = await customerPlan(s, row.stripe_customer_id);
+      if (plan.kind !== "not_started") return { ...entry, plan };
+      return { ...entry, plan, offer: await tellFamilyPlanOffer(db, parent, row.child.id).catch(() => null) };
     } catch (e) {
       console.error("[plan] Stripe read failed", e instanceof Error ? e.message : "failed");
       return { ...entry, plan: { kind: "unknown" } as const };

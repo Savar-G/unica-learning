@@ -1,10 +1,10 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { editSheet } from "@/lib/workbook-v2-bank/freeze.fixtures";
 import { reviewItem } from "@/lib/workbook-v2-bank/reviews";
-import type { ReviewDecision } from "@/lib/workbook-v2-bank/types";
-import { sheetInputsOf } from "@/lib/workbook-v2-bank/sheet-inputs";
+import type { ReviewDecision, ReviewRow } from "@/lib/workbook-v2-bank/types";
+import * as sheetInputs from "@/lib/workbook-v2-bank/sheet-inputs";
 import { addToday, editQuestions, reviewWorld, SYNTH_LEVEL, SYNTH_SHEETS, type ReviewWorld } from "./review.fixtures";
-import { sheetList, sheetReviewView } from "./view";
+import { sheetList, sheetReviewView, sheetState } from "./view";
 
 let world: ReviewWorld;
 beforeEach(async () => { world = await reviewWorld(); });
@@ -52,10 +52,54 @@ describe("sheetReviewView", () => {
   });
 });
 
-describe("a stale approval", () => {
+describe("sheet approval hashes", () => {
+  const { bars, columns, stories } = SYNTH_SHEETS;
+  const approval: ReviewRow = {
+    id: 1, level_id: SYNTH_LEVEL, item_kind: "sheet", item_key: bars, revision: 1, decision: "approved",
+    reviewer: "Savar", comment: null, created_at: "2026-12-01T00:00:00Z", inputs_hash: "a".repeat(64),
+  };
+
+  it("skips hash lookups for superseded decisions, other revisions and approvals without a hash", async ({ onTestFinished }) => {
+    const rows = await world.bank.readLevel(SYNTH_LEVEL);
+    rows.sheets.find((s) => s.sheet_id === stories)!.revision = 2;
+    const inputsOf = vi.fn(sheetInputs.acceptedInputsOf(rows));
+    const spy = vi.spyOn(sheetInputs, "acceptedInputsOf").mockReturnValue(inputsOf);
+    onTestFinished(() => spy.mockRestore());
+    const reviews: ReviewRow[] = [
+      approval, { ...approval, id: 2, decision: "changes_requested" },
+      { ...approval, id: 3, item_key: columns, inputs_hash: null },
+      { ...approval, id: 4, item_key: stories },
+      { ...approval, id: 5, item_key: stories, revision: 2, item_kind: "question" },
+    ];
+    expect(sheetList(rows, reviews, new Map()).map((s) => s.state)).toEqual(["approved", "changes_requested", "not-reviewed"]);
+    const shown = sheetReviewView(rows, bars, reviews, [])!;
+    expect(shown.state).toBe("changes_requested");
+    expect(shown.header.inputsHash).toBe(sheetInputs.sheetInputsOf(rows)(bars));
+    expect(inputsOf).not.toHaveBeenCalled();
+  });
+
+  it("accepts a legacy story hash in the review and list while showing the current hash in the header", async () => {
+    const rows = await world.bank.readLevel(SYNTH_LEVEL);
+    rows.questions.push({ ...rows.questions[0], id: "unused", position: rows.questions.length });
+    const [current, legacy] = sheetInputs.acceptedInputsOf(rows)(stories);
+    expect(legacy).toBeDefined();
+    const reviews = [{ ...approval, item_key: stories, inputs_hash: legacy }];
+    expect(sheetState({ sheet_id: stories, revision: 1 }, reviews, sheetInputs.sheetInputsOf(rows))).toBe("stale");
+    const shown = sheetReviewView(rows, stories, reviews, [])!;
+    expect(shown.header.inputsHash).toBe(current);
+    expect(shown.state).toBe("approved");
+    expect(sheetList(rows, reviews, new Map()).find((s) => s.sheetId === stories)?.state).toBe("approved");
+  });
+
+  it("treats missing inputs as stale and propagates errors when checking a page approval", () => {
+    const sheet = { sheet_id: bars, revision: 1 };
+    expect(sheetState(sheet, [approval], () => null)).toBe("stale");
+    expect(sheetState(sheet, [approval], () => [])).toBe("stale");
+    expect(() => sheetState(sheet, [approval], () => { throw new Error("unreadable snapshot"); })).toThrow("unreadable snapshot");
+  });
+
   it("shows as needing a new review in the view and the list once a word problem changes, as the freeze counts it", async () => {
-    const stories = SYNTH_SHEETS.stories;
-    const inputs_hash = sheetInputsOf(await world.bank.readLevel(SYNTH_LEVEL))(stories);
+    const inputs_hash = sheetInputs.sheetInputsOf(await world.bank.readLevel(SYNTH_LEVEL))(stories);
     expect(await reviewItem(world.bank, { level_id: SYNTH_LEVEL, item_kind: "sheet", item_key: stories, revision: 1, reviewer: "Savar", decision: "approved", comment: null, inputs_hash, request_key: "0b6f6a52-1c1e-4c4f-9d43-5a0f2b7e9c11" })).toMatchObject({ ok: true });
     const states = async () => {
       const [rows, reviews] = [await world.bank.readLevel(SYNTH_LEVEL), await world.bank.readReviews(SYNTH_LEVEL)];

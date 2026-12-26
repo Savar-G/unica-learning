@@ -35,7 +35,7 @@ const LINES: { id: string; written: string; origin: Origin; math: boolean; timin
   { id: "s08", written: "Yes! 27 + 39 = 66.", origin: { pkg: "add-27-39", key: "answer.right" }, math: true },
   { id: "s09", written: "Make both denominators 8. Multiply the top and the bottom of 3/4 by 2.", origin: { pkg: "add-fractions-3-4-1-8", key: "operation.common" }, math: true },
   { id: "s10", written: "Multiply the numerator and the denominator of 3/4 by 2. 3/4 = 6/8.", origin: { pkg: "add-fractions-3-4-1-8", key: "step.show" }, math: true },
-  { id: "s11", written: "14/16 is the right amount. The question asks for simplest form. Can you simplify it?", origin: { pkg: "add-fractions-3-4-1-8", heard: [frac(14, 16)], key: "check.equal" }, math: true },
+  { id: "s11", written: "14/16 is the right amount. Let's write it in simplest form. Can you simplify it?", origin: { pkg: "add-fractions-3-4-1-8", heard: [frac(14, 16)], key: "check.equal" }, math: true },
   { id: "s12", written: "Thanks for working with me today.", origin: { bank: "phrases", key: "closing" }, math: false },
 ];
 

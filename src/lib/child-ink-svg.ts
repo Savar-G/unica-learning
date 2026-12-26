@@ -1,4 +1,5 @@
 import { getStroke } from "perfect-freehand";
+import type { InkStroke } from "@/lib/board-history";
 import { SVG_UNITS } from "@/lib/board-svg";
 
 export interface Box {
@@ -55,6 +56,32 @@ export function eraserLine(pts: readonly (readonly [number, number, ...number[]]
   if (pts.length === 0) return "";
   const line = pts.length === 1 ? [pts[0], pts[0]] : pts;
   return line.map(([x, y], i) => `${i === 0 ? "M" : "L"}${unit(x * SVG_UNITS)} ${unit(y * SVG_UNITS)}`).join("");
+}
+
+function sameCoordinates(pts: InkStroke["pts"], xy: Float64Array) {
+  if (xy.length !== pts.length * 2) return false;
+  for (let i = 0; i < pts.length; i++) {
+    if (pts[i][0] !== xy[2 * i] || pts[i][1] !== xy[2 * i + 1]) return false;
+  }
+  return true;
+}
+
+export function createInkPathCache() {
+  const paths = new WeakMap<InkStroke["pts"], { width: number; erase: boolean; xy: Float64Array; d: string }>();
+  return ({ pts, w, boardWidth, erase }: InkStroke) => {
+    const width = w / boardWidth;
+    const saved = paths.get(pts);
+    if (saved && saved.width === width && saved.erase === erase && sameCoordinates(pts, saved.xy)) return saved.d;
+
+    const d = erase ? eraserLine(pts) : inkOutline(pts, width, true);
+    const xy = new Float64Array(pts.length * 2);
+    pts.forEach(([x, y], i) => {
+      xy[2 * i] = x;
+      xy[2 * i + 1] = y;
+    });
+    paths.set(pts, { width, erase, xy, d });
+    return d;
+  };
 }
 
 export type InkLayer<T> = { ink: T[] } | { under: InkLayer<T>; erasers: T[]; ink: T[] };

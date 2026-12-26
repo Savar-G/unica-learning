@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { MOST_PAGES_A_DAY } from "@/lib/workbook-v2/assemble/level-config";
+import { MOST_PAGES_A_DAY } from "@/lib/workbook-v2/assemble/most-pages-a-day";
 import type { PaceChoiceState } from "@/lib/child-pace";
 import { PACE_CHOICE_COPY as COPY } from "@/lib/child-pace-copy";
 import type { PaceChoice } from "@/lib/workbook-v2/assemble/pace-choice";

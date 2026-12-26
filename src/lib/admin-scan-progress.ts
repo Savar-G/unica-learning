@@ -1,5 +1,5 @@
 import { formatInZone, type FamilyZone } from "@/lib/family-time";
-import { HISTORY_LABELS } from "@/lib/scan-history";
+import { HISTORY_LABELS } from "@/lib/scan-history-line";
 import type { readWorkbookScanProgress } from "@/lib/workbook-scan-progress-reader";
 
 type Available = Extract<Awaited<ReturnType<typeof readWorkbookScanProgress>>, { status: "available" }>;

@@ -4,7 +4,6 @@ import {
   UNCLEAR,
   type ContentsRecord,
   type PageRecord,
-  type ReferenceRecord,
   type ValidationError,
   type ValidationResult,
 } from "./types";
@@ -239,8 +238,4 @@ export function validateReferenceRecord(value: unknown): ValidationResult {
     ok: false,
     errors: [{ path: "kind", message: 'must be "page" or "contents"' }],
   };
-}
-
-export function isPageRecord(record: ReferenceRecord): record is PageRecord {
-  return record.kind === "page";
 }

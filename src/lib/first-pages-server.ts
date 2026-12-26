@@ -86,17 +86,19 @@ export async function firstPagesForReport(parentId: string, assessmentId: string
   const admin = adminClient();
   if (!admin) return null;
   try {
-    const { data, error } = await admin.from("workbook_first_pages").select("workbook_id, result, status")
+    const { data, error } = await admin.from("workbook_first_pages")
+      .select("workbook_id, images:result->files->images, numbers:result->numbers")
       .eq("assessment_id", assessmentId).eq("parent_id", parentId).eq("status", "ready").maybeSingle();
-    if (error || !data?.result) return null;
-    const result = data.result as unknown as FirstPagesResult;
+    if (error || !data) return null;
     const folder = `${parentId}/${data.workbook_id}/`;
-    const images = result.files?.images ?? [];
-    if (images.length !== 4 || !images.every((i) => i.path.startsWith(folder))) return null;
+    const images = data.images as FirstPagesResult["files"]["images"] | null;
+    if (!Array.isArray(images) || images.length !== 4) return null;
+    if (!images.every((i) => typeof i?.path === "string" && i.path.startsWith(folder))) return null;
     const signed = await admin.storage.from(WORKBOOK_FILES_BUCKET).createSignedUrls(images.map((i) => i.path), IMAGE_URL_SECONDS);
     if (signed.error || !signed.data) return null;
     const urls = new Map(signed.data.map((s) => [s.path, s.signedUrl]));
-    const kindOf = (n: number): FirstPageImage["kind"] => (n === 1 ? "cover" : n === result.numbers.lesson ? "lesson" : "practice");
+    const numbers = data.numbers as FirstPagesResult["numbers"];
+    const kindOf = (n: number): FirstPageImage["kind"] => (n === 1 ? "cover" : n === numbers.lesson ? "lesson" : "practice");
     const out = images.map((i) => ({ number: i.number, kind: kindOf(i.number), url: urls.get(i.path) ?? "", width: i.width, height: i.height }));
     return out.every((p) => p.url) ? out : null;
   } catch (e) {

@@ -1,6 +1,6 @@
 export type AdminNavKey =
   | "home" | "health" | "customer-activity" | "families" | "assessment" | "tests" | "placement-check" | "feedback" | "production" | "curriculum" | "bankcheck" | "delivery" | "marking" | "calls"
-  | "traffic" | "flyers" | "emails" | "templates" | "skillmap" | "reviews" | "ai" | "preview" | "budget" | "export";
+  | "traffic" | "acquisition" | "flyers" | "emails" | "templates" | "skillmap" | "reviews" | "ai" | "preview" | "budget" | "export";
 
 export interface AdminNavItem {
   key: AdminNavKey;
@@ -47,6 +47,7 @@ export const ADMIN_NAV: readonly AdminNavEntry[] = [
   ] },
   { folder: "Marketing", area: "marketing", heading: "Behind the scenes", items: [
     { key: "traffic", label: "Traffic", href: "/admin/traffic" },
+    { key: "acquisition", label: "Acquisition", href: "/admin/acquisition" },
     { key: "flyers", label: "Flyers", href: "/admin/flyers" },
     { key: "emails", label: "Emails", href: "/admin/emails" },
   ] },
@@ -89,6 +90,7 @@ const SEGMENT: Record<string, AdminNavKey> = {
   scans: "marking",
   maya: "calls",
   traffic: "traffic",
+  acquisition: "acquisition",
   flyers: "flyers",
   emails: "emails",
   templates: "templates",

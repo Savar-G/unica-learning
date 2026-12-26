@@ -71,7 +71,7 @@ describe("what a parent reads", () => {
       level: "Level 3", topic: { code: "3-2", title: "Addition" }, mastered: 18,
       pages: ["Pages 21–22"], notices: [{ id: "notice", child_id: "c1", skill: "addition", child: { first_name: "Learner" } }],
     }));
-    for (const detail of ["Level 3", "3-2 · Addition", "18 of 200 sheets mastered", "Pages 21–22", 'href="/account/sheet-help/notice"']) {
+    for (const detail of ["Level 3", "<span>3-2</span> <span>Addition</span>", "18 of 200 sheets mastered", "Pages 21–22", 'href="/account/sheet-help/notice"']) {
       expect(html).toContain(detail);
     }
     expect(html).not.toContain("Skills mastered over time");
@@ -84,19 +84,20 @@ describe("what a parent reads", () => {
     expect(html).not.toContain("sheets mastered");
   });
 
-  it("shows Week, Month and All time, the four tiles, the line, and the math topics, naming the child", async () => {
+  it("shows Week, Month and All time, the four tiles, the line, the math topics and the skills, naming the child", async () => {
     const html = await render();
-    expect(html).toContain("Leah&#x27;s progress");
+    expect(html).toContain("<h1>Progress</h1>");
+    expect(html).toContain("Skills Leah is working on");
     for (const word of ["Week", "Month", "All time"]) expect(html).toContain(`>${word}</button>`);
     expect(html).toContain('aria-pressed="true">Week</button>');
-    for (const tile of ["Skills mastered", "Moved up", "Needs help", "Days done"]) expect(html).toContain(`<span class="pp-k">${tile}</span>`);
+    for (const tile of ["Skills mastered", "Moved up", "Needs help", "Days done"]) expect(html).toContain(`<span class="pd-stat-label">${tile}</span>`);
     expect(html).toContain("This week");
     expect(html).toContain("Skills mastered over time");
-    expect(html).toContain("per week");
+    expect(html).toContain("Per week");
     expect(html).toContain("Math topics");
     expect(html).toContain("Leah&#x27;s level in each");
     for (const area of ["Number and operations", "Fractions and decimals", "Patterns and algebra", "Shapes, measurement and data"]) expect(html).toContain(area);
-    for (const word of ["Strong", "Getting there", "Needs help"]) if (word !== "Needs help") expect(html).toContain(word === "Strong" ? "pp-topic-row" : word);
+    for (const word of ["Strong", "Getting there", "Needs help"]) if (word !== "Needs help") expect(html).toContain(word === "Strong" ? "pp-topic" : word);
   });
   it("draws one point per week on Week, labelled by Monday, never one per day", async () => {
     vi.useFakeTimers({ toFake: ["Date"], now: Date.parse("2026-11-04T18:00:00Z") });
@@ -129,8 +130,8 @@ describe("what a parent reads", () => {
     expect(html).toContain("Progress can&#x27;t load right now.");
     expect(html).toContain("Try again in a moment.");
     expect(html).not.toContain("Progress starts after the first marked pages");
-    for (const absent of ["pp-chart", "Skills mastered over time", "pp-k", "Math topics"]) expect(html).not.toContain(absent);
-    expect(html).toContain("Leah&#x27;s progress");
+    for (const absent of ["pp-chart", "Skills mastered over time", "pd-stat", "Math topics"]) expect(html).not.toContain(absent);
+    expect(html).toContain("<h1>Progress</h1>");
   });
   it("offers Go to Scan only where the Scan tab is open", async () => {
     const delivered = { deliveries: [{ parentId: "p1", childId: "c1" }], overviewProgress: [] };
@@ -149,7 +150,6 @@ describe("the rules that already cover every account page", () => {
   it("is under the proxy's account paths and the account layout's desk guard", () => {
     expect(readFileSync("src/proxy.ts", "utf8")).toContain('"/account/:path*"');
     expect(readFileSync("src/app/(product)/account/layout.tsx", "utf8")).toContain("<DeskGuard />");
-    expect(import.meta.url).toContain("/(product)/account/(dashboard)/progress/");
   });
   it("loads no ad tags on this address", () => {
     expect(adsBlockedPath("/account/progress/c1")).toBe(true);

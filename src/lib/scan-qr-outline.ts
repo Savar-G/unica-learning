@@ -1,5 +1,6 @@
 import jsQR from "jsqr";
 import { isolatedPaperOutlines } from "@/lib/scan-paper-edges";
+import { findQrBox } from "@/lib/scan-qr-find";
 import { applyTransform, perspectiveTransform, toGrey, warpBox, type Raster } from "@/lib/scan-raster";
 import { SCAN_LAYOUTS } from "@/lib/workbook-v2/contract";
 import type { Point } from "@/lib/workbook-print-contract";
@@ -12,6 +13,15 @@ export function readQr(r: Raster, inversionAttempts: "dontInvert" | "attemptBoth
   for (let i = 0; i < grey.length; i++) { rgba[4 * i] = rgba[4 * i + 1] = rgba[4 * i + 2] = grey[i]; rgba[4 * i + 3] = 255; }
   const found = jsQR(rgba, r.width, r.height, { inversionAttempts });
   return found && { link: found.data, corners: [found.location.topLeftCorner, found.location.topRightCorner, found.location.bottomRightCorner, found.location.bottomLeftCorner], modules: 17 + 4 * found.version };
+}
+
+export function readFoundQr(photo: Raster, sums?: Uint32Array): FoundQr | null {
+  const data = toGrey(photo), box = findQrBox({ width: photo.width, height: photo.height, data }, sums);
+  if (!box) return null;
+  const { x, y, width, height } = box, part = new Uint8Array(width * height);
+  for (let row = 0; row < height; row++) part.set(data.subarray((y + row) * photo.width + x, (y + row) * photo.width + x + width), row * width);
+  const found = readQr({ width, height, channels: 1, data: part });
+  return found && { ...found, corners: found.corners.map((c) => ({ x: x + c.x, y: y + c.y })) };
 }
 
 function sharpenQr(r: Raster): Raster {

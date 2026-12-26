@@ -2,7 +2,7 @@ import { connection } from "next/server";
 import { pageMetadata } from "@/lib/metadata";
 import { unsubscribeState, type UnsubscribeScope, type UnsubscribeState } from "@/lib/reminder-store";
 import { adminClient } from "@/lib/supabase-auth";
-import { TrackOnce } from "@/components/account";
+import { TrackOnce } from "@/components/track-once";
 import { SupportPage } from "@/components/support-page";
 import { Unsubscribe } from "@/components/unsubscribe";
 
@@ -16,7 +16,7 @@ export const metadata = pageMetadata({
 const OFF = (
   <>
     <h1>Reminders are off.</h1>
-    <p className="lead">We will not send you more reminders or emails about our plans. Your child&apos;s report stays in your account, and when your child finishes a test, you still get the report by email.</p>
+    <p className="lead">We will not send you more reminders or emails about our plans. Your child&apos;s report stays in your account, and when your child finishes a test, we still email you a link to the report.</p>
   </>
 );
 const MAYA_OFF = (
@@ -65,7 +65,7 @@ export default async function UnsubscribePage({ searchParams }: PageProps<"/unsu
 
   if (state === "subscribed" && scope === "maya") {
     return (
-      <SupportPage label="Maya emails" title="">
+      <SupportPage title="">
         <Unsubscribe token={token} done={MAYA_OFF} failed={MAYA_FAILED} working="Turning off Maya emails…" />
         <noscript>
           <h1>Turn off Maya emails.</h1>
@@ -81,7 +81,7 @@ export default async function UnsubscribePage({ searchParams }: PageProps<"/unsu
   }
   if (state === "subscribed" && scope === "monthly") {
     return (
-      <SupportPage label="Monthly summary emails" title="">
+      <SupportPage title="">
         <Unsubscribe token={token} done={MONTHLY_OFF} failed={MONTHLY_FAILED} working="Turning off monthly summary emails…" />
         <noscript>
           <h1>Turn off monthly summary emails.</h1>
@@ -97,11 +97,11 @@ export default async function UnsubscribePage({ searchParams }: PageProps<"/unsu
   }
   if (state === "subscribed") {
     return (
-      <SupportPage label="Reminder emails" title="">
+      <SupportPage title="">
         <Unsubscribe token={token} done={OFF} failed={FAILED} />
         <noscript>
           <h1>Turn off reminders.</h1>
-          <p className="lead">We will not send you more reminders or emails about our plans. Your child&apos;s report stays in your account, and when your child finishes a test, you still get the report by email.</p>
+          <p className="lead">We will not send you more reminders or emails about our plans. Your child&apos;s report stays in your account, and when your child finishes a test, we still email you a link to the report.</p>
           <form method="post" action="/api/unsubscribe">
             <input type="hidden" name="t" value={token} />
             <input type="hidden" name="page" value="1" />
@@ -112,7 +112,7 @@ export default async function UnsubscribePage({ searchParams }: PageProps<"/unsu
     );
   }
   return (
-    <SupportPage label={scope === "maya" ? "Maya emails" : scope === "monthly" ? "Monthly summary emails" : "Reminder emails"} title="">
+    <SupportPage title="">
       <TrackOnce event="unsubscribe_page" props={{ status: state }} />
       {state === "unsubscribed" && (scope === "maya" ? MAYA_OFF : scope === "monthly" ? MONTHLY_OFF : OFF)}
       {state === "failed" && FAILED}

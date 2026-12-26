@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import type { ReportCardView } from "@/lib/assessment-v2-report/card-view";
 import type { Finding, ReportQuestion } from "@/lib/assessment-v2-report/findings";
 import { keepLevelNumber } from "@/lib/assessment-v2-report/headline";
-import { fillWording } from "@/lib/report-wording";
+import { strengthRows } from "@/lib/assessment-v2-report/strength-rows";
 import { BRAND } from "@/lib/site";
 import { graphPrompt } from "@/lib/workbook-v2/graph-spec";
 import { PlacementGraph } from "./placement-graph";
@@ -25,12 +25,13 @@ export function ReportRoadTopics({ reach }: { reach: NonNullable<ReportCardView[
 }
 
 function Cause({ found }: { found: ReportCardView["found"] }) {
-  if (!found.cause && !found.causeDetail) return null;
-  const split = found.causeHasGap ? (found.cause?.indexOf(":") ?? -1) + 1 : 0;
+  const lines = [found.cause, found.alsoPractise].filter((line) => line !== null);
+  if (lines.length === 0) return null;
   return <p className="report-v2-cause" data-evidence={found.causeHasGap}>
-    {split > 0 && <strong>{found.cause?.slice(0, split)}</strong>}
-    {found.cause?.slice(split)}
-    {found.causeDetail && <span>{found.causeDetail}</span>}
+    {lines.map((line) => {
+      const split = found.causeHasGap ? line.indexOf(":") + 1 : 0;
+      return <span key={line}>{split > 0 && <strong>{line.slice(0, split)}</strong>}{line.slice(split)}</span>;
+    })}
   </p>;
 }
 
@@ -76,40 +77,6 @@ function FindingRow({ row, copy, missedExamples }: { row: Finding; copy: ReportC
       <Questions questions={examples} copy={copy} missed={!multiplication} />
     </details>}
   </li>;
-}
-
-function strengthRows(rows: Finding[]): Finding[] {
-  const counts = new Map<string, number>();
-  const singleQuestionGrade = ({ grade, asked, right }: Finding) =>
-    asked === 1 && right === 1 && grade?.startsWith("Grade ") ? grade : null;
-
-  for (const row of rows) {
-    const grade = singleQuestionGrade(row);
-    if (grade) counts.set(grade, (counts.get(grade) ?? 0) + 1);
-  }
-  const grouped = [...counts].filter(([, count]) => count > 1)
-    .sort(([a], [b]) => a.localeCompare(b, "en", { numeric: true }));
-  if (!grouped.length) return rows;
-
-  const quickChecks = new Map<string, Finding>();
-  for (const [grade, count] of grouped) {
-    const title = fillWording("found.quickCheck", { W: grade });
-    if (!title) continue;
-    quickChecks.set(grade, {
-      id: `quick-check-${grade}`, levelId: null, grade: null, title, right: count, asked: count,
-      caption: fillWording("found.right", { r: count, a: count }),
-      note: fillWording("found.noteProbe", { count }),
-      questions: [],
-    });
-  }
-  return [
-    ...rows.filter(({ levelId }) => levelId === null),
-    ...quickChecks.values(),
-    ...rows.filter((row) => {
-      const grade = singleQuestionGrade(row);
-      return row.levelId !== null && (!grade || !quickChecks.has(grade));
-    }),
-  ];
 }
 
 function ResultRows({ rows, copy }: { rows: Finding[]; copy: ReportCardView["full"] }) {
@@ -179,8 +146,6 @@ export function ReportCardLayout({ view, notice, headerActions, roadLink, afterR
           <p className="report-v2-value">{placement.level && keepLevelNumber(placement.level)}</p>
           {placement.subline && <p className="report-v2-placement-subline">{placement.subline}</p>}
           {placement.clearLine && <p className="report-v2-comparison">{placement.clearLine}</p>}
-          {placement.earlySign && <p className="report-v2-comparison">{placement.earlySign}</p>}
-          {placement.foundations && <p className="report-v2-comparison">{placement.foundations}</p>}
           {placement.goal && <span className="report-v2-connector" aria-hidden="true">
             <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <path d="M1 8h13m-5-5 5 5-5 5" />

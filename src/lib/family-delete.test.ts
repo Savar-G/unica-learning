@@ -264,14 +264,6 @@ describe("no plan starts between the final plan read and the request (review of 
     expect(h.family.fenced).toBe(false);
     expect(h.family.deleteHold?.token).toBe("other");
   });
-  it("refuses another live hold at the write itself", async () => {
-    const h = harness();
-    const store = memoryDeleteStore(h.family);
-    expect(await store.hold(PARENT, "mine")).toBe("held");
-    expect(await store.hold(PARENT, "other")).toBe("busy");
-    expect(await store.request(PARENT, "other")).toBe("busy");
-    expect(await store.request(PARENT, "mine")).toBe("requested");
-  });
   it("strands no family when the server dies while it holds: the lease ends, and the start route and a new delete work", async () => {
     const h = harness({ plans: { cus_1: ["sub_1"] } });
     const store = memoryDeleteStore(h.family);

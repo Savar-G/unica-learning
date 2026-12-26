@@ -1,4 +1,4 @@
-import { PRINT_RULES, type PageModel, type Rect, type Region } from "../contract";
+import { practiceTemplate, PRINT_RULES, type PageModel, type Rect, type Region } from "../contract";
 import { EPSILON } from "../checks/rects";
 import type { PlacedFlow } from "../checks/texts";
 import { BOOK_FRACTION_STORY_TEMPLATE, BOOK_STORY_TEMPLATE } from "./story-place";
@@ -20,8 +20,8 @@ function extendRow(region: Region, extra: number): Region {
 export function fitStoryRows(pages: readonly PageModel[], flows: readonly PlacedFlow[]): readonly PageModel[] {
   const extensions = new Map<PageModel, Map<string, number>>();
   for (const { page, region, ink, pieces } of flows) {
-    if (!region.item || !page.leftAnchored ||
-        (page.template !== BOOK_STORY_TEMPLATE && page.template !== BOOK_FRACTION_STORY_TEMPLATE)) continue;
+    const template = practiceTemplate(page.template);
+    if (!region.item || !page.leftAnchored || (template !== BOOK_STORY_TEMPLATE && template !== BOOK_FRACTION_STORY_TEMPLATE)) continue;
     const used = Math.max(...pieces.map(({ drawn }) => drawn.start.y + drawn.natural.below)) - ink.rect.y;
     if (used <= ink.rect.h + EPSILON || used > PRINT_RULES.story.flow.h + EPSILON) continue;
     const rows = extensions.get(page) ?? new Map<string, number>();

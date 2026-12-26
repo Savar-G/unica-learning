@@ -3,7 +3,7 @@ import { act, createElement } from "react";
 import { hydrateRoot } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { StartTest } from "@/components/account";
+import { StartTest } from "@/components/start-test";
 import { FamilyTime } from "@/components/family-time";
 import { familyTime, startWhen, zoneFor } from "@/lib/family-time";
 

@@ -2,7 +2,8 @@ import Link from "next/link";
 import { pageMetadata } from "@/lib/metadata";
 import { canResend, hashToken, linkState, type LinkState } from "@/lib/sign-in-link";
 import { adminClient, parentId, sessionClient } from "@/lib/supabase-auth";
-import { ResendLink, TrackOnce } from "@/components/account";
+import { ResendLink } from "@/components/account";
+import { TrackOnce } from "@/components/track-once";
 import { SupportPage } from "@/components/support-page";
 
 export const metadata = pageMetadata({
@@ -27,7 +28,7 @@ export default async function SignInLink({ searchParams }: PageProps<"/sign-in/l
 
   if (state === "valid") {
     return (
-      <SupportPage label="Free math assessment" title={`Sign in so ${child} can start.`}>
+      <SupportPage title={`Sign in so ${child} can start.`}>
         {track}
         <p className="lead">This signs you in on this device and opens {child}&apos;s start screen. Use it on the laptop or tablet that {child} will use for the test.</p>
         {signedInAs && signedInAs !== row?.parent_id && <p role="status" className="acct-alert">Another account is signed in on this device. This link signs it out.</p>}
@@ -47,7 +48,7 @@ export default async function SignInLink({ searchParams }: PageProps<"/sign-in/l
   };
   const resend = state !== "unknown" && !!row && canResend(row.created_at);
   return (
-    <SupportPage label="Your account" title={text[state].title}>
+    <SupportPage title={text[state].title}>
       {track}
       <p className="lead">{resend || state === "unknown" ? text[state].lead : "This link is too old to send a new one. Sign in with your email and password, or with Google. No password? Sign in with a code from your email."}</p>
       {resend ? <ResendLink token={token} /> : <p><Link className="btn" href="/sign-in">Sign in <span className="arr">→</span></Link></p>}

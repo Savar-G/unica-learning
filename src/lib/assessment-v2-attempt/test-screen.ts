@@ -192,7 +192,7 @@ export const endHeading = (name: string | null): string => (name ? `Great job, $
 
 export const PARENT_QUESTION_COUNT = 1 + GOAL_QUESTIONS.length;
 
-export const parentEyebrow = (n: number): string => `For parents · Question ${n} of ${PARENT_QUESTION_COUNT}`;
+export const parentStep = (n: number): string => `For parents, question ${n} of ${PARENT_QUESTION_COUNT}`;
 
 export const goalQuestionText = (question: string, name: string | null): string => question.replace("{name}", name?.trim() || "your child");
 

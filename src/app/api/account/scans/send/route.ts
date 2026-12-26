@@ -2,7 +2,7 @@ import { monitorProduct, productAfter } from "@/lib/product-monitoring";
 import { after } from "next/server";
 import { isUuid } from "@/lib/workbook-content";
 import { scanSession, scanJson } from "@/lib/scan-photo-server";
-import { markSentPhotos, sendMarkingStart, SEND_MARKING_MAX_PHOTOS } from "@/lib/scan-send-marking";
+import { markSentPhotos, sendMarkingStart } from "@/lib/scan-send-marking";
 import { ReportedScanSendError, sendFamilyPhotos } from "@/lib/scan-send";
 
 // External (Next.js / Vercel Hobby): after() shares the route handler's maxDuration budget (300 s max on Vercel Hobby Fluid Compute).
@@ -26,7 +26,6 @@ export async function POST(request: Request) {
   if (!result.open) return scanJson({ error: "refused" }, 404);
   let start: string[] = [];
   for (const c of result.byChild) start.push(...await sendMarkingStart(admin, parent, c.child, c.sent));
-  start = start.slice(0, SEND_MARKING_MAX_PHOTOS);
   if (start.length) {
     const photos = start;
     if (!productAfter(after, () => markSentPhotos(parent, photos, startedAt), "scan.recovery_failed", { step: "marking" })) start = [];

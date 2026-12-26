@@ -94,11 +94,12 @@ export async function secondLookRequest(image: Uint8Array, local: readonly Reque
 
 async function addReachCrops(read: AiJsonRequest, image: Uint8Array, local: readonly RequestRegion[], caption: (item: string, region: string) => string, zoom?: MarkingReachCrop): Promise<AiJsonRequest> {
   if (!zoom) return read;
-  for (const { reach, item, region } of local) {
-    if (!reach) continue;
-    let crop: Uint8Array | null;
-    try { crop = await zoom(image, reach); }
-    catch { continue; }
+  const crops = await Promise.all(local.map(async ({ reach }) => {
+    try { return reach ? await zoom(image, reach) : null; }
+    catch { return null; }
+  }));
+  for (const [n, { item, region }] of local.entries()) {
+    const crop = crops[n];
     if (!crop?.byteLength) continue;
     read.content.push({ type: "text", text: caption(item, region) },
       { type: "image", mediaType: "image/jpeg", data: crop });

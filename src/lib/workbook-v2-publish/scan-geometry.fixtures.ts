@@ -28,8 +28,8 @@ function camera(sheet: Raster, { scale, left, top, skew, taper }: (typeof views)
   }) };
 }
 
-export async function markedFront(book: BuiltBook, view: (typeof views)[number], writeWorking = false) {
-  const { model, image } = book.pages[0];
+export async function markedFront(book: BuiltBook, view: (typeof views)[number], writeWorking = false, at = 0) {
+  const { model, image } = book.pages[at];
   const sheet = await greyRaster(image);
   const marks = model.regions.filter(r => r.role === "answer").map(({ item, part, rect }) => {
     const question = book.items.find(q => q.id === item);
@@ -47,7 +47,8 @@ export async function markedFront(book: BuiltBook, view: (typeof views)[number],
     for (const { cx, cy } of corners) fillBox(sheet, cx - 5, cy - 5, 10, 10);
     return { number: question.number, itemId: "v2:" + item, part, x, y, bits, corners };
   });
-  expect(marks.map(m => m.number)).toEqual(book.items.filter(item => item.id.startsWith(model.id + "/")).map(item => item.number));
+  const numbers = [...new Set(marks.map(m => m.number))];
+  expect(numbers).toEqual(book.items.filter(item => item.id.startsWith(model.id + "/")).map(item => item.number));
   const workStrokes = writeWorking ? model.regions.filter(r => r.role === "work").map(({ rect }) => ({
     x: (rect.x + rect.w * 0.9) * sheet.width / model.size.w,
     y: (rect.y + 5) * sheet.height / model.size.h,
@@ -57,14 +58,15 @@ export async function markedFront(book: BuiltBook, view: (typeof views)[number],
   async function verify(saved: ScanCalibrationResult, read: (n: number) => Uint8Array | undefined) {
     const calibration = saved.calibration;
     if (!calibration) throw Error("Missing calibration");
-    expect(saved.crops).toHaveLength(marks.length);
+    expect(saved.crops).toHaveLength(numbers.length);
     for (const mark of marks) {
       const { number, itemId, part, x, y, bits } = mark;
       const crop = saved.crops?.find(c => c.number === number);
       const cut = crop?.displayBox;
       const bytes = read(number);
       if (!cut || !bytes) throw Error("Missing saved crop " + number);
-      expect(crop).toMatchObject({ itemId, regionId: part });
+      expect(crop).toMatchObject({ itemId });
+      expect(crop?.regionIds ?? [crop?.regionId]).toContain(part);
       for (const stroke of workStrokes) {
         expect(stroke.x + 8 <= cut.x || stroke.x - 8 >= cut.x + cut.width ||
           stroke.y + 2 <= cut.y || stroke.y - 2 >= cut.y + cut.height, "working ink outside answer crop").toBe(true);

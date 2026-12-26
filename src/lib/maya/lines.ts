@@ -166,8 +166,8 @@ export const TEMPLATES = {
   ],
 
   "step.invite": [
-    "Let's look at {where}. What can you do there?", "Now {where}. What do you think comes next?", "What could you try for {where}?",
-    "Let's go to {where}. What do you think?", "Next up, {where}. What would you do?", "How about {where}? What can you do there?",
+    "Let's look at {where}. What can you do there?", "Let's think about {where}. What do you think?", "What could you try for {where}?",
+    "Let's go to {where}. What do you think?", "Let's try {where}. What would you do?", "How about {where}? What can you do there?",
   ],
   "invite.result": [
     "Now put it all together. What is {expr}?", "Every part is done. So what is {expr}?", "So what is {expr}?",
@@ -412,9 +412,9 @@ export const TEMPLATES = {
     "That's not it yet. Let's look at {where} once more.", "Not yet. Let's go back to {where}.", "Let's check {where} again together.",
   ],
   "check.equal": [
-    "{heard} is the right amount. The question asks for {form}. Can you simplify it?", "{heard} is equal to the answer. Now write it in {form}.",
-    "Good, {heard} is the same amount. The question wants {form}. Can you simplify {heard}?",
-    "You found the right amount: {heard}. Now simplify it. The question asks for {form}.", "{heard} has the right value. What is {heard} in {form}?",
+    "{heard} is the right amount. Let's write it in {form}. Can you simplify it?", "{heard} is equal to the answer. Can you write it in {form}?",
+    "Good, {heard} is the same amount. Can you write {heard} in {form}?",
+    "You found the right amount: {heard}. Now let's write it in {form}.", "{heard} has the right value. What is {heard} in {form}?",
     "{heard} is the right amount. Let's write it in {form}.",
   ],
   "check.explain": [
@@ -911,6 +911,15 @@ export function openingLine(pkg: OperationPackage, workbook?: { page: number; nu
   const template = workbook ? OPENING_LINES.workbook : OPENING_LINES.plain;
   return template.replace("{page}", String(workbook?.page ?? "")).replace("{number}", String(workbook?.number ?? "")).replace("{question}", expr);
 }
+
+const SHORT_QUESTION = 24;
+
+export function helloLine(question: string): string {
+  const sum = question.replace(/\s*=\s*[?□_]+\s*$/, "").trim();
+  return `Hi, I'm Maya, your AI tutor. How would you start ${sum && sum.length <= SHORT_QUESTION && /^[\d\s.,+×÷*/()−–-]+$/.test(sum) ? sum : "this question"}?`;
+}
+
+export const isHelloLine = (text: string): boolean => /^Hi, I'm Maya, your AI tutor\. How would you start [\w\s.,+×÷*/()−–-]{1,80}\?$/.test(text);
 
 export const OPENING_LINES = {
   plain: "Hi there! I'm Maya, your AI math helper. We're doing {question} today. What part is confusing, or where do you need help?",

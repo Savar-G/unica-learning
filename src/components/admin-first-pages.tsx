@@ -43,8 +43,8 @@ export function AdminFirstPages({ sets, newestTest, child }: { sets: AdminFirstP
     {sets.length === 0 && <p className="adm-note">No first pages yet.</p>}
     {sets.map((s) => (
       <div key={s.id} className="adm-fp-set">
-        <p><b>{STATUS[s.status] ?? s.status}</b>{s.status === "ready" && s.keptActive ? " · kept by Workbook 1" : s.status === "ready" && s.keptBy ? " · the Workbook 1 run that kept them stopped" : ""}{s.decision === "keep-plan" ? " · Workbook 1 uses their plan" : ""} · attempt {s.attempts}
-          {s.counts && <> · {s.counts.dayPages} day pages, {s.counts.writerCalls} AI page calls, {s.counts.solveChecks} solve checks, {s.counts.usd === null ? "cost not known (subscription or fake)" : `USD ${s.counts.usd.toFixed(4)}`}</>}</p>
+        <p><b>{STATUS[s.status] ?? s.status}</b>{s.status === "ready" && s.keptActive ? ", kept by Workbook 1" : s.status === "ready" && s.keptBy ? ", but the Workbook 1 run that kept them stopped" : ""}{s.decision === "keep-plan" ? ". Workbook 1 uses their plan" : ""}. Attempt {s.attempts}
+          {s.counts && <>: {s.counts.dayPages} day pages, {s.counts.writerCalls} AI page calls, {s.counts.solveChecks} solve checks, {s.counts.usd === null ? "cost not known (subscription or fake)" : `USD ${s.counts.usd.toFixed(4)}`}</>}</p>
         {s.error && <p className="adm-note">{s.error}</p>}
         {s.images.length > 0 && <div className="adm-fp-pages">
           {/* eslint-disable-next-line @next/next/no-img-element */}

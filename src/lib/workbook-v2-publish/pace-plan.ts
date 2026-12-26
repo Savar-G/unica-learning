@@ -1,7 +1,7 @@
 import { MOST_PAGES_A_DAY, readLevelConfig, type ReadLevelConfig } from "@/lib/workbook-v2/assemble/level-config";
 import { choosePace, DAY_MINUTES_LIMIT, isPaceChoice, isPaceRange, SHEET_PAGES } from "@/lib/workbook-v2/assemble/pace-choice";
 import type { Volume } from "@/lib/workbook-v2/assemble/physical-schedule";
-import { dayLengths, MAX_SHEETS, planBookDays, planBookVolumes, planEndingBook, type BookDays } from "@/lib/workbook-v2/assemble/plan-book";
+import { dayLengths, MAX_SHEETS, planBookDays, planBookVolumes, onlyRepeats, planEndingBook, takesWholeQueue, type BookDays } from "@/lib/workbook-v2/assemble/plan-book";
 import { plainCopy } from "@/lib/workbook-v2/bank/plain";
 import { validateSnapshot, type Snapshot } from "@/lib/workbook-v2/bank/snapshot";
 import { canonicalJson, sha256 } from "@/lib/workbook-v2/hash";
@@ -23,12 +23,12 @@ const supportedPace = (pace: number | null): pace is number =>
   pace !== null && Number.isSafeInteger(pace) && pace >= SHEET_PAGES && pace <= MOST_PAGES_A_DAY;
 const needsTwoBooks = (pagesPerDay: number, days: number) => Math.floor(pagesPerDay * days / SHEET_PAGES) > MAX_SHEETS;
 
-function schedulePace(request: PaceIntent, bank: Snapshot, pagesPerDay: number): Checked<PaceSchedule> {
+function schedulePace(request: PaceIntent, bank: Snapshot, pagesPerDay: number, repeatsEnd: boolean): Checked<PaceSchedule> {
   if (!supportedPace(pagesPerDay)) return invalid(`The publisher accepts from 2 to ${MOST_PAGES_A_DAY} pages a day.`);
   const { days, maxItemsPerBook } = request.levelConfig;
   const maxItems = Math.min(maxItemsPerBook, itemsPerBookFor(bank.level.name));
   let books: PaceSchedule["books"];
-  const ending = needsTwoBooks(pagesPerDay, days) ? planEndingBook(request.position, pagesPerDay, days, bank) : null;
+  const ending = needsTwoBooks(pagesPerDay, days) ? planEndingBook(request.position, pagesPerDay, days, bank, repeatsEnd) : null;
   if (ending) {
     if (!ending.ok) return ending;
     books = [ending];
@@ -38,7 +38,7 @@ function schedulePace(request: PaceIntent, bank: Snapshot, pagesPerDay: number):
     if (!split.ok) return split;
     books = split.books;
   } else {
-    const single = planBookDays(request.position, { pagesPerDay, days }, bank);
+    const single = planBookDays(request.position, { pagesPerDay, days }, bank, repeatsEnd);
     if (!single.ok) return single;
     books = [single];
   }
@@ -60,14 +60,14 @@ function underTimeLimit(schedule: PaceSchedule, minutesPerPage: number): boolean
   return largestDay * minutesPerPage < DAY_MINUTES_LIMIT;
 }
 
-function planAtPace(request: PaceIntent, bank: Snapshot, history: PaceHistory): Checked<PaceSchedule> {
+function planAtPace(request: PaceIntent, bank: Snapshot, history: PaceHistory, repeatsEnd: boolean): Checked<PaceSchedule> {
   const { levelConfig: config, paceChoice } = request;
   const prior = history.priorPaces.filter(supportedPace);
   const measured = history.readDays.length >= request.minimumReadDays ? request.estimateMinutesPerPage(history.readDays) : null;
   if (measured !== null && (!Number.isFinite(measured) || measured <= 0)) {
     return invalid("The pace estimate must be a positive number of minutes per page.");
   }
-  const plan = (pace: number) => schedulePace(request, bank, pace);
+  const plan = (pace: number) => schedulePace(request, bank, pace, repeatsEnd);
   let firstTimedPace: number;
   if (paceChoice && (paceChoice.choice !== "keep" || measured !== null)) {
     const chosen = choosePace({
@@ -134,7 +134,8 @@ function physicalBook(request: PaceIntent, pagesPerDay: number, book: PaceBook, 
   const sheets = book.sheets.map(({ sheetId, attempt, reason }, i) => ({
     sheetId, attempt, reason, day: book.days[i] - book.days[0] + 1, startsDay: book.starts[i],
   }));
-  return { childId, snapshot, region, scenario, requestKey, sheets, pagesPerDay, volume: book.volume };
+  return { childId, snapshot, region, scenario, requestKey, sheets, pagesPerDay, volume: book.volume,
+    ...(takesWholeQueue(request.position, book.sheets) && { wholeQueue: true as const }) };
 }
 
 export type PacedVolumes = readonly [PublishRequest] | readonly [PublishRequest, PublishRequest];
@@ -142,7 +143,10 @@ export type PacedVolumes = readonly [PublishRequest] | readonly [PublishRequest,
 export async function planPace(request: PaceIntent, readHistory: () => Promise<PaceHistory>): Promise<Checked<PacedVolumes>> {
   const bank = validateSnapshot(request.snapshot);
   if (!bank.ok) return invalid(...bank.problems);
-  const plan = planAtPace(request, bank.snapshot, await readHistory());
+  const history = await readHistory();
+  const whole = planAtPace(request, bank.snapshot, history, false);
+  const short = whole.ok ? null : planAtPace(request, bank.snapshot, history, true);
+  const plan = short?.ok ? short : whole;
   if (!plan.ok) return plan;
   const { pagesPerDay, books: [firstBook, secondBook] } = plan.request;
   const first = physicalBook(request, pagesPerDay, firstBook, request.requestKey);
@@ -154,10 +158,14 @@ export async function planPace(request: PaceIntent, readHistory: () => Promise<P
 const savedSheets = ({ book, days, reasons }: Allocation["allocation"]): PublishRequest["sheets"] =>
   book.sheets.map(({ sheetId, attempt, startsDay }, i) => ({ sheetId, attempt, startsDay, day: days[i], reason: reasons?.[i] }));
 
+const reservedQueue = ({ book, paceRequestHash }: Allocation["allocation"]): Pick<PublishRequest, "wholeQueue"> =>
+  paceRequestHash !== undefined && onlyRepeats(book.sheets) ? { wholeQueue: true } : {};
+
 export function savedRequest(active: Allocation, snapshot: unknown): PublishRequest {
   const { book, pagesPerDay, volume, regionFromFamily } = active.allocation;
   return {
     childId: active.childId, snapshot, requestKey: active.requestKey, sheets: savedSheets(active.allocation), pagesPerDay, volume,
+    ...reservedQueue(active.allocation),
     ...(book.dayPlan === undefined ? {} : { dayPlan: book.dayPlan }),
     ...(book.region !== undefined && !regionFromFamily ? { region: book.region } : {}),
     ...(book.scenario !== undefined ? { scenario: book.scenario } : {}),
@@ -170,6 +178,7 @@ export function reservedPace(request: PaceIntent, active: Allocation): PublishRe
   const { childId, snapshot, region, scenario, requestKey } = request;
   return {
     childId, snapshot, region, scenario, requestKey, sheets: savedSheets(active.allocation), pagesPerDay, volume,
+    ...reservedQueue(active.allocation),
     ...(book.dayPlan === undefined ? {} : { dayPlan: book.dayPlan }),
   };
 }

@@ -1,7 +1,7 @@
 import { validateSnapshot, type Snapshot } from "../bank/snapshot";
 import { planBook, type BuildInput } from "../build/build-book";
 import { sheetItems } from "../build/items";
-import type { BookItem, ColumnFace, Face, PageModel, Region } from "../contract";
+import { EXAMPLE_WORKING_STORIES, type BookItem, type ColumnFace, type Face, type PageModel, type Region } from "../contract";
 import rawBook from "../fixtures/book.json";
 import divisionRequest from "../fixtures/book-division.json";
 import factsRequest from "../fixtures/book-facts.json";
@@ -11,6 +11,7 @@ import inventedDraftFile from "../fixtures/draft-invented-topic.json";
 import inventedSnapshot from "../fixtures/snapshot-invented-topic.json";
 import divisionSnapshot from "../fixtures/snapshot-division.json";
 import factsSnapshot from "../fixtures/snapshot-facts.json";
+import { currentFactsSnapshot } from "./current-facts-snapshot";
 import placesSnapshot from "../fixtures/snapshot-place-value.json";
 import rawSnapshot from "../fixtures/snapshot.json";
 import { buildPages } from "../layout/build-pages";
@@ -31,7 +32,7 @@ export function bookOf({ shapes = SHAPES, childId = rawBook.childId }: { shapes?
 }
 
 function plannedBook(input: BuildInput): GoodBook {
-  const plan = planBook(input);
+  const plan = planBook(input, undefined, undefined, { legacyContent: true });
   if (!plan.ok) throw new Error(plan.problems.join("\n"));
   return { pages: plan.pages, items: plan.items };
 }
@@ -54,7 +55,16 @@ export const placesBook = (): GoodBook => plannedBook({ snapshot: placesSnapshot
 export const inventedBook = (): GoodBook => plannedBook({ snapshot: inventedSnapshot, book: inventedRequest });
 
 export const inventedSnapshotFile = () => structuredClone(inventedSnapshot);
-export const factsSnapshotFile = () => structuredClone(factsSnapshot);
+export function inventedStoryOpener() {
+  const snapshot = inventedSnapshotFile();
+  const story = snapshot.sheets.find(sheet => sheet.id === "story-problems-1")!;
+  story.front.template = EXAMPLE_WORKING_STORIES;
+  Object.assign(story.front, { authoredExample: {
+    equation: "28 × 1/2 = 14", explanation: "Multiply the whole amount by the fraction.",
+  } });
+  return snapshot;
+}
+export const factsSnapshotFile = () => structuredClone(currentFactsSnapshot);
 
 export function inventedTopicSnapshot(): Snapshot {
   const result = validateSnapshot(inventedSnapshotFile());
@@ -74,6 +84,13 @@ export function exampleSheetInput(template = "example-columns-2x3"): BuildInput 
   return { snapshot, book: rawBook };
 }
 export const exampleSheetBook = (template = "example-columns-2x3"): GoodBook => plannedBook(exampleSheetInput(template));
+export function notePracticeInput(note?: Record<string, unknown>): BuildInput {
+  const snapshot = structuredClone(rawSnapshot);
+  const [{ front, back }] = snapshot.sheets;
+  for (const side of [front, back]) for (const row of side.rows) row.items = 3;
+  if (note) Object.assign(back, { note });
+  return { snapshot, book: rawBook };
+}
 export const goodPages = (): PageModel[] => goodBook().pages;
 
 export function stackOf({ face }: { face: Face }): ColumnFace {

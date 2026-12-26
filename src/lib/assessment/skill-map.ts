@@ -1,19 +1,11 @@
 import { UP_ROUTE_TOP } from "./grades";
 import type { Level, Strand } from "./types";
 import type { BcSkill, BcStandard, SkillMap, SkillMapGrade } from "./skill-map/kit";
-import { BC_GRADES_K_2 } from "./skill-map/grades-k-2";
-import { BC_GRADES_3_5 } from "./skill-map/grades-3-5";
-import { BC_GRADES_6_8 } from "./skill-map/grades-6-8";
+import { BC_SKILL_MAP } from "./bc-skill-map";
 import { UPPER_STANDARDS } from "./bank/upper-grades";
-import { BC_GRADE_9 } from "./skill-map/grade-9";
 
+export { BC_SKILL_MAP };
 export type { BcSkill, BcStandard, SkillMap, SkillMapGrade };
-
-export const BC_SKILL_MAP: SkillMap = {
-  status: "draft",
-  drafted: "AI first draft (2026-10-16), from the BC elaborations in .design/research/assessment-audit-2026-10-15/; grade 9 (2026-10-27) from the BC Mathematics 9 elaborations on curriculum.gov.bc.ca",
-  standards: [...BC_GRADES_K_2, ...BC_GRADES_3_5, ...BC_GRADES_6_8, ...BC_GRADE_9],
-};
 
 export const ASSESSMENT_SKILL_MAP: SkillMap = {
   ...BC_SKILL_MAP,

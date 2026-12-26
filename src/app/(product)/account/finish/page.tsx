@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { pageMetadata } from "@/lib/metadata";
 import { sessionClient } from "@/lib/supabase-auth";
-import { FinishAccount } from "@/components/account";
+import { FinishAccount } from "@/components/account-signup";
 import { SupportPage } from "@/components/support-page";
 
 export const metadata = pageMetadata({
@@ -22,7 +22,7 @@ export default async function Finish() {
   const providers = (user.app_metadata as { providers?: unknown }).providers;
   const google = Array.isArray(providers) && providers.includes("google");
   return (
-    <SupportPage label="Free math assessment" title="Finish your account.">
+    <SupportPage title="Finish your account.">
       <p className="lead">Tell us a little more about you and your child. Then your child can start the test.</p>
       <FinishAccount name={name.slice(0, 120)} email={user.email} needsPassword={!google} />
     </SupportPage>

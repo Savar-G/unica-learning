@@ -1747,6 +1747,6 @@ describe("extractFolder (reference:extract)", () => {
         }
       }
       for (const file of outside) expect(readText(file)).toBe("not a page");
-    }, 60_000);
+    });
   });
 });

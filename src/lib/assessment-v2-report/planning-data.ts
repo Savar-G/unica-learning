@@ -54,17 +54,17 @@ async function liveReportLevels(db: SupabaseClient<Database>, bank: BankStore): 
   }));
   const levels = latest.filter((level) => level !== null);
   if (levels.length === 0) return [];
-  const { data, error } = await db.from("bank_snapshot_items").select("snapshot_id, content")
+  const { data, error } = await db.from("bank_snapshot_items")
+    .select("snapshot_id, code:content->code, title:content->title, sheets:content->sheets")
     .in("snapshot_id", levels.map(({ snapshotId }) => snapshotId)).eq("kind", "topic").order("snapshot_id").order("position").limit(1000);
   if (error || !Array.isArray(data) || data.length >= 1000) throw new Error("v2 report plan: live topics read");
   const bySnapshot = new Map<string, (ReportTopic & { sheets: string[] })[]>();
   for (const row of data) {
-    const content: unknown = row.content;
-    if (!isText(row.snapshot_id) || !isRecord(content) || !isTopic(content) || !Array.isArray(content.sheets) || !content.sheets.every(isText)) {
+    if (!isTopic(row) || !isText(row.snapshot_id) || !Array.isArray(row.sheets) || !row.sheets.every(isText)) {
       throw new Error("v2 report plan: malformed live topic");
     }
     const topics = bySnapshot.get(row.snapshot_id) ?? [];
-    topics.push({ code: content.code, title: content.title, sheets: content.sheets });
+    topics.push({ code: row.code, title: row.title, sheets: row.sheets });
     bySnapshot.set(row.snapshot_id, topics);
   }
   return levels.map((level) => ({ ...level, topics: bySnapshot.get(level.snapshotId) ?? [] }));

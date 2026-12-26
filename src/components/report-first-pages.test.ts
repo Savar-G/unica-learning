@@ -17,7 +17,7 @@ const start = (saved: boolean) => ({ src: "account" as const, asked: false, star
 
 describe("the first pages on the report", () => {
   it("shows the four pages after 'What's in workbook 1' and before the next step, with 'Start your plan today'", () => {
-    const view = { ...sampleReportView(), planOffer: { monthly: 79.99, window: "new" as const } };
+    const view = { ...sampleReportView(), planOffer: { monthly: 79.99, window: "none" as const } };
     const html = renderToStaticMarkup(createElement(ReportCard, { view, next: start(false), firstPages: pages }));
     const name = view.childName;
     expect(html).toContain(`${name}&#x27;s first pages`);
@@ -27,7 +27,7 @@ describe("the first pages on the report", () => {
     expect(row).toBeGreaterThan(html.indexOf('id="rpt-book-one"'));
     expect(row).toBeLessThan(html.indexOf('id="rpt-next"'));
     expect(html).toContain('href="#rpt-next">Start your plan today</a>');
-    expect(html).toContain("Your family gets one free month. It starts when your first workbook arrives.");
+    expect(html).toContain("Your first payment is at most CAD 79.99, charged when we confirm your child&#x27;s first workbook has arrived.");
   });
 
   it("leaves out the action once a card is saved, and on a read-only copy", () => {

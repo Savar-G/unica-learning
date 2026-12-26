@@ -1,18 +1,19 @@
 import "server-only";
+import { memoryAvailable } from "@/lib/maya-memory-settings";
 import { monitorProduct } from "@/lib/product-monitoring";
 import { randomInt, randomUUID } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { aiClient } from "@/lib/ai-client";
 import { mayaAiClient } from "@/lib/maya-ai-route";
-import { assessmentQuestionReader } from "@/lib/assessment-questions";
 import { rebuildChildProfile } from "@/lib/child-profile";
-import { childProfileAiClient, type QuestionReader } from "@/lib/child-profile-ai";
+import { childProfileAiClient } from "@/lib/child-profile-ai";
+import { childProfileQuestionReader } from "@/lib/child-profile-questions";
 import { childProfileStore } from "@/lib/child-profile-store";
 import type { Database } from "@/lib/database";
 import type { MailTransport } from "@/lib/email-delivery";
 import { learningEvents } from "@/lib/learning-events";
 import { learningEventStore } from "@/lib/learning-events-store";
-import { mayaCalls, FAKE_MODEL_ID, type CallSeams, type CallModelOptions, type MayaCalls, type SpendCall } from "@/lib/maya-call";
+import { FAKE_MODEL_ID, type CallSeams, type OwedAlerts, type CallModelOptions, type SpendCall } from "@/lib/maya-call";
 import { callAlerts } from "@/lib/maya-call-alert";
 import { mayaAlertLedger } from "@/lib/maya-call-alert-store";
 import { writeNoteAfterCall } from "@/lib/maya-call-note-server";
@@ -26,7 +27,7 @@ import { wordingHistoryStore } from "@/lib/maya-wording-history-store";
 import { chargeOf, type SpendLedger } from "@/lib/maya-spend";
 import { profileAi } from "@/lib/maya-spend-ai";
 import { mayaCallSpend, mayaSpendLedger, meteredClient, preparedClient } from "@/lib/maya-spend-server";
-import { workbookStore } from "@/lib/workbook-store";
+import { teachingReader } from "@/lib/maya-memory-server";
 
 type Env = Readonly<Record<string, string | undefined>>;
 
@@ -69,10 +70,7 @@ async function rebuild(db: SupabaseClient<Database>, env: Env, ledger: SpendLedg
     const { ai, keepFindings } = plain && options.call && plain.model !== "fake"
       ? await profileAi(ledger, options.call, () => randomUUID(), (hooks) => aiClient(env, undefined, { ...hooks, usage })!)
       : { ai: plain, keepFindings: false };
-    const workbooks = workbookStore(db);
-    const tests = assessmentQuestionReader(db);
-    const questions: QuestionReader = { question: (ref) => (ref.source === "workbook" ? workbooks.question(ref) : tests.question(ref)) };
-    const result = await rebuildChildProfile(childId, { profiles: childProfileStore(db), events: learningEventStore(db), ai, keepFindings, questions });
+    const result = await rebuildChildProfile(childId, { profiles: childProfileStore(db), events: learningEventStore(db), ai, keepFindings, questions: childProfileQuestionReader(db) });
     return result.built === true;
   } catch {
     monitorProduct("maya.recovery_failed", { callId: options.call?.id, step: "profile" });
@@ -80,12 +78,13 @@ async function rebuild(db: SupabaseClient<Database>, env: Env, ledger: SpendLedg
   }
 }
 
-export function callSeams(db: SupabaseClient<Database>, options: { env?: Env; origin?: string; rebuild?: CallSeams["rebuild"]; transport?: MailTransport } = {}): CallSeams {
+export function callSeams(db: SupabaseClient<Database>, options: { env?: Env; origin?: string; rebuild?: CallSeams["rebuild"]; transport?: MailTransport } = {}): CallSeams & { alerts: OwedAlerts } {
   const env = options.env ?? process.env;
   const ledger = mayaSpendLedger(db, { env });
   const meter = (call: SpendCall | undefined, how?: CallModelOptions) => (call ? { ledger, call, newId: () => randomUUID(), ...how } : undefined);
   return {
     tutorFamilies: env.MAYA_TUTOR_FAMILIES === "on",
+    ...(memoryAvailable(env.MAYA_MEMORY) ? { teaching: teachingReader(db, memoryAvailable(env.MAYA_MEMORY_VOICE)) } : {}),
     streamChat: mayaChatStreamEnabled(env.MAYA_CHAT_STREAMING_ENABLED, Date.now()),
     alerts: callAlerts({ ledger: mayaAlertLedger(db), to: env.SIGNUP_NOTIFY_EMAIL || null, origin: options.origin ?? siteOrigin(env), transport: options.transport }),
     store: mayaCallStore(db),
@@ -104,5 +103,3 @@ export function callSeams(db: SupabaseClient<Database>, options: { env?: Env; or
     seed: () => randomInt(0, 2 ** 32),
   };
 }
-
-export const callsOn = (db: SupabaseClient<Database>, options?: Parameters<typeof callSeams>[1]): MayaCalls => mayaCalls(callSeams(db, options));

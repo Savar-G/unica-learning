@@ -25,6 +25,7 @@ export interface MathReviewResult {
   reason: string;
   retried?: true;
   malformed?: true;
+  corrects?: string[];
 }
 
 export interface MathReview {

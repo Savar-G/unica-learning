@@ -119,7 +119,7 @@ const CLAUSE_PARSERS: readonly ((part: string) => StepClause | null)[] = [
   },
   (part) => {
     const found = TOO_MUCH.exec(part);
-    return found ? { kind: "too-much", text: part, divisor: Number(found[1]), times: Number(found[2]), value: Number(found[3]) } : null;
+    return found ? { kind: "too-much", text: part, times: Number(found[1]), divisor: Number(found[2]), value: Number(found[3]) } : null;
   },
   (part) => {
     const found = BRING_DOWN.exec(part);
@@ -161,7 +161,7 @@ const isDividing = (clauses: readonly StepClause[]): boolean => clauses.some((c)
 
 export function multipleOf(text: string): { divisor: number; times: number } | null {
   const found = MULTIPLE.exec(text);
-  return found && { divisor: Number(found[1]), times: Number(found[2]) };
+  return found && { times: Number(found[1]), divisor: Number(found[2]) };
 }
 
 function divisionClauseProblem(clauses: readonly StepClause[]): ClauseProblem | null {

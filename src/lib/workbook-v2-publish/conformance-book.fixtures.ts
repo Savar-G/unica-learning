@@ -1,6 +1,6 @@
 import { upperAlgebraSide } from "../workbook-v2/testing/upper-algebra-side";
 import { algebraSide } from "../workbook-v2/testing/algebra-side";
-import { FULL_BOOK_SNAPSHOT } from "./full-book";
+import { LEGACY_FULL_BOOK_SNAPSHOT } from "./full-book";
 
 const fractionSide = { instruction: "Write each fraction in the form it asks for.", template: "expressions-1x10", rows: [
         {"id": "to-mixed", "shape": "frac.to-mixed", "items": 3, "limits": {"bottom": {"min": 2, "max": 12}, "whole": {"min": 1, "max": 9}, "wholeAnswer": "allowed", "reduces": "allowed"}},
@@ -10,8 +10,8 @@ const fractionSide = { instruction: "Write each fraction in the form it asks for
       ] };
 
 export const CONFORMANCE_SNAPSHOT = {
-  ...FULL_BOOK_SNAPSHOT,
-  sheets: FULL_BOOK_SNAPSHOT.sheets.map(sheet => sheet.id === "add-and-take-away" || sheet.id.startsWith("add-and-take-away-")
+  ...LEGACY_FULL_BOOK_SNAPSHOT,
+  sheets: LEGACY_FULL_BOOK_SNAPSHOT.sheets.map(sheet => sheet.id === "add-and-take-away" || sheet.id.startsWith("add-and-take-away-")
     ? { ...sheet, back: fractionSide }
     : sheet.id === "times-facts" || sheet.id.startsWith("times-facts-") ? { ...sheet, back: sheet.id === "times-facts-2" ? upperAlgebraSide : algebraSide } : sheet),
 };

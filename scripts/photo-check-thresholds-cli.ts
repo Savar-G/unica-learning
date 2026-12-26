@@ -1,15 +1,18 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
-import { resolve } from "node:path";
+import { dirname, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { decisionClient } from "../src/lib/decision-client";
 import { createHash } from "node:crypto";
-import { kindThreshold, parseMaxUsd, runKindSet, runThresholdSet, type PhotoKind } from "../src/lib/photo-check-thresholds";
+import { bookSet, photoKind, type BookSetBook } from "../src/lib/photo-check-book-set";
+import { kindThreshold, parseMaxUsd, runKindSet, runThresholdSet, type KindRow, type PhotoKind } from "../src/lib/photo-check-thresholds";
 import { PHOTO_CHECK_QUESTIONS, PHOTO_PROBLEMS, chooseThreshold, photoCheckImage, type PhotoProblem } from "../src/lib/scan-photo-check";
 
 const { values: v } = parseArgs({ options: {
   set: { type: "string" }, physical: { type: "string" }, estimate: { type: "boolean" }, model: { type: "string" }, runs: { type: "string", default: "1" }, "max-usd": { type: "string", default: "0.5" },
   question: { type: "string", default: "blurry" }, out: { type: "string", default: ".workbook-sample/photo-check" },
+  with: { type: "string", multiple: true }, book: { type: "string" }, photos: { type: "string" }, labels: { type: "string" },
 } });
+if (v.book) { await prepareBook(v.book, v.photos, v.labels, v.out!); process.exit(0); }
 if (v.physical) { await physical(v.physical); process.exit(0); }
 if (!v.set) throw new Error("--set DIR or --physical DIR is required");
 const question = v.question as PhotoProblem;
@@ -56,13 +59,43 @@ async function physical(dir: string) {
   const client = decisionClient(process.env, v.model, { timeout: 20_000, maxRetries: 0, usage: { feature: "photo_check", context: "evaluation" } });
   if (!client) throw new Error("SCAN_MARKING_OPENROUTER_API_KEY is not set");
   const { rows, cap } = await runKindSet({ client, maxUsd, runs, photos });
-  const thresholds = PHOTO_PROBLEMS.map((p) => kindThreshold(rows, p));
+  const earlier = await Promise.all((v.with ?? []).map(async (f) => {
+    const prior = JSON.parse(await readFile(f, "utf8")) as { summary: { model: string }; rows: KindRow[] };
+    if (prior.summary.model !== client.model) throw new Error(`--with ${f}: model ${prior.summary.model}, not ${client.model}`);
+    return prior.rows;
+  }));
+  const all = [...earlier.flat(), ...rows];
+  if (new Set(all.map((r) => `${r.run}:${r.photo}`)).size !== all.length) throw new Error("--with: the same photo name in two sets");
+  const thresholds = PHOTO_PROBLEMS.map((p) => kindThreshold(all, p));
   const ms = rows.flatMap((r) => (r.ms === null ? [] : [r.ms])).sort((a, b) => a - b);
-  const summary = { model: client.model, runs, kinds, refusedBeforeTheCheck: refused, photos: photos.map(({ id, kind, sha256 }) => ({ id, kind, sha256 })), thresholds,
+  const summary = { model: client.model, runs, kinds, withRows: earlier.flat().length, withKinds: Object.fromEntries((["clear", ...PHOTO_PROBLEMS] as PhotoKind[]).map((k) => [k, new Set(earlier.flat().filter((r) => r.kind === k).map((r) => r.photo)).size])), refusedBeforeTheCheck: refused, photos: photos.map(({ id, kind, sha256 }) => ({ id, kind, sha256 })), thresholds,
     spentUsd: Math.round(cap.spentUsd * 1e6) / 1e6, unpricedAttempts: rows.reduce((n, r) => n + r.unpriced, 0),
     p50Ms: ms[Math.floor(ms.length / 2)], p95Ms: ms[Math.floor(ms.length * 0.95)], failed: rows.filter((r) => r.error).length, maxUsd };
   await mkdir(v.out!, { recursive: true });
   await writeFile(resolve(v.out!, `physical-${client.model.replace("/", "_")}.json`), JSON.stringify({ summary, rows }, null, 2) + "\n");
   console.log(JSON.stringify(summary, null, 2));
   console.log(rows.map((r) => `${r.run}\t${r.kind.padEnd(6)}\t${PHOTO_PROBLEMS.map((p) => `${p} ${r.probabilities[p]?.toFixed(3) ?? "-"}`).join("  ")}\t${r.photo}${r.error ? `\t${r.error}` : ""}`).join("\n"));
+}
+
+async function prepareBook(bookPath: string, photosDir: string | undefined, labelsPath: string | undefined, out: string) {
+  if (!photosDir || !labelsPath) throw new Error("--book needs --photos DIR and --labels CSV");
+  const raw = JSON.parse(await readFile(bookPath, "utf8")) as Omit<BookSetBook, "pages"> & { pages: (Omit<BookSetBook["pages"][number], "printed"> & { printed: string })[] };
+  const book: BookSetBook = { ...raw, pages: await Promise.all(raw.pages.map(async (p) => ({ ...p, printed: new Uint8Array(await readFile(resolve(dirname(bookPath), p.printed))) }))) };
+  const lines = (await readFile(labelsPath, "utf8")).split(/\r?\n/).filter((l) => l.trim());
+  if (lines[0]?.replace(/\s/g, "") !== "file,label") throw new Error("--labels: the first line must be the header file,label");
+  const rows = lines.slice(1).map((l, i) => {
+    const cut = l.lastIndexOf(",");
+    if (cut < 1) throw new Error(`--labels line ${i + 2}: expected file,label`);
+    return [l.slice(0, cut), l.slice(cut + 1)];
+  });
+  const photos = await Promise.all(rows.map(async ([file, label], i) => ({ id: `photo-${String(i + 1).padStart(2, "0")}`, source: file, kind: photoKind(label), bytes: new Uint8Array(await readFile(resolve(photosDir, file))) })));
+  const results = await bookSet(book, photos);
+  await mkdir(resolve(out, "images"), { recursive: true });
+  const named = (r: (typeof results)[number]) => `${r.id}${r.kind === "clear" ? "" : `-${r.kind}`}.jpg`;
+  for (const r of results) if (r.straight) await writeFile(resolve(out, "images", named(r)), r.straight);
+  const set = { source: "book", photos: results.map((r) => ({ mapping: { file: named(r) }, status: r.status, reason: r.reason, page: r.page, photo: { image: { path: `images/${named(r)}` } } })) };
+  await writeFile(resolve(out, "set.json"), JSON.stringify(set, null, 2) + "\n");
+  await writeFile(resolve(out, "sources.json"), JSON.stringify(photos.map((p) => ({ id: p.id, source: p.source, kind: p.kind })), null, 2) + "\n");
+  const count = (status: string) => Object.fromEntries((["clear", ...PHOTO_PROBLEMS] as PhotoKind[]).map((k) => [k, results.filter((r) => r.kind === k && r.status === status).length]));
+  console.log(JSON.stringify({ photos: photos.length, pages: results.length, ready: count("ready"), refused: count("refused"), reasons: results.filter((r) => r.status === "refused").reduce<Record<string, number>>((a, r) => ({ ...a, [r.reason!]: (a[r.reason!] ?? 0) + 1 }), {}) }, null, 2));
 }

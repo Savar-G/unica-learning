@@ -7,6 +7,13 @@ export interface FractionStory { fractionSum: readonly string[] }
 export type FixedStory = FractionStory | RationalStory;
 export type StoryExpr = Expr | FixedStory;
 export const isFixedStory = (expr: StoryExpr): expr is FixedStory => "fractionSum" in expr || "rational" in expr;
+
+export function hasStoryMultiplicationOrDivision(expr: StoryExpr): boolean {
+  if ("rational" in expr) return /[×÷]/.test(expr.rational.formula);
+  return "op" in expr && (expr.op === "×" || expr.op === "÷"
+    || hasStoryMultiplicationOrDivision(expr.left) || hasStoryMultiplicationOrDivision(expr.right));
+}
+
 type StorySolution = { ok: true; value: string; lines: string[] } | { ok: false; problem: string };
 
 export function isStoryAddend(text: unknown): text is string {

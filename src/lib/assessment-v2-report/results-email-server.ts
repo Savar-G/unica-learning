@@ -4,7 +4,7 @@ import { supabaseAssessmentV2Store } from "@/lib/assessment-v2-attempt/supabase-
 import { SUPPORT_EMAIL, WEBSITE } from "@/lib/contact";
 import type { Database } from "@/lib/database";
 import { emailConfigProblem, sendEmail, type MailTransport } from "@/lib/email-delivery";
-import { reportPath } from "@/lib/report-view";
+import { reportPath } from "@/lib/report-path";
 import { supabaseV2ChildReader } from "./child-reader";
 import { renderResultsEmail } from "./results-email";
 

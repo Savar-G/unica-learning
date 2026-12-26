@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { Raster } from "@/lib/scan-calibration";
 import { drawDigit } from "@/lib/scan-synthetic";
 import { calibrate, chromium, photoOf, SIZE } from "@/lib/scan-binding-chromium-harness";
-import { describeMatrixPart, matrixBooks, matrixConditions, partOfFile, PARTS, shownInPart } from "@/lib/scan-binding-scale-matrix";
+import { describeMatrixPart, matrixBooks, matrixConditions, partOfFile, PARTS, shownAt, shownInPart, wrongPagesFor } from "@/lib/scan-binding-scale-matrix";
 
 const ctx = describeMatrixPart(import.meta.url);
 
@@ -37,8 +37,15 @@ describe("the plan of the page matrix", () => {
       expect(shown(pages, full), `${pages} pages`).toEqual(Array.from({ length: pages }, (_, i) => i));
     }
     expect([1, 2, 3].map((part) => shownInPart(part, 6, false))).toEqual([[0, 3], [1, 4], [2, 5]]);
-    expect(matrixConditions(false).length * shown(6, false).length).toBe(42);
-    expect(matrixConditions(false).length * shown(6, false).length * 5).toBe(210);
+    const pages = shown(6, false), quick = matrixConditions(false).map((_, at) => shownAt(at, pages, false));
+    expect(quick.map((at) => at.length)).toEqual([3, 3, 3, 3, 3, 3, 3]);
+    for (const page of pages) {
+      const others = pages.filter((p) => p !== page);
+      const met = quick.flatMap((at, condition) => at.includes(page) ? wrongPagesFor(others, condition, false) : []);
+      expect(new Set(met), `page ${page} meets every other page`).toEqual(new Set(others));
+    }
+    expect(shownAt(3, pages, true)).toEqual(pages);
+    expect(wrongPagesFor(pages, 3, true)).toEqual(pages);
   });
 });
 

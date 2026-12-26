@@ -157,7 +157,7 @@ function NeedsList({ d, ctx }: { d: Dashboard; ctx: Ctx }) {
   return (
     <>
       {d.needs.map((n) => (
-        <section key={n.title} className={`ap-need is-${n.tone}`} aria-label={n.title}>
+        <section key={n.title} className="ap-need" aria-label={n.title}>
           <h2>{n.title} <span>{n.families.filter((f) => !f.test).length}</span></h2>
           <p>{n.detail}.</p>
           <FamilyRows d={d} ctx={ctx} families={n.families} />

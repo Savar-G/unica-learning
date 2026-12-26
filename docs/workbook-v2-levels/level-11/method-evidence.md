@@ -1,8 +1,8 @@
 # Level 11 method decisions
 
-The method tool has no verified teaching examples for Level K. Each choice below needs an approval or a written replacement in UNI-214. Captured sides are listed for private comparison. Their method-evidence status stays unchanged.
+The method tool has no verified teaching examples for Level K. The choices below were approved on 2026-12-01 ([approvals](approvals.json)). Captured sides are listed for private comparison. Their method-evidence status stays unchanged.
 
-| Topic | Captured sides | Teaching method to confirm |
+| Topic | Captured sides | Teaching method |
 | --- | --- | --- |
 | 11-1 | 1a, 4a, 5a, 8a, 9a | Use a value table to plot a line. Read its intercepts, find its slope from a pair of points, and solve simultaneous equations to locate the intersection of lines. |
 | 11-2 | 11a, 13a, 16a, 19b, 20a | Plot a parabola with pairs of equidistant inputs. Rewrite a quadratic in vertex form to locate the turning point, then equate a line and a quadratic to find crossings. |

@@ -1,4 +1,5 @@
 import { duration, levelText, whenExact, type AnswerLine, type ShownLine } from "@/lib/admin-view";
+import { FactLine } from "@/components/fact-line";
 import { Chip } from "@/components/admin";
 import { RecordFacts } from "@/components/admin-records";
 import { BarGraph, ChoiceFace, PromptText } from "@/components/test-figures";
@@ -29,7 +30,7 @@ function awayText({ away }: AnswerLine["timeline"]): string {
 export const changeCount = (line: AnswerLine) => (line.timeline.changes === null ? "-" : String(line.timeline.changes.length));
 export const readAloudCount = (line: AnswerLine) => (line.timeline.readAloud === null ? "-" : String(line.timeline.readAloud.count));
 export const awayCount = (line: AnswerLine) =>
-  line.timeline.away === null ? "-" : line.timeline.away.count === 0 ? "0" : `${line.timeline.away.count} · ${duration(line.timeline.away.ms)}`;
+  line.timeline.away === null ? "-" : line.timeline.away.count === 0 ? "0" : `${line.timeline.away.count}, ${duration(line.timeline.away.ms)}`;
 
 export function QuestionTimeline({ lines }: { lines: AnswerLine[] }) {
   if (lines.length === 0) return <p className="adm-empty">No answers yet.</p>;
@@ -38,8 +39,10 @@ export function QuestionTimeline({ lines }: { lines: AnswerLine[] }) {
     return <li key={a.number} id={`question-${a.number}`}>
       <h3>Question {a.number}</h3>
       <p className="adm-sub">
-        {a.stage ? `Stage ${a.stage}` : "Stage -"} · {a.level === null ? "level -" : `level ${levelText(a.level)} / ${a.strand}`} ·{" "}
-        <span className="adm-mono">{a.templateId ?? "no template"}</span> · BC {a.standard ?? "-"}
+        <FactLine items={[
+          `Stage ${a.stage || "-"}`, a.level === null ? "Level -" : `Level ${levelText(a.level)} / ${a.strand}`,
+          <span key="template" className="adm-mono">{a.templateId ?? "No template"}</span>, `BC ${a.standard ?? "-"}`,
+        ]} />
       </p>
       <div className="adm-timeline-q">{a.prompt === null ? <p className="adm-note">The question is not in the stored test ({a.questionId}).</p> : <p><PromptText text={a.prompt} /></p>}
         {a.figure?.kind === "bars" && <BarGraph figure={a.figure} />}

@@ -40,7 +40,8 @@ async function start(f) {
   const row=await b.store.cardRow(f.k2);
   const store={...b.store,
     cardRow:async()=>({...row,planStart:parsed((await db.query('select family_plan_start_answer(s,false) a from plan_starts s where card_setup_id=$1 order by generation desc limit 1',[f.k2])).rows[0]?.a)}),
-    admitPlanStart:async(card,generation,key,pm,terms)=>parsed(await rpc('admit_family_plan_start',[card,generation,key,pm,terms.purpose,terms.monthlyCents,terms.revision??''])),
+    claimPlanStart:async(card,generation,key,pm,_claim,terms)=>({claim:'held',...parsed(await rpc('admit_family_plan_start',[card,generation,key,pm,terms.purpose,terms.monthlyCents,terms.revision??'']))}),
+    sendPlanStart:async()=>true,
     finishPlanStart:async(card,generation,o)=>{await rpc('finish_plan_start',[card,generation,o.state,o.subscription??null,o.firstCharge??null,o.email??false]);},
   };
   const {stripe,writes}=client();

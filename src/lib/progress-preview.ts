@@ -2,7 +2,7 @@ import "server-only";
 import type { Level } from "@/lib/assessment";
 import { formatInZone, zoneForProvince } from "@/lib/family-time";
 import type { ReportView } from "@/lib/report-view";
-import { curriculumFor, type Curriculum } from "@/lib/workbook-curriculum";
+import type { Curriculum } from "@/lib/workbook-curriculum";
 
 export const DAYS_A_WEEK = 5;
 export const BOOK_DAYS = 10;
@@ -62,13 +62,16 @@ export function skillRows(today: Level, goal: Level): ProgressPreview["rows"] {
   });
 }
 
-export function createProgressPreview(enabled: boolean): typeof buildProgressPreview {
-  return enabled ? buildProgressPreview : () => null;
+type CurriculumSource = () => Curriculum | null;
+
+export function createProgressPreview(source: CurriculumSource | null) {
+  return (v: ReportView, curriculum?: Curriculum | null, now?: number): ProgressPreview | null =>
+    source ? buildProgressPreview(v, curriculum === undefined ? source() : curriculum, now) : null;
 }
 
-export const progressPreview = createProgressPreview(false);
+export const progressPreview = createProgressPreview(null);
 
-function buildProgressPreview(v: ReportView, curriculum: Curriculum | null = curriculumFor("bc"), now?: number): ProgressPreview | null {
+function buildProgressPreview(v: ReportView, curriculum: Curriculum | null, now?: number): ProgressPreview | null {
   const book = v.bookOne;
   if (!book || !curriculum || v.model.callToAction !== "card") return null;
   const start = curriculum.levels.find((l) => l.number === book.level);

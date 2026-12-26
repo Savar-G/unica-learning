@@ -162,12 +162,12 @@ describe.skipIf(skipTypstTests())("a cover drawn by Typst", () => {
     expect(pdf).toMatch(/\/BaseFont\s*\/[A-Z]{6}\+Geist-Light/);
     expect(drawn.fits.map((f) => f.name)).toEqual(expect.arrayContaining(["headline", "topic-lines", "box", "plan"]));
     expect(drawn.fits.find((f) => f.name === "topic-lines")?.used).toBe(2);
-  }, 60_000);
+  });
 
   it("gives the same bytes for the same words", async () => {
     const r = await renderer();
     expect(sha256((await r.render(model())).pdf)).toBe(sha256((await r.render(model())).pdf));
-  }, 60_000);
+  });
 
   it("refuses a topic of 3 lines and a box below 1000 px", async () => {
     const long = "Bullet ".repeat(30).trim();
@@ -176,11 +176,11 @@ describe.skipIf(skipTypstTests())("a cover drawn by Typst", () => {
       expect.stringMatching(/the cover topic \(lines\) needs 3 and has room for 2/),
       expect.stringMatching(/the white box \(its bottom\) needs .* has room for 750/),
     ]));
-  }, 60_000);
+  });
 
   it("draws one image a page", async () => {
     const images = await (await renderer()).images(model());
     expect(images).toHaveLength(COVER_PAGE_COUNT);
     for (const png of images) expect([Buffer.from(png).readUInt32BE(16), Buffer.from(png).readUInt32BE(20)]).toEqual([1275, 1650]);
-  }, 60_000);
+  });
 });

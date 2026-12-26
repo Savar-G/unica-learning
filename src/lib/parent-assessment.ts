@@ -1,5 +1,3 @@
-import { PLANS } from "@/lib/site";
-import { familyPlanWords as w, familyWindowWords, type FamilyPlanOffer } from "@/lib/family-plan-words";
 import type { StartState } from "@/lib/assessment";
 import type { ChildStage } from "@/lib/child-stage";
 import type { ChildView } from "@/lib/parent-view";
@@ -42,32 +40,10 @@ export function otherTests(child: Pick<ChildView, "finishedTests">, reportId: st
   return child.finishedTests.map((t) => ({ href: reportPath(t.reportId), date: date(t.finishedAt), current: t.reportId === reportId }));
 }
 
-export interface FreeMonthWords {
-  title: string;
-  button: string;
-  note: string;
-  bar: string;
-  notSaved: string;
-}
-
-export const freeMonthWords = (name: string, offer: FamilyPlanOffer | null = { monthly: PLANS.one.price, window: "new" }): FreeMonthWords => ({
-  title: w.reportHeading(name),
-  button: w.reportButton,
-  note: "You add your card and shipping address on a secure payment page. Nothing is charged today.",
-  bar: `Nothing is charged today. ${familyWindowWords(offer)}`,
-  notSaved: `Your card is not saved yet, and nothing was charged. ${w.whenReady}`,
-});
-
 export interface Step {
   title: string;
   detail: string;
 }
-
-export const whatHappensNext = (name: string, offer: FamilyPlanOffer | null = { monthly: PLANS.one.price, window: "new" }): Step[] => [
-  { title: "We make Workbook 1", detail: `From this report, for ${name} only.` },
-  { title: "We mail it to your home", detail: "Delivery within Canada is included." },
-  { title: w.arrivalHeading, detail: familyWindowWords(offer) },
-];
 
 export interface TestWords {
   sub: string | null;
@@ -76,12 +52,12 @@ export interface TestWords {
   info: { heading: string; steps: Step[]; text?: undefined } | { heading: string; text: string; steps?: undefined };
 }
 
-const HOW_IT_WORKS = (name: string) => ({
+export const HOW_IT_WORKS = (name: string) => ({
   heading: "How it works",
   steps: [
     { title: `${name} takes the test`, detail: "On a laptop or tablet, alone, in one sitting." },
-    { title: "You get the report", detail: `By email, within minutes. It shows ${name}'s math level and the gaps to work on.` },
-    { title: "You choose what comes next", detail: "For the BC curriculum, start the plan from the report. You won't pay anything until the workbooks are ready to order." },
+    { title: "You get the report", detail: `We email you a link within minutes. It shows ${name}'s math level and the gaps to work on.` },
+    { title: "You choose what comes next", detail: "Start the plan from the report. You won't pay anything until the workbooks are ready to order." },
   ],
 });
 

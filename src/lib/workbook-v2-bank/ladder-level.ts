@@ -14,7 +14,9 @@ export interface QuestionAnswer { levelId: string; topicId: string; form: TestFo
 export interface ReadLevel { level: LadderLevel; answers: Record<string, QuestionAnswer> }
 export type LevelRead = { ok: true; read: ReadLevel } | { ok: false; problems: string[] };
 
-function checkedQuestions(topics: readonly Rec[], shapes: ShapeLibrary, place: string): { questions: CheckedTestQuestion[][]; problems: string[] } {
+interface CheckedLevel { questions: CheckedTestQuestion[][]; problems: string[] }
+
+function checkedQuestions(topics: readonly Rec[], shapes: ShapeLibrary, place: string): CheckedLevel {
   const problems: string[] = [];
   const questions = topics.map((topic) => {
     if (!Object.hasOwn(topic, "test")) return [];
@@ -31,6 +33,9 @@ function checkedQuestions(topics: readonly Rec[], shapes: ShapeLibrary, place: s
   });
   return { questions, problems };
 }
+
+export const checkedLevel = (snapshot: Rec, levelName: string, shapes: ShapeLibrary = SHAPES): CheckedLevel =>
+  checkedQuestions(recs(snapshot.topics), shapes, placeOf(snapshot, levelName));
 
 export const snapshotKeys = (snapshot: Rec, shapes: ShapeLibrary = SHAPES): Set<string> =>
   keysOf(checkedQuestions(recs(snapshot.topics), shapes, "").questions);
@@ -61,12 +66,14 @@ function keyTopicsOf(level: Rec, topicCount: number): number[] | null {
   return keys.length > 0 && ordered && keys[keys.length - 1] === topicCount ? keys : null;
 }
 
-export function ladderLevelOf(snapshot: Rec, levelId: string, levelName: string, shapes: ShapeLibrary = SHAPES, shared: ReadonlySet<string> = new Set()): LevelRead {
+export function ladderLevelOf(
+  snapshot: Rec, levelId: string, levelName: string, shapes: ShapeLibrary = SHAPES, shared: ReadonlySet<string> = new Set(),
+  checked: CheckedLevel = checkedLevel(snapshot, levelName, shapes),
+): LevelRead {
   const place = placeOf(snapshot, levelName);
   const topics = recs(snapshot.topics);
   const keys = keyTopicsOf(isRec(snapshot.level) ? snapshot.level : {}, topics.length);
   if (topics.length === 0 || !keys) return { ok: false, problems: [`${place} has no groups of topics ending at key topics, so the placement test cannot use it.`] };
-  const checked = checkedQuestions(topics, shapes, place);
   const own = ownQuestions(checked.questions, shared);
   const short = shortOf(place, topics, keys, own);
   const problems = [...checked.problems];

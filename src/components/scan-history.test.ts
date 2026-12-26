@@ -17,7 +17,7 @@ afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi
 it("history groups retained results and links unfinished checks to the existing review", async () => {
   const paths: string[] = []; vi.stubGlobal("fetch", async (path: string) => { paths.push(path); return Response.json({ pages: [page], counts: { review: 1 }, after: "older" }); });
   await act(async () => root.render(createElement(ScanHistory, { parent: "parent", child: "child" })));
-  expect(host.textContent).toContain("Workbook 2 · Day 4"); expect(host.textContent).toContain("Showing 1 printed page"); expect(host.textContent).toContain("Photo no longer available"); expect(host.querySelector("a")?.getAttribute("href")).toBe("/account/scan/results/expired");
+  expect(host.textContent).toContain("Workbook 2, Day 4"); expect(host.textContent).toContain("Showing 1 printed page"); expect(host.textContent).toContain("Photo no longer available"); expect(host.querySelector("a")?.getAttribute("href")).toBe("/account/scan/results/expired");
   const more = [...host.querySelectorAll("button")].find((b) => b.textContent === "More pages")!; await act(async () => more.click()); expect(paths[1]).toContain("after=older");
 });
 it("a delayed history response cannot refill the replacement account", async () => {
@@ -191,4 +191,23 @@ it("ignores a late current-book refresh after More pages opens a past book", asy
   expect(host.textContent).toContain("Workbook 1");
   await act(async () => resume(listing([current])));
   expect(host.textContent).toContain("Workbook 1"); expect(host.textContent).not.toContain("Workbook 2");
+});
+
+it("asks only whether anything changed after the first answer, and asks for everything again after a failure", async () => {
+  vi.useFakeTimers();
+  const asked: URLSearchParams[] = [], replies = [
+    Response.json({ ...listing(), version: "one" }), Response.json({ unchanged: true }), Response.json({ ...listing([{ ...page, book: 9 }]), version: "two" }),
+    new Response(null, { status: 503 }), Response.json(listing())];
+  vi.stubGlobal("fetch", async (path: string) => { asked.push(new URL(path, "http://synthetic.local").searchParams); return replies.shift()!; });
+  const refresh = () => act(async () => { await vi.advanceTimersByTimeAsync(5000); });
+  await showHistory(); await refresh();
+  expect(host.textContent).toContain("Workbook 2");
+  await refresh();
+  expect(host.textContent).toContain("Workbook 9");
+  await refresh();
+  expect(host.querySelector('[role="alert"]')).not.toBeNull();
+  await refresh();
+  expect(host.textContent).toContain("Workbook 2");
+  expect(asked.map(query => query.get("known"))).toEqual([null, "one", "one", "two", null]);
+  expect(asked.some(query => query.has("all"))).toBe(false);
 });

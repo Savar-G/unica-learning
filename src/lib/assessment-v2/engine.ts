@@ -1,5 +1,5 @@
 import { resultRecord } from "./record";
-import { answerList, liveRun, prepared, remember, sealLadder, sealRules, sealedLadder, sealedProbeKeys } from "./run-cache";
+import { answerList, frozenOrCopy, liveRun, prepared, remember, sealLadder, sealRules, sealedLadder, sealedProbeKeys } from "./run-cache";
 import { validateRules } from "./rules";
 import { Run } from "./run";
 import { keyTopicIds } from "./steps";
@@ -10,7 +10,7 @@ export function start(input: PlacementInput): PlacementState {
   validateRules(input.rules);
   const shared = sealedLadder(input.ladder);
   if (sealedProbeKeys(input.ladder) !== input.rules.probeKeyTopics) checkKeys(input);
-  const ladder = shared ? input.ladder : sealLadder(structuredClone(input.ladder), input.rules.probeKeyTopics);
+  const ladder = shared ? input.ladder : sealLadder(frozenOrCopy(input.ladder), input.rules.probeKeyTopics);
   const rules = sealRules(input.rules);
   return Object.freeze({ grade: input.grade, ladder, rules, seed: input.seed, answers: answerList([]) });
 }

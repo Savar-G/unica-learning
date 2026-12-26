@@ -7,7 +7,7 @@ const extensions = [".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs"
 const v1 = "src/lib/assessment/";
 const v2 = "src/lib/assessment-v2/";
 
-function shortest(starts, edges, blocked) {
+export function shortest(starts, edges, blocked) {
   const paths = starts.map(file => [file]);
   const seen = new Set(starts);
   for (const path of paths) {
@@ -21,7 +21,7 @@ function shortest(starts, edges, blocked) {
   }
 }
 
-export function checkPlacementImports(root, files, read = file => readFileSync(join(root, file), "utf8")) {
+export function runtimeImports(files, read) {
   const known = new Set(files.filter(file => !/\.test\.[cm]?[jt]sx?$/.test(file)));
   const cache = new Map();
   function edges(file) {
@@ -39,7 +39,11 @@ export function checkPlacementImports(root, files, read = file => readFileSync(j
     cache.set(file, resolved);
     return resolved;
   }
+  return { known, edges };
+}
 
+export function checkPlacementImports(root, files, read = file => readFileSync(join(root, file), "utf8")) {
+  const { known, edges } = runtimeImports(files, read);
   const violations = [];
   for (const entry of [v1 + "adaptive.ts", v1 + "session.ts", "src/lib/decision-client.ts"]) {
     if (!known.has(entry)) continue;

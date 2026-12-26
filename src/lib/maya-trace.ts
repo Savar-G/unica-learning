@@ -1,7 +1,7 @@
 import { SCOPE_REASONS } from "@/lib/maya/scope";
 import { createHash } from "node:crypto";
 import { ACK_PHRASES } from "@/lib/maya-voice-ack";
-import { ACTS, READ_REASONS, sentencesOf, SAFETY_GUIDANCE, ASSISTANCE, heldSentences, INTERRUPTS, MAIN_STATES, NEVER_SAY_IDS, PATIENT_LINES, PHRASES, type Act, type Outcome, type RefusalCode, type SessionState, type BoardRead, type TalkCheck } from "@/lib/maya";
+import { ACTS, READ_REASONS, sentencesOf, SAFETY_GUIDANCE, ASSISTANCE, heldSentences, INTERRUPTS, isHelloLine, MAIN_STATES, NEVER_SAY_IDS, PATIENT_LINES, PHRASES, type Act, type Outcome, type RefusalCode, type SessionState, type BoardRead, type TalkCheck } from "@/lib/maya";
 
 export interface TraceRefusal {
   code: RefusalCode | "board_refused";
@@ -113,6 +113,8 @@ export interface TraceMath {
   verdict: "true" | "false" | "unsure";
   reason: string;
   retried?: true;
+  line?: number;
+  corrects?: string[];
 }
 
 export interface TraceOutput {
@@ -164,6 +166,7 @@ export function boardFateCounts(board: readonly TraceBoardBatch[]): TraceBoardFa
 }
 
 export interface MayaTrace {
+  live?: import("@/lib/maya-live-report").LiveReport;
   preparations?: import("@/lib/maya-prepared").PrepareRecord[];
   kind: typeof TRACE_KIND;
   version: (typeof TRACE_VERSIONS)[number];
@@ -330,7 +333,7 @@ function checkAttempt(a: unknown, path: string) {
     need(Array.isArray(x.math) && x.math.length > 0, `${path}.math`, "a list of math-truth reviews");
     (x.math as unknown[]).forEach((m, i) => {
       const y = m as Record<string, unknown>;
-      need(isObject(m) && Object.keys(y).every((k) => ["sentence", "verdict", "reason", "retried"].includes(k)) && isText(y.sentence) && oneOf(["true", "false", "unsure"], y.verdict) && typeof y.reason === "string" && (y.retried === undefined || y.retried === true), `${path}.math[${i}]`, "a sentence, a verdict (true, false or unsure), a reason, and retried only as true");
+      need(isObject(m) && Object.keys(y).every((k) => ["sentence", "verdict", "reason", "retried", "line", "corrects"].includes(k)) && (y.corrects === undefined || (Array.isArray(y.corrects) && y.corrects.every(isText))) && isText(y.sentence) && (y.line === undefined || (Number.isSafeInteger(y.line) && (y.line as number) >= 0)) && oneOf(["true", "false", "unsure"], y.verdict) && typeof y.reason === "string" && (y.retried === undefined || y.retried === true), `${path}.math[${i}]`, "a sentence, a verdict (true, false or unsure), a reason, and retried only as true");
     });
   }
   if (x.talk !== undefined) {
@@ -416,7 +419,9 @@ function checkTurn(t: unknown, path: string, version: number): Record<string, un
           Array.isArray(o?.board) && o.board.length <= 1;
         const patient = o?.act === "wait" && Array.isArray(o?.say) && o.say.length === 1 && Array.isArray(o?.board) && o.board.length === 0 &&
           PATIENT_LINES.some((line) => [line, line.replace(/,? ?\{name\}/g, "")].includes((o.say as unknown[])[0] as string));
-        need(attempts.length === 1 && attempts[0].proposal === null && attempts[0].refusal === null && attempts[0].error === undefined && Array.isArray(o?.say) && o.say.length === 1 && (opening || patient || (exact.includes(o.say[0] as string) && Array.isArray(o?.board) && o.board.length === 0)), path, "controller output is exact safety guidance, the exact held lines, the code opening or a patient line only");
+        const quiet = o?.act === "open" && Array.isArray(o?.say) && o.say.length === 0 && Array.isArray(o?.board) && o.board.length <= 1;
+        const hello = ["open", "wait"].includes(o?.act as string) && Array.isArray(o?.say) && o.say.length === 1 && isHelloLine(String(o.say[0])) && Array.isArray(o?.board) && o.board.length === 0;
+        need(attempts.length === 1 && attempts[0].proposal === null && attempts[0].refusal === null && attempts[0].error === undefined && Array.isArray(o?.say) && (quiet || hello || opening || patient || (o.say.length === 1 && exact.includes(o.say[0] as string) && Array.isArray(o?.board) && o.board.length === 0)), path, "controller output is exact safety guidance, the exact held lines, the code opening, the short hello, a silent start or a patient line only");
       }
       if (attempts.length === 1 && attempts[0]?.source === "fallback") {
         const o = x.output as { act?: unknown; say?: unknown } | null;
@@ -669,36 +674,71 @@ function questionPhrases(trace: MayaTrace, childName: string | null): string[] {
   return [...new Set(pieces.filter((x) => holds.test(x)))].sort((a, b) => b.length - a.length);
 }
 
-const redactDeep = (x: unknown, name: string | null): unknown =>
-  typeof x === "string" ? redactText(x, name) : Array.isArray(x) ? x.map((v) => redactDeep(v, name)) : isObject(x) ? Object.fromEntries(Object.entries(x).map(([k, v]) => [k, redactDeep(v, name)])) : x;
+export function spokenRedactor(): (turn: TraceTurn) => TraceTurn {
+  const done = new Map<string, string>();
+  const clean = (text: string) => {
+    if (!done.has(text)) done.set(text, redactText(text));
+    return done.get(text)!;
+  };
+  return (t) => (t.kind === "child" ? { ...t, text: clean(t.text) }
+    : t.kind === "technical" ? { ...t, detail: clean(t.detail) }
+      : t.kind === "maya" && t.output ? { ...t, output: { ...t.output, say: t.output.say.map(clean) } } : t);
+}
 
 export function redactTrace(trace: MayaTrace, childName: string | null): MayaTrace {
+  const secrets = configuredSecrets();
+  function redactor(phrases: readonly string[] = []) {
+    const cache = new Map<string, string>();
+    return (text: string) => {
+      const cached = cache.get(text);
+      if (cached !== undefined) return cached;
+      const result = redactText(text, childName, secrets, phrases);
+      cache.set(text, result);
+      return result;
+    };
+  }
+
+  const clean = redactor();
   const keep = questionPhrases(trace, childName);
+  const cleanSay = keep.length ? redactor(keep) : clean;
+
+  function redactDeep(x: unknown): unknown {
+    if (typeof x === "string") return clean(x);
+    if (Array.isArray(x)) return x.map(redactDeep);
+    if (isObject(x)) return Object.fromEntries(Object.entries(x).map(([k, v]) => [k, redactDeep(v)]));
+    return x;
+  }
+
   const turns = trace.turns.map((t): TraceTurn => {
     switch (t.kind) {
       case "child":
       case "partial":
       case "maya_said":
-        return { ...t, text: redactText(t.text, childName) };
+        return { ...t, text: clean(t.text) };
       case "content_problem":
-        return { ...t, detail: redactText(t.detail, childName) };
       case "technical":
-        return { ...t, detail: redactText(t.detail, childName) };
+        return { ...t, detail: clean(t.detail) };
       case "maya":
         return {
           ...t,
           attempts: t.attempts.map((a) => ({
             ...a,
-            proposal: redactDeep(a.proposal, childName),
-            refusal: a.refusal ? { ...a.refusal, reason: redactText(a.refusal.reason, childName) } : null,
-            ...(a.talk ? { talk: a.talk.map((x) => redactDeep(x, childName) as TraceTalk) } : {}),
-            ...(a.math ? { math: a.math.map((x) => ({ ...x, sentence: redactText(x.sentence, childName), reason: redactText(x.reason, childName) })) } : {}),
+            proposal: redactDeep(a.proposal),
+            refusal: a.refusal ? { ...a.refusal, reason: clean(a.refusal.reason) } : null,
+            ...(a.talk ? { talk: a.talk.map((x) => redactDeep(x) as TraceTalk) } : {}),
+            ...(a.math ? { math: a.math.map((x) => ({ ...x, sentence: clean(x.sentence), reason: clean(x.reason) })) } : {}),
           })),
-          output: t.output ? { ...t.output, say: t.output.say.map((x) => redactText(x, childName, configuredSecrets(), keep)) } : null,
+          output: t.output ? { ...t.output, say: t.output.say.map(cleanSay) } : null,
         };
       default:
         return t;
     }
   });
-  return { ...trace, turns, ...(trace.obligations ? { obligations: trace.obligations.map((o) => ({ ...o, ...(o.text !== undefined ? { text: redactText(o.text, childName) } : {}), ...(o.alternatives ? { alternatives: o.alternatives.map((s) => redactText(s, childName)) } : {}) })) } : {}) };
+  if (!trace.obligations) return { ...trace, turns };
+  const obligations = trace.obligations.map((o) => ({
+    ...o,
+    ...(o.text !== undefined ? { text: clean(o.text) } : {}),
+    ...(o.alternatives ? { alternatives: o.alternatives.map(clean) } : {}),
+  }));
+  return { ...trace, turns, obligations };
 }

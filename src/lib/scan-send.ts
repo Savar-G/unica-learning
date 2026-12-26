@@ -3,6 +3,7 @@ import { monitorProduct } from "@/lib/product-monitoring";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database";
 import { scanChecksDecision, type Env } from "@/lib/scan-marking-access";
+import { openMarksReadyNotice } from "@/lib/marks-ready-server";
 
 export const HOLD_SECONDS = 10;
 export const MAX_HOLD_SECONDS = 600;
@@ -55,7 +56,10 @@ export async function sendGroups(db: SupabaseClient<Database>, parent: string, g
     const newlySent = receipt ? receipt.newly_sent : send === "send_due_scan_photos" ? sent : [];
     out.byChild.push({ child, sent });
     out.sent.push(...sent);
-    if (newlySent.length) monitorProduct("scan.send_accepted", { count: newlySent.length });
+    if (newlySent.length) {
+      monitorProduct("scan.send_accepted", { count: newlySent.length });
+      await openMarksReadyNotice(db, parent, child, newlySent);
+    }
   }
   if (tried && failed === tried) throw new ReportedScanSendError();
   out.sent.sort();

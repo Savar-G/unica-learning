@@ -1,0 +1,35 @@
+.ph-head { margin-bottom: 8px; }
+.pd-shell .ph-date { margin: 0 0 6px; font: 400 14px/1.3 var(--sans); color: var(--ink-2); }
+.pd-shell .ph-hi { margin: 0; font: var(--parent-title-weight) clamp(26px, 2.2vw, 30px)/1.1 var(--sans); letter-spacing: -0.02em; color: var(--ink); overflow-wrap: anywhere; }
+
+.ph-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: stretch; }
+.ph-grid:empty { display: none; }
+
+.pd-shell .ph-week { display: flex; justify-content: space-between; margin: 0; padding: 8px 8px 16px; list-style: none; }
+.pd-shell .ph-day { display: grid; justify-items: center; gap: 6px; margin: 0; font: 400 13px/1.2 var(--sans); color: var(--ink-2); }
+.ph-dot { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; border: 1px solid var(--control-border); background: #fff; color: #fff; }
+.ph-day:is(.is-done, .is-today_done) .ph-dot { border: 2px solid var(--done); background: var(--done); }
+.ph-day.is-today .ph-dot { border: 2px solid var(--ink); }
+.ph-day.is-today_done .ph-dot { box-shadow: 0 0 0 2px #fff, 0 0 0 4px var(--ink); }
+.ph-day:is(.is-today, .is-today_done) { color: var(--ink); font-weight: var(--parent-status-weight); }
+.ph-dot .pd-icon { stroke-width: 2.2; }
+
+.pd-shell .ph-sum { margin: 0; padding: 16px 0; border-top: 1px solid var(--line-soft); font: 400 var(--parent-body-size)/1.55 var(--sans); color: var(--ink-2); }
+.ph-sum b, .ph-today { font-weight: var(--parent-item-weight); color: var(--ink); }
+.ph-today { text-decoration: none; }
+.ph-today:hover { text-decoration: underline; text-underline-offset: 3px; }
+.ph-week-card .ph-sum:last-child, .ph-grid .pd-box-body > .ph-sum:only-child { padding-bottom: 0; }
+.ph-acts { display: flex; flex-wrap: wrap; gap: 8px; }
+.ph-acts .btn { margin: 0; }
+
+@media (max-width: 899px) {
+  .ph-grid { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .pd-shell .ph-week { padding: 0 0 16px; }
+  .pd-shell .ph-hi { font-size: 26px; }
+  .ph-acts .btn { width: 100%; justify-content: center; min-height: 44px; }
+}
+
+@media (max-width: 599px) {
+  .pd-shell .pd-tiles > .pd-stat-wide { grid-column: 1 / -1; }
+  .pd-shell .pd-tiles:has(> .pd-stat-wide:last-child:nth-child(even)) > :nth-last-child(2) { grid-column: 1 / -1; }
+}

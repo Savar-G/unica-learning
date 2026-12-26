@@ -200,7 +200,7 @@ export function buildTeamDigest(rows: TeamDigestRows, period: DigestPeriod): Tea
     ...paymentFailed.map((p) => ({ text: `Payment failed (now), child ${short(p.childId)}`, path: `${ADMIN_PATH}/children/${p.childId}` })),
     ...(openStarts.length ? [{ text: `${plural(openStarts.length, "plan start")} open for more than ${OPEN_START_HOURS} hours`, path: `${ADMIN_PATH}/next-steps` }] : []),
     ...ending.map((p) => ({ text: `Plan set to end, child ${short(p.childId)}`, path: `${ADMIN_PATH}/children/${p.childId}` })),
-    ...(started.length ? [{ text: `${plural(started.length, "free month")} started`, path: `${ADMIN_PATH}/next-steps` }] : []),
+    ...(started.length ? [{ text: `${plural(started.length, "plan")} started`, path: `${ADMIN_PATH}/next-steps` }] : []),
     ...paying.map((p) => ({ text: `Paying, a Stripe payment event, child ${short(p.childId)}`, path: `${ADMIN_PATH}/children/${p.childId}` })),
   ]);
 

@@ -6,8 +6,6 @@ import { editSheet } from "@/lib/workbook-v2-bank/freeze.fixtures";
 import { commentProblem, COMMENT_MOST_CHARS, supabaseCommentStore, type CommentDraft, type NewComment } from "./comments";
 import { reviewWorld, SYNTH_LEVEL, SYNTH_SHEETS, type ReviewWorld } from "./review.fixtures";
 
-let world: ReviewWorld;
-beforeEach(async () => { world = await reviewWorld(); });
 const comment = (over: Partial<CommentDraft> = {}): NewComment => ({
   level_id: SYNTH_LEVEL, sheet_id: SYNTH_SHEETS.columns, revision: 1, seed: null, side: null, author: "Savar", body: "The carry box is tight.", ...over,
 } as NewComment);
@@ -16,6 +14,9 @@ const draft = (over: Partial<CommentDraft> = {}): CommentDraft => ({
 });
 
 describe("the comment store", () => {
+  let world: ReviewWorld;
+  beforeEach(async () => { world = await reviewWorld(); });
+
   it("adds a comment on the current revision and keeps it after the sheet changes", async () => {
     expect(await world.comments.addComment(comment({ seed: 2, side: "back" }))).toMatchObject({ ok: true, comment: { id: 1, revision: 1, seed: 2, side: "back", resolved: null } });
     await editSheet(world.bank, SYNTH_LEVEL, SYNTH_SHEETS.columns, (c) => { (c.front as { instruction: string }).instruction = "Multiply."; });
@@ -44,26 +45,95 @@ describe("the comment store", () => {
 });
 
 describe("the Supabase comment store", () => {
-  const fakeDb = (count: number) => {
-    const rows = Array.from({ length: count }, (_, i) => ({
-      id: i + 1, level_id: SYNTH_LEVEL, sheet_id: SYNTH_SHEETS.columns, revision: 1, seed: null, side: null, author: "Savar", body: `Comment ${i + 1}`,
-      created_at: "2026-12-05T12:00:00.000Z", bank_sheet_comment_resolutions: i === 0 ? { resolved_by: "Cedric", resolved_at: "2026-12-05T12:01:00.000Z" } : null,
-    }));
+  const fakeStore = (respond: (params: URLSearchParams) => Response) => {
     const fetch = async (input: string | URL | Request): Promise<Response> => {
       const url = new URL(input instanceof Request ? input.url : String(input));
       if (url.pathname !== "/rest/v1/bank_sheet_comments") throw new Error(`${url.pathname} is not modelled`);
-      const offset = Number(url.searchParams.get("offset") ?? 0);
-      return Response.json(rows.slice(offset, offset + Math.min(Number(url.searchParams.get("limit") ?? 1000), 1000)));
+      return respond(url.searchParams);
     };
-    return createClient<Database>("https://fixture.invalid", "synthetic-key", { auth: { persistSession: false }, global: { fetch } });
+    return supabaseCommentStore(createClient<Database>("https://fixture.invalid", "synthetic-key", {
+      auth: { persistSession: false }, db: { retry: false }, global: { fetch },
+    }));
+  };
+
+  const page = (rows: unknown[], params: URLSearchParams) => {
+    const offset = Number(params.get("offset"));
+    const limit = Math.min(Number(params.get("limit") ?? 1000), 1000);
+    return Response.json(rows.slice(offset, offset + limit));
   };
 
   it("reads every comment of a sheet past the row cap, so the newest shows and agrees with the open count", async () => {
-    const store = supabaseCommentStore(fakeDb(1001));
+    const rows = Array.from({ length: 1001 }, (_, i) => ({
+      ...comment(), id: i + 1, body: `Comment ${i + 1}`, created_at: "2026-12-05T12:00:00.000Z",
+      bank_sheet_comment_resolutions: i === 0 ? { resolved_by: "Cedric", resolved_at: "2026-12-05T12:01:00.000Z" } : null,
+    }));
+    const requests: URLSearchParams[] = [];
+    const store = fakeStore((params) => {
+      requests.push(params);
+      return page(rows, params);
+    });
     const comments = await store.readComments(SYNTH_SHEETS.columns);
+    expect(requests.map((p) => p.get("offset"))).toEqual(["0", "1000"]);
+    for (const params of requests) {
+      expect(params.get("sheet_id")).toBe(`eq.${SYNTH_SHEETS.columns}`);
+      expect(params.get("select")).toBe("id,level_id,sheet_id,revision,seed,side,author,body,created_at,bank_sheet_comment_resolutions(resolved_by,resolved_at)");
+    }
     expect(comments).toHaveLength(1001);
+    expect(comments[0]).toMatchObject({ author: "Savar", resolved: { by: "Cedric", at: "2026-12-05T12:01:00.000Z" } });
     expect(comments.at(-1)).toMatchObject({ id: 1001, body: "Comment 1001", resolved: null });
-    expect(comments.filter((c) => c.resolved === null)).toHaveLength((await store.openCounts(SYNTH_LEVEL)).get(SYNTH_SHEETS.columns)!);
+    expect((await store.openCounts(SYNTH_LEVEL)).get(SYNTH_SHEETS.columns)).toBe(comments.filter((c) => c.resolved === null).length);
+  });
+
+  it("counts only the requested level and uses the first resolution when the join returns an array", async () => {
+    const { columns, bars, stories } = SYNTH_SHEETS;
+    const rows = [
+      { level_id: SYNTH_LEVEL, sheet_id: columns, bank_sheet_comment_resolutions: { comment_id: 1 } },
+      { level_id: SYNTH_LEVEL, sheet_id: bars, bank_sheet_comment_resolutions: [] },
+      { level_id: "other", sheet_id: "other-sheet", bank_sheet_comment_resolutions: null },
+      { level_id: SYNTH_LEVEL, sheet_id: stories, bank_sheet_comment_resolutions: [{ comment_id: 4 }] },
+      { level_id: SYNTH_LEVEL, sheet_id: columns, bank_sheet_comment_resolutions: null },
+      { level_id: SYNTH_LEVEL, sheet_id: bars, bank_sheet_comment_resolutions: [null, { comment_id: 6 }] },
+    ];
+    const store = fakeStore((params) => Response.json(rows
+      .filter((row) => params.get("level_id") === `eq.${row.level_id}`)
+      .map(({ sheet_id, bank_sheet_comment_resolutions }) => ({ sheet_id, bank_sheet_comment_resolutions }))));
+    expect([...(await store.openCounts(SYNTH_LEVEL))]).toEqual([[bars, 2], [columns, 1]]);
+    expect([...(await store.openCounts("other"))]).toEqual([["other-sheet", 1]]);
+  });
+
+  it.each([
+    { size: 0, offsets: [0], open: 0 },
+    { size: 999, offsets: [0], open: 0 },
+    { size: 1000, offsets: [0, 1000], open: 0 },
+    { size: 1001, offsets: [0, 1000], open: 1 },
+    { size: 2001, offsets: [0, 1000, 2000], open: 1001 },
+  ])("pages through all $size comments in ID order with only the count fields", async ({ size, offsets, open }) => {
+    const rows = Array.from({ length: size }, (_, i) => ({
+      sheet_id: SYNTH_SHEETS.columns, bank_sheet_comment_resolutions: i < 1000 ? { comment_id: i + 1 } : null,
+    }));
+    const requests: Record<string, string>[] = [];
+    const store = fakeStore((params) => {
+      requests.push(Object.fromEntries(params));
+      return page(rows, params);
+    });
+    expect([...(await store.openCounts(SYNTH_LEVEL))]).toEqual(open ? [[SYNTH_SHEETS.columns, open]] : []);
+    expect(requests).toEqual(offsets.map((offset) => ({
+      select: "sheet_id,bank_sheet_comment_resolutions(comment_id)", level_id: `eq.${SYNTH_LEVEL}`, order: "id.asc",
+      offset: String(offset), limit: "1000",
+    })));
+  });
+
+  it("propagates a malformed response as a count error", async () => {
+    const store = fakeStore(() => new Response("truncated JSON"));
+    await expect(store.openCounts(SYNTH_LEVEL)).rejects.toThrow("[sheet review] comment counts: truncated JSON");
+  });
+
+  it("rejects a dropped second page instead of returning partial counts", async () => {
+    const store = fakeStore((params) => {
+      if (params.get("offset") === "1000") throw new Error("connection dropped");
+      return page(Array(1000).fill({ sheet_id: SYNTH_SHEETS.columns, bank_sheet_comment_resolutions: null }), params);
+    });
+    await expect(store.openCounts(SYNTH_LEVEL)).rejects.toThrow(/\[sheet review\] comment counts: .*connection dropped/);
   });
 });
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildDashboard, type DashboardRows, type RangeKey, type RawSubscription } from "@/lib/admin-dashboard";
+import { buildDashboard, type Activity, type DashboardRows, type RangeKey, type RawSubscription } from "@/lib/admin-dashboard";
 import {
   CHECK_PLAN, DOT_CAP, NUDGES, PAYMENT_FAILING, barColumns, changeText, customerAction, customerLine, customersPanel, dotColumns, homeDate,
   incompleteNote, lastDays, markingPanel, neverStartedChildren, perDay, planCandidates, productionPanel, signupsPanel, sinceYesterday, spanOf,
@@ -227,7 +227,6 @@ describe("signups", () => {
     expect(d.funnel.find((f) => f.stage === "finished")?.inRange).toBe(2);
     const step = signupsPanel(d).funnel.find((f) => f.stage === "finished")!;
     expect(step).toMatchObject({ label: "Finished the test", n: 2 });
-    expect(signupsPanel(d).funnel.map((f) => f.label)).not.toContain("Report sent");
   });
 
   it("names who may need a nudge, from the dashboard's Needs you lists", () => {
@@ -304,7 +303,7 @@ describe("marking", () => {
     expect(m.sample).toBeNull();
     expect(m.oldest).toBe(ago(0, 5));
     expect(m.reasons).toEqual([{ text: waitReason("unreadable"), n: 2 }, { text: waitReason("blurry"), n: 1 }]);
-    expect(m.books).toEqual([{ childId: "c1", label: "Mira · Book 1", n: 2 }, { childId: "c2", label: "Theo · Book 1", n: 1 }]);
+    expect(m.books).toEqual([{ childId: "c1", label: "Mira, Book 1", n: 2 }, { childId: "c2", label: "Theo, Book 1", n: 1 }]);
   });
 
   it("shows the real total of 140 and labels the breakdown as of the oldest 100 (review #837 finding 6)", () => {
@@ -322,6 +321,8 @@ describe("marking", () => {
 });
 
 describe("since yesterday", () => {
+  const event = (at: string): Activity => ({ at, kind: "account", familyId: "a", familyName: "Arjun", text: "signed up" });
+
   it("shows the latest events since the start of yesterday, oldest first, without emails", () => {
     const d = dash(rows({
       parents: [parent("a", ago(0, 2), "Arjun"), parent("b", ago(1, 2), "Bea"), parent("c", ago(3), "Cy")],
@@ -333,5 +334,25 @@ describe("since yesterday", () => {
   it("keeps the newest few", () => {
     const parents = Array.from({ length: 10 }, (_, i) => parent(`p${i}`, ago(0, i + 1), `P${i}`));
     expect(sinceYesterday(dash(rows({ parents })), 3).map((a) => a.familyName)).toEqual(["P2", "P1", "P0"]);
+  });
+
+  it("stops reading the feed as soon as seven events qualify", () => {
+    const recent = Array.from({ length: 7 }, (_, i) => event(ago(0, i)));
+    const activity = [event(ago(3)), ...recent];
+    Object.defineProperty(activity, activity.length, { get() { throw new Error("Read past the seventh match"); } });
+    expect(sinceYesterday({ now: ago(0), activity })).toEqual(recent.reverse());
+  });
+
+  it("keeps feed order across gaps and applies the limit before reversing", () => {
+    const midnight = event("2026-11-09T07:00:00Z");
+    const today = event(ago(0));
+    const earlier = event(ago(0, 1));
+    const activity = [event("2026-11-09T06:59:59Z"), midnight, event(ago(0, -1)), today, event(ago(4)), earlier];
+    const d = { now: ago(0), activity };
+    expect(sinceYesterday(d)).toEqual([earlier, today, midnight]);
+    expect(sinceYesterday(d, 2)).toEqual([today, midnight]);
+    expect(sinceYesterday(d, 0)).toEqual([]);
+    expect(sinceYesterday(d, -1)).toEqual([today, midnight]);
+    expect(sinceYesterday(d, -4)).toEqual([]);
   });
 });

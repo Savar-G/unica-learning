@@ -3,7 +3,7 @@ import { planBook, wholeBookFindings } from "@/lib/workbook-v2/build/build-book"
 import { bookInput, requestProblem } from "./input";
 import { publishV2Book, resumeV2Book } from "./job";
 import { preparePace, reservedPace } from "./pace-plan";
-import { deps, memory, request } from "./publish.fixtures";
+import { deps, memory, request, stopsBeforeUpload } from "./publish.fixtures";
 import { readSavedInput } from "./replay";
 
 const uneven = () => {
@@ -47,12 +47,12 @@ describe("an explicit day plan from trusted server input", () => {
     expect(planned.inputHash).toBe(published.record.inputHash);
   });
 
-  it("resumes the pinned plan after an interrupted render and refuses a different plan on the same key", async () => {
+  it("resumes the pinned plan after an interrupted upload and refuses a different plan on the same key", async () => {
     const { store, files } = memory();
     const job = deps(store, files);
     const input = uneven();
-    await expect(publishV2Book({ ...job, renderer: async () => { throw new Error("renderer interrupted"); } }, input))
-      .rejects.toThrow("renderer interrupted");
+    await expect(publishV2Book({ ...job, files: stopsBeforeUpload(files, new Error("upload interrupted")) }, input))
+      .rejects.toThrow("upload interrupted");
     expect(store.tables.allocations).toHaveLength(1);
     expect(store.tables.books).toHaveLength(0);
 

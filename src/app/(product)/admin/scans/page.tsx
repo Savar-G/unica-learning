@@ -28,18 +28,24 @@ export default async function AdminScans({ searchParams }: { searchParams: Promi
   for (const value of [q.child, q.workbook, q.after]) if (value && !isUuid(value)) notFound();
   if (!db || (q.status && !["all", "review", "failed"].includes(q.status))) notFound();
   const view = await loadTestFamilies(admin);
+  const teamReads = readScanTeamQueue(admin.db, 100, { withTests: view.show }).then(async (team) => {
+    const noPhoto = team.items.filter((t) => !t.photo).map((t) => t.item);
+    const [versions, zones] = await Promise.all([
+      noPhoto.length ? db.from("scan_marking_items").select("id,result_version,expected,original_event").in("id", noPhoto) : { data: [], error: null },
+      loadFamilyZones(db, team.items.map((t) => t.parent)),
+    ]);
+    return { team, versions, zones };
+  });
+  teamReads.catch(() => {});
   const testChildren = await childrenOf(admin, view.ids);
   const result = await readScanHistoryNow(db, { admin: admin.userId }, { child: q.child || undefined, workbook: q.workbook || undefined, after: q.after || undefined, status: q.status as "all" | "review" | "failed" | undefined },
     view.show ? undefined : testChildren, view.show ? testChildren : undefined);
   if (!result) notFound();
   const c = result.costs, b = result.budget;
-  const team = await readScanTeamQueue(admin.db, 100, { withTests: view.show });
+  const { team, versions, zones } = await teamReads;
   const items = team.items;
   const isTestItem = (t: { testFamily: boolean; parent: string }) => view.show && (t.testFamily || view.isTest(t.parent));
-  const noPhoto = items.filter((t) => !t.photo).map((t) => t.item);
-  const versions = noPhoto.length ? await db.from("scan_marking_items").select("id,result_version,expected,original_event").in("id", noPhoto) : { data: [], error: null };
   if (versions.error) throw new Error("team_queue_versions");
-  const zones = await loadFamilyZones(db, items.map((t) => t.parent));
   const row = (item: string) => (versions.data ?? []).find((v) => v.id === item);
   const version = (item: string) => row(item)?.result_version ?? null;
   const needsPhoto = (item: string) => {
@@ -105,7 +111,7 @@ export default async function AdminScans({ searchParams }: { searchParams: Promi
       <Table label="Scanned pages" head={["Child", "Page", "State", "Results", "Open"]} empty="No matching pages.">
         {result.pages.map((p) => <tr key={p.id}>
           <td><Link href={filtered("child", p.childId)} aria-label={`${p.childName}: show only this child's pages`}>{p.childName}</Link><TestTag test={view.show && testChildren.has(p.childId)} /></td>
-          <td className="adm-nowrap"><Link href={filtered("workbook", p.workbookId)} aria-label={`Book ${p.book}: show only this book's pages`}>Book {p.book}</Link> · {p.day} · page {p.pageNumber}</td>
+          <td className="adm-nowrap"><Link href={filtered("workbook", p.workbookId)} aria-label={`Book ${p.book}: show only this book's pages`}>Book {p.book}</Link>, {p.day}, page {p.pageNumber}</td>
           <td><StateChip status={p.status} label={p.label} />{p.failedJob && <span className="adm-sub">Could not mark</span>}</td>
           <td className="adm-nowrap">{p.counts.scored > 0 ? `${p.right} right, ${p.wrong} wrong, ${p.blank} blank` : "-"}</td>
           <td className="adm-nowrap">{p.photo ? <Link href={`/admin/scans/${p.photo}`}>Open the marked page</Link> : "Never scanned"}</td>

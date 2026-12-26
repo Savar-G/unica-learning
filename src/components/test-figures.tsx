@@ -1,5 +1,6 @@
 import type { CSSProperties, ReactNode } from "react";
-import { isLineChoice, type BarFigure } from "@/lib/assessment";
+import type { BarFigure } from "@/lib/assessment";
+import { isLineChoice } from "@/lib/assessment/read-aloud";
 import "./test-base.css";
 import "./test-figures.css";
 

@@ -126,5 +126,5 @@ describe.skipIf(skipTypstTests(process.env.WORKBOOK_V2_REQUIRE_TYPST === "1"))("
     const drawn = await (await renderer()).render(book(days(10, 4), "李明"));
     expect(drawn.pdf).toHaveLength(0);
     expect(drawn.problems).toEqual([expect.stringMatching(/^The cover font cannot print some letters of this name: /)]);
-  }, 60_000);
+  });
 });

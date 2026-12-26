@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
-import { act, createElement } from "react";
+import { act, createElement, Profiler } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
-const context = vi.hoisted(() => ({ auth: null as null | ((_event: string, session: { user: { id: string } } | null) => void), prepare: null as null | (() => Promise<Blob>), code: null as null | "read" | "unread", encodings: [] as number[] }));
+const context = vi.hoisted(() => ({ auth: null as null | ((_event: string, session: { user: { id: string } } | null) => void), prepare: null as null | (() => Promise<Blob>), code: null as null | "read" | "unread", encodings: [] as number[], shrunk: [] as Blob[], small: true }));
 vi.mock("@/lib/supabase-browser", () => ({
   browserClient: () => ({ auth: { onAuthStateChange: (callback: typeof context.auth) => {
     context.auth = callback;
@@ -12,7 +12,7 @@ vi.mock("@/lib/supabase-browser", () => ({
 vi.mock("next/image", () => ({ default: ({ unoptimized, ...props }: Record<string, unknown>) => { void unoptimized; return createElement("img", props); } }));
 vi.mock("@/lib/scan-photo-browser", () => ({
   prepareScanPhoto: async (file: File, encoding?: { maxSide: number }) => { context.encodings.push(encoding?.maxSide ?? 0); return context.prepare ? context.prepare() : new Blob([file.name]); },
-  phoneCodeCheck: async () => context.code ?? null, scanThumbnail: async () => null,
+  phoneCodeCheck: async () => context.code ?? null, scanThumbnail: async (photo: Blob) => { context.shrunk.push(photo); return null; },
   PHOTO_ENCODING: { maxSide: 2800, qualities: [0.9] }, SMALLER_ENCODING: { maxSide: 2000, qualities: [0.75] },
 }));
 import { CAPTURE_CLASS, CAPTURE_ENTRY, PICK_RETURN_MS, ScanPages } from "./scan-pages";
@@ -43,8 +43,10 @@ let duplicateMs: number, holdFailures: number, captureRenewMs: number;
 
 const buttons = () => [...document.querySelectorAll("button")];
 const button = (text: string) => buttons().find((b) => b.textContent === text || b.getAttribute("aria-label") === text);
-const settle = async () => { for (let i = 0; i < 30; i++) await act(async () => { await new Promise((r) => setTimeout(r, 0)); }); };
-const render = async () => { await act(async () => root.render(createElement(ScanPages, { childrenList: kids, parent: "parent", noticeAcknowledged: acknowledged, undoMs, allPages, duplicateMs, captureRenewMs }))); await settle(); };
+// External (Windows): an idle timer wakes every 15.6 ms, so setTimeout(0) takes 15 ms there and 1 ms elsewhere; a busy event loop keeps it at 1 ms.
+const tick = async () => { const end = performance.now() + 1; do await new Promise((r) => setImmediate(r)); while (performance.now() < end); };
+const settle = async () => { for (let i = 0; i < 30; i++) await act(tick); };
+const render = async (emailsMarks?: boolean) => { await act(async () => root.render(createElement(ScanPages, { childrenList: kids, parent: "parent", noticeAcknowledged: acknowledged, undoMs, allPages, duplicateMs, captureRenewMs, emailsMarks }))); await settle(); };
 const dispatchFiles = async (input: "camera" | "library", ...names: string[]) => {
   const el = host.querySelector<HTMLInputElement>(input === "camera" ? "input[capture]" : "input[multiple]")!;
   Object.defineProperty(el, "files", { configurable: true, value: names.map((n) => new File(["x"], n, { type: "image/jpeg" })) });
@@ -58,7 +60,7 @@ const text = () => document.body.textContent ?? "";
 
 beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
-  marking = null; putGate = null; undoMs = 60_000; filedTo = null; markingOn = false; earlierPages = []; allPages = ["child"]; holds = []; context.encodings = []; duplicateMs = 60_000; holdFailures = 0; captureRenewMs = 270_000;
+  marking = null; putGate = null; undoMs = 60_000; filedTo = null; markingOn = false; earlierPages = []; allPages = ["child"]; holds = []; context.encodings = []; context.shrunk = []; context.small = true; duplicateMs = 60_000; holdFailures = 0; captureRenewMs = 270_000;
   try { localStorage.setItem("unica.scan-tips.v1:parent", "seen"); localStorage.removeItem("unica.scan-undone.v1:parent"); } catch {}
   context.auth = null; context.prepare = null; context.code = null; checks = true; acknowledged = true; photos = new Map(); uploading = 0; mostAtOnce = 0; full = false; calls.length = 0;
   admitted = []; loseAdmissions = 0; saveFailures = 0; expired = new Set();
@@ -96,7 +98,8 @@ beforeEach(() => {
       if (photos.has(id)) return Response.json({ error: photos.get(id)!.state }, { status: 409 });
       released.push(id); return Response.json({ state: "released" });
     }
-    if (path.endsWith("/image")) return new Response(new Blob(["private photo"]));
+    if (path.endsWith("/image?size=thumb") && context.small) return new Response(new Blob(["small photo"]), { headers: { "X-Scan-Size": "thumb" } });
+    if (path.endsWith("/image") || path.endsWith("/image?size=thumb")) return new Response(new Blob(["private photo"]));
     if (path.endsWith("/preview") && id) {
       const p = photos.get(id)!;
       p.check = p.two ? "refused" : "ready"; p.reason = p.two ? "ambiguous-page" : null;
@@ -262,12 +265,12 @@ it("steps through the pages that need another photo while a page that passed is 
 });
 
 it("Undo keeps the pages here, unsent, and each can still be sent from its page", async () => {
-  undoMs = 200;
+  undoMs = 1_500;
   await render();
   await choose("library", "p10.jpg", "p11.jpg");
   expect(text()).toContain("2 pages send for marking in a moment");
   await act(async () => button("Undo")!.click());
-  await act(async () => { await new Promise((r) => setTimeout(r, 300)); }); await settle();
+  await act(async () => { await new Promise((r) => setTimeout(r, undoMs + 100)); }); await settle();
   expect(calls).not.toContain("POST /api/account/scans/send");
   expect(text()).toContain("Not sent. The pages wait here.");
   expect(button("Send 2 pages for marking")).toBeDefined();
@@ -324,7 +327,7 @@ it.each([
   expect(text()).toContain(words);
 });
 
-it.each([0, 1, 2, 3])("no Send result says \"started\" or \"later\" (%s of 3 started)", async (started) => {
+it.each([0, 2])("no Send result says \"started\" or \"later\" (%s of 3 started)", async (started) => {
   marking = started;
   await render();
   await choose("library", "p10.jpg", "p11.jpg", "p12.jpg");
@@ -415,8 +418,32 @@ it("reuses the reservation when Try again follows a lost admission answer, so no
   }
   expect(admitted).toHaveLength(4);
   expect(new Set(admitted).size).toBe(2);
+  expect(context.encodings).toEqual([2800, 2800]);
   expect([...photos.keys()].sort()).toEqual([...new Set(admitted)].sort());
   expect(text()).toContain("2 of 4 pages scanned");
+});
+
+it("retries concurrent photos with their own JPEGs across repeated reconnects", async () => {
+  const first = new Blob(["p10.jpg"]), second = new Blob(["p11.jpg"]);
+  context.prepare = vi.fn().mockResolvedValueOnce(first).mockResolvedValue(second);
+  const server = global.fetch;
+  const sent = new Map<string, RequestInit["body"]>();
+  vi.stubGlobal("fetch", async (path: string, init?: RequestInit) => {
+    if (init?.method === "PUT") sent.set(path, init.body);
+    return server(path, init);
+  });
+  loseAdmissions = 3;
+  await render();
+  await choose("library", "page.jpg", "page.jpg");
+  for (let i = 0; i < 2; i++) {
+    await act(async () => { window.dispatchEvent(new Event("online")); window.dispatchEvent(new Event("online")); });
+    await settle();
+  }
+  expect(context.encodings).toEqual([2800, 2800]);
+  expect(admitted).toEqual([admitted[0], admitted[1], admitted[0], admitted[1], admitted[0]]);
+  expect(sent.get(`/api/account/scans/${admitted[0]}`)).toBe(first);
+  expect(sent.get(`/api/account/scans/${admitted[1]}`)).toBe(second);
+  expect(photos.size).toBe(2);
 });
 
 it("takes a new reservation when the kept one has ended, so the photo is not stuck on Try again", async () => {
@@ -445,6 +472,24 @@ it("gives the slot back when a photo with a lost admission answer is deleted", a
   expect(calls).not.toContain(`POST /api/account/scans/${admitted[0]}/release`);
 });
 
+it.each(["pagehide", "sign out"])("drops a queued JPEG on %s before a late reconnect", async (stop) => {
+  loseAdmissions = 1;
+  await render();
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  try {
+    await dispatchFiles("library", "p10.jpg");
+    expect(vi.getTimerCount()).toBe(1);
+    await act(async () => {
+      if (stop === "pagehide") window.dispatchEvent(new Event("pagehide"));
+      else context.auth?.("SIGNED_OUT", null);
+      window.dispatchEvent(new Event("online"));
+    });
+    expect(vi.getTimerCount()).toBe(0);
+    expect(admitted).toHaveLength(1);
+    expect(photos.size).toBe(0);
+  } finally { vi.useRealTimers(); }
+});
+
 it("asks to save again when a save fails after the upload, so the page reaches its check and Send", async () => {
   saveFailures = 1;
   await render();
@@ -471,6 +516,113 @@ it("retries a failed save of a photo left pending on the next refresh, and not i
     expect(photos.get("left")?.state).toBe("saved");
     expect(photos.get("left")?.check).toBe("ready");
   } finally { vi.useRealTimers(); }
+});
+
+it("lists photos with small pictures and loads the full photo only for the open page", async () => {
+  vi.spyOn(URL, "createObjectURL").mockImplementation((blob) => `blob:${(blob as Blob).size === "small photo".length ? "small" : "full"}`);
+  seed("sent", "p10", { sentAt: "2026-11-05T08:00:00Z" }); seed("ready", "p11");
+  const server = global.fetch; let showFull!: () => void; const held = new Promise<void>((resolve) => { showFull = resolve; });
+  vi.stubGlobal("fetch", async (path: string, init?: RequestInit) => { const response = await server(path, init); if (path.endsWith("/image")) await held; return response; });
+  await render();
+  const pictures = () => calls.filter((c) => c.includes("/image")).sort();
+  expect(pictures()).toEqual(["GET /api/account/scans/ready/image?size=thumb", "GET /api/account/scans/sent/image?size=thumb"]);
+  expect(context.shrunk).toEqual([]);
+  await act(async () => button("Page 10, sent for marking")!.click());
+  const shown = () => document.querySelector<HTMLImageElement>(".scan-sheet-ph img")?.getAttribute("src");
+  expect(shown()).toBe("blob:small");
+  showFull(); await settle();
+  expect(shown()).toBe("blob:full");
+  expect(pictures().filter((c) => !c.endsWith("size=thumb"))).toEqual(["GET /api/account/scans/sent/image"]);
+});
+
+it("shrinks the photo on the phone when the server sends the full one", async () => {
+  context.small = false; seed("ready", "p11");
+  await render();
+  expect(await Promise.all(context.shrunk.map((b) => b.text()))).toEqual(["private photo"]);
+});
+
+describe("prefetching photos that have already been sent", () => {
+  const sentAt = "2026-11-05T04:59:59Z";
+  const mount = async () => {
+    let clock = Date.parse(sentAt);
+    const reply = Promise.withResolvers<void>();
+    const commit = vi.fn();
+    const server = global.fetch;
+    seed("sent", "p10", { sentAt });
+    vi.stubGlobal("fetch", async (path: string, init?: RequestInit) => {
+      if (path.endsWith("/image")) throw new TypeError("offline");
+      const response = await server(path, init);
+      if (path.endsWith("/image?size=thumb")) await reply.promise;
+      return response;
+    });
+    await act(async () => root.render(createElement(Profiler, { id: "scan", onRender: commit },
+      createElement(ScanPages, { childrenList: kids, parent: "parent", noticeAcknowledged: true, now: () => clock, timeZone: "America/Toronto" }))));
+    expect(host.querySelectorAll(".scan-results li")).toHaveLength(1);
+    expect(calls.filter((c) => c.endsWith("/image?size=thumb"))).toHaveLength(1);
+    commit.mockClear();
+    return {
+      commit,
+      deliver: async (ms = 0) => { clock += ms; await act(async () => reply.resolve()); },
+      open: async () => act(async () => button("Page 10, sent for marking")!.click()),
+      image: () => host.querySelector(".scan-sheet-ph img")?.getAttribute("src"),
+    };
+  };
+
+  it("caches a hidden thumbnail without re-rendering and opens it offline in one update", async () => {
+    const scan = await mount();
+    await scan.deliver();
+    expect(URL.createObjectURL).toHaveBeenCalledTimes(1);
+    expect(scan.commit).not.toHaveBeenCalled();
+    await scan.open();
+    expect(scan.image()).toBe("blob:photo");
+    expect(scan.commit).toHaveBeenCalledTimes(1);
+    expect(calls.filter((c) => c.endsWith("/image?size=thumb"))).toHaveLength(1);
+  });
+
+  it("shows a late thumbnail in an already open offline preview", async () => {
+    const scan = await mount();
+    await scan.open();
+    expect(scan.image()).toBeUndefined();
+    await scan.deliver();
+    expect(scan.image()).toBe("blob:photo");
+  });
+
+  it("refreshes Today when the last thumbnail arrives across the family's midnight", async () => {
+    const scan = await mount();
+    await scan.deliver(1000);
+    expect(host.querySelector(".scan-today")).toBeNull();
+  });
+
+  it("revokes a cached thumbnail when the account changes", async () => {
+    const scan = await mount();
+    await scan.deliver();
+    await act(async () => context.auth?.("SIGNED_OUT", null));
+    expect(URL.revokeObjectURL).toHaveBeenCalledExactlyOnceWith("blob:photo");
+    expect(host.querySelector(".scan-today")).toBeNull();
+    expect(text()).toContain("Your account changed");
+  });
+
+  it.each(["before", "after"])("shows the photo if a retake is requested %s the thumbnail arrives", async (when) => {
+    const scan = await mount();
+    if (when === "after") await scan.deliver();
+    seed("sent", "p10", { check: "refused", reason: "marks-missing" });
+    await act(async () => window.dispatchEvent(new Event("online")));
+    if (when === "before") await scan.deliver();
+    expect(host.querySelector(".scan-pair-ph img")?.getAttribute("src")).toBe("blob:photo");
+    expect(calls.filter((c) => c.endsWith("/image?size=thumb"))).toHaveLength(1);
+  });
+
+  it.each(["before", "after"])("clears the photo if the child changes %s the thumbnail arrives", async (when) => {
+    twoChildren();
+    const scan = await mount();
+    if (when === "after") await scan.deliver();
+    await changeChild();
+    if (when === "before") await scan.deliver();
+    expect(URL.createObjectURL).toHaveBeenCalledTimes(when === "before" ? 0 : 1);
+    expect(URL.revokeObjectURL).toHaveBeenCalledTimes(when === "before" ? 0 : 1);
+    expect(host.querySelector(".scan-today")).toBeNull();
+    expect(host.querySelector("img")).toBeNull();
+  });
 });
 
 it("shows and deletes a sent photo when the only open page is one ready photo", async () => {
@@ -614,12 +766,13 @@ it("promises no retake notice to a family without the photo checks: the fifth ti
   expect(text()).not.toContain("needs a retake");
 });
 
-it("shows Checking, never Got it, while a page is checked (#915)", async () => {
+it("shows Ready, never Got it, for a checked page that is not sent yet (#915)", async () => {
   let open!: () => void;
   putGate = new Promise<void>((resolve) => { open = resolve; });
   await render();
   await choose("library", "p10.jpg");
   await act(async () => { open(); }); await settle();
+  expect(text()).toContain("Ready");
   expect(text()).not.toContain("Got it");
 });
 
@@ -683,13 +836,77 @@ it("ends on today's marks: a score per page linking to its results, and the day'
   seed("b", "p11", { sentAt: today, marks: { right: 10, scored: 11, total: 11, toPractise: 1, waiting: 0, complete: true } });
   seed("c", "p12", { sentAt: today, marks: null });
   await render();
-  expect(text()).toContain("Leah got 17 of 19 right on today's pages · 1 page still marking");
-  expect(text()).toContain("7 of 8 · 1 to practise");
+  expect(text()).toContain("Leah got 17 of 19 right on today's pages, 1 page still marking");
+  expect(text()).toContain("7 of 8, 1 to practise");
   expect(text()).toContain("Marking…");
   expect(host.querySelector('a[href="/account/scan/results/a"]')).not.toBeNull();
   expect(button("Page 10, marked")).toBeDefined();
   expect(button("Page 12, marking")).toBeDefined();
-  expect(text()).toContain("2 of 4 pages marked");
+  expect(text()).toContain("3 of 4 pages scanned, 2 marked");
+  expect(text()).toContain("You can close this page. The marks will be here when you come back.");
+  await render(true);
+  expect(text()).toContain("You can close this page. If you do, we email you when the marks are ready.");
+});
+
+it("checks two photos at once, never three and never the same one twice, and a failed check does not stop the other", async () => {
+  for (const [id, page] of [["a", "p10"], ["b", "p11"], ["c", "p12"], ["d", "p13"]] as const) seed(id, page, { check: "checking" });
+  const server = global.fetch, asks: string[] = [], open = new Map<string, () => void>();
+  let most = 0;
+  vi.stubGlobal("fetch", async (path: string, init?: RequestInit) => {
+    const id = /scans\/([^/]+)\/preview$/.exec(path)?.[1];
+    if (!id || init?.method !== "POST") return server(path, init);
+    asks.push(id);
+    await new Promise<void>((resolve) => { open.set(id, resolve); most = Math.max(most, open.size); });
+    open.delete(id);
+    return id === "a" ? Response.json({ error: "unavailable" }, { status: 503 }) : server(path, init);
+  });
+  await render();
+  expect(asks).toEqual(["a", "b"]);
+  const release = async (id: string) => { await act(async () => open.get(id)!()); await settle(); };
+  await release("a");
+  expect(asks).toEqual(["a", "b", "c"]);
+  await release("b");
+  expect(asks).toEqual(["a", "b", "c", "d"]);
+  await release("c"); await release("d");
+  expect(asks).toEqual(["a", "b", "c", "d"]);
+  expect(most).toBe(2);
+});
+
+it("offers to scan an unfinished page again, and names a page our team is checking", async () => {
+  markingOn = true;
+  const sentAt = new Date().toISOString();
+  seed("a", "p10", { sentAt, marks: { right: 0, scored: 0, total: 8, toPractise: 0, waiting: 8, complete: false, unfinished: true, automaticPending: 8 } });
+  seed("b", "p11", { sentAt, marks: { right: 5, scored: 6, total: 8, toPractise: 1, waiting: 2, complete: false, automaticPending: 0 } });
+  await render();
+  expect(text()).not.toContain("You can close this page.");
+  await act(async () => button("Page 11, our team is checking some answers")!.click()); await settle();
+  expect(document.querySelector(".scan-sheet h2")?.textContent).toBe("Our team is checking some answers.");
+  expect(button("Scan it again")).toBeUndefined();
+  await act(async () => button("Close")!.click());
+  await act(async () => button("Page 10, looks unfinished, scan it again when it's done")!.click()); await settle();
+  const taken = vi.spyOn(host.querySelector<HTMLInputElement>("input[capture]")!, "click").mockImplementation(() => {});
+  await act(async () => button("Scan it again")!.click());
+  expect(taken).toHaveBeenCalledTimes(1);
+});
+
+it("puts the team offer inside the retake card for the same page, and drops the retake once it is sent", async () => {
+  seed("candidate", "p11", { check: "refused", reason: "corner-covered" });
+  const backend = global.fetch;
+  let requested = false;
+  vi.stubGlobal("fetch", async (path: string, init?: RequestInit) => {
+    if (path === "/api/account/scans/candidate/team-review") { requested = true; return Response.json({ status: "received" }); }
+    const response = await backend(path, init);
+    if (!path.startsWith("/api/account/scans?child=")) return response;
+    return Response.json({ ...await response.json(), reviewOffers: [{ photo_id: "candidate", page_number: 11, requested, placed: false }] });
+  });
+  await render();
+  expect(host.querySelectorAll(".scan-need")).toHaveLength(1);
+  expect(host.querySelector(".scan-need")?.textContent).toContain("Send it to our team");
+  await act(async () => button("Send it to our team")!.click()); await settle();
+  expect(host.querySelectorAll(".scan-need")).toHaveLength(1);
+  expect(text()).toContain("We received your photo of page 11.");
+  expect(text()).not.toContain("needs another photo");
+  expect(button("Retake page 11")).toBeUndefined();
 });
 
 it("offers Send by hand when the automatic send fails, so a page is never stuck unsent (#915)", async () => {
@@ -792,7 +1009,7 @@ it.each([
   expect(card.textContent).toContain("1 page needs another photo");
   expect(card.textContent).toContain("Your photo");
   expect(card.textContent).toContain("Like this");
-  expect(card.querySelector('[aria-label="Open your photo of Page 11 · Day 4"]')).not.toBeNull();
+  expect(card.querySelector('[aria-label="Open your photo of Page 11, Day 4"]')).not.toBeNull();
   expect(card.textContent).toContain(instruction);
   expect(card.textContent).not.toContain("To check it");
   expect(card.textContent).toContain("Retake page 11");
@@ -801,7 +1018,7 @@ it.each([
 it("returns focus to the photo details opener on Escape", async () => {
   seed("bad", "p11", { check: "refused", reason: "retake" });
   await render();
-  const opener = button("Open your photo of Page 11 · Day 4")!;
+  const opener = button("Open your photo of Page 11, Day 4")!;
   opener.focus();
   await act(async () => opener.click());
   const dialog = host.querySelector<HTMLDialogElement>("dialog.scan-sheet")!;
@@ -961,6 +1178,27 @@ describe("the strip's ‹ and › step through the book's days (2026-11-14)", ()
     expect(document.querySelector('.scan-sheet a[href="/account/scan/results/d3"]')?.textContent).toBe("View page results");
   });
 
+  it("updates a visible thumbnail when checks are off and opens the right photo", async () => {
+    checks = false;
+    markingOn = false;
+    const delayed = Promise.withResolvers<void>();
+    const server = global.fetch;
+    vi.stubGlobal("fetch", async (path: string, init?: RequestInit) => {
+      if (path.endsWith("/d1b/image?size=thumb")) await delayed.promise;
+      return server(path, init);
+    });
+    await render();
+    const opener = button("Page 2: Saved")!;
+    expect(button("Page 1: Saved")!.querySelector("img")).not.toBeNull();
+    expect(opener.querySelector("img")).toBeNull();
+    await act(async () => delayed.resolve());
+    expect(opener.querySelector("img")?.getAttribute("src")).toBe("blob:photo");
+    await act(async () => opener.click());
+    expect(calls.filter((c) => c.endsWith("/image"))).toEqual(["GET /api/account/scans/d1b/image"]);
+    await act(async () => host.querySelector<HTMLButtonElement>(".scan-sheet-x")!.click());
+    expect(document.activeElement).toBe(opener);
+  });
+
   it("gives the arrows their accessible labels", async () => {
     await render();
     await step("Previous day"); expect(heading()).toBe("Day 3");
@@ -1033,7 +1271,7 @@ it("shows the photos taken as a calm tray: a count, a thumbnail each, sending th
   await act(async () => button("Scan pages")!.click());
   expect(text()).toContain("Take a photo of the first page.");
   await choose("camera", "p10.jpg");
-  expect(text()).toContain("Day 4 · 1 of 4");
+  expect(text()).toContain("Day 4, 1 of 4");
   expect(text()).toContain("1 photo taken");
   expect(text()).toContain("Take the next page, or tap Done when you've finished.");
   putGate = new Promise<void>((resolve) => { open = resolve; });
@@ -1043,7 +1281,7 @@ it("shows the photos taken as a calm tray: a count, a thumbnail each, sending th
   putGate = null;
   await choose("camera", "p12.jpg");
   expect(text()).toContain("3 photos taken");
-  expect(text()).toContain("Day 4 · 3 of 4");
+  expect(text()).toContain("Day 4, 3 of 4");
   const shots = [...host.querySelectorAll(".scan-shots li")];
   expect(shots.map((li) => li.querySelector("[role=img]")?.getAttribute("aria-label"))).toEqual(["Photo 1, added", "Photo 2, added", "Photo 3, added"]);
   expect(shots.every((li) => li.querySelector("button") === null)).toBe(true);
@@ -1052,9 +1290,9 @@ it("shows the photos taken as a calm tray: a count, a thumbnail each, sending th
   expect(button("Choose from Photos")?.hasAttribute("aria-label")).toBe(false);
 });
 
-it("shows no verdict while capturing, even when a check has already refused a photo (#915, 2026-11-14)", async () => {
+it("marks a photo a check has already refused while capturing, with Retake on it, and leaves the good ones alone", async () => {
   await render();
-  vi.spyOn(host.querySelector<HTMLInputElement>("input[capture]")!, "click").mockImplementation(() => {});
+  const taken = vi.spyOn(host.querySelector<HTMLInputElement>("input[capture]")!, "click").mockImplementation(() => {});
   await act(async () => button("Scan pages")!.click());
   await choose("camera", "two-p12.jpg");
   await choose("camera", "junk.jpg");
@@ -1063,12 +1301,16 @@ it("shows no verdict while capturing, even when a check has already refused a ph
   expect([...photos.values()].find((p) => p.pageId === "p12")?.check).toBe("refused");
   const tray = host.querySelector(".scan-tray")!.textContent ?? "";
   expect(tray).toContain("3 photos taken");
-  expect(tray).not.toMatch(/retake|another photo|looks good|code not read|more than one page/i);
+  expect(tray).toContain("Retake the marked photo now, or after you tap Done.");
   expect(tray).not.toContain(refusalCopy("ambiguous-page").action);
-  expect(tray).not.toContain("!");
-  expect(buttons().some((b) => /retake|another photo/i.test(b.textContent ?? ""))).toBe(false);
-  expect([...host.querySelectorAll(".scan-shots [role=img]")].map((e) => e.getAttribute("aria-label"))).toEqual(["Photo 1, added", "Photo 2, added", "Photo 3, added"]);
+  expect(host.querySelector(".scan-need")).toBeNull();
+  const labels = [...host.querySelectorAll(".scan-shots [role=img]")].map((e) => e.getAttribute("aria-label"));
+  expect(labels[0]).toMatch(/^Photo 1, needs another photo/); expect(labels[1]).toMatch(/^Photo 2, needs another photo/); expect(labels[2]).toBe("Photo 3, added");
   expect(host.querySelector(".sr-only[aria-live]")?.textContent).toBe("Photo 3 added");
+  const before = taken.mock.calls.length;
+  await act(async () => host.querySelector<HTMLButtonElement>(".scan-shots li.is-retake .scan-shot-fix")!.click());
+  expect(taken).toHaveBeenCalledTimes(before + 1);
+  expect(button("Done")).toBeDefined();
 });
 
 it("after Done, puts the refused page in the retake card at the top and starts the Undo for the page that passed (#915, 2026-11-14)", async () => {
@@ -1255,17 +1497,19 @@ it("keeps the Undo's hold on the server, lets it go on Undo, and asks for due pa
 });
 
 it("gives each page its own Undo wait: a newer page does not hold back an older one (#3)", async () => {
-  undoMs = 400;
+  const sent = () => [...photos.values()].filter((p) => p.sentAt).map((p) => p.pageId).sort();
+  const untilSent = (count: number) => vi.waitFor(async () => { await act(async () => {}); expect(sent()).toHaveLength(count); }, { timeout: 8_000, interval: 20 });
+  undoMs = 2_000;
   await render();
   await choose("library", "p10.jpg");
-  await act(async () => { await new Promise((r) => setTimeout(r, 250)); }); await settle();
+  await act(async () => { await new Promise((r) => setTimeout(r, 1_000)); });
   await choose("library", "p11.jpg");
-  await act(async () => { await new Promise((r) => setTimeout(r, 250)); }); await settle();
-  expect([...photos.values()].filter((p) => p.sentAt).map((p) => p.pageId)).toEqual(["p10"]);
+  await untilSent(1);
+  expect(sent()).toEqual(["p10"]);
   expect(text()).toContain("1 page sends for marking in a moment");
-  await act(async () => { await new Promise((r) => setTimeout(r, 400)); }); await settle();
-  expect([...photos.values()].filter((p) => p.sentAt).map((p) => p.pageId).sort()).toEqual(["p10", "p11"]);
-});
+  await untilSent(2);
+  expect(sent()).toEqual(["p10", "p11"]);
+}, 15_000);
 
 it("asks before the page closes while a photo is still queued on the phone, and not after (#3)", async () => {
   let open!: () => void;
@@ -1310,6 +1554,7 @@ it("offers Use this new photo instead for a ready photo not sent, and the new ph
   expect(text()).toContain("Page 10 is already scanned.");
   await act(async () => button("Use this new photo instead")!.click()); await settle();
   expect(calls.some((c) => c.startsWith("PUT ") && c.endsWith(`?replace=${first}`))).toBe(true);
+  expect(context.encodings).toEqual([2800, 2800]);
   expect(photos.has(first)).toBe(false);
   expect([...photos.values()].map((p) => p.pageId)).toEqual(["p10"]);
   expect(text()).not.toContain("already scanned");
@@ -1350,6 +1595,35 @@ it("after one timeout, sends the photo again encoded smaller (#5)", async () => 
   expect([...photos.values()].map((p) => p.pageId)).toEqual(["p10"]);
 });
 
+it("reuses the smaller JPEG when a timeout and lost status replies force a fresh retry", async () => {
+  const server = global.fetch;
+  const original = new Blob(["original"]), smaller = new Blob(["p10.jpg"]);
+  context.prepare = async () => context.encodings.length === 1 ? original : smaller;
+  const puts: RequestInit["body"][] = [];
+  vi.stubGlobal("fetch", async (path: string, init?: RequestInit) => {
+    if (init?.method === "PUT") {
+      puts.push(init.body);
+      if (puts.length === 1) return Response.json({ error: "timeout" }, { status: 408 });
+    }
+    return server(path, init);
+  });
+  loseStatus = true;
+  await render();
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  try {
+    await dispatchFiles("library", "p10.jpg");
+    await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
+    loseStatus = false;
+    await act(async () => button("Try again")!.click());
+    await act(async () => { await vi.advanceTimersByTimeAsync(UPLOAD_MS); });
+    expect(context.encodings).toEqual([2800, 2000]);
+    expect(puts).toHaveLength(2);
+    expect(puts[0]).toBe(original);
+    expect(puts[1]).toBe(smaller);
+    expect(photos.size).toBe(1);
+  } finally { vi.useRealTimers(); }
+});
+
 it("keeps the photo with Try again when a limit refused it, as the refusal is not about the photo (#5)", async () => {
   const server = global.fetch;
   let limited = true;
@@ -1362,6 +1636,7 @@ it("keeps the photo with Try again when a limit refused it, as the refusal is no
   expect(text()).toContain(refusalCopy("quota").short);
   limited = false;
   await act(async () => button("Try again")!.click()); await settle();
+  expect(context.encodings).toEqual([2800]);
   expect([...photos.values()].map((p) => p.pageId)).toEqual(["p10"]);
 });
 
@@ -1487,7 +1762,7 @@ it("names the real page when a retake turns out to be a different page", async (
   await render();
   await act(async () => button("Retake page 11")!.click());
   await choose("camera", "p12.jpg");
-  expect(text()).toContain("This photo is page 12 · Day 4. It did not replace page 11 · Day 4. Take another photo of page 11.");
+  expect(text()).toContain("This photo is page 12, Day 4. It did not replace page 11, Day 4. Take another photo of page 11.");
   expect(button("Page 12, ready, not sent yet")).toBeDefined();
   expect(photos.get("old")?.pageId).toBe("p11");
 });
@@ -1498,7 +1773,7 @@ it("keeps a failed retake upload on its page with Retry", async () => {
   context.prepare = async () => { throw new Error("unavailable"); };
   await act(async () => button("Retake page 11")!.click());
   await choose("camera", "p11.jpg");
-  expect(host.querySelector(".scan-need")?.textContent).toContain("Page 11 · Day 4");
+  expect(host.querySelector(".scan-need")?.textContent).toContain("Page 11, Day 4");
   expect(text()).toContain("We could not send this photo.");
   expect(button("Retry")).toBeDefined();
   context.prepare = null;

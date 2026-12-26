@@ -17,7 +17,7 @@ function fixture() {
         return Response.json(row ? [row] : []);
       }
       if (url.pathname.endsWith("/workbook_emails")) return Response.json([legacy]);
-      if (url.pathname.endsWith("/card_setups")) return Response.json([{ parent_id: "p", child_id: "c" }]);
+      if (url.pathname.endsWith("/card_setups")) return Response.json([{ parent_id: "p", child_id: "c", currency: "CAD" }]);
       if (url.pathname.endsWith("/parents")) return Response.json([{ name: "Priya", email: "parent@example.invalid", postal: "V6B 1A1", time_zone: null }]);
       if (url.pathname.endsWith("/children")) return Response.json([{ first_name: "Leah", province: "BC" }]);
       if (url.pathname.endsWith("/claim_plan_start_email")) return Response.json(true);

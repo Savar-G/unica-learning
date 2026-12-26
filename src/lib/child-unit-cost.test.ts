@@ -1,9 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
-  PLAN_PRICE_CENTS, WORKBOOK_PHYSICAL_COST_CENTS, monthFor, parseFamilies, parseMonthKey, parseSums, readChildUnitCost,
+  PLAN_PRICE_CENTS, WORKBOOK_PHYSICAL_COST_CENTS, familyBounds, monthFor, parseFamilies, parseMonthKey, parseSums, readChildUnitCost,
   type CostChild, type CostFamily,
 } from "@/lib/child-unit-cost";
 import { memoryUnitCostReader } from "@/lib/child-unit-cost-memory";
+import * as familyTime from "@/lib/family-time";
 
 const NOW = Date.parse("2026-11-14T20:00:00Z");
 const RATE = 1.4;
@@ -100,6 +101,27 @@ describe("cost per child", () => {
     const october = await read(reader, { month: "2026-10" });
     expect(october.rows.map((r) => r.parentId)).toEqual(["west"]);
     expect(october.pastMonth).toBe(true);
+  });
+
+  it("computes one pair of dates per zone even when only the month end differs", ({ onTestFinished }) => {
+    const localDateTime = vi.spyOn(familyTime, "localDateTime");
+    onTestFinished(() => localDateTime.mockRestore());
+    const families = [
+      family("a", [], { timeZone: null, postal: "P0V 1G0" }),
+      family("b", [], { timeZone: "America/Winnipeg" }),
+      family("c", [], { timeZone: null, postal: "P0V 1B0" }),
+      family("d", [], { timeZone: null, postal: "P0V 2V0" }),
+    ];
+    const november = familyBounds(families, "2026-11");
+    const from = "2026-11-01T05:00:00.000Z";
+    expect(november).toEqual([
+      { parentId: "a", from, to: "2026-12-01T06:00:00.000Z" },
+      { parentId: "b", from, to: "2026-12-01T05:00:00.000Z" },
+      { parentId: "c", from, to: "2026-12-01T06:00:00.000Z" },
+      { parentId: "d", from, to: "2026-12-01T05:00:00.000Z" },
+    ]);
+    expect(localDateTime).toHaveBeenCalledTimes(4);
+    expect(familyBounds(families, "2026-12").map((b) => b.from)).toEqual(november.map((b) => b.to));
   });
 
   it("keeps a family's calls with no child on their own line, and shows the budget's printing beside the estimate", async () => {

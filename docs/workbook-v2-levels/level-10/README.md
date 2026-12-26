@@ -27,7 +27,7 @@ The approved rule for Levels 9 to 12 keeps the reference's graphing: a printed g
 
 ## Validation
 
-Use the [reference level prep guide](../../reference-level-prep.md) with the private record and method folders. Set both paths below to folders outside every Git checkout.
+Run the prep script with the private record and method folders. Set both paths below to folders outside every Git checkout.
 
 ```sh
 records="/absolute/path/to/private/records"

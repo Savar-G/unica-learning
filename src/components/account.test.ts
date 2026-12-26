@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { StartState } from "@/lib/assessment";
 import { startWhen, zoneFor } from "@/lib/family-time";
-import { StartTest } from "@/components/account";
+import { StartTest } from "@/components/start-test";
 
 const page = (state: StartState, postal: string | null = null, report?: string) =>
   renderToStaticMarkup(createElement(StartTest, { childId: "c1", name: "Asha", state, report, when: startWhen(state, zoneFor(postal)) })).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").replace(/&#x27;|&apos;/g, "'");

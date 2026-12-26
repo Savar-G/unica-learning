@@ -3,10 +3,11 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { browserClient } from "@/lib/supabase-browser";
-import { historyLine, type HistoryPage } from "@/lib/scan-history";
+import type { HistoryPage } from "@/lib/scan-history";
+import { historyLine } from "@/lib/scan-history-line";
 import "./scan-pages.css";
 
-export interface HistoryListing { pages: HistoryPage[]; counts: Record<string, number>; after: string | null }
+export interface HistoryListing { pages: HistoryPage[]; counts: Record<string, number>; after: string | null; version?: string | null; unchanged?: boolean }
 export type HistoryState = "loading" | "ready" | "failed" | "unavailable";
 type Scope = { parent: string; child: string; books?: readonly string[] };
 type HistoryPosition = { index: number; after: string | null };
@@ -27,7 +28,7 @@ function HistoryRequest({ parent, child, books, status, position, onStatus, onPo
   const { index, after } = position;
   const [listing, setListing] = useState<HistoryListing | null>(null), [state, setState] = useState<HistoryState>("loading");
   useEffect(() => {
-    let live = true, running = false;
+    let live = true, running = false, known: string | null = null;
     const controller = new AbortController();
     const close = () => { live = false; controller.abort(); setListing(null); setState("unavailable"); };
     const auth = browserClient().auth.onAuthStateChange((_event, session) => { if (session?.user.id !== parent) close(); });
@@ -37,15 +38,15 @@ function HistoryRequest({ parent, child, books, status, position, onStatus, onPo
       if (!live || running) return;
       running = true;
       try {
-        const response = await fetch(`/api/account/scans/history?${query}`, { cache: "no-store", signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15_000)]) });
+        const response = await fetch(`/api/account/scans/history?${query}${known ? `&known=${known}` : ""}`, { cache: "no-store", signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15_000)]) });
         if (!live) return;
         if ([401, 403, 404].includes(response.status)) { close(); return; }
         if (!response.ok) throw new Error("unavailable");
         const data: HistoryListing = await response.json();
-        if (!live) return;
+        if (!live || (known && data.unchanged)) return;
         if (data.pages.some(page => page.childId !== child || (books && page.workbookId !== books[index]))) { close(); return; }
-        setListing(data); setState("ready");
-      } catch { if (live) { setListing(null); setState("failed"); } }
+        known = data.version ?? null; setListing(data); setState("ready");
+      } catch { if (live) { known = null; setListing(null); setState("failed"); } }
       finally { running = false; }
     };
     void load();
@@ -79,10 +80,10 @@ export function ScanHistoryView({ listing = null, state, status = "all", workboo
           {pages.length === 0 ? <p role="status">No saved page results{workbookScoped ? " in this workbook" : ""}{status === "all" ? "" : " for this filter"}.</p>
             : <p role="status">Showing {pages.length} printed {pages.length === 1 ? "page" : "pages"}. {(listing.counts.review ?? 0) > 0 && <>Our team is checking {listing.counts.review === 1 ? "1 page" : `${listing.counts.review} pages`}.</>}</p>}
           {[...groups.values()].map(group => <section key={`${group[0].workbookId}:${group[0].day}`} className="scan-group">
-            <h3>Workbook {group[0].book} · {group[0].day}</h3>
+            <h3>Workbook {group[0].book}, {group[0].day}</h3>
             <ul>{group.map(page => <li key={page.id}>
               <b>Page {page.pageNumber}</b>: {historyLine(page)}
-              {page.photo && !page.photoAvailable && <span> · Photo no longer available</span>}
+              {page.photo && !page.photoAvailable && <span>. Photo no longer available</span>}
               {page.photo && <Link className="scan-link" prefetch={false} href={`/account/scan/results/${page.photo}`}
                 aria-label={`View page results for workbook ${page.book}, ${page.day}, page ${page.pageNumber}`}>
                 View page results</Link>}

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import sharp from "sharp";
 import { DecisionError } from "@/lib/decision-client";
 import { fakeDecisionClient, noul } from "@/lib/decision-client-fake";
@@ -75,7 +75,7 @@ describe("checking a run's rendered pages", () => {
   };
   const pages = (n: number) => Array.from({ length: n }, (_, i) => ({ number: i + 1, png: new Uint8Array([i]) }));
 
-  it("asks each page once, in page order, saves each row before the next, and does not ask a stored page again", async () => {
+  it("asks each page once, in page order, saves each row, and does not ask a stored page again", async () => {
     const { checker, asked } = fake((n) => (n === 2 ? "flag" : "pass"));
     const saved: string[] = [];
     const stored: StoredPageGate[] = [{ callKey: "page:3", questionId: "page-3", model: "typesafe/jev-1.14", thresholdVersion: 1, outcome: "flag", flags: ["text_cut_off"], probabilities: {}, reason: null }];
@@ -95,10 +95,93 @@ describe("checking a run's rendered pages", () => {
     expect(unavailable).toBe(true);
   });
 
-  it("stops the pass when a save fails", async () => {
-    const { checker, asked } = fake(() => "pass");
-    await expect(checkRenderedPages(checker, [], pages(3), async () => { throw new Error("lease lost"); }, signal())).rejects.toThrow("lease lost");
-    expect(asked).toEqual([1]);
+  const wait = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
+  const slow = (outcome: (n: number) => StoredPageGate["outcome"], ms: (n: number) => number) => {
+    const { checker, asked } = fake(outcome);
+    const live = { now: 0, most: 0 };
+    return { asked, live, checker: { ...checker, check: async (n: number, png: Uint8Array, stop: AbortSignal) => {
+      live.most = Math.max(live.most, ++live.now);
+      const row = await checker.check(n, png, stop);
+      await wait(ms(n));
+      live.now -= 1;
+      return row;
+    } } };
+  };
+  const timed = async <T>(work: () => Promise<T>) => {
+    vi.useFakeTimers();
+    try {
+      const result = work().then((value) => ({ value, error: undefined }), (error: Error) => ({ value: undefined, error }));
+      await vi.runAllTimersAsync();
+      return await result;
+    } finally {
+      vi.useRealTimers();
+    }
+  };
+
+  it("checks four pages at once and never more", async () => {
+    const { checker, asked, live } = slow(() => "pass", (n) => 100 + (n * 37) % 90);
+    const { value } = await timed(() => checkRenderedPages(checker, [], pages(84), () => wait(50), signal()));
+    expect(live.most).toBe(4);
+    expect(asked).toEqual(pages(84).map((p) => p.number));
+    expect(value!.rows.size).toBe(84);
+    expect(value!.unavailable).toBe(false);
+  });
+
+  it("asks and saves the same pages, and decides the same, as one check at a time", async () => {
+    let seed = 7;
+    const random = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
+    let outages = 0;
+    for (let round = 0; round < 200; round++) {
+      const count = 1 + Math.floor(random() * 84);
+      const from = Math.floor(random() * count);
+      const [before, after] = [random() * 0.3, random() < 0.3 ? 1 : random() * 0.3];
+      const outcomes = pages(count).map((p) => (random() < (p.number > from ? after : before) ? "unknown" as const : "pass" as const));
+      const row = (n: number): StoredPageGate => ({ callKey: pageGateKey(n), questionId: `page-${n}`, model: "typesafe/jev-1.14", thresholdVersion: 1, outcome: outcomes[n - 1], flags: [], probabilities: {}, reason: null });
+      const stored = pages(count).filter(() => random() < 0.1).map((p) => row(p.number));
+      const kept = new Set(stored.map((r) => r.callKey));
+      const expected: number[] = [];
+      let errored = stored.filter((r) => r.outcome === "unknown").length;
+      const down = () => stored.length + expected.length >= 10 && errored / (stored.length + expected.length) > 0.2;
+      for (const { number } of pages(count)) {
+        if (kept.has(pageGateKey(number)) || down()) continue;
+        expected.push(number);
+        if (outcomes[number - 1] === "unknown") errored += 1;
+      }
+      const ms = outcomes.map(() => random() * 400);
+      const { checker, asked } = slow((n) => outcomes[n - 1], (n) => ms[n - 1]);
+      const saved: string[] = [];
+      const { value } = await timed(() => checkRenderedPages(checker, stored, pages(count), async (r) => { await wait(random() * 200); saved.push(r.callKey); }, signal()));
+      expect(asked).toEqual(expected);
+      expect(saved.sort()).toEqual(expected.map(pageGateKey).sort());
+      expect(value!.unavailable).toBe(down());
+      expect(value!.rows.size).toBe(expected.length + stored.length);
+      if (down()) outages += 1;
+    }
+    expect(outages).toBeGreaterThan(50);
+  });
+
+  it("asks no new page after a save fails, keeps the answers already paid for, and reports the first page's failure", async () => {
+    const { checker, asked } = slow(() => "pass", (n) => (n === 2 ? 300 : 100));
+    const saved: string[] = [];
+    const { error } = await timed(() => checkRenderedPages(checker, [], pages(20), async (row) => {
+      if (row.callKey === "page:2" || row.callKey === "page:3") throw new Error(`${row.callKey} was not saved`);
+      await wait(500);
+      saved.push(row.callKey);
+    }, signal()));
+    expect(error?.message).toBe("page:2 was not saved");
+    expect(asked).toEqual([1, 2, 3, 4]);
+    expect(saved).toEqual(["page:1", "page:4"]);
+  });
+
+  it("asks no new page after the run is stopped", async () => {
+    const { checker, asked } = slow(() => "pass", () => 100);
+    const stop = new AbortController();
+    const { value } = await timed(() => {
+      setTimeout(() => stop.abort(), 150);
+      return checkRenderedPages(checker, [], pages(84), async () => {}, stop.signal);
+    });
+    expect(asked).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+    expect(value!.rows.size).toBe(8);
   });
 });
 

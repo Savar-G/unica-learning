@@ -63,11 +63,20 @@ begin
     exception when check_violation then null;
     end;
   end loop;
-  begin
-    update public.scan_page_look_alikes set look_alike_ids = pages[2:4] where page_id = pages[1];
-    raise exception 'A list longer than two was accepted';
-  exception when check_violation then null;
-  end;
+  update public.scan_page_look_alikes set look_alike_ids = pages[2:4] where page_id = pages[1];
+  if (select look_alike_ids from public.scan_page_look_alikes where page_id = pages[1]) is distinct from pages[2:4] then
+    raise exception 'A list of three must round-trip';
+  end if;
+  foreach bad slice 1 in array array[
+    array[pages[2], pages[3], pages[4], pages[1]], array[pages[2], pages[3], pages[4], pages[2]],
+    array[pages[2], pages[3], pages[4], null::uuid]
+  ] loop
+    begin
+      update public.scan_page_look_alikes set look_alike_ids = bad where page_id = pages[1];
+      raise exception 'An invalid long list was accepted';
+    exception when check_violation then null;
+    end;
+  end loop;
   reset role;
   if has_table_privilege('authenticated', 'public.scan_page_look_alikes', 'SELECT, INSERT, UPDATE')
       or has_table_privilege('anon', 'public.scan_page_look_alikes', 'SELECT, INSERT, UPDATE') then

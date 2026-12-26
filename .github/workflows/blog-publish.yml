@@ -1,6 +1,6 @@
 name: Blog publish
 
-# The weekly blog routine (docs/blog-automation.md) pushes one post on a claude/blog-<slug> branch.
+# The weekly blog routine pushes one post on a claude/blog-<slug> branch.
 # validate: runs with read-only access (post code runs here, so it gets no write token). It runs main's guard,
 #   merges into main locally, and verifies blog contract tests, lint, types, and next build (~3-4 min).
 # publish: runs no post code. It loads main's publish script and guard, merges onto the latest origin/main,
@@ -88,10 +88,6 @@ jobs:
         if: ${{ steps.merged.outputs.already_merged != 'true' }}
         run: npm run build
         timeout-minutes: 10
-        # The step "App type check" above already type checks the app; the build's own tsc check needs more than the
-        # runner's 4 GB heap (next.config.ts).
-        env:
-          NEXT_BUILD_SKIP_TYPECHECK: '1'
 
   publish:
     needs: [validate]

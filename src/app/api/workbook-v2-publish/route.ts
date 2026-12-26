@@ -1,8 +1,8 @@
 import { timingSafeEqual } from "node:crypto";
 import { isUuid } from "@/lib/workbook-content";
-import { FULL_BOOK_SHEETS, FULL_BOOK_SNAPSHOT, fullBookPlan } from "@/lib/workbook-v2-publish/full-book";
+import { FULL_BOOK_SHEETS, FULL_BOOK_SNAPSHOT, LEGACY_FULL_BOOK_SNAPSHOT, fullBookPlan } from "@/lib/workbook-v2-publish/full-book";
 import { REQUEST_KEY } from "@/lib/workbook-v2-publish/input";
-import { publishV2Book } from "@/lib/workbook-v2-publish/job";
+import { PUBLISH_REQUEST_CHANGED, publishV2Book } from "@/lib/workbook-v2-publish/job";
 import { serverDeps } from "@/lib/workbook-v2-publish/server";
 
 export const maxDuration = 60;
@@ -44,7 +44,12 @@ export async function POST(request: Request) {
     if (!deps) return new Response("Not configured", { status: 503 });
     const sheets = fullBookPlan(body.sheets);
     const pagesPerDay = 2 * Math.min(body.sheets, 6);
-    const result = await publishV2Book(deps, { requestKey: body.requestKey, childId: body.childId, snapshot: structuredClone(FULL_BOOK_SNAPSHOT), sheets, pagesPerDay });
+    const publish = (snapshot: typeof FULL_BOOK_SNAPSHOT | typeof LEGACY_FULL_BOOK_SNAPSHOT) => publishV2Book(deps, {
+      requestKey: body.requestKey, childId: body.childId, snapshot: structuredClone(snapshot), sheets, pagesPerDay,
+    });
+    const current = await publish(FULL_BOOK_SNAPSHOT);
+    const result = current.status === "invalid" && current.problems.includes(PUBLISH_REQUEST_CHANGED)
+      ? await publish(LEGACY_FULL_BOOK_SNAPSHOT) : current;
     switch (result.status) {
       case "published": case "existing": return Response.json(result.record, { status: result.record.httpStatus });
       case "refused": return Response.json({ error: result.detail, reason: result.reason }, { status: result.reason === "not-test-family" ? 403 : 422 });

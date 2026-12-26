@@ -19,5 +19,5 @@ describe.each(["plain", "livekit"] as const)("the slow script on the %s runner",
     const after = lines.slice(lines.indexOf("Child: um 2 minus 8") + 1);
     expect(after.join("\n")).toMatch(/^Maya: /);
     expect(trace.turns.filter((t) => t.kind === "maya").length).toBeGreaterThanOrEqual(5);
-  }, 30_000);
+  });
 });

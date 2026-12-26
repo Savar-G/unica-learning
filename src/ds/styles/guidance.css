@@ -1,6 +1,6 @@
 .sec.gd { padding-top: clamp(48px, 6vw, 80px); padding-bottom: clamp(48px, 6vw, 80px); }
 .gd-head { display: grid; gap: 14px; margin-bottom: clamp(24px, 3vw, 36px); }
-.gd-head .eyebrow, .gd-head h2 { margin: 0; }
+.gd-head h2 { margin: 0; }
 .gd-head h2 { text-wrap: balance; }
 .gd-lead { margin: 0; max-width: 36em; font-size: clamp(18px, 1.5vw, 21px); line-height: 1.45; color: var(--ink-2); }
 
@@ -13,7 +13,7 @@
 .gd-cap { margin: 10px 0 0; font: 400 12.5px/1.5 var(--mono); color: var(--ink-3); }
 .gd-body .gd-cap { grid-column: 1; margin: 0; }
 
-.gd-kick { margin: 0 0 18px; font: 500 12px/1.4 var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--ink-3); }
+.gd-kick { margin: 0 0 18px; font: 500 13px/1.4 var(--sans); color: var(--ink-3); }
 .gd-points ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 18px; }
 .gd-points li { display: grid; grid-template-columns: 34px 1fr; gap: 14px; align-items: start; }
 .gd-grid { display: grid; grid-template-columns: repeat(3, 1fr); width: 34px; height: 34px; margin-top: 2px; box-sizing: border-box; border-top: 1.5px solid var(--ink); border-left: 1.5px solid var(--ink); }

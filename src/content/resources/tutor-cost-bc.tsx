@@ -142,7 +142,7 @@ export default function Body() {
       <Section title="Free tutoring cost calculator" id="calculator">
         <p>Use your tutor&apos;s current quote to estimate the cost for one child. The published rates above were checked in October 2026. Ask the tutor to confirm their current rate and fees.</p>
         <TutoringCostCalculator />
-        <p>To compare formats, see <Link href="/compare">how a tutor, learning centre and Unica differ</Link>. For our current price, sibling discount and free first-month terms, see <Link href="/pricing">Unica math program pricing</Link>. The programs provide different kinds of support, so cost alone does not show which fits your child.</p>
+        <p>To compare formats, see <Link href="/compare">how a tutor, learning centre and Unica differ</Link>. For our current price, sibling discount and payment terms, see <Link href="/pricing">Unica math program pricing</Link>. The programs provide different kinds of support, so cost alone does not show which fits your child.</p>
       </Section>
 
       <Section title="Learning centre prices for comparison">

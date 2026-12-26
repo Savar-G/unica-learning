@@ -5,8 +5,6 @@ import { join } from "node:path";
 
 import { statements, unboundedAlters } from "./sql-statements.mjs";
 
-const LOCK_DOC = "supabase/migrations/LOCK_ORDER.md";
-
 export function stripSqlComments(sql) {
   return sql
     .replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, " "))
@@ -29,10 +27,14 @@ const LOCK_DETECTORS = [
     label: "parents",
     re: new RegExp(`\\bfrom\\s+(?:public\\.)?parents\\b(?![\\s\\S]*\\bskip\\s+locked\\b)[\\s\\S]*?${FOR_LOCK}`, "i"),
   },
-  { rank: 4, label: "pg_advisory_xact_lock", re: /\bpg_advisory_xact_lock\s*\((?![^)]*create_family)/i },
+  { rank: 4, label: "pg_advisory_xact_lock", re: /\bpg_advisory_xact_lock\s*\((?![^)]*(?:create_family|report-checkout:|child-bank-state:|bank_freeze_level))/i },
   { rank: 5, label: "assessment_v2_attempts", re: new RegExp(`\\bfrom\\s+(?:public\\.)?assessment_v2_attempts\\b[\\s\\S]*?${FOR_LOCK}`, "i") },
   { rank: 6, label: "children", re: new RegExp(`\\bfrom\\s+(?:public\\.)?children\\b[\\s\\S]*?${FOR_LOCK}`, "i") },
+  { rank: 7, label: "report-checkout", re: /\bpg_advisory_xact_lock\s*\([^)]*report-checkout:/i },
+  { rank: 8, label: "child-bank-state", re: /\bpg_advisory_xact_lock\s*\([^)]*child-bank-state:/i },
+  { rank: 9, label: "unica.bank_freeze_level", re: /\bpg_advisory_xact_lock\s*\([^)]*bank_freeze_level/i },
 ];
+export const LOCK_ORDER = LOCK_DETECTORS.map(({ rank, label }) => `${rank} ${label}`).join(", ");
 
 export function findLockOrderViolation(cleanBody) {
   const stmts = cleanBody.split(";").map((s) => s.trim()).filter(Boolean);
@@ -118,7 +120,7 @@ export function checkMigrationSql(relFile, rawSql, calledRpcs = new Set(), { his
     for (const absent of historic ? [] : unboundedAlters(batch)) {
       violations.push({
         rule: "migration-alter-lock-timeout", file: relFile,
-        message: relFile + ": ALTER TABLE needs positive SET LOCAL " + absent.join(" and ") + " within BEGIN/COMMIT. See " + LOCK_DOC,
+        message: relFile + ": ALTER TABLE needs positive SET LOCAL " + absent.join(" and ") + " within BEGIN/COMMIT.",
       });
     }
   } catch (error) {
@@ -162,7 +164,7 @@ export function checkMigrationSql(relFile, rawSql, calledRpcs = new Set(), { his
         violations.push({
           rule: "migration-lock-order",
           file: relFile,
-          message: `${relFile} function \`${fn.name}\` locks ${inv.next} (rank ${inv.nextRank}) after ${inv.prev} (rank ${inv.prevRank}). Follow canonical lock order in ${LOCK_DOC} (or annotate \`-- lock-order: verified\` if proven disjoint).`,
+          message: `${relFile} function \`${fn.name}\` locks ${inv.next} (rank ${inv.nextRank}) after ${inv.prev} (rank ${inv.prevRank}). Take locks in this order: ${LOCK_ORDER}. Annotate \`-- lock-order: verified\` only if the paths are proven disjoint.`,
         });
       }
     }
@@ -177,7 +179,7 @@ export function checkMigrationSql(relFile, rawSql, calledRpcs = new Set(), { his
       violations.push({
         rule: "migration-rpc-compat-note",
         file: relFile,
-        message: `${relFile} replaces live RPC \`${fn.name}\` (called in src/) without a \`-- compat:\` note verifying origin/main parser compatibility before app deploy (${LOCK_DOC}).`,
+        message: `${relFile} replaces live RPC \`${fn.name}\` (called in src/) without a \`-- compat:\` note verifying origin/main parser compatibility before app deploy.`,
       });
     }
   }

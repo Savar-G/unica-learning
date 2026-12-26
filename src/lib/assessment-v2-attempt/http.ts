@@ -12,8 +12,7 @@ export const hasNul = (value: string): boolean => value.includes("\0");
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const isAttemptId = (value: string): boolean => UUID.test(value);
 
-export function parseJsonBody(raw: string): Parsed<Record<string, unknown>> {
-  if (raw.length > V2_BODY_MAX) return { ok: false, code: "bad_request", status: 413, message: "The request is too big." };
+function parseJsonBody(raw: string): Parsed<Record<string, unknown>> {
   try {
     const value: unknown = JSON.parse(raw);
     if (typeof value !== "object" || value === null || Array.isArray(value)) return bad("The request must be a JSON object.");

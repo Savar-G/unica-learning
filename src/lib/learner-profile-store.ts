@@ -22,6 +22,11 @@ export function learnerProfileStore(admin: SupabaseClient<Database>): LearnerPro
       if (error) throw new Error(`profile latest test load: ${error.message}`);
       return data?.id ?? null;
     },
+    async stored(assessmentId) {
+      const { data, error } = await admin.from("learner_profiles").select("profile").eq("assessment_id", assessmentId).maybeSingle();
+      if (error) throw new Error(`stored profile load: ${error.message}`);
+      return data?.profile ?? null;
+    },
     async save({ assessmentId, parentId, childId, profile }) {
       const buildId = randomUUID();
       const row = {

@@ -6,7 +6,8 @@ import type { Database } from "@/lib/database";
 vi.mock("server-only", () => ({}));
 
 const { assessmentV2Access } = await import("./access-server");
-const { newV1Refused, parentTestTarget, publicStartTarget } = await import("./cutover");
+const { newV1Refused, parentTestTarget } = await import("./cutover");
+const { publicStartTarget } = await import("./public-start");
 type ParentTestInput = import("./cutover").ParentTestInput;
 type ParentStartV2Deps = import("./parent-start").ParentStartV2Deps;
 

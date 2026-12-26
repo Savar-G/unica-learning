@@ -405,7 +405,7 @@ describe("a changed revision changes its contract as one unit", () => {
 
     expect(printContractForPhoto(second, pageAfter, { printedRevision: first.printedRevision })).toEqual({ status: "unavailable", reason: "other-revision" });
     expect(printContractForPhoto(second, pageAfter, { printedRevision: second.printedRevision })).toMatchObject({ status: "available", revision: second.printedRevision, contract: { page } });
-  }, 60_000);
+  });
 
   it("render, edit, approval, store, crop: a photo of each revision is read from what the store kept, and an old photo cannot use the new revision", async () => {
     const files = new Map<string, Uint8Array>();

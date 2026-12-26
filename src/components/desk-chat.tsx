@@ -92,7 +92,6 @@ function useInkSaver(child: string) {
   const generation = useRef(0);
   const chats = useRef(new Map<string, Ink>());
   const queues = useRef(new Map<string, Promise<boolean>>());
-  // External (Fetch API): keepalive requests enforce a ~64 KiB total payload budget across pending unload requests.
   const visit = useRef(new Set<string>());
   const timers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
   const keep = useCallback((id: string, ink: Ink) => {
@@ -416,7 +415,6 @@ export function ChatBoard({ chat, still, carry, restore, onBoard }: {
   restore?: InkEvent[] | "loading" | null;
   onBoard?: (history: BoardHistory) => void;
 }) {
-  const restored = useMemo(() => (Array.isArray(restore) && restore.length > 0 ? historyFromLog(restore, chat.batches) : null), [restore, chat.batches]);
   if (restore === "loading") {
     return <section className="desk-board" id="chat-board" aria-labelledby="desk-board-title" aria-busy="true">
       <header><h2 id="desk-board-title">Our board</h2></header>
@@ -429,7 +427,7 @@ export function ChatBoard({ chat, still, carry, restore, onBoard }: {
     at={{ book: "chat", page: 0, question: null }}
     chat={{ id: chat.id, batches: chat.batches, carry }}
     onChange={onBoard}
-    restore={restored}
+    restore={restore?.length ? () => historyFromLog(restore, chat.batches) : undefined}
     still={still}
     label="Maya's drawing for your question"
     caption="Follow each step. Then write on your paper."

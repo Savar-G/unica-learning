@@ -26,7 +26,7 @@ export async function POST(request: Request) {
   try {
     const gate = await deskChatContext(request);
     if (!gate.ok) return refused(gate.error, gate.status);
-    if ((action.type === "start" || action.type === "token") && await voiceGate(gate.ctx.db, gate.ctx.parent, gate.ctx.grade, gate.ctx.child) !== "open") return refused("unavailable", 403);
+    if ((action.type === "start" || action.type === "token") && await voiceGate(gate.ctx.db, gate.ctx.parent, gate.ctx.grade, gate.ctx.child, process.env, async () => "open") !== "open") return refused("unavailable", 403);
     return json(await runVoice(gate.ctx, action));
   } catch {
     monitorProduct("maya.failed", { callId: action.id, step: "voice" });

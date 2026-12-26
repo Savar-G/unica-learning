@@ -22,7 +22,7 @@ export { mergeSecondLook } from "@/lib/scan-marking-second-look";
 
 export const MARKING_PROMPT_VERSION = "whole-page-scalar-readings-v13";
 export const MARKING_V2_PROMPT_VERSION = "whole-page-v2-readings-v4";
-export const MARKING_MODEL = "anthropic/claude-sonnet-5.5";
+export const MARKING_MODEL = "openai/gpt-6.1-terra";
 export const MARKING_ESCALATION_MODEL = "anthropic/claude-opus-5.5";
 export const MARKING_ESCALATION_PROMPT_VERSION = `${MARKING_PROMPT_VERSION}+second-look-v2`;
 export const TWO_WAYS_METHOD_MARKS = true;
@@ -92,8 +92,9 @@ export interface MarkingStore {
   finish(ref: MarkingRef, token: string): Promise<boolean>;
   pause(ref: MarkingRef, token: string, status: MarkingStatus): Promise<void>;
   publish(parent: string, child: string): Promise<number>;
-  effective(parent: string, child: string): Promise<EffectiveMark[]>;
+  effective(parent: string, child: string, pages?: readonly ShownPage[]): Promise<EffectiveMark[]>;
 }
+export interface ShownPage { workbookId: string | null; pageId: string | null; printedRevision: string | null }
 export interface MarkingFailure {
   kind: ScanCleanFailure;
   retryAfterMs: number | null;
@@ -308,6 +309,7 @@ export async function runScanMarking(store: MarkingStore, ref: MarkingRef, token
       let confirmed: MarkingFailure | null = null;
       let unsettled: { open: string; cost: number | null } | null = null;
       const reportRateLimit = () => { if (confirmed) options.onRateLimit?.(confirmed.retryAfterMs); };
+      const aiTimeLeft = () => Math.min(claimedAt + MARKING_AI_BUDGET_MS - clockMs(), options.aiTimeLeftMs?.() ?? Infinity);
       const isCreditLimit = () => confirmed?.kind === "credit-limit";
       const settleOpen = async () => {
         if (!dispatch) return false;
@@ -336,12 +338,12 @@ export async function runScanMarking(store: MarkingStore, ref: MarkingRef, token
       try {
         if (!transport) throw new RetryLater();
         image = await store.image(ref);
-        const timeout = markingAiTimeout(options.aiTimeLeftMs ? options.aiTimeLeftMs() : null);
+        const timeout = markingAiTimeout(aiTimeLeft());
         if (timeout === null) { if (captureOnly) throw new RetryLater(); await store.pause(ref, token, "pending"); return "pending"; }
         deadline = clockMs() + timeout;
         const prepared = await firstLookRequest(image, [...local, ...captures], store.cropReach, frame.cropTimeBox);
         if (!prepared) throw new RetryLater();
-        const remaining = markingAiTimeout(Math.min(deadline - clockMs(), options.aiTimeLeftMs?.() ?? Infinity));
+        const remaining = markingAiTimeout(Math.min(deadline - clockMs(), aiTimeLeft()));
         if (remaining === null) { if (captureOnly) throw new RetryLater(); await store.pause(ref, token, "pending"); return "pending"; }
         deadline = clockMs() + remaining;
         callSignal = options.signal ? AbortSignal.any([options.signal, AbortSignal.timeout(remaining)]) : AbortSignal.timeout(remaining);
@@ -372,7 +374,10 @@ export async function runScanMarking(store: MarkingStore, ref: MarkingRef, token
         }
       } finally {
         if (captureOnly) await settleOpen().catch(() => false);
-        else if (dispatch) { const open = dispatch; dispatch = null; await store.settle(open, transport!.costMicros()); }
+        else if (dispatch) {
+          const open = dispatch, cost = transport!.costMicros(); dispatch = null;
+          await store.settle(open, cost).catch(() => { unsettled = { open, cost }; });
+        }
         if (unsettled) {
           const { open, cost } = unsettled; unsettled = null;
           await store.settle(open, cost).catch(() => { console.error("[scan-marking] a dispatch could not be settled twice; its full hold stays"); });
@@ -385,7 +390,9 @@ export async function runScanMarking(store: MarkingStore, ref: MarkingRef, token
       }
     }
     observations ??= readMarkingOutput(frame, null);
-    if (!await store.extract(ref, token, observations, model, escalation, timeLog)) return "terminal";
+    const read = observations;
+    const extract = () => store.extract(ref, token, read, model, escalation, timeLog);
+    if (!await extract().catch(extract)) return "terminal";
   }
   if (unfinishedPage(job.items, observations)) { await store.pause(ref, token, "unfinished"); return "unfinished"; }
   const at = now();
@@ -393,7 +400,7 @@ export async function runScanMarking(store: MarkingStore, ref: MarkingRef, token
   await store.publish(frame.parentId, frame.childId);
   if (!await store.finish(ref, token)) return "terminal";
   try {
-    const marks = (await store.effective(frame.parentId, frame.childId)).filter((m) => m.expected.identity.workbookId === frame.workbookId && m.expected.identity.pageId === frame.pageId && m.expected.identity.printedRevision === frame.printedRevision);
+    const marks = (await store.effective(frame.parentId, frame.childId, [frame])).filter((m) => m.expected.identity.workbookId === frame.workbookId && m.expected.identity.pageId === frame.pageId && m.expected.identity.printedRevision === frame.printedRevision);
     const view = markingPageView(marks);
     monitorProduct(view.completion.status === "complete" ? "scan.marking_complete" : "scan.marking_team_pending",
       { photoId: ref.photo, total: view.completion.total, scored: view.counts.scored, pending: view.counts.pending + view.counts.teamChecks });

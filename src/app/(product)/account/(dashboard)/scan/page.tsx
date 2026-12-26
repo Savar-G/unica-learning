@@ -4,20 +4,22 @@ import { headers } from "next/headers";
 import { userAgent } from "next/server";
 import QRCode from "qrcode";
 import { scanSession } from "@/lib/scan-photo-server";
+import type { ReactNode } from "react";
+import { ParentPage } from "@/components/parent-ui";
 import { SupportPage } from "@/components/support-page";
 import { ScanPages } from "@/components/scan-pages";
-import { ScanEmailLink } from "@/components/scan-email-link";
+import { ScanAway } from "@/components/scan-away";
 import { pageMetadata, SITE_URL } from "@/lib/metadata";
 import { parentDashboard } from "@/lib/parent-dashboard-server";
 import { pickChild } from "@/lib/parent-shell";
-import { CONTINUE_HERE, continueHerePath, scanPageUrl, scanScreen, scanSignInPath } from "@/lib/scan-tab";
+import { CONTINUE_HERE, SCAN_CHILD, continueHerePath, scanPageUrl, scanScreen, scanSignInPath } from "@/lib/scan-tab";
 import { dayPages } from "@/lib/scan-stack";
 import { isUuid } from "@/lib/workbook-content";
 import { loadFamilyZone } from "@/lib/family-time-server";
 import { PACIFIC_ZONE } from "@/lib/family-time";
 import { parentId, sessionClient } from "@/lib/supabase-auth";
+import { marksReadyEmailOn } from "@/lib/marks-ready-server";
 import { workbooksHistoryShown, workbooksPage } from "@/lib/workbooks-page-server";
-import "@/components/scan-tab.css";
 
 export const metadata = pageMetadata({ path: "/account/scan", title: "Scan pages", description: "Save a finished workbook page.", index: false });
 
@@ -41,7 +43,7 @@ async function focusedPage(db: Db, workbook: unknown, page: unknown): Promise<{ 
   if (book.error || pages.error || !book.data || book.data.status !== "shipped") return null;
   const numbered = dayPages((pages.data ?? []).map((p) => ({ id: p.id, workbookId: workbook, book: book.data!.number, pageNumber: p.page_number, day: p.day_label })));
   const found = numbered.find((p) => p.pageNumber === number);
-  return { childId: book.data.child_id, workbookId: workbook, page: number, label: found ? `Page ${found.pageNumber} · ${found.day}` : `page ${number} of Workbook ${book.data.number}` };
+  return { childId: book.data.child_id, workbookId: workbook, page: number, label: found ? `Page ${found.pageNumber}, ${found.day}` : `page ${number} of Workbook ${book.data.number}` };
 }
 
 export default async function ScanPage({ searchParams }: PageProps<"/account/scan">) {
@@ -60,37 +62,25 @@ export default async function ScanPage({ searchParams }: PageProps<"/account/sca
   const list = family.filter((_, i) => opens[i]);
   const found = query.w || query.p ? await focusedPage(db, query.w, query.p).catch(() => null) : null;
   const focus = list.some((k) => k.id === found?.childId) ? found : null;
-  const inView = list.find((k) => k.id === focus?.childId) ?? pickChild(list, null, dashboard?.remembered ?? null);
+  const inView = list.find((k) => k.id === (focus?.childId ?? query[SCAN_CHILD])) ?? pickChild(list, null, dashboard?.remembered ?? null);
   const ordered = inView ? [inView, ...list.filter((k) => k.id !== inView.id)] : list;
   const allPages = (await Promise.all(ordered.map(async (k) =>
     workbooksHistoryShown(await workbooksPage(db, parent, admin, k.id, { dashboard: Boolean(dashboard) }).catch(() => null)) ? k.id : null))).filter((id): id is string => id !== null);
   const screen = scanScreen(userAgent({ headers: h }).device.type, query[CONTINUE_HERE] === "1");
   const back = !dashboard && <p><Link href="/account">Back to your account</Link></p>;
+  const frame = (children: ReactNode, actions?: ReactNode) => dashboard
+    ? <ParentPage title="Scan pages" actions={actions} className="pd-scan">{children}</ParentPage>
+    : <SupportPage title="Scan pages">{back}{children}</SupportPage>;
 
   if (screen === "camera") {
-    return <SupportPage label="Your account" title="Scan pages">
-      {back}
-      <ScanPages timeZone={timeZone} childrenList={ordered} parent={parent} noticeAcknowledged={Boolean(notice.data)} focus={focus} allPages={allPages} />
-    </SupportPage>;
+    return frame(<ScanPages timeZone={timeZone} childrenList={ordered} parent={parent} noticeAcknowledged={Boolean(notice.data)} focus={focus} allPages={allPages} emailsMarks={marksReadyEmailOn()} />);
   }
 
   const url = scanPageUrl(origin(h));
   const qr = await QRCode.toString(url, { type: "svg", margin: 0, errorCorrectionLevel: "M", color: { dark: "#2b2622", light: "#ffffff" } });
   const pages = inView ? `${inView.first_name}'s finished pages` : "each finished page";
-  return <SupportPage label="Your account" title="Scan pages">
-    {back}
-    <div className="scan-away">
-      <div className="scan-away-text">
-        <div className="scan-away-qr" role="img" aria-label="QR code that opens Scan pages on your phone" dangerouslySetInnerHTML={{ __html: qr }} />
-        <h2>Please take a picture with your phone</h2>
-        <p className="lead">Point your phone&apos;s camera at this code. It opens Scan pages on your phone, where you take a picture of {pages}. Your pages show here as you take them.</p>
-        {inView && <ScanEmailLink childId={inView.id} />}
-        <p className="small scan-away-here"><Link href={continueHerePath(focus)}>Take the pictures on this device</Link></p>
-      </div>
-      {inView && <section className="scan-away-stack" aria-label="From your phone">
-        <h2>From your phone</h2>
-        <ScanPages timeZone={timeZone} mode="desktop" childrenList={ordered} parent={parent} noticeAcknowledged={Boolean(notice.data)} allPages={allPages} />
-      </section>}
-    </div>
-  </SupportPage>;
+  const here = continueHerePath(focus);
+  const stack = inView && <ScanPages timeZone={timeZone} mode="desktop" childrenList={ordered} parent={parent} noticeAcknowledged={Boolean(notice.data)} allPages={allPages} emailsMarks={marksReadyEmailOn()} />;
+  return frame(<ScanAway qr={qr} pages={pages} childId={inView?.id ?? null} here={here} stack={stack} dashboard={Boolean(dashboard)} />,
+    dashboard ? <Link className="btn ghost sm" href={here}>Upload photos</Link> : undefined);
 }

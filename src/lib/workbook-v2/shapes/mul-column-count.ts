@@ -1,6 +1,7 @@
 import { isExactly, wholeFields, type Range } from "./shape";
 
 export interface MulColumnLimits {
+  form?: "line";
   digits: Range;
   a: Range;
   b: Range;
@@ -12,7 +13,7 @@ export interface MulColumnLimits {
   zeroInProduct: "never" | "allowed";
   wholeTens: "never" | "allowed" | "only";
 }
-export interface MulColumnQuestion { a: number; b: number }
+export interface MulColumnQuestion { a: number; b: number; form?: "line" }
 
 export interface Kind { digits: number; passes: boolean; carries: number; zero: boolean; b: number }
 
@@ -124,7 +125,7 @@ function find(all: readonly Questions[], index: number): MulColumnQuestion {
     }
   }
   const by = all.filter((questions) => countFrom([questions], a, a) > 0)[left];
-  return { a, b: by.rules.b };
+  return { a, b: by.rules.b, ...(by.rules.limits.form && { form: by.rules.limits.form }) };
 }
 
 export const countQuestions = (limits: MulColumnLimits): number => countFrom(questionsOf(limits), ...ALL);
@@ -136,7 +137,8 @@ export function mulColumnSpace(limits: MulColumnLimits): { count: number; at(ind
 
 export function mulColumnHas(limits: MulColumnLimits, question: unknown): boolean {
   const fields = wholeFields(question, ["a", "b"] as const);
-  if (!fields || !isExactly(question, fields) || !within(fields.b, limits.b)) return false;
+  if (!fields || !within(fields.b, limits.b)) return false;
+  if (!isExactly(question, limits.form ? { ...fields, form: limits.form } : fields)) return false;
   return countFrom([questionsBy(limits, fields.b)], fields.a, fields.a) === 1;
 }
 

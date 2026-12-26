@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
-const f = vi.hoisted(() => ({ session: vi.fn(), receipt: vi.fn(), books: vi.fn(), stripe: vi.fn(), customer: vi.fn(), start: vi.fn(), admin: vi.fn(), hold: vi.fn(), release: vi.fn(), confirm: vi.fn(), activity: vi.fn(), billing: vi.fn(), lower: vi.fn(), holdRead: vi.fn(), ownerRead: vi.fn(), startRead: vi.fn(), deleteHold: vi.fn(), subscriptions: vi.fn() }));
+const f = vi.hoisted(() => ({ offer: vi.fn(), session: vi.fn(), receipt: vi.fn(), books: vi.fn(), stripe: vi.fn(), customer: vi.fn(), start: vi.fn(), admin: vi.fn(), hold: vi.fn(), release: vi.fn(), confirm: vi.fn(), activity: vi.fn(), billing: vi.fn(), lower: vi.fn(), holdRead: vi.fn(), ownerRead: vi.fn(), startRead: vi.fn(), deleteHold: vi.fn(), subscriptions: vi.fn() }));
 vi.mock("@/lib/lower-placement", () => ({ lowerPlacement: f.lower }));
 vi.mock("@/lib/admin-store", () => ({ adminSession: f.session }));
 vi.mock("@/lib/workbook-delivery-store", () => ({ workbookDeliveryStore: () => ({ receipt: f.receipt }) }));
@@ -13,14 +13,13 @@ vi.mock("@/lib/family-deletion-store", () => ({ holdPlanStart: f.hold, endCardOp
 const planStates = vi.hoisted(() => ({ value: null as unknown }));
 vi.mock("@/lib/plan-state-server", () => ({ livePlanStates: () => planStates.value }));
 import { POST } from "./route";
-import { POST as mainPOST } from "./main-724f38b4.fixture";
 import { sweepPlanReads } from "@/lib/card-reconcile";
 import { setProductObserver } from "@/lib/product-monitoring";
 import { planAccessRule } from "@/lib/plan-access";
 import { readChildPlan } from "@/lib/plan-state";
 import { memoryPlanStates } from "@/lib/plan-state-memory";
 const service = {
-  service: true, rpc: (name: string, args: unknown) => name === "report_checkout_billing" ? f.billing(args) : f.activity(name, args),
+  service: true, rpc: (name: string, args: unknown) => name === "report_checkout_billing" ? f.billing(args) : name === "family_plan_offer_v3" ? f.offer(args) : f.activity(name, args),
   from(table: string) {
     let deleting = false;
     const where: Record<string, string> = {};
@@ -37,11 +36,12 @@ const service = {
 const id = "00000000-0000-4000-8000-000000000001";
 const book = { id, childId: "child", parentId: "parent", number: 1, status: "shipped" };
 const receipt = { workbookId: id, childId: "child", parentId: "parent", number: 1 };
-function request(confirmed = true) { return new Request(`https://example.test/api/admin/cards/${id}/start`, { method: "POST", headers: { origin: "https://example.test", "content-type": "application/json" }, body: JSON.stringify({ deliveryConfirmed: confirmed }) }); }
+function request(confirmed = true, offer: unknown = null) { return new Request(`https://example.test/api/admin/cards/${id}/start`, { method: "POST", headers: { origin: "https://example.test", "content-type": "application/json" }, body: JSON.stringify({ deliveryConfirmed: confirmed, ...(offer !== undefined && { offer }) }) }); }
 const context = { params: Promise.resolve({ id }) };
 beforeEach(() => {
   vi.resetAllMocks();
   f.lower.mockResolvedValue(null);
+  f.offer.mockResolvedValue({ data: null, error: null });
   f.holdRead.mockResolvedValue({ data: null, error: null });
   f.ownerRead.mockResolvedValue({ data: { stripe_customer_id: "customer" }, error: null });
   f.startRead.mockResolvedValue({ data: { start_key: "start-key" }, error: null });
@@ -49,7 +49,7 @@ beforeEach(() => {
   f.activity.mockResolvedValue({ data: "saved", error: null });
   f.billing.mockResolvedValue({ data: { status: "legacy" }, error: null });
   planStates.value = null;
-  const chain = { select: vi.fn(), eq: vi.fn(), maybeSingle: vi.fn().mockResolvedValue({ data: { id, child_id: "child", parent_id: "parent", card_saved_at: "2026-10-01", stripe_customer_id: "customer", price: 79.99, plan: "one" } }) };
+  const chain = { select: vi.fn(), eq: vi.fn(), maybeSingle: vi.fn().mockResolvedValue({ data: { id, child_id: "child", parent_id: "parent", card_saved_at: "2026-10-01", stripe_customer_id: "customer", price: 79.99, currency: "CAD", plan: "one" } }) };
   chain.select.mockReturnValue(chain); chain.eq.mockReturnValue(chain);
   f.session.mockResolvedValue({ db: { rpc: () => chain } });
   f.books.mockResolvedValue([book]); f.receipt.mockResolvedValue(receipt);
@@ -119,7 +119,7 @@ it("requires the separate existing billing confirmation even with a receipt", as
 });
 it("passes the existing billing parameters unchanged once workbook 1's receipt exists", async () => {
   expect((await POST(request(), context)).status).toBe(200);
-  expect(f.start).toHaveBeenCalledExactlyOnceWith({ customers: { retrieve: f.customer } }, { cardSetup: id, customer: "customer", price: 79.99, deliveryConfirmed: true }, undefined, undefined, { reserve: "referral-reservation-seam" });
+  expect(f.start).toHaveBeenCalledExactlyOnceWith({ customers: { retrieve: f.customer } }, { cardSetup: id, customer: "customer", currency: "CAD", price: 79.99, deliveryConfirmed: true }, undefined, undefined, { reserve: "referral-reservation-seam" });
 });
 it("starts no plan and never calls Stripe for a child placed in Level 2, or when that cannot be read", async () => {
   f.lower.mockResolvedValue({ levelId: "level-2", levelName: "2", live: false });
@@ -328,12 +328,6 @@ describe("the start opens access with no webhook", () => {
   });
 });
 
-it("main maps the legacy sibling refusal to its existing generic failure", async () => {
-  f.start.mockRejectedValue(new Error("plan start admission: family_plan_upgrade_required"));
-  const response = await mainPOST(request(), context);
-  expect(response.status).toBe(502);
-  expect(await response.json()).toEqual({ ok: false, error: "failed" });
-});
 it("PR B returns a typed sibling stop for the admin card", async () => {
   f.start.mockRejectedValue(new Error("plan start admission: family_plan_upgrade_required"));
   const response = await POST(request(), context);
@@ -398,4 +392,38 @@ it("sends the final acceptance and its winning payment method to initial billing
   expect((await POST(request(), context)).status).toBe(200);
   expect(f.start.mock.calls[0][1]).toMatchObject({ acceptance });
   expect(f.customer).not.toHaveBeenCalled();
+});
+
+describe("the offer the admin read", () => {
+  const read = (monthly_cents: number, window: string) => f.offer.mockResolvedValue({ data: { monthly_cents, window, ends_at: null }, error: null });
+  it.each([
+    ["the free month was taken back", { monthly: 79.99, window: "new" }, 7999, "none"],
+    ["the free month was given", { monthly: 79.99, window: "none" }, 7999, "new"],
+    ["a sibling started first", { monthly: 79.99, window: "none" }, 5999, "ended"],
+    ["the offer could not be read before", null, 7999, "none"],
+  ])("starts nothing when %s in another tab", async (_, seen, cents, window) => {
+    read(cents, window);
+    const response = await POST(request(true, seen), context);
+    expect(response.status).toBe(409);
+    expect(await response.json()).toEqual({ ok: false, error: "offer_changed" });
+    expect(f.start).not.toHaveBeenCalled();
+    expect(f.hold).not.toHaveBeenCalled();
+  });
+  it("starts nothing for a page that does not say which offer it showed", async () => {
+    const old = new Request(`https://example.test/api/admin/cards/${id}/start`, { method: "POST", headers: { origin: "https://example.test", "content-type": "application/json" }, body: JSON.stringify({ deliveryConfirmed: true }) });
+    const response = await POST(old, context);
+    expect(await response.json()).toEqual({ ok: false, error: "offer_changed" });
+    expect(f.start).not.toHaveBeenCalled();
+  });
+  it("starts the plan on the terms the admin read and hands them to billing", async () => {
+    read(7999, "none");
+    expect((await POST(request(true, { monthly: 79.99, window: "none" }), context)).status).toBe(200);
+    expect(f.start.mock.calls[0][1]).toMatchObject({ expect: { monthlyCents: 7999, free: false } });
+  });
+  it("starts nothing when the offer cannot be read again", async () => {
+    f.offer.mockResolvedValue({ data: null, error: { message: "down" } });
+    const response = await POST(request(true, { monthly: 79.99, window: "none" }), context);
+    expect(await response.json()).toEqual({ ok: false, error: "unavailable" });
+    expect(f.start).not.toHaveBeenCalled();
+  });
 });

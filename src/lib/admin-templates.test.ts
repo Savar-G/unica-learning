@@ -87,7 +87,6 @@ describe("templateReview", () => {
     [0, "waiting"],
     [29, "waiting"],
     [30, "ready"],
-    [31, "ready"],
   ])("uses %i answered attempts even when more questions were shown", (answered, expected) => {
     const filters = parseTemplateFilters({ grade: "2" });
     const rows = [

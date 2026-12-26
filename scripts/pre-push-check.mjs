@@ -20,7 +20,7 @@ export function isDeleteOnlyPush(stdinText) {
   });
 }
 
-function binPath(rootDir, name) {
+export function binPath(rootDir, name) {
   const ext = process.platform === "win32" ? ".cmd" : "";
   const local = resolve(rootDir, "node_modules", ".bin", `${name}${ext}`);
   return existsSync(local) ? local : name;
@@ -76,12 +76,10 @@ function defaultRunStep({ cmd, args, cwd, signal }) {
 }
 
 export function runPrePushChecks({ budgetDir, stdin, ...options } = {}) {
-  return withLocalBudget(budgetDir, signal => {
-    const run = () => runPipelines({ ...options, signal });
-    return budgetDir && !options.runStep && !options.checks
-      ? verifiedRun({ root: options.rootDir, stdin, run })
-      : run();
-  });
+  const run = () => withLocalBudget(budgetDir, signal => runPipelines({ ...options, signal }));
+  return budgetDir && !options.runStep && !options.checks
+    ? verifiedRun({ root: options.rootDir, stdin, run })
+    : run();
 }
 
 async function runPipelines({
@@ -155,7 +153,7 @@ async function main() {
   const rootDir = resolve(dirname(fileURLToPath(import.meta.url)), "..");
   const summary = await runPrePushChecks({ rootDir, budgetDir: localBudgetDir(rootDir), stdin: stdinText });
   if (!summary) {
-    console.log("[pre-push] Reusing recent check:fast success for this clean commit.");
+    console.log("[pre-push] Reusing recent check:fast success for these files.");
     return;
   }
 

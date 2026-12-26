@@ -1,3 +1,4 @@
+import { teachingNotes } from "@/lib/maya-observation";
 import { MODEL_OUTPUT_SCHEMA, TUTOR_GATES } from "./proposal";
 import { askedRead, childAnswerOf, childTurnFacts, firstTimeLearner, type Session } from "./session";
 import { saysGuess } from "./numbers";
@@ -39,7 +40,7 @@ export function tutorBrief(s: Session, repair: TutorBrief["repair"] = null): Tut
   const pkg = s.package;
   const name = s.variety.name;
   const done = new Set(s.done);
-  const notes: string[] = [];
+  const notes = teachingNotes(s);
   if ((s.thinking ?? 0) > 0) notes.push("The child took time to think before this turn: be patient, and answer what they say now.");
   const answer = pkg?.answer.value.type === "number" ? pkg.answer.value.value : null;
   const now = committed(s, (t) => hide(t, name));

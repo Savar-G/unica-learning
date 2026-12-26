@@ -6,11 +6,11 @@ import { useCallback, useId, useRef, useState, type ReactNode } from "react";
 import { GOAL_QUESTIONS, type ChildGoals } from "@/lib/child-goals";
 import { COUNTRY_LABELS, REGION_SUBDIVISIONS } from "@/lib/assessment-v2-attempt/regions";
 import { reportPathOf, reportReadyPath, REQUEST_LIMIT_MS, saveReport, type AttemptRef, type ClaimFields, type ReportAccount } from "@/lib/assessment-v2-attempt/test-client";
-import { goalOptionLabel, goalQuestionText, parentEyebrow } from "@/lib/assessment-v2-attempt/test-screen";
+import { goalOptionLabel, goalQuestionText, parentStep } from "@/lib/assessment-v2-attempt/test-screen";
 import { REGION_COUNTRIES, type RegionCountry } from "@/lib/assessment-v2-attempt/types";
 import { ACCOUNT_FULL_LEAD } from "@/lib/assessment-v2-attempt/claim-copy";
 import { channelOf, placementFunnel } from "@/lib/assessment-v2-attempt/funnel";
-import { DeskTop, EndScreen, Eyebrow, focusOnShow } from "@/components/placement-v2-desk";
+import { DeskTop, EndScreen, focusOnShow } from "@/components/placement-v2-desk";
 
 import { EmailCodeForm } from "@/components/email-code-form";
 import { browserClient } from "@/lib/supabase-browser";
@@ -172,7 +172,6 @@ export function ParentFinish({ attempt, name, account = null, phone = false }: {
         <DeskTop />
         <main className="pv2-desk-main pv2-ask-main pv2-enter">
           <div className="pv2-ask" data-part="claim-details">
-            <Eyebrow>For parents</Eyebrow>
             <h1 className="pv2-ask-h" tabIndex={-1} ref={focusOnShow}>Opening the report</h1>
             {error && <p className="pv2-error" role="alert">{error}</p>}
             {saving ? <p role="status">Opening the report…</p> : claimStep?.kind === "account-full" ? (
@@ -197,7 +196,6 @@ export function ParentFinish({ attempt, name, account = null, phone = false }: {
     return (
       <ParentScreen>
         <section className="pv2-parent-card" data-part="parent-details" aria-labelledby={`${id}-send`}>
-          <Eyebrow>For parents</Eyebrow>
           <h1 id={`${id}-send`} className="pv2-parent-h2" tabIndex={-1} ref={focusOnShow}>Where should we send {kept ? possessive(kept) : "your child's"} placement report?</h1>
           {!kept && (
             <div className="pv2-field">
@@ -260,10 +258,9 @@ export function ParentFinish({ attempt, name, account = null, phone = false }: {
     const word = REGION_WORD[country];
     return (
       <>
-        <DeskTop right={back} />
+        <DeskTop meta={parentStep(1)} right={back} />
         <main key="region" className="pv2-desk-main pv2-ask-main pv2-enter">
           <div className="pv2-ask" data-part="region-select">
-            <Eyebrow>{parentEyebrow(1)}</Eyebrow>
             <h1 className="pv2-ask-h" tabIndex={-1} ref={focusOnShow}>Where do you live?</h1>
             <div className="pv2-toggle" role="group" aria-label="Country">
               {REGION_COUNTRIES.map((c) => (
@@ -292,10 +289,9 @@ export function ParentFinish({ attempt, name, account = null, phone = false }: {
   };
   return (
     <>
-      <DeskTop right={back} />
+      <DeskTop meta={parentStep(step)} right={back} />
       <main key={question.key} className="pv2-desk-main pv2-ask-main pv2-enter">
         <div className="pv2-ask" data-part="goal-question">
-          <Eyebrow>{parentEyebrow(step)}</Eyebrow>
           <h1 id={`${id}-q`} className="pv2-ask-h" tabIndex={-1} ref={focusOnShow}>{goalQuestionText(question.question, childName)}</h1>
           <div className="pv2-cards" role="group" aria-labelledby={`${id}-q`}>
             {question.options.map((o) => (
@@ -311,7 +307,6 @@ export function ParentFinish({ attempt, name, account = null, phone = false }: {
 function OwnerCard({ attemptId, name }: { attemptId: string; name: string | null }) {
   return (
     <section className="pv2-parent-card" data-part="parent-report">
-      <Eyebrow>For parents</Eyebrow>
       <h1 className="pv2-parent-h2" tabIndex={-1} ref={focusOnShow}>{name ? possessive(name) : "Your child's"} placement report is ready.</h1>
       <Link className="pv2-btn pv2-btn-full" href={reportPathOf(attemptId)}>See the report →</Link>
     </section>

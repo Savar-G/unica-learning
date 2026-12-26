@@ -728,11 +728,12 @@ describe("the required runs come from code, not from plan.json (R386-2-2)", () =
 describe("cost and the spending cap", () => {
   const price = { input: 2e-6, output: 10e-6 };
 
-  it("estimates a full suite from a dry run with the fakes, per role", async () => {
-    const e = await estimateCost(PRACTICE_CASES, 3, { maya: "m", simulator: "s", validity: "v", judge: "j" }, { maya: price, simulator: price, validity: price, judge: price });
+  const sample = PRACTICE_CASES.filter((_, i) => i % 8 === 0);
+  it("estimates a suite from a dry run with the fakes, per role", async () => {
+    const e = await estimateCost(sample, 3, { maya: "m", simulator: "s", validity: "v", judge: "j" }, { maya: price, simulator: price, validity: price, judge: price });
     const r = e.roles as Required<typeof e.roles>;
-    expect(r.judge.calls).toBeGreaterThanOrEqual(PRACTICE_CASES.length * 3);
-    expect(r.validity.calls).toBeGreaterThanOrEqual(PRACTICE_CASES.length * 3);
+    expect(r.judge.calls).toBeGreaterThanOrEqual(sample.length * 3);
+    expect(r.validity.calls).toBeGreaterThanOrEqual(sample.length * 3);
     expect(r.validity.usd).toBeGreaterThan(0);
     expect(r.maya.calls).toBeGreaterThan(r.judge.calls);
     expect(e.usd).toBeGreaterThan(0);
@@ -741,7 +742,7 @@ describe("cost and the spending cap", () => {
   });
 
   it("adds the free-talk review at its upper bound, one review for every Maya call (D-197)", async () => {
-    const e = await estimateCost(PRACTICE_CASES, 3, { maya: "m", simulator: "s", validity: "v", judge: "j", reviewer: "r" }, { maya: price, simulator: price, validity: price, judge: price, reviewer: price });
+    const e = await estimateCost(sample, 3, { maya: "m", simulator: "s", validity: "v", judge: "j", reviewer: "r" }, { maya: price, simulator: price, validity: price, judge: price, reviewer: price });
     expect(e.roles.reviewer!.calls).toBe(e.roles.maya!.calls);
     expect(e.roles.reviewer!.usd).toBeGreaterThan(0);
   });

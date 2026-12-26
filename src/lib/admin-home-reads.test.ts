@@ -131,9 +131,9 @@ describe("what Home shows from the reads", () => {
     expect([...extras.neverStarted!]).toEqual([never.child_id]);
     const html = render(dashboard(t), extras);
     const rows = text(html);
-    expect(rows).toContain(`Never Started Nico · Card saved. Workbook delivered. ${CHECK_PLAN}`);
-    expect(rows).toContain("Prior Start Pia · Card saved. Workbook delivered.");
-    expect(rows).not.toContain(`Pia · Card saved. Workbook delivered. ${CHECK_PLAN}`);
+    expect(rows).toContain(`Never Started Nico Card saved. Workbook delivered. ${CHECK_PLAN}`);
+    expect(rows).toContain("Prior Start Pia Card saved. Workbook delivered.");
+    expect(rows).not.toContain(`Pia Card saved. Workbook delivered. ${CHECK_PLAN}`);
     expect(html.match(/>Plans and delivery</g)).toHaveLength(1);
     expect(rows).not.toMatch(/Start free month|free month can start/);
   });

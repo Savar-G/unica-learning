@@ -19,7 +19,7 @@ export const divCheck: Shape<Limits, Question> = {
   count: divMentalBracket.count,
   space(limits) {
     const pool = divMentalBracket.space!(limits);
-    return { count: pool.count, at: (index, seed) => item(pool.at(index, seed).question) };
+    return { count: pool.count, seedIndependent: pool.seedIndependent, at: (index, seed) => item(pool.at(index, seed).question) };
   },
   generate: (limits, seed) => item(divMentalBracket.generate(limits, seed).question),
   contains(given, limits) {

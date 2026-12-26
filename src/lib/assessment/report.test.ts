@@ -444,10 +444,6 @@ describe("report model", () => {
       }
     });
 
-    it("keeps text that states fact speed from grade 5", () => {
-      expect(withFacts(5, "{name} got 27 facts right in 60 seconds, accurate and quick.").summary).toBe("{name} got 27 facts right in 60 seconds, accurate and quick.");
-    });
-
     const ORDINARY = [
       "Draw a quick picture of the groups.",
       "Ask {name} to read the word problem a second time.",

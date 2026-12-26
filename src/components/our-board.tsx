@@ -5,7 +5,7 @@ import { boardDraftKey, chatBoardKey, chatBoardView, chatViewKey, childStrokes, 
 import type { Batch } from "@/lib/board";
 import { BATCH_GAP_MS, timeline } from "@/lib/board-svg";
 import { createBoardSession, type SessionNote } from "@/lib/board-session";
-import { boardWidthOf, canvasViewBox, eraserLine, inkLayers, inkOutline, parseViewBox, toBoard, type Box, type CapturePoint, type InkLayer, type ViewBox } from "@/lib/child-ink-svg";
+import { boardWidthOf, canvasViewBox, createInkPathCache, eraserLine, inkLayers, inkOutline, parseViewBox, toBoard, type Box, type CapturePoint, type InkLayer, type ViewBox } from "@/lib/child-ink-svg";
 import { leaseLocks, openBoardTab, type BoardChannel, type BoardLocks, type BoardMessage, type BoardTab, type TabTimers } from "@/lib/board-tab";
 import type { QuestionBoard } from "@/lib/desk-board";
 import { newPalmGuard, pointerDown, pointerUp, type PalmGuard } from "@/lib/whiteboard";
@@ -116,7 +116,7 @@ export interface OurBoardProps {
   at: { book: string; page: number; question: number | null };
   chat?: { id: string; batches: readonly Batch[]; carry?: { book: string; page: number; question: number | null } };
   onChange?: (history: BoardHistory) => void;
-  restore?: BoardHistory | null;
+  restore?: BoardHistory | null | (() => BoardHistory | null);
   label: string;
   caption: ReactNode;
   still: boolean;
@@ -157,7 +157,9 @@ const NOTES: Record<SessionNote, string> = {
 function LiveBoard({ question, chat, onChange, restore, label, caption, still, draftKey, store }: OurBoardProps & { draftKey: string; store: DraftStore | null }) {
   const [restored] = useState(() => {
     const draft = store ? loadDraft(store, draftKey) : null;
-    return chat ? startingChatBoard(restore ?? null, draft) : draft;
+    if (!chat) return draft;
+    const saved = typeof restore === "function" ? restore() : restore;
+    return startingChatBoard(saved ?? null, draft);
   });
   const [session] = useState(() =>
     createBoardSession({
@@ -205,7 +207,8 @@ function LiveBoard({ question, chat, onChange, restore, label, caption, still, d
     const on = new Set(ink.map((s) => JSON.stringify(s)));
     return [...ink, ...kept.filter((s) => !on.has(JSON.stringify(s)))];
   }, [ink, kept]);
-  const inkPaths = useMemo(() => shown.map((s) => (s.erase ? eraserLine(s.pts) : inkOutline(s.pts, s.w / s.boardWidth, true))), [shown]);
+  const finishedPath = useMemo(() => createInkPathCache(), []);
+  const inkPaths = useMemo(() => shown.map(finishedPath), [shown, finishedPath]);
 
   const say = (text: string) => {
     lastNote.current = text;

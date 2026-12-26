@@ -42,7 +42,7 @@ export function EmailView({ e, copy, ctx, now }: { e: EmailEvent; copy: EmailCop
           <span className="ap-mail-avatar" aria-hidden="true">{(from?.name ?? "U").charAt(0).toUpperCase()}</span>
           <div>
             <p><b>{from?.name ?? "Sender not kept"}</b>{from?.address && <span className="ap-muted"> &lt;{from.address}&gt;</span>}</p>
-            <p className="ap-muted">to {copy?.to ?? "-"}{copy?.replyTo && <> · reply to {copy.replyTo}</>}</p>
+            <p className="ap-muted">to {copy?.to ?? "-"}{copy?.replyTo && <>, reply to {copy.replyTo}</>}</p>
             <p className="ap-mail-subject">{copy?.subject ?? e.subject}</p>
           </div>
         </div>
@@ -77,7 +77,7 @@ export function EmailView({ e, copy, ctx, now }: { e: EmailEvent; copy: EmailCop
               <ol className="ap-mail-events" aria-label="Delivery events from Resend">
                 {copy.events.map((d, i) => (
                   <li key={i} className={deliveryProblem(d.type) ? "is-bad" : undefined}>
-                    <b>{DELIVERY_TEXT[d.type]}</b> · {at(d.at)}{d.detail && <span className="adm-sub">{d.detail}</span>}
+                    <b>{DELIVERY_TEXT[d.type]}</b> {at(d.at)}{d.detail && <span className="adm-sub">{d.detail}</span>}
                   </li>
                 ))}
               </ol>

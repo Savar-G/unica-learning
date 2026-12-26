@@ -11,6 +11,7 @@ export interface AskedRow {
   items: number;
   seedOf(place: number, attempt: number): string;
   fixed?: ReadonlyMap<number, unknown>;
+  allows?(question: unknown): boolean;
 }
 
 export interface Question { key: string; question: unknown }
@@ -46,12 +47,14 @@ const count = (questions: readonly Question[], keys: Keys): number => questions.
 function prepared(row: AskedRow, front: boolean): Row {
   const legal = row.shape.orderedRuns?.(row.limits, row.items) ?? null;
   const fixed = row.fixed && [...row.fixed].map(([place, question]) => [place, canonicalJson(question)] as const);
-  const matching = fixed && legal ? legal.filter(run => fixed.every(([place, form]) => canonicalJson(run[place]) === form)) : legal;
+  const matching = legal?.filter(run => (!fixed || fixed.every(([place, form]) => canonicalJson(run[place]) === form)) &&
+    (!row.allows || (run.every(row.allows) && new Set(run.map(question => questionKey(row.shape, question))).size === run.length)));
   const runs = matching?.map(run => run.map(asked(row.shape))) ?? null;
   const wrong = runs?.find((run) => run.length !== row.items);
   if (wrong) throw new Error(`the row "${row.id}" in order has ${wrong.length} questions and must have ${row.items}`);
   if (runs?.length === 0) throw new Error(`the row "${row.id}" in order has no ${row.items} questions`);
-  const listed = row.shape.list?.(row.limits)?.map(asked(row.shape));
+  const listed = row.shape.list?.(row.limits)?.filter(question => !row.allows || row.allows(question)).map(asked(row.shape));
+  if (!runs && row.allows && !listed?.length) throw new Error(`the row "${row.id}" has no eligible questions`);
   const fromRuns = () => [...new Map(runs?.flat().map(question => [question.key, question] as const)).values()];
   return { ...row, list: listed ?? fromRuns(), runs, front };
 }
@@ -230,7 +233,7 @@ function assignMixed(mixed: readonly Row[], taken: Keys, stale: Keys, seen: Seen
     const { shape, limits, list, seedOf } = place.row;
     const isFree = ({ key }: Question) => !taken.has(key) && !banned.has(key) && !owner.has(key);
     const first = asked(shape)(shape.generate(limits, seedOf(place.index, 0)).question);
-    if (isFree(first)) return own(place, first);
+    if (isFree(first) && (!place.row.allows || place.row.allows(first.question))) return own(place, first);
     const left = list.filter(isFree);
     return left.length > 0 ? own(place, left[pick(seedOf(place.index, 1), left.length)]) : move(place, banned, new Set());
   };
@@ -311,7 +314,7 @@ function printedForms(order: readonly Row[], chosen: Chosen, before: Keys, seen:
     if (!questions || runs || !shape.swapped) continue;
     shown.set(row, questions.map((question) => {
       const turned = before.has(question.key) ? shape.swapped?.(question.question, limits) : null;
-      if (!turned?.inLimits) return question;
+      if (!turned?.inLimits || (row.allows && !row.allows(turned.question))) return question;
       const swapped = asked(shape)(turned.question);
       if (before.has(swapped.key) || onSheet.has(swapped.key)) return question;
       if (seen.bookWide && (seen.recency.get(swapped.key) ?? -1) > (seen.recency.get(question.key) ?? -1)) return question;

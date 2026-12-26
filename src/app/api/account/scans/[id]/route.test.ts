@@ -234,7 +234,13 @@ it("keeps the left page when the right page cannot be admitted, and answers why 
   expect(answer.photo).toMatchObject({ id: "photo" });
   expect(answer.spread).toMatchObject({ state: "frequency", page: 24 });
 });
+const skipBusyWait = () => {
+  const real = globalThis.setTimeout;
+  vi.spyOn(globalThis, "setTimeout").mockImplementation(((run: () => void, ms?: number) => real(run, ms === 1000 ? 0 : ms)) as typeof setTimeout);
+};
+
 it("asks again for a slot when the phone's own uploads fill them, instead of dropping the right page (#965 review)", async () => {
+  skipBusyWait();
   f.spread = true; f.admit = ["busy", "busy", "reserved"];
   const answer = await (await put()).json();
   expect(f.calls.filter((c) => c === "admit_scan_photo_v2")).toHaveLength(3);
@@ -242,6 +248,7 @@ it("asks again for a slot when the phone's own uploads fill them, instead of dro
   expect(answer.spread.page).toBeUndefined();
 });
 it("names a right page that stays busy, so the parent can photograph it alone (#965 review)", async () => {
+  skipBusyWait();
   f.spread = true; f.admit = ["busy", "busy", "busy", "busy", "busy"];
   const answer = await (await put()).json();
   expect(f.calls.filter((c) => c === "admit_scan_photo_v2")).toHaveLength(4);

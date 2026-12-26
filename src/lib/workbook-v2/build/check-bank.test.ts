@@ -3,15 +3,18 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import fc from "fast-check";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { mathToken, notationToken, tokenText, wordToken, type FlowToken, type Notation, type PageModel, type Rect } from "../contract";
+import { mathToken, notationToken, tokenText, wordToken, type FlowToken, type Ink, type Notation, type PageModel, type Rect } from "../contract";
 import { notationNumbers, notationText } from "../notation";
 import divisionSnapshot from "../fixtures/snapshot-division.json";
 import factsSnapshot from "../fixtures/snapshot-facts.json";
 import placesSnapshot from "../fixtures/snapshot-place-value.json";
 import wideSnapshot from "../fixtures/snapshot-4-digits.json";
 import rawSnapshot from "../fixtures/snapshot.json";
+import { itemRegions } from "../layout/build-pages";
+import { fitDrawnWorkbookPages } from "../layout/row-fit";
 import { GUIDED_FRACTION_TEMPLATE } from "../layout/guided-fraction";
 import { placesForPage, TEMPLATES, type ItemPlace, type PageTemplate } from "../layout/templates";
+import { openRenderer } from "../render/typst";
 import { RenderError, type Renderer } from "../renderer";
 import { SHAPES, shapeLibrary, type Shape } from "../shapes";
 import { fractionExpression } from "../shapes/expression-shapes";
@@ -27,6 +30,7 @@ import { roleAdvanceWidth, roleTextWidth } from "../layout/text-width";
 import { validateSnapshot } from "../bank/snapshot";
 import { eachDigit, storyCombos } from "./story-combos";
 import { buildBook, PART_OF_BOOK, planBook } from "./build-book";
+import { LEVEL_5_PAGE_LAYOUT } from "./book-input";
 import inventedDraft from "../fixtures/draft-invented-topic.json";
 import inventedSnapshot from "../fixtures/snapshot-invented-topic.json";
 import { canonicalJson, sha256 } from "../hash";
@@ -85,6 +89,75 @@ function templateWith(id: string, change: (place: ItemPlace, index: number, side
   return new Map([...SMALL, [id, template]]);
 }
 const moved = (rect: Rect, dx: number, dy = 0): Rect => ({ ...rect, x: rect.x + dx, y: rect.y + dy });
+
+function fixedDivisionBank() {
+  const side = (id: string, start: number) => {
+    const entries = Array.from({ length: 16 }, (_, i) => ({
+      rowId: id, question: { dividend: start + 2 * i, divisor: 2 },
+    }));
+    return {
+      template: "book-facts-2x8", instruction: "Check the division.", rowFit: "balanced",
+      rows: [{ id, shape: "div.check", items: 16, limits: {
+        dividend: { min: start, max: start + 32 }, divisor: { min: 2, max: 2 }, remainder: "some",
+      } }],
+      setQuestions: entries,
+    };
+  };
+  return {
+    format: 1, id: "fixed-division", level: { id: "level-5", name: "5", contentRules: "source-content-v1" },
+    topics: [{ id: "division", code: "5-1", title: "Division check", sheets: ["fixed-check"] }],
+    sheets: [{ id: "fixed-check", firstPage: 1, front: side("front-check", 211), back: side("back-check", 251) }],
+  };
+}
+
+describe("checking fixed worksheets", () => {
+  it("checks every stored division question in its issued compact column", async () => {
+    const snapshot = fixedDivisionBank();
+    const renderer = fakeRenderer();
+    const frozen = await freezeBank(snapshot, renderer, { seeds: 1, pageLayout: LEVEL_5_PAGE_LAYOUT, requireFullPage: true });
+    if (!frozen.ok) throw new Error(frozen.problems.join("\n"));
+    expect(frozen).toMatchObject({ ok: true, snapshot, checked: { rows: 2, questions: 32, pages: 2, alone: 32 } });
+    const issued = planBook({
+      snapshot,
+      book: { bookId: "fixed-book", childId: "synthetic", pageLayout: LEVEL_5_PAGE_LAYOUT,
+        sheets: [{ sheetId: "fixed-check", attempt: 1, startsDay: true, qr: { front: "bank-check-front", back: "bank-check-back" } }] },
+    });
+    if (!issued.ok) throw new Error(issued.problems.join("\n"));
+    const issuedPages = await fitDrawnWorkbookPages(renderer, issued.pages);
+    const questionRegions = (pages: readonly PageModel[]) => pages.map(page => page.regions.filter(region => region.item !== null));
+    expect(questionRegions(pagesOf(renderer.drawn.render))).toEqual(questionRegions(issuedPages));
+  });
+
+  it.skipIf(skipTypstTests())("draws fixed regular and supplemental faces with pinned Typst", async () => {
+    const snapshot = fixedDivisionBank();
+    const [sheet] = snapshot.sheets;
+    const { setQuestions, ...front } = sheet.front;
+    const supplemental = {
+      ...front, id: "extra-checks", rowOrder: "authored",
+      rows: setQuestions.map(({ question }, i) => ({ id: `extra-${i + 1}`, shape: "div.check", items: 1, limits: {
+        dividend: { min: question.dividend + 100, max: question.dividend + 100 },
+        divisor: { min: 2, max: 2 }, remainder: "some",
+      } })),
+    };
+    const draft = { ...snapshot, sheets: [{ ...sheet, front: { ...sheet.front, supplementalFaces: [supplemental] } }] };
+    const result = await freezeBank(draft, await openRenderer(testAssets()), { seeds: 1, pageLayout: LEVEL_5_PAGE_LAYOUT });
+    if (!result.ok) throw new Error(result.problems.join("\n"));
+    expect(result.checked).toMatchObject({ sheets: 1, questions: 64, pages: 4, alone: 64 });
+  });
+
+  it("rejects a stored question outside its row and a missing printed answer on a fixed side", async () => {
+    const invalid = fixedDivisionBank();
+    invalid.sheets[0].front.setQuestions[0].question.divisor = 3;
+    const refused = await freezeBank(invalid, fakeRenderer(), { seeds: 1, pageLayout: LEVEL_5_PAGE_LAYOUT });
+    expect(refused).toMatchObject({ ok: false, problems: expect.arrayContaining([expect.stringContaining("it is not a question of the row")]) });
+
+    const renderer = fakeRenderer({ render(out) {
+      out.positions = out.positions.filter(position => !position.id.endsWith("/answer-1"));
+    } });
+    const brokenDraw = await freezeBank(fixedDivisionBank(), renderer, { seeds: 1, pageLayout: LEVEL_5_PAGE_LAYOUT });
+    expect(brokenDraw).toMatchObject({ ok: false, problems: expect.arrayContaining([expect.stringContaining('/answer-1" was not drawn.')]) });
+  });
+});
 
 describe("a good bank", () => {
   it("has no problem, and each row is drawn at each place of both sides, together and alone", async () => {
@@ -188,6 +261,56 @@ describe("the texts of a row", () => {
     }
   });
 
+  const operands = { bottom: { min: 5, max: 12 }, whole: { min: 1, max: 3 }, left: "mixed", right: "fraction" };
+  it.each([
+    ["frac.sub", { ...operands, common: { min: 5, max: 12 }, relation: "equal", borrow: "only", reduces: "allowed", equalWholes: "allowed", zero: "never" }],
+    ["frac.mul", { ...operands, cancel: "any", wholeAnswer: "allowed" }],
+    ["frac.div", { ...operands, cancel: "allowed", result: "any" }],
+    ["frac.mul-div-review", { bottom: { min: 2, max: 6 }, result: "any", operation: "either" }],
+  ] as const)("measures every indexed fragment at its real slot width for %s", (id, raw) => {
+    const shape = SHAPES.get(id)!;
+    const read = shape.readLimits(raw);
+    if (!read.ok) throw new Error(read.problem);
+    const space = shape.space!(read.limits);
+    expect(space.seedIndependent).toBe(true);
+    const template = TEMPLATES.get("example-book-fractions-1x8")!;
+    const { texts, problems } = rowTexts({ id, shape, limits: read.limits, items: 1 }, template, { side: "front", first: 0 });
+    expect(problems).toEqual([]);
+    const signature = (ink: Extract<Ink, { kind: "text" }>) =>
+      [ink.text, ink.role, ink.rect.w, ink.rect.h, ink.rect.x, ink.rect.y, ink.align].join("|");
+    const printed = new Set<string>();
+    for (let index = 0; index < space.count; index++) {
+      const item = space.at(index, "first");
+      expect(space.at(index, "second")).toEqual(item);
+      for (const region of itemRegions(template.sides.front.places[0], {
+        id, number: 1, face: shape.face(item.question), answer: item.answer,
+      }, name => name)) {
+        if (region.role === "question") for (const ink of region.ink) if (ink.kind === "text") printed.add(signature(ink));
+      }
+    }
+    expect(new Set(texts.flatMap(({ ink }) => ink.kind === "text" ? [signature(ink)] : []))).toEqual(printed);
+  });
+
+  it("retains conservative witnesses when an index can print different fragments by seed", () => {
+    const base = SHAPES.get("frac.mul")!;
+    const read = base.readLimits({ ...operands, cancel: "any", wholeAnswer: "allowed" });
+    if (!read.ok) throw new Error(read.problem);
+    const underlying = base.space!(read.limits);
+    const shape: Shape = {
+      ...base,
+      space: () => ({
+        count: 1,
+        at: (_, seed) => underlying.at(seed === "bank-text-width" ? 0 : underlying.count - 1, seed),
+      }),
+    };
+    const template = TEMPLATES.get("example-book-fractions-1x8")!;
+    const { texts, problems } = rowTexts({ id: "variants", shape, limits: read.limits, items: 1 }, template, { side: "front", first: 0 });
+    expect(problems).toEqual([]);
+    const digitWitnesses = texts.flatMap(({ ink }) => ink.kind === "text" && /^\d+$/.test(ink.text) ? [ink.text] : []);
+    expect(digitWitnesses).toEqual(expect.arrayContaining(["00", "44", "99"]));
+    expect(digitWitnesses.every(text => text.length <= 2)).toBe(true);
+  });
+
   it("have every digit in each place of a stack that a shape with no list can fill, on both sides", () => {
     const shape: Shape = { ...mul(), worstCase: () => ({ question: null, answer: { parts: [{ name: "answer", kind: "whole-number", value: "10" }] } }), face: () => ({ kind: "column", top: "5", sign: "-", bottom: "5" }) };
     const template = SMALL.get("columns-2x4");
@@ -227,6 +350,23 @@ describe("the texts of a row", () => {
     expect(report.problems).toEqual([]);
     expect(texts.has("100")).toBe(false);
     expect([...texts]).toEqual(expect.arrayContaining(["000", "444", "999"]));
+  });
+
+  it("measures two printed digits separately from the three-digit product in an inline answer box", async () => {
+    const snapshot = rowOf("mixed-products-2x4", "mul.column", {
+      ...rawSnapshot.sheets[0].front.rows[0].limits, form: "line",
+      a: { min: 42, max: 42 }, b: { min: 3, max: 3 }, product: { min: 126, max: 126 },
+    });
+    const { report, texts } = await measured(snapshot);
+    expect(report.problems).toEqual([]);
+    expect(texts.has("99")).toBe(true);
+    expect(texts.has("999")).toBe(false);
+
+    const overflow = fakeRenderer({ report: ({ texts }) => {
+      for (const text of texts) if (text.text === "99") text.natural.w = 90;
+    } });
+    const checked = await checkBank(snapshot, overflow, FEW);
+    expect(checked.problems.some(problem => problem.includes('the text "99"') && problem.includes("90 points wide"))).toBe(true);
   });
 
   it("measures the legal quotient digits without copying a wider fragment's digit bound", async () => {
@@ -582,7 +722,8 @@ describe.skipIf(skipTypstTests())("with the real Typst", () => {
     const phrasing = (id: string, start: string) => ({ id, tokens: `${start}, before opening the shop, the [place] [verb] [groups] [containers] for the school fair. She puts [each] [things] in each container before she puts everything on the counter for the fair. How many [things] are in the containers altogether?`.split(" ").map((word) => ({ word })) });
     const level = storyLevel(["muffin-boxes"], ["muffin-boxes"], (s) => {
       canadaOnly(s);
-      s.questions.find((q) => q.id === "muffin-boxes")!.phrasings = [phrasing("morning", "This morning"), phrasing("saturday", "On Saturday")];
+      const muffins = s.questions.find((q) => q.id === "muffin-boxes")!;
+      muffins.phrasings = [muffins.phrasings[0], phrasing("morning", "This morning"), phrasing("saturday", "On Saturday")];
     });
     const renderer = await typst();
     expect((await checkBank(level, renderer, QUICK_STORY)).problems).toEqual([]);

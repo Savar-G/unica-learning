@@ -15,6 +15,7 @@ import { Table } from "@/components/admin";
 import { AdminFrame } from "@/components/admin-frame";
 import { MarkHead, ResultChip, actorText, readText } from "@/components/admin-marking";
 import type { ScanCalibrationResult } from "@/lib/scan-crops";
+import { FactLine } from "@/components/fact-line";
 import { ScanPrivateImages } from "@/components/scan-private-images";
 import { PHOTO_CHECK_THRESHOLDS, PHOTO_PROBLEMS, readPhotoCheck, type PhotoCheck } from "@/lib/scan-photo-check";
 
@@ -22,10 +23,10 @@ const pl = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : man
 function photoCheckText(check: PhotoCheck | null): string {
   if (!check) return "Not run. It runs on a ready page, for test families and admins only, with the decision key set.";
   if (check.state === "pending") return `Checking since ${when(check.at)}.`;
-  if (check.state === "unknown") return `No result (${check.error}) · ${check.model} · thresholds version ${check.version} · ${when(check.at)}. The parent saw no problem.`;
+  if (check.state === "unknown") return `No result (${check.error}). ${check.model}, thresholds version ${check.version}, ${when(check.at)}. The parent saw no problem.`;
   const values = PHOTO_PROBLEMS.filter((p) => check.probabilities[p] !== undefined)
     .map((p) => `${p} ${check.probabilities[p]!.toFixed(2)} (threshold ${PHOTO_CHECK_THRESHOLDS[p] ?? "off"})`).join(", ");
-  return `${check.problem ? `Problem: ${check.problem}` : "No problem"} · ${values || "no values"} · ${check.model} · thresholds version ${check.version} · ${check.ms} ms · ${when(check.at)}`;
+  return `${check.problem ? `Problem: ${check.problem}` : "No problem"}. ${values || "No values"}. ${check.model}, thresholds version ${check.version}, ${check.ms} ms, ${when(check.at)}`;
 }
 
 const resultText = (r: string | null | undefined) => r === "right" ? "Right" : r === "wrong" ? "Wrong" : r === "blank" ? "Blank" : r === "unscored" ? "Not scored" : "Not marked";
@@ -86,22 +87,24 @@ export default async function AdminScanPage({ params, searchParams }: { params: 
   const row = await admin.db.from("scan_photos").select("parent_id,state").eq("id", id).maybeSingle();
   const db = adminClient();
   if (row.error || !row.data || !db) notFound();
-  const result = await readScanMarking(db, row.data.parent_id, id);
-  if (!result) notFound();
   const after = (await searchParams).after ?? "0";
   if (!/^\d{1,15}$/.test(after)) notFound();
   const { parent_id: parent, state } = row.data;
   const rejected = state === "rejected";
-  const [checkRow, rejection, pageCheck] = await Promise.all([
+  const others = Promise.all([
     db.from("scan_photos").select("photo_check").eq("id", id).eq("parent_id", parent).maybeSingle(),
     rejected
       ? db.from("scan_photos").select("reject_reason").eq("id", id).eq("parent_id", parent).maybeSingle()
       : null,
     admin.db.from("scan_calibrations").select("result").eq("photo_id", id).eq("parent_id", parent).maybeSingle(),
+    scanMarkChanges(markingCommand(db), parent, id, Number(after)),
   ]);
+  others.catch(() => {});
+  const result = await readScanMarking(db, parent, id);
+  if (!result) notFound();
+  const [checkRow, rejection, pageCheck, history] = await others;
   const rejectReason = rejection?.data?.reject_reason;
   const photoCheck = checkRow.error || !checkRow.data ? null : readPhotoCheck(checkRow.data.photo_check);
-  const history = await scanMarkChanges(markingCommand(db), row.data.parent_id, id, Number(after));
   const waiting = result.marks.filter(waitsForTeam);
   const rows = waiting.length ? await db.from("scan_marking_items").select("id,item_id,workbook_id,page_id,printed_revision,owner_photo").eq("parent_id", row.data.parent_id)
     .in("item_id", waiting.map((m) => m.expected.identity.itemId)) : { data: [], error: null };
@@ -147,7 +150,7 @@ export default async function AdminScanPage({ params, searchParams }: { params: 
           <b>Q{i.number}</b>
           <span className="adm-mk-read">{readText(i.readAnswerText)}</span>
           <ResultChip result={i.result} waiting={i.result === null && waitingNumbers.has(i.number)} label={i.result ? resultText(i.result) : i.state === "unscored" ? "Not scored" : waitingNumbers.has(i.number) ? "Our team is checking" : "Not marked yet"} />
-          <span className="adm-mk-by">{actorText(i.actor)} · {when(i.at)}</span>
+          <span className="adm-mk-by"><FactLine items={[actorText(i.actor), when(i.at)]} /></span>
         </li>)}</ul>}
       {result.photoAvailable && otherNumbers.length > 0 && <details className="adm-mk-crops">
         <summary>Pictures of the other {pl(otherNumbers.length, "answer", "answers")}</summary>
@@ -161,7 +164,7 @@ export default async function AdminScanPage({ params, searchParams }: { params: 
           <span className="adm-mk-dot" aria-hidden="true" />
           <div>
             <p><b>Question {h.previous.expected.number}</b>: {resultText(h.previous.observation.result ?? h.previous.observation.state)} to {resultText(h.current.result)}</p>
-            <p className="adm-mk-by">{actorText(h.actor)} · {when(h.at)} · version {h.from} to {h.to} · the AI read <q>{h.previous.observation.readAnswerText ?? "Not read"}</q></p>
+            <p className="adm-mk-by"><FactLine items={[actorText(h.actor), when(h.at), `Version ${h.from} to ${h.to}`, <>The AI read <q>{h.previous.observation.readAnswerText ?? "Not read"}</q></>]} /></p>
           </div>
         </li>)}</ol>}
       <p className="adm-row">

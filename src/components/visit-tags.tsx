@@ -1,6 +1,7 @@
 "use client";
 
 import { isParentPreviewPath } from "@/lib/parent-preview-path";
+import { captureAssessmentSource } from "@/lib/assessment-acquisition";
 import { usePathname } from "next/navigation";
 import { useEffect } from "react";
 import { browserReferralStorage, captureReferral } from "@/lib/referral-draft";
@@ -20,6 +21,7 @@ export function VisitTags() {
   useEffect(() => {
     if (isParentPreviewPath(pathname)) return;
     getAdTags()?.begin();
+    return captureAssessmentSource(pathname);
   }, [pathname]);
 
   useEffect(() => {

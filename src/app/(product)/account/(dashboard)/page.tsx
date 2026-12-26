@@ -17,10 +17,12 @@ import { reportPath } from "@/lib/report-view";
 import { reportLateNow } from "@/lib/report-late";
 import { interestPath, INTEREST_QUESTION, LEARNING_COLUMNS, learningPath } from "@/lib/learning-style";
 import { pinIsSet } from "@/lib/parent-pin-server";
-import { workbookStore } from "@/lib/workbook-store";
-import type { WorkbookSummary } from "@/lib/workbook-content";
-import { SaveTimeZone, SendLink, SignOut, StartTest, TrackOnce } from "@/components/account";
+import { currentWorkbooks } from "@/lib/account-workbooks";
+import { SendLink } from "@/components/account";
 import { AddChild } from "@/components/account-add-child";
+import { SignOut } from "@/components/sign-out";
+import { StartTest } from "@/components/start-test";
+import { TrackOnce } from "@/components/track-once";
 import { familyRegion } from "@/lib/child-region";
 import { planManagementAccess } from "@/lib/parent-dashboard-access";
 import { parentChatUsage } from "@/lib/maya-chat-server";
@@ -32,6 +34,7 @@ import { ParentDashboardHome } from "@/components/parent-dashboard-home";
 import { dashboardOverview, parentDashboard } from "@/lib/parent-dashboard-server";
 import { openingPath } from "@/lib/parent-assessment";
 import { pickChild, signInPath } from "@/lib/parent-shell";
+import { SaveTimeZone } from "@/components/save-time-zone";
 import { SupportPage } from "@/components/support-page";
 import { scanPagesAccess } from "@/lib/scan-pages-access";
 import { latestParentMayaNotes } from "@/lib/parent-maya-notes";
@@ -54,7 +57,11 @@ export default async function Account({ searchParams }: PageProps<"/account">) {
     parentDashboard(),
     db.from("children").select(`id, created_at, first_name, grade, province, country, subdivision, ${LEARNING_COLUMNS}`).order("created_at").order("id"),
     parentStartStates(parentUser),
-    db.from("reports").select("id, child_id, adaptive_version:model->level->adaptiveVersion, assessment:assessments(completed_at)").order("created_at"),
+    db.from("reports").select(`
+      id, child_id, adaptive_version:model->level->adaptiveVersion,
+      grade:model->level->grade, working:model->level->working, mastered:model->level->mastered,
+      assessment:assessments(completed_at)
+    `).order("created_at"),
     prefetchV2ChildAttempts(parentUser),
   ]);
   const opening = dashboard && pickChild(dashboard.children, addressed, dashboard.remembered);
@@ -89,23 +96,24 @@ export default async function Account({ searchParams }: PageProps<"/account">) {
     const homeReports = (reports ?? []).filter(r =>
       (!dashboard || !opening || r.child_id === opening.id) && (!current.has(r.child_id) || r.adaptive_version === 2),
     );
-    const progress = await homeProgress(db, parentUser, homeReports, new Set(current.keys()));
+    const progress = await homeProgress(db, parentUser, homeReports, { shipped: new Set(current.keys()), children, timeZone });
     return { current, progress };
   });
-  const [{ current, progress }, pinSet, chats, scansEnabled, notes, noticeDue, planClosed, sheetHelp, accountTab, overview] = await Promise.all([
+  const [{ current, progress }, pinSet, chats, scansEnabled, notes, noticeDue, planClosed, sheetHelp, accountTab, overview, now] = await Promise.all([
     booksAndProgress, dashboard ? dashboard.pinSet : pinIsSet(parentUser),
     parentChatUsage(db, parentUser, children, timeZone), scanPagesAccess(parentUser), latestParentMayaNotes(db, parentUser, children.map((c) => c.id)), mayaNoticeDueForFamily(parentUser, children), closedNoteFor(parentUser, !!dashboard), parentSheetHelp(parentUser, opening?.id),
     !!dashboard || planManagementAccess(parentUser),
     dashboard ? dashboardOverview(dashboard, addressed) : null,
+    requestNow(),
   ]);
   const sheetHelpCards = sheetHelp.map(notice => <SheetHelpNotice key={notice.id} notice={notice} />);
   if (dashboard) {
-    const facts = { dashboard, overview, kids: children, phone, sent: sent === "1", timeZone, states, reportFor, lateFor, current, chats, notes, scansEnabled, noticeDue, progress };
-    return <ParentDashboardHome {...facts} addressChild={addressed} alerts={{ password: password === "1", pin: pin === "1", deskError: desk === "error", existing: existing === "1" }} parentEmail={parent.email}
+    const facts = { dashboard, overview, kids: children, phone, sent: sent === "1", now, timeZone, states, reportFor, lateFor, current, chats, notes, scansEnabled, noticeDue, progress };
+    return <ParentDashboardHome {...facts} addressChild={addressed} alerts={{ password: password === "1", pin: pin === "1", deskError: desk === "error", existing: existing === "1" }} parentEmail={parent.email} parentName={parent.name}
       note={<>{planClosed && <PlanClosedNote closed={planClosed.closed} dashboardOpen={planClosed.dashboardOpen} on="home" />}{sheetHelpCards}</>} />;
   }
   return (
-    <SupportPage label="Your account" title={`Hi, ${parent.name.split(" ")[0]}.`}>
+    <SupportPage title={`Hi, ${parent.name.split(" ")[0]}.`}>
       {planClosed && <PlanClosedNote closed={planClosed.closed} dashboardOpen={planClosed.dashboardOpen} on="home" />}
       {password === "1" && <p role="status" className="acct-alert acct-saved">Your password is saved.</p>}
       {pin === "1" && <p role="status" className="acct-alert acct-saved">Your PIN is saved.</p>}
@@ -126,7 +134,7 @@ export default async function Account({ searchParams }: PageProps<"/account">) {
         {children.map((c, i) => (
           <li key={c.id} className="acct-kid">
             <span>
-              <b>{c.first_name}</b><span className="small">{gradeLabel(c.grade)} · {CURRICULA[c.province]}</span>
+              <b>{c.first_name}</b><span className="small">{gradeLabel(c.grade)}, {CURRICULA[c.province]}</span>
               <Link className="small acct-learn" href={c.interests?.length ? learningPath(c.id) : interestPath(c.id)}>
                 {c.interests?.length ? `How ${c.first_name} learns: change answers` : INTEREST_QUESTION}
               </Link>
@@ -151,13 +159,4 @@ export default async function Account({ searchParams }: PageProps<"/account">) {
   );
 }
 
-async function currentWorkbooks(db: Awaited<ReturnType<typeof sessionClient>>, childIds: string[]): Promise<Map<string, WorkbookSummary>> {
-  const store = workbookStore(db);
-  try {
-    const lists = await Promise.all(childIds.map((id) => store.childWorkbooks(id)));
-    return new Map(lists.flatMap((list) => list.filter((w) => w.status === "shipped").slice(0, 1).map((w) => [w.childId, w] as const)));
-  } catch (error) {
-    console.error("[account] workbooks load failed", error instanceof Error ? error.message : error);
-    return new Map();
-  }
-}
+async function requestNow() { return Date.now(); }

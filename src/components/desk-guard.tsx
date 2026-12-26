@@ -1,8 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
-import { createDeskGuard, DESK_CHANNEL, DESK_HIDDEN as HIDDEN, DESK_OPENED } from "@/lib/desk-guard";
-import { DESK_HOME } from "@/lib/desk";
+import { createDeskGuard, DESK_CHANNEL, DESK_HIDDEN as HIDDEN, DESK_HOME, DESK_OPENED } from "@/lib/desk-guard";
 
 
 let guard: ReturnType<typeof createDeskGuard> | null = null;

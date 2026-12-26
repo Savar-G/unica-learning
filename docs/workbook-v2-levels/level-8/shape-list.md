@@ -1,6 +1,6 @@
 # Level 8 shape list for the build track (kumon H)
 
-From the 383 source items of the 89 Level H page records (`shape-map.json` has the same 383: 1 prints with a B2 shape today, the `story` row of 96a; 380 are one row "step not known", because code cannot tell an algebra step). This page groups them by the shape and answer kind the build track has to add. None of these shapes is in build step B2. Counts, shape names and Unica words only, no printed math. Made by `../scripts/shapes.py` (topic of each page, and the page and section it is on).
+From the 383 source items of the 89 Level H page records (`shape-map.json` has the same 383: 1 prints with a B2 shape today, the `story` row of 96a; 380 are one row "step not known", because code cannot tell an algebra step). This page groups them by the shape and answer kind the build track has to add. None of these shapes is in build step B2. Counts, shape names and Unica words only, no printed math. Made by a private prep script that is not in this repository (topic of each page, and the page and section it is on).
 
 ## Proposed shapes
 
@@ -59,7 +59,7 @@ B2 marks three answer kinds today: `whole-number`, `digit` and `quantity`. Level
 
 ## Notes for the build track
 
-- Every answer is stored as the correct value in one notation style: superscripts for powers, and `x = 5` for an equation answer (decision of 2026-11-29). Some Level H records still write powers with a caret or give a bare number for an equation; see `missing-extra.md`.
+- Every answer is stored as the correct value in one notation style: superscripts for powers, and `x = 5` for an equation answer (decision of 2026-11-29). Some Level H records still write powers with a caret or give a bare number for an equation.
 - A right but unreduced or improper fraction is marked right with a "reduce it" note (decision of 2026-11-29); the `fraction`, `equation-solution` and `solution-set` kinds need that rule.
 - `expression` and `factored-expression` need marking that accepts the same maths in another order (terms, factors, a minus sign taken out), and flags an answer that is not fully simplified or not fully factored.
 - `framed-working`: printed partial working is a scaffold linked to its question (decision of 2026-11-29). B2 has no face for it (`shape-map.md`, page features). The first sheet of several topics needs it.

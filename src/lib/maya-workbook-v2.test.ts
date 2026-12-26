@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
+import { CONFORMANCE_SNAPSHOT } from "@/lib/workbook-v2-publish/conformance-book.fixtures";
 import { allocationOf } from "@/lib/workbook-v2-publish/input";
 import { PARENT as BUILD_PARENT, request } from "@/lib/workbook-v2-publish/publish.fixtures";
 import { buildBook, wholeBook } from "@/lib/workbook-v2/build/build-book";
@@ -22,13 +23,19 @@ const PAGE = 2;
 let items: Record<"fact" | "story" | "linear" | "division" | "half", BookItem>;
 beforeAll(async () => {
   const tokens = Array.from({ length: 8 }, (_, i) => `mayav2${String(i).padStart(18, "0")}`);
-  const planned = allocationOf(request(), { workbookId: V2, qrTokens: tokens, allocatedAt: "2026-11-27T02:35:00.000Z", parentId: BUILD_PARENT });
+  const bookRequest = request({ snapshot: structuredClone(CONFORMANCE_SNAPSHOT) });
+  const planned = allocationOf(bookRequest, { workbookId: V2, qrTokens: tokens, allocatedAt: "2026-11-27T02:35:00.000Z", parentId: BUILD_PARENT });
   if (!planned.ok) throw Error(planned.problems.join("\n"));
-  const built = await buildBook({ snapshot: request().snapshot, book: planned.candidate.allocation.book }, fakeRenderer(), wholeBook(planned.candidate.allocation.pagesPerDay));
+  const built = await buildBook({ snapshot: bookRequest.snapshot, book: planned.candidate.allocation.book }, fakeRenderer(), wholeBook(planned.candidate.allocation.pagesPerDay));
   if (built.status !== "built") throw Error(built.problems.join("\n"));
-  const of = (shape: string) => built.items.find(i => i.shape === shape)!;
+  const of = (shape: string) => {
+    const item = built.items.find(i => i.shape === shape);
+    if (!item) throw Error(`The Maya fixture needs a ${shape} question.`);
+    return item;
+  };
   const div = of("div.fact");
-  const half = built.items.find(i => i.shape === "story" && copiedPackage(i, { source: "workbook", workbookId: V2, page: PAGE, question: 5 }, 3).operation?.kind === "fraction-multiply")!;
+  const half = built.items.find(i => i.shape === "story" && copiedPackage(i, { source: "workbook", workbookId: V2, page: PAGE, question: 5 }, 3).operation?.kind === "fraction-multiply");
+  if (!half) throw Error("The Maya fixture needs a fraction multiplication story.");
   items = {
     fact: { ...of("fact.mul"), number: 1 },
     story: { ...of("story"), number: 2 },

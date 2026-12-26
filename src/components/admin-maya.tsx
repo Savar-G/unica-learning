@@ -6,6 +6,7 @@ import { formatInZone, PACIFIC_ZONE } from "@/lib/family-time";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
+import { FactLine } from "@/components/fact-line";
 import { VoicePanel } from "@/components/admin-maya-voice";
 import { MayaBoard } from "@/components/maya-board";
 import { applyBatch, createScene, boardView } from "@/lib/board";
@@ -18,8 +19,9 @@ import type { Outcome } from "@/lib/maya";
 import type { CallInput, CallView } from "@/lib/maya-call";
 import { ALERT_TEXT, FLAG_TEXT, alertNote, modelName, noAlertNote, safetyText } from "@/lib/maya-flag-text";
 import type { CallListRow, DemoChild } from "@/lib/maya-call-server";
-import { ADMIN_PATH, adminChildProfilePath, adminTestPath } from "@/lib/admin-view";
+import { ADMIN_PATH, adminChildProfilePath, adminTestPath } from "@/lib/admin-paths";
 import { Empty } from "@/components/admin-blocks";
+import { LiveCallReport } from "@/components/admin-maya-live";
 import "./admin-maya.css";
 import "./stroke-replay.css";
 
@@ -144,7 +146,7 @@ export function MayaPicker({ children, model, voice }: { children: DemoChild[]; 
       </label>
       {child?.tests.map((t) => (
         <div key={t.assessmentId} className="mc-test">
-          <p className="adm-crumb">Test of {when(t.startedAt)} · <Link href={adminTestPath(t.assessmentId)}>Open the test</Link></p>
+          <p className="adm-crumb"><FactLine items={[`Test of ${when(t.startedAt)}`, <Link key="open" href={adminTestPath(t.assessmentId)}>Open the test</Link>]} /></p>
           <ul className="mc-questions">
             {t.questions.map((q) => {
               const key = `${q.assessmentId}:${q.questionId}`;
@@ -152,7 +154,7 @@ export function MayaPicker({ children, model, voice }: { children: DemoChild[]; 
                 <li key={key}>
                   <div>
                     <p className="mc-q-text">{q.text}</p>
-                    <p className="adm-sub">Question {q.number} · Answer {q.answer}{q.skill && <> · {q.skill}</>}</p>
+                    <p className="adm-sub"><FactLine items={[`Question ${q.number}`, `Answer ${q.answer}`, q.skill]} /></p>
                   </div>
                   <button type="button" className="btn sm adm-btn" disabled={busy !== null} onClick={() => start(q.assessmentId, q.questionId)}>
                     {busy === key ? "Starting…" : mode === "voice" ? "Talk to Maya" : "Call Maya"}
@@ -346,9 +348,9 @@ export function MayaCall({ initial, board: firstBoard, childName }: { initial: C
           <ol ref={talk} className="mc-talk" aria-live="polite">
             {view.transcript.map((line, i) => (
               <li key={i} className={`mc-line is-${line.speaker}${activeLine === i ? " is-current" : ""}`} aria-current={activeLine === i ? "step" : undefined}>
-                {live ? line.speaker !== "note" && <span className="mc-who">{line.speaker === "maya" ? "Maya" : childName ?? "Child"} · {clock(line.second)}</span> :
+                {live ? line.speaker !== "note" && <span className="mc-who"><FactLine items={[line.speaker === "maya" ? "Maya" : childName ?? "Child", clock(line.second)]} /></span> :
                   <button type="button" className="mc-who mc-jump" onClick={() => { setPlaying(false); seek(line.second * 1000, i); }} aria-label={`Show board at ${clock(line.second)}, turn ${i + 1}`}>
-                    {line.speaker === "maya" ? "Maya" : line.speaker === "child" ? childName ?? "Child" : "Note"} · {clock(line.second)}
+                    <FactLine items={[line.speaker === "maya" ? "Maya" : line.speaker === "child" ? childName ?? "Child" : "Note", clock(line.second)]} />
                   </button>}
 
                 <p>{named(line.text, childName)}</p>
@@ -356,7 +358,7 @@ export function MayaCall({ initial, board: firstBoard, childName }: { initial: C
             ))}
             {live && voice && hearing && (
               <li className="mc-line is-child is-hearing" aria-hidden="true">
-                <span className="mc-who">{childName ?? "Child"} · hearing</span>
+                <span className="mc-who"><FactLine items={[childName ?? "Child", "hearing"]} /></span>
                 <p>{hearing}</p>
               </li>
             )}
@@ -461,6 +463,7 @@ export function MayaCall({ initial, board: firstBoard, childName }: { initial: C
         <p>Workbook scope refusals in this session: {view.scopeRefusals?.length ?? 0}</p>
         {!!view.scopeRefusals?.length && <ul>{view.scopeRefusals.map((r, i) => <li key={i}>{SCOPE_LABELS[r.reason]}</li>)}</ul>}
       </section>
+      {(!live || view.flag) && view.live && <LiveCallReport live={view.live} childName={childName} />}
       {!live && <CallRecordFacts view={view} childName={childName} onRetry={() => send({ type: "end" })} busy={busy} error={error} />}
     </div>
   );
@@ -504,7 +507,7 @@ function FlagStrip({ view, live, onRetry, busy }: { view: CallView; live: boolea
   const retry = !live && (!current || current.status === "refused");
   return (
     <section className="mc-flag" aria-label="Safety flag">
-      <p className="mc-flag-head"><span className="adm-chip is-bad">{FLAG_TEXT[flag.level]}</span> <span>Raised {when(flag.at)} · Read the conversation below to see why.</span></p>
+      <p className="mc-flag-head"><span className="adm-chip is-bad">{FLAG_TEXT[flag.level]}</span> <span>Raised {when(flag.at)}. Read the conversation below to see why.</span></p>
       <ul className="mc-flag-alerts">
         {!current && <li><span className="adm-chip is-warn">No alert email yet</span> <span className="mc-flag-why">{noAlertNote(live)}</span></li>}
         {view.alerts.map((a) => {
@@ -512,7 +515,7 @@ function FlagStrip({ view, live, onRetry, busy }: { view: CallView; live: boolea
           return (
             <li key={a.level}>
               <span className={`adm-chip ${a.status === "sent" ? "is-ok" : a.status === "sending" ? "is-info" : "is-warn"}`}>{ALERT_TEXT[a.status]}</span>{" "}
-              {FLAG_TEXT[a.level]} · {when(a.claimedAt)}
+              <FactLine items={[FLAG_TEXT[a.level], when(a.claimedAt)]} />
               {note && <span className="mc-flag-why" > {note}</span>}
             </li>
           );

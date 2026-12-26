@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { BRAND } from "@/lib/site";
-import { Eyebrow, Faq, Nav as NavBar } from "@/ds";
+import { ASSESSMENT_ELIGIBILITY, BRAND } from "@/lib/site";
+import { Faq, Nav as NavBar } from "@/ds";
 import { Motion } from "@/components/motion";
 import { StartLink, StartNote } from "@/components/start-link";
 import { Footer, START_LABEL } from "@/components/sections";
@@ -38,14 +38,6 @@ export function ArticleLayout({ meta, section, related, children }: { meta: Arti
   const path = articlePath(section, meta.slug);
   const src = `${sec.src}-${meta.slug}`;
   const jsonLd = articleJsonLd({ section, path, title: meta.title, description: meta.description, published: meta.published, updated: meta.updated });
-  const dates = meta.published ? (
-    <>
-      Published <time dateTime={meta.published}>{formatResourceDate(meta.published)}</time>
-      {meta.updated !== meta.published ? <> · Updated <time dateTime={meta.updated}>{formatResourceDate(meta.updated)}</time></> : null}
-    </>
-  ) : (
-    <>Updated <time dateTime={meta.updated}>{formatResourceDate(meta.updated)}</time></>
-  );
   return (
     <ResourcesShell jsonLd={jsonLd} navSrc={`${src}-nav`}>
       <main id="main" className="res res-article">
@@ -58,10 +50,13 @@ export function ArticleLayout({ meta, section, related, children }: { meta: Arti
         </nav>
 
         <header className="res-head">
-          <Eyebrow>{meta.category}</Eyebrow>
           <h1>{meta.title}</h1>
           <p className="res-lead">{meta.lead}</p>
-          <p className="res-updated">Published by <Link href="/our-story">{BRAND}</Link> · {dates}</p>
+          <p className="res-updated">
+            <span>Published by <Link href="/our-story">{BRAND}</Link></span>
+            {meta.published && <span>Published <time dateTime={meta.published}>{formatResourceDate(meta.published)}</time></span>}
+            {meta.updated !== meta.published && <span>Updated <time dateTime={meta.updated}>{formatResourceDate(meta.updated)}</time></span>}
+          </p>
         </header>
 
         <article className="res-body">{children}</article>
@@ -73,12 +68,12 @@ export function ArticleLayout({ meta, section, related, children }: { meta: Arti
           </section>
         ) : null}
 
-        <Rise className="res-part res-close">
+        {meta.assessmentAction !== "inline" && <Rise className="res-part res-close">
           <h2>See where your child is.</h2>
-          <p>Take the free online math assessment on a laptop or tablet. Read the report before you choose a plan. Then each workbook is made for your child and mailed home.</p>
+          <p>{ASSESSMENT_ELIGIBILITY} Use a laptop or tablet. You can keep the report without choosing a plan.</p>
           <StartLink src={`${src}-close`}>{START_LABEL} <span className="arr">→</span></StartLink>
-          <p><Link href="/math-assessment">How the free math assessment works</Link> · <Link href="/sample-report">See a sample report</Link> · <Link href="/pricing">Program pricing and free-month terms</Link></p>
-        </Rise>
+          <p className="assessment-links"><Link href="/math-assessment">How the free math assessment works</Link><Link href="/sample-report">See a sample report</Link><Link href="/pricing">Program pricing and terms</Link></p>
+        </Rise>}
 
         {related.length ? (
           <section className="res-part" aria-labelledby="res-related-t">
@@ -116,7 +111,7 @@ export function ArticleCard({ item, index = 0 }: { item: CardItem; index?: numbe
         {item.date ? (
           <p className="res-card-meta">
             <time dateTime={item.date}>{formatResourceDate(item.date)}</time>
-            {item.category ? <> · {item.category}</> : null}
+            {item.category ? <span>{item.category}</span> : null}
           </p>
         ) : null}
         <h3>{item.title}</h3>
@@ -142,7 +137,7 @@ export function Section({ title, id, children }: { title: string; id?: string; c
 export function KeyFacts({ title = "Key facts", items, tone = "sun" }: { title?: string; items: ReactNode[]; tone?: Tone }) {
   return (
     <aside className="res-card-box res-facts" data-tone={tone} aria-label={title}>
-      <p className="eyebrow">{title}</p>
+      <h2 className="res-facts-title">{title}</h2>
       <ul>
         {items.map((it, i) => <li key={i}>{it}</li>)}
       </ul>

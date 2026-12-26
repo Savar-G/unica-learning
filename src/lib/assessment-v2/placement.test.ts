@@ -12,6 +12,7 @@ import {
   type PlacementState,
   type ServedQuestion,
 } from "@/lib/assessment-v2";
+import { shareLadder } from "./run-cache";
 
 const LEVELS = 12;
 const MOST_ON_ONE_TOPIC = 15;
@@ -146,6 +147,15 @@ describe("start", () => {
     const state = begin(5, 7, ladder);
     ladder[3].groups[0].topics[0].questions = [];
     expect(next(state)).not.toBe("finished");
+  });
+
+  it("uses a shared ladder as it is, frozen, and serves the same questions from it", () => {
+    const ladder = inventedLadder();
+    shareLadder(ladder);
+    const state = begin(5, 7, ladder);
+    expect(state.ladder).toBe(ladder);
+    expect(() => { ladder[3].groups[0].topics[0].questions = []; }).toThrow(TypeError);
+    expect(next(state)).toEqual(next(begin(5, 7, inventedLadder())));
   });
 });
 

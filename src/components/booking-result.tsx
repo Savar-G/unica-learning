@@ -3,10 +3,12 @@
 import Link from "next/link";
 import { useEffect, useRef } from "react";
 import { resultCopy, type CardResult } from "@/lib/booking-result";
+import type { FamilyPlanOffer } from "@/lib/family-plan-words";
+import type { PlanCurrency } from "@/lib/site";
 import { track } from "@/lib/track";
 import { SUPPORT_EMAIL, SUPPORT_HREF } from "@/lib/contact";
 
-export function BookingResult({ card, confirmationRef, path = "signup" }: { card: CardResult; confirmationRef: string | null; path?: "report" | "signup" }) {
+export function BookingResult({ card, confirmationRef, path = "signup", offer = null, currency, awaitingWorkbook = false }: { currency?: PlanCurrency; awaitingWorkbook?: boolean; offer?: FamilyPlanOffer | null; card: CardResult; confirmationRef: string | null; path?: "report" | "signup" }) {
   const fromReport = path === "report" && card !== null;
   const reported = useRef(false);
   useEffect(() => {
@@ -20,10 +22,10 @@ export function BookingResult({ card, confirmationRef, path = "signup" }: { card
           sessionStorage.setItem("pw-card-saved-events", JSON.stringify([...seen.slice(-19), confirmationRef]));
         } catch {}
       }
-      track("card_saved", fromReport ? { src: "report" } : {});
+      track("card_saved", fromReport ? { src: "report" } : {}, { currency });
     }
-  }, [card, confirmationRef, fromReport]);
-  const copy = resultCopy({ card, fromReport });
+  }, [card, confirmationRef, currency, fromReport]);
+  const copy = resultCopy({ card, fromReport, awaitingWorkbook, offer });
 
   return <>
     <h1>{copy.title}</h1>

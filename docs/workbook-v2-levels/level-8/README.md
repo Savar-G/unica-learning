@@ -1,6 +1,6 @@
 # Level 8 preparation and approvals
 
-Level 8 has 20 topics and 400 sides. The Level 8 approvals for UNI-202 were recorded on 2026-11-30. The [reference level prep guide](../../reference-level-prep.md) describes how the reports are built.
+Level 8 has 20 topics and 400 sides. The Level 8 approvals for UNI-202 were recorded on 2026-11-30.
 
 **The contents chart is still a stand-in.** Its status is `machine_read`. The 89 page records cannot verify placement without the full chart. Every ladder side uses an approved Unica sequence with no verified page citation. The reports count 200 unverified fronts and 200 unverified backs.
 
@@ -10,7 +10,7 @@ Level 8 has 20 topics and 400 sides. The Level 8 approvals for UNI-202 were reco
 | `ladders.json` / `.md` | The 400 approved sides and teaching order, including changes A through E |
 | `topic-map.json` / `.md` | Provisional inventory and worksheet ranges |
 | `missing-pages.json` / `.md` | Evidence gaps, with the approved resolutions in `approvals.json` |
-| `shape-map.json` / `.md` | Existing print shapes that can represent the recorded item forms |
+| `shape-map.json` / `.md` | Print shapes, as of the last `build-reports` run, that can represent the recorded item forms |
 | `shape-list.json` / `.md` | The types of problems and answer formats the bank needs |
 
 Use the approved title and tags by topic code. Topics 8-8 and 8-9 have no matching tags in the selected BC and US standards. Keep 8-1 and 8-2 and teach the written methods. The method approvals close the 88 unknown steps and the two division gaps. Use original equation stories and exact division by a one- or two-digit number. Each topic's tenth sheet stays on its own skills.

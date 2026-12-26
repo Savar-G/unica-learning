@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { BC_SKILL_MAP, skillStateChanges, skillStates, type RecordedSkillState, type SkillMark, type SkillStateInput, type SkillTestResult, type StandardSkillState } from "@/lib/assessment";
 
 const CODE = "3.3";
@@ -23,6 +23,33 @@ describe("the skill state of a BC standard", () => {
     const all = skillStates({ schoolGrade: 3, tests: [test(5, 5, 1, "not-a-code")], workbookStandards: ["not-a-code"], marks: [page(true, 1, "not-a-code")] });
     expect(all.map((s) => s.standard)).toEqual(BC_SKILL_MAP.standards.map((s) => s.code));
     expect(new Set(all.map((s) => `${s.state}/${s.reason}/${s.evidence}`))).toEqual(new Set(["not_started/no_evidence/none"]));
+  });
+
+  it("parses each result at most once across the timeline and the test fallback", () => {
+    const tests = [test(0, 2, 3), test(3, 5, 1), test(1, 1, 4)];
+    const marks = Array.from({ length: 60 }, (_, i) => page(true, 1 + Math.floor(i / 3)));
+    const parse = vi.spyOn(Date, "parse");
+    try {
+      const state = stateOf({ tests, marks });
+      expect(parse.mock.calls.length).toBeLessThanOrEqual(tests.length + marks.length);
+      expect(state).toMatchObject({ reason: "needs_attention_on_test", evidenceAt: at(3) });
+    } finally {
+      parse.mockRestore();
+    }
+  });
+
+  it("keeps an invalid date in sort order but counts no answers at that date", () => {
+    const tests = [test(2, 2, 3)];
+    const invalid = { ...page(false, 2), at: "invalid" };
+    expect(stateOf({ tests, marks: [invalid, page(false, 1)] })).toMatchObject({ reason: "failed_review", evidenceAt: at(1) });
+    expect(stateOf({ tests, marks: [page(false, 1), invalid] })).toMatchObject({ reason: "secure_on_test", evidenceAt: at(3) });
+  });
+
+  it("ignores empty tests and preserves an invalid date error only when that test supplies the verdict", () => {
+    const invalid = { ...test(0, 2), at: "invalid" };
+    expect(stateOf({ tests: [{ ...invalid, total: 0 }] })).toMatchObject({ reason: "no_evidence" });
+    expect(stateOf({ tests: [invalid], workbookStandards: [CODE] })).toMatchObject({ reason: "in_workbook" });
+    expect(() => stateOf({ tests: [invalid] })).toThrow(RangeError);
   });
 
   describe("from the test", () => {
@@ -217,6 +244,14 @@ describe("the skill state of a BC standard", () => {
     it("keeps Mastered from an all-right test beside a wrong mark at that time, in any order", () => {
       expect(stateInAnyOrder([test(2, 2, 9)], [page(false, 9)])).toMatchObject({ state: "mastered", reason: "secure_on_test" });
       expect(stateInAnyOrder([test(2, 2, 1), test(3, 3, 9)], [review(false, 9)])).toMatchObject({ state: "mastered", reason: "secure_on_test" });
+    });
+
+    it("groups equivalent offsets and sub-millisecond times before deciding which evidence wins", () => {
+      const sameTime = "2026-10-09T11:00:00.000456-07:00";
+      const tests = [test(2, 2, 1), { ...test(3, 3), at: sameTime }];
+      const marks = [review(false, 9)];
+      expect(stateOf({ tests, marks })).toMatchObject({ state: "mastered", evidence: "test", evidenceAt: at(9) });
+      expect(stateOf({ tests: [...tests, test(0, 1, 9)], marks })).toMatchObject({ reason: "failed_review", evidence: "test", evidenceAt: at(9) });
     });
 
     it("takes Mastered away for a wrong item in a scan with a right review at one time, in any order", () => {

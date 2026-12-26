@@ -23,6 +23,8 @@ function read(rows: Rows) {
 }
 
 const facts = allRows.map(read);
+const factsByRows = new Map(allRows.map((rows, i) => [JSON.stringify(rows), facts[i]]));
+const factOf = (rows: Rows) => factsByRows.get(JSON.stringify(rows));
 const largest = new WeakMap<Limits, number>();
 
 function rowCapacity(limits: Limits): number {
@@ -57,11 +59,11 @@ export const mulColumnLadderRegistration: ShapeRegistration = {
     lengths: (_count, limits) => [1, 2, 6, 8].filter(items => items <= rowCapacity(limits)),
     capacity: rowCapacity,
     next(rows, limits: Limits) {
-      const parsed = read(rows);
+      const parsed = factOf(rows);
       const { a, b } = parsed?.features ?? {};
       if (typeof a !== "number" || typeof b !== "number") return null;
       for (let next = b + 1; next <= 99; next++) {
-        const printed = read(row(a, next));
+        const printed = factOf(row(a, next));
         if (printed && isInside(mulColumnLadderRegistration, printed, limits)) return row(a, next);
         if (limits.order === "consecutive") return null;
       }

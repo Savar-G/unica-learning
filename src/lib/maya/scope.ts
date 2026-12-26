@@ -1,4 +1,4 @@
-import { BC_SKILL_MAP } from "@/lib/assessment";
+import { BC_SKILL_MAP } from "@/lib/assessment/bc-skill-map";
 import { equivalent, type AnswerValue, type Operation, type OperationPackage } from "@/lib/question-package";
 import { missingScope } from "./missing-number";
 import { spotScope } from "./spot-error";

@@ -4,13 +4,13 @@ import { AssessmentCta, Callout, Cite, DataTable, KeyFacts, Section } from "@/co
 
 export const meta: BlogMeta = {
   slug: "is-spirit-of-math-worth-it",
-  title: "Is Spirit of Math worth it? A guide for BC parents",
+  title: "Is Spirit of Math worth it? Cost in BC and who it suits",
   description:
-    "Is Spirit of Math worth it? A weekly enrichment class for kids with a B+ average: what it asks, how it fits BC report cards, and what to ask about cost.",
+    "Is Spirit of Math worth it? BC tuition for 2026-27 is $3,600 a year up to Grade 8. See who gets in, the weekly load and what to ask first.",
   category: "Comparing options",
   lead: "Spirit of Math is built for children who already do well in math. Here is what it asks of a child, how that fits a BC report card, and how to decide.",
   published: "2026-11-01",
-  updated: "2026-11-01",
+  updated: "2026-12-26",
   faqs: [
     {
       q: "Is Spirit of Math good for a child who is struggling in math?",
@@ -18,7 +18,7 @@ export const meta: BlogMeta = {
     },
     {
       q: "How much does Spirit of Math cost in BC?",
-      a: "Spirit of Math does not print tuition on its main website, and its program pages give no price. The Vancouver, West Vancouver and Richmond campuses share one phone number, 604-304-4032. Ask for the full year's tuition, the registration fee and the payment plan in writing.",
+      a: "For 2026-27, the Vancouver, West Vancouver and Richmond campuses list the same tuition for new students: three payments of $1,200 for Senior Kindergarten to Grade 8, or $3,600 for the year, and three payments of $1,440 for Grades 9 to 11, or $4,320. A $30 registration fee per child is extra. Confirm with the campus before you sign up.",
     },
     {
       q: "What grades does Spirit of Math teach?",
@@ -43,6 +43,9 @@ export const meta: BlogMeta = {
     { label: "BC Curriculum: Mathematics 7", url: "https://curriculum.gov.bc.ca/curriculum/mathematics/7/core", accessed: "2026-11-01" },
     { label: "Spirit of Math: About Spirit of Math", url: "https://spiritofmath.com/about-spirit-of-math/", accessed: "2026-11-01" },
     { label: "Spirit of Math: Fibonacci Virtual Campus", url: "https://spiritofmath.com/fibonaccivirtual/", accessed: "2026-11-01" },
+    { label: "Spirit of Math Vancouver: 2026-27 class schedule and fees (PDF)", url: "https://spiritofmath.com/wp-content/uploads/2025/12/2026-27-Campus-Class-Schedule-VAN-2-1.pdf", accessed: "2026-12-26" },
+    { label: "Spirit of Math West Vancouver: 2026-27 class schedule and fees (PDF)", url: "https://spiritofmath.com/wp-content/uploads/2025/12/2026-27-Campus-Class-Schedule-West-Vancouver-Campus-1-1.pdf", accessed: "2026-12-26" },
+    { label: "Spirit of Math Richmond: 2026-27 class schedule and fees (PDF)", url: "https://spiritofmath.com/wp-content/uploads/2025/12/2026-27-Campus-Class-Schedule-RBC-1.pdf", accessed: "2026-12-26" },
   ],
   related: ["/resources/kumon-alternatives", "/resources/bc-proficiency-scale", "/resources/tutor-cost-bc", "/blog/mathnasium-cost-bc"],
 };
@@ -55,7 +58,7 @@ export default function Body() {
           <>One class a week for 39 weeks: 90 minutes for Grades 1 to 8, 120 minutes for Grades 9 to 11.<Cite n={2} /></>,
           <>Entry needs a B+ or higher overall average, an interview and an entrance assessment.<Cite n={3} /></>,
           <>BC has three campuses: Vancouver (West 4th Avenue), West Vancouver and Richmond.<Cite n={4} /></>,
-          <>Tuition is not printed on spiritofmath.com. Ask the campus for the full year in writing.<Cite n={1} /></>,
+          <>BC tuition for new students in 2026-27: $3,600 a year up to Grade 8 and $4,320 for Grades 9 to 11, plus $30 registration.<Cite n={10} /><Cite n={11} /><Cite n={12} /></>,
         ]}
       />
 
@@ -159,13 +162,25 @@ export default function Body() {
 
       <Section title="What does Spirit of Math cost in BC?" id="cost">
         <p>
-          Spirit of Math does not publish tuition on its website. Its home page, program page and campus list give no price, and
-          the online program, Fibonacci Virtual, lists none either.<Cite n={1} /><Cite n={2} /><Cite n={4} /><Cite n={9} /> We did not put a
-          number here because we could not find one on a page we could read.
+          For 2026-27, a new student in Senior Kindergarten to Grade 8 pays $3,600 for the year. Grades 9 to 11 cost $4,320. The
+          Vancouver, West Vancouver and Richmond campuses list the same prices in their class schedules.<Cite n={10} /><Cite n={11} /><Cite n={12} />
+        </p>
+        <DataTable
+          caption="Spirit of Math tuition in BC for new students, 2026-27"
+          columns={["Grade", "Full year", "Each of 3 payments", "Per class (39 classes)"]}
+          rows={[
+            ["Senior Kindergarten to Grade 8", "$3,600", "$1,200", "About $92"],
+            ["Grades 9 to 11", "$4,320", "$1,440", "About $111"],
+          ]}
+          note={<>From the 2026-27 schedules of the three BC campuses, read December 26, 2026.<Cite n={10} /><Cite n={11} /><Cite n={12} /> The year and per-class totals are our arithmetic.</>}
+        />
+        <p>
+          Each child also pays a $30 registration fee every year, which is not refunded. Paying by credit card adds 2.4%.
+          Siblings pay less: $1,050 a payment up to Grade 8 and $1,260 for Grades 9 to 11.<Cite n={10} /> The payment dates are
+          in August, November and February, so ask what you owe if your child joins partway through the year.
         </p>
         <p>
-          The three BC campuses share one phone number, 604-304-4032.<Cite n={4} /> When you call, ask for the full cost of the
-          year, not a monthly figure, because the program runs as one 39-week year.<Cite n={2} /> To compare, our guides list
+          The three BC campuses share one phone number, 604-304-4032.<Cite n={4} /> To compare, our guides list
           what <Link href="/resources/tutor-cost-bc">a tutor costs in BC</Link> and{" "}
           <Link href="/blog/mathnasium-cost-bc">what Mathnasium costs</Link>.
         </p>
@@ -200,7 +215,7 @@ export default function Body() {
       <Section title="What should you ask at the assessment class?" id="questions">
         <p>Every child starts with a free assessment class or placement interview.<Cite n={1} /> Use it to get answers in writing:</p>
         <ul>
-          <li>What is the tuition for the full year, and is there a registration fee? Can we pay in parts?</li>
+          <li>Is the listed tuition still current, and what do we pay if we join partway through the year?</li>
           <li>Which grades run at this campus this year, and on which days?</li>
           <li>How many children are in a class, and with how many teachers?</li>
           <li>How much homework a week should my child expect at this grade?</li>

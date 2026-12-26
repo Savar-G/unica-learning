@@ -32,7 +32,7 @@ export interface BookToday {
 export function bookToday(start: string, today: string, { days = WORKBOOK_DAYS, ended = false }: { days?: number; ended?: boolean } = {}): BookToday | null {
   if (ended || bookOver(start, today, days)) return null;
   const count = weekdaysThrough(start, today);
-  if (count === 0) return { day: 1, label: `Day 1 · ${formatCalendarDate(bookDayDate(start, 1), { weekday: "long" })}` };
+  if (count === 0) return { day: 1, label: `Day 1, ${formatCalendarDate(bookDayDate(start, 1), { weekday: "long" })}` };
   return { day: Math.min(count, days), label: weekdayIndex(today) < 5 ? "Today" : "Friday" };
 }
 
@@ -86,10 +86,6 @@ export function workbookWeek(today: string, start: string | null, doneDays: Read
 
 export function weekCircles(today: string, start: string | null, doneDays: ReadonlySet<number>, options?: WeekOptions): WeekDay[] {
   return workbookWeek(today, start, doneDays, options).circles;
-}
-
-export function weekProgress(today: string, start: string | null, doneDays: ReadonlySet<number>, options?: WeekOptions): WeekProgress | null {
-  return workbookWeek(today, start, doneDays, options).progress;
 }
 
 export function earliestOpenDay(start: string, today: string, pages: ReadonlyMap<number, readonly string[]>, saved: ReadonlySet<string>, { days = WORKBOOK_DAYS, ended = false }: { days?: number; ended?: boolean } = {}): number | null {

@@ -1,17 +1,21 @@
 import { SITE_DESCRIPTION, SITE_URL } from "@/lib/metadata";
-import { BRAND, PLANS, SOCIAL_LINKS } from "@/lib/site";
+import { BRAND, PLAN_CURRENCIES, PLAN_PRICES, PLANS, SOCIAL_LINKS, type PlanCurrency } from "@/lib/site";
 import { BUSINESS_NAME, SUPPORT_EMAIL } from "@/lib/contact";
 import { ARTICLE_SECTIONS, type ArticleSection } from "@/lib/resource-format";
 
 export const ORG_ID = `${SITE_URL}/#organization`;
 
-const offer = (p: (typeof PLANS)[keyof typeof PLANS]) => ({
+const COUNTRY = { CAD: { "@type": "Country", name: "Canada" }, USD: { "@type": "Country", name: "United States" } } as const;
+const AREA = PLAN_CURRENCIES.map((currency) => COUNTRY[currency]);
+
+const offer = (p: (typeof PLANS)[keyof typeof PLANS], currency: PlanCurrency) => ({
   "@type": "Offer",
   name: p.name,
-  description: `${p.note}. Available for the BC curriculum.`,
-  price: p.price,
-  priceCurrency: "CAD",
-  priceSpecification: { "@type": "UnitPriceSpecification", price: p.price, priceCurrency: "CAD", unitText: "MONTH", billingDuration: "P1M" },
+  description: `${p.note}. Available across ${currency === "USD" ? "the United States" : "Canada"}. Follows the BC curriculum.`,
+  price: PLAN_PRICES[currency].first,
+  priceCurrency: currency,
+  eligibleRegion: COUNTRY[currency],
+  priceSpecification: { "@type": "UnitPriceSpecification", price: PLAN_PRICES[currency].first, priceCurrency: currency, unitText: "MONTH", billingDuration: "P1M" },
   url: `${SITE_URL}/pricing`,
 });
 
@@ -23,7 +27,7 @@ const ORGANIZATION = {
   logo: `${SITE_URL}/apple-icon.png`,
   email: SUPPORT_EMAIL,
   sameAs: SOCIAL_LINKS.map((l) => l.href),
-  areaServed: { "@type": "Country", name: "Canada" },
+  areaServed: AREA,
   address: { "@type": "PostalAddress", addressLocality: "Vancouver", addressRegion: "BC", addressCountry: "CA" },
 };
 
@@ -39,9 +43,9 @@ export function homeJsonLd() {
         serviceType: "Personalized math learning program",
         description: SITE_DESCRIPTION,
         provider: { "@id": ORG_ID },
-        areaServed: { "@type": "Country", name: "Canada" },
+        areaServed: AREA,
         audience: { "@type": "PeopleAudience", suggestedMinAge: 8, suggestedMaxAge: 18 },
-        offers: [offer(PLANS.one)],
+        offers: PLAN_CURRENCIES.map((currency) => offer(PLANS.one, currency)),
       },
     ],
   };

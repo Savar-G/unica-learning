@@ -51,6 +51,7 @@ const ALL = {
   team: { type: "choice", choice: "b", probabilities: { a: 0.2, b: 0.8 }, confidence: 0.75 },
   level: { type: "score", score: 1.2, probabilities: { "0": 0.1, "1": 0.6, "2": 0.3 }, confidence: 0.6 },
 };
+const DOWN = { error: { code: 503, message: "No available provider" } };
 const client = (fetch: typeof globalThis.fetch, extra: { maxRetries?: number; timeout?: number } = {}) =>
   openRouterDecisionClient({ apiKey: "sk-or-test", model: "typesafe/jev-1.14", provider: "typesafe", fetch, ...extra });
 
@@ -139,26 +140,36 @@ describe("the OpenRouter decision client (#851), fetch faked", () => {
     expect(await kindOf(client(fakeFetch({ body: { model: "m", usage: {} } }).fetch).decide(request()))).toBe("malformed");
   });
 
-  it("unavailable: a 400 or 402 is not tried again; a 429, a 5xx or a lost connection is tried once more, then fails", async () => {
+  it("unavailable: a 400 or 402 is not tried again; a 429 or a 5xx that did not run is tried once more, then fails", async () => {
     const bad = fakeFetch({ status: 400, body: { error: { code: 400, message: "capability mismatch" } } });
     expect(await kindOf(client(bad.fetch).decide(request()))).toBe("unavailable");
     expect(bad.sent).toHaveLength(1);
     const credits = fakeFetch({ status: 402, body: { error: { code: 402, message: "Insufficient credits" } } });
     expect(await kindOf(client(credits.fetch).decide(request()))).toBe("unavailable");
-    for (const reply of [{ status: 429, body: { error: { message: "Rate limit exceeded" } } }, { status: 503, body: {} }, "network" as const]) {
+    for (const reply of [{ status: 429, body: { error: { message: "Rate limit exceeded" } } }, { status: 503, body: DOWN }]) {
       const f = fakeFetch(reply);
       expect(await kindOf(client(f.fetch).decide(request()))).toBe("unavailable");
       expect(f.sent).toHaveLength(2);
     }
-    const recovered = fakeFetch({ status: 502, body: {} }, decided(ALL));
+    const recovered = fakeFetch({ status: 502, body: DOWN }, decided(ALL));
     expect((await client(recovered.fetch).decide(request())).answers.shows).toEqual({ type: "noul", yes: 0.97, confidence: 0.97 });
     expect(recovered.sent).toHaveLength(2);
   });
 
-  it("timeout: no answer within the time limit (tried once more), or the caller's signal stops it (not tried again)", async () => {
+  it("never sends a decision again when the first one may have run", async () => {
+    const unknown = [["network" as const, "unavailable"], [{ status: 408, body: DOWN }, "timeout"], [{ status: 504, body: DOWN }, "unavailable"], [{ status: 503, body: {} }, "unavailable"],
+      [{ status: 502, body: null, raw: "<html>" }, "unavailable"], [{ status: 503, body: { ...DOWN, usage: { cost: 0.04 } } }, "unavailable"]] as const;
+    for (const [reply, kind] of unknown) {
+      const f = fakeFetch(reply, decided(ALL));
+      expect(await kindOf(client(f.fetch).decide(request()))).toBe(kind);
+      expect(f.sent).toHaveLength(1);
+    }
+  });
+
+  it("timeout: no answer within the time limit, or the caller's signal stops it; never tried again", async () => {
     const slow = fakeFetch("hang");
     expect(await kindOf(client(slow.fetch, { timeout: 20 }).decide(request()))).toBe("timeout");
-    expect(slow.sent).toHaveLength(2);
+    expect(slow.sent).toHaveLength(1);
 
     const stopped = fakeFetch("hang");
     const controller = new AbortController();
@@ -178,9 +189,9 @@ describe("the OpenRouter decision client (#851), fetch faked", () => {
     await client(yes.fetch).decide(request({ beforeSend: async () => true }));
     expect(yes.sent).toHaveLength(1);
     let asks = 0;
-    const retry = fakeFetch({ status: 503, body: { usage: { cost: 0.04 } } }, decided(ALL));
+    const retry = fakeFetch({ status: 503, body: DOWN }, decided(ALL));
     const error = await client(retry.fetch).decide(request({ beforeSend: async () => ++asks === 1 })).catch((e: unknown) => e) as DecisionError;
-    expect([error.kind, error.usd, asks, retry.sent.length]).toEqual(["cancelled", 0.04, 2, 1]);
+    expect([error.kind, error.usd, asks, retry.sent.length]).toEqual(["cancelled", null, 2, 1]);
   });
 
   it("requires an owning feature and its product key, takes DECISION_MODEL, refuses a model that is not in the pinned table, and bounds a request by its pinned prices", async () => {
@@ -215,29 +226,18 @@ describe("the OpenRouter decision client (#851), fetch faked", () => {
     for (const answers of cases) expect(await kindOf(client(fakeFetch(decided(answers)).fetch).decide(request()))).toBe("malformed");
   });
 
-  it("reports the cost of every attempt: a charged failed attempt and the retry, summed (review finding 4)", async () => {
-    const retried = fakeFetch({ status: 503, body: { error: { code: 503, message: "Provider returned error" }, usage: { cost: 0.04 } } }, decided(ALL, 0.03));
-    const out = await client(retried.fetch).decide(request());
+  it("reports the cost of every attempt: a failed attempt with no price, a charged failure and the retry (review finding 4)", async () => {
+    const retried = fakeFetch({ status: 503, body: DOWN }, decided(ALL, 0.03));
+    expect(await client(retried.fetch).decide(request())).toMatchObject({ usd: 0.03, unpricedAttempts: 1, costKnown: false });
     expect(retried.sent).toHaveLength(2);
-    expect(out.usd).toBeCloseTo(0.07, 12);
 
-    const failed = fakeFetch({ status: 503, body: { usage: { cost: 0.04 } } }, { status: 503, body: { usage: { cost: 0.02 } } });
-    const error = await client(failed.fetch).decide(request()).catch((e: unknown) => e);
-    expect((error as DecisionError).kind).toBe("unavailable");
-    expect((error as DecisionError).usd).toBeCloseTo(0.06, 12);
+    const charged = await client(fakeFetch({ status: 503, body: { ...DOWN, usage: { cost: 0.04 } } }).fetch).decide(request()).catch((e: unknown) => e);
+    expect(charged).toMatchObject({ kind: "unavailable", usd: 0.04, unpricedAttempts: 0, costKnown: true });
 
-    const refused = fakeFetch({ status: 502, body: { usage: { cost: 0.04 } } }, decided({ ...ALL, team: { type: "refusal" } }, 0.01));
-    const refusal = await client(refused.fetch).decide(request()).catch((e: unknown) => e);
-    expect((refusal as DecisionError).kind).toBe("refused");
-    expect((refusal as DecisionError).usd).toBeCloseTo(0.05, 12);
-
-    const unknownFirst = fakeFetch({ status: 503, body: {} }, decided(ALL, 0.03));
-    const partial = await client(unknownFirst.fetch).decide(request());
-    expect(partial).toMatchObject({ usd: 0.03, unpricedAttempts: 1, costKnown: false });
-    const unknownLast = fakeFetch({ status: 503, body: { usage: { cost: 0.04 } } }, decided(ALL, null));
-    expect(await client(unknownLast.fetch).decide(request())).toMatchObject({ usd: 0.04, unpricedAttempts: 1, costKnown: false });
+    const refused = fakeFetch({ status: 502, body: DOWN }, decided({ ...ALL, team: { type: "refusal" } }, 0.01));
+    expect(await client(refused.fetch).decide(request()).catch((e: unknown) => e)).toMatchObject({ kind: "refused", usd: 0.01, unpricedAttempts: 1 });
     const hung = await client(fakeFetch("hang").fetch, { timeout: 20 }).decide(request()).catch((e: unknown) => e);
-    expect(hung).toMatchObject({ kind: "timeout", usd: null, unpricedAttempts: 2, costKnown: false });
+    expect(hung).toMatchObject({ kind: "timeout", usd: null, unpricedAttempts: 1, costKnown: false });
     expect(await client(fakeFetch(decided(ALL)).fetch).decide(request())).toMatchObject({ unpricedAttempts: 0, costKnown: true });
   });
 });

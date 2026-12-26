@@ -2,6 +2,7 @@ import { freezeContract, quickRenderer, type Rec, recs, freshTag, levelOf, impor
 import { existsSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { buildBook, PART_OF_BOOK, planBook, type BuildResult } from "@/lib/workbook-v2/build/build-book";
+import { contentRulesFor } from "@/lib/workbook-v2/checks/content-rules";
 import { canonicalJson } from "@/lib/workbook-v2/hash";
 import { openRenderer } from "@/lib/workbook-v2/render/typst";
 import type { Renderer } from "@/lib/workbook-v2/renderer";
@@ -55,6 +56,25 @@ function tampered(write: SnapshotWrite, kind: SnapshotItemKind, change: (item: S
 }
 
 freezeContract((makeStore) => {
+  it("app side only, not the database function: keeps the content rules of a version from import to freeze to read", async () => {
+    for (const contentRules of [undefined, "source-content-v1"]) {
+      const { store } = makeStore();
+      const draft = fullLevelDraft(freshTag());
+      if (contentRules) (draft.level as Rec).contentRules = contentRules;
+      const levelId = levelOf(draft);
+      expect(await importDraft(draft, store)).toMatchObject({ ok: true });
+      await approveAll(store, levelId);
+      expect((await store.readLevel(levelId)).level?.config).toMatchObject({ draft: contentRules ? { contentRules } : {} });
+      const frozen = await freezeLevel(store, levelId, { renderer: quickRenderer(), frozenBy: "Test admin", checks: QUICK_FREEZE });
+      if (!frozen.ok) throw new Error(frozen.problems.join("\n"));
+      const whole = await readSnapshot(store, frozen.snapshotId);
+      if (!whole.ok) throw new Error(whole.problem);
+      expect((whole.snapshot.level as Rec).contentRules).toBe(contentRules);
+      expect(contentRulesFor(whole.snapshot.level as Rec)).toBe(contentRules);
+      expect(Object.hasOwn(whole.snapshot.level as Rec, "contentRules")).toBe(contentRules !== undefined);
+    }
+  });
+
   it("refuses until each edited item is approved at its new revision, then freezes content only and builds the same book from the stored snapshot", async () => {
     const { store } = makeStore();
     const tag = freshTag();
@@ -192,7 +212,7 @@ freezeContract((makeStore) => {
     const part = await readBookSnapshot(store, frozen.snapshotId, [sheetIdOf(levelId.replace("synth-test-", ""), 1, 1)]);
     if (!part.ok) throw new Error(part.problem);
     expect(recs(part.snapshot.topics)[0]).toMatchObject({ tested: true, test: TEST_ROWS[1] });
-  }, 60_000);
+  });
 
   it("refuses a level that the placement test cannot use, with a sentence for each problem, and the write refuses it too", async () => {
     const { store } = makeStore();
@@ -255,7 +275,7 @@ freezeContract((makeStore) => {
     expect(await store.writeSnapshot({ ...third, items: claimed })).toMatchObject({ ok: false, problem: expect.stringContaining("these topics are tested and have no test rows: 3-3") });
     expect(await store.readSnapshots(levelId)).toEqual([]);
     expect(await store.writeSnapshot(third)).toMatchObject({ ok: true });
-  }, 60_000);
+  });
 
   it("freezes a level with a maximum-length id and keeps the original level and sheet keys", async () => {
     const { store } = makeStore();
@@ -373,7 +393,7 @@ freezeContract((makeStore) => {
     tables.sheets.delete(sheet.sheet_id);
     const back = await store.writeLevel({ expected: levelNow.version, level: levelNow.level!, topics: [], questions: [], scenarios: [], regionPacks: [], sheets: [{ ...sheet, content: changed as typeof sheet.content }] });
     expect(back).toMatchObject({ ok: false, problem: expect.stringContaining("comes back at revision 1") });
-  }, 60_000);
+  });
 });
 
 describe("snapshot reads past the PostgREST row cap", () => {
@@ -460,7 +480,7 @@ describe("the checks of a freeze", () => {
     if (!frozen.ok) throw new Error(frozen.problems.join("\n"));
     expect(sent).toEqual([frozen.hash]);
     expect((await store.readSnapshots(levelId)).map((s) => s.content_hash)).toEqual([frozen.hash]);
-  }, 60_000);
+  });
 
   it("refuses a reference to a question that the level does not have", async () => {
     const store = memoryBankStore();
@@ -513,7 +533,7 @@ describe("the checks of a freeze", () => {
     if (!frozen.ok) throw new Error(frozen.problems.join("\n"));
     expect(recs(frozen.snapshot.topics)[0].title).toBe("basis");
     expect(JSON.stringify(frozen.snapshot)).not.toContain(SENTINEL);
-  }, 60_000);
+  });
 
   it("asks a test row of an expression topic for the workbook skill it stands for, and a source sheet of its own topic", () => {
     const tag = "expr";

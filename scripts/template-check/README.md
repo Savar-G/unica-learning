@@ -2,7 +2,7 @@
 
 This tool reviews generated bank questions. It does not run on the site. It does not read assessment records, child records, drawings or environment files. Use only public curriculum notes with `--context`.
 
-Run `npm run check:templates -- --help` first. The original default provider and cache version remain available. The Codex mode uses the installed CLI and its ChatGPT subscription login. It does not require a Platform API key. This work used only Codex.
+Read the options in `parseArgs` in `scripts/check-templates.mjs` first; `--help` does not list them. The original default provider and cache version remain available. The Codex mode uses the installed CLI and its ChatGPT subscription login. It does not require a Platform API key. This work used only Codex.
 
 ```bash
 codex login status

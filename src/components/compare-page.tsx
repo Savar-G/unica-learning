@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { BRAND } from "@/lib/site";
 import { COMPARE_FAQ, ONE_BY_ONE } from "@/lib/compare";
-import { Eyebrow, Faq as FaqList, Nav as NavBar } from "@/ds";
+import { Faq as FaqList, Nav as NavBar } from "@/ds";
 import { Motion } from "@/components/motion";
 import { StartLink, StartNote } from "@/components/start-link";
 import { Footer, START_LABEL } from "@/components/sections";
@@ -24,7 +24,6 @@ export function ComparePage() {
       <div className="frame">
         <main id="main" className="cmpp">
           <Rise className="cmpp-head">
-            <Eyebrow>How we compare</Eyebrow>
             <h1><span className="cmpp-hl">How {BRAND} compares</span> to tutors, learning centres and online learning platforms.</h1>
             <p className="lead">Side by side: how personal each one is, whether there is a plan, who helps when your child is stuck, what you see about their gaps, how much is on a screen, and what it costs.</p>
           </Rise>
@@ -47,7 +46,6 @@ export function ComparePage() {
             {ONE_BY_ONE.map((o) => (
               <Rise className="cmpp-one" id={o.id} key={o.id}>
                 <div>
-                  <p className="cmpp-tag">{o.tag}</p>
                   <h3>{o.title}</h3>
                   <p className="cmpp-sum">{o.summary}</p>
                 </div>
@@ -67,7 +65,7 @@ export function ComparePage() {
 
           <Rise className="cmpp-end">
             <h2>See where your child is, before you choose anything.</h2>
-            <p>The math assessment and report are free. Choose a plan after you read it. The first month is free.</p>
+            <p>The math assessment and report are free. Choose a plan after you read it.</p>
             <div>
               <StartLink src="compare">{START_LABEL} <span className="arr">→</span></StartLink>
               <StartNote />

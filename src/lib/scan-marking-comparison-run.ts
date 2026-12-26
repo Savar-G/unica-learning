@@ -1,6 +1,6 @@
 import { zoomScanAnswerReach } from "@/lib/scan-photo-image";
 import { markingAiClient } from "@/lib/scan-marking-ai";
-import { MARKING_MODEL, markingRequest, runScanMarking, validMarkingOutput, type MarkingStore } from "@/lib/scan-marking";
+import { markingRequest, runScanMarking, validMarkingOutput, type MarkingStore } from "@/lib/scan-marking";
 import { expectedItems, firstObservation, type Observation } from "@/lib/scan-observation";
 import { COMPARISON_DEFERRAL_POLICY, COMPARISON_ALLOWED_MODELS, SYNTHETIC_IDS, assertComparisonResultIdentity, assertComparisonResume, clean429, deferredAttempt, comparisonProvider, hashBytes, hashValue, projectMatrix, transportUsage, type CapturedResponse, type AttemptRecord, type ComparisonAttempt, type ComparisonManifest, type ComparisonModel, type ComparisonPhoto, type ComparisonPreflight, type ComparisonResult, type EndpointEvidence } from "@/lib/scan-marking-comparison";
 
@@ -47,7 +47,8 @@ export async function runComparisonMatrix(options: {
   };
   const ready = options.preflight.filter((p): p is Extract<ComparisonPreflight, { status: "ready" }> => p.status === "ready");
   await options.save(blocks, null);
-  const probes = [...ready].sort((a, b) => Number(b.model === MARKING_MODEL) - Number(a.model === MARKING_MODEL));
+  const reference = "anthropic/claude-sonnet-5.5";
+  const probes = [...ready].sort((a, b) => Number(b.model === reference) - Number(a.model === reference));
   for (const state of probes) await dispatch(state, manifest.photos[0]);
   for (let index = 1; index < manifest.photos.length; index++) {
     const first = new Map(results.filter(r => r.photo === manifest.photos[0].id && r.attempts.length).map(r => [r.model, r.attempts.at(-1)!.usage]));

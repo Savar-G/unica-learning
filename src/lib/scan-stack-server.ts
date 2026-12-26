@@ -63,7 +63,7 @@ export async function readScanStack(db: SupabaseClient<Database>, parent: string
   const marksOf = new Map<string, PageMarks>();
   if (sent.length) {
     try {
-      const [marks, jobs] = await Promise.all([scanMarkingStore(db).effective(parent, child),
+      const [marks, jobs] = await Promise.all([scanMarkingStore(db).effective(parent, child, sent.map((p) => ({ workbookId: p.workbook_id, pageId: p.page_id, printedRevision: p.printed_revision }))),
         db.from("scan_marking_jobs").select("photo_id").eq("parent_id", parent).eq("blocked_reason", "unfinished").in("photo_id", sent.map((p) => p.id))]);
       const unfinished = new Set(jobs.error ? [] : jobs.data.map((j) => j.photo_id));
       for (const p of sent) {

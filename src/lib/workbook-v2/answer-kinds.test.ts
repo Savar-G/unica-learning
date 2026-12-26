@@ -2,6 +2,7 @@ import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { acceptedAnswerForms, ANSWER_RULES, answerPartProblem, canonicalPartOrder, itemResult, matchAnswer, storedAnswerValue, type PartResult } from "./answer-kinds";
 import type { AnswerPart } from "./contract";
+import { SHAPES } from "./shapes";
 
 const part = (name: string, kind: AnswerPart["kind"], value: string, unit?: string): AnswerPart => ({ name, kind, value, ...(unit ? { unit } : {}) });
 const read = (text: string, p: AnswerPart) => matchAnswer(text, p);
@@ -30,6 +31,14 @@ describe("matchAnswer", () => {
     [part("answer", "quantity", "1200", "moon rocks"), [["1,200 moon rocks", right("1200")], ["1 200 Moon Rocks", right("1200")], ["1200 moon  rocks", null], ["1200 rocks", null]]],
   ] as const)("reads each written form of %o", (p, rows) => {
     for (const [text, expected] of rows) expect([text, read(text, p)]).toEqual([text, expected]);
+  });
+
+  it("marks an unsimplified sum right with the reduce note, also where a Level 5 page says to simplify", () => {
+    const [answer] = SHAPES.get("frac.add")!.answer({ operands: [{ whole: 0, top: 1, bottom: 10 }, { whole: 0, top: 1, bottom: 15 }] }).parts;
+    expect(answer).toMatchObject({ kind: "fraction", value: "1/6" });
+    expect(read("5/30", answer)).toEqual({ ...right("5/30"), note: "reduce" });
+    expect(read("1/6", answer)).toEqual(right("1/6"));
+    expect(read("5/25", answer)).toEqual(wrong("5/25"));
   });
 
   it("marks a fraction-keyed equation solution by exact value", () => {

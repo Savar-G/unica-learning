@@ -1,3 +1,4 @@
+import type { WorkbookContentRules } from "../workbook-v2/checks/content-rules";
 import type { ApprovedQuestion, CompiledComposition } from "./approved-composition";
 import type { EarlierSheetRepeat } from "../workbook-v2/checks/earlier-sheet-repeats";
 import type { Side } from "../workbook-v2/contract";
@@ -22,6 +23,7 @@ export interface PublishRequest {
   volume?: Volume;
   dayPlan?: DayPlan;
   pagesPerDay?: number;
+  wholeQueue?: true;
   region?: string;
   scenario?: string;
 }
@@ -43,6 +45,7 @@ export interface PacedPublishRequest extends Omit<PublishRequest, "sheets" | "pa
 }
 
 export interface BookInputJson {
+  contentRules?: WorkbookContentRules;
   pageLayout?: import("../workbook-v2/build/book-input").BookPageLayout;
   bookId: string;
   childId: string;

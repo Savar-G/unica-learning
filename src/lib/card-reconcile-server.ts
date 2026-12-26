@@ -1,8 +1,9 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { CardUpdateDeferred } from "@/lib/billing";
-import type { CardRecord, CardRow, CardRows, CardSettle, PlanEmail, PlanStart, PlanStartState } from "@/lib/card-reconcile";
+import type { CardRecord, CardRow, CardRows, CardSettle, PlanEmail, PlanStart, PlanStartState, StartClaim } from "@/lib/card-reconcile";
 import type { Database } from "@/lib/database";
+import type { ReferralReservation } from "@/lib/referrals";
 import { adminClient } from "@/lib/supabase-admin";
 
 type Answer = Record<string, unknown>;
@@ -75,6 +76,11 @@ function readStart(data: unknown): PlanStart {
   };
 }
 
+function readClaim(value: unknown): StartClaim {
+  if (value !== "held" && value !== "busy" && value !== "withdrawn") throw new Error("Card row answer unreadable");
+  return value;
+}
+
 type RowColumns = Database["public"]["Functions"]["card_recovery_rows"]["Returns"][number];
 const readRow = (r: RowColumns): CardRow => ({
   cardId: r.card_id, customer: r.customer, session: r.session_id, paymentMethod: r.payment_method_id, needsRepair: r.needs_repair,
@@ -126,20 +132,44 @@ export function supabaseCardRows(db: SupabaseClient<Database>): CardRows {
       const { error } = await db.rpc("note_card_checked", { p_card: cardId });
       if (error) throw new Error(`card row note: ${error.message}`);
     },
-    async admitPlanStart(cardId, generation, key, card, terms) {
-      const { data, error } = await db.rpc("admit_family_plan_start", { p_card: cardId, p_generation: generation, p_key: key, p_payment_method: card, p_purpose: terms?.purpose ?? "initial", p_monthly_cents: terms?.monthlyCents ?? 0, p_revision: terms?.revision ?? "" });
+    async claimPlanStart(cardId, generation, key, card, claim, terms) {
+      const { data, error } = await db.rpc("claim_agreed_plan_start", {
+        p_card: cardId, p_generation: generation, p_key: key, p_payment_method: card, p_claim: claim,
+        p_purpose: terms.purpose, p_monthly_cents: terms.monthlyCents, p_revision: terms.revision ?? "",
+        p_notice: terms.notice, ...(terms.preview && { p_preview: terms.preview }),
+        ...(terms.expect && { p_max_cents: terms.expect.monthlyCents, p_free: terms.expect.free }), ...(terms.paid && { p_paid: true }),
+      });
       if (error) throw new Error(`plan start admission: ${error.message}`);
-      return readStart(data);
+      return { ...readStart(data), claim: readClaim(object(data).claim) };
+    },
+    async sendPlanStart(cardId, generation, claim, signup = false) {
+      const { data, error } = await db.rpc("send_plan_start", { p_card: cardId, p_generation: generation, p_claim: claim, p_signup: signup });
+      if (error) throw new Error(`plan start send: ${error.message}`);
+      return data === true;
+    },
+    async refusePlanStart(cardId, generation, claim, final = false) {
+      const { data, error } = await db.rpc("refuse_plan_start", { p_card: cardId, p_generation: generation, p_claim: claim, p_final: final });
+      if (error) throw new Error(`plan start refusal: ${error.message}`);
+      return data === true;
     },
     async finishPlanStart(cardId, generation, outcome) {
       const { data, error } = await db.rpc("finish_plan_start", {
         p_card: cardId, p_generation: generation, p_state: outcome.state,
-        p_subscription: outcome.state === "refused" ? null : outcome.subscription,
+        p_subscription: outcome.subscription,
         p_first_charge: outcome.state === "started" ? outcome.firstCharge : null,
         p_email: outcome.state === "started" && outcome.email,
       });
       if (error) throw new Error(`plan start finish: ${error.message}`);
       if (typeof data !== "boolean") throw new Error("Card row answer unreadable");
+    },
+    async rewardStartsToSettle(cardId) {
+      const { data, error } = await db.rpc("reward_starts_to_settle", { p_card: cardId });
+      if (error) throw new Error(`reward starts read: ${error.message}`);
+      if (!Array.isArray(data)) throw new Error("Card row answer unreadable");
+      return data.map((value) => {
+        const a = object(value);
+        return { card: text(a.card), purpose: a.purpose === "restart" ? "restart" : "initial", open: a.open === true, operation: object(a.operation) as unknown as ReferralReservation };
+      });
     },
     async notePlanEmail(cardId, generation, state) {
       const { error } = await db.rpc("note_plan_start_email", { p_card: cardId, p_generation: generation, p_state: state });

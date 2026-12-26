@@ -50,14 +50,43 @@ it("uses the owned session child and removes pending child deletions before any 
   expect(fenced.reads).toEqual([]);
 });
 
-it("reads the named approval revision and allows the original draft fallback only for revision 1", async () => {
-  const db = database({ workbook_drafts: [{ id: "b1", parent_id: "p1", child_id: "c1", number: 1, schema_version: 2, draft: { id: "frozen-original" } }],
-    workbook_draft_revisions: [{ draft_id: "b1", revision: 1, content: null, rendering: null }, { draft_id: "b1", revision: 2, content: { id: "UNAPPROVED" } }, { draft_id: "b1", revision: 3, content: null }] });
+it.each([1, 2])("allows the original draft fallback only for revision 1 on schema %i", async schema => {
+  const db = database({ workbook_drafts: [{ id: "b1", parent_id: "p1", child_id: "c1", number: 1, schema_version: schema, draft: { id: "frozen-original" } }],
+    workbook_draft_revisions: [{ draft_id: "b1", revision: 1, content: null, rendering: null }, { draft_id: "b1", revision: 2, content: { id: "edited" } }, { draft_id: "b1", revision: 3, content: null }] });
   const store = parentScheduleStore(db.client, db.client, "p1");
   expect(await store.revision("p1", "c1", "b1", 1)).toMatchObject({ draft: { id: "frozen-original" } });
   expect(db.reads.find(r => r.table === "workbook_draft_revisions")?.filters).toEqual([["draft_id", "b1"], ["revision", 1]]);
+  expect(await store.revision("p1", "c1", "b1", 2)).toMatchObject({ draft: { id: "edited" } });
   expect(await store.revision("p1", "c1", "b1", 3)).toBeNull();
+  expect(await store.revision("p1", "c1", "b1", 4)).toBeNull();
   expect(await store.revision("p1", "foreign", "b1", 1)).toBeNull();
+  expect(await store.revision("p1", "foreign", "b1", 2)).toBeNull();
+  await expect(store.revision("p2", "c1", "b1", 2)).rejects.toThrow("family refused");
+});
+
+it("prefers saved content on revision 1 and never substitutes the original for a failed read", async () => {
+  const db = database({ workbook_drafts: [{ id: "b1", parent_id: "p1", child_id: "c1", number: 1, schema_version: 1, draft: { id: "original" } }],
+    workbook_draft_revisions: [{ draft_id: "b1", revision: 1, content: { id: "saved" } }] });
+  const store = parentScheduleStore(db.client, db.client, "p1");
+  expect(await store.revision("p1", "c1", "b1", 1)).toMatchObject({ draft: { id: "saved" } });
+  db.fail("workbook_draft_revisions");
+  await expect(store.revision("p1", "c1", "b1", 1)).rejects.toThrow("Schedule read failed");
+});
+
+it("checks the draft schema before trusting a saved edit", async () => {
+  const db = database({ workbook_drafts: [{ id: "b1", parent_id: "p1", child_id: "c1", number: 1, schema_version: 3 }],
+    workbook_draft_revisions: [{ draft_id: "b1", revision: 2, content: { id: "edited" } }] });
+  const store = parentScheduleStore(db.client, db.client, "p1");
+  expect(await store.revision("p1", "c1", "b1", 2)).toBeNull();
+});
+
+it("rejects missing and non-string question IDs without coercing JSON values", async () => {
+  for (const package_id of [undefined, null, 42, true, ["q1"], { id: "q1" }]) {
+    const db = database({ workbook_pages: [{ parent_id: "p1", workbook_id: "b1", "workbook_questions.parent_id": "p1",
+      workbook_questions: [{ question_number: 1, package_id }] }] });
+    const store = parentScheduleStore(db.client, db.client, "p1");
+    await expect(store.pages("p1", "c1", "b1")).rejects.toThrow("Schedule question identity unavailable");
+  }
 });
 
 it("reads every immutable receipt with exact family, child, book and revision scope", async () => {

@@ -1,6 +1,6 @@
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { aiClient } from "@/lib/ai-client";
 import { openRouterClient } from "@/lib/ai-openrouter";
@@ -32,6 +32,12 @@ it("records a direct local practice call before exit with no database key; retai
   expect(rows[0].key_id).toBe(keyIdentity("never-print-this-key"));
   expect(text).not.toMatch(/never-print-this-key|private-prompt|private-child-answer/);
   await flushAiUsage(); expect(globalThis.fetch).not.toHaveBeenCalled();
+});
+it("writes to a receipt path relative to the working folder and makes its folder", async () => {
+  vi.stubEnv("AI_USAGE_RECEIPT_FILE", relative(process.cwd(), join(dir, "new", "receipts.jsonl")));
+  recordAiUsage({ feature: "other" }, { provider: "openrouter", model: "m" });
+  await flushAiUsage();
+  expect(readFileSync(join(dir, "new", "receipts.jsonl"), "utf8").trim().split("\n")).toHaveLength(1);
 });
 it("records the shared client once, rather than once in each adapter layer", async () => {
   await aiClient({ SCAN_MARKING_OPENROUTER_API_KEY: "k" }, "m", { fetch: async () => response("gen-one"), usage: { feature: "marking", parentId: "parent", childId: "child" } })!.json(request, new AbortController().signal);

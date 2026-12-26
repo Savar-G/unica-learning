@@ -22,8 +22,10 @@ import { placeLinearWork } from "./linear-working";
 import { runCells } from "./text-run";
 import { mixedDivisionInstruction } from "./division-review";
 import { divisionReviewHeading, divisionReviewInstruction, isDivisionReviewTemplate } from "./division-continuations";
-import { bookGuidedColumn, bookGuidedPlace } from "./book-guided-fraction";
+import { bookGuidedColumn, bookGuidedPlace, type GuidedFinalRail } from "./book-guided-fraction";
 import { guidedFinalColumn, guidedFractionPlace, type GuidedFractionPlace } from "./guided-fraction";
+import { withReferenceFactGutter } from "./reference-fact-gutter";
+import { barModelInk } from "./bar-model-ink";
 
 export interface PlannedSheet {
   sheet: SnapshotSheet;
@@ -159,25 +161,13 @@ function fieldsRegions(make: MakeRegion, place: FieldsPlace, { face }: LaidOut):
   ];
 }
 
-const FIGURE = PRINT_RULES.figure;
-const outline = (rect: Rect, width: number): Ink => ({ kind: "outline", rect, color: BLACK, width });
-
 function figureRegions(make: MakeRegion, place: FigurePlace, { face, answer }: LaidOut): Region[] {
   if (face.kind !== "figure" || answer.parts.length !== 1) throw new Error("a figure has one answer area");
   const { frame, bracket } = place;
   const { parts, totalLabel } = face.figure;
-  const width = frame.w / parts.length;
-  const bars = parts.flatMap((part, i): Ink[] => {
-    const bar = { ...frame, x: frame.x + i * width, w: width };
-    return [outline(bar, FIGURE.outline), text({ x: bar.x + FIGURE.inset, y: bar.y + (bar.h - PRINT_RULES.textHeight) / 2, w: width - 2 * FIGURE.inset, h: PRINT_RULES.textHeight }, part, ROLE.figure, "center")];
-  });
-  const line = PRINT_RULES.line.height;
   return [
     make("question", place.question, [
-      ...bars,
-      fill({ ...bracket, w: line }),
-      fill({ ...bracket, x: bracket.x + bracket.w - line, w: line }),
-      fill({ ...bracket, y: bracket.y + bracket.h - line, h: line }),
+      ...barModelInk(parts, frame, bracket),
       text(place.totalLabel, totalLabel, ROLE.figure, "center"),
       text(place.prompt, face.prompt, ROLE.figure, "right"),
     ]),
@@ -207,7 +197,7 @@ function faceRegions(make: MakeRegion, place: Exclude<ItemPlace, RewritePlace | 
 
 export const labelText = (number: number): string => `(${number})`;
 
-export function itemRegions(basePlace: ItemPlace, item: LaidOut, at: (name: string) => string, boxed = true, answerRail?: number): Region[] {
+export function itemRegions(basePlace: ItemPlace, item: LaidOut, at: (name: string) => string, boxed = true, answerRail?: number, bookRail?: GuidedFinalRail): Region[] {
   const { number } = item;
   const place = placeForFace(basePlace, item.face);
   const make: MakeRegion = Object.assign((role: RegionRole, rect: Rect, ink: Ink[] = [], part: string | null = null): Region => ({ id: at(partRegionName(role, number, part)), role, rect, item: item.id, part, ink }), { boxed });
@@ -235,7 +225,7 @@ export function itemRegions(basePlace: ItemPlace, item: LaidOut, at: (name: stri
   if ("guidedFraction" in place) {
     if (item.face.kind !== "equation") throw new Error("guided fraction regions require an equation");
     if (place.bookFraction) {
-      const geometry = bookGuidedPlace(place, item.face, item.answer, answerRail === undefined ? undefined : { left: answerRail }, number);
+      const geometry = bookGuidedPlace(place, item.face, item.answer, bookRail, number);
       if (!geometry) throw new Error("the compact stacked fraction does not fit");
       const { label, numberInk, question, ink, areas } = geometry;
       return [make("slot", place.slot), make("label", label, [numberInk]), make("question", question, ink),
@@ -338,7 +328,9 @@ function around(ink: readonly Ink[]): Rect {
 }
 
 function buildPage({ sheet, levelName, attempt, qr, items, startsDay = false, printedFrontPage }: PlannedSheet, side: Side): PageModel | PageFailure {
-  const { template, instruction, note, method, rowFit, authoredExample } = sheet[side];
+  const { template: sourceTemplate, instruction, note, method, rowFit, authoredExample } = sheet[side];
+  const onSide = items.filter((item) => item.side === side);
+  const template = sourceTemplate.leftAnchored ? withReferenceFactGutter(sourceTemplate, side, onSide) : sourceTemplate;
   const divisionReview = isDivisionReviewTemplate(template.id);
   const mixedBack = template.id === MIXED_DIVISION_TEMPLATE;
   const { frame, places: fullPlaces, example } = template.sides[side];
@@ -349,7 +341,6 @@ function buildPage({ sheet, levelName, attempt, qr, items, startsDay = false, pr
   const region = (name: string, role: RegionRole, rect: Rect, ink: Ink[]): Region => ({ id: at(name), role, rect, item: null, part: null, ink });
   const squares = qrSquares(frame.qr, qr[side]);
   if (typeof squares === "string") return fail("qr", squares);
-  const onSide = items.filter((item) => item.side === side);
   if (onSide.length > fullPlaces.length) return fail("page", `${onSide.length} questions do not fit the template "${template.id}", which has ${fullPlaces.length} places`);
   if (onSide.length > 0 && isMixedBookDivision(template.id) && (rowFit !== "balanced" || onSide.length !== fullPlaces.length || (mixedBack && side !== "back"))) {
     return fail("page", "mixed division needs all assigned places and a balanced side");
@@ -404,7 +395,7 @@ function buildPage({ sheet, levelName, attempt, qr, items, startsDay = false, pr
   return ownCopy<PageModel>({
     id, sheetId: sheet.id, attempt, side, page, levelName, instruction, template: template.id, qr: qr[side],
     topicCode: sheet.topic.code, topicTitle: sheet.topic.title, ...(rowFit && { rowFit }),
-    ...((printedFrontPage !== undefined || template.leftAnchored) && { leftAnchored: true as const }), size: { ...PAPER },
+    ...((printedFrontPage !== undefined || template.leftAnchored) && { leftAnchored: true as const }), ...(template.sourceLayout && { sourceLayout: true as const }), size: { ...PAPER },
     regions: [
       region("heading", "heading", headingRect, [text(head.code, sheet.topic.code, ROLE.unitCode, "left"), ...titleInk]),
       region("instruction", "instruction", directionBox, directions.map(line => text(line.rect, line.text, ROLE.instruction, "left"))),
@@ -412,7 +403,7 @@ function buildPage({ sheet, levelName, attempt, qr, items, startsDay = false, pr
       ...(carries.length > 0 ? [region("carry", "carry", around(carries), carries)] : []),
       ...onSide.flatMap((item, i) => {
         const place = places[i];
-        return itemRegions(place, item, at, !template.open, "guidedFraction" in place ? (place.bookFraction ? bookColumn?.left : finalColumn) : rails.get(place.slot.x));
+        return itemRegions(place, item, at, !template.open, "guidedFraction" in place ? finalColumn : rails.get(place.slot.x), bookColumn);
       }),
       ...(laid.note && note ? [region("note", "note", laid.note, noteInk(laid.note, note.text, note.pair))] : []),
       region("footer", "footer", footer, [text(footer, pageText(page, attempt), ROLE.footer, side === "front" ? "left" : "right")]),

@@ -1,3 +1,4 @@
+import { planAvailability, workbookWaitlist } from "@/lib/assessment-start-copy";
 import Link from "next/link";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
@@ -5,9 +6,9 @@ import { pageMetadata } from "@/lib/metadata";
 import { parentId, sessionClient } from "@/lib/supabase-auth";
 import { isPhone } from "@/lib/account-server";
 import { assessmentV2Access } from "@/lib/assessment-v2-attempt/access-server";
-import { publicStartTarget } from "@/lib/assessment-v2-attempt/cutover";
+import { publicStartTarget } from "@/lib/assessment-v2-attempt/public-start";
 import { SAMPLE_CHILDREN, sampleReportView } from "@/lib/sample-children";
-import { AccountSignup } from "@/components/account";
+import { AccountSignup } from "@/components/account-signup";
 import { ReportLevelPreview } from "@/components/report";
 import { SupportPage } from "@/components/support-page";
 import { REFERRAL_PATH, referralCode } from "@/lib/referral-contract";
@@ -15,9 +16,16 @@ import { REFERRAL_PATH, referralCode } from "@/lib/referral-contract";
 export const metadata = pageMetadata({
   path: "/start",
   title: "Start the free assessment",
-  description: "Create your account and add your child to start the free math assessment.",
+  description: "Start the free online math assessment for families in Canada and the United States.",
   index: false,
 });
+
+let sample: ReturnType<typeof sampleReportView> | undefined;
+
+function samplePreview() {
+  sample ??= sampleReportView();
+  return structuredClone(sample);
+}
 
 export default async function Start({ searchParams }: PageProps<"/start">) {
   const query = await searchParams;
@@ -37,11 +45,11 @@ export default async function Start({ searchParams }: PageProps<"/start">) {
       title: "Your child takes the test",
       text: phone ? "Later, on a laptop or tablet. We email you the link to open there." : "On this laptop or tablet, alone, in one sitting.",
     },
-    { title: "You get the report", text: "By email, within minutes. It shows your child's math level and the gaps to work on." },
+    { title: "You get the report", text: "We email you a link. Sign in to see your child's math level and the gaps to work on." },
   ];
   return (
-    <SupportPage label="Free math assessment" title="Start the free assessment." wide>
-      <p className="lead">The free math assessment is open to families across Canada. After the report, BC-curriculum families can choose a plan. Other curricula can join the workbook waitlist.</p>
+    <SupportPage title="Start the free assessment." wide>
+      <p className="lead">The free math assessment is open to families across Canada and the United States. {planAvailability} {workbookWaitlist}</p>
       <ol className="start-steps" aria-label="How it works">
         {steps.map((s, i) => (
           <li key={s.title}>
@@ -53,7 +61,7 @@ export default async function Start({ searchParams }: PageProps<"/start">) {
       <div className="start-layout">
         <AccountSignup phone={phone} />
         <aside className="start-sample" aria-label="What the report looks like">
-          <ReportLevelPreview view={sampleReportView()} />
+          <ReportLevelPreview view={samplePreview()} />
           <p className="small">{SAMPLE_CHILDREN.a.name} is a sample child in Grade 3. Your report uses your own child&apos;s answers.</p>
           <p className="small"><Link href="/sample-report">See the full sample report <span aria-hidden="true">→</span></Link></p>
         </aside>

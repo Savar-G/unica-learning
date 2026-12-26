@@ -73,6 +73,16 @@ const shownBox = (m: ReturnType<typeof setup>, number: number) => {
 const cropRaster = async (m: ReturnType<typeof setup>, part: string, t: string) => greyRaster(m.objects.get(scanPartPath(PARENT, PHOTO, t, part))!);
 
 describe("making the crops", () => {
+  it("uses the photo it was handed instead of downloading it, with the same result", async () => {
+    const [downloaded, handed] = [setup(), setup()];
+    const download = vi.spyOn(handed.store, "photoBytes");
+    const first = await runScanCrops(downloaded.store, ref, token(1));
+    expect(await runScanCrops(handed.store, ref, token(1), { photoBytes })).toEqual(first);
+    expect(first.status).toBe("ready");
+    expect(download).not.toHaveBeenCalled();
+    expect(handed.objects).toEqual(downloaded.objects);
+  });
+
   it("keeps 10, 25 and 40 px overruns through a printed line in shadow and stops before neighbouring ink", async () => {
     const printed = blankPage(W, H), size = { width: 1500, height: 1900 };
     for (const mark of SCAN_MARKS) drawMark(printed, mark, POINTS[mark]);
@@ -452,7 +462,7 @@ describe("comparing with the child's other pages", () => {
     expect(preview.status).toBe("ready");
     expect(c.reads()).toBe(40);
     expect(c.most()).toBeLessThanOrEqual(16);
-  }, 60_000);
+  });
 
   describe("a 96-page book (2026-12-13)", () => {
     const NUMBER = { x: 840, y: 123, width: 55, height: 49 };
@@ -498,7 +508,16 @@ describe("comparing with the child's other pages", () => {
         id: p.id, size: { width: W, height: H }, writing: p === source ? writing : [],
       })), async (id) => bytes.get(id)!);
       const publishMs = performance.now() - started;
-      expect(lists.get(candidates[0].id)).toBeNull();
+      const [repeated] = candidates, twins = candidates.filter((_, i) => i !== 0 && i !== 47 && i % 6 === 0);
+      const others = [source, ...candidates.slice(1)], longList = lists.get(repeated.id)!;
+      expect(longList).toEqual(twins.map((p) => p.id));
+      const selectLong = (look_alike_ids: string[]) => selectLookAlikePaths(others, repeated, contract, [], {
+        comparison_key: lookAlikeKey(pages, repeated, contract, []), look_alike_ids,
+      });
+      expect(selectLong(longList)).toEqual(twins.map((p) => p.image_path));
+      for (const untrusted of [longList[0], repeated.id, token(999)]) {
+        expect(selectLong([...longList, untrusted])).toEqual(others.map((p) => p.image_path));
+      }
       const ids = lists.get(source.id);
       if (!ids) throw new Error("Expected a short list for the source page");
       expect(ids).toEqual([candidates[47].id]);
@@ -547,7 +566,7 @@ describe("comparing with the child's other pages", () => {
       if (preview.status === "ready") expect(preview.original).toBeUndefined();
       expect(c.reads()).toBe(95);
       expect(took).toBeLessThan(20_000);
-    }, 60_000);
+    });
 
     it("still refuses to mark a photo of the near twin among them", async () => {
       const size = { width: 1500, height: 1900 };
@@ -556,7 +575,7 @@ describe("comparing with the child's other pages", () => {
       const preview = await runScanCrops(c.store, ref, token(1));
       expect(preview).toMatchObject({ status: "ready", original: true, crops: [] });
       expect(c.m.calibrations.get(PHOTO)?.result?.review).toBe("another-page");
-    }, 60_000);
+    });
   });
 
   it("runs out of time safely: it refuses, stores nothing, and a later call checks again", async () => {
@@ -566,7 +585,7 @@ describe("comparing with the child's other pages", () => {
     expect(c.m.filesOf(PHOTO)).toEqual([]);
     expect(await readScanPreview(c.store, ref)).toEqual({ status: "not-started" });
     expect((await runScanCrops(c.store, ref, token(2))).status).toBe("ready");
-  }, 60_000);
+  });
 
   it("refunds the first three timeouts while a failed input read still counts against the limit", async () => {
     const m = setup();
@@ -671,7 +690,7 @@ describe("comparing with the child's other pages", () => {
     c.m.printed.delete("other-1.png");
     await expect(runScanCrops(c.store, ref, token(1))).rejects.toThrow(/another page's image/);
     expect(c.m.filesOf(PHOTO)).toEqual([]);
-  }, 60_000);
+  });
 
   it("refuses when the final batch consumes the remaining time, with no stored result or files", async () => {
     const c = among(1), start = Date.now();
@@ -815,7 +834,7 @@ describe("readable QR with hidden marks", () => {
     expect(error(far.box)).toBeGreaterThan(4);
     expect(error(c.box)).toBeLessThanOrEqual(4);
     expect(readDigit(await cropRaster(m, "crop-6", token(1)), shownBox(m, c.number), c.box)).toBe(far.digit);
-  }, 30_000);
+  });
 
   it("holds a frame beyond the snap window even when its horizontal stroke matches", async () => {
     const sheet = fixture(false, true), far = answers[5];
@@ -825,7 +844,7 @@ describe("readable QR with hidden marks", () => {
     const { result } = await scan(sheet);
     expect(result?.held).toEqual([{ number: 6, issue: "alignment" }]);
     expect(result?.crops?.map((c) => c.number)).toEqual([1, 2, 3, 4, 5]);
-  }, 30_000);
+  });
 
   it("records the region and ring scores when a covered corner holds an answer", async () => {
     const sheet = fixture(false, true), { box } = answers[5];
@@ -841,7 +860,7 @@ describe("readable QR with hidden marks", () => {
       covered: held.map(({ number }) => ({ question: number, region: 1, shown: 0, examined: 6, required: 5 })),
     });
     expect(result?.crops?.map((c) => c.number)).toEqual([1, 2, 4, 5]);
-  }, 30_000);
+  });
 
   it("keeps the answer near one unreadable print cell when the rest of the sheet matches", async () => {
     const sheet = fixture(false, true, true);
@@ -864,7 +883,7 @@ describe("readable QR with hidden marks", () => {
     for (const c of result!.crops!) {
       expect(readDigit(await cropRaster(m, c.part, token(1)), shownBox(m, c.number), c.box)).toBe(answers[c.number - 1].digit);
     }
-  }, 30_000);
+  });
 
   it("keeps a localized hold and files the whole photo when another suspect spot has no question", async () => {
     const sheet = fixture(false, true, true), other = fixture(true, true, true);
@@ -873,7 +892,7 @@ describe("readable QR with hidden marks", () => {
     const { preview, result } = await scan(sheet, true, 0, true);
     expect(preview).toMatchObject({ status: "ready", original: true, crops: [] });
     expect(result?.held?.map((h) => h.number)).toEqual([3, 6]);
-  }, 30_000);
+  });
 
   it("files the code of an unplaceable curl with the original photo and no crops", async () => {
     const sheet = fixture(false, true);
@@ -882,5 +901,5 @@ describe("readable QR with hidden marks", () => {
     expect(preview).toMatchObject({ status: "ready", original: true, crops: [] });
     expect(result?.review).toBeDefined();
     expect(result?.calibration).toBeUndefined();
-  }, 30_000);
+  });
 });

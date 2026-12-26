@@ -16,6 +16,8 @@ import { CardsTable, EmailTable, WaitlistTable } from "@/components/admin-record
 import { goalFacts } from "@/lib/child-goals";
 import { ChildCard, FamilyHead, SectionHead } from "@/components/admin-family-page";
 import { DeleteFamily } from "@/components/delete-family";
+import { FreeMonth } from "@/components/admin-free-month";
+import { freeMonthState } from "@/lib/admin-free-month";
 import { TestAccount } from "@/components/test-account";
 import { V2Family } from "@/components/v2-family";
 import { ChatFamily } from "@/components/chat-family";
@@ -31,11 +33,11 @@ export default async function ParentPage({ params, searchParams }: PageProps<"/a
   if (!isUuid(id)) notFound();
   const now = new Date();
   const testRead = testAccountState(admin, id);
-  const others = Promise.all([familyDashboardRows(admin, [id]), testRead, chatFamilyState(admin, id), openFamilyCancels(admin, id), familyProduction(admin, id, now), v2FamilyState(admin, id, testRead.then((t) => t.marked))]);
+  const others = Promise.all([familyDashboardRows(admin, [id]), testRead, chatFamilyState(admin, id), openFamilyCancels(admin, id), familyProduction(admin, id, now), v2FamilyState(admin, id, testRead.then((t) => t.marked)), freeMonthState(admin, id)]);
   others.catch(() => {});
   const family = await getParent(admin, id);
   if (!family) notFound();
-  const [rows, test, chat, cancels, production, v2] = await others;
+  const [rows, test, chat, cancels, production, v2, freeMonth] = await others;
   const p = family.parent;
   const d = buildDashboard(rows, "7d", now, { withTests: true });
   const f = d.families.find((x) => x.id === p.id) ?? null;
@@ -88,7 +90,7 @@ export default async function ParentPage({ params, searchParams }: PageProps<"/a
       <TestsTable tests={family.tests} family />
     </section>
     <section className="rec-sec" aria-labelledby="cards">
-      <SectionHead id="cards" title="Cards and plans" count={family.cards.length} hint="Start the free month here once workbook 1 is delivered." />
+      <SectionHead id="cards" title="Cards and plans" count={family.cards.length} hint="Start the plan here once workbook 1 is delivered." />
       <CardsTable cards={family.cards.map(people)} />
     </section>
     {family.waitlist.length > 0 && <section className="rec-sec" aria-labelledby="rec-waitlist">
@@ -107,6 +109,11 @@ export default async function ParentPage({ params, searchParams }: PageProps<"/a
         <div className="adm-card">
           <h3>Test family</h3>
           <TestAccount parentId={p.id} marked={test.marked} admin={test.admin} />
+        </div>
+        <div className="adm-card">
+          <h3 id="free-month">Free month</h3>
+          <FreeMonth parentId={p.id} state={freeMonth} />
+          <p className="adm-note">One 30-day free month per family. It starts with the first child&apos;s plan. You can take it back until a plan starts or a page or email tells the parent about it.</p>
         </div>
         <div className="adm-card">
           <h3 id="v2-workbooks">v2 workbooks</h3>

@@ -3,11 +3,14 @@ import { memoryBankStore } from "@/lib/workbook-v2-bank/memory-store";
 import { manifestHash, snapshotItems } from "@/lib/workbook-v2-bank/snapshot-items";
 import { approvedBookSource } from "./approved-source";
 import { canonicalJson, sha256 } from "@/lib/workbook-v2/hash";
+import { fractionAdd } from "@/lib/workbook-v2/shapes/fraction-add";
 import { divFact } from "@/lib/workbook-v2/shapes/div-fact";
 import { exactApprovalDigest, APPROVAL_MISMATCH, type ApprovedBookSource } from "./approved-request";
-import type { ApprovedComposition } from "./approved-composition";
+import { compileApprovedComposition, type ApprovedComposition } from "./approved-composition";
 import { publishApprovedV2Book, resumeApprovedV2Book } from "./job";
-import { SECOND_CHILD, approvedDeps as deps, fakeSupabase, memory } from "./publish.fixtures";
+import { PARENT, SECOND_CHILD, approvedDeps as deps, fakeSupabase, memory, stopsBeforeUpload } from "./publish.fixtures";
+import { allocationOf } from "./input";
+import { historyFold } from "./printed-history";
 import { parseSavedBook } from "./saved-approved-input";
 import { v2Files, v2PublishStore } from "./supabase-store";
 
@@ -48,9 +51,13 @@ function request() {
       { id: "pair-two", front: face("back", "regular-back", 8), back: face("continuation-last", "extra-last", 10) },
     ],
   };
+  return approvedFixture(plan, snapshot, release, faces);
+}
+
+function approvedFixture(plan: Parameters<typeof exactApprovalDigest>[0], snapshot: unknown, release: Parameters<typeof exactApprovalDigest>[1], faces: ApprovedComposition) {
   const exact = { faces, digest: exactApprovalDigest(plan, release, faces) };
   const approval = { id: "synthetic-composition", approvedBy: "11111111-1111-4111-8111-111111111111", release, plan, exact };
-  const frozen = { ...release, scope: "full" as const, snapshot, ownerApprovals: [ownerApproval] };
+  const frozen = { ...release, scope: "full" as const, snapshot, ownerApprovals: faces.owners };
   const source: ApprovedBookSource = {
     approval: async () => approval,
     issue: async (_keys, approvalDigest) => ({ id: "synthetic-issue", authorizedBy: "22222222-2222-4222-8222-222222222222", approvalDigest }),
@@ -60,7 +67,114 @@ function request() {
   return { source, approval, frozen, keys, seal: () => { exact.digest = exactApprovalDigest(plan, release, faces); } };
 }
 
+function fractionComposition(problem?: "regular" | "supplemental" | "level-cap" | "legacy") {
+  const page = (id: string, top: number, bottom: number) => {
+    const question = { operands: [{ whole: 0, top: 1, bottom: 2 }, { whole: 0, top, bottom }] } satisfies Parameters<typeof fractionAdd.answer>[0];
+    const limits = { left: "fraction", right: "fraction", bottom: { min: 2, max: bottom },
+      common: { min: 18, max: 38 }, whole: { min: 1, max: 1 }, relation: "coprime", regroup: "any", reduction: "any", pairs: "any" };
+    const pin = { rowId: id, question, answers: fractionAdd.answer(question).parts };
+    const body = { instruction: "Add.", template: "book-guided-fractions", rowOrder: "authored",
+      rows: [{ id, shape: "frac.add", items: 1, limits }] };
+    return { body, pin };
+  };
+  const opening = problem === "regular" || problem === "supplemental";
+  const ownerWithFaces = (id: string, firstPage: number, bottoms: number[], offset: number) => {
+    const [front, back, extraOne, extraTwo] = bottoms.map((bottom, i) => page(`${id}-${i}`, offset + i, bottom));
+    const owner = { id, firstPage, front: {
+      ...front.body, setQuestions: [{ rowId: front.pin.rowId, question: front.pin.question }], supplementalFaces: [
+        { id: "extra-one", ...extraOne.body }, { id: "extra-two", ...extraTwo.body },
+      ],
+    }, back: { ...back.body, setQuestions: [{ rowId: back.pin.rowId, question: back.pin.question }] } };
+    const face = (faceId: string, pin: typeof front.pin) => ({ sheetId: id, faceId, questions: [pin] });
+    return { owner, front: face("front", front.pin), back: face("back", back.pin),
+      extraOne: face("extra-one", extraOne.pin), extraTwo: face("extra-two", extraTwo.pin) };
+  };
+  const lowFirstPair = opening || problem === "legacy";
+  const a = ownerWithFaces("a-sheet", opening ? 181 : 183,
+    [lowFirstPair ? 11 : 19, problem === "regular" || !opening ? 19 : 11, problem === "supplemental" || !opening ? 19 : 11, opening ? 11 : 19], 1);
+  const b = ownerWithFaces("b-sheet", 185, [19, 19, lowFirstPair ? 11 : 19, 19], 5);
+  const sheets = [a.owner, b.owner];
+  const level = { id: "level-5", name: "5", contentRules: "source-content-v1", ...(problem === "level-cap" && { maxCommonDenominator: 30 }) };
+  const snapshot = { format: 1, id: "synthetic-fraction-source", level,
+    topics: [{ id: "fraction-addition", code: "5-10", title: "Adding fractions", sheets: sheets.map(({ id }) => id) }], sheets };
+  const release = { id: "synthetic-fraction-release", name: snapshot.id, contentHash: hash(snapshot), version: 1, manifestHash: manifestHash(snapshotItems(snapshot)) };
+  const faces: ApprovedComposition = {
+    owners: sheets.map(sheet => ({ ...ownerApproval, sheetId: sheet.id, frozenSheetHash: hash(sheet) })),
+    pairs: [
+      { id: "pair-one", front: a.front, back: b.extraOne },
+      { id: "pair-two", front: a.back, back: b.front },
+      { id: "pair-three", front: b.back, back: a.extraOne },
+      { id: "pair-four", front: b.extraTwo, back: a.extraTwo },
+    ],
+  };
+  const plan = {
+    childId: SECOND_CHILD, requestKey: "fraction-composition", dayPlan: [4], pagesPerDay: 8,
+    sheets: faces.pairs.map(({ id }, i) => ({ sheetId: id, attempt: 1, startsDay: i === 0, day: 1 })),
+  };
+  return approvedFixture(plan, snapshot, release, faces);
+}
+
 describe("trusted exact workbook composition", () => {
+  it("reuses a legacy composed reservation with its original snapshot, input and saved-byte hashes", async () => {
+    const { source, keys, approval, frozen } = fractionComposition("legacy");
+    const snapshotHash = "76a4dcb70337db5a5160bdf8940ed005888f18eb985ab207035037b32fd8d7c1";
+    const legacy = compileApprovedComposition({ ...approval.plan, snapshot: frozen.snapshot },
+      approval.release.contentHash, approval.exact.faces, frozen.ownerApprovals, snapshotHash);
+    if (!legacy.ok) throw new Error(legacy.problem);
+
+    const world = memory();
+    const job = deps(world.store, world.files);
+    const digest = hash(approval);
+    const issue = await source.issue(keys, digest);
+    if (!issue) throw new Error("missing synthetic issue authority");
+    const { history, version } = historyFold(keys.childId).finish([]);
+    const planned = allocationOf(legacy.request, {
+      parentId: PARENT, workbookId: job.uuid(), allocatedAt: job.now().toISOString(),
+      qrTokens: Array.from({ length: 8 }, () => job.token()), history, historyVersion: version,
+      approval: { id: approval.id, approvedBy: approval.approvedBy, release: approval.release,
+        issue: { id: issue.id, authorizedBy: issue.authorizedBy }, digest, composition: legacy.composition },
+    });
+    if (!planned.ok) throw new Error(planned.problems.join("\n"));
+    const { candidate, input } = planned;
+    expect(candidate.allocation.snapshotHash).toBe(snapshotHash);
+    expect(candidate.inputHash).toBe("284c45db20070e8920a9808c12bb3803aa38b39492a02afe4ab125b123143041");
+    expect(sha256(input)).toBe("0d3ada9ae60adbdce30865bfc301bb1fd892ed539a4a448d4ced0dbbb484243d");
+
+    expect(await world.store.allocate(candidate)).toMatchObject({ status: "allocated" });
+    expect(await world.files.put({ path: candidate.inputPath, contentType: "application/json", bytes: input })).toBe("stored");
+    await expect(publishApprovedV2Book(job, source, keys)).resolves.toMatchObject({
+      status: "published", record: { inputHash: candidate.inputHash },
+    });
+    await expect(resumeApprovedV2Book(job, source, keys)).resolves.toMatchObject({
+      status: "existing", record: { inputHash: candidate.inputHash },
+    });
+    expect(await world.files.get(candidate.inputPath)).toEqual(input);
+    expect(world.store.tables.allocations).toHaveLength(1);
+  });
+
+  it("issues moved, mixed and supplemental faces using frozen pages 183 and 185", async () => {
+    const { source, keys } = fractionComposition();
+    const world = memory();
+    await expect(publishApprovedV2Book(deps(world.store, world.files), source, keys)).resolves.toMatchObject({
+      status: "published", record: { counts: { pages: 8, questions: 8, sheets: 4 } },
+    });
+    expect(world.store.tables.books[0].payload.itemAnswers.map(item => item.pageNumber)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+  });
+
+  it.each([["regular", 24], ["supplemental", 24], ["level-cap", 30]] as const)(
+    "refuses a moved face above the %s cap", async (problem, cap) => {
+      const { source, keys } = fractionComposition(problem);
+      const world = memory();
+      const job = deps(world.store, world.files);
+      await expect(publishApprovedV2Book(job, source, keys)).resolves.toMatchObject({
+        status: "invalid", problems: expect.arrayContaining([expect.stringContaining(`least common denominator 38; this workbook caps it at ${cap}`)]),
+      });
+      expect(world.store.tables.allocations).toHaveLength(0);
+      expect(world.files.files.size).toBe(0);
+      expect(job.opened()).toBe(0);
+    },
+  );
+
   it.each(["memory", "fake Supabase"])("saves the physical order and exact named keys with distinct QR tokens via %s", async (transport) => {
     const { source, keys, approval } = request();
     const fake = transport === "fake Supabase" ? fakeSupabase() : null;
@@ -113,8 +227,8 @@ describe("trusted exact workbook composition", () => {
   it("recovers the exact bytes and QR tokens on a cold retry with the same approval", async () => {
     const { source, keys, frozen } = request();
     const first = memory();
-    const failure = deps(first.store, first.files, { renderer: async () => { throw new Error("synthetic renderer stop"); } });
-    await expect(publishApprovedV2Book(failure, source, keys)).rejects.toThrow("synthetic renderer stop");
+    const failure = deps(first.store, stopsBeforeUpload(first.files, new Error("synthetic upload stop")));
+    await expect(publishApprovedV2Book(failure, source, keys)).rejects.toThrow("synthetic upload stop");
     const [allocation] = first.store.tables.allocations;
     const bytes = await first.files.get(allocation.inputPath);
     if (!bytes) throw new Error("the interrupted job did not save its input");

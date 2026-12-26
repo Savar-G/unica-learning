@@ -7,11 +7,10 @@ import "@/components/hero-workbook.css";
 import "@/components/statement.css";
 import { FaqMore } from "@/components/faq-more";
 import { StartLink, StartNote } from "@/components/start-link";
-import { ADDITIONAL_CHILD_PRICE, BRAND, HERO, PLANS, SOCIAL_LINKS, cad } from "@/lib/site";
+import { ADDITIONAL_CHILD_PRICE, ASSESSMENT_ELIGIBILITY, BRAND, HERO, PLANS, PLAN_PRICES, SOCIAL_LINKS, cad, planMoney } from "@/lib/site";
 import { FAQ } from "@/lib/faq";
 import {
   BeliefList,
-  Eyebrow,
   Faq as FaqList,
   IncludedCard,
   Nav as NavBar,
@@ -45,7 +44,7 @@ export function Nav() {
   return <NavBar brand={BRAND} links={[{ label: "How it works", href: "#how" }, { label: "What's included", href: "/whats-included" }, { label: "Curriculum", href: "/curriculum" }, { label: "Pricing", href: "#price" }, { label: "FAQ", href: "#faq" }]} cta={<StartLink className="btn sm" src="nav">Free assessment</StartLink>} />;
 }
 
-const HERO_FACTS = ["Free assessment", "First month free", "Cancel anytime"];
+const HERO_FACTS = ["No card needed", "Delivery included", "Cancel anytime"];
 
 export function Hero() {
   return (
@@ -57,6 +56,7 @@ export function Hero() {
         <div className="ctas">
           <GetStarted src="hero" />
           <Link className="btn ghost" href="/whats-included">What&apos;s included</Link>
+          <p className="start-note">{ASSESSMENT_ELIGIBILITY} The paid program follows the BC curriculum.</p>
         </div>
         <ul className="facts">{HERO_FACTS.map((f) => <li key={f}>{f}</li>)}</ul>
       </div>
@@ -101,10 +101,9 @@ export function Feel() {
 }
 
 export const PROMISE: [IconName, string, string][] = [
-  ["shield", "First month free", "Your first month of workbooks is free. Cancel before day 30 and you pay nothing. We email you 7 days before the first charge."],
+  ["shield", "Cancel anytime", "No contract. You pay month to month, and you can cancel from your account before the next charge."],
   ["calendar", "Fits your family's schedule", "Kids are busy. Take a week or a month off, and pick up where your child left off."],
   ["test", "Free assessment, nothing to pay today", "Your child takes the free online math assessment before you choose a plan. Adding a card charges nothing."],
-  ["undo", "Cancel anytime", "No contract. Stop whenever you want."],
 ];
 
 const HOME_PROMISE = PROMISE.slice(0, 2);
@@ -127,7 +126,6 @@ export function OurPromise() {
       <Knot />
       <div className="found">
         <Rise>
-          <Eyebrow>Our promise</Eyebrow>
           <h2 id="promiseT" style={{ margin: "16px 0 20px" }}>Try it with nothing to lose.</h2>
           <p className="lead">{BRAND} is made in Vancouver by two students who tutored kids in math and grew up doing learning programs. They saw both sides: learning centres that gave every child the same pages, and tutoring most families could only afford for an hour a week. So they built the middle: personal, on paper, and affordable.</p>
           <p style={{ margin: "18px 0 0" }}>
@@ -147,7 +145,7 @@ export function Pricing() {
     <Section id="price" aria-labelledby="priceT">
       <Knot />
       <Rise>
-        <SectionHeader eyebrow="Pricing" title="A learning centre's structure. A plan built for your child. A fraction of the price." titleId="priceT" />
+        <SectionHeader title="A learning centre's structure. A plan built for your child. A fraction of the price." titleId="priceT" />
       </Rise>
       <PlanGrid>
         <PlanCard
@@ -156,7 +154,6 @@ export function Pricing() {
           name={PLANS.one.name}
           note={PLANS.one.note}
           price={PLANS.one.price}
-          offer={{ price: "Free", note: "your first month!", then: `Then CAD ${cad(PLANS.one.price)} a month.` }}
           priceNote={
             <span className="plan-family">
               <svg viewBox="0 0 34 34" aria-hidden="true">
@@ -168,6 +165,7 @@ export function Pricing() {
               <span>
                 <b>More than one child?</b> Each sibling is CAD {cad(ADDITIONAL_CHILD_PRICE)} a month.{" "}
                 <span className="plan-family-save">CAD {cad(SIBLING_SAVING)} less a month for each additional child.</span>
+                <span className="plan-family-save">In the United States: {planMoney(PLAN_PRICES.USD.first, "USD")} a month, and {planMoney(PLAN_PRICES.USD.sibling, "USD")} for each sibling.</span>
               </span>
             </span>
           }
@@ -196,7 +194,7 @@ export function Compare() {
     <Section id="compare" aria-labelledby="compareT">
       <Knot />
       <Rise>
-        <SectionHeader className="hc-head-block" eyebrow="How we compare" title="Tutor, learning centre or Unica?" titleId="compareT" />
+        <SectionHeader className="hc-head-block" title="Tutor, learning centre or Unica?" titleId="compareT" />
         <Link className="hc-full" href="/compare">See the full comparison <span aria-hidden="true">→</span></Link>
       </Rise>
       <Rise>
@@ -211,7 +209,7 @@ export function Faq() {
     <Section id="faq" aria-labelledby="faqT">
       <Knot />
       <Rise>
-        <SectionHeader className="faq-head" eyebrow="FAQ" title="Questions, answered." titleId="faqT" lead={<>Have another question? <Link href="/contact">Contact us</Link> and we will write back.</>} />
+        <SectionHeader className="faq-head" title="Questions, answered." titleId="faqT" lead={<>Have another question? <Link href="/contact">Contact us</Link> and we will write back.</>} />
       </Rise>
       <FaqList items={FAQ} />
       <FaqMore />
@@ -305,7 +303,7 @@ export function Footer({ children }: { children?: ReactNode }) {
           <div className="foot-fine">
             <span>© 2026 {BRAND}</span>
             <span>Made in Vancouver, BC</span>
-            <span>First month free</span>
+            <span>Delivery included</span>
             <span>Cancel anytime</span>
             <CookieSettingsButton />
           </div>

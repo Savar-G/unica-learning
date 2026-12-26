@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { canonicalJson, sha256 } from "@/lib/workbook-v2/hash";
 import { APPROVAL_MISMATCH, APPROVED_INPUT_UNAVAILABLE, UNTRUSTED_ISSUANCE_FIELDS, ISSUE_AUTHORITY_REQUIRED, FIRST_BOOK_ONLY, type ApprovedBookSource } from "./approved-request";
 import { publishApprovedV2Book, publishV2Book, resumeApprovedV2Book, resumeV2Book } from "./job";
-import { CHILD, SECOND_CHILD, approvedDeps as deps, deps as ordinaryDeps, fakeSupabase, memory, request } from "./publish.fixtures";
+import { CHILD, SECOND_CHILD, approvedDeps as deps, deps as ordinaryDeps, fakeSupabase, memory, request, stopsBeforeUpload } from "./publish.fixtures";
 import { v2Files, v2PublishStore } from "./supabase-store";
 
 const ordinary = request({ childId: SECOND_CHILD });
@@ -38,7 +38,7 @@ describe("approved workbook publication", () => {
     const bytes = await files.get(a.inputPath);
     expect(bytes && sha256(bytes)).toBe(a.allocation.inputDigest);
     expect([...files.files.keys()]).toEqual([a.inputPath]);
-    expect(staging.opened()).toBe(0);
+    expect(staging.opened()).toBe(1);
     expect(publish).not.toHaveBeenCalled();
 
     const authorized = deps(store, files);
@@ -58,7 +58,7 @@ describe("approved workbook publication", () => {
   it.each([false, true])("rejects another approval with the same request key (published: %s)", async (published) => {
     const world = memory();
     const source = approvals();
-    const initial = deps(world.store, world.files, { ...(published ? {} : { renderer: async () => { throw new Error(stop); } }) });
+    const initial = deps(world.store, published ? world.files : stopsBeforeUpload(world.files, new Error(stop)));
     const attempt = publishApprovedV2Book(initial, source, selections());
     if (published) expect(await attempt).toMatchObject({ status: "published" });
     else await expect(attempt).rejects.toThrow(stop);
@@ -113,7 +113,9 @@ describe("approved workbook publication", () => {
       ...source, approval: async () => approval && { ...approval, plan: { ...plan, childId: CHILD } },
     }, keys)).toEqual({ status: "refused", reason: "database", detail: FIRST_BOOK_ONLY });
     expect(world.store.tables.allocations).toHaveLength(0);
-    expect(job.opened()).toBe(0);
+    expect(world.store.tables.books).toHaveLength(0);
+    expect(world.files.files.size).toBe(0);
+    expect(job.opened()).toBe(1);
   });
 
   it("refuses pins supplied on an ordinary request", async () => {
@@ -128,7 +130,7 @@ describe("approved workbook publication", () => {
   it("refuses to allocate again if the reservation disappears during cold resume", async () => {
     const world = memory();
     const source = approvals();
-    const first = deps(world.store, world.files, { renderer: async () => { throw new Error(stop); } });
+    const first = deps(world.store, stopsBeforeUpload(world.files, new Error(stop)));
     await expect(publishApprovedV2Book(first, source, selections())).rejects.toThrow(stop);
     const [reservation] = world.store.tables.allocations;
     const retry = deps(world.store, world.files);
@@ -142,7 +144,7 @@ describe("approved workbook publication", () => {
   it("refuses tampered saved bytes and an issue decision replaced on retry", async () => {
     const world = memory();
     const source = approvals();
-    const first = deps(world.store, world.files, { renderer: async () => { throw new Error(stop); } });
+    const first = deps(world.store, stopsBeforeUpload(world.files, new Error(stop)));
     await expect(publishApprovedV2Book(first, source, selections())).rejects.toThrow(stop);
     const [reservation] = world.store.tables.allocations;
     const file = world.files.files.get(reservation.inputPath)!;
@@ -160,7 +162,7 @@ describe("approved workbook publication", () => {
   it("rebuilds a missing input only from the reserved approval and release", async () => {
     const world = memory();
     const source = approvals();
-    const first = deps(world.store, world.files, { renderer: async () => { throw new Error(stop); } });
+    const first = deps(world.store, stopsBeforeUpload(world.files, new Error(stop)));
     await expect(publishApprovedV2Book(first, source, selections())).rejects.toThrow(stop);
     const [reservation] = world.store.tables.allocations;
     const saved = await world.files.get(reservation.inputPath);

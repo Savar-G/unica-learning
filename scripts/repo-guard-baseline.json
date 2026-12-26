@@ -165,7 +165,6 @@
     "src/lib/maya/controller-fixes.test.ts",
     "src/lib/maya/loop-698.test.ts",
     "src/lib/maya/own-math-regressions.test.ts",
-    "src/lib/maya/pending-735.test.ts",
     "src/lib/maya/session-regressions.test.ts",
     "src/lib/maya/tutor-regressions.test.ts",
     "src/lib/workbook-curriculum/mistake-review-regressions.test.ts"

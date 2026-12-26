@@ -64,8 +64,6 @@ export function DeskTop({ meta, right }: { meta?: string; right?: ReactNode }) {
   );
 }
 
-export const Eyebrow = ({ children }: { children: ReactNode }) => <span className="pv2-eyebrow">{children}</span>;
-
 function DeviceNote() {
   return (
     <p className="pv2-device-note">
@@ -87,7 +85,6 @@ export function StartScreen({ name, onName, grade, onGrade, onContinue, waitlist
       <DeskTop />
       <main className="pv2-desk-main pv2-start pv2-enter">
         <form className="pv2-start-form" onSubmit={(e) => { e.preventDefault(); if (ready) onContinue(); }}>
-          <Eyebrow>Start here</Eyebrow>
           <h1 className="pv2-h1">Find a clear starting <span className="pv2-hl">math level.</span></h1>
           <p className="pv2-lead">Enter a first name and current school grade to begin. No account is needed to start.</p>
           <div className="pv2-field">
@@ -111,16 +108,16 @@ export function StartScreen({ name, onName, grade, onGrade, onContinue, waitlist
         <aside className="pv2-expect pv2-grain" aria-label="What to expect">
           <div className="pv2-expect-sheet">
             <div className="pv2-expect-top">
-              <Eyebrow>What to expect</Eyebrow>
+              <h2 className="pv2-expect-h">What to expect</h2>
               {grade !== null && <span className="pv2-expect-grade">Grade {grade}</span>}
             </div>
             <div className="pv2-expect-eq" aria-hidden="true">
               <SampleFraction num="3" den="4" /><span>+</span><SampleFraction num="1" den="8" /><span>=</span><span className="pv2-expect-box">?</span>
             </div>
             <ol className="pv2-steps">
-              <li><span className="pv2-num">01</span><div><strong>2-minute warm-up</strong><span>Quick facts like 7 × 8 to get started</span></div></li>
-              <li><span className="pv2-num">02</span><div><strong>Adaptive math questions</strong></div></li>
-              <li><span className="pv2-num">03</span><div><strong>Parent placement report</strong></div></li>
+              <li><span className="pv2-num">1</span><div><strong>2-minute warm-up</strong><span>Quick facts like 7 × 8 to get started</span></div></li>
+              <li><span className="pv2-num">2</span><div><strong>Adaptive math questions</strong></div></li>
+              <li><span className="pv2-num">3</span><div><strong>Parent placement report</strong></div></li>
             </ol>
           </div>
         </aside>
@@ -136,7 +133,6 @@ export function NameScreen({ name, onName, onContinue }: { name: string; onName:
       <DeskTop />
       <main className="pv2-desk-main pv2-solo pv2-enter">
         <form className="pv2-start-form" onSubmit={(e) => { e.preventDefault(); if (ready) onContinue(); }}>
-          <Eyebrow>Welcome back</Eyebrow>
           <h1 className="pv2-h1">Pick up where you stopped.</h1>
           <div className="pv2-field">
             <label className="pv2-label" htmlFor="pv2-child-name">Child&apos;s first name</label>
@@ -153,10 +149,9 @@ export function RulesScreen({ name, grade, phone, busy, error, onBack, onStart }
   const rows: readonly string[] = phone ? RULES : [...RULES, KEYBOARD_RULE];
   return (
     <>
-      <DeskTop meta={`${name} · Grade ${grade}`} right={<button type="button" className="pv2-quiet" onClick={onBack} disabled={busy}>← Back</button>} />
+      <DeskTop meta={`${name}, Grade ${grade}`} right={<button type="button" className="pv2-quiet" onClick={onBack} disabled={busy}>← Back</button>} />
       <main className="pv2-desk-main pv2-rules pv2-enter">
         <div className="pv2-rules-intro">
-          <Eyebrow>Before you start</Eyebrow>
           <h1 className="pv2-h1">Your own work, at your own pace.</h1>
           <p className="pv2-lead">Ready, {name}? Read these quick notes before the warm-up begins.</p>
         </div>
@@ -164,7 +159,7 @@ export function RulesScreen({ name, grade, phone, busy, error, onBack, onStart }
           <ol className="pv2-rules-list">
             {rows.map((text, i) => (
               <li key={text} className={`pv2-rules-row${text === KEYBOARD_RULE ? " pv2-rules-kbd" : ""}`}>
-                <span className="pv2-num">{String(i + 1).padStart(2, "0")}</span>
+                <span className="pv2-num">{i + 1}</span>
                 <p>{text}</p>
               </li>
             ))}

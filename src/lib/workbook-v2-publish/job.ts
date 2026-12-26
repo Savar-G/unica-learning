@@ -1,13 +1,13 @@
 import { isUuid } from "@/lib/workbook-content";
 import { plainCopy } from "@/lib/workbook-v2/bank/plain";
-import { buildBook, wholeBook } from "@/lib/workbook-v2/build/build-book";
+import { buildBook, wholeBook, type BuildResult } from "@/lib/workbook-v2/build/build-book";
 import { bookInputHash } from "@/lib/workbook-v2/build/book-input";
 import { canonicalJson, sha256 } from "@/lib/workbook-v2/hash";
 import type { Renderer } from "@/lib/workbook-v2/renderer";
 import { writeBook } from "./contract-writer";
 import { APPROVAL_MISMATCH, FIRST_BOOK_ONLY, hasIssuanceFields, ISSUE_AUTHORITY_REQUIRED, readApprovedBook, sameApproval, UNTRUSTED_ISSUANCE_FIELDS, type ApprovedBookKeys, type ApprovedBookSource } from "./approved-request";
 import { hasPairsReference } from "./allocation-approval";
-import { allocationOf, bookInput, familyPackProblem, pagesPerDayOf, reasonsOf, requestProblem } from "./input";
+import { allocationOf, bookInput, familyPackProblem, pagesPerDayOf, reasonsOf, requestProblem, type SavedInput } from "./input";
 import { planPace, preparePace, reservedPace, savedRequest, secondPaceVolume, type PaceIntent } from "./pace-plan";
 import { historyScope, STALE_HISTORY, type IssuedHistory } from "./printed-history";
 import { checksOf } from "./replay";
@@ -110,6 +110,7 @@ function sameBook(request: PublishRequest, a: Allocation, approval?: ApprovalBin
   const { book, qrTokens, regionFromFamily } = a.allocation;
   const asked = {
     ...bookInput(request, a.workbookId, qrTokens, book.history, regionFromFamily ? book.region : undefined),
+    ...(book.contentRules && { contentRules: book.contentRules }),
     ...(book.pageLayout && { pageLayout: book.pageLayout }),
   };
   if (canonicalJson(asked) !== canonicalJson(a.allocation.book)) return false;
@@ -120,6 +121,7 @@ function sameBook(request: PublishRequest, a: Allocation, approval?: ApprovalBin
 }
 
 const NO_COUNTS = { pages: 0, questions: 0, itemAnswers: 0, sheets: 0, timeLogs: 0 };
+export const PUBLISH_REQUEST_CHANGED = "the request key was used for another book";
 const ALLOCATION_CHANGED = "the book does not match its allocation";
 const SAVED_INPUT_CHANGED = "the saved input does not match its allocation";
 const INPUT_CHANGED: JobResult = { status: "failed", problems: [SAVED_INPUT_CHANGED] };
@@ -174,9 +176,22 @@ export async function publishV2Book(deps: JobDeps, request: PublishRequest | Pac
 }
 
 export async function publishApprovedV2Book(deps: ApprovedJobDeps, source: ApprovedBookSource, keys: ApprovedBookKeys): Promise<JobResult> {
-  const resolved = await readApprovedBook(source, keys);
+  const started = deps.clock();
+  let resolved = await readApprovedBook(source, keys);
   if (!resolved.ok) return { status: "invalid", problems: [resolved.problem] };
-  return publishBook(deps, resolved.request, approvedRun(deps, source, keys, resolved.binding));
+  const family = await deps.store.family(keys.childId);
+  if (family.status === "unknown-child") return { status: "refused", reason: "unknown-child", detail: "the child is not known" };
+  if (family.status === "not-test") return { status: "refused", reason: "not-test-family", detail: "v2 books are only for test families" };
+  const active = resolved.binding.composition && await deps.store.findAllocation(keys.requestKey, keys.childId, family.parentId);
+  if (active && active.allocation.approval?.composition?.snapshotHash !== resolved.binding.composition?.snapshotHash) {
+    const expected = active.allocation.approval;
+    if (!expected) return { status: "invalid", problems: [APPROVAL_MISMATCH] };
+    resolved = await readApprovedBook(source, keys, expected);
+    if (!resolved.ok) return { status: "invalid", problems: [resolved.problem] };
+  }
+  const problem = requestProblem(resolved.request);
+  return problem ? { status: "invalid", problems: [problem] }
+    : publishWithRetries(deps, resolved.request, family, started, undefined, approvedRun(deps, source, keys, resolved.binding, active ?? undefined));
 }
 
 interface ApprovedRun {
@@ -215,7 +230,7 @@ export async function resumeApprovedV2Book(deps: ApprovedJobDeps, source: Approv
     : publishWithRetries(deps, resolved.request, family, deps.clock(), undefined, approvedRun(deps, source, approvedKeys, resolved.binding, active));
 }
 
-async function publishBook(deps: JobDeps, request: PublishRequest | PacedPublishRequest, run?: ApprovedRun): Promise<JobResult> {
+async function publishBook(deps: JobDeps, request: PublishRequest | PacedPublishRequest): Promise<JobResult> {
   const started = deps.clock();
   if ("position" in request && !isUuid(request.childId)) return { status: "invalid", problems: ["The book request needs a valid child ID."] };
   const family = await deps.store.family(request.childId);
@@ -230,9 +245,9 @@ async function publishBook(deps: JobDeps, request: PublishRequest | PacedPublish
   } else {
     intent = request;
     const problem = requestProblem(request);
-    if (problem) return run ? { status: "invalid", problems: [problem] } : replayLegacyRequest(deps, request, family, started, problem);
+    if (problem) return replayLegacyRequest(deps, request, family, started, problem);
   }
-  const first = await publishWithRetries(deps, intent, family, started, undefined, run);
+  const first = await publishWithRetries(deps, intent, family, started);
   if (!("position" in intent) || !intent.secondRequestKey || (first.status !== "published" && first.status !== "existing")) return first;
   const active = await deps.store.findAllocation(intent.requestKey, intent.childId, family.parentId);
   if (!active || active.workbookId !== first.record.workbookId || active.inputHash !== first.record.inputHash
@@ -314,6 +329,7 @@ async function planInput(deps: JobDeps, request: PublishRequest, family: TestFam
     parentId: family.parentId, history: issued?.history ?? active?.allocation.book.history, historyVersion: issued?.version,
     familyRegion: region, paceRequestHash: active?.allocation.paceRequestHash ?? options.paceRequestHash,
     approval: options.approval, previousApproval: active?.allocation.approval,
+    priorContentRules: active ? active.allocation.book.contentRules ?? null : undefined,
     priorPageLayout: active ? active.allocation.book.pageLayout ?? null : undefined,
   });
 }
@@ -326,9 +342,25 @@ function sameInput(a: Allocation, b: Pick<Allocation, "workbookId" | "inputHash"
     && canonicalJson(a.allocation.volume ?? null) === canonicalJson(b.allocation.volume ?? null);
 }
 
+async function buildSaved(deps: JobDeps, saved: SavedInput, { book, pagesPerDay, volume }: Allocation["allocation"], reserved = false): Promise<BuildResult> {
+  return buildBook(saved, await deps.renderer(), checksOf(saved, wholeBook(pagesPerDay, volume)), undefined, {
+    ...(book.contentRules === undefined && { legacyContent: true as const }),
+    ...(reserved && { preserveAnswerDenominators: true as const }),
+    approvedEarlierSheetRepeats: saved.approval?.repeatApproval?.occurrences,
+  });
+}
+
+async function buildPlanned(deps: JobDeps, { input, candidate }: InputPlan & { ok: true }, parentId: string, reserved = false): Promise<BuildResult> {
+  const saved = parseSavedBook(input);
+  if (!saved || typeof saved === "string") return { status: "failed", problems: [saved || SAVED_INPUT_CHANGED], findings: [] };
+  const built = await buildSaved(deps, saved, candidate.allocation, reserved);
+  if (built.status === "built") writeBook(built, { ...candidate, parentId, workbookNumber: 1 });
+  return built;
+}
+
 async function publishAttempt(deps: JobDeps, intent: PublishRequest | PaceIntent, family: TestFamily, started: number, companionPaceHash?: string, run?: ApprovedRun): Promise<JobResult | null> {
   const approval = run?.binding;
-  const changedRequest = { status: "invalid" as const, problems: ["the request key was used for another book"] };
+  const changedRequest = { status: "invalid" as const, problems: [PUBLISH_REQUEST_CHANGED] };
   const changedApproval = { status: "invalid" as const, problems: [APPROVAL_MISMATCH] };
   const mismatch = (a: Allocation) => sameApproval(a.allocation.approval, approval) ? changedRequest : changedApproval;
   const { childId, requestKey } = intent;
@@ -345,12 +377,12 @@ async function publishAttempt(deps: JobDeps, intent: PublishRequest | PaceIntent
   let active = await find();
   if (run?.reservation && (!active || !sameInput(active, run.reservation))) return INPUT_CHANGED;
   if (run && active && active.workbookNumber !== 1) return { status: "invalid", problems: [FIRST_BOOK_ONLY] };
-  const rejectPlan = async (problems: string[]): Promise<JobResult | null> => {
+  const rejectPlan = async (problems: string[], status: "invalid" | "failed" = "invalid"): Promise<JobResult | null> => {
     if ("position" in intent && !active) {
       const winner = await find();
       if (winner) return matchingRequest(winner) ? null : changedRequest;
     }
-    return { status: "invalid", problems };
+    return { status, problems };
   };
   const existing = async (a: Allocation): Promise<JobResult | null> => {
     const issued = await deps.store.findByInputHash(a.inputHash);
@@ -375,6 +407,8 @@ async function publishAttempt(deps: JobDeps, intent: PublishRequest | PaceIntent
     [request, companion] = planned.request;
   } else request = intent;
   let inputPlan: Uint8Array | undefined;
+  let prebuilt: BuildResult & { status: "built" } | undefined;
+  let build = 0;
   const compact = active ? active.allocation.historyVersion !== undefined : approval !== undefined || deps.historyWriter === "compact";
   const historyChanged = active && compact && active.allocation.historyVersion !== await deps.store.historyVersion(request.childId, family.parentId);
   if (active && historyChanged && approval) return await existing(active) ?? INPUT_CHANGED;
@@ -382,13 +416,22 @@ async function publishAttempt(deps: JobDeps, intent: PublishRequest | PaceIntent
     const paceRequestHash = "position" in intent ? intent.paceRequestHash : companionPaceHash;
     const planned = await planInput(deps, request, family, active, compact, { paceRequestHash, approval });
     if (!planned.ok) return rejectPlan(planned.problems);
+    const buildStart = deps.clock();
+    const trial = await buildPlanned(deps, planned, family.parentId, active !== null);
+    if (trial.status === "failed") return rejectPlan(trial.problems, "failed");
     let allocated: AllocateResult;
     if (companion) {
       const second = await planInput(deps, companion, family, null, compact, { paceRequestHash });
       if (!second.ok) return rejectPlan(second.problems);
+      const secondTrial = await buildPlanned(deps, second, family.parentId);
+      if (secondTrial.status === "failed") return rejectPlan(secondTrial.problems, "failed");
+      build = deps.clock() - buildStart;
       const pair = await deps.store.allocatePair(planned.candidate, second.candidate);
       allocated = pair.status === "refused" ? pair : { status: pair.status, ...pair.first };
-    } else allocated = await deps.store.allocate(planned.candidate);
+    } else {
+      build = deps.clock() - buildStart;
+      allocated = await deps.store.allocate(planned.candidate);
+    }
     if (allocated.status === "refused") {
       return allocated.reason === STALE_HISTORY ? null : { status: "refused", reason: "database", detail: allocated.reason };
     }
@@ -400,7 +443,10 @@ async function publishAttempt(deps: JobDeps, intent: PublishRequest | PaceIntent
     if (run) run.reservation = active;
     const issued = await existing(active);
     if (issued) return issued;
-    if (sameInput(active, planned.candidate)) inputPlan = planned.input;
+    if (sameInput(active, planned.candidate)) {
+      inputPlan = planned.input;
+      prebuilt = trial;
+    }
   }
   const pinned = active;
   const { parentId, workbookId, inputHash, inputPath } = pinned;
@@ -456,13 +502,13 @@ async function publishAttempt(deps: JobDeps, intent: PublishRequest | PaceIntent
     const bound = await run.bindSaved({ parentId, workbookId, inputHash, inputPath, inputDigest: digest, approval: reservedApproval });
     if (!bound) return await existing(pinned) ?? { status: "refused", reason: "database", detail: ISSUE_AUTHORITY_REQUIRED };
   }
-  const allocate = deps.clock() - started;
+  const allocate = deps.clock() - started - build;
 
   const buildStart = deps.clock();
-  const built = await buildBook(saved, await deps.renderer(), checksOf(saved, checks));
+  const built = prebuilt ?? await buildSaved(deps, saved, pinned.allocation, true);
   if (built.status === "failed") return { status: "failed", problems: built.problems };
   if (built.record.inputHash !== pinned.inputHash) return { status: "failed", problems: ["the built book is not the book of its allocation"] };
-  const build = deps.clock() - buildStart;
+  build += deps.clock() - buildStart;
 
   const currentFamily = await deps.store.family(request.childId);
   if (currentFamily.status === "unknown-child") return { status: "refused", reason: "unknown-child", detail: "the child is not known" };

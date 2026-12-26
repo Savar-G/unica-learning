@@ -2,14 +2,20 @@ import { createHash } from "node:crypto";
 import { existsSync, lstatSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, posix } from "node:path";
 import ts from "typescript";
+import { checkSkillPointers } from "./skill-pointers.mjs";
 
 const EXPECTED_PACKAGE_NAME = "unica-learning-landing-page";
-const ALLOWED_REPO_SKILLS = new Set(["qa", "reference-extract", "verify"]);
+const ALLOWED_REPO_SKILLS = new Set(["reference-extract"]);
 const ALLOWED_BROWSER_AUTOMATION = new Set([
   "src/lib/print-engine-chromium.ts",
   "scripts/workbook-sample-browser.ts",
   "scripts/workbook-page-gate-set.mjs",
   "scripts/parent-journey/journey.mjs",
+]);
+const PERFORMANCE_SPECS = new Set([
+  "scripts/perf/design-lock.spec.ts",
+  "scripts/perf/placement.spec.ts",
+  "scripts/perf/visitor.spec.ts",
 ]);
 const BROWSER_AUTOMATION_PKG = /^(?:@playwright\/|playwright(?:-core)?$|puppeteer(?:-core)?$)/;
 const BANNED_SCHEMA_RE = /["']@type["']\s*:\s*["'](?:FAQPage|HowTo|Review|AggregateRating)["']/;
@@ -210,11 +216,12 @@ function checkBrowserAutomationImports(rootDir) {
     const kind = file.endsWith("x") ? ts.ScriptKind.TSX : ts.ScriptKind.TS;
     const sf = ts.createSourceFile(file, raw, ts.ScriptTarget.Latest, true, kind);
     for (const target of runtimeImportSpecifiers(sf)) {
+      if (target === "@playwright/test" && PERFORMANCE_SPECS.has(file)) continue;
       if (BROWSER_AUTOMATION_PKG.test(target)) {
         violations.push({
           rule: "no-browser-automation-import",
           file,
-          message: `${file} imports "${target}". Use aside for browser checks; Playwright/Puppeteer is restricted to print-engine-chromium.ts, workbook sample tools and the parent-journey CI pilot.`,
+          message: `${file} imports "${target}". Use aside for browser checks. Only the print engine, workbook sample tools, parent-journey pilot and designated performance specs have browser automation exceptions.`,
         });
       }
     }
@@ -272,7 +279,7 @@ function checkSchemaAndCopy(rootDir, stripComments) {
         violations.push({
           rule: "no-banned-copy-phrases",
           file,
-          message: `${file} uses banned phrase "money-back guarantee" (replaced by "First month free", D-144).`,
+          message: `${file} uses banned phrase "money-back guarantee" (D-139).`,
         });
       }
       if (GRADE_ZERO_RE.test(stripped)) {
@@ -368,7 +375,7 @@ function checkNoThirdPartySkills(rootDir) {
           });
         }
       }
-      if (content.digest("hex") !== "2b560acb7b6ed81b29a3ff1028892f2bbb5144abee592164eea9cc6ca1ab1d74") {
+      if (content.digest("hex") !== "9bfffd523749bc2fa7806b0537fc00fca2fda97298ca36c82017f3f5684a8ff0") {
         violations.push({
           rule: "no-third-party-skills",
           file: ".agents/skills",
@@ -383,22 +390,16 @@ function checkNoThirdPartySkills(rootDir) {
       });
     }
   }
-  for (const dir of [".agents/skills", ".claude/skills"]) {
-    const full = join(rootDir, dir);
-    if (!existsSync(full)) continue;
-    for (const entry of readdirSync(full, { withFileTypes: true })) {
-      if (entry.name.startsWith(".")) continue;
-      if (dir === ".agents/skills" && approved.has(entry.name)) continue;
-      if (!ALLOWED_REPO_SKILLS.has(entry.name)) {
-        violations.push({
-          rule: "no-third-party-skills",
-          file: `${dir}/${entry.name}`,
-          message: `${dir}/${entry.name} is not an approved repo skill.`,
-        });
-      }
-    }
+  const installed = join(rootDir, ".agents/skills");
+  for (const name of existsSync(installed) ? readdirSync(installed) : []) {
+    if (name.startsWith(".") || approved.has(name) || ALLOWED_REPO_SKILLS.has(name)) continue;
+    violations.push({
+      rule: "no-third-party-skills",
+      file: `.agents/skills/${name}`,
+      message: `.agents/skills/${name} is not an approved repo skill.`,
+    });
   }
-  return violations;
+  return [...violations, ...checkSkillPointers(rootDir)];
 }
 
 export function checkPolicy(rootDir, baseline, { pageRoutes, stripComments }) {

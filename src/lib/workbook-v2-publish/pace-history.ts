@@ -5,6 +5,8 @@ import { SCAN_MANIFEST_VERSION, storedScanPrintContract } from "@/lib/workbook-p
 import type { PaceHistory } from "./types";
 
 const BOOKS_PER_READ = 10;
+const MAX_BOOK_NUMBER = 1000;
+const PACE_SUMMARY_TIMEOUT_MS = 250;
 type Tables = Database["public"]["Tables"];
 type PrintedPage = Pick<Tables["workbook_pages"]["Row"], "id" | "page_number" | "image_width" | "image_height" | "print_contract">;
 type IssuedSheet = Pick<Tables["workbook_sheets"]["Row"], "day" | "sheet_id" | "attempt" | "front_page_number" | "back_page_number" | "starts_day">;
@@ -51,18 +53,33 @@ function verifiedPageCount(book: IssuedBook, log: TimeLog): number {
 }
 
 export async function readPaceHistory(db: SupabaseClient<Database>, childId: string, parentId: string): Promise<PaceHistory> {
+  const shippedBooks = <Columns extends string>(columns: Columns) =>
+    db.from("workbooks").select(columns, { count: "exact" })
+      .eq("child_id", childId).eq("parent_id", parentId).eq("generator", "v2").eq("status", "shipped")
+      .eq("times.reading_state", "read").eq("times.child_id", childId).eq("times.parent_id", parentId)
+      .order("number", { ascending: false });
+
+  const { data: books, count, error: summaryError } = await shippedBooks(
+    "number,pages_per_day,times:workbook_time_logs!workbook_time_logs_workbook_child_fkey(day)",
+  ).limit(1, { referencedTable: "times" }).limit(MAX_BOOK_NUMBER)
+    .retry(false).abortSignal(AbortSignal.timeout(PACE_SUMMARY_TIMEOUT_MS));
+  if (!summaryError && Array.isArray(books) && books.length === count && books.every((book, i) =>
+    Number.isSafeInteger(book?.number) && book.number > 0 && book.number <= MAX_BOOK_NUMBER
+    && (i === 0 || book.number < books[i - 1].number)
+    && (book.pages_per_day === null || Number.isSafeInteger(book.pages_per_day))
+    && Array.isArray(book.times) && book.times.length === 0
+  )) return { priorPaces: books.map(book => book.pages_per_day), readDays: [] };
+
   const history: PaceHistory = { priorPaces: [], readDays: [] };
   let before: number | null = null;
   for (;;) {
-    const query = db.from("workbooks").select(
+    const query = shippedBooks(
       "id,number,pages_per_day,print_manifest,times:workbook_time_logs!workbook_time_logs_workbook_child_fkey(day,first_sheet_id,page_id,minutes),sheets:workbook_sheets!workbook_sheets_workbook_child_fkey(day,sheet_id,attempt,front_page_number,back_page_number,starts_day),pages:workbook_pages!workbook_pages_workbook_fkey(id,page_number,image_width,image_height,print_contract)",
-    ).eq("child_id", childId).eq("parent_id", parentId).eq("generator", "v2").eq("status", "shipped")
-      .eq("times.reading_state", "read").eq("times.child_id", childId).eq("times.parent_id", parentId)
-      .eq("sheets.child_id", childId).eq("sheets.parent_id", parentId)
-      .eq("pages.page_type", "practice").order("number", { ascending: false })
+    ).eq("sheets.child_id", childId).eq("sheets.parent_id", parentId)
+      .eq("pages.page_type", "practice")
       .order("day", { referencedTable: "times" }).limit(BOOKS_PER_READ);
     if (before !== null) query.lt("number", before);
-    const { data, error } = await query;
+    const { data, error, count: remaining } = await query;
     if (error || !data) throw new Error(`v2 pace history: ${error?.message ?? "missing workbook rows"}`);
 
     for (const book of data) {
@@ -74,7 +91,11 @@ export async function readPaceHistory(db: SupabaseClient<Database>, childId: str
         history.readDays.push({ minutes, pages: verifiedPageCount(book, log) });
       }
     }
-    if (data.length < BOOKS_PER_READ) return history;
-    before = data[data.length - 1].number;
+    if (Number.isSafeInteger(remaining) ? data.length === remaining : data.length < BOOKS_PER_READ) return history;
+    const last = data.at(-1);
+    if (!last || !Number.isSafeInteger(last.number) || (before !== null && last.number >= before)) {
+      throw new Error("v2 pace history: missing workbook rows");
+    }
+    before = last.number;
   }
 }

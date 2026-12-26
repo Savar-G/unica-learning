@@ -20,8 +20,9 @@ export async function parentNotesFamily(childId: string) {
   const child = children?.find((c) => c.id === childId);
   if (!child) notFound();
   const zone = familyZone({ timeZone: family.time_zone, postal: family.postal, ...oldestChildRegion(children ?? []) });
-  const view = (await parentDashboard())?.children.find((c) => c.id === child.id);
-  return { db, parent, child, zone, mayaTab: !!view?.tabs.includes("maya") };
+  const dashboard = await parentDashboard();
+  const view = dashboard?.children.find((c) => c.id === child.id);
+  return { db, parent, child, zone, mayaTab: !!view?.tabs.includes("maya"), shell: dashboard !== null };
 }
 
 export async function mayaWeek(db: SupabaseClient<Database>, parent: string, zone: FamilyZone, child: { id: string; grade: number }) {

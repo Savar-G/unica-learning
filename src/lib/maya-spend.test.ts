@@ -230,6 +230,30 @@ describe("a voice call's meter", () => {
     ]);
   });
 
+  it("holds money for a closing call that has none yet, and gives back the reservation that was stuck", async () => {
+    const t = setup();
+    const { reserve } = t.store;
+    let free: () => void = () => {};
+    const freed = new Promise<void>((resolve) => { free = resolve; });
+    t.store.reserve = async (row) => { if (!row.force) await freed; return reserve(row); };
+    const meter = callSpend(t.ledger, { clock: () => Date.now(), newId: t.newId }).voice({ id: "call-1", kind: "chat", parentId: P, childId: C });
+    const stuck = meter.ensure();
+    expect(await meter.cover()).toBe(true);
+    expect(t.store.rows()).toHaveLength(1);
+    free();
+    expect(await stuck).toBe("open");
+    await meter.stop();
+    expect(t.store.rows()).toHaveLength(2);
+    expect(t.store.rows()).toMatchObject([{ settled: true }, { settled: true }]);
+  });
+
+  it.each(["fails", "is refused"])("says there is no money for a closing call when its reservation %s", async (how) => {
+    const t = setup();
+    t.store.reserve = async () => { if (how === "fails") throw new Error("down"); return { ok: false } as never; };
+    const meter = callSpend(t.ledger, { clock: () => Date.now(), newId: t.newId }).voice({ id: "call-1", kind: "chat", parentId: P, childId: C });
+    expect(await meter.cover()).toBe(false);
+  });
+
   it("says why when no more speech-to-text fits, and still counts the voice of the closing line", async () => {
     const t = setup();
     t.store.spent({ charge: "child", parentId: P, childId: C, week: "2026-11-02", month: "2026-11-01" }, WEEK_MICROS);

@@ -1,4 +1,5 @@
 import { confirmedWorkbookDelivery } from "@/lib/workbook-delivery-access";
+import { DESK_HOME } from "@/lib/desk-guard";
 import type { DeliveryStore } from "@/lib/workbook-delivery";
 import { hasOperation } from "@/lib/question-package";
 import { heldReason } from "@/lib/maya";
@@ -6,7 +7,7 @@ import { teachingPackage } from "@/lib/maya-teaching";
 import { operationText } from "@/lib/question-package-math";
 import { isUuid, type PageImage, type QuestionBox, type WorkbookPage, type WorkbookStore, type WorkbookSummary } from "@/lib/workbook-content";
 
-export const DESK_HOME = "/tutor";
+export { DESK_HOME };
 export const DESK_COOKIE = "unica_desk";
 
 export interface DeskLock {

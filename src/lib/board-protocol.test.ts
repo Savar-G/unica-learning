@@ -908,5 +908,5 @@ describe("random interleavings", () => {
     expect(totals.cancelled).toBeGreaterThan(0);
     expect(totals.accepted).toBeGreaterThan(20);
     expect(totals.late).toBeGreaterThan(5);
-  }, 60_000);
+  });
 });

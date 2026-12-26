@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { BRAND, PLANS } from "@/lib/site";
+import { BRAND, PLAN_PRICES } from "@/lib/site";
 
 const PRODUCTION_URL = "https://unicalearning.com";
 
@@ -8,7 +8,7 @@ export const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL ?? (process.env.NODE_EN
 export const INDEXABLE = process.env.NEXT_PUBLIC_ALLOW_INDEX === "true" && process.env.VERCEL_ENV !== "preview";
 
 export const SITE_TITLE = `${BRAND}: Personalized math learning program`;
-export const SITE_DESCRIPTION = `Free online math assessment. Available across Canada. Personalized math program for the BC curriculum, for Grades 3 to 12. CAD ${PLANS.one.price}/month.`;
+export const SITE_DESCRIPTION = `Free online math assessment. Available across Canada and the United States. Personalized math program for the BC curriculum, for Grades 3 to 12. CAD ${PLAN_PRICES.CAD.first} or USD ${PLAN_PRICES.USD.first}/month.`;
 
 type PageMeta = {
   path: string;

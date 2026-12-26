@@ -8,7 +8,7 @@ import { ADMIN_WORKBOOKS_PATH, adminParentPath, adminWorkbookPath, adminWorkbook
 import { Chip, TestTag, type Tone } from "@/components/admin";
 import { childPath } from "@/components/admin-records";
 import { RunRefresh } from "@/components/admin-run-refresh";
-import { waitingLine } from "@/components/admin-workbook-runs";
+import { waitingLine } from "@/components/admin-run-status";
 import { PrepareWorkbook } from "@/components/prepare-workbook";
 import "./admin-production.css";
 
@@ -97,7 +97,7 @@ function BookCard({ book, now, worker, runner }: { book: Book; now: Date; worker
     <div className="adm-pd-top">
       <Face book={book} large />
       <span className="adm-pd-who">
-        <b><Link href={childPath(book.childId)}>{book.child}</Link> · Book {book.number}<TestTag test={book.test} /></b>
+        <b><Link href={childPath(book.childId)}>{book.child}</Link>, Book {book.number}<TestTag test={book.test} /></b>
         {book.family && <span><Link href={adminParentPath(book.parentId)}>{book.family}</Link></span>}
       </span>
       <Chip tone={TONE[book.stage]}>{STAGE_TEXT[book.stage]}</Chip>
@@ -118,7 +118,7 @@ function Tracker({ books, stage }: { books: Book[]; stage: Stage | null }) {
   const total = stageCounts(books).reduce((n, s) => n + s.count, 0);
   return <section className="adm-pd-lead" aria-labelledby="pd-stages">
     <div className="adm-pd-lead-head">
-      <h2 className="eyebrow" id="pd-stages">{pl(total, "book", "books")} by stage</h2>
+      <h2 id="pd-stages">{pl(total, "book", "books")} by stage</h2>
       <span className="adm-pd-hint">Pick a stage to show only its books.</span>
       {stage && <Link className="adm-pd-clear" href={stageHref(null)}>Show all</Link>}
     </div>

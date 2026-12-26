@@ -1,3 +1,5 @@
+import Link from "next/link";
+import { ASSESSMENT_ELIGIBILITY } from "@/lib/site";
 import { ReportCard } from "@/components/report";
 import { StartLink, StartNote } from "@/components/start-link";
 import { START_LABEL } from "@/components/sections";
@@ -28,14 +30,12 @@ export default function SampleReportPage() {
   const name = SAMPLE_CHILDREN.a.name;
   const progress = sampleProgressForToday(view);
   return (
-    <SupportPage label="" title="" wide>
+    <SupportPage title="" wide>
       <JsonLd data={pageJsonLd(PAGE)} />
       <aside className="sample-note" aria-label="About this sample">
         <div>
-          <p className="eyebrow">Sample report</p>
           <p>
-            {name} is a sample child in Grade 3. This is the report a parent gets after the free online math assessment.
-            Your report uses your own child&apos;s answers.
+            <b>Sample report.</b> {name} is a fictional Grade 3 student. Your report uses your own child&apos;s answers. <Link href="/resources/math-workbook-placement">See how to choose a workbook from these results.</Link> {ASSESSMENT_ELIGIBILITY}
           </p>
         </div>
         <div>
@@ -45,6 +45,7 @@ export default function SampleReportPage() {
       </aside>
       <ReportCard
         view={view}
+        sample
         readOnly
         progress={progress}
         nextSlot={<div><StartLink src="sample-report-end">{START_LABEL} <span className="arr" aria-hidden="true">→</span></StartLink><StartNote /></div>}

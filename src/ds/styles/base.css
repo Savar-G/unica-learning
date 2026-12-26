@@ -3,8 +3,8 @@
   --line:#111; --line-soft:#e7e7e7;
   --sun:#FFD23F; --sky:#3366F0; --tang:#FF6430; --leaf:#16A06A; --red:#E0322B;
   --paper:#FFFDF7; --graphite:#2a2a2a;
-  --serif:var(--font-zodiak, Georgia), Georgia, 'Times New Roman', serif;
-  --sans:var(--font-switzer, system-ui), ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --serif:var(--font-geist, "Geist"), ui-sans-serif, system-ui, sans-serif;
+  --sans:var(--font-geist, "Geist"), ui-sans-serif, system-ui, sans-serif;
   --kid:var(--font-kid, "Gochi Hand"), 'Comic Sans MS', cursive;
   --pen:var(--font-pen, "Caveat"), cursive;
   --max:1280px; --gut:clamp(16px, 4vw, 48px);
@@ -24,10 +24,10 @@ h1,h2,h3{font-family:var(--serif);font-weight:400;letter-spacing:-.022em;margin:
 h1{font-size:clamp(46px, 7.4vw, 108px);line-height:.95}
 h2{font-size:clamp(34px, 4.6vw, 60px);line-height:1.02}
 h3{font-size:clamp(22px, 2vw, 28px);line-height:1.12;letter-spacing:-.012em}
-.eyebrow{font:500 13px/1.2 var(--sans);letter-spacing:.14em;text-transform:uppercase;color:var(--ink)}
 .lead{font-size:clamp(18px, 1.5vw, 21px);line-height:1.5;color:var(--ink-2);max-width:36em}
 .meta{font:500 14px/1.3 var(--sans);color:var(--ink-2);display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center}
 .meta i{width:4px;height:4px;border-radius:50%;background:var(--ink-3)}
+.fact-line{display:inline-flex;flex-wrap:wrap;gap:2px 14px}
 .small{font-size:14px;color:var(--ink-2)}
 sup a{text-decoration:none;color:var(--sky);font-weight:600}
 
@@ -73,6 +73,9 @@ sup a{text-decoration:none;color:var(--sky);font-weight:600}
 
 .js .rise{opacity:0;transform:translateY(18px);transition:opacity .7s var(--ease), transform .8s var(--ease);transition-delay:var(--d,0s)}
 .js .rise.is-in{opacity:1;transform:none}
+.js .rise-on-load{animation:riseFade .7s var(--ease),riseMove .8s var(--ease)}
+@keyframes riseFade{from{opacity:0}}
+@keyframes riseMove{from{transform:translateY(18px)}}
 
 .tiles{display:grid;grid-template-columns:repeat(var(--c,6), 1fr);border-top:1px solid var(--line);border-left:1px solid var(--line)}
 .tiles i{aspect-ratio:1;border-right:1px solid var(--line);border-bottom:1px solid var(--line);transition:background .5s var(--ease)}
@@ -286,7 +289,7 @@ dialog.rsv[open]{animation:pop .45s var(--spring)}
 .rsv form{padding:22px 22px 24px;display:grid;gap:16px}
 .rsv h3{font-size:28px}
 .rsv fieldset{border:0;margin:0;padding:0;display:grid;gap:10px}
-.rsv legend{font:600 13px/1 var(--sans);letter-spacing:.1em;text-transform:uppercase;margin-bottom:10px}
+.rsv legend{font:600 13px/1 var(--sans);margin-bottom:10px }
 .opt{display:flex;align-items:center;gap:14px;border:1px solid var(--line);border-radius:14px;padding:14px 16px;cursor:pointer;transition:background .2s, transform .25s var(--spring)}
 .opt:hover{transform:translateY(-2px)}
 .opt input{accent-color:var(--ink);width:18px;height:18px}
@@ -371,8 +374,7 @@ main{position:relative;display:block}
 .report .rh{display:flex;justify-content:space-between;align-items:center;padding-bottom:8px;border-bottom:1px solid var(--line-soft)}
 .report .rh b{font:500 15px/1 var(--sans)}
 .report .rh span{display:flex;align-items:center;gap:6px;color:var(--ink-2);font-size:12px}
-.report .rh i{width:7px;height:7px;border-radius:50%;background:var(--leaf);animation:pulse 2s infinite}
-@keyframes pulse{50%{box-shadow:0 0 0 5px rgba(22,160,106,.18)}}
+.report .rh i{width:7px;height:7px;border-radius:50%;background:var(--leaf)}
 .report .rr{display:flex;justify-content:space-between;gap:12px}
 .report .rr span:first-child{color:var(--ink-2)}
 .report .red{color:var(--red);font-weight:500}

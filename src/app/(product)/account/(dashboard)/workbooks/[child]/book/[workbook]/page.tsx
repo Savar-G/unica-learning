@@ -12,9 +12,11 @@ export default async function WorkbookBook({ params, searchParams }: PageProps<"
   const { view, parent, historyAvailable } = await loadWorkbooksPage(child);
   const book = view.books.find(b => b.id === workbook);
   if (!book) notFound();
-  const days = await workbookDaysFor(parent, view, book);
   const openDay = openDayOf((await searchParams).day);
-  const checking = await bookChecking(parent, view.child.id, book.id, days, historyAvailable);
+  const [days, checking] = await Promise.all([
+    workbookDaysFor(parent, view, book),
+    bookChecking(parent, view.child.id, book.id, historyAvailable),
+  ]);
   return <ParentWorkbookBook child={view.child} book={book} days={days} scanOpen={view.child.tabs.includes("scan_pages")} current={mainBook(view.books)?.id === book.id}
     list={<WorkbookBookList parent={parent} child={view.child.id} book={book.id} days={days} open={historyAvailable} openDay={openDay} checking={checking} />} />;
 }

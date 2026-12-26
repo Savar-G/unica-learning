@@ -60,15 +60,6 @@ export function Button(props: ButtonProps) {
   return <button type="button" className={cls} {...(rest as ButtonHTMLAttributes<HTMLButtonElement>)}>{inner}</button>;
 }
 
-export interface EyebrowProps {
-  children?: ReactNode;
-  className?: string;
-}
-
-export function Eyebrow({ children, className = "" }: EyebrowProps) {
-  return <p className={`eyebrow ${className}`.trim()}>{children}</p>;
-}
-
 export interface ChipProps {
   children?: ReactNode;
   tone?: Tone;
@@ -128,17 +119,15 @@ export function Section({ id, children, className = "", ...rest }: SectionProps)
 }
 
 export interface SectionHeaderProps {
-  eyebrow?: ReactNode;
   title: ReactNode;
   lead?: ReactNode;
   titleId?: string;
   className?: string;
 }
 
-export function SectionHeader({ eyebrow, title, lead, titleId, className = "" }: SectionHeaderProps) {
+export function SectionHeader({ title, lead, titleId, className = "" }: SectionHeaderProps) {
   return (
     <div className={`sec-head ${className}`.trim()}>
-      {eyebrow && <p className="eyebrow">{eyebrow}</p>}
       <h2 id={titleId}>{title}</h2>
       {lead && <p className="lead">{lead}</p>}
     </div>

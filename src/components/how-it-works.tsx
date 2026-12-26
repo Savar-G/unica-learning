@@ -2,7 +2,7 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { Section, SectionHeader, StepCard, StepGrid } from "@/ds";
-import { ASSETS, MarkedPage, NextCover } from "@/components/whats-included-parts";
+import { BOOK, MarkedPage, NextCover } from "@/components/whats-included-parts";
 import { ReportDemo, ScanDemo, TeachingDemo } from "@/components/how-demos";
 import { Knot, Rise, type Vars } from "./drawn";
 import "./how-it-works.css";
@@ -11,60 +11,60 @@ const d = (s: number) => ({ "--d": `${s}s` }) as Vars;
 
 const STEPS: { n: string; title: string; text: ReactNode; vis: ReactNode; label: string }[] = [
   {
-    n: "01",
+    n: "1",
     title: "Start with a free assessment",
     text: "A short test online, on a laptop or tablet. The report shows the level your child works at and the skills to work on next.",
     vis: <ReportDemo />,
     label: "A sample report: Leah is working at a grade 2 level, one below her school grade, and number and operations needs attention.",
   },
   {
-    n: "02",
+    n: "2",
     title: "Their workbook arrives",
-    text: "Made from the report, for your child only, and mailed home. Two a month. The first month is free.",
+    text: "Made from the report, for your child only, and mailed home. Two a month.",
     vis: (
       <div className="how-v how-v-open">
-        <img src={`${ASSETS}/wb/leah-02-plan.jpg`} alt="" loading="lazy" width={880} height={1139} />
-        <img src={`${ASSETS}/wb/leah-03-d1p1.jpg`} alt="" loading="lazy" width={880} height={1139} />
+        <img src={`${BOOK}/leah-plan.webp`} alt="" loading="lazy" width={880} height={1139} />
+        <img src={`${BOOK}/leah-page-1.webp`} alt="" loading="lazy" width={880} height={1139} />
         <i className="how-gutter" />
       </div>
     ),
     label: "Leah's sample workbook, open at her plan for the book and her first page.",
   },
   {
-    n: "03",
+    n: "3",
     title: "They practise on paper",
     text: <>15 to 30 minutes a day, 5 days a week, in pencil, with rewards for every page. <Link href="/rewards" className="more-link">See the rewards <span aria-hidden="true">→</span></Link></>,
     vis: (
       <div className="how-v how-v-paper">
-        <div className="how-tilt"><MarkedPage width={330} name /></div>
+        <div className="how-tilt"><MarkedPage width={330} /></div>
       </div>
     ),
     label: "A workbook page with Leah's answers in pencil.",
   },
   {
-    n: "04",
+    n: "4",
     title: "Stuck? Maya helps",
     text: "Your child calls Maya, our AI Teaching Assistant, and talks it through on a shared board. She starts with hints, so your child does the thinking.",
     vis: <TeachingDemo />,
     label: "Illustration of a shared board: Maya, the AI Teaching Assistant, works through 300 minus 128, then Leah writes the last digit.",
   },
   {
-    n: "05",
+    n: "5",
     title: "Scan the pages. We mark them.",
     text: "Take a photo of each finished page with your phone, on our website. It comes back marked, with the steps for anything wrong.",
     vis: <ScanDemo />,
-    label: "A phone on our website takes a photo of a finished page, and the page comes back marked: 8 of 9 right.",
+    label: "A phone on our website takes a photo of a finished page, and the page comes back marked: 6 of 8 right.",
   },
   {
-    n: "06",
+    n: "6",
     title: "The next workbook is made from all of it",
     text: <>More practice where they slipped, less where they are strong. It arrives before this one runs out. <Link href="/sample-report" className="more-link">See a sample report <span aria-hidden="true">→</span></Link></>,
     vis: (
       <div className="how-v how-v-cover">
-        <NextCover zoom={0.92} />
+        <NextCover width={276} />
       </div>
     ),
-    label: "Leah's next workbook cover: subtracting 3-digit numbers.",
+    label: "Leah's next workbook cover: Level 2, Book 4, Adding and subtracting.",
   },
 ];
 
@@ -75,7 +75,7 @@ export function How() {
       <Rise>
         <SectionHeader
           className="how-head"
-          eyebrow="How it works"
+         
           title="From a free assessment to the next workbook."
           titleId="howT"
           lead={<>Six steps, in the order they happen. <Link href="/whats-included" className="more-link">See what&apos;s included <span aria-hidden="true">→</span></Link></>}

@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanChild } from "@/lib/account";
-import { runState, STALE_SECONDS } from "@/lib/workbook-job";
+import { runState, STALE_SECONDS } from "@/lib/workbook-run-record";
 
 vi.mock("server-only", () => ({}));
+vi.mock("@/lib/workbook-job", () => { throw new Error("Renaming a child must not load the workbook generator"); });
 
 type Row = Record<string, unknown>;
 const store = vi.hoisted(() => ({

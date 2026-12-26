@@ -1,0 +1,534 @@
+@font-face {
+  font-family: Geist;
+  src: url(/geist.woff2);
+}
+* {
+  box-sizing: border-box;
+}
+body,
+fieldset,
+h1,
+h2,
+p {
+  margin: 0;
+}
+body {
+  padding: 0 min(5vw, 48px) 64px;
+}
+header,
+main {
+  max-width: 970px;
+  margin: auto;
+}
+header,
+.row,
+header strong,
+.buttons,
+#billing label {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+header {
+  height: 72px;
+  border-bottom: 1px solid var(--line);
+  font-size: 15px;
+}
+header strong {
+  font-size: 21px;
+  letter-spacing: -0.8px;
+  gap: 7px;
+}
+i {
+  width: 19px;
+  height: 19px;
+  border: 6px solid var(--accent);
+  border-top: 0;
+  border-radius: 2px 2px 10px 10px;
+}
+header span {
+  border-left: 1px solid var(--line);
+  padding-left: 12px;
+}
+header small {
+  margin-left: auto;
+  text-align: right;
+  font-weight: 550;
+}
+main {
+  padding-top: 32px;
+}
+h1 {
+  font-size: clamp(35px, 5vw, 48px);
+  letter-spacing: -0.05em;
+  line-height: 1.1;
+  margin-bottom: 8px;
+}
+.row h2 {
+  font-size: 20px;
+  font-weight: 550;
+  letter-spacing: -0.03em;
+}
+p,
+small {
+  color: var(--ink-2);
+}
+small,
+#billing p,
+#demo {
+  font-size: 13px;
+}
+fieldset {
+  border: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+  min-width: 0;
+  margin: 24px 0 16px;
+}
+legend,
+fieldset input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+  overflow: hidden;
+}
+fieldset label,
+section {
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  padding: 20px;
+}
+fieldset label {
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 16px;
+}
+fieldset strong {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+}
+b {
+  background: var(--card);
+  border-radius: 8px;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  font-size: 14px;
+}
+fieldset label:has(:checked) {
+  box-shadow: inset 0 0 0 1px var(--ink);
+  border-color: var(--ink);
+}
+fieldset label:has(:checked) b {
+  background: var(--sun);
+}
+fieldset label:has(:focus-visible),
+:focus-visible {
+  outline: 3px solid var(--sky);
+  outline-offset: 3px;
+}
+fieldset label span,
+.ratings p {
+  color: var(--ink-2);
+  font-size: 14px;
+}
+fieldset label small {
+  margin-top: auto;
+  font-weight: 550;
+  color: var(--ink);
+}
+fieldset:disabled label {
+  cursor: default;
+}
+fieldset:disabled label:not(:has(:checked)) {
+  background: var(--soft);
+}
+.workspace {
+  display: grid;
+  grid-template-columns: 1fr 1.18fr;
+  gap: 16px;
+}
+.stage {
+  background: var(--soft);
+  text-align: center;
+}
+.row {
+  justify-content: space-between;
+  min-height: 36px;
+}
+.row label,
+.center {
+  font-size: 15px;
+  font-weight: 550;
+}
+button,
+select {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+select {
+  padding: 6px 10px;
+  border: 1px solid #ccc;
+  border-radius: 9px;
+  background: white;
+  font-size: 16px;
+}
+img {
+  display: block;
+  margin: 14px auto 4px;
+  border-radius: 50%;
+  background: var(--base);
+  object-fit: cover;
+}
+.center,
+.buttons,
+#billing label {
+  justify-content: center;
+}
+time {
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-2);
+}
+.buttons {
+  gap: 8px;
+  margin: 12px 0 14px;
+}
+button {
+  background: none;
+  border: 0;
+  font-size: 14px;
+  font-weight: 550;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  padding: 8px 4px;
+}
+.buttons button {
+  font-size: 16px;
+  padding: 12px 24px;
+  border-radius: 28px;
+  background: var(--ink);
+  color: white;
+  text-decoration: none;
+}
+#start {
+  width: min(100%, 240px);
+}
+#end {
+  background: #af3016;
+}
+button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+a,
+#error {
+  color: var(--tang-ink);
+}
+#error:not(:empty) {
+  font-size: 14px;
+  margin: 8px 0;
+}
+#billing label {
+  gap: 5px;
+  font-size: 14px;
+  flex-wrap: wrap;
+}
+#billing input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--ink);
+}
+#billing p {
+  margin: 6px auto 0;
+  max-width: 365px;
+}
+.log {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+#messages {
+  height: 253px;
+  flex: auto;
+  overflow: auto;
+  margin: 12px 0;
+  overflow-wrap: anywhere;
+}
+#messages div {
+  padding: 10px 14px;
+  border-radius: 12px;
+  font-size: 15px;
+  margin: 0 24px 10px 0;
+  background: var(--card);
+}
+#messages div.you {
+  background: var(--accent-soft);
+  margin: 0 0 10px 24px;
+}
+#messages strong {
+  display: block;
+  font-size: 13px;
+  margin-bottom: 4px;
+}
+#messages .idea {
+  background: var(--soft);
+  padding: 20px;
+  margin: 12px 0;
+}
+#messages .idea strong {
+  color: var(--tang-ink);
+  font-size: 14px;
+}
+#messages p,
+#partial {
+  font-size: 14px;
+  margin: 10px 0;
+}
+#partial:empty {
+  display: none;
+}
+.ratings {
+  margin-top: 16px;
+}
+table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: 14px;
+  font-size: 14px;
+}
+th,
+td {
+  padding: 8px 0;
+  border-top: 1px solid var(--line-soft);
+  font-weight: 500;
+  text-align: center;
+  width: 15%;
+}
+th:first-child {
+  text-align: left;
+  width: 55%;
+}
+td select {
+  padding: 4px;
+}
+@media (max-width: 850px) {
+  button,
+  select,
+  #billing label {
+    min-height: 44px;
+    min-width: 44px;
+  }
+  .heading a,
+  #billing a,
+  #timing summary {
+    line-height: 44px;
+  }
+  #billing a {
+    display: inline-block;
+  }
+}
+@media (max-width: 760px) {
+  header {
+    height: 60px;
+    gap: 8px;
+  }
+  header span {
+    font-size: 13px;
+  }
+  header small {
+    font-size: 11px;
+    max-width: 95px;
+  }
+  main {
+    padding-top: 22px;
+  }
+  main > p {
+    font-size: 15px;
+  }
+  fieldset,
+  .workspace {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+  fieldset {
+    margin: 16px 0 10px;
+  }
+  fieldset label {
+    gap: 3px;
+    padding: 10px 14px;
+  }
+  fieldset label span {
+    display: none;
+  }
+  fieldset label:has(:checked) span {
+    display: block;
+    margin-left: 36px;
+    font-size: 13px;
+  }
+  fieldset label small {
+    margin-left: 36px;
+    font-size: 12px;
+  }
+  section {
+    padding: 14px;
+  }
+  .ratings {
+    margin-top: 10px;
+  }
+  img {
+    height: 88px;
+    width: 88px;
+  }
+  #messages {
+    height: 190px;
+  }
+  th,
+  td {
+    font-size: 13px;
+  }
+  td select {
+    max-width: 47px;
+  }
+  .ratings .row h2 {
+    font-size: 17px;
+  }
+  #reset {
+    font-size: 13px;
+  }
+}
+#switch {
+  font-size: 14px;
+  font-weight: 500;
+}
+.heading {
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+.heading h1 {
+  margin: 0;
+}
+.compare fieldset {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+}
+.compare fieldset label {
+  padding: 15px;
+  gap: 4px;
+  border-radius: 13px;
+}
+.compare fieldset label:has(:checked) {
+  background: var(--accent-soft);
+}
+.compare fieldset strong {
+  font-size: 16px;
+}
+.compare fieldset label span {
+  display: block;
+  margin: 0;
+  font-size: 13px;
+}
+#selected {
+  font-size: 16px;
+  font-weight: 600;
+  margin-top: 8px;
+}
+#monitor {
+  font-size: 14px;
+  color: var(--ink-2);
+  margin-top: 8px;
+  font-variant-numeric: tabular-nums;
+}
+#timing-note {
+  font-size: 13px;
+  margin-top: 5px;
+}
+.compare th:first-child {
+  width: 35%;
+}
+.compare td,
+.compare th {
+  width: 13%;
+  font-variant-numeric: tabular-nums;
+}
+.chosen {
+  background: var(--accent-soft);
+  color: var(--tang-ink);
+}
+@media (max-width: 900px) {
+  .compare fieldset {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (max-width: 600px) {
+  .heading {
+    gap: 5px;
+  }
+  .heading h1 {
+    font-size: 30px;
+  }
+  #switch {
+    font-size: 12px;
+  }
+  .compare fieldset {
+    grid-template-columns: 1fr 1fr;
+  }
+  .compare fieldset label {
+    padding: 9px 12px;
+    gap: 1px;
+  }
+  .compare fieldset strong {
+    font-size: 14px;
+  }
+  .compare fieldset label span {
+    font-size: 12px;
+  }
+  .compare fieldset label:first-of-type {
+    grid-column: 1/-1;
+    flex-direction: row;
+    align-items: center;
+    gap: 12px;
+  }
+  .compare table {
+    display: block;
+  }
+  .compare thead,
+  .compare tbody {
+    display: block;
+  }
+  .compare thead {
+    position: sticky;
+    top: 0;
+    background: white;
+  }
+  .compare table tr {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+  .compare table tr th:first-child {
+    grid-column: 1/-1;
+    width: auto;
+    padding-bottom: 2px;
+  }
+  .compare table td,
+  .compare table th {
+    width: auto;
+    font-size: 12px;
+    border: 0;
+  }
+  .compare table tr {
+    border-top: 1px solid var(--line);
+  }
+  .compare td select {
+    width: 100%;
+  }
+}

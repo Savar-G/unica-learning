@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { readFileSync } from "node:fs";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -8,7 +9,9 @@ import StartScreen from "../start/[child]/page";
 import type { ParentNote } from "@/lib/parent-maya-notes";
 import type { ChildView } from "@/lib/parent-view";
 import * as preview from "@/lib/progress-preview";
+import { curriculumFor } from "@/lib/workbook-curriculum";
 import * as progressServer from "@/lib/progress-preview-server";
+import * as reportLoading from "@/lib/report-loading";
 import { sampleReportWithBook } from "@/lib/sample-book-one";
 
 vi.mock("server-only", () => ({}));
@@ -18,7 +21,11 @@ const chats = vi.hoisted(() => ({ value: new Map<string, import("@/lib/maya-chat
 vi.mock("@/lib/maya-chat-server", () => ({ parentChatUsage: async () => chats.value }));
 vi.mock("@/lib/parent-pin-server", () => ({ pinIsSet: async () => false }));
 const mayaNotice = vi.hoisted(() => ({ due: false, books: [] as { id: string; childId: string; number: number; status: string }[] }));
-vi.mock("@/lib/workbook-store", () => ({ workbookStore: () => ({ childWorkbooks: async (child: string) => mayaNotice.books.filter((b) => b.childId === child) }) }));
+vi.mock("@/lib/account-workbooks", () => ({
+  currentWorkbooks: async (_db: unknown, ids: readonly string[]) => new Map(mayaNotice.books
+    .filter((book) => ids.includes(book.childId) && book.status === "shipped")
+    .map((book) => [book.childId, { number: book.number }])),
+}));
 vi.mock("@/lib/maya-notice-server", () => ({ mayaNoticeDueForFamily: async () => mayaNotice.due }));
 const planNote = vi.hoisted(() => ({ closed: null as null | { reason: string; child: string | null } }));
 vi.mock("@/components/plan-closed-note", () => ({
@@ -54,6 +61,11 @@ vi.mock("@/lib/parent-dashboard-server", () => ({
   dashboardOverview: async () => { overview.reads++; return overview.value; },
 }));
 const family = vi.hoisted(() => ({ postal: "V3S 1A1" as string | null, timeZone: null as string | null, olderChild: false, card: false, signedOut: false, report: false, reportVersion: null as 2 | null, retakeReport: false }));
+const reportRows: Record<string, unknown>[] = [];
+const shippedReport = {
+  id: "00000000-0000-4000-8000-000000000002", child_id: "c1", created_at: "2026-02-02",
+  adaptive_version: 2, grade: 4, working: 3, mastered: true, assessment: { completed_at: "2026-02-01T06:30:00Z" },
+};
 const plan = vi.hoisted(() => ({ ended: false }));
 const opensAt = Date.parse("2026-11-18T04:29:00Z");
 const start = vi.hoisted(() => ({
@@ -78,13 +90,14 @@ vi.mock("@/lib/supabase-auth", () => {
         const rows: Record<string, Record<string, unknown>[]> = {
           parents: [{ name: "Alex Family", email: "alex@example.com", postal: family.postal, time_zone: family.timeZone }],
           children: [{ id: "c1", parent_id: "p1", created_at: "2021-01-01", first_name: "Asha", grade: 3, province: "BC", country: null, subdivision: null }, ...(family.olderChild ? [{ id: "z-old", parent_id: "p1", created_at: "2020-01-01", first_name: "Sam", grade: 4, province: "ON", country: null, subdivision: null }] : [])],
-          reports: family.report ? [{ id: "r1", child_id: "c1", adaptive_version: family.reportVersion }] : [],
+          reports: reportRows.length ? reportRows : family.report ? [{ id: "r1", child_id: "c1", adaptive_version: family.reportVersion }] : [],
           assessments: [{ child_id: "c1" }, { child_id: "z-old" }],
           card_setups: family.card ? [{ card_saved_at: "2026-11-01T00:00:00Z" }] : [{ card_saved_at: null }],
           child_plan_states: plan.ended ? [{ parent_id: "p1", child_id: "c1", kind: "ended", next_charge_at: null, ends_at: null, monthly_cents: 7999, ending_free: false }] : [],
         };
         let data = rows[table] ?? [];
-        const project = (row: Record<string, unknown>) => Object.fromEntries(Object.entries(row).filter(([key]) => columns.split(/,\s*/).some(column => column === key || column.startsWith(`${key}:`))));
+        const fields = columns.trim().split(/,\s*/);
+        const project = (row: Record<string, unknown>) => Object.fromEntries(Object.entries(row).filter(([key]) => fields.some(column => column === key || column.startsWith(`${key}:`))));
         const query = {
           order: (key: string) => { if (key === "created_at") data.sort((a, b) => String(a[key]).localeCompare(String(b[key]))); return query; },
           eq: (key: string, value: string) => { if (key === "id" || key === "parent_id") data = data.filter((r) => r[key] === value); return query; },
@@ -115,6 +128,8 @@ beforeEach(() => {
   family.report = false;
   family.reportVersion = null;
   family.retakeReport = false;
+  reportRows.length = 0;
+  mayaNotice.books = [];
   family.signedOut = false;
   plan.ended = false;
   scanning.enabled = false;
@@ -139,7 +154,7 @@ it("shows only the latest note and its links on the matching child's card, witho
   const out = renderToStaticMarkup(createElement("div", null, await Account({ params: Promise.resolve({}), searchParams: Promise.resolve({}) })));
   expect(out.match(/<h3>Latest note from Maya<\/h3>/g)).toHaveLength(1);
   expect(out).toContain("Asha finished it after a small hint.");
-  expect(out).toContain("Saturday, November 7 · 6:00 p.m. · 6 minutes");
+  expect(out).toContain("Saturday, November 7, 6:00 p.m. (6 minutes)");
   expect(out).toContain('href="/account/notes/c1/latest-chat"');
   expect(out).toContain('href="/account/notes/c1"');
   expect(out).not.toContain('href="/account/notes/z-old"');
@@ -213,7 +228,7 @@ it("R425M-3: account and a younger child's start use the oldest sibling's provin
 
 it.each([false, true])("shows the goal sentence and its link on Parent home only when enabled: %s", async (enabled) => {
   family.report = true;
-  vi.spyOn(preview, "progressPreview").mockImplementation(preview.createProgressPreview(enabled));
+  vi.spyOn(preview, "progressPreview").mockImplementation(preview.createProgressPreview(enabled ? () => curriculumFor("bc") : null));
   const out = renderToStaticMarkup(await Account({ params: Promise.resolve({}), searchParams: Promise.resolve({}) }));
   expect(out).toContain('class="acct-kids"');
   if (enabled) {
@@ -236,8 +251,8 @@ it("keeps the v2 placement and report link on Parent home with the goal panel hi
 it("shows no goal sentence once the child has a shipped workbook, and reads only the shown child's report on the dashboard", async () => {
   family.report = true;
   const loadProgress = vi.spyOn(progressServer, "homeProgress");
-  vi.spyOn(preview, "progressPreview").mockImplementation(preview.createProgressPreview(true));
-  mayaNotice.books = [{ id: "w1", childId: "c1", number: 1, status: "shipped" }];
+  vi.spyOn(preview, "progressPreview").mockImplementation(preview.createProgressPreview(() => curriculumFor("bc")));
+  mayaNotice.books = [{ id: "w1", childId: "c1", number: 11, status: "shipped" }];
   let out: string;
   try {
     out = renderToStaticMarkup(createElement("div", null, await Account({ params: Promise.resolve({}), searchParams: Promise.resolve({}) })));
@@ -245,7 +260,62 @@ it("shows no goal sentence once the child has a shipped workbook, and reads only
     mayaNotice.books = [];
   }
   expect(loadProgress.mock.lastCall?.[2]).toEqual([]);
+  expect(out).toContain("<b>Workbook 11</b>");
   expect(out).not.toContain("We can help");
+});
+
+describe("placement after shipping", () => {
+  const render = async () => renderToStaticMarkup(await Account({ params: Promise.resolve({}), searchParams: Promise.resolve({}) }));
+  beforeEach(() => {
+    family.olderChild = true;
+    family.postal = null;
+    mayaNotice.books = [{ id: "w1", childId: "c1", number: 1, status: "shipped" }];
+    reportRows.push(
+      { ...shippedReport, id: "00000000-0000-4000-8000-000000000003", created_at: "2026-02-03", adaptive_version: null },
+      { ...shippedReport, id: "00000000-0000-4000-8000-000000000001", created_at: "2026-02-01", working: 1 },
+    );
+  });
+
+  it.each([
+    [null, null, "one grade below where we would expect them to be in February."],
+    [null, "V3S 1A1", "on track for Grade 4 in January."],
+    ["America/Toronto", "V3S 1A1", "one grade below where we would expect them to be in February."],
+  ])("uses the newest adaptive report, the matching name and the family month (%s, %s)", async (zone, postal, expected) => {
+    family.timeZone = zone;
+    family.postal = postal;
+    reportRows.push(shippedReport);
+    const load = vi.spyOn(reportLoading, "loadReportView");
+    const out = await render();
+    expect(load).not.toHaveBeenCalled();
+    expect(out).toContain("Asha has mastered Grade 3 work");
+    expect(out).toContain(expected);
+    expect(out).toContain(`href="/account/report/${shippedReport.id}"`);
+    expect(out).not.toMatch(/Sam has mastered|#rpt-progress/);
+  });
+
+  it.each([null, { completed_at: null }])("does not fall back to older progress without a completed assessment (%j)", async (assessment) => {
+    reportRows.push({ ...shippedReport, assessment });
+    expect(await render()).not.toContain("acct-goal-say");
+  });
+
+  it("still loads the newest report of any version for a sibling without a shipment", async () => {
+    reportRows.push(
+      { ...shippedReport, child_id: "z-old", id: "newer-legacy", created_at: "2026-02-04", adaptive_version: null },
+      { ...shippedReport, child_id: "z-old" },
+    );
+    const load = vi.spyOn(reportLoading, "loadReportView");
+    const out = await render();
+    expect(load.mock.calls.map(([, id]) => id)).toEqual(["newer-legacy"]);
+    expect(out).toContain("Asha has mastered Grade 1 work");
+  });
+
+  it.each([
+    [false, "The test suggests Asha is starting with kindergarten math."],
+    [true, "Asha has mastered Kindergarten work"],
+  ])("keeps working level zero distinct from a retake (mastered %s)", async (mastered, expected) => {
+    reportRows.push({ ...shippedReport, working: 0, mastered });
+    expect(await render()).toContain(expected);
+  });
 });
 
 it("links to the plan page only for a family with a saved card", async () => {
@@ -322,10 +392,10 @@ it("says the report is late on today's Parent home an hour after the test, with 
     }
   };
   const onTime = await render("2026-10-19T05:29:00Z");
-  expect(onTime).toContain("Test done. The report comes by email.");
+  expect(onTime).toContain("Test done. We will email you a link to the report.");
   const late = await render("2026-10-19T05:29:01Z");
   expect(late).toContain("Test done. Asha&#x27;s new result is taking longer than it should.");
-  expect(late).not.toContain("The report comes by email");
+  expect(late).not.toContain("We will email you a link to the report");
 });
 
 describe("a child's v2 test on the account pages (UNI-333)", () => {
@@ -421,16 +491,16 @@ describe("a family the switch opens to", () => {
   it("opens on the last child viewed, with only that child's part", async () => {
     dashboard.value = null;
     const first = await open();
-    expect(first).toContain("<h1>Sam&#x27;s math test</h1>");
+    expect(first).toContain("<h2 id=\"pat-test-h\">Sam&#x27;s math test</h2>");
     dashboard.value = { children: [view("z-old", "Sam"), view("c1", "Asha")], remembered: "c1", pinSet: true, timeZoneSaved: true };
     const out = renderToStaticMarkup(createElement("div", null, await Account({ params: Promise.resolve({}), searchParams: Promise.resolve({}) })));
-    expect(out).toContain("<h1>Asha&#x27;s math test</h1>");
+    expect(out).toContain("<h2 id=\"pat-test-h\">Asha&#x27;s math test</h2>");
     expect(out).not.toContain("Sam");
   });
 
   it("follows the address, and ignores a child who is not the family's", async () => {
-    expect(await open({ child: "c1" })).toContain("<h1>Asha&#x27;s math test</h1>");
-    expect(await open({ child: "another-family" })).toContain("<h1>Sam&#x27;s math test</h1>");
+    expect(await open({ child: "c1" })).toContain("<h2 id=\"pat-test-h\">Asha&#x27;s math test</h2>");
+    expect(await open({ child: "another-family" })).toContain("<h2 id=\"pat-test-h\">Sam&#x27;s math test</h2>");
   });
 
   it("keeps the test, its date and the saved messages, and adds no panel", async () => {
@@ -438,7 +508,7 @@ describe("a family the switch opens to", () => {
     expect(out).toContain("Your password is saved.");
     expect(out).toContain("Your PIN is saved.");
     expect(out).toContain("on Tuesday, November 17");
-    expect(out).toContain("<p class=\"eyebrow\">Assessment</p>");
+    expect(out).toContain("<h1>Assessment</h1>");
     expect(out).not.toMatch(/\b(?:she|her)\b/i);
   });
 
@@ -520,13 +590,6 @@ describe("a family the switch opens to", () => {
       expect(out).not.toMatch(/\b(?:she|her)\b/i);
     });
 
-    it("sends no one anywhere when the family's own page is Parent home", async () => {
-      dashboard.value = null;
-      const out = renderToStaticMarkup(createElement("div", null, await Account({ params: Promise.resolve({}), searchParams: Promise.resolve({}) })));
-      expect(out).toContain("Your account");
-      expect(out).not.toContain("pd-");
-    });
-
     it("redirects to a newer completed v2 report instead of an older v1 report (UNI-333)", async () => {
       const V2 = "a2a2a2a2-0000-4000-8000-000000000002";
       const oldV1At = Date.parse("2026-10-19T04:29:00Z");
@@ -551,9 +614,9 @@ describe("a family the switch opens to", () => {
 
   describe("the Home (#560, #1003)", () => {
     const tabs = ["overview", "workbooks", "maya", "assessment", "account"] as const;
-    const asha = (t: readonly (typeof tabs)[number][] = tabs) => ({ ...view("c1", "Asha"), stage: "active" as const, opensOn: "overview" as const, tabs: [...t], currentWorkbook: { number: 2 } });
+    const asha = (t: readonly import("@/lib/child-stage").ChildTab[] = tabs) => ({ ...view("c1", "Asha"), stage: "active" as const, opensOn: "overview" as const, tabs: [...t], currentWorkbook: { number: 2 } });
     type Home = import("@/lib/parent-view").OverviewView;
-    const full = (t?: readonly (typeof tabs)[number][]): Home => ({
+    const full = (t?: readonly import("@/lib/child-stage").ChildTab[]): Home => ({
       child: asha(t),
       resultPreparing: false,
       resultLate: false,
@@ -569,38 +632,56 @@ describe("a family the switch opens to", () => {
       weekLine: null,
       highlights: [],
       summaryMonth: null,
+      masteredThisWeek: 1,
+      next: { kind: "range", earliest: "2026-11-26", latest: "2026-12-01" },
     });
-    const render = async (value: Home | null, t?: readonly (typeof tabs)[number][]) => {
+    const text = (html: string) => html.replace(/<!-- -->/g, "");
+    const render = async (value: Home | null, t?: readonly import("@/lib/child-stage").ChildTab[]) => {
       dashboard.value = { children: [view("z-old", "Sam"), asha(t)], remembered: null, pinSet: true, timeZoneSaved: true };
       overview.value = value;
       return renderToStaticMarkup(createElement("div", null, await Account({ params: Promise.resolve({}), searchParams: Promise.resolve({ child: "c1" }) })));
     };
 
-    it("shows this week, the workbook card and the skills since the child started, naming the child once, as the first line with the desk beside it and no label above it (#1024)", async () => {
-      const out = await render(full());
-      expect(out).toContain('<div class="pd-name-row"><h1>Asha</h1><form class="pd-desk-form" action="/api/desk/open" method="post"><input type="hidden" name="child" value="c1"/>');
+    it("shows the top bar with the desk, the greeting, this week, the tiles, Needs help and To do, with one h1 (frame 01)", async () => {
+      const out = text(await render(full()));
+      expect(out).toMatch(/<header class="pd-topbar pd-topbar-sr"><div class="pd-topbar-title"><h1>Home<\/h1><\/div><div class="pd-topbar-acts"><form class="pd-desk-form" action="\/api\/desk\/open" method="post"><input type="hidden" name="child" value="c1"\/><button type="submit" class="pd-desk">Open Asha&#x27;s desk<\/button><\/form>/);
       expect(out.match(/<h1/g)).toHaveLength(1);
-      expect(out).toMatch(/<main[^>]*><div class="pd-name-row">/);
-      for (const [i, word] of ["Mon: done", "Tue: done", "Wed: done", "Thu: today, not done yet", "Fri: coming up"].entries()) expect(out.split('class="pa-vh"')[i + 1]).toContain(word);
-      expect(out).toContain("Workbook 2</p>");
-      expect(out).toContain("3 of 10<small> days done</small>");
-      expect(out).not.toContain("po-ring");
-      expect(out).toContain("Hundreds, tens and ones");
-      expect(out).toContain("Since Asha started");
-      expect(out).toMatch(/<b>2<\/b><span>Mastered<\/span>/);
-      expect(out).toMatch(/<b>1<\/b><span>Learning<\/span>/);
-      expect(out).toMatch(/<b>2<\/b><span>Needs help<\/span>/);
-      expect(out).toContain("Needs help with");
-      expect(out).toContain("Subtracting across a zero");
-      expect(out).toContain("<small>Forgets to carry when adding. Back in the next workbook.</small>");
-      expect(out).toContain("Subtracting across a zero</b></span></li>");
+      expect(out.match(/action="\/api\/desk\/open"/g)).toHaveLength(1);
+      expect(out).toMatch(/<p class="ph-hi">Good (morning|afternoon|evening), Alex\.<\/p>/);
+      for (const [i, word] of ["Mon: done", "Tue: done", "Wed: done", "Thu: today, not done yet", "Fri: coming up"].entries()) expect(out.split('class="pd-vh"')[i + 1]).toContain(word);
+      expect(out).toContain('<span class="pd-stat-label">Skills mastered</span>');
+      expect(out).toContain("since Asha started");
+      expect(out).toContain("1 new since Monday");
+      expect(out).toContain('<span class="pd-stat-label">Needs help</span>');
+      expect(out).toContain("Nov 26 – Dec 1");
+      expect(out).toContain("Workbook 2: 3 of 10 days done");
+      expect(out).toContain("<h2 id=\"ph-help-h\">Needs help with</h2>");
+      expect(out).toContain('<span class="pd-row-title">Value of each digit</span><span class="pd-row-meta">Forgets to carry when adding. Back in the next workbook.</span>');
+      expect(out).toContain('<span class="pd-row-title">Rounding to the nearest hundred</span><span class="pd-row-meta">Learning. Getting steadier: right the last 3 times</span>');
+      expect(out).toContain("<h2 id=\"ph-todo-h\">To do</h2>");
       expect(out).not.toMatch(/\b(?:she|her|hers|he|his|him)\b/i);
       expect(out).not.toMatch(/streak|wrong|other children|percent right/i);
     });
 
-    it("has none of the old Overview: no level, area bars, Maya tile, action card, monthly PDF row, goal sentence, test or desk row", async () => {
-      const out = await render({ ...full(), summaryMonth: "2026-10" });
-      for (const gone of ["Level by area", "Working at", "po-bar", "po-maya", "Notes from Maya", "po-action", "Tell us how", "po-summary", "Monthly summary", "We can help", "pd-test", "On the desk"]) expect(out).not.toContain(gone);
+    it("shows a tile only when its fact is there", async () => {
+      const out = await render({ ...full(), next: null, masteredThisWeek: 0, skills: { ...full().skills!, mastered: [], needsHelp: [] } });
+      expect(out).not.toContain("Next workbook");
+      expect(out).not.toContain("Skills mastered");
+      expect(out).not.toContain('<span class="pd-stat-label">This week</span>');
+      expect(out).toContain("Nothing right now");
+      expect(await render({ ...full(), scanPrompt: { day: 1, pages: 8 } })).not.toContain("pd-tiles");
+    });
+
+    it("gives each tile its shorter phone words (frame P01)", async () => {
+      const out = text(await render({ ...full(), weekLine: { lead: "On track this week.", text: "3 days done." } }));
+      expect(out).toContain('<span class="pd-stat-phone"><span class="pd-stat-label">This week</span><span class="pd-stat-value"><span class="pd-stat-n">3</span><span class="pd-stat-unit">of 5</span></span>');
+      expect(out).toContain("1 new this week");
+      expect(out).toContain("2 to practise");
+      expect(out).toContain('<span class="pd-stat-phone"><span class="pd-stat-label">Next workbook</span><span class="pd-stat-value"><span class="pd-stat-n">Nov 26 – Dec 1</span></span><span class="pd-stat-note"><i aria-hidden="true"></i>Estimated date</span>');
+      expect(out).not.toContain('<span class="pd-stat-n">Nov 26</span>');
+      expect(out).toContain('<div class="pd-stat pd-stat-wide" data-tone="plain">');
+      const css = readFileSync("src/components/parent-home.css", "utf8");
+      expect(css.slice(css.indexOf("@media (max-width: 599px)"))).toMatch(/\.pd-tiles > \.pd-stat-wide \{ grid-column: 1 \/ -1; \}/);
     });
 
     it("lets a parent start an eligible v2 retake beside an active workbook", async () => {
@@ -608,72 +689,83 @@ describe("a family the switch opens to", () => {
       family.reportVersion = 2;
       family.retakeReport = true;
       start.state = { kind: "start", retake: true };
-      const out = await render(full());
-      expect(out).toContain("Workbook 2</p>");
+      const out = text(await render(full()));
+      expect(out).toContain("Workbook 2: 3 of 10 days done");
       expect(out).toContain('href="/account/test/c1"');
       expect(out).toContain("The next test is open. It has new questions.");
     });
 
-    it("links the Today row to the Workbooks page at today's day (#1031), and leaves no link once the book's last day has passed", async () => {
+    it("offers the shipped child's retake without loading a sibling's report", async () => {
+      start.state = { kind: "start", retake: true };
+      mayaNotice.books = [{ id: "w2", childId: "c1", number: 2, status: "shipped" }];
+      reportRows.push({ ...shippedReport, working: null }, { ...shippedReport, id: "sibling", child_id: "z-old" });
+      const load = vi.spyOn(reportLoading, "loadReportView");
       const out = await render(full());
-      expect(out).toContain('<a class="po-today" href="/account/workbooks/c1?day=4#day-4">');
-      expect(out).toContain("<b>Today</b><span>Hundreds, tens and ones</span>");
+      expect(load).not.toHaveBeenCalled();
+      expect(out).toContain("please have Asha take the test again.");
+      expect(out).toContain('href="/account/test/c1"');
+      expect(out).toContain(`href="/account/report/${shippedReport.id}"`);
+    });
+
+    it("links today's line to the Workbooks page at today's day (#1031), and leaves no link once the book's last day has passed", async () => {
+      const out = text(await render(full()));
+      expect(out).toContain('<a class="ph-today" href="/account/workbooks/c1?day=4#day-4">Today: Day 4, hundreds, tens and ones.</a>');
       expect(await render({ ...full(), workbook: { ...full().workbook!, today: null } })).not.toContain("/account/workbooks/c1?day=");
     });
 
     it("omits a missing day title while keeping the Today link", async () => {
       const value = full();
       value.workbook!.today!.title = null;
-      const out = await render(value);
-      expect(out).toContain('<a class="po-today" href="/account/workbooks/c1?day=4#day-4"><div><b>Today</b></div>');
+      const out = text(await render(value));
+      expect(out).toContain('<a class="ph-today" href="/account/workbooks/c1?day=4#day-4">Today: Day 4.</a>');
       expect(out).not.toContain("Hundreds, tens and ones");
     });
 
     it("rings today when all of today's pages are scanned, as the circle says", async () => {
       const value = full();
       const out = await render({ ...value, week: value.week!.map((d) => (d.label === "Thu" ? { ...d, state: "today_done" as const } : d)) });
-      expect(out).toContain('class="po-day is-today_done"');
+      expect(out).toContain('class="ph-day is-today_done"');
       expect(out).toContain("Thu: today, done");
     });
 
-    it("the week line is plain text with a bold lead under the workbook card, and Highlights is one card at the bottom, one blue dot a sentence (#990)", async () => {
-      const out = await render({ ...full(), weekLine: { lead: "On track this week.", text: "3 days done, and 3 new skills mastered since Monday." }, highlights: ["Asha mastered even and odd this week.", "Asha has done 3 days in a row."] });
-      expect(out).toContain('<p class="po-line"><b>On track this week.</b> 3 days done, and 3 new skills mastered since Monday.</p>');
-      expect(out.indexOf("po-book")).toBeLessThan(out.indexOf("po-line"));
-      expect(out).toContain('<div class="pa-sh"><h2>Highlights</h2></div>');
-      expect(out.match(/class="po-hl-dot"/g)).toHaveLength(2);
-      expect(out).toContain("Asha mastered even and odd this week.");
-      expect(out.indexOf("po-skill-list")).toBeLessThan(out.indexOf("Highlights"));
-      const hl = out.slice(out.indexOf('class="pa-card po-hl"'));
-      expect(hl).not.toMatch(/<svg|pa-tag|pill|badge/);
+    it("puts the week line in the This week tile and card, and Highlights in one card after Needs help (#990)", async () => {
+      const out = text(await render({ ...full(), weekLine: { lead: "On track this week.", text: "3 days done, and 3 new skills mastered since Monday." }, highlights: ["Asha mastered even and odd this week.", "Asha has done 3 days in a row."] }));
+      expect(out).toContain('<div class="pd-stat" data-tone="good"><span class="pd-stat-full"><span class="pd-stat-label">This week</span>');
+      expect(out).toContain("On track this week. 3 days done, and 3 new skills mastered since Monday.");
+      expect(out).toContain('<h2 id="ph-hl-h">Highlights</h2>');
+      expect(out).toContain('<span class="pd-row-title">Asha mastered even and odd this week.</span>');
+      expect(out.indexOf("Needs help with")).toBeLessThan(out.indexOf("Highlights"));
+      const hl = out.slice(out.indexOf('id="ph-hl-h"'));
+      expect(hl).not.toMatch(/pd-tag|pill|badge/);
     });
 
     it("with nothing to say there is no line and no Highlights section", async () => {
       const out = await render(full());
-      expect(out).not.toContain("po-line");
+      expect(out).not.toContain('<span class="pd-stat-label">This week</span>');
       expect(out).not.toContain("Highlights");
     });
 
     it("Highlights still show when the skills cannot be read", async () => {
       const out = await render({ ...full(), skills: null, highlights: ["Asha has done 3 days in a row."] });
       expect(out).toContain("Highlights");
-      expect(out).not.toContain("Since Asha started");
+      expect(out).not.toContain("Needs help");
     });
 
-    it("before the first scan: zero days done and one prompt to scan the first pages, with the Scan button", async () => {
+    it("before the first scan: no tiles and one prompt to scan the first pages, with the Scan button", async () => {
       const value = full();
-      const out = await render({ ...value, workbook: { ...value.workbook!, doneDays: 0 }, scanPrompt: { day: 1, pages: 8 }, skills: null });
-      expect(out).not.toContain("po-ring");
-      expect(out).toContain("Scan the first pages when they&#x27;re done");
+      const out = text(await render({ ...value, workbook: { ...value.workbook!, doneDays: 0 }, scanPrompt: { day: 1, pages: 8 }, skills: null }));
+      expect(out).not.toContain("pd-tiles");
+      expect(out).toContain('<h2 id="ph-week-h">Workbook 2</h2>');
+      expect(out).toContain("Scan the first pages when they&#x27;re done.");
       expect(out).toContain("Day 1 has 8 pages. Any order is fine.");
-      expect(out).toContain('class="pa-scanbtn" href="/account/scan"');
+      expect(out).toContain('<a class="btn sm" href="/account/scan">Scan pages</a>');
       expect(await render(full())).not.toContain("Scan the first pages");
     });
 
     it("a part with no data does not appear", async () => {
       const out = await render({ ...full(), week: null, workbook: null, skills: null, scanPrompt: { day: 1, pages: 8 } });
-      for (const absent of ["po-week", "po-book", "Skills", "po-side"]) expect(out).not.toContain(absent);
-      expect(out).toContain('<div class="pd-name-row"><h1>Asha</h1>');
+      for (const absent of ['class="ph-week"', "pd-tiles", "Needs help", "Highlights"]) expect(out).not.toContain(absent);
+      expect(out).toContain("<h1>Home</h1>");
       expect(out).toContain("Scan the first pages");
       expect(out).not.toContain('id="pd-test"');
     });
@@ -684,58 +776,80 @@ describe("a family the switch opens to", () => {
       mayaNotice.books = [{ id: "w1", childId: "c1", number: 1, status: "shipped" }];
       try {
         const out = await render({ ...full(), week: null, workbook: null, scanPrompt: null, skills: null }, ["overview", "workbooks", "assessment", "account"]);
-        expect(out).toContain('<div class="pd-name-row"><h1>Asha</h1><form class="pd-desk-form" action="/api/desk/open"');
+        expect(out).toMatch(/<div class="pd-topbar-acts"><form class="pd-desk-form" action="\/api\/desk\/open" method="post">/);
         expect(out.match(/action="\/api\/desk\/open"/g)).toHaveLength(1);
         expect(out).toContain('id="pd-test"');
         expect(out).toContain("On the desk");
         expect(out).toContain("Asha used 7 of 60 chat messages today.");
         expect(out).toContain('href="/account/scan"');
-        expect(out).not.toContain("po-week");
+        expect(out).not.toContain('class="ph-week"');
       } finally { mayaNotice.books = []; }
     });
 
-    it("says the next workbook is on its way, above the week, and again when it is the only thing to say", async () => {
-      const out = await render({ ...full(), onTheWay: 3 });
-      expect(out).toContain('<p class="po-way">Workbook 3 is on its way</p>');
-      expect(out.indexOf("po-way")).toBeLessThan(out.indexOf("po-week"));
+    it("says the next workbook is on its way in a banner above the week, and again when it is the only thing to say", async () => {
+      const out = text(await render({ ...full(), onTheWay: 3 }));
+      expect(out).toContain('<div class="pd-banner" data-tone="info" role="status"><i aria-hidden="true"></i><span class="pd-banner-text">Workbook 3 is on its way.</span><a class="pd-banner-action" href="/account/workbooks/c1">See Workbooks</a></div>');
+      expect(out.indexOf("pd-banner")).toBeLessThan(out.indexOf('class="ph-week"'));
       expect(await render(full())).not.toContain("is on its way");
-      const only = await render({ ...full(), week: null, workbook: null, skills: null, onTheWay: 1 });
-      expect(only).toContain("Workbook 1 is on its way");
+      const only = text(await render({ ...full(), week: null, workbook: null, skills: null, onTheWay: 1 }));
+      expect(only).toContain("Workbook 1 is on its way.");
       expect(only).toContain('id="pd-test"');
     });
 
-    it("the card after the book is over has no Today row and still shows the book and its completed days", async () => {
+    it("the card after the book is over has no Today line and still shows the book and its completed days", async () => {
       const value = full();
-      const out = await render({ ...value, workbook: { ...value.workbook!, doneDays: 10, today: null }, week: value.week!.map((d) => ({ ...d, state: "done" as const })) });
-      expect(out).toContain("10 of 10<small> days done</small>");
-      expect(out).not.toContain("po-today");
+      const out = text(await render({ ...value, workbook: { ...value.workbook!, doneDays: 10, today: null }, week: value.week!.map((d) => ({ ...d, state: "done" as const })) }));
+      expect(out).toContain("Workbook 2: 10 of 10 days done");
+      expect(out).not.toContain("ph-today");
       expect(out).not.toContain("is-today");
     });
 
     it("says a new result is being prepared, and keeps the rest of the Home", async () => {
-      const out = await render({ ...full(), resultPreparing: true });
+      const out = text(await render({ ...full(), resultPreparing: true }));
       expect(out).toContain("Asha&#x27;s new result is being prepared.");
-      expect(out).toContain("po-week");
+      expect(out).toContain('class="ph-week"');
       expect(out).not.toMatch(/\b(?:she|her)\b/i);
       expect(await render(full())).not.toContain("being prepared");
     });
 
     it("asks the parent to email us when the new result is late, once", async () => {
-      const out = await render({ ...full(), workbook: null, resultPreparing: true, resultLate: true });
+      const out = text(await render({ ...full(), workbook: null, resultPreparing: true, resultLate: true }));
       expect(out.match(/taking longer than it should/g)).toHaveLength(1);
-      expect(out).toContain('class="po-preparing">Asha&#x27;s new result is taking longer than it should.');
+      expect(out).toContain('<div class="pd-banner" data-tone="attention" role="status"><i aria-hidden="true"></i><span class="pd-banner-text">Asha&#x27;s new result is taking longer than it should.');
       expect(out).toContain("mailto:");
+      expect(out).toContain("Email us");
       expect(out).not.toContain("being prepared");
+    });
+
+    it("tells a family whose plan ended that the past stays, and shows the last workbook with no next date", async () => {
+      const value = full();
+      const out = text(await render({ ...value, child: { ...asha(), readOnly: true }, next: null }));
+      expect(out).toContain('data-tone="ended"');
+      expect(out).toContain("Asha&#x27;s plan has ended. Past workbooks and progress stay here.");
+      expect(out).toContain('href="/account/plan">See plans</a>');
+      expect(out).toContain("Last workbook");
+      expect(out).not.toContain("Next workbook");
+    });
+
+    it("lists today's scan and the PIN in To do, with a soft tag for each", async () => {
+      const withScan = ["overview", "workbooks", "scan_pages", "assessment", "account"] as const;
+      const out = text(await render(full(withScan), withScan));
+      expect(out).toContain('<a class="pd-row" data-lead="check" href="/account/scan">');
+      expect(out).toContain("Scan Day 4 when Asha finishes");
+      expect(out).toContain('<span class="pd-tag" data-tone="attention">Today</span>');
+      expect(out).toContain('<a class="btn sm" href="/account/scan">Scan today&#x27;s pages</a>');
+      expect(out).toContain('<div class="pd-row" data-lead="done">');
     });
 
     it("keeps the test row when the Overview cannot be read, so the page is never empty", async () => {
       const out = await render(null);
-      expect(out).toContain('<div class="pd-name-row"><h1>Asha</h1><form class="pd-desk-form" action="/api/desk/open"');
+      expect(out).toMatch(/<div class="pd-topbar-acts"><form class="pd-desk-form" action="\/api\/desk\/open" method="post">/);
       expect(out).toContain('id="pd-test"');
     });
 
     it("shows nothing of the Home for another child than the one read", async () => {
-      expect(await render({ ...full(), child: { ...asha(), id: "z-old" } })).not.toContain("po-");
+      const out = await render({ ...full(), child: { ...asha(), id: "z-old" } });
+      for (const absent of ['class="ph-week"', "pd-tiles", "ph-grid", "pd-banner"]) expect(out).not.toContain(absent);
     });
   });
 });
@@ -748,16 +862,14 @@ it("tells a closed family why the product is closed; a family with no plan reads
 });
 
 it("shows a v2 retake on Parent home after a workbook has shipped", async () => {
-  family.report = true;
-  family.reportVersion = 2;
-  family.retakeReport = true;
+  reportRows.push({ ...shippedReport, working: null, mastered: false });
   start.state = { kind: "start", retake: true };
   mayaNotice.books = [{ id: "w1", childId: "c1", number: 1, status: "shipped" }];
   try {
     const page = await Account({ params: Promise.resolve({}), searchParams: Promise.resolve({}) });
     const out = renderToStaticMarkup(createElement("div", null, page));
     expect(out).toContain("please have Asha take the test again.");
-    expect(out).toContain('href="/account/report/r1"');
+    expect(out).toContain(`href="/account/report/${shippedReport.id}"`);
     expect(out).not.toContain("We can help");
     expect(out).toContain('href="/account/test/c1"');
     const screen = await StartScreen({ params: Promise.resolve({ child: "c1" }), searchParams: Promise.resolve({}) });

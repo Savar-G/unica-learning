@@ -15,7 +15,7 @@
 .mc-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .mc-status { display: grid; gap: var(--s3); }
 .mc-outcome { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--s3) var(--s5); margin: 0; padding: var(--s4) var(--s5); border: 1px solid var(--line); border-radius: var(--r); background: var(--soft); }
-.mc-outcome dt { font: 400 11px/1.3 var(--mono); letter-spacing: 0.05em; text-transform: uppercase; color: var(--ink-2); }
+.mc-outcome dt { font: 400 13px/1.3 var(--sans); color: var(--ink-2); }
 .mc-outcome dd { margin: var(--s1) 0 0; font-size: 14.5px; }
 .mc-scope { font-size: 13.5px; color: var(--ink-2); }
 .mc-scope p { margin: 0; }
@@ -23,7 +23,6 @@
 .adm-main .mc-scope-total { margin-top: var(--s4); }
 .mc-try { margin-top: var(--s6); }
 .mc-child { font-weight: 500; }
-.mc-calls tr.is-flagged td:first-child { box-shadow: inset 3px 0 0 var(--tang); }
 
 .mc-grid { display: grid; gap: var(--s4); }
 .mc-grid > * { min-width: 0; }
@@ -83,9 +82,9 @@
   .mc-line.is-typing span:nth-child(3) { animation-delay: 0.3s; }
 }
 @keyframes mc-dot { 0%, 60%, 100% { opacity: 0.35; } 30% { opacity: 1; } }
-.mc-safety { margin: 0 16px 10px; padding: 10px 12px; border-left: 3px solid var(--tang); border-radius: 6px; background: var(--adm-bad); font-size: 14px; }
+.mc-safety { margin: 0 16px 10px; padding: 10px 12px; border-radius: 6px; background: var(--adm-bad); font-size: 14px; }
 
-.mc-flag { display: grid; gap: var(--s2); padding: var(--s3) var(--s4); border: 1px solid color-mix(in srgb, var(--tang) 40%, var(--line)); border-radius: var(--r); box-shadow: inset 3px 0 0 #c2410c; background: var(--adm-bad); font-size: 14px; }
+.mc-flag { display: grid; gap: var(--s2); padding: var(--s3) var(--s4); border: 1px solid color-mix(in srgb, var(--tang) 40%, var(--line)); border-radius: var(--r); background: var(--adm-bad); font-size: 14px; }
 .mc-flag p { margin: 0; }
 .mc-flag-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
 .mc-flag-head .adm-chip { background: #c2410c; color: #fff; font-weight: 600; }
@@ -149,3 +148,8 @@
 .mv-say input { min-height: 44px; padding: 8px 12px; border: 1px solid #d4d4d8; border-radius: 10px; background: #fff; font: 400 16px/1.3 var(--sans); color: var(--ink); }
 .mv-say .mv-hint { grid-column: 1 / -1; }
 .mv :focus-visible { outline: 2px solid var(--sky); outline-offset: 2px; }
+
+.mc-live-read, .mc-live-moments { display: grid; gap: 8px; margin: 0 0 16px; padding: 0; list-style: none; }
+.mc-live-read a { display: inline-flex; align-items: center; min-height: 44px; }
+.mc-live-moments li { padding: 8px 0; border-bottom: 1px solid var(--line); }
+.mc-live-moments .adm-sub { display: block; }

@@ -87,5 +87,5 @@ describe.skipIf(skipTypstTests(process.env.WORKBOOK_V2_REQUIRE_TYPST === "1"))("
     const saved = memory.calibrations.get(ref.photo)?.result;
     if (result.status !== "ready" || !saved) throw new Error(JSON.stringify(result));
     await photo.verify(saved, n => memory.objects.get(scanPartPath(ref.parent, ref.photo, lease, `crop-${n}`)));
-  }, 30_000);
+  });
 });

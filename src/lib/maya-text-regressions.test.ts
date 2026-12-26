@@ -329,7 +329,7 @@ describe("text adapter regressions", () => {
       process.stdout.write(JSON.stringify({ finding: "R424-22", partials: 1000, durationMs: now - T0, resumeMs: ms, bytes, logCount: saved.log!.length }) + "\n");
       expect(ms).toBeLessThan(200); expect(saved.log!.length).toBeLessThanOrEqual(128); expect(bytes).toBeLessThan(500000);
       expect(out.say).toEqual([]); expect(checkTrace(resumed.trace())).toMatchObject({ ok: true });
-    }, 60000);
+    });
   });
 });
 
@@ -383,7 +383,7 @@ describe("conversation flow regressions", () => {
       const { session, model } = call(() => reply("Hi Leo. Let's look at the ones. There is a 2 on top and an 8 below it in the column. What can you do there?", "guide", { step: "ones" }));
       await session.start();
       const out = await session.child("Hi");
-      expect(out.say).toEqual(["Hi Leo. Next up, the ones. What would you do?"]);
+      expect(out.say).toEqual(["Hi Leo. Let's try the ones. What would you do?"]);
       expect(model.briefs).toHaveLength(1);
       expect(sources(lastMaya(session))).toEqual(["model"]);
     });

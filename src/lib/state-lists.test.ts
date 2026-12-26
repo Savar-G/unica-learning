@@ -1,9 +1,11 @@
+import { NOTICE_BASES } from "@/lib/maya-notice";
 import { describe, expect, it } from "vitest";
 import { CUSTOMER_ACTIVITY_KINDS, ACTIVITY_PAGES } from "@/lib/customer-activity";
 import { AD_STEPS } from "@/lib/ad-visit-steps";
 import { ATTEMPT_STATUSES } from "@/lib/assessment";
 import { ASSESSMENT_V2_STATUSES, REGION_COUNTRIES } from "@/lib/assessment-v2-attempt/types";
 import { TIMING_SOURCES } from "@/lib/assessment-v2-attempt/timing-store";
+import { PLAN_CURRENCIES } from "@/lib/site";
 import { CARD_ALERT_REASONS } from "@/lib/card-alerts";
 import { REPORT_CHECKOUT_VERSIONS } from "@/lib/saved-card";
 import { FAMILY_BUCKETS } from "@/lib/assessment/deletion";
@@ -12,6 +14,7 @@ import { DATABASE_CHECKS } from "@/lib/database.checks";
 import { LEARNING_GOALS, MATH_FEELINGS, MATH_HELPS } from "@/lib/learning-style";
 import { LOG_KINDS, LOG_STATUSES } from "@/lib/email-log-kinds";
 import { SEND_KINDS, SEND_OUTCOMES } from "@/lib/email-send-kinds";
+import { FREE_MONTH_SOURCES, PLAN_WINDOWS, SHOWN_FREE_MONTHS } from "@/lib/family-plan-words";
 import { FLAG_LEVELS } from "@/lib/maya-call";
 import { AI_FEATURES } from "@/lib/ai-usage";
 import { AI_USAGE_CONTEXTS, AI_KEY_ALIASES } from "@/lib/ai-usage-context";
@@ -46,9 +49,13 @@ const LISTS: { name: string; list: readonly string[]; table: string; column: str
   { name: "REFERRAL_EMAIL_STATES", list: REFERRAL_EMAIL_STATES, table: "referral_rewards", column: "email_state" },
   { name: "AD_STEPS", list: AD_STEPS, table: "ad_visit_steps", column: "step" },
   { name: "DELIVERY_TYPES", list: DELIVERY_TYPES, table: "email_events", column: "type" },
+  { name: "NOTICE_BASES", list: NOTICE_BASES, table: "maya_notice_acceptances", column: "basis" },
   { name: "FLAG_LEVELS", list: FLAG_LEVELS, table: "maya_calls", column: "flag" },
   { name: "FLAG_LEVELS", list: FLAG_LEVELS, table: "maya_call_alerts", column: "level" },
   { name: "ASSISTANCE", list: ASSISTANCE, table: "maya_calls", column: "assistance" },
+  { name: "FREE_MONTH_SOURCES", list: FREE_MONTH_SOURCES, table: "family_free_months", column: "source" },
+  { name: "SHOWN_FREE_MONTHS", list: SHOWN_FREE_MONTHS, table: "child_free_months", column: "shown" },
+  { name: "PLAN_WINDOWS", list: PLAN_WINDOWS, table: "plan_checkout_terms", column: "plan_window" },
   { name: "FAMILY_BUCKETS", list: FAMILY_BUCKETS, table: "child_deleted_folders", column: "bucket" },
   { name: "LOG_KINDS", list: LOG_KINDS, table: "email_log", column: "kind" },
   { name: "LOG_STATUSES", list: LOG_STATUSES, table: "email_log", column: "status" },
@@ -86,6 +93,7 @@ const LISTS: { name: string; list: readonly string[]; table: string; column: str
   { name: "SNAPSHOT_ITEM_KINDS", list: SNAPSHOT_ITEM_KINDS, table: "bank_snapshot_items", column: "kind" },
   { name: "SNAPSHOT_SCOPES", list: SNAPSHOT_SCOPES, table: "bank_snapshots", column: "scope" },
   { name: "SHEET_HELP_EMAIL_STATES", list: SHEET_HELP_EMAIL_STATES, table: "sheet_help_notices", column: "email_state" },
+  { name: "SHEET_HELP_EMAIL_STATES", list: SHEET_HELP_EMAIL_STATES, table: "marks_ready_notices", column: "email_state" },
   { name: "SHEET_RESULTS", list: SHEET_RESULTS, table: "child_sheet_results", column: "result" },
   { name: "LEVEL_TEST_STATES", list: LEVEL_TEST_STATES, table: "child_bank_state", column: "level_test_state" },
   { name: "PAGES_REQUESTS", list: PAGES_REQUESTS, table: "child_bank_state", column: "pages_request" },
@@ -95,6 +103,8 @@ const LISTS: { name: string; list: readonly string[]; table: string; column: str
   { name: "CURRICULUM_SHEET_STATUSES", list: CURRICULUM_SHEET_STATUSES, table: "bank_curriculum_missing_sheets", column: "status" },
   { name: "ASSESSMENT_V2_STATUSES", list: ASSESSMENT_V2_STATUSES, table: "assessment_v2_attempts", column: "status" },
   { name: "ASSESSMENT_WAITLIST_PROMO_CODES", list: ASSESSMENT_WAITLIST_PROMO_CODES, table: "assessment_waitlist", column: "promo_code" },
+  { name: "PLAN_CURRENCIES", list: PLAN_CURRENCIES, table: "card_setups", column: "currency" },
+  { name: "PLAN_CURRENCIES", list: PLAN_CURRENCIES, table: "plan_checkout_terms", column: "currency" },
   { name: "REGION_COUNTRIES", list: REGION_COUNTRIES, table: "children", column: "country" },
   { name: "START_OUTCOMES", list: START_OUTCOMES, table: "assessment_v2_attempts", column: "start_outcome" },
   { name: "TIMING_SOURCES", list: TIMING_SOURCES, table: "assessment_v2_timing_benchmarks", column: "source" },

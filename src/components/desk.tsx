@@ -3,11 +3,13 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type FormEvent, type ReactNode } from "react";
-import { DESK_HOME, type LeaveResult, type QuestionCrop, type TapArea } from "@/lib/desk";
+import type { LeaveResult, QuestionCrop, TapArea } from "@/lib/desk";
+import { DESK_HOME } from "@/lib/desk-guard";
 import type { QuestionBoard } from "@/lib/desk-board";
 import type { ForgotPinResult } from "@/lib/parent-pin-server";
 import { recordActivity } from "@/lib/customer-activity-client";
 import { track } from "@/lib/track";
+import { FactLine } from "@/components/fact-line";
 import { AnnounceDesk } from "@/components/desk-guard";
 import type { RetryTime } from "@/lib/family-time";
 import { FamilyTime } from "@/components/family-time";
@@ -124,7 +126,7 @@ export function Desk(props: DeskProps) {
 
   const ref = chat.chat?.question;
   const card = ref && ref.page !== ready?.page.number ? null : ready?.questions.find((q) => q.number === (ref?.question ?? picked)) ?? null;
-  const where = ready ? `Workbook ${ready.book.number} · ${ready.page.dayLabel ?? `Page ${ready.page.number}`}` : null;
+  const where = ready ? `Workbook ${ready.book.number}, ${ready.page.dayLabel ?? `page ${ready.page.number}`}` : null;
 
   const keepPick = (n: number) => {
     if (!ready) return;
@@ -172,7 +174,7 @@ export function Desk(props: DeskProps) {
 
         {(chatOpen || props.problem) && <div ref={talk} className="desk-talk" aria-live="polite">
           {props.notice && <p className="desk-event warn">{props.notice}</p>}
-          {ready?.fromQr && <p className="desk-event"><Icon name="qr" size={15} />Opened from Workbook {ready.book.number} · QR code</p>}
+          {ready?.fromQr && <p className="desk-event"><Icon name="qr" size={15} />Opened from the QR code in Workbook {ready.book.number}</p>}
           {props.problem ? (
             <p className="desk-bubble">{props.problem}</p>
           ) : (
@@ -226,7 +228,7 @@ export function Desk(props: DeskProps) {
             <header>
               <div>
                 <h2 id="desk-picker-title">Pick from my page</h2>
-                <p>Workbook {ready.book.number} · Page {ready.page.number} of {ready.page.pages.length}{ready.page.dayLabel ? ` · ${ready.page.dayLabel}` : ""}</p>
+                <p><FactLine items={[`Workbook ${ready.book.number}`, `Page ${ready.page.number} of ${ready.page.pages.length}`, ready.page.dayLabel]} /></p>
               </div>
               <button type="button" className="desk-x" onClick={() => picker.current?.close()} aria-label="Close"><Icon name="close" /></button>
             </header>
@@ -290,7 +292,7 @@ function PagePicker({ ready, picked, onPick }: {
   const at = page.pages.indexOf(page.number);
   const prev = page.pages[at - 1];
   const next = page.pages[at + 1];
-  const title = `Page ${page.number}${page.dayLabel ? ` · ${page.dayLabel}` : ""}`;
+  const title = `Page ${page.number}${page.dayLabel ? `, ${page.dayLabel}` : ""}`;
   return (
     <div className="desk-picker">
       {image ? (

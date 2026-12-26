@@ -13,7 +13,7 @@ import { placeTexts, type PlacedTexts } from "./checks/texts";
 import { notationToken, wordToken, type PageModel, type Region } from "./contract";
 import { fillNotation, NAMED_FUNCTIONS, NOTATION_LIMITS, notationText, readNotation, SIGNS, type Notation } from "./notation";
 import type { Renderer } from "./renderer";
-import { EVERY_NOTATION, framePage, notationSheet, notationSlot, STORY_RECT, storySlot } from "./testing/notation-sheet";
+import { EVERY_NOTATION, framePage, notationPages as pagesOf, notationSheet, notationSlot, STORY_RECT, storySlot } from "./testing/notation-sheet";
 import { quickRenderer, skipTypstTests } from "./testing/typst";
 import type { TypeRoleName } from "./type-roles";
 
@@ -41,33 +41,6 @@ const anyNotation: fc.Arbitrary<Notation> = fc.letrec<{ node: Notation; atom: No
     fc.tuple(fc.constantFrom("f", "sin", "log"), fc.array(tie("node"), { minLength: 1, maxLength: 2 })).map(([name, args]): Notation => ({ kind: "apply", name, args })),
   ),
 })).node;
-
-const nested = (depth: number): fc.Arbitrary<Notation> => {
-  const leaf: fc.Arbitrary<Notation> = fc.oneof(
-    fc.stringMatching(/^\d{1,3}(\.\d)?$/).map(num),
-    fc.constantFrom("x", "y", "f", "g", "A", "θ", "π").map((name): Notation => ({ kind: "var", name })),
-    fc.constantFrom(...SIGNS).map((sign): Notation => ({ kind: "sign", sign })),
-  );
-  if (depth === 0) return leaf;
-  const sub = nested(depth - 1);
-  const digits = fc.stringMatching(/^\d{1,2}$/).map(num);
-  const unit: fc.Arbitrary<Notation> = fc.oneof(leaf, sub.map((body): Notation => ({ kind: "group", body })), sub.map((body): Notation => ({ kind: "abs", body })), sub.map((radicand): Notation => ({ kind: "root", radicand, index: null })), fc.tuple(fc.constantFrom(...NAMED_FUNCTIONS, "f"), sub).map(([name, arg]): Notation => ({ kind: "apply", name, args: [arg] })));
-  return fc.oneof(
-    leaf,
-    fc.array(sub, { minLength: 2, maxLength: 3 }).map((items): Notation => ({ kind: "row", items })),
-    sub.map((body): Notation => ({ kind: "group", body })),
-    { weight: 2, arbitrary: fc.tuple(sub, sub).map(([n, d]): Notation => ({ kind: "frac", form: "stacked", num: n, den: d })) },
-    fc.tuple(unit, unit).map(([n, d]): Notation => ({ kind: "frac", form: "inline", num: n, den: d })),
-    fc.tuple(digits, digits, digits).map(([whole, n, d]): Notation => ({ kind: "mixed", whole, num: n, den: d })),
-    { weight: 3, arbitrary: fc.tuple(unit, sub).map(([base, exponent]): Notation => ({ kind: "power", base, exponent })) },
-    sub.map((radicand): Notation => ({ kind: "root", radicand, index: null })),
-    { weight: 3, arbitrary: fc.tuple(sub, sub).map(([radicand, index]): Notation => ({ kind: "root", radicand, index })) },
-    sub.map((body): Notation => ({ kind: "abs", body })),
-    fc.tuple(fc.constantFrom(...NAMED_FUNCTIONS, "f", "g"), fc.array(sub, { minLength: 1, maxLength: 2 })).map(([name, args]): Notation => ({ kind: "apply", name, args })),
-    fc.tuple(sub, sub).map(([to, body]): Notation => ({ kind: "limit", variable: x, to, body })),
-    fc.tuple(fc.option(fc.tuple(sub, sub), { nil: null }), sub).map(([bounds, body]): Notation => ({ kind: "integral", lower: bounds && bounds[0], upper: bounds && bounds[1], body, variable: { kind: "var", name: "t" } })),
-  );
-};
 
 const size = (n: Notation): { depth: number; nodes: number } => {
   const children = (m: Notation): Notation[] => {
@@ -287,11 +260,6 @@ describe.skipIf(skipTypstTests()).concurrent("notation with the real Typst", () 
       "a limit of a tall group": { kind: "limit", variable: v("n"), to: num("100"), body: { kind: "group", body: stacked(row(num("1"), s("+"), v("n")), v("n")) } },
     };
   };
-  const pagesOf = (notations: readonly Notation[], role?: TypeRoleName): PageModel[] => {
-    const frame = framePage();
-    return notations.map((n, i) => ({ ...frame, id: `${frame.id}-${i}`, regions: [...frame.regions, notationSlot(frame, "slot-7", { x: 100, y: 150, w: 420, h: 300 }, n, role)] }));
-  };
-
   it("keeps a minimum ink gap between the sign and bar in printed stacked fractions", async () => {
     const frac = stacked(num("8"), num("27"));
     const sign = { kind: "sign", sign: "−" } as const;
@@ -674,50 +642,6 @@ describe.skipIf(skipTypstTests()).concurrent("notation with the real Typst", () 
     expect(letter.y + dy).toBeLessThan(barTop - 1);
     expect(checkPdfPages(pages, placed, [{ ...read[0], ink: read[0].ink.map((ink) => (ink === letter ? moved(letter, dy) : ink)) }])).toEqual([`Page 381: the PDF draws the notation "${notationText(fraction)}" with "y" of the fraction "${notationText(fraction)}" painted over its bar.`]);
   });
-
-  it("passes the PDF check for 1,000 random notations of every kind that fit their slot, with seed 356", async () => {
-    const notations = fc.sample(nested(3), { numRuns: 3000, seed: 356 }).filter((n) => read(n).ok);
-    const refused: string[] = [];
-    let checked = 0;
-    for (let start = 0, round = 0; start < notations.length && checked < 1000; start += 150, round++) {
-      const batch = notations.slice(start, start + 150);
-      const pages = pagesOf(batch, SMALL_TO_LARGE[round % SMALL_TO_LARGE.length]);
-      const { pdf, texts, images } = await renderer.render(pages);
-      const placed = placeTexts(pages, texts);
-      const drawn = readPdf(pdf);
-      if (typeof drawn === "string") throw new Error(drawn);
-      pages.forEach((page, i) => {
-        const own = { texts: [], flows: [], maths: placed.maths.filter((m) => m.page === page), problems: [] };
-        if (checkFit(own).length > 0 || checkImages([page], [images[i]]).length > 0) return;
-        checked++;
-        refused.push(...checkPdfPages([page], placed, [drawn[i]]).map((problem) => `${notationText(batch[i])}: ${problem}`));
-      });
-    }
-    expect(refused).toEqual([]);
-    expect(checked).toBeGreaterThanOrEqual(1000);
-  }, 900_000);
-
-  it.each(SMALL_TO_LARGE)("passes the PDF check for random nested notation that fits, in a slot and in a story, in the role %s", async (role) => {
-    const notations = fc.sample(nested(3), { numRuns: 150, seed: 7 }).filter((n) => read(n).ok);
-    const frame = framePage();
-    const pages = notations.flatMap((n, i): PageModel[] => [
-      { ...frame, id: `${frame.id}-slot-${i}`, regions: [...frame.regions, notationSlot(frame, "slot-7", { x: 100, y: 150, w: 420, h: 300 }, n, role)] },
-      { ...frame, id: `${frame.id}-story-${i}`, regions: [...frame.regions, storySlot(frame, "slot-story", { x: 60, y: 150, w: 500, h: 300 }, [wordToken("Find"), notationToken(n), wordToken("now.")], role)] },
-    ]);
-    const { pdf, texts, images } = await renderer.render(pages);
-    const placed = placeTexts(pages, texts);
-    const drawn = readPdf(pdf);
-    if (typeof drawn === "string") throw new Error(drawn);
-    let checked = 0;
-    const refused = pages.flatMap((page, i) => {
-      const own = { texts: placed.texts.filter((t) => t.page === page), flows: placed.flows.filter((f) => f.page === page), maths: placed.maths.filter((m) => m.page === page), problems: [] };
-      if (checkFit(own).length > 0 || checkImages([page], [images[i]]).length > 0) return [];
-      checked++;
-      return checkPdfPages([page], placed, [drawn[i]]).map((problem) => `${notationText(notations[Math.floor(i / 2)])}: ${problem}`);
-    });
-    expect(refused).toEqual([]);
-    expect(checked).toBeGreaterThan(pages.length / 3);
-  }, 120_000);
 
   it("fails a stacked fraction that is taller than a line of a story", async () => {
     const page = withStory([...words("Sam pours"), notationToken({ kind: "mixed", whole: num("1"), num: num("1"), den: num("2") }), ...words("cups.")]);

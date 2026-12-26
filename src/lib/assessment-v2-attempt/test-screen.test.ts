@@ -6,7 +6,7 @@ import { markAnswerV2 } from "./marking";
 import { twoBoxAnsweredOf } from "./replay";
 import {
   ARROW_STEP, BOX_NAMES, BOX_RULES, MAX_BOX_DIGITS, PAD_KEYS, PROGRESS_DOTS, answerProblem, answerReady, applyPadKey, arithmeticPrompt, boxHintVisible, doneDots, emptyBoxes,
-  PARENT_QUESTION_COUNT, endHeading, goalQuestionText, isQuotientOnlyDivision, isTwoBox, moveFocus, parentEyebrow, pressBox, progressLabel, serverBoxes,
+  PARENT_QUESTION_COUNT, endHeading, goalQuestionText, isQuotientOnlyDivision, isTwoBox, moveFocus, parentStep, pressBox, progressLabel, serverBoxes,
   type NumericAnswerForm as AnswerForm, type Boxes, type PadKey, standaloneMath, symbolicMath,
 } from "./test-screen";
 import { GOAL_QUESTIONS } from "@/lib/child-goals";
@@ -252,10 +252,10 @@ describe("what the question screen says", () => {
 
 describe("the parent's steps after the test (UNI-345)", () => {
   it.each([
-    [1, "the region", "For parents · Question 1 of 2"],
-    [2, "the main goal", "For parents · Question 2 of 2"],
-  ])("numbers step %i (%s) out of every parent question", (n, _step, eyebrow) => {
-    expect(parentEyebrow(n)).toBe(eyebrow);
+    [1, "the region", "For parents, question 1 of 2"],
+    [2, "the main goal", "For parents, question 2 of 2"],
+  ])("numbers step %i (%s) out of every parent question", (n, _step, words) => {
+    expect(parentStep(n)).toBe(words);
   });
 
   it("counts the region step and one step per goal question", () => {

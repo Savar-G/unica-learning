@@ -1,10 +1,13 @@
 import { AccountBilling } from "@/components/account-billing";
-import { loadFamilyBilling } from "@/lib/billing";
+import { loadFamilyBilling, type FamilyBilling } from "@/lib/billing";
 import { liveFamilyBilling } from "@/lib/billing-server";
 import type { FamilyZone } from "@/lib/family-time";
-import type { ClosedPlan } from "@/lib/plan-access";
 
-export async function BillingSection({ parent, zone, closed }: { parent: string; zone: FamilyZone; closed?: ClosedPlan | null }) {
+export function familyBilling(parent: string): Promise<FamilyBilling> {
   const seams = liveFamilyBilling();
-  return <AccountBilling billing={seams ? await loadFamilyBilling(parent, seams) : { state: "unavailable" }} zone={zone} closed={closed} />;
+  return seams ? loadFamilyBilling(parent, seams) : Promise.resolve({ state: "unavailable" });
+}
+
+export async function BillingSection({ billing, zone }: { billing: Promise<FamilyBilling>; zone: FamilyZone }) {
+  return <AccountBilling billing={await billing} zone={zone} />;
 }

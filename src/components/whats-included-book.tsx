@@ -1,19 +1,25 @@
 "use client";
 
+import { getImageProps } from "next/image";
 import { useState, type AnimationEvent, type CSSProperties } from "react";
-import { ASSETS, Mark } from "./whats-included-parts";
+import { BOOK, Mark } from "./whats-included-parts";
 import { Fit } from "./fit";
 
 const BOOKS = {
-  leah: { name: "Leah", level: "Grade 3", title: "Carrying and borrowing", pages: ["leah-01-cover", "leah-02-plan", "leah-03-d1p1", "leah-04-d1p2", "leah-05-d1p3", "leah-06-d1p4", "leah-07-d1p5", "leah-08-d1p6", "leah-09-d1p7", "leah-10-d1p8"] },
-  mateo: { name: "Mateo", level: "Grade 6", title: "Factors and multiples", pages: ["mateo-01-cover", "mateo-02-plan", "mateo-03-d1p1", "mateo-04-d1p2", "mateo-05-d1p3", "mateo-06-d1p4", "mateo-07-d1p5", "mateo-08-d1p6", "mateo-09-d1p7", "mateo-10-d1p8"] },
+  leah: { name: "Leah", level: "Grade 3", title: "Adding and subtracting", pages: ["leah-cover", "leah-plan", "leah-page-1", "leah-page-2", "leah-page-3", "leah-page-4", "leah-page-5", "leah-page-6", "leah-page-7", "leah-page-8"] },
+  mateo: { name: "Mateo", level: "Grade 6", title: "Fractions", pages: ["mateo-cover", "mateo-plan", "mateo-page-1", "mateo-page-2", "mateo-page-3", "mateo-page-4", "mateo-page-5", "mateo-page-6", "mateo-page-7", "mateo-page-8"] },
 } as const;
 type BookKey = keyof typeof BOOKS;
 
 const LEAVES = 5;
 const HALF = 220;
 
-const face = (src: string, x: number): CSSProperties => ({ backgroundImage: `url('${ASSETS}/wb/${src}.jpg')`, backgroundPosition: `${x}px 0` });
+function pageImage(page: string) {
+  const { props } = getImageProps({ src: `${BOOK}/${page}.webp`, width: 440, height: 570, alt: "" });
+  return `url("${props.src}")`;
+}
+
+const face = (backgroundImage: string, x: number): CSSProperties => ({ backgroundImage, backgroundPosition: `${x}px 0` });
 
 const ARROW_L = <svg viewBox="0 0 24 24" fill="none" stroke="#0c0c0e" strokeWidth="2" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>;
 const ARROW_R = <svg viewBox="0 0 24 24" fill="none" stroke="#0c0c0e" strokeWidth="2" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg>;
@@ -58,7 +64,7 @@ export function WorkbookReader() {
               <div className="wi-rd-bt" />
               <div className="wi-rd-re" />
               {Array.from({ length: LEAVES }, (_, i) => {
-                const fr = book.pages[2 * i], bk = book.pages[2 * i + 1];
+                const fr = pageImage(book.pages[2 * i]), bk = pageImage(book.pages[2 * i + 1]);
                 // External (Browsers): flatten 3D transforms at rest because preserve-3d/translateZ forces texture resampling that blurs page text.
                 const cls = ["wi-lf", i === 0 && "is-cover", i < f && "flipped", (i === f - 1 || i === f) && "shown", anim[i]].filter(Boolean).join(" ");
                 return (
@@ -83,7 +89,7 @@ export function WorkbookReader() {
       <div className="wi-lvl" role="group" aria-label="Sample workbook">
         {(Object.keys(BOOKS) as BookKey[]).map((k) => (
           <button type="button" key={k} className={k === key ? "on" : ""} aria-pressed={k === key} onClick={() => pick(k)}>
-            {BOOKS[k].name} · {BOOKS[k].level}
+            {BOOKS[k].name}, {BOOKS[k].level}
           </button>
         ))}
       </div>

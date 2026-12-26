@@ -34,11 +34,10 @@ describe("docs/facts.md", () => {
     expect(found.filter((amount) => !allowed.has(amount))).toEqual([]);
   });
 
-  it("states the free month from the code", () => {
+  it("states the billing free window from the code, outside the claims", () => {
     expect(planTerms(PLANS.one.price).trialDays).toBe(TRIAL_DAYS);
     expect(facts).toContain(`free for ${TRIAL_DAYS} days`);
-    expect(facts).toContain(`On day ${TRIAL_DAYS}`);
-    expect(facts).toContain(`The ${TRIAL_DAYS} days start when the first workbook arrives`);
+    expect(facts).toContain(`the ${TRIAL_DAYS} days start when the first workbook arrives`);
     expect(facts).toContain(`emails the parent ${PLAN_REMINDER_DAYS} days before the first charge`);
     expect(facts).toContain(`at least ${PLAN_REMINDER_DAYS} days of free time left`);
   });

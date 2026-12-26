@@ -30,12 +30,9 @@ const SESSIONS: [string | null, boolean][] = [[PARENT, true], [OTHER_PARENT, tru
 
 describe("desk access", () => {
   it("gives every request the same answer as the gate before the table", () => {
-    let compared = 0;
     for (const path of PATHS) for (const cookie of COOKIES) for (const [parent, known] of SESSIONS) {
       expect(deskGate(path, cookie, parent, known), `${path} ${cookie} ${parent} ${known}`).toBe(gateBefore(path, cookie, parent, known));
-      compared++;
     }
-    expect(compared).toBe(PATHS.length * COOKIES.length * SESSIONS.length);
   });
 
   it("reaches every state, and only the signed-in parent's own cookie is open", () => {

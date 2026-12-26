@@ -21,6 +21,8 @@
   --g1: #ffc93c; --g2: #ff9466; --g3: #8fb4ff; --g4: #a6e8cb;
   --base: #ffd9b8;
   --card: #f5f4f2; --soft: #faf9f7;
+  --warn-text: #b8410f; --leaf-ink: #146b45; --leaf-soft: #e3f5ec; --done: #16a06a;
+  --control-border: #d4d4d8;
 }
 
 [data-look="warm"] :is(.hero-c .stage, .feel, .why > div, .who .face) {
@@ -36,11 +38,6 @@
 [data-look="warm"] h2 { font-size: clamp(32px, 4.2vw, 56px); line-height: 1.06; }
 [data-look="warm"] h3 { font-family: var(--sans); font-weight: 500; letter-spacing: -0.02em; }
 [data-look="warm"] .lead { color: var(--ink-2); }
-[data-look="warm"] .eyebrow {
-  font: 400 12.5px/1.2 var(--mono); letter-spacing: 0.02em; color: var(--ink);
-  display: inline-flex; align-items: center; gap: 9px;
-}
-[data-look="warm"] .eyebrow::before { content: ""; width: 9px; height: 9px; background: var(--accent); flex: none; }
 
 [data-look="warm"] .frame { max-width: none; border: 0; }
 [data-look="warm"] .sec { border-top: 0; padding-left: var(--pad-x); padding-right: var(--pad-x); }

@@ -1,4 +1,4 @@
-import { bcStepProgressions } from "@/lib/workbook-curriculum";
+import { BC_CONTEXTS } from "@/lib/workbook-curriculum/bc-contexts";
 import type { QuestionPackage } from "@/lib/question-package";
 import { PEOPLE, printedMinus, THINGS } from "@/lib/workbook-wording";
 import { INTEREST_PLACES, INTEREST_THINGS } from "@/lib/workbook-interests";
@@ -9,9 +9,8 @@ const forms = (w: string) => [w, w.replace(/ies$/, "y"), w.replace(/es$/, ""), w
 
 function wordLists() {
   if (lists) return lists;
-  const c = bcStepProgressions().contexts;
-  const names = [...new Set([...PEOPLE, ...(c?.people ?? []).map((p) => p.name), "Sam"])];
-  const things = [...new Set([...THINGS, ...INTEREST_THINGS, ...(c?.things ?? []), ...(c?.foods ?? []), ...(c?.animals ?? []), ...(c?.containers ?? []), "points", "tickets", "people"].flatMap(forms).concat(INTEREST_PLACES, c?.places ?? []))]
+  const names = [...new Set([...PEOPLE, ...BC_CONTEXTS.people.map((p) => p.name), "Sam"])];
+  const things = [...new Set([...THINGS, ...INTEREST_THINGS, ...BC_CONTEXTS.things, ...BC_CONTEXTS.foods, ...BC_CONTEXTS.animals, ...BC_CONTEXTS.containers, "points", "tickets", "people"].flatMap(forms).concat(INTEREST_PLACES, BC_CONTEXTS.places))]
     .filter((w) => w.length > 1).sort((a, b) => b.length - a.length);
   lists = { names: new RegExp(`\\b(?:${names.map(escape).join("|")})(?:'s)?\\b`, "g"), things: new RegExp(`\\b(?:${things.map(escape).join("|")})\\b`, "gi") };
   return lists;

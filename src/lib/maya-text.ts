@@ -248,6 +248,7 @@ import { reviewInput, runReview, CONVERSATION_REVIEW_TIME_LIMIT_MS, REVIEW_HEDGE
 import { MATH_REVIEW_HEDGE_MS, runMathReview, VOICE_MATH_REVIEW_HEDGE_MS, type MathReviewer } from "@/lib/maya-math-review";
 import { BOARD_FATES, mathReviewInput, type BoardFate, type MathReview, type MathReviewInput, type MathReviewResult, type TalkReviewInput, type TalkReviewResult } from "@/lib/maya";
 import { emittedHelpKind, type Assistance } from "@/lib/maya/session";
+import type { LiveReport } from "@/lib/maya-live-report";
 import { readFromFence } from "@/lib/ai-fenced";
 import { ACK_PHRASES } from "@/lib/maya-voice-ack";
 import { boardFateCounts, classifyError, packageHash, redactText, redactTrace, traceCounts, TRACE_KIND, TRACE_VERSION, type MayaTrace, type TraceBoardBatch, type TraceTurn, type TraceObligation } from "@/lib/maya-trace";
@@ -270,6 +271,7 @@ function within<T>(result: Promise<T>, ms: number, late: () => T): Promise<T> {
 }
 
 export interface TextSessionOptions {
+  teaching?: Session["teaching"];
   spend?: SpendSeam;
   prepareModel?: (handle: SpendHandle) => MayaModel | null;
   prepareHandleId?: (handle: SpendHandle) => string;
@@ -305,6 +307,7 @@ export interface TextSessionOptions {
   onError?: (error: unknown, where: { turn: number; source: "model" | "repair" | "review" } | "session") => void;
   onGuidance?: (output: TextOutput) => void;
   resume?: SavedTextSession;
+  foldSaves?: boolean;
 }
 
 export interface SavedTextSession {
@@ -322,6 +325,7 @@ export interface SavedTextSession {
   childState?: "listening" | "child_speaking";
   problems?: string[];
   preparations?: PrepareRecord[];
+  live?: LiveReport;
 }
 
 export interface FinishOptions {
@@ -343,7 +347,7 @@ export interface TextOutput {
 }
 
 export interface TextSession {
-  start(options?: { openingSpoken?: boolean }): Promise<TextOutput>;
+  start(options?: { quiet?: boolean }): Promise<TextOutput>;
   prepare(hypothesis: PrepareHypothesis | string): boolean;
   cancelPending(): void;
   child(text: string, options?: { uncertain?: boolean; alternatives?: string[] }): Promise<TextOutput>;
@@ -398,7 +402,7 @@ export function createTextSession(options: TextSessionOptions): TextSession {
   if (resume?.v === 6 && (!resume.initial || !Array.isArray(resume.log))) throw new Error("maya text: the saved event log is missing");
   if (resume && (![1, 6].includes(resume.v) || (resume.v === 6 ? resume.initial!.session.callId : resume.session.callId) !== options.callId)) throw new Error("maya text: the saved session is not this call's");
   const initial: TextLogInitial = resume?.v === 6 && resume.initial ? structuredClone(resume.initial) : {
-    session: resume ? structuredClone(resume.session) : createSession({ callId: options.callId, confirmWorkbook: options.confirmWorkbook, channel: options.channel, package: options.package, random: options.random, grade: options.grade, history: options.history, childName: options.childName, freeTalk: options.freeTalk === true, limitMs: options.limitMs, conversational: model.output === 3, tutor: options.tutor === true }),
+    session: resume ? structuredClone(resume.session) : createSession({ callId: options.callId, teaching: options.teaching, confirmWorkbook: options.confirmWorkbook, channel: options.channel, package: options.package, random: options.random, grade: options.grade, history: options.history, childName: options.childName, freeTalk: options.freeTalk === true, limitMs: options.limitMs, conversational: model.output === 3, tutor: options.tutor === true }),
     endedAt: resume?.endedAt ?? null, turns: resume?.turns ?? [], board: resume?.board ?? [],
     approved: resume?.approved, obligations: resume?.obligations, childState: resume?.childState, problems: resume?.problems,
   };
@@ -423,7 +427,6 @@ export function createTextSession(options: TextSessionOptions): TextSession {
   const talkHedge = voice ? VOICE_REVIEW_HEDGE_MS : REVIEW_HEDGE_MS;
   const mathHedge = voice ? VOICE_MATH_REVIEW_HEDGE_MS : MATH_REVIEW_HEDGE_MS;
   const earlyLimit = (ms: number) => reviewLimit(ms + VOICE_EARLY_REVIEW_EXTRA_MS);
-  let quietOpening = false;
   let scheduled = 0;
   let prepareCount = 0;
   let preparationStopped = false;
@@ -548,12 +551,14 @@ export function createTextSession(options: TextSessionOptions): TextSession {
     return Math.max(Number.isFinite(at) ? at : 0, log.at(-1)?.at ?? 0, folded.session.now ?? 0);
   };
   let partSaves = 0;
-  function compact() {
-    if (!partSaves && (log.length >= 64 || logBytes >= 65536)) {
-      checkpoint = saveTextCheckpoint(folded);
-      log.length = 0; logBytes = 0;
-    }
+  function fold() {
+    checkpoint = saveTextCheckpoint(folded);
+    log.length = 0; logBytes = 0;
   }
+  function compact() {
+    if (!partSaves && (log.length >= 64 || logBytes >= 65536)) fold();
+  }
+  const atRest = () => !partSaves && !folded.request && !folded.candidate && !folded.parts && !folded.pendingPart && !folded.streamHold && !folded.streamDelivery && !folded.streamBoard?.length;
   function append(e: TextLogEvent) {
     const entry = structuredClone(e);
     log.push(entry);
@@ -1050,7 +1055,6 @@ export function createTextSession(options: TextSessionOptions): TextSession {
     return settled;
   }
   function sayParts(out: TextOutput, streamedSentences: readonly string[] = []) {
-    if (quietOpening) { quietOpening = false; return; }
     if (options.persist) return;
     if (!options.onSayPart && !options.onSayEnd) return;
     const queue = [...streamedSentences];
@@ -1097,15 +1101,15 @@ export function createTextSession(options: TextSessionOptions): TextSession {
       ...(session.tutor ? { mathReviewer: options.mathReviewer ? { id: options.mathReviewer.id, promptVersion: options.mathReviewer.promptVersion, ...(options.mathReviewer.retry ? { retryId: options.mathReviewer.retry.id } : {}) } : null } : {}),
       scopeRefusals: structuredClone(session.scopeRefusals ?? []),
       ...(preparations.length ? { preparations: preparationRecords() } : {}),
+      ...(resume?.live ? { live: structuredClone(resume.live) } : {}),
       obligations: structuredClone(obligations), turns: structuredClone(turns), board: structuredClone(board), outcome, counts: { ...traceCounts(turns), boardFates: boardFateCounts(board) },
     }, options.childName ?? null);
   }
   return {
     start: async (opts = {}) => {
-      quietOpening = opts.openingSpoken === true;
-      const out = await receive({ type: "start", at: now() });
+      const out = await receive({ type: "start", at: now(), ...(opts.quiet ? { quiet: true as const } : {}) });
       prepareNext();
-      return opts.openingSpoken ? { ...out, say: [] } : out;
+      return out;
     },
     prepare,
     cancelPending: () => { preparationStopped = true; generation++; active?.abort(); clearPrepares("ended"); },
@@ -1142,6 +1146,9 @@ export function createTextSession(options: TextSessionOptions): TextSession {
       return trace();
     },
     trace,
-    saved: async () => structuredClone({ ...(preparations.length ? { preparations: preparationRecords() } : {}), v: 6 as const, initial, checkpoint, nextRequestId, log, session: folded.session, turns: folded.turns, board: folded.board, endedAt: folded.endedAt, approved: folded.approved, obligations: folded.obligations, childState: folded.childState }),
+    saved: async () => {
+      if (options.foldSaves && log.length && atRest()) fold();
+      return structuredClone({ ...(resume?.live ? { live: resume.live } : {}), ...(preparations.length ? { preparations: preparationRecords() } : {}), v: 6 as const, initial, checkpoint, nextRequestId, log, session: folded.session, turns: folded.turns, board: folded.board, endedAt: folded.endedAt, approved: folded.approved, obligations: folded.obligations, childState: folded.childState });
+    },
   };
 }

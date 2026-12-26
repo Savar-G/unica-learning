@@ -221,6 +221,31 @@ const { scanInactivityCandidate, familyZone, deliveryDeadlines, deliveryLocalTim
     throw Error('Missing explicit lock barrier');
   }
 
+  async function checkOrderedRecoveryPage([unsupported, current, missing]) {
+    const definition = functionSql(sql('20261225234857_order_scan_recovery_books.sql'), 'list_workbook_scan_recovery_books');
+    const page = async (kind, after = null) => (await db.query(
+      'select pg_temp.list_workbook_scan_recovery_books($1,1,$2) books', [kind, after])).rows[0].books;
+    const calls = async name => Number((await db.query(
+      'select coalesce(pg_stat_get_xact_function_calls($1::regproc),0) calls', [name])).rows[0].calls);
+
+    await db.query('begin');
+    try {
+      await db.query(definition.replace('function public.', 'function pg_temp.'));
+      await db.query("update workbooks set print_manifest='{}' where id=$1", [unsupported.workbook_id]);
+      await db.query("set local plan_cache_mode=force_generic_plan; set local track_functions='pl'");
+      assert.deepEqual(await page('due'), []);
+      assert.equal(await calls('public._workbook_scan_day7'), 0, 'no calendars to check');
+      assert.deepEqual(await page('unseeded'), [current]);
+      assert.equal(await calls('public._workbook_scan_day7'), 2, 'skip the invalid manifest and stop at the first valid book');
+
+      const book = fixtures.get(current.workbook_id);
+      assert.equal((await propose(book, db, await context(book, db))).status, 'recorded');
+      assert.deepEqual(await page('inactivity', unsupported.workbook_id), [missing]);
+      assert.equal(await calls('public._workbook_scan_inactivity_recovery'), 2, 'skip the current episode and fill the page');
+      assert.deepEqual(await page('reminder-due', unsupported.workbook_id), [current]);
+    } finally { await db.query('rollback'); }
+  }
+
   await test('schema', 'all pre-existing function bodies, ACLs and unexpanded email checks remain identical', async () => {
     for (const row of before) {
       const current = (await db.query('select pg_get_functiondef($1::regprocedure) definition,proacl from pg_proc where oid=$1::regprocedure', [row.name])).rows[0];
@@ -240,6 +265,7 @@ const { scanInactivityCandidate, familyZone, deliveryDeadlines, deliveryLocalTim
     const first = await rpc(service, 'list_workbook_scan_recovery_books', ['unseeded', 100, null]);
     assert.equal(first.length, 100); assert.equal(new Set(first.map(x => x.workbook_id)).size, 100);
     assert.deepEqual(first.map(x => x.workbook_id), first.map(x => x.workbook_id).sort());
+    await checkOrderedRecoveryPage(first);
     await rpc(service, 'reconcile_workbook_scan_progress', [first.map(x => x.workbook_id)]);
     const tail = await rpc(service, 'list_workbook_scan_recovery_books', ['unseeded', 100, null]); assert.equal(tail.length, 3);
     assert(tail.every(x => !first.some(y => y.workbook_id === x.workbook_id)));

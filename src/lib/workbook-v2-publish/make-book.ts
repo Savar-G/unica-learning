@@ -4,6 +4,7 @@ import { isUuid, type WorkbookStatus } from "@/lib/workbook-content";
 import { validateSnapshot } from "@/lib/workbook-v2/bank/snapshot";
 import type { ChildPosition } from "@/lib/workbook-v2/assemble/position";
 import { childPosition } from "@/lib/workbook-v2-results/progress";
+import type { PaceChoice } from "@/lib/workbook-v2/assemble/pace-choice";
 import type { BookStore, LevelTestState, PagesRequest } from "@/lib/workbook-v2-results/types";
 import { companionOf, publishV2Book, resumeV2Book, type JobDeps, type JobResult } from "./job";
 import { DEFAULT_NEXT_BOOK_POLICY, PACE_CHOICE_OF, scenarioFor, type NextBookPolicy } from "./next-book-policy";
@@ -16,7 +17,9 @@ export type LevelSnapshot = { ok: true; snapshot: Record<string, unknown> } | { 
 
 export interface NextBookSource {
   levels(childId: string, parentId: string): Promise<ChildLevel[]>;
+  practiceDue?(childId: string, parentId: string, snapshot: string): Promise<string[]>;
   interests(childId: string, parentId: string): Promise<string[]>;
+  savedPace(childId: string, parentId: string, book: number): Promise<PaceChoice>;
   books(childId: string, parentId: string): Promise<ChildBook[]>;
   snapshot(levelId: string | null, contentHash?: string): Promise<LevelSnapshot>;
   results: BookStore;
@@ -119,17 +122,25 @@ async function planRequest(deps: MakeBookDeps, childId: string, parentId: string
   if (!await resultsReady(deps, childId, parentId)) return { ok: false, result: refused("results-behind", "The child's sheet results are behind the marks.") };
   const position = await childPosition(booksThrough(deps.source.results, source?.number ?? 0), childId, bank.snapshot, level.startSheetId);
   if (!position.ok) return { ok: false, result: failed("position", position.problems) };
+  if (source && position.queue.length % 2 === 1 && position.practice && position.practice.length > 1 && deps.source.practiceDue) {
+    const due = await deps.source.practiceDue(childId, parentId, bank.snapshot.id).catch(() => []);
+    const priority = new Map(due.map((id, i) => [id, i]));
+    position.practice.sort((a, b) => (priority.get(a.sheetId) ?? due.length) - (priority.get(b.sheetId) ?? due.length));
+  }
   const policy = { ...DEFAULT_NEXT_BOOK_POLICY, ...deps.policy };
   const levelName = bank.snapshot.level.name;
   const levelConfig = policy.levelConfig(levelName);
   if (!levelConfig) return { ok: false, result: refused("no-pace", `${levelLabel(levelName)} has no confirmed pace.`) };
   const range = policy.paceRange(levelName);
+  const choice = range && source && level.pagesRequest === "same"
+    ? await deps.source.savedPace(childId, parentId, source.number + 1)
+    : PACE_CHOICE_OF[level.pagesRequest];
   const scenario = scenarioFor(bank.snapshot, await deps.source.interests(childId, parentId));
   return {
     ok: true, position,
     request: {
       ...nextBookKeys(childId, source), childId, snapshot: read.snapshot, position, levelConfig,
-      ...(range ? { paceChoice: { choice: PACE_CHOICE_OF[level.pagesRequest], range } } : {}),
+      ...(range ? { paceChoice: { choice, range } } : {}),
       ...(scenario ? { scenario } : {}),
       minimumReadDays: policy.minimumReadDays, estimateMinutesPerPage: policy.estimateMinutesPerPage,
     },

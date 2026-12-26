@@ -5,6 +5,12 @@ import { monitorProduct, productAfter, productEvent, setProductObserver, type Pr
 beforeEach(() => { vi.clearAllMocks(); setProductObserver(null); });
 afterEach(() => { setProductObserver(null); vi.restoreAllMocks(); vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 
+it("restricts memory health to the channel and read status", () => {
+  expect(productEvent("maya.memory_read", { kind: "chat", status: "ready", callId: "11111111-1111-4111-8111-111111111111",
+    child: "Mia", count: 5, text: "private" })?.attributes).toEqual({ kind: "chat", status: "ready" });
+  expect(productEvent("maya.memory_read", { kind: "chat", status: "private" })).toBeNull();
+});
+
 it("drops child content, URLs, arbitrary strings, nested data, and invalid numeric attributes before observation", () => {
   const observer = vi.fn(); setProductObserver(observer);
   monitorProduct("maya.ended", { callId: "11111111-1111-4111-8111-111111111111", photoId: "Bearer secret", count: 3,

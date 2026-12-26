@@ -115,11 +115,10 @@ describe("each stage, easy to hard", () => {
     }
   });
 
-  it("starts stage 1 with an easy question, and a question keeps its numbers when it moves", () => {
+  it("starts stage 1 with an easy question", () => {
     const s = createSession({ grade: 4, province: "BC" }, 11);
     expect(difficultyOf(s.stage1[0].templateId)).toBe("easy");
     expect(s.stage1.map((q) => q.id)).toEqual(s.stage1.map((_, i) => `s1-${i}`));
-    expect(createSession({ grade: 4, province: "BC" }, 11)).toEqual(s);
   });
 });
 

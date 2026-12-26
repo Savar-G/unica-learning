@@ -10,6 +10,8 @@ import type { ReportPlanningStore } from "./planning";
 import grade3Source from "../../../docs/workbook-v2-levels/level-3/topic-map.json";
 import grade4Source from "../../../docs/workbook-v2-levels/level-4/topic-map.json";
 
+vi.mock("@/lib/workbook-v2/checks/images", async (original) =>
+  (await import("@/lib/workbook-v2/testing/skip-image-checks")).skipImageChecks(original));
 vi.mock("server-only", () => ({}));
 afterEach(() => vi.unstubAllEnvs());
 
@@ -19,7 +21,7 @@ const { buildV2ReportFromStore, buildV2TokenReport, loadV2ReportView, regionLabe
 const { supabaseV2ChildReader } = await import("./child-reader");
 const { generateAttemptToken, hashAttemptToken } = await import("@/lib/assessment-v2-attempt/token");
 const { CA_SUBDIVISIONS, US_SUBDIVISIONS } = await import("@/lib/assessment-v2-attempt/regions");
-const { attemptPurchase, opensCardPage, PLAN_PRICES, purchaseCurrency, v2Purchase } = await import("./purchase");
+const { attemptPurchase, opensCardPage, purchaseCurrency, v2Purchase } = await import("./purchase");
 const { memoryBankStore } = await import("@/lib/workbook-v2-bank/memory-store");
 const { createClient } = await import("@supabase/supabase-js");
 const { frozenBank, importAndFreeze, levelDraft, levelIdOf } = await import("@/lib/assessment-v2-attempt/attempt.fixtures");
@@ -149,12 +151,13 @@ describe("v2ReportView", () => {
     expect(textsOf(view).join(" ")).not.toContain("Level Calc");
   });
 
-  it("gives an early sign a safe start and says why it will refine, with the test's own question limit", () => {
-    const view = v2ReportView(input({ result: result("early-sign"), questionLimit: 40 }));
+  it("gives an early sign a safe start without saying the test ran out of questions", () => {
+    const view = v2ReportView(input({ result: result("early-sign") }));
     expect(view.status).toBe("early-sign");
+    expect(view.whereText).toMatch(/^Kai starts at Level 4 with .+\. It is a safe place to begin\.$/);
     expect(view.headline).toBe("Level 4 looks like the right place for Kai to start.");
-    expect(view.earlySignNote).toBe("The test reached its 40-question limit before it checked every topic. This starting point is a safe early sign, and it will become clearer as Kai works through the first pages.");
-    expect(v2ReportView(input({ result: result("early-sign"), questionLimit: 30 })).earlySignNote).toContain("30-question limit");
+    expect(view.earlySignNote).toBe("This starting point is a safe early sign, and it will become clearer as Kai works through the first pages.");
+    expect(textsOf(view).join(" ")).not.toMatch(/question limit/);
     expectPlain(textsOf(view));
   });
 
@@ -174,14 +177,14 @@ describe("v2ReportView", () => {
     {
       name: "one hole",
       gaps: [{ ...ref("4", 3), source: "hole" }] as GapTopic[],
-      expected: [{ title: "Place value to 10,000", levelLabel: "Level 4", reason: "A skill earlier in this level to review first." }],
+      expected: [{ title: "Place value to 10,000", levelLabel: "Level 4", reason: "An earlier skill worth practising." }],
       note: "One earlier skill to strengthen alongside the starting point.",
     },
     {
       name: "a hole and a builds-on topic",
       gaps: [{ ...ref("4", 3), source: "hole" }, { ...ref("3", 12), source: "builds-on", explains: ref("4", 7) }] as GapTopic[],
       expected: [
-        { title: "Place value to 10,000", levelLabel: "Level 4", reason: "A skill earlier in this level to review first." },
+        { title: "Place value to 10,000", levelLabel: "Level 4", reason: "An earlier skill worth practising." },
         { title: "Equal groups", levelLabel: "Level 3", reason: "An earlier skill that helps with Adding fractions." },
       ],
       note: "Two earlier skills to strengthen alongside the starting point.",
@@ -233,7 +236,7 @@ describe("v2ReportView", () => {
 
   it("states the facts line and the date in the family's zone", () => {
     const view = v2ReportView(input({ answeredCount: 1, minutes: 1, completedAt: "2026-12-05T05:00:00.000Z" }));
-    expect(view.factsLine).toBe("1 question answered · about 1 min");
+    expect(view.factsLine).toBe("1 question answered, about 1 min");
     expect(view.dateLabel).toBe("December 4, 2026");
   });
 
@@ -418,7 +421,7 @@ describe("V2ReportCard", () => {
     expect(html).toContain("Math placement report");
     expect(text).toContain(view.headline);
     expect(text).toContain("Where to start");
-    expect(text).toContain("Skills to strengthen first");
+    expect(text).toMatch(/Skills to strengthen(?! first)/);
     expect(text).toContain("What the test checked");
     expect(text).toContain("British Columbia");
     expect(text).not.toMatch(JARGON);
@@ -496,41 +499,33 @@ function engineRun(grade: number, child: (question: ServedQuestion, index: numbe
 const CAD_STEP = { kind: "purchase", currency: "CAD", monthly: 79.99 } as const;
 const REGION_GRID = (["CA", "US", null] as const).flatMap((country) => (["BC", "AB", "SK", "MB", "ON", "other", null] as const).map((province) => [
   country, province,
-  country === "US" ? { kind: "none", reason: "no-price" } as const
+  country === "US" ? { kind: "purchase", currency: "USD", monthly: 55.99 } as const
     : country === "CA" || (province !== null && province !== "other") ? CAD_STEP : { kind: "none", reason: "no-region" } as const,
 ] as const));
 
 describe("v2Purchase", () => {
-  const CAD_ONLY = PLAN_PRICES;
-  const WITH_USD = { CAD: 79.99, USD: 59 };
   const regions = [
     ["British Columbia", { country: "CA", province: "BC" }],
     ["another province", { country: "CA", province: "other" }],
     ["a US state", { country: "US", province: "other" }],
   ] as const;
 
-  it("has no USD price: US price and shipping wait for a founder (R4)", () => {
-    expect(PLAN_PRICES.USD).toBeNull();
-    expect(PLAN_PRICES.CAD).toBe(79.99);
-  });
-
   it.each(regions.flatMap(([place, region]) => (["placed", "early-sign"] as const).map((status) => [place, status, region] as const)))("opens the step in %s for a %s child", (_place, status, region) => {
     const currency = region.country === "US" ? "USD" : "CAD";
-    expect(v2Purchase({ status, reportOnly: false, ...region }, WITH_USD)).toEqual({ kind: "purchase", currency, monthly: WITH_USD[currency] });
-    expect(v2Purchase({ status, reportOnly: false, ...region }, CAD_ONLY)).toEqual(currency === "USD" ? { kind: "none", reason: "no-price" } : { kind: "purchase", currency, monthly: 79.99 });
+    expect(v2Purchase({ status, reportOnly: false, ...region })).toEqual({ kind: "purchase", currency, monthly: currency === "USD" ? 55.99 : 79.99 });
   });
 
-  it("opens the card page for a CAD purchase only", () => {
+  it("opens the card page for a purchase in either country", () => {
     expect(opensCardPage({ kind: "purchase", currency: "CAD", monthly: 79.99 })).toBe(true);
-    expect(opensCardPage({ kind: "purchase", currency: "USD", monthly: 59 })).toBe(false);
+    expect(opensCardPage({ kind: "purchase", currency: "USD", monthly: 55.99 })).toBe(true);
     expect(opensCardPage({ kind: "none", reason: "clear" })).toBe(false);
   });
 
   it("never opens checkout for a Clear child", () => {
     fc.assert(fc.property(
-      fc.constantFrom("CA", "US", null, "MX"), fc.constantFrom("BC", "ON", "other", null), fc.boolean(), fc.option(fc.double({ min: 1, max: 500, noNaN: true }), { nil: null }),
-      (country, province, reportOnly, usd) => {
-        expect(v2Purchase({ status: "clear", reportOnly, country, province }, { CAD: 79.99, USD: usd })).toEqual({ kind: "none", reason: "clear" });
+      fc.constantFrom("CA", "US", null, "MX"), fc.constantFrom("BC", "ON", "other", null), fc.boolean(),
+      (country, province, reportOnly) => {
+        expect(v2Purchase({ status: "clear", reportOnly, country, province })).toEqual({ kind: "none", reason: "clear" });
       },
     ));
   });
@@ -591,7 +586,7 @@ describe("v2Purchase", () => {
     [{ country: null, province: "other" }, null], [{ country: null, province: null }, null], [{ country: "MX", province: "other" }, null],
   ] as const)("names the currency of %j: %s", (child, currency) => {
     expect(purchaseCurrency(child)).toBe(currency);
-    if (!currency) expect(v2Purchase({ status: "placed", reportOnly: false, ...child }, WITH_USD)).toEqual({ kind: "none", reason: "no-region" });
+    if (!currency) expect(v2Purchase({ status: "placed", reportOnly: false, ...child })).toEqual({ kind: "none", reason: "no-region" });
   });
 
   it.each(REGION_GRID)("decides the step of a child in country %s, province %s: %j", (country, province, purchase) => {
@@ -897,7 +892,7 @@ describe("buildV2ReportFromStore", () => {
     for (const { title } of disclosed) expect(sourceTitles).not.toContain(title);
     expect(found.strong.map(({ title }) => title)).toEqual(["2 digits ÷ 1 digit, remainders"]);
     expect(found.work.map(({ title }) => title)).toEqual(["Long division: 3 digits ÷ 1 digit"]);
-    expect(found.cause).toContain("long division: 3 digits ÷ 1 digit");
+    expect(found).toMatchObject({ cause: null, alsoPractise: "Also worth practising: long division: 3 digits ÷ 1 digit." });
     expect(full.laterGroups.flatMap(({ rows }) => rows.map(({ title }) => title))).toContain("Dividing by any 2-digit number");
   });
 
@@ -917,7 +912,7 @@ describe("buildV2ReportFromStore", () => {
     expect(view.startTopicLabel).toBe("2 digits × 1 digit: up to ×7");
     expect(view.gaps).toEqual([{ title: titleOf("2-7"), levelLabel: "Level 2", reason: "An earlier skill that helps with 2 digits × 1 digit: up to ×7." }]);
     expect(view.levelFacts.map((f) => f.label)).toEqual(["Level 2", "Level 3"]);
-    expect(view.factsLine).toBe("2 questions answered · about 2 min");
+    expect(view.factsLine).toBe("2 questions answered, about 2 min");
     expect(view.reportOnlyNote).not.toBeNull();
     expect(JSON.stringify(view)).not.toMatch(/tooFast|away/i);
   });
@@ -1004,8 +999,8 @@ describe("buildV2ReportFromStore", () => {
     ["British Columbia", { country: "CA", subdivision: "BC", province: "BC" }, "early-sign", { kind: "purchase", currency: "CAD", monthly: 79.99 }],
     ["Quebec", { country: "CA", subdivision: "QC", province: "other" }, "placed", { kind: "purchase", currency: "CAD", monthly: 79.99 }],
     ["Quebec", { country: "CA", subdivision: "QC", province: "other" }, "early-sign", { kind: "purchase", currency: "CAD", monthly: 79.99 }],
-    ["California", { country: "US", subdivision: "CA", province: "other" }, "placed", { kind: "none", reason: "no-price" }],
-    ["California", { country: "US", subdivision: "CA", province: "other" }, "early-sign", { kind: "none", reason: "no-price" }],
+    ["California", { country: "US", subdivision: "CA", province: "other" }, "placed", { kind: "purchase", currency: "USD", monthly: 55.99 }],
+    ["California", { country: "US", subdivision: "CA", province: "other" }, "early-sign", { kind: "purchase", currency: "USD", monthly: 55.99 }],
     ["British Columbia", { country: "CA", subdivision: "BC", province: "BC" }, "clear", { kind: "none", reason: "clear" }],
     ["California", { country: "US", subdivision: "CA", province: "other" }, "clear", { kind: "none", reason: "clear" }],
   ] as const)("gives a child in %s (%s) the purchase step %j", async (_place, child, outcome, purchase) => {
@@ -1245,6 +1240,7 @@ describe("buildV2ReportFromStore", () => {
 
 describe("supabaseTopicTitles", () => {
   const reader = (reply: (url: URL) => Response, urls: URL[] = []) => supabaseTopicTitles(createClient("https://fixture.invalid", "synthetic-key", {
+    db: { retry: false },
     auth: { persistSession: false },
     global: { fetch: async (input: string | URL | Request) => { const url = new URL(input instanceof Request ? input.url : String(input)); urls.push(url); return reply(url); } },
   }));
@@ -1295,7 +1291,7 @@ describe("supabaseV2ChildReader", () => {
 
 describe("loadV2ReportView", () => {
   const ATTEMPT = "33333333-3333-4333-8333-333333333333";
-  const clientAnswering = (reply: () => Response) => createClient<import("@/lib/database").Database>("https://fixture.invalid", "synthetic-key", { auth: { persistSession: false }, global: { fetch: async () => reply() } });
+  const clientAnswering = (reply: () => Response) => createClient<import("@/lib/database").Database>("https://fixture.invalid", "synthetic-key", { db: { retry: false }, auth: { persistSession: false }, global: { fetch: async () => reply() } });
 
   it.each([
     ["a database error", () => Response.json({ code: "57014", message: "canceling statement due to statement timeout" }, { status: 500 })],

@@ -3,6 +3,7 @@ import { localBudgetDir, runCheckProcess, withLocalBudget } from "./local-budget
 import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { parseCLI } from "vitest/node";
 
 const CHROMIUM_TEST_RE = /\b(findChromium|sharedChromiumPrintEngine|describeMatrixPart)\b/;
 const SKIP_DIRS = new Set(["node_modules", ".next", "dist", "out", "build"]);
@@ -28,11 +29,17 @@ export function findChromiumTestFiles(rootDir) {
   return found.sort();
 }
 
+export function runsWholeSuite(args) {
+  if (args[0] !== "--run" && args[0] !== "--unit") return false;
+  const { filter, options } = parseCLI(["vitest", "run", ...args.slice(1)]);
+  return !filter.length && !options.all && !options.changed && !options.shard && !options.config;
+}
+
 async function main(signal) {
   const rootDir = resolve(dirname(fileURLToPath(import.meta.url)), "..");
   const args = process.argv.slice(2);
   const mode = args[0];
-  const rest = args.slice(1);
+  const rest = args.slice(1).filter(arg => arg !== "--all");
   const vitestBin = resolve(rootDir, "node_modules/vitest/vitest.mjs");
 
   if (mode === "--list-chromium") {
@@ -75,5 +82,9 @@ async function main(signal) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   if (process.argv[2] === "--list-chromium") main();
-  else await withLocalBudget(localBudgetDir(process.cwd()), main);
+  else if (process.env.GITHUB_ACTIONS !== "true" && runsWholeSuite(process.argv.slice(2))) {
+    console.error("The full app suite can hold every worktree's checks for half an hour, and GitHub runs it on each code pull request.");
+    console.error("Run npm run test:changed, or name the files: npm test -- path/to/example.test.ts. To run everything here: npm test -- --all");
+    process.exitCode = 2;
+  } else await withLocalBudget(localBudgetDir(process.cwd()), main);
 }

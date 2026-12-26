@@ -1,6 +1,7 @@
 import { CardWriteRefused, settleNewestCard, writeWindow, type CardRows, type CardStripe } from "@/lib/card-reconcile";
 import type { ParentPlan } from "@/lib/parent-plan";
 import { fillChildPlan, type PlanStates } from "@/lib/plan-state";
+import type { PlanCurrency } from "@/lib/site";
 
 export interface BillingChild {
   childId: string;
@@ -13,6 +14,7 @@ export interface BillingChild {
 export interface BillingCard {
   cardId: string;
   childId: string;
+  currency: PlanCurrency;
   customer: string | null;
   cardSaved: boolean;
 }
@@ -39,6 +41,7 @@ export interface ProviderInvoice {
 
 export interface CardUpdateRequest {
   ref: string;
+  currency: PlanCurrency;
   customer: string;
   parentId: string;
   childId: string;
@@ -154,7 +157,7 @@ export async function startCardUpdate(parentId: string, cardId: string, urls: { 
   try {
     const card = await store.card(parentId, cardId);
     if (!card?.customer || !card.cardSaved) return { ok: false, error: "not_found" };
-    const url = await provider.createCardUpdate({ ref: card.cardId, customer: card.customer, parentId, childId: card.childId, ...urls });
+    const url = await provider.createCardUpdate({ ref: card.cardId, currency: card.currency, customer: card.customer, parentId, childId: card.childId, ...urls });
     return url ? { ok: true, url } : { ok: false, error: "failed" };
   } catch (e) {
     console.error("[billing] card update start failed", e instanceof Error ? e.message : "failed");

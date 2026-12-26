@@ -108,7 +108,7 @@ export function WorkbookEmails({ cardId, parentName, parentEmail, childName, rec
     {notice && <p role="status">{notice}</p>}
     {uncertain && <button className="btn adm-btn" type="button" onClick={() => window.location.reload()}>Reload to check status</button>}
     {records.map((r) => <details key={r.id} className="adm-workbook-history">
-      <summary>{r.kind === "welcome" ? "Welcome" : r.kind === "plan_start" ? "Free month confirmation" : `Workbook ${r.workbook_number} ${r.kind === "ready" ? "ready" : "delivery"}`}: {LABEL[shownWorkbookEmailStatus(r, observedAt)]}</summary>
+      <summary>{r.kind === "welcome" ? "Welcome" : r.kind === "plan_start" ? "Plan start email" : `Workbook ${r.workbook_number} ${r.kind === "ready" ? "ready" : "delivery"}`}: {LABEL[shownWorkbookEmailStatus(r, observedAt)]}</summary>
       {r.subject && <p>{r.subject}</p>}{r.text_body && <pre>{r.text_body}</pre>}
     </details>)}
   </details>;

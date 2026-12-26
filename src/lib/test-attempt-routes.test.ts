@@ -715,14 +715,14 @@ describe("POST /api/account/assessments/[id]/finish (score the test)", () => {
     expect(reportJobs).toEqual([[TEST, "https://unica.test"], [TEST, "https://unica.test"]]);
   });
 
-  it("scores once when Finish is pressed twice at once: both are ok, and both run the report job", async () => {
+  it("scores once when Finish is pressed twice at once: both are ok, and one runs the report job", async () => {
     allIn();
     const both = await Promise.all([finish({ help: "no" }), finish({ help: "yes" })]);
     expect(await Promise.all(both.map(sent))).toEqual([{ status: 200, body: { ok: true } }, { status: 200, body: { ok: true } }]);
     expect(memory.tests).toHaveLength(1);
     expect(memory.tests[0]).toMatchObject({ status: "completed", help: "no" });
     await afterTheResponse();
-    expect(reportJobs).toEqual([[TEST, "https://unica.test"], [TEST, "https://unica.test"]]);
+    expect(reportJobs).toEqual([[TEST, "https://unica.test"]]);
   });
 
   it("scores a test with every answer in long after its deadline, including during the signup pause", async () => {

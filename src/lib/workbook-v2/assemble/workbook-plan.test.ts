@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { validateSnapshot, type Snapshot } from "../bank/snapshot";
 import type { BookHistory } from "../build/book-history";
 import { planBook } from "../build/build-book";
-import rawFacts from "../fixtures/snapshot-facts.json";
+import { currentFactsSnapshot as rawFacts } from "../testing/current-facts-snapshot";
 import type { BookItem } from "../contract";
 import { canonicalJson } from "../hash";
 import { TEMPLATES } from "../layout/templates";
@@ -122,7 +122,7 @@ describe("W1-1: a level config is data", () => {
       expect([plan.coverFacts.pagesPerDay, plan.coverFacts.minutesPerPage]).toEqual([config.pagesPerDay, config.minutesPerPage]);
       return plan.coverFacts.totalPages;
     });
-    expect(totals).toEqual([96, 76, 56, 56]);
+    expect(totals).toEqual([96, 104, 76, 56, 56]);
   });
 
   it("has the pace and the mastery line of each level from 1 to 12, Calc 1 and Calc 2 as data", () => {
@@ -131,7 +131,7 @@ describe("W1-1: a level config is data", () => {
       return `${name}: ${pagesPerDay}p ${minutesPerPage}m ${masteryPercent}%`;
     });
     expect(table).toEqual([
-      "1: 9p 2m 90%", "2: 9p 2m 90%", "3: 9p 2m 90%", "4: 9p 2m 90%", "5: 9p 2m 90%", "6: 9p 2m 90%",
+      "1: 9p 2m 90%", "2: 9p 2m 90%", "3: 9p 2m 90%", "4: 9p 2m 90%", "5: 10p 2m 90%", "6: 9p 2m 90%",
       "7: 7p 3m 80%", "8: 7p 3m 80%", "9: 7p 3m 80%", "10: 5p 4m 80%", "11: 5p 6m 80%", "12: 5p 6m 80%", "Calc 1: 5p 6m 80%", "Calc 2: 5p 6m 80%",
     ]);
     expect(WORKBOOK_1_PACES.flatMap((p) => p.names)).toHaveLength(14);
@@ -174,10 +174,11 @@ describe("W1-1: a level config is data", () => {
     const bigintPlan = planNextBook({ bookId: "book-1", childId: "child-1", snapshot: LEVEL_3, position: placed("child-1", empty()), pagesPerDay: 2, days: BigInt(1) as unknown as number, qrTokens: tokens(4, "b") });
     expect(bigintPlan).toEqual({ ok: false, problems: [expect.stringMatching(/not 1n/)] });
 
-    const orig = TEMPLATES.get("facts-2x10")!;
+    const used = FACTS_SHEET.front.template;
+    const orig = TEMPLATES.get(used)!;
     const brokenTemplate = structuredClone(orig);
     brokenTemplate.sides.front.frame.qr.x = 0;
-    const brokenTemplates = new Map([...TEMPLATES, ["facts-2x10", brokenTemplate]]);
+    const brokenTemplates = new Map([...TEMPLATES, [used, brokenTemplate]]);
     const brokenBank = validateSnapshot(structuredClone(RAW_LEVEL_3), undefined, brokenTemplates);
     if (!brokenBank.ok) throw new Error(brokenBank.problems.join("\n"));
     const brokenPos = placed("child-1", empty(), undefined, brokenBank.snapshot);
@@ -187,7 +188,7 @@ describe("W1-1: a level config is data", () => {
 
     const slotTemplate = structuredClone(orig);
     slotTemplate.sides.front.places[0].slot.y = slotTemplate.sides.front.frame.footer.y - 4;
-    const slotTemplates = new Map([...TEMPLATES, ["facts-2x10", slotTemplate]]);
+    const slotTemplates = new Map([...TEMPLATES, [used, slotTemplate]]);
     const slotBank = validateSnapshot(structuredClone(RAW_LEVEL_3), undefined, slotTemplates);
     if (!slotBank.ok) throw new Error(slotBank.problems.join("\n"));
     const slotPos = placed("child-1", empty(), undefined, slotBank.snapshot);

@@ -15,7 +15,7 @@ import { WorkbookLayoutReview } from "./workbook-layout-review";
 import "./workbook-comment-reviewer.css";
 
 type Anchor = { page: number; question: number | null; x: number; y: number; id?: string; requestKey?: string };
-const location = (c: { page: number; question: number | null }) => `Page ${c.page}${c.question === null ? "" : ` · Question ${c.question}`}`;
+const location = (c: { page: number; question: number | null }) => `Page ${c.page}${c.question === null ? "" : `, question ${c.question}`}`;
 const labels: Record<string, string> = { text: "Words", operation: "Calculation", operands: "Numbers", kind: "Operation",
   easier: "Easier example", wrongAnswers: "Expected wrong answers", value: "Number", numerator: "Top number", denominator: "Bottom number",
   whole: "Whole number", type: "Number type", difficulty: "Difficulty", expression: "Expression or equation", unit: "Unit",
@@ -185,7 +185,7 @@ export function WorkbookCommentReviewer({ detail, history }: { detail: RunDetail
           {image && detail.images[image.image.path] && <img src={detail.images[image.image.path]} alt="" loading="lazy" />}
           Page {p.number}{count.pending > 0 && <b title={`${count.pending} pending comments`}>{count.pending}</b>}{count.earlier && <small title="Earlier comments">History</small>}</button>;
       })}</nav>
-      <div className="wbr-canvas"><p>Page {page?.number} · {page?.questions.length ?? 0} questions</p>
+      <div className="wbr-canvas"><p>Page {page?.number}, {page?.questions.length ?? 0} questions</p>
         <div className="wbr-buttons"><button type="button" disabled={visiblePages.findIndex(p => p.number === selected) <= 0} onClick={() => setSelected(visiblePages[visiblePages.findIndex(p => p.number === selected) - 1].number)}>Previous page</button><button type="button" disabled={visiblePages.findIndex(p => p.number === selected) >= visiblePages.length - 1} onClick={() => setSelected(visiblePages[visiblePages.findIndex(p => p.number === selected) + 1].number)}>Next page</button>
         {changedPageNumbers.includes(page?.number) && <label><input type="checkbox" checked={before} onChange={e => setBefore(e.target.checked)} /> Show before</label>}</div>
         <div className={before ? "wbr-comparison" : undefined}>
@@ -204,7 +204,7 @@ export function WorkbookCommentReviewer({ detail, history }: { detail: RunDetail
             className={`wbr-question${changed.has(q.number) || changed.has(null) ? " wbr-changed" : ""}`}
             style={{ left: `${q.box.x / rendered.image.width * 100}%`, top: `${q.box.y / rendered.image.height * 100}%`, width: `${q.box.width / rendered.image.width * 100}%`, height: `${q.box.height / rendered.image.height * 100}%` }}
             onClick={() => select({ page: selected, question: q.number, x: q.box.x / rendered.image.width, y: q.box.y / rendered.image.height })}>
-              <span>{changed.has(q.number) || changed.has(null) ? "Changed · " : ""}{q.number}</span></button>)}
+              <span>{changed.has(q.number) || changed.has(null) ? "Changed " : ""}{q.number}</span></button>)}
           {comments.map((c) => <button key={c.id} className={`wbr-pin ${c.status}`} style={{ left: `${c.x * 100}%`, top: `${c.y * 100}%` }}
             aria-label={`${location(c)}: ${c.note}`} onClick={() => { if (["pending", "failed", "stale"].includes(c.status)) select({ ...c }, c); else document.getElementById(`comment-${c.id}`)?.scrollIntoView({ block: "nearest" }); }}>{detail.comments.findIndex((x) => x.id === c.id) + 1}</button>)}
         </div></div>
@@ -212,7 +212,7 @@ export function WorkbookCommentReviewer({ detail, history }: { detail: RunDetail
           <option value="" disabled>Choose a location</option><option value="page">Whole page</option>{page.questions.map((q) => <option key={q.number} value={q.number}>Question {q.number}: {q.package?.text ?? "Needs fixing"}</option>)}</select></label>
       </div>
       <aside className="wbr-comments" aria-label="Review comments"><h3>Comments <span>{pending.length} pending</span></h3>
-        <p>{authorCounts(pending, detail.adminNames).map(c => `${c.name} ${c.count}`).join(" · ")}</p>
+        <p>{authorCounts(pending, detail.adminNames).map(c => `${c.name} ${c.count}`).join(", ")}</p>
         {!locked && !readOnly && <p className="adm-sub">Select a question or a place on the page. Save each comment, then send them together.</p>}
         {!locked && !readOnly && anchor && <form className="wbr-compose" onSubmit={(e) => { e.preventDefault(); void add(); }}>
           <strong>{location(anchor)}</strong><label>What needs to change?<textarea ref={input} value={note} maxLength={2000} onChange={(e) => setNote(e.target.value)}
@@ -228,7 +228,7 @@ export function WorkbookCommentReviewer({ detail, history }: { detail: RunDetail
             <label>Answer, calculated by code<output>{built?.package?.answer ? valueText(built.package.answer.value) : "Calculated from the question fields"}</output></label>
             {built?.check.status === "failed" && <p role="alert">{commentReason(built.check.reason)}</p>}</div>}
           <div className="wbr-buttons"><button type="submit" className="btn adm-btn" disabled={saving || !note.trim()}>Save comment</button><button type="button" className="wbr-link" onClick={() => setAnchor(null)}>Cancel</button></div>
-          <small>Enter to save · Esc to cancel · Shift+Enter for a new line</small>
+          <small>Press Enter to save, Esc to cancel, or Shift+Enter for a new line.</small>
         </form>}
         {error && <p role="alert">{error}</p>}
         {!readOnly && <WorkbookLayoutReview comments={layoutComments} pages={pages.map(p => p.number)} busy={locked || active || saving} apply={layout => post({ layout })} />}
@@ -243,7 +243,7 @@ export function WorkbookCommentReviewer({ detail, history }: { detail: RunDetail
           {!readOnly && !locked && !working && ["pending", "failed", "stale"].includes(c.status) && <div className="wbr-buttons"><button className="wbr-link" onClick={() => select({ page: c.page, question: c.question, x: c.x, y: c.y, id: c.id }, c)}>Edit comment</button><button className="wbr-link" disabled={saving} onClick={() => post({ delete: true, comment: { id: c.id } })}>Delete</button></div>}
         </article>)}
         <details><summary>Earlier comments ({historyData.count})</summary>
-          {historyData.groups.map(({ send, comments: group }) => <section key={send.id}><h4>{send.displayAt ?? vancouverTime(send.createdAt)}{send.revision ? ` · Version ${send.revision}` : " · No new version"}</h4>
+          {historyData.groups.map(({ send, comments: group }) => <section key={send.id}><h4>{send.displayAt ?? vancouverTime(send.createdAt)}{send.revision ? `, version ${send.revision}` : ", no new version"}</h4>
             {group.map(c => <article className="wbr-comment" key={c.id}><button className="wbr-location" onClick={() => setSelected(c.page)}>{location(c)}</button><small>{author(c.actor.id, c.actor.email, detail.adminNames)}</small><p>{c.note}</p><b>{commentResult(c, send)}</b>{c.resultNote && <p>{c.resultNote}</p>}</article>)}
           </section>)}
           {historyData.other.map(c => <article className="wbr-comment" key={c.id}><b>{location(c)}</b><small>{author(c.actor.id, c.actor.email, detail.adminNames)}</small><p>{c.note}</p><b>{commentResult(c)}</b>{c.resultNote && <p>{c.resultNote}</p>}</article>)}

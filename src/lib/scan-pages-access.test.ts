@@ -10,6 +10,7 @@ const parent = "00000000-0000-4000-8000-000000000001";
 const planRow = (child_id: string, kind: string, ends_at: string | null = null) => ({ child_id, kind, next_charge_at: kind === "free_month" ? "2099-01-01T00:00:00Z" : null, ends_at, monthly_cents: 7999, ending_free: false });
 const state = { test: false, admin: false, failed: false, wrongParent: false, queries: [] as URL[], plans: [] as ReturnType<typeof planRow>[], starts: [] as unknown[] };
 const db = createClient<Database>("https://scan-release.example.test", "synthetic-service-key", {
+  db: { retry: false },
   auth: { persistSession: false, autoRefreshToken: false },
   global: { fetch: async (input) => {
     const url = new URL(String(input));

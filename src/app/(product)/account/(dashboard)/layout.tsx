@@ -8,5 +8,5 @@ export default async function DashboardLayout({ children }: { children: ReactNod
   const dashboard = await parentDashboard();
   if (!dashboard) return children;
   if (dashboard.deletionRequested) redirect(FAMILY_DELETED_PATH);
-  return <ParentShell kids={dashboard.children} remembered={dashboard.remembered} pinSet={dashboard.pinSet} timeZoneSaved={dashboard.timeZoneSaved}>{children}</ParentShell>;
+  return <ParentShell kids={dashboard.children} remembered={dashboard.remembered} pinSet={dashboard.pinSet} timeZoneSaved={dashboard.timeZoneSaved} parent={dashboard.parent}>{children}</ParentShell>;
 }

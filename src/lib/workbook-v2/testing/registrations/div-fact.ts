@@ -14,7 +14,7 @@ function read(rows: Rows): Printed | null {
   return {
     answer: answerOf(numbers, quotient, left), features: { divisors: divisor, quotient, order: null, form },
     widths: { outside: String(divisor).length, inside: String(dividend).length, quotient: String(quotient).length },
-    steps: [step(`${divisor} × ${quotient} = ${dividend}`), step(`${dividend} ÷ ${divisor} = ${quotient}`), step(String(quotient))],
+    steps: [step(`${quotient} × ${divisor} = ${dividend}`), step(`${dividend} ÷ ${divisor} = ${quotient}`), step(String(quotient))],
   };
 }
 
@@ -77,10 +77,10 @@ export const divFactRegistration: ShapeRegistration = {
     { name: "the larger table", easier: q("40÷4"), harder: q("12÷6") }, { name: "the larger quotient", easier: q("42÷7"), harder: q("49÷7") }, { name: "the last table", easier: q("8)80"), harder: q("9)9") },
   ],
   examples: [
-    { name: "a fact", rows: q("35÷5"), answer: whole(7), steps: line("5 × 7 = 35", "35 ÷ 5 = 7", "7") },
-    { name: "its swapped form", rows: q("35÷7"), answer: whole(5), steps: line("7 × 5 = 35", "35 ÷ 7 = 5", "5") },
-    { name: "a fact in a bracket", rows: q("5)35"), answer: whole(7), steps: line("5 × 7 = 35", "35 ÷ 5 = 7", "7") },
-    { name: "a fact of 0", rows: q("0÷9"), answer: whole(0), steps: line("9 × 0 = 0", "0 ÷ 9 = 0", "0") },
+    { name: "a fact", rows: q("35÷5"), answer: whole(7), steps: line("7 × 5 = 35", "35 ÷ 5 = 7", "7") },
+    { name: "its swapped form", rows: q("35÷7"), answer: whole(5), steps: line("5 × 7 = 35", "35 ÷ 7 = 5", "5") },
+    { name: "a fact in a bracket", rows: q("5)35"), answer: whole(7), steps: line("7 × 5 = 35", "35 ÷ 5 = 7", "7") },
+    { name: "a fact of 0", rows: q("0÷9"), answer: whole(0), steps: line("0 × 9 = 0", "0 ÷ 9 = 0", "0") },
     { name: "the largest fact", rows: q("10)100"), answer: whole(10), steps: line("10 × 10 = 100", "100 ÷ 10 = 10", "10") },
   ],
   refusedLimits: [

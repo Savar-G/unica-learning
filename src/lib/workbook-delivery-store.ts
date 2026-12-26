@@ -1,7 +1,8 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Tables } from "@/lib/database";
-import type { DeliveryReceipt, DeliveryStore } from "@/lib/workbook-delivery";
+import { firstDelivery, type DeliveryReceipt, type DeliveryStore } from "@/lib/workbook-delivery";
 import { isUuid } from "@/lib/workbook-content";
+import { workbookStore } from "@/lib/workbook-store";
 
 type ReceiptRow = Tables<"workbook_delivery_receipts">;
 export function deliveryFromRow(r: ReceiptRow): DeliveryReceipt {
@@ -17,6 +18,10 @@ const sameBook = (c: Identity, r: Identity) => c.workbook_id === r.workbook_id &
 const IDS = 100;
 // External (PostgREST): silently caps every response at max-rows (default 1,000) without error, requiring pagination.
 const ROWS = 500;
+
+export async function awaitsFirstWorkbook(db: SupabaseClient<Database>, parent: string, child: string): Promise<boolean> {
+  return !await firstDelivery(workbookDeliveryStore(db), await workbookStore(db).childWorkbooks(child), parent, child);
+}
 
 export async function deliveredTimes(db: SupabaseClient<Database>, workbookIds: readonly string[]): Promise<Map<string, string>> {
   const ids = [...new Set(workbookIds)].filter(isUuid);

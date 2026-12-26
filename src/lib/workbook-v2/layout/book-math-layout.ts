@@ -5,7 +5,8 @@ import { frame } from "./page-frame";
 import { exampleBox } from "./variants";
 import type { EndBlankLayout, PageTemplate, TokenPlace } from "./template-types";
 
-const AREA_CHARACTERS = Math.floor((72 - PRINT_RULES.answer.extra) / PRINT_RULES.answer.perCharacter);
+export const BOOK_NUMBER_BOX = { w: 72, h: 40 } as const;
+const AREA_CHARACTERS = Math.floor((BOOK_NUMBER_BOX.w - PRINT_RULES.answer.extra) / PRINT_RULES.answer.perCharacter);
 
 type EndBlankPlace = (layout: EndBlankLayout, x: number, y: number) => TokenPlace;
 
@@ -15,7 +16,7 @@ function bookMathRows(id: string, columns: 1 | 2, columnPitch: number, endBlankP
     columns, texts: columns === 2 ? [33, 13, 36, 13] : [104, 13],
     gap: 0, width: columns === 2 ? columnPitch - 3 : CONTENT_WIDTH,
     rows: { top, pitch, count: rows },
-    area: { x: columns === 2 ? 130 : 160, w: 72, h: 40 }, run: "book",
+    area: { x: columns === 2 ? 130 : 160, ...BOOK_NUMBER_BOX }, run: "book",
   };
   const side = (side: Side) => ({ frame: frame(side), ...(worked && { example: exampleBox(side, columns === 2 ? "fact" : "fraction") }), places: Array.from({ length: rows * columns }, (_, i) =>
     endBlankPlace(layout, contentLeft(side) + (i % columns) * (columnPitch - 3), top + Math.floor(i / columns) * pitch)),

@@ -1,3 +1,4 @@
+import { teachingNotes } from "@/lib/maya-observation";
 import { withTimeLimit, type AiClient, type AiPart } from "@/lib/ai-client";
 import {
   drawOffers,
@@ -234,7 +235,7 @@ export function confirmNote(session: Session): string | null {
 }
 
 function turnNotes(session: Session): string[] {
-  const notes: string[] = [];
+  const notes = teachingNotes(session);
   const { acts } = nextActs(session);
   if (session.safety.flagged && !session.safety.guided) notes.push("Safety comes first: use the act \"safety\". Code says the safety words itself.");
   if (session.scopeDue) notes.push("The child asked for outside work: use the act \"redirect\". Code says the redirect itself.");

@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useRef, useState, type FormEvent, type ReactNode } from "react";
 import type { ChildNameError, ChildNameResult } from "@/lib/account";
 import { SUPPORT_EMAIL, SUPPORT_HREF } from "@/lib/contact";
-import { DESK_HOME } from "@/lib/desk";
+import { DESK_HOME } from "@/lib/desk-guard";
 import { ACCOUNT_PATH } from "@/lib/parent-shell";
 
 const email = <a href={SUPPORT_HREF}>{SUPPORT_EMAIL}</a>;

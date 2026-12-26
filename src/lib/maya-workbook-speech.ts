@@ -1,4 +1,4 @@
-import { isUuid } from "@/lib/workbook-content";
+import { isUuid } from "@/lib/uuid";
 export const REFERENCE_TOPIC = "maya.reference";
 export const REFERENCE_RPC = "maya.reference.say";
 export const REFERENCE_LIMIT_MS = 30_000;

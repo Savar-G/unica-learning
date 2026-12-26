@@ -738,7 +738,7 @@ describe.skipIf(skipTypstTests()).concurrent("with the real Typst", () => {
         expect(listTempWorkDirs()).toEqual([]);
       }
       expect(ids).toHaveLength(3);
-    }, 60_000);
+    });
 
     it.each([0, -1, 0.5, Number.NaN, Number.POSITIVE_INFINITY, 60_001, 2_147_483_647, 2_147_483_648])("refuses a time limit of %s ms", async (timeoutMs) => {
       await expect(openRenderer(assets(), PINS, { timeoutMs })).rejects.toThrow("The time limit must be a whole number of milliseconds from 1 to 60000.");

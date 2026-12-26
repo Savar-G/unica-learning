@@ -91,7 +91,7 @@ function network(net: Net) {
       if (rpc === "release_plan_start_email") { net.claims?.delete(`${body.p_card}:plan_start:${body.p_generation}`); return Response.json(true); }
       return Response.json(true);
     }
-    if (url.pathname.endsWith("/card_setups")) return Response.json(method === "GET" && url.searchParams.get("select")?.includes("price") ? { plan: "one", price: 79.99 } : { parent_id: "p", child_id: "c" });
+    if (url.pathname.endsWith("/card_setups")) return Response.json(method === "GET" && url.searchParams.get("select")?.includes("price") ? { plan: "one", price: 79.99, currency: "CAD" } : { parent_id: "p", child_id: "c", currency: "CAD" });
     if (url.pathname.endsWith("/parents")) return Response.json({ name: "Priya", email: "priya@family.ca", postal: "V3S 1A1", time_zone: null });
     if (url.pathname.endsWith("/children")) return Response.json({ first_name: "Leah", province: "BC" });
     return Response.json([]);

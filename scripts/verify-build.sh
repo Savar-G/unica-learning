@@ -3,6 +3,7 @@ set -euo pipefail
 node scripts/synthetic-probe.mjs
 npm run typst:stage
 node scripts/synthetic-build.mjs
+node scripts/trace-guard.mjs
 npm run voice:build
 node --conditions=react-server worker/maya-voice/dist/main.mjs
 node -e "require('./.next/server/app/api/workbook-v2-publish/route.js')"
