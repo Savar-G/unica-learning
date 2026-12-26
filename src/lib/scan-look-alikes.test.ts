@@ -1,6 +1,9 @@
 import sharp from "sharp";
 import { expect, it } from "vitest";
+import { prepareLookAlike, sheetChecker } from "@/lib/scan-calibration";
 import { findLookAlikes } from "@/lib/scan-look-alikes";
+import { pageGrid } from "@/lib/scan-page-grid";
+import { blankPage, fillBox } from "@/lib/scan-synthetic";
 
 async function patternedPng(width: number, height: number, rects: readonly [number, number, number, number][]): Promise<Uint8Array> {
   const shapes = rects.map(([x, y, w, h]) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="#000"/>`).join("");
@@ -8,6 +11,35 @@ async function patternedPng(width: number, height: number, rects: readonly [numb
   const buf = await sharp(Buffer.from(svg)).png().toBuffer();
   return new Uint8Array(buf);
 }
+
+it.each([
+  [96, 100, 2, 24, -4, 0],
+  [126, 100, 2, 24, 4, 0],
+  [100, 96, 24, 2, 0, -4],
+  [100, 126, 24, 2, 0, 4],
+])("matches three of four visible cells with a near-white line shifted as far as possible from (%i, %i)", (x, y, w, h, dx, dy) => {
+  const printed = blankPage(137, 137), other = blankPage(137, 137);
+  printed.data.fill(255);
+  other.data.fill(255);
+  fillBox(printed, 0, 40, 12, 12);
+  fillBox(printed, 40, 40, 12, 12);
+  for (const page of [printed, other]) {
+    fillBox(page, 104, 40, 12, 12);
+    fillBox(page, 40, 104, 12, 12);
+  }
+  fillBox(printed, x, y, w, h);
+  const { matches } = prepareLookAlike(printed, []);
+  const check = sheetChecker({ photo: printed, printed, transform: [1, 0, 0, 0, 1, 0, 0, 0, 1] });
+  for (const shade of [255, 254]) {
+    fillBox(other, x + dx, y + dy, w, h, shade);
+    const twin = check([other]).twins === 1;
+    expect(twin).toBe(shade === 254);
+    expect(matches?.(pageGrid(other))).toBe(twin);
+  }
+  fillBox(other, 104, 104, 12, 12);
+  expect(check([other]).twins).toBe(0);
+  expect(matches?.(pageGrid(other))).toBe(false);
+});
 
 it("reads pages concurrently up to the worker bound and keeps deterministic match order", async () => {
   const width = 400;
