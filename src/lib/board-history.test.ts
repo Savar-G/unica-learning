@@ -5,6 +5,7 @@ import {
   BOARD_DRAFT_ROOT,
   HARD_MAX_DRAFTS,
   MAX_DRAFTS,
+  MAX_EVENTS,
   OPEN_ROOT,
   RECENT_MS,
   boardDraftKey,
@@ -181,6 +182,46 @@ describe("the child's ink", () => {
   it("keeps every stroke on the board core, so Maya never covers ink the child drew", () => {
     const h = ok(drawStroke(withPen(), stroke(0.1, 0.3, 2100)));
     expect(childInk(boardScene(h))).toHaveLength(1);
+  });
+
+  it("appends page-one ink without rereading old coordinates, up to the history limit", () => {
+    const h = historyFromRecording({
+      v: 1, width: 800, height: 600,
+      events: Array.from({ length: MAX_EVENTS - 2 }, (_, i) => ({ kind: "stroke", ...stroke(0.1, 0.3, i * 30) })),
+    });
+    const first = h.events.find((e) => e.kind === "stroke");
+    if (!first) throw new Error("Missing recorded stroke");
+    const readX = vi.fn(() => 0.1);
+    Object.defineProperty(first.pts[0], 0, { get: readX });
+
+    const full = ok(drawStroke(h, stroke(0.2, 0.4, 100)));
+    expect(readX).not.toHaveBeenCalled();
+    expect(childStrokes(full).at(-1)?.pts[0][2]).toBe(historyLength(h));
+    expect(drawStroke(full, stroke(0.2, 0.5, 200))).toMatchObject({ ok: false, code: "full" });
+  });
+
+  it("checks the actual pages and seeks between them through an erasure and undo", () => {
+    const written = ok(mayaWrites(createHistory(), {
+      ...QUESTION,
+      commands: [...QUESTION.commands, { op: "division", id: "div", dividend: "987654", divisor: "3", place: { below: "question" } }],
+    }, 0));
+    let h = ok(mayaFinished(written, 0));
+    const t = historyLength(h);
+    expect(boardView(boardScene(h)).page).toBe(2);
+    expect(drawStroke(h, stroke(0.1, 0.3, t, { page: 3 }))).toMatchObject({ ok: false, code: "invalid_stroke" });
+    h = ok(drawStroke(h, stroke(0.1, 0.3, t + 100, { page: 2 })));
+    h = ok(drawStroke(h, stroke(0.2, 0.4, t + 200)));
+    h = ok(drawStroke(h, stroke(0.2, 0.4, t + 300, { erase: true })));
+    const replay = replayOf(ok(undo(h, t + 400)));
+    expect(replayFrame(replay, t + 350)).toMatchObject({ page: 1, child: [{ erase: false }, { erase: true }] });
+    expect(replayFrame(replay, t + 150)).toMatchObject({ page: 2, child: [{ page: 2 }] });
+    expect(replayFrame(replay, t + 400)).toMatchObject({ page: 1, child: [{ erase: false }] });
+  });
+
+  it("rejects a numeric string as the board width even on page one", () => {
+    const malformed = stroke(0.1, 0.3, 2100);
+    Object.assign(malformed, { boardWidth: "800" });
+    expect(drawStroke(withPen(), malformed)).toMatchObject({ ok: false, code: "invalid_stroke" });
   });
 
   it("puts point times on the board's clock: never before the last event, never backwards", () => {
