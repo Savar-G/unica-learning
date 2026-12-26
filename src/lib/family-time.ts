@@ -80,6 +80,20 @@ export function partsInZone(at: Instant, zone: FamilyZone, options: FormatOption
   return parts(formatter(ms, zone, options), ms);
 }
 
+export function createPacificPartsFormatter(options: FormatOptions) {
+  const formats = new Map<string, Intl.DateTimeFormat>();
+  return (at: Instant) => {
+    const ms = instant(at);
+    const timeZone = effectiveZone(ms, PACIFIC_ZONE);
+    let format = formats.get(timeZone);
+    if (!format) {
+      format = new Intl.DateTimeFormat("en-CA", { ...options, timeZone });
+      formats.set(timeZone, format);
+    }
+    return parts(format, ms);
+  };
+}
+
 function lastZoneFormatter(options: FormatOptions) {
   let last: { timeZone: string; format: Intl.DateTimeFormat } | undefined;
   return (at: number, zone: FamilyZone) => {

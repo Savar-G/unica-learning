@@ -1,16 +1,16 @@
-import { PACIFIC_ZONE, partsInZone } from "@/lib/family-time";
+import { createPacificPartsFormatter } from "@/lib/family-time";
 
-const PACIFIC: Intl.DateTimeFormatOptions = {
+const minuteParts = createPacificPartsFormatter({
   year: "numeric",
   month: "2-digit",
   day: "2-digit",
   hour: "2-digit",
   minute: "2-digit",
   hourCycle: "h23",
-};
+});
 
 export function when(iso: string | null): string {
   if (!iso) return "-";
-  const part = partsInZone(iso, PACIFIC_ZONE, PACIFIC);
+  const part = minuteParts(iso);
   return `${part.year}-${part.month}-${part.day} ${part.hour}:${part.minute}`;
 }
