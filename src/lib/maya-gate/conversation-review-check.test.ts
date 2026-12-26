@@ -1,4 +1,5 @@
 import { beforeAll, expect, it, vi } from "vitest";
+import { fakeMathReviewer } from "@/lib/maya-math-review";
 import { createTextSession } from "@/lib/maya-text";
 import { conversationalFake, reply } from "@/lib/maya-model-fake";
 import { fakeTalkReviewer } from "@/lib/maya-talk-review";
@@ -10,7 +11,7 @@ let trace: MayaTrace;
 const b: Behaviour = { id: "reviewed-chat", title: "reviewed conversational chat", fixture: "B", status: "passing", steps: [], expect: { outcome: {} } };
 beforeAll(async () => {
   const model = conversationalFake({ answer: () => reply("Good start. What can you do in the ones?", "guide", { step: "ones", level: 0 }) });
-  const text = createTextSession({ callId: b.id, package: FIXTURES.B, clock: () => 1000, random: 3, model, reviewer: fakeTalkReviewer(), channel: "chat", freeTalk: false });
+  const text = createTextSession({ callId: b.id, package: FIXTURES.B, clock: () => 1000, random: 3, model, reviewer: fakeTalkReviewer(), mathReviewer: fakeMathReviewer(), channel: "chat", freeTalk: false });
   await text.start();
   const out = await text.child("Can we start?");
   expect(out.say.join(" ")).toContain("Good start.");

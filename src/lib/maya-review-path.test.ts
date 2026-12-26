@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { conversationalFake, reply } from "@/lib/maya-model-fake";
 import { SAMPLE_PACKAGES } from "@/lib/maya-samples";
 import { createTextSession } from "@/lib/maya-text";
+import { fakeMathReviewer } from "@/lib/maya-math-review";
 import { fakeTalkReviewer, type TalkReviewer } from "@/lib/maya-talk-review";
 import type { TalkReviewInput, TalkReviewResult } from "@/lib/maya";
 import type { TurnBrief } from "@/lib/maya-model";
@@ -42,7 +43,7 @@ function call(answer: (b: TurnBrief, n: number) => unknown, options: { stream?: 
   const parts: string[] = [];
   const reviewer = options.reviewer ?? fakeTalkReviewer();
   const model = conversationalFake({ answer, ...(options.stream ? { stream: { chunk: 5, ...(options.beforeEnd ? { beforeEnd: options.beforeEnd } : {}) } } : {}) });
-  const session = createTextSession({
+  const session = createTextSession({ mathReviewer: fakeMathReviewer(),
     callId: options.callId ?? "review-path", package: PKG, model, clock: () => (now += 500), random: 3, childName: "Ava", reviewer,
     ...(options.stream ? { onSayPart: (x: string) => parts.push(x) } : {}),
     ...(options.onError ? { onError: options.onError } : {}),

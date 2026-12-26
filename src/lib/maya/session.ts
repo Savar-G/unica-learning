@@ -34,7 +34,7 @@ import { SAFETY_GUIDANCE } from "./safety-guidance";
 import { chooseWording, heardInCall, nameNow, newVariety, withName, type Variety, type WordingHistory } from "./variety";
 import { neutralTalk } from "./neutral-talk";
 import { kindOf, writtenFractions, claimWordsOnly, committedText, confirmWordsOnly, echoedClaim, echoesShown, falseEquationResults, nextStepQuestion, numberSentences, onlyNextStepQuestions, plainNumber, stepTurnBody, withoutNextStepQuestions, wholeSum, wholeTurn, wholeValue, wholeYes, retainedText, readAnswer, showsDoubt, readNumbers, additionSetup, saysDone, saysGuess, saysStuck, saysYes, saysWritten, takenBack, unreadableAnswer, valuesIn, withoutExplanations, type AnswerRead, type ReadOptions } from "./numbers";
-import { isEqualForm, readOptionsFor, rightForQuestion, simplestWords, teachSteps, untaughtSteps } from "./fractions";
+import { isEqualForm, isFractionQuestion, readOptionsFor, rightForQuestion, simplestWords, teachSteps, untaughtSteps } from "./fractions";
 import { patternOf, patternRows } from "./pattern";
 import { frameOwed, topicQuestion } from "./topic-frame";
 import { clockAnswers, clockValues } from "./clock-lines";
@@ -49,12 +49,12 @@ import { claimActs, claimAnswers, claimCommitted, claimConfirm, claimQuestionAsk
 import { closeParts, compareEquationSaid, currentPart, evaluateSteps, evaluateTeaching, partBoards, partCovered, partEquationSaid, partIdOf, stepsBeforeLastPart, withEvaluateExample } from "./evaluate";
 import { isSpot, spotAnswers, spotReveals, spotSessionPackage, spotStepHeard } from "./spot-error";
 import { ACTS, PART_LIMITS, PROPOSAL_VERSION, TUTOR_GATES, isModelOutput, readModelOutput, withoutDefaults, withoutNulls, type Act, type ChildAnswer, type HintLevel, type ModelOutput, type Proposal, type Reading, type Severity } from "./proposal";
-import { checkSay, checkSentence, columnSentenceTruth, equationHolds, heardColumnOf, namesValue, revealsOpenStep, endsWithAsk, INSTRUCTION, MATH_WORD, PRAISE_WORDS, trimSay, equationKeysOf, equationsOf, sentencesOf, fractionValue, numberValue, timeValue, valuesOf, sameSayValue, unreadNumberRuns, type SayReason, type SayRules, type SayValue } from "./say-check";
+import { type ChildDid, checkSay, checkSentence, columnSentenceTruth, equationHolds, heardColumnOf, namesValue, revealsOpenStep, endsWithAsk, INSTRUCTION, MATH_WORD, PRAISE_WORDS, trimSay, equationKeysOf, equationsOf, sentencesOf, fractionValue, numberValue, timeValue, valuesOf, sameSayValue, unreadNumberRuns, type SayReason, type SayRules, type SayValue } from "./say-check";
 import type { TalkReviewResult } from "./talk-review";
-import { exactSafe, mathOnly, wordsOf } from "./math-vocab";
+import { exactSafe, mathOnly, pointsOnly, statesMath, wordsOf } from "./math-vocab";
 import { answersOwnQuestion, askedStep, doneReply, firstTimeTurn, yesReply, type AskedRead } from "./teaching-reads";
 import { deriveDrawings, type BoardRead, type TiedDrawing } from "./board-ties";
-import { agreementClause, askedStep as askedOperationStep, bindingReview, checkTutorSay, continuedSay, stepsStated, childAnswerCandidate, childFacts, childSaysFalse, columnSums, isTutorQuestion, tutorTexts, tutorKind, stepFacts, tutorStreamContext, type TutorStreamContext, tutorDrawings, tutorFallbackText, FINAL_ASK, TUTOR_FIRST_TIME_WORD_LIMIT, TUTOR_REVIEW_IGNORED } from "./tutor";
+import { agreementClause, askedStep as askedOperationStep, bindingReview, checkTutorSay, continuedSay, stepsStated, childAnswerCandidate, childFacts, childSaysFalse, columnSums, isTutorQuestion, judgment, tutorTexts, tutorKind, stepFacts, tutorStreamContext, type TutorStreamContext, tutorDrawings, tutorFallbackText, FINAL_ASK, TUTOR_FIRST_TIME_WORD_LIMIT, TUTOR_REVIEW_IGNORED } from "./tutor";
 import { placeDigitsSaid } from "./tutor-math";
 import { MATH_REVIEW_PROMPT_VERSION, mathReviewsOf, type MathReview, type MathReviewInput } from "./math-review";
 import { reviewStart, reviewSteps } from "./math-review-steps";
@@ -99,7 +99,7 @@ export type Problem = "target" | "example";
 export type SessionEvent =
   | { type: "start"; at: number; quiet?: true }
   | { type: "child_turn"; at: number; text: string; final?: boolean; uncertain?: boolean; alternatives?: string[] }
-  | { type: "proposal"; at: number; proposal: unknown; talkReviews?: TalkReview[]; mathReviews?: MathReview[]; fallback?: boolean; sent?: string[]; drawMode?: "derive"; continuation?: boolean; streamed?: { drawings: TiedDrawing[] } }
+  | { type: "proposal"; at: number; proposal: unknown; talkReviews?: TalkReview[]; mathReviews?: MathReview[]; mathChecked?: boolean; fallback?: boolean; sent?: string[]; drawMode?: "derive"; continuation?: boolean; streamed?: { drawings: TiedDrawing[] } }
   | { type: "streamed_board"; at: number; batch: { transactionId: string; commands: readonly unknown[]; after?: readonly string[] }; keys: string[] }
   | { type: "tick"; at: number }
   | { type: "help"; at: number; assistance: Assistance }
@@ -1209,7 +1209,7 @@ export function step(session: Session, event: SessionEvent): StepResult {
       {
         const sent = Array.isArray(event.sent) ? event.sent.filter((x): x is string => typeof x === "string" && x.trim() !== "") : [];
         if (v3 && s.tutor) return proposeTutor(withEmittedHelp(s, sent), raw as ModelOutput, effects, event.talkReviews === undefined ? undefined : reviewsOf(event.talkReviews), sent, event.fallback === true, event.mathReviews === undefined ? undefined : mathReviewsOf(event.mathReviews), event.drawMode === "derive", event.continuation === true, streamedOf(event.streamed, sent.length));
-        if (v3) return proposeV3(s, raw as ModelOutput, effects, event.talkReviews === undefined ? undefined : reviewsOf(event.talkReviews), sent);
+        if (v3) return proposeV3(s, raw as ModelOutput, effects, event.talkReviews === undefined ? undefined : reviewsOf(event.talkReviews), sent, event.mathChecked === true ? mathReviewsOf(event.mathReviews) : undefined);
         return withSent(propose(s, raw as Proposal, effects, reviewsOf(event.talkReviews), event.fallback === true), sent, s, disclosureDue(s));
       }
     default:
@@ -3605,6 +3605,7 @@ export interface TurnFact {
   step?: string;
   misconception?: "O1" | "O3";
   wrong?: SayValue;
+  equalForm?: true;
 }
 
 function sayValues(v: AnswerValue): SayValue[] {
@@ -3640,6 +3641,9 @@ function printedValues(pkg: OperationPackage): SayValue[] {
   return out;
 }
 
+const fractionParts = (pkg: OperationPackage): SayValue[] =>
+  isFractionQuestion(pkg) ? [1, ...printedValues(pkg).flatMap((v) => (/^\d+\/\d+$/.test(v.key) ? v.key.split("/").map(Number) : []))].map(numberValue) : [];
+
 const valueIn = (v: SayValue, list: readonly SayValue[]) => list.some((x) => sameSayValue(v, x));
 
 export function turnFacts(s: Session): TurnFact[] {
@@ -3670,7 +3674,7 @@ export function turnFacts(s: Session): TurnFact[] {
     }
     if (isEqualForm(pkg, v) && readAnswer(s.turn.text, readOptionsFor(pkg)).sure && !hedgedTurn(s)) {
       const form = simplestWords(pkg);
-      facts.push({ text: `${vt} is the right amount for the whole question, but not in ${form} yet: tell the child warmly that ${vt} is the right amount, then ask them to write it in ${form}. Do not say the answer in ${form}.`, numbers: [sv] });
+      facts.push({ text: `${vt} is the right amount for the whole question, but not in ${form} yet: tell the child warmly that ${vt} is the right amount, then ask them to write it in ${form}. Do not say the answer in ${form}.`, numbers: [sv], equalForm: true });
       continue;
     }
     const fits = steps.find((st) => !credited.has(st.id) && stepAnswers(st).some((a) => equivalent(a, v)));
@@ -3755,7 +3759,7 @@ function sayRules(before: Session, after: Session, p: Proposal, planned: string)
   const asked = p.act === "confirm" && after.heardAsked ? sayValues(after.heardAsked)[0] ?? null : null;
   return {
     allowed: [
-      ...(pkg ? printedValues(pkg) : []), ...credited, ...example, ...children.flatMap(valuesOf), ...facts.flatMap((f) => f.numbers),
+      ...(pkg ? printedValues(pkg) : []), ...(pkg ? fractionParts(pkg) : []), ...credited, ...example, ...children.flatMap(valuesOf), ...facts.flatMap((f) => f.numbers),
       ...(released && pkg ? sayValues(pkg.answer.value) : []),
     ],
     shown: valuesOf(planned),
@@ -3775,6 +3779,25 @@ function sayRules(before: Session, after: Session, p: Proposal, planned: string)
     ...(pkg ? leakRules(before, after, planned, released) : {}),
     ...stanceRules(before, after, p, released, wrong.length > 0),
     ...columnRules(before),
+    ...(pkg ? { childDid: childDidOf(before, pkg) } : {}),
+    equalForms: facts.filter((f) => f.equalForm).flatMap((f) => f.numbers.map((v) => v.key)),
+  };
+}
+
+function childDidOf(s: Session, pkg: OperationPackage): ChildDid {
+  const turns = s.turns.filter((t) => t.speaker === "child").map((t) => t.text);
+  const text = turns.join(" ").replace(/[−–]/g, "-");
+  const parts = (v: SayValue): SayValue[] => [v, ...(v.q ? [{ key: `${v.q[0]}/${v.q[1]}`, q: v.q }] : []), ...(/^\d+\/\d+$/.test(v.key) ? v.key.split("/").map((x) => numberValue(Number(x))) : [])];
+  const said = [...turns.flatMap(valuesOf), ...(s.turn ? valuesIn(s.turn.text, readOptionsFor(pkg)).flatMap(sayValues) : [])].flatMap(parts);
+  const kind = pkg.operation.kind;
+  const [a, b] = (pkg.operation.operands as unknown[]).flatMap((v) => (v && typeof v === "object" ? sayValues(v as AnswerValue).slice(0, 1) : []));
+  const tops = [a, b].map((v) => Number(v?.key.split("/")[0]));
+  const reached = (sign: 1 | -1) => !a?.q || !b?.q || said.some((v) => sameSayValue(v, fractionValue(a.q![0] * b.q![1] + sign * b.q![0] * a.q![1], a.q![1] * b.q![1])) || v.key.split("/")[0] === String(Math.abs(tops[0] + sign * tops[1])));
+  return {
+    said,
+    neverSubtracted: kind === "fraction-add" && !/-|\b(?:minus|take|took|taken|taking|away|subtract\w*|less)\b/i.test(text) && !reached(-1),
+    nothingYet: s.done.length === 0 && said.length === 0 && !/\bI(?:'ve| have)?\s+(?:(?:just|already|only)\s+)?(?:[a-z]+ed|did|done|made|took|got|put|cut|split|wrote|found)\b/i.test(text.replace(/[’]/g, "'")),
+    neverAdded: kind === "fraction-subtract" && !/\+|\b(?:plus|add\w*|sum|together)\b/i.test(text) && !reached(1),
   };
 }
 
@@ -4006,6 +4029,61 @@ export function childTurnFacts(s: Session, answer: MathReviewInput["childAnswer"
   return childFacts(pkg, s.turn.text, (v) => answerReadWhole(pkg, s.turn!.text, v, true), answer);
 }
 
+type WorkedFact = MathReviewInput["steps"][number];
+
+function workedFacts(source: { operation: OperationPackage["operation"]; steps: readonly WorkedStep[]; answer: AnswerValue }): { steps: WorkedFact[]; stepStates: MathReviewInput["stepStates"] } | null {
+  try {
+    const told = source.steps.map((st, i) => {
+      const work = stepText(st, source.operation);
+      const answers = st.kind === "result" ? [source.answer] : stepAnswers(st);
+      const value = answers.findLast((v) => v.type !== "number") ?? answers[0];
+      const result = value === undefined ? work : value.type === "number" ? value.value : valueText(value);
+      return { work, result, state: { step: i + 1, ...("place" in st && typeof st.place === "string" ? { place: st.place } : {}), operation: st.kind.replace(/-/g, " "), operands: leakOperands(st), value: result, after: work } };
+    });
+    if (!told.some((x, i) => source.steps[i].kind !== "result") || told.some((x) => typeof x.work !== "string" || !x.work.trim())) return null;
+    return { steps: told.map(({ work, result }) => ({ work, result })), stepStates: told.map((x) => x.state) };
+  } catch {
+    return null;
+  }
+}
+
+const mathFactsRead = new WeakMap<OperationPackage, ReturnType<typeof workedFacts>>();
+
+export function mathFacts(pkg: OperationPackage): ReturnType<typeof workedFacts> {
+  if (!mathFactsRead.has(pkg)) {
+    const worked = workedFacts({ operation: pkg.operation, steps: pkg.steps, answer: pkg.answer.value });
+    mathFactsRead.set(pkg, isTutorQuestion(pkg) ? { steps: stepFacts(pkg), stepStates: reviewSteps(pkg) } : worked);
+  }
+  return mathFactsRead.get(pkg)!;
+}
+
+function workedChildFacts(s: Session): { facts: string[]; childAnswer: MathReviewInput["childAnswer"] } {
+  const pkg = s.package!;
+  const right = valueText(pkg.answer.value);
+  const finished = s.done.length ? [`Steps the child has finished: ${s.done.join(", ")}.`] : ["Steps the child has finished: none yet."];
+  if (!s.turn) return { facts: finished, childAnswer: null };
+  const said = turnFacts(s);
+  const heard = heardAnswers(s);
+  const facts = [...new Set([...finished, ...codeVerdicts(s), ...said.map((f) => f.text.split(/: (?:tell|confirm) /)[0])])];
+  const rights = heard.filter((a) => a.verdict === "right");
+  const wrongs = said.filter((f) => f.wrong);
+  if (rights.length && !wrongs.length) return { facts, childAnswer: { value: valueText((rights.find((a) => a.step === "result") ?? rights[0]).value), verdict: "right", right } };
+  if (wrongs.length === 1 && !rights.length) return { facts, childAnswer: { value: wrongs[0].wrong!.key, verdict: "wrong", right } };
+  return { facts, childAnswer: said.length === 0 && valuesIn(s.turn.text, readOptionsIn(s)).length > 0 ? { value: null, verdict: "unknown", right } : null };
+}
+
+function workedReviewInput(s: Session, pkg: OperationPackage, hide: (text: string) => string): Pick<MathReviewInput, "question" | "steps" | "stepStates" | "start" | "workValues" | "answer" | "childFacts" | "childAnswer" | "easierExample"> {
+  const told = mathFacts(pkg);
+  const { facts, childAnswer } = workedChildFacts(s);
+  const e = pkg.easierExample;
+  const easier = workedFacts({ operation: e.operation, steps: e.steps, answer: e.answer });
+  return {
+    question: hide(pkg.text), steps: told?.steps ?? [], stepStates: told?.stepStates ?? [], start: null, workValues: [],
+    answer: valueText(pkg.answer.value), childFacts: facts.map(hide), childAnswer,
+    easierExample: easier ? { question: hide(e.text), ...easier, answer: valueText(e.answer) } : null,
+  };
+}
+
 const MATH_REVIEW_TURNS = 4;
 export function mathReviewInput(s: Session, sentence: string, before: readonly string[] = []): MathReviewInput {
   const hide = (text: string) => hideName(text, s.variety.name);
@@ -4028,7 +4106,8 @@ export function mathReviewInput(s: Session, sentence: string, before: readonly s
     lastTurns: lastTwoTurns(s, hide),
     easierExample: pkg ? easierFacts(pkg, hide) : null,
     childAnswer,
-    ...(pkg && agreesWithFact(s, sentence) ? { agreement: true as const } : {}),
+    ...(s.package && !pkg ? workedReviewInput(s, s.package, hide) : {}),
+    ...(s.package && agreesWithFact(s, sentence) ? { agreement: true as const } : {}),
   };
 }
 
@@ -4569,7 +4648,7 @@ function boardFate(session: Session, e: Extract<SessionEvent, { type: "board_fat
   return { session: s, effects: [], refusal: null };
 }
 
-function proposeV3(base: Session, out: ModelOutput, effects: Effect[], reviews: readonly TalkReview[] | undefined, sent: readonly string[] = []): StepResult {
+function proposeV3(base: Session, out: ModelOutput, effects: Effect[], reviews: readonly TalkReview[] | undefined, sent: readonly string[] = [], mathReviews?: readonly MathReview[]): StepResult {
   const reading = out.reading ?? {};
   const acts = () => (gate(base, reading) ?? actsNow(base, reading, false)).acts;
   const no = (code: RefusalCode, reason: string, allowed: Act[], say?: SayReason | "review"): StepResult => ({ session: base, effects, refusal: { code, reason, allowed, ...(say ? { say } : {}) } });
@@ -4593,7 +4672,7 @@ function proposeV3(base: Session, out: ModelOutput, effects: Effect[], reviews: 
     const plan = codePlan(base, effects);
     if (plan) {
       if (plan.codeWords) return withSent(plan.r, sent, base, disclosureDue(base));
-      return withStreamed(base, plan.r, plan.at, plan.planned, out.say, sent, plan.rules, reviews);
+      return withStreamed(base, plan.r, plan.at, plan.planned, out.say, sent, plan.rules, reviews, mathReviews);
     }
   }
   const plans = codeProposals(base, [], out);
@@ -4623,16 +4702,20 @@ function proposeV3(base: Session, out: ModelOutput, effects: Effect[], reviews: 
     p.parts.some((x) => "line" in x && (CODE_WORD_LINES.includes(x.line) || (x.line === "redirect.workbook" && base.scopeDue === "outside_work"))) || (p.act === "open" && !!base.confirmWorkbook);
   if (codeWords) return withSent(r, sent, base, disclosureDue(base));
   const rules = sayRules(base, r.session, p, planned);
-  const say = trimSay(out.say, rules.wordLimit);
+  const say = trimSay(out.say, rules.wordLimit, reviews === undefined || mathReviews !== undefined);
   const verdict = checkSay(say, rules);
   if (!verdict.ok) return no("say_check", `Your say was refused (${verdict.reason}): ${verdict.detail}`, [p.act], verdict.reason);
-  const reviewed = reviewSentences(sentencesOf(say), base, rules, reviews);
+  const reviewed = reviewSentences(sentencesOf(say), base, rules, reviews, mathReviews);
+  if (reviewed.unproven) {
+    const scripted = codePlan(base, effects, [out]) ?? { r, at };
+    return { ...scripted.r, effects: scripted.r.effects.map((e, i) => (i === scripted.at && e.kind === "say" ? { ...e, dropped: reviewed.dropped } : e)) };
+  }
   if (reviewed.kept.length === 0 && reviews !== undefined && !askOf(p, planned, r.session)) {
     return no("say_review", `The review refused your say: ${reviewed.why}. Write a short, kind reply that answers the child, then go back to the question.`, [p.act], "review");
   }
   const kept = reviewed.kept.join(" ");
   const text = fillName(p.act === "open" ? `${planned} ${kept}` : withAsk(kept, p, planned, 0, r.session, p.level ?? 0), base);
-  const effectsOut = r.effects.map((e, i) => (i === at && e.kind === "say" ? { ...e, text, planned, ...(reviewed.talk.length ? { talk: reviewed.talk } : {}), ...(reviewed.dropped.length ? { dropped: reviewed.dropped } : {}) } : e));
+  const effectsOut = r.effects.map((e, i) => (i === at && e.kind === "say" ? { ...e, text, planned, ...(reviewed.talk.length ? { talk: reviewed.talk } : {}), ...(reviewed.math.length ? { math: reviewed.math } : {}), ...(reviewed.dropped.length ? { dropped: reviewed.dropped } : {}) } : e));
   const turns = [...r.session.turns];
   const last = turns.findLastIndex((t) => t.speaker === "maya" && t.text === planned);
   if (last !== -1) turns[last] = { ...turns[last], text, planned };
@@ -4658,26 +4741,52 @@ function withAsk(text: string, p: Pick<Proposal, "act">, planned: string, sent: 
   return [...lead, ...extra.filter((x) => !lead.includes(x))].join(" ");
 }
 
-function reviewSentences(sentences: readonly string[], base: Session, rules: Pick<SayRules, "stance">, reviews: readonly TalkReview[] | undefined): { kept: string[]; talk: TalkCheck[]; dropped: { text: string; reason: string }[]; why: string } {
+export const mathOwned = (review: TalkReview["result"] | null, sentence: string): boolean =>
+  review?.verdict === "fail" && review.rules.length > 0 && review.rules.every((id) => id === "math" || (id === "plain_language" && statesMath(sentence)));
+
+export type MathNeed = "none" | "review" | "no_facts";
+
+export function mathNeed(sentence: string, s: Session, scripted: readonly string[] = []): MathNeed {
+  if (exactSafe(sentence) || scripted.includes(sentence) || closedMathSentence(sentence, s) || pointsOnly(sentence)) return "none";
+  if (s.package && mathFacts(s.package)) return "review";
+  return statesMath(sentence) || judgment(sentence).any ? "no_facts" : "none";
+}
+
+function reviewSentences(sentences: readonly string[], base: Session, rules: Pick<SayRules, "stance" | "shownSentences">, reviews: readonly TalkReview[] | undefined, mathReviews: readonly MathReview[] | undefined): { kept: string[]; talk: TalkCheck[]; math: { sentence: string; verdict: "not_run" | "true" }[]; dropped: { text: string; reason: string }[]; why: string; unproven: boolean } {
   const kept: string[] = [];
   const talk: TalkCheck[] = [];
+  const math: { sentence: string; verdict: "not_run" | "true" }[] = [];
   const dropped: { text: string; reason: string }[] = [];
   let why = "no review";
-  for (const x of sentences) {
-    if (!reviewNeeded(x, base, rules)) { kept.push(x); continue; }
+  let unproven = false;
+  const savedBefore = reviews !== undefined && mathReviews === undefined;
+  for (const [i, x] of sentences.entries()) {
+    const need = savedBefore ? "none" : mathNeed(x, base, rules.shownSentences);
+    if (need !== "none") {
+      const result = mathReviews?.find((r) => r.text === x)?.result;
+      const reason = need === "no_facts" ? "math: code has no facts to check this question against" : reviews !== undefined && result?.verdict !== "true" ? `math: ${result?.reason ?? "no review"}` : null;
+      if (reason) {
+        why = reason;
+        unproven ||= i === 0;
+        dropped.push({ text: x, reason });
+        continue;
+      }
+      math.push({ sentence: x, verdict: reviews === undefined ? "not_run" : "true" });
+    }
+    if (rules.shownSentences?.includes(x) || !reviewNeeded(x, base, rules)) { kept.push(x); continue; }
     if (reviews === undefined) { kept.push(x); talk.push({ proposed: x, code: null, review: "not_run", shown: x }); continue; }
     const review = reviews.find((r) => r.text === x)?.result ?? null;
-    if (review?.verdict === "pass") { kept.push(x); talk.push({ proposed: x, code: null, review: "pass", shown: x }); continue; }
+    if (review?.verdict === "pass" || (need === "review" && mathOwned(review, x))) { kept.push(x); talk.push({ proposed: x, code: null, review: "pass", shown: x }); continue; }
     why = review?.verdict === "fail" ? `${review.reason} (${review.rules.join(", ")})` : review?.verdict === "error" ? review.reason : "no review";
     dropped.push({ text: x, reason: why });
   }
-  return { kept, talk, dropped, why };
+  return { kept, talk, math, dropped, why, unproven };
 }
 
 const askOf = (p: Pick<Proposal, "act">, planned: string, after: Session) => withAsk("", p, planned, 0, after) !== "";
 
-export function codePlan(s: Session, effects: Effect[] = []): { p: Proposal; r: StepResult; at: number; planned: string; rules: SayRules; codeWords: boolean } | null {
-  for (const p of fallbacks(s)) {
+export function codePlan(s: Session, effects: Effect[] = [], refused: readonly unknown[] = []): { p: Proposal; r: StepResult; at: number; planned: string; rules: SayRules; codeWords: boolean } | null {
+  for (const p of fallbacks(s, refused)) {
     const r = propose(s, p, [...effects], [], true);
     if (r.refusal) continue;
     const at = r.effects.findLastIndex((e) => e.kind === "say");
@@ -4706,8 +4815,8 @@ function withSent(r: StepResult, sent: readonly string[], base: Session, whole =
   return { ...r, session: { ...r.session, turns }, effects: r.effects.map((e, i) => (i === at && e.kind === "say" ? { ...e, text } : e)) };
 }
 
-function withStreamed(base: Session, r: StepResult, at: number, planned: string, say: string, sent: readonly string[], rules: SayRules, reviews: readonly TalkReview[] | undefined): StepResult {
-  const reviewed = reviewSentences(sentencesOf(say), base, rules, reviews);
+function withStreamed(base: Session, r: StepResult, at: number, planned: string, say: string, sent: readonly string[], rules: SayRules, reviews: readonly TalkReview[] | undefined, mathReviews: readonly MathReview[] | undefined): StepResult {
+  const reviewed = reviewSentences(sentencesOf(say), base, rules, reviews, mathReviews);
   const all = reviewed.kept;
   const rest = all.slice(0, sent.length).join(" ") === sent.join(" ") ? all.slice(sent.length) : [];
   let keep = rest.length;
@@ -4720,7 +4829,7 @@ function withStreamed(base: Session, r: StepResult, at: number, planned: string,
   const turns = [...r.session.turns];
   const last = turns.findLastIndex((t) => t.speaker === "maya" && t.text === planned);
   if (last !== -1) turns[last] = { ...turns[last], text, planned };
-  return { session: { ...r.session, turns }, effects: r.effects.map((e, i) => (i === at && e.kind === "say" ? { ...e, text, planned, ...(reviewed.talk.length ? { talk: reviewed.talk } : {}), ...(reviewed.dropped.length ? { dropped: reviewed.dropped } : {}) } : e)), refusal: null };
+  return { session: { ...r.session, turns }, effects: r.effects.map((e, i) => (i === at && e.kind === "say" ? { ...e, text, planned, ...(reviewed.talk.length ? { talk: reviewed.talk } : {}), ...(reviewed.math.length ? { math: reviewed.math } : {}), ...(reviewed.dropped.length ? { dropped: reviewed.dropped } : {}) } : e)), refusal: null };
 }
 
 export function streamPlan(s: Session): { rules: SayRules; act: Act; stance: "wrong" | "right" | "none"; extra: ReadonlySet<string>; greeting: boolean; closed: (sentence: string) => boolean; confirmation: SayValue | null } | null {

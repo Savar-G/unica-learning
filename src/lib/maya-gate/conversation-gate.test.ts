@@ -3,6 +3,7 @@ import { heldSentences, SAFETY_GUIDANCE } from "@/lib/maya";
 import { conversationalFake, reply } from "@/lib/maya-model-fake";
 import { SAMPLE_PACKAGES } from "@/lib/maya-samples";
 import { createTextSession } from "@/lib/maya-text";
+import { fakeMathReviewer } from "@/lib/maya-math-review";
 import { fakeTalkReviewer } from "@/lib/maya-talk-review";
 import { checkTrace, type MayaTrace } from "@/lib/maya-trace";
 import type { TurnBrief } from "@/lib/maya-model";
@@ -15,7 +16,7 @@ const T0 = Date.UTC(2026, 10, 12, 20, 0, 0);
 function call(answer: (brief: TurnBrief, n: number) => unknown, pkg: unknown = PKG) {
   let now = T0;
   const model = conversationalFake({ answer });
-  const session = createTextSession({ callId: "gate-v3", package: pkg, model, clock: () => now, random: 5, childName: "Ava", reviewer: fakeTalkReviewer() });
+  const session = createTextSession({ mathReviewer: fakeMathReviewer(), callId: "gate-v3", package: pkg, model, clock: () => now, random: 5, childName: "Ava", reviewer: fakeTalkReviewer() });
   return { session, model, advance: (ms: number) => (now += ms) };
 }
 const said = (t: MayaTrace) => t.turns.flatMap((x) => (x.kind === "maya" && x.output ? x.output.say : [])).join(" ");
@@ -72,7 +73,7 @@ function v3(answer: (b: TurnBrief, n: number) => unknown, options: { stream?: bo
   const parts: string[] = [];
   const model = conversationalFake({ answer, ...(options.stream ? { stream: { chunk: 6 } } : {}) });
   const reviewer = options.reviewer ?? fakeTalkReviewer(() => ({ verdict: "fail", rules: ["unkind"], reason: "the gate fails every reviewed line" }));
-  const session = createTextSession({ callId: "gate-v3b", package: PKG, model, clock: () => (now += 4000), random: 5, childName: "Ava", reviewer, ...(options.stream ? { onSayPart: (x: string) => parts.push(x) } : {}) });
+  const session = createTextSession({ mathReviewer: fakeMathReviewer(), callId: "gate-v3b", package: PKG, model, clock: () => (now += 4000), random: 5, childName: "Ava", reviewer, ...(options.stream ? { onSayPart: (x: string) => parts.push(x) } : {}) });
   return { session, model, parts, reviewer };
 }
 

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { conversationalFake, reply } from "@/lib/maya-model-fake";
 import { SAMPLE_PACKAGES } from "@/lib/maya-samples";
+import { fakeMathReviewer } from "@/lib/maya-math-review";
 import { fakeTalkReviewer } from "@/lib/maya-talk-review";
 import { memorySpendSeam } from "@/lib/maya-spend-seam";
 import { createTextSession } from "@/lib/maya-text";
@@ -15,7 +16,7 @@ const GOOD = reply("Let's look at the ones. What is 12 minus 8?", "guide", { ste
 function call(answer: (brief: TurnBrief, n: number) => unknown, more: Partial<Parameters<typeof createTextSession>[0]> = {}) {
   let now = T0;
   const model = conversationalFake({ answer });
-  const session = createTextSession({ callId: "voice-first", package: PKG, model, clock: () => (now += 500), random: 3, childName: "Ava", reviewer: fakeTalkReviewer(), prepareExpected: false, ...more });
+  const session = createTextSession({ mathReviewer: fakeMathReviewer(), callId: "voice-first", package: PKG, model, clock: () => (now += 500), random: 3, childName: "Ava", reviewer: fakeTalkReviewer(), prepareExpected: false, ...more });
   return { session, model };
 }
 const lastAttempts = (s: ReturnType<typeof call>["session"]) => s.trace().turns.filter((t) => t.kind === "maya").at(-1)!.attempts!.map((a) => [a.source, a.refusal?.say ?? null]);
