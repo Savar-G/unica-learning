@@ -2,8 +2,10 @@ import { describe, expect, it, vi } from "vitest";
 import { openRouterClient } from "@/lib/ai-openrouter";
 import { callSpend, createSpendLedger, spendConfig, usdToMicros, RESERVATION_TTL_MS, RESERVE_USD, WEEK_MICROS, type Charge, type SpendCall } from "@/lib/maya-spend";
 import { meteredAi, SpendRefused } from "@/lib/maya-spend-ai";
-import { BLOCK_ATTEMPTS, BLOCK_RENEW_MS, BLOCK_RETIRE_MS, SPECULATIVE_PER_TURN } from "@/lib/maya-spend-block";
+import { BLOCK_ATTEMPTS, BLOCK_DRAIN_MS, BLOCK_RENEW_MS, BLOCK_RETIRE_MS, SPECULATIVE_PER_TURN } from "@/lib/maya-spend-block";
 import { memorySpendStore } from "@/lib/maya-spend-memory";
+import { PREPARE_LIMIT_MS, PREPARE_STOP_GRACE_MS, preparedReplies } from "@/lib/maya-prepared";
+import type { TurnBrief } from "@/lib/maya-model";
 
 const P = "11111111-1111-4111-8111-111111111111";
 const C = "22222222-2222-4222-8222-222222222222";
@@ -370,4 +372,67 @@ describe("the seam the text session gets (agreed with the Maya lead)", () => {
     b.newTurn();
     expect(takes()).toBe(true);
   });
+});
+
+describe("thrown-away prepared answers in the week's count", () => {
+  const throwAway = async (cost: number | null) => {
+    const t = setup();
+    const b = t.spend.budget(voice);
+    await b.open();
+    b.newTurn();
+    const cache = preparedReplies({ id: "m", promptVersion: "t", output: 3, propose: (_brief, _signal, _onText, onCost) => new Promise((resolve, reject) => setTimeout(() => {
+      if (cost === null) return reject(new Error("the connection was lost"));
+      onCost!(cost);
+      resolve({});
+    }, 2_000)) }, b.seam, () => 0);
+    cache.start("k", {} as TurnBrief, { text: "6", reason: "interim" }, b.seam.take("speculative")!);
+    cache.discard(cache.get("k")!, "not_plain", 0);
+    return { ...t, b };
+  };
+  const faked = async (run: () => Promise<void>) => {
+    vi.useFakeTimers();
+    try { await run(); } finally { vi.useRealTimers(); }
+  };
+
+  it("counts CAD 0.0072 for a cost of USD 0.0051, and the CAD 0.21 held, not CAD 0.294, when no cost comes", () => faked(async () => {
+    for (const [cost, micros] of [[0.0051, 7_140], [null, 210_000]] as const) {
+      const t = await throwAway(cost);
+      expect(await t.week()).toBe(BLOCK_ATTEMPTS * t.m);
+      const drained = t.b.drained();
+      await vi.advanceTimersByTimeAsync(2_000);
+      await drained;
+      expect(t.blocks()).toMatchObject([{ settled: true, cost: micros }]);
+      expect(await t.week()).toBe(micros);
+    }
+  }));
+
+  it("keeps the money held until the cost is known, so live answers cannot pass the week", () => faked(async () => {
+    const t = await throwAway(0.0051);
+    const live = Array.from({ length: BLOCK_ATTEMPTS }, () => t.b.take("model"));
+    expect(live.filter(Boolean)).toHaveLength(BLOCK_ATTEMPTS - 1);
+  }));
+
+  it("waits at the call's end for a cost still on its way, but not past its limit", () => faked(async () => {
+    const t = await throwAway(0.0051);
+    await t.b.stop();
+    expect(t.blocks()).toMatchObject([{ settled: false }]);
+    let done = false;
+    void t.b.drained().then(() => { done = true; });
+    await vi.advanceTimersByTimeAsync(1_999);
+    expect(done).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(done).toBe(true);
+
+    const stuck = setup();
+    const b = stuck.spend.budget(voice);
+    await b.open();
+    expect(b.take("model")).not.toBeNull();
+    let over = false;
+    void b.drained().then(() => { over = true; });
+    await vi.advanceTimersByTimeAsync(BLOCK_DRAIN_MS - 1);
+    expect(over).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(over).toBe(true);
+    expect(PREPARE_LIMIT_MS + PREPARE_STOP_GRACE_MS).toBeLessThan(BLOCK_DRAIN_MS);
+  }));
 });

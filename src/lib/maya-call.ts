@@ -334,6 +334,7 @@ export interface VoiceCall {
   spoken(text: string): Promise<void>;
   end(how: FinishOptions): Promise<void>;
   settled(): Promise<void>;
+  spendSettled(): Promise<void>;
 }
 
 export type OpenVoiceResult = { ok: true; call: VoiceCall } | { ok: false; error: "not_found" | "not_voice" | "ended" | "conflict" | "model_unavailable" | "unavailable" | "not_live" };
@@ -1324,6 +1325,7 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
           await settledBudget;
         },
         settled: () => queue,
+        spendSettled: () => budget?.drained() ?? Promise.resolve(),
       };
       return { ok: true, call };
     },
