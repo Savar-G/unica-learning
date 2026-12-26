@@ -36,6 +36,28 @@ export function partPairs(op: Pair): AnswerValue[][] {
   ];
 }
 
+type Halves = { whole: number; part: FractionParts | null };
+
+function joined(a: Halves, b: Halves, sign: 1 | -1): AnswerValue & { type: "fraction" } {
+  const x = a.part ?? parts(0, 1), y = b.part ?? parts(0, 1);
+  const denominator = lcm(x.denominator, y.denominator);
+  return { type: "fraction", numerator: (a.whole + sign * b.whole) * denominator + x.numerator * (denominator / x.denominator) + sign * y.numerator * (denominator / y.denominator), denominator };
+}
+
+export function partialResults(op: Pair): AnswerValue[] {
+  const [x, y] = op.operands.map(split);
+  const sign = op.kind === "fraction-add" ? 1 : -1;
+  const half = (a: Halves, b: Halves) => (b.whole > 0 && b.part ? [joined(a, { ...b, part: null }, sign), joined(a, { ...b, whole: 0 }, sign)] : []);
+  return [...half(x, y), ...(sign === 1 ? half(y, x) : [])].filter((v) => v.numerator > 0);
+}
+
+export function reversedPart(op: Pair): AnswerValue | null {
+  const [x, y] = op.operands.map(split);
+  if (op.kind !== "fraction-subtract" || !x.part || !y.part) return null;
+  const back = joined({ whole: 0, part: y.part }, { whole: 0, part: x.part }, -1);
+  return back.numerator > 0 ? back : null;
+}
+
 function common(a: FractionParts, b: FractionParts, out: WorkedStep[]): [FractionParts, FractionParts] {
   if (a.denominator === b.denominator) return [a, b];
   const d = lcm(a.denominator, b.denominator);

@@ -44,6 +44,7 @@ export interface SayRules {
   heardColumn?: { operands: readonly [number, number]; op: "minus" | "plus" } | null;
   childDid?: ChildDid;
   equalForms?: readonly string[];
+  ownPart?: { fraction: SayValue; whole: SayValue } | null;
 }
 
 export interface ChildDid {
@@ -685,8 +686,9 @@ export function checkSentence(sentence: string, rules: SayRules, index = 0): Say
   }
   if (rules.stance === "right" && NEGATE_WORDS.test(text.trim())) return no("wrong_stance", "The child's answer is right this turn: do not say it is wrong.");
   if (rules.stance === "wrong" && deniesWrongMixed(text.trim(), rules.wrong)) return { ok: true, sentences: [sentence] };
+  const ownPart = rules.ownPart && !within(rules.ownPart.whole, tokens) ? rules.ownPart.fraction : null;
   for (const t of sayNumbers(text)) {
-    if (rules.equalForms?.includes(t.key)) continue;
+    if (rules.equalForms?.includes(t.key) || (ownPart && sameSayValue(t, ownPart))) continue;
     if (within(t, rules.answer)) return no("reveals_answer", `"${t.text}" is the answer: the child has not found it yet.`);
     if (within(t, rules.forbidden) && !(within(t, rules.shown) && !claims)) return no("reveals_step", `"${t.text}" is the value of a step the child has not done: never say it.`);
     if (!within(t, rules.allowed) && !within(t, rules.shown)) return no("number_not_allowed", `"${t.text}" is not a number of this question or this turn: use only the numbers in the brief.`);

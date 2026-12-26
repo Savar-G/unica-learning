@@ -1,0 +1,112 @@
+import { describe, expect, it } from "vitest";
+import type { MathReviewInput } from "@/lib/maya";
+import { fakeMathReviewer } from "@/lib/maya-math-review";
+import { conversationalFake, reply } from "@/lib/maya-model-fake";
+import { fakeTalkReviewer } from "@/lib/maya-talk-review";
+import { createTextSession } from "@/lib/maya-text";
+import { operationResult, type AnswerValue, type FractionOperand, type Operation, type OperationPackage, type QuestionPackage } from "@/lib/question-package";
+import { upgradedFractionPackage } from "@/lib/workbook-v2-publish/fraction-copy";
+
+const F = (numerator: number, denominator: number) => ({ type: "fraction" as const, numerator, denominator });
+const M = (whole: number, numerator: number, denominator: number) => ({ type: "mixed" as const, whole, numerator, denominator });
+const printed = (v: FractionOperand) => (v.type === "number" ? String(v.value) : v.type === "fraction" ? `${v.numerator}⁄${v.denominator}` : `${v.whole} ${v.numerator}⁄${v.denominator}`);
+
+function question(kind: "fraction-add" | "fraction-subtract", a: FractionOperand, b: FractionOperand): OperationPackage {
+  const op: Operation = { kind, operands: [a, b] };
+  return upgradedFractionPackage({
+    id: "v2:composed-synthetic/1/back/1", ref: { source: "workbook", workbookId: "55555555-5555-4555-8555-555555555555", page: 31, question: 1 }, templateId: null, textSource: "code",
+    text: `${printed(a)} ${kind === "fraction-add" ? "+" : "−"} ${printed(b)} = □`,
+    item: { format: "write-number", scorable: false, parentChecked: false, regions: [{ id: "answer", kind: "box", label: null, answer: operationResult(op) }], checks: [], error: null },
+    answer: null, operation: null, steps: [], skill: { standard: "3.5", skills: [] }, level: 5, difficulty: 2, wrongAnswers: [], easierExample: null,
+  } as QuestionPackage) as OperationPackage;
+}
+
+const CARRY = question("fraction-add", M(7, 12, 17), M(8, 14, 17));
+const BORROW = question("fraction-subtract", M(5, 1, 14), M(2, 9, 14));
+const HALF = question("fraction-subtract", F(5, 6), F(1, 3));
+const answered = (value: AnswerValue, verdict: string, step = "result") => ({ answers: [{ value, step, problem: "target", verdict }] });
+
+async function turn(pkg: OperationPackage, child: string, say: string, options: { reading?: unknown; act?: string; stream?: boolean } = {}) {
+  const parts: string[] = [];
+  const math = fakeMathReviewer();
+  const out = reply(say, (options.act ?? "guide") as "guide", { step: "combine", ...(options.reading ? { reading: options.reading as never } : {}) });
+  const session = createTextSession({
+    callId: "mixed-say", package: pkg, clock: () => 10_000, random: 3, childName: "Ava", reviewer: fakeTalkReviewer(), mathReviewer: math,
+    model: conversationalFake({ answer: () => out, ...(options.stream ? { stream: { chunk: 7 } } : {}) }), ...(options.stream ? { onSayPart: (x: string) => parts.push(x) } : {}),
+  });
+  await session.start();
+  parts.length = 0;
+  const said = (await session.child(child)).say.join(" ");
+  return { said, parts: parts.join(" "), asked: math.requests.at(-1) as MathReviewInput | undefined };
+}
+
+describe("a wrong mixed answer", () => {
+  it.each([
+    [CARRY, "I got 15 and 9/17.", M(15, 9, 17), "15 9/17", "the whole number 15 is not right and the fraction 9/17 is right"],
+    [BORROW, "I got 3 and 8/14.", M(3, 8, 14), "3 8/14", "the whole number 3 is not right and the fraction 8/14 is not right"],
+  ] as const)("tells the reviewer it is wrong, and which part", async (pkg, child, value, shown, fact) => {
+    const r = await turn(pkg, child, `${child.slice(6, -1)} isn't right yet. What do you notice about the fractions?`, { reading: answered(value, "wrong") });
+    expect(r.said).toContain("isn't right yet.");
+    expect(r.asked?.childAnswer).toMatchObject({ value: shown, verdict: "wrong" });
+    expect(r.asked?.childFacts.join(" ")).toContain(fact);
+  });
+
+  it("says when the child took the fractions the wrong way round", async () => {
+    const line = "1/14 is smaller than 9/14. What could you try next?";
+    const back = await turn(BORROW, "I got 3 and 8/14.", line, { reading: answered(M(3, 8, 14), "wrong") });
+    expect(back.asked?.childFacts.join(" ")).toContain("wrong way round");
+    const other = await turn(BORROW, "I got 3 and 5/14.", line, { reading: answered(M(3, 5, 14), "wrong") });
+    expect(other.asked?.childFacts.join(" ")).not.toContain("wrong way round");
+  });
+
+  it("lets Maya name the child's own right fraction, but never the whole answer", async () => {
+    const reading = answered(M(15, 9, 17), "wrong");
+    const fine = "Your 9/17 is fine, but look again at the whole number.";
+    expect((await turn(CARRY, "I got 15 and 9/17.", `${fine} What could you try next?`, { reading })).said).toContain(fine);
+    for (const leak of ["The answer is 16 and 9/17.", "Your 9/17 goes with 16."]) {
+      expect((await turn(CARRY, "I got 15 and 9/17.", `${leak} What could you try next?`, { reading })).said).not.toContain(leak);
+    }
+    expect((await turn(CARRY, "I got 15 and 4/17.", `${fine} What could you try next?`, { reading: answered(M(15, 4, 17), "wrong") })).said).not.toContain("9/17");
+  });
+
+  it.each([["4 and 15/14.", F(15, 14)], ["4 and 6/14.", null], ["3 and 1/14.", null]])("does not call true work on the way wrong: %s", async (child, borrowed) => {
+    const r = await turn(BORROW, child, "1 whole is the same as 14/14. What could you try next?", borrowed ? { reading: answered(borrowed, "right", "borrow") } : {});
+    expect(r.asked?.childAnswer?.verdict).not.toBe("wrong");
+    expect(r.asked?.childFacts.join(" ")).not.toContain("not right");
+  });
+});
+
+describe("a right amount that is not in simplest form yet", () => {
+  const cases = [[HALF, "3/6.", "3/6", F(3, 6)], [BORROW, "2 and 6/14.", "2 and 6/14", M(2, 6, 14)]] as const;
+  const readings = (value: AnswerValue) => [undefined, answered(value, "right", "combine"), answered(value, "wrong")];
+
+  it.each(cases)("as the first words gets a real reply, whatever the model read (%#)", async (pkg, child, own, value) => {
+    for (const reading of readings(value)) for (const stream of [false, true]) {
+      const say = `Yes, ${own} is the right amount. Can you write it with smaller numbers?`;
+      expect((await turn(pkg, child, say, { reading, stream })).said).toBe(say);
+    }
+  });
+
+  it.each(cases)("never says the simplest form or calls the amount wrong (%#)", async (pkg, child, own) => {
+    const simplest = pkg === HALF ? "1/2" : "2 and 3/7";
+    expect((await turn(pkg, child, `${own} is the same as ${simplest}. Can you see why?`)).said).not.toContain(simplest);
+    const r = await turn(pkg, child, `${own} isn't right. What could you try next?`);
+    expect(r.said).not.toContain("isn't right");
+    expect(r.said).toMatch(/right amount|same amount|equal to|right value/);
+  });
+
+  it("lets Maya name the two numbers to divide", async () => {
+    const line = "6 and 14 can both be divided by 2.";
+    expect((await turn(BORROW, "2 and 6/14.", `${line} What do you get?`)).said).toContain(line);
+  });
+
+  it.each(["Is it 3/6?", "I think 3/6 maybe.", "My friend says 3/6."])("is not credited when the child is not sure or it is not theirs: %s", async (child) => {
+    expect((await turn(HALF, child, "Yes, 3/6 is the right amount. What could you try next?")).said).not.toMatch(/^Yes, 3\/6/);
+  });
+});
+
+it("a right mixed answer lets Maya say why it is in simplest form", async () => {
+  const line = "3 and 7 share no number except 1.";
+  const r = await turn(BORROW, "2 and 3/7.", `That's right: 2 and 3/7. ${line}`, { act: "accept_answer", reading: answered(M(2, 3, 7), "right") });
+  expect(r.said).toContain(line);
+});
