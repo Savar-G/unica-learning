@@ -117,7 +117,11 @@ export default async function ReportPage({ params, searchParams }: PageProps<"/a
     nextStepStart(db, childId),
     offersPlan ? db.from("children").select("country").eq("id", childId).maybeSingle() : null,
   ]);
-  if (region && !start.saved && (region.error || region.data?.country === "US")) return readOnly;
+  if (region && !start.saved && (region.error || region.data?.country === "US")) {
+    const newTest = await newTestOffer(parent, childId);
+    if (newTest?.state.kind !== "open") return readOnly;
+    return reportFrame(shell, reportTitle, <ReportCard view={report.view} readOnly nextSlot={<Link className="btn" href={newTest.href}>{newTest.label}</Link>} />);
+  }
   const view = { ...report.view, planOffer: offersPlan ? await showFamilyPlanOffer(parent, childId) : null };
 
   const shown = (await parentDashboard())?.children.find((c) => c.id === childId) ?? null;

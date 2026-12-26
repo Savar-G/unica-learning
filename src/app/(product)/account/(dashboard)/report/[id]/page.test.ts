@@ -351,6 +351,16 @@ describe("an older report of a child in the United States", () => {
     expect(planOffer).not.toHaveBeenCalled();
   });
 
+  it.each([false, true])("offers a new test in place of the plan (parent dashboard: %s)", async (dashboard) => {
+    state.country = "US";
+    state.retake = { kind: "open", resume: false } as typeof state.retake;
+    if (dashboard) state.dashboard = { children: [], remembered: null, pinSet: true, timeZoneSaved: true };
+    const out = await open();
+    expect(out).toContain(`href="/account/start/${CHILD}"`);
+    expect(out).toContain("Start a new test");
+    expect(out).not.toMatch(/CAD|USD|Start Leah/);
+  });
+
   it("keeps the saved card's own page after a move", async () => {
     state.country = "US";
     state.saved = true;
