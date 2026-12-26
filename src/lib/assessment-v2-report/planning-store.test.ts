@@ -2,6 +2,7 @@ import { createClient } from "@supabase/supabase-js";
 import { expect, it, vi } from "vitest";
 import { toJson, type Database, type Json } from "@/lib/database";
 import { memoryBankStore } from "@/lib/workbook-v2-bank/memory-store";
+import { supabaseBankStore } from "@/lib/workbook-v2-bank/supabase-store";
 import type { ReportPlanningInput } from "./planning";
 import type { Workbook1Plan } from "./workbook-plan";
 
@@ -237,4 +238,60 @@ it("surfaces a missing committed_start column as a failed read", async () => {
     missingColumn: true,
   });
   await expect(store.state(input)).rejects.toThrow("start decision read");
+});
+
+function liveTopicStore(reply: Response) {
+  const queries: URL[] = [];
+  const db = createClient<Database>("https://fixture.invalid", "test-key", {
+    db: { retry: false },
+    global: { fetch: async (request) => {
+      const url = new URL(String(request));
+      if (url.pathname.endsWith("/bank_levels")) return Response.json([
+        { id: "three", display_name: "3", status: "live" },
+        { id: "four", display_name: "4", status: "live" },
+        { id: "five", display_name: "5", status: "retired" },
+      ]);
+      if (url.pathname.endsWith("/bank_snapshots")) {
+        const level = url.searchParams.get("level_id")?.replace(/^eq\./, "");
+        return Response.json([
+          { id: `old-${level}`, scope: "full" },
+          { id: `new-${level}`, scope: "full", content_hash: `hash-${level}` },
+        ]);
+      }
+      queries.push(url);
+      return reply;
+    } },
+  });
+  return { store: supabaseReportPlanningStore(db, supabaseBankStore(db)), queries };
+}
+
+const liveTopic = { code: "3-2", title: "Counting", sheets: ["sheet-b", "sheet-a"] };
+
+it("reads only the ordered topic fields for the latest live snapshots and keeps levels with no topics", async () => {
+  const topics = [liveTopic, { code: "3-10", title: "Arrays", sheets: [] }];
+  const { store, queries } = liveTopicStore(Response.json(topics.map(topic => ({ snapshot_id: "new-three", ...topic }))));
+  await expect(store.liveLevels()).resolves.toEqual([
+    { levelId: "three", levelName: "3", snapshotId: "new-three", hash: "hash-three", topics },
+    { levelId: "four", levelName: "4", snapshotId: "new-four", hash: "hash-four", topics: [] },
+  ]);
+  expect(queries).toHaveLength(1);
+  expect(queries[0].pathname).toBe("/rest/v1/bank_snapshot_items");
+  expect(Object.fromEntries(queries[0].searchParams)).toEqual({
+    select: "snapshot_id,code:content->code,title:content->title,sheets:content->sheets",
+    snapshot_id: "in.(new-three,new-four)", kind: "eq.topic", order: "snapshot_id.asc,position.asc", limit: "1000",
+  });
+});
+
+it.each([
+  { snapshot_id: " " }, { code: false }, { title: 24 }, { title: " " }, { sheets: null }, { sheets: ["sheet", 1] },
+])("rejects a malformed live topic with %j", async (invalid) => {
+  const { store } = liveTopicStore(Response.json([{ snapshot_id: "new-three", ...liveTopic, ...invalid }]));
+  await expect(store.liveLevels()).rejects.toThrow("malformed live topic");
+});
+
+it("fails a live topic read on a database error or a potentially truncated response", async () => {
+  const failed = liveTopicStore(Response.json({ message: "read failed" }, { status: 500 }));
+  await expect(failed.store.liveLevels()).rejects.toThrow("live topics read");
+  const capped = liveTopicStore(Response.json(Array(1000).fill({ snapshot_id: "new-three", ...liveTopic })));
+  await expect(capped.store.liveLevels()).rejects.toThrow("live topics read");
 });
