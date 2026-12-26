@@ -46,3 +46,16 @@ it("still sends a signed-in parent to their account, never to the guest v2 test"
   await expect(open()).rejects.toThrow("REDIRECT /account");
   expect(access).not.toHaveBeenCalled();
 });
+
+it("checks the session and gate again after rendering signup and propagates failures", async () => {
+  vi.stubEnv("ASSESSMENT_V2_ENABLED", "on");
+  vi.stubEnv("SIGNUP_PAUSE_FROM", undefined);
+  access.mockResolvedValueOnce({ open: false, parentId: null });
+  await expect(open()).resolves.toBeTruthy();
+  signedIn.mockRejectedValueOnce(new Error("session unavailable"));
+  await expect(open()).rejects.toThrow("session unavailable");
+  expect(access).toHaveBeenCalledOnce();
+  access.mockRejectedValueOnce(new Error("gate unavailable"));
+  await expect(open()).rejects.toThrow("gate unavailable");
+  await expect(open()).rejects.toThrow("REDIRECT /start/test");
+});
