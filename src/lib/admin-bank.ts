@@ -40,12 +40,12 @@ function topicsInOrder(rows: LevelRows): { topic: TopicRow; number: number; shee
   }));
 }
 
-function bucketsOf(rows: LevelRows, reviews: readonly ReviewRow[], openComments: ReadonlyMap<string, number>): Map<string, { state: SheetState; bucket: SheetBucket }> {
+function sheetReviewsFor(rows: LevelRows, reviews: readonly ReviewRow[], openComments: ReadonlyMap<string, number>) {
   const inputsOf = sheetInputsOf(rows);
-  return new Map(live(rows.sheets).map((sheet) => {
-    const state = sheetState(sheet, reviews, inputsOf(sheet.sheet_id));
-    return [sheet.sheet_id, { state, bucket: sheetBucket(state, openComments.get(sheet.sheet_id) ?? 0) }];
-  }));
+  return (sheet: SheetRow) => {
+    const state = sheetState(sheet, reviews, inputsOf);
+    return { state, bucket: sheetBucket(state, openComments.get(sheet.sheet_id) ?? 0) };
+  };
 }
 
 export interface FounderSign { founder: CurriculumFounder; name: string; approved: boolean; at: string | null; by: string | null }
@@ -113,12 +113,12 @@ export interface LevelSummary {
 
 export function levelSummary(listing: LevelListing, rows: LevelRows, reviews: readonly ReviewRow[], openComments: ReadonlyMap<string, number>, snapshots: readonly Pick<SnapshotMeta, "version">[]): LevelSummary {
   const level = rows.level ?? listing;
-  const buckets = bucketsOf(rows, reviews, openComments);
+  const reviewOf = sheetReviewsFor(rows, reviews, openComments);
   return {
     id: level.id, name: levelLabel(level.display_name), status: level.status,
     version: snapshots.length > 0 ? Math.max(...snapshots.map((s) => s.version)) : null,
     topics: live(rows.topics).length,
-    sheets: countBuckets(topicsInOrder(rows).flatMap((t) => t.sheets).map((s) => buckets.get(s.sheet_id)!.bucket)),
+    sheets: countBuckets(topicsInOrder(rows).flatMap((t) => t.sheets).map((s) => reviewOf(s).bucket)),
   };
 }
 
@@ -127,12 +127,12 @@ export interface TopicListEntry { id: string; code: string; title: string; stand
 export function topicList(rows: LevelRows, reviews: readonly ReviewRow[], openComments: ReadonlyMap<string, number>, signoffs: readonly SignoffRow[], ladder: readonly LadderLine[] | null): TopicListEntry[] {
   if (!rows.level) return [];
   const name = rows.level.display_name;
-  const buckets = bucketsOf(rows, reviews, openComments);
+  const reviewOf = sheetReviewsFor(rows, reviews, openComments);
   return topicsInOrder(rows).map(({ topic, number, sheets }) => {
     const code = displayCode(name, number);
     return {
       id: topic.id, code, title: topic.title, standardsTags: topic.standards_tags,
-      sheets: countBuckets(sheets.map((s) => buckets.get(s.sheet_id)!.bucket)),
+      sheets: countBuckets(sheets.map((s) => reviewOf(s).bucket)),
       signoff: topicSignoff(topic.code, sheets, signoffs, ladder),
     };
   });
@@ -211,12 +211,12 @@ export function topicPage({ rows, topicId, reviews, openComments, signoffs, ladd
   if (at < 0) return null;
   const { topic, number, sheets } = ordered[at];
   const code = displayCode(name, number);
-  const buckets = bucketsOf(rows, reviews, openComments);
+  const reviewOf = sheetReviewsFor(rows, reviews, openComments);
   const before = ordered.slice(0, at).reduce((n, t) => n + t.sheets.length, 0);
   const { drops, other } = climbOf(problems);
   const views = sheets.map((sheet, i): TopicSheetView => {
     const page = frontPage(before + i);
-    const { state, bucket } = buckets.get(sheet.sheet_id)!;
+    const { state, bucket } = reviewOf(sheet);
     return {
       sheetId: sheet.sheet_id, number: i + 1, kind: sheet.kind, revision: sheet.revision, firstPage: page, state, bucket,
       sides: SIDES.map((side, s): SideView => {
