@@ -78,6 +78,92 @@ async function started(s: ReturnType<typeof setup>) {
   return start.runId;
 }
 
+async function readyToRender(pageCount: number) {
+  const s = setup();
+  const id = await started(s);
+  const { draftKey } = s.runs.runs.get(id)!;
+  s.drafts.drafts.set(draftKey, {
+    id: draftKey, childId: CHILD, number: 1, levels: [1], profileBuild: null, model: "fake",
+    pages: Array.from({ length: pageCount }, (_, i) => ({
+      number: i + 1, type: "blank", dayLabel: null, day: null, pageOfDay: null, qrToken: s.deps.qrToken(),
+      fit: { status: "not-needed" }, attempts: 0, questions: [], content: { kind: "blank", id: String(i), level: 1 },
+    })),
+    counts: { pages: pageCount, questions: 0, checked: 0, notChecked: 0, failed: 0, failedPages: 0 },
+  });
+  return { ...s, id, draftKey };
+}
+
+describe("draft file uploads", () => {
+  it("drains started writes after a lost response, cleans up the whole attempt, then retries in page order", async () => {
+    const s = await readyToRender(84);
+    s.drafts.drafts.get(s.draftKey)!.pages[0].fit = { status: "failed", problems: [{ question: null, reason: "overflow" }] };
+    const attempted: string[] = [];
+    const cleanups: { paths: string[]; active: number }[] = [];
+    let attempt = 0, active = 0, peak = 0;
+    s.deps.fileKey = () => `attempt${++attempt}`;
+    s.deps.files = {
+      async put(file) {
+        const n = attempt === 1 ? attempted.push(file.path) : 0;
+        peak = Math.max(peak, ++active);
+        try {
+          if (n !== 5) await new Promise<void>(resolve => setImmediate(resolve));
+          await s.files.put(file);
+          if (n === 5) throw new Error("lost upload response");
+          if (n === 6) throw new Error("later failure");
+        } finally { active--; }
+      },
+      async remove(paths) {
+        cleanups.push({ paths: [...paths], active });
+        await s.files.remove(paths);
+      },
+    };
+    expect(await runWorkbookJob(s.id, s.deps)).toBe("done");
+    expect({ attempt, peak, active }).toEqual({ attempt: 2, peak: 8, active: 0 });
+    expect(attempted).toHaveLength(9);
+    expect(attempted[0]).toContain("/proof-1-");
+    expect(cleanups).toEqual([{ paths: attempted, active: 0 }]);
+    expect((await s.runs.run(s.id))!.errors.map(e => e.error)).toEqual(["lost upload response"]);
+    expect(s.runs.revisions).toHaveLength(1);
+    const rendering = s.runs.revisions[0].rendering!;
+    expect(rendering.pages.map(p => p.number)).toEqual(Array.from({ length: 84 }, (_, i) => i + 1));
+    expect([...s.files.files.keys()].sort()).toEqual([rendering.pdfPath, ...rendering.pages.map(p => p.image.path)].sort());
+    expect(new TextDecoder().decode(s.files.files.get(rendering.pdfPath!)!.bytes)).toBe("%PDF-fake");
+    for (const page of rendering.pages) {
+      expect(new TextDecoder().decode(s.files.files.get(page.image.path)!.bytes)).toBe(`png-${page.proof ? 1 : page.number - 1}`);
+    }
+  });
+
+  it.each([3, 84])("cancels a %i-page upload and removes late writes without saving or retrying", async pageCount => {
+    const s = await readyToRender(pageCount);
+    const finish = vi.spyOn(s.runs, "finish");
+    const entered = Promise.withResolvers<void>(), release = Promise.withResolvers<void>();
+    const writes: string[] = [];
+    s.deps.files = { ...s.files, async put(file) {
+      writes.push(file.path);
+      entered.resolve();
+      await release.promise;
+      await s.files.put(file);
+    } };
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    const job = runWorkbookJob(s.id, { ...s.deps, stopCheckMs: 100 });
+    try {
+      await entered.promise;
+      expect(await s.runs.stop(s.id, ADMIN)).toBe("stopped");
+      await vi.advanceTimersByTimeAsync(100);
+      release.resolve();
+      expect(await job).toBe("stale");
+      expect(writes).toHaveLength(Math.min(8, pageCount + 1));
+      expect(finish).not.toHaveBeenCalled();
+      expect(s.files.files.size).toBe(0);
+      expect(s.runs.revisions).toHaveLength(0);
+      expect(await s.runs.run(s.id)).toMatchObject({ attempts: 1, errors: [] });
+    } finally {
+      release.resolve();
+      vi.useRealTimers();
+    }
+  });
+});
+
 describe("a run", () => {
   it("makes no pages for a child placed in Level 2 since, and none when that cannot be read", async () => {
     const reason = "This child was placed in Level 2. Level 2 workbooks aren't ready yet.";
@@ -184,6 +270,32 @@ describe("a run", () => {
     expect(asked).toHaveLength(10);
     expect(pages.every((p) => p.layoutGate?.outcome === "unknown")).toBe(true);
     expect(pages.filter((p) => !asked.includes(p.number)).every((p) => p.layoutGate!.reason.includes("not checked"))).toBe(true);
+  });
+
+  it("asks only the missing pages again when saving a page layout check fails", async () => {
+    const asked: number[] = [];
+    const pageGates: PageGateChecker = {
+      model: "typesafe/jev-1.14",
+      check: async (n) => {
+        asked.push(n);
+        return { callKey: pageGateKey(n), questionId: `page-${n}`, model: "typesafe/jev-1.14", thresholdVersion: 1, outcome: "pass", flags: [], probabilities: {}, reason: null };
+      },
+    };
+    let files = 0;
+    const s = setup({ pageGates });
+    s.deps.fileKey = () => `f${++files}`;
+    const id = await started(s);
+    const save = s.runs.saveGates.bind(s.runs);
+    let broken = true;
+    s.runs.saveGates = async (run, lease, rows) => {
+      if (broken && rows[0].callKey === "page:6") { broken = false; throw new Error("the database is unavailable"); }
+      return save(run, lease, rows);
+    };
+    expect(await runWorkbookJob(id, s.deps)).toBe("done");
+    expect((await s.runs.run(id))!.attempts).toBe(2);
+    const rendered = s.runs.revisions[0].rendering!.pages.filter((p) => !p.proof).map((p) => p.number);
+    expect([...asked].sort((a, b) => a - b)).toEqual([...rendered, 6].sort((a, b) => a - b));
+    expect(s.runs.revisions[0].rendering!.pages.some((p) => p.layoutGate)).toBe(false);
   });
 
   it("stores a draft with its progress, its check results and revision 1 with an image of every page", async () => {

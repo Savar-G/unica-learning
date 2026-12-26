@@ -3,9 +3,10 @@ vi.mock("server-only", () => ({}));
 import type { SignoffRow } from "@/lib/admin-curriculum";
 import { editSheet } from "@/lib/workbook-v2-bank/freeze.fixtures";
 import { reviewItem } from "@/lib/workbook-v2-bank/reviews";
-import type { LevelRows, ReviewDecision } from "@/lib/workbook-v2-bank/types";
+import * as sheetInputs from "@/lib/workbook-v2-bank/sheet-inputs";
+import type { LevelRows, ReviewDecision, ReviewRow } from "@/lib/workbook-v2-bank/types";
 import { pageFile, planReview } from "@/lib/workbook-v2-review/render-plan";
-import { reviewWorld, SYNTH_LEVEL, SYNTH_SHEETS, type ReviewWorld } from "@/lib/workbook-v2-review/review.fixtures";
+import { addToday, reviewWorld, SYNTH_LEVEL, SYNTH_SHEETS, type ReviewWorld } from "@/lib/workbook-v2-review/review.fixtures";
 import { bankTopicPath, climbOf, type LadderLine, ladderDifferences, sheetBucket, topicPage, topicSignoff } from "./admin-bank";
 import { ladderLines } from "./admin-curriculum-levels";
 import { bankLevelsView, bankTopicLoad, type AdminBankDeps } from "./admin-bank-load";
@@ -62,13 +63,18 @@ describe("sheetBucket", () => {
 });
 
 describe("the levels list", () => {
-  it("gives each level its name, frozen version and sheets drafted, in review and approved", async () => {
+  it("counts sheets by level and topic without hashing when no approval has a stored hash", async ({ onTestFinished }) => {
     await decide(SYNTH_SHEETS.columns, "approved");
     await decide(SYNTH_SHEETS.bars, "changes_requested");
+    const inputsOf = vi.fn(sheetInputs.sheetInputsOf(await world.bank.readLevel(SYNTH_LEVEL)));
+    const spy = vi.spyOn(sheetInputs, "sheetInputsOf").mockReturnValue(inputsOf);
+    onTestFinished(() => spy.mockRestore());
     const view = await bankLevelsView(deps(), undefined);
     if (view === "unknown-level") throw new Error("unexpected");
     expect(view.levels).toEqual([{ id: SYNTH_LEVEL, name: "Level 99", status: "draft", version: null, topics: 1, sheets: { drafted: 1, inReview: 1, approved: 1, total: 3 } }]);
     expect(view.picked?.id).toBe(SYNTH_LEVEL);
+    expect(view.topics[0].sheets).toEqual(view.levels[0].sheets);
+    expect(inputsOf).not.toHaveBeenCalled();
   });
 
   it("counts a sheet with an open comment as in review", async () => {
@@ -178,6 +184,26 @@ describe("the climb", () => {
 });
 
 describe("the topic page", () => {
+  it("checks only page approvals in the selected topic and flags the changed story", async ({ onTestFinished }) => {
+    const rows = await world.bank.readLevel(SYNTH_LEVEL);
+    rows.topics.push({ ...rows.topics[0], id: "other", code: "99-2", position: 1 });
+    rows.sheets.push({ ...rows.sheets[0], topic_id: "other", sheet_id: "other-sheet" });
+    const before = sheetInputs.sheetInputsOf(rows);
+    const reviews = rows.sheets.map((sheet, id): ReviewRow => ({
+      id, level_id: SYNTH_LEVEL, item_kind: "sheet", item_key: sheet.sheet_id, revision: sheet.revision,
+      decision: sheet.sheet_id === SYNTH_SHEETS.bars ? "rejected" : "approved", inputs_hash: before(sheet.sheet_id),
+      reviewer: "Savar", comment: null, created_at: "2026-12-01T00:00:00Z",
+    }));
+    rows.questions.forEach(addToday);
+    const inputsOf = vi.fn(sheetInputs.sheetInputsOf(rows));
+    const spy = vi.spyOn(sheetInputs, "sheetInputsOf").mockReturnValue(inputsOf);
+    onTestFinished(() => spy.mockRestore());
+    const view = topicPage({ rows, topicId: TOPIC, reviews, openComments: new Map(), signoffs: [], ladder: null, problems: [] })!;
+    expect(view.sheets.map((s) => s.state)).toEqual(["approved", "rejected", "stale"]);
+    expect(view.counts).toEqual({ approved: 1, inReview: 2, drafted: 0, total: 3 });
+    expect(inputsOf.mock.calls).toEqual([[SYNTH_SHEETS.columns], [SYNTH_SHEETS.stories]]);
+  });
+
   it("shows the sheets in order with each side's ladder line, pages, state and the standards tags", async () => {
     await decide(SYNTH_SHEETS.bars, "approved");
     signoffs = [signoff("savar"), signoff("cedric")];

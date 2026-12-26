@@ -2,7 +2,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { describe, expect, it, vi } from "vitest";
 import { memoryTransport } from "@/lib/email-delivery-memory";
 import { memoryMonthlyStore } from "@/lib/monthly-summary-email-memory";
-import { AFTER_CLAIM_MS, CLAIM_LIMIT_MS, ONE_SEND_MS, dueMonthlyEmails, monthlyEmail, runMonthlyEmails, type MonthlyChild, type MonthlyParent, type MonthlyStore } from "@/lib/monthly-summary-email";
+import { AFTER_CLAIM_MS, CLAIM_LIMIT_MS, ONE_SEND_MS, dueMonthlyEmails, monthlyEmail, runMonthlyEmails, type MonthlyChild, type MonthlyLogEntry, type MonthlyParent, type MonthlyStore } from "@/lib/monthly-summary-email";
 import { readMonthlySummary, readOverview } from "@/lib/parent-view";
 import { memoryParentViewReaders } from "@/lib/parent-view-memory";
 import { MAX_SEND_ATTEMPTS } from "@/lib/reminders";
@@ -92,6 +92,75 @@ describe("who gets the email", () => {
   it("a delivery correction moves the first month", async () => {
     const moved = setup({ deliveries: [delivered("c1", "2026-09-20T18:00:00Z")], corrections: [{ workbookId: "wb-c1", deliveredAt: "2026-11-01T14:30:00Z", auditId: 2 }] });
     expect(await moved.run()).toMatchObject({ due: 0 });
+  });
+
+  it("opens and closes each family's local window independently on every run", () => {
+    const { parents, children, deliveries } = threeFamilies();
+    const state = {
+      parents: [
+        { ...parents[2], postal: "P0V 1G0" },
+        { ...parents[1], postal: null, timeZone: "bad/zone" },
+        { ...parents[0], postal: "P0V 1A0" },
+      ],
+      children: [
+        { ...children[1], id: "newer", province: "BC", created_at: "2026-03-01" },
+        ...children.map((child) => ({ ...child, province: "MB" })),
+      ],
+      deliveries, corrections: [], log: [],
+    };
+    const due = (at: number) => dueMonthlyEmails(state, at).map((e) => e.parentId);
+    const opens = Date.UTC(2026, 11, 1, 12);
+    const closes = Date.UTC(2026, 11, 8, 5);
+    expect(due(opens - 1)).toEqual([]);
+    expect(due(opens)).toEqual(["a", "b"]);
+    expect(due(opens + 3_600_000)).toEqual(["a", "b", "c"]);
+    expect(due(closes - 1)).toEqual(["a", "b", "c"]);
+    expect(due(closes)).toEqual(["c"]);
+    expect(due(closes + 3_600_000)).toEqual([]);
+  });
+
+  it("uses the first highest audit per workbook and ignores invalid corrected dates", () => {
+    const early = "2026-11-01T06:59:59.999Z";
+    const late = "2026-11-01T07:00:00Z";
+    const state = {
+      parents: [priya], children: [sam, leah],
+      deliveries: [samBook, leahBook, samBook, delivered("c1", "bad date", "other")],
+      corrections: [
+        { workbookId: samBook.workbookId, deliveredAt: early, auditId: 1 },
+        { workbookId: leahBook.workbookId, deliveredAt: early, auditId: 3 },
+        { workbookId: samBook.workbookId, deliveredAt: "bad date", auditId: 4 },
+        { workbookId: leahBook.workbookId, deliveredAt: late, auditId: 3 },
+        { workbookId: leahBook.workbookId, deliveredAt: late, auditId: 2 },
+      ],
+      log: [],
+    };
+    expect(dueMonthlyEmails(state, NOV_1)).toEqual([{ parentId: "p1", month: "2026-10", childIds: ["c1"], retry: null }]);
+    expect(state.children).toEqual([sam, leah]);
+  });
+
+  it("keeps input order when duplicate parent rows tie across zones", () => {
+    const east = { ...priya, timeZone: "America/Toronto" };
+    const state = {
+      parents: [east, priya, east], children: [sam, leah],
+      deliveries: [leahBook, delivered("c2", "2026-11-01T06:30:00Z")], corrections: [], log: [],
+    };
+    expect(dueMonthlyEmails(state, NOV_1).map((d) => d.childIds)).toEqual([["c1"], ["c1", "c2"], ["c1"]]);
+  });
+
+  it("takes the first log for that parent and month, with unsubscribe overriding retries", () => {
+    const retry: MonthlyLogEntry = { id: "retry", parentId: "b", month: "2026-10", kind: "monthly_summary", status: "failed", attempts: 2 };
+    const log: MonthlyLogEntry[] = [
+      { ...retry, id: "old", month: "2026-09", status: "sent" },
+      { ...retry, id: "full", parentId: "a", attempts: MAX_SEND_ATTEMPTS },
+      { ...retry, id: "again", parentId: "a" },
+      retry,
+      { ...retry, id: "later", status: "claimed" },
+      { ...retry, id: "other", parentId: "c" },
+      { ...retry, id: "off", parentId: "c", kind: "monthly_summary_unsubscribe", month: null, status: null },
+    ];
+    expect(dueMonthlyEmails({ ...threeFamilies(), corrections: [], log }, NOV_1)).toEqual([
+      { parentId: "b", month: "2026-10", childIds: ["c-b"], retry: { logId: "retry", attempts: 2 } },
+    ]);
   });
 });
 
@@ -279,11 +348,13 @@ describe("the run's time", () => {
   });
 
   it("the slowest email that starts still ends inside the time, and the next one does not start", async () => {
-    const { store, mail, clock, run } = timed(ONE_SEND_MS + 1, threeFamilies());
+    const families = threeFamilies();
+    families.parents.reverse();
+    const { store, mail, clock, run } = timed(ONE_SEND_MS + 1, families);
     const send = mail.transport.send;
     mail.transport.send = async (m) => { clock.t += AFTER_CLAIM_MS; return send(m); };
     expect(await run(slowClaim(store, clock, CLAIM_LIMIT_MS))).toMatchObject({ due: 3, sent: 1, outOfTime: true });
-    expect(store.rows()).toHaveLength(1);
+    expect(store.rows()).toMatchObject([{ parentId: "a" }]);
     expect(clock.t).toBeLessThanOrEqual(END);
   });
 

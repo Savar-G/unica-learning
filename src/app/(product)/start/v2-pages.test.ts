@@ -1,7 +1,10 @@
 import { isValidElement, type ReactElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { access } = vi.hoisted(() => ({ access: vi.fn<typeof import("@/lib/assessment-v2-attempt/access-server").assessmentV2Access>() }));
+const { access, getUser } = vi.hoisted(() => ({
+  access: vi.fn<typeof import("@/lib/assessment-v2-attempt/access-server").assessmentV2Access>(),
+  getUser: vi.fn(),
+}));
 vi.mock("server-only", () => ({}));
 vi.mock("next/headers", () => ({ headers: async () => new Headers() }));
 vi.mock("next/navigation", () => ({
@@ -10,7 +13,8 @@ vi.mock("next/navigation", () => ({
 }));
 vi.mock("@/lib/account-server", () => ({ isPhone: () => false }));
 vi.mock("@/lib/assessment-v2-attempt/access-server", () => ({ assessmentV2Access: access }));
-vi.mock("@/lib/assessment-v2-attempt/server", () => ({ reportAccount: async () => null, assessmentV2ServerDeps: () => null }));
+vi.mock("@/lib/assessment-v2-attempt/server", () => ({ assessmentV2ServerDeps: () => null }));
+vi.mock("@/lib/supabase-auth", () => ({ sessionClient: async () => ({ auth: { getUser } }) }));
 vi.mock("@/components/placement-v2", () => ({ PlacementTestV2: () => null }));
 vi.mock("@/components/placement-v2-desk", () => ({ NoticeScreen: () => null, PlacementFrame: () => null }));
 const { default: TestPage } = await import("./test/page");
@@ -23,6 +27,7 @@ const pages = [["/start/test", start], ["/start/resume", resume]] as const;
 
 beforeEach(() => {
   access.mockReset().mockResolvedValue({ open: false, parentId: null });
+  getUser.mockReset().mockResolvedValue({ data: { user: null } });
 });
 afterEach(() => { vi.unstubAllEnvs(); });
 
@@ -40,6 +45,21 @@ it.each(["on", "test-only", "off"])("sends direct new entry to signup during the
   await expect(start({ utm_source: "flyer", referral: "U-SOURCE1", token: "never-forward" }))
     .rejects.toThrow(/^REDIRECT \/start\?utm_source=flyer&referral=U-SOURCE1$/);
   expect(access).not.toHaveBeenCalled();
+  expect(getUser).not.toHaveBeenCalled();
+});
+
+it.each([true, false])("checks the report account email before passing it to the test (confirmed: %s)", async (confirmed) => {
+  const user = { id: "parent", email: "parent@example.com", email_confirmed_at: confirmed ? "2026-01-01T00:00:00Z" : null };
+  access.mockResolvedValue({ open: true, parentId: user.id });
+  getUser.mockResolvedValue({ data: { user } });
+  expect(await start()).toHaveProperty("props.children.1.props.account", confirmed ? { parentId: user.id, email: user.email } : null);
+  expect(getUser).toHaveBeenCalledOnce();
+});
+
+it("still opens the test when the report account lookup fails", async () => {
+  access.mockResolvedValue({ open: true, parentId: "parent" });
+  getUser.mockRejectedValue(new Error("offline"));
+  expect(await start()).toHaveProperty("props.children.1.props.account", null);
 });
 
 it("leaves the existing guest resume page on the v2 engine during the pause", async () => {

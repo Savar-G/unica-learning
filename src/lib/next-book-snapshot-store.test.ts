@@ -7,9 +7,9 @@ import { nextBookSnapshotStore } from "./next-book-snapshot-store";
 const ID = "00000000-0000-4000-8500-000000000001";
 
 function evidenceDb(problem?: "empty" | "error" | "missing-count" | "changed-count" | "bound") {
-  const pages = Array.from({ length: 5 }, (_, i) => ({ id: `p${i}`, print_contract: { day: i + 1 } }));
+  const pages = Array.from({ length: 5 }, (_, i) => ({ id: `p${i}`, day: i + 1 }));
   const marks = pages.flatMap(p => Array.from({ length: 3 }, (_, i) => ({
-    id: `${p.id}-${i}`, page_id: p.id, item_id: `q${i}`, printed_revision: "print", result_version: 2, observation: { state: "scored" },
+    page_id: p.id, item_id: `q${i}`, printed_revision: "print", result_version: 2, state: "scored",
   })));
   const db = createClient<Database>("https://next-book.example.test", "synthetic-key", {
     auth: { persistSession: false },
@@ -21,6 +21,7 @@ function evidenceDb(problem?: "empty" | "error" | "missing-count" | "changed-cou
         held_reason: null, actor_id: null, trigger_at: "2026-11-05", prepare_from: "2026-11-05", created_at: "2026-11-05",
       }]);
       const isMarks = url.pathname.endsWith("/scan_marking_items"), rows = isMarks ? marks : pages;
+      expect(query.get("select")).toBe(isMarks ? "page_id,item_id,printed_revision,result_version,state:observation->state" : "id,day:print_contract->day");
       const offset = Number(query.get("offset") ?? 0);
       expect(query.get("order")).toBe("id.asc");
       expect(query.get("parent_id")).toBe("eq.parent");

@@ -1,6 +1,7 @@
 "use client";
 
 import { useLayoutEffect, useRef, useState } from "react";
+import { useDemoPlayback } from "@/hooks/use-demo-playback";
 
 type Geo = { w: number; h: number; from: [number, number][]; mid: [number, number]; to: [number, number] };
 
@@ -9,7 +10,15 @@ const JOIN = 0.55;
 
 export function SourceWires() {
   const svg = useRef<SVGSVGElement>(null);
+  const playback = useDemoPlayback(svg);
   const [geo, setGeo] = useState<Geo | null>(null);
+
+  useLayoutEffect(() => {
+    const el = svg.current;
+    if (!el || typeof el.pauseAnimations !== "function" || typeof el.unpauseAnimations !== "function") return;
+    if (playback === "playing") el.unpauseAnimations();
+    else el.pauseAnimations();
+  }, [playback]);
 
   useLayoutEffect(() => {
     const box = svg.current?.parentElement;
@@ -37,7 +46,7 @@ export function SourceWires() {
   };
 
   return (
-    <svg ref={svg} className="wi-wires" width={geo?.w ?? 0} height={geo?.h ?? 0} viewBox={geo ? `0 0 ${geo.w} ${geo.h}` : undefined} aria-hidden="true">
+    <svg ref={svg} className="wi-wires" data-paused={playback !== "playing" || undefined} width={geo?.w ?? 0} height={geo?.h ?? 0} viewBox={geo ? `0 0 ${geo.w} ${geo.h}` : undefined} aria-hidden="true">
       {geo && (
         <>
           {geo.from.map((f, i) => <path key={i} id={`wiWire${i}`} className="wi-wire" d={path(f, geo.mid)} />)}

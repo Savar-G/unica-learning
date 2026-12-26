@@ -1,6 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import * as redaction from "@/lib/child-name-redaction";
 import { createTextSession } from "@/lib/maya-text";
 import { liveInstructions, liveReady, liveSession, type LiveSession } from "@/lib/maya-live";
+import * as liveBoard from "@/lib/maya-live-board";
 import { allReadings, asSaid, joinedLine, joinedTens, spelled } from "@/lib/maya-live-line";
 import type { LiveCheck } from "@/lib/maya-live-math";
 import { liveSummary } from "@/lib/maya-live-report";
@@ -1609,6 +1611,28 @@ describe("the live lesson", () => {
   });
 
   const timed = (text: string, from: number) => ({ from, steps: [{ text, to: from + 800 }] });
+  it("reuses the same words only within one recovery and starts fresh after a failure", async ({ onTestFinished }) => {
+    const { live, options } = await lesson("add-27-39");
+    const line = "I'm Robin and I got 56";
+    live.hear(line, true, timed(line, 1000));
+    live.say("Did you get 56?", 3000);
+    live.say("How did you get 56?", 4000);
+    const back = liveSession({ ...options, resume: await live.saved() });
+    const parse = vi.spyOn(liveBoard, "numbersIn");
+    const hide = vi.spyOn(redaction, "hideName");
+    onTestFinished(() => { parse.mockRestore(); hide.mockRestore(); });
+    const reads = () => [parse, hide].map((spy) => spy.mock.calls.filter(([text]) => text === line).length);
+    hide.mockImplementationOnce(() => { throw new Error("redaction failed"); });
+    expect(() => back.recover()).toThrow("redaction failed");
+    expect(reads()).toEqual([1, 1]);
+    expect(back.recover()).toEqual([]);
+    expect(reads()).toEqual([2, 2]);
+    expect(back.recover()).toEqual([]);
+    expect(reads()).toEqual([3, 3]);
+    expect(back.changed()).toEqual([]);
+    expect(back.recap()).not.toContain("Robin");
+  });
+
   it.each([["Do I carry?", "Yes!", true], ["Do I carry?", "What do you think?", false], ["Can you hear me?", "Yes!", false]])("counts Maya's answer to a question whose words came after it: %s %s", async (line, answer, helped) => {
     const { live } = await lesson("add-27-39");
     live.say("What's your first idea?", -3000);

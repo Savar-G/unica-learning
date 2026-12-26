@@ -5,9 +5,9 @@ import { randomInt, randomUUID } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { aiClient } from "@/lib/ai-client";
 import { mayaAiClient } from "@/lib/maya-ai-route";
-import { assessmentQuestionReader } from "@/lib/assessment-questions";
 import { rebuildChildProfile } from "@/lib/child-profile";
-import { childProfileAiClient, type QuestionReader } from "@/lib/child-profile-ai";
+import { childProfileAiClient } from "@/lib/child-profile-ai";
+import { childProfileQuestionReader } from "@/lib/child-profile-questions";
 import { childProfileStore } from "@/lib/child-profile-store";
 import type { Database } from "@/lib/database";
 import type { MailTransport } from "@/lib/email-delivery";
@@ -28,7 +28,6 @@ import { chargeOf, type SpendLedger } from "@/lib/maya-spend";
 import { profileAi } from "@/lib/maya-spend-ai";
 import { mayaCallSpend, mayaSpendLedger, meteredClient, preparedClient } from "@/lib/maya-spend-server";
 import { teachingReader } from "@/lib/maya-memory-server";
-import { workbookStore } from "@/lib/workbook-store";
 
 type Env = Readonly<Record<string, string | undefined>>;
 
@@ -71,10 +70,7 @@ async function rebuild(db: SupabaseClient<Database>, env: Env, ledger: SpendLedg
     const { ai, keepFindings } = plain && options.call && plain.model !== "fake"
       ? await profileAi(ledger, options.call, () => randomUUID(), (hooks) => aiClient(env, undefined, { ...hooks, usage })!)
       : { ai: plain, keepFindings: false };
-    const workbooks = workbookStore(db);
-    const tests = assessmentQuestionReader(db);
-    const questions: QuestionReader = { question: (ref) => (ref.source === "workbook" ? workbooks.question(ref) : tests.question(ref)) };
-    const result = await rebuildChildProfile(childId, { profiles: childProfileStore(db), events: learningEventStore(db), ai, keepFindings, questions });
+    const result = await rebuildChildProfile(childId, { profiles: childProfileStore(db), events: learningEventStore(db), ai, keepFindings, questions: childProfileQuestionReader(db) });
     return result.built === true;
   } catch {
     monitorProduct("maya.recovery_failed", { callId: options.call?.id, step: "profile" });

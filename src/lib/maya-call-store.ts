@@ -2,6 +2,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Json } from "@/lib/database";
 import { readInkEvent, type InkEvent } from "@/lib/board-history";
+import { limitsOf } from "@/lib/maya";
 import { FLAG_LEVELS, INK_AFTER_END_MS, INK_SAVE_GAP_MS, MAX_LATE_WORDS, type CallChange, type CallRecord, type CallStore, type ConnectionLog } from "@/lib/maya-call";
 import { withWords } from "@/lib/maya-call-keep";
 import type { SweepCallSource, SweepCursor } from "@/lib/maya-call-sweep";
@@ -245,18 +246,24 @@ export function sweepCallSource(admin: SupabaseClient<Database>): SweepCallSourc
   const bounded = (limit: number) => Math.max(1, Math.min(limit, 50));
   return {
     async liveCalls(createdBefore, after, limit) {
-      let q = admin.from("maya_calls").select("*").eq("status", "live").lte("created_at", createdBefore);
+      let q = admin.from("maya_calls")
+        .select("id, revision, status, created_at, started_at, mode, session_version:live->text->session->version, limits:live->text->session->limits")
+        .eq("status", "live").lte("created_at", createdBefore);
       if (after) q = q.or(afterFilter("created_at", after));
       const { data, error } = await q.order("created_at", { ascending: true }).order("id", { ascending: true }).limit(bounded(limit));
       if (error) throw new Error(`maya live calls: ${error.message}`);
-      return (data ?? []).map(fromCallRow);
+      return (data ?? []).map((r) => {
+        const endAtMs = r.session_version == null ? null : limitsOf({ limits: r.limits ?? undefined }).endAtMs;
+        return { id: r.id, revision: r.revision, status: r.status, createdAt: r.created_at, startedAt: r.started_at, mode: r.mode, endAtMs };
+      });
     },
     async unfinishedCalls(endedFrom, writtenBefore, after, limit) {
-      let q = admin.from("maya_calls").select("*").eq("status", "ended").gte("ended_at", endedFrom).lte("updated_at", writtenBefore);
+      let q = admin.from("maya_calls").select("id, revision, status, created_at, ended_at")
+        .eq("status", "ended").gte("ended_at", endedFrom).lte("updated_at", writtenBefore);
       q = after ? q.or(`and(or(${UNFINISHED}),or(${afterFilter("ended_at", after)}))`) : q.or(UNFINISHED);
       const { data, error } = await q.order("ended_at", { ascending: true }).order("id", { ascending: true }).limit(bounded(limit));
       if (error) throw new Error(`maya unfinished calls: ${error.message}`);
-      return (data ?? []).map(fromCallRow);
+      return (data ?? []).map((r) => ({ id: r.id, revision: r.revision, status: r.status, createdAt: r.created_at, endedAt: r.ended_at }));
     },
     async flaggedCalls(writtenFrom, after, limit) {
       let q = admin.from("maya_calls").select("id, kind, parent_id, child_id, flag, flagged_at").not("flag", "is", null).not("flagged_at", "is", null).gte("updated_at", writtenFrom);

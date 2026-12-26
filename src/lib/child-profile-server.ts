@@ -4,15 +4,14 @@ import { learnerProfile, type LearnerProfile } from "@/lib/assessment";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type { AiClient } from "@/lib/ai-client";
 import type { Database } from "@/lib/database";
-import { assessmentQuestionReader } from "@/lib/assessment-questions";
-import { childProfileAiClient, type QuestionReader } from "@/lib/child-profile-ai";
+import { childProfileAiClient } from "@/lib/child-profile-ai";
+import { childProfileQuestionReader } from "@/lib/child-profile-questions";
 import { childProfileStore } from "@/lib/child-profile-store";
 import { learningEvents } from "@/lib/learning-events";
 import { effectiveMarkingEvents } from "@/lib/scan-marking";
 import { WORKBOOK_COUNTS_CALL_EVENTS } from "@/lib/workbook-call-policy";
 import { learningEventStore } from "@/lib/learning-events-store";
 import { SUPABASE_URL } from "@/lib/supabase-public";
-import { workbookStore } from "@/lib/workbook-store";
 import type { LearnerProfileStore } from "@/lib/learner-profile";
 import { paidProfileAi } from "@/lib/paid-profile-ai";
 import { learnerProfileStore } from "@/lib/learner-profile-store";
@@ -29,10 +28,7 @@ export async function rebuildChildProfileNow(childId: string, seams?: ChildProfi
     const key = process.env.SUPABASE_SECRET_KEY;
     if (!key) return null;
     const admin = createClient<Database>(SUPABASE_URL, key, { auth: { persistSession: false, autoRefreshToken: false } });
-    const workbooks = workbookStore(admin);
-    const tests = assessmentQuestionReader(admin);
-    const questions: QuestionReader = { question: (ref) => (ref.source === "workbook" ? workbooks.question(ref) : tests.question(ref)) };
-    db = { profiles: childProfileStore(admin), events: learningEventStore(admin), ai: childProfileAiClient(), questions };
+    db = { profiles: childProfileStore(admin), events: learningEventStore(admin), ai: childProfileAiClient(), questions: childProfileQuestionReader(admin) };
   }
   try {
     const result = await rebuildChildProfile(childId, db);
@@ -128,8 +124,6 @@ export async function prepareChildProfileForWorkbook(childId: string, seams: Wor
 
 export function workbookProfileBuilder(admin: SupabaseClient<Database>, env: Record<string, string | undefined> = process.env) {
   const profiles = childProfileStore(admin);
-  const tests = assessmentQuestionReader(admin);
-  const workbooks = workbookStore(admin);
   const seams: WorkbookProfileSeams = {
     async latestFinishedBc(childId) {
       const tests = await admin.from("assessments").select("id, completed_at").eq("child_id", childId).eq("status", "completed")
@@ -145,7 +139,7 @@ export function workbookProfileBuilder(admin: SupabaseClient<Database>, env: Rec
     }),
     child: {
       profiles, events: learningEventStore(admin), ai: childProfileAiClient(env),
-      questions: { question: (ref) => ref.source === "workbook" ? workbooks.question(ref) : tests.question(ref) },
+      questions: childProfileQuestionReader(admin),
     },
   };
   return (childId: string) => prepareChildProfileForWorkbook(childId, seams);

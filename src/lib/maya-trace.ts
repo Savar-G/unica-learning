@@ -674,9 +674,6 @@ function questionPhrases(trace: MayaTrace, childName: string | null): string[] {
   return [...new Set(pieces.filter((x) => holds.test(x)))].sort((a, b) => b.length - a.length);
 }
 
-const redactDeep = (x: unknown, name: string | null): unknown =>
-  typeof x === "string" ? redactText(x, name) : Array.isArray(x) ? x.map((v) => redactDeep(v, name)) : isObject(x) ? Object.fromEntries(Object.entries(x).map(([k, v]) => [k, redactDeep(v, name)])) : x;
-
 export function spokenRedactor(): (turn: TraceTurn) => TraceTurn {
   const done = new Map<string, string>();
   const clean = (text: string) => {
@@ -689,32 +686,59 @@ export function spokenRedactor(): (turn: TraceTurn) => TraceTurn {
 }
 
 export function redactTrace(trace: MayaTrace, childName: string | null): MayaTrace {
+  const secrets = configuredSecrets();
+  function redactor(phrases: readonly string[] = []) {
+    const cache = new Map<string, string>();
+    return (text: string) => {
+      const cached = cache.get(text);
+      if (cached !== undefined) return cached;
+      const result = redactText(text, childName, secrets, phrases);
+      cache.set(text, result);
+      return result;
+    };
+  }
+
+  const clean = redactor();
   const keep = questionPhrases(trace, childName);
+  const cleanSay = keep.length ? redactor(keep) : clean;
+
+  function redactDeep(x: unknown): unknown {
+    if (typeof x === "string") return clean(x);
+    if (Array.isArray(x)) return x.map(redactDeep);
+    if (isObject(x)) return Object.fromEntries(Object.entries(x).map(([k, v]) => [k, redactDeep(v)]));
+    return x;
+  }
+
   const turns = trace.turns.map((t): TraceTurn => {
     switch (t.kind) {
       case "child":
       case "partial":
       case "maya_said":
-        return { ...t, text: redactText(t.text, childName) };
+        return { ...t, text: clean(t.text) };
       case "content_problem":
-        return { ...t, detail: redactText(t.detail, childName) };
       case "technical":
-        return { ...t, detail: redactText(t.detail, childName) };
+        return { ...t, detail: clean(t.detail) };
       case "maya":
         return {
           ...t,
           attempts: t.attempts.map((a) => ({
             ...a,
-            proposal: redactDeep(a.proposal, childName),
-            refusal: a.refusal ? { ...a.refusal, reason: redactText(a.refusal.reason, childName) } : null,
-            ...(a.talk ? { talk: a.talk.map((x) => redactDeep(x, childName) as TraceTalk) } : {}),
-            ...(a.math ? { math: a.math.map((x) => ({ ...x, sentence: redactText(x.sentence, childName), reason: redactText(x.reason, childName) })) } : {}),
+            proposal: redactDeep(a.proposal),
+            refusal: a.refusal ? { ...a.refusal, reason: clean(a.refusal.reason) } : null,
+            ...(a.talk ? { talk: a.talk.map((x) => redactDeep(x) as TraceTalk) } : {}),
+            ...(a.math ? { math: a.math.map((x) => ({ ...x, sentence: clean(x.sentence), reason: clean(x.reason) })) } : {}),
           })),
-          output: t.output ? { ...t.output, say: t.output.say.map((x) => redactText(x, childName, configuredSecrets(), keep)) } : null,
+          output: t.output ? { ...t.output, say: t.output.say.map(cleanSay) } : null,
         };
       default:
         return t;
     }
   });
-  return { ...trace, turns, ...(trace.obligations ? { obligations: trace.obligations.map((o) => ({ ...o, ...(o.text !== undefined ? { text: redactText(o.text, childName) } : {}), ...(o.alternatives ? { alternatives: o.alternatives.map((s) => redactText(s, childName)) } : {}) })) } : {}) };
+  if (!trace.obligations) return { ...trace, turns };
+  const obligations = trace.obligations.map((o) => ({
+    ...o,
+    ...(o.text !== undefined ? { text: clean(o.text) } : {}),
+    ...(o.alternatives ? { alternatives: o.alternatives.map(clean) } : {}),
+  }));
+  return { ...trace, turns, obligations };
 }

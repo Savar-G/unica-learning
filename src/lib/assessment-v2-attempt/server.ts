@@ -17,7 +17,6 @@ import type { BankStore } from "@/lib/workbook-v2-bank/types";
 import type { ClaimDeps, ClaimSession } from "./claim-route";
 import { supabaseClaimV2Store, type FinishReportFamily } from "./claim-store";
 import type { ParentStartV2Deps } from "./parent-start";
-import type { ReportAccount } from "./test-client";
 import { supabaseParentStartV2Store } from "./parent-start-store";
 import type { AttemptStartDeps } from "./start";
 import { isClearlyRushed } from "./report-reliability";
@@ -156,15 +155,6 @@ export async function ownedAttemptChildName(parentId: string, attemptId: string,
     if (error || typeof attempt?.child_id !== "string") return null;
     const { data: child, error: childError } = await db.from("children").select("first_name").eq("id", attempt.child_id).eq("parent_id", parentId).maybeSingle();
     return !childError && typeof child?.first_name === "string" && child.first_name.trim() ? child.first_name.trim() : null;
-  } catch {
-    return null;
-  }
-}
-
-export async function reportAccount(): Promise<ReportAccount | null> {
-  try {
-    const { data: { user } } = await (await sessionClient()).auth.getUser();
-    return user?.id && user.email && user.email_confirmed_at ? { parentId: user.id, email: user.email } : null;
   } catch {
     return null;
   }

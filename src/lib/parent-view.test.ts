@@ -1116,6 +1116,47 @@ describe("the Progress tab (#561, #1004)", () => {
       const readers = memoryParentViewReaders({ children: [leah], ...withTest, ...marked, switches: { progress: false, maya: false, scanPages: false } });
       await readProgress(readers.parent("parent-1"), "child-1", NOW);
       expect(readers.reads.skillTests).toBe(0);
+      expect(readers.reads.results).toBe(0);
+    });
+  });
+
+  describe("the working level for topic bars", () => {
+    const latest = test("latest", { completedAt: NOW - HOUR, unreliable: true });
+    const tests = [latest, finished, open("open"), test("sibling", { childId: "child-3", completedAt: NOW })];
+    it("uses the latest completed test for this child even when unreliable, without replaying it", async () => {
+      const reader = parent({
+        ...card, ...marked, tests, reports: [report("t1"), report("latest"), report("sibling", own.parentId, "child-3")],
+        results: [{ ...result, assessmentId: "latest", unreliable: true }],
+      });
+      const workingLevel = vi.spyOn(reader, "workingLevel");
+      const fullResult = vi.spyOn(reader, "testResult");
+      const view = await readProgress(reader, own.childId, NOW);
+      expect(workingLevel).toHaveBeenCalledExactlyOnceWith(latest);
+      expect(fullResult).not.toHaveBeenCalled();
+      expect(view?.progress?.topics).toEqual((await read({ ...withTest, ...marked }))?.progress?.topics);
+      expect(view?.progress?.topics.length).toBeGreaterThan(0);
+      expect(view?.progress?.startedOn).toBe("Oct 30");
+    });
+    it.each([
+      { reason: "missing", reports: [] },
+      { reason: "another parent's", reports: [report("latest", "parent-2")] },
+      { reason: "a sibling's", reports: [report("latest", own.parentId, "child-3")] },
+    ])("does not fall back to an older level when the latest report is $reason", async ({ reports }) => {
+      const readers = memoryParentViewReaders({ children: [leah], ...withTest, ...marked, tests, reports: [report("t1"), ...reports] });
+      const view = await readProgress(readers.parent(own.parentId), own.childId, NOW);
+      expect(view?.progress?.topics).toEqual([]);
+      expect(readers.reads.results).toBe(0);
+    });
+    it("skips the level when the child has sheet progress", async () => {
+      const readers = memoryParentViewReaders({ children: [leah], ...withTest, ...marked });
+      const sheetProgress = async () => ({ level: "Level 3", mastered: 1, pages: [], notices: [] });
+      const view = await readProgress({ ...readers.parent(own.parentId), sheetProgress }, own.childId, NOW);
+      expect(view?.sheets?.mastered).toBe(1);
+      expect(readers.reads.results).toBe(0);
+    });
+    it("keeps a missing level distinct from a failed read", async () => {
+      expect((await read({ ...withTest, ...marked, results: [{ ...result, level: { ...level, working: null } }] }))?.progress?.topics).toEqual([]);
+      await expect(read({ ...withTest, ...marked, fail: ["results"] })).rejects.toThrow("results read failed");
     });
   });
 
@@ -1124,6 +1165,7 @@ describe("the Progress tab (#561, #1004)", () => {
       const readers = memoryParentViewReaders({ children: [leah], ...withTest, skillTests: [tally("3.1", 2, 2)] });
       expect(await readProgress(readers.parent("parent-1"), "child-1", NOW)).toEqual({ child: expect.objectContaining({ id: "child-1" }), progress: null, unavailable: false });
       expect(readers.reads.skillTests + readers.reads.history).toBe(0);
+      expect(readers.reads.results).toBe(0);
     });
     it("zero marks is the empty state, not the can't-load one", async () => {
       expect(await read({ ...withTest })).toMatchObject({ progress: null, unavailable: false });

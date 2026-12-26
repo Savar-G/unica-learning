@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { pageMetadata } from "@/lib/metadata";
 import { sessionClient } from "@/lib/supabase-auth";
-import { FinishAccount } from "@/components/account";
+import { FinishAccount } from "@/components/account-signup";
 import { SupportPage } from "@/components/support-page";
 
 export const metadata = pageMetadata({

@@ -12,6 +12,7 @@ import { sheetWriting } from "@/lib/scan-sheet-writing";
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/scan-photo-server", () => ({ SCAN_BUCKET: "scan-photos", scanPath: (parent: string, photo: string) => `${parent}/${photo}/photo.jpg` }));
 import { scanCropStore } from "@/lib/scan-crops-store";
+import { readScanPreview } from "@/lib/scan-crops";
 
 const PARENT = "11111111-1111-4111-8111-111111111111", CHILD = "22222222-2222-4222-8222-222222222222", PHOTO = "33333333-3333-4333-8333-333333333333";
 const BOOK = "44444444-4444-4444-8444-444444444444", PAGE = "55555555-5555-4555-8555-555555555555";
@@ -19,9 +20,11 @@ const SIZE = { image_width: 1275, image_height: 1650 };
 type Row = Record<string, unknown>;
 const pageId = (n: number) => `66666666-6666-4666-8666-${String(n).padStart(12, "0")}`;
 
-function fakeDb(tables: Record<string, Row[]>, o: { maxRows?: number; failPagesAfter?: number } = {}) {
+function fakeDb(tables: Record<string, Row[]>, o: { maxRows?: number; failPagesAfter?: number; fail?: string } = {}) {
+  const reads: string[] = [];
   let pageReads = 0;
   const query = (table: string) => {
+    reads.push(table);
     const tests: ((r: Row) => boolean)[] = [];
     let sorted: string | null = null, limit = Infinity, offset = 0;
     const builder = {
@@ -48,7 +51,7 @@ function fakeDb(tables: Record<string, Row[]>, o: { maxRows?: number; failPagesA
         if (sorted) found.sort((a, b) => (String(a[sorted!]) < String(b[sorted!]) ? -1 : 1));
         return found.slice(offset, offset + Math.min(limit, o.maxRows ?? 1000));
       },
-      maybeSingle: async () => ({ data: builder.rows()[0] ?? null, error: null }),
+      maybeSingle: async () => table === o.fail ? { data: null, error: { message: "down" } } : { data: builder.rows()[0] ?? null, error: null },
       then: (done: (v: unknown) => unknown) => {
         if (table === "workbook_pages" && ++pageReads > (o.failPagesAfter ?? Infinity)) return Promise.resolve({ data: null, error: { message: "down" } }).then(done);
         return Promise.resolve({ data: builder.rows(), error: null }).then(done);
@@ -56,7 +59,7 @@ function fakeDb(tables: Record<string, Row[]>, o: { maxRows?: number; failPagesA
     };
     return builder;
   };
-  return { db: { from: query } as unknown as SupabaseClient<Database>, pageReads: () => pageReads };
+  return { db: { from: query } as unknown as SupabaseClient<Database>, reads };
 }
 
 function family(pages: Row[]) {
@@ -82,6 +85,100 @@ const earlyPrintContract = {
   } },
   fingerprints: { content: "invented", image: "f".repeat(64) },
 };
+
+describe("reading a saved scan preview", () => {
+  const ref = { parent: PARENT, photo: PHOTO };
+  const crop = { part: "crop-1", number: 1, width: 230, height: 180 };
+  const ready = { status: "ready", straight: { part: "straight", width: 1275, height: 1650 }, crops: [crop], notSupported: [2], cutOff: [3] };
+  function saved() {
+    const tables = family([other(1)]);
+    return {
+      ...tables,
+      scan_photos: [{ ...tables.scan_photos[0], child_id: CHILD, sent_at: null }],
+      workbooks: [{ ...tables.workbooks[0], generator: "v2" }],
+      workbook_pages: [{ ...tables.workbook_pages[0], print_contract: earlyPrintContract }, ...tables.workbook_pages.slice(1)],
+      scan_calibrations: [{
+        parent_id: PARENT, photo_id: PHOTO, printed_revision: "r", state: "ready", lease_token: "token",
+        result: { sheetCheck: 2, calibration: { version: 2, revision: "r" }, straight: { width: 1275, height: 1650 },
+          crops: [{ ...crop, itemId: "private" }], notSupported: [2], cutOff: [3, 4], held: [{ number: 4, issue: "covered" }] },
+      }],
+    };
+  }
+
+  it("reads only the bound photo, calibration, workbook and page", async () => {
+    const { db, reads } = fakeDb(saved());
+    expect(await readScanPreview(scanCropStore(db), ref)).toEqual(ready);
+    expect(reads.sort()).toEqual(["scan_calibrations", "scan_photos", "workbook_pages", "workbooks"]);
+  });
+
+  it.each([
+    ["scan_photos", "photo"], ["scan_calibrations", "calibration"], ["workbooks", "page"], ["workbook_pages", "page"],
+  ])("propagates a failed %s read", async (fail, reason) => {
+    const { db } = fakeDb(saved(), { fail });
+    await expect(readScanPreview(scanCropStore(db), ref)).rejects.toThrow(`scan crops: ${reason}`);
+  });
+
+  it.each([
+    ["scan_photos", { parent_id: CHILD }, "photo-ended"],
+    ["scan_photos", { id: CHILD }, "photo-ended"],
+    ["scan_photos", { state: "deleted" }, "photo-ended"],
+    ["scan_photos", { expires_at: new Date(0).toISOString() }, "photo-ended"],
+    ["scan_photos", { state: "pending", created_at: new Date(0).toISOString() }, "photo-ended"],
+    ["scan_photos", { page_id: null }, "no-contract"],
+    ["scan_photos", { workbook_id: null }, "no-contract"],
+    ["workbooks", { parent_id: CHILD }, "no-contract"],
+    ["workbooks", { id: CHILD }, "no-contract"],
+    ["workbook_pages", { parent_id: CHILD }, "no-contract"],
+    ["workbook_pages", { id: CHILD }, "no-contract"],
+    ["workbook_pages", { workbook_id: CHILD }, "no-contract"],
+    ["workbook_pages", { image_width: 42 }, "no-contract"],
+    ["workbook_pages", { page_number: 7 }, "no-contract"],
+    ["workbook_pages", { print_contract: null }, "no-contract"],
+    ["workbook_pages", { print_contract: { ...earlyPrintContract, version: 99 } }, "no-contract"],
+    ["workbook_pages", { print_contract: { ...earlyPrintContract, layout: { version: 99, side: "front" } } }, "no-contract"],
+    ["workbooks", { printed_revision: "new" }, "other-revision"],
+    ["scan_calibrations", { printed_revision: "old" }, "other-revision"],
+  ] as const)("rejects %s with %j", async (table, change, reason) => {
+    const tables = saved();
+    Object.assign(tables[table][0], change);
+    expect(await readScanPreview(scanCropStore(fakeDb(tables).db), ref)).toEqual({ status: "unavailable", reason });
+  });
+
+  it("rejects a v2 layout on a v1 book", async () => {
+    const tables = saved();
+    tables.workbooks[0].generator = "v1";
+    Object.assign(tables.workbook_pages[0], { print_contract: { ...earlyPrintContract, layout: { version: 2, side: "front" } } });
+    expect(await readScanPreview(scanCropStore(fakeDb(tables).db), ref)).toEqual({ status: "unavailable", reason: "no-contract" });
+  });
+
+  it("rechecks sent status before accepting a version-one sheet check", async () => {
+    const tables = saved(), store = scanCropStore(fakeDb(tables).db);
+    tables.scan_calibrations[0].result.sheetCheck = 1;
+    expect(await readScanPreview(store, ref)).toEqual({ status: "not-started" });
+    Object.assign(tables.scan_photos[0], { sent_at: new Date().toISOString() });
+    expect(await readScanPreview(store, ref)).toEqual(ready);
+    tables.scan_calibrations[0].result.sheetCheck = 0;
+    expect(await readScanPreview(store, ref)).toEqual({ status: "not-started" });
+  });
+
+  it.each([{ revision: "old", version: 2 }, { revision: "r", version: 99 }])("refuses stale or unsupported calibration geometry %j", async (calibration) => {
+    const tables = saved();
+    tables.scan_calibrations[0].result.calibration = calibration;
+    expect(await readScanPreview(scanCropStore(fakeDb(tables).db), ref)).toEqual({ status: "refused", reason: "failed" });
+  });
+
+  it.each([
+    [{ photo_id: CHILD }, { status: "not-started" }],
+    [{ parent_id: CHILD }, { status: "not-started" }],
+    [{ state: "running" }, { status: "busy" }],
+    [{ state: "refused", result: { reason: "retake", details: { retakeCause: "blur" } } }, { status: "refused", reason: "retake", retakeCause: "blur" }],
+    [{ result: { sheetCheck: 2 } }, { status: "refused", reason: "failed" }],
+  ])("handles stored calibration %j", async (change, expected) => {
+    const tables = saved();
+    Object.assign(tables.scan_calibrations[0], change);
+    expect(await readScanPreview(scanCropStore(fakeDb(tables).db), ref)).toEqual(expected);
+  });
+});
 
 it("reads early v2 page rows in the crop frame and refuses an explicit unsupported layout", async () => {
   const tables = family([]);

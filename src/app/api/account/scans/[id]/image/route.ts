@@ -1,4 +1,4 @@
-import { isUuid } from "@/lib/workbook-content";
+import { isUuid } from "@/lib/uuid";
 import { scanSession, scanJson, scanPath } from "@/lib/scan-photo-server";
 import { deliverScanFile } from "@/lib/scan-image-delivery";
 

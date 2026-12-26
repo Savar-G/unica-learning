@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { pageMetadata } from "@/lib/metadata";
 import { parentId, sessionClient } from "@/lib/supabase-auth";
-import { NewPassword } from "@/components/account";
+import { NewPassword } from "@/components/account-password";
 import { AccountFrame } from "@/components/account-frame";
 import { ParentCard } from "@/components/parent-ui";
 import { ACCOUNT_PATH } from "@/lib/parent-shell";

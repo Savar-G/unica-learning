@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 
-import { bookLevelNote, bookOneDraft, frameAssessmentId, joinNames, resultsDeck, samplePageIndexes, wholePercents } from "@/lib/results-deck";
+import { bookLevelNote, bookOneDraft, joinNames, resultsDeck, samplePageIndexes, wholePercents } from "@/lib/results-deck";
 import { sampleReportView } from "@/lib/sample-children";
 import { gapsView, nextView, type ReportView } from "@/lib/report-view";
 import { sampleReportWithBook } from "@/lib/sample-book-one";
@@ -80,15 +80,6 @@ describe("the results deck", () => {
 });
 
 describe("which draft's pages show on the Workbook 1 slide", () => {
-  const frame = (assessmentId: string) => ({ planning: { placement: { profile: { assessment: { assessmentId } } } } });
-
-  it("reads the test from a run frame's plan, and nothing from an older frame", () => {
-    expect(frameAssessmentId(frame("t1"))).toBe("t1");
-    expect(frameAssessmentId({ plan: {} })).toBeNull();
-    expect(frameAssessmentId({ planning: { placement: { profile: null } } })).toBeNull();
-    expect(frameAssessmentId(null)).toBeNull();
-  });
-
   it("takes Workbook 1 for this report even when Workbook 2 is newer", () => {
     const runs = [
       { draftId: "book2", draftNumber: 2, assessmentId: "t1" },

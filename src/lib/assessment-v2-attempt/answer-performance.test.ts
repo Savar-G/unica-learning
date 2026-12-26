@@ -31,6 +31,54 @@ async function frozenBank() {
   return fake;
 }
 
+it("checks the latest visible snapshot of every placement level in one warm request", async () => {
+  vi.stubEnv("ASSESSMENT_V2_LIVE_LEVELS", "3-6");
+  const fake = await frozenBank();
+  const deps = { now: () => 1720191111000, newSeed: () => 42, newToken: () => "synthetic" };
+  const prepare = () => prepareAttempt(3, { ...deps, bankStore: supabaseBankStore(fake.db) });
+  const expected = await prepareAttempt(3, { ...deps, bankStore: fake.memory });
+  if (!expected.ok) throw new Error(expected.message);
+  expect(await prepare()).toEqual(expected);
+  expect(fake.calls).toEqual(["GET /rest/v1/bank_levels?0", "GET /rest/v1/bank_snapshots?0", "GET /rest/v1/bank_snapshot_items?0"]);
+  fake.calls.length = 0;
+  expect(await prepare()).toEqual(expected);
+  expect(fake.calls).toEqual(["GET /rest/v1/bank_levels?0"]);
+
+  const { levelId } = expected.attempt.ladderVersions[1];
+  const next = await freezeTestLevel(fake.memory, levelId, { frozenBy: "Test admin" });
+  if (!next.ok) throw new Error(next.problems.join("\n"));
+  const updated = await prepare();
+  if (!updated.ok) throw new Error(updated.message);
+  expect(updated.attempt.ladderVersions[1]).toMatchObject({ snapshotId: next.snapshotId, version: 2 });
+  expect(updated).toEqual(await prepareAttempt(3, { ...deps, bankStore: fake.memory }));
+  const bank = supabaseBankStore(fake.db);
+  const history = await bank.readSnapshotsForLevels?.([levelId]);
+  expect(history?.map(row => row.version).sort()).toEqual([1, 2]);
+  expect(history).toEqual(expect.arrayContaining(await fake.memory.readSnapshots(levelId)));
+});
+
+it("rejects mismatched or malformed placement versions and checks the current scope even on a warm read", async () => {
+  const fake = await frozenBank();
+  const bank = supabaseBankStore(fake.db);
+  const read = () => readLadder(bank, { lower: 3, upper: 6 });
+  const { snapshots } = fake.memory.tables;
+  const [current] = snapshots.values();
+  fake.onRequest = (call) => {
+    if (call === "GET /rest/v1/bank_snapshots?0") snapshots.set(current.id, { ...current, version: 2 });
+  };
+  expect(await read()).toEqual({ ok: false, problems: [`Level 3: the snapshot "${current.id}" is not the pinned version of level ${current.level_id}.`] });
+  fake.onRequest = undefined;
+  snapshots.set(current.id, current);
+  const original = await read();
+  expect(original.ok).toBe(true);
+  snapshots.set(current.id, { ...current, version: 0 });
+  await expect(read()).rejects.toThrow("invalid version");
+  snapshots.set(current.id, { ...current, scope: undefined });
+  await expect(read()).rejects.toThrow("unknown snapshot scope");
+  snapshots.set(current.id, current);
+  expect(await read()).toEqual(original);
+});
+
 it("batches frozen levels and reuses verified question data across independent submissions", async () => {
   vi.stubEnv("ASSESSMENT_V2_LIVE_LEVELS", "3-6");
   const fake = await frozenBank();

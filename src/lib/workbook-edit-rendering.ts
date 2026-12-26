@@ -1,8 +1,8 @@
 import { createHash, randomBytes } from "node:crypto";
-import { PDFDocument } from "pdf-lib";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database";
 import type { EditSnapshot } from "@/lib/workbook-edit";
+import { workbookEditPdf } from "@/lib/workbook-edit-pdf";
 import type { GeneratedWorkbook } from "@/lib/workbook-generator";
 import type { DraftRendering } from "@/lib/workbook-job";
 import { renderableDraft } from "@/lib/workbook-fit";
@@ -23,16 +23,13 @@ export function workbookEditRendering(db: SupabaseClient<Database>, template: Wo
       try { await files.put(image); } catch (e) { await files.remove([image.path]).catch(() => undefined); throw e; }
       return { page: renderedPages(result)[0], paths: [image.path] };
     },
-    async assemble(snapshot: EditSnapshot, pages: DraftRendering["pages"]) {
-      const pdf = await PDFDocument.create();
-      for (const page of pages) {
-        const source = await db.storage.from(WORKBOOK_FILES_BUCKET).download(page.image.path);
+    async assemble(snapshot: { parentId: string; draft: { id: string } }, pages: DraftRendering["pages"]) {
+      const bytes = await workbookEditPdf(pages, async (path) => {
+        const source = await db.storage.from(WORKBOOK_FILES_BUCKET).download(path);
         if (source.error) throw new Error(source.error.message);
-        const image = await pdf.embedPng(await source.data.arrayBuffer());
-        pdf.addPage([612, 792]).drawImage(image, { x: 0, y: 0, width: 612, height: 792 });
-      }
+        return source.data;
+      });
       const pdfPath = `${snapshot.parentId}/${snapshot.draft.id}/workbook-${randomBytes(12).toString("hex")}.pdf`;
-      const bytes = await pdf.save();
       try { await files.put({ path: pdfPath, bytes, contentType: "application/pdf" }); }
       catch (e) { await files.remove([pdfPath]).catch(() => undefined); throw e; }
       return { pdfPath, pdfSha256: createHash("sha256").update(bytes).digest("hex"), paths: [pdfPath] };

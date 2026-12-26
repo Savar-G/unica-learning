@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { SignOut } from "@/components/account";
+import { SignOut } from "@/components/sign-out";
 import { AddChild } from "@/components/account-add-child";
 import { ChildDetailsUnavailable, ChildDetailsView, childFacts, type SettingsKid } from "@/components/account-child-details";
 import { AccountFrame } from "@/components/account-frame";

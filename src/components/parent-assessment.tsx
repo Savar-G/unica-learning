@@ -1,6 +1,8 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { SendLink, StartTest, TrackOnce } from "@/components/account";
+import { SendLink } from "@/components/account";
+import { StartTest } from "@/components/start-test";
+import { TrackOnce } from "@/components/track-once";
 import { ReportCard, type NewTestOffer, type ReportNextContext } from "@/components/report";
 import type { FirstPagesView } from "@/components/report-first-pages";
 import type { ProgressPreview } from "@/lib/progress-preview";

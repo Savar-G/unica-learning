@@ -2,14 +2,16 @@ import { isUuid, type Workbook, type WorkbookQuestion, type WorkbookSummary } fr
 import { packageItem, valueText, type AnswerValue, type Item, type PackageAnswer } from "@/lib/question-package";
 import { confirmedWorkbookDelivery } from "@/lib/workbook-delivery-access";
 
-export interface ParentWorkbookAnswerRequest { parentId: string; childId: string; workbookId: string }
+export interface ParentWorkbookAnswerRequest { parentId: string; childId: string; workbookId: string; day?: string }
 type BookIdentity = Pick<WorkbookSummary, "id" | "parentId" | "childId" | "number" | "status">;
+type AnswerContent = BookIdentity & Pick<Workbook, "pages"> & { days?: string[] };
+type PagePositions = { number: number; dayLabel: string | null; questions: readonly { number: number }[] };
 export interface AnswerKeyDelivery { workbookId: string; childId: string; parentId: string; number: number; deliveredAt: string }
 export interface ParentWorkbookAnswerSource {
   child(id: string): Promise<{ id: string; parentId: string; firstName: string } | null>;
   workbook(id: string): Promise<BookIdentity | null>;
   delivery(id: string): Promise<AnswerKeyDelivery | null>;
-  content(id: string): Promise<Workbook | null>;
+  content(id: string, day?: string): Promise<AnswerContent | null>;
 }
 export interface ParentAnswer {
   part: number;
@@ -27,6 +29,7 @@ export interface ParentWorkbookAnswers {
   childName: string;
   workbookId: string;
   number: number;
+  days?: string[];
   pages: { number: number; dayLabel: string | null; questions: ParentQuestionAnswer[] }[];
 }
 export const workbookAnswersPath = (child: string, workbook: string) => `/account/workbooks/${encodeURIComponent(child)}/answers/${encodeURIComponent(workbook)}`;
@@ -89,10 +92,18 @@ function questionAnswer(question: WorkbookQuestion, workbookId: string, page: nu
     hasOpenWork: item.regions.some(r => r.kind === "work" || r.kind === "lines" || r.kind === "picture" || ((r.kind === "box" || r.kind === "choice") && r.answer === null)) };
 }
 
+export function answerDays(pages: readonly PagePositions[]): string[] {
+  return [...new Set(pages.filter(p => p.questions.length > 0).map(p => p.dayLabel).filter((day): day is string => Boolean(day)))];
+}
+
+export function validAnswerPositions(pages: readonly PagePositions[]): boolean {
+  const validPositions = (rows: readonly { number: number }[]) => rows.every(row => Number.isSafeInteger(row.number) && row.number > 0) && new Set(rows.map(row => row.number)).size === rows.length;
+  return validPositions(pages) && pages.every(page => validPositions(page.questions));
+}
+
 export function workbookAnswerPages(book: Pick<Workbook, "id" | "pages">): ParentWorkbookAnswers["pages"] | null {
   const ordered = <T extends { number: number }>(rows: readonly T[]) => [...rows].sort((a, b) => a.number - b.number);
-  const validPositions = (rows: readonly { number: number }[]) => rows.every(row => Number.isSafeInteger(row.number) && row.number > 0) && new Set(rows.map(row => row.number)).size === rows.length;
-  if (!validPositions(book.pages) || book.pages.some(page => !validPositions(page.questions))) return null;
+  if (!validAnswerPositions(book.pages)) return null;
   const pages = ordered(book.pages).filter(page => page.questions.length > 0).map(page => ({ number: page.number, dayLabel: page.dayLabel,
     questions: ordered(page.questions).map(q => questionAnswer(q, book.id, page.number)) }));
   return pages;
@@ -109,10 +120,10 @@ export async function readParentWorkbookAnswers(source: ParentWorkbookAnswerSour
   const delivered = (receipt: AnswerKeyDelivery | null) => !!receipt && receipt.parentId === parentId && receipt.childId === childId && receipt.workbookId === workbookId && receipt.number === book.number
     && confirmedWorkbookDelivery([receipt], [], childId, workbookId, now) !== null;
   if (!delivered(await source.delivery(workbookId))) return null;
-  const content = await source.content(workbookId);
+  const content = await source.content(workbookId, request.day);
   if (!owns(content) || !content || content.number !== book.number) return null;
   const pages = workbookAnswerPages(content);
   if (!pages) return null;
   if (!delivered(await source.delivery(workbookId))) return null;
-  return { childId, childName: child.firstName, workbookId, number: book.number, pages };
+  return { childId, childName: child.firstName, workbookId, number: book.number, pages, days: content.days ?? answerDays(pages) };
 }

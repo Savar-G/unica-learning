@@ -154,7 +154,7 @@ export interface Board { columns: BoardGroupView[]; lanes: BoardGroupView[] }
 
 const hueOf = (id: string) => [...id].reduce((n, ch) => (n * 31 + ch.charCodeAt(0)) >>> 0, 7) % 5;
 
-export function boardCard(f: Family, ctx: { needs: Map<string, string[]>; progress: ProgressSnapshot; now: string }): BoardCard {
+function boardCard(f: Family, ctx: { needs: string[]; progress: ProgressSnapshot; now: string }): BoardCard {
   const group = GROUPS.find((g) => g.key === groupOf(f.stage))!;
   return {
     id: f.id, name: f.name, initials: initials(f.name), hue: hueOf(f.id), kids: kidsLine(f),
@@ -162,7 +162,7 @@ export function boardCard(f: Family, ctx: { needs: Map<string, string[]>; progre
     since: timeInStage(f, ctx.now), status: statusLine(f, ctx.progress, ctx.now),
     stageLabel: group.stages[0] !== f.stage ? STAGE_SHORT[f.stage] : null,
     isNew: isNewFamily(f, Date.parse(ctx.now)), live: liveAt(f, ctx.progress), test: f.test,
-    needs: f.test ? [] : (ctx.needs.get(f.id) ?? []),
+    needs: ctx.needs,
   };
 }
 
@@ -171,17 +171,27 @@ export function familyMatches(f: Family, q: string): boolean {
   return !words || `${f.name} ${f.email} ${f.children.map((c) => c.name).join(" ")}`.toLowerCase().includes(words);
 }
 
-export function buildBoard(families: readonly Family[], ctx: { needs: Map<string, string[]>; progress: ProgressSnapshot; now: string }, max = BOARD_COLUMN_MAX): Board {
-  const view = (g: BoardGroup): BoardGroupView => {
+export function prepareBoard(families: readonly Family[], d: Pick<Dashboard, "needs" | "now">, max = BOARD_COLUMN_MAX) {
+  const needs = max === 0 ? null : needsByFamily(d);
+  const select = (g: BoardGroup) => {
     const mine = families.filter((f) => g.stages.includes(f.stage));
-    const cards = mine.map((f) => boardCard(f, ctx))
-      .map((c, i) => ({ c, at: mine[i].stageAt }))
-      .sort((a, b) => Number(b.c.needs.length > 0) - Number(a.c.needs.length > 0) || b.at.localeCompare(a.at))
-      .slice(0, max).map((x) => x.c);
+    const visible = needs === null ? [] : mine.map((f) => ({ f, needs: f.test ? [] : (needs.get(f.id) ?? []) }))
+      .sort((a, b) => Number(b.needs.length > 0) - Number(a.needs.length > 0) || b.f.stageAt.localeCompare(a.f.stageAt))
+      .slice(0, max);
     const tests = mine.filter((f) => f.test).length;
-    return { ...g, count: mine.length - tests, tests, total: mine.length, cards };
+    return { ...g, count: mine.length - tests, tests, total: mine.length, visible };
   };
-  return { columns: BOARD_COLUMNS.map(view), lanes: BOARD_LANES.map(view) };
+  const columns = BOARD_COLUMNS.map(select);
+  const lanes = BOARD_LANES.map(select);
+  const visible = [...columns, ...lanes].flatMap((g) => g.visible);
+  const testIds = new Set(visible.flatMap(({ f }) => f.tests.map((t) => t.id)));
+  function build(progress: ProgressSnapshot): Board {
+    const view = ({ visible, ...group }: ReturnType<typeof select>): BoardGroupView => ({
+      ...group, cards: visible.map(({ f, needs }) => boardCard(f, { needs, progress, now: d.now })),
+    });
+    return { columns: columns.map(view), lanes: lanes.map(view) };
+  }
+  return { testIds, build };
 }
 
 export function pickStageFilter(raw: unknown): { key: string; label: string; stages: readonly Stage[] } | null {

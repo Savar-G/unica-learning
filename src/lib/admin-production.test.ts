@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   DONE_SHORT, buildBooks, checkLines, groupBooks, makingView, needsYouCount, plainTryReason, shortWhen, stageCounts,
   type ProductionInput, type ProductionRun,
@@ -48,6 +48,26 @@ describe("the stage of each child's current book", () => {
     const a = family(), b = family(), c = family();
     const books = buildBooks(input({ plans: [{ ...a, kind: "free_month" }, { ...b, kind: "not_started" }, { ...c, kind: "ended" }] }), now);
     expect(books.map((x) => [x.childId, x.stage, x.planStarted])).toEqual([[a.childId, "none", true]]);
+  });
+
+  it("keeps child order and breaks ties by input order within each sibling's runs and books", () => {
+    const a = family(), sibling = { ...a, childId: id() }, stored = family(), card = family(), plan = family();
+    const first = run({ ...a, status: "queued", startedAt: null });
+    const failed = run({ ...a, status: "failed" }), stopped = run({ ...a, status: "stale" });
+    const draft = book({ ...sibling, status: "draft" });
+    const from = run({ ...sibling, draftId: draft.id });
+    const books = buildBooks(input({
+      runs: [first, from, failed, run({ ...a, status: "running" }), run({ ...sibling, draftId: draft.id }), stopped],
+      workbooks: [book(stored), draft, book(sibling)],
+      cards: [{ ...card, savedAt: days(1) }, { ...a, savedAt: days(2) }, { ...card, savedAt: days(4) }],
+      plans: [{ ...plan, kind: "paused" }, { ...a, kind: "ended" }, { ...plan, kind: "paying" }],
+    }), now);
+    expect(books.map((b) => b.childId)).toEqual([a, sibling, stored, card, plan].map((f) => f.childId));
+    expect(books[0]).toMatchObject({ stage: "making", run: first, at: first.run.createdAt, cardSavedAt: days(2), planStarted: false });
+    expect(books[0].tries.map((t) => t.runId)).toEqual([failed.run.id, stopped.run.id]);
+    expect(books[1]).toMatchObject({ stage: "review", workbook: draft, draftRunId: from.run.id, tries: [], cardSavedAt: null });
+    expect(books[3]).toMatchObject({ stage: "none", at: days(4), child: "Unknown child", family: null });
+    expect(books[4]).toMatchObject({ stage: "none", planStarted: true, at: null });
   });
 
   it("keeps a child whose only runs failed at No workbook yet, with the failed runs as plain earlier tries", () => {
@@ -151,6 +171,19 @@ describe("test families", () => {
   const real = family(), test = family();
   const data = { cards: [{ ...real, savedAt: days(1) }, { ...test, savedAt: days(1) }] };
 
+  it("excludes hidden rows before choosing a child's parent, current book, card and plan", () => {
+    const hidden = { ...real, parentId: test.parentId };
+    const visible = book(real);
+    const b = only({
+      tests: { show: false, isTest: (p) => p === test.parentId },
+      runs: [run({ ...hidden, status: "running" })],
+      workbooks: [visible, book({ ...hidden, number: 2 })],
+      cards: [{ ...hidden, savedAt: days(5) }, { ...real, savedAt: days(2) }],
+      plans: [{ ...hidden, kind: "paying" }],
+    });
+    expect(b).toMatchObject({ ...real, workbook: visible, cardSavedAt: days(2), planStarted: false, test: false });
+  });
+
   it("are left out while the switch is off", () => {
     const books = buildBooks(input({ ...data, tests: { show: false, isTest: (p) => p === test.parentId } }), now);
     expect(books.map((b) => b.childId)).toEqual([real.childId]);
@@ -231,11 +264,46 @@ describe("plain words", () => {
   });
 
   it("shows dates in Pacific time, as today, yesterday or a date", () => {
-    expect(shortWhen("2026-11-10T19:02:00.000Z", now)).toBe("Today, 11:02 am");
-    expect(shortWhen("2026-11-10T00:10:00.000Z", now)).toBe("Yesterday, 4:10 pm");
-    expect(shortWhen("2026-11-05T23:00:00.000Z", now)).toBe("Nov 5, 3:00 pm");
-    expect(shortWhen("2025-12-30T20:00:00.000Z", now)).toBe("Dec 30, 2025");
-    expect(shortWhen(null, now)).toBe("");
+    const winter = new Date("2026-02-10T20:00:00Z");
+    expect(shortWhen("2026-02-10T19:02:00Z", winter)).toBe("Today, 11:02 am");
+    expect(shortWhen("2026-02-10T00:10:00Z", winter)).toBe("Yesterday, 4:10 pm");
+    expect(shortWhen("2026-02-05T23:00:00Z", winter)).toBe("Feb 5, 3:00 pm");
+    expect(shortWhen("2025-12-30T20:00:00Z", winter)).toBe("Dec 30, 2025");
+  });
+
+  it("reclassifies the same timestamp at Vancouver midnight and across years", () => {
+    const lastMinute = "2025-01-01T07:59:59.999Z";
+    const midnight = new Date("2025-01-01T08:00:00Z");
+    expect(shortWhen(lastMinute, new Date(lastMinute))).toBe("Today, 11:59 pm");
+    expect(shortWhen(lastMinute, midnight)).toBe("Yesterday, 11:59 pm");
+    expect(shortWhen(midnight.toISOString(), midnight)).toBe("Today, 12:00 am");
+    expect(shortWhen(lastMinute, new Date("2025-01-02T08:00:00Z"))).toBe("Dec 31, 2024");
+  });
+
+  it("uses the day 24 hours ago for yesterday across the spring clock change", () => {
+    const afterSpringForward = new Date("2025-03-10T07:30:00Z");
+    expect(shortWhen("2025-03-09T07:45:00Z", afterSpringForward)).toBe("Yesterday, 11:45 pm");
+    expect(shortWhen("2025-03-09T19:00:00Z", afterSpringForward)).toBe("Mar 9, 12:00 pm");
+  });
+
+  it("creates formatters only for valid timestamps and reuses them across books", async () => {
+    vi.resetModules();
+    const Native = Intl.DateTimeFormat;
+    const construct = vi.spyOn(Intl, "DateTimeFormat").mockImplementation(function (locale, options) {
+      return new Native(locale, options);
+    });
+    try {
+      const { shortWhen } = await import("@/lib/admin-production");
+      for (const at of [null, undefined, "", "invalid"]) expect(shortWhen(at, now)).toBe("");
+      expect(construct).not.toHaveBeenCalled();
+      for (const at of [days(0), days(1), days(7), days(365)]) shortWhen(at, now);
+      expect(construct).toHaveBeenCalledTimes(4);
+      construct.mockClear();
+      for (const at of [ago(5), ago(1500), days(8), days(366)]) shortWhen(at, now);
+      expect(construct).not.toHaveBeenCalled();
+    } finally {
+      construct.mockRestore();
+    }
   });
 });
 
@@ -286,6 +354,18 @@ describe("a voided book (UNI-407)", () => {
 describe("a voided book's earlier runs (UNI-407 follow-up)", () => {
   const voidedBook = (f: { parentId: string; childId: string }, number: number, voidedAt = days(1)) =>
     book({ ...f, number, status: "voided", voidedAt, createdAt: days(10 - number) });
+
+  it("applies a void without a timestamp only to that child's runs and keeps runs tied with a dated void", () => {
+    const a = family(), sibling = { ...a, childId: id() };
+    const old = run({ ...a, createdAt: days(3) });
+    const tied = run({ ...sibling, createdAt: days(2) });
+    const [voided, review] = buildBooks(input({
+      workbooks: [book({ ...a, status: "voided", voidedAt: null }), voidedBook(sibling, 1, days(2))],
+      runs: [old, tied, run({ ...sibling, createdAt: days(3) })],
+    }), now);
+    expect(voided).toMatchObject({ stage: "none", tries: [{ runId: old.run.id, text: "This draft was voided." }] });
+    expect(review).toMatchObject({ stage: "review", run: tied, tries: [{ text: "This draft was voided." }] });
+  });
 
   it("offers the v2 Book 1 for review after v1 Books 1 and 2 are voided, with their runs as earlier tries", () => {
     const f = family();
