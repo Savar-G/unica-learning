@@ -7,6 +7,7 @@ import { buildBooks, needsYouCount } from "@/lib/admin-production";
 import { readProductionBase, renderAdmin } from "@/lib/admin-store";
 import { notIn } from "@/lib/admin-test-families";
 import { testIdsFor } from "@/lib/admin-test-families-server";
+import { loadProblems } from "@/lib/problems-server";
 import { readScanTeamQueue } from "@/lib/scan-team-marks";
 import { adminClient } from "@/lib/supabase-auth";
 
@@ -23,11 +24,12 @@ export async function loadAdminBadges(now = Date.now()): Promise<AdminBadges> {
     const hidden = notIn(testIds);
     let cardRead = admin.db.rpc("admin_card_setups").select("parent_id").gte("card_saved_at", since);
     if (hidden) cardRead = cardRead.not("parent_id", "in", hidden);
-    const [cards, queue, production, curriculum] = await Promise.allSettled([
+    const [cards, queue, production, curriculum, problems] = await Promise.allSettled([
       cardRead.limit(1000),
       readScanTeamQueue(admin.db, 1, { withTests: false }),
       readProductionBase(admin, testIds),
       curriculumOpeners(),
+      loadProblems(admin),
     ]);
     const out: AdminBadges = {};
     if (cards.status === "fulfilled" && !cards.value.error) {
@@ -47,6 +49,10 @@ export async function loadAdminBadges(now = Date.now()): Promise<AdminBadges> {
     if (curriculum.status === "fulfilled" && curriculum.value > 0) {
       const n = curriculum.value;
       out.curriculum = { text: `${n}`, label: `${n} opening ${n === 1 ? "sheet" : "sheets"} to photograph`, hot: true };
+    }
+    if (problems.status === "fulfilled") {
+      const fresh = problems.value.filter((p) => p.status === "new").length;
+      if (fresh > 0) out.health = { text: `${fresh} new`, label: `${fresh} new ${fresh === 1 ? "problem" : "problems"} to fix`, hot: true };
     }
     return out;
   } catch (e) {

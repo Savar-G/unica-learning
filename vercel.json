@@ -20,6 +20,10 @@
       "schedule": "0 15 * * *"
     },
     {
+      "path": "/api/problem-summary",
+      "schedule": "0 14 * * *"
+    },
+    {
       "path": "/api/child-deletions",
       "schedule": "15 15 * * *"
     },
