@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   DONE_SHORT, buildBooks, checkLines, groupBooks, makingView, needsYouCount, plainTryReason, shortWhen, stageCounts,
   type ProductionInput, type ProductionRun,
@@ -264,11 +264,46 @@ describe("plain words", () => {
   });
 
   it("shows dates in Pacific time, as today, yesterday or a date", () => {
-    expect(shortWhen("2026-11-10T19:02:00.000Z", now)).toBe("Today, 11:02 am");
-    expect(shortWhen("2026-11-10T00:10:00.000Z", now)).toBe("Yesterday, 4:10 pm");
-    expect(shortWhen("2026-11-05T23:00:00.000Z", now)).toBe("Nov 5, 3:00 pm");
-    expect(shortWhen("2025-12-30T20:00:00.000Z", now)).toBe("Dec 30, 2025");
-    expect(shortWhen(null, now)).toBe("");
+    const winter = new Date("2026-02-10T20:00:00Z");
+    expect(shortWhen("2026-02-10T19:02:00Z", winter)).toBe("Today, 11:02 am");
+    expect(shortWhen("2026-02-10T00:10:00Z", winter)).toBe("Yesterday, 4:10 pm");
+    expect(shortWhen("2026-02-05T23:00:00Z", winter)).toBe("Feb 5, 3:00 pm");
+    expect(shortWhen("2025-12-30T20:00:00Z", winter)).toBe("Dec 30, 2025");
+  });
+
+  it("reclassifies the same timestamp at Vancouver midnight and across years", () => {
+    const lastMinute = "2025-01-01T07:59:59.999Z";
+    const midnight = new Date("2025-01-01T08:00:00Z");
+    expect(shortWhen(lastMinute, new Date(lastMinute))).toBe("Today, 11:59 pm");
+    expect(shortWhen(lastMinute, midnight)).toBe("Yesterday, 11:59 pm");
+    expect(shortWhen(midnight.toISOString(), midnight)).toBe("Today, 12:00 am");
+    expect(shortWhen(lastMinute, new Date("2025-01-02T08:00:00Z"))).toBe("Dec 31, 2024");
+  });
+
+  it("uses the day 24 hours ago for yesterday across the spring clock change", () => {
+    const afterSpringForward = new Date("2025-03-10T07:30:00Z");
+    expect(shortWhen("2025-03-09T07:45:00Z", afterSpringForward)).toBe("Yesterday, 11:45 pm");
+    expect(shortWhen("2025-03-09T19:00:00Z", afterSpringForward)).toBe("Mar 9, 12:00 pm");
+  });
+
+  it("creates formatters only for valid timestamps and reuses them across books", async () => {
+    vi.resetModules();
+    const Native = Intl.DateTimeFormat;
+    const construct = vi.spyOn(Intl, "DateTimeFormat").mockImplementation(function (locale, options) {
+      return new Native(locale, options);
+    });
+    try {
+      const { shortWhen } = await import("@/lib/admin-production");
+      for (const at of [null, undefined, "", "invalid"]) expect(shortWhen(at, now)).toBe("");
+      expect(construct).not.toHaveBeenCalled();
+      for (const at of [days(0), days(1), days(7), days(365)]) shortWhen(at, now);
+      expect(construct).toHaveBeenCalledTimes(4);
+      construct.mockClear();
+      for (const at of [ago(5), ago(1500), days(8), days(366)]) shortWhen(at, now);
+      expect(construct).not.toHaveBeenCalled();
+    } finally {
+      construct.mockRestore();
+    }
   });
 });
 

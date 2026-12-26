@@ -268,20 +268,30 @@ export function makingView(run: WorkbookRun, activity: RunActivity | undefined, 
   };
 }
 
-const ZONE = "America/Vancouver";
-const dayKey = (d: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: ZONE, year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
+function vancouverFormat(locale: string, options: Intl.DateTimeFormatOptions) {
+  let formatter: Intl.DateTimeFormat | undefined;
+  return (d: Date) => {
+    formatter ??= new Intl.DateTimeFormat(locale, { ...options, timeZone: "America/Vancouver" });
+    return formatter.format(d);
+  };
+}
+
+const dayKey = vancouverFormat("en-CA", { year: "numeric", month: "2-digit", day: "2-digit" });
+const clockTime = vancouverFormat("en-US", { hour: "numeric", minute: "2-digit" });
+const monthDay = vancouverFormat("en-US", { month: "short", day: "numeric" });
+const monthDayYear = vancouverFormat("en-US", { month: "short", day: "numeric", year: "numeric" });
 
 export function shortWhen(iso: string | null | undefined, now: Date): string {
   if (!iso) return "";
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "";
-  const time = new Intl.DateTimeFormat("en-US", { timeZone: ZONE, hour: "numeric", minute: "2-digit" }).format(d).replace(" AM", " am").replace(" PM", " pm");
+  const time = clockTime(d).replace(" AM", " am").replace(" PM", " pm");
+  const day = dayKey(d);
+  const today = dayKey(now);
+  if (day === today) return `Today, ${time}`;
   const yesterday = new Date(now.getTime() - 86_400_000);
-  if (dayKey(d) === dayKey(now)) return `Today, ${time}`;
-  if (dayKey(d) === dayKey(yesterday)) return `Yesterday, ${time}`;
-  const sameYear = dayKey(d).slice(0, 4) === dayKey(now).slice(0, 4);
-  const date = new Intl.DateTimeFormat("en-US", { timeZone: ZONE, month: "short", day: "numeric", ...(sameYear ? {} : { year: "numeric" }) }).format(d);
-  return sameYear ? `${date}, ${time}` : date;
+  if (day === dayKey(yesterday)) return `Yesterday, ${time}`;
+  return day.slice(0, 4) === today.slice(0, 4) ? `${monthDay(d)}, ${time}` : monthDayYear(d);
 }
 
 const FACES = ["#ffd9b8", "#c9dbff", "#c8f0dc", "#ffe9a8", "#f3d1ff", "#d6f5ff", "#ffd2c4", "#e4ddff"];
