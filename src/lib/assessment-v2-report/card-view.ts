@@ -144,7 +144,7 @@ export function reportCardView(input: ReportCardInput) {
   const afterGoalTopics = path.afterGoal.flatMap(({ topics }) => topics);
   const topicCount = steps.reduce((sum, step) => sum + step.size, 0);
   const showReach = !clear && !enrolled && (starting && start !== null || topicCount > 0 || catchUpView !== null);
-  const startLabel = clear && !clearWaitlist ? null : fill("next.start", { child }) ?? fill("next.start", { child: "your child" });
+  const startLabel = clear ? null : fill("next.start", { child }) ?? fill("next.start", { child: "your child" });
   const { callHref } = input;
 
   const state: ReportState = {
@@ -235,7 +235,6 @@ export function reportCardView(input: ReportCardInput) {
     } : null,
     next: {
       id: NEXT_STEP_ANCHOR, title: word("next.band"), heading: fill("next.head", { child }),
-      startLabel,
       plan: starting && startLabel && startPlanHref ? { label: startLabel, href: startPlanHref } : null,
       call: starting && callHref ? { ask: word("next.callAsk"), label: word("next.callLink"), href: callHref } : null,
       clearCall: clear && !clearWaitlist && callHref

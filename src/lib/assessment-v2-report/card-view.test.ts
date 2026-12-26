@@ -205,7 +205,7 @@ describe("the level the child starts in", () => {
   it.each([["3", "2-20", 3], ["2", "2-1", 3], ["3", "2-20", 5]] as const)("offers the plan in the same words as any other report (measured %s, start %s, Grade %s)", (measured, code, grade) => {
     const low = startInput(grade, measured, code), usual = startInput(grade, "3", "3-9");
     expect(reportCardView(low)?.next).toEqual(reportCardView(usual)?.next);
-    expect(reportCardView(low)?.next).toMatchObject({ heading: "Ready to start Leah's learning program?", startLabel: "Start Leah's Plan" });
+    expect(reportCardView(low)?.next).toMatchObject({ heading: "Ready to start Leah's learning program?", plan: { label: "Start Leah's Plan" } });
     const lowIncluded = reportCardView(low)?.included, usualIncluded = reportCardView(usual)?.included;
     if (!lowIncluded || !usualIncluded) throw new Error("Expected both included sections");
     const { sampleLevel: lowSample, ...lowCopy } = lowIncluded;
@@ -401,7 +401,7 @@ describe("at-grade report view", () => {
       clearLine: "Sam passed the highest level checked in this test. Higher levels are coming soon.",
     });
     expect(view.next).toMatchObject({
-      heading: "Ready to start Sam's learning program?", startLabel: "Start Sam's Plan", plan: null, clearCall: null,
+      heading: "Ready to start Sam's learning program?", plan: null, clearCall: null,
       call: { ask: "Want to go over the results or ask about the program?", label: "Book a free call with our founders.", href: input.callHref },
     });
     expect(view.reach).toBeNull();
@@ -414,7 +414,7 @@ describe("at-grade report view", () => {
     expect(reportCardView({ ...input, clearWaitlist: true, subdivision: "QC" })?.placement.goal).toBe("Secondary 3");
     const callOnly = reportCardView(input);
     expect(callOnly?.placement.goal).toBeNull();
-    expect(callOnly?.next).toMatchObject({ startLabel: null, call: null, clearCall: { label: "Book a call" } });
+    expect(callOnly?.next).toMatchObject({ plan: null, call: null, clearCall: { label: "Book a call" } });
     expect(callOnly?.state.clearWaitlist).toBeUndefined();
   });
 
