@@ -19,12 +19,12 @@ export async function sendCustomerAlerts(db: SupabaseClient<Database>, run: Cust
   const { data, error } = await db.rpc("claim_customer_alerts");
   if (error || !Array.isArray(data)) throw new Error("customer_alerts_claim");
   const result = { sent: 0, failed: 0, unknown: 0 };
-  for (const [i, row] of data.entries()) {
+  for (const row of data) {
     if (now() > run.endAt) break;
     const text = customerAlertText(row);
     if (!text) { result.unknown++; continue; }
-    if (i) await sleep(SPACING_MS);
-    try { await postToSlack(run.webhook, text, run.request); } catch { result.failed++; break; }
+    if (result.sent + result.failed) await sleep(SPACING_MS);
+    try { await postToSlack(run.webhook, text, run.request); } catch { result.failed++; continue; }
     result.sent++;
     const done = await db.rpc("finish_customer_alerts", { p_keys: [row.key] });
     if (done.error) throw new Error("customer_alerts_finish");

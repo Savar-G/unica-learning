@@ -31,12 +31,11 @@ it("sends each message on its own, spaced out, and marks it sent only after Slac
   });
 });
 
-it("stops at the first refused message and leaves it and the rest to be sent later", async () => {
+it("keeps going past a refused message and leaves only that one to be sent later", async () => {
   const s = setup([row("a"), row("b"), row("c")]);
-  s.request.mockResolvedValueOnce(new Response("ok")).mockResolvedValueOnce(new Response("no", { status: 429 }));
-  expect(await s.run()).toEqual({ sent: 1, failed: 1, unknown: 0 });
-  expect(s.finished).toEqual(["a"]);
-  expect(s.request).toHaveBeenCalledTimes(2);
+  s.request.mockResolvedValueOnce(new Response("ok")).mockResolvedValueOnce(new Response("no", { status: 400 }));
+  expect(await s.run()).toEqual({ sent: 2, failed: 1, unknown: 0 });
+  expect(s.finished).toEqual(["a", "c"]);
 });
 
 it("skips a kind it does not know without marking it sent, and still sends the others", async () => {

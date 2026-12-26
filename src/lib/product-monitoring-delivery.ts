@@ -17,9 +17,9 @@ export const TEST_MARK = "🧪 *Test:* ";
 const REPEAT_MS = 3_600_000;
 export type AlertRepeats = Map<string, { sentAt: number; held: number }>;
 
-function groupKey({ code, attributes }: ProductEvent): string | null {
+function groupKey({ code, attributes }: ProductEvent, test: boolean): string | null {
   if (code === "app.crashed") return `${code} ${attributes.route ?? ""}`;
-  return PRODUCT_EVENTS[code].failure && code !== "billing.lower_placement_hold" ? code : null;
+  return PRODUCT_EVENTS[code].failure && code !== "billing.lower_placement_hold" ? `${code} ${test ? "test" : "real"}` : null;
 }
 
 export function productAlertsWebhook(value: string | undefined): URL | null {
@@ -60,20 +60,19 @@ export function productDelivery(deps: ProductDeliveryDeps): ProductObserver {
     if (env.VERCEL_ENV !== "production" || !PRODUCT_EVENTS[event.code].alert || !env.SLACK_PRODUCT_ALERTS_WEBHOOK_URL) return;
     const webhook = productAlertsWebhook(env.SLACK_PRODUCT_ALERTS_WEBHOOK_URL);
     if (!webhook) { report("monitoring.configuration_failed", {}); return; }
-    const key = groupKey(event), last = key === null ? undefined : repeats.get(key), sentAt = Date.now();
-    if (last && sentAt - last.sentAt < REPEAT_MS) { last.held++; return; }
-    if (key !== null) repeats.set(key, { sentAt, held: 0 });
-    const undelivered = (code: string, attributes: ProductEvent["attributes"]) => {
-      if (key !== null) repeats.delete(key);
-      report(code, attributes);
-    };
     try {
       schedule(async () => {
+        const test = deps.isTest ? await deps.isTest(event).catch(() => false) : false;
+        const key = groupKey(event, test), last = key === null ? undefined : repeats.get(key), sentAt = Date.now();
+        if (last && sentAt - last.sentAt < REPEAT_MS) { last.held++; return; }
+        if (key !== null) repeats.set(key, { sentAt, held: 0 });
         try {
-          const test = deps.isTest ? await deps.isTest(event).catch(() => false) : false;
           await deps.suppressTracing(() => postToSlack(webhook, `${test ? TEST_MARK : ""}${productAlertText(event, last?.held)}`, deps.fetch));
-        } catch { undelivered("monitoring.delivery_failed", { count: 1 }); }
+        } catch {
+          if (key !== null) repeats.delete(key);
+          report("monitoring.delivery_failed", { count: 1 });
+        }
       });
-    } catch { undelivered("monitoring.schedule_failed", {}); }
+    } catch { report("monitoring.schedule_failed", {}); }
   };
 }

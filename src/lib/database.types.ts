@@ -2734,7 +2734,6 @@ export type Database = {
       customer_alerts: {
         Row: {
           at: string
-          attempts: number
           child_id: string | null
           claimed_at: string | null
           created_at: string
@@ -2747,7 +2746,6 @@ export type Database = {
         ComputedFields: never
         Insert: {
           at: string
-          attempts?: number
           child_id?: string | null
           claimed_at?: string | null
           created_at?: string
@@ -2759,7 +2757,6 @@ export type Database = {
         }
         Update: {
           at?: string
-          attempts?: number
           child_id?: string | null
           claimed_at?: string | null
           created_at?: string

@@ -13,10 +13,11 @@ import { isTestEvent } from "./product-alert-test-family";
 const id = "11111111-1111-4111-8111-111111111111";
 beforeEach(() => { h.rows = {}; h.reads = []; });
 
-it("finds a test family from a photo or a Maya session", async () => {
-  h.rows = { [`scan_photos:${id}`]: { parent_id: "p1" }, [`maya_calls:${id}`]: { parent_id: "p2" }, "test_accounts:p1": { parent_id: "p1" }, "admin_users:p2": { user_id: "p2" } };
+it("finds a test family from a photo, a Maya session or a saved card", async () => {
+  h.rows = { [`scan_photos:${id}`]: { parent_id: "p1" }, [`maya_calls:${id}`]: { parent_id: "p2" }, [`card_setups:${id}`]: { parent_id: "p1" }, "test_accounts:p1": { parent_id: "p1" }, "admin_users:p2": { user_id: "p2" } };
   expect(await isTestEvent({ code: "scan.upload_failed", attributes: { photoId: id } })).toBe(true);
   expect(await isTestEvent({ code: "maya.failed", attributes: { callId: id } })).toBe(true);
+  expect(await isTestEvent({ code: "billing.lower_placement_hold", attributes: { cardId: id, reason: "retry" } })).toBe(true);
 });
 
 it("treats a real family, an unknown photo and an event without an id as real", async () => {

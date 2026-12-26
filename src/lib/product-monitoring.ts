@@ -19,6 +19,7 @@ export const PRODUCT_EVENTS = {
   "maya.memory_read": { failure: false, alert: false },
   "maya.started": { failure: false, alert: false },
   "maya.ended": { failure: false, alert: false },
+  "maya.ended_failed": { failure: true, alert: false },
   "maya.safety_flagged": { failure: false, alert: false },
   "maya.failed": { failure: true, alert: true },
   "maya.recovery_failed": { failure: true, alert: true },

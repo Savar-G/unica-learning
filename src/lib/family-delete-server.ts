@@ -118,7 +118,7 @@ export async function familyDeleteAlert(parent: string, { plansStopped, state }:
 
 export async function finishFamilyDelete(parent: string, plansStopped: number) {
   let state: "deleted" | "queued" = "queued";
-  monitorProduct("family.deleted", await isTestParent(parent).catch(() => false) ? { kind: "admin_test" } : {});
+  monitorProduct("family.deleted", await isTestParent(parent) ? { kind: "admin_test" } : {});
   try {
     const worker = adminClient(AbortSignal.timeout(45_000));
     const control = adminClient(AbortSignal.timeout(55_000));

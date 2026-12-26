@@ -110,6 +110,8 @@ export default async function checkCustomerAlerts({ db: host, migration }) {
     const maya = (n, kind, reason, turns, parent = 1, child = 11, flag = null) => db.query("insert into maya_calls values($1,$2,$3,'ended',$4,'voice',$5,$6,360,null,now(),$7,case when $7::text is null then null else now() end)", [id(n), id(parent), id(child), kind, reason, turns, flag]);
     await maya(30, 'family', 'solved', 5); await maya(31, 'family', 'child_stopped', 0); await maya(32, 'admin_test', 'child_stopped', 3);
     await maya(33, 'family', 'technical_issue', 0, 2, 12); await maya(34, 'family', 'safety', 2, 1, 11, 'safety_concern');
+    await maya(35, 'family', 'technical_issue', 0);
+    await db.query('update maya_calls set connected_seconds=null where id=$1', [id(35)]);
     rows = await next();
     assert.deepEqual(rows.map((r) => [r.kind, r.detail.id, r.test]).sort(), [['maya', id(30), false], ['maya', id(32), true], ['maya', id(34), false], ['maya_failed', id(33), true], ['maya_flag', id(34), false]]);
 
@@ -123,6 +125,7 @@ export default async function checkCustomerAlerts({ db: host, migration }) {
 
     await db.query("insert into workbook_delivery_receipts values($1,$2,$3,7,now()-interval '5761 minutes',now()-interval '4 days'),($4,$2,$3,2,now()-interval '5761 minutes',now()-interval '4 days')", [id(51), id(1), id(11), book]);
     await db.query("insert into workbook_runs values($1,$2,$3,'server','queued',now()-interval '31 minutes',null,null,null),($4,$2,$3,'server','failed',now(),null,now(),null),($5,$2,$3,'server','failed',now(),null,now(),'a@b.c')", [id(60), id(1), id(11), id(61), id(62)]);
+    await db.query("insert into scan_photos values($1,$2,$3,$4,$5,'deleted',null)", [id(190), id(1), id(11), id(51), id(191)]);
     rows = await next();
     assert.deepEqual(kinds(rows), ['quiet', 'workbook_failed', 'workbook_waiting']);
     assert.equal(rows.find((r) => r.kind === 'quiet').detail.book, 7);
@@ -131,12 +134,19 @@ export default async function checkCustomerAlerts({ db: host, migration }) {
     assert.equal(await queue(), true);
     assert.equal((await claim()).length, 1);
     assert.equal((await claim()).length, 0, 'a claimed message is not handed out twice');
-    for (let i = 0; i < 4; i++) {
-      await db.query("update customer_alerts set claimed_at=now()-interval '2 minutes' where sent_at is null");
-      assert.equal((await claim()).length, 1, 'an unsent message is tried again');
+    const retry = () => db.query("update customer_alerts set claimed_at=now()-interval '2 minutes' where sent_at is null");
+    for (let i = 0; i < 8; i++) {
+      await retry();
+      assert.equal((await claim()).length, 1, 'an unsent message is tried again all day');
     }
-    await db.query("update customer_alerts set claimed_at=now()-interval '2 minutes' where sent_at is null");
-    assert.equal((await claim()).length, 0, 'five tries at most');
+    await db.query("insert into customer_alerts(key,kind,at) select 'feedback:refused' || n, 'feedback', now()-interval '1 hour' from generate_series(1,20) n");
+    assert.equal((await claim()).length, 20);
+    await retry();
+    await db.query("insert into customer_alerts(key,kind,at) values('feedback:new','feedback',now())");
+    assert.ok((await claim()).some((r) => r.key === 'feedback:new'), 'refused messages do not hold back a new one');
+    await db.query("update customer_alerts set created_at=now()-interval '25 hours' where sent_at is null");
+    await retry();
+    assert.equal((await claim()).length, 0, 'a message is dropped after a day');
     assert.equal(await queue(), false);
 
     await db.query("insert into feedback values($1,$2,$3,'maya',now())", [id(71), id(1), id(11)]);

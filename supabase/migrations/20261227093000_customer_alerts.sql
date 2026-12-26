@@ -15,7 +15,6 @@ create table public.customer_alerts (
   at timestamptz not null,
   detail jsonb not null default '{}' check (jsonb_typeof(detail) = 'object' and pg_column_size(detail) < 2000),
   created_at timestamptz not null default now(),
-  attempts smallint not null default 0,
   claimed_at timestamptz,
   sent_at timestamptz
 );
@@ -159,7 +158,7 @@ language sql stable security definer set search_path = '' as $$
   union all
   select 'quiet:' || d.workbook_id, 'quiet', d.parent_id, d.child_id, greatest(d.delivered_at + interval '4 days', d.recorded_at), jsonb_build_object('book', d.number)
     from public.workbook_delivery_receipts d
-    where not exists (select 1 from public.scan_photos f where f.workbook_id = d.workbook_id and f.state <> 'rejected')
+    where not exists (select 1 from public.scan_photos f where f.workbook_id = d.workbook_id and f.state in ('pending', 'saved'))
       and not exists (select 1 from public.workbook_scan_receipts r where r.workbook_id = d.workbook_id)
   -- The same rule as claim_workbook_job_alerts, which this replaces.
   union all
@@ -178,13 +177,13 @@ language sql stable security definer set search_path = '' as $$
       ) q where q.status in ('failed', 'stale', 'running', 'queued')
     ) j
 
-  -- Maya. A session the child opened and closed without a word is not news.
+  -- Maya. A session the child opened and closed without a word is not news, nor is a call that never connected.
   union all
   select 'maya:' || m.id, case when m.outcome_reason = 'technical_issue' then 'maya_failed' else 'maya' end, m.parent_id, m.child_id, m.ended_at,
       jsonb_strip_nulls(jsonb_build_object('id', m.id, 'mode', m.mode, 'solved', m.outcome_reason = 'solved', 'turns', m.child_turns,
         'seconds', coalesce(m.connected_seconds, m.call_seconds), 'trial', m.kind = 'admin_test'))
     from public.maya_calls m
-    where m.status = 'ended' and (m.child_turns > 0 or m.outcome_reason = 'technical_issue')
+    where m.status = 'ended' and (m.child_turns > 0 or (m.outcome_reason = 'technical_issue' and (m.mode <> 'voice' or m.connected_seconds > 0)))
   union all
   select 'maya_flag:' || m.id || ':' || m.flag, 'maya_flag', m.parent_id, m.child_id, m.flagged_at,
       jsonb_build_object('id', m.id, 'mode', m.mode, 'level', m.flag, 'trial', m.kind = 'admin_test')
@@ -209,7 +208,7 @@ begin
       and not exists (select 1 from public.family_deletions d where d.parent_id = m.parent_id)
       and not exists (select 1 from public.child_deletions d where d.child_id = m.child_id)
   on conflict do nothing;
-  return exists (select 1 from public.customer_alerts x where x.sent_at is null and x.attempts < 5 and x.created_at > t - interval '24 hours');
+  return exists (select 1 from public.customer_alerts x where x.sent_at is null and x.created_at > t - interval '24 hours');
 end $$;
 
 create function public.claim_customer_alerts()
@@ -217,13 +216,13 @@ returns table (key text, kind text, parent_id uuid, parent_name text, child_name
 language sql security definer set search_path = '' as $$
   with picked as (
     select x.key from public.customer_alerts x
-      where x.sent_at is null and x.attempts < 5 and x.created_at > now() - interval '24 hours'
+      where x.sent_at is null and x.created_at > now() - interval '24 hours'
         and (x.claimed_at is null or x.claimed_at < now() - interval '90 seconds')
         and not exists (select 1 from public.parents p where p.id = x.parent_id and p.deletion_requested_at is not null)
         and not exists (select 1 from public.child_deletions d where d.child_id = x.child_id)
-      order by x.at, x.key limit 20 for no key update skip locked
+      order by x.claimed_at nulls first, x.at, x.key limit 20 for no key update skip locked
   ), claimed as (
-    update public.customer_alerts x set claimed_at = now(), attempts = x.attempts + 1 from picked where x.key = picked.key returning x.*
+    update public.customer_alerts x set claimed_at = now() from picked where x.key = picked.key returning x.*
   )
   select c.key, c.kind, c.parent_id, split_part(btrim(p.name), ' ', 1), split_part(btrim(k.first_name), ' ', 1),
       coalesce((c.detail->>'trial')::boolean, false)

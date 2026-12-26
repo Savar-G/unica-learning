@@ -131,7 +131,8 @@ it("sends a repeating failure once an hour with the number held back, and still 
   vi.useFakeTimers(); const s = setup();
   for (let i = 0; i < 14; i++) s.observer({ code: "scan.check_failed", attributes: {} });
   s.observer({ code: "scan.marking_failed", attributes: {} });
-  expect(s.issue).toHaveBeenCalledTimes(15); expect(s.tasks).toHaveLength(2);
+  for (const task of s.tasks.splice(0)) await task();
+  expect(s.issue).toHaveBeenCalledTimes(15); expect(s.fetch).toHaveBeenCalledTimes(2);
   await vi.advanceTimersByTimeAsync(3_600_000);
   s.observer({ code: "scan.check_failed", attributes: {} });
   for (const task of s.tasks) await task();
@@ -142,10 +143,11 @@ it("sends a repeating failure once an hour with the number held back, and still 
   ]);
 });
 
-it("never holds back a contact message, an account deletion or a billing hold", () => {
+it("never holds back a contact message, an account deletion or a billing hold", async () => {
   const s = setup();
   for (const code of ["contact.received", "family.deleted", "billing.lower_placement_hold"] as const) for (let i = 0; i < 2; i++) s.observer({ code, attributes: {} });
-  expect(s.tasks).toHaveLength(6);
+  for (const task of s.tasks) await task();
+  expect(s.fetch).toHaveBeenCalledTimes(6);
 });
 
 it("marks a test family's problem, and still sends it unmarked when the lookup fails", async () => {
@@ -158,11 +160,19 @@ it("marks a test family's problem, and still sends it unmarked when the lookup f
   expect(s.issue).not.toHaveBeenCalled();
 });
 
+it("never lets a test family's problem hold back the same problem for a real family", async () => {
+  const s = setup();
+  s.isTest.mockResolvedValueOnce(true);
+  for (let i = 0; i < 3; i++) s.observer({ code: "scan.upload_failed", attributes: {} });
+  for (const task of s.tasks) await task();
+  expect(s.fetch.mock.calls.map(textOf).map((text) => text.startsWith(TEST_MARK))).toEqual([true, false]);
+});
+
 it("sends the next failure at once when Slack refused the last message", async () => {
   const s = setup(); s.fetch.mockResolvedValueOnce(new Response("no", { status: 500 }));
   s.observer({ code: "scan.check_failed", attributes: {} }); await s.tasks[0]();
-  s.observer({ code: "scan.check_failed", attributes: {} });
-  expect(s.tasks).toHaveLength(2);
+  s.observer({ code: "scan.check_failed", attributes: {} }); await s.tasks[1]();
+  expect(s.fetch).toHaveBeenCalledTimes(2);
 });
 
 it("reports a server crash once per page, by its address pattern only, and ignores a closed connection or a Next signal", async () => {

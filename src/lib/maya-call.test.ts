@@ -293,7 +293,7 @@ it("emits committed call transitions once and keeps child words in the protected
   expect(events.filter((e) => e.code === "maya.started")).toHaveLength(1);
   const ended = ok(await s.calls.input(first.view.id, first.view.revision, { type: "end" }, "PRIVATE NAME"));
   const codes = events.map((e) => e.code);
-  expect(codes.filter((c) => c === "maya.ended" || c === "maya.failed")).toHaveLength(1);
+  expect(codes.filter((c) => c === "maya.ended" || c === "maya.ended_failed")).toHaveLength(1);
   await s.calls.view(ended.view.id);
   await s.calls.input(ended.view.id, ended.view.revision, { type: "end" }, "PRIVATE NAME");
   expect(events.map((e) => e.code)).toEqual(codes);
