@@ -1,23 +1,24 @@
 import { SCAN_REJECT_REASONS } from "@/lib/scan-states";
 
 export const PRODUCT_EVENTS = {
-  "assessment.invalid_attempt": { failure: true, alert: false },
-  "scan.upload_committed": { failure: false, alert: true },
+  "app.crashed": { failure: false, alert: true },
+  "assessment.invalid_attempt": { failure: true, alert: true },
+  "scan.upload_committed": { failure: false, alert: false },
   "scan.upload_refused": { failure: false, alert: false },
   "scan.upload_failed": { failure: true, alert: true },
-  "scan.send_accepted": { failure: false, alert: true },
+  "scan.send_accepted": { failure: false, alert: false },
   "scan.send_failed": { failure: true, alert: true },
   "scan.check_failed": { failure: true, alert: true },
-  "scan.marking_complete": { failure: false, alert: true },
+  "scan.marking_complete": { failure: false, alert: false },
   "scan.marking_team_pending": { failure: false, alert: true },
-  "scan.team_mark_saved": { failure: false, alert: true },
+  "scan.team_mark_saved": { failure: false, alert: false },
   "scan.team_mark_failed": { failure: true, alert: true },
   "scan.marking_deferred": { failure: false, alert: false },
   "scan.marking_failed": { failure: true, alert: true },
   "scan.recovery_failed": { failure: true, alert: true },
   "maya.memory_read": { failure: false, alert: false },
-  "maya.started": { failure: false, alert: true },
-  "maya.ended": { failure: false, alert: true },
+  "maya.started": { failure: false, alert: false },
+  "maya.ended": { failure: false, alert: false },
   "maya.safety_flagged": { failure: false, alert: true },
   "maya.failed": { failure: true, alert: true },
   "maya.recovery_failed": { failure: true, alert: true },
@@ -41,11 +42,11 @@ export const PRODUCT_EVENTS = {
   "workbook.v2_start_failed": { failure: true, alert: true },
   "billing.lower_placement_hold": { failure: true, alert: true },
   "report_plan_busy": { failure: false, alert: false },
-  "report_text_missing": { failure: true, alert: false },
-  "report_preview_failed": { failure: true, alert: false },
-  "report_plan_failed": { failure: true, alert: false },
+  "report_text_missing": { failure: true, alert: true },
+  "report_preview_failed": { failure: true, alert: true },
+  "report_plan_failed": { failure: true, alert: true },
   "report_rushed_retake": { failure: false, alert: true },
-  "report_start_mismatch": { failure: true, alert: false },
+  "report_start_mismatch": { failure: true, alert: true },
 } as const;
 export type ProductCode = keyof typeof PRODUCT_EVENTS;
 export interface ProductEvent { code: ProductCode; attributes: Record<string, string | number> }
@@ -54,6 +55,7 @@ const holder = globalThis as typeof globalThis & { __unicaProductObserver?: Prod
 const LOWER_PLACEMENT_REASONS = ["retry", "customer_changed", "plan_found", "plan_started", "placement_unread", "restart_refused"] as const;
 export const LIVE_NUMBERS = ["seconds", "childTurns", "mayaTurns", "replyMedianMs", "replyP95Ms", "stopP95Ms", "wordsP95Ms", "wrongMath", "uncheckedMath", "repeats", "stuck", "unheard", "checkIns", "drawings", "solved", "independent", "freshOffered", "freshRight", "modelErrors", "readerFailed", "rejoins"] as const;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const ROUTE = /^(?:\/[A-Za-z0-9_.[\]-]{1,40}){1,8}$/;
 const ENUMS: Record<string, readonly string[]> = {
   mode: ["text", "voice"], kind: ["chat", "family", "admin_test"],
   flag: ["unsafe_request", "safety_concern", "safety_immediate"],
@@ -78,6 +80,11 @@ export function productEvent(code: ProductCode, input: Record<string, unknown> =
       const value = input[key];
       if (typeof value === "number" && Number.isSafeInteger(value) && value >= 0 && value <= 1_000_000) attributes[key] = value;
     }
+    return { code, attributes };
+  }
+  if (code === "app.crashed") {
+    const { route } = input;
+    if (typeof route === "string" && ROUTE.test(route) && !route.split("/").some((part) => UUID.test(part))) attributes.route = route;
     return { code, attributes };
   }
   if (code === "workbook.start_stalled") {

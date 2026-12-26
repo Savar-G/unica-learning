@@ -1,9 +1,11 @@
 import "server-only";
 import { after } from "next/server";
+import { vercelWaitUntil } from "@sentry/core/server";
 import * as Sentry from "@sentry/nextjs";
 import { type ProductObserver, type ProductEvent } from "@/lib/product-monitoring";
-import { productDelivery } from "@/lib/product-monitoring-delivery";
-export { productAlertText, PRODUCT_ALERT_TIMEOUT_MS } from "@/lib/product-monitoring-delivery";
+import { productDelivery, type AlertRepeats } from "@/lib/product-monitoring-delivery";
+export { productAlertText } from "@/lib/product-alert-text";
+export { PRODUCT_ALERT_TIMEOUT_MS } from "@/lib/product-monitoring-delivery";
 
 type Env = Readonly<Record<string, string | undefined>>;
 interface DeliveryDeps {
@@ -12,6 +14,7 @@ interface DeliveryDeps {
   fetch?: typeof fetch;
   log?: (event: ProductEvent) => void;
   issue?: (code: string, attributes: ProductEvent["attributes"]) => void;
+  repeats?: AlertRepeats;
 }
 
 const issue = (code: string, attributes: ProductEvent["attributes"]) => {
@@ -36,4 +39,14 @@ export function productObserver(deps: DeliveryDeps = {}): ProductObserver {
     log: deps.log ?? ((event) => Sentry.logger.info(event.code, { product_event: event.code, ...event.attributes })),
     suppressTracing: Sentry.suppressTracing,
   });
+}
+
+const QUIET_ERRORS = new Set(["AbortError", "ResponseAborted"]);
+const isNextSignal = (error: Error) => "digest" in error && typeof error.digest === "string" && /^[A-Z]/.test(error.digest);
+const crashRepeats: AlertRepeats = new Map();
+
+export function reportCrash(error: unknown, routePath: string, deps: DeliveryDeps = {}): void {
+  if (error instanceof Error && (QUIET_ERRORS.has(error.name) || isNextSignal(error))) return;
+  const route = routePath.replace(/\/\([^/]*\)/g, "").replace(/\/(?:page|route)$/, "");
+  void productObserver({ repeats: crashRepeats, schedule: (work) => vercelWaitUntil(work()), ...deps })({ code: "app.crashed", attributes: { route } });
 }

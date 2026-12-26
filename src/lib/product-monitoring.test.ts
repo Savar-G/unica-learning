@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { productAlertText } from "./product-monitoring-delivery";
+import { productAlertText } from "./product-alert-text";
 import { monitorProduct, productAfter, productEvent, setProductObserver, type ProductCode } from "./product-monitoring";
 
 beforeEach(() => { vi.clearAllMocks(); setProductObserver(null); });
