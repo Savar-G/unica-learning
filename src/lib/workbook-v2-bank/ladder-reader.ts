@@ -77,9 +77,10 @@ function linkProblems(rungs: readonly ReadLevel[]): string[] {
   return problems;
 }
 
-async function latestSnapshots(store: BankStore, range?: PlacementLevelRange): Promise<{ sources: PinnedLevel[]; unfrozen: LevelListing[] }> {
-  const sources: PinnedLevel[] = [];
-  const unfrozen: LevelListing[] = [];
+const levelNames = ({ lower, upper }: PlacementLevelRange) => Array.from({ length: upper - lower + 1 }, (_, i) => String(lower + i));
+
+async function levelsWithLatestSnapshot(store: BankStore, range?: PlacementLevelRange) {
+  if (range && store.readPlacementLevels) return store.readPlacementLevels(levelNames(range));
   const levels = (await store.readLevels()).filter(level => {
     const number = levelNumber(level.display_name);
     return level.status !== "retired" && (!range || (number !== null && number >= range.lower && number <= range.upper));
@@ -92,8 +93,13 @@ async function latestSnapshots(store: BankStore, range?: PlacementLevelRange): P
     const prior = latest.get(row.level_id);
     if (!prior || row.version > prior.version) latest.set(row.level_id, row);
   }
-  for (const level of levels) {
-    const meta = latest.get(level.id);
+  return levels.map(level => ({ level, snapshot: latest.get(level.id) ?? null }));
+}
+
+async function latestSnapshots(store: BankStore, range?: PlacementLevelRange): Promise<{ sources: PinnedLevel[]; unfrozen: LevelListing[] }> {
+  const sources: PinnedLevel[] = [];
+  const unfrozen: LevelListing[] = [];
+  for (const { level, snapshot: meta } of await levelsWithLatestSnapshot(store, range)) {
     if (meta) sources.push({ levelId: level.id, levelName: level.display_name, position: level.position,
       snapshotId: meta.id, snapshotName: meta.name, version: meta.version, contentHash: meta.content_hash });
     else unfrozen.push(level);
@@ -104,7 +110,7 @@ async function latestSnapshots(store: BankStore, range?: PlacementLevelRange): P
 export async function readLadder(store: BankStore, range?: PlacementLevelRange): Promise<LadderRead> {
   const { sources, unfrozen } = await latestSnapshots(store, range);
   if (range) {
-    const expected = Array.from({ length: range.upper - range.lower + 1 }, (_, i) => String(range.lower + i));
+    const expected = levelNames(range);
     const available = new Set(sources.map((source) => source.levelName));
     const missing = expected.filter((name) => !available.has(name));
     if (missing.length > 0) return { ok: false, problems: [`The live placement range is missing frozen levels: ${missing.join(", ")}.`] };

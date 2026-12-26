@@ -45,28 +45,29 @@ type Row = Record<string, unknown>;
 
 function matches(value: unknown, filter: string): boolean {
   if (filter.startsWith("eq.")) return String(value) === filter.slice(3);
+  if (filter.startsWith("neq.")) return String(value) !== filter.slice(4);
   if (filter.startsWith("in.(") && filter.endsWith(")")) return filter.slice(4, -1).split(",").map((v) => v.replace(/^"|"$/g, "")).includes(String(value));
   throw new Error(`filter ${filter} is not modelled`);
 }
 
 function compareBy(order: string): (a: Row, b: Row) => number {
-  const columns = order.split(",").filter(Boolean).map((one) => one.split(".")[0]);
+  const columns = order.split(",").filter(Boolean).map((one) => one.split("."));
   return (a, b) => {
-    for (const col of columns) {
+    for (const [col, direction] of columns) {
       const [x, y] = [a[col], b[col]];
       const diff = typeof x === "number" && typeof y === "number" ? x - y : String(x).localeCompare(String(y));
-      if (diff !== 0) return diff;
+      if (diff !== 0) return direction === "desc" ? -diff : diff;
     }
     return 0;
   };
 }
 
-function select(rows: Row[], params: URLSearchParams): Row[] {
+function select(rows: Row[], params: URLSearchParams) {
   const out = rows
     .filter((r) => [...params].every(([k, v]) => ["select", "order", "limit", "offset"].includes(k) || matches(r[k], v)))
     .sort(compareBy(params.get("order") ?? ""));
   const offset = Number(params.get("offset") ?? 0);
-  return out.slice(offset, offset + Math.min(Number(params.get("limit") ?? 1000), 1000));
+  return { count: out.length, page: out.slice(offset, offset + Math.min(Number(params.get("limit") ?? 1000), 1000)) };
 }
 
 export interface FakeBankSupabase {
@@ -144,12 +145,24 @@ export function fakeBankSupabase(): FakeBankSupabase {
     if (method !== "GET" || !(table in all)) throw new Error(`${method} ${path} is not modelled`);
     const embedHash = table === "bank_reviews" && (url.searchParams.get("select") ?? "").includes("bank_sheet_decisions(inputs_hash)");
     const hashes = new Map(all.bank_sheet_decisions.map((d) => [d.review_id, d.inputs_hash]));
-    const rows = select(all[table], url.searchParams)
+    const embedSnapshots = table === "bank_levels" && url.searchParams.get("select")?.includes("snapshots:bank_snapshots(");
+    const nested = new URLSearchParams();
+    if (embedSnapshots) {
+      for (const [name, value] of [...url.searchParams]) {
+        if (!name.startsWith("snapshots.")) continue;
+        nested.set(name.slice("snapshots.".length), value);
+        url.searchParams.delete(name);
+      }
+    }
+    const { count, page } = select(all[table], url.searchParams);
+    const rows = page
+      .map((r) => embedSnapshots ? { ...r, snapshots: select(all.bank_snapshots.filter(s => s.level_id === r.id), nested).page } : r)
       .map((r) => (embedHash ? { ...r, bank_sheet_decisions: hashes.has(r.id) ? { inputs_hash: hashes.get(r.id) } : null } : r))
       .map((r) => JSON.parse(JSON.stringify(r)));
     if (new Headers(init?.headers).get("accept") === "application/vnd.pgrst.object+json") {
       return rows.length === 1 ? json(200, rows[0]) : json(406, { code: "PGRST116", message: "no rows" });
     }
+    if (new Headers(init?.headers).get("prefer")?.includes("count=exact")) return Response.json(rows, { headers: { "content-range": `*/${count}` } });
     return json(200, rows);
   };
   fake.db = createClient<Database>("https://fixture.invalid", "synthetic-key", { auth: { persistSession: false }, global: { fetch } });
