@@ -1,9 +1,12 @@
+import type { PlanCurrency } from "@/lib/site";
+
 export interface PlanSubscription {
   status: string;
   cancelAtPeriodEnd: boolean;
   trialEnd: number | null;
   periodEnd: number | null;
   cents: number | null;
+  currency?: PlanCurrency;
   created: number;
   firstCharge?: number;
   endedAt?: number | null;
@@ -11,12 +14,14 @@ export interface PlanSubscription {
   nextCharge?: number | null;
 }
 
+type PlanMoney = { monthly: number | null; currency?: PlanCurrency };
+
 export type ParentPlan =
   | { kind: "not_started" }
-  | { kind: "free_month"; firstCharge: string; monthly: number | null }
-  | { kind: "paying"; nextCharge: string | null; monthly: number | null; cancelAt?: string | null; firstCharge?: string }
+  | { kind: "free_month"; firstCharge: string } & PlanMoney
+  | { kind: "paying"; nextCharge: string | null; cancelAt?: string | null; firstCharge?: string } & PlanMoney
   | { kind: "payment_failed" }
-  | { kind: "paused"; resumesOn: string | null; monthly: number | null }
+  | { kind: "paused"; resumesOn: string | null } & PlanMoney
   | { kind: "ending"; endsOn: string | null; free: boolean }
   | { kind: "ended"; endedOn?: string }
   | { kind: "unknown" };
@@ -35,12 +40,13 @@ export function parentPlan(subscriptions: readonly PlanSubscription[]): KnownPla
     const ended = Math.max(0, ...subscriptions.map((s) => s.endedAt ?? 0));
     return ended ? { kind: "ended", endedOn: iso(ended)! } : { kind: "ended" };
   }
-  if (running.status === "paused") return { kind: "paused", resumesOn: iso(running.pauseResume ?? null), monthly: dollars(running.cents) };
+  const money: PlanMoney = { monthly: dollars(running.cents), ...(running.currency && running.currency !== "CAD" && { currency: running.currency }) };
+  if (running.status === "paused") return { kind: "paused", resumesOn: iso(running.pauseResume ?? null), ...money };
   const free = running.status === "trialing";
   const end = free ? running.trialEnd : running.periodEnd;
   if ((free || running.status === "active") && running.cancelAtPeriodEnd) return { kind: "ending", endsOn: iso(end), free };
-  if (free && end) return { kind: "free_month", firstCharge: iso(end)!, monthly: dollars(running.cents) };
-  if (running.status === "active") return { kind: "paying", nextCharge: iso(running.nextCharge ?? end), monthly: dollars(running.cents),
+  if (free && end) return { kind: "free_month", firstCharge: iso(end)!, ...money };
+  if (running.status === "active") return { kind: "paying", nextCharge: iso(running.nextCharge ?? end), ...money,
     ...(running.nextCharge ? { cancelAt: iso(end) } : {}), ...(running.firstCharge ? { firstCharge: iso(running.firstCharge)! } : {}) };
   return { kind: "payment_failed" };
 }

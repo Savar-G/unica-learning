@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { ADDITIONAL_CHILD_PRICE, PLANS } from "@/lib/site";
+import { ADDITIONAL_CHILD_PRICE, PLAN_CURRENCIES, PLAN_PRICES, PLANS } from "@/lib/site";
 
 const FILES = [
   "20261109032547_family_plan_pricing.sql",
@@ -25,4 +25,11 @@ describe("plan prices in SQL match src/lib/site.ts", () => {
       expect(new Set(found)).toEqual(new Set([first, sibling]));
     });
   }
+  it("20261226210000_us_plan_currency.sql holds the cents of each currency", () => {
+    const sql = readFileSync(join(process.cwd(), "supabase/migrations/20261226210000_us_plan_currency.sql"), "utf8");
+    for (const currency of PLAN_CURRENCIES) {
+      const { first, sibling } = PLAN_PRICES[currency];
+      expect(sql).toContain(`when '${currency}' then case when p_sibling then ${cents(sibling)} else ${cents(first)} end`);
+    }
+  });
 });

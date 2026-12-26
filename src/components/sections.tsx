@@ -7,7 +7,7 @@ import "@/components/hero-workbook.css";
 import "@/components/statement.css";
 import { FaqMore } from "@/components/faq-more";
 import { StartLink, StartNote } from "@/components/start-link";
-import { ADDITIONAL_CHILD_PRICE, ASSESSMENT_ELIGIBILITY, BRAND, HERO, PLANS, SOCIAL_LINKS, cad } from "@/lib/site";
+import { ADDITIONAL_CHILD_PRICE, ASSESSMENT_ELIGIBILITY, BRAND, HERO, PLANS, PLAN_PRICES, SOCIAL_LINKS, cad, planMoney } from "@/lib/site";
 import { FAQ } from "@/lib/faq";
 import {
   BeliefList,
@@ -165,6 +165,7 @@ export function Pricing() {
               <span>
                 <b>More than one child?</b> Each sibling is CAD {cad(ADDITIONAL_CHILD_PRICE)} a month.{" "}
                 <span className="plan-family-save">CAD {cad(SIBLING_SAVING)} less a month for each additional child.</span>
+                <span className="plan-family-save">In the United States: {planMoney(PLAN_PRICES.USD.first, "USD")} a month, and {planMoney(PLAN_PRICES.USD.sibling, "USD")} for each sibling.</span>
               </span>
             </span>
           }

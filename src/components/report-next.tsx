@@ -115,7 +115,7 @@ export function useReportNext({ reportId, step, province, src, start }: NextFlow
     }
     const state = result?.ok ? result.state : "error";
     // External (Browsers): page navigation cancels fetch requests, so dispatch via navigator.sendBeacon to survive teardown.
-    track("card_start", { plan: option.plan, price: option.price, src, status: state }, { beacon: state === "stripe" });
+    track("card_start", { plan: option.plan, price: option.price, currency: option.currency ?? "CAD", src, status: state }, { beacon: state === "stripe" });
     if (result?.ok && result.state === "stripe") {
       window.location.assign(result.cardUrl);
       return true;

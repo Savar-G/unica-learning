@@ -117,7 +117,7 @@ function statusWords(f: Family, progress: ProgressSnapshot, now: string): string
     case "trial":
       return f.subscription ? `Free month since ${at(f.subscription.since)}.` : "In the free month.";
     case "paying":
-      return f.subscription ? `Paying CAD ${f.subscription.monthly.toFixed(2)} a month.` : "Paying.";
+      return f.subscription ? `Paying ${f.subscription.monthlyText} a month.` : "Paying.";
     case "cancelled":
       return f.subscription?.endedAt ? `Plan ended ${at(f.subscription.endedAt)}.` : "Plan ended.";
     case "waitlist": {

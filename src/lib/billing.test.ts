@@ -159,7 +159,7 @@ describe("the card update", () => {
   it("opens Stripe's page for this parent's card row, on its customer", async () => {
     const b = withPlan();
     expect(await startCardUpdate("p1", "card-1", urls, b)).toEqual({ ok: true, url: "https://checkout.stripe.test/cs_test_1" });
-    expect(b.created).toEqual([{ ref: "card-1", customer: "cus_1", parentId: "p1", childId: "c1", ...urls }]);
+    expect(b.created).toEqual([{ ref: "card-1", currency: "CAD", customer: "cus_1", parentId: "p1", childId: "c1", ...urls }]);
   });
 
   it("refuses another family's card row, and opens nothing", async () => {
@@ -320,7 +320,7 @@ describe("the card update", () => {
 
 describe("a card update before the plan starts", () => {
   const urls = { returnUrl: "https://unica.test/return", cancelUrl: "https://unica.test/cancel" };
-  const start = (b: ReturnType<typeof memoryBilling>) => startPlan(b.stripe, { cardSetup: "card-1", customer: "cus_1", price: 79.99, deliveryConfirmed: true }, undefined, b.store);
+  const start = (b: ReturnType<typeof memoryBilling>) => startPlan(b.stripe, { cardSetup: "card-1", customer: "cus_1", currency: "CAD", price: 79.99, deliveryConfirmed: true }, undefined, b.store);
   const family = () => memoryBilling({ children: [leah], paymentMethods: { cus_1: [{ id: "pm_old", type: "card" }] } });
 
   it("charges the card the parent chose, even when a newer card is on the customer", async () => {
@@ -384,7 +384,7 @@ describe("a card update before the plan starts", () => {
 });
 
 describe("a refused report card is removed from the customer (UNI-360)", () => {
-  const start = (b: ReturnType<typeof memoryBilling>) => startPlan(b.stripe, { cardSetup: "card-1", customer: "cus_1", price: 79.99, deliveryConfirmed: true }, undefined, b.store);
+  const start = (b: ReturnType<typeof memoryBilling>) => startPlan(b.stripe, { cardSetup: "card-1", customer: "cus_1", currency: "CAD", price: 79.99, deliveryConfirmed: true }, undefined, b.store);
   const family = (over: Partial<Parameters<typeof memoryBilling>[0]> = {}) =>
     memoryBilling({ children: [leah], paymentMethods: { cus_1: [{ id: "pm_b", type: "card" }, { id: "pm_a", type: "card" }] }, ...over });
   const refusedB: CardEvidence = {

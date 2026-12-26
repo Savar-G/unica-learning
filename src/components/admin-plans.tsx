@@ -37,7 +37,7 @@ function Face({ parentId, name, test }: { parentId: string; name: string; test: 
 }
 
 function Price({ c }: { c: PlanCard }) {
-  return <>{c.plan === "one" ? "Math" : "Math and reading"}, {c.planPriceUnread ? `up to CAD ${c.price} (price not read)` : `CAD ${c.planMonthly ?? c.price} a month`}</>;
+  return <>{c.plan === "one" ? "Math" : "Math and reading"}, {c.planPriceUnread ? `up to ${c.currency ?? "CAD"} ${c.price} (price not read)` : `${c.currency ?? "CAD"} ${c.planMonthly ?? c.price} a month`}</>;
 }
 
 const NEED_TITLE: Record<NeedReason, { title: string; hint: string; chip: string; tone: Tone }> = {

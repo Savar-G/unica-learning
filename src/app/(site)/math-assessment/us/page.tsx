@@ -2,6 +2,7 @@ import Link from "next/link";
 import { AssessmentCta, Callout, ResourcesShell, Section } from "@/components/article";
 import { assessmentSteps } from "@/lib/assessment-start-copy";
 import { pageMetadata } from "@/lib/metadata";
+import { PLAN_PRICES } from "@/lib/site";
 import { pageJsonLd } from "@/lib/structured-data";
 import "./us.css";
 
@@ -45,7 +46,7 @@ export default function USAssessment() {
           <p className="assessment-links"><Link href="/sample-report">See a sample report</Link><a href="#homeschool">Try a fifth grade example</a></p>
         </header>
         <div className="res-body">
-          <AssessmentCta slug="us-assessment">Check whether your child’s grade is open. You can use the report on its own. We ship workbooks only within Canada.</AssessmentCta>
+          <AssessmentCta slug="us-assessment">Check whether your child’s grade is open. You can use the report on its own, or choose a plan for USD {PLAN_PRICES.USD.first} a month after you read it. We mail the workbooks to your home. They follow the British Columbia curriculum, not your state’s standards.</AssessmentCta>
           <Section title="How do we get the report?">
             <ol>
               <li>{assessmentSteps.start}</li>

@@ -73,7 +73,7 @@ it("passes selected date bounds and the test filter to the public admin read; fa
     const period = periodFor(range, Date.parse("2026-11-16T20:00:00Z"));
     for (const withTests of [true, false]) {
       expect((await readAiUsage(admin, period, withTests, 1.4)).totals.costUsd).toBe(2.92);
-      expect(rpc).toHaveBeenLastCalledWith("admin_ai_usage", expect.objectContaining({ p_from: period.from.toISOString(), p_to: period.to.toISOString(), p_with_tests: withTests, p_day_starts: expect.any(Array) }));
+      expect(rpc).toHaveBeenLastCalledWith("admin_ai_usage_v2", expect.objectContaining({ p_from: period.from.toISOString(), p_to: period.to.toISOString(), p_with_tests: withTests, p_day_starts: expect.any(Array) }));
     }
   }
   rpc.mockResolvedValueOnce({ data: null, error: null } as never);

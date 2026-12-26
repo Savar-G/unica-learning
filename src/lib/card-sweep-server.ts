@@ -9,6 +9,7 @@ import { stripePlanProvider, supabasePlanReads, supabasePlanStore } from "@/lib/
 import { monitorProduct } from "@/lib/product-monitoring";
 import { stripe, stripeWithin } from "@/lib/stripe";
 import { stripeCards } from "@/lib/stripe-subscriptions";
+import { isPlanCurrency } from "@/lib/site";
 import { planPrice } from "@/lib/subscription-plan";
 import { adminClient } from "@/lib/supabase-auth";
 import { planStartEmailClaim, sendPlanStartEmail } from "@/lib/workbook-email-server";
@@ -41,9 +42,9 @@ export function liveCardChecks(origin: string, { canWrite = writeWindow(), signa
     canWrite,
     async announcePlan(row, start) {
       if (!start.firstCharge) throw new Error("The plan has no first charge date");
-      const { data, error } = await db.from("card_setups").select("plan, price").eq("id", row.cardId).maybeSingle();
-      if (error || !data) throw new Error("Card setup read failed");
-      const sent = await sendPlanStartEmail(db, { cardId: row.cardId, generation: start.generation, price: planPrice(Number(data.price), data.plan), firstChargeAt: start.firstCharge, origin }, mail, canWrite);
+      const { data, error } = await db.from("card_setups").select("plan, price, currency").eq("id", row.cardId).maybeSingle();
+      if (error || !data || !isPlanCurrency(data.currency)) throw new Error("Card setup read failed");
+      const sent = await sendPlanStartEmail(db, { cardId: row.cardId, generation: start.generation, price: planPrice(Number(data.price), data.plan, data.currency), firstChargeAt: start.firstCharge, origin }, mail, canWrite);
       if (sent.status !== "sent") console.warn("[billing] plan start email", sent.status);
       return sent;
     },

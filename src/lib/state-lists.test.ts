@@ -5,6 +5,7 @@ import { AD_STEPS } from "@/lib/ad-visit-steps";
 import { ATTEMPT_STATUSES } from "@/lib/assessment";
 import { ASSESSMENT_V2_STATUSES, REGION_COUNTRIES } from "@/lib/assessment-v2-attempt/types";
 import { TIMING_SOURCES } from "@/lib/assessment-v2-attempt/timing-store";
+import { PLAN_CURRENCIES } from "@/lib/site";
 import { CARD_ALERT_REASONS } from "@/lib/card-alerts";
 import { REPORT_CHECKOUT_VERSIONS } from "@/lib/saved-card";
 import { FAMILY_BUCKETS } from "@/lib/assessment/deletion";
@@ -102,6 +103,8 @@ const LISTS: { name: string; list: readonly string[]; table: string; column: str
   { name: "CURRICULUM_SHEET_STATUSES", list: CURRICULUM_SHEET_STATUSES, table: "bank_curriculum_missing_sheets", column: "status" },
   { name: "ASSESSMENT_V2_STATUSES", list: ASSESSMENT_V2_STATUSES, table: "assessment_v2_attempts", column: "status" },
   { name: "ASSESSMENT_WAITLIST_PROMO_CODES", list: ASSESSMENT_WAITLIST_PROMO_CODES, table: "assessment_waitlist", column: "promo_code" },
+  { name: "PLAN_CURRENCIES", list: PLAN_CURRENCIES, table: "card_setups", column: "currency" },
+  { name: "PLAN_CURRENCIES", list: PLAN_CURRENCIES, table: "plan_checkout_terms", column: "currency" },
   { name: "REGION_COUNTRIES", list: REGION_COUNTRIES, table: "children", column: "country" },
   { name: "START_OUTCOMES", list: START_OUTCOMES, table: "assessment_v2_attempts", column: "start_outcome" },
   { name: "TIMING_SOURCES", list: TIMING_SOURCES, table: "assessment_v2_timing_benchmarks", column: "source" },

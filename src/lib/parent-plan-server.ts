@@ -4,6 +4,7 @@ import { tellFamilyPlanOffer } from "@/lib/family-plan-offer-server";
 import type { FamilyPlanOffer } from "@/lib/family-plan-words";
 import { sendEmail } from "@/lib/email-delivery";
 import { parentPlan, type KnownPlan, type ParentPlan, type PlanSubscription } from "@/lib/parent-plan";
+import { isPlanCurrency } from "@/lib/site";
 import { cancelPlan, stripe, type CancelPlanOutcome } from "@/lib/stripe";
 import { customerSubscriptions } from "@/lib/stripe-subscriptions";
 import { adminClient } from "@/lib/supabase-auth";
@@ -19,10 +20,11 @@ export interface ChildPlan {
 const READ = { timeout: 4000, maxNetworkRetries: 1 };
 
 function planSubscription(s: Stripe.Subscription): PlanSubscription {
-  const item = s.items.data[0];
+  const item = s.items.data[0], currency = item?.price.currency?.toUpperCase();
   return {
     status: s.status, cancelAtPeriodEnd: s.cancel_at_period_end, trialEnd: s.trial_end, created: s.created,
     periodEnd: item?.current_period_end ?? null, cents: item?.price.unit_amount ?? null, endedAt: s.ended_at,
+    ...(isPlanCurrency(currency) && { currency }),
     ...((s.metadata?.start_reason === "family_window_ended" || s.metadata?.start_reason === "paid_restart") && Number.isFinite(s.created) ? { firstCharge: s.created } : {}),
   };
 }

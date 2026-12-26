@@ -113,11 +113,19 @@ export default async function ReportPage({ params, searchParams }: PageProps<"/a
     />;
     return reportFrame(shell, reportTitle, <ReportCard view={report.view} readOnly nextSlot={nextSlot} />, id);
   }
+  const [start, region] = await Promise.all([
+    nextStepStart(db, childId),
+    offersPlan ? db.from("children").select("country").eq("id", childId).maybeSingle() : null,
+  ]);
+  if (region && !start.saved && (region.error || region.data?.country === "US")) {
+    const newTest = await newTestOffer(parent, childId);
+    if (newTest?.state.kind !== "open") return readOnly;
+    return reportFrame(shell, reportTitle, <ReportCard view={report.view} readOnly nextSlot={<Link className="btn" href={newTest.href}>{newTest.label}</Link>} />);
+  }
   const view = { ...report.view, planOffer: offersPlan ? await showFamilyPlanOffer(parent, childId) : null };
 
   const shown = (await parentDashboard())?.children.find((c) => c.id === childId) ?? null;
-  const [start, learning, newTest, pages] = await Promise.all([
-    nextStepStart(db, childId),
+  const [learning, newTest, pages] = await Promise.all([
     learningStart(db, childId),
     view.model.reliability || shown ? newTestOffer(parent, childId) : null,
     offersPlan && !view.model.workbookStart ? firstPagesForReport(parent, report.assessmentId) : null,
@@ -294,7 +302,7 @@ async function v2CardStep(db: Awaited<ReturnType<typeof sessionClient>>, parent:
     return <ChildRegionForm childId={report.childId} region={null} snapshot={crypto.randomUUID()} hint={regionHint(name)} />;
   }
   if (report.purchase.kind === "none") {
-    if (report.purchase.reason === "report-only" || report.purchase.reason === "no-price") return null;
+    if (report.purchase.reason === "report-only") return null;
     if (report.purchase.reason === "clear") return ctx.step === "plan" ? checkoutUnavailable() : null;
   }
   const admin = adminClient();

@@ -5,6 +5,7 @@ import type { PlanReadRows } from "@/lib/card-reconcile";
 import type { Database } from "@/lib/database";
 import { customerPlan } from "@/lib/parent-plan-server";
 import { PLAN_READ_KINDS, PLAN_START_READ_KINDS, planColumns, planFromColumns, type PlanOwner, type PlanProvider, type PlanRead, type PlanSave, type PlanStates, type PlanStateStore } from "@/lib/plan-state";
+import { isPlanCurrency } from "@/lib/site";
 import { stripe } from "@/lib/stripe";
 import { adminClient } from "@/lib/supabase-auth";
 
@@ -44,6 +45,12 @@ export function supabasePlanStore(db: SupabaseClient<Database>): PlanStateStore 
       if (!data) return null;
       const plan = planFromColumns(data);
       if (plan.kind === "unknown") throw new Error("Plan state row does not fit its kind");
+      if ("monthly" in plan && plan.monthly !== null) {
+        const card = await db.from("card_setups").select("currency").eq("child_id", childId).eq("parent_id", parentId).maybeSingle();
+        const currency = card.data?.currency ?? "CAD";
+        if (card.error || !isPlanCurrency(currency)) throw new Error("Plan currency read failed");
+        if (currency !== "CAD") plan.currency = currency;
+      }
       return { plan, eventAt: data.event_at, eventId: data.event_id };
     },
     async takeReadOrder() {

@@ -1,7 +1,7 @@
 import type { ReportCardView } from "@/lib/assessment-v2-report/card-view";
 import { keepLevelNumber } from "@/lib/assessment-v2-report/headline";
 import { strengthRows } from "@/lib/assessment-v2-report/strength-rows";
-import { cancelWords, familyPlanWords as w, firstPaymentWords, paymentWords, siblingWords, type FamilyPlanOffer } from "@/lib/family-plan-words";
+import { cancelWords, deliveryWords, familyPlanWords as w, firstPaymentWords, paymentWords, siblingWords, type FamilyPlanOffer } from "@/lib/family-plan-words";
 import {
   STATUS_LABEL,
   certaintyText,
@@ -17,7 +17,7 @@ import {
 } from "@/lib/report-view";
 import { fillWording, fixedWording } from "@/lib/report-wording";
 import { SUPPORT_EMAIL } from "@/lib/contact";
-import { TRIAL_DAYS, cad } from "@/lib/site";
+import { TRIAL_DAYS, planMoney } from "@/lib/site";
 import { levelLabel, levelNumber } from "@/lib/workbook-v2-bank/level-names";
 
 export const SUMMARY_ROWS = 3;
@@ -143,7 +143,7 @@ export interface StartCopy {
 }
 
 export function priceWords(offer: FamilyPlanOffer): { lead: string; text: string } {
-  const price = `CAD ${cad(offer.monthly)} a month, until you cancel.`;
+  const price = `${planMoney(offer.monthly, offer.currency)} a month, until you cancel.`;
   switch (offer.window) {
     case "new": return { lead: "Your family has one free month.", text: `It starts when your family's first workbook arrives. After that, it's ${price}` };
     case "own": return { lead: `The first ${TRIAL_DAYS} days are free.`, text: `They start when Workbook 1 arrives. After that, it's ${price}` };
@@ -157,7 +157,7 @@ const planDetails = (offer: FamilyPlanOffer | null) => [
   paymentWords(offer, "plain"),
   siblingWords(offer),
   cancelWords(offer),
-  "You add your card and shipping address on a secure payment page. We use the address to mail the workbooks. Delivery within Canada is included.",
+  `You add your card and shipping address on a secure payment page. We use the address to mail the workbooks. ${deliveryWords(offer)}`,
 ].filter(Boolean);
 
 function planCopy(childName: string, offer: FamilyPlanOffer | null, starts: string): StartCopy {

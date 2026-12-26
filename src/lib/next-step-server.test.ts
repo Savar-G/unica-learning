@@ -80,16 +80,16 @@ function fakeSupabase() {
           return new Response(JSON.stringify(registerAnswer.body), { status: registerAnswer.status, headers: { "content-type": "application/json" } });
         }
         if (url.pathname.endsWith("/rpc/report_checkout_status")) {
-          const canadian = childRow?.country === "CA" || (childRow?.country === null && ["BC", "AB", "SK", "MB", "ON"].includes(String(childRow?.province)));
+          const sold = childRow?.country === "CA" || childRow?.country === "US" || (childRow?.country === null && ["BC", "AB", "SK", "MB", "ON"].includes(String(childRow?.province)));
           const clear = attemptRow?.result && typeof attemptRow.result === "object" && "status" in attemptRow.result && attemptRow.result.status === "clear";
-          if (!canadian || clear || attemptRow?.report_only || currentReport) {
+          if (!sold || clear || attemptRow?.report_only || currentReport) {
             return json({ status: "redirect", reportId: currentReport ?? attemptRow?.id });
           }
           return json({ status: "eligible" });
         }
         if (url.pathname.endsWith("/rpc/report_event_key_for")) return json(checkoutEventKey);
-        if (url.pathname.endsWith("/rpc/tell_family_plan_offer")) return json(planOfferAnswer);
-        if (url.pathname.endsWith("/rpc/record_plan_checkout_terms")) {
+        if (url.pathname.endsWith("/rpc/tell_family_plan_offer_v2")) return json(planOfferAnswer);
+        if (url.pathname.endsWith("/rpc/record_plan_checkout_terms_v2")) {
           termsSaved.push(JSON.parse(String(init?.body)));
           return Response.json(termsAnswer.body, { status: termsAnswer.status });
         }
@@ -267,6 +267,16 @@ describe("an older report of a child since placed in Level 2", () => {
   });
 });
 
+describe("an older report of a child in the United States", () => {
+  it("opens no payment page and writes no card", async () => {
+    v1Report = { ...v1Report, child: { first_name: "Asha", country: "US" } };
+    planOfferAnswer = { monthly_cents: 5599, window: "none", ends_at: null, currency: "USD" };
+    expect(await startCard(PARENT, REPORT, "one", "account", "https://unica.test", readV2ReportEnrolment)).toEqual({ ok: false, error: "invalid", status: 409 });
+    expect(cardWrites).toEqual([]);
+    expect(rpcCalls).not.toContain("tell_family_plan_offer_v2");
+  });
+});
+
 describe("the card step of a v2 report", () => {
   const ATTEMPT = "9a1b2c3d-2222-4b2b-9c3d-0000000000bb";
   const start = { levelId: "lvl-4", topicId: "4-7" };
@@ -296,8 +306,7 @@ describe("the card step of a v2 report", () => {
   });
 
   it.each([
-    ["a US state while no USD price exists", TX, "placed", {}],
-    ["a US state while no USD price exists", TX, "early-sign", {}],
+    ["a child in another country", { country: "GB", subdivision: null, province: "other" }, "placed", {}],
     ["a Clear child", BC, "clear", {}],
     ["a check-in for a child who has a v2 book", BC, "placed", { report_only: true }],
   ] as const)("refuses %s (%s) before any card write", async (_case, region, status, over) => {
@@ -305,6 +314,19 @@ describe("the card step of a v2 report", () => {
     expect(await startCard(PARENT, ATTEMPT, "one", "account", "https://unica.test", readV2ReportEnrolment)).toEqual({ ok: true, state: "redirect", reportUrl: `/account/report/${ATTEMPT}` });
     expect(await checkReportCard(PARENT, ATTEMPT)).toEqual({ state: "redirect", reportUrl: `/account/report/${ATTEMPT}` });
     expect(cardWrites).toEqual([]);
+  });
+
+  it.each(["placed", "early-sign"] as const)("records the US plan and its US dollar price for a child in Texas (%s)", async (status) => {
+    v2(status, TX);
+    planOfferAnswer = { monthly_cents: 5599, window: "none", ends_at: null, currency: "USD" };
+    expect(await startCard(PARENT, ATTEMPT, "one", "account", "https://unica.test", readV2ReportEnrolment)).toEqual({ ok: true, state: "later" });
+    expect(cardWrites[0]).toMatchObject({ child_id: "child-9", plan: "one", price: 55.99, currency: "USD" });
+  });
+
+  it("opens no payment page when the family's terms are in another currency than the plan the parent chose", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    v2("placed", TX);
+    expect(await startCard(PARENT, ATTEMPT, "one", "account", "https://unica.test", readV2ReportEnrolment)).toEqual({ ok: false, error: "store_failed", status: 502 });
   });
 
   it("writes no card for a Level 2 start, or for an earlier Level 4 report of a child since placed in Level 2 (UNI-383)", async () => {
@@ -336,16 +358,17 @@ describe("the card step of a v2 report", () => {
   }
 
   const grid = (["CA", "US", null] as const).flatMap((country) => (["BC", "AB", "SK", "MB", "ON", "other", null] as const).map((province) => [
-    country, province, country === "CA" || (country === null && province !== null && province !== "other"),
+    country, province, country !== null || (country === null && province !== null && province !== "other"),
   ] as const));
   it.each(grid)("answers the card routes for a child in country %s, province %s (opens: %s)", async (country, province, opens) => {
     v2("placed", { country, subdivision: null, province });
+    if (country === "US") planOfferAnswer = { monthly_cents: 5599, window: "none", ends_at: null, currency: "USD" };
     const answered = await routes(ATTEMPT);
     if (opens) {
       expect(answered.card).toEqual({ status: 200, body: { ok: true, state: "later" } });
       expect(answered.check.status).toBe(200);
       expect(cardWrites).toHaveLength(1);
-      expect(cardWrites[0]).toMatchObject({ child_id: "child-9", report_id: null, plan: "one" });
+      expect(cardWrites[0]).toMatchObject({ child_id: "child-9", report_id: null, plan: "one", ...(country === "US" ? { price: 55.99, currency: "USD" } : { price: 79.99, currency: "CAD" }) });
     } else {
       const body = { state: "redirect", reportUrl: `/account/report/${ATTEMPT}` };
       expect(answered.card).toEqual({ status: 200, body: { ok: true, ...body } });
@@ -422,7 +445,16 @@ describe("the card step of a v2 report", () => {
       registerAnswer = { status: 200, body: { status: "eligible" } };
       expect(await started()).toEqual({ ok: true, state: "stripe", cardUrl: "https://checkout.test/c" });
       expect(checkoutOffer).toEqual({ monthly: 79.99, window: "none" });
-      expect(termsSaved).toEqual([{ p_card: "card-1", p_session: "cs_live_fake", p_agreed_cents: 7999, p_monthly_cents: 7999, p_window: "none" }]);
+      expect(termsSaved).toEqual([{ p_card: "card-1", p_session: "cs_live_fake", p_agreed_cents: 7999, p_monthly_cents: 7999, p_window: "none", p_currency: "CAD" }]);
+    });
+
+    it("shows a US family its US dollar terms and saves them", async () => {
+      v2("placed", TX);
+      planOfferAnswer = { monthly_cents: 5599, window: "none", ends_at: null, currency: "USD" };
+      registerAnswer = { status: 200, body: { status: "eligible" } };
+      expect(await started()).toEqual({ ok: true, state: "stripe", cardUrl: "https://checkout.test/c" });
+      expect(checkoutOffer).toEqual({ monthly: 55.99, currency: "USD", window: "none" });
+      expect(termsSaved).toEqual([{ p_card: "card-1", p_session: "cs_live_fake", p_agreed_cents: 7999, p_monthly_cents: 5599, p_window: "none", p_currency: "USD" }]);
     });
 
     it.each([["the family's terms changed", { status: 200, body: false }], ["the save failed", { status: 500, body: { message: "Synthetic failure" } }]])("closes the payment page when %s", async (_, answer) => {
@@ -446,7 +478,7 @@ describe("the card step of a v2 report", () => {
         noticeAnswers = [down];
         expect(await started()).toMatchObject({ ok: true, state: "stripe" });
         expect(noticeSaved).toEqual([shown, shown]);
-        expect(rpcCalls.indexOf("record_plan_checkout_notice")).toBeGreaterThan(rpcCalls.indexOf("record_plan_checkout_terms"));
+        expect(rpcCalls.indexOf("record_plan_checkout_notice")).toBeGreaterThan(rpcCalls.indexOf("record_plan_checkout_terms_v2"));
       });
 
       it.each([["the call fails", down], ["the function is missing", { status: 404, body: { code: "PGRST202", message: "Could not find the function" } }]])("closes the payment page when %s", async (_, answer) => {
@@ -535,10 +567,10 @@ describe("the card step of a v2 report", () => {
   });
 
   it.each([
-    [{ country: "CA", subdivision: "ON", province: "ON" }, true],
-    [{ country: "CA", subdivision: "QC", province: "other" }, true],
-    [TX, false],
-  ])("tells a waitlisted family at %o that books are coming only where plans are open", async (region, open) => {
+    { country: "CA", subdivision: "ON", province: "ON" },
+    { country: "CA", subdivision: "QC", province: "other" },
+    TX,
+  ])("tells a waitlisted family at %o that books are coming", async (region) => {
     vi.stubEnv("REPORT_V2_WORKBOOK_WAITLIST", "on");
     vi.stubEnv("EMAIL_FROM", "help@example.invalid");
     resendAnswers(200, { id: "re_waitlist" });
@@ -546,8 +578,8 @@ describe("the card step of a v2 report", () => {
     expect(await postWaitlist(ATTEMPT)).toMatchObject({ status: 200 });
     for (const task of afterResponse) await task();
     const [mail] = resend.filter(({ body }) => Array.isArray(body.to) && body.to.includes("priya@family.ca"));
-    expect(String(mail.body.text).includes("workbooks are ready to order")).toBe(open);
-    expect(String(mail.body.text).includes("follow the BC curriculum for now")).toBe(!open);
+    expect(String(mail.body.text).includes("workbooks are ready to order")).toBe(true);
+    expect(String(mail.body.text).includes("follow the BC curriculum for now")).toBe(false);
   });
 
   it.each([BC, TX])("reuses the one-per-child waitlist without opening checkout for %o", async (region) => {

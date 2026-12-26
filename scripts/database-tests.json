@@ -18,5 +18,6 @@
   "family_free_month.mjs": "checkout",
   "plan_start_recovery.mjs": "isolated",
   "maya_notice_basis.mjs": "isolated",
+  "us_plan_currency.mjs": "isolated",
   "maya_call_late_words.mjs": "checkout"
 }

@@ -135,7 +135,7 @@ export function customerLine(f: Family, books: readonly Book[] | null): string {
     const end = f.subscriptions.find((s) => s.status === "trialing")?.trialEnd;
     return end ? `Free month. First charge ${formatInZone(end, PACIFIC_ZONE, { month: "short", day: "numeric" })}.` : "In the free month.";
   }
-  if (f.stage === "paying") return f.subscription ? `Paying CAD ${f.subscription.monthly.toFixed(2)} a month.` : "Paying.";
+  if (f.stage === "paying") return f.subscription ? `Paying ${f.subscription.monthlyText} a month.` : "Paying.";
   const mine = (books ?? []).filter((b) => b.parentId === f.id);
   if (!books || mine.length === 0) return "Card saved. No plan started yet.";
   const first = [...mine].sort((a, b) => BOOK_ORDER.indexOf(a.stage) - BOOK_ORDER.indexOf(b.stage))[0];

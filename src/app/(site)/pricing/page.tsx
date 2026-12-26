@@ -5,11 +5,11 @@ import { StartLink, StartNote } from "@/components/start-link";
 import { familyMonthly, familyPricing } from "@/lib/family-pricing";
 import { pageMetadata } from "@/lib/metadata";
 import { pageJsonLd } from "@/lib/structured-data";
-import { ADDITIONAL_CHILD_PRICE, ASSESSMENT_ELIGIBILITY, BRAND, PLANS, cad } from "@/lib/site";
+import { ASSESSMENT_ELIGIBILITY, BRAND, DELIVERY_AREA, PLAN_CURRENCIES, PLANS } from "@/lib/site";
 import styles from "./pricing.module.css";
 
 const title = "Math program pricing for families";
-const PAGE = { path: "/pricing", title, description: `Math costs CAD ${familyMonthly(1)} a month for your first child and CAD ${cad(ADDITIONAL_CHILD_PRICE)} for each sibling. See family totals and when you pay.` };
+const PAGE = { path: "/pricing", title, description: `Math costs CAD ${familyMonthly(1)} a month for your first child in Canada and USD ${familyMonthly(1, "USD")} in the United States. See family totals and when you pay.` };
 export const metadata = pageMetadata(PAGE);
 
 export default function PricingPage() {
@@ -18,18 +18,20 @@ export default function PricingPage() {
       <main id="main" className="res res-article">
         <header className="res-head">
           <h1>A personalized math learning program for {PLANS.one.note}.</h1>
-          <p className="res-lead">You pay CAD {familyMonthly(1)} a month for your first child and CAD {cad(ADDITIONAL_CHILD_PRICE)} for each additional child. Delivery across Canada is included. Cancel anytime.</p>
-          <figure className={styles.comparison}>
-            <figcaption>Regular monthly totals before discounts</figcaption>
-            <dl>
-              {[1, 2, 3].map(count => (
-                <div key={count}>
-                  <dt>{count} {count === 1 ? "child" : "children"}</dt>
-                  <dd>CAD {familyMonthly(count)}</dd>
-                </div>
-              ))}
-            </dl>
-          </figure>
+          <p className="res-lead">{familyPricing.rates} {familyPricing.delivery} Cancel anytime.</p>
+          {PLAN_CURRENCIES.map(currency => (
+            <figure key={currency} className={styles.comparison}>
+              <figcaption>Regular monthly totals in {currency === "USD" ? "the United States" : "Canada"}, before discounts</figcaption>
+              <dl>
+                {[1, 2, 3].map(count => (
+                  <div key={count}>
+                    <dt>{count} {count === 1 ? "child" : "children"}</dt>
+                    <dd>{currency} {familyMonthly(count, currency)}</dd>
+                  </div>
+                ))}
+              </dl>
+            </figure>
+          ))}
         </header>
         <div className="res-body">
           <Section title={familyPricing.budgetQuestion} id="two-children">
@@ -39,7 +41,7 @@ export default function PricingPage() {
           <Section title="When you pay">
             <ol>
               <li>Take the <Link href="/math-assessment">free online math assessment</Link> anywhere in Canada or the United States. No card is needed.</li>
-              <li>The paid program is open to families across Canada. It is not open in the United States yet. Workbooks follow the British Columbia curriculum. After the report, choose a plan and add a card only if you want to continue. Nothing is charged when you add it. {workbookWaitlist}</li>
+              <li>The paid program is open to families across {DELIVERY_AREA}. Workbooks follow the British Columbia curriculum, not US state standards. After the report, choose a plan and add a card only if you want to continue. Nothing is charged when you add it. {workbookWaitlist}</li>
               <li>{familyPricing.payment}</li>
             </ol>
             <p>{familyPricing.cancel}</p>
@@ -54,7 +56,8 @@ export default function PricingPage() {
               <li>Two paper workbooks a month, mailed home.</li>
               <li>The Unica Teaching Assistant*, within daily limits.</li>
               <li>The parent dashboard on our website for page scans, answer checks, solutions and progress reports.</li>
-              <li>Rewards for completed practice and delivery across Canada.</li>
+              <li>Rewards for completed practice.</li>
+              <li>{familyPricing.delivery}</li>
             </ul>
             <p className="plan-foot">*The Unica Teaching Assistant is for Grade 3 and up.</p>
             <p>Each child takes their own assessment and gets their own workbooks and progress report. <Link href="/whats-included">See everything included in the program</Link>.</p>

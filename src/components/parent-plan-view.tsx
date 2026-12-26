@@ -13,7 +13,7 @@ import type { FamilyZone } from "@/lib/family-time";
 import type { ClosedPlan } from "@/lib/plan-access";
 import { canCancel, type ParentPlan } from "@/lib/parent-plan";
 import type { familyPlans } from "@/lib/parent-plan-server";
-import { cad } from "@/lib/site";
+import { planMoney } from "@/lib/site";
 
 const Email = () => <a href={SUPPORT_HREF}>{SUPPORT_EMAIL}</a>;
 type PlanRow = NonNullable<Awaited<ReturnType<typeof familyPlans>>>[number];
@@ -32,7 +32,7 @@ function PlanSummary({ plan, offer, zone, cardUpdate, reasonInNote }: { plan: Pa
   const next = plan.nextCharge ? day(plan.nextCharge, zone) : null;
   return (
     <>
-      <p className="pb-price"><span className="pb-amount">CAD {cad(plan.monthly)}</span> a month</p>
+      <p className="pb-price"><span className="pb-amount">{planMoney(plan.monthly, plan.currency)}</span> a month</p>
       {(plan.firstCharge || next) && <p className="pb-next">{plan.firstCharge ? `${w.firstCharge(day(plan.firstCharge, zone) ?? "")}${next ? " " : ""}` : ""}{next && <>Next charge: <b>{next}</b>.</>}</p>}
     </>
   );

@@ -146,22 +146,31 @@ function seams(stripe: CardEvidence[]) {
 }
 const KEY = { parentId: PARENT, childId: CHILD };
 const US = { country: "US", province: "other" };
+const NOT_SOLD = { country: null, province: "other" };
 
-describe("the region changes to the US while Stripe's page is open", () => {
+describe("the region changes while Stripe's page is open", () => {
+  it("keeps the card of a family that moves from Canada to the US: both countries can buy the plan", async () => {
+    reset();
+    const { cards } = seams([evidence()]);
+    db.beforeRecord = () => { db.child = { ...US }; };
+    expect(await recordSavedCard(evidence(), cards)).toEqual({ state: "saved", plan: "one" });
+    expect(db.alerts).toEqual([]);
+  });
+
   it("records nothing when the change lands between the decision's read and the write, and alerts the team once", async () => {
     reset();
     const { cards, keepPlan } = seams([evidence()]);
-    db.beforeRecord = () => { db.child = { ...US }; };
+    db.beforeRecord = () => { db.child = { ...NOT_SOLD }; };
     expect(await recordSavedCard(evidence(), cards)).toEqual({ state: "refused", savedBefore: false, removed: true });
     expect(db.card.card_saved_at).toBeNull();
     expect(db.rpcCalls).toBe(2);
-    expect(db.alerts).toEqual([{ session: "cs_first", detail: "no-price", attempt: ATTEMPT }]);
+    expect(db.alerts).toEqual([{ session: "cs_first", detail: "no-region", attempt: ATTEMPT }]);
     expect(keepPlan).not.toHaveBeenCalled();
   });
 
   it("writes one alert when the thank-you page, the report's check and the welcome sweep all meet the refused card", async () => {
     reset();
-    db.child = { ...US };
+    db.child = { ...NOT_SOLD };
     const { cards } = seams([evidence()]);
     const sweep = async () => {
       const answer = await findSavedCard({ id: CARD, stripe_customer_id: "cus_1" }, cards.provider);
@@ -192,7 +201,7 @@ describe("the region changes to the US while Stripe's page is open", () => {
     const { cards } = seams([evidence()]);
     expect(await recordSavedCard(evidence(), cards)).toEqual({ state: "saved", plan: "one" });
     expect(db.card.card_saved_session).toBe("cs_first");
-    db.child = { ...US };
+    db.child = { ...NOT_SOLD };
     expect(await recordSavedCard(evidence(), cards)).toEqual({ state: "saved", plan: "one" });
     expect(db.alerts).toEqual([]);
   });
@@ -201,11 +210,11 @@ describe("the region changes to the US while Stripe's page is open", () => {
     reset();
     const { cards, keepPlan } = seams([evidence()]);
     expect(await recordSavedCard(evidence(), cards)).toEqual({ state: "saved", plan: "one" });
-    db.child = { ...US };
+    db.child = { ...NOT_SOLD };
     const second = evidence({ session: "cs_second", setupIntent: "seti_second", savedAt: "2026-12-06T19:00:00.000Z",
       savedFor: { plan: "one", price: 99 }, metadata: { ...evidence().metadata, price: "99" } });
     expect(await recordSavedCard(second, cards)).toEqual({ state: "refused", savedBefore: true, removed: true });
-    expect(db.alerts).toEqual([{ session: "cs_second", detail: "no-price", attempt: ATTEMPT }]);
+    expect(db.alerts).toEqual([{ session: "cs_second", detail: "no-region", attempt: ATTEMPT }]);
     expect(db.card).toMatchObject({ card_saved_at: "2026-12-06T18:00:00.000Z", card_saved_session: "cs_first", plan: "one", price: 79.99 });
     expect(keepPlan).toHaveBeenCalledOnce();
     expect(await recordSavedCard(second, cards)).toEqual({ state: "refused", savedBefore: true, removed: true });
@@ -235,10 +244,10 @@ describe("the region changes to the US while Stripe's page is open", () => {
   it("alerts the team for a new session the report does not offer on a row saved before the session was kept, removes nothing, and still reads saved", async () => {
     reset();
     db.card = { ...db.card, card_saved_at: "2026-11-01T00:00:00.000Z", card_saved_session: null };
-    db.child = { ...US };
+    db.child = { ...NOT_SOLD };
     const { cards, release, keepPlan } = seams([evidence()]);
     expect(await recordSavedCard(evidence({ session: "cs_new" }), cards)).toEqual({ state: "saved", plan: "one" });
-    expect(db.alerts).toEqual([{ session: "cs_new", detail: "no-price", attempt: ATTEMPT }]);
+    expect(db.alerts).toEqual([{ session: "cs_new", detail: "no-region", attempt: ATTEMPT }]);
     expect(db.card).toMatchObject({ card_saved_at: "2026-11-01T00:00:00.000Z", card_saved_session: null });
     expect(release).not.toHaveBeenCalled();
     expect(keepPlan).not.toHaveBeenCalled();
@@ -250,7 +259,7 @@ describe("the region changes to the US while Stripe's page is open", () => {
     reset();
     const { cards } = seams([evidence()]);
     let flip = false;
-    const toggle = () => { flip = !flip; db.child = flip ? { ...US } : { country: "CA", province: "BC" }; db.beforeRecord = toggle; };
+    const toggle = () => { flip = !flip; db.child = flip ? { ...NOT_SOLD } : { country: "CA", province: "BC" }; db.beforeRecord = toggle; };
     db.beforeRecord = toggle;
     expect(await recordSavedCard(evidence(), cards)).toEqual({ state: "unknown" });
     expect(db.card.card_saved_at).toBeNull();
@@ -277,7 +286,7 @@ describe("the region changes to the US while Stripe's page is open", () => {
     expect(await recordSavedCard(v1, cards)).toEqual({ state: "refused", savedBefore: false, removed: true });
     expect(db.alerts.at(-1)).toMatchObject({ detail: "v1-no-card" });
     db.reports.set(REPORT, { child_id: CHILD, cta: "card" });
-    db.child = { ...US };
+    db.child = { ...NOT_SOLD };
     expect(await recordSavedCard({ ...v1, session: "cs_v1_again" }, cards)).toEqual({ state: "saved", plan: "one" });
   });
 });
@@ -285,7 +294,7 @@ describe("the region changes to the US while Stripe's page is open", () => {
 describe("a refused card is removed from the customer (UNI-360)", () => {
   it("removes the first session's card when it is refused", async () => {
     reset();
-    db.child = { ...US };
+    db.child = { ...NOT_SOLD };
     const { cards, release } = seams([evidence()]);
     expect(await recordSavedCard(evidence(), cards)).toEqual({ state: "refused", savedBefore: false, removed: true });
     expect(release).toHaveBeenCalledOnce();
@@ -296,7 +305,7 @@ describe("a refused card is removed from the customer (UNI-360)", () => {
     reset();
     const { cards, release } = seams([evidence()]);
     expect(await recordSavedCard(evidence(), cards)).toEqual({ state: "saved", plan: "one" });
-    db.child = { ...US };
+    db.child = { ...NOT_SOLD };
     const second = evidence({ session: "cs_second", paymentMethod: "pm_second", savedAt: "2026-12-06T19:00:00.000Z" });
     expect(await recordSavedCard(second, cards)).toEqual({ state: "refused", savedBefore: true, removed: true });
     expect(release.mock.calls.map(([e]) => e.paymentMethod)).toEqual(["pm_second"]);
@@ -304,7 +313,7 @@ describe("a refused card is removed from the customer (UNI-360)", () => {
 
   it("keeps a refused card a plan start recorded, and the page does not say it was removed", async () => {
     reset();
-    db.child = { ...US };
+    db.child = { ...NOT_SOLD };
     db.methodsInUse = ["pm_first"];
     const { cards, release } = seams([evidence()]);
     expect(await recordSavedCard(evidence(), cards)).toEqual({ state: "refused", savedBefore: false, removed: false });
@@ -314,7 +323,7 @@ describe("a refused card is removed from the customer (UNI-360)", () => {
 
   it("never records a refused session later, even when the report offers the plan again: its card was removed", async () => {
     reset();
-    db.child = { ...US };
+    db.child = { ...NOT_SOLD };
     const { cards } = seams([evidence()]);
     expect(await recordSavedCard(evidence(), cards)).toEqual({ state: "refused", savedBefore: false, removed: true });
     db.child = { country: "CA", province: "BC" };
@@ -326,7 +335,7 @@ describe("a refused card is removed from the customer (UNI-360)", () => {
 
   it("is unknown when the removal does not finish, or the plan cards cannot be read", async () => {
     reset();
-    db.child = { ...US };
+    db.child = { ...NOT_SOLD };
     const { cards, release } = seams([evidence()]);
     release.mockRejectedValueOnce(new Error("Stripe down"));
     expect(await recordSavedCard(evidence(), cards)).toEqual({ state: "unknown" });

@@ -29,7 +29,7 @@ import { levelName, workbookStartNotes } from "@/lib/report-level-copy";
 import type { BookOne } from "@/lib/report-book-one";
 import { formatInZone, localMonth, zoneForProvince, type FamilyZone } from "@/lib/family-time";
 import { CURRICULA } from "@/lib/signup";
-import { PLANS, cad, type PlanId } from "@/lib/site";
+import { PLAN_PRICES, planMoney, type PlanCurrency, type PlanId } from "@/lib/site";
 import { UNIT_TITLES } from "@/lib/workbook-unit-titles";
 
 export { howWeHelp, levelName } from "@/lib/report-level-copy";
@@ -325,12 +325,14 @@ export interface PlanOption {
   plan: PlanId;
   subject: "Math";
   price: number;
+  currency?: PlanCurrency;
   label: string;
 }
 
-export const REPORT_PLANS: readonly PlanOption[] = [
-  { plan: "one", subject: "Math", price: PLANS.one.price, label: `Math, CAD ${cad(PLANS.one.price)} a month` },
-];
+export const reportPlans = (currency: PlanCurrency): readonly PlanOption[] => {
+  const price = PLAN_PRICES[currency].first;
+  return [{ plan: "one", subject: "Math", price, currency, label: `Math, ${planMoney(price, currency)} a month` }];
+};
 
 export interface NextStep {
   kind: ReportModel["callToAction"];
@@ -348,7 +350,7 @@ export function cardStep(name: string, offer: FamilyPlanOffer | null): NextStep 
     title: w.reportHeading(name),
     text: familyTerms,
     familyTerms,
-    plans: offer ? [{ plan: "one", subject: "Math", price: offer.monthly, label: `Up to ${w.monthly(offer.monthly)}` }] : [],
+    plans: offer ? [{ plan: "one", subject: "Math", price: offer.monthly, ...(offer.currency && { currency: offer.currency }), label: `Up to ${w.monthly(offer.monthly, offer.currency)}` }] : [],
     email: { label: `Choose a plan for ${name}`, step: "plan" },
   };
 }

@@ -1,6 +1,6 @@
 // External (Meta Pixel): reads window.location and document.referrer directly rather than scrubbed parameters, so stay paused on URLs carrying IDs or tokens.
 import { getConsent, subscribeConsent, type ConsentState } from "@/lib/consent";
-import { PLANS } from "@/lib/site";
+import { PLAN_PRICES, type PlanCurrency } from "@/lib/site";
 import { CHILD_PAGES, redactPathTokens } from "@/lib/url-tokens";
 
 export interface AdConfig {
@@ -64,8 +64,6 @@ export function metaCleanReferrer(referrer: string, origin: string): boolean {
   if (url.origin !== origin) return url.pathname === "/" && !url.search && !url.hash;
   return metaCleanAddress(url.pathname + url.search + url.hash);
 }
-
-export const CARD_VALUE = PLANS.one.price;
 
 type Call = (...args: unknown[]) => void;
 type Tag = "meta" | "google";
@@ -162,7 +160,7 @@ export function createAdTags(deps: AdDeps) {
     if (started) sync();
   }
 
-  function conversion(event: string) {
+  function conversion(event: string, currency: PlanCurrency = "CAD") {
     if (event !== "account_created" && event !== "report_open" && event !== "card_saved") return;
     const live = sync(true);
     const google = (label: string | null, extra: Record<string, unknown> = {}) => {
@@ -174,8 +172,9 @@ export function createAdTags(deps: AdDeps) {
     } else if (event === "report_open") {
       google(config.googleLabels.report);
     } else {
-      live.meta?.("track", "AddPaymentInfo", { value: CARD_VALUE, currency: "CAD" });
-      google(config.googleLabels.card, { value: CARD_VALUE, currency: "CAD" });
+      const value = { value: PLAN_PRICES[currency].first, currency };
+      live.meta?.("track", "AddPaymentInfo", value);
+      google(config.googleLabels.card, value);
     }
   }
 

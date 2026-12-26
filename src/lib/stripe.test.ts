@@ -9,7 +9,7 @@ vi.mock("server-only", () => ({}));
 
 const setup: ReportCardSetup = {
   ref: "card-ref", name: "Test Parent", email: "parent@example.com", plan: "one", subject: "Math",
-  grade: 3, price: 79.99, curriculum: "bc", postal: null, origin: "https://unica.test",
+  grade: 3, price: 79.99, currency: "CAD", curriculum: "bc", postal: null, origin: "https://unica.test",
   parentId: "parent", childId: "child", assessmentId: "assessment", reportId: "report", v2AttemptId: null,
   customerId: "cus_shipping", cancelPath: "/account/reports/report", offer: { monthly: 79.99, window: "none" },
 };
@@ -36,6 +36,29 @@ describe("shipping at card setup", () => {
     expect(checkout?.get("mode")).toBe("setup");
     expect(checkout?.get("custom_text[submit][message]")).toBe(`${cardTerms(setup.offer)}\n\n${planAgreementMarkdown("start", setup.origin, MAYA_NOTICE_VERSION)}`);
     expect(requests.some((r) => /\/(subscriptions|payment_intents)$/.test(r.url))).toBe(false);
+  });
+});
+
+describe("a family in the United States", () => {
+  it("opens the card page in US dollars, for a US address, with the US price", async () => {
+    let checkout = new URLSearchParams();
+    const client = new Stripe("sk_test_us", {
+      httpClient: Stripe.createFetchHttpClient(async (url, init) => {
+        if (String(url).endsWith("/checkout/sessions")) checkout = new URLSearchParams(String(init?.body));
+        return Response.json({ id: "cs_test_us", url: "https://checkout.stripe.com/test-us" });
+      }),
+    });
+    const offer = { monthly: 55.99, currency: "USD", window: "none" } as const;
+    await reportCardCheckout(client, "cus_shipping", { ...setup, currency: "USD", price: 55.99, offer });
+
+    expect(checkout.get("currency")).toBe("usd");
+    expect(checkout.get("shipping_address_collection[allowed_countries][0]")).toBe("US");
+    expect(checkout.has("shipping_address_collection[allowed_countries][1]")).toBe(false);
+    expect(checkout.get("custom_text[shipping_address][message]")).toContain("within the United States");
+    expect(checkout.get("custom_text[submit][message]")).toContain("at most USD 55.99");
+    expect([...checkout.values()].join(" ")).not.toContain("CAD");
+    expect(checkout.get("metadata[currency]")).toBe("USD");
+    expect(checkout.get("setup_intent_data[description]")).toContain("USD 55.99/month");
   });
 });
 

@@ -16,7 +16,7 @@ vi.mock("server-only", () => ({}));
 const PARENT = "11111111-1111-4111-8111-111111111111";
 const REF = "22222222-2222-4222-8222-222222222222";
 const setup: ReportCardSetup = {
-  ref: REF, name: "Test Parent", email: "parent@example.com", plan: "one", subject: "Math", grade: 3, price: 79.99, curriculum: "bc", postal: null,
+  ref: REF, name: "Test Parent", email: "parent@example.com", plan: "one", subject: "Math", grade: 3, price: 79.99, currency: "CAD", curriculum: "bc", postal: null,
   origin: "https://unica.test", parentId: PARENT, childId: "child", assessmentId: "a", reportId: "r", v2AttemptId: null, customerId: "cus_1",
   cancelPath: "/account/report/r", offer: { monthly: 79.99, window: "none" },
 };

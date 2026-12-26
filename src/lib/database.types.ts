@@ -1959,6 +1959,7 @@ export type Database = {
           checkout_version: string | null
           child_id: string
           created_at: string
+          currency: string
           id: string
           parent_id: string
           plan: string
@@ -1976,6 +1977,7 @@ export type Database = {
           checkout_version?: string | null
           child_id: string
           created_at?: string
+          currency?: string
           id?: string
           parent_id: string
           plan: string
@@ -1992,6 +1994,7 @@ export type Database = {
           checkout_version?: string | null
           child_id?: string
           created_at?: string
+          currency?: string
           id?: string
           parent_id?: string
           plan?: string
@@ -5314,6 +5317,7 @@ export type Database = {
         Row: {
           card_setup_id: string
           created_at: string
+          currency: string
           ends_at: string | null
           monthly_cents: number
           plan_window: string
@@ -5323,6 +5327,7 @@ export type Database = {
         Insert: {
           card_setup_id: string
           created_at?: string
+          currency?: string
           ends_at?: string | null
           monthly_cents: number
           plan_window: string
@@ -5331,6 +5336,7 @@ export type Database = {
         Update: {
           card_setup_id?: string
           created_at?: string
+          currency?: string
           ends_at?: string | null
           monthly_cents?: number
           plan_window?: string
@@ -12000,6 +12006,16 @@ export type Database = {
         }
         Returns: Json
       }
+      admin_ai_usage_v2: {
+        Args: {
+          p_cad_per_usd?: number
+          p_day_starts?: string[]
+          p_from: string
+          p_to: string
+          p_with_tests?: boolean
+        }
+        Returns: Json
+      }
       admin_assessment_v2_attempts: {
         Args: {
           p_from: string
@@ -12129,6 +12145,7 @@ export type Database = {
           checkout_version: string | null
           child_id: string
           created_at: string
+          currency: string
           id: string
           parent_id: string
           plan: string
@@ -13939,6 +13956,10 @@ export type Database = {
         Args: { p_agreed_cents: number; p_child: string; p_parent: string }
         Returns: Json
       }
+      family_plan_offer_v3: {
+        Args: { p_agreed_cents: number; p_child: string; p_parent: string }
+        Returns: Json
+      }
       family_plan_price: {
         Args: { p_agreed_cents: number; p_card: string; p_parent: string }
         Returns: number
@@ -14632,6 +14653,18 @@ export type Database = {
       record_plan_checkout_notice: {
         Args: { p_session: string; p_version: string }
         Returns: undefined
+      }
+      record_plan_checkout_terms_v2: {
+        Args: {
+          p_agreed_cents: number
+          p_card: string
+          p_currency: string
+          p_ends_at?: string
+          p_monthly_cents: number
+          p_session: string
+          p_window: string
+        }
+        Returns: boolean
       }
       record_plan_checkout_terms: {
         Args: {
@@ -15706,6 +15739,10 @@ export type Database = {
         Returns: boolean
       }
       tell_family_plan_offer: {
+        Args: { p_agreed_cents: number; p_child: string; p_parent: string }
+        Returns: Json
+      }
+      tell_family_plan_offer_v2: {
         Args: { p_agreed_cents: number; p_child: string; p_parent: string }
         Returns: Json
       }

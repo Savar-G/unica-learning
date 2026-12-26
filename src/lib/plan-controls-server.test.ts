@@ -113,7 +113,7 @@ function fixture({ paymentMethods = ["pm"], excludedMethods = [] as string[], ex
   if(name==='card_setups'&&u.searchParams.get('select')==='stripe_customer_id')return failCardRead
     ? Response.json({message:'synthetic card failure'},{status:500}) : Response.json({stripe_customer_id:changedCustomer??'cus'});
   if(name==='card_setups'&&u.searchParams.get('select')==='child_id')return Response.json(u.searchParams.get('id')===`eq.${card}`?{child_id:'child'}:null);
-  if(name==='card_setups')return Response.json(u.searchParams.get('parent_id')==='eq.parent'?{id:card,child_id:'child',stripe_customer_id:'cus',card_saved_at:'2026-10-01',price,plan:'one'}:null);
+  if(name==='card_setups')return Response.json(u.searchParams.get('parent_id')==='eq.parent'?{id:card,child_id:'child',stripe_customer_id:'cus',card_saved_at:'2026-10-01',price,currency:'CAD',plan:'one'}:null);
   if(name==='assessment_v2_attempts'){if(attempts==='down')return Response.json({message:'database down'},{status:500});return Response.json(attempts.filter(a=>a.child_id==='child'&&a.status==='completed').sort((a,b)=>a.completed_at<b.completed_at?1:-1).slice(0,1));}
   if(name==='bank_levels')return Response.json([{status:'draft'}]);
   throw Error('Unexpected database read '+u.pathname);

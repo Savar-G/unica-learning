@@ -11,6 +11,7 @@ import { livePlanStates } from "@/lib/plan-state-server";
 import { startPlan, stripe } from "@/lib/stripe";
 import { offerTerms, sameOffer } from "@/lib/family-plan-words";
 import { readFamilyPlanOffer } from "@/lib/family-plan-offer-server";
+import { isPlanCurrency } from "@/lib/site";
 import { planPrice } from "@/lib/subscription-plan";
 import type { StartPlanError } from "@/lib/plan-start-errors";
 import { firstDelivery } from "@/lib/workbook-delivery";
@@ -40,6 +41,8 @@ export async function POST(request: Request, ctx: RouteContext<"/api/admin/cards
   const card = data as CardSetupRow | null;
   if (!card) return new Response("Not found", { status: 404 });
   if (!card.card_saved_at || !card.stripe_customer_id) return fail("no_card", 409);
+  const { currency } = card;
+  if (!isPlanCurrency(currency)) return fail("unavailable", 503);
   try {
     const receipt = await firstDelivery(workbookDeliveryStore(admin.db), await workbookStore(admin.db).childWorkbooks(card.child_id), card.parent_id, card.child_id);
     if (!receipt) return fail("delivery_receipt_required", 409);
@@ -67,7 +70,7 @@ export async function POST(request: Request, ctx: RouteContext<"/api/admin/cards
     if (hold === "fenced") return fail("family_unavailable", 409);
     let releaseHold = true;
     try {
-      const price = planPrice(Number(card.price), card.plan);
+      const price = planPrice(Number(card.price), card.plan, currency);
       const billingMethod = acceptance.status === "final" ? { acceptance }
         : acceptance.excludedMethods ? { excludedMethods: acceptance.excludedMethods } : {};
       const latest = await lowerPlacement(service, card.child_id).catch(() => "unread" as const);
@@ -80,7 +83,7 @@ export async function POST(request: Request, ctx: RouteContext<"/api/admin/cards
         }
         return latest === "unread" ? fail("unavailable", 503) : fail("placed_lower", 409);
       }
-      const result = await startPlan(s, { cardSetup: card.id, customer: card.stripe_customer_id, price, deliveryConfirmed: true, ...billingMethod, ...(offer && { expect: offerTerms(offer) }) }, undefined, undefined, liveReferralStarts(s));
+      const result = await startPlan(s, { cardSetup: card.id, customer: card.stripe_customer_id, price, currency, deliveryConfirmed: true, ...billingMethod, ...(offer && { expect: offerTerms(offer) }) }, undefined, undefined, liveReferralStarts(s));
       if (!result.ok) return Response.json(result, { status: 409 });
       const placementAudit = auditStartedPlanPlacement(service, card.child_id, card.id);
       // External (HTTP / Supabase client): race against a 300 ms timer in case the underlying transport ignores AbortSignal.
@@ -97,7 +100,7 @@ export async function POST(request: Request, ctx: RouteContext<"/api/admin/cards
       const access = await openAccess({ customer: card.stripe_customer_id, cardSetup: card.id, generation: result.generation, startedAt });
       const confirmation = await confirm(card.id, result.generation, result.monthlyPrice ?? price, result.firstChargeAt, new URL(request.url).origin);
       await placementAudit;
-      return Response.json({ ...result, access, confirmation });
+      return Response.json({ ...result, currency, access, confirmation });
     } finally {
       if (releaseHold) await endCardOperation(service, card.id);
     }

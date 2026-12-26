@@ -21,9 +21,23 @@ export type SavedPlanId = PlanId | "both";
 
 export const TRIAL_DAYS = 30;
 
+export const PLAN_CURRENCIES = ["CAD", "USD"] as const;
+export type PlanCurrency = (typeof PLAN_CURRENCIES)[number];
+
+export const PLAN_PRICES: Readonly<Record<PlanCurrency, { first: number; sibling: number }>> = {
+  CAD: { first: PLANS.one.price, sibling: ADDITIONAL_CHILD_PRICE },
+  USD: { first: 55.99, sibling: 39.99 },
+};
+
+export const isPlanCurrency = (value: unknown): value is PlanCurrency => PLAN_CURRENCIES.some((c) => c === value);
+
 export const cad = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(2));
 
-export const priceWithOffer = (price: number) => `CAD ${cad(price)}/month, cancel anytime`;
+export const planMoney = (amount: number, currency: PlanCurrency = "CAD") => `${currency} ${cad(amount)}`;
+
+export const priceWithOffer = (price: number, currency: PlanCurrency = "CAD") => `${planMoney(price, currency)}/month, cancel anytime`;
+
+export const DELIVERY_AREA = "Canada and the United States";
 
 export const HERO = {
   kicker: `For ${gradeRange}.`,

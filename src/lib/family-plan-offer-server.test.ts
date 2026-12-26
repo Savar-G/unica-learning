@@ -12,7 +12,7 @@ const answers = (reply: (path: string, body: Record<string, unknown>) => unknown
 
 it.each(["new", "own", "none", "ended"] as const)("loads the %s family offer for the owned child before a card exists", async window => {
   f.db = answers((path, body) => {
-    expect(path).toBe("/rest/v1/rpc/family_plan_offer_v2");
+    expect(path).toBe("/rest/v1/rpc/family_plan_offer_v3");
     expect(body).toEqual({ p_parent: "parent", p_child: "child", p_agreed_cents: 7999 });
     return { monthly_cents: 5999, window, ends_at: null };
   });
@@ -20,24 +20,24 @@ it.each(["new", "own", "none", "ended"] as const)("loads the %s family offer for
 });
 
 it("names the free month's end on the family's own date", async () => {
-  f.db = answers(path => path.endsWith("family_plan_offer_v2") ? { monthly_cents: 5999, window: "open", ends_at: "2026-12-11T04:00:00Z" } : []);
+  f.db = answers(path => path.endsWith("family_plan_offer_v3") ? { monthly_cents: 5999, window: "open", ends_at: "2026-12-11T04:00:00Z" } : []);
   expect(await loadFamilyPlanOffer("parent", "child")).toEqual({ monthly: 59.99, window: "open", endsAt: "2026-12-11T04:00:00Z", endsOn: "December 10, 2026" });
 });
 
 it("saves the exact terms of the payment page", async () => {
   const sent: unknown[] = [];
-  const db = answers((path, body) => { expect(path).toBe("/rest/v1/rpc/record_plan_checkout_terms"); sent.push(body); return true; });
+  const db = answers((path, body) => { expect(path).toBe("/rest/v1/rpc/record_plan_checkout_terms_v2"); sent.push(body); return true; });
   expect(await recordCheckoutTerms(db, { cardId: "card", sessionId: "cs_1", offer: { monthly: 79.99, window: "none" } })).toBe(true);
   expect(await recordCheckoutTerms(db, { cardId: "card", sessionId: "cs_2", offer: { monthly: 59.99, window: "open", endsAt: "2026-12-11T04:00:00Z", endsOn: "December 10, 2026" } })).toBe(true);
   expect(sent).toEqual([
-    { p_card: "card", p_session: "cs_1", p_agreed_cents: 7999, p_monthly_cents: 7999, p_window: "none" },
-    { p_card: "card", p_session: "cs_2", p_agreed_cents: 7999, p_monthly_cents: 5999, p_window: "open", p_ends_at: "2026-12-11T04:00:00Z" },
+    { p_card: "card", p_session: "cs_1", p_agreed_cents: 7999, p_monthly_cents: 7999, p_window: "none", p_currency: "CAD" },
+    { p_card: "card", p_session: "cs_2", p_agreed_cents: 7999, p_monthly_cents: 5999, p_window: "open", p_currency: "CAD", p_ends_at: "2026-12-11T04:00:00Z" },
   ]);
   expect(await recordCheckoutTerms(answers(() => false), { cardId: "card", sessionId: "cs_3", offer: { monthly: 79.99, window: "new" } })).toBe(false);
 });
 
 it.each([["new", true], ["own", true], ["none", false], ["ended", false]] as const)("reads whether a family keeps a free month: %s", async (window, keeps) => {
-  const db = answers(path => path.endsWith("/children") ? [{ id: "child" }] : path.endsWith("/tell_family_plan_offer") ? { monthly_cents: 7999, window, ends_at: null } : null);
+  const db = answers(path => path.endsWith("/children") ? [{ id: "child" }] : path.endsWith("/tell_family_plan_offer_v2") ? { monthly_cents: 7999, window, ends_at: null } : null);
   expect(await familyKeepsFreeMonth(db, "parent")).toBe(keeps);
 });
 

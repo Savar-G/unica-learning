@@ -4,7 +4,7 @@ const state = vi.hoisted(() => ({ admin: true, start: vi.fn(), stripe: vi.fn(), 
 const service = {
   async rpc(name: string) {
     if (name === "report_checkout_billing") return { data: { status: "legacy" }, error: null };
-    if (name === "family_plan_offer_v2") return { data: null, error: null };
+    if (name === "family_plan_offer_v3") return { data: null, error: null };
     if (name === "record_customer_plan_actor") return { data: null, error: null };
     throw new Error(`Unexpected rpc ${name}`);
   },
@@ -31,7 +31,7 @@ beforeEach(() => {
   state.start.mockReset().mockResolvedValue({ ok: true, subscription: "sub_1", firstChargeAt: "2026-12-05T00:00:00Z", generation: 1 });
   state.stripe.mockReset().mockReturnValue(legacyStripe);
   state.confirm.mockReset().mockResolvedValue({ status: "sent" });
-  state.read.mockReset().mockResolvedValue({ data: { id, child_id: "child", parent_id: "parent", card_saved_at: "2026-11-01T00:00:00Z", stripe_customer_id: "cus_real", price: 79.99, plan: "one" }, error: null });
+  state.read.mockReset().mockResolvedValue({ data: { id, child_id: "child", parent_id: "parent", card_saved_at: "2026-11-01T00:00:00Z", stripe_customer_id: "cus_real", currency: "CAD", price: 79.99, plan: "one" }, error: null });
 });
 
 describe("the admin delivery confirmation route", () => {
@@ -59,7 +59,7 @@ describe("the admin delivery confirmation route", () => {
   });
   it("starts only the stored customer's plan after delivery confirmation", async () => {
     expect((await POST(request({ offer: null, deliveryConfirmed: true, customer: "cus_forged", price: 1 }), ctx)).status).toBe(200);
-    expect(state.start).toHaveBeenCalledWith(legacyStripe, { cardSetup: id, customer: "cus_real", price: 79.99, deliveryConfirmed: true }, undefined, undefined, { reserve: "referral-reservation-seam" });
+    expect(state.start).toHaveBeenCalledWith(legacyStripe, { cardSetup: id, customer: "cus_real", currency: "CAD", price: 79.99, deliveryConfirmed: true }, undefined, undefined, { reserve: "referral-reservation-seam" });
   });
   it("sends the confirmation with the plan's price and Stripe's first charge date", async () => {
     const response = await POST(request({ offer: null, deliveryConfirmed: true }), ctx);

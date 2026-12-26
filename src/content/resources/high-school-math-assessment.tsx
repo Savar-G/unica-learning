@@ -66,7 +66,7 @@ export default function HighSchoolMathAssessment() {
           <StartLink src="high-school-waitlist">Join the assessment waitlist</StartLink>
         </Callout>
       ) : (
-        <AssessmentCta slug={meta.slug}>Check grade availability for the <Link href="/math-assessment">free assessment</Link>. No card is needed. Paid workbooks follow the BC curriculum and ship within Canada.</AssessmentCta>
+        <AssessmentCta slug={meta.slug}>Check grade availability for the <Link href="/math-assessment">free assessment</Link>. No card is needed. Paid workbooks follow the BC curriculum and ship within Canada and the United States.</AssessmentCta>
       ))}
     </>
   );

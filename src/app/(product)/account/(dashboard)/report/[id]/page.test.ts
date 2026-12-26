@@ -62,6 +62,8 @@ const state = vi.hoisted(() => ({
   retake: null as Awaited<ReturnType<typeof import("@/lib/test-attempt-server").parentRetakeState>>,
   offer: { monthly: 79.99, window: "none" } as import("@/lib/family-plan-words").FamilyPlanOffer | null,
   saved: false,
+  country: null as string | null,
+  regionError: false,
   checkout: null as { status: string; reportId?: string } | null,
   joined: false,
   testAccount: false,
@@ -109,7 +111,8 @@ vi.mock("@/lib/supabase-auth", () => ({
           maybeSingle: async () => ({
             data: table === "card_setups" ? (state.saved ? { plan: "one", card_saved_at: "2026-11-01T00:00:00Z" } : null)
               : table === "waitlist_joins" ? (state.joined ? { child_id: CHILD } : null)
-              : table === "parents" ? { created_at: state.createdAt } : {},
+              : table === "parents" ? { created_at: state.createdAt } : table === "children" ? { country: state.country } : {},
+            error: table === "children" && state.regionError ? { message: "down" } : null,
           }),
         }),
       }),
@@ -264,6 +267,8 @@ beforeEach(() => {
   state.retake = null;
   state.offer = { monthly: 79.99, window: "none" };
   state.saved = false;
+  state.country = null;
+  state.regionError = false;
   state.checkout = null;
   state.joined = false;
   state.testAccount = false;
@@ -333,6 +338,34 @@ describe("a family the switch does not open to", () => {
     await expect(out).toMatchFileSnapshot("./report-waitlist.golden.html");
     expect(out).toContain("Join the waitlist");
     expect(out).not.toContain("pd-");
+  });
+});
+
+describe("an older report of a child in the United States", () => {
+  it.each(["US", "unread"])("shows the report with no plan or price (%s)", async (country) => {
+    if (country === "unread") state.regionError = true;
+    else state.country = country;
+    const out = await open();
+    expect(out).toContain("Leah");
+    expect(out).not.toMatch(/CAD|USD|Start Leah/);
+    expect(planOffer).not.toHaveBeenCalled();
+  });
+
+  it.each([false, true])("offers a new test in place of the plan (parent dashboard: %s)", async (dashboard) => {
+    state.country = "US";
+    state.retake = { kind: "open", resume: false } as typeof state.retake;
+    if (dashboard) state.dashboard = { children: [], remembered: null, pinSet: true, timeZoneSaved: true };
+    const out = await open();
+    expect(out).toContain(`href="/account/start/${CHILD}"`);
+    expect(out).toContain("Start a new test");
+    expect(out).not.toMatch(/CAD|USD|Start Leah/);
+  });
+
+  it("keeps the saved card's own page after a move", async () => {
+    state.country = "US";
+    state.saved = true;
+    await open();
+    expect(planOffer).toHaveBeenCalled();
   });
 });
 
@@ -1303,7 +1336,7 @@ describe("a v2 attempt id", () => {
     expect(out.includes('id="child-region-' + CHILD + '-country"')).toBe(unknown);
     expect(out.includes("Choose where Kai lives.")).toBe(unknown);
     expect(out).not.toMatch(/to see the next step|learns at school|match the test/);
-    expect(out.includes("Start Kai&#x27;s plan")).toBe(g === "CA" && r === "gaps");
+    expect(out.includes("Start Kai&#x27;s plan")).toBe((g === "CA" || g === "US") && r === "gaps");
   });
 
   it("shows a saved card on a v2 report, never a second card step", async () => {
@@ -1331,10 +1364,10 @@ describe("a v2 attempt id", () => {
     expect(out.includes("This report does not offer a plan right now.")).toBe(askForPlan);
   });
 
-  it.each([false, true])("skips checkout when the report has no price (plan requested: %s)", async (askForPlan) => {
+  it.each([false, true])("skips checkout when the child's region is not known (plan requested: %s)", async (askForPlan) => {
     checkoutRpc.mockRejectedValueOnce(new Error("temporary"));
     const query: Record<string, string> = askForPlan ? { step: "plan" } : {};
-    const out = await v2Report("placed", { country: "US", province: "other" }, "Washington", "Sam", false, false, query);
+    const out = await v2Report("placed", { country: null, province: "other" }, null, "Sam", false, false, query);
 
     expect(checkoutRpc).not.toHaveBeenCalled();
     expect(out).not.toContain("Try again");
@@ -1382,13 +1415,14 @@ describe("a v2 attempt id", () => {
     expect(out).toContain(`href="/account/report/${ID}?src=email&amp;step=plan#rpt-next">Try again</a>`);
   });
 
-  it.each(["placed", "early-sign"] as const)("stops a US child (%s) before the card step while no USD price exists (R4)", async (status) => {
+  it.each(["placed", "early-sign"] as const)("offers a US child (%s) the plan in US dollars", async (status) => {
+    planOffer.mockResolvedValueOnce({ monthly: 55.99, currency: "USD", window: "none" });
     const out = await v2Report(status, { country: "US", province: "other" }, "Texas");
     expect(out).toContain("Level 4 looks like the right place for Kai to start.");
-    expect(out).not.toContain('id="rpt-next"');
-    expect(out).not.toMatch(/CAD|Start Kai|rpt-first-pages|Join the waitlist/);
-    expect(planOffer).not.toHaveBeenCalled();
-    expect(firstPages).not.toHaveBeenCalled();
+    expect(out).toContain('id="rpt-next"');
+    expect(out).toContain("Start Kai&#x27;s plan");
+    expect(out).toContain("USD 55.99");
+    expect(out).not.toMatch(/CAD|Join the waitlist/);
   });
 
   it.each([
