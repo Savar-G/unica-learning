@@ -86,6 +86,7 @@ export default function Privacy() {
         <li>Vercel makes the website available to you and measures how fast our pages load.</li>
         <li>PostHog counts visits and signup steps only if you accept optional cookies.</li>
         <li>Sentry tells us when a page or a server task fails or is slow, so we can fix it. It receives the type of browser and device, the page address without account references, and the error. It does not receive your name, email address, or your child&apos;s work or answers. It stores the short error recordings described above, only if you accept optional cookies.</li>
+        <li>Slack tells our team when something happens in your account, such as a finished assessment, a scan, a plan change, a chat with Maya or a safety concern. It receives your first name, your child&apos;s first name and grade, and a short note about what happened. It does not receive your contact details, your card details, or your child&apos;s answers, drawings or words. Messages already sent to Slack stay there when you delete your account; email us to have them removed.</li>
         <li>Meta (Facebook and Instagram) and Google Ads measure whether our ads lead to signups. They run only if you accept optional cookies, and they never send anything from the pages your child uses.</li>
       </ul>
     </details>

@@ -4,9 +4,10 @@ vi.mock("server-only", () => ({}));
 vi.mock("next/server", () => ({ after: vi.fn() }));
 import * as Sentry from "@sentry/nextjs";
 import { productAlertText, productObserver, PRODUCT_ALERT_TIMEOUT_MS, reportCrash } from "./product-monitoring-server";
+import { TEST_MARK } from "./product-monitoring-delivery";
 import { monitorProduct, PRODUCT_EVENTS, setProductObserver, type ProductCode, type ProductEvent } from "./product-monitoring";
 const webhook = "https://hooks.slack.com/services/TEXAMPLE/BEXAMPLE/synthetic-secret";
-const success: ProductEvent = { code: "scan.marking_team_pending", attributes: { pending: 2, text: "PRIVATE CHILD WORDS", photoId: "11111111-1111-4111-8111-111111111111" } };
+const success: ProductEvent = { code: "contact.received", attributes: { pending: 2, text: "PRIVATE CHILD WORDS", photoId: "11111111-1111-4111-8111-111111111111" } };
 beforeEach(() => { vi.clearAllMocks(); setProductObserver(null); });
 afterEach(() => {
   setProductObserver(null);
@@ -17,9 +18,9 @@ afterEach(() => {
 
 function setup(env: Record<string, string> = { VERCEL_ENV: "production", SLACK_PRODUCT_ALERTS_WEBHOOK_URL: webhook }) {
   const tasks: (() => Promise<void>)[] = [], fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(new Response("ok"));
-  const issue = vi.fn(), log = vi.fn();
-  const observer = productObserver({ env, schedule: (work) => { tasks.push(work); }, fetch, issue, log });
-  return { observer, tasks, fetch, issue, log };
+  const issue = vi.fn(), log = vi.fn(), isTest = vi.fn(async () => false);
+  const observer = productObserver({ env, schedule: (work) => { tasks.push(work); }, fetch, issue, log, isTest });
+  return { observer, tasks, fetch, issue, log, isTest };
 }
 
 it.each(["preview", "development", "", "production-local"])("sends no Slack request outside exact Vercel production: %s", (VERCEL_ENV) => {
@@ -35,10 +36,10 @@ it("records an alert as structured info and sends only plain words, counts and p
   await s.tasks[0]();
   expect(s.fetch).toHaveBeenCalledOnce();
   const body = JSON.parse(String(s.fetch.mock.calls[0][1]?.body));
-  expect(body).toEqual({ text: ":large_yellow_circle: 2 answers need our team to mark. <https://unicalearning.com/admin/scans|Open marking>", unfurl_links: false, unfurl_media: false });
+  expect(body).toEqual({ text: "✉️ Someone sent us a message from the contact page. It is in the team inbox. <https://unicalearning.com/admin|Open admin>", unfurl_links: false, unfurl_media: false });
   expect(s.fetch.mock.calls[0][1]?.redirect).toBe("error");
-  expect(productAlertText({ code: "maya.safety_flagged", attributes: { callId: "11111111-1111-4111-8111-111111111111", flag: "safety_concern", text: "PRIVATE" } }))
-    .toBe(":red_circle: Maya flagged a call: a child may not be safe. Read it today. <https://unicalearning.com/admin/maya/11111111-1111-4111-8111-111111111111|Open the call>");
+  expect(productAlertText({ code: "maya.failed", attributes: { callId: "11111111-1111-4111-8111-111111111111", text: "PRIVATE" } }))
+    .toBe("⚠️ A Maya session hit a technical problem. <https://unicalearning.com/admin/maya/11111111-1111-4111-8111-111111111111|Open the call>");
 });
 
 it("creates fixed issue codes for real failures and does not turn safety signals or budget outcomes into errors", () => {
@@ -47,21 +48,7 @@ it("creates fixed issue codes for real failures and does not turn safety signals
   s.observer({ code: "maya.safety_flagged", attributes: {} });
   s.observer({ code: "scan.marking_deferred", attributes: { status: "budget" } });
   expect(s.issue).toHaveBeenCalledExactlyOnceWith("maya.failed", {});
-  expect(s.log).toHaveBeenCalledTimes(2); expect(s.tasks).toHaveLength(2);
-});
-
-it("sends one workbook alert with a count and admin link, without creating a second Sentry alert", async () => {
-  const s = setup();
-  s.observer({ code: "workbook.job_failed", attributes: { count: 2, jobId: "PRIVATE", error: "PRIVATE" } });
-  expect(s.issue).not.toHaveBeenCalled();
-  expect(s.log).toHaveBeenCalledExactlyOnceWith({ code: "workbook.job_failed", attributes: { count: 2 } });
-  expect(s.tasks).toHaveLength(1);
-  await s.tasks[0]();
-  expect(s.fetch).toHaveBeenCalledOnce();
-  expect(JSON.parse(String(s.fetch.mock.calls[0][1]?.body))).toEqual({
-    text: ":red_circle: 2 workbook jobs failed. <https://unicalearning.com/admin/workbooks|Open workbooks>",
-    unfurl_links: false, unfurl_media: false,
-  });
+  expect(s.log).toHaveBeenCalledTimes(2); expect(s.tasks).toHaveLength(1);
 });
 
 it.each(["network", "refused", "timeout"])("contains %s delivery failure, without a recursive Slack send or private diagnostics", async (failure) => {
@@ -119,8 +106,8 @@ it("sends only a count and an age bucket for a stalled start, and no identifiers
   expect(s.tasks).toHaveLength(2);
   for (const task of s.tasks) await task();
   expect(s.fetch.mock.calls.map(call => JSON.parse(String(call[1]?.body)).text)).toEqual([
-    ":red_circle: 2 children are still waiting for a first workbook to start. The longest wait is over 1 hour. <https://unicalearning.com/admin/workbooks|Open workbooks>",
-    ":large_green_circle: Workbook starts are working again. <https://unicalearning.com/admin/workbooks|Open workbooks>",
+    "⚠️ 2 children are still waiting for a first workbook to start. The longest wait is over 1 hour. <https://unicalearning.com/admin/workbooks|Open workbooks>",
+    "✅ Workbook starts are working again. <https://unicalearning.com/admin/workbooks|Open workbooks>",
   ]);
 });
 
@@ -128,14 +115,14 @@ const textOf = (call: Parameters<typeof globalThis.fetch>) => JSON.parse(String(
 
 it("keeps routine activity out of Slack", () => {
   const s = setup();
-  for (const code of ["scan.upload_committed", "scan.send_accepted", "scan.marking_complete", "scan.team_mark_saved", "maya.started", "maya.ended"] as const) s.observer({ code, attributes: {} });
-  expect(s.tasks).toHaveLength(0); expect(s.log).toHaveBeenCalledTimes(6);
+  for (const code of ["scan.upload_committed", "scan.send_accepted", "scan.marking_complete", "scan.team_mark_saved", "maya.started", "maya.ended", "scan.marking_team_pending", "maya.safety_flagged", "feedback.received"] as const) s.observer({ code, attributes: {} });
+  expect(s.tasks).toHaveLength(0); expect(s.log).toHaveBeenCalledTimes(9);
 });
 
 it("writes every alert in plain words, never as its code", () => {
   for (const code of (Object.keys(PRODUCT_EVENTS) as ProductCode[]).filter((c) => PRODUCT_EVENTS[c].alert)) {
     const text = productAlertText({ code, attributes: code === "workbook.start_stalled" ? { count: 1, oldestMinutes: 15 } : {} });
-    expect(text, code).toMatch(/^:[a-z_]+: .+\. <https:\/\/[^|]+\|Open [^>]+>$/);
+    expect(text, code).toMatch(/^\S+ .+\. <https:\/\/[^|]+\|Open [^>]+>$/);
     expect(text).not.toContain(code); expect(text).not.toContain("undefined");
   }
 });
@@ -149,16 +136,26 @@ it("sends a repeating failure once an hour with the number held back, and still 
   s.observer({ code: "scan.check_failed", attributes: {} });
   for (const task of s.tasks) await task();
   expect(s.fetch.mock.calls.map(textOf)).toEqual([
-    ":red_circle: The automatic check on a parent’s photo failed. <https://unicalearning.com/admin/scans|Open marking>",
-    ":red_circle: Marking failed on a parent’s photo. <https://unicalearning.com/admin/scans|Open marking>",
-    ":red_circle: The automatic check on a parent’s photo failed. It happened 13 more times since the last message. <https://unicalearning.com/admin/scans|Open marking>",
+    "⚠️ The automatic check on a parent’s photo failed. <https://unicalearning.com/admin/scans|Open marking>",
+    "⚠️ Marking failed on a parent’s photo. <https://unicalearning.com/admin/scans|Open marking>",
+    "⚠️ The automatic check on a parent’s photo failed. It happened 13 more times since the last message. <https://unicalearning.com/admin/scans|Open marking>",
   ]);
 });
 
-it("never holds back a safety flag, parent feedback or a billing hold", () => {
+it("never holds back a contact message, an account deletion or a billing hold", () => {
   const s = setup();
-  for (const code of ["maya.safety_flagged", "feedback.received", "billing.lower_placement_hold"] as const) for (let i = 0; i < 2; i++) s.observer({ code, attributes: {} });
+  for (const code of ["contact.received", "family.deleted", "billing.lower_placement_hold"] as const) for (let i = 0; i < 2; i++) s.observer({ code, attributes: {} });
   expect(s.tasks).toHaveLength(6);
+});
+
+it("marks a test family's problem, and still sends it unmarked when the lookup fails", async () => {
+  const s = setup();
+  s.isTest.mockResolvedValueOnce(true).mockRejectedValueOnce(Error("PRIVATE"));
+  s.observer(success); s.observer(success);
+  for (const task of s.tasks) await task();
+  const [marked, plain] = s.fetch.mock.calls.map(textOf);
+  expect(marked.startsWith(`${TEST_MARK}✉️`)).toBe(true); expect(plain.startsWith("✉️")).toBe(true);
+  expect(s.issue).not.toHaveBeenCalled();
 });
 
 it("sends the next failure at once when Slack refused the last message", async () => {
@@ -180,9 +177,9 @@ it("reports a server crash once per page, by its address pattern only, and ignor
   for (const task of tasks) await task();
   const link = "<https://unica-learning.sentry.io/issues/|Open crash reports>";
   expect(fetch.mock.calls.map(textOf)).toEqual([
-    `:red_circle: The site crashed on /account/scans/[id]. ${link}`,
-    `:red_circle: The site crashed on /api/account/scans. ${link}`,
-    `:red_circle: The site crashed. ${link}`,
+    `⚠️ The site crashed on /account/scans/[id]. ${link}`,
+    `⚠️ The site crashed on /api/account/scans. ${link}`,
+    `⚠️ The site crashed. ${link}`,
   ]);
   expect(issue).not.toHaveBeenCalled();
 });

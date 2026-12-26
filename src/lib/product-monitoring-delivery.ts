@@ -10,8 +10,10 @@ export interface ProductDeliveryDeps {
   issue: (code: string, attributes: ProductEvent["attributes"]) => void;
   suppressTracing: <T>(work: () => T) => T;
   repeats?: AlertRepeats;
+  isTest?: (event: ProductEvent) => Promise<boolean>;
 }
 
+export const TEST_MARK = "🧪 *Test:* ";
 const REPEAT_MS = 3_600_000;
 export type AlertRepeats = Map<string, { sentAt: number; held: number }>;
 
@@ -28,6 +30,21 @@ export function productAlertsWebhook(value: string | undefined): URL | null {
       && !webhook.password && !webhook.search && !webhook.hash && /^\/services\/[A-Za-z0-9/_-]+$/.test(webhook.pathname)) return webhook;
   } catch { }
   return null;
+}
+
+export async function postToSlack(webhook: URL, text: string, request: typeof fetch = fetch): Promise<void> {
+  const controller = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const limit = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => { controller.abort(); reject(Error("timeout")); }, PRODUCT_ALERT_TIMEOUT_MS);
+    });
+    const response = await Promise.race([request(webhook, { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text, unfurl_links: false, unfurl_media: false }), signal: controller.signal, redirect: "error" }), limit]);
+    if (!response.ok) throw Error("refused");
+    // External (Node.js Undici / Fetch): cancel response.body to release the underlying HTTP socket without buffering Slack diagnostic text.
+    void response.body?.cancel().catch(() => {});
+  } finally { clearTimeout(timer); }
 }
 
 export function productDelivery(deps: ProductDeliveryDeps): ProductObserver {
@@ -52,20 +69,10 @@ export function productDelivery(deps: ProductDeliveryDeps): ProductObserver {
     };
     try {
       schedule(async () => {
-        const controller = new AbortController();
-        let timer: ReturnType<typeof setTimeout> | undefined;
         try {
-          const limit = new Promise<never>((_, reject) => {
-            timer = setTimeout(() => { controller.abort(); reject(Error("timeout")); }, PRODUCT_ALERT_TIMEOUT_MS);
-          });
-          const delivery = deps.suppressTracing(() => (deps.fetch ?? fetch)(webhook, { method: "POST", headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ text: productAlertText(event, last?.held), unfurl_links: false, unfurl_media: false }), signal: controller.signal, redirect: "error" }));
-          const response = await Promise.race([delivery, limit]);
-          if (!response.ok) throw Error("refused");
-          // External (Node.js Undici / Fetch): cancel response.body to release the underlying HTTP socket without buffering Slack diagnostic text.
-          void response.body?.cancel().catch(() => {});
+          const test = deps.isTest ? await deps.isTest(event).catch(() => false) : false;
+          await deps.suppressTracing(() => postToSlack(webhook, `${test ? TEST_MARK : ""}${productAlertText(event, last?.held)}`, deps.fetch));
         } catch { undelivered("monitoring.delivery_failed", { count: 1 }); }
-        finally { clearTimeout(timer); }
       });
     } catch { undelivered("monitoring.schedule_failed", {}); }
   };

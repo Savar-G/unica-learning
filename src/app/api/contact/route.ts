@@ -2,6 +2,7 @@ import { SUPPORT_EMAIL } from "@/lib/contact";
 import { checkContact, contactEmail, type ContactResult } from "@/lib/contact-form";
 import { contactLimit } from "@/lib/contact-limit";
 import { sendEmail } from "@/lib/email-delivery";
+import { monitorProduct } from "@/lib/product-monitoring";
 import { adminClient } from "@/lib/supabase-auth";
 
 export async function POST(request: Request) {
@@ -27,7 +28,10 @@ export async function POST(request: Request) {
   }
 
   const result = await sendEmail({ sender: { to: "savar" }, ...contactEmail(check.message, SUPPORT_EMAIL), log: { kind: "contact_message" } });
-  if (result.status === "sent") return Response.json({ ok: true } satisfies ContactResult);
+  if (result.status === "sent") {
+    monitorProduct("contact.received");
+    return Response.json({ ok: true } satisfies ContactResult);
+  }
   console.error("[contact] email", result.status, result.error);
   return Response.json({ ok: false, error: result.status === "refused" ? "failed" : "unknown" } satisfies ContactResult, { status: 502 });
 }

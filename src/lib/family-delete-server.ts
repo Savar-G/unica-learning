@@ -3,6 +3,8 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type Stripe from "stripe";
 import type { Database } from "@/lib/database";
 import { sendEmail } from "@/lib/email-delivery";
+import { isTestParent } from "@/lib/product-alert-test-family";
+import { monitorProduct } from "@/lib/product-monitoring";
 import type { DeleteCodeStore } from "@/lib/family-delete-code";
 import type { AttemptClaim, FamilyDeleteStore, FamilyPlans } from "@/lib/family-delete";
 import { familyStripeCustomers, runFamilyDeletion } from "@/lib/family-deletion-store";
@@ -116,6 +118,7 @@ export async function familyDeleteAlert(parent: string, { plansStopped, state }:
 
 export async function finishFamilyDelete(parent: string, plansStopped: number) {
   let state: "deleted" | "queued" = "queued";
+  monitorProduct("family.deleted", await isTestParent(parent).catch(() => false) ? { kind: "admin_test" } : {});
   try {
     const worker = adminClient(AbortSignal.timeout(45_000));
     const control = adminClient(AbortSignal.timeout(55_000));

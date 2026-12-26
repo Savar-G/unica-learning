@@ -3,6 +3,7 @@ import { after } from "next/server";
 import { vercelWaitUntil } from "@sentry/core/server";
 import * as Sentry from "@sentry/nextjs";
 import { type ProductObserver, type ProductEvent } from "@/lib/product-monitoring";
+import { isTestEvent } from "@/lib/product-alert-test-family";
 import { productDelivery, type AlertRepeats } from "@/lib/product-monitoring-delivery";
 export { productAlertText } from "@/lib/product-alert-text";
 export { PRODUCT_ALERT_TIMEOUT_MS } from "@/lib/product-monitoring-delivery";
@@ -15,6 +16,7 @@ interface DeliveryDeps {
   log?: (event: ProductEvent) => void;
   issue?: (code: string, attributes: ProductEvent["attributes"]) => void;
   repeats?: AlertRepeats;
+  isTest?: (event: ProductEvent) => Promise<boolean>;
 }
 
 const issue = (code: string, attributes: ProductEvent["attributes"]) => {
@@ -37,6 +39,7 @@ export function productObserver(deps: DeliveryDeps = {}): ProductObserver {
     schedule: deps.schedule ?? after,
     issue: deps.issue ?? issue,
     log: deps.log ?? ((event) => Sentry.logger.info(event.code, { product_event: event.code, ...event.attributes })),
+    isTest: deps.isTest ?? isTestEvent,
     suppressTracing: Sentry.suppressTracing,
   });
 }
