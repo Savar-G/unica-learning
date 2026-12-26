@@ -6,6 +6,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const CODE = /^(?:src|scripts|worker\/maya-voice\/src)\/.*\.[cm]?[jt]sx?$/;
+const UI = /^src\/(?:app|components|ds)\/.*\.(?:css|tsx)$/;
 const INLINE_SCRIPT = /<<|\b(?:node|python3?|perl|sed|jq)\b/;
 
 export function lostBackslashes(command, platform = process.platform) {
@@ -18,6 +19,13 @@ const RAW_TYPE_CHECK = /(?:^|[;&|(]\s*|\bnpx\s+(?:-\S+\s+)*|[\\/]\.bin[\\/])(?:t
 export function rawTypeCheck(command) {
   if (!RAW_TYPE_CHECK.test(command)) return null;
   return "Run npm run typecheck instead. A bare tsc runs out of memory, and a bare tsgo takes 7 GB beside any other check on this computer and stalls them all. npm run typecheck waits its turn and creates the route types first.";
+}
+
+async function uiProblems(root, files) {
+  const mine = new Set(files.filter(file => UI.test(file)));
+  if (!mine.size) return [];
+  const { checkUi } = await import("./ui-guard.mjs");
+  try { return checkUi(root).filter(({ file }) => mine.has(file)).map(({ message }) => message); } catch { return []; }
 }
 
 export async function editProblems(file, root = ROOT) {
@@ -42,7 +50,7 @@ export async function unfinished(root = ROOT) {
   const git = (...args) => execFileSync("git", args, { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).split("\0").filter(Boolean);
   const paths = ["--", "src", "scripts", "worker/maya-voice/src"];
   const files = [...git("diff", "--name-only", "-z", "HEAD", ...paths), ...git("ls-files", "--others", "--exclude-standard", "-z", ...paths)];
-  return (await Promise.all(files.map(file => editProblems(file, root)))).flat();
+  return [...(await Promise.all(files.map(file => editProblems(file, root)))).flat(), ...await uiProblems(root, files)];
 }
 
 async function main() {
@@ -55,7 +63,7 @@ async function main() {
     const problems = reminded ? [] : await unfinished();
     if (problems.length) console.log(JSON.stringify({ decision: "block", reason: `npm run verify will fail on uncommitted files: ${problems.join(" ")} Fix what you changed. Leave files that are not yours.` }));
   } else if (input.file_path) {
-    const problems = await editProblems(input.file_path);
+    const problems = [...await editProblems(input.file_path), ...await uiProblems(ROOT, [relative(ROOT, resolve(ROOT, input.file_path)).replaceAll("\\", "/")])];
     if (problems.length) console.log(JSON.stringify({ hookSpecificOutput: { hookEventName: event, additionalContext: `npm run verify will fail: ${problems.join(" ")}` } }));
   }
 }
