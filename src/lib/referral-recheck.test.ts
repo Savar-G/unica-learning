@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 import type { Database } from "@/lib/database";
 import { referralStore } from "@/lib/referral-store";
-import { applyReferral, reconcileReferralInvoice, recoverReferrals, type ReferralChange, type ReferralCommand, type ReferralInvoice, type ReferralProvider, type Referrals } from "@/lib/referrals";
+import { applyReferral, reconcileReferralInvoice, recoverReferrals, referralOverview, type ReferralChange, type ReferralCommand, type ReferralInvoice, type ReferralProvider, type Referrals } from "@/lib/referrals";
 import { memoryReferrals } from "@/lib/referrals-memory";
 
 const START = 1_800_000_000_000, RUN_MS = 15 * 60_000, RECHECK_MS = 3 * 3_600_000, MINUTE_MS = 60_000;
@@ -45,7 +45,81 @@ const redeem = async (f: Fixture) => { f.memory.addFamily("friend", "U-FRIEND1",
 const earnReward = async (f: Fixture) => { await redeem(f); await reconcileReferralInvoice(f.invoice("first", "friend").id, f.services); };
 const renew = async (f: Fixture) => { await earnReward(f); const renewal = f.invoice("renewal", "child", draft); await reconcileReferralInvoice(renewal.id, f.services).catch(() => {}); return renewal; };
 
+describe("referral counts after a missed notification", () => {
+  const counts = async (f: Fixture) => (await f.services.store.command({ action: "overview", parent: "family" })).overview;
+  const openCard = async (f: Fixture) => {
+    const work: (() => Promise<void>)[] = [];
+    const card = await referralOverview("friend", f.services, "https://unica.test", task => work.push(task));
+    expect(card).toMatchObject({ ok: true, overview: { canApply: false, appliedCode: "U-FAMILY1" } });
+    expect(work).toHaveLength(1);
+    return work[0];
+  };
+
+  it("recovers a missed payment exactly once after both the card refresh and the first recovery fail", async () => {
+    const f = fixture();
+    await redeem(f);
+    await f.run();
+    vi.setSystemTime(START + RUN_MS);
+    f.invoice("missed", "friend");
+    f.stripe.down = true;
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    const finish = await openCard(f);
+    await finish();
+    expect(errors).toHaveBeenCalledWith("[referrals] family history not checked", "Stripe is down");
+    expect(await f.run()).toMatchObject({ result: { failed: 1 }, checked: [] });
+    expect(await counts(f)).toMatchObject({ pendingReferrals: 1, rewardsEarned: 0, rewardsRemaining: 0 });
+
+    f.stripe.down = false;
+    for (const run of [2, 3]) {
+      vi.setSystemTime(START + run * RUN_MS);
+      expect((await f.run()).checked).toContain("cus-friend");
+      expect(await counts(f)).toMatchObject({ pendingReferrals: 0, rewardsEarned: 1, rewardsRemaining: 1 });
+    }
+  });
+
+  it("keeps a refund found without an event when an older card refresh finishes later", async () => {
+    const f = fixture();
+    await redeem(f);
+    const payment = f.invoice("first", "friend");
+    await f.run();
+    expect(await counts(f)).toMatchObject({ rewardsEarned: 1, rewardsRemaining: 1 });
+    vi.setSystemTime(START + RUN_MS - 1000);
+    const old = structuredClone(payment);
+    const release = Promise.withResolvers<void>();
+    const started = Promise.withResolvers<void>();
+    vi.spyOn(f.services.provider, "invoices").mockImplementationOnce(async () => {
+      started.resolve();
+      await release.promise;
+      return [{ ...old, detail: async () => old }];
+    });
+    const finish = await openCard(f);
+    await started.promise;
+    payment.risk = "revoke";
+    vi.setSystemTime(START + RUN_MS);
+    expect((await f.run()).checked).toContain("cus-friend");
+    expect(await counts(f)).toMatchObject({ rewardsRemaining: 0 });
+    release.resolve();
+    await finish();
+    expect(await counts(f)).toMatchObject({ pendingReferrals: 0, rewardsEarned: 1, rewardsRemaining: 0 });
+  });
+});
+
 describe("how often recovery reads a family from Stripe", () => {
+  it("keeps the original expiry if an event leads to a failed read and then disappears", async () => {
+    const f = fixture();
+    await f.run();
+    vi.setSystemTime(START + RUN_MS);
+    f.invoice("missed", "child");
+    f.changes.push({ customer: "cus-child", at: Date.now() });
+    f.stripe.down = true;
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    expect(await f.run()).toMatchObject({ result: { failed: 1 }, read: ["cus-child"], checked: [] });
+    f.changes.length = 0;
+    f.stripe.down = false;
+    vi.setSystemTime(START + RECHECK_MS);
+    expect((await f.run()).checked).toEqual(["cus-child"]);
+    expect(f.memory.snapshot().families[0].hadPaid).toBe(true);
+  });
   it("reads a family with nothing waiting once in 3 hours when Stripe lists no change", async () => {
     const f = fixture();
     expect((await f.run()).read).toEqual(["cus-child"]);
