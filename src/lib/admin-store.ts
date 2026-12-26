@@ -1,4 +1,4 @@
-import { bookOneDraft, frameAssessmentId, samplePageIndexes } from "@/lib/results-deck";
+import { bookOneDraft, samplePageIndexes } from "@/lib/results-deck";
 import { GOAL_COLUMNS, type GoalColumns } from "@/lib/child-goals";
 import { commentFromRow, editFromRow, type EditCheckpoint, type ReviewComment, type WorkbookEdit } from "@/lib/workbook-edit-record";
 import { vancouverTime } from "@/lib/workbook-review-display";
@@ -621,9 +621,9 @@ export async function draftPdfUrl(a: AdminSession, runId: string): Promise<strin
   if (!isUuid(runId)) return null;
   const [run] = must<{ draft_id: string | null }[]>(await a.db.from("workbook_runs").select("draft_id").eq("id", runId).limit(1), "workbook run");
   if (!run?.draft_id) return null;
-  const revision = await a.db.from("workbook_draft_revisions").select("revision, rendering, render_problems").eq("draft_id", run.draft_id).order("revision", { ascending: false }).limit(1).maybeSingle()
-    .then((r) => must<{ revision: number; rendering: DraftRendering | null; render_problems: RenderProblem[] } | null>(r, "draft revision"));
-  return signPdf(a, revision?.rendering?.pdfPath);
+  const revision = await a.db.from("workbook_draft_revisions").select("pdfPath:rendering->pdfPath").eq("draft_id", run.draft_id).order("revision", { ascending: false }).limit(1).maybeSingle()
+    .then((r) => must<{ pdfPath: unknown } | null>(r, "draft revision"));
+  return typeof revision?.pdfPath === "string" ? signPdf(a, revision.pdfPath) : null;
 }
 
 export async function draftSamplePages(a: AdminSession, childId: string, assessmentId: string): Promise<{ draftId: string | null; urls: string[] }> {
@@ -633,14 +633,18 @@ export async function draftSamplePages(a: AdminSession, childId: string, assessm
   const withDraft = runs.filter((r): r is { id: string; draft_id: string } => !!r.draft_id);
   if (!withDraft.length) return none;
   const [frames, drafts] = await Promise.all([
-    a.db.from("workbook_run_frames").select("run_id, frame").in("run_id", withDraft.map((r) => r.id)).then((r) => must<{ run_id: string; frame: unknown }[]>(r, "workbook 1 frames")),
+    a.db.from("workbook_run_frames").select("run_id, assessmentId:frame->planning->placement->profile->assessment->assessmentId")
+      .in("run_id", withDraft.map((r) => r.id)).then((r) => must<{ run_id: string; assessmentId: unknown }[]>(r, "workbook 1 frames")),
     a.db.from("workbook_drafts").select("id, number").in("id", withDraft.map((r) => r.draft_id)).then((r) => must<{ id: string; number: number }[]>(r, "workbook 1 drafts")),
   ]);
-  const draftId = bookOneDraft(withDraft.map((r) => ({
-    draftId: r.draft_id,
-    draftNumber: drafts.find((d) => d.id === r.draft_id)?.number ?? null,
-    assessmentId: frameAssessmentId(frames.find((f) => f.run_id === r.id)?.frame ?? null),
-  })), assessmentId);
+  const draftId = bookOneDraft(withDraft.map((r) => {
+    const plannedId = frames.find((f) => f.run_id === r.id)?.assessmentId;
+    return {
+      draftId: r.draft_id,
+      draftNumber: drafts.find((d) => d.id === r.draft_id)?.number ?? null,
+      assessmentId: typeof plannedId === "string" ? plannedId : null,
+    };
+  }), assessmentId);
   if (!draftId) return none;
   const revision = await a.db.from("workbook_draft_revisions").select("rendering").eq("draft_id", draftId).order("revision", { ascending: false }).limit(1).maybeSingle()
     .then((r) => must<{ rendering: DraftRendering | null } | null>(r, "draft revision"));
