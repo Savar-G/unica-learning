@@ -2,8 +2,8 @@
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useRef, useState, useTransition } from "react";
-import { Chip, type Tone } from "@/components/admin";
+import { useRef, useState, useTransition } from "react";
+import type { Tone } from "@/components/admin";
 import { AREA_LINK, AREA_TEXT, STATUS_WORDS, linearLink, problemLine, type Problem, type ProblemAction, type ProblemStatus } from "@/lib/problems";
 import "@/components/admin-problems.css";
 
@@ -19,6 +19,7 @@ function goTo(id: string | null, replace: boolean) {
   else window.history.pushState(null, "", url);
 }
 
+const StatusChip = ({ status }: { status: ProblemStatus }) => <span className={`adm-chip is-${TONE[status]}`}>{STATUS_WORDS[status]}</span>;
 const Owner = ({ name }: { name: string }) => <span className="fx-who"><i aria-hidden="true">{name.slice(0, 1)}</i>{name}</span>;
 
 function Detail({ problem: p, now, busy, onAct }: { problem: Problem; now: Date; busy: boolean; onAct: (action: ProblemAction) => void }) {
@@ -28,7 +29,7 @@ function Detail({ problem: p, now, busy, onAct }: { problem: Problem; now: Date;
     <button type="button" className={`btn adm-btn${main ? "" : " ghost"}`} disabled={busy} onClick={() => onAct(action)}>{label}</button>;
   return <>
     <div className="fx-row">
-      <Chip tone={TONE[p.status]}>{STATUS_WORDS[p.status]}</Chip>
+      <StatusChip status={p.status} />
       <span className="fx-sub">{AREA_TEXT[p.area]}</span>
       {p.owner && <Owner name={p.owner} />}
     </div>
@@ -60,21 +61,19 @@ export function AdminProblems({ problems, now: at }: { problems: Problem[]; now:
   const [saving, setSaving] = useState(false);
   const [refreshing, startRefresh] = useTransition();
   const [message, setMessage] = useState("");
-  const detail = useRef<HTMLElement>(null);
-  const focusNext = useRef(false);
+  const focusOn = useRef<string | null>(null);
   const open = problems.filter((p) => p.status !== "fixed"), fixed = problems.filter((p) => p.status === "fixed");
   const list = showFixed ? fixed : open;
   const shown = picked ?? list[0];
 
-  useEffect(() => {
-    if (!focusNext.current) return;
-    focusNext.current = false;
-    detail.current?.focus();
-  }, [asked]);
-
+  function opened(section: HTMLElement | null) {
+    if (!section || !picked || focusOn.current !== picked.id) return;
+    focusOn.current = null;
+    section.focus();
+  }
   function pick(id: string) {
     setMessage("");
-    focusNext.current = true;
+    focusOn.current = id;
     goTo(id, picked !== null);
   }
   function show(next: boolean) {
@@ -110,11 +109,11 @@ export function AdminProblems({ problems, now: at }: { problems: Problem[]; now:
             <button type="button" aria-current={p.id === shown.id ? "true" : undefined} onClick={() => pick(p.id)}>
               <b>{p.title}</b>
               <span className="fx-sub">{problemLine(p, now)}</span>
-              <span className="fx-row"><Chip tone={TONE[p.status]}>{STATUS_WORDS[p.status]}</Chip>{p.owner && <Owner name={p.owner} />}</span>
+              <span className="fx-row"><StatusChip status={p.status} />{p.owner && <Owner name={p.owner} />}</span>
             </button>
           </li>)}
         </ul>
-        <section ref={detail} tabIndex={-1} aria-label="The problem">
+        <section key={picked?.id ?? ""} ref={opened} tabIndex={-1} aria-label="The problem">
           <button type="button" className="fx-back" onClick={() => goTo(null, true)}>← All problems</button>
           <Detail problem={shown} now={now} busy={saving || refreshing} onAct={(action) => act(shown, action)} />
         </section>

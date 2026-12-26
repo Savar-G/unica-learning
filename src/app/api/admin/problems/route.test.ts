@@ -47,7 +47,7 @@ describe("reporting a problem", () => {
   });
 
   it("asks for what is missing and never claims a failed save worked", async () => {
-    for (const body of [{ title: " ", area: "photos" }, { title: "x", area: "moon" }, { title: 4, area: "photos" }, "not json"]) expect((await report(body)).status).toBe(400);
+    for (const body of [{ title: " ", area: "photos" }, { title: "x", area: "moon" }, { title: 4, area: "photos" }, { title: "x", area: "photos", owner: "u" }, "not json"]) expect((await report(body)).status).toBe(400);
     expect(state.calls).toEqual([]);
     state.fail = true;
     expect((await report({ title: "x", area: "photos" })).status).toBe(503);

@@ -33,7 +33,7 @@
 .fx-dialog form { display: grid; gap: var(--s4); }
 [data-look="warm"] .adm-main .fx-dialog h2 { margin: 0; }
 .fx-dialog label { display: grid; gap: var(--s1); font: 500 14px/1.3 var(--sans); }
-.fx-dialog :is(input, select, textarea) { box-sizing: border-box; width: 100%; min-height: 44px; padding: 9px 12px; border: 1px solid #d4d4d8; border-radius: 6px; background: #fff; color: var(--ink); font: 400 16px/1.4 var(--sans); }
+.fx-dialog :is(input, select, textarea) { box-sizing: border-box; width: 100%; min-height: 44px; padding: 9px 12px; border: 1px solid var(--control-border); border-radius: 6px; background: #fff; color: var(--ink); font: 400 16px/1.4 var(--sans); }
 .fx-dialog textarea { resize: vertical; }
 .adm-main .fx-dialog .fx-note { color: #a8380f; }
 .adm-main .fx-dialog .fx-note:empty { display: none; }
