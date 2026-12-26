@@ -449,7 +449,10 @@ async function check(db, peer, migration, order) {
   await scalar("withdraw_maya_notice($1)", [raced.p], peer);
   const pending = carry([], true, 1);
   for (const end = Date.now() + 3000; ; await delay(10)) {
-    if (await scalar("exists(select 1 from pg_locks where locktype='advisory' and not granted)", [], peer)) break;
+    if (await scalar(`exists(
+      select 1 from pg_locks where pid = $1 and locktype = 'advisory' and not granted
+        and $2::int = any(pg_blocking_pids(pid))
+    )`, [db.processID, peer.processID], peer)) break;
     assert(Date.now() < end, "carry-over must wait for the withdrawal");
   }
   await peer.query("commit");
