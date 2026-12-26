@@ -30,7 +30,7 @@ const HOW_TEST = [
   ["Facts checked separately", "A short round checks quick recall on its own, so it never changes their level."],
 ];
 
-const HOW_PICTURES = ["/deck/workbook-cover.jpg", "/deck/practice-page.jpg", "/deck/help-board.jpg", null];
+const HOW_PICTURES = ["/deck/leah-workbook-cover.jpg", "/deck/leah-workbook-page.jpg", "/deck/help-board.jpg", null];
 
 function WhereSlide({ c, n }: { c: DeckChild; n: number }) {
   return (

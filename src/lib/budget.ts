@@ -3,7 +3,6 @@ export const BUDGET_PATH = "/admin/budget";
 export const PEOPLE = ["savar", "cedric"] as const;
 export type Person = (typeof PEOPLE)[number];
 export const PERSON_NAME: Record<Person, string> = { savar: "Savar", cedric: "Cedric" };
-export const otherPerson = (p: Person): Person => (p === "savar" ? "cedric" : "savar");
 
 export const KINDS = ["expense", "revenue"] as const;
 export type Kind = (typeof KINDS)[number];

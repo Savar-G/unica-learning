@@ -1,6 +1,6 @@
 import { claimAttemptV2, type ClaimStartDeps } from "./claim";
 import type { ClaimV2Store } from "./claim-store";
-import { attemptTokenOf, hasNul, isAttemptId, parseJsonBody, readBody, v2Closed, v2Error, v2Json } from "./http";
+import { attemptTokenOf, hasNul, isAttemptId, readJsonBody, v2Closed, v2Error, v2Json } from "./http";
 import type { OnCompleted } from "./service";
 import type { V2Gate } from "./routes";
 import { normalizePhone } from "@/lib/phone-number";
@@ -20,8 +20,7 @@ export interface ClaimDeps {
 export async function claimAttemptRoute(request: Request, id: string, gate: V2Gate, session: () => Promise<ClaimSession>, deps: () => ClaimDeps | null): Promise<Response> {
   if (!(await gate()).open) return v2Closed();
   if (!isAttemptId(id)) return v2Json({ error: "not_found", message: "No test was found." }, 404);
-  const raw = await readBody(request);
-  const body = raw === null ? { ok: false as const, code: "bad_request" as const, status: 413, message: "The request is too big." } : parseJsonBody(raw);
+  const body = await readJsonBody(request);
   if (!body.ok) return v2Error(body);
   const d = deps();
   if (!d) return v2Json({ error: "store_failed", message: "The test cannot be saved right now." }, 503);

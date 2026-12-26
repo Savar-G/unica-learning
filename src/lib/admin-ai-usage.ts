@@ -32,8 +32,6 @@ export function periodFor(range: RangeKey, now: number): Period {
   return { range, from: new Date(localDateTime(first, PACIFIC_ZONE)), to: new Date(localDateTime(addDays(today, 1), PACIFIC_ZONE)), days };
 }
 
-export const monthPeriod = (now: number): Period => periodFor("month", now);
-
 export interface UsageTotals {
   costUsd: number;
   ledgerUsd: number;

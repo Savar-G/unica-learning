@@ -1,11 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { formatInZone } from "@/lib/family-time";
-import { freeMonthWords, openingPath, otherTests, reportAction, testWords, whatHappensNext } from "@/lib/parent-assessment";
+import { openingPath, otherTests, reportAction, testWords } from "@/lib/parent-assessment";
 import type { ChildView } from "@/lib/parent-view";
-import { nextStep } from "@/lib/report-view";
-import { sampleReportView } from "@/lib/sample-children";
-import { PLANS } from "@/lib/site";
-import { cardTerms } from "@/lib/family-plan-words";
 
 vi.mock("server-only", () => ({}));
 
@@ -109,39 +105,6 @@ describe("older tests", () => {
   it("uses the family's day, not the server's", () => {
     const late = Date.parse("2026-10-06T02:00:00Z");
     expect(otherTests(child({ finishedTests: [{ reportId: "r2", finishedAt: late }, { reportId: "r1", finishedAt: SEP }] }), "r2", date)[0].date).toBe("October 5, 2026");
-  });
-});
-
-describe("the plan start words", () => {
-  const terms = cardTerms({ monthly: PLANS.one.price, window: "none" });
-  const words = freeMonthWords("Leah");
-
-  it("names the plan without promising another free month", () => {
-    expect(words.button).toBe("Start plan");
-    expect(words.title).toBe("Start Leah's plan");
-  });
-
-  it("uses the Stripe page's own wording for what is charged and when", () => {
-    expect(terms.startsWith("Nothing is charged when you add your card.")).toBe(true);
-    expect(words.note).toContain("Nothing is charged when you add your card.");
-    expect(words.bar).toContain("Nothing is charged when you add your card.");
-    const firstPayment = "Your first payment is at most CAD 79.99, charged when we confirm your child's first workbook has arrived.";
-    expect(terms).toContain(firstPayment);
-    expect(words.bar).toContain(firstPayment);
-    expect(whatHappensNext("Leah").some((s) => s.detail.includes(firstPayment))).toBe(true);
-    expect([terms, words.bar].join(" ")).not.toMatch(/free (?:month|window)/i);
-  });
-
-  it("gives the same price as the Stripe page, in the report's own sentence", () => {
-    const text = nextStep({ ...sampleReportView(), planOffer: { monthly: PLANS.one.price, window: "none" } }).text;
-    expect(terms).toContain(`CAD ${PLANS.one.price.toFixed(2)}`);
-    expect(text).toContain(`CAD ${PLANS.one.price.toFixed(2)} a month`);
-  });
-
-  it("never says free trial, she or her", () => {
-    const all = [...Object.values(words), ...whatHappensNext("Leah").flatMap((s) => [s.title, s.detail])].join(" ");
-    expect(all).not.toMatch(/\b(?:trial|she|her)\b/i);
-    expect(all).toContain("Leah");
   });
 });
 

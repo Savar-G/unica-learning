@@ -92,7 +92,6 @@ function useInkSaver(child: string) {
   const generation = useRef(0);
   const chats = useRef(new Map<string, Ink>());
   const queues = useRef(new Map<string, Promise<boolean>>());
-  // External (Fetch API): keepalive requests enforce a ~64 KiB total payload budget across pending unload requests.
   const visit = useRef(new Set<string>());
   const timers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
   const keep = useCallback((id: string, ink: Ink) => {

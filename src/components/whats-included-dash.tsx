@@ -14,7 +14,7 @@ const CHIPS = [
   { label: "Progress", phone: "app-progress.png", nav: 0 },
   { label: "This week", phone: "app-week.png", nav: 4 },
   { label: "Sessions with Maya", phone: "app-callnotes.png", nav: 5 },
-  { label: "Next workbook", phone: "app-next.png", nav: 6 },
+  { label: "Next workbook", phone: "app-next-book.png", nav: 6 },
 ];
 const NAV_TO_CHIP: Record<number, number> = { 0: 0, 2: 0, 4: 1, 5: 2, 6: 3 };
 
@@ -60,7 +60,7 @@ export function DashboardDemo() {
             <div className="bar"><i /><i /><i /><span>unicalearning.com/account</span></div>
             <div className="wi-dsh-body" style={{ height: 560 }}>
               <div className="wi-dsh-main" ref={main} style={{ left: Math.round(248 * S) }}>
-                <img loading="lazy" src={`${ASSETS}/dash-main.webp`} alt="The parent dashboard on the website, with sample data" style={{ width: Math.round(1192 * S), aspectRatio: "1192 / 3200" }} />
+                <img loading="lazy" src={`${ASSETS}/dash-overview.webp`} alt="The parent dashboard on the website, with sample data" style={{ width: Math.round(1192 * S), aspectRatio: "1192 / 3200" }} />
               </div>
               <nav className="wi-dsh-side" style={{ width: Math.round(248 * S) }} aria-label="Dashboard menu">
                 <img loading="lazy" src={`${ASSETS}/dash-side.png`} alt="" style={{ width: Math.round(248 * S), aspectRatio: "248 / 900" }} />

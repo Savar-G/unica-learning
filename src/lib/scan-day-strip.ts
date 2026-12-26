@@ -33,7 +33,6 @@ const STATE_WORDS: Record<StripState, string> = {
   marked: "marked", marking: "marking", team: "our team is checking some answers", unfinished: "looks unfinished, scan it again when it's done", sent: "sent for marking", ready: "ready, not sent yet", checking: "checking",
   saved: "saved", retake: "needs another photo", todo: "still to scan",
 };
-export const stripWords = (state: StripState) => STATE_WORDS[state];
 
 export function markState(marks: PageMarks | null | undefined): "marked" | "marking" | "team" | "unfinished" {
   if (marks?.complete) return "marked";

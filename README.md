@@ -105,4 +105,4 @@ For a production-mode local run, use `npm run build` followed by `npm run start`
 
 ## License and assets
 
-This repository is public but has no project license, so no permission to reuse the code is given. Switzer and Zodiak (`src/fonts`, `src/og`) are under the ITF Free Font License in [src/fonts/FFL-Fontshare.txt](src/fonts/FFL-Fontshare.txt), which does not allow redistribution. Do not copy them from here. Get them from [Fontshare](https://www.fontshare.com). Photo credits are in [.design/assets/stock/CREDITS.md](.design/assets/stock/CREDITS.md).
+This repository is public but has no project license, so no permission to reuse the code is given. Switzer and Zodiak (`src/og`) are under the ITF Free Font License in [src/og/FFL-Fontshare.txt](src/og/FFL-Fontshare.txt), which does not allow redistribution. Do not copy them from here. Get them from [Fontshare](https://www.fontshare.com). Photo credits are in [.design/assets/stock/CREDITS.md](.design/assets/stock/CREDITS.md).
