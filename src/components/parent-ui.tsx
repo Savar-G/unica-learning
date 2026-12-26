@@ -52,13 +52,13 @@ export interface CardAction {
   href: string;
 }
 
-export function ParentCard({ title, action, className, children, labelledBy }: { title?: string; action?: CardAction | null; className?: string; children: ReactNode; labelledBy?: string }) {
+export function ParentCard({ title, action, prefetch, className, children, labelledBy }: { title?: string; action?: CardAction | null; prefetch?: boolean; className?: string; children: ReactNode; labelledBy?: string }) {
   return (
     <section className={className ? `pd-box ${className}` : "pd-box"} aria-labelledby={title ? labelledBy : undefined}>
       {title && (
         <header className="pd-box-head">
           <h2 id={labelledBy}>{title}</h2>
-          {action && <Link className="pd-box-action" href={action.href}>{action.label}</Link>}
+          {action && <Link className="pd-box-action" href={action.href} prefetch={prefetch}>{action.label}</Link>}
         </header>
       )}
       <div className="pd-box-body">{children}</div>
@@ -120,10 +120,11 @@ export interface ListRowProps {
   lead?: RowLead;
   status?: ReactNode;
   href?: string;
+  prefetch?: boolean;
   leadLabel?: string;
 }
 
-export function ListRow({ title, meta, lead = "none", status, href, leadLabel }: ListRowProps) {
+export function ListRow({ title, meta, lead = "none", status, href, prefetch, leadLabel }: ListRowProps) {
   const inner = (
     <>
       {lead !== "none" && <span className="pd-row-lead" aria-hidden={leadLabel ? undefined : true}>{lead === "done" && <ParentIcon name="check" size={14} />}{leadLabel && <span className="pd-vh">{leadLabel}</span>}</span>}
@@ -133,7 +134,7 @@ export function ListRow({ title, meta, lead = "none", status, href, leadLabel }:
     </>
   );
   return href
-    ? <Link className="pd-row" data-lead={lead} href={href}>{inner}</Link>
+    ? <Link className="pd-row" data-lead={lead} href={href} prefetch={prefetch}>{inner}</Link>
     : <div className="pd-row" data-lead={lead}>{inner}</div>;
 }
 
@@ -147,13 +148,13 @@ export function StatusTag({ tone, children }: { tone: StatusTone; children: Reac
 
 export type BannerTone = "info" | "attention" | "ended";
 
-export function Banner({ tone = "info", action, children }: { tone?: BannerTone; action?: CardAction | null; children: ReactNode }) {
+export function Banner({ tone = "info", action, prefetch, children }: { tone?: BannerTone; action?: CardAction | null; prefetch?: boolean; children: ReactNode }) {
   return (
     <div className="pd-banner" data-tone={tone} role="status">
       <i aria-hidden="true" />
       <span className="pd-banner-text">{children}</span>
       {action && (action.href.startsWith("/")
-        ? <Link className="pd-banner-action" href={action.href}>{action.label}</Link>
+        ? <Link className="pd-banner-action" href={action.href} prefetch={prefetch}>{action.label}</Link>
         : <a className="pd-banner-action" href={action.href}>{action.label}</a>)}
     </div>
   );

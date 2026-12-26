@@ -63,8 +63,8 @@ export function ParentDashboardHome({ dashboard, overview, kids, addressChild, p
   const mayaHere = !view?.tabs.includes("maya");
   const goal = kid && progress?.get(kid.id);
   const progressCard = goal && <ProgressCard progress={goal} />;
-  const scanLink = scansEnabled && !links.some((l) => l.tab === "scan_pages") && <p><Link className="btn" href="/account/scan">Scan pages <span aria-hidden="true">→</span></Link></p>;
-  const interestPrompt = interestPickerOpen() && kid && !view?.readOnly && <p><Link href={interestPath(kid.id)}>{INTEREST_QUESTION}</Link></p>;
+  const scanLink = scansEnabled && !links.some((l) => l.tab === "scan_pages") && <p><Link prefetch={false} className="btn" href="/account/scan">Scan pages <span aria-hidden="true">→</span></Link></p>;
+  const interestPrompt = interestPickerOpen() && kid && !view?.readOnly && <p><Link prefetch={false} href={interestPath(kid.id)}>{INTEREST_QUESTION}</Link></p>;
   if (kid && state && view && (view.opensOn === "start_test" || view.opensOn === "continue_or_wait")) {
     return (
       <ParentTestStart childId={kid.id} name={kid.first_name} state={state} when={startWhen(state, timeZone)} report={reportFor(kid.id, state)} late={lateFor(kid.id, state)} phone={phone} sent={sentHere} parentEmail={parentEmail} alerts={alerts} learning={view.reportIds.length > 0 ? { path: learningPath(kid.id), answered: cardAnswered(fromRow(kid)) } : null}>
@@ -117,7 +117,7 @@ export function ParentDashboardHome({ dashboard, overview, kids, addressChild, p
               <li className="acct-kid">
                 <span>
                   <b>The test</b><span className="small">{gradeLabel(kid.grade)} · {CURRICULA[kid.province]}</span>
-                  {view.reportIds.length > 0 && <Link className="small acct-learn" href={learningPath(kid.id)}>
+                  {view.reportIds.length > 0 && <Link prefetch={false} className="small acct-learn" href={learningPath(kid.id)}>
                     {cardAnswered(fromRow(kid)) ? `How ${kid.first_name} learns: change answers` : `Tell us how ${kid.first_name} learns`}
                   </Link>}
                 </span>
