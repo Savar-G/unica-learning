@@ -52,3 +52,17 @@ describe("a child who gives the whole answer when Maya asked about one step", ()
     expect(LIVE_MATH_SYSTEM).toContain('"gave"');
   });
 });
+
+describe("a step called wrong that the child never gave", () => {
+  it("tells the check that this is false, not unsure", () => {
+    expect(LIVE_MATH_SYSTEM).toContain('"You got 7 plus 9 wrong" is false, not unsure');
+    expect(LIVE_MATH_SYSTEM).toContain("(but a step called wrong as a fact, with nothing that shows it, is false)");
+  });
+});
+
+describe("asking a child why they think so", () => {
+  it("tells the check that this does not call the answer right", () => {
+    expect(LIVE_MATH_SYSTEM).toContain("Asking the child for their own reason is not a judgment either");
+    expect(LIVE_MATH_SYSTEM).toContain("unless it only asks why the child thinks so (see 2)");
+  });
+});
