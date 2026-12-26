@@ -34,7 +34,7 @@ async function render(joined = false) {
   await act(async () => root.render(createElement(ReportPlanWaitlist, {
     state: { reportId: "11111111-1111-4111-8111-111111111111", province: "BC", src: "email", joined },
     id: "rpt-next", title: "Next step", heading: "Ready to start Sam’s learning program?",
-    label: "Start Sam’s Plan", joinedTitle: "You’re on the waitlist.",
+    label: "Join the waitlist", joinedTitle: "You’re on the waitlist.",
     joinedMessage: "We’ll email you when workbooks are available for Sam.",
   })));
 }
@@ -43,7 +43,7 @@ const button = () => host.querySelector("button")!;
 const status = () => host.querySelector('[role="status"]')!;
 const click = () => act(async () => { button().click(); });
 
-it("joins once with the current report and displays confirmation outside the gradient", async () => {
+it("joins once with the current report and puts the confirmation in place of the question and button", async () => {
   await render();
   expect(request).not.toHaveBeenCalled();
   const pending = Promise.withResolvers<Response>();
@@ -58,20 +58,19 @@ it("joins once with the current report and displays confirmation outside the gra
   expect(status().querySelector("svg")).toBeNull();
   await act(async () => pending.resolve(Response.json({ ok: true, state: "joined" })));
   expect(status().querySelector('h3 svg[aria-hidden="true"]')).not.toBeNull();
-  expect(host.querySelector("section")?.contains(status())).toBe(false);
+  expect(host.querySelector("button")).toBeNull();
+  expect(host.textContent).not.toContain("Ready to start");
   expect(status().querySelector("h3")?.textContent).toBe("You’re on the waitlist.");
   expect(status().querySelector("p")?.textContent).toBe("We’ll email you when workbooks are available for Sam.");
   expect(track).toHaveBeenCalledExactlyOnceWith("waitlist_join", { src: "email", curriculum: "BC", status: "joined" });
-  await click();
   expect(document.activeElement).toBe(status());
-  expect(request).toHaveBeenCalledTimes(1);
 });
 
 it("allows retry after a failed response and accepts confirmed existing membership", async () => {
   await render();
   request.mockResolvedValueOnce(Response.json({ ok: false, error: "store_failed" }, { status: 502 }));
   await click();
-  expect(host.querySelector('[role="alert"]')?.textContent).toContain("Select Start Plan to try again.");
+  expect(host.querySelector('[role="alert"]')?.textContent).toContain("Select Join the waitlist to try again.");
   expect(button().disabled).toBe(false);
   expect(status().textContent).toBe("");
   expect(track).not.toHaveBeenCalled();
@@ -85,8 +84,7 @@ it("allows retry after a failed response and accepts confirmed existing membersh
 it("shows membership supplied by the saved report without another write", async () => {
   await render(true);
   expect(status().querySelector("h3")?.textContent).toBe("You’re on the waitlist.");
-  await click();
-  expect(document.activeElement).toBe(status());
+  expect(host.querySelector("button")).toBeNull();
   expect(request).not.toHaveBeenCalled();
 });
 

@@ -355,7 +355,7 @@ describe("an older report of a child since placed in Level 2", () => {
     state.joined = true;
     lowerPlacementForReport.mockResolvedValue("lower");
     const out = await open();
-    expect(out).toContain("Start Leah&#x27;s Plan");
+    expect(out).not.toMatch(/Start Leah|Join the waitlist/);
     expect(out).toContain("You’re on the waitlist.");
     expect(out).not.toContain("CAD 79.99");
     expect(planOffer).not.toHaveBeenCalled();
@@ -374,7 +374,8 @@ describe("an older report of a child since placed in Level 2", () => {
     expect(out).not.toContain("CAD");
     const full = await open({ view: "full" });
     expect(full).toContain("<h1>Full report</h1>");
-    expect(full).toContain("Start Leah&#x27;s Plan");
+    expect(full.includes("Join the waitlist")).toBe(!joined);
+    expect(full).not.toContain("Start Leah");
   });
 
   it("warns on the short result when the child rushed, and does not promise a workbook from this older report", async () => {
@@ -713,7 +714,7 @@ describe("a v2 attempt id", () => {
     expect(output.includes(`Grade\u00a0${top + 1}`)).toBe(hasWaitlist);
     expect(output.includes("At their own pace")).toBe(hasWaitlist);
     expect(output.includes("Ready to start Sam&#x27;s learning program?")).toBe(hasWaitlist);
-    expect(output.includes("Start Sam&#x27;s Plan")).toBe(hasWaitlist);
+    expect(output.includes("Join the waitlist")).toBe(hasWaitlist);
     expect(output.includes("Book a free call with our founders.")).toBe(hasWaitlist);
     expect(output.includes("What&#x27;s included every month")).toBe(hasWaitlist);
     expect(output.includes("Book a call with our founders and we&#x27;ll talk about what&#x27;s next for Sam.")).toBe(!hasWaitlist);
@@ -769,8 +770,8 @@ describe("a v2 attempt id", () => {
     expect(output).toContain('class="sr-only" role="status" data-part="report-ready"');
     expect(output).not.toContain('class="rpt-ready"');
     expect(output).not.toContain('class="small rpt-back"');
-    expect(output).toContain("Start Sam&#x27;s Plan");
-    expect(output).not.toContain("Join the waitlist");
+    expect(output).toContain("Join the waitlist");
+    expect(output).not.toContain("Start Sam&#x27;s Plan");
   });
 
   it.each([
@@ -792,8 +793,8 @@ describe("a v2 attempt id", () => {
     expect(output.includes('class="report-v2-card"')).toBe(redesigned);
     expect(output.includes('<button type="button">Report</button>')).toBe(redesigned);
     expect(output.includes('<button type="button">Report with every topic and full results</button>')).toBe(redesigned);
-    expect(output).toContain(redesigned ? "Start Sam&#x27;s Plan" : "Join the waitlist");
-    expect(output.includes("Join the waitlist")).toBe(!redesigned);
+    expect(output).toContain("Join the waitlist");
+    expect(output).not.toContain("Start Sam&#x27;s Plan");
     if (redesigned) {
       expect(output).toContain('data-product="workbook" aria-hidden="true"');
       expect(output).toContain('<div class="report-v2-sample-title">Multiplying 2 digits</div>');
@@ -1056,9 +1057,8 @@ describe("a v2 attempt id", () => {
     expect(first).toContain('id="rpt-next"');
     if (redesigned) {
       expect(first).toContain('data-report-section="next"');
-      expect(first).toContain('<button type="button" class="report-v2-action">Start Sam&#x27;s Plan</button>');
+      expect(first).toContain('<button type="button" class="report-v2-action">Join the waitlist</button>');
       expect(first).not.toContain("Books for the British Columbia curriculum are coming");
-      expect(first).not.toContain("Join the waitlist");
     } else {
       expect(first).toContain("Books for the British Columbia curriculum are coming");
       expect(first).toContain("Join the waitlist");
@@ -1070,7 +1070,8 @@ describe("a v2 attempt id", () => {
     expect(returned).toContain(redesigned ? "You’re on the waitlist." : "You are on the waitlist.");
     if (redesigned) {
       const next = returned.match(/<section[^>]*data-report-section="next"[^>]*>.*?<\/section>/)?.[0];
-      expect(next).not.toContain("You’re on the waitlist.");
+      expect(next).toContain("You’re on the waitlist.");
+      expect(next).not.toMatch(/<button|Ready to start/);
       expect(returned).toContain("We&#x27;ll email you when Sam&#x27;s workbooks are ready to order. You won&#x27;t pay anything until then.");
     }
     expect(returned).not.toContain("Join the waitlist");
@@ -1124,7 +1125,7 @@ describe("a v2 attempt id", () => {
     expect(await rendered).toContain("Start Sam&#x27;s plan");
   });
 
-  it("offers just Start Plan on the redesigned waitlist card on an ordinary visit", async () => {
+  it("offers just the waitlist on the redesigned waitlist card on an ordinary visit", async () => {
     vi.stubEnv("REPORT_V2_ENABLED", "on");
     vi.stubEnv("REPORT_V2_WORKBOOK_WAITLIST", "on");
     state.testAccount = true;
@@ -1132,10 +1133,10 @@ describe("a v2 attempt id", () => {
     const card = report.match(/<section[^>]*data-report-section="next"[^>]*>.*?<\/section>/)?.[0];
     expect(card).toContain("<h2 id=\"rpt-next\">Next step</h2>");
     expect(card).toContain("<h3>Ready to start Sam&#x27;s learning program?</h3>");
-    expect(card).toContain('<button type="button" class="report-v2-action">Start Sam&#x27;s Plan</button>');
+    expect(card).toContain('<button type="button" class="report-v2-action">Join the waitlist</button>');
     expect(card).toContain("Want to go over the results or ask about the program?");
     expect(card).toContain("Book a free call with our founders.");
-    expect(card).not.toMatch(/Books for|Join the waitlist|<details/);
+    expect(card).not.toMatch(/Books for|Start Sam|<details/);
     expect(report).not.toContain("You’re on the waitlist.");
     expect(report).not.toContain("?step=plan");
     expect(checkoutRpc).not.toHaveBeenCalled();
@@ -1165,7 +1166,7 @@ describe("a v2 attempt id", () => {
     it("joins the waitlist from the same button, with no price", async () => {
       vi.stubEnv("REPORT_V2_WORKBOOK_WAITLIST", "on");
       const out = await place();
-      expect(out.match(button)?.[1]).toContain("Start");
+      expect(out.match(button)?.[1]).toContain("Join the waitlist");
       expect(out).not.toContain("CAD");
       expect(checkoutRpc).not.toHaveBeenCalled();
       state.joined = true;
