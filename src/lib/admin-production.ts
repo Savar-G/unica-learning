@@ -120,7 +120,9 @@ export function buildBooks(input: ProductionInput, now: Date): Book[] {
   const stored = new Set(books.map((w) => w.id));
   const voidedBooks = input.workbooks.filter((w) => !open(w));
   const voided = new Set(voidedBooks.map((w) => w.id));
-  const voidedOver = (r: WorkbookRun) => voidedBooks.some((w) => w.childId === r.childId && w.number >= r.number && (!w.voidedAt || Date.parse(r.createdAt) < Date.parse(w.voidedAt)));
+  const voidedByChild = Map.groupBy(voidedBooks, (w) => w.childId);
+  const voidedOver = (r: WorkbookRun) => voidedByChild.get(r.childId)?.some((w) =>
+    w.number >= r.number && (!w.voidedAt || Date.parse(r.createdAt) < Date.parse(w.voidedAt))) ?? false;
   const delivered = new Map(input.deliveries.map((d) => [d.workbookId, d.deliveredAt]));
   const childName = new Map((input.children ?? []).map((c) => [c.id, c]));
   const parentName = new Map((input.parents ?? []).map((p) => [p.id, p.name]));
@@ -131,16 +133,20 @@ export function buildBooks(input: ProductionInput, now: Date): Book[] {
   for (const c of cards) if (!parentOf.has(c.childId)) parentOf.set(c.childId, c.parentId);
   for (const p of plans) if (!parentOf.has(p.childId)) parentOf.set(p.childId, p.parentId);
 
+  const runsByChild = Map.groupBy(runs, (r) => r.run.childId);
+  const booksByChild = Map.groupBy(books, (w) => w.childId);
+  const cardsByChild = Map.groupBy(cards, (c) => c.childId);
+  const startedPlanChildren = new Set(plans.map((p) => p.childId));
   const out: Book[] = [];
   for (const [childId, parentId] of parentOf) {
-    const mine = runs.filter((r) => r.run.childId === childId);
-    const myBooks = books.filter((w) => w.childId === childId);
+    const mine = runsByChild.get(childId) ?? [];
+    const myBooks = booksByChild.get(childId) ?? [];
     const highest = [...myBooks].sort((a, b) => b.number - a.number || b.createdAt.localeCompare(a.createdAt))[0];
     const topNumber = highest?.number ?? 0;
     const top = myBooks.filter((w) => w === highest || (w.generator === "v2" && w.status !== "shipped"))
       .sort((a, b) => BEHIND[a.status] - BEHIND[b.status] || a.number - b.number || b.createdAt.localeCompare(a.createdAt))[0];
-    const card = earliest(cards.filter((c) => c.childId === childId).map((c) => c.savedAt));
-    const planStarted = plans.some((p) => p.childId === childId);
+    const card = earliest(cardsByChild.get(childId)?.map((c) => c.savedAt) ?? []);
+    const planStarted = startedPlanChildren.has(childId);
     const base = {
       childId, parentId, child: childName.get(childId)?.firstName ?? "Unknown child", family: parentName.get(parentId) ?? null,
       test: input.tests.isTest(parentId), cardSavedAt: card, planStarted,

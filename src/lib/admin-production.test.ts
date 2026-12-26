@@ -50,6 +50,26 @@ describe("the stage of each child's current book", () => {
     expect(books.map((x) => [x.childId, x.stage, x.planStarted])).toEqual([[a.childId, "none", true]]);
   });
 
+  it("keeps child order and breaks ties by input order within each sibling's runs and books", () => {
+    const a = family(), sibling = { ...a, childId: id() }, stored = family(), card = family(), plan = family();
+    const first = run({ ...a, status: "queued", startedAt: null });
+    const failed = run({ ...a, status: "failed" }), stopped = run({ ...a, status: "stale" });
+    const draft = book({ ...sibling, status: "draft" });
+    const from = run({ ...sibling, draftId: draft.id });
+    const books = buildBooks(input({
+      runs: [first, from, failed, run({ ...a, status: "running" }), run({ ...sibling, draftId: draft.id }), stopped],
+      workbooks: [book(stored), draft, book(sibling)],
+      cards: [{ ...card, savedAt: days(1) }, { ...a, savedAt: days(2) }, { ...card, savedAt: days(4) }],
+      plans: [{ ...plan, kind: "paused" }, { ...a, kind: "ended" }, { ...plan, kind: "paying" }],
+    }), now);
+    expect(books.map((b) => b.childId)).toEqual([a, sibling, stored, card, plan].map((f) => f.childId));
+    expect(books[0]).toMatchObject({ stage: "making", run: first, at: first.run.createdAt, cardSavedAt: days(2), planStarted: false });
+    expect(books[0].tries.map((t) => t.runId)).toEqual([failed.run.id, stopped.run.id]);
+    expect(books[1]).toMatchObject({ stage: "review", workbook: draft, draftRunId: from.run.id, tries: [], cardSavedAt: null });
+    expect(books[3]).toMatchObject({ stage: "none", at: days(4), child: "Unknown child", family: null });
+    expect(books[4]).toMatchObject({ stage: "none", planStarted: true, at: null });
+  });
+
   it("keeps a child whose only runs failed at No workbook yet, with the failed runs as plain earlier tries", () => {
     const f = family();
     const b = only({ runs: [
@@ -150,6 +170,19 @@ describe("the stage of each child's current book", () => {
 describe("test families", () => {
   const real = family(), test = family();
   const data = { cards: [{ ...real, savedAt: days(1) }, { ...test, savedAt: days(1) }] };
+
+  it("excludes hidden rows before choosing a child's parent, current book, card and plan", () => {
+    const hidden = { ...real, parentId: test.parentId };
+    const visible = book(real);
+    const b = only({
+      tests: { show: false, isTest: (p) => p === test.parentId },
+      runs: [run({ ...hidden, status: "running" })],
+      workbooks: [visible, book({ ...hidden, number: 2 })],
+      cards: [{ ...hidden, savedAt: days(5) }, { ...real, savedAt: days(2) }],
+      plans: [{ ...hidden, kind: "paying" }],
+    });
+    expect(b).toMatchObject({ ...real, workbook: visible, cardSavedAt: days(2), planStarted: false, test: false });
+  });
 
   it("are left out while the switch is off", () => {
     const books = buildBooks(input({ ...data, tests: { show: false, isTest: (p) => p === test.parentId } }), now);
@@ -286,6 +319,18 @@ describe("a voided book (UNI-407)", () => {
 describe("a voided book's earlier runs (UNI-407 follow-up)", () => {
   const voidedBook = (f: { parentId: string; childId: string }, number: number, voidedAt = days(1)) =>
     book({ ...f, number, status: "voided", voidedAt, createdAt: days(10 - number) });
+
+  it("applies a void without a timestamp only to that child's runs and keeps runs tied with a dated void", () => {
+    const a = family(), sibling = { ...a, childId: id() };
+    const old = run({ ...a, createdAt: days(3) });
+    const tied = run({ ...sibling, createdAt: days(2) });
+    const [voided, review] = buildBooks(input({
+      workbooks: [book({ ...a, status: "voided", voidedAt: null }), voidedBook(sibling, 1, days(2))],
+      runs: [old, tied, run({ ...sibling, createdAt: days(3) })],
+    }), now);
+    expect(voided).toMatchObject({ stage: "none", tries: [{ runId: old.run.id, text: "This draft was voided." }] });
+    expect(review).toMatchObject({ stage: "review", run: tied, tries: [{ text: "This draft was voided." }] });
+  });
 
   it("offers the v2 Book 1 for review after v1 Books 1 and 2 are voided, with their runs as earlier tries", () => {
     const f = family();
