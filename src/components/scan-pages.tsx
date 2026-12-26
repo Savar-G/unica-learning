@@ -14,7 +14,7 @@ import { SCANNING_COOKIE, SCANNING_SECONDS } from "@/lib/scan-tab";
 import { PACIFIC_ZONE, type FamilyZone } from "@/lib/family-time";
 import { recordActivity } from "@/lib/customer-activity-client";
 import { scanEventTicket } from "@/lib/scan-track";
-import { nextUploads, REQUEST_TIMEOUT_MS, roomWait, UPLOAD_TIMEOUT_MS, waitsForRoom } from "@/lib/scan-upload-queue";
+import { nextUploads, REQUEST_TIMEOUT_MS, roomWait, ScanRetryPhotos, UPLOAD_TIMEOUT_MS, waitsForRoom } from "@/lib/scan-upload-queue";
 import { workbooksPath } from "@/lib/parent-shell";
 import { ScanManualReview } from "@/components/scan-manual-review";
 import { ScanRetakeCard } from "@/components/scan-retake-card";
@@ -159,6 +159,7 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
   const listFlight = useRef<{ version: number; again: boolean; promise: Promise<ScanListing | null> } | null>(null);
   const sessionCurrent = useRef(true);
   const uploadsRef = useRef<Local[]>([]);
+  const retryPhotos = useRef(new ScanRetryPhotos());
   const running = useRef(new Set<string>());
   const naps = useRef(new Set<() => void>());
   const pumpRef = useRef<() => void>(() => {});
@@ -210,7 +211,12 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
   const blurSince = useRef(new Map<string, number>());
   const progress = useRef({ signature: "", at: Date.now(), readAt: Date.now() });
 
-  const putUploads = useCallback((next: Local[]) => { progress.current.at = Date.now(); uploadsRef.current = next; setUploads(next); }, []);
+  const putUploads = useCallback((next: Local[]) => {
+    retryPhotos.current.prune(next);
+    progress.current.at = Date.now();
+    uploadsRef.current = next;
+    setUploads(next);
+  }, []);
   const patchUpload = useCallback((key: string, patch: Partial<Local>) => putUploads(uploadsRef.current.map((u) => (u.key === key ? { ...u, ...patch } : u))), [putUploads]);
   const keepUrl = useCallback((key: string, url: string) => {
     const old = urls.current.get(key);
@@ -420,8 +426,9 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
 
   async function uploadOne(u: Local, version: number): Promise<{ id: string; thumb: Blob } | UploadRefusal> {
     if (version !== epoch.current || !sessionCurrent.current) return "unavailable";
+    const { blob: prepared, until } = retryPhotos.current.take(u) ?? {};
     let blob: Blob;
-    try { blob = await prepareScanPhoto(u.file, u.smaller ? SMALLER_ENCODING : PHOTO_ENCODING); }
+    try { blob = await (prepared ?? prepareScanPhoto(u.file, u.smaller ? SMALLER_ENCODING : PHOTO_ENCODING)); }
     catch (error) { const code = codeOf(error); return code === "size" ? "size" : code === "unavailable" ? "unavailable" : "image"; }
     if (version !== epoch.current || !sessionCurrent.current) return "unavailable";
     const body = { blob, smaller: Boolean(u.smaller), file: u.file };
@@ -430,9 +437,14 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
       patchUpload(u.key, { reservation: id });
       const result = await sendPhoto(u.key, id, body, version, u.replaceOf);
       if (result === "sent") break;
-      if (result !== "ended") return result;
-      if (fresh) return "unavailable";
-      id = crypto.randomUUID();
+      if (result === "ended" && !fresh) { id = crypto.randomUUID(); continue; }
+      const refusal = result === "ended" ? "unavailable" : result;
+      const current = uploadsRef.current.find((x) => x.key === u.key);
+      const retryable = NOT_THE_PHOTO.includes(refusal) || (refusal === "duplicate" && current?.replaceable);
+      if (retryable && version === epoch.current && sessionCurrent.current && current?.file === body.file && Boolean(current.smaller) === body.smaller) {
+        retryPhotos.current.keep(current, body.blob, until);
+      }
+      return refusal;
     }
     if (version !== epoch.current || !sessionCurrent.current) return "unavailable";
     savedAsked.current.add(id);

@@ -418,8 +418,32 @@ it("reuses the reservation when Try again follows a lost admission answer, so no
   }
   expect(admitted).toHaveLength(4);
   expect(new Set(admitted).size).toBe(2);
+  expect(context.encodings).toEqual([2800, 2800]);
   expect([...photos.keys()].sort()).toEqual([...new Set(admitted)].sort());
   expect(text()).toContain("2 of 4 pages scanned");
+});
+
+it("retries concurrent photos with their own JPEGs across repeated reconnects", async () => {
+  const first = new Blob(["p10.jpg"]), second = new Blob(["p11.jpg"]);
+  context.prepare = vi.fn().mockResolvedValueOnce(first).mockResolvedValue(second);
+  const server = global.fetch;
+  const sent = new Map<string, RequestInit["body"]>();
+  vi.stubGlobal("fetch", async (path: string, init?: RequestInit) => {
+    if (init?.method === "PUT") sent.set(path, init.body);
+    return server(path, init);
+  });
+  loseAdmissions = 3;
+  await render();
+  await choose("library", "page.jpg", "page.jpg");
+  for (let i = 0; i < 2; i++) {
+    await act(async () => { window.dispatchEvent(new Event("online")); window.dispatchEvent(new Event("online")); });
+    await settle();
+  }
+  expect(context.encodings).toEqual([2800, 2800]);
+  expect(admitted).toEqual([admitted[0], admitted[1], admitted[0], admitted[1], admitted[0]]);
+  expect(sent.get(`/api/account/scans/${admitted[0]}`)).toBe(first);
+  expect(sent.get(`/api/account/scans/${admitted[1]}`)).toBe(second);
+  expect(photos.size).toBe(2);
 });
 
 it("takes a new reservation when the kept one has ended, so the photo is not stuck on Try again", async () => {
@@ -446,6 +470,24 @@ it("gives the slot back when a photo with a lost admission answer is deleted", a
   await settle();
   expect(calls).toContain(`DELETE /api/account/scans/${admitted[0]}`);
   expect(calls).not.toContain(`POST /api/account/scans/${admitted[0]}/release`);
+});
+
+it.each(["pagehide", "sign out"])("drops a queued JPEG on %s before a late reconnect", async (stop) => {
+  loseAdmissions = 1;
+  await render();
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  try {
+    await dispatchFiles("library", "p10.jpg");
+    expect(vi.getTimerCount()).toBe(1);
+    await act(async () => {
+      if (stop === "pagehide") window.dispatchEvent(new Event("pagehide"));
+      else context.auth?.("SIGNED_OUT", null);
+      window.dispatchEvent(new Event("online"));
+    });
+    expect(vi.getTimerCount()).toBe(0);
+    expect(admitted).toHaveLength(1);
+    expect(photos.size).toBe(0);
+  } finally { vi.useRealTimers(); }
 });
 
 it("asks to save again when a save fails after the upload, so the page reaches its check and Send", async () => {
@@ -1407,6 +1449,7 @@ it("offers Use this new photo instead for a ready photo not sent, and the new ph
   expect(text()).toContain("Page 10 is already scanned.");
   await act(async () => button("Use this new photo instead")!.click()); await settle();
   expect(calls.some((c) => c.startsWith("PUT ") && c.endsWith(`?replace=${first}`))).toBe(true);
+  expect(context.encodings).toEqual([2800, 2800]);
   expect(photos.has(first)).toBe(false);
   expect([...photos.values()].map((p) => p.pageId)).toEqual(["p10"]);
   expect(text()).not.toContain("already scanned");
@@ -1447,6 +1490,35 @@ it("after one timeout, sends the photo again encoded smaller (#5)", async () => 
   expect([...photos.values()].map((p) => p.pageId)).toEqual(["p10"]);
 });
 
+it("reuses the smaller JPEG when a timeout and lost status replies force a fresh retry", async () => {
+  const server = global.fetch;
+  const original = new Blob(["original"]), smaller = new Blob(["p10.jpg"]);
+  context.prepare = async () => context.encodings.length === 1 ? original : smaller;
+  const puts: RequestInit["body"][] = [];
+  vi.stubGlobal("fetch", async (path: string, init?: RequestInit) => {
+    if (init?.method === "PUT") {
+      puts.push(init.body);
+      if (puts.length === 1) return Response.json({ error: "timeout" }, { status: 408 });
+    }
+    return server(path, init);
+  });
+  loseStatus = true;
+  await render();
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  try {
+    await dispatchFiles("library", "p10.jpg");
+    await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
+    loseStatus = false;
+    await act(async () => button("Try again")!.click());
+    await act(async () => { await vi.advanceTimersByTimeAsync(UPLOAD_MS); });
+    expect(context.encodings).toEqual([2800, 2000]);
+    expect(puts).toHaveLength(2);
+    expect(puts[0]).toBe(original);
+    expect(puts[1]).toBe(smaller);
+    expect(photos.size).toBe(1);
+  } finally { vi.useRealTimers(); }
+});
+
 it("keeps the photo with Try again when a limit refused it, as the refusal is not about the photo (#5)", async () => {
   const server = global.fetch;
   let limited = true;
@@ -1459,6 +1531,7 @@ it("keeps the photo with Try again when a limit refused it, as the refusal is no
   expect(text()).toContain(refusalCopy("quota").short);
   limited = false;
   await act(async () => button("Try again")!.click()); await settle();
+  expect(context.encodings).toEqual([2800]);
   expect([...photos.values()].map((p) => p.pageId)).toEqual(["p10"]);
 });
 
