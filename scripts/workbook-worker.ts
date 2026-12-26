@@ -68,6 +68,9 @@ async function newerMain(): Promise<boolean> {
   return git("rev-parse", "origin/main") !== git("rev-parse", "HEAD");
 }
 
+const EMPTY_LOOK_ALIKE_CLAIM_PAUSE_MS = 10 * 60_000;
+let nextLookAlikeClaim = 0;
+
 const code = build();
 await workbookAiPreflight();
 const provider = workbookSubscriptionProvider();
@@ -91,14 +94,18 @@ const worker = workbookWorker({
       await flushAiUsage();
     }
   },
-  idleWork: () => indexNextLookAlikeBook((signal) => createClient<Database>(url, serviceKey, {
-    auth: { persistSession: false, autoRefreshToken: false },
-    db: { retry: false },
-    global: { fetch: (input, init) => fetch(input, {
-      ...init,
-      signal: AbortSignal.any([signal, ...(init?.signal ? [init.signal] : [])]),
-    }) },
-  })),
+  idleWork: async () => {
+    if (Date.now() < nextLookAlikeClaim) return;
+    const claimed = await indexNextLookAlikeBook((signal) => createClient<Database>(url, serviceKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+      db: { retry: false },
+      global: { fetch: (input, init) => fetch(input, {
+        ...init,
+        signal: AbortSignal.any([signal, ...(init?.signal ? [init.signal] : [])]),
+      }) },
+    }));
+    if (claimed === false) nextLookAlikeClaim = Date.now() + EMPTY_LOOK_ALIKE_CLAIM_PAUSE_MS;
+  },
   keepAwake,
   shouldExit: newerMain,
   log,
