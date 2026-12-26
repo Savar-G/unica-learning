@@ -36,19 +36,21 @@ as $$
     order by r.id
     limit 10001
   )
-  select case when count(*) between 1 and 10000 then json_build_object(
-    'cutoffMs', extract(epoch from p_cutoff) * 1000,
-    'subjectChildId', (select child_id from subject),
-    'latestId', max(p.id::text) filter (where p.child_id = subject_child and position = 1),
-    'count', count(*),
-    'tests', json_agg(json_build_object(
-      'id', p.id, 'childId', p.child_id, 'status', p.status, 'completedMs', extract(epoch from completed) * 1000, 'email', p.email,
-      'grade', p.grade, 'workingLevel', a.placement -> 'workingLevel',
-      'levels', a.placement -> 'levels', 'flags', a.placement -> 'flags'
-    ) order by p.id)
+  select case when (select count(*) from peers) between 1 and 10000 then (
+    select json_build_object(
+      'cutoffMs', extract(epoch from p_cutoff) * 1000,
+      'subjectChildId', (select child_id from subject),
+      'latestId', max(p.id::text) filter (where p.child_id = subject_child and position = 1),
+      'count', count(*),
+      'tests', json_agg(json_build_object(
+        'id', p.id, 'childId', p.child_id, 'status', p.status, 'completedMs', extract(epoch from completed) * 1000, 'email', p.email,
+        'grade', p.grade, 'workingLevel', a.placement -> 'workingLevel',
+        'levels', a.placement -> 'levels', 'flags', a.placement -> 'flags'
+      ) order by p.id)
+    )
+    from peers p
+    left join public.assessments a on a.id = p.id
   ) end
-  from peers p
-  left join public.assessments a on a.id = p.id
 $$;
 
 revoke all on function public.report_comparison_v1(uuid, timestamptz) from public, anon, authenticated;

@@ -31,7 +31,7 @@ async function check(db, sql) {
   await db.query(sql.replaceAll("public.", "pg_temp."));
   const { rows: [schema] } = await db.query("select nspname from pg_namespace where oid = pg_my_temp_schema()");
   await db.query(`grant usage on schema ${schema.nspname} to anon, authenticated, service_role`);
-  const read = async (n) => (await db.query("select pg_temp.report_comparison_v1($1, $2) as result", [id(n), cutoff])).rows[0].result;
+  const read = async (n, at = cutoff) => (await db.query("select pg_temp.report_comparison_v1($1, $2) as result", [id(n), at])).rows[0].result;
   for (const role of ["anon", "authenticated"]) {
     await db.query(`savepoint auth; set local role ${role}`);
     await assert.rejects(read(1), { code: "42501", message: /permission denied for function/ });
@@ -49,4 +49,18 @@ async function check(db, sql) {
     assert.equal(await read(1), null, invalid);
     await db.query("rollback to old_row");
   }
+  await db.query(`
+    reset role;
+    truncate pg_temp.assessments;
+    insert into pg_temp.assessments
+      select ('00000000-0000-4000-8000-' || lpad(i::text, 12, '0'))::uuid, md5(i::text)::uuid,
+        '${id(0)}', 'completed', '${cutoff}'::timestamptz + (i - 10000) * interval '1 millisecond',
+        '{"grade":4,"workingLevel":3,"levels":[],"flags":[]}'::jsonb
+      from generate_series(1, 10001) i;
+    set local role service_role;
+  `);
+  const full = await read(1);
+  assert.equal(full.count, 10000);
+  assert.equal(full.tests.length, 10000);
+  assert.equal(await read(1, "2026-01-02T00:00:00.001Z"), null);
 }
