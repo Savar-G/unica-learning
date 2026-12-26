@@ -16,6 +16,14 @@ it("retains an invalid code and stops card navigation until confirmation",async(
  const fetch=vi.fn().mockResolvedValueOnce(Response.json({ok:true,overview})).mockResolvedValue(Response.json({ok:false,error:"invalid"}));vi.stubGlobal("fetch",fetch);
  await act(async()=>root.render(createElement(ReferralCard,{entryOnly:true,ref})));let confirmed=true;await act(async()=>{confirmed=await ref.current!.confirm();});expect(confirmed).toBe(false);expect(host.querySelector("input")!.value).toBe("U-TYPED11");expect(host.textContent).toContain("could not use this referral code");
 });
+it("brings the reason into view when a code is refused",async()=>{
+ keepReferralDraft("U-TYPED11",localStorage);const ref=createRef<ReferralEntryHandle>();const seen:(string|null)[]=[];
+ const scroll=vi.spyOn(Element.prototype,"scrollIntoView").mockImplementation(function(this:Element){seen.push(this.textContent);});
+ const frames:(()=>void)[]=[];vi.stubGlobal("requestAnimationFrame",(run:()=>void)=>frames.push(run));
+ vi.stubGlobal("fetch",vi.fn().mockResolvedValueOnce(Response.json({ok:true,overview})).mockResolvedValue(Response.json({ok:false,error:"invalid"})));
+ await act(async()=>root.render(createElement(ReferralCard,{entryOnly:true,ref})));await act(async()=>{await ref.current!.confirm();});frames.forEach(run=>run());
+ expect(seen).toHaveLength(1);expect(seen[0]).toContain("could not use this referral code");scroll.mockRestore();
+});
 it("does not overwrite a confirmed code with a new share draft",async()=>{
  keepReferralDraft("U-NEWNEW1",localStorage);await render({ok:true,overview:{...overview,appliedCode:"U-CONFIRM1",canApply:false}});expect(host.textContent).toContain("Referral code confirmed: U-CONFIRM1");expect(host.querySelector("input")).toBeNull();
 });

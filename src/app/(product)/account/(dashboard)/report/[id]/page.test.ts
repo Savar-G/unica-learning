@@ -362,6 +362,32 @@ describe("an older report of a child since placed in Level 2", () => {
     expect(firstPages).not.toHaveBeenCalled();
   });
 
+  it.each([false, true])("shows the short result with the waitlist on the parent dashboard (joined: %s)", async (joined) => {
+    state.adminAvailable = true;
+    state.joined = joined;
+    state.dashboard = { children: [], remembered: null, pinSet: true, timeZoneSaved: true };
+    lowerPlacementForReport.mockResolvedValue("lower");
+    const out = await open();
+    expect(out).toContain("<h1>Assessment</h1>");
+    expect(out.includes("pas-button")).toBe(!joined);
+    expect(out.includes("on the waitlist.")).toBe(joined);
+    expect(out).not.toContain("CAD");
+    const full = await open({ view: "full" });
+    expect(full).toContain("<h1>Full report</h1>");
+    expect(full).toContain("Start Leah&#x27;s Plan");
+  });
+
+  it("warns on the short result when the child rushed, and does not promise a workbook from this older report", async () => {
+    state.adminAvailable = true;
+    state.dashboard = { children: [], remembered: null, pinSet: true, timeZoneSaved: true };
+    lowerPlacementForReport.mockResolvedValue("lower");
+    const view = sampleReportView();
+    state.report = { view: { ...view, id: ID, model: { ...view.model, reliability: { veryFast: 18, answers: 30 } } }, childId: CHILD };
+    const out = await open();
+    expect(out).toContain("This result may not be reliable");
+    expect(out).not.toContain("from this report");
+  });
+
   it("still opens, and sells nothing", async () => {
     lowerPlacementForReport.mockResolvedValue("unread");
     const out = await open();
@@ -384,75 +410,74 @@ describe("a family the switch opens to", () => {
     family({ stage: "report_ready_waitlist", opensOn: "report_waitlist" });
   };
   const count = (text: string, part: string) => text.split(part).length - 1;
-  const rail = (out: string) => out.slice(out.indexOf('class="pd-split-rail prp-rail"'), out.indexOf("</aside>", out.indexOf('class="pd-split-rail prp-rail"')));
-  const main = (out: string) => out.slice(out.indexOf('class="pd-split-main prp-report"'), out.indexOf('class="pd-split-rail prp-rail"'));
+  const band = (out: string) => out.match(/<section class="pas-band[^>]*>.*?<\/section>/)?.[0] ?? "";
 
   describe("report_ready_bc", () => {
     beforeEach(() => family());
 
-    it("has no goal panel or link to it when the parent dashboard is open", async () => {
+    it("opens on the short result with one Start plan button, and none of the long report", async () => {
+      const out = await open();
+      expect(out).toContain("<h1>Assessment</h1>");
+      expect(count(out, 'class="btn pas-button"')).toBe(1);
+      expect(band(out)).toContain("Start plan");
+      expect(out).toContain(`href="/account/report/${ID}?view=full"`);
+      expect(out).toContain("See the full report");
+      expect(out).not.toMatch(/rpt-overall|rpt-book-one|paf-areas|rpt-back/);
+    });
+
+    it("keeps the whole report one click away, with a way back to the plan, even for a child who once joined the waitlist", async () => {
+      state.joined = true;
+      state.report = { view: { ...sampleReportWithBook(), id: ID }, childId: CHILD, assessmentId: ID };
+      const out = await open({ view: "full" });
+      expect(out).toContain("<h1>Full report</h1>");
+      expect(out).toContain('id="rpt-book-one"');
+      expect(out).toContain('class="paf-areas"');
+      expect(out).toContain(`href="/account/report/${ID}"`);
+      expect(out).toContain(`href="/account/report/${ID}#rpt-next"`);
+      expect(out).not.toContain("pas-band");
+    });
+
+    it.each<Record<string, string>>([{}, { view: "full" }])("has no goal panel or link to it when that is off: %o", async (query) => {
       vi.spyOn(preview, "progressPreview").mockImplementation(preview.createProgressPreview(null));
       state.report = { view: { ...sampleReportWithBook(), id: ID }, childId: CHILD, assessmentId: ID };
-      const out = await open();
-      expect(main(out)).toContain('id="rpt-book-one"');
-      expect(main(out)).toContain("The details");
-      expect(out).not.toMatch(/rpt-goal|rpt-progress|#goal|We can help|How we get .* there|See the plan/i);
+      expect(await open(query)).not.toMatch(/rpt-goal|rpt-progress|#goal|We can help|How we get .* there|See the plan/i);
     });
 
-    it("shows the whole report, with one Start plan button beside it and none in it", async () => {
+    it("keeps the button off until the card check, with no new form in the band", async () => {
       const out = await open();
-      expect(main(out)).toContain("rpt-overall");
-      expect(main(out)).toContain("How we help");
-      expect(count(out, "Start plan")).toBe(1);
-      expect(rail(out)).toContain("Start plan");
-      expect(count(out, 'class="rpt-plans"')).toBe(1);
-      expect(main(out)).not.toContain("rpt-plans");
-    });
-
-    it("has no new form: only a button, on the current route, off until the card check", async () => {
-      const out = await open();
-      expect(rail(out)).not.toContain("<form");
-      expect(rail(out)).not.toContain("<input");
-      expect(rail(out)).toContain("Checking your card");
-      expect(rail(out)).toMatch(/<button class="btn" type="button" disabled=""[^>]*>Start plan/);
+      expect(band(out)).not.toMatch(/<form|<input/);
+      expect(band(out)).toContain("Checking your card");
+      expect(band(out)).toMatch(/<button class="btn pas-button" type="button" disabled=""[^>]*>Start plan/);
     });
 
     it("gives the email's plan link somewhere to land, once", async () => {
       const out = await open({ src: "email", step: "plan" });
       expect(count(out, 'id="rpt-next"')).toBe(1);
-      expect(rail(out)).toContain('id="rpt-next"');
-      expect(out).toContain("is-asked");
+      expect(band(out)).toContain('id="rpt-next"');
+      expect(band(out)).toContain("is-asked");
     });
 
     it("says when the first payment is and the price, names the child, and never says free month, trial, she or her", async () => {
       const out = await open();
-      const side = rail(out);
-      expect(side).toContain("Start Leah&#x27;s plan");
-      expect(side).toContain("CAD 79.99 a month");
-      expect(side).toContain("Nothing is charged when you add your card.");
-      expect(side).toContain("What happens next");
-      expect(side).toContain("Tell us how Leah learns");
-      expect(side).toContain("Your first payment is at most CAD 79.99, charged when we confirm your child&#x27;s first workbook has arrived.");
-      expect(side).not.toMatch(/\b(?:free month|trial|she|her)\b/i);
+      expect(band(out)).toContain("Start Leah&#x27;s plan");
+      expect(band(out)).toContain("CAD 79.99 a month");
+      expect(band(out)).toContain("Nothing is charged when you add your card.");
+      expect(out).toContain("Tell us how Leah learns");
+      expect(out).toContain("Your first payment is at most CAD 79.99, charged when we confirm your child&#x27;s first workbook has arrived.");
+      expect(out).not.toMatch(/\b(?:free month|trial|she|her)\b/i);
     });
 
-    it("has no plan wording on the button", async () => {
-      expect(rail(await open())).not.toContain("Math, CAD 79.99 a month");
-    });
-
-    it("keeps the frame's page parts: the heading, the finish date, and no way back to a list", async () => {
+    it("sells nothing without a price, and says why", async () => {
+      state.offer = null;
       const out = await open();
-      expect(out).toContain("<h1>Leah&#x27;s report</h1>");
-      expect(out).toContain("Finished on");
-      expect(out).not.toContain("rpt-back");
+      expect(out).not.toContain("pas-button");
+      expect(out).toContain("We could not load the price right now.");
     });
 
-    it("puts the results call once, after the working level and before where the child is", async () => {
-      const out = await open();
-      expect(count(out, "Book your 15-minute results call in a new tab")).toBe(1);
-      expect(main(out)).toContain("Go over Leah&#x27;s results with us");
-      expect(out.indexOf('id="rpt-call"')).toBeLessThan(out.indexOf('id="rpt-where"'));
-      expect(out.indexOf('id="rpt-call"')).toBeGreaterThan(out.indexOf('id="rpt-level"'));
+    it("says the card is not saved after a cancelled payment page, and counts no second visit", async () => {
+      const out = await open({ card: "cancelled" });
+      expect(count(out, 'id="rpt-next"')).toBe(1);
+      expect(band(out)).toContain("Start plan");
     });
 
     it("shows the saved messages that came through /account", async () => {
@@ -464,19 +489,24 @@ describe("a family the switch opens to", () => {
   describe("report_ready_waitlist", () => {
     beforeEach(waitlist);
 
-    it("offers the waitlist and no free month", async () => {
+    it("offers the waitlist, with no price", async () => {
       const out = await open();
-      expect(rail(out)).toContain("Join the waitlist");
-      expect(out).not.toContain("free month");
-      expect(out).not.toContain("What happens next");
+      expect(band(out)).toContain("Join the waitlist");
+      expect(out).not.toMatch(/free month|CAD/);
     });
 
-    it("shows the status once the child is on it, in the part a phone keeps in view", async () => {
+    it.each([false, true])("links the full report back to the waitlist until the child is on it (joined: %s)", async (joined) => {
+      state.joined = joined;
+      const out = await open({ view: "full" });
+      expect(out.includes("Join the waitlist")).toBe(!joined);
+      expect(out).not.toContain("Start plan");
+    });
+
+    it("shows the status once the child is on it, with no button", async () => {
       state.joined = true;
-      const side = rail(await open());
-      expect(side).toContain("You are on the waitlist.");
-      expect(side).toContain("pd-go-status");
-      expect(side).not.toContain("<button");
+      const out = band(await open());
+      expect(out).toContain("You are on the waitlist.");
+      expect(out).not.toContain("<button");
     });
   });
 
@@ -484,7 +514,8 @@ describe("a family the switch opens to", () => {
     it.each([["first_book_coming"], ["active"], ["ended"]] as const)("%s offers no action on the report", async (stage) => {
       family({ stage, opensOn: "overview", tabs: ["overview", "assessment", "account"], readOnly: stage === "ended" });
       const out = await open();
-      expect(out).not.toContain("Start plan");
+      expect(out).toContain("<h1>Leah&#x27;s report</h1>");
+      expect(out).not.toMatch(/Start plan|pas-band|view=full/);
       expect(out).not.toContain('class="rpt-plans"');
       expect(out).not.toContain("Card saved");
     });
@@ -501,7 +532,7 @@ describe("a family the switch opens to", () => {
 
     it("lists the tests by date, newest first, each a link, and marks the one in view", async () => {
       family(tests);
-      const side = rail(await open());
+      const side = await open();
       expect(side.indexOf("October 5, 2026")).toBeGreaterThan(-1);
       expect(side.indexOf("October 5, 2026")).toBeLessThan(side.indexOf("September 1, 2026"));
       expect(side).toContain(`href="/account/report/${OLDER}"`);
@@ -519,17 +550,17 @@ describe("a family the switch opens to", () => {
     it("offers a new test after the 30 days, under the one action", async () => {
       family();
       state.retake = { kind: "open", resume: false };
-      const side = rail(await open());
+      const side = await open();
       expect(side).toContain("Start a new test");
       expect(side).toContain(`href="/account/start/${CHILD}"`);
       expect(side).toContain("btn ghost prp-new-test");
-      expect(side.indexOf("Start plan")).toBeLessThan(side.indexOf("Start a new test"));
+      expect(side.indexOf("pas-button")).toBeLessThan(side.indexOf("Start a new test"));
     });
 
     it("continues a new test that is open", async () => {
       family();
       state.retake = { kind: "open", resume: true };
-      expect(rail(await open())).toContain("Continue the new test");
+      expect(await open()).toContain("Continue the new test");
     });
 
     it("starts nothing new after a plan ended", async () => {
@@ -563,10 +594,20 @@ describe("a family the switch opens to", () => {
     expect(firstPages).not.toHaveBeenCalled();
   });
 
+  it("puts the rushed-test warning once, above the results, on the full report", async () => {
+    family();
+    const sampled = sampleReportView();
+    state.report = { childId: CHILD, view: { ...sampled, id: ID, model: { ...sampled.model, reliability: { veryFast: 18, answers: 30 } } } };
+    const out = await open({ view: "full" });
+    expect(out.split("This result may not be reliable")).toHaveLength(2);
+    expect(out.indexOf("This result may not be reliable")).toBeLessThan(out.indexOf("paf-title"));
+    expect(out).not.toContain("How sure");
+  });
+
   it("keeps today's page for a child who is not in the family's list", async () => {
     family();
     state.report = { view: { ...sampleReportView(), id: ID }, childId: "another-child" };
-    expect(await open()).not.toContain("pd-split");
+    expect(await open()).not.toMatch(/pd-split|pas-band/);
   });
 
   it("finds nothing for a report the parent may not read", async () => {
@@ -1098,6 +1139,102 @@ describe("a v2 attempt id", () => {
     expect(report).not.toContain("You’re on the waitlist.");
     expect(report).not.toContain("?step=plan");
     expect(checkoutRpc).not.toHaveBeenCalled();
+  });
+
+  describe("before a plan, on the parent dashboard", () => {
+    const region = { country: "CA", province: "BC" };
+    const place = (query: Record<string, string> = {}) => v2Report("placed", region, "British Columbia", "Kai", false, true, query);
+    const button = /<button class="btn pas-button"[^>]*>([^<]*)/;
+    beforeEach(() => {
+      vi.stubEnv("REPORT_V2_ENABLED", "on");
+      state.testAccount = true;
+      state.dashboard = { children: [], remembered: null, pinSet: true, timeZoneSaved: true };
+    });
+
+    it.each<Record<string, string>>([{}, { step: "plan" }, { card: "cancelled" }])("shows the short result and one Start plan button when checkout accepts the report: %o", async (query) => {
+      const out = await place(query);
+      expect(out).toContain("<h1>Assessment</h1>");
+      expect(out).toContain(`href="/account/report/${ID}?view=full"`);
+      expect(out.match(new RegExp(button, "g"))).toHaveLength(1);
+      expect(out.match(button)?.[1]).toContain("Start plan");
+      expect(out).toContain("CAD 79.99 a month");
+      expect(out.split('id="rpt-next"')).toHaveLength(2);
+      expect(out).not.toContain("data-report-section");
+    });
+
+    it("joins the waitlist from the same button, with no price", async () => {
+      vi.stubEnv("REPORT_V2_WORKBOOK_WAITLIST", "on");
+      const out = await place();
+      expect(out.match(button)?.[1]).toContain("Start");
+      expect(out).not.toContain("CAD");
+      expect(checkoutRpc).not.toHaveBeenCalled();
+      state.joined = true;
+      const joined = await place();
+      expect(joined).toContain("on the waitlist.");
+      expect(joined).not.toMatch(button);
+    });
+
+    it("keeps the full report one click away", async () => {
+      const out = await place({ view: "full" });
+      expect(out).toContain("<h1>Full report</h1>");
+      expect(out).toContain('data-report-section="next"');
+      expect(out).not.toContain("pas-band");
+    });
+
+    it("sells nothing, and records no offer, when the price cannot be read", async () => {
+      vi.stubEnv("REPORT_V2_PUBLIC", "on");
+      state.testAccount = false;
+      state.offer = null;
+      requestHeaders.mockResolvedValue(new Headers({ cookie: "unica_activity_consent=granted" }));
+      const out = await place();
+      expect(out).not.toMatch(button);
+      expect(out).toContain("We could not load the price right now.");
+      await visitAction?.();
+      expect(checkoutRpc).toHaveBeenCalledWith("open_assessment_report", { p_attempt: ID, p_parent: "p1", p_offer: false });
+    });
+
+    it("sells nothing more once the card is saved, and still confirms it on the plan link", async () => {
+      state.saved = true;
+      expect(await place()).not.toMatch(/pas-band|step=plan/);
+      const out = await place({ step: "plan" });
+      expect(out).toContain("Card saved");
+      expect(out).not.toContain("pas-band");
+    });
+
+    it("asks checkout once when it refuses the plan link", async () => {
+      checkoutRpc.mockResolvedValue({ data: { status: "redirect", reportId: ID }, error: null });
+      expect(await place({ step: "plan" })).toContain("This report does not offer a plan right now.");
+      expect(checkoutRpc).toHaveBeenCalledOnce();
+      expect(planOffer).not.toHaveBeenCalled();
+    });
+
+    it.each<{ query: Record<string, string>; refused: boolean; views: number }>([
+      { query: {}, refused: false, views: 1 },
+      { query: { card: "cancelled" }, refused: false, views: 0 },
+      { query: { step: "plan" }, refused: true, views: 0 },
+    ])("counts a view only when the new result is shown on a first visit: %o", async ({ query, refused, views }) => {
+      keyFor.mockResolvedValue(REPORT_KEY);
+      requestHeaders.mockResolvedValue(new Headers());
+      if (refused) checkoutRpc.mockResolvedValue({ data: { status: "redirect", reportId: ID }, error: null });
+      await place(query);
+      for (const [work] of afterResponse.mock.calls) await work();
+      expect(recordEvent).toHaveBeenCalledTimes(views);
+    });
+
+    it("keeps the full report's title and way back when checkout cannot be checked", async () => {
+      checkoutRpc.mockRejectedValue(new Error("down"));
+      const out = await place({ view: "full" });
+      expect(out).toContain("<h1>Full report</h1>");
+      expect(out).toContain(`href="/account/report/${ID}"`);
+      expect(out).toContain(`href="/account/report/${ID}?view=full">Try again`);
+    });
+
+    it("keeps the long report when checkout refuses it, so nothing is sold", async () => {
+      checkoutRpc.mockResolvedValueOnce({ data: { status: "redirect", reportId: ID }, error: null });
+      const out = await place();
+      expect(out).not.toMatch(/pas-band|step=plan/);
+      expect(out).toContain('data-report-section="next"');
+    });
   });
 
   it("shows the redesigned plan link only when checkout accepts the report", async () => {

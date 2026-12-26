@@ -10,7 +10,7 @@ import { AdminFeedbackList } from "@/components/admin-feedback";
 import { FEEDBACK_MESSAGES, type FeedbackError } from "@/lib/feedback";
 import { ParentShell } from "@/components/parent-shell";
 import { ParentCard, ParentPage } from "@/components/parent-ui";
-import { ParentTestStart, ParentReport } from "@/components/parent-assessment";
+import { ParentTestStart, ParentReport, reportStartProps } from "@/components/parent-assessment";
 import { HomeNoChild, ParentHome } from "@/components/parent-home";
 import { DeskButton } from "@/components/parent-desk-button";
 import { ParentWorkbookAnswerKey } from "@/components/parent-workbook-answers";
@@ -32,7 +32,13 @@ import { ParentAccountSettings } from "@/components/parent-account-settings";
 import { CardNote, ParentPlanView } from "@/components/parent-plan-view";
 import { FeedbackLayout } from "@/components/feedback-page";
 import { CancelPlanView, PlanControlView, type PlanControlViewProps } from "@/components/account-plan";
-import { ReportNextView, type CardState } from "@/components/report-next";
+import type { CardState } from "@/components/report-next";
+import { AssessmentBookPicture } from "@/components/assessment-book-picture";
+import { AssessmentStartView, type AssessmentStartProps } from "@/components/assessment-start";
+import { AssessmentSummaryPage } from "@/components/assessment-summary";
+import { PlacementReportCard } from "@/components/report-v2-card";
+import { cardBookPicture, cardStartCopy, cardSummary, waitlistCopy } from "@/lib/assessment-summary";
+import { sampleReportCard } from "@/lib/sample-report-card";
 import { ScanPages, type ScanListing } from "@/components/scan-pages";
 import { ScanProblemExplanationView, type ExplanationState } from "@/components/scan-problem-explanation";
 import { ScanMarkingResults } from "@/components/scan-marking-results";
@@ -49,10 +55,9 @@ import type { ChildView, OverviewView, ProgressNumbers, SkillItemView, Workbooks
 import type { HelpMark } from "@/lib/needs-help";
 import { skillSentence, type MistakeFact, type SkillGroup } from "@/lib/skill-sentences";
 import { WORKBOOK_DAYS, type WeekDayState, type WeekProgress } from "@/lib/parent-week";
-import { freeMonthWords } from "@/lib/parent-assessment";
 import { homeStory, type HomeStoryFacts } from "@/lib/home-highlights";
 import { overviewDesk, tabLinks } from "@/lib/parent-shell";
-import { nextStep } from "@/lib/report-view";
+import { cardStep } from "@/lib/report-view";
 import { PLANS } from "@/lib/site";
 import { sampleReportView } from "@/lib/sample-children";
 import "@/ds/styles/base.css";
@@ -323,12 +328,33 @@ function previewContent(selection: PreviewSelection, child: ChildView | undefine
     case "report": {
       const base = baseReport();
       const view = { ...base, planOffer: { monthly: PLANS.one.price, window: "none" as const }, id: "sample-report", childName: child.firstName, province: child.stage === "report_ready_waitlist" ? "ON" as const : "BC" as const,
-        completedAt: "2026-11-04T20:00:00Z", timeZone: zone, findings: child.stage === "report_ready_waitlist" ? null : base.findings, model: { ...base.model, ...(state === "unreliable" ? { reliability: { veryFast: 18, answers: 20 } } : {}), callToAction: child.stage === "report_ready_waitlist" ? "waitlist" as const : "card" as const } };
+        completedAt: "2026-11-04T20:00:00Z", timeZone: zone, findings: child.stage === "report_ready_waitlist" ? null : base.findings, model: { ...base.model, ...(state === "unreliable" || state === "quick" ? { reliability: { veryFast: 18, answers: 20 } } : {}), callToAction: child.stage === "report_ready_waitlist" ? "waitlist" as const : "card" as const } };
       const start = { saved: state === "saved" ? "one" as const : null, joined: state === "joined", cancelled: state === "cancelled" };
       const card: CardState = ["checking", "unknown", "error", "later", "saved"].includes(state) ? state as CardState : "choose";
       const next = { src: "account" as const, asked: false, start };
-      return <ParentReport view={view} child={child} next={next} newTest={state === "unreliable" ? { state: { kind: "open" }, href: `/account/start/${child.id}`, label: "Start a new test" } : null} learning={null} alerts={alerts} tracked={false} src="account"
-        nextActions={<ReportNextView reportId={view.id} step={nextStep(view)} words={view.model.callToAction === "card" ? freeMonthWords(child.firstName, view.planOffer) : undefined} childName={child.firstName} province={view.province} {...next} card={card} wait={state === "joined" ? "joined" : state === "waitlist_error" ? "error" : "join"} busy={state === "busy_card" ? "one" : state === "busy_waitlist" ? "waitlist" : null} announce="" savedPlan={start.saved} choose={noAction} join={noAction} checkAgain={noAction} pinned />} />;
+      const flow = {
+        card, wait: state === "joined" || state === "new_joined" ? "joined" as const : state === "waitlist_error" ? "error" as const : "join" as const,
+        busy: state === "busy_card" ? "one" as const : state === "busy_waitlist" ? "waitlist" as const : null,
+        announce: "", panel: null, setPanel: noAction, choose: noAction, join: noAction, checkAgain: noAction,
+      };
+      if (state.startsWith("new_")) {
+        const paying = state === "new_choose";
+        const sample = sampleReportCard(child.firstName, paying ? "plan" : "waitlist");
+        const waitlist = { reportId: view.id, childName: child.firstName, province: view.province, src: next.src, joined: false };
+        if (state === "new_full") {
+          return <ParentPage title="Full report" parent={{ label: "Assessment", href: "/account/report/sample-report" }} className="prp"><div className="pd-legacy support-page prp-report"><PlacementReportCard view={sample} waitlist={waitlist} /></div></ParentPage>;
+        }
+        const props: AssessmentStartProps = {
+          ...waitlist, kind: paying ? "card" : "waitlist", asked: false, start, callHref: sample.next.call?.href ?? null,
+          plan: paying ? cardStep(child.firstName, view.planOffer).plans[0] : null,
+          copy: paying ? cardStartCopy(sample, child.firstName, view.planOffer) : waitlistCopy(child.firstName, sample),
+          picture: <AssessmentBookPicture {...cardBookPicture(sample, child.firstName)} />,
+        };
+        return <AssessmentSummaryPage summary={cardSummary({ card: sample, childName: child.firstName, earlySign: null, questions: "24 questions answered · about 18 min", date: "November 4, 2026" })}
+          fullHref="/account/report/sample-report?view=full" start={<AssessmentStartView {...props} {...flow} />} />;
+      }
+      return <ParentReport view={view} child={child} next={next} newTest={state === "unreliable" || state === "quick" ? { state: { kind: "open" }, href: `/account/start/${child.id}`, label: "Start a new test" } : null} learning={null} alerts={alerts} tracked={false} src="account"
+        full={state === "full"} start={<AssessmentStartView {...reportStartProps(view, next)} {...flow} />} />;
     }
     case "overview": {
       const pinSet = state !== "no_pin";

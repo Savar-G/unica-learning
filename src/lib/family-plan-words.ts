@@ -12,7 +12,6 @@ export const familyPlanWords = {
   emailUnconfirmed: "We could not confirm the plan start email.",
   reportButton: "Start plan",
   reportHeading: (child: string) => `Start ${child}'s plan`,
-  arrivalHeading: "The plan starts when it arrives",
   whenReady: "Start the plan when you are ready.",
   arrival: "Your plan starts when the first workbook arrives at your home.",
   firstPayment: "Your first payment is taken after delivery of your first workbook is confirmed.",
