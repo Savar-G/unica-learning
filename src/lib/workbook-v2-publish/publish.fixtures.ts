@@ -258,6 +258,12 @@ export function fakeSupabase(
         })));
       }
       const rows = select(all[table], url.searchParams).map((r) => JSON.parse(JSON.stringify(r)));
+      if (table === "workbook_pages" && url.searchParams.get("select") === "page_number,questions:workbook_questions(count)") {
+        for (const page of rows) {
+          const count = all.workbook_questions.filter(q => q.workbook_id === page.workbook_id && q.page_id === page.id).length;
+          page.questions = [{ count }];
+        }
+      }
       if (new Headers(init?.headers).get("accept") === "application/vnd.pgrst.object+json") {
         return rows.length === 1 ? json(200, rows[0]) : json(406, { code: "PGRST116", message: "no rows" });
       }

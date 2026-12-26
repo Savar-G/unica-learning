@@ -140,16 +140,17 @@ export function workbookStore(db: SupabaseClient<Database>): WorkbookStore {
 
     async pageIndex(workbookId) {
       if (!isUuid(workbookId)) return [];
-      const [pages, questions] = await Promise.all([
-        readCountedPages((from, to) => db.from("workbook_pages").select("id, page_number", { count: "exact" })
-          .eq("workbook_id", workbookId).order("page_number").range(from, to))
-          .catch((e: Error) => { throw new Error(`workbook page index load: ${e.message}`); }),
-        readCountedPages((from, to) => db.from("workbook_questions").select("id, page_id", { count: "exact" }).eq("workbook_id", workbookId).order("id", { ascending: true }).range(from, to))
-          .catch((e: Error) => { throw new Error(`workbook page index load: ${e.message}`); }),
-      ]);
-      const counts = new Map<string, number>();
-      for (const q of questions) counts.set(q.page_id, (counts.get(q.page_id) ?? 0) + 1);
-      return pages.map((p) => ({ number: p.page_number, questions: counts.get(p.id) ?? 0 }));
+      const pages = await readCountedPages((from, to) => db.from("workbook_pages")
+        .select("page_number, questions:workbook_questions(count)", { count: "exact" })
+        .eq("workbook_id", workbookId).order("page_number").range(from, to))
+        .catch((e: Error) => { throw new Error(`workbook page index load: ${e.message}`); });
+      return pages.map(({ page_number, questions }) => {
+        const count = questions?.[0]?.count;
+        if (!Array.isArray(questions) || questions.length !== 1 || !Number.isSafeInteger(count) || count < 0) {
+          throw new Error("workbook page index load: invalid question count");
+        }
+        return { number: page_number, questions: count };
+      });
     },
 
     async question(ref) {
