@@ -47,13 +47,14 @@ test("work left with a problem is reported when the agent stops, however it was 
   const git = (...args) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t.test", "-c", "core.hooksPath=none", ...args], { cwd: root });
   try {
     git("init", "-q");
-    mkdirSync(join(root, "src"));
+    mkdirSync(join(root, "src/components"), { recursive: true });
     mkdirSync(join(root, "scripts"));
     writeFileSync(join(root, "scripts/repo-guard-baseline.json"), "{}");
     writeFileSync(join(root, "src/old.ts"), "a; // committed before\n");
     writeFileSync(join(root, "src/kept.ts"), "a;\n");
     git("add", "-A");
     git("commit", "-qm", "start");
+    git("update-ref", "refs/remotes/origin/main", "HEAD");
     assert.deepEqual(await unfinished(root), []);
     writeFileSync(join(root, "src/kept.ts"), "a; // new\n");
     writeFileSync(join(root, "src/new.ts"), "b;\n".repeat(700));
@@ -61,6 +62,8 @@ test("work left with a problem is reported when the agent stops, however it was 
     assert.equal(problems.length, 2);
     assert.match(problems[0], /kept\.ts has comments/);
     assert.match(problems[1], /new\.ts has 701 lines/);
+    writeFileSync(join(root, "src/components/card.css"), ".card { text-transform: uppercase; }\n");
+    assert.match((await unfinished(root)).at(-1), /card\.css:1 .*sentence case/);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

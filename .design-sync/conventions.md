@@ -24,7 +24,7 @@ Style with components first. For your own layout glue, use plain CSS with these 
 |---|---|
 | `var(--ink)`, `var(--ink-2)`, `var(--ink-3)` | text: primary, secondary, muted |
 | `var(--line)`, `var(--card)`, `var(--soft)` | hairlines, grey card fill, off-white |
-| `var(--accent)` | orange marker (eyebrow square, logo square) |
+| `var(--accent)` | orange marker (logo square) |
 | `var(--sun)`, `var(--sky)`, `var(--tang)`, `var(--leaf)` | solid brand colours (workbook covers, small squares) |
 | `var(--g1)`..`var(--g4)` | gradient field colours; combine with `var(--noise)` for grain |
 | `var(--sans)`, `var(--mono)` | Geist and Geist Mono |
@@ -35,7 +35,7 @@ Layout classes you may reuse: `sec` (section padding; prefer `<Section>`), `lead
 ## Rules
 
 - Headlines are sentence case, light weight, and end with a period: "Six steps. One loop."
-- Section openers are `<SectionHeader eyebrow="..." title="..." lead="..." />`.
+- Section openers are `<SectionHeader title="..." lead="..." />`, with no small label above the title.
 - One page background (white). Put colour inside panels and cards (`GradientPanel`, `FeatureCard`, featured `PlanCard`), never as alternating full-width bands.
 - Show the product with the drawn pieces (`WorkbookPage`, `WorkbookCover`, `Mailer`, `PhoneScan`, `ProgressReport`) and real photos from `photos`. No stock, AI or icon-illustrated children.
 - Never name competitors. No invented ratings, reviews, user counts or outcome numbers.
