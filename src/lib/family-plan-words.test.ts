@@ -47,7 +47,8 @@ it.each([none, fresh, own, open])("names only US dollars and the US sibling pric
   const first = offer.monthly === 79.99;
   const us: FamilyPlanOffer = { ...offer, monthly: first ? 55.99 : 39.99, currency: "USD" };
   expect(cardTerms(us)).toBe(cardTerms(offer).replaceAll("CAD 79.99", "USD 55.99").replaceAll("CAD 59.99", "USD 39.99"));
-  expect(cardTerms(us)).not.toContain("CAD");
+  expect(cardTerms(us) + paymentWords(us, "plain")).not.toContain("CAD");
+  expect(paymentWords(us, "plain")).toBe(paymentWords(us).replaceAll("at most ", ""));
   expect(adminStartCharge(us)).toContain(first ? "USD 55.99" : "USD 39.99");
 });
 

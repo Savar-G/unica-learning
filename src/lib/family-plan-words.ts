@@ -48,23 +48,27 @@ export function sameOffer(seen: unknown, now: FamilyPlanOffer | null): boolean {
   return now.window !== "open" || ("endsAt" in seen && typeof seen.endsAt === "string" && Date.parse(seen.endsAt) === Date.parse(now.endsAt));
 }
 
-export function firstPaymentWords(offer: FamilyPlanOffer | null): string {
+export type PriceStyle = "at most" | "plain";
+
+const styledPrice = (offer: FamilyPlanOffer, style: PriceStyle) => `${style === "plain" ? "" : "at most "}${offerMoney(offer)}`;
+
+export function firstPaymentWords(offer: FamilyPlanOffer | null, style: PriceStyle = "at most"): string {
   if (!offer) return familyPlanWords.firstPayment;
-  const most = `at most ${offerMoney(offer)}`;
+  const price = styledPrice(offer, style);
   switch (offer.window) {
-    case "new": return `Your family has one free month. It starts when we confirm your family's first workbook has arrived. Your first payment is ${TRIAL_DAYS} days later and is ${most}.`;
-    case "own": return `Your child's first ${TRIAL_DAYS} days are free. They start when we confirm your child's first workbook has arrived. Your first payment is ${TRIAL_DAYS} days later and is ${most}.`;
-    case "open": return `Your family's free month ends on ${offer.endsOn}. If we confirm before then that your child's first workbook has arrived, your first payment is on that date. If it arrives later, your first payment is when we confirm it. Either way, it is ${most}.`;
+    case "new": return `Your family has one free month. It starts when we confirm your family's first workbook has arrived. Your first payment is ${TRIAL_DAYS} days later and is ${price}.`;
+    case "own": return `Your child's first ${TRIAL_DAYS} days are free. They start when we confirm your child's first workbook has arrived. Your first payment is ${TRIAL_DAYS} days later and is ${price}.`;
+    case "open": return `Your family's free month ends on ${offer.endsOn}. If we confirm before then that your child's first workbook has arrived, your first payment is on that date. If it arrives later, your first payment is when we confirm it. Either way, it is ${price}.`;
     case "none":
-    case "ended": return `Your first payment is ${most}, charged when we confirm your child's first workbook has arrived.`;
+    case "ended": return `Your first payment is ${price}, charged when we confirm your child's first workbook has arrived.`;
   }
 }
 
 const lessWords = ({ monthly, currency = "CAD" }: FamilyPlanOffer) => monthly <= PLAN_PRICES[currency].sibling ? `It can be less: ${REFERRAL_LESS}`
   : `It can be less: each child after the first is ${planMoney(PLAN_PRICES[currency].sibling, currency)} a month, and ${REFERRAL_LESS}`;
 
-export const paymentWords = (offer: FamilyPlanOffer | null) =>
-  offer ? `${firstPaymentWords(offer)} After that, it's at most ${offerMoney(offer)} a month until you cancel. ${lessWords(offer)}` : firstPaymentWords(null);
+export const paymentWords = (offer: FamilyPlanOffer | null, style: PriceStyle = "at most") =>
+  offer ? `${firstPaymentWords(offer, style)} After that, it's ${styledPrice(offer, style)} a month until you cancel. ${lessWords(offer)}` : firstPaymentWords(null);
 
 export const cancelWords = (offer: FamilyPlanOffer | null) => (hasFreeMonth(offer) ? familyPlanWords.cancelFree : familyPlanWords.cancel);
 
