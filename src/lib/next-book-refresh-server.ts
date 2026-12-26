@@ -1,13 +1,13 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { toJson, type Database } from "./database";
-import { nextBookSnapshotStore } from "./next-book-snapshot-store";
+import { draftMarksStore } from "./next-book-snapshot-store";
 import { draftNewMarks, type ApprovalCheckDeps, type ApprovalNote, type DraftNewMarks } from "./next-book-refresh";
 import { approveDraft, type ShipActor } from "./workbook-ship";
 import { workbookShipStore } from "./workbook-ship-store";
 
 export async function draftNewMarksOnServer(db: SupabaseClient<Database>, draftId: string): Promise<DraftNewMarks> {
-  try { return await draftNewMarks(nextBookSnapshotStore(db), draftId); }
+  try { return await draftNewMarks(draftMarksStore(db), draftId); }
   catch { return { kind: "unavailable" }; }
 }
 
@@ -24,7 +24,7 @@ function noteApprovedWithNewMarks(db: SupabaseClient<Database>) {
 
 export function approvalCheckDeps(db: SupabaseClient<Database>, o: { runId: string; revision: number; actor: ShipActor }): ApprovalCheckDeps {
   return {
-    store: nextBookSnapshotStore(db),
+    store: draftMarksStore(db),
     async runDraft(runId) {
       const run = await db.from("workbook_runs").select("draft_id, snapshot_id").eq("id", runId).maybeSingle();
       if (run.error) throw new Error(`approval run read: ${run.error.message}`);

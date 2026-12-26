@@ -1,6 +1,6 @@
 # Unica Learning
 
-A personalized math learning program with mailed workbooks for children ages 5 to 14.
+A personalized math learning program with mailed workbooks for children in Grades 3 to 12.
 
 The site supports families from the initial assessment through their learning plan. Visit [unicalearning.com](https://unicalearning.com) to learn more.
 
@@ -23,7 +23,7 @@ flowchart LR
 
 ## Use the program
 
-Visit [unicalearning.com](https://unicalearning.com) to get started. A parent creates an account and a child takes the assessment online. Availability of a learning plan depends on the family's curriculum.
+Visit [unicalearning.com](https://unicalearning.com) to get started. A child takes the assessment online, and a parent account keeps the report. The child can start before the parent has an account when the public placement test is on. Availability of a learning plan depends on the family's curriculum.
 
 ## Contributing
 
@@ -55,7 +55,7 @@ npm run check:build
 
 Both commands use the Git index. Unstaged edits, untracked files, local environment files and Git history are unavailable. Docker prepares Node, lockfile dependencies and pinned Typst with network access. The command then runs as an unprivileged user in a disposable container with no host mounts and only loopback networking. Start fixtures inside that container. A missing Docker service stops the check.
 
-Register each new `supabase/tests/` entry in [database-tests.json](scripts/database-tests.json) with the `checkout` or `first-book` fixture. Tests sharing a fixture run in registration order. The two fixtures run in parallel. The report checkout command runs each SQL file or calls the default export of a `.cjs` or `.mjs` module with `{ db, migration }` in a disposable cluster. Use `isolated` only for modules that use their own connection to create and drop uniquely named databases and keep all test data there. They run alongside the other fixtures. Keep shared setup in `scripts/`. Use synthetic data and roll back SQL fixtures.
+Register each new `supabase/tests/` entry in [database-tests.json](scripts/database-tests.json) with the `checkout` or `first-book` fixture. Tests sharing a fixture run in registration order. The two fixtures run in parallel. The report checkout command runs each SQL file or calls the default export of a `.cjs` or `.mjs` module with `{ db, migration }` in a disposable cluster. Modules on the `checkout` fixture also receive `race`. Use `isolated` only for modules that use their own connection to create and drop uniquely named databases and keep all test data there. They run alongside the other fixtures. Keep shared setup in `scripts/`. Use synthetic data and roll back SQL fixtures.
 
 The sandbox includes PostgreSQL 17 for disposable database fixtures. The build check compares two clean runs using the deployment's separate typecheck policy and an 8 GiB Node heap limit. It uses the repository's Latin fonts through a local Google Fonts fixture. It compares routes, renderer assets, the voice bundle and a rendered workbook PDF. Run `npm run typecheck` separately. The sandbox applies only to commands launched through it.
 
@@ -85,9 +85,9 @@ This runs `npm run check:fast`, `npm run test:changed` and `npm run check:covera
 
 These checks, the push hook and the app and voice test scripts share one queue across linked Git worktrees. Each run defaults to two workers. Direct Vitest calls and separate clones do not share this limit. GitHub keeps its own parallelism.
 
-The change check selects up to 12 related app test files. It prioritizes edited tests, recent failures, tests beside edited code and direct imports, using recorded test times to break ties. Known file readers, relevant tooling tests and the affected voice suite run separately. For a specific case, use `npm test -- path/to/example.test.ts`. GitHub runs the full app suite. To run it here anyway, use `npm test -- --all`.
+The change check finds the app test files that import the changed code, directly or through other files. It runs all of them when there are 12 or fewer. Otherwise it first takes up to 12 recent failures, edited tests and tests beside edited code, in that order. It then adds the tests that share the most words with the change for their recorded time, until a 30-second budget is used. Known file readers, relevant tooling tests and the affected voice suite run separately. For a specific case, use `npm test -- path/to/example.test.ts`. GitHub runs the full app suite. To run it here anyway, use `npm test -- --all`.
 
-Commit before running the checks to let the next push reuse a successful `check:fast` for up to ten minutes. The hook checks that the commit, clean worktree, base, Node runtime and dependency installation still match. Run `npm run check:fast` to force a fresh check.
+The next push reuses a successful `check:fast` for up to one hour. The hook checks that the pushed commit has the same files that were checked, and that the base, Node runtime and dependency installation still match. Run `npm run check:fast` to force a fresh check.
 
 For edits to the placement engine, marking, stored placement, test rows, coordinate parsing or workbook starts, GitHub also runs `npm run check:coverage` on pull requests. The focused suites in `scripts/changed-coverage.mjs` must execute statements and functions starting on added or edited lines. Add a test that checks the result, or include its existing suite in the mapping. Executing a line alone cannot establish that the result is correct.
 
@@ -97,7 +97,7 @@ For a production-mode local run, use `npm run build` followed by `npm run start`
 
 ## Project documentation
 
-- [Product and service conventions](AGENTS.md)
+- [Project rules for coding agents](AGENTS.md)
 - [Maya tutor](src/lib/maya/index.ts) and [voice](worker/maya-voice/src/main.ts): [how live calls work, how to go back to the old ones, and how to practise one](docs/maya-live.md)
 - [Parent dashboard](src/lib/parent-dashboard-server.ts)
 - [Report checkout launch steps](docs/report-checkout-cutover.md)
@@ -105,4 +105,4 @@ For a production-mode local run, use `npm run build` followed by `npm run start`
 
 ## License and assets
 
-This repository is public but has no project license, so no permission to reuse the code is given. Switzer and Zodiak (`src/fonts`, `src/og`) are under the ITF Free Font License in [src/fonts/FFL-Fontshare.txt](src/fonts/FFL-Fontshare.txt), which does not allow redistribution. Do not copy them from here. Get them from [Fontshare](https://www.fontshare.com). Photo credits are in [.design/assets/stock/CREDITS.md](.design/assets/stock/CREDITS.md).
+This repository is public but has no project license, so no permission to reuse the code is given. Switzer and Zodiak (`src/og`) are under the ITF Free Font License in [src/og/FFL-Fontshare.txt](src/og/FFL-Fontshare.txt), which does not allow redistribution. Do not copy them from here. Get them from [Fontshare](https://www.fontshare.com). Photo credits are in [.design/assets/stock/CREDITS.md](.design/assets/stock/CREDITS.md).

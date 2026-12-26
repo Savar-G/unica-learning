@@ -2,7 +2,7 @@ import { connection } from "next/server";
 import { pageMetadata } from "@/lib/metadata";
 import { unsubscribeState, type UnsubscribeScope, type UnsubscribeState } from "@/lib/reminder-store";
 import { adminClient } from "@/lib/supabase-auth";
-import { TrackOnce } from "@/components/account";
+import { TrackOnce } from "@/components/track-once";
 import { SupportPage } from "@/components/support-page";
 import { Unsubscribe } from "@/components/unsubscribe";
 

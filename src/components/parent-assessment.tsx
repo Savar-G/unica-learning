@@ -1,16 +1,23 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { SendLink, StartTest, TrackOnce } from "@/components/account";
+import { SendLink } from "@/components/account";
+import { StartTest } from "@/components/start-test";
+import { TrackOnce } from "@/components/track-once";
 import { ReportCard, type NewTestOffer, type ReportNextContext } from "@/components/report";
 import type { FirstPagesView } from "@/components/report-first-pages";
 import type { ProgressPreview } from "@/lib/progress-preview";
-import { ReportNextActions } from "@/components/report-next";
+import { AssessmentStart } from "@/components/assessment-start";
+import { AssessmentBookPicture } from "@/components/assessment-book-picture";
+import { AssessmentFullReport } from "@/components/assessment-full-report";
+import { AssessmentSummaryPage } from "@/components/assessment-summary";
 import type { StartState } from "@/lib/assessment";
 import { familyWhen, formatInZone, zoneForProvince } from "@/lib/family-time";
 import { learningPath, type LearningAnswers } from "@/lib/learning-style";
-import { freeMonthWords, HOW_IT_WORKS, otherTests, reportAction, testWords, whatHappensNext, type Step } from "@/lib/parent-assessment";
+import { HOW_IT_WORKS, otherTests, reportAction, testWords, type Step } from "@/lib/parent-assessment";
 import type { ChildView } from "@/lib/parent-view";
-import { NEXT_STEP_ANCHOR, nextStep, reportDate, type ReportView } from "@/lib/report-view";
+import { fullReportPath, nextStep, reliabilityNote, reportDate, type ReportView } from "@/lib/report-view";
+import { BOOKING_URL, safeBookingUrl } from "@/lib/contact";
+import { reportBookPicture, reportStartCopy, reportSummary } from "@/lib/assessment-summary";
 import type { ReportSrc } from "@/lib/next-step";
 import { ParentCard, ParentPage, QuietPanel, StatusTag } from "@/components/parent-ui";
 import "./report.css";
@@ -32,7 +39,20 @@ function LearnLink({ path, answered, name, forWorkbook }: { path: string; answer
   return <p className="small"><Link href={path}>{answered ? `How ${name} learns: change answers` : `Tell us how ${name} learns`}</Link>{forWorkbook && " (optional, for Workbook 1)"}</p>;
 }
 
-export function ParentReport({ view, child, next, newTest, learning, alerts, tracked, src, nextActions, firstPages = null, progress = null }: {
+export function Reliability({ view, newTest }: { view: ReportView; newTest: NewTestOffer | null }) {
+  const note = reliabilityNote(view, newTest?.state);
+  if (!note) return null;
+  return (
+    <aside className="prp-warning" aria-labelledby="prp-warning-h">
+      <h2 id="prp-warning-h">{note.title}</h2>
+      <p>{note.text}</p>
+      <p>{note.offer}</p>
+      {newTest?.state.kind === "open" && <Link className="btn ghost sm" href={newTest.href}>{newTest.label}</Link>}
+    </aside>
+  );
+}
+
+export interface ParentReportProps {
   view: ReportView;
   child: ChildView;
   next: ReportNextContext;
@@ -41,51 +61,70 @@ export function ParentReport({ view, child, next, newTest, learning, alerts, tra
   alerts: Parameters<typeof ParentAlerts>[0];
   tracked: boolean;
   src: ReportSrc;
-  nextActions?: ReactNode;
+  full?: boolean;
+  start?: ReactNode;
   firstPages?: FirstPagesView | null;
   progress?: ProgressPreview | null;
-}) {
+}
+
+export function reportStartProps(view: ReportView, next: Pick<ReportNextContext, "src" | "asked" | "start">) {
+  const step = nextStep(view);
+  const paying = step.kind === "card";
+  return {
+    kind: step.kind, reportId: view.id, province: view.province, src: next.src, asked: next.asked, start: next.start,
+    plan: step.plans[0] ?? null, callHref: safeBookingUrl(BOOKING_URL),
+    copy: paying ? reportStartCopy(view) : {
+      title: step.title, lead: step.text, button: "Join the waitlist", price: null, details: [],
+      done: { title: "You are on the waitlist.", text: `We will email you when the books are ready. ${view.childName}'s report stays in your account.` },
+    },
+    picture: paying ? <AssessmentBookPicture {...reportBookPicture(view)} /> : undefined,
+  } as const;
+}
+
+export function ParentReport({ view, child, next, newTest, learning, alerts, tracked, src, full = false, start, firstPages = null, progress = null }: ParentReportProps) {
   const name = view.childName;
   const zone = view.timeZone ?? zoneForProvince(view.province);
   const action = view.model.level.working !== null && reportAction(child.stage, view.model.callToAction);
   const card = action && view.model.callToAction === "card";
   const tests = otherTests(child, view.id, (at) => formatInZone(at, zone, { dateStyle: "long" }));
-  const opens = newTest?.state.kind === "opens" ? newTest.state.at : null;
-  const startable = newTest?.state.kind === "open" && !child.readOnly;
+  const opens = newTest?.state.kind === "opens" && !child.readOnly ? `The next test opens at ${familyWhen(newTest.state.at, zone)}.` : null;
+  const startable = newTest?.state.kind === "open" && !child.readOnly && !(action && view.model.reliability);
   const shown = alerts.password || alerts.pin || alerts.deskError || alerts.existing;
+  const top = <>
+    {tracked && <TrackOnce event="report_open" props={{ src }} />}
+    {shown && <div className="pd-legacy support-page"><ParentAlerts {...alerts} /></div>}
+  </>;
+  if (action && full) {
+    return <AssessmentFullReport view={view} notice={<Reliability view={view} newTest={newTest} />} firstPages={firstPages} progress={progress} startLabel={(card ? next.start.saved : next.start.joined) ? null : card ? "Start plan" : "Join the waitlist"} hidden={top} />;
+  }
+  const more = (!child.readOnly || tests.length > 0 || startable) && <>
+    {!child.readOnly && <LearnLink path={learningPath(child.id)} answered={learning !== null} name={name} forWorkbook={card} />}
+    {tests.length > 0 && (
+      <>
+        <h2 className="prp-k">Tests</h2>
+        <ul className="prp-tests">
+          {tests.map((t) => <li key={t.href}><Link href={t.href} aria-current={t.current ? "page" : undefined}>{t.date}{t.current && <StatusTag tone="neutral">Shown</StatusTag>}</Link></li>)}
+        </ul>
+      </>
+    )}
+    {startable && newTest && <Link className="btn ghost prp-new-test" href={newTest.href}>{newTest.label}</Link>}
+  </>;
+  if (action) {
+    return <AssessmentSummaryPage summary={reportSummary(view)} fullHref={fullReportPath(view.id)} hidden={top}
+      notice={<Reliability view={view} newTest={newTest} />} start={start ?? <AssessmentStart {...reportStartProps(view, next)} />}
+      extra={<>{more}{opens && <p className="small">{opens}</p>}</>} />;
+  }
   return (
     <ParentPage title={`${name}'s report`} className="prp">
-      {tracked && <TrackOnce event="report_open" props={{ src }} />}
-      {shown && <div className="pd-legacy support-page"><ParentAlerts {...alerts} /></div>}
-      <p className="prp-sub">Finished on {reportDate(view)}.{opens !== null && !child.readOnly && ` The next test opens at ${familyWhen(opens, zone)}.`}</p>
+      {top}
+      <p className="prp-sub">Finished on {reportDate(view)}.{opens && ` ${opens}`}</p>
       <div className="pd-legacy support-page">
         <div className="pd-split prp-split">
           <div className="pd-split-main prp-report">
             <ReportCard view={view} next={next} newTest={view.model.reliability && !child.readOnly ? newTest : null} actionBeside firstPages={child.readOnly ? null : firstPages} progress={progress} />
           </div>
-          <aside className="pd-split-rail prp-rail" aria-label="Next step">
-            {action && (
-              <div className="rpt prp-next" id={NEXT_STEP_ANCHOR}>
-                {nextActions ?? <ReportNextActions reportId={view.id} step={nextStep(view)} childName={name} province={view.province} src={next.src} asked={next.asked} start={next.start} words={card ? freeMonthWords(name, view.planOffer) : undefined} pinned />}
-              </div>
-            )}
-            <div className="pd-rail-more">
-              {card && <ParentCard title="What happens next" labelledBy="prp-after-h"><TestSteps steps={whatHappensNext(name, view.planOffer)} /></ParentCard>}
-              {(!child.readOnly || tests.length > 0 || startable) && (
-                <QuietPanel className="prp-more">
-                  {!child.readOnly && <LearnLink path={learningPath(child.id)} answered={learning !== null} name={name} forWorkbook={card} />}
-                  {tests.length > 0 && (
-                    <>
-                      <h2 className="prp-k">Tests</h2>
-                      <ul className="prp-tests">
-                        {tests.map((t) => <li key={t.href}><Link href={t.href} aria-current={t.current ? "page" : undefined}>{t.date}{t.current && <StatusTag tone="neutral">Shown</StatusTag>}</Link></li>)}
-                      </ul>
-                    </>
-                  )}
-                  {startable && newTest && <Link className="btn ghost prp-new-test" href={newTest.href}>{newTest.label}</Link>}
-                </QuietPanel>
-              )}
-            </div>
+          <aside className="pd-split-rail prp-rail" aria-label="More for this report">
+            <div className="pd-rail-more">{more && <QuietPanel className="prp-more">{more}</QuietPanel>}</div>
           </aside>
         </div>
       </div>

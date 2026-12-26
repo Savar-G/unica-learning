@@ -173,6 +173,8 @@ export function reportCardView(input: ReportCardInput) {
     help: word("header.topHelp"),
     schoolGrade: input.regionLabel ? fill("header.schoolGrade", { S, region: input.regionLabel }) : null,
     date: fill("header.resultsFrom", { testDate: dateLabel }),
+    scale: measured && ladderPosition(measured) !== null
+      ? { level: ladderPosition(measured)!, levelLabel: level, grade, gradeLabel: S, passed: clear } : null,
     placement: {
       title: fill("where.title", { child }),
       label: clear ? word("where.label") : floorRecommendation ? "Test recommendation" : word("where.startLabel"),

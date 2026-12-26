@@ -2,7 +2,7 @@ import { cookies } from "next/headers";
 import { DESK_COOKIE, deskAccess } from "@/lib/desk";
 import { isUuid } from "@/lib/workbook-content";
 import { scanSession, scanJson, signedInParent } from "@/lib/scan-photo-server";
-import { markingAccess } from "@/lib/scan-marking-server";
+import { markingAccess } from "@/lib/scan-marking-access";
 import { explanationPlanClosed, explanationPlanOpen, parentProblemExplanation } from "@/lib/parent-problem-explanation-server";
 
 export const maxDuration = 30;

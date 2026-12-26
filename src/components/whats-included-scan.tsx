@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useDemoPlayback } from "@/hooks/use-demo-playback";
 import { MarkedPage } from "./whats-included-parts";
 
 const STEPS = ["cam", "mkg", "res"] as const;
@@ -21,16 +22,24 @@ const STATUS = (
 );
 
 export function ScanPhone() {
+  const phone = useRef<HTMLDivElement>(null);
+  const playback = useDemoPlayback(phone);
   const [step, setStep] = useState(0);
+  const paused = useRef<{ step: number; remaining: number } | null>(null);
   useEffect(() => {
-    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (still && step === 2) return;
-    const t = setTimeout(() => setStep(still ? 2 : (step + 1) % STEPS.length), still ? 0 : DURATION[step]);
-    return () => clearTimeout(t);
-  }, [step]);
+    const still = playback === "reduced";
+    if (playback === "paused" || (still && step === 2)) return;
+    const remaining = paused.current?.step === step ? paused.current.remaining : DURATION[step];
+    const end = performance.now() + remaining;
+    const t = setTimeout(() => setStep(still ? 2 : (step + 1) % STEPS.length), still ? 0 : remaining);
+    return () => {
+      clearTimeout(t);
+      paused.current = { step, remaining: Math.max(0, end - performance.now()) };
+    };
+  }, [step, playback]);
   const on = (i: number) => (i === step ? " on" : "");
   return (
-    <div className="wi-ui" aria-hidden="true">
+    <div ref={phone} className="wi-ui" data-paused={playback !== "playing" || undefined} aria-hidden="true">
       <div className={`sc c3${on(0)}`}>
         {STATUS}
         <div className="bar2">{ICON_X}<span>Day 1 · page 2 of 8</span>{ICON_FLASH}</div>

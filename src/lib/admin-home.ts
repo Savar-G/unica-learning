@@ -309,5 +309,13 @@ export function markingPanel(items: readonly WaitingAnswer[], realTotal: number,
 export function sinceYesterday(d: Pick<Dashboard, "activity" | "now">, max = TIMELINE_MAX): Activity[] {
   const from = shiftDay(dayKey(d.now), -1);
   const now = Date.parse(d.now);
-  return d.activity.filter((a) => a.kind !== "email" && dayKey(a.at) >= from && Date.parse(a.at) <= now).slice(0, max).reverse();
+  const limit = Math.trunc(max);
+  if (!limit) return [];
+  const events: Activity[] = [];
+  for (const a of d.activity) {
+    if (a && a.kind !== "email" && dayKey(a.at) >= from && Date.parse(a.at) <= now) events.push(a);
+    if (events.length === limit) break;
+  }
+  if (limit < 0) events.length = Math.max(0, events.length + limit);
+  return events.reverse();
 }

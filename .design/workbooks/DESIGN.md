@@ -9,6 +9,11 @@ PDFs in [`samples/`](samples/)). **Mateo (`267:131`) is the style reference.** E
 Figma frames on 2026-10-30, not estimated from the PDFs. Where the samples disagree with each other, this file picks one
 value and says so in section 9.
 
+**Two engines.** Section 2 is the type table of the v2 pages (`src/lib/workbook-v2`). The rest of this file, except where
+a line names v2, describes the U1 to U30 pages (`src/lib/workbook-template.ts`), which still take their fonts, sizes and
+text colours from `src/lib/workbook-template-css.ts`. That file also makes chips, tick boxes and number badges larger at
+U1 to U9.
+
 ## 1. Page
 
 | Token | Value |
@@ -17,10 +22,10 @@ value and says so in section 9.
 | Print | Colour, 612 by 792 pt PDF. No bleed: nothing runs to the edge. Saddle stitch: the book is padded with blank pages at the end to a multiple of 4 (D-191; at most 84 pages) |
 | Margin | 64 px on all four sides |
 | Column | 688 px wide, one column; blocks inside it split into 2 or 3 columns |
-| Header + content | 866 px tall (header 126, gap 20, content area 720) |
-| Content area | 688 by 720 px. **Every page fills to this same bottom edge; nothing overflows** (the fit check fails a page that does) |
-| Footer | 688 by 42 px, top at y 950 (20 below the content area) |
-| Scan marks | None on scan layout 3 (engine s29 and later): the scanner places a photo from the QR code and print the page already has. Only frozen layout 2 books, printed before s29, have an L-shaped corner mark, 18 by 18 px, 3 px stroke `#111111`, 22 px in from each corner |
+| Header + content | 856 px tall: the header (at least 112 from U10), gap 8, then the content area. Books stored with the older layout keep 866 (header 126, gap 20, content area 720) |
+| Content area | 688 px wide, the rest of that height. **Every page fills to this same bottom edge; nothing overflows** (the fit check fails a page that does) |
+| Footer | 688 by 48 px, top at y 939 (19 below the content area) |
+| Scan marks | None on a v2 page with scan layout 3 (engine s29 and later): the scanner places a photo from the QR code and print the page already has. Frozen v2 layout 2 books, printed before s29, and every U1 to U30 page have an L-shaped corner mark, 18 by 18 px, 3 px stroke `#111111`, 22 px in from each corner (0.5 in from the binding edge on U1 to U30 pages) |
 | Background | `#FFFFFF` |
 
 ## 2. Type
@@ -33,8 +38,8 @@ scale it. A new level, topic or layout uses these roles; a new role comes only w
 and its PDF and image checks read that file. The Typst source test checks that text style arguments come from roles.
 The runtime checks verify the reported size, weight and tracking. `npm run check:guard` checks for direct style
 literals and a stale table. `npm run design:type-table` writes the table below from the file. A change to the type table
-needs founder approval. Make the change in the token file. The v2 cover (UNI-252), the welcome guide (UNI-227) and the
-level-test booklet (UNI-254) use the same tokens when they are built.
+needs founder approval. Make the change in the token file. The v2 cover (UNI-252) and the level-test booklet (UNI-254)
+use the same tokens, and the welcome guide (UNI-227) uses them when it is built.
 
 Sizes are in pt, with the Figma px of the frames (1 px = 0.75 pt). Line height is the distance from one line to the
 next. Tracking is in Figma pixels. Text is set as typed.
@@ -122,13 +127,14 @@ upper case where the component calls for it.
 All three print inside the book, as one grey each with black only (the grey of each is in the second table above).
 Answer areas, their outlines, the QR code (and the scan marks of a layout 2 book), rules and every other line stay black on white.
 
-**The v2 renderer** draws these roles today: page title (the heading, one text until UNI-299 splits it into the unit code
-and the title), instruction, number label, column maths (stack digits and signs, bracket numbers, the number of a
+**The v2 renderer** draws these roles today: unit code and page title (the two texts of the heading), instruction, number label, column maths (stack digits and signs, bracket numbers, the number of a
 place-value question), horizontal fact (equations, sequences, the texts above a bracket, the numbers of a bar model),
-example maths (the bracket sign), body large (word problems, graph prompts, and a token of a question row that has a
+example maths (the bracket sign and the stacks of a worked example), example result, example carry digit, example
+connector, lead-in label ("Note:" and the start of a worked step), example caption (the caption of a worked example),
+body large (word problems, graph prompts, and a token of a question row that has a
 space, a word or more than 6 characters), answer unit (units and place-value labels), example label (the "Solution"
-label of a worked example, its "Step 1" labels and the "← carry" label), small body (the graph note, the caption of a
-worked example that names its method, the words of a note), time log (time logs and graph numbers) and footer page.
+label of a worked example, its "Step 1" labels and the "← carry" label), small body (the graph note, the words of a
+worked step and of a note), time log (time logs and graph numbers) and footer page.
 Since engine 2.0.0-s30 it also draws the parts of FigJam section 09 (UNI-181): answer boxes with round corners of 3 pt,
 the carry boxes of a worked example that carries (step 1 white with a dashed ink border, step 2 grey with "+4" and a
 solid border), the carry places above the tens of the first row of stacks under such an example (dashed grey borders of
@@ -138,7 +144,8 @@ before "=" ("6 × 12 ="); a longer fact has narrower spaces of one width, never 
 a carry page moves row 3 below the bottom of the rows (700 pt): the row runs beside the QR code, and its slot and work
 area are cut to stay off the QR code with its quiet zone and off the page number. A part of a question goes below
 700 pt only where it does not stand over the QR code across the page. The words of a note take at most 2 lines of its
-panel, and an instruction must fit on one line; the engine measures both.
+panel, and an instruction must fit on one line, except that some long-division review pages may use two (D-381); the engine
+measures both.
 Notation keeps the STIX Two Math font and takes the size and ink of its role. The token file names the role of each of
 these texts (`elements`). Typst applies the tracking of each text
 run. Practice stack digits use the glyph advance plus the role's digit tracking, measured from the ones position.
@@ -184,7 +191,7 @@ All radii in px. Strokes are inside the shape.
 
 **Header** (688 wide, vertical, gap 8): on the first page of each day only, a Name and Date row (18 tall) with writing rules. Add 18 px of separation below this row. Then print the day label, page title and one-line instruction.
 
-**Footer** (688 by 42, horizontal, gap 12; D-187): QR code 42 by 42 at the left; then a stack of two lines, gap 3: the
+**Footer** (688 by 48, horizontal, gap 12; D-187): QR code 58 by 58 at the left; then a stack of two lines, gap 3: the
 page ID (`UL·LEAH·W03·D01·P2`) and the book page number ("Page 4", in the footer page role of section 2); the wordmark at
 the right edge.
 
@@ -200,13 +207,12 @@ the box and question cannot share a line, the box can wrap beneath it. A stacked
 Short answers keep the standard sizes. In a half-width card a long word answer's box gives way to what fits
 beside the work space (Cedric, 2026-11-22). Every answer box is an item answer region with a stored position (#309).
 
-**Tick box** (20 by 20, radius 3, 2 px `#0C0C0E`, white) inside a **choice strip** (`#F4F4F5`, radius 8, height 42,
+**Tick box** (20 by 20, 26 by 26 at U1 to U9, radius 3, 2 px `#0C0C0E`, white) inside a **choice strip** (`#F4F4F5`, radius 8, height 42,
 padding 8 by 14, gap 28 between choices; tighter strips 36 to 37 tall with gap 20). After the strip: "Tick one" with a
 16 by 16 example box (radius 2, 1.5 px `#0C0C0E`) holding a tick. The instruction before the strip always names the
 choices.
 
-**Work box** ("SHOW YOUR WORK", "WORK IT HERE", "METHOD 1"): white, 1 px `#D4D4DA` (or `#CCCCD1`), radius 8, padding 10 by 12,
-the label at the top left. Inline height 64 (Mixed set); in cards it fills the card's free space.
+**Work box**: white space with no border. A label such as "Method 1: ..." prints at the top left; "Show your work" does not when the page's work line names the question. Inline height 64 (Mixed set); in cards it fills the card's free space.
 
 **Writing lines** ("How do you know?", "First I ...", "Then I ..."): 1 px `#9A9AA2`, the first at least 36 px below its prompt and each
 next one at least 34 px below the last (skeleton), full column
@@ -216,7 +222,7 @@ or card width.
 item; two cards side by side are 336 wide with a 16 gap.
 
 **Number badge** for numbered cards: a 24 px grey circle with the number in the number label role (section 2). **Step
-badge** in a Mixed set: a 20 px outlined circle with a number in the same role.
+badge** in a Mixed set: a 20 px `#0C0C0E` circle with a white number.
 
 **Worked example panel**: `#EAF0FF`, radius 12, padding 18 by 22. Label "WORKED EXAMPLE · <what>"; either two white
 inner cards ("METHOD 1 · ...", "METHOD 2 · ...", radius 12; the samples say "WAY 1", "WAY 2") side by side, or the worked figure at the left and "WHAT'S GOING ON"
@@ -232,9 +238,8 @@ Use the small label role for the labels.
 
 **Remember these panel** (review recap): `#FFF6D6`, radius 16. Use the small label role for the label.
 
-**Spot the error card**: white, 1.5 px `#3366F0`, radius 12, after a blue "SPOT THE ERROR" chip with the side note "One
-move is wrong. Find it, then write the fix." Holds the wrong work ("SAM'S WORK"), "THE FIX" with answer boxes, and
-"What did Sam do wrong?" with writing lines.
+**Spot the error card**: white, 1.5 px `#3366F0`, radius 12, after a "SPOT THE ERROR" label. Holds the worked
+answer, "Is it right?" with Yes and No, then "If not, fix it:" and an answer box (#479).
 
 **Fix it box**: `#FDECEC`, radius 12, after a "FIX IT" chip; the questions sit in white inner cards (radius 12) or in
 answer boxes with "WORK IT HERE" boxes below.
@@ -246,8 +251,8 @@ answer boxes with "WORK IT HERE" boxes below.
 **Challenge card**: `#F4F2F0`, 1.5 px `#2B2622`, radius 12, padding 16; the question at the top left, any yes or no or
 true or false choices at its right, then a white work box filling the rest with the answer box at its bottom right. A card has no
 label inside it ("Show your work" is on the page's work line); a written reason's prompt ("How do you know?") is part of the
-question text. A Show what you know card with work space puts its answer box at the bottom right the same way. On the 8-page day: 1 or 2 full-width cards (688 wide, gap 16); on the
-6-page day: 2 cards side by side (336 wide). The samples' 2 by 2 grid of four is not used.
+question text. A Show what you know card with work space puts its answer box at the bottom right the same way. On the 8-page day: 3 full-width cards a day (D-228; 688 wide, gap 16); on the
+6-page day: the cards sit side by side. The samples' 2 by 2 grid of four is not used.
 
 **Math in the world**: an info row of cards (`#FFEDE5`, radius 8, small label role: for example EDGING $4 per metre, SOIL,
 BUDGET), a "PLAN: WHAT WILL YOU FIND, AND IN WHAT ORDER?" work box, lettered parts a to d with answer boxes, a large
@@ -268,7 +273,7 @@ the samples say "Sample workbook · 3 days").
 The Unica mark: a 3 by 3 grid of 36 px squares with 1.2 px ink borders; filled cells top-left `#FFD23F`, top-right
 `#3366F0`, centre `#FF6A3D`, bottom-left `#16A06A`.
 
-"Made for <Name> · Level U<n> · <level title>" (body large role; the level title from the curriculum data, for example "Big numbers and multiplication facts"; at most 2 lines). The plain cover title uses two lines with the second line on the yellow highlight. The Made from card keeps its assessment or previous-workbook source label. Under it, print "In this workbook, <name> will learn to:" and three plain skills. Do not print a parent task or a next-page notice. Keep the footer.
+"Made for <Name> · Level U<n> · <level title>" (body large role; the level title from the curriculum data, for example "Big numbers and multiplication facts"; at most 2 lines). The plain cover title uses two lines with the second line on the yellow highlight. The Made from card keeps its assessment or previous-workbook source label. Under it, a second card "From <name>'s plan" lists up to three topics of the plan. Do not print a parent task or a next-page notice. Keep the footer.
 
 ## 5a. Binding blanks
 
@@ -278,15 +283,15 @@ Show the level map in the browser account. Do not print a My levels page. Add bl
 
 Header line "How it works · <Name>'s plan" (small label role) and "Workbook <n>" at the right.
 
-**Plan table**: columns DAY, TOPIC, PAGES (small label role, under a 1 px ink rule); one row a day (56
+**Plan table**: columns DAY, TOPIC, PAGES (with REQUIRED TIME when the book has day times) and DONE (small label role, under a 1 px ink rule); one row a day (54
 tall, 1 px `#E0E0E5` rules; a 1 px ink rule under the column heads): "Day 1" (number label role), the Unit A topic over the Unit B topic (both table cell role),
 the book page range (table number role), and a **done tick box** per day (20 px, as section 4;
 from the skeleton, not in the samples). Day 5 and Day 10 rows name the Friday 5; Day 10 is "Show what you know". In a
 test workbook the Day 7 row says the level test is done alone.
 
-**How it works**: four chips with two lines each (plan body role): 5 DAYS A WEEK (green: "One day of the book on 5 days of the week, for example Monday to Friday. Do the days in order. <n> pages a day, about <x> minutes.", with ", plus Extra if there's time" when the book has Extra; plan rows 54 tall),
-SCAN (yellow: "Scan each finished page in the Unica app."), STUCK? (blue: "Call the Teaching Assistant."), FIX IT (red:
-"Anything your child got wrong last time comes back as new questions."). This is the only page that mentions scanning or
+**How it works**: four chips with two lines each (plan body role): 5 DAYS A WEEK (green: "Do the days in order, 5 days a week. About <x> minutes a day.", with ", plus Extra if there's time" when the book has Extra),
+SCAN (yellow: "Sign in at unicalearning.com/account, then choose Scan pages."), STUCK? (blue: "Ask for help using Maya, the AI Teaching Assistant."), FIX IT (red:
+"Anything your child got wrong in the previous workbook comes back as new questions."; workbook 1 has its own line). This is the only page that mentions scanning or
 the Teaching Assistant.
 
 ## 7. Day templates
@@ -298,16 +303,17 @@ for 688 by 720; the fit check measures the real height.
 
 Level gates from the skeleton: the Warm-up runs from U8 and the Mixed set from U10 (below those levels, see 7.3);
 the Try this first card from U19. On Days 5 and 10 the Friday 5 replaces the Mixed set on page 7.
+The generator plans no unit B today (CONTEXT.md section 4.1), so page 6 is one more practice page of that day's step.
 
 | Page | Title, subtitle | Blocks (slots) |
 |---|---|---|
-| 1 Warm-up | "Warm-up"; "A warm-up on things you learned before. Do every question." (no timing or counting words, Savar 2026-11-09) | WARM-UP chip, no side note; fact grid, 3 columns of 213 (gap 24), up to 30 facts (10 rows) or 15 facts plus Fix it; Fix it box (workbook 2 on, Days 1 to 5, up to 3 items); ordinary facts fill the available room |
-| 2 New idea | the skill's short title, or the unit title when skills mix (D-201); "Before you ..." or "Try it first. Then see how it works." (U19 on) | NEW IDEA chip (+ "Unit A · new step"); Try this first card (U19 on); worked example panel, two ways or figure + "What's going on"; Spot the error card or Now you card (2 to 4 items) |
-| 3 Practice | the skill's short title, or the unit title when skills mix (D-201); "Read the example, then answer the questions." | PRACTICE chip + one-line rule; Watch one panel (1 worked item); "FINISH THESE" (2 partly filled items); "ON YOUR OWN" (3 to 8 items) |
-| 4 Practice 2 | the skill's short title, or the unit title when skills mix (D-201); "Each row is a little harder than the one before." | PRACTICE chip; rows of items getting harder (up to 12 column problems in a 4-column grid, labelled rows such as "TWO DIGITS", "HARDER: THREE DIGITS", "LOOK FIRST: SOME DON'T NEED A TRADE"); one Solve it two ways item (heading "Solve it two ways"; METHOD 1 and METHOD 2 work boxes + Answer box); one Spot the error card |
+| 1 Warm-up | "Warm-up"; "A warm-up on things you learned before. Do every question." (no timing or counting words, Savar 2026-11-09) | WARM-UP chip, no side note; fact grid, 2 columns (gap 32), up to 12 facts (8 at U8 and U9); Fix it box (workbook 2 on, Days 1 to 5, up to 3 items) |
+| 2 New idea | the skill's short title, or the unit title when skills mix (D-201); "Read how it works, then try it." or "Try it first. Then see how it works." (U19 on) | NEW IDEA chip (+ "Unit A · new step"); Try this first card (U19 on); worked example panel, two ways or figure + "What's going on"; Spot the error card or Now you card (2 to 4 items) |
+| 3 Practice | the skill's short title, or the unit title when skills mix (D-201); "Read the example, then answer the questions." | PRACTICE chip + one-line rule; Watch one panel (1 worked item, labelled "READ THE EXAMPLE"); "GETTING STARTED" (2 items); "ON YOUR OWN" (3 to 8 items) |
+| 4 Practice 2 | the skill's short title, or the unit title when skills mix (D-201); "Each row is a little harder than the one before." | PRACTICE chip; rows of items getting harder (column problems in a 2-column grid, labelled rows "GETTING STARTED", "A LITTLE HARDER", "HARDER AGAIN"); one Solve it two ways item (heading "Use 2 ways"; on the Number stories page at U4 to U9, D-226; METHOD 1 and METHOD 2 work boxes + Answer box); one Spot the error card |
 | 5 Word problems | "Number stories to <n>" up to U12, "Word problems" from U13 (D-201); "Read it. Work it out in the box. Write the answer." | 3 stories, each: number, story (up to 3 lines), optional picture (dots, blocks), work box, ANSWER box with unit word; one "How do you know?" or "Did you need to ...? How do you know?" with 2 writing lines. Story number in the number label role; stories separated by full-width 1.5 px `#FF6A3D` rules; answer boxes 80 to 96 by 40 |
 | 6 Unit B | the skill's short title, or the Unit B unit title when skills mix (D-201); "Answer the questions. Use the example if you need help." | NEW IDEA or REMEMBER chip + "Unit B · new step" or "From yesterday"; reminder panel (figure + "What's going on"); PRACTICE chip; up to 8 items, "HARDER: TWO MORE EACH" rows last |
-| 7 Review + Mixed set | "Review" ("Review and Friday 5" with the Friday 5; "Remember these?" until 2026-11-09); "Things you learned before, so they stay fresh." | 8 review items in 2 columns (answer boxes at the right of each column); MIXED SET chip + "Tick + or −, then write the answer."; 3 to 4 Mixed set items |
+| 7 Review + Mixed set | "Review" ("Review and Friday 5" with the Friday 5; "Remember these?" until 2026-11-09); "Things you learned before, so they stay fresh." | 8 review items in 2 columns (answer boxes at the right of each column); MIXED SET chip + "Tick the operation, then write the answer."; 2 Mixed set items |
 | 8 Challenge | "Challenge"; "Test yourself." | CHALLENGE chip; 3 Challenge cards a day (D-228; the skeleton had 1 to 2), full width and stacked, each with a large work box; spare room goes to spaced review. The samples' four cards in a 2 by 2 grid were sample-only |
 
 ### 7.2 Other page counts
@@ -320,10 +326,10 @@ the Try this first card from U19. On Days 5 and 10 the Friday 5 replaces the Mix
 - **4 to 6-page parent-led day (U1 to U3):** not in the samples yet. Skeleton rules: the parent reads every instruction
   aloud; instructions are a short line, up to 3 lines on a card (D-201: no read-aloud mark; the grown-up line already
   says to read each line aloud), with a pencil only where the child circles; the child answers by circling, matching, colouring, drawing a line
-  or writing one numeral; 6 to 10 items a page; large boxes (at least 56 px). Until Cedric's sample exists, the
-  generator does not build these levels (CONTEXT.md, open question 3).
+  or writing one numeral; 6 to 10 items a page; large boxes (at least 56 px). With no sample, the
+  generator builds these levels from the skeleton's rules (CONTEXT.md, open question 3).
 - **Friday 5 (Days 5 and 10):** replaces the Mixed set block on page 7: a FRIDAY 5 chip (Mixed set colours) with "5
-  from the last 3 weeks.", then 5 numbered items, each with its answer box. No sample yet.
+  from earlier days.", then 5 numbered items, each with its answer box. No sample yet.
 - **Show what you know (Day 10):** one of each of the workbook's steps, and the hardest ones again, framed as a
   celebration (Review colours). No sample yet.
 - **Level test (Day 7 of a test workbook):** its own page type; every unit, no hints, at least one context question;
@@ -332,7 +338,7 @@ the Try this first card from U19. On Days 5 and 10 the Friday 5 replaces the Mix
 ### 7.3 Early levels (U4 to U9, from Ava)
 
 - Fewer items, in the same type roles (a level does not scale the type, D-351): warm-up facts in 2 columns, with no separate mental-math item.
-- A "For the grown-up:" line under the New idea title ("Read the blue box aloud. Show both ways with a finger ...").
+- No "For the grown-up:" line: adult guidance prints only at U1 to U3 (#479).
 - Pictures carry the stories: dot groups beside every word problem; ten-frames and number lines in practice.
 - The skeleton starts the Warm-up at U8 and the Mixed set at U10 (the samples are for format only). Default until Savar
   reviews the generated books: below U8, page 1 is a **Remember these?** picture review (review share; Fix it box from
@@ -344,9 +350,9 @@ the Try this first card from U19. On Days 5 and 10 the Friday 5 replaces the Mix
 1. The generator fills slots with content data; the renderer owns every position, and every font, weight, size and ink
    comes from the type table (section 2).
 2. Every answer item has a number, an answer region, and a stored box on the page image (D-187).
-3. Every day page shows the header and the footer (QR, page ID, page number, wordmark); the cover, plan and back cover
+3. Every day page shows the header and the footer (QR, page ID, page number, wordmark); the cover, plan and blank pages
    show the footer. A layout 3 page prints no scan marks, and its contract writer refuses a page model with a `scan-mark`
-   region. Only a frozen layout 2 book prints the four scan marks.
+   region. A frozen layout 2 book and every U1 to U30 page print the four scan marks.
 4. Nothing overflows the content area; a page that does not fit is regenerated, never shrunk.
 5. Clarity comes from instructions and structure, not bigger elements: every choice names its options; every box says
    what goes in it when it is not obvious.
@@ -417,6 +423,6 @@ Issue #479 updates the workbook print contract. Name and Date print only on each
 
 Answer boxes are at least 56 px high at U1 to U9 and 48 px from U10. Calculation space is white and sits under the question. Use 32 px for a short calculation with round numbers, 64 px for other multi-digit calculations, and 96 px for multi-step calculations. A digit recall needs no calculation space, and neither does a question that is only its calculation ("834 − 121 = ?") with no carrying or borrowing: the child would copy it again, so it is not on the "Show your work" line. One that carries or borrows keeps its space, and so does one whose decimals have different numbers of places ("12 + 0.5 = ?"): lining up the decimal point is the skill. Two-method regions include space for their method labels. Larger story and Challenge areas grow into the available room. Calculation pages can use six questions when their work areas require the room. A calculation Practice 2 page with both an error question and a two-method question can use four ordinary questions, for six tasks in total. Other practice pages keep at least eight. A calculation New idea page can keep two practice questions beside its worked example. A calculation practice page can use a short reminder to make room for work. Complete every two-column row. A comparison ("Write < or >: 278 ? 578") prints its answer box between the two numbers ("278 [ ] 578"). An answer box that does not fit beside its question (a long word answer) takes its own row at the right. Friday 5 keeps five questions and uses a full-width final row. Add questions while they fit, up to about 33 minutes a day. Every day must stay below 35 minutes. Challenge keeps three cards. Strict overflow checks stay in force.
 
-Every day page has a short, plain instruction. A page with calculation space prints, on its own line under the instruction, in the lead-in label role on the yellow `#FFD23F` highlight, "Show your work under questions 7 and 8." with the real question numbers (Savar, 2026-11-09); the instruction does not say it too, and those work spaces print no label. Keep its circle instruction. A review section is labelled "Review", at most once a page and never under a title that says Review; a reminder box under the "Remember" chip has no "Remember" label of its own. Adult guidance is only for Kindergarten. Use "Read how it works, then try it." for a new idea and "Test yourself." under "Challenge". The error card shows "SPOT THE ERROR", the worked answer, "Is it right?", Yes and No, then "If it's not right, fix it:" and an answer box. Do not print a person's work label.
+Every day page has a short, plain instruction. A page with calculation space prints, on its own line under the instruction, in the lead-in label role on the yellow `#FFD23F` highlight, "Show your work under questions 7 and 8." with the real question numbers (Savar, 2026-11-09); the instruction does not say it too, and those work spaces print no label. Keep its circle instruction. A review section is labelled "Review", at most once a page and never under a title that says Review; a reminder box under the "Remember" chip has no "Remember" label of its own. Adult guidance is only for Kindergarten. Use "Read how it works, then try it." for a new idea and "Test yourself." under "Challenge". The error card shows "SPOT THE ERROR", the worked answer, "Is it right?", Yes and No, then "If not, fix it:" and an answer box. Do not print a person's work label.
 
-The cover has a plain title and three learning skills. It has no parent task or next-page notice. The help page names Maya and browser scanning. Do not print a My levels page. Savar must approve the new U4 sample before merge.
+The cover has a plain title and up to three topics of the plan. It has no parent task or next-page notice. The help page names Maya and browser scanning. Do not print a My levels page. Savar must approve the new U4 sample before merge.

@@ -147,10 +147,13 @@ export interface Workbook extends WorkbookSummary {
   printedRevision: string | null;
 }
 
+export type WorkbookShipment = Pick<WorkbookSummary, "parentId" | "childId" | "status"> & { workbookId: string };
+
 export interface WorkbookStore {
   write(workbook: WorkbookInput): Promise<WorkbookWrite>;
   saveRendering(rendering: WorkbookRendering): Promise<WorkbookWrite>;
   workbook(id: string): Promise<Workbook | null>;
+  shipment(key: Omit<WorkbookShipment, "status">): Promise<WorkbookShipment | null>;
   childWorkbooks(childId: string): Promise<WorkbookSummary[]>;
   page(workbookId: string, pageNumber: number): Promise<WorkbookPage | null>;
   pageIndex(workbookId: string): Promise<{ number: number; questions: number }[]>;

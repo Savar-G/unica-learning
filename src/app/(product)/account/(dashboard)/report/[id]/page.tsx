@@ -10,14 +10,20 @@ import { pageMetadata } from "@/lib/metadata";
 import { lowerPlacementForReport } from "@/lib/lower-placement-server";
 import { loadReportView } from "@/lib/report-loading";
 import { parentReportReader } from "@/lib/report-loading-server";
-import { reportPath, reportReturnPath, type NextStepKey } from "@/lib/report-view";
+import { fullReportPath, reportPath, reportReturnPath, type NextStepKey } from "@/lib/report-view";
+import { BOOKING_URL, safeBookingUrl } from "@/lib/contact";
 import { signupPauseState } from "@/lib/signup-pause-server";
 import { adminClient, parentId, sessionClient } from "@/lib/supabase-auth";
 import { recordReportEmailClick } from "@/lib/email-clicks";
 import { firstPagesForReport } from "@/lib/first-pages-server";
 import { progressPreview } from "@/lib/progress-preview";
-import { TrackOnce } from "@/components/account";
-import { ParentReport } from "@/components/parent-assessment";
+import { TrackOnce } from "@/components/track-once";
+import { ParentReport, Reliability } from "@/components/parent-assessment";
+import { AssessmentBookPicture } from "@/components/assessment-book-picture";
+import { AssessmentStart, type AssessmentStartProps } from "@/components/assessment-start";
+import { AssessmentSummaryPage } from "@/components/assessment-summary";
+import { cardBookPicture, cardStartCopy, cardSummary, reportSummary, waitlistCopy } from "@/lib/assessment-summary";
+import type { ReportCardView } from "@/lib/assessment-v2-report/card-view";
 import { ReportCard, type NewTestOffer, type ReportNextContext } from "@/components/report";
 import { PlacementReportCard, ReportAccountNavigation } from "@/components/report-v2-card";
 import { ReportRushNotice } from "@/components/report-rush-notice";
@@ -43,7 +49,7 @@ import { startPath } from "@/lib/sign-in-link";
 import { parentRetakeState } from "@/lib/test-attempt-server";
 import { ReportNextActions, type NextStepStart } from "@/components/report-next";
 import { readV2ReportEnrolment } from "@/lib/assessment-v2-report/planning-store";
-import { ReportPlanWaitlist } from "@/components/report-plan-waitlist";
+import { ReportPlanWaitlist, type ReportPlanWaitlistState } from "@/components/report-plan-waitlist";
 import { fillWording, fixedWording } from "@/lib/report-wording";
 import { SupportPage } from "@/components/support-page";
 import { ParentPage } from "@/components/parent-ui";
@@ -61,22 +67,23 @@ export default async function ReportPage({ params, searchParams }: PageProps<"/a
   if (!isUuid(id)) notFound();
   const query = await searchParams;
   const src = query.src === "email" ? "email" : "account";
+  const full = query.view === "full";
+  const cancelled = query.card === "cancelled";
   const step = query.step === "plan" || query.step === "waitlist" ? query.step : null;
   const db = await sessionClient();
   const parent = await parentId(db);
-  if (!parent) redirect(`/sign-in?next=${encodeURIComponent(reportReturnPath(id, { src, step }))}`);
+  if (!parent) redirect(`/sign-in?next=${encodeURIComponent(reportReturnPath(id, { src, step, full, cancelled }))}`);
 
   const [report, pause] = await Promise.all([
     loadReportView(parentReportReader(db, { admin: adminClient(), parentId: parent }), id),
     signupPauseState(parent, { db }),
   ]);
   const paused = pause !== "open";
-  if (!report) return v2Report(db, parent, id, { src, step, cancelled: query.card === "cancelled", ready: query.ready === "1", paused });
+  if (!report) return v2Report(db, parent, id, { src, step, cancelled, ready: query.ready === "1", paused, full });
   const shell = (await parentDashboard()) !== null;
   const reportTitle = reportPageTitle(report.view.childName);
   const readOnly = reportFrame(shell, reportTitle, <ReportCard view={report.view} readOnly actionBeside />);
   if (paused) return readOnly;
-  const cancelled = query.card === "cancelled";
   if (src === "email" && !cancelled) {
     after(async () => {
       const admin = adminClient();
@@ -92,13 +99,19 @@ export default async function ReportPage({ params, searchParams }: PageProps<"/a
     const enrolment = admin && await readV2ReportEnrolment(admin, { parentId: parent, childId }).catch(() => null);
     if (enrolment !== "none") return readOnly;
     const child = report.view.childName;
+    const waitlist: ReportPlanWaitlistState = { reportId: id, province: report.view.province, src, joined: await waitlistJoined(db, childId) };
+    if (shell && !full) {
+      return <AssessmentSummaryPage summary={reportSummary(report.view)} fullHref={fullReportPath(id)} notice={<Reliability view={report.view} newTest={null} />}
+        start={<AssessmentStart {...waitlist} kind="waitlist" asked={step !== null} plan={null} callHref={safeBookingUrl(BOOKING_URL)}
+          copy={waitlistCopy(child)} start={{ saved: null, joined: waitlist.joined, cancelled: false }} />} />;
+    }
     const nextSlot = <ReportPlanWaitlist
-      state={{ reportId: id, province: report.view.province, src, joined: await waitlistJoined(db, childId) }}
+      state={waitlist}
       id="legacy-report-waitlist" title={null}
       heading={fillWording("next.head", { child })} label={fillWording("next.start", { child }) ?? "Start Plan"}
       joinedTitle={fixedWording("next.waitlistJoined")} joinedMessage={fillWording("next.waitlistAvailability", { child })}
     />;
-    return reportFrame(shell, reportTitle, <ReportCard view={report.view} readOnly nextSlot={nextSlot} />);
+    return reportFrame(shell, reportTitle, <ReportCard view={report.view} readOnly nextSlot={nextSlot} />, id);
   }
   const view = { ...report.view, planOffer: offersPlan ? await showFamilyPlanOffer(parent, childId) : null };
 
@@ -118,7 +131,7 @@ export default async function ReportPage({ params, searchParams }: PageProps<"/a
   };
   if (shown) {
     const alerts = { password: query.password === "1", pin: query.pin === "1", deskError: query.desk === "error", existing: query.existing === "1" };
-    return <ParentReport view={view} child={shown} next={next} newTest={newTest} learning={learning} alerts={alerts} tracked={!cancelled} src={src} firstPages={firstPages} progress={progressPreview(view)} />;
+    return <ParentReport view={view} child={shown} next={next} newTest={newTest} learning={learning} alerts={alerts} tracked={!cancelled && !full} src={src} full={full} firstPages={firstPages} progress={progressPreview(view)} />;
   }
   return (
     <SupportPage label="" title="" wide>
@@ -129,7 +142,7 @@ export default async function ReportPage({ params, searchParams }: PageProps<"/a
   );
 }
 
-async function v2Report(db: Awaited<ReturnType<typeof sessionClient>>, parent: string, id: string, ctx: { src: ReportSrc; step: NextStepKey | null; cancelled: boolean; ready: boolean; paused: boolean }) {
+async function v2Report(db: Awaited<ReturnType<typeof sessionClient>>, parent: string, id: string, ctx: { src: ReportSrc; step: NextStepKey | null; cancelled: boolean; ready: boolean; paused: boolean; full: boolean }) {
   const admin = adminClient();
   const reportEnabled = process.env.REPORT_V2_ENABLED === "on";
   const test = reportEnabled && admin
@@ -139,24 +152,26 @@ async function v2Report(db: Awaited<ReturnType<typeof sessionClient>>, parent: s
   const redesigned = reportEnabled && (testFamily || process.env.REPORT_V2_PUBLIC === "on");
   const waitlistReturn = ctx.step === "waitlist" && process.env.REPORT_V2_WORKBOOK_WAITLIST === "on";
   const showRedesign = !ctx.paused && redesigned && (ctx.step === null || waitlistReturn) && !ctx.cancelled;
+  const shell = (await parentDashboard()) !== null;
+  const mayShorten = shell && !ctx.paused && redesigned && !ctx.full;
   const rush = testFamily && admin ? await reportRushState(admin, parent, id) : null;
   if (rush?.state && rush.state.latest !== id) redirect(reportPath(rush.state.latest));
   const gated = Boolean(rush?.rushed && rush.state?.available && !rush.state.seen);
   const v2 = rush?.unavailable ? { status: "unavailable" as const }
     : gated ? await loadV2ReportView(admin, parent, id, undefined, { plan: false })
     : ctx.paused ? await loadV2ReportView(admin, parent, id, undefined, { plan: "saved-start" })
-    : showRedesign ? await loadV2ReportView(admin, parent, id, { src: ctx.src })
+    : showRedesign || mayShorten ? await loadV2ReportView(admin, parent, id, { src: ctx.src })
     : await loadV2ReportView(admin, parent, id);
   if (v2.status === "not_found") notFound();
   const words = rush?.rushed && rush.state && v2.status === "found" ? rushPresentation(v2.report.view.childName, rush.state) : null;
   const notice = words && <ReportRushNotice words={ctx.paused ? { ...words, retake: null } : words} retake={startReportRetake.bind(null, id)} seeAnyway={acknowledgeRushedReport.bind(null, id)} />;
-  const candidateCard = !gated && v2.status === "found" ? v2.report.card : undefined;
+  const loadedCard = !gated && v2.status === "found" ? v2.report.card : undefined;
   const waitlistReport = !gated && !ctx.paused && v2.status === "found" && v2.report.purchase.kind === "waitlist" ? v2.report : null;
-  const checkout = admin && candidateCard?.next.plan && !waitlistReport
+  const checkout = admin && loadedCard?.next.plan && !waitlistReport
     ? reportCheckoutStatus(admin, parent, id).catch(() => "failed" as const) : null;
-  const track = admin && testFamily && showRedesign && candidateCard && !isReportPrefetch(await headers());
+  const track = admin && testFamily && (showRedesign || mayShorten) && loadedCard && !isReportPrefetch(await headers());
   const [preview, reportKey, checkoutStatus, joined] = await Promise.all([
-    admin && testFamily && candidateCard && v2.status === "found"
+    admin && testFamily && loadedCard && v2.status === "found"
       ? workbookPreviewFor(admin, parent, id, v2.report.planning?.plan ?? null) : null,
     admin && track ? reportEventKey(admin, parent, id) : null,
     checkout,
@@ -165,6 +180,9 @@ async function v2Report(db: Awaited<ReturnType<typeof sessionClient>>, parent: s
   if (checkoutStatus && checkoutStatus !== "failed" && checkoutStatus.status === "redirect" && checkoutStatus.reportId !== id) {
     redirect(reportPath(checkoutStatus.reportId));
   }
+  const eligible = !!checkoutStatus && checkoutStatus !== "failed" && checkoutStatus.status === "eligible";
+  const short = mayShorten && !!loadedCard && (!!waitlistReport || eligible);
+  const candidateCard = showRedesign || short ? loadedCard : undefined;
   const waitlist = waitlistReport ? {
     reportId: waitlistReport.attemptId,
     childName: waitlistReport.view.childName ?? "your child",
@@ -176,10 +194,12 @@ async function v2Report(db: Awaited<ReturnType<typeof sessionClient>>, parent: s
   const card = candidateCard?.next.plan && (checkoutFailed || checkoutStatus?.status !== "eligible")
     ? { ...candidateCard, next: { ...candidateCard.next, plan: null } }
     : candidateCard;
-  let eligibleOffer = !!card?.next.plan && !waitlist;
+  const shortStart = short && card && v2.status === "found"
+    ? await v2Start(parent, v2.report, card, { ...ctx, joined, callHref: card.next.call && (reportKey ? `/r/call?key=${reportKey}` : card.next.call.href) }) : null;
+  let eligibleOffer = shortStart ? shortStart.plan !== null : !!card?.next.plan && !waitlist;
   const next = !card && !gated && !ctx.paused && v2.status === "found"
     ? waitlistReport ? v2WaitlistStep(waitlistReport, ctx.src, ctx.step !== null, joined)
-      : await v2CardStep(db, parent, v2.report, ctx, () => { eligibleOffer = true; })
+      : await v2CardStep(db, parent, v2.report, { ...ctx, checkout: checkoutStatus }, () => { eligibleOffer = true; })
     : null;
   const offered = eligibleOffer;
   async function recordOpen() {
@@ -193,14 +213,27 @@ async function v2Report(db: Awaited<ReturnType<typeof sessionClient>>, parent: s
     if (error) console.error("[assessment] report count unavailable");
   }
   const requestPreview = admin && testFamily && card && !preview && await previewRequestable(admin, parent, id);
-  if (admin && reportKey) {
+  if (admin && reportKey && card && !ctx.cancelled) {
     after(async () => { await recordReportEvent(admin, parent, reportKey, "report_viewed"); });
   }
   if (requestPreview) after(() => queueWorkbookPreview(parent, id));
+  const recordVisit = admin && !testFamily && !gated && v2.status === "found" && <AssessmentReportVisit key={id} recordAction={recordOpen} />;
+  if (shortStart && card && v2.status === "found") {
+    const { view } = v2.report;
+    return <AssessmentSummaryPage fullHref={fullReportPath(id)} start={<AssessmentStart {...shortStart} />}
+      summary={cardSummary({ card, childName: view.childName, earlySign: view.earlySignNote, questions: view.factsLine, date: view.dateLabel })}
+      notice={notice && <div className="report-v2-card">{notice}</div>}
+      hidden={<>
+        {recordVisit}
+        {words && <PlacementFlaggedOnce reportId={id} status="noted" />}
+        {ctx.ready && <V2ReportReady childName={view.childName} visuallyHidden />}
+      </>} />;
+  }
+  const beforePlan = shell && ctx.full && !!card && !!(waitlist || card.next.plan || checkoutFailed);
   const content = (
     <>
-      {admin && !testFamily && !gated && v2.status === "found" && <AssessmentReportVisit key={id} recordAction={recordOpen} />}
-      {card ? <ReportAccountNavigation view={card} dashboard /> : <p className="small rpt-back"><Link href="/account">← Your account</Link></p>}
+      {recordVisit}
+      {beforePlan ? null : card ? <ReportAccountNavigation view={card} dashboard /> : <p className="small rpt-back"><Link href="/account">← Your account</Link></p>}
       {!gated && v2.status === "found" && <TeacherSummary view={v2.report.view} rushed={!!rush?.rushed} />}
       {words && <PlacementFlaggedOnce reportId={id} status={gated ? "gated" : "noted"} />}
       {v2.status === "found" && ctx.ready && !ctx.paused && !gated && <V2ReportReady childName={v2.report.view.childName} visuallyHidden={!!card} />}
@@ -213,7 +246,7 @@ async function v2Report(db: Awaited<ReturnType<typeof sessionClient>>, parent: s
           : <p role="status">We could not load this report right now. Please try again in a moment.</p>}
     </>
   );
-  if (await parentDashboard()) return reportFrame(true, reportPageTitle(v2.status === "found" ? v2.report.view.childName : null), content);
+  if (shell) return reportFrame(true, reportPageTitle(v2.status === "found" ? v2.report.view.childName : null), content, beforePlan ? id : null);
   return <SupportPage label="" title="" wide headerActions={card && <ReportAccountNavigation view={card} />}>{content}</SupportPage>;
 }
 
@@ -221,17 +254,31 @@ function reportPageTitle(childName: string | null | undefined) {
   return childName ? `${childName}'s report` : "Report";
 }
 
-function reportFrame(shell: boolean, title: string, content: ReactNode) {
+function reportFrame(shell: boolean, title: string, content: ReactNode, fullOf: string | null = null) {
   if (!shell) return <SupportPage label="" title="" wide>{content}</SupportPage>;
-  return <ParentPage title={title} className="prp"><div className="pd-legacy support-page prp-report">{content}</div></ParentPage>;
+  return <ParentPage title={fullOf ? "Full report" : title} parent={fullOf ? { label: "Assessment", href: reportPath(fullOf) } : undefined} className="prp"><div className="pd-legacy support-page prp-report">{content}</div></ParentPage>;
 }
 
 function checkoutUnavailable() {
   return <p role="status">This report does not offer a plan right now.</p>;
 }
 
-function checkoutRetry(id: string, ctx: { src: ReportSrc; step: NextStepKey | null }) {
+function checkoutRetry(id: string, ctx: { src: ReportSrc; step: NextStepKey | null; full?: boolean }) {
   return <p role="status">We could not check your plan options right now. <a href={reportReturnPath(id, ctx)}>Try again</a></p>;
+}
+
+async function v2Start(parent: string, report: LoadedV2Report, card: ReportCardView, ctx: { src: ReportSrc; step: NextStepKey | null; cancelled: boolean; joined: boolean; callHref: string | null }): Promise<AssessmentStartProps> {
+  const name = report.view.childName ?? "your child";
+  const shared = {
+    reportId: report.attemptId, province: curriculumOf(report.province), src: ctx.src, asked: ctx.step !== null, callHref: ctx.callHref,
+    picture: <AssessmentBookPicture {...cardBookPicture(card, report.view.childName)} />,
+  };
+  if (report.purchase.kind === "waitlist") {
+    return { ...shared, kind: "waitlist", plan: null, copy: waitlistCopy(name, card), start: { saved: null, joined: ctx.joined, cancelled: false } };
+  }
+  const offer = await showFamilyPlanOffer(parent, report.childId);
+  return { ...shared, kind: "card", plan: cardStep(name, offer).plans[0] ?? null, copy: cardStartCopy(card, name, offer),
+    start: { saved: null, joined: false, cancelled: ctx.cancelled } };
 }
 
 function v2WaitlistStep(report: LoadedV2Report, src: ReportSrc, asked: boolean, joined: boolean) {
@@ -241,7 +288,7 @@ function v2WaitlistStep(report: LoadedV2Report, src: ReportSrc, asked: boolean, 
     province={province} src={src} asked={asked} start={{ saved: null, joined, cancelled: false }} />;
 }
 
-async function v2CardStep(db: Awaited<ReturnType<typeof sessionClient>>, parent: string, report: LoadedV2Report, ctx: { src: ReportSrc; step: NextStepKey | null; cancelled: boolean }, onOffer: () => void) {
+async function v2CardStep(db: Awaited<ReturnType<typeof sessionClient>>, parent: string, report: LoadedV2Report, ctx: { src: ReportSrc; step: NextStepKey | null; cancelled: boolean; checkout: Awaited<ReturnType<typeof reportCheckoutStatus>> | "failed" | null }, onOffer: () => void) {
   if (!report.regionKnown) {
     const name = report.view.childName ?? "your child";
     return <ChildRegionForm childId={report.childId} region={null} snapshot={crypto.randomUUID()} hint={regionHint(name)} />;
@@ -253,8 +300,8 @@ async function v2CardStep(db: Awaited<ReturnType<typeof sessionClient>>, parent:
   const admin = adminClient();
   if (!admin) return null;
   const details = () => Promise.all([nextStepStart(db, report.childId), showFamilyPlanOffer(parent, report.childId)]);
-  const checkout = reportCheckoutStatus(admin, parent, report.attemptId).catch(() => "failed" as const);
-  const prefetched = opensCardPage(report.purchase) ? details() : null;
+  const checkout = ctx.checkout ?? reportCheckoutStatus(admin, parent, report.attemptId).catch(() => "failed" as const);
+  const prefetched = !ctx.checkout && opensCardPage(report.purchase) ? details() : null;
   void prefetched?.catch(() => undefined);
   const status = await checkout;
   if (status === "failed") return checkoutRetry(report.attemptId, ctx);

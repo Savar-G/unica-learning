@@ -6,7 +6,7 @@ import { memoryLearningEventStore } from "@/lib/learning-events-memory";
 import { memoryWordingHistoryStore, TIME_LIMITS } from "@/lib/maya";
 import { mayaCalls, type AlertCall, type AlertStatus, type CallChange, type CallResult, type CallSeams, type OwedAlerts } from "@/lib/maya-call";
 import { memoryCallStore, memoryConnectionLog } from "@/lib/maya-call-memory";
-import { abandonedAt, ALERT_AGAIN_MS, ALERT_PAGE, SWEEP_BATCH, SWEEP_GRACE_MS, SWEEP_PAGES, SWEEP_START_MS, SWEEP_TIME_LIMIT_MS, sweepAbandonedCalls, sweepSeams, type SweepResult } from "@/lib/maya-call-sweep";
+import { abandonedAt, ALERT_AGAIN_MS, ALERT_PAGE, liveSweepCall, SWEEP_BATCH, SWEEP_GRACE_MS, SWEEP_PAGES, SWEEP_START_MS, SWEEP_TIME_LIMIT_MS, sweepAbandonedCalls, sweepSeams, type SweepResult } from "@/lib/maya-call-sweep";
 import type { MayaModel } from "@/lib/maya-model";
 import { ruleMayaModel } from "@/lib/maya-model-fake";
 import { SAMPLE_PACKAGES } from "@/lib/maya-samples";
@@ -327,7 +327,7 @@ describe("the sweep of abandoned calls", () => {
     const view = await s.chat();
     const r = ok(await s.calls.input(view.id, view.revision, { type: "child", text: "I don't know how to start." }, "Leah"));
     const askedBefore = s.asked();
-    expect(abandonedAt(s.row(view.id))).toBe(T0 + DUE_MS);
+    expect(abandonedAt(liveSweepCall(s.row(view.id)))).toBe(T0 + DUE_MS);
     s.set(T0 + DUE_MS);
     expect(await s.sweep()).toEqual({ due: 1, ended: 1, retried: 0, conflicts: 0, failed: 0, left: 0, cut: false });
     const ended = s.row(view.id);
@@ -385,10 +385,11 @@ describe("the sweep of abandoned calls", () => {
     await call.settled();
     const lastRenewal = s.now();
 
-    expect(abandonedAt(s.row(id))).toBe(Date.parse(s.row(id).startedAt!) + DUE_MS);
-    s.set(abandonedAt(s.row(id)) - 1);
+    const due = abandonedAt(liveSweepCall(s.row(id)));
+    expect(due).toBe(Date.parse(s.row(id).startedAt!) + DUE_MS);
+    s.set(due - 1);
     expect(await s.sweep()).toMatchObject({ due: 0, ended: 0 });
-    s.set(abandonedAt(s.row(id)));
+    s.set(due);
     expect(await s.sweep()).toMatchObject({ due: 1, ended: 1 });
     const ended = s.row(id);
     expect(ended).toMatchObject({ status: "ended", live: null });
@@ -632,7 +633,7 @@ describe("the sweep of abandoned calls", () => {
     const live = s.row(view.id);
     expect(live.status).toBe("live");
 
-    s.set(abandonedAt(live));
+    s.set(abandonedAt(liveSweepCall(live)));
     expect(await s.sweep()).toMatchObject({ ended: 1 });
     const ended = s.row(view.id);
     expect(ended.outcome?.reason).toBe("solved");
@@ -661,7 +662,7 @@ describe("the sweep of abandoned calls", () => {
     expect(live).toMatchObject({ status: "live", connectedSeconds: null });
     expect(restarted.call.lost).toBe(true);
 
-    s.set(abandonedAt(live));
+    s.set(abandonedAt(liveSweepCall(live)));
     expect(await s.sweep()).toMatchObject({ due: 1, ended: 1, failed: 0 });
     expect(s.row(view.id).connectedSeconds).toBeGreaterThan(0);
   });
@@ -678,7 +679,7 @@ describe("the sweep of abandoned calls", () => {
     await opened.call.connection("agent_joined");
     await opened.call.settled();
     const live = s.row(view.id);
-    s.set(abandonedAt(live));
+    s.set(abandonedAt(liveSweepCall(live)));
     s.faults.read = 1;
     vi.spyOn(console, "error").mockImplementation(() => {});
     expect(await s.sweep()).toMatchObject({ due: 1, ended: 0, failed: 1 });

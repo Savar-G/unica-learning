@@ -1,9 +1,10 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { StartTest } from "@/components/account";
+import { StartTest } from "@/components/start-test";
 import { createSession, storedTest, type ComparisonTest } from "@/lib/assessment";
 import { knowsUpTo, takeTest } from "@/lib/assessment/scripted-child";
+import { SUPPORT_EMAIL, SUPPORT_HREF } from "@/lib/contact";
 import { memoryTransport } from "@/lib/email-delivery-memory";
 import { memoryLearnerProfileStore } from "@/lib/learner-profile-memory";
 import { listChildren } from "@/lib/parent-view";
@@ -322,6 +323,7 @@ describe("what the parent sees", () => {
     expect(reportLate({ kind: "start", retake: false }, undefined, T0 + 5 * HOUR)).toBe(false);
     expect(line(false)).toContain("The report comes by email.");
     expect(line(true)).toContain("taking longer than it should");
+    expect(line(true)).toContain(`<a href="${SUPPORT_HREF}">${SUPPORT_EMAIL}</a>`);
     expect(line(true)).not.toContain("comes by email");
     expect(line(false, "/account/report/report-1")).toContain("See the report");
   });

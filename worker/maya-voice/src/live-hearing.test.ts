@@ -65,6 +65,30 @@ describe("the child's sound while the line is not open", () => {
     expect(m.frames.slice(before).filter((x) => x.level === LOUD)).toHaveLength(60);
   });
 
+  it("replays exactly the last 30 seconds of loud frames and respects words heard before a second break", () => {
+    const m = microphone();
+    m.open = true;
+    m.speak(LOUD, 20);
+    m.mic.push(frame(LOUD + 1, 40));
+    m.pass(40);
+    m.open = false;
+    m.speak(LOUD + 2, 29_960);
+    m.open = true;
+    m.mic.reopened(-Infinity);
+    m.pass(20);
+    expect(m.times.slice(2)).toEqual([20, 60]);
+    expect(m.frames.slice(2).map((x) => x.level)).toEqual([LOUD + 1, LOUD + 2]);
+
+    m.open = false;
+    m.pass(20);
+    m.open = true;
+    m.mic.reopened(20);
+    m.pass(20);
+    expect(m.times.slice(4)).toEqual([60, 80, 100]);
+    m.pass(10_000);
+    expect(m.times.slice(4)).toEqual(Array.from({ length: 1498 }, (_, i) => 60 + i * 20));
+  });
+
   it("sends the waiting sound at three times normal speed, then goes back to live", () => {
     const m = microphone();
     m.speak(LOUD, 3000);

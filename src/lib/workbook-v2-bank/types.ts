@@ -194,6 +194,7 @@ export interface BankStore {
   readReviews(levelId: string): Promise<ReviewRow[]>;
   addReview(review: NewReview): Promise<ReviewResult>;
   readonly snapshotCacheScope?: object;
+  readPlacementLevels?(names: readonly string[]): Promise<{ level: LevelListing; snapshot: SnapshotMeta | null }[]>;
   readSnapshotsForLevels?(levelIds: readonly string[]): Promise<SnapshotMeta[]>;
   readSnapshotBatch?(ids: readonly string[]): Promise<Map<string, { meta: SnapshotMeta; items: SnapshotItemRow[] }>>;
   readSnapshots(levelId: string): Promise<SnapshotMeta[]>;

@@ -8,10 +8,11 @@ import "./teacher-summary.css";
 const topicLine = (topic: TopicResult) =>
   [topic.title, topic.count, topic.certainty === "clear" ? null : "early sign"].filter(Boolean).join(" · ");
 
-export function TeacherSummary({ view, sample = false, rushed = false }: {
+export function TeacherSummary({ view, sample = false, rushed = false, button }: {
   view: ReportView | V2ReportView;
   sample?: boolean;
   rushed?: boolean;
+  button?: string;
 }) {
   const legacy = "model" in view;
   if (legacy && view.model.level.working === null) return null;
@@ -28,7 +29,7 @@ export function TeacherSummary({ view, sample = false, rushed = false }: {
     : null;
 
   return (
-    <MeetingPrint>
+    <MeetingPrint button={button}>
       <section className="meeting-sheet" aria-label="Math teacher meeting">
         <p className="meeting-brand">{BRAND} · {sample ? "Fictional sample" : "Math assessment"}</p>
         <h2>Teacher meeting notes</h2>

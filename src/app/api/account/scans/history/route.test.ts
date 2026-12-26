@@ -4,7 +4,7 @@ import type { Database } from "@/lib/database";
 vi.mock("server-only", () => ({}));
 const fake = vi.hoisted(() => ({ released: true, active: true, own: true, signedIn: true, db: null as unknown }));
 vi.mock("@/lib/scan-photo-server", () => ({ scanSession: async () => { if (!fake.signedIn) throw Error("signed_out"); return { admin: fake.db, parent: "owner", active: async () => fake.active }; }, scanJson: (data: unknown, status = 200) => Response.json(data, { status, headers: { "Cache-Control": "private, no-store" } }) }));
-vi.mock("@/lib/scan-marking-server", () => ({ markingAccess: async () => fake.released }));
+vi.mock("@/lib/scan-marking-access", () => ({ markingAccess: async () => fake.released }));
 import { GET } from "./route";
 const child = "22222222-2222-4222-8222-222222222222", page = "44444444-4444-4444-8444-444444444444";
 let calls: Record<string, unknown>[];

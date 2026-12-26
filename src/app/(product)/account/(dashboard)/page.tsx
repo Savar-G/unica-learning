@@ -17,10 +17,12 @@ import { reportPath } from "@/lib/report-view";
 import { reportLateNow } from "@/lib/report-late";
 import { interestPath, INTEREST_QUESTION, LEARNING_COLUMNS, learningPath } from "@/lib/learning-style";
 import { pinIsSet } from "@/lib/parent-pin-server";
-import { workbookStore } from "@/lib/workbook-store";
-import type { WorkbookSummary } from "@/lib/workbook-content";
-import { SendLink, SignOut, StartTest, TrackOnce } from "@/components/account";
+import { currentWorkbooks } from "@/lib/account-workbooks";
+import { SendLink } from "@/components/account";
 import { AddChild } from "@/components/account-add-child";
+import { SignOut } from "@/components/sign-out";
+import { StartTest } from "@/components/start-test";
+import { TrackOnce } from "@/components/track-once";
 import { familyRegion } from "@/lib/child-region";
 import { planManagementAccess } from "@/lib/parent-dashboard-access";
 import { parentChatUsage } from "@/lib/maya-chat-server";
@@ -55,7 +57,11 @@ export default async function Account({ searchParams }: PageProps<"/account">) {
     parentDashboard(),
     db.from("children").select(`id, created_at, first_name, grade, province, country, subdivision, ${LEARNING_COLUMNS}`).order("created_at").order("id"),
     parentStartStates(parentUser),
-    db.from("reports").select("id, child_id, adaptive_version:model->level->adaptiveVersion, assessment:assessments(completed_at)").order("created_at"),
+    db.from("reports").select(`
+      id, child_id, adaptive_version:model->level->adaptiveVersion,
+      grade:model->level->grade, working:model->level->working, mastered:model->level->mastered,
+      assessment:assessments(completed_at)
+    `).order("created_at"),
     prefetchV2ChildAttempts(parentUser),
   ]);
   const opening = dashboard && pickChild(dashboard.children, addressed, dashboard.remembered);
@@ -90,7 +96,7 @@ export default async function Account({ searchParams }: PageProps<"/account">) {
     const homeReports = (reports ?? []).filter(r =>
       (!dashboard || !opening || r.child_id === opening.id) && (!current.has(r.child_id) || r.adaptive_version === 2),
     );
-    const progress = await homeProgress(db, parentUser, homeReports, new Set(current.keys()));
+    const progress = await homeProgress(db, parentUser, homeReports, { shipped: new Set(current.keys()), children, timeZone });
     return { current, progress };
   });
   const [{ current, progress }, pinSet, chats, scansEnabled, notes, noticeDue, planClosed, sheetHelp, accountTab, overview, now] = await Promise.all([
@@ -154,14 +160,3 @@ export default async function Account({ searchParams }: PageProps<"/account">) {
 }
 
 async function requestNow() { return Date.now(); }
-
-async function currentWorkbooks(db: Awaited<ReturnType<typeof sessionClient>>, childIds: string[]): Promise<Map<string, WorkbookSummary>> {
-  const store = workbookStore(db);
-  try {
-    const lists = await Promise.all(childIds.map((id) => store.childWorkbooks(id)));
-    return new Map(lists.flatMap((list) => list.filter((w) => w.status === "shipped").slice(0, 1).map((w) => [w.childId, w] as const)));
-  } catch (error) {
-    console.error("[account] workbooks load failed", error instanceof Error ? error.message : error);
-    return new Map();
-  }
-}

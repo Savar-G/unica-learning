@@ -8,7 +8,7 @@ const lookup = vi.hoisted(() => ({ value: { state: "subscribed", scope: "monthly
 vi.mock("next/server", () => ({ connection: async () => {} }));
 vi.mock("@/lib/reminder-store", () => ({ unsubscribeState: async () => lookup.value }));
 vi.mock("@/lib/supabase-auth", () => ({ adminClient: () => ({}) }));
-vi.mock("@/components/account", () => ({ TrackOnce: () => null }));
+vi.mock("@/components/track-once", () => ({ TrackOnce: () => null }));
 vi.mock("@/components/support-page", () => ({ SupportPage: ({ label, children }: { label: string; children: unknown }) => createElement("main", { "data-label": label }, children as never) }));
 
 import UnsubscribePage from "./page";

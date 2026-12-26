@@ -1,7 +1,7 @@
 import { scanManualReviewEnabled } from "@/lib/scan-manual-review";
 import { deliverScanFile } from "@/lib/scan-image-delivery";
 import { scanJson, scanPath, scanSession } from "@/lib/scan-photo-server";
-import { isUuid } from "@/lib/workbook-content";
+import { isUuid } from "@/lib/uuid";
 
 export async function POST(request: Request, { params }: RouteContext<"/api/account/scans/[id]/team-review">) {
   if (!scanManualReviewEnabled()) return scanJson({ error: "refused" }, 404);

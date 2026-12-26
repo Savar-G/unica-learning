@@ -120,7 +120,9 @@ export function buildBooks(input: ProductionInput, now: Date): Book[] {
   const stored = new Set(books.map((w) => w.id));
   const voidedBooks = input.workbooks.filter((w) => !open(w));
   const voided = new Set(voidedBooks.map((w) => w.id));
-  const voidedOver = (r: WorkbookRun) => voidedBooks.some((w) => w.childId === r.childId && w.number >= r.number && (!w.voidedAt || Date.parse(r.createdAt) < Date.parse(w.voidedAt)));
+  const voidedByChild = Map.groupBy(voidedBooks, (w) => w.childId);
+  const voidedOver = (r: WorkbookRun) => voidedByChild.get(r.childId)?.some((w) =>
+    w.number >= r.number && (!w.voidedAt || Date.parse(r.createdAt) < Date.parse(w.voidedAt))) ?? false;
   const delivered = new Map(input.deliveries.map((d) => [d.workbookId, d.deliveredAt]));
   const childName = new Map((input.children ?? []).map((c) => [c.id, c]));
   const parentName = new Map((input.parents ?? []).map((p) => [p.id, p.name]));
@@ -131,16 +133,20 @@ export function buildBooks(input: ProductionInput, now: Date): Book[] {
   for (const c of cards) if (!parentOf.has(c.childId)) parentOf.set(c.childId, c.parentId);
   for (const p of plans) if (!parentOf.has(p.childId)) parentOf.set(p.childId, p.parentId);
 
+  const runsByChild = Map.groupBy(runs, (r) => r.run.childId);
+  const booksByChild = Map.groupBy(books, (w) => w.childId);
+  const cardsByChild = Map.groupBy(cards, (c) => c.childId);
+  const startedPlanChildren = new Set(plans.map((p) => p.childId));
   const out: Book[] = [];
   for (const [childId, parentId] of parentOf) {
-    const mine = runs.filter((r) => r.run.childId === childId);
-    const myBooks = books.filter((w) => w.childId === childId);
+    const mine = runsByChild.get(childId) ?? [];
+    const myBooks = booksByChild.get(childId) ?? [];
     const highest = [...myBooks].sort((a, b) => b.number - a.number || b.createdAt.localeCompare(a.createdAt))[0];
     const topNumber = highest?.number ?? 0;
     const top = myBooks.filter((w) => w === highest || (w.generator === "v2" && w.status !== "shipped"))
       .sort((a, b) => BEHIND[a.status] - BEHIND[b.status] || a.number - b.number || b.createdAt.localeCompare(a.createdAt))[0];
-    const card = earliest(cards.filter((c) => c.childId === childId).map((c) => c.savedAt));
-    const planStarted = plans.some((p) => p.childId === childId);
+    const card = earliest(cardsByChild.get(childId)?.map((c) => c.savedAt) ?? []);
+    const planStarted = startedPlanChildren.has(childId);
     const base = {
       childId, parentId, child: childName.get(childId)?.firstName ?? "Unknown child", family: parentName.get(parentId) ?? null,
       test: input.tests.isTest(parentId), cardSavedAt: card, planStarted,
@@ -262,20 +268,30 @@ export function makingView(run: WorkbookRun, activity: RunActivity | undefined, 
   };
 }
 
-const ZONE = "America/Vancouver";
-const dayKey = (d: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: ZONE, year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
+function vancouverFormat(locale: string, options: Intl.DateTimeFormatOptions) {
+  let formatter: Intl.DateTimeFormat | undefined;
+  return (d: Date) => {
+    formatter ??= new Intl.DateTimeFormat(locale, { ...options, timeZone: "America/Vancouver" });
+    return formatter.format(d);
+  };
+}
+
+const dayKey = vancouverFormat("en-CA", { year: "numeric", month: "2-digit", day: "2-digit" });
+const clockTime = vancouverFormat("en-US", { hour: "numeric", minute: "2-digit" });
+const monthDay = vancouverFormat("en-US", { month: "short", day: "numeric" });
+const monthDayYear = vancouverFormat("en-US", { month: "short", day: "numeric", year: "numeric" });
 
 export function shortWhen(iso: string | null | undefined, now: Date): string {
   if (!iso) return "";
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "";
-  const time = new Intl.DateTimeFormat("en-US", { timeZone: ZONE, hour: "numeric", minute: "2-digit" }).format(d).replace(" AM", " am").replace(" PM", " pm");
+  const time = clockTime(d).replace(" AM", " am").replace(" PM", " pm");
+  const day = dayKey(d);
+  const today = dayKey(now);
+  if (day === today) return `Today, ${time}`;
   const yesterday = new Date(now.getTime() - 86_400_000);
-  if (dayKey(d) === dayKey(now)) return `Today, ${time}`;
-  if (dayKey(d) === dayKey(yesterday)) return `Yesterday, ${time}`;
-  const sameYear = dayKey(d).slice(0, 4) === dayKey(now).slice(0, 4);
-  const date = new Intl.DateTimeFormat("en-US", { timeZone: ZONE, month: "short", day: "numeric", ...(sameYear ? {} : { year: "numeric" }) }).format(d);
-  return sameYear ? `${date}, ${time}` : date;
+  if (day === dayKey(yesterday)) return `Yesterday, ${time}`;
+  return day.slice(0, 4) === today.slice(0, 4) ? `${monthDay(d)}, ${time}` : monthDayYear(d);
 }
 
 const FACES = ["#ffd9b8", "#c9dbff", "#c8f0dc", "#ffe9a8", "#f3d1ff", "#d6f5ff", "#ffd2c4", "#e4ddff"];

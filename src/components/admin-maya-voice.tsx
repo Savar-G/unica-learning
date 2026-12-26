@@ -3,6 +3,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import type { BoardSnapshot } from "@/lib/board-protocol";
 import type { VoiceTicket } from "@/lib/maya-voice";
+import { MicMeter } from "@/components/mic-meter";
 import { clock, useMayaVoiceRoom, useMicCheck, type MayaState, type MicState } from "@/components/maya-voice-room";
 
 const MIC_TEXT: Record<MicState, string> = {
@@ -88,11 +89,7 @@ export function VoicePanel({ callId, childName, started, onUpdate, onEnded, onCa
             <span className={`mv-dot is-${mic.state === "working" ? "ok" : mic.state === "blocked" || mic.state === "none" || mic.state === "failed" ? "bad" : "idle"}`} aria-hidden="true" />
             <p className="mv-mic-text" role="status">{MIC_TEXT[mic.state]}</p>
           </div>
-          {mic.state === "working" && (
-            <div className="mv-meter" role="meter" aria-label="Microphone level" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(mic.level * 100)}>
-              <span style={{ transform: `scaleX(${mic.level})` }} />
-            </div>
-          )}
+          {mic.state === "working" && <MicMeter className="mv-meter" attach={mic.meter} />}
           <div className="mv-row">
             <button type="button" className={`btn sm adm-btn ${mic.state === "working" ? "ghost" : ""}`} onClick={() => void mic.check()} disabled={mic.state === "asking"}>
               {mic.state === "working" ? "Check again" : "Check the microphone"}

@@ -1,5 +1,5 @@
 import { pageMetadata } from "@/lib/metadata";
-import { ResetRequest } from "@/components/account";
+import { ResetRequest } from "@/components/account-password";
 import { SupportPage } from "@/components/support-page";
 
 export const metadata = pageMetadata({

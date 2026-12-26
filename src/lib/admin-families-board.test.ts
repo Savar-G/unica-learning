@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ALL_STAGES, buildDashboard, type DashboardRows, type RawSubscription } from "@/lib/admin-dashboard";
 import {
-  BOARD_COLUMNS, BOARD_LANES, buildBoard, familiesHref, groupOf, initials, isLive, isNewFamily, liveAt, kidsLine, needsByFamily,
+  BOARD_COLUMNS, BOARD_LANES, familiesHref, groupOf, initials, isLive, isNewFamily, liveAt, kidsLine, prepareBoard,
   pickStageFilter, statusLine, timeInStage,
 } from "@/lib/admin-families-board";
 import type { ProgressSnapshot, TestProgress } from "@/lib/admin-progress";
@@ -41,10 +41,10 @@ describe("board columns", () => {
   it("counts only real families; test families show beside the count", () => {
     const r = rows({ parents: [parent("a", ago(1)), parent("b", ago(2)), parent("t", ago(1))], testIds: ["t"] });
     const off = dash(r);
-    const offBoard = buildBoard(off.families, { needs: needsByFamily(off), progress: noProgress, now: off.now });
+    const offBoard = prepareBoard(off.families, off).build(noProgress);
     expect(offBoard.columns[0]).toMatchObject({ key: "signed", count: 2, tests: 0, total: 2 });
     const on = dash(r, true);
-    const onBoard = buildBoard(on.families, { needs: needsByFamily(on), progress: noProgress, now: on.now });
+    const onBoard = prepareBoard(on.families, on).build(noProgress);
     expect(onBoard.columns[0]).toMatchObject({ count: 2, tests: 1, total: 3 });
     expect(onBoard.columns[0].cards.find((c) => c.id === "t")).toMatchObject({ test: true, needs: [], isNew: false });
   });
@@ -56,7 +56,7 @@ describe("board columns", () => {
       subscriptions: [sub("cus_a", "active", ago(8))],
     });
     const d = dash(r);
-    const board = buildBoard(d.families, { needs: needsByFamily(d), progress: noProgress, now: d.now }, 2);
+    const board = prepareBoard(d.families, d, 2).build(noProgress);
     const cardCol = board.columns.find((c) => c.key === "card")!;
     expect(cardCol).toMatchObject({ count: 3, total: 3 });
     expect(cardCol.cards.map((c) => c.id)).toEqual(["b", "d"]);
@@ -68,8 +68,22 @@ describe("board columns", () => {
   it("marks a family stuck in the test with the dashboard's reason", () => {
     const r = rows({ parents: [parent("a", ago(6)), parent("b", ago(1))], tests: [test("ta", "a", ago(5), null), test("tb", "b", ago(0, 3), null)] });
     const d = dash(r);
-    const col = buildBoard(d.families, { needs: needsByFamily(d), progress: noProgress, now: d.now }).columns.find((c) => c.key === "testing")!;
+    const col = prepareBoard(d.families, d).build(noProgress).columns.find((c) => c.key === "testing")!;
     expect(col.cards.map((c) => [c.id, c.needs])).toEqual([["a", ["Stuck in the test"]], ["b", []]]);
+  });
+
+  it("selects progress after ranking and includes visible families outside the testing column", () => {
+    const d = dash(rows({
+      parents: ["stuck", "new", "paid", "waiting"].map((id) => parent(id, ago(6))),
+      tests: [test("a", "stuck", ago(5), null), test("b", "new", ago(0, 1), null), test("c", "paid", ago(1), null), test("d", "waiting", ago(1), null)],
+      cards: [card("paid", ago(2), ago(2))],
+      waitlist: [{ id: "w", parent_id: "waiting", child_id: "kwaiting", province: "ON", created_at: ago(2) }],
+    }));
+    expect(prepareBoard(d.families, d, 1).testIds).toEqual(new Set(["a", "c", "d"]));
+    expect(prepareBoard(d.families, d, 2).testIds).toEqual(new Set(["a", "b", "c", "d"]));
+    const list = prepareBoard(d.families, d, 0);
+    expect(list.testIds.size).toBe(0);
+    expect(list.build(noProgress).columns.find((c) => c.key === "testing")).toMatchObject({ count: 2, cards: [] });
   });
 });
 

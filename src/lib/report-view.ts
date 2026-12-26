@@ -1,4 +1,5 @@
 import { NEXT_STEP_ANCHOR } from "@/lib/report-anchors";
+import { reportPath } from "@/lib/report-path";
 import {
   FACT_SPEED_FROM_GRADE,
   FACTS_QUICK_MS,
@@ -32,6 +33,7 @@ import { PLANS, cad, type PlanId } from "@/lib/site";
 import { UNIT_TITLES } from "@/lib/workbook-unit-titles";
 
 export { howWeHelp, levelName } from "@/lib/report-level-copy";
+export { reportPath };
 
 export interface ReportView {
   id: string;
@@ -48,13 +50,17 @@ export interface ReportView {
   bookOne?: BookOne | null;
 }
 
+type PlacementView = Pick<ReportView, "childName" | "completedAt" | "province" | "timeZone"> & {
+  model: { level: Pick<ReportModel["level"], "working" | "grade" | "adaptiveVersion" | "mastered" | "testedTo"> };
+};
+
 export const workResult = (correct: boolean) => (correct ? "Right answer" : "Not right");
 
-export const reportPath = (id: string) => `/account/report/${id}`;
+export const fullReportPath = (id: string) => `${reportPath(id)}?view=full`;
 
 export const retakeSentence = (name: string) => `${name} answered many questions very quickly, so please have ${name} take the test again.`;
 
-export const levelSentence = (v: ReportView) => {
+export const levelSentence = (v: PlacementView) => {
   const level = v.model.level;
   if (level.working === null) return retakeSentence(v.childName);
   return level.adaptiveVersion === 2 ? verdictSentence(v) : `${v.childName} is working at a ${levelName(level.working)} level.`;
@@ -64,7 +70,7 @@ export const legacyVerdict = (v: ReportView) => v.model.level.adaptiveVersion ==
 
 const COUNT = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"];
 
-export const aboveTestedGrades = (v: Pick<ReportView, "model">) => v.model.level.grade > comparedGrade(v.model.level);
+export const aboveTestedGrades = (v: Pick<PlacementView, "model">) => v.model.level.grade > comparedGrade(v.model.level);
 
 export const rulerLevels = (v: Pick<ReportView, "model">): Level[] => {
   const { level } = v.model;
@@ -75,7 +81,7 @@ export const rulerLevels = (v: Pick<ReportView, "model">): Level[] => {
 export const gradeNineNote = (name: string) =>
   `This test checks math skills up to grade 8, so it does not show grade 9 work. In the program, ${name} starts grade 9 topics by passing level tests on the grade 8 skills each one builds on.`;
 
-export function verdictSentence(v: ReportView): string {
+export function verdictSentence(v: PlacementView): string {
   const { working, grade, adaptiveVersion, mastered } = v.model.level;
   if (working === null) return retakeSentence(v.childName);
   if (adaptiveVersion === 2) {
@@ -366,10 +372,12 @@ export function waitlistStep(name: string, province: Province): NextStep {
 
 export { NEXT_STEP_ANCHOR };
 
-export function reportReturnPath(id: string, { src, step }: { src: ReportSrc; step: NextStepKey | null }): string {
+export function reportReturnPath(id: string, { src, step, full = false, cancelled = false }: { src: ReportSrc; step: NextStepKey | null; full?: boolean; cancelled?: boolean }): string {
   const query = new URLSearchParams();
   if (src === "email") query.set("src", "email");
   if (step) query.set("step", step);
+  if (full) query.set("view", "full");
+  if (cancelled) query.set("card", "cancelled");
   const qs = query.toString();
   return `${reportPath(id)}${qs ? `?${qs}` : ""}${step ? `#${NEXT_STEP_ANCHOR}` : ""}`;
 }

@@ -1,6 +1,6 @@
 # Design decisions
 
-Keep history here; keep `DESIGN.md` current.
+Keep history here. The root `DESIGN.md` was removed on 2026-12-21; older rows still name it.
 
 | ID | Date | Status | Decision | Why | Evidence | Supersedes |
 |---|---|---|---|---|---|---|

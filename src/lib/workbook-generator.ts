@@ -1718,7 +1718,7 @@ const fitPage = (w: PageWork, qrToken: string, questions: GeneratedQuestion[], c
   ...(content ? { content } : {}),
 });
 
-async function pool<T>(items: T[], limit: number, run: (item: T) => Promise<void>, stop: () => boolean): Promise<void> {
+export async function runWorkbookPool<T>(items: T[], limit: number, run: (item: T) => Promise<void>, stop: () => boolean): Promise<void> {
   let next = 0;
   let failure: { error: unknown } | null = null;
   const worker = async () => {
@@ -3111,7 +3111,7 @@ async function generate(input: GenerateInput, deps: GenerateDeps, only: Readonly
       done.catch(() => undefined);
       return { done, settle };
     });
-    await pool(pagesOfDay.map((w, k) => ({ w, k })), deps.concurrency ?? 1, async ({ w, k }) => {
+    await runWorkbookPool(pagesOfDay.map((w, k) => ({ w, k })), deps.concurrency ?? 1, async ({ w, k }) => {
       try {
         const kept = finished.get(w.number);
         const first = kept || w.slots.length === 0 ? null : await pageCall(input, deps, w, before);

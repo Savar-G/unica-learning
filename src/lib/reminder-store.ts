@@ -1,6 +1,6 @@
 import "server-only";
 import { signupPauseAt, signupPauseCutoff } from "@/lib/signup-pause-server";
-import { loadFamilyChildren } from "@/lib/family-time-server";
+import { readCountedPages } from "@/lib/supabase-counted-pages";
 import { oldestChildRegion } from "@/lib/family-time";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database";
@@ -48,28 +48,28 @@ const iso = (ms: number) => new Date(ms).toISOString();
 const SLACK_MS = 60 * 60_000;
 const CHUNK = 100;
 
-async function inChunks<T>(ids: readonly string[], read: (chunk: string[]) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>): Promise<T[]> {
-  const out: T[] = [];
-  for (let i = 0; i < ids.length; i += CHUNK) {
-    const { data, error } = await read(ids.slice(i, i + CHUNK));
+type Page<T> = PromiseLike<{ data: T[] | null; count: number | null; error: { message: string } | null }>;
+type ChunkQuery<T> = Page<T> & { order(column: "id"): { range(from: number, to: number): Page<T> } };
+
+async function inChunks<T extends { id: string }>(ids: readonly string[], read: (chunk: string[]) => ChunkQuery<T>, concurrency = 1): Promise<T[]> {
+  const chunks = Array.from({ length: Math.ceil(ids.length / CHUNK) }, (_, i) => ids.slice(i * CHUNK, (i + 1) * CHUNK));
+  async function readChunk(chunk: string[]) {
+    const { data, count, error } = await read(chunk);
     if (error) throw new Error(error.message);
-    out.push(...(data ?? []));
+    if (!data || count === null || !Number.isSafeInteger(count) || count < data.length || !data.length && count !== 0) throw new Error("incomplete row read");
+    if (count === data.length) return data;
+    return readCountedPages((from, to) => read(chunk).order("id").range(from, to));
   }
+  const out: T[] = [];
+  for (let i = 0; i < chunks.length; i += concurrency) {
+    const pages = await Promise.all(chunks.slice(i, i + concurrency).map(readChunk));
+    for (const rows of pages) out.push(...rows);
+  }
+  if (new Set(out.map((row) => row.id)).size !== out.length) throw new Error("duplicate row read");
   return out;
 }
 
-// External (PostgREST): silently caps every response at max-rows (default 1,000) without error, requiring pagination.
-const PAGE = 1000;
-
-async function allRows<T>(page: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>): Promise<T[]> {
-  const out: T[] = [];
-  for (let from = 0; ; from += PAGE) {
-    const { data, error } = await page(from, from + PAGE - 1);
-    if (error) throw new Error(`reminder load: ${error.message}`);
-    out.push(...(data ?? []));
-    if ((data?.length ?? 0) < PAGE) return out;
-  }
-}
+const loadError = (what: string) => (error: Error): never => { throw new Error(`${what}: ${error.message}`, { cause: error }); };
 
 type TestRow = AttemptRow & { child_id: string; grade: number; route: Route | null; stage3_route: Stage3Route | null };
 
@@ -77,26 +77,27 @@ export function reminderStore(admin: SupabaseClient<Database>): ReminderStore<Lo
   return {
     async load(now) {
       const [open, fresh] = await Promise.all([
-        allRows((from, to) => admin.from("assessments").select("child_id")
+        readCountedPages((from, to) => admin.from("assessments").select("child_id", { count: "exact" })
           .in("status", ["in_progress", "expired"]).gte("resume_until", iso(now - LATE_LIMIT_MS - SLACK_MS))
-          .order("id").range(from, to)),
-        allRows((from, to) => admin.from("children").select("id")
+          .order("id").range(from, to)).catch(loadError("reminder load")),
+        readCountedPages((from, to) => admin.from("children").select("id", { count: "exact" })
           .lte("created_at", iso(now - START_AFTER_MS + SLACK_MS))
           .gte("created_at", iso(now - START_WINDOW_MS - SLACK_MS))
-          .order("id").range(from, to)),
+          .order("id").range(from, to)).catch(loadError("reminder load")),
       ]);
       const childIds = [...new Set([...open.map((r) => r.child_id), ...fresh.map((r) => r.id)])];
 
       const [childRows, testRows] = await Promise.all([
-        inChunks(childIds, (ids) => admin.from("children").select("id, parent_id, first_name, grade, province, created_at").in("id", ids)),
-        inChunks(childIds, (ids) => admin.from("assessments").select("id, child_id, grade, route, stage3_route, status, started_at, last_answer_at, resume_until, completed_at").in("child_id", ids)),
+        inChunks(childIds, (ids) => admin.from("children").select("id, parent_id, first_name, grade, province, created_at", { count: "exact" }).in("id", ids)),
+        inChunks(childIds, (ids) => admin.from("assessments").select("id, child_id, grade, route, stage3_route, status, started_at, last_answer_at, resume_until, completed_at", { count: "exact" }).in("child_id", ids)),
       ]);
       const parentIds = [...new Set(childRows.map((c) => c.parent_id))];
       const [parentRows, logRows, tests, familyChildren] = await Promise.all([
-        inChunks(parentIds, (ids) => admin.from("parents").select("id, name, email, postal, time_zone, created_at").in("id", ids)),
-        inChunks(parentIds, (ids) => admin.from("email_log").select("id, created_at, kind, parent_id, child_id, assessment_id, status, attempts").in("parent_id", ids)),
-        Promise.all(testRows.map((row) => withAnswers(admin, row))),
-        loadFamilyChildren(admin, parentIds),
+        inChunks(parentIds, (ids) => admin.from("parents").select("id, name, email, postal, time_zone, created_at", { count: "exact" }).in("id", ids)),
+        inChunks(parentIds, (ids) => admin.from("email_log").select("id, created_at, kind, parent_id, child_id, assessment_id, status, attempts", { count: "exact" }).in("parent_id", ids)),
+        loadedTests(admin, testRows),
+        inChunks(parentIds, (ids) => admin.from("children").select("id, parent_id, province, country, subdivision, created_at", { count: "exact" })
+          .in("parent_id", ids)).catch(loadError("family children load")),
       ]);
       const cutoff = signupPauseCutoff();
       const reachableParents = parentRows.filter((p) => signupPauseAt(cutoff, p.created_at) === "open");
@@ -150,9 +151,10 @@ export function emailLogLedger(admin: SupabaseClient<Database>): SendLedger<DueR
   };
 }
 
-async function completionOf(admin: SupabaseClient<Database>, row: TestRow, answered: number): Promise<{ answeredAll: boolean; insufficientEvidence?: true }> {
+async function completionOf(admin: SupabaseClient<Database>, row: TestRow, answered: number, unfinishedAdaptive: boolean): Promise<{ answeredAll: boolean; insufficientEvidence?: true }> {
   const band = bandFor(row.grade as Grade).length;
   if (!row.route) return { answeredAll: answered >= band };
+  if (unfinishedAdaptive) return { answeredAll: false };
   const { data, error } = await admin.from("assessments").select("test").eq("id", row.id).maybeSingle();
   if (error) throw new Error(`test load: ${error.message}`);
   if (!data?.test) return { answeredAll: answered >= band };
@@ -162,13 +164,30 @@ async function completionOf(admin: SupabaseClient<Database>, row: TestRow, answe
     : { answeredAll: answered >= testLength(data.test, row.route, row.stage3_route) };
 }
 
-async function withAnswers(admin: SupabaseClient<Database>, row: TestRow): Promise<LoadedTest> {
-  if (row.status !== "in_progress") return { ...toAttempt(row), childId: row.child_id, answered: 0 };
-  const { count, error } = await admin.from("answers").select("id", { count: "exact", head: true }).eq("assessment_id", row.id);
+async function answerCount(admin: SupabaseClient<Database>, id: string): Promise<number> {
+  const { count, error } = await admin.from("answers").select("id", { count: "exact", head: true }).eq("assessment_id", id);
   if (error) throw new Error(`answers count: ${error.message}`);
-  const answered = count ?? 0;
-  const completion = await completionOf(admin, row, answered);
-  return { ...toAttempt(row, completion.answeredAll), ...(completion.insufficientEvidence ? { insufficientEvidence: true } : {}), childId: row.child_id, answered };
+  if (count === null || !Number.isSafeInteger(count) || count < 0) throw new Error("answers count: missing or invalid count");
+  return count;
+}
+
+async function loadedTests(admin: SupabaseClient<Database>, rows: TestRow[]): Promise<LoadedTest[]> {
+  const ids = rows.filter((row) => row.status === "in_progress").map((row) => row.id);
+  const progress = await inChunks(ids, (chunk) => admin.from("assessments")
+    .select("id, child_id, status, completed_at, last_answer_at, resume_until, route, stage3_route, answers(count), complete:test->adaptive->complete", { count: "exact" })
+    .in("id", chunk), 4).catch(loadError("answers count"));
+  const byId = new Map(progress.map((entry) => [entry.id, entry]));
+  return Promise.all(rows.map(async (original) => {
+    const entry = byId.get(original.id);
+    if (entry && entry.child_id !== original.child_id) throw new Error("answers count: assessment changed child");
+    const row = entry ? { ...original, ...entry } : original;
+    if (row.status !== "in_progress") return { ...toAttempt(row), childId: row.child_id, answered: 0 };
+    const count = Array.isArray(entry?.answers) && entry.answers.length === 1 ? entry.answers[0]?.count : undefined;
+    const counted = typeof count === "number" && Number.isSafeInteger(count) && count >= 0;
+    const answered = counted ? count : await answerCount(admin, row.id);
+    const completion = await completionOf(admin, row, answered, counted && entry?.complete === false);
+    return { ...toAttempt(row, completion.answeredAll), ...(completion.insufficientEvidence ? { insufficientEvidence: true } : {}), childId: row.child_id, answered };
+  }));
 }
 
 export const reminderLinks = (origin: string, r: DueReminder, token: string) => ({

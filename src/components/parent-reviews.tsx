@@ -16,6 +16,21 @@ export const PARENT_REVIEWS: readonly { quote: string; who: string }[] = [
 const ADVANCE_MS = 3000;
 const REDUCE = "(prefers-reduced-motion: reduce)";
 
+function observeStage(stage: HTMLDivElement | null) {
+  if (!stage || typeof IntersectionObserver !== "function") return;
+  let connected = true;
+  const observer = new IntersectionObserver((entries) => {
+    const latest = entries.at(-1);
+    if (connected && latest) stage.toggleAttribute("data-offscreen", !latest.isIntersecting);
+  }, { rootMargin: "300px 0px" });
+  observer.observe(stage);
+  return () => {
+    connected = false;
+    observer.disconnect();
+    stage.removeAttribute("data-offscreen");
+  };
+}
+
 function useReducedMotion() {
   return useSyncExternalStore(
     (on) => {
@@ -61,6 +76,7 @@ export function ParentReviews() {
         <p className="eyebrow prv-label">Parent reviews</p>
         <h2 id="prvT">Parents love us</h2>
         <div
+          ref={observeStage}
           className="prv-stage"
           role="region"
           aria-roledescription="carousel"

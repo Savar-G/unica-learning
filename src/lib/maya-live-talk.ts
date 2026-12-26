@@ -1,6 +1,7 @@
-import { numbersIn } from "@/lib/maya-live-board";
+import { reuseRead } from "@/lib/maya/read-reuse";
+import { numbersIn as parseNumbers } from "@/lib/maya-live-board";
 import { asSaid, twoHalves } from "@/lib/maya-live-line";
-import type { Spot } from "@/lib/maya-live-math";
+import { spotId, type Spot } from "@/lib/maya-live-math";
 import type { TraceTurn } from "@/lib/maya-trace";
 
 export interface Step { text: string; to: number; from?: number; early?: number }
@@ -35,21 +36,23 @@ const inOneBreath = (items: readonly Item[]): Item[] => items.reduce<Item[]>((al
   return joined ? [...all.slice(0, -1), { ...last!, text: joined }] : [...all, x];
 }, []);
 
-function answeredAt({ from, steps }: Said, last: number): number {
+type NumbersIn = (text: string) => readonly number[];
+
+function answeredAt({ from, steps }: Said, last: number, numbersIn: NumbersIn): number {
   const count = (i: number) => numbersIn(asSaid(steps[i].text)).length;
   let first = last;
   if (count(last)) while (first > 0 && count(first - 1) === count(last)) first--;
   return (count(last) ? steps[first].from : undefined) ?? steps[first - 1]?.to ?? from;
 }
 
-function growing(steps: readonly Step[], i: number): boolean {
+function growing(steps: readonly Step[], i: number, numbersIn: NumbersIn): boolean {
   if (i + 1 >= steps.length || steps[i + 1].to - steps[i].to > ONE_NUMBER_MS) return false;
   const [now, next] = [steps[i], steps[i + 1]].map((x) => numbersIn(asSaid(x.text)));
   return now.length > 0 && now.length === next.length && now.at(-1) !== next.at(-1);
 }
 
 export type Spelled = (text: string, turn: number, line?: number) => string;
-function heardBy(turns: readonly TraceTurn[], spelled: Spelled, spot: Spot, marks: TalkMarks, open: readonly Said[], until: number, late = false, maybe = false): Item[] {
+function heardBy(turns: readonly TraceTurn[], spelled: Spelled, spot: Spot, marks: TalkMarks, open: readonly Said[], numbersIn: NumbersIn, until: number, late = false, maybe = false): Item[] {
   const items: Item[] = [];
   const spoken = new Map<Item, MayaMark>();
   const froms = new Map<Item, number>();
@@ -57,8 +60,8 @@ function heardBy(turns: readonly TraceTurn[], spelled: Spelled, spot: Spot, mark
   const said = (mark: Said, turn: number, whole?: string) => {
     let last = mark.steps.findLastIndex((x) => (maybe ? x.early ?? x.to : x.to) <= until);
     if (last < 0) return;
-    while (growing(mark.steps, last)) last++;
-    at = answeredAt(mark, last);
+    while (growing(mark.steps, last, numbersIn)) last++;
+    at = answeredAt(mark, last, numbersIn);
     items.push({ child: true, text: last === mark.steps.length - 1 && whole ? whole : mark.steps[last].text, at, turn });
     froms.set(items.at(-1)!, mark.from);
   };
@@ -103,16 +106,31 @@ function written(items: readonly Item[], spot: Spot, hide: (text: string) => str
 }
 
 // External (GPT-Live, measured 2026-12-23): after the worker's shift, the end of a child's word is marked between 380 ms before and 20 ms after its real end, in steps of 200 ms.
-export function talkBefore(turns: readonly TraceTurn[], spelled: Spelled, spot: Spot, marks: TalkMarks, open: readonly Said[], hide: (text: string) => string): Moment & { other?: OtherMoment } {
+export function talkBefore(turns: readonly TraceTurn[], spelled: Spelled, spot: Spot, marks: TalkMarks, open: readonly Said[], hide: (text: string) => string, numbersIn: NumbersIn = parseNumbers): Moment & { other?: OtherMoment } {
   const from = marks.maya.find((x) => x.spot.turn === spot.turn && x.spot.line === spot.line)?.from;
-  if (from === undefined) return written(heardBy(turns, spelled, spot, marks, open, Infinity), spot, hide);
-  const at = (until: number, late = false) => heardBy(turns, spelled, spot, marks, open, from + until, late, until === MAYBE_BEFORE_MS);
+  if (from === undefined) return written(heardBy(turns, spelled, spot, marks, open, numbersIn, Infinity), spot, hide);
+  const at = (until: number, late = false) => heardBy(turns, spelled, spot, marks, open, numbersIn, from + until, late, until === MAYBE_BEFORE_MS);
   const [sure, maybe] = [at(-SURE_BEFORE_MS), at(MAYBE_BEFORE_MS)];
   const answers = [sure, maybe].map((items) => items.flatMap((x) => (x.child ? numbersIn(asSaid(x.text)) : [])).at(-1));
   const changed = answers[0] !== undefined && answers[1] !== undefined && answers[0] !== answers[1];
   const [main, late] = [maybe, at(MAYBE_BEFORE_MS, true)].map((items) => written(items, spot, hide));
   if (changed) return { ...main, other: written(at(-SURE_BEFORE_MS, true), spot, hide) };
   return { ...main, ...(JSON.stringify(main) === JSON.stringify(late) ? {} : { other: { ...late, order: true } }) };
+}
+
+function reuseByText<T extends string | readonly number[]>(read: (text: string) => T) {
+  const values = new Map<string, T>();
+  return (text: string) => reuseRead(values, text, () => read(text), (value) => value);
+}
+
+export function recoverMoments(moments: Map<string, string>, turns: readonly TraceTurn[], spelled: Spelled, marks: TalkMarks, hide: (text: string) => string): void {
+  if (marks.maya.length === 0) return;
+  const numbersIn = reuseByText(parseNumbers);
+  const redact = reuseByText(hide);
+  for (const { spot } of marks.maya) {
+    const { talk, before, other } = talkBefore(turns, spelled, spot, marks, [], redact, numbersIn);
+    moments.set(spotId(spot), JSON.stringify([talk, before, other]));
+  }
 }
 
 const isSaid = (x: Partial<Said> | null | undefined): x is Said => Number.isFinite(x?.from) && Array.isArray(x?.steps) && x.steps.every((s) => typeof s?.text === "string" && Number.isFinite(s.to) && [s.from, s.early].every((at) => at === undefined || Number.isFinite(at)));

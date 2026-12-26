@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import Image from "next/image";
 import type { ScanPreview as Preview } from "@/lib/scan-crops";
 import { REFUSED, retakeGuidance } from "@/lib/scan-refusal-copy";
@@ -29,13 +29,6 @@ export function ScanPreview({ photo, child, onRetake, onSendAnyway, onProblem }:
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [canRetry, setCanRetry] = useState(false);
-  const urls = useRef<string[]>([]);
-
-  const clear = useCallback(() => {
-    for (const url of urls.current) URL.revokeObjectURL(url);
-    urls.current = [];
-    setImages({});
-  }, []);
 
   useEffect(() => {
     let live = true;
@@ -44,6 +37,32 @@ export function ScanPreview({ photo, child, onRetake, onSendAnyway, onProblem }:
     let deadlineTimer: ReturnType<typeof setTimeout> | undefined;
     let stopWaiting: (() => void) | undefined;
     const base = `/api/account/scans/${photo}/preview`;
+    const imageRequests = new AbortController();
+    const { signal } = imageRequests;
+    const urls: string[] = [];
+    const clearImages = () => {
+      if (signal.aborted) return;
+      imageRequests.abort();
+      for (const url of urls) URL.revokeObjectURL(url);
+      urls.length = 0;
+      setImages({});
+    };
+    const loadImage = async (part: string) => {
+      try {
+        const image = await fetch(`${base}/${part}`, { cache: "no-store", signal });
+        if (signal.aborted) return;
+        if (!image.ok) throw new Error("unavailable");
+        const blob = await image.blob();
+        if (signal.aborted) return;
+        const url = URL.createObjectURL(blob);
+        urls.push(url);
+        setImages((held) => ({ ...held, [part]: url }));
+      } catch {
+        if (signal.aborted) return;
+        clearImages();
+        setFailed(true);
+      }
+    };
     const load = async (tries: number) => {
       const response = await fetch(base, { method: "POST", cache: "no-store" });
       if (!live) return;
@@ -79,21 +98,20 @@ export function ScanPreview({ photo, child, onRetake, onSendAnyway, onProblem }:
       setPreview(answer);
       if (answer.status === "refused" && answer.reason === "check-timeout") { timer = setTimeout(() => setCanRetry(true), answer.retryInMs ?? 0); return; }
       if (answer.status !== "ready") return;
-      await Promise.all([answer.straight.part, ...answer.crops.map((c) => c.part)].map(async (part) => {
-        const image = await fetch(`${base}/${part}`, { cache: "no-store" });
-        if (!image.ok) throw new Error("unavailable");
-        const blob = await image.blob();
-        if (!live) return;
-        const url = URL.createObjectURL(blob);
-        urls.current.push(url);
-        setImages((held) => ({ ...held, [part]: url }));
-      }));
+      for (const { part } of [answer.straight, ...answer.crops]) void loadImage(part);
     };
     void load(WAIT_TRIES).catch(() => { if (live) setFailed(true); });
-    const hide = () => { live = false; clear(); };
-    window.addEventListener("pagehide", hide);
-    return () => { live = false; if (timer) clearTimeout(timer); if (checkTimer) clearTimeout(checkTimer); if (deadlineTimer) clearTimeout(deadlineTimer); stopWaiting?.(); window.removeEventListener("pagehide", hide); clear(); };
-  }, [photo, attempt, clear]);
+    const dispose = () => {
+      live = false;
+      clearTimeout(timer);
+      clearTimeout(checkTimer);
+      clearTimeout(deadlineTimer);
+      stopWaiting?.();
+      clearImages();
+    };
+    window.addEventListener("pagehide", dispose);
+    return () => { window.removeEventListener("pagehide", dispose); dispose(); };
+  }, [photo, attempt]);
 
   const problem = check?.state === "done" ? check.problem : null;
   useEffect(() => { onProblem?.(photo, problem); }, [photo, problem, onProblem]);

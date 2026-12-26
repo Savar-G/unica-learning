@@ -4,7 +4,7 @@ import type { Database } from "@/lib/database";
 import { childPlanAccess as sharedChildPlanAccess } from "@/lib/plan-access";
 import { markedFamily } from "@/lib/scan-pages-access";
 import type { ScanAccessReads } from "@/lib/scan-pages-access";
-import { isUuid } from "@/lib/workbook-content";
+import { isUuid } from "@/lib/uuid";
 
 export type Env = Readonly<Record<string, string | undefined>>;
 

@@ -193,29 +193,22 @@ button.report-v2-action:disabled { cursor: wait; }
   transform: translateX(-33px) rotate(5deg);
 }
 .report-v2-sample-sheet:first-child { transform: translate(-79px, 3px) rotate(-8deg); }
-.report-v2-sample-heading {
-  margin-bottom: 4px;
-  padding-bottom: 3px;
-  border-bottom: 1px solid var(--report-ink);
-  font-size: 6px;
-  font-weight: 500;
-  line-height: 1;
-  text-transform: uppercase;
-}
-.report-v2-sample-title { margin-bottom: 4px; font-size: 8px; font-weight: 600; line-height: 1.1; }
+.report-v2-sample-head { display: flex; align-items: end; justify-content: space-between; gap: 6px; margin-bottom: 5px; }
+.report-v2-sample-title { font-size: 7.5px; font-weight: 500; line-height: 1.1; letter-spacing: -.01em; }
+.report-v2-sample-time { flex: none; width: 28px; border-bottom: .5px solid var(--report-ink); font: 400 4px/1.5 "Geist Mono", var(--mono); }
 .report-v2-sample-example {
   display: flex;
   padding: 3px 4px;
-  border-inline-start: 2px solid #d69b20;
-  background: #f7f0e3;
+  border: .5px solid var(--report-ink);
 }
 .report-v2-card .report-v2-sample-sheet ol { display: grid; gap: 3px; margin: 5px 0 0; padding: 0; list-style: none; }
 .report-v2-card .report-v2-sample-sheet li { display: flex; align-items: center; gap: 3px; margin: 0; }
+.report-v2-sample-sheet li > b { font-weight: 600; font-size: 5px; }
 .report-v2-sample-expression { display: inline-flex; align-items: center; gap: 2px; white-space: nowrap; }
 .report-v2-sample-sheet :is(li, .report-v2-sample-expression) { font: 500 6.5px/1 "Geist Mono", var(--mono); }
 .report-v2-sample-fraction { display: inline-grid; min-width: 4px; text-align: center; }
 .report-v2-sample-fraction > span:first-child { border-bottom: 1px solid currentColor; }
-.report-v2-sample-answer { flex: 1; min-width: 7px; height: 6px; border-bottom: 1px solid #98958b; }
+.report-v2-sample-answer { flex: none; width: 22px; height: 7px; margin-left: auto; border: .5px solid var(--report-ink); border-radius: 1px; }
 .report-v2-maya-board {
   position: absolute;
   inset: 16px 14px;
@@ -445,6 +438,7 @@ button.report-v2-action:disabled { cursor: wait; }
   .report-v2-findings summary { padding-block: .2rem; font-size: .9em; font-weight: 500; }
   .report-v2-footer { font-size: 12.5px; line-height: 1.5; }
   .pd-shell .report-v2-card :is(.report-v2-placement .report-v2-where, .report-v2-section > h2) {
+    margin: 0;
     font-size: var(--parent-section-size);
     font-weight: var(--parent-section-weight);
   }

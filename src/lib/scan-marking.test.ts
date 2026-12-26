@@ -1165,11 +1165,14 @@ it.each(["correction", "same-result save"])("keeps mastery when a later %s repla
   expect(effectiveSkillMarks(changed)[0]).toMatchObject({ right: true, at: "2026-10-01T19:00:00Z" });
   const memory = memoryChildProfiles({ children: [{ id: C, parentId: P, grade: 3 }] });
   const profiles = { ...memory.profiles, marks: async () => ({ revision: 1, items: originals }) };
-  expect((await rebuildChildProfile(C, { profiles, events: memory.events })).built).toBe(true);
-  expect(memory.history().filter((row) => row.standard === "3.3").map((row) => row.state)).toEqual(["mastered"]);
+  expect(await rebuildChildProfile(C, { profiles, events: memory.events })).toMatchObject({ built: true, skillStates: { outcome: "recorded", changes: 1 } });
+  const history = memory.history();
+  expect(history).toMatchObject([{
+    standard: "3.3", state: "mastered", reason: "held_on_review", evidenceSource: "pages", evidenceAt: "2026-10-04T19:00:00.000Z",
+  }]);
   profiles.marks = async () => ({ revision: 2, items: changed });
-  expect((await rebuildChildProfile(C, { profiles, events: memory.events })).built).toBe(true);
-  expect(memory.history().filter((row) => row.standard === "3.3").map((row) => row.state)).toEqual(["mastered"]);
+  expect(await rebuildChildProfile(C, { profiles, events: memory.events })).toMatchObject({ built: true, skillStates: { outcome: "recorded", changes: 0 } });
+  expect(memory.history()).toEqual(history);
 });
 
 describe("S4 whole-page readings", () => {

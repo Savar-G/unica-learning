@@ -2,8 +2,9 @@ import "server-only";
 import { randomBytes } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { toJson, type Database } from "@/lib/database";
-import type { Grade, StartState } from "@/lib/assessment";
-import { isUuid, toAttempt } from "@/lib/assessment-store";
+import { isGrade, MISCONCEPTIONS, REPORTED_STRAND, type AdaptiveBlock, type Grade, type Question, type StartState } from "@/lib/assessment";
+import { isUuid, toAttempt, type AttemptRow } from "@/lib/assessment-store";
+import { isPlainObject } from "@/lib/input-validation";
 import { retakeState, startStates, StoreError, type AttemptStore, type RetakeState } from "@/lib/test-attempt";
 import { adminClient } from "@/lib/supabase-auth";
 import type { FactsStore } from "@/lib/test-attempt";
@@ -16,8 +17,54 @@ import { WORK_BUCKET } from "@/lib/work-store";
 const iso = (ms: number) => new Date(ms).toISOString();
 
 const ATTEMPT_COLUMNS = "id, status, started_at, last_answer_at, resume_until, completed_at";
+const TEST_COLUMNS = `${ATTEMPT_COLUMNS}, route, stage3_route, break_started_at, break_ended_at, help`;
+const LEGACY_OR_VERSIONED_ADAPTIVE = "test->adaptive.is.null,test->adaptive->>version.not.is.null";
+type TestRow = AttemptRow & Pick<Database["public"]["Tables"]["assessments"]["Row"], "route" | "stage3_route" | "break_started_at" | "break_ended_at" | "help">;
+
+function isStoredQuestion(q: unknown): q is Question {
+  const text = (value: unknown) => typeof value === "string";
+  return isPlainObject(q) && text(q.id) && text(q.templateId) && isGrade(q.level)
+    && text(q.strand) && Object.hasOwn(REPORTED_STRAND, q.strand)
+    && (q.format === "choice" || q.format === "number") && typeof q.whiteboard === "boolean"
+    && (q.showWork === undefined || typeof q.showWork === "boolean")
+    && text(q.prompt) && text(q.readAloud) && text(q.answer)
+    && isPlainObject(q.values) && Object.values(q.values).every(Number.isFinite)
+    && Array.isArray(q.wrong) && q.wrong.every(w => isPlainObject(w) && text(w.value)
+      && text(w.misconception) && Object.hasOwn(MISCONCEPTIONS, w.misconception))
+    && (q.choices === undefined || (Array.isArray(q.choices) && q.choices.every(text)))
+    && (q.say === undefined || (isPlainObject(q.say) && Object.values(q.say).every(text)))
+    && (q.figure === undefined || (isPlainObject(q.figure) && q.figure.kind === "bars" && Array.isArray(q.figure.bars)
+      && q.figure.bars.every(bar => isPlainObject(bar) && text(bar.label) && Number.isFinite(bar.value))));
+}
+
+function isStoredBlockList(blocks: unknown): blocks is AdaptiveBlock[] {
+  return Array.isArray(blocks) && blocks.every(block => isPlainObject(block) && isGrade(block.level)
+    && (block.purpose === "search" || block.purpose === "confirm" || block.purpose === "coverage" || block.purpose === "workbook-placement")
+    && Array.isArray(block.questions) && block.questions.every(isStoredQuestion));
+}
 
 export function attemptStore(admin: SupabaseClient<Database>): AttemptStore {
+  async function withAnswers(row: TestRow) {
+    const { data, error } = await admin.from("answers")
+      .select("question_id, response, time_ms").eq("assessment_id", row.id).order("position");
+    if (error) throw new StoreError("answers load failed", error.message);
+    return {
+      attempt: toAttempt(row),
+      answers: (data ?? []).map((a) => ({ questionId: a.question_id, response: a.response, timeMs: a.time_ms })),
+      ...(row.break_started_at && { break: { startedAt: Date.parse(row.break_started_at), ended: row.break_ended_at != null } }),
+      help: row.help,
+      route: row.route,
+      stage3Route: row.stage3_route,
+    };
+  }
+
+  const load: AttemptStore["load"] = async (parent, id) => {
+    const { data: row, error } = await admin.from("assessments").select(`${TEST_COLUMNS}, test`)
+      .eq("id", id).eq("parent_id", parent).maybeSingle();
+    if (error) throw new StoreError("load failed", error.message);
+    return row && { ...await withAnswers(row), test: row.test };
+  };
+
   return {
     ...factsStore(admin),
     ...shownStore(admin),
@@ -45,23 +92,25 @@ export function attemptStore(admin: SupabaseClient<Database>): AttemptStore {
       }));
     },
 
-    async load(parent, id) {
-      const { data: row, error } = await admin.from("assessments").select(`${ATTEMPT_COLUMNS}, test, route, stage3_route, break_started_at, break_ended_at, help`)
+    load,
+    async loadQuestions(parent, id) {
+      const { data: row, error } = await admin.from("assessments").select(`${TEST_COLUMNS},
+        profile:test->profile, seed:test->seed, stage1:test->stage1, stage2:test->stage2, stage3:test->stage3,
+        blocks:test->adaptive->blocks, locked:test->adaptive->locked, version:test->adaptive->version,
+        complete:test->adaptive->complete, sufficientEvidence:test->adaptive->sufficientEvidence`)
         .eq("id", id).eq("parent_id", parent)
-        .maybeSingle();
+        .or(LEGACY_OR_VERSIONED_ADAPTIVE).maybeSingle();
       if (error) throw new StoreError("load failed", error.message);
-      if (!row) return null;
-      const { data: answers, error: answersError } = await admin.from("answers")
-        .select("question_id, response, time_ms").eq("assessment_id", id).order("position");
-      if (answersError) throw new StoreError("answers load failed", answersError.message);
+      if (!row) return load(parent, id);
+      const { profile, seed, stage1, stage2, stage3, blocks, locked, version, complete, sufficientEvidence } = row;
+      if (!profile || !Number.isInteger(seed) || !Array.isArray(stage1) || !stage2) return load(parent, id);
+      const test = { profile, seed, stage1, stage2, ...(stage3 && { stage3 }) };
+      if (version === null) return { ...await withAnswers(row), test };
+      if (!isStoredBlockList(blocks) || typeof locked !== "number" || !Number.isInteger(locked) || (version !== 1 && version !== 2)
+        || typeof complete !== "boolean" || typeof sufficientEvidence !== "boolean") return load(parent, id);
       return {
-        attempt: toAttempt(row),
-        test: row.test,
-        answers: (answers ?? []).map((a) => ({ questionId: a.question_id, response: a.response, timeMs: a.time_ms })),
-        ...(row.break_started_at && { break: { startedAt: Date.parse(row.break_started_at), ended: row.break_ended_at != null } }),
-        help: row.help,
-        route: row.route,
-        stage3Route: row.stage3_route,
+        ...await withAnswers(row),
+        test: { ...test, adaptive: { blocks, locked, version, complete, sufficientEvidence } },
       };
     },
 

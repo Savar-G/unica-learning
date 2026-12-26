@@ -2,7 +2,7 @@ import "server-only";
 import { createHash } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { answersAddUp, reportShowsPlacement } from "@/lib/area-level-check";
-import { BC_SKILL_MAP, REPORTED_STRAND, profileSkillResults, reportCallsUnreliable, restoreSession, testAreaAnswers, type AreaAnswer, type Grade } from "@/lib/assessment";
+import { BC_SKILL_MAP, REPORTED_STRAND, isGrade, profileSkillResults, reportCallsUnreliable, restoreSession, testAreaAnswers, type AreaAnswer, type Grade } from "@/lib/assessment";
 import type { Database } from "@/lib/database";
 import { LEARNING_COLUMNS } from "@/lib/learning-style";
 import { chatFamilyGate } from "@/lib/maya-chat";
@@ -14,23 +14,71 @@ import type { ParentViewReader } from "@/lib/parent-view";
 import type { StateChange } from "@/lib/progress-series";
 import { pinIsSet } from "@/lib/parent-pin-server";
 import { familyOpenPlanChildren } from "@/lib/plan-access";
-import { scanMarkingReader, markingCommand } from "@/lib/scan-marking-reader";
+import { readMarkHistory } from "@/lib/mark-history";
+import { markingCommand } from "@/lib/scan-marking-reader";
 import { effectiveHelpMarks, effectiveSkillMarks } from "@/lib/scan-marking";
-import { itemKey, markingEvent } from "@/lib/scan-observation";
+import { itemKey, markingEvent, type ItemIdentity } from "@/lib/scan-observation";
 import { scanReleased } from "@/lib/scan-pages-access";
 import { readCountedPages } from "@/lib/supabase-counted-pages";
 import { workbookStandardsFor } from "@/lib/workbook-store";
 import { withAnswers } from "@/lib/test-attempt";
 import { attemptStore } from "@/lib/test-attempt-server";
 import { adminClient, parentId, sessionClient } from "@/lib/supabase-auth";
+import { isUuid } from "@/lib/uuid";
 
-async function markedQuestions(admin: SupabaseClient<Database>, parent: string, workbooks: readonly string[]): Promise<Map<string, string>> {
-  const books = await Promise.all(workbooks.map((book) => readCountedPages((from, to) => admin.from("workbook_questions")
-    .select("page_id, question_number, qid:package->>id, standard:package->skill->>standard", { count: "exact" })
-    .eq("parent_id", parent).eq("workbook_id", book).order("id").range(from, to))))
-    .catch((cause) => { throw new Error("overview questions read failed", { cause }); });
-  return new Map(books.flatMap((rows, i) => rows.flatMap((row) => row.qid && row.standard
-    ? [[`${workbooks[i]}:${row.page_id}:${row.question_number}:${row.qid}`, row.standard] as const] : [])));
+// External (PostgREST): both IN lists travel in the URL. 80 UUIDs at 39 bytes each (including %2C) keep it under 4 KB.
+const QUESTION_FILTER_IDS = 80;
+const MULTI_BOOK_PAGES = 40;
+const QUESTION_CONCURRENCY = 40;
+const QUESTION_COLUMNS = "page_id, question_number, qid:package->>id, standard:package->skill->>standard";
+
+async function markedQuestions(admin: SupabaseClient<Database>, parent: string, originals: readonly ItemIdentity[]): Promise<Map<string, string>> {
+  const pagesByBook = new Map<string, Set<string>>();
+  for (const { workbookId, pageId } of originals) {
+    if (!isUuid(pageId)) continue;
+    const pages = pagesByBook.get(workbookId) ?? new Set<string>();
+    pages.add(pageId);
+    pagesByBook.set(workbookId, pages);
+  }
+  const batches: { books: string[]; pages: string[] }[] = [];
+  for (const [book, pages] of pagesByBook) {
+    let batch = batches.at(-1);
+    if (!batch || batch.pages.length + pages.size > MULTI_BOOK_PAGES ||
+        batch.books.length + batch.pages.length + 1 + pages.size > QUESTION_FILTER_IDS) {
+      batch = { books: [], pages: [] };
+      batches.push(batch);
+    }
+    batch.books.push(book);
+    batch.pages.push(...pages);
+  }
+
+  const questions = new Map<string, string>();
+  const controller = new AbortController();
+  async function readBatch({ books, pages }: typeof batches[number]) {
+    const single = books.length === 1 ? books[0] : null;
+    const rows = await readCountedPages((from, to) => {
+      const table = admin.from("workbook_questions");
+      const query = single
+        ? table.select(QUESTION_COLUMNS, { count: "exact" }).eq("workbook_id", single)
+        : table.select(`workbook_id, ${QUESTION_COLUMNS}`, { count: "exact" }).in("workbook_id", books);
+      if (pages.length < QUESTION_FILTER_IDS) query.in("page_id", pages);
+      return query.eq("parent_id", parent).order("id").range(from, to).abortSignal(controller.signal);
+    });
+    for (const row of rows) {
+      const book = single ?? ("workbook_id" in row ? row.workbook_id : null);
+      if (typeof book !== "string" || !pagesByBook.get(book)?.has(row.page_id) || !row.qid || !row.standard) continue;
+      questions.set(`${book}:${row.page_id}:${row.question_number}:${row.qid}`, row.standard);
+    }
+  }
+  try {
+    for (let i = 0; i < batches.length; i += QUESTION_CONCURRENCY) {
+      await Promise.all(batches.slice(i, i + QUESTION_CONCURRENCY).map(readBatch));
+    }
+  } catch (cause) {
+    controller.abort();
+    throw new Error("overview questions read failed", { cause });
+  }
+  return questions;
 }
 
 export function parentViewReader(session: SupabaseClient<Database>, parent: string, admin: SupabaseClient<Database> | null, env: Readonly<Record<string, string | undefined>> = process.env): ParentViewReader {
@@ -94,6 +142,19 @@ export function parentViewReader(session: SupabaseClient<Database>, parent: stri
       const { data, error } = await admin.from("child_plan_states").select("child_id, kind").eq("parent_id", parent);
       if (error) throw new Error(`plans read: ${error.message}`);
       return data.map((p) => ({ childId: p.child_id, kind: p.kind }));
+    },
+    async workingLevel({ id, childId }) {
+      if (!admin) throw new Error("test result read: no secret key");
+      const [test, report] = await Promise.all([
+        admin.from("assessments").select("id").eq("id", id).eq("parent_id", parent).eq("child_id", childId).eq("status", "completed").maybeSingle(),
+        session.from("reports").select("level:model->level").eq("assessment_id", id).eq("child_id", childId).maybeSingle(),
+      ]);
+      if (test.error) throw new Error(`assessment read: ${test.error.message}`);
+      if (report.error) throw new Error(`report read: ${report.error.message}`);
+      if (!test.data || !report.data) return null;
+      const { level } = report.data;
+      if (level == null) throw new Error("report read: missing level");
+      return isGrade(level.working) ? level.working : null;
     },
     async testResult(assessmentId) {
       if (!admin) throw new Error("test result read: no secret key");
@@ -166,22 +227,22 @@ export function parentViewReader(session: SupabaseClient<Database>, parent: stri
       if (owner.error) throw new Error("overview progress owner read failed");
       if (!owner.data) return null;
       const command = markingCommand(admin);
-      const reads = scanMarkingReader(admin);
       for (let attempt = 0; attempt < 3; attempt++) {
         const revision = await command("revision", parent, null, null, { child: childId });
         if (typeof revision !== "number") throw new Error("overview marking revision unavailable");
         const [items, books] = await Promise.all([
-          reads.effective(parent, childId),
+          readMarkHistory(admin, parent, childId, { revision }),
           session.from("workbooks").select("id, printed_revision").eq("child_id", childId).eq("status", "shipped"),
         ]);
         if (books.error) throw new Error("overview progress read failed");
+        if (!items) continue;
         const shipped = new Map(books.data.map((book) => [book.id, book.printed_revision]));
         const originals = items.flatMap((item) => {
           const id = item.expected.identity, decision = markingEvent(item.expected, item.observation);
           const counts = shipped.has(id.workbookId) && shipped.get(id.workbookId) === id.printedRevision && item.originalEvent && item.eventId && decision.publish;
           return counts ? [{ item, event: item.originalEvent!, right: decision.result === "right" }] : [];
         });
-        const questions = await markedQuestions(admin, parent, [...new Set(originals.map(({ item }) => item.expected.identity.workbookId))]);
+        const questions = await markedQuestions(admin, parent, originals.map(({ item }) => item.expected.identity));
         const standards = new Map(BC_SKILL_MAP.standards.map((standard) => [standard.code, standard]));
         const seen = new Set<string>();
         const marks: AreaAnswer[] = [];
@@ -199,13 +260,7 @@ export function parentViewReader(session: SupabaseClient<Database>, parent: stri
           marks.push({ area: REPORTED_STRAND[standard.strand], level: standard.grade, correct: right });
         }
         if (await command("revision", parent, null, null, { child: childId }) !== revision) continue;
-        const labels = new Map<string, string | null>();
-        const markedBooks = [...new Set(items.map((item) => item.expected.identity.workbookId))];
-        const pageRows = await Promise.all(markedBooks.map((id) => session.from("workbook_pages").select("id, day_label").eq("workbook_id", id)));
-        pageRows.forEach((rows, i) => {
-          if (rows.error) console.error("[parent-view] page day labels read failed");
-          else for (const row of rows.data) labels.set(`${markedBooks[i]}:${row.id}`, row.day_label);
-        });
+        const labels = await markedDayLabels(session, parent, items.map((item) => item.expected.identity));
         const dayOf = (workbookId: string, pageId: string) => {
           const day = dayNumber(labels.get(`${workbookId}:${pageId}`) ?? null);
           return day === null ? null : `${workbookId}:${day}`;
@@ -276,6 +331,63 @@ export function parentViewReader(session: SupabaseClient<Database>, parent: stri
       };
     },
   };
+}
+
+// External (PostgREST): IN filters travel in the URL. 64 UUIDs encode to about 2.5 KB.
+const LABEL_BATCH = 64;
+
+async function markedDayLabels(session: SupabaseClient<Database>, parent: string, items: readonly ItemIdentity[]) {
+  const pages = new Map<string, ItemIdentity>();
+  for (const item of items) pages.set(`${item.workbookId}:${item.pageId}`, item);
+  const labels = new Map<string, string | null>();
+
+  function save(book: string, row: { id: string; day_label: string | null }) {
+    const key = `${book}:${row.id}`;
+    if (pages.has(key)) labels.set(key, row.day_label);
+  }
+
+  async function readBook(book: string, ids?: string[]) {
+    try {
+      const rows = await readCountedPages((from, to) => {
+        const query = session.from("workbook_pages").select("id, day_label", { count: "exact" })
+          .eq("parent_id", parent).eq("workbook_id", book);
+        return (ids ? query.in("id", ids) : query).order("id").range(from, to);
+      });
+      for (const row of rows) save(book, row);
+    } catch { console.error("[parent-view] page day labels read failed"); }
+  }
+
+  const retries = new Map<string, Promise<void>>();
+  async function readBatch(batch: ItemIdentity[]) {
+    const ids = batch.map((p) => p.pageId);
+    try {
+      // External (supabase-js): GET retries back off for seven seconds. Leave that retry budget to the per-book fallback.
+      const rows = await readCountedPages((from, to) => session.from("workbook_pages")
+        .select("id, workbook_id, day_label", { count: "exact" }).eq("parent_id", parent)
+        .in("id", ids).order("id").range(from, to).retry(false));
+      for (const row of rows) save(row.workbook_id, row);
+    } catch {
+      for (const { workbookId } of batch) {
+        if (!retries.has(workbookId)) retries.set(workbookId, readBook(workbookId));
+      }
+    }
+  }
+
+  const books = Map.groupBy(pages.values(), (p) => p.workbookId);
+  const small = [...books.values()].filter((marked) => marked.length <= LABEL_BATCH);
+  const sparse = small.flat();
+  const batchingSavesRequests = Math.ceil(sparse.length / LABEL_BATCH) < small.length;
+  const reads: Promise<void>[] = [];
+  for (const [book, marked] of books) {
+    if (marked.length > LABEL_BATCH) reads.push(readBook(book));
+    else if (!batchingSavesRequests) reads.push(readBook(book, marked.map((p) => p.pageId)));
+  }
+  if (batchingSavesRequests) {
+    for (let i = 0; i < sparse.length; i += LABEL_BATCH) reads.push(readBatch(sparse.slice(i, i + LABEL_BATCH)));
+  }
+  await Promise.all(reads);
+  await Promise.all(retries.values());
+  return labels;
 }
 
 export async function signedInParentView(): Promise<ParentViewReader | null> {

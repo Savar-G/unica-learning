@@ -1,6 +1,6 @@
 import { isUuid } from "@/lib/workbook-content";
 import { scanSession, scanJson } from "@/lib/scan-photo-server";
-import { markingAccess } from "@/lib/scan-marking-server";
+import { markingAccess } from "@/lib/scan-marking-access";
 import { scanHistoryStore } from "@/lib/scan-history-reader";
 import { scanHistoryVersion } from "@/lib/scan-history-version";
 import { HISTORY_LIST_PAGES, readScanHistory, WHOLE_BOOK_PAGES } from "@/lib/scan-history";

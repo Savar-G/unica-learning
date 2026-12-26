@@ -11,6 +11,7 @@ import type { ChildView } from "@/lib/parent-view";
 import * as preview from "@/lib/progress-preview";
 import { curriculumFor } from "@/lib/workbook-curriculum";
 import * as progressServer from "@/lib/progress-preview-server";
+import * as reportLoading from "@/lib/report-loading";
 import { sampleReportWithBook } from "@/lib/sample-book-one";
 
 vi.mock("server-only", () => ({}));
@@ -20,7 +21,11 @@ const chats = vi.hoisted(() => ({ value: new Map<string, import("@/lib/maya-chat
 vi.mock("@/lib/maya-chat-server", () => ({ parentChatUsage: async () => chats.value }));
 vi.mock("@/lib/parent-pin-server", () => ({ pinIsSet: async () => false }));
 const mayaNotice = vi.hoisted(() => ({ due: false, books: [] as { id: string; childId: string; number: number; status: string }[] }));
-vi.mock("@/lib/workbook-store", () => ({ workbookStore: () => ({ childWorkbooks: async (child: string) => mayaNotice.books.filter((b) => b.childId === child) }) }));
+vi.mock("@/lib/account-workbooks", () => ({
+  currentWorkbooks: async (_db: unknown, ids: readonly string[]) => new Map(mayaNotice.books
+    .filter((book) => ids.includes(book.childId) && book.status === "shipped")
+    .map((book) => [book.childId, { number: book.number }])),
+}));
 vi.mock("@/lib/maya-notice-server", () => ({ mayaNoticeDueForFamily: async () => mayaNotice.due }));
 const planNote = vi.hoisted(() => ({ closed: null as null | { reason: string; child: string | null } }));
 vi.mock("@/components/plan-closed-note", () => ({
@@ -56,6 +61,11 @@ vi.mock("@/lib/parent-dashboard-server", () => ({
   dashboardOverview: async () => { overview.reads++; return overview.value; },
 }));
 const family = vi.hoisted(() => ({ postal: "V3S 1A1" as string | null, timeZone: null as string | null, olderChild: false, card: false, signedOut: false, report: false, reportVersion: null as 2 | null, retakeReport: false }));
+const reportRows: Record<string, unknown>[] = [];
+const shippedReport = {
+  id: "00000000-0000-4000-8000-000000000002", child_id: "c1", created_at: "2026-02-02",
+  adaptive_version: 2, grade: 4, working: 3, mastered: true, assessment: { completed_at: "2026-02-01T06:30:00Z" },
+};
 const plan = vi.hoisted(() => ({ ended: false }));
 const opensAt = Date.parse("2026-11-18T04:29:00Z");
 const start = vi.hoisted(() => ({
@@ -80,13 +90,14 @@ vi.mock("@/lib/supabase-auth", () => {
         const rows: Record<string, Record<string, unknown>[]> = {
           parents: [{ name: "Alex Family", email: "alex@example.com", postal: family.postal, time_zone: family.timeZone }],
           children: [{ id: "c1", parent_id: "p1", created_at: "2021-01-01", first_name: "Asha", grade: 3, province: "BC", country: null, subdivision: null }, ...(family.olderChild ? [{ id: "z-old", parent_id: "p1", created_at: "2020-01-01", first_name: "Sam", grade: 4, province: "ON", country: null, subdivision: null }] : [])],
-          reports: family.report ? [{ id: "r1", child_id: "c1", adaptive_version: family.reportVersion }] : [],
+          reports: reportRows.length ? reportRows : family.report ? [{ id: "r1", child_id: "c1", adaptive_version: family.reportVersion }] : [],
           assessments: [{ child_id: "c1" }, { child_id: "z-old" }],
           card_setups: family.card ? [{ card_saved_at: "2026-11-01T00:00:00Z" }] : [{ card_saved_at: null }],
           child_plan_states: plan.ended ? [{ parent_id: "p1", child_id: "c1", kind: "ended", next_charge_at: null, ends_at: null, monthly_cents: 7999, ending_free: false }] : [],
         };
         let data = rows[table] ?? [];
-        const project = (row: Record<string, unknown>) => Object.fromEntries(Object.entries(row).filter(([key]) => columns.split(/,\s*/).some(column => column === key || column.startsWith(`${key}:`))));
+        const fields = columns.trim().split(/,\s*/);
+        const project = (row: Record<string, unknown>) => Object.fromEntries(Object.entries(row).filter(([key]) => fields.some(column => column === key || column.startsWith(`${key}:`))));
         const query = {
           order: (key: string) => { if (key === "created_at") data.sort((a, b) => String(a[key]).localeCompare(String(b[key]))); return query; },
           eq: (key: string, value: string) => { if (key === "id" || key === "parent_id") data = data.filter((r) => r[key] === value); return query; },
@@ -117,6 +128,8 @@ beforeEach(() => {
   family.report = false;
   family.reportVersion = null;
   family.retakeReport = false;
+  reportRows.length = 0;
+  mayaNotice.books = [];
   family.signedOut = false;
   plan.ended = false;
   scanning.enabled = false;
@@ -239,7 +252,7 @@ it("shows no goal sentence once the child has a shipped workbook, and reads only
   family.report = true;
   const loadProgress = vi.spyOn(progressServer, "homeProgress");
   vi.spyOn(preview, "progressPreview").mockImplementation(preview.createProgressPreview(() => curriculumFor("bc")));
-  mayaNotice.books = [{ id: "w1", childId: "c1", number: 1, status: "shipped" }];
+  mayaNotice.books = [{ id: "w1", childId: "c1", number: 11, status: "shipped" }];
   let out: string;
   try {
     out = renderToStaticMarkup(createElement("div", null, await Account({ params: Promise.resolve({}), searchParams: Promise.resolve({}) })));
@@ -247,7 +260,62 @@ it("shows no goal sentence once the child has a shipped workbook, and reads only
     mayaNotice.books = [];
   }
   expect(loadProgress.mock.lastCall?.[2]).toEqual([]);
+  expect(out).toContain("<b>Workbook 11</b>");
   expect(out).not.toContain("We can help");
+});
+
+describe("placement after shipping", () => {
+  const render = async () => renderToStaticMarkup(await Account({ params: Promise.resolve({}), searchParams: Promise.resolve({}) }));
+  beforeEach(() => {
+    family.olderChild = true;
+    family.postal = null;
+    mayaNotice.books = [{ id: "w1", childId: "c1", number: 1, status: "shipped" }];
+    reportRows.push(
+      { ...shippedReport, id: "00000000-0000-4000-8000-000000000003", created_at: "2026-02-03", adaptive_version: null },
+      { ...shippedReport, id: "00000000-0000-4000-8000-000000000001", created_at: "2026-02-01", working: 1 },
+    );
+  });
+
+  it.each([
+    [null, null, "one grade below where we would expect them to be in February."],
+    [null, "V3S 1A1", "on track for Grade 4 in January."],
+    ["America/Toronto", "V3S 1A1", "one grade below where we would expect them to be in February."],
+  ])("uses the newest adaptive report, the matching name and the family month (%s, %s)", async (zone, postal, expected) => {
+    family.timeZone = zone;
+    family.postal = postal;
+    reportRows.push(shippedReport);
+    const load = vi.spyOn(reportLoading, "loadReportView");
+    const out = await render();
+    expect(load).not.toHaveBeenCalled();
+    expect(out).toContain("Asha has mastered Grade 3 work");
+    expect(out).toContain(expected);
+    expect(out).toContain(`href="/account/report/${shippedReport.id}"`);
+    expect(out).not.toMatch(/Sam has mastered|#rpt-progress/);
+  });
+
+  it.each([null, { completed_at: null }])("does not fall back to older progress without a completed assessment (%j)", async (assessment) => {
+    reportRows.push({ ...shippedReport, assessment });
+    expect(await render()).not.toContain("acct-goal-say");
+  });
+
+  it("still loads the newest report of any version for a sibling without a shipment", async () => {
+    reportRows.push(
+      { ...shippedReport, child_id: "z-old", id: "newer-legacy", created_at: "2026-02-04", adaptive_version: null },
+      { ...shippedReport, child_id: "z-old" },
+    );
+    const load = vi.spyOn(reportLoading, "loadReportView");
+    const out = await render();
+    expect(load.mock.calls.map(([, id]) => id)).toEqual(["newer-legacy"]);
+    expect(out).toContain("Asha has mastered Grade 1 work");
+  });
+
+  it.each([
+    [false, "The test suggests Asha is starting with kindergarten math."],
+    [true, "Asha has mastered Kindergarten work"],
+  ])("keeps working level zero distinct from a retake (mastered %s)", async (mastered, expected) => {
+    reportRows.push({ ...shippedReport, working: 0, mastered });
+    expect(await render()).toContain(expected);
+  });
 });
 
 it("links to the plan page only for a family with a saved card", async () => {
@@ -627,6 +695,18 @@ describe("a family the switch opens to", () => {
       expect(out).toContain("The next test is open. It has new questions.");
     });
 
+    it("offers the shipped child's retake without loading a sibling's report", async () => {
+      start.state = { kind: "start", retake: true };
+      mayaNotice.books = [{ id: "w2", childId: "c1", number: 2, status: "shipped" }];
+      reportRows.push({ ...shippedReport, working: null }, { ...shippedReport, id: "sibling", child_id: "z-old" });
+      const load = vi.spyOn(reportLoading, "loadReportView");
+      const out = await render(full());
+      expect(load).not.toHaveBeenCalled();
+      expect(out).toContain("please have Asha take the test again.");
+      expect(out).toContain('href="/account/test/c1"');
+      expect(out).toContain(`href="/account/report/${shippedReport.id}"`);
+    });
+
     it("links today's line to the Workbooks page at today's day (#1031), and leaves no link once the book's last day has passed", async () => {
       const out = text(await render(full()));
       expect(out).toContain('<a class="ph-today" href="/account/workbooks/c1?day=4#day-4">Today: Day 4, hundreds, tens and ones.</a>');
@@ -782,16 +862,14 @@ it("tells a closed family why the product is closed; a family with no plan reads
 });
 
 it("shows a v2 retake on Parent home after a workbook has shipped", async () => {
-  family.report = true;
-  family.reportVersion = 2;
-  family.retakeReport = true;
+  reportRows.push({ ...shippedReport, working: null, mastered: false });
   start.state = { kind: "start", retake: true };
   mayaNotice.books = [{ id: "w1", childId: "c1", number: 1, status: "shipped" }];
   try {
     const page = await Account({ params: Promise.resolve({}), searchParams: Promise.resolve({}) });
     const out = renderToStaticMarkup(createElement("div", null, page));
     expect(out).toContain("please have Asha take the test again.");
-    expect(out).toContain('href="/account/report/r1"');
+    expect(out).toContain(`href="/account/report/${shippedReport.id}"`);
     expect(out).not.toContain("We can help");
     expect(out).toContain('href="/account/test/c1"');
     const screen = await StartScreen({ params: Promise.resolve({ child: "c1" }), searchParams: Promise.resolve({}) });

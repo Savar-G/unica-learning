@@ -32,13 +32,24 @@ it("shows only the delivered answer projection and keeps the desk lock on the wh
 it("filters the key to one day from the address, and ignores a day the key does not have", async () => {
   const question = { number: 1, kind: "fixed", answers: [{ part: 1, value: "7", alternatives: [] }], hasOpenWork: false };
   state.read.mockResolvedValue({ childId: CHILD, childName: "Leah", workbookId: BOOK, number: 1, pages: [{ number: 4, dayLabel: "Day 1", questions: [question] }, { number: 12, dayLabel: "Day 2", questions: [question] }] });
-  const day = (value?: string) => WorkbookAnswers({ params: Promise.resolve({ child: CHILD, workbook: BOOK }), searchParams: Promise.resolve(value ? { day: value } : {}) } as never);
+  const day = (value?: string | string[]) => WorkbookAnswers({ params: Promise.resolve({ child: CHILD, workbook: BOOK }), searchParams: Promise.resolve({ day: value }) });
   const one = renderToStaticMarkup(await day("Day 2"));
   expect(one).toContain("Day 2 · Page 12"); expect(one).not.toContain("Day 1 · Page 4");
   expect(one).toContain(`aria-current="page" href="/account/workbooks/${CHILD}/answers/${BOOK}?day=Day%202"`);
-  for (const value of [undefined, "Day 9"]) {
+  for (const value of [undefined, "", "Day 9", ["Day 1", "Day 1"], ["Day 1", "Day 2"]]) {
     const all = renderToStaticMarkup(await day(value));
+    expect(state.read.mock.lastCall?.[1].day).toBe(typeof value === "string" ? value : undefined);
     expect(all).toContain("Day 1 · Page 4"); expect(all).toContain("Day 2 · Page 12");
     expect(all).toContain(`aria-current="page" href="/account/workbooks/${CHILD}/answers/${BOOK}">All days</a>`);
   }
+});
+it("keeps the full day navigation when the reader returns only the selected pages", async () => {
+  state.read.mockResolvedValue({ childId: CHILD, childName: "Leah", workbookId: BOOK, number: 1, days: ["Day 1", "Extra practice", "Day 3"],
+    pages: [{ number: 12, dayLabel: "Extra practice", questions: [{ number: 4, kind: "unavailable", answers: [], hasOpenWork: false }] }] });
+  const html = renderToStaticMarkup(await WorkbookAnswers({ params: Promise.resolve({ child: CHILD, workbook: BOOK }), searchParams: Promise.resolve({ day: "Extra practice" }) }));
+  expect(state.read.mock.lastCall?.[1].day).toBe("Extra practice");
+  expect(html).toContain(`aria-current="page" href="/account/workbooks/${CHILD}/answers/${BOOK}?day=Extra%20practice"`);
+  expect(html).toMatch(/All days<.*Day 1<.*Extra practice<.*Day 3</);
+  expect(html).toContain("Extra practice · Page 12");
+  expect(html).toContain("The answer is not available for this question.");
 });
