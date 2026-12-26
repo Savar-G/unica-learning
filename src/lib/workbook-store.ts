@@ -147,6 +147,14 @@ export function workbookStore(db: SupabaseClient<Database>): WorkbookStore {
       };
     },
 
+    async shipment({ workbookId, parentId, childId }) {
+      if (![workbookId, parentId, childId].every(isUuid)) return null;
+      const { data, error } = await db.from("workbooks").select("id, parent_id, child_id, status")
+        .eq("id", workbookId).eq("parent_id", parentId).eq("child_id", childId).maybeSingle();
+      if (error) throw new Error(`workbook shipment load: ${error.message}`);
+      return data && { workbookId: data.id, parentId: data.parent_id, childId: data.child_id, status: data.status };
+    },
+
     async childWorkbooks(childId) {
       if (!isUuid(childId)) return [];
       const { data, error } = await db.from("workbooks").select(BOOK_COLUMNS).eq("child_id", childId).order("number", { ascending: false });

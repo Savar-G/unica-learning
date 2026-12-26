@@ -151,6 +151,17 @@ const stores: [string, () => WorkbookStore][] = [
 ];
 
 describe.each(stores)("the %s workbook store", (_name, make) => {
+  it("reads only the workbook's identity, owners and status for a shipment check", async () => {
+    const store = make();
+    await store.write(sample());
+    const key = { workbookId: WORKBOOK, parentId: PARENT, childId: CHILD };
+    expect(await store.shipment(key)).toEqual({ ...key, status: "draft" });
+    expect(await store.shipment({ ...key, workbookId: SECOND })).toBeNull();
+    expect(await store.shipment({ ...key, workbookId: "not-a-workbook" })).toBeNull();
+    expect(await store.shipment({ ...key, parentId: OTHER_PARENT })).toBeNull();
+    expect(await store.shipment({ ...key, childId: OTHER_CHILD })).toBeNull();
+  });
+
   it("writes a whole workbook and reads it back", async () => {
     const store = make();
     const input = sample();
