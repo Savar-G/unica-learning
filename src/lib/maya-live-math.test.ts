@@ -59,3 +59,10 @@ describe("a step called wrong that the child never gave", () => {
     expect(LIVE_MATH_SYSTEM).toContain("(but a step called wrong as a fact, with nothing that shows it, is false)");
   });
 });
+
+describe("asking a child why they think so", () => {
+  it("tells the check that this does not call the answer right", () => {
+    expect(LIVE_MATH_SYSTEM).toContain("Asking the child for their own reason is not a judgment either");
+    expect(LIVE_MATH_SYSTEM).toContain("unless it only asks why the child thinks so (see 2)");
+  });
+});
