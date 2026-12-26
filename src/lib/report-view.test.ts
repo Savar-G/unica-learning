@@ -243,13 +243,13 @@ describe("the date and the closing line", () => {
     expect(reportDate(late(view(knowsUpTo(4), { province: "ON" })))).toBe("October 11, 2026");
   });
   it("gives the date, the questions, the minutes and the curriculum the test measured against", () => {
-    expect(metaLine(view(knowsUpTo(4), { province: "ON" }))).toBe("Math placement · October 10, 2026 · 36 questions in 34 minutes · measured against Ontario grade expectations");
+    expect(metaLine(view(knowsUpTo(4), { province: "ON" }))).toBe("Math placement on October 10, 2026. 36 questions in 34 minutes, measured against Ontario grade expectations.");
   });
   it("says 1 minute, not 1 minutes", () => {
-    expect(metaLine({ ...view(knowsUpTo(4)), minutes: 1 })).toContain("36 questions in 1 minute ·");
+    expect(metaLine({ ...view(knowsUpTo(4)), minutes: 1 })).toContain("36 questions in 1 minute,");
   });
   it("adds no curriculum note for another province, which is scored against BC (D-083)", () => {
-    expect(metaLine(view(knowsUpTo(4), { province: "other" }))).toBe("Math placement · October 10, 2026 · 36 questions in 34 minutes");
+    expect(metaLine(view(knowsUpTo(4), { province: "other" }))).toBe("Math placement on October 10, 2026. 36 questions in 34 minutes.");
   });
 });
 
@@ -496,7 +496,7 @@ describe("strengths, gaps, next topics and workbook 1 (#198, D-305)", () => {
   it("says what is in workbook 1 from the plan: the main work and why, the review, the harder problems and what comes after", () => {
     const book = bookOneView(withBook(view(knowsUpTo(3))))!;
     expect(book.note).toBe("10 days, about 25 minutes a day. Made from Maya's answers.");
-    expect(book.main).toMatchObject({ title: "Adding and subtracting", grade: "Grade 3 · most of each day", skills: BOOK.main[0].skills });
+    expect(book.main).toMatchObject({ title: "Adding and subtracting", grade: "Grade 3, most of each day", skills: BOOK.main[0].skills });
     expect(book.main.why).toBe("Why: Maya got 0 of 2 of these right on the test.");
     expect(book.review?.items).toEqual(["Facts to 20: near doubles; make a ten; doubles; and more"]);
     expect(book.challenge?.items).toHaveLength(3);

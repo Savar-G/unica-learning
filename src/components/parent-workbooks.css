@@ -7,7 +7,7 @@
 .pd-shell .wb-next { margin: 20px 0 0; padding-top: 20px; border-top: 1px solid var(--line-soft); font: 400 var(--parent-body-size)/1.45 var(--sans); color: var(--ink-2); }
 .wb-next b { font-weight: var(--parent-item-weight); color: var(--ink); }
 
-.wb-scan-phone { display: none; }
+.wb .wb-scan-phone { display: none; }
 
 .wb-cols { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); gap: 16px; align-items: start; }
 .wb-cols.is-one { grid-template-columns: minmax(0, 1fr); }

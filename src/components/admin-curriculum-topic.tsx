@@ -53,7 +53,7 @@ export function TopicCard({ topic, open, stage, level, you }: { topic: TopicSumm
   return <article className={`adm-cu-topic${topic.opener?.status === "needed" ? " is-you" : ""}${open ? " is-open" : ""}`} aria-label={`Topic ${topic.code}: ${topic.title}`}>
     <div className="adm-cu-topic-top">
       <div>
-        <span className="adm-cu-meta">{topic.code} · {topicPages(topic)}</span>
+        <span className="adm-cu-meta">{topic.code}, {topicPages(topic)}</span>
         <b>{topic.title}</b>
       </div>
       <span className={`adm-chip is-${chip.tone}`}>{chip.text}</span>
@@ -75,7 +75,7 @@ export function Ladder({ topic, ladder }: { topic: number; ladder: readonly Ladd
   const rows = all ? ladder : ladder.slice(0, LADDER_FIRST);
   const id = `cu-ladder-${topic}`;
   return <section aria-labelledby={`${id}-h`}>
-    <h4 id={`${id}-h`}>Sheet-by-sheet ladder ({ladder.length} sides · 1a to 10b)</h4>
+    <h4 id={`${id}-h`}>Sheet-by-sheet ladder ({ladder.length} sides, 1a to 10b)</h4>
     <div className="adm-scroll">
       <table className="adm-table" id={id}>
         <thead><tr><th>Page</th><th>Side</th><th>Role</th><th>What this side teaches</th><th>Basis</th></tr></thead>

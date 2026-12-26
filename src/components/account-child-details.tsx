@@ -22,7 +22,7 @@ export async function childRows(db: SupabaseClient<Database>): Promise<SettingsK
 
 export const childFacts = (kid: SettingsKid): string => {
   const region = childRegion(kid);
-  return region ? `${gradeLabel(kid.grade)} · ${region.subdivision}` : gradeLabel(kid.grade);
+  return region ? `${gradeLabel(kid.grade)}, ${region.subdivision}` : gradeLabel(kid.grade);
 };
 
 function EditRow({ title, meta, children }: { title: string; meta: ReactNode; children: ReactNode }) {

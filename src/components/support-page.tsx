@@ -5,7 +5,7 @@ import { BRAND } from "@/lib/site";
 import { CookieSettingsButton } from "@/components/cookie-consent";
 import { BUSINESS_NAME } from "@/lib/contact";
 
-export function SupportPage({ label, title, wide = false, titleAction, headerActions, framed = false, children }: { label: string; title: string; wide?: boolean; titleAction?: ReactNode; headerActions?: ReactNode; framed?: boolean; children: ReactNode }) {
+export function SupportPage({ title, note, wide = false, titleAction, headerActions, framed = false, children }: { title: string; note?: string; wide?: boolean; titleAction?: ReactNode; headerActions?: ReactNode; framed?: boolean; children: ReactNode }) {
   return (
     <div className="look-root support-root" data-look="warm">
       <header className="nav"><div className="in">
@@ -13,8 +13,8 @@ export function SupportPage({ label, title, wide = false, titleAction, headerAct
         {headerActions ?? <Link className="support-back" href="/">Back to home</Link>}
       </div></header>
       {framed ? children : <main id="main" className={wide ? "support-page support-wide" : "support-page"}>
-        {label && <p className="eyebrow">{label}</p>}
         {title && (titleAction === undefined ? <h1>{title}</h1> : <div className="pd-name-row"><h1>{title}</h1>{titleAction}</div>)}
+        {note && <p className="support-note">{note}</p>}
         {children}
       </main>}
       <footer className="support-footer" aria-label="Site information">

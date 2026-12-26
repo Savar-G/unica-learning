@@ -1,6 +1,6 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useMemo, useState, type FormEvent } from "react";
 import { EntryForm } from "@/components/admin-budget-form";
 import {
@@ -11,6 +11,20 @@ import {
 interface Filters { kind: "all" | Kind; category: string; month: string; paidBy: "all" | Person; unsettled: boolean }
 const NO_TICKS: Record<string, boolean> = {};
 const NO_FILTER: Filters = { kind: "all", category: "all", month: "all", paidBy: "all", unsettled: false };
+
+function readFilters(params: Pick<URLSearchParams, "get">, categories: readonly BudgetCategory[]): Filters {
+  const kind = (["expense", "revenue"] as const).find((k) => k === params.get("kind")) ?? "all";
+  const paidBy = PEOPLE.find((p) => p === params.get("paidBy")) ?? "all";
+  const category = categories.find((c) => c.id === params.get("category") && (kind === "all" || c.kind === kind))?.id ?? "all";
+  return { kind, category, month: params.get("month") ?? "all", paidBy, unsettled: params.get("unsettled") === "1" };
+}
+
+function filterQuery(f: Filters): string {
+  const query = new URLSearchParams();
+  for (const key of ["kind", "category", "month", "paidBy"] as const) if (f[key] !== "all") query.set(key, f[key]);
+  if (f.unsettled) query.set("unsettled", "1");
+  return query.size ? `?${query}` : "";
+}
 
 async function call(url: string, method: string, body?: unknown): Promise<string | null> {
   try {
@@ -33,7 +47,10 @@ export function BudgetLedger({ entries, categories, rate, today, cut }: { entrie
   const [ticks, setTicks] = useState<{ base: BudgetEntry[]; byId: Record<string, boolean> }>({ base: entries, byId: {} });
   const byId = useMemo(() => (ticks.base === entries ? ticks.byId : NO_TICKS), [ticks, entries]);
   const shown = useMemo(() => entries.map((e) => (e.id in byId ? { ...e, settled: byId[e.id] } : e)), [entries, byId]);
-  const [filters, setFilters] = useState<Filters>(NO_FILTER);
+  const pathname = usePathname();
+  const params = useSearchParams();
+  const filters = useMemo(() => readFilters(params, categories), [params, categories]);
+  const setFilters = (next: Filters) => window.history.replaceState(null, "", `${pathname}${filterQuery(next)}`);
   const [form, setForm] = useState<{ entry: BudgetEntry | null } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState<string | null>(null);
@@ -49,7 +66,7 @@ export function BudgetLedger({ entries, categories, rate, today, cut }: { entrie
   const filtered = JSON.stringify({ ...filters, month }) !== JSON.stringify(NO_FILTER);
   const expenseSum = rows.filter((e) => e.kind === "expense").reduce((s, e) => s + e.amountCadCents, 0);
   const revenueSum = rows.filter((e) => e.kind === "revenue").reduce((s, e) => s + e.amountCadCents, 0);
-  const setFilter = <K extends keyof Filters>(k: K, v: Filters[K]) => setFilters((f) => ({ ...f, [k]: v }));
+  const setFilter = <K extends keyof Filters>(k: K, v: Filters[K]) => setFilters({ ...filters, [k]: v });
 
   async function toggle(e: BudgetEntry, settled: boolean) {
     setError(null);
@@ -90,7 +107,7 @@ export function BudgetLedger({ entries, categories, rate, today, cut }: { entrie
 
       <div className="adm-filters bt-filters" role="group" aria-label="Filter transactions">
         <label>Type
-          <select value={filters.kind} onChange={(e) => setFilters((f) => ({ ...f, kind: e.target.value as Filters["kind"], category: "all" }))}>
+          <select value={filters.kind} onChange={(e) => setFilters({ ...filters, kind: e.target.value as Filters["kind"], category: "all" })}>
             <option value="all">All</option><option value="expense">Expenses</option><option value="revenue">Revenue</option>
           </select>
         </label>

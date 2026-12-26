@@ -112,7 +112,7 @@ export function CurriculumBoard({ view, you, stage = "all", openTopic = null, de
     <section className="adm-cu-topic-group adm-cu-anchor" id="cu-topics" aria-labelledby="cu-topics-title">
       <div className="adm-cu-group-head">
         <h2 id="cu-topics-title">Step 2. Review and approve Level {view.level} topics</h2>
-        <span className="adm-cu-count">{stage === "all" ? "" : `${STAGE_LABEL[stage]} · `}Showing {shown.length} of {matching.length}</span>
+        <span className="adm-cu-count">{stage === "all" ? "" : `${STAGE_LABEL[stage]}: `}Showing {shown.length} of {matching.length}</span>
         <p>Open a topic to see how we teach it and the order in which children do the pages. Approve it if you agree with both.</p>
       </div>
       <Tracker view={view} stage={stage} openTopic={openTopic} />

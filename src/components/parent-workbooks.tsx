@@ -24,7 +24,7 @@ function BookFacts({ book, days, showDay, level }: { book: ShippedBookView; days
   return (
     <p className="wb-facts">
       {level && <span>{level}</span>}
-      {delivered && showDay && <span><b>Day {days.day} of {days.rows.length}</b>{today?.day === days.day ? " · today" : days.topic ? ` · ${days.topic}` : ""}</span>}
+      {delivered && showDay && <span><b>Day {days.day} of {days.rows.length}</b>{today?.day === days.day ? ", today" : days.topic ? `: ${days.topic}` : ""}</span>}
       {delivered && !days.scansUnknown && <span><b>{days.scanned} of {days.total}</b> pages scanned</span>}
       <span>{minutesLine(days.minutes)}</span>
       <span>5 days a week</span>
@@ -124,7 +124,7 @@ export function ParentWorkbooks({ view, days, list, scanOpen, pace = null }: { v
               <ListRows>
                 {others.map(b => (
                   <ListRow key={b.id} title={`Workbook ${b.number}`} href={workbookPath(child.id, b.id)}
-                    meta={[b.historyLevelLabel, b.deliveredOn ? `Delivered ${shortDate(b.deliveredOn)}` : "On its way"].filter(Boolean).join(" · ")} />
+                    meta={[b.historyLevelLabel, b.deliveredOn ? `Delivered ${shortDate(b.deliveredOn)}` : "On its way"].filter(Boolean).join(", ")} />
                 ))}
               </ListRows>
             </ParentCard>

@@ -33,13 +33,14 @@ import {
   type StruggleView,
   type TopicResult,
 } from "@/lib/report-view";
+import { FactLine } from "@/components/fact-line";
 import "./assessment-full-report.css";
 
 const FIRST = 3;
 const TONE: Record<StrandStatus, StatusTone> = { secure: "good", developing: "learning", "needs-attention": "attention" };
 
 const count = (n: number) => `${n} skill${n === 1 ? "" : "s"}`;
-const topicMeta = (t: TopicResult) => [t.grade, t.count, t.certainty === "clear" ? null : "Early sign"].filter(Boolean).join(" · ");
+const topicMeta = (t: TopicResult) => [t.grade, t.count, t.certainty === "clear" ? null : "early sign"].filter(Boolean).join(", ");
 
 function Card({ id, title, aside, children }: { id: string; title: string; aside?: string; children: ReactNode }) {
   return (
@@ -139,7 +140,7 @@ export function AssessmentFullReport({ view, notice, firstPages = null, progress
         <header className="paf-head">
           <p className="paf-title">{levelSentence(view)}</p>
           {legacyVerdict(view) && <p className="paf-verdict">{legacyVerdict(view)}</p>}
-          <p className="paf-sub">School grade: {levelName(grade)} · {reportDate(view)} · {questionsAndMinutes(view)}{sure && <> · How sure: {sure}</>}</p>
+          <p className="paf-sub"><FactLine items={[`School grade: ${levelName(grade)}`, reportDate(view), questionsAndMinutes(view), sure && <>How sure: {sure}</>]} /></p>
           <details className="paf-all">
             <summary><span>What working level means</span><span>Hide what working level means</span></summary>
             <div className="paf-how">

@@ -11,6 +11,7 @@ import { boxInCrop, initialTogetherState, questionCrop, resultsExplanationRespon
 import type { Box } from "@/lib/workbook-print-contract";
 import { ListRow, ListRows, ParentCard, StatusTag, type CardAction, type RowLead, type StatusTone } from "@/components/parent-ui";
 import { ParentIcon } from "@/components/parent-icons";
+import { FactLine } from "@/components/fact-line";
 import "./scan-page-results.css";
 
 const placement = (box: Box): CSSProperties => ({ left: `${box.x * 100}%`, top: `${box.y * 100}%`, width: `${box.width * 100}%`, height: `${box.height * 100}%` });
@@ -61,7 +62,8 @@ function QuestionRow({ question, onOpen }: { question: ResultsQuestion; onOpen?:
   const look = ROW[question.kind]!;
   const read = question.readAnswer?.trim();
   const word = question.kind === "review" && !read ? "No answer" : look.word;
-  const meta = [read ? `We read: ${read}` : null, question.kind === "team" ? "Our team is checking this one." : null].filter(Boolean).join(" · ");
+  const facts = [read && `We read: ${read}`, question.kind === "team" && "Our team is checking this one."].filter(Boolean);
+  const meta = facts.length > 0 && <FactLine items={facts} />;
   if (onOpen) return <button type="button" className="pd-row spr-row" data-lead={look.lead} onClick={onOpen}>
     <span className="pd-row-lead" aria-hidden="true" />
     <span className="pd-row-text"><span className="pd-row-title">Question {question.number}</span>{meta && <span className="pd-row-meta">{meta}</span>}</span>
@@ -140,7 +142,7 @@ export function ScanPageResults({ data, photo, parent, photoAction = null }: { d
   const rights = data.questions.filter(question => question.kind === "right");
   const summary = reviewLine(data.questions);
   const score = scored.length ? <p className="spr-score"><strong>{right}</strong> of {scored.length} right</p> : null;
-  const context = <p className="spr-context">{data.child}{data.day ? ` · ${data.day}` : ""}{data.page !== null ? ` · Page ${data.page}` : ""}</p>;
+  const context = <p className="spr-context"><FactLine items={[data.child, data.day, data.page !== null && `Page ${data.page}`]} /></p>;
   const answer = active ? answers[key(active)] : undefined;
   const explanation = active?.explainable && answer?.status === "ready" ? answer.explanation : undefined;
   const revealed = active ? state.revealed[active.itemId] ?? 0 : 0;
@@ -182,7 +184,7 @@ export function ScanPageResults({ data, photo, parent, photoAction = null }: { d
         <ResultsPhoto key={active.itemId} photo={active.evidencePhoto === photo ? data.photo : active.evidenceImage ?? null} child={data.child} questions={[]} question={active} whole={state.whole} />
         <div className="spr-guide-body" aria-busy={answer?.status === "loading"}>
           {active.questionText && !stale && <h2>{active.questionText}</h2>}
-          {!stale && <p className="spr-reading">{data.child} wrote {active.readAnswer?.trim() || "no answer"}{active.correctAnswer && <> · <span>Answer {active.correctAnswer}</span></>}</p>}
+          {!stale && <p className="spr-reading"><FactLine items={[`${data.child} wrote ${active.readAnswer?.trim() || "no answer"}`, active.correctAnswer && `Answer: ${active.correctAnswer}`]} /></p>}
           {active.explainable && <div className="spr-modes" role="group" aria-label="Explanation mode">
             <button type="button" aria-pressed={!showAll} onClick={() => dispatch({ type: "mode", mode: "step" })}>Step by step</button>
             <button type="button" aria-pressed={showAll} onClick={() => dispatch({ type: "mode", mode: "all" })}>Show all</button>

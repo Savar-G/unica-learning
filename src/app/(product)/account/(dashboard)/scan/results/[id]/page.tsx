@@ -29,7 +29,7 @@ export default async function ScanResultsPage({ params }: { params: Promise<{ id
       <div className="spr-foot">{refresh(" sm")}</div>
     </ParentPage>;
   }
-  return <SupportPage label="" title=""><div>
+  return <SupportPage title=""><div>
     <Link href="/account/scan">Back to Scan pages</Link>
     <div id="page-results"><ScanPageResults key={key} photo={id} parent={session.parent} data={data} /></div>
     <p><Link className="scan-link" href="/account/scan">Take another photo</Link></p>

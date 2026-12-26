@@ -88,7 +88,7 @@ export function ReportCatchUpRoad({ road, reach }: { road: NonNullable<Reach["ca
               </p>
               <p>{summary}</p>
               <p className="report-v2-catch-up-count">
-                {topics.length} {topics.length === 1 ? "topic" : "topics"} · {firstBook === lastBook
+                {topics.length} {topics.length === 1 ? "topic" : "topics"}, {firstBook === lastBook
                   ? `Workbook ${firstBook}` : `Workbooks ${firstBook} to ${lastBook}`}
               </p>
             </div>

@@ -50,8 +50,8 @@ it("shows the current book's 10 days for only the selected child, with the older
   const html = renderToStaticMarkup(await page());
   expect(fake.days).toHaveBeenLastCalledWith({ parent: "parent", child: "child", book: "past-book", open: true, openDay: null });
   expect(html).toContain("Workbook 1");
-  expect(html).toContain("Day 1 · Hundreds, tens and ones");
-  expect(html).toMatch(/id="page-history"[^>]*>[^]*Day 10 · Review/);
+  expect(html).toContain("Day 1: Hundreds, tens and ones");
+  expect(html).toMatch(/id="page-history"[^>]*>[^]*Day 10: Review/);
   expect(html).toContain('href="/account/workbooks/child/answers/past-book"');
   expect(html).not.toContain('href="/account/workbooks/child/answers/own-book"');
   expect(html).toContain('href="/account/workbooks/child/book/own-book"');
@@ -127,7 +127,7 @@ it("the current book's cover says the number Home says: saved, unexpired photos 
 it("opens an older book as the same page, and refuses another family's, a sibling's and an unknown book", async () => {
   const html = renderToStaticMarkup(await bookPage("child", "own-book", { day: "2" }));
   expect(html).toContain('<a class="pd-crumb" href="/account/workbooks/child">Workbooks</a>');
-  expect(html).toContain("Day 2 · Comparing numbers");
+  expect(html).toContain("Day 2: Comparing numbers");
   expect(fake.days).toHaveBeenLastCalledWith({ parent: "parent", child: "child", book: "own-book", open: true, openDay: 2 });
   for (const [child, book] of [["child", "sibling-book"], ["child", "missing"], ["foreign", "own-book"], ["missing", "own-book"]]) await expect(bookPage(child, book)).rejects.toThrow("not-found");
   fake.parent = null; await expect(bookPage("child", "own-book")).rejects.toThrow("redirect:/sign-in");
@@ -152,7 +152,7 @@ it("uses each shipped book's generator when its level number is shared with anot
     deliveries: [{ ...own, workbookId: "new", deliveredAt: "2026-09-02T12:00:00Z" }],
   });
   expect(html).toContain('<p class="wb-facts"><span>Level 5</span>');
-  expect(html).toContain('<span class="pd-row-title">Workbook 1</span><span class="pd-row-meta">U5, U6 · ');
+  expect(html).toContain('<span class="pd-row-title">Workbook 1</span><span class="pd-row-meta">U5, U6, ');
   const older = renderToStaticMarkup(await bookPage("child", "old"));
   expect(older).toContain('<p class="wb-facts"><span>U5, U6</span>');
   expect(older).not.toContain("Level 5");

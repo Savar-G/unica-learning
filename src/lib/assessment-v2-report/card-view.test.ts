@@ -84,7 +84,7 @@ describe("catch-up road", () => {
   it("uses every grade from the start through the school-grade flag", () => {
     const html = renderCard(catchUpInput(7, 3, 1)).split('data-report-section="reach"')[1].split("</section>")[0];
     expect(html).toContain("Robin&#x27;s road to Grade 7: 4 grades.");
-    expect([...html.matchAll(/20 topics · Workbooks (\d+ to \d+)/g)].map((match) => match[1]))
+    expect([...html.matchAll(/20 topics, Workbooks (\d+ to \d+)/g)].map((match) => match[1]))
       .toEqual(["1 to 5", "6 to 10", "11 to 14", "15 to 19"]);
     expect(html).toMatch(/Order of operations with fractions and decimals.*Goal: Grade 7.*Grade 7<\/strong>.*and up/);
     expect(html).toContain("Then keep going through Grade 8, at Robin&#x27;s own pace.");
@@ -100,8 +100,8 @@ describe("catch-up road", () => {
     expect(html).toContain("Ava&#x27;s road to Grade 6: 2 grades.");
     expect(html).toContain("from topic 9 of 20");
     expect(html).toContain("Dividing by two-digit numbers, and simplifying fractions");
-    expect(html).toContain("12 topics · Workbooks 1 to 3");
-    expect(html).toContain("20 topics · Workbooks 4 to 7");
+    expect(html).toContain("12 topics, Workbooks 1 to 3");
+    expect(html).toContain("20 topics, Workbooks 4 to 7");
     expect(html).toContain("Ava reaches Grade 6 after about Workbook 7");
   });
 
@@ -115,15 +115,15 @@ describe("catch-up road", () => {
 
   it("starts each grade in a new workbook, since a workbook holds one level", () => {
     const html = renderCard(catchUpInput(7, 5, 20));
-    expect(html).toContain("1 topic · Workbook 1<");
-    expect(html).toContain("20 topics · Workbooks 2 to 6");
+    expect(html).toContain("1 topic, Workbook 1<");
+    expect(html).toContain("20 topics, Workbooks 2 to 6");
     expect(html).toContain("Ava reaches Grade 7 after about Workbook 6");
   });
 
   it("uses each grade's pace when a stretch crosses into Grade 7", () => {
     const html = renderCard(catchUpInput(8, 6, 1));
-    expect(html).toContain("20 topics · Workbooks 1 to 5");
-    expect(html).toContain("20 topics · Workbooks 6 to 11");
+    expect(html).toContain("20 topics, Workbooks 1 to 5");
+    expect(html).toContain("20 topics, Workbooks 6 to 11");
     expect(html).toContain("Ava reaches Grade 8 after about Workbook 11");
   });
 
@@ -191,9 +191,9 @@ describe("the level the child starts in", () => {
   });
 
   it.each([
-    [5, "3", "2-20", "Grade 5", ["Grade 2", "Grade 3", "Grade 4"], "1 topic · Workbook 1<"],
-    [4, "3", "2-11", "Grade 4", ["Grade 2", "Grade 3"], "10 topics · Workbooks 1 to 3"],
-    [5, "4", "3-20", "Grade 5", ["Grade 3", "Grade 4"], "1 topic · Workbook 1<"],
+    [5, "3", "2-20", "Grade 5", ["Grade 2", "Grade 3", "Grade 4"], "1 topic, Workbook 1<"],
+    [4, "3", "2-11", "Grade 4", ["Grade 2", "Grade 3"], "10 topics, Workbooks 1 to 3"],
+    [5, "4", "3-20", "Grade 5", ["Grade 3", "Grade 4"], "1 topic, Workbook 1<"],
   ] as const)("shows one step per grade up to the school grade when the start is more than one grade below: Grade %i, measured Level %s, start %s", (grade, measured, code, goal, grades, first) => {
     const input = startInput(grade, measured, code);
     const view = reportCardView(input);
@@ -654,8 +654,8 @@ describe("at-grade report view", () => {
     const view = reportCardView(input);
     expect(view?.placement.level).toBe("Level 11");
     expect(view?.reach?.steps).toEqual([
-      { name: start.title, grade: "Grade 11", label: "Grade 11 · 2 topics", size: 2, topicCount: "2 topics", topics: [start, later11] },
-      { name: later12.title, grade: "Grade 12", label: "Grade 12 · 1 topic", size: 1, topicCount: "1 topic", topics: [later12] },
+      { name: start.title, grade: "Grade 11", label: "Grade 11: 2 topics", size: 2, topicCount: "2 topics", topics: [start, later11] },
+      { name: later12.title, grade: "Grade 12", label: "Grade 12: 1 topic", size: 1, topicCount: "1 topic", topics: [later12] },
     ]);
     expect(view?.reach?.heading).toBe("Sam's road to Calc 1: 3 topics.");
     expect(view?.found.work.map(({ id }) => id)).toEqual([start.code]);

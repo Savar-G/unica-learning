@@ -262,7 +262,7 @@ export function makingView(run: WorkbookRun, activity: RunActivity | undefined, 
   const stale = now.getTime() - Date.parse(run.heartbeatAt ?? run.createdAt) > STALE_SECONDS * 1000;
   return {
     waiting: false, percent,
-    line: [v.step, v.pages && `page ${v.pages.done} of ${v.pages.total}`, v.tries].filter(Boolean).join(" · "),
+    line: [v.step, v.pages && `page ${v.pages.done} of ${v.pages.total}`, v.tries].filter(Boolean).join(", "),
     timeLeft: /^About /.test(v.timeLeft) ? v.timeLeft : null,
     warn: stale ? `No progress for ${STALE_SECONDS / 60} minutes. Open the run to take it up again.` : v.signal.warn ? "No new work saved for a while. Open the run to see why." : null,
   };

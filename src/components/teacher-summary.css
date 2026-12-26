@@ -7,7 +7,7 @@
 [data-look="warm"] .meeting-sheet h2 { font: 400 2em/1.1 var(--sans); letter-spacing: -.03em; margin: .35em 0; }
 [data-look="warm"] .meeting-sheet h3 { font: 500 1.12em/1.25 var(--sans); margin: 1.1em 0 .25em; border-top: 1px solid currentColor; padding-top: .6em; }
 [data-look="warm"] .meeting-sheet p { font-size: 1em; line-height: inherit; margin: .25em 0; color: inherit; }
-[data-look="warm"] .meeting-sheet .meeting-brand { font: 500 .82em var(--mono); text-transform: uppercase; letter-spacing: .05em; }
+[data-look="warm"] .meeting-sheet .meeting-brand { font: 500 .9em var(--sans); }
 .meeting-sheet .meeting-caution { font-weight: 500; }
 .meeting-lines div { height: 2em; border-bottom: 1px dotted currentColor; }
 .meeting-print { display: none; }

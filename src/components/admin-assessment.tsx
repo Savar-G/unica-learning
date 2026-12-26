@@ -134,7 +134,7 @@ function WaitlistJoins({ overview: o, pages }: { overview: AssessmentOverview; p
               <td className="adm-nowrap"><time dateTime={j.createdAt}>{when(j.createdAt)}</time></td>
               <td className="aa-who">
                 <Link prefetch={false} href={`/admin/parents/${j.parentId}`}>{j.parentName ?? "Family"}</Link><TestTag test={j.isTest} />
-                <span className="adm-sub">{j.childName ?? "Child"}, {gradeLabel(j.grade)} · {province === "other" ? "Other" : CURRICULA[province]}</span>
+                <span className="adm-sub">{j.childName ?? "Child"}, {gradeLabel(j.grade)}, {province === "other" ? "Other" : CURRICULA[province]}</span>
               </td>
               <td className="aa-placed">{placementText(placementOf(j))}{j.inferred && <Inferred />}</td>
             </tr>

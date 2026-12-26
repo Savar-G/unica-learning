@@ -12,7 +12,7 @@ export const metadata = pageMetadata({
 export default async function ResetPassword({ searchParams }: PageProps<"/sign-in/reset">) {
   const { expired } = await searchParams;
   return (
-    <SupportPage label="Your account" title="Reset your password.">
+    <SupportPage title="Reset your password.">
       <p className="lead">Enter the email of your account. We will send you a link to choose a new password.</p>
       <ResetRequest expired={expired === "1"} />
     </SupportPage>

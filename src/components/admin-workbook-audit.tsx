@@ -47,7 +47,7 @@ function auditDetail(detail: Record<string, unknown>): string {
     else if (k === "topicId" && typeof v === "string") lines.push(`Topic ${v}`);
     else if (k === "sheetId" && typeof v === "string") lines.push(`Sheet ${v}`);
   }
-  return lines.join(" · ");
+  return lines.join(". ");
 }
 
 export function AuditLog({ entries }: { entries: AuditEntry[] }) {

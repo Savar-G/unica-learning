@@ -41,7 +41,7 @@ export function PlacementCheckView({ check }: { check: PlacementCheck }) {
             <td>{c.startLevel}, topic {c.start.topicId}</td>
             <td><time dateTime={c.testedAt}>{when(c.testedAt)}</time></td>
             <td>{c.percent === null ? "No marked sheets yet" : `${c.percent}% (${n(c.mastered)} of ${n(c.marked)} mastered)`}
-              {c.week1Sheets > c.marked && <span className="ap-muted"> · {n(c.week1Sheets - c.marked)} not marked yet</span>}</td>
+              {c.week1Sheets > c.marked && <span className="ap-muted">, {n(c.week1Sheets - c.marked)} not marked yet</span>}</td>
             <td><BandChip band={c.band} />{c.pending && <span className="ap-muted"> {PENDING_TEXT[c.pending]}</span>}</td>
             <td><details className="adm-tech"><summary>Technical details</summary>
               <p>Child: {c.childId}</p>

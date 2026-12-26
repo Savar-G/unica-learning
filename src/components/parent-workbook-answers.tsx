@@ -15,7 +15,7 @@ function answerText(question: Question): string {
     const label = question.answers.length > 1 || answer.part > 1 ? `Part ${answer.part}: ` : "";
     const also = answer.alternatives.length > 0 ? ` Also accepted: ${answer.alternatives.join("; ")}` : "";
     return `${label}${answer.value}${also}`;
-  }).join(" · ");
+  }).join("; ");
   return question.hasOpenWork ? `${parts}. Other parts of this question can have different answers.` : parts;
 }
 
@@ -41,7 +41,7 @@ export function ParentWorkbookAnswerKey({ answerKey, day = null }: { answerKey: 
         )}
         <div className="pw-grid">
           {pages.map(page => (
-            <ParentCard key={page.number} title={`${page.dayLabel ? `${page.dayLabel} · ` : ""}Page ${page.number}`} labelledBy={`pw-answers-${page.number}`}>
+            <ParentCard key={page.number} title={`${page.dayLabel ? `${page.dayLabel}, ` : ""}page ${page.number}`} labelledBy={`pw-answers-${page.number}`}>
               <ol className="pw-answers">
                 {page.questions.map(question => (
                   <li key={question.number} value={question.number}>

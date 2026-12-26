@@ -30,16 +30,16 @@ it.each(PARENT_PREVIEW_VIEWS.filter(view => view.id === "overview" || view.id ==
         expect(output.querySelector(".ph-home")?.textContent).toMatch(/since/i);
       }
       if (view === "maya" && scenario === "notes") {
-        expect(output.body.textContent).toContain("Call · ");
-        expect(output.body.textContent).toContain("Chat · ");
+        expect(output.body.textContent).toContain("Call on ");
+        expect(output.body.textContent).toContain("Chat on ");
         expect(output.body.textContent).toContain("48 of 60 messages left");
         expect(output.body.textContent).toContain(`${name} used 12 today.`);
       }
       if (view === "maya" && scenario === "used") expect(output.body.textContent).toContain(`${name} used all 60 chat messages today.`);
       if (view === "maya" && ["ended", "closed"].includes(scenario)) {
         expect(output.querySelector(".maya-chat-today")).toBeNull();
-        expect(output.body.textContent).toContain("Call · ");
-        expect(output.body.textContent).toContain("Chat · ");
+        expect(output.body.textContent).toContain("Call on ");
+        expect(output.body.textContent).toContain("Chat on ");
       }
       if (view === "maya" && scenario === "session") expect(output.body.textContent).toContain("Call length5 minutes");
       expect(calls.fetch).not.toHaveBeenCalled();
@@ -110,7 +110,7 @@ it("shows the real Workbooks tab for each book state on both sizes, with the Sch
     expect(midway.querySelector("h1")?.textContent).toBe("Workbooks");
     expect(midway.querySelectorAll(".wd-row")).toHaveLength(10);
     expect(midway.querySelectorAll(".wd-row.is-ok")).toHaveLength(2);
-    expect(midway.querySelector(".wb-book .wb-facts")?.textContent).toContain("Day 3 of 10 · today");
+    expect(midway.querySelector(".wb-book .wb-facts")?.textContent).toContain("Day 3 of 10, today");
     expect(midway.querySelector('.pd-topbar [aria-label="Scan Day 3"]')?.textContent).toBe("Scan pages");
     expect(midway.querySelector("#day-3 .pd-tag")?.textContent).toBe("Today");
   }
@@ -210,7 +210,7 @@ it("titles Home in the top bar with the desk beside it, greets the parent, and k
   expect(headings[0].closest(".pd-topbar")?.querySelector(".pd-desk-form button")?.textContent).toBe("Open Leah's desk");
   expect(output.querySelector(".ph-hi")?.textContent).toMatch(/^Good (morning|afternoon|evening), Ana\.$/);
   expect(output.querySelector(".pd-side .pd-kid b")?.textContent).toBe("Leah");
-  expect(output.querySelector(".pd-side .pd-kid-text span")?.textContent).toBe("Grade 3 · BC");
+  expect(output.querySelector(".pd-side .pd-kid-text span")?.textContent).toBe("Grade 3, BC");
   expect(output.querySelector(".pd-parent-text")?.textContent).toBe("Anaana@example.com");
 });
 

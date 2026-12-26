@@ -474,7 +474,6 @@ export function TakeTest({ childId, name, breakAfter, ready, done, mode: firstMo
               onDone={() => doneChecking(screen.section)} />)}
         {screen.name === "more" && (
           <MessageScreen>
-            <p className="test-kicker">Almost done</p>
             <h1 className="test-title">Just {screen.next.total - screen.next.number + 1} more, {name}.</h1>
             <p className="test-lead">Part 2 is finished. Here is one more short part.</p>
             <Button onClick={() => void show(screen.next)}>Keep going</Button>
@@ -533,7 +532,6 @@ function Intro({ name, ready, busy, onStart, failure, mode, afterBreak, checkGri
   if (!ready) {
     return (
       <MessageScreen>
-        <p className="test-kicker">Math test</p>
         <h1 className="test-title">The test for {name}&apos;s grade is not ready yet.</h1>
         <p className="test-lead">Please try again later.</p>
         <Link className="btn ghost" href="/account">Back to your account</Link>
@@ -543,7 +541,6 @@ function Intro({ name, ready, busy, onStart, failure, mode, afterBreak, checkGri
   if (mode === "finish") {
     return (
       <MessageScreen>
-        <p className="test-kicker">Math test</p>
         <h1 className="test-title">{checkGrid ? `Welcome back, ${name}!` : `All your answers are in, ${name}!`}</h1>
         <p className="test-lead">{checkGrid ? "Check your answers, then press Done checking." : "The test was not sent yet. Press Continue to finish it."}</p>
         <Problem error={failure} />
@@ -553,7 +550,6 @@ function Intro({ name, ready, busy, onStart, failure, mode, afterBreak, checkGri
   }
   return (
     <MessageScreen className="test-intro">
-      <p className="test-kicker">Math test</p>
       <h1 className="test-title">{mode === "resume" ? `Welcome back, ${name}! Before you go on:` : `Hi ${name}! Before you start:`}</h1>
       <ul className="test-rules">
         <li><b>No calculator.</b> Work the answers out yourself.</li>
@@ -843,7 +839,6 @@ function End({ name, total, testId }: { name: string; total?: number; testId: st
       <div>
         {who === "child" ? (
           <>
-            <p className="test-kicker">{total === undefined ? "All done" : `All ${total} done`}</p>
             <h1 id="test-end-title" ref={heading} tabIndex={-1} className="test-title">You did it, {name}!</h1>
             <p className="test-lead">Thank you for working so hard. Please pass the device back to your grown-up.</p>
             <Button onClick={() => setWho("parent")}>I&apos;m the grown-up</Button>
@@ -904,7 +899,6 @@ function ReportWait({ name, testId, heading }: { name: string; testId: string | 
   if (slow) {
     return (
       <>
-        <p className="test-kicker">Report</p>
         <h1 id="test-end-title" ref={heading} tabIndex={-1} className="test-title">{name}&apos;s report is on its way.</h1>
         <p className="test-lead">{testId ? "It is taking a little longer than usual. " : ""}We will email it to you, and it will be in your account.</p>
         <p className="test-end-link"><Link href="/account">Go to your account</Link></p>
@@ -913,7 +907,6 @@ function ReportWait({ name, testId, heading }: { name: string; testId: string | 
   }
   return (
     <>
-      <p className="test-kicker">Report</p>
       <h1 id="test-end-title" ref={heading} tabIndex={-1} className="test-title">Building {name}&apos;s report…</h1>
       <p className="test-lead" role="status">This usually takes about a minute. It opens here when it is ready, and we email you a copy.</p>
       <span className="test-wait" aria-hidden><i /><i /><i /></span>

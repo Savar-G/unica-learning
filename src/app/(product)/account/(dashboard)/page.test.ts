@@ -154,7 +154,7 @@ it("shows only the latest note and its links on the matching child's card, witho
   const out = renderToStaticMarkup(createElement("div", null, await Account({ params: Promise.resolve({}), searchParams: Promise.resolve({}) })));
   expect(out.match(/<h3>Latest note from Maya<\/h3>/g)).toHaveLength(1);
   expect(out).toContain("Asha finished it after a small hint.");
-  expect(out).toContain("Saturday, November 7 · 6:00 p.m. · 6 minutes");
+  expect(out).toContain("Saturday, November 7, 6:00 p.m. (6 minutes)");
   expect(out).toContain('href="/account/notes/c1/latest-chat"');
   expect(out).toContain('href="/account/notes/c1"');
   expect(out).not.toContain('href="/account/notes/z-old"');

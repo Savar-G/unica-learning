@@ -455,7 +455,7 @@ describe("the Home (#560, #1003)", () => {
     });
     it("a book delivered on a weekend starts on Day 1, named by the Monday it starts on, never Friday", async () => {
       const view = await read({ deliveries: [{ ...own, workbookId: "wb-1", deliveredAt: "2026-11-07T20:00:00Z" }] }, Date.parse("2026-11-07T21:00:00Z"));
-      expect(view?.workbook).toMatchObject({ doneDays: 0, today: { day: 1, label: "Day 1 · Monday" } });
+      expect(view?.workbook).toMatchObject({ doneDays: 0, today: { day: 1, label: "Day 1, Monday" } });
       expect(circles(view)).toEqual(["Mon:open", "Tue:open", "Wed:open", "Thu:open", "Fri:open"]);
     });
     describe("after the book's last day, or once the plan ended", () => {

@@ -17,7 +17,7 @@ afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi
 it("history groups retained results and links unfinished checks to the existing review", async () => {
   const paths: string[] = []; vi.stubGlobal("fetch", async (path: string) => { paths.push(path); return Response.json({ pages: [page], counts: { review: 1 }, after: "older" }); });
   await act(async () => root.render(createElement(ScanHistory, { parent: "parent", child: "child" })));
-  expect(host.textContent).toContain("Workbook 2 · Day 4"); expect(host.textContent).toContain("Showing 1 printed page"); expect(host.textContent).toContain("Photo no longer available"); expect(host.querySelector("a")?.getAttribute("href")).toBe("/account/scan/results/expired");
+  expect(host.textContent).toContain("Workbook 2, Day 4"); expect(host.textContent).toContain("Showing 1 printed page"); expect(host.textContent).toContain("Photo no longer available"); expect(host.querySelector("a")?.getAttribute("href")).toBe("/account/scan/results/expired");
   const more = [...host.querySelectorAll("button")].find((b) => b.textContent === "More pages")!; await act(async () => more.click()); expect(paths[1]).toContain("after=older");
 });
 it("a delayed history response cannot refill the replacement account", async () => {

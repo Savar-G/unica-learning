@@ -114,7 +114,7 @@ function WarmupTimer({ milliseconds, total }: { milliseconds: number; total: num
         <circle cx="9" cy="9" r="7" stroke="currentColor" strokeWidth="2" pathLength="1"
           strokeDasharray={`${milliseconds / total} 1`} transform="rotate(-90 9 9)" />
       </svg>
-      Warm-up · {clock}
+      Warm-up {clock}
     </span>
   );
 }
@@ -362,7 +362,6 @@ export function PlacementFacts({ attempt, mode, onPlacement, onClosed, now = mon
             </>
           ) : fact && !leaving ? (
             <>
-              <span className="pv2-eyebrow">Quick facts</span>
               <p className="pv2-facts-prompt">Answer as many as you can. Steady is better than fast.</p>
               <div className="pv2-answer pv2-fact" key={factKey} data-part="fact-prompt" tabIndex={-1} ref={focusOnShow}>
                 <span>{fact.a} {fact.op === "-" ? "−" : fact.op} {fact.b} =</span>

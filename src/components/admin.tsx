@@ -144,7 +144,7 @@ export function TestsTable({ tests, family = false, isTest }: { tests: TestRow[]
           <td className="adm-nowrap">
             <StatusChip status={t.status} />
             <span className="adm-sub">{t.answered} answered</span>
-            {t.placement && <span className="adm-sub">Level {levelText(t.placement.workingLevel)} · route {t.placement.route}</span>}
+            {t.placement && <span className="adm-sub">Level {levelText(t.placement.workingLevel)}, route {t.placement.route}</span>}
           </td>
           <td><TestFlags t={t} /></td>
           <td>{t.reportId ? <Link href={adminReportPath(t.reportId)}>Report</Link> : "-"}</td>

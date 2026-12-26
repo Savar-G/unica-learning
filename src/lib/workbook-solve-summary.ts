@@ -47,7 +47,7 @@ export function solveSummary(states: SolveState[], ran: boolean): SolveSummary {
     unchecked > 0 && `Checking AI didn't check ${questions(unchecked)}`,
   ].filter((x): x is string => !!x);
   if (parts.length === 0) return { state: "agreed", disagreed, errored, line: "All questions agree", tone: "ok" };
-  return { state: disagreed > 0 ? "disagreed" : errored > 0 ? "errored" : "not-checked", disagreed, errored, line: parts.join(" · "), tone: disagreed > 0 ? "bad" : "warn" };
+  return { state: disagreed > 0 ? "disagreed" : errored > 0 ? "errored" : "not-checked", disagreed, errored, line: parts.join(". "), tone: disagreed > 0 ? "bad" : "warn" };
 }
 
 export function solveTableText(s: Pick<SolveSummary, "disagreed" | "errored">): { heading: string; note: string } | null {

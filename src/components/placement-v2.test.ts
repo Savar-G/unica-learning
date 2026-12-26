@@ -290,7 +290,7 @@ describe("Start and Rules", () => {
     await type(host.querySelector<HTMLInputElement>("#pv2-child-name")!, "Asha");
     await click("5");
     await click(/^Continue/);
-    expect(host.querySelector(".pv2-top-meta")?.textContent).toBe("Asha · Grade 5");
+    expect(host.querySelector(".pv2-top-meta")?.textContent).toBe("Asha, Grade 5");
     const shown = [...host.querySelectorAll(".pv2-rules-row p")].map((p) => p.textContent);
     expect(shown).toHaveLength(rows);
     expect(shown[0]).toBe("Do this on your own, with no help and no outside tools (AI or a calculator). If you do not take this test properly, you will be placed at the wrong level.");
@@ -352,8 +352,7 @@ describe("the facts warm-up", () => {
     await startWarmup({ phone: true });
     expect([...host.querySelectorAll('header [class*="pill"]')]).toEqual([timer()]);
     expect(timer()?.querySelector("svg circle")).toBeTruthy();
-    expect(timer()?.textContent).toBe("Warm-up · 2:00");
-    expect(host.querySelector(".pv2-eyebrow")?.textContent).toBe("Quick facts");
+    expect(timer()?.textContent).toBe("Warm-up 2:00");
     expect(host.querySelector(".pv2-facts-prompt")?.textContent).toBe("Answer as many as you can. Steady is better than fast.");
     expect(host.querySelectorAll('[data-part="fact-prompt"]')).toHaveLength(1);
     expect(fact()?.firstElementChild?.textContent).toBe("2 + 6 =");
@@ -372,7 +371,7 @@ describe("the facts warm-up", () => {
       if (endedBy === "early") await click("End warm-up");
       else await tick(1000);
       expect(factsCalls().at(-1)).toMatchObject({ method: endedBy === "early" ? "POST" : "GET", url: endedBy === "early" ? `${FACTS_URL}/end` : FACTS_URL });
-      expect(timer()?.textContent).toBe(`Warm-up · ${clock}`);
+      expect(timer()?.textContent).toBe(`Warm-up ${clock}`);
       expect(host.querySelector(".pv2-check svg path")).toBeTruthy();
       expect(document.activeElement?.textContent).toBe("Warm-up done.");
       const donePrompt = [...host.querySelectorAll("p")].find((p) => p.textContent?.startsWith("Next come the placement questions."));
@@ -388,7 +387,7 @@ describe("the facts warm-up", () => {
       await tick(1);
       expect(pad()).toBeNull();
       await tick(5_000);
-      expect(timer()?.textContent).toBe(`Warm-up · ${clock}`);
+      expect(timer()?.textContent).toBe(`Warm-up ${clock}`);
       await click("Continue →");
       expect(prompt()).toBe("Question 1");
       expect(donePrompt?.className).toBe(host.querySelector("p.pv2-question")?.className);
@@ -621,11 +620,11 @@ describe("the facts warm-up", () => {
     await tick(1000);
     expect(factsCalls().map(({ method }) => method)).toEqual(["POST", "GET"]);
     expect(prompt()).toBe("Warm-up done.");
-    expect(timer()?.textContent).toBe("Warm-up · 0:00");
+    expect(timer()?.textContent).toBe("Warm-up 0:00");
     expect(text()).toContain("We couldn't check your warm-up answers.");
     expect(text()).not.toContain("couldn't open");
     await tick(5_000);
-    expect(timer()?.textContent).toBe("Warm-up · 0:00");
+    expect(timer()?.textContent).toBe("Warm-up 0:00");
     expect(factsCalls()).toHaveLength(2);
     await click("Continue →");
     expect(prompt()).toBe("Question 1");
@@ -764,9 +763,9 @@ describe("the facts warm-up", () => {
     await tick(FACTS_READ_BACKOFF_MS);
     expect(alertShown()).toBe("We couldn't check if the warm-up ended. Try again, or go to Question 1.");
     expect(liveButtons()).toEqual(["Try again →", "Go to Question 1 →"]);
-    expect(timer()?.textContent).toBe("Warm-up · 0:00");
+    expect(timer()?.textContent).toBe("Warm-up 0:00");
     await tick(5_000);
-    expect(timer()?.textContent).toBe("Warm-up · 0:00");
+    expect(timer()?.textContent).toBe("Warm-up 0:00");
     expect(factsCalls()).toHaveLength(3);
     await click("Try again →");
     await tick(FACTS_READ_BACKOFF_MS);
@@ -804,7 +803,7 @@ describe("the facts warm-up", () => {
     expect(factsCalls().map(({ method }) => method)).toEqual(["POST", "POST", "GET"]);
     expect(alertShown()).toBe("We couldn't check if the warm-up ended. Try again, or go to Question 1.");
     expect(liveButtons()).toEqual(["Try again →", "Go to Question 1 →"]);
-    expect(timer()?.textContent).toBe("Warm-up · 0:00");
+    expect(timer()?.textContent).toBe("Warm-up 0:00");
     await tick(30_000);
     expect(factsCalls()).toHaveLength(3);
   });
@@ -815,7 +814,7 @@ describe("the facts warm-up", () => {
     await tick(19_500);
     await tick(100_500);
     const cutoffAt = performance.now();
-    expect(timer()?.textContent).toBe("Warm-up · 0:00");
+    expect(timer()?.textContent).toBe("Warm-up 0:00");
     expect(text()).toContain("Finishing the warm-up");
     await tick(19_500);
     expect(factsCalls().map(({ method }) => method)).toEqual(["POST", "GET"]);
@@ -876,14 +875,14 @@ describe("the facts warm-up", () => {
     await click(/Submit/);
     expect(alertShown()).toBe(shown);
     expect(liveButtons()).toEqual(["Try again →", "Go to Question 1 →"]);
-    expect(timer()?.textContent).toBe("Warm-up · 0:05");
+    expect(timer()?.textContent).toBe("Warm-up 0:05");
     await tick(1000);
-    expect(timer()?.textContent).toBe("Warm-up · 0:04");
+    expect(timer()?.textContent).toBe("Warm-up 0:04");
     expect(factsCalls()).toHaveLength(3);
     await tick(4000);
     expect(factsCalls().map(({ method }) => method)).toEqual(["POST", "POST", "GET", "GET"]);
     expect(prompt()).toBe("Warm-up done.");
-    expect(timer()?.textContent).toBe("Warm-up · 0:00");
+    expect(timer()?.textContent).toBe("Warm-up 0:00");
     expect(text()).toContain("We couldn't check if your last answer was saved.");
   });
 
@@ -980,7 +979,7 @@ describe("the facts warm-up", () => {
     factsReplies.push(() => json(runningFacts(1, 51_000)));
     await resume({ kind: "tab", attemptId: ID });
     expect(factsCalls().map(({ method, auth }) => [method, auth])).toEqual([["POST", `Bearer ${TOKEN}`], ["GET", `Bearer ${TOKEN}`]]);
-    expect(timer()?.textContent).toBe("Warm-up · 1:09");
+    expect(timer()?.textContent).toBe("Warm-up 1:09");
     expect(fact()?.textContent).toBe("3 × 7 =");
   });
 
@@ -993,11 +992,11 @@ describe("the facts warm-up", () => {
     await startWarmup();
     await tick(1000);
     await act(async () => release());
-    expect(timer()?.textContent).toBe("Warm-up · 0:01");
+    expect(timer()?.textContent).toBe("Warm-up 0:01");
     await press("8");
     expect(enabledPadButtons()).toContain(submit());
     await tick(1000);
-    expect(timer()?.textContent).toBe("Warm-up · 0:00");
+    expect(timer()?.textContent).toBe("Warm-up 0:00");
     expect(pad()).toBeTruthy();
     expect(enabledPadButtons()).toEqual([]);
     await keydown("Enter");
@@ -1054,7 +1053,7 @@ describe("the facts warm-up", () => {
     await press("8");
     await click(/Submit/);
     await tick(3000);
-    expect(timer()?.textContent).toBe("Warm-up · 0:00");
+    expect(timer()?.textContent).toBe("Warm-up 0:00");
     expect(alertShown()).toBeNull();
     expect(text()).toContain("Finishing the warm-up");
     expect(factsCalls().map(({ method }) => method)).toEqual(["POST", "POST", "GET"]);
@@ -1106,7 +1105,7 @@ describe("the facts warm-up", () => {
     expect(factsCalls().map(({ method }) => method)).toEqual(["GET", "GET", "POST"]);
     expect(alertShown()).toBeNull();
     expect(fact()?.textContent).toBe("2 + 6 =");
-    expect(timer()?.textContent).toBe("Warm-up · 2:00");
+    expect(timer()?.textContent).toBe("Warm-up 2:00");
   });
 
   it("says Question 1 is opening while the Warm-up done Continue waits", async () => {
@@ -1130,7 +1129,7 @@ describe("the facts warm-up", () => {
     expect(enabledPadButtons()).toContain(submit());
     await click(/Submit/);
     await tick(100);
-    expect(timer()?.textContent).toBe("Warm-up · 0:00");
+    expect(timer()?.textContent).toBe("Warm-up 0:00");
     expect(pad()).toBeTruthy();
     expect(enabledPadButtons()).toEqual([]);
     await tick(180);
@@ -1709,7 +1708,7 @@ describe("email me a link to finish later", () => {
 describe("the parent after the test (UNI-345)", () => {
   const emailInput = () => host.querySelector<HTMLInputElement>('input[type="email"]')!;
   const codeInput = () => host.querySelector<HTMLInputElement>('input[autocomplete="one-time-code"]')!;
-  const eyebrow = () => host.querySelector(".pv2-eyebrow")?.textContent;
+  const step = () => host.querySelector(".pv2-top-meta")?.textContent;
   const heading = () => host.querySelector(".pv2-ask-h")?.textContent;
   const claimCalls = () => calls.filter((c) => c.url.endsWith("/claim"));
   const previewCalls = () => calls.filter((c) => c.url.endsWith("/report"));
@@ -2165,7 +2164,7 @@ describe("the parent after the test (UNI-345)", () => {
     await signIn();
     await typePhone();
     await click("Continue →");
-    expect(eyebrow()).toBe("For parents · Question 1 of 2");
+    expect(step()).toBe("For parents, question 1 of 2");
     expect(heading()).toBe("Where do you live?");
     expect(document.activeElement).toBe(host.querySelector(".pv2-ask-h"));
     expect(button("Canada").getAttribute("aria-pressed")).toBe("true");
@@ -2181,13 +2180,13 @@ describe("the parent after the test (UNI-345)", () => {
     expect(button("Next →").disabled).toBe(true);
     await choose("WA");
     await click("Next →");
-    expect(eyebrow()).toBe("For parents · Question 2 of 2");
+    expect(step()).toBe("For parents, question 2 of 2");
   });
 
   it("asks only the main goal after the region, with the original options", async () => {
     await finishTest();
     await toGoals();
-    expect(eyebrow()).toBe("For parents · Question 2 of 2");
+    expect(step()).toBe("For parents, question 2 of 2");
     expect(heading()).toBe("What is your main goal for Asha in math?");
     expect([...host.querySelectorAll(".pv2-cards button")].map((b) => b.textContent)).toEqual(GOAL_QUESTIONS[0].options.map(goalOptionLabel));
     await click("← Back");

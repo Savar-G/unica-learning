@@ -17,7 +17,7 @@ export default async function SignInPage({ searchParams }: PageProps<"/sign-in">
   const next = safeNext(typeof nextParam === "string" ? nextParam : null);
   if (await parentId(await sessionClient())) redirect(next);
   return (
-    <SupportPage label="Your account" title="Sign in.">
+    <SupportPage title="Sign in.">
       <SignIn googleFailed={error === "google"} next={next} />
     </SupportPage>
   );

@@ -97,7 +97,7 @@ function BookCard({ book, now, worker, runner }: { book: Book; now: Date; worker
     <div className="adm-pd-top">
       <Face book={book} large />
       <span className="adm-pd-who">
-        <b><Link href={childPath(book.childId)}>{book.child}</Link> · Book {book.number}<TestTag test={book.test} /></b>
+        <b><Link href={childPath(book.childId)}>{book.child}</Link>, Book {book.number}<TestTag test={book.test} /></b>
         {book.family && <span><Link href={adminParentPath(book.parentId)}>{book.family}</Link></span>}
       </span>
       <Chip tone={TONE[book.stage]}>{STAGE_TEXT[book.stage]}</Chip>

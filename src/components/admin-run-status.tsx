@@ -41,7 +41,7 @@ export function RunProgress({ run, activity, now, worker }: { run: WorkbookRun; 
   if (runState(run, now) === "waiting") return <span className="adm-wb-progress"><span className="adm-sub">{waitingLine(run, worker)}</span></span>;
   const v = runProgress(run, activity, now);
   return <span className="adm-wb-progress">
-    <span className="adm-sub">{[v.step, v.pages && `${v.pages.done} of ${v.pages.total} day pages`, v.tries].filter(Boolean).join(" · ")}</span>
+    <span className="adm-sub">{[v.step, v.pages && `${v.pages.done} of ${v.pages.total} day pages`, v.tries].filter(Boolean).join(", ")}</span>
     {v.pages && <progress max={v.pages.total} value={v.pages.done} aria-label={`${v.pages.done} of ${v.pages.total} day pages written`} />}
     {v.retry && <span className="adm-sub">{v.retry}</span>}
     <span className={`adm-sub${v.signal.warn ? " adm-wb-signal-warn" : ""}`} role={v.signal.warn ? "status" : undefined}>{v.signal.text}</span>
@@ -93,6 +93,6 @@ export function ChildRunsTable({ runs, now, worker }: { runs: RunListRow[]; now:
 export function WorkerLine({ worker }: { worker: WorkerStatus | null }) {
   if (!worker) return <span className="adm-wb-worker"><Chip tone="warn">Workbook computer offline</Chip><span className="adm-sub">It has never run.</span></span>;
   return worker.online
-    ? <span className="adm-wb-worker"><Chip tone="ok">Workbook computer online</Chip><span className="adm-sub">Seen {when(worker.seenAt)}{worker.runId ? " · making a workbook" : " · ready"} · {worker.primaryAi === "api" ? "API first" : "Subscription first"}</span></span>
+    ? <span className="adm-wb-worker"><Chip tone="ok">Workbook computer online</Chip><span className="adm-sub">Seen {when(worker.seenAt)}{worker.runId ? ", making a workbook" : ", ready"}, {worker.primaryAi === "api" ? "API first" : "subscription first"}</span></span>
     : <span className="adm-wb-worker"><Chip tone="warn">Workbook computer offline</Chip><span className="adm-sub">Not seen since {when(worker.seenAt)}</span></span>;
 }

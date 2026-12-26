@@ -108,7 +108,7 @@ export function VoicePanel({ callId, childName, started, onUpdate, onEnded, onCa
         <div className="mv-live">
           <div className="mv-live-row">
             <span className={`mv-live-chip ${call === "live" ? "is-live" : ""}`}>
-              {call === "live" ? <>Live · <span className="adm-mono">{clock(seconds)}</span></> : "Waiting for Maya to join…"}
+              {call === "live" ? <>Live <span className="adm-mono">{clock(seconds)}</span></> : "Waiting for Maya to join…"}
             </span>
             {maya && <span className={`mv-maya is-${maya}`} role="status">{MAYA_TEXT[maya]}</span>}
             <button type="button" className="btn sm ghost adm-btn mv-hang" onClick={() => void hangUp("button")}>Hang up</button>

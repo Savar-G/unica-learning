@@ -20,7 +20,7 @@ it("lists a scanned page's waiting answers with the action it is given", () => {
     { item: "i2", parent: "p1", child: "c1", childName: "Asha", book: 1, page: 4, question: 5, photo: "ph", since: "2026-11-09T11:00:00Z", testFamily: false, read: "", issue: null },
   ]);
   const html = renderToStaticMarkup(createElement(WaitingCard, { group, test: false, since: "Nov 9, 2:00 a.m.", reason: () => "Waiting for a person to mark it.", action: createElement("a", { href: "/admin/scans/ph" }, "Open scan to mark") }));
-  expect(html).toContain("Asha · Book 1, page 4");
+  expect(html).toContain("Asha, Book 1, page 4");
   expect(html).toContain("2 answers");
   expect(html).toContain("Question 2");
   expect(html).toContain("<q>Empty</q>");

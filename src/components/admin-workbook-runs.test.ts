@@ -229,7 +229,7 @@ describe("admin workbook run progress", () => {
 
   it("shows the same pages, working line and time left on the run page and the child page", () => {
     for (const text of [onRunPage(running()), onChildPage(running())]) {
-      expect(text).toContain("Writing and checking pages · 20 of 80 day pages");
+      expect(text).toContain("Writing and checking pages, 20 of 80 day pages");
       expect(text).toContain("Working. Last saved work 12 seconds ago.");
       expect(text).toContain("About 12 minutes left.");
     }

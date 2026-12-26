@@ -134,7 +134,7 @@ export default async function ReportPage({ params, searchParams }: PageProps<"/a
     return <ParentReport view={view} child={shown} next={next} newTest={newTest} learning={learning} alerts={alerts} tracked={!cancelled && !full} src={src} full={full} firstPages={firstPages} progress={progressPreview(view)} />;
   }
   return (
-    <SupportPage label="" title="" wide>
+    <SupportPage title="" wide>
       {!cancelled && <TrackOnce event="report_open" props={{ src }} />}
       <p className="small rpt-back"><Link href="/account">← Your account</Link></p>
       <ReportCard view={view} next={next} newTest={newTest} firstPages={firstPages} progress={progressPreview(view)} />
@@ -247,7 +247,7 @@ async function v2Report(db: Awaited<ReturnType<typeof sessionClient>>, parent: s
     </>
   );
   if (shell) return reportFrame(true, reportPageTitle(v2.status === "found" ? v2.report.view.childName : null), content, beforePlan ? id : null);
-  return <SupportPage label="" title="" wide headerActions={card && <ReportAccountNavigation view={card} />}>{content}</SupportPage>;
+  return <SupportPage title="" wide headerActions={card && <ReportAccountNavigation view={card} />}>{content}</SupportPage>;
 }
 
 function reportPageTitle(childName: string | null | undefined) {
@@ -255,7 +255,7 @@ function reportPageTitle(childName: string | null | undefined) {
 }
 
 function reportFrame(shell: boolean, title: string, content: ReactNode, fullOf: string | null = null) {
-  if (!shell) return <SupportPage label="" title="" wide>{content}</SupportPage>;
+  if (!shell) return <SupportPage title="" wide>{content}</SupportPage>;
   return <ParentPage title={fullOf ? "Full report" : title} parent={fullOf ? { label: "Assessment", href: reportPath(fullOf) } : undefined} className="prp"><div className="pd-legacy support-page prp-report">{content}</div></ParentPage>;
 }
 

@@ -303,7 +303,7 @@ describe("marking", () => {
     expect(m.sample).toBeNull();
     expect(m.oldest).toBe(ago(0, 5));
     expect(m.reasons).toEqual([{ text: waitReason("unreadable"), n: 2 }, { text: waitReason("blurry"), n: 1 }]);
-    expect(m.books).toEqual([{ childId: "c1", label: "Mira · Book 1", n: 2 }, { childId: "c2", label: "Theo · Book 1", n: 1 }]);
+    expect(m.books).toEqual([{ childId: "c1", label: "Mira, Book 1", n: 2 }, { childId: "c2", label: "Theo, Book 1", n: 1 }]);
   });
 
   it("shows the real total of 140 and labels the breakdown as of the oldest 100 (review #837 finding 6)", () => {

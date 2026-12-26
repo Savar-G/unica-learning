@@ -107,7 +107,7 @@ export function ChildCard({ c, runner, now, isTest }: { c: ChildCardData; runner
       <span className={`adm-pd-face is-lg${isTest ? " is-test" : ""}`} style={{ background: faceColor(c.parentId, isTest) }} aria-hidden="true">{c.name.charAt(0).toUpperCase() || "?"}</span>
       <span className="rec-child-who">
         <b id={`rec-child-${c.id}`}><Link href={childPath(c.id)}>{c.name}</Link></b>
-        <span>{gradeLabel(c.grade)}, {c.place} · added {when(c.addedAt)}</span>
+        <span>{gradeLabel(c.grade)}, {c.place}, added {when(c.addedAt)}</span>
       </span>
     </header>
     <dl className="rec-kv">

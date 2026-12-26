@@ -34,12 +34,12 @@ it("filters the key to one day from the address, and ignores a day the key does 
   state.read.mockResolvedValue({ childId: CHILD, childName: "Leah", workbookId: BOOK, number: 1, pages: [{ number: 4, dayLabel: "Day 1", questions: [question] }, { number: 12, dayLabel: "Day 2", questions: [question] }] });
   const day = (value?: string | string[]) => WorkbookAnswers({ params: Promise.resolve({ child: CHILD, workbook: BOOK }), searchParams: Promise.resolve({ day: value }) });
   const one = renderToStaticMarkup(await day("Day 2"));
-  expect(one).toContain("Day 2 · Page 12"); expect(one).not.toContain("Day 1 · Page 4");
+  expect(one).toContain("Day 2, page 12"); expect(one).not.toContain("Day 1, page 4");
   expect(one).toContain(`aria-current="page" href="/account/workbooks/${CHILD}/answers/${BOOK}?day=Day%202"`);
   for (const value of [undefined, "", "Day 9", ["Day 1", "Day 1"], ["Day 1", "Day 2"]]) {
     const all = renderToStaticMarkup(await day(value));
     expect(state.read.mock.lastCall?.[1].day).toBe(typeof value === "string" ? value : undefined);
-    expect(all).toContain("Day 1 · Page 4"); expect(all).toContain("Day 2 · Page 12");
+    expect(all).toContain("Day 1, page 4"); expect(all).toContain("Day 2, page 12");
     expect(all).toContain(`aria-current="page" href="/account/workbooks/${CHILD}/answers/${BOOK}">All days</a>`);
   }
 });
@@ -50,6 +50,6 @@ it("keeps the full day navigation when the reader returns only the selected page
   expect(state.read.mock.lastCall?.[1].day).toBe("Extra practice");
   expect(html).toContain(`aria-current="page" href="/account/workbooks/${CHILD}/answers/${BOOK}?day=Extra%20practice"`);
   expect(html).toMatch(/All days<.*Day 1<.*Extra practice<.*Day 3</);
-  expect(html).toContain("Extra practice · Page 12");
+  expect(html).toContain("Extra practice, page 12");
   expect(html).toContain("The answer is not available for this question.");
 });

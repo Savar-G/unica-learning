@@ -113,8 +113,8 @@ const session = (id = child, note = chat) => ParentSession({ params: Promise.res
 
 it.each([[chat, "Chat"], [call, "Call"]])("renders the owning family's %s note and transcript", async (id, kind) => {
   const out = html(await session(child, id));
-  expect(out).toContain(`${kind} with Maya`);
-  expect(out).toContain("Saturday, November 7 · 6:00 p.m. · 6 minutes");
+  expect(out).toContain(`${kind.toLowerCase()} with Maya`);
+  expect(out).toContain("Saturday, November 7, 6:00 p.m. (6 minutes)");
   expect(out).toContain("Then Leah finished it.");
   expect(out).toContain("Leah kept trying.");
   expect(out).toContain("Hi Leah! Shall we get going?");
@@ -239,8 +239,8 @@ it("does not turn a database failure into an empty history", async () => {
 it("formats a session across the family date boundary and the correct seasonal rule", async () => {
   const note = await readParentMayaNote(await sessionClient(), "p1", child, chat);
   expect(note).not.toBeNull();
-  expect(sessionWhen({ ...note!, startedAt: "2026-11-08T06:59:00Z" }, "America/Vancouver")).toContain("Saturday, November 7 · 11:59 p.m.");
-  expect(sessionWhen({ ...note!, startedAt: "2026-11-08T07:00:00Z" }, "America/Vancouver")).toContain("Sunday, November 8 · 12:00 a.m.");
+  expect(sessionWhen({ ...note!, startedAt: "2026-11-08T06:59:00Z" }, "America/Vancouver")).toContain("Saturday, November 7, 11:59 p.m.");
+  expect(sessionWhen({ ...note!, startedAt: "2026-11-08T07:00:00Z" }, "America/Vancouver")).toContain("Sunday, November 8, 12:00 a.m.");
 });
 
 it.each([

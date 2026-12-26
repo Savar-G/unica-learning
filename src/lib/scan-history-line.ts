@@ -10,5 +10,5 @@ export function historyLine(p: HistoryPage): string {
   if (p.status === "ready") parts.push(`${p.right} of ${p.counts.scored} right`);
   if (p.blank > 0 && p.status !== "blank") parts.push(`${p.blank} left blank`);
   if (p.counts.unscored > 0) parts.push(`${p.counts.unscored} not scored`);
-  return parts.join(" · ");
+  return parts.join(", ");
 }

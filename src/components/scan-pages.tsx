@@ -108,7 +108,7 @@ const flagStore = (key: string) => ({
 
 const STRIP_FACE: Record<StripState, { glyph: ReactNode; word: string }> = {
   marked: { glyph: ICONS.check, word: "Marked" }, marking: { glyph: "⋯", word: "Marking" }, team: { glyph: ICONS.clock, word: "Team check" }, unfinished: { glyph: ICONS.pencil, word: "Unfinished" }, sent: { glyph: "↑", word: "Sent" },
-  ready: { glyph: ICONS.clock, word: "Ready" }, checking: { glyph: <span className="scan-spin" />, word: "Checking" }, saved: { glyph: "•", word: "Saved" },
+  ready: { glyph: ICONS.clock, word: "Ready" }, checking: { glyph: <span className="scan-spin" />, word: "Checking" }, saved: { glyph: ICONS.check, word: "Saved" },
   retake: { glyph: "!", word: "Retake" }, todo: { glyph: null, word: "To scan" },
 };
 
@@ -275,7 +275,7 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
             if (previous && !data.photos.some((p) => p.id === previous)) dropUrl(previous);
             if (u.target && (photo.pageId !== u.target.pageId || photo.workbookId !== u.target.workbookId)) {
               const day = data.pages.find((p) => p.id === photo.pageId)?.day;
-              setMessage({ text: `This photo is page ${photo.pageNumber}${day ? ` · ${day}` : ""}. It did not replace page ${u.target.pageNumber}${u.target.day ? ` · ${u.target.day}` : ""}. Take another photo of page ${u.target.pageNumber}.`, failed: false });
+              setMessage({ text: `This photo is page ${photo.pageNumber}${day ? `, ${day}` : ""}. It did not replace page ${u.target.pageNumber}${u.target.day ? `, ${u.target.day}` : ""}. Take another photo of page ${u.target.pageNumber}.`, failed: false });
             }
           }
           const signature = JSON.stringify(data);
@@ -979,7 +979,7 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
   const manual = stack.readyIds.filter((id) => !auto || (!batch.includes(id) && (undone.has(id) || Boolean(problems[id]) || tried.has(id))));
   const plain = manual.filter((id) => !problems[id]);
 
-  const retakeWords = (t: StackTile) => `Retake ${t.label.split(" · ")[0].toLowerCase()}`;
+  const retakeWords = (t: StackTile) => `Retake ${t.label.split(", ")[0].toLowerCase()}`;
   const dockRetake = phone && fix?.photoId && fix.status !== "checking" ? fix : null;
   const retryCheck = (id: string) => {
     blurSince.current.delete(id);
@@ -1008,7 +1008,7 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
   const sheetImage = openTile ? (fullImage && fullImage.id === openTile.photoId ? fullImage.url : thumbOf(openTile)) : undefined;
   const tileSheet = openTile && <Sheet label={openTile.title} opener={sheet?.kind === "tile" ? sheet.opener : undefined} onClose={() => setSheet(null)}>
     <div className="scan-sheet-ph">{sheetImage ? <Image unoptimized width={600} height={800} src={sheetImage} alt={`Photo of ${openTile.title} for ${name}`} /> : <span className="scan-ph-empty" />}</div>
-    <p className="eyebrow">{openTile.title}</p>
+    <p className="scan-sheet-page">{openTile.title}</p>
     {openTile.status === "refused" && openTile.refusal ? <>
       {sheetTip ? <h2>{sheetTip}</h2> : <>
         <h2>{refusalCopy(openTile.refusal).title}</h2>
@@ -1119,7 +1119,7 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
       return { key, n, state: "added", thumb: (id && thumbs[id]) || thumbs[key] };
     };
     const list = shots.map((k, i) => shotOf(k, i + 1));
-    const head = strip ? `${strip.day} · ${strip.tiles.filter((t) => t.state !== "todo").length} of ${strip.tiles.length}` : list.length === 1 ? "1 photo" : `${list.length} photos`;
+    const head = strip ? `${strip.day}, ${strip.tiles.filter((t) => t.state !== "todo").length} of ${strip.tiles.length}` : list.length === 1 ? "1 photo" : `${list.length} photos`;
     const shotLabel = (s: Shot) => `Photo ${s.n}, ${s.state === "busy" ? "sending" : s.state === "added" ? "added" : s.state === "retake" ? `needs another photo${s.note ? `, ${s.note.toLowerCase()}` : ""}` : (s.note ?? "not sent").toLowerCase()}`;
     return <div className="scan-pages is-capture">
       {inputs}
@@ -1182,7 +1182,7 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
     {extra}
     <ul className="scan-tiles">{list.map((t) => <Tile key={t.key} tile={t} reason={tipFor(t) ? null : undefined} thumb={thumbOf(t)} onOpen={openTileSheet} />)}</ul>
   </section>;
-  const pageName = (p: StackPhoto) => { const d = listing?.pages.find((x) => x.id === p.pageId); return d?.name ? `Page ${p.pageNumber} · ${d.name}` : `Page ${p.pageNumber}`; };
+  const pageName = (p: StackPhoto) => { const d = listing?.pages.find((x) => x.id === p.pageId); return d?.name ? `Page ${p.pageNumber}, ${d.name}` : `Page ${p.pageNumber}`; };
   const stripTile = (t: StripTile) => <li key={t.pageId} className={`scan-strip-tile is-${t.state}`}>
     <button type="button" aria-label={t.label} data-capture-opener={`strip:${t.pageId}`} onClick={(event) => (t.tileKey ? openTileSheet(t.tileKey, event.currentTarget) : phone ? scan("camera", `strip:${t.pageId}`) : undefined)} disabled={!t.tileKey && !phone}>
       <span className="scan-strip-page"><span className="scan-strip-glyph" aria-hidden="true">{STRIP_FACE[t.state].glyph}</span></span>

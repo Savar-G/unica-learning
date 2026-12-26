@@ -32,7 +32,7 @@ describe("buildStack", () => {
   it("puts refused pages first with their short reason, and a refused upload as an unknown page", () => {
     const uploads: StackUpload[] = [{ key: "u1", status: "refused", reason: "qr" }];
     const stack = buildStack({ photos: [photo("a", 10), photo("b", 12, { check: "refused", reason: "ambiguous-page" })], uploads, pages, checks: true });
-    expect(stack.refused.map((t) => [t.label, t.reason])).toEqual([["Page 12 · Day 4", "More than one page"], ["Unknown page", null]]);
+    expect(stack.refused.map((t) => [t.label, t.reason])).toEqual([["Page 12, Day 4", "More than one page"], ["Unknown page", null]]);
     expect(stack.days[0].tiles.map((t) => t.label)).toEqual(["Page 10"]);
     expect(stack.days[0].missing).toEqual([11, 13]);
   });
@@ -61,7 +61,7 @@ describe("buildStack", () => {
 
   it("moves sent pages out of the days into their own group; they are neither ready nor gaps", () => {
     const stack = buildStack({ photos: [photo("a", 10), photo("s", 11, { sentAt: "2026-11-05T11:00:00Z" })], uploads: [], pages, checks: true });
-    expect(stack.sent.map((t) => [t.label, t.status])).toEqual([["Page 11 · Day 4", "sent"]]);
+    expect(stack.sent.map((t) => [t.label, t.status])).toEqual([["Page 11, Day 4", "sent"]]);
     expect(stack.readyIds).toEqual(["a"]);
     expect(stack.days[0].missing).toEqual([12, 13]);
     expect(stack.counts.photos).toBe(1);
@@ -105,7 +105,7 @@ describe("buildStack", () => {
   it("names the workbook in each day only when the stack holds pages of two workbooks", () => {
     const two = dayPages([...pages.map((p) => ({ ...p })), { id: "q3", workbookId: "book-2", book: 2, pageNumber: 3, day: "Day 1" }]);
     const stack = buildStack({ photos: [photo("a", 10), { ...photo("b", 3), pageId: "q3", workbookId: "book-2", book: 2 }], uploads: [], pages: two, checks: true });
-    expect(stack.days.map((d) => d.label)).toEqual(["Workbook 1 · Day 4", "Workbook 2 · Day 1"]);
+    expect(stack.days.map((d) => d.label)).toEqual(["Workbook 1, Day 4", "Workbook 2, Day 1"]);
   });
 
   it("orders the one-page stack and says so in the Send button", () => {
@@ -215,10 +215,10 @@ describe("the scan guide", () => {
 
   it("names the next page by its kind and lists each page's standing", () => {
     const guide = buildStack({ photos: [shot(1), shot(2, { check: "refused", reason: "faint" })], uploads: [], pages: named, checks: true }).guide;
-    expect(guide?.next?.title).toBe("Page 3 · Day 1, Mixed review");
+    expect(guide?.next?.title).toBe("Page 3, Day 1, Mixed review");
     expect(guide?.pages.map((p) => [p.title, p.status])).toEqual([
-      ["Page 1 · Day 1, Warm-up", "done"], ["Page 2 · Day 1, New idea", "retake"],
-      ["Page 3 · Day 1, Mixed review", "todo"], ["Page 4 · Day 1", "todo"],
+      ["Page 1, Day 1, Warm-up", "done"], ["Page 2, Day 1, New idea", "retake"],
+      ["Page 3, Day 1, Mixed review", "todo"], ["Page 4, Day 1", "todo"],
     ]);
   });
 
@@ -237,7 +237,7 @@ describe("the scan guide", () => {
   it("names the workbook when the stack spans more than one", () => {
     const two = dayPages([{ id: "a", workbookId: "b1", book: 1, pageNumber: 1, day: "Day 1" }, { id: "b", workbookId: "b2", book: 2, pageNumber: 1, day: "Day 1" }]);
     const g = buildStack({ photos: [{ ...photo("x", 1), pageId: "a", workbookId: "b1" }, { ...photo("y", 1), pageId: "b", workbookId: "b2", book: 2 }], uploads: [], pages: two, checks: true }).guide;
-    expect(g?.pages[0].title).toBe("Page 1 · Workbook 1 · Day 1");
+    expect(g?.pages[0].title).toBe("Page 1, Workbook 1, Day 1");
   });
 
   const day1 = named.filter((p) => p.day === "Day 1");
@@ -254,7 +254,7 @@ describe("the scan guide", () => {
     const guide = buildStack({ photos: [shot(2), later], uploads: [], pages: withDay2, checks: true }).guide;
     expect(guide?.day).toBe("Day 2");
     expect(guide?.stillText).toBe("1 page left in Day 2.");
-    expect(guide?.pages.map((p) => p.title)).toEqual(["Page 5 · Day 2, Challenge", "Page 6 · Day 2, Practice"]);
+    expect(guide?.pages.map((p) => p.title)).toEqual(["Page 5, Day 2, Challenge", "Page 6, Day 2, Practice"]);
   });
 
   it("keeps the latest day when an earlier page is retaken afterwards (#915 review)", () => {
@@ -303,7 +303,7 @@ describe("retake hand-off", () => {
       const stack = show([{ ...upload, status: "uploaded", uploadedId: "new" }], photos);
       expect(stack.refused).toEqual([]);
       expect(stack.counts).toMatchObject({ photos: 1, checking: 1 });
-      expect(stack.addingTiles).toMatchObject([{ label: "Page 11", title: "Page 11 · Day 4", status: "checking", reason: "Checking page 11…", pageId: "p11", retake: true }]);
+      expect(stack.addingTiles).toMatchObject([{ label: "Page 11", title: "Page 11, Day 4", status: "checking", reason: "Checking page 11…", pageId: "p11", retake: true }]);
     }
   });
   it("uses the real page identity after the verdict, even if it is a different page", () => {
@@ -313,8 +313,8 @@ describe("retake hand-off", () => {
     expect(stack.days[0].missing).toContain(11);
   });
   it("keeps upload and check failures explicit on the intended page", () => {
-    expect(show([{ ...upload, status: "refused", reason: "unavailable" }], []).refused).toMatchObject([{ title: "Page 11 · Day 4", refusal: "unavailable", status: "refused" }]);
-    expect(show([{ ...upload, status: "uploaded", uploadedId: "new" }], [photo("new", 11, { check: "checking", checkFailed: true })]).refused).toMatchObject([{ title: "Page 11 · Day 4", photoId: "new", refusal: "check-timeout" }]);
+    expect(show([{ ...upload, status: "refused", reason: "unavailable" }], []).refused).toMatchObject([{ title: "Page 11, Day 4", refusal: "unavailable", status: "refused" }]);
+    expect(show([{ ...upload, status: "uploaded", uploadedId: "new" }], [photo("new", 11, { check: "checking", checkFailed: true })]).refused).toMatchObject([{ title: "Page 11, Day 4", photoId: "new", refusal: "check-timeout" }]);
   });
   it("keeps checking until the blur check finishes too", () => {
     const stack = show([{ ...upload, status: "uploaded", uploadedId: "new" }], [photo("new", 11, { photoCheck: { state: "pending" } })]);

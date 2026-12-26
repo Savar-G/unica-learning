@@ -43,7 +43,7 @@ async function focusedPage(db: Db, workbook: unknown, page: unknown): Promise<{ 
   if (book.error || pages.error || !book.data || book.data.status !== "shipped") return null;
   const numbered = dayPages((pages.data ?? []).map((p) => ({ id: p.id, workbookId: workbook, book: book.data!.number, pageNumber: p.page_number, day: p.day_label })));
   const found = numbered.find((p) => p.pageNumber === number);
-  return { childId: book.data.child_id, workbookId: workbook, page: number, label: found ? `Page ${found.pageNumber} · ${found.day}` : `page ${number} of Workbook ${book.data.number}` };
+  return { childId: book.data.child_id, workbookId: workbook, page: number, label: found ? `Page ${found.pageNumber}, ${found.day}` : `page ${number} of Workbook ${book.data.number}` };
 }
 
 export default async function ScanPage({ searchParams }: PageProps<"/account/scan">) {
@@ -70,7 +70,7 @@ export default async function ScanPage({ searchParams }: PageProps<"/account/sca
   const back = !dashboard && <p><Link href="/account">Back to your account</Link></p>;
   const frame = (children: ReactNode, actions?: ReactNode) => dashboard
     ? <ParentPage title="Scan pages" actions={actions} className="pd-scan">{children}</ParentPage>
-    : <SupportPage label="Your account" title="Scan pages">{back}{children}</SupportPage>;
+    : <SupportPage title="Scan pages">{back}{children}</SupportPage>;
 
   if (screen === "camera") {
     return frame(<ScanPages timeZone={timeZone} childrenList={ordered} parent={parent} noticeAcknowledged={Boolean(notice.data)} focus={focus} allPages={allPages} emailsMarks={marksReadyEmailOn()} />);

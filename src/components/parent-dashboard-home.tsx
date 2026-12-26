@@ -116,7 +116,7 @@ export function ParentDashboardHome({ dashboard, overview, kids, addressChild, p
             <ul className="acct-kids" id="pd-test">
               <li className="acct-kid">
                 <span>
-                  <b>The test</b><span className="small">{gradeLabel(kid.grade)} · {CURRICULA[kid.province]}</span>
+                  <b>The test</b><span className="small">{gradeLabel(kid.grade)}, {CURRICULA[kid.province]}</span>
                   {view.reportIds.length > 0 && <Link prefetch={false} className="small acct-learn" href={learningPath(kid.id)}>
                     {cardAnswered(fromRow(kid)) ? `How ${kid.first_name} learns: change answers` : `Tell us how ${kid.first_name} learns`}
                   </Link>}

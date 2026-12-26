@@ -31,7 +31,7 @@ export function ScanRetakeCard({ tile, thumb, remaining, next, onOpen, guidance,
     </div>
     <p className="scan-need-title" role={checking ? "status" : undefined}>
       {checking ? <><span className="scan-spin" aria-hidden="true" /> <b>{tile.reason}</b></> : <b>{tile.title}</b>}
-      {tile.reason && !guidance && !checking ? ` · ${tile.reason}` : ""}
+      {tile.reason && !guidance && !checking ? `: ${tile.reason}` : ""}
     </p>
     <div className="scan-pair">
       <figure>

@@ -26,7 +26,7 @@ export function TopicDetail({ topic, level, you, navigation }: {
   return <section className="adm-cu-detail adm-cu-anchor" id={`cu-topic-${topic.number}`} aria-label={`Topic ${topic.code} in detail`}>
     <div className="adm-cu-detail-top">
       <div>
-        <span className="adm-cu-meta">Topic {topic.code} · {topicPages(topic)}</span>
+        <span className="adm-cu-meta">Topic {topic.code}, {topicPages(topic)}</span>
         <h3>{topic.title}</h3>
       </div>
       <div className="adm-cu-approval">
@@ -47,7 +47,7 @@ export function TopicDetail({ topic, level, you, navigation }: {
     </section>
     <Ladder topic={topic.number} ladder={topic.ladder} />
     {topic.steps.length > 0 && <details className="adm-tech">
-      <summary>{open.length ? `Worked examples that need binder photos (${open.length})` : "Worked example photo requests closed"}{skipped ? ` · ${skipped} skipped by Cedric` : ""}</summary>
+      <summary>{open.length ? `Worked examples that need binder photos (${open.length})` : "Worked example photo requests closed"}{skipped ? `, ${skipped} skipped by Cedric` : ""}</summary>
       {open.length > 0 && <p className="adm-sub">Use the notes below to find the pages that show each teaching method.</p>}
       <ul className="adm-cu-list">{topic.steps.map((s, i) => <li key={i} className={s.skipped ? "is-skipped" : undefined}>
         {s.words} <span className="adm-mono">({s.pages.join(", ")})</span>{s.skipped && <span className="adm-chip is-muted">Skipped by Cedric</span>}
@@ -58,7 +58,7 @@ export function TopicDetail({ topic, level, you, navigation }: {
       <summary>Print-layout gaps for engineering ({topic.shapeGaps.length})</summary>
       <p className="adm-sub">Engineering uses this list to update the printed pages. Continue with your topic review.</p>
       <ul className="adm-cu-list">{topic.shapeGaps.map((g, i) => <li key={i}>
-        <span className="adm-mono">{g.label}</span>{g.items !== null && ` · ${g.items} ${g.items === 1 ? "item" : "items"}`} <span className="adm-mono">({g.pages.join(", ")})</span>
+        <span className="adm-mono">{g.label}</span>{g.items !== null && `: ${g.items} ${g.items === 1 ? "item" : "items"}`} <span className="adm-mono">({g.pages.join(", ")})</span>
         <span className="adm-sub">{g.reason}</span>
       </li>)}</ul>
     </details>}

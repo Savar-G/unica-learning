@@ -20,7 +20,7 @@ function Invoices({ invoices, zone }: { invoices: FamilyInvoice[]; zone: FamilyZ
       {invoices.map((invoice) => {
         const day = planDay(invoice.at, zone);
         const word = invoice.status === "paid" || invoice.status === "no_charge" ? "Receipt" : "Invoice";
-        const meta = `${invoice.childName} · ${amount(invoice)} · ${word}`;
+        const meta = `${word} for ${invoice.childName}, ${amount(invoice)}`;
         const status = <StatusTag tone={TONE[invoice.status]}>{STATUS[invoice.status]}</StatusTag>;
         return invoice.receiptUrl
           ? (

@@ -113,3 +113,5 @@
 .acct-desk .btn { min-height: 48px; gap: 8px; }
 
 html[data-desk-hidden] body { visibility: hidden; }
+
+.support-page .support-note { margin: 12px 0 0; font-size: 14px; color: var(--ink-2); }

@@ -10,11 +10,11 @@
 }
 .support-page .rpt p { margin: 0; }
 .support-page .rpt .start-note { margin-top: 12px; }
-.rpt-k { font: 400 12px/1.3 var(--mono); letter-spacing: 0.05em; text-transform: uppercase; color: var(--ink); }
+.rpt-k { font: 500 14px/1.3 var(--sans); color: var(--ink); }
 
 .rpt-head { display: grid; grid-template-columns: minmax(200px, 1fr) 2fr; gap: 20px 40px; align-items: end; padding-bottom: 28px; border-bottom: 2px solid var(--ink); }
 .rpt-word { display: block; font: 600 19px/1.2 var(--sans); letter-spacing: -0.03em; }
-[data-look="warm"] .rpt-head h1 { margin: 6px 0 0; font: 400 12.5px/1.3 var(--mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-2); }
+[data-look="warm"] .rpt-head h1 { margin: 6px 0 0; font: 400 14px/1.3 var(--sans); letter-spacing: 0; color: var(--ink-2); }
 .rpt-facts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 20px; margin: 0; }
 .rpt-facts dt { font: 400 12px/1.3 var(--mono); color: var(--ink-2); }
 .rpt-facts dd { margin: 4px 0 0; font-size: 19px; font-weight: 500; line-height: 1.3; letter-spacing: -0.01em; }
@@ -58,7 +58,7 @@
 .support-page .rpt .rpt-summary { margin-top: 22px; max-width: 46em; font-size: 18px; line-height: 1.55; color: var(--ink); }
 
 .rpt-context { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 16px 24px; align-items: start; margin-top: 24px; }
-.rpt-fsa { padding: 14px 18px; border-left: 3px solid var(--sky); border-radius: 0 8px 8px 0; background: var(--soft); font-size: 15px; line-height: 1.5; color: var(--ink-2); }
+.rpt-fsa { padding: 14px 18px; border-radius: 8px; background: var(--soft); font-size: 15px; line-height: 1.5; color: var(--ink-2); }
 .support-page .rpt .rpt-fsa .rpt-k { margin-bottom: 4px; }
 .support-page .rpt .rpt-source { margin-top: 6px; font: 400 12.5px/1.45 var(--mono); color: var(--ink-2); }
 .rpt-source a { color: inherit; }
@@ -149,7 +149,7 @@
 .rpt-struggle-h { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; justify-content: space-between; }
 [data-look="warm"] .rpt .rpt-row-c .rpt-struggle-h h3 { margin: 0; font-size: 19px; font-weight: 500; line-height: 1.3; letter-spacing: -0.015em; }
 .rpt-answer { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr); gap: 12px 24px; margin: 16px 0 0; padding-top: 14px; border-top: 1px solid var(--line); }
-.rpt-answer dt { font: 400 12px/1.3 var(--mono); letter-spacing: 0.05em; text-transform: uppercase; color: var(--ink-2); }
+.rpt-answer dt { font: 400 14px/1.3 var(--sans); color: var(--ink-2); }
 .rpt-answer dd { margin: 4px 0 0; font-size: 16px; line-height: 1.4; overflow-wrap: anywhere; }
 .rpt-answer .is-wrong dd { color: var(--st-att); font-weight: 600; }
 .rpt-answer .is-right dd { color: var(--st-secure); font-weight: 600; }
@@ -193,6 +193,7 @@
 .rpt-path li b { font-weight: 500; }
 .rpt-path li span { font-size: 14.5px; line-height: 1.45; color: var(--ink-2); }
 .rpt-details-h { margin-top: var(--row-pad); padding-top: 22px; border-top: 2px solid var(--ink); }
+.support-page .rpt .rpt-details-h h2 { margin: 0; font: 500 20px/1.3 var(--sans); letter-spacing: -0.01em; }
 .support-page .rpt .rpt-details-h p:last-child { margin-top: 6px; color: var(--ink-2); }
 .rpt-details-h + .rpt-row { border-top: 0; }
 .support-page .rpt-next-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); gap: 10px; margin: 0; padding: 0; list-style: none; }
@@ -230,7 +231,7 @@
 .rpt-goal-t thead th, .rpt-goal-t thead td { border-top: 0; background: var(--soft); }
 .rpt-goal-t thead th b { display: block; margin-top: 2px; font-size: 20px; font-weight: 400; letter-spacing: -0.02em; }
 .rpt-goal-t thead .rpt-k { color: var(--ink-2); }
-.rpt-goal-t tbody th { width: 210px; font: 400 12px/1.3 var(--mono); letter-spacing: 0.04em; text-transform: uppercase; color: var(--ink-2); }
+.rpt-goal-t tbody th { width: 210px; font: 400 14px/1.3 var(--sans); color: var(--ink-2); }
 .rpt-goal-t .is-goal { position: relative; width: 44%; padding-left: 34px; background: #fff8dc; font-weight: 500; }
 .rpt-goal-t thead .is-goal { background: #ffe999; }
 .rpt-goal-not { color: var(--ink-2); font-style: italic; }

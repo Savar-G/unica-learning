@@ -466,7 +466,7 @@ export function VoiceControls({ state, beforeOpen }: { state: DeskVoiceState; be
 
       {screen === "live" && <>
         <div className="desk-live-row">
-          <span className="desk-live-chip">On the call · <span className="desk-mono">{clock(room.seconds)}</span></span>
+          <span className="desk-live-chip">On the call <span className="desk-mono">{clock(room.seconds)}</span></span>
           {room.maya && <span className={`desk-maya-state is-${room.maya}`} role="status">{MAYA_TEXT[room.maya]}</span>}
         </div>
         {left && <p className="desk-event">{left}</p>}

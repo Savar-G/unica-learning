@@ -6,7 +6,6 @@
 
 .hm-head { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--s4); margin-bottom: var(--s2); }
 .hm-head-text { min-width: 0; flex: 1 1 320px; }
-.adm-main .hm-head .adm-eyebrow { margin: 0 0 var(--s3); }
 .adm-main .hm-head .adm-head-lead { margin-top: var(--s2); }
 .hm-head .dash-range { flex: none; }
 .hm-head .dash-range a { display: inline-flex; align-items: center; min-height: 32px; }

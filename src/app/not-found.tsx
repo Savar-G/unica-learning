@@ -12,7 +12,7 @@ export const metadata: Metadata = {
 };
 
 export default function NotFound() {
-  return <SupportPage label="404" title="This page could not be found.">
+  return <SupportPage title="This page could not be found.">
     <p className="lead">The address may have changed. You can return home to see our math learning program.</p>
     <Link className="btn" href="/">Back to home <span aria-hidden="true">→</span></Link>
   </SupportPage>;
