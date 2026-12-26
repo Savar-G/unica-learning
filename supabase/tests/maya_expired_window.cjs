@@ -7,21 +7,21 @@ const config = {host:'127.0.0.1',port:Number(process.env.PGPORT || 5432),user:pr
 const p='ff433000-0000-4000-8000-000000000001', child='ff433000-0000-4000-8000-000000000002';
 const id=n=>'ff433000-0000-4000-8000-'+String(n).padStart(12,'0');
 const fixed=process.argv.includes('--fixed');
-(async()=>{
- const a=new pg.Client(config),b=new pg.Client(config); await a.connect();await b.connect();
- const saved=(await a.query(`select pg_get_functiondef(oid) def from pg_proc where pronamespace='public'::regnamespace and proname in ('grant_maya_minutes','_maya_minutes_used','reserve_maya_minutes_on_call')`)).rows;
+async function run(a,b) {
+ assert.equal((await a.query('select exists(table public.parents) or exists(table auth.users) as occupied')).rows[0].occupied,false,'requires an empty local test database');
+ const saved=(await a.query(`select pg_get_functiondef(oid) def from pg_proc where pronamespace='public'::regnamespace and proname in ('grant_maya_minutes','_maya_minutes_used','reserve_maya_minutes_on_call','_maya_family_window')`)).rows;
+ let inserted=false;
  try {
-  assert.equal((await a.query('select count(*)::int n from public.parents')).rows[0].n,0);
   if(fixed) await a.query(fs.readFileSync(root+'/supabase/migrations/20261102155713_current_maya_minute_window.sql','utf8'));
   else {
    const source=execFileSync('git',['show','638a798:supabase/migrations/20261101_maya_minute_time_windows.sql'],{encoding:'utf8'});
    await a.query(source.slice(source.indexOf('create or replace function')));
   }
-  await a.query(`create or replace function public.probe_clock() returns timestamptz language sql volatile as $$select current_setting('probe.now')::timestamptz$$`);
   const defs=(await a.query(`select pg_get_functiondef(oid) def from pg_proc where pronamespace='public'::regnamespace and proname in ('grant_maya_minutes','_maya_minutes_used','reserve_maya_minutes_on_call')`)).rows;
-  for(const {def} of defs) await a.query(def.replaceAll('clock_timestamp()', 'public.probe_clock()'));
+  for(const {def} of defs) await a.query(def.replaceAll('clock_timestamp()', "current_setting('probe.now')::timestamptz"));
   for(const conn of [a,b]) await conn.query(`select set_config('request.jwt.claim.role','service_role',false),set_config('probe.now','2026-11-09T06:30:00Z',false)`);
   await a.query(`insert into auth.users(id,email) values($1,'minutes-window@example.invalid')`,[p]);
+  inserted=true;
   await a.query(`insert into public.parents(id,name,email,time_zone) values($1,'Probe','minutes-window@example.invalid','America/Toronto')`,[p]);
   await a.query(`insert into public.children(id,parent_id,first_name,grade,province) values($1,$2,'Probe',3,'ON')`,[child,p]);
   await a.query(`insert into public.test_accounts(parent_id,marked_by) values($1,$1)`,[p]);
@@ -67,10 +67,15 @@ const fixed=process.argv.includes('--fixed');
   }
  } finally {
   await b.query('rollback'); await a.query('rollback');
-  await a.query('delete from public.parents where id=$1',[p]);await a.query('delete from auth.users where id=$1',[p]);
+  if(inserted) await a.query('delete from auth.users where id=$1',[p]);
   for(const {def} of saved) await a.query(def);
-  await a.query('drop function if exists public.probe_clock()');
   console.log('remaining probe families',(await a.query('select count(*)::int n from public.parents where id=$1',[p])).rows[0].n);
-  await a.end();await b.end();
  }
+}
+(async()=>{
+ const a=new pg.Client(config),b=new pg.Client(config);
+ try {
+  await a.connect();await b.connect();
+  await run(a,b);
+ } finally { await Promise.all([a.end(),b.end()]); }
 })().catch(e=>{console.error(e);process.exitCode=1;});

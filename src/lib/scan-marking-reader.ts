@@ -22,9 +22,9 @@ export function observation(v: unknown): Observation {
 }
 export function mark(v: unknown): EffectiveMark {
   const r = record(v), o = observation(r.observation), e = record(r.expected);
-  if (JSON.stringify(e.identity) !== JSON.stringify(record(r.observation).identity)) {
-    const i = record(e.identity);
-    if (i.workbookId !== o.identity.workbookId || i.printedRevision !== o.identity.printedRevision || i.pageId !== o.identity.pageId || i.itemId !== o.identity.itemId) throw new Error("marking_identity");
+  const i = record(e.identity);
+  for (const key of ["workbookId", "printedRevision", "pageId", "itemId"] as const) {
+    if (typeof i[key] !== "string" || i[key] !== o.identity[key]) throw new Error("marking_identity");
   }
   return { expected: e as unknown as EffectiveMark["expected"], observation: o,
     originalEvent: r.original_event === null ? null : record(r.original_event) as unknown as EffectiveMark["originalEvent"], eventId: r.event_id === null ? null : str(r.event_id),

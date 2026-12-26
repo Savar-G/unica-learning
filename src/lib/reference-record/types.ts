@@ -262,8 +262,6 @@ export interface Example {
 
 export type ScoreBandLow = ReaderValue<number>;
 export type ScoreBandHigh = ReaderValue<number | "open">;
-export type ClosedScoreBand = [number, number];
-export type OpenScoreBand = [number, "open"];
 export type ScoreBandRange = [ScoreBandLow, ScoreBandHigh];
 export type ScoreBand = ScoreBandRange | null | ReaderSentinel;
 export type ScoreBands = [ScoreBand, ScoreBand, ScoreBand, ScoreBand, ScoreBand];

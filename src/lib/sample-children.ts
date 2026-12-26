@@ -1,9 +1,7 @@
 import {
-  bankFor,
   checkProfileAi,
   createFacts,
   createSession,
-  fillTemplate,
   finish,
   learnerProfile,
   lockStage1,
@@ -50,109 +48,6 @@ export const SAMPLE_CHILDREN: Record<SampleChildId, SampleChild> = {
     nextBook: "Grade\u00a04 multiplication and sharing, with dot arrays and equal groups.",
   },
 };
-
-
-export interface PageItem {
-  templateId: string;
-  level: number;
-  prompt: string;
-  answer: string;
-  values: Record<string, number>;
-  picture?: { kind: "array"; rows: number; each: number } | { kind: "groups"; groups: number; each: number };
-  op?: "+" | "−";
-  worked?: { a: number; b: number; op: "+"; carry: number; answer: number };
-}
-
-const fill = (templateId: string, seed: number): Question => {
-  const t = bankFor(SAMPLE_GRADE).find((x) => x.id === templateId);
-  if (!t) throw new Error(`No template ${templateId} in the grade ${SAMPLE_GRADE} bank`);
-  return fillTemplate(t, seed);
-};
-
-const item = (q: Question, extra: Partial<PageItem> = {}): PageItem => ({
-  templateId: q.templateId,
-  level: q.level,
-  prompt: q.prompt,
-  answer: q.answer,
-  values: q.values,
-  ...extra,
-});
-
-export function leahPage(): PageItem[] {
-  const ex = fill("2-story-add-2-digit", 1);
-  const { a, b } = ex.values;
-  return [
-    item(ex, { worked: { a, b, op: "+", carry: Math.floor(((a % 10) + (b % 10)) / 10), answer: a + b } }),
-    item(fill("2-story-add-2-digit", 4)),
-    item(fill("2-story-subtract-2-digit", 4)),
-    item(fill("g35-3-story-add", 4)),
-  ];
-}
-
-export function leahPage2(): PageItem[] {
-  return [
-    item(fill("2-story-subtract-2-digit", 2), { op: "−" }),
-    item(fill("2-story-subtract-2-digit", 5), { op: "−" }),
-    item(fill("2-story-subtract-2-digit", 6), { op: "−" }),
-    item(fill("3-story-subtract", 2), { op: "−" }),
-  ];
-}
-
-export function leahPage3(): PageItem[] {
-  return [1, 3, 5, 6].map((seed) => item(fill("g35-3-story-add", seed), { op: "+" }));
-}
-
-export function leahPage4(): PageItem[] {
-  const groups = fill("3-equal-groups", 5);
-  return [
-    item(fill("2-story-add-2-digit", 5), { op: "+" }),
-    item(fill("2-story-subtract-2-digit", 1), { op: "−" }),
-    item(fill("3-story-subtract", 3), { op: "−" }),
-    item(groups, { picture: { kind: "groups", groups: groups.values.groups, each: groups.values.each } }),
-  ];
-}
-
-export function kaiPage(): PageItem[] {
-  const arr = fill("g35-3-array", 1);
-  const grp = fill("3-equal-groups", 5);
-  const big = fill("g35-4-story-multiply", 4);
-  return [
-    item(arr, { picture: { kind: "array", rows: arr.values.rows, each: arr.values.each } }),
-    item(grp, { picture: { kind: "groups", groups: grp.values.groups, each: grp.values.each } }),
-    item(big, { picture: { kind: "array", rows: big.values.b, each: big.values.a } }),
-  ];
-}
-
-export function kaiPage2(): PageItem[] {
-  const share = fill("3-share-equally", 1);
-  const groupsOf = fill("g35-3-groups-of", 6);
-  const share2 = fill("3-share-equally", 6);
-  return [
-    item(share, { picture: { kind: "groups", groups: share.values.friends, each: share.values.each } }),
-    item(groupsOf, { picture: { kind: "groups", groups: groupsOf.values.groups, each: groupsOf.values.size } }),
-    item(share2, { picture: { kind: "groups", groups: share2.values.friends, each: share2.values.each } }),
-  ];
-}
-
-export function kaiPage3(): PageItem[] {
-  const a1 = fill("g35-3-array", 5);
-  const a2 = fill("g35-3-array", 3);
-  return [
-    item(a1, { picture: { kind: "array", rows: a1.values.rows, each: a1.values.each } }),
-    item(a2, { picture: { kind: "array", rows: a2.values.rows, each: a2.values.each } }),
-    item(fill("3-equal-groups", 3)),
-  ];
-}
-
-export function kaiPage4(): PageItem[] {
-  const m1 = fill("g35-4-story-multiply", 1);
-  const m2 = fill("g35-4-story-multiply", 6);
-  return [
-    item(m1, { picture: { kind: "array", rows: m1.values.b, each: m1.values.a } }),
-    item(m2, { picture: { kind: "array", rows: m2.values.b, each: m2.values.a } }),
-    item(fill("g35-4-share", 3)),
-  ];
-}
 
 const REGROUPING = new Set(["O1", "O2", "O3", "regroup-forget"]);
 const isRegrouping = (q: Question) =>

@@ -14,7 +14,6 @@ export function memoryAssessmentV2Store({ uuid = randomUUID }: { uuid?: () => st
   const answers = new Map<string, AttemptV2AnswerRow[]>();
   const resumeEmails = new Map<string, number>();
   const resumeSends: string[] = [];
-  const copy = <T>(value: T): T => structuredClone(value);
   return {
     attempts,
     answers,
@@ -23,7 +22,7 @@ export function memoryAssessmentV2Store({ uuid = randomUUID }: { uuid?: () => st
     async insertAttempt(row) {
       const id = uuid();
       attempts.set(id, {
-        ...copy(row), id, status: "in_progress", lastAnswerAt: null, completedAt: null, result: null, flags: null, facts: null,
+        ...structuredClone(row), id, status: "in_progress", lastAnswerAt: null, completedAt: null, result: null, flags: null, facts: null,
         parentId: null, childId: null, claimedAt: null, reportOnly: false,
       });
       answers.set(id, []);
@@ -32,8 +31,8 @@ export function memoryAssessmentV2Store({ uuid = randomUUID }: { uuid?: () => st
     async readAttempt(id) {
       const attempt = attempts.get(id);
       if (!attempt) return null;
-      const read = copy(attempt);
-      return { attempt: { ...read, ...readStoredFacts(read, read, "json") }, answers: copy(answers.get(id) ?? []).sort((a, b) => a.position - b.position) };
+      const read = structuredClone(attempt);
+      return { attempt: { ...read, ...readStoredFacts(read, read, "json") }, answers: structuredClone(answers.get(id) ?? []).sort((a, b) => a.position - b.position) };
     },
     async insertAnswer(attemptId, answer, times) {
       const attempt = attempts.get(attemptId);
@@ -46,20 +45,20 @@ export function memoryAssessmentV2Store({ uuid = randomUUID }: { uuid?: () => st
         return { ok: false, reason: "expired" };
       }
       if (list.some((a) => a.position === answer.position || a.questionId === answer.questionId)) return { ok: false, reason: "duplicate" };
-      list.push(copy(answer));
+      list.push(structuredClone(answer));
       attempts.set(attemptId, { ...attempt, resumeUntil: times.resumeUntil, lastAnswerAt: answer.answeredAt });
       return { ok: true };
     },
     async completeAttempt(id, done, facts) {
       const attempt = attempts.get(id);
       if (!attempt || attempt.status !== "in_progress" || !factsMatch(decodeFactsColumn(attempt.facts, attempt), facts)) return false;
-      attempts.set(id, { ...attempt, status: "completed", completedAt: done.completedAt, result: copy(done.result), flags: copy(done.flags) });
+      attempts.set(id, { ...attempt, status: "completed", completedAt: done.completedAt, result: structuredClone(done.result), flags: structuredClone(done.flags) });
       return true;
     },
     async saveFacts(id, facts, expectedRevision) {
       const attempt = attempts.get(id);
       if (attempt?.status !== "in_progress" || !factsMatch(decodeFactsColumn(attempt.facts, attempt), expectedRevision)) return false;
-      attempts.set(id, { ...attempt, facts: copy(facts) });
+      attempts.set(id, { ...attempt, facts: structuredClone(facts) });
       return true;
     },
     async expireAttempt(id, now) {

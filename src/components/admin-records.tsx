@@ -1,12 +1,12 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import type { CardSetupRow, ChildRow, EmailRow, ParentDetail, ParentRow, WaitlistRow } from "@/lib/admin-store";
+import type { CardSetupRow, ChildRow, EmailRow, ParentRow, WaitlistRow } from "@/lib/admin-store";
 import { EMAIL_LABEL } from "@/lib/admin-dashboard";
 import { DELIVERY_WORDS, logDeliveryState } from "@/lib/delivery-state";
 import { stripeCustomerUrl } from "@/lib/stripe";
 import { adminParentPath, adminReportPath, adminTestPath, adminWorkbookPath, when, type AnswerLine } from "@/lib/admin-view";
 import { DELIVERY_RECEIPT_TEXT } from "@/lib/plan-start-errors";
-import { Chip, Table, TestTag, TestsTable, gradeAndPlace } from "@/components/admin";
+import { Chip, Table, TestTag } from "@/components/admin";
 import { PlanStartStuck } from "@/components/plan-start-stuck";
 import { StartPlan } from "@/components/start-plan";
 import { WorkbookEmails } from "@/components/workbook-emails";
@@ -15,12 +15,6 @@ export const childPath = (id: string) => `/admin/children/${id}`;
 
 export function RecordFacts({ facts }: { facts: [string, ReactNode][] }) {
   return <dl className="adm-facts">{facts.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value ?? "-"}</dd></div>)}</dl>;
-}
-
-export function ChildrenTable({ rows }: { rows: ChildRow[] }) {
-  return <Table label="Children" head={["Child", "Grade and curriculum", "Added (Pacific)"]} empty="No children.">
-    {rows.map((c) => <tr key={c.id}><td><Link href={childPath(c.id)}>{c.first_name}</Link></td><td>{gradeAndPlace(c.grade, c.province)}</td><td>{when(c.created_at)}</td></tr>)}
-  </Table>;
 }
 
 export function EmailTable({ emails }: { emails: EmailRow[] }) {
@@ -68,17 +62,6 @@ export function WaitlistTable({ waitlist, isTest }: { waitlist: (WaitlistRow & P
   return <Table label="Waitlist" head={["Joined (Pacific)", "Family", "Child", "Curriculum", "Report"]} empty="No waitlist entries.">
     {waitlist.map((w) => <tr key={w.id}><td className="adm-nowrap">{when(w.created_at)}</td><td><Link href={adminParentPath(w.parent_id)}>{w.parent?.name ?? "Family"}</Link><TestTag test={isTest?.(w.parent_id)} /></td><td><Link href={childPath(w.child_id)}>{w.child?.first_name ?? "Child"}</Link></td><td>{w.province}</td><td>{w.report_id ? <Link href={adminReportPath(w.report_id)}>Report</Link> : "-"}</td></tr>)}
   </Table>;
-}
-
-export function FamilyRecords({ family }: { family: ParentDetail }) {
-  const people = <T extends { child_id: string }>(r: T) => ({ ...r, parent: family.parent, child: family.children.find((c) => c.id === r.child_id) ?? null });
-  return <>
-    <h2>Children</h2><ChildrenTable rows={family.children} />
-    <h2>Tests</h2><TestsTable tests={family.tests} family />
-    <h2>Card setups</h2><CardsTable cards={family.cards.map(people)} />
-    <h2>Waitlist</h2><WaitlistTable waitlist={family.waitlist.map(people)} />
-    <h2>Emails and unsubscribes</h2><EmailTable emails={family.emails} />
-  </>;
 }
 
 export function ReviewDetail({ review }: { review: AnswerLine["review"] }) {

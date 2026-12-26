@@ -1,6 +1,6 @@
 import { isUuid } from "@/lib/assessment-store";
 import type { AssessmentV2Access } from "./access-server";
-import { parseJsonBody, readBody, v2Closed, v2Error, v2Json } from "./http";
+import { readJsonBody, v2Closed, v2Error, v2Json } from "./http";
 import { startParentAttemptV2, type ParentStartV2Deps } from "./parent-start";
 
 export async function parentStartRoute(
@@ -12,9 +12,7 @@ export async function parentStartRoute(
   const parentId = await signedIn();
   if (!parentId) return v2Json({ error: "signed_out", message: "Sign in to start a test." }, 401);
   if (!(await gate(parentId)).open) return v2Closed();
-  const raw = await readBody(request);
-  if (raw === null) return v2Json({ error: "bad_request", message: "The request is too big." }, 413);
-  const body = parseJsonBody(raw);
+  const body = await readJsonBody(request);
   if (!body.ok) return v2Error(body);
   const { childId } = body.value;
   if (!isUuid(childId)) return v2Json({ error: "bad_request", message: "Choose a child for the test." }, 400);

@@ -1,6 +1,6 @@
 import { decimalConformanceRows } from "./decimal-conformance";
 import { historyFromBooks, MAX_SHEETS, planNextBook, type BookRequestJson } from "../assemble/plan-book";
-import { levelOrder, position, type ChildPosition, type IssuedSheet, type SheetResultRecord } from "../assemble/position";
+import { position, type ChildPosition, type IssuedSheet, type SheetResultRecord } from "../assemble/position";
 import { validateSnapshot, type Snapshot } from "../bank/snapshot";
 import { bookCheckInput, planBook, wholeBook, type BookPlan } from "../build/build-book";
 import type { BookCheckInput } from "../checks/book-input";
@@ -106,5 +106,3 @@ export async function fullSizeCheckInput(renderer: Renderer): Promise<{ input: B
   const drawn = await renderer.render(plan.pages);
   return { input: bookCheckInput(plan, drawn, wholeBook(pagesPerDay)), plan };
 }
-
-export const fullSizeLevelOrder = (): string[] => levelOrder(snapshotOf(fullSizeSnapshot())).map((s) => s.id);

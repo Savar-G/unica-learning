@@ -15,16 +15,14 @@ export interface AttemptRow {
   completed_at: string | null;
 }
 
-const toMs = (time: string) => Date.parse(time);
-
 export function toAttempt(row: AttemptRow, answeredAll?: boolean): Attempt {
   return {
     id: row.id,
     status: row.status,
-    startedAt: toMs(row.started_at),
-    lastAnswerAt: row.last_answer_at ? toMs(row.last_answer_at) : null,
-    resumeUntil: toMs(row.resume_until),
-    completedAt: row.completed_at ? toMs(row.completed_at) : null,
+    startedAt: Date.parse(row.started_at),
+    lastAnswerAt: row.last_answer_at ? Date.parse(row.last_answer_at) : null,
+    resumeUntil: Date.parse(row.resume_until),
+    completedAt: row.completed_at ? Date.parse(row.completed_at) : null,
     ...(answeredAll === undefined ? {} : { answeredAll }),
   };
 }

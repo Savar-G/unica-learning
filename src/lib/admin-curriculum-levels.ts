@@ -16,7 +16,6 @@ export const CURRICULUM_LEVELS = [
   { id: "3", label: "Level 3", ready: true },
   { id: "4", label: "L4", ready: false },
 ] as const;
-export type CurriculumLevelTab = (typeof CURRICULUM_LEVELS)[number];
 
 const sheetNumber = (ref: string) => Number.parseInt(sheetCode(ref), 10);
 

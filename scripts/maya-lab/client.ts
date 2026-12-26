@@ -534,7 +534,6 @@ async function begin(call: Active) {
     input.offset.value = 0;
     input.start();
   }
-  if (active !== call) return;
   const source = input instanceof MediaStream ? call.ctx.createMediaStreamSource(input) : input;
   const worklet = (call.worklet = new AudioWorkletNode(call.ctx, "microphone", {
     processorOptions: { timed: true },

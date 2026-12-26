@@ -1,4 +1,4 @@
-import { levelLabel } from "@/lib/workbook-v2-bank/level-names";
+export { levelLabel as levelTitle } from "@/lib/workbook-v2-bank/level-names";
 import { isStaleApproval } from "@/lib/workbook-v2-bank/reviews";
 import { acceptedInputsOf, sheetInputsOf } from "@/lib/workbook-v2-bank/sheet-inputs";
 import { displayCode, frontPage } from "@/lib/workbook-v2-bank/snapshot-items";
@@ -91,8 +91,6 @@ export function sheetList(rows: LevelRows, reviews: readonly ReviewRow[], openCo
     revision: sheet.revision, kind: sheet.kind, state: sheetState(sheet, reviews, inputsOf), openComments: openCounts.get(sheet.sheet_id) ?? 0,
   })));
 }
-
-export const levelTitle = (name: string): string => levelLabel(name);
 
 export const sheetReviewPath = (sheetId: string): string => `/admin/bank/sheets/${encodeURIComponent(sheetId)}`;
 export const sheetListPath = (levelId?: string): string => (levelId ? `/admin/bank/sheets?level=${encodeURIComponent(levelId)}` : "/admin/bank/sheets");
