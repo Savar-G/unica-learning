@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { createTextSession } from "@/lib/maya-text";
 import { conversationalFake, reply } from "@/lib/maya-model-fake";
 import { SAMPLE_PACKAGES } from "@/lib/maya-samples";
+import { fakeMathReviewer } from "@/lib/maya-math-review";
 import { fakeTalkReviewer } from "@/lib/maya-talk-review";
 import { memorySpendSeam } from "@/lib/maya-spend-seam";
 import { MAX_PREPARES_PER_TURN } from "@/lib/maya-prepared";
@@ -23,7 +24,7 @@ async function turn(text: string, prepareExpected = true, more: { package?: Ques
   const spend = memorySpendSeam(100);
   const model = conversationalFake({ answer: () => ask() });
   const recs: { reason?: string; kind: string; status: string }[] = [];
-  const session = createTextSession({ callId: "claim", package: pkg, ...more, clock: () => t, model, spend, prepareExpected, reviewer: fakeTalkReviewer(), onPreparation: (r) => { recs.push(r); } });
+  const session = createTextSession({ mathReviewer: fakeMathReviewer(), callId: "claim", package: pkg, ...more, clock: () => t, model, spend, prepareExpected, reviewer: fakeTalkReviewer(), onPreparation: (r) => { recs.push(r); } });
   await session.start(); t += 5_000;
   const before = model.briefs.length;
   await session.child("Hi Maya."); t += 5_000;
@@ -39,7 +40,7 @@ describe("a prepared claim", () => {
     let at = 1_000;
     const model = conversationalFake({ answer: () => reply("Let's look at the ones. What is 12 minus 8?", "guide", { step: "ones", level: 2 }) });
     const spend = memorySpendSeam(100);
-    const session = createTextSession({ callId: "claim-interim", package: pkg, clock: () => at, model, spend, reviewer: fakeTalkReviewer() });
+    const session = createTextSession({ mathReviewer: fakeMathReviewer(), callId: "claim-interim", package: pkg, clock: () => at, model, spend, reviewer: fakeTalkReviewer() });
     await session.start(); at += 5_000;
     await session.child("Hi Maya.");
     expect(session.prepare({ text: "12 minus 8 is 5", reason: "interim" })).toBe(true);
@@ -87,7 +88,7 @@ describe("a prepared claim", () => {
     let at = 1_000;
     const spend = memorySpendSeam(100);
     const model = conversationalFake({ answer: (brief) => brief.childTurn === "6" ? reply("The answer is 24.", "guide", { step: "ones", level: 2 }) : ask() });
-    const session = createTextSession({ callId: "claim-leak", package: pkg, model, spend, clock: () => at, reviewer: fakeTalkReviewer(), modelRepair: false });
+    const session = createTextSession({ mathReviewer: fakeMathReviewer(), callId: "claim-leak", package: pkg, model, spend, clock: () => at, reviewer: fakeTalkReviewer(), modelRepair: false });
     await session.start(); at += 5_000;
     await session.child("Hi Maya.");
     const out = await session.child("Is 2 minus 8, 6?");
@@ -99,7 +100,7 @@ describe("a prepared claim", () => {
   });
   it("does not select an old claim after cancellation", async () => {
     let at = 1_000;
-    const session = createTextSession({ callId: "claim-stale", package: pkg, model: conversationalFake({ answer: ask }), spend: memorySpendSeam(100), clock: () => at, reviewer: fakeTalkReviewer() });
+    const session = createTextSession({ mathReviewer: fakeMathReviewer(), callId: "claim-stale", package: pkg, model: conversationalFake({ answer: ask }), spend: memorySpendSeam(100), clock: () => at, reviewer: fakeTalkReviewer() });
     await session.start(); at += 5_000;
     await session.child("Hi Maya.");
     session.cancelPending();

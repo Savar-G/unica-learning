@@ -99,7 +99,7 @@ describe("code's own read holds the stream", () => {
 describe("the model's reading alone", () => {
   const cases = [
     { path: "tutor", tutor: true, child: "Is it 12 for the ones? Do you have a body?", say: MATH },
-    { path: "controller", tutor: false, child: "Is it 12 for the ones? Do you have a body?", say: "Subtract the ones: 12 − 8. What do you get?", step: "ones" },
+    { path: "controller", tutor: false, child: "Is it 12 for the ones? Do you have a body?", say: "Let's look at the ones. What can you do in the ones?", step: "ones" },
   ];
   for (const { path, tutor, child, say, step } of cases) {
     it(`keeps the disclosure right after streamed words (${path})`, async () => {

@@ -12,6 +12,9 @@ import {
   bindingReview,
   nextActs,
   step,
+  isModelOutput,
+  mathNeed,
+  mathOwned,
   streamPlan,
   plainMathTurn,
   expectedTurns,
@@ -663,6 +666,7 @@ export function createTextSession(options: TextSessionOptions): TextSession {
     let delivery: Promise<void> = Promise.resolve();
     let persistFailed = false;
     let earlyNoDraw: number[] | null = null;
+    let lastCheck: Promise<void> = Promise.resolve();
     const deliverable = () => !streamHeld && !controller.signal.aborted && folded.request?.id === requestId && folded.candidate === null &&
       folded.session.contentProblem === null && !folded.session.safety.flagged && !folded.session.outcome && folded.session.state !== "CONTENT_HOLD" &&
       !(folded.session.startedAt !== null && now() - folded.session.startedAt >= (folded.session.limits?.endAtMs ?? 600000));
@@ -812,22 +816,34 @@ export function createTextSession(options: TextSessionOptions): TextSession {
       const complete = said.complete ? parts : parts.slice(0, -1);
       for (const sentence of complete.slice(seen)) {
         const how = read(() => streamSentence(sentence, plan, seen, words, reviewAll, complete.slice(0, seen)));
-        if (how === "stop" || (how === "review" && !options.reviewer)) { holdStream(); return; }
+        const need = read(() => mathNeed(sentence, session, plan.rules.shownSentences));
+        if (how === "stop" || (how === "review" && !options.reviewer) || need === "no_facts" || (need === "review" && !options.mathReviewer)) { holdStream(); return; }
+        const before = complete.slice(0, seen);
         seen++;
         words += sentence.split(/\s+/).filter(Boolean).length;
-        const item: { sentence: string; state: "ready" | "pending" | "drop" } = { sentence, state: how === "send" ? "ready" : "pending" };
+        const item: { sentence: string; state: "ready" | "pending" | "drop" } = { sentence, state: how === "send" && need === "none" ? "ready" : "pending" };
         queue.push(item);
+        const checks: Promise<"ready" | "drop" | "unproven">[] = [];
+        if (need === "review") {
+          const input = read(() => mathReviewInput(session, sentence, before));
+          const own = reviewStop();
+          const started = reviewMath(input, session.turns.length, earlyLimit(mathLimit(true)), undefined, own.signal);
+          streamMathReviews.set(mathKey(input), { requestId, result: started, stop: own.stop });
+          checks.push(started.then((r) => (r.verdict === "true" ? "ready" : "unproven")));
+        }
         if (how === "review") {
           const input = reviewInput(session, sentence, plan.stance);
           const own = reviewStop();
           const started = runReview(options.reviewer!, input, earlyLimit(options.reviewTimeLimitMs ?? CONVERSATION_REVIEW_TIME_LIMIT_MS), undefined, talkHedge, own.signal);
           streamReviews.set(reviewKey(input), { requestId, result: started, stop: own.stop });
-          void started.then((result) => {
-            if (!live()) return;
-            item.state = result.verdict === "pass" ? "ready" : "drop";
-            flush();
-          });
+          checks.push(started.then((r) => (r.verdict === "pass" || (need === "review" && mathOwned(r, sentence)) ? "ready" : "drop")));
         }
+        if (checks.length) lastCheck = Promise.all([lastCheck, ...checks]).then(([, ...states]) => {
+          if (!live()) return;
+          if (states.includes("unproven") && before.length === 0) { holdStream(); return; }
+          item.state = states.every((state) => state === "ready") ? "ready" : "drop";
+          flush();
+        });
       }
       flush();
     } : undefined;
@@ -853,10 +869,13 @@ export function createTextSession(options: TextSessionOptions): TextSession {
     const answered = Promise.resolve().then(() => prepared ? prepared.use(onRaw, controller.signal) : attempt(source, () => model.propose(input, controller.signal, onRaw))).then((proposal) => ({ proposal }), (error: unknown) => ({ error }));
     const response = Promise.race([answered, budget]).then(async (got) => {
       clearTimeout(budgetTimer);
-      streamDone = true;
+      const answeredMs = now() - at;
+      if (!plan) streamDone = true;
       const finalScan = rawScan();
       const finalPriority = got !== "budget" && "proposal" in got ? streamedPriority(JSON.stringify(got.proposal ?? null)).priority : null;
       if (got === "budget" || finalScan.repeated || finalScan.priority || finalPriority) holdStream(finalScan.priority ?? finalPriority);
+      if (plan && !streamHeld && got !== "budget" && "proposal" in got) await lastCheck;
+      streamDone = true;
       await delivery;
       if (got === "budget") {
         streamDone = true;
@@ -875,7 +894,7 @@ export function createTextSession(options: TextSessionOptions): TextSession {
       if ("proposal" in got) {
         streamDone = true;
         const disagrees = session.tutor && gateDisagrees(got.proposal);
-        append({ kind: "response", at: now(), requestId, proposal: got.proposal, ...(readFromFence(got.proposal) ? { fenced: true as const } : {}), ...(disagrees ? { gateDisagrees: true as const } : {}), ms: now() - at, ...streamed() });
+        append({ kind: "response", at: now(), requestId, proposal: got.proposal, ...(readFromFence(got.proposal) ? { fenced: true as const } : {}), ...(disagrees ? { gateDisagrees: true as const } : {}), ms: answeredMs, ...streamed() });
         return;
       }
       streamDone = true;
@@ -928,7 +947,7 @@ export function createTextSession(options: TextSessionOptions): TextSession {
     const reviewed = Promise.all([reviews, mathReviews]).then(([results, maths]) => {
       for (const key of used) streamReviews.delete(key);
       for (const key of mathUsed) streamMathReviews.delete(key);
-      append({ kind: "review", at: now(), requestId, reviews: results, mathReviews: maths, ...((texts.length && options.reviewer) || (mathTexts.length && options.mathReviewer) ? { reviewMs: now() - t0 } : {}), drawMode: "derive" });
+      append({ kind: "review", at: now(), requestId, reviews: results, mathReviews: maths, ...(!before.tutor && isModelOutput(candidate.proposal) ? { mathChecked: true as const } : {}), ...((texts.length && options.reviewer) || (mathTexts.length && options.mathReviewer) ? { reviewMs: now() - t0 } : {}), drawMode: "derive" });
     });
     try { await wait(reviewed, controller); } finally { stopReviews(requestId); }
   }
