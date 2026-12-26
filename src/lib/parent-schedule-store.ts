@@ -46,27 +46,32 @@ export function parentScheduleStore(session: SupabaseClient<Database>, service: 
     },
     async revision(parent, child, book, revision) {
       scope(parent);
+      const drafts = service.from("workbook_drafts");
+      const draftQuery = revision === 1
+        ? drafts.select("parent_id,child_id,number,draft,schema_version")
+        : drafts.select("parent_id,child_id,number,schema_version");
       const [draftRow, savedRow] = await Promise.all([
-        service.from("workbook_drafts").select("parent_id,child_id,number,draft,schema_version").abortSignal(signal)
+        draftQuery.abortSignal(signal)
           .eq("parent_id", parent).eq("child_id", child).eq("id", book).maybeSingle(),
         service.from("workbook_draft_revisions").select("content,rendering").abortSignal(signal).eq("draft_id", book).eq("revision", revision).maybeSingle(),
       ]);
       const draft = checked(draftRow);
       if (!draft || ![1, 2].includes(draft.schema_version)) return null;
       const saved = checked(savedRow);
-      if (!saved || (!saved.content && revision !== 1)) return null;
-      return { parentId: draft.parent_id, childId: draft.child_id, number: draft.number, draft: saved.content ?? draft.draft, rendering: saved.rendering };
+      if (!saved) return null;
+      const source = { parentId: draft.parent_id, childId: draft.child_id, number: draft.number, rendering: saved.rendering };
+      if (revision === 1 && "draft" in draft) return { ...source, draft: saved.content ?? draft.draft };
+      return saved.content ? { ...source, draft: saved.content } : null;
     },
     async pages(parent, child, book) {
       scope(parent);
-      const rows = checked(await service.from("workbook_pages").select("id,page_number,qr_token,print_contract,workbook_questions(question_number,package,box_x,box_y,box_width,box_height,regions,teaching)").abortSignal(signal)
+      const rows = checked(await service.from("workbook_pages").select("id,page_number,qr_token,print_contract,workbook_questions(question_number,package_id:package->id,box_x,box_y,box_width,box_height,regions,teaching)").abortSignal(signal)
         .eq("parent_id", parent).eq("workbook_id", book).eq("workbook_questions.parent_id", parent).order("page_number").limit(500));
       if (rows?.length === 500) throw new Error("Schedule page list incomplete");
       return rows?.map(p => ({ id: p.id, number: p.page_number, contract: p.print_contract, qrToken: p.qr_token,
         questions: p.workbook_questions.map(q => {
-          const pkg = q.package;
-          if (!pkg || typeof pkg !== "object" || Array.isArray(pkg) || typeof pkg.id !== "string") throw new Error("Schedule question identity unavailable");
-          return { number: q.question_number, package: { id: pkg.id }, box: { x: q.box_x, y: q.box_y, width: q.box_width, height: q.box_height }, regions: q.regions, teaching: q.teaching };
+          if (typeof q.package_id !== "string") throw new Error("Schedule question identity unavailable");
+          return { number: q.question_number, package: { id: q.package_id }, box: { x: q.box_x, y: q.box_y, width: q.box_width, height: q.box_height }, regions: q.regions, teaching: q.teaching };
         }),
       })) ?? [];
     },
