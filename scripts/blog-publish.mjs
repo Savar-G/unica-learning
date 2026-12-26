@@ -16,7 +16,7 @@ export function testState(checkRuns) {
   return latest.conclusion === "success" ? "passed" : "failed";
 }
 
-export async function publish({ branch, head, title, body, api, log, sleep, waitMs, pollMs = 20_000 }) {
+export async function publish({ branch, head, title, body, api, prepare, log, sleep, waitMs, pollMs = 20_000 }) {
   if (!BRANCH.test(branch)) throw new Error(`${branch} is not a claude/blog-<slug> branch`);
 
   const owner = REPO.split("/")[0];
@@ -26,8 +26,11 @@ export async function publish({ branch, head, title, body, api, log, sleep, wait
     log(`PUBLISHED: ${merged.html_url} is already merged.`);
     return EXIT.published;
   }
-  const pull = pulls.find((item) => item.state === "open")
-    ?? api("POST", "pulls", { title, body, head: branch, base: "main" });
+  prepare();
+  const open = pulls.find((item) => item.state === "open");
+  const closed = pulls.find((item) => item.state === "closed" && !item.merged_at);
+  if (!open && closed) throw new Error(closedBySomeone(closed));
+  const pull = open ?? api("POST", "pulls", { title, body, head: branch, base: "main" });
   log(`Pull request: ${pull.html_url}`);
 
   for (let waited = 0; ; waited += pollMs) {
@@ -36,7 +39,7 @@ export async function publish({ branch, head, title, body, api, log, sleep, wait
       log(`PUBLISHED: ${pull.html_url} is merged.`);
       return EXIT.published;
     }
-    if (current.state !== "open") throw new Error(`${pull.html_url} was closed by someone. Leave it closed.`);
+    if (current.state !== "open") throw new Error(closedBySomeone(pull));
     if (current.mergeable === false) {
       log("CONFLICT: main changed the same lines. Merge origin/main into this branch, fix the conflict, push, and run this again.");
       return EXIT.conflict;
@@ -44,7 +47,7 @@ export async function publish({ branch, head, title, body, api, log, sleep, wait
     const state = current.head.sha === head
       ? testState(api("GET", `commits/${head}/check-runs?check_name=test&per_page=100`).check_runs)
       : "pending";
-    if (state === "passed") {
+    if (state === "passed" && current.mergeable) {
       api("PUT", `pulls/${pull.number}/merge`, { sha: head, merge_method: "merge" });
       log(`PUBLISHED: ${pull.html_url} is merged. The site updates in a few minutes.`);
       try {
@@ -70,12 +73,16 @@ export async function publish({ branch, head, title, body, api, log, sleep, wait
   }
 }
 
+const closedBySomeone = (pull) => `CLOSED: someone closed ${pull.html_url}. Leave it closed.`;
+
 const latestCi = (runs) => runs.filter((run) => run.name === "CI").sort((a, b) => b.id - a.id)[0];
 
 function reportFailure({ run, api, log }) {
   log(`FAILED: ${run.html_url}`);
   const jobs = api("GET", `actions/runs/${run.id}/jobs?per_page=100`).jobs;
-  for (const job of jobs.filter((item) => item.name !== "test" && !["success", "skipped", null].includes(item.conclusion))) {
+  const failed = jobs.filter((job) => !["success", "skipped", null].includes(job.conclusion));
+  const causes = failed.filter((job) => job.name !== "test");
+  for (const job of causes.length ? causes : failed) {
     const step = job.steps?.find((item) => item.conclusion === "failure")?.name ?? "no failed step recorded";
     log(`- ${job.name} (${job.conclusion}): ${step}. Log: gh api repos/${REPO}/actions/jobs/${job.id}/logs`);
   }
@@ -95,10 +102,7 @@ async function main() {
   const branch = git("branch", "--show-current");
   const head = git("rev-parse", "HEAD");
   if (git("status", "--porcelain")) throw new Error("Commit or remove your local changes first.");
-  git("fetch", "-q", "origin", "main");
-  const remote = git("ls-remote", "origin", `refs/heads/${branch}`).split(/\s/)[0];
-  if (remote !== head) throw new Error(`Push ${branch} first: GitHub does not have ${head}.`);
-  execFileSync(process.execPath, [join(dirname(fileURLToPath(import.meta.url)), "blog-publish-guard.mjs"), "origin/main", head], { stdio: "inherit" });
+  git("fetch", "-q", "origin", "+refs/heads/main:refs/remotes/origin/main");
 
   process.exitCode = await publish({
     branch,
@@ -106,6 +110,11 @@ async function main() {
     title: git("log", "--format=%s", "--grep=^Blog: ", "-1", "origin/main..HEAD") || `Blog: ${branch.slice("claude/blog-".length)}`,
     body: "Weekly blog post. It merges when the `test` check passes.",
     api: githubApi,
+    prepare: () => {
+      const remote = git("ls-remote", "origin", `refs/heads/${branch}`).split(/\s/)[0];
+      if (remote !== head) throw new Error(`Push ${branch} first: GitHub does not have ${head}.`);
+      execFileSync(process.execPath, [join(dirname(fileURLToPath(import.meta.url)), "blog-publish-guard.mjs"), "origin/main", head], { stdio: "inherit" });
+    },
     log: console.log,
     sleep: (ms) => new Promise((done) => setTimeout(done, ms)),
     waitMs: 7 * 60_000,

@@ -6,6 +6,7 @@ The cloud routine "Unica weekly blog" follows this file every Sunday. Nobody is 
 
 ```bash
 npm ci --include=dev
+git remote set-branches origin '*'
 git fetch --unshallow origin 2>/dev/null || git fetch origin
 gh api "repos/Savar-G/unica-learning/pulls?state=open&base=main&per_page=100" --jq '.[] | select(.head.ref | startswith("claude/blog-")) | .head.ref'
 ```
@@ -28,7 +29,7 @@ Read `docs/blog-topics.md`. Take the first `todo` row whose season allows this m
 ## 4. Check and push
 
 ```bash
-npx vitest run src/lib/blog.test.ts && npx eslint src/content/blog src/lib/blog.ts && npm run typecheck && npm run check:guard && node scripts/policy-guard.mjs
+npx vitest run src/lib/blog.test.ts && npx eslint src/content/blog src/lib/blog.ts && npm run typecheck && npm run check:guard
 git checkout -B claude/blog-<slug>
 git add src/content/blog src/lib/blog.ts docs/blog-topics.md
 git commit -m "Blog: <slug>"
@@ -48,9 +49,10 @@ It opens the pull request, waits for the `test` check, and merges when it passes
 | It prints | Do this |
 |---|---|
 | `WAITING` | Run it again. The checks take about 20 minutes. |
-| `CONFLICT` | Merge `origin/main`, keep both sides' posts, push. |
+| `CONFLICT` | Run `git fetch origin && git merge origin/main`, keep both sides' posts, push. |
+| `CLOSED` | A founder rejected this post. Go back to step 2 and take the next topic. Mark this row `skip (closed)`. |
 | `FAILED`, and the log points to the post | Fix the post, repeat step 4. |
-| `FAILED` for any other reason | Run the printed command to try the failed jobs again. If they fail again, wait 30 minutes, merge `origin/main`, push. |
+| `FAILED` for any other reason | Run the printed command to try the failed jobs again. If they fail again, wait 30 minutes, run `git fetch origin && git merge origin/main`, push. |
 
 Never weaken a test, a rule or a check to make a post pass. If something outside the post still fails after 6 hours, stop and leave the pull request open. The next run finishes it in step 1.
 

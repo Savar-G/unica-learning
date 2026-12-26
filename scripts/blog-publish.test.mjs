@@ -6,22 +6,22 @@ const HEAD = "a".repeat(40);
 const BRANCH = "claude/blog-sylvan-learning-cost-bc";
 const check = (id, status, conclusion = null, slug = "github-actions") => ({ id, name: "test", app: { slug }, status, conclusion });
 
-function github({ pulls = [], checks = [[]], run, pull = {}, onMerge = () => ({ merged: true }) } = {}) {
+function github({ pulls = [], checks = [[]], run, jobs, pull = {}, mergeable = [true], onMerge = () => ({ merged: true }) } = {}) {
   const calls = [];
   const logs = [];
   let poll = 0;
-  const open = { number: 7, state: "open", merged: false, mergeable: true, html_url: "https://github.test/pull/7", head: { sha: HEAD }, ...pull };
+  const open = { number: 7, state: "open", merged: false, html_url: "https://github.test/pull/7", head: { sha: HEAD }, ...pull };
   const api = (method, path, input) => {
     calls.push([method, path, input]);
     if (method === "GET" && path.startsWith("pulls?")) return pulls;
     if (method === "POST" && path === "pulls") return open;
-    if (method === "GET" && path === "pulls/7") return open;
+    if (method === "GET" && path === "pulls/7") return { mergeable: mergeable.length > 1 ? mergeable.shift() : mergeable[0], ...open };
     if (method === "GET" && path.startsWith(`commits/${HEAD}/check-runs`)) return { check_runs: checks[Math.min(poll++, checks.length - 1)] };
     if (method === "PUT" && path === "pulls/7/merge") return onMerge();
     if (method === "DELETE") throw new Error("403 branch deletion is blocked");
     if (path.startsWith("actions/runs?")) return { workflow_runs: run ? [run] : [] };
     if (path.startsWith("actions/runs/9/jobs")) {
-      return { jobs: [
+      return { jobs: jobs ?? [
         { id: 1, name: "unit (1/8)", conclusion: "failure", steps: [{ name: "Unit tests", conclusion: "failure" }] },
         { id: 2, name: "engine", conclusion: "success", steps: [] },
         { id: 3, name: "test", conclusion: "failure", steps: [] },
@@ -29,7 +29,7 @@ function github({ pulls = [], checks = [[]], run, pull = {}, onMerge = () => ({ 
     }
     throw new Error(`unexpected ${method} ${path}`);
   };
-  const go = (more = {}) => publish({ branch: BRANCH, head: HEAD, title: "Blog: post", body: "", api, log: (line) => logs.push(line), sleep: async () => {}, waitMs: 60_000, ...more });
+  const go = (more = {}) => publish({ branch: BRANCH, head: HEAD, title: "Blog: post", body: "", api, prepare: () => calls.push(["prepare", ""]), log: (line) => logs.push(line), sleep: async () => {}, waitMs: 60_000, ...more });
   return { calls, logs, go, wrote: (method) => calls.filter((call) => call[0] === method) };
 }
 
@@ -47,6 +47,10 @@ test("a failed check names the failed job and never merges", async () => {
   assert.deepEqual(hub.wrote("PUT"), []);
   assert.match(hub.logs.join("\n"), /unit \(1\/8\) \(failure\): Unit tests/);
   assert.doesNotMatch(hub.logs.join("\n"), /- (engine|test) /);
+
+  const only = github({ checks: [[check(1, "completed", "failure")]], run: { id: 9, name: "CI", status: "completed" }, jobs: [{ id: 3, name: "test", conclusion: "failure", steps: [] }] });
+  await only.go();
+  assert.match(only.logs.join("\n"), /- test \(failure\)/);
 });
 
 test("a second attempt that is still running is not reported as the old failure", async () => {
@@ -63,7 +67,7 @@ test("a later run reuses the open pull request, and a merged post is not publish
 
   const done = github({ pulls: [{ ...open, state: "closed", merged_at: "2026-12-27T18:00:00Z" }] });
   assert.equal(await done.go(), EXIT.published);
-  assert.equal(done.calls.length, 1);
+  assert.equal(done.calls.length, 1, "a merged post needs no branch on GitHub and no guard");
 });
 
 test("a conflict, a closed pull request, an untested head and a refused merge do not publish", async () => {
@@ -73,7 +77,15 @@ test("a conflict, a closed pull request, an untested head and a refused merge do
   assert.deepEqual(conflict.wrote("PUT"), []);
 
   const closed = github({ checks: passed, pull: { state: "closed" } });
-  await assert.rejects(closed.go(), /closed by someone/);
+  await assert.rejects(closed.go(), /someone closed/);
+
+  const rejected = github({ checks: passed, pulls: [{ state: "closed", merged_at: null, head: { sha: HEAD }, html_url: "https://github.test/pull/7" }] });
+  await assert.rejects(rejected.go(), /someone closed/);
+  assert.deepEqual(rejected.wrote("POST"), []);
+
+  const unknown = github({ checks: passed, mergeable: [null, null, false] });
+  assert.equal(await unknown.go(), EXIT.conflict);
+  assert.deepEqual(unknown.wrote("PUT"), []);
 
   const moved = github({ checks: passed, pull: { head: { sha: "b".repeat(40) } } });
   assert.equal(await moved.go(), EXIT.waiting);
