@@ -28,4 +28,5 @@ export function guideAvailability(env: Readonly<Record<string, string | undefine
 }
 
 export const assessmentSteps = assessmentStartCopy(process.env);
+export const planAvailability = "After the report, families in Canada can choose a plan. Plans are not open in the United States yet.";
 export const workbookWaitlist = "If your report offers a workbook waitlist, you can join without a card.";

@@ -13,7 +13,6 @@ const DESKTOP = { width: 1440, height: 900, deviceScaleFactor: 1 };
 const PHONE_WIDTH = 390;
 const STEADY_CSS = "*,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent!important}";
 const PRINTED_BLANKS = /[□☐▢]/;
-const possessive = name => `${name}'s`;
 
 async function chromium() {
   if (process.env.CHROMIUM_PATH) return { executablePath: process.env.CHROMIUM_PATH, args: [] };
@@ -284,7 +283,7 @@ async function startPlan(page, sql, ids, attemptId, out, visuals) {
   const cta = '[data-report-section="next"]';
   const button = `${cta} button.report-v2-action`;
   await page.waitForSelector(button, { visible: true });
-  assert.equal((await textOf(page, button)).replace(/\s+/g, " ").trim(), `Start ${possessive(PARENT.child)} Plan`);
+  assert.equal((await textOf(page, button)).replace(/\s+/g, " ").trim(), "Join the waitlist");
   for (const width of [PHONE_WIDTH, DESKTOP.width]) {
     await page.setViewport({ ...DESKTOP, width });
     if (width === PHONE_WIDTH) await checkPhoneResultRows(page);
@@ -294,12 +293,14 @@ async function startPlan(page, sql, ids, attemptId, out, visuals) {
   }
   await page.setViewport(DESKTOP);
   await page.click(button);
-  const joined = "[role=status].report-v2-plan-feedback";
+  const joined = "[role=status].report-v2-joined";
   await page.waitForSelector(joined, { visible: true });
   assert.ok((await textOf(page, joined)).includes("You’re on the waitlist."));
+  assert.equal(await page.$(button), null, "the button goes away after joining");
   await page.reload({ waitUntil: "networkidle0" });
   await page.waitForSelector(joined, { visible: true });
   assert.ok(await page.$(`${joined} svg`), "the checkmark stays after reload");
+  assert.equal(await page.$(button), null, "the button stays away after reload");
   const saved = await sql.query("select c.id, c.first_name from assessment_v2_attempts a join children c on c.id = a.child_id where a.id = $1", [attemptId]);
   assert.equal(saved.rows.length, 1, "the report is saved to a child");
   const [{ id: childId, first_name: firstName }] = saved.rows;

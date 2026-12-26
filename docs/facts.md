@@ -28,8 +28,8 @@ Checked date for every row: see its Checked column. Rows dated 2026-12-25 were c
 | Claim you may use | Source | Checked |
 |---|---|---|
 | The program and signup are for Grades 3 to 12. | UNI-223, `src/lib/assessment/grades.ts` (PUBLIC_GRADES) | 2026-12-25 |
-| The workbooks follow the British Columbia (BC) curriculum today. | `src/lib/faq.ts:21`, `src/app/(site)/terms/page.tsx:23` | 2026-12-25 |
-| The paid program is open to families on the BC curriculum. If the report offers a workbook waitlist, a family can join it with no card. | `src/lib/faq.ts:19`, `src/app/(site)/pricing/page.tsx:44` | 2026-12-25 |
+| The workbooks follow the British Columbia (BC) curriculum today. | `src/lib/faq.ts:21`, `src/app/(site)/terms/page.tsx:24` | 2026-12-25 |
+| The paid program is open to families across Canada. It is not open in the United States yet. If the report offers a workbook waitlist, a family can join it with no card. | Savar, 2026-12-26; `src/lib/assessment-v2-report/purchase.ts`, `src/lib/assessment-start-copy.ts`, `src/app/(site)/pricing/page.tsx:44` | 2026-12-26 |
 | The free assessment is open to families across Canada and the United States. Workbook delivery remains in Canada. | Owner confirmation, `src/lib/assessment-v2-attempt/regions.ts` | 2026-12-25 |
 | Each book is matched to the child's level and gaps, not only their grade. A child can start behind, at or ahead of their grade. | `src/lib/faq.ts:20`, `src/lib/faq.ts:21` | 2026-12-25 |
 | The curriculum page includes a guide to math skills in the existing 30-level sequence, from Kindergarten to Grade 9. | `src/lib/curriculum.ts:1` | 2026-12-25 |
@@ -47,7 +47,7 @@ Checked date for every row: see its Checked column. Rows dated 2026-12-25 were c
 | The child takes it on a laptop or tablet, alone. | `src/app/(site)/math-assessment/page.tsx:66`, `src/lib/faq.ts:19` | 2026-12-25 |
 | The questions start at the child's school grade and adapt to their answers. It also checks number facts. | `src/app/(site)/math-assessment/page.tsx:66`, `src/app/(site)/math-assessment/page.tsx:83` | 2026-12-25 |
 | It covers numbers and operations, fractions, patterns, and shapes and measurement. | `src/app/(site)/math-assessment/page.tsx:83` | 2026-12-25 |
-| The report shows the child's math level and gaps. It arrives by email and stays in the parent's account. | `src/lib/faq.ts:19`, `src/app/(site)/math-assessment/page.tsx:83` | 2026-12-25 |
+| The report shows the child's math level and gaps. The parent gets an email with a link to it, and it stays in the parent's account. The email itself has no results. | `src/lib/assessment-v2-report/results-email.ts`, `src/lib/faq.ts:19` | 2026-12-26 |
 | A sample report is public at `/sample-report`. | `src/app/(site)/sample-report/page.tsx:16` | 2026-12-25 |
 | A parent can book a free 15-minute results call with a founder. unverified: flag state (`NEXT_PUBLIC_BOOKING_URL` can switch it off). | `src/lib/contact.ts:7` | 2026-11-14 |
 | A progress preview on the report says "We can help [Name] reach a grade [n] level by [Month Year]". Code works out the grade and the date from the child's test and the real plan pace. Agents may quote this sentence form for a named child only from the code's number. Agents do not write their own outcome promise. | `src/lib/progress-preview.ts:115` (D-323) | 2026-12-25 |
@@ -92,12 +92,12 @@ Do not say that a human teacher marks every page. Do not say a parent marks or r
 | Maya starts with hints. She asks the child to try the next step. She can show an easier example on a shared board, and she sends the child back to the page. | `src/lib/faq.ts:8`, `src/lib/faq.ts:13`, D-342 | 2026-12-25 |
 | Maya already has the question the child is working on. | `src/lib/faq.ts:13`, D-342 | 2026-12-25 |
 | Maya is for Grade 3 and up. | D-341, `src/app/(site)/pricing/page.tsx:61` | 2026-12-25 |
-| Maya is an AI, not a person or a teacher, and she can make a mistake. Maya will say when she cannot teach a question yet. | `src/app/(site)/terms/page.tsx:28`, `src/lib/faq.ts:13`, `src/lib/faq.ts:14` | 2026-12-25 |
-| A parent agrees to the Maya notice before a child's first chat: by starting or restarting a plan, or by choosing I agree on the notice. No plan starts or restarts, and nothing is charged for one, without the parent's agreement to the current notice. A family already on a plan when the notice changes can keep Maya on without agreeing again. The parent's latest own choice decides: a family that asked us to turn Maya off stays off until the parent agrees again. | `src/app/(site)/terms/page.tsx:29`, `src/lib/plan-agreement.ts`, `supabase/migrations/20261222200000_maya_notice_basis.sql` (`maya_notice_turned_off`) | 2026-12-25 |
-| Typed chat with Maya opens when the family's plan starts, for Grade 3 and up. A child can send up to 60 messages a day. unverified: flag state (`MAYA_CHAT_ENABLED`, and whether any real family has a started plan). | `src/app/(site)/terms/page.tsx:30` | 2026-11-14 |
+| Maya is an AI, not a person or a teacher, and she can make a mistake. Maya will say when she cannot teach a question yet. | `src/app/(site)/terms/page.tsx:29`, `src/lib/faq.ts:13`, `src/lib/faq.ts:14` | 2026-12-25 |
+| A parent agrees to the Maya notice before a child's first chat: by starting or restarting a plan, or by choosing I agree on the notice. No plan starts or restarts, and nothing is charged for one, without the parent's agreement to the current notice. A family already on a plan when the notice changes can keep Maya on without agreeing again. The parent's latest own choice decides: a family that asked us to turn Maya off stays off until the parent agrees again. | `src/app/(site)/terms/page.tsx:30`, `src/lib/plan-agreement.ts`, `supabase/migrations/20261222200000_maya_notice_basis.sql` (`maya_notice_turned_off`) | 2026-12-25 |
+| Typed chat with Maya opens when the family's plan starts, for Grade 3 and up. A child can send up to 60 messages a day. unverified: flag state (`MAYA_CHAT_ENABLED`, and whether any real family has a started plan). | `src/app/(site)/terms/page.tsx:31` | 2026-11-14 |
 | The current family notice includes memory by default for each child in Grade 3 and up. Parents can manage it in Notes from Maya. The team can review progress on similar questions, and future workbooks can include review questions. A parent can clear memory or turn it off. | `src/lib/maya-notice.ts`, `src/components/parent-maya-memory.tsx` | 2026-12-25 |
 | In a chat, our code checks each reply before the child sees it. In most calls Maya answers at once, so the math check and the safety check run while she talks. Wrong math is corrected out loud, and a safety concern stops her voice and plays a fixed message. Never write that every call reply is checked first. | `src/lib/maya-notice.ts`, `worker/maya-voice/src/live.ts` | 2026-12-25 |
-| Maya stops the math when a child writes something that suggests they may not be safe. | `src/app/(site)/terms/page.tsx:30` | 2026-12-25 |
+| Maya stops the math when a child writes something that suggests they may not be safe. | `src/app/(site)/terms/page.tsx:31` | 2026-12-25 |
 
 Voice calls with Maya are not released to families. See "Never say" below. Do not write that a child "calls" Maya in new copy.
 
@@ -107,8 +107,8 @@ Voice calls with Maya are not released to families. See "Never say" below. Do no
 |---|---|---|
 | Math is CAD 79.99 a month for the first child. | `src/lib/site.ts:12` (PLANS), `src/lib/subscription-plan.ts` | 2026-12-25 |
 | Each additional child is CAD 59.99 a month. | `src/lib/site.ts:17`, D-306, D-324 | 2026-12-25 |
-| Delivery is included in every plan. Prices are in Canadian dollars. | `src/app/(site)/pricing/page.tsx:23`, `src/app/(site)/terms/page.tsx:21` | 2026-12-25 |
-| The first payment is taken after delivery of the first workbook is confirmed. The monthly price then repeats for each enrolled child until the parent cancels. | `src/lib/family-plan-words.ts:18` (`firstPayment`), `src/app/api/admin/cards/[id]/start/route.ts:45` (no plan starts without a delivery record), `src/app/(site)/terms/page.tsx:38` | 2026-12-25 |
+| Delivery is included in every plan. Prices are in Canadian dollars. | `src/app/(site)/pricing/page.tsx:23`, `src/app/(site)/terms/page.tsx:22` | 2026-12-25 |
+| The first payment is taken after delivery of the first workbook is confirmed. The monthly price then repeats for each enrolled child until the parent cancels. | `src/lib/family-plan-words.ts:18` (`firstPayment`), `src/app/api/admin/cards/[id]/start/route.ts:45` (no plan starts without a delivery record), `src/app/(site)/terms/page.tsx:39` | 2026-12-25 |
 | Nothing is charged when the parent adds a card. A card is added after the report, only if the family wants to continue. | `src/app/(site)/pricing/page.tsx:44`, `src/lib/faq.ts:26` | 2026-12-25 |
 | Unica Learning costs less than a typical learning centre. BC learning centre pages list about CAD 170 to 220 per subject a month. | `src/lib/faq.ts:10`, D-114 | 2026-12-25 |
 
@@ -120,17 +120,17 @@ Do not promise a free month to every family (founder decision, 2026-12-22). A fr
 
 | Claim you may use | Source | Checked |
 |---|---|---|
-| A parent can cancel at any time. The parent signs in and uses the Cancel plan button on the plan page, uses the link in the reminder email if the family gets one, or emails contact@unicalearning.com. | `src/app/(site)/terms/page.tsx:46`, D-222 | 2026-12-25 |
-| If a parent cancels before the first charge, the parent pays nothing. A cancellation takes effect at the end of the month the family is in. | `src/app/(site)/terms/page.tsx:46`, D-222 | 2026-12-25 |
-| After the first workbook arrives, a parent can pause one child from the account for up to 8 weeks a year. The next book starts where the child left off. | `src/lib/plan-pause.ts:14`, `src/lib/faq.ts:22`, D-247 | 2026-12-25 |
-| If the account page offers it, a parent can delete one child or the whole family from the account. Deleting stops the plans at once. There is no refund for time already paid. | `src/app/(site)/terms/page.tsx:33`, `src/app/(site)/terms/page.tsx:35`, D-247 | 2026-12-25 |
-| A parent can ask Unica to delete the family's data at any time. | `src/lib/faq.ts:25`, `src/app/(site)/terms/page.tsx:35` | 2026-12-25 |
+| A parent can cancel at any time. The parent signs in and uses the Cancel plan button on the plan page, uses the link in the reminder email if the family gets one, or emails contact@unicalearning.com. | `src/app/(site)/terms/page.tsx:47`, D-222 | 2026-12-25 |
+| If a parent cancels before the first charge, the parent pays nothing. A cancellation takes effect at the end of the month the family is in. | `src/app/(site)/terms/page.tsx:47`, D-222 | 2026-12-25 |
+| After the first workbook arrives, a parent can pause one child from the account for up to 8 weeks a year. The next book starts where the child left off. | `src/lib/plan-pause.ts:14`, `src/lib/faq.ts:22`, `src/app/(site)/terms/page.tsx:47`, D-247 | 2026-12-26 |
+| If the account page offers it, a parent can delete one child or the whole family from the account. Deleting stops the plans at once. There is no refund for time already paid. | `src/app/(site)/terms/page.tsx:34`, `src/app/(site)/terms/page.tsx:36`, D-247 | 2026-12-25 |
+| A parent can ask Unica to delete the family's data at any time. | `src/lib/faq.ts:25`, `src/app/(site)/terms/page.tsx:36` | 2026-12-25 |
 
 ## Referrals
 
 | Claim you may use | Source | Checked |
 |---|---|---|
-| A family can share its permanent referral code or link. A family that has never paid enters the code before its first payment. It gets 50% off one paid month for each enrolled child. After that family's first successful nonzero subscription payment, the referring family gets the same benefit. Separate referrals give separate discounted months. Rewards never expire. unverified: flag state (the Stripe webhook events and key permissions that referral payments need must be confirmed live before release). The pricing page and the FAQ already publish this claim. | `src/app/(site)/pricing/page.tsx:50`, `src/lib/faq.ts:6`, `src/app/(site)/terms/page.tsx:41` | 2026-12-22 |
+| A family can share its permanent referral code or link. A family that has never paid enters the code before its first payment. It gets 50% off one paid month for each enrolled child. After that family's first successful nonzero subscription payment, the referring family gets the same benefit. Separate referrals give separate discounted months. Rewards never expire. unverified: flag state (the Stripe webhook events and key permissions that referral payments need must be confirmed live before release). The pricing page and the FAQ already publish this claim. | `src/app/(site)/pricing/page.tsx:50`, `src/lib/faq.ts:6`, `src/app/(site)/terms/page.tsx:42` | 2026-12-22 |
 
 Use the pricing page wording. Keep the full rules on `/terms#referrals`. Do not use referrals in an ad or in outreach until the payment path is confirmed live.
 
@@ -193,15 +193,16 @@ Each row below has a feature that exists in the repo and is off, held for approv
 | Feature | Why you must not advertise it | Source |
 |---|---|---|
 | Voice calls with Maya | The privacy text and notice version `2026-12-22` cover calls. Each family must agree to that version first, or already be on a plan when the notice changes. D-293 put voice after chat, and D-336 later made it part of the MVP. The FAQ, the home parent note and `/llms.txt` already say "call Maya" (D-343), and `/terms` also describes voice. Treat voice as unverified: flag state (`MAYA_VOICE_ENABLED`, `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`, and the voice worker). Do not repeat the claim in new copy until the user confirms it. | D-293, D-336, D-343 |
-| Maya chat for every family | Chat opens for a child with a started plan, or for families an admin lists. Test families have it too. unverified: flag state (`MAYA_CHAT_ENABLED`). | `src/app/(site)/terms/page.tsx:30` |
+| Maya chat for every family | Chat opens for a child with a started plan, or for families an admin lists. Test families have it too. unverified: flag state (`MAYA_CHAT_ENABLED`). | `src/app/(site)/terms/page.tsx:31` |
 | Progress tab in the parent dashboard | Off until the skill map review (#194). | `PROGRESS_TAB_ENABLED` |
 | Parent dashboard for every family | The switch stays off until the user approves. Today families with an open plan and test families get it. unverified: flag state (`PARENT_DASHBOARD_ENABLED`). | D-249 |
 | Monthly summary email | Off until the user approves real-parent email. | `MONTHLY_SUMMARY_EMAIL_ENABLED` |
 | Scan reminder emails | Test-only until the family launch. The privacy page says "when scan reminders become available". | `WORKBOOK_SCAN_REMINDERS_ENABLED`, `src/app/(site)/privacy/page.tsx:39` |
 | Fix mistakes with Maya after a marked page | Stays disabled until S9 and #337 are released. | #337 |
 | Reading program | Planned for later. Math only today. | `src/lib/faq.ts:18` |
-| Workbooks for curricula outside BC | Waitlist only, and only if the report offers it. | `src/lib/faq.ts:21` |
-| A first-month discount for a referred family beyond what the pricing page says | The rules are in the terms. Do not paraphrase them. | `src/app/(site)/terms/page.tsx:41` |
+| Workbooks that follow a curriculum outside BC | Not made yet. Families across Canada can buy the BC-curriculum workbooks. A report from the older test still puts a family outside BC on the waitlist. | `src/lib/faq.ts:21`, `src/lib/signup.ts` (OPEN_CURRICULA) |
+| Plans for families in the United States | Decided 2026-12-26, not built. The prices (USD 55.99 a month, USD 39.99 for each additional child) and US shipping are decided (UNI-348). Checkout and the database charge only Canadian dollars today. | `src/lib/assessment-v2-report/purchase.ts` (PLAN_PRICES) |
+| A first-month discount for a referred family beyond what the pricing page says | The rules are in the terms. Do not paraphrase them. | `src/app/(site)/terms/page.tsx:42` |
 
 ## Open conflicts to settle
 

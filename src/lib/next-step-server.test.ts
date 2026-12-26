@@ -534,6 +534,22 @@ describe("the card step of a v2 report", () => {
     expect(cardWrites).toEqual([]);
   });
 
+  it.each([
+    [{ country: "CA", subdivision: "ON", province: "ON" }, true],
+    [{ country: "CA", subdivision: "QC", province: "other" }, true],
+    [TX, false],
+  ])("tells a waitlisted family at %o that books are coming only where plans are open", async (region, open) => {
+    vi.stubEnv("REPORT_V2_WORKBOOK_WAITLIST", "on");
+    vi.stubEnv("EMAIL_FROM", "help@example.invalid");
+    resendAnswers(200, { id: "re_waitlist" });
+    v2("placed", region);
+    expect(await postWaitlist(ATTEMPT)).toMatchObject({ status: 200 });
+    for (const task of afterResponse) await task();
+    const [mail] = resend.filter(({ body }) => Array.isArray(body.to) && body.to.includes("priya@family.ca"));
+    expect(String(mail.body.text).includes("workbooks are ready to order")).toBe(open);
+    expect(String(mail.body.text).includes("follow the BC curriculum for now")).toBe(!open);
+  });
+
   it.each([BC, TX])("reuses the one-per-child waitlist without opening checkout for %o", async (region) => {
     vi.stubEnv("REPORT_V2_WORKBOOK_WAITLIST", "on");
     v2("placed", region);

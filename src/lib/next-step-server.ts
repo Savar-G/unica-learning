@@ -5,6 +5,7 @@ import { randomUUID } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database";
 import type { ReportEnrolment } from "@/lib/assessment-v2-report/planning";
+import { purchaseCurrency } from "@/lib/assessment-v2-report/purchase";
 import { gradeName, withFamilyCardOperation, type Province } from "@/lib/assessment";
 import { emailConfigProblem, sendEmail } from "@/lib/email-delivery";
 import type { SendTag } from "@/lib/email-send-kinds";
@@ -53,6 +54,7 @@ interface ReportRow {
   child: { first_name: string } | null;
   v2?: boolean;
   cardOffered?: boolean;
+  planOpen?: boolean;
   lowerWaitlistAttemptId?: string;
 }
 
@@ -103,6 +105,7 @@ async function v2ReportRow(admin: SupabaseClient<Database>, parentId: string, at
   return {
     id: attempt.id, child_id: attempt.childId, assessment_id: null, v2: true,
     cta: offer.purchase.kind === "waitlist" ? "waitlist" : "card", cardOffered: offer.card,
+    planOpen: purchaseCurrency(child) === "CAD",
     assessment: { province: curriculumOf(child.province), grade: attempt.grade }, child: { first_name: child.firstName ?? "your child" },
   };
 }
@@ -340,7 +343,7 @@ export async function joinWaitlist(
   if (!data?.length) return { ok: true, state: "already" };
   const note = waitlistEmail({
     parentName: parent.name, childName: report.child!.first_name, curriculum: province === "other" ? null : province === "BC" ? "BC" : CURRICULA[province],
-    reportUrl: joinedReport,
+    planOpen: report.planOpen, reportUrl: joinedReport,
   });
   after(() => sendToParent(parent.email, note, "waitlist", { kind: "waitlist_note", parentId, childId: report.child_id }));
   after(() => alertSavar({

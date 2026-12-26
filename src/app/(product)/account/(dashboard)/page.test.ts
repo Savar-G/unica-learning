@@ -392,10 +392,10 @@ it("says the report is late on today's Parent home an hour after the test, with 
     }
   };
   const onTime = await render("2026-10-19T05:29:00Z");
-  expect(onTime).toContain("Test done. The report comes by email.");
+  expect(onTime).toContain("Test done. We will email you a link to the report.");
   const late = await render("2026-10-19T05:29:01Z");
   expect(late).toContain("Test done. Asha&#x27;s new result is taking longer than it should.");
-  expect(late).not.toContain("The report comes by email");
+  expect(late).not.toContain("We will email you a link to the report");
 });
 
 describe("a child's v2 test on the account pages (UNI-333)", () => {

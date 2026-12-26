@@ -12,7 +12,7 @@ function startView(state: Exclude<StartState, { kind: "wait" }>, name: string, w
     case "resume":
       return { label: "Continue test", note: <>The answers are saved. {name} can continue until <When at={state.resumeUntil} text={when} />.</>, status: "in_progress" };
     case "finish":
-      return { label: "Finish test", note: <>All of {name}&apos;s answers are in, but the test was not sent. Open it to finish. The report then comes by email.</>, status: "finish" };
+      return { label: "Finish test", note: <>All of {name}&apos;s answers are in, but the test was not sent. Open it to finish. We then email you a link to the report.</>, status: "finish" };
     case "expired":
       return { label: "Start again", note: "The last test closed before a report could be made. The new test has new questions.", status: "expired" };
     case "start":
@@ -32,7 +32,7 @@ export function StartTest({ childId, name, state, report, when, late = false, la
             ? <>Test done.</>
             : late
               ? <>Test done. {name}&apos;s new result is taking longer than it should. Please email <a href={SUPPORT_HREF}>{SUPPORT_EMAIL}</a> and we will look into it.</>
-              : <>Test done. The report comes by email.</>}
+              : <>Test done. We will email you a link to the report.</>}
           {" "}The next test opens at <When at={state.opensAt} text={when} />.
         </span>
       );
