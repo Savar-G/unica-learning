@@ -53,7 +53,7 @@ export default function USAssessment() {
             <ol>
               <li>{assessmentSteps.start}</li>
               <li>Use your child’s current school grade. Have them work alone in one sitting. The questions adjust as they answer.</li>
-              <li>{assessmentSteps.report} We also email a summary.</li>
+              <li>{assessmentSteps.report} We also email you a link to it.</li>
             </ol>
             <p>The assessment checks number skills, fractions, patterns, shapes and measurement. Use the printable teacher summary to compare a skill with recent classwork. Your child’s school decides class placement.</p>
           </Section>

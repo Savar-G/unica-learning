@@ -1,12 +1,12 @@
-# Maya practice lines awaiting approval
+# Maya practice lines
 
-Status: pending Savar. Launch approval is pending.
+Status: approved by Savar on 2026-12-26, the 40 wordings below as they stand in the code. He approved the other three (`praise.3`, `praise.6`, `praise.11`) on 2026-11-08 with new wordings; see "Approved, #698 fix round 2026-11-08 (no feeling claims)". Launch approval is separate.
 
 The base is PR #402 at c188e617c314561796003d6c483c0eeda1b11926. All 578 existing bank and template wordings stay unchanged. The new set has 43 wordings: 38 replies and 5 carry explanations.
 
 Before this change, failed free talk used a neutral reply, such as "Thanks for telling me." A carry hint could name "the 1 you carried" before the child knew where it came from. These new ids have no old line to replace. The table lists every new wording. Values in braces come from the checked question package.
 
-| Id | Before | After, pending approval |
+| Id | Before | After, approved |
 |---|---|---|
 | `mayafacts.1` | No line at this id. | I'm an AI, not a real person. |
 | `mayafacts.2` | No line at this id. | I'm an AI, so I don't live anywhere. |

@@ -91,10 +91,10 @@ public curriculum page `/curriculum`.
 Every run makes a **draft**. A team member reviews it in admin, fixes or redoes pages, and approves it before print
 (#296). Nothing prints without approval.
 
-1. **First workbook:** drafted automatically when the parent saves a card after the free assessment report; an admin
-   button "Prepare next workbook" also works for any child with a finished test. Built from the assessment, the
+1. **First workbook:** a team member starts the draft with the admin button "Prepare next workbook", for any child with
+   a finished test. Planned (D-188), not built: drafting it automatically when the parent saves a card. Built from the assessment, the
    placement rule above and the child profile.
-2. **Every next workbook:** drafted automatically from a **snapshot when the required printed Day 7 pages are scanned (D-213)** of the current cycle (about 70
+2. **Every next workbook:** drafted automatically for test families only until launch (`NEXT_BOOK_REAL_FAMILIES`), from a **snapshot when the required printed Day 7 pages are scanned (D-213)** of the current cycle (about 70
    to 75% through), so it ships before the current one runs out. It reads:
    - **Markings:** scanned and marked pages so far (the first try is the score; errors the child already fixed in the
      app don't carry over to Fix it). Unfinished pages are scanned whenever they are done; unfinished steps carry over.

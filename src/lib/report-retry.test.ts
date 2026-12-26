@@ -321,7 +321,7 @@ describe("what the parent sees", () => {
     expect(reportLate(wait, undefined, T0 + HOUR + 1)).toBe(true);
     expect(reportLate(wait, "/account/report/report-1", T0 + 5 * HOUR)).toBe(false);
     expect(reportLate({ kind: "start", retake: false }, undefined, T0 + 5 * HOUR)).toBe(false);
-    expect(line(false)).toContain("The report comes by email.");
+    expect(line(false)).toContain("We will email you a link to the report.");
     expect(line(true)).toContain("taking longer than it should");
     expect(line(true)).toContain(`<a href="${SUPPORT_HREF}">${SUPPORT_EMAIL}</a>`);
     expect(line(true)).not.toContain("comes by email");

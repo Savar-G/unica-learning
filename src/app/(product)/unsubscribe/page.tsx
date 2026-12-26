@@ -16,7 +16,7 @@ export const metadata = pageMetadata({
 const OFF = (
   <>
     <h1>Reminders are off.</h1>
-    <p className="lead">We will not send you more reminders or emails about our plans. Your child&apos;s report stays in your account, and when your child finishes a test, you still get the report by email.</p>
+    <p className="lead">We will not send you more reminders or emails about our plans. Your child&apos;s report stays in your account, and when your child finishes a test, we still email you a link to the report.</p>
   </>
 );
 const MAYA_OFF = (
@@ -101,7 +101,7 @@ export default async function UnsubscribePage({ searchParams }: PageProps<"/unsu
         <Unsubscribe token={token} done={OFF} failed={FAILED} />
         <noscript>
           <h1>Turn off reminders.</h1>
-          <p className="lead">We will not send you more reminders or emails about our plans. Your child&apos;s report stays in your account, and when your child finishes a test, you still get the report by email.</p>
+          <p className="lead">We will not send you more reminders or emails about our plans. Your child&apos;s report stays in your account, and when your child finishes a test, we still email you a link to the report.</p>
           <form method="post" action="/api/unsubscribe">
             <input type="hidden" name="t" value={token} />
             <input type="hidden" name="page" value="1" />
