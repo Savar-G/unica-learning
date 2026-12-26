@@ -81,7 +81,7 @@ test("a conflict, a closed pull request, an untested head and a refused merge do
 
   const rejected = github({ checks: passed, pulls: [{ state: "closed", merged_at: null, head: { sha: HEAD }, html_url: "https://github.test/pull/7" }] });
   await assert.rejects(rejected.go(), /someone closed/);
-  assert.deepEqual(rejected.wrote("POST"), []);
+  assert.equal(rejected.calls.length, 1, "a rejected post is never pushed again, even when its branch is gone");
 
   const unknown = github({ checks: passed, mergeable: [null, null, false] });
   assert.equal(await unknown.go(), EXIT.conflict);

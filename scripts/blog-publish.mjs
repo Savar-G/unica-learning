@@ -26,10 +26,10 @@ export async function publish({ branch, head, title, body, api, prepare, log, sl
     log(`PUBLISHED: ${merged.html_url} is already merged.`);
     return EXIT.published;
   }
-  prepare();
   const open = pulls.find((item) => item.state === "open");
   const closed = pulls.find((item) => item.state === "closed" && !item.merged_at);
   if (!open && closed) throw new Error(closedBySomeone(closed));
+  prepare();
   const pull = open ?? api("POST", "pulls", { title, body, head: branch, base: "main" });
   log(`Pull request: ${pull.html_url}`);
 
