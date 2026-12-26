@@ -195,12 +195,12 @@ jobs:
       - name: Unpack Chromium
         run: node -e 'import("@sparticuz/chromium").then(async (m) => console.log(await m.default.executablePath()))'
         timeout-minutes: 2
-      # The workbook engine tests run in their own job.
+      # The workbook engine tests, and the book check that measures real time, run in the engine job.
       - id: suite
         env:
           UNIT_TIMINGS: ${{ needs.scope.outputs.unit_timings }}
           UNIT_SHARD: ${{ matrix.shard }}
-        run: npm test -- --config .github/scripts/vitest-ci.config.mjs --reporter=default --reporter=./.github/scripts/unit-receipts.mjs --exclude='src/lib/workbook-v2/**' --shard=${{ matrix.shard }}/${{ strategy.job-total }} --maxWorkers=4
+        run: npm test -- --config .github/scripts/vitest-ci.config.mjs --reporter=default --reporter=./.github/scripts/unit-receipts.mjs --exclude='src/lib/workbook-v2/**' --exclude='src/app/api/workbook-v2-book-checks/route.test.ts' --shard=${{ matrix.shard }}/${{ strategy.job-total }} --maxWorkers=4
         timeout-minutes: 10
 
   pr-unit:
@@ -316,6 +316,11 @@ jobs:
           WORKBOOK_V2_REQUIRE_TYPST: '1'
         run: npx vitest run src/lib/workbook-v2-review/render-cache.test.ts
         timeout-minutes: 3
+      - name: Book check time, with no other tests running
+        # The 5-second limit is real time, so busy neighbours in a unit shard made it fail.
+        if: matrix.shard == 2
+        run: npx vitest run src/app/api/workbook-v2-book-checks/route.test.ts
+        timeout-minutes: 2
       - name: Cover pages (with pinned Typst)
         # Shard 3: the cover of a real book, drawn for the longest and widest plans (UNI-252).
         if: matrix.shard == 3
