@@ -22,7 +22,7 @@ export default async function checkRetention({ db, migration }) {
       create temp table answers(assessment_id uuid, created_at timestamptz);
       create temp table assessment_facts(assessment_id uuid, started_at timestamptz);
       create temp table fact_answers(assessment_id uuid, created_at timestamptz);
-      create temp table assessment_v2_attempts (like pg_temp.assessments);
+      create temp table assessment_v2_attempts (like pg_temp.assessments, facts jsonb, resume_until timestamptz);
       create temp table assessment_v2_answers(attempt_id uuid, answered_at timestamptz);
     `);
     await db.query(migration("20261226081441_family_retention_v2_activity.sql").replaceAll("public.", "pg_temp."));
@@ -43,6 +43,19 @@ export default async function checkRetention({ db, migration }) {
     }
     await db.query("insert into pg_temp.assessments(id,parent_id,started_at) values ($1,$2,now() - interval '2 years')", [assessment, parent]);
     assert.equal((await read()).due, true);
+    const factsStart = new Date(Date.now() - 3600000);
+    const resumeUntil = new Date(factsStart.getTime() + 600000);
+    const saveFacts = (startedAt, answers) => db.query("update pg_temp.assessment_v2_attempts set facts = $2, resume_until = $3 where id = $1",
+      [attempt, { startedAt, session: { answers } }, resumeUntil]);
+    await saveFacts(factsStart, []);
+    assert.deepEqual(await read(), { activity: factsStart, due: false });
+    await saveFacts(factsStart, [{ atMs: 1000 }, { atMs: 3500 }]);
+    assert.deepEqual(await read(), { activity: new Date(factsStart.getTime() + 3500), due: false });
+    assert.deepEqual(await candidates(), []);
+    await saveFacts("2026-02-31T12:00:00.000Z", []);
+    assert.deepEqual(await read(), { activity: resumeUntil, due: false });
+    await saveFacts(factsStart, [{ atMs: "bad" }]);
+    assert.deepEqual(await read(), { activity: resumeUntil, due: false });
     let time = Date.now() - 60000;
     for (const [id, statement] of [
       [attempt, "update pg_temp.assessment_v2_attempts set last_answer_at = $2 where id = $1"],
