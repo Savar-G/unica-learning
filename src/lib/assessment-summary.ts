@@ -154,7 +154,7 @@ export function priceWords(offer: FamilyPlanOffer): { lead: string; text: string
 }
 
 const planDetails = (offer: FamilyPlanOffer | null) => [
-  paymentWords(offer),
+  paymentWords(offer, "plain"),
   siblingWords(offer),
   cancelWords(offer),
   "You add your card and shipping address on a secure payment page. We use the address to mail the workbooks. Delivery within Canada is included.",
@@ -167,7 +167,7 @@ function planCopy(childName: string, offer: FamilyPlanOffer | null, starts: stri
     button: w.reportButton,
     price: offer && priceWords(offer),
     details: planDetails(offer),
-    done: { title: "Card saved", text: `${firstPaymentWords(offer)} To change the plan, email ${SUPPORT_EMAIL}.` },
+    done: { title: "Card saved", text: `${firstPaymentWords(offer, "plain")} To change the plan, email ${SUPPORT_EMAIL}.` },
   };
 }
 

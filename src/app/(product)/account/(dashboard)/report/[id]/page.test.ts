@@ -464,7 +464,8 @@ describe("a family the switch opens to", () => {
       expect(band(out)).toContain("CAD 79.99 a month");
       expect(band(out)).toContain("Nothing is charged when you add your card.");
       expect(out).toContain("Tell us how Leah learns");
-      expect(out).toContain("Your first payment is at most CAD 79.99, charged when we confirm your child&#x27;s first workbook has arrived.");
+      expect(out).toContain("Your first payment is CAD 79.99, charged when we confirm your child&#x27;s first workbook has arrived.");
+      expect(out).not.toMatch(/at most/i);
       expect(out).not.toMatch(/\b(?:free month|trial|she|her)\b/i);
     });
 
