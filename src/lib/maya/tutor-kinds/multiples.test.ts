@@ -52,6 +52,20 @@ describe("lowest common multiple: what Maya may say", () => {
     expect(multiplesKind.stepQuestion(lcm(4, 12), [])).toBeNull();
   });
 
+  const listing = (text: string, pkg = sixEight) => checkTutorSay(text, { stance: "none", claims: () => [], listsAnswer: (x) => multiplesKind.listsAnswer!(pkg, x) }).ok;
+
+  it.each(["Count by 8s: 8, 16, 24.", "Count by 8s: 8, 16, then 24.", "Is 16 or 24 a multiple of 6?", "The multiples of 6 are six, twelve, eighteen and twenty-four."])("never lists the answer before the child says it: %s", (text) => {
+    expect(listing(text)).toBe(false);
+  });
+
+  it.each(["The multiples of 6 are 6, 12, 18. What comes next?", "What is 16 plus 8?", "What is the LCM of 6 and 8?", "48 is in both lists, but is there a smaller one?", "24 is the LCM of 6 and 8."])("keeps a line that does not list it: %s", (text) => {
+    expect(listing(text)).toBe(true);
+  });
+
+  it("lists the bigger number when that is the answer, because the question prints it", () => {
+    expect(listing("The multiples of 4 are 4, 8, 12.", lcm(4, 12))).toBe(true);
+  });
+
   it("names what a wrong number is", () => {
     expect(multiplesKind.numberMeaning(sixEight, 48)).toMatch(/both numbers, but not the lowest/);
     expect(multiplesKind.numberMeaning(sixEight, 2)).toMatch(/goes into both/);

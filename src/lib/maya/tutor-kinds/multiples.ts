@@ -149,6 +149,17 @@ function claimProblems(pkg: OperationPackage, sentence: string): string[] {
   return [...new Set(problems)];
 }
 
+const LIST = new RegExp(String.raw`\d+(?:(?:,? (?:and|or|then) |,? and then |, )\d+)+`, "gi");
+
+function listsAnswer(pkg: OperationPackage, sentence: string): boolean {
+  const { small, big, lcm } = factsIn(pkg);
+  if (lcm === big) return false;
+  return [...digits(sentence).matchAll(LIST)].some(([run]) => {
+    const ns = numbersIn(run);
+    return ns.includes(lcm) && ns.some((n) => n !== lcm && (goes(small, n) || goes(big, n)));
+  });
+}
+
 export const multiplesKind: TutorKind = {
   id: "multiples",
   fits,
@@ -162,6 +173,7 @@ export const multiplesKind: TutorKind = {
   draw,
   boardNeeds: () => ({}),
   claimProblems,
+  listsAnswer,
   notes: (pkg) => {
     const { small, big, lcm } = factsIn(pkg);
     return [

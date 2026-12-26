@@ -296,6 +296,7 @@ export interface TutorCheckContext {
   childTurn?: string;
   wordLimit?: number;
   stepMiss?: { pkg: OperationPackage };
+  listsAnswer?: (sentence: string) => boolean;
 }
 
 const NEGATIVE_JUDGMENT = /\b(?:not\s+(?:quite|yet|right|correct|true|exactly|it)|isn'?t\s+(?:right|correct|true)|wrong|incorrect|false|nope|try again)\b/gi;
@@ -395,6 +396,8 @@ export function checkTutorSay(text: string, ctx: TutorCheckContext & { extra?: R
     const deny = sentences.find((x) => deniesWholeQuestion(x, ctx.stepMiss!.pkg));
     if (deny) return { ok: false, reason: "never_say", detail: `"${deny}" denies the whole question, but the child's number answered a step. Start with "Not quite." or the step's own true fact, then ask the step's question again with its numbers.` };
   }
+  const listed = ctx.listsAnswer ? sentences.find(ctx.listsAnswer) : undefined;
+  if (listed) return { ok: false, reason: "never_say", detail: `"${listed}" lists the answer, and the child has not said it yet. Stop the list one number earlier and ask what comes next.` };
   for (const sentence of sentences) {
     const plain = sentence.replace(MULTIPLE_OF, "$1");
     for (const e of equationsOf(plain.replace(REMAINDER_FORM, " "), { whole: true, guard: fullRead })) {

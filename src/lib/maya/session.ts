@@ -55,7 +55,7 @@ import type { TalkReviewResult } from "./talk-review";
 import { exactSafe, mathOnly, wordsOf } from "./math-vocab";
 import { answersOwnQuestion, askedStep, doneReply, firstTimeTurn, yesReply, type AskedRead } from "./teaching-reads";
 import { deriveDrawings, type BoardRead, type TiedDrawing } from "./board-ties";
-import { agreementClause, askedStep as askedOperationStep, bindingReview, checkTutorSay, continuedSay, stepsStated, childAnswerCandidate, childFacts, childSaysFalse, columnSums, isTutorQuestion, tutorTexts, tutorKind, stepFacts, tutorStreamContext, type TutorStreamContext, tutorDrawings, tutorFallbackText, FINAL_ASK, TUTOR_FIRST_TIME_WORD_LIMIT, TUTOR_REVIEW_IGNORED } from "./tutor";
+import { agreementClause, askedStep as askedOperationStep, bindingReview, checkTutorSay, continuedSay, stepsStated, childAnswerCandidate, childFacts, childSaysFalse, columnSums, isTutorQuestion, tutorTexts, tutorKind, stepFacts, tutorStreamContext, type TutorCheckContext, type TutorStreamContext, tutorDrawings, tutorFallbackText, FINAL_ASK, TUTOR_FIRST_TIME_WORD_LIMIT, TUTOR_REVIEW_IGNORED } from "./tutor";
 import { placeDigitsSaid } from "./tutor-math";
 import { timesSaid } from "./times-said";
 import { MATH_REVIEW_PROMPT_VERSION, mathReviewsOf, type MathReview, type MathReviewInput } from "./math-review";
@@ -4169,12 +4169,19 @@ function openAsked(s: Session): string | null {
   return asked && asked.fits !== "asked" ? asked.codeQuestion : null;
 }
 
-function teachingChecks(s: Session): { childTurn?: string; wordLimit?: number; stepMiss?: { pkg: OperationPackage } } {
+function teachingChecks(s: Session): Pick<TutorCheckContext, "childTurn" | "wordLimit" | "stepMiss" | "listsAnswer"> {
   if (!s.package || !s.turn) return {};
   const asked = askedRead(s);
   const answer = s.package.answer.value.type === "number" ? s.package.answer.value.value : null;
   const stepMiss = !!asked && asked.value !== answer && asked.childValue !== null && asked.fits !== "asked";
-  return { childTurn: s.turn.text, ...(firstTimeLearner(s) ? { wordLimit: TUTOR_FIRST_TIME_WORD_LIMIT } : {}), ...(stepMiss ? { stepMiss: { pkg: s.package } } : {}) };
+  return { childTurn: s.turn.text, ...(firstTimeLearner(s) ? { wordLimit: TUTOR_FIRST_TIME_WORD_LIMIT } : {}), ...(stepMiss ? { stepMiss: { pkg: s.package } } : {}), ...unsaidList(s, answer) };
+}
+
+function unsaidList(s: Session, answer: number | null): Pick<TutorCheckContext, "listsAnswer"> {
+  const pkg = s.package!;
+  const kind = tutorKind(pkg);
+  if (!kind.listsAnswer || s.solved !== null || childValues(s).some((v) => v.type === "number" && v.value === answer)) return {};
+  return { listsAnswer: (sentence) => kind.listsAnswer!(pkg, sentence) };
 }
 
 function tellsAnswer(base: Session, pkg: OperationPackage, texts: readonly string[], drawn: readonly string[], committedRight: boolean): boolean {
