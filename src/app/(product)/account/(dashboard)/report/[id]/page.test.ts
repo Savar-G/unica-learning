@@ -494,6 +494,13 @@ describe("a family the switch opens to", () => {
       expect(out).not.toMatch(/free month|CAD/);
     });
 
+    it.each([false, true])("links the full report back to the waitlist until the child is on it (joined: %s)", async (joined) => {
+      state.joined = joined;
+      const out = await open({ view: "full" });
+      expect(out.includes("Join the waitlist")).toBe(!joined);
+      expect(out).not.toContain("Start plan");
+    });
+
     it("shows the status once the child is on it, with no button", async () => {
       state.joined = true;
       const out = band(await open());
@@ -584,6 +591,16 @@ describe("a family the switch opens to", () => {
     expect(out).not.toMatch(/rpt-next|rpt-plans|Checking your card|Workbook 1|first pages|rpt-call|Results call|Working level/);
     expect(planOffer).not.toHaveBeenCalled();
     expect(firstPages).not.toHaveBeenCalled();
+  });
+
+  it("puts the rushed-test warning once, above the results, on the full report", async () => {
+    family();
+    const sampled = sampleReportView();
+    state.report = { childId: CHILD, view: { ...sampled, id: ID, model: { ...sampled.model, reliability: { veryFast: 18, answers: 30 } } } };
+    const out = await open({ view: "full" });
+    expect(out.split("This result may not be reliable")).toHaveLength(2);
+    expect(out.indexOf("This result may not be reliable")).toBeLessThan(out.indexOf("paf-title"));
+    expect(out).not.toContain("How sure");
   });
 
   it("keeps today's page for a child who is not in the family's list", async () => {

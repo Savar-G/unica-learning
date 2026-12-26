@@ -189,10 +189,10 @@ export function ReportLevelPreview({ view }: { view: ReportView }) {
   );
 }
 
-export function ReportContext({ view, newTest }: { view: ReportView; newTest: NewTestOffer | null }) {
+export function ReportContext({ view, newTest, warned = false }: { view: ReportView; newTest: NewTestOffer | null; warned?: boolean }) {
   const { fsa } = view.model;
   const comparison = comparisonView(view);
-  const reliability = reliabilityNote(view, newTest?.state);
+  const reliability = warned ? null : reliabilityNote(view, newTest?.state);
   if (!fsa && !comparison && !reliability) return null;
   return (
     <div className="rpt-context">

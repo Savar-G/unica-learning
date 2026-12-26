@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { CSSProperties, ReactNode } from "react";
-import { ReportBookOne, ReportContext, ReportHelp, ReportProgress, ReportWork, type NewTestOffer } from "@/components/report";
+import { ReportBookOne, ReportContext, ReportHelp, ReportProgress, ReportWork } from "@/components/report";
 import { ReportFirstPages, type FirstPagesView } from "@/components/report-first-pages";
 import { ParentIcon } from "@/components/parent-icons";
 import { ParentCard, ParentPage, StatusTag, type StatusTone } from "@/components/parent-ui";
@@ -115,9 +115,9 @@ function Areas({ view }: { view: ReportView }) {
   );
 }
 
-export function AssessmentFullReport({ view, newTest = null, firstPages = null, progress = null, startLabel, hidden }: {
+export function AssessmentFullReport({ view, notice, firstPages = null, progress = null, startLabel, hidden }: {
   view: ReportView;
-  newTest?: NewTestOffer | null;
+  notice: ReactNode;
   firstPages?: FirstPagesView | null;
   progress?: ProgressPreview | null;
   startLabel: string | null;
@@ -128,13 +128,14 @@ export function AssessmentFullReport({ view, newTest = null, firstPages = null, 
   const back = reportPath(view.id);
   const [gaps, strengths, next] = [gapsView(view), strengthsView(view), nextView(view)];
   const early = [...gaps ?? [], ...strengths ?? [], ...next ?? []].some((t) => t.certainty !== "clear");
-  const sure = certaintyText(view, certainty);
+  const sure = !view.model.reliability && certaintyText(view, certainty);
   const summary = summaryText(view);
   const start = startLabel && <Link className="btn sm" href={`${back}#${NEXT_STEP_ANCHOR}`}>{startLabel} <span className="arr" aria-hidden="true">→</span></Link>;
   return (
     <ParentPage title="Full report" parent={{ label: "Assessment", href: back }} className="paf" actions={<><TeacherSummary view={view} button="btn ghost sm" />{start}</>}>
       {hidden}
       <div className="paf-col">
+        {notice}
         <header className="paf-head">
           <p className="paf-title">{levelSentence(view)}</p>
           {legacyVerdict(view) && <p className="paf-verdict">{legacyVerdict(view)}</p>}
@@ -157,7 +158,7 @@ export function AssessmentFullReport({ view, newTest = null, firstPages = null, 
         <Areas view={view} />
         <div className="pd-legacy support-page prp-report">
           <article className="rpt" aria-label={`More from ${name}'s report`}>
-            <ReportContext view={view} newTest={newTest} />
+            <ReportContext view={view} newTest={null} warned />
             {bookOneView(view) ? <ReportBookOne view={view} /> : <ReportHelp view={view} />}
             {firstPages && <ReportFirstPages name={name} view={firstPages} offer={false} planOffer={view.planOffer} />}
             <ReportProgress preview={progress} />

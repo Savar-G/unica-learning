@@ -1,6 +1,7 @@
 "use client";
 
 import { useId, useState, useSyncExternalStore, type ReactNode, type Ref } from "react";
+import { flushSync } from "react-dom";
 import { PlanAgreement } from "@/components/plan-agreement";
 import { ReferralCard, type ReferralEntryHandle } from "@/components/referral-card";
 import { useReportNext, type NextStepStart, type ReportNextFlow } from "@/components/report-next";
@@ -56,7 +57,7 @@ export function AssessmentStartView({
   const help = <>If this keeps happening, email <a href={SUPPORT_HREF}>{SUPPORT_EMAIL}</a>.</>;
   const press = async () => {
     if (!paying) return join();
-    if (plan && !await choose(plan)) setPanel("referral");
+    if (plan && !await choose(plan)) flushSync(() => setPanel("referral"));
   };
   const toggle = (name: Panel, label: string) => (
     <button type="button" className="pas-link" aria-expanded={panel === name} aria-controls={`${id}-${name}`} onClick={() => setPanel(panel === name ? null : name)}>{label}</button>

@@ -1,6 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useId, useImperativeHandle, useRef, useState, type Ref } from "react";
+import { flushSync } from "react-dom";
 import { REFERRAL_API, REFERRAL_MESSAGES, REFERRAL_OFFER, referralBenefit, referralConfirmed, referralScope, type ReferralOverview, type ReferralResult } from "@/lib/referral-contract";
 import { browserReferralStorage, keepReferralDraft, referralDraft } from "@/lib/referral-draft";
 
@@ -10,7 +11,7 @@ export function ReferralCard({ entryOnly = false, ref, className = "", look = "c
   const [input, setInput] = useState("");
   const [message, setMessage] = useState("");
   const [loading, setLoading] = useState(true), [pending, setPending] = useState(false);
-  const writing = useRef(false), field = useId(), parent = look === "parent" && !entryOnly;
+  const writing = useRef(false), answer = useRef<HTMLParagraphElement>(null), field = useId(), parent = look === "parent" && !entryOnly;
   useEffect(() => {
     let active = true;
     queueMicrotask(() => { if (active) setInput(referralDraft(browserReferralStorage())); });
@@ -24,6 +25,11 @@ export function ReferralCard({ entryOnly = false, ref, className = "", look = "c
     }).catch(() => { if (active) setMessage(REFERRAL_MESSAGES.unavailable); }).finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, []);
+  function refuse(text: string) {
+    flushSync(() => setMessage(text));
+    requestAnimationFrame(() => answer.current?.scrollIntoView({ block: "nearest" }));
+    return false;
+  }
   async function confirm(): Promise<boolean> {
     if (writing.current || loading) return false;
     if (overview?.appliedCode || overview?.benefitApplied) return true;
@@ -36,8 +42,8 @@ export function ReferralCard({ entryOnly = false, ref, className = "", look = "c
         setOverview(result.overview); setMessage(referralConfirmed(result.overview.keepsFreeMonth));
         keepReferralDraft("", browserReferralStorage()); setInput(""); return true;
       }
-      setMessage(REFERRAL_MESSAGES[result.error]); return false;
-    } catch { setMessage("We could not confirm the result. Your code stays here. Check again before you continue."); return false; }
+      return refuse(REFERRAL_MESSAGES[result.error]);
+    } catch { return refuse("We could not confirm the result. Your code stays here. Check again before you continue."); }
     finally { writing.current = false; setPending(false); }
   }
   useImperativeHandle(ref, () => ({ confirm }));
@@ -79,7 +85,7 @@ export function ReferralCard({ entryOnly = false, ref, className = "", look = "c
       <p className="rf-scope">{referralScope(overview?.keepsFreeMonth)}</p>
       {state}
       {overview && <div className="rf-more">{details}</div>}
-      <p role="status" aria-live="polite" className="rf-msg">{message}</p>
+      <p ref={answer} role="status" aria-live="polite" className="rf-msg">{message}</p>
     </div>
   </section>;
   return <section className={`acct-card acct-saved ${className}`.trimEnd()} aria-label="Family referrals">
@@ -87,6 +93,6 @@ export function ReferralCard({ entryOnly = false, ref, className = "", look = "c
     {!entryOnly && <><p>{REFERRAL_OFFER}</p><p>{referralScope(overview?.keepsFreeMonth)} <Link href="/terms#referrals">Referral rules</Link>.</p></>}
     {state}
     {details}
-    <p role="status" aria-live="polite">{message}</p>
+    <p ref={answer} role="status" aria-live="polite">{message}</p>
   </section>;
 }
