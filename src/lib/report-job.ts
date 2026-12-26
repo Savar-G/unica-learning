@@ -2,7 +2,7 @@ import "server-only";
 import type { AiClient } from "@/lib/ai-client";
 import { reportModel } from "@/lib/assessment";
 import { SUPPORT_EMAIL } from "@/lib/contact";
-import { loadReportComparison } from "@/lib/comparison-store";
+import { loadComparisonInput } from "@/lib/comparison-store";
 import { sendEmail, sendEmailOnce, type MailTransport, type Sender } from "@/lib/email-delivery";
 import { rebuildChildProfileNow } from "@/lib/child-profile-server";
 import { queueFirstPagesNow } from "@/lib/first-pages-server";
@@ -48,7 +48,7 @@ function database({ ledger, reader, comparison, store, profiles }: ReportJobOpti
   return {
     ledger: ledger ?? reportRowLedger(admin),
     reader: reader ?? secretKeyReportReader(admin),
-    comparison: comparison ?? ((id: string) => loadReportComparison(admin, id)),
+    comparison: comparison ?? ((id: string) => loadComparisonInput(admin, id)),
     store: store ?? reportJobStore(admin),
     profiles: profiles ?? learnerProfileStore(admin),
   };

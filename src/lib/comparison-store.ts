@@ -2,7 +2,6 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database";
 import type { ComparisonInput } from "@/lib/assessment";
-import type { ReportComparisonInput } from "@/lib/assessment/comparison";
 import { comparisonRows } from "@/lib/comparison-rows";
 import { isUuid } from "@/lib/uuid";
 
@@ -10,7 +9,7 @@ function excludedEmails() {
   return (process.env.ASSESSMENT_COMPARISON_EXCLUDED_EMAILS ?? "").split(",").map((e) => e.trim()).filter(Boolean);
 }
 
-export async function loadReportComparison(admin: SupabaseClient<Database>, assessmentId: string): Promise<ReportComparisonInput> {
+export async function loadComparisonInput(admin: SupabaseClient<Database>, assessmentId: string): Promise<ComparisonInput> {
   const cutoff = new Date().toISOString();
   const deadline = AbortSignal.timeout(20_000);
   if (isUuid(assessmentId)) {
@@ -25,10 +24,6 @@ export async function loadReportComparison(admin: SupabaseClient<Database>, asse
     }
   }
   return pagedComparison(admin, assessmentId, cutoff, deadline);
-}
-
-export function loadComparisonInput(admin: SupabaseClient<Database>, assessmentId: string): Promise<ComparisonInput> {
-  return pagedComparison(admin, assessmentId, new Date().toISOString(), AbortSignal.timeout(20_000));
 }
 
 // External (PostgREST): max-rows can cap responses below .limit(500), so paginate until an empty page.

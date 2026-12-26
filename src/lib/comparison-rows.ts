@@ -1,5 +1,4 @@
-import type { Flag, LevelResult } from "@/lib/assessment";
-import type { ReportComparisonInput } from "@/lib/assessment/comparison";
+import type { ComparisonInput, Flag, LevelResult } from "@/lib/assessment";
 import { isGrade } from "@/lib/assessment/grades";
 import { isPlainObject } from "@/lib/input-validation";
 import { isUuid } from "@/lib/uuid";
@@ -35,7 +34,7 @@ function readRow(value: unknown, cutoffMs: number) {
   return { id, childId, status, completedAt: new Date(completedMs).toISOString(), email, placement: { grade, workingLevel, levels, flags } };
 }
 
-export function comparisonRows(data: unknown, assessmentId: string, cutoffMs: number): ReportComparisonInput["tests"] | null {
+export function comparisonRows(data: unknown, assessmentId: string, cutoffMs: number): ComparisonInput["tests"] | null {
   if (!isPlainObject(data) || data.cutoffMs !== cutoffMs || !isId(data.subjectChildId) || !isId(data.latestId)
     || !Array.isArray(data.tests) || data.count !== data.tests.length || data.tests.length > 10_000) return null;
 

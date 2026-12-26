@@ -34,7 +34,6 @@ as $$
       r.id = p_assessment or
       (r.position = 1 and (r.child_id = s.child_id or r.same_grade))
     )
-    order by r.id
     limit 10001
   )
   select case when (select count(*) from peers) between 1 and 10000 then (
@@ -44,7 +43,7 @@ as $$
       'latestId', max(p.id::text) filter (where p.latest_for_subject),
       'count', count(*),
       'tests', json_agg(json_build_object(
-        'id', p.id, 'childId', p.child_id, 'status', a.status, 'completedMs', extract(epoch from completed) * 1000, 'email', parent.email,
+        'id', p.id, 'childId', p.child_id, 'status', a.status, 'completedMs', extract(epoch from p.completed) * 1000, 'email', parent.email,
         'grade', a.placement -> 'grade', 'workingLevel', a.placement -> 'workingLevel',
         'levels', a.placement -> 'levels', 'flags', a.placement -> 'flags'
       ) order by p.id)

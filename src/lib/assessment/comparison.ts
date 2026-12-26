@@ -13,7 +13,7 @@ export interface ComparisonTest {
   status: string;
   completedAt: string | null;
   email: string;
-  placement: Placement | null;
+  placement: ComparisonPlacement | null;
 }
 
 export interface ComparisonInput {
@@ -23,8 +23,6 @@ export interface ComparisonInput {
 }
 
 type ComparisonPlacement = Pick<Placement, "grade" | "workingLevel" | "levels" | "flags">;
-type ComparisonRow = Omit<ComparisonTest, "placement"> & { placement: ComparisonPlacement | null };
-export type ReportComparisonInput = Omit<ComparisonInput, "tests"> & { tests: readonly ComparisonRow[] };
 
 function compare(a: ComparisonPlacement, b: ComparisonPlacement): number {
   if (a.workingLevel === null || b.workingLevel === null) return 0;
@@ -35,8 +33,8 @@ function compare(a: ComparisonPlacement, b: ComparisonPlacement): number {
   return x.correct * y.total - y.correct * x.total;
 }
 
-export function comparisonFor({ assessmentId, tests, excludedEmails = [] }: ReportComparisonInput): Comparison {
-  const latest = new Map<string, ComparisonRow>();
+export function comparisonFor({ assessmentId, tests, excludedEmails = [] }: ComparisonInput): Comparison {
+  const latest = new Map<string, ComparisonTest>();
   for (const t of tests) {
     if (t.status !== "completed" || !t.completedAt || !t.placement) continue;
     const previous = latest.get(t.childId);

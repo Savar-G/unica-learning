@@ -2,7 +2,7 @@ import { createClient } from "@supabase/supabase-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { comparisonFor, type ComparisonTest, type Placement } from "@/lib/assessment";
 import { knowsUpTo, takeTest } from "@/lib/assessment/scripted-child";
-import { loadReportComparison } from "@/lib/comparison-store";
+import { loadComparisonInput } from "@/lib/comparison-store";
 import type { Database } from "@/lib/database";
 
 vi.mock("server-only", () => ({}));
@@ -61,7 +61,7 @@ describe("V1 report comparison", () => {
     ];
     const full = [...peers, test(n + 5, { grade: 5 }), { ...test(n + 6), childId: peers[n].childId, completedAt: "2025-12-31T00:00:00Z" }];
     const { db, pages, rpc } = fixture((cutoff) => Response.json(payload(cutoff, peers)));
-    const result = comparisonFor(await loadReportComparison(db, subject.id));
+    const result = comparisonFor(await loadComparisonInput(db, subject.id));
     expect(result).toEqual(comparisonFor({ assessmentId: subject.id, tests: full, excludedEmails: ["other@family.ca"] }));
     expect(result.n).toBe(n);
     expect(rpc.map((call) => call.p_assessment)).toEqual([subject.id]);
@@ -72,7 +72,7 @@ describe("V1 report comparison", () => {
     const latest = { ...test(402, { grade }), childId: subject.childId };
     const tests = [subject, ...Array.from({ length: 400 }, (_, i) => test(i + 2)), latest];
     const { db, pages } = fixture((cutoff) => Response.json(payload(cutoff, tests, latest.id)));
-    expect(comparisonFor(await loadReportComparison(db, subject.id))).toEqual({ stage: "scale", n: grade === 4 ? 401 : 400 });
+    expect(comparisonFor(await loadComparisonInput(db, subject.id))).toEqual({ stage: "scale", n: grade === 4 ? 401 : 400 });
     expect(pages).toHaveLength(0);
   });
 
@@ -106,7 +106,7 @@ describe("V1 report comparison", () => {
         }
         return Response.json(data);
       });
-      expect((await loadReportComparison(db, subject.id)).tests).toEqual([subject]);
+      expect((await loadComparisonInput(db, subject.id)).tests).toEqual([subject]);
       expect(rpc).toHaveLength(1);
       expect(pages.map((page) => page.searchParams.get("completed_at"))).toEqual(Array(2).fill("lte." + rpc[0].p_cutoff));
     },
@@ -120,7 +120,7 @@ describe("V1 report comparison", () => {
       attempt.abort();
       return Response.json(payload(cutoff));
     });
-    expect((await loadReportComparison(db, subject.id)).tests).toEqual([subject]);
+    expect((await loadComparisonInput(db, subject.id)).tests).toEqual([subject]);
     expect(timeout.mock.calls).toEqual([[20_000], [2_500]]);
     expect(signals).toEqual([budget.signal, budget.signal]);
   });
@@ -128,6 +128,6 @@ describe("V1 report comparison", () => {
   it("propagates a failed exact count even when the client cannot start an RPC", async () => {
     const { db } = fixture(() => Response.json(null), true);
     db.rpc = () => { throw new Error("RPC unavailable"); };
-    await expect(loadReportComparison(db, subject.id)).rejects.toThrow("completed set changed during read");
+    await expect(loadComparisonInput(db, subject.id)).rejects.toThrow("completed set changed during read");
   });
 });
