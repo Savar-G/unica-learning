@@ -37,7 +37,7 @@ import { AssessmentBookPicture } from "@/components/assessment-book-picture";
 import { AssessmentStartView, type AssessmentStartProps } from "@/components/assessment-start";
 import { AssessmentSummaryPage } from "@/components/assessment-summary";
 import { PlacementReportCard } from "@/components/report-v2-card";
-import { cardBookPicture, cardStartCopy, cardSummary, cardWaitlistCopy } from "@/lib/assessment-summary";
+import { cardBookPicture, cardStartCopy, cardSummary, waitlistCopy } from "@/lib/assessment-summary";
 import { sampleReportCard } from "@/lib/sample-report-card";
 import { ScanPages, type ScanListing } from "@/components/scan-pages";
 import { ScanProblemExplanationView, type ExplanationState } from "@/components/scan-problem-explanation";
@@ -347,7 +347,7 @@ function previewContent(selection: PreviewSelection, child: ChildView | undefine
         const props: AssessmentStartProps = {
           ...waitlist, kind: paying ? "card" : "waitlist", asked: false, start, callHref: sample.next.call?.href ?? null,
           plan: paying ? cardStep(child.firstName, view.planOffer).plans[0] : null,
-          copy: paying ? cardStartCopy(sample, child.firstName, view.planOffer) : cardWaitlistCopy(sample, child.firstName),
+          copy: paying ? cardStartCopy(sample, child.firstName, view.planOffer) : waitlistCopy(child.firstName, sample),
           picture: <AssessmentBookPicture {...cardBookPicture(sample, child.firstName)} />,
         };
         return <AssessmentSummaryPage summary={cardSummary({ card: sample, childName: child.firstName, earlySign: null, questions: "24 questions answered · about 18 min", date: "November 4, 2026" })}

@@ -11,6 +11,7 @@ import { lowerPlacementForReport } from "@/lib/lower-placement-server";
 import { loadReportView } from "@/lib/report-loading";
 import { parentReportReader } from "@/lib/report-loading-server";
 import { fullReportPath, reportPath, reportReturnPath, type NextStepKey } from "@/lib/report-view";
+import { BOOKING_URL, safeBookingUrl } from "@/lib/contact";
 import { signupPauseState } from "@/lib/signup-pause-server";
 import { adminClient, parentId, sessionClient } from "@/lib/supabase-auth";
 import { recordReportEmailClick } from "@/lib/email-clicks";
@@ -19,9 +20,9 @@ import { progressPreview } from "@/lib/progress-preview";
 import { TrackOnce } from "@/components/track-once";
 import { ParentReport } from "@/components/parent-assessment";
 import { AssessmentBookPicture } from "@/components/assessment-book-picture";
-import { AssessmentStart } from "@/components/assessment-start";
+import { AssessmentStart, type AssessmentStartProps } from "@/components/assessment-start";
 import { AssessmentSummaryPage } from "@/components/assessment-summary";
-import { cardBookPicture, cardStartCopy, cardSummary, cardWaitlistCopy } from "@/lib/assessment-summary";
+import { cardBookPicture, cardStartCopy, cardSummary, reportSummary, waitlistCopy } from "@/lib/assessment-summary";
 import type { ReportCardView } from "@/lib/assessment-v2-report/card-view";
 import { ReportCard, type NewTestOffer, type ReportNextContext } from "@/components/report";
 import { PlacementReportCard, ReportAccountNavigation } from "@/components/report-v2-card";
@@ -48,7 +49,7 @@ import { startPath } from "@/lib/sign-in-link";
 import { parentRetakeState } from "@/lib/test-attempt-server";
 import { ReportNextActions, type NextStepStart } from "@/components/report-next";
 import { readV2ReportEnrolment } from "@/lib/assessment-v2-report/planning-store";
-import { ReportPlanWaitlist } from "@/components/report-plan-waitlist";
+import { ReportPlanWaitlist, type ReportPlanWaitlistState } from "@/components/report-plan-waitlist";
 import { fillWording, fixedWording } from "@/lib/report-wording";
 import { SupportPage } from "@/components/support-page";
 import { ParentPage } from "@/components/parent-ui";
@@ -66,17 +67,17 @@ export default async function ReportPage({ params, searchParams }: PageProps<"/a
   if (!isUuid(id)) notFound();
   const query = await searchParams;
   const src = query.src === "email" ? "email" : "account";
+  const full = query.view === "full";
   const step = query.step === "plan" || query.step === "waitlist" ? query.step : null;
   const db = await sessionClient();
   const parent = await parentId(db);
-  if (!parent) redirect(`/sign-in?next=${encodeURIComponent(reportReturnPath(id, { src, step }))}`);
+  if (!parent) redirect(`/sign-in?next=${encodeURIComponent(reportReturnPath(id, { src, step, full }))}`);
 
   const [report, pause] = await Promise.all([
     loadReportView(parentReportReader(db, { admin: adminClient(), parentId: parent }), id),
     signupPauseState(parent, { db }),
   ]);
   const paused = pause !== "open";
-  const full = query.view === "full";
   if (!report) return v2Report(db, parent, id, { src, step, cancelled: query.card === "cancelled", ready: query.ready === "1", paused, full });
   const shell = (await parentDashboard()) !== null;
   const reportTitle = reportPageTitle(report.view.childName);
@@ -98,13 +99,19 @@ export default async function ReportPage({ params, searchParams }: PageProps<"/a
     const enrolment = admin && await readV2ReportEnrolment(admin, { parentId: parent, childId }).catch(() => null);
     if (enrolment !== "none") return readOnly;
     const child = report.view.childName;
+    const waitlist: ReportPlanWaitlistState = { reportId: id, province: report.view.province, src, joined: await waitlistJoined(db, childId) };
+    if (shell && !full) {
+      return <AssessmentSummaryPage summary={reportSummary(report.view)} fullHref={fullReportPath(id)}
+        start={<AssessmentStart {...waitlist} kind="waitlist" asked={step !== null} plan={null} callHref={safeBookingUrl(BOOKING_URL)}
+          copy={waitlistCopy(child)} start={{ saved: null, joined: waitlist.joined, cancelled: false }} />} />;
+    }
     const nextSlot = <ReportPlanWaitlist
-      state={{ reportId: id, province: report.view.province, src, joined: await waitlistJoined(db, childId) }}
+      state={waitlist}
       id="legacy-report-waitlist" title={null}
       heading={fillWording("next.head", { child })} label={fillWording("next.start", { child }) ?? "Start Plan"}
       joinedTitle={fixedWording("next.waitlistJoined")} joinedMessage={fillWording("next.waitlistAvailability", { child })}
     />;
-    return reportFrame(shell, reportTitle, <ReportCard view={report.view} readOnly nextSlot={nextSlot} />);
+    return reportFrame(shell, reportTitle, <ReportCard view={report.view} readOnly nextSlot={nextSlot} />, id);
   }
   const view = { ...report.view, planOffer: offersPlan ? await showFamilyPlanOffer(parent, childId) : null };
 
@@ -187,10 +194,12 @@ async function v2Report(db: Awaited<ReturnType<typeof sessionClient>>, parent: s
   const card = candidateCard?.next.plan && (checkoutFailed || checkoutStatus?.status !== "eligible")
     ? { ...candidateCard, next: { ...candidateCard.next, plan: null } }
     : candidateCard;
-  let eligibleOffer = !!card?.next.plan && !waitlist;
+  const shortStart = short && card && v2.status === "found"
+    ? await v2Start(db, parent, v2.report, card, { ...ctx, joined, callHref: reportKey ? `/r/call?key=${reportKey}` : card.next.call?.href ?? null }) : null;
+  let eligibleOffer = shortStart ? shortStart.plan !== null : !!card?.next.plan && !waitlist;
   const next = !card && !gated && !ctx.paused && v2.status === "found"
     ? waitlistReport ? v2WaitlistStep(waitlistReport, ctx.src, ctx.step !== null, joined)
-      : await v2CardStep(db, parent, v2.report, ctx, () => { eligibleOffer = true; })
+      : await v2CardStep(db, parent, v2.report, { ...ctx, checkout: checkoutStatus }, () => { eligibleOffer = true; })
     : null;
   const offered = eligibleOffer;
   async function recordOpen() {
@@ -209,10 +218,9 @@ async function v2Report(db: Awaited<ReturnType<typeof sessionClient>>, parent: s
   }
   if (requestPreview) after(() => queueWorkbookPreview(parent, id));
   const recordVisit = admin && !testFamily && !gated && v2.status === "found" && <AssessmentReportVisit key={id} recordAction={recordOpen} />;
-  if (short && card && v2.status === "found") {
+  if (shortStart && card && v2.status === "found") {
     const { view } = v2.report;
-    const start = await v2Start(db, parent, v2.report, card, { ...ctx, joined, callHref: reportKey ? `/r/call?key=${reportKey}` : card.next.call?.href ?? null });
-    return <AssessmentSummaryPage fullHref={fullReportPath(id)} start={start}
+    return <AssessmentSummaryPage fullHref={fullReportPath(id)} start={<AssessmentStart {...shortStart} />}
       summary={cardSummary({ card, childName: view.childName, earlySign: view.earlySignNote, questions: view.factsLine, date: view.dateLabel })}
       notice={notice && <div className="report-v2-card">{notice}</div>}
       hidden={<>
@@ -238,8 +246,7 @@ async function v2Report(db: Awaited<ReturnType<typeof sessionClient>>, parent: s
           : <p role="status">We could not load this report right now. Please try again in a moment.</p>}
     </>
   );
-  if (beforePlan) return <ParentPage title="Full report" parent={{ label: "Assessment", href: reportPath(id) }} className="prp"><div className="pd-legacy support-page prp-report">{content}</div></ParentPage>;
-  if (shell) return reportFrame(true, reportPageTitle(v2.status === "found" ? v2.report.view.childName : null), content);
+  if (shell) return reportFrame(true, reportPageTitle(v2.status === "found" ? v2.report.view.childName : null), content, beforePlan ? id : null);
   return <SupportPage label="" title="" wide headerActions={card && <ReportAccountNavigation view={card} />}>{content}</SupportPage>;
 }
 
@@ -247,31 +254,31 @@ function reportPageTitle(childName: string | null | undefined) {
   return childName ? `${childName}'s report` : "Report";
 }
 
-function reportFrame(shell: boolean, title: string, content: ReactNode) {
+function reportFrame(shell: boolean, title: string, content: ReactNode, fullOf: string | null = null) {
   if (!shell) return <SupportPage label="" title="" wide>{content}</SupportPage>;
-  return <ParentPage title={title} className="prp"><div className="pd-legacy support-page prp-report">{content}</div></ParentPage>;
+  return <ParentPage title={fullOf ? "Full report" : title} parent={fullOf ? { label: "Assessment", href: reportPath(fullOf) } : undefined} className="prp"><div className="pd-legacy support-page prp-report">{content}</div></ParentPage>;
 }
 
 function checkoutUnavailable() {
   return <p role="status">This report does not offer a plan right now.</p>;
 }
 
-function checkoutRetry(id: string, ctx: { src: ReportSrc; step: NextStepKey | null }) {
+function checkoutRetry(id: string, ctx: { src: ReportSrc; step: NextStepKey | null; full?: boolean }) {
   return <p role="status">We could not check your plan options right now. <a href={reportReturnPath(id, ctx)}>Try again</a></p>;
 }
 
-async function v2Start(db: Awaited<ReturnType<typeof sessionClient>>, parent: string, report: LoadedV2Report, card: ReportCardView, ctx: { src: ReportSrc; step: NextStepKey | null; cancelled: boolean; joined: boolean; callHref: string | null }) {
+async function v2Start(db: Awaited<ReturnType<typeof sessionClient>>, parent: string, report: LoadedV2Report, card: ReportCardView, ctx: { src: ReportSrc; step: NextStepKey | null; cancelled: boolean; joined: boolean; callHref: string | null }): Promise<AssessmentStartProps> {
   const name = report.view.childName ?? "your child";
   const shared = {
     reportId: report.attemptId, province: curriculumOf(report.province), src: ctx.src, asked: ctx.step !== null, callHref: ctx.callHref,
     picture: <AssessmentBookPicture {...cardBookPicture(card, report.view.childName)} />,
   };
   if (report.purchase.kind === "waitlist") {
-    return <AssessmentStart {...shared} kind="waitlist" plan={null} copy={cardWaitlistCopy(card, name)} start={{ saved: null, joined: ctx.joined, cancelled: false }} />;
+    return { ...shared, kind: "waitlist", plan: null, copy: waitlistCopy(name, card), start: { saved: null, joined: ctx.joined, cancelled: false } };
   }
   const [start, offer] = await Promise.all([nextStepStart(db, report.childId), showFamilyPlanOffer(parent, report.childId)]);
-  return <AssessmentStart {...shared} kind="card" plan={cardStep(name, offer).plans[0] ?? null} copy={cardStartCopy(card, name, offer)}
-    start={{ ...start, saved: null, cancelled: ctx.cancelled }} />;
+  return { ...shared, kind: "card", plan: cardStep(name, offer).plans[0] ?? null, copy: cardStartCopy(card, name, offer),
+    start: { ...start, saved: null, cancelled: ctx.cancelled } };
 }
 
 function v2WaitlistStep(report: LoadedV2Report, src: ReportSrc, asked: boolean, joined: boolean) {
@@ -281,7 +288,7 @@ function v2WaitlistStep(report: LoadedV2Report, src: ReportSrc, asked: boolean, 
     province={province} src={src} asked={asked} start={{ saved: null, joined, cancelled: false }} />;
 }
 
-async function v2CardStep(db: Awaited<ReturnType<typeof sessionClient>>, parent: string, report: LoadedV2Report, ctx: { src: ReportSrc; step: NextStepKey | null; cancelled: boolean }, onOffer: () => void) {
+async function v2CardStep(db: Awaited<ReturnType<typeof sessionClient>>, parent: string, report: LoadedV2Report, ctx: { src: ReportSrc; step: NextStepKey | null; cancelled: boolean; checkout: Awaited<ReturnType<typeof reportCheckoutStatus>> | "failed" | null }, onOffer: () => void) {
   if (!report.regionKnown) {
     const name = report.view.childName ?? "your child";
     return <ChildRegionForm childId={report.childId} region={null} snapshot={crypto.randomUUID()} hint={regionHint(name)} />;
@@ -293,7 +300,7 @@ async function v2CardStep(db: Awaited<ReturnType<typeof sessionClient>>, parent:
   const admin = adminClient();
   if (!admin) return null;
   const details = () => Promise.all([nextStepStart(db, report.childId), showFamilyPlanOffer(parent, report.childId)]);
-  const checkout = reportCheckoutStatus(admin, parent, report.attemptId).catch(() => "failed" as const);
+  const checkout = ctx.checkout ?? reportCheckoutStatus(admin, parent, report.attemptId).catch(() => "failed" as const);
   const prefetched = opensCardPage(report.purchase) ? details() : null;
   void prefetched?.catch(() => undefined);
   const status = await checkout;

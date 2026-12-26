@@ -362,6 +362,21 @@ describe("an older report of a child since placed in Level 2", () => {
     expect(firstPages).not.toHaveBeenCalled();
   });
 
+  it.each([false, true])("shows the short result with the waitlist on the parent dashboard (joined: %s)", async (joined) => {
+    state.adminAvailable = true;
+    state.joined = joined;
+    state.dashboard = { children: [], remembered: null, pinSet: true, timeZoneSaved: true };
+    lowerPlacementForReport.mockResolvedValue("lower");
+    const out = await open();
+    expect(out).toContain("<h1>Assessment</h1>");
+    expect(out.includes("pas-button")).toBe(!joined);
+    expect(out.includes("on the waitlist.")).toBe(joined);
+    expect(out).not.toContain("CAD");
+    const full = await open({ view: "full" });
+    expect(full).toContain("<h1>Full report</h1>");
+    expect(full).toContain("Start Leah&#x27;s Plan");
+  });
+
   it("still opens, and sells nothing", async () => {
     lowerPlacementForReport.mockResolvedValue("unread");
     const out = await open();
@@ -1135,6 +1150,32 @@ describe("a v2 attempt id", () => {
       expect(out).toContain("<h1>Full report</h1>");
       expect(out).toContain('data-report-section="next"');
       expect(out).not.toContain("pas-band");
+    });
+
+    it("sells nothing, and records no offer, when the price cannot be read", async () => {
+      vi.stubEnv("REPORT_V2_PUBLIC", "on");
+      state.testAccount = false;
+      state.offer = null;
+      requestHeaders.mockResolvedValue(new Headers({ cookie: "unica_activity_consent=granted" }));
+      const out = await place();
+      expect(out).not.toMatch(button);
+      expect(out).toContain("We could not load the price right now.");
+      await visitAction?.();
+      expect(checkoutRpc).toHaveBeenCalledWith("open_assessment_report", { p_attempt: ID, p_parent: "p1", p_offer: false });
+    });
+
+    it("sells nothing more once the card is saved, and still confirms it on the plan link", async () => {
+      state.saved = true;
+      expect(await place()).not.toMatch(/pas-band|step=plan/);
+      const out = await place({ step: "plan" });
+      expect(out).toContain("Card saved");
+      expect(out).not.toContain("pas-band");
+    });
+
+    it("asks checkout once when it refuses the plan link", async () => {
+      checkoutRpc.mockResolvedValue({ data: { status: "redirect", reportId: ID }, error: null });
+      expect(await place({ step: "plan" })).toContain("This report does not offer a plan right now.");
+      expect(checkoutRpc).toHaveBeenCalledOnce();
     });
 
     it("keeps the long report when checkout refuses it, so nothing is sold", async () => {

@@ -41,7 +41,7 @@ export function AssessmentStart(props: AssessmentStartProps) {
 
 export function AssessmentStartView({
   kind, asked, start, plan, copy, callHref, picture, card, wait, busy, announce, choose, join, checkAgain, referral, panel, setPanel,
-}: AssessmentStartProps & Omit<ReportNextFlow, "savedPlan"> & {
+}: AssessmentStartProps & ReportNextFlow & {
   referral?: Ref<ReferralEntryHandle>;
   panel: Panel | null;
   setPanel: (panel: Panel | null) => void;
@@ -92,7 +92,7 @@ export function AssessmentStartView({
         {picture}
       </section>
       <div className="pas-more">
-        {callHref && <p>Questions first? <a href={callHref} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer" onClick={() => track("book_call", { src: "report" })}>Book a free 15-minute call</a> with our founders.</p>}
+        {callHref && <p className="pas-call">Have any questions? <a href={callHref} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer" onClick={() => track("book_call", { src: "report" })}>Book a call with our team</a>.</p>}
         {selling && paying && <div className="pas-links">
           {copy.details.length > 0 && toggle("price", "Price details")}
           {toggle("referral", "Have a referral code?")}

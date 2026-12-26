@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { cardStartCopy, cardSummary, cardWaitlistCopy, priceWords, reportBookPicture, reportStartCopy, reportSummary, SUMMARY_ROWS } from "@/lib/assessment-summary";
+import { cardStartCopy, cardSummary, priceWords, reportBookPicture, reportStartCopy, reportSummary, SUMMARY_ROWS, waitlistCopy } from "@/lib/assessment-summary";
 import { cardTerms, type FamilyPlanOffer } from "@/lib/family-plan-words";
 import { sampleReportWithBook } from "@/lib/sample-book-one";
 import { sampleReportView } from "@/lib/sample-children";
@@ -56,6 +56,16 @@ describe("the plan start words", () => {
     expect(priceWords({ monthly: price, window }).lead).toBe("You pay after it arrives.");
   });
 
+  it("gives a new family one shared free month, not one for each child", () => {
+    const { lead, text } = priceWords({ monthly: price, window: "new" });
+    expect(lead).toBe("Your family has one free month.");
+    expect(text).toContain("your family's first workbook");
+  });
+
+  it.each(offers)("never says at most beside the button in the $window window", (planOffer) => {
+    expect(priceWords(planOffer).text).not.toMatch(/at most/i);
+  });
+
   it("says the first payment the way the payment page does", () => {
     const offer: FamilyPlanOffer = { monthly: price, window: "none" };
     const first = "Your first payment is at most CAD 79.99, charged when we confirm your child's first workbook has arrived.";
@@ -64,7 +74,7 @@ describe("the plan start words", () => {
   });
 
   it("shows no price and no payment words on the waitlist", () => {
-    const copy = cardWaitlistCopy(sampleReportCard("Kai", "waitlist"), "Kai");
+    const copy = waitlistCopy("Kai", sampleReportCard("Kai", "waitlist"));
     expect(copy.price?.lead).toBeNull();
     expect(words(copy)).not.toMatch(/CAD|\$|card|payment/i);
   });

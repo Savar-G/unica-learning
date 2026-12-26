@@ -38,7 +38,6 @@ type NextFlow = Pick<ReportNextActionsProps, "reportId" | "province" | "src" | "
 export function useReportNext({ reportId, step, province, src, start }: NextFlow) {
   const [card, setCard] = useState<CardState>(start.saved ? "saved" : "checking");
   const [checkAttempt, setCheckAttempt] = useState(0);
-  const [savedPlan, setSavedPlan] = useState<SavedPlanId | null>(start.saved);
   const [wait, setWait] = useState<WaitState>(start.joined ? "joined" : "join");
   const [busy, setBusy] = useState<PlanId | "waitlist" | null>(null);
   const [announce, setAnnounce] = useState("");
@@ -70,7 +69,6 @@ export function useReportNext({ reportId, step, province, src, start }: NextFlow
           return;
         }
         if (result?.state === "saved") {
-          setSavedPlan(result.plan);
           setCard("saved");
           setAnnounce("Your card is saved.");
         } else setCard(result?.state === "absent" ? "choose" : "unknown");
@@ -122,7 +120,6 @@ export function useReportNext({ reportId, step, province, src, start }: NextFlow
       window.location.assign(result.cardUrl);
       return true;
     }
-    if (result?.ok && result.state === "saved") setSavedPlan(result.plan);
     setCard(state === "stripe" ? "error" : state);
     setAnnounce(state === "later" ? "We received your plan choice." : state === "saved" ? "Your card is saved." : "");
     setBusy(null);
@@ -143,7 +140,7 @@ export function useReportNext({ reportId, step, province, src, start }: NextFlow
     sending.current = false;
   };
 
-  return { referral, flow: { card, wait, busy, announce, savedPlan, choose, join, checkAgain } };
+  return { referral, flow: { card, wait, busy, announce, choose, join, checkAgain } };
 }
 
 export function ReportNextActions(props: ReportNextActionsProps) {
@@ -154,7 +151,7 @@ export function ReportNextActions(props: ReportNextActionsProps) {
 export type ReportNextFlow = ReturnType<typeof useReportNext>["flow"];
 
 export function ReportNextView({ step, childName, province, asked, start, card, wait, busy, announce, choose, join, checkAgain }: ReportNextActionsProps & {
-  card: CardState; wait: WaitState; busy: PlanId | "waitlist" | null; announce: string; savedPlan: SavedPlanId | null;
+  card: CardState; wait: WaitState; busy: PlanId | "waitlist" | null; announce: string;
   choose: (option: PlanOption) => void; join: () => void; checkAgain: () => void;
 }) {
   const help = <>If this keeps happening, email <a href={SUPPORT_HREF}>{SUPPORT_EMAIL}</a>.</>;

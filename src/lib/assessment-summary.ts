@@ -143,13 +143,13 @@ export interface StartCopy {
 }
 
 export function priceWords(offer: FamilyPlanOffer): { lead: string; text: string } {
-  const most = `most CAD ${cad(offer.monthly)} a month, until you cancel.`;
+  const price = `CAD ${cad(offer.monthly)} a month, until you cancel.`;
   switch (offer.window) {
-    case "new":
-    case "own": return { lead: `The first ${TRIAL_DAYS} days are free.`, text: `They start when Workbook 1 arrives. Then you pay at ${most}` };
-    case "open": return { lead: `Your free month ends on ${offer.endsOn}.`, text: `You pay then, or when Workbook 1 arrives if that is later. At ${most}` };
+    case "new": return { lead: "Your family has one free month.", text: `It starts when your family's first workbook arrives. After that, it's ${price}` };
+    case "own": return { lead: `The first ${TRIAL_DAYS} days are free.`, text: `They start when Workbook 1 arrives. After that, it's ${price}` };
+    case "open": return { lead: `Your free month ends on ${offer.endsOn}.`, text: `You pay then, or when Workbook 1 arrives if that is later. ${price}` };
     case "none":
-    case "ended": return { lead: "You pay after it arrives.", text: `At ${most}` };
+    case "ended": return { lead: "You pay after it arrives.", text: price };
   }
 }
 
@@ -186,12 +186,12 @@ const cardStartsAt = (card: ReportCardView) => {
 export const cardStartCopy = (card: ReportCardView, childName: string, offer: FamilyPlanOffer | null) =>
   planCopy(childName, offer, cardStartsAt(card));
 
-export function cardWaitlistCopy(card: ReportCardView, childName: string): StartCopy {
+export function waitlistCopy(childName: string, card?: ReportCardView): StartCopy {
   const when = fillWording("next.waitlistAvailability", { child: childName }) ?? fillWording("next.waitlistAvailability", { child: "your child" }) ?? "";
   return {
-    title: card.next.heading ?? w.reportHeading(childName),
-    lead: `We make Workbook 1 from this report. ${cardStartsAt(card)}`.trim(),
-    button: card.next.startLabel ?? "Start Plan",
+    title: card?.next.heading ?? fillWording("next.head", { child: childName }) ?? w.reportHeading(childName),
+    lead: `We make Workbook 1 from this report. ${card ? cardStartsAt(card) : ""}`.trim(),
+    button: card?.next.startLabel ?? fillWording("next.start", { child: childName }) ?? "Start Plan",
     price: { lead: null, text: when },
     details: [],
     done: { title: fixedWording("next.waitlistJoined"), text: when },

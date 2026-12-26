@@ -27,7 +27,7 @@ it.each(["later", "choose", "unknown", "error", "saved"] as const)("never says t
   for (const cancelled of [true, false]) {
     const html = renderToStaticMarkup(createElement(ReportNextView, {
       reportId: "r", step: { kind: "card", title: "Title", text: "Text", plans: [{ plan: "one", label: "Choose", price: 79.99 }] }, childName: "Asha", province: "BC", src: "report", asked: false,
-      start: { cancelled, saved: false }, card, wait: "ask", busy: null, announce: "", savedPlan: null, choose() {}, join() {}, checkAgain() {},
+      start: { cancelled, saved: false }, card, wait: "ask", busy: null, announce: "", choose() {}, join() {}, checkAgain() {},
     } as unknown as Parameters<typeof ReportNextView>[0]));
     expect(html).not.toMatch(/not been charged|nothing was charged|charged today/i);
   }
