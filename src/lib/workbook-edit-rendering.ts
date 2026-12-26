@@ -27,7 +27,7 @@ export function workbookEditRendering(db: SupabaseClient<Database>, template: Wo
       const bytes = await workbookEditPdf(pages, async (path) => {
         const source = await db.storage.from(WORKBOOK_FILES_BUCKET).download(path);
         if (source.error) throw new Error(source.error.message);
-        return source.data.arrayBuffer();
+        return source.data;
       });
       const pdfPath = `${snapshot.parentId}/${snapshot.draft.id}/workbook-${randomBytes(12).toString("hex")}.pdf`;
       try { await files.put({ path: pdfPath, bytes, contentType: "application/pdf" }); }

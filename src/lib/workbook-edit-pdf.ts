@@ -12,6 +12,7 @@ const RGB = { Type: "XObject", Subtype: "Image", BitsPerComponent: 8, Width: WID
 const LETTER = { x: 0, y: 0, width: 612, height: 792 };
 const MAX_UPLOAD_BYTES = 50_000_000;
 const MAX_COMPRESSIONS = 4;
+const MAX_DOWNLOADS = 8;
 const compress = promisify(deflate);
 const PNG_SIGNATURE_AND_IHDR = Buffer.from("89504e470d0a1a0a0000000d49484452", "hex");
 const NONINTERLACED_RGB8 = Buffer.from([8, 2, 0, 0, 0]);
@@ -55,13 +56,25 @@ async function saveWithinUploadLimit(pdf: PDFDocument, nativeImages: PDFRef[]) {
   return pdf.save();
 }
 
-export async function workbookEditPdf(pages: RenderedPage[], download: (path: string) => Promise<ArrayBuffer>) {
+type Download = (path: string) => Promise<Blob>;
+
+async function* pageImages(pages: RenderedPage[], download: Download) {
+  for (let i = 0; i < pages.length; i += MAX_DOWNLOADS) {
+    const batch = pages.slice(i, i + MAX_DOWNLOADS);
+    const results = await Promise.allSettled(batch.map(page => download(page.image.path)));
+    for (const [index, result] of results.entries()) {
+      if (result.status === "rejected") throw result.reason;
+      yield { page: batch[index], bytes: await result.value.arrayBuffer() };
+    }
+  }
+}
+
+export async function workbookEditPdf(pages: RenderedPage[], download: Download) {
   const pdf = await PDFDocument.create();
   const nativeImages: PDFRef[] = [];
   const pending: Promise<void>[] = [];
   try {
-    for (const page of pages) {
-      const bytes = await download(page.image.path);
+    for await (const { page, bytes } of pageImages(pages, download)) {
       const pixels = await pagePixels(page, Buffer.from(bytes));
       if (!pixels) {
         const image = await pdf.embedPng(bytes);

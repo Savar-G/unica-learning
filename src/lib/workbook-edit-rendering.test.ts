@@ -162,12 +162,12 @@ describe("assembling a V1 workbook edit", () => {
     expect(await contents(db.uploads[0].bytes)).toEqual(expected);
   });
 
-  it.each(["missing", "invalid"])("stops at a %s page without reading ahead or creating a file", async problem => {
+  it.each(["missing", "invalid"])("stops after the batch with a %s page without creating a file", async problem => {
     const a = rgb(21), bad = Uint8Array.of(1, 2, 3);
     const db = storage(problem === "missing" ? [a] : [a, bad]);
-    const failed = db.assemble([page(1, a), page(2, bad), page(1, a)]);
+    const failed = db.assemble([page(1, a), page(2, bad), ...Array.from({ length: 7 }, () => page(1, a))]);
     await expect(failed).rejects.toThrow(problem === "missing" ? /missing image/ : /PNG/);
-    expect(db.reads).toEqual(["page-1.png", "page-2.png"]);
+    expect(db.reads).toEqual(["page-1.png", "page-2.png", ...Array(6).fill("page-1.png")]);
     expect([db.uploads, db.removals]).toEqual([[], []]);
   });
 
