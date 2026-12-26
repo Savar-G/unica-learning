@@ -8,6 +8,7 @@ import * as isMathnasiumWorthIt from "@/content/blog/is-mathnasium-worth-it";
 import * as isSpiritOfMathWorthIt from "@/content/blog/is-spirit-of-math-worth-it";
 import * as mathnasiumCostBc from "@/content/blog/mathnasium-cost-bc";
 import * as oxfordLearningCostBc from "@/content/blog/oxford-learning-cost-bc";
+import * as sylvanLearningCostBc from "@/content/blog/sylvan-learning-cost-bc";
 import * as sylvanVsKumon from "@/content/blog/sylvan-vs-kumon";
 
 export const BLOG_CATEGORIES = ["Math at home", "Comparing options", "School in BC"] as const;
@@ -30,7 +31,7 @@ export type BlogPost = { meta: BlogMeta; Body: ComponentType };
 
 type BlogModule = { meta: BlogMeta; default: ComponentType };
 
-const BLOG_MODULES: BlogModule[] = [doesMyChildNeedATutor, emergingInMathReportCard, isMathnasiumWorthIt, isSpiritOfMathWorthIt, mathnasiumCostBc, oxfordLearningCostBc, sylvanVsKumon];
+const BLOG_MODULES: BlogModule[] = [doesMyChildNeedATutor, emergingInMathReportCard, isMathnasiumWorthIt, isSpiritOfMathWorthIt, mathnasiumCostBc, oxfordLearningCostBc, sylvanLearningCostBc, sylvanVsKumon];
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
