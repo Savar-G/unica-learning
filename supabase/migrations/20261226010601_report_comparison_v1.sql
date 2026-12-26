@@ -8,8 +8,9 @@ as $$
     from public.assessments
     where id = p_assessment and status = 'completed' and completed_at <= p_cutoff
   ), completed_tests as materialized (
-    select a.id, a.child_id, a.status, a.placement -> 'grade' as grade, p.email,
+    select a.id, a.child_id,
       date_trunc('milliseconds', a.completed_at at time zone 'UTC') as completed,
+      a.placement -> 'grade' = (select grade from subject) as same_grade,
       (
         p.id is not null and p.email is not null
         and a.completed_at >= timestamptz '1970-01-01 00:00:00+00' and isfinite(a.completed_at)
@@ -27,11 +28,11 @@ as $$
     select t.*, row_number() over (partition by child_id order by completed desc, id desc) as position
     from completed_tests t
   ), peers as (
-    select r.*, s.child_id as subject_child
+    select r.id, r.child_id, r.completed, r.child_id = s.child_id and r.position = 1 as latest_for_subject
     from ranked r cross join subject s
     where not exists (select 1 from completed_tests where complete is not true) and (
       r.id = p_assessment or
-      (r.position = 1 and (r.child_id = s.child_id or r.grade = s.grade))
+      (r.position = 1 and (r.child_id = s.child_id or r.same_grade))
     )
     order by r.id
     limit 10001
@@ -40,16 +41,17 @@ as $$
     select json_build_object(
       'cutoffMs', extract(epoch from p_cutoff) * 1000,
       'subjectChildId', (select child_id from subject),
-      'latestId', max(p.id::text) filter (where p.child_id = subject_child and position = 1),
+      'latestId', max(p.id::text) filter (where p.latest_for_subject),
       'count', count(*),
       'tests', json_agg(json_build_object(
-        'id', p.id, 'childId', p.child_id, 'status', p.status, 'completedMs', extract(epoch from completed) * 1000, 'email', p.email,
-        'grade', p.grade, 'workingLevel', a.placement -> 'workingLevel',
+        'id', p.id, 'childId', p.child_id, 'status', a.status, 'completedMs', extract(epoch from completed) * 1000, 'email', parent.email,
+        'grade', a.placement -> 'grade', 'workingLevel', a.placement -> 'workingLevel',
         'levels', a.placement -> 'levels', 'flags', a.placement -> 'flags'
       ) order by p.id)
     )
     from peers p
     left join public.assessments a on a.id = p.id
+    left join public.parents parent on parent.id = a.parent_id
   ) end
 $$;
 
