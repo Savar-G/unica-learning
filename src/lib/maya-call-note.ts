@@ -120,6 +120,12 @@ export function stepWords(step: WorkedStep): string {
       return "simplifying the fraction";
     case "to-mixed":
       return "writing the fraction as a mixed number";
+    case "combine-wholes":
+      return step.op === "add" ? "adding the whole numbers" : "taking away the whole numbers";
+    case "regroup-fraction":
+      return "making a whole from the fraction";
+    case "borrow-whole":
+      return "taking 1 whole to make a bigger fraction";
     case "scale-fraction":
       return "making an equal fraction";
     case "convert-unit":

@@ -120,6 +120,9 @@ function allowedMath(pkg: OperationPackage, exampleChosen: boolean) {
         add("multiply", [num(st.from[i].numerator), num(st.factors[i])]);
         add("multiply", [num(st.from[i].denominator), num(st.factors[i])]);
       }
+      if (st.kind === "combine-wholes") add(st.op, st.wholes.map(num));
+      if (st.kind === "regroup-fraction") { add("add", [num(st.whole), num(1)]); add("subtract", [num(st.from.numerator), num(st.from.denominator)]); }
+      if (st.kind === "borrow-whole") { add("subtract", [num(st.whole), num(1)]); add("add", [num(st.from.numerator), num(st.from.denominator)]); }
       if (st.kind === "simplify") {
         add("divide", [num(st.from.numerator), num(st.divisor)]);
         add("divide", [num(st.from.denominator), num(st.divisor)]);
