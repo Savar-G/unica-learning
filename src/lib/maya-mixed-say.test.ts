@@ -81,6 +81,23 @@ describe("a wrong mixed answer", () => {
     expect((await turn(CARRY, "I got 15 and 4/17.", `${fine} What could you try next?`, { reading: answered(M(15, 4, 17), "wrong") })).said).not.toContain("9/17");
   });
 
+  it("lets Maya say the child's whole number is right, but not add the fraction", async () => {
+    const reading = answered(M(2, 5, 14), "wrong");
+    const fine = "Your 2 wholes are right, so look at the fractions again.";
+    expect((await turn(BORROW, "I got 2 and 5/14.", `${fine} What could you try next?`, { reading })).said).toContain(fine);
+    expect((await turn(BORROW, "I got 2 and 5/14.", "Your 2 is right and it needs 3/7. What could you try next?", { reading })).said).not.toContain("3/7");
+    const wrong = answered(M(3, 5, 14), "wrong");
+    expect((await turn(BORROW, "I got 3 and 5/14.", "Your 3 wholes are right. What could you try next?", { reading: wrong })).said).not.toContain("are right");
+  });
+
+  it("knows a forgotten whole even when the amount is also a stop on the way", async () => {
+    const pkg = question("fraction-add", M(6, 7, 9), M(1, 4, 9));
+    const say = "Your 2/9 is right, so let's check the wholes one more time.";
+    const r = await turn(pkg, "I got 7 and 2/9.", `${say} What could you try next?`, { reading: answered(M(7, 2, 9), "wrong") });
+    expect(r.said).toContain(say);
+    expect(r.asked?.childFacts.join(" ")).toContain("the whole number 7 is not right and the fraction 2/9 is right");
+  });
+
   it.each([["4 and 15/14.", F(15, 14)], ["4 and 6/14.", null], ["3 and 1/14.", null]])("does not call true work on the way wrong: %s", async (child, borrowed) => {
     const r = await turn(BORROW, child, "1 whole is the same as 14/14. What could you try next?", borrowed ? { reading: answered(borrowed, "right", "borrow") } : {});
     expect(r.asked?.childAnswer?.verdict).not.toBe("wrong");
@@ -148,6 +165,15 @@ describe("the steps on the way", () => {
   it("does not take two words joined by a dash for one hard word", async () => {
     const say = "You used 15 after borrowing—that is the way. What is 15 minus 9?";
     expect(await talk(BORROW, [["4 and 15/14.", say, answered(F(15, 14), "right", "borrow")]])).toEqual([say]);
+  });
+
+  it("lets Maya repeat the leftover fraction a child found early, but never the whole answer", async () => {
+    const first = ["26/17.", "Yes, 26/17 is right. What is 7 plus 8?", answered(F(26, 17), "right", "combine")] as const;
+    const early = "It makes 1 whole and 9/17.";
+    const say = "You have 1 whole and 9/17 from the fractions. What is 7 plus 8 for the wholes?";
+    expect((await talk(CARRY, [first, [early, say]])).at(-1)).toBe(say);
+    expect((await talk(CARRY, [first, [early, "So the answer is 16 and 9/17. What is 7 plus 8?"]])).at(-1)).not.toContain("9/17");
+    expect((await talk(CARRY, [first, ["How?", say]])).at(-1)).not.toContain("9/17");
   });
 
   it("credits a step said with the fraction part of a mixed number", async () => {

@@ -639,7 +639,7 @@ export function checkSentence(sentence: string, rules: SayRules, index = 0): Say
   if (HYPE.test(text)) return no("hype", `Stay calm, with no hype words: "${sentence}"`);
   const plain = plainLanguageProblem(text);
   if (plain) return no("hard_words", `${plain}: use the plain words of the workbook.`);
-  const long = wordsIn(text.replace(/[—–]/g, " ")).map((w) => w.replace(/[^\p{L}]/gu, "").toLowerCase()).find((w) => w.length > 12 && !LONG_OK.has(w));
+  const long = wordsIn(text.replace(/[—–-]/g, " ")).map((w) => w.replace(/[^\p{L}]/gu, "").toLowerCase()).find((w) => w.length > 12 && !LONG_OK.has(w));
   if (long) return no("hard_words", `"${long}" is a hard word for a young child.`);
   if (rules.noIntro && /\b(?:i'?m maya|i am maya|my name is maya)\b|\bwe'?re doing\b.*\btoday\b|\bwhere do you want to start\b/i.test(text)) {
     return no("reintroduces", "The opening already said who Maya is and the question: answer what the child said instead.");
@@ -694,7 +694,8 @@ export function checkSentence(sentence: string, rules: SayRules, index = 0): Say
   }
   if (rules.stance === "right" && NEGATE_WORDS.test(text.trim())) return no("wrong_stance", "The child's answer is right this turn: do not say it is wrong.");
   if (rules.stance === "wrong" && deniesWrongMixed(text.trim(), rules.wrong)) return { ok: true, sentences: [sentence] };
-  const ownPart = rules.ownPart && !tokens.some((t) => t.key === rules.ownPart!.whole) ? rules.ownPart.fraction : null;
+  const own = rules.ownPart;
+  const ownPart = !own ? null : own.wholeRight ? own.whole : tokens.some((t) => t.key === own.whole) ? null : own.fraction;
   for (const t of sayNumbers(text)) {
     if (rules.equalForms?.includes(t.key) || t.key === ownPart) continue;
     if (within(t, rules.answer)) return no("reveals_answer", `"${t.text}" is the answer: the child has not found it yet.`);

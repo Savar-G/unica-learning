@@ -3726,11 +3726,14 @@ export function turnFacts(s: Session): TurnFact[] {
       facts.push(misread);
       continue;
     }
-    if (valueIn(sv, known) || (mixed && valueIn(sv, partway))) continue;
+    if (valueIn(sv, known) || (mixed && valueIn(sv, partway) && !forgotCarry(pkg, mixed.whole))) continue;
     facts.push({ text: mixed ? `${vt} is not right for the whole question.` : `${vt} is not right for the step "${s.ladder.step}".`, numbers: [sv], step: s.ladder.step, wrong: sv, ...(mixed ? { mixed } : {}) });
   }
   return facts;
 }
+
+const forgotCarry = (pkg: OperationPackage, whole: number): boolean =>
+  pkg.steps.some((st) => st.kind === "regroup-fraction" && st.whole === whole);
 
 function misconceptionOf(s: Session, v: AnswerValue, sv: SayValue, vt: string): TurnFact | null {
   const pkg = s.package!;
@@ -3795,8 +3798,8 @@ function sayRules(before: Session, after: Session, p: Proposal, planned: string)
   const asked = p.act === "confirm" && after.heardAsked ? sayValues(after.heardAsked)[0] ?? null : null;
   return {
     allowed: [
-      ...(pkg ? printedValues(pkg) : []), ...(pkg ? fractionParts(pkg) : []), ...credited, ...example, ...children.flatMap(valuesOf), ...(pkg && isFractionQuestion(pkg) ? children.flatMap(valuesOf).flatMap(topAndBottom) : []), ...facts.flatMap((f) => f.numbers),
-      ...(released && pkg ? [...sayValues(pkg.answer.value), ...partsOf(pkg.answer.value)] : []),
+      ...(pkg ? printedValues(pkg) : []), ...(pkg ? fractionParts(pkg) : []), ...credited, ...example, ...children.flatMap(valuesOf), ...(pkg && isFractionQuestion(pkg) ? [...children.flatMap(valuesOf).flatMap(topAndBottom), fractionValue(1, 2)] : []), ...facts.flatMap((f) => f.numbers),
+      ...(released && pkg ? [...sayValues(pkg.answer.value), ...partsOf(pkg.answer.value), ...(pkg.answer.value.type === "mixed" ? [numberValue(pkg.answer.value.whole + 1)] : [])] : []),
     ],
     shown: valuesOf(planned),
     shownEquations: equationKeysOf(planned),
@@ -3822,7 +3825,7 @@ function sayRules(before: Session, after: Session, p: Proposal, planned: string)
       ...(pkg ? credited.filter((v) => v.key.includes("/") && valueIn(v, answer) && !answer.some((a) => a.key === v.key)).map((v) => v.key) : []),
     ],
     ...(pkg && isFractionQuestion(pkg) && before.turn && (trueRemark(before.turn.text) || dividesForm(before.turn.text, before.equalForm ?? null)) ? { trueRemark: true } : {}),
-    ...(pkg && !released ? { ownPart: ownPartOf(facts, pkg) } : {}),
+    ...(pkg && !released ? { ownPart: ownPartOf(facts, children.flatMap(valuesOf), pkg) } : {}),
   };
 }
 
@@ -3845,12 +3848,13 @@ function trueRemark(text: string): boolean {
   });
 }
 
-function ownPartOf(facts: readonly TurnFact[], pkg: OperationPackage): SayRules["ownPart"] {
+function ownPartOf(facts: readonly TurnFact[], heard: readonly SayValue[], pkg: OperationPackage): SayRules["ownPart"] {
   const right = pkg.answer.value;
   const part = ownFraction(right);
   const said = facts.find((f) => f.wrong && f.mixed)?.mixed;
-  if (right.type !== "mixed" || !part || !said) return null;
-  return { fraction: sameSayValue(said.part, part) ? said.part.key : null, whole: String(right.whole), wholeRight: said.whole === right.whole };
+  if (right.type !== "mixed" || !part) return null;
+  const own = said ? (sameSayValue(said.part, part) ? said.part : undefined) : heard.findLast((v) => sameSayValue(v, part));
+  return { fraction: own?.key ?? null, whole: String(right.whole), wholeRight: said?.whole === right.whole };
 }
 
 function childDidOf(s: Session, pkg: OperationPackage): ChildDid {
