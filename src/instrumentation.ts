@@ -1,4 +1,5 @@
 import * as Sentry from "@sentry/nextjs";
+import type { Instrumentation } from "next";
 import { sharedOptions } from "@/lib/sentry-options";
 
 export async function register() {
@@ -22,4 +23,9 @@ export async function register() {
   setAiObserver(sentryAiObserver);
 }
 
-export const onRequestError = Sentry.captureRequestError;
+export const onRequestError: Instrumentation.onRequestError = async (error, request, context) => {
+  Sentry.captureRequestError(error, request, context);
+  if (process.env.NEXT_RUNTIME !== "nodejs") return;
+  const { reportCrash } = await import("@/lib/product-monitoring-server");
+  reportCrash(error, context.routePath);
+};
