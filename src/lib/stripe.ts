@@ -52,10 +52,12 @@ export interface CardSetup {
 }
 
 const cardMetadata = (p: CardSetup): Record<string, string> => ({
-  ref: p.ref, plan: p.plan, subject: p.subject, grade: String(p.grade), price: String(p.price), currency: p.currency,
+  ref: p.ref, plan: p.plan, subject: p.subject, grade: String(p.grade), price: String(p.price), monthly_price: String(p.offer.monthly), currency: p.currency,
   curriculum: p.curriculum, ...(p.postal ? { postal: p.postal } : {}),
 });
-const cardDescription = (p: CardSetup) => `${p.subject}, ${gradeName(p.grade)}, ${priceWithOffer(p.price, p.currency)} from the first workbook`;
+const planNote = (subject: string, grade: number, monthly: number, currency: PlanCurrency) =>
+  `${subject}, ${gradeName(grade)}, up to ${priceWithOffer(monthly, currency)} from the first workbook`;
+const cardDescription = (p: CardSetup) => planNote(p.subject, p.grade, p.offer.monthly, p.currency);
 
 const SHIPPING: Readonly<Record<PlanCurrency, { country: "CA" | "US"; message: string }>> = {
   CAD: { country: "CA", message: "We use this address to ship your workbook. Delivery within Canada is included." },
@@ -140,11 +142,10 @@ export async function reportCardCustomer(s: Stripe, p: ReportCardSetup): Promise
 
 export async function keepSavedPlan(s: Stripe, customer: string, metadata: Record<string, string>) {
   if (!metadata.plan || !metadata.price) return;
-  const keys = ["plan", "price", "currency", "first_month_price", "subject", "grade", ...RECORD_KEYS].filter((k) => metadata[k]);
+  const keys = ["plan", "price", "monthly_price", "currency", "first_month_price", "subject", "grade", ...RECORD_KEYS].filter((k) => metadata[k]);
   const kept = Object.fromEntries(keys.map((k) => [k, metadata[k]]));
-  const price = priceWithOffer(Number(metadata.price), isPlanCurrency(metadata.currency) ? metadata.currency : "CAD");
   await s.customers.update(customer, {
-    description: `${metadata.subject}, ${gradeName(Number(metadata.grade))}, ${price} from the first workbook`,
+    description: planNote(metadata.subject, Number(metadata.grade), Number(metadata.monthly_price || metadata.price), isPlanCurrency(metadata.currency) ? metadata.currency : "CAD"),
     metadata: RECORD_KEYS.some((k) => metadata[k]) ? withOnlyRecord(kept) : kept,
   });
 }

@@ -95,11 +95,11 @@ export function navGroups(links: readonly TabLink[]): NavGroups {
   };
 }
 
-export function addressChild(pathname: string, queryChild: string | null, children: readonly Pick<ChildView, "id" | "reportIds">[]): string | null {
+export function addressChild(pathname: string, queryChild: string | null, children: readonly Pick<ChildView, "id" | "reportIds" | "attemptIds">[]): string | null {
   if (pathname === "/account") return queryChild;
   const [, , section, id] = pathname.split("/");
   if (section === "notes" || section === "learning" || section === "workbooks" || section === "progress") return id ?? null;
-  if (section === "report") return children.find((c) => c.reportIds.includes(id))?.id ?? null;
+  if (section === "report") return children.find((c) => c.reportIds.includes(id) || c.attemptIds?.includes(id))?.id ?? null;
   return null;
 }
 

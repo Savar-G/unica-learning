@@ -122,6 +122,7 @@ export interface ChildView extends StageView {
   region?: string;
   currentWorkbook: { number: number } | null;
   reportIds: string[];
+  attemptIds?: string[];
   finishedTests: { reportId: string; finishedAt: number }[];
 }
 
