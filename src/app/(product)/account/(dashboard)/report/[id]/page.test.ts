@@ -425,7 +425,8 @@ describe("a family the switch opens to", () => {
       expect(out).not.toMatch(/rpt-overall|rpt-book-one|paf-areas|rpt-back/);
     });
 
-    it("keeps the whole report one click away, with a way back to the plan", async () => {
+    it("keeps the whole report one click away, with a way back to the plan, even for a child who once joined the waitlist", async () => {
+      state.joined = true;
       state.report = { view: { ...sampleReportWithBook(), id: ID }, childId: CHILD, assessmentId: ID };
       const out = await open({ view: "full" });
       expect(out).toContain("<h1>Full report</h1>");

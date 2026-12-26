@@ -27,7 +27,7 @@ export function ReferralCard({ entryOnly = false, ref, className = "", look = "c
   }, []);
   function refuse(text: string) {
     flushSync(() => setMessage(text));
-    requestAnimationFrame(() => answer.current?.scrollIntoView({ block: "nearest" }));
+    requestAnimationFrame(() => answer.current?.scrollIntoView({ block: "center" }));
     return false;
   }
   async function confirm(): Promise<boolean> {

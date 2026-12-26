@@ -95,7 +95,7 @@ export function ParentReport({ view, child, next, newTest, learning, alerts, tra
     {shown && <div className="pd-legacy support-page"><ParentAlerts {...alerts} /></div>}
   </>;
   if (action && full) {
-    return <AssessmentFullReport view={view} notice={<Reliability view={view} newTest={newTest} />} firstPages={firstPages} progress={progress} startLabel={next.start.saved || next.start.joined ? null : card ? "Start plan" : "Join the waitlist"} hidden={top} />;
+    return <AssessmentFullReport view={view} notice={<Reliability view={view} newTest={newTest} />} firstPages={firstPages} progress={progress} startLabel={(card ? next.start.saved : next.start.joined) ? null : card ? "Start plan" : "Join the waitlist"} hidden={top} />;
   }
   const more = (!child.readOnly || tests.length > 0 || startable) && <>
     {!child.readOnly && <LearnLink path={learningPath(child.id)} answered={learning !== null} name={name} forWorkbook={card} />}
