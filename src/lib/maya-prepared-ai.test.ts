@@ -35,6 +35,25 @@ const stream = (usd: number) => {
 };
 
 describe("one prepared request uses one existing budget handle", () => {
+  it("estimates a request that ends with no cost from what was sent, and gives no estimate when the cost is known or nothing was sent", async () => {
+    const ask = async (net: () => Promise<Response>, stopped = false) => {
+      const t = setup(); await t.budget.open();
+      const handle = t.budget.seam.take("speculative")!;
+      if (stopped) void t.budget.stop();
+      const costs: [number, true | undefined][] = [];
+      await preparedAi(make, t.budget, handle, net as unknown as typeof globalThis.fetch)
+        .json({ ...request, maxTokens: 1_500, onText: () => {}, onCost: (usd, estimated) => costs.push([usd, estimated]) }, signal()).catch(() => {});
+      return costs;
+    };
+    const lost = await ask(async () => { throw new Error("the connection was lost"); });
+    expect(lost).toHaveLength(1);
+    expect(lost[0][1]).toBe(true);
+    expect(lost[0][0]).toBeGreaterThan(0.0165);
+    expect(lost[0][0]).toBeLessThan(0.018);
+    expect(await ask(async () => stream(0.0042))).toEqual([[0.0042, undefined]]);
+    expect(await ask(async () => new Response("no", { status: 400 }))).toEqual([[0, undefined]]);
+    expect(await ask(async () => stream(1), true)).toEqual([[0, undefined]]);
+  });
   it("does not dispatch a retry or a second request on the same handle", async () => {
     const t = setup(); await t.budget.open();
     const handle = t.budget.seam.take("speculative")!;

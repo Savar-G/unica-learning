@@ -5,6 +5,7 @@ export const BLOCK_RENEW_MS = 7 * 60_000;
 export const BLOCK_RETIRE_MS = 8 * 60_000;
 export const SPECULATIVE_PER_TURN = 3;
 export const SPECULATIVE_KEEP = 2;
+export const BLOCK_DRAIN_MS = 15_000;
 
 export type BlockKind = "model" | "speculative" | "review";
 
@@ -15,7 +16,7 @@ export interface Handle {
 
 export interface BlockSeam {
   take(kind: "model" | "speculative"): Handle | null;
-  settle(handle: Handle, usd: number, how?: { used?: boolean }): void;
+  settle(handle: Handle, usd: number | null, how?: { used?: boolean }): void;
   giveBack(handle: Handle): void;
 }
 
@@ -40,6 +41,7 @@ export interface CallBudget {
   ensure(): Promise<SpendState>;
   tick(): void;
   stop(): Promise<void>;
+  drained(): Promise<void>;
   totals(): BlockTotals;
 }
 
@@ -92,7 +94,12 @@ export function createBudget(seams: BudgetSeams): CallBudget {
       console.error("[maya spend] a block not settled", b.id, e instanceof Error ? e.message : String(e));
     });
     settles.add(p);
-    void p.finally(() => settles.delete(p));
+    void p.finally(() => { settles.delete(p); wake(); });
+  }
+
+  const drainers = new Set<() => void>();
+  function wake() {
+    if (stopped && !refilling && settles.size === 0 && blocks.every((b) => b.settled)) for (const done of [...drainers]) done();
   }
 
   function retire(b: Block) {
@@ -128,6 +135,7 @@ export function createBudget(seams: BudgetSeams): CallBudget {
       refused = "paused";
     } finally {
       refilling = null;
+      wake();
     }
   }
 
@@ -175,7 +183,7 @@ export function createBudget(seams: BudgetSeams): CallBudget {
         if (kind === "model") return budget.claim(m) ?? budget.take("model", m);
         return budget.take("speculative", m);
       },
-      settle: (handle, usd, how) => finish(handle, seams.usdToMicros(usd), how),
+      settle: (handle, usd, how) => finish(handle, usd === null ? null : seams.usdToMicros(usd), how),
       giveBack: (handle) => finish(handle, 0),
     },
     open() {
@@ -240,6 +248,12 @@ export function createBudget(seams: BudgetSeams): CallBudget {
       await refilling;
       await Promise.all([...settles]);
     },
+    drained: () => new Promise<void>((resolve) => {
+      const done = () => { clearTimeout(timer); drainers.delete(done); resolve(); };
+      const timer = setTimeout(done, BLOCK_DRAIN_MS);
+      drainers.add(done);
+      void budget.stop().then(wake, wake);
+    }),
     totals: () => ({ ...totals }),
   };
   return budget;

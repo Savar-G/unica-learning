@@ -1158,6 +1158,7 @@ export class VoiceCallRun {
       } catch { failed = true; }
       if (!this.call.replaced) this.options.notify({ revision: this.call.revision, segment: this.segment, ended: !failed, ...(failed ? { error: "technical_issue" as const } : {}) });
       await closing;
+      await this.call.spendSettled();
       await this.options.closed?.();
     });
     return this.finishing;
