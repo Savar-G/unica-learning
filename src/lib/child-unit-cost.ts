@@ -1,4 +1,4 @@
-import { PACIFIC_ZONE, addMonths, familyZone, localDateTime, localMonth, oldestChildRegion } from "@/lib/family-time";
+import { PACIFIC_ZONE, addMonths, familyZone, localDateTime, localMonth, oldestChildRegion, type FamilyZone } from "@/lib/family-time";
 import { PLANS } from "@/lib/site";
 import { planTerms } from "@/lib/subscription-plan";
 import { parseDetails, type UsageDetail } from "@/lib/admin-ai-usage";
@@ -92,9 +92,18 @@ export interface UnitCostView {
 
 export function familyBounds(families: readonly CostFamily[], month: string): FamilyBounds[] {
   const next = `${addMonths(month, 1)}-01`;
+  const byZone = new Map<FamilyZone, Pick<FamilyBounds, "from" | "to">>();
   return families.map((f) => {
     const zone = familyZone({ timeZone: f.timeZone, postal: f.postal, ...oldestChildRegion(f.children.map((c) => ({ id: c.id, created_at: c.createdAt, province: c.province, country: c.country, subdivision: c.subdivision }))) });
-    return { parentId: f.parentId, from: new Date(localDateTime(`${month}-01`, zone)).toISOString(), to: new Date(localDateTime(next, zone)).toISOString() };
+    let bounds = byZone.get(zone);
+    if (!bounds) {
+      bounds = {
+        from: new Date(localDateTime(`${month}-01`, zone)).toISOString(),
+        to: new Date(localDateTime(next, zone)).toISOString(),
+      };
+      byZone.set(zone, bounds);
+    }
+    return { parentId: f.parentId, ...bounds };
   });
 }
 
